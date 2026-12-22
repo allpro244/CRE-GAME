@@ -32,7 +32,7 @@ import { isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, bu
 import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
 import { LEASE_TERM_M } from "@/shared/market";
 import { leaseUpMonthsOf } from "@/iface/gen/proforma";
-import { programCost, programEffect, partGrades, demolitionCost, replacementCost } from "@/iface/gen/dev";
+import { programCost, programEffect, partGrades, demolitionCost, replacementCost, maxBuildable } from "@/iface/gen/dev";
 import { PROGRAMS } from "@/shared/dev";
 import { partSchedule } from "@/iface/gen/capplan";
 import { spendable } from "@/iface/gen/credit";
@@ -47,7 +47,7 @@ import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
 import { usd, sf } from "@/ui/format";
-import { outlookLine, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
+import { outlookLine, outlookWhy, askGap, askGapWord, atMarketAsk, extendRead, longFor, whyNoRaze, ASK_GAP_WARN, ASK_GAP_BAD, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
 import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
 import { IncomeStage } from "./Income";
@@ -60,7 +60,8 @@ const psf2 = (x: number) => `$${x.toFixed(2)}`;
 // landlord book every owner asks from (absorption.ts currentAskPsfYr,
 // streetRolls.ts) — not the rent leases sign at, so it is called that, and the
 // market rent is printed beside it.
-const pctWord = (p: number) => (p === 0 ? "the market ask" : `${p > 0 ? "+" : "−"}${Math.abs(p)}% on the market ask`);
+const pctWord = (p: number) => (p === 0 ? "the market ask" : `${Math.abs(p)}% ${p > 0 ? "over" : "under"} the market ask`);
+const MARKET_RENT_WHY = "Market rent is what leases like this sign at here, after free rent and fit-out. Landlords ask more and tenants bargain down.";
 const useName = (u: string) => CLASS_LABEL[u as BuiltClass] ?? u;
 
 export interface P { f: FileRead; game: GameState; parcels: ParcelTable }
@@ -100,13 +101,13 @@ function engineRows(game: GameState, parcels: ParcelTable, f: FileRead, h2: Hold
   const base = f.memo?.noi ?? n0;
   if (Math.abs(n1 - n0) >= 500) {
     const tone = n1 > n0 ? "good" : "bad";
-    out.push({ k: "NOI a year", a: usd(base), b: after(base, n1 - n0), tone, title: "This year's cash difference, after what tenants pay back." });
-    if (f.debt.dsYr > 0) out.push({ k: "After debt service", a: usd(base - f.debt.dsYr), b: after(base - f.debt.dsYr, n1 - n0), tone });
+    out.push({ k: "NOI a year", a: usd(base), b: after(base, n1 - n0), tone, title: "Net operating income: rent less running costs and property tax. This is the change in this year's cash." });
+    if (f.debt.dsYr > 0) out.push({ k: "After loan payments", a: usd(base - f.debt.dsYr), b: after(base - f.debt.dsYr, n1 - n0), tone });
   }
   const v0 = ownedHoldingValue(game, parcels, h), v1 = ownedHoldingValue(game, parcels, h2);
   if (Math.abs(v1 - v0) >= Math.max(1000, v0 * 0.001)) out.push({ k: "Value", a: usd(v0), b: after(v0, v1 - v0), tone: v1 > v0 ? "good" : "bad" });
   const d0 = dscr(rec, game, h), d1 = dscr(rec, game, h2);
-  if (d0 !== null && d1 !== null && Math.abs(d1 - d0) >= 0.005) out.push({ k: "Coverage", a: `${d0.toFixed(2)}×`, b: `${d1.toFixed(2)}×`, tone: d1 > d0 ? "good" : "bad" });
+  if (d0 !== null && d1 !== null && Math.abs(d1 - d0) >= 0.005) out.push({ k: "Coverage (DSCR)", a: `${d0.toFixed(2)}×`, b: `${d1.toFixed(2)}×`, tone: d1 > d0 ? "good" : "bad" });
   return out;
 }
 
@@ -202,12 +203,12 @@ function AskLever({ f, game, parcels }: P) {
     const a = askOf(h, u), b = askOf(h2, u);
     const name = uses.length > 1 ? `${useName(u)} ask` : "Ask";
     if (u === "multifamily" && f.flats) {
-      rows.push({ k: uses.length > 1 ? "A new flat letting" : "A new letting", a: `${usd(a * f.flats.unitSf / 12)}/mo`, b: `${usd(b * f.flats.unitSf / 12)}/mo`, title: "Where a flat re-lets as it turns over." });
+      rows.push({ k: uses.length > 1 ? "A new flat letting" : "A new letting", a: `${usd(a * f.flats.unitSf / 12)}/mo`, b: `${usd(b * f.flats.unitSf / 12)}/mo`, title: "What the next household to move in would pay." });
     } else {
       rows.push({ k: name, a: `${psf2(a)}/sf`, b: `${psf2(b)}/sf` });
       const v = f.vac.find((x) => x.use === u);
       const live = v ? Math.max(0, v.vacant - v.dead) : 0;
-      if (live > 0.5) rows.push({ k: `Empty ${u} at the ask`, a: `${usd(live * a)}/yr`, b: `${usd(live * b)}/yr`, title: "The empty feet a tenant can take × the ask. Before free rent and fit-out. It says nothing about when they let." });
+      if (live > 0.5) rows.push({ k: `Empty ${useName(u).toLowerCase()} at your ask`, a: `${usd(live * a)} a year`, b: `${usd(live * b)} a year`, title: "The empty space a tenant can take times the asking rent, before free rent and fit-out. It says nothing about when it lets." });
     }
   });
   const fx = dirty ? [...rows, ...engineRows(game, parcels, f, h2)] : [];
@@ -230,26 +231,22 @@ function AskLever({ f, game, parcels }: P) {
       {uses.map((u, i) => (
         <div className="pf-ask-row" key={u} data-k={u === "multifamily" ? "flats" : `v:${u}`}>
           <div className="pf-ask-top">
-            <span>{uses.length > 1 ? useName(u) : u === "multifamily" ? "Flats, on turnover" : "New leases"}</span>
+            <span>{uses.length > 1 ? useName(u) : u === "multifamily" ? "Flats, as they come free" : "New leases"}</span>
             <b>{psf2(askOf(h2, u))}/sf <em className={d[i] > 0 ? "pf-over" : d[i] < 0 ? "pf-under" : ""}>{pctWord(d[i])}</em></b>
           </div>
-          {u !== "multifamily" && (
-            <div className="pf-dim" title="The rent leases in town sign at, for this building's grade and use, before free rent and fit-out: the figure the property card calls market.">
-              Market rent, effective (where leases sign) {psf2(marketRentFor(game.econ, rec, h, u, "effective"))}/sf · {psf2(marketRentFor(game.econ, rec, h, u, "face"))} face
-            </div>
-          )}
           {u !== "multifamily" && (() => {
             // THE ASK IS NOT THE MARKET RENT (2026-12-12). Landlords post an ask and
             // tenants bargain down from it; the market rent is where they sign. The
-            // street's posts run 5-25% over it (tools/market-vs-ceiling.mjs), so a
-            // letter under your ask is the ordinary case, not a lowball.
+            // town's posts run 5-25% over it (tools/market-vs-ceiling.mjs), so asking
+            // what others ask is not a warning, whatever the gap.
             const mk = marketRentFor(game.econ, rec, h, u, "effective");
             const eff = askOf(h2, u) * (1 - currentPackage(game.econ, h2, u));
             if (!(mk > 0) || !(eff > 0)) return null;
             const gap = Math.round((eff / mk - 1) * 100);
             return (
-              <div className="pf-dim" title="Landlords post an ask and tenants bargain down from it; leases sign between what the landlord will take and the ask. The effective market rent is where they sign, so most letters come in under the ask.">
-                {gap === 0 ? "Your ask, net of free rent and fit-out, is the effective market rent" : `Your ask, net of free rent and fit-out, is ${Math.abs(gap)}% ${gap > 0 ? "over" : "under"} the effective market rent`}{gap > 0 ? ": most letters will come in between the two" : ""}
+              <div className="pf-dim" title={MARKET_RENT_WHY}>
+                {d[i] === 0 ? `Other landlords ask this too. Leases sign near ${psf2(mk)}/sf, the market rent after free rent and fit-out.`
+                  : `After free rent and fit-out that is ${psf2(eff)}/sf, ${gap === 0 ? "the market rent" : `${Math.abs(gap)}% ${gap > 0 ? "over" : "under"} the ${psf2(mk)} market rent`}.${gap > 0 ? " Most letters will come in under your ask." : ""}`}
               </div>
             );
           })()}
@@ -260,10 +257,10 @@ function AskLever({ f, game, parcels }: P) {
       <div className="pf-lever-facts">
         <span title="Tours of this building in the last 12 months, all uses.">{f.tours12} tour{f.tours12 === 1 ? "" : "s"} in 12 months</span>
         {looking.map((v) => v.outlook
-          ? <span key={v.use} title="Firms in town looking for this kind of space now; those whose need this space can hold; and how many of those would rather sign here, at the least your book takes, than sign nothing.">{outlookLine(v.outlook, v.use)}</span>
-          : <span key={v.use} title="Firms in town looking for this kind of space now.">{v.looking.firms} firm{v.looking.firms === 1 ? "" : "s"} looking for {v.use}</span>)}
+          ? <span key={v.use} title="Firms in town looking for this kind of space now; those this space can fit; and how many of those would sign here today at the least rent you take.">{outlookLine(v.outlook, v.use)}</span>
+          : <span key={v.use} title="Firms in town looking for this kind of space now.">{v.looking.firms} firm{v.looking.firms === 1 ? "" : "s"} looking for {useName(v.use).toLowerCase()} space</span>)}
         {looking.map((v) => { const w = v.outlook && v.outlook.would < 1 ? outlookWhy(v.outlook) : null; return w ? <span key={`why-${v.use}`} className="pf-warn">{w}</span> : null; })}
-        {f.vac.filter((v) => (v.onMarketM ?? 0) > 0).map((v) => <span key={`m-${v.use}`}>{v.use} empty {v.onMarketM} mo</span>)}
+        {f.vac.filter((v) => (v.onMarketM ?? 0) > 0).map((v) => <span key={`m-${v.use}`}>{useName(v.use)} empty {longFor(v.onMarketM!)}</span>)}
       </div>
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={!dirty} onClick={commit}>Set the ask</button>
@@ -289,23 +286,23 @@ export function LettersLever({ f, game }: P) {
       <div className="pf-lever-text">
         {auto
           ? autoLeaseRule(game, h, game.developments[bbl] ? null : f.rec)
-          : "Each letter waits on your desk for an answer. Auto-answer replies at the asking setting, for the same commissions."}
+          : "Each letter waits on your desk for an answer. Auto-lease answers them for you at your asking rent, for the same commissions."}
       </div>
       {auto && (
         <>
           <div className="pf-lever-line">
-            <span>Free rent here{own.free === undefined ? <span className="pf-dim"> (firm: {firm.free === undefined ? "no cap" : `${firm.free.toFixed(1)} mo/yr`})</span> : null}</span>
+            <span>Most free rent here{own.free === undefined ? <span className="pf-dim"> (firm: {firm.free === undefined ? "no cap" : `${firm.free.toFixed(1)} mo for each year`})</span> : null}</span>
             <FreeCapStepper caps={own} set={setOwn} />
           </div>
           <div className="pf-lever-line">
-            <span>Fit-out here{own.ti === undefined ? <span className="pf-dim"> (firm: {firm.ti === undefined ? "no cap" : `${firm.ti.toFixed(1)} mo rent/yr`})</span> : null}</span>
+            <span>Most fit-out here{own.ti === undefined ? <span className="pf-dim"> (firm: {firm.ti === undefined ? "no cap" : `${firm.ti.toFixed(1)} mo of rent for each year`})</span> : null}</span>
             <TiCapStepper caps={own} set={setOwn} />
           </div>
         </>
       )}
       <Acts>
         <button type="button" className={"btn btn-sm" + (auto ? "" : " btn-buy")} onClick={() => useStore.getState().autoLease(bbl, !auto)}>
-          {auto ? "Answer by hand" : "Turn on auto-answer"}
+          {auto ? "Answer by hand" : "Turn on auto-lease"}
         </button>
       </Acts>
     </>
@@ -338,8 +335,8 @@ function MinSizeLever({ f }: P) {
       </div>
       <div className="pf-lever-text">
         {v > 0
-          ? `Prospects under ${sf(v)} are turned away: a smaller pool, a longer wait. Renewals, expansions and a tenant taking all that is left are exempt.`
-          : `No minimum. The building itself demises down to ${sf(r.floorSf)}. A minimum keeps large blocks whole for a smaller pool of tenants.`}
+          ? `Tenants wanting less than ${sf(v)} are turned away, so fewer can sign and you wait longer. Renewals, expansions and a tenant taking all that is left still go through.`
+          : `No minimum of yours. The smallest suite this building can be cut into is ${sf(r.floorSf)}. A minimum keeps large blocks whole, but fewer tenants want them.`}
       </div>
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={v === saved} onClick={() => useStore.getState().minLease(bbl, v)}>Set the minimum</button>
@@ -367,17 +364,17 @@ export function BrokerLever({ f, game }: P) {
     <>
       {read && (
         <div className="pf-lever-text">
-          Here: your {CLASS_LABEL[read.u]?.toLowerCase() ?? read.u} space has been on the market {Math.round(read.age)} month{Math.round(read.age) === 1 ? "" : "s"}.
-          A broker would let it about {read.gain.toFixed(1)} months sooner; the extra two points cost about {read.cost.toFixed(1)} months of rent on a {read.term}-year lease.
-          {read.gain > read.cost ? " It pays." : " It does not pay; the town's firms would not hire one here."}
+          Your {CLASS_LABEL[read.u]?.toLowerCase() ?? read.u} space has been on the market {longFor(read.age)}.
+          A broker would let it about {read.gain.toFixed(1)} months sooner; the higher commission costs about {read.cost.toFixed(1)} months of rent on a {read.term}-year lease.
+          {read.gain > read.cost ? " Worth it here." : " Not worth it here."}
         </div>
       )}
       {game.developments[bbl]
-        ? <div className="pf-lever-text">Tenants start to look about a third of the way through the job. With a broker every tenant rep hears of it then: about twice the interest in the first month, about 5% more over the job. The broker stays on when the building opens. No retainer. 6% of the term's base rent on each new lease instead of 4%, paid at delivery.</div>
-        : <div className="pf-lever-text">Every tenant rep in town hears of your empty space the month it lists, instead of the word spreading from your own desk over a few months: about twice the tours in the first month, about 7% more over a typical vacancy. No retainer. 6% of the term's base rent on each new lease signed, instead of the 4% the tenant's broker is paid anyway; renewals stay at 2%.</div>}
+        ? <div className="pf-lever-text">Tenants start to look about a third of the way through the job. With a leasing broker, every tenant's broker hears of the space then: about twice the interest in the first month, about 5% more over the job. The broker stays on when the building opens. Nothing to pay now: on each new lease the commission is {EXCLUSIVE_FEE * 100}% of the rent over the whole lease instead of {TENANT_REP_FEE * 100}%, paid when the building opens.</div>
+        : <div className="pf-lever-text">With a leasing broker, every tenant's broker in town hears of your empty space at once instead of over a few months: about twice the tours in the first month, about 7% more over a typical vacancy. Nothing to pay now: on each new lease the commission is {EXCLUSIVE_FEE * 100}% of the rent over the whole lease, instead of the {TENANT_REP_FEE * 100}% the tenant's broker is paid anyway. Renewals stay at 2%.</div>}
       <Acts>
         <button type="button" className={"btn btn-sm" + (h.broker ? "" : " btn-buy")} onClick={() => useStore.getState().broker(bbl, !h.broker)}>
-          {h.broker ? "Let the broker go" : "Hire a listing broker"}
+          {h.broker ? "Let the broker go" : "Hire a leasing broker"}
         </button>
       </Acts>
     </>
@@ -403,7 +400,7 @@ function SpecLever({ f, game }: P) {
     return (
       <div className="pf-kv">
         <div className="pf-kv-row"><span className="pf-kv-k">Pre-built space</span><span className="pf-kv-v pf-strong">{sf(spec.sf)} of {USE_WORD[spec.use]}</span></div>
-        <div className="pf-kv-row"><span className="pf-kv-k">{game.month >= spec.readyM ? "Status" : "Ready"}</span><span className="pf-kv-v">{game.month >= spec.readyM ? "Turnkey · touring" : monthLabel(spec.readyM)}</span></div>
+        <div className="pf-kv-row"><span className="pf-kv-k">{game.month >= spec.readyM ? "Status" : "Ready"}</span><span className="pf-kv-v">{game.month >= spec.readyM ? "Ready, being shown" : monthLabel(spec.readyM)}</span></div>
       </div>
     );
   }
@@ -418,8 +415,8 @@ function SpecLever({ f, game }: P) {
         <div className="pf-range-wrap"><input type="range" className="pf-range" min={800} max={Math.round(leg.free)} step={100} value={want} aria-label="Suite size"
           onChange={(e) => setSize(Number(e.target.value))} /></div>
       </div>
-      <Effect rows={[{ k: "Cost now", a: "nothing", b: usd(q.cost), tone: "bad" }, { k: "Showable", a: "as is", b: `turnkey ${monthLabel(q.readyM)}` }]}
-        note="Turnkey space draws about twice the tours and about 5% more rent, with little fit-out left to pay. The cost is sunk if it does not let." />
+      <Effect rows={[{ k: "Cost now", a: "nothing", b: usd(q.cost), tone: "bad" }, { k: "Ready to move in", a: "no", b: monthLabel(q.readyM) }]}
+        note="Finished space draws about twice the tours and about 5% more rent, with little fit-out left to pay. If it does not let, the money is spent all the same." />
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().prebuild(bbl, leg.u, q.sf)}>Pre-build {sf(q.sf)} · {usd(q.cost)}</button>
       </Acts>
@@ -427,18 +424,19 @@ function SpecLever({ f, game }: P) {
   );
 }
 
-function FloorsLever({ f }: P) {
+function FloorsLever({ f, game }: P) {
+  useNativeReads();
   const { h } = f;
   const blocks = f.vac.flatMap((v) => v.blocks).sort((a, b) => a.floorLo - b.floorLo || a.floorHi - b.floorHi);
-  const dark = h.darkMs ?? 0;
   return (
     <>
       <div className="pf-rows">
         {blocks.map((b) => {
+          const empty = Math.round(marketedAgeM(h, b.use, game.month));
           return (
             <div className="pf-row" key={b.id} data-k={`v:${b.use}`}>
               <span className="pf-row-k">{b.floorLo === b.floorHi ? `Floor ${b.floorLo}` : `Floors ${b.floorLo}–${b.floorHi}`}</span>
-              <span className="pf-row-v">{sf(Math.round(b.sf))} · {b.kind === "floors" ? "whole floors" : b.kind === "remnant" ? "remnant" : "part floor"}{dark ? ` · ${dark} mo dark` : ""}</span>
+              <span className="pf-row-v">{sf(Math.round(b.sf))} · {b.kind === "floors" ? "whole floors" : b.kind === "remnant" ? "a leftover" : "part of a floor"}{empty > 0 ? ` · empty ${longFor(empty)}` : ""}</span>
             </div>
           );
         })}
@@ -462,76 +460,96 @@ function RenewLever({ f, game }: P) {
             <div className="pf-renew" key={x.idx} data-k={`t${x.idx}`}>
               <div className="pf-renew-top">
                 <b>{x.t.name}</b>
-                <button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().extendLease(bbl, x.idx)}>Extend {Math.round(e.addM / 12)} yrs</button>
+                <button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().extendLease(bbl, x.idx)}>Extend to {monthLabel(e.newEndM)} · {usd(e.cost)}</button>
               </div>
               <div className="pf-fx pf-fx-tight">
                 <div className="pf-fx-row"><span>Rent</span><em>{psf2(e.current)}</em><i aria-hidden>→</i><b className={e.newRent < e.current ? "pf-warn" : "pf-good"}>{psf2(e.newRent)}</b></div>
                 <div className="pf-fx-row"><span>Ends</span><em>{monthLabel(x.t.endM)}</em><i aria-hidden>→</i><b>{monthLabel(e.newEndM)}</b></div>
               </div>
-              <div className="pf-renew-sub" title="WALT is the weighted average lease term of the whole roll.">WALT {w0.toFixed(1)} → {w1.toFixed(1)} yrs · {sf(Math.round(x.t.sf))} · market {psf2(e.market)} · gives up {usd(e.giveUp)} · broker {usd(e.cost)}</div>
+              <div className="pf-renew-sub">{extendRead(e)} Market rent {psf2(x.mkt)}. The {usd(e.cost)} is the commission, paid now. Leases here would average {w1.toFixed(1)} years left, now {w0.toFixed(1)} · {sf(Math.round(x.t.sf))}</div>
             </div>
           );
         })}
       </div>
-      <div className="pf-lever-text pf-dim">Blend and extend: a lower rent now for more years on the lease.</div>
+      <div className="pf-lever-text pf-dim">A longer lease signed now, before the old one ends (blend and extend). A rent above the market comes down; a rent below it stays where it is.</div>
     </>
   );
 }
 
-function EmptyLever({ f, game, parcels }: P) {
+function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
   useNativeReads();
   const { rec, h, bbl } = f;
-  const [ask, setAsk] = useState(false);
-  useEffect(() => setAsk(false), [bbl]);
+  const [ask, setAsk] = useState<null | "leases" | "raze">(null);
+  useEffect(() => setAsk(null), [bbl]);
   const bq = buyoutQuote(game, bbl);
   const occupied = (bq?.tenants ?? 0) > 0 || (h.occ ?? 0) > 0.02;
   const resSf = useSf(rec, "multifamily") * (h.occ ?? 0);
-  const resCost = Math.round(resSf * useRentPsfYr(rec, game.econ, h.condition, "multifamily", h.condIdx) * BUYOUT_PREMIUM);
-  const clearCost = (bq?.cost ?? 0) + resCost;
+  const resCost = Math.round(resSf * useRentPsfYr(rec, game.econ, h.condition, "multifamily") * BUYOUT_PREMIUM);
+  // the tenants' deposits go back with them, on top of the buyout (leasing.rs buy_out_leases)
+  const deposits = bq?.deposits ?? 0;
+  const clearCost = (bq?.cost ?? 0) + resCost + deposits;
   const demo = demolitionCost(rec, game);
   const occNow = physicalOcc(rec, h);
-  const canRaze = occNow < 0.20;
   const purse = spendable(game, parcels).total;
+  const owes = !!h.loan || (h.mezz?.balance ?? 0) > 0;
+  const noRaze = whyNoRaze(game, bbl, h, occNow);
   const dirt = landValue(rec, game.econ);
-  const farMax = Math.max(rec.farMaxComm, rec.farMaxRes);
+  const max = maxBuildable(rec);
   return (
     <>
       <div className="pf-kv">
-        <div className="pf-kv-row"><span className="pf-kv-k">Leasing</span><span className={"pf-kv-v" + (h.leasingHold ? " pf-warn" : "")}>{h.leasingHold ? "Stopped · no new leases or renewals" : "Open"}</span></div>
+        <div className="pf-kv-row"><span className="pf-kv-k">Leasing</span><span className={"pf-kv-v" + (h.leasingHold ? " pf-warn" : "")}>{h.leasingHold ? "Stopped: no new leases or renewals" : "Open"}</span></div>
         <div className="pf-kv-row"><span className="pf-kv-k">Occupied</span><span className="pf-kv-v">{(occNow * 100).toFixed(0)}%</span></div>
-        {occupied && <div className="pf-kv-row"><span className="pf-kv-k">In place</span><span className="pf-kv-v">{bq?.tenants ?? 0} lease{(bq?.tenants ?? 0) === 1 ? "" : "s"}{resSf > 900 ? ` · ${sf(Math.round(resSf))} of let flats` : ""}</span></div>}
+        {occupied && <div className="pf-kv-row"><span className="pf-kv-k">Let today</span><span className="pf-kv-v">{[(bq?.tenants ?? 0) > 0 ? `${bq!.tenants} lease${bq!.tenants === 1 ? "" : "s"}` : "", resSf > 900 ? `${sf(Math.round(resSf))} of flats` : ""].filter(Boolean).join(" · ")}</span></div>}
         {occupied && h.tenants.length > 0 && <div className="pf-kv-row"><span className="pf-kv-k">Last lease ends</span><span className="pf-kv-v">{monthLabel(Math.max(...h.tenants.map((t) => t.endM)))}</span></div>}
-        {occupied && <div className="pf-kv-row" title={`The rent left on every lease, plus ${((BUYOUT_PREMIUM - 1) * 100).toFixed(0)}%.`}><span className="pf-kv-k">To buy out the leases</span><span className="pf-kv-v pf-strong">{usd(clearCost)}</span></div>}
+        {occupied && <div className="pf-kv-row" title={`The rent left on every lease, plus ${((BUYOUT_PREMIUM - 1) * 100).toFixed(0)}%.`}><span className="pf-kv-k">To buy out the leases</span><span className="pf-kv-v">{usd(clearCost - deposits)}</span></div>}
+        {deposits > 0 && <div className="pf-kv-row" title="What the tenants paid you when they signed goes back to them."><span className="pf-kv-k">Deposits returned</span><span className="pf-kv-v">{usd(deposits)}</span></div>}
         <div className="pf-kv-row"><span className="pf-kv-k">To demolish</span><span className="pf-kv-v">{usd(demo)}</span></div>
         {occupied && <div className="pf-kv-row"><span className="pf-kv-k">Total to vacant land</span><span className={"pf-kv-v pf-strong" + (clearCost + demo > purse ? " pf-bad" : "")}>{usd(clearCost + demo)}</span></div>}
       </div>
-      {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">Short {usd(clearCost - purse)} of the buyout (cash and line).</div>}
-      {ask ? (
+      {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">The buyout needs {usd(clearCost)}; you have {usd(purse)} in cash and on the line of credit.</div>}
+      {noRaze && ask === null && (
+        <div className="pf-lever-text"><b>To demolish:</b> {noRaze}
+          {owes && !h.sale && onLoan && <> <button type="button" className="btn btn-xs" onClick={onLoan}>Open the loan</button></>}
+        </div>
+      )}
+      {ask === "leases" ? (
         <div className="pf-confirm">
-          <div className="pf-confirm-h">Demolition order</div>
+          <div className="pf-confirm-h">Buy out every lease</div>
+          <div className="pf-lever-text">{(bq?.tenants ?? 0) > 0 ? "Every tenant" : "Every household"} leaves this month and the rent stops. Leasing stays stopped until you resume it. This cannot be undone.</div>
+          <Effect rows={[
+            { k: "Let", a: `${(occNow * 100).toFixed(0)}%`, b: "0%", tone: "bad" },
+            { k: "Cash and line", a: usd(purse), b: usd(purse - clearCost), tone: "bad" },
+          ]} />
+          <Acts>
+            <button type="button" className="btn btn-sm btn-sell" disabled={clearCost > purse} onClick={() => { setAsk(null); useStore.getState().buyOutLeases(bbl); }}>Buy out all leases · {usd(clearCost)}</button>
+            <button type="button" className="btn btn-sm" onClick={() => setAsk(null)}>Cancel</button>
+          </Acts>
+        </div>
+      ) : ask === "raze" ? (
+        <div className="pf-confirm">
+          <div className="pf-confirm-h">Demolish the building</div>
           <div className="pf-lever-text">The site goes back to vacant land. Every lease ends. This cannot be undone.</div>
           <Effect rows={[
-            { k: "Building", a: `${sf(rec.bldgArea)} · ${rec.floors} fl · built ${rec.yearBuilt}`, b: "cleared the same month", tone: "bad" },
+            { k: "Building", a: `${sf(rec.bldgArea)} · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}`, b: "gone this month", tone: "bad" },
             { k: "Cash and line", a: usd(purse), b: usd(purse - demo), tone: demo > purse ? "bad" : undefined },
             { k: "What you hold", a: "the building", b: `land worth ${usd(dirt)}` },
-          ]} note={<>{farMax > 0 ? `The lot can take ${sf(Math.round(rec.lotArea * farMax))} at ${farMax.toFixed(1)} FAR. ` : ""}Land value <WhyButton id={landWhy(game)} /></>} />
-          {demo > purse && <div className="pf-lever-text pf-bad">Short {usd(demo - purse)} (cash and line).</div>}
+          ]} note={<>{max.gsf > 0 ? `The lot can take ${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}. ` : ""}Why the land is worth that <WhyButton id={landWhy(game)} /></>} />
+          {demo > purse && <div className="pf-lever-text pf-bad">It needs {usd(demo)}; you have {usd(purse)} in cash and on the line of credit.</div>}
           <Acts>
-            <button type="button" className="btn btn-sm btn-sell" disabled={demo > purse} onClick={() => { setAsk(false); useStore.getState().raze(bbl); }}>Demolish · {usd(demo)}</button>
-            <button type="button" className="btn btn-sm" onClick={() => setAsk(false)}>Cancel</button>
+            <button type="button" className="btn btn-sm btn-sell" disabled={demo > purse || !!noRaze} onClick={() => { setAsk(null); useStore.getState().raze(bbl); }}>Demolish · {usd(demo)}</button>
+            <button type="button" className="btn btn-sm" onClick={() => setAsk(null)}>Cancel</button>
           </Acts>
         </div>
       ) : (
         <Acts>
-          <button type="button" className="btn btn-sm" title={h.leasingHold ? "New leases and renewals resume next month" : "No new leases or renewals: the roll runs off"}
+          <button type="button" className="btn btn-sm" title={h.leasingHold ? "New leases and renewals start again next month" : "No new leases or renewals: the building empties as leases end"}
             onClick={() => useStore.getState().holdLeasing(bbl, !h.leasingHold)}>{h.leasingHold ? "Resume leasing" : "Stop leasing"}</button>
           {occupied && clearCost > 0 && (
-            <button type="button" className="btn btn-sm btn-sell" disabled={clearCost > purse} title={`The rent left on every lease, plus ${((BUYOUT_PREMIUM - 1) * 100).toFixed(0)}%`}
-              onClick={() => useStore.getState().buyOutLeases(bbl)}>Buy out all leases · {usd(clearCost)}</button>
+            <button type="button" className="btn btn-sm btn-sell" disabled={clearCost > purse} onClick={() => setAsk("leases")}>Buy out all leases · {usd(clearCost)}</button>
           )}
-          <button type="button" className="btn btn-sm btn-sell" disabled={!canRaze}
-            title={canRaze ? "Clear the site to vacant land" : `${(occNow * 100).toFixed(0)}% occupied: it must be under 20% to demolish`}
-            onClick={() => setAsk(true)}>Demolish · {usd(demo)}</button>
+          <button type="button" className="btn btn-sm btn-sell" disabled={!!noRaze}
+            onClick={() => setAsk("raze")}>Demolish · {usd(demo)}</button>
         </Acts>
       )}
       {occupied && bq && bq.rows.length > 0 && (
@@ -539,7 +557,7 @@ function EmptyLever({ f, game, parcels }: P) {
           {bq.rows.map((r, i) => (
             <div className="pf-row" key={i} data-k={`t${i}`}>
               <span className="pf-row-k">{r.name}</span>
-              <span className="pf-row-v">{(r.monthsLeft / 12).toFixed(1)} yrs left · {usd(r.annual)}/yr · buyout {usd(r.cost)}</span>
+              <span className="pf-row-v">{longFor(r.monthsLeft)} left · {usd(r.annual)} a year · {usd(r.cost)} to buy out</span>
             </div>
           ))}
         </div>
@@ -550,7 +568,7 @@ function EmptyLever({ f, game, parcels }: P) {
 
 // ---------------------------------------------------------------- operations levers
 
-const perYr = (d: number) => (Math.round(d) === 0 ? "same cost" : d > 0 ? `${usd(d)}/yr more` : `${usd(-d)}/yr less`);
+const perYr = (d: number) => (Math.round(d) === 0 ? "same cost" : d > 0 ? `${usd(d)} a year more` : `${usd(-d)} a year less`);
 
 function ServiceLever({ f, game, parcels }: P) {
   useNativeReads();
@@ -569,9 +587,9 @@ function ServiceLever({ f, game, parcels }: P) {
             right={saved === o.key ? null : <i className={now - noiAt(o.key) > 0 ? "pf-bad" : "pf-good"}>{perYr(now - noiAt(o.key))}</i>} />
         ))}
       </div>
-      {d !== saved && <Effect rows={engineRows(game, parcels, f, { ...h, service: d })} note="Tenants take about three years to notice, and three more to forget." />}
+      {d !== saved && <Effect rows={engineRows(game, parcels, f, { ...h, service: d })} note="Tenants take about three years to notice a change, and three more to forget it." />}
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" disabled={d === saved} onClick={() => useStore.getState().ops(bbl, { service: d })}>{d === saved ? "Choose a level" : `Run it ${pick.label.toLowerCase()}`}</button>
+        <button type="button" className="btn btn-sm btn-buy" disabled={d === saved} onClick={() => useStore.getState().ops(bbl, { service: d })}>{d === saved ? "Choose a level" : `Switch to ${pick.label}`}</button>
         {d !== saved && <button type="button" className="btn btn-sm" onClick={() => setD(saved)}>Reset</button>}
       </Acts>
     </>
@@ -595,12 +613,12 @@ function PlanLever({ f, game, parcels }: P) {
       <div className="pf-choices">
         {OPS_PLAN.map((o) => (
           <Choice key={o.key} on={d === o.key} now={saved === o.key} label={o.label} blurb={o.blurb} onPick={() => setD(o.key)}
-            right={<i>{usd(planYr(o.mult))}/yr</i>} />
+            right={<i>{usd(planYr(o.mult))} a year</i>} />
         ))}
       </div>
       {d !== saved && (
         <Effect rows={[
-          { k: "Into the building", a: `${usd(nowYr)}/yr`, b: `${usd(nextYr)}/yr`, tone: nextYr > nowYr ? "bad" : "good", title: "What the monthly bill comes to at this building's value and wear." },
+          { k: "Upkeep", a: `${usd(nowYr)} a year`, b: `${usd(nextYr)} a year`, tone: nextYr > nowYr ? "bad" : "good", title: "A year of the monthly upkeep bill, at this building's size and age." },
           ...engineRows(game, parcels, f, { ...h, plan: d }),
         ]} note={`Condition is ${Math.round(condScore100(h.condIdx ?? 0.6))}/100 today. It moves over years, not months.`} />
       )}
@@ -623,7 +641,7 @@ function Schedule({ f, game, plan, gav }: P & { plan: 0 | 1; gav: number }) {
     <div className="pf-sched">
       <div className="pf-sched-head">The next ten years{plan !== (h.plan ?? 1) ? ` on ${planSpec(plan).label}` : ""}</div>
       {rows.length === 0
-        ? <div className="pf-dim">No part falls due in ten years.</div>
+        ? <div className="pf-dim">Nothing needs replacing in the next ten years.</div>
         : <table className="pf-table"><tbody>
             {rows.map((r, i) => (
               <tr key={i} className={r.m <= game.month ? "pf-bad" : undefined}>
@@ -632,7 +650,7 @@ function Schedule({ f, game, plan, gav }: P & { plan: 0 | 1; gav: number }) {
             ))}
             <tr className="pf-sched-total"><td /><td>Total, at today's prices</td><td className="num">{usd(total)}</td></tr>
           </tbody></table>}
-      <label className="pf-sched-auto" title="The month a part falls due its job starts on its own, at the usual price, one job at a time, when cash and line can pay. Fund buildings are replaced by hand.">
+      <label className="pf-sched-auto" title="When a part is due, its job starts on its own at the usual price, one at a time, when your cash and line of credit can pay. Buildings owned by a fund are done by hand.">
         <input type="checkbox" checked={!!h.autoReplace} onChange={(e) => useStore.getState().ops(bbl, { autoReplace: e.target.checked })} />
         Replace parts when due
       </label>
@@ -657,16 +675,16 @@ export function WorksLever({ f, game }: P) {
         if (e.rentPct >= 0.005) bits.push(`rent +${(e.rentPct * 100).toFixed(0)}%`);
         if (e.opexPct <= -0.005) bits.push(`operating cost ${(e.opexPct * 100).toFixed(0)}%`);
         const isNew = other === undefined && e.partTo - e.partFrom < 0.005;
-        const what = isNew ? "as good as new" : bits.length ? bits.join(", ") : "little rent gain at this building's age";
+        const what = isNew ? "as good as new" : bits.length ? bits.join(", ") : "little more rent at this building's age";
         const due = e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`;
         return (
           <div className="pf-work" key={p.id}>
             <div>
               <b>{p.label}</b>
               <span>{Math.round(e.partBefore)} → {Math.round(e.partAfter)} · {due} · {what} · building condition {Math.round(e.buildingBefore)} → {Math.round(e.buildingAfter)} · {p.months} months</span>
-              {e.state === "fresh" && <span title="Current quote grown with expected inflation and discounted at the property cap rate plus underwritten growth. Planning estimate only.">Replacement at due date · {usd(e.duePV)} in present value</span>}
+              {e.state === "fresh" && <span title="Today's price grown with expected inflation, then discounted back to today. An estimate for planning.">Waiting until it is due would cost {usd(e.duePV)} in today's money</span>}
               {e.state !== "running" && (
-                <span className="pf-grade-pick" title="Replace like for like, or one grade up or down. The new grade is the part's from then on: what it costs, how long it lasts and how it reads to a buyer.">
+                <span className="pf-grade-pick" title="Replace like for like, or one grade up or down. The grade sets what it costs, how long it lasts and what a buyer thinks of it.">
                   {grades.map((x) => (
                     <button key={x.spec} type="button" className={"btn btn-xs" + ((other === undefined ? x.same : Math.abs(x.spec - other) < 1e-9) ? " on" : "")}
                       onClick={() => setPick({ ...pick, [p.id]: x.spec })}>{x.label}{x.same ? " (as is)" : ""}</button>
@@ -689,7 +707,7 @@ function GutLever({ f, game, parcels }: P) {
   useNativeReads();
   const { rec, h, bbl } = f;
   const quote = renovationFunding(rec, game);
-  if (!quote) return <div className="hint">Calculating renovation funding…</div>;
+  if (!quote) return <div className="hint">Working out the cost…</div>;
   const cost = quote.total;
   const purse = spendable(game, parcels).total;
   const leased = isCommercial(rec) ? h.tenants.reduce((a, t) => a + t.sf, 0) / Math.max(1, rec.bldgArea) : 0;
@@ -699,16 +717,16 @@ function GutLever({ f, game, parcels }: P) {
     <>
       <Effect rows={[
         { k: "Construction", a: "—", b: usd(quote.work) },
-        { k: "Immediate tenant buyouts", a: "—", b: usd(quote.buyout) },
-        { k: "Return deposits", a: "—", b: usd(quote.refunds) },
+        { k: "Buying out the tenants", a: "—", b: usd(quote.buyout) },
+        { k: "Deposits returned", a: "—", b: usd(quote.refunds) },
         { k: "Cash and line", a: usd(purse), b: usd(purse - cost), tone: "bad" },
-        { k: "NOI while crews are in", a: `${usd(f.memo?.noi ?? 0)}/yr`, b: `${usd(dark)}/yr`, tone: "bad", title: "The building is dark for the job." },
-        { k: "Crews out", a: "now", b: monthLabel(game.month + RENO_MONTHS) },
-      ]} note={`Condition is ${h.condition} today. Starting the gut ends all leases immediately and restores the building to its condition ceiling.`} />
-      {tooFull && <div className="pf-lever-text pf-bad">{Math.round(leased * 100)}% of the building is let. It must be under 35% before a gut can start.</div>}
-      {!tooFull && cost > purse && <div className="pf-lever-text pf-bad">Short {usd(cost - purse)} (cash and line).</div>}
+        { k: "NOI while crews are in", a: `${usd(f.memo?.noi ?? 0)} a year`, b: `${usd(dark)} a year`, tone: "bad", title: "The building stands empty while the work runs." },
+        { k: "Finished", a: "—", b: monthLabel(game.month + RENO_MONTHS) },
+      ]} note={`Condition is ${h.condition} today. Every lease ends at once, and the building comes back in the best condition its age allows.`} />
+      {tooFull && <div className="pf-lever-text pf-bad">{Math.round(leased * 100)}% of the building is let. It must be under 35% before the work can start.</div>}
+      {!tooFull && cost > purse && <div className="pf-lever-text pf-bad">It needs {usd(cost)}; you have {usd(purse)} in cash and on the line of credit.</div>}
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" disabled={tooFull || cost > purse} onClick={() => useStore.getState().renovate(bbl)}>Start the gut · {usd(cost)} · {RENO_MONTHS} mo</button>
+        <button type="button" className="btn btn-sm btn-buy" disabled={tooFull || cost > purse} onClick={() => useStore.getState().renovate(bbl)}>Renovate · {usd(cost)}, {RENO_MONTHS} months</button>
       </Acts>
     </>
   );
@@ -725,8 +743,8 @@ function TaxLever({ f, game, parcels }: P) {
   const shared = bill - mine > 1;
   return (
     <>
-      {shared && <div className="pf-lever-text" title="What is left of the bill after tenants reimburse theirs under their leases.">Tenants reimburse {usd(bill - mine)} of the {usd(bill)} bill. You pay {usd(mine)} a year.</div>}
-      {h.taxAbate && h.taxAbate.untilM > game.month && <div className="pf-lever-text">{Math.round(h.taxAbate.pct * 100)}% abatement runs to {monthLabel(h.taxAbate.untilM)}.</div>}
+      {shared && <div className="pf-lever-text" title="What is left of the bill after tenants pay back what their leases say they must.">Tenants pay back {usd(bill - mine)} of the {usd(bill)} bill. You pay {usd(mine)} a year.</div>}
+      {h.taxAbate && h.taxAbate.untilM > game.month && <div className="pf-lever-text">{Math.round(h.taxAbate.pct * 100)}% off the property tax until {monthLabel(h.taxAbate.untilM)}.</div>}
       {h.taxAppeal ? (
         <div className="pf-lever-text">An appeal is filed. The decision comes {monthLabel(h.taxAppeal.decideM)}.</div>
       ) : q ? (
@@ -734,15 +752,15 @@ function TaxLever({ f, game, parcels }: P) {
           <Effect rows={[
             { k: "Assessed value", a: usd(q.assessed), b: usd(q.target) },
             { k: "Tax bill a year", a: usd(bill), b: after(bill, bill2 - bill), tone: "good" },
-            ...(shared ? [{ k: "Your share", a: usd(mine), b: after(mine, mine2 - mine), tone: mine2 < mine ? "good" as const : undefined, title: "What is left of the bill after tenants reimburse theirs under their leases." }] : []),
-          ]} note={`If it wins: ${Math.round(q.odds * 100)}% odds, decided in ${q.months} months. The fee is not refunded.`} />
-          {game.cash < q.fee && <div className="pf-lever-text pf-bad">Cash {usd(game.cash)} is short of the fee.</div>}
+            ...(shared ? [{ k: "Your share", a: usd(mine), b: after(mine, mine2 - mine), tone: mine2 < mine ? "good" as const : undefined, title: "What is left of the bill after tenants pay back what their leases say they must." }] : []),
+          ]} note={`If it wins. ${Math.round(q.odds * 100)}% chance, decided in ${q.months} months. The fee is not refunded.`} />
+          {game.cash < q.fee && <div className="pf-lever-text pf-bad">The fee is {usd(q.fee)}; you have {usd(game.cash)} in cash.</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" disabled={game.cash < q.fee} onClick={() => useStore.getState().appealTax(bbl)}>Appeal · {usd(q.fee)}</button>
           </Acts>
         </>
       ) : (
-        <div className="pf-lever-text pf-dim">The assessment is not above the value. Nothing to appeal.</div>
+        <div className="pf-lever-text pf-dim">The city does not value it above what it is worth, so there is nothing to appeal.</div>
       )}
     </>
   );
@@ -786,23 +804,25 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
       rows.push(L("ask", "Asking rent", same ? pctWord(pcts[0]) : uses.map((u, i) => `${useName(u)} ${pctWord(pcts[i])}`).join(" · "), <AskLever {...p} />, {
         sub: uses.map((u) => {
           const g = gapOf(u);
-          return <span key={u}>{psf2(askOf(u))}/sf{uses.length > 1 ? ` ${useName(u).toLowerCase()}` : u === "multifamily" ? " on turnover" : " for new leases"}
-            {g !== null && Math.abs(g) >= 0.03 && <> · <b className={Math.abs(g) > ASK_GAP_BAD ? "pf-bad" : Math.abs(g) > ASK_GAP_WARN ? "pf-warn" : ""}>{askGapWord(g)}</b></>}</span>;
+          const others = u !== "multifamily" && atMarketAsk(h, u);
+          return <span key={u}>{psf2(askOf(u))}/sf{uses.length > 1 ? ` ${useName(u).toLowerCase()}` : u === "multifamily" ? " as flats come free" : " for new leases"}
+            {g !== null && g > 0.03 && others && <> · leases sign near {psf2(askOf(u) * (1 - currentPackage(game.econ, h, u)) / (1 + g))}</>}
+            {g !== null && Math.abs(g) >= 0.03 && !(g > 0 && others) && <> · <b className={Math.abs(g) > ASK_GAP_BAD ? "pf-bad" : Math.abs(g) > ASK_GAP_WARN ? "pf-warn" : ""}>{askGapWord(g)}</b></>}</span>;
         }).reduce<ReactNode[]>((a, x, i) => (i ? [...a, " · ", x] : [x]), []),
-        tone: worst && Math.abs(worst.gap) > ASK_GAP_BAD ? "bad" : worst && Math.abs(worst.gap) > ASK_GAP_WARN ? "warn" : undefined,
+        tone: worst && worst.gap > 0 && atMarketAsk(h, worst.use) ? undefined : worst && Math.abs(worst.gap) > ASK_GAP_BAD ? "bad" : worst && Math.abs(worst.gap) > ASK_GAP_WARN ? "warn" : undefined,
       }));
   };
 
   if (mode === "full") {
     if (!renovating) {
       askRow();
-      rows.push(L("letters", "Letters of intent", h.autoLease ? "Auto-answer" : "By hand", <LettersLever {...p} />));
+      rows.push(L("letters", "Letters", h.autoLease ? "Auto-lease" : "By hand", <LettersLever {...p} />));
       const ms = minSizeRead(f);
       if (ms) rows.push(L("minsize", "Smallest lease", (h.minLeaseSf ?? 0) > 0 ? `${sf(h.minLeaseSf!)} and up` : "Any size", <MinSizeLever {...p} />));
-      if (commercial && vacantSf(rec, h) > 500) rows.push(L("broker", "Listing broker", h.broker ? "Hired · 6% at signing" : "In-house", <BrokerLever {...p} />));
+      if (commercial && vacantSf(rec, h) > 500) rows.push(L("broker", "Leasing broker", h.broker ? `Hired · ${EXCLUSIVE_FEE * 100}% at signing` : "None", <BrokerLever {...p} />));
       const spec = h.specSuites;
       if (spec || specLeg(f)) {
-        rows.push(L("spec", "Ready-built suites", spec ? (month >= spec.readyM ? `${sf(spec.sf)} turnkey` : `${sf(spec.sf)} · ready ${monthLabel(spec.readyM)}`) : "None", <SpecLever {...p} />));
+        rows.push(L("spec", "Pre-built suites", spec ? (month >= spec.readyM ? `${sf(spec.sf)} ready` : `${sf(spec.sf)} · ready ${monthLabel(spec.readyM)}`) : "None", <SpecLever {...p} />));
       }
     }
     const blocks = commercial ? f.vac.flatMap((v) => v.blocks) : [];
@@ -811,27 +831,27 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     }
     if (!renovating) {
       const occ = physicalOcc(rec, h);
-      rows.push(L("empty", "Empty the building", h.leasingHold ? "Leasing stopped" : `${Math.round(occ * 100)}% occupied`, <EmptyLever {...p} />, { tone: h.leasingHold ? "bad" : undefined }));
+      rows.push(L("empty", "Empty the building", h.leasingHold ? "Leasing stopped" : `${Math.round(occ * 100)}% occupied`, <EmptyLever {...p} onLoan={onBench ? () => onBench("debt", "paydown") : undefined} />, { tone: h.leasingHold ? "bad" : undefined }));
     }
   } else if (mode === "rent") {
     if (!renovating) {
       askRow();
       const n = f.tenants.filter((x) => x.extend).length;
-      if (f.tenants.length > 0) rows.push(L("renew", "Early renewals", n ? `${n} would extend` : "None on offer",
-        n ? <RenewLever {...p} /> : <div className="pf-lever-text pf-dim">A tenant will talk about extending with between nine months and six years left on the lease.</div>));
+      if (f.tenants.length > 0) rows.push(L("renew", "Extend early", n ? `${n} would extend` : "None on offer",
+        n ? <RenewLever {...p} /> : <div className="pf-lever-text pf-dim">A tenant will talk about it with between nine months and six years left on the lease.</div>));
     }
   } else if (mode === "earn") {
     if (!renovating) {
       const svc = OPS_SERVICE.find((o) => o.key === (h.service ?? 0))!;
-      rows.push(L("service", "Service", svc.label, <ServiceLever {...p} />, { sub: `tenants read it as ${Math.round(100 * (h.svcIdx ?? SVC_START))} of 100` }));
+      rows.push(L("service", "Service", svc.label, <ServiceLever {...p} />, { sub: `tenants rate it ${Math.round(100 * (h.svcIdx ?? SVC_START))} of 100` }));
     }
     const appeal = !h.taxAppeal ? taxAppealQuote(game, parcels, bbl) : null;
     const bill = grossTaxYr(rec, h, game.econ), mine = propertyTaxYr(rec, h, game.econ);
     const taxSub = [
-      bill - mine > 1 ? `tenants reimburse ${usd(bill - mine)}` : "",
+      bill - mine > 1 ? `tenants pay back ${usd(bill - mine)}` : "",
       h.taxAppeal ? `appeal decided ${monthLabel(h.taxAppeal.decideM)}` : appeal ? `an appeal could cut the bill ${usd(appeal.annualSavings)} a year` : "",
     ].filter(Boolean).join(" · ");
-    rows.push(L("tax", "Property tax", `${usd(bill)}/yr`, <TaxLever {...p} />, { sub: taxSub || undefined }));
+    rows.push(L("tax", "Property tax", `${usd(bill)} a year`, <TaxLever {...p} />, { sub: taxSub || undefined }));
     const ex = commercial && h.tenants.length > 0 ? rentExposure(game, h) : null;
     if (ex && ex.byInd.length) {
       rows.push(L("payers", "Who pays the rent", `${Math.round(ex.byInd[0].v * 100)}% ${shortInd(ex.byInd[0].key as never).split(" (")[0]}`, <div className="pf-payers"><RentExposure holding={h} /></div>));
@@ -840,15 +860,15 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     const plan = planSpec(h.plan);
     const planYr = capPlanBillMo(replacementCost(rec, game.econ), condWear(rec, month), plan.mult) * 12;
     rows.push(L("plan", "Upkeep", plan.label, <PlanLever {...p} />, {
-      sub: `condition ${Math.round(condScore100(h.condIdx ?? 0.6))}/100${h.condition ? ` (${h.condition})` : ""}${planYr > 0 ? ` · ${usd(planYr)}/yr` : ""}`,
+      sub: `condition ${Math.round(condScore100(h.condIdx ?? 0.6))}/100${h.condition ? ` (${h.condition})` : ""}${planYr > 0 ? ` · ${usd(planYr)} a year` : ""}`,
       tone: h.condition === "obsolete" ? "bad" : h.condition === "worn" ? "warn" : undefined,
     }));
     const running = PROGRAMS.find((x) => x.id === h.program?.id);
     const dueN = PROGRAMS.filter((x) => programEffect(game, rec, h, x).state === "due").length;
     rows.push(L("works", "Replace a part", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length} due` : "None due", <WorksLever {...p} />, {
-      sub: running ? `done ${monthLabel(h.program!.untilM)}` : "Roof, facade, mechanicals, lobby",
+      sub: running ? `done ${monthLabel(h.program!.untilM)}` : "Roof, facade, mechanical systems, lobby",
     }));
-    if (h.condition !== "good") rows.push(L("gut", "Gut renovation", usd(renovationFunding(rec, game)?.total ?? renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: `${RENO_MONTHS} months dark` }));
+    if (h.condition !== "good") rows.push(L("gut", "Full renovation", usd(renovationFunding(rec, game)?.total ?? renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: `${RENO_MONTHS} months with no tenants` }));
   }
 
   const sc = mode === "building" && !!rec.bldgArea;

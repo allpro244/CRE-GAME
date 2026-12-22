@@ -38,7 +38,7 @@ fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &
     let bid = match bid { None => None, Some(v) => match v.as_f64() { Some(x) if x.is_finite() && x > 0.0 => Some(x), _ => return Outcome::err("Name a real number.") } };
     let price = round(bid.unwrap_or(listing.ask.0));
     let q = crate::month::buy::buy_quote(s, p, bbl, price, product, lev);
-    if super::purchase::fundable(s, p) < q.equity { return Outcome::err(format!("That bid needs {} of equity; you are short.", money(q.equity))); }
+    if super::purchase::fundable(s, p) < q.equity { return Outcome::err(format!("That bid needs {} of equity. You can raise {} from cash and your line of credit.", money(q.equity), money(super::purchase::fundable(s, p)))); }
     if listing.offeredM.is_some_and(|x| x.0 == s.month.0) { return Outcome::err("The seller has your offer for this month. Try again next month."); }
     // actions.ts clone: the copy it answers on carries none of the month's noted reserves (types.ts cloneStateRaw)
     s.monthReserve = None;
@@ -49,7 +49,7 @@ fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &
     if price >= need && price >= floor {
         return match super::purchase::execute_purchase(s, p, bbl, price, product, false, lev, &super::purchase::Opts::default()) {
             Err(e) => Outcome::err(e),
-            Ok(()) => Outcome { msg: Some(format!("They took {}.", money(price))), ..Default::default() },
+            Ok(()) => Outcome { msg: Some(format!("They accepted {}.", money(price))), ..Default::default() },
         };
     }
     let m = s.month;
@@ -58,8 +58,8 @@ fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &
     let n_in = crate::month::tapetalk::standing_top(s, bbl).2;
     let street = if n_in > 0 { format!(" {} firm{} in.", n2s(n_in as f64), if n_in == 1 { " has an offer" } else { "s have offers" }) } else { String::new() };
     let addr = p.get(bbl).map_or_else(|| "undefined".to_string(), |r| r.address.clone());
-    s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Info, text: format!("Offer refused · {addr} · {}.{theirs}{street} Ask unchanged.", money(price)), bbl: None, why: None, lease: None });
-    Outcome { msg: Some(format!("Refused.{theirs}{street} The ask stands.")), ret: Some(json!({ "refused": true })), ..Default::default() }
+    s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Info, text: format!("Offer refused · {addr} · {}.{theirs}{street} Asking price unchanged.", money(price)), bbl: None, why: None, lease: None });
+    Outcome { msg: Some(format!("Refused.{theirs}{street} The asking price stands.")), ret: Some(json!({ "refused": true })), ..Default::default() }
 }
 
 /// actions.ts ownerFloor: what an owner with a quoted ask will take, its stored floor, or the ask less the narrowest room.
@@ -81,7 +81,7 @@ fn buy_off_market(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product
         return match super::purchase::execute_purchase(s, p, bbl, ask, product, true, lev, &opts) { Ok(()) => Outcome::ok(), Err(e) => Outcome::err(e) };
     }
     let q = crate::month::buy::buy_quote(s, p, bbl, price, product, lev);
-    if super::purchase::fundable(s, p) < q.equity { return Outcome::err(format!("That bid needs {} of equity; you are short.", money(q.equity))); }
+    if super::purchase::fundable(s, p) < q.equity { return Outcome::err(format!("That bid needs {} of equity. You can raise {} from cash and your line of credit.", money(q.equity), money(super::purchase::fundable(s, p)))); }
     // actions.ts clone: the copy it answers on carries none of the month's noted reserves (types.ts cloneStateRaw)
     s.monthReserve = None;
     let disc = 1.0 - price / max(1.0, ask);
@@ -97,8 +97,8 @@ fn buy_off_market(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product
     let addr = p.get(bbl).map_or_else(|| "undefined".to_string(), |r| r.address.clone());
     let m = s.month;
     if under <= crate::month::tables::OWNER_ROOM || a.holds == Some(true) {
-        s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Info, text: format!("{addr}: owner held at {}.", money(ask)), bbl: None, why: None, lease: None });
-        return Outcome { msg: Some("Owner held the ask.".into()), ..Default::default() };
+        s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Info, text: format!("{addr}: the owner refused your offer and held at {}.", money(ask)), bbl: None, why: None, lease: None });
+        return Outcome { msg: Some("The owner refused and held the asking price.".into()), ..Default::default() };
     }
     // TRAP (offmarket.rs shut_door_with_owner): where a holder hangs up, the approach in the state is its copy, and
     // `delete na.ask` lands on the one TypeScript held, not on it

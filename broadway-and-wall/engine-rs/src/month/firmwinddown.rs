@@ -80,8 +80,8 @@ fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<std::sync::Arc<Ma
     pf.ask = JsNum(ask); pf.gross = JsNum(gross); pf.reserve = Some(JsNum(reserve)); pf.listedM = s.month; pf.expiresM = JsNum(expires_m);
     s.portfolios.get_or_insert_with(Vec::new).push(pf);
     // portfoliosale.ts money: millions to one place
-    let text = format!("{name} has put {n} buildings on the market as one package at {}. {}; it clears at what the firms that can fund the whole cheque bid.",
-        super::takeprivate::money(ask), if called { "Money called home" } else { "Fund-life sale" });
+    let text = format!("{name} has put {n} buildings on the market as one package at {}. {}. The price is set by bids from firms that can pay for all of it.",
+        super::takeprivate::money(ask), if called { "Its investors want their money back" } else { "Its fund's time to hold them is up" });
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
     true
 }
@@ -186,7 +186,7 @@ pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<std::sy
         let mut n = JsMap::new();
         n.set("ask", JsNum(forced.ask));
         n.set("heldM", JsNum(month - held_since(s, &d.bbl)));
-        let what = if called { "its investors have called their money home".to_string() } else { format!("fund life — held {} years", crate::fmt::number_to_string(held_y(s, &d.bbl))) };
+        let what = if called { "its investors have called their money home".to_string() } else { format!("its fund's time to hold it is up after {} years", crate::fmt::number_to_string(held_y(s, &d.bbl))) };
         let ev = Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(name.clone()), bbl: Some(d.bbl.clone()), n: Some(n),
             ..Ev::new("market.list", format!("{name} must sell {address}: {what}")) };
         let why_id = why(s, ev, &[]);
@@ -195,7 +195,7 @@ pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<std::sy
         let near = { let town = Town::with_market(s, p, m.clone()); stake_in(s, &town, &d.rec, Some(&id)) };
         if near {
             let tail = if called { "Its investors have called their money home.".to_string() } else {
-                format!("Fund-life sale after {} years{}.", crate::fmt::number_to_string(held_y(s, &d.bbl)), if super::brokercalls::cycle_down(&s.econ) > 0.5 { ", into a weak market" } else { "" })
+                format!("Its fund's time to hold it is up after {} years{}.", crate::fmt::number_to_string(held_y(s, &d.bbl)), if super::brokercalls::cycle_down(&s.econ) > 0.5 { ", and the market is weak" } else { "" })
             };
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text: format!("{name} has put {address} on the market. {tail}"), bbl: None, why: None, lease: None });
         }

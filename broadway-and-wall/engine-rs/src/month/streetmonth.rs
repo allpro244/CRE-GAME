@@ -76,7 +76,7 @@ const TENANT_REP_FEE: f64 = 0.04;
 const N_BANDS: f64 = T::N_BANDS;
 const DEMAND_NOTE_MOVE: f64 = 0.02;
 const DEMAND_NOTE_YEAR: f64 = 0.005;
-fn class_name(k: &str) -> &'static str { match k { "office" => "Office", "retail" => "Shop", _ => "Shed" } }
+fn class_name(k: &str) -> &'static str { match k { "office" => "Office", "retail" => "Shop", _ => "Industrial" } }
 
 fn ord(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
 /// JavaScript truthiness of a number
@@ -213,7 +213,9 @@ pub(super) fn why_tenant_books(s: &mut GameState, t: &Tenant) -> f64 {
     let f = t.fin.as_ref().expect("a firm's books");
     let sales = if truthy(f.revRef) && f.rev0.0 > 0.0 { f.revRef.unwrap().0 / f.rev0.0 - 1.0 } else { 0.0 };
     let (cover, liq) = (f.cover.0, f.liqM.0);
-    let mut ev = Ev::new("tenant.books", format!("{} · sales {} since signing · cover {}x · {} months of cash", t.name, pct(sales), to_fixed(cover, 1), to_fixed(liq, 1)));
+    // cover is 99 for a tenant with no interest to pay (tenant.rs tick_tenant_fin)
+    let paid = if cover == 99.0 { "no interest to pay".to_string() } else if cover < 0.0 { "an operating loss".to_string() } else { format!("operating profit {}x its interest", to_fixed(cover, 1)) };
+    let mut ev = Ev::new("tenant.books", format!("{} · sales {} since signing · {paid} · {} months of cash", t.name, pct(sales), to_fixed(liq, 1)));
     ev.a = Some(WhyEventA::Tenant); ev.name = Some(t.name.clone());
     ev.n = Some(nums(&[("sales", sales), ("cover", cover), ("cashMonths", liq)]));
     let c = first_cause_of(s, t.sector.as_str(), t.fid.map(|v| v.0), t.ind.map(|v| v.0));
@@ -221,7 +223,7 @@ pub(super) fn why_tenant_books(s: &mut GameState, t: &Tenant) -> f64 {
 }
 /// economy.ts whyFirmDark
 fn why_firm_dark(s: &mut GameState, t: &Tenant, bbl: &str) -> f64 {
-    let mut ev = Ev::new("tenant.dark", format!("{} went dark · {}k sf", t.name, to_fixed(t.sf.0 / 1000.0, 1)));
+    let mut ev = Ev::new("tenant.dark", format!("{} closed its doors · {}k sf", t.name, to_fixed(t.sf.0 / 1000.0, 1)));
     ev.a = Some(WhyEventA::Firm); ev.name = Some(t.name.clone()); ev.bbl = Some(bbl.into());
     ev.n = Some(nums(&[("sf", t.sf.0), ("rentYr", round(t.rentPsf.0 * t.sf.0))]));
     let c = why_tenant_books(s, t);
@@ -248,12 +250,12 @@ fn note_demand(s: &mut GameState, k: &str, sf: f64, heads: &[f64], mover: Option
     let sg = |x: f64| format!("{}{}", if x >= 0.0 { "+" } else { "−" }, to_locale_string(round(x).abs()));
     let d_sf = sf - note.sf.0;
     let mut parts: Vec<String> = Vec::new();
-    if let Some((name, d)) = mover { if d.abs() >= 1.0 { parts.push(format!("{name} {} heads", sg(*d))); } }
+    if let Some((name, d)) = mover { if d.abs() >= 1.0 { parts.push(format!("{name} {} staff", sg(*d))); } }
     if !d_ind.is_empty() { parts.push(d_ind.iter().map(|(i, d)| format!("{} {}", T::INDUSTRY_LABELS[*i].to_lowercase(), sg(*d))).collect::<Vec<_>>().join(", ")); }
     let mut n = nums(&[("sf", round(sf)), ("dSf", round(d_sf)), ("pct", fixed(ch * 100.0, 2)), ("months", m - note.m.0)]);
     if let Some((_, d)) = mover { n.set("moverHeads", JsNum(round(*d))); }
-    let text = format!("{} demand {}k sf ({}{}%) in {} months{}", class_name(k), sg(d_sf / 1000.0), if ch >= 0.0 { "+" } else { "−" }, to_fixed((ch * 100.0).abs(), 1),
-        number_to_string(m - note.m.0), if parts.is_empty() { String::new() } else { format!(": {}", parts.join(" · ")) });
+    let text = format!("{} demand {}k sf ({}{}%) in {} month{}{}", class_name(k), sg(d_sf / 1000.0), if ch >= 0.0 { "+" } else { "−" }, to_fixed((ch * 100.0).abs(), 1),
+        number_to_string(m - note.m.0), if m - note.m.0 == 1.0 { "" } else { "s" }, if parts.is_empty() { String::new() } else { format!(": {}", parts.join(" · ")) });
     let mut ev = Ev::new("demand.class", text);
     ev.a = Some(WhyEventA::City); ev.aid = Some(k.into()); ev.name = Some(format!("{} demand", class_name(k))); ev.n = Some(n);
     let causes: Vec<Option<f64>> = d_ind.iter().take(2).map(|(i, _)| why_econ::why_industry(s, *i)).collect();
@@ -863,7 +865,7 @@ fn sign_at(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, pick: &Opt,
             let owner = v.owners.get(&b.bbl).map(|&o| s.rivals[o].name.clone());
             let text = format!("{}, who left your building at {}, has signed for {}k sf at {}{} · rent {} against what it paid you.", firm.name,
                 old_rec.as_ref().map_or("one of your buildings".to_string(), |r| r.address.clone()), to_fixed(pick.take / 1000.0, 1), to,
-                owner.map_or(String::new(), |o| format!(" — {o}'s building")), if rent_ch.is_finite() { fmt_pct(rent_ch) } else { "—".into() });
+                owner.map_or(String::new(), |o| format!(" ({o}'s building)")), if rent_ch.is_finite() { fmt_pct(rent_ch) } else { "—".into() });
             s.news.insert(0, NewsItem { q: JsNum(m), kind: NewsItemKind::Info, text, bbl: None, why: Some(JsNum(why_id)), lease: None });
         }
     }
@@ -1315,8 +1317,14 @@ fn tick_firms(s: &mut GameState, p: &P) {
             pick_w = (0..n_ind).map(|i| if floor_of(i) == ks { fh[i].0 } else { 0.0 }).collect();
         } }
         let cap_all = scores[k].iter().fold(0.0, |a, x| a + x.1);
-        let mut guard = 0;
-        while guard < 60 && form > 0.0 {
+        // A STAND-IN FOR ECONOMY'S FIX. The stop at 60 new firms a use a month is a rail: it binds in Great City's opening
+        // and on the handmade Manhattan it held whole uses empty (73% of its offices opened vacant). Economy's branch
+        // removes it for every town and moves rents in towns people play today, so it waits for the owner. Until then the
+        // stop stays where it was in every generated town (the largest of 58 dealt has 6,507 lots) and a map past 10,000
+        // lots has none: its firms form until the floor they want is taken. Delete this with Economy's fix.
+        let stop = if s.totalLots.0 > 10_000.0 { u32::MAX } else { 60 };
+        let mut guard = 0u32;
+        while guard < stop && form > 0.0 {
             guard += 1;
             let mut u = draws::rng(s) * cap_all;
             let mut q = 50.0;

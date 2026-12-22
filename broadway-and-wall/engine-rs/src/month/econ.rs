@@ -711,10 +711,10 @@ pub fn market_balance(e: &Econ, k: &str) -> (&'static str, bool, f64, f64, f64, 
         else if (down && !tighter) || (looser && !up) { "tenant's market" }
         else { "balanced" };
     let note = match state {
-        "acute shortage" => "Real rents are running and space keeps getting scarcer. Every site pencils \u{2014} which is precisely when the next glut gets started.",
+        "acute shortage" => "Real rents are running and space keeps getting scarcer. Every site is worth building on, which is precisely when the next glut gets started.",
         "landlord's market" => "Real rents are rising or space is getting scarcer. You can push rents and hold back on concessions; a new building here has a market waiting for it.",
-        "balanced" => "Neither side has the whip hand. Rents track inflation and a development has to earn its spread the hard way.",
-        "tenant's market" => "Real rents are slipping or space is piling up. Tenants have choices: expect concessions, longer voids and slower lease-up; a spec building is a bet on a turn.",
+        "balanced" => "Neither side has the upper hand. Rents only track inflation, so a new building has to pay at today's rents.",
+        "tenant's market" => "Real rents are slipping or space is piling up. Tenants have choices: expect concessions, space that sits empty longer and slower lease-up; a building with no tenant signed is a bet on a turn.",
         _ => "Too much space chasing too few tenants. Face rents hold and then break; nothing should break ground until the excess is absorbed.",
     };
     (state, state == "tenant's market" || state == "glut", pkg, avail_ch, rent_ch, note)
@@ -742,10 +742,10 @@ pub fn why_vacancy(s: &mut GameState, k: &str) -> f64 {
         let pipe_k = gm(&e.pipeline, k).unwrap_or(0.0);
         let pipe = if pipe_k > 0.0 { format!(" \u{b7} {} sf being built", k_sf(pipe_k)) } else { String::new() };
         let label = get(SECTOR_LABEL, k);
-        let mos_t = match mos { None => "space coming back".to_string(), Some(m) => format!("{} months of supply", number_to_string(round(m))) };
+        let mos_t = match mos { None => "space coming back".to_string(), Some(m) => format!("{} month{} of supply", number_to_string(round(m)), if round(m) == 1.0 { "" } else { "s" }) };
         ev("market.vacancy", "trade", Some(k), Some(label),
             nmap(&[("vac", vac), ("yoy", yoy), ("pkg", pkg), ("mos", mos.unwrap_or(-1.0)), ("stock", stock), ("pipeline", pipe_k)]),
-            format!("{label} availability {}% ({}{} pts on a year \u{b7} package {}% of face \u{b7} {mos_t}){since}{built}{pipe}",
+            format!("{label} availability {}% ({}{} pts on a year \u{b7} concessions {}% of face rent \u{b7} {mos_t}){since}{built}{pipe}",
                 to_fixed(vac * 100.0, 1), if yoy >= 0.0 { "+" } else { "\u{2212}" }, to_fixed((yoy * 100.0).abs(), 1), to_fixed(pkg * 100.0, 1)))
     }, |s| vec![why_town(s), Some(why_nation(s))])
 }
@@ -1082,7 +1082,7 @@ fn rents(s: &mut GameState) {
         };
         if let Some((face, eff, _, sf, n)) = ro {
             if nom_ch.abs() >= 0.006 {
-                let line = format!("{label} asking rents {} {}% this month \u{2014} {} leases in the last six months, {}k sf, signed at ${} asking and ${} after concessions.",
+                let line = format!("{label} asking rents {} {}% this month: {} leases in the last six months, {}k sf, signed at ${} asking and ${} after concessions.",
                     if nom_ch < 0.0 { "fell" } else { "rose" }, to_fixed((nom_ch * 100.0).abs(), 1), number_to_string(n), to_fixed(sf / 1000.0, 0), to_fixed(face, 2), to_fixed(eff, 2));
                 s.econ.rentWhy.get_or_insert_with(JsMap::new).set(k, line.clone());
                 if nom_ch.abs() >= 0.012 || (owns_class(s, k) && news_chance(s, &format!("rentwhy:{k}"), 0.22)) {

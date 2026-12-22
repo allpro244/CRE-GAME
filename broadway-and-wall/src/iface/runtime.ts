@@ -183,7 +183,7 @@ const MARKS: Record<string, readonly string[]> = {
 function stillGood(was: GameState | null, now: GameState): Map<string, string> | null {
   if (!was) return null;
   const a = was as unknown as Record<string, unknown>, b = now as unknown as Record<string, unknown>;
-  const moved = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
+  const moved = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => fieldOf(a, k) !== fieldOf(b, k));
   if (!moved.length || moved.some((k) => !Object.hasOwn(MARKS, k))) return null;
   const reads = new Set(moved.flatMap((k) => MARKS[k]));
   return new Map([...readMemo].filter(([k]) => !reads.has(k.slice(0, k.indexOf("\u0001")))));
@@ -203,11 +203,14 @@ export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): voi
  */
 export function ifaceAdopt(s: GameState, text: string): boolean {
   if (!engine || !townReady()) return false;
-  const r = engine.state_hold(text);
+  const r = engine.state_hold(wire(text).body);
   if (r) { setHeld(null); return false; }
   setHeld(s);
   return true;
 }
+
+/** A later month than `s` is held: the page has its answers, and the store is about to move to it. */
+export const ifaceAhead = (s: GameState): boolean => !!heldObj && heldObj.seed === s.seed && heldObj.month > s.month;
 
 /** The state the game is on (the store calls this when `game` changes). */
 export function ifaceState(s: GameState | null): void { current = s; }
@@ -464,8 +467,47 @@ export function landed(s: GameState): GameState {
 // (including an edited copy or a loaded save) must serialize its own fields.
 let snapshot = new WeakMap<GameState, string>();
 
-export function decodeNativeState(text: string): GameState {
-  const state = parseEngineJson(text) as GameState;
+/** The marks of a state's big fields as the engine sent them ([key, .., from, to]; engine-rs state/mod.rs text_with_cuts), and the state's own text. */
+type Mark = (string | number)[];
+function wire(text: string): { cuts: Mark[]; body: string } {
+  if (!text.startsWith('{"cuts":')) return { cuts: [], body: text };
+  const at = text.indexOf("\u0001");
+  return { cuts: (JSON.parse(text.slice(0, at)) as { cuts: Mark[] }).cuts, body: text.slice(at + 1) };
+}
+/** The newest state's big fields, to be read once the page is idle (`dropStateText`). `own` gives one that has to wait
+ *  longer its own piece of the text, so the whole can go. */
+let unread: { read: () => void; own: () => void }[] = [];
+/** `o[key]` read from its piece of the text the first time anything reads it (a copy, a save and a screen alike), then plain. */
+function later(o: Record<string, unknown>, key: string, text: string, from: number, to: number): void {
+  let whole: string | null = text, piece = "";
+  const set = (value: unknown) => { whole = null; piece = ""; Object.defineProperty(o, key, { value, writable: true, enumerable: true, configurable: true }); };
+  const get = () => { const v = parseEngineJson(whole === null ? piece : whole.slice(from, to)); set(v); return v; };
+  Object.defineProperty(o, key, { get, set, enumerable: true, configurable: true });
+  // a slice keeps the text it is of; joined to a space and looked into, it is written out as a string of its own
+  unread.push({ read: () => { void o[key]; }, own: () => { if (whole !== null) { piece = " " + whole.slice(from, to); piece.charCodeAt(1); whole = null; } } });
+}
+/** `o[key]` to hold against another's: one nobody has read yet is not read for it (it is no other state's value: a copy reads it). */
+function fieldOf(o: Record<string, unknown>, key: string): unknown {
+  const d = Object.getOwnPropertyDescriptor(o, key);
+  return d?.get ?? d?.value;
+}
+function ownPieces(): void { for (const f of unread) f.own(); unread = []; }
+
+/**
+ * The state from the engine's text. Its big fields (the household register's columns, the firms' ledger, the street's
+ * rolls) are three quarters of the text and few screens read them: where the engine marked them off, each is parsed
+ * when something first reads it, so a month's click does not wait for them.
+ */
+export function decodeNativeState(sent: string): GameState {
+  const { cuts, body: text } = wire(sent);
+  ownPieces();
+  let rest = "", from = 0;
+  for (const c of cuts) { rest += text.slice(from, c.at(-2) as number) + "null"; from = c.at(-1) as number; }
+  const state = parseEngineJson(cuts.length ? rest + text.slice(from) : text) as GameState;
+  for (const c of cuts) {
+    const [a, b] = c.slice(-2) as [number, number], keys = c.slice(0, -2) as string[], key = keys.pop()!;
+    later(keys.reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], state) as Record<string, unknown>, key, text, a, b);
+  }
   snapshot = new WeakMap();
   // An owner clock of null becomes Infinity, which serializes back to null.
   // Other legacy fixups can change the wire representation. Re-encode those.
@@ -482,7 +524,18 @@ export function nativeStateText(state: GameState): string {
 
 /** Every engine holds the latest state: nobody reads its text again (an engine that comes later has it written anew).
  *  The whole map goes, not one key: a copy of that state (its alerts put away as toasts) would leave the original's text. */
-export function dropStateText(): void { snapshot = new WeakMap(); }
+export function dropStateText(): void {
+  snapshot = new WeakMap();
+  // what no screen has asked for yet is read now, one field to an idle moment: a page opened later finds it there, and
+  // so does the autosave (which goes by what its write cost)
+  const rest = unread;
+  const next = () => {
+    if (unread !== rest) return;   // (a newer state is in: `ownPieces`)
+    rest.shift()?.read();
+    if (rest.length) requestIdleCallback(next);
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(next); else ownPieces();
+}
 /**
  * The states one engine thread left waiting for the other (state/nativeMonth.ts), and the key each waits under: only
  * one the page holds just as the engine wrote it (its snapshot), so taking it is the same as sending its text.
@@ -525,8 +578,8 @@ type Fields = Record<string, unknown>;
 type Patch = { keys: string[]; set: Fields; in?: Record<string, Patch> };
 /** The patch from `a` to `b`, `inner` patched in its turn; null where most of it changed. */
 function changes(a: Fields, b: Fields, inner?: string): string | null {
-  const keys = Object.keys(b).filter((k) => b[k] !== undefined);
-  let set = keys.filter((k) => b[k] !== a[k]);
+  const keys = Object.keys(b).filter((k) => fieldOf(b, k) !== undefined);
+  let set = keys.filter((k) => fieldOf(b, k) !== fieldOf(a, k));
   if (set.length * 2 > keys.length) return null;
   const within = inner && set.includes(inner) && a[inner] && b[inner] ? changes(a[inner] as Fields, b[inner] as Fields) : null;
   if (within) set = set.filter((k) => k !== inner);

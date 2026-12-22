@@ -19,7 +19,7 @@ import { houseBrokerName, brokerScore } from "@/iface/gen/broker";
 import { EARLY_FEES, EARLY_WINDOW_M } from "@/shared/broker";
 import { usd, sf, pct } from "@/ui/format";
 import { appraisedAt, BrokerCalls, BrokerSwitch, liveBrokerCalls } from "@/ui/panels/broker";
-import { useLabel, purseText, Row } from "@/ui/panels/shared";
+import { bankSale, useLabel, purseText, Row } from "@/ui/panels/shared";
 import { cashToClose } from "@/ui/afford";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { buyQuote } from "@/iface/gen/actions";
@@ -802,7 +802,7 @@ export function LandValueChart() {
 
   // A horizon longer than the history has no figure (playtest M11): it printed +0.0%.
   const yrs = (n: number): number | null => h.length > n ? h[h.length - 1].landIdx / h[h.length - 1 - n].landIdx - 1 : null;
-  const yrsRow = (k: string, n: number) => { const v = yrs(n); return <Row k={k} v={v === null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`} bad={v !== null && v < 0} />; };
+  const yrsRow = (k: string, n: number) => { const v = yrs(n); return <Row k={k} v={v === null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`} bad={v !== null && v < 0} />; };
 
   return (
     <>
@@ -920,8 +920,6 @@ function BuyBoxEditor() {
 /** Sales nobody chose to make: the only reasons that earn a chip on the tape. */
 const FORCED_REASONS = new Set(["deleverage", "receiver", "fund-life", "maturity"]);
 const underPressure = (l: { distress?: boolean; reason?: string }) => !!l.distress || (!!l.reason && FORCED_REASONS.has(l.reason));
-/** What stands behind a "receiver" sale: a building the bank took back, a failed firm's own (deadfirm.rs), or one whose owner fell behind on its loan and still holds it (listings.rs). */
-const bankSale = (l: { sellerId?: string; reoBook?: number }): "taken" | "failed" | "behind" => (l.reoBook !== undefined ? "taken" : l.sellerId ? "failed" : "behind");
 function reasonText(r: string): string {
   return r === "merchant" ? "A builder selling what it just finished"
     : r === "fund-life" ? "A fund that must close and sell its buildings"

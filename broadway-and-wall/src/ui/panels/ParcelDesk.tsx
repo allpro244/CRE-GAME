@@ -49,7 +49,7 @@ import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, Assemble
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
 import { DevelopSection, DevelopGlance, ReuseSection } from "@/ui/panels/DevelopDesk";
-import { useLabel, occRead, occLabel, occTitle, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy, takenBack } from "@/ui/panels/shared";
+import { useLabel, occRead, occLabel, occTitle, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy, bankSale, lenderSells } from "@/ui/panels/shared";
 import { capitalLabel } from "@/iface/gen/firmMind";
 import { Gloss } from "@/ui/Glossary";
 import { GlanceCard } from "@/ui/panels/GlanceCard";
@@ -335,7 +335,7 @@ function ParcelPanelInner({
         if (holding) return null;
         // a lender sells it: the register still names the borrower who lost it
         const li = game.listings.find((l) => l.bbl === selectedBBL);
-        if (takenBack(li)) return <div className="hint">For sale by <strong>{li!.receiverFor}</strong>, which took it back from a borrower.</div>;
+        if (lenderSells(li)) return <div className="hint">For sale by <strong>{li!.receiverFor}</strong>, {bankSale(li!) === "taken" ? "which took it back from a borrower" : "because its owner fell behind on the loan"}.</div>;
         const o = ownerAt(game, parcels, selectedBBL);
         if (!o) return null;
         if (o.publicOwner) return <div className="hint">{o.note}</div>;

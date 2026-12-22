@@ -413,5 +413,9 @@ export function ShortBy({ need, have, cash = false }: { need: number; have: numb
   );
 }
 
-/** A lender sells it. The register still names the borrower who lost it, so that owner's name, books and manner are not the seller's. */
-export const takenBack = (li: GameState["listings"][number] | undefined): boolean => !!li?.receiverFor && !li.sellerId;
+type ForSale = GameState["listings"][number];
+/** A lender sells it. The register still names the borrower, so that owner's name, books and manner are not the seller's. */
+export const lenderSells = (li: ForSale | undefined): boolean => !!li?.receiverFor && !li.sellerId;
+/** What stands behind a "receiver" sale: a building the lender took back, a failed firm's own (deadfirm.rs), or one whose owner fell behind on its loan and still holds it (listings.rs). */
+export const bankSale = (l: Pick<ForSale, "sellerId" | "reoBook" | "reoSurplus">): "taken" | "failed" | "behind" =>
+  l.sellerId ? "failed" : l.reoBook !== undefined || l.reoSurplus !== undefined ? "taken" : "behind";

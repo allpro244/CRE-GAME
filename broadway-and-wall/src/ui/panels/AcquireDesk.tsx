@@ -44,7 +44,7 @@ import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
 import { usd, sf, termLeft, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine } from "@/ui/afford";
 import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
-import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
+import { bankSale, lenderSells, useLabel, physicalOcc, band, apMid, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { CREDIT_WORDS } from "@/ui/advisor";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
@@ -1004,7 +1004,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   const holder = rec && !early?.sellerId ? holderOf(game, parcels, bbl) : null;
   const card = holder && rec && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
   // a lender sells it: the register still names the borrower who lost it, and that name is not the seller's
-  const lost = !!early?.receiverFor && !early.sellerId;
+  const lost = lenderSells(early);
   const earlyLeft = early && early.earlyUntilM !== undefined && game.month < early.earlyUntilM
     ? early.earlyUntilM - game.month : 0;
   const askWord = offerPriceRounded === Math.round(price) ? "At the asking price." : `${pctSigned(offerPriceRounded / Math.max(1, price) - 1)} against the asking price of ${usd(price)}.`;
@@ -1019,7 +1019,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       )}
       {card && (
         <div className="hint dim" style={{ marginTop: 6 }}>
-          {lost ? "Taken back by its lender" : <>{card.name} · {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "a listed property company (REIT)" : card.status === "estate" ? "an estate" : card.status === "corporate" ? "a corporation" : card.status === "partnership" ? "a fund partnership" : "a private owner"}</>}
+          {lost ? (bankSale(early!) === "taken" ? "Taken back by its lender" : "Its owner fell behind on the loan") : <>{card.name} · {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "a listed property company (REIT)" : card.status === "estate" ? "an estate" : card.status === "corporate" ? "a corporation" : card.status === "partnership" ? "a fund partnership" : "a private owner"}</>}
           {!lost && card.yearsHeld > 0 ? ` · has owned it ${card.yearsHeld} year${card.yearsHeld === 1 ? "" : "s"}` : ""}
           {card.lastSale ? ` · last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
           {card.estate ? ` · estate tax due ${monthLabel(card.estate.dueM)} (can be put off to ${monthLabel(card.estate.extensionUpToM)})` : ""}

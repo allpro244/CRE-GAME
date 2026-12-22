@@ -78,7 +78,7 @@ import { openViewOn } from "@/ui/deskView";
 import { FundSplit } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
-import { LocSplitHint, takenBack, useLabel } from "@/ui/panels/shared";
+import { bankSale, LocSplitHint, lenderSells, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll, rollWords } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -426,11 +426,11 @@ function SellerTile({ seller, game, bbl }: { seller: Seller; game: GameState; bb
   const prof = sellerText(seller.kind);
   // a lender's lot is sold for the lender; a failed firm's receiver already carries the firm's name in its own
   const li = game.listings.find((l) => l.bbl === bbl);
-  const o = takenBack(li) ? null : ownerAt(game, parcels, bbl);
+  const o = lenderSells(li) ? null : ownerAt(game, parcels, bbl);
   const forWhom = !li?.receiverFor ? prof.label : li.sellerId ? "selling to repay its lenders" : `for ${li.receiverFor}`;
   return (
     <Vital q="Who is selling?" k={forWhom} v={<span className="pf-buy-seller"><OwnerName seller={seller} game={game} bbl={bbl} /></span>}
-      sub={o && !o.publicOwner ? <>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"} · <span className={o.income.net < 0 ? "pf-warn" : ""}>{usd(o.income.net)} a year after loan payments</span></> : takenBack(li) ? "took it back from a borrower" : prof.blurb}
+      sub={o && !o.publicOwner ? <>{o.book.length} propert{o.book.length === 1 ? "y" : "ies"} · <span className={o.income.net < 0 ? "pf-warn" : ""}>{usd(o.income.net)} a year after loan payments</span></> : lenderSells(li) ? (bankSale(li!) === "taken" ? "took it back from a borrower" : "its owner fell behind on the loan") : prof.blurb}
       bad={!!o && (o.stressed || o.failedM !== undefined)} title={prof.blurb} />
   );
 }
@@ -930,7 +930,7 @@ function BuyLever({ k, on, set, title, v, children }: { k: "seller" | "roll"; on
 
 function SellerBlock({ bbl, game, parcels, seller }: { bbl: string; game: GameState; parcels: ParcelTable; seller: Seller }) {
   useNativeReads();
-  const o = takenBack(game.listings.find((l) => l.bbl === bbl)) ? null : ownerAt(game, parcels, bbl);
+  const o = lenderSells(game.listings.find((l) => l.bbl === bbl)) ? null : ownerAt(game, parcels, bbl);
   const prof = sellerText(seller.kind);
   if (o?.publicOwner) return <div className="pf-lever-text">{o.note}</div>;
   return (
@@ -974,7 +974,7 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
   // would recover). "Anchored to $111K of debt" printed on a $382K ask.
   if (listing?.distress && phase.k !== "contract") out.push(<><b>Motivated seller.</b>{listing.receiverFor && listing.sellerId
     ? ` ${capFirst(listing.receiverFor)} has failed. A receiver sells what it owned to repay its lenders.`
-    : listing.receiverFor ? ` ${capFirst(listing.receiverFor)} took this ${lotOnly ? "lot" : "building"} back from a borrower and asks what it thinks the ${lotOnly ? "lot" : "building"} is worth. What the borrower owed only sets how low it will go.`
+    : listing.receiverFor ? ` ${bankSale(listing) === "taken" ? `${capFirst(listing.receiverFor)} took this ${lotOnly ? "lot" : "building"} back from a borrower and asks` : `Its owner fell behind on the loan, so ${listing.receiverFor} is selling it. The lender asks`} what it thinks the ${lotOnly ? "lot" : "building"} is worth. What the borrower owed only sets how low it will go.`
     : ""} It answers at once. You can make one offer a month.</>);
   if (listing?.halfBuilt) {
     const hb = listing.halfBuilt;
@@ -986,8 +986,8 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
   }
   const holder = rec && !listing?.sellerId ? holderOf(game, parcels, bbl) : null;
   const card = holder && rec && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
-  const lost = takenBack(listing);
-  if (card) out.push(<span className="pf-dim">{lost ? "Taken back by its lender" : capFirst(card.name)}{lost ? "" : <> · {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "a listed property company (REIT)" : card.status === "estate" ? "an estate" : card.status === "corporate" ? "a corporation" : card.status === "partnership" ? "a fund partnership" : "a private owner"}</>}
+  const lost = lenderSells(listing);
+  if (card) out.push(<span className="pf-dim">{lost ? (bankSale(listing!) === "taken" ? "Taken back by its lender" : "Its owner fell behind on the loan") : capFirst(card.name)}{lost ? "" : <> · {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "a listed property company (REIT)" : card.status === "estate" ? "an estate" : card.status === "corporate" ? "a corporation" : card.status === "partnership" ? "a fund partnership" : "a private owner"}</>}
     {!lost && card.yearsHeld > 0 ? ` · has owned it ${card.yearsHeld} year${card.yearsHeld === 1 ? "" : "s"}` : ""}
     {card.lastSale ? ` · last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
     {card.estate ? ` · estate tax due ${monthLabel(card.estate.dueM)} (can be put off to ${monthLabel(card.estate.extensionUpToM)})` : ""}

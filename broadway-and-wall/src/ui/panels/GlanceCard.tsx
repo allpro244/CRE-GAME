@@ -23,7 +23,7 @@ import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf, cover, coverTitle } from "@/ui/format";
 import { moneyInJob } from "@/ui/deedMarks";
-import { band, useLabel, occRead, occLabel, occTitle, takenBack } from "@/ui/panels/shared";
+import { band, useLabel, occRead, occLabel, occTitle, lenderSells } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
 import { whyNoSale } from "@/ui/panels/file/read";
@@ -67,7 +67,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const ip = inPlace(rec, game, bbl, value);
   const occ = ip.h ? occRead(rec, ip.h) : null;
   // a lender sells it: the register still names the borrower who lost it
-  const lender = !h && takenBack(listing) ? listing!.receiverFor : undefined;
+  const lender = !h && lenderSells(listing) ? listing!.receiverFor : undefined;
   const owner = h || lender ? null : ownerAt(game, parcels, bbl);
   const noSale = h ? whyNoSale(game, bbl, h) : null;
   const open = (tab?: "leasing" | "money" | "build" | "deal") => (tab ? st.openProperty(bbl, tab) : st.setPage("property"));

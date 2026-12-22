@@ -53,7 +53,7 @@ export const DESKS: readonly Desk[] = [
     id: "market", label: "Market", icon: "◎", key: "4",
     note: "What is for sale: buildings, land and loans",
     tabs: [
-      { page: "market", label: "For sale", note: "Buildings and packages for sale, and buildings lenders are taking back" },
+      { page: "market", label: "For sale", note: "Buildings and packages for sale, and buildings lenders are selling" },
       // LAND AND BROKERS ARE THEIR OWN TABS (owner, Nov 2026: "instead of all
       // the headers dragging you down the page"): For sale is the tape alone.
       { page: "land", label: "Land", note: "Land worth building on, for sale or not, and what land costs" },

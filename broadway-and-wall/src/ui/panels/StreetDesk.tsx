@@ -14,7 +14,7 @@ import { usd, sf } from "@/ui/format";
 import { SECTOR_LABEL } from "@/shared/market";
 import { START_YEAR } from "@/shared/types";
 import { plain } from "@/ui/panels/markets/Today";
-import { Row, CONDITION_WORD } from "@/ui/panels/shared";
+import { bankSale, Row, CONDITION_WORD } from "@/ui/panels/shared";
 import { TakePrivateDesk, TakenPrivateRecord } from "@/ui/panels/TakePrivateDesk";
 import { HeadlinerStrip, RaceChart, FirmPage, StreetTicker } from "@/ui/panels/CompetitorCards";
 import { labelOf } from "@/iface/gen/storyline";
@@ -294,7 +294,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
             ))}
             {receiverSales.slice(0, 8).map((l) => (
               <Row key={l.bbl} k={resolveRec(parcels, game, l.bbl)?.address ?? l.bbl}
-                v={`forced sale${l.receiverFor ? ` for ${l.receiverFor}` : ""} · asks ${usd(l.ask)} · until ${monthLabel(l.expiresM)}`} />
+                v={`${{ taken: `taken back by ${l.receiverFor ?? "its lender"}`, failed: `${l.receiverFor ?? "its owner"} failed`, behind: `its owner fell behind on ${l.receiverFor ? `${l.receiverFor}'s` : "its"} loan` }[bankSale(l)]} · asks ${usd(l.ask)} · until ${monthLabel(l.expiresM)}`} />
             ))}
           </Fold>
         );

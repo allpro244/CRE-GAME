@@ -48,6 +48,7 @@ pub fn grow_opening_street(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
             s.econ.m = Some(s.month);
             crate::month::streetmonth::tick_street_rolls(s, parcels);
             crate::month::flats::tick_street_flats(s, parcels, Some(housed));
+            crate::creation::dealt::months(i as i32 + 1, n as i32);
         }
     }));
     s.month = m0;

@@ -61,6 +61,12 @@ pub fn number_to_string(x: f64) -> String {
     if x.is_nan() { return "NaN".into(); }
     if x == 0.0 { return "0".into(); }
     if x.is_infinite() { return if x > 0.0 { "Infinity".into() } else { "-Infinity".into() }; }
+    // a whole number below 2^53 is its own shortest digits (its neighbours are at most 1 away), written whole
+    if x.abs() < 9_007_199_254_740_992.0 && x.trunc() == x { return (x as i64).to_string(); }
+    by_digits(x)
+}
+/// number_to_string's rule for any finite x but 0.
+fn by_digits(x: f64) -> String {
     let mut out = String::new();
     if x < 0.0 { out.push('-'); }
     let (d, n) = shortest(x.abs());
@@ -390,6 +396,19 @@ mod fixed_fast_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A whole number written straight is the one the digits rule writes, up to the last double it is used for.
+    #[test]
+    fn whole_numbers_are_by_digits() {
+        let mut z: u64 = 0x9e3779b97f4a7c15;
+        let top = 9_007_199_254_740_991.0_f64;
+        let mut see = |x: f64| for x in [x, -x] { if x != 0.0 { assert_eq!(number_to_string(x), by_digits(x), "{x:e}"); } };
+        for i in 0..200_000u32 { see(i as f64); see(top - i as f64); }
+        for i in 0..200_000u32 {
+            z ^= z << 13; z ^= z >> 7; z ^= z << 17;
+            see((z >> 11 >> (i % 53)) as f64);
+        }
+        for p in 0..16 { let t = 10f64.powi(p); for x in [t - 1.0, t, t + 1.0, 5.0 * t] { if x <= top { see(x); } } }
+    }
     #[test]
     fn as_javascript_writes_them() {
         assert_eq!(number_to_string(0.1 + 0.2), "0.30000000000000004");

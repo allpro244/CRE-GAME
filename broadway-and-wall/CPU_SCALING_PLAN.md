@@ -39,6 +39,7 @@ Graphics may scale freely: they are pictures, not the game.
 | Round 4: city loans indexed by obligor (`holder_of`, `desk_sums`, `rows_of`), `bills_of`, `pow`/`exp`/`log` | done (report section 12) |
 | Round 5: owner of a deed looked up, not searched for; leaner key index; remembered bands and powers | done, about a quarter off an early month and a sixth off a late one (report section 13) |
 | Round 6: the worker pool (`month/lanes.rs`), bids, reviews, desks, marks and the household sums shared out over it, 1 core = N by test | done, an early month 60% shorter than round 4's on 4 cores (report section 14) |
+| A new city's opening (the twelve years before the player and the opening market): the street search keeps what it read of a building until that building's roll changes, the firm reviews read each firm's room and reserve once | done, #1768 and the PR after it: Great City about 120 s to 13 s on a 4-core cloud machine, same state to the byte |
 | Round 7: what still runs on one core (about half the month's work after round 6) | next |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |

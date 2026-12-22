@@ -43,6 +43,6 @@ export const PROGRAMS: CapProgram[] = [
   // What each job does to a building is computed, not written here: programEffect.
   { id: "roof", label: "Roof", part: "roof", costPsf: 14, months: 3, blurb: "a new roof: membrane, insulation, drains" },
   { id: "facade", label: "Facade", part: "facade", costPsf: 30, months: 6, blurb: "the building's skin: masonry, windows, sealants" },
-  { id: "systems", label: "Mechanicals", part: "mech", costPsf: 22, months: 6, blurb: "plant, HVAC, lifts and electrical" },
+  { id: "systems", label: "Systems", part: "mech", costPsf: 22, months: 6, blurb: "heating, cooling, lifts and wiring" },
   { id: "lobby", label: "Lobby", part: "lobby", costPsf: 14, months: 3, blurb: "lobby and common areas" },
 ];

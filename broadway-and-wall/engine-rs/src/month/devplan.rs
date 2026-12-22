@@ -115,8 +115,11 @@ pub struct PlayerAsk { pub lender: Option<String>, pub cost_plus: bool, pub grou
 
 /// dev.ts planDevelopment (lender undefined: the construction lender's desk).
 pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &Ask) -> Option<Plan> {
-    let mut snap = super::lots::TownSnap::new(s, p);
-    let rec = super::lots::resolve_rec(p, s, &mut snap, bbl)?;
+    plan_site(s, p, &super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?, a)
+}
+/// plan_development on a site already resolved (one that would be assembled first, as it would stand).
+fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask) -> Option<Plan> {
+    let bbl = rec.bbl.as_str();
     if rec.lotArea.0 == 0.0 || rec.lotArea.0.is_nan() { return None; }
     if !a.floors.is_finite() || !a.coverage.is_finite() { return None; }
     let cost_mult = a.cost_mult.unwrap_or_else(|| {
@@ -125,7 +128,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
     });
     let e = &s.econ;
     let mk = super::land::market_kept(e).unwrap_or_else(|| panic!("devplan: the land market cannot be read here"));
-    let kr = super::land::rec_of(&rec, e).unwrap_or_else(|| panic!("devplan: a lot the land kernel will not take"));
+    let kr = super::land::rec_of(rec, e).unwrap_or_else(|| panic!("devplan: a lot the land kernel will not take"));
     let bid = |gsf: f64| super::contractors::tender_ratio(s, bbl, gsf);
     // a mixed programme travels through devMix("mixed", custom): the custom split normalised, else the street's stack
     let mix = if a.use_ == "mixed" {
@@ -156,7 +159,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
         let pt = &crate::land::products::PRODUCTS[i];
         let draw = match pt.trade_radius_m {
             Some(r) if r != 0.0 && !pt.anchors.is_empty() => Some(rec.tradeDraw.as_ref().and_then(|t| t.get(&crate::fmt::number_to_string(r))).map(|v| v.0)
-                .unwrap_or_else(|| super::lots::trade_area_demand(&mut snap, p, bbl, r))),
+                .unwrap_or_else(|| super::lots::trade_area_demand(&mut super::lots::TownSnap::new(s, p), p, bbl, r))),
             _ => None,
         };
         (i, draw)
@@ -171,9 +174,9 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
             Some(h) => h.costBasis.0,
             None if rec.class == AssetClass::Land && !crate::state::firm_of(&s.rivals, bbl).is_some() => {
                 let belief = match (e.landMkt, e.landBelief) { (Some(m), Some(b)) if m.0 != 0.0 && !m.0.is_nan() && b.0 != 0.0 && !b.0.is_nan() => b.0 / m.0, _ => 1.0 };
-                lp.psf(&rec) * belief * exp(0.15 * super::tenant::hash_normal(bbl)) * rec.lotArea.0
+                lp.psf(rec) * belief * exp(0.15 * super::tenant::hash_normal(bbl)) * rec.lotArea.0
             }
-            None => lp.value(&rec),
+            None => lp.value(rec),
         },
     });
     let land_carry = round(land_basis * pf.land_carry_rate);
@@ -184,7 +187,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
     let yoc_ex = if build_basis > 0.0 { (pf.stab_noi / build_basis) * 100.0 } else { 0.0 };
     let required = pf.exit_yield_pct * (1.0 + lv::DEV_MARGIN);
     let hurdle = yoc / max(1e-6, required);
-    let (lease_share, load, loc_g, upkeep_cx) = super::land::scheme_upkeep_of(e, super::land::as_built(&rec, &pf.built), pf.stab_noi, s.month.0);
+    let (lease_share, load, loc_g, upkeep_cx) = super::land::scheme_upkeep_of(e, super::land::as_built(rec, &pf.built), pf.stab_noi, s.month.0);
     let upkeep = super::firmplans::Upkeep { lease_share, load, loc_g };
     let mut mix = JsMap::new();
     for (k, v) in pf.built.mix.iter() { mix.set(super::land::class_of(k), JsNum(v)); }
@@ -211,9 +214,16 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
 /// dev.ts underwriteDevelopment: the plan at the site's cost draw, whether a desk funds it and whether it clears.
 pub struct Underwriting { pub plan: Plan, pub clears: bool, pub financeable: bool, pub appetite: f64 }
 pub fn underwrite_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, floors: f64, coverage: f64, land_basis: Option<f64>, lead_m: f64, product: Option<&str>, spec: f64, ltc_wanted: Option<f64>) -> Option<Underwriting> {
+    let rec = super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?;
+    underwrite_site(s, p, &rec, use_, floors, coverage, land_basis, lead_m, product, spec, ltc_wanted)
+}
+/// underwrite_development on a site already resolved (as `plan_site`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn underwrite_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, use_: &str, floors: f64, coverage: f64, land_basis: Option<f64>, lead_m: f64, product: Option<&str>, spec: f64, ltc_wanted: Option<f64>) -> Option<Underwriting> {
+    let bbl = rec.bbl.as_str();
     let ground = super::lots::site_ground_mult(p, bbl);
     let ask = Ask { use_: use_.into(), floors, coverage, cost_mult: Some(site_cost_mult(s, bbl, ground)), bts: None, land_basis, lead_m, ltc_wanted, product: product.map(String::from), spec, grades: None, mix: None, shell: false, player: None };
-    let plan = plan_development(s, p, bbl, &ask)?;
+    let plan = plan_site(s, p, rec, &ask)?;
     let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
     let clears = financeable && plan.hurdle_ratio >= 1.0;
     let appetite = if clears { crate::jsnum::min(3.0, crate::fmath::pow(plan.hurdle_ratio, 1.2)) } else { 0.0 };

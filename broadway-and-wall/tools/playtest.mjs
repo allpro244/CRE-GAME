@@ -768,55 +768,66 @@ await flow("studio", async () => {
     check(before !== null && mid === before && drawn !== before, "the model holds the kept scheme while the roof is dragged", `model ${before} → ${mid} floors, drawing at ${drawn}`);
     check(after === kept && kept === drawn, "and follows when the hand lets go", `model ${after}, kept ${kept}`);
   }
-  // THE DESIGN PANEL (ui-revamp/DESIGN_PANEL_PLAN.md): the card is the deal, the
-  // design is under the drawing in four tabs, each saying whether it is priced
+  // THE DESIGN PANEL (kit/DesignPicker.tsx): the card is the deal, the design is under the drawing in five choices of
+  // pictures, each with what is chosen in it
   {
     const card = await js(`return [...document.querySelectorAll(".pf-bench .pf-lever-head .pf-lever-k")].map((e) => __pt.norm(e.textContent));`);
     check(card.length <= 6 && !card.includes("Look"), "the card holds the deal: no Look lever, six levers at most", card.join(" · "));
-    const tabs = await js(`return [...document.querySelectorAll(".pf-design-tab")].map((e) => __pt.norm(e.textContent));`);
-    check(tabs.join("|") === "Shape|Facade|Street and sky|Details", "the Design panel has its four tabs under the drawing", tabs.join(" · "));
-    const tabTo = async (name) => { await js(`[...document.querySelectorAll(".pf-design-tab")].find((e) => __pt.norm(e.textContent) === ${S(name)})?.click(); return true;`); await sleep(500); };
-    const seen = {};
-    for (const t of ["Facade", "Street and sky", "Details", "Shape"]) {
-      await tabTo(t);
-      seen[t] = await js(`return { secs: [...document.querySelectorAll(".pf-design .bd-sec-t")].map((e) => __pt.norm(e.textContent)), note: __pt.norm(document.querySelector(".pf-design-note")?.textContent ?? ""), shops: [...document.querySelectorAll(".pf-design .pf-choice")].length };`);
-      if (t !== "Shape") check(seen[t].secs.length >= 1 && /looks only/i.test(seen[t].note), `the ${t} tab shows its part and says it is looks only`, JSON.stringify(seen[t]));
+    const steps = await js(`return [...document.querySelectorAll(".pf-design .dp-step span")].map((e) => __pt.norm(e.textContent));`);
+    check(steps.join("|") === "Design|Shape|Street level|Materials|Rooftop", "the design's five choices are under the drawing", steps.join(" · "));
+    const click = async (sel, name, at) => { const hit = await js(`const b = [...document.querySelectorAll(${S(sel)})].find((e) => !e.disabled && __pt.norm((${S(at ?? "")} ? e.querySelector(${S(at ?? "b")}) : e)?.textContent) === ${S(name)}); if (!b) return false; b.click(); return true;`); await sleep(500); return hit; };
+    const stepTo = (name) => click(".pf-design .dp-step", name, "span");
+    const cards = () => js(`return [...document.querySelectorAll(".pf-design .dp-card")].filter((e) => !e.disabled).map((e) => __pt.norm(e.querySelector("b")?.textContent));`);
+    const kept = () => st(`g.holdings[${S(bbl)}]?.devDraft?.design ?? {}`);
+    const priced = () => js(`return __pt.norm(document.querySelector(".pf-strip")?.innerText ?? "");`);
+    const p0 = await priced();
+    const best = await cards();
+    check(best.length >= 3 && best[0] === "Street's choice", "Best here opens with the street's choice and what suits the lot", best.join(" · "));
+    for (const g of ["Modern", "Historic"]) { await click(".pf-design .bd-tab", g); check((await cards()).length >= 2, `${g} has designs for this lot`, (await cards()).join(" · ")); }
+    await click(".pf-design .bd-tab", "Best here");
+    check(await click(".pf-design .dp-card", best[1], "b") && !!(await kept()).facade, "a design is picked by its card", JSON.stringify(await kept()));
+    await screen("studio-design", ".pf");
+    if ((await kept()).kit) {
+      // a whole design: three of each, and any goes with any
+      for (const [name, at] of [["Shape", 2], ["Street level", 3], ["Materials", 4]]) {
+        await stepTo(name);
+        const three = await cards();
+        check(three.length === 3, `${name} has three`, three.join(" · "));
+        await click(".pf-design .dp-card", three[1], "b");
+        check((await kept()).kit?.split(":")[at] === "2", `and the second is kept`, (await kept()).kit);
+      }
     }
-    await tabTo("Facade"); await screen("studio-design-facade", ".pf"); await tabTo("Details"); await screen("studio-design-details", ".pf"); await tabTo("Shape");
-    check(/priced/i.test(seen.Shape.note), "the Shape tab says it is priced", seen.Shape.note);
-    check(seen["Street and sky"].secs.includes("Ground floor") && seen["Street and sky"].secs.includes("Roof and crown") && !seen.Details.secs.includes("Ground floor"), "Street and sky holds the ground floor and the top", JSON.stringify(seen["Street and sky"].secs));
-    if (/Office|Multifamily/.test(use ?? "")) check(seen["Street and sky"].shops === 3 && /priced/i.test(seen["Street and sky"].note), "shops or not is chosen with the ground floor's look, and said to be priced", JSON.stringify(seen["Street and sky"]));
-    const names = await js(`return { forms: [...document.querySelectorAll(".pf-shape-form b")].map((e) => __pt.norm(e.textContent)), chips: [...document.querySelectorAll(".pf-shape-chip")].map((e) => __pt.norm(e.textContent)), groups: [...document.querySelectorAll(".pf-shape-group")].map((e) => __pt.norm(e.textContent)) };`);
-    check(names.groups.length === 4, "the forms are in four groups", names.groups.join(" · "));
-    const clash = names.chips.filter((c) => names.forms.some((f) => f.toLowerCase().includes(c.toLowerCase()) || c.toLowerCase().includes(f.toLowerCase())));
-    check(!clash.length, "no starting point for your own steps shares a name with a form", clash.join(", "));
-    note(`design: card ${card.join(" · ")} · groups ${names.groups.join(" · ")}`);
-    // plan shapes are drawn from above, on the footprint
-    const group = (re) => js(`const b = [...document.querySelectorAll(".pf-shape-group")].find((e) => !e.disabled && ${re}.test(__pt.norm(e.textContent))); if (!b) return false; b.click(); return true;`);
-    if (await group("/^Plan shapes/")) {
-      await sleep(500);
-      check(await js(`return document.querySelectorAll(".pf-shape-form .pf-shape-plan").length > 0;`), "plan shapes are drawn from above");
-      await screen("studio-design-plans", ".pf");
-      await group("/^Setbacks/"); await sleep(400);
-    }
-    // A LANDMARK IS PICKED FROM SHAPE (it was under Look): the roof raised by the keys
-    // until the group opens, one landmark kept, then the plain block, and the roof back
-    const lmN = () => js(`const b = [...document.querySelectorAll(".pf-shape-group")].find((e) => /^Landmarks/.test(__pt.norm(e.textContent))); return b && !b.disabled ? +b.querySelector("span").textContent : 0;`);
+    await stepTo("Rooftop");
+    if (await click(".pf-design .dp-card", "Garden", "b")) {
+      check(/garden1$/.test((await kept()).kit ?? ""), "a rooftop is picked by its card", (await kept()).kit);
+      await screen("studio-design-rooftop", ".pf");
+    } else note("no garden on this roof");
+    check((await priced()) === p0, "and none of it changed the price", `${p0} → ${await priced()}`);
+    await stepTo("Street level");
+    if (/Office|Multifamily/.test(use ?? "")) check((await js(`return document.querySelectorAll(".pf-design .pf-choice").length;`)) === 3, "shops or not is chosen with the street level");
+    await stepTo("Design");
+    if (await click(".pf-design .bd-chip", "Surprise me")) check(await click(".pf-design .bd-chip", "Put mine back"), "a surprise can be put back");
+    await click(".pf-design .dp-card", "Street's choice", "b");
+    // A LANDMARK: the roof raised by the keys until one stands, one kept, then the street's choice, and the roof back
+    const lmN = () => js(`const b = [...document.querySelectorAll(".pf-design .bd-tab")].find((e) => /^Landmarks/.test(__pt.norm(e.textContent))); return !!b && !b.disabled;`);
     const fl0 = await floorsNow();
     for (let i = 0; i < 40 && !(await lmN()); i++) if (!(await key('.pf-st-h[aria-label="Height in floors"]', "ArrowUp"))) break;
     if (await lmN()) {
-      await group("/^Landmarks/"); await sleep(1500);
-      const lm = await js(`const b = [...document.querySelectorAll(".pf-shape-form")].find((e, i) => i > 0 && !e.disabled); if (!b) return null; const n = __pt.norm(b.querySelector("b").textContent); b.click(); return n;`);
-      await sleep(900);
-      const sig = await st(`g.holdings[${S(bbl)}]?.devDraft?.design?.signature ?? null`);
-      check(!!lm && !!sig, "a landmark is picked from the Shape tab", `${lm} → ${sig}`);
+      await click(".pf-design .bd-tab", "Landmarks"); await sleep(1000);
+      const lm = (await cards())[0];
+      await click(".pf-design .dp-card", lm, "b");
+      check(!!(await kept()).signature, "a landmark is picked by its card", `${lm} → ${(await kept()).signature}`);
       await screen("studio-design-landmark", ".pf");
-      await js(`document.querySelector(".pf-shape-form")?.click(); return true;`); await sleep(800);
-      check(!(await st(`g.holdings[${S(bbl)}]?.devDraft?.design?.signature ?? null`)), "and the plain block takes it off");
-      await group("/^Setbacks/"); await sleep(400);
+      await click(".pf-design .bd-tab", "Best here"); await click(".pf-design .dp-card", "Street's choice", "b");
+      check(!(await kept()).signature, "and the street's choice takes it off");
       note(`landmark: ${lm} at ${await floorsNow()} floors`);
     } else note(`no landmark fits this lot (raised to ${await floorsNow()} floors)`);
     for (let i = 0; i < 45 && (await floorsNow()) > fl0; i++) await key('.pf-st-h[aria-label="Height in floors"]', "ArrowDown");
+    // the forms and the player's own steps are under Shape, and say they are priced
+    await stepTo("Shape");
+    const names = await js(`return { forms: [...document.querySelectorAll(".pf-shape-form b")].map((e) => __pt.norm(e.textContent)), chips: [...document.querySelectorAll(".pf-shape-chip")].map((e) => __pt.norm(e.textContent)) };`);
+    const clash = names.chips.filter((c) => names.forms.some((f) => f.toLowerCase().includes(c.toLowerCase()) || c.toLowerCase().includes(f.toLowerCase())));
+    check(names.forms.length >= 1 && !clash.length, "the forms are under Shape, and no starting point for your own steps shares a name with one", clash.join(", "));
   }
   if (check(await floorsNow() >= 4, "the scheme the purse carries is tall enough to step", `${await floorsNow()} floors`) && check(await js(`return !!document.querySelector(".pf-shape-chip");`), "the Shape row is under the drawing")) {
     // (the pointer off the form cards first: one resting on a card tries that form on, and its receipt would stand in for the step's)

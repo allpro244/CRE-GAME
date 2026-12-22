@@ -2631,6 +2631,7 @@ func _tower_top(mb: MB, ring: PackedVector2Array, h: float, fam: String) -> void
 	var width := sqrt(_area(ring))
 	var trim: Color = style_info[fam].trim
 	var metal := _lin("30353b" if "#" in fam else "726f65")
+	var lid := _lin("8b8f90" if "#" in fam else "96907f")
 	if key=="parksouth":
 		trim = _lin("574b40" if fam=="parksouth" else "374550")
 		metal = trim
@@ -2666,7 +2667,7 @@ func _tower_top(mb: MB, ring: PackedVector2Array, h: float, fam: String) -> void
 			var a := r[triangles[i]]
 			var b := r[triangles[i+1]]
 			var c := r[triangles[i+2]]
-			mb.tri(pier_metal,g3(a.x,a.y,z),g3(b.x,b.y,z),g3(c.x,c.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,metal)
+			mb.tri(pier_metal,g3(a.x,a.y,z),g3(b.x,b.y,z),g3(c.x,c.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,lid)
 
 
 # Keep the central pair of spines aligned on concentric setbacks.
@@ -3279,9 +3280,11 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			street.append(false); open.append(false); party.append(true); hid.append(true)
 			continue
 		var cv := 0.0 if slab else _cover(p, q, base, vid)
-		# a lot-line wall: blank where a neighbour stands against it, judged on the whole building's height
+		# a lot-line wall: blank where a neighbour stands against most of it, judged on the whole building's height. Over a
+		# lower neighbour it has the front's windows; only the older walls keep a bare side, with its painted sign or the
+		# outline of what stood there.
 		var htop: float = max(top, float(top_of_bbl.get(bbl, top)))
-		party.append(cv > 0.0 and (htop < 45.0 or cv > htop * 0.6))
+		party.append(cv > 0.0 and (cv > htop * 0.6 or (htop < 45.0 and year < 1946)))
 		var h_ := _hidden(p, q, base, top, bbl, vid)
 		hid.append(h_)
 		street.append(cv < top - 1.0 and not h_)
@@ -4758,7 +4761,9 @@ func _cell_volume(mb: MB, b: Dictionary) -> void:
 	var bbl := str(b["bbl"])
 	if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
 		return
+	var had := whole.size()
 	if bbl != "" and mason.stock(b, whole, _field_plates if _capture_field else null):
+		if whole.size() > had: _reno_whole(mb, mason.of[bbl], bbl)
 		return                           # (a whole building stands there, or this volume's rooftop is noted and its walls follow)
 	var key2 := bbl if bbl != "" else str(b["ring"][0])
 	var fam := _stock_family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
@@ -4839,7 +4844,7 @@ func _cell_stands(key: String, mb: MB, mesh: Mesh) -> void:
 				cell_boxes.erase(SITE + bbl)
 				if reflection_field:
 					reflection_field.replace(SITE + bbl, [])
-				mason.place(SITE + bbl, [])
+				mason.hand_over(SITE + bbl, key)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	add_child(mi)
@@ -4931,10 +4936,10 @@ func _plan_buildings() -> void:
 		prop_owner = ""
 		await breathe("wall kits")
 	for bbl in mason.of:
-		# the way to its door: no lamp, bin or tree there (streets.gd near_door), and a plaza's walk leads to it
-		var q: PackedVector2Array = mason.of[bbl].quad
-		lobby_points[bbl] = [(q[0] + q[1]) * 0.5]
-		_approach(bbl, lobby_points[bbl][0], (q[1] - q[0]).normalized(), 0.0, 0.0)
+		# the way to its doors: no lamp, bin or tree there (streets.gd near_door), and a plaza's walk leads to them
+		var doors: Array = mason.doors(mason.of[bbl])
+		lobby_points[bbl] = doors.map(func(d): return d[0])
+		for d in doors: _approach(bbl, d[0], d[1], 0.0, 0.0)
 	bt["wallkit"] = _since(t)
 
 
@@ -5438,8 +5443,8 @@ func _works_roof(b: Dictionary, fam: String) -> String:
 	var draw := _h(str(b["bbl"])+":roof-shape")
 	if key=="ind3" and draw<0.55 or key=="ind2" and draw<0.24:
 		return "sawtooth"
-	if key=="ind3" and draw<0.88 or key=="ind1" and draw<0.4:
-		return "factory_gable"
+	if mason.lib==null and (key=="ind3" and draw<0.88 or key=="ind1" and draw<0.4):
+		return "factory_gable"       # (with the library: a flat roof of north lights, tanks and stairs, mason/src/roofs)
 	return ""
 
 # One architectural plant enclosure per selected lot. Cache the actual top
@@ -6292,15 +6297,20 @@ static func _open_site(it: Dictionary) -> bool:
 	return bool(it.get("cons",false)) and float(it.get("prog",0.0))<0.95
 
 
+# The ground a building of the game covers: the desk's footprint, or its lot less the part it leaves open.
+func _footing(it: Dictionary, lot: PackedVector2Array) -> PackedVector2Array:
+	if it.get("fp") is Array and (it["fp"] as Array).size() >= 3: return _ccw(_pts(it["fp"]))
+	var cov: float = clamp(float(it.get("cov", 0.78)), 0.3, 1.0)
+	var off := Geometry2D.offset_polygon(_ccw(lot), -sqrt(_area(lot)) * (1.0 - sqrt(cov)) * 0.5)
+	return off[0] if off.size() > 0 else lot
+
+
 func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 	var bbl := str(it["bbl"])
 	var lot: PackedVector2Array = lot_ring.get(bbl, PackedVector2Array())
 	if lot.size() < 3:
 		return
-	var cov: float = clamp(float(it.get("cov", 0.78)), 0.3, 1.0)
-	var inset := -sqrt(_area(lot)) * (1.0 - sqrt(cov)) * 0.5
-	var off := Geometry2D.offset_polygon(_ccw(lot), inset)
-	var ring: PackedVector2Array = off[0] if off.size() > 0 else lot
+	var ring := _footing(it, lot)
 	var h := float(it["h"])
 	if bool(it.get("cons",false)) and not _open_site(it):
 		site_pit.erase(bbl)
@@ -6321,8 +6331,6 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 	if bool(it.get("cons", false)):
 		dyn_props.erase(bbl)
 		_dyn_props_queue()
-		if it.get("fp") is Array and (it["fp"] as Array).size() >= 3:
-			ring = _ccw(_pts(it["fp"]))   # the desk's footprint: the player's design goes up on it
 		_job_site(mb, it, lot, ring, h)
 	else:
 		var year := int(it.get("year", 2000))
@@ -6333,6 +6341,9 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		# footprint, the crown they named
 		var d: Dictionary = it.get("design", {}) if it.get("design") is Dictionary else {}
 		fam = _design_fam(it,fam)
+		# a whole building from rules (mason.gd): walls, shape, street level and rooftop in one
+		var own := mason.built(it, ring, fam)
+		if own.is_empty(): fam = mason.wall(fam)
 		var gk := _ground_kind(str(it["cls"]), floors, year, bbl)
 		# A player's retail choice overrides the random street frontage on every face.
 		if bool(it.get("shops", false)):
@@ -6345,14 +6356,11 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			gk = G_LOBBY if fam.begins_with("artdeco") else G_DOOR
 		elif it.has("shops"):
 			gk = G_LOBBY if (gk & 15) == G_SHOP else (gk & 15)
-		if it.get("fp") is Array and (it["fp"] as Array).size() >= 3:
-			ring = _ccw(_pts(it["fp"]))
-		# a whole building from rules (mason.gd): walls, shape, street level and rooftop in one
-		var own := mason.built(it, ring, fam)
 		if not own.is_empty():
 			whole.append(own)
 			if _capture_field:
 				for t in mason.tiers(own, h): _field_plates.append([t[0], t[2]])
+			_reno_whole(mb, own, bbl)
 			if bool(it.get("fresh", false)):
 				_bunting(mb, mason._ring(own), gk, bbl)
 			if streets != null and streets.has_method("dress_lot"): streets.dress_lot(bbl)   # (again, round the building it has now)
@@ -6400,8 +6408,9 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			var plate := _cornered(top_ring,corner)
 			pitched = plate.size()==4 and absf(_area(plate))>120.0
 		var crown := str(d.get("crown", ""))
-		# a flat roof nobody shaped gets a rooftop people use, or the one the player picked
-		var plain: bool = crown=="" and roof=="" and not fam.begins_with("beaux") and not (floors>=20 and fam.get_slice("#",0) in TOWERS) and not (floors>=9 and fam.get_slice("#",0) in POSTWAR)
+		# a flat roof nobody shaped gets a rooftop people use, or the one the player picked (the piers of
+		# a tall fluted tower end in a stepped crown of their own: _tower_top)
+		var plain: bool = crown=="" and roof=="" and not fam.begins_with("beaux") and not (floors>=20 and fam.begins_with("fluted"))
 		var open := _cornered(top_ring,corner)
 		if corner == "tower":
 			# (beside the tower that rises a storey over the roof)
@@ -6693,6 +6702,8 @@ func _second(mb: MB, ring: PackedVector2Array, top: float, fh: float, sec: Dicti
 # A JOB GOES UP AS THE BUILDING THAT WAS DESIGNED (dynItems.ts: the design and the form's tiers on
 # a player's job): the family the player picked, and the tier a height stands in
 func _design_fam(it: Dictionary, fam: String) -> String:
+	# (the style saved beside a whole design is for a game without the library)
+	if mason.on() and it.get("mason") is Dictionary and str(it.mason.get("key", "")) != "": return fam
 	var d: Dictionary = it.get("design", {}) if it.get("design") is Dictionary else {}
 	var pick := str(d.get("facade", ""))
 	if pick=="":
@@ -6733,6 +6744,29 @@ func _ring_at(tiers: Array, y: float, ring: PackedVector2Array) -> PackedVector2
 		if y >= float(t[1]) - 0.01 and y < float(t[2]) - 0.01:
 			return t[0]
 	return tiers[tiers.size() - 1][0] if not tiers.is_empty() and y >= float(tiers[tiers.size() - 1][1]) else ring
+
+
+# every plate at this height: a lot with several buildings has one for each
+func _rings_at(tiers: Array, y: float, ring: PackedVector2Array) -> Array:
+	var out := []
+	for t in tiers:
+		if y < float(t[1]) - 0.01 or y >= float(t[2]) - 0.01: continue
+		var c := _centroid(t[0])
+		if not out.any(func(r): return Geometry2D.is_point_in_polygon(c, r)): out.append(t[0])
+	return out if not out.is_empty() else [_ring_at(tiers, y, ring)]
+
+
+# the middle of a ring, or of its largest part where the middle is a court
+static func _within(r: PackedVector2Array) -> Vector2:
+	var c := _centroid(r)
+	if Geometry2D.is_point_in_polygon(c, r): return c
+	var tri := Geometry2D.triangulate_polygon(r)
+	var most := 0.0
+	for k in range(0, tri.size() - 2, 3):
+		var a := absf((r[tri[k + 1]] - r[tri[k]]).cross(r[tri[k + 2]] - r[tri[k]]))
+		if a > most:
+			most = a; c = (r[tri[k]] + r[tri[k + 1]] + r[tri[k + 2]]) / 3.0
+	return c
 
 
 # payload points [[x, y], ...] as a ring (payload metres: x east, y north)
@@ -7023,6 +7057,16 @@ func _reno_scaffold(mb: MB, ring: PackedVector2Array, top: float, bbl: String) -
 			_box(mb, shed, Vector3(v.x, 0.0, v.y), Vector2(0.15, 0.15), 2.9)
 
 
+# the same round a whole building from rules (mason.gd), as high as its street walls
+func _reno_whole(mb: MB, b: Dictionary, bbl: String) -> void:
+	if not finishes.get(bbl, {}).get("scaffold", false): return
+	var walls: Array = mason.tiers(b, mason.height(b))
+	if walls.is_empty(): return
+	cover_skip = bbl                     # (its lot's old volumes are no neighbours)
+	_reno_scaffold(mb, walls[0][0], float(walls[0][2]), bbl)
+	cover_skip = ""
+
+
 # a beam from a to b (Godot space), size.x wide and size.y deep, its four long faces
 func _bar3(mb: MB, mat, a: Vector3, b: Vector3, size: Vector2) -> void:
 	var ax := (b - a).normalized()
@@ -7074,15 +7118,14 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var cls := str(it["cls"])
 	var fam := _design_fam(it,_family(cls,year,floors,0,bbl,"",h))
 	var own := mason.built(it, ring, fam)      # a whole building from rules goes up as itself
-	if not own.is_empty(): ring = _ccw(mason._ring(own))
+	if own.is_empty(): fam = mason.wall(fam)
+	else: ring = _ccw(mason._ring(own))
 	# hoarding just inside the lot line, and the dug-over ground inside it
 	var lo := Geometry2D.offset_polygon(_ccw(lot), -0.25)
 	var lr: PackedVector2Array = _ccw(lo[0]) if lo.size() > 0 else _ccw(lot)
 	_prism(mb, _site_mat("hoard%d" % (int(hs * 6.0) % 6)), lr, 0.0, 2.45, false, Vector2(hs, 0))
 	_prism(mb, _site_mat("dirt"), lr, 0.0, KERB_H + 0.03, true)
-	var area := _area(ring)
 	var c := _centroid(ring)
-	var core := clampf(sqrt(area) * 0.22, 3.0, 9.0)
 	var up := h*clampf((prog-0.14)/0.60,0,1)
 	site_pit.erase(bbl)
 	if prog < 0.1:
@@ -7145,16 +7188,16 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 		if y > up + 0.01:
 			break
 		# each floor on its own tier's plate (the design's steps), else the footprint
-		var fr := _ring_at(tiers, y - 0.05, ring) if not tiers.is_empty() and f > 0 else ring
-		if steel and f > 0:
-			if f <= deck_to:
-				_prism(mb, _site_mat("deck"), fr, y - 0.15, y + 0.02)
-			for i in fr.size():   # the perimeter beams, every floor erected
-				var p := fr[i]; var q := fr[(i + 1) % fr.size()]
-				var d := (_centroid(fr) - (p + q) * 0.5).normalized() * 0.35
-				_bar3(mb, _site_mat("steel"), g3(p.x + d.x, p.y + d.y, y - 0.25), g3(q.x + d.x, q.y + d.y, y - 0.25), Vector2(0.25, 0.45))
-		else:
-			_prism(mb, _site_mat("form" if f == n_up and f > 0 and f<floors and not stopped else "slab"), fr, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
+		for fr: PackedVector2Array in (_rings_at(tiers, y - 0.05, ring) if not tiers.is_empty() and f > 0 else [ring]):
+			if steel and f > 0:
+				if f <= deck_to:
+					_prism(mb, _site_mat("deck"), fr, y - 0.15, y + 0.02)
+				for i in fr.size():   # the perimeter beams, every floor erected
+					var p := fr[i]; var q := fr[(i + 1) % fr.size()]
+					var d := (_centroid(fr) - (p + q) * 0.5).normalized() * 0.35
+					_bar3(mb, _site_mat("steel"), g3(p.x + d.x, p.y + d.y, y - 0.25), g3(q.x + d.x, q.y + d.y, y - 0.25), Vector2(0.25, 0.45))
+			else:
+				_prism(mb, _site_mat("form" if f == n_up and f > 0 and f<floors and not stopped else "slab"), fr, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
 	var top_y := n_up * FLOOR_M
 	# columns round the edge (concrete every ~6 m with starter bars above the top slab; steel every
 	# ~9 m, spliced a storey up)
@@ -7178,9 +7221,26 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 				var v := p.lerp(q, float(j) / k)
 				var d := (tc - v).normalized() * 0.45
 				_box(mb, _site_mat("steel" if steel else "column"), Vector3(v.x + d.x, z0, v.y + d.y), Vector2(0.4, 0.4) if steel else Vector2(0.5, 0.5), z1 - z0)
-	# the core runs a floor ahead of the slabs
+	# the core runs a floor ahead of the slabs, square to its building: one for each that stands on the lot
 	var core_h: float = min(h, top_y + FLOOR_M) if not stopped else top_y
-	_box(mb, _site_mat("column"), Vector3(c.x, 0, c.y), Vector2(core, core), core_h)
+	var core := 0.0
+	for t in spans:
+		if float(t[1]) > 0.5: continue
+		var foot: PackedVector2Array = t[0]
+		var side := clampf(sqrt(_area(foot)) * 0.22, 3.0, 9.0)
+		var at := _within(foot)
+		var along := Vector2.ZERO
+		for i in foot.size():
+			var e := foot[(i + 1) % foot.size()] - foot[i]
+			if e.length_squared() > along.length_squared(): along = e
+		along = along.normalized() * side * 0.5
+		var over := 0.0        # (no higher than what stands on it: a low wing's core stops at its roof)
+		for u in spans:
+			if Geometry2D.is_point_in_polygon(_centroid(u[0]), foot): over = maxf(over, float(u[2]))
+		_prism(mb, _site_mat("column"), _ccw(PackedVector2Array([at - along - along.orthogonal(), at + along - along.orthogonal(), at + along + along.orthogonal(), at - along + along.orthogonal()])),
+			0.0, minf(core_h, over) if over > 0.5 else core_h)
+		if side > core:
+			core = side; c = at
 	var clad := minf(h,levels.z*FLOOR_M)
 	if not own.is_empty() and clad > 0.5: whole.append(mason.rising(own, clad, h))
 	var gk := _ground_kind(cls,floors,year,bbl)

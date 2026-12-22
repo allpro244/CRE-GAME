@@ -334,7 +334,7 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// the firm's id here. With them, once a few firms are asked about: where each firm's rows stand in the books
 /// (`on_books`).
 #[derive(Default)]
-pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: OnceLock<Books> }
+pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 4] }
 #[derive(Default)]
 struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 3] }
 /// Which number of a firm's a RoomMemo holds.
@@ -382,54 +382,54 @@ fn memo_of(s: &GameState, r: &Rival, what: Kept, f: impl FnOnce() -> f64) -> f64
     if x.at == at { x.by[what as usize].insert(r.id.clone(), v); }
     v
 }
-/// A firm's rows by their places in s.rivals, s.cityLoans, s.cityPlans and s.cityJobs, each in its list's order.
-#[derive(Default)]
-pub(super) struct FirmBooks { pub rivals: Vec<u32>, pub loans: Vec<u32>, pub plans: Vec<u32>, pub jobs: Vec<u32> }
-struct Books { at: usize, by: crate::fxhash::FxMap<String, FirmBooks> }
-impl Books {
-    fn of(s: &GameState) -> Books {
-        let mut by: crate::fxhash::FxMap<String, FirmBooks> = Default::default();
-        let mut put = |id: &str, i: usize, list: fn(&mut FirmBooks) -> &mut Vec<u32>| {
-            if let Some(b) = by.get_mut(id) { list(b).push(i as u32); return; }
-            list(by.entry(id.to_string()).or_default()).push(i as u32);
-        };
-        for (i, r) in s.rivals.iter().enumerate() { put(&r.id, i, |b| &mut b.rivals); }
-        for (i, (_, x)) in s.cityLoans.iter().flat_map(|l| &l.0).enumerate() { put(&x.obligorId, i, |b| &mut b.loans); }
-        for (i, p) in s.cityPlans.iter().flatten().enumerate() { if let Some(id) = &p.firmId { put(id, i, |b| &mut b.plans); } }
-        for (i, j) in s.cityJobs.iter().flatten().enumerate() { if let Some(id) = &j.firmId { put(id, i, |b| &mut b.jobs); } }
-        Books { at: s as *const GameState as usize, by }
+/// The books a firm has rows in: s.rivals, s.cityLoans, s.cityPlans and s.cityJobs.
+#[derive(Clone, Copy)]
+enum Book { Rivals, Loans, Plans, Jobs }
+/// Each firm's rows in one book of the state at `at`, by their places in it, in its order.
+struct Places { at: usize, by: crate::fxhash::FxMap<String, Vec<u32>> }
+impl Places {
+    fn of(s: &GameState, book: Book) -> Places {
+        let mut by: crate::fxhash::FxMap<String, Vec<u32>> = Default::default();
+        let mut put = |id: &str, i: usize| match by.get_mut(id) { Some(b) => b.push(i as u32), None => { by.insert(id.to_string(), vec![i as u32]); } };
+        match book {
+            Book::Rivals => for (i, r) in s.rivals.iter().enumerate() { put(&r.id, i); },
+            Book::Loans => for (i, (_, x)) in s.cityLoans.iter().flat_map(|l| &l.0).enumerate() { put(&x.obligorId, i); },
+            Book::Plans => for (i, p) in s.cityPlans.iter().flatten().enumerate() { if let Some(id) = &p.firmId { put(id, i); } },
+            Book::Jobs => for (i, j) in s.cityJobs.iter().flatten().enumerate() { if let Some(id) = &j.firmId { put(id, i); } },
+        }
+        Places { at: s as *const GameState as usize, by }
     }
 }
-/// `f` on the firm's places in the books, or None where the caller walks the lists itself. Found once a scope: a room
-/// scope is only for passes that write no books, so no loan, plan, job or firm is written, added or taken away while it
-/// is open. Only of the held state, whose address no other state can take meanwhile; a scope that asks of a firm or two
-/// walks.
-pub(super) fn on_books<T>(s: &GameState, id: &str, f: impl FnOnce(&FirmBooks) -> T) -> Option<T> {
-    static NONE: FirmBooks = FirmBooks { rivals: Vec::new(), loans: Vec::new(), plans: Vec::new(), jobs: Vec::new() };
+/// `f` on the firm's places in a book, or None where the caller walks the book itself. Found once a scope, each book when
+/// it is first asked for: a room scope is only for passes that write no books, so no loan, plan, job or firm is written,
+/// added or taken away while it is open. Only of the held state, whose address no other state can take meanwhile; a scope
+/// that asks of a firm or two walks.
+fn on_books<T>(s: &GameState, id: &str, book: Book, f: impl FnOnce(&[u32]) -> T) -> Option<T> {
     ROOM_MEMO.with(|m| {
         let m = m.borrow();
         let memo = m.as_ref()?;
         super::heldviews::held_key(s)?;
-        if memo.books.get().is_none() && memo.asks.fetch_add(1, Ordering::Relaxed) < 8 { return None; }
-        let b = memo.books.get_or_init(|| Books::of(s));
+        let places = &memo.books[book as usize];
+        if places.get().is_none() && memo.asks.fetch_add(1, Ordering::Relaxed) < 8 { return None; }
+        let b = places.get_or_init(|| Places::of(s, book));
         if b.at != s as *const GameState as usize { return None; }
-        Some(f(b.by.get(id).unwrap_or(&NONE)))
+        Some(f(b.by.get(id).map_or(&[], |b| b)))
     })
 }
-/// The rows of `list` that are the firm's, in its order: at their places in the books, or by walking it.
-fn rows_at<'a, X>(s: &GameState, id: &str, list: &'a [X], places: impl FnOnce(&FirmBooks) -> &Vec<u32>, mine: impl Fn(&X) -> bool) -> Vec<&'a X> {
+/// The rows of `list` that are the firm's, in its order: at their places in the book, or by walking it.
+fn rows_at<'a, X>(s: &GameState, id: &str, list: &'a [X], book: Book, mine: impl Fn(&X) -> bool) -> Vec<&'a X> {
     let walk = || list.iter().filter(|x| mine(x)).collect::<Vec<&X>>();
-    let Some(out) = on_books(s, id, |b| places(b).iter().map(|&i| &list[i as usize]).collect::<Vec<&X>>()) else { return walk() };
+    let Some(out) = on_books(s, id, book, |b| b.iter().map(|&i| &list[i as usize]).collect::<Vec<&X>>()) else { return walk() };
     debug_assert!({ let w = walk(); w.len() == out.len() && w.iter().zip(&out).all(|(a, b)| std::ptr::eq(*a, *b)) });
     out
 }
 /// The firm's loans on the city's book, by their deeds.
-pub(super) fn loans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a (String, CityLoan)> { rows_at(s, id, s.cityLoans.as_ref().map_or(&[][..], |l| &l.0), |b| &b.loans, |x| same_id(&x.1.obligorId, id)) }
+pub(super) fn loans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a (String, CityLoan)> { rows_at(s, id, s.cityLoans.as_ref().map_or(&[][..], |l| &l.0), Book::Loans, |x| same_id(&x.1.obligorId, id)) }
 /// The firm's plans and its jobs under way (an orphaned one too).
-pub(super) fn plans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a GameStateCityPlansItem> { rows_at(s, id, s.cityPlans.as_deref().unwrap_or(&[]), |b| &b.plans, |x| x.firmId.as_deref().is_some_and(|f| same_id(f, id))) }
-pub(super) fn jobs_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a GameStateCityJobsItem> { rows_at(s, id, s.cityJobs.as_deref().unwrap_or(&[]), |b| &b.jobs, |x| x.firmId.as_deref().is_some_and(|f| same_id(f, id))) }
+pub(super) fn plans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a GameStateCityPlansItem> { rows_at(s, id, s.cityPlans.as_deref().unwrap_or(&[]), Book::Plans, |x| x.firmId.as_deref().is_some_and(|f| same_id(f, id))) }
+pub(super) fn jobs_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a GameStateCityJobsItem> { rows_at(s, id, s.cityJobs.as_deref().unwrap_or(&[]), Book::Jobs, |x| x.firmId.as_deref().is_some_and(|f| same_id(f, id))) }
 /// The firms of this name (one, or none for a name off the street's list).
-pub(super) fn rivals_named<'a>(s: &'a GameState, id: &str) -> Vec<&'a Rival> { rows_at(s, id, &s.rivals, |b| &b.rivals, |x| same_id(&x.id, id)) }
+pub(super) fn rivals_named<'a>(s: &'a GameState, id: &str) -> Vec<&'a Rival> { rows_at(s, id, &s.rivals, Book::Rivals, |x| same_id(&x.id, id)) }
 /// a == b, for names that mostly differ in their last letters ("r101", "r102").
 #[inline]
 pub(super) fn same_id(a: &str, b: &str) -> bool { a.len() == b.len() && a.as_bytes().last() == b.as_bytes().last() && a == b }

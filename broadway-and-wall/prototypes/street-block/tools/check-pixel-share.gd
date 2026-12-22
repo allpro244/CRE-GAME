@@ -23,7 +23,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	expect(ProjectSettings.has_setting("shader_globals/pixel_share") and ProjectSettings.get_setting("shader_globals/pixel_share").value==1.0,"one by default")
-	for f in ["walls","trim","roofs","ground","water","foliage"]:
+	for f in ["walls","trim","roofs","ground","water","foliage","mason"]:
 		var code: String = load("res://%s.gdshader" % f).code
 		expect(code.contains("global uniform float pixel_share;"),f+" knows the share")
 		for line in code.split("\n"):

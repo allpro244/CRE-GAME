@@ -234,6 +234,8 @@ export type LeverKey =
 
 export interface FileRead {
   rec: ParcelRecord; bbl: string; h: Holding; month: number;
+  /** the engine has never answered some of what follows (a deed bought a moment ago) */
+  unread?: boolean;
   memo: MemoRead | null;
   built: boolean; leasedFee: boolean;
   /** grade up, floor 1 first */

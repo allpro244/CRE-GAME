@@ -335,7 +335,7 @@ pub fn pay_down(s: &mut GameState, i: usize, amt: f64) -> f64 {
     left -= from_line;
     if left > 0.0 {
         let id = r.id.clone();
-        let mut keys: Vec<(String, f64)> = s.cityLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().filter(|(_, x)| x.obligorId == id).map(|(k, x)| (k.clone(), x.ratePct.0)).collect());
+        let mut keys: Vec<(String, f64)> = room::loans_of(s, &id).into_iter().map(|(k, x)| (k.clone(), x.ratePct.0)).collect();
         super::firmops::js_sort_by(&mut keys, |a, b| b.1 - a.1);
         for (k, _) in keys {
             if left <= 0.0 { break; }
@@ -468,7 +468,7 @@ pub fn settle_sale(s: &mut GameState, i: usize, bbl: &str, price: f64, keep: f64
 /// covers least of their own service), their status, the record's defaults and cures, and the desk files.
 pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(String, f64)], noi_of: &dyn Fn(&str) -> f64, extended: &dyn Fn(&str) -> bool) {
     let id = s.rivals[i].id.clone();
-    let keys: Vec<String> = s.cityLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().filter(|(_, x)| x.obligorId == id).map(|(k, _)| k.clone()).collect());
+    let keys: Vec<String> = room::loans_of(s, &id).into_iter().map(|(k, _)| k.clone()).collect();
     let svc_of = |b: &str| by_row.iter().find(|x| x.0 == b).map(|x| x.1);
     let cover = |b: &str| noi_of(b) / 12.0 / max(1.0, svc_of(b).unwrap_or(1.0));
     let mut missed: Vec<String> = Vec::new();

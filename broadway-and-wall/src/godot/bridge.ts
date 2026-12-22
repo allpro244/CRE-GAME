@@ -26,6 +26,7 @@ import { setCityBuildSource, type CityBuildState } from "@/ui/cityBuild";
 import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
+import type { Stands } from "./masonDesign";
 import { BENCH, benchTap, benchTime, runBench } from "./bench";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -90,6 +91,33 @@ export function requestDeskPreview(p: DesignPreview,
   });
   send({ t: "deskPreview", id, item, view });
   return () => { deskReplies.delete(id); };
+}
+
+/** One picture on the Build desk's cards (ui/kit/cardPictures.ts): the scheme on its own lot, and what of it to show. */
+export interface DeskCard {
+  scheme: DesignPreview;
+  view: { az: number; el: number; zoom: number; width: number; height: number; part?: "street" | "wall" | "top" };
+  /** the picture, null for none, and what the scheme stands as (a design that does not fit its lot leaves the walls) */
+  done: (jpeg: string | null, as: Stands | undefined) => void;
+}
+let cardId = 0;
+const cardReplies = new Map<number, DeskCard["done"]>();
+export function closeDeskCards() {
+  cardReplies.clear();
+  send({ t: "deskCardsClose" });
+}
+/** Godot draws them one after another (desk_preview.gd deal). A new hand takes the place of what is left of the last one. */
+export function requestDeskCards(cards: DeskCard[]) {
+  const game = useStore.getState().game;
+  cardReplies.clear();
+  const sites = assembledSites(game?.merged, lotRings);
+  const hand = cards.flatMap(({ scheme, view, done }) => {
+    if (!game || !lotRings?.has(scheme.bbl)) { queueMicrotask(() => done(null, undefined)); return []; }
+    const id = ++cardId;
+    cardReplies.set(id, done);
+    return [{ id, item: deskItem(scheme, lotRings, game.citySeed ?? 1, game.month, sites.get(scheme.bbl)), view }];
+  });
+  send({ t: "deskCards", cards: hand });
 }
 
 // HERO: walk mode (the third-person hero, godot/hero.gd). Godot owns the state and reports
@@ -201,7 +229,7 @@ export function startGodotBridge() {
   // Typing in a field must not drive the camera.
   const focusMsg = () => {
     const a = document.activeElement as HTMLElement | null;
-    const typing = !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+    const typing = !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable));   // (a drawing's handle has no isContentEditable)
     if (typing) releaseWalkKeys();
     send({ t: "typing", on: typing });
   };
@@ -249,6 +277,13 @@ export function startGodotBridge() {
       const reply = deskReplies.get(id);
       deskReplies.delete(id);
       reply?.(jpeg || null);
+      return;
+    }
+    if (m.t === "deskCard") {
+      const { id, jpeg, as } = m as { id: number; jpeg?: string; as?: Stands };
+      const done = cardReplies.get(id);
+      cardReplies.delete(id);
+      done?.(jpeg || null, as);
       return;
     }
     if (m.t === "walk") { setWalkState(!!m.on); return; }   // HERO: hotkey bench above, Walk button

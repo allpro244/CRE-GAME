@@ -574,3 +574,73 @@ What a run of clicks waits for now is the 33 MB text on its way to the page, and
 The states and the lots are those one thread plays, whatever the order of clicks, turns, decisions, loads and failures:
 `test/months-ahead.mjs` (thousands of clicks on an engine of a few lines, whose threads answer late and fail) and
 `test/month-chain.mjs` (two real engines, byte for byte).
+
+## 22. A land price in about half the time (2026-12-22)
+
+Since height costs what it really costs, a lot's price tries some forty heights and products, and pricing land had become
+over a quarter of the month. Each try worked out everything again: the street's rent and running costs, the vacancy to
+come, how fast space lets, the cap rate, the lender's rate. On one lot in one month those are the same at any height.
+
+- **Each is worked out once a lot** (`engine-rs/src/land/lot.rs` `LotReads`), when the first try asks, by the function that
+  always did, and kept for the rest. A product that draws its own trade to the lot reads its place through a second one.
+- **The height curves** (cost, rent, the core's share) are read off a table of whole floors.
+- **A power whose answer cannot win is not taken**: an option held below its trigger is worth no more than the same sum with
+  the power rounded down, and the queue of rival sites only ever takes from a price.
+
+| Great City, cloud host, relative only | before | after |
+|---|---|---|
+| one land price, month 60 | 95 µs | 47 µs |
+| instructions to price the same 1,260 lots | 691 million | 316 million |
+| instructions, a whole month at year 5 | 12.8 billion | 10.3 billion |
+
+Every price, every scheme and 26 Great City months (from months 0, 60 and 119, on one core and four) are the same to the
+last bit.
+
+## 23. The part one core plays alone, about half as long (2026-12-22)
+
+A month's steps run in a fixed order. With many cores the shared batches shrink and what one core does alone is most of the
+wait. At the Great City that was 36% of a month's work, spread thin. Each part now reads on all cores what only reads, then
+draws, writes and adds up in the old order:
+
+| on one core alone, share of the month | before | after |
+|---|---|---|
+| the firms' turn (`tick_rivals`) | 5.9% | 3.2% |
+| the city's growth, with the firms' reviews of sites | 5.6% | 1.1% |
+| the household register | 5.1% | 3.4% |
+| the tape's review | 4.9% | 2.9% |
+| the street's month and its rolls | 5.7% | 3.7% |
+| the firms' economy | 2.0% | 0.7% |
+| January's assessments and the town's stock | 2.3% | 0.1% |
+
+(Each measured alone against the old month.) Work done twice is gone too: every negotiation walked for every lot a firm
+looks at, whole maps built to look one name up, records and loans copied to read one number, the town's list of lots copied
+seven times a month.
+
+| Great City at year 5, cloud host, relative only | before sections 22 and 23 | after |
+|---|---|---|
+| a month on 4 cores (best of three runs of four months) | 1.36 s | 1.03 s |
+| a month on 1 core | 2.35 s | 1.88 s |
+| instructions a month | 12.8 billion | 9.7 billion |
+| of it on one core alone | 36% | 25% |
+
+The same game: 26 Great City months from months 0, 60 and 119 on one core and four, a new Great City, and the end states
+of three 20 year games in which a player buys, builds, borrows and leases, are byte for byte what they were. The saved games
+and the Great City months also ran with every debug check on.
+
+## 24. The Windows engine: its memory and its instructions (2026-12-22)
+
+A month asks for about four million small pieces of memory and gives them back, on every core at once. Rust takes them from
+Windows' process heap, which is made for all programs, not for this. The engine library now brings its own allocator
+(`engine-gd/src/lib.rs` `HEAP`, mimalloc), for its own Rust only: Godot, the web view and the driver keep theirs. It is also
+built for the processors Godot itself needs (SSE4.2, 2009 and later; `engine-gd/.cargo/config.toml`), where rounding a number
+is one instruction and no longer a call: a month rounds 4 million times. Nothing in either joins or reorders arithmetic.
+
+The released library against this one, in Windows Godot 4.8 under Wine (4 cores, busy host, relative only), Great City months
+61 to 64, three runs each, turn about:
+
+| | released | this |
+|---|---|---|
+| a month, mean of 12 | 3.84 s | 3.27 s |
+| most memory held by the process | 976 MB | 966 MB |
+
+The states at the end of the four months are the same bytes from both, and the same as Linux's.

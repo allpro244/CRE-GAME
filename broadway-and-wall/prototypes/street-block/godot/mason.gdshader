@@ -8,6 +8,7 @@ shader_type spatial;
 render_mode cull_back;
 #include "res://snow.gdshaderinc"
 global uniform float city_wet;
+global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
 uniform vec3 kinds[128];
 uniform float lamp_gain = 0.12;   // mason.gd: how far a lamp outshines the day (evening raises it)
@@ -34,7 +35,7 @@ void fragment() {
 	bool lies = abs(n.y) > 0.72;
 	vec2 along = lies ? vec2(1.0, 0.0) : normalize(vec2(-n.z, n.x) + vec2(1e-5, 0.0));
 	vec2 u = lies ? w_p.xz : vec2(dot(w_p.xz, along), w_p.y);
-	float f = max(length(dFdx(w_p)), length(dFdy(w_p)));   // metres a pixel
+	float f = max(length(pixel_share*dFdx(w_p)), length(pixel_share*dFdy(w_p)));   // metres a pixel
 	vec3 alb = COLOR.rgb;
 	float rough = v_kind.x;
 	float metal = v_kind.y;

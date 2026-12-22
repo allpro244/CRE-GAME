@@ -16,7 +16,7 @@ import type { Development } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
-import { dominantOf } from "@/iface/gen/proforma";
+import { mainUse } from "@/godot/dynItems";
 import { fitStack } from "@/citygen/forms.mjs";
 import { measureStack } from "@/ui/kit/StackEditor";
 import { devUseLabel } from "@/ui/panels/shared";
@@ -34,7 +34,7 @@ export function jobScheme(dev: Development, rec: ParcelRecord): DesignPreview {
   return {
     bbl: dev.bbl, product: dev.product, use: dev.use, floors: dev.floors, spec: dev.spec, grades: dev.grades,
     cov: dev.coverage ?? Math.max(0.05, Math.min(1, dev.sf / Math.max(1, dev.floors) / Math.max(1, rec.lotArea))),
-    design: dev.design ?? {}, cls: dominantOf(dev.mix), shops: (dev.mix.retail ?? 0) > 0.001,
+    design: dev.design ?? {}, cls: mainUse(dev.mix), shops: (dev.mix.retail ?? 0) > 0.001,
     year: START_YEAR + Math.floor(dev.deliverM / 12),
   };
 }

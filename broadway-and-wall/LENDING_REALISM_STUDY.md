@@ -1,6 +1,6 @@
 # Lending in Broadway & Wall: what is real, what isn't, what to fix first
 
-Study only. No game code changed. Measured 2026-12-22 on main at `fcba697`, random crises off: ten 20-year games, seven City and three Great City. No Manhattan map. The one later change on main (#1907, land contracts) touches no lending file and is not in these numbers.
+The study changed no game code. What has been built from it since is listed under "Built so far". Measured 2026-12-22 on main at `fcba697`, random crises off: ten 20-year games, seven City and three Great City. No Manhattan map. The one later change on main (#1907, land contracts) touches no lending file and is not in these numbers.
 
 ## What you would notice
 
@@ -171,6 +171,14 @@ I tested the parts marked **tested** on a private copy of the engine, 20 years e
 | 9 | A credit page: lending standards over time, your building's quote now against last year, who left and why | You see it coming. 6 of 21 tight spells had no story, the rest up to 7 months late | | Screens and news only | Low. Pays off most after 2 | None |
 | 10 | Loan minimums tested on the loan asked, and not outgrowing the town | Bowline and Meridian still quote you in year 20. Today they refuse 93 to 95% of mid-size buildings in two of three towns | | Meridian loses its smallest loans | Low | None |
 | 11 | Alden's construction loans held to Alden's own spare capital | Builders get turned away in booms | Examiners look at 100% of capital | Fewer starts at the peak | Starts fall | None |
+
+### Built so far
+
+Six generated cities, 20 years each, before and after.
+
+| Row | What changed | What it did |
+|---|---|---|
+| 1 | Cordage is charged for its investors' money. Every loan is weighed over its own benchmark, by you, competitors and private owners. The local banks' and the agency's floating loans compete | Cordage was the cheapest lender in 50% of months and is now in none. Its share of new loans falls from 35 to 57% to 15 to 31%. Banks' rises from 4 to 14% to 11 to 18%. Fewer loans are written, 5 to 25% less by value |
 
 ### What fixes 1 and 2 did
 

@@ -1,0 +1,118 @@
+# TEMPORARY: is Godot's re-spirv copy of the shaders in the Windows game's heaps? Removed before anything merges.
+name: shader-proof
+on:
+  push:
+    branches: [claude/memory-shader-proof]
+concurrency:
+  group: shader-proof
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q gcc-mingw-w64-x86-64
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+            broadway-and-wall/engine-rs/target
+            broadway-and-wall/engine-gd/target
+            broadway-and-wall/engine-gd/Cargo.lock
+          key: winbuild-rust-none
+          restore-keys: winbuild-rust-
+      - name: engine_gd.dll with the heap census
+        run: |
+          bash broadway-and-wall/prototypes/street-block/tools/keep-mtimes.sh restore broadway-and-wall/engine-gd/target/.src-hashes broadway-and-wall/engine-rs broadway-and-wall/engine-gd || true
+          cd broadway-and-wall/engine-gd && (rustup show active-toolchain || rustup toolchain install)
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dll
+          path: broadway-and-wall/engine-gd/target/x86_64-pc-windows-gnu/release/engine_gd.dll
+          retention-days: 3
+  look:
+    needs: dll
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: plain-1, args: "--rendering-driver vulkan" }
+          - { name: plain-2, args: "--rendering-driver vulkan" }
+          - { name: flag-1, args: "--rendering-driver vulkan --generate-spirv-debug-info" }
+          - { name: flag-2, args: "--rendering-driver vulkan --generate-spirv-debug-info" }
+          - { name: d3d12, args: "--rendering-driver d3d12" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: game
+          path: dl
+          run-id: 50944674567
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dll
+          path: dll
+      - name: a software Vulkan driver (Mesa's lavapipe) and the Vulkan loader
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Continue"; $ProgressPreference = "SilentlyContinue"
+          New-Item -ItemType Directory C:\vk | Out-Null
+          $r = Invoke-RestMethod https://api.github.com/repos/pal1000/mesa-dist-win/releases/latest -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $a = $r.assets | Where-Object { $_.name -match '^mesa3d-.*-release-msvc\.7z$' } | Select-Object -First 1; "$($r.tag_name) $($a.name)"
+          Invoke-WebRequest $a.browser_download_url -OutFile C:\vk\mesa.7z; & 7z x C:\vk\mesa.7z -oC:\vk\mesa -y | Select-Object -Last 3
+          $icd = (Get-ChildItem C:\vk\mesa -Recurse -Filter lvp_icd.x86_64.json | Select-Object -First 1).FullName; "icd $icd"; Get-Content $icd
+          "loader there already: $(Test-Path C:\Windows\System32\vulkan-1.dll)"
+          if (-not (Test-Path C:\Windows\System32\vulkan-1.dll)) {
+            try { Invoke-WebRequest https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip -OutFile C:\vk\rt.zip; Expand-Archive C:\vk\rt.zip C:\vk\rt } catch { "$_" }
+            $l = Get-ChildItem C:\vk\rt -Recurse -Filter vulkan-1.dll -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+            if (-not $l) { $l = Get-ChildItem "C:\Program Files (x86)\Microsoft\Edge*", "C:\Program Files\Google\Chrome" -Recurse -Filter vulkan-1.dll -ErrorAction SilentlyContinue | Select-Object -First 1 }
+            "loader $($l.FullName)"; Copy-Item $l.FullName C:\Windows\System32\vulkan-1.dll
+          }
+          # the loader ignores the environment in an elevated process, which this account's are: the registry works in both
+          New-Item HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Force | Out-Null
+          New-ItemProperty HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
+          "VK_DRIVER_FILES=$icd`nVK_ICD_FILENAMES=$icd" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: the packaged game, a small town at High
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          $g = "C:\proof\game"; $o = "$PWD\got"; New-Item -ItemType Directory C:\proof, $o | Out-Null; Expand-Archive dl\GodotPanelsTest-windows.zip $g
+          Copy-Item dll\engine_gd.dll $g\engine_gd.dll -Force
+          $in = [IO.File]::OpenRead("$PWD\proof\town.json.gz"); $z = New-Object IO.Compression.GZipStream($in, [IO.Compression.CompressionMode]::Decompress)
+          $t = [IO.File]::Create("C:\proof\town.json"); $z.CopyTo($t); $t.Close(); $z.Close()
+          function Play($name, $user, $limit) {
+            $env:BW_HEAPLOG = "$o\$name-heaps.jsonl"; $t0 = Get-Date
+            $a = "--windowed --resolution 640x360 --log-file $o\$name.log ${{ matrix.args }} -- --shot=$o\$name.png --graphics=high --mem $user"
+            "== $name : $a"
+            $p = Start-Process "$g\GodotPanelsTest.exe" -ArgumentList $a -WorkingDirectory $g -PassThru -RedirectStandardOutput "$o\$name.out" -RedirectStandardError "$o\$name.err"; $null = $p.Handle
+            while (-not $p.WaitForExit(20000) -and ((Get-Date) - $t0).TotalSeconds -lt $limit) {
+              $q = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+              "$([int]((Get-Date) - $t0).TotalSeconds) s, private $([int]($q.PrivateMemorySize64/1MB)) MB, cpu $([int]$q.CPU) s, heap line: $((Get-Content $env:BW_HEAPLOG -Tail 1 -ErrorAction SilentlyContinue) -replace '^(.{0,420}).*','$1')"
+            }
+            if (-not $p.HasExited) { "STOPPED at the limit"; Stop-Process -Id $p.Id -Force; Start-Sleep 2 } else { "ended, code $($p.ExitCode), $([int]((Get-Date) - $t0).TotalSeconds) s" }
+            Get-Content "$o\$name.log" -ErrorAction SilentlyContinue | Select-String 'Vulkan|D3D12|MEM |SHOT|ERROR|WARN' | Select-Object -First 40 | ForEach-Object { "$_".Substring(0, [math]::Min(400, "$_".Length)) }
+          }
+          Play "menu" "--frames=40" 150
+          Play "town-1" "--payload-file=C:\proof\town.json --view=150,-150,600,60,-0.2 --frames=25 --motion=pan" 480
+          Play "town-2" "--payload-file=C:\proof\town.json --view=150,-150,600,60,-0.2 --frames=25 --motion=pan" 390
+          Remove-Item $o\*-0?.png, $o\*-1?.png -ErrorAction SilentlyContinue
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-${{ matrix.name }}
+          path: got
+          retention-days: 7

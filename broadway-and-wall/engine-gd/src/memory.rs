@@ -61,6 +61,7 @@ pub fn split() -> String {
     let (big, mid, small) = (of(64 << 20, usize::MAX), of(1 << 20, 64 << 20), of(0, 1 << 20));
     // the heaps' own totals; HeapSummary is looked up, since not every import library lists it
     let (mut used, mut held) = (0usize, 0usize);
+    let mut each: Vec<(isize, usize, usize)> = Vec::new();
     let find = unsafe { GetProcAddress(GetModuleHandleA(b"kernel32.dll\0".as_ptr()), b"HeapSummary\0".as_ptr()) };
     if !find.is_null() {
         let summary: extern "system" fn(isize, u32, *mut Heap) -> i32 = unsafe { std::mem::transmute(find) };
@@ -68,13 +69,13 @@ pub fn split() -> String {
         let n = (unsafe { GetProcessHeaps(256, heaps.as_mut_ptr()) } as usize).min(256);
         for h in &heaps[..n] {
             let mut s = Heap { cb: std::mem::size_of::<Heap>() as u32, ..Default::default() };
-            if summary(*h, 0, &mut s) != 0 { used += s.allocated; held += s.committed; }
+            if summary(*h, 0, &mut s) != 0 { used += s.allocated; held += s.committed; each.push((*h, s.allocated, s.committed)); }
         }
     }
     let private = c.private.max(c.pagefile);   // the same number on Windows; Wine fills only the second
     let unseen = private.saturating_sub(combined + big + mid + small);
     line(&[("private", private), ("heap_used", used), ("heap_held", held), ("combined", combined), ("big", big), ("mid", mid),
-        ("small", small), ("mapped", mapped), ("image", image), ("unseen", unseen), ("working_set", c.ws)], regions)
+        ("small", small), ("mapped", mapped), ("image", image), ("unseen", unseen), ("working_set", c.ws)], regions, Some(crate::heaps::all(&each)))
 }
 
 /// Linux (the cloud's test): what the kernel counts for the process.
@@ -82,12 +83,13 @@ pub fn split() -> String {
 pub fn split() -> String {
     let text = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
     let kb = |name: &str| text.lines().find_map(|l| l.strip_prefix(name)).and_then(|v| v.trim().trim_end_matches(" kB").trim().parse::<usize>().ok()).unwrap_or(0) << 10;
-    line(&[("private", kb("Private_Dirty:") + kb("Private_Clean:")), ("anon", kb("Anonymous:")), ("working_set", kb("Rss:"))], text.lines().count())
+    line(&[("private", kb("Private_Dirty:") + kb("Private_Clean:")), ("anon", kb("Anonymous:")), ("working_set", kb("Rss:"))], text.lines().count(), None)
 }
 
-fn line(parts: &[(&str, usize)], regions: usize) -> String {
+fn line(parts: &[(&str, usize)], regions: usize, heaps: Option<serde_json::Value>) -> String {
     let mut out: serde_json::Map<String, serde_json::Value> = parts.iter().map(|(k, v)| (format!("{k}_mb"), (((*v as f64) / 104857.6).round() / 10.0).into())).collect();
     out.insert("regions".into(), regions.into());
+    if let Some(h) = heaps { out.insert("heaps".into(), h); }
     serde_json::Value::Object(out).to_string()
 }
 

@@ -12,12 +12,17 @@ use std::sync::{Mutex, OnceLock};
 
 mod answer;
 mod memory;
+#[cfg(windows)]
+mod heaps;
 #[cfg(any(windows, test))]
 mod webview_style;
 
 struct EngineGd;
 #[gdextension]
-unsafe impl ExtensionLibrary for EngineGd {}
+unsafe impl ExtensionLibrary for EngineGd {
+    #[cfg(windows)]
+    fn on_stage_init(stage: InitStage) { if stage == InitStage::Scene { heaps::log_thread(); } }
+}
 
 /// A job for the engine thread: its id, the call, and its arguments (strings, and a number where the call takes one).
 struct Job { id: i64, call: String, a: String, b: String, n: u32, read: bool, raw: bool }

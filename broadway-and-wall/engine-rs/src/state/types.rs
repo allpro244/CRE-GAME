@@ -7278,6 +7278,7 @@ pub struct DatedNeed {
 pub enum DatedNeedWhat {
     #[serde(rename = "buyout")] Buyout,
     #[serde(rename = "commission")] Commission,
+    #[serde(rename = "demolition")] Demolition,
     #[serde(rename = "estateTax")] EstateTax,
 }
 impl DatedNeedWhat {
@@ -7285,6 +7286,7 @@ impl DatedNeedWhat {
         match self {
             DatedNeedWhat::Buyout => "buyout",
             DatedNeedWhat::Commission => "commission",
+            DatedNeedWhat::Demolition => "demolition",
             DatedNeedWhat::EstateTax => "estateTax",
         }
     }
@@ -7293,6 +7295,7 @@ impl DatedNeedWhat {
         match v {
             "buyout" => Some(DatedNeedWhat::Buyout),
             "commission" => Some(DatedNeedWhat::Commission),
+            "demolition" => Some(DatedNeedWhat::Demolition),
             "estateTax" => Some(DatedNeedWhat::EstateTax),
             _ => None,
         }

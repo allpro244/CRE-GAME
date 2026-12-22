@@ -89,8 +89,8 @@ export interface DatedNeed {
     /** interest a year on what is unpaid past `sinceM` (CPLR 5004's 9% on a §73 payout) */
     ratePct: number;
     sinceM: number;
-    /** "buyout": a share bought from co-owners or a late partner's estate; "estateTax" (to the treasury); "commission" (the executors', SCPA 2307) */
-    what: "buyout" | "estateTax" | "commission";
+    /** "buyout": a share bought from co-owners or a late partner's estate; "estateTax" (to the treasury); "commission" (the executors', SCPA 2307); "demolition" (the wrecker of an empty building) */
+    what: "buyout" | "estateTax" | "commission" | "demolition";
     /** whose: the estate or heirs being paid (for the news and the report) */
     to: string;
 }

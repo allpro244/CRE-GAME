@@ -170,6 +170,14 @@ pub fn pay_needs(s: &mut GameState) {
 
 // ---------------------------------------------------------------- estates
 
+/// A bill the holder owes from today, at no interest, paid from its account by `pay_needs`.
+pub(super) fn owes(s: &mut GameState, id: &str, usd: f64, what: crate::state::types::DatedNeedWhat, to: &str) {
+    if !(usd > 0.0) { return; }
+    let month = s.month.0;
+    let n = need(month, usd, 0.0, month, what.as_str(), to);
+    life_state(s, id).needs.get_or_insert_with(Vec::new).push(n);
+}
+
 fn need(due: f64, usd: f64, rate: f64, since: f64, what: &str, to: &str) -> DatedNeed {
     let mut n: DatedNeed = serde_json::from_value(serde_json::json!({ "dueM": 0, "usd": 0, "ratePct": 0, "sinceM": 0, "what": what, "to": to })).expect("need");
     n.dueM = JsNum(due); n.usd = JsNum(usd); n.ratePct = JsNum(rate); n.sinceM = JsNum(since);

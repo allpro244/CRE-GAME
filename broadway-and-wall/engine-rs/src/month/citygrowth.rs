@@ -116,8 +116,18 @@ fn your_district(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, district:
 fn year_or(rec: &ParcelRecord, alt: f64) -> f64 { if super::market::truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { alt } }
 fn year_label(rec: &ParcelRecord) -> String { if super::market::truthy(rec.yearBuilt.0) { crate::fmt::number_to_string(rec.yearBuilt.0) } else { "Older".into() } }
 
-/// The screen both valves share: a building nobody holds, plans or protects.
+/// Whether anybody is in the building: a lease on its own roll, or a flat with a household in it.
+fn anyone_in(s: &GameState, bbl: &str) -> bool {
+    s.econ.streetRolls.as_ref().and_then(|r| r.get(bbl)).is_some_and(|r| !r.t.is_empty())
+        || s.econ.flatRolls.as_ref().and_then(|r| r.get(bbl)).is_some_and(|r| r.occ.0 > 0.0)
+}
+
+/// The screen both valves share: an EMPTY building with no note on it, that no firm holds, plans or protects. A lease
+/// binds the owner to the building, and the building is its lender's security. Until 2026-12-22 the screen read
+/// neither: in eight 30-year small towns it took down 71 let or mortgaged buildings (all 47 commercial ones checked
+/// were 72-92% let), the tenants put out in mid-lease and the note left on bare dirt.
 fn clearable(s: &GameState, bbl: &str) -> bool {
+    if anyone_in(s, bbl) || s.streetLoans.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return false; }
     if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() { return false; }
     if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return false; }
     if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return false; }
@@ -126,10 +136,15 @@ fn clearable(s: &GameState, bbl: &str) -> bool {
     true
 }
 
-/// Clear `bbl` to land: the stock retired, occupied kept within housable, the record and the paper.
+/// Clear `bbl` to land: the wrecker billed to the holder (paid from its account as its buildings and the lot's sale
+/// fill it, holderEvents.ts payNeeds), the stock retired, occupied kept within housable, the record and the paper.
 fn clear_lot(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, rec: &ParcelRecord, use_: &str, outcome: String, text: String) {
     let bbl = rec.bbl.clone();
     let old_sf = rec.bldgArea.0;
+    if let Some(h) = super::owners::holder_of_unowned(s, p, &bbl, rec) {
+        let bill = super::value::wreck_cost(old_sf, s.econ.costIdx.0);
+        super::holderevents::owes(s, &h.id, bill, DatedNeedWhat::Demolition, "the wrecker");
+    }
     s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
         yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
     retire_stock(&mut s.econ, rec);
@@ -217,7 +232,7 @@ pub fn tick_surplus_exit(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
     let (use_, surplus) = (chosen.0, chosen.1);
     let Some(rec) = worst_of(s, p, keys, "exit", use_, surplus, 36, None, 30.0, false) else { return };
     let outcome = format!("{} {use_} cleared empty — the market it was built for has left", year_label(&rec));
-    let text = format!("Teardown · {} · {} vacant for years. Lot held vacant.", rec.address, if use_ == "multifamily" { "apartments" } else { "floors" });
+    let text = format!("Teardown · {} · {} empty, worth less than the lot. Lot held vacant.", rec.address, if use_ == "multifamily" { "apartments" } else { "floors" });
     clear_lot(s, p, &rec, use_, outcome, text);
 }
 

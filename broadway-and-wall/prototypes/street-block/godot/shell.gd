@@ -37,7 +37,7 @@ var dyn_items: Array = []
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
 var finish_items: Array = []
 var vacancy_items: Array = []
-var sign_items: Array = []
+var sign_by: Dictionary = {}   # bbl -> its signs item, as the page last sent it
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
 var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (the parapet's state)
@@ -354,8 +354,9 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			vacancy_items = m.get("items", [])
 			if world: world.set_shop_vacancy(vacancy_items)
 		"signs":
-			sign_items = m.get("items", [])
-			if life: life.set_signs(sign_items)
+			sign_by = {}
+			for it in m.get("items", []): sign_by[str(it.get("bbl", ""))] = it
+			if life: life.set_signs(sign_by.values())
 		"signs-d":
 			# only the buildings whose signs changed (lifeItems.ts signMessage): the rest are kept as they were
 			_signs_delta(m)
@@ -852,31 +853,14 @@ func _apply_city(payload: Dictionary) -> void:
 		get_tree().create_timer(3.0).timeout.connect(func(): preload("res://mem.gd").report(self, "city"))
 
 
-# {t:"signs-d"}: set the changed buildings' items, drop the gone ones, take the page's order when it moved
+# {t:"signs-d"}: set the changed buildings' items and drop the gone ones. (Its "order" is the page's own: nothing
+# here depends on which building comes first.)
 func _signs_delta(m: Dictionary) -> void:
-	var by := {}
-	for it in sign_items:
-		by[str(it.get("bbl", ""))] = it
-	var changed := {}
-	for it in m.get("set", []):
-		var b := str(it.get("bbl", ""))
-		changed[b] = true
-		if not by.has(b):
-			sign_items.append(it)
-		by[b] = it
-	for b in m.get("drop", []):
-		by.erase(str(b))
-	if m.has("order"):
-		sign_items = []
-		for b in m["order"]:
-			if by.has(str(b)): sign_items.append(by[str(b)])
-	else:
-		var kept := []
-		for it in sign_items:
-			var b := str(it.get("bbl", ""))
-			if by.has(b): kept.append(by[b])
-		sign_items = kept
-	if life: life.set_signs(sign_items, changed)
+	var items: Array = m.get("set", [])
+	var drop: Array = m.get("drop", [])
+	for b in drop: sign_by.erase(str(b))
+	for it in items: sign_by[str(it.get("bbl", ""))] = it
+	if life: life.change_signs(items, drop)
 
 
 # The page's start screen covers the whole window until a town stands. The 3D view behind it draws nothing then and
@@ -920,7 +904,7 @@ func _clear_city() -> void:
 	_build_marks()
 	B = []
 	by_bbl = {}
-	dyn_items = []; finish_items = []; vacancy_items = []; sign_items = []; owned_list = []
+	dyn_items = []; finish_items = []; vacancy_items = []; sign_by = {}; owned_list = []
 	market = {}
 	placed_key = ""
 	parcel_mid = {}
@@ -940,7 +924,7 @@ func _attach_life(payload: Dictionary) -> void:
 	world.add_child(life)
 	_apply_pause.call_deferred()
 	life.build(payload)
-	life.set_signs(sign_items)
+	life.set_signs(sign_by.values())
 	if not market.is_empty(): life.set_market(market)
 	life.set_dyn(dyn_items)
 

@@ -61,9 +61,7 @@ pub fn shaded_bid(mx: f64, n: f64) -> f64 { mx * (1.0 - shade() / max(1.0, n)) }
 pub fn affordable(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, v: &DealView, bbl: &str, ltv_cap: f64, keep: f64) -> f64 {
     let avail = room::equity_room(s, lp, recs, r, Some(bbl)) - keep;
     if !(avail > 0.0) { return 0.0; }
-    let a = min(v.debt_a, ltv_cap);
-    let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
-    if a * p1 <= v.debt_cap { p1 } else { (avail + v.debt_cap) / (1.0 + T::BUY_CLOSING) }
+    room::price_on(avail, min(v.debt_a, ltv_cap), v.debt_cap)
 }
 
 /// beliefs.ts hearsOfListing: past the premarket every firm hears; inside it only the listing broker's own clients.
@@ -89,7 +87,7 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
     let mut bid = if afford >= want { want } else if afford >= floor { afford } else { 0.0 };
     bid = round(bid / 1000.0) * 1000.0;
     if !(bid > 0.0) { return None; }
-    let debt = min(view.debt_a, ltv_cap) * bid;
+    let debt = room::purchase_loan(min(view.debt_a, ltv_cap) * bid);
     let aum = r.aum.map_or(0.0, |v| v.0);
     let aum_after = aum + bid;
     let reserve = room::reserve_of(s, lp, recs, r);

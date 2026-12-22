@@ -27,7 +27,7 @@ impl AcqLoan {
         AcqLoan { uw, noi, stab }
     }
     pub fn of(&self, s: &GameState, r: &Rival) -> f64 {
-        min(self.uw, dealview::street_refi_proceeds(s, self.uw, self.noi, room::deal_ltv_cap(s, r), self.stab, None).principal)
+        room::purchase_loan(min(self.uw, dealview::street_refi_proceeds(s, self.uw, self.noi, room::deal_ltv_cap(s, r), self.stab, None).principal))
     }
 }
 

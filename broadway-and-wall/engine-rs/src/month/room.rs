@@ -197,6 +197,22 @@ pub fn deal_ltv_cap(s: &GameState, r: &Rival) -> f64 {
     max(0.0, min(m.ltvTarget.0, m.ltvMax.0))
 }
 
+/// What the desks lend a firm toward one purchase: nothing under the smallest loan they write you (MIN_ACQ_LOAN,
+/// month/buy.rs), so a firm that would borrow less pays cash.
+pub fn purchase_loan(amt: f64) -> f64 { if amt < T::MIN_ACQ_LOAN { 0.0 } else { amt } }
+
+/// The most a firm with `avail` in equity can pay at the table, borrowing `a` of the price up to `debt_cap`.
+pub fn price_on(avail: f64, a: f64, debt_cap: f64) -> f64 {
+    let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
+    if purchase_loan(min(a * p1, debt_cap)) == 0.0 { return avail / (1.0 + T::BUY_CLOSING); }
+    if a * p1 <= debt_cap { p1 } else { (avail + debt_cap) / (1.0 + T::BUY_CLOSING) }
+}
+/// The equity a closing at `price` takes on the same loan: price_on's inverse.
+pub fn equity_on(price: f64, a: f64, debt_cap: f64) -> f64 {
+    if purchase_loan(min(a * price, debt_cap)) == 0.0 { return price * (1.0 + T::BUY_CLOSING); }
+    if a * price <= debt_cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - debt_cap }
+}
+
 /// rivals.ts dealCallable: its uncalled commitments, while its investment period runs.
 pub fn deal_callable(s: &GameState, r: &Rival) -> f64 {
     match r.uncalled { Some(u) if u.0 > 0.0 && bidder::period_open(s, r) => u.0, _ => 0.0 }
@@ -263,7 +279,7 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     let noi = in_place_noi(s, rec, &rec.bbl, uw_basis);
     let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None);
     let p = dealview::street_refi_proceeds(s, uw_basis, noi, deal_ltv_cap(s, r), stab, None).principal;
-    min(uw_basis, p)
+    purchase_loan(min(uw_basis, p))
 }
 
 /// rivals.ts contractCheque: the cheque a firm's closing on a deed of yours would write at `price`.

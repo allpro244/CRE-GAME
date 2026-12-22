@@ -15,12 +15,11 @@
 //      listing already up drops to them in place;
 //   5. with no round left before the balloon it leaves the deed to the
 //      ladder (no listing), but still keeps it from the other sale paths.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

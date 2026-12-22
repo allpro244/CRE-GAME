@@ -10,7 +10,7 @@ import { godotMessage } from "./message";
 import { nativeReadsSubscribe, nativeReadsVersion } from "@/iface/runtime";
 import { useStore, type DesignPreview } from "@/state/store";
 import { cityPayload } from "./cityPayload";
-import { deskItem, dynItems, type LotRings } from "./dynItems";
+import { assembledSites, deskItem, dynItems, type LotRings } from "./dynItems";
 import { finishItems } from "./finishes";
 import { lifeSync, resetLife } from "./lifeItems";
 import { lensData } from "./lensItems";
@@ -74,12 +74,13 @@ export function requestDeskPreview(p: DesignPreview,
   callback: (jpeg: string | null) => void): () => void {
   const id = ++deskId;
   const game = useStore.getState().game;
-  const key = JSON.stringify([p, game?.citySeed, game?.month]);
+  const site = assembledSites(game?.merged, lotRings).get(p.bbl);
+  const key = JSON.stringify([p, game?.citySeed, game?.month, site]);
   if (!lotRings?.has(p.bbl) || !game) {
     queueMicrotask(() => callback(null));
     return () => {};
   }
-  const item = key === cachedScheme ? undefined : deskItem(p, lotRings, game.citySeed ?? 1, game.month);
+  const item = key === cachedScheme ? undefined : deskItem(p, lotRings, game.citySeed ?? 1, game.month, site);
   deskReplies.set(id, jpeg => {
     cachedScheme = jpeg ? key : "";
     callback(jpeg);

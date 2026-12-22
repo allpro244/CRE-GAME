@@ -14,12 +14,11 @@
 // bid to be at least what the best of them can pay for the dirt.
 //
 //   pnpm engine && node test/small-lot-rungs.mjs
-import { assertFreshBundle } from "./fresh.mjs";
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
-if (!process.env.ENGINE) assertFreshBundle();
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

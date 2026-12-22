@@ -9,11 +9,11 @@
 //   - one bad building can default without defaulting the firm's whole book;
 //   - balloons come off the rows' own maturities, and loans really renew;
 //   - the line is an outstanding balance at a named bank, on the loan book.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
-await import(join(HERE, "fresh.mjs"));
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const SEEDS = (process.env.SEEDS ?? "4242,77").split(",").map(Number);

@@ -6,13 +6,12 @@
 // family-office money: entry slows when this year's has gone, a firm never
 // raises more than is left, and a player who has raised the city dry keeps
 // new competitors out that year.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 

@@ -2547,8 +2547,8 @@ func _batch(kind: String, xs: Array) -> Array:
 			mm.use_colors = colored or life_car
 			# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
 			mm.use_custom_data = life_car
+			W._lean(mm, xs.size())
 			mm.mesh = mesh
-			mm.instance_count = xs.size()
 			# one buffer write, not a call an instance: 12 floats of transform (rows), then the
 			# colour, then the custom data (life cars' paint)
 			if buf.is_empty():
@@ -2591,8 +2591,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			# beyond TREE_SHADOW a detailed kind draws a simplified mesh (world.gd _far_prop)
 			var far: Mesh = W._far_prop(mesh)
 			if far != null:
-				var fmm: MultiMesh = mm.duplicate()
-				fmm.mesh = far
+				var fmm: MultiMesh = W._twin(mm, far, buf)
 				mmi.multimesh = fmm
 			var near_mmi := MultiMeshInstance3D.new()
 			near_mmi.multimesh = mm
@@ -2609,8 +2608,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			var ffar: Mesh = W._far_prop(mesh)
 			if ffar != null and kind != "chainlink":
 				mmi.visibility_range_end = FURN_NEAR
-				var fmm: MultiMesh = mm.duplicate()
-				fmm.mesh = ffar
+				var fmm: MultiMesh = W._twin(mm, ffar, buf)
 				var fmi := MultiMeshInstance3D.new()
 				fmi.multimesh = fmm
 				fmi.position = c
@@ -2627,8 +2625,8 @@ func _batch(kind: String, xs: Array) -> Array:
 			var sh := MultiMeshInstance3D.new()
 			var smm := MultiMesh.new()
 			smm.transform_format = MultiMesh.TRANSFORM_3D
+			W._lean(smm, xs.size())
 			smm.mesh = _merged("chainlink", "chainmesh")
-			smm.instance_count = xs.size()
 			var sbuf := PackedFloat32Array()
 			sbuf.resize(xs.size() * 12)
 			for i in xs.size():

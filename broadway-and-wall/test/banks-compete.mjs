@@ -17,11 +17,11 @@
 //   - a charge-off traces to a named borrower and building;
 //   - the credit window tightens after real losses, against the same town
 //     without them.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
-await import(join(HERE, "fresh.mjs"));
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

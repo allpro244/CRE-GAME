@@ -17,7 +17,7 @@ use crate::jsnum::{fixed, max, min, round, to_uint32};
 use crate::state::types::{EconDealsEntryItem, EconFlatBands, EconRentPathEntry, FlatRollLItem, GameState, LetRecord, ParcelRecord, WhyEventA};
 use crate::state::{JsMap, JsNum};
 use super::econ::turnover_yr;
-use super::lots;
+use super::{heldviews, land, lanes, lots, value};
 use super::nation::draw;
 use super::rent;
 use super::stamps::street_cond_idx_at;
@@ -53,7 +53,7 @@ pub(super) fn privately(s: &mut GameState, key: &str, f: impl FnOnce(&mut GameSt
 pub fn stale_discount(dark_ms: f64) -> f64 {
     let yrs = nz(dark_ms) / 12.0;
     if yrs < 1.0 { return 1.0; }
-    1.0 - 0.25 * (1.0 - fmath::pow(0.5, (yrs - 1.0) / 2.0))
+    1.0 - 0.25 * (1.0 - super::pows::pow(0.5, (yrs - 1.0) / 2.0))
 }
 /// market.ts priceLevel12: the price level's change over the last year.
 pub fn price_level12(s: &GameState) -> f64 {
@@ -110,7 +110,7 @@ fn note_let_fl(s: &mut GameState, ri: usize, x: f64) {
     let rec = s.rivals[ri].letRec.get_or_insert_with(|| LetRecord { m: JsNum(month), ms: None, rent: None, fl: None });
     let rm = nz(rec.m.0);
     if month > rm {
-        let f = fmath::pow(1.0 - T::BELIEF_ALPHA, (month - rm) / 3.0);
+        let f = super::pows::pow(1.0 - T::BELIEF_ALPHA, (month - rm) / 3.0);
         for t in [&mut rec.ms, &mut rec.rent, &mut rec.fl].into_iter().flatten() { t.0 = JsNum(t.0 .0 * f); t.1 = JsNum(t.1 .0 * f); t.2 = JsNum(t.2 .0 * f); }
         rec.m = JsNum(month);
     }
@@ -123,7 +123,7 @@ fn cond_grade(idx: f64) -> &'static str {
     "obsolete"
 }
 /// rivals.ts ownerOf: the first firm whose book holds the deed.
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 /// rivals.ts gradeOf: a live firm's grade of its building (its work, else the age's grade notched by its care), else the street's.
 pub fn grade_of(s: &GameState, rec: &ParcelRecord) -> &'static str { grade_with(s, rec, owner_of(s, &rec.bbl)) }
 /// grade_of with the deed's first owning firm already found (owner_of).
@@ -255,18 +255,30 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
     let mut first: crate::fxhash::FxMap<String, usize> = Default::default();
     for (ri, r) in s.rivals.iter().enumerate() { for b in &r.bbls { owners.insert(b.clone(), ri); first.entry(b.clone()).or_insert(ri); } }
     let owner = |b: &str| owners.get(b).copied();
-    let mut snap = lots::TownSnap::new(s, parcels);
+    let snap = lots::TownSnap::new(s, parcels);
     let keys: Vec<String> = s.econ.flatRolls.as_ref().unwrap().keys().map(String::from).collect();
-    let recs: Vec<Option<ParcelRecord>> = keys.iter().map(|b| lots::resolve_rec(parcels, s, &mut snap, b)).collect();
+    // each block as the market reads it, before the first book moves: the loop writes the flats' rolls, the deals and the
+    // draws, and neither the grade, the market's rent nor the score reads any of them
+    struct Block { rec: std::sync::Arc<ParcelRecord>, cap: f64, grade: &'static str, mkt: f64, sc: f64 }
+    let blocks: Vec<Option<Block>> = {
+        let st: &GameState = s;
+        let mk = land::market_of(&st.econ);
+        let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), std::cell::RefCell::new(snap.clone()));
+        lanes::read(st, &lp, &|b: &str| lots::resolve_rec(parcels, st, &mut sn.borrow_mut(), b), keys.len(), 24, |_, recs, i| {
+            let rec = heldviews::standing_rec(st, &keys[i], || recs(&keys[i]))?;
+            let cap = lots::use_rentable_sf(&rec, "multifamily");
+            if !(cap > 0.0) { return None; }
+            let grade = grade_with(st, &rec, first.get(rec.bbl.as_str()).copied());
+            let mkt = rent::use_rent_psf_yr(&rec, &st.econ, grade, "multifamily", None);
+            let sc = rent::overall_score(&rec, &st.econ, Some("multifamily"), None);
+            Some(Block { rec, cap, grade, mkt, sc })
+        })
+    };
     let mut fs: Vec<F> = Vec::new();
     let (mut after, mut flat_out) = (0.0, 0.0);
-    for (bbl, rec) in keys.iter().zip(recs.iter()) {
-        let Some(rec) = rec else { continue };
-        let cap = lots::use_rentable_sf(rec, "multifamily");
-        if !(cap > 0.0) { continue; }
-        let grade = grade_with(s, rec, first.get(rec.bbl.as_str()).copied());
-        let mkt = rent::use_rent_psf_yr(rec, &s.econ, grade, "multifamily", None);
-        let sc = rent::overall_score(rec, &s.econ, Some("multifamily"), None);
+    for (bbl, block) in keys.iter().zip(blocks.iter()) {
+        let Some(&Block { ref rec, cap, grade, mkt, sc }) = block.as_ref() else { continue };
+        debug_assert!(mkt.to_bits() == rent::use_rent_psf_yr(rec, &s.econ, grade, "multifamily", None).to_bits());
         let ls = rent::loc_score_of(rec, "multifamily");
         let care = owner(bbl).map_or(1.0, |ri| or(s.rivals[ri].leaseW, 1.0));
         let unit = max(300.0, flat_unit_sf(rec, cap));
@@ -287,10 +299,10 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
         }
         let vac_at = roll(s, bbl).vac;
         let stale = stale_discount(match vac_at { None => 0.0, Some(v) => m - nz(v.0) });
-        let w = fmath::exp((sc - 55.0) / 25.0) * fmath::pow(1.0 / stale, 2.0) * care;
+        let w = fmath::exp((sc - 55.0) / 25.0) * super::pows::pow(1.0 / stale, 2.0) * care;
         if by_households {
             // (no score term since 2026-12-14: households value the block themselves, households.ts `flatValue`)
-            let w = fmath::pow(1.0 / stale, 2.0) * care;
+            let w = super::pows::pow(1.0 / stale, 2.0) * care;
             let r = roll(s, bbl);
             r.w = Some(JsNum(fixed(w, 4)));
             r.ask = Some(JsNum(fixed(mkt * own, 2)));

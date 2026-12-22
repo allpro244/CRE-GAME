@@ -18,6 +18,7 @@
 # Frame: payload metres (x east, y north); Godot (x, up, -y).
 extends Node3D
 const LM := preload("res://life_meshes.gd")   # cars.bin (a const, not a class_name)
+const World = preload("res://world.gd")
 const LOOPS := preload("res://loops.gd")
 const CLOCK := preload("res://city_clock.gd")
 
@@ -271,8 +272,8 @@ func _chunk(m: int, base: int, n: int, bounds: AABB) -> void:
 	for far in 2:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		World._lean(mm, n)
 		mm.mesh = meshes[m][2 + far]
-		mm.instance_count = n
 		# every instance sits at the origin; the shader places it
 		var buf := PackedFloat32Array()
 		buf.resize(n * 12)

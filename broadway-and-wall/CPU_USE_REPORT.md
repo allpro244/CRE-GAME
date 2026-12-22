@@ -288,3 +288,81 @@ Proofs: rs-step tickStreetFlats, refreshListings, tickOffTape, reviewTape (936 r
 
 Left: `desk_sums` / `rows_of` and `holder_of`'s `firm_owned` scan every firm or loan per call (~5%); a shared
 index needs to know when the loans or deeds change, which nothing tracks yet.
+
+## 13. Round 5 (2026-12-22): who owns a deed, looked up
+
+Great City x Metropolis, map seed 20261216, economy seed 777, 4-core cloud host, before and after played in turn
+(relative numbers only):
+
+| months | before | after |
+|---|---|---|
+| 13 to 15 | 3.91 s | 2.90 s |
+| 120 to 121 | 5.45 s | 4.45 s |
+
+- "Which firm owns this deed" walked every firm's list of deeds, in about 60 places. `state::firm_of` reads one
+  index of the street's deeds, built again only when some firm's list (`Rival.bbls`, a `Deeds`) has changed.
+- `JsMap`'s key index is one flat table of hashes and places, not a map of copied keys: cheaper to build, to copy
+  with the state and to ask. A test holds it against a plain walk through 18,000 random edits.
+- Remembered: a building's rent bands by score (`rent.rs`), `Math.pow` by its two numbers' bits (`month/pows.rs`), a
+  holder by id, the land market's reading of the economy.
+- The household register's commute sums no longer look a firm up for every block.
+
+**Measuring and proving a month** (the older `tools/native-bench`, rs-step and rs-drive are gone):
+
+```
+node tools/month-bench.mjs /tmp/town
+cd engine-rs
+cargo run --release --features typed-state --bin month-bench -- new /tmp/town
+cargo run --release --features typed-state --bin month-bench -- play /tmp/town /tmp/town/m000.json 12 --fp after.txt
+```
+
+`--fp` writes each month's fingerprint of the whole state's text; the same command on the main you branched from
+writes the "before" to compare. `--save <dir> --at 60,120` keeps the states of an aged game to start from, `--steps`
+times each step of the month.
+
+Proof of this round: 28 months of the Great City (12 from the start, 10 from month 60, 6 from month 119) and the five
+saved games of `regress`, every byte as main plays them.
+
+## 14. Round 6 (2026-12-22): the month on several cores
+
+`engine-rs/src/month/lanes.rs` keeps a few threads from one batch to the next and shares a pure calculation out over
+them: the cores less two (one for Godot, one for the panels), eight at most, one in the browser's engine. The answers
+come back in the list's order and are added up on the month's own thread, so a month is the same on any PC.
+`lanes::read` lends a thread what the month has already read of the held state (skylines, the town's demand, the
+rooms); a read that the month would not have made at that point is never made early, since the first read of a block
+fixes it for the month. `BW_LANES=1` turns the threads off.
+
+Shared out: every bidder's price in a round, firms' tickets and room, the desks' reading of the market, the review of
+listings, marks, own sites, the land queue, street buildings and rents, the household register's
+distances and reserves. Waste removed on the way: keys formatted only to be compared, whole lots resolved for one
+field, the market made again for every deed, the month's lists walked per firm.
+
+Same city and seeds, 4-core cloud host, each build played in turn (relative numbers only):
+
+| months | round 4 (main on 2026-12-21) | round 6, one core | round 6, four cores |
+|---|---|---|---|
+| 13 to 15 | 3.83 s | 2.18 s | 1.54 s |
+| 120 to 121 | 5.85 s | 3.39 s | 2.63 s |
+
+Proof: the 28 Great City months and five saved games of section 13 on one, three and four cores, every byte as main
+plays them; a new Great City, every byte; `tests/listing_reads.rs` holds one core against 2, 4 and 8 in fresh
+processes. A test build with debug assertions works many of the shared answers out the old way too and stops on a
+difference.
+
+## 15. After the engine: the month's state on its way to the page (2026-12-22)
+
+The engine answers a month with the whole state, about 35 MB of text. The web view add-on hands the page each message
+as a script with the message in it, and `post_message` writes it there as a string inside a string: the browser reads
+one string that long at worse than linear cost, and the page then parses the message around it. The page now says it
+can join parts (`parts` in its calls), the engine's own thread writes a long answer as messages of a megabyte
+(`engine-gd/src/answer.rs`), and `shell.gd` posts each as the object it is (`eval`).
+
+A 37 MB state in real Chrome on the cloud host, from script to text in hand:
+
+| | whole (main) | in parts |
+|---|---|---|
+| time on the page's thread | 655 to 790 ms | 157 to 209 ms |
+| the longest single pause | the whole of it | 32 to 38 ms |
+
+The text is the same (`answer.rs` tests; `test/engine-batches.mjs`; a 9 MB saved game through headless Godot with the
+real `engine_link.gd` and engine, on both engine threads at once). An older page or engine keeps the whole message.

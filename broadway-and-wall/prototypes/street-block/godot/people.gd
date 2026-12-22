@@ -490,6 +490,7 @@ func set_obstacles(st) -> void:
 				obs[key] = []
 			obs[key].append(Vector3(c.x, c.y, float(o[1])))
 			nn += 1
+		st._obstacles = []   # read once, here
 		print("LIFE people keep off %d pieces of street furniture (streets' list)" % nn)
 		return
 	var xf: Dictionary = st.xf
@@ -986,8 +987,10 @@ func _load_crowd(path: String) -> bool:
 		tex_array = Texture2DArray.new()
 		if not imgs.is_empty():
 			tex_array.create_from_images(imgs)
-		DirAccess.make_dir_recursive_absolute("user://people_cache")
-		ResourceSaver.save(tex_array, tcp)
+		# (a headless run cannot read the layers back: it would keep an empty file that every later run loads)
+		if DisplayServer.get_name() != "headless":
+			DirAccess.make_dir_recursive_absolute("user://people_cache")
+			ResourceSaver.save(tex_array, tcp)
 	var meshes := {}
 	var anims := {}
 	var order: Array = []

@@ -13,6 +13,7 @@ import { usd, sf, pctSigned } from "@/ui/format";
 import { WhyButton } from "@/ui/WhyChain";
 import { bizPlaces, bizRevHist, bizWhy, supplyChain } from "@/ui/econView";
 import "./biz.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** A tiny line, no axes: the shape of the last twelve months. */
 export function Spark({ pts, w = 120, h = 28 }: { pts: number[]; w?: number; h?: number }) {
@@ -46,6 +47,7 @@ export function BizLink({ t }: { t: { name: string; fid?: number } }) {
 const yr = (v: number) => usd(v * 12);
 
 export function BizSheet() {
+  useNativeReads();
   const fid = useStore((s) => s.bizFocus);
   const game = useStore((s) => s.game);
   const parcels = useStore((s) => s.parcels);

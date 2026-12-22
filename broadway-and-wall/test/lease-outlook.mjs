@@ -18,12 +18,11 @@
 //   (iii) a dearer book (higher reservation) means fewer would sign; a cheaper one more
 //   (iv)  less empty space fits fewer firms
 //   (v)   it reads only: no draw from any stream, the state unchanged
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

@@ -11,14 +11,13 @@
 // of what its money and its deal flow carry. No draw.
 //
 //   pnpm engine && node test/dev-team.mjs        (SEED=7919 MONTHS=12,24 BW_SIZE=town)
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 process.env.BW_SIZE ??= "town";
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const SEED = Number(process.env.SEED ?? 7919);
 const MONTHS = (process.env.MONTHS ?? "12,24").split(",").map(Number);

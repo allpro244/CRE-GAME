@@ -14,11 +14,11 @@
 //     desk then has room for it;
 //   - with no more calls the capital goes back (the dividend), not kept;
 //   - its one-borrower limit is the parent's, not its slice's.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
-await import(join(HERE, "fresh.mjs"));
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

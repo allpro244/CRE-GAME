@@ -9,6 +9,8 @@ How it was measured:
 
 "Feel" means a player would notice the change.
 
+**Decided by the owner (2026-12-22):** fix rows 1, 4, 5, 6, 7, 8, 11, 12, 13 and the funding part of row 3, each merged once measured. Row 2 after row 1, its effect on rents shown to the owner before it merges. Row 9 and the pricing part of row 3 wait for the land study. Row 10 is not built. Rows 14 to 30 are clear faults and need no decision (18 waits for 3).
+
 ## Ranked: the causes that matter most
 
 | # | What happens | Why it is not real | Cause in the code | Fix | Trial result | Feel |
@@ -25,7 +27,7 @@ How it was measured:
 | 10 | Private owners never buy: 0 of 13,200 sales. Their buildings fall by more than half in 30 years | They are the most common buyers of small buildings | Both bidding rounds loop over firms only (`bidround.rs:92,170`) | Let them bid | Not run. Close to a new mechanic | Yes |
 | 11 | Private owners never borrow more on a building that has gone up | They refinance as firms do | Growth is left out of their sum, unlike the firms' (`streetloans.rs:59,682`) | Use the firms' sum | Queued | A little |
 | 12 | The player's tenants renew on a dice roll | A tenant compares staying with its other options, as every other tenant in town does | `leasingmonth.rs:673`, `leasedesk.rs:341` | Price the service and condition into the space, then let the tenant choose | Not run | Yes |
-| 13 | Land a firm buys sits unread for exactly 12 months, then the starts come all at once | Builders plan before they close | The first review waits for the yearly one (`ownsites.rs:80`) | Review at purchase, with the existing 19 month planning time | Queued | A little |
+| 13 | Land a firm buys sits unread for exactly 12 months, then the starts come all at once | Builders plan before they close | The first review waits for the yearly one (`ownsites.rs:80`) | Review at purchase, with the existing 19 month planning time | First half only (no planning time): shed starts in years 1 to 10 go from 0.68 to 1.55% of stock a year | A little |
 
 ## Clear faults a player would hardly notice
 
@@ -45,6 +47,9 @@ How it was measured:
 | 25 | The city taxes a building by its condition on opening day | `apprmonth.rs:45` | Use today's | Small |
 | 26 | Lenders read private buildings at the centre of the grade word | `streetloans.rs:277`, `holderfloor.rs:121`, `stress.rs:75`, `privatecredit.rs:137`, `firmwinddown.rs:51` | Read the recorded number | Small |
 | 27 | Packages and failed firms' buildings use a second pricing model | `portfolios.rs:37`, `stress.rs:75`, `deadfirm.rs:115` | Use the rent roll | Small |
+| 28 | A firm you approach states its building in good condition and hands it over worn | The approach reads the street's record, not the owner's (`leasingmonth.rs:79`) | Read the owner's record, as a listing does | Only happens in play |
+| 29 | A building you sell or hand back is priced at the area's typical occupancy until the next month | Its tenants move to the town's books only at the month's update (`street.rs` sync) | The tenants stay with the building the day it closes | Only happens in play |
+| 30 | Listing a lot for a build-to-suit tenant counts the area's rise or fall twice, and ten screens show that score | The month's change is added to a score that already has it (`devplan.rs`, `queries.rs`) | Count it once | Only happens in play |
 
 ## Held back
 

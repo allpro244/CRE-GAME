@@ -446,7 +446,7 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
     // a lot with a job on it is a building site, not vacant land (BUILD_DESK_PLAN 0.2)
     facts.push(f.leasedFee ? "Land leased out" : game.developments[bbl] ? "Building site" : "Vacant land", `${sf(rec.lotArea)} lot`);
   }
-  facts.push(`${districtLabel(rec)} · ${rec.zoneDist}`, `held since ${monthLabel(h.boughtM)}`);
+  facts.push(districtLabel(rec), `held since ${monthLabel(h.boughtM)}`);
   return (
     <div className="pf-id">
       <div className="pf-id-facts">

@@ -48,10 +48,10 @@ for(let m=1;m<=12;m++){
     assert.throws(()=>verify({...row,loans:[]}),/mortgage disappeared/);
     Object.assign(counts,saved);
     const clone=structuredClone(g);
-    clone.zoneAdj={...clone.zoneAdj,fixture:-1};
-    assert(checkInvariants(E,clone,parcels).some(v=>v.code==="zoning" && v.where.includes("fixture")));
+    clone.landmarks={...clone.landmarks,fixture:1}; clone.developments={...clone.developments,fixture:Object.values(clone.developments)[0]??{}};
+    assert(checkInvariants(E,clone,parcels).some(v=>v.where==="landmark fixture"));
     E.checkpoint(g);
-    console.log("caught extra $1M, duplicate coupon, removed mortgage and invalid zoning");
+    console.log("caught extra $1M, duplicate coupon, removed mortgage and a landmark under construction");
   }
 }
 console.log({seed,...counts});

@@ -74,7 +74,6 @@ pub struct Market {
     pub locIdxMean: Option<f64>,
     pub landIdx: f64,
     pub cpi: Option<f64>,
-    pub infillShare: Option<f64>,
     pub costIdx: f64,
     pub costInputIdx: Option<f64>,
     pub indexRate: Option<f64>,

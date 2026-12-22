@@ -102,53 +102,6 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             s.news.insert(0, n);
             Outcome { msg: Some("Assessment appealed.".into()), ..Outcome::ok() }
         }),
-        // zoning.ts fileVariance(s, parcels, bbl, targetFar?): the application filed and its fees paid (the line funds them)
-        "fileVariance" => lots::with_parcels(|p| {
-            if s.holdings.get(&bbl).is_none() { return Outcome::err("You must own it to apply."); }
-            // zoning.ts pendingVariances: the map, or an old save's single application
-            let pending: crate::state::JsMap<VarianceApplication> = match (&s.varianceApps, &s.varianceApp) {
-                (Some(m), _) => m.clone(),
-                (None, Some(v)) => { let mut m = crate::state::JsMap::new(); m.set(&v.bbl, v.clone()); m }
-                (None, None) => crate::state::JsMap::new(),
-            };
-            if pending.get(&bbl).is_some() { return Outcome::err("Application already pending for this site."); }
-            if s.landmarks.as_ref().is_some_and(|l| l.get(&bbl).is_some()) { return Outcome::err("This is a landmark. What can be built here cannot change."); }
-            let target = a.get(1).and_then(Value::as_f64);
-            let Some(q) = planning::variance_filing_quote(s, p, &bbl, target) else {
-                let mut snap = lots::TownSnap::new(s, p);
-                let Some(rec) = lots::resolve_rec(p, s, &mut snap, &bbl) else { return Outcome::err("There is no parcel there to apply about.") };
-                if rec.lotArea.0 == 0.0 || rec.lotArea.0.is_nan() {
-                    let merged = s.merged.as_ref().and_then(|m| m.get(&bbl)).is_some_and(|x| !x.is_empty());
-                    return Outcome::err(if merged {
-                        format!("{} is part of an assemblage: its land was joined to a bigger site. Apply on the main lot of that site.", rec.address)
-                    } else {
-                        format!("{} has no lot area on record, so there is no site to grant relief on. That is a fault in the game, not a rule. Please report the address.", rec.address)
-                    });
-                }
-                return Outcome::err("Nothing to apply for here.");
-            };
-            let mut snap = lots::TownSnap::new(s, p);
-            let mut dv = streetmonth::DeskViews::new(p);
-            let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
-            if total < q.cost {
-                return Outcome::err(format!("The application fees are {}. You can spend {} ({} cash, {} on the line of credit).", money(q.cost), money(total), money(cash), money(line)));
-            }
-            s.monthReserve = None;
-            credit::loc_memo_clear();
-            credit::fund_and_book(s, &mut dv, p, &mut snap, q.cost, "dev", true, Some(&bbl));
-            let month = s.month.0;
-            let mut apps = pending;
-            apps.set(&bbl, VarianceApplication { bbl: bbl.clone(), filedM: JsNum(month), decideM: JsNum(month + q.months), cost: JsNum(q.cost),
-                grant: JsNum(q.grant), targetFar: Some(JsNum(q.target_far)), odds: None });
-            s.varianceApps = Some(apps);
-            s.varianceApp = None;
-            let addr = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address) };
-            let text = format!("Application filed at {addr}: {} FAR over the district maximum. The board decides in {}. On today's record your lawyers read it as {}.",
-                crate::fmt::to_fixed(q.grant, 1), month_label(month + q.months), q.findings);
-            let n = info(s, text, None);
-            s.news.insert(0, n);
-            Outcome { msg: Some("Filed.".into()), ..Outcome::ok() }
-        }),
         // zoning.ts contestLandmark(s, parcels, bbl): counsel retained against a calendared (or designated) building
         "contestLandmark" => lots::with_parcels(|p| {
             let month = s.month.0;

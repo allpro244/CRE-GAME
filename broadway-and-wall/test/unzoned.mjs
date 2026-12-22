@@ -1,11 +1,7 @@
-// No USE zoning (Houston rules): any use on any lot, and the town never
-// rezones on its own. But a DENSITY limit (owner, 2026-10-12: "You can add
-// FAR limits"): a lot's allowance is its plat's FAR (`farMaxFor`, the larger
-// district figure, floored at 2 in town), and more envelope is what the
-// variance desk is for (mix.ts normalizeParcels). This file used to assert
-// the 2026-10-10 rule it replaced (allowance = physical capacity, no variance
-// desk) and had failed since.
-//   pnpm engine && pnpm zoning
+// NO ZONING (owner, 2026-12-22: "I want height restrictions out of the game, and the only restrictions to be based off
+// physics and cost"). Any use on any lot, no limit on floor area, and nobody to ask. What bounds a building is the edge of
+// what has really been built (land/value.rs physical_max_floors) and, long before it, its cost.
+//   pnpm zoning
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,31 +19,32 @@ const ok = (name, cond, detail = "") => {
 };
 
 const USES = ["office", "retail", "multifamily", "industrial"];
-let barred = 0, lots = 0, envOff = 0, worstEnv = "";
+let barred = 0, lots = 0, held = 0, worst = "";
 for (const b of bbls) {
   const r = parcels[b];
   if (!r || !(r.lotArea > 0)) continue;
   lots++;
   for (const u of USES) if (!E.zonePermits(r.zoneDist, u, r.demandScore, g.econ)) barred++;
-  const plat = Math.max(r.farMaxComm, r.farMaxRes, 2);
-  if (Math.abs(E.farMaxFor(r) - plat) > 0.01) { envOff++; worstEnv = `${b}: FAR ${E.farMaxFor(r)} vs plat ${plat}`; }
+  // the old limit was the plat's floor area to the lot: 0.8 of the lot covered must stand well past it on any ordinary lot
+  const old = Math.max(r.farMaxComm, r.farMaxRes, 2);
+  if (r.lotArea > 3000 && r.lotFront >= 25 && 0.8 * E.maxFloorsFor(r, 0.8, "office") <= old) { held++; worst = `${b}: ${E.maxFloorsFor(r, 0.8, "office")} floors, old limit ${old}`; }
 }
 ok("every use is permitted on every lot", barred === 0, `${lots} lots, ${barred} barred use-lot pairs`);
-ok("every lot's allowance is its plat's FAR", envOff === 0, envOff ? worstEnv : `${lots} lots`);
+ok("no lot is held to its old floor area", held === 0, held ? worst : `${lots} lots`);
 
-const sample = bbls.map((b) => E.resolveRec(parcels, g, b)).filter((r) => r && r.lotArea > 3000).slice(0, 40);
+// a big lot's best building is far below what could stand on it: cost is the limit
+E.reading(g, () => {
+  let best = 0, could = 0, n = 0;
+  for (const b of bbls) { const r = E.resolveRec(parcels, g, b); if (!r || !(r.lotArea > 3000)) continue; n++; best = Math.max(best, E.maxBuildable(r).floors); could = Math.max(could, E.maxFloorsFor(r, 0.8, "office")); }
+  ok("cost stops a building before physics does", best > 0 && best < could, `best ${best} floors, could stand ${could}, ${n} lots`);
+});
 
-const mine = sample[0].bbl;
-ok("more envelope is a variance to ask for", sample.some((r) => !!E.varianceQuote(g, parcels, r.bbl)));
-
-const adj0 = JSON.stringify(g.zoneAdj ?? {}), use0 = JSON.stringify(g.zoneUse ?? {});
 for (let m = 0; m < 120; m++) {
   g = E.advanceMonth(g, parcels, bbls, adjacency);
   if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
 }
-ok("ten years pass with no rezoning", JSON.stringify(g.zoneAdj ?? {}) === adj0 && JSON.stringify(g.zoneUse ?? {}) === use0);
 const rezNews = (g.news ?? []).filter((n) => /upzoned|downzoned|rezoned|mapped for manufacturing/i.test(n.text)).length;
-ok("and no rezoning news", rezNews === 0, `${rezNews} items`);
+ok("ten years pass with no rezoning news", rezNews === 0, `${rezNews} items`);
 
 console.log(fails ? `\n${fails} FAILED` : "\nall clear");
 process.exit(fails ? 1 : 0);

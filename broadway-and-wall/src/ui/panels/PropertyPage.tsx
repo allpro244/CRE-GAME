@@ -6,7 +6,6 @@ import { initialCondIdx, marketAppraisal, marketValueBridge, ownedHoldingNoiYr, 
 import { DEV_MARGIN } from "@/shared/value";
 import { bridgeTitle } from "@/ui/panels/ValueBridge";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
-import { farMaxFor } from "@/iface/gen/proforma";
 import { dscr } from "@/iface/gen/debt";
 import "@/ui/cleanup-building.css";
 import { demandNow } from "@/iface/gen/demand";
@@ -225,7 +224,7 @@ export function PropertyPage() {
             }
             if (built) f.push({ k: "", v: `${sf(rec.bldgArea)} · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}` });
             f.push({ k: "Lot", v: sf(rec.lotArea) });
-            f.push({ k: "FAR", v: `${(rec.bldgArea / Math.max(1, rec.lotArea)).toFixed(1)} / ${farMaxFor(rec).toFixed(1)}`, title: `What stands, against what zoning allows. ${buildableLine(rec)}` });
+            f.push({ k: "Floor space to lot", v: `${(rec.bldgArea / Math.max(1, rec.lotArea)).toFixed(1)} times`, title: buildableLine(rec) });
             f.push({ k: "Demand", v: String(Math.round(demandNow(game, rec))) });
             if (built && h) {
               const u = unitStatus(rec, h, game.month);
@@ -278,7 +277,7 @@ export function PropertyPage() {
             </button>
           )}
           <button className="btn" onClick={() => useStore.getState().focus(bbl, true)}
-            title={`Show on map · parcel ${rec.bbl} · ${useLabel(rec)} · ${rec.zoneDist}`}>
+            title={`Show on map · parcel ${rec.bbl} · ${useLabel(rec)}`}>
             ⌖ Map
           </button>
         </div>

@@ -5,7 +5,7 @@
  *
  * One screen, built around the price:
  *   - six answers across the top: price, income, how full, rent against
- *     market, cap rate, and who is selling (land: price, land $/sf, zoning,
+ *     market, cap rate, and who is selling (land: price, land $/sf,
  *     seller). Income and occupancy say whether they are the seller's
  *     disclosed roll ("Known") or the market model ("Estimate"); disclosure
  *     is per building, so the tag is a yes or a no, never a meter;
@@ -205,7 +205,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
     facts.push(isMixedUse(rec) ? mixName(rec) : useLabel(rec));
     facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${sf(rec.bldgArea)} gross`, year > rec.yearBuilt ? `built ${rec.yearBuilt} (${year - rec.yearBuilt} yrs)` : `built ${rec.yearBuilt}`);
   } else facts.push("Vacant land", `${sf(rec.lotArea)} lot`);
-  facts.push(`${districtLabel(rec)} · ${rec.zoneDist}`);
+  facts.push(districtLabel(rec));
   const listing = game.listings.find((l) => l.bbl === bbl);
   return (
     <div className="pf-id">

@@ -161,12 +161,6 @@ const TERMS: Record<string, string> = {
     "Your extra share of a fund's profit, paid once the investors have had their money back and their preferred return.",
   NAV:
     "Net asset value: what the buildings are worth, less the debt on them.",
-  FAR:
-    "Floor area ratio: how much floor space you may build, as a multiple of the lot. At a FAR of 5, a 10,000 sf lot can hold 50,000 sf.",
-  variance:
-    "Permission to build more on one lot than the zoning allows. It is decided at a hearing months after you file, and the fee is spent either way.",
-  upzoning:
-    "The city lets a whole district build more, and its land prices rise at once. A downzoning does the opposite, to land you may already own.",
   spinout:
     "People who leave a firm to start their own. The new firm starts small and knows its old firm's buildings.",
 };

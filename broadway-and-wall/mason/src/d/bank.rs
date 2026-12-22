@@ -13,6 +13,7 @@ struct Order { r: f64, out: f64, z0: f64, z1: f64, first: i32, n: i32, ground: u
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(1);
     let (n, slim) = (lot.floors as i32, lot.w.min(lot.d));
     let first = (n >= 5) as i32;
     let roof = k.z(n);

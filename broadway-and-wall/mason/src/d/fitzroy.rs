@@ -30,6 +30,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     };
     let (main, flat) = (n - steps * high, lot.shape == 1);
     let base = if main >= 5 { 2 } else { 1 };
+    k.foot(base);
     for s in sides(&ring) { street(&mut k, &s, lot.ground, base) }
     let z0 = k.steps(&sides(&ring), "Copper", k.z(base) - 0.10, 0.0, &[[0.16, 0.40], [0.24, 0.66], [0.08, 0.74]]);
     // how many bays of the main front a step keeps: always so many left and right

@@ -881,6 +881,7 @@ impl B<'_> {
         let (x, y) = (self.w / 2.0, self.d / 2.0);
         self.m.bx("Pave", -x, -y, 0.0, x, y, PZ, "b");
         self.info.pave = PZ;
+        self.info.foot = crate::Foot { floors: self.fb as u32, z: self.fb as f64 * FL, each: FL };
         match self.gr { 2 => self.shops(), _ => self.porch() }
     }
     /// STREET 1: a tall hall behind columns under the first wave, curved beds along the pavement. STREET 3 adds the garden.

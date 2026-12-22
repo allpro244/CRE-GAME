@@ -131,7 +131,8 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let hw = (lot.w - strip) / nh as f64;
     let (sh, gr, n) = (lot.shape.clamp(1, 3), lot.ground.clamp(1, 3), lot.floors.max(1) as usize);
     let s = if lot.d >= 17.0 { 3.05 } else { cl(lot.d * 0.18, 0.85, 3.05) };
-    let s = if sh == 3 { match gr { 1 => s.min(1.35), 2 => s.min(0.35), _ => s } } else { s };
+    // (a step of a player's own building fills its lot, up to the stoop)
+    let s = if lot.raised { 0.35 } else if lot.under { s.min(1.35) } else if sh == 3 { match gr { 1 => s.min(1.35), 2 => s.min(0.35), _ => s } } else { s };
     let back = lot.d - s;
     let hs: Vec<H> = (0..nh).map(|i| {
         let l = looks[i % 8];
@@ -143,7 +144,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
             lv.push(lv[k] + h)
         }
         if sh == 2 { lv[n] = lv[n - 1] } // (its top floor is the mansard)
-        let yard = if sh == 3 { if back > 11.0 { cl(back * 0.12, 1.6, 3.4) + base[5] * 1.2 } else { 0.0 } } else if back > 7.6 { cl(back * 0.33, 1.7, 14.0) * (0.85 + 0.3 * l.gar) } else { 0.0 };
+        let yard = if lot.step() { 0.0 } else if sh == 3 { if back > 11.0 { cl(back * 0.12, 1.6, 3.4) + base[5] * 1.2 } else { 0.0 } } else if back > 7.6 { cl(back * 0.33, 1.7, 14.0) * (0.85 + 0.3 * l.gar) } else { 0.0 };
         let dep = (back - yard).max(3.2).min(back);
         let ze = lv[n];
         let (zf, up) = (if sh == 2 { ze - 0.12 } else { ze - 0.12 + l.up * 0.55 }, l.up);
@@ -155,6 +156,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut hs = hs;
     for i in 1..nh { let (a, c) = ((hs[i - 1].dep, hs[i - 1].zr + PP), (hs[i].dep, hs[i].zr + PP)); hs[i].west = Side::House(a.0, a.1); hs[i - 1].east = Side::House(c.0, c.1) }
     b.m.quad("Pave", [-x, -y, PAV], [x, -y, PAV], [x, y, PAV], [-x, y, PAV]);
+    b.info.foot = crate::Foot { floors: 1, z: hs[0].lv[1], each: 3.05 };
     for h in &hs { b.house(h) }
     b.info.eaves = hs.iter().map(|h| h.zr).fold(0.0, f64::max);
     b.info

@@ -594,7 +594,7 @@ impl Plan {
         let (w, d, sh, gr) = (lot.w, lot.d, lot.shape.clamp(1, 3), lot.ground.clamp(1, 3));
         let floors = lot.floors.max(1) as usize;
         let h = floors as f64 * FL;
-        let s = [3.5, 3.9, 2.2][gr as usize - 1];
+        let s = if lot.raised { 0.36 } else { [3.5, 3.9, 2.2][gr as usize - 1] };
         let (x0, x1, y0, y1) = (-w / 2.0 + 0.36, w / 2.0 - 0.36, -d / 2.0 + s, d / 2.0 - 0.36);
         let (wb, db) = (x1 - x0, y1 - y0);
         let ny = round(db / if sh == 3 { 7.6 } else { 5.3 }).max(if gr == 3 { 3 } else { 2 });
@@ -1109,6 +1109,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     info.boards = std::mem::take(&mut b.boards);
     info.area = share * p.floors as f64;
     info.pave = 0.06;
+    info.foot = crate::Foot { floors: 1, z: FL, each: FL };
     info
 }
 fn wing_bays(lo: f64, hi: f64) -> usize { round((hi - lo) / 4.6).max(if hi - lo > 6.6 { 2 } else { 1 }) }

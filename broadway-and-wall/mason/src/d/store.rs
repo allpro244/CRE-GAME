@@ -23,6 +23,7 @@ const BEAM: f64 = 0.95;
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(BASE);
     // (the columns stand inside the lot)
     let (hw, hd, n) = (lot.w / 2.0 - 0.8, lot.d / 2.0 - 0.8, lot.floors as i32);
     let slim = lot.w.min(lot.d);

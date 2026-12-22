@@ -80,6 +80,8 @@ struct B<'a> {
     runs: Vec<Run>, rank: HashMap<(usize, i32, i32), (i32, i32)>, tray: Vec<Vec<bool>>,
     /// bays times floors of all outer walls: how much drawing the walls are
     much: i32,
+    /// a step of a player's own building with another on it: one sheer block
+    sheer: bool,
 }
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
@@ -103,7 +105,7 @@ impl<'a> B<'a> {
             m, info: Info::default(), w, d, n, sh: lot.shape.clamp(1, 3), gr: lot.ground.clamp(1, 3), nx, ny, bx, by,
             x: (0..=nx).map(|i| -w / 2.0 + MG + bx * i as f64).collect(), y: (0..=ny).map(|j| -d / 2.0 + MG + by * j as f64).collect(),
             b, zb: b as f64 * FL, h: vec![], top: 0, cr: if n >= 60 { 1.3 } else if n >= 40 { 1.15 } else if n >= 24 { 1.0 } else if n >= 12 { 0.8 } else { 0.62 },
-            runs: vec![], rank: HashMap::new(), tray: vec![vec![false; ny as usize]; nx as usize], much: 0,
+            runs: vec![], rank: HashMap::new(), tray: vec![vec![false; ny as usize]; nx as usize], much: 0, sheer: lot.under,
         };
         s.h = s.hmap();
         s.top = s.h.iter().flatten().copied().max().unwrap_or(n);
@@ -118,6 +120,7 @@ impl<'a> B<'a> {
         let (nx, ny, n, b) = (self.nx, self.ny, self.n, self.b);
         let (tx, ty) = ((round_even(nx as f64 / 7.0) as i32).max(1), (round_even(ny as f64 / 9.0) as i32).max(1));
         let mut h = vec![vec![0; ny as usize]; nx as usize];
+        if self.sheer { return vec![vec![n; ny as usize]; nx as usize] }
         for i in 0..nx {
             let ex = i.min(nx - 1 - i);
             let c = if nx >= 5 { 3.min(ex / tx) } else { 1 + ex } as usize;
@@ -569,6 +572,7 @@ impl<'a> B<'a> {
         if self.gr == 3 { a -= if self.b < 2 { 1.0 } else { 2.0 } * (gw * gd - (gw - 2.0 * AR) * (gd - 2.0 * AR)) }
         self.info.area = a;
         self.info.pave = 0.05;
+        self.info.foot = crate::Foot { floors: self.b as u32, z: self.zb, each: FL };
     }
     fn jacket(&mut self, w: Wall, u: f64, back: f64) {
         let z1 = self.zb - 0.45;

@@ -172,6 +172,8 @@ impl<'a> Kit<'a> {
     }
     /// the level of floor `f` (0 the ground floor)
     pub fn z(&self, f: i32) -> f64 { if f <= 0 { 0.0 } else { self.gh + self.fl * (f - 1) as f64 } }
+    /// notes how many floors the street level takes up, base and all (Info::foot)
+    pub fn foot(&mut self, floors: i32) { let f = floors.max(1); self.info.foot = crate::Foot { floors: f as u32, z: self.z(f), each: self.fl } }
     /// the windows of floors f0 to f1: from `a` to `b` over each floor
     pub fn rows(&self, f0: i32, f1: i32, a: f64, b: f64) -> Vec<V2> { (f0..f1).map(|f| [self.z(f) + a, self.z(f) + b]).collect() }
 

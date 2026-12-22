@@ -775,6 +775,7 @@ impl S<'_> {
         let g = Gd { pz, zt };
         self.m.bx("Pave", -w / 2.0, -d / 2.0, 0.0, w / 2.0, d / 2.0, 0.14, "b");
         self.info.pave = 0.14;
+        self.info.foot = crate::Foot { floors: G as u32, z: G as f64 * FL, each: FL };
         if gr == 1 { for (q, z) in [(0.32, 0.30), (0.64, 0.45)] { self.m.bx("Pave", -w / 2.0 + q, -d / 2.0 + q, z - 0.16, w / 2.0 - q, d / 2.0 - q, z, "b") } }
         let spl: Vec<_> = sg.iter().map(|s| split(s.n, (s.k == 'S' && nx % 2 == 0 && nx >= 8) || (s.k == 'E' && nx % 2 == 0 && nx < 8 && ny % 2 == 0))).collect();
         // ---- ceiling, edge beam under each screen, columns on plinths with lamps

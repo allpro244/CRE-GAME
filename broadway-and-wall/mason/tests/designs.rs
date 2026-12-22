@@ -49,7 +49,7 @@ fn every_design_fits_every_lot_it_is_offered() {
             let (w, dp) = if long && n % 8 == 3 { (b, a) } else { (a, b) };
             let floors = (f.low * ((f.tall + 0.99) / f.low).powf(r.random())).floor();
             if !f.holds(w, dp, floors) { continue }
-            let lot = Lot { w, d: dp, floors: floors as u32, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8 };
+            let lot = Lot { w, d: dp, floors: floors as u32, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8, ..Lot::default() };
             for l in 0..3u8 {
                 let at = format!("{} on {w} x {dp} m, {floors} floors, shape {} street {}, level {l}", d.key, lot.shape, lot.ground);
                 let Ok(Some((m, _))) = std::panic::catch_unwind(|| building(d.key, lot, "", l)) else { bad.push(format!("{at}: stopped")); continue };
@@ -127,7 +127,7 @@ fn the_gold_line_follows_the_walls() {
         if mason::design(key).is_none() { continue }
         for floors in [low.max(2.0), tall.min(if f.tower() { 45.0 } else { 24.0 })] { for (shape, ground) in [(1, 1), (2, 2), (3, 3)] {
             let (w, d) = (23.4, 33.4);
-            let (m, _) = building(&key, Lot { w, d, floors: floors as u32, shape, ground }, "", 2).unwrap();
+            let (m, _) = building(&key, Lot { w, d, floors: floors as u32, shape, ground, ..Lot::default() }, "", 2).unwrap();
             let top = m.pts.iter().fold(0.0f64, |a, p| a.max(p[2]));
             let runs = mason::crest::crest(&m, w, d);
             let long: f64 = runs.iter().flat_map(|r| r.windows(2)).map(|s| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1])).sum();
@@ -164,7 +164,7 @@ fn the_lease_view_knows_the_floors() {
         if said[0] == 0.0 {
             // (the lines between its floors, counted down from the roof, leave a ground floor of a floor's height, on a stoop at most)
             for n in 0..54u32 {
-                let lot = Lot { w: 7.4, d: 23.4, floors: 2 + n / 9, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8 };
+                let lot = Lot { w: 7.4, d: 23.4, floors: 2 + n / 9, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8, ..Lot::default() };
                 let left = building(d.key, lot, "", 2).unwrap().1.eaves - said[1] * (lot.floors - 1) as f64;
                 if !(2.9..6.6).contains(&left) { bad.push(format!("{} of {} floors, shape {} street {}: {left:.2} m is left for the ground floor", d.key, lot.floors, lot.shape, lot.ground)) }
             }

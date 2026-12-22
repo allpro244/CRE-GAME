@@ -879,7 +879,7 @@ impl B<'_> {
         if self.sh == 2 { self.tower(tx0 - 0.6, ty0 - 1.05, tx1, ty1, zt, 0, 0.0, &js) } else { self.tower(tx0, ty0, tx1 + 1.05, ty1 + 0.6, zt, 1, 0.0, &js) }
         self.street();
         let trays = self.tops();
-        Info { area: self.area, trays, pave: 0.05, doors: std::mem::take(&mut self.doors), boards: std::mem::take(&mut self.boards), eaves: 0.0 }
+        Info { area: self.area, trays, pave: 0.05, doors: std::mem::take(&mut self.doors), boards: std::mem::take(&mut self.boards), foot: crate::Foot { floors: g as u32, z: self.zg(), each: FL }, ..Info::default() }
     }
     /// The cells whose crown ends at floor f.
     fn crown(&self, f: i32) -> Set { self.rows.iter().filter(|r| r.attic && r.f1 == f).fold(NONE, |s, r| s.with(&r.c)) }

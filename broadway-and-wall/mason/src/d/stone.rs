@@ -1302,6 +1302,7 @@ impl S {
         // the biggest free roof is the main one
         self.info.trays.sort_by(|a, b| b.area().total_cmp(&a.area()));
         self.info.pave = 0.05;
+        self.info.foot = crate::Foot { floors: self.bf as u32, z: self.hb, each: FL };
         for r in self.runs(&self.all(), &|_, _| ' ', true) {
             for q in 0..r.k {
                 let mid = self.mid();

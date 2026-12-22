@@ -21,6 +21,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let up = if lot.shape == 2 { 1 + (n >= 8) as i32 + (n >= 18) as i32 + (n >= 30) as i32 } else { 0 };
     let main = n - up;
     let base = if main < 5 { 1 } else if n < 20 { 2 } else { 3 };
+    k.foot(base);
     let ss = sides(&block([-hw, -hd, hw, hd], 0.0));
     let runs: Vec<Run> = (0..4).flat_map(|i| runs(&ss, i, lot.shape)).collect();
     let c = Crown::over(k.z(main), main);

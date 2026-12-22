@@ -216,35 +216,45 @@ fn build_model(parcels: &JsMap<ParcelRecord>) -> DemandModel {
 
 // ── the month ───────────────────────────────────────────────────────────
 
-/// The occupied feet by block and class (occupiedStock).
-fn occupied_stock(s: &GameState, parcels: &JsMap<ParcelRecord>, model: &DemandModel, stabilised: bool) -> HashMap<String, Dict> {
-    let mut out: HashMap<String, Dict> = HashMap::new();
-    for (bbl, id) in &model.of_bbl {
-        let Some(base) = parcels.get(bbl) else { continue };
+/// The occupied feet by class (occupiedStock) of each of the model's blocks, by its place there. A parcel's feet read the
+/// state as it stands and nothing of another's, so they are worked out on the lanes and added here in the table's order.
+fn occupied_stock(s: &GameState, parcels: &JsMap<ParcelRecord>, model: &DemandModel, stabilised: bool) -> Vec<Dict> {
+    let feet = super::lanes::each(model.of_bbl.len(), 200, |i| -> Option<(usize, Vec<(&str, f64)>)> {
+        let (bbl, id) = &model.of_bbl[i];
+        let base = parcels.get(bbl)?;
         let b = s.built.get(bbl).filter(|b| b.bldgArea.0 > 0.0);
         let rec: std::borrow::Cow<ParcelRecord> = match b {
             Some(b) => { let mut r = base.clone(); r.class = AssetClass::from_js(b.class.as_str()).unwrap(); r.bldgArea = b.bldgArea; r.floors = b.floors; r.yearBuilt = b.yearBuilt; r.mix = b.mix.clone(); std::borrow::Cow::Owned(r) }
             None => std::borrow::Cow::Borrowed(base),
         };
-        if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+        if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || id.is_empty() { return None; }
+        let bi = *model.block_ix.get(id)?;
         let h = s.holdings.get(bbl);
-        for (cls, share) in lots::mix_of(&rec) {
+        let of = |cls: &str, share: f64| -> Option<f64> {
             let comp_sf = rec.bldgArea.0 * nz(share);
-            if comp_sf <= 0.0 { continue; }
+            if comp_sf <= 0.0 { return None; }
             let occ = match h {
                 Some(h) => if cls == "multifamily" {
-                    match h.occ { Some(o) if !o.0.is_nan() => o.0, _ => rent::use_occupancy(&rec, &s.econ, &cls, true) }
+                    match h.occ { Some(o) if !o.0.is_nan() => o.0, _ => rent::use_occupancy(&rec, &s.econ, cls, true) }
                 } else {
                     let mut l = 0.0;
-                    for t in &h.tenants { if t.r#use.map_or(cls.as_str(), |u| u.as_str()) == cls { l += nz(t.sf.0); } }
+                    for t in &h.tenants { if t.r#use.map_or(cls, |u| u.as_str()) == cls { l += nz(t.sf.0); } }
                     min(1.0, l / comp_sf)
                 },
-                None => rent::use_occupancy(&rec, &s.econ, &cls, stabilised),
+                None => rent::use_occupancy(&rec, &s.econ, cls, stabilised),
             };
-            if id.is_empty() { continue; }
-            match out.get_mut(id) { Some(d) => dict_add(d, &cls, comp_sf * occ), None => dict_add(out.entry(id.clone()).or_default(), &cls, comp_sf * occ) }
-        }
-    }
+            Some(comp_sf * occ)
+        };
+        // (`lots::mix_of`, its names lent)
+        let mix = match b { Some(b) => b.mix.as_ref(), None => base.mix.as_ref() };
+        Some((bi, match mix {
+            Some(m) => m.0.iter().filter_map(|(k, v)| Some((k.as_str(), of(k, v.0)?))).collect(),
+            None if rec.class == AssetClass::House => Vec::new(),
+            None => { let k = rec.class.as_str(); of(k, 1.0).map(|f| (k, f)).into_iter().collect() }
+        }))
+    });
+    let mut out: Vec<Dict> = vec![Vec::new(); model.blocks.len()];
+    for (bi, classes) in feet.into_iter().flatten() { for (cls, f) in classes { dict_add(&mut out[bi], cls, f); } }
     out
 }
 
@@ -550,42 +560,37 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     let nb = model.blocks.len();
     // read once for every block: the pass below writes nothing on the state
     let sites = sites_of(s, &model);
-    let mut raw = vec![0.0; nb];
-    let mut civic = vec![0.0; nb];
-    for bi in 0..nb {
+    // each block's own drift and what the works lend it
+    let pushed: Vec<(f64, f64)> = super::lanes::each(nb, 16, |bi| {
         let b = &model.blocks[bi];
         let (mut j, mut r, mut a) = (0.0, 0.0, 0.0);
         for &(o, w) in &b.neighbours {
-            let Some(st) = occ.get(&model.blocks[o].id) else { continue };
-            for (k, v) in st { let c = contribution(k, nz(*v) * w); j += c.0; r += c.1; a += c.2; }
+            for (k, v) in &occ[o] { let c = contribution(k, nz(*v) * w); j += c.0; r += c.1; a += c.2; }
         }
         let acres = b.nb_land_area / 43_560.0;
         let mix = intensity_of((j / acres) / model.ref_jobs, (r / acres) / model.ref_pop, (a / acres) / model.ref_amen);
         let m0 = model.mix0.get(&b.id).copied().unwrap_or(mix);
         let lr = clamp(fmath::log(mix / max(1e-6, m0)), -T::LOG_CAP, T::LOG_CAP);
-        raw[bi] = T::RESPONSE * lr + or(s.blockJ.as_ref().and_then(|x| x.get(&b.id)), 0.0) + pole_lift(s, b) + construction_lift(&sites, b) + spill(s, bi);
-        civic[bi] = transit_lift(s, b);
-    }
+        (T::RESPONSE * lr + or(s.blockJ.as_ref().and_then(|x| x.get(&b.id)), 0.0) + pole_lift(s, b) + construction_lift(&sites, b) + spill(s, bi), transit_lift(s, b))
+    });
     // the catchments: occupied feet as the street's rolls hold them, people by block
     let occ_now = occupied_stock(s, parcels, &model, false);
-    let mut foot = JsMap::new();
-    for b in &model.blocks {
+    let near = super::lanes::each(nb, 64, |bi| {
         let mut p = 0.0;
-        for &(o, w) in &b.neighbours {
-            let Some(st) = occ_now.get(&model.blocks[o].id) else { continue };
-            for (k, v) in st { let c = contribution(k, nz(*v) * w); p += c.0 + c.1; }
-        }
-        foot.set(&b.id, JsNum(p));
-    }
+        for &(o, w) in &model.blocks[bi].neighbours { for (k, v) in &occ_now[o] { let c = contribution(k, nz(*v) * w); p += c.0 + c.1; } }
+        p
+    });
+    let mut foot = JsMap::new();
+    for (b, p) in model.blocks.iter().zip(near) { foot.set(&b.id, JsNum(p)); }
     s.blockFoot = Some(foot);
 
     let (mut centre, mut area_tot) = (0.0, 0.0);
-    for bi in 0..nb { let a = model.blocks[bi].land_area; centre += (raw[bi] + civic[bi]) * a; area_tot += a; }
+    for bi in 0..nb { let a = model.blocks[bi].land_area; centre += (pushed[bi].0 + pushed[bi].1) * a; area_tot += a; }
     centre /= max(1.0, area_tot);
 
     for bi in 0..nb {
         let id = model.blocks[bi].id.clone();
-        let target = clamp(raw[bi] + civic[bi] - centre, -T::DRIFT_CAP, T::DRIFT_CAP);
+        let target = clamp(pushed[bi].0 + pushed[bi].1 - centre, -T::DRIFT_CAP, T::DRIFT_CAP);
         let be = s.blockE.as_mut().unwrap();
         let was = or(be.get(&id), 0.0);
         let e = fixed(was + (target - was) * T::MOMENTUM, 2);
@@ -619,8 +624,7 @@ pub fn block_report(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -
     let occ = occupied_stock(s, parcels, &model, true);
     let (mut j, mut r, mut a) = (0.0, 0.0, 0.0);
     for &(o, w) in &b.neighbours {
-        let Some(st) = occ.get(&model.blocks[o].id) else { continue };
-        for (k, v) in st { let c = contribution(k, nz(*v) * w); j += c.0; r += c.1; a += c.2; }
+        for (k, v) in &occ[o] { let c = contribution(k, nz(*v) * w); j += c.0; r += c.1; a += c.2; }
     }
     let acres = b.nb_land_area / 43_560.0;
     let norm = |jj: f64, rr: f64, aa: f64| emergence_of((jj / acres) / model.ref_jobs, (rr / acres) / model.ref_pop, (aa / acres) / model.ref_amen);

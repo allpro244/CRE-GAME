@@ -144,8 +144,8 @@ pub(crate) fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_re
         let mut dv = super::streetmonth::DeskViews::new(p);
         return super::credit::owned_holding_value_from_rec(s, &mut dv, lp_rec, &h);
     }
-    let m = super::land::market_of(&s.econ);
-    street_appraisal(s, &LandPx::new(&s.econ, m.as_ref()), lp_rec, bbl, grade)
+    let m = super::land::market_kept(&s.econ);
+    street_appraisal(s, &LandPx::new(&s.econ, m.as_deref()), lp_rec, bbl, grade)
 }
 /// market_appraisal of a deed that is not the player's, on a land price already made of the state's econ.
 pub(crate) fn street_appraisal(st: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> f64 {

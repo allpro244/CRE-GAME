@@ -114,7 +114,7 @@ tickRivals
             orphanToTape, rescueOrphan                                    — unchanged otherwise
  1 ASSIGN   pursuits(s, parcels) built once, explicitly, on the tape as it stands (6.04)
  2 RECEIVERS (5849-5913)                                                 — until 6.23
- 3 PASS 1, each firm  BOOKS: markRival, then (in 6.16) own sites; service, G&A, January tax;
+ 3 PASS 1, each firm  BOOKS: markRival, then (in 6.16) own sites; service, G&A, the tax instalment;
             tickMaturities (the ladder), upkeep (6.18)
  4 PASS 2, each firm  POSITION (memo) → REVIEWS (queue of own deeds and lots) → CAPITAL
             Every decision is QUEUED: list, quiet offer, start, reposition, convert, pay down, distribute

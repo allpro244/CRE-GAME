@@ -186,12 +186,17 @@ fn next_team_weight(s: &mut GameState, i: usize) -> f64 {
 
 // ---------------------------------------------------------------- the deeds moving with a company
 
-/// rivalDebt.ts assumeBook: the survivor takes the paper.
+/// rivalDebt.ts assumeBook: the survivor takes the paper, and the other's tax year so far (what it earned and what it has
+/// paid on it), so the next instalment settles both.
 pub(super) fn assume_book(s: &mut GameState, from: usize, to: usize) {
     let (fid, tid) = (s.rivals[from].id.clone(), s.rivals[to].id.clone());
     if let Some(l) = s.cityLoans.as_mut() { for (_, x) in l.0.iter_mut() { if x.obligorId == fid { x.obligorId = tid.clone(); } } }
     let lb = s.rivals[from].lineBal.map_or(0.0, |v| v.0);
     if lb > 0.0 { rivaldebt::add_to_line(s, to, lb); s.rivals[from].lineBal = Some(JsNum(0.0)); }
+    if let (Some(y), Some(t)) = (s.rivals[from].taxYr.take(), s.rivals[to].taxYr.as_mut()) {
+        t.income = JsNum(t.income.0 + y.income.0);
+        t.paid = JsNum(t.paid.0 + y.paid.0);
+    }
     rivaldebt::sync_debt(s, from);
     rivaldebt::sync_debt(s, to);
 }
@@ -546,8 +551,8 @@ fn heirs_sell_by_m(s: &GameState, r: &Rival) -> f64 {
     s.month.0 + (T::PREMARKET_M + 1.0 + T::CONTRACT_CLOSE_M) + T::DEAL_WORK_M * (max(0.0, r.bbls.len() as f64 - 1.0) / slots).floor() + T::FUND_EXTENSION_M
 }
 /// rivals.ts canRetireInKind / retireInKind: a family, private operator or holding developer that owes nothing it
-/// cannot clear winds up and keeps the buildings as a family holder.
-fn retire_in_kind(s: &mut GameState, i: usize) -> bool {
+/// cannot clear winds up, its short tax year settled, and keeps the buildings as a family holder.
+pub fn retire_in_kind(s: &mut GameState, i: usize) -> bool {
     {
         let r = &s.rivals[i];
         if r.failedM.is_some() || truthy(r.stressMs) || r.bbls.is_empty() { return false; }
@@ -568,6 +573,7 @@ fn retire_in_kind(s: &mut GameState, i: usize) -> bool {
     };
     let hname = holder.name.clone();
     s.retiredHolders.get_or_insert_with(Vec::new).push(holder);
+    firmend::settle_tax_year(&mut s.rivals[i], r.cash.0 - r.debt.0);
     { let mut x = s.rivals[i].clone(); let nav = rivalbook::nav_of(&x); firmend::close_record(s, &mut x, nav, RecordEnd::Retired); s.rivals[i] = x; }
     let m = s.month;
     for b in r.bbls.clone() {

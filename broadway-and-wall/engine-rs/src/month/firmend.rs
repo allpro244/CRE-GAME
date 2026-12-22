@@ -226,13 +226,16 @@ fn income_tax_month(r: &mut Rival, m: f64, taxable: f64) {
     y.income = JsNum(y.income.0 + taxable / 12.0);
     r.taxYr = Some(y);
 }
-/// rivals.ts returnCapital: a closing partnership's cash and commitments go back to its partners, once the tax on
-/// its last, short year is settled out of that cash.
+/// A firm that stops settles the tax on its last, short year out of the cash it has `free`, or is given back what it overpaid.
+pub(super) fn settle_tax_year(r: &mut Rival, free: f64) {
+    let Some(y) = r.taxYr.take() else { return };
+    let due = round(max(0.0, y.income.0) * T::INCOME_TAX_RATE) - y.paid.0;
+    pay_income_tax(r, min(due, max(0.0, free)));
+}
+/// rivals.ts returnCapital: a closing partnership's cash and commitments go back to its partners, once its tax is settled.
 pub fn return_capital(s: &mut GameState, r: &mut Rival, memo: &mut StreetMemo) {
-    if let Some(y) = r.taxYr.take() {
-        let due = round(max(0.0, y.income.0) * T::INCOME_TAX_RATE) - y.paid.0;
-        pay_income_tax(r, min(due, max(0.0, r.cash.0)));
-    }
+    let free = r.cash.0;
+    settle_tax_year(r, free);
     close_record(s, r, max(0.0, r.cash.0), RecordEnd::WoundUp);
     spin_on_end(s, r, memo);
     if r.cash.0 > 0.0 {

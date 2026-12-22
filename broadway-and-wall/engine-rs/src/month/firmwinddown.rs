@@ -37,7 +37,7 @@ pub fn stake_in(s: &GameState, town: &Town, rec: &ParcelRecord, firm_id: Option<
 
 /// portfoliosale.ts listWindDownPackage: the deeds due go as one package where the firms can fund it, asked at the
 /// sum of the parts or what clears its loans (propmarket.ts sellerTerms, forced), if anybody could close it.
-fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<Market>, i: usize, take: &[String], expires_m: f64, called: bool) -> bool {
+fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<std::sync::Arc<Market>>, i: usize, take: &[String], expires_m: f64, called: bool) -> bool {
     // a package needs four deeds, and one at a time on the market from any seller
     if take.len() < 4 || s.portfolios.as_deref().unwrap_or(&[]).iter().any(|pf| pf.sellerId.as_deref() == Some(s.rivals[i].id.as_str())) { return false; }
     if s.portfolios.is_none() { s.portfolios = Some(Vec::new()); }
@@ -92,11 +92,11 @@ fn listing(v: serde_json::Value) -> Listing { serde_json::from_value(v).expect("
 /// rivals.ts windDown: the deeds the firm's clock puts up this month (listed, re-termed, or in a package); returns
 /// every deed it is winding down.
 pub fn wind_down(s: &mut GameState, p: &P, i: usize) -> Vec<String> {
-    let m = super::land::market_of(&s.econ);
+    let m = super::land::market_kept(&s.econ);
     wind_down_on(s, p, i, m)
 }
 /// wind_down on the land market of the state's econ, already made (nothing here writes the econ).
-pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<Market>) -> Vec<String> {
+pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<std::sync::Arc<Market>>) -> Vec<String> {
     let mut wound: Vec<String> = Vec::new();
     let (mut kept, mut listed): (Vec<Due>, Vec<Due>) = (Vec::new(), Vec::new());
     let ex = exit_clock(&s.rivals[i]);

@@ -88,11 +88,11 @@ export const MMF_EXPENSE_PCT = 0.22;
  */
 export const OPS_SERVICE = [
   { key: -1 as const, label: "Lean", opex: 0.90, aim: 0.22,
-    blurb: "the lease minimum and no more — a point of NOI back, and the tenants notice within three years" },
+    blurb: "only what the leases require: cheaper, and tenants notice within three years" },
   { key: 0 as const, label: "Market", opex: 1.00, aim: 0.55,
-    blurb: "what a competent third-party manager delivers" },
+    blurb: "what a good outside manager delivers" },
   { key: 1 as const, label: "Institutional", opex: 1.12, aim: 0.90,
-    blurb: "staffed, answered and immaculate — two points of NOI, and it keeps the covenants you want" },
+    blurb: "staffed and spotless: it costs more and helps keep strong tenants" },
 ];
 
 export function serviceSpec(v?: -1 | 0 | 1) { return OPS_SERVICE[(v ?? 0) + 1]; }

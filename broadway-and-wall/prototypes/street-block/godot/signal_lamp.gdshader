@@ -2,7 +2,7 @@
 // ped_walk/ped_stop materials for this, one material per lens kind).
 //
 // The cycle, shared with anything that wants to agree with the lights (streets.gd
-// signal_state(), for the life step's traffic): 60 s from the engine clock. An approach
+// signal_state(), for the life step's traffic): 60 s of TIME (city_clock.gd is the same clock for scripts). An approach
 // belongs to group 0 or 1 by its heading folded to half a turn, so two crossing streets are
 // always in different groups whatever the grid's angle. Group 0: green 0-24 s, amber
 // 24-27 s, red 27-60 s; group 1 the same 30 s later. Pedestrians crossing the side street

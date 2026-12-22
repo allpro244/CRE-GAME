@@ -72,7 +72,7 @@ pub fn survey_class(s: &GameState, p: &JsMap<ParcelRecord>, k: &str, want: f64) 
     let limits = lanes::read(s, &lp, &rs, asks.len(), 2, |lp, recs, n| {
         let (i, f) = asks[n];
         let x = seen[i].as_ref().unwrap();
-        firmplans::firm_limit(s, lp, recs, &s.rivals[f], at[i], Some(&x.2), &o, x.3.as_ref()).map_or(0.0, |l| l.max)
+        firmplans::limit_of(s, lp, recs, &s.rivals[f], at[i], Some(&x.2), &o, x.3.as_ref()).map_or(0.0, |l| l.max)
     });
     for (i, x) in seen.iter().enumerate() {
         let Some((cond, _, view, _)) = x else { continue };
@@ -138,7 +138,7 @@ pub fn land_survey_prints(s: &GameState, p: &JsMap<ParcelRecord>, slice: Option<
         tried += 1.0;
         let lot = mk.as_ref().and_then(|m| firmplans::lot_of(s, rec, m));
         let mut asked: Vec<f64> = lanes::read(s, &lp, &rs, firms.len(), 2, |lp, recs, n| if !(rec.lotArea.0 > 0.0) { 0.0 } else {
-            firmplans::firm_limit(s, lp, recs, firms[n], rec, None, &PlanOpts::default(), lot.as_ref()).map_or(0.0, |l| l.max)
+            firmplans::limit_of(s, lp, recs, firms[n], rec, None, &PlanOpts::default(), lot.as_ref()).map_or(0.0, |l| l.max)
         });
         if let Some(bv) = entrant.as_ref() { asked.push(match lot.as_ref() { Some(l) => firmplans::hold_value_for(s, bv, rec, l, false), None => f64::NAN }); }
         let mut maxes: Vec<f64> = asked.into_iter().filter(|m| *m > 0.0).collect();

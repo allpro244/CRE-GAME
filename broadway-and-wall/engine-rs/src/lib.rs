@@ -187,6 +187,7 @@ pub fn attention_json(name: &str, args: &str, text: &str) -> String {
 /// The state held in Rust between ported steps (month/mod.rs HELD): read it in. "" or "error: ...".
 #[wasm_bindgen]
 pub fn state_hold(text: &str) -> String {
+    actions::drop_copy();
     month::hold_json(text).err().map(|e| format!("error: {e}")).unwrap_or_default()
 }
 
@@ -194,6 +195,7 @@ pub fn state_hold(text: &str) -> String {
 /// One ported step on the held state: "\u{1}" and what it returned, "" when it returns nothing, or "error: ...".
 #[wasm_bindgen]
 pub fn state_step_held(name: &str) -> String {
+    actions::drop_copy();
     match month::step_held(name) { Ok(Some(r)) => format!("\u{1}{r}"), Ok(None) => String::new(), Err(e) => format!("error: {e}") }
 }
 
@@ -201,6 +203,7 @@ pub fn state_step_held(name: &str) -> String {
 /// The held state's JSON, given back (no longer held), or "error: ...".
 #[wasm_bindgen]
 pub fn state_release() -> String {
+    actions::drop_copy();
     month::release_json().unwrap_or_else(|e| format!("error: {e}"))
 }
 
@@ -210,7 +213,22 @@ pub fn state_release() -> String {
 /// action, its after-state held and added after a third "\u{1}" ("" where the state is as it was).
 #[wasm_bindgen]
 pub fn iface_call(name: &str, args: &str, read: bool) -> String {
+    if !read { actions::drop_copy(); }
     actions::call_held(name, args, read).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// An action as `iface_call` answers one, with the fields it changed (state/patch.rs) in place of the whole state.
+#[wasm_bindgen]
+pub fn iface_act(name: &str, args: &str) -> String {
+    actions::act_held(name, args).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The held state moved on by the fields that changed (state/patch.rs). "" or "error: ...": then hold a whole one.
+#[wasm_bindgen]
+pub fn state_patch(text: &str) -> String {
+    actions::patch_held(text).err().map(|e| format!("error: {e}")).unwrap_or_default()
 }
 
 #[cfg(feature = "typed-state")]
@@ -232,6 +250,7 @@ pub fn state_held() -> String {
 /// The runner on the held state (`month_run` without the crossing): `{"at": index | null, "ctx": ...}`, or "error: ...".
 #[wasm_bindgen]
 pub fn month_run_held(ctx: &str, from: u32) -> String {
+    actions::drop_copy();
     month::month_run_held(ctx, from as usize).unwrap_or_else(|e| format!("error: {e}"))
 }
 

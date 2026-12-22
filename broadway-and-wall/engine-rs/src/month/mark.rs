@@ -107,7 +107,7 @@ pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
             service: None, stance: None, stance_by: None, landmarked: false, assessed: Some(assessed), cost_basis: 0.0, tax_abate: None,
             systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: None, parts: None, res_free: None,
         };
-        if lots::mix_of(rec).iter().any(|(k, sh)| k == "multifamily" && *sh > 0.0) {
+        if lots::share_of(rec, "multifamily") > 0.0 {
             vh.occ = Some(rent::use_occupancy(rec, e, "multifamily", false));
             vh.res_rent_psf = Some(holding::flats_mark_psf(rec, e, &vh));
         }
@@ -145,9 +145,7 @@ pub fn deed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord) -> f64 {
 /// wipOf: work in place on the firm's jobs, at cost.
 pub fn wip_of(s: &GameState, r: &Rival) -> f64 {
     let mut w = 0.0;
-    for j in s.cityJobs.as_deref().unwrap_or(&[]) {
-        if j.firmId.as_deref() == Some(r.id.as_str()) { w += max(0.0, j.spent.map_or(0.0, |v| v.0) - j.site.map_or(0.0, |v| v.0)); }
-    }
+    for j in super::room::jobs_of(s, &r.id) { w += max(0.0, j.spent.map_or(0.0, |v| v.0) - j.site.map_or(0.0, |v| v.0)); }
     w
 }
 /// markRival's totals: aum, noi, cash, land and work in place, ltv.

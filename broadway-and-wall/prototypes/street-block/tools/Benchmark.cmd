@@ -1,10 +1,10 @@
 @echo off
 setlocal DisableDelayedExpansion
+title Broadway and Wall benchmark
 pushd "%~dp0" || goto missing
-if not exist "bench.ps1" goto missing
+if not exist "support\bench.ps1" goto missing
 if not exist "GodotPanelsTest.exe" goto missing
-echo Great City / Metropolis - Low through Ultra - about 10-15 minutes
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%CD%\bench.ps1" -Graphics
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%CD%\support\bench.ps1"
 set "result=%errorlevel%"
 popd
 pause

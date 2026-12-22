@@ -6,17 +6,17 @@ import { GODOT, godotWalk } from "@/godot/bridge";
 import { lensActive, toggleLens } from "@/map/siteLens";
 
 export const LENSES: readonly { id: Exclude<Lens, "none" | "demandSites">; label: string; icon: string; title: string }[] = [
-  { id: "listings", label: "For sale", icon: "◉", title: "Market lens — highlight everything for sale on the map" },
-  { id: "land", label: "Land", icon: "◧", title: "Land value lens — shade every lot by current land $/sf" },
-  { id: "demand", label: "Demand", icon: "◨", title: "Demand lens — demand scores and transit connections" },
-  { id: "sites", label: "Vacant Sites", icon: "◩", title: "Black lots are vacant. White lots are built or under construction. Toggle Demand to see both." },
-  { id: "vacancy", label: "Vacancy", icon: "◪", title: "Vacancy lens — how full every building is. Dark is empty space; light is full. Yours read off the rent roll, the rest off the market." },
+  { id: "listings", label: "For sale", icon: "◉", title: "Light up everything for sale" },
+  { id: "land", label: "Land", icon: "◧", title: "Colour every lot by what its land is worth per sf" },
+  { id: "demand", label: "Demand", icon: "◨", title: "Colour every lot by demand: how close it is to trains and jobs, which is what lifts rents" },
+  { id: "sites", label: "Vacant land", icon: "◩", title: "Black lots are vacant. White lots are built or under construction. Turn on Demand as well to see both." },
+  { id: "vacancy", label: "Vacancy", icon: "◪", title: "How full every building is. Dark is empty, light is full. Yours are exact, the rest are the market's estimate." },
 ];
 
 const FILTERS: readonly { id: MapFilter; label: string; title: string }[] = [
   { id: "all", label: "City", title: "Show the whole city" },
-  { id: "owned", label: "Book", title: "Emphasize your book (dim the rest)" },
-  { id: "construction", label: "Cranes", title: "Emphasize jobs under construction" },
+  { id: "owned", label: "Your buildings", title: "Light up your buildings and dim the rest" },
+  { id: "construction", label: "Under construction", title: "Light up buildings going up and dim the rest" },
 ];
 
 export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrbit: (degrees: number) => void }) {
@@ -43,8 +43,8 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
     <div className={"map-controls" + (carded ? " map-controls-carded" : "")} role="toolbar" aria-label="Map view">
       {lensActive(lens, "demand") && <DemandKey />}
       {lens === "sites" && <div className="map-key" role="note"><SiteKey /></div>}
-      {/* City / Book / Cranes dim the map. */}
-      <div className="map-controls-group" role="group" aria-label="Emphasis">
+      {/* Your buildings and Under construction dim the rest of the map. */}
+      <div className="map-controls-group" role="group" aria-label="What to light up">
         {FILTERS.map((f) => (
           <button
             key={f.id}
@@ -67,7 +67,7 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
         )}
       </div>
       <span className="map-controls-sep" aria-hidden="true" />
-      <div className="map-controls-group" role="group" aria-label="Lens">
+      <div className="map-controls-group" role="group" aria-label="Map colours">
         {LENSES.map((l) => (
           <button
             key={l.id}
@@ -84,13 +84,13 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
         ))}
       </div>
       <span className="map-controls-sep" aria-hidden="true" />
-      <div className="map-controls-group" role="group" aria-label="Hover card">
+      <div className="map-controls-group map-controls-marks" role="group" aria-label="What the map shows">
         <button
           type="button"
           className={"map-controls-btn" + (hoverCard ? " on" : "")}
           aria-pressed={hoverCard}
           onClick={() => setHoverCard(!hoverCard)}
-          title={hoverCard ? "Hover card on — point at a building for its numbers. Click to turn off." : "Hover card off — click to show a building's numbers when you point at it."}
+          title={hoverCard ? "Point at a building to see its numbers. Click to turn that off." : "Click to see a building's numbers when you point at it."}
         >
           <span className="map-controls-ico" aria-hidden="true">▤</span>
           <span className="map-controls-label">Stats</span>
@@ -119,11 +119,12 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
         </button>
       </div>
       {GODOT && !walking && (
-        <button type="button" className={"map-controls-btn" + (orbit !== 72 ? " on" : "")}
-          title={`Camera · ${orbit}°. Click for ${next === 72 ? "wide map" : next === 38 ? "district" : "skyline"} (${next}°). Zoom into a district to use this lens. Right-drag to orbit.`}
-          aria-label={`Camera ${orbit} degrees. Switch to ${next} degrees`}
+        <button type="button" className={"map-controls-btn map-controls-cam" + (orbit !== 72 ? " on" : "")}
+          title={`Camera angle, now ${orbit}°. Click for ${next === 72 ? "the wide map" : next === 38 ? "a district" : "the skyline"} (${next}°). It shows once you zoom in. Drag with the right button to turn the view.`}
+          aria-label={`Camera angle, ${orbit} degrees. Switch to ${next} degrees`}
           onClick={() => setOrbit(next)}>
           <span className="map-controls-ico">{orbit}°</span>
+          <span className="map-controls-label">Camera angle</span>
         </button>
       )}
       {GODOT && <WalkSwitch />}
@@ -145,8 +146,8 @@ function WalkSwitch() {
           aria-pressed={walking}
           onClick={() => godotWalk.set(!walking)}
           title={walking
-            ? "Walking the street as the hero (WASD to move, Shift to sprint, Ctrl to walk, Space to jump, right mouse to swing). Click (or F2) to fly back to the map."
-            : "Fly over the map. Click (or F2) to walk the street as the hero."}
+            ? "Fly back to the map (F2). WASD to move, Shift to sprint, Ctrl to walk, Space to jump, right mouse button to swing."
+            : "Walk the streets (F2)"}
         >
           <span className="map-controls-ico" aria-hidden="true">{walking ? "✈" : "🚶"}</span>
           <span className="map-controls-label">{walking ? "Fly" : "Walk"}</span>

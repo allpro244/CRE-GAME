@@ -86,11 +86,11 @@ pub fn collateral_haircut_why(h: &Holding, month: f64, e: &Econ, rec: &ParcelRec
     let why = if mult >= 0.995 { None }
         else if let (true, Some(sec)) = (ind_hit > 0.05, sector.as_deref()) {
             let label = T::INDUSTRY_LABEL.iter().find(|x| x.0 == sec).map_or("", |x| x.1).to_lowercase();
-            Some(format!("{}% of the income is {label}{}", pc(share), if stressed > 0.25 { ", and that trade is contracting" } else { "" }))
+            Some(format!("{}% of the rent comes from {label} tenants{}", pc(share), if stressed > 0.25 { ", and that industry is shrinking" } else { "" }))
         }
-        else if conc_hit > 0.03 && roll_hit > 0.03 { Some(format!("the biggest tenant is {}% of the roll and {}% of it rolls inside two years", pc(conc), pc(roll_share))) }
-        else if conc_hit > 0.03 { Some(format!("the biggest tenant is {}% of the roll", pc(conc))) }
-        else if roll_hit > 0.03 { Some(format!("{}% of the roll expires inside two years", pc(roll_share))) }
+        else if conc_hit > 0.03 && roll_hit > 0.03 { Some(format!("one tenant has {}% of the let space and {}% of it is on leases ending within two years", pc(conc), pc(roll_share))) }
+        else if conc_hit > 0.03 { Some(format!("one tenant has {}% of the let space", pc(conc))) }
+        else if roll_hit > 0.03 { Some(format!("{}% of the let space is on leases ending within two years", pc(roll_share))) }
         else { None };
     (mult, why)
 }

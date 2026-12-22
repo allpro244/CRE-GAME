@@ -69,9 +69,10 @@ export function narrowWidth(ring) {
 // numbers are facts about buildings, not tuning: the 10 m is the core plus a
 // single-loaded floor; the 4.5 is the median slenderness of the tall building.
 // The handmade Manhattan's buildings are the tax roll's own, so their limit is the
-// slimmest a big frame of 2000 actually stood: the Empire State (381 m on a 57 m
-// width) and the Trade Center (417 m on 63 m) are both close to 7 to 1.
-const RECORD_SLENDER = 7;
+// roll's too: of its buildings over 50 floors standing by 2000, 95% are no slimmer
+// than 9.5 to 1 (PLUTO, floors x STOREY_M over the narrower of BldgFront and
+// BldgDepth, 42 buildings; the rest are the 57th Street pencils and typing errors).
+const RECORD_SLENDER = 9.5;
 const LIFT_MIN_PLATE_M = 10, MAX_SLENDER = 4.5, WALKUP_FLOORS = 6, STOREY_M = 3.55;
 // THE STREET FLOOR TAKES THE LOT (plan 12). Coverage was drawn the same way
 // for every use, 55-78% of the lot, so a downtown of shops and offices stood

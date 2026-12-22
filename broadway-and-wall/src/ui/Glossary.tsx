@@ -39,6 +39,39 @@ const TERMS: Record<string, { def: string; primerHint?: string }> = {
   balloon: {
     def: "Principal due at maturity. Must be refinanced or repaid — the classic cycle risk.",
   },
+  mezzanine: {
+    def: "A smaller, costlier loan on top of the mortgage. It is paid after the mortgage, so its lender risks more and charges more.",
+  },
+  recourse: {
+    def: "You guarantee the loan yourself: if the building does not cover it, the lender can take the rest from your cash. Without recourse the lender can only take the building.",
+  },
+  covenant: {
+    def: "A promise in a loan, such as keeping income above a set multiple of the payments. Break it and the lender can keep the building's spare cash.",
+  },
+  "cash sweep": {
+    def: "When a loan breaks its terms, the lender takes the building's spare cash to pay the loan down until it passes again.",
+  },
+  "prepayment penalty": {
+    def: "What a lender charges when you repay a loan early. It is on top of the balance and usually ends a few years before the loan does.",
+  },
+  "yield maintenance": {
+    def: "A prepayment penalty that pays the lender the interest it loses when you repay early. It is largest when rates have fallen.",
+  },
+  "interest-only": {
+    def: "You pay interest and nothing off the loan itself. When this period ends, the monthly payment goes up.",
+  },
+  "floating rate": {
+    def: "An interest rate that moves with the market, so your payment can rise or fall. A fixed rate stays the same.",
+  },
+  "portfolio facility": {
+    def: "One loan over several buildings. It lends more, at a lower rate, but every building backs the whole loan.",
+  },
+  "line of credit": {
+    def: "Money your bank lets you draw and repay at any time, up to a limit. You pay interest only on what you have drawn.",
+  },
+  promote: {
+    def: "Your share of the profit for running a deal. It is paid once investors have their money back and the yearly return they were promised.",
+  },
   FAR: {
     def: "Floor area ratio — max buildable floor space as a multiple of lot area.",
   },

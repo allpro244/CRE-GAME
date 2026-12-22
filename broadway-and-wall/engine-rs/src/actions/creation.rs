@@ -15,8 +15,9 @@ const DEFAULT_START_CASH: f64 = 2_500_000.0;
 const REGION_SAVE_REFUSAL: &str = "This save is on the region map, which has been removed from the game.";
 /// save.ts LEGACY_DRAWN_ISLANDS.
 const LEGACY_DRAWN_ISLANDS: [&str; 2] = ["newalden", "kestrel"];
-/// save.ts KNOWN_ISLANDS: the procedural island (citygen PROCEDURAL) and Manhattan.
-const KNOWN_ISLANDS: [&str; 2] = ["somewhere", "manhattan"];
+/// save.ts KNOWN_ISLANDS: the procedural island (citygen PROCEDURAL), Manhattan by its tax lots (MANHATTAN), and the
+/// whole island drawn by hand (ISLAND).
+const KNOWN_ISLANDS: [&str; 3] = ["somewhere", "manhattan", "manhattan-island"];
 
 fn opt(v: &Value) -> Option<&Value> { if v.is_null() { None } else { Some(v) } }
 

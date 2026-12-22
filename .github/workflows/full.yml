@@ -191,6 +191,9 @@ jobs:
           - pnpm econ:stress --only=29,30,31,32
           - pnpm econ:stress --only=34
           - pnpm econ:stress --only=35
+          # does each shock of the economy still reach what it shocks, and stay (the graded run is by hand: SHOCK_TESTS_PLAN.md)
+          - node broadway-and-wall/tools/shocks.mjs --landing --seeds 11 --jobs 4
+          - node broadway-and-wall/tools/town-mix.mjs
           - pnpm --dir broadway-and-wall econ:report
           - pnpm --dir broadway-and-wall city:report
           # `run`: a bare `pnpm audit` is pnpm's own package-vulnerability report, not tools/econaudit.mjs. A job for

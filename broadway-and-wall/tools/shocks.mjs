@@ -1,11 +1,12 @@
 // SHOCK TESTS — paired twins for the fundamentals (SHOCK_TESTS_PLAN.md).
 //
-//   pnpm engine && node tools/shocks.mjs                     every shock, 3 seeds, 15 years after the shock
+//   node tools/shocks.mjs                                    every shock, 3 seeds, 15 years after the shock
 //   node tools/shocks.mjs --landing                          step 0: does each shock land (and hold)? short runs
 //   node tools/shocks.mjs --only supply-office-up50,rates-up300 --seeds 11 --jobs 4
 //   node tools/shocks.mjs --report <dir>                     re-grade saved runs, rewrite SHOCK_TESTS.md
 //
-// A REPORT, NOT A GATE. Same city, same seed, run twice: one copy shocked at
+// A REPORT, NOT A GATE, but for --landing: the nightly fails when a shock does not
+// land or hold, for then its row below would say nothing. Same city, same seed, run twice: one copy shocked at
 // year 10, the other not; every difference after that is the shock's. The
 // opening's ten years are run once per seed and saved (both twins load the
 // same snapshot, so they are identical by construction — and the month-zero
@@ -23,6 +24,8 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { cpus } from "node:os";
+import { qaDir } from "../test/qa-engine.mjs";
+import { measureEngine } from "../test/measure-engine.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = join(HERE, "..");
@@ -83,27 +86,12 @@ function record(E, g, city, shocks, sample, capRead) {
   // about the capital market. Everything else the twin's state carries —
   // rents, occupancy, the tax rate, opex, the rolls, the land under it — is
   // the twin's own.
+  // THE LAND UNDER A FIXED PANEL OF LOTS, `lots`, read quarterly by the land
+  // read itself. `land` (econ.landMkt) is the same read averaged over the
+  // engine's own 400-lot panel, monthly.
   if (sample) {
-    const ex = capRead ? { ...e, capRate: capRead.capRate, capFit: capRead.capFit, locRisk: capRead.locRisk } : e;
-    for (const [out, econ] of [[row.val, e], [row.inc, ex]]) for (const k of CLASSES) {
-      let v = 0;
-      for (const b of sample[k] ?? []) {
-        const rec = E.resolveRec(city.parcels, g, b);
-        if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
-        const h = g.holdings?.[b];
-        v += E.assetValue(rec, econ, h?.condition ?? E.initialCondition(rec), h?.condIdx) || 0;
-      }
-      out[k] = v;
-    }
-    // THE LAND UNDER A FIXED PANEL OF LOTS, read quarterly by the land read
-    // itself (value.ts landValue). `land` (econ.landMkt) is the same read
-    // averaged over its own 400-lot panel (value.ts refreshLandQueue; read
-    // each January until 2026-11-17, monthly since).
-    if (capRead?.lots) {
-      let v = 0;
-      for (const b of capRead.lots) { const rec = E.resolveRec(city.parcels, g, b); if (rec && rec.lotArea > 0) v += E.landValue(rec, e) || 0; }
-      row.lots = v;
-    }
+    const v = E.sampleValues(g, sample, capRead, capRead.lots);
+    Object.assign(row.val, v.val); Object.assign(row.inc, v.inc); row.lots = v.lots;
   }
   row.cpi = e.cpi ?? 1; row.policy = e.nat?.policy; row.tenY = e.indexRate;
   row.jobs = e.jobs; row.pop = e.population; row.u = e.unemployment;
@@ -120,12 +108,12 @@ function record(E, g, city, shocks, sample, capRead) {
   return row;
 }
 
-// a state hash that ignores nothing: the twins must agree to the byte before the shock
-const hashOf = (g) => createHash("sha256").update(JSON.stringify(g)).digest("hex").slice(0, 16);
+// a hash of the state as Rust holds it, ignoring nothing: the twins must agree to the byte before the shock
+const hashOf = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
 // ---------------------------------------------------------------- one run (child process)
 async function childRun() {
-  const E = await import(pathToFileURL(join(APP, "test", ".engine.mjs")).href);
+  const E = await measureEngine();
   const { makeCity } = await import(pathToFileURL(join(APP, "src", "citygen", "index.mjs")).href);
   const seed = Number(flag("seed")), id = flag("run"), out = flag("out"), months = Number(flag("months", HORIZON_M));
   const shocks = await loadShocks();
@@ -134,9 +122,9 @@ async function childRun() {
   const snapPath = join(out, `snap-${seed}.json`);
   const city = makeCity("somewhere", 1);
   E.normalizeParcels(city.parcels);
-  const bbls = Object.keys(city.parcels);
   let g;
   if (id === "snapshot") {
+    const bbls = Object.keys(city.parcels);
     g = E.firstListings(E.newGame(seed, city.parcels), city.parcels, bbls);
     let resurrect = 0;
     for (let m = 1; m <= SETTLE_M; m++) {
@@ -147,18 +135,23 @@ async function childRun() {
     // order — or every one, for a class with fewer than SAMPLE_ALL_BELOW. A
     // town's industrial stock is a few dozen buildings, and a quarter of it
     // (9, run 1) let one re-let or one redevelopment move the class ±20-50%.
-    const sample = {};
+    const sample = {}, standing = E.classStock(g);
     for (const k of CLASSES) {
-      const all = bbls.filter((b) => { const r = E.resolveRec(city.parcels, g, b); return r && r.class === k && r.bldgArea > 0; });
+      const all = standing[k].bbls;
       sample[k] = all.length < SAMPLE_ALL_BELOW ? all : all.filter((_, i) => i % 4 === 0);
     }
-    writeFileSync(snapPath, JSON.stringify({ seed, g, parcels: city.parcels, sample, resurrect }));
-    console.log(JSON.stringify({ done: "snapshot", seed, hash: hashOf(g) }));
+    const state = E.checkpoint(g);
+    writeFileSync(snapPath, JSON.stringify({ seed, settleM: SETTLE_M, state, parcels: city.parcels, sample, resurrect }));
+    console.log(JSON.stringify({ done: "snapshot", seed, hash: hashOf(state) }));
     return;
   }
   const snap = JSON.parse(readFileSync(snapPath, "utf8"));
-  g = snap.g; city.parcels = snap.parcels;
-  const h0 = hashOf(g);
+  if (snap.settleM !== SETTLE_M) throw new Error(`${snapPath} was taken at month ${snap.settleM}, not ${SETTLE_M}: run with --fresh`);
+  city.parcels = snap.parcels;
+  const bbls = Object.keys(city.parcels);
+  E.loadTown(city.parcels, city.adjacency);
+  g = E.restoreCheckpoint(snap.state);
+  const h0 = hashOf(E.heldText());
   const ctx = { seed, bbls, adjacency: city.adjacency, at: g.month, notes: [] };
   // a shock defined against the counterfactual (e.g. the control's own policy rate + 3) reads its twin's
   // recorded path: controls run first (main), so the file is there; ctx.ctrl[i] is the control's state after i months
@@ -175,7 +168,7 @@ async function childRun() {
   const t0 = Date.now();
   for (let i = 0; i < months; i++) {
     // the shock lands at the snapshot month, before the first month runs on, and is held by its injector after each month
-    if (shock) shock.inject(g, city, i, ctx, E);
+    if (shock) { shock.inject(g, city, i, ctx, E); E.touched(g); }
     g = E.advanceMonth(g, city.parcels, bbls, city.adjacency);
     if (g.gameOver) { g = { ...g, gameOver: null, cash: 6e6 }; resurrect++; }
     rows.push(record(E, g, city, shocks, i % 3 === 2 ? snap.sample : null, capRead));
@@ -310,7 +303,8 @@ function chart(path, title, ctrl, treat, obs, scale = 1) {
 }
 
 // ---------------------------------------------------------------- the report
-async function report(dir, landingOnly) {
+/** `asked`: the shocks this run was for; one with no twins to read is a finding, not a gap in the table */
+async function report(dir, landingOnly, asked = []) {
   const shocks = await loadShocks();
   const runs = new Map();
   for (const f of readdirSync(dir).filter((x) => /^run-.*\.json$/.test(x))) {
@@ -345,13 +339,18 @@ async function report(dir, landingOnly) {
   L.push(`# SHOCK TESTS — results`, ``,
     `Generated by \`tools/shocks.mjs\` (plan: SHOCK_TESTS_PLAN.md). Every number is on a GENERATED city. Twins: the same town and seed, one shocked at year 10, both run 15 years on; every difference is the shock's. Seeds ${seeds.join(", ")}; effects are the median across seeds. Windows: year1 = the first year after the shock, impact = years 0-3, mid = 3-8, late = 8-15. \`val\` is a fixed sample's appraised value at the market's own cap read; \`inc\` is the same sample at the snapshot's cap read (the income channel); \`lots\` is the land read on a fixed lot panel, quarterly. \`pp\` = percentage points; \`%\` = relative to the control's mean over the window.`, ``,
     `Verdicts: **RIGHT** (direction and size inside the record's range) · **WRONG SIZE** · **BACKWARDS** · **NO RESPONSE** · **SPILLS** (moved where it should not) · **DID NOT LAND** (the injection did not take, so nothing else about the shock means anything).`, ``);
-  const summary = [];
+  const summary = [], absent = [];
   // a placebo whose twins never diverged measured nothing: its zeros would pull the floor down
   const diverged = ({ c, t }) => c.rows.some((r, i) => t.rows[i] && JSON.stringify(r) !== JSON.stringify({ ...t.rows[i], probe: r.probe }));
   const placeboRuns = shocks.filter((s) => s.group === "placebo").flatMap((s) => seeds.map((sd) => ({ c: runs.get(`control|${sd}`), t: runs.get(`${s.id}|${sd}`) }))).filter((x) => x.c && x.t && diverged(x));
   for (const s of shocks) {
     const per = seeds.map((sd) => ({ sd, c: runs.get(`control|${sd}`), t: runs.get(`${s.id}|${sd}`) })).filter((x) => x.c && x.t);
-    if (!per.length) continue;
+    if (!per.length) {
+      if (!asked.includes(s.id)) { absent.push(s.id); continue; }
+      findings.push({ rank: 6, text: `**${s.title}**: DID NOT LAND, no twins to read (the run failed; see its error above)` });
+      summary.push(`| ${s.group} | ${s.title} | **DID NOT LAND** |`);
+      continue;
+    }
     const twinOk = per.every((x) => x.c.h0 === x.t.h0);
     const lands = per.map((x) => (s.land ? s.land(x.c.rows, x.t.rows) : { ok: true, msg: "no landing check" }));
     const holds = per.map((x) => (s.hold && x.t.rows.length > 60 ? s.hold(x.c.rows, x.t.rows) : null)).filter(Boolean);
@@ -387,7 +386,7 @@ async function report(dir, landingOnly) {
       L.push(``);
     }
   }
-  const head = [`## Summary`, ``, `| group | shock | verdict |`, `|---|---|---|`, ...summary, ``];
+  const head = [`## Summary`, ``, `| group | shock | verdict |`, `|---|---|---|`, ...summary, ``, ...(absent.length ? [`No runs here for: ${absent.join(", ")}.`, ``] : [])];
   findings.sort((a, b) => b.rank - a.rank);
   const fl = [`## Findings, worst first`, ``, ...(findings.length ? findings.map((f, i) => `${i + 1}. ${f.text}`) : ["None."]), ``];
   const text = [...L.slice(0, 6), ...head, ...fl, ...L.slice(6)].join("\n");
@@ -395,6 +394,7 @@ async function report(dir, landingOnly) {
   writeFileSync(outPath, text);
   console.log(`wrote ${outPath}`);
   console.log(head.join("\n"));
+  return findings.filter((f) => f.rank === 6).map((f) => f.text.replaceAll("**", ""));
 }
 
 // ---------------------------------------------------------------- the orchestrator
@@ -404,19 +404,22 @@ async function main() {
   const landing = has("landing");
   const seeds = flag("seeds", landing ? "11" : "11,22,33").split(",").map(Number);
   const shocks = (await loadShocks()).filter((s) => !flag("only") || flag("only").split(",").includes(s.id));
+  if (!shocks.length) throw new Error(`no shock named ${flag("only")}`);
   const out = flag("out", join(APP, "..", "..", `shocks-${landing ? "landing" : "full"}`));
   mkdirSync(out, { recursive: true });
   const jobs = Number(flag("jobs", Math.max(1, cpus().length)));
+  qaDir();   // built once here, not by every child at the same time
   const months = landing ? LANDING_M : HORIZON_M;
   const child = (args) => new Promise((res, rej) => {
     const p = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: ["ignore", "pipe", "inherit"] });
     let s = ""; p.stdout.on("data", (d) => (s += d));
     p.on("exit", (code) => (code === 0 ? res(s.trim()) : rej(new Error(`${args.join(" ")} exited ${code}`))));
   });
+  let failed = 0;
   const pool = async (tasks) => {
     const q = [...tasks]; const done = [];
     await Promise.all(Array.from({ length: Math.min(jobs, q.length) }, async () => {
-      while (q.length) { const t = q.shift(); try { const r = await child(t); console.log(r); done.push(r); } catch (e) { console.log(`FAILED ${e.message}`); } }
+      while (q.length) { const t = q.shift(); try { const r = await child(t); console.log(r); done.push(r); } catch (e) { failed++; console.log(`FAILED ${e.message}`); } }
     }));
     return done;
   };
@@ -429,6 +432,9 @@ async function main() {
   for (const sd of seeds) for (const s of shocks) tasks.push(["--run", s.id, "--seed", String(sd), "--out", out, "--months", String(months)]);
   await pool(tasks);
   console.log(`all runs in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
-  await report(out, landing);
+  const adrift = await report(out, landing, shocks.map((s) => s.id));
+  for (const f of adrift) console.log(f);
+  if (landing && adrift.length) process.exitCode = 1;   // a shock that does not land tests nothing
+  if (failed) { console.log(`${failed} run(s) FAILED: the report lacks them`); process.exitCode = 1; }
 }
 await main();

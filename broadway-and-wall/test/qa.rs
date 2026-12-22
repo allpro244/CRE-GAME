@@ -19,11 +19,12 @@ use engine_rs::state::types::GameState;
 #[path="qa/dev.rs"] mod qa_dev;
 #[path="qa/market.rs"] mod qa_market;
 #[path="qa/economy.rs"] mod qa_economy;
+#[path="qa/shocks.rs"] mod qa_shocks;
 
 type Read=fn(&str,&str,&Value,&GameState)->Option<Result<Value,String>>;
 type Step=fn(&str,&str,&Value,&mut GameState)->Option<Result<Value,String>>;
-const READS:&[Read]=&[qa_talks::read,qa_selling::read,qa_firms::read,qa_funds::read,qa_holders::read,qa_loans::read,qa_credit::read,qa_ground::read,qa_leasing::read,qa_tenants::read,qa_town::read,qa_dev::read,qa_market::read,qa_economy::read];
-const STEPS:&[Step]=&[qa_talks::step,qa_selling::step,qa_firms::step,qa_funds::step,qa_holders::step,qa_loans::step,qa_credit::step,qa_ground::step,qa_leasing::step,qa_tenants::step,qa_town::step,qa_dev::step,qa_market::step,qa_economy::step];
+const READS:&[Read]=&[qa_talks::read,qa_selling::read,qa_firms::read,qa_funds::read,qa_holders::read,qa_loans::read,qa_credit::read,qa_ground::read,qa_leasing::read,qa_tenants::read,qa_town::read,qa_dev::read,qa_market::read,qa_economy::read,qa_shocks::read];
+const STEPS:&[Step]=&[qa_talks::step,qa_selling::step,qa_firms::step,qa_funds::step,qa_holders::step,qa_loans::step,qa_credit::step,qa_ground::step,qa_leasing::step,qa_tenants::step,qa_town::step,qa_dev::step,qa_market::step,qa_economy::step,qa_shocks::step];
 
 #[wasm_bindgen]
 pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {

@@ -299,8 +299,11 @@ fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f6
     let st = rf.get_mut(k).unwrap();
     st.P = JsNum(st.P.0 + RENT_Q);
     let list = e.comps.as_ref().unwrap().get(k).unwrap();
-    let mut obs: Vec<&Comp> = list.iter().filter(|c| c.m.0 == m && !t(c.r)).collect();
-    if obs.is_empty() { obs = list.iter().filter(|c| c.m.0 == m).collect(); }
+    // New leases only. A renewal is struck between one landlord and a tenant who would pay to move, so it runs over the
+    // market. A month in which nobody new signs tells the market nothing: the index holds and `P` above keeps growing,
+    // so the next letting counts for more. Until 2026-12-22 such a month was read off its renewals, and the office index
+    // climbed in the very months nobody took space (+1.3% a month against -0.7% when somebody did).
+    let obs: Vec<&Comp> = list.iter().filter(|c| c.m.0 == m && !t(c.r)).collect();
     if obs.is_empty() { return None; }
     let ys: Vec<f64> = list.iter().map(|c| log(c.e.0)).collect();
     let my = ys.iter().fold(0.0, |a, b| a + b) / ys.len() as f64;
@@ -1048,7 +1051,7 @@ fn break_due_starts(s: &mut GameState) {
 }
 
 /// market.ts 5244: the month's rent read off the leases, and the cause ledger's mark of it.
-fn rents(s: &mut GameState) {
+pub fn rents(s: &mut GameState) {
     let month = s.month.0;
     for k in BUILT_CLASSES {
         let e = &mut s.econ;

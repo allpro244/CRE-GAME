@@ -107,8 +107,8 @@ fn filtered_band_read_out(list: &[Comp], idx: f64, rent_filt: &mut Option<JsMap<
         let v = at_or(&bp, b, tb::RENT_Q) + tb::RENT_Q;
         put(&mut bp, b, v);
         let hit = |c: &&Comp| key(c) == Some(b as f64) && c.m.0 == m;
-        let mut obs: Vec<&Comp> = list.iter().filter(|c| hit(c) && !c.r.is_some_and(|r| truthy(r.0))).collect();
-        if obs.is_empty() { obs = list.iter().filter(hit).collect(); }
+        // new leases only, as the class's own rent is read (econ.rs filtered_read_out): no new lease, no reading
+        let obs: Vec<&Comp> = list.iter().filter(|c| hit(c) && !c.r.is_some_and(|r| truthy(r.0))).collect();
         if obs.is_empty() || !(at(prev, b) > 0.0) { continue; }
         let n = obs.len() as f64;
         let y = obs.iter().fold(0.0, |a, c| a + log(max(1e-9, c.nb.0) / idx) - off(c)) / n;

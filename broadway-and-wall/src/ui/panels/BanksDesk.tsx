@@ -12,6 +12,7 @@ import { MMF_EXPENSE_PCT } from "@/shared/types";
 import { INCOME_TAX_RATE } from "@/shared/tax";
 import { statedLtv, underwritingStandards, standardsWord } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
+import { cityLoanBook } from "@/iface/gen/loanbook";
 import { LineChart } from "@/ui/Chart";
 import { usd } from "@/ui/format";
 import { bankStatement, CapSpark } from "@/ui/panels/NotesPage";
@@ -29,7 +30,10 @@ export function TheBanks() {
   const lenders = game.lenders ?? [];
   const [open, setOpen] = useState<string | null>(null);
   if (!lenders.length) return null;
-  const yoursTotal = lenders.reduce((a, l) => a + l.yours, 0);
+  // today's loans, as Debt and Lenders count them; a lender's own total is struck at month end
+  const owed = new Map<string, number>();
+  for (const x of cityLoanBook(game, parcels)) if (x.borrower === "player") owed.set(x.holder, (owed.get(x.holder) ?? 0) + x.balance);
+  const yoursTotal = lenders.reduce((a, l) => a + (owed.get(l.name) ?? 0), 0);
   // THE SHEET TODAY, desk by desk: the mid-cycle rate moved by standards and
   // your file, then the window's and the desk's own cut. This is the number
   // the owner said never moved. It moves here, and it says why.
@@ -60,24 +64,24 @@ export function TheBanks() {
       {(() => {
         const withHist = lenders.filter((l) => (l.capHist?.length ?? 0) > 1);
         if (withHist.length < 2) return null;
-        const C = ["#3d6f9e", "#a8562e", "#4a7d5a", "#7a6a45", "#8a5620", "#2f6f7a"];
+        const C = ["#3d6f9e", "#a8562e", "#4a7d5a", "#7a6a45", "#8a5620", "#2f6f7a", "#7d4a86", "#c08a1e", "#5b5b66"];
         // capHist is sampled in lockstep, but a desk refounded by a receiver
         // starts its history short — right-align on the shortest so every
         // point in a vertical slice is the same quarter.
         const m = Math.min(...withHist.map((l) => l.capHist!.length));
         return (
           <>
-            <LineChart height={140}
+            <LineChart height={140} toggle
               series={withHist.map((l, i) => ({
                 label: l.name, color: C[i % C.length],
                 pts: l.capHist!.slice(-m).map((v) => v / targetCapital(l.name)),
               }))}
-              bands={[{ at: 1, label: "its own target", color: "#8b8370" }, { at: 0.22, label: "closed by regulators" }]}
+              bands={[{ at: 1, color: "#8b8370" }, { at: 0.22 }]}
               yFmt={(v) => `${v.toFixed(1)}×`}
               xLabels={[`${Math.round(m / 4)} years ago`, "now"]}
               xAt={(i) => { const q = m - 1 - i; return q === 0 ? "now" : `${q} quarter${q === 1 ? "" : "s"} ago`; }}
             />
-            <div className="hint">Each lender's own money against what it aims to hold. A lender under 0.22× is closed.</div>
+            <div className="hint">Each lender's own money against what it aims to hold: 1× is on target. Under the red line, 0.22×, a lender is closed. Click a name to hide its line.</div>
           </>
         );
       })()}
@@ -106,7 +110,7 @@ export function TheBanks() {
                   </td>
                   <td className="num">{usd(l.book)}</td>
                   <td className={"num" + (l.capital <= 0 ? " neg" : "")}>{usd(l.capital)}</td>
-                  <td className={"num" + (h.bad ? " neg" : "")}>{(cr * 100).toFixed(1)}%</td>
+                  <td className={"num" + (cr / targetCapital(l.name) < 0.7 ? " neg" : "")}>{(cr * 100).toFixed(1)}%</td>
                   {/* WHAT THE DESK IS ACTUALLY EARNING, which the engine has
                       always computed and only ever showed inside the expanded
                       statement. It is the number that decides everything else
@@ -134,7 +138,7 @@ export function TheBanks() {
                       </td>
                     );
                   })()}
-                  <td className="num">{l.yours > 0 ? usd(l.yours) : "—"}</td>
+                  <td className="num">{owed.get(l.name) ? usd(owed.get(l.name)!) : "—"}</td>
                   <td className={h.bad ? "neg" : "dim"}>{h.word}</td>
                 </tr>
                 {open === l.id && (

@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 import { qaEngine } from "../test/qa-engine.mjs";
+import { parsed } from "../test/rs-engine.mjs";
 export const E = await qaEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
@@ -208,6 +209,25 @@ function record(g, dmap, prev) {
 // ---------------------------------------------------------------------------
 // THE RUNNER
 // ---------------------------------------------------------------------------
+// THE MONTH STAYS IN THE ENGINE, and only what is recorded comes back: the
+// economy, the firms, the desks and the listings (test/qa.rs qa_econ_view).
+// The rest of the state is 14 MB of text a month, too slow for fifty years of
+// forty-odd knobs. An experiment may edit g.econ and the parcels, nothing else.
+let sent = {};
+const texts = (econ) => Object.fromEntries(Object.entries(econ).map(([k, v]) => [k, JSON.stringify(v)]));
+function econView() {
+  const g = parsed(E.rs.qa_econ_view());
+  for (const x of [g.rivals, g.lenders, g.listings, g]) Object.freeze(x);
+  sent = texts(g.econ);
+  return g;
+}
+function editEcon(g) {
+  const now = texts(g.econ);
+  E.rs.qa_econ_edit(`{${Object.keys(now).filter((k) => now[k] !== sent[k]).map((k) => `${JSON.stringify(k)}:${now[k]}`).join(",")}}`);
+  sent = now;
+}
+E.addStock = (g, use, sf) => { editEcon(g); [g.econ.stock, g.econ.darkSf] = E.qaRead("stock", use, sf); editEcon(g); };
+
 /**
  * One headless run.
  *
@@ -215,31 +235,39 @@ function record(g, dmap, prev) {
  * must not draw from state.rng — see the note at the top of this file.
  * `sampleEvery` thins the district sampling, which is the expensive part;
  * the citywide series is always monthly.
+ * `forkAt` keeps the state as that month begins, and `start` begins from one:
+ * a treatment is its control until the shock, so those years are run once.
  */
-export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, groups = null } = {}) {
+export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, groups = null, forkAt = -1, start = null, months = MONTHS } = {}) {
   const source = city(citySeed);
-  const base = {...source,bbls:[...source.bbls]};
-  const parcels = clone(base.parcels);
-  let g = E.firstListings(E.newGame(marketSeed, parcels), parcels, base.bbls);
-  const dmap = groups ? groups(parcels, base) : districtsOf(parcels, base.bbls);
-  const series = [];
-  let prev = null;
-  for (let m = 0; m < MONTHS; m++) {
-    g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
-    if (g.month !== m + 1) throw Error(`frozen market ${marketSeed} city ${citySeed} at ${g.month}`);
+  const base = {...source,bbls:[...(start ?? source).bbls]};
+  const parcels = clone((start ?? base).parcels);
+  E.loadTown(parcels, base.adjacency);
+  if (start) E.restoreCheckpoint(start.state);
+  else E.hold(E.firstListings(E.newGame(marketSeed, parcels), parcels, base.bbls));
+  const dmap = start ? start.dmap : groups ? groups(parcels, base) : districtsOf(parcels, base.bbls);
+  const series = start ? [...start.series] : [];
+  let prev = series.at(-1) ?? null, cuts = econView().cuts, fork = null;
+  for (let m = start?.month ?? 0; m < months; m++) {
+    if (m === forkAt) fork = { month: m, state: E.rs.state_held(), parcels: clone(parcels), bbls: [...base.bbls], dmap, series: [...series] };
+    const at = E.rs.month_run_held(JSON.stringify({ prologue: true }), 0);
+    if (at.startsWith("error") || JSON.parse(at).at !== null) throw Error("month: " + at.slice(0, 300));
+    const g = econView();
+    if (g.over || g.month !== m + 1) throw Error(`frozen market ${marketSeed} city ${citySeed} at ${g.month}`);
+    if (g.cuts !== cuts) { E.adoptCuts(parcels, base.bbls); cuts = g.cuts; }
     if (inject) {
       inject(g, parcels, m, base);
       // The experiments can change demand scores or add a whole building.
       // Reload that table as well as the state before observing a response.
       E.reloadTown(parcels,base.adjacency);
-      E.checkpoint(g);
+      editEcon(g);
     }
-    if (m % sampleEvery === 0 || m === MONTHS - 1) {
+    if (m % sampleEvery === 0 || m === months - 1) {
       const row = record(g, dmap, prev);
       series.push(row); prev = row;
     }
   }
-  return { series, end: g, parcels, dmap, base };
+  return { series, end: E.rs.state_held(), parcels, dmap, base, fork };
 }
 
 // ---------------------------------------------------------------------------

@@ -348,6 +348,36 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
     })
 }
 
+// tools/econaudit-core.mjs: what the audit records each month. The whole state is 14 MB of text a month, nearly all of
+// it households and rent rolls the audit never reads.
+#[wasm_bindgen]
+pub fn qa_econ_view() -> Result<String,String> {
+    with_held(|s| {
+        let rolls=(s.econ.streetRolls.take(),s.econ.flatRolls.take());
+        let econ=serde_json::to_string(&s.econ);
+        (s.econ.streetRolls,s.econ.flatRolls)=rolls;
+        let text=|v:serde_json::Result<String>|v.map_err(|e|e.to_string());
+        Ok(format!("{{\"month\":{},\"over\":{},\"cuts\":{},\"econ\":{},\"rivals\":{},\"lenders\":{},\"listings\":{}}}",
+            s.month.0,!serde_json::to_value(&s.gameOver).map_err(|e|e.to_string())?.is_null(),s.cutOrder.as_ref().map_or(0,|c|c.len()),text(econ)?,
+            text(serde_json::to_string(&s.rivals))?,text(serde_json::to_string(&s.lenders))?,text(serde_json::to_string(&s.listings))?))
+    })
+}
+// The audit's shocks: these fields of the economy replaced, and the state held anew.
+#[wasm_bindgen]
+pub fn qa_econ_edit(fields:&str) -> Result<(),String> {
+    let fields:serde_json::Map<String,Value>=serde_json::from_str(fields).map_err(|e|e.to_string())?;
+    let g=with_held(|s| {
+        let mut g=s.clone();
+        let rolls=(g.econ.streetRolls.take(),g.econ.flatRolls.take());
+        let mut econ=serde_json::to_value(&g.econ).map_err(|e|e.to_string())?;
+        for (k,v) in fields {econ[k]=v;}
+        g.econ=serde_json::from_value(econ).map_err(|e|e.to_string())?;
+        (g.econ.streetRolls,g.econ.flatRolls)=rolls;
+        Ok(g)
+    })?;
+    hold_state(g);
+    Ok(())
+}
 // Private operations for single-step regression fixtures. Always operate on a
 // copy. The JS caller explicitly adopts the result and invalidates held state.
 #[wasm_bindgen]

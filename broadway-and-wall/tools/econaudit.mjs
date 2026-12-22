@@ -45,9 +45,9 @@ const say = (s) => { md.push(s); };
 // ---------------------------------------------------------------------------
 const controls = new Map();
 function control(ms, groups) {
-  if(groups) return run(CITY_SEED, ms, {sampleEvery:1,groups});
+  if(groups) return run(CITY_SEED, ms, {sampleEvery:1,groups,forkAt:INJECT_AT});
   const key = ms;
-  if (!controls.has(key)) controls.set(key, run(CITY_SEED, ms, { sampleEvery: 1, groups }));
+  if (!controls.has(key)) controls.set(key, run(CITY_SEED, ms, { sampleEvery: 1, groups, forkAt: INJECT_AT }));
   return controls.get(key);
 }
 
@@ -101,7 +101,7 @@ function paired(inject, groups) {
   const rows = [];
   for (const ms of MARKET_SEEDS) {
     const c = control(ms, groups);
-    const t = run(CITY_SEED, ms, { sampleEvery: 1, groups, inject });
+    const t = run(CITY_SEED, ms, { sampleEvery: 1, groups, inject, start: c.fork });
     rows.push({ ms, c: c.series, t: t.series, cEnd: c.end, tEnd: t.end, cP: c.parcels, tP: t.parcels });
   }
   return rows;
@@ -259,9 +259,9 @@ if (wanted(3)) {
   const fq = [];
   for (const r of rows) {
     const oldOcc = { c: 0, t: 0, n: 0 }, newOcc = { c: 0, t: 0, n: 0 };
-    const occ = (parcels,g) => {
+    const occ = (parcels,end) => {
       E.loadTown(parcels,city(CITY_SEED).adjacency);
-      E.checkpoint(g);
+      const g=E.restoreCheckpoint(end);
       return new Map(Object.entries(parcels).filter(([,x])=>x.class==="office" && x.bldgArea)
         .map(([b,x])=>[b,E.occupancy(x,g.econ)]));
     };
@@ -633,7 +633,7 @@ if (wanted(11)) {
       // held? — and it is the right question for the EMAs too, whose one-shot
       // perturbation decays away before the slow parts of the economy notice.
       const t = run(CITY_SEED, ms, {
-        sampleEvery: 1,
+        sampleEvery: 1, start: c.fork, months: Math.min(MONTHS, INJECT_AT + WINDOW),   // nothing past the window is read
         inject: (g, p, m, b) => { if (m >= INJECT_AT && m < INJECT_AT + 36) fn(g, p, m, b); },
       });
       // "did ANYTHING downstream move" — the widest net we can cast
@@ -647,7 +647,7 @@ if (wanted(11)) {
       // skipped when a thicker one also responded.
       let best = 0, bestName = "", bestThick = 0, bestThickName = "";
       for (const p of probes) {
-        const d = diverge(c.series, t.series, OBS[p], { from: INJECT_AT, window: WINDOW });
+        const d = diverge(c.series.slice(0, t.series.length), t.series, OBS[p], { from: INJECT_AT, window: WINDOW });
         if (Math.abs(d.peak) > Math.abs(best)) { best = d.peak; bestName = p; }
         if (!d.thin && Math.abs(d.peak) > Math.abs(bestThick)) { bestThick = d.peak; bestThickName = p; }
       }

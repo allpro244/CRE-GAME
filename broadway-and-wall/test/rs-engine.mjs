@@ -387,6 +387,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
     heldText: () => rs.state_held(),
   };
   E.advanceQuarter = E.advanceMonth;
+  E.adoptCuts = (parcels, bbls) => adoptCuts(parcels, bbls);   // for a harness that runs the month on the held state itself
   /** the table Rust holds after a cut, into the harness's own (new lots added, changed records replaced) */
   function adoptCuts(parcels, bbls) {
     const got = rs.creation_json("parcelsDump", "[]", "null");

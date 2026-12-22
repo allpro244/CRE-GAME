@@ -312,7 +312,7 @@ pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&s
     held + signed_equity(s, r, except)
 }
 /// The firm's own money spoken for by the schemes it has signed on its own lots, other than on `except`.
-fn signed_equity(s: &GameState, r: &Rival, except: Option<&str>) -> f64 {
+pub(super) fn signed_equity(s: &GameState, r: &Rival, except: Option<&str>) -> f64 {
     s.cityPlans.iter().flatten().filter(|x| x.own == Some(true) && x.firmId.as_deref() == Some(r.id.as_str()) && Some(x.bbl.as_str()) != except)
         .fold(0.0, |a, x| a + x.equity.map_or(0.0, |v| v.0))
 }
@@ -528,7 +528,7 @@ fn dev_team_of(s: &GameState, r: &Rival, with: Option<&super::maturities::Town>)
     // the bills, no line room and no contracted cheques
     let dep = match with {
         // (the schemes on file are projects in hand: the money they hold pays for places in the team too)
-        Some(town) => town.read(s, |lp, recs, _| deployable(s, lp, recs, r)) + signed_equity(s, r, None),
+        Some(town) => town.read(s, |lp, recs, _| deployable_past(s, lp, recs, r, contracted_equity(s, recs, r, None) - signed_equity(s, r, None))),
         None => {
             let lp = super::value::LandPx::new(&s.econ, None);
             let none = |_: &str| -> Option<ParcelRecord> { None };
@@ -613,11 +613,12 @@ pub fn year_left(s: &GameState, r: &Rival) -> Option<(f64, f64)> {
 
 /// rivals.ts positionOf(...).deployable: cash, the line's room and the callable capital, less the cheques it
 /// holds and the reserve it keeps.
-pub fn deployable(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
+pub fn deployable(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 { deployable_past(s, lp, recs, r, contracted_equity(s, recs, r, None)) }
+/// The same past the cheques in `committed` alone.
+fn deployable_past(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, committed: f64) -> f64 {
     let rows = super::firmbills::rows_of(s, &r.id);
     let bills = super::firmbills::bills_for_rows(s, lp, recs, r, &rows);
     let line = max(0.0, super::workout::line_room_with_rows(s, r, r.aum.map_or(0.0, |v| v.0), bills.noi12, r.markLand.map_or(0.0, |v| v.0), Some(&rows)));
-    let committed = contracted_equity(s, recs, r, None);
     let uncalled = deal_callable(s, r);
     max(0.0, r.cash.0 + line + uncalled - committed - bills.reserve)
 }

@@ -160,7 +160,19 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
                 continue;
             }
             if !(b > 0.0) || b < max(w, sv) { give_up(s, &it); continue; }
-            if let Some(f) = &it.due {
+            // a scheme signed for a use that is no longer the lot's best is worth what that use makes here today (a mixed one
+            // is the shops a lot takes, with floors above: firmreview.rs)
+            let b_due = match &it.due {
+                Some(f) => {
+                    let (use_, sc) = (if f.r#use == "mixed" { "retail" } else { f.r#use.as_str() }, lot.as_ref().and_then(|l| l.sc.as_ref()));
+                    if sc.is_some_and(|x| super::land::class_of(x.use_) == use_) { b } else { super::citygrowth::worth_of_use(s, r, &rec, sc, use_) }
+                }
+                None => b,
+            };
+            let stands = b_due > 0.0 && b_due >= max(w, sv);
+            // where that no longer pays it comes off the file, and the lot is drawn below for the use that does
+            if !stands { give_up(s, &it); }
+            if let Some(f) = it.due.as_ref().filter(|_| stands) {
                 // the scheme it signed, on today's numbers (a product is the one the site was read for that day, and its site plan sets its plate)
                 let product = s.rivals[ri].siteScheme.as_ref().and_then(|x| x.get(&bbl)).and_then(|k| k.split('|').nth(2)).filter(|k| !k.is_empty()).map(str::to_string);
                 let plate = if product.is_some() { 1.0 } else { f.plate.0 };
@@ -168,7 +180,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
                 // no desk lends on it this month: it stays on file and is asked again the next
                 if !uw.financeable { continue; }
                 let eq = uw.plan.equity * super::room::sponsor_share_of(s, &s.rivals[ri]);
-                starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: f.r#use.clone(), plan: uw.plan, redev: false, reuse: false, due: true, rank: (b - max(w, sv)) / max(1.0, eq), alt: w, net: sv, ask: top });
+                starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: f.r#use.clone(), plan: uw.plan, redev: false, reuse: false, due: true, rank: (b_due - max(w, sv)) / max(1.0, eq), alt: w, net: sv, ask: top });
                 continue;
             }
             let Ok(Some(hbu)) = super::land::residual_scheme(&rec, &s.econ, &mk) else { continue };
@@ -183,7 +195,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             let product = hbu.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let Some(uw) = super::devplan::underwrite_development(s, p, &bbl, use_, floors, hbu.coverage, None, super::firmreview::plan_lead_m(super::firmreview::lead_of(use_)), product, 0.5, None) else { continue };
             if !uw.financeable { continue; }
-            let eq = uw.plan.equity * super::room::sponsor_share_of(s, r);
+            let eq = uw.plan.equity * super::room::sponsor_share_of(s, &s.rivals[ri]);
             starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: use_.to_string(), plan: uw.plan, redev: false, reuse: false, due: false, rank: (b - max(w, sv)) / max(1.0, eq), alt: w, net: sv, ask: top });
             continue;
         }

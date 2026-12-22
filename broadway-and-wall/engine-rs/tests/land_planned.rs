@@ -3,8 +3,8 @@
 //! is broken once the planning is done (tables.rs PLAN_LEAD_M). A scheme whose lot has gone leaves nothing behind.
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{breakplans, lots, mind, ownsites, room, tables, with_held};
-use engine_rs::state::types::{AssetClass, BuildMode, GameState, GameStateCityPlansItem, ParcelRecord};
+use engine_rs::month::{breakplans, firmdebt, land, lots, maturities, mind, ownsites, position, room, tables, with_held, workout};
+use engine_rs::state::types::{AssetClass, BuildMode, CityLoan, GameState, GameStateCityPlansItem, ParcelRecord, TenantUse};
 use engine_rs::state::{JsNum, JsMap};
 use std::io::Read;
 
@@ -37,7 +37,7 @@ fn a_bought_lot_is_planned_at_once_and_built_when_the_planning_is_done() {
     assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
     let lead = tables::PLAN_LEAD_M.iter().map(|x| x.1).fold(f64::INFINITY, f64::min);
-    let (mut asked, mut signed, mut started, mut sold) = (0, 0, 0, 0);
+    let (mut asked, mut signed, mut started, mut soured, mut owed, mut sold) = (0, 0, 0, 0, 0, 0);
     for state in [&include_bytes!("../regress/conserve-550991-m060.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m239.state.json.gz")[..]] {
         assert_eq!(engine_rs::state_hold(&inflate(state)), "");
         with_held(|s| lots::with_parcels(|p| {
@@ -87,6 +87,60 @@ fn a_bought_lot_is_planned_at_once_and_built_when_the_planning_is_done() {
                     assert!(!(plan_on(s, b).is_some() && job_on(s, b)), "{b} is built on and its scheme is still on file");
                     if job_on(s, b) { started += 1; }
                 }
+                // the use it was signed for makes nothing on the lot any more: that scheme is not the one that gets built
+                let built: Vec<String> = mine.iter().filter(|b| job_on(s, b)).take(3).cloned().collect();
+                let mk = land::market_of(&s.econ).unwrap();
+                for b in &built {
+                    let all = land::residual_scheme(&rec_of(&filed, p, b).unwrap(), &filed.econ, &mk).ok().flatten().unwrap().all;
+                    for k in all.iter().filter(|x| !(x.1 > 0.0)).map(|x| land::class_of(x.0)) {
+                        *s = filed.clone();
+                        s.month = JsNum(m0 + lead);
+                        let x = s.cityPlans.as_mut().unwrap().iter_mut().find(|x| x.bbl == *b).unwrap();
+                        (x.r#use, x.lead) = (k.to_string(), TenantUse::from_js(k));
+                        let key = format!("{k}|{}|", x.floors.0);
+                        s.rivals[i].siteScheme.as_mut().unwrap().set(b, key);
+                        ownsites::review_own_sites(s, p, i);
+                        soured += 1;
+                        assert!(!s.cityJobs.iter().flatten().any(|j| j.bbl == *b && j.r#use == k), "{} built {k} on {b}, where {k} is worth nothing, because it had signed for it", s.rivals[i].name);
+                    }
+                }
+                // a loan on the lot falls due before the start: the money kept for the building pays what a refinance would not, and the lot is not sold
+                let any = filed.cityLoans.as_ref().and_then(|l| l.0.first()).map(|x| x.1.clone());
+                if let (Some(b), Some(loan)) = (mine.first(), any) {
+                    *s = filed.clone();
+                    let (id, m) = (s.rivals[i].id.clone(), s.month.0);
+                    let kept = plan_on(s, b).unwrap().equity.unwrap().0;
+                    for (_, x) in s.cityLoans.as_mut().unwrap().0.iter_mut() { if x.obligorId == id { x.maturityM = JsNum(m + 60.0); } }
+                    let owes = |s: &mut GameState, v: f64| s.cityLoans.as_mut().unwrap().set(b, CityLoan { bbl: b.clone(), obligorId: id.clone(), balance: JsNum(v.round()), maturityM: JsNum(m + position::exec_sell_m()), heldBy: None, share: None, ..loan.clone() });
+                    // a year's bills and what its schemes hold in the bank: what the loan is short, and what else the firm can call on
+                    let read = |s: &mut GameState| {
+                        let town = maturities::Town::new(s, p);
+                        let pos = position::position_of(s, Some(&town), &s.rivals[i]);
+                        let gap = pos.deadlines.iter().find(|d| d.kind == "maturity" && d.bbl.as_ref() == Some(b)).and_then(|d| d.gap).unwrap_or(0.0);
+                        s.rivals[i].cash = JsNum((pos.uses12 - gap - pos.noi12).max(0.0) + pos.committed);
+                        let more = position::position_of(s, Some(&town), &s.rivals[i]).line + workout::recallable(s, &s.rivals[i]);
+                        (gap, more)
+                    };
+                    let big = 100.0 * kept;
+                    owes(s, big);
+                    let (gap, more) = read(s);
+                    owes(s, big - gap + more + kept / 2.0);
+                    let (gap, more) = read(s);
+                    if gap > more && gap < more + 0.9 * kept {
+                        let mut event: Vec<String> = Vec::new();
+                        let town = maturities::Town::new(s, p);
+                        firmdebt::maturity_window(s, &town, i, &mut event);
+                        owed += 1;
+                        assert!(!event.contains(b), "{} keeps {kept:.0} to build on {b} and puts it up for sale over a loan {gap:.0} short", s.rivals[i].name);
+                    }
+                }
+                // the money its schemes hold is counted once when its team is sized, however little it has
+                *s = filed.clone();
+                s.rivals[i].cash = JsNum(1.0);
+                let team = |s: &GameState| room::dev_team_sized_with(s, &s.rivals[i], Some(&maturities::Town::new(s, p))).map(|t| t.slots);
+                let holding = team(s);
+                for x in s.cityPlans.as_mut().unwrap().iter_mut() { x.equity = None; }
+                assert_eq!(holding, team(s), "{} has no money and is given places in its team for what its schemes hold", s.rivals[i].name);
                 // the lots gone from its hands: the schemes go, and the money and the places with them
                 *s = filed;
                 for b in &mine {
@@ -104,8 +158,8 @@ fn a_bought_lot_is_planned_at_once_and_built_when_the_planning_is_done() {
             Ok(())
         })).unwrap();
     }
-    println!("{asked} lots bought, {signed} schemes signed, {started} started when planned, {sold} dropped with their lots");
-    assert!(asked >= 200 && signed >= 20 && started >= 10, "{asked} lots, {signed} schemes signed, {started} started: too few to test anything");
+    println!("{asked} lots bought, {signed} schemes signed, {started} started when planned, {soured} on a use gone sour, {owed} with a loan due, {sold} dropped with their lots");
+    assert!(asked >= 200 && signed >= 20 && started >= 10 && soured >= 5 && owed >= 5, "{asked} lots, {signed} schemes signed, {started} started, {soured} gone sour, {owed} with a loan due: too few to test anything");
 }
 
 /// A firm that closes on a lot under contract without the money to start has its planning behind it: the scheme stays on

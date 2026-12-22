@@ -62,7 +62,9 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
     let mut all_gaps = 0.0;
     for d in &pos.deadlines { if d.kind == "maturity" { all_gaps += d.gap.unwrap_or(0.0); } }
     let reserve_ex = max(0.0, pos.uses12 - all_gaps - pos.noi12);
-    let avail = pos.cash + pos.line + workout::recallable(s, &s.rivals[i]) - pos.committed - reserve_ex;
+    // (a lender is paid before a building not yet begun: what is kept for the schemes it has signed is there for a loan come due)
+    let committed = pos.committed - super::room::signed_equity(s, &s.rivals[i], None);
+    let avail = pos.cash + pos.line + workout::recallable(s, &s.rivals[i]) - committed - reserve_ex;
     dues.sort_by(|a, b| {
         let d = a.hard_m - b.hard_m;
         if d != 0.0 && !d.is_nan() { return if d < 0.0 { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater }; }

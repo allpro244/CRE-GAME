@@ -271,7 +271,13 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
     let closes = r.bbls.is_empty() && r.debt.0 <= 0.0 && !(stress != 0.0 && !stress.is_nan()) && !(r.uncalled.map_or(0.0, |v| v.0) > 0.0) && r.cash.0 < ga_mo && !building;
     let m = s.month.0;
     let january = m > 0.0 && m % 12.0 == 0.0;
-    if !closes && !january { pay_office(&mut s.rivals[i], ga_mo); return true; }
+    let taxable = firmbills::rival_taxable(r, mo.aum, mo.noi, mo.interest, mo.on_deposit, ga_mo);
+    if !closes && !january {
+        let r = &mut s.rivals[i];
+        pay_office(r, ga_mo);
+        if m > 0.0 { income_tax_month(r, m, taxable); }
+        return true;
+    }
     let c = r.clone();
     let mut r = std::mem::replace(&mut s.rivals[i], c);
     if closes {
@@ -297,9 +303,6 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
         let h = r.eqHist.as_mut().unwrap();
         if h.len() > 150 { h.remove(0); }
         r.rateYr = Some(s.econ.indexRate);
-    }
-    if m > 0.0 {
-        let taxable = firmbills::rival_taxable(&r, mo.aum, mo.noi, mo.interest, mo.on_deposit, ga_mo);
         income_tax_month(&mut r, m, taxable);
     }
     s.rivals[i] = r;

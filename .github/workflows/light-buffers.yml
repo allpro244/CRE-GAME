@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        which: [old, again, new]
-        look: [day, wetnight]
+        which: [old1, old2, old3, new1, new2, new3]
+        look: [facade, probes]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -41,7 +41,8 @@ jobs:
           fi
           ~/tools/blender-5.3.1-linux-x64/blender -b --python-exit-code 1 --python blender/street_kit.py > /tmp/kit.log 2>&1 || (tail -20 /tmp/kit.log; exit 1)
           sh tools/fetch-assets.sh
-          [ "${{ matrix.which }}" = new ] && cp ../../../.github/pics/new-project.godot godot/project.godot
+          case ${{ matrix.which }} in new*) cp ../../../.github/pics/new-project.godot godot/project.godot ;; esac
+          if [ "${{ matrix.look }}" = probes ]; then sed -i 's/^\(\s*\)software_renderer = adapter.contains.*/\1software_renderer = false/' godot/atmosphere.gd; grep -n "software_renderer = false" godot/atmosphere.gd; fi
           bash tools/shell-dev.sh /tmp/dev
           grep -n limits /tmp/dev/project.godot || true
       - name: draw
@@ -50,13 +51,13 @@ jobs:
           LP_NATIVE_VECTOR_WIDTH: "128"
         run: |
           case ${{ matrix.look }} in
-            day) L="--month=9 --time=16 --weather=fair" ;;
-            wetnight) L="--month=11 --time=21 --weather=rain" ;;
+            facade) L="--month=9 --time=16 --weather=fair --views=facade,high" ;;
+            probes) L="--month=11 --time=15 --weather=rain --views=water,street" ;;
           esac
           mkdir -p /tmp/out
           timeout 2700 xvfb-run -a -s '-screen 0 1600x900x24' godot --path /tmp/dev --script "$PWD/tools/compare-settings.gd" \
             --rendering-driver vulkan --audio-driver Dummy --resolution 960x540 --fixed-fps 30 -- \
-            --shot-compare=/tmp/out/pics --city=/tmp/city.json --change=none --graphics=ultra --views=skyline,street,facade --warm=20 --settle=8 $L > /tmp/out/log.txt 2>&1 || true
+            --shot-compare=/tmp/out/pics --city=/tmp/city.json --change=none --graphics=ultra --warm=20 --settle=8 $L > /tmp/out/log.txt 2>&1 || true
           grep "COMPARE\|VIDEO\|LIMIT" /tmp/out/log.txt; ls /tmp/out/pics
       - uses: actions/upload-artifact@v4
         if: always()

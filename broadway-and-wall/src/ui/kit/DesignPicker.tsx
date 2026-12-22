@@ -4,9 +4,10 @@
  * building on its own lot, drawn by the game (cardPictures.ts), so what is on the card is what will stand there.
  *
  * A design is one of
- *   a whole design    shape, street level, materials and rooftop drawn to go together (godot/masonDesign.ts WHOLES)
+ *   a whole design    shape, street level, materials and rooftop drawn to go together (godot/masonDesign.ts WHOLES), or
+ *                     among them a signature tower, with one shape and one street level of its own
  *   an older wall     a facade (godot/facades.ts) on the plain block, a form or the player's own steps
- *   a landmark        a signature tower with its own shape and top
+ *   a landmark        an older signature tower with its own shape and top
  * and with none chosen the street's choice stands, which the later steps start from. Only the forms, the player's own
  * steps and shops at street level are priced: the desk hands those controls in (`shapeOf`, `streetTop`).
  *
@@ -17,7 +18,7 @@ import { GODOT } from "@/godot/bridge";
 import { fitFinishes } from "@/godot/designFit";
 import { FACADE_STYLES, facadeAllowed, preferredFacade, shapeAdvice, styleOf, type FacadeStyle } from "@/godot/facades";
 import { FIT, RETIRED } from "@/godot/facades.gen";
-import { ROOFS, WHOLES, readWhole, roofFits, roofKind, roofLook, wholeOf, wholeWhy, withoutWhole, writeWhole, type Pick3, type Stands, type Whole, type WholeDesign } from "@/godot/masonDesign";
+import { ROOFS, WHOLES, barWhy, readWhole, roofFits, roofKind, roofLook, wholeOf, wholeWhy, withoutWhole, writeWhole, type Bar, type Pick3, type Stands, type Whole, type WholeDesign } from "@/godot/masonDesign";
 import { SIGNATURE_FORMS, standsAs } from "@/godot/signature/signature";
 import { facadeRuns } from "@/map/deskShapes";
 import { lotsNow } from "@/ui/deskMeasure";
@@ -48,7 +49,6 @@ interface Card {
 }
 type Part = CardPicture["view"]["part"];
 const HISTORIC = new Set(["street", "ornament", "works"]);
-const range = ([least, , , most]: WholeDesign["floors"]) => (least === most ? `${most} floors` : `${least} to ${most} floors`);
 const picked = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 /** a form or steps of the player's own */
 const shaped = (d: BuildingDesign) => !!d.form || (d.stack?.length ?? 0) > 1;
@@ -142,9 +142,15 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
   const lit = landmark || (plain && !chosen) ? undefined : chosen ?? (gone ? w : undefined) ?? style;      // the design whose card is lit
   const change = (patch: Partial<Whole>) => writeWhole(design, { ...cur!, ...patch });
 
-  const stands = (key: string) => !takes || takes.includes(key);
-  const wholes = WHOLES.filter((x) => x.uses.includes(projectUse));
-  const here = wholes.filter((x) => !wholeWhy(x, floors) && stands(x.key));
+  /** what is in a design's way on this lot at this height */
+  const barred = (x: WholeDesign) => {
+    if (!takes || takes.includes(x.key)) return wholeWhy(x, floors);
+    const bar = drew?.as.bars?.[x.key];
+    return bar ? barWhy(bar, [x.floors[0], x.floors[3]]) : wholeWhy(x, floors) ?? "It does not fit this lot";
+  };
+  const wholes = WHOLES.filter((x) => x.uses.includes(projectUse) && x.kind !== "landmark");
+  const here = wholes.filter((x) => !barred(x));
+  const towers = WHOLES.filter((x) => x.uses.includes(projectUse) && x.kind === "landmark");
   const inRange = ([, from, to]: WholeDesign["floors"]) => floors >= from && floors <= to;
   const walls = FACADE_STYLES.filter((f) => !RETIRED[f.key] && facadeAllowed(f.key, projectUse));
   const usual = (f: FacadeStyle) => { const [min, , , max, , , uses] = FIT[f.key]; return floors >= min && floors <= max && uses.includes(projectUse); };
@@ -152,13 +158,16 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
     why: floors > f.maxFloors ? `Up to ${f.maxFloors} floors` : undefined,
     title: [f.era, shapeAdvice(f.key, runs)].filter(Boolean).join(" · "), paint: `${f.variants[0].wall}/${f.variants[0].trim}` });
   const wholeCard = (x: WholeDesign): Card => ({ id: "w:" + x.key, name: x.name, sub: x.blurb, design: inWhole(x), on: lit === x,
-    title: `${x.blurb}. After ${x.after}`, paint: x.paints[(readWhole(inWhole(x))?.finish ?? 1) - 1] });
+    title: [x.blurb, x.after && `After ${x.after}`].filter(Boolean).join(". "), paint: x.paints[(readWhole(inWhole(x))?.finish ?? 1) - 1] });
   const streetName = as?.key ? wholeOf(as.key)?.name : styleOf(wallNow)?.name;
   const streetCard: Card = { id: "street", name: STREETS, sub: plain && !chosen && streetName ? streetName : "What the town would put here", design: inWall(), on: plain && !chosen };
 
   const forms = SIGNATURE_FORMS.filter((f) => year >= f.from || f.key === landmark);
-  const landmarkWhy = (f: (typeof forms)[number]) => floors < f.minFloors ? `From ${f.minFloors} floors`
-    : fits && !fits.includes(f.key) ? ((design.stack?.length ?? 0) > 1 ? "It cannot take your steps on this lot" : "It does not fit this lot") : undefined;
+  const landmarkWhy = (f: (typeof forms)[number]) => {
+    if (!fits) return floors < f.minFloors ? barWhy(["from", f.minFloors], [f.minFloors]) : undefined;
+    const [, , rule, n] = fits.find((x) => x.startsWith(`no:${f.key}:`))?.split(":") ?? [];
+    return rule ? barWhy([rule as Bar[0], +n], [f.minFloors]) : undefined;
+  };
 
   const cards: Card[] = [], others: Card[] = [];
   let part: Part;
@@ -173,6 +182,10 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
       cards.push(streetCard, ...first.map(wholeCard), ...best.map(wallCard).slice(0, Math.max(3, 9 - first.length)));
       if (lit && !cards.some((c) => c.on)) cards.push("shapes" in lit ? wholeCard(lit) : wallCard(lit));
     } else if (group === "landmarks") {
+      for (const x of towers) {
+        const why = barred(x);
+        (why && lit !== x ? others : cards).push({ ...wholeCard(x), why });
+      }
       for (const f of forms) {
         const why = landmarkWhy(f);
         (why && landmark !== f.key ? others : cards).push({ id: "l:" + f.key, name: f.name, sub: f.blurb, title: f.blurb, design: inLandmark(f.key), on: landmark === f.key, why });
@@ -182,7 +195,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
       const order = (f: FacadeStyle) => (preferredFacade(f.key, floors, projectUse, year) ? 0 : 1);
       cards.push(...here.filter(kind).sort((a, b) => +!inRange(a.floors) - +!inRange(b.floors)).map(wholeCard), ...of.filter(usual).sort((a, b) => order(a) - order(b)).map(wallCard));
       others.push(...of.filter((f) => !usual(f)).map(wallCard),
-        ...wholes.filter((x) => kind(x) && !here.includes(x)).map((x) => ({ ...wholeCard(x), why: wholeWhy(x, floors) ? range(x.floors) : "It does not fit this lot" })));
+        ...wholes.filter((x) => kind(x) && !here.includes(x)).map((x) => ({ ...wholeCard(x), why: barred(x) })));
     }
   } else if (step === "shape" && w) {
     w.shapes.forEach((name, i) => cards.push({ id: "s" + i, name, design: change({ shape: (i + 1) as Pick3 }), on: cur!.shape === i + 1, paint: w.paints[cur!.finish - 1] }));
@@ -215,7 +228,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
       cards.push({ id: "r", name: STREETS, sub: "What a building like it has", design: on(""), on: !rooftop && !design.roof && !design.crown },
         { id: "r:none", name: "Bare", sub: "A plain roof", design: on("none"), on: rooftop === "none" });
       for (const r of ROOFS) cards.push({ id: "r:" + r.key, name: r.name, sub: r.blurb, design: on(roofKind(rooftop) === r.key ? rooftop : r.key + 1), on: roofKind(rooftop) === r.key,
-        why: room && !roofFits(r.key, ...room) ? `Needs ${Math.round(r.area * 10.764 / 100) * 100} sf of open roof, ${Math.round(r.side * 3.281)} ft wide` : undefined });
+        why: room && !roofFits(r.key, ...room) ? `Needs ${(Math.round(r.area * 10.764 / 100) * 100).toLocaleString("en-US")} sf of open roof, ${Math.round(r.side * 3.281)} ft wide` : undefined });
       const now = ROOFS.find((r) => r.key === roofKind(rooftop));
       if (now) now.plans.forEach((name, i) => others.push({ id: "p" + i, name, design: on(now.key + (i + 1)), on: roofLook(rooftop) === i + 1 }));
     }
@@ -269,21 +282,25 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
   const roofName = rooftop === "none" ? "Bare" : ROOFS.find((r) => r.key === roofKind(rooftop))?.name;
   const said: Record<Step, string> = {
     design: landmark ? forms.find((f) => f.key === landmark)?.name ?? "A landmark" : lit?.name ?? STREETS,
-    shape: w ? w.shapes[cur!.shape - 1] : landmark && !steps ? "Its own" : formName,
-    street: w ? w.grounds[cur!.ground - 1] : landmark ? "Its own" : BASES.find((b) => b.key === design.base)?.name ?? (shops ? "Shopfronts" : STREETS),
-    wall: w ? w.finishes[cur!.finish - 1] : landmark && !design.facade ? "As designed"
+    shape: w ? w.shapes[cur!.shape - 1] ?? "Its own" : landmark && !steps ? "Its own" : formName,
+    street: w ? w.grounds[cur!.ground - 1] ?? "Its own" : landmark ? "Its own" : BASES.find((b) => b.key === design.base)?.name ?? (shops ? "Shopfronts" : STREETS),
+    wall: w ? w.finishes[Math.min(cur!.finish, w.finishes.length) - 1] : landmark && !design.facade ? "As designed"
       : style?.variants.find((v) => v.key === wallNow)?.name ?? style?.variants[0].name ?? STREETS,
-    top: landmark ? "Its own" : w && as?.key && !as.tray ? "Part of the design" : roofName ?? (design.roof || design.crown ? "Your own top" : STREETS),
+    top: landmark || (w?.kind === "landmark" && as?.key && !as.tray) ? "Its own" : w && as?.key && !as.tray ? "Part of the design" : roofName ?? (design.roof || design.crown ? "Your own top" : STREETS),
   };
-  const badly = chosen && (wholeWhy(chosen, floors) ?? (takes && !takes.includes(chosen.key) ? "This lot does not take it" : undefined));
-  // a landmark has its own street level and top; a design that does not go here has nothing to change until it does, and
-  // a standard product (a flex building, a warehouse) in an older wall comes in one shape with one street front
-  const off = (s: Step) => (landmark ? s === "street" || s === "top" : !!badly ? s !== "design"
+  const badly = chosen && barred(chosen);
+  // a landmark has its own street level (with shops or none) and top; a design that does not go here has nothing to change
+  // until it does, and a standard product (a flex building, a warehouse) in an older wall comes in one shape with one
+  // street front
+  const tower = w?.kind === "landmark";
+  const closed = !!w && !!as?.key && !as.tray;      // (it finishes every roof itself)
+  const off = (s: Step) => (landmark ? s === "top" || (s === "street" && !streetTop) : !!badly ? s !== "design"
+    : tower ? s === "shape" || (s === "street" && !streetTop) || (s === "wall" && w!.finishes.length < 2) || (s === "top" && closed)
     : !!product && !w && (s === "shape" ? !shapeOf : s === "street" && !streetTop));
   const now = off(step) ? "design" : step;
   // (the street's choice, and what fits, are Godot's to say: until the first answer the cards wait for it)
   const waiting = GODOT && (plain && !chosen ? !street : !takes);
-  const about = now === "design" ? (w && chosen ? `${w.blurb}, after ${w.after}.` : landmark ? forms.find((f) => f.key === landmark)?.blurb + "." : undefined) : undefined;
+  const about = now === "design" ? (w && chosen ? `${w.blurb}${w.after ? `, after ${w.after}` : ""}.` : landmark ? forms.find((f) => f.key === landmark)?.blurb + "." : undefined) : undefined;
 
   const grid = (list: Card[], small = false) => (
     <div className={"dp-cards" + (small ? " small" : "") + (part || !tall ? " wide" : "") + (list.length === 3 ? " three" : "")} role="radiogroup" aria-label={STEPS.find(([k]) => k === now)![1]} onPointerLeave={() => peek(null)}>
@@ -316,15 +333,11 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
 
       <div className="dp-bar">
         {now === "design" && !product && <div className="bd-tabs" role="tablist" aria-label="Kind of design">
-          {GROUPS.map(([k, name]) => {
-            const none = k === "landmarks" && !forms.some((f) => !landmarkWhy(f)) && !landmark;
-            return <button key={k} type="button" role="tab" aria-selected={group === k} disabled={none} title={none ? `None stands on this lot at ${floors} floors` : undefined}
-              className={"bd-tab" + (group === k ? " on" : "")} onClick={() => setGroup(k)}>{name}</button>;
-          })}
+          {GROUPS.map(([k, name]) => <button key={k} type="button" role="tab" aria-selected={group === k} className={"bd-tab" + (group === k ? " on" : "")} onClick={() => setGroup(k)}>{name}</button>)}
         </div>}
         {now !== "design" && <span className="dp-about">{now === "shape" ? (w ? "Looks only: each shape costs the same as the plain block." : null)
           : now === "street" && streetTop ? "Shops or not changes the price. The look does not."
-          : now === "top" && w && as?.key && !as.tray ? `${w.name} finishes its own roof.` : "Looks only: the price stays the same."}</span>}
+          : now === "top" && closed ? `${w!.name} finishes its own roof.` : "Looks only: the price stays the same."}</span>}
         <span className="dp-acts">
           {before && <button type="button" className="bd-chip" onClick={() => { const b = before; setBefore(null); put(b); }}>Put mine back</button>}
           {now === "design" && <button type="button" className="bd-chip" title="A design, shape, materials and rooftop that suit this lot" onClick={surprise}>Surprise me</button>}
@@ -332,6 +345,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
       </div>
       {badly && <div className="dp-note">{chosen!.name}: {badly.toLowerCase()}. The street's choice stands here until it fits.</div>}
       {about && !badly && <div className="dp-about">{about}</div>}
+      {now === "design" && !product && group === "landmarks" && !cards.length && <div className="dp-about">No landmark stands on this lot at {floors} {floors === 1 ? "floor" : "floors"}. Each says what it needs.</div>}
       {now === "design" && form && !chosen && !landmark && (group === "landmarks" ? !steps && forms.some((f) => !landmarkWhy(f)) : here.length > 0) &&
         <div className="dp-about">A design with a shape of its own takes the place of your {steps ? "steps" : "form"}, at the plain block's price.</div>}
 

@@ -17,6 +17,13 @@ mod vitals;
 #[cfg(any(windows, test))]
 mod webview_style;
 
+/// THE ENGINE'S MEMORY ON WINDOWS (CPU_USE_REPORT.md section 24). A month asks for four million small pieces and gives
+/// them back, on every core at once; the process heap takes its time over each. This engine's own Rust only: Godot,
+/// the web view and the driver keep theirs.
+#[cfg(windows)]
+#[global_allocator]
+static HEAP: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 struct EngineGd;
 #[gdextension]
 unsafe impl ExtensionLibrary for EngineGd {

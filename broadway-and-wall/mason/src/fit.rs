@@ -85,7 +85,7 @@ fn bounds(r: &[V2]) -> (V2, V2) {
 
 /// The largest rectangle in a ring, square to one of its sides: (area, width along the angle, depth, angle, centre).
 /// It keeps clear of the plots in `taken`.
-fn inscribed(r: &[V2], taken: &[[V2; 4]]) -> Option<(f64, f64, f64, f64, V2)> {
+fn inscribed(r: &[V2], taken: &[[V2; 4]], worth: impl Fn(f64, f64) -> f64) -> Option<(f64, f64, f64, f64, V2)> {
     let mut best: Option<(f64, f64, f64, f64, V2)> = None;
     let mut tried: Vec<f64> = vec![];
     for i in 0..r.len() {
@@ -117,7 +117,7 @@ fn inscribed(r: &[V2], taken: &[[V2; 4]]) -> Option<(f64, f64, f64, f64, V2)> {
                     if hh < v { break }
                     st.pop();
                     s0 = k;
-                    let ar = (hh * (i - k)) as f64 * step * step;
+                    let ar = worth((i - k) as f64 * step, hh as f64 * step);
                     if best.is_none_or(|b| ar > b.0 + 1.0) {
                         let m = [lo[0] + (k + i) as f64 / 2.0 * step, lo[1] + ((j + 1) as f64 - hh as f64 / 2.0) * step];
                         best = Some((ar, (i - k) as f64 * step, hh as f64 * step, a, [c * m[0] - s * m[1], s * m[0] + c * m[1]]));
@@ -130,9 +130,13 @@ fn inscribed(r: &[V2], taken: &[[V2; 4]]) -> Option<(f64, f64, f64, f64, V2)> {
     best
 }
 
+/// How far a corner may be from square, as the cosine of its angle: a building bends with its lot, a signature tower does not.
+const LEAN: f64 = 0.47;
+const UPRIGHT: f64 = 0.14;
+
 /// The corners of a ring that is a plot with four corners already, but for points along its sides; none past 62 to 118 degrees.
 /// Most lots and roofs are: nothing has to be looked for there.
-fn plain(ring: &[V2]) -> Option<[V2; 4]> {
+fn plain(ring: &[V2], lean: f64) -> Option<[V2; 4]> {
     let mut r = ring.to_vec();
     while r.len() > 4 {
         // the point nearest to the line between its neighbours
@@ -142,18 +146,18 @@ fn plain(ring: &[V2]) -> Option<[V2; 4]> {
         r.remove(i);
     }
     let q: [V2; 4] = r.try_into().ok()?;
-    (0..4).all(|i| square(&q, i)).then_some(q)
+    (0..4).all(|i| square(&q, i, lean)).then_some(q)
 }
 /// Is corner `i` of a plot (counter-clockwise) between 62 and 118 degrees, and the side after it no stub?
-fn square(q: &[V2; 4], i: usize) -> bool {
+fn square(q: &[V2; 4], i: usize, lean: f64) -> bool {
     let (a, b, c) = (q[(i + 3) % 4], q[i], q[(i + 1) % 4]);
     let (u, v) = ([a[0] - b[0], a[1] - b[1]], [c[0] - b[0], c[1] - b[1]]);
     let (lu, lv) = (u[0].hypot(u[1]), v[0].hypot(v[1]));
-    lv >= 4.0 && ((u[0] * v[0] + u[1] * v[1]) / (lu * lv).max(1e-9)).abs() <= 0.47 && v[0] * u[1] - v[1] * u[0] > 0.0
+    lv >= 4.0 && ((u[0] * v[0] + u[1] * v[1]) / (lu * lv).max(1e-9)).abs() <= lean && v[0] * u[1] - v[1] * u[0] > 0.0
 }
 
 /// Grows a plot inside a lot to the largest one with four corners: each corner moves on its own.
-fn grow(ring: &[V2], taken: &[[V2; 4]], mut q: [V2; 4]) -> [V2; 4] {
+fn grow(ring: &[V2], taken: &[[V2; 4]], mut q: [V2; 4], lean: f64) -> [V2; 4] {
     let size = |q: &[V2; 4]| area(q);
     // inside with a hand's width to spare, so that a side can lie along the lot's own
     let near = |p: V2| (0..ring.len()).any(|i| {
@@ -164,7 +168,7 @@ fn grow(ring: &[V2], taken: &[[V2; 4]], mut q: [V2; 4]) -> [V2; 4] {
     });
     let ok = |q: &[V2; 4]| {
         for i in 0..4 {
-            if !square(q, i) { return false }
+            if !square(q, i, lean) { return false }
             let (b, c) = (q[i], q[(i + 1) % 4]);
             let v = [c[0] - b[0], c[1] - b[1]];
             let n = (v[0].hypot(v[1]) / 1.6).ceil() as usize;
@@ -231,15 +235,13 @@ pub fn seats(ring: &[V2], fronts: &[Front], inset: f64, most: usize, least: f64)
     let whole = area(&ring);
     let (mut taken, mut out): (Vec<[V2; 4]>, Vec<Seat>) = (vec![], vec![]);
     while out.len() < most {
-        let known = if taken.is_empty() { plain(&ring) } else { None };
+        let known = if taken.is_empty() { plain(&ring, LEAN) } else { None };
         let g = match known {
             Some(q) => q,
             None => {
-                let Some((_, w, d, a, m)) = inscribed(&ring, &taken) else { break };
+                let Some((_, w, d, a, m)) = inscribed(&ring, &taken, |w, d| w * d) else { break };
                 if !taken.is_empty() && w * d < least * whole { break }
-                let (c, s) = (a.cos(), a.sin());
-                let at = |x: f64, y: f64| [m[0] + c * x - s * y, m[1] + s * x + c * y];
-                grow(&ring, &taken, [at(-w / 2.0, -d / 2.0), at(w / 2.0, -d / 2.0), at(w / 2.0, d / 2.0), at(-w / 2.0, d / 2.0)])
+                grow(&ring, &taken, turned(w, d, a, m), LEAN)
             }
         };
         let Some(s) = face(g, fronts, inset, area(&g) / whole) else { break };
@@ -248,6 +250,37 @@ pub fn seats(ring: &[V2], fronts: &[Front], inset: f64, most: usize, least: f64)
         if known.is_some() || taken.iter().map(|q| area(q)).sum::<f64>() > whole * (1.0 - least) { break }
     }
     out
+}
+
+/// A rectangle of w by d metres about m, its first side turned by a.
+fn turned(w: f64, d: f64, a: f64, m: V2) -> [V2; 4] {
+    let (c, s) = (a.cos(), a.sin());
+    [[-w, -d], [w, -d], [w, d], [-w, d]].map(|[x, y]| [m[0] + (c * x - s * y) / 2.0, m[1] + (s * x + c * y) / 2.0])
+}
+
+/// The seat of a signature tower, which stands upright on any lot: its corners are within 8 degrees of square, it is `most`
+/// metres long at the most and `ratio` times as long as it is wide. On a larger lot its front stays on the street, at the
+/// corner where there is one, and the rest is its plaza.
+pub fn tower(ring: &[V2], fronts: &[Front], inset: f64, most: f64, ratio: f64) -> Option<Seat> {
+    let mut ring = ring.to_vec();
+    if ring.len() < 3 { return None }
+    if area(&ring) < 0.0 { ring.reverse() }
+    let cut = |w: f64, d: f64| { let (w, d) = (w.min(most), d.min(most)); (w.min(d * ratio), d.min(w * ratio)) };
+    let g = plain(&ring, UPRIGHT).or_else(|| {
+        let (_, w, d, a, m) = inscribed(&ring, &[], |w, d| { let (w, d) = cut(w, d); w * d })?;
+        Some(grow(&ring, &[], turned(w, d, a, m), UPRIGHT))
+    })?;
+    let mut s = face(g, fronts, inset, area(&g) / area(&ring))?;
+    let (w, d) = cut(s.w, s.d);
+    if w < s.w || d < s.d {
+        let (q, u, v) = (s.quad, w / s.w, d / s.d);
+        let x = if s.street[1] > 4.0 { 1.0 - u } else { (1.0 - u) / 2.0 };
+        let at = |x: f64, y: f64| -> V2 { std::array::from_fn(|k| (q[0][k] * (1.0 - x) + q[1][k] * x) * (1.0 - y) + (q[3][k] * (1.0 - x) + q[2][k] * x) * y) };
+        s.quad = [at(x, 0.0), at(x + u, 0.0), at(x + u, v), at(x, v)];
+        let m = at(x + u / 2.0, v / 2.0);
+        s = Seat { w, d, x: m[0], y: m[1], fill: area(&s.quad) / area(&ring), ..s };
+    }
+    Some(s)
 }
 
 /// What a plot leaves free of its ring, in pieces of `least` m2 and more, each `slim` metres wide or more. The first side
@@ -351,6 +384,16 @@ fn face(g: [V2; 4], fronts: &[Front], inset: f64, fill: f64) -> Option<Seat> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// How far a point stands outside a ring, in metres.
+    fn off(r: &[V2], p: V2) -> f64 {
+        if inside(r, p) { return 0.0 }
+        (0..r.len()).map(|i| {
+            let (a, b) = (r[i], r[(i + 1) % r.len()]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            (p[0] - a[0] - dx * t).hypot(p[1] - a[1] - dy * t)
+        }).fold(f64::MAX, f64::min)
+    }
     #[test]
     fn a_corner_lot_faces_both_streets() {
         // two lots side by side in a block: the left one has street to the south, west and north
@@ -375,6 +418,29 @@ mod tests {
     fn an_odd_lot_holds_a_smaller_block() {
         let s = seat(&[[0.0, 0.0], [30.0, 0.0], [0.0, 30.0]], &[], 0.0).unwrap();
         assert!(s.fill > 0.50 && s.fill < 0.80, "{s:?}");
+    }
+    #[test]
+    fn a_tower_stands_upright_on_the_street() {
+        // on a lot of its own size it fills it
+        let s = tower(&[[0.0, 0.0], [30.0, 0.0], [30.0, 40.0], [0.0, 40.0]], &[], 0.0, 56.0, 2.6).unwrap();
+        assert!(s.fill > 0.99 && (s.w - 30.0).abs() + (s.d - 40.0).abs() < 0.1, "{s:?}");
+        // on a long block it is as long as it can be, at the corner, and its front stays on the street
+        let mut l = Lots::default();
+        l.add("a", &[[0.0, 0.0], [120.0, 0.0], [120.0, 40.0], [0.0, 40.0]]);
+        l.add("b", &[[0.0, 40.0], [120.0, 40.0], [120.0, 80.0], [0.0, 80.0]]);
+        l.add("c", &[[-40.0, 0.0], [0.0, 0.0], [0.0, 40.0], [-40.0, 40.0]]);
+        let s = tower(l.ring("a").unwrap(), &l.fronts("a"), 0.0, 56.0, 2.6).unwrap();
+        assert!(s.w <= 56.01 && s.d <= 56.01, "{s:?}");
+        assert!(s.quad.iter().any(|p| p[0] > 119.9 && p[1] < 0.1), "{s:?}");
+        // on an L it takes the squarer part, and nowhere does it lean
+        let s = tower(&[[0.0, 0.0], [90.0, 0.0], [90.0, 14.0], [30.0, 14.0], [30.0, 32.0], [0.0, 32.0]], &[], 0.0, 56.0, 2.6).unwrap();
+        assert!(s.w.min(s.d) > 28.0, "{s:?}");
+        for lot in [vec![[0.0, 0.0], [24.0, 0.0], [38.0, 30.0], [14.0, 30.0]], vec![[0.0, 0.0], [40.0, 0.0], [20.0, 36.0]], vec![[0.0, 0.0], [46.0, 4.0], [40.0, 34.0], [-6.0, 28.0]]] {
+            let s = tower(&lot, &[], 0.0, 56.0, 2.6).unwrap();
+            assert!((0..4).all(|i| square(&s.quad, i, 0.16)), "it leans: {s:?}");
+            assert!(s.quad.iter().all(|p| off(&lot, *p) < 0.3), "it stands past its lot: {s:?}");
+            assert!(s.fill > 0.4, "{s:?}");
+        }
     }
     #[test]
     fn a_roof_with_wings_is_taken_up_by_them() {

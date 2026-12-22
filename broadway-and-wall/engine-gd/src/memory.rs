@@ -2,11 +2,11 @@
 //! video driver's share of it is as big as the game's own. This splits it, in MB, for the PC benchmark and `--mem`:
 //!   private     what Windows charges the process for (bench.ps1's game_private_mb)
 //!   heap_used / heap_held   allocated by code (Godot, the engine, the driver's own malloc) / held by the heaps for it
-//!   heap_godot / heap_default   of heap_used: Godot's own heap (msvcrt.dll's) / the process's (this engine, system and driver)
+//!   heap_godot / heap_default   of heap_used: Godot's own heap (msvcrt.dll's) / the process's (system and driver)
 //!   shader_copy of heap_godot: the unpacked copy of every shader Godot's Vulkan driver keeps (re-spirv)
 //!   combined    write-combined pages: buffers the driver shares with the card
 //!   big / mid / small   the rest of the private pages, by the size of the allocation (64 MB and up, 1 MB and up, less),
-//!               the heaps' own segments among them
+//!               the heaps' own segments among them, and in `big` this engine's memory (lib.rs HEAP)
 //!   mapped / image      shared and file-backed pages, programs and libraries (not part of private)
 //!   unseen      private less every private page in the address space: what Windows charges for video memory
 //! Reads only; one call walks the address space (some thousand regions), so it is never made during play.

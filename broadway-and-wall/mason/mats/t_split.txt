@@ -1,0 +1,31 @@
+# t_split: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Glass wall harbor 3a4148
+Inner wall exchange 3a4148
+Lobby wall exchange 3a4148
+Line cdc9bd 0.38 0.25
+Steel 92999b 0.4 0.35
+Bronze c08f5c 0.42 0.35
+Lining cfa777 0.5 0.15
+RoofGlass 8fa9b3 0.16 0.2
+RoofShade 6f8994 0.2 0.2
+Stone cfc8ba 0.8 0 block
+Pave b9b1a2 0.85 0
+Dark 33393d 0.5 0.3
+Glow f6d59a 0.45 0 lamp
+Leaf 6b8752 0.9 0 leaf
+Leaf2 90a263 0.9 0 leaf
+# further off: what a part and the gaps in it come to together
+Hedge 6d8450 0.9 0 leaf
+Louvre 9e774d 0.45 0.3
+Garden 747964 0.8 0
+Planter 7e755a 0.8 0
+Riser a89674 0.6 0 lamp
+RoofFar 8a9a9f 0.25 0.2
+LobbyFar 7d6751 0.6 0.1
+Planting 575e40 0.9 0 leaf
+InnerFar 8c6d51 0.45 0.3
+Terrace 94958c 0.8 0 lamp
+FootLow 5f5c53 0.8 0
+FootHigh 635f5a 0.5 0.2
+FootBed 818161 0.8 0

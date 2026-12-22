@@ -46,10 +46,11 @@ Graphics may scale freely: they are pictures, not the game.
 | No month ahead is played twice: each waits in the engine until it is on screen, and a third thread writes the texts | done (report section 21) |
 | Round 8, first part: what every height tried on a lot reads alike is worked out once a lot | done, a land price takes about half the time (report section 22) |
 | Round 8, second part: the firms' turn, the household register, the tape's review, the street's month and the city's growth read on all cores and write in order | done, the part one core plays alone about half as long (report section 23) |
+| The Windows engine's own allocator, and instructions of any PC Godot runs on | done, a month about 15% shorter (report section 24) |
 | What one core still plays alone is a quarter of the month, the largest step 5% of it | next: every firm's loans walked for one firm's, building records copied to be read, the compiler's settings |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
-| Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | needs the owner's approval: changes behaviour |
+| Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | no (owner, 2026-12-22): it changes how games play out |
 
 ## Measured on the owner's PC (9800X3D, RTX 5070 Ti; bench.ps1, 2026-12-17; before PR #1528's fixes)
 

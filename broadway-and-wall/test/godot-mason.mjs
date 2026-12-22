@@ -34,16 +34,23 @@ for (const r of M.ROOFS) for (let look = 1; look <= r.plans.length; look++) {
 }
 // the desk's height limits are the ones the town's designs are drawn to
 const gd = readFileSync(new URL("../prototypes/street-block/godot/mason.gd", import.meta.url), "utf8");
-const fits = Object.fromEntries([...(/const FITS := \{([\s\S]*?)\n\}/.exec(gd)?.[1] ?? "").matchAll(/"([a-z_]+)": \[([^\]]+)\]/g)].map((m) => [m[1], m[2].split(",").map(Number)]));
+const table = (name) => Object.fromEntries([...(new RegExp(`const ${name} := \\{([\\s\\S]*?)\\n\\}`).exec(gd)?.[1] ?? "").matchAll(/"([a-z_]+)": \[([^\]]+)\]/g)].map((m) => [m[1], m[2].split(",").map(Number)]));
+const fits = table("FITS"), towers = table("TOWERS");
+assert.deepEqual(M.WHOLES.map((w) => w.key).sort(), [...Object.keys(fits), ...Object.keys(towers)].sort(), "the desk has every design and signature tower of mason.gd");
 const trades = Object.fromEntries([.../"([a-z_]+)": \[([^\]]+)\]/g[Symbol.matchAll](/const SHOPS := \{([\s\S]*?)\}/.exec(gd)?.[1] ?? "")].map((m) => [m[1], m[2].split(",").map(Number)]));
 assert.ok(trades.steps, "mason.gd SHOPS is read");
 for (const w of M.WHOLES) {
   const { key } = w, [least, from, to, most] = w.floors;
-  assert.deepEqual(fits[key]?.slice(2, 4), [least, most], `${key}: the desk and mason.gd FITS give the same least and most floors`);
+  const tower = w.kind === "landmark";
+  assert.deepEqual(tower ? towers[key]?.slice(3, 5) : fits[key]?.slice(2, 4), [least, most], `${key}: the desk and mason.gd give the same least and most floors`);
   assert.ok(!trades[key] || (trades[key].includes(w.streets[1]) && !trades[key].includes(w.streets[0])), `${key}: the desk and mason.gd SHOPS agree which street levels trade`);
   assert.ok(least <= from && from <= to && to <= most, `${key}: its best heights lie inside its limits`);
   assert.ok(FIT[w.standIn], `${key}: an older wall stands in for it`);
-  for (const three of [w.shapes, w.grounds, w.finishes, w.paints]) assert.equal(new Set(three).size, 3, `${key}: three different choices`);
+  if (tower) {
+    // one shape and one street level of its own, and as many finishes as its materials have
+    const made = readFileSync(new URL(`../mason/mats/${key}.txt`, import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("finish")).length;
+    assert.deepEqual([w.shapes.length, w.grounds.length, w.finishes.length, w.paints.length], [0, 0, made, made], `${key}: its own shape and street level, ${made} finishes`);
+  } else for (const three of [w.shapes, w.grounds, w.finishes, w.paints]) assert.equal(new Set(three).size, 3, `${key}: three different choices`);
   for (const shape of [1, 2, 3]) {
     const pick = { key, shape, ground: 2, finish: 3, roof: shape === 1 ? "" : "garden4" };
     const d = M.writeWhole({ facade: "lincoln", form: "cake", formRetained: 0.8, formSkin: 1.1, signature: "helix" }, pick);
@@ -67,6 +74,8 @@ for (const w of M.WHOLES) {
     n++;
   }
 }
+// a design that has no room says what it needs, in the player's words
+for (const bar of [["from", 32], ["to", 64], ["to", 0], ["width", 18], ["large", 55], ["shape", 0]]) assert.match(M.barWhy(bar), /^[A-Z][^.\u2013\u2014]+$/);
 for (const kit of [undefined, "", "victorian", "mason1:", "mason1:-:1:1:1:", "mason1:-:1:1:1:helipad2", "mason1:castle:1:1:1:", "mason1:mainst:4:1:1:", "mason2:mainst:1:1:1:"])
   assert.equal(M.readWhole({ kit }), null, `${kit} is no design of this game`);
 assert.equal(M.masonItem({ kit: "mason1:-:1:1:1:pool2", signature: "helix" }, 40), undefined, "a landmark keeps its own top");

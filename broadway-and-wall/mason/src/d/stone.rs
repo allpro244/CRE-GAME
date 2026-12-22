@@ -387,12 +387,12 @@ impl S {
         let g = groups(f0, f1, self.n);
         for f in f0 + 1..f1 {
             let zf = f as f64 * FL;
-            if !k.pair.is_empty() && !g.iter().any(|q| q.0 == f) { self.strip(k.pair, p, -gi, -0.16, zf - 0.42, zf + low - 0.04, or(zf > HIGH, "tb", "t")) }
+            if !k.pair.is_empty() && !g.iter().any(|q| q.0 == f) { self.strip(k.pair, p, -gi, -0.16, zf - 0.42, zf + low - 0.04, or(self.tur, or(zf > HIGH, "tb", "t"), up(zf))) }
             else { self.strip(k.sill, p, -gi, 0.0, zf - 0.38, zf + low, or(far && k.pair.is_empty(), "tb", or(k.plain, "b", up(zf)))) }
         }
         self.strip(k.sill, p, -gi, 0.0, z1 - 0.47, z1, "t");
         // (the posts at the ends close the bay against the wall; a turret, eight posts, is seen from the side all round)
-        for (j, i) in posts.iter().enumerate() { self.post(k.post, p[*i], k.pw, -gi, 0.07, z0, z1, or(k.plain && j > 0 && j + 1 < posts.len() && posts.len() != 8, "bktlr", "bkt")) }
+        for (j, i) in posts.iter().enumerate() { self.post(k.post, p[*i], k.pw, -gi, 0.07, z0, z1, if !k.plain || posts.len() == 8 { "bkt" } else if j > 0 && j + 1 < posts.len() { "bktlr" } else { "bt" }) }
     }
     /// thin metal rail along a line of points
     fn rail(&mut self, p: &[P4], z: f64, h: f64, bal: f64) {
@@ -720,8 +720,8 @@ impl S {
             let (hw, pr, ks) = bowsize(r.b, bays);
             self.far_wall(r, "Wall", a, c - hw, z0, z1);
             let p = self.bowp(r, c, hw, pr, ks);
-            self.far_courses(&p, f0, f1, false);
-            self.far_bay(&p, &(0..=ks).collect::<Vec<_>>(), 0.26, "Trim", (z0, z1), f0, f1);
+                        self.far_bay(&p, &(0..=ks).collect::<Vec<_>>(), 0.26, "Trim", (z0, z1), f0, f1);
+            for f in self.lines.clone() { if f > f0 && f < f1 { self.strip("Trim", &p, 0.0, 0.2, f as f64 * FL - 0.5, f as f64 * FL + 0.1, "b") } }
             if self.hh(r.cells[q as usize]) == f1 { let t: Vec<V3> = p.iter().map(|p| off(*p, 0.1, z1)).collect(); self.m.poly("Roof", &t) }
             if f0 == self.bf { let t: Vec<V3> = p.iter().rev().map(|p| off(*p, 0.0, z0)).collect(); self.m.poly("Trim", &t) }
             a = c + hw;
@@ -737,18 +737,29 @@ impl S {
     /// the string courses round something curved
     fn far_courses(&mut self, p: &[P4], f0: i32, f1: i32, last: bool) {
         for f in self.joins.clone() { if f > f0 && f < f1 { self.strip("Trim", p, 0.0, 0.06, f as f64 * FL - 0.38, f as f64 * FL + 0.62, "tb") } }
-        for f in self.lines.clone() { if f > f0 && (f < f1 || (last && f == f1)) { self.strip("Trim", p, 0.0, 0.2, f as f64 * FL - 0.5, f as f64 * FL + 0.1, "tb") } }
+        for f in self.lines.clone() { if f > f0 && (f < f1 || (last && f == f1)) { self.strip("Trim", p, 0.0, 0.2, f as f64 * FL - 0.5, f as f64 * FL + 0.1, "b") } }
     }
-    /// something curved from far off: its average colour with the posts on it, and on a low house the floors
+    /// something curved from far off: its average colour between its posts, and on a low house the floors
     fn far_bay(&mut self, p: &[P4], posts: &[usize], w: f64, m: &str, z: (f64, f64), f0: i32, f1: i32) {
-        self.strip(or(self.n <= LOW, "FarLight", "FarBow"), p, 0.0, 0.0, z.0, z.1, "tb");
-        for i in posts { self.post(m, p[*i], w, 0.0, 0.05, z.0, z.1, "bktlr") }
-        if self.n <= LOW { for f in f0 + 1..f1 { let f = f as f64 * FL; self.strip("Bay", p, 0.0, 0.03, f - 0.42, f + 0.58, "tb") } }
+        let bow = m == "Trim";
+        if self.n > LOW {
+            // side by side in one plane: the posts, folded round the corners of the curve, and between them glass and sills in one colour
+            for i in 0..p.len() - 1 {
+                let (a, b) = (p[i], p[i + 1]);
+                let t = w / 2.0 / (b[0] - a[0]).hypot(b[1] - a[1]);
+                let q = |t: f64| -> P4 { std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t) };
+                let (u, v) = (or(posts.contains(&i), t, 0.0), or(posts.contains(&(i + 1)), 1.0 - t, 1.0));
+                for (n, x, y) in [(m, 0.0, u), (or(bow, "FarSill", "FarWin"), u, v), (m, v, 1.0)] { if y > x { self.strip(n, &[q(x), q(y)], 0.0, 0.0, z.0, z.1, "tb") } }
+            }
+            return;
+        }
+        self.strip(or(p.len() > 4 && bow, "FarPane", "FarLight"), p, 0.0, 0.0, z.0, z.1, "tb");
+        for f in f0 + 1..f1 { let f = f as f64 * FL; self.strip("Bay", p, 0.0, 0.03, f - 0.42, f + 0.58, "tb") }
     }
     /// stone and window strips side by side, a pair a bay
     fn far_wall(&mut self, r: &Run, m: &str, a: f64, b: f64, z0: f64, z1: f64) {
-        // (a tower's longer window groups show more glass)
-        let (mut u, w) = (a, or(self.n < 38, 1.0, 1.09));
+        // (a tower's longer window groups show more glass, narrow bays less)
+        let (mut u, w) = (a, or(self.n < 38 || self.nx.min(self.ny) < 4, 1.0, 1.09) * or(m == "Wall", cl((r.b - 1.55) / 2.0, 0.5, 1.0), 1.0));
         for q in 0..r.k {
             let c = (q as f64 + 0.5) * r.b;
             if c < a || c > b { continue }
@@ -1195,7 +1206,10 @@ impl S {
                     let (a, b, c) = (q as f64 * r.b, (q + 1) as f64 * r.b, self.foot(&r, q));
                     if matches!(c, 'S' | 's') { self.awning(&r, a + 0.5, b - 0.5, 2.72, self.front + 0.05, or((q / 2) % 2 == 0, "Accent", "Canvas"), 0.82, 0.02) }
                     if c == 'W' && st && self.gr == 1 { self.band(&r, "Green", 0.16, 0.72, 0.0, 0.88, "b", Some(a + 0.6), Some(b - 0.6)) }
-                    if c == 'E' { self.f(&r, "Lobby", a + 0.9, b - 0.9, 0.03, 0.0, 5.6) }
+                    if c == 'E' {
+                        self.f(&r, "Lobby", a + 0.9, b - 0.9, 0.03, 0.0, 5.6);
+                        if r.side == 'S' && q == self.mid().0 { let (c, w) = ((q + self.mid().1 + 1) as f64 * r.b / 2.0, 2.1f64.min(r.b * 0.7 + 0.4)); self.bar(&r, "Bronze", c - w, c + w, 0.0, or(self.gr != 3, self.front + 0.45, 2.3), 3.55, 3.85, "k") }
+                    }
                 }
                 continue;
             }

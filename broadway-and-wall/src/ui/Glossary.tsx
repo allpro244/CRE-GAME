@@ -33,6 +33,9 @@ const TERMS: Record<string, { def: string; primerHint?: string }> = {
   "going-in cap": {
     def: "In-place NOI ÷ purchase price — the yield you buy at before lease-up or growth.",
   },
+  "1031 exchange": {
+    def: "A tax rule: sell a property, buy another within 6 months, and the tax on the gain waits until you sell that one. The new purchase must cost at least what you sold for; buy less and part of the tax is due.",
+  },
   "negative leverage": {
     def: "When the loan coupon exceeds the cap rate you buy at — debt compresses equity returns.",
   },

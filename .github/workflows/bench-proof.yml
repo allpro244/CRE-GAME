@@ -130,6 +130,10 @@ jobs:
     needs: package
     runs-on: windows-latest
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        town: [giant, city]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -139,15 +143,18 @@ jobs:
         shell: powershell
         run: |
           $g = "$env:RUNNER_TEMP\game"; Expand-Archive dl\GodotPanelsTest-windows.zip $g
+          # (the smallest town, as this machine draws in software; the launcher is otherwise the one in the download)
+          if ("${{ matrix.town }}" -eq "city") { (Get-Content "$g\support\bench.ps1" -Raw).Replace("size=giant", "size=city").Replace("dev=metropolis", "dev=village") | Set-Content "$g\support\bench.ps1" }
           $out = "$env:RUNNER_TEMP\window.txt"
+          $t0 = Get-Date
           $p = Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -PassThru
           $null = $p.Handle; $p.WaitForExit()
-          Get-Content $out
+          "took $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1)) min"; Get-Content $out
           Get-ChildItem $g\bench-*\ | Format-Table Name, Length | Out-String
           Get-Content $g\bench-*\launcher.log, $g\bench-*\launcher.json, $g\bench-*\pc.json
           Get-ChildItem $g\bench-*\*.log, $g\bench-*\*.err | ForEach-Object { "== $($_.Name)"; Get-Content $_ -Tail 40 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: packaged-game
+          name: packaged-game-${{ matrix.town }}
           path: ${{ runner.temp }}/game/bench-*.zip

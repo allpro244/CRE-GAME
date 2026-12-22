@@ -206,6 +206,8 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   const rooftop = readWhole(design)?.roof ?? "";
   const roofNow = ROOFS.find((r) => r.key === roofKind(rooftop));
   const pickRooftop = (roof: string) => onDesign(roof ? writeWhole(design, { key: "", shape: 1, ground: 1, finish: 1, roof }) : withoutWhole(design));
+  const roofShort = (r: (typeof ROOFS)[number]) => runs && !roofFits(r.key, runs.roof.side, runs.roof.area)
+    ? `Needs a roof of ${Math.round(r.area * 10.764 / 100) * 100} sf, at least ${Math.round(r.side * 3.281)} ft wide` : undefined;
   // a roof or a crown takes the rooftop's place
   const pickTop = (patch: Partial<BuildingDesign>) => setDesign({ ...patch, ...(rooftop && { kit: undefined }) });
   // a new facade drops the kit and its parts, which belong to the old one; the rooftop stays
@@ -292,7 +294,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   // (a saved design's retired landmark shows as the one it now stands as, listed whatever its year)
   const sigNow = design.signature && standsAs(design.signature);
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from || f.key === sigNow);
-  const runs = useMemo(() => (showCatalogue && (!part || part === "facade")) || part === "sky"
+  const runs = useMemo(() => (showCatalogue && (!part || part === "facade")) || show("sky")
     ? facadeRuns(lotsNow(), bbl, cov, floors, cls, year, design) : undefined,
     [showCatalogue, part, bbl, cov, floors, cls, year, design]);
   const recommended = styles.filter(f => preferredFacade(f.key, floors, projectUse, year)
@@ -444,11 +446,11 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
           </div>)}
           <div className="bd-sub">These follow the {styleOf(roofFront)?.name ?? "upper"} facade.</div>
         </Sec>}
-        {show("sky") && !streetLandmark && <Sec title="Rooftop" note={roofNow?.blurb ?? "What a building like this usually has"}>
+        {show("sky") && !streetLandmark && <Sec title="Rooftop" note={roofNow ? roofShort(roofNow) ?? roofNow.blurb : "What a building like this usually has"}>
           <div className="bd-opts">
             <Chip on={!rooftop} onClick={() => pickRooftop("")}>{STREETS}</Chip>
             {ROOFS.map((r) => {
-              const why = runs && !roofFits(r.key, runs.roof.side, runs.roof.area) ? `Needs a roof of ${Math.round(r.area * 10.764 / 100) * 100} sf, at least ${Math.round(r.side * 3.281)} ft wide` : undefined;
+              const why = roofShort(r);
               return <Chip key={r.key} on={roofKind(rooftop) === r.key} disabled={!!why} title={why ? `${r.blurb} · ${why}` : r.blurb} onClick={() => pickRooftop(r.key + 1)}>{r.name}</Chip>;
             })}
           </div>

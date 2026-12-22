@@ -27,6 +27,7 @@ var _lock := Mutex.new()
 var _tasks := {}              # task id -> true
 var _since := 1.0
 var _lens := 1.0
+var _gen := 0                 # every drawing order has a number of its own, so an old one is never taken for the new
 var triangles := [0, 0, 0]    # drawn so far, by level (tests)
 
 
@@ -57,8 +58,9 @@ func on() -> bool:
 # a building the game puts up later, so nothing changes its looks because it was bought, renovated or drawn again.
 var designs := {}             # the designs the library has -> true
 var of := {}                  # bbl -> the building that stands there (a dictionary for BwMason.draw)
-var roofs := {}               # bbl -> [its rooftops, the same way]
+var roofs := {}               # bbl -> [the rooftops of the town's own building, the same way]
 var mine := {}                # bbl -> the building on a lot the game changed (built)
+var roofs_now := {}           # bbl -> [its rooftops], on a lot the game changed (crown)
 
 # What a design can stand on: least width and depth, most width and depth, most floors (metres)
 const FITS := {
@@ -164,6 +166,8 @@ func lots(rings: Dictionary) -> void:
 	designs.clear()
 	of.clear()
 	roofs.clear()
+	mine.clear()
+	roofs_now.clear()
 	if lib == null: return
 	for k in lib.designs(): designs[k] = true
 	var ids := PackedStringArray()
@@ -199,9 +203,21 @@ func stands(bbl: String) -> Dictionary:
 	return mine.get(bbl, {}) if float(world.dyn[bbl].get("h", 0.0)) > 0.0 else {}
 
 
-# Has the lot a rooftop of the library's?
+# The rooftops of the library's on a lot now, where the old walls stand under them.
+func tops(bbl: String) -> Array:
+	return roofs_now.get(bbl, []) if world.dyn.has(bbl) else roofs.get(bbl, [])
+
+
 func topped(bbl: String) -> bool:
-	return roofs.has(bbl) or not stands(bbl).is_empty()
+	return not tops(bbl).is_empty() or not stands(bbl).is_empty()
+
+
+# A number that changes when a changed lot gets, moves or loses its rooftop (shell.gd _blocks_stand).
+func tops_now() -> int:
+	var n := 0
+	for bbl in roofs_now:
+		for r in roofs_now[bbl]: n += hash([bbl, r.z])
+	return n
 
 
 # a point of a design (its own metres from its middle) in the town, bent as mason/src/out.rs Place::stand bends it
@@ -237,7 +253,7 @@ func top(bbl: String, ring: PackedVector2Array, z: float, cls: String, year: int
 
 
 func has_top(bbl: String, z: float) -> bool:
-	for r in roofs.get(bbl, []):
+	for r in tops(bbl):
 		if absf(float(r.z) - z) < 0.1: return true
 	return false
 
@@ -252,7 +268,8 @@ func stock(b: Dictionary, whole: Array, plates) -> bool:
 			if plates is Array: plates.append([_ring(of[bbl]), float(of[bbl].h)])
 		return true
 	for r in roofs.get(bbl, []):
-		if absf(float(r.z) - float(b.height)) < 6.0 and not whole.has(r) and int(b.roof) == 1: whole.append(r)
+		var off := absf(float(r.z) - float(b.height))
+		if (off < 0.1 or (off < 6.0 and int(b.roof) == 1)) and not whole.has(r): whole.append(r)      # (a set-back top may lie lower)
 	return false
 
 
@@ -262,7 +279,7 @@ func stock(b: Dictionary, whole: Array, plates) -> bool:
 func built(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 	var bbl := str(it.bbl)
 	mine.erase(bbl)
-	roofs.erase(bbl)
+	roofs_now.erase(bbl)
 	if lib == null: return {}
 	var own: Dictionary = it.mason if it.get("mason") is Dictionary else {}
 	var floors := int(it.get("floors", 1))
@@ -289,8 +306,10 @@ static func _reworked(d) -> bool:
 
 
 # The rooftop of such a lot where the old walls stand, on its highest flat roof: the player's pick (`it.mason.roof`), or
-# what a building of the town like it has. Before the walls are drawn: their roof leaves room for it (has_top).
+# what a building of the town like it has. Before the walls are drawn: their roof leaves room for it (has_top). Nothing on
+# a lot that was cleared.
 func crown(it: Dictionary, ring: PackedVector2Array, z: float, any: bool) -> Array:
+	if lib == null or z < 2.0: return []
 	var bbl := str(it.bbl)
 	var own: Dictionary = it.mason if it.get("mason") is Dictionary else {}
 	var recipe := _picked(str(own.get("roof", "")), bbl)
@@ -301,7 +320,7 @@ func crown(it: Dictionary, ring: PackedVector2Array, z: float, any: bool) -> Arr
 	if recipe == "" and any: recipe = rooftop(cls, year, floors, area, bbl, world._centroid(ring))
 	if recipe in ["", "none"]: return []
 	var r := dress(bbl, ring, z, recipe, numbered(_ordinary(cls, year, floors, area), bbl))
-	if not r.is_empty(): roofs[bbl] = r
+	if not r.is_empty(): roofs_now[bbl] = r
 	return r
 
 
@@ -356,6 +375,25 @@ func plan(vols: Dictionary) -> void:
 		of[bbl] = b
 
 
+# The lower roofs of a stepped building: the open part beside what stands on them, once it is large enough to use.
+func decks(vols: Dictionary) -> void:
+	if lib == null: return
+	for bbl in vols:
+		if vols[bbl].size() < 2 or of.has(bbl): continue
+		for v in vols[bbl]:
+			if int(v.roof) == 1: continue
+			var open := [v.r2]
+			for u in vols[bbl]:
+				if is_same(u, v) or float(u.height) < float(v.height) + 1.0 or float(u.base) > float(v.height) + 0.6: continue
+				var left := []
+				for p in open: left.append_array(Geometry2D.clip_polygons(p, u.r2))
+				open = left
+			# (a tower in the middle of its base leaves a ring, which has no room for much)
+			if open.is_empty() or open.any(func(p): return Geometry2D.is_polygon_clockwise(p)): continue
+			open.sort_custom(func(a, c): return world._area(a) > world._area(c))
+			if world._area(open[0]) > 120.0: top(bbl, open[0], float(v.height), str(v.cls), int(v.year), int(v.floors))
+
+
 # The buildings of a block: dictionaries for BwMason.draw. An empty list clears it.
 func place(key: String, list: Array) -> void:
 	if list.is_empty():
@@ -371,7 +409,8 @@ func place(key: String, list: Array) -> void:
 		b = {"node": node, "gen": 0, "m": [null, null, null], "fine": null, "mirror": null, "busy": [-1, -1, -1], "old": [false, false, false]}
 		blocks[key] = b
 	b.list = list
-	b.gen += 1
+	_gen += 1
+	b.gen = _gen
 	b.old = [true, true, true]
 	var box := AABB()
 	for i in list.size():
@@ -381,7 +420,9 @@ func place(key: String, list: Array) -> void:
 		box = one if i == 0 else box.merge(one)
 	b.box = box
 	b.mid = box.get_center()
-	_ask(key, FAR)
+	# (what the camera is close to is drawn again at once, and what stands is seen until then)
+	for l in [FAR, MIDDLE, NEAR]:
+		if l == FAR or b.m[l] != null: _ask(key, l)
 
 
 func _ask(key: String, level: int) -> void:
@@ -448,9 +489,9 @@ func _stand(most: int) -> void:
 			b.mirror.layers = Layers.REFLECTION_ONLY
 			b.mirror.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			b.mirror.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			# the levels drawn from the old list go with it
+			# a finer level of the old list that nobody is drawing again goes with it
 			for l in [NEAR, MIDDLE]:
-				if b.old[l] and b.m[l] != null: _drop(b, l)
+				if b.old[l] and b.m[l] != null and b.busy[l] != b.gen: _drop(b, l)
 		_range(b)
 
 

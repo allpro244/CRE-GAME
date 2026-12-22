@@ -7,6 +7,7 @@ render_mode cull_disabled;
 
 uniform vec4 leaf : source_color = vec4(0.27, 0.42, 0.16, 1.0);
 uniform float cells = 7.0;
+uniform bool every_leaf = false;   // work out the leaves and twigs that cannot show too, as before (the benchmark's switch)
 
 global uniform float city_season;   // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
 
@@ -55,10 +56,16 @@ void fragment() {
 	vec2 id = floor(g);
 	float best = 0.0;
 	float shade = 0.0;
-	if (cluster < 1.0) {
+	float fringe = h1(id*1.3);
+	float keep = step(rim,1.0-0.15*fringe);
+	// Outside the rim no leaf is kept, so none is looked for (but its shade still colours a clump, or a twig as leaves fall).
+	if (cluster < 1.0 && (keep > 0.0 || cluster > 0.0 || fall > 0.0 || every_leaf)) {
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dy = -1; dy <= 1; dy++) {
 				vec2 c = id + vec2(float(dx), float(dy));
+				// a leaf lies within 0.4 of its cell's middle and reaches 0.69 from its own: further than both, it cannot be here
+				vec2 away = abs(g - c - 0.5);
+				if (max(away.x, away.y) > 1.095 && !every_leaf) { continue; }
 				float r = h1(c);
 				vec2 o = c + 0.5 + (vec2(h1(c + 3.7), h1(c + 9.1)) - 0.5) * 0.8;
 				float a = r * 6.2832;
@@ -73,8 +80,6 @@ void fragment() {
 		}
 	}
 	float core = 1.0 - smoothstep(0.46,0.92,rim);
-	float fringe = h1(id*1.3);
-	float keep = step(rim,1.0-0.15*fringe);
 	float leaves = best*keep*step(fall*1.05,shade);
 	// The edge varies per clump. Keep the gaps between branches open,
 	// and drop clusters progressively instead of scattering black dots.
@@ -96,16 +101,19 @@ void fragment() {
 	float ang = atan(d.y, d.x) / 6.2832 + 0.5;
 	float r = length(d) * 2.0;
 	float spokes = 7.0;
-	float wob = (h1(floor(vec2(ang * spokes, r * 3.0)) + 1.7) - 0.5) * 0.25 * r;
-	float a1 = fract(ang * spokes + wob);
-	// the card's twigs only where they are wider than a pixel or so: smaller, the alpha cut
-	// broke them into black specks; far off the crown is its modelled limbs and branches
 	float px = fwidth(ang * spokes);
-	float twig = 1.0 - smoothstep(0.0, 0.055 * (1.2 - r), min(a1, 1.0 - a1));
-	float a2 = fract(ang * spokes * 2.0 + 0.5 + wob * 1.7);
-	twig = max(twig, (1.0 - smoothstep(0.0, 0.038 * (1.1 - r), min(a2, 1.0 - a2))) * step(0.45, r));
-	twig *= 1.0 - smoothstep(0.03, 0.06, px);
-	twig *= step(r, 0.92) * step(0.08, r);
+	float twig = 0.0;
+	if (fall > 0.0 || every_leaf) {   // (in leaf they are not drawn at all)
+		float wob = (h1(floor(vec2(ang * spokes, r * 3.0)) + 1.7) - 0.5) * 0.25 * r;
+		float a1 = fract(ang * spokes + wob);
+		// the card's twigs only where they are wider than a pixel or so: smaller, the alpha cut
+		// broke them into black specks; far off the crown is its modelled limbs and branches
+		twig = 1.0 - smoothstep(0.0, 0.055 * (1.2 - r), min(a1, 1.0 - a1));
+		float a2 = fract(ang * spokes * 2.0 + 0.5 + wob * 1.7);
+		twig = max(twig, (1.0 - smoothstep(0.0, 0.038 * (1.1 - r), min(a2, 1.0 - a2))) * step(0.45, r));
+		twig *= 1.0 - smoothstep(0.03, 0.06, px);
+		twig *= step(r, 0.92) * step(0.08, r);
+	}
 
 	ALPHA = max(leafa, twig * fall);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

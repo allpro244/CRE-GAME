@@ -1542,12 +1542,14 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 
 func set_finish_quality(quality: String, winter: bool) -> void:
 	if quality==finish_quality and winter==finish_winter: return
+	var season_only := quality==finish_quality
 	finish_quality=quality
 	finish_winter=winter
-	mason.requality()
+	if not season_only: mason.requality()
 	for chunk in chunks.values():
 		for node in chunk.get_children():
-			if node.has_meta("italianate"): _finish_range(node)
+			# (winter is nothing to any part but the gardens': going through all of them took ~30 ms, twice a year)
+			if node.has_meta("italianate") and (not season_only or node.get_meta("italianate").begins_with("Garden")): _finish_range(node)
 
 # The wall shader also draws the filtered 80 mm cap. Retire the projecting
 # profile per module as it approaches one pixel, including on tall batches.
@@ -3129,8 +3131,7 @@ func set_finishes(items: Array) -> void:
 	finishes=next
 	for bbl in changed:
 		_finish_changed(bbl)
-		if streets!=null and streets.has_method("dress_lot") and lot_ring.has(bbl) and not dyn.get(bbl,{}).get("cons",false):
-			streets.dress_lot(bbl)
+		if streets!=null and streets.has_method("dress_soon"): streets.dress_soon(bbl)
 
 
 func _entry_finish(mb: MB, mid: Vector2, t: Vector2, head: float, finish: Dictionary, trim: Color, year: int) -> void:
@@ -4657,6 +4658,11 @@ signal cells_stand                   # the queued cells are all built
 var whole := []
 
 
+func _init() -> void:
+	mason.world = self
+	add_child(mason)
+
+
 # A job site is a piece of its own, not part of its cell. Every one of them moves on a little each month: some 80
 # sites had 55 of the Great City's cells rebuilt a month, each with twenty buildings nothing had happened to.
 const SITE := "site:"
@@ -4750,6 +4756,8 @@ func _cell_volume(mb: MB, b: Dictionary) -> void:
 	var cp := {} if crowned else _crown_plan(b, fam)
 	if crowned and profile.part in ["ServiceSpine","OffsetPlant","AvenueLantern"]:
 		cp=_office_terrace(b,fam,profile)
+	# the plant screen would stand in the middle of a rooftop that has its own plant
+	if not cp.is_empty() and not cp["screen"].is_empty() and mason.has_top(bbl, float(cp["screen"][1])): cp["screen"] = []
 	var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
 	var b0 := float(b["base"])
 	var ar := _arcade_plan(b, fam)
@@ -4879,6 +4887,7 @@ func _build_buildings() -> void:
 		elif float(b["base"]) < float(by_lot[lot][0]["base"]): by_lot[lot].push_front(b)
 		else: by_lot[lot].append(b)
 	mason.plan(by_lot)
+	mason.decks(by_lot)
 	for b in P["buildings"]:
 		var r: PackedVector2Array = b["r2"]
 		var key: String = cell_of_bbl.get(str(b["bbl"]), _cell_key(_centroid(r)))
@@ -5921,6 +5930,10 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var cp := _crown_plan(b, fam)
 	if not cp.is_empty():
 		if not cp["mansard"].is_empty():
+			# (the flat deck inside its slopes)
+			var m: Array = cp["mansard"]
+			var deck := Geometry2D.offset_polygon(m[0], -float(m[3]))
+			if not deck.is_empty(): mason.top(bbl, _ccw(deck[0]), float(m[1]) + float(m[2]), str(b["cls"]), year, floors)
 			return
 		if cp.has("deck_ring"):
 			_deck_dress(ring,cp.cut,bbl,-1,[cp.tiers[0][0]],true)
@@ -6354,7 +6367,14 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		var crown := str(d.get("crown", ""))
 		# a flat roof nobody shaped gets a rooftop people use, or the one the player picked
 		var plain: bool = crown=="" and roof=="" and not fam.begins_with("beaux") and not (floors>=20 and fam.get_slice("#",0) in TOWERS) and not (floors>=9 and fam.get_slice("#",0) in POSTWAR)
-		var rooftop: Array = [] if pitched else mason.crown(it, _cornered(top_ring,corner), float(spans[highest][2]), plain)
+		var open := _cornered(top_ring,corner)
+		if corner == "tower":
+			# (beside the tower that rises a storey over the roof)
+			var square := _corner_square(open)
+			var left := Geometry2D.clip_polygons(open, square) if not square.is_empty() else []
+			left.sort_custom(func(a, c): return absf(_area(a)) > absf(_area(c)))
+			if not left.is_empty(): open = _ccw(left[0])
+		var rooftop: Array = [] if pitched else mason.crown(it, open, float(spans[highest][2]), plain)
 		whole.append_array(rooftop)
 		for k in spans.size():
 			var tr: PackedVector2Array = _cornered(spans[k][0], corner)
@@ -6446,6 +6466,11 @@ func _cornered(ring: PackedVector2Array, corner: String) -> PackedVector2Array:
 # A CORNER TOWER: a square volume standing proud of both fronts at the most right-angled street
 # corner, rising a storey and a half over the roof
 func _corner_tower(mb: MB, ring: PackedVector2Array, base: float, top: float, fh: float, fam: String, tint: Color, year: int, bbl: String, office: bool) -> void:
+	var sq := _corner_square(ring)
+	if not sq.is_empty(): _volume(mb, sq, base, top + fh, fam, tint, false, false, true, G_NONE, year, bbl, -1, true, false, false, office)
+
+
+func _corner_square(ring: PackedVector2Array) -> PackedVector2Array:
 	var r := _ccw(ring)
 	var N := r.size()
 	var best := -1
@@ -6456,13 +6481,12 @@ func _corner_tower(mb: MB, ring: PackedVector2Array, base: float, top: float, fh
 		if d < bs and r[i].distance_to(r[(i + 1) % N]) > 6.0 and r[i].distance_to(r[(i - 1 + N) % N]) > 6.0:
 			bs = d; best = i
 	if best < 0:
-		return
+		return PackedVector2Array()
 	var b := r[best]
 	var u := (r[(best - 1 + N) % N] - b).normalized(); var v := (r[(best + 1) % N] - b).normalized()
 	var s: float = clampf(sqrt(_area(r)) * 0.22, 4.0, 8.0)
 	var o := -(u + v).normalized() * 0.6   # proud of both fronts
-	var sq := PackedVector2Array([b + o, b + o + v * s, b + o + v * s + u * s, b + o + u * s])
-	_volume(mb, _ccw(sq), base, top + fh, fam, tint, false, false, true, G_NONE, year, bbl, -1, true, false, false, office)
+	return _ccw(PackedVector2Array([b + o, b + o + v * s, b + o + v * s + u * s, b + o + u * s]))
 
 
 # Factory north lights. Divide the long edge evenly to avoid a thin
@@ -6852,6 +6876,35 @@ const MAST_M := 3.0
 const SITE_KIT := ["site_digger", "site_trailer", "site_dumpster"]
 
 
+# the cranes, trucks, site kit and site materials: with the town, or the first job drawn stops a frame for 30 to 40 ms
+func _load_sites() -> void:
+	if curb_cells.is_empty():
+		for line in P["lines"].get("curb", []):
+			for i in line.size() - 1:
+				var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
+				var key := Vector2i(floori((a.x + b.x) * 0.5 / 40.0), floori((a.y + b.y) * 0.5 / 40.0))
+				if not curb_cells.has(key):
+					curb_cells[key] = []
+				curb_cells[key].append([a, b])
+	if not crane_parts.is_empty():
+		return
+	crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
+	var cm := StandardMaterial3D.new()
+	cm.vertex_color_use_as_albedo = true
+	cm.roughness = 0.55
+	cm.metallic = 0.25
+	crane_parts["mat"] = cm
+	crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
+	crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
+	for k in SITE_KIT:   # the buildings step's site kit (blender/site_kit.py), vertex-coloured like the cranes
+		crane_parts[k] = _load_prop("res://kit/%s.glb" % k)
+	_load_finish_meshes()
+	for key in ["scaffold", "slab", "column", "form", "dirt", "pit", "shed", "steel", "deck"]:
+		_site_mat(key)
+	for i in 6:
+		_site_mat("hoard%d" % i)
+
+
 func _site_mat(key: String) -> Material:
 	if site_mats.has(key):
 		return site_mats[key]
@@ -7137,14 +7190,7 @@ func _site_trucks(bbl: String, lot: PackedVector2Array, prog: float, stopped: bo
 	if stopped or prog >= 0.97:
 		_site_extras(bbl, lot, prog, stopped)
 		return
-	if curb_cells.is_empty():
-		for line in P["lines"].get("curb", []):
-			for i in line.size() - 1:
-				var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
-				var key := Vector2i(floori((a.x + b.x) * 0.5 / 40.0), floori((a.y + b.y) * 0.5 / 40.0))
-				if not curb_cells.has(key):
-					curb_cells[key] = []
-				curb_cells[key].append([a, b])
+	_load_sites()
 	# the lot edge closest to a kerb, and the kerb point in front of its middle
 	var best := INF
 	var at := Vector2.ZERO; var along := Vector2.RIGHT; var out := Vector2.UP
@@ -7243,17 +7289,7 @@ func _cranes_refresh() -> void:
 		var it = dyn.get(bbl)
 		if it == null or not bool(it.get("cons", false)):
 			site_parked.erase(bbl)
-	if crane_parts.is_empty():
-		crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
-		var cm := StandardMaterial3D.new()
-		cm.vertex_color_use_as_albedo = true
-		cm.roughness = 0.55
-		cm.metallic = 0.25
-		crane_parts["mat"] = cm
-		crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
-		crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
-		for k in SITE_KIT:   # the buildings step's site kit (blender/site_kit.py), vertex-coloured like the cranes
-			crane_parts[k] = _load_prop("res://kit/%s.glb" % k)
+	_load_sites()
 	var xs := {"mast": [], "top": [], "car_mixer": [], "car_truck": [], "site_digger": [], "site_trailer": [], "site_dumpster": []}
 	for bbl in site_parked:
 		for pr in site_parked[bbl]:
@@ -7769,7 +7805,6 @@ func build(payload: Dictionary) -> void:
 	P = payload
 	_make_materials()
 	mason.begin(self)
-	add_child(mason)
 	ph["materials"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	_build_ground()
 	ph["ground"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
@@ -7783,6 +7818,7 @@ func build(payload: Dictionary) -> void:
 		lmn.build(self, P["landmarks"])
 	ph["landmarks"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	_build_props()
+	_load_sites()
 	ph["props"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	mason.settle()
 	ph["whole"] = Time.get_ticks_msec() - tp

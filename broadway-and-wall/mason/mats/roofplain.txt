@@ -9,8 +9,9 @@ TarP 34322f .8 0
 TarQ 8a8b87 .6 0
 TarW 625d56 .95 0 gravel
 TarE 7e7f7b .6 0
-TarM 534f4b .95 0 gravel
-TarF 514d49 .95 0 gravel
+TarM 524e4a .95 0 gravel
+TarF 504c49 .95 0 gravel
+TarD 4f4b47 .95 0 gravel
 Sil0 94958f .6 0
 Sil1 9d9e98 .6 0
 Sil2 898a85 .6 0
@@ -19,8 +20,9 @@ SilP 53504d .95 0 gravel
 SilQ abaca6 .6 0
 SilW 858279 .8 0
 SilE 5a5753 .95 0 gravel
-SilM 92938d .6 0
-SilF 8f908a .6 0
+SilM 91928c .6 0
+SilF 8e8f89 .6 0
+SilD 8c8d87 .6 0
 Bro0 85755f .95 0 gravel
 Bro1 8b7b65 .95 0 gravel
 Bro2 7e6f5a .95 0 gravel
@@ -29,8 +31,9 @@ BroP 5a5148 .95 0 gravel
 BroQ a09079 .95 0 gravel
 BroW 776855 .95 0 gravel
 BroE 5f5b55 .8 0
-BroM 85755f .95 0 gravel
-BroF 82735d .95 0 gravel
+BroM 84745f .95 0 gravel
+BroF 82725d .95 0 gravel
+BroD 7f705b .95 0 gravel
 Pal0 a0978a .95 0 gravel
 Pal1 a69d8f .95 0 gravel
 Pal2 999083 .95 0 gravel
@@ -39,8 +42,9 @@ PalP 7a7267 .95 0 gravel
 PalQ b3aa9c .95 0 gravel
 PalW 8f8679 .95 0 gravel
 PalE 77736c .8 0
-PalM a0978a .95 0 gravel
-PalF 9d9487 .95 0 gravel
+PalM 9f9689 .95 0 gravel
+PalF 9c9386 .95 0 gravel
+PalD 999084 .95 0 gravel
 Sla0 767878 .95 0 gravel
 Sla1 7c7e7e .95 0 gravel
 Sla2 707272 .95 0 gravel
@@ -49,8 +53,9 @@ SlaP 565655 .95 0 gravel
 SlaQ 8f8f8c .95 0 gravel
 SlaW 6b6c6b .95 0 gravel
 SlaE 9a9891 .8 0
-SlaM 767878 .95 0 gravel
+SlaM 757777 .95 0 gravel
 SlaF 737575 .95 0 gravel
+SlaD 717272 .95 0 gravel
 Whi0 b3b2ab .6 0
 Whi1 bab9b2 .6 0
 Whi2 aba9a2 .6 0
@@ -59,8 +64,9 @@ WhiP c4c4be .6 0
 WhiQ 9f9d95 .6 0
 WhiW a5a196 .8 0
 WhiE a19f98 .6 0
-WhiM b2b1aa .6 0
-WhiF aeada7 .6 0
+WhiM b1b0a9 .6 0
+WhiF aeada6 .6 0
+WhiD aaaaa3 .6 0
 Coo0 9da4a6 .6 0
 Coo1 a5acae .6 0
 Coo2 949b9d .6 0
@@ -69,8 +75,9 @@ CooP b2b8b9 .6 0
 CooQ 878d8e .6 0
 CooW 919693 .8 0
 CooE 757b7d .6 0
-CooM 9ca3a5 .6 0
-CooF 99a0a2 .6 0
+CooM 9ba2a4 .6 0
+CooF 989fa1 .6 0
+CooD 959c9e .6 0
 Tan0 a89c86 .6 0
 Tan1 b0a48e .6 0
 Tan2 9f937d .6 0
@@ -79,8 +86,9 @@ TanP bdb29d .6 0
 TanQ 958a75 .6 0
 TanW 998e7a .8 0
 TanE 7d7566 .6 0
-TanM a79b85 .6 0
-TanF a49882 .6 0
+TanM a69a84 .6 0
+TanF a39782 .6 0
+TanD a0947f .6 0
 Red0 78574b .95 0 gravel
 Red1 805f53 .95 0 gravel
 Red2 705044 .95 0 gravel
@@ -89,8 +97,9 @@ RedP 4d433e .8 0
 RedQ 8c6b5e .95 0 gravel
 RedW 735143 .95 0 gravel
 RedE 5b5550 .8 0
-RedM 76564a .95 0 gravel
-RedF 735448 .95 0 gravel
+RedM 76554a .95 0 gravel
+RedF 745349 .95 0 gravel
+RedD 715247 .95 0 gravel
 Gre0 626d5b .95 0 gravel
 Gre1 6a7563 .95 0 gravel
 Gre2 5a6553 .95 0 gravel
@@ -99,8 +108,9 @@ GreP 454a43 .8 0
 GreQ 7d8773 .95 0 gravel
 GreW 5b6554 .95 0 gravel
 GreE 8c8a80 .8 0
-GreM 616c5a .95 0 gravel
-GreF 5f6a58 .95 0 gravel
+GreM 606b59 .95 0 gravel
+GreF 5e6957 .95 0 gravel
+GreD 5c6755 .95 0 gravel
 Rub0 5f6264 .6 0
 Rub1 66696b .6 0
 Rub2 585b5d .6 0
@@ -109,8 +119,9 @@ RubP 484b4d .6 0
 RubQ 838583 .6 0
 RubW 686a67 .8 0
 RubE 8b8d8b .6 0
-RubM 606365 .6 0
-RubF 5e6163 .6 0
+RubM 5f6264 .6 0
+RubF 5d6062 .6 0
+RubD 5b5e60 .6 0
 Pav0 9c9384 .95 0 gravel
 Pav1 a59c8d .95 0 gravel
 Pav2 928979 .95 0 gravel
@@ -119,8 +130,9 @@ PavP 87796a .95 0 gravel
 PavQ b0a798 .95 0 gravel
 PavW 857c6d .95 0 gravel
 PavE 6b665c .8 0
-PavM 999081 .95 0 gravel
-PavF 968d7e .95 0 gravel
+PavM 978f80 .95 0 gravel
+PavF 948c7e .95 0 gravel
+PavD 918a7b .95 0 gravel
 Zin0 858b8d .5 .4
 Zin1 8c9294 .5 .4
 Zin2 7d8385 .5 .4
@@ -129,8 +141,9 @@ ZinP 747a7c .5 .4
 ZinQ 959a9b .5 .4
 ZinW 7d776d .8 0
 ZinE 6a7072 .5 .4
-ZinM 888e90 .5 .4
-ZinF 858b8d .5 .4
+ZinM 878d8f .5 .4
+ZinF 848a8c .5 .4
+ZinD 82888a .5 .4
 Cop0 6d8a7e .8 0
 Cop1 749185 .8 0
 Cop2 668276 .8 0
@@ -139,8 +152,9 @@ CopP 5d766c .8 0
 CopQ 7d978c .8 0
 CopW 6b7a6d .8 0
 CopE 586a62 .8 0
-CopM 708d81 .8 0
-CopF 6e8a7e .8 0
+CopM 708c80 .8 0
+CopF 6e897e .8 0
+CopD 6c877b .8 0
 Bar0 7a4a3e .6 0
 Bar1 845549 .6 0
 Bar2 7b4336 .6 0
@@ -149,8 +163,9 @@ BarP 6e3d32 .6 0
 BarQ 97604f .6 0
 BarW 6f4a3e .8 0
 BarE 5a4640 .6 0
-BarM 804e41 .6 0
-BarF 7d4c3f .6 0
+BarM 7f4d41 .6 0
+BarF 7d4b40 .6 0
+BarD 7a4a3e .6 0
 # walls of roof houses, chimneys, party walls
 BrickRed 7d5145 .9 0 brick
 BrickBrown 6d5445 .9 0 brick
@@ -196,13 +211,13 @@ FanM 6a6e6f .5 .4
 Grille 5f6668 .6 0
 Louv0 8d9495 .5 .4
 LouvG 50565a .6 0
-LouvM 757c7e .5 .4
+LouvM 7e8587 .5 .4
 Lout0 9d9078 .6 0
 LoutG 5d564a .6 0
-LoutM 83796a .6 0
+LoutM 8c816d .6 0
 Louw0 a9aaa5 .6 0
 LouwG 666764 .6 0
-LouwM 8f908c .6 0
+LouwM 999a95 .6 0
 Orange b5643a .6 0
 Yellow b09a5c .6 0
 Pipe 8a5a48 .6 0
@@ -274,3 +289,4 @@ Sed4 9a9a62 .95 0 leaf
 PitF 332d29 .95 0 gravel
 CageF 6e6a60 .8 0
 ClayM 6e5244 .8 0
+MastF b98a72 .6 0

@@ -14,10 +14,11 @@ use super::*;
 /// How a roofing lies: rolls of this width, loose gravel, slabs, or seamed metal.
 #[derive(Clone, Copy, PartialEq)]
 enum Lay { Roll(f64), Grit, Slabs, Seam }
-/// A roofing: how it lies, its three sheet tones, all of it mixed for the middle level and for afar, seams, two patches, stains,
+/// A roofing: how it lies, its three sheet tones, all of it mixed for the middle level and for afar (with
+/// the shade of the small things that are left out there: less on a plain roof, more on a busy old one), seams, two patches, stains,
 /// the band along the parapet.
-struct Skin { lay: Lay, t: [&'static str; 3], m: &'static str, f: &'static str, s: &'static str, p: &'static str, q: &'static str, w: &'static str, e: &'static str }
-macro_rules! skin { ($n:literal, $l:expr) => { Skin { lay: $l, t: [concat!($n, "0"), concat!($n, "1"), concat!($n, "2")], m: concat!($n, "M"), f: concat!($n, "F"), s: concat!($n, "S"), p: concat!($n, "P"), q: concat!($n, "Q"), w: concat!($n, "W"), e: concat!($n, "E") } } }
+struct Skin { lay: Lay, t: [&'static str; 3], m: &'static str, f: [&'static str; 2], s: &'static str, p: &'static str, q: &'static str, w: &'static str, e: &'static str }
+macro_rules! skin { ($n:literal, $l:expr) => { Skin { lay: $l, t: [concat!($n, "0"), concat!($n, "1"), concat!($n, "2")], m: concat!($n, "M"), f: [concat!($n, "F"), concat!($n, "D")], s: concat!($n, "S"), p: concat!($n, "P"), q: concat!($n, "Q"), w: concat!($n, "W"), e: concat!($n, "E") } } }
 static SKINS: [Skin; 15] = [
     skin!("Tar", Lay::Roll(1.0)), skin!("Sil", Lay::Roll(1.0)), skin!("Bro", Lay::Grit), skin!("Pal", Lay::Grit), skin!("Sla", Lay::Grit),
     skin!("Whi", Lay::Roll(2.6)), skin!("Coo", Lay::Roll(2.0)), skin!("Tan", Lay::Roll(2.6)), skin!("Red", Lay::Roll(1.0)), skin!("Gre", Lay::Roll(1.0)),
@@ -26,7 +27,7 @@ static SKINS: [Skin; 15] = [
 /// the standing seams of a metal roof of this paint
 fn seam(back: &str) -> &'static str { match back { "Cop0" => "Cop1", "Bar0" => "Bar1", "TarE" => "SilP", "Sil0" => "SilS", _ => "ZinS" } }
 const TAR: usize = 0; const SIL: usize = 1; const BRO: usize = 2; const PAL: usize = 3; const SLA: usize = 4; const WHI: usize = 5; const COO: usize = 6;
-const TAN: usize = 7; const RED: usize = 8; const GRE: usize = 9; const RUB: usize = 10; const PAV: usize = 11; const ZIN: usize = 12; const COP: usize = 13; const BAR: usize = 14;
+const TAN: usize = 7; const RED: usize = 8; const GRE: usize = 9; const RUB: usize = 10; const PAV: usize = 11;
 /// machines: near paint, far paint with a fan mixed in, and with half of it fans (tmp mixes: see mats)
 const UNIT: [[&str; 3]; 4] = [["UnitA", "UnitAF", "UnitAG"], ["UnitB", "UnitBF", "UnitBG"], ["UnitC", "UnitCF", "UnitCG"], ["UnitD", "UnitDF", "UnitDG"]];
 /// louvred screens: blade, gap, and the two mixed for the lower levels
@@ -40,8 +41,10 @@ const PARASOL: [(&str, &str); 8] = [("Cloth2", "Cloth0"), ("Cloth1", "Cloth1"), 
 struct Sec { q: Box4, z: f64, skin: usize }
 /// The roof being laid: the section at hand, what stands on it, and the paints this roof was given.
 struct P<'a> {
-    r: &'a mut R, sec: Box4, z: f64, skin: usize, used: Vec<Box4>, rowx: bool,
+    r: &'a mut R, sec: Box4, z: f64, skin: usize, used: Vec<Box4>, rowx: bool, busy: bool,
     wall: &'static str, cop: &'static str, steel: &'static str, unit: usize, glass: usize, louv: usize, tank: &'static str,
+    /// how many chimneys, walks, tide marks, patches and drifts the far level has drawn so far
+    seen: [usize; 5],
 }
 fn area(q: Box4) -> f64 { (q[2] - q[0]) * (q[3] - q[1]) }
 fn inset(q: Box4, k: f64) -> Box4 { [q[0] + k, q[1] + k, q[2] - k, q[3] - k] }
@@ -59,7 +62,7 @@ impl R {
         // the two names the city already gives out
         let kind = match kind { "plant" => ["mid", "late"][self.rnd.below(2)], "lights" => "works", k => k };
         let kind = if kind == "works" && self.s < 9.0 { "home" } else { kind };
-        let mut p = P { r: self, sec: full, z: Z, skin: 0, used: vec![], rowx: true, wall: "BrickRed", cop: "Stone", steel: "Steel", unit: 0, glass: 0, louv: 0, tank: "TankA" };
+        let mut p = P { r: self, sec: full, z: Z, skin: 0, used: vec![], rowx: true, busy: matches!(kind, "old" | "home"), wall: "BrickRed", cop: "Stone", steel: "Steel", unit: 0, glass: 0, louv: 0, tank: "TankA", seen: [0; 5] };
         p.paints(kind);
         for (i, s) in p.sections(kind, full, a).into_iter().enumerate() {
             p.sec = s.q; p.z = Z + s.z; p.skin = s.skin; p.used.clear();
@@ -83,6 +86,12 @@ impl P<'_> {
         a = (a ^ (a >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         a = (a ^ (a >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         ((a ^ (a >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    }
+    /// Far off only the first few of a kind of small thing are drawn, more of them on a large roof.
+    fn few(&mut self, k: usize, most: usize) -> bool {
+        if self.r.m.mid() { return true }
+        self.seen[k] += 1;
+        self.seen[k] <= most + (self.r.w * self.r.d / 700.0) as usize
     }
     fn paints(&mut self, kind: &str) {
         self.wall = match kind {
@@ -222,8 +231,9 @@ impl P<'_> {
         let strip = |v0: f64, v1: f64, u0: f64, u1: f64| { let (a, b) = (loc(q, side, u0, v0, 0.0), loc(q, side, u1, v1, 0.0)); [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])] };
         let far = self.r.m.l == 2;
         let near = self.r.m.near();
-        self.flat(if far { s.f } else if s.lay == Lay::Grit { s.t[0] } else if near { s.s } else { s.m }, q, 1);
-        if far && s.lay != Lay::Grit { return }
+        self.flat(if far { s.f[self.busy as usize] } else if s.lay == Lay::Grit { s.t[0] } else if near { s.s } else { s.m }, q, 1);
+        // narrow sheets make one tone from afar; wide ones, and slabs on a small roof, still show
+        if far && match s.lay { Lay::Grit => false, Lay::Roll(rw) => rw < 1.9 || rw < 2.2 && self.r.w * self.r.d > 300.0, Lay::Slabs => self.r.w * self.r.d > 300.0, Lay::Seam => true } { return }
         match s.lay {
             Lay::Grit => {
                 let n = cl(l * w / 45.0, 3.0, 16.0) as usize;
@@ -231,7 +241,7 @@ impl P<'_> {
                     let (x, y) = (self.uni(q[0], q[2]), self.uni(q[1], q[3]));
                     let r = self.uni(1.2, 1.2 + 0.16 * l.min(w).min(22.0));
                     let k = self.uni(0.6, 1.7);
-                    if far && (i > 3 || r < 2.0) { continue }
+                    if far && (i > 3 || r < 2.0 || !self.few(4, 4)) { continue }
                     self.blob(s.t[1 + i % 2], x, y, r * k, r / k, 2 + i % 2, self.r.m.pick(14, 9, 6), i as u64);
                 }
             }
@@ -293,8 +303,8 @@ impl P<'_> {
             let f = (i as f64 + 0.5) / n as f64;
             let (x, y) = if w > d { (q[0] + w * f, q[1] + d * off) } else { (q[0] + w * off, q[1] + d * f) };
             let (r, k) = (self.uni(0.9, 2.4), self.uni(0.7, 1.4));
-            if l < 2 {
-                self.blob(s.w, x, y, r * k, r / k, 5, self.r.m.pick(14, 8, 0), 50 + i as u64);
+            if l < 2 || r > 1.6 && self.few(2, 2) {
+                self.blob(s.w, x, y, r * k, r / k, 5, self.r.m.pick(14, 8, 6), 50 + i as u64);
                 if l == 0 { let z = self.lay(10); self.dot(s.t[2], x, y, 0.42, z, 8); self.dot("Pit", x, y, 0.17, z + 0.01, 6) }
             }
         }
@@ -328,10 +338,10 @@ impl P<'_> {
             let (pw, pd) = (self.uni(0.7, 2.8), self.uni(0.6, 2.2));
             let (x, y) = (self.uni(q[0], (q[2] - pw).max(q[0])), self.uni(q[1], (q[3] - pd).max(q[1])));
             let two = self.odd(0.4);
-            if l == 2 { continue }
+            if l == 2 && (pw * pd < 2.6 || !self.few(3, 3)) { continue }
             let m = if i % 3 == 0 { s.q } else { s.p };
             let e = [x, y, (x + pw).min(q[2]), (y + pd).min(q[3])];
-            if grit { if i % 3 == 0 { self.blob(s.p, x, y, pw * 0.6, pd * 0.6, 6, 10, 80 + i as u64) } continue }
+            if grit { if i % 3 == 0 { self.blob(s.p, x, y, pw * 0.6, pd * 0.6, 6, self.r.m.pick(10, 7, 5), 80 + i as u64) } continue }
             if done.iter().any(|u| e[0] < u[2] + 0.1 && e[2] > u[0] - 0.1 && e[1] < u[3] + 0.1 && e[3] > u[1] - 0.1) { continue }
             done.push(e);
             self.flat(m, e, 6);
@@ -383,7 +393,7 @@ impl P<'_> {
         let (r1, r2) = (way([q[0], p[1]]), way([p[0], q[1]]));
         let (h1, h2) = (hits(self, &r1), hits(self, &r2));
         let r = if h1 <= h2 { r1 } else { r2 };
-        if h1.min(h2) > 1 { return }
+        if h1.min(h2) > 1 || !self.few(1, 1) { return }
         for q in r {
             let (l, d) = (q[2] - q[0], q[3] - q[1]);
             let x = l > d;
@@ -428,7 +438,7 @@ impl P<'_> {
     fn water(&mut self, x: f64, y: f64, r: f64, h: f64, leg: f64, z0: f64) {
         let (st, wood) = (self.steel, self.tank);
         let lid = if wood == "TankSteel" { wood } else if self.h(x, y, 32) < 0.35 { "TankLidR" } else { "TankLid" };
-        let (zb, n) = (z0 + leg, self.r.m.pick(12, 8, 6));
+        let (zb, n) = (z0 + leg, self.r.m.pick(12, 8, 5));
         let c = r * 0.78;
         for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
             let (px, py) = (x + sx * c, y + sy * c);
@@ -456,16 +466,16 @@ impl P<'_> {
     /// a brick chimney with its clay pots
     fn chimney(&mut self, q: Box4, h: f64) {
         let (z, wall) = (self.z, if self.wall.starts_with("Clad") || self.wall.starts_with("Render") { "BrickBrown" } else { self.wall });
-        if !self.r.m.mid() { if h > 1.9 || self.r.w * self.r.d < 260.0 { self.bx(wall, q, z, z + h, "bt"); self.lid("Stone", q, z + h) } return }
+        if !self.r.m.mid() { self.bx(wall, q, z, z + h, "bt"); self.lid("Stone", q, z + h); return }
         self.bx(wall, q, z, z + h, "bt");
         if self.r.m.near() { self.bx("Stone", inset(q, -0.09), z + h, z + h + 0.16, "b") } else { self.lid("Stone", inset(q, -0.09), z + h + 0.1) }
         let (w, d) = (q[2] - q[0], q[3] - q[1]);
         let n = (w.max(d) / 0.62) as usize;
+        if !self.r.m.near() { let k = w.min(d) / 2.0 - 0.17; self.lid("ClayM", if w > d { [q[0] + 0.14, q[1] + k, q[2] - 0.14, q[3] - k] } else { [q[0] + k, q[1] + 0.14, q[2] - k, q[3] - 0.14] }, z + h + 0.5); return }
         for i in 0..n {
             let f = (i as f64 + 0.5) / n as f64;
             let (x, y) = if w > d { (q[0] + w * f, (q[1] + q[3]) / 2.0) } else { ((q[0] + q[2]) / 2.0, q[1] + d * f) };
-            if self.r.m.near() { let t = 0.45 + 0.35 * self.h(x, y, 33); self.round("Clay", x, y, 0.17, z + h + 0.16, z + h + 0.16 + t, 6, Some("Pit")) }
-            else { self.lid("ClayM", [x - 0.17, y - 0.17, x + 0.17, y + 0.17], z + h + 0.5) }
+            { let t = 0.45 + 0.35 * self.h(x, y, 33); self.round("Clay", x, y, 0.17, z + h + 0.16, z + h + 0.16 + t, 6, Some("Pit")) }
         }
     }
     /// a light well: a low wall round a dark pit
@@ -508,10 +518,15 @@ impl P<'_> {
         let side = if q[2] - q[0] >= q[3] - q[1] { 0 } else { 1 };
         let [w, d] = dims(q, side);
         let hip = hip.min(w / 2.0 - 0.02);
-        let (z0, z1) = (self.z + h0, self.z + h1);
-        if self.r.m.mid() || d > 2.6 { self.bx("LeadD", q, self.z, z0, "bt") }
+        let (z0, z1) = (self.z + if self.r.m.mid() { h0 } else { 0.0 }, self.z + h1);
+        if self.r.m.mid() { self.bx("LeadD", q, self.z, z0, "bt") }
         let p = |u: f64, v: f64, z: f64| loc(q, side, u, v, z);
         let n = (w / 0.8).round().clamp(2.0, 26.0) as usize;
+        if self.r.m.l == 2 && w - 2.0 * hip < 0.1 {
+            let (g, c) = (GLASS[self.glass][4], [p(0.0, 0.0, z0), p(w, 0.0, z0), p(w, d, z0), p(0.0, d, z0)]);
+            for i in 0..4 { self.r.m.poly(g, &[c[i], c[(i + 1) % 4], p(w / 2.0, d / 2.0, z1)]) }
+            return;
+        }
         self.panes(p(0.0, 0.0, z0), p(w, 0.0, z0), p(w - hip, d / 2.0, z1), p(hip, d / 2.0, z1), n);
         self.panes(p(w, d, z0), p(0.0, d, z0), p(hip, d / 2.0, z1), p(w - hip, d / 2.0, z1), n);
         let g = if hip > 0.05 { GLASS[self.glass][4] } else { "LeadD" };
@@ -527,6 +542,13 @@ impl P<'_> {
         let p = |u: f64, v: f64, h: f64| loc(q, side, u, v, z + h);
         let pk = d * peak;
         let hb = if peak > 0.97 { h1 } else { h0 };
+        if self.r.m.l == 2 {
+            self.r.m.quad(GLASS[self.glass][4], p(0.0, 0.0, 0.0), p(w, 0.0, 0.0), p(w, pk, h1), p(0.0, pk, h1));
+            self.r.m.quad(if peak > 0.97 { wall } else { back }, p(w, d, 0.0), p(0.0, d, 0.0), p(0.0, pk, h1), p(w, pk, h1));
+            self.r.m.poly(wall, &[p(0.0, d, 0.0), p(0.0, 0.0, 0.0), p(0.0, pk, h1)]);
+            self.r.m.poly(wall, &[p(w, 0.0, 0.0), p(w, d, 0.0), p(w, pk, h1)]);
+            return;
+        }
         self.r.m.quad(wall, p(0.0, 0.0, 0.0), p(w, 0.0, 0.0), p(w, 0.0, h0), p(0.0, 0.0, h0));
         self.r.m.quad(wall, p(w, d, 0.0), p(0.0, d, 0.0), p(0.0, d, hb), p(w, d, hb));
         self.r.m.poly(wall, &[p(0.0, d, 0.0), p(0.0, 0.0, 0.0), p(0.0, 0.0, h0), p(0.0, pk, h1), p(0.0, d, hb)]);
@@ -544,8 +566,8 @@ impl P<'_> {
     fn vault(&mut self, q: Box4, h0: f64, rise: f64) {
         let side = if q[2] - q[0] >= q[3] - q[1] { 0 } else { 1 };
         let [w, d] = dims(q, side);
-        let z = self.z + h0;
-        self.bx("LeadD", q, self.z, z, "bt");
+        let (z, rise) = if self.r.m.mid() { (self.z + h0, rise) } else { (self.z, rise + h0) };
+        if self.r.m.mid() { self.bx("LeadD", q, self.z, z, "bt") }
         let k = self.r.m.pick(6, 4, 2);
         let pt = |i: usize| { let t = PI * i as f64 / k as f64; [d / 2.0 - t.cos() * d / 2.0, t.sin() * rise] };
         let n = (w / 1.2).round().clamp(2.0, 14.0) as usize;
@@ -646,9 +668,10 @@ impl P<'_> {
     fn mast(&mut self, x: f64, y: f64, h: f64, z: f64) {
         let col = |i: usize| if i % 2 == 0 { "Orange" } else { "CladW" };
         let n = (h / 2.2).round() as usize;
+        if self.r.m.l == 2 { self.bx("MastF", [x - 0.28, y - 0.28, x + 0.28, y + 0.28], z, z + h, "b"); return }
         for i in 0..n {
             let (a, b) = (z + h * i as f64 / n as f64, z + h * (i + 1) as f64 / n as f64);
-            if self.r.m.l > 0 { let r = self.r.m.pick(0.0, 0.13, 0.28); self.bx(col(i), [x - r, y - r, x + r, y + r], a, b, "b"); continue }
+            if self.r.m.l > 0 { let r = 0.13; self.bx(col(i), [x - r, y - r, x + r, y + r], a, b, "b"); continue }
             for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (0.0, 1.0)] { let (px, py) = (x + sx * 0.28, y + sy * 0.28); self.bx(col(i), [px - 0.05, py - 0.05, px + 0.05, py + 0.05], a, b, "bt") }
             for k in 0..2 { let zz = a + (b - a) * (k as f64 + 0.5) / 2.0; self.bx(col(i), [x - 0.3, y - 0.31, x + 0.3, y - 0.25], zz, zz + 0.06, ""); self.bx(col(i), [x - 0.06, y - 0.28, x + 0.02, y + 0.28], zz + 0.3, zz + 0.36, "") }
         }
@@ -760,8 +783,9 @@ impl P<'_> {
     /// the round kind: a pale bottle of fibreglass
     fn bottle(&mut self, x: f64, y: f64, r: f64, h: f64) {
         let z = self.z;
-        let n = self.r.m.pick(12, 8, 6);
+        let n = self.r.m.pick(12, 8, 5);
         let m = ["CladW", "TankSteel", "UnitA"][(self.h(x, 0.0, 36) * 3.0) as usize];
+        if self.r.m.l == 2 { self.r.m.loft(m, &ngon(x, y, r, 5, 0.5), &ngon(x, y, r * 0.74, 5, 0.5), z, z + h); self.dot("Fan", x, y, r * 0.6, z + h + 0.02, 4); return }
         if self.r.m.near() { self.round("Coil", x, y, r * 0.9, z, z + 0.7, n, None); self.round(m, x, y, r * 1.02, z + h * 0.55, z + h * 0.55 + 0.1, n, None) }
         self.r.m.loft(m, &ngon(x, y, r, n, 0.5), &ngon(x, y, r, n, 0.5), z + if self.r.m.near() { 0.6 } else { 0.0 }, z + h * 0.7);
         self.r.m.loft(m, &ngon(x, y, r, n, 0.5), &ngon(x, y, r * 0.62, n, 0.5), z + h * 0.7, z + h);
@@ -778,7 +802,7 @@ impl P<'_> {
             if l < 0.05 { continue }
             let q = [a[0].min(b[0]) - s / 2.0, a[1].min(b[1]) - s / 2.0, a[0].max(b[0]) + s / 2.0, a[1].max(b[1]) + s / 2.0];
             if self.r.m.l == 2 { if s > 0.5 { self.lid(m, q, z + s) } continue }
-            self.bx(m, q, z, z + s, if z0 > 0.3 { "" } else { "b" });
+            self.bx(m, q, z, z + s, if z0 > 0.3 && self.r.m.near() { "" } else { "b" });
             if !self.r.m.near() { continue }
             let x = (b[0] - a[0]).abs() > (b[1] - a[1]).abs();
             let n = (l / 1.6).round() as usize;
@@ -814,8 +838,9 @@ impl P<'_> {
         let i = inset(q, t);
         for s in 0..4u8 {
             let (w, v) = (dims(q, s)[0], dims(i, s)[0]);
-            self.face(if self.r.m.near() { m[1] } else { m[2] }, q, s, 0.0, w, z + 0.2, z + h, 0.0);
-            self.r.m.quad(m[if self.r.m.near() { 1 } else { 2 }], loc(i, s, v, 0.0, z + 0.05), loc(i, s, 0.0, 0.0, z + 0.05), loc(i, s, 0.0, 0.0, z + h), loc(i, s, v, 0.0, z + h));
+            // blades where the players look, a plain mix of blade and gap on the other sides
+            self.face(if s > 1 { m[2] } else if self.r.m.near() { m[1] } else { m[0] }, q, s, 0.0, w, z + 0.2, z + h, 0.0);
+            self.r.m.quad(m[if self.r.m.near() && s > 1 { 1 } else { 2 }], loc(i, s, v, 0.0, z + 0.05), loc(i, s, 0.0, 0.0, z + 0.05), loc(i, s, 0.0, 0.0, z + h), loc(i, s, v, 0.0, z + h));
             if self.r.m.near() {
                 let n = ((h - 0.2) / 0.36) as usize;
                 for k in 0..n {
@@ -826,7 +851,7 @@ impl P<'_> {
                 }
             }
         }
-        for s in [[q[0], q[1], q[2], q[1] + t], [q[0], q[3] - t, q[2], q[3]], [q[0], q[1] + t, q[0] + t, q[3] - t], [q[2] - t, q[1] + t, q[2], q[3] - t]] { if self.r.m.near() { self.bx(m[0], inset(s, -0.04), z + h - 0.05, z + h + 0.1, "b") } else { self.lid(m[0], s, z + h) } }
+        for s in [[q[0], q[1], q[2], q[1] + t], [q[0], q[3] - t, q[2], q[3]], [q[0], q[1] + t, q[0] + t, q[3] - t], [q[2] - t, q[1] + t, q[2], q[3] - t]] { if self.r.m.near() { self.bx(m[0], inset(s, -0.04), z + h - 0.05, z + h + 0.1, "b") } else if self.r.m.mid() { self.lid(m[0], s, z + h) } }
     }
     // ------------------------------------------------------------------ people
     fn lines(&mut self, q: Box4) {
@@ -880,7 +905,7 @@ impl P<'_> {
         let t = if weathered { ["Grey0", "Grey1", "Grey2", "GreyS"] } else { ["Board0", "Board1", "Board2", "BoardS"] };
         let z = self.z;
         let (w, d) = (q[2] - q[0], q[3] - q[1]);
-        self.bx(t[3], q, z, z + 0.22, "bt");
+        if self.r.m.mid() { self.bx(t[3], q, z, z + 0.22, "bt") }
         self.lid(if self.r.m.near() { t[3] } else { t[2] }, q, z + 0.22);
         if self.r.m.near() {
             let x = w > d;
@@ -932,6 +957,7 @@ impl P<'_> {
         self.r.m.quad(m, p(a, f, 0.0), p(a, b, 0.0), p(a, b, 2.3), p(a, f, 1.8));
         self.r.m.quad("TarQ", p(a - 0.12, b - 0.2, 2.34), p(e + 0.12, b - 0.2, 2.34), p(e + 0.12, f + 0.1, 1.82), p(a - 0.12, f + 0.1, 1.82));
         let cage = [c, q[1] + 0.2, q[2], q[3] - 0.2];
+        if self.r.m.l == 2 { self.lid("CageF", cage, z + 1.0); return }
         if !self.r.m.near() { self.bx("CageF", cage, z, z + 1.7, "bl"); return }
         for i in 0..3 { for j in 0..2 { let u = 0.25 + i as f64 * ((e - a - 0.5) / 3.0); self.face("Pit", hut, 0, u, u + (e - a - 0.5) / 3.0 - 0.18, z + 0.5 + 0.85 * j as f64, z + 1.1 + 0.85 * j as f64, 0.02) } }
         self.bx("Box", inset(cage, 0.03), z, z + 0.35, "b");
@@ -1035,6 +1061,7 @@ impl P<'_> {
     fn cyclone(&mut self, x: f64, y: f64, r: f64) {
         let z = self.z;
         let n = self.r.m.pick(12, 8, 5);
+        if self.r.m.l == 2 { self.round("Duct", x, y, r, z + 1.4, z + 4.4, n, Some("DuctJ")); self.bx("DuctJ", [x + r * 0.7, y + r * 0.35, x + r * 0.9 + 1.2, y + r], z, z + 3.9, "b"); return }
         self.r.m.loft("Duct", &ngon(x, y, r * 0.2, n, 0.5), &ngon(x, y, r, n, 0.5), z + 0.9, z + 2.6);
         self.round("Duct", x, y, r, z + 2.6, z + 4.1, n, None);
         self.r.m.loft("DuctJ", &ngon(x, y, r, n, 0.5), &ngon(x, y, r * 0.35, n, 0.5), z + 4.1, z + 4.5);
@@ -1105,13 +1132,23 @@ impl P<'_> {
         let ud = d - ds - 0.7;
         let w = l / n as f64;
         let uw = (w - 0.8).min(2.4);
+        if self.r.m.l == 2 && n > 1 {
+            let (z, u) = (self.z, UNIT[paint][1]);
+            let cut = |a: f64, b: f64| { let (a, b) = (loc(q, side, a, 0.0, 0.0), loc(q, side, b, ud, 0.0)); [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])] };
+            let all = cut((w - uw) / 2.0, l - (w - uw) / 2.0);
+            self.bx(u, all, z, z + h, "bt");
+            self.lid("Coil", all, z + h - 0.3);
+            for i in 0..n { let c = w * (i as f64 + 0.5); self.lid(u, cut(c - uw / 2.0, c + uw / 2.0), z + h) }
+        }
         for i in 0..n {
+            if self.r.m.l == 2 && n > 1 { break }
             let u = w * (i as f64 + 0.5);
             let (a, b) = (loc(q, side, u - uw / 2.0, 0.0, 0.0), loc(q, side, u + uw / 2.0, ud, 0.0));
             let c = [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])];
             self.rtu(c, side, h, paint);
             let (a, b) = (loc(q, side, u, ud - 0.05, 0.0), loc(q, side, u, d - ds, 0.0));
-            if self.r.m.mid() { self.duct(&[[a[0], a[1]], [b[0], b[1]]], 0.45, 0.5, false) }
+            if self.r.m.near() { self.duct(&[[a[0], a[1]], [b[0], b[1]]], 0.45, 0.5, false) }
+            else { let (g, z) = (0.25, self.z); self.bx("Duct", if x { [a[0] - g, a[1], a[0] + g, b[1]] } else { [b[0].min(a[0]), a[1] - g, a[0].max(b[0]), a[1] + g] }, z + 0.45, z + 0.95, if x { "bfk" } else { "blr" }) }
         }
         let (a, b) = (loc(q, side, w * 0.5 - 0.3, d - ds / 2.0, 0.0), loc(q, side, l - w * 0.5 + 0.3, d - ds / 2.0, 0.0));
         if n > 1 { self.duct(&[[a[0], a[1]], [b[0], b[1]]], 0.4, ds, false) }
@@ -1122,14 +1159,16 @@ impl P<'_> {
         let c = mid(q);
         let l = (q[2] - q[0]).max(q[3] - q[1]);
         for i in 0..n { let t = l * ((i as f64 + 0.5) / n as f64 - 0.5); self.mushroom(if x { c[0] + t } else { c[0] }, if x { c[1] } else { c[1] + t }, r) }
-        if self.r.m.l == 2 { let c = inset(q, 0.12); self.lid("VentD", c, self.z + 0.5) } else { self.flat(SKINS[self.skin].p, q, 8) }
+        if self.r.m.l == 2 { let c = inset(q, 0.12); self.lid("Vent", c, self.z + 0.5) } else { self.flat(SKINS[self.skin].p, q, 8) }
     }
     fn chimneys(&mut self, n: usize) {
+        // far off a small roof keeps them all, a large one a few tall ones
+        let small = self.r.w * self.r.d < 260.0;
         for i in 0..n {
             let (a, b, h) = (self.uni(0.6, 0.85), self.uni(1.0, 2.4), self.uni(1.1, 2.3));
             let (west, f) = (self.odd(0.5), self.uni(0.05, 0.95));
             let q = if west { self.put(a, b, 0.0, f, 1) } else { self.put(b, a, f, 1.0, 1) };
-            if let Some(q) = q { self.chimney(q, h) } else if i > 3 { break }
+            if let Some(q) = q { if self.r.m.mid() || small || h > 1.8 && self.few(0, 1) { self.chimney(q, h) } } else if i > 3 { break }
         }
     }
     /// something people do up here: 0 deck, 1 washing, 2 a rug and chairs, 3 a pigeon loft

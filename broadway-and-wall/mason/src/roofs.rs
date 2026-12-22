@@ -63,16 +63,36 @@ pub fn layout(w: f64, d: f64, recipe: &str, level: u8) -> Mesh {
     r.small = r.s < 6.6 || r.w * r.d < 62.0;
     r.core = [r.x0, r.y1, r.x0, r.y1];
     if r.w > 1.2 && r.d > 1.2 { r.build(recipe) }
-    for n in ["Green", "Green2", "Green3", "Pine", "Grass", "Crop", "Crop2", "Crop3", "Flower", "Flower2", "Sedum2"] { r.m.soft.push(n.into()); r.m.soft.push(format!("{n}~")); r.m.soft.push(format!("{n}=")) }
+    // Layers a finger apart could flicker from afar: there the lowest hand's breadth is drawn three times as high, and
+    // what stands above it a little shorter, so that the order of everything stays as it is and the tops stay in place.
+    if level == 2 { for p in r.m.pts.iter_mut() { p[2] = stretch(p[2]) } }
+    for n in ["Green", "Green2", "Green3", "Pine", "Grass", "Crop", "Crop2", "Crop3", "Flower", "Flower2", "Sedum2"] { r.m.soft.push(n.into()); r.m.soft.push(format!("{n}~")); r.m.soft.push(format!("{n}=")); r.m.soft.push(format!("{n}-")); r.m.soft.push(format!("{n}+")) }
     // the names carry "r<palette>:" so that a rooftop's Green is never the building's own
     for n in r.m.mats.iter_mut().chain(r.m.soft.iter_mut()) { *n = format!("r{pal}:{n}") }
     r.m
+}
+fn stretch(z: f64) -> f64 {
+    const T: [(f64, f64); 5] = [(0.0, 0.0), (0.16, 0.40), (0.6, 0.80), (3.0, 3.0), (99.0, 99.0)];
+    if z <= 0.0 { return z }
+    let i = T.iter().position(|t| z <= t.0).unwrap_or(4).max(1);
+    let ((a, b), (c, d)) = (T[i - 1], T[i]);
+    b + (z - a) / (c - a) * (d - b)
 }
 fn or<'a>(c: bool, a: &'a str, b: &'a str) -> &'a str { if c { a } else { b } }
 /// The tone of a leafy thing seen from afar (mats/roof.txt): "~" for a clump or a tree with its own shadows, "=" for a row.
 fn afar(m: &str) -> &'static str {
     const T: [(&str, &str); 13] = [("Green", "Green~"), ("Green2", "Green2~"), ("Green3", "Green3~"), ("Pine", "Pine~"), ("Grass", "Grass~"), ("Flower", "Flower~"), ("Flower2", "Flower2~"), ("Crop", "Crop="), ("Crop2", "Crop2="), ("Crop3", "Crop3="), ("Sedum2", "Sedum2"), ("Sedum", "Sedum~"), ("Lawn", "Lawn~")];
     T.iter().find(|t| t.0 == m).map_or("Green~", |t| t.1)
+}
+/// The tone of a leafy wall on a timber frame, from afar.
+fn vine(m: &str) -> &'static str {
+    const T: [(&str, &str); 5] = [("Green", "Green+"), ("Crop", "Crop+"), ("Green2", "Green2+"), ("Crop3", "Crop3+"), ("Green3", "Green3+")];
+    T.iter().find(|t| t.0 == m).map_or("Green+", |t| t.1)
+}
+/// The tone of a clump at the middle level, that has less shade in it than the near one.
+fn midway(m: &str) -> &'static str {
+    const T: [(&str, &str); 11] = [("Green", "Green-"), ("Green2", "Green2-"), ("Green3", "Green3-"), ("Grass", "Grass-"), ("Flower", "Flower-"), ("Flower2", "Flower2-"), ("Crop", "Crop-"), ("Crop2", "Crop2-"), ("Crop3", "Crop3-"), ("Sedum2", "Sedum2"), ("Pine", "Pine")];
+    T.iter().find(|t| t.0 == m).map_or("Green-", |t| t.1)
 }
 fn row(m: &str) -> &'static str {
     const T: [(&str, &str); 10] = [("Green", "Green="), ("Green2", "Green2="), ("Green3", "Green3="), ("Grass", "Grass="), ("Flower", "Flower="), ("Flower2", "Flower2="), ("Crop", "Crop="), ("Crop2", "Crop2="), ("Crop3", "Crop3="), ("Pine", "Pine~")];
@@ -84,9 +104,9 @@ fn oval(x: f64, y: f64, rx: f64, ry: f64, n: usize, k: f64) -> Vec<V2> {
     let g = (2.0 * PI / (n as f64 * (2.0 * PI / n as f64).sin())).sqrt();
     (0..n).map(|i| { let t = 2.0 * PI * (i as f64 + k) / n as f64; [x + t.cos() * rx * g, y + t.sin() * ry * g] }).collect()
 }
-/// A rectangle with rounded corners, k steps to a corner.
+/// A rectangle with rounded corners, k steps to a corner (few steps cut off as much as many would).
 fn pill(x: f64, y: f64, hx: f64, hy: f64, r: f64, k: usize) -> Vec<V2> {
-    let r = r.min(hx * 0.98).min(hy * 0.98);
+    let r = r.min(hx * 0.98).min(hy * 0.98) * (0.2146 / (1.0 - k as f64 / 2.0 * (PI / 2.0 / k as f64).sin())).sqrt();
     (0..4).flat_map(|c| (0..=k).map(move |i| {
         let t = PI / 2.0 * (c as f64 - 1.0 + (i as f64) / k as f64) + PI / 2.0 * 0.0;
         let (sx, sy) = ([1.0, 1.0, -1.0, -1.0][c], [-1.0, 1.0, 1.0, -1.0][c]);
@@ -129,6 +149,8 @@ fn count(l: f64, step: f64) -> usize { ((l / step).round() as i64).max(1) as usi
 impl R {
     fn dice(&self, a: f64, b: f64) -> Dice { Dice(mix(mix(self.seed ^ ((a * 500.0).round() as i64 as u64)) ^ ((b * 500.0).round() as i64 as u64).wrapping_mul(0x9e37_79b9))) }
     fn far(&self) -> bool { self.m.l == 2 }
+    /// ground whose painted lines are left out from afar is that much lighter there
+    fn paint<'a>(&self, m: &'a str) -> &'a str { if self.far() { match m { "CourtOut" => "CourtOut~", "CourtIn" => "CourtIn~", "Track" => "Track~", "Turf" => "Turf~", _ => m } } else { m } }
     // ------------------------------------------------------------------ frames
     /// Draws `f(self, l, b)` in the frame of area r: its middle is 0,0, its longer side runs along x and is l long. `turn`:
     /// 1 mirrors it end to end, 2 side to side, 4 lays a nearly square one the other way round.
@@ -154,14 +176,12 @@ impl R {
     }
     // ------------------------------------------------------------------ flat pieces
     fn slab(&mut self, mat: &str, a: f64, b: f64, c: f64, e: f64, z: f64) {
-        if c - a > 0.02 && e - b > 0.02 { let z = self.lie(z); self.m.quad(mat, [a, b, z], [c, b, z], [c, e, z], [a, e, z]) }
+        if c - a > 0.02 && e - b > 0.02 { let z = Z + z; self.m.quad(mat, [a, b, z], [c, b, z], [c, e, z], [a, e, z]) }
     }
     /// thin markings: paving joints, painted lines, plank stripes (gone at the far level)
     fn line(&mut self, mat: &str, a: f64, b: f64, c: f64, e: f64, z: f64) { if self.m.mid() { self.slab(mat, a, b, c, e, z) } }
     /// any flat outline at height z
-    fn flat(&mut self, mat: &str, p: &[V2], z: f64) { if p.len() > 2 { let z = self.lie(z); let q: Vec<V3> = p.iter().map(|q| at(*q, z)).collect(); self.m.poly(mat, &q) } }
-    /// The height a flat piece at z is drawn at. Layers a finger apart would flicker from afar: there they lie three times as far apart.
-    fn lie(&self, z: f64) -> f64 { Z + if self.far() && z > 0.0 { z + 2.0 * z.min(0.25) } else { z } }
+    fn flat(&mut self, mat: &str, p: &[V2], z: f64) { if p.len() > 2 { let q: Vec<V3> = p.iter().map(|q| at(*q, Z + z)).collect(); self.m.poly(mat, &q) } }
     /// a flat band between two rings of as many corners
     fn band(&mut self, mat: &str, outer: &[V2], inner: &[V2], z: f64) {
         let n = outer.len();
@@ -201,8 +221,6 @@ impl R {
         for i in 1..=n { let x = a + (c - a) * i as f64 / (n + 1) as f64; self.line(m2, x - 0.07, b, x + 0.07, e, z + 0.015) }
         for i in 1..=k { let y = b + (e - b) * i as f64 / (k + 1) as f64; self.line(m2, a, y - 0.07, c, y + 0.07, z + 0.015) }
     }
-    /// planks along x: every second one a shade darker
-    fn planks(&mut self, a: f64, b: f64, c: f64, e: f64, step: f64) { self.boards([a, b, c, e], step, 0.0, 0.0) }
     fn boards(&mut self, r: Box4, step: f64, ang: f64, z: f64) {
         self.slab(or(self.m.near(), "Deck", "Deck~"), r[0], r[1], r[2], r[3], z);
         if self.m.near() { self.stripes("Deck2", r, ang, step, step * 2.0, z + 0.015) }
@@ -236,26 +254,25 @@ impl R {
             _ => self.pave(a, b, c, e, "Paver", "Paver2", 2.2, z),
         }
     }
-    fn kerb(&mut self, mat: &str, a: f64, b: f64, c: f64, e: f64, t: f64, h: f64) {
-        if self.m.l == 2 { return }
-        for q in [[a, b, c, b + t], [a, e - t, c, e], [a, b + t, a + t, e - t], [c - t, b + t, c, e - t]] {
-            // a planter's edge is thin but long: it stays at the middle level as one strip
-            if self.m.l == 1 { self.slab(mat, q[0], q[1], q[2], q[3], h) } else { self.bx(mat, q[0], q[1], Z, q[2], q[3], Z + h, "b") }
-        }
-    }
     // ------------------------------------------------------------------ planting
-    /// A soft clump rx by ry wide and h high; at the middle level a blunt one, from afar a low point in its far tone.
+    /// A soft clump rx by ry wide and h high; a small one is simpler, at the middle level blunt, from afar a low point in
+    /// its far tone.
     fn clump(&mut self, m: &str, x: f64, y: f64, z: f64, rx: f64, ry: f64, h: f64) {
-        if self.far() {
-            if rx.min(ry) < 0.5 { return }
-            let p = oval(x, y, rx, ry, 4, 0.3);
-            for i in 0..4 { self.m.poly(afar(m), &[at(p[i], z + h * 0.1), at(p[(i + 1) % 4], z + h * 0.1), [x, y, z + h]]) }
+        let small = rx.max(ry) < 0.62;
+        if self.far() || (small && !self.m.near()) {
+            if self.far() && rx.min(ry) < 0.5 { return }
+            let p = oval(x, y, rx, ry, 4, 0.5);
+            let m = if self.far() { afar(m) } else { midway(m) };
+            let low = z + h * if small { 0.1 } else { 0.3 };
+            for i in 0..4 { self.m.poly(m, &[at(p[i], low), at(p[(i + 1) % 4], low), [x, y, z + h]]) }
             return;
         }
+        let m = if self.m.near() { m } else { midway(m) };
         let mut q = self.dice(x * 7.1 + rx, y * 3.3 + z);
-        let n = self.m.pick(6, if h > 1.0 { 5 } else { 4 }, 4);
-        let form: &[V2] = self.m.pick(&[[0.86, 0.0], [1.05, 0.42], [0.62, 0.90]], &[[0.96, 0.0], [0.84, 0.62]], &[]);
-        let rings: Vec<Vec<V3>> = form.iter().enumerate().map(|(k, f)| oval(0.0, 0.0, 1.0, 1.0, n, k as f64 * 0.45).iter().map(|p| {
+        let n = self.m.pick(if small { 5 } else { 6 }, if h > 1.0 { 5 } else { 4 }, 4);
+        let form: &[V2] = if small { &[[0.98, 0.0], [0.66, 0.86]] } else { self.m.pick(&[[0.86, 0.0], [1.05, 0.42], [0.62, 0.90]], &[[0.86, 0.0], [0.98, 0.50]], &[]) };
+        let turn = if n == 4 { 0.5 } else { 0.0 };
+        let rings: Vec<Vec<V3>> = form.iter().enumerate().map(|(k, f)| oval(0.0, 0.0, 1.0, 1.0, n, turn + k as f64 * if n == 4 { 0.0 } else { 0.45 }).iter().map(|p| {
             let j = q.u(0.86, 1.14);
             [x + p[0] * rx * f[0] * j, y + p[1] * ry * f[0] * j, z + h * f[1]]
         }).collect()).collect();
@@ -266,6 +283,7 @@ impl R {
     fn bush(&mut self, x: f64, y: f64, z: f64, r: f64, h: f64, mat: &str, _n: usize) { self.clump(mat, x, y, z, r, r, h) }
     /// A long hump of leaves along a line of points: a hedge, a row of crops. `rough` 0 is clipped straight.
     fn ridge(&mut self, m: &str, p: &[V2], w: f64, z: f64, h: f64, rough: f64) {
+        if self.far() && (h < 1.0 || m.starts_with("Bed")) { self.ribbon(if m.ends_with('~') { m } else { row(m) }, p, w * 0.94, z - Z + h * 0.8); return }
         let step = if rough == 0.0 { self.m.pick(4.0, 9.0, 99.0) } else { self.m.pick(0.6, 2.4, 99.0) };
         let mut path: Vec<V2> = vec![p[0]];
         for s in p.windows(2) { let (_, l) = along(s[0], s[1]); let k = (l / step).ceil().max(1.0) as usize; path.extend((1..=k).map(|i| lerp2(s[0], s[1], i as f64 / k as f64))) }
@@ -282,7 +300,7 @@ impl R {
             let at = |s: f64, v: f64| [path[i][0] + d[1] * s, path[i][1] - d[0] * s, z + v];
             [at(r, 0.0), at(r * top * e, hh * e), at(-l * top * e, hh * e * if j > 0.0 { 0.92 } else { 1.0 }), at(-l, 0.0)]
         }).collect();
-        let m = if self.far() && !m.ends_with('~') { row(m) } else { m };
+        let m = if self.far() && !m.ends_with(['~', '+']) { row(m) } else if self.m.l == 1 && rough > 0.0 { midway(m) } else { m };
         for s in sect.windows(2) { for k in 0..3 { self.m.quad(m, s[0][k], s[1][k], s[1][k + 1], s[0][k + 1]) } }
         if !closed && !self.far() { let (a, b) = (sect[0], sect[last]); self.m.quad(m, a[0], a[1], a[2], a[3]); self.m.quad(m, b[3], b[2], b[1], b[0]) }
     }
@@ -322,11 +340,10 @@ impl R {
         if c - a < 0.45 || e - b < 0.45 { return }
         let t = 0.13f64.min((c - a).min(e - b) * 0.18);
         if !self.far() { self.m.prism(or(self.look.shade % 2 == 0, "Planter", "Planter2"), &rect(a, b, c, e), Z, Z + h, None, None); let m = or(self.look.shade % 2 == 0, "Planter", "Planter2"); self.kerb_top(m, r, t, h); self.slab("Soil", a + t, b + t, c - t, e - t, h - 0.06) }
-        let t = if self.far() { 0.0 } else { t };
-        self.plants([a + t, b + t, c - t, e - t], Z + if self.far() { 0.0 } else { h - 0.08 }, kind, tall + if self.far() { h * 1.2 } else { 0.0 });
+        if self.far() { self.slab(or(self.look.shade % 2 == 0, "Planter", "Planter2"), a, b, c, e, h * 0.5) }
+        self.plants([a + t, b + t, c - t, e - t], Z + if self.far() { h * 0.5 } else { h - 0.08 }, kind, tall + if self.far() { h * 0.7 } else { 0.0 });
     }
     fn kerb_top(&mut self, m: &str, r: Box4, t: f64, h: f64) { let [a, b, c, e] = r; self.band(m, &rect(a, b, c, e), &rect(a + t, b + t, c - t, e - t), h) }
-    fn bed(&mut self, a: f64, b: f64, c: f64, e: f64, tall: f64, flowers: f64, h: f64) { self.planter([a, b, c, e], if flowers > 0.25 { 3 } else { 0 }, tall, h) }
     /// a leaf colour for a tree: mostly the palette's two greens, now and then its accent
     fn leaf(&self, q: &mut Dice) -> &'static str { let f = q.f(); if f < self.look.accent { "Green3" } else if f < 0.66 { "Green" } else { "Green2" } }
     fn tree(&mut self, x: f64, y: f64, s: f64, z: f64) { self.wood(self.look.tree, x, y, z, s) }
@@ -360,15 +377,16 @@ impl R {
                 let n = self.m.pick(9, 7, 4);
                 for i in 0..n {
                     let t = a + 2.0 * PI * i as f64 / n as f64;
-                    let (c, w) = ([t.cos(), t.sin()], self.m.pick(0.26, 0.30, 0.75) * s);
+                    let (c, w) = ([t.cos(), t.sin()], self.m.pick(0.26, 0.28, 0.64) * s);
                     let p = |r: f64, v: f64, h: f64| [x + c[0] * r * s - c[1] * v, y + c[1] * r * s + c[0] * v, z + h * s];
-                    let g = if self.far() { "Green~" } else if i % 3 == 0 { "Green2" } else { "Green" };
+                    let g = if self.far() { "Green=" } else { let g = or(i % 3 == 0, "Green2", "Green"); if near { g } else { midway(g) } };
                     self.m.poly(g, &[p(0.05, 0.0, 3.3), p(0.9, -w, 3.5), p(1.75, 0.0, 3.05), p(0.9, w, 3.5)]);
                 }
             }
-            6 => if near { for i in 0..4 { let t = a + i as f64 * 1.6; let r = q.u(0.55, 0.8) * s; self.clump(m, x + t.cos() * 0.62 * s, y + t.sin() * 0.62 * s, z + 0.1, r, r, q.u(0.9, 1.6) * s) } } else { one(self, self.m.pick(1.2, 1.12, 1.16), 0.0, 1.7) },
+            6 => if near { for i in 0..4 { let t = a + i as f64 * 1.6; let r = q.u(0.55, 0.8) * s; self.clump(m, x + t.cos() * 0.62 * s, y + t.sin() * 0.62 * s, z + 0.1, r, r, q.u(0.9, 1.6) * s) } } else { one(self, self.m.pick(1.2, 1.12, 1.06), 0.0, 1.7) },
             _ => {
                 if near { one(self, 1.18, 1.1, 1.8); for i in 0..2 { let t = a + i as f64 * 2.6; self.clump(m, x + t.cos() * 0.75 * s, y + t.sin() * 0.75 * s, z + (1.05 + 0.35 * i as f64) * s, 0.74 * s, 0.74 * s, 1.1 * s) } }
+                else if self.m.l == 1 { let (u, v) = (a.cos() + (a + 2.6).cos(), a.sin() + (a + 2.6).sin()); self.clump(m, x, y, z + 1.0 * s, 1.18 * s, 1.18 * s, 1.95 * s); self.clump(m, x + u * 0.55 * s, y + v * 0.55 * s, z + 1.1 * s, 0.98 * s, 0.98 * s, 1.35 * s) }
                 else { let (u, v) = (a.cos() + (a + 2.6).cos(), a.sin() + (a + 2.6).sin()); let t = 0.2 * s; self.clump(m, x + u * t, y + v * t, z + 0.95 * s, 1.38 * s, 1.38 * s, 2.0 * s) }
             }
         }
@@ -376,12 +394,10 @@ impl R {
     /// loose low plants scattered over an outline `inside(x, y)` allows: `n` of them, of these sorts
     fn scatter(&mut self, r: Box4, n: usize, sorts: &[&str], z: f64, size: V2, inside: impl Fn(f64, f64) -> bool) {
         let mut q = self.dice(r[0] + n as f64, r[1] + r[2]);
-        let skip = self.m.pick(1, 3, 1);
-        for i in 0..n {
+        for _ in 0..n {
             let (x, y, s, m, g) = (q.u(r[0] + 0.4, r[2] - 0.4), q.u(r[1] + 0.4, r[3] - 0.4), q.u(size[0], size[1]), q.of(sorts), q.u(0.7, 1.3));
             let up = q.u(0.7, 1.2);
-            if self.far() || i % skip != 0 || !inside(x, y) { continue }
-            let s = if skip > 1 { s * 1.5 } else { s };
+            if self.far() || !inside(x, y) { continue }
             self.clump(m, x, y, Z + z - 0.04, s * g, s / g, s * up);
         }
     }
@@ -404,12 +420,12 @@ impl R {
         let n = count(c - a, step);
         let share = w * n as f64 / (c - a);
         // further off fewer, broader slats that shade as much of the floor
-        let k = self.m.pick(n, count(c - a, if kind == 3 { 1.5 } else { 1.7 }), count(c - a, 3.0));
-        let share = share * if self.m.near() || kind == 3 { 1.0 } else { 1.4 };
+        let k = self.m.pick(n, if kind == 3 { n } else { n.div_ceil(2) }, count(c - a, 3.0));
+        let share = share * if self.m.near() || kind == 3 { 1.0 } else if kind == 2 { self.m.pick(1.0, 1.3, 1.6) } else { self.m.pick(1.0, 1.45, 1.9) };
         for i in 0..k {
             let x = a + (c - a) * (i as f64 + 0.5) / k as f64;
             let v = (c - a) * share / k as f64 / 2.0;
-            let m = if kind == 3 { ["Canvas", "Canvas2"][i % 2] } else if self.m.near() { frame } else { ["Wood~", "Wood~", "White~"][kind.min(2)] };
+            let m = if kind == 3 { if self.far() { "Canvas~" } else { ["Canvas", "Canvas2"][i % 2] } } else if self.m.near() { frame } else { ["Frame~", "Frame~", "White~"][kind.min(2)] };
             if self.m.near() && kind != 3 { self.bx(m, x - v, b - 0.15, Z + h, x + v, e + 0.15, Z + h + 0.16, "b") } else { self.slab(m, x - v, b - 0.1, x + v, e + 0.1, h + 0.14) }
         }
         let rows = if e - b > 6.0 { 3 } else { 2 };
@@ -421,7 +437,6 @@ impl R {
         }
         if kind == 1 { let y = [b + 0.3, e - 0.3]; for y in y { let k = count(c - a, 2.6); let mut q = self.dice(a, y); for i in 0..k { let (x, m) = (a + (c - a) * (i as f64 + q.u(0.2, 0.8)) / k as f64, q.of(&["Green", "Green2", "Flower"])); self.clump(m, x, y, Z + h + 0.1, 0.85, 0.55, 0.42) } } }
     }
-    fn pergola(&mut self, a: f64, b: f64, c: f64, e: f64) { self.arbor([a, b, c, e], 1) }
     /// a parasol in two cloths; `square` has four sides and one cloth
     fn shade(&mut self, x: f64, y: f64, r: f64, a: &str, b: &str, square: bool) {
         let h = 2.2;
@@ -446,18 +461,20 @@ impl R {
     fn table(&mut self, x: f64, y: f64, sun: bool, a: &str, b: &str) { self.seats(x, y); if sun { self.parasol(x, y, 1.45, a, b) } }
     /// a round table and four chairs
     fn seats(&mut self, x: f64, y: f64) {
-        if !self.m.near() { self.slab("Wood~", x - 0.72, y - 0.72, x + 0.72, y + 0.72, 0.4); if self.m.l == 1 { self.flat("White", &oval(x, y, 0.55, 0.55, 4, 0.0), 0.72) } return }
+        if self.far() { self.slab("Table~", x - 0.66, y - 0.66, x + 0.66, y + 0.66, 0.6); return }
+        if self.m.l == 1 { self.flat("White", &oval(x, y, 0.53, 0.53, 4, 0.0), 0.74); for i in 0..4 { let t = PI / 4.0 + i as f64 * PI / 2.0; let (px, py) = (x + t.cos(), y + t.sin()); self.slab("Wood", px - 0.22, py - 0.22, px + 0.22, py + 0.22, 0.45) } return }
         self.disc("White", x, y, 0.55, 0.68, 0.06, 7);
         for i in 0..4 { let t = PI / 4.0 + i as f64 * PI / 2.0; let (px, py) = (x + t.cos() * 1.0, y + t.sin() * 1.0); self.bx("Wood", px - 0.21, py - 0.21, Z, px + 0.21, py + 0.21, Z + 0.45, "b") }
     }
+    /// a table, under a parasol if `sun`
+    fn place(&mut self, x: f64, y: f64, sun: bool, r: f64, i: usize) { if self.m.mid() || !sun { self.seats(x, y) } if sun { self.sun(x, y, r, i) } }
     fn tables(&mut self, r: Box4, step: f64, every: usize) {
         let [a, b, c, e] = r;
         if c - a < 1.8 || e - b < 1.8 { return }
         let (n, k) = (1.max(((c - a) / step) as i64) as usize, 1.max(((e - b) / step) as i64) as usize);
         for i in 0..n { for j in 0..k {
             let (x, y) = (a + (c - a) * (i as f64 + 0.5) / n as f64, b + (e - b) * (j as f64 + 0.5) / k as f64);
-            self.seats(x, y);
-            if (i + j) % every == 0 && !(n * k > 8 && (i * 2 + j * 3) % 7 == 1) { self.sun(x, y, 1.45f64.min(step * 0.46), i + j) }
+            self.place(x, y, (i + j) % every == 0 && !(n * k > 8 && (i * 2 + j * 3) % 7 == 1), 1.45f64.min(step * 0.46), i + j);
         } }
     }
     /// a long table with benches, l long along x
@@ -472,8 +489,6 @@ impl R {
         self.bx("Wood", a, b, Z + 0.3, a + l, b + 0.5, Z + 0.45, "b");
         for t in [0.1, 0.9] { self.bx("Metal", a + l * t - 0.08, b + 0.05, Z, a + l * t + 0.08, b + 0.45, Z + 0.3, "b") }
     }
-    /// s = 1 head to the east, -1 to the west
-    fn lounger(&mut self, x: f64, y: f64, s: f64) { self.sunbed(x, y, if s > 0.0 { 0.0 } else { PI }) }
     /// a sun bed whose head points along angle a
     fn sunbed(&mut self, x: f64, y: f64, a: f64) {
         if self.far() { return }
@@ -507,16 +522,6 @@ impl R {
             r.disc("Planter2", 0.2, -0.1, 0.55, 0.0, 0.4, r.m.pick(9, 5, 4)); r.flat("Lamp", &ngon(0.2, -0.1, 0.3, 5, 0.0), 0.42);
         });
     }
-    fn fan(&mut self, x: f64, y: f64, l: f64, wd: f64) {
-        let h = 1.35;
-        self.bx("Metal", x - l / 2.0, y - wd / 2.0, Z + 0.2, x + l / 2.0, y + wd / 2.0, Z + 0.2 + h, "b");
-        if self.m.mid() { for s in [-1.0, 1.0] { self.disc("Dark", x + s * l * 0.24, y, wd * 0.36, 0.22 + h, 0.0, 10) } }
-    }
-    fn lamp(&mut self, x: f64, y: f64) {
-        self.bx("Metal", x - 0.05, y - 0.05, Z, x + 0.05, y + 0.05, Z + 1.1, "b");
-        self.bx("Lamp", x - 0.12, y - 0.12, Z + 1.1, x + 0.12, y + 0.12, Z + 1.4, "b");
-    }
-    fn tank(&mut self, x: f64, y: f64) { self.barrel(x, y, 0.0, 1.35) }
     /// a timber water tank on legs, r wide
     fn barrel(&mut self, x: f64, y: f64, z: f64, r: f64) {
         let (h, leg, z) = (r * 1.9, 1.1, Z + z);
@@ -646,16 +651,18 @@ impl R {
     fn panel(&mut self, r: Box4, z: f64, rise: f64) {
         let [a, b, c, e] = r;
         if c - a < 0.4 || e - b < 0.4 { return }
-        let near = self.m.near();
+        let (near, level) = (self.m.near(), self.m.l);
         let mut f = |a: f64, c: f64, s: f64, t: f64, m: &str, up: f64| { let p = |x: f64, t: f64| [x, b + (e - b) * t, Z + z + rise * t + up]; self.m.quad(m, p(a, s), p(c, s), p(c, t), p(a, t)) };
-        if !near { f(a, c, 0.0, 1.0, "Solar~", 0.0); return }
+        if level == 2 { f(a, c, 0.0, 1.0, "Solar~", 0.0); return }
         f(a, c, 0.0, 1.0, "Zinc2", 0.0);
         let (n, k, g) = (count(c - a, 1.15), count(e - b, 2.0), 0.045);
-        for i in 0..n { for j in 0..k {
+        // at the middle level a column is one strip, the gaps across it lines
+        for i in 0..n { for j in 0..if near { k } else { 1 } {
             let (x0, x1) = (a + (c - a) * i as f64 / n as f64 + g, a + (c - a) * (i + 1) as f64 / n as f64 - g);
-            let (t0, t1) = (j as f64 / k as f64 + g / (e - b), (j + 1) as f64 / k as f64 - g / (e - b));
-            f(x0, x1, t0, t1, or((i * 3 + j) % 7 == 0, "Solar2", "Solar"), 0.03);
+            let (t0, t1) = if near { (j as f64 / k as f64 + g / (e - b), (j + 1) as f64 / k as f64 - g / (e - b)) } else { (g / (e - b), 1.0 - g / (e - b)) };
+            f(x0, x1, t0, t1, if !near { "Solar=" } else { or((i * 3 + j) % 7 == 0, "Solar2", "Solar") }, 0.03);
         } }
+        if !near { for j in 1..k { let t = j as f64 / k as f64; f(a, c, t - g / (e - b), t + g / (e - b), "Zinc2", 0.05) } }
     }
     /// the same on a frame with legs
     fn rack(&mut self, r: Box4, z: f64, rise: f64) {
@@ -703,7 +710,8 @@ impl R {
             if s < 1.4 { return }
             for i in 0..k {
                 let (x, q) = (l * ((i as f64 + 0.5) / k as f64 - 0.5), s / 2.0);
-                r.bx("Deck2", x - q, -q, Z, x + q, q, Z + 0.22, "b");
+                if r.far() { r.slab("Deck2", x - q, -q, x + q, q, 0.22) } else { r.bx("Deck2", x - q, -q, Z, x + q, q, Z + 0.22, "b") }
+                if !r.m.near() { r.slab("Canvas2", x - q * 0.75, -q * 0.7, x + q * 0.75, q * 0.5, 0.6) }
                 if r.m.near() {
                     for sx in [-1.0, 1.0] { for sy in [-1.0, 1.0] { let (px, py) = (x + sx * (q - 0.06), sy * (q - 0.06)); r.bx("White", px - 0.06, py - 0.06, Z, px + 0.06, py + 0.06, Z + 2.4, "b") } }
                     r.bx("Canvas2", x - q * 0.75, -q * 0.7, Z + 0.22, x + q * 0.75, q * 0.5, Z + 0.6, "b");
@@ -713,7 +721,7 @@ impl R {
                 // a low four-sided roof of cloth
                 let (p, top) = (rect(x - q - 0.1, -q - 0.1, x + q + 0.1, q + 0.1), [x, 0.0, Z + 3.0]);
                 for j in 0..4 { r.m.poly(m, &[at(p[j], Z + 2.4), at(p[(j + 1) % 4], Z + 2.4), top]) }
-                if r.look.shade != 1 { r.band("Canvas2", &offset(&p, 0.02), &offset(&p, -0.3), 2.42) }
+                if r.m.near() { let m = or(r.look.shade == 1, "Canvas", "Canvas2"); r.m.prism(m, &p, Z + 2.14, Z + 2.4, None, None) }
             }
         });
     }
@@ -722,10 +730,6 @@ impl R {
         if self.m.mid() { self.m.prism("Stone", p, Z, Z + h, None, None) }
         self.flat("Stone", p, h);
         self.flat(or(self.far(), "Lawn~", "Lawn"), &offset(p, -0.16), h + 0.02);
-    }
-    fn mown(&mut self, r: Box4, z: f64, m1: &str, m2: &str) {
-        self.slab(or(self.far() && m1 == "Lawn", "Lawn~", m1), r[0], r[1], r[2], r[3], z);
-        if self.m.mid() { self.stripes(m2, r, if r[2] - r[0] > r[3] - r[1] { PI / 2.0 } else { 0.0 }, 1.1, 2.2, z + 0.02) }
     }
     /// a bar l long along x: counter, back shelf, stools on its south side
     fn bar(&mut self, x: f64, y: f64, l: f64) {
@@ -736,15 +740,15 @@ impl R {
     }
     /// strings of lamps between points p and q, hanging a little
     fn string(&mut self, p: V3, q: V3) {
-        if !self.m.near() { return }
+        if self.far() { return }
         let (d, l) = along([p[0], p[1]], [q[0], q[1]]);
-        let n = count(l, 1.1);
+        let n = if self.m.near() { count(l, 1.1) } else { 3 };
         let f = |t: f64| { let v = lerp(p, q, t); [v[0], v[1], v[2] - 1.6 * t * (1.0 - t)] };
         for i in 0..n {
             let (a, b) = (f(i as f64 / n as f64), f((i + 1) as f64 / n as f64));
             let s = [d[1] * 0.02, -d[0] * 0.02, 0.0];
             self.m.quad("Dark", add(a, s), add(b, s), sub(b, s), sub(a, s));
-            if i > 0 { self.bx("Lamp", a[0] - 0.09, a[1] - 0.09, a[2] - 0.16, a[0] + 0.09, a[1] + 0.09, a[2], "b") }
+            if i > 0 && self.m.near() { self.bx("Lamp", a[0] - 0.09, a[1] - 0.09, a[2] - 0.16, a[0] + 0.09, a[1] + 0.09, a[2], "b") }
         }
     }
     /// posts and rails round an area, h high
@@ -769,20 +773,22 @@ impl R {
     fn glasshouse(&mut self, l: f64, b: f64, hoop: bool) {
         let (q, s) = (l / 2.0, b / 2.0);
         let (hz, rz) = (2.2, 2.2 + b * 0.26);
-        let form: Vec<V2> = if hoop { let n = self.m.pick(8, 5, 3); (0..=n).map(|i| { let t = PI * i as f64 / n as f64; [-t.cos() * s, t.sin() * s.min(2.9) * 1.05] }).collect() } else { vec![[-s, 0.0], [-s, hz], [0.0, rz], [s, hz], [s, 0.0]] };
+        let form: Vec<V2> = if hoop { let n = self.m.pick(8, 5, 5); (0..=n).map(|i| { let t = PI * i as f64 / n as f64; [-t.cos() * s, t.sin() * s.min(2.9) * 1.05] }).collect() } else { vec![[-s, 0.0], [-s, hz], [0.0, rz], [s, hz], [s, 0.0]] };
         let skin = or(hoop, "Membrane", or(self.far(), "House~", "Rail"));
         let near = self.m.near();
         for w in form.windows(2) {
             let (p, r) = (w[0], w[1]);
+            let skin = if self.far() && !hoop && p[0] == r[0] { "Rail" } else { skin };
             self.m.quad(skin, [-q, p[0], Z + p[1]], [q, p[0], Z + p[1]], [q, r[0], Z + r[1]], [-q, r[0], Z + r[1]]);
         }
+        let skin = or(hoop, "Membrane", "Rail");
         for x in [q, -q] { let mut t: Vec<V3> = form.iter().map(|p| [x, p[0], Z + p[1]]).collect(); if x > 0.0 { t.reverse() } self.m.poly(skin, &t) }
         if self.far() { return }
         // the green inside, seen through the panes of the roof; then the ribs
-        if !hoop { if self.m.mid() { for (a, b) in [(-s + 0.35, -0.35), (0.35, s - 0.35)] { let z = |y: f64| Z + rz - y.abs() / s * (rz - hz) + 0.02; let n = if near { count(l, 2.4) } else { 1 }; for i in 0..n { let (x0, x1) = (-q + l * i as f64 / n as f64 + 0.25, -q + l * (i + 1) as f64 / n as f64 - 0.25); self.m.quad("Rail~", [x0, a, z(a)], [x1, a, z(a)], [x1, b, z(b)], [x0, b, z(b)]) } } } }
-        let n = count(l, self.m.pick(1.2, 2.4, 2.4));
-        let t = self.m.pick(0.05, 0.09, 0.1);
-        for i in 0..=n { let x = -q + l * i as f64 / n as f64; let x = x.clamp(-q + t, q - t); for w in form.windows(2) { let (p, r) = (w[0], w[1]); let nz = { let (d, _) = along(p, r); [-d[1] * 0.04, d[0] * 0.04] }; self.m.quad("White", [x - t, p[0] + nz[0], Z + p[1] + nz[1]], [x + t, p[0] + nz[0], Z + p[1] + nz[1]], [x + t, r[0] + nz[0], Z + r[1] + nz[1]], [x - t, r[0] + nz[0], Z + r[1] + nz[1]]) } }
+        if !hoop { if self.m.mid() { for (a, b) in [(-s + 0.35, -0.35), (0.35, s - 0.35)] { let z = |y: f64| Z + rz - y.abs() / s * (rz - hz) + 0.02; let n = count(l, 2.4); for i in 0..n { let (x0, x1) = (-q + l * i as f64 / n as f64 + 0.25, -q + l * (i + 1) as f64 / n as f64 - 0.25); self.m.quad("Rail~", [x0, a, z(a)], [x1, a, z(a)], [x1, b, z(b)], [x0, b, z(b)]) } } } }
+        let n = count(l, 1.2);
+        let t = 0.05;
+        for i in 0..=n { let x = -q + l * i as f64 / n as f64; let x = x.clamp(-q + t, q - t); for w in form.windows(2) { if !near && !hoop && w[0][0] == w[1][0] { continue } let (p, r) = (w[0], w[1]); let nz = { let (d, _) = along(p, r); [-d[1] * 0.04, d[0] * 0.04] }; self.m.quad("White", [x - t, p[0] + nz[0], Z + p[1] + nz[1]], [x + t, p[0] + nz[0], Z + p[1] + nz[1]], [x + t, r[0] + nz[0], Z + r[1] + nz[1]], [x - t, r[0] + nz[0], Z + r[1] + nz[1]]) } }
         if !hoop { for (y, z) in [(0.0, rz), (-s, hz), (s, hz)] { self.bx("White", -q - 0.05, y - 0.07, Z + z - 0.04, q + 0.05, y + 0.07, Z + z + 0.07, "b") } }
         self.bx("Dark", q, -0.5, Z, q + 0.04, 0.5, Z + 2.0, "bl");
     }
@@ -816,7 +822,7 @@ impl R {
             let hw = (b / k as f64 * 0.5 - 0.34).min(0.75);
             let (m, h) = sorts[(first + i + j * 2) % 6];
             let r = [x0, y - hw, x1, y + hw];
-            if self.far() { self.slab("Wood~", r[0], r[1], r[2], r[3], 0.2); self.slab(row(m), r[0] + 0.12, r[1] + 0.12, r[2] - 0.12, r[3] - 0.12, 0.35 + h * 0.5); continue }
+            if self.far() { self.slab(row(m), r[0], r[1], r[2], r[3], 0.35 + h * 0.6); continue }
             self.m.prism("Wood", &rect(r[0], r[1], r[2], r[3]), Z, Z + 0.42, None, None);
             self.kerb_top("Wood", r, 0.1, 0.42);
             self.slab("Soil", r[0] + 0.1, r[1] + 0.1, r[2] - 0.1, r[3] - 0.1, 0.36);
@@ -911,7 +917,8 @@ impl R {
             0 => {
                 let p = match q.n(3) { 0 => oval(0.0, 0.0, hl - 0.5, hb - 0.5, n, 0.5), 1 => pill(0.0, 0.0, hl - 0.4, hb - 0.4, b * 0.3, self.m.pick(6, 3, 1)), _ => blob(0.0, 0.0, hl * 0.86, hb * 0.86, 0.8, &mut q, n) };
                 self.lawn_of(&p, 0.18);
-                if self.m.mid() { let a = q.u(0.2, 1.2); let i = [-hl * 0.66, -hb * 0.66, hl * 0.66, hb * 0.66]; self.stripes("Lawn2", i, a, 1.2, 2.4, 0.22) }
+                let a = q.u(0.2, 1.2);
+                if self.m.mid() { let i = [-hl * 0.66, -hb * 0.66, hl * 0.66, hb * 0.66]; self.stripes("Lawn2", i, a, 1.2, 2.4, 0.22) }
                 let m = count(l + b, 4.6).max(3);
                 for i in 0..m {
                     let t = 2.0 * PI * (i as f64 + q.u(0.1, 0.6)) / m as f64;
@@ -935,7 +942,7 @@ impl R {
                     let gy = |k: usize| if k == 1 { c.min(ch * 0.3) } else { 0.0 };
                     let r = [x + gx(i), y + gy(j), x + cw - gx(i + 1), y + ch - gy(j + 1)];
                     let m = [["Flower", "Flower2"], ["Grass", "Flower"]][(self.look.shade) / 2][(i + j) % 2];
-                    self.slab(or(self.far(), afar(m), "Soil"), r[0], r[1], r[2], r[3], 0.05);
+                    self.slab(if self.far() { row(m) } else { "Soil" }, r[0], r[1], r[2], r[3], 0.05);
                     let t = 0.55;
                     let c = [[r[0] + t / 2.0, r[1] + t / 2.0], [r[2] - t / 2.0, r[1] + t / 2.0], [r[2] - t / 2.0, r[3] - t / 2.0], [r[0] + t / 2.0, r[3] - t / 2.0]];
                     self.ridge("Green", &[c[0], c[1], c[2], c[3], c[0]], t, Z, 0.6, 0.0);
@@ -983,7 +990,7 @@ impl R {
                     if rill && j == ny / 2 { continue }
                     let t = 0.72;
                     if self.m.mid() { self.flat("Stone", &rect(x - t - 0.12, y - t - 0.12, x + t + 0.12, y + t + 0.12), 0.08) }
-                    self.m.bx(if self.far() { "Green2~" } else { "Green2" }, x - t, y - t, Z, x + t, y + t, Z + 0.4, "b");
+                    if self.far() { self.slab("Green2~", x - t, y - t, x + t, y + t, 0.4) } else { self.m.bx("Green2", x - t, y - t, Z, x + t, y + t, Z + 0.4, "b") }
                     self.wood(kind, x, y, 0.3, q.u(0.85, 1.1));
                 } }
                 if rill { let y = b * ((ny / 2) as f64 + 0.5) / ny as f64 - hb; self.basin(&rect(-hl + 1.0, y - 0.55, hl - 1.0, y + 0.55), 0.3, 0.1, 0.0); if s > 3.0 { for i in 0..nx - 1 { let x = l * ((i as f64 + 1.0) / nx as f64 - 0.5); if i % 2 == 0 { self.bench(x - 0.9, y + 1.0, 1.8) } } } }
@@ -1021,8 +1028,9 @@ impl R {
                 for i in 0..nx { for j in 0..ny {
                     let (x, y, t) = (l * ((i as f64 + 0.5) / nx as f64 - 0.5), b * ((j as f64 + 0.5) / ny as f64 - 0.5), 1.0);
                     if nx > 3 && ny > 2 && i == nx / 2 && j == ny / 2 { self.lounge(x, y, 0.0); continue }
-                    self.block("Planter", "Soil", &rect(x - t, y - t, x + t, y + t), 0.0, 0.7);
-                    if self.m.mid() { self.ridge(["Flower", "Grass", "Green2"][(i + j) % 3], &[[x - t * 0.7, y - t * 0.7], [x + t * 0.7, y - t * 0.7], [x + t * 0.7, y + t * 0.7], [x - t * 0.7, y + t * 0.7], [x - t * 0.7, y - t * 0.7]], 0.55, Z + 0.6, 0.35, 0.4) }
+                    let under = ["Flower", "Grass", "Green2"][(i + j) % 3];
+                    self.block("Planter", if self.far() { row(under) } else { "Soil" }, &rect(x - t, y - t, x + t, y + t), 0.0, 0.7);
+                    if self.m.mid() { self.ridge(under, &[[x - t * 0.7, y - t * 0.7], [x + t * 0.7, y - t * 0.7], [x + t * 0.7, y + t * 0.7], [x - t * 0.7, y + t * 0.7], [x - t * 0.7, y - t * 0.7]], 0.55, Z + 0.6, 0.35, 0.4) }
                     self.wood([0, 0, 4, 6][self.look.tree2 % 4], x, y, 0.55, q.u(0.95, 1.1) * s / 3.7);
                 } }
             }
@@ -1123,6 +1131,7 @@ impl R {
             }
             // a freeform pool in a lawn, an island in it
             2 => {
+                let fine = blob(0.0, 0.0, (hl * 0.60).min(10.5), (hb * 0.56).min(8.0), 1.0, &mut Dice(q.0), 36);
                 let p = blob(0.0, 0.0, (hl * 0.60).min(10.5), (hb * 0.56).min(8.0), 1.0, &mut q, n);
                 self.lawn_of(&pill(0.0, 0.0, hl - 0.1, hb - 0.1, 1.2, self.m.pick(4, 2, 1)), 0.10);
                 self.flat("Paver", &offset(&p, cl(b * 0.12, 0.9, 2.3)), 0.14);
@@ -1131,7 +1140,7 @@ impl R {
                 let m = count(l + b, 3.4);
                 for i in 0..m {
                     let t = 2.0 * PI * (i as f64 + 0.5) / m as f64;
-                    let g = p.iter().min_by(|a, c| { let f = |v: &V2| ((v[1].atan2(v[0]) - t + 3.0 * PI).rem_euclid(2.0 * PI) - PI).abs(); f(a).partial_cmp(&f(c)).unwrap() }).copied().unwrap_or([0.0; 2]);
+                    let g = fine.iter().min_by(|a, c| { let f = |v: &V2| ((v[1].atan2(v[0]) - t + 3.0 * PI).rem_euclid(2.0 * PI) - PI).abs(); f(a).partial_cmp(&f(c)).unwrap() }).copied().unwrap_or([0.0; 2]);
                     let e = 1.0 + 1.7 / g[0].hypot(g[1]).max(0.5);
                     let (x, y) = (g[0] * e, g[1] * e);
                     if x.abs() > hl - 0.9 || y.abs() > hb - 0.9 { continue }
@@ -1284,18 +1293,18 @@ impl R {
                 let (nx, ny) = if tennis { (1.0, ny.min(2.0)) } else { (nx.min(2.0), ny.min(4.0)) };
                 self.at(0.0, 0.0, 0.0, if turn { PI / 2.0 } else { 0.0 }, |r| {
                     let (hl, hb) = (l / 2.0, b / 2.0);
-                    r.slab("CourtOut", -hl, -hb, hl, hb, 0.03);
+                    r.slab(r.paint("CourtOut"), -hl, -hb, hl, hb, 0.03);
                     let sc = (l / nx / (cl_ + 1.6)).min(b / ny / (cw + 0.8)).min(1.15);
                     for i in 0..nx as usize { for j in 0..ny as usize {
                         let (x, y) = (l * ((i as f64 + 0.5) / nx - 0.5), b * ((j as f64 + 0.5) / ny - 0.5));
                         r.at(x, y, 0.0, 0.0, |r| {
                             let (hx, hy, t) = (cl_ / 2.0 * sc, cw / 2.0 * sc, 0.1 * sc.max(0.8));
-                            r.slab("CourtIn", -hx, -hy, hx, hy, 0.06);
+                            r.slab(r.paint("CourtIn"), -hx, -hy, hx, hy, 0.06);
                             r.mark_box(hx, hy, t, 0.08);
                             if tennis { let s = 8.23 / 2.0 * sc; for v in [-s, s] { r.mark(&[[-hx, v], [hx, v]], t, 0.08) } for v in [-6.4 * sc, 6.4 * sc] { r.mark(&[[v, -s], [v, s]], t, 0.08) } r.mark(&[[-6.4 * sc, 0.0], [6.4 * sc, 0.0]], t, 0.08) }
                             else { let u = 2.13 * sc; r.slab("CourtOut", -u, -hy + t, u, hy - t, 0.07); for v in [-u, u] { r.mark(&[[v, -hy], [v, hy]], t, 0.08); r.mark(&[[v, 0.0], [v.signum() * hx, 0.0]], t, 0.08) } }
                             r.bx("White", -0.04, -hy - 0.25, Z + 0.78, 0.04, hy + 0.25, Z + 0.93, "b");
-                            if r.m.near() { r.bx("Metal", -0.02, -hy - 0.25, Z + 0.1, 0.02, hy + 0.25, Z + 0.78, "bt") }
+                            for (s, x) in [(1.0, 0.02), (-1.0, -0.02)] { { let y = (hy + 0.25) * s; r.m.quad("Metal", [x, -y, Z + 0.1], [x, y, Z + 0.1], [x, y, Z + 0.78], [x, -y, Z + 0.78]) } }
                             for s in [-1.0, 1.0] { r.bx("Metal", -0.06, s * (hy + 0.3) - 0.06, Z, 0.06, s * (hy + 0.3) + 0.06, Z + 1.0, "b") }
                         });
                     } }
@@ -1308,10 +1317,10 @@ impl R {
                 let r = (b * 0.36).min(9.0);
                 let o = pill(0.0, 0.0, hl - 0.05, hb - 0.05, r, n);
                 let i = pill(0.0, 0.0, hl - w, hb - w, (r - w).max(0.4), n);
-                self.flat("Track", &o, 0.03);
+                self.flat(self.paint("Track"), &o, 0.03);
                 let lanes = (w / 1.1).round().max(2.0);
                 if self.m.mid() { for j in 0..=lanes as usize { let d = 0.12 + (w - 0.24) * j as f64 / lanes; let p = pill(0.0, 0.0, hl - d, hb - d, (r - d).max(0.4), n); self.band("White", &p, &offset(&p, -0.08), 0.05) } self.slab("White", 0.0, -hb + 0.1, 0.25, -hb + w, 0.055) }
-                self.flat("Turf", &i, 0.06);
+                self.flat(self.paint("Turf"), &i, 0.06);
                 let (ix, iy) = (hl - w - 0.3, hb - w - 0.3);
                 if self.m.mid() { let t = [-ix * 0.98 + r * 0.25, -iy + r * 0.2, ix * 0.98 - r * 0.25, iy - r * 0.2]; self.stripes("Lawn", t, PI / 2.0, 1.4, 2.8, 0.08) }
                 if ix > 2.0 && iy > 1.2 {
@@ -1447,9 +1456,9 @@ impl R {
         let cl_ = (l - 0.2).min(26.0);
         let cb = if full { (b - 0.2).min(14.5).min(cl_ * 0.62) } else { (b - 0.2).min(cl_ * 1.1) };
         let (hu, hv) = (cl_ / 2.0, cb / 2.0);
-        self.slab("CourtOut", -hu, -hv, hu, hv, 0.03);
+        self.slab(self.paint("CourtOut"), -hu, -hv, hu, hv, 0.03);
         let (iu, iv) = (hu - (cl_ * 0.055).max(0.5), hv - (cb * 0.075).max(0.4));
-        self.slab("CourtIn", -iu, -iv, iu, iv, 0.05);
+        self.slab(self.paint("CourtIn"), -iu, -iv, iu, iv, 0.05);
         let t = 0.13;
         self.mark_box(iu, iv, t, 0.085);
         let (n, z) = (self.m.pick(14, 7, 4), 0.085);
@@ -1518,12 +1527,12 @@ impl R {
                     let (x, y) = (-hl + cw * (i as f64 + 0.5), -hb + ch * (j as f64 + 0.5) + if i % 2 == 0 { 0.3 } else { -0.3 });
                     if j == ny - 1 && b > 5.0 {
                         // two hives on a stand
-                        for (d, m) in [(-0.5, "Hive"), (0.45, ["Canvas3", "White", "Canvas"][i % 3])] { self.bx(m, x + d - 0.36, y - 0.36, Z + 0.45, x + d + 0.36, y + 0.36, Z + 1.35, "b"); if self.m.mid() { self.bx("Zinc2", x + d - 0.42, y - 0.42, Z + 1.35, x + d + 0.42, y + 0.42, Z + 1.45, "b") } }
-                        self.bx("Wood", x - 1.0, y - 0.4, Z + 0.2, x + 1.0, y + 0.4, Z + 0.45, "b");
+                        for (d, m) in [(-0.5, "Hive"), (0.45, ["Canvas3", "White", "Canvas"][i % 3])] { if self.far() { self.slab(m, x + d - 0.42, y - 0.6, x + d + 0.42, y + 0.42, 1.3); continue } self.bx(m, x + d - 0.36, y - 0.36, Z + 0.45, x + d + 0.36, y + 0.36, Z + 1.35, "b"); if self.m.mid() { self.bx("Zinc2", x + d - 0.42, y - 0.42, Z + 1.35, x + d + 0.42, y + 0.42, Z + 1.45, "b") } }
+                        if self.m.mid() { self.bx("Wood", x - 1.0, y - 0.4, Z + 0.2, x + 1.0, y + 0.4, Z + 0.45, "b") }
                         continue;
                     }
                     let n = self.m.pick(10, 7, 5);
-                    self.block("Wood", "Soil", &oval(x, y, 0.95, 0.95, n, 0.0), 0.15, 0.75);
+                    if self.m.mid() { self.block("Wood", "Soil", &oval(x, y, 0.95, 0.95, n, 0.0), 0.15, 0.75) }
                     if self.m.near() { self.clump("Green2", x, y, Z + 0.8, 0.8, 0.8, 0.3) }
                     self.wood(if (i + j) % 3 == 2 { 6 } else { 0 }, x, y, 0.7, 0.95);
                 } }
@@ -1538,8 +1547,9 @@ impl R {
                     let y = b * ((i as f64 + 0.5) / n as f64 - 0.5);
                     let (x0, x1) = (l * (j as f64 / parts as f64 - 0.5) + 0.4, l * ((j + 1) as f64 / parts as f64 - 0.5) - 0.4);
                     let m = ["Green", "Crop", "Green2", "Crop3", "Green3"][(first + i / 2 + j) % 5];
-                    self.block("Wood", or(self.far(), afar(m), "Soil"), &rect(x0, y - 0.42, x1, y + 0.42), 0.0, 0.4);
-                    self.ridge(m, &[[x0 + 0.15, y], [x1 - 0.15, y]], 0.7, Z + 0.35, 2.0, 0.55);
+                    if self.m.mid() { self.block("Wood", "Soil", &rect(x0, y - 0.42, x1, y + 0.42), 0.0, 0.4) }
+                    self.ridge(if self.far() { vine(m) } else { m }, &[[x0 + 0.15, y], [x1 - 0.15, y]], 0.7, Z + 0.35, 2.0, 0.55);
+                    if self.m.l == 1 { self.slab("Wood", x0, y - 0.06, x1, y + 0.06, 2.7) }
                     if self.m.near() { let k = count(x1 - x0, 2.6); for u in 0..=k { let x = x0 + 0.1 + (x1 - x0 - 0.2) * u as f64 / k as f64; self.bx("Wood", x - 0.05, y - 0.05, Z, x + 0.05, y + 0.05, Z + 2.75, "b") } self.bx("Wood", x0, y - 0.04, Z + 2.65, x1, y + 0.04, Z + 2.75, ""); if m == "Crop3" || m == "Green" { for u in 0..count(x1 - x0, 1.4) { let x = q.u(x0 + 0.4, x1 - 0.4); self.clump("Flower", x, y + 0.2, Z + q.u(1.3, 2.2), 0.26, 0.26, 0.3); let _ = u; } } }
                 } }
             }
@@ -1562,7 +1572,7 @@ impl R {
                             let (p, mut i2) = (Self::arc(x, 0.0, r1, a0, a1, n), Self::arc(x, 0.0, r0, a0, a1, n));
                             i2.reverse();
                             let mut o = p.clone(); o.extend(i2);
-                            self.block("Wood", or(self.far(), afar(m), "Soil"), &o, 0.0, 0.42);
+                            if self.m.mid() { self.block("Wood", "Soil", &o, 0.0, 0.42) }
                             let mid = Self::arc(x, 0.0, (r0 + r1) / 2.0, a0 + g * 0.5, a1 - g * 0.5, n);
                             self.ridge(m, &mid, (r1 - r0) * 0.88, Z + 0.36, h, 0.8);
                         }
@@ -1602,7 +1612,7 @@ impl R {
                     let f = |i: usize, n: usize, h: f64| h * (2.0 * i as f64 / n as f64 - 1.0);
                     self.panel([f(i, n, x) + 0.12, f(j, m, y) + 0.12, f(i + 1, n, x) - 0.12, f(j + 1, m, y) - 0.12], h + rise * j as f64 / m as f64, rise / m as f64);
                 } }
-                if self.m.mid() { for j in 0..=m { let v = y * (2.0 * j as f64 / m as f64 - 1.0); let z = Z + h + rise * j as f64 / m as f64; self.bx("White", -x - 0.1, v - 0.11, z - 0.3, x + 0.1, v + 0.11, z - 0.04, ""); if self.m.near() { for i in 0..=n { let u = x * (2.0 * i as f64 / n as f64 - 1.0); self.bx("White", u - 0.1, v - 0.1, Z, u + 0.1, v + 0.1, z - 0.3, "b") } } } }
+                for j in 0..=m { let v = y * (2.0 * j as f64 / m as f64 - 1.0); let z = Z + h + rise * j as f64 / m as f64; if self.far() { self.slab("White", -x - 0.1, v - 0.16, x + 0.1, v + 0.16, z - Z + 0.06); continue } self.bx("White", -x - 0.1, v - 0.11, z - 0.3, x + 0.1, v + 0.11, z - 0.04, ""); if self.m.near() { for i in 0..=n { let u = x * (2.0 * i as f64 / n as f64 - 1.0); self.bx("White", u - 0.1, v - 0.1, Z, u + 0.1, v + 0.1, z - 0.3, "b") } } }
                 let r = 1.4;
                 for i in 0..count(l, 4.4) { let u = l * ((i as f64 + 0.5) / count(l, 4.4) as f64 - 0.5); self.seats(u, -hb + 0.9); if b > 9.0 { self.seats(u + 1.0, 0.0) } }
                 if hl - x > 1.2 { self.planter([x + 0.4, -hb + r, hl - 0.1, hb - r], 2, 0.5, 0.5); self.planter([-hl + 0.1, -hb + r, -x - 0.4, hb - r], 0, 0.5, 0.5) }
@@ -1722,10 +1732,10 @@ impl R {
                 for i in 0..nx { for j in 0..ny {
                     let (x, y) = (l * ((i as f64 + 0.5) / nx as f64 - 0.5), b * ((j as f64 + if odd == 1 && i % 2 == 1 { 0.75 } else if odd == 1 { 0.3 } else { 0.5 }) / ny as f64 - 0.5));
                     if (i * 3 + j * 5 + self.look.tree) % 9 == 8 { self.block("Planter", "Soil", &rect(x - 0.7, y - 0.7, x + 0.7, y + 0.7), 0.0, 0.6); self.wood(self.look.tree, x, y, 0.5, 0.95); continue }
-                    self.seats(x, y); if (i + j * 2 + odd) % 4 != 3 { self.sun(x, y, 1.42, i + j) }
+                    self.place(x, y, (i + j * 2 + odd) % 4 != 3, 1.42, i + j);
                 } }
                 let r = [-hl, -hb, hl, hb];
-                if self.m.near() { for t in [-0.33, 0.33] { self.string([r[0], b * t, Z + 3.2], [r[2], b * t, Z + 3.2]) } }
+                if self.m.mid() { for t in [-0.33, 0.33] { self.string([r[0], b * t, Z + 3.2], [r[2], b * t, Z + 3.2]) } }
             }
             // a long bar under a frame, high tables, a row of sofas
             1 => {
@@ -1781,7 +1791,7 @@ impl R {
                 let d = cl(b * 0.48, 3.4, 9.0);
                 self.pavilion([-hl, hb - d, hl.min(-hl + 20.0), hb]);
                 self.tables([-hl + 0.2, -hb + 0.2, hl - 0.2, hb - d - 0.2], 3.3, 1);
-                if self.m.near() { let y = hb - d - 0.4; for s in 0..3 { let x = -hl + l * (s as f64 + 0.5) / 3.0; self.string([x, y, Z + 3.0], [x, -hb + 0.2, Z + 3.0]) } }
+                if self.m.mid() { let y = hb - d - 0.4; for s in 0..3 { let x = -hl + l * (s as f64 + 0.5) / 3.0; self.string([x, y, Z + 3.0], [x, -hb + 0.2, Z + 3.0]) } }
             }
             // steps to sit on before a screen
             4 => {
@@ -1823,8 +1833,8 @@ impl R {
                     let r = [-hl + 0.4, -(hb - 0.6).min(3.4), -hl + 3.0, (hb - 0.6).min(3.4)];
                     self.bx("CoreWood", r[0], r[1], Z, r[2], r[3], Z + 2.4, "bt");
                     // a striped awning of a roof
-                    let k = self.m.pick(count(r[3] - r[1], 0.9), count(r[3] - r[1], 1.8), 1);
-                    for i in 0..k { let (a, b) = (r[1] - 0.3 + (r[3] - r[1] + 0.6) * i as f64 / k as f64, r[1] - 0.3 + (r[3] - r[1] + 0.6) * (i + 1) as f64 / k as f64); self.m.quad(["Canvas", "Canvas2"][i % 2], [r[0] - 0.2, a, Z + 3.1], [r[2] + 0.9, a, Z + 2.35], [r[2] + 0.9, b, Z + 2.35], [r[0] - 0.2, b, Z + 3.1]) }
+                    let k = count(r[3] - r[1], self.m.pick(0.9, 0.9, 99.0));
+                    for i in 0..k { let (a, b) = (r[1] - 0.3 + (r[3] - r[1] + 0.6) * i as f64 / k as f64, r[1] - 0.3 + (r[3] - r[1] + 0.6) * (i + 1) as f64 / k as f64); self.m.quad(if self.far() { "Canvas~" } else { ["Canvas", "Canvas2"][i % 2] }, [r[0] - 0.2, a, Z + 3.1], [r[2] + 0.9, a, Z + 2.35], [r[2] + 0.9, b, Z + 2.35], [r[0] - 0.2, b, Z + 3.1]) }
                     self.bx("Wood", r[2], r[1] + 0.2, Z + 0.95, r[2] + 0.45, r[3] - 0.2, Z + 1.05, "b");
                 }
                 let (nx, ny) = (count(hl - x0, 4.6), count(b, 2.7));
@@ -1846,13 +1856,13 @@ impl R {
                 for (f, m, z) in [(1.0, "Stone", 0.05), (0.80, "Paver2", 0.07), (0.56, "Stone", 0.09)] { if g * f > r + 0.8 && (self.m.mid() || f != 0.8) { self.flat(if self.far() && f == 1.0 { "Paver~" } else { m }, &oval(x, 0.0, g * f, g * f, n, 0.0), z) } }
                 self.block("CoreWood", "Stone", &oval(x, 0.0, r, r, n, 0.0), 0.0, 1.1);
                 if self.m.mid() { self.block("Core", "Core", &oval(x, 0.0, r * 0.4, r * 0.4, 8, 0.0), 0.0, 2.9) }
-                let (rr, k) = (r + 0.9, self.m.pick(16, 12, 6));
+                let (rr, k) = (r + 0.9, self.m.pick(16, 16, 8));
                 let p = oval(x, 0.0, rr, rr, k, 0.5);
                 for i in 0..k { self.m.poly(["Canvas", "Canvas2"][i % 2], &[at(p[i], Z + 2.5), at(p[(i + 1) % k], Z + 2.5), [x, 0.0, Z + 2.5 + rr * 0.42]]) }
                 if self.m.near() { for i in 0..count(2.0 * PI * (r + 0.7), 1.0) { let t = i as f64 / (r + 0.7); self.disc("Wood", x + t.cos() * (r + 0.7), t.sin() * (r + 0.7), 0.2, 0.0, 0.72, 6) } }
                 // tables like the hours, then what is left of a long roof
                 let mut t = r + 2.9;
-                while t + 1.0 < g { let c = count(2.0 * PI * t, 3.5); for i in 0..c { let a = 2.0 * PI * (i as f64 + 0.5) / c as f64; let (u, v) = (x + a.cos() * t, a.sin() * t); self.seats(u, v); if i % 2 == 0 { self.sun(u, v, 1.35, i / 2) } } t += 3.4 }
+                while t + 1.0 < g { let c = count(2.0 * PI * t, 3.5); for i in 0..c { let a = 2.0 * PI * (i as f64 + 0.5) / c as f64; let (u, v) = (x + a.cos() * t, a.sin() * t); self.place(u, v, i % 2 == 0, 1.35, i / 2); } t += 3.4 }
                 for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { let cx = x + sx * (g - 1.0); if b > 7.0 { self.block("Planter", "Soil", &rect(cx - 0.75, sy * (hb - 1.0) - 0.75, cx + 0.75, sy * (hb - 1.0) + 0.75), 0.0, 0.55); self.wood(self.look.tree, cx, sy * (hb - 1.0), 0.45, 1.05) } }
                 let e = x + g;
                 if hl - e > 2.4 { let n = count(b, 5.0); for i in 0..n { let y = b * ((i as f64 + 0.5) / n as f64 - 0.5); self.lounge((e + hl) / 2.0, y, 0.0); self.sun((e + hl) / 2.0 + 0.3, y, 1.5, i) } }
@@ -1907,7 +1917,6 @@ impl R {
     // ------------------------------------------------------------------ the whole roof
     fn build(&mut self, recipe: &str) {
         if matches!(recipe, "plant" | "lights" | "old" | "mid" | "late" | "works" | "home") { return self.plain(recipe) }
-        if recipe == "t" { return self.test() } // TEST
         let Some(&(_, n)) = PLANS.iter().find(|p| p.0 == recipe) else { return self.lower() };
         let (k, f, all) = (self.look.plan % n, self.look.floor, [self.x0, self.y0, self.x1, self.y1]);
         // the floor under it all, chosen to set the plan off
@@ -1954,39 +1963,5 @@ impl R {
                 _ => m.cafes(j % 7, l, b),
             });
         }
-    }    fn test(&mut self) { // TEST
-        let k = self.look.plan;
-        let (hw, hd) = (self.w / 2.0, self.d / 2.0);
-        self.floor([self.x0, self.y0, self.x1, self.y1], [0, 9, 0, 0][k / 100 % 4], 0.0);
-        let k = k % 100;
-        let s = match k { 0..=6 => 4.6, 7..=11 => 1.8, 12..=15 => 6.0, 21 | 23 => 3.0, 31..=39 => 40.0, _ => 5.0 };
-        let (nx, ny) = (count(self.w, if k < 7 || k > 11 { s } else { 20.0 }), count(self.d, s));
-        for i in 0..nx { for j in 0..ny {
-            let (x, y) = (self.w * ((i as f64 + 0.5) / nx as f64 - 0.5), self.d * ((j as f64 + 0.5) / ny as f64 - 0.5));
-            match k {
-                0..=6 => self.wood(k, x, y, 0.0, 1.0),
-                7..=11 => self.planter([-hw + 0.4, y - 0.5, hw - 0.4, y + 0.5], k - 7, 0.55, 0.5),
-                12..=15 => self.arbor([x - 2.6, y - 2.0, x + 2.6, y + 2.0], k - 12),
-                16 => { self.seats(x, y); self.sun(x, y, 1.42, i + j) }
-                17 => self.lounge(x, y, 0.0),
-                18 => self.sunbeds([x - 2.4, y], [x + 2.4, y], PI / 2.0, 0),
-                19 => self.cabanas([x - 2.0, y - 2.0, x + 2.0, y + 2.0]),
-                20 => self.tub(x, y, 1.3),
-                21 => self.rack([x - 2.0, y - 1.0, x + 2.0, y + 1.0], 0.4, 0.6),
-                22 => self.board(x, y, 3.4),
-                23 => self.planter([x - 1.2, y - 1.2, x + 1.2, y + 1.2], 0, 0.55, 0.5),
-                24 => self.seats(x, y),
-                25 => { let p = rect(x - 2.0, y - 2.0, x + 2.0, y + 2.0); self.lawn_of(&p, 0.2) }
-                26 => self.lap([x - 2.0, y - 1.4, x + 2.0, y + 1.4], 0.0, false),
-                27 => { self.look.house = j % 7; self.house() }
-                31 => self.crops(self.w, self.d),
-                32 => self.at(0.0, 0.0, 0.0, 0.0, |r| r.glasshouse(hd * 1.6, 6.0, false)),
-                33 => self.at(0.0, 0.0, 0.0, 0.0, |r| r.glasshouse(hd * 1.6, 6.0, true)),
-                34 => { self.slab(or(self.far(), "Sedum~", "Sedum"), -hw, -hd, hw, hd, 0.1); self.scatter([-hw, -hd, hw, hd], (self.w * self.d * 0.5) as usize, &["Flower", "Grass", "Flower2", "Green2"], 0.2, [0.25, 0.45], |_, _| true) }
-                35 => { for i in 0..20 { let y = self.d * ((i as f64 + 0.5) / 20.0 - 0.5); self.ridge("Green", &[[-hw, y], [hw, y]], self.d / 20.0 * 0.75, Z, 0.5, 1.0) } }
-                36 => { for i in 0..12 { let y = self.d * ((i as f64 + 0.5) / 12.0 - 0.5); self.ridge("Green", &[[-hw, y], [hw, y]], self.d / 12.0 * 0.3, Z, 2.0, 0.55) } }
-                _ => {}
-            }
-        } }
     }
 }

@@ -27,7 +27,6 @@ func setup(city: Node3D, environment: Environment) -> void:
 	model.finish_meshes = city.finish_meshes.duplicate()
 	if not city.bidx.is_empty(): model.bidx = city.bidx
 	model.mason.begin(model,city.mason)
-	model.add_child(model.mason)
 	add_child(camera)
 	camera.fov = 32
 	camera.cull_mask = preload("res://layers.gd").CAMERA

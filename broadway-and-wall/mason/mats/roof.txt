@@ -25,15 +25,18 @@ Hive d8c48a .85 0
 Membrane c4c2bb .85 0
 Paver~ aa9c85 .85 0
 CourtOut~ 4a6f62 .85 0
-CourtIn~ a76452 .85 0
+CourtIn~ a55d48 .85 0
 Track~ a15d4f .85 0
 Bed~ c9c1b2 .85 0
+Canvas~ c59d88 .85 0
+Table~ beafa1 .85 0
 Deck 99754f .8 0 board
 Deck2 87643f .8 0 board
 Wood 9a6f45 .8 0 board
 CoreWood 7f5a3a .8 0 board
 Deck~ 906d48 .8 0 board
 Wood~ 89633d .8 0 board
+Frame~ 765433 .8 0 board
 Gravel 8d8678 1 0 gravel
 Gravel2 a89f8e 1 0 gravel
 Tar 4a4745 1 0 gravel
@@ -52,10 +55,11 @@ Water3 a3cdcd .08 0
 Tile 1f5f78 .08 0
 Rail 8fa3a8 .1 .1
 Rail~ 748983 .1 .1
-House~ 919d97 .1 .1
+House~ 8c9d99 .1 .1
 Solar 1b2a40 .25 .2
 Solar2 22344d .25 .2
-Solar~ 37414f .25 .2
+Solar~ 313d4d .25 .2
+Solar= 1c2c42 .25 .2
 CoreBrick 85503e .9 0 brick
 CoreStone a79a86 .8 0 block
 Lamp ffd9a0 .6 0 lamp
@@ -74,14 +78,14 @@ Flower2 c9b45a .95 0 leaf
 Crop 66803a .95 0 leaf
 Crop2 8f5a3a .95 0 leaf
 Crop3 4f6f45 .95 0 leaf
-Green~ 344922 .95 0 leaf
-Green2~ 475c2b .95 0 leaf
-Green3~ 667336 .95 0 leaf
-Pine~ 273924 .95 0 leaf
-Grass~ 737343 .95 0 leaf
-Flower~ 873f54 .95 0 leaf
-Flower2~ a29147 .95 0 leaf
-Sedum~ 656f3e .95 0 leaf
+Green~ 334821 .95 0 leaf
+Green2~ 465a2b .95 0 leaf
+Green3~ 647135 .95 0 leaf
+Pine~ 273823 .95 0 leaf
+Grass~ 717142 .95 0 leaf
+Flower~ 853e53 .95 0 leaf
+Flower2~ a08f46 .95 0 leaf
+Sedum~ 737544 .95 0 leaf
 Lawn~ 5a763f .95 0 leaf
 Turf~ 4f6e38 .95 0 leaf
 Bed0~ 5a5c37 .95 0 leaf
@@ -97,6 +101,20 @@ Flower2= bca854 .95 0 leaf
 Crop= 5f7736 .95 0 leaf
 Crop2= 855436 .95 0 leaf
 Crop3= 496740 .95 0 leaf
+Green- 40592a .95 0 leaf
+Green2- 576f36 .95 0 leaf
+Green3- 7b8a43 .95 0 leaf
+Grass- 8a8a52 .95 0 leaf
+Flower- a34d66 .95 0 leaf
+Flower2- c3ae57 .95 0 leaf
+Crop- 637c38 .95 0 leaf
+Crop2- 8a5738 .95 0 leaf
+Crop3- 4c6b43 .95 0 leaf
+Green+ 635e32 .95 0 leaf
+Green2+ 6d6c39 .95 0 leaf
+Green3+ 817f41 .95 0 leaf
+Crop+ 73753b .95 0 leaf
+Crop3+ 686941 .95 0 leaf
 # 1 Granite and silvered teak, navy and white, olive and silver leaves
 finish
 Paver 8f9294 .85 0
@@ -117,15 +135,18 @@ Play3 c2a45a .85 0
 Hive c9d0d3 .85 0
 Paver~ 878b8d .85 0
 CourtOut~ 465c74 .85 0
-CourtIn~ 4d7aa3 .85 0
+CourtIn~ 4074a2 .85 0
 Track~ 507094 .85 0
 Bed~ c6c6c1 .85 0
+Canvas~ 9a9fa4 .85 0
+Table~ b9b5ac .85 0
 Deck 8f8a80 .8 0 board
 Deck2 7e796f .8 0 board
 Wood 8a8378 .8 0 board
 CoreWood 6f6a62 .8 0 board
 Deck~ 878278 .8 0 board
 Wood~ 7b756b .8 0 board
+Frame~ 69645b .8 0 board
 Gravel 7d7f80 1 0 gravel
 Gravel2 9b9d9c 1 0 gravel
 Sand b7a88a 1 0 gravel
@@ -135,7 +156,7 @@ Water3 9cc3d2 .08 0
 Tile 143f6b .08 0
 Rail 8aa2ad .1 .1
 Rail~ 74898b .1 .1
-House~ 919d9c .1 .1
+House~ 8b9c9f .1 .1
 CoreBrick 7a5a50 .9 0 brick
 CoreStone 8d9294 .8 0 block
 Lawn 566c42 .95 0 leaf
@@ -148,13 +169,13 @@ Sedum 6f7a60 .95 0 leaf
 Sedum2 7a6a70 .95 0 leaf
 Flower cdc9d2 .95 0 leaf
 Flower2 7f7fae .95 0 leaf
-Green~ 3e4b36 .95 0 leaf
-Green2~ 5a6654 .95 0 leaf
-Green3~ 768170 .95 0 leaf
-Grass~ 817d60 .95 0 leaf
-Flower~ a5a2aa .95 0 leaf
-Flower2~ 66668c .95 0 leaf
-Sedum~ 6d785f .95 0 leaf
+Green~ 3d4a35 .95 0 leaf
+Green2~ 596553 .95 0 leaf
+Green3~ 747f6e .95 0 leaf
+Grass~ 7f7b5e .95 0 leaf
+Flower~ a3a0a7 .95 0 leaf
+Flower2~ 64648a .95 0 leaf
+Sedum~ 798170 .95 0 leaf
 Lawn~ 5c7247 .95 0 leaf
 Turf~ 506c3c .95 0 leaf
 Bed0~ 6d766a .95 0 leaf
@@ -167,6 +188,17 @@ Green3= 899583 .95 0 leaf
 Grass= 959270 .95 0 leaf
 Flower= c0bcc4 .95 0 leaf
 Flower2= 7676a3 .95 0 leaf
+Green- 4c5c43 .95 0 leaf
+Green2- 6d7c66 .95 0 leaf
+Green3- 8e9b87 .95 0 leaf
+Grass- 9b9774 .95 0 leaf
+Flower- c6c3cb .95 0 leaf
+Flower2- 7b7ba8 .95 0 leaf
+Green+ 616654 .95 0 leaf
+Green2+ 737b69 .95 0 leaf
+Green3+ 899080 .95 0 leaf
+Crop+ 6d7b4f .95 0 leaf
+Crop3+ 617054 .95 0 leaf
 # 2 Terracotta and walnut, ochre walls, silver olive and lavender
 finish
 Paver a8694a .85 0
@@ -187,15 +219,18 @@ Play3 9f5038 .85 0
 Hive e0c98a .85 0
 Paver~ a16143 .85 0
 CourtOut~ 8d8d56 .85 0
-CourtIn~ b37658 .85 0
+CourtIn~ b2704f .85 0
 Track~ ac6a52 .85 0
 Bed~ cbc2ad .85 0
+Canvas~ cdb78d .85 0
+Table~ b1a89e .85 0
 Deck 7b5638 .8 0 board
 Deck2 6b482d .8 0 board
 Wood 6f4c30 .8 0 board
 CoreWood 6b4a30 .8 0 board
 Deck~ 734f33 .8 0 board
 Wood~ 63432a .8 0 board
+Frame~ 543923 .8 0 board
 Gravel a08a6a 1 0 gravel
 Gravel2 b8a27e 1 0 gravel
 Sand c4aa78 1 0 gravel
@@ -206,8 +241,8 @@ Water2 68b0a0 .08 0
 Water3 acd0bd .08 0
 Tile 1f625c .08 0
 Rail~ 7b8d88 .1 .1
-House~ 95a09a .1 .1
-Solar~ 393b46 .25 .2
+House~ 909e9c .1 .1
+Solar~ 333846 .25 .2
 CoreBrick 9a5a3c .9 0 brick
 CoreStone bda27a .8 0 block
 Lawn 6b7340 .95 0 leaf
@@ -221,14 +256,14 @@ Sedum 7f8258 .95 0 leaf
 Sedum2 8f6a4a .95 0 leaf
 Flower 7a6aa8 .95 0 leaf
 Flower2 c98a4a .95 0 leaf
-Green~ 485438 .95 0 leaf
-Green2~ 646f4f .95 0 leaf
-Green3~ 7c8465 .95 0 leaf
-Pine~ 31412b .95 0 leaf
-Grass~ 857c51 .95 0 leaf
-Flower~ 615487 .95 0 leaf
-Flower2~ a26f3a .95 0 leaf
-Sedum~ 7d8057 .95 0 leaf
+Green~ 475338 .95 0 leaf
+Green2~ 626d4e .95 0 leaf
+Green3~ 7a8263 .95 0 leaf
+Pine~ 30402b .95 0 leaf
+Grass~ 837a50 .95 0 leaf
+Flower~ 605385 .95 0 leaf
+Flower2~ a06d39 .95 0 leaf
+Sedum~ 85825e .95 0 leaf
 Lawn~ 717945 .95 0 leaf
 Turf~ 5c6f3b .95 0 leaf
 Bed0~ 666d5e .95 0 leaf
@@ -241,6 +276,17 @@ Green3= 909975 .95 0 leaf
 Grass= 9a905f .95 0 leaf
 Flower= 72639d .95 0 leaf
 Flower2= bc8145 .95 0 leaf
+Green- 586645 .95 0 leaf
+Green2- 798561 .95 0 leaf
+Green3- 959f7a .95 0 leaf
+Grass- a09563 .95 0 leaf
+Flower- 7666a3 .95 0 leaf
+Flower2- c38547 .95 0 leaf
+Green+ 5d5d3e .95 0 leaf
+Green2+ 737553 .95 0 leaf
+Green3+ 888967 .95 0 leaf
+Crop+ 646d34 .95 0 leaf
+Crop3+ 56603c .95 0 leaf
 # 3 Pale sand and larch, purple meadow, plum and lilac
 finish
 Paver bcb09a .85 0
@@ -261,15 +307,18 @@ Play3 6f7fae .85 0
 Hive cdbfe0 .85 0
 Paver~ b5a891 .85 0
 CourtOut~ 615c83 .85 0
-CourtIn~ 8876a3 .85 0
+CourtIn~ 8370a1 .85 0
 Track~ 765d79 .85 0
 Bed~ cbc4c3 .85 0
+Canvas~ ad9da7 .85 0
+Table~ c3b4a4 .85 0
 Deck b08a5c .8 0 board
 Deck2 9f7a4e .8 0 board
 Wood a98256 .8 0 board
 CoreWood 94704a .8 0 board
 Deck~ a88255 .8 0 board
 Wood~ 97744c .8 0 board
+Frame~ 826341 .8 0 board
 Gravel a69c88 1 0 gravel
 Gravel2 bab09c 1 0 gravel
 Zinc 6a6874 .5 .4
@@ -279,8 +328,8 @@ Water2 74abbd .08 0
 Water3 b0cfd6 .08 0
 Tile 2a5a7a .08 0
 Rail~ 788c86 .1 .1
-House~ 949f99 .1 .1
-Solar~ 353c4e .25 .2
+House~ 8f9e9b .1 .1
+Solar~ 2f394c .25 .2
 CoreBrick 7f5558 .9 0 brick
 CoreStone b0a898 .8 0 block
 Green 4f6640 .95 0 leaf
@@ -292,13 +341,13 @@ Sedum2 7d5a7a .95 0 leaf
 Flower 8a5fa5 .95 0 leaf
 Flower2 b58ac0 .95 0 leaf
 Crop2 7a4a66 .95 0 leaf
-Green~ 3e5132 .95 0 leaf
-Green2~ 576646 .95 0 leaf
-Green3~ 613a53 .95 0 leaf
-Grass~ 88805d .95 0 leaf
-Flower~ 6f4b85 .95 0 leaf
-Flower2~ 926f9b .95 0 leaf
-Sedum~ 747e5b .95 0 leaf
+Green~ 3d5031 .95 0 leaf
+Green2~ 556444 .95 0 leaf
+Green3~ 603951 .95 0 leaf
+Grass~ 867e5b .95 0 leaf
+Flower~ 6d4a83 .95 0 leaf
+Flower2~ 906d99 .95 0 leaf
+Sedum~ 7d8069 .95 0 leaf
 Bed0~ 5b5c55 .95 0 leaf
 Bed2~ 8d8273 .95 0 leaf
 Bed3~ 75627f .95 0 leaf
@@ -310,6 +359,18 @@ Grass= 9e946c .95 0 leaf
 Flower= 81589a .95 0 leaf
 Flower2= a981b3 .95 0 leaf
 Crop2= 72455f .95 0 leaf
+Green- 4c633e .95 0 leaf
+Green2- 697b55 .95 0 leaf
+Green3- 764764 .95 0 leaf
+Grass- a49a70 .95 0 leaf
+Flower- 855ca0 .95 0 leaf
+Flower2- af85ba .95 0 leaf
+Crop2- 764763 .95 0 leaf
+Green+ 6f6a44 .95 0 leaf
+Green2+ 7d7a53 .95 0 leaf
+Green3+ 845b5e .95 0 leaf
+Crop+ 7a7a41 .95 0 leaf
+Crop3+ 6f6f47 .95 0 leaf
 # 4 Bluestone and red cedar, brick, autumn gold and rust
 finish
 Paver 7a8088 .85 0
@@ -330,15 +391,18 @@ Play3 4f6f78 .85 0
 Hive dcb45a .85 0
 Paver~ 737981 .85 0
 CourtOut~ 536157 .85 0
-CourtIn~ b38350 .85 0
+CourtIn~ b27f46 .85 0
 Track~ 915548 .85 0
 Bed~ c9c2b3 .85 0
+Canvas~ c5ab87 .85 0
+Table~ b6a89e .85 0
 Deck 8f5636 .8 0 board
 Deck2 7f4a2d .8 0 board
 Wood 7f4c30 .8 0 board
 CoreWood 7a452c .8 0 board
 Deck~ 875032 .8 0 board
 Wood~ 71432a .8 0 board
+Frame~ 613923 .8 0 board
 Gravel 7f7a74 1 0 gravel
 Gravel2 96908a 1 0 gravel
 Tar 3f4042 1 0 gravel
@@ -349,8 +413,8 @@ Water2 5b9caa .08 0
 Water3 9dc2c6 .08 0
 Tile 1c4c63 .08 0
 Rail~ 868d83 .1 .1
-House~ 9ca097 .1 .1
-Solar~ 2f3a4a .25 .2
+House~ 959e99 .1 .1
+Solar~ 2b3749 .25 .2
 CoreBrick 7c3f30 .9 0 brick
 CoreStone 8a8a88 .8 0 block
 Lawn 66703a .95 0 leaf
@@ -366,14 +430,14 @@ Flower b0452f .95 0 leaf
 Flower2 c9952f .95 0 leaf
 Crop 7f8038 .95 0 leaf
 Crop2 9a5a2c .95 0 leaf
-Green~ 615422 .95 0 leaf
-Green2~ 816125 .95 0 leaf
-Green3~ 813a1e .95 0 leaf
-Pine~ 2d3c25 .95 0 leaf
-Grass~ 8e753d .95 0 leaf
-Flower~ 8e3624 .95 0 leaf
-Flower2~ a27824 .95 0 leaf
-Sedum~ 83743e .95 0 leaf
+Green~ 605321 .95 0 leaf
+Green2~ 7f6024 .95 0 leaf
+Green3~ 7f391e .95 0 leaf
+Pine~ 2c3b24 .95 0 leaf
+Grass~ 8c733c .95 0 leaf
+Flower~ 8c3523 .95 0 leaf
+Flower2~ a07623 .95 0 leaf
+Sedum~ 8f773d .95 0 leaf
 Lawn~ 6c763f .95 0 leaf
 Turf~ 596e38 .95 0 leaf
 Bed0~ 815926 .95 0 leaf
@@ -388,6 +452,19 @@ Flower= a4402b .95 0 leaf
 Flower2= bc8b2b .95 0 leaf
 Crop= 767734 .95 0 leaf
 Crop2= 905428 .95 0 leaf
+Green- 76662a .95 0 leaf
+Green2- 9b762e .95 0 leaf
+Green3- 9b4726 .95 0 leaf
+Grass- aa8d4b .95 0 leaf
+Flower- aa432d .95 0 leaf
+Flower2- c3902d .95 0 leaf
+Crop- 7b7c36 .95 0 leaf
+Crop2- 95572a .95 0 leaf
+Green+ 765d2a .95 0 leaf
+Green2+ 8f692d .95 0 leaf
+Green3+ 8f4728 .95 0 leaf
+Crop+ 796d33 .95 0 leaf
+Crop3+ 5c603c .95 0 leaf
 # 5 Slate and black timber, white sails, deep green, dark pool
 finish
 Paver 5f6366 .85 0
@@ -408,15 +485,18 @@ Play3 c9c4a0 .85 0
 Hive c9c4a0 .85 0
 Paver~ 5a5e61 .85 0
 CourtOut~ 4a534e .85 0
-CourtIn~ 618367 .85 0
+CourtIn~ 597f61 .85 0
 Track~ 916254 .85 0
 Bed~ b9b7ae .85 0
+Canvas~ c3c1b8 .85 0
+Table~ a8a59e .85 0
 Deck 4f463e .8 0 board
 Deck2 443c35 .8 0 board
 Wood 3f3832 .8 0 board
 CoreWood 3a332d .8 0 board
 Deck~ 4a413a .8 0 board
 Wood~ 37312c .8 0 board
+Frame~ 2e2924 .8 0 board
 Gravel 5b5d5d 1 0 gravel
 Gravel2 74767a 1 0 gravel
 Tar 3a3b3c 1 0 gravel
@@ -429,8 +509,8 @@ Water2 2f6e74 .08 0
 Water3 6fa3a0 .08 0
 Tile 12343d .08 0
 Rail~ 718483 .1 .1
-House~ 8f9a97 .1 .1
-Solar~ 283345 .25 .2
+House~ 8c9a99 .1 .1
+Solar~ 253245 .25 .2
 CoreBrick 4a403c .9 0 brick
 CoreStone 6e7173 .8 0 block
 Lawn 456636 .95 0 leaf
@@ -445,14 +525,14 @@ Sedum 566a3c .95 0 leaf
 Sedum2 4f5a3a .95 0 leaf
 Flower d0cdbc .95 0 leaf
 Flower2 9aa84a .95 0 leaf
-Green~ 243a20 .95 0 leaf
-Green2~ 354c24 .95 0 leaf
-Green3~ 617332 .95 0 leaf
-Pine~ 1d2f20 .95 0 leaf
-Grass~ 616f3a .95 0 leaf
-Flower~ a8a598 .95 0 leaf
-Flower2~ 7c873a .95 0 leaf
-Sedum~ 55683b .95 0 leaf
+Green~ 23391f .95 0 leaf
+Green2~ 344b23 .95 0 leaf
+Green3~ 607231 .95 0 leaf
+Pine~ 1c2f1f .95 0 leaf
+Grass~ 606d39 .95 0 leaf
+Flower~ a5a395 .95 0 leaf
+Flower2~ 7a8539 .95 0 leaf
+Sedum~ 66764a .95 0 leaf
 Lawn~ 4a6c3a .95 0 leaf
 Turf~ 426635 .95 0 leaf
 Bed0~ 5d694c .95 0 leaf
@@ -465,6 +545,17 @@ Green3= 72863b .95 0 leaf
 Grass= 728145 .95 0 leaf
 Flower= c2c0b0 .95 0 leaf
 Flower2= 909d45 .95 0 leaf
+Green- 2d4728 .95 0 leaf
+Green2- 425d2d .95 0 leaf
+Green3- 768b3e .95 0 leaf
+Grass- 768547 .95 0 leaf
+Flower- c9c6b6 .95 0 leaf
+Flower2- 95a347 .95 0 leaf
+Green+ 32422a .95 0 leaf
+Green2+ 3f512d .95 0 leaf
+Green3+ 677639 .95 0 leaf
+Crop+ 576a35 .95 0 leaf
+Crop3+ 465d3c .95 0 leaf
 # 6 White stone and bleached oak, sea grass, yellow and aqua
 finish
 Paver c2bfb6 .85 0
@@ -485,15 +576,18 @@ Play3 d08a60 .85 0
 Hive a8d0cc .85 0
 Paver~ bab7ad .85 0
 CourtOut~ 579294 .85 0
-CourtIn~ c5ab80 .85 0
+CourtIn~ c5aa7c .85 0
 Track~ 69989a .85 0
 Bed~ ccc9c1 .85 0
+Canvas~ d1c09c .85 0
+Table~ c6bcad .85 0
 Deck b8a283 .8 0 board
 Deck2 a99373 .8 0 board
 Wood b09a7c .8 0 board
 CoreWood a08a6c .8 0 board
 Deck~ b19b7b .8 0 board
 Wood~ 9d896e .8 0 board
+Frame~ 87765e .8 0 board
 Gravel aea99c 1 0 gravel
 Gravel2 c0bbae 1 0 gravel
 Sand cdb98e 1 0 gravel
@@ -504,8 +598,8 @@ Water2 7cc3c6 .08 0
 Water3 b8dcd8 .08 0
 Tile 2a7484 .08 0
 Rail~ 7a8f86 .1 .1
-House~ 95a199 .1 .1
-Solar~ 404a57 .25 .2
+House~ 909f9b .1 .1
+Solar~ 384452 .25 .2
 CoreBrick a88a78 .9 0 brick
 CoreStone bdb8ac .8 0 block
 Lawn 64803f .95 0 leaf
@@ -518,13 +612,13 @@ Sedum 84905a .95 0 leaf
 Sedum2 a08a5a .95 0 leaf
 Flower d9d3c0 .95 0 leaf
 Flower2 d0b04a .95 0 leaf
-Green~ 445932 .95 0 leaf
-Green2~ 617346 .95 0 leaf
-Green3~ 7c8554 .95 0 leaf
-Grass~ 8e8759 .95 0 leaf
-Flower~ afaa9b .95 0 leaf
-Flower2~ a88e3a .95 0 leaf
-Sedum~ 828e59 .95 0 leaf
+Green~ 435831 .95 0 leaf
+Green2~ 607144 .95 0 leaf
+Green3~ 7a8353 .95 0 leaf
+Grass~ 8c8558 .95 0 leaf
+Flower~ ada899 .95 0 leaf
+Flower2~ a58c39 .95 0 leaf
+Sedum~ 909662 .95 0 leaf
 Lawn~ 6a8644 .95 0 leaf
 Turf~ 58763a .95 0 leaf
 Bed0~ 75815d .95 0 leaf
@@ -537,6 +631,17 @@ Green3= 909a63 .95 0 leaf
 Grass= a49d68 .95 0 leaf
 Flower= cbc5b3 .95 0 leaf
 Flower2= c2a445 .95 0 leaf
+Green- 536c3e .95 0 leaf
+Green2- 768a55 .95 0 leaf
+Green3- 95a066 .95 0 leaf
+Grass- aaa36c .95 0 leaf
+Flower- d2ccba .95 0 leaf
+Flower2- c9aa47 .95 0 leaf
+Green+ 757954 .95 0 leaf
+Green2+ 878b60 .95 0 leaf
+Green3+ 9a9a6b .95 0 leaf
+Crop+ 7d8251 .95 0 leaf
+Crop3+ 727856 .95 0 leaf
 # 7 Buff brick and copper, verdigris, sage and burnt orange
 finish
 Paver a78a68 .85 0
@@ -557,15 +662,18 @@ Play3 b5552f .85 0
 Hive 9fc4b0 .85 0
 Paver~ 9f8261 .85 0
 CourtOut~ 578374 .85 0
-CourtIn~ ba8054 .85 0
+CourtIn~ b97b4a .85 0
 Track~ a96f50 .85 0
 Bed~ c8bfaa .85 0
+Canvas~ c39d7b .85 0
+Table~ b4aa9f .85 0
 Deck 8a6a48 .8 0 board
 Deck2 7a5b3b .8 0 board
 Wood 7a5a3a .8 0 board
 CoreWood 86603c .8 0 board
 Deck~ 826342 .8 0 board
 Wood~ 6d5033 .8 0 board
+Frame~ 5d442b .8 0 board
 Gravel 8f8068 1 0 gravel
 Gravel2 a69680 1 0 gravel
 Metal 8f8a7a .5 .4
@@ -576,8 +684,8 @@ Water2 5aa89a .08 0
 Water3 a0cbb8 .08 0
 Tile 1c5854 .08 0
 Rail~ 7a8c88 .1 .1
-House~ 959f9a .1 .1
-Solar~ 314750 .25 .2
+House~ 909e9c .1 .1
+Solar~ 2d414d .25 .2
 CoreBrick 9f7048 .9 0 brick
 CoreStone b09a78 .8 0 block
 Green 566848 .95 0 leaf
@@ -588,13 +696,13 @@ Sedum 758058 .95 0 leaf
 Sedum2 9a6a40 .95 0 leaf
 Flower c07a45 .95 0 leaf
 Flower2 d2b060 .95 0 leaf
-Green~ 445338 .95 0 leaf
-Green2~ 626f4e .95 0 leaf
-Green3~ 836d47 .95 0 leaf
-Grass~ 877854 .95 0 leaf
-Flower~ 9b6136 .95 0 leaf
-Flower2~ aa8e4c .95 0 leaf
-Sedum~ 737e57 .95 0 leaf
+Green~ 435138 .95 0 leaf
+Green2~ 616d4d .95 0 leaf
+Green3~ 816b46 .95 0 leaf
+Grass~ 857753 .95 0 leaf
+Flower~ 996035 .95 0 leaf
+Flower2~ a78c4b .95 0 leaf
+Sedum~ 838358 .95 0 leaf
 Bed0~ 716a48 .95 0 leaf
 Bed2~ 948559 .95 0 leaf
 Bed3~ 937547 .95 0 leaf
@@ -605,6 +713,17 @@ Green3= 987f54 .95 0 leaf
 Grass= 9d8c63 .95 0 leaf
 Flower= b37240 .95 0 leaf
 Flower2= c4a459 .95 0 leaf
+Green- 536445 .95 0 leaf
+Green2- 77855f .95 0 leaf
+Green3- 9e8457 .95 0 leaf
+Grass- a39166 .95 0 leaf
+Flower- ba7643 .95 0 leaf
+Flower2- cbaa5d .95 0 leaf
+Green+ 5e5f41 .95 0 leaf
+Green2+ 757853 .95 0 leaf
+Green3+ 90764e .95 0 leaf
+Crop+ 677037 .95 0 leaf
+Crop3+ 5a643e .95 0 leaf
 # 8 Rose granite and grey oak, blossom trees, forest green cloth
 finish
 Paver a89a94 .85 0
@@ -625,15 +744,18 @@ Play3 8a5a6a .85 0
 Hive d8b8b8 .85 0
 Paver~ a0928c .85 0
 CourtOut~ 576f5e .85 0
-CourtIn~ ac7a82 .85 0
+CourtIn~ aa757e .85 0
 Track~ 956969 .85 0
 Bed~ cbc2bb .85 0
+Canvas~ a19e94 .85 0
+Table~ b4aea5 .85 0
 Deck 85786a .8 0 board
 Deck2 75695c .8 0 board
 Wood 7a6c5d .8 0 board
 CoreWood 6f5e4d .8 0 board
 Deck~ 7d7163 .8 0 board
 Wood~ 6d6052 .8 0 board
+Frame~ 5d5246 .8 0 board
 Gravel 948a84 1 0 gravel
 Gravel2 aca29c 1 0 gravel
 Water 2f7f86 .08 0
@@ -641,7 +763,7 @@ Water2 64aaa8 .08 0
 Water3 a6cdc8 .08 0
 Tile 20565c .08 0
 Rail~ 768b85 .1 .1
-House~ 929f98 .1 .1
+House~ 8d9d9a .1 .1
 CoreBrick 8f6258 .9 0 brick
 CoreStone a89c95 .8 0 block
 Green 4a6238 .95 0 leaf
@@ -651,12 +773,13 @@ Grass 9a9a6a .95 0 leaf
 Sedum2 9a6a70 .95 0 leaf
 Flower c07f92 .95 0 leaf
 Flower2 d8c4c0 .95 0 leaf
-Green~ 3a4e2b .95 0 leaf
-Green2~ 516631 .95 0 leaf
-Green3~ 9e737c .95 0 leaf
-Grass~ 7c7c54 .95 0 leaf
-Flower~ 9b6675 .95 0 leaf
-Flower2~ ae9e9b .95 0 leaf
+Green~ 394d2b .95 0 leaf
+Green2~ 506530 .95 0 leaf
+Green3~ 9c717a .95 0 leaf
+Grass~ 7a7a53 .95 0 leaf
+Flower~ 996473 .95 0 leaf
+Flower2~ ac9c99 .95 0 leaf
+Sedum~ 787a54 .95 0 leaf
 Bed0~ 716754 .95 0 leaf
 Bed2~ 8c8b6c .95 0 leaf
 Bed3~ 927a75 .95 0 leaf
@@ -667,6 +790,17 @@ Green3= b78590 .95 0 leaf
 Grass= 909063 .95 0 leaf
 Flower= b37688 .95 0 leaf
 Flower2= cab7b3 .95 0 leaf
+Green- 475f36 .95 0 leaf
+Green2- 637c3d .95 0 leaf
+Green3- be8a95 .95 0 leaf
+Grass- 959566 .95 0 leaf
+Flower- ba7b8d .95 0 leaf
+Flower2- d1beba .95 0 leaf
+Green+ 586043 .95 0 leaf
+Green2+ 677446 .95 0 leaf
+Green3+ a97f84 .95 0 leaf
+Crop+ 677444 .95 0 leaf
+Crop3+ 5a684a .95 0 leaf
 # 9 Honey boards and iron red, prairie straw and black eyed susans
 finish
 Paver 9c8f7c .85 0
@@ -687,22 +821,25 @@ Play3 a5452f .85 0
 Hive e0b84a .85 0
 Paver~ 948774 .85 0
 CourtOut~ 74784f .85 0
-CourtIn~ 9f5d4e .85 0
+CourtIn~ 9d5443 .85 0
 Track~ 95554a .85 0
 Bed~ cbc2aa .85 0
+Canvas~ ada57f .85 0
+Table~ c1af9f .85 0
 Deck b57f45 .8 0 board
 Deck2 a4713a .8 0 board
 Wood a2703a .8 0 board
 CoreWood 9a6a38 .8 0 board
 Deck~ ad7840 .8 0 board
 Wood~ 916433 .8 0 board
+Frame~ 7c552b .8 0 board
 Gravel 857a69 1 0 gravel
 Gravel2 9c917e 1 0 gravel
 Zinc 5a4f4a .5 .4
 Zinc2 6e625c .5 .4
 Rail~ 7c8d84 .1 .1
-House~ 96a097 .1 .1
-Solar~ 2f3544 .25 .2
+House~ 909e9a .1 .1
+Solar~ 2b3345 .25 .2
 CoreBrick 7a3a2e .9 0 brick
 CoreStone a5967d .8 0 block
 Lawn 6a7a3c .95 0 leaf
@@ -716,13 +853,13 @@ Sedum2 a0703a .95 0 leaf
 Flower d0a030 .95 0 leaf
 Flower2 e0d0a0 .95 0 leaf
 Crop 7f8a40 .95 0 leaf
-Green~ 4b5529 .95 0 leaf
-Green2~ 6f6f38 .95 0 leaf
-Green3~ 927c3a .95 0 leaf
-Grass~ 9b8753 .95 0 leaf
-Flower~ a88125 .95 0 leaf
-Flower2~ b5a881 .95 0 leaf
-Sedum~ 938d54 .95 0 leaf
+Green~ 4a5428 .95 0 leaf
+Green2~ 6d6d38 .95 0 leaf
+Green3~ 907a39 .95 0 leaf
+Grass~ 998551 .95 0 leaf
+Flower~ a57f24 .95 0 leaf
+Flower2~ b2a57f .95 0 leaf
+Sedum~ 9e9459 .95 0 leaf
 Lawn~ 708041 .95 0 leaf
 Turf~ 5c7339 .95 0 leaf
 Bed0~ 7d7335 .95 0 leaf
@@ -736,3 +873,15 @@ Grass= b39d61 .95 0 leaf
 Flower= c2952c .95 0 leaf
 Flower2= d2c295 .95 0 leaf
 Crop= 76813b .95 0 leaf
+Green- 5c6733 .95 0 leaf
+Green2- 858545 .95 0 leaf
+Green3- af9547 .95 0 leaf
+Grass- baa364 .95 0 leaf
+Flower- c99b2e .95 0 leaf
+Flower2- d9c99b .95 0 leaf
+Crop- 7b853e .95 0 leaf
+Green+ 736834 .95 0 leaf
+Green2+ 8b7d41 .95 0 leaf
+Green3+ a78842 .95 0 leaf
+Crop+ 847d3b .95 0 leaf
+Crop3+ 6c6a3e .95 0 leaf

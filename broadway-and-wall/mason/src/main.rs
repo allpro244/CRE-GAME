@@ -5,6 +5,7 @@
 //!   mason stats KEY W D FLOORS SHAPE GROUND [roof=garden]
 //!   mason far KEY W D FLOORS SHAPE GROUND [roof=none]     are the middle and far levels the same building, where the player meets them?
 //!   mason lot OUT.png KEY "x,y x,y x,y ..." FLOORS SHAPE GROUND [most=60] and the options of `look`     a lot of any outline (metres), as the city fits a design to it
+//!   mason row OUT.png KEY W D FLOORS SHAPE GROUND [n=14] [seed=1] and the options of `look`     two rows of houses back to back, as a block of narrow lots; a SHAPE, a GROUND or a finish of 0 is mixed
 //!   mason fuzz KEY W0 W1 F0 F1 [n=300]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole
 mod look;
 use mason::*;
@@ -115,10 +116,30 @@ fn main() {
             println!("{} {key} {}x{}x{} shape {} ground {}: triangles {} / {} / {}{line}", if bad == 0 { "GOOD" } else { "OFF " }, lot.w, lot.d, lot.floors, lot.shape, lot.ground, n[0], n[1], n[2]);
             std::process::exit((bad > 0) as i32);
         }
-        "look" | "lot" => {
-            let finish = opt("finish", "1").parse().unwrap_or(1);
+        "look" | "lot" | "row" => {
+            let finish = opt("finish", if cmd == "row" { "0" } else { "1" }).parse().unwrap_or(1);
             let mut o = out::Out::default();
-            if cmd == "look" { o.put(&made(level).0, key, finish, out::Place::default()) } else {
+            if cmd == "row" {
+                let mut r = pyrand::Rand::new(opt("seed", "1").parse().unwrap_or(1));
+                let mut pick = |given: usize, most: usize| if given > 0 { given } else { 1 + r.below(most) };
+                let n: usize = opt("n", "14").parse().unwrap_or(14);
+                for side in 0..2 {
+                    let mut x = -(n as f64) * (lot.w + 0.3) / 2.0;
+                    for i in 0..n {
+                        // lots differ by centimetres, three neighbours in a row have one height, the next three another
+                        let cm = |k: usize| k as f64 / 100.0;
+                        let w = lot.w - 0.25 + cm(pick(0, 50));
+                        let own = Lot { w, d: lot.d - 0.2 + cm(pick(0, 40)) - ((i / 4 + side) % 3) as f64 * 1.7, floors: (lot.floors + [0, 1, 0, 0][(i / 3 + side) % 4]).max(1) - [0, 0, 1, 0][(i / 5) % 4].min(lot.floors - 1),
+                            shape: pick(num(4) as usize, 3) as u8, ground: pick(num(5) as usize, 3) as u8 };
+                        let f = pick(finish, 3);
+                        let t = 0.93 + cm(pick(0, 14));
+                        let Some((m, _)) = building(key, own, &roof, level) else { std::process::exit(2) };
+                        let away = own.d / 2.0 + 4.0;       // (gardens and yards back to back in the middle of the block)
+                        o.put(&m, key, f, out::Place { x: if side == 0 { x + w / 2.0 } else { -x - w / 2.0 }, y: if side == 0 { -away } else { away }, rot: side as f64 * std::f64::consts::PI, tone: [t; 3], ..Default::default() });
+                        x += w + 0.3;
+                    }
+                }
+            } else if cmd == "look" { o.put(&made(level).0, key, finish, out::Place::default()) } else {
                 let ring: Vec<mesh::V2> = get(1).split_whitespace().filter_map(|p| { let (x, y) = p.split_once(',')?; Some([x.parse().ok()?, y.parse().ok()?]) }).collect();
                 let n = ring.len() as f64;
                 let c = ring.iter().fold([0.0; 2], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n]);

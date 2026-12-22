@@ -184,6 +184,12 @@
 .dp-cards.small { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
 .dp-cards.three { grid-template-columns: repeat(3, minmax(0, 220px)); }
 .dp-cards.three.wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container pf (min-width: 1360px) {
+  .dp-cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; }
+  .dp-cards.wide, .dp-cards.small { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .dp-cards.three { grid-template-columns: repeat(3, minmax(0, 220px)); }
+  .dp-cards.three.wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .dp-card { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .dp-pic { display: block; position: relative; aspect-ratio: 3 / 4; border-radius: 7px; overflow: hidden; background: var(--bd-tint); box-shadow: 0 0 0 1px var(--bd-line); }
 .dp-cards.wide .dp-pic { aspect-ratio: 4 / 3; }

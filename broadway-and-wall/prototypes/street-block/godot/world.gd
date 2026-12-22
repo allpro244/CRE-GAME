@@ -254,6 +254,19 @@ class MB:
 			normals[idx] = left if uv[idx].x==0.0 else right
 
 	func commit() -> ArrayMesh:
+		var m := shape()
+		dress(m, mats())
+		return m
+
+	# commit() in two halves: the surfaces, which a lane may make (_lane_cell), and their materials, which the main
+	# thread puts on
+	func mats() -> Array:
+		return surf.keys().filter(func(mat): return not surf[mat]["v"].is_empty())
+
+	static func dress(m: ArrayMesh, on: Array) -> void:
+		for i in on.size(): m.surface_set_material(i, on[i])
+
+	func shape() -> ArrayMesh:
 		var m := ArrayMesh.new()
 		for mat in surf:
 			var s: Dictionary = surf[mat]
@@ -275,7 +288,6 @@ class MB:
 				arr[Mesh.ARRAY_CUSTOM1] = s["c1"]
 				fmt = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fmt)
-			m.surface_set_material(m.get_surface_count() - 1, mat)
 		return m
 
 
@@ -1900,6 +1912,12 @@ static func _loading_faces(ring: PackedVector2Array, lot: PackedVector2Array, ex
 
 var apron_mat: ShaderMaterial
 
+func _apron() -> ShaderMaterial:
+	var source = streets if streets!=null else preload("res://streets.gd").new()
+	var m: ShaderMaterial = source._ground_mat("concrete_floor_02",5.8,Color(0.92,0.91,0.89),0.32,{"apron":1.0,"desat":0.87})
+	if streets==null: source.free()
+	return m
+
 func _truck_court(mb: MB, p: Vector2, e: Vector2, depth: float) -> void:
 	var length := e.length()
 	var t := e/length
@@ -1911,10 +1929,7 @@ func _truck_court(mb: MB, p: Vector2, e: Vector2, depth: float) -> void:
 	var joint := Color(0.12,0.13,0.14)
 	# One textured surface per court replaces the raised paint and joints.
 	# The same shader handles rain and snow as on the adjoining pavement.
-	if apron_mat==null:
-		var source = streets if streets!=null else preload("res://streets.gd").new()
-		apron_mat=source._ground_mat("concrete_floor_02",5.8,Color(0.92,0.91,0.89),0.32,{"apron":1.0,"desat":0.87})
-		if streets==null: source.free()
+	if apron_mat==null: apron_mat=_apron()
 	var a := p+t*1.5
 	var b := p+e-t*1.5
 	var c := b+n*depth
@@ -4135,6 +4150,11 @@ func _props_follow_dyn(bbls: Array) -> void:
 var rust_by_bbl: Dictionary = {}   # bbl -> [[a, b, c, d, n, height, fh]] (rust.gdshader under fire escapes)
 var rust_mat: ShaderMaterial
 
+func _rust() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://rust.gdshader")
+	return m
+
 # Occlusion culling (as open-world games do): the walls of a cell's standing buildings, as one invisible
 # occluder, so the renderer skips what they hide (a street's far side, the blocks behind). A child of the
 # cell's mesh, so it is rebuilt with it when a lot changes. Low and small buildings are left out.
@@ -4781,9 +4801,7 @@ func _cell_volume(mb: MB, b: Dictionary) -> void:
 	elif not cp.is_empty():
 		_crown(mb, cp, fam, _tint(key2), int(b["year"]), office)
 	for rq in rust_by_bbl.get(bbl, []):
-		if rust_mat == null:
-			rust_mat = ShaderMaterial.new()
-			rust_mat.shader = load("res://rust.gdshader")
+		if rust_mat == null: rust_mat = _rust()
 		var hh: float = rq[5]
 		mb.quad(rust_mat, rq[0], rq[1], rq[2], rq[3], rq[4], [Vector2(0, 0), Vector2(5.6, 0), Vector2(5.6, hh), Vector2(0, hh)], Vector2(rq[6], 5.6))
 	if b0 < 0.5 and cp.is_empty() and _renovating(b, fam):
@@ -4900,12 +4918,122 @@ func _build_buildings() -> void:
 func _build_cells() -> void:
 	var t := _clock()
 	going_up("buildings", vols_by_cell.size())
-	for key in vols_by_cell:
-		_build_cell(key)
-		raised[0] += 1
-		await breathe("cell " + key)
+	if Lanes.ready_scripts().is_empty():
+		for key in vols_by_cell:
+			_build_cell(key)
+			raised[0] += 1
+			await breathe("cell " + key)
+	else:
+		await _raise_cells(vols_by_cell.keys())
 	_bind_field()
 	bt["cells"] = _since(t)
+
+
+# MANY CELLS AT ONCE (lanes.gd). Each lane has a world of its own, from its own copy of this script: it reads the town's
+# lots, volumes and materials, and keeps to itself all that working out a cell writes (JOB_OWN and what it makes a note
+# of below). What the game changes meanwhile is a new Dictionary here (set_dyn, set_shop_vacancy), never the lanes' one.
+const Lanes := preload("res://lanes.gd")
+const LANE_NOTES := ["_alternates", "_pools", "arcade_cache", "site_mats"]   # worked out once and kept: a copy each
+const LANE_ADDS := ["prop_xf", "prop_own", "prop_cells_of"]                  # added to by a cell: handed over with it
+const LANE_WITHOUT := ["reflection_field", "lm_parts", "streets", "_job", "crew", "lane_worlds"]
+var crew: Lanes = null
+var lane_worlds: Array = []
+var lane_jobs: Array = []    # (a lane's: the cells, _job_start's)
+var lane_out := {}           # the cells worked out as the town stands: one that is due again meanwhile is not among them
+
+func _raise_cells(keys: Array) -> void:
+	# the materials a cell makes when it is the first to want one: here, so that the lanes share it
+	if terrace_glass == null: terrace_glass = _railglass()
+	if clerestory == null: clerestory = _clerestory()
+	if rust_mat == null: rust_mat = _rust()
+	if apron_mat == null: apron_mat = _apron()
+	for key in ["scaffold", "shed"]: _site_mat(key)
+	streets.near_door(Vector2(1e6, 1e6))   # (its index of doors)
+	var jobs := []
+	for key in keys:
+		jobs.append(_job_start(key))
+		lane_out[key] = true
+	for script in Lanes.ready_scripts().slice(0, keys.size()): lane_worlds.append(_lane_world(script, jobs))
+	crew = Lanes.new()
+	crew.start(keys.size(), lane_worlds.map(func(w): return Callable(w, "_lane_cell")))
+	for i in keys.size():
+		if slice_ms > 0.0:
+			while not crew.is_made(i): await rest("waiting for a cell")
+		_lane_done(crew.take(i))
+		raised[0] += 1
+		await breathe("cell " + keys[i])
+	_lanes_home()
+
+
+func _lane_world(script: GDScript, jobs: Array) -> Node3D:
+	var w: Node3D = script.new()
+	_lend(self, w, LANE_WITHOUT)
+	for p in LANE_NOTES: w.set(p, get(p).duplicate(true) if p != "site_mats" else site_mats.duplicate())
+	w.lane_jobs = jobs
+	w.streets = w._lane_streets()
+	_lend(streets, w.streets, ["W"])
+	w.streets.W = w
+	return w
+
+func _lane_streets() -> Node3D:
+	return preload("res://streets.gd").new()
+
+static func _lend(from: Object, to: Object, but: Array) -> void:
+	for p in from.get_script().get_script_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and p.name not in but: to.set(p.name, from.get(p.name))
+
+
+# On a lane, by its own world: a cell up to its mesh. (One with lots the game has changed is left to the main thread.)
+func _lane_cell(i: int) -> Dictionary:
+	var job: Dictionary = lane_jobs[i]
+	if job["mine"].is_empty():
+		for p in LANE_ADDS: set(p, {})
+		var mb := MB.new()
+		mb.batch = true
+		job["mb"] = mb
+		while job["i"] < job["vols"].size(): _job_step(job)
+		job["mesh"] = mb.shape()
+		job["mats"] = mb.mats()
+		job["boxes"] = mb.boxes
+		job["i"] += 1
+		for p in LANE_ADDS: job[p] = get(p)
+	return job
+
+
+# back on the main thread, in the cells' order
+func _lane_done(job: Dictionary) -> void:
+	lane_out.erase(job["key"])
+	if job["mesh"] != null:
+		for p in ["prop_xf", "prop_own"]:   # kind -> cell -> list
+			var all: Dictionary = get(p)
+			for kind in job[p]:
+				if not all.has(kind): all[kind] = {}
+				for cell in job[p][kind]:
+					if not all[kind].has(cell): all[kind][cell] = []
+					all[kind][cell].append_array(job[p][kind][cell])
+		for bbl in job["prop_cells_of"]:
+			if not prop_cells_of.has(bbl): prop_cells_of[bbl] = {}
+			prop_cells_of[bbl].merge(job["prop_cells_of"][bbl])
+		MB.dress(job["mesh"], job["mats"])
+		var mb := MB.new()
+		mb.boxes = job["boxes"]
+		job["mb"] = mb
+	while not _job_step(job): pass
+
+
+func _lanes_home() -> void:
+	if crew: crew.finish()
+	crew = null
+	for w in lane_worlds:
+		arcade_cache.merge(w.arcade_cache)
+		w.streets.free()
+		w.free()
+	lane_worlds = []
+	lane_out = {}
+
+
+func _exit_tree() -> void:
+	_lanes_home()
 
 
 # ARCADES. A freestanding post-war office or apartment tower often stands on columns: the ground
@@ -6461,9 +6589,11 @@ func _metal_pitch(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3, tone: 
 	mb.quad(roofs_mat,a,b,c,d,n,[eave,eave,Vector2.DOWN,Vector2.DOWN],params,tone)
 
 
+func _clerestory() -> StandardMaterial3D:
+	return _flat(_lin("627e8b"),0.22,0.08)
+
 func _north_lights(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3, seed := 0.5) -> void:
-	if clerestory == null:
-		clerestory = _flat(_lin("627e8b"),0.22,0.08)
+	if clerestory == null: clerestory = _clerestory()
 	var count := maxi(2,roundi(a.distance_to(b)/7.5))
 	var lift := Vector3.UP*minf(2.6,a.distance_to(b)/count*0.39)
 	var zinc := _lin("535e60").lerp(_lin("879092"),seed)
@@ -7777,6 +7907,13 @@ func breathe(what: String) -> void:
 	var now := Time.get_ticks_usec()
 	var ms := (now - slice_from) / 1000.0
 	if ms < slice_ms: return
+	await rest(what)
+
+
+# a frame for everyone else
+func rest(what: String) -> void:
+	var now := Time.get_ticks_usec()
+	var ms := (now - slice_from) / 1000.0
 	if ms > worst[0]: worst = [ms, what]
 	await get_tree().process_frame
 	slice_from = Time.get_ticks_usec()

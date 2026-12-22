@@ -387,6 +387,8 @@ interface AppState {
   openBiz: (fid: number | null) => void;
   /** The industry the Markets → Industries view is showing its supply chain for. */
   industryFocus: string | null;
+  /** Counts the picks, so the view brings an industry to hand even when it was the last one picked. */
+  industryPicks: number;
   openIndustry: (id: string | null) => void;
   /**
    * MARK THE OLDEST INTERRUPTION READ.
@@ -1890,8 +1892,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   bizFocus: null,
   openBiz: (fid) => set({ bizFocus: fid }),
   industryFocus: null,
+  industryPicks: 0,
   openIndustry: (id) => {
-    set({ industryFocus: id, bizFocus: null });
+    set({ industryFocus: id, industryPicks: get().industryPicks + 1, bizFocus: null });
     if (id) get().setPage("industries");
   },
 

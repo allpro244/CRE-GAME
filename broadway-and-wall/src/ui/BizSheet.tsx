@@ -118,7 +118,7 @@ export function BizSheet() {
 
             {w && (
               <div className="biz-why">
-                <span className="biz-lab">{monthLabel(w.m)}</span> {w.t}<WhyButton id={w.id} />
+                <span className="biz-lab">{monthLabel(w.m)}</span> {w.t.replace(/ · heads \d+ → (\d+)$/, ", $1 left")}<WhyButton id={w.id} />
               </div>
             )}
 

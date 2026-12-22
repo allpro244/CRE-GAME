@@ -10,7 +10,7 @@
 import { WhyButton } from "@/ui/WhyChain";
 import { industryWhy } from "@/ui/whyLinks";
 import { whyLatest } from "@/iface/gen/why";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { economyByIndustry } from "@/iface/gen/economy";
 import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, TENANT_TYPES, NAT_TREND, type IndustryId } from "@/shared/industries";
@@ -25,12 +25,22 @@ import { useNativeReads } from "@/state/nativeReads";
 
 const k = (v: number) => (v >= 1e4 ? `${Math.round(v / 1000)}k` : Math.round(v).toLocaleString());
 
+/** The last pick brought into view, so coming back to the page stays where it was. */
+let lastPick = 0;
+
 export function Industries() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const focus = useStore((s) => s.industryFocus) as IndustryId | null;
+  const picks = useStore((s) => s.industryPicks);
   const open = goIndustry;
   const [shown, setShown] = useState<Record<string, boolean>>({});
+  // the industry opens below a table two screens tall: bring it into view when one is picked
+  const chain = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus && picks !== lastPick) chain.current?.scrollIntoView({ block: "start" });
+    lastPick = picks;
+  }, [focus, picks]);
   const rows = economyByIndustry(game);
   if (!rows) {
     return <div className="hint">The list of firms opens next month.</div>;
@@ -67,7 +77,7 @@ export function Industries() {
             const tX = (trs[0] ?? []).map((_, m) => trs.reduce((a, x) => a + (x[m] ?? 0), 0));
             const tChg = tX.length >= 2 && tX[0] > 0 ? tX[tX.length - 1] / tX[0] - 1 : null;
             return [
-            <tr key={`g-${g}`} className="ind-row" onClick={() => setShown({ ...shown, [g]: !isOpen })}>
+            <tr key={`g-${g}`} className="ind-row" onClick={() => { if (isOpen && mine.some((r) => r.id === focus)) open(null); setShown({ ...shown, [g]: !isOpen }); }}>
               <td>{isOpen ? "▾" : "▸"} {g}{mine.length > 1 ? ` (${mine.length})` : ""}</td>
               <td className="num">{k(mine.reduce((a, r) => a + r.heads, 0))}</td>
               <td className="num">{usd(tOut * 12)}</td>
@@ -108,7 +118,7 @@ export function Industries() {
           })}
         </tbody>
       </table>
-      {focus && INDUSTRY_IDS.includes(focus) && <SupplyChain id={focus} />}
+      <div ref={chain} style={{ scrollMarginTop: 70 }}>{focus && INDUSTRY_IDS.includes(focus) && <SupplyChain id={focus} />}</div>
     </div>
   );
 }

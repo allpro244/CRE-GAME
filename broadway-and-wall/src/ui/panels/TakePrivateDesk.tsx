@@ -31,6 +31,15 @@ const askReason = (q: TakePrivateQuote) => (q.keep > q.nav
   ? "The price is what the buildings are worth to the firm if it keeps them, which is more than its net worth."
   : `The price is the firm's net worth.${q.situation === "healthy" ? "" : " It is in trouble, so it asks for nothing on top."}`);
 
+/** What is paid on top of the buildings' value less the debt: "+4%", "−3%", "0%". */
+const overWord = (premium: number, digits = 0) => {
+  const v = Number(((premium - 1) * 100).toFixed(digits));
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}%`;
+};
+
+/** How many of the firm's buildings the terms count with no loan. */
+const asCash = (t: TakePrivateTerms) => t.legs.filter((l) => l.product === "cash").length;
+
 export function TakePrivateDesk({ firmId }: { firmId: string }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -74,12 +83,12 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
             {q.keep > q.nav && <Row k="Worth to them if they keep it" v={usd(q.keep)}
               title="The least the firm would take for each building on its own terms, less the debt, plus the cash" />}
             <Row k="Their price" v={usd(q.ask)} strong title="The least they accept for the whole firm" />
-            <Row k="Price over the buildings less debt" v={`${((q.premium - 1) * 100).toFixed(0)}%`}
+            <Row k="Price over the buildings less debt" v={overWord(q.premium)}
               title="The premium: what you pay on top of the buildings' value less the debt, with the cash counted dollar for dollar" />
           </div>
           <div className="hint">
             {askReason(q)}
-            {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && " Each building is valued on its own here. The firm's balance sheet above uses averages, so it differs a little."}
+            {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && " Each building is valued on its own here. The firm's balance sheet above uses averages, so the two can differ."}
           </div>
 
           <table className="tbl" style={{ margin: "6px 0" }}>
@@ -126,7 +135,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               <div className="hint">
                 They accept {usd(q.ask)} or more. Offer less and they will not talk for a year, or for two years if you offer less than 90% of it.
               </div>
-              {t && <TermsSheet game={game} t={t} />}
+              {t && <TermsSheet game={game} t={t} asksLoans={financing === "debt"} />}
               {t && (
                 <div className="btn-row" style={{ marginTop: 8, alignItems: "center" }}>
                   <button className="btn btn-buy" disabled={t.short > 0}
@@ -134,7 +143,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                     {price < q.ask ? `Offer ${usd(price)} for ${q.name}` : `Buy ${q.name} for ${usd(price)}`}
                   </button>
                   {t.short > 0
-                    ? <span className="neg">Short {usd(t.short)}: you need {usd(t.need)} and can raise {usd(t.purse)}.</span>
+                    ? <span className="neg">Short {usd(t.short)}: you need {usd(t.need)}{financing === "debt" && asCash(t) > 0 ? `, with ${asCash(t)} of its ${t.legs.length} building${t.legs.length === 1 ? "" : "s"} counted as all cash,` : ""} and can raise {usd(t.purse)}.</span>
                     : price < q.ask ? <span className="neg">Below their price: they will refuse.</span> : null}
                 </div>
               )}
@@ -146,9 +155,13 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
   );
 }
 
-function TermsSheet({ game, t }: { game: GameState; t: TakePrivateTerms }) {
+function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTerms; asksLoans: boolean }) {
   useNativeReads();
   const desks = new Map<string, number>();
+  // short, the engine counts the first deed the money does not reach with its loan, and the ones after it as cash
+  const withLoan = t.legs.length - asCash(t);
+  // what the closing draws beyond the price, the costs and the tax, net of the loans; short, the engine only estimates the need
+  const fees = t.short > 0 || t.loans <= 0 ? 0 : Math.round(t.need - (t.realEstatePrice + t.closingCosts + t.transferTax - t.loans));
   for (const l of t.legs) if (l.principal > 0) desks.set(l.product, (desks.get(l.product) ?? 0) + l.principal);
   return (
     <div className="grid" style={{ margin: "8px 0" }}>
@@ -157,11 +170,13 @@ function TermsSheet({ game, t }: { game: GameState; t: TakePrivateTerms }) {
       <Row k="Closing costs (2%)" v={usd(t.closingCosts)} />
       <Row k="Transfer tax" v={usd(t.transferTax)}
         title="The seller pays it when a building is sold. When a whole firm is sold, the buyer does." />
-      <Row k="New mortgages" v={t.loans > 0 ? usd(t.loans) : "none, all cash"} />
+      <Row k="New mortgages" v={t.loans > 0 ? usd(t.loans) : asksLoans && t.short > 0 ? (withLoan > 0 ? `counted on ${withLoan} of ${t.legs.length} building${t.legs.length === 1 ? "" : "s"}` : "none counted while you are short") : "none, all cash"}
+        title={asksLoans && t.short > 0 ? "The buildings close one at a time, each with its loan. The first one you cannot pay for is counted with its loan too, and the ones after it as all cash." : undefined} />
       {[...desks.entries()].map(([id, amt]) => (
         <Row key={id} k={`Loan from ${productById(id).lender}`} v={usd(amt)} />
       ))}
-      <Row k="Price over the buildings less debt" v={`${((t.premium - 1) * 100).toFixed(1)}%`} />
+      {fees > 0 && <Row k="Loan fees" v={usd(fees)} title="What the lenders charge to make the new loans, with the rate cap a floating loan needs" />}
+      <Row k="Price over the buildings less debt" v={overWord(t.premium, 1)} />
       <Row k="Cash and line of credit you need" v={usd(t.need)} strong bad={t.short > 0} />
       <Row k="Tenants' deposits you take over" v={usd(t.deposits)} title="You receive the money, and owe it back when each tenant leaves" />
       <Row k="You can raise today" v={usd(t.purse)} bad={t.short > 0} title="Your cash and what is left on your line of credit" />
@@ -198,7 +213,7 @@ export function TakenPrivateRecord() {
               <td className="num">{usd(d.debtRetired)}</td>
               <td className="num">{usd(d.cashAcquired)}</td>
               <td className="num">{usd(d.equityPrice)}</td>
-              <td className={"num" + (d.premium > 1 ? "" : " pos")}>{`${d.premium >= 1 ? "+" : ""}${((d.premium - 1) * 100).toFixed(0)}%`}</td>
+              <td className={"num" + (d.premium > 1 ? "" : " pos")}>{overWord(d.premium)}</td>
               <td className="num">{usd(d.closingCosts + d.transferTax)}</td>
               <td className="num">{usd(d.newLoans)}</td>
             </tr>

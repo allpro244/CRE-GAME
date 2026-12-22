@@ -97,13 +97,14 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   exits.forEach((e, i) => {
     if (e.forced) forcedExitAt.add(`${e.soldM}:${e.address}`);
     const mult = e.basis > 0 ? ` · ${(e.price / e.basis).toFixed(2)}× its cost` : "";
+    const made = e.price - e.basis; // e.gain is the taxable gain, after depreciation
     push({
       key: `exit:${e.bbl}:${e.soldM}:${i}`,
       m: e.soldM,
       glyph: e.forced ? "✕" : "○",
       text: e.forced ? `Lost to a lender: ${e.address}` : `Sold ${e.address}`,
-      amount: `${e.gain >= 0 ? "+" : ""}${usd(e.gain)}${mult}`,
-      amountNeg: e.gain < 0,
+      amount: `${made >= 0 ? "+" : ""}${usd(made)}${mult}`,
+      amountNeg: made < 0,
       bbl: e.bbl,
       tone: e.forced ? "danger" : "plain",
       title: (e.forced
@@ -486,9 +487,10 @@ export default function FirmTimeline() {
     // The largest single mark of the year: the exit with the biggest realized
     // move in either direction, and failing that the biggest delivery.
     let bigExit: (typeof soldExits)[number] | null = null;
-    for (const e of soldExits) if (!bigExit || Math.abs(e.gain) > Math.abs(bigExit.gain)) bigExit = e;
+    const made = (e: { price: number; basis: number }) => e.price - e.basis;
+    for (const e of soldExits) if (!bigExit || Math.abs(made(e)) > Math.abs(made(bigExit))) bigExit = e;
     const biggest = bigExit
-      ? `the ${bigExit.forced ? "loss" : "sale"} of ${bigExit.address}, ${bigExit.gain >= 0 ? "a gain" : "a loss"} of ${usd(Math.abs(bigExit.gain))}`
+      ? `the ${bigExit.forced ? "loss" : "sale"} of ${bigExit.address}, ${made(bigExit) >= 0 ? "a gain" : "a loss"} of ${usd(Math.abs(made(bigExit)))}`
       : bigDelivery
         ? `finishing ${fmtSf(bigDelivery.sf ?? 0)} at ${resolveRec(parcels ?? {}, game, bigDelivery.bbl ?? "")?.address ?? "a site of your own"}`
         : null;
@@ -663,7 +665,7 @@ function StreetYear({ game }: { game: GameState }) {
   const m = game.month;
   const start = m - 11;
   const hist = game.econ.history ?? [];
-  const then = hist.find((h) => h.q >= start) ?? hist[0];
+  const then = hist.filter((h) => h.q < start).pop() ?? hist[0]; // the month before the year began: twelve months back
   const now = hist[hist.length - 1];
   const win = hist.filter((h) => h.q >= start);
   if (!then || !now || !win.length) return null;

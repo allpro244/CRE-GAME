@@ -90,8 +90,10 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
   const unemp = e.unemployment ?? 0;
   const x: [string, string] = tail.length ? [monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)] : ["", ""];
   const at = (i: number) => monthLabel(tail[i]?.q ?? 0);
-  const kFmt = (v: number) => `${v.toFixed(0)}k`;
-  const idxFmt = (v: number) => v.toFixed(2);
+  const kFmt = (v: number) => `${+v.toFixed(2)}k`;
+  // one more decimal where a tick falls between two printed figures: a young town's index moves by thousandths
+  const fine = (v: number, d: number) => { const s = v.toFixed(d); return Math.abs(Number(s) - v) < 1e-6 ? s : v.toFixed(d + 1); };
+  const idxFmt = (v: number) => fine(v, 2);
   return (
     <>
       <div className="mq-figs mn-figs">
@@ -116,7 +118,7 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
           </div>
           <div className="chart-cell">
             <div className="chart-title">Unemployment</div>
-            <LineChart height={120} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={x} xAt={at} />
+            <LineChart height={120} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${fine(v, 1)}%`} xLabels={x} xAt={at} />
             <div className="chart-note">Share of people who want work and have none</div>
           </div>
         </div>
@@ -403,7 +405,8 @@ export function EconomyPage() {
     }
     return rows.sort((a, b) => b.sf - a.sf);
   })();
-  const pipeJobsSf = pipeJobs.reduce((a, r) => a + r.sf, 0);
+  const pipeLive = pipeJobs.filter((r) => !r.stalled), pipeStopped = pipeJobs.length - pipeLive.length;
+  const pipeJobsSf = pipeLive.reduce((a, r) => a + r.sf, 0);
 
   // HOW MUCH OF THE RECORD THIS PAGE IS LOOKING AT.
   //
@@ -496,7 +499,7 @@ export function EconomyPage() {
         {spanSwitch("Charts show")}
         <TownView tail={tail} spanYrs={spanYrs} />
         <details className="mq-fold">
-          <summary>Industries and their jobs</summary>
+          <summary title="Each industry has its own good and bad years, whatever the property market does. A building let to an industry that is cutting jobs empties sooner than the one next door.">Industries and their jobs</summary>
           <Employers />
         </details>
         <details className="mq-fold">
@@ -540,8 +543,8 @@ export function EconomyPage() {
           {pipeJobs.length > 0 && (
             <>
               <div className="hint" style={{ marginTop: 8 }}>
-                {pipeJobs.length} building{pipeJobs.length === 1 ? "" : "s"} · {sfFmt(pipeJobsSf)} sf of{" "}
-                {focus === "multifamily" ? "apartment" : SECTOR_LABEL[focus].toLowerCase()} space opening within 24 months
+                {pipeLive.length} building{pipeLive.length === 1 ? "" : "s"} · {sfFmt(pipeJobsSf)} sf of{" "}
+                {focus === "multifamily" ? "apartment" : SECTOR_LABEL[focus].toLowerCase()} space opening within 24 months{pipeStopped > 0 ? ` · work stopped at ${pipeStopped} more` : ""}
               </div>
               <div className="mini-list">
                 {pipeJobs.slice(0, 5).map((j) => (
@@ -681,13 +684,14 @@ function TownWorks() {
         const abs = emergent.map((d) => Math.abs(d));
         const max = Math.max(...abs);
         const spread = Math.max(...emergent) - Math.min(...emergent);
+        const points = (v: number) => `${v.toFixed(0)} point${v.toFixed(0) === "1" ? "" : "s"}`;
         return (
           <>
             <div className="page-section">Neighbourhood demand</div>
             <div className="grid">
               <Row k="Blocks whose appeal has moved" v={`${emergent.length}`} />
-              <Row k="Largest move" v={`${max.toFixed(0)} points since 2000`} strong={max >= 8} title="Demand runs from 0 to 100." />
-              <Row k="Best block against the worst" v={`${spread.toFixed(0)} points`} />
+              <Row k="Largest move" v={`${points(max)} since 2000`} strong={max >= 8} title="Demand runs from 0 to 100." />
+              <Row k="Best block against the worst" v={points(spread)} />
               <Row k="Stations, parks and other works" v={(() => {
                 const n = { open: 0, digging: 0, funded: 0, rumoured: 0 };
                 for (const l of game.lines ?? []) n[workStage(game.month, l).word]++;

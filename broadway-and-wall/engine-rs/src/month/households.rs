@@ -1717,9 +1717,9 @@ fn why_fiscal(s: &mut GameState, x: &X, moved: f64, dir: &str) {
     let key = format!("hhfiscal:{dir}:{}", number_to_string((s.month.0 / 12.0).floor()));
     let rp = real_pay_rel(x);
     let t = if dir == "left" {
-        format!("Households left town: the city's services and taxes are worth {}% of pay less to a household than at the opening", to_fixed((1.0 - f) * 100.0, 1))
+        format!("Households left town: after its taxes, a household gets less from the city's services than at the start, by {}% of pay", to_fixed((1.0 - f) * 100.0, 1))
     } else {
-        format!("Households moved to town: the city's services and taxes are worth {}% of pay more to a household than at the opening", to_fixed((f - 1.0) * 100.0, 1))
+        format!("Households moved to town: after its taxes, a household gets more from the city's services than at the start, by {}% of pay", to_fixed((f - 1.0) * 100.0, 1))
     };
     why_once(s, &key, move |_| {
         let mut ev = Ev::new("households.fiscal", t);
@@ -1846,7 +1846,7 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
                 note_out(mo, s, r, a, i, "other", Some(Box::new(move |_| {
                     let mut parts = Vec::new();
                     if rp < 1.0 { parts.push(format!("pay here buys {}% less than in the nation", to_fixed((1.0 - rp) * 100.0, 0))); }
-                    if fr < 1.0 { parts.push(format!("the city's services and taxes are worth {}% of pay less than at the opening", to_fixed((1.0 - fr) * 100.0, 1))); }
+                    if fr < 1.0 { parts.push(format!("after taxes, the city's services are worth less than at the start, by {}% of pay", to_fixed((1.0 - fr) * 100.0, 1))); }
                     (nv(&[("here", fixed(pull, 3)), ("realPay", fixed(rp, 3)), ("fiscalRel", fixed(fr, 3))]), format!("A household left town for elsewhere: {}", parts.join("; ")), None)
                 })));
             }
@@ -2116,7 +2116,7 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
             let ind_of = D.codes.iter().position(|l| l.contains(&code));
             let (h, p) = grow(code);
             let ws = round(w);
-            let mut ev = Ev::new("firm.layoff", format!("{name} laid off {} worker{} · heads {} → {}", number_to_string(ws), if ws == 1.0 { "" } else { "s" }, number_to_string(round(p)), number_to_string(round(h))));
+            let mut ev = Ev::new("firm.layoff", format!("{name} laid off {} worker{} · staff {} → {}", number_to_string(ws), if ws == 1.0 { "" } else { "s" }, number_to_string(round(p)), number_to_string(round(h))));
             ev.a = Some(WhyEventA::Firm); ev.aid = Some(number_to_string(code)); ev.name = Some(name);
             ev.n = Some(jm(&[("workers", ws), ("headsBefore", round(p)), ("heads", round(h))]));
             let id = with_reg(s, r, |s| {

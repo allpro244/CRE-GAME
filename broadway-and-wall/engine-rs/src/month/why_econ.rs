@@ -35,7 +35,7 @@ pub fn why_exports(s: &mut GameState, i: usize) -> Option<f64> {
         let tr = at(&e.natTr, i, 0.0) - (NAT_TREND[i] - NAT_TREND_MEAN) * (1.0 - kept);
         let label = INDUSTRY_LABELS[i];
         let mut ev = Ev::new("industry.exports", format!(
-            "{label} · sold out of town {} on its year · the town's share {} · the nation's jobs in it {}%/yr ({}% of its 1990-2019 lead over the nation left, half-life {} yrs)",
+            "{label} · sales out of town {} against its past year · the town's share {} · the nation's jobs in it {}%/yr ({}% of its 1990-2019 lead over the nation left, half-life {} yrs)",
             sgn(dx), sgn(d_share), to_fixed(100.0 * tr, 1), to_fixed(100.0 * kept, 0), to_fixed(NAT_TREND_HALF_Y, 0)));
         ev.a = Some(WhyEventA::Trade); ev.aid = Some(id.into()); ev.name = Some(label.into());
         ev.n = Some(mk(&[("exports", dx), ("share", d_share), ("natTrend", tr), ("leadKept", kept)]));
@@ -56,7 +56,7 @@ pub fn why_town(s: &mut GameState) -> Option<f64> {
         let heads = l.heads.iter().fold(0.0, |a, v| a + v.0);
         let (dj, dc) = (vs_year(heads, m.heads.0), vs_year(l.C.0, m.C.0));
         let unemp = s.econ.unemployment.map_or(0.0, |v| v.0);
-        let mut ev = Ev::new("town.month", format!("The town · {} jobs, {} on its year · household spending {} · {}% jobless",
+        let mut ev = Ev::new("town.month", format!("The town · {} jobs, {} against its past year · household spending {} · {}% jobless",
             to_locale_string(round(heads)), sgn(dj), sgn(dc), to_fixed(100.0 * unemp, 1)));
         ev.a = Some(WhyEventA::City);
         ev.n = Some(mk(&[("jobs", heads), ("jobsYear", dj), ("spend", dc), ("unemp", unemp)]));
@@ -124,10 +124,10 @@ pub fn why_industry(s: &mut GameState, i: usize) -> Option<f64> {
         let label = INDUSTRY_LABELS[i];
         let short = if served < 0.995 {
             let sv = l.served.as_ref().unwrap()[i].0;
-            format!(" · short of hands: served {}% of the town's orders it is asked for, {} staffed of {} the orders need — the rest bought out of town",
+            format!(" · short of staff: it filled {}% of the town's orders with {} people of the {} they need; the rest is bought out of town",
                 number_to_string(round(100.0 * sv)), to_locale_string(round(at(&l.regEarners, i, 0.0))), to_locale_string(round(l.impliedHeads[i].0)))
         } else { String::new() };
-        let mut ev = Ev::new("industry.month", format!("{label} · {} jobs, {} on its year · households {} · firms {} · exports {}{short}",
+        let mut ev = Ev::new("industry.month", format!("{label} · {} jobs, {} against its past year · households {} · firms {} · exports {}{short}",
             to_locale_string(round(emp)), sgn(de), sgn(hh), sgn(fi), sgn(ex)));
         ev.a = Some(WhyEventA::Trade); ev.aid = Some(id.into()); ev.name = Some(label.into());
         ev.n = Some(mk(&[("emp", emp), ("empYear", de), ("served", served), ("exports", ex), ("households", hh), ("firms", fi), ("share", share)]));

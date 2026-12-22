@@ -218,7 +218,7 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
     if !qt::window_open(s, p) { return none(rate_pct, conc_why); }
     if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) {
         let label = T::get(T::PRODUCT_LABELS, p.id).unwrap_or(p.id);
-        return none(rate_pct, Some(format!("{} lends on {} only", label, p.classes.split(',').collect::<Vec<_>>().join(", "))));
+        return none(rate_pct, Some(format!("{} lends on {} only", label, p.classes.split(',').map(|c| if c == "multifamily" { "apartments" } else { c }).collect::<Vec<_>>().join(", "))));
     }
     let stab = if p.bridge { stab } else { None };
     let gcap = guarantor_cap(guarantor, p);

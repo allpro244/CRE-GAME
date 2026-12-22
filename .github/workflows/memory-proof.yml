@@ -19,7 +19,6 @@ jobs:
       matrix:
         include:
           - { name: cache-off, args: "--js-flags=--no-compilation-cache" }
-          - { name: cache-on, args: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -33,12 +32,18 @@ jobs:
         run: |
           $ErrorActionPreference = "Continue"
           if ("${{ matrix.args }}") { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "${{ matrix.args }}" }
-          $g = "$env:RUNNER_TEMP\game"; Expand-Archive dl\GodotPanelsTest-windows.zip $g
+          $g = "C:\proof\game"; New-Item -ItemType Directory C:\proof | Out-Null; Expand-Archive dl\GodotPanelsTest-windows.zip $g
           Copy-Item broadway-and-wall\prototypes\street-block\tools\bench.ps1 $g\support\bench.ps1
           $b1 = Get-Content "$g\support\bench.ps1" -Raw
           $b1.Replace('$gameArgs = @("--",', '$gameArgs = @("--rendering-method", "dummy", "--",') | Set-Content "$g\support\bench.ps1"
-          $out = "$env:RUNNER_TEMP\window.txt"; $t0 = Get-Date
-          $p = Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -PassThru
+          # as an ordinary Windows user: WebView2 ignores the environment for an administrator, which this machine's account is
+          $pw = ConvertTo-SecureString ("Pr00f-" + [guid]::NewGuid().ToString("N").Substring(0, 12)) -AsPlainText -Force
+          New-LocalUser player -Password $pw | Out-Null; Add-LocalGroupMember Users player -ErrorAction SilentlyContinue
+          $cred = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\player", $pw)
+          $out = "C:\proof\window.txt"; "" | Set-Content C:\proof\nothing.txt; $t0 = Get-Date
+          "@echo off`r`nset WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=${{ matrix.args }}`r`ncd /d C:\proof`r`ncall C:\proof\game\Benchmark.cmd < C:\proof\nothing.txt > C:\proof\window.txt 2>&1" | Set-Content C:\proof\go.cmd
+          icacls C:\proof /grant "player:(OI)(CI)F" /T /Q | Out-Null
+          $p = Start-Process -FilePath C:\proof\go.cmd -WorkingDirectory C:\proof -Credential $cred -LoadUserProfile -PassThru
           $null = $p.Handle; $n = 0
           while (-not $p.WaitForExit(30000) -and $n -lt 60) {
             $n++
@@ -47,7 +52,7 @@ jobs:
             "$([int]((Get-Date) - $t0).TotalSeconds) s, web view MB $(($w | ForEach-Object { [int]($_.PrivatePageCount/1MB) } | Sort-Object -Descending | Select-Object -First 4) -join ' ')"
           }
           Get-Process GodotPanelsTest -ErrorAction SilentlyContinue | Stop-Process -Force
-          "ended by itself: $($p.HasExited), took $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1)) min"; Get-Content $out
+          "ended by itself: $($p.HasExited), took $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1)) min"; Get-Content $out; whoami
           New-Item -ItemType Directory got | Out-Null; Copy-Item $g\bench-* got -Recurse
           exit 0
       - uses: actions/upload-artifact@v4

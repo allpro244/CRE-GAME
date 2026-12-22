@@ -79,7 +79,10 @@ const TERMS: Record<string, { def: string; primerHint?: string }> = {
     def: "A tenant's written offer on size, term, rent, free months and fit-out. Not yet a lease: sign it and the lease follows; counter and they may walk.",
   },
   "earnest money": {
-    def: "The deposit that goes hard when a price is agreed. Fail to close in time and the seller keeps it.",
+    def: "The deposit you pay when a price is agreed. It is not refundable: fail to close in time and the seller keeps it.",
+  },
+  "1031 exchange": {
+    def: "A rule that lets you put off the tax on a sale by buying other property within six months. To put off all of it, buy for at least the price you sold at. The tax comes due when you later sell without buying again.",
   },
   "cash-on-cash": {
     def: "A year's cash after debt service ÷ the equity you put in — the return on your own money, before any gain on sale.",

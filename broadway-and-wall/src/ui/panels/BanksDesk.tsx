@@ -77,26 +77,18 @@ export function TheBanks() {
               xLabels={[`${Math.round(m / 4)} years ago`, "now"]}
               xAt={(i) => { const q = m - 1 - i; return q === 0 ? "now" : `${q} quarter${q === 1 ? "" : "s"} ago`; }}
             />
-            <div className="hint">
-              {withHist.map((l, i) => (
-                <span key={l.id} style={{ marginRight: 14, whiteSpace: "nowrap" }}>
-                  <span style={{ display: "inline-block", width: 12, height: 3, background: C[i % C.length], verticalAlign: "middle", marginRight: 5 }} />
-                  {l.name}
-                </span>
-              ))}
-              Each lender's own money against what it aims to hold. A lender under 0.22× is closed.
-            </div>
+            <div className="hint">Each lender's own money against what it aims to hold. A lender under 0.22× is closed.</div>
           </>
         );
       })()}
-      <table className="tbl">
+      <table className="tbl lender-table">
         <thead>
           <tr>
-            <th>Lender</th><th>Its money comes from</th><th className="num">Loans</th>
+            <th>Lender</th><th>Its money comes from</th><th className="num" title="At the last month end. The lender's own page adds up today's loans.">Loans</th>
             <th className="num" title="The lender's own money. Losses come out of it first.">Capital</th>
             <th className="num" title="Capital over loans">Capital ratio</th><th className="num">Income this year</th><th className="num" title="Loans whose borrowers have stopped paying">Late loans</th>
             <th className="num" title="Loans given up as lost this year">Written off</th>
-            <th className="num" title="How keen it is to lend: 1.00 is normal, under 0.12 it stops lending.">Keen to lend</th><th className="num" title="The most it lends on a sound office building, as a share of value">Lends up to</th><th className="num">Your debt</th><th>Health</th>
+            <th className="num" title="How keen it is to lend: 1.00 is normal, under 0.12 it stops lending.">Keen to lend</th><th className="num" title="The most it lends on a sound office building">Lends, of value</th><th className="num">Your debt</th><th>Health</th>
           </tr>
         </thead>
         <tbody>
@@ -138,7 +130,7 @@ export function TheBanks() {
                     return (
                       <td className={"num" + (shut ? " neg" : "")}
                         title={sh ? `${sh.sheet.why.join(", ")}. The building's income may allow less.` : undefined}>
-                        {shut ? "Not lending" : sh ? `${(sh.today * 100).toFixed(0)}% of value` : "—"}
+                        {shut ? "Not lending" : sh ? `${(sh.today * 100).toFixed(0)}%` : "—"}
                       </td>
                     );
                   })()}
@@ -161,7 +153,7 @@ export function TheBanks() {
                           owners, whose losses are modelled as a population. */}
                       {l.namedBook !== undefined && (
                         <div style={{ marginTop: 6 }}>
-                          Loans to known owners in town {usd(l.namedBook)}, {usd(l.yours)} of it yours
+                          Loans and credit lines to known owners {usd(l.namedBook)}, {usd(l.yours)} of it yours
                           {" "}· to everyone else {usd(Math.max(0, l.book - l.namedBook))}
                           {(l.namedDefault ?? 0) > 0
                             ? <span className="neg"> · {usd(l.namedDefault ?? 0)} in default</span>
@@ -219,7 +211,7 @@ export function TheBanks() {
                             )}
                             {cityTotal > 0 && (
                               <div style={{ marginBottom: 6 }}>
-                                <span className="dim">Loans in town: </span>
+                                <span className="dim">Mortgages in town: </span>
                                 {shares.map(([k, v]) => `${classWord(k)} ${(100 * v / cityTotal).toFixed(0)}%`).join(" · ")}
                                 {districts.length > 1 && <span className="dim"> · by district {districts.map(([k, v]) => `${districtLabelOf(parcels, k)} ${(100 * v / cityTotal).toFixed(0)}%`).join(", ")}</span>}
                                 {full.length > 0 && (
@@ -230,7 +222,7 @@ export function TheBanks() {
                             {book.length > 0 && (
                               <>
                                 <div style={{ margin: "8px 0 4px", letterSpacing: "0.04em", textTransform: "uppercase", fontSize: "0.82em" }}>
-                                  {book.length} loans in town · {usd(cityTotal)}
+                                  {book.length} mortgages in town · {usd(cityTotal)}
                                 </div>
                                 <table className="tbl">
                                   <thead>
@@ -271,7 +263,7 @@ export function TheBanks() {
                             )}
                             {l.book > cityTotal && (
                               <div className="dim" style={{ marginTop: 4 }}>
-                                Plus {usd(l.book - cityTotal)} lent elsewhere
+                                Plus {usd(l.book - cityTotal)} in credit lines and other loans
                               </div>
                             )}
                             {stranded.length > 0 && (

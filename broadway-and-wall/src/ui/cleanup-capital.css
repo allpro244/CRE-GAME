@@ -6,6 +6,10 @@
 .app .cap-lenders .cap-row-on td { background: rgba(120, 100, 70, 0.10); }
 .app .cap-caret { display: inline-block; width: 1em; color: var(--muted, #8b8370); }
 .app .cap-note { font-size: 12px; margin: 2px 0 6px; }
+/* The same lenders on the Market page: twelve columns fit once the headings wrap. */
+.app .lender-table > thead > tr > th { white-space: normal; vertical-align: bottom; }
+.app .lender-table > thead > tr > th, .app .lender-table > tbody > tr > td:not([colspan]) { padding-left: 8px; padding-right: 8px; }
+.app .lender-table > thead > tr > th:first-child, .app .lender-table > tbody > tr > td:first-child:not([colspan]) { padding-left: 12px; }
 
 /* Debt: the loan table leads, and its row actions stay on one line. */
 .app .debt-loans > tbody > tr > td:not([colspan]) { white-space: nowrap; }

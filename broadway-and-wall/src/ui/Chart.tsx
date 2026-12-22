@@ -92,7 +92,7 @@ export function LineChart({
   const [wrapRef, W] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
   const n = Math.max(...series.map((s) => s.pts.length), 0);
-  if (n < 2) return <div className="hint">Not enough history yet — advance a few quarters.</div>;
+  if (n < 2) return <div className="hint">Charts start after a few months.</div>;
   const PAD_L = 52, PAD_R = 10, PAD_T = 10, PAD_B = xLabels ? 20 : 8;
   let lo = Infinity, hi = -Infinity;
   for (const s of series) for (const v of s.pts) {
@@ -105,7 +105,7 @@ export function LineChart({
   }
   if (zeroBase && Number.isFinite(lo)) lo = Math.min(lo, 0);
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
-    return <div className="hint">Not enough history yet — advance a few quarters.</div>;
+    return <div className="hint">Charts start after a few months.</div>;
   }
   if (!(hi > lo)) { hi = lo + 1; }
   const pad = (hi - lo) * 0.08;

@@ -47,7 +47,6 @@ import { classBuildCostPsf } from "@/iface/gen/dev";
 import { availability, marketBalance, deliverySchedule } from "@/iface/gen/space";
 import { shortIndexOf } from "@/iface/gen/market";
 import { SECTOR_LABEL, CITY_STOCK } from "@/shared/market";
-import { capReadLine } from "@/iface/gen/propmarket";
 import { salesYear } from "@/iface/gen/comps";
 import { statedLtv, productSpread, onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
@@ -60,19 +59,34 @@ import { SinceLooked, ActOn } from "./SinceAndAct";
 import { openViewOn } from "@/ui/deskView";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
+import { Gloss } from "@/ui/Glossary";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
 const pct2 = (v: number) => `${v.toFixed(2)}%`;
 /** A signed change at the precision shown: a figure that rounds to zero carries no sign. */
 const signed = (v: number, dp: number) => { const r = Number(v.toFixed(dp)); return r === 0 ? (0).toFixed(dp) : `${r > 0 ? "+" : "−"}${Math.abs(r).toFixed(dp)}`; };
-const bp = (d: number) => `${signed(d * 100, 0)} bp`;
+const pts = (d: number) => `${signed(d, 2)} pts`;
 const pctCh = (r: number) => `${signed(r * 100, 0)}%`;
 const money = (v: number) => {
   const a = Math.abs(v);
   return a >= 1e9 ? `$${(v / 1e9).toFixed(1)}B` : a >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : a >= 1e3 ? `$${Math.round(v / 1e3)}K` : `$${Math.round(v)}`;
 };
 const yearOf = (q: number) => START_YEAR + Math.floor(q / 12);
+
+/** The engine's own sentences join two halves with a long dash; on screen that is a colon. */
+export const plain = (t: string) => t.replace(/\s+—\s+/g, ": ");
+
+/** What the cap rate rests on: the last sales, what buyers borrow at and how far apart the two sides are. */
+export function capTitle(e: GameState["econ"], k: BuiltClass): string {
+  const r = e.capRead?.[k], word = SECTOR_LABEL[k].toLowerCase();
+  const head = `Buyers pay a price at which one year's income is ${pct2(e.capRate[k])} of it. A higher cap rate means a lower price.`;
+  if (!r) return head;
+  if (!r.win) return `${head}\nNo ${word} building has sold or drawn an offer in three years, so this figure is old.`;
+  return `${head}\n${r.trades} ${word} sale${r.trades === 1 ? "" : "s"} in the last ${r.win} months. The middle half of the evidence runs from ${r.p25.toFixed(1)}% to ${r.p75.toFixed(1)}%.`
+    + (r.debt !== undefined ? `\nBuyers borrow at about ${r.debt.toFixed(1)}%.` : "")
+    + (r.bidAsk !== undefined ? `\nBest offers and asking prices are ${r.bidAsk.toFixed(1)} points of cap rate apart.` : "");
+}
 
 /** A year ago on the record, or undefined before the town is a year old. */
 const yearAgo = (h: EconHistoryPoint[]) => (h.length > 12 ? h[h.length - 13] : undefined);
@@ -110,15 +124,16 @@ export function landByClass(game: GameState, parcels: ParcelTable, bbls: readonl
   }, [parcels, bbls]);
 }
 
-/** The reference shell's rentable share of its gross floor (dev.ts classBuildCostPsfRentable's own ratio). */
-const RENTABLE_SHARE = rentableFromSpec(45_000, 3) / 45_000;
+/** The reference shell's rentable share of its gross floor (dev.ts classBuildCostPsfRentable's own ratio).
+ *  Asked when the page draws: at import the engine is not there yet and answers 0. */
+const rentableShare = () => rentableFromSpec(45_000, 3) / 45_000;
 
 /** The development spread and the stack it is worked from, all $/gross sf. */
 export function spreadOf(e: GameState["econ"], k: BuiltClass, landPsf: number | null) {
   const avail = availability(e, k);
   const eff = e.effRentIdx?.[k] ?? e.rentIdx[k];
   const net = netEquivalentRent(e, k, eff);
-  const income = net * (1 - avail) * RENTABLE_SHARE;
+  const income = net * (1 - avail) * rentableShare();
   const build = classBuildCostPsf(e, k);
   const cap = e.capRate[k];
   if (landPsf === null) return { net, income, build, land: null, yoc: null, spread: null, value: income / (cap / 100), cap };
@@ -131,7 +146,8 @@ export function spreadOf(e: GameState["econ"], k: BuiltClass, landPsf: number | 
 /**
  * Where today sits in the town's own record: a line from its lowest to its
  * highest since founding, a tick at today. The hover says how long since it
- * was last this low (or high).
+ * was last this low (or high), and only where that is a year or more: a hair
+ * above this spring's figure is not "the highest since" this year.
  */
 function RangeBar({ series, now, q, fmt }: { series: number[]; now: number; q: number[]; fmt: (v: number) => string }) {
   const pts = series.map((v, i) => [v, q[i]] as const).filter(([v]) => Number.isFinite(v));
@@ -144,10 +160,12 @@ function RangeBar({ series, now, q, fmt }: { series: number[]; now: number; q: n
     if (below === undefined && pts[i][0] < now - 1e-9) below = pts[i][1];
     if (above === undefined && pts[i][0] > now + 1e-9) above = pts[i][1];
   }
+  const last = Math.min(below ?? Infinity, above ?? Infinity), old = pts[pts.length - 1][1] - last >= 12;
   const where = below === undefined ? "the lowest on record"
     : above === undefined ? "the highest on record"
-      : below > above ? `the highest since ${yearOf(above)}` : `the lowest since ${yearOf(below)}`;
-  const title = `Range since ${yearOf(pts[0][1])}: ${fmt(lo)}–${fmt(hi)}. Current ${fmt(now)}: ${where}.`;
+      : old ? (below > above ? `the highest since ${yearOf(above)}` : `the lowest since ${yearOf(below)}`)
+        : x >= 2 / 3 ? "near its high" : x <= 1 / 3 ? "near its low" : "in the middle of its range";
+  const title = `Since ${yearOf(pts[0][1])} it has run from ${fmt(lo)} to ${fmt(hi)}. Today ${fmt(now)}: ${where}.`;
   return (
     <svg className="mt-range" width="44" height="10" viewBox="0 0 44 10" aria-label={title}>
       <title>{title}</title>
@@ -241,32 +259,32 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
   return (
     <div className="mt-today">
       <div className="mt-money">
-        {cell("Base rate", pct2(e.indexRate), ago ? `${bp(e.indexRate - ago.indexRate)} Y/Y` : "—",
-          `Benchmark rate for loan pricing.${ago ? ` Prior year ${pct2(ago.indexRate)}.` : ""}`, openRates)}
-        {cell("Senior LTV",
-          lend ? `${Math.round(lend.lo * 100)}–${Math.round(lend.hi * 100)}%` : "no quotes",
-          lend ? `median spread ${signed(lend.over * 100, 0)} bp` : "—",
-          lend ? "Stabilized permanent loan quotes, before relationship pricing:\n"
-            + lend.quotes.map((x) => `${x.name}: ${Math.round(x.ltv * 100)}% LTV · ${signed(x.over * 100, 0)} bp over base`).join("\n")
-            : "No lenders quoting.",
+        {cell("Base rate", pct2(e.indexRate), ago ? `${pts(e.indexRate - ago.indexRate)} in a year` : "—",
+          `The 10-year Treasury rate. Fixed loan rates and cap rates move with it.${ago ? ` A year ago it was ${pct2(ago.indexRate)}.` : ""}`, openRates)}
+        {cell("Mortgage size (LTV)",
+          lend ? `${Math.round(lend.lo * 100)}% to ${Math.round(lend.hi * 100)}%` : "no lenders",
+          lend ? `rates ${lend.over.toFixed(1)} pts over base` : "—",
+          lend ? "The most each lender offers today on a full, stable building, as a share of its value, and its rate over the base rate, before any discount for knowing you:\n"
+            + lend.quotes.map((x) => `${x.name}: ${Math.round(x.ltv * 100)}% of value, ${signed(x.over, 2)} points over base`).join("\n")
+            : "No lender is offering mortgages today.",
           openBanks)}
-        {cell("Employment", `${(jobs / 1000).toFixed(1)}k`, jobsAgo ? `${signed((jobs / jobsAgo - 1) * 100, 1)}% Y/Y` : "—",
-          `Total nonfarm employment.${jobsAgo ? ` Prior year ${(jobsAgo / 1000).toFixed(1)}k.` : ""}`, openCity)}
+        {cell("Jobs", `${(jobs / 1000).toFixed(1)}k`, jobsAgo ? `${signed((jobs / jobsAgo - 1) * 100, 1)}% in a year` : "—",
+          `People in work in the region.${jobsAgo ? ` A year ago ${(jobsAgo / 1000).toFixed(1)}k.` : ""}`, openCity)}
       </div>
 
       <table className="mt-table">
         <thead>
           <tr>
             <th />
-            <th className="num" colSpan={2} title="Direct vacant plus sublease space, % of inventory. Bar: historical range.">Avail.</th>
-            <th className="num" title="Asking rent, $/sf/yr, on each property type's lease basis.">Asking</th>
-            <th className="num" title="Net effective rent, $/sf/yr: asking less free rent, TI and landlord-paid opex and taxes. Y/Y: real change in effective rent.">NER · Y/Y</th>
-            <th className="num" colSpan={2} title="Market cap rate and Y/Y change. Bar: historical range.">Cap · Y/Y</th>
-            <th className="num" title="Land cost per buildable sf, median feasible site.">Land</th>
-            <th className="num" title="Hard and soft costs incl. contingency, $/GSF, ex. land.">Build</th>
-            <th className="num" title="Development spread: yield on cost (incl. land) less market cap rate, bp.">Spread</th>
-            <th className="num" title="Under construction, % of inventory.">Under construction</th>
-            <th className="mt-you-h" title="Your holdings in this property type.">Own</th>
+            <th className="num" colSpan={2} title="Space to let as a share of all space, including space that tenants are subletting. The bar shows today between the lowest and the highest on record.">Vacant</th>
+            <th className="num" title="What landlords ask a year for each sf. For office and apartments the rent covers running costs; in shops and industrial buildings the tenant pays them on top.">Asking rent</th>
+            <th className="num" title="What the landlord keeps a year for each sf: the asking rent less free months, fit-out and any running costs and property tax it pays. The change is in the rent tenants really pay, over a year, after inflation.">Net rent</th>
+            <th className="num" colSpan={2} title="A year of a building's income divided by its price, and the change in a year. The bar shows today between the lowest and the highest on record."><Gloss term="cap rate">Cap rate</Gloss></th>
+            <th className="num" title="The price of land for each sf you could build on it, at the middle lot.">Land</th>
+            <th className="num" title="What a new building costs for each sf, with design, fees and a reserve, without the land.">Build cost</th>
+            <th className="num" title="What a new building earns a year on its whole cost, land included, less the cap rate. Above zero, building is worth more than it costs.">Yield over cap</th>
+            <th className="num" title="Space being built, as a share of all space.">Under construction</th>
+            <th className="mt-you-h" title="A dot where you own buildings of this type.">Own</th>
           </tr>
         </thead>
         <tbody>
@@ -280,37 +298,37 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             const sp = spreadOf(e, k, l?.psf ?? null);
             const costAgo = ago?.costIdx;
             const y = yours[k];
-            const availTitle = `Availability ${(v * 100).toFixed(1)}% (prior year ${((v - bal.availCh) * 100).toFixed(1)}%)`
-              + (direct !== undefined ? `\nDirect vacancy ${(direct * 100).toFixed(1)}% (excl. sublease).` : "")
-              + `\n${bal.state}`;
+            const availTitle = `${(v * 100).toFixed(1)}% of space is to let${ago ? `; a year ago it was ${((v - bal.availCh) * 100).toFixed(1)}%` : ""}.`
+              + (direct !== undefined ? `\n${(direct * 100).toFixed(1)}% stands empty; tenants are subletting the rest.` : "")
+              + `\nThe market: ${bal.state}.`;
             const eff = e.effRentIdx?.[k] ?? rent;
-            const rentTitle = `Asking rent $${rent.toFixed(2)}/sf/yr, ${LEASE_BASIS[k].long}.`
-              + (e.rentWhy?.[k] ? `\n${e.rentWhy[k]}` : "");
+            const rentTitle = `$${rent.toFixed(2)} per sf a year, ${LEASE_BASIS[k].long}.`
+              + (e.rentWhy?.[k] ? `\n${plain(e.rentWhy[k]!)}` : "");
             const paid = eff - sp.net;
-            const netTitle = `NER $${sp.net.toFixed(2)}/sf/yr: asking $${rent.toFixed(2)} less free rent and TI = effective $${eff.toFixed(2)}`
-              + (paid > 0.005 ? `, less $${paid.toFixed(2)} landlord-paid opex and taxes (${LEASE_BASIS[k].short}).` : `; opex and taxes paid by tenant (${LEASE_BASIS[k].short}).`)
-              + ` Before management fee and reserves.`
-              + (ago ? `\nEffective rent ${pctCh(ry)} Y/Y, real.` : "");
+            const netTitle = `Landlords ask $${rent.toFixed(2)}. After free months and fit-out leases sign at $${eff.toFixed(2)}`
+              + (paid > 0.005 ? `, and after $${paid.toFixed(2)} of running costs and property tax the landlord keeps $${sp.net.toFixed(2)}.` : `, and the tenant pays the running costs and property tax.`)
+              + ` The manager's fee and money set aside for repairs still come off.`
+              + (ago ? `\nThe rent leases sign at: ${pctCh(ry)} in a year, after inflation.` : "");
             const landTitle = l
-              ? `Land cost per buildable sf: median of ${l.n} feasible site${l.n === 1 ? "" : "s"} (site value ÷ max ${SECTOR_LABEL[k].toLowerCase()} GFA). Interquartile $${l.lo.toFixed(0)}–$${l.hi.toFixed(0)}.`
-                + (hist.length > 12 && ago ? `\nLand index ${pctCh(e.landIdx / ago.landIdx - 1)} Y/Y.` : "")
-              : `No feasible site: residual land value negative on every vacant site.`;
-            const buildTitle = `$${sp.build.toFixed(0)}/GSF; $${(sp.build / RENTABLE_SHARE).toFixed(0)}/RSF.`
-              + (costAgo ? `\nConstruction cost index ${pctCh((e.costIdx ?? 1) / costAgo - 1)} Y/Y.` : "");
-            const spreadTitle = sp.spread === null ? "No feasible site."
-              : `$/GSF: stabilized value $${sp.value.toFixed(0)} (NER $${sp.net.toFixed(2)} × ${((1 - v) * 100).toFixed(1)}% occupancy × ${(RENTABLE_SHARE * 100).toFixed(0)}% efficiency ÷ ${pct2(cap)} cap)`
-                + ` vs. total cost $${(sp.build + sp.land!).toFixed(0)} (land $${sp.land!.toFixed(0)} + hard/soft $${sp.build.toFixed(0)}).`
-                + `\nYOC ${pct2(sp.yoc!)} less cap rate ${pct2(cap)}.`
+              ? `The lot's price over the most floor space ${SECTOR_LABEL[k].toLowerCase()} could reach on it: the middle of ${l.n} vacant lot${l.n === 1 ? "" : "s"}. Half of them cost $${l.lo.toFixed(0)} to $${l.hi.toFixed(0)}.`
+                + (hist.length > 12 && ago ? `\nLand prices: ${pctCh(e.landIdx / ago.landIdx - 1)} in a year.` : "")
+              : `No vacant lot could take one today.`;
+            const buildTitle = `$${sp.build.toFixed(0)} for each sf of building, or $${(sp.build / rentableShare()).toFixed(0)} for each sf you can rent out.`
+              + (costAgo ? `\nBuilding costs: ${pctCh((e.costIdx ?? 1) / costAgo - 1)} in a year.` : "");
+            const spreadTitle = sp.spread === null ? "No vacant lot could take one today."
+              : `A new building earns ${pct2(sp.yoc!)} a year on its cost. Buyers pay a ${pct2(cap)} cap rate for one like it.`
+                + `\nCost for each sf: $${(sp.build + sp.land!).toFixed(0)} ($${sp.land!.toFixed(0)} land, $${sp.build.toFixed(0)} building).`
+                + `\nWorth once let: $${sp.value.toFixed(0)} ($${sp.net.toFixed(2)} net rent × ${((1 - v) * 100).toFixed(1)}% let × ${(rentableShare() * 100).toFixed(0)}% of the floor rentable ÷ ${pct2(cap)}).`
                 + startsAt(game, k);
             const stockSf = e.stock?.[k] ?? CITY_STOCK[k];
             const pipeSf = e.pipeline?.[k] ?? 0;
             const pipe = stockSf > 0 ? pipeSf / stockSf : 0;
-            const pipeTitle = `${Math.round(pipeSf).toLocaleString()} sf under construction; inventory ${Math.round(stockSf).toLocaleString()} sf.`
-              + `\n${Math.round(sched[k][0]).toLocaleString()} sf scheduled for delivery within 12 months.`;
+            const pipeTitle = `${Math.round(pipeSf).toLocaleString()} sf is being built, against ${Math.round(stockSf).toLocaleString()} sf standing.`
+              + `\n${Math.round(sched[k][0]).toLocaleString()} sf of it opens within 12 months.`;
             const youTitle = y
-              ? `${y.n} ${SECTOR_LABEL[k].toLowerCase()} asset${y.n === 1 ? "" : "s"}, ${Math.round(y.sf).toLocaleString()} sf.`
-                + `\nAvailability ${((1 - y.occ) * 100).toFixed(1)}% vs. market ${(v * 100).toFixed(1)}%.`
-                + (y.rent !== null ? `\nIn-place rent $${y.rent.toFixed(2)}/sf/yr vs. asking $${rent.toFixed(2)} (${pctCh(y.rent / rent - 1)}).` : "")
+              ? `You own ${y.n} ${SECTOR_LABEL[k].toLowerCase()} building${y.n === 1 ? "" : "s"}, ${Math.round(y.sf).toLocaleString()} sf.`
+                + `\n${((1 - y.occ) * 100).toFixed(1)}% of it is empty, against ${(v * 100).toFixed(1)}% in the market.`
+                + (y.rent !== null ? `\nYour tenants pay $${y.rent.toFixed(2)} per sf a year, ${Math.abs((y.rent / rent - 1) * 100).toFixed(0)}% ${y.rent <= rent ? "less" : "more"} than the $${rent.toFixed(2)} landlords ask now.` : "")
               : "";
             return (
               <tr key={k} onClick={() => openClass(k)} title={`Open ${SECTOR_LABEL[k]}`}>
@@ -327,16 +345,16 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                 <td className="num" title={netTitle}>
                   ${sp.net.toFixed(0)} <span className="mt-ch">{ago ? pctCh(ry) : ""}</span>
                 </td>
-                <td className="num" title={capReadLine(e, k) ?? undefined}>
-                  {pct2(cap)} <span className="mt-ch">{capAgo !== undefined ? bp(cap - capAgo) : ""}</span>
+                <td className="num" title={capTitle(e, k)}>
+                  {pct2(cap)} <span className="mt-ch">{capAgo !== undefined ? pts(cap - capAgo) : ""}</span>
                 </td>
                 <td className="mt-bar-td">
                   <RangeBar series={hist.map((h) => h.cap?.[k] ?? NaN)} now={cap} q={q} fmt={pct2} />
                 </td>
                 <td className="num" title={landTitle}>{l ? `$${l.psf.toFixed(0)}` : "—"}</td>
                 <td className="num" title={buildTitle}>${sp.build.toFixed(0)}</td>
-                <td className={"num" + (sp.spread !== null && Math.round(sp.spread * 100) > 0 ? " mt-good" : "")} title={spreadTitle}>
-                  {sp.spread === null ? "—" : signed(sp.spread * 100, 0)}
+                <td className={"num" + (sp.spread !== null && Number(sp.spread.toFixed(1)) > 0 ? " mt-good" : "")} title={spreadTitle}>
+                  {sp.spread === null ? "—" : `${signed(sp.spread, 1)} pts`}
                 </td>
                 <td className="num" title={pipeTitle}>{(pipe * 100).toFixed(1)}%</td>
                 <td className="mt-you" title={youTitle}>
@@ -348,16 +366,16 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         </tbody>
       </table>
       <div className="mt-key">
-        Rents $/sf/yr ({CLASSES.map((k) => LEASE_BASIS[k].short).join(" · ")}); Y/Y real · Land $/BSF · Build $/GSF ex. land · Spread: YOC less cap rate, bp · Under construction: % of inventory
+        Rents are $ a year per sf. Land is $ per sf you can build, build cost $ per sf of building. Yield over cap: what a new building earns on its cost, less the cap rate. Small figures are the change in a year; the one for rent is after inflation.
       </div>
 
-      <div className="mt-sales" title="Closed building sales: count, volume, median $/sf, distressed share (receiver or forced sales).">
+      <div className="mt-sales" title="Buildings that sold in the last twelve months: how many, their total price, the middle price per sf, and the share sold by a lender or because the owner could not pay.">
         <span className="mt-k">Sales, last 12 mo{partial ? ` (since ${yearOf(sales.since)})` : ""}</span>
         {sales.n === 0 ? <span>no sales</span> : <>
           <span><b>{sales.n}</b> sale{sales.n === 1 ? "" : "s"}</span>
           <span><b>{money(sales.vol)}</b></span>
-          <span>median <b>${sales.medPsf.toFixed(0)}/sf</b>{sales.medPsfPrev ? <span className="mt-ch"> {pctCh(sales.medPsf / sales.medPsfPrev - 1)} Y/Y</span> : null}</span>
-          <span><b>{(sales.distShare * 100).toFixed(0)}%</b> distressed</span>
+          <span>median <b>${sales.medPsf.toFixed(0)}/sf</b>{sales.medPsfPrev ? <span className="mt-ch"> {pctCh(sales.medPsf / sales.medPsfPrev - 1)} in a year</span> : null}</span>
+          <span><b>{(sales.distShare * 100).toFixed(0)}%</b> forced sales</span>
         </>}
       </div>
 
@@ -401,5 +419,5 @@ export function startsAtFigure(game: GameState, k: BuiltClass): number | null {
 }
 function startsAt(game: GameState, k: BuiltClass): string {
   const v = startsAtFigure(game, k);
-  return v !== null ? `\nPipeline YOC at construction start: ${v >= 0 ? "" : "−"}${Math.abs(v).toFixed(2)}%.` : "";
+  return v !== null ? `\nBuildings now going up expected ${v >= 0 ? "" : "−"}${Math.abs(v).toFixed(2)}% on their cost when work began.` : "";
 }

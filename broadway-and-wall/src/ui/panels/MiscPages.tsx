@@ -2,17 +2,20 @@ import { GODOT } from "@/godot/bridge";
 import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/state/saves";
 import { useEffect, useState } from "react";
 import "@/ui/cleanup-leasing.css";
-import { BuyingPreset } from "@/ui/kit/InterfaceSwitch";
 import { useStore, rewindPrefix, renderScales, graphicsEffects } from "@/state/store";
+import { describeGame } from "@/state/city";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
+import { useLeaveGame } from "@/ui/LeaveGame";
+import { CLOCK_LINE } from "@/ui/GameSetup";
+import { DESKS } from "@/ui/desks";
 import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Row } from "@/ui/panels/shared";
 import { themePref, setThemePref, type ThemePref } from "@/ui/theme";
 import { isIronman } from "@/shared/setup";
-import { CLOCK_OPTIONS, describeSetup } from "@/shared/setup";
+import { CLOCK_OPTIONS } from "@/shared/setup";
 import { useNativeReads } from "@/state/nativeReads";
 
 export function PrimerPage() {
@@ -30,76 +33,68 @@ export function PrimerPage() {
   return (
     <div className="primer-prose">
       <div className="hint">
-        If you have never bought a building, this page is the whole vocabulary. Everything else in the game
-        assumes it. It takes about two minutes and the numbers in it are today's, from your own market.
+        New to buildings? Start here. Three numbers explain most of what the game shows you: what a building
+        earns, the rate you buy it at, and what someone thinks it is worth. The example uses today's prices in
+        your own market.
       </div>
 
-      <div className="page-section">1 · NOI — what the building earns</div>
+      <div className="page-section">1 · NOI: the income</div>
       <div className="hint">
-        <b>Net operating income</b> is the rent the building collects in a year, minus what it costs to run —
-        taxes, insurance, repairs, management, the lights in the lobby. It does <b>not</b> subtract the mortgage.
-        That is the whole trick of the number: NOI describes the <i>building</i>, so two buyers with different
-        loans can look at the same one and agree on what it earns. Your mortgage is your problem, not the
-        building's.
+        <b>Net operating income</b> is the rent a building collects in a year, less what it costs to run: taxes,
+        insurance, repairs and management. Loan payments are <b>not</b> taken off. NOI describes the building, so
+        two buyers with different loans can look at it and agree on what it earns.
         <br /><br />
-        A building letting {usd(noi * 1.4)} of rent a year that costs {usd(noi * 0.4)} to run has an NOI
+        A building that collects {usd(noi * 1.4)} of rent a year and costs {usd(noi * 0.4)} to run has an NOI
         of <b>{usd(noi)}</b>.
       </div>
 
-      <div className="page-section">2 · Cap rate — the yield you buy it at</div>
+      <div className="page-section">2 · Cap rate: the yield</div>
       <div className="hint">
-        The <b>capitalisation rate</b> is one year's NOI divided by the price. Nothing more.
+        The <b>cap rate</b> (capitalisation rate) is one year of NOI divided by the price.
         <br /><br />
         <span className="mono">cap rate = NOI ÷ price</span>
         <br /><br />
-        Buy that {usd(noi)} building for {usd(value)} and you are buying a{" "}
-        <b>{cap.toFixed(2)}% cap</b> — the yield your money earns in year one if nothing changes.
-        Office in this city trades at about {cap.toFixed(2)}% today, and you can watch that move on the City
-        page.
+        Pay {usd(value)} for {usd(noi)} of yearly income: that is a cap rate of <b>{cap.toFixed(2)}%</b>, which is
+        what offices in this city sell at today. It is what the price earns you in the first year, before any
+        loan. The City page shows how it moves.
         <br /><br />
-        <b>A LOW cap rate means an EXPENSIVE building.</b> That is the part everybody gets backwards at first.
-        Paying less for the same income is a higher yield, so cheap buildings have high cap rates. When you hear
-        that "cap rates compressed", prices went up.
+        <b>A low cap rate means an expensive building.</b> If you pay less for the same income, you earn more on the
+        price, so cheap buildings have high cap rates. When people say that cap rates fell, prices went up.
         <br /><br />
-        Cap rates are high where the income is risky — an old building, a weak street, one tenant with three
-        years left — and low where it is safe. So the cap rate you are quoted is the market telling you what it
-        thinks of your building, in one number.
+        Cap rates are high where the income is risky, such as an old building, a weak street or one tenant about
+        to leave, and low where it is safe. The rate is the market telling you what it thinks of the building.
       </div>
 
-      <div className="page-section">3 · Appraisal — somebody's opinion of the price</div>
+      <div className="page-section">3 · Appraisal: the value</div>
       <div className="hint">
-        An <b>appraisal</b> is a professional estimate of what a building would sell for. Mostly it is the sum
-        above run backwards: take the NOI, pick the cap rate the market is paying for buildings like this one,
-        and divide.
+        An <b>appraisal</b> is a professional's estimate of what a building would sell for. Mostly it is the same
+        sum backwards: take the NOI and divide it by the cap rate buyers pay for buildings like this one.
         <br /><br />
         <span className="mono">value = NOI ÷ cap rate</span>
         <br /><br />
-        It is an <b>opinion, not a price</b>. The price is what somebody actually pays, and the two differ all
-        the time. The game shows you an appraisal on every building and an ask next to it; the gap between them
-        is most of what there is to read. Lenders care because they lend against the appraisal, so it decides
-        how much you can borrow.
+        It is an <b>opinion, not a price</b>. The price is what somebody pays, and the two often differ. The game
+        shows you an appraisal on every building, and an asking price on each one for sale, so you can compare
+        them. Lenders lend against the appraisal, so it decides how much you can borrow.
       </div>
 
-      <div className="page-section">The two traps</div>
+      <div className="page-section">Two easy mistakes</div>
       <div className="hint">
-        <b>A high cap rate is not a bargain.</b> It is a warning that somebody else looked and passed. Find out
-        what they saw — the roll, the lease expiries, the condition — before you decide you are cleverer.
+        <b>A high cap rate is not always a bargain.</b> It often means other buyers saw a problem. Look at the
+        tenants, when their leases end, and the condition of the building before you buy.
         <br /><br />
-        <b>Debt cuts both ways.</b> Borrowing at 6% to buy a 8% yield makes money, and the same loan against a
-        building whose tenants leave will take the building. That is what most of the failures in this game are.
+        <b>A loan makes gains and losses bigger.</b> Borrow at 6% to buy an 8% yield and the loan adds to your
+        return. Borrow the same amount against a building whose tenants leave, and you can lose the building.
+        That is how most firms in this game fail.
       </div>
 
-      <div className="page-section">The words you will meet next</div>
+      <div className="page-section">Words you will meet next</div>
       <div className="grid">
-        <Row k="Occupancy" v="How much of the building is let. The rest earns nothing and still costs you." />
-        <Row k="Rent roll" v="The list of who is in the building, what they pay, and when they can leave." />
-        <Row k="LTV" v="Loan to value — the share of the price the lender put up." />
-        <Row k="DSCR" v="NOI divided by the loan payments. Under 1.0 the building cannot pay its own mortgage." />
-        <Row k="Yield on cost" v="NOI ÷ what it cost you to build it. The developer's version of a cap rate." />
-        <Row k="Lease-up" v="The months between opening an empty building and filling it. Nobody's favourite." />
-      </div>
-      <div className="hint">
-        That is the vocabulary. Everything else the game will teach you by charging you for it.
+        <Row k="Occupancy" v="How much of the building is leased. Empty space earns nothing and still costs you." />
+        <Row k="Rent roll" v="The list of tenants, what each one pays and when its lease ends." />
+        <Row k="LTV" v="Loan to value: the loan as a share of the appraised value." />
+        <Row k="DSCR" v="A year of NOI divided by a year of loan payments. Below 1.00x the building cannot pay its own loan." />
+        <Row k="Yield on cost" v="The income of a new building divided by all it cost to build." />
+        <Row k="Lease-up" v="The months it takes to fill an empty building with tenants." />
       </div>
       <PrimerGlossary />
     </div>
@@ -133,7 +128,8 @@ function PrimerGlossary() {
   }, []);
   return (
     <>
-      <div className="page-section">Glossary — every underlined word</div>
+      <div className="page-section">Glossary</div>
+      <div className="hint">Point at a word with a dotted line anywhere in the game to see what it means. Click it to come here.</div>
       <div className="gloss-list">
         {glossaryEntries().map((e) => (
           <div key={e.key} id={glossId(e.key)} className={"gloss-entry" + (lit === glossId(e.key) ? " gloss-lit" : "")}>
@@ -178,7 +174,7 @@ function ThemePicker() {
   const opts: [ThemePref, string][] = [["light", "Light"], ["dark", "Dark"], ["system", "Match system"]];
   return (
     <div className="setting-row">
-      <div className="setting-text" title="The desks and cards; the city keeps its own light.">
+      <div className="setting-text" title="The colours of the pages and cards. The city keeps its own light.">
         <span className="has-gloss" style={{ fontWeight: 600 }}>Appearance</span>
       </div>
       <div className="seg" role="radiogroup" aria-label="Appearance">
@@ -235,26 +231,26 @@ export function SettingsPage() {
   const clockMode = !game.clockStops || game.clockStops === "money" ? "decisions" : game.clockStops;
   return (
     <div>
-      <BuyingPreset />
+      <div className="page-section">General</div>
       <ThemePicker />
       <Toggle
         on={sound}
         set={(v) => { setSoundOn(v); setSound(v); if (v) play("milestone"); }}
         label="Sounds"
-        detail="A soft bell on a milestone, a delivery, a sale and a year closing; a low note on an error. Synthesised, quiet, never on the monthly tick."
+        detail="A soft bell for a milestone, a finished building, a sale and the end of a year, and a low note when something goes wrong. Months pass in silence."
       />
       <div className="page-section">Interruptions</div>
       {/* THE CLOCK, as chosen on the setup page — editable here for the life
-          of the campaign. See stopRule in engine/sim.ts. */}
+          of the game. See stopRule in engine/sim.ts. */}
       <div className="setting-row">
-        <div className="setting-text" title={"What stops Yr / Skip / Play. " + (CLOCK_OPTIONS.find((c) => c.id === clockMode)?.note ?? "")}>
-          <span className="has-gloss" style={{ fontWeight: 600 }}>Clock stops for</span>
+        <div className="setting-text" title={"What stops the clock when you play on, advance a year or skip ahead. " + CLOCK_LINE[clockMode]}>
+          <span className="has-gloss" style={{ fontWeight: 600 }}>The clock stops for</span>
         </div>
         <div className="seg" role="radiogroup" aria-label="What stops the clock">
           {CLOCK_OPTIONS.map((c) => {
             const on = clockMode === c.id;
             return (
-              <button key={c.id} type="button" role="radio" aria-checked={on} title={c.note}
+              <button key={c.id} type="button" role="radio" aria-checked={on} title={CLOCK_LINE[c.id]}
                 className={"seg-btn" + (on ? " on" : "")}
                 onClick={() => flip({ clockStops: c.id === "decisions" ? undefined : c.id })}>{c.label}</button>
             );
@@ -264,44 +260,39 @@ export function SettingsPage() {
       {clockMode !== "decisions" && <Toggle
         on={game.brokerStops !== "never"}
         set={(v) => flip({ brokerStops: v ? undefined : "never" })}
-        label="Broker first looks stop the clock"
-        detail="On, Yr / Skip / Play stop when a broker's private window on a building is about to lapse — only for buildings you could fund at a typical 65% loan. Off, they wait on the Marketplace, marked FIRST LOOK."
+        label="First looks stop the clock"
+        detail="The clock stops when a first look at a building is about to end, if you could pay for it with a 65% loan. Off, first looks wait on the Market page."
       />}
       <Toggle
         on={!popupsOff}
         set={(v) => setPopupsOff(!v)}
-        label="Pop-up cards"
-        detail="Offers, bid lists and the auction take the screen when they arrive. Off, they wait on Deals — nothing is lost but the interruption. Letters of intent and renewals always take the screen and stop the clock; a building on auto-lease answers its own."
-        more={"Covers quiet offers and marketed bid lists on buildings you are selling, portfolio indications and the auction card. "
-          + "Off, they wait on Deals (watch the badge) and on the property desk — not on Portfolio, which only shows that a deed is listed. "
-          + "Turn this off to simulate long stretches. Bid lists on your sales, portfolio indications and a ground tenant's default "
-          + "are stop-everything cards — the switch below governs those."}
+        label="Offer cards"
+        detail="Offers on your buildings, bid lists and the auction open as cards when they arrive. Off, they wait on Deals and on the building's own page. Also hides the cards after a sale, a finished building and a goal."
+        more={"Letters from tenants always open and stop the clock, unless the building is on auto-lease. "
+          + "An offer you did not ask for lapses in 2 months and a bid on a package in 3, so look at Deals if you turn this off."}
       />
       <Toggle
         on={!alertsOff}
         set={(v) => setAlertsOff(!v)}
-        label="Stop-everything cards"
-        detail="Bids on a sale you listed, an indication on a book you put up, and your ground tenant's default take the screen. Off, you read them on Deals and News instead. Black swans and the central bank's big moves — a turn of the cycle, half a point or more, a new chair — always stop the game, whatever this says; routine quarter-point steps are in the news — and a single kind can be muted from its own card instead."
-        more={"Bank failures, economy-wide events and a competitor's book taken back pass as a line at the top of the screen and do not stop play, "
-          + "unless the clock is set to stop for opportunities too or for everything. "
-          + "Each is written into the news feed the moment it fires, so turning this off loses the interruption and not the event. "
-          + "A lender taking a competitor's whole book puts the package on Marketplace under Books for sale. "
-          + "With both switches off a sale or portfolio bid still stops Year/Skip and badges Deals, but will not take the screen — "
-          + "and a quiet offer lapses in two months, a bid list in fourteen, a portfolio indication in three, if you never open the desk."}
+        label="Alert cards"
+        detail="Bids on a sale you listed, bids on a package you put up, and a default by a tenant who leases your land open as cards. Off, you read them on Deals and in the news."
+        more={"Economic shocks and big moves by the central bank always stop the game, whatever this says. "
+          + "Bank failures and a competitor losing its buildings pass as a line at the top, unless the clock stops for opportunities too or for everything. "
+          + "Everything is also written in the news. You can turn off a single kind from its own card."}
       />
       {mutedAlerts.length > 0 && (
-        <div className="dim" style={{ margin: "4px 0 10px" }} title="Not stopping you for these. Black swans and the central bank's big moves always stop the game.">
-          Muted: {mutedAlerts.map((k, i) => (
-            <span key={k}>{i > 0 ? " · " : ""}{({ bank: "bank failures", portfolio: "books and portfolio offers", ground: "ground-lease defaults", sale: "bid lists on your sales", fed: "central-bank news", delivered: "deliveries" } as Record<string, string>)[k] ?? k}{" "}
-              <button type="button" className="linkish" title="Stop me again for these" onClick={() => muteAlertKind(k, false)}>(unmute)</button></span>
+        <div className="dim" style={{ margin: "4px 0 10px" }} title="These no longer open a card. Economic shocks and big moves by the central bank always stop the game.">
+          Turned off: {mutedAlerts.map((k, i) => (
+            <span key={k}>{i > 0 ? " · " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "defaults on land you lease out", sale: "bids on your sales", fed: "central-bank news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
+              <button type="button" className="linkish" title="Open these as cards again" onClick={() => muteAlertKind(k, false)}>(turn on)</button></span>
           ))}
         </div>
       )}
       <Toggle
         on={!game.brokersOff}
         set={(v) => flip({ brokersOff: !v })}
-        label="Brokers ring you"
-        detail="Off-market deals arrive by phone a few times a year once the street knows your name. Off, the phones stay silent entirely — nothing arrives, on any page."
+        label="Broker calls"
+        detail="Once your firm is known, brokers call a few times a year with buildings that are not listed. Off, nobody calls, and you do not hear about those buildings anywhere."
       />
       {/* the two renderer switches were filed under Interruptions */}
       <div className="page-section">Display</div>
@@ -309,42 +300,42 @@ export function SettingsPage() {
         on={hoverCard}
         set={setHoverCard}
         label="Hover card"
-        detail="Point at a building on the map to see its owner, occupancy, rent, value and asking price. Off, the map stays clean and a click still opens the building. Also on the map's bottom strip as Stats."
+        detail="Point at a building on the map to see its owner, occupancy, rent, value and asking price. Off, a click still opens the building. The same switch is on the map, as Stats."
       />
       <Toggle
         on={fpsOn}
         set={setFpsOn}
         label="Frame counter"
-        detail="A frames-per-second readout in the top bar. It is an instrument for looking at the renderer, not part of the game, and it is off unless you want it."
+        detail="Shows in the top bar how many times a second the city is drawn. It changes nothing in the game."
       />
       {!GODOT && (<>
       <div className="page-section" style={{ marginTop: 10 }}>Look</div>
       <div className="btn-row">
         <button type="button" className={"btn" + (diorama ? " btn-on" : "")} title="A toy city: bright colours, soft blue shadows, a miniature blur." onClick={() => setDiorama(true)}>Diorama</button>
-        <button type="button" className={"btn" + (!diorama ? " btn-on" : "")} title="The earlier, plainer grade." onClick={() => setDiorama(false)}>Classic</button>
+        <button type="button" className={"btn" + (!diorama ? " btn-on" : "")} title="Plainer colours, without the blur." onClick={() => setDiorama(false)}>Plain</button>
       </div>
       </>)}
-      <div className="page-section" style={{ marginTop: 10 }} title="Looks only — the city, its numbers and your save are the same at every setting. If the map stutters, step down one.">Graphics</div>
+      <div className="page-section" style={{ marginTop: 10 }} title="Looks only. The game, its numbers and your save are the same at every setting. If the map stutters, go one step down.">Graphics</div>
       <div className="btn-row">
         {([
-          ["ultra", "Ultra", "200% render scale per axis, four times native pixels. Longest facade detail range. Lower the render scale under Advanced to keep the detail at a lower cost."],
-          ["extreme", "Extreme", "150% render scale, 16× texture filtering and extended facade detail."],
-          ["max", "Max", "Native resolution with global illumination, volumetric fog, adaptive exposure and 8192 px sun shadows."],
-          ["high", "High", "Native resolution with temporal anti-aliasing, screen space reflections and 4096 px sun shadows."],
-          ["medium", "Medium", "85% render scale with FSR 2 upscaling and 2048 px sun shadows."],
-          ["low", "Low", "75% render scale, 2× MSAA, no sun shadows or screen space reflections."],
+          ["ultra", "Ultra", "The sharpest picture, drawn at 200% of your screen in each direction. For the strongest graphics cards. Lower the render scale under Advanced graphics to keep the detail at a lower cost."],
+          ["extreme", "Extreme", "Drawn at 150% of your screen, with more detail on buildings far away."],
+          ["max", "Max", "Your screen's full resolution, with the best light, haze and shadows."],
+          ["high", "High", "Your screen's full resolution, with smooth edges, reflections and sharp shadows."],
+          ["medium", "Medium", "Drawn at 85% of your screen and scaled up, with softer shadows."],
+          ["low", "Low", "Drawn at 75% of your screen, without shadows or reflections. The fastest setting."],
         ] as const).map(([q, label, tip]) => (
           <button key={q} type="button" aria-pressed={graphics === q} className={"btn" + (graphics === q ? " btn-on" : "")} title={tip} onClick={() => setGraphics(q)}>{label}</button>
         ))}
       </div>
       {GODOT && (<>
         <div className="hint" aria-live="polite">
-          {renderPercent}% scale · {Number(((renderPercent / 100) ** 2).toFixed(2))}× native pixels · {nativeFsr ? "FSR 2 Native AA" : options.aa === "auto" ? autoAA : options.aa === "fxaa" ? "FXAA" : "AA off"}
+          {renderPercent}% scale · {Number(((renderPercent / 100) ** 2).toFixed(2))}× your screen's pixels · {nativeFsr ? "FSR 2 Native AA" : options.aa === "auto" ? autoAA : options.aa === "fxaa" ? "FXAA" : "AA off"}
           {custom && <> · <button type="button" className="linkish" onClick={() => setGraphics(graphics)}>Restore preset</button></>}
         </div>
         <details style={{ marginTop: 10 }}>
-          <summary style={{ cursor: "pointer" }}>Advanced graphics{custom ? " · Custom" : ""}</summary>
-          <div className="hint">Lower render scale to keep the same building detail at a lower pixel count. The interface stays at native resolution.</div>
+          <summary style={{ cursor: "pointer" }}>Advanced graphics{custom ? " · changed" : ""}</summary>
+          <div className="hint">A lower render scale keeps the detail on the buildings and draws fewer pixels, so it runs faster. Pages and text stay sharp.</div>
           <div className="page-section">Render scale</div>
           <div className="btn-row">
             {renderScales.map((scale) => (
@@ -361,9 +352,9 @@ export function SettingsPage() {
               </button>
             ))}
           </div>
-          <div className="hint">Auto uses {autoAA} in Forward+. {renderPercent !== 100 && "FXAA and Off use bilinear scaling."}</div>
+          <div className="hint">Auto picks the best smoothing for your graphics card. {renderPercent !== 100 && "FXAA and Off look softer at this render scale."}</div>
           {graphics !== "low" && <>
-            <div className="hint">FSR 2 Native AA sets the render scale to 100% and uses temporal anti-aliasing at full resolution.</div>
+            <div className="hint">FSR 2 Native AA smooths edges at your screen's full resolution and sets the render scale to 100%.</div>
             {(fsr || renderPercent >= 100) && <>
               <div className="page-section">{fsr ? "FSR 2 sharpening" : "Adaptive sharpening"}</div>
               <div className="btn-row">
@@ -373,49 +364,49 @@ export function SettingsPage() {
                     {sharpness === "off" && fsr ? "Minimum" : sharpness[0].toUpperCase() + sharpness.slice(1)}
                   </button>)}
               </div>
-              <div className="hint">{fsr ? "FSR 2 handles sharpening internally." : "Bring out facade detail while limiting halos along the skyline."}</div>
+              <div className="hint">{fsr ? "FSR 2 sharpens the picture itself." : "Brings out detail on the buildings."}</div>
             </>}
           </>}
           {graphicsEffects.map((id) => {
             const [label, detail, available] = ({
-              shadows: ["Sun shadows", "Cast directional shadows from buildings and street objects.", graphics !== "low"],
-              ao: ["Ambient occlusion", "Darken recesses and contact points.", graphics !== "low"],
-              ssr: ["Screen space reflections", "Reflect visible surfaces in the harbour and glass.", graphics !== "low"],
-              gi: ["Global illumination", "Use distance fields and screen space bounce lighting.", topTier],
-              fog: ["Volumetric fog", "Add shafts of sunlight in haze. Distance haze remains visible when disabled.", topTier],
-              exposure: ["Adaptive exposure", "Adjust brightness as the camera moves between sun and shade.", topTier],
-              grade: ["Photographic color", "Deepen midtone contrast with cooler shade and warm highlights. Softens in fog and rain.", graphics !== "low"],
-              glow: ["Glow", "Soften bright highlights.", true],
+              shadows: ["Sun shadows", "Buildings and trees cast shadows.", graphics !== "low"],
+              ao: ["Ambient occlusion", "Darkens corners and the places where things meet.", graphics !== "low"],
+              ssr: ["Screen space reflections", "The water and the glass reflect what is around them.", graphics !== "low"],
+              gi: ["Global illumination", "Light bounces off buildings and streets.", topTier],
+              fog: ["Volumetric fog", "Shafts of sunlight in the haze. The haze far away stays when this is off.", topTier],
+              exposure: ["Adaptive exposure", "The picture brightens and darkens as you move between sun and shade.", topTier],
+              grade: ["Photographic color", "Stronger colours, with cool shade and warm light.", graphics !== "low"],
+              glow: ["Glow", "A soft glow around bright lights.", true],
             } as const)[id];
             return available && <Toggle key={id} label={label} detail={detail} on={!options.disabled.includes(id)}
               set={(on) => customize({ ...options, disabled: on ? options.disabled.filter((v) => v !== id) : [...options.disabled, id] })} />;
           })}
         </details>
-        <div className="page-section" style={{ marginTop: 10 }} title="The desktop app's window. F11 switches between Windowed and Fullscreen.">Display</div>
+        <div className="page-section" style={{ marginTop: 10 }} title="F11 switches between Windowed and Fullscreen.">Window</div>
         <div className="btn-row">
           {([
             ["windowed", "Windowed", "A window you can move and resize."],
-            ["fullscreen", "Fullscreen", "The whole screen, without a frame; Alt+Tab to other windows works as usual (F11)."],
+            ["fullscreen", "Fullscreen", "The whole screen, without a frame. Alt+Tab still goes to your other windows."],
           ] as const).map(([d, label, tip]) => (
             <button key={d} type="button" className={"btn" + (display === d ? " btn-on" : "")} title={tip} onClick={() => setDisplay(d)}>{label}</button>
           ))}
         </div>
       </>)}
       <div className="page-section" style={{ marginTop: 18 }}
-        title={"Time shortcuts are disabled while a blocking decision card is on screen; answer or dismiss the card first.\n\n"
-          + "Pop-up cards is a preference of this browser and applies to every campaign. The broker and auction switches are decisions of this firm and travel with the save."}>
+        title={"The keys that move the clock do nothing while a card waits for your answer.\n\n"
+          + "Offer cards, Alert cards, sounds and graphics are kept on this computer for every game. What the clock stops for and Broker calls are kept with this game."}>
         Keyboard
       </div>
       <div className="grid">
-        <Row k="Space / G" v="Play / pause" title="Play / pause — the clock runs a month a second and pauses when something needs you" />
-        <Row k="Y" v="Advance a year" title="Advance up to one year, stopping when a decision arrives" />
-        <Row k="N" v="Next decision" title="Skip to the next decision, up to three years" />
-        <Row k="M" v="Map only" title="Map only — hide firm pages, keep the skyline" />
-        <Row k="P" v="Photo frame" title="Photo frame — hide all chrome for a clean skyline still" />
-        <Row k="Escape" v="Not now / close" title="Put off the card in front of you (its Not now), else close the open page, else deselect" />
-        <Row k="1 – 9" v="Open a desk" title="Open a desk: Portfolio, Market, Deals, Capital, City, Firm" />
-        <Row k="⌘K / Ctrl K" v="Search" title="Search every building, desk and firm" />
-        <Row k="?" v="All keys" title="Every key on one card, from anywhere" />
+        <Row k="Space / G" v="Play / pause" title="The clock runs month by month and pauses when something needs you" />
+        <Row k="Y" v="Advance a year" title="Goes on for up to a year, and stops when something needs you" />
+        <Row k="N" v="Next decision" title="Goes on until something needs you, for up to three years" />
+        <Row k="M" v="Map only" title="Closes the open page and shows the map" />
+        <Row k="P" v="Photo mode" title="Hides every panel, for a clean picture of the city" />
+        <Row k="Escape" v="Decide later / close" title="Puts off the card in front of you. Without a card, closes the open page" />
+        <Row k={`1 to ${DESKS.length}`} v="Open a desk" title={DESKS.map((d) => `${d.key} ${d.label}`).join(", ")} />
+        <Row k="⌘K / Ctrl K" v="Search" title="Finds any building, desk or firm" />
+        <Row k="?" v="All keys" title="Shows every key on one card" />
       </div>
     </div>
   );
@@ -430,7 +421,7 @@ export function SavesPage() {
     <div>
       <SaveSlots />
       <div className="page-section" style={{ marginTop: 22 }}>
-        <div className="page-section-head" title="Not part of the game. It books nothing and proves nothing — it just puts money on the table so you can try things without playing your way to them first.">Testing</div>
+        <div className="page-section-head" title="Not part of the game. It adds money to your cash so you can try things.">Testing</div>
         <div className="btn-row" style={{ marginTop: 8 }}>
           {/* a test lever, not the page's primary action */}
           <button className="btn btn-sm" onClick={devGrant}>+ $100M testing capital</button>
@@ -451,7 +442,7 @@ function IronmanSaves() {
   return (
     <div className="page-section">
       <div className="page-section-head">Ironman</div>
-      <div>One save, written by the game. Every decision stands.</div>
+      <div>The game keeps one save. You cannot go back on a decision.</div>
       <div className="dim mono" style={{ marginTop: 6 }}>
         {auto.err ? `Last save failed: ${auto.err}` : auto.month !== null ? `Saved ${monthLabel(auto.month)}` : "Not saved yet"}
       </div>
@@ -486,8 +477,8 @@ function YearlySaves() {
   if (seed === undefined) return null;
   return (
     <div style={{ marginTop: 14 }}>
-      <div className="page-section-head" title="The game keeps a copy of this campaign from the start of each of its last five years. Load one to go back; everything after it is lost unless you saved it under a name.">Yearly autosaves</div>
-      {!points.length && <div className="dim">None yet: the first is written as this year begins.</div>}
+      <div className="page-section-head" title="The game keeps a copy from the start of each of the last five years. Load one to go back. Everything after it is lost unless you saved it under a name.">Yearly autosaves</div>
+      {!points.length && <div className="dim">None yet. The first is written when a new year begins.</div>}
       {points.map((m) => (
         <div key={m.slot} className="slot-row">
           <div>
@@ -507,7 +498,7 @@ function YearlySaves() {
   );
 }
 
-// Named saves are deliberate snapshots; the live campaign is also protected by
+// Named saves are deliberate snapshots; the live game is also protected by
 // a debounced idle autosave that stays out of this list.
 export function SaveSlots() {
   useNativeReads();
@@ -515,17 +506,28 @@ export function SaveSlots() {
   const thisRun = useStore((s) => s.game);
   const { saveTo, loadFrom, dropSave, refreshSlots } = useStore.getState();
   const [name, setName] = useState("");
+  const [leave, leaveCard] = useLeaveGame();
+  // The name whose save a second press will write over.
+  const [replace, setReplace] = useState<string | null>(null);
   // The named save with a deletion pending — window.confirm here had the same
   // browser-chrome problem as demolition, and the same silent-false failure.
   const [killSlot, setKillSlot] = useState<string | null>(null);
   useEffect(() => { void refreshSlots(); }, [refreshSlots]);
+  const typed = name.trim();
+  const old = slots.find((m) => m.slot === typed);
+  const save = async () => {
+    if (!typed) return;
+    if (old && replace !== typed) { setReplace(typed); return; }
+    setReplace(null);
+    if (await saveTo(typed)) setName("");
+  };
   return (
     <div className="page-section">
-      <div className="page-section-head" title="Your live campaign autosaves after changes and Continue opens the newest state. Name a slot when you want a permanent snapshot you can return to without overwriting it.">Named saves</div>
-      {thisRun?.setup && (
+      <div className="page-section-head" title="Your game is saved by itself as you play, and Continue on the start screen opens it where you left off. Save it under a name to keep a copy you can come back to.">Named saves</div>
+      {thisRun && (
         <div className="dim" style={{ marginBottom: 6 }}>
-          This campaign: {thisRun.setup.sandbox ? <span className="badge badge-warn">SANDBOX</span> : null}{" "}
-          {describeSetup(thisRun.setup) || "the standard world"} · seed <span className="mono">{thisRun.citySeed ?? thisRun.seed}</span>
+          This game: {thisRun.setup?.sandbox ? <><span className="badge badge-warn">SANDBOX</span>{" "}</> : null}
+          {describeGame(thisRun)} · seed <span className="mono">{thisRun.citySeed ?? thisRun.seed}</span>
         </div>
       )}
       <div className="btn-row" style={{ marginTop: 8 }}>
@@ -534,19 +536,19 @@ export function SaveSlots() {
           style={{ width: 200 }}
           placeholder="name this save"
           value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) { void saveTo(name.trim()); setName(""); } }}
+          onChange={(e) => { setName(e.target.value); setReplace(null); }}
+          onKeyDown={(e) => { if (e.key === "Enter") void save(); }}
           aria-label="Name this save"
         />
-        <button className="btn btn-buy" disabled={!name.trim()} onClick={() => { void saveTo(name.trim()); setName(""); }}>
-          Save
+        <button className={"btn " + (replace ? "btn-sell" : "btn-buy")} disabled={!typed} title={typed ? undefined : "Type a name first"} onClick={() => void save()}>
+          {replace && old ? `Replace ${old.slot} (${monthLabel(old.month)})?` : "Save"}
         </button>
       </div>
       {/* A SAVE AS A FILE (owner, 2026-12-02: "how can I export my save"): the
-          campaign downloads as one file to keep or send, and a file comes back
+          game downloads as one file to keep or send, and a file comes back
           in as a named save to load. */}
       <div className="btn-row" style={{ marginTop: 8 }}>
-        <button className="btn" disabled={!thisRun} title="Download this campaign as a file you can keep or send" onClick={() => {
+        <button className="btn" disabled={!thisRun} title="Saves this game as a file you can keep or send" onClick={() => {
           const g = useStore.getState().game;
           if (!g) return;
           const blob = new Blob([exportSaveText(g)], { type: "application/json" });
@@ -556,17 +558,20 @@ export function SaveSlots() {
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 2000);
         }}>Export current game</button>
-        <label className="btn" title="Load a save file someone sent you (it is added to your named saves)">
+        <label className="btn" title="Adds a save file to your named saves. It does not open it">
           Import a save file
           <input type="file" accept=".json,application/json" style={{ display: "none" }} onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
             if (!f) return;
-            const slot = `imported ${f.name.replace(/\.bwsave\.json$|\.json$/, "")}`.slice(0, 60);
+            // an import never writes over a save that is there: it takes the next free name
+            const base = `imported ${f.name.replace(/\.bwsave\.json$|\.json$/, "")}`.slice(0, 56);
+            let slot = base;
+            for (let n = 2; slots.some((m) => m.slot === slot); n++) slot = `${base} (${n})`;
             const r = await importSaveText(await f.text(), slot);
             if (r.err) { useStore.setState({ toast: { text: r.err, kind: "critical", at: Date.now() } }); return; }
             await refreshSlots();
-            useStore.setState({ toast: { text: `Imported as “${slot}” — press Load on it below.`, kind: "ok", at: Date.now() } });
+            useStore.setState({ toast: { text: `Added to your saves as ${slot}. Press Load to open it.`, kind: "ok", at: Date.now() } });
           }} />
         </label>
       </div>
@@ -574,17 +579,17 @@ export function SaveSlots() {
         {slots.map((m) => (
           <div key={m.slot} className="slot-row">
             <div>
-              <div className="slot-name">{m.slot}</div>
+              <div className="slot-name">{m.slot}{m.over && <> <span className="badge">GAME OVER</span></>}</div>
               <div className="slot-meta mono">{monthLabel(m.month)} · {usd(m.cash)} cash · saved {new Date(m.savedAt).toLocaleDateString()}</div>
               {m.setup && <div className="slot-meta">{m.sandbox ? <span className="badge badge-warn">SANDBOX</span> : null} {m.setup}</div>}
             </div>
             <div className="btn-row" style={{ margin: 0 }}>
-              <button className="btn btn-buy" onClick={() => void loadFrom(m.slot)}>Load</button>
+              <button className="btn btn-buy" onClick={() => leave(() => void loadFrom(m.slot))}>Load</button>
               <button className="btn btn-sell" onClick={() => setKillSlot(m.slot)}>Delete</button>
             </div>
           </div>
         ))}
-        {!slots.length && <div className="dim">None</div>}
+        {!slots.length && <div className="dim">No saves under a name yet</div>}
         <YearlySaves />
         {(() => {
           const doomed = killSlot === null ? undefined : slots.find((s2) => s2.slot === killSlot);
@@ -596,7 +601,7 @@ export function SaveSlots() {
                 <div className="modal-title">{doomed.slot}</div>
                 <div className="modal-sub">
                   {monthLabel(doomed.month)} · {usd(doomed.cash)} cash · saved {new Date(doomed.savedAt).toLocaleDateString()}.
-                  Gone is gone — there is no bin to fish it back out of.
+                  This cannot be undone.
                 </div>
                 <div className="modal-actions">
                   <button className="btn btn-sell" onClick={() => { setKillSlot(null); void dropSave(doomed.slot); }}>Delete it</button>
@@ -606,6 +611,7 @@ export function SaveSlots() {
             </div>
           );
         })()}
+        {leaveCard}
       </div>
     </div>
   );

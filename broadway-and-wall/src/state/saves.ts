@@ -23,6 +23,14 @@ const STORE = "saves";
  * this store is read whole once, and its record written then.
  */
 const META = "meta";
+/**
+ * A CAMPAIGN IS WRITTEN A PIECE AT A TIME. `put` copies what it is given on the page's own thread, and the whole
+ * campaign at once held the page for most of a second in the largest city, five seconds after every decision: the
+ * click that fell in it waited. The pieces go in one after another in one transaction, so a click is answered between
+ * two of them, and the save is there whole or not at all. They are kept beside the save's own record, under
+ * [slot, 0], [slot, 1] and on; the record holds how many (`parts`) in place of the campaign. One from before holds the
+ * campaign itself (`state`), and both are read. No new store, so that a build from before opens the saves it can read.
+ */
 const DB_VERSION = 2;
 
 export interface SaveMeta {
@@ -70,7 +78,44 @@ async function txn<T>(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTra
     t.onerror = () => { /* followed by onabort, which settles */ };
   });
 }
-const tx = <T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>) => txn<T>([STORE], mode, (t) => fn(t.objectStore(STORE)));
+
+/** A piece of a campaign: more entries of the object or list at `at`, in their order. */
+type Piece = { at: string[]; d: Record<string, unknown> | unknown[] };
+/** [K] The values in a piece: a few ms to copy. */
+const PIECE = 20000;
+/** How many values `v` holds, counted no further than `cap`. */
+function weigh(v: unknown, cap: number): number {
+  if (typeof v === "string") return 1 + v.length / 32;
+  if (v === null || typeof v !== "object") return 1;
+  if (ArrayBuffer.isView(v)) return 1 + v.byteLength / 32;
+  let n = 1;
+  for (const x of Array.isArray(v) ? v : Object.values(v)) { n += weigh(x, cap - n); if (n >= cap) break; }
+  return n;
+}
+/** `v` (at `at`) in pieces: put back together in order they give the same object, its keys in the same order. */
+export function* pieces(v: object, at: string[] = []): Generator<Piece> {
+  const list = Array.isArray(v), none = (): Piece["d"] => (list ? [] : {});
+  let d = none(), n = 0, sent = false;
+  for (const [k, x] of Object.entries(v)) {
+    const w = weigh(x, PIECE), big = w >= PIECE && !!x && typeof x === "object" && !ArrayBuffer.isView(x);
+    if ((n && n + w > PIECE) || (big && (n || !sent))) { yield { at, d }; d = none(); n = 0; sent = true; }
+    if (big) { yield* pieces(x, [...at, k]); continue; }
+    if (list) (d as unknown[]).push(x); else (d as Record<string, unknown>)[k] = x;
+    n += w;
+  }
+  if (n || !sent) yield { at, d };
+}
+export function joined(all: readonly Piece[]): object {
+  let root: Record<string, unknown> | undefined;
+  for (const { at, d } of all) {
+    let to: Record<string, unknown> = root ??= {};
+    for (const [i, k] of at.entries()) to = (to[k] ??= i === at.length - 1 && Array.isArray(d) ? [] : {}) as Record<string, unknown>;
+    if (Array.isArray(d)) for (const x of d) (to as unknown as unknown[]).push(x); else Object.assign(to, d);
+  }
+  return root ?? {};
+}
+/** The keys of a save's pieces. */
+const partsOf = (slot: string) => IDBKeyRange.bound([slot], [slot, []]);
 
 const metaOf = (slot: string, state: GameState, savedAt: number): SaveMeta => ({
   slot, month: state.month, cash: state.cash, savedAt,
@@ -78,31 +123,52 @@ const metaOf = (slot: string, state: GameState, savedAt: number): SaveMeta => ({
   over: !!state.gameOver, seed: state.seed, ironman: isIronman(state),
 });
 
-/** A campaign and its list record, in one transaction. `state` is already packed. */
-function putSave(t: IDBTransaction, slot: string, state: GameState, savedAt: number): void {
-  t.objectStore(STORE).put({ state, savedAt }, slot);
-  t.objectStore(META).put(metaOf(slot, state, savedAt), slot);
-}
-
-/** What one write cost: `syncMs` held the page (pack + the structured clone `put` takes), `totalMs` until it was on disk. */
+/** What one write cost: `syncMs` it worked on the page's thread (in pieces), `totalMs` until it was on disk. */
 export interface SaveCost { syncMs: number; totalMs: number; }
 
-export async function saveGame(slot: string, state: GameState): Promise<SaveCost> {
+/** The writes under way, a piece at a time, by slot. */
+const underWay = new Map<string, IDBTransaction>();
+/**
+ * `leaving`: the page is going away, and there may be no later turn to write the next piece in. The campaign goes in
+ * all at once, in place of a write to the same slot still under way (which is dropped, and changes nothing).
+ */
+export async function saveGame(slot: string, state: GameState, leaving = false): Promise<SaveCost> {
   const t0 = Date.now();
-  let syncMs = 0;
+  let syncMs = 0, mine: IDBTransaction | null = null;
+  if (leaving) { try { underWay.get(slot)?.abort(); } catch { /* it has just finished */ } }
   await txn([STORE, META], "readwrite", (t) => {
-    const t1 = Date.now();
-    putSave(t, slot, state, Date.now());
-    syncMs = Date.now() - t1;
-  });
+    const store = t.objectStore(STORE), at = Date.now();
+    store.delete(partsOf(slot));
+    const end = (rec: object) => { store.put({ ...rec, savedAt: at }, slot); t.objectStore(META).put(metaOf(slot, state, at), slot); };
+    if (leaving) { end({ state }); syncMs = Date.now() - at; return; }
+    underWay.set(slot, t);
+    mine = t;
+    const all = pieces(state);
+    let n = 0;
+    const next = () => {
+      const t1 = performance.now(), p = all.next();
+      if (p.done) end({ parts: n }); else store.put(p.value, [slot, n++]).onsuccess = next;
+      syncMs += performance.now() - t1;
+    };
+    next();
+  }).finally(() => { if (mine && underWay.get(slot) === mine) underWay.delete(slot); });
   return { syncMs, totalMs: Date.now() - t0 };
 }
 
 export async function loadGame(slot: string): Promise<GameState | null> {
   try {
-    const rec = await tx<{ state: GameState } | undefined>("readonly", (s) => s.get(slot) as IDBRequest<{ state: GameState } | undefined>);
-    if (!rec?.state) return null;
-    return rec.state;
+    let rec: { state?: GameState; parts?: number } | undefined, all: Piece[] = [];
+    await txn([STORE], "readonly", (t) => {
+      const store = t.objectStore(STORE), a = store.get(slot);
+      a.onsuccess = () => {
+        rec = a.result as typeof rec;
+        if (rec?.parts === undefined) return;
+        const b = store.getAll(partsOf(slot));
+        b.onsuccess = () => { all = b.result as Piece[]; };
+      };
+    });
+    if (rec?.parts === undefined) return rec?.state ?? null;
+    return rec.parts > 0 && all.length === rec.parts ? joined(all) as GameState : null;
   } catch {
     return null;
   }
@@ -121,11 +187,12 @@ export async function listSaves(): Promise<SaveMeta[]> {
     const bySlot = new Map(metas.map((m) => [m.slot, m]));
     const out: SaveMeta[] = [];
     for (const k of keys) {
+      if (Array.isArray(k)) continue;   // a piece of one
       const slot = String(k);
       let m = bySlot.get(slot);
       if (!m || m.over === undefined) {
         // a save from before the list records, or before they said whether the game had ended: read it whole this once, and write its record
-        const rec = await tx<{ state: GameState; savedAt: number } | undefined>("readonly", (s) => s.get(k) as IDBRequest<{ state: GameState; savedAt: number } | undefined>);
+        const rec = await txn<{ state: GameState; savedAt: number } | undefined>([STORE], "readonly", (t) => t.objectStore(STORE).get(k) as IDBRequest<{ state: GameState; savedAt: number } | undefined>);
         if (!rec?.state) continue;
         m = metaOf(slot, rec.state, rec.savedAt);
         const meta = m;
@@ -140,7 +207,7 @@ export async function listSaves(): Promise<SaveMeta[]> {
 }
 
 export async function deleteSave(slot: string): Promise<void> {
-  await txn([STORE, META], "readwrite", (t) => { t.objectStore(STORE).delete(slot); t.objectStore(META).delete(slot); });
+  await txn([STORE, META], "readwrite", (t) => { const store = t.objectStore(STORE); store.delete(slot); store.delete(partsOf(slot)); t.objectStore(META).delete(slot); });
 }
 
 /** Drop the whole save database — used when a new playable build lands so
@@ -194,7 +261,7 @@ export async function importSaveText(text: string, slot: string): Promise<{ slot
     });
   } catch { return { err: "That file could not be read as a save." }; }
   if (doc?.kind !== "broadway-and-wall-save" || !doc.state) return { err: "That file is not a Broadway & Wall save." };
-  await txn([STORE, META], "readwrite", (t) => putSave(t, slot, doc.state!, Date.now()));
+  await saveGame(slot, doc.state);
   return { slot };
 }
 

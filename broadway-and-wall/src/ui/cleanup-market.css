@@ -1,5 +1,5 @@
 /* Marketplace clean-up (ui-revamp/CLEANUP_PLAN.md §3): the stat tiles, the
-   empty "Books for sale" line and the Distress card become one line. */
+   empty packages line and the trouble-loan card become one line. */
 
 .mkt-line {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px;
@@ -38,7 +38,21 @@
 .mkt-scroll { max-height: calc(100vh - 230px); min-height: 240px; overflow: auto; border-top: 1px solid rgba(146,110,40,0.2); contain: content; }
 .app .tbl.mkt-tape thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); }
 .app .tbl.mkt-tape td { white-space: nowrap; height: 30px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; line-height: 29px; overflow: hidden; }
-.mkt-tape td .chip { line-height: 1.4; vertical-align: middle; }
+.mkt-tape td .chip { font-size: 11px; letter-spacing: 0.02em; padding: 0 6px; line-height: 1.6; vertical-align: middle; margin-left: 6px; }
+/* two-line heads: the width they gave up goes to the address and its tags */
+.app .tbl.mkt-tape thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; letter-spacing: 0.03em; }
+/* a lot has no built year, income, cap rate, occupancy, rent, leases or score */
+.mkt-lots :is(th, tr:not(.mkt-pad) td):is(:nth-child(3), :nth-child(7), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11), :nth-child(13)) { display: none; }
+.mkt-legend { font-size: 12px; white-space: nowrap; }
+.mkt-under { font-family: var(--font-ui); font-size: 12px; letter-spacing: 0; }
+.mkt-note { color: var(--warn, #b7791f); font-weight: 700; margin-left: 1px; cursor: help; }
+.app .tbl.mkt-all td:first-child { white-space: nowrap; }
+.app .tbl.mkt-all td.mkt-none { white-space: normal; }
+/* trouble loans two lists abreast, so the listings start higher up the page */
+.mkt-trouble { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; align-items: start; }
+.mkt-trouble .mkt-wide { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .mkt-trouble { grid-template-columns: minmax(0, 1fr); } }
+.mkt-boxnote { flex-basis: 100%; font-size: 12px; color: var(--ink-dim); }
 .app .tbl.mkt-tape tr.mkt-pad td, .app .tbl.mkt-tape tr.mkt-pad { padding: 0; border: 0; background: none; cursor: default; }
 /* The property column takes what the figures leave (max-width 0 lets it shrink
    below its text) and ends in an ellipsis, the address whole on hover: at
@@ -69,7 +83,6 @@
 .mkt-cmp-v.best::after { content: " ●"; color: var(--teal); font-size: 9px; vertical-align: middle; }
 .mkt-cmp-go { padding-top: 8px; }
 @media (max-width: 1100px) { .mkt-map { display: none; } }
-.app .tbl.mkt-tape .row-open { display: none; }
 /* Below 1366 px the tape is set in 12 px and the address may narrow to 140 px,
    so every figure fits without a sideways scroll (as the Portfolio book). */
 @media (max-width: 1366px) {

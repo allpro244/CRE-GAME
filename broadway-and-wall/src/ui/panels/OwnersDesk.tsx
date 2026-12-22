@@ -3,7 +3,7 @@ import { FirmPage } from "@/ui/panels/CompetitorCards";
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";
-const WHY = { estate: "in probate", buyout: "a buyout owed", maturity: "a balloon this year", dissolved: "partnership dissolved", retired: "its owner retiring", divorce: "a divorce" } as const;
+const WHY = { estate: "the owner has died", buyout: "must buy out a partner", maturity: "a loan due this year", dissolved: "partners splitting up", retired: "its owner retiring", divorce: "a divorce" } as const;
 import { resolveRec } from "@/iface/gen/value";
 import { allOwners } from "@/iface/gen/ownership";
 import type { OwnerView } from "@/shared/engineTypes";
@@ -68,10 +68,10 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
   return (
     <div>
       <div className="grid" style={{ marginBottom: 8 }}
-        title={`${firms} operating firms bid against you; the other ${rows.length - firms} are private holders who mostly do not. Every name opens: what they own, what they owe on it, and what it earns them in a year.`}>
+        title={`${firms} firms bid against you. The other ${rows.length - firms} are private owners, who mostly do not. Click a name to see what it owns, owes and earns.`}>
         <Row k="Owners" v={`${rows.length} · ${firms} firms · ${rows.length - firms} private`} />
         <Row k="Property held" v={usd(totAssets)} />
-        <Row k="Top 10 share" v={`${totAssets > 0 ? ((top10 / totAssets) * 100).toFixed(0) : 0}%`} />
+        <Row k="Held by the 10 largest" v={`${totAssets > 0 ? ((top10 / totAssets) * 100).toFixed(0) : 0}%`} />
       </div>
       {/* WHO IS UNDER PRESSURE (holderLife.ts holdersUnderPressure): an
           estate in probate, a buyout owed, a balloon within the year, a
@@ -79,16 +79,16 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
           it happens. */}
       {likely.length > 0 && (
         <div className="hint" style={{ borderLeft: "3px solid var(--accent, #8a6d1f)", paddingLeft: 8 }}
-          title="What the public record dates: probate, a buyout owed, a balloon within the year, a partnership dissolved.">
-          <b>Under pressure:</b>{" "}
+          title="Owners with a dated reason to sell in the public record">
+          <b>May have to sell:</b>{" "}
           {likely.slice(0, 5).map((x, i) => (
             <span key={x.h.id}>{i ? " · " : ""}{x.h.name} ({x.n} building{x.n === 1 ? "" : "s"}; {x.why.map((w) => WHY[w]).join(", ")})</span>
           ))}
-          {likely.length > 5 ? ` · +${likely.length - 5} more` : ""}
+          {likely.length > 5 ? ` · and ${likely.length - 5} more` : ""}
         </div>
       )}
       {!onlyIn && <div className="row-btns" style={{ marginBottom: 8 }}>
-        {([["all", "Everyone"], ["firms", "Operating firms"], ["private", "Private holders"]] as const).map(([k, label]) => (
+        {([["all", "Everyone"], ["firms", "Firms"], ["private", "Private owners"]] as const).map(([k, label]) => (
           <button key={k} className={"btn" + (only === k ? " btn-on" : "")} onClick={() => setOnly(k)}>{label}</button>
         ))}
       </div>}
@@ -96,11 +96,11 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
         <thead>
           <tr>
             <th>Owner</th>
-            <th className="num">Book</th>
-            <th className="num">Assets</th>
+            <th className="num" title="How many buildings and lots it owns, and their floor area">Portfolio</th>
+            <th className="num" title="What it owns at appraised value, with cash. The yield is a year's income (NOI) divided by that">Assets</th>
             <th className="num">Debt</th>
-            <th className="num">Net worth</th>
-            <th title="An offer somebody finds insulting is not filed against the building — it is filed against them, and they own the other four. True of a fund and a family alike.">Standing</th>
+            <th className="num" title="Assets less debt, and the cash left each year after loan payments">Net worth</th>
+            <th title="How it feels about dealing with you. A very low offer on one building sours it on all of them">Mood</th>
           </tr>
         </thead>
         <tbody>
@@ -118,10 +118,10 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
                     {isOpen ? "▾ " : "▸ "}{o.name}
                     <div className="dim" style={{ fontSize: 11 }}>
                       {dead
-                        ? "in receivership"
+                        ? "failed"
                         : o.operator
-                          ? o.capital ? capitalLabel(o.capital) : "operator"
-                          : `${o.kind} · holder`}
+                          ? o.capital ? capitalLabel(o.capital) : "firm"
+                          : `${o.kind}, private owner`}
                     </div>
                   </td>
                   <td className="num">
@@ -134,11 +134,11 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
                       {o.sheet.assets > 0 ? `${((o.income.noi / o.sheet.assets) * 100).toFixed(1)}% yield` : "—"}
                     </div>
                   </td>
-                  <td className={"num" + (o.sheet.debt > 0 ? " dim" : "")}>{o.sheet.debt > 0 ? usd(o.sheet.debt) : "clear"}</td>
+                  <td className={"num" + (o.sheet.debt > 0 ? " dim" : "")}>{o.sheet.debt > 0 ? usd(o.sheet.debt) : "none"}</td>
                   <td className={"num" + (o.sheet.equity < 0 ? " neg" : "")}>
                     {usd(o.sheet.equity)}
                     <div className={"dim" + (o.income.net < 0 ? " neg" : "")} style={{ fontSize: 11 }}>
-                      cf {usd(o.income.net)}/yr
+                      cash flow {usd(o.income.net)} / yr
                     </div>
                   </td>
                   <td className={o.cold ? "neg" : o.rel.deals > 0 ? "" : "dim"}>{o.standing}</td>
@@ -181,6 +181,9 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const i = o.income;
+  /** How far along a building job is, as City's list of jobs counts it. */
+  const donePct = (j: { startM: number; deliverM: number }) =>
+    Math.round(Math.min(100, Math.max(0, ((game.month - j.startM) / Math.max(1, j.deliverM - j.startM)) * 100)));
   if (o.publicOwner) {
     return <div className="hint">{o.note}</div>;
   }
@@ -191,49 +194,51 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
       <div className="page-section" style={{ marginTop: 4 }}>Balance sheet</div>
       <div className="grid" style={{ margin: "6px 0" }}>
         <Row k="Gross assets" v={usd(o.sheet.assets)}
-          title="Their book, marked at the same appraisal your own parcel cards show." />
-        <Row k="Debt" v={o.sheet.debt > 0 ? usd(o.sheet.debt) : "owned free and clear"} warn={o.sheet.ltv > 0.8} />
+          title="What it owns, at the same appraised values you see on each building" />
+        <Row k="Debt" v={o.sheet.debt > 0 ? usd(o.sheet.debt) : "none"} warn={o.sheet.ltv > 0.8} />
         <Row k="Cash" v={usd(o.sheet.cash)}
           title={o.operator
-            ? "Dry powder. A firm sitting on cash is a firm that will outbid you."
-            : "Working capital — a few months of net income. A private holder is not bidding on anything."} />
+            ? "A firm with a lot of cash can outbid you"
+            : "A few months of income, kept for bills. Private owners mostly do not bid"} />
         <Row k="Net worth" v={usd(o.sheet.equity)} strong bad={o.sheet.equity < 0} />
-        <Row k="Leverage" v={o.sheet.assets > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}% LTV` : o.sheet.debt > 0 ? "no assets" : "—"}
+        <Row k="Loan-to-value (LTV)" v={o.sheet.assets > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}%` : o.sheet.debt > 0 ? "no assets" : "—"}
+          title="Debt as a share of what it owns"
           warn={o.sheet.ltv > 0.8} />
       </div>
       {/* THE PART NOBODY COULD SEE BEFORE. What a book earns is what decides
           whether its owner is a seller — and for nine buildings in ten in this
           city there was no answer to it anywhere in the game. */}
-      <div className="page-section">Income statement · a year at today's marks</div>
+      <div className="page-section">Income in a year, at today's rents and costs</div>
       <div className="grid" style={{ margin: "6px 0" }}>
         <Row k="Net operating income" v={usd(i.noi)}
-          title="Rent collected, less operating costs, management and property tax." />
-        <Row k="Leasing" v={"−⁠" + usd(i.leasing)} title="Commissions and fit-out on space that turns over." />
-        <Row k="Capital plan" v={"−⁠" + usd(i.capex)} title="Roofs, plant, make-ready — the reserve that stops a building sliding." />
-        <Row k="Overhead" v={"−⁠" + usd(i.ga)}
-          title={o.operator ? "An office: asset management, accounting, audit, legal." : "Bookkeeping, filings and whatever lawyers this kind of owner needs."} />
+          title="Rent collected, less running costs, management and property tax" />
+        <Row k="Leasing" v={"−⁠" + usd(i.leasing)} title="Brokers' fees and fit-out when tenants change" />
+        <Row k="Major repairs" v={"−⁠" + usd(i.capex)} title="Roofs, boilers and lifts: money set aside so the buildings do not wear out" />
+        <Row k="Firm overhead" v={"−⁠" + usd(i.ga)}
+          title={o.operator ? "Office staff, accounting and legal" : "Bookkeeping, filings and lawyers"} />
         <Row k="Interest" v={"−⁠" + usd(i.interest)} />
-        <Row k="Amortisation" v={"−⁠" + usd(i.amort)} title="Principal repaid — cash out of the door that is not a cost." />
-        <Row k="Cash flow after debt" v={usd(i.net)} strong bad={i.net < 0} />
-        <Row k="Yield on assets" v={o.sheet.assets > 0 ? `${((i.noi / o.sheet.assets) * 100).toFixed(2)}%` : "—"} />
+        <Row k="Loan repaid" v={"−⁠" + usd(i.amort)} title="Amortization: the part of each loan payment that pays the loan down" />
+        <Row k="Cash flow after loan payments" v={usd(i.net)} strong bad={i.net < 0} />
+        <Row k="Yield on assets" v={o.sheet.assets > 0 ? `${((i.noi / o.sheet.assets) * 100).toFixed(2)}%` : "—"} title="Net operating income divided by what it owns" />
       </div>
       {extraLate}
       <div className="page-section" style={{ marginTop: 4 }}>What they own · {o.book.length}</div>
-      {o.book.length === 0 && <div className="hint">Nothing. All cash, looking.</div>}
+      {o.book.length === 0 && <div className="hint">Nothing at the moment.</div>}
       {/* EVERY DEED, not the first sixty — you cannot see what somebody is
           quietly assembling from a list that stops early. Sorted by value,
           because that is how a book is read. */}
       <div className="mini-list">
         {o.book.map((b) => {
           const rec = resolveRec(parcels, game, b);
-          return rec ? { b, rec } : null;
+          const job = game.cityJobs?.find((x) => x.bbl === b);
+          return rec ? { b, rec, job } : null;
         }).filter(Boolean).sort((a, b2) => (b2!.rec.bldgArea ?? 0) - (a!.rec.bldgArea ?? 0)).map((row) => (
-          <button key={row!.b} className="neighbor"
+          <button key={row!.b} className="neighbor" title="Show on map"
             onClick={(ev) => { ev.stopPropagation(); onFocus?.(row!.b); }}>
             <span className="neighbor-addr">{row!.rec.address}</span>
             <span className="neighbor-meta">
               {row!.rec.class === "land" || !(row!.rec.bldgArea > 0)
-                ? "vacant land"
+                ? row!.job ? `under construction, ${donePct(row!.job)}%` : "vacant land"
                 : `${useLabel(row!.rec)} · ${sf(row!.rec.bldgArea)}`}
             </span>
           </button>

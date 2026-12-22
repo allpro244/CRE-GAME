@@ -95,28 +95,29 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
   return (
     <>
       <div className="mq-figs mn-figs">
-        <TownFig k="Jobs" v={(e.jobs ?? 0).toLocaleString()} sub={jobsYr !== null ? `${pctSigned(jobsYr, 1)} Y/Y` : undefined} bad={jobsYr !== null && jobsYr < 0} />
-        <TownFig k="Unemployment" v={`${(unemp * 100).toFixed(1)}%`} bad={unemp > 0.085} title="Share of the labor force · a lagging indicator" />
-        <TownFig k="Region population" v={(e.population ?? 0).toLocaleString()} sub={popYr !== null ? `${pctSigned(popYr, 1)} Y/Y` : undefined} title="Island and mainland · lags jobs about a year" />
+        <TownFig k="Jobs" v={(e.jobs ?? 0).toLocaleString()} sub={jobsYr !== null ? `${pctSigned(jobsYr, 1)} in a year` : undefined} bad={jobsYr !== null && jobsYr < 0} title="People in work in the region. More jobs fill more offices, shops and homes." />
+        <TownFig k="Unemployment" v={`${(unemp * 100).toFixed(1)}%`} bad={unemp > 0.085} title="The share of people who want work and have none. It turns later than the economy does." />
+        <TownFig k="Region population" v={(e.population ?? 0).toLocaleString()} sub={popYr !== null ? `${pctSigned(popYr, 1)} in a year` : undefined} title="Everyone on the island and the mainland. It follows jobs by about a year." />
         <TownFig k="Average pay" v={dollars && dollars.avgSalary > 0 ? `$${Math.round(dollars.avgSalary).toLocaleString()}` : "—"}
-          sub={<>$/yr{realYr !== null ? ` · ${pctSigned(realYr, 1)} real Y/Y` : ""} <WhyButton id={wageWhy(game)} /></>} bad={realYr !== null && realYr < 0}
-          title="Cash pay of every worker in the region, a full year's job, today's dollars · US 2000: about $45,000 full-time, year-round" />
-        <TownFig k="Cost of living" v={col !== undefined ? `${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%` : "—"} sub="vs. national" title="The town's CPI basket against the nation's" />
+          sub={<>a year{realYr !== null ? ` · ${pctSigned(realYr, 1)} after inflation` : ""} <WhyButton id={wageWhy(game)} /></>} bad={realYr !== null && realYr < 0}
+          title="What a full year's job in the region pays, on average, in today's dollars, and its change in a year after inflation." />
+        <TownFig k="Cost of living" v={col !== undefined ? `${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%` : "—"} sub="against the country" title="What the same shopping, rent and bills cost here, against the national average." />
         {e.gov && <TownFig k="Property tax rate" v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`}
-          sub={<>{rollYr !== null ? `assessment roll ${pctSigned(rollYr, 1)} Y/Y` : "of assessed value"} <WhyButton id={taxWhy(game)} /></>} />}
+          sub={<>{rollYr !== null ? `a year · taxed values ${pctSigned(rollYr, 1)}` : "of a building's value, a year"} <WhyButton id={taxWhy(game)} /></>}
+          title="What you pay the city each year, as a share of the value it puts on your building, and how much those values rose at the last yearly count." />}
       </div>
 
       {tail.length >= 2 && (
         <div className="chart-grid">
           <div className="chart-cell">
-            <div className="chart-title">Jobs · {spanYrs} yr{spanYrs === 1 ? "" : "s"}</div>
+            <div className="chart-title">Jobs · {spanYrs} year{spanYrs === 1 ? "" : "s"}</div>
             <LineChart height={120} series={[{ label: "jobs", color: "#2f6f7a", pts: tail.map((p) => (p.jobs ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} />
-            <div className="chart-note">Filled positions</div>
+            <div className="chart-note">Jobs with someone in them</div>
           </div>
           <div className="chart-cell">
             <div className="chart-title">Unemployment</div>
             <LineChart height={120} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={x} xAt={at} />
-            <div className="chart-note">Share of the labor force</div>
+            <div className="chart-note">Share of people who want work and have none</div>
           </div>
         </div>
       )}
@@ -126,22 +127,22 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
 
       {tail.length >= 2 && (
         <details className="mq-fold">
-          <summary>Real wage, real output, price level, population</summary>
+          <summary>Pay, output, prices and population</summary>
           <div className="chart-grid">
             <div className="chart-cell">
-              <div className="chart-title">Real wage · 2000 = 1.00</div>
-              <LineChart height={108} series={[{ label: "real wage", color: "#3a7d46", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
-              <div className="chart-note">Inflation-adjusted · drives retail and apartment rents</div>
+              <div className="chart-title">Pay after inflation · 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "pay after inflation", color: "#3a7d46", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">When it rises, shops and apartments can charge more rent</div>
             </div>
             <div className="chart-cell">
-              <div className="chart-title">Real output · 2000 = 1.00</div>
-              <LineChart height={108} series={[{ label: "real output", color: "#3d6f9e", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
-              <div className="chart-note">Jobs × productivity, real</div>
+              <div className="chart-title">Output after inflation · 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "output after inflation", color: "#3d6f9e", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">Everything the town's workers produce</div>
             </div>
             <div className="chart-cell">
-              <div className="chart-title">Price level · 2000 = 1.00</div>
-              <LineChart height={108} series={[{ label: "price level", color: "#8a5620", pts: tail.map((p) => p.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
-              <div className="chart-note">CPI · {pctSigned((e.cpi ?? 1) - 1, 0)} since 2000</div>
+              <div className="chart-title">Prices · 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "prices", color: "#8a5620", pts: tail.map((p) => p.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
+              <div className="chart-note">Inflation: {pctSigned((e.cpi ?? 1) - 1, 0)} since 2000</div>
             </div>
             <div className="chart-cell">
               <div className="chart-title">Region population</div>
@@ -187,26 +188,26 @@ function MainlandFigures() {
   const pct = (x: number, d = 1) => `${(x * 100).toFixed(d)}%`;
   const rentYr = m.rentYearAgo > 0 ? m.rent / m.rentYearAgo - 1 : 0;
   const share = (x: number) => (m.households > 0 ? ` (${pct(x / m.households, 0)})` : "");
-  const burdenLine = (avg: number, med: number, over: number) => Number.isFinite(avg) ? `${pct(avg, 0)} avg · ${pct(med, 0)} median · ${pct(over, 0)} >30%` : "—";
+  const burdenLine = (avg: number, med: number, over: number) => Number.isFinite(avg) ? `${pct(avg, 0)} average · ${pct(med, 0)} middle · ${pct(over, 0)} pay over 30%` : "—";
   return (
     <>
       <div className="stat-col">
       <div className="page-section" style={{ marginTop: 14 }}>The mainland</div>
       <div className="grid">
         <Row k="Rental homes" v={n(m.homes)} strong
-          title={`${n(m.homesStd)} standard · ${n(m.homesOlder)} older (filtered down) · households' worth`} />
+          title={`${n(m.homesStd)} standard and ${n(m.homesOlder)} older, cheaper homes`} />
         <Row k="Occupied" v={`${n(m.occupied)} · ${pct(m.vacancy)} empty`} warn={m.vacancy < 0.03}
-          title={`Includes ${n(m.idle)} turning over between tenants`} />
-        <Row k="Going rent" v={`$${n(m.rent)}/mo`} strong
-          title={`Opening $${n(m.rentOpen)}/mo`} />
-        <Row k="Older homes' rent" v={m.rentTiers.map((x) => `$${n(x)}`).join(" · ")}
-          title={`Newest to oldest vintage: ${m.homesTiers.map((h) => n(h)).join(" · ")} homes`} />
-        <Row k="Rent, 12 mo" v={pctSigned(rentYr, 1)} bad={rentYr > 0.06} />
-        <Row k="Under construction" v={`${n(m.building)} homes · ${n(m.due12)} due within 12 mo`} />
+          title={`The empty ones include ${n(m.idle)} between two tenants`} />
+        <Row k="Rent for a home" v={`$${n(m.rent)} a month`} strong
+          title={`$${n(m.rentOpen)} a month when the game began`} />
+        <Row k="Rent for older homes" v={m.rentTiers.map((x) => `$${n(x)}`).join(" · ")}
+          title={`A month, from the newest of them to the oldest: ${m.homesTiers.map((h) => n(h)).join(" · ")} homes`} />
+        <Row k="Rent, change in a year" v={pctSigned(rentYr, 1)} bad={rentYr > 0.06} />
+        <Row k="Under construction" v={`${n(m.building)} homes · ${n(m.due12)} open within 12 months`} />
         {m.pencil !== undefined && (
-          <Row k="Builders' pencil" v={`${m.pencil.toFixed(2)}×${m.pencil0 !== undefined ? ` · opened ${m.pencil0.toFixed(2)}×` : ""}`}
+          <Row k="A new home is worth" v={`${m.pencil.toFixed(2)}× its cost${m.pencil0 !== undefined ? ` · ${m.pencil0.toFixed(2)}× at the start` : ""}`}
             bad={m.pencil0 !== undefined && m.pencil < m.pencil0}
-            title={`A new home is worth $${n(m.homeValue ?? 0)} (rent less running costs at the flats' cap rate), less land's share, against $${n(m.homeCost ?? 0)} to build · builders add homes as this rises over where it stood when the region opened, and fewer as it falls under`} />
+            title={`A new home is worth $${n(m.homeValue ?? 0)}, part of it the land, and costs $${n(m.homeCost ?? 0)} to build. Builders put up more homes when this is above where it began, and fewer when it is below.`} />
         )}
       </div>
       </div>
@@ -216,14 +217,14 @@ function MainlandFigures() {
         <Row k="Own their home" v={n(m.owners) + share(m.owners)} />
         <Row k="Rent on the mainland" v={n(m.mainlandRenters) + share(m.mainlandRenters)} />
         <Row k="Rent on the island" v={n(m.islandRenters) + share(m.islandRenters)} />
-        <Row k="Doubled up" v={n(m.doubledUp) + share(m.doubledUp)} warn={m.doubledUp / Math.max(1, m.households) > 0.08}
-          title={`Living with family or friends, no home of their own · ${n(m.doubledReady)} have work and a deposit and are looking`} />
-        <Row k="Rent, share of pay · mainland" v={burdenLine(m.avgBurden, m.medianBurden, m.overBurden)} warn={m.avgBurden > 0.3}
-          title="Rent over household income (wages, pensions, unemployment pay), mainland renters: the average (all rent over all income), the median household, and the share paying over 30% (HUD's cost-burdened line) · US renters: median ~25% in 2000, ~31% today; ~38% over 30% in 2000, ~50% today" />
-        <Row k="Rent, share of pay · island" v={burdenLine(m.islandAvgBurden, m.islandBurden, m.islandOverBurden)} warn={m.islandAvgBurden > 0.3}
-          title="Rent over household income, island renters: the average, the median household, and the share paying over 30% · US renters: median ~25% in 2000, ~31% today" />
-        <Row k="This month" v={`+${n(m.flow.arrived)} arrived · −${n(m.flow.left)} left · ${n(m.flow.formed)} formed · ${n(m.flow.bought)} bought`}
-          title={`Evictions ${n(m.flow.evictions)} · foreclosures ${n(m.flow.foreclosures)}`} />
+        <Row k="Sharing a home" v={n(m.doubledUp) + share(m.doubledUp)} warn={m.doubledUp / Math.max(1, m.households) > 0.08}
+          title={`Living with family or friends. ${n(m.doubledReady)} of them have work and a deposit and are looking for a home.`} />
+        <Row k="Rent, share of household income · mainland" v={burdenLine(m.avgBurden, m.medianBurden, m.overBurden)} warn={m.avgBurden > 0.3}
+          title="All the rent mainland renters pay over all their income (wages, pensions, unemployment pay), then the household in the middle, then how many pay more than 30%, the usual line for too much. The Rankings tab sets a two-bed rent against one person's pay, so its figure is higher." />
+        <Row k="Rent, share of household income · island" v={burdenLine(m.islandAvgBurden, m.islandBurden, m.islandOverBurden)} warn={m.islandAvgBurden > 0.3}
+          title="The same for renters on the island." />
+        <Row k="This month" v={`${n(m.flow.arrived)} moved here · ${n(m.flow.left)} left · ${n(m.flow.formed)} new households · ${n(m.flow.bought)} bought a home`}
+          title={`${n(m.flow.evictions)} evicted, ${n(m.flow.foreclosures)} lost their home to a lender`} />
       </div>
       </div>
     </>
@@ -245,25 +246,25 @@ export function CentralBankBox() {
   const stance = chair ? chairStance(chair.resolve) : "centrist";
   const yr = (m: number) => 2000 + Math.floor(m / 12);
   const cred = n.credibility ?? 0.8;
-  const credLabel = cred > 0.8 ? "believed" : cred > 0.5 ? "doubted" : "lost";
+  const credLabel = cred > 0.8 ? "high" : cred > 0.5 ? "shaken" : "lost";
   return (
     <details className="page-section" style={{ marginTop: 14 }}>
       <summary style={{ cursor: "pointer" }}>
-        Central bank · {chair?.name ?? "chair"} ({stance}) · policy {(n.policy ?? 0).toFixed(2)}% · inflation {pct(n.infl)}
+        Central bank · {chair?.name ?? "chair"} ({stance}) · sets rates at {(n.policy ?? 0).toFixed(2)}% · inflation {pct(n.infl)}
       </summary>
       <div className="grid">
         <Row k="Chair" v={`${chair?.name ?? "—"}${chair?.sinceM !== undefined ? `, since ${yr(chair.sinceM)}` : ""}`} strong
-          title="Terms 4-12 years" />
-        <Row k="Stance" v={stance === "hawk" ? "Hawk · inflation first" : stance === "dove" ? "Dove · growth first" : "Centrist"} />
+          title="A chair serves 4 to 12 years" />
+        <Row k="Stance" v={stance === "hawk" ? "Hawk: fights inflation first" : stance === "dove" ? "Dove: puts jobs and growth first" : "Centrist: weighs both"} />
         {chair && <Row k="Term ends" v={`${yr(chair.untilM)}`} />}
-        <Row k="Policy rate" v={`${(n.policy ?? 0).toFixed(2)}%`} strong />
-        <Row k="Rule rate" v={`${(n.ruleRate ?? n.policy ?? 0).toFixed(2)}%`}
-          title="Target from reaction function · reached in steps" />
+        <Row k="Policy rate" v={`${(n.policy ?? 0).toFixed(2)}%`} strong title="The short rate it sets. Floating loans follow it." />
+        <Row k="Where it is heading" v={`${(n.ruleRate ?? n.policy ?? 0).toFixed(2)}%`}
+          title="The rate that today's inflation and jobs call for. The bank moves there in steps." />
         <Row k="Inflation target" v={pct(n.inflTarget ?? 0.02)} />
         <Row k="Inflation, national" v={pct(n.infl)} bad={(n.infl ?? 0) > 0.04} />
-        <Row k="Inflation expectations" v={pct(n.inflExp)} />
-        <Row k="Credibility" v={`${Math.round(cred * 100)} · ${credLabel}`} bad={cred <= 0.5}
-          title="Low credibility: expectations follow past inflation" />
+        <Row k="Inflation people expect" v={pct(n.inflExp)} />
+        <Row k="Trust in its target" v={`${credLabel} (${Math.round(cred * 100)} of 100)`} bad={cred <= 0.5}
+          title="Whether people believe the bank will hold inflation at its target. When they stop, they expect prices to keep rising as they have, and inflation is harder to bring down." />
       </div>
     </details>
   );
@@ -297,13 +298,14 @@ const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "t
  * THE REST OF THE STAT STRIP, WITH ITS HISTORY. The credit window, employment,
  * build costs and land index were printed as today's number only, though
  * recordHistory has been writing every one of them monthly. Each chart is
- * drawn on the strip's own scale (x100, or % for the window), so the number in
- * the tile is the last point on the line. creditIdx, employIdx and costIdx are
+ * drawn ×100: the window in %, building cost against the record's first month
+ * (`cost0`), so the line starts at 100. creditIdx, employIdx and costIdx are
  * optional on old saves, so each series starts at its first recorded month
  * instead of drawing a fake level before it existed.
  */
-function MacroCharts({ hist }: { hist: EconHistoryPoint[] }) {
+function MacroCharts({ hist, cost0 }: { hist: EconHistoryPoint[]; cost0: number }) {
   useNativeReads();
+  if (hist.length < 2) return <div className="mt-empty">Charts start after a few months.</div>;
   const cell = (
     title: string,
     color: string,
@@ -318,7 +320,7 @@ function MacroCharts({ hist }: { hist: EconHistoryPoint[] }) {
       <div className="chart-cell">
         <div className="chart-title">{title}</div>
         {pts.length < 2 ? (
-          <div className="dim">None</div>
+          <div className="dim">Starts after a few months.</div>
         ) : (
           <LineChart
             height={108}
@@ -335,11 +337,11 @@ function MacroCharts({ hist }: { hist: EconHistoryPoint[] }) {
   };
   return (
     <div className="chart-grid">
-      {cell("Credit window", "#5a4f8a", (p) => p.creditIdx,
-        "Lender appetite · below 70%: fewer quotes, lower proceeds, wider spreads",
+      {cell("How keen lenders are to lend", "#5a4f8a", (p) => p.creditIdx,
+        "100% is normal. Below 70% fewer lenders answer, loans are smaller and rates higher.",
         (v) => `${v.toFixed(0)}%`, [{ at: 70, label: "tight" }])}
-      {cell("Construction cost", "#8a5620", (p) => p.costIdx,
-        "Construction and operating cost index, start = 100")}
+      {cell("Building cost", "#8a5620", (p) => (p.costIdx === undefined ? undefined : p.costIdx / cost0),
+        "What building work and running costs cost, start = 100")}
     </div>
   );
 }
@@ -439,12 +441,12 @@ export function EconomyPage() {
     <div className="btn-row" style={{ marginTop: 10, alignItems: "baseline" }}>
       <span className="hint" style={{ marginRight: 4 }}>{lead}</span>
       <button className={"btn" + (span === "20y" ? " btn-on" : "")} onClick={() => setSpan("20y")}
-        title="Last 20 years">
-        20 yrs
+        title="Show the last 20 years">
+        20 years
       </button>
       <button className={"btn" + (span === "all" ? " btn-on" : "")} onClick={() => setSpan("all")}
-        title="Full history">
-        all {Math.round((hist.length - 1) / 12)} yrs
+        title="Show everything since the start">
+        All {Math.round((hist.length - 1) / 12)} years
       </button>
     </div>
   );
@@ -466,11 +468,11 @@ export function EconomyPage() {
         on={sel}
         set={setSel}
         views={[
-          { id: "today", label: "Today", title: "All markets: rents, land, build cost, spread" },
+          { id: "today", label: "Today", title: "Every market side by side: rents, prices, land and building cost" },
           ...CLASSES.map((k) => ({ id: k as Stance, label: SECTOR_LABEL[k] })),
           { id: "land", label: "Land", title: "Land prices and land sales" },
-          { id: "money", label: "Money", title: "Base rate, lenders, cap rates" },
-          { id: "town", label: "Town", title: "Employment, pay, population, City Hall" },
+          { id: "money", label: "Money", title: "Interest rates, lenders and what buyers pay" },
+          { id: "town", label: "Town", title: "Jobs, pay, population and City Hall" },
         ]}
       />
       {sel === "today" && (
@@ -482,19 +484,19 @@ export function EconomyPage() {
         />
       )}
       {sel === "money" && <>
-        {spanSwitch("Range")}
+        {spanSwitch("Charts show")}
         <MarketsMoney all={span === "all"} openCapital={() => useStore.getState().setPage("debt")} />
         <details className="mq-fold">
-          <summary>Lender financials, credit window, build cost</summary>
-          <MacroCharts hist={tail} />
+          <summary>Lenders' books, how keen they are to lend, and building cost</summary>
+          <MacroCharts hist={tail} cost0={hist.find((p) => p.costIdx !== undefined)?.costIdx || 1} />
           <TheBanks />
         </details>
       </>}
       {sel === "town" && <>
-        {spanSwitch("Range")}
+        {spanSwitch("Charts show")}
         <TownView tail={tail} spanYrs={spanYrs} />
         <details className="mq-fold">
-          <summary>Employers</summary>
+          <summary>Industries and their jobs</summary>
           <Employers />
         </details>
         <details className="mq-fold">
@@ -507,13 +509,9 @@ export function EconomyPage() {
           <CentralBankBox />
           <CityHallBox record={false} />
           <CityHallRecord />
-          <div className="page-section">Model</div>
-          <div className="hint">
-            Employment → space demand (lagged) · offices, shops and sheds: rents are the leases signed, landlords price their own space · starts follow rent vs build cost · your deliveries count as supply
-          </div>
         </details>
       </>}
-      {isClass && spanSwitch("Range")}
+      {isClass && spanSwitch("Charts show")}
 
       {sel === "land" && <MarketsLand />}
       {isClass && <>
@@ -531,7 +529,7 @@ export function EconomyPage() {
           filed, the developers, the submarkets and the tenants. Folded so the
           page itself stays two screens (MARKETS_PLAN M4). */}
       <details className="mq-fold">
-        <summary>Construction pipeline, permits, developers, districts, largest tenants</summary>
+        <summary>Buildings under way, permits, developers, districts and largest tenants</summary>
       <div className="chart-grid chart-masonry" ref={masonry}>
         <div className="chart-cell">
           {/* THE CRANES BEHIND THE BARS. "400k sf is coming" is a different
@@ -543,15 +541,15 @@ export function EconomyPage() {
             <>
               <div className="hint" style={{ marginTop: 8 }}>
                 {pipeJobs.length} building{pipeJobs.length === 1 ? "" : "s"} · {sfFmt(pipeJobsSf)} sf of{" "}
-                {SECTOR_LABEL[focus].toLowerCase()} due within 24 months
+                {focus === "multifamily" ? "apartment" : SECTOR_LABEL[focus].toLowerCase()} space opening within 24 months
               </div>
               <div className="mini-list">
                 {pipeJobs.slice(0, 5).map((j) => (
                   <button key={j.bbl} className="neighbor" onClick={() => flyTo(j.bbl, true)}>
                     <span className="neighbor-addr">{j.stalled ? "⚠ " : ""}{parcels[j.bbl]?.address ?? j.bbl}</span>
                     <span className="neighbor-meta mono">
-                      {j.who} · {sfFmt(j.sf)} sf{j.mixed ? " of a mixed job" : ""} · {j.floors} fl ·{" "}
-                      {j.stalled ? "stalled · sponsor failed" : `due ${monthLabel(j.deliverM)}`}
+                      {j.who} · {sfFmt(j.sf)} sf{j.mixed ? " of a mixed building" : ""} · {j.floors} floor{j.floors === 1 ? "" : "s"} ·{" "}
+                      {j.stalled ? "work stopped, the builder walked away" : `opens ${monthLabel(j.deliverM)}`}
                     </span>
                   </button>
                 ))}
@@ -569,8 +567,8 @@ export function EconomyPage() {
             if (!plans.length) return null;
             return (
               <>
-                <div className="hint" style={{ marginTop: 8 }}>
-                  Permitted, not started: {plans.length}
+                <div className="hint" style={{ marginTop: 8 }} title="The start months are the builders' own plans and can move.">
+                  Permits granted, work not started: {plans.length}
                 </div>
                 <div className="mini-list">
                   {plans.slice(0, 5).map((p) => {
@@ -579,7 +577,7 @@ export function EconomyPage() {
                       <button key={p.bbl} className="neighbor" onClick={() => flyTo(p.bbl, true)}>
                         <span className="neighbor-addr">{parcels[p.bbl]?.address ?? p.bbl}</span>
                         <span className="neighbor-meta mono">
-                          {b?.name ?? "A local developer"} · {p.floors} fl {p.use} · start ~{monthLabel(p.breakM)}
+                          {b?.name ?? "A local developer"} · {p.floors} floor{p.floors === 1 ? "" : "s"}, {(SECTOR_LABEL[p.use as keyof typeof SECTOR_LABEL] ?? "mixed use").toLowerCase()} · starts {monthLabel(p.breakM)}
                         </span>
                       </button>
                     );
@@ -609,7 +607,7 @@ export function EconomyPage() {
                       <div key={r.id} className="neighbor">
                         <span className="neighbor-addr">{r.name}</span>
                         <span className="neighbor-meta mono">
-                          {mindOf(game, r).build === "to_hold" ? "build-to-hold" : "merchant builder"} · owns {r.bbls.length}{building ? ` · ${building} under way` : ""}
+                          {mindOf(game, r).build === "to_hold" ? "builds to keep" : "builds to sell"} · owns {r.bbls.length}{building ? ` · ${building} under way` : ""}
                         </span>
                       </div>
                     );
@@ -634,7 +632,7 @@ export function EconomyPage() {
               <>
                 <div className="hint" style={{ marginTop: 8 }}>
                   Developers: {all.filter((b) => b.failedM === undefined).length} active
-                  {all.some((b) => b.endReason === "folded") ? ` · ${all.filter((b) => b.endReason === "folded").length} folded (20 yrs)` : ""}
+                  {all.some((b) => b.endReason === "folded") ? ` · ${all.filter((b) => b.endReason === "folded").length} closed down in 20 years` : ""}
                 </div>
                 <div className="mini-list">
                   {live.map((b) => {
@@ -644,7 +642,7 @@ export function EconomyPage() {
                         <span className="neighbor-addr">{b.name}</span>
                         <span className="neighbor-meta mono">
                           {b.delivered} built · {sfFmt(b.sfDelivered)} sf{building ? ` · ${building} under way` : ""}
-                          {b.worst !== undefined ? ` · openings ${Math.round(b.worst * 100)}–${Math.round((b.best ?? b.worst) * 100)}% of cost` : ""}
+                          {b.worst !== undefined ? ` · buildings opened worth ${Math.round(b.worst * 100)}% to ${Math.round((b.best ?? b.worst) * 100)}% of cost` : ""}
                         </span>
                       </div>
                     );
@@ -652,7 +650,7 @@ export function EconomyPage() {
                   {folded.map((b) => (
                     <div key={b.id} className="neighbor">
                       <span className="neighbor-addr neg">✕ {b.name}</span>
-                      <span className="neighbor-meta mono">folded {monthLabel(b.failedM ?? 0)} · {b.delivered} built · {b.handedBack} handed back</span>
+                      <span className="neighbor-meta mono">closed down {monthLabel(b.failedM ?? 0)} · {b.delivered} built · {b.handedBack} handed back to lenders</span>
                     </div>
                   ))}
                 </div>
@@ -687,13 +685,13 @@ function TownWorks() {
           <>
             <div className="page-section">Neighbourhood demand</div>
             <div className="grid">
-              <Row k="Blocks shifting" v={`${emergent.length}`} />
-              <Row k="Largest move" v={`±${max.toFixed(0)} pts since 2000`} strong={max >= 8} />
-              <Row k="Spread" v={`${spread.toFixed(0)} pts`} />
-              <Row k="Civic works" v={(() => {
+              <Row k="Blocks whose appeal has moved" v={`${emergent.length}`} />
+              <Row k="Largest move" v={`${max.toFixed(0)} points since 2000`} strong={max >= 8} title="Demand runs from 0 to 100." />
+              <Row k="Best block against the worst" v={`${spread.toFixed(0)} points`} />
+              <Row k="Stations, parks and other works" v={(() => {
                 const n = { open: 0, digging: 0, funded: 0, rumoured: 0 };
                 for (const l of game.lines ?? []) n[workStage(game.month, l).word]++;
-                return `${n.open} open · ${n.digging} digging · ${n.funded} funded · ${n.rumoured} rumoured`;
+                return `${n.open} open · ${n.digging} under construction · ${n.funded} funded · ${n.rumoured} rumoured`;
               })()} />
             </div>
             {(game.lines ?? []).length > 0 && (
@@ -701,7 +699,7 @@ function TownWorks() {
                 {/* "one in four" mirrors SHELVE_ODDS in engine/demand.ts, which
                     is not exported — if the hearing gets kinder, so must this. */}
                 <div className="mini-list" style={{ marginTop: 8 }}
-                  title="Land prices in a work at rumour, funding, construction and opening · pts = full demand lift · ~1 in 4 rumours fail at hearing · demand is zero-sum across blocks">
+                  title="A new station or park lifts demand around it. Land prices there rise in steps: at the rumour, the funding, the start of work and the opening. About one rumour in four fails at its hearing. Demand it brings to one block is taken from others.">
                   {/* EVERY WORK, WITH ITS STAGE AND ITS PRICE. "Rumoured" alone
                       was the whole readout, and the trade lives in the rest of
                       the sentence: what the work is worth to the ground under
@@ -719,13 +717,13 @@ function TownWorks() {
                         key={`${l.id}:${l.annM}`}
                         className="neighbor"
                         disabled={!l.bbl}
-                        title={l.bbl ? "Show on map" : undefined}
+                        title={l.bbl ? "Show it on the map" : undefined}
                         onClick={() => { if (l.bbl) useStore.getState().focus(l.bbl, true); }}
                       >
                         <span className="neighbor-addr">{l.name} {kind}{l.bbl ? " ✈" : ""}</span>
                         <span className="neighbor-meta mono">
-                          {st.word} · {when} · {l.pts} pts
-                          {" "}· {st.priced >= 1 ? "fully priced" : `${Math.round(st.priced * 100)}% priced in`}
+                          {st.word === "digging" ? "under construction" : st.word} · {when} · demand +{l.pts} points
+                          {" "}· {st.priced >= 1 ? "land prices already count it" : `land prices count ${Math.round(st.priced * 100)}% of it so far`}
                         </span>
                       </button>
                     );

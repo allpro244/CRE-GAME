@@ -43,9 +43,16 @@ console.log("\nCONTINUE PATH\n");
   const prepared = E.prepareSaveForResume(snap);
   check(prepared.ok === true, "v40 campaign prepares for resume after migration");
   check(prepared.state?.v === 40, "prepare keeps save version at current");
-  check(!prepared.state?.varianceApp && prepared.state?.varianceApps, "prepare migrates singular variance");
+  {
+    const next = E.advanceMonth(structuredClone(prepared.state), parcels, bbls, adjacency);
+    check(!next.varianceApp && !next.varianceApps, "a zoning hearing from an older save ends the first month played");
+    check((next.news ?? []).some((n) => /your hearing for .* is off/.test(n.text)), "the news says so");
+    const plain = structuredClone(prepared.state); delete plain.varianceApp; delete plain.varianceApps;
+    const without = E.advanceMonth(plain, parcels, bbls, adjacency);
+    check(Math.abs(next.cash - without.cash - 12_000) < 1, "and its fee is returned");
+  }
 
-  let resumed = prepared.state;
+  let resumed = prepared.state; delete resumed.varianceApp; delete resumed.varianceApps;
   let twin = structuredClone(live);
   for (let i = 0; i < 12 && !resumed.gameOver; i++) {
     resumed = E.advanceMonth(resumed, parcels, bbls, adjacency);

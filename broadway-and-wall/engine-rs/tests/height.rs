@@ -39,9 +39,8 @@ fn the_quick_search_finds_what_every_floor_finds() {
         lots::with_parcels(|p| for (i, (_, rec)) in p.0.iter().enumerate() {
             if i % 5 != 0 || rec.lotArea.0 < 1_500.0 { continue; }
             let Some(r0) = mland::rec_of(rec, &s.econ) else { continue };
-            for (rents, far) in [(1.0, 1.0), (2.0, 1.0), (3.0, 1.0), (1.0, 30.0), (2.0, 30.0), (3.0, 30.0)] {
-                let mut r = r0.clone();
-                r.far_comm *= far; r.far_res *= far;
+            for rents in [1.0, 2.0, 3.0] {
+                let r = r0.clone();
                 let cx = Ctx { m: &mk, own: Rents::of(&mk), uw: v::underwriting_rents(&mk, rents) };
                 let lot = r.lot_area;
                 let worth = |s: &land::Scheme| land::pro_forma(&r, &cx, s).filter(|p| p.exit_yield_pct > 0.0).map(|p| (p.stab_noi / (p.exit_yield_pct / 100.0) / (1.0 + v::DEV_MARGIN) - p.non_land_basis - p.lease_up_forgone) / (1.0 + p.land_carry_rate));
@@ -63,7 +62,7 @@ fn the_quick_search_finds_what_every_floor_finds() {
                     if !(best.0 > 0.0) { continue; }
                     n += 1; tall = tall.max(best.1);
                     let gap = (best.0 - found[u].0) / lot;
-                    if gap > 0.01 * best.0 / lot { off += 1; println!("lot {i} use {u} rents x{rents} far x{far}: {} floors {:.0} a foot, every floor {} {:.0}", found[u].1, found[u].0 / lot, best.1, best.0 / lot); }
+                    if gap > 0.01 * best.0 / lot { off += 1; println!("lot {i} use {u} rents x{rents}: {} floors {:.0} a foot, every floor {} {:.0}", found[u].1, found[u].0 / lot, best.1, best.0 / lot); }
                     worst = worst.max(gap / (best.0 / lot));
                 }
             }

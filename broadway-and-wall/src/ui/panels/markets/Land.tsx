@@ -9,29 +9,25 @@
  *                       months before
  *   Rezonings (5 yr)    CityStances boardClimate: districts whose envelope
  *                       moved (zoneLog keeps each district's last move)
- *   Lots that pencil    each vacant lot's own price (value.ts landRead psf)
- *                       plus closing (propmarket.ts BUY_CLOSING) against that
- *                       class's residual bid on it (landRead scheme.all[].psf):
- *                       the buy box's PENCILS test (buybox.ts landPencils),
- *                       per class; $/buildable sf from Today's landByClass
- *   Chart               history.landIdx, nominal and deflated by cpi; the
- *                       first stamp (month 0, the generator's opening) is
- *                       dropped, so the series starts at month 1
+ *   Lots worth building the lots Market › Land lists (SiteFinder): for sale
+ *                       at an ask a builder can pay, and not for sale
+ *                       (buybox.ts sitesThatPencil), each under its best
+ *                       building; all from vacantLots.ts
+ *   Chart               history.landIdx, nominal and deflated by cpi, both
+ *                       100 at the start; the first stamp (month 0, the
+ *                       generator's opening) is dropped, so it starts at
+ *                       month 1
  */
 import { useStore } from "@/state/store";
-import type { BuiltClass, GameState } from "@/shared/engineTypes";
+import type { BuiltClass } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
-import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
-import { resolveRec, landRead } from "@/iface/gen/value";
-import { BUY_CLOSING } from "@/shared/propmarket";
 import { salesYear } from "@/iface/gen/comps";
 import { LineChart } from "@/ui/Chart";
-import { derive } from "@/ui/derive";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
 import { boardClimate } from "@/ui/panels/CityStances";
-import { landByClass } from "@/ui/panels/markets/Today";
+import { useVacantLots } from "@/ui/panels/markets/vacantLots";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -39,29 +35,7 @@ const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const money = (v: number) => (Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}K`);
 const signedPct = (r: number, dp = 1) => { const v = Number((r * 100).toFixed(dp)); return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(dp)}%`; };
 
-/** Per class: vacant lots the class has a scheme on, and those whose residual covers the price plus closing. */
-function pencilRead(game: GameState, parcels: ParcelTable, bbls: readonly string[]) {
-  return derive(game, "ml-pencil", () => {
-    const out = Object.fromEntries(CLASSES.map((k) => [k, { lots: 0, pencil: 0 }])) as Record<BuiltClass, { lots: number; pencil: number }>;
-    let vacant = 0;
-    for (const b of bbls) {
-      const rec = resolveRec(parcels, game, b);
-      if (!rec || rec.class !== "land" || !(rec.lotArea > 0)) continue;
-      const read = landRead(rec, game.econ);
-      if (!(read.psf > 0)) continue;
-      vacant++;
-      for (const u of read.scheme?.all ?? []) {
-        const o = out[u.use];
-        if (!o || !(u.scheme?.usable ?? 0)) continue;
-        o.lots++;
-        if (u.psf > 0 && read.psf * (1 + BUY_CLOSING) <= u.psf) o.pencil++;
-      }
-    }
-    return { vacant, by: out };
-  }, [parcels, bbls]);
-}
-
-/** Opens Market › Land, the desk tab for dirt on and off the tape. */
+/** Opens Market › Land, the desk tab for lots for sale and not. */
 function openLandListings() {
   // Land has its own tab on the Market desk (desks.ts). This used to open For
   // sale filtered to `only: "land"` — but For sale is the building tape and has
@@ -78,73 +52,75 @@ export function MarketsLand() {
   const e = game.econ;
   const h = (e.history ?? []).slice(1);
   const ago = h.length > 12 ? h[h.length - 13] : undefined;
+  // the index and its chart start at 100 in the record's first month, as the class tabs' charts do
+  const from = h[0]?.landIdx || e.landIdx || 1;
   const yr = ago ? e.landIdx / ago.landIdx - 1 : null;
   const sales = salesYear(game, "land");
   const partial = sales.since > game.month - 12;
   const board = boardClimate(game);
-  const pen = pencilRead(game, parcels, bbls);
-  const land = landByClass(game, parcels, bbls);
+  const { lots, late, title: lateTitle } = useVacantLots(game, parcels, bbls);
+  const old = late ? " mt-late" : "", none = lots ? "—" : "…";
 
   return (
     <div className="mn">
       <div className="mq-figs mn-figs">
         <div className="mq-fig">
-          <span className="mt-k">Land price · 12 mo</span>
+          <span className="mt-k">Land price, last 12 mo</span>
           <span className={"mq-v" + (yr !== null && yr < 0 ? " mn-watch" : "")}>{yr !== null ? signedPct(yr) : "—"}</span>
-          <span className="mq-sub">land index {(e.landIdx * 100).toFixed(0)} <WhyButton id={landWhy(game)} /></span>
+          <span className="mq-sub">land index {(e.landIdx / from * 100).toFixed(0)}, start = 100 <WhyButton id={landWhy(game)} /></span>
         </div>
-        <div className="mq-fig" title="Every lot that closed in the last twelve months, marketed, off-market and forced.">
-          <span className="mt-k">Land trades, last 12 mo</span>
+        <div className="mq-fig" title="Every lot sold in the last twelve months, whether it was advertised or not.">
+          <span className="mt-k">Lots sold, last 12 mo</span>
           <span className="mq-v">{sales.n.toLocaleString()}</span>
           <span className="mq-sub">{sales.n ? money(sales.vol) : "none"}{partial ? " · partial year" : ""}</span>
         </div>
-        <div className="mq-fig" title="Median price over lot area, the lots that closed in the last twelve months.">
-          <span className="mt-k">Median $/sf of lot</span>
+        <div className="mq-fig" title="Price for each sf of lot. Half of the lots sold in the last twelve months cost more, half less.">
+          <span className="mt-k">Median price, per sf of lot</span>
           <span className="mq-v">{sales.medPsf > 0 ? `$${sales.medPsf.toFixed(0)}` : "—"}</span>
-          {sales.medPsfPrev !== null && sales.medPsfPrev > 0 && sales.medPsf > 0 && <span className="mq-sub">{signedPct(sales.medPsf / sales.medPsfPrev - 1, 0)} vs. prior 12 mo</span>}
+          {sales.medPsfPrev !== null && sales.medPsfPrev > 0 && sales.medPsf > 0 && <span className="mq-sub">{signedPct(sales.medPsf / sales.medPsfPrev - 1, 0)} on the 12 mo before</span>}
         </div>
-        <div className="mq-fig" title="Districts whose zoning envelope the board moved inside five years (each district's last move).">
-          <span className="mt-k">Rezonings (5 yr)</span>
+        <div className="mq-fig" title="Districts where the city changed how much may be built in the last five years. Each district counts once, by its latest change.">
+          <span className="mt-k">Rezonings, last 5 yr</span>
           <span className="mq-v">{board.up + board.down}</span>
-          <span className="mq-sub">{board.up} upzoned · {board.down} downzoned</span>
+          {board.up + board.down > 0 && <span className="mq-sub">{board.up} may build more · {board.down} less</span>}
         </div>
-        <div className="mq-fig">
+        <div className={"mq-fig" + old} title={lateTitle ?? "Lots with no building and no work under way that could change hands. Yours and the city's are not counted."}>
           <span className="mt-k">Vacant lots</span>
-          <span className="mq-v">{pen.vacant.toLocaleString()}</span>
+          <span className="mq-v">{lots ? lots.vacant.toLocaleString() : none}</span>
+          <span className="mq-sub">{lots ? lots.worth.toLocaleString() : none} worth building on</span>
         </div>
       </div>
 
-      <div className="mt-k mn-h">Lots that pencil</div>
+      <div className="mt-k mn-h">Lots worth building on</div>
       <table className="mt-table mn-table">
         <thead>
-          <tr><th>Class</th><th className="num">Lots with a scheme</th><th className="num">Pencil</th><th className="num">Share</th><th className="num">Land $/bsf</th><th /></tr>
+          <tr><th>Type</th><th className="num" title="Vacant lots with room for this type of building, whether or not it would pay.">Lots it fits</th><th className="num" title="Vacant lots where this is the best building and a builder could pay for the lot and still make its profit.">Worth building</th><th className="num" title="How many of those are for sale today.">For sale</th><th className="num" title="The price of land for each sf you could build on it, at the middle lot.">Land, per sf built</th><th /></tr>
         </thead>
         <tbody>
           {CLASSES.map((k) => {
-            const p = pen.by[k], l = land[k];
+            const p = lots?.by[k], l = lots?.psf[k];
             return (
-              <tr key={k}>
+              <tr key={k} title={lateTitle}>
                 <th scope="row" className="mt-cls"><span className="mt-dot" style={{ background: `var(--cls-${k})`, marginRight: 6 }} />{SECTOR_LABEL[k]}</th>
-                <td className="num">{p.lots.toLocaleString()}</td>
-                <td className={"num" + (p.pencil > 0 ? " mt-good" : "")}>{p.pencil.toLocaleString()}</td>
-                <td className="num dim">{p.lots ? `${Math.round(p.pencil / p.lots * 100)}%` : "—"}</td>
-                <td className="num">{l ? `$${l.psf.toFixed(0)}` : "—"}</td>
-                <td><a className="lnk" onClick={openLandListings}>Land listings →</a></td>
+                <td className={"num" + old}>{p ? p.lots.toLocaleString() : none}</td>
+                <td className={"num" + (p && p.listed + p.off > 0 ? " mt-good" : "") + old}>{p ? (p.listed + p.off).toLocaleString() : none}</td>
+                <td className={"num" + old}>{p ? p.listed.toLocaleString() : none}</td>
+                <td className={"num" + old}>{l ? `$${l.psf.toFixed(0)}` : none}</td>
+                <td><a className="lnk" onClick={openLandListings}>See the lots →</a></td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <div className="mt-key">Pencil: the class's residual land value covers the lot's price plus {Math.round(BUY_CLOSING * 100)}% closing. Land $/bsf: median price per buildable sf of that class's scheme.</div>
+      <div className="mt-key">Worth building: a builder could pay today's price for the lot, put up the best building for it and still make its profit. Each lot counts once, under that building. These are the lots on Market, Land.</div>
 
       {h.length > 8 && (
         <div className="mn-chart">
-          <div className="mt-k">Land price index · nominal and real</div>
+          <div className="mt-k">Land prices, start = 100</div>
           <LineChart height={150} toggle series={[
-            { label: "nominal", color: "#b08d3f", pts: h.map((p) => p.landIdx) },
-            { label: "real (deflated by CPI)", color: "#6d8fa8", pts: h.map((p) => p.landIdx / Math.max(0.01, (p.cpi ?? 1) / (h[h.length - 1].cpi ?? 1))) },
-          ]} yFmt={(v) => (v * 100).toFixed(0)} xLabels={[monthLabel(h[0].q), monthLabel(h[h.length - 1].q)]} xAt={(i) => monthLabel(h[i]?.q ?? 0)} />
-          <div className="mt-key">Series starts at month 1; month 0 is the opening survey. Real is in today's dollars.</div>
+            { label: "land price", color: "#b08d3f", pts: h.map((p) => p.landIdx / from * 100) },
+            { label: "after inflation", color: "#6d8fa8", pts: h.map((p) => p.landIdx / from * 100 / Math.max(0.01, (p.cpi ?? 1) / (h[0].cpi || 1))) },
+          ]} yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(h[0].q), monthLabel(h[h.length - 1].q)]} xAt={(i) => monthLabel(h[i]?.q ?? 0)} />
         </div>
       )}
     </div>

@@ -321,7 +321,9 @@ pub fn tick_build_to_suit(s: &mut GameState) {
             let use_ = offer.r#use.as_str();
             let ask = Ask { use_: use_.into(), floors: offer.floors.0, coverage: offer.coverage.0, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
             let Some(plan) = plan_development(s, p, &bbl, &ask) else { s.holdings.get_mut(&key).unwrap().btsOffer = None; continue };
-            let demand = super::lots::live_demand(s, rec.demandScore.0, &rec.block) / 100.0;
+            // the resolved record's score already carries its block's drift (lots.rs resolve_rec): moving it again counted a
+            // rising corner's gain, or a falling one's loss, twice
+            let demand = rec.demandScore.0 / 100.0;
             let size_hard = max(0.55, crate::jsnum::min(2.4, plan.sf / 90_000.0));
             let phase_hit = max(0.45, crate::jsnum::min(1.1, exp(30.0 * super::market::payroll_growth12(&s.econ))));
             let pr = crate::jsnum::min(0.09, (0.004 + 0.045 * demand) * phase_hit / size_hard);

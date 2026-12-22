@@ -89,7 +89,8 @@ export const PROCEDURAL = "somewhere";
 export const REFERENCE_SEED = 1;
 
 /**
- * The cities you can play. There is one kind of island and it is generated.
+ * The cities a new game can be cut on: a generated island, or the handmade Manhattan (manhattanIsland.mjs). The older
+ * Manhattan (manhattan.mjs, the city's own tax lots) is no longer offered; makeCity still builds it for its saves.
  */
 export function cityList() {
   return [
@@ -99,11 +100,9 @@ export function cityList() {
       tagline: "An island nobody has drawn. The coast, the districts, the parks and every street name come out of your seed.",
     },
     {
-      id: MANHATTAN,
-      name: "Manhattan",
-      tagline: "The real one, lot for lot: every block, tax lot, BBL and street address from the city's own records, the real parks, shoreline and subway.",
-      /** A written-down city takes an EXTENT rather than a size — see manhattan.mjs. */
-      extents: true,
+      id: ISLAND,
+      name: ISLAND_NAME,
+      tagline: "The real shape, streets, parks and density. The lots, the buildings and their owners come out of your seed.",
     },
   ];
 }

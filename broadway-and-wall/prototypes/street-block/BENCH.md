@@ -4,14 +4,14 @@ Choose **Extract All** on the Windows ZIP, double-click **Benchmark.cmd**, and w
 minutes at most. (Not "Run as administrator": the web view then ignores the setting that keeps its memory down.) It ends with **DONE** and the path of one `bench-<date>.zip`: send that back.
 
 Always Great City / Metropolis, map seed 20261216, economy seed 777, or results stop being comparable. One game plays
-four parts, about 18 minutes in all, each with its own limit:
+four parts, about 20 minutes in all, each with its own limit:
 
 | part | what it measures | stopped after |
 |---|---|---|
 | 1. start | launch to the menu, then starting the city, by step | 5 min |
 | 2. graphics | pan, zoom, orbit and low flight at High to Ultra, one orbit at Low and Medium: frame rate, 1% lows, video memory; then what each system costs at Ultra, one switched off at a time | 14.5 min |
 | 3. months | 36 months one after another with no pause, each split into the engine and everything else; then one Skip | 8.5 min |
-| 4. clicks | real mouse clicks owning 50 buildings: every desk, tab, file and the Build desk; again while a month and a year run | 7 min |
+| 4. clicks | real mouse clicks. The decisions, owning 10 buildings and again 50: list a building, set the ask, counter a tenant, sign a lease, counter a bid, accept a bid. Owning 50: every desk, tab, file and the Build desk; again while a month and a year run | 11 min |
 
 - **A part that fails, hangs or crashes** is written down with its reason and the next one runs, in a new game if the old
   one is gone. If time is left, the failed one gets a second try in a fresh game. What was measured is saved as it goes. The zip is written whatever happened.
@@ -19,13 +19,18 @@ four parts, about 18 minutes in all, each with its own limit:
   back when another window takes its place, and every 4 s reads the memory, CPU and GPU of the game and its web view.
 - Graphics flies at month 0 under a pinned sky (clear, January, 15:30) in fullscreen: a run that flew at
   another month had other weather and does not compare.
+- Long frames (over 1.5 times the median) are counted for every stretch, with how far apart they come, whether steadily,
+  and what took longer in them. A switch for something the build does not have is left out and named.
 - Godot times every render pass on the card (`--gpu-profile`). The report lists them at Ultra, and what the 10 slowest
   frames of each stretch spent more on than the rest.
 - Months and clicks run at the player's own frame rate and High; graphics runs with v-sync off.
 - A month is timed from asking for it to the page's frame with it in. The engine's share is from the page's call to its
-  answer, so it includes Godot passing the two messages on.
+  answer, so it includes Godot passing the two messages on. The rest is split into waiting for the state, from asking for it
+  until its last piece is in, and the page working.
 - A click is timed from letting go of the button to the page's own frame, just before Windows shows it. A click that
   opens nothing says which control and why. The firm is a sandbox one with the cash for the 50 buildings.
+- `bench.ps1 -Second "id,size,build-out"` plays a second town last, in a game of its own: a start, one orbit at High and at
+  Ultra, six months. It is left out when under 8 minutes remain. `Benchmark.cmd` does not use it yet.
 
 ## In the zip
 

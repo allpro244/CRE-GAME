@@ -5,8 +5,8 @@
 // (metres from `origin`, x east, y north). No three.js: the old map is not needed to build them.
 import { familyFor } from "@/design/facades";
 import type { BuildingVolume } from "@/map/volume";
-import { SIGNATURE_SLOTS, SIGNATURE_MIN_H, formInEra, formFits, type SignatureKey } from "./signature/signature";
-import { signaturePlan, hash01, keyOf } from "./signature/plan";
+import { SIGNATURE_SLOTS, SIGNATURE_MIN_H, RETIRED_FORMS, formInEra, formFits, type SignatureKey } from "./signature/signature";
+import { signaturePlan, drawnPlan, hash01, keyOf } from "./signature/plan";
 
 type P2 = [number, number];
 export interface LandmarkPart {
@@ -59,7 +59,7 @@ export function landmarks(volumes: BuildingVolume[], origin: P2, seed0: number):
     if (!key) return;
     claims.add(key);
     // Reserve the old draw, but let Godot render the property's normal volumes.
-    if (key === "halo") return;
+    if (key === "halo" || RETIRED_FORMS[key]) return;
     plan.set(b, { key, base: v });
   });
   // each landmark's parts (RealCity godotLandmarks), in the payload's frame
@@ -97,7 +97,7 @@ export function signatureParts(bbl: string, footprint: P2[], hM: number, cls: st
   if (!key || key === "halo" || footprint.length < 3 || !(hM > 0)) return null;
   const k = keyOf(bbl);
   const fam0 = design.facade ? design.facade.split("#")[0] : familyFor(cls, year > 1800 ? year : 2000, hM, hash01(k ^ 0x3c1f, seed), 4, 0.5);
-  const p = signaturePlan(footprint, hM, fam0, k, key, { seed, variant: design.facade, stack: design.stack });
+  const p = drawnPlan(footprint, hM, fam0, k, key, { seed, variant: design.facade, stack: design.stack });
   if (!p) return null;
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const flat = (r: P2[]) => r.flatMap(([x, y]) => [r2(x), r2(y)]);

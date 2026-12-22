@@ -3,7 +3,6 @@
 //   pnpm run audit                    the whole battery, writes ECONOMY_AUDIT.md
 //   pnpm run audit --only=3,8,13      a subset, by experiment number
 //   SEEDS=5 pnpm run audit            more seeds
-//   AUDIT_JOBS=6 pnpm run audit       parallelism across worker processes
 //
 // The brief this answers: prove the simulation is intertwined, or show exactly
 // where it is not. Every experiment is a CONTROL and a TREATMENT on the same

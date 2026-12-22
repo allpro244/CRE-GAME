@@ -5,7 +5,7 @@
 # Always Great City / Metropolis, map seed 20261216, economy seed 777: other settings do not compare.
 param(
   [string]$Exe = "",
-  [string]$Parts = "months,graphics,clicks"   # developers: only some of them
+  [string]$Parts = "graphics,months,clicks"   # developers: only some of them
 )
 $ErrorActionPreference = "Stop"
 # numbers written with a dot, whatever the PC's language (the samples are a CSV)
@@ -15,9 +15,9 @@ $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
 $home0 = Split-Path $Exe
 
 $titles = @{ start = "opening the city"; months = "three years of months"; graphics = "graphics, Low to Ultra"; clicks = "click delay" }
-$order = @("start", "months", "graphics", "clicks")
-# minutes before a part counts as hung; the page stops itself a little earlier (bench.ts ONE). 28.5 in all.
-$limits = @{ start = 5; months = 8.5; graphics = 8; clicks = 7 }
+$order = @("start", "graphics", "months", "clicks")
+# minutes before a part counts as hung; the page stops itself a little earlier (bench.ts ONE). 28.5 for all of them.
+$limits = @{ start = 5; graphics = 14.5; months = 8.5; clicks = 7 }
 $deadline = (Get-Date).AddMinutes(28.5)
 $results = [ordered]@{}    # part -> "ok", or why not
 $retried = [ordered]@{}    # part -> why its first try failed, when the second was ok
@@ -145,7 +145,7 @@ function Run-Game([string]$name, [string[]]$parts) {
   "unix_ms,game_ws_mb,game_private_mb,game_cpu_pct,webview_ws_mb,webview_private_mb,webview_cpu_pct,webview_procs,gpu_util_pct,gpu_mem_mb,gpu_clock_mhz,gpu_power_w,sys_cpu_pct,part" | Set-Content -LiteralPath $samples
   "id,down_ms,up_ms,status" | Set-Content -LiteralPath $csv
   $launched = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $gameArgs = @("--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-size=giant", "--pcbench-dev=metropolis",
+  $gameArgs = @("--gpu-profile", "--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-size=giant", "--pcbench-dev=metropolis",
     "--pcbench-seed=20261216", "--pcbench-runseed=777", "--pcbench-years=0", "--pcbench-launched=$launched", "--pcbench-out=`"$json`"")
   $p = Start-Process -FilePath $Exe -WorkingDirectory $home0 -ArgumentList $gameArgs -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
   $null = $p.Handle   # (kept, so its exit code can be read)
@@ -240,6 +240,12 @@ function Run-Game([string]$name, [string[]]$parts) {
       try { $null = $p.WaitForExit(10000) } catch { }
     }
   }
+  # A game that closed by itself can leave its web view behind, holding the log open and in the way of the next game
+  $end = (Get-Date).AddSeconds(5)
+  foreach ($id in $wvIds) {
+    do { $x = Get-Process -Id $id -ErrorAction SilentlyContinue; if (-not $x -or $x.Name -ne "msedgewebview2") { break }; Start-Sleep -Milliseconds 200 } while ((Get-Date) -lt $end)
+    if ($x -and $x.Name -eq "msedgewebview2") { Note "closing a web view process the game left ($id)"; Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+  }
   # (it may have ended between two looks)
   if (Test-Path -LiteralPath "$json.part") { try { $at = (Get-Content -LiteralPath "$json.part" -Raw).Trim() } catch { } }
   foreach ($x in "part", "part.tmp", "click", "click.tmp", "tmp") { Remove-Item -LiteralPath "$json.$x" -Force -ErrorAction SilentlyContinue }
@@ -327,22 +333,39 @@ try {
   $bad = @($results.Keys | Where-Object { $results[$_] -ne "ok" })
   try { [ordered]@{ parts = $results; first_try_failed = $retried; runs = $runs } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $dir "launcher.json") -Encoding UTF8 } catch { }
   foreach ($k in $bad) { Say "  Not complete: $(if ($titles[$k]) { $titles[$k] } else { $k }): $($results[$k])" "Yellow" }
+  # File by file, and read even while something still writes to it: one that will not open never costs the others. The zip
+  # has its name only once it is whole. What should be in it and is not is said here, in launcher.log and in the window.
   $zip = "$dir.zip"; $made = $false
-  foreach ($try in 1..4) {
-    try {
-      $from = $dir
-      # (a file something still holds open: from a copy of what can be read)
-      if ($try -ge 3) { $from = "$dir-copy"; Copy-Item -LiteralPath $dir -Destination $from -Recurse -Force -ErrorAction SilentlyContinue }
-      if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-      Add-Type -AssemblyName System.IO.Compression.FileSystem
-      [IO.Compression.ZipFile]::CreateFromDirectory($from, $zip)
-      $made = $true; break
-    } catch { Note "zip: $_"; Start-Sleep -Seconds 2 }
+  $lost = New-Object System.Collections.ArrayList
+  function Pack($to, $file) {
+    foreach ($try in 1..5) {
+      $in = $null; $out = $null
+      try {
+        $in = New-Object IO.FileStream($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        $out = $to.CreateEntry($file.Name).Open()
+        $in.CopyTo($out)
+        return
+      } catch { $err = "$_"; if ($out) { break }; Start-Sleep -Milliseconds 500 } finally { if ($out) { $out.Dispose() }; if ($in) { $in.Dispose() } }
+    }
+    $null = $lost.Add("$($file.Name) could not be read: $err")
   }
-  Remove-Item -LiteralPath "$dir-copy" -Recurse -Force -ErrorAction SilentlyContinue
+  try {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $box = [IO.Compression.ZipFile]::Open("$zip.part", [IO.Compression.ZipArchiveMode]::Create)
+    try {
+      foreach ($f in Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -ne "launcher.log" }) { Pack $box $f }
+      $promised = @("pc.json", "launcher.json") + @($runs | ForEach-Object { $n = $_.name; ".json", ".log", ".samples.csv", ".clicks.csv" | ForEach-Object { "$n$_" } })
+      foreach ($n in $promised) { if (-not (Test-Path -LiteralPath (Join-Path $dir $n))) { $null = $lost.Add("$n was never written") } }
+      foreach ($r in $runs) { if (@(Get-Content -LiteralPath (Join-Path $dir "$($r.name).samples.csv") -ErrorAction SilentlyContinue).Count -lt 2) { $null = $lost.Add("$($r.name).samples.csv has no readings") } }
+      foreach ($x in $lost) { Say "  Missing from the zip: $x" "Yellow" }
+      Pack $box (Get-Item -LiteralPath (Join-Path $dir "launcher.log"))
+    } finally { $box.Dispose() }
+    Move-Item -LiteralPath "$zip.part" -Destination $zip -Force
+    $made = $true
+  } catch { Note "zip: $_"; Remove-Item -LiteralPath "$zip.part" -Force -ErrorAction SilentlyContinue }
   Write-Host ""
   if ($made) { Write-Host "DONE. Send this file back: $zip" -ForegroundColor Green }
   else { Write-Host "DONE, but Windows would not make the zip. Send this folder back: $dir" -ForegroundColor Yellow }
 }
-if ($bad.Count) { exit 1 }
+if ($bad.Count -or $lost.Count) { exit 1 }
 exit 0

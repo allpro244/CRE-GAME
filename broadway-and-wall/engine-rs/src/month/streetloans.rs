@@ -442,10 +442,11 @@ fn usd_k(n: f64) -> String { format!("${}k", to_locale_string(round(n / 1000.0))
 fn put(s: &mut GameState, x: &StreetLoan) { s.streetLoans.as_mut().unwrap().set(&x.bbl, x.clone()); }
 
 /// lenders.ts reoAsk: what a desk lists a building it took back at, its mark to the thousand.
-/// (To the nearest thousand; a sliver worth less than that is asked at its value, never listed at nothing.)
+/// (To the nearest thousand; a sliver worth less than that is asked at its value, in whole dollars and never at
+/// nothing: a mark under fifty cents rounded to a listing at $0.)
 pub fn reo_ask(mark: f64) -> f64 {
     let ask = max(0.0, round(mark / 1000.0) * 1000.0);
-    if ask > 0.0 || mark.is_nan() { ask } else { max(0.0, round(mark)) }
+    if ask > 0.0 || mark.is_nan() { ask } else { max(1.0, round(mark)) }
 }
 
 /// streetLoans.ts foreclose: the desk takes the building and sells it; what it will not fetch is its charge-off.

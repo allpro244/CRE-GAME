@@ -44,7 +44,12 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     if !funded && !(deal.short && fits(s, deal.g0)) { return None; }
     if !streetread::box_builds(s, &s.rivals[i], use_) { return None; }
     if !funded { *held = true; return None; }
-    investors::form_jv(s, i, bbl, 0.0, &deal);
+    // the land is the firm's own part of the partnership, unless partners bought it with the firm (their share is then on
+    // the deed already); what the partners have left to pay is shared over the equity still to come
+    investors::form_jv(s, i, bbl, round(land), &deal);
+    if let Some(jv) = s.rivals[i].jvs.as_mut().and_then(|m| m.get_mut(bbl)) {
+        if let (Some(c), true) = (jv.committed, equity_left > 0.0) { jv.g = Some(JsNum(max(0.0, min(1.0, 1.0 - (c.0 - jv.lp.0) / equity_left)))); }
+    }
     let ji = s.cityJobs.as_ref().and_then(|js| js.iter().position(|j| j.bbl == bbl));
     if let Some(ji) = ji {
         let (id, month) = (s.rivals[i].id.clone(), s.month);

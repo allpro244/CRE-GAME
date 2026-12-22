@@ -12,9 +12,10 @@ use super::{breakplans as bp, cityjobs, firmops, firmplans, investors, rivaldebt
 
 /// The month a plan's land contract has run out: closed on or walked from by the end of it.
 pub fn closes_m(pl: &GameStateCityPlansItem) -> f64 { pl.decidedM.0 + T::CLOSE_WINDOW_M }
-/// Whether the plan's own firm holds the site.
+/// Whether the plan's own firm holds the site by this contract: paid in full (`deeded`), and not bought some other way
+/// (at its lender's sale, say), which leaves the deposit to come home and the scheme to start over.
 pub fn has_deed(s: &GameState, pl: &GameStateCityPlansItem) -> bool {
-    crate::state::firm_of(&s.rivals, &pl.bbl).is_some_and(|i| pl.firmId.as_deref() == Some(s.rivals[i].id.as_str()))
+    pl.contract.as_ref().is_some_and(|c| c.holder.is_none() && c.deposit.0 == c.price.0) && crate::state::firm_of(&s.rivals, &pl.bbl).is_some_and(|i| pl.firmId.as_deref() == Some(s.rivals[i].id.as_str()))
 }
 /// The site in the firm's name: its price paid in full, nobody left to pay, the neighbours part of the lot.
 fn deeded(pl: &GameStateCityPlansItem, price: f64) -> GameStateCityPlansItem {

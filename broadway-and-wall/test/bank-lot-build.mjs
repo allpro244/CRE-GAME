@@ -46,6 +46,24 @@ for (let m = 0; m < 130; m++) {
     if (p.contract?.holder && p.contract.deposit > 0) { contracts++; if (!owned && firm(a).cash < cash + p.contract.deposit - 1) kept++; }
   }
 }
+// a site its firm has agreed to sell to you: the ground is not broken under your contract, and the scheme waits for it
+{
+  const firmOf = (b) => s.rivals.find((r) => r.bbls.includes(b));
+  const site = (s.cityPlans ?? []).filter((p) => p.contract && p.contract.deposit === p.contract.price && firmOf(p.bbl)?.id === p.firmId && !s.listings.some((l) => l.bbl === p.bbl));
+  let broke = 0, dropped = 0;
+  for (const p of site) {
+    s.cityPlans = [{ ...p, breakM: s.month }]; s.cityJobs = [];
+    s.talks = { [p.bbl]: { bbl: p.bbl, openedM: s.month, sellerName: "", sellerKind: "private", yourPrice: 1, theirPrice: 1, round: 1, maxRounds: 3, note: "", agreed: true, agreedPrice: 1, deposit: 1, offMarket: true, closeByM: s.month + 3 } };
+    E.touched(s); E.checkpoint(s);
+    const r = E.rs.state_step_held("breakCommittedPlans");
+    assert.ok(!String(r).startsWith("error"), r);
+    const a = JSON.parse(E.heldText(), reviver);
+    if ((a.cityJobs ?? []).length) broke++;
+    if (!(a.cityPlans ?? []).length) dropped++;
+  }
+  assert.ok(site.length, "a firm holds a site it means to build on");
+  check(!broke && !dropped, `no firm builds on a site it has agreed to sell you (${broke} of ${site.length} do, ${dropped} forget their plan)`);
+}
 assert.ok(due >= 10 && contracts >= 5 && bought >= 2, `closings on a lender's lot (${due}, ${contracts} under contract, ${bought} go ahead)`);
 check(!twice, `no lot is both sold and for sale (${twice} of ${due})`);
 check(!free, `a firm that takes the lot pays for it (${free} of ${bought} pay nothing)`);

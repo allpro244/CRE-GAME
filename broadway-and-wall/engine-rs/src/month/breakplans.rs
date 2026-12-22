@@ -7,7 +7,6 @@ use crate::jsnum::{fixed, max, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::tables as T;
-use super::firmreview as fr;
 
 fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<ParcelRecord> {
     let mut snap = super::lots::TownSnap::new(s, p);
@@ -79,7 +78,7 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     let Some(claimed) = claimed else {
         if let Some(js) = s.cityJobs.as_mut() { js.retain(|j| !(j.bbl == bbl && j.startM.0 == start_m)); }
         super::devmonth::cancel_supply_project(s, bbl);
-        if held { super::ownsites::pool_held(s); fr::note_opening(s, bbl, plan.basis_total, plan.ltc, Some(plan.land_basis)); }
+        if held { super::ownsites::pool_held(s); }
         return false;
     };
     let share = prog.get(lead).map_or(1.0, |v| v.0);
@@ -152,9 +151,13 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let Some(fi) = firm else { outcome(s, &pl, false); continue };
         if month < super::landclose::closes_m(&pl) { keep.push(pl); continue; }
         // a site its firm has sold since, or is selling, takes the scheme with it
-        let selling = s.listings.iter().any(|l| l.bbl == pl.bbl) || s.cityJobs.iter().flatten().any(|j| j.bbl == pl.bbl);
+        let selling = s.listings.iter().any(|l| l.bbl == pl.bbl) || s.portfolios.iter().flatten().any(|pf| pf.bbls.contains(&pl.bbl)) || s.cityJobs.iter().flatten().any(|j| j.bbl == pl.bbl);
         if !super::landclose::has_deed(s, &pl) || selling { outcome(s, &pl, false); continue; }
-        if month < pl.breakM.0 { keep.push(pl); continue; }
+        // (nor does a firm build on a site it has agreed to sell, or is talking to another firm about: it waits for the answer)
+        let in_deal = s.talks.as_ref().and_then(|t| t.get(&pl.bbl)).is_some_and(|t| t.agreed == Some(true))
+            || s.negs.iter().flat_map(|m| &m.0).any(|(_, n)| n.bbl == pl.bbl && (n.state == NegotiationState::Psa
+                || n.state == NegotiationState::Open && n.buyer.get("k").and_then(|k| k.as_str()) == Some("firm")));
+        if month < pl.breakM.0 || in_deal { keep.push(pl); continue; }
         let price = pl.contract.as_ref().map(|c| c.price.0);
         let Some(SiteRead { rec, standing, u: _, build, hold, land }) = site_read(s, p, &mk, &pl, fi, None, price) else { outcome(s, &pl, false); continue };
         // the ground stands at what the firm paid for it

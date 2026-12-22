@@ -864,7 +864,7 @@ Checks: the core library's tests, `check-leases`, pictures of all twenty-two des
 
 **The rule** (`mason.gd`, "no two alike"; `mason/README.md` says how it works). What a competitor builds, where and how high stays its own business. Godot settles what a building of 12 floors and more looks like, once, as it is begun:
 
-- a signature tower stands at most once in a town, the town's own and the player's included;
+- nobody but the player ever gets a signature tower whose kind already stands, the town's own and the player's counted;
 - any other design takes the one of its nine looks (three shapes, three finishes) whose nearest twin stands farthest away, and a design with no twin in sight goes before one that has one (in sight: 25 m for each floor);
 - a standing building never changes, and a loaded game shows the towers it was saved with (`user://looks/`, by campaign; the save knows nothing of looks).
 

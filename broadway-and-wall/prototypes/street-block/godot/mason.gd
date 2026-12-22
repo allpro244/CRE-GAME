@@ -179,8 +179,8 @@ func _row(cls: String, year: int, floors: int, bbl: String, ring: PackedVector2A
 # ---------------------------------------------------------------------------------------------------- no two alike
 # A skyline is known by its tall buildings, so no two look the same while another look is free. The town's own are told
 # apart as it is planned. Those that go up in a game get their looks as they are begun: a signature tower only while none of
-# its kind stands in the town, any other design in the shape and colours whose nearest twin is the farthest away. What a
-# competitor builds, where and how high is its own business: this settles only what it looks like. The save knows nothing
+# its kind stands in the town, any other design in the shape and colours whose nearest twin is the farthest away. What the
+# player picked stands as picked. What a competitor builds, where and how high is its own business: this settles only what it looks like. The save knows nothing
 # of looks, so each campaign's are kept on this computer (BOOKS), and a loaded game shows the towers it was saved with.
 const TALL := 12              # floors
 const SEEN := 25.0            # metres for each floor: how far off a building is told from another
@@ -267,11 +267,15 @@ func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVe
 	if not had.is_empty() and _takes(had[1], bbl, ring, floors, site) and (not TOWERS.has(had[1]) or _free(had[1], bbl)):
 		return {"key": had[1], "shape": int(had[2]), "finish": int(had[3])}
 	var at: Vector2 = world._centroid(ring)
-	var key := _signature(bbl, ring, floors, year, site)
-	if key == "":
-		key = _clearest(_of_now(str(it.cls), year, floors, bbl, ring, site), bbl, at, floors)
-		if key == "": key = pick(str(it.cls), year, floors, fam, bbl)
-		if not _takes(key, bbl, ring, floors, site): return {"key": ""}
+	# (a style the player once picked that the designs took over goes to the one named for it)
+	var said: bool = it.get("design") is Dictionary and str(it.design.get("facade", "")) != ""
+	var key := pick(str(it.cls), year, floors, fam, bbl) if said else ""
+	if not _takes(key, bbl, ring, floors, site):
+		key = _signature(bbl, ring, floors, year, site)
+		if key == "":
+			key = _clearest(_of_now(str(it.cls), year, floors, bbl, ring, site), bbl, at, floors)
+			if key == "": key = pick(str(it.cls), year, floors, fam, bbl)
+			if not _takes(key, bbl, ring, floors, site): return {"key": ""}
 	return _told_apart(key, bbl, at, floors).merged({"key": key})
 
 

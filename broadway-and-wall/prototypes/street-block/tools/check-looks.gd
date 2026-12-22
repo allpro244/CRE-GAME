@@ -1,6 +1,6 @@
 # NO TWO TALL BUILDINGS ALIKE (mason.gd hand_out). Plays a town's list of new buildings month by month and says what each
 # looks like: a standing building never changes its look, no signature tower stands twice, twins of the other designs stand
-# far apart, and a loaded game shows what was saved.
+# far apart, a loaded game shows what was saved, and a building saved with a style of the past has the design named for it.
 #   godot --headless --path godot --script <this> -- PAYLOAD.json [LISTS.json]
 # LISTS: {rows: [{m, jobs: [[bbl, use, floors, startM, deliverM, mix]], built: [[bbl, class, floors, yearBuilt, mix]]}]}, the
 # buildings of 12 floors and more of a real game. Without it a tower begins every month on one of the larger lots.
@@ -57,8 +57,30 @@ func run() -> void:
 	print("on another computer:")
 	_tell(mason.looks)
 	for c in [CAMPAIGN, "another", "another computer"]: DirAccess.remove_absolute("%s/%s.json" % [mason.BOOKS, c.validate_filename()])
+	_saved_styles()
 	print("PASS" if bad == 0 else "%d FAULTS" % bad)
 	quit(mini(bad, 1))
+
+# a tall building saved with a wall style the designs took over goes to the design named for that style
+func _saved_styles() -> void:
+	var mason: Node3D = world.mason
+	var lots := _large()
+	var items := []
+	for style in mason.FAC.RETIRED:
+		for cls in ["office", "multifamily"]:
+			items.append({"bbl": lots[items.size() % lots.size()], "cls": cls, "h": 24 * FLOOR, "floors": 24, "year": 2004, "design": {"facade": style}})
+	var named := 0
+	for it in items:
+		_lay([it])
+		mason.hand_out("saved styles")
+		var key: String = mason.pick(it.cls, it.year, it.floors, it.design.facade, it.bbl)
+		if not mason._takes(key, it.bbl, world._footing(it, world.lot_ring[it.bbl]), it.floors, PackedVector2Array()): continue
+		named += 1
+		if mason.looks[it.bbl].key != key: fail("%s %s saved as %s is %s, not %s" % [it.cls, it.bbl, it.design.facade, mason.looks[it.bbl].key, key])
+	DirAccess.remove_absolute("%s/saved styles.json" % mason.BOOKS)
+	print("%d of %d buildings saved with a style of the past have the design named for it" % [named, items.size()])
+
+func _large() -> Array: return world.lot_ring.keys().filter(func(b): return world._area(world.lot_ring[b]) > 700.0)
 
 func _lay(items: Array) -> void:
 	world.dyn = {}
@@ -108,7 +130,7 @@ static func _rows(rows: Array) -> Array:
 	return out
 
 func _made_up() -> Array:
-	var lots: Array = world.lot_ring.keys().filter(func(b): return world._area(world.lot_ring[b]) > 700.0)
+	var lots := _large()
 	lots.sort_custom(func(x, y): return world._h(x + "t") < world._h(y + "t"))
 	var out := []
 	var items := []

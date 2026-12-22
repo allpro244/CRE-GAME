@@ -57,11 +57,13 @@ degrees (`fit::seat`). Two things make the rest of the lot good:
 A skyline is known by its tall buildings, so from 12 floors up no two look the same while another look is free
 (`mason.gd`, "no two alike"). It settles looks only: what a competitor builds, where and how high is the engine's business.
 
-* A signature tower stands at most once in a town, the town's own and the player's included.
+* Nobody but the player ever gets a signature tower whose kind already stands, the town's own and the player's counted.
+  What the player picks stands as picked.
 * Every other design comes in nine looks (three shapes, three finishes). A tower takes the look whose nearest twin is the
   farthest away, and a design with no twin in sight goes before one that has one. In sight is 25 m for each floor.
 * The towers of our own time draw from `OF_NOW`: every design that suits a tall building of their use, those the fewest
   around them have first. A new tall design belongs on that list.
+* A building saved with a style the designs took over has the design named for that style (`pick`).
 * A look is given once. The save knows nothing of it, so Godot keeps each campaign's looks in `user://looks/`.
 
 `godot --headless --path godot --script $PWD/tools/check-looks.gd -- PAYLOAD.json [LISTS.json]` plays the building of a whole

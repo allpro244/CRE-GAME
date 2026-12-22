@@ -4,8 +4,8 @@ export type * from "@/shared/types/engine/portfolio";
 import type * as T from "@/shared/types/engine/portfolio";
 import { via } from "../runtime";
 
-export const acceptPortfolioBid: typeof T.acceptPortfolioBid = via("acceptPortfolioBid", {"ret":"act","args":["state","parcels"]});
-export const counterPortfolio: typeof T.counterPortfolio = via("counterPortfolio", {"ret":"act","args":["state","json"]});
+export const acceptPortfolioBid: typeof T.acceptPortfolioBid = via("acceptPortfolioBid", {"ret":"act","args":["state","parcels","json"]});
+export const counterPortfolio: typeof T.counterPortfolio = via("counterPortfolio", {"ret":"act","args":["state","json","json"]});
 export const delistPortfolio: typeof T.delistPortfolio = via("delistPortfolio", {"ret":"state","args":["state"]});
 export const listPortfolio: typeof T.listPortfolio = via("listPortfolio", {"ret":"act","args":["state","parcels","json","json"]});
 export const onFundBook: typeof T.onFundBook = via("onFundBook", {"ret":"read","args":["state","bbl"],"none":false});

@@ -107,17 +107,30 @@ function parsePrice(t: string): number {
 /** A price typed or stepped: minus, the figure, plus. Never dragged. */
 function PriceInput({ value, onChange, min, max, step, label }: { value: number; onChange: (n: number) => void; min: number; max: number; step: number; label: string }) {
   const [text, setText] = useState<string | null>(null);
+  // a typed price past either end is pulled back to it, so say so
+  const [moved, setMoved] = useState<string | null>(null);
   const clamp = (n: number) => Math.max(min, Math.min(max, Math.round(n / step) * step));
-  const commit = () => { if (text !== null) { const n = parsePrice(text); if (Number.isFinite(n)) onChange(Math.max(min, Math.min(max, n))); setText(null); } };
+  const commit = () => {
+    if (text === null) return;
+    const n = parsePrice(text);
+    if (Number.isFinite(n)) {
+      setMoved(n < min ? `Lowest price here: ${usd(min)}` : n > max ? `Highest price here: ${usd(max)}` : null);
+      onChange(Math.max(min, Math.min(max, n)));
+    }
+    setText(null);
+  };
   return (
+    <>
     <div className="pf-pin-in">
-      <button type="button" className="btn btn-sm" aria-label={`${label}: lower`} disabled={value <= min} onClick={() => onChange(clamp(value - step))}>−</button>
+      <button type="button" className="btn btn-sm" aria-label={`${label}: lower`} disabled={value <= min} onClick={() => { setMoved(null); onChange(clamp(value - step)); }}>−</button>
       <input type="text" inputMode="decimal" aria-label={label} value={text ?? `$${value.toLocaleString("en-US")}`}
-        onFocus={(e) => { setText(String(value)); requestAnimationFrame(() => e.target.select()); }}
+        onFocus={(e) => { setMoved(null); setText(String(value)); requestAnimationFrame(() => e.target.select()); }}
         onChange={(e) => setText(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setText(null); }} />
-      <button type="button" className="btn btn-sm" aria-label={`${label}: higher`} disabled={value >= max} onClick={() => onChange(clamp(value + step))}>+</button>
+      <button type="button" className="btn btn-sm" aria-label={`${label}: higher`} disabled={value >= max} onClick={() => { setMoved(null); onChange(clamp(value + step)); }}>+</button>
     </div>
+    {moved && <div className="pf-lever-text pf-warn" role="status">{moved}</div>}
+    </>
   );
 }
 

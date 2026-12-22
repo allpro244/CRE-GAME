@@ -26,24 +26,26 @@ fn news(s: &mut GameState, kind: NewsItemKind, bbl: Option<&str>, text: String) 
 }
 
 /// The town a firm's month reads: the parcel table, the land market struck once, the lots' snapshot.
-pub struct Town<'p> { pub p: &'p JsMap<ParcelRecord>, pub m: Option<crate::land::market::Market>, snap: RefCell<lots::TownSnap> }
+pub struct Town<'p> { pub p: &'p JsMap<ParcelRecord>, pub m: Option<std::sync::Arc<crate::land::market::Market>>, snap: RefCell<lots::TownSnap> }
 impl<'p> Town<'p> {
     pub fn new(s: &GameState, p: &'p JsMap<ParcelRecord>) -> Town<'p> {
-        Town { p, m: super::land::market_of(&s.econ), snap: RefCell::new(lots::TownSnap::new(s, p)) }
+        Town { p, m: super::land::market_kept(&s.econ), snap: RefCell::new(lots::TownSnap::new(s, p)) }
     }
     /// A town on a market already made of the state's econ (`market_of`): a pass that makes one market and writes no
     /// econ (deskcalls.rs desk_calls) reads its towns on it rather than making the same market again for each.
-    pub fn with_market(s: &GameState, p: &'p JsMap<ParcelRecord>, m: Option<crate::land::market::Market>) -> Town<'p> {
+    pub fn with_market(s: &GameState, p: &'p JsMap<ParcelRecord>, m: Option<std::sync::Arc<crate::land::market::Market>>) -> Town<'p> {
         Town { p, m, snap: RefCell::new(lots::TownSnap::new(s, p)) }
     }
     /// A read on the state as it stands: the land price, the lots resolved, a lot's schemes.
     pub fn read<'s, R>(&'s self, s: &GameState, f: impl FnOnce(&value::LandPx, super::room::Recs, &dyn Fn(&ParcelRecord) -> Option<Lot<'s>>) -> R) -> R {
-        let lp = value::LandPx::new(&s.econ, self.m.as_ref());
-        let recs = |b: &str| lots::resolve_rec(self.p, s, &mut self.snap.borrow_mut(), b);
-        let lot_for = |rec: &ParcelRecord| self.m.as_ref().and_then(|mk| firmplans::lot_of(s, rec, mk));
+        let lp = value::LandPx::new(&s.econ, self.m.as_deref());
+        let recs = |b: &str| self.rec(s, b);
+        let lot_for = |rec: &ParcelRecord| self.m.as_deref().and_then(|mk| firmplans::lot_of(s, rec, mk));
         f(&lp, &recs, &lot_for)
     }
-    pub fn rec(&self, s: &GameState, bbl: &str) -> Option<ParcelRecord> { lots::resolve_rec(self.p, s, &mut self.snap.borrow_mut(), bbl) }
+    pub fn rec(&self, s: &GameState, bbl: &str) -> Option<ParcelRecord> {
+        lots::resolve_rec_shared(self.p, s, &self.snap.borrow(), bbl).map(std::sync::Arc::unwrap_or_clone)
+    }
 }
 
 /// debt.ts streetRefiProceeds with its `binding` (the test that sized the best desk's loan).
@@ -96,7 +98,7 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
     let sell_rec = town.rec(s, bbl).unwrap_or_else(|| rec.clone());
     let (floor, vessel) = town.read(s, |lp, _, _| {
         let r = &s.rivals[i];
-        let (_, v) = appraise::conveyed_deed(s, lp, &sell_rec, true, Some(mark::asset_grade(r, &sell_rec)));
+        let v = appraise::conveyed_vessel(s, &sell_rec, true, Some(mark::asset_grade(r, &sell_rec)));
         // genRentRoll's copies of the street's tenants, placed on the stack (plates.ts assignTenantFloors)
         let mut roll = v.tenants.to_vec();
         if !roll.is_empty() { super::leasedesk::assign_tenant_floors(&sell_rec, &mut roll); }
@@ -153,6 +155,8 @@ pub fn list_short_sale(s: &mut GameState, town: &Town, i: usize, only: Option<&s
     let bbls: Vec<String> = match only { Some(b) => vec![b.to_string()], None => s.rivals[i].bbls.to_vec() };
     let pick = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[i];
+        // a room a deed, on one state: each bidder's line and ticket read once
+        let _rooms = super::room::room_memo_scope();
         let mut pick: Option<(String, ParcelRecord, f64, f64, f64)> = None;
         for bbl in &bbls {
             if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| &l.bbl == bbl) { continue; }
@@ -190,6 +194,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     // (bbl, rec, ratio) and the foreclosure candidate (bbl, rec, ratio, cov)
     let (worst, fore) = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[i];
+        let _rooms = super::room::room_memo_scope();
         let mut worst: Option<(String, ParcelRecord, f64)> = None;
         let mut fore: Option<(String, ParcelRecord, f64, f64)> = None;
         for bbl in &bbls {

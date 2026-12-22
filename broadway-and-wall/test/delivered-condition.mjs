@@ -28,7 +28,7 @@ let g = E.firstListings(E.newGame(12007, parcels, 120_000_000), parcels, bbls);
 // hostage to every change upstream of the tape.
 // The lot as it stands today, not the static record: a street builder may
 // have put a building on a parcel the opening map has as dirt.
-const lotsNow = () => g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) })).filter((x) => x.rec?.class === "land" && !(x.rec.bldgArea > 0) && x.rec.lotArea > 4000).sort((a, b) => b.rec.demandScore - a.rec.demandScore);
+const lotsNow = () => E.reading(g, () => g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))).filter((x) => x.rec?.class === "land" && !(x.rec.bldgArea > 0) && x.rec.lotArea > 4000).sort((a, b) => b.rec.demandScore - a.rec.demandScore);
 for (let m = 0; m < 12 || (m < 48 && lotsNow().length === 0); m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 const lots = lotsNow();
 check(lots.length > 0, `a lot on the tape (${lots.length})`);
@@ -87,7 +87,7 @@ check((g.holdings[l.bbl].condIdx ?? 0) >= 0.85, `a year on it still reads new ($
 
 // A CONVERSION KEEPS ITS BONES: the invariant must not fire on a reuse, and the
 // index it opens at is bounded by the old building's ceiling.
-const old = g.listings.map((x) => ({ x, rec: E.resolveRec(parcels, g, x.bbl) })).filter((y) => y.rec?.class === "office" && y.rec.bldgArea > 6000 && y.rec.yearBuilt > 0 && y.rec.yearBuilt < 1975).sort((a, b) => a.rec.yearBuilt - b.rec.yearBuilt)[0];
+const old = E.reading(g, () => g.listings.map((x) => ({ x, rec: E.resolveRec(parcels, g, x.bbl) }))).filter((y) => y.rec?.class === "office" && y.rec.bldgArea > 6000 && y.rec.yearBuilt > 0 && y.rec.yearBuilt < 1975).sort((a, b) => a.rec.yearBuilt - b.rec.yearBuilt)[0];
 if (old) {
   const ceiling = E.condCeiling(old.rec, g.month);
   check(ceiling < 0.9, `an old shell's ceiling is below new bones (${old.rec.yearBuilt}: ${ceiling.toFixed(2)})`);

@@ -320,6 +320,13 @@ pub fn conveyed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, distress: 
 
 /// leasing.ts conveyedDeed: the value and the vessel it was struck on (the roll, the grade, the index the deed carries).
 pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> (f64, HoldView<'a>) {
+    let mut v = conveyed_vessel(s, rec, distress, grade);
+    v.assessed = Some(value::asset_value(lp, rec, &s.econ, v.condition, None));
+    (holding_value(lp, rec, &s.econ, &v, Some(s.month.0)), v)
+}
+/// conveyedDeed's vessel with no value struck on it, for a reader of the paper alone (`assessed` is left out: the roll,
+/// the occupancy and the flats' rent do not read it).
+pub fn conveyed_vessel<'a>(s: &'a GameState, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> HoldView<'a> {
     let e = &s.econ;
     let month = s.month.0;
     let base = grade.unwrap_or_else(|| cond_grade(stamps::street_cond_idx_at(s, rec)));
@@ -328,12 +335,12 @@ pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, dist
     const NONE: &[Tenant] = &[];
     let mut v = HoldView {
         tenants: NONE, condition: cond, cond_idx: Some(idx), occ: None, res_rent_psf: None, service: None, stance: None, stance_by: None,
-        landmarked: false, assessed: Some(value::asset_value(lp, rec, e, cond, None)), cost_basis: 0.0, tax_abate: None, systems_done: false,
+        landmarked: false, assessed: None, cost_basis: 0.0, tax_abate: None, systems_done: false,
         ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: None, parts: None, res_free: None,
     };
     if rec.class != AssetClass::Land && truthy(rec.bldgArea.0) {
         // buildRentRoll
-        if lots::mix_of(rec).iter().any(|(k, sh)| k == "multifamily" && *sh > 0.0) {
+        if lots::share_of(rec, "multifamily") > 0.0 {
             let flats = e.flatRolls.as_ref().is_some_and(|f| f.get(&rec.bbl).is_some());
             let occ_mkt = rent::use_occupancy(rec, e, "multifamily", false);
             v.occ = Some(if flats { occ_mkt } else {
@@ -350,7 +357,7 @@ pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, dist
             if let Some(st) = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl)) { v.tenants = &st.t; }
         }
     }
-    (holding_value(lp, rec, e, &v, Some(month)), v)
+    v
 }
 
 /// leasing.ts ownerDisclosure on a vessel already struck (conveyedDeed's): None for dirt.

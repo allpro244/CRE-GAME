@@ -129,7 +129,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let listed = s.listings.iter().any(|l| l.bbl == bbl);
     let q_own = match owner_of(s, bbl) { Some(i) if s.rivals[i].id == r.id => Some(mark::deed_cond_idx(s, r, rec)), _ => None };
     // leasing.ts ownerDisclosure: the deed as it conveys at the owner's grade, at its own index where it owns it
-    let vessel = if listed || !built(rec) { None } else { Some(appraise::conveyed_deed(s, lp, rec, false, grade).1) };
+    let vessel = if listed || !built(rec) { None } else { Some(appraise::conveyed_vessel(s, rec, false, grade)) };
     let own = || vessel.as_ref().and_then(|v| appraise::owner_disclosure(rec, v, q_own));
     let view0 = dealview::deal_view_own(s, lp, rec, bbl, max(1.0, mark_v), grade, q_own, false, false, own(), true, false);
     let read = match &view0 { Some(v0) => max(lp.value(rec), firmplans::own_read(s, r, rec, Some(v0))), None => mark_v };
@@ -142,7 +142,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
         Some(v) => {
             let mut o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
             if let Some((end_m, exit_px)) = keeping { o.income = true; o.end_m = Some(end_m); o.exit_px = exit_px; }
-            firmplans::firm_limit(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
+            firmplans::limit_of(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
         }
         None => mark_v,
     };
@@ -173,7 +173,10 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
 /// rivals.ts voluntaryTerms: a willing seller's reserve, and its ask at its own read (never under the reserve).
 #[allow(clippy::too_many_arguments)]
 pub fn voluntary_terms(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, bov: f64, lot: Option<&Lot>) -> (f64, f64) {
-    let t = seller_terms(s, lp, recs, r, rec, bbl, bov, SaleWhy::Voluntary, Some(mark::asset_grade(r, rec)), lot);
+    voluntary_of(&seller_terms(s, lp, recs, r, rec, bbl, bov, SaleWhy::Voluntary, Some(mark::asset_grade(r, rec)), lot), bov)
+}
+/// voluntary_terms off the terms already struck at the firm's own grade.
+pub fn voluntary_of(t: &Terms, bov: f64) -> (f64, f64) {
     (t.reserve, round(max(t.reserve, if t.read > 0.0 { t.read } else { bov }) / 1000.0) * 1000.0)
 }
 

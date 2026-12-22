@@ -4,7 +4,9 @@
 //
 // A GATE on the reserve's promises:
 //   - delivery puts the reserve on the takeout as undrawn room, not in cash
-//   - a new commercial building opens on auto-lease
+//   - a new commercial building opens on auto-lease when the firm lets its
+//     new buildings so (its own switch, else another building on auto), and
+//     not otherwise
 //   - a signing's fit-out and commission come from the room first: the loan
 //     balance rises by exactly what the room fell, and the firm's cash moves
 //     only by what the room could not cover
@@ -24,6 +26,9 @@ const check = (ok, msg) => {
 };
 console.log("\nLEASE-UP RESERVE\n");
 
+const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+let w = E.firstListings(E.newGame(7919, parcels), parcels, bbls);
+
 // the height curve: monotone, no cliff
 {
   let prev = E.heightPremium(1), worst = 0, mono = true;
@@ -37,15 +42,13 @@ console.log("\nLEASE-UP RESERVE\n");
   check(worst < 0.03, `one more floor moves the premium at most ${(worst * 100).toFixed(1)}% (< 3%)`);
 }
 
-const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
-let w = E.firstListings(E.newGame(7919, parcels), parcels, bbls);
 for (let m = 0; m < 24; m++) w = E.advanceMonth(w, parcels, bbls, adjacency);
 let b = null;
-for (const x of bbls) {
+E.reading(w, () => { for (const x of bbls) {
   const rec = E.resolveRec(parcels, w, x);
   if (rec?.class !== "land" || w.holdings[x] || !(rec.lotArea >= 5000) || E.zoneUseBar(rec, "office", w.econ)) continue;
   if (!b || (rec.demandScore ?? 0) > (E.resolveRec(parcels, w, b).demandScore ?? 0)) b = x;
-}
+} });
 let g = structuredClone(w);
 const rec0 = E.resolveRec(parcels, g, b);
 g.holdings[b] = { bbl: b, costBasis: Math.round(E.landValue(rec0, g.econ)), tenants: [], boughtM: g.month, condition: "good", loan: null, cfHistory: [], stance: 0 };
@@ -54,14 +57,16 @@ const r = E.startDevelopment(g, parcels, b, "office", 6, E.MAX_COVERAGE.office ?
 if (r.err) throw new Error(r.err);
 g = r.s;
 const budget = g.developments[b].leaseUpReserve ?? 0;
-let cashBefore = 0;
-while (g.developments[b]) { cashBefore = g.cash; g = E.advanceMonth(g, parcels, bbls, adjacency); g.cash = Math.max(g.cash, 1e8); }
+let last = g;
+while (g.developments[b]) { last = g; g = E.advanceMonth(g, parcels, bbls, adjacency); g.cash = Math.max(g.cash, 1e8); }
 const h = g.holdings[b];
 check(budget > 0, `the plan carried a lease-up reserve (${(budget / 1e6).toFixed(2)}M)`);
 // the delivery month's own shortfall may already have drawn a little of it
 check((h.loan?.leaseUpRoom ?? 0) > 0.8 * budget && h.loan.leaseUpRoom <= budget + 1, `delivery left it on the takeout as undrawn room (${((h.loan?.leaseUpRoom ?? 0) / 1e6).toFixed(2)}M of ${(budget / 1e6).toFixed(2)}M)`);
 check(!g.news.slice(0, 20).some((n) => /is released/.test(n.text)), "and did not pay it out as cash");
-check(h.autoLease === true, "the delivered building opened on auto-lease");
+const joined = E.advanceMonth({ ...last, autoLeaseNew: true }, parcels, bbls, adjacency).holdings[b];
+check(joined.autoLease === true, "the delivered building opened on auto-lease, the firm's setting for new ones");
+check(g.autoLeaseNew === undefined && !h.autoLease, "with no setting and nothing else on auto it waits for the owner");
 
 // a signing draws the room: plant one letter, sign it by hand
 h.autoLease = false;

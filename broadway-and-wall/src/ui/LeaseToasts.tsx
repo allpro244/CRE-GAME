@@ -34,7 +34,7 @@ export default function LeaseToasts() {
     setTimeout(() => setCards((cs) => cs.filter((c) => !ids.has(c.id))), SHOW_MS);
   }, [game]);
   if (!cards.length) return null;
-  const term = (mo: number) => (mo % 12 === 0 ? `${mo / 12} yr` : `${mo} mo`);
+  const term = (mo: number) => (mo % 12 === 0 ? `${mo / 12} year${mo === 12 ? "" : "s"}` : `${mo} months`);
   return (
     <div className="lease-toasts" aria-live="polite">
       {cards.map((c) => (
@@ -45,10 +45,10 @@ export default function LeaseToasts() {
           <div className="lease-toast-where">{c.address}</div>
           <dl className="lease-toast-kv">
             <div><dt>Size</dt><dd>{c.sf.toLocaleString()} sf</dd></div>
-            <div><dt>Rate</dt><dd>${c.rentPsf.toFixed(2)}/sf</dd></div>
+            <div><dt>Rent</dt><dd>${c.rentPsf.toFixed(2)}/sf a year</dd></div>
             <div><dt>Term</dt><dd>{term(c.termM)}</dd></div>
-            <div><dt>Free rent</dt><dd>{c.freeM > 0 ? `${c.freeM} mo` : "none"}</dd></div>
-            <div><dt>TI</dt><dd>{c.tiPsf > 0 ? `$${Math.round(c.tiPsf)}/sf` : "none"}</dd></div>
+            <div><dt>Free rent</dt><dd>{c.freeM > 0 ? `${c.freeM} month${c.freeM === 1 ? "" : "s"}` : "none"}</dd></div>
+            <div title="What you pay to fit out the space"><dt>Fit-out</dt><dd>{c.tiPsf > 0 ? `$${Math.round(c.tiPsf)}/sf` : "none"}</dd></div>
           </dl>
         </button>
       ))}

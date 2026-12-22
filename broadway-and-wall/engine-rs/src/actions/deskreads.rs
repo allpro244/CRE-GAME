@@ -41,16 +41,16 @@ fn firm_book_stress(s: &GameState) -> Value {
     let out = |label: String, bad: bool, title: String| json!({ "label": label, "bad": bad, "title": title });
     let workouts = s.workouts.as_ref().map_or(0, |w| w.len());
     let ins = s.insolventMs.0;
-    if ins > 0.0 { return out("insolvent".into(), true, format!("Insolvency month {} of 6 — the city cycle is still {phase}; your book is not.", n2s(ins))); }
+    if ins > 0.0 { let m = crate::jsnum::min(6.0, ins); return out("no cash".into(), true, format!("Cash has been below zero for {} month{}. After 6, creditors take your buildings.", n2s(m), if m == 1.0 { "" } else { "s" })); }
     if workouts > 0 {
         let w = workouts as f64;
-        return out(if workouts == 1 { "workout".into() } else { format!("{} workouts", n2s(w)) }, true,
-            format!("{} deed{} in workout. City phase: {phase}.", n2s(w), if workouts == 1 { "" } else { "s" }));
+        return out(if workouts == 1 { "default".into() } else { format!("{} defaults", n2s(w)) }, true,
+            format!("{} loan{} in default. The city: {phase}.", n2s(w), if workouts == 1 { "" } else { "s" }));
     }
     let over = s.locOverMs.map_or(0.0, |v| v.0);
-    if over >= 3.0 { return out("over line".into(), true, format!("Credit line over-advanced {} months; default risk. City phase: {phase}.", n2s(over))); }
-    if over > 0.0 { return out("watch".into(), true, format!("Credit line over-advanced. Pay it down before it becomes a default. City phase: {phase}.")); }
-    if s.cash.0 < 0.0 { return out("short".into(), true, format!("Cash is negative — the insolvency clock starts if the line cannot cover it. City phase: {phase}.")); }
+    if over >= 3.0 { return out("over line".into(), true, format!("You have owed more on the line of credit than its limit for {} months. The bank now charges a penalty. The city: {phase}.", n2s(over))); }
+    if over > 0.0 { return out("watch".into(), true, format!("You owe more on the line of credit than its limit. Pay it down before the bank charges a penalty. The city: {phase}.")); }
+    if s.cash.0 < 0.0 { return out("short".into(), true, format!("Cash is below zero. If the line of credit cannot cover it for 6 months, creditors take your buildings. The city: {phase}.")); }
     // the sponsor's own debt service: a fund deed's is the vehicle's (vehicles.ts purseOf)
     let mut debt = 0.0;
     for (_, h) in s.holdings.0.iter() {
@@ -58,8 +58,8 @@ fn firm_book_stress(s: &GameState) -> Value {
         debt = debt + h.loan.val().map_or(0.0, |l| l.monthlyPmt.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |l| l.monthlyPmt.0);
     }
     let debt = debt + s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * (s.econ.indexRate.0 + 4.0)) / 100.0 / 12.0;
-    if debt > 0.0 && s.cash.0 < debt * 3.0 { return out("thin cash".into(), true, format!("Cash covers less than three months of debt service. City phase: {phase}.")); }
-    out("steady".into(), false, format!("All loans current. City cycle: {phase} (market, not your firm)."))
+    if debt > 0.0 && s.cash.0 < debt * 3.0 { return out("thin cash".into(), true, format!("Your cash covers less than three months of loan payments. The city: {phase}.")); }
+    out("steady".into(), false, format!("All your loans are up to date. The city: {phase}."))
 }
 
 /// The reads this module answers; None for a name it does not know.

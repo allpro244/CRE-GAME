@@ -56,10 +56,11 @@ pub fn construction_quotes(s: &GameState, mix: &crate::state::JsMap<JsNum>, cost
         let open = app >= 0.12 && ltc > 0.02;
         let held = mc.is_some() && ltc < uncapped - 0.005;
         let ltc_max = fixed(max(0.0, ltc), 3);
-        let why = if bank.is_some_and(|b| b.failedM.is_some()) { Some(format!("{} is in receivership.", d.0)) }
-            else if app < 0.12 { Some(format!("{} has stopped new lending (capital constrained).", d.0)) }
-            else if ltc_max <= 0.02 { Some(format!("{} is not lending on spec construction in this market.", d.0)) }
-            else if mc.is_some() && held { Some(format!("Over {}'s hold limit; max ${}M.", d.0, crate::fmt::to_fixed(mc.unwrap() / 1e6, 0))) }
+        let why = if bank.is_some_and(|b| b.failedM.is_some()) { Some(format!("{} has failed.", d.0)) }
+            else if app < 0.12 { Some(format!("{} has stopped new lending.", d.0)) }
+            // the bank's own limit first: a small bank's limit, not the market, is what a big job runs into
+            else if held && uncapped > 0.02 { Some(format!("{} lends {} at most.", d.0, super::demand::money(mc.unwrap()))) }
+            else if ltc_max <= 0.02 { Some(format!("{} is not lending on buildings with no tenants signed right now.", d.0)) }
             else { None };
         Quote { lender: d.0, rate_pct: rate, ltc_max, points: d.2, open, why }
     }).collect()

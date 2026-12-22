@@ -62,7 +62,7 @@ export function RentRollTab({ game, parcels, bbl, h }: { game: GameState; parcel
   const cols: Col<LeaseRow>[] = [
     { id: "name", label: "Tenant", get: (r) => r.t.name, cell: (r) => <BizLink t={r.t} /> },
     { id: "use", label: "Use", get: (r) => r.t.use ?? rec.class },
-    { id: "sector", label: "Sector", get: (r) => r.t.sector, hidden: true },
+    { id: "sector", label: "Industry", get: (r) => r.t.sector, hidden: true },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },
     { id: "vs", label: "vs mkt", get: (r) => (mkt > 0 ? r.t.rentPsf / mkt - 1 : null), fmt: "pct", tone: (r) => rollTone(mkt > 0 ? r.t.rentPsf / mkt - 1 : null) },
@@ -78,13 +78,13 @@ export function RentRollTab({ game, parcels, bbl, h }: { game: GameState; parcel
   return (
     <div className="nx-place">
       <StatStrip>
-        <Stat label="Occ"><Figure value={occ.lettableOcc} fmt="pct" drill="rent" args={args} /></Stat>
+        <Stat label="Let"><Figure value={occ.lettableOcc} fmt="pct" drill="rent" args={args} /></Stat>
         <Stat label="Leased sf"><Figure value={leased} fmt="n" drill="rent" args={args} /></Stat>
         <Stat label="Vacant sf"><Figure value={os.vacantSf} fmt="n" drill="noi" args={args} /></Stat>
-        <Stat label="In place"><Figure value={avg} fmt="psf" drill="rent" args={args} /></Stat>
+        <Stat label="Rent paid"><Figure value={avg} fmt="psf" drill="rent" args={args} /></Stat>
         <Stat label="Market"><Figure value={mkt} fmt="psf" drill="rent" args={args} /></Stat>
         <Stat label="WALT"><Figure value={h.tenants.length ? walt(h, game.month) : null} fmt="n" text={h.tenants.length ? walt(h, game.month).toFixed(1) + " y" : "—"} drill="rent" args={args} /></Stat>
-        <Stat label="Roll 12m"><Figure value={leased > 0 ? roll12 / leased : null} fmt="pct" drill="rent" args={args} /></Stat>
+        <Stat label="Ends in 12m"><Figure value={leased > 0 ? roll12 / leased : null} fmt="pct" drill="rent" args={args} /></Stat>
       </StatStrip>
       <LeasingPlan h={h} bbl={bbl} />
       {lois.length > 0 && (
@@ -144,20 +144,20 @@ export function LeasingPlan({ h, bbl }: { h: Holding; bbl: string }) {
     <div className="nx-box nx-lp">
       <div className="nx-box-head nx-sec">Leasing plan</div>
       <div className="nx-lp-row">
-        <span className="nx-lp-k">Asking</span>
-        <AskNudge label="Asking" stance={h.stance ?? 0} set={(v) => st.stance(bbl, v)} />
+        <span className="nx-lp-k">Asking rent</span>
+        <AskNudge label="Asking rent" stance={h.stance ?? 0} set={(v) => st.stance(bbl, v)} />
       </div>
       {seg("Letters", !!h.autoLease, [
-        { v: false, label: "I sign", tip: "Every letter of intent comes to you to sign, counter or decline" },
-        { v: true, label: "Auto-lease", tip: "The building answers its own letters by one rule inside your caps; a major lease still comes to you — same commission as signing yourself" },
+        { v: false, label: "I sign", tip: "Every letter from a tenant comes to you to sign, counter or decline" },
+        { v: true, label: "Auto-lease", tip: "Letters are answered for you, inside your limits. A big lease still comes to you. The commission is the same." },
       ], (v) => st.autoLease(bbl, v))}
       {seg("Broker", !!h.broker, [
-        { v: false, label: "In-house", tip: "Your own desk spreads the word over a few months; you pay only the tenant's broker: 4% on a new lease, 2% on a renewal" },
-        { v: true, label: "Listing exclusive", tip: "Every tenant rep hears of the space the month it lists; 6% of base rent over the term of a new lease, instead of the tenant's broker's 4%" },
+        { v: false, label: "In-house", tip: "Your own staff spread the word over a few months. You pay only the tenant's broker: 4% of the rent in a new lease, 2% on a renewal." },
+        { v: true, label: "Leasing exclusive", tip: "One broker markets the space, so more tenants see it at once. You pay 6% of the rent in a new lease when it signs, not 4%." },
       ], (v) => st.broker(bbl, v))}
       {seg("Letting", !!h.leasingHold, [
-        { v: false, label: "Open", tip: "Lease space as tenants come" },
-        { v: true, label: "Hold", tip: "Stop signing — the roll runs off (clearing it for a redevelopment)" },
+        { v: false, label: "Open", tip: "Sign leases as tenants come" },
+        { v: true, label: "Hold", tip: "No new leases or renewals: the building empties as leases end, ready to demolish or renovate" },
       ], (v) => st.holdLeasing(bbl, v))}
     </div>
   );
@@ -181,7 +181,7 @@ export function RefiTable({ game, parcels, bbl, max = 8 }: { game: GameState; pa
   if (!live.length) return <div className="nx-none">No quotes · value {usd(value)} · payoff {usd(payoff)}</div>;
   const shown = live.filter((q) => kind === "all" || (kind === "float") === !!q.floating);
   const cols: Col<RefiQuote>[] = [
-    { id: "lender", label: "Desk", get: (q) => q.lender },
+    { id: "lender", label: "Lender", get: (q) => q.lender },
     { id: "rate", label: "Rate", get: (q) => q.ratePct, fmt: "pctv", cell: (q) => <span>{q.ratePct.toFixed(2)}%{q.floating ? " fl" : ""}</span> },
     { id: "allin", label: "All-in", get: (q) => q.allInPct, fmt: "pctv" },
     { id: "proceeds", label: "Proceeds", get: (q) => q.maxProceeds * lev, fmt: "usd" },
@@ -196,7 +196,7 @@ export function RefiTable({ game, parcels, bbl, max = 8 }: { game: GameState; pa
   return (
     <>
     <div className="nx-refi-ctl">
-      <label>Borrow <b className="mono">{Math.round(lev * 100)}%</b> of desk max
+      <label>Borrow <b className="mono">{Math.round(lev * 100)}%</b> of the maximum
         <input type="range" min={0.25} max={1} step={0.05} value={lev} onChange={(e) => setLev(+e.target.value)} />
       </label>
       <span className="seg" role="group" aria-label="Rate type">
@@ -226,7 +226,7 @@ export function MoneyTab({ game, parcels, bbl, h }: { game: GameState; parcels: 
   const l = h.loan ? ltv(rec, game, h, parcels) : null;
   const os = h.groundLeased ? null : operatingStatement(rec, game.econ, h, game.month);
   const args = { bbl };
-  const loans = [h.loan ? { k: "Senior", ln: h.loan } : null, h.mezz ? { k: "Mezz", ln: h.mezz } : null].filter(Boolean) as { k: string; ln: NonNullable<Holding["loan"]> }[];
+  const loans = [h.loan ? { k: "Senior", ln: h.loan } : null, h.mezz ? { k: "Mezzanine", ln: h.mezz } : null].filter(Boolean) as { k: string; ln: NonNullable<Holding["loan"]> }[];
   const line = (label: string, v: number, strong?: boolean) => (
     <tr className={strong ? "nx-strong" : undefined}><td>{label}</td><td className={"num mono" + (v < 0 ? " nx-neg" : "")}>{usd(v)}</td><td className="num mono nx-dim">{os && os.egi ? fmtFig(v / os.egi, "pct") : ""}</td></tr>
   );
@@ -235,9 +235,9 @@ export function MoneyTab({ game, parcels, bbl, h }: { game: GameState; parcels: 
       <StatStrip>
         <Stat label="Value"><Figure value={value} fmt="usd" drill="value" args={args} /></Stat>
         <Stat label="NOI"><Figure value={noi} fmt="usd" drill="noi" args={args} /></Stat>
-        <Stat label="Debt svc"><Figure value={ds} fmt="usd" drill="dscr" args={args} /></Stat>
-        <Stat label="CF / yr"><Figure value={noi - ds} fmt="usd" drill="noi" args={args} tone={noi - ds < 0 ? "neg" : undefined} /></Stat>
-        <Stat label="DSCR (last 12 months)"><Figure value={d} fmt="x" drill="dscr" args={args} tone={d !== null && h.loan && d < h.loan.minDSCR ? "neg" : undefined} /></Stat>
+        <Stat label="Loan payments"><Figure value={ds} fmt="usd" drill="dscr" args={args} /></Stat>
+        <Stat label="Cash flow"><Figure value={noi - ds} fmt="usd" drill="noi" args={args} tone={noi - ds < 0 ? "neg" : undefined} /></Stat>
+        <Stat label="DSCR"><Figure value={d} fmt="x" drill="dscr" args={args} tone={d !== null && h.loan && d < h.loan.minDSCR ? "neg" : undefined} /></Stat>
         <Stat label="LTV"><Figure value={l} fmt="pct" drill="value" args={args} /></Stat>
       </StatStrip>
       {os && rec.class !== "land" && rec.bldgArea > 0 && !(h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM)
@@ -245,18 +245,18 @@ export function MoneyTab({ game, parcels, bbl, h }: { game: GameState; parcels: 
       <div className="nx-cols">
         {os && (
           <div className="nx-box">
-            <div className="nx-box-head">Operating · yr</div>
+            <div className="nx-box-head">A year</div>
             <table className="nx-kv nx-kv3"><tbody>
               {line("Base rent", os.baseRent)}
-              {line("Recoveries", os.recoveredOpex + os.recoveredTax)}
-              {line("EGI", os.egi, true)}
-              {line("Opex", -os.opex)}
+              {line("Paid by tenants", os.recoveredOpex + os.recoveredTax)}
+              {line("All income", os.egi, true)}
+              {line("Operating costs", -os.opex)}
               {line("Management", -os.mgmt)}
               {line("Reserves", -os.reserve)}
               {line("Tax", -os.tax)}
               {os.groundRent ? line("Ground rent", -os.groundRent) : null}
               {line("NOI", os.noi, true)}
-              {line("Debt service", -ds)}
+              {line("Loan payments", -ds)}
               {line("Cash flow", os.noi - ds, true)}
             </tbody></table>
           </div>

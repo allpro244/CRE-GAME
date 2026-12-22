@@ -144,20 +144,21 @@ pub(crate) fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_re
         let mut dv = super::streetmonth::DeskViews::new(p);
         return super::credit::owned_holding_value_from_rec(s, &mut dv, lp_rec, &h);
     }
-    let st: &GameState = s;
-    let rec = lp_rec;
-    let m = super::land::market_of(&st.econ);
-    let lp = LandPx::new(&st.econ, m.as_ref());
+    let m = super::land::market_kept(&s.econ);
+    street_appraisal(s, &LandPx::new(&s.econ, m.as_deref()), lp_rec, bbl, grade)
+}
+/// market_appraisal of a deed that is not the player's, on a land price already made of the state's econ.
+pub(crate) fn street_appraisal(st: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> f64 {
     let d = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::holding::disclosure_for(st, bbl) } else { None };
     let cond = d.as_ref().and_then(|d| d.cond).or(grade).unwrap_or_else(|| super::holding::initial_condition(rec));
     let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| super::holding::cond_idx_for_grade(st, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
     let raw = match &d {
-        None => super::value::asset_value(&lp, rec, &st.econ, cond, Some(idx)),
+        None => super::value::asset_value(lp, rec, &st.econ, cond, Some(idx)),
         Some(d) => {
             let mut v = super::holding::as_if_owned(st, bbl, 0.0, d, rec);
             v.cost_basis = 0.0;
-            v.assessed = Some(super::value::asset_value(&lp, rec, &st.econ, cond, Some(idx)));
-            super::appraise::holding_value(&lp, rec, &st.econ, &v, Some(st.month.0))
+            v.assessed = Some(super::value::asset_value(lp, rec, &st.econ, cond, Some(idx)));
+            super::appraise::holding_value(lp, rec, &st.econ, &v, Some(st.month.0))
         }
     };
     raw * super::mark::market_adj(st, rec)

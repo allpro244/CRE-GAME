@@ -32,7 +32,11 @@ pub fn party_key_of(v: &Value) -> String { N::party_key(party_k(v), party_id(v))
 /// firmDeals.ts firmParty.
 pub fn firm_party(id: &str) -> Value { serde_json::json!({ "k": "firm", "id": id }) }
 /// negId of a firm's talk on a deed.
-pub fn firm_neg_id(bbl: &str, firm: &str) -> String { N::neg_id(bbl, &N::party_key("firm", Some(firm))) }
+pub fn firm_neg_id(bbl: &str, firm: &str) -> String {
+    let id = format!("{bbl}|firm:{firm}");
+    debug_assert_eq!(id, N::neg_id(bbl, &N::party_key("firm", Some(firm))));
+    id
+}
 /// negId of the player's talk on a deed.
 pub fn player_neg_id(bbl: &str) -> String { N::neg_id(bbl, "player") }
 
@@ -308,9 +312,26 @@ pub fn note_round_closed(s: &mut GameState, bbl: &str, bids: &[TapeBid], n: f64,
 /// The listing's reason is forced (not voluntary).
 fn forced(li: &Listing) -> bool { li.reason.is_some_and(|r| r.as_str() != "voluntary") }
 
+/// The best income bid of a failed round, whose price prints with the ask's.
+fn failed_top(bids: &[TapeBid]) -> Option<&TapeBid> { bids.iter().find(|b| b.kind.is_empty() || super::tape::income_plan(b.kind)) }
+/// What noteRoundFailed reads before it writes: the caps the best income bid and the ask imply (None: no print). Nothing
+/// a failed round writes (the cap tape, its index, the bids that never came) is read here.
+pub(super) fn failed_round_caps(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid], view: Option<&super::dealview::DealView>) -> Option<(f64, f64)> {
+    if !matches!(rec.class.as_str(), "office" | "retail" | "multifamily" | "industrial") { return None; }
+    let (v, top) = (view?, failed_top(bids)?);
+    let at = super::tape::cap_reader(s, lp, rec, &li.bbl, v.cond, Some(v.cond_idx), None)?;
+    at.at(top.bid).zip(at.at(li.ask.0))
+}
 /// propmarket.ts noteRoundFailed: the best income bid and the ask met halfway, at half weight, on the cap tape.
 #[allow(clippy::too_many_arguments)]
 pub fn note_round_failed(s: &mut GameState, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid], n: f64, view: Option<&super::dealview::DealView>) {
+    let mk = super::land::market_of(&s.econ);
+    let caps = failed_round_caps(s, &super::value::LandPx::new(&s.econ, mk.as_ref()), rec, li, bids, view);
+    note_failed_round(s, rec, li, bids, n, view, caps);
+}
+/// note_round_failed's writes, on the caps already read (failed_round_caps).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn note_failed_round(s: &mut GameState, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid], n: f64, view: Option<&super::dealview::DealView>, caps: Option<(f64, f64)>) {
     let k = rec.class.as_str();
     if !matches!(k, "office" | "retail" | "multifamily" | "industrial") { return; }
     let Some(v) = view else { return };
@@ -318,12 +339,7 @@ pub fn note_round_failed(s: &mut GameState, rec: &ParcelRecord, li: &Listing, bi
         if let Some(rd) = s.econ.capRead.as_mut().and_then(|c| c.get_mut(k)) { rd.noBid = JsNum(rd.noBid.0 + 1.0); }
         return;
     }
-    let Some(top) = bids.iter().find(|b| b.kind.is_empty() || super::tape::income_plan(b.kind)) else { return };
-    let mk = super::land::market_of(&s.econ);
-    let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
-    let cb = super::tape::implied_cap(s, &lp, rec, &li.bbl, top.bid, v.cond, Some(v.cond_idx), None);
-    let ca = super::tape::implied_cap(s, &lp, rec, &li.bbl, li.ask.0, v.cond, Some(v.cond_idx), None);
-    let (Some(cb), Some(ca)) = (cb, ca) else { return };
+    let (Some(top), Some((cb, ca))) = (failed_top(bids), caps) else { return };
     let c = fixed((cb + ca) / 2.0, 3);
     let x = super::tape::features(s, rec, v.cond, Some(v.cond_idx));
     super::tape::push_print(s, CapPrint {

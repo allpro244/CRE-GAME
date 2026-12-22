@@ -10,9 +10,10 @@ use crate::state::{JsMap, JsNum};
 use super::deskcalls::{self, DeskCall};
 use super::maturities::Town;
 use super::negotiation::{self as N, StandingBid};
+use super::tapetalk::firm_neg_id;
 use super::quiet::{firm_book, firm_move, read_opening, final_offer, list_voluntary, FirmMove};
 use super::tables as T;
-use super::{brokercalls, firmdeals, lots, room};
+use super::{brokercalls, firmdeals, firmplans, lanes, lots, room};
 
 type P = JsMap<ParcelRecord>;
 
@@ -21,10 +22,9 @@ fn party_id(v: &serde_json::Value) -> Option<String> { v.get("id").and_then(|x| 
 fn party_key_of(v: &serde_json::Value) -> String { N::party_key(party_k(v), party_id(v).as_deref()) }
 fn rival_by_id(s: &GameState, id: &str) -> Option<usize> { s.rivals.iter().position(|r| r.id == id) }
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
-fn firm_neg_id(bbl: &str, firm: &str) -> String { N::neg_id(bbl, &N::party_key("firm", Some(firm))) }
 fn neg<'a>(s: &'a GameState, id: &str) -> Option<&'a Negotiation> { s.negs.as_ref().and_then(|m| m.get(id)) }
 fn neg_mut<'a>(s: &'a mut GameState, id: &str) -> Option<&'a mut Negotiation> { s.negs.as_mut().and_then(|m| m.get_mut(id)) }
-fn rec_of(s: &GameState, p: &P, bbl: &str) -> Option<ParcelRecord> { Town::new(s, p).rec(s, bbl) }
+fn rec_of(s: &GameState, p: &P, bbl: &str) -> Option<ParcelRecord> { lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl) }
 fn holder(s: &GameState, p: &P, bbl: &str) -> Option<Holder> { let mut snap = lots::TownSnap::new(s, p); super::owners::holder_of(s, p, &mut snap, bbl) }
 
 /// negotiation.ts standing: a side's last offer.
@@ -78,13 +78,30 @@ pub fn settle(acc: Vec<Accept>, cap_of: &mut dyn FnMut(&str) -> (f64, f64), out:
     (cur, dropped)
 }
 
+/// A firm's places for a deal and the equity it has for one (settle's capOf).
+pub(super) fn cap_of(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, id: &str) -> (f64, f64) {
+    let r = &s.rivals[rival_by_id(s, id).unwrap()];
+    (room::deal_room(s, r, None, None), room::equity_room(s, lp, recs, r, None))
+}
+/// cap_of for every firm of these accepts, on one town, shared out over the cores: settle asks each of them before it has
+/// any deed answered again. (A firm only an answer again brings in is read when it is asked for.)
+pub(super) fn caps_of(s: &GameState, p: &P, acc: &[Accept]) -> Vec<(String, (f64, f64))> {
+    let mut firms: Vec<&str> = Vec::new();
+    for a in acc { if !firms.contains(&a.firm_id.as_str()) { firms.push(&a.firm_id); } }
+    let caps = Town::new(s, p).read(s, |lp, recs, _| lanes::read(s, lp, recs, firms.len(), 4, |lp, recs, k| cap_of(s, lp, recs, firms[k])));
+    firms.into_iter().map(String::from).zip(caps).collect()
+}
+
 /// propmarket.ts equityNeed on firmDeals.ts chequeView: the equity a firm puts up to close at `price` (the
 /// building's deal view, or for dirt the land desk's advance); the price where the lender reads nothing.
 pub fn equity_need(s: &GameState, rec: &ParcelRecord, bbl: &str, r: &Rival, price: f64) -> f64 {
+    let m = super::land::market_kept(&s.econ);
+    equity_need_at(s, &super::value::LandPx::new(&s.econ, m.as_deref()), rec, bbl, r, price)
+}
+/// equity_need on the market's land prices.
+pub(super) fn equity_need_at(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, bbl: &str, r: &Rival, price: f64) -> f64 {
     let cheque: Option<(f64, f64)> = if !(price > 0.0) { None } else if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
-        let m = super::land::market_of(&s.econ);
-        let lp = super::value::LandPx::new(&s.econ, m.as_ref());
-        super::dealview::deal_view(s, &lp, rec, bbl, price, None, None, false, false, false, false).map(|v| (v.debt_a, v.debt_cap))
+        super::dealview::deal_view(s, lp, rec, bbl, price, None, None, false, false, false, false).map(|v| (v.debt_a, v.debt_cap))
     } else {
         let land = super::dealview::street_refi_proceeds(s, price, 0.0, 0.95, None, None);
         Some((land.principal / price, f64::INFINITY))
@@ -94,15 +111,13 @@ pub fn equity_need(s: &GameState, rec: &ParcelRecord, bbl: &str, r: &Rival, pric
     if a * price <= debt_cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - debt_cap }
 }
 
-/// firmDeals.ts walkToday on limitToday: W today.
-fn walk_today_of(s: &mut GameState, p: &P, ri: usize, rec: &ParcelRecord, bbl: &str, lim: Option<(f64, f64)>, reference: f64) -> f64 {
-    let view = if lim.is_none() { firmdeals::default_view(s, p, rec, false) } else { None };
-    let town = Town::new(s, p);
-    town.read(s, |lp, recs, lot_for| {
-        let r = &s.rivals[ri];
-        let lim = lim.unwrap_or_else(|| { let lot = lot_for(rec); firmdeals::limit_today(s, lp, recs, r, rec, view.as_ref(), lot.as_ref()) });
-        firmdeals::walk_today(s, lp, recs, r, rec, bbl, lim, reference, false)
-    })
+/// firmDeals.ts walkToday on limitToday: W today, on a deed that is not yours (its default view reads the state alone).
+fn walk_today_of(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, ri: usize, rec: &ParcelRecord, bbl: &str, reference: f64) -> f64 {
+    let r = &s.rivals[ri];
+    let view = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { None } else { firmplans::market_view(s, lp, rec) };
+    let lot = lp.on().1.and_then(|mk| firmplans::lot_of(s, rec, mk));
+    let lim = firmdeals::limit_today(s, lp, recs, r, rec, view.as_ref(), lot.as_ref());
+    firmdeals::walk_today(s, lp, recs, r, rec, bbl, lim, reference, false)
 }
 
 /// firmDeals.ts ownerRead: the posted-price optimum against an owner, on its read of the owner's floor.
@@ -141,58 +156,106 @@ fn to_listing_talk(s: &mut GameState, id: &str, li: &Listing) {
     n.offers.retain(|o| o.by == NegOfferBy::Buyer);
 }
 
-/// firmDeals.ts serviceApproach: one month of an open approach, the firm's side.
-fn service_approach(s: &mut GameState, p: &P, id: &str) {
+/// What a month does to an open approach: let go, onto the tape (the listing's place), over (its state, why, whether the
+/// door shuts), left for the month, or worked at W to the firm's next offer (or it walks, and why).
+enum Service { LetGo, Listed(usize), Over(NegotiationState, Option<NegotiationWhy>, bool), Wait, Worked(f64, Result<f64, Option<NegotiationWhy>>) }
+
+/// firmDeals.ts serviceApproach: one month of an open approach, the firm's side, read and not yet written.
+fn service_of(s: &GameState, p: &P, lp: &super::value::LandPx, recs: room::Recs, id: &str) -> Service {
+    use Service::*;
     let t = s.month.0;
-    let n = neg(s, id).unwrap().clone();
-    let bbl = n.bbl.clone();
+    let n = neg(s, id).unwrap();
+    let bbl = n.bbl.as_str();
     let ri = party_id(&n.buyer).and_then(|b| rival_by_id(s, &b));
-    let Some(ri) = ri.filter(|&i| s.rivals[i].failedM.is_none() && n.r#priv.is_some()) else { s.negs.as_mut().unwrap().remove(id); return };
-    if let Some(li) = s.listings.iter().find(|l| l.bbl == bbl).cloned() { to_listing_talk(s, id, &li); return; }
-    let held = holder(s, p, &bbl);
-    if deskcalls::owner_firm(s, &bbl) || held.as_ref().is_none_or(|h| Some(&h.id) != party_id(&n.seller).as_ref()) { end_talk(s, id, NegotiationState::SoldElsewhere, None, false); return; }
-    let held = held.unwrap();
-    if s.holderExit.as_ref().and_then(|m| m.get(&held.id)).map_or(f64::NEG_INFINITY, |v| v.0) >= n.openedM.0 { end_talk(s, id, NegotiationState::Expired, Some(NegotiationWhy::Situation), false); return; }
-    if t > ask_m(&n) + T::CLOSE_WINDOW_M - 1.0 { end_talk(s, id, NegotiationState::Expired, None, true); return; }
-    if room::deal_room(s, &s.rivals[ri], Some(&bbl), None) <= 0.0 { return; }
-    let Some(rec) = rec_of(s, p, &bbl) else { end_talk(s, id, NegotiationState::Expired, Some(NegotiationWhy::Situation), false); return };
-    let pv = n.r#priv.clone().unwrap();
+    let (Some(ri), Some(pv)) = (ri.filter(|&i| s.rivals[i].failedM.is_none()), n.r#priv.as_ref()) else { return LetGo };
+    if let Some(li) = s.listings.iter().position(|l| l.bbl == bbl) { return Listed(li); }
+    let rec = recs(bbl);
+    let held = rec.as_ref().and_then(|rec| super::owners::holder_of_rec(s, p, bbl, rec));
+    let (Some(rec), Some(held)) = (rec, held.filter(|h| !deskcalls::owner_firm(s, bbl) && Some(&h.id) == party_id(&n.seller).as_ref())) else { return Over(NegotiationState::SoldElsewhere, None, false) };
+    if s.holderExit.as_ref().and_then(|m| m.get(&held.id)).map_or(f64::NEG_INFINITY, |v| v.0) >= n.openedM.0 { return Over(NegotiationState::Expired, Some(NegotiationWhy::Situation), false); }
+    if t > ask_m(n) + T::CLOSE_WINDOW_M - 1.0 { return Over(NegotiationState::Expired, None, true); }
+    if room::deal_room(s, &s.rivals[ri], Some(bbl), None) <= 0.0 { return Wait; }
     let b0 = pv.b0.map_or(0.0, |v| v.0);
-    let a = standing_price(&n, NegOfferBy::Seller);
-    let sb = standing_price(&n, NegOfferBy::Buyer);
-    let w = walk_today_of(s, p, ri, &rec, &bbl, None, a.or(sb).unwrap_or(b0));
-    neg_mut(s, id).unwrap().r#priv.as_mut().unwrap().W = Some(JsNum(w));
+    let a = standing_price(n, NegOfferBy::Seller);
+    let sb = standing_price(n, NegOfferBy::Buyer);
+    let w = walk_today_of(s, lp, recs, ri, &rec, bbl, a.or(sb).unwrap_or(b0));
     let rho = pv.rho.map_or(0.0, |v| v.0);
     let top = if w > 0.0 && rho > 0.0 { owner_read(s, &held.id, w, a, rho) } else { w };
     let bk = firm_book(w, rho, b0, n.t0.0, pv.Tb.map_or(t, |v| v.0), n.T.0, 0.0, Some(top), None, false, None);
     let mv = firm_move(&bk, t, a, sb, n.T.0, None);
-    if !(w > 0.0) || matches!(mv, FirmMove::Offer { price, .. } if !(price > 0.0)) { end_talk(s, id, NegotiationState::Walked, Some(NegotiationWhy::PastLimit), true); return; }
-    match mv {
-        FirmMove::Walk(why) => { let why = serde_json::from_value(serde_json::json!(why)).ok(); end_talk(s, id, NegotiationState::Walked, why, true); }
-        FirmMove::Offer { price, .. } => { post_standing(neg_mut(s, id).unwrap(), t, NegOfferBy::Buyer, price, false); }
+    if !(w > 0.0) || matches!(mv, FirmMove::Offer { price, .. } if !(price > 0.0)) { return Worked(w, Err(Some(NegotiationWhy::PastLimit))); }
+    Worked(w, match mv { FirmMove::Walk(why) => Err(serde_json::from_value(serde_json::json!(why)).ok()), FirmMove::Offer { price, .. } => Ok(price) })
+}
+
+/// The month's open approaches. What one writes is its own talk and its firm's door and named ask, and none of them
+/// reads another's talk or a door: all are read first, shared out over the cores, then written in their order.
+fn service_approaches(s: &mut GameState, p: &P, ids: &[String]) {
+    if ids.is_empty() { return; }
+    let t = s.month.0;
+    let moves = {
+        let (s, _books, town) = (&*s, room::room_memo_scope(), Town::new(s, p));
+        town.read(s, |lp, recs, _| lanes::read(s, lp, recs, ids.len(), 1, |lp, recs, k| service_of(s, p, lp, recs, &ids[k])))
+    };
+    for (id, mv) in ids.iter().zip(moves) {
+        match mv {
+            Service::LetGo => { s.negs.as_mut().unwrap().remove(id); }
+            Service::Listed(i) => { let li = s.listings[i].clone(); to_listing_talk(s, id, &li); }
+            Service::Over(state, why, door) => end_talk(s, id, state, why, door),
+            Service::Wait => {}
+            Service::Worked(w, mv) => {
+                neg_mut(s, id).unwrap().r#priv.as_mut().unwrap().W = Some(JsNum(w));
+                match mv {
+                    Err(why) => end_talk(s, id, NegotiationState::Walked, why, true),
+                    Ok(price) => { post_standing(neg_mut(s, id).unwrap(), t, NegOfferBy::Buyer, price, false); }
+                }
+            }
+        }
     }
 }
 
-/// firmDeals.ts openApproach: a desk's call opens a talk, on the owner's answer (deskcalls.rs ownerAnswersCall).
-fn open_approach(s: &mut GameState, p: &P, c: &DeskCall) {
-    let (ri, t, bbl) = (c.r, s.month.0, c.rec.bbl.clone());
-    let door = |s: &mut GameState| { let until = firmdeals::chase_ends(s, &s.rivals[ri], t); s.rivals[ri].doors.get_or_insert_with(JsMap::new).set(&bbl, JsNum(until)); };
-    let Some(ans) = deskcalls::owner_answers_call(s, p, &c.rec, Some(&c.held), ri, "calls") else { door(s); return };
-    let w = walk_today_of(s, p, ri, &c.rec, &bbl, Some((c.max, c.keep)), ans.value);
-    let ask = ans.ask;
-    let rho_f = {
-        let grade = super::flats::grade_of(s, &c.rec);
-        let m = super::land::market_of(&s.econ);
-        let lp = super::value::LandPx::new(&s.econ, m.as_ref());
-        super::sellerread::own_read_of(s, &lp, &s.rivals[ri], &c.rec, &bbl, ask.unwrap_or(ans.value), Some(grade), None, None)
-    };
-    if !(w > 0.0) || !(rho_f > 0.0) { door(s); return; }
-    let tb = min(firmdeals::chase_ends(s, &s.rivals[ri], t), t + T::CLOSE_WINDOW_M - 1.0);
-    let open = owner_read(s, &c.held.id, w, ask, rho_f);
+/// The terms a firm opens on.
+struct Opening { w: f64, rho: f64, tb: f64, b0: f64, price: f64 }
+
+/// A desk's opening on the owner's answer; None where it has no number to open on.
+fn opening_of(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, c: &DeskCall, ans: &deskcalls::OwnerAnswer) -> Option<Opening> {
+    let (r, t, ask) = (&s.rivals[c.r], s.month.0, ans.ask);
+    let w = firmdeals::walk_today(s, lp, recs, r, &c.rec, &c.rec.bbl, (c.max, c.keep), ans.value, false);
+    let rho = super::sellerread::own_read_of(s, lp, r, &c.rec, &c.rec.bbl, ask.unwrap_or(ans.value), Some(super::flats::grade_of(s, &c.rec)), None, None);
+    if !(w > 0.0) || !(rho > 0.0) { return None; }
+    let tb = min(firmdeals::chase_ends(s, r, t), t + T::CLOSE_WINDOW_M - 1.0);
+    let open = owner_read(s, &c.held.id, w, ask, rho);
     let b0 = match ask { Some(a) => min(a, open), None => open };
-    if !(b0 > 0.0) { door(s); return; }
-    let mv = firm_move(&firm_book(w, rho_f, b0, t, tb, f64::INFINITY, 0.0, Some(open), None, false, None), t, ask, None, f64::INFINITY, None);
-    let price = match mv { FirmMove::Offer { price, .. } if price > 0.0 => price, _ => { door(s); return } };
+    if !(b0 > 0.0) { return None; }
+    match firm_move(&firm_book(w, rho, b0, t, tb, f64::INFINITY, 0.0, Some(open), None, false, None), t, ask, None, f64::INFINITY, None) {
+        FirmMove::Offer { price, .. } if price > 0.0 => Some(Opening { w, rho, tb, b0, price }),
+        _ => None,
+    }
+}
+
+/// The month's new calls. An owner's answer (its draw on "calls" with it) and a firm's opening read no talk, door or
+/// named ask, which is all that an opened approach writes: every owner answers, in the calls' order, then the openings
+/// are read, shared out over the cores, then written in that order.
+fn open_approaches(s: &mut GameState, p: &P, calls: &[DeskCall]) {
+    if calls.is_empty() { return; }
+    let asked: Vec<_> = calls.iter().map(|c| (&c.rec, Some(&c.held), c.r)).collect();
+    let answers = deskcalls::owners_answer(s, p, &asked, "calls");
+    let openings = {
+        let (s, _books, town) = (&*s, room::room_memo_scope(), Town::new(s, p));
+        town.read(s, |lp, recs, _| lanes::read(s, lp, recs, calls.len(), 2, |lp, recs, k| answers[k].as_ref().and_then(|ans| opening_of(s, lp, recs, &calls[k], ans))))
+    };
+    for ((c, ans), open) in calls.iter().zip(&answers).zip(openings) { open_approach(s, c, ans.as_ref().zip(open)); }
+}
+
+/// firmDeals.ts openApproach: a desk's call opens a talk, on the owner's answer (deskcalls.rs ownerAnswersCall), or
+/// shuts its door on the deed.
+fn open_approach(s: &mut GameState, c: &DeskCall, on: Option<(&deskcalls::OwnerAnswer, Opening)>) {
+    let (ri, t, bbl) = (c.r, s.month.0, c.rec.bbl.clone());
+    let Some((ans, Opening { w, rho: rho_f, tb, b0, price })) = on else {
+        let until = firmdeals::chase_ends(s, &s.rivals[ri], t);
+        s.rivals[ri].doors.get_or_insert_with(JsMap::new).set(&bbl, JsNum(until));
+        return;
+    };
+    let ask = ans.ask;
     let rid = s.rivals[ri].id.clone();
     let id = firm_neg_id(&bbl, &rid);
     let mut offers = Vec::new();
@@ -243,14 +306,16 @@ fn answer(s: &GameState, approaches: &Approaches, bbl: &str, out: &HashSet<Strin
     N::owner_answer(0.0, None, 0.0, T::OWNER_ROOM, Some(player_cover(s, bbl)), &bids)
 }
 
-fn accept_of(s: &GameState, p: &P, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> {
+fn accept_of(s: &GameState, p: &P, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> { Town::new(s, p).read(s, |lp, recs, _| accept_on(s, lp, recs, approaches, bbl, out)) }
+/// accept_of on a town being read.
+fn accept_on(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> {
     let moves = answer(s, approaches, bbl, out);
     let m = moves.iter().find(|x| x.kind == "accept")?;
     let n = neg(s, &m.id)?;
     let ri = rival_by_id(s, &party_id(&n.buyer)?)?;
-    let rec = rec_of(s, p, bbl)?;
+    let rec = recs(bbl)?;
     let w = n.r#priv.as_ref().and_then(|x| x.W).map_or(m.price, |v| v.0);
-    Some(Accept { firm_id: s.rivals[ri].id.clone(), key: bbl.to_string(), price: m.price, surplus: w - m.price, equity: equity_need(s, &rec, bbl, &s.rivals[ri], m.price) })
+    Some(Accept { firm_id: s.rivals[ri].id.clone(), key: bbl.to_string(), price: m.price, surplus: w - m.price, equity: equity_need_at(s, lp, &rec, bbl, &s.rivals[ri], m.price) })
 }
 
 /// firmDeals.ts nearYou: does the player own a building in this district?
@@ -340,7 +405,7 @@ fn service_quiet(s: &mut GameState, p: &P, id: &str) -> Option<Accept> {
     let b0 = pv.b0.map_or(0.0, |v| v.0);
     let a = standing_price(&n, NegOfferBy::Seller).unwrap_or(n.A0.0);
     let sb = standing_price(&n, NegOfferBy::Buyer);
-    let w = walk_today_of(s, p, ri, &rec, &bbl, None, a);
+    let w = Town::new(s, p).read(s, |lp, recs, _| walk_today_of(s, lp, recs, ri, &rec, &bbl, a));
     neg_mut(s, id).unwrap().r#priv.as_mut().unwrap().W = Some(JsNum(w));
     let top = final_offer(w);
     let bk = firm_book(w, pv.rho.map_or(0.0, |v| v.0), b0, n.t0.0, pv.Tb.map_or(t, |v| v.0), n.T.0, 0.0, Some(top), None, false, None);
@@ -410,14 +475,16 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
     super::talks::migrate_negs(s);
     let t = s.month.0;
     // 1. the open approaches, the firm's move
-    for id in open_ids(s, |x| x.via == NegotiationVia::Approach && party_k(&x.buyer) == "firm" && x.state == NegotiationState::Open && x.openedM.0 < t) { service_approach(s, p, &id); }
+    let ids = open_ids(s, |x| x.via == NegotiationVia::Approach && party_k(&x.buyer) == "firm" && x.state == NegotiationState::Open && x.openedM.0 < t);
+    service_approaches(s, p, &ids);
     // 1b. the quiet talks: the buyer's move, then the seller's answer
     let mut quiet_acc: Vec<Accept> = Vec::new();
     for id in open_ids(s, |x| x.via == NegotiationVia::Quiet && x.state == NegotiationState::Open && x.openedM.0 < t) {
         if let Some(a) = service_quiet(s, p, &id) { quiet_acc.push(a); }
     }
     // 2. the new calls
-    for c in deskcalls::desk_calls(s, p) { open_approach(s, p, &c); }
+    let calls = deskcalls::desk_calls(s, p);
+    open_approaches(s, p, &calls);
     // 3. the owners' answers
     let mut out: HashSet<String> = HashSet::new();
     let mut approaches = Approaches::new();
@@ -428,7 +495,12 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
     }
     let quiet_keys: HashSet<String> = quiet_acc.iter().map(|a| a.key.clone()).collect();
     let mut pending: Vec<Accept> = quiet_acc;
-    for bbl in approaches.keys() { if let Some(a) = accept_of(s, p, &approaches, bbl, &out) { pending.push(a); } }
+    {
+        // each owner reads its own deed's offers and answers for itself: shared out, told in the deeds' order
+        let (st, deeds): (&GameState, Vec<&str>) = (s, approaches.keys().map(String::as_str).collect());
+        let first = Town::new(st, p).read(st, |lp, recs, _| lanes::read(st, lp, recs, deeds.len(), 8, |lp, recs, k| accept_on(st, lp, recs, &approaches, deeds[k], &out)));
+        pending.extend(first.into_iter().flatten());
+    }
     let mut sold: HashSet<String> = HashSet::new();
     let mut memo = super::firmend::StreetMemo::new();
     let mut pass = 0;
@@ -436,13 +508,10 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
         pass += 1;
         let kept = {
             let st: &GameState = s;
-            let mut caps: Vec<(String, (f64, f64))> = Vec::new();
+            let mut caps = caps_of(st, p, &pending);
             let mut cap_of = |fid: &str| -> (f64, f64) {
                 if let Some(c) = caps.iter().find(|x| x.0 == fid) { return c.1; }
-                let ri = rival_by_id(st, fid).unwrap();
-                let town = Town::new(st, p);
-                let eq = town.read(st, |lp, recs, _| room::equity_room(st, lp, recs, &st.rivals[ri], None));
-                let c = (room::deal_room(st, &st.rivals[ri], None, None), eq);
+                let c = Town::new(st, p).read(st, |lp, recs, _| cap_of(st, lp, recs, fid));
                 caps.push((fid.to_string(), c));
                 c
             };

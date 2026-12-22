@@ -376,16 +376,23 @@ func _wait_at_stop(i: int) -> bool:
 static func _walk_on(dir: Vector2) -> bool:
 	var hd := atan2(dir.y, dir.x)
 	var g := 1.0 if fposmod(hd + PI * 0.25, PI) >= PI * 0.5 else 0.0
-	return fposmod(Time.get_ticks_msec() / 1000.0 - g * 30.0, 60.0) < 20.0
+	return fposmod(preload("res://city_clock.gd").now() - g * 30.0, 60.0) < 20.0
 
 
 # over the road from here, the way dir points, to the nearest other kerb straight across
+var held_back := false               # the last _start_crossing found a car in the way
 func _start_crossing(i: int, here: Vector2, dir: Vector2, from_path: int) -> bool:
 	var k := 5.0
 	while k < 34.0:
 		var q := here + dir * k
 		var near := _nearest_path(q)
 		if not near.is_empty() and near[0] != from_path and near[2] < 1.0:
+			# nobody steps off in front of a car: where each will be is known (flow.gd), so the
+			# whole way over is looked at first
+			var lf := get_parent()
+			held_back = lf != null and "flow" in lf and lf.flow != null and not lf.flow.clear_to_cross(here, q + dir, p_v[i])
+			if held_back:
+				return false
 			p_x0[i] = here
 			p_x1[i] = q + dir * 1.0
 			p_t[i] = 0.0
@@ -432,24 +439,23 @@ func _standing(i: int, yes: bool) -> void:
 
 # shop doors (payload frame) from signs.gd: each filed on the kerb path in front of it,
 # with how far in from the kerb it is
-# Each door's place on the walks depends only on where the door is (the walks are fixed at build), so it is
-# kept under its point and only new doors are worked out (PC benchmark 2026-12-17: walking every door again
-# took ~285 ms each month on the Great City, when a few signs had changed).
+# Each door's place on the walks depends only on where the door is (the walks are fixed at build), so only the
+# doors that changed are worked out (PC benchmark 2026-12-17: walking every door again took ~285 ms each month on
+# the Great City, when a few signs had changed).
 var door_cache: Dictionary = {}   # door point -> [path, distance along it, distance off it] (path -1: none near)
 
 
-func set_doors(pts: Array) -> void:
-	for path in paths:
-		path[6] = []
-	var keep := {}
-	for q in pts:
-		var r: Array = door_cache.get(q, [])
-		if r.is_empty():
-			r = _door_on(q)
-		keep[q] = r
+func change_doors(off: Array, on: Array) -> void:
+	for q in off:
+		var r: Array = door_cache[q] if door_cache.has(q) else _door_on(q)
+		door_cache.erase(q)
+		if r[0] >= 0:
+			paths[r[0]][6].erase([r[1], r[2]])
+	for q in on:
+		var r: Array = door_cache[q] if door_cache.has(q) else _door_on(q)
+		door_cache[q] = r
 		if r[0] >= 0:
 			paths[r[0]][6].append([r[1], r[2]])
-	door_cache = keep
 
 
 func _door_on(q: Vector2) -> Array:
@@ -642,19 +648,17 @@ func _place_near(list: Array, owners: PackedInt32Array) -> int:
 	return -1
 
 
+var dealt := 0                      # how many of the pool stand round the present spot (set_view)
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# at walking height the pool gathers round the walker
 	radius = clampf(cam_h * 1.5 + 40.0, 45.0, 320.0)
 	centre = Vector2(focus_xz.x, -focus_xz.z)
-	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
-	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
-		placed_at = centre
-		for i in n:
-			_spawn(i)
 	var on := cam_h < 420.0
 	if on != active:
 		active = on
 		visible = on
+	if not on:
+		return                           # (too high to see anyone: dealt out on the way down)
 	# how many are out: the busiest lots near the camera, and the market
 	var dem := _demand_near(centre)
 	live = mini(n, int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * clampf(busy, 0.5, 1.2)))
@@ -666,6 +670,16 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# Keep four per former batch of ten. The even remainder leaves at least
 	# two people in a chatting group when a partial batch is visible.
 	live = (live - live % 10) * 4 / 10
+	# a jump (a fly-to, the first frame): everyone is dealt out again round the new spot. Only those who are
+	# out: the pool holds many more, and placing them all took 22 to 28 ms, over and over in a pan
+	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
+		placed_at = centre
+		dealt = 0
+		seat_owner.fill(-1)
+		p_seat.fill(-1)
+	while dealt < live:
+		_spawn(dealt)
+		dealt += 1
 
 
 func _demand_near(p: Vector2) -> float:
@@ -678,7 +692,15 @@ func _demand_near(p: Vector2) -> float:
 	return s / l.size()
 
 
+const LongFrames := preload("res://long_frames.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("people", t)
+
+
+func _frame_work(delta: float) -> void:
 	if n == 0 or not active:
 		return
 	var t0 := Time.get_ticks_usec()
@@ -778,7 +800,10 @@ func _step(delta: float) -> void:
 					var nn := Vector2(-tt.y, tt.x) * float(path[2])
 					var here := pts[g] + tt * (s - cum[g]) + nn * p_off[i]
 					if _walk_on(-nn):
-						if _start_crossing(i, here, -nn, p_path[i]):
+						# (a car coming: he looks again each second)
+						if floorf(p_t[i]) == floorf(p_t[i] + delta):
+							continue
+						if _start_crossing(i, here, -nn, p_path[i]) or held_back:
 							continue
 						p_mode[i] = WALK
 						_standing(i, false)

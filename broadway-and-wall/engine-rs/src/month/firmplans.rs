@@ -280,10 +280,11 @@ pub fn comps_cap_read(s: &GameState, id: &str, name: Option<&str>, k: &str) -> O
         }
     }
     let b = s.econ.capFit.as_ref().and_then(|f| f.get(k));
+    let kind = BuiltClass::from_js(k)?;
     let (mut w_s, mut w2, mut sum, mut ss) = (0.0, 0.0, 0.0, 0.0);
     for p in tape.iter().rev() {
         if month - p.m.0 > COMP_WINDOW_M { break; }
-        if p.k.as_str() != k || p.kind != CapPrintKind::T || !(p.c.0 > 0.0) { continue; }
+        if p.k != kind || p.kind != CapPrintKind::T || !(p.c.0 > 0.0) { continue; }
         if !beliefs::broker_is(s, &p.bbl, &shop) && !mine.iter().any(|(b, m)| *b == p.bbl && *m == p.m.0) { continue; }
         let base = (p.c.0 - p.lp.map_or(0.0, |x| x.0)) * exp(-grid_adj(b, [p.x.0 .0, p.x.1 .0, p.x.2 .0]));
         if !(base > 0.0) { continue; }
@@ -297,13 +298,19 @@ pub fn comps_cap_read(s: &GameState, id: &str, name: Option<&str>, k: &str) -> O
     Some((n, mean, v / n))
 }
 
+/// What a party's cap read takes of the party and the class, whatever the building: the street's belief, its own, the
+/// comps it has seen.
+struct CapSeen { street: f64, own: f64, comps: Option<(f64, f64, f64)> }
+fn cap_seen(s: &GameState, id: &str, name: Option<&str>, k: &str) -> CapSeen {
+    CapSeen { street: beliefs::belief_cap(s, None, k), own: beliefs::belief_cap(s, Some(id), k), comps: comps_cap_read(s, id, name, k) }
+}
 /// ownCapRead: this party's cap for the building at grade q, decimal.
-pub fn own_cap_read(s: &GameState, id: &str, name: Option<&str>, rec: &ParcelRecord, k: &str, q: f64) -> f64 {
-    let street = beliefs::belief_cap(s, None, k);
-    let own = beliefs::belief_cap(s, Some(id), k);
+pub fn own_cap_read(s: &GameState, id: &str, name: Option<&str>, rec: &ParcelRecord, k: &str, q: f64) -> f64 { own_cap_at(s, &cap_seen(s, id, name, k), rec, k, q) }
+fn own_cap_at(s: &GameState, seen: &CapSeen, rec: &ParcelRecord, k: &str, q: f64) -> f64 {
+    let (street, own) = (seen.street, seen.own);
     let ratio = if street > 0.0 && own > 0.0 { own / street } else { 1.0 };
     let prior = value::cap_rate_for(rec, &s.econ, cond_grade(q), Some(q)) * ratio;
-    let Some((_, mean, var_mean)) = comps_cap_read(s, id, name, k) else { return prior / 100.0 };
+    let Some((_, mean, var_mean)) = seen.comps else { return prior / 100.0 };
     let x = [
         max(0.0, min(1.0, 100.0 * rent::demand_idx(rec.demandScore.0) / 100.0)), max(0.0, min(1.0, q)),
         max(0.0, min(1.0, rec.buildSpec.map_or(0.5, |b| b.0))),
@@ -315,14 +322,19 @@ pub fn own_cap_read(s: &GameState, id: &str, name: Option<&str>, rec: &ParcelRec
     ((prior / v_p + comps / v_c) / (1.0 / v_p + 1.0 / v_c)) / 100.0
 }
 
+/// What exitCapOf reads of the firm, the class and the years, whatever the grade: its cap read and the cycle's reversion
+/// (plan_values makes it once for the plans that sell or keep the building at one grade or another).
+struct ExitSeen { cap: CapSeen, cyc: f64 }
+fn exit_seen(s: &GameState, r: &Rival, k: &str, years: f64) -> ExitSeen {
+    let cap = cap_seen(s, &r.id, Some(&r.name), k);
+    let cyc = exp(beliefs::cap_reversion_ln(s, k, if cap.own > 0.0 { cap.own } else { cap.street }, years));
+    ExitSeen { cap, cyc }
+}
 /// exitCapOf.
-fn exit_cap_of(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, v: &DealView, q: f64, years: f64) -> f64 {
+fn exit_cap_of(s: &GameState, seen: &ExitSeen, m: &FirmMind, rec: &ParcelRecord, v: &DealView, q: f64, years: f64) -> f64 {
     let q_exit = min(q, rent::cond_ceiling(rec, s.month.0 + round(12.0 * years)));
-    let own = own_cap_read(s, &r.id, Some(&r.name), rec, v.k, q_exit);
-    let bc = beliefs::belief_cap(s, Some(&r.id), v.k);
-    let sc = beliefs::belief_cap(s, None, v.k);
-    let cyc = exp(beliefs::cap_reversion_ln(s, v.k, if bc > 0.0 { bc } else { sc }, years));
-    max(0.01, own * cyc + v.prod / 100.0 - m.outlook.optimism.0 * T::FORECAST_SD_CAP)
+    let own = own_cap_at(s, &seen.cap, rec, v.k, q_exit);
+    max(0.01, own * seen.cyc + v.prod / 100.0 - m.outlook.optimism.0 * T::FORECAST_SD_CAP)
 }
 
 /// The fund's end, for a closed-end mind.
@@ -448,28 +460,38 @@ pub(super) fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &P
 
 /// What every firm pricing one lot reads the same (plans.ts Room): the lot as the land kernel reads it,
 /// its market scheme (landRead's) with its upkeep, and the residual's picks (a rent sensitivity's programmes).
+/// Each is worked out when a firm first asks (most lots are priced by firms that would neither build nor bank them),
+/// and is a function of the lot's record, the market and the econ, none written while a lot is in hand.
 pub struct Lot<'a> {
     pub mk: &'a crate::land::market::Market, pub kr: crate::land::market::Rec,
-    pub sc: Option<crate::land::ResidualScheme>, pub up: Option<Upkeep>, pub picks: Vec<crate::land::Scheme>,
-    /// the shell's conversion (plans.ts reuseScheme), worked out when a firm first asks
-    pub reuse: std::cell::OnceCell<Option<Reuse>>,
+    read: std::sync::OnceLock<LotRead>, up: std::sync::OnceLock<Option<Upkeep>>,
+    /// the shell's conversion (plans.ts reuseScheme)
+    pub reuse: std::sync::OnceLock<Option<Reuse>>,
+}
+/// residual_full's read of a lot: `lot.sc` and `lot.picks`.
+pub struct LotRead { pub sc: Option<crate::land::ResidualScheme>, pub picks: Vec<crate::land::Scheme> }
+impl std::ops::Deref for Lot<'_> {
+    type Target = LotRead;
+    fn deref(&self) -> &LotRead {
+        self.read.get_or_init(|| { let (sc, picks) = crate::land::residual_full(&self.kr, &crate::land::Ctx::new(self.mk)); LotRead { sc, picks } })
+    }
 }
 /// The lot's shared read: None where the land kernel will not take the lot.
 pub fn lot_of<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market) -> Option<Lot<'a>> {
-    let kr = super::land::rec_of(rec, &s.econ)?;
-    let (sc, picks) = crate::land::residual_full(&kr, &crate::land::Ctx::new(mk));
-    Some(finish_lot(s, rec, mk, kr, sc, picks))
+    Some(Lot { mk, kr: super::land::rec_of(rec, &s.econ)?, read: Default::default(), up: Default::default(), reuse: Default::default() })
+}
+/// The upkeep of the lot's scheme (schemeUpkeep): the leasing's share of its income, its capital load, its growth.
+fn lot_upkeep<'l>(s: &GameState, rec: &ParcelRecord, lot: &'l Lot) -> Option<&'l Upkeep> {
+    lot.up.get_or_init(|| lot.sc.as_ref().map(|sc| {
+        let u = super::land::scheme_upkeep_of(&s.econ, super::land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
+        Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 }
+    })).as_ref()
 }
 
-// Keep the state-backed upkeep and each site's lazy conversion on the
-// simulation thread. Only residual_full needs to cross the worker boundary.
-pub(super) fn finish_lot<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market,
+/// A lot whose residual_full has been read already.
+pub(super) fn finish_lot<'a>(_: &GameState, _: &ParcelRecord, mk: &'a crate::land::market::Market,
     kr: crate::land::market::Rec, sc: Option<crate::land::ResidualScheme>, picks: Vec<crate::land::Scheme>) -> Lot<'a> {
-    let up = sc.as_ref().map(|sc| {
-        let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
-        Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 }
-    });
-    Lot { mk, kr, sc, up, picks, reuse: std::cell::OnceCell::new() }
+    Lot { mk, kr, read: LotRead { sc, picks }.into(), up: Default::default(), reuse: Default::default() }
 }
 
 // ── converting a shell ──────────────────────────────────────────────────
@@ -639,7 +661,7 @@ fn scheme_on_site(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelR
     let use_ = super::land::class_of(sc.use_);
     if let Nullable::Val(c) = &m.r#box.classes { if !c.iter().any(|x| x.as_str() == use_) { return None; } }
     if m.build == BuildMode::OwnUse && use_ != "office" && use_ != "industrial" { return None; }
-    scheme_at(s, r, m, ra, rec, use_, sc.usable, sc.cost_psf, &sc.work, ls.up.as_ref()?)
+    scheme_at(s, r, m, ra, rec, use_, sc.usable, sc.cost_psf, &sc.work, lot_upkeep(s, rec, ls)?)
 }
 
 /// clearedSite: what a site under a let building is worth to a firm that would clear it.
@@ -682,7 +704,7 @@ fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &R
         scheme: Some(format!("{}, {}k sf", if b.use_ == "multifamily" { "flats" } else { b.use_ }, crate::fmt::number_to_string(round(b.gsf / 1000.0)))),
         margin: Some(b.margin), build: Some(demo + b.non_land),
     };
-    Some(PlanValue { plan: "redevelop", value, label: label("redevelop", s, &inputs), inputs })
+    Some(PlanValue { plan: "redevelop", value, label: String::new(), inputs })
 }
 
 /// plans.ts locked: a landmark (or one calendared), or a building on ground somebody else owns.
@@ -736,6 +758,12 @@ pub(super) fn market_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord)
 }
 
 pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, income: bool, lot: Option<&Lot>) -> Vec<PlanValue> {
+    let mut out = plans_priced(s, r, rec, v, o, income, lot);
+    for p in out.iter_mut() { p.label = label(p.plan, s, &p.inputs); }
+    out
+}
+/// plan_values before its labels are written: a firm's limit takes one plan of them and words only that.
+fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, income: bool, lot: Option<&Lot>) -> Vec<PlanValue> {
     let m = mind::mind_of(s, r);
     let mut out: Vec<PlanValue> = Vec::new();
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) {
@@ -760,7 +788,7 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
                     ltv: rr.a, rate: rr.rd * 100.0, years: n, growth: 0.0, let_months: 0.0, capex: 0.0, noi: 0.0, exit_cap: None,
                     scheme: None, margin: None, build: None,
                 };
-                out.push(PlanValue { plan: "land_bank", value: v, label: label("land_bank", s, &inputs), inputs });
+                out.push(PlanValue { plan: "land_bank", value: v, label: String::new(), inputs });
             }
         }
         out.sort_by(|a, b| b.value.partial_cmp(&a.value).unwrap_or(std::cmp::Ordering::Equal));
@@ -798,17 +826,18 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
     };
     let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
 
+    let mut seen: Option<ExitSeen> = None;
     // HOLD / LEASE UP
     if holds {
         let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, inc);
-        let cap = exit_cap_of(s, r, &m, rec, v, v.cond_idx, years);
+        let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, v.cond_idx, years);
         let p = solve(&st, &rr, years, &terminal(cap), o);
         let plan = if sells {
             if has(&m, o, PlanKind::LeaseUpSell) && (empty || !has(&m, o, PlanKind::Hold)) { "lease_up_sell" } else { "hold" }
         } else if empty && has(&m, o, PlanKind::LeaseUpHold) { "lease_up_hold" } else { "hold" };
         if p > 0.0 {
             let inputs = inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None });
-            out.push(PlanValue { plan, value: p, label: label(plan, s, &inputs), inputs });
+            out.push(PlanValue { plan, value: p, label: String::new(), inputs });
         }
     }
 
@@ -824,11 +853,11 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
                 };
                 let over = Over { stab_pre: Some(stab_new), upfront: Some(spend), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
                 let st = stream_of(s, rec, v, g_base, b0, let_y, q, &over, 1.0, inc);
-                let cap = exit_cap_of(s, r, &m, rec, v, q, years);
+                let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
                 let p = solve(&st, &rr, years, &terminal(cap), o);
                 if p > 0.0 {
                     let inputs = inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None });
-                    out.push(PlanValue { plan: "reposition", value: p, label: label("reposition", s, &inputs), inputs });
+                    out.push(PlanValue { plan: "reposition", value: p, label: String::new(), inputs });
                 }
             }
         }
@@ -857,7 +886,7 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
                     growth: 0.0, let_months: 0.0, capex: cost - save, noi: p.stab_noi, exit_cap: None,
                     scheme: Some("flats".to_string()), margin: Some(margin), build: None,
                 };
-                out.push(PlanValue { plan: "convert", value, label: label("convert", s, &inputs), inputs });
+                out.push(PlanValue { plan: "convert", value, label: String::new(), inputs });
             }
         }
     }
@@ -877,7 +906,7 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
         let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep, o);
         if p > 0.0 {
             let inputs = inputs_of(None, &st, None);
-            out.push(PlanValue { plan: "occupy", value: p, label: label("occupy", s, &inputs), inputs });
+            out.push(PlanValue { plan: "occupy", value: p, label: String::new(), inputs });
         }
     }
     // best first (a stable sort, as Array.prototype.sort is)
@@ -901,22 +930,34 @@ pub struct Limit { pub max: f64, pub uw: Underwriting, pub plan: PlanValue }
 /// equity in hand after the closing (buildEquityOf against equityRoom); an owner weighing its own deed is not buying.
 #[allow(clippy::too_many_arguments)]
 pub fn fundable_plan(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
-    let pv = plan_values(s, r, rec, v, o, o.income, lot);
-    if o.owner { return pv.into_iter().next(); }
+    let mut p = fundable(s, lp, recs, r, rec, v, o, lot)?;
+    p.label = label(p.plan, s, &p.inputs);
+    Some(p)
+}
+/// fundable_plan before its label is written: what reads the plan's numbers alone.
+#[allow(clippy::too_many_arguments)]
+pub fn fundable(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
+    let pv = plans_priced(s, r, rec, v, o, o.income, lot);
     let mut room: Option<f64> = None;
-    for p in pv {
+    pv.into_iter().find(|p| {
         let build = p.inputs.build.unwrap_or(0.0);
-        if !(build > 0.0) { return Some(p); }
+        if o.owner || !(build > 0.0) { return true; }
         let rm = *room.get_or_insert_with(|| super::room::equity_room(s, lp, recs, r, Some(&rec.bbl)));
-        if rm >= super::room::build_equity_of(s, r, build) { return Some(p); }
-    }
-    None
+        rm >= super::room::build_equity_of(s, r, build)
+    })
 }
 
 /// plans.ts firmLimit: its best fundable plan's value, with the loan it would put on the deed and its rates.
 #[allow(clippy::too_many_arguments)]
 pub fn firm_limit(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<Limit> {
-    let p = fundable_plan(s, lp, recs, r, rec, v, o, lot)?;
+    let mut l = limit_of(s, lp, recs, r, rec, v, o, lot)?;
+    l.plan.label = label(l.plan.plan, s, &l.plan.inputs);
+    Some(l)
+}
+/// firm_limit before its plan's label is written: what reads the limit's numbers alone.
+#[allow(clippy::too_many_arguments)]
+pub fn limit_of(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<Limit> {
+    let p = fundable(s, lp, recs, r, rec, v, o, lot)?;
     if !(p.value > 0.0) { return None; }
     let inp = &p.inputs;
     let g = inp.growth / 100.0;
@@ -937,10 +978,12 @@ pub fn firm_limit(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r:
 /// plans.ts streetReader: a reader who is not a firm (a private holder, the player's counterparty): the street's
 /// survey and growth view, no outlook, no edge, through the house shop its id hashes to.
 pub fn street_reader(id: &str, name: Option<&str>) -> Rival {
-    let j = format!(
-        r#"{{"id":{},"name":{},"cash":0,"debt":0,"bbls":[],"targetLtv":0,"bornM":0,"quirks":[],"mind":{{"v":1,"capital":"family_office","basis":"unlevered","premiumPp":0,"ltvTarget":0,"ltvMax":0,"holdYears":null,"horizon":{{"kind":"indefinite"}},"build":"none","box":{{"classes":null,"land":"never","plans":["hold"],"worn":true}},"edge":{{"buildCost":1,"leaseMonths":1,"leaseRent":1}},"outlook":{{"optimism":0,"extrapolation":0}},"people":[],"foundedM":0}}}}"#,
-        serde_json::to_string(id).unwrap(), serde_json::to_string(name.unwrap_or(id)).unwrap());
-    serde_json::from_str(&j).expect("streetReader: the reader's own record")
+    // every reader is this one, but for its id and its name
+    static READER: std::sync::OnceLock<Rival> = std::sync::OnceLock::new();
+    let one = READER.get_or_init(|| serde_json::from_str(
+        r#"{"id":"","name":"","cash":0,"debt":0,"bbls":[],"targetLtv":0,"bornM":0,"quirks":[],"mind":{"v":1,"capital":"family_office","basis":"unlevered","premiumPp":0,"ltvTarget":0,"ltvMax":0,"holdYears":null,"horizon":{"kind":"indefinite"},"build":"none","box":{"classes":null,"land":"never","plans":["hold"],"worn":true},"edge":{"buildCost":1,"leaseMonths":1,"leaseRent":1},"outlook":{"optimism":0,"extrapolation":0},"people":[],"foundedM":0}}"#,
+    ).expect("streetReader: the reader's own record"));
+    Rival { id: id.to_string(), name: name.unwrap_or(id).to_string(), ..one.clone() }
 }
 
 /// plans.ts underwrittenNoi1: the first year's income a buyer underwrites at the price it pays (0 for a lot,
@@ -970,7 +1013,7 @@ pub(super) fn own_inputs<'a>(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &'
     let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
     let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, lookback_adj(r, v.k, s.month.0));
-    let c = exit_cap_of(s, r, &m, rec, v, v.cond_idx, 0.0);
+    let c = exit_cap_of(s, &exit_seen(s, r, v.k, 0.0), &m, rec, v, v.cond_idx, 0.0);
     let y = max(0.01, c + g_base + b0);
     OwnInputs { st, c, y }
 }

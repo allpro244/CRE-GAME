@@ -69,8 +69,10 @@ impl<'a> HoldView<'a> {
 pub struct Disclosure<'a> { pub roll: Option<&'a [Tenant]>, pub occ: Option<f64>, pub cond: Option<&'static str>, pub cond_idx: Option<f64>, pub res_rent_psf: Option<f64> }
 
 /// value.ts disclosureFor
-pub fn disclosure_for<'a>(s: &'a GameState, bbl: &str) -> Option<Disclosure<'a>> {
-    if let Some(li) = s.listings.iter().find(|l| l.bbl == bbl) {
+pub fn disclosure_for<'a>(s: &'a GameState, bbl: &str) -> Option<Disclosure<'a>> { disclosure_on(s, s.listings.iter().find(|l| l.bbl == bbl), bbl) }
+/// disclosureFor a deed whose listing (or that it has none) the caller has already looked up.
+pub(super) fn disclosure_on<'a>(s: &'a GameState, li: Option<&'a crate::state::types::Listing>, bbl: &str) -> Option<Disclosure<'a>> {
+    if let Some(li) = li {
         if li.roll.is_some() || li.occ.is_some() {
             return Some(Disclosure { roll: li.roll.as_deref(), occ: li.occ.map(|v| v.0), cond: li.cond.map(|c| c.as_str()), cond_idx: li.condIdx.map(|v| v.0), res_rent_psf: li.resRentPsf.map(|v| v.0) });
         }
@@ -208,7 +210,7 @@ pub fn operating_statement(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f6
     let res_free = match h.res_free { Some((m, fr)) if m == month => 12.0 * fr, _ => 0.0 };
     let res_egi = res_sf * occ * if res_sf > 0.0 { flats_roll_psf(rec, e, h) } else { 0.0 } - res_free;
     let mut opex_bill = 0.0;
-    for u in lots::uses(rec) { opex_bill += lots::use_rentable_sf(rec, &u) * opex_at(&u, h.service); }
+    for u in lots::uses_ref(rec) { opex_bill += lots::use_rentable_sf(rec, u) * opex_at(u, h.service); }
     let tax_bill = gross_tax_yr(rec, h, e);
     let tax_now_psf = tax_bill / max(1.0, lots::rentable_sf(rec));
     let (mut base_rent, mut leased_sf, mut rec_opex, mut rec_tax, mut free) = (0.0, 0.0, 0.0, 0.0, res_free);

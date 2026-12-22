@@ -1,0 +1,3 @@
+# cargo's builds, and the libraries tools/package-mason.sh keeps (prototypes/street-block)
+target/
+gd/built/

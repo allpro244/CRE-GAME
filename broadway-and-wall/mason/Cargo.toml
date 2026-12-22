@@ -1,0 +1,18 @@
+# WHOLE BUILDINGS FROM RULES (README.md): each design is a set of rules that builds a complete building, its street
+# front and its rooftop for any lot and any height, at three levels of detail. Plain Rust with no dependencies: the
+# Godot side is gd/ (a small library of its own, so a change to a facade never rebuilds the engine's DLL).
+[package]
+name = "mason"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "mason"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3

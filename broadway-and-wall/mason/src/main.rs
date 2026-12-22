@@ -1,0 +1,135 @@
+//! The design tool: `mason look` draws a building to a PNG in a fraction of a second, as the player's camera sees it;
+//! `mason dump` lists its faces; `mason stats` counts them. No Godot, no Blender.
+//!   mason look OUT.png KEY W D FLOORS SHAPE GROUND [finish=1] [roof=garden] [level=0] [dist=300] [yaw=40] [pitch=58] [zoom=1] [size=900]
+//!   mason dump OUT.txt KEY W D FLOORS SHAPE GROUND [level=0]
+//!   mason stats KEY W D FLOORS SHAPE GROUND [roof=garden]
+//!   mason far KEY W D FLOORS SHAPE GROUND [roof=none]     are the middle and far levels the same building, where the player meets them?
+//!   mason fuzz KEY W0 W1 F0 F1 [n=300]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole
+mod look;
+use mason::*;
+use std::io::Write;
+
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    let opt = |k: &str, d: &str| a.iter().find_map(|x| x.strip_prefix(&format!("{k}="))).unwrap_or(d).to_string();
+    let plain: Vec<&String> = a.iter().filter(|x| !x.contains('=')).collect();
+    let cmd = plain.first().map(|s| s.as_str()).unwrap_or("");
+    let skip = if matches!(cmd, "stats" | "far" | "fuzz") { 1 } else { 2 };
+    let get = |i: usize| plain.get(skip + i).map(|s| s.as_str()).unwrap_or("");
+    let num = |i: usize| get(i).parse::<f64>().unwrap_or(0.0);
+    let key = get(0);
+    let lot = Lot { w: num(1), d: num(2), floors: num(3) as u32, shape: num(4).max(1.0) as u8, ground: num(5).max(1.0) as u8 };
+    let level: u8 = opt("level", "0").parse().unwrap_or(0);
+    let roof = opt("roof", if matches!(cmd, "dump" | "far" | "fuzz") { "" } else { "garden" });
+    let roof = if roof == "none" { String::new() } else { roof };
+    let made = |level: u8| {
+        if key == "roof" { let m = roofs::layout(lot.w, lot.d, &roof, level); return (m, Info::default()) }
+        building(key, lot, &roof, level).unwrap_or_else(|| { eprintln!("no design {key}; there are: {}", DESIGNS.iter().map(|d| d.key).collect::<Vec<_>>().join(" ")); std::process::exit(2) })
+    };
+    match cmd {
+        "dump" => {
+            let (m, info) = made(level);
+            let mut f = std::io::BufWriter::new(std::fs::File::create(plain[1]).unwrap());
+            for p in &m.polys {
+                let _ = write!(f, "{}", m.mats[p.mat as usize]);
+                for q in &m.pts[p.first as usize..(p.first + p.n) as usize] { let _ = write!(f, ";{:.4},{:.4},{:.4}", q[0], q[1], q[2]); }
+                let _ = writeln!(f);
+            }
+            println!("{} faces, {} triangles, area {:.3}, trays {:?}", m.polys.len(), m.triangles(), info.area, info.trays);
+        }
+        "stats" => {
+            for l in 0..3 {
+                let t = std::time::Instant::now();
+                let (m, info) = made(l);
+                let mut o = out::Out::default();
+                o.put(&m, key, 1, out::Place::default());
+                println!("level {l}: {:6} triangles ({} fine, {} glass), {:.2} ms, area {:.0}, missing {:?}", o.triangles(), o.fine.i.len() / 3, o.glass.iter().map(|g| g.1.i.len() / 3).sum::<usize>(), t.elapsed().as_secs_f64() * 1e3, info.area, o.missing);
+            }
+        }
+        // what it tells the game: floor area, free roofs, paving, doors and sign boards
+        "info" => { let (_, i) = made(0); println!("area {:.1} m2, paving at {:.2} m\nfree roofs {:.2?}\ndoors {:.2?}", i.area, i.pave, i.trays, i.doors); for b in &i.boards { println!("{b:.2?}") } }
+        "fuzz" => {
+            let (w0, w1, f0, f1) = (num(1), num(2), num(3), num(4));
+            let n: usize = opt("n", "300").parse().unwrap_or(300);
+            let mut r = pyrand::Rand::new(opt("seed", "1").parse().unwrap_or(1));
+            let (mut bad, mut most, mut slow, mut sum) = (0, [0usize; 3], [0f64; 3], [0usize; 3]);
+            std::panic::set_hook(Box::new(|_| {}));
+            for i in 0..n {
+                // even in the logarithm: as many small lots as large ones; one in six at an end of the range
+                let mut side = || { let t = if r.random() < 0.16 { (r.random() * 2.0).floor() } else { r.random() }; (w0 * (w1 / w0).powf(t) * 20.0).round() / 20.0 };
+                let (w, d) = (side(), side());
+                if w / d > 6.0 || d / w > 6.0 { continue }
+                let floors = (f0 * ((f1 + 0.99) / f0).powf(r.random())).floor().max(1.0) as u32;
+                let lot = Lot { w, d, floors, shape: 1 + (i % 3) as u8, ground: 1 + (i / 3 % 3) as u8 };
+                let at = format!("{w} {d} {floors} {} {}", lot.shape, lot.ground);
+                let mut say = |t: String| { bad += 1; if bad <= 25 { println!("  BAD {key} {at}: {t}") } };
+                for l in 0..3u8 {
+                    let t = std::time::Instant::now();
+                    let made = std::panic::catch_unwind(|| building(key, lot, &roof, l));
+                    let ms = t.elapsed().as_secs_f64() * 1e3;
+                    let (m, info) = match made {
+                        Ok(Some(q)) => q,
+                        Ok(None) => { eprintln!("no design {key}"); std::process::exit(2) }
+                        Err(e) => { say(format!("level {l} stops: {}", e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())); continue }
+                    };
+                    let mut o = out::Out::default();
+                    o.put(&m, key, 1, out::Place::default());
+                    if !o.missing.is_empty() { say(format!("no material for {:?}", o.missing)) }
+                    let (mut out_by, mut top, mut odd) = (0f64, 0f64, 0);
+                    for p in &m.pts { if !(p[0].is_finite() && p[1].is_finite() && p[2].is_finite()) { odd += 1; continue } out_by = out_by.max(p[0].abs() - w / 2.0).max(p[1].abs() - d / 2.0); top = top.max(p[2]) }
+                    if odd > 0 { say(format!("level {l}: {odd} corners are not numbers")) }
+                    if out_by > 1.75 { say(format!("level {l}: {out_by:.2} m over the lot line")) }
+                    if key != "roof" && top < floors as f64 * 2.6 { say(format!("level {l}: only {top:.1} m tall")) }
+                    if l == 0 {
+                        if key != "roof" && !(info.area > 0.05 * w * d * floors as f64 && info.area < 1.35 * w * d * floors as f64) { say(format!("floor area {:.0} on a {:.0} m2 lot", info.area, w * d)) }
+                        for t in &info.trays { if t.x1 <= t.x0 || t.y1 <= t.y0 || !(t.z > 0.0 && t.z < top + 0.1) { say(format!("a free roof turned inside out: {t:?}")) } }
+                    }
+                    let k = l as usize;
+                    most[k] = most[k].max(o.triangles()); slow[k] = slow[k].max(ms); sum[k] += o.triangles();
+                    if i % 4 == 0 { for (yaw, pitch) in [(40.0, 45.0), (220.0, 30.0), (130.0, 60.0)] {
+                        let h = look::holes(&o, &look::Cam { dist: [150.0, 330.0, 900.0][k], yaw, pitch, zoom: 1.0, size: 0, screen: 2560.0, eye: None });
+                        if h > 0.004 { say(format!("level {l}: {:.1}% of it is see-through from yaw {yaw}, pitch {pitch}", h * 100.0)) }
+                    } }
+                }
+            }
+            println!("{} {key}: {n} lots, {bad} faults; triangles near/middle/far: mean {} / {} / {}, most {} / {} / {}; slowest {:.0} / {:.0} / {:.0} ms", if bad == 0 { "GOOD" } else { "BAD " }, sum[0] / n, sum[1] / n, sum[2] / n, most[0], most[1], most[2], slow[0], slow[1], slow[2]);
+            std::process::exit((bad > 0) as i32);
+        }
+        "far" => {
+            // the switches on High, the nearest they come (mason.gd REACH): 330 m and 900 m, on a screen 1,920 wide
+            let (mut bad, mut line) = (0, String::new());
+            let put = |l: u8, finish: usize| { let (m, _) = made(l); let mut o = out::Out::default(); o.put(&m, key, finish, out::Place::default()); o };
+            for finish in [1usize, 3] {
+                let near = put(0, finish);
+                for (l, dist, most) in [(1u8, 330.0, [0.012f32, 3.0, 5.0]), (2, 900.0, [0.045, 5.0, 8.0])] {
+                    for yaw in [40.0, 220.0] {
+                        let d = look::differ(&near, &put(l, finish), &look::Cam { dist, yaw, pitch: if l == 1 { 58.0 } else { 40.0 }, zoom: 1.0, size: 0, screen: 1920.0, eye: None }, 1);
+                        let ok = (0..3).all(|k| d[k] <= most[k]);
+                        if !ok { bad += 1 }
+                        if !ok || opt("all", "") == "1" { line += &format!("\n   level {l} at {dist} m, finish {finish}, {}: outline {:.1}% (most {:.1}), colour {:.1} (most {:.0}), detail {:.1} (most {:.0}){}", if yaw < 90.0 { "front" } else { "back" }, d[0] * 100.0, most[0] * 100.0, d[1], most[1], d[2], most[2], if ok { "" } else { "  <-- OFF" }) }
+                    }
+                }
+            }
+            let n: Vec<usize> = (0..3).map(|l| put(l, 1).triangles()).collect();
+            println!("{} {key} {}x{}x{} shape {} ground {}: triangles {} / {} / {}{line}", if bad == 0 { "GOOD" } else { "OFF " }, lot.w, lot.d, lot.floors, lot.shape, lot.ground, n[0], n[1], n[2]);
+            std::process::exit((bad > 0) as i32);
+        }
+        "look" => {
+            let (m, _) = made(level);
+            let mut o = out::Out::default();
+            let finish = opt("finish", "1").parse().unwrap_or(1);
+            o.put(&m, key, finish, out::Place::default());
+            for n in &o.missing { eprintln!("no material: {n}") }
+            let f = |k: &str, d: f64| opt(k, "").parse::<f64>().unwrap_or(d);
+            let dist = f("dist", 300.0);
+            let pitch = if dist < 200.0 { 50.0 } else if dist < 360.0 { 58.0 } else if dist < 500.0 { 60.5 } else { 62.0 };
+            // eye=X,Y,Z to=X,Y,Z [lens=60] [w=1200] [h=800]: as somebody standing there sees it (metres east, north, up)
+            let point = |k: &str| { let v: Vec<f64> = opt(k, "").split(',').filter_map(|t| t.parse().ok()).collect(); <[f64; 3]>::try_from(v).ok() };
+            let eye = point("eye").zip(point("to")).map(|(at, to)| look::Eye { at, to, lens: f("lens", 60.0), w: f("w", 1200.0) as usize, h: f("h", 800.0) as usize });
+            let px = look::view(&o, &look::Cam { eye, dist, yaw: f("yaw", 40.0), pitch: f("pitch", pitch), zoom: f("zoom", 1.0), size: f("size", 900.0) as usize, screen: f("screen", 2560.0) });
+            std::fs::write(plain[1], look::png(px.0, px.1, &px.2)).unwrap();
+            println!("{} {}x{}, {} triangles", plain[1], px.0, px.1, o.triangles());
+        }
+        _ => { eprintln!("mason look|dump|stats, see src/main.rs"); std::process::exit(2) }
+    }
+}

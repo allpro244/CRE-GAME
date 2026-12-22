@@ -1550,7 +1550,9 @@ func _built_at(p: Vector2) -> float:
 		W._bidx_build()
 	for it in W.bidx.get(Vector2i(floori(p.x / 30.0), floori(p.y / 30.0)), []):
 		if it[1] < 1.0 and (it[4] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, it[0]):
-			return float(it[2])
+			var m: Dictionary = W.mason.of.get(it[3], {})
+			if m.is_empty(): return float(it[2])
+			if Geometry2D.is_point_in_polygon(p, m.quad): return float(m.h)
 	return 0.0
 
 
@@ -2057,7 +2059,7 @@ func _faces() -> void:
 			if L > 12.0 and hsh(a.x, a.y, 24) < 0.5:
 				var sp_at := a + t * (L * 0.4)
 				var lot := _lot_at(sp_at - nrm * 1.0)
-				if lot != "" and int(_lot_floors.get(lot, 0)) >= 5:
+				if lot != "" and int(_lot_floors.get(lot, 0)) >= 5 and not W.mason.of.has(lot):
 					var q := sp_at + nrm * 0.02
 					_put("standpipe", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
 			# subway stairs on the avenues, now and then, besides the stations'
@@ -2855,6 +2857,8 @@ var _dress_due: Dictionary = {}  # bbl -> true: its finish changed, its yard is 
 
 func _lot_footprints(bbl: String) -> Array:
 	var d: Dictionary = W.dyn.get(bbl, {})
+	var m: Dictionary = W.mason.stands(bbl)
+	if not m.is_empty() and not W._open_site(d): return [m.quad]
 	if not d.is_empty():
 		if W._open_site(d) or float(d.get("h", 0.0)) <= 0.0:
 			return []
@@ -2929,7 +2933,7 @@ func _beds(bbl: String, parts: Array, front: Array, feet: Array, items: Array) -
 
 func _sig(bbl: String) -> String:
 	var d: Dictionary = W.dyn.get(bbl, {})
-	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors")])]
+	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors"),W.mason.stands(bbl).get("quad")])]
 
 
 func dress_lot(bbl: String) -> void:

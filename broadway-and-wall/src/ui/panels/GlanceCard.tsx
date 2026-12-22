@@ -90,7 +90,8 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
 
   const alert = h ? needsYou(game, rec, h) : null;
   // yours: the one figure its file and net worth carry. A range is for a building you can only guess at.
-  const worth = h ? <Fig k="Value" v={usd(value + moneyInJob(game, bbl))} title="Appraised value, as net worth counts it" /> : <Fig k="Value" v={band(bbl, value)} />;
+  const inJob = moneyInJob(game, bbl);
+  const worth = h ? <Fig k="Value" v={usd(value + inJob)} title={`Appraised value, as net worth counts it${inJob > 0 ? `: ${usd(value)} of land and ${usd(inJob)} already in the job` : ""}`} /> : <Fig k="Value" v={band(bbl, value)} />;
   const noiYr = ip.noi;
   const dsYr = (h?.loan?.monthlyPmt ?? 0) * 12;
   const d = h?.loan ? dscr(rec, game, h) : null;
@@ -127,7 +128,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
           </>
         )}
       </div>
-      <div className="glance-facts">{useLabel(rec)} · {facts.join(" · ")}{lender && <> · for sale by {lender}</>}{owner && <> · {owner.operator
+      <div className="glance-facts">{game.developments[bbl] ? "Building site" : useLabel(rec)} · {facts.join(" · ")}{lender && <> · for sale by {lender}</>}{owner && <> · {owner.operator
         ? <FirmLink name={owner.name} id={owner.id} />
         : <button type="button" className="glance-owner" title="Who they are and how they sell: on the property's file"
             onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>}</>}</div>

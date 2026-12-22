@@ -377,23 +377,29 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
     for (let i = 0; i < 6 && (letters().length < 2 * each || !mine.some((b) => bidsOn(b).length)); i++) { await st().advance(); await sleep(300); }
 
     const card = () => text(document.querySelector(CARD));
-    for (const [kind, re] of [["counter a tenant", /^Send counter$/], ["sign a lease", /^(Sign|Borrow .* and sign)/]] as [string, RegExp][]) {
+    for (const [kind, re] of [["sign a lease", /^(Sign|Borrow .* and sign)/], ["counter a tenant", /^Send counter$/]] as [string, RegExp][]) {
       for (let i = 0; i < each; i++) {
         let was = "", n = "";
-        if (!document.querySelector(CARD)) { skipped(kind, "no letter came in the months waited"); break; }
+        if (!document.querySelector(CARD)) { skipped(kind, "no letter left to answer"); break; }
         await press(state, { kind, name: `letter ${i + 1}`,
           ready: async () => {
             if (kind === "counter a tenant") {
               // a final letter cannot be countered: it is passed over
               for (let k = 0; k < 6 && document.querySelector(CARD) && !btn(CARD, /^Counter…$/); k++) { await poke(() => btn(CARD, /^Decline$/)); await sleep(600); }
               await poke(() => btn(CARD, /^Counter…$/));
-              await poke(() => btn(CARD, /^No fit-out, lower rent$/) ?? all(`${CARD} [role="slider"], ${CARD} input[type="range"]`)[0] ?? null);
+              // ask one step more rent: a counter that changes nothing cannot be sent
+              const rent = document.querySelector<HTMLInputElement>(`${CARD} input[type="range"]`);
+              if (rent) {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(rent, String(Number(rent.value) + Number(rent.step)));
+                rent.dispatchEvent(new Event("input", { bubbles: true }));
+                await sleep(200);
+              }
             }
             was = card(); n = JSON.stringify(g().lois);
           },
           find: () => btn(CARD, re), done: () => JSON.stringify(g().lois) !== n && card() !== was });
         // their answer, when it comes as a card of its own
-        if (!btn(CARD, /^(Sign|Borrow|Decline)/)) await poke(() => all(`${CARD} [data-esc], ${CARD} button`)[0] ?? null);
+        if (document.querySelector(CARD) && !btn(CARD, /^Decline$/)) await poke(() => all(`${CARD} .btn`)[0] ?? null);
         await sleep(300);
       }
     }
@@ -410,8 +416,10 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
         find: () => btn(FILE, /^Send counter/), done: () => now() !== was && !btn(FILE, /^Send counter/) });
     }
     for (const bbl of wanted.filter((b) => bidsOn(b).length)) {
-      await press(state, { kind: "accept a bid", name: bbl, ready: async () => { await bid(bbl); await poke(() => btn(`${FILE} .pf-bid`, /^Accept/)); },
-        find: () => btn(CARD, /^Yes, sign the contract/), done: () => !!sale(bbl)?.offer?.contract && !document.querySelector(CARD) });
+      let was = "";
+      // (signed, a lower price or gone: the buyer checks its numbers first, and each is its answer)
+      await press(state, { kind: "accept a bid", name: bbl, ready: async () => { await bid(bbl); await poke(() => btn(`${FILE} .pf-bid`, /^Accept/)); was = JSON.stringify(sale(bbl) ?? null); },
+        find: () => btn(CARD, /^Yes, sign the contract/), done: () => JSON.stringify(sale(bbl) ?? null) !== was && !document.querySelector(CARD) });
     }
     await cityFirst();
   };
@@ -427,7 +435,7 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
   await graphics("high");
   await part("none owned", async () => { await desks("none owned", true); await forSale("none owned", 2); await buildings("none owned", 3, true); });
   const BOOK = "50 owned", FEW = "10 owned";
-  if (!tools.only.length || tools.only.includes(FEW)) await buy(10, tools, clicks);
+  if (!tools.only.length || tools.only.includes(FEW)) await buy(10, tools, clicks, 6);
   await part(FEW, () => decide(FEW), 330000);
   if (!tools.only.length || tools.only.some((k) => k !== "none owned" && k !== FEW)) await buy(50, tools, clicks);
   await part(DECIDE, () => decide(BOOK), 240000);
@@ -494,8 +502,11 @@ async function askSpots(tools: Tools): Promise<Spot[]> {
   });
 }
 
-/** the cheapest buildings on the market, bought for cash at the ask, until the firm owns `n` (an empty lot among them) */
-async function buy(n: number, tools: Tools, clicks: Click[]): Promise<void> {
+/**
+ * the cheapest buildings on the market, bought for cash at the ask, until the firm owns `n` (an empty lot among them); the
+ * first `let_` of them are workplaces with room for several tenants, as the cheapest bring no leasing letters
+ */
+async function buy(n: number, tools: Tools, clicks: Click[], let_ = 0): Promise<void> {
   tools.say(`buying ${n} buildings`);
   const owned = () => Object.keys(st().game?.holdings ?? {}).length;
   const land = (b: string) => st().parcels?.[b]?.class === "land";
@@ -503,7 +514,8 @@ async function buy(n: number, tools: Tools, clicks: Click[]): Promise<void> {
     const s = st();
     const list = [...(s.game?.listings ?? [])].filter((l) => !s.game?.holdings[l.bbl]).sort((a, b) => a.ask - b.ask);
     const lots = list.filter((l) => land(l.bbl)).slice(0, 2);
-    for (const l of [...lots, ...list.filter((x) => !land(x.bbl))]) {
+    const roomy = list.filter((l) => { const p = s.parcels?.[l.bbl]; return !!p && ["office", "retail", "industrial", "mixed"].includes(p.class) && p.bldgArea >= 40000 && l.ask <= 150e6; }).slice(0, let_);
+    for (const l of [...roomy, ...lots, ...list.filter((x) => !land(x.bbl))]) {
       if (owned() >= n) break;
       await (s.buy(l.bbl, "cash", 0, Math.round(l.ask * 1.5)) as unknown as Promise<void>);
     }

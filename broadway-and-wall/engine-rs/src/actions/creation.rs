@@ -48,11 +48,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let refuse = |r: String| Outcome { ret: Some(serde_json::json!({ "ok": false, "reason": r })), ..Outcome::ok() };
             let island = m.cityIsland.clone();
             if let Some(i) = island.as_deref().filter(|i| !i.is_empty()) {
-                if LEGACY_DRAWN_ISLANDS.contains(&i) { return Some(refuse("this campaign was on a hand-drawn island that is no longer in the game — start a new run on a generated town".into())); }
+                if LEGACY_DRAWN_ISLANDS.contains(&i) { return Some(refuse("this game was on a hand-drawn island that has been removed: start a new game on a generated town".into())); }
             }
             if m.citySeed.is_none() { return Some(refuse("save has no city seed".into())); }
             if let Some(i) = island.as_deref().filter(|i| !i.is_empty()) {
-                if !KNOWN_ISLANDS.contains(&i) { return Some(refuse(format!("this campaign is on {i}, which this build does not have — it was saved by a newer version"))); }
+                if !KNOWN_ISLANDS.contains(&i) { return Some(refuse(format!("this game is on {i}, which this version does not have. It was saved by a newer version: update the game to open it"))); }
             }
             // the state as text in its own order (Outcome.ret_text), not through serde_json's Value
             let state = match serde_json::to_string(&m) { Ok(v) => v, Err(e) => return Some(unported(&format!("write: {e}"))) };

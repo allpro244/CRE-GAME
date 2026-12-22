@@ -87,7 +87,7 @@ pub(super) fn stake_in(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
 /// rivals.ts quietSoldNews: a quiet sale near you is news whenever it happens.
 pub(super) fn quiet_sold_news(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, seller: usize, rec: &ParcelRecord, buyer: usize) {
     if !stake_in(s, p, snap, rec, Some(&s.rivals[seller].id.clone())) { return; }
-    let (q, text) = (s.month, format!("{} sold {} quietly to {} — never listed.", s.rivals[seller].name, rec.address, s.rivals[buyer].name));
+    let (q, text) = (s.month, format!("{} sold {} quietly to {}. It was never listed.", s.rivals[seller].name, rec.address, s.rivals[buyer].name));
     s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("deal").unwrap(), text, bbl: None, why: None, lease: None });
 }
 

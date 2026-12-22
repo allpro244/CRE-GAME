@@ -608,7 +608,7 @@ fn sign_player(s: &mut GameState, p: &P, rm: &Room, px: f64) -> bool {
         n.state = NegotiationState::Psa;
         n.psa = Some(NegotiationPsa { price: JsNum(px), deposit: JsNum(dep), signedM: month, closeByM: JsNum(close_by), consentByM: None });
     }
-    TT::news(s, "deal", format!("{} took your standing offer of {} on {}. Under contract; fund it.", super::talks::cap(&name), TT::money(px), rm.rec.address));
+    TT::news(s, "deal", format!("{} took your standing offer of {} on {}. Under contract: now close the purchase.", super::talks::cap(&name), TT::money(px), rm.rec.address));
     true
 }
 
@@ -659,7 +659,7 @@ fn after_sale(s: &mut GameState, p: &P, li: &Listing, rec: &ParcelRecord, buyer:
             let word = if k.fract() == 0.0 && (0.0..6.0).contains(&k) { W[k as usize].to_string() } else { format!("{}th", crate::fmt::number_to_string(k)) };
             format!(" {word} time they have outbid you.")
         } else { String::new() };
-        TT::news(s, "warn", format!("Outbid · {} · {bname} paid {} vs your {}.{history}", rec.address, TT::money(px), TT::money(talk.yourPrice.0)));
+        TT::news(s, "warn", format!("Outbid · {} · {bname} paid {} against your {}.{history}", rec.address, TT::money(px), TT::money(talk.yourPrice.0)));
         return;
     }
     let mut sn = TownSnap::new(s, p);
@@ -667,7 +667,7 @@ fn after_sale(s: &mut GameState, p: &P, li: &Listing, rec: &ParcelRecord, buyer:
     let mut on_block = false;
     for b in &keys { if lots::resolve_rec(p, s, &mut sn, b).is_some_and(|r| r.block == rec.block) { on_block = true; } }
     if on_block || s.street.as_ref().is_some_and(|x| x.get(&bid).is_some()) {
-        let text = if on_block { format!("{bname} took {} at {} — on your block.", rec.address, TT::money(px)) } else { format!("{bname} took {} at {}. Prior counterparty.", rec.address, TT::money(px)) };
+        let text = if on_block { format!("{bname} took {} at {}, on your block.", rec.address, TT::money(px)) } else { format!("{bname} took {} at {}. You have dealt with them before.", rec.address, TT::money(px)) };
         TT::news(s, "info", text);
     }
 }

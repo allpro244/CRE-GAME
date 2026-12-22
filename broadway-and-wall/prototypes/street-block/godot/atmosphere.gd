@@ -75,6 +75,7 @@ var _probe_hours := -100.0
 var _probe_at := Vector3(INF, 0, INF)
 
 var probe: ReflectionProbe
+var hold_reflection := false    # the benchmark: no new captures, to time what they cost (bench.gd)
 # wet streets: a small box-projected probe at eye height that follows the camera, so wet
 # asphalt and puddles mirror the facades, lamps and people around them, not the sky
 var street_probe: ReflectionProbe
@@ -703,6 +704,7 @@ func _grade(gold: float, dull: float, contrast: float) -> void:
 # script path contains it, e.g. --hide=life drops traffic and crowds.
 var _hid := false
 const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
 
 func _process(delta: float) -> void:
 	var t := Time.get_ticks_usec()
@@ -727,7 +729,7 @@ func _frame_work(delta: float) -> void:
 	_cloud_shadow_step(delta)
 	_measure()
 	# the reflection probe follows the camera across the city
-	if probe and tier >= 1:
+	if probe and tier >= 1 and not hold_reflection:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
 			var f := Vector3(cam.global_position.x, 0, cam.global_position.z)
@@ -748,6 +750,7 @@ func _refresh_probe() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var c := Vector3.ZERO if cam == null else Vector3(cam.global_position.x, 0, cam.global_position.z)
 	_probe_at = c
+	_near_in_reflection(c)
 	_probe_refresh_ms = Time.get_ticks_msec()+1500
 	if is_instance_valid(world) and world.get("reflection_revision") != null and world.cells_due.is_empty():
 		_captured_revision = world.reflection_revision
@@ -757,6 +760,26 @@ func _refresh_probe() -> void:
 	probe.global_position = c + Vector3(0, 0.005 if probe.global_position.y<=0.0 else -0.005, 0)
 	# moving the probe re-renders it once (UPDATE_ONCE)
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+
+
+# Within NEAR_REFLECTED of the place it is taken from, the reflection keeps the buildings' balconies, cornices and rooftops:
+# there they are many pixels wide. (Farther off they are left out: layers.gd.)
+const NEAR_REFLECTED := 120.0
+var _near_parts: Array = []      # what stands in the reflection for being near it, since the last capture
+
+func _near_in_reflection(c: Vector3) -> void:
+	for n in _near_parts:
+		if is_instance_valid(n): n.layers = Layers.SMALL
+	_near_parts = []
+	if not is_instance_valid(world) or world.get("chunks") == null:
+		return
+	for chunk in world.chunks.values():
+		var box: AABB = chunk.global_transform * chunk.get_aabb()
+		if Vector2(c.x - clampf(c.x, box.position.x, box.end.x), c.z - clampf(c.z, box.position.z, box.end.z)).length() < NEAR_REFLECTED:
+			for n in chunk.get_children():
+				if n is GeometryInstance3D:
+					n.layers = Layers.SMALL | Layers.REFLECTION_ONLY
+					_near_parts.append(n)
 
 
 const SPROBE := Vector3(180, 70, 180)
@@ -776,7 +799,7 @@ func _street_probe_step(f: Vector3) -> void:
 		street_probe.blend_distance = 30.0
 		street_probe.max_distance = 400.0
 		street_probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
-		street_probe.cull_mask = 0xFFFFF
+		street_probe.cull_mask = Layers.CAMERA
 		street_probe.mesh_lod_threshold = 2.0
 		add_child(street_probe)
 	street_probe.visible = true
@@ -826,7 +849,7 @@ func _ensure_city_probe() -> void:
 		probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 		probe.mesh_lod_threshold = 8.0
 		probe.update_mode = ReflectionProbe.UPDATE_ONCE
-		probe.cull_mask = 1
+		probe.cull_mask = 1 | Layers.REFLECTION_ONLY   # (the large shapes: layers.gd)
 		add_child(probe)
 		probe.visible = tier >= 1
 
@@ -934,7 +957,7 @@ func _make_cloud_shadows() -> void:
 	clouds.upper_fade = 0.0
 	clouds.lower_fade = 0.0
 	clouds.distance_fade_enabled = false
-	clouds.cull_mask = 1
+	clouds.cull_mask = 1 | Layers.SMALL | Layers.REFLECTION_ONLY
 	add_child(clouds)
 	clouds.position = Vector3(0, 300.0, 0)
 	_cloud_shadow_look(0.0)

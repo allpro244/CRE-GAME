@@ -353,11 +353,11 @@ pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord,
     let f_cred = if t.credit.0 == 2.0 { 1.06 } else if t.credit.0 == 0.0 { 0.94 } else { 1.0 };
     let f_ten = 1.0 + 0.05 * min(2.0, (s.month.0 - t.startM.0) / 120.0);
     let mut why: Vec<(String, f64)> = Vec::new();
-    if f_svc < 0.95 { why.push(("unhappy with building operations".into(), 1.0 - f_svc)); }
-    if f_svc > 1.10 { why.push(("satisfied with building operations".into(), f_svc - 1.0)); }
-    if f_cond < 0.98 { why.push((format!("the plant is {condition}"), 1.0 - f_cond)); }
+    if f_svc < 0.95 { why.push(("unhappy with how the building is run".into(), 1.0 - f_svc)); }
+    if f_svc > 1.10 { why.push(("happy with how the building is run".into(), f_svc - 1.0)); }
+    if f_cond < 0.98 { why.push((format!("the building is in {condition} condition"), 1.0 - f_cond)); }
     if street.p < 0.9 { why.push((match &street.alt_at { Some(a) if !a.is_empty() => format!("{a} offered them a better deal"), _ => "a better deal down the street".into() }, 0.9 - street.p)); }
-    if f_ind < 0.95 { why.push((format!("{} is contracting", T::get(T::INDUSTRY_LABEL, sector).unwrap_or("").to_lowercase()), 1.0 - f_ind)); }
+    if f_ind < 0.95 { why.push((format!("their industry is shrinking ({})", T::get(T::INDUSTRY_LABEL, sector).unwrap_or("").to_lowercase()), 1.0 - f_ind)); }
     if f_fit < 0.95 { why.push((if need > t.sf.0 { "they have outgrown the space and there is nothing to give them" } else { "they are paying for space they no longer use" }.into(), 1.0 - f_fit)); }
     why.sort_by(|a, b| { let d = b.1 - a.1; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
     let p = clamp(street.p * f_svc * f_cond * f_ind * f_fit * f_cred * f_ten, 0.10, 0.96);

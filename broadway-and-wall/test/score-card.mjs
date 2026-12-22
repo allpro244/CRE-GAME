@@ -65,9 +65,9 @@ E.reading(g, () => { for (const [i, { rec, bbl, fresh }] of offices.entries()) {
     check(b.rentPct < 0.005 && b.partTo - b.partFrom < 0.005, `${bbl} ${p.id} at new still claims ${(b.rentPct * 100).toFixed(1)}%`);
     const done = replaced[j][i][0];
     check(done.state === "fresh" && done.dueM >= g.month + E.partLifeM(p.part, rec.buildSpec) - 1, `${bbl} ${p.id} just replaced reads ${done.state} due ${done.dueM}`);
-    // the price: a foot of building, or of roof for the roof, at the grade the part is replaced to (its own)
+    // the price: a foot of building, or of roof for the roof
     const area = p.part === "roof" ? rec.bldgArea / Math.max(1, rec.floors ?? 1) : rec.bldgArea;
-    check(E.programCost(rec, g, p) === Math.round(area * p.costPsf * E.specCostMult(rec.grades?.[p.part] ?? rec.buildSpec ?? 0.5) * g.econ.costIdx), `${bbl} ${p.id} priced off the wrong feet`);
+    check(E.programCost(rec, g, p) === Math.round(area * p.costPsf * g.econ.costIdx), `${bbl} ${p.id} priced off the wrong feet`);
   }
   const sys = worn[i][PROGRAMS.findIndex((p) => p.id === "systems")];
   check(sys.opexPct < -0.05, `${bbl} new mechanicals cut operating cost: ${(sys.opexPct * 100).toFixed(1)}%`);

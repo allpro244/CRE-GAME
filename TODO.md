@@ -175,7 +175,7 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Not checked: an assemblage of several deeds in 3D.
 
 ## Checks still open (2026-12-21)
-- [ ] 74 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
+- [ ] 71 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
 - [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [ ] `money-audit` counts moves with no journal entry as if money went missing. Split the two.

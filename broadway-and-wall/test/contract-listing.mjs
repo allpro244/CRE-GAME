@@ -1,7 +1,6 @@
 // NOTHING GOES UNDER CONTRACT THAT IS NOT FOR SALE — and nothing under
 // contract is sold out from under the buyer without the deposit coming back.
-//   pnpm engine && node test/contract-listing.mjs
-//   (ENGINE=/abs/path/to/old/.engine.mjs to aim it at another build)
+//   node test/contract-listing.mjs
 //
 // Measured on the critic's bot (checkInvariants every step): "talks: under
 // contract on something that is no longer for sale", 9 times in six 30-year

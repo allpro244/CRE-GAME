@@ -5,7 +5,7 @@
 //!   cargo test --release --features typed-state --test state_patch
 #![cfg(feature = "typed-state")]
 
-use engine_rs::{month::{self, with_held}, state::patch};
+use engine_rs::{month::{self, with_held}, state::{patch, types::GameState, JsNum}};
 use std::io::Read;
 
 fn gz(name: &str) -> String {
@@ -26,18 +26,32 @@ fn one_lender() -> std::sync::MutexGuard<'static, ()> {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     ONE.lock().unwrap_or_else(|e| e.into_inner())
 }
-fn marked() -> String { with_held(|s| patch::marked(s)).unwrap() }
+fn copy() -> GameState { with_held(|s| Ok(s.clone())).unwrap() }
+/// A patch names the fields that differ and no other: each value it sets is the new one, and all it leaves out is as it was.
+fn only_what_changed(p: &str, was: &str, now: &str) {
+    let [p, was, now]: [serde_json::Value; 3] = [p, was, now].map(|t| serde_json::from_str(t).unwrap());
+    let same = |p: &serde_json::Value, was: &serde_json::Value, now: &serde_json::Value, apart: &str| {
+        assert_eq!(p["keys"].as_array().unwrap().len(), now.as_object().unwrap().len());
+        for (k, v) in now.as_object().unwrap() {
+            if k == apart { continue; }
+            assert_eq!(p["set"].get(k), (was.get(k) != Some(v)).then_some(v), "{k}");
+        }
+    };
+    same(&p, &was, &now, "econ");
+    if was["econ"] == now["econ"] { assert!(p.get("in").is_none()) } else { same(&p["in"]["econ"], &was["econ"], &now["econ"], "") }
+}
 
 #[cfg_attr(test, test)]
 fn a_patch_is_the_whole_state() {
     town();
-    let all: Vec<(String, String, String)> = SAVES.iter().map(|m| { let t = save(m); hold(&t); (t, engine_rs::state_held(), marked()) }).collect();
+    let all: Vec<(String, String, GameState)> = SAVES.iter().map(|m| { let t = save(m); hold(&t); (t, engine_rs::state_held(), copy()) }).collect();
     let (mut moved, mut inside) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
-    for (i, (from, _, a)) in all.iter().enumerate() {
+    for (i, (from, was, a)) in all.iter().enumerate() {
         for (j, (_, want, b)) in all.iter().enumerate() {
             hold(from);
-            let Some(p) = patch::delta(a, b) else { assert_eq!(i, j); continue };
+            let Some(p) = patch::between(a, b).unwrap() else { assert_eq!(i, j); continue };
             assert_ne!(i, j);
+            only_what_changed(&p, was, want);
             assert_eq!(engine_rs::state_patch(&p), "", "{} to {}", SAVES[i], SAVES[j]);
             assert!(engine_rs::state_held() == *want, "{} to {}: not the state itself", SAVES[i], SAVES[j]);
             let p: serde_json::Value = serde_json::from_str(&p).unwrap();
@@ -132,12 +146,29 @@ fn an_action_answered_by_its_changes() {
             assert_eq!(w[2].is_empty(), p[2].is_empty());
             if p[2].is_empty() { assert!(after == start); continue; }
             changed += 1;
+            only_what_changed(p[2], &start, &after);
             hold(&text);
             assert_eq!(engine_rs::state_patch(p[2]), "");
             assert!(engine_rs::state_held() == after, "{m} {name} {args}: the patch gives another state");
         }
     }
     assert!(changed >= 5, "only {changed} actions changed anything");
+}
+
+/// Two states are compared as Rust holds them, and Rust and JSON do not agree on every number: a NaN is not equal to
+/// itself and crosses as null, and a 0 equals a -0, which crosses as 0.
+#[cfg_attr(test, test)]
+fn numbers_that_cross_alike_are_no_change() {
+    hold(&save("m012"));
+    let (mut a, mut b) = (copy(), copy());
+    (a.cash.0, b.cash.0) = (f64::NAN, f64::INFINITY);
+    (a.econ.landIdx.0, b.econ.landIdx.0) = (f64::NAN, f64::NAN);
+    (a.prevGav, b.prevGav) = (Some(JsNum(0.0)), Some(JsNum(-0.0)));
+    assert_eq!(patch::between(&a, &b), Ok(None));
+    b.prevGav = Some(JsNum(1.0));
+    let p: serde_json::Value = serde_json::from_str(&patch::between(&a, &b).unwrap().unwrap()).unwrap();
+    assert_eq!(p["set"], serde_json::json!({ "prevGav": 1.0 }));
+    assert!(p.get("in").is_none());
 }
 
 #[cfg_attr(test, test)]
@@ -195,4 +226,14 @@ fn reads_on_one_copy() {
         for ((n, a), want) in asks.iter().zip(&own).rev() { assert_eq!(&engine_rs::iface_call(n, a, true), want, "{n} {a}"); }
     }
     assert!(engine_rs::state_held() == start, "a read moved the state");
+}
+
+/// The page asks for the town's table after a month that cut lots, and after opening a save that holds cut lots, with no
+/// state in the call (nativeMonth.ts adoptCuts).
+#[cfg_attr(test, test)]
+fn the_page_gets_the_town_with_its_cut_lots() {
+    town();
+    let said = engine_rs::creation_json("parcelsDump", "[]", "null");
+    let table: String = serde_json::from_str(said.strip_prefix("null\u{1}").unwrap_or_else(|| panic!("{said}"))).unwrap();
+    assert!(table.len() > 1000 && serde_json::from_str::<serde_json::Value>(&table).unwrap().is_object());
 }

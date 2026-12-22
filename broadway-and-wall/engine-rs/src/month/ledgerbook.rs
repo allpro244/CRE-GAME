@@ -12,6 +12,7 @@ use crate::jsnum::round;
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::lots::{self, TownSnap};
+use super::firmreview::FxSet;
 use super::pricing::line_lender;
 use super::tables as T;
 use super::{rivalbook, rivaldebt};
@@ -21,63 +22,65 @@ fn or(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
 
 /// loanbook.ts cityLoanBook(s, parcels), each loan as (holder, class, balance)
 pub fn classed_loan_book(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> Vec<(String, Option<String>, f64)> {
-    let mut out: Vec<(String, Option<String>, f64)> = Vec::new();
-    let klass_of = |snap: &mut TownSnap, bbl: &str| -> Option<String> {
-        lots::resolve_rec(p, s, snap, bbl).map(|r| if r.class == AssetClass::Land { "land".to_string() } else { r.class.as_str().to_string() })
-    };
+    loans_on(s, p, snap).into_iter().map(|(h, k, b)| (h.to_string(), k.map(String::from), b)).collect()
+}
+/// classed_loan_book, the names lent.
+fn loans_on<'a>(s: &'a GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> Vec<(&'a str, Option<&'a str>, f64)> {
+    let mut out: Vec<(&str, Option<&str>, f64)> = Vec::with_capacity(s.cityLoans.as_ref().map_or(0, |l| l.len()) + s.streetLoans.as_ref().map_or(0, |l| l.len()) + 64);
+    let mut klass_of = |bbl: &str| lots::resolve_rec(p, s, snap, bbl).map(|r| r.class.as_str());
     for (_, h) in s.holdings.0.iter() {
         if let Some(ln) = h.loan.val().filter(|l| l.balance.0 > 0.0) {
-            let holder = ln.holder.clone().or_else(|| T::get(T::PRODUCT_LENDER, &ln.product).map(|x| x.to_string()));
-            if let Some(holder) = holder.filter(|x| !x.is_empty()) { out.push((holder, klass_of(snap, &h.bbl), ln.balance.0)); }
+            let holder = ln.holder.as_deref().or_else(|| T::get(T::PRODUCT_LENDER, &ln.product));
+            if let Some(holder) = holder.filter(|x| !x.is_empty()) { out.push((holder, klass_of(&h.bbl), ln.balance.0)); }
         }
         if let Some(mz) = h.mezz.as_ref().and_then(|m| m.val()).filter(|m| m.balance.0 > 0.0) {
-            out.push((mz.holder.clone().unwrap_or_else(|| "Cordage Debt Partners".into()), klass_of(snap, &h.bbl), mz.balance.0));
+            out.push((mz.holder.as_deref().unwrap_or("Cordage Debt Partners"), klass_of(&h.bbl), mz.balance.0));
         }
     }
-    if let Some(f) = s.facility.as_ref().filter(|f| f.balance.0 > 0.0) { out.push((f.lender.clone(), None, f.balance.0)); }
+    if let Some(f) = s.facility.as_ref().filter(|f| f.balance.0 > 0.0) { out.push((&f.lender, None, f.balance.0)); }
     for (_, d) in s.developments.0.iter() {
         if !(d.loanBalance.0 > 0.0) { continue; }
-        out.push((d.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.into()), Some("construction".into()), d.loanBalance.0));
+        out.push((d.lender.as_deref().unwrap_or(T::CONSTRUCTION_LENDER), Some("construction"), d.loanBalance.0));
     }
-    if let Some(line) = line_lender(s).map(|l| l.name.clone()).filter(|n| !n.is_empty()) {
+    if let Some(line) = line_lender(s).map(|l| l.name.as_str()).filter(|n| !n.is_empty()) {
         if s.loc.balance.0 > 0.0 { out.push((line, None, s.loc.balance.0)); }
     }
     if let Some(cl) = &s.cityLoans {
         for (_, x) in cl.0.iter() {
             if !(x.balance.0 > 0.0) || truthy(&x.heldBy) { continue; }
-            out.push((x.lender.clone(), Some(x.klass.clone()), x.balance.0 * or(x.share, 1.0)));
+            out.push((&x.lender, Some(&x.klass), x.balance.0 * or(x.share, 1.0)));
         }
     }
     if let Some(sl) = &s.streetLoans {
         for (_, x) in sl.0.iter() {
             if !(x.balance.0 > 0.0) { continue; }
-            out.push((x.lender.clone(), Some(x.klass.clone()), x.balance.0 * or(x.share, 1.0)));
+            out.push((&x.lender, Some(&x.klass), x.balance.0 * or(x.share, 1.0)));
         }
     }
     for r in &s.rivals {
         if r.failedM.is_some() || !(or(r.lineBal, 0.0) > 0.0) || !truthy(&r.lineBank) { continue; }
-        out.push((r.lineBank.clone().unwrap(), None, r.lineBal.unwrap().0));
+        out.push((r.lineBank.as_deref().unwrap(), None, r.lineBal.unwrap().0));
     }
     for j in s.cityJobs.as_deref().unwrap_or(&[]) {
         if !truthy(&j.firmId) {
             if let Some(m) = j.merchant.as_ref().filter(|m| truthy(&m.lender) && m.loan.0 > 0.0) {
-                out.push((m.lender.clone().unwrap(), Some("construction".into()), m.loan.0));
+                out.push((m.lender.as_deref().unwrap(), Some("construction"), m.loan.0));
                 continue;
             }
         }
         if !truthy(&j.firmId) || !(or(j.debt, 0.0) > 0.0) { continue; }
-        out.push((j.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.into()), Some("construction".into()), or(j.debt, 0.0)));
+        out.push((j.lender.as_deref().unwrap_or(T::CONSTRUCTION_LENDER), Some("construction"), or(j.debt, 0.0)));
     }
     out
 }
 /// loanbook.ts deskTotals(book).byClass: by holder, then class, in first-seen order
-pub fn by_class(book: &[(String, Option<String>, f64)]) -> Vec<(String, Vec<(String, f64)>)> {
-    let mut by: Vec<(String, Vec<(String, f64)>)> = Vec::new();
-    for (holder, klass, bal) in book {
-        let i = match by.iter().position(|(k, _)| k == holder) { Some(i) => i, None => { by.push((holder.clone(), Vec::new())); by.len() - 1 } };
-        let Some(k) = klass.as_ref().filter(|k| !k.is_empty()) else { continue };
+fn by_class<'a>(book: &[(&'a str, Option<&'a str>, f64)]) -> Vec<(&'a str, Vec<(&'a str, f64)>)> {
+    let mut by: Vec<(&str, Vec<(&str, f64)>)> = Vec::new();
+    for &(holder, klass, bal) in book {
+        let i = match by.iter().position(|(k, _)| *k == holder) { Some(i) => i, None => { by.push((holder, Vec::new())); by.len() - 1 } };
+        let Some(k) = klass.filter(|k| !k.is_empty()) else { continue };
         let t = &mut by[i].1;
-        match t.iter_mut().find(|(c, _)| c == k) { Some(x) => x.1 += bal, None => t.push((k.clone(), *bal)) }
+        match t.iter_mut().find(|(c, _)| *c == k) { Some(x) => x.1 += bal, None => t.push((k, bal)) }
     }
     by
 }
@@ -97,13 +100,13 @@ pub fn tick_ledger(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
         if r.failedM.is_some() { continue; }
         for b in &r.bbls { owner.insert(b, &r.id); }
     }
-    let keys: Vec<String> = s.cityLoans.as_ref().unwrap().keys().map(|k| k.to_string()).collect();
-    for bbl in &keys {
-        let ob = s.cityLoans.as_ref().unwrap().get(bbl).unwrap().obligorId.as_str();
-        if owner.get(bbl.as_str()).copied() != Some(ob) { s.cityLoans.as_mut().unwrap().remove(bbl); continue; }
-        let held = paper_held_by(s, bbl);
-        s.cityLoans.as_mut().unwrap().get_mut(bbl).unwrap().heldBy = held;
-    }
+    // (off the state while each row is squared: nothing here reads it but by the row in hand)
+    let mut loans = s.cityLoans.take().unwrap();
+    let gone: Vec<String> = loans.0.iter().filter(|(bbl, x)| owner.get(bbl.as_str()).copied() != Some(x.obligorId.as_str())).map(|(b, _)| b.clone()).collect();
+    for bbl in &gone { loans.remove(bbl); }
+    let sold: FxSet<&str> = s.notes.iter().flatten().map(|n| n.bbl.as_str()).chain(s.rivalNotes.iter().flatten().map(|x| x.bbl.as_str())).collect();
+    for (bbl, x) in loans.0.iter_mut() { x.heldBy = if sold.contains(bbl.as_str()) { paper_held_by(s, bbl) } else { None }; }
+    s.cityLoans = Some(loans);
     // Sum in loan-book order, look up in roster order. A paydown can
     // change or remove mortgage rows, so discard the index on that path.
     let mut principal = None;
@@ -130,15 +133,14 @@ pub fn tick_ledger(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             s.rivals[i].debt = JsNum(round(term + line + jobs));
         }
     }
-    let book = classed_loan_book(s, p, snap);
+    let book = loans_on(s, p, snap);
     let by = by_class(&book);
-    if let Some(ls) = s.lenders.as_mut() {
-        for l in ls.iter_mut() {
-            let mut cb: JsMap<JsNum> = JsMap::new();
-            if let Some((_, classes)) = by.iter().find(|(k, _)| *k == l.name) {
-                for (k, v) in classes { if *v > 0.0 { cb.set(k, JsNum(round(*v))); } }
-            }
-            l.classBook = Some(cb);
+    let books: Vec<JsMap<JsNum>> = s.lenders.iter().flatten().map(|l| {
+        let mut cb: JsMap<JsNum> = JsMap::new();
+        if let Some((_, classes)) = by.iter().find(|(k, _)| *k == l.name) {
+            for (k, v) in classes { if *v > 0.0 { cb.set(k, JsNum(round(*v))); } }
         }
-    }
+        cb
+    }).collect();
+    for (l, cb) in s.lenders.iter_mut().flatten().zip(books) { l.classBook = Some(cb); }
 }

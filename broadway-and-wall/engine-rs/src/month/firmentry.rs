@@ -494,7 +494,8 @@ pub fn maybe_successor_funds(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if !raising(&s.rivals[i]) { continue; }
         let eq = eq_of(&s.rivals[i]);
         if !(eq > 0.0) { continue; }
-        let dry = { let town = super::maturities::Town::new(s, p); max(0.0, super::claimjob::free_cash(s, &town, &s.rivals[i])) } + max(0.0, s.rivals[i].uncalled.map_or(0.0, |v| v.0));
+        // (money promised is read off records alone, never the land market)
+        let dry = { let town = super::maturities::Town::with_market(s, p, None); max(0.0, super::claimjob::free_cash(s, &town, &s.rivals[i])) } + max(0.0, s.rivals[i].uncalled.map_or(0.0, |v| v.0));
         let hz = mind::horizon_of(s, &s.rivals[i], &capital_of(s, &s.rivals[i]));
         let late = hz.get("kind").and_then(|x| x.as_str()) == Some("closed_end") && month >= hz.get("investEndM").and_then(|x| x.as_f64()).unwrap_or(f64::NAN) - T::RAISE_M;
         let unc = max(0.0, s.rivals[i].uncalled.map_or(0.0, |v| v.0));

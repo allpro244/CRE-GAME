@@ -885,8 +885,7 @@ pub struct Econ {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub structTightPrev: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub districtHeat: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landComps: Option<JsMap<EconLandCompsEntry>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landSeedW: Option<JsNum>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landSeedM: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landLevel: Option<EconLandLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landForced: Option<EconLandForced>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wage0: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub col0: Option<JsNum>,
@@ -1199,6 +1198,22 @@ impl EconRumoredPhase {
             _ => None,
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EconLandLevel {
+    pub m: JsNum,
+    pub now: JsNum,
+    pub kept: JsNum,
+    #[serde(default)] pub sales: Vec<EconLandSale>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EconLandSale {
+    pub m: JsNum,
+    pub d: String,
+    pub lv: JsNum,
+    pub w: JsNum,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

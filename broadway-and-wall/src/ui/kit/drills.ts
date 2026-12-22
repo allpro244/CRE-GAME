@@ -47,7 +47,6 @@ function recOf(g: GameState, p: ParcelTable, bbl?: string) {
   return { rec, h, cond: h?.condition ?? initialCondition(rec) };
 }
 
-const WINNER = { builder: "a builder", holder: "an investor", sales: "comparable sales", texture: "opening prices" };
 const none = (title: string): DrillResult => ({ title, total: "—", rows: [] });
 
 export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArgs) => DrillResult> = {
@@ -285,9 +284,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
         ] : []),
         { label: "A builder pays", value: `$${lr.builder.toFixed(0)}/sf`, tone: lr.winner === "builder" ? "pos" : undefined },
         { label: "An investor pays", value: `$${lr.holder.toFixed(0)}/sf`, tone: lr.winner === "holder" ? "pos" : undefined },
-        { label: "Comparable sales", value: `$${(lr.sales ?? 0).toFixed(0)}/sf · ${(lr.salesW ?? 0).toFixed(1)} sales`, tone: lr.winner === "sales" ? "pos" : undefined },
-        { label: "Opening prices", value: `$${lr.texture.toFixed(0)}/sf · ${(lr.seedW ?? 0).toFixed(1)} sales`, tone: lr.winner === "texture" ? "pos" : undefined },
-        { label: "Highest", value: WINNER[lr.winner], strong: true },
+        { label: "The price leans on", value: `${Math.round((lr.salesW ?? 0) * 100)}% lots sold nearby, ${Math.round((1 - (lr.salesW ?? 0)) * 100)}% what builders pay in town` },
         { label: "Lot", value: sf(lot) },
       ],
       formula: "left for land = finished value less cost and profit, per sf of land",

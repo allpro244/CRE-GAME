@@ -87,9 +87,11 @@ pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer:
     };
     s.comps.as_mut().unwrap().push(comp.clone());
     // the print's reads (its land price is this econ's), then, the econ let go, its writes
+    let sold = comp.clone();
     let trade = if built { tape::print_trade_read(s, &lp, rec, price, cond, distress, off_market, plan, own_mv) } else { None };
     let land_at = if built { None } else { Some((price * land_evidence_adj(&comp, e), land_evidence_weight(&comp, e))) };
     drop(lp);
+    super::apprmonth::note_land_sale(s, rec, &sold);
     if let Some(r) = trade { tape::print_trade_write(s, &r, rec, price, buyer, seller, cond, distress, off_market); }
     if let Some((px_e, w)) = land_at { tape::print_land_trade(s, rec, px_e, w); }
     s.compsTotal = Some(JsNum(s.compsTotal.map_or(0.0, |v| v.0) + 1.0));

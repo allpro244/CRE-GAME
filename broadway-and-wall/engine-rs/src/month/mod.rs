@@ -952,7 +952,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickDemand" => lots::with_parcels(|p| demand::tick_demand(s, p)),
         "stampStockVintage" => lots::with_parcels(|p| stamps::stamp_stock_vintage(s, p)),
         "stampBands" => lots::with_parcels(|p| stamps::stamp_bands(s, p)),
-        "tickBeliefs" => lots::with_parcels(|p| beliefs::tick_beliefs(s, p)),
+        // (the land level is read on the month's new rents and yields before anyone prices a lot on them, and again after its sales)
+        "tickBeliefs" => lots::with_parcels(|p| { apprmonth::tick_land_comps(s, p); beliefs::tick_beliefs(s, p) }),
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),

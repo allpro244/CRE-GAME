@@ -20,7 +20,6 @@ pub const ZONE_FT: f64 = 20.0;
 pub const REF_SHOP_DEPTH_FT: f64 = 38.0;
 /// PLATE_RENT_BETA (multifamily 0)
 pub const PLATE_RENT_BETA: [f64; 4] = [0.07, 0.05, 0.0, 0.08];
-pub const COVERAGE_LADDER: [f64; 6] = [0.6, 0.65, 0.7, 0.75, 0.8, 0.85];
 /// WHAT HEIGHT COSTS, how much dearer a gross foot gets for each 1% more floors (LAND_VALUE_SOURCES.md 1 and 2).
 /// Up to 9 floors 0.10, above it 0.26 for offices, shops and sheds (Ahlfeldt & Barr 2022, worldwide Emporis sample; like for like
 /// 0.14 to 0.20, raw US 0.45), climbing from 60 floors to 1.64 at 100 (Ahlfeldt & McMillen 2018, 9 engineering estimates;
@@ -45,7 +44,6 @@ pub const SOFT_COST: f64 = 0.16;
 pub const CONTINGENCY: f64 = 0.06;
 pub const DEV_MARGIN: f64 = 0.17;
 pub const PRODUCT_LOT_MIN_SF: f64 = 0.5 * 43_560.0 * 0.8;
-pub const LAND_CREDIBILITY: f64 = 3.0;
 pub const SPEC_RENT_SLOPE: [f64; 4] = [0.44, 0.30, 0.40, 0.27];
 pub const SCORE_LOC_WEIGHT: [f64; 4] = [0.7, 0.8, 0.65, 0.55];
 pub const N_BANDS: usize = 10;
@@ -278,21 +276,6 @@ pub fn plate_rent_mult(b: &Built, u: usize) -> f64 {
 
 /// The floor area a lot may hold to its own size, where something stops it: a landmark keeps what stands. Nothing else does.
 pub fn far_limit(r: &Rec) -> f64 { r.frozen_far.unwrap_or(f64::INFINITY) }
-
-/// The opening price stamp's share of the lot's old zoning a building could fill, on the limits the stamp was drawn with
-/// (it fades out over the first years of sales).
-pub fn envelope_realisation(r: &Rec) -> f64 {
-    let far = max(r.far_comm, r.far_res);
-    if or(r.lot_area, 0.0) == 0.0 || far <= 0.0 { return 1.0; }
-    let mut best = 0.0;
-    for cov in COVERAGE_LADDER {
-        let plate = r.lot_area * cov;
-        let stood = if plate < 400.0 { 1.0 } else { max(1.0, min(90.0, min((12.0 / FLOOR_HEIGHT_FT) * plate_narrow_ft(plate, r.lot_front, r.lot_depth), 1.0 + (plate - 400.0) / 135.0).floor())) };
-        let fl = min((far / cov).floor(), stood);
-        best = max(best, cov * max(1.0, fl));
-    }
-    clamp(best / far, 0.30, 1.0)
-}
 
 /// What a gross foot costs at this height against 4 floors (flats: against their frame at 8). Every added floor costs more
 /// than the last, so cost stops a building where the market does not (tests/height.rs).
@@ -546,6 +529,23 @@ fn cond_mult_at(idx: f64) -> f64 {
         if idx <= pts[i].0 { let t = (idx - pts[i - 1].0) / (pts[i].0 - pts[i - 1].0); return pts[i - 1].1 + t * (pts[i].1 - pts[i - 1].1); }
     }
     pts[pts.len() - 1].1
+}
+
+/// LAND'S SHARE OF WHAT A FINISHED PROJECT IS WORTH: 32% of a commercial one, 18% of flats (Bokhari & Geltner, Review of Income
+/// and Wealth 2019). Building costs the same on a good street as on a poor one, so all of a better street's rent goes to its
+/// land: 1% more rent is 1/share % more for the land.
+const LAND_SHARE: [(usize, f64); 3] = [(OFFICE, 0.32), (RETAIL, 0.32), (MULTIFAMILY, 0.18)];
+/// How much less a foot of a bigger lot fetches: 0.53% for each 1% more land, the middle of 23 US metros (Nichols, Oliner &
+/// Mulhall, Fed 2010-16), fading to nothing at the centre, where lots are joined up to build on (Colwell & Munneke 1999:
+/// weaker there, in places reversed).
+const LOT_SIZE_DISCOUNT: f64 = 0.53;
+const LOT_SIZE_REF: f64 = 5_000.0;
+/// WHAT A FOOT OF THIS LOT IS WORTH AGAINST A FOOT OF THE TOWN'S ORDINARY 5,000 SF LOT, as an appraiser adjusts one sale to
+/// another: for its street (the rents and foot traffic there, for the three uses that bid for a town lot) and for its size.
+pub fn lot_place(r: &Rec, m: &Market) -> f64 {
+    let street = LAND_SHARE.iter().map(|&(u, share)| pow_memo(location_rent_mult(r.loc(), m, u), 1.0 / share)).sum::<f64>() / LAND_SHARE.len() as f64;
+    let edge = 1.0 - clamp(r.demand / 100.0, 0.0, 1.0);
+    street * pow_memo(max(400.0, r.lot_area) / LOT_SIZE_REF, -LOT_SIZE_DISCOUNT * edge)
 }
 
 pub fn location_rent_mult(l: Loc, m: &Market, cls: usize) -> f64 {

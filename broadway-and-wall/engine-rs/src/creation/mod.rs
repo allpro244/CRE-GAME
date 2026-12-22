@@ -269,6 +269,7 @@ fn first_listings_steps(s: &mut GameState) -> Result<(), String> {
         dealing.step(name);
         step(name, s, &[])?;
     }
+    crate::month::lots::with_parcels(|p| crate::month::apprmonth::tick_land_comps(s, p));
     Ok(())
 }
 
@@ -422,7 +423,7 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         },
         "openingCapSurvey" | "openingLandSurvey" => if truthy(Some(arg(args, 0))) {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            if name == "openingCapSurvey" { surveys_open::opening_cap_survey(s, &p) } else { surveys_open::opening_land_survey(s, &p) }
+            if name == "openingCapSurvey" { surveys_open::opening_cap_survey(s, &p) } else { surveys_open::opening_land_survey(s, &p); crate::month::apprmonth::tick_land_comps(s, &p); }
         },
         // a reader: initRivals' deal before any firm exists (rivals.ts openingProbe.last)
         "openingDeal" => {

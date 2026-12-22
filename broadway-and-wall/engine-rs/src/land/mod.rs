@@ -550,9 +550,10 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
     Core { best_psf: best, opt }
 }
 
-/// readLand (value.ts): the price, a credibility-weighted blend of the
-/// residual, the district's sales and the town's texture.
-pub fn land_psf(r: &Rec, cx: &Ctx) -> f64 { land_read(r, cx).0 }
+/// The price of a foot of land (land_read_whole).
+pub fn land_psf(r: &Rec, cx: &Ctx) -> f64 { appraised(r, cx.m).unwrap_or_else(|| land_read(r, cx).0) }
+/// The price from sales; None before the town has a level (its first step of the opening).
+fn appraised(r: &Rec, m: &Market) -> Option<f64> { r.level.map(|(level, _)| level * lot_place(r, m)) }
 
 /// readLand's price and which piece of evidence carried the most of it (LandRead.winner: 0 builder,
 /// 1 holder, 2 sales, 3 texture).
@@ -562,11 +563,14 @@ pub fn land_read_full(r: &Rec, cx: &Ctx) -> (f64, u8, f64, f64) { let w = land_r
 
 /// value.ts LandRead, less the scheme (residual_scheme's): the price, the bids, the evidence and its weights, the winner and the option.
 pub struct LandRead { pub psf: f64, pub builder: f64, pub holder: f64, pub income: f64, pub texture: f64, pub sales: f64, pub sales_w: f64, pub seed_w: f64, pub winner: u8, pub opt: Option<Opt> }
-/// readLand: the price, a credibility-weighted blend of the residual, the district's sales and the town's texture.
+/// THE PRICE OF LAND, AS AN APPRAISER READS IT (the owner, 2026-12-22): what the town's lots have sold for lately, each sale
+/// adjusted for its size, its street and its date (`Rec.level`, month/apprmonth.rs), and this lot's own size and street
+/// (value.rs lot_place). What a builder can pay on it is a check beside the price and not the price: it moves with every
+/// month's rents and yields, many times over, since it is what little is left after the cost of building.
 pub fn land_read_whole(r: &Rec, cx: &Ctx) -> LandRead {
     let m = cx.m;
     let mean = m.locIdxMean.unwrap_or(0.62);
-    let level = max(0.35, 1.0 + 0.85 * (demand_idx(r.demand) - mean));
+    let demand = max(0.35, 1.0 + 0.85 * (demand_idx(r.demand) - mean));
     let core = residual_core(r, cx);
     let builder = core.best_psf.unwrap_or(0.0);
     let opt = core.opt.as_ref();
@@ -575,18 +579,13 @@ pub fn land_read_whole(r: &Rec, cx: &Ctx) -> LandRead {
     let opt_psf = opt.map(|o| o.psf).unwrap_or(0.0);
     let holder = if ripe { 0.0 } else { opt_psf + interim_psf };
     let income = if ripe { max(builder, opt_psf) } else { holder };
-    let texture = r.land_psf * m.landIdx * level * envelope_realisation(r) * m.cpi.unwrap_or(1.0) * m.priceLevel.unwrap_or(1.0);
-    let seed = texture * 0.30;
-    let w_seed = m.landSeedW.unwrap_or(LAND_CREDIBILITY);
-    let sales = match r.comps { Some((cr, _)) if cr > 0.0 && income > 0.0 => cr * income, _ => 0.0 };
-    let w_sales = if sales > 0.0 { r.comps.unwrap().1 } else { 0.0 };
-    let w_s = if seed > 0.0 { w_seed } else { 0.0 };
-    let w_tot = w_sales + w_s + LAND_CREDIBILITY;
-    let psf = (w_sales * sales + w_s * seed + LAND_CREDIBILITY * income) / w_tot;
-    let mut winner = if ripe { 0u8 } else { 1u8 };
-    let mut top = f64::NEG_INFINITY;
-    for (k, v) in [(winner, LAND_CREDIBILITY * income), (2u8, w_sales * sales), (3u8, w_s * seed)] { if v > top { top = v; winner = k; } }
-    LandRead { psf, builder, holder, income, texture: seed, sales, sales_w: w_sales, seed_w: w_s, winner, opt: core.opt }
+    // the land index's own mark (propmarket.ts implied_land_level), which no price reads
+    let seed = r.land_psf * m.landIdx * demand * m.cpi.unwrap_or(1.0) * m.priceLevel.unwrap_or(1.0) * 0.30;
+    let sold = r.level.map_or(0.0, |l| l.1);
+    let psf = appraised(r, m).unwrap_or(income);
+    // whether a builder can pay the price and build now
+    let winner = if ripe && builder >= psf { 0u8 } else { 1 };
+    LandRead { psf, builder, holder, income, texture: seed, sales: if sold > 0.0 { psf } else { 0.0 }, sales_w: sold, seed_w: 0.0, winner, opt: core.opt }
 }
 
 /// Checks the market's arrays are as long as the land path indexes them.

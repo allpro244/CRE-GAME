@@ -77,7 +77,6 @@ pub struct Market {
     pub costIdx: f64,
     pub costInputIdx: Option<f64>,
     pub indexRate: Option<f64>,
-    pub landSeedW: Option<f64>,
     pub locIdxDevP90: Option<f64>,
     pub creditIdx: Option<f64>,
     pub constructionAppetite: Option<f64>,
@@ -154,8 +153,8 @@ pub struct Rec {
     pub product: Option<usize>,
     /// `rec.cornice !== undefined && rec.maturity !== undefined`
     pub known: bool,
-    /// `econ.landComps?.[rec.district ?? "—"]`: r, w
-    pub comps: Option<(f64, f64)>,
+    /// what a foot of the ordinary lot fetches in this district, $, and the share of that read off sales (econ.landComps)
+    pub level: Option<(f64, f64)>,
     /// `econ.filedAt?.[rec.bbl]?.[k] ?? 0`, by class
     pub filed_own: [f64; 4],
     /// `rec.tradeDraw?.[radius]` at 4800, 8000, 12000 m
@@ -177,7 +176,7 @@ impl Rec {
             is_land: x[9] != 0.0, bldg_area: x[10], ground: x[11],
             product: if x[12] < 0.0 { None } else { Some(x[12] as usize) },
             known: x[13] != 0.0,
-            comps: if x[14] != 0.0 { Some((x[15], x[16])) } else { None },
+            level: if x[14] != 0.0 { Some((x[15], x[16])) } else { None },
             filed_own: [x[17], x[18], x[19], x[20]],
             trade_draw: [opt(x[21]), opt(x[22]), opt(x[23])],
             frozen_far: x.get(REC_STRIDE + 1).copied().filter(|v| v.is_finite()),

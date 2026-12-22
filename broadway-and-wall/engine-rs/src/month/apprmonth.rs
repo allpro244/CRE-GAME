@@ -5,7 +5,7 @@
 use crate::fmath;
 use crate::fmt::to_precision;
 use crate::jsnum::{min, round};
-use crate::state::types::{EconLandCompsEntry, EconLandForced, GameState, ParcelRecord};
+use crate::state::types::{EconLandCompsEntry, EconLandForced, Comp2, EconLandLevel, EconLandSale, GameState, ParcelRecord};
 use crate::state::{JsMap, JsNum};
 use super::appr::js_num;
 use super::{credit, holding, land, lots, mark, streetmonth, value};
@@ -13,6 +13,10 @@ use super::{credit, holding, land, lots, mark, streetmonth, value};
 const LAND_HALF_LIFE_M: f64 = 12.0;
 const LAND_MAX_AGE_M: f64 = 60.0;
 const LAND_CREDIBILITY: f64 = 3.0;
+/// How many sales it takes to know the level as well as a year's memory of builders' sums does: one sale's own scatter over the
+/// level's drift, squared. Open sales scatter 0.39 (logs) round the level after the adjustments (285 sales, SITE_EDGE); US land
+/// itself drifts about 0.16 a year (up 130% in 4.5 years and down 40% in 2: Fed 2010-16). (0.39/0.16) squared is 6.
+const SALES_TO_KNOW: f64 = 6.0;
 
 fn prec(x: f64, p: u32) -> f64 { js_num(&to_precision(x, p)) }
 
@@ -75,54 +79,105 @@ fn land_forced_read(s: &GameState) -> Option<EconLandForced> {
     Some(EconLandForced { adj: JsNum(prec(adj, 4)), w: JsNum(prec(w, 4)), nF: JsNum(forced.len() as f64), nM: JsNum(free.len() as f64) })
 }
 
-fn weighted_median(xs: &[(f64, f64)]) -> f64 {
-    let mut s = xs.to_vec();
-    s.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-    let half = s.iter().fold(0.0, |a, x| a + x.1) / 2.0;
-    let mut acc = 0.0;
-    for x in &s { acc += x.1; if acc >= half { return x.0; } }
-    s.last().map_or(f64::NAN, |x| x.0)
+/// How long a sale takes to be known to everyone who prices land: the deed is recorded, then confirmed and passed on. Half a
+/// year, my judgement; a price that heard every deal the day it closed jumped by a quarter in a month of five closings.
+const SALE_KNOWN_M: f64 = 6.0;
+/// How many lots the town's builders' sums are taken over, spread evenly through the parcel table.
+const LAND_LEVEL_LOTS: usize = 96;
+/// What a foot of the ordinary lot is worth to the town's builders (and holders) this month: their sums over a spread of lots,
+/// over what those lots come to in ordinary feet.
+fn builders_level(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> f64 {
+    let step = crate::jsnum::max(1.0, (p.len() / LAND_LEVEL_LOTS) as f64) as usize;
+    let (mut worth, mut feet) = (0.0, 0.0);
+    let Some(m) = land::market_kept(&s.econ) else { return 0.0 };
+    let cx = crate::land::Ctx::new(&m);
+    for (bbl, _) in p.0.iter().skip(step / 2).step_by(step) {
+        let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
+        let Some(kr) = land::rec_of(&rec, &s.econ) else { continue };
+        if !(kr.lot_area > 0.0) { continue; }
+        worth += crate::land::land_read_whole(&kr, &cx).income * kr.lot_area;
+        feet += crate::land::value::lot_place(&kr, &m) * kr.lot_area;
+    }
+    if feet > 0.0 { worth / feet } else { 0.0 }
 }
 
-/// comps.ts tickLandComps: each quarter, each district's land comps read as
-/// price over the income approach's land value, a weighted median.
+/// WHAT LAND SELLS FOR, READ OFF THE SALES (the owner, 2026-12-22: "a formula of sales comparisons with a factor of it's demand /
+/// size"). Each lot sold in five years says what a foot of the ordinary lot fetched that day, in today's dollars (`EconLandSale.lv`,
+/// struck at the sale and never moved after). A sale is known in full after half a year and counts for half as much each year it ages. Only open sales count: a price
+/// taken under a deadline or by a court is not what a willing buyer and seller agree. The town's level is their average, reconciled with a year's memory of what
+/// builders could pay; a district's is its own sales', reconciled with the town's.
 pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
-    if s.month.0 % 3.0 != 0.0 { return; }
-    if s.econ.landSeedM.is_none() { s.econ.landSeedM = Some(s.month); }
-    let seed_age = s.month.0 - s.econ.landSeedM.unwrap().0;
-    s.econ.landSeedW = Some(JsNum(if seed_age > LAND_MAX_AGE_M { 0.0 } else { prec(LAND_CREDIBILITY * fmath::pow(0.5, seed_age / LAND_HALF_LIFE_M), 6) }));
     s.econ.landForced = land_forced_read(s);
     let st: &GameState = s;
     let mut snap = lots::TownSnap::new(st, p);
-    let (lf_w, lf_adj) = st.econ.landForced.as_ref().map_or((None, None), |f| (Some(f.w.0), Some(f.adj.0)));
-    let mut by: Vec<(String, Vec<(f64, f64)>)> = Vec::new();
-    for c in st.comps.iter().flatten() {
+    let now = builders_level(st, p, &mut snap);
+    let cpi = st.econ.cpi.map_or(1.0, |v| v.0);
+    let real = now / cpi;
+    // what builders could pay, as buyers remember it: a year's half-life, in real dollars (at the opening, today's)
+    let kept = match st.econ.landLevel.as_ref() {
+        Some(l) if st.month.0 > 0.0 => if st.month.0 > l.m.0 { l.kept.0 + (real - l.kept.0) * (1.0 - fmath::pow(0.5, (st.month.0 - l.m.0) / LAND_HALF_LIFE_M)) } else { l.kept.0 },
+        _ => real,
+    };
+    if !(kept > 0.0) { return; }
+    // the land's own list of sales; one that has none yet (the opening, an older save) is made from the comps on file
+    let sales: Vec<EconLandSale> = match st.econ.landLevel.as_ref() {
+        Some(l) => l.sales.iter().filter(|x| st.month.0 - x.m.0 <= LAND_MAX_AGE_M).cloned().collect(),
+        None => st.comps.iter().flatten().filter_map(|c| lots::resolve_rec(p, st, &mut snap, &c.bbl).and_then(|r| land_sale(st, &r, c))).collect(),
+    };
+    let mut town: Vec<(f64, f64)> = Vec::new();
+    let mut by: Vec<(&str, Vec<(f64, f64)>)> = Vec::new();
+    for c in &sales {
         let age = st.month.0 - c.m.0;
-        if c.sf.0 != 0.0 || age < 0.0 || age > LAND_MAX_AGE_M || !(c.price.0 > 0.0) { continue; }
-        let kind = if c.distress == Some(true) { 0.0 }
-            else if c.forced == Some(true) { lf_w.unwrap_or(0.0) }
-            else if c.offMarket != Some(true) { 1.0 }
-            else {
-                let mk = c.mark.map_or(0.0, |v| v.0);
-                let ratio = if mk > 0.0 { c.psf.0 / mk } else { 1.0 };
-                if ratio >= 1.0 { 0.75 } else { 0.35 }
-            };
-        if !(kind > 0.0) { continue; }
-        let Some(rec) = lots::resolve_rec(p, st, &mut snap, &c.bbl) else { continue };
-        if !(rec.lotArea.0 > 0.0) { continue; }
-        let inc = match c.inc { Some(v) if v.0 > 0.0 => v.0, _ => continue };
-        let adj = if c.forced == Some(true) && c.distress != Some(true) { lf_adj.unwrap_or(1.0) } else { 1.0 };
-        let r = c.price.0 * adj / (inc * rec.lotArea.0);
-        if !(r > 0.0) || !r.is_finite() { continue; }
-        let w = kind * fmath::pow(0.5, age / LAND_HALF_LIFE_M);
-        let d = rec.district.clone();
-        match by.iter_mut().find(|g| g.0 == d) { Some(g) => g.1.push((r, w)), None => by.push((d, vec![(r, w)])) }
+        if age < 0.0 || !(c.lv.0 > 0.0) { continue; }
+        let x = (c.lv.0, c.w.0 * min(1.0, (age + 1.0) / SALE_KNOWN_M) * fmath::pow(0.5, age / LAND_HALF_LIFE_M));
+        town.push(x);
+        match by.iter_mut().find(|g| g.0 == c.d) { Some(g) => g.1.push(x), None => by.push((&c.d, vec![x])) }
     }
-    let mut out: JsMap<EconLandCompsEntry> = JsMap::new();
-    for (d, g) in &by {
+    // the average of the sales (in ratios, so one new sale moves it by its own share), leaning on `on` by SALES_TO_KNOW
+    // sales' worth and never past `most`: (the level, the share of it that is sales)
+    let lean = |g: &[(f64, f64)], on: f64, most: f64| -> (f64, f64) {
         let w = g.iter().fold(0.0, |a, x| a + x.1);
-        if !(w > 0.0) { continue; }
-        out.set(d, EconLandCompsEntry { r: JsNum(prec(weighted_median(g), 6)), w: JsNum(prec(w, 4)), n: JsNum(g.len() as f64) });
-    }
+        if !(w > 0.0) { return (on, 0.0); }
+        let share = min(most, w / (w + SALES_TO_KNOW));
+        let sold = g.iter().fold(0.0, |a, x| a + x.1 * fmath::log(x.0)) / w;
+        (fmath::exp(share * sold + (1.0 - share) * fmath::log(on)), share)
+    };
+    // half and half at most, as an appraiser reconciles what lots sold for with what could be paid to build on them: only the lots
+    // that beat their price sell, so sales alone climb away from what the rest are worth
+    let (level, share) = lean(&town, kept, 0.5);
+    let mut out: JsMap<EconLandCompsEntry> = JsMap::new();
+    let entry = |lv: f64, w: f64, n: usize| EconLandCompsEntry { r: JsNum(prec(lv * cpi, 6)), w: JsNum(prec(w, 4)), n: JsNum(n as f64) };
+    out.set("", entry(level, share, town.len()));
+    for (d, g) in &by { let (lv, w) = lean(g, level, 0.5); out.set(d, entry(lv, w + (1.0 - w) * share, g.len())); }
     s.econ.landComps = Some(out);
+    s.econ.landLevel = Some(EconLandLevel { m: s.month, now: JsNum(prec(now, 6)), kept: JsNum(prec(kept, 6)), sales });
+}
+
+/// How much of a site's edge as a building site is in its price: half. Measured on 285 open sales in three towns over five years
+/// each (2026-12-22): a lot worth 1% more to a builder than its size and street say sold for 0.26% to 0.65% more.
+const SITE_EDGE: f64 = 0.5;
+/// A comp as the land's list keeps it: nothing for a building, or for a sale somebody was forced into. One that was never listed
+/// counts half, since nobody else could bid.
+fn land_sale(s: &GameState, rec: &ParcelRecord, c: &Comp2) -> Option<EconLandSale> {
+    if c.sf.0 != 0.0 || c.distress == Some(true) || c.forced == Some(true) || !(c.price.0 > 0.0) { return None; }
+    let lv = sale_level(s, rec, c.psf.0)?;
+    Some(EconLandSale { m: c.m, d: rec.district.clone(), lv, w: JsNum(if c.offMarket == Some(true) { 0.5 } else { 1.0 }) })
+}
+/// A lot's sale, noted on the land's list the day it closes.
+pub fn note_land_sale(s: &mut GameState, rec: &ParcelRecord, c: &Comp2) {
+    if s.econ.landLevel.is_none() { return; }
+    let Some(x) = land_sale(s, rec, c) else { return };
+    s.econ.landLevel.as_mut().unwrap().sales.push(x);
+}
+
+/// What a sale says a foot of the ordinary lot fetches, in real dollars: its price a foot, adjusted for the lot's own size and
+/// street, and for being a better or a poorer building site than those say (the lots that sell are the ones builders want).
+pub fn sale_level(s: &GameState, rec: &ParcelRecord, psf: f64) -> Option<JsNum> {
+    let (kr, m) = land::rec_of(rec, &s.econ).zip(land::market_kept(&s.econ))?;
+    let place = crate::land::value::lot_place(&kr, &m);
+    let ordinary = s.econ.landLevel.as_ref().map_or(0.0, |l| l.now.0);
+    let sum = crate::land::land_read_whole(&kr, &crate::land::Ctx::new(&m)).income;
+    let edge = if ordinary > 0.0 && place > 0.0 { crate::jsnum::max(0.25, min(4.0, sum / (place * ordinary))) } else { 1.0 };
+    let v = psf / (place * fmath::pow(edge, SITE_EDGE)) / s.econ.cpi.map_or(1.0, |v| v.0);
+    (v > 0.0 && v.is_finite()).then(|| JsNum(prec(v, 6)))
 }

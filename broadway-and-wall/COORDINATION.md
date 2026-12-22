@@ -22,6 +22,9 @@ It writes no game code and does not merge other sessions' PRs. This file lives o
 | Land value | session_01BSvUYUz5NfDP9t2ea1u2cc | claude/land-value | finding out how land is priced, toward removing FAR. Findings only, no game change | none |
 | Codex | (outside Claude) | codex/* | facades and visuals only: facade functions in world.gd, shaders, materials | none |
 
+## PC results
+The owner's latest benchmark: `broadway-and-wall/bench-results/pc-b53cb6dc5.md` on this branch. The owner plays at Ultra.
+
 ## Landing order
 0. (Done: lost months, PR 1752.)
 1. Checks: repair the regress comparison. (Done: main's check runs finish, PR 1748; dead scripts removed, PR 1750.)

@@ -235,13 +235,19 @@ pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &st
 pub fn deal_view_on_roll(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>) -> Option<DealView> {
     let vessel = super::appraise::conveyed_vessel(s, rec, false, cond);
     let own = super::appraise::owner_disclosure(rec, &vessel, cond_idx);
-    deal_view_own(s, lp, rec, bbl, p_ref, cond, cond_idx, false, false, own, true, false)
+    deal_view_paper(s, lp, rec, bbl, p_ref, cond, cond_idx, false, false, own, true, true, false)
 }
 
 /// dealView with `own`: the roll its owner holds (leasing.ts ownerDisclosure), read where nothing is disclosed.
 #[allow(clippy::too_many_arguments)]
 pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
     steps: bool, stabilised: bool, own_paper: Option<holding::Disclosure<'a>>, no_loan: bool, outside: bool) -> Option<DealView> {
+    deal_view_paper(s, lp, rec, bbl, p_ref, cond, cond_idx, steps, stabilised, own_paper, false, no_loan, outside)
+}
+/// `today`: read `own_paper` before the roll a listing or an enquiry sent over, a copy that ages from the day it went.
+#[allow(clippy::too_many_arguments)]
+fn deal_view_paper<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
+    steps: bool, stabilised: bool, own_paper: Option<holding::Disclosure<'a>>, today: bool, no_loan: bool, outside: bool) -> Option<DealView> {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(p_ref > 0.0) { return None; }
     let e = &s.econ;
     let li = s.listings.iter().find(|l| l.bbl == bbl);
@@ -258,7 +264,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
     let month = s.month.0;
     // the in-place read (value.ts inPlace): the owner's roll, the disclosed roll, or the class's income
-    let disc = if steps || own.is_some() { None } else { holding::disclosure_on(s, li, bbl).or(own_paper) };
+    let disc = if steps || own.is_some() { None } else if today && own_paper.is_some() { own_paper } else { holding::disclosure_on(s, li, bbl).or(own_paper) };
     let (in_noi, in_occ, hv): (f64, Option<f64>, Option<holding::HoldView>) = if steps {
         (noi_after_tax_yr(rec, e, cond_grade(q), p_ref), None, None)
     } else if let Some(o) = own {

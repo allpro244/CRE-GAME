@@ -36,6 +36,11 @@ fn only_empty_buildings_are_cleared_and_the_holder_pays() {
             if let Some(r) = s.econ.flatRolls.as_mut().unwrap().get_mut(b) { r.occ = JsNum(0.0); }
         }
         let was = s.clone();
+        // some of the let ones came back to the street this month: their rolls are not read yet
+        for b in keys.iter().skip(1).step_by(4) {
+            s.econ.streetRolls.as_mut().unwrap().remove(b);
+            s.econ.flatRolls.as_mut().unwrap().remove(b);
+        }
         for _ in 0..60 {
             s.month = JsNum(s.month.0 + 1.0);
             citygrowth::tick_industrial_exit(s, &parcels, &keys);

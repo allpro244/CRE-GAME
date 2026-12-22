@@ -116,10 +116,12 @@ fn your_district(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, district:
 fn year_or(rec: &ParcelRecord, alt: f64) -> f64 { if super::market::truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { alt } }
 fn year_label(rec: &ParcelRecord) -> String { if super::market::truthy(rec.yearBuilt.0) { crate::fmt::number_to_string(rec.yearBuilt.0) } else { "Older".into() } }
 
-/// Whether anybody is in the building: a lease on its own roll, or a flat with a household in it.
+/// Whether anybody is in the building: a lease on its own roll, or a flat with a household in it. A building on neither
+/// roll came back to the street this month (a deed of yours seized): its roll is not read yet, and it is not taken as empty.
 fn anyone_in(s: &GameState, bbl: &str) -> bool {
-    s.econ.streetRolls.as_ref().and_then(|r| r.get(bbl)).is_some_and(|r| !r.t.is_empty())
-        || s.econ.flatRolls.as_ref().and_then(|r| r.get(bbl)).is_some_and(|r| r.occ.0 > 0.0)
+    let shops = s.econ.streetRolls.as_ref().and_then(|r| r.get(bbl));
+    let flats = s.econ.flatRolls.as_ref().and_then(|r| r.get(bbl));
+    (shops.is_none() && flats.is_none()) || shops.is_some_and(|r| !r.t.is_empty()) || flats.is_some_and(|r| r.occ.0 > 0.0)
 }
 
 /// The screen both valves share: an EMPTY building with no note on it, that no firm holds, plans or protects. A lease

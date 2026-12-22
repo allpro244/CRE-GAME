@@ -110,8 +110,9 @@ fn a_firm_clearing_its_own_let_building_pays_the_tenants_or_waits() {
 }
 
 #[cfg_attr(test, test)]
-fn a_firm_clearing_a_building_it_contracted_for_pays_the_tenants() {
+fn a_firm_clearing_a_building_it_contracted_for_pays_the_tenants_or_waits() {
     let mut seen = Seen::default();
+    let (mut waited, mut cleared) = (0, Vec::new());
     for state in [&include_bytes!("../regress/conserve-550991-m012.state.json.gz")[..], include_bytes!("../regress/conserve-550991-m060.state.json.gz")] {
         let p = town(state, 6.0);
         let adj: JsMap<Vec<String>> = serde_json::from_str(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).unwrap();
@@ -124,26 +125,40 @@ fn a_firm_clearing_a_building_it_contracted_for_pays_the_tenants() {
             let was = s.clone();
             for pl in was.cityPlans.iter().flatten().filter(|x| x.redev == Some(true)) {
                 let Some(rec) = stands(&was, &p, &pl.bbl) else { continue };
-                *s = was.clone();
-                let mut due = pl.clone();
-                due.breakM = s.month;
-                s.cityPlans = Some(vec![due]);
-                breakplans::break_committed_plans(s, &p, Some(&adj));
+                // the plan comes due today, over leases at `rent` times what the tenants pay
+                let due = |s: &mut GameState, rent: f64| {
+                    *s = was.clone();
+                    let mut due = pl.clone();
+                    due.breakM = s.month;
+                    s.cityPlans = Some(vec![due]);
+                    // a copy of the roll an owner sent out before anybody was in: not who is in the building today
+                    s.approaches.set(&pl.bbl, serde_json::from_value(serde_json::json!({ "q": s.month.0 - 11.0, "refused": false, "roll": [], "occ": 0 })).unwrap());
+                    for t in s.econ.streetRolls.as_mut().and_then(|m| m.get_mut(&pl.bbl)).map_or(&mut [][..], |r| &mut r.t[..]) { t.rentPsf = JsNum(t.rentPsf.0 * rent); }
+                    breakplans::break_committed_plans(s, &p, Some(&adj));
+                };
+                due(s, 1.0);
                 if stands(s, &p, &pl.bbl).is_some() { continue; }
                 let ri = was.rivals.iter().position(|r| Some(&r.id) == pl.firmId.as_ref()).unwrap();
                 let (j, up) = put_up(&was, s, ri, &pl.bbl).unwrap();
                 // the rest of the price went to the seller
                 seen.judge(&pl.bbl, owed(&was, &rec, None), up - (j.site.unwrap().0 - pl.contract.as_ref().unwrap().deposit.0));
+                // leases at ten times the rent are worth keeping: it takes the building and waits for them
+                if was.econ.streetRolls.as_ref().and_then(|m| m.get(&pl.bbl)).is_none_or(|r| r.t.is_empty()) { continue; }
+                due(s, 10.0);
+                if stands(s, &p, &pl.bbl).is_some() { waited += 1; } else { cleared.push(pl.bbl.clone()); }
             }
             Ok(())
         })
         .unwrap();
     }
+    println!("contracts: {waited} left standing for their leases, {} cleared over them", cleared.len());
+    assert!(waited + cleared.len() >= 5, "{} dear rolls: too few to test anything", waited + cleared.len());
     seen.close("contracts");
+    assert!(cleared.is_empty(), "contracts: {} buildings cleared over leases worth more left to end: {cleared:?}", cleared.len());
 }
 
 #[cfg(not(test))]
 fn main() {
     a_firm_clearing_its_own_let_building_pays_the_tenants_or_waits();
-    a_firm_clearing_a_building_it_contracted_for_pays_the_tenants();
+    a_firm_clearing_a_building_it_contracted_for_pays_the_tenants_or_waits();
 }

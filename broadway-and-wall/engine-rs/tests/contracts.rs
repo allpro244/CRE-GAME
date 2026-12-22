@@ -1,4 +1,4 @@
-//! A SIGNED SITE PASSES ITS OWN START. A firm signs a site and starts it 19 months later on one sum
+//! A SIGNED SITE PASSES ITS OWN START. A firm signs a site, buys it within 3 months and starts it 19 months after signing, on one sum
 //! (month/streetread.rs site_worth). When the two were different sums, four contracts in ten failed the start's on the
 //! day they were signed. This plays the recorded town forward and holds each month's new contracts to the start's test.
 #![cfg(feature = "typed-state")]
@@ -32,7 +32,7 @@ fn contracts_pass_the_start_they_were_signed_for() {
                 let Some(r) = s.rivals.iter().find(|r| r.id == *id) else { continue };
                 let u = devplan::underwrite_development(s, p, &pl.bbl, &pl.r#use, pl.floors.0, pl.plate.0, Some(c.price.0), 0.0, None, pl.spec.0, Some(pl.ltc.0));
                 signed += 1;
-                if !u.is_some_and(|u| streetread::site_worth(s, r, &u.plan, &pl.r#use, &mk, stretch) >= c.price.0) { fail += 1; }
+                if !u.is_some_and(|u| streetread::site_worth(s, r, &u.plan, &pl.r#use, &mk, stretch, (pl.breakM.0 - pl.decidedM.0 - 3.0).max(0.0)) >= c.price.0) { fail += 1; }
             });
             Ok(())
         }).unwrap();

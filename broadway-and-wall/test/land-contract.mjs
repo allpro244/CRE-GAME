@@ -1,12 +1,11 @@
-// THE COMMITMENT IS A LAND CONTRACT (step 7 PR 7.12).
+// A FIRM'S LAND CONTRACT RUNS THREE MONTHS, AS YOURS DOES (engine-rs/src/month/landclose.rs).
 //
-//   pnpm engine && node test/land-contract.mjs [months]
+//   node test/land-contract.mjs [months]
 //
-// A firm's plan on a private holder's lot carries a PSA closing at breakM:
-// price at today's land basis (or the runner-up's limit), a deposit paid to
-// the holder at signing. At breakM the firm closes iff max(B, W, S) >= price -
-// deposit, and starts iff B >= max(W, S). Reports contracts signed, starts,
-// walks, lots closed and held, and the share of plans that start.
+// A firm that signs for a building site pays the owner a deposit and buys the site within three months or walks from it
+// (the deposit stays with the owner). Its approvals run on with the land in its name, and it breaks ground when they are
+// in. No lot stays promised to a firm that has not bought it for longer than that: not one of several it is putting
+// together, not one signed before the game opened, not one in a save from when a contract ran until the ground broke.
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,27 +13,54 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
-const MONTHS = Number(process.argv[2] ?? 48);
+const MONTHS = Number(process.argv[2] ?? 48), WINDOW = 3;
 let fails = 0;
 const ok = (c, m) => { console.log(`${c ? "PASS" : "FAIL"}  ${m}`); if (!c) fails++; };
+const id = (p) => `${p.bbl}:${p.firmId}:${p.decidedM}`;
+/** The lots a plan has promised and its firm has not bought. */
+const promised = (g) => {
+  const owner = new Map(g.rivals.flatMap((r) => r.bbls.map((b) => [b, r.id])));
+  return (g.cityPlans ?? []).flatMap((p) => [p.bbl, ...(p.assemble ?? [])].filter((b) => owner.get(b) !== p.firmId).map((bbl) => ({ bbl, p, age: g.month - p.decidedM })));
+};
 let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
-const signed = new Map();
-let starts = 0, walks = 0, depBad = 0, lastM = -Infinity;
-for (let m = 0; m < MONTHS; m++) {
-  for (const p of g.cityPlans ?? []) if (p.contract && !signed.has(p.bbl + ":" + p.decidedM)) {
-    signed.set(p.bbl + ":" + p.decidedM, p);
-    if (p.decidedM > 0 && p.firmId && !(p.contract.deposit > 0)) depBad++;
-    if (p.contract.price > p.contract.limit + 1) depBad++;
+const signed = new Map(), bought = new Set();
+let starts = 0, dropped = 0, depBad = 0, unpaid = 0, lastM = -Infinity, longest = 0, sample = null;
+for (let m = 0; m <= MONTHS; m++) {
+  const open = promised(g), waiting = new Set(open.map((x) => id(x.p)));
+  for (const x of open) longest = Math.max(longest, x.age);
+  for (const p of g.cityPlans ?? []) {
+    const k = id(p), c = p.contract;
+    if (!signed.has(k)) {
+      signed.set(k, p);
+      if (p.decidedM > 0 && c && !(c.deposit > 0)) depBad++;
+      if (c && waiting.has(k) && c.price > c.limit + 1) depBad++;
+    }
+    // bought: the whole price paid, nobody left to pay, the neighbours part of the lot
+    if (!waiting.has(k)) { bought.add(k); if (!c || c.deposit !== c.price || c.holder || p.assemble) unpaid++; }
   }
+  if (!sample && g.month > 6 && open.some((x) => x.p.contract?.holder && x.age === 1)) sample = structuredClone(g);
+  if (m === MONTHS) break;
   g = E.advanceMonth(g, parcels, bbls, adjacency);
   if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
   let top = lastM;
-  for (const o of g.econ.planOutcomes ?? []) if (o.m > lastM) { o.started ? starts++ : walks++; top = Math.max(top, o.m); }
+  for (const o of g.econ.planOutcomes ?? []) if (o.m > lastM) { o.started ? starts++ : dropped++; top = Math.max(top, o.m); }
   lastM = top;
 }
-const held = (g.firmLog ?? g.firmlog ?? []).filter?.((x) => /holds it for a later start/.test(x.text)).length ?? "?";
-console.log(`      ${MONTHS} months: ${signed.size} contracts signed; ${starts} started, ${walks} not (rho ${(starts / Math.max(1, starts + walks)).toFixed(2)}); held after closing ${held}`);
-ok(signed.size > 0, "firms sign land contracts on holders' lots");
-ok(depBad === 0, "every firm's contract after the opening carries a deposit, at a price within its limit");
-ok(starts > 0, "contracted plans start");
+console.log(`      ${MONTHS} months: ${signed.size} sites signed, ${bought.size} bought, ${starts} built on, ${dropped} given up; the longest contract ran ${longest} months`);
+ok(signed.size > 0 && bought.size > 0, "firms sign for sites and buy them");
+ok(longest < WINDOW, `no lot is under contract to a firm for more than ${WINDOW} months`);
+ok(depBad === 0, "every contract signed in the game carries a deposit, at a price within its limit");
+ok(unpaid === 0, "a site bought is paid for in full");
+ok(starts > 0, "sites bought are built on");
+
+// a save from before: the contract is ten months old and the firm still does not own the site
+ok(!!sample, "a site is under contract");
+if (sample) {
+  const at = sample.cityPlans.findIndex((p) => p.contract?.holder && sample.month - p.decidedM === 1 && !sample.rivals.some((r) => r.bbls.includes(p.bbl)));
+  const p = sample.cityPlans[at] = { ...sample.cityPlans[at], decidedM: sample.month - 10, breakM: sample.month + 9 };
+  const n = E.advanceMonth(sample, parcels, bbls, adjacency);
+  const left = promised(n).filter((x) => x.bbl === p.bbl && x.age > WINDOW);
+  const mine = n.rivals.find((r) => r.id === p.firmId)?.bbls.includes(p.bbl), kept = (n.cityPlans ?? []).some((x) => id(x) === id(p));
+  ok(!left.length && mine === kept, `an old save's long contract ends the next month (${mine ? "bought" : "given up"})`);
+}
 process.exit(fails ? 1 : 0);

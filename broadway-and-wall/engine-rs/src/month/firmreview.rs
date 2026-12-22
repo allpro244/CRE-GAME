@@ -23,6 +23,8 @@ const RETAIL_YIELDS_ABOVE: f64 = 6.0;
 fn truthy(x: Option<JsNum>) -> bool { x.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) }
 fn lead_of(use_: &str) -> &'static str { super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_)) }
 fn plan_lead_m(lead: &str) -> f64 { T::get(T::PLAN_LEAD_M, lead).unwrap() }
+/// The months a firm holds a site it signs for today before it can build there.
+pub(crate) fn hold_m(lead: &str) -> f64 { max(0.0, plan_lead_m(lead) - T::CLOSE_WINDOW_M) }
 
 /// devTeam.ts teamFor(s, r).L: the stored team's looks, or the sizing read off the record without storing it.
 pub fn team_looks(s: &GameState, r: &Rival) -> Option<f64> {
@@ -241,18 +243,18 @@ pub fn commit_plan(s: &mut GameState, firm: Option<usize>, b: &Commit, owner: &s
 }
 
 /// THE CONTRACT ON A SITE, if a builder has signed for it, alone or as one of several lots it is putting together. It binds the
-/// owner until the builder closes, walks or fails: the lot is off the market, and only a sale the owner does not choose (its
+/// owner until the builder closes or walks, within the window any buyer has (landclose.rs), or fails: the lot is off the market, and only a sale the owner does not choose (its
 /// lender's, a court's) ends it. Owners used to go on listing and selling sites they had signed away, and 3 signed schemes in
 /// 10 died of it. (A builder's own lot is nobody else's promise.)
 pub fn under_contract<'a>(s: &'a GameState, bbl: &str) -> Option<&'a GameStateCityPlansItem> {
-    s.cityPlans.iter().flatten().find(|pl| (pl.bbl == bbl || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| x == bbl)))
+    s.cityPlans.iter().flatten().find(|pl| s.month.0 <= super::landclose::closes_m(pl) && (pl.bbl == bbl || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| x == bbl)))
         && pl.firmId.as_deref().is_some_and(|f| !f.is_empty() && crate::state::firm_of(&s.rivals, bbl).is_none_or(|i| s.rivals[i].id != f)))
 }
 /// Every lot `under_contract` finds a contract on.
 pub(super) fn all_under_contract(s: &GameState) -> FxSet<&str> {
     let mut out: FxSet<&str> = Default::default();
     for pl in s.cityPlans.iter().flatten() {
-        let Some(f) = pl.firmId.as_deref().filter(|f| !f.is_empty()) else { continue };
+        let Some(f) = pl.firmId.as_deref().filter(|f| !f.is_empty() && s.month.0 <= super::landclose::closes_m(pl)) else { continue };
         for b in std::iter::once(&pl.bbl).chain(pl.assemble.iter().flatten()) {
             if crate::state::firm_of(&s.rivals, b).is_none_or(|i| s.rivals[i].id != f) { out.insert(b.as_str()); }
         }
@@ -262,7 +264,7 @@ pub(super) fn all_under_contract(s: &GameState) -> FxSet<&str> {
 /// What the owner of a signed site answers a buyer.
 pub fn contract_answer(s: &GameState, pl: &GameStateCityPlansItem) -> String {
     let who = pl.firmId.as_deref().and_then(|id| s.rivals.iter().find(|r| r.id == id)).map_or("Another builder", |r| r.name.as_str());
-    format!("{who} has this site under contract until {}. It is not for sale unless they walk away.", super::econ::month_label(pl.breakM.0))
+    format!("{who} has this site under contract. They buy it or walk away by {}.", super::econ::month_label(super::landclose::closes_m(pl)))
 }
 
 struct Cand { c: Commit, plan: super::devplan::Plan, deal: super::investors::JvDeal, eq: f64, surplus: f64 }
@@ -295,7 +297,7 @@ impl Pricer<'_> {
         let uw = |land: Option<f64>, sp: f64| super::devplan::underwrite_site(s, p, site, use_, ds.floors, plate, land, plan_lead_m(lead_of(use_)), product, sp, Some(self.ltv_max));
         let mut u = uw(land_ov, spec)?;
         // the sum its start will be held to (breakplans.rs), on the same plan
-        let worth_of = |u: &super::devplan::Underwriting| super::streetread::site_worth(s, self.r, &u.plan, use_, mk, self.stretch);
+        let worth_of = |u: &super::devplan::Underwriting| super::streetread::site_worth(s, self.r, &u.plan, use_, mk, self.stretch, hold_m(lead_of(use_)));
         let mut worth = worth_of(&u);
         let land = u.plan.land_basis;
         if !(worth - land >= 0.0) { return None; }

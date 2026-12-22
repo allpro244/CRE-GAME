@@ -74,6 +74,13 @@ pub(super) fn ensure_firm_in(s: &mut GameState, t: &mut Tenant, ind: Option<&std
     if t.hcRef.is_none() { let l = lvl_now(&mut s.econ, use_of(t)); t.hcRef = Some(JsNum(t.sf.0 / l)); }
 }
 pub(crate) fn firm_hc(t: &Tenant) -> f64 { ord(t.hcRef, t.sf.0) * ord(t.staff, 1.0) / max(0.2, ord(t.staffSign, 1.0)) }
+/// The feet a tenant of the player's needs now: a street firm's own sum (`firm_need_now`), read without writing on the
+/// firm. One whose heads were never written down needs the suite it signed for, moved by its staff since.
+pub(super) fn need_of(e: &mut Econ, t: &Tenant) -> f64 {
+    let k = use_of(t);
+    if t.hcRef.is_none() { return t.sf.0 * super::leasedesk::suite_fit(t); }
+    firm_hc(t) * lvl_now(e, k) * rent_spw(e, k)
+}
 /// firmNeedNow
 fn firm_need_now(s: &mut GameState, t: &mut Tenant) -> f64 {
     ensure_firm(s, t);

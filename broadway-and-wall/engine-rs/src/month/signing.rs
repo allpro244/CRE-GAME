@@ -145,7 +145,11 @@ fn use_up_shell(h: &mut Holding, use_: &str, sf: f64) {
     if sh.is_empty() { h.shellSf = None; }
 }
 /// setSuiteFit
-pub(super) fn set_suite_fit(t: &mut Tenant, fit: f64) { t.staffSign = Some(JsNum(t.staff.map_or(1.0, |v| v.0) / max(0.05, fit))); }
+pub(super) fn set_suite_fit(t: &mut Tenant, fit: f64) {
+    // its people need the feet they needed before the lease was rewritten
+    if let Some(h) = t.hcRef { t.hcRef = Some(JsNum(h.0 * suite_fit(t) / max(0.05, fit))); }
+    t.staffSign = Some(JsNum(t.staff.map_or(1.0, |v| v.0) / max(0.05, fit)));
+}
 /// market.ts noteTenantSfChange: the town's looking pool moves on a named signing (not while the player's space is reconciled)
 pub fn note_tenant_sf_change(s: &mut GameState, use_: &str, delta: f64) {
     if s.econ.playerNow.is_some() { return; }
@@ -427,6 +431,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         t.expPsf = Some(JsNum(exp));
         if let Some(c) = carried.as_ref() {
             t.fid = c.fid; t.quality = c.quality; t.staff = c.staff; t.empRef = c.empRef; t.fin = c.fin.clone();
+            // the feet its people need come with it, as on the street (streetmonth.rs sign_at): `staffSign` is set to today's staff below
+            if c.hcRef.is_some() { t.hcRef = Some(JsNum(super::street::firm_hc(c))); }
         }
         if l.quality.is_some() { t.quality = l.quality; }
         t.freeUntilM = if l.freeM.0 != 0.0 && !l.freeM.0.is_nan() { Some(JsNum(month + l.freeM.0)) } else { None };

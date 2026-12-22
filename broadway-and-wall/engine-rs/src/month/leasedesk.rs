@@ -14,7 +14,7 @@ use super::leasereads as lr;
 use super::streetmonth::{self as sm, DeskViews};
 use super::tables as T;
 use super::tenantmkt::{self as tm, DealSide};
-use super::{holding, lots, rent, street};
+use super::{holding, lots, rent, street, value};
 
 pub const FIRST_GEN_TI_MULT: f64 = 1.7;
 pub const DEMISE_PSF: f64 = 9.0;
@@ -321,39 +321,59 @@ pub fn recombination_cost(rec: &ParcelRecord, t: &Tenant, cost_idx: f64) -> f64 
 }
 
 // ------------------------------------------------------------------ the renewal
-/// leasing.ts RenewalRead: the odds the tenant renews, and why not, most first
+/// What the service a sitting tenant gets is worth to it over what a market manager gives, $/sf a year: what it costs to
+/// give, which is what the firm would pay to have the same done itself. The building's service is read between
+/// OPS_SERVICE's levels, by the standard each settles at and the bill each runs. What the firm is billed for it comes off:
+/// the market's, or on a net lease the building's own up to the market's (`recoverable_service`).
+pub fn service_worth_psf(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: &str) -> f64 {
+    let bill = |level: f64| holding::managed_opex_psf(use_, e, 0.0, Some(level)) * value::loc_opex_mult(rec, e, use_);
+    let [lean, market, best] = super::leasingmonth::SVC_AIM;
+    let svc = ord(h.svcIdx, SVC_START);
+    let part = if svc < market { -clamp01((market - svc) / (market - lean)) } else { clamp01((svc - market) / (best - market)) };
+    let given = bill(0.0) + (bill(if part < 0.0 { -1.0 } else { 1.0 }) - bill(0.0)) * part.abs();
+    let billed = if street::lease_basis(use_) == "nnn" { bill(holding::recoverable_service(h.service.map(|v| v.0)).unwrap_or(0.0)) } else { bill(0.0) };
+    given - billed
+}
+
+/// A sitting tenant's renewal as it stands: the feet its staff need and the feet it would sign for, whether the building
+/// has no room for it, and the terms it is offered against. The letter and the read both weigh this.
+pub struct RenewalCase { pub use_: String, pub need: f64, pub sf: f64, pub outgrown: bool, pub face: f64, pub post: f64, pub score: f64, pub mkt: f64, pub term_m: f64 }
+pub fn renewal_case(e: &mut Econ, rec: &ParcelRecord, h: &Holding, t: &Tenant, q: f64) -> RenewalCase {
+    let use_ = t.r#use.map_or_else(|| leasable_uses(rec).into_iter().next().unwrap_or_else(|| "office".into()), |u| u.as_str().to_string());
+    let need = street::need_of(e, t);
+    let ready = lr::use_vacant_sf(rec, h, &use_, Some(q));
+    let sf = if need > t.sf.0 {
+        let take = min(min(unlettable_remainder_sf(rec, h, Some(&use_)), ready), need - t.sf.0).floor();
+        if take > 0.0 { t.sf.0 + take } else { t.sf.0 }
+    } else if need >= t.sf.0 * 0.78 { t.sf.0 } else {
+        let fw = fit_want_sf(rec, need, t.sf.0, Some(&use_));
+        max(street::min_lettable_sf(rec, &use_), if fw != 0.0 && !fw.is_nan() { fw } else { t.sf.0 })
+    };
+    let (face, pkg) = letter_post(e, rec, h, &use_, true);
+    let cond_idx = h.condIdx.map(|c| c.0);
+    RenewalCase {
+        need, sf, face, post: face * (1.0 - pkg),
+        // the street's own test (streetmonth.rs firm_month)
+        outgrown: need > t.sf.0 * 1.25 && ready < need - t.sf.0,
+        score: rent::overall_score(rec, e, Some(&use_), cond_idx),
+        mkt: rent::use_rent_psf_yr(rec, e, h.condition.as_str(), &use_, cond_idx),
+        term_m: lr::chosen_term_m(e, t.credit.0, t.sector.as_str()),
+        use_,
+    }
+}
+
+/// The odds the tenant renews as things stand today, and why
 pub struct RenewalRead { pub p: f64, pub why: Vec<String> }
-/// leasing.ts renewalIntent
+/// leasing.ts renewalIntent: the comparison the tenant will make (`streetmonth::renewal_for_player`), read in expectation
 pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding, ti: usize) -> RenewalRead {
-    let (svc, cond, condition, cond_idx) = (ord(h.svcIdx, SVC_START), ord(h.condIdx, 0.6), h.condition.as_str(), h.condIdx.map(|c| c.0));
     let t = h.tenants[ti].clone();
-    let use_ = t.r#use.map_or(rec.class.as_str(), |u| u.as_str());
-    let market = max(1.0, holding::managed_rent_psf_yr(rec, &s.econ, &holding::HoldView::of(h), use_));
-    let score = rent::overall_score(rec, &s.econ, Some(use_), cond_idx);
-    let mkt_here = rent::use_rent_psf_yr(rec, &s.econ, condition, use_, cond_idx);
-    let post = market * (1.0 - tm::comps_package(&s.econ, use_));
-    let street = sm::stay_odds(s, dv, &t, use_, t.sf.0, rec, score, mkt_here, post, 60.0);
-    let sector = t.sector.as_str();
-    let stress = industry_stress(&s.econ, sector);
-    let boom = max(0.0, s.econ.industryMom.as_ref().and_then(|m| m.get(sector)).map_or(0.0, |v| v.0));
-    let need = t.sf.0 * suite_fit(&t);
-    let free = lr::use_vacant_sf(rec, h, use_, Some(s.month.0));
-    let f_svc = 0.74 + 0.48 * svc;
-    let f_cond = 0.84 + 0.30 * cond;
-    let f_ind = clamp(1.0 - stress * 0.55 + boom * 5.0, 0.45, 1.15);
-    let f_fit = if need > t.sf.0 * 1.30 { if free > T::COMMERCIAL_SUITE_MIN { 0.86 } else { 0.55 } } else if need < t.sf.0 * 0.78 { 0.88 } else { 1.0 };
-    let f_cred = if t.credit.0 == 2.0 { 1.06 } else if t.credit.0 == 0.0 { 0.94 } else { 1.0 };
-    let f_ten = 1.0 + 0.05 * min(2.0, (s.month.0 - t.startM.0) / 120.0);
-    let mut why: Vec<(String, f64)> = Vec::new();
-    if f_svc < 0.95 { why.push(("unhappy with building operations".into(), 1.0 - f_svc)); }
-    if f_svc > 1.10 { why.push(("satisfied with building operations".into(), f_svc - 1.0)); }
-    if f_cond < 0.98 { why.push((format!("the plant is {condition}"), 1.0 - f_cond)); }
-    if street.p < 0.9 { why.push((match &street.alt_at { Some(a) if !a.is_empty() => format!("{a} offered them a better deal"), _ => "a better deal down the street".into() }, 0.9 - street.p)); }
-    if f_ind < 0.95 { why.push((format!("{} is contracting", T::get(T::INDUSTRY_LABEL, sector).unwrap_or("").to_lowercase()), 1.0 - f_ind)); }
-    if f_fit < 0.95 { why.push((if need > t.sf.0 { "they have outgrown the space and there is nothing to give them" } else { "they are paying for space they no longer use" }.into(), 1.0 - f_fit)); }
-    why.sort_by(|a, b| { let d = b.1 - a.1; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
-    let p = clamp(street.p * f_svc * f_cond * f_ind * f_fit * f_cred * f_ten, 0.10, 0.96);
-    let why = if why.is_empty() { vec!["they simply moved".to_string()] } else { why.into_iter().map(|x| x.0).collect() };
-    let _ = cond_idx;
-    RenewalRead { p, why }
+    let case = renewal_case(&mut s.econ, rec, h, &t, s.month.0);
+    let o = sm::stay_odds(s, dv, &t, rec, &case);
+    let why = match o.goes {
+        None => "staying looks like their best deal".to_string(),
+        // nobody has made them an offer yet
+        Some(sm::Goes::Better(at)) => format!("they would be better off at {at}"),
+        Some(g) => g.line(),
+    };
+    RenewalRead { p: o.p, why: vec![why] }
 }

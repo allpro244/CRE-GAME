@@ -109,7 +109,7 @@ const MF_LEASEUP_MAX: f64 = 0.08;
 /// leasing.ts MAKE_READY_PSF: turn cost, $/sf before cost inflation
 const MAKE_READY_PSF: f64 = 3.9;
 /// types.ts OPS_SERVICE[].aim (lean, market, institutional)
-const SVC_AIM: [f64; 3] = [0.22, 0.55, 0.90];
+pub(super) const SVC_AIM: [f64; 3] = [0.22, 0.55, 0.90];
 /// types.ts OPS_PLAN[].mult and .lift (defer, fund, reposition)
 /// types.ts OPS_PLAN mult: Defer, Maintain.
 const PLAN_MULT: [f64; 2] = [0.0, 1.0];
@@ -669,9 +669,12 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 continue;
             }
             let hc = hr!().clone();
-            let ri = ld::renewal_intent(s, &mut dv, &rec, &hc, ix);
-            if draws::rng(s) > ri.p {
-                let w = ri.why.first().cloned().unwrap_or_else(|| "undefined".into());
+            let case = ld::renewal_case(&mut s.econ, &rec, &hc, &t, q);
+            let mut firm = t.clone();
+            let answer = streetmonth::renewal_for_player(s, &mut dv, &mut firm, &rec, &case);
+            hm!().tenants[ix] = firm;
+            if let Err(goes) = &answer {
+                let w = goes.line();
                 { let tt = &mut hm!().tenants[ix]; tt.nonRenewM = Some(JsNum(q)); tt.nonRenewWhy = Some(w.clone()); }
                 let yrs_in = ((q - t.startM.0) / 12.0).floor();
                 let text = format!("Non-renewal · {}{} · {} — {}. {}k sf available {}.", t.name, if yrs_in >= 8.0 { format!(" ({} years)", number_to_string(yrs_in)) } else { String::new() },
@@ -679,36 +682,15 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 news(s, NewsItemKind::Warn, text, None, None);
                 continue;
             }
-            let t_use = t.r#use.map_or_else(|| first_leasable(&rec), |u| u.as_str().to_string());
-            let hc = hr!().clone();
-            let (face, pkg) = ld::letter_post(&s.econ, &rec, &hc, &t_use, true);
-            let r_post_eff = face * (1.0 - pkg);
-            let score = rent::overall_score(&rec, &s.econ, Some(&t_use), hc.condIdx.map(|v| v.0));
-            let mkt_here = rent::use_rent_psf_yr(&rec, &s.econ, hc.condition.as_str(), &t_use, hc.condIdx.map(|v| v.0));
-            let mut firm = hr!().tenants[ix].clone();
-            let stay = streetmonth::offer_for_player(s, &mut dv, &mut firm, &t_use, t.sf.0, &rec, score, mkt_here, r_post_eff, 60.0, true);
-            hm!().tenants[ix] = firm;
-            if !(stay.bid > 0.0) { continue; }
+            let Ok(stay) = answer else { continue };
+            let ld::RenewalCase { use_: t_use, sf, face, post: r_post_eff, term_m, .. } = case;
             let stay_res = stay.res.unwrap_or(r_post_eff);
             let renew_eff = r_post_eff * stay.bid;
-            let renew_term = round(lr::chosen_term_m(&s.econ, t.credit.0, t.sector.as_str()));
+            let renew_term = round(term_m);
             let refresh = lr::renewal_refresh_share((q - t.fitM.map_or(t.startM.0, |v| v.0)) / 12.0);
             let hc = hr!().clone();
             let fit = ld::fit_out_psf(&s.econ, &rec, &hc, &t_use, renew_term, 0.0, 1.0) * refresh;
             let (r_psf, ti_psf, free_m) = ld::letter_terms(face, renew_eff, fit, renew_term, &t_use, refresh);
-            let sf = {
-                let u = t.r#use.map_or("office".to_string(), |u| u.as_str().to_string());
-                let need = t.sf.0 * ld::suite_fit(&t);
-                if need > t.sf.0 {
-                    let dead = ld::unlettable_remainder_sf(&rec, &hc, Some(&u));
-                    let ready = lr::use_vacant_sf(&rec, &hc, &u, Some(q));
-                    let take = min(min(dead, ready), need - t.sf.0).floor();
-                    if take > 0.0 { t.sf.0 + take } else { t.sf.0 }
-                } else if need >= t.sf.0 * 0.78 { t.sf.0 } else {
-                    let fw = ld::fit_want_sf(&rec, need, t.sf.0, Some(&u));
-                    max(street::min_lettable_sf(&rec, &u), if fw != 0.0 && !fw.is_nan() { fw } else { t.sf.0 })
-                }
-            };
             let bump = round(max(0.0, min(5.0, bump_of(t.bumpPct) - min(0.35, 8.0 * max(0.0, ld::labour_slack(&s.econ))))) * 4.0) / 4.0;
             let id = s.nextLoiId.0; s.nextLoiId = JsNum(id + 1.0);
             let mut loi: LOI = serde_json::from_value(serde_json::json!({

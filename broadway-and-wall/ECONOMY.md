@@ -3604,6 +3604,11 @@ none of them a slope:
   running ~13% of let space a year.
 
 Seed 550991, ten years: office index / CPI 0.86 -> 0.95 at ~10% vacancy;
-shop remnant 6.5% -> ~1% of stock. The player's renewal read (`renewalIntent`)
-now uses the same street comparison in expectation (`stayOdds`) and draws
-nothing.
+shop remnant 6.5% -> ~1% of stock. The player's tenants make the same
+comparison at their lease's end (month/streetmonth.rs `renewal_for_player`,
+2026-12-22): they stay when staying is best and pays, and a tenant that goes
+names the building that beat yours, the rent, or the room it needed. The
+service it has been getting counts in what the space is worth to it, at what
+that service costs to give (`service_worth_psf`); condition was already in the
+space's rent and score. The desk's renewal read (`renewalIntent`) is that
+comparison in expectation (`stay_odds`) and draws nothing.

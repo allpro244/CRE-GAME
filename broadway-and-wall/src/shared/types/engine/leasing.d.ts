@@ -532,49 +532,17 @@ export declare function concessionPressure(e: GameState["econ"], use: string): n
  * becomes 0.40, and 1.00 stays 1.00.
  */
 export declare function tiPressure(concession: number): number;
-/**
- * WHETHER THEY STAY, AND WHY.
- *
- * The renewal gate was one line — `rng(s, "leasing") < industryStress * 0.55` — and
- * industryStress is zero most of the time, so measured over four fifty-year
- * runs a renewal letter arrived essentially every time a lease rolled. 71% of
- * tenants renewed and the other 29% were the player declining. Nothing the
- * owner did to the building had any bearing on whether its tenants stayed,
- * which is the single largest thing an operator actually controls.
- *
- * Every term here is something the player has decided or can read: how the
- * building is run, what state it is in, whether they are over market, what
- * their own trade is doing, whether the space still fits them, their covenant,
- * and how long they have been sitting there. `why` is sorted by how much each
- * one hurt, so the news line and the rent roll can both name the real reason.
- *
- * Neutral settings on an ordinary building land at the 0.96 ceiling, which is
- * where this engine already was — the whole spread is downside, and it is
- * earned.
- */
+/** The odds a tenant renews as things stand today, and what decides it. */
 export interface RenewalRead {
     p: number;
     why: string[];
 }
 /**
- * ...AND WHETHER THE STREET HAS BETTER (ONE ECONOMY step 4). Three of the terms
- * below were stand-ins for the comparison a firm makes at its lease's end — a
- * step down when it was paying 4% or 12% over market, a step for the
- * building's address, and a step for a soft market putting better-built space
- * in reach. The street's own firms make that comparison for real
- * (streetRolls.ts, `tickFirms`): their suite at what their landlord posts
- * against their broker's shortlist, net of the move. The player's tenants now
- * make the same one (`stayOdds`): your rent less the market's package, against
- * every street building that could take them. It is read in expectation and
- * draws nothing — this is called by the valuation (`rolloverReserve`) and by
- * the desk's screen, and a read that rolls a die moves the world it reads.
- * What is left here is what the street's comparison does not see: how you run
- * the building and the state of its plant, their trade, whether the space still
- * fits, their covenant and tenure.
- *
- * The comparison's neutral is the street's own renewal rate at market rent
- * (55-75% of expiring space by class, the lease-expiry studies), where the
- * old base was 0.94 and the spread was all downside.
+ * The comparison the tenant will make at its lease's end, read in expectation (engine-rs month/streetmonth.rs
+ * `renewal_for_player`, `stay_odds`): its space at your rent less the market's package, against every street building its
+ * broker could show it, net of the move. How you run the building is in what the space is worth to it, at what the
+ * service costs to give; its condition is in the rent and the score of the space. Draws nothing: a valuation calls this
+ * (`rolloverReserve`), and a read that rolls a die moves the world it reads.
  */
 export declare function renewalIntent(s: GameState, rec: ParcelRecord, h: Holding, t: Tenant, parcels: ParcelTable): RenewalRead;
 export declare function tickLeasing(s: GameState, parcels: ParcelTable): void;

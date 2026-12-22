@@ -13,7 +13,8 @@ import Sounds from "@/ui/Sounds";
 import RunRecorder from "@/ui/RunRecords";
 import DeliveryCeremony from "@/ui/DeliveryCeremony";
 import PrimerOffer from "@/ui/PrimerOffer";
-import { bootMenu, useStore } from "@/state/store";
+import { useStore } from "@/state/store";
+import { openPage } from "@/state/pageBack";
 import AtRiskBanner from "@/ui/AtRiskBanner";
 import CardQueue from "@/ui/CardQueue";
 import ReadsBoundary from "@/ui/ReadsBoundary";
@@ -23,6 +24,7 @@ import "@/ui/going";
 import { GODOT, godotSend, godotWalk, startGodotBridge } from "@/godot/bridge";
 import { GodotHoverCard } from "@/godot/HoverCard";
 import { GodotBadges, GodotEventPops } from "@/godot/Overlays";
+import { useCrashReport } from "@/godot/crashReport";
 import "@/godot/godot.css";
 
 export default function App() {
@@ -63,7 +65,7 @@ export default function App() {
     return Math.max(0, n - 1);
   });
   useEffect(() => {
-    void bootMenu();
+    void openPage();
     startGodotBridge();
   }, []);
   // RightPanel (and its keybindings) unmount in photo frame — keep P/Esc here.
@@ -163,9 +165,11 @@ function Toast() {
     setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), ms);
   }, [toast]);
   const playing = useStore((s) => s.phase === "playing" && !s.photoFrame);
-  if (!items.length && !playing) return null;
+  const report = useCrashReport();
+  if (!items.length && !playing && !report) return null;
   return (
     <div className="toast-stack">
+      {report}
       {playing && <AtRiskBanner />}
       {items.map((t) => (
         <div

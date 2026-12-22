@@ -6,17 +6,19 @@ import { askPctOfStance } from "@/iface/gen/value";
 import { useState } from "react";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
-import type { Holding, LOI, Tenant } from "@/shared/engineTypes";
+import type { GameState, Holding, LOI, Tenant } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
 import { autoLeaseOnClose, planSpec } from "@/iface/gen/types";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, serviceSpec } from "@/shared/types";
 import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/iface/gen/value";
-import { isCommercial, walt, notReadySf, vacantSf, exclusiveFeeRate, loiSigningCash, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
+import { isCommercial, walt, notReadySf, vacantSf, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
 import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
 import { useSf } from "@/iface/gen/mix";
 import { portfolioIndustries } from "@/iface/gen/comps";
 import { INDUSTRY_LABEL } from "@/shared/market";
+import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
+import { letterRead, signingWords } from "@/ui/panels/LoiNegotiate";
 import { usd, sf } from "@/ui/format";
 import { HousePolicy } from "@/ui/panels/HousePolicyDesk";
 import { LoiGrid } from "@/ui/panels/DealsPage";
@@ -43,6 +45,8 @@ const VIEWS: readonly View[] = ["roll", "expiring", "vacant", "letters", "policy
 interface BookRow {
   h: Holding; rec: ParcelRecord; commercial: boolean; leased: number; notReady: number;
   occ: number; or: ReturnType<typeof occRead>; rentRoll: number; rolling: number; mkt: number;
+  /** Empty space to let: shops, offices and industrial, and with the empty flats counted too. */
+  toLet: number; empty: number;
 }
 
 interface LeaseRow {
@@ -50,7 +54,10 @@ interface LeaseRow {
 }
 
 // the ask is against the street's ask (what landlords post), not the market rent (where leases sign): +0 is "the market ask"
-const stanceWord = (v: number) => { const p = askPctOfStance(v); return p > 0 ? `+${p}% on the market ask` : p < 0 ? `−${-p}% on the market ask` : "the market ask"; };
+const stanceWord = (v: number) => { const p = askPctOfStance(v); return p > 0 ? `${p}% over the market ask` : p < 0 ? `${-p}% under the market ask` : "the market ask"; };
+const pct0 = (x: number) => `${Math.round(x * 100)}%`;
+const BROKER_COST = `New leases cost ${pct0(EXCLUSIVE_FEE)} of rent, not ${pct0(TENANT_REP_FEE)}. No fee until one signs.`;
+const NO_BUILDINGS = "You own no buildings yet. Buy one on Market.";
 
 export function LeasingPage() {
   useNativeReads();
@@ -92,7 +99,10 @@ export function LeasingPage() {
       + resSf * useRentPsfYr(rec, game.econ, h.condition, "multifamily", h.condIdx) * (h.occ ?? 0);
     const rolling = commercial ? h.tenants.filter((t) => t.endM - q <= 12).reduce((a, t) => a + t.sf, 0) : 0;
     const mkt = marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
-    return [{ h, rec, commercial, leased, notReady, occ, or, rentRoll, rolling, mkt }];
+    const vac = vacantSf(rec, h);
+    const empty = vac + (h.occ === undefined ? 0 : Math.max(0, Math.round((1 - h.occ) * resSf)));
+    // a remnant below the smallest suite is not space to let (playtest B2: "100%" over "Vacant 1")
+    return [{ h, rec, commercial, leased, notReady, occ, or, rentRoll, rolling, mkt, toLet: Math.max(0, vac - or.remainderSf), empty }];
   }), [parcels]);
   // biggest building first (owner, Oct 2026); a copy, so the cached order is never disturbed
   const rows = [...leaseRows].sort((a, b) => (b.rec.bldgArea ?? 0) - (a.rec.bldgArea ?? 0));
@@ -116,9 +126,10 @@ export function LeasingPage() {
     loi: desk.find((l) => l.bbl === r.h.bbl && l.tenantIdx === idx),
   })));
   const rolling12 = leases.filter((l) => l.t.endM - q <= 12).length;
-  // the same lettable basis as the occupancy above (playtest B2: "100%" over "Vacant 1"):
-  // a building whose only empty feet are a remnant below the smallest suite is fully let
-  const vacantN = rows.filter((r) => vacantSf(r.rec, r.h) - r.or.remainderSf > 0.5).length;
+  // the same lettable basis as the occupancy above, flats counted
+  const vacantN = rows.filter((r) => r.empty - r.or.remainderSf > 0.5).length;
+  // the industries in a downturn, added up from the rows that say so
+  const shrinking = ind.rows.filter((r) => r.phase === "bust").reduce((a, r) => a + r.share, 0);
 
   return (
     <div className="lz">
@@ -128,14 +139,14 @@ export function LeasingPage() {
           value={totSf ? ((100 * Math.min(totLeased, totSf)) / totSf).toFixed(1) + "%" : "—"}
           warn={totSf > 0 && totLeased / totSf < 0.8}
           title={totRemainder
-            ? `Let feet over lettable feet. ${sf(totRemainder)} sits in remnants smaller than the smallest suite a tenant takes: it lets only to a neighbour expanding, so it is not counted as space to let. Over every rentable foot, remnants included, it is ${totSf + totRemainder > 0 ? ((100 * Math.min(totLeased, totSf)) / (totSf + totRemainder)).toFixed(1) : "0"}%.`
-            : "Let feet over lettable feet."}
-          why={totRemainder > 0 ? <span className="dim">· {sf(totRemainder)} remnant</span> : undefined}
+            ? `The share of the space you can let that has a tenant. ${sf(totRemainder)} is in pieces too small for any tenant but a neighbor who needs more room, so it is not counted. Counting it, the figure is ${totSf + totRemainder > 0 ? ((100 * Math.min(totLeased, totSf)) / (totSf + totRemainder)).toFixed(1) : "0"}%.`
+            : "The share of the space you can let that has a tenant."}
+          why={totRemainder > 0 ? <span className="dim lz-small">· {sf(totRemainder)} too small</span> : undefined}
         />
-        <Big label="Leased" value={sf(totLeased) + " of " + sf(totSf)} />
-        <Big label="Rent roll / yr" value={usd(totRoll)} />
-        <Big label="Rolling in 12 mo" value={sf(totRolling)} warn={totRolling > totLeased * 0.25} />
-        <Big label="Letters" value={String(desk.length)} title="Awaiting your decision (also on Deals)" />
+        <Big label="Leased" value={`${Math.round(totLeased).toLocaleString()} of ${sf(totSf)}`} />
+        <Big label="Rent roll / yr" value={usd(totRoll)} title="What the leases and flats in place pay in a year" />
+        <Big label="Ending in 12 mo" value={sf(totRolling)} warn={totRolling > totLeased * 0.25} title="Space whose lease ends in the next twelve months" />
+        <Big label="Letters" value={String(desk.length)} title="Waiting for your answer. They are on Deals too." />
       </div>
       <ViewSwitch<View>
         label="Leasing"
@@ -143,31 +154,31 @@ export function LeasingPage() {
         set={setView}
         views={[
           { id: "roll", label: "Rent roll", n: leases.length, title: "Every lease on every building" },
-          { id: "expiring", label: "Expiring", n: rolling12, title: "Leases rolling in the next three years; the count is the next twelve months" },
-          { id: "vacant", label: "Vacant", n: vacantN, title: "Each building's occupancy, empty space and rent against market" },
-          { id: "letters", label: "Letters", n: desk.length, title: "Letters of intent and renewals waiting for you" },
-          { id: "policy", label: "Policy", title: "House policy, auto-lease and per-building overrides" },
+          { id: "expiring", label: "Expiring", n: rolling12, title: "Leases ending in the next three years. The count is the next twelve months." },
+          { id: "vacant", label: "Vacant", n: vacantN, title: "Each building's empty space, and its rent against the market. The count is buildings with space to let." },
+          { id: "letters", label: "Letters", n: desk.length, title: "Tenants' offers waiting for your answer" },
+          { id: "policy", label: "Policy", title: "How your buildings are run: asking rents, service, upkeep and who answers letters" },
         ]}
       />
       {view === "roll" && (
         <>
           <RentRoll leases={leases} game={game} q={q} go={go}
-            counter={(id) => { useStore.getState().setLoiFocus(id); setView("letters"); }}
-            empty={totLeased > 0 ? `None named · ${sf(totLeased)} leased as apartments` : "None"} />
+            answer={(l) => { if (l.stage !== "countered" && !l.countered) useStore.getState().setLoiFocus(l.id); setView("letters"); }}
+            empty={!rows.length ? NO_BUILDINGS : totLeased > 0 ? `No leases to list. ${sf(totLeased)} is let as apartments.` : "No tenants yet"} />
           <LeasedFees fees={leasedFees} go={go} />
           {ind.rows.length > 0 && (
             <div className="page-section">
               <div className="page-section-head"
                 title={ind.top && ind.top.share > 0.45
-                  ? `${(ind.top.share * 100).toFixed(0)}% of rent from ${INDUSTRY_LABEL[ind.top.sector].toLowerCase()}. Concentration discounted by buyers and lenders.`
-                  : "Diversified. Lenders and buyers discount single-industry concentration."}>
-                Exposure by industry{ind.atRisk > 0.18 ? ` · ${(ind.atRisk * 100).toFixed(0)}% contracting` : ""}
+                  ? `${(ind.top.share * 100).toFixed(0)}% of your rent comes from ${INDUSTRY_LABEL[ind.top.sector].toLowerCase()}. Buyers and lenders pay less for income that leans on one industry.`
+                  : "Your rent is spread over several industries. Buyers and lenders pay less for income that leans on one."}>
+                Exposure by industry{shrinking > 0 ? ` · ${(shrinking * 100).toFixed(0)}% contracting` : ""}
               </div>
               <table className="tbl">
                 <thead>
                   <tr>
                     <th>Industry</th><th className="num">Share</th><th className="num">Income / yr</th>
-                    <th className="num">Space</th><th className="num">Tenants</th><th>Cycle</th>
+                    <th className="num">Space</th><th className="num">Tenants</th><th title="Whether the industry is growing or shrinking now. Tenants in a contracting one are more likely to leave or fail.">Now</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -203,29 +214,32 @@ export function LeasingPage() {
   );
 }
 
-function RentRoll({ leases, game, q, go, counter, empty }: {
+function RentRoll({ leases, game, q, go, answer, empty }: {
   leases: LeaseRow[]; game: NonNullable<ReturnType<typeof useStore.getState>["game"]>; q: number;
-  go: (bbl: string) => void; counter: (id: number) => void; empty: string;
+  go: (bbl: string) => void; answer: (l: LOI) => void; empty: string;
 }) {
   useNativeReads();
+  const parcels = useStore((s) => s.parcels)!;
   const vs = (r: LeaseRow) => (r.mkt > 0 ? r.t.rentPsf / r.mkt - 1 : null);
   const cols: Col<LeaseRow>[] = [
     {
       id: "tenant", label: "Tenant", get: (r) => r.t.name,
-      cell: (r) => <span title={`${r.t.sector}${r.t.quality !== undefined ? ` · quality ${r.t.quality}` : ""}`}><BizLink t={r.t} /></span>,
+      cell: (r) => <span title={`${INDUSTRY_LABEL[r.t.sector]}${r.t.quality !== undefined ? ` · quality ${r.t.quality} of 100` : ""}`}><BizLink t={r.t} /></span>,
     },
     { id: "addr", label: "Building", get: (r) => r.addr },
-    { id: "sector", label: "Sector", get: (r) => r.t.sector, hidden: true },
+    { id: "sector", label: "Industry", get: (r) => INDUSTRY_LABEL[r.t.sector], hidden: true },
     { id: "credit", label: "Credit", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "—", tone: (r) => (r.t.credit === 0 ? "neg" : undefined) },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },
-    { id: "vs", label: "vs mkt, eff.", get: vs, fmt: "pct", tone: (r) => rollTone(vs(r)) },
+    { id: "vs", label: "vs mkt", get: vs, fmt: "pct", tone: (r) => rollTone(vs(r)) },
     {
-      id: "recov", label: "Terms", get: (r) => recoveryOf(r.t), hidden: true,
-      cell: (r) => { const rv = recoveryOf(r.t); return rv === "nnn" ? "NNN" : rv === "base" ? `base yr · stop $${(r.t.baseStopPsf ?? 0).toFixed(2)}` : "gross"; },
+      id: "recov", label: "Running costs", get: (r) => recoveryOf(r.t), hidden: true,
+      cell: (r) => { const rv = recoveryOf(r.t); return rv === "nnn" ? <span title="The tenant pays the running costs and taxes too">Triple net</span>
+        : rv === "base" ? <span title={`You pay running costs up to $${(r.t.baseStopPsf ?? 0).toFixed(2)}/sf a year. The tenant pays anything above.`}>Base-year stop</span>
+          : <span title="You pay all the running costs">Full gross</span>; },
     },
     { id: "end", label: "Expires", get: (r) => r.t.endM, cell: (r) => <span className="mono">{monthLabel(r.t.endM)}</span>, tone: (r) => (r.t.endM - q <= 12 ? "neg" : undefined) },
-    { id: "left", label: "Months", get: (r) => r.t.endM - q, fmt: "n" },
+    { id: "left", label: "Months left", get: (r) => r.t.endM - q, fmt: "n" },
   ];
   return (
     <DataTable id="leasing-book" cols={cols} rows={leases} rowKey={(r) => r.key}
@@ -234,16 +248,12 @@ function RentRoll({ leases, game, q, go, counter, empty }: {
       actions={(r) => {
         const loi = r.loi;
         if (!loi) return null;
-        // THE TENANT'S LETTER, ON THE TENANT'S ROW: the same respondLoi the
-        // letter card calls, with the same cash test for drawing the line.
-        const short = loiSigningCash(loi, exclusiveFeeRate(game.holdings[loi.bbl], loi)) > game.cash;
-        const res = (a: "accept" | "decline") => useStore.getState().respondLoi(loi.id, a, a === "accept" ? short : undefined);
+        // The letter opens with its terms and cost: signing from here cut a rent by a quarter in one click.
+        const what = loi.kind === "expansion" ? "to take more space" : loi.kind === "renewal" ? "to renew" : "";
         return (
-          <span className="lz-acts" title={`${loi.kind} letter · $${loi.rentPsf.toFixed(2)}/sf · ${(loi.termM / 12).toFixed(loi.termM % 12 ? 1 : 0)} yr · answer by ${monthLabel(loi.expiresM - 1)}`}>
-            <button type="button" className="btn btn-mini btn-buy" onClick={() => res("accept")}>Accept</button>
-            <button type="button" className="btn btn-mini" onClick={() => counter(loi.id)}>Counter</button>
-            <button type="button" className="btn btn-mini" onClick={() => res("decline")}>Decline</button>
-          </span>
+          <button type="button" className="btn btn-mini"
+            title={`${loi.name} offers $${loi.rentPsf.toFixed(2)}/sf ${what} for ${+(loi.termM / 12).toFixed(1)} years (now $${r.t.rentPsf.toFixed(2)}), ${signingWords(loi, letterRead(game, parcels, loi).bill)}. Answer by ${monthLabel(loi.expiresM - 1)}.`}
+            onClick={() => answer(loi)}>Answer letter</button>
         );
       }} />
   );
@@ -254,10 +264,10 @@ function LeasedFees({ fees, go }: { fees: { h: Holding; gl: { tenant: string; re
   if (!fees.length) return null;
   return (
     <div className="page-section">
-      <div className="page-section-head" title="Ground rent only; lessee manages the building.">Leased fees</div>
+      <div className="page-section-head" title="Land you own under somebody else's building. They pay you ground rent and run the building.">Ground leases</div>
       <table className="tbl">
         <thead>
-          <tr><th>Property</th><th>Lessee</th><th className="num">Ground rent / yr</th><th className="num">Reverts</th></tr>
+          <tr><th>Property</th><th>Leaseholder</th><th className="num">Ground rent / yr</th><th className="num" title="When the lease ends and the building becomes yours">Ends</th></tr>
         </thead>
         <tbody>
           {fees.map(({ h, gl, rec }) => (
@@ -278,6 +288,7 @@ function LeasedFees({ fees, go }: { fees: { h: Holding; gl: { tenant: string; re
 function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
+  const { broker } = useStore.getState();
   const q = game.month;
   const avg = (r: BookRow) => (r.leased > 0 ? r.rentRoll / r.leased : 0);
   const gap = (r: BookRow) => (avg(r) > 0 && r.mkt > 0 ? avg(r) / r.mkt - 1 : null);
@@ -286,7 +297,7 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
     { id: "type", label: "Type", get: (r) => useLabel(r.rec) },
     { id: "bsf", label: "Bldg sf", get: (r) => r.rec.bldgArea, fmt: "n", hidden: true },
     {
-      id: "occ", label: "Occ", get: (r) => r.occ, num: true, tone: (r) => (r.occ < 0.75 ? "neg" : undefined),
+      id: "occ", label: "Occupancy", get: (r) => r.occ, num: true, tone: (r) => (r.occ < 0.75 ? "neg" : undefined),
       cell: (r) => {
         // WHY A FLAT EMPTIED: the households that left this month (households.ts)
         const id = game.households?.flatWhy?.[r.h.bbl];
@@ -295,41 +306,45 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
         return (
           <span title={occTitle(r.or)}>
             {occLabel(r.or)}
-            {n > 0 && <span className="dim"> · {n} left <WhyButton id={id} /></span>}
+            {n > 0 && <span className="dim"> · {n} moved out <WhyButton id={id} /></span>}
           </span>
         );
       },
     },
-    { id: "vac", label: "Vacant sf", get: (r) => vacantSf(r.rec, r.h), fmt: "n" },
-    { id: "avg", label: "In place", get: (r) => avg(r) || null, fmt: "psf" },
-    { id: "mkt", label: "Market, eff.", get: (r) => r.mkt || null, fmt: "psf" },
-    { id: "gap", label: "vs mkt, eff.", get: gap, fmt: "pct", tone: (r) => rollTone(gap(r)) },
+    { id: "vac", label: "Vacant sf", get: (r) => r.empty, fmt: "n" },
+    { id: "avg", label: "Avg rent", get: (r) => avg(r) || null, fmt: "psf" },
+    { id: "mkt", label: "Market rent", get: (r) => r.mkt || null, fmt: "psf" },
+    { id: "gap", label: "vs mkt", get: gap, fmt: "pct", tone: (r) => rollTone(gap(r)) },
     { id: "roll", label: "Rent / yr", get: (r) => r.rentRoll, fmt: "usd" },
-    { id: "walt", label: "WALT", get: (r) => (r.commercial ? walt(r.h, q) : null), num: true, cell: (r) => (r.commercial ? walt(r.h, q).toFixed(1) + "y" : "—") },
-    { id: "rolling", label: "Rolling 12m", get: (r) => r.rolling || null, fmt: "n", hidden: true, tone: (r) => (r.rolling > r.leased * 0.3 ? "neg" : undefined) },
+    { id: "walt", label: "WALT", get: (r) => (r.commercial && r.h.tenants.length ? walt(r.h, q) : null), num: true,
+      cell: (r) => (r.commercial && r.h.tenants.length ? <span title="Average years left on the leases, weighted by rent (WALT)">{walt(r.h, q).toFixed(1)} yrs</span> : "—") },
+    { id: "rolling", label: "Ending in 12 mo", get: (r) => r.rolling || null, fmt: "n", hidden: true, tone: (r) => (r.rolling > r.leased * 0.3 ? "neg" : undefined) },
     {
       id: "status", label: "Status",
       get: (r) => [
         r.h.broker ? "broker" : "",
-        r.h.autoLease ? "auto" : "",
-        r.notReady ? "turning" : "",
-        r.h.deliveredM !== undefined && q - r.h.deliveredM <= 30 ? "lease-up" : "",
+        r.h.autoLease ? "auto-lease" : "",
+        r.notReady ? "fitting out" : "",
+        r.h.deliveredM !== undefined && q - r.h.deliveredM <= 30 ? "newly opened" : "",
       ].filter(Boolean).join(" · ") || null,
     },
   ];
   return (
     <DataTable id="leasing-bldgs" cols={cols} rows={rows} rowKey={(r) => r.h.bbl}
-      initialSort={{ col: "vac", dir: -1 }} empty="None" onRow={(r) => go(r.h.bbl)}
-      actions={(r) => (r.commercial && !r.h.broker && vacantSf(r.rec, r.h) > 0 && r.rec.bldgArea - r.leased > 500
-        ? <button type="button" className="btn btn-mini" title="Listing broker: sources tenants, you sign"
-            onClick={() => useStore.getState().broker(r.h.bbl, true)}>Broker</button>
+      initialSort={{ col: "vac", dir: -1 }} empty={NO_BUILDINGS} onRow={(r) => go(r.h.bbl)}
+      actions={(r) => (r.h.broker
+        ? <button type="button" className="btn btn-mini" title={`Your leasing broker finds tenants here for ${pct0(EXCLUSIVE_FEE)} of the rent on each new lease. Without one it is ${pct0(TENANT_REP_FEE)}, and fewer tenants hear of the space.`}
+            onClick={() => broker(r.h.bbl, false)}>Drop broker</button>
+        : r.commercial && r.toLet > 0.5
+          ? <button type="button" className="btn btn-mini" title={`A leasing broker shows your empty space to every tenant's broker. ${BROKER_COST} You still answer the letters.`}
+              onClick={() => broker(r.h.bbl, true)}>Hire broker</button>
         : null)} />
   );
 }
 
 /** The letters themselves: the same cards, same predicate, same order as Deals. */
 function Letters({ desk, go }: { desk: LOI[]; go: (bbl: string) => void }) {
-  return !desk.length ? <div className="dim lz-none">None</div> : <LoiGrid lois={desk} go={go} />;
+  return !desk.length ? <div className="dim lz-none">No letters waiting. Tenants write when you have empty space or a lease is ending.</div> : <LoiGrid lois={desk} go={go} />;
 }
 
 /** A switch row: label (explained on hover), then the choice. */
@@ -342,6 +357,16 @@ function Opt({ label, title, children }: { label: string; title?: string; childr
   );
 }
 
+/** The letters auto-lease answers the moment it is switched on: all but the large ones it always leaves to you (autolease.rs is_major_lease). */
+function lettersAnswered(game: GameState, rows: BookRow[]): number {
+  return rows.filter((r) => r.commercial && !r.h.autoLease).reduce((n, r) => {
+    const space = (["office", "retail", "industrial"] as const).reduce((a, u) => a + useSf(r.rec, u), 0);
+    const max = r.h.autoCaps?.maxSf ?? game.autoCaps?.maxSf ?? Infinity;
+    return n + game.lois.filter((l) => l.bbl === r.h.bbl && l.sf < max && !(l.sf >= 10_000 && l.sf >= 0.25 * space)).length;
+  }, 0);
+}
+const answeredNow = (n: number) => `Turning it on answers ${n} waiting letter${n === 1 ? "" : "s"} now`;
+
 function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -352,7 +377,7 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
   const setCaps = useStore.getState().autoCaps;
   const yr = autoLeaseYear(game);
   const settled = yr.signed + yr.passed + yr.walked + yr.referred;
-  const pctOf = (x: number) => `${Math.round(x * 100)}%`;
+  const now = allOn ? 0 : lettersAnswered(game, book);
   const newOn = autoLeaseOnClose(game);
   return (
     <>
@@ -362,48 +387,51 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
       {book.length > 0 && (
         <div className="page-section">
           <div className="page-section-head"
-            title="Each building signs at its own ask, or a little under it as its space sits empty — whichever is worth more than waiting for the next letter. One counter at the ask. Leases ≥ 25% of a building (10,000 sf+) come to you.">
-            Auto-lease · {on} of {book.length}
+            title="Your team answers tenants' letters for you. It signs at the building's asking rent, or a little under when the space has sat empty, and counters once. Leases of 10,000 sf or more that fill a quarter of a building still come to you.">
+            Auto-lease · {on} of {book.length} buildings
           </div>
           <Opt label="All buildings" title={allOn
-            ? "All buildings on auto-lease. Click to disable."
-            : "Auto-lease all buildings at their asking rents and the caps below."}>
+            ? "Every building answers its own letters. Click to answer them yourself."
+            : "Every building answers its own letters, at its asking rent and within the limits below. Letters already waiting are answered at once, and signing them costs money."}>
             <button type="button" className={"btn btn-sm" + (allOn ? " btn-on" : "")} aria-pressed={allOn}
               onClick={() => {
                 // the whole book on (or off) is the instruction for the next deed too
                 useStore.getState().autoLease(book.map((r) => r.h.bbl), !allOn);
                 useStore.getState().autoLeaseNew(!allOn);
               }}>{allOn ? "On" : "Off"}</button>
+            {now > 0 && <span className="ops-choice-read">{answeredNow(now)}</span>}
           </Opt>
-          <Opt label="Free rent" title="Most free rent per year of term, every building on auto (a building's own cap overrides it).">
+          <Opt label="Free rent" title="The most free rent your team may give, in months for each year of the lease. A building's own limit comes first.">
             <FreeCapStepper caps={caps} set={setCaps} />
           </Opt>
-          <Opt label="Fit-out" title="Most fit-out, in months of the tenant's rent per year of term, every building on auto (a building's own cap overrides it).">
+          <Opt label="Fit-out" title="The most fit-out your team may pay, in months of the tenant's rent for each year of the lease. A building's own limit comes first.">
             <TiCapStepper caps={caps} set={setCaps} />
           </Opt>
           <Opt label="Rent floor" title={caps.mkt
-            ? "The team never signs a lease whose rent is under the space's market rent, whatever free rent and fit-out net it to. A letter under market is countered once at market. Click to turn off."
-            : "Off: the team can sign under market rent when the deal nets enough. Click so it never signs a lease under market rent."}>
+            ? "Your team never signs under market rent. It counters a lower letter once, at market rent. Click to turn off."
+            : "Your team may sign under market rent when the deal is still worth it after free rent and fit-out. Click so it never does."}>
             <button type="button" className={"btn btn-sm" + (caps.mkt ? " btn-on" : "")} aria-pressed={!!caps.mkt}
-              onClick={() => setCaps({ ...caps, mkt: !caps.mkt })}>{caps.mkt ? "Market" : "Off"}</button>
+              onClick={() => setCaps({ ...caps, mkt: !caps.mkt })}>{caps.mkt ? "Market rent" : "Off"}</button>
           </Opt>
           <Opt label="Size limit" title={caps.maxSf
-            ? `The team auto-leases only space under ${caps.maxSf.toLocaleString()} sf; a letter for more comes to you. Major leases (a quarter of a building, 10,000 sf+) always come to you.`
-            : "Off: the team auto-leases any size, except major leases (a quarter of a building, 10,000 sf+), which always come to you."}>
+            ? `Letters for ${caps.maxSf.toLocaleString()} sf or more come to you. So do leases of 10,000 sf or more that fill a quarter of a building.`
+            : "Your team answers letters of any size. Only leases of 10,000 sf or more that fill a quarter of a building come to you."}>
             <SfLimitStepper value={caps.maxSf} set={(maxSf) => setCaps({ ...caps, maxSf })} />
           </Opt>
           <Opt label="New buildings" title={newOn
-            ? "Buildings you buy or build start on auto-lease. Click to disable."
-            : "Start buildings you buy or build on auto-lease."}>
+            ? "Buildings you buy or build start on auto-lease. Click so they do not."
+            : "Buildings you buy or build start with you answering the letters. Click to start them on auto-lease."}>
             <button type="button" className={"btn btn-sm" + (newOn ? " btn-on" : "")} aria-pressed={newOn}
-              onClick={() => useStore.getState().autoLeaseNew(!newOn)}>{newOn ? "Join" : "Off"}</button>
+              onClick={() => useStore.getState().autoLeaseNew(!newOn)}>{newOn ? "On" : "Off"}</button>
           </Opt>
-          <Opt label="Last 12 mo" title="What the team settled in the last twelve months; net effective as a share of your ask (with the street package), and of market.">
+          <Opt label="Last 12 mo" title={"What your team did with letters in the last twelve months. Passed: too low, turned down. Walked: the tenant did not take your counter."
+            + (yr.signed ? ` After free rent and fit-out the leases signed came to ${pct0(yr.ne)} of the market's asking rent.` : "")}>
             <span className="ops-choice-read mono">
-              {!settled ? "none" : <>
-                {yr.signed} signed{yr.signed > 0 && <> · {pctOf(yr.deal)} of ask · {pctOf(yr.ne)} NE{yr.under ? ` · ${yr.under} <90%` : ""}</>}
-                {" · "}{yr.passed} passed · {yr.walked} walked · {yr.referred} referred
-              </>}
+              {!settled ? "no letters yet" : [
+                yr.signed ? `${yr.signed} signed at ${pct0(yr.deal)} of your ask` : "0 signed",
+                yr.under ? `below 90% of ask: ${yr.under}` : "",
+                `${yr.passed} passed`, `${yr.walked} walked`, `${yr.referred} sent to you`,
+              ].filter(Boolean).join(" · ")}
             </span>
           </Opt>
         </div>
@@ -446,17 +474,17 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
   return (
     <div className="page-section">
       <div className="page-section-head lz-head"
-        title="Buildings running something other than the house policy. Each building can also be set on its own card.">
+        title="Buildings run differently from the house policy. You can also set a building on its own page.">
         <span>Overrides · {shown.length}</span>
         {rest.length > 0 && (
-          <select className="lz-pick" value="" aria-label="Override a building"
+          <select className="lz-pick" value="" aria-label="Set a building apart"
             onChange={(e) => e.target.value && setExtra((x) => [...x, e.target.value])}>
-            <option value="">Override…</option>
+            <option value="">Set a building apart…</option>
             {rest.map((r) => <option key={r.h.bbl} value={r.h.bbl}>{r.rec.address || r.h.bbl}</option>)}
           </select>
         )}
       </div>
-      {!shown.length && <div className="dim lz-none">None</div>}
+      {!shown.length && <div className="dim lz-none">{rows.length ? "Every building follows the house policy" : "None"}</div>}
       {shown.map((r) => {
         const own = r.h.autoLease ? r.h.autoCaps : undefined;
         return (
@@ -466,19 +494,20 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
               <span className="dim" title="What differs from the house policy">{[
                 (r.h.stance ?? 0) !== (house.stance ?? 0) ? `rents ${stanceWord(r.h.stance ?? 0).toLowerCase()}` : "",
                 (r.h.service ?? 0) !== house.service ? `service ${serviceSpec(r.h.service).label.toLowerCase()}` : "",
-                (r.h.plan ?? 1) !== house.plan ? `capex ${planSpec(r.h.plan).label.toLowerCase()}` : "",
-                r.commercial && !!r.h.autoLease !== newOn ? `auto ${r.h.autoLease ? "on" : "off"}` : "",
-              ].filter(Boolean).join(" · ") || "as house"}{own?.free !== undefined ? ` · free ≤ ${own.free.toFixed(1)} mo/yr` : ""}{own?.ti !== undefined ? ` · fit-out ≤ ${own.ti.toFixed(1)} mo rent/yr` : ""}</span>
+                (r.h.plan ?? 1) !== house.plan ? `upkeep ${planSpec(r.h.plan).label.toLowerCase()}` : "",
+                r.commercial && !!r.h.autoLease !== newOn ? `auto-lease ${r.h.autoLease ? "on" : "off"}` : "",
+              ].filter(Boolean).join(" · ") || "same as the house policy"}{own?.free !== undefined ? ` · free rent up to ${own.free.toFixed(1)} months a year of lease` : ""}{own?.ti !== undefined ? ` · fit-out up to ${own.ti.toFixed(1)} months' rent a year of lease` : ""}</span>
               {differs(r) && (
-                <button type="button" className="btn btn-mini" title="Back to the house policy" onClick={() => reset(r)}>House</button>
+                <button type="button" className="btn btn-mini" title={`Back to the house policy: asking rent, service, upkeep and auto-lease${r.commercial && !r.h.autoLease && newOn && lettersAnswered(game, [r]) ? `. ${answeredNow(lettersAnswered(game, [r]))}` : ""}`} onClick={() => reset(r)}>Use house policy</button>
               )}
             </div>
             <div className="ops-choice">
-              <span className="ops-choice-k">Asking</span>
+              <span className="ops-choice-k">Asking rents</span>
               <AskNudge small label={`Asking rents at ${r.rec.address}`} stance={r.h.stance ?? 0} set={(v) => useStore.getState().stance(r.h.bbl, v)} />
               <button type="button" className={"btn btn-sm" + (r.h.autoLease ? " btn-on" : "")} aria-pressed={!!r.h.autoLease}
-                title={r.h.autoLease ? `${autoLeaseRule(game, r.h, r.rec)} Click to disable.` : "Answer letters automatically at the asking rent and the caps."}
-                onClick={() => useStore.getState().autoLease(r.h.bbl, !r.h.autoLease)}>Auto</button>
+                title={r.h.autoLease ? `${autoLeaseRule(game, r.h, r.rec)} Click to answer letters yourself.` : `Your team answers the letters here, at the asking rent and within your limits.${lettersAnswered(game, [r]) ? ` ${answeredNow(lettersAnswered(game, [r]))}.` : ""}`}
+                onClick={() => useStore.getState().autoLease(r.h.bbl, !r.h.autoLease)}>Auto-lease</button>
+              {lettersAnswered(game, [r]) > 0 && <span className="ops-choice-read">{answeredNow(lettersAnswered(game, [r]))}</span>}
             </div>
             <OpsChoices bbl={r.h.bbl} h={r.h} compact />
           </div>
@@ -502,15 +531,16 @@ function MinLeaseAll() {
   const valid = Number.isFinite(n) && n >= 0;
   const changed = valid && Math.round(n) !== house;
   return (
-    <Opt label="Min. new lease" title="Minimum new lease size, all buildings and future acquisitions. Renewals, expansions, full-vacancy deals and apartments exempt. Override per building.">
+    <Opt label="Smallest lease" title="No letters from new tenants who want less space than this, in every building you own or buy. It does not stop renewals, tenants who want more room, a tenant for all the empty space, or flats.">
       <input type="number" step="500" min="0" value={v} placeholder="any" className="lz-num"
-        aria-label="Minimum new lease, sf"
+        aria-label="Smallest lease, sf"
         onChange={(e) => setV(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && changed) useStore.getState().minLeaseAll(n); }} />
       <span className="ops-choice-read">sf</span>
       <button type="button" className="btn btn-sm" disabled={!changed}
+        title={changed ? undefined : house ? "This is the size already set" : "No minimum is set"}
         onClick={() => useStore.getState().minLeaseAll(n)}>
-        {n > 0 ? "Set on all" : "Clear all"}
+        {n > 0 ? "Set for all" : "Clear"}
       </button>
     </Opt>
   );

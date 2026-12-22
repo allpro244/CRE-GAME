@@ -70,7 +70,7 @@ func uncapped() -> bool:
 
 
 # What the graphics part flies under, whatever the player last pressed: month 0's own sky on the benchmark's map seed, the
-# hour a game opens at, and the window it opens in (F11 is undone). The month's real sky comes back after it.
+# hour a game opens at, and fullscreen, as it is played. The month's real sky comes back after it.
 const PIN_SKY := {"t": "sky", "month": 1, "weather": "clear", "precipitation": 0.0, "overcast": 0.0, "snow": 0.0}
 const PIN_HOUR := 15.5
 var sky_was := {}
@@ -81,7 +81,7 @@ func _part(name: String) -> void:
 		if str(sky_was.get("weather", "")) != "clear" or int(sky_was.get("month", 0)) != 1: print("BENCH sky pinned; it was ", s.atmo.game_sky)
 		s.atmo.set_sky(PIN_SKY)
 		s.atmo.set_time_of_day(PIN_HOUR)
-		s.set_display("windowed")
+		s.set_display("fullscreen")
 	elif part == "graphics" and not sky_was.is_empty():
 		s.atmo.set_sky(sky_was)
 	part = name
@@ -135,7 +135,58 @@ func _view_back() -> void:
 	s.focus = view0["focus"]; s.dist = view0["dist"]; s.yaw = view0["yaw"]; s.pitch_off = view0["pitch_off"]
 
 
+# WHAT EACH FRAME WAS SPENT ON. With --gpu-profile before the "--" (bench.ps1) Godot times every render pass on the card.
+# What it hands over in one _process belongs to the frame drawn get_frame_delay() of them earlier, whatever frame number it
+# gives (checked by switching SSIL off for one frame, 2026-12-22), so each is paired here with that frame's own time.
+# Scripts are timed from the first _process of the frame (Stamp) to this one, the last: TIME_PROCESS is a peak, not a frame.
+class Stamp extends Node:
+	var at := 0
+	func _init() -> void: process_priority = -1000000
+	func _process(_d: float) -> void: at = Time.get_ticks_usec()
+
+var stamp0 := Stamp.new()
+var tick := 0              # _process calls so far
+var past := {}             # the last few: tick -> [ms the frame drawn after it took, script ms in it]
+var seen_frame := -1
+
+func _passes() -> void:
+	var rd := RenderingServer.get_rendering_device()
+	if rd == null or not cur.has("from"): return
+	var n := rd.get_captured_timestamps_count()
+	var f := rd.get_captured_timestamps_frame()
+	var k := tick - rd.get_frame_delay()
+	if n < 2 or f == seen_frame or k < cur["from"] or not past.has(k): return
+	seen_frame = f
+	var by := {}
+	var sum := 0.0
+	var at0 := rd.get_captured_timestamp_gpu_time(0)
+	for i in n - 1:
+		var at1 := rd.get_captured_timestamp_gpu_time(i + 1)
+		var nm := rd.get_captured_timestamp_name(i)
+		if not (nm.begins_with("<") or nm.begins_with(">")):
+			var ms := (at1 - at0) / 1.0e6
+			by[nm] = by.get(nm, 0.0) + ms
+			sum += ms
+		at0 = at1
+	var all: Dictionary = cur["passes"]
+	for nm in by:
+		if not all.has(nm): all[nm] = PackedFloat32Array()
+		all[nm].append(by[nm])
+	cur["pass_frames"] += 1
+	for by_gpu in [true, false]:
+		var keep: Array = cur["slow_gpu" if by_gpu else "slow_ms"]
+		var v: float = sum if by_gpu else past[k][0]
+		if keep.size() == 10 and v <= keep[9]["v"]: continue
+		var small := {}
+		for nm in by:
+			if by[nm] >= 0.05: small[nm] = snappedf(by[nm], 0.01)
+		keep.append({"v": v, "ms": snappedf(past[k][0], 0.1), "gpu": snappedf(sum, 0.1), "scripts": snappedf(past[k][1], 0.1), "passes": small})
+		keep.sort_custom(func(a, b): return a["v"] > b["v"])
+		if keep.size() > 10: keep.resize(10)
+
+
 func _ready() -> void:
+	add_child(stamp0)
 	vp_rid = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
 	# the frame rate is measured unthrottled: v-sync off for the run (restored at the end)
@@ -209,7 +260,8 @@ func _begin(name: String) -> void:
 		segs.append(_end())
 	cur = {"name": name, "start": now_ms(), "ms": PackedFloat32Array(), "gpu": PackedFloat32Array(), "cpu": PackedFloat32Array(),
 		"proc": PackedFloat32Array(), "calls": PackedFloat32Array(), "prims": PackedFloat32Array(), "objs": PackedFloat32Array(),
-		"ipcms": PackedFloat32Array(), "worst": [], "ipc": {}, "paused_frames": 0}
+		"ipcms": PackedFloat32Array(), "worst": [], "ipc": {}, "paused_frames": 0,
+		"scripts": PackedFloat32Array(), "passes": {}, "pass_frames": 0, "slow_gpu": [], "slow_ms": []}
 	last_us = 0
 
 
@@ -247,6 +299,12 @@ func _end() -> Dictionary:
 	for k in c["ipc"]:
 		var r: Array = c["ipc"][k]
 		ipc[k] = {"n": r[0], "kb": snappedf(r[1] / 1024.0, 0.1), "ms": snappedf(r[2], 0.01), "max_ms": snappedf(r[3], 0.01)}
+	var passes := {}   # render pass -> [average, 95th percentile] ms on the card; one absent from a frame took none
+	for k in c["passes"]:
+		var a: PackedFloat32Array = c["passes"][k]
+		while a.size() < c["pass_frames"]: a.append(0.0)
+		var avg_k := _avg(a)
+		if avg_k >= 0.005: passes[k] = [snappedf(avg_k, 0.001), snappedf(_pct(a, 0.95), 0.001)]
 	var w: Array = c["worst"]
 	w.sort_custom(func(a, b): return a["ms"] > b["ms"])
 	return {
@@ -262,6 +320,8 @@ func _end() -> Dictionary:
 		"draw_calls_avg": int(_avg(c["calls"])), "draw_calls_max": int(_max(c["calls"])),
 		"triangles_avg_m": snappedf(_avg(c["prims"]) / 1e6, 0.01), "objects_avg": int(_avg(c["objs"])),
 		"paused_frames": c["paused_frames"], "ipc_in": ipc, "worst": w,
+		"scripts_avg_ms": snappedf(_avg(c["scripts"]), 0.01), "scripts_p95_ms": snappedf(_pct(c["scripts"], 0.95), 0.01), "scripts_max_ms": snappedf(_max(c["scripts"]), 0.01),
+		"passes": passes, "pass_frames": c["pass_frames"], "slow_gpu": c["slow_gpu"], "slow_ms": c["slow_ms"],
 		"mem": _mem(), "window": [int(get_viewport().get_visible_rect().size.x), int(get_viewport().get_visible_rect().size.y)],
 	}
 
@@ -286,10 +346,18 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var ms := (now - last_us) / 1000.0 if last_us > 0 else delta * 1000.0
 	last_us = now
+	tick += 1
+	past[tick] = [0.0, (now - stamp0.at) / 1000.0]
+	if past.has(tick - 1): past[tick - 1][0] = ms
+	past.erase(tick - 12)
 	var counting := true
 	if not cam_job.is_empty():
 		counting = _cam_step(ms / 1000.0)
 	if counting and not cur.is_empty():
+		if not cur.has("from"): cur["from"] = tick
+		if not cam_job.is_empty(): _passes()
+		var scripts: float = past[tick - 1][1] if past.has(tick - 1) else 0.0   # (`ms` is the frame before this one, too)
+		cur["scripts"].append(scripts)
 		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
 		var cpu := RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu()
 		var proc := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
@@ -304,7 +372,7 @@ func _process(delta: float) -> void:
 		var w: Array = cur["worst"]
 		if w.size() < 10 or ms > w[w.size() - 1]["ms"]:
 			var p: Vector3 = s.cam.global_position
-			w.append({"ms": snappedf(ms, 0.1), "gpu": snappedf(gpu, 0.1), "cpu_render": snappedf(cpu, 0.1), "process": snappedf(proc, 0.1),
+			w.append({"ms": snappedf(ms, 0.1), "gpu": snappedf(gpu, 0.1), "cpu_render": snappedf(cpu, 0.1), "process": snappedf(proc, 0.1), "scripts": snappedf(scripts, 0.1),
 				"ipc_ms": snappedf(ipc_frame_ms, 0.1), "ipc": ipc_frame_types.duplicate(), "at_ms": snappedf(now_ms(), 1),
 				"cam": [snappedf(p.x, 1), snappedf(p.y, 1), snappedf(p.z, 1)], "draw_calls": int(calls), "triangles_m": snappedf(prims / 1e6, 0.01),
 				"walking": s.walking, "paused": s.paused})
@@ -373,6 +441,24 @@ func _switch_off(names: Array) -> void:
 			"exposure":
 				lighting_was.meter = s.cam.attributes
 				s.cam.attributes = null
+			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels
+			"scale100", "scale150", "fsr2native", "taa":
+				var v: Viewport = s.get_viewport()
+				for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]: view_was[p] = v.get(p)
+				match str(nm):
+					"scale100": v.scaling_3d_scale = 1.0
+					"scale150": v.scaling_3d_scale = 1.5
+					"taa": v.use_taa = false
+					"fsr2native":
+						v.scaling_3d_scale = 1.0
+						v.use_taa = false
+						v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+						v.texture_mipmap_bias = 0.0
+			"district":   # the street traced in the windows
+				for m in ([s.world.wall_mat] + s.world.wall_mats.values()) if s.world else []:
+					if m == null: continue
+					district_was.append([m, m.get_shader_parameter("district_mix")])
+					m.set_shader_parameter("district_mix", 0.0)
 			"fsr2":
 				var vp: Viewport = s.get_viewport()
 				lighting_was.mode = vp.scaling_3d_mode
@@ -394,6 +480,8 @@ func _switch_off(names: Array) -> void:
 					nd.process_mode = Node.PROCESS_MODE_DISABLED
 
 
+var view_was := {}         # the viewport's own settings, before a switch changed them
+var district_was: Array = []
 var env_was: Array = []    # [[Environment property, value]] switched off for a pass
 func _switch_on() -> void:
 	if lighting_was.has("clouds"):
@@ -405,6 +493,12 @@ func _switch_on() -> void:
 		vp.use_taa = lighting_was.taa
 		vp.scaling_3d_mode = lighting_was.mode
 	lighting_was.clear()
+	RenderingServer.gi_set_use_half_resolution(false)
+	for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]:   # (the mode first: it decides what the rest mean)
+		if view_was.has(p): s.get_viewport().set(p, view_was[p])
+	view_was.clear()
+	for h in district_was: h[0].set_shader_parameter("district_mix", h[1])
+	district_was = []
 	for ev in env_was:
 		if s.env: s.env.set(ev[0], ev[1])
 	env_was = []

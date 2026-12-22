@@ -17,7 +17,7 @@ $home0 = Split-Path $Exe
 $titles = @{ start = "opening the city"; months = "three years of months"; graphics = "graphics, Low to Ultra"; clicks = "click delay" }
 $order = @("start", "graphics", "months", "clicks")
 # minutes before a part counts as hung; the page stops itself a little earlier (bench.ts ONE). 28.5 for all of them.
-$limits = @{ start = 5; graphics = 13.5; months = 8.5; clicks = 7 }
+$limits = @{ start = 5; graphics = 14.5; months = 8.5; clicks = 7 }
 $deadline = (Get-Date).AddMinutes(28.5)
 $results = [ordered]@{}    # part -> "ok", or why not
 $retried = [ordered]@{}    # part -> why its first try failed, when the second was ok
@@ -145,7 +145,7 @@ function Run-Game([string]$name, [string[]]$parts) {
   "unix_ms,game_ws_mb,game_private_mb,game_cpu_pct,webview_ws_mb,webview_private_mb,webview_cpu_pct,webview_procs,gpu_util_pct,gpu_mem_mb,gpu_clock_mhz,gpu_power_w,sys_cpu_pct,part" | Set-Content -LiteralPath $samples
   "id,down_ms,up_ms,status" | Set-Content -LiteralPath $csv
   $launched = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $gameArgs = @("--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-size=giant", "--pcbench-dev=metropolis",
+  $gameArgs = @("--gpu-profile", "--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-size=giant", "--pcbench-dev=metropolis",
     "--pcbench-seed=20261216", "--pcbench-runseed=777", "--pcbench-years=0", "--pcbench-launched=$launched", "--pcbench-out=`"$json`"")
   $p = Start-Process -FilePath $Exe -WorkingDirectory $home0 -ArgumentList $gameArgs -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
   $null = $p.Handle   # (kept, so its exit code can be read)

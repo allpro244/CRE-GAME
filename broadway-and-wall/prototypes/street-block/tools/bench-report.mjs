@@ -128,6 +128,21 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say();
     const wins = [...new Set(cams.map((c) => c.godot.window?.join("x")).filter(Boolean))];
     if (wins.length) { say(`Window: ${wins.join(", then ")}.${wins.length > 1 ? " It changed on the way: passes in different windows do not compare." : ""}`); say(); }
+    // Godot's own timing of each render pass (bench.gd _passes): the whole moves, and the slowest frames against them
+    const timed = plain.filter((c) => c.q === plain[plain.length - 1].q && Object.keys(c.godot.passes ?? {}).length);
+    if (timed.length) {
+      const names = [...new Set(timed.flatMap((c) => Object.keys(c.godot.passes)))];
+      const at = (c, n) => c.godot.passes[n]?.[0] ?? 0, mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+      const slow = (c, k, n) => mean((c.godot[k] ?? []).map((f) => f.passes[n] ?? 0));
+      const rows = names.map((n) => ({ n, avg: mean(timed.map((c) => at(c, n))), gpu: mean(timed.map((c) => slow(c, "slow_gpu", n))), ms: mean(timed.map((c) => slow(c, "slow_ms", n))) }));
+      say(`### What the card spends a frame on: ${timed[0].q} (ms, each render pass)`); say();
+      say(table(["render pass", ...timed.map((c) => c.pass), "all, average", "p95, worst move", "in the 10 slowest on the card", "in the 10 longest frames"],
+        rows.sort((a, b) => b.avg - a.avg).filter((r) => r.avg >= 0.05 || r.gpu >= 0.2).map((r) => [r.n, ...timed.map((c) => at(c, r.n).toFixed(2)), r.avg.toFixed(2),
+          Math.max(...timed.map((c) => c.godot.passes[r.n]?.[1] ?? 0)).toFixed(2), r.gpu.toFixed(2), r.ms.toFixed(2)]))); say();
+      const f = (k) => timed.flatMap((c) => c.godot[k] ?? []);
+      for (const [k, t] of [["slow_ms", "The 10 longest frames of each move"], ["slow_gpu", "The 10 slowest on the card"]]) say(`${t}: ${f1(mean(f(k).map((x) => x.ms)))} ms long, ${f1(mean(f(k).map((x) => x.gpu)))} on the card, ${f1(mean(f(k).map((x) => x.scripts)))} in scripts; average scripts ${f1(mean(timed.map((c) => c.godot.scripts_avg_ms)))}.`);
+      say();
+    }
     // ablations: each part off against the full picture around it
     const groups = {};
     for (const c of cams.filter((c) => c.pass !== "hero")) {

@@ -138,7 +138,7 @@ function banner(text: string): void {
 }
 /** the one benchmark's parts in order: what each is called, and the minutes after which it stops itself (bench.ps1 stops the game a little later) */
 const ONE: Record<string, { title: string; min: number }> = {
-  start: { title: "opening the city", min: 5 }, graphics: { title: "graphics, Low to Ultra", min: 13 },
+  start: { title: "opening the city", min: 5 }, graphics: { title: "graphics, Low to Ultra", min: 14 },
   months: { title: "three years of months", min: 8 }, clicks: { title: "click delay", min: 6.5 },
 };
 
@@ -362,9 +362,10 @@ async function script(send: (m: object) => void): Promise<void> {
       const secs: Record<string, number> = { pan: 16, zoom: 12, orbit: 15, flylow: 15 };
       const plan: [string, string, number, string[], boolean][] = QS.flatMap((q) =>
         (q === "low" || q === "medium" ? ["orbit"] : PASSES).map((pass): [string, string, number, string[], boolean] => [pass, q, secs[pass], [], false]));
-      const off = ["", "shadows", "carshadows", "life", "traffic", "flow", "", "people", "buildings", "streets", "props", "webview", "",
-        "sdfgi", "volfog", "ssil", "ssr", "ssao", "glow", ""];
-      for (const pass of ["flylow", "pan"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
+      // (the screen effects need no switch: Godot times each render pass by itself, bench.gd _passes)
+      const off = ["", "gihalf", "scale100", "scale150", "fsr2native", "taa", "", "sdfgi", "district", "shadows", "carshadows", "cloudvolume", "webview", "",
+        "buildings", "streets", "props", "life", "flow", "traffic", "people", ""];
+      for (const pass of ["flylow", "orbit"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
       for (const [pass, q, s, without, cost] of plan) {
         if (performance.now() + (s + 2) * 1000 > until) throw Error(`time ran out after ${cams.length} of ${plan.length} camera passes`);
         const r = await cam(pass, q, s, without);

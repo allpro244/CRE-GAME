@@ -74,6 +74,9 @@ jobs:
       - name: the page lets go of the states Godot sends it (headless Chrome, ~10 s)
         working-directory: broadway-and-wall
         run: node test/page-parts.mjs
+      - name: a page that died gets its game back, or its save (~0.5 s)
+        working-directory: broadway-and-wall
+        run: node test/page-back.mjs
       - name: the Godot bridge needs nothing of the old map's drawing (three, MapLibre, src/map/real; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/godot-decoupled.mjs

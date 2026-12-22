@@ -46,6 +46,10 @@ var eng                          # the native engine for the page (engine_link.g
 var crash = null                 # the report when the game ends badly (crash_report.gd)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): gold site rim and white hover
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
+var page_watch = null            # whether the page is alive (page_watch.gd)
+var game_mark := ""              # the page's last word on its game
+var game_back := ""              # the same, of a page that died, for the one opened after it
+var same_city := false           # the page was opened again under a standing city: it is not built twice
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
 var last_os := Vector2i.ZERO
@@ -127,6 +131,15 @@ func _ready() -> void:
 	# text and all, through several collections: the page grew to 4 GB of old states and died. Its cache is off
 	# (test/page-parts.mjs). WebView2 adds these to the add-on's own arguments.
 	OS.set_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", (OS.get_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") + " --js-flags=--no-compilation-cache").strip_edges())
+	if pcb == null:                  # (the benchmark must see a dead page as a failure)
+		page_watch = preload("res://page_watch.gd").new(_page_died)
+	_open_page(layer)
+	if OS.get_name() == "Windows":
+		get_window().focus_entered.connect(_queue_fit)
+
+
+# The panels' page. `back`: the one before it died, and this one is to put its game back (src/state/pageBack.ts).
+func _open_page(layer: Node, back := false) -> void:
 	web = ClassDB.instantiate("WebView")
 	web.set("full_window_size", true)
 	web.set("transparent", true)
@@ -140,12 +153,41 @@ func _ready() -> void:
 	var query: Array = []
 	if _flag("--ts-page"): query.append("rust=off")
 	if pcb: query.append(pcb.page_query())
+	if back: query.append("back=1")
 	web.set("url", "res://ui/index.html" + ("?" + "&".join(query) if not query.is_empty() else ""))
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)
 	web.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if OS.get_name() == "Windows":
-		get_window().focus_entered.connect(_queue_fit)
+	if page_watch:
+		page_watch.watch(web, web.get("data_directory"))
+
+
+# The page died (page_watch.gd): the city stands, the engine holds the game, and a new page goes on with it. What the
+# dead one had asked the engine is still done, and its answers go nowhere (the new page counts its calls from 1 again).
+func _page_died(keep: bool) -> void:
+	var layer := web.get_parent()
+	web.queue_free()
+	web = null
+	eng.pending.clear()
+	ui_over = false; typing = false; drag_l = false; drag_r = false; page_ptr = false
+	walk_keys = []; watch = []
+	set_walking(false)
+	_close_desk()
+	# what the new page starts without, and so never says: a map lens, a lot picked
+	lens_mode = "none"; transit.enabled = false
+	sel_i = -1
+	if marks: marks.set_selection([])
+	status.visible = true
+	status.text = "The panels stopped. Opening them again…" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save."
+	if not keep:
+		return
+	game_back = game_mark
+	held = []
+	same_city = world != null or raising
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_open_page(layer, true)
+	_queue_fit()
 
 
 # A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
@@ -219,6 +261,8 @@ func _ws_shot(m: Dictionary) -> void:
 
 
 func _on_ipc(msg: String) -> void:
+	if page_watch and page_watch.hear(msg):
+		return
 	var t0 := Time.get_ticks_usec()
 	if crash: crash.heard(msg)
 	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
@@ -236,6 +280,13 @@ func _on_ipc(msg: String) -> void:
 	# the benchmark: every page message's size and the time it took here (parse and handling)
 	if pcb:
 		pcb.note_in(str(m.get("t", "")), msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
+
+
+# "eng-ready", with the dead page's last mark until the new page has one of its own
+func _engine_ready() -> Dictionary:
+	var m: Dictionary = eng.ready_message()
+	if game_back != "": m["back"] = game_back
+	return m
 
 
 func _on_ipc_msg(msg: String, m: Dictionary) -> void:
@@ -305,12 +356,16 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			proj_key = ""
 		"ready":
 			status.text = ""
-			_send(eng.ready_message())
+			_send(_engine_ready())
 			if OS.get_cmdline_user_args().has("--ipc-test"):
 				_self_test()
 		"eng-hello":
 			# the page's engine client asks once it listens, so a missed "eng-ready" is sent again
-			_send(eng.ready_message())
+			_send(_engine_ready())
+		"game":
+			# what the engine's state is worth, for the page after this one (src/state/pageBack.ts)
+			game_mark = msg
+			game_back = ""
 		"eng-reads":
 			eng.handle_reads(m.calls)
 		"eng":
@@ -619,6 +674,7 @@ func _frame_work(delta: float) -> void:
 		_update_paused_city(Time.get_ticks_usec())
 	if ws_server: _ws_poll()     # DEV BRIDGE
 	eng.poll()
+	if page_watch: page_watch.poll(delta)
 	if raising or page_phase == "generating": _say_how_far()
 	_project(delta)
 	transit.visible = not walking and not captions_off
@@ -843,7 +899,7 @@ func _ahead_done() -> void:
 # the page says of the town meanwhile is kept, and heard in its order once it does. (A town sent again in play, a lot
 # split, is built in one call beside the old one, as it always was: two half-built towns would share the shaders' globals.)
 const SLICE_MS := 40.0
-const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "ready", "phase", "ui", "typing", "toggleFullscreen", "display", "ptr"]
+const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "display", "ptr"]
 var raising := false
 var rising: Node3D = null         # the world going up
 var held: Array = []              # [message, parsed]
@@ -917,6 +973,10 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	# The page can restore fullscreen just before sending the first city.
 	_restore_webview_background()
 	_close_desk()
+	var stands: bool = same_city and world and C.get("parcels") == payload.get("parcels") and C.get("buildings") == payload.get("buildings")
+	same_city = false
+	if stands:
+		return
 	if world:
 		world.queue_free()
 		world = null

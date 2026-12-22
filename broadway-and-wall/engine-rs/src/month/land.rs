@@ -62,7 +62,7 @@ fn market_value(e: &Value) -> R<Value> {
     let mut m = Map::new();
     let mut put = |k: &str, v: Option<Value>| { if let Some(v) = v { m.insert(k.into(), v); } };
     for k in ["locIdxMean", "landIdx", "cpi", "costIdx", "costInputIdx", "indexRate",
-        "locIdxDevP90", "creditIdx", "constructionAppetite", "taxMult", "priceLevel"] {
+        "locIdxDevP90", "creditIdx", "constructionAppetite", "taxMult", "priceLevel", "landCurve"] {
         put(k, get(e, k).cloned());
     }
     put("tenderExp", and(get(e, "tenderExp"), &|t| pick(t, &["loads", "markup"]))?);
@@ -118,7 +118,7 @@ fn econ_fields(e: &Econ) -> Option<Value> {
     put!(locIdxMean, landIdx, cpi, costIdx, costInputIdx, indexRate, locIdxDevP90, creditIdx,
         constructionAppetite, taxMult, priceLevel, tenderExp, locIdxMeanBy, cityVac, streetVac, sublet, stock, pipeline,
         classDrvTrend, rentIdx, effRentIdx, rentExp, capRate, occupied, absorb12, turnMeas, pool, darkSf, landSigma, filed,
-        planRho, capFit, locRisk, landQueue, bands, locBands, tierCtx, opexIdx, deskPx, gov);
+        planRho, capFit, locRisk, landQueue, bands, locBands, tierCtx, opexIdx, deskPx, gov, landCurve);
     Some(Value::Object(m))
 }
 
@@ -205,6 +205,7 @@ fn market_key(e: &Econ, out: &mut Vec<u64>) {
         n(o, &p.fund); n(o, &p.opex);
         for d in [&p.el, &p.cap] { for k in ["construction", "land"] { opt(o, d.get(k), n); } }
     });
+    opt(o, e.landCurve.as_deref(), ns);
     opt(o, e.gov.as_ref().and_then(|g| g.policy.abate.val()), |o, a| { n(o, &a.pct); n(o, &a.years); });
 }
 /// The markets market_of has made on any thread (Market.gen): the land prices struck on one are kept by its number.

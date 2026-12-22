@@ -4,7 +4,7 @@
 
 use crate::fmath;
 use crate::fmt::to_precision;
-use crate::jsnum::{min, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::{EconLandCompsEntry, EconLandForced, Comp2, EconLandLevel, EconLandSale, GameState, ParcelRecord};
 use crate::state::{JsMap, JsNum};
 use super::appr::js_num;
@@ -83,22 +83,51 @@ fn land_forced_read(s: &GameState) -> Option<EconLandForced> {
 /// year, my judgement; a price that heard every deal the day it closed jumped by a quarter in a month of five closings.
 const SALE_KNOWN_M: f64 = 6.0;
 /// How many lots the town's builders' sums are taken over, spread evenly through the parcel table.
-const LAND_LEVEL_LOTS: usize = 96;
-/// What a foot of the ordinary lot is worth to the town's builders (and holders) this month: their sums over a spread of lots,
-/// over what those lots come to in ordinary feet.
-fn builders_level(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> f64 {
+const LAND_LEVEL_LOTS: usize = 240;
+/// Where the streets are cut, best last: the share of the lots below each cut. Finer at the top, where the price climbs fastest.
+const STREET_CUTS: [f64; 7] = [0.25, 0.5, 0.7, 0.83, 0.92, 0.97, 1.0];
+/// One lot of the spread: log street, ordinary feet (its area, adjusted for size), what builders and holders would pay for it.
+struct Site { x: f64, feet: f64, area: f64, worth: f64 }
+fn sites(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> Vec<Site> {
     let step = crate::jsnum::max(1.0, (p.len() / LAND_LEVEL_LOTS) as f64) as usize;
-    let (mut worth, mut feet) = (0.0, 0.0);
-    let Some(m) = land::market_kept(&s.econ) else { return 0.0 };
+    let Some(m) = land::market_kept(&s.econ) else { return vec![] };
     let cx = crate::land::Ctx::new(&m);
-    for (bbl, _) in p.0.iter().skip(step / 2).step_by(step) {
-        let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
-        let Some(kr) = land::rec_of(&rec, &s.econ) else { continue };
-        if !(kr.lot_area > 0.0) { continue; }
-        worth += crate::land::land_read_whole(&kr, &cx).income * kr.lot_area;
-        feet += crate::land::value::lot_place(&kr, &m) * kr.lot_area;
+    p.0.iter().skip(step / 2).step_by(step).filter_map(|(bbl, _)| {
+        let kr = land::rec_of(&lots::resolve_rec(p, s, snap, bbl)?, &s.econ)?;
+        if !(kr.lot_area > 0.0) { return None; }
+        let street = crate::land::value::lot_street(&kr, &m);
+        Some(Site { x: fmath::log(crate::jsnum::max(1e-6, street)), feet: kr.lot_area * crate::land::value::lot_size(&kr), area: kr.lot_area,
+            worth: crate::land::land_read_whole(&kr, &cx).income * kr.lot_area })
+    }).collect()
+}
+/// WHAT A BETTER STREET ADDS TO THE PRICE OF ITS LAND, READ OFF THE TOWN: the lots of the spread in seven groups from the poorest
+/// streets to the best, and what a foot is worth to builders in each. A town's assessor fits the same curve to value every lot
+/// at once. A better street is never worth less: groups out of order are averaged together. In real dollars: log street, price.
+fn street_curve(v: &mut [Site], cpi: f64) -> Vec<f64> {
+    v.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+    let mut g: Vec<(Vec<f64>, f64, f64)> = Vec::new();   // (the groups' streets, worth, feet)
+    let mut from = 0;
+    for cut in STREET_CUTS {
+        let to = crate::jsnum::min(v.len() as f64, (cut * v.len() as f64).ceil()) as usize;
+        if to <= from { continue; }
+        let q = &v[from..to];
+        from = to;
+        g.push((vec![q.iter().map(|c| c.x).sum::<f64>() / q.len() as f64], q.iter().map(|c| c.worth).sum(), q.iter().map(|c| c.feet).sum()));
+        while g.len() > 1 && g[g.len() - 2].1 / g[g.len() - 2].2 > g[g.len() - 1].1 / g[g.len() - 1].2 {
+            let b = g.pop().unwrap();
+            let a = g.last_mut().unwrap();
+            a.0.extend(b.0); a.1 += b.1; a.2 += b.2;
+        }
     }
-    if feet > 0.0 { worth / feet } else { 0.0 }
+    let all = v.iter().map(|c| c.worth).sum::<f64>() / v.iter().map(|c| c.feet).sum::<f64>();
+    if !(all > 0.0) { return vec![]; }
+    let mut out: Vec<f64> = Vec::new();
+    for (xs, worth, feet) in &g { for x in xs {
+        // (two groups on one street are one point; a street nobody would pay for today is still land: 1% of the town's average)
+        if out.len() >= 2 && *x <= out[out.len() - 2] + 1e-6 { continue; }
+        out.push(*x); out.push(crate::jsnum::max(all * 0.01, worth / feet) / cpi);
+    } }
+    out
 }
 
 /// WHAT LAND SELLS FOR, READ OFF THE SALES (the owner, 2026-12-22: "a formula of sales comparisons with a factor of it's demand /
@@ -110,15 +139,29 @@ pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     s.econ.landForced = land_forced_read(s);
     let st: &GameState = s;
     let mut snap = lots::TownSnap::new(st, p);
-    let now = builders_level(st, p, &mut snap);
     let cpi = st.econ.cpi.map_or(1.0, |v| v.0);
-    let real = now / cpi;
-    // what builders could pay, as buyers remember it: a year's half-life, in real dollars (at the opening, today's)
-    let kept = match st.econ.landLevel.as_ref() {
-        Some(l) if st.month.0 > 0.0 => if st.month.0 > l.m.0 { l.kept.0 + (real - l.kept.0) * (1.0 - fmath::pow(0.5, (st.month.0 - l.m.0) / LAND_HALF_LIFE_M)) } else { l.kept.0 },
-        _ => real,
-    };
+    let mut v = sites(st, p, &mut snap);
+    if v.is_empty() { return; }
+    let feet_all: f64 = v.iter().map(|c| c.area).sum();
+    let now = v.iter().map(|c| c.worth).sum::<f64>() / feet_all;
+    let mut curve = street_curve(&mut v, cpi);
+    if curve.is_empty() { return; }
+    // what builders could pay on each kind of street, as buyers remember it: a year's half-life, in real dollars (at the opening, today's)
+    if let (Some(l), Some(was)) = (st.econ.landLevel.as_ref(), st.econ.landCurve.as_ref()) {
+        if st.month.0 > 0.0 {
+            let was: Vec<f64> = was.iter().map(|x| x.0).collect();
+            let fresh = 1.0 - fmath::pow(0.5, max(0.0, st.month.0 - l.m.0) / LAND_HALF_LIFE_M);
+            for i in (0..curve.len()).step_by(2) {
+                let old = l.kept.0 * crate::land::value::on_curve(&was, fmath::exp(curve[i]));
+                curve[i + 1] = old + (curve[i + 1] - old) * fresh;
+                if i > 0 { curve[i + 1] = max(curve[i + 1], curve[i - 1]); }
+            }
+        }
+    }
+    // the curve is kept against the town's average foot, and that foot's price beside it
+    let kept = v.iter().map(|c| crate::land::value::on_curve(&curve, fmath::exp(c.x)) * c.feet).sum::<f64>() / feet_all;
     if !(kept > 0.0) { return; }
+    for i in (1..curve.len()).step_by(2) { curve[i] /= kept; }
     // the land's own list of sales; one that has none yet (the opening, an older save) is made from the comps on file
     let sales: Vec<EconLandSale> = match st.econ.landLevel.as_ref() {
         Some(l) => l.sales.iter().filter(|x| st.month.0 - x.m.0 <= LAND_MAX_AGE_M).cloned().collect(),
@@ -150,6 +193,7 @@ pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     out.set("", entry(level, share, town.len()));
     for (d, g) in &by { let (lv, w) = lean(g, level, 0.5); out.set(d, entry(lv, w + (1.0 - w) * share, g.len())); }
     s.econ.landComps = Some(out);
+    s.econ.landCurve = Some(curve.iter().map(|x| JsNum(prec(*x, 6))).collect());
     s.econ.landLevel = Some(EconLandLevel { m: s.month, now: JsNum(prec(now, 6)), kept: JsNum(prec(kept, 6)), sales });
 }
 

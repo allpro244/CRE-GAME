@@ -113,6 +113,8 @@ pub struct Market {
     pub desk: Option<DeskPx>,
     /// `econ.gov?.policy.abate ?? null`
     pub abate: Option<Abate>,
+    /// what a foot fetches by how good its street is, against the town's average foot (econ.landCurve): log street, price, in pairs
+    pub landCurve: Option<Vec<f64>>,
 }
 
 /// The rents a reading prices at: the market's own, or an underwriter's

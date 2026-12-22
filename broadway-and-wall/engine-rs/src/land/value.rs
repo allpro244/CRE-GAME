@@ -540,12 +540,32 @@ const LAND_SHARE: [(usize, f64); 3] = [(OFFICE, 0.32), (RETAIL, 0.32), (MULTIFAM
 /// weaker there, in places reversed).
 const LOT_SIZE_DISCOUNT: f64 = 0.53;
 const LOT_SIZE_REF: f64 = 5_000.0;
-/// WHAT A FOOT OF THIS LOT IS WORTH AGAINST A FOOT OF THE TOWN'S ORDINARY 5,000 SF LOT, as an appraiser adjusts one sale to
-/// another: for its street (the rents and foot traffic there, for the three uses that bid for a town lot) and for its size.
-pub fn lot_place(r: &Rec, m: &Market) -> f64 {
-    let street = LAND_SHARE.iter().map(|&(u, share)| pow_memo(location_rent_mult(r.loc(), m, u), 1.0 / share)).sum::<f64>() / LAND_SHARE.len() as f64;
+/// How good a street is for building on: the rents and foot traffic there, for the three uses that bid for a town lot.
+pub fn lot_street(r: &Rec, m: &Market) -> f64 {
+    LAND_SHARE.iter().map(|&(u, share)| pow_memo(location_rent_mult(r.loc(), m, u), 1.0 / share)).sum::<f64>() / LAND_SHARE.len() as f64
+}
+/// What a foot of a lot this size fetches against a foot of a 5,000 sf one.
+pub fn lot_size(r: &Rec) -> f64 {
     let edge = 1.0 - clamp(r.demand / 100.0, 0.0, 1.0);
-    street * pow_memo(max(400.0, r.lot_area) / LOT_SIZE_REF, -LOT_SIZE_DISCOUNT * edge)
+    pow_memo(max(400.0, r.lot_area) / LOT_SIZE_REF, -LOT_SIZE_DISCOUNT * edge)
+}
+/// What land on a street this good fetches, off the town's own curve (Market.landCurve: log street, price a foot, better streets
+/// last), straight lines between its points in logs. Past the ends the last slope runs on.
+pub fn on_curve(c: &[f64], street: f64) -> f64 {
+    let n = c.len() / 2;
+    let x = crate::fmath::log(max(1e-6, street));
+    if n < 2 { return if n == 1 { c[1] } else { street }; }
+    let mut i = 1;
+    while i < n - 1 && x > c[2 * i] { i += 1; }
+    let (x0, y0, x1, y1) = (c[2 * i - 2], crate::fmath::log(c[2 * i - 1]), c[2 * i], crate::fmath::log(c[2 * i + 1]));
+    crate::fmath::exp(y0 + (y1 - y0) * if x1 > x0 { (x - x0) / (x1 - x0) } else { 0.0 })
+}
+/// WHAT A FOOT OF THIS LOT IS WORTH AGAINST THE TOWN'S AVERAGE FOOT, as an appraiser adjusts one sale to another: for its street
+/// and for its size. How much more a better street is worth is read off the town (month/apprmonth.rs street_curve); before the
+/// town has a curve, all of a street's extra rent goes to its land (LAND_SHARE).
+pub fn lot_place(r: &Rec, m: &Market) -> f64 {
+    let street = lot_street(r, m);
+    m.landCurve.as_deref().map_or(street, |c| on_curve(c, street)) * lot_size(r)
 }
 
 pub fn location_rent_mult(l: Loc, m: &Market, cls: usize) -> f64 {

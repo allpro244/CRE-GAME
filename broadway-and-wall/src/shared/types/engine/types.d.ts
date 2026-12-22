@@ -2422,8 +2422,8 @@ export interface Econ {
         n: number;
     }>;
     /** The opening seed's remaining weight, in prints (the stamp read at the opening survey's level, ageing like a print), and the month it was dated. */
-    landSeedW?: number;
-    landSeedM?: number;
+    /** What a foot of land fetches by how good its street is, against the town's average foot: log street, price, in pairs. */
+    landCurve?: number[];
     /** What a deadline does to a land price, off the tape (comps.ts landForcedRead): the restatement a forced sale gets, its weight against a marketed print, and the prints of each kind it was read on. */
     landForced?: {
         adj: number;

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import {parsed} from "./rs-engine.mjs";
+import {parsed,replacer} from "./rs-engine.mjs";
 // Disposable fixture operations. Production wrappers return new states. Older
 // contract tests also exercise single steps and keep references into the state.
 import {qaEngine} from "./qa-engine.mjs";
@@ -30,7 +30,7 @@ export async function creditEngine(options){
   function sync(g){ E.touched(g); E.hold(g); }
   function step(g,name,key="",...args){
     sync(g);
-    const [next,v]=parsed(E.rs.qa_step(name,key,JSON.stringify(args)));
+    const [next,v]=parsed(E.rs.qa_step(name,key,JSON.stringify(args,replacer)));
     patch(g,next);
     E.touched(g);
     return v;
@@ -83,9 +83,15 @@ export async function creditEngine(options){
     trailingReturn:r=>E.qaRead("returns","trailing",[r],r.record.cm)[0]??undefined,
     coreFlowFactors:rows=>new Map(E.qaRead("returns","factors",rows.map(x=>x.r),Math.max(...rows.map(x=>x.r.record.cm)),rows.map(x=>x.built)).map(([i,v])=>[rows[i].r,v])),
 
+    /** one draw on a random stream of `g` */
+    rng(g,channel="econ"){
+      const [u,rng,streams]=E.qaRead("draw",channel,g.seed,g.rng,g.streams);
+      g.rng=rng;if(streams) g.streams=streams;E.touched(g);
+      return u;
+    },
+
     livingRivals:g=>g.rivals.filter(r=>r.failedM==null),
     lenderByName:(g,name)=>g.lenders.find(l=>l.name===name),
-    productById:id=>E.PRODUCTS.find(p=>p.id===id),
     fundAdvanceCap:cap,
     fundAdvanceRoom:f=>Math.max(0,cap(f)-(f.gpAdvance??0)),
     gpInterestInFund:(f,nav)=>E.qaRead("gpClaim","",nav,f),

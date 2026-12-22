@@ -1,0 +1,211 @@
+BW_SW=0 ./landval echo towns/small-harbour-3 777 24,60,96,132 12 out/e-harbour-3-777.json
+BW_SW=0 ./landval echo towns/small-harbour-5 777 24,60,96,132 12 out/e-harbour-5-777.json
+BW_SW=0 ./landval echo towns/small-metropolis-4 777 24,60,96,132 12 out/e-metropolis-4-777.json
+BW_SW=0 ./landval echo towns/small-metropolis-6 777 24,60,96,132 12 out/e-metropolis-6-777.json
+BW_SW=0 ./landval echo towns/small-village-1 777 24,60,96,132 12 out/e-village-1-777.json
+BW_SW=0 ./landval echo towns/small-village-2 777 24,60,96,132 12 out/e-village-2-777.json
+BW_SW=0 ./landval years towns/giant-metropolis-1 1 60 out/y-giant1-1-0.json
+BW_SW=0 ./landval years towns/giant-metropolis-1 2 60 out/y-giant1-2-0.json
+BW_SW=0 ./landval years towns/giant-metropolis-1 4242 60 out/y-giant1-4242-0.json
+BW_SW=0 ./landval years towns/giant-metropolis-1 777 60 out/y-giant1-777-0.json
+BW_SW=0 ./landval years towns/small-harbour-3 4242 180 out/y-harbour-3-4242-0.json
+BW_SW=0 ./landval years towns/small-harbour-3 777 180 out/y-harbour-3-777-0.json
+BW_SW=0 ./landval years towns/small-harbour-5 4242 180 out/y-harbour-5-4242-0.json
+BW_SW=0 ./landval years towns/small-harbour-5 777 180 out/y-harbour-5-777-0.json
+BW_SW=0 ./landval years towns/small-metropolis-4 4242 180 out/y-metropolis-4-4242-0.json
+BW_SW=0 ./landval years towns/small-metropolis-4 777 180 out/y-metropolis-4-777-0.json
+BW_SW=0 ./landval years towns/small-metropolis-6 4242 180 out/y-metropolis-6-4242-0.json
+BW_SW=0 ./landval years towns/small-metropolis-6 777 180 out/y-metropolis-6-777-0.json
+BW_SW=0 ./landval years towns/small-village-1 4242 180 out/y-village-1-4242-0.json
+BW_SW=0 ./landval years towns/small-village-1 777 180 out/y-village-1-777-0.json
+BW_SW=0 ./landval years towns/small-village-2 4242 180 out/y-village-2-4242-0.json
+BW_SW=0 ./landval years towns/small-village-2 777 180 out/y-village-2-777-0.json
+BW_SW=0 ./landval2 years towns/giant-metropolis-1 1 36 out/y-giant1-1-0.json
+BW_SW=0 ./landval2 years towns/giant-metropolis-1 2 36 out/y-giant1-2-0.json
+BW_SW=0 ./landval2 years towns/giant-metropolis-1 4242 36 out/y-giant1-4242-0.json
+BW_SW=0 ./landval2 years towns/giant-metropolis-1 777 36 out/y-giant1-777-0.json
+BW_SW=0 ./landval2 years towns/small-harbour-3 2 72 out/s-harbour-3-2.json
+BW_SW=0 ./landval2 years towns/small-harbour-5 2 72 out/s-harbour-5-2.json
+BW_SW=0 ./landval2 years towns/small-metropolis-4 2 72 out/s-metropolis-4-2.json
+BW_SW=0 ./landval2 years towns/small-metropolis-6 2 72 out/s-metropolis-6-2.json
+BW_SW=0 ./landval2 years towns/small-village-1 2 72 out/s-village-1-2.json
+BW_SW=0 ./landval2 years towns/small-village-2 2 72 out/s-village-2-2.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/giant-metropolis-1 1 out/d-giant1-1-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/giant-metropolis-1 2 out/d-giant1-2-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/giant-metropolis-1 4242 out/d-giant1-4242-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/giant-metropolis-1 777 out/d-giant1-777-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 1 out/d-harbour-3-1-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 2 out/d-harbour-3-2-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 4242 out/d-harbour-3-4242-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 777 out/d-harbour-3-777-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 1 out/d-harbour-5-1-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 2 out/d-harbour-5-2-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 4242 out/d-harbour-5-4242-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 777 out/d-harbour-5-777-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 1 out/d-metropolis-4-1-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 2 out/d-metropolis-4-2-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 4242 out/d-metropolis-4-4242-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 777 out/d-metropolis-4-777-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 1 out/d-metropolis-6-1-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 2 out/d-metropolis-6-2-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 4242 out/d-metropolis-6-4242-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 777 out/d-metropolis-6-777-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-village-1 1 out/d-village-1-1-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-village-1 2 out/d-village-1-2-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-village-1 4242 out/d-village-1-4242-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-village-1 777 out/d-village-1-777-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-village-2 1 out/d-village-2-1-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-village-2 2 out/d-village-2-2-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-village-2 4242 out/d-village-2-4242-0.json
+BW_SW=0 VARS=0 PANEL=24 ./landval open towns/small-village-2 777 out/d-village-2-777-0.json
+BW_SW=0 VARS=0,32,39039 PANEL=100 ./landval open towns/giant-metropolis-1 1 out/open-giant1-1.json
+BW_SW=0 VARS=0,32,39039 PANEL=100 ./landval open towns/giant-metropolis-1 2 out/open-giant1-2.json
+BW_SW=0 VARS=0,32,39039 PANEL=100 ./landval open towns/giant-metropolis-1 4242 out/open-giant1-4242.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 1 out/d-harbour-3-1-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 2 out/d-harbour-3-2-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 4242 out/d-harbour-3-4242-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 777 out/d-harbour-3-777-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 1 out/d-harbour-5-1-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 2 out/d-harbour-5-2-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 4242 out/d-harbour-5-4242-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 777 out/d-harbour-5-777-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 1 out/d-metropolis-4-1-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 2 out/d-metropolis-4-2-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 4242 out/d-metropolis-4-4242-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 777 out/d-metropolis-4-777-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 1 out/d-metropolis-6-1-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 2 out/d-metropolis-6-2-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 4242 out/d-metropolis-6-4242-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 777 out/d-metropolis-6-777-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-village-1 1 out/d-village-1-1-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-village-1 2 out/d-village-1-2-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-village-1 4242 out/d-village-1-4242-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-village-1 777 out/d-village-1-777-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-village-2 1 out/d-village-2-1-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-village-2 2 out/d-village-2-2-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-village-2 4242 out/d-village-2-4242-1.json
+BW_SW=1 VARS=0 PANEL=24 ./landval open towns/small-village-2 777 out/d-village-2-777-1.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 1 out/d-harbour-3-1-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 2 out/d-harbour-3-2-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 4242 out/d-harbour-3-4242-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 777 out/d-harbour-3-777-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 1 out/d-harbour-5-1-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 2 out/d-harbour-5-2-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 4242 out/d-harbour-5-4242-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 777 out/d-harbour-5-777-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 1 out/d-metropolis-4-1-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 2 out/d-metropolis-4-2-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 4242 out/d-metropolis-4-4242-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 777 out/d-metropolis-4-777-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 1 out/d-metropolis-6-1-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 2 out/d-metropolis-6-2-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 4242 out/d-metropolis-6-4242-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 777 out/d-metropolis-6-777-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-village-1 1 out/d-village-1-1-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-village-1 2 out/d-village-1-2-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-village-1 4242 out/d-village-1-4242-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-village-1 777 out/d-village-1-777-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-village-2 1 out/d-village-2-1-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-village-2 2 out/d-village-2-2-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-village-2 4242 out/d-village-2-4242-127.json
+BW_SW=127 VARS=0 PANEL=24 ./landval open towns/small-village-2 777 out/d-village-2-777-127.json
+BW_SW=131072 ./landval years towns/small-harbour-3 4242 180 out/y-harbour-3-4242-ns.json
+BW_SW=131072 ./landval years towns/small-harbour-3 777 180 out/y-harbour-3-777-ns.json
+BW_SW=131072 ./landval years towns/small-harbour-5 4242 180 out/y-harbour-5-4242-ns.json
+BW_SW=131072 ./landval years towns/small-harbour-5 777 180 out/y-harbour-5-777-ns.json
+BW_SW=131072 ./landval years towns/small-metropolis-4 4242 180 out/y-metropolis-4-4242-ns.json
+BW_SW=131072 ./landval years towns/small-metropolis-4 777 180 out/y-metropolis-4-777-ns.json
+BW_SW=131072 ./landval years towns/small-metropolis-6 4242 180 out/y-metropolis-6-4242-ns.json
+BW_SW=131072 ./landval years towns/small-metropolis-6 777 180 out/y-metropolis-6-777-ns.json
+BW_SW=131072 ./landval years towns/small-village-1 4242 180 out/y-village-1-4242-ns.json
+BW_SW=131072 ./landval years towns/small-village-1 777 180 out/y-village-1-777-ns.json
+BW_SW=131072 ./landval years towns/small-village-2 4242 180 out/y-village-2-4242-ns.json
+BW_SW=131072 ./landval years towns/small-village-2 777 180 out/y-village-2-777-ns.json
+BW_SW=32 ./landval years towns/small-harbour-3 4242 180 out/y-harbour-3-4242-hs.json
+BW_SW=32 ./landval years towns/small-harbour-3 777 180 out/y-harbour-3-777-hs.json
+BW_SW=32 ./landval years towns/small-harbour-5 4242 180 out/y-harbour-5-4242-hs.json
+BW_SW=32 ./landval years towns/small-harbour-5 777 180 out/y-harbour-5-777-hs.json
+BW_SW=32 ./landval years towns/small-metropolis-4 4242 180 out/y-metropolis-4-4242-hs.json
+BW_SW=32 ./landval years towns/small-metropolis-4 777 180 out/y-metropolis-4-777-hs.json
+BW_SW=32 ./landval years towns/small-metropolis-6 4242 180 out/y-metropolis-6-4242-hs.json
+BW_SW=32 ./landval years towns/small-metropolis-6 777 180 out/y-metropolis-6-777-hs.json
+BW_SW=32 ./landval years towns/small-village-1 4242 180 out/y-village-1-4242-hs.json
+BW_SW=32 ./landval years towns/small-village-1 777 180 out/y-village-1-777-hs.json
+BW_SW=32 ./landval years towns/small-village-2 4242 180 out/y-village-2-4242-hs.json
+BW_SW=32 ./landval years towns/small-village-2 777 180 out/y-village-2-777-hs.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 1 out/d-harbour-3-1-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 2 out/d-harbour-3-2-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 4242 out/d-harbour-3-4242-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 777 out/d-harbour-3-777-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 1 out/d-harbour-5-1-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 2 out/d-harbour-5-2-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 4242 out/d-harbour-5-4242-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 777 out/d-harbour-5-777-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 1 out/d-metropolis-4-1-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 2 out/d-metropolis-4-2-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 4242 out/d-metropolis-4-4242-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 777 out/d-metropolis-4-777-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 1 out/d-metropolis-6-1-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 2 out/d-metropolis-6-2-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 4242 out/d-metropolis-6-4242-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 777 out/d-metropolis-6-777-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-village-1 1 out/d-village-1-1-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-village-1 2 out/d-village-1-2-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-village-1 4242 out/d-village-1-4242-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-village-1 777 out/d-village-1-777-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-village-2 1 out/d-village-2-1-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-village-2 2 out/d-village-2-2-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-village-2 4242 out/d-village-2-4242-32.json
+BW_SW=32 VARS=0 PANEL=24 ./landval open towns/small-village-2 777 out/d-village-2-777-32.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 1 out/d-harbour-3-1-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 2 out/d-harbour-3-2-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 4242 out/d-harbour-3-4242-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 777 out/d-harbour-3-777-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 1 out/d-harbour-5-1-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 2 out/d-harbour-5-2-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 4242 out/d-harbour-5-4242-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 777 out/d-harbour-5-777-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 1 out/d-metropolis-4-1-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 2 out/d-metropolis-4-2-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 4242 out/d-metropolis-4-4242-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 777 out/d-metropolis-4-777-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 1 out/d-metropolis-6-1-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 2 out/d-metropolis-6-2-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 4242 out/d-metropolis-6-4242-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 777 out/d-metropolis-6-777-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-village-1 1 out/d-village-1-1-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-village-1 2 out/d-village-1-2-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-village-1 4242 out/d-village-1-4242-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-village-1 777 out/d-village-1-777-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-village-2 1 out/d-village-2-1-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-village-2 2 out/d-village-2-2-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-village-2 4242 out/d-village-2-4242-33.json
+BW_SW=33 VARS=0 PANEL=24 ./landval open towns/small-village-2 777 out/d-village-2-777-33.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/giant-metropolis-1 1 out/d-giant1-1-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/giant-metropolis-1 2 out/d-giant1-2-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/giant-metropolis-1 4242 out/d-giant1-4242-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/giant-metropolis-1 777 out/d-giant1-777-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 1 out/d-harbour-3-1-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 2 out/d-harbour-3-2-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 4242 out/d-harbour-3-4242-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-harbour-3 777 out/d-harbour-3-777-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 1 out/d-harbour-5-1-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 2 out/d-harbour-5-2-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 4242 out/d-harbour-5-4242-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-harbour-5 777 out/d-harbour-5-777-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 1 out/d-metropolis-4-1-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 2 out/d-metropolis-4-2-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 4242 out/d-metropolis-4-4242-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-metropolis-4 777 out/d-metropolis-4-777-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 1 out/d-metropolis-6-1-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 2 out/d-metropolis-6-2-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 4242 out/d-metropolis-6-4242-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-metropolis-6 777 out/d-metropolis-6-777-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-village-1 1 out/d-village-1-1-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-village-1 2 out/d-village-1-2-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-village-1 4242 out/d-village-1-4242-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-village-1 777 out/d-village-1-777-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-village-2 1 out/d-village-2-1-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-village-2 2 out/d-village-2-2-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-village-2 4242 out/d-village-2-4242-39039.json
+BW_SW=39039 VARS=0 PANEL=24 ./landval open towns/small-village-2 777 out/d-village-2-777-39039.json

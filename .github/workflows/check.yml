@@ -37,7 +37,7 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
           echo "$files"
-          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|src/godot/|src/ui/|src/map/|package/|test/page-(loads|parts)|test/godot-)|^\.github/workflows/windows-build\.yml$|^\.claude/|\.(md|png|jpg|jpeg|webp)$' || true)
+          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|mason/|src/godot/|src/ui/|src/map/|package/|test/page-(loads|parts)|test/godot-)|^\.github/workflows/windows-build\.yml$|^\.claude/|\.(md|png|jpg|jpeg|webp)$' || true)
           if [ -n "$other" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
           echo "files the Rust jobs must see: ${other:-none}"
 
@@ -83,6 +83,12 @@ jobs:
       - name: the Build desk offers the facades Godot draws (~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/godot-facades.mjs --check
+      - name: a rooftop or design picked at the desk is what Godot is told, and moves nothing priced (~0.1 s)
+        working-directory: broadway-and-wall
+        run: node test/godot-mason.mjs
+      - name: every landmark tower stands, and retired ones stand as the tower that took their place (~5 s)
+        working-directory: broadway-and-wall
+        run: node test/godot-landmarks.mjs
       - name: old readers (step 10 ratchet, no file reads the old firm traits more than it did)
         working-directory: broadway-and-wall
         run: node tools/old-readers.mjs --check
@@ -105,6 +111,10 @@ jobs:
       - name: toolchain (engine-rs/rust-toolchain.toml)
         working-directory: broadway-and-wall/engine-rs
         run: rustup show active-toolchain || rustup toolchain install
+      # the building library's core has no dependencies: gaps, far versions and lots are tested without Godot
+      - name: cargo test (mason, the buildings and rooftops drawn from rules)
+        working-directory: broadway-and-wall/mason
+        run: cargo test --release --locked
       - name: cargo test (engine-rs)
         working-directory: broadway-and-wall/engine-rs
         # tests unwind and the release profile aborts, so cargo built the engine twice into one file name

@@ -17,6 +17,7 @@
 // Nothing here changes a rule or a number: it only presses the game's own buttons.
 import { godotMessage } from "./message";
 import { useStore } from "@/state/store";
+import { riseNow, riseSubscribe } from "@/state/cityRise";
 import { DECIDE, runClicks } from "./benchClicks";
 import { ifaceTotals } from "@/iface/runtime";
 
@@ -264,9 +265,9 @@ async function script(send: (m: object) => void): Promise<void> {
     say(`start: ${cfg.town} / ${cfg.size} / ${cfg.dev}, seed ${cfg.seed}, run seed ${cfg.runSeed}, rust ${cfg.rust}`);
     const startup = await seg("startup", async () => {
       const t0 = performance.now();
-      const built = waitFor((m) => m.t === "bench-built", 30 * 60000);
-      let tCity = 0;
-      const unsub = useStore.subscribe((s) => { if (!tCity && s.city) tCity = performance.now() - t0; });
+      let tCity = 0, tBuilt = 0;
+      const built = waitFor((m) => m.t === "bench-built", 30 * 60000).then((m) => { tBuilt = performance.now() - t0; return m; });
+      const unsub = riseSubscribe(() => { if (!tCity && riseNow().cut) tCity = performance.now() - t0; });
       // (the click test buys fifty buildings: a sandbox firm with the cash for them, in the same town and economy)
       const rich = one || cfg.cam === "clicks";
       await st().startRun(cfg.town, cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
@@ -276,7 +277,6 @@ async function script(send: (m: object) => void): Promise<void> {
       if (opened !== undefined && opened !== cfg.town) throw Error(`asked for the town "${cfg.town}" and got "${opened}"`);
       if (!st().game) return { load_error: st().loadError, break_ground_to_playable_ms: null };   // it never opened: nothing to wait for
       const b = await built;
-      const tBuilt = performance.now() - t0;
       unsub();
       // playable: the city drawn and 60 frames on the page since
       for (let i = 0; i < 60; i++) await frame();

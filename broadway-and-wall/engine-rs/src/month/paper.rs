@@ -350,12 +350,11 @@ pub fn modify_note(s: &mut GameState, id: &str) -> Result<String, String> {
     if n.mods.0 >= 1.0 { return Err("You get one try at extending a loan, and you have used it on this one.".into()); }
     if n.filedM.is_some() { return Err("You have already filed to foreclose, so it cannot be extended.".into()); }
     let ri = obligor_ix(s, &n.obligorId);
-    s.notes.as_mut().unwrap()[ni].mods = JsNum(1.0);
     let paydown = round(n.face.0 * 0.05);
     let can_pay = ri.is_some_and(|i| s.rivals[i].failedM.is_none() && s.rivals[i].cash.0 > paydown);
     if !can_pay {
         news(s, NewsItemKind::Warn, format!("{} could not pay down 5% of the loan on {}, so it was not extended.", n.obligor, n.address));
-        return Ok("They could not pay the 5%, so the loan was not extended. You get only one try.".into());
+        return Ok("They could not pay the 5%, so the loan was not extended. You can ask them again.".into());
     }
     let i = ri.unwrap();
     s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paydown);
@@ -375,6 +374,7 @@ pub fn modify_note(s: &mut GameState, id: &str) -> Result<String, String> {
     nn.maturityM = JsNum(month + ext);
     nn.perf = NotePerf::Performing;
     nn.toldM = None;
+    nn.mods = JsNum(1.0);
     let (mat, rate) = (nn.maturityM.0, nn.ratePct.0);
     news(s, NewsItemKind::Info, format!("You extended {} on {} to {}: {} paid down, rate cut to {}%.", n.obligor, n.address, month_label(mat), money(paydown), crate::fmt::to_fixed(rate, 2)));
     Ok("Loan extended.".into())

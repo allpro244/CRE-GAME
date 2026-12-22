@@ -77,6 +77,9 @@ function CapitalStack({ now, then }: { now: Stack; then?: Stack | null }) {
         <span><i className="pf-stack-eq" />Your equity</span>
         {now.limit != null && <span><b className="pf-stack-limit-key" />Lender's limit</span>}
       </div>
+      {then && Math.abs(then.value - now.value) > now.value * 0.01 && (
+        <div className="pf-dim pf-tipline">A new loan brings a new appraisal: {usd(then.value)}, against {usd(now.value)} when it was last done.</div>
+      )}
     </div>
   );
 }

@@ -10,7 +10,7 @@
 //! game makes has them.
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{fixed, max, min, round};
-use crate::state::types::{Alert, BankFailure, Deposits, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
+use crate::state::types::{Alert, BankFailure, Deposits, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderKind, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
 use crate::state::{JsMap, JsNum};
 use super::demand::money;
 use super::fund::log_books;
@@ -279,7 +279,8 @@ fn track_losses(l: &mut Lender, named: &Totals) {
         if bal_ew.get(c).is_none() { bal_ew.set(c, JsNum(bal)); loss_ew.set(c, JsNum(bal * T::get(T::PRIOR_EL, c).unwrap() / 100.0)); }
         let b = bal_ew.get(c).unwrap().0;
         bal_ew.set(c, JsNum(b + (bal - b) / 36.0));
-        let lm = l.lossM.as_ref().and_then(|m| m.get(c)).map_or(0.0, |v| v.0);
+        // a recovery on an earlier month's loss is income, not a month of negative losses to price off
+        let lm = max(0.0, l.lossM.as_ref().and_then(|m| m.get(c)).map_or(0.0, |v| v.0));
         let le = loss_ew.get(c).map_or(f64::NAN, |v| v.0);
         loss_ew.set(c, JsNum(le + ((lm * 12.0) - le) / 36.0));
     }
@@ -507,7 +508,11 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let funding = (l.book.0 * all_in) / 100.0 / 12.0;
     l.delinquent = JsNum(min(1.0, named.defaulted / max(1.0, l.book.0)));
     l.typeBook = Some(JsMap::of(named.by_cls.iter().map(|(k, c)| (k.to_string(), LenderTypeBookEntry { bal: JsNum(c.bal), def: JsNum(c.def), watch: JsNum(c.watch), n: JsNum(c.n) })).collect()));
-    let losses = l.lossM.as_ref().map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0));
+    // The month's losses less its recoveries, at the share of them that moved this capital when they were booked
+    // (charge_lender_loss: a bank's CRE slice bears BANK_CRE_SHARE of each). Taking the whole loss here and adding the
+    // whole loss back below handed a bank the other 73% of it.
+    let booked = l.lossM.as_ref().map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0));
+    let losses = if l.kind == LenderKind::Bank { booked * T::BANK_CRE_SHARE } else { booked };
     track_losses(l, named);
     let fund_all = fundable(l);
     let core_sh = if kind == "bank" && fund_all > 0.0 { max(0.0, min(1.0, (fund_all - l.dep.as_ref().and_then(|d| d.wholesale).map_or(0.0, |v| v.0)) / fund_all)) } else { 1.0 };

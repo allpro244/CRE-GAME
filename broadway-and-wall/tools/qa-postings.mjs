@@ -118,8 +118,6 @@ export const POSTINGS=[
 
  // ---- buildings taken back, sold as packages, and what is left over
  ["portfolios","r.cash = JsNum(r.cash.0 + amt);",[[r,"cash","foreclosureSurplus","x:receiver","amt","bbl"]]],
- ["portfolios","l.capital = JsNum(round(l.capital.0 + amt));",[[bank("l.name"),"capital","reoRecovery","x:market","round(l.capital.0+amt)-l.capital.0","bbl"]]],
- ["portfolios","l.capital = JsNum(round(l.capital.0 + min(-gap, reo_loss.unwrap_or(0.0) * share)));",[[bank("l.name"),"capital","reoRecovery","x:market","round(l.capital.0+min(-gap,reo_loss.unwrap_or(0.0)*share))-l.capital.0","bbl"]]],
  ["portfolios","s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost));",[
    [R("pv"),"cash","sale",R("w"),"share","b"],[R("pv"),"cash","notePayoff","x:credit","-relief","b"],[R("pv"),"cash","closing",FEES,"-cost","b"],[R("w"),"cash","purchase",R("pv"),"-share","b"]]],
  ["../actions/portfolio","s.rivals[wi].cash = JsNum(s.rivals[wi].cash.0 - (fin_equity + closing));",[

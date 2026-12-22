@@ -53,6 +53,7 @@ var told := {"walk": "walk off", "photo": "photo off"}   # the last of each sett
 var notice := {}                # what the page is told, until the player has seen it
 var made := ""                  # the zip, where it is
 var making := false             # a report of this session is being made
+var rounds := 0                 # how often the writing thread has written what there was
 var why_next := ""              # a report asked for while one is being made
 var count := 0
 
@@ -237,10 +238,12 @@ func _write() -> void:
 			file.store_string(_alive())
 			file.seek_end()
 		elif out.is_empty():
+			rounds += 1
 			continue
 		for s in out:
 			file.store_line(s)
 		file.flush()
+		rounds += 1
 
 
 func _still(text: String) -> void:
@@ -450,6 +453,11 @@ func _make_all(why: String, dead: Array) -> void:
 	var own := place.path_join("reports")
 	if newest.report != "":            # (that session has one already: it is made again with more in it, not a second one)
 		name = newest.report
+	elif live:                         # (on disk before the zip is: a game that dies in between knows its report)
+		_line("R", name)
+		var at := rounds
+		while rounds < at + 2 and not stop: _nap(PEEK_MS)
+		if stop: return
 	var out := ""
 	if there != "" and there != "." and DirAccess.dir_exists_absolute(there) and _zip(there.path_join(name), texts):
 		out = there.path_join(name)
@@ -458,8 +466,7 @@ func _make_all(why: String, dead: Array) -> void:
 		if _zip(own.path_join(name), texts):
 			out = own.path_join(name)
 	if out != "":
-		if live: _line("R", name)
-		else: _forget(dead)
+		if not live: _forget(dead)
 	_made.call_deferred(why, out, out.begins_with(own))
 
 

@@ -289,7 +289,7 @@ export class MonthsAhead {
   private steps = new Map<number, Step>(); private room = FEWEST; private gone: string[] = [];
   private waiting = new Map<number, () => void>();
   /** What stops a turn from month n, and the first month found to stop it (0: not known). */
-  private rules = new Map<number, StopRuleData>(); private stopped = new Map<number, number>();
+  private ruleAt = new Map<number, StopRuleData>(); private stopped = new Map<number, number>();
   private wake = () => {};
 
   /** `clerk`: the third engine thread. `before`: the line before it has let go of the lane. */
@@ -308,12 +308,13 @@ export class MonthsAhead {
   }
   /** The same where it is here already, with the furthest month a turn from the state on screen would go past, or end on. */
   landed(n = this.at + 1): Ahead | null {
-    const step = this.steps.get(n), m = this.reach(), far = this.steps.get(m);
-    return step?.text ? { text: step.text, key: step.key, cut: step.cut, further: far && m > n ? { months: m - this.at, key: far.key, text: far.text ?? null, rule: this.rules.get(this.at)! } : null } : null;
+    const step = this.steps.get(n), m = this.goal(), far = this.steps.get(m);
+    return step?.text ? { text: step.text, key: step.key, cut: step.cut, further: far && m > n ? { months: m - this.at, key: far.key, text: far.text ?? null, rule: this.ruleAt.get(this.at)! } : null } : null;
   }
-  private reach(): number {
+  /** The month a Year click would end on, or the furthest one looked at (0: not known). */
+  private goal(): number {
     const m = Math.min(this.stopped.get(this.at) ?? Infinity, this.at + MONTHS_AHEAD, this.looked);
-    return this.rules.has(this.at) ? m - (this.steps.get(m)?.cut ? 1 : 0) : 0;
+    return this.ruleAt.has(this.at) ? m - (this.steps.get(m)?.cut ? 1 : 0) : 0;
   }
   /** Whether no month after the state on screen will come. */
   over(): boolean { return this.at >= this.end; }
@@ -322,7 +323,7 @@ export class MonthsAhead {
     this.on = on;
     const old = this.steps.get(this.at);
     if (old) this.gone.push(old.key);
-    for (const x of [this.steps, this.rules, this.stopped]) x.delete(this.at);
+    for (const x of [this.steps, this.ruleAt, this.stopped]) x.delete(this.at);
     const step = this.steps.get(++this.at);
     if (step) step.text = null;   // (the page's state holds it)
     this.write(TEXTS);
@@ -365,9 +366,9 @@ export class MonthsAhead {
   }
   /** Month n is held now: which of the turns from the months before it it stops, and what would stop one from its own. */
   private async lookAt(n: number): Promise<void> {
-    const from = [...this.rules].filter(([b]) => b >= this.at && b < n && !this.stopped.has(b));
+    const from = [...this.ruleAt].filter(([b]) => b >= this.at && b < n && !this.stopped.has(b));
     await Promise.all([
-      heldRead(this.call, "stopRuleData", [seenOf(this.seen)]).then((r) => { this.rules.set(n, r as StopRuleData); }),
+      heldRead(this.call, "stopRuleData", [seenOf(this.seen)]).then((r) => { this.ruleAt.set(n, r as StopRuleData); }),
       ...from.map(async ([b, rule]) => { if (await heldRead(this.call, "stopAt", [rule]) && !this.stopped.has(b)) this.stopped.set(b, n); }),
     ]);
     if (this.looked >= n - 1) this.looked = n;
@@ -383,7 +384,7 @@ export class MonthsAhead {
       while (this.alive && this.have < this.end) {
         if (this.have >= this.at + this.room) {
           await looking;
-          if (quiet) this.write(TEXTS, this.reach());
+          if (quiet) this.write(TEXTS, this.goal());
           const at = this.at;
           await new Promise<void>((r) => { this.wake = r; if (!quiet) setTimeout(r, QUIET_MS); });
           quiet = this.at === at;

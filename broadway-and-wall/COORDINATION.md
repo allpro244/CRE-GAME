@@ -16,10 +16,11 @@ It writes no game code and does not merge other sessions' PRs. This file lives o
 | Economy realism | session_01BSvUYUB4tP7RnPUcayQFEj | claude/economy-realism-audit | economy rules | CHANGES |
 | Long games | session_01BSvUYURWJe5waXvHt4B7VF | claude/long-game-harness | qa:campaign, qa:journal-parity, qa:save, conserve:full, bugs over decades | may change |
 | Rival lot combining | session_01BSvUYRafcxMwrzuSkd8aBo | merged as PR 1743 (0b58d46d9) | nothing now | CHANGES |
+| Cars | session_01BSvUYTkfSndcKCnoUAmnHU | claude/cars-steady | life.gd, traffic.gd, flow.gd, life_flow/life_car shaders, blender/car_*.py, life_kit.py | none |
 | Codex | (outside Claude) | codex/* | facades and visuals only: facade functions in world.gd, shaders, materials | none |
 
 ## Landing order
-0. Lost months (claude/months-not-lost, UI clarity): nativeReads.ts, simClient.ts, store.ts. Others stay off those lines until it merges.
+0. (Done: lost months, PR 1752.)
 1. Checks: repair the regress comparison. (Done: main's check runs finish, PR 1748; dead scripts removed, PR 1750.)
 2. Months, Load time, Memory, Responsiveness, UI clarity: as each proves out, small PRs.
 3. Results-changing fixes (Economy, Long games): in batches, after the speed PRs open at that time have landed.
@@ -28,6 +29,9 @@ world.gd and shell.gd: Memory's first PRs, then Load time's city build. Codex ed
 merge main right before editing and stay out of those functions.
 
 ## Rules between jobs
+- FAR and height limits: the owner wants them out, with height decided by physics and cost only. The coordinating session
+  is studying how; nobody builds on or fixes FAR limits, variances or the height cost curve until the plan is out.
+- PRs 1756, 1757 and 1758 (Long games) change results and wait for Months' first batch and Load time's PR.
 - Each session merges its own PR once `smoke` is green. GitHub enforces that on main since 2026-12-21. Use the exact merge
   command in AGENTS.md (merge main in to get it): that form needs no permission prompt. Small PRs, one cause each.
 - A PR that changes what a month computes says "CHANGES RESULTS" in its title and re-records regress in the same PR.

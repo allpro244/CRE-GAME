@@ -16,7 +16,7 @@ type P = JsMap<ParcelRecord>;
 /// portfoliosale.ts money (its own: millions to one place, thousands with no separator), as takeprivate.ts.
 fn money(x: f64) -> String { super::takeprivate::money(x) }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) { s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None }); }
-fn owner_ix(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_ix(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * super::nation::draw(s, "econ") }
 
 /// lenders.ts SELL_COSTS: broker and closing on a desk's REO sale.

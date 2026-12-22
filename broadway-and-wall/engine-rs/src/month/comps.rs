@@ -12,7 +12,7 @@ use super::tables as T;
 use super::value::LandPx;
 use super::{firmops, holding, lots, owners, tape, value};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn js_num(t: &str) -> f64 { t.parse::<f64>().unwrap_or(f64::NAN) }
 /// `x || undefined` on a number
 fn or_undef(x: f64) -> Option<JsNum> { if x != 0.0 && !x.is_nan() { Some(JsNum(x)) } else { None } }

@@ -19,7 +19,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use crate::fmath::{exp, log, pow};
+use crate::fmath::{exp, log};
+use super::pows::pow;
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::{JsMap, JsNum};

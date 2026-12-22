@@ -137,6 +137,7 @@ pub mod streetread;
 pub mod claimjob;
 pub mod closing;
 pub mod position;
+pub mod pows;
 pub mod tape;
 pub mod comps;
 pub mod buying;
@@ -550,7 +551,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // not a month step: rivals.ts breakGround for the first building firms on the first free vacant lots and one
         // standing building (a teardown), each on its desk plan (rs-step.mjs breakGroundAll)
         "breakGroundAll" => lots::with_parcels(|p| {
-            let free = |s: &crate::state::types::GameState, b: &str| s.holdings.get(b).is_none() && !s.rivals.iter().any(|r| r.bbls.iter().any(|x| x == b))
+            let free = |s: &crate::state::types::GameState, b: &str| s.holdings.get(b).is_none() && !crate::state::firm_of(&s.rivals, b).is_some()
                 && !s.cityJobs.iter().flatten().any(|j| j.bbl == b) && s.developments.get(b).is_none();
             let mut sites: Vec<(String, bool)> = Vec::new();
             let (mut land, mut built) = (0, 0);

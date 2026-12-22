@@ -113,7 +113,7 @@ pub fn owner_sells(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price:
     let id = s.streetDeedHolder.as_ref().and_then(|h| h.get(bbl)).cloned();
     let pending = s.registerBuys.as_mut().and_then(|r| r.remove(bbl)).is_some();
     let Some(id) = id else { return if pending { "x:market".into() } else { "x:owner".into() } };
-    let econ = s.econ.clone();
+    let econ = super::land::econ_for_land(s);
     let m = super::land::market_of(&econ);
     let lp = super::value::LandPx::new(&econ, m.as_ref());
     let mut snap = super::lots::TownSnap::new(s, p);

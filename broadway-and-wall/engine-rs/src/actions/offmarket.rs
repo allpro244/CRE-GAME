@@ -244,7 +244,7 @@ fn owners_view(s: &mut GameState, rec: &ParcelRecord, value: f64, age_m: f64) ->
 /// actions.ts ownerRoom and ownerNumber's reserve.
 fn owner_room(unadvised: f64) -> f64 { T::OWNER_ROOM * (1.0 + clamp01(unadvised)) }
 fn owner_reserve(base: f64, holdout: f64) -> f64 { round(base * (1.0 + holdout) / 1000.0) * 1000.0 }
-fn owner_ix(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_ix(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn approach(q: f64, refused: bool) -> Approach {
     serde_json::from_value(serde_json::json!({ "q": q, "refused": refused })).expect("an approach")
 }

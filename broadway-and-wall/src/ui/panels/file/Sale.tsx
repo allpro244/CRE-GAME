@@ -488,6 +488,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
       {/* THE BIDS: everybody who turned up, at once. Pick one to study it on the line and in the bar. */}
       {bids.length > 0 && (
         <div className="pf-bids">
+          {mid > 0 && <div className="pf-dim pf-lever-text">Each bid's percent is against today's appraisal of {usd(mid)}.</div>}
           {bids.map((b, i) => (
             <div key={b.name + i} className={"pf-bid" + (b.dropped ? " pf-dim" : "") + (sel === i ? " on" : "")}>
               <button type="button" className="pf-bid-main" onClick={() => { setSel(sel === i ? null : i); setCounterPx(null); }}>

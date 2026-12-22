@@ -76,8 +76,9 @@ pub fn stamp_approach(s: &mut GameState, rec: &ParcelRecord, bbl: &str) {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return; }
     if a.roll.is_some() || a.occ.is_some() { return; }
     let ask = a.ask.map_or(0.0, |v| v.0);
-    // the condition its owner's record gives, as a listing states it and a sale conveys it: the street's record knows
-    // nothing of a firm's work or neglect, so a firm's building was priced in one condition and handed over in another
+    // the condition its owner's record gives, the one a firm strikes its price on (seller.rs). This paper, and the deed the
+    // player took on it, used to state the street's, which knows nothing of a firm's work or neglect. A firm's listing is
+    // put on the same record in claude/econ-firm-condition (mark.rs offer_cond)
     let idx = super::buying::conveyed_cond_idx(s, rec);
     let cond = cond_grade(idx);
     let assessed = { let mk = super::land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); value::asset_value(&lp, rec, &s.econ, cond, None) };

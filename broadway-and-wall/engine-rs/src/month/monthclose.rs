@@ -104,7 +104,12 @@ pub fn expire_approaches(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let ask = a.ask.map_or(0.0, |v| v.0);
         if a.refused || ask == 0.0 || ask.is_nan() { continue; }
         let Some(rec) = town.rec(s, &bbl) else { continue };
-        let v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, false, None));
+        // in the condition the approach states: a firm's price is struck on its own record, and read against the street's
+        // it was withdrawn as a moved market when only the condition differed
+        let v = town.read(s, |lp, _, _| match (a.cond, a.condIdx) {
+            (Some(c), Some(q)) => appraise::conveyed_value_at(s, lp, &rec, c.as_str(), q.0),
+            _ => appraise::conveyed_value(s, lp, &rec, false, None),
+        });
         if v > 0.0 && ask < v * 0.85 {
             s.approaches.remove(&bbl);
             let text = format!("{}: owner withdrew their asking price (market moved).", rec.address);

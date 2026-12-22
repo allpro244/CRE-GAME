@@ -318,6 +318,16 @@ pub fn conveyed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, distress: 
     conveyed_deed(s, lp, rec, distress, grade).0
 }
 
+/// conveyedValue in the condition its owner has already stated to a buyer (an approach's own), not one read again.
+pub fn conveyed_value_at(s: &GameState, lp: &LandPx, rec: &ParcelRecord, cond: &'static str, idx: f64) -> f64 {
+    let mut v = conveyed_vessel(s, rec, false, Some(cond));
+    v.condition = cond;
+    v.cond_idx = Some(idx);
+    if v.res_rent_psf.take().is_some() { v.res_rent_psf = Some(holding::flats_mark_psf(rec, &s.econ, &v)); }
+    v.assessed = Some(value::asset_value(lp, rec, &s.econ, cond, None));
+    holding_value(lp, rec, &s.econ, &v, Some(s.month.0))
+}
+
 /// leasing.ts conveyedDeed: the value and the vessel it was struck on (the roll, the grade, the index the deed carries).
 pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> (f64, HoldView<'a>) {
     let mut v = conveyed_vessel(s, rec, distress, grade);

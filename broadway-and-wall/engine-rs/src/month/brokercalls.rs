@@ -51,6 +51,12 @@ fn net_worth_like(s: &GameState) -> f64 {
 }
 fn is_built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() }
 
+/// What a building not for sale is worth in the condition its approach will state (stamp_approach).
+fn offered_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord) -> f64 {
+    let q = super::buying::conveyed_cond_idx(s, rec);
+    super::value::asset_value(lp, rec, &s.econ, super::holding::cond_grade(q), Some(q))
+}
+
 /// value.ts worthTheCall: an ask over appraisal earns the call only on yield, in the tape's top quarter.
 pub fn worth_the_call(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, bbl: &str, ask: f64, value: f64) -> bool {
     if !(ask > value) { return true; }
@@ -143,7 +149,7 @@ pub fn tick_broker_calls(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut 
                 if strict && Some(rec.class) != want_class { continue; }
                 let mk = super::land::market_of(&s.econ);
                 let lp = LandPx::new(&s.econ, mk.as_ref());
-                let v = super::value::asset_value(&lp, &rec, &s.econ, super::flats::grade_of(s, &rec), None);
+                let v = offered_value(s, &lp, &rec);
                 let nw = net_worth_like(s);
                 let floor = min(20_000_000.0, max(0.0, nw * 0.05));
                 if v <= 0.0 || v < floor || v > max(6_000_000.0 * dollar_level(&s.econ), nw * 1.6) { continue; }
@@ -159,7 +165,7 @@ pub fn tick_broker_calls(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut 
     let value = {
         let mk = super::land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, mk.as_ref());
-        super::value::asset_value(&lp, &best, &s.econ, super::flats::grade_of(s, &best), None)
+        offered_value(s, &lp, &best)
     };
     // the holder reads its own building, on the roll the broker sends (withdrawn below if the call is not made)
     let paper = held.as_ref().is_some_and(|h| h.kind != SellerKind::Lender);

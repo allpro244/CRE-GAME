@@ -59,7 +59,8 @@ export function recordRun(g: GameState) {
   const rec: RunRecord = {
     seed: g.seed,
     town: townOf(g),
-    years: Math.floor(g.month / 12),
+    // (a year closes in its December, month 11: that is a full year)
+    years: Math.floor((g.month + 1) / 12),
     nw: g.nwHistory.at(-1) ?? 0,
     peakNw: Math.max(...g.nwHistory),
     bestRank: best?.rank ?? null,

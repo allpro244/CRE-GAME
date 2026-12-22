@@ -39,7 +39,7 @@ pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec:
         li.reserve = Some(JsNum(reserve_at(s, px)));
         s.listings.push(li);
         let mut memo = super::firmend::StreetMemo::new();
-        let mut took = match winner { Some(w) => super::buying::rival_buys(s, p, rec, px, Some(w), Some(seller), false, Some("x:receiver"), false, &mut memo), None => None };
+        let mut took = match winner { Some(w) => super::buying::rival_buys(s, p, rec, px, Some(w), Some(seller), false, Some("x:receiver"), false, None, &mut memo), None => None };
         if took.is_none() {
             let mut able = super::closing::rivals_who_can_close(s, p, rec, px);
             let town = Town::new(s, p);
@@ -55,7 +55,7 @@ pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec:
                 let d = keen[b] - keen[a];
                 if d != 0.0 && !d.is_nan() { d } else if s.rivals[*a].id < s.rivals[*b].id { -1.0 } else { 1.0 }
             });
-            if let Some(&i) = able.first() { took = super::buying::rival_buys(s, p, rec, px, Some(i), Some(seller), false, Some("x:receiver"), false, &mut memo); }
+            if let Some(&i) = able.first() { took = super::buying::rival_buys(s, p, rec, px, Some(i), Some(seller), false, Some("x:receiver"), false, None, &mut memo); }
         }
         if let Some(i) = took {
             // the receiver's listing goes (the sale may already have taken it)

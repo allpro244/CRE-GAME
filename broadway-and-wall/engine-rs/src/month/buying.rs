@@ -80,10 +80,12 @@ pub fn seller_key(s: &GameState, bbl: &str, seller: Option<usize>) -> String {
 fn class_noun(k: &str) -> &str { match k { "office" => "office", "multifamily" => "apartments", "retail" => "retail", "industrial" => "industrial", "land" => "a site", _ => k } }
 
 /// rivals.ts rivalBuys: `prefer` buys the deed at `price` if it can close (None if not); with no one preferred, a
-/// stalled frame goes to the firm whose bid for the job clears the price by the most. Returns the buyer.
+/// stalled frame goes to the firm whose bid for the job clears the price by the most. `limit` is what the
+/// preferred firm would pay for the deal it bid on, where it bid on one: a number struck again on the deal at the price
+/// comes out a hair under the one struck at the ask, and the firm would refuse its own final offer. Returns the buyer.
 #[allow(clippy::too_many_arguments)]
 pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, price: f64, prefer: Option<usize>, seller_name: Option<&str>,
-    off_market: bool, payee: Option<&str>, signed: bool, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
+    off_market: bool, payee: Option<&str>, signed: bool, limit: Option<f64>, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
     let bbl = rec.bbl.clone();
     let seller = owner_of(s, &bbl);
     let concede_key = comps::seller_key_of(s, p, &bbl);
@@ -99,7 +101,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     };
     let held_of = |s: &GameState, i: usize, except: Option<&str>| town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], except));
     if let Some(pi) = prefer {
-        if !signed && s.rivals[pi].builderProf.is_none() && !has_plan_at(s, &town, &s.rivals[pi], rec, price) { return None; }
+        if !signed && s.rivals[pi].builderProf.is_none() && !limit.map_or_else(|| has_plan_at(s, &town, &s.rivals[pi], rec, price), |w| price <= w) { return None; }
         if !signed && room::deal_room(s, &s.rivals[pi], Some(&bbl), None) <= 0.0 { return None; }
         let held = held_of(s, pi, Some(&bbl));
         let fin0 = draw_for(s, &town, pi, held, true);

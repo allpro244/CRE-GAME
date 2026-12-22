@@ -487,7 +487,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         let named = s.rivals.iter().position(|r| r.id == id);
         let short = super::privatecredit::firm_short(s);
         let mut memo = super::firmend::StreetMemo::new();
-        took = match named { Some(ni) => super::buying::rival_buys(s, p, &rec, price, Some(ni), Some(&short), false, Some("player"), true, &mut memo), None => None };
+        took = match named { Some(ni) => super::buying::rival_buys(s, p, &rec, price, Some(ni), Some(&short), false, Some("player"), true, None, &mut memo), None => None };
         if took.is_none() {
             let name = before.rivals[bi].name.clone();
             *s = before;

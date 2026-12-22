@@ -2296,7 +2296,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 if s.holdings.get(b).is_some() { continue; }
                 let Some(rec) = maturities::Town::new(s, p).rec(s, b) else { continue };
                 let price = crate::jsnum::max(1e5, spent * [0.3, 0.6, 1.0][k % 3]);
-                let got = buying::rival_buys(s, p, &rec, price, None, None, false, None, false, &mut memo);
+                let got = buying::rival_buys(s, p, &rec, price, None, None, false, None, false, None, &mut memo);
                 out.push(got.map(|i| s.rivals[i].id.clone()));
             }
             ret(&out)
@@ -2322,7 +2322,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let no_prefer = j % 7 == 3 && !s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|x| &x.bbl == b);
                 let prefer = if no_prefer { None } else { Some(live[(j * 3) % live.len()]) };
                 let got = buying::rival_buys(s, p, &rec, price, prefer, if j % 2 == 1 { Some("Some Estate") } else { None }, j % 4 == 1,
-                    if j % 6 == 5 { Some("x:receiver") } else { None }, j % 5 == 4, &mut memo);
+                    if j % 6 == 5 { Some("x:receiver") } else { None }, j % 5 == 4, None, &mut memo);
                 out.push(got.map(|i| s.rivals[i].id.clone()));
             }
             ret(&out)

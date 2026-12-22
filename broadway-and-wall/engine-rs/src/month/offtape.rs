@@ -312,7 +312,7 @@ fn close_approach(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmen
     let (Some(_), Some(ri), Some(rec), Some(held)) = (neg(s, &id), rival_by_id(s, &a.firm_id), rec_of(s, p, &a.key), holder(s, p, &a.key)) else { return false };
     let (bbl, price) = (a.key.clone(), a.price);
     let player_talk = s.approaches.get(&bbl).cloned();
-    if super::buying::rival_buys(s, p, &rec, price, Some(ri), Some(&held.name), true, None, false, memo).is_none() { return false; }
+    if super::buying::rival_buys(s, p, &rec, price, Some(ri), Some(&held.name), true, None, false, None, memo).is_none() { return false; }
     let month = s.month;
     s.lastTradeM.get_or_insert_with(JsMap::new).set(&bbl, month);
     end_talk(s, &id, NegotiationState::Closed, None, false);
@@ -421,7 +421,7 @@ fn close_quiet(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmend::
     let Some(n) = neg(s, &id).cloned() else { return false };
     let si = if party_k(&n.seller) == "firm" { party_id(&n.seller).and_then(|x| rival_by_id(s, &x)) } else { None };
     let (Some(ri), Some(rec), Some(si)) = (rival_by_id(s, &a.firm_id), rec_of(s, p, &a.key), si) else { return false };
-    let Some(buyer) = super::buying::rival_buys(s, p, &rec, a.price, Some(ri), None, true, None, false, memo) else { return false };
+    let Some(buyer) = super::buying::rival_buys(s, p, &rec, a.price, Some(ri), None, true, None, false, None, memo) else { return false };
     end_talk(s, &id, NegotiationState::Closed, None, false);
     let mut snap = lots::TownSnap::new(s, p);
     super::quiet::quiet_sold_news(s, p, &mut snap, si, &rec, buyer);

@@ -161,7 +161,7 @@ pub(super) fn open_quiet(s: &mut GameState, p: &JsMap<ParcelRecord>, seller: usi
     let (moves, _) = N::seller_answer(&book, t, &[N::StandingBid { id: id.clone(), price: bid, p_fail: Some(p_fail), deposit: Some(round(bid * T::PSA_DEPOSIT_PCT)), ..Default::default() }]);
     let Some(m) = moves.first().cloned() else { return Quiet::Fell };
     if m.kind == "accept" {
-        return match super::buying::rival_buys(s, p, rec, m.price, Some(ri), None, true, None, false, memo) {
+        return match super::buying::rival_buys(s, p, rec, m.price, Some(ri), None, true, None, false, None, memo) {
             Some(b) => Quiet::Sold { buyer: b, price: m.price },
             None => Quiet::Fell,
         };

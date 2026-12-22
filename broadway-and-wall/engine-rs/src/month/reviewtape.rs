@@ -61,7 +61,7 @@ fn honour_legacy_finals(s: &mut GameState, p: &P) {
         let Some(rec) = lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
         let buyer = if super::closing::rival_can_close(s, p, ri, &rec, px, false) {
             let mut memo = super::firmend::StreetMemo::new();
-            super::buying::rival_buys(s, p, &rec, px, Some(ri), None, false, None, false, &mut memo)
+            super::buying::rival_buys(s, p, &rec, px, Some(ri), None, false, None, false, None, &mut memo)
         } else { None };
         super::talks::note_psa(s, &format!("firm:{fid}"), buyer != Some(ri));
         if buyer.is_some() {
@@ -566,8 +566,15 @@ fn close_on_tape(s: &mut GameState, p: &P, rm: &Room, a: &Accept) -> bool {
         let lp = LandPx::new(&s.econ, mk.as_ref());
         super::tape::implied_cap(s, &lp, &rm.rec, &li.bbl, li.ask.0, v.cond, Some(v.cond_idx), None)
     });
+    // what the firm would pay for the deal it bid on this month (the room's view, struck at the ask), on its books as they
+    // stand now: the number it bid, unless it has bought another building since and can no longer pay it
+    let limit = {
+        let town = Town::new(s, p);
+        let o = super::firmplans::PlanOpts::default();
+        town.read(s, |lp, recs, _| super::firmplans::firm_limit(s, lp, recs, &s.rivals[fi], &rm.rec, rm.view.as_ref(), &o, rm.lot.as_ref()).map_or(0.0, |l| l.max))
+    };
     let mut memo = super::firmend::StreetMemo::new();
-    let Some(buyer) = super::buying::rival_buys(s, p, &rm.rec, a.price, Some(fi), None, false, None, false, &mut memo) else { return false };
+    let Some(buyer) = super::buying::rival_buys(s, p, &rm.rec, a.price, Some(fi), None, false, None, false, Some(limit), &mut memo) else { return false };
     if rm.building { TT::note_round_closed(s, &li.bbl, &room, rm.n, ask_cap); }
     let won = firm_neg_id(&li.bbl, &s.rivals[fi].id);
     if neg(s, &won).is_some() { TT::end_talk(s, &won, NegotiationState::Closed, None, false); }
@@ -751,7 +758,7 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
     for (i, rec) in &half_built {
         let li = s.listings[*i].clone();
         let mut memo = super::firmend::StreetMemo::new();
-        let Some(buyer) = super::buying::rival_buys(s, p, rec, li.ask.0, None, None, false, None, false, &mut memo) else { continue };
+        let Some(buyer) = super::buying::rival_buys(s, p, rec, li.ask.0, None, None, false, None, false, None, &mut memo) else { continue };
         sold.insert(li.bbl.clone(), li.ask.0);
         after_sale(s, p, &li, rec, buyer, li.ask.0);
     }

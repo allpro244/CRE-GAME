@@ -127,7 +127,8 @@ base.month = 24;
     "non-renewal stop preserves the economic reason");
   check(a.some((x) => x.key.startsWith("capital-call:") && x.label.includes("$750K")),
     "capital-call stop states the cash amount");
-  check(a.some((x) => x.key === "cash" && x.label.includes("month 4 of 12")),
+  // creditors seize from the sixth month in a row below zero (insolvency.rs insolvency_month), so two are left
+  check(a.some((x) => x.key === "cash" && x.label.includes("below zero") && x.label.includes("within 2 months, or creditors take your buildings")),
     "negative-cash stop explains the lender-seizure timeline");
   check(new Set(a.map((x) => x.key)).size === a.length,
     "simultaneous risks have unique attention keys");

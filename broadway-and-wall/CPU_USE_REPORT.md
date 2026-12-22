@@ -574,3 +574,24 @@ What a run of clicks waits for now is the 33 MB text on its way to the page, and
 The states and the lots are those one thread plays, whatever the order of clicks, turns, decisions, loads and failures:
 `test/months-ahead.mjs` (thousands of clicks on an engine of a few lines, whose threads answer late and fail) and
 `test/month-chain.mjs` (two real engines, byte for byte).
+
+## 22. A land price in about half the time (2026-12-22)
+
+Since height costs what it really costs, a lot's price tries some forty heights and products, and pricing land had become
+over a quarter of the month. Each try worked out everything again: the street's rent and running costs, the vacancy to
+come, how fast space lets, the cap rate, the lender's rate. On one lot in one month those are the same at any height.
+
+- **Each is worked out once a lot** (`engine-rs/src/land/lot.rs` `LotReads`), when the first try asks, by the function that
+  always did, and kept for the rest. A product that draws its own trade to the lot reads its place through a second one.
+- **The height curves** (cost, rent, the core's share) are read off a table of whole floors.
+- **A power whose answer cannot win is not taken**: an option held below its trigger is worth no more than the same sum with
+  the power rounded down, and the queue of rival sites only ever takes from a price.
+
+| Great City, cloud host, relative only | before | after |
+|---|---|---|
+| one land price, month 60 | 95 µs | 47 µs |
+| instructions to price the same 1,260 lots | 691 million | 316 million |
+| instructions, a whole month at year 5 | 12.8 billion | 10.3 billion |
+
+Every price, every scheme and 26 Great City months (from months 0, 60 and 119, on one core and four) are the same to the
+last bit.

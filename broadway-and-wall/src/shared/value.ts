@@ -86,7 +86,7 @@ export const PART_IDS = ["roof", "facade", "mech", "lobby"] as const;
 
 export const PART_WEIGHT: Record<PartId, number> = { roof: 0.15, facade: 0.25, mech: 0.35, lobby: 0.25 };
 
-export const PART_LABEL: Record<PartId, string> = { roof: "Roof", facade: "Facade", mech: "Mechanicals", lobby: "Lobby" };
+export const PART_LABEL: Record<PartId, string> = { roof: "Roof", facade: "Facade", mech: "Systems", lobby: "Lobby" };
 
 /**
  * One unit of `Holding.stance` on the ask: 8%. The stance was Fill / Market /

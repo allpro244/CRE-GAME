@@ -118,7 +118,7 @@ pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, c
     // a lot (land, or no building): what it earns as a car park less its carry (value.ts noiYr -> lotStatementYr)
     if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return lot_statement_noi(rec, e); }
     let (mut rent_, mut recovered, mut opex) = (0.0, 0.0, 0.0);
-    for u in lots::uses_in(rec) {
+    for u in lots::uses_ref(rec) {
         let sf = lots::use_rentable_sf(rec, u);
         if sf <= 0.0 { continue; }
         let occ = rent::use_occupancy(rec, e, u, stabilised);
@@ -137,7 +137,7 @@ pub struct NoiLines { pub rentable: f64, pub gpr: f64, pub vacancy: f64, pub rec
 /// value.ts noiLines(rec, econ, condition, stabilised, condIdx)
 pub fn noi_lines(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> NoiLines {
     let (mut rent_, mut recovered, mut opex, mut gpr, mut rentable) = (0.0, 0.0, 0.0, 0.0, 0.0);
-    for u in lots::uses_in(rec) {
+    for u in lots::uses_ref(rec) {
         let sf = lots::use_rentable_sf(rec, u);
         if sf <= 0.0 { continue; }
         let occ = rent::use_occupancy(rec, e, u, stabilised);
@@ -305,7 +305,7 @@ pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: 
     let cap_y = cap + tax_rate(e) * tax_borne_share(rec);
     let mut lease_adj = 0.0;
     let street = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl));
-    let uses = lots::uses_in(rec);
+    let uses = lots::uses_ref(rec);
     let mut mkt_rent: Vec<(&str, f64)> = Vec::new();
     match (street, e.m) {
         (Some(street), Some(em)) => {
@@ -367,7 +367,7 @@ pub fn contract_risk_price(e: &Econ, k: &str) -> f64 {
 /// value.ts ordinaryRollRent: the building's rent roll if it were ordinary, $/yr of face rent (flats none).
 pub fn ordinary_roll_rent(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
     let mut r_ = 0.0;
-    for u in lots::uses_in(rec) {
+    for u in lots::uses_ref(rec) {
         if u == "multifamily" { continue; }
         let sf = lots::use_rentable_sf(rec, u);
         if !(sf > 0.0) { continue; }

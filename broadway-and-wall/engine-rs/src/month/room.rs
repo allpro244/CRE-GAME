@@ -9,7 +9,6 @@ use crate::fmath::{cbrt, log2};
 use crate::jsnum::{max, min};
 use crate::state::types::*;
 use super::tables as T;
-use std::collections::HashMap;
 use std::sync::{atomic::{AtomicU32, Ordering}, Mutex, OnceLock};
 use super::{bidder, lenders, mind};
 
@@ -321,22 +320,26 @@ pub fn note_reserve(s: &mut GameState, id: &str, v: f64) {
 }
 /// rivals.ts reserveOf: the reserve tickRivals noted for the firm this month (GameState.monthReserve), else
 /// read fresh (billsOf's reserve: what the firm keeps back). TS's second memo (positionOf's) is set only at the
-/// month's close, so no step of the month reads it.
+/// month's close, so no step of the month reads it. Remembered in a scope (with_room_memo).
 pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
     if let Some(v) = s.monthReserve.as_ref().filter(|x| x.m.0 == s.month.0).and_then(|x| x.by.get(&r.id)) { return v.0; }
-    super::firmbills::bills_of(s, lp, recs, r).reserve
+    memo_of(s, r, Kept::Reserve, || super::firmbills::bills_of(s, lp, recs, r).reserve)
 }
 
 // ---- the street's rooms read once (propmarket.ts withRoomMemo, ROOM_MEMO; rivals.ts withTicketMemo, TICKET_MEMO) ----
 
-/// The memo of a pass that only asks the street (the tape's rooms, the broker's survey): each firm's line room and
-/// ticket, for the state the pass reads (TICKET_MEMO's `s`; ROOM_MEMO is keyed on the firm object, which is the
-/// state's). TypeScript keys both on the firm object, which the passes never replace: the firm's id here.
-/// With them, once a few firms are asked about: where each firm's rows stand in the books (`on_books`).
+/// The memo of a pass that only asks the street (the tape's rooms, the broker's survey, the opening's firm reviews):
+/// each firm's line room, ticket and reserve, for the state the pass reads (TICKET_MEMO's `s`; ROOM_MEMO is keyed on
+/// the firm object, which is the state's). TypeScript keys both on the firm object, which the passes never replace:
+/// the firm's id here. With them, once a few firms are asked about: where each firm's rows stand in the books
+/// (`on_books`).
 #[derive(Default)]
-pub(super) struct RoomMemo { kept: Mutex<Kept>, asks: AtomicU32, books: OnceLock<Books> }
+pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: OnceLock<Books> }
 #[derive(Default)]
-struct Kept { at: usize, rooms: HashMap<String, f64>, tickets: HashMap<String, f64> }
+struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 3] }
+/// Which number of a firm's a RoomMemo holds.
+#[derive(Clone, Copy)]
+enum Kept { Room, Ticket, Reserve }
 pub(super) type SharedMemo = std::sync::Arc<RoomMemo>;
 thread_local! { static ROOM_MEMO: std::cell::RefCell<Option<SharedMemo>> = const { std::cell::RefCell::new(None) }; }
 /// What a lane reads and adds to (month::lanes): the memo itself.
@@ -359,19 +362,24 @@ pub fn room_memo_scope() -> RoomMemoScope {
 /// The scope of a pass that reads `s`: a copy of the state a read makes on its way (owned_holding_value) keeps nothing.
 fn scope_on(s: &GameState) -> RoomMemoScope {
     let scope = room_memo_scope();
-    if let Some(m) = lend() { let mut x = m.kept.lock().unwrap(); if x.at == 0 { x.at = s as *const GameState as usize; } }
+    if let Some(m) = lend() { let mut x = m.nums.lock().unwrap(); if x.at == 0 { x.at = s as *const GameState as usize; } }
     scope
 }
-/// A remembered number for this state and firm, else `f`'s (remembered while a scope is open).
-fn memo_of(s: &GameState, r: &Rival, ticket: bool, f: impl FnOnce() -> f64) -> f64 {
+/// A remembered number for this state and firm, else `f`'s (remembered while a scope is open). A debug build works
+/// each remembered number out again and stops on a difference: the pass wrote a book after all.
+fn memo_of(s: &GameState, r: &Rival, what: Kept, f: impl FnOnce() -> f64) -> f64 {
     let Some(memo) = lend() else { return f() };
     let at = s as *const GameState as usize;
-    let hit = { let x = memo.kept.lock().unwrap(); if x.at == 0 || x.at == at { (if ticket { &x.tickets } else { &x.rooms }).get(&r.id).copied() } else { None } };
-    if let Some(v) = hit { return v; }
+    let hit = { let x = memo.nums.lock().unwrap(); if x.at == 0 || x.at == at { x.by[what as usize].get(&r.id).copied() } else { None } };
+    if let Some(v) = hit {
+        #[cfg(debug_assertions)]
+        assert_eq!(v.to_bits(), f().to_bits(), "room memo: a number of {} moved inside the pass", r.id);
+        return v;
+    }
     let v = f();
-    let mut x = memo.kept.lock().unwrap();
+    let mut x = memo.nums.lock().unwrap();
     if x.at == 0 { x.at = at; }
-    if x.at == at { (if ticket { &mut x.tickets } else { &mut x.rooms }).insert(r.id.clone(), v); }
+    if x.at == at { x.by[what as usize].insert(r.id.clone(), v); }
     v
 }
 /// A firm's rows by their places in s.rivals, s.cityLoans, s.cityPlans and s.cityJobs, each in its list's order.
@@ -428,7 +436,7 @@ pub(super) fn same_id(a: &str, b: &str) -> bool { a.len() == b.len() && a.as_byt
 
 /// propmarket.ts roomOf: the firm's room on its line (rivals.ts lineRoom on its marks), remembered in a scope.
 pub fn room_of(s: &GameState, r: &Rival) -> f64 {
-    memo_of(s, r, false, || super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)))
+    memo_of(s, r, Kept::Room, || super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)))
 }
 
 /// propmarket.ts equityRoom: the equity the firm has for one more closing; may be negative.
@@ -705,7 +713,7 @@ pub fn tickets_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, firms: &
     let _books = scope_on(s);
     let known: Vec<Option<f64>> = match lend() {
         None => vec![None; firms.len()],
-        Some(memo) => { let (x, at) = (memo.kept.lock().unwrap(), s as *const GameState as usize); firms.iter().map(|&i| if x.at == at { x.tickets.get(&s.rivals[i].id).copied() } else { None }).collect() }
+        Some(memo) => { let (x, at) = (memo.nums.lock().unwrap(), s as *const GameState as usize); firms.iter().map(|&i| if x.at == at { x.by[Kept::Ticket as usize].get(&s.rivals[i].id).copied() } else { None }).collect() }
     };
     let ask: Vec<usize> = firms.iter().zip(&known).filter(|(_, k)| k.is_none()).map(|(&i, _)| i).collect();
     let mut found = super::lanes::read(s, lp, recs, ask.len(), 4, |lp, recs, k| ticket_of(s, lp, recs, &s.rivals[ask[k]])).into_iter();
@@ -715,7 +723,7 @@ pub fn tickets_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, firms: &
 /// rivals.ts ticketOf (ticketNow): the smallest price the firm will close on, its smallest cheque grossed up by
 /// its target leverage.
 pub fn ticket_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
-    memo_of(s, r, true, || {
+    memo_of(s, r, Kept::Ticket, || {
         let e = min_equity(s, lp, recs, r);
         let keep = 1.0 - mind::mind_of(s, r).ltvTarget.0;
         if e > 0.0 && keep > 0.0 { e / keep } else { e }

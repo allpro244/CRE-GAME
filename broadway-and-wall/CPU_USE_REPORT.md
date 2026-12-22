@@ -409,6 +409,24 @@ cut there. Ultra still gains what the city gained: about 9.8 GB, down from 11.4 
 | [#1759](https://github.com/allpro244/CRE-GAME/pull/1759) | the engine's second lane lets go of a played month | 48, more in a long game |
 | [#1755](https://github.com/allpro244/CRE-GAME/pull/1755) | the breakdown itself: `--mem`, and the PC benchmark's memory table | |
 
+**The panels in a long session.** The page held no old months (75 to 120 MB in use at any month), yet its process grew to
+4 GB and died on Windows. Godot hands it each 1 MB part of a state as a script, and Chrome keeps the scripts it compiled,
+text and all, for several collections: two copies of every part. Each month and each purchase left about 70 MB behind.
+`shell.gd` now turns that cache off for the web view (`test/page-parts.mjs`).
+
+| Great City, MB | Cache on | Off | From |
+|---|---|---|---|
+| 1,000 parts of 1 MB, highest heap | 2,001 | 87 | Windows, the real add-on |
+| The same, web view process | 2,188 | 104 | Windows, the real add-on |
+| 50 purchases, page process at its highest | 3,988 | 1,080 | cloud |
+| 50 purchases, seconds | 205 | 144 | cloud |
+| 10 months back to back, page process at its highest | 1,603 | 1,009 | cloud |
+| 10 months, seconds for the whole run | 65.6 | 65.0 | cloud |
+
+The setting is a browser argument (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, `--js-flags=--no-compilation-cache`). Microsoft
+does not promise to keep such arguments, and WebView2 ignores them when the game is run as an administrator. In both cases
+the page is as it was before, no worse.
+
 **The shader copy.** Godot's Vulkan driver keeps an unpacked copy of every shader variant (re-spirv, used to fix a variant's
 settings before the graphics driver sees it) for as long as the game runs. The city has 48 surface shaders with 28 variants
 each: 28 to 40 MB a shader, 173 for the walls. It is the same for a hamlet and a Great City, and about 33 to 144 MB at the

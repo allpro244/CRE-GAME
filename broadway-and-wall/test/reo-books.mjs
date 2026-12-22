@@ -1,6 +1,6 @@
 // RECEIVER BOOKS ARE BUYABLE ON MARKETPLACE — not a news dead end.
 //
-//   pnpm engine && pnpm exec node test/reo-books.mjs
+//   node test/reo-books.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,11 +16,8 @@ const check = (ok, msg) => {
 
 console.log("\nREO / STREET BOOKS\n");
 
-check(typeof E.buyPortfolio === "function", "buyPortfolio is exported");
-check(typeof E.openReoPortfolio === "function", "openReoPortfolio is exported");
-
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
-let g = E.newGame(44101, parcels, 80_000_000);
+let g = E.firstListings(E.newGame(44101, parcels, 80_000_000), parcels, bbls);
 
 // Pick four standing commercial buildings the player does not own.
 const pack = [];
@@ -82,8 +79,6 @@ if (pack2.length >= 4) {
   E.openReoPortfolio(g, parcels, "First Harbor", pack2, rival.name, 9_000_000);
   const p2 = (g.portfolios ?? []).find((x) => x.reo && x.bbls.some((b) => pack2.includes(b)));
   check(!!p2, "second REO package lists");
-  check(typeof E.offerStreetBook === "function" && typeof E.bookReservation === "function",
-    "offerStreetBook / bookReservation are exported");
   if (p2) {
     const reservation = E.bookReservation(p2);
     check(reservation < p2.ask && reservation >= Math.round(p2.ask * 0.85),
@@ -105,6 +100,7 @@ if (pack2.length >= 4) {
     // At or above the ask they take the ask — even if you overbid.
     E.openReoPortfolio(g, parcels, "First Harbor", pack2.filter((b) => !g.holdings[b]).slice(0, 4), rival.name, 6_000_000);
     const p3 = (g.portfolios ?? []).find((x) => x.reo && x.id !== p2.id);
+    check(!!p3, "third REO package lists");
     if (p3) {
       g.cash = Math.max(g.cash, p3.ask * 1.1);
       const pay = E.offerStreetBook(g, parcels, p3.id, Math.round(p3.ask * 1.05));

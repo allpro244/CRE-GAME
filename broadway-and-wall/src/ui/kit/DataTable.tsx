@@ -9,6 +9,8 @@ import { fmtFig, type FigFmt } from "./Figure";
 export interface Col<R> {
   id: string;
   label: string;
+  /** What the heading means, on hover. */
+  title?: string;
   /** The sort key, and the printed value unless `cell` is given. */
   get: (r: R) => number | string | null | undefined;
   fmt?: FigFmt;
@@ -112,7 +114,7 @@ export function DataTable<R>({ id, cols, rows, rowKey, onRow, actions, initialSo
         <thead>
           <tr>
             {visible.map((c) => (
-              <th key={c.id} className={(c.fmt || c.num ? "num " : "") + "nx-sortable" + (sort?.col === c.id ? " on" : "")} style={c.width ? { width: c.width } : undefined} onClick={() => clickHead(c)}>
+              <th key={c.id} className={(c.fmt || c.num ? "num " : "") + "nx-sortable" + (sort?.col === c.id ? " on" : "")} title={c.title} style={c.width ? { width: c.width } : undefined} onClick={() => clickHead(c)}>
                 {c.label}{sort?.col === c.id ? (sort.dir > 0 ? " ▲" : " ▼") : ""}
               </th>
             ))}

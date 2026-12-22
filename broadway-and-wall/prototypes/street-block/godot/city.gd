@@ -33,15 +33,33 @@ var his: Array = []
 var los: Array = []
 var prop_mm: Array = []
 
-# map camera
-var focus := Vector3.ZERO
+# map camera. Each value refuses a number that is not finite and keeps its last good one (_refuse_camera, below).
+var focus := Vector3.ZERO:
+	set(v):
+		if v.is_finite(): focus = v
+		else: _refuse_camera("focus", v, focus)
 var captions_off := false     # --- shell (life): photo frame hides the floating names and values
-var dist := 1600.0
-var yaw := 0.7
-var pitch_off := 0.0
+var dist := 1600.0:
+	set(v):
+		if is_finite(v) and v > 0.0: dist = v
+		else: _refuse_camera("dist", v, dist)
+var yaw := 0.7:
+	set(v):
+		if is_finite(v): yaw = v
+		else: _refuse_camera("yaw", v, yaw)
+var pitch_off := 0.0:
+	set(v):
+		if is_finite(v): pitch_off = v
+		else: _refuse_camera("pitch_off", v, pitch_off)
 # The normal map distance remains the unit of zoom, pan speed and property flights.
-var orbit_lens := 72.0
-var orbit_mix := 0.0
+var orbit_lens := 72.0:
+	set(v):
+		if is_finite(v): orbit_lens = v
+		else: _refuse_camera("orbit_lens", v, orbit_lens)
+var orbit_mix := 0.0:
+	set(v):
+		if is_finite(v): orbit_mix = v
+		else: _refuse_camera("orbit_mix", v, orbit_mix)
 var drag_l := false
 var drag_r := false
 var press_at := Vector2.ZERO
@@ -49,8 +67,14 @@ var dragged := false
 
 # walk mode (F2): a person on the street, eye 1.75 m, buildings block the way
 var walking := false
-var walk_pos := Vector3.ZERO
-var walk_pitch := 0.0
+var walk_pos := Vector3.ZERO:
+	set(v):
+		if v.is_finite(): walk_pos = v
+		else: _refuse_camera("walk_pos", v, walk_pos)
+var walk_pitch := 0.0:
+	set(v):
+		if is_finite(v): walk_pitch = v
+		else: _refuse_camera("walk_pitch", v, walk_pitch)
 var walk_grid: Dictionary = {}   # 16 m cell -> building indices whose footprint reaches it
 const WALK_CELL := 16.0
 const WALK_EYE := 1.75
@@ -562,6 +586,45 @@ func _cam_height() -> float:
 	return cam.global_position.y
 
 
+# A camera that is not a finite number must never reach the graphics card: Godot's bounced light then runs a loop
+# that has no other end (gi.glsl, the while (true) for smooth surfaces). The values above refuse such a number as it
+# is set; _hold_camera checks the camera itself once the frame's own moves are done, whoever made them.
+var camera_by := CAMERA_ELSEWHERE   # what is moving the camera now, for the log
+const CAMERA_ELSEWHERE := "outside the frame (a page message, a setting or the benchmark)"
+var camera_refused := {}            # "who / what" -> how many times; the log has the first of each
+var camera_good := Transform3D.IDENTITY
+var camera_good_fov := 72.0
+var camera_seen := false
+
+func _refuse_camera(what: String, bad: Variant, kept: Variant) -> void:
+	var key := camera_by + " / " + what
+	camera_refused[key] = int(camera_refused.get(key, 0)) + 1
+	if camera_refused[key] > 1:
+		return
+	var from := ""
+	for f in get_stack():   # (empty in a release build)
+		if str(f["function"]) != "_refuse_camera" and not str(f["function"]).ends_with("_setter"):
+			from = " at %s:%d %s" % [str(f["source"]).get_file(), f["line"], f["function"]]
+			break
+	printerr("CAMERA refused %s = %s, kept %s; set by %s%s; focus %s dist %s yaw %s pitch %s walking %s" % [
+		what, bad, kept, camera_by, from, focus, dist, yaw, pitch_off, walking])
+
+
+func _hold_camera() -> void:
+	if not cam.global_transform.is_finite():
+		_refuse_camera("camera", cam.global_transform, camera_good)
+	elif not is_finite(cam.fov):
+		_refuse_camera("lens", cam.fov, camera_good_fov)
+	else:
+		camera_good = cam.global_transform
+		camera_good_fov = cam.fov
+		camera_seen = true
+		return
+	if camera_seen:
+		cam.global_transform = camera_good
+		cam.fov = camera_good_fov
+
+
 func _advance_orbit(delta: float) -> void:
 	var target := (72.0 - orbit_lens) / 52.0
 	if target == orbit_mix:
@@ -619,6 +682,12 @@ func _set_map_lighting_range(distance_m: float) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if bench or shots:
 		return
+	camera_by = "the mouse or a key press"
+	_camera_input(e)
+	camera_by = CAMERA_ELSEWHERE
+
+
+func _camera_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
 		if walking and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
@@ -680,12 +749,77 @@ func _mouse_pos() -> Vector2:
 
 # ------------------------------------------------------------------ picking
 
+# The buildings whose cell of the town the ray passes over, in B's order. Asking every one of a Great City's 5,700
+# volumes took 4 to 5 ms, ten times a second.
+const PICK_CELL := 80.0
+var _pick_cells := {}                # Vector2i -> PackedInt32Array of B's places
+var _pick_of: Array = []             # the B the cells were filed from, and how many of it so far
+var _pick_n := -1
+var _pick_top := 0.0
+
+func _pick_near(o: Vector3, d: Vector3) -> Array:
+	if not is_same(_pick_of, B) or _pick_n > B.size():
+		_pick_of = B
+		_pick_n = 0
+		_pick_cells = {}
+		_pick_top = 0.0
+	if _pick_n < B.size():
+		# (filed some at a time: B is new every month, and all of it is 9 ms)
+		var first := _pick_n
+		_pick_n = mini(B.size(), _pick_n + 900)
+		for i in range(first, _pick_n):
+			var a: AABB = B[i]["aabb"]
+			_pick_top = maxf(_pick_top, a.end.y)
+			for x in range(floori(a.position.x / PICK_CELL), floori(a.end.x / PICK_CELL) + 1):
+				for z in range(floori(a.position.z / PICK_CELL), floori(a.end.z / PICK_CELL) + 1):
+					var k := Vector2i(x, z)
+					if not _pick_cells.has(k):
+						_pick_cells[k] = PackedInt32Array()
+					_pick_cells[k].append(i)
+	# the stretch of the ray between the tallest roof and the ground (a wall goes on a little under it)
+	var t0 := 0.0
+	var t1 := 20000.0
+	if absf(d.y) > 1e-6:
+		var ta := (_pick_top + 1.0 - o.y) / d.y
+		var tb := (-60.0 - o.y) / d.y
+		t0 = maxf(t0, minf(ta, tb))
+		t1 = minf(t1, maxf(ta, tb))
+	elif o.y > _pick_top + 1.0:
+		return range(_pick_n, B.size())
+	var seen := {}
+	var out := []
+	var h := Vector2(d.x, d.z).length()
+	# every half cell along it, and the cells round each stop: none it touches is missed
+	var n := int((t1 - t0) * h / (PICK_CELL * 0.5)) + 1 if t1 > t0 else -1
+	var was := Vector2i(2147483647, 0)
+	for s in n + 1:
+		var p := o + d * lerpf(t0, t1, float(s) / maxi(1, n))
+		var c := Vector2i(floori(p.x / PICK_CELL), floori(p.z / PICK_CELL))
+		if c == was:
+			continue
+		was = c
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				var k := c + Vector2i(dx, dz)
+				if seen.has(k):
+					continue
+				seen[k] = true
+				if _pick_cells.has(k):
+					for i in _pick_cells[k]:
+						if not seen.has(i):
+							seen[i] = true
+							out.append(i)
+	out.sort()
+	out.append_array(range(_pick_n, B.size()))   # those not filed yet: all asked
+	return out
+
+
 func _pick(at: Vector2) -> int:
 	var o := cam.project_ray_origin(at)
 	var d := cam.project_ray_normal(at)
 	var best := INF
 	var best_i := -1
-	for i in B.size():
+	for i in _pick_near(o, d):
 		var x: Dictionary = B[i]
 		var box: AABB = x["aabb"]
 		if box.intersects_ray(o, d) == null:
@@ -1095,9 +1229,12 @@ func _process(delta: float) -> void:
 	elif shots:
 		_shot_step()
 	else:
+		camera_by = "a flight to a building"
 		_fly_step(delta)
 		if walking:
+			camera_by = "walking"
 			_walk_step(delta)
+		camera_by = "the keys or the map camera"
 		var v := Vector3.ZERO
 		var right := Vector3(cos(yaw), 0, -sin(yaw))
 		var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
@@ -1116,6 +1253,8 @@ func _process(delta: float) -> void:
 		if hover_t > 0.1 and not drag_l and not drag_r:
 			hover_t = 0.0
 			hover_i = _pick(_mouse_pos())
+	_hold_camera()
+	camera_by = CAMERA_ELSEWHERE
 
 	if game_names:
 		_place_names()

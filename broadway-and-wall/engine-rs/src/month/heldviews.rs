@@ -63,8 +63,10 @@ thread_local! {
 /// Run `f`, in which no building rises, falls or changes its lot, and no block's demand drifts (the opening street's
 /// twelve years: only tenants move), reading each block's skyline and each lot's record once. Without it every lot's
 /// record was put together again each month of the twelve years, most of a new game's wait on a big town (owner's PC,
-/// 2026-12-21: 50 s). A debug build reads every record afresh beside the kept one and stops on a difference.
+/// 2026-12-21: 50 s). A debug build reads every record afresh beside the kept one and stops on a difference. A run
+/// inside another keeps the outer one's town.
 pub fn standing<R>(f: impl FnOnce() -> R) -> R {
+    if STANDING.with(|c| c.borrow().is_some()) { return f(); }
     STANDING.with(|c| *c.borrow_mut() = Some(Default::default()));
     let r = f();
     STANDING.with(|c| *c.borrow_mut() = None);

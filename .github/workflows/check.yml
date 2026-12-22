@@ -152,7 +152,7 @@ jobs:
       - name: Rust's own regression games, saved months played natively, no TypeScript (TS_RETIRE_PLAN.md step 4)
         # its own answer, whatever the step above says: a stale .wasm once hid two days of changed months
         if: ${{ !cancelled() }}
-        run: (cd broadway-and-wall/engine-rs && cargo test --profile typed --locked --features typed-state --test regress -- --nocapture)
+        run: (cd broadway-and-wall/engine-rs && cargo test --profile typed --locked --features typed-state --test regress --test state_patch -- --nocapture)
 
   # The month's steps in Rust, proved by replay on real and jittered states (phase 3), as parallel jobs so the
   # replay grows with the port without one job outgrowing its limit (RUST_PORT_PLAN.md, "Rules while the port

@@ -55,6 +55,7 @@ func _ready() -> void:
 	game_names = true   # the old map's label rules (city.gd _place_names), not the prototype's
 	super._ready()
 	transit.camera = cam
+	get_tree().process_frame.connect(LongFrames.close)
 	add_child(transit)
 	hud.visible = false
 	card.visible = false
@@ -212,6 +213,7 @@ func _on_ipc(msg: String) -> void:
 	var t0 := Time.get_ticks_usec()
 	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
 	if msg.begins_with('{"t":"eng","id":') and eng.handle_raw(msg):
+		LongFrames.add("page eng", t0)
 		if pcb:
 			pcb.note_in("eng", msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
 		return
@@ -219,6 +221,8 @@ func _on_ipc(msg: String) -> void:
 	if typeof(m) != TYPE_DICTIONARY:
 		return
 	_on_ipc_msg(msg, m)
+	if m.get("t") != "city":   # (a town being built is behind the start screen)
+		LongFrames.add("page " + str(m.get("t", "")), t0)
 	# the benchmark: every page message's size and the time it took here (parse and handling)
 	if pcb:
 		pcb.note_in(str(m.get("t", "")), msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
@@ -584,7 +588,15 @@ func _update_paused_city(now_us: int) -> void:
 	city_draw_due_us = now_us + int(1000000.0 / PAUSED_CITY_HZ)
 
 
+const LongFrames := preload("res://long_frames.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("camera and labels", t)
+
+
+func _frame_work(delta: float) -> void:
 	if paused:
 		_update_paused_city(Time.get_ticks_usec())
 	if ws_server: _ws_poll()     # DEV BRIDGE

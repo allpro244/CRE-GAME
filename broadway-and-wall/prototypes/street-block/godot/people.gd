@@ -692,7 +692,15 @@ func _demand_near(p: Vector2) -> float:
 	return s / l.size()
 
 
+const LongFrames := preload("res://long_frames.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("people", t)
+
+
+func _frame_work(delta: float) -> void:
 	if n == 0 or not active:
 		return
 	var t0 := Time.get_ticks_usec()

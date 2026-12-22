@@ -114,7 +114,15 @@ var prof_us := [0, 0, 0]
 var prof_n := 0
 
 
+const LongFrames := preload("res://long_frames.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("signs and doors", t)
+
+
+func _frame_work(delta: float) -> void:
 	if prof:
 		prof_n += 1
 		print("LIFE_FRAME %d %d ms" % [prof_n, int(delta * 1000.0)])

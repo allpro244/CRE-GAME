@@ -465,7 +465,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   // only the broker's instructions drag on the line once listed: no ask handle, so a click on the line moves nothing
   const handles: Handle[] = sale.unsolicited ? [] : I.handles;
   const counterBox = (to: string, their: number) => counterPx !== null && canCounter && (
-    <CounterBox to={to} their={their} ask={sale.ask} mid={mid} value={counterPx} bounds={cb(their)} net={closeNet(counterPx)}
+    <CounterBox to={to} their={their} ask={sale.ask} mid={mid} value={counterPx} bounds={cb(their)} net={cashWords(closeNet(counterPx))}
       onChange={setCounterPx} onCancel={() => setCounterPx(null)}
       onSend={() => { if (sel !== null) st.counterBid(bbl, sel, counterPx); else st.counterSale(bbl, counterPx); setCounterPx(null); }} />
   );
@@ -603,29 +603,32 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
 /**
  * A COUNTER, WRITTEN WHERE THE OFFER IS. Its own number (typed or stepped),
  * quick picks between their price and your ask, what it nets you, and Send.
- * Your asking price is not touched.
+ * Your asking price is not touched. A package's counters are written here too
+ * (panels/PackageBids.tsx); on a bid you did not ask for there is no `ask`.
  */
-function CounterBox({ to, their, ask, mid, value, bounds, net, onChange, onSend, onCancel }: {
-  to: string; their: number; ask: number; mid: number; value: number; bounds: { min: number; max: number; typedMax: number; step: number }; net: number;
+export function CounterBox({ to, their, ask, mid, midName = "today's appraisal", value, bounds, net, rule = "You can send one counter a month. They may raise, hold or leave.", onChange, onSend, onCancel }: {
+  to: string; their: number; ask?: number; mid: number; midName?: string; value: number; bounds: { min: number; max: number; typedMax: number; step: number };
+  /** What reaches you at the counter, in words. */
+  net: string; rule?: string;
   onChange: (n: number) => void; onSend: () => void; onCancel: () => void;
 }) {
   const step = bounds.step;
   const snap = (v: number) => Math.max(bounds.min, v === ask ? ask : Math.round(v / step) * step);
   const picks = [
-    ...(ask > their ? [{ k: `asking price ${usd(ask)}`, v: ask }, { k: "halfway", v: (ask + their) / 2 }] : []),
+    ...(ask !== undefined && ask > their ? [{ k: `asking price ${usd(ask)}`, v: ask }, { k: "halfway", v: (ask + their) / 2 }] : []),
     { k: "+2% on theirs", v: their * 1.02 }, { k: "+5% on theirs", v: their * 1.05 },
-    ...(mid > their ? [{ k: `today's appraisal ${usd(mid)}`, v: mid }] : []),
+    ...(mid > their ? [{ k: `${midName} ${usd(mid)}`, v: mid }] : []),
   ];
   return (
     <div className="pf-counterbox">
-      <div className="pf-askbox-h"><b>Counter to {to}</b><span className="pf-dim">they offer {usd(their)} · your asking price stays {usd(ask)}</span></div>
+      <div className="pf-askbox-h"><b>Counter to {to}</b><span className="pf-dim">they offer {usd(their)}{ask !== undefined && ` · your asking price stays ${usd(ask)}`}</span></div>
       <PriceInput label="Counter price" value={value} onChange={onChange} min={bounds.min} max={bounds.typedMax} step={step} />
       <div className="pf-amt-marks">
         {picks.map((m) => (
           <button key={m.k} type="button" className={"pf-amt-mark" + (value === snap(m.v) ? " on" : "")} onClick={() => onChange(snap(m.v))}>{m.k}</button>
         ))}
       </div>
-      <div className="pf-fx-note">{`${((value / their - 1) * 100).toFixed(1)}% over their offer, ${value === ask ? "at" : value > ask ? `${((value / ask - 1) * 100).toFixed(1)}% over` : `${((1 - value / ask) * 100).toFixed(1)}% under`} your asking price. If they agree: ${cashWords(net)} at closing. You can send one counter a month. They may raise, hold or leave.`}</div>
+      <div className="pf-fx-note">{`${((value / their - 1) * 100).toFixed(1)}% over their offer${ask === undefined ? "" : `, ${value === ask ? "at" : value > ask ? `${((value / ask - 1) * 100).toFixed(1)}% over` : `${((1 - value / ask) * 100).toFixed(1)}% under`} your asking price`}. If they agree: ${net} at closing. ${rule}`}</div>
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" onClick={onSend}>Send counter · {usd(value)}</button>
         <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>

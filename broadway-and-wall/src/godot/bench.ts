@@ -39,6 +39,10 @@ const engLines: Record<string, unknown>[] = [];
 // each month the engine was asked to run: when it was asked and when its answer came
 const asked = new Map<number, number>();
 const engRuns: { s: number; e: number }[] = [];
+// and each time the page asked for a whole state (the month's, or the one played ahead) until its last piece was in
+const askedState = new Map<number, number>(), stateParts = new Map<number, number>();
+const stateRuns: { s: number; e: number }[] = [];
+const stateIn = (id: number) => { stateRuns.push({ s: askedState.get(id)!, e: performance.now() }); askedState.delete(id); stateParts.delete(id); };
 
 /** every page→Godot message (bridge.ts send): its type and size */
 export function benchTap(m: { t?: string }, bytes: number): void {
@@ -46,7 +50,7 @@ export function benchTap(m: { t?: string }, bytes: number): void {
   const t = String(m.t ?? "?");
   add(segOut, t, bytes / 1024, 0); add(allOut, t, bytes / 1024, 0);
   if (t === "eng-month") engLines.push({ ...(m as object), at: Math.round(performance.now()) });
-  if (t === "eng") { const c = m as { id: number; call?: string }; if (c.call === "month_run_held") asked.set(c.id, performance.now()); }
+  if (t === "eng") { const c = m as { id: number; call?: string }; if (c.call === "month_run_held") asked.set(c.id, performance.now()); else if (c.call === "state_held" || c.call === "state_release" || c.call === "state_pass") askedState.set(c.id, performance.now()); }
 }
 /** the bridge's work on a store change, by part */
 export function benchTime<T>(name: string, fn: () => T): T {
@@ -70,6 +74,11 @@ const waiters: { f: (m: Msg) => boolean; r: (m: Msg | null) => void }[] = [];
 function onGodot(ev: Event): void {
   const m: Msg | null = godotMessage(ev);
   if (m?.t === "eng-r" && asked.has(m.id!)) { engRuns.push({ s: asked.get(m.id!)!, e: performance.now() }); asked.delete(m.id!); }
+  if (m?.t === "eng-r" && askedState.has(m.id!)) stateIn(m.id!);
+  if (m?.t === "eng-part" && askedState.has(m.id!)) {
+    const got = (stateParts.get(m.id!) ?? 0) + 1;
+    if (got >= (m as { of?: number }).of!) stateIn(m.id!); else stateParts.set(m.id!, got);
+  }
   if (!m?.t?.startsWith("bench-")) return;
   for (const w of waiters.splice(0)) { if (w.f(m)) w.r(m); else waiters.push(w); }
 }
@@ -312,7 +321,7 @@ async function script(send: (m: object) => void): Promise<void> {
     type Row = Record<string, number | null> & { t0: number; t1: number };
     const rows: Row[] = [], years: unknown[] = [];
     Object.assign(out, { months: rows, month_years: years });
-    const engineIn = (a: number, b: number) => engRuns.reduce((t, r) => t + Math.max(0, Math.min(b, r.e) - Math.max(a, r.s)), 0);
+    const engineIn = (a: number, b: number, runs = engRuns) => runs.reduce((t, r) => t + Math.max(0, Math.min(b, r.e) - Math.max(a, r.s)), 0);
     send({ t: "graphics", q: "high" });
     calm(); await sleep(3000);
     let stop = "";
@@ -328,6 +337,7 @@ async function script(send: (m: object) => void): Promise<void> {
           const t1 = performance.now(), engine = engineIn(t0, t1);
           if (st().game!.month === was) { stop = `month ${rows.length + 1} did not advance`; break; }
           rows.push({ year: y, month: st().game!.month, wall_ms: Math.round(t1 - t0), engine_ms: Math.round(engine), rest_ms: Math.round(t1 - t0 - engine),
+            state_ms: Math.round(engineIn(t0, t1, stateRuns)),   // of the rest: waiting for the state, asked for to all there; what is left is the page's
             ahead: engLines[engLines.length - 1]?.ahead ? 1 : 0,   // played before it was asked for, as the player read
             page_gap_ms: Math.round(rafMax), js_heap_mb: heap().js_heap_mb ?? null, t0: Math.round(t0), t1: Math.round(t1) });
         }
@@ -366,8 +376,8 @@ async function script(send: (m: object) => void): Promise<void> {
       const plan: [string, string, number, string[], boolean][] = QS.flatMap((q) =>
         (q === "low" || q === "medium" ? ["orbit"] : PASSES).map((pass): [string, string, number, string[], boolean] => [pass, q, secs[pass], [], false]));
       // (the screen effects need no switch: Godot times each render pass by itself, bench.gd _passes)
-      const off = ["", "gihalf", "scale100", "scale150", "fsr2native", "taa", "", "sdfgi", "district", "shadows", "carshadows", "cloudvolume", "webview", "",
-        "buildings", "streets", "props", "life", "flow", "traffic", "people", ""];
+      const off = ["", "reflection", "gihalf", "scale100", "scale150", "fsr2native", "taa", "", "sdfgi", "district", "shadows", "",
+        "buildings", "streets", "props", "life", "flow", ""];
       for (const pass of ["flylow", "orbit"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
       for (const x of ["", "sdfgi"]) plan.push(["pan", "ultra", 8, x ? [x] : [], true]);   // the bounced light from 600 m up
       for (const [pass, q, s, without, cost] of plan) {

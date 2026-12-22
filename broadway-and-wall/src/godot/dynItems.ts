@@ -13,7 +13,7 @@ import { siteDetails } from "./siteDetails";
 import { secondaryFacade } from "./facades";
 import type { DesignPreview } from "@/state/store";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
-import type { BuildingDesign, BuiltClass, GameState } from "@/shared/types/engine/types";
+import type { BuildingDesign, BuiltClass, BuiltOverride, GameState } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import { formTiers, schemeFootprint } from "@/citygen/forms.mjs";
 import { signatureParts, type Landmark } from "./landmarks";
@@ -157,8 +157,22 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
     out.push({ bbl: child, foldedInto: root, h: 0, cls: "land", floors: 0, year: 0 });
     sites.add(child);
   }
+  // A finished building. A conversion works inside one that stands, so what is drawn there, during the works and after
+  // them, is that building as it was (`shell`): null is the town's own, which Godot draws itself.
+  function stand(bbl: string, b: BuiltOverride | null) {
+    if (!b) return;
+    // bunting for the first three months after delivery: a grand opening (MapView's rule)
+    const dM = game.holdings[bbl]?.deliveredM;
+    const fresh = dM !== undefined && game.month - dM <= 3;
+    // a teardown leaves {bldgArea: 0}: an empty lot, drawn as nothing on it
+    const it: DynItem = { ...siteDetails(b), bbl, cls: b.class, h: (b.bldgArea ?? 1) > 0 ? b.floors * FLOOR_M : 0, floors: b.floors, year: b.yearBuilt || nowYear, cov: b.cov };
+    if (fresh) it.fresh = true;
+    if (b.mix) it.shops = (b.mix.retail ?? 0) > 0.001;
+    add(it, b.design);
+  }
   for (const d of Object.values(game.developments ?? {})) {
     if (sites.has(d.bbl)) continue;
+    if (d.shell !== undefined) { stand(d.bbl, d.shell); sites.add(d.bbl); continue; }
     const total = Math.max(1, d.deliverM - d.startM);
     const prog = Math.min(1, Math.max(0, (game.month - d.startM + 1) / total));
     add({ ...siteDetails(d), bbl: d.bbl, ...opensAs(d), h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage }, d.design);
@@ -166,6 +180,7 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
   }
   for (const j of game.cityJobs ?? []) {
     if (sites.has(j.bbl) || (game.built?.[j.bbl]?.bldgArea ?? 0) > 0 || game.developments?.[j.bbl]) continue;
+    if (j.shell !== undefined) { stand(j.bbl, j.shell); sites.add(j.bbl); continue; }
     const total = Math.max(1, j.deliverM - j.startM);
     const raw = (game.month - j.startM + 1) / total;
     const prog = Math.min(1, Math.max(0, j.orphaned ? Math.min(raw, 0.5) : raw));
@@ -176,15 +191,7 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
   }
   for (const [bbl, b] of Object.entries(game.built ?? {})) {
     // a job site stands on the cleared lot: the site is what is there (Godot keys items by bbl)
-    if (sites.has(bbl)) continue;
-    // bunting for the first three months after delivery: a grand opening (MapView's rule)
-    const dM = game.holdings[bbl]?.deliveredM;
-    const fresh = dM !== undefined && game.month - dM <= 3;
-    // a teardown leaves {bldgArea: 0}: an empty lot, drawn as nothing on it
-    const it: DynItem = { ...siteDetails(b), bbl, cls: b.class, h: (b.bldgArea ?? 1) > 0 ? b.floors * FLOOR_M : 0, floors: b.floors, year: b.yearBuilt || nowYear, cov: b.cov };
-    if (fresh) it.fresh = true;
-    if (b.mix) it.shops = (b.mix.retail ?? 0) > 0.001;
-    add(it, b.design);
+    if (!sites.has(bbl)) stand(bbl, b.shell === undefined ? b : b.shell);
   }
   for (const [bbl, site] of assembled) {
     out.push({ bbl, site, h: 0, cls: "land", floors: 0, year: 0 });

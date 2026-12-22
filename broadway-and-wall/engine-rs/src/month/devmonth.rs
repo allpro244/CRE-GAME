@@ -15,7 +15,7 @@
 //! named panic: leasing.ts `genAnchorTenant` is not ported.
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
-use crate::state::{JsMap, JsNum};
+use crate::state::{JsMap, JsNum, Nullable};
 use super::nation::draw;
 use super::tables as T;
 
@@ -314,6 +314,16 @@ fn resolve(s: &GameState, bbl: &str) -> Option<ParcelRecord> {
     super::lots::with_parcels(|p| { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) })
 }
 
+/// THE BUILDING A CONVERSION OF THE LOT WORKS IN, as it was built (converted before: as it stood before that). The city
+/// goes on drawing it; no figure reads it.
+pub(crate) fn standing_shell(s: &GameState, bbl: &str) -> Shell {
+    s.built.get(bbl).map_or(Nullable::Null, |b| b.shell.clone().unwrap_or_else(|| Nullable::Val(b.clone().into())))
+}
+/// The design that building wears.
+pub(crate) fn design_of(shell: &Option<Shell>) -> Option<BuildingDesign> {
+    match shell { Some(Nullable::Val(b)) => b.design.clone(), _ => None }
+}
+
 /// dev.ts deliver.
 fn deliver(s: &mut GameState, key: &str, address: &str) {
     let month = s.month.0;
@@ -322,8 +332,11 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     s.delivered = Some(JsNum(o(s.delivered, 0.0) + 1.0));
     let dmix = d.mix.clone();
     let dom = dominant_of(&dmix);
-    s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: d.design.clone(), mix: Some(dmix.clone()), bldgArea: d.sf, floors: d.floors, buildSpec: None,
-        yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: d.coverage, product: None, draw: None, anchors: None, house: None, net: d.net });
+    let reuse = d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse");
+    // (a conversion begun before the shell was kept has none, and its building is still on the lot)
+    let shell = d.shell.clone().or_else(|| reuse.then(|| standing_shell(s, &bbl)));
+    s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: d.design.clone().or_else(|| design_of(&shell)), mix: Some(dmix.clone()), bldgArea: d.sf, floors: d.floors, buildSpec: None,
+        yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: d.coverage, product: None, draw: None, anchors: None, house: None, net: d.net, shell });
     if let Some(&(pk, pu, suite)) = d.product.as_deref().and_then(|k| PRODUCT_SUITE.iter().find(|x| x.0 == k)) {
         let b = s.built.get_mut(&bbl).unwrap();
         b.product = Some(pk.to_string());
@@ -339,7 +352,6 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     super::signing::record_property_event(s, &bbl, ev);
 
     let spec = o(d.spec, 0.5);
-    let reuse = d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse");
     let bones_year = if reuse { super::lots::with_parcels(|p| p.get(&bbl).map(|r| r.yearBuilt.0)).unwrap_or(T::START_YEAR) } else { s.built.get(&bbl).unwrap().yearBuilt.0 };
     s.built.get_mut(&bbl).unwrap().buildSpec = Some(JsNum(spec));
     let mut bones = super::lots::with_parcels(|p| p.get(&bbl).cloned()).unwrap();

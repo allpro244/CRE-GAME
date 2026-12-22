@@ -25,8 +25,12 @@ function itemsOf(game: GameState): PlayerItem[] {
   const FLOOR_M = 3.55;
   const nowYear = START_YEAR + Math.floor(game.month / 12);
   const items: PlayerItem[] = [];
-  for (const [bbl, b] of Object.entries(game.built ?? {})) {
-    if (game.developments?.[bbl]) continue;
+  for (const [bbl, now] of Object.entries(game.built ?? {})) {
+    const job = game.developments?.[bbl];
+    if (job && job.shell === undefined) continue;
+    // a converted building stands as it was before (dynItems.ts): null, the town's own, is built from its volumes
+    const b = now.shell === undefined ? now : now.shell;
+    if (!b) continue;
     items.push({ bbl, cls: b.class, heightM: b.floors * FLOOR_M, floors: b.floors, construction: false, cov: b.cov, year: b.yearBuilt || nowYear, design: b.design,
       ...(b.mix ? { shops: (b.mix.retail ?? 0) > 0.001 } : {}) } as PlayerItem);
   }

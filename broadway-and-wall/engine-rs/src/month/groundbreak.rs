@@ -70,10 +70,11 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     if s.cityJobs.is_none() { s.cityJobs = Some(Vec::new()); }
     let old_sf = if redev { rec.bldgArea.0 } else { 0.0 };
     let rname = s.rivals[ri].name.clone();
+    let shell = reuse.then(|| super::devmonth::standing_shell(s, bbl));   // (before the lot reads as cleared)
     if redev {
         let old_cls = rec.class.as_str();
         s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
-            yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None });
+            yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None, shell: None });
         if super::appr::BUILT_CLASSES.contains(&old_cls) { super::citygrowth::retire_stock(&mut s.econ, rec); }
         if !reuse { s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0)); }
         let ev = PropertyEvent { m: s.month, kind: PropertyEventKind::from_js(if reuse { "converted" } else { "demolished" }).unwrap(), r#use: Some(old_cls.to_string()), sf: Some(JsNum(old_sf)),
@@ -105,6 +106,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     // (seed 12007 m155, TS_RETIRE_PLAN.md)
     job.mix = Some(plan.mix.clone());
     job.net = Some(JsNum(plan.net));
+    job.shell = shell;
     s.cityJobs.as_mut().unwrap().push(job);
     let ji = s.cityJobs.as_ref().unwrap().len() - 1;
     sign_firm_contract(s, ji, plan.bid.as_ref());

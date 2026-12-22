@@ -113,7 +113,10 @@ pub fn takeover_development(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &st
         "said": { "startM": m, "cost": round(remaining), "months": months },
     });
     if let Some((pct, years)) = abatement_at_start(&s.econ) { j["taxAbate"] = serde_json::json!({ "pct": pct, "years": years }); }
-    let d: Development = serde_json::from_value(j).expect("takeover: a development");
+    let mut d: Development = serde_json::from_value(j).expect("takeover: a development");
+    // (a firm's conversion: the building it works in)
+    d.shell = s.cityJobs.iter().flatten().find(|j| j.bbl == bbl).and_then(|j| j.shell.clone());
+    d.design = super::devmonth::design_of(&d.shell);
     s.developments.set(bbl, d);
     sign_contract_player(s, bbl, bid.as_ref());
     super::cityjobs::reschedule_supply_project(s, bbl, m + months);

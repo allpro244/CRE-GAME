@@ -44,9 +44,10 @@ export function dangling(g, P) {
     if (j.builderId && !(g.builders ?? []).some((x) => x.id === j.builderId)) bad("project: no such builder", j.bbl, j.builderId);
   }
   for (const r of g.rivals ?? []) {
-    // a closed firm's buildings are its receiver's to sell, and stay in its name until they do: each must be on the market
-    // (a listing of its own that runs out this month is the receiver's to put back next month)
-    if (r.failedM != null && g.month > r.failedM + 1) for (const b of r.bbls) if (!tape.has(b) && g.withdrawn?.[b]?.m !== g.month) bad("closed firm's building not for sale", b, `${r.id} closed M${r.failedM}`);
+    // a closed firm's buildings are its receiver's to sell, and stay in its name until they do. A receiver with a big book
+    // puts up a few a month (deadfirm.rs), and one whose listing runs out this month goes back up next month: a fault is a
+    // book with nothing at all for sale
+    if (r.failedM != null && g.month > r.failedM + 1 && r.bbls.length && !r.bbls.some((b) => tape.has(b) || g.withdrawn?.[b]?.m === g.month)) bad("closed firm's buildings not for sale", r.id, `${r.bbls.length} left, closed M${r.failedM}`);
     for (const b of r.bbls) if (!lot(b)) bad("firm's deed: no such lot", b, r.id);
   }
   for (const [name, set] of [["talks", g.talks], ["workouts", g.workouts]])

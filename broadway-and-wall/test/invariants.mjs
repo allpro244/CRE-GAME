@@ -125,6 +125,7 @@ function run(botName, seed) {
 
     for (const bbl of Object.keys(g.holdings)) {
       const h = g.holdings[bbl];
+      if (!h) continue;   // a lot folded into a site sold a moment ago went with it
       // A MARKETED SALE is a process with state: a campaign, a bid list, best
       // and final, a retrade. None of it was swept until a bot ran one.
       if (h.sale?.bids?.length) {

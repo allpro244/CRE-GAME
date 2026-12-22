@@ -9,7 +9,7 @@ uniform vec2 under_m = vec2(1.8, 4.6);    // the model's width and length
 varying vec2 at_m;
 
 void vertex() {
-	Car c = car_now(INSTANCE_ID, INSTANCE_CUSTOM, TIME);
+	Car c = car_now(INSTANCE_CUSTOM, TIME);
 	at_m = VERTEX.xz * (under_m + 0.9);
 	vec3 v = c.rt * at_m.x - c.fwd * at_m.y;
 	VERTEX = v * c.size + c.at + vec3(0.0, 0.03, 0.0) - MODEL_MATRIX[3].xyz;

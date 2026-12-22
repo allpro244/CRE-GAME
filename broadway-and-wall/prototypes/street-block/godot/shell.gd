@@ -62,6 +62,11 @@ func _ready() -> void:
 	crash.begin(self)
 	game_names = true   # the old map's label rules (city.gd _place_names), not the prototype's
 	super._ready()
+	# Until the start screen covers it the window is bare sky, and these cannot change a pixel of that: they wait for
+	# a town. Made here, their ~600 MB of buffers came back off the card but not out of the blocks Godot keeps.
+	resting = true
+	atmo.set_tier(tier, ["ao", "gi", "ssr", "fog"])
+	RenderingServer.directional_shadow_atlas_set_size(256, true)
 	transit.camera = cam
 	get_tree().process_frame.connect(LongFrames.close)
 	add_child(transit)
@@ -398,8 +403,12 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				atmo.set_sky(m)
 		"graphics":
 			# the game's Graphics setting (step 4, light): city.gd apply_graphics
-			apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
-			if resting: _rest_view(true)
+			if resting and world == null and GRAPHICS.has(str(m.get("q", ""))):   # no town: only noted, _apply_city puts it on
+				graphics = str(m["q"])
+				graphics_overrides = m.get("overrides", {})
+				tier = int(GRAPHICS[graphics][0])
+			else:
+				apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
 		"toggleFullscreen":
 			toggle_fullscreen()
 		"display":
@@ -861,7 +870,8 @@ func _apply_city(payload: Dictionary) -> void:
 	C = payload
 	parcel_mid = {}
 	proj_key = ""
-	resting = false   # (apply_tier below gives the view its screen buffers back)
+	resting = false   # (the look put on below gives the view its screen buffers back)
+	town_seen = true
 	get_viewport().disable_3d = false
 	# While TAA or FSR2 is on, Godot keeps every instance buffer it is given twice, for things that move. A town
 	# stands still, so its buffers are filled with both off. apply_tier below turns them back on, before any frame.
@@ -886,7 +896,8 @@ func _apply_city(payload: Dictionary) -> void:
 	for label in place_labels:
 		if label.get_meta("kind") == "station":
 			label.position = transit.label_position(label.position)
-	apply_tier(tier)
+	if GRAPHICS.has(graphics) and int(GRAPHICS[graphics][0]) == tier: apply_graphics(graphics, graphics_overrides)
+	else: apply_tier(tier)
 	# a new town (not the same one grown): the camera starts over its most valuable building
 	var key := "%s|%s" % [payload.get("source", {}).get("name", ""), payload.get("source", {}).get("seed", "")]
 	if key != placed_key:
@@ -939,6 +950,7 @@ func _signs_delta(m: Dictionary) -> void:
 # keeps none of a city's screen buffers, light volumes and shadow map (~900 MB at 2560x1440 with the highest look);
 # the chosen look takes them back before the town's first frame.
 var resting := false
+var town_seen := false
 func _rest_view(on: bool) -> void:
 	var was := resting
 	resting = on
@@ -948,10 +960,15 @@ func _rest_view(on: bool) -> void:
 			vp.disable_3d = false
 			apply_tier(tier)
 		return
-	var chosen := tier
 	vp.disable_3d = false
-	apply_tier(0)
-	tier = chosen
+	if town_seen:
+		var chosen := tier
+		apply_tier(0)
+		tier = chosen
+	else:   # only the launch's sky was drawn: nothing to take off but its size, and that first
+		vp.scaling_3d_scale = 0.25
+		vp.use_taa = false
+		atmo.set_tier(0)
 	vp.msaa_3d = Viewport.MSAA_DISABLED
 	vp.scaling_3d_scale = 0.25
 	RenderingServer.directional_shadow_atlas_set_size(256, true)
@@ -967,6 +984,7 @@ func _clear_city() -> void:
 	if world:
 		world.queue_free()
 		world = null
+		prop_mm = []   # (its props: apply_tier stopped at the first one freed, with the city's look half off)
 	life = null
 	for l in district_labels + near_labels + badges + place_labels + civic_labels:
 		l.queue_free()
@@ -1144,6 +1162,7 @@ func _one_shot(out: String) -> void:
 	if life: life.signs.work(0)
 	if world:
 		world.rebuild_due_cells(false)
+		if world.streets: world.streets.settle()
 	for i in frames:
 		await get_tree().process_frame
 	# --- buildings step: never shoot from inside a building (world.eye_outside warns and nudges)

@@ -32,6 +32,10 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 ; Room for 4 reflection probes. The city has 2 (atmosphere.gd: the harbour's and the wet street's); Godot's own 64
 ; hold 483 MB of video memory from the first probe on, 4 hold 33 MB. A fifth probe would push the oldest out.
 reflections/reflection_atlas/reflection_count=4
+; Room for 32 lamps, 32 probes and 32 decals of Godot's own. The city has none, 2 and 2 (its lit windows and street
+; lamps are drawn by the shaders). Godot's own 512 of each hold 158 MB at Ultra on a 2560x1440 screen, wiped every
+; frame; 32, the least it takes, hold 18 MB. Raise it before adding real lights to the town.
+limits/cluster_builder/max_clustered_elements=32
 ; What the card is sent goes through a buffer Godot grows to its limit while a town loads and never gives back: 128 MB
 ; by default, 32 here. Loading is no slower for it.
 rendering_device/staging_buffer/max_size_mb=32

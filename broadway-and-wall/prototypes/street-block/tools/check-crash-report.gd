@@ -205,6 +205,9 @@ func life() -> void:
 	check(zips.size() == 1, "the page died: a zip at once")
 	if not zips.is_empty(): check(read(desk.path_join(zips[0])).get("report.txt", "").contains("the page is gone"), "and it says so")
 	OS.kill(first)
+	await gone(first)
+	# (its name has to be on disk before the zip is: a second zip shows only when the minute has changed in between)
+	check(FileAccess.get_file_as_string(at.path_join("place/%s.txt" % id)).contains(" " + zips[0] if not zips.is_empty() else "?"), "a game that dies as its zip appears has the zip's name on disk")
 	await next()
 	check(DirAccess.get_files_at(desk) == zips, "the same zip again, not a second: %s" % DirAccess.get_files_at(desk))
 	# it goes on, then closes as it should

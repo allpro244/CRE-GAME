@@ -389,6 +389,8 @@ interface AppState {
   openBiz: (fid: number | null) => void;
   /** The industry the Markets → Industries view is showing its supply chain for. */
   industryFocus: string | null;
+  /** Counts the picks, so the view brings an industry to hand even when it was the last one picked. */
+  industryPicks: number;
   openIndustry: (id: string | null) => void;
   /**
    * MARK THE OLDEST INTERRUPTION READ.
@@ -619,7 +621,7 @@ function queueYearReview(prev: GameState, next: GameState, set: (partial: Partia
   // a line inside one year flashed on every crossing.
   const flashed = tierFlashed.get(next.seed) ?? -1;
   if (t1.tier > t0.tier && t1.tier > bestMarked && t1.tier > flashed) {
-    got.push(`Reputation: ${t1.label}`);
+    got.push(`Firm's standing: ${t1.label}`);
     tierFlashed.set(next.seed, t1.tier);
   }
   if (got.length) set({ milestoneFlash: got });
@@ -661,7 +663,7 @@ function queueDeliveryCeremony(
     if (own && oh && parcels) {
       const v = ownedHoldingValue(next, parcels, oh);
       const addr = resolveRec(parcels, next, own)?.address ?? own;
-      toast(`${addr} is finished. Worth ${usdShort(v)}, total cost ${usdShort(oh.costBasis)}.`);
+      sayAfter(`${addr} is finished. Worth ${usdShort(v)}, total cost ${usdShort(oh.costBasis)}.`);
     }
     return;
   }
@@ -691,7 +693,7 @@ function queueDeliveryCeremony(
     },
   });
   if (player.includes(bbl)) {
-    toast(`${rec?.address ?? "Your building"} is finished.`);
+    sayAfter(`${rec?.address ?? "Your building"} is finished.`);
   }
 }
 
@@ -802,6 +804,9 @@ function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: s
   useStore.setState({ toast: { text: text.replace(/ [\u2013\u2014] /g, ", "), kind, at: Date.now(), attnKey } });
 }
 
+/** Said after this tick: the month's own line comes in the same one, and the page draws only the last. */
+const sayAfter = (text: string) => { setTimeout(() => toast(text), 30); };
+
 // WHAT AN ORDER DID, IN ONE LINE: read from the game before it (a) and after it (b), never from the engine's words.
 const addressOf = (bbl: string) => useStore.getState().parcels?.[bbl]?.address ?? "the building";
 /** Your cash across an order. The engine pays the line of credit down out of idle cash in the same step: added back. */
@@ -821,7 +826,7 @@ function ownerShut(s: GameState, bbl: string): string | null {
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
-  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` You paid a ${usdShort(d.deposit)} deposit.` : ""} Choose a loan and close${d.closeByM ? ` by ${monthLabel(d.closeByM)}` : ""}.`;
+  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` You paid a ${usdShort(d.deposit)} deposit.` : ""} Choose a loan and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
 /** What an owner you rang said to your price. */
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
@@ -855,7 +860,7 @@ function recapBit(a: GameState, b: GameState): string {
   if (r.months <= 1) return "";
   const bits: string[] = [];
   bits.push(`Net worth ${usdSigned(r.nw1 - r.nw0)}`);
-  if (r.leases) bits.push(`${r.leases} lease${r.leases === 1 ? "" : "s"} signed`);
+  if (r.leases) bits.push(`${r.leases} new lease${r.leases === 1 ? "" : "s"}`);
   if (r.bought) bits.push(`${r.bought} bought`);
   if (r.sold) bits.push(`${r.sold} sold`);
   if (r.delivered) bits.push(`${r.delivered} delivered`);
@@ -871,7 +876,8 @@ async function writeNamed(slot: string, game: GameState): Promise<boolean> {
     return false;
   }
   await useStore.getState().refreshSlots();
-  toast(`Saved as ${slot}, ${monthLabel(game.month)}.`);
+  const date = monthLabel(game.month);
+  toast(`Saved as ${slot}${slot.includes(date) ? "" : `, ${date}`}.`);
   return true;
 }
 
@@ -1808,7 +1814,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     const loi = game.lois.find((l) => l.id === id);
     if (action === "decline" && loi) toast(`Turned down ${loi.name} at ${addressOf(loi.bbl)}.`);
-    else if (r.msg) toast(r.msg);
+    else if (r.msg) toast(r.msg + moneyMoved(game, r.s, loi?.bbl));
     void persist(r.s);
     return { ok: true, msg: r.msg };
   },
@@ -1888,8 +1894,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   bizFocus: null,
   openBiz: (fid) => set({ bizFocus: fid }),
   industryFocus: null,
+  industryPicks: 0,
   openIndustry: (id) => {
-    set({ industryFocus: id, bizFocus: null });
+    set({ industryFocus: id, industryPicks: get().industryPicks + 1, bizFocus: null });
     if (id) get().setPage("industries");
   },
 
@@ -1961,7 +1968,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(answerAsk, [game, parcels, id, action]);
     if (r.err) { toast(r.err, "err"); if (r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
-    if (r.msg) toast(r.msg);
+    if (r.msg) toast(r.msg + moneyMoved(game, r.s, game.asks?.find((a) => a.id === id)?.bbl));
     void persist(r.s);
   },
 
@@ -2175,7 +2182,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const deal = r.s.talks?.[bbl];
     if (deal?.agreed) toast(agreedLine(deal));
     else if (!deal) toast(`The seller of ${addressOf(bbl)} refused, and the talks are over.`, "err");
-    else if (r.msg) toast(r.msg);
+    // (the one answer without a price in it: a last month's refusal)
+    else if (r.msg) toast(/\d/.test(r.msg) ? r.msg : `The seller turned down ${usdShort(price)} and wants ${usdShort(deal.theirPrice)}.`);
   },
 
   closeDeal: async (bbl, product, lev) => {
@@ -2468,7 +2476,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = await runNow(modifyNote, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s }); toast(r.msg ?? "Loan terms changed."); void persist(r.s);
+    set({ game: r.s }); const n = r.s.notes?.find((x) => x.id === id);
+    toast(`Loan restructured.${moneyMoved(game, r.s)}${n ? ` Its rate is now ${n.ratePct.toFixed(2)}%, due ${monthLabel(n.maturityM)}.` : ""}`); void persist(r.s);
   },
   fileNote: async (id) => {
     const { game, parcels } = get();
@@ -2522,7 +2531,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(buyPortfolio, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
-    toast(r.msg ?? "Package bought.");
+    toast(`Package bought.${moneyMoved(game, r.s)}`);
     void persist(r.s);
   },
   offerStreetBook: async (id, price) => {
@@ -2530,12 +2539,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = await runNow(offerStreetBook, [game, parcels, id, price]);
     if (r.err) { toast(r.err, "err"); return; }
-    if ((r.s.portfolios ?? []).some((x) => x.id === id)) {
+    const book = (r.s.portfolios ?? []).find((x) => x.id === id);
+    if (book) {
       set({ game: r.s });
-      toast(r.msg ?? "The seller came back with a price.");
+      toast(book.talks ? `The seller wants ${usdShort(book.talks.theirPrice)}${book.talks.final ? ", their last price" : ""}.` : r.msg ?? "The seller did not take your offer.");
     } else {
       set({ game: r.s, page: "portfolio" });
-      toast(r.msg ?? "Package bought.");
+      toast(`Package bought.${moneyMoved(game, r.s)}`);
     }
     void persist(r.s);
   },
@@ -2554,7 +2564,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(acceptStreetBook, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
-    toast(r.msg ?? "Package bought.");
+    toast(`Package bought.${moneyMoved(game, r.s)}`);
     void persist(r.s);
   },
   payOffAtDiscount: async (bbl) => {
@@ -2628,8 +2638,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const next: GameState = { ...game, noAutoCure: !on };
     set({ game: next });
     toast(on
-      ? "On. When a loan breaks its terms, your firm pays it down from cash by itself."
-      : "Off. When a loan breaks its terms, the lender keeps that building's spare cash until you pay the loan down. After two years it treats the loan as in default.");
+      ? "On. When a loan breaks a covenant, your firm pays it down from cash by itself."
+      : "Off. When a loan breaks a covenant, the lender keeps that building's spare cash until you pay the loan down. After two years it treats the loan as in default.");
     void persist(next);
   },
 
@@ -2754,7 +2764,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(offerGroundLease, [game, parcels, bbl, years, review]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(r.msg ?? "Land offered for lease.");
+    toast(`${addressOf(bbl)} is offered on a ${Math.round(years)}-year ground lease. It waits for a tenant.`);
     void persist(r.s);
   },
 
@@ -2795,7 +2805,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const cash = r.s.cash - game.cash + paydown;
     if (sold && cardsOpen()) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : cash } });
     const opened = (r.s.exchanges?.length ?? 0) > (game.exchanges?.length ?? 0);
-    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : ` ${usdShort(cash)} added to cash.`}${
+    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : cash < 0 ? ` You paid ${usdShort(-cash)} to clear its loan and costs.` : ` ${usdShort(cash)} added to cash.`}${
       opened ? " The tax is put off if you buy in time: see Portfolio." : ""}`);
     void persist(r.s);
   },

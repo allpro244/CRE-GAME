@@ -397,20 +397,14 @@ pub fn contract_premium_at(k: &str, p: f64, leases: &[(f64, f64)], ord_rent: f64
 
 // ---------------------------------------------------------------- what the building would cost to build again (dev.ts)
 
-/// value.ts constructionTypeMult: a low-rise apartment is framed in timber.
-fn construction_type_mult(u: &str, floors: f64) -> f64 {
-    if u != "multifamily" { return 1.0; }
-    let fl = max(1.0, if truthy(floors) { floors } else { 1.0 });
-    if fl <= 3.0 { 0.68 } else if fl <= 7.0 { 0.83 } else { 1.0 }
-}
 /// dev.ts replacementCostPsf: hard cost by use on the cost index and the height ladder, with soft cost and contingency.
 pub fn replacement_cost_psf(rec: &ParcelRecord, e: &Econ) -> f64 {
     let fl = max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 });
     let (mut sum, mut w) = (0.0, 0.0);
-    let mut add = |u: &str, s: f64| { sum += tab(T::HARD_COST_PSF, u) * construction_type_mult(u, fl) * s; w += s; };
+    let mut add = |u: &str, s: f64| { let i = super::appr::BUILT_CLASSES.iter().position(|c| *c == u); sum += tab(T::HARD_COST_PSF, u) * i.map_or(1.0, |i| crate::land::value::construction_type_mult(i, fl) * crate::land::value::height_cost(i, fl)) * s; w += s; };
     if rec.mix.as_ref().is_some_and(|x| !x.0.is_empty()) { lots::each_use(rec, add); } else { add(class_str(rec), 1.0); }
     let base = if w > 0.0 { sum / w } else { 0.0 };
-    let hard = base * e.costIdx.0 * crate::land::value::height_premium(fl);
+    let hard = base * e.costIdx.0;
     round(hard * (1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY))
 }
 /// dev.ts replacementCost: the whole building, to build again from a cleared site (0 on dirt).

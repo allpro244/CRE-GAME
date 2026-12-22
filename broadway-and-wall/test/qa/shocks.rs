@@ -179,7 +179,8 @@ const REPLACE_M:f64=46.0;
 /// deed, and the loan stays on it. The game has no such event; this is one made of the engine's own steps. Gives the claim.
 fn casualty(s:&mut GameState,r:&ParcelRecord,k:&str)->f64 {
     let floors=if r.floors.0>1.0 {r.floors.0} else {1.0};
-    let paid=(r.bldgArea.0*tables::get(tables::HARD_COST_PSF,k).unwrap()*value::construction_type_mult(k,floors)*s.econ.costIdx.0*V::height_premium(floors)).round();
+    let u=["office","retail","multifamily","industrial"].iter().position(|c|*c==k).expect("a built use");
+    let paid=(r.bldgArea.0*tables::get(tables::HARD_COST_PSF,k).unwrap()*V::construction_type_mult(u,floors)*V::height_cost(u,floors)*s.econ.costIdx.0).round();
     let sf=lots::rentable_sf(r);
     let b=tables::get(tables::BUILD_MONTHS,k).unwrap();
     let build=((b[0]+b[1])/2.0).round();

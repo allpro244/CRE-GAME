@@ -2,6 +2,7 @@
 // (large and middle-scale tone from noise), and on carriageways repair patches and
 // sealed cracks; procedural grass and sand. World-space UVs (x, z), metres.
 shader_type spatial;
+global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
 uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -117,7 +118,7 @@ void fragment() {
 		vec2 e = min(f - o, o + sz - f);
 		// Filter the tar seam in metres, including at oblique angles.
 		float edge_m = min(e.x * 9.0, e.y * 5.5);
-		float px = max(0.006, length(fwidth(wp.xz)) * 0.5);
+		float px = max(0.006, length(pixel_share*fwidth(wp.xz)) * 0.5);
 		float inside = smoothstep(-px, px, edge_m);
 		if (h < 0.15) {
 			float seal = (1.0 - smoothstep(0.015, 0.04 + px, abs(edge_m))) * min(1.0, 0.04 / px);
@@ -130,7 +131,7 @@ void fragment() {
 		float pn = texture(patch_tex, wp.xz / 36.0).r;
 		// Integrate the isoline over the local pixel footprint. Once a
 		// repair is subpixel it should leave a faint line, not black dots.
-		float span = max(0.006, 0.5 * fwidth(pn));
+		float span = max(0.006, 0.5 * (pixel_share*fwidth(pn)));
 		float crack = (1.0 - smoothstep(0.0, span + 0.003, abs(pn - 0.5))) * (0.006 / span);
 		crack *= 1.0 - smoothstep(0.07, 0.36, px);
 		crack *= smoothstep(0.4, 0.6, texture(noise, wp.xz / 60.0 + 0.5).r);
@@ -159,7 +160,7 @@ void fragment() {
 		float bay = floor(UV.x / pitch);
 		float x = UV.x - (bay + 0.5) * pitch;
 		float y = UV.y;
-		vec2 px = max(fwidth(UV),vec2(0.005));
+		vec2 px = max(pixel_share*fwidth(UV),vec2(0.005));
 		float grit = texture(tex_diff,wp.xz * 0.91).r;
 		float age = hash(vec2(bay, floor(y/5.0)));
 		col = mix(col,vec3(0.31,0.305,0.30),0.29) * (0.85 + 0.25 * age) * (0.92 + 0.15 * grit);
@@ -187,7 +188,7 @@ void fragment() {
 		// margins share the same local origin across all triangles of the lot.
 		vec2 size = vec2(1.2,0.8);
 		vec2 slab = UV/size;
-		vec2 px = max(fwidth(UV),vec2(0.002));
+		vec2 px = max(pixel_share*fwidth(UV),vec2(0.002));
 		vec2 dist = abs(fract(slab+0.5)-0.5)*size;
 		vec2 joint = (1.0-smoothstep(vec2(0.003),vec2(0.012)+px,dist))*min(vec2(1.0),0.028/px);
 		float x = abs(UV.x);
@@ -210,7 +211,7 @@ void fragment() {
 		vec2 cell = floor(fu);
 		vec2 f = fract(fu);
 		float jd = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 1.5;
-		float footprint_m = max(0.004, length(fwidth(UV)) * 0.5);
+		float footprint_m = max(0.004, length(pixel_share*fwidth(UV)) * 0.5);
 		float joint = (1.0 - smoothstep(0.004, 0.014 + footprint_m, jd)) * min(1.0, 0.014 / footprint_m);
 		// Rain collects fines along panel edges. Keep the broad stain
 		// visible a little longer than the narrow expansion joint.
@@ -256,7 +257,7 @@ void fragment() {
 		float edge_m = UV2.x-abs(UV.x);
 		float grain = texture(noise,wp.xz / 1.6).r;
 		float wear = 0.51 * (n2-0.5) + 0.29 * (n3-0.5) + 0.24 * (grain-0.5);
-		float px = min(0.55,fwidth(UV.x));
+		float px = min(0.55,pixel_share*fwidth(UV.x));
 		float shoulder = 1.0-smoothstep(-0.06-px,0.48+px,edge_m+wear);
 		vec3 verge = mix(vec3(0.32,0.27,0.17),vec3(0.21,0.255,0.11),smoothstep(0.27,0.68,n3));
 		col *= vec3(0.90,0.93,0.98) * (0.93+0.14*n2);
@@ -277,7 +278,7 @@ void fragment() {
 		col = mix(col, col * vec3(1.12, 1.05, 0.78), tired * 0.4);
 		// blades: a speckle of lighter and darker blades and a rough normal, faded out with
 		// distance before it can shimmer
-		float px = length(fwidth(wp.xz));
+		float px = length(pixel_share*fwidth(wp.xz));
 		float near = 1.0 - smoothstep(0.012, 0.06, px);
 		float blade = hash(floor(wp.xz * vec2(55.0, 23.0)));
 		float tuft = texture(noise, wp.xz / 0.35 + 0.13).r;
@@ -343,7 +344,7 @@ void fragment() {
 		vec2 skew = mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*q;
 		float moss = field(skew/1.87+warp);
 		// Only resolve individual stones where they cover a pixel.
-		float footprint = length(fwidth(p));
+		float footprint = length(pixel_share*fwidth(p));
 		float grain = 1.0-smoothstep(0.018,0.077,footprint);
 		float grit = mix(field((p+warp)*2.6+0.51*moss),0.5,smoothstep(0.13,0.52,footprint));
 		float chip = mix(0.5,hash(floor(p*19.0)),grain);
@@ -357,9 +358,9 @@ void fragment() {
 			// The smaller branches die out a short distance from the main split.
 			float split = field(q/8.3+0.14*warp)+0.053*(grit-0.5)-0.52;
 			float hair = field(q.yx/2.83+warp*0.15)-0.46;
-			float px = max(0.004,fwidth(split));
+			float px = max(0.004,pixel_share*fwidth(split));
 			float crack = (1.0-smoothstep(0.001,0.005+px,abs(split)))*min(1.0,0.009/px);
-			float fine = (1.0-smoothstep(0.0,0.012+fwidth(hair),abs(hair)))*(1.0-smoothstep(0.02,0.12,abs(split)));
+			float fine = (1.0-smoothstep(0.0,0.012+(pixel_share*fwidth(hair)),abs(hair)))*(1.0-smoothstep(0.02,0.12,abs(split)));
 			vec3 pavement = mode<2.5 ? vec3(0.155,0.155,0.15) : vec3(0.325,0.30,0.255);
 			pavement *= 0.64+0.38*drift+0.16*grit+0.18*chip+0.13*(moss-0.5);
 			pavement *= 1.0-0.49*crack-0.22*fine;

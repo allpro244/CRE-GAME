@@ -61,11 +61,12 @@ function flushReads() {
 
 if (typeof document !== "undefined") {
   document.addEventListener("message", (ev) => {
-    const m: (Reply & { on?: boolean; batchReads?: boolean; replies?: Reply[] }) | null = godotMessage(ev);
+    const m: (Reply & { on?: boolean; batchReads?: boolean; replies?: Reply[]; back?: string }) | null = godotMessage(ev);
     if (!m) return;
     if (m.t === "eng-ready") {
       on = !!m.on;
       batchReads = !!m.batchReads;
+      back = m.back ?? back;
       readySubs.forEach((f) => f());
     } else if (m.t === "eng-results" && Array.isArray(m.replies)) {
       for (const reply of m.replies) receive(reply);
@@ -76,6 +77,16 @@ if (typeof document !== "undefined") {
 
 // ask Godot whether the native engine is on once this listens (its answer to the page's "ready" may come first)
 if (typeof window !== "undefined") queueMicrotask(() => godotSend({ t: "eng-hello" }));
+
+/** Told of every call that can change the state lane 0 holds, before it goes; what it returns runs once that is
+ *  answered (state/pageBack.ts). */
+let onWrite: ((call: string, name: string) => (failed: boolean) => void) | null = null;
+export const tellWrites = (f: typeof onWrite) => { onWrite = f; };
+const WRITES = /^(state_(?!held|lend)|month_run|iface_)/;
+
+/** The last mark of the page before this one, when that one died: in the shell's answer to this page's "eng-hello". */
+let back: string | null = null;
+export const backFromShell = () => back;
 
 /** A line for the Godot shell's log (printed there always): where a month ran, the page's own Rust. */
 export const engineLog = (m: Record<string, unknown>) => godotSend(m);
@@ -93,8 +104,10 @@ export const nativeEngine = {
     if (!on) return Promise.reject(new Error("no native engine"));
     const id = ++next;
     return new Promise((resolve, reject) => {
-      waiting.set(id, (r) => ("out" in r ? resolve(r.out) : reject(new Error(r.err))));
-      // lane 1: the second engine thread, which plays the month ahead (state/simClient.ts). The keys' order is read by
+      const answered = lane || read || !WRITES.test(call) ? undefined : onWrite?.(call, a);
+      waiting.set(id, (r) => { if ("out" in r) resolve(r.out); else reject(new Error(r.err)); answered?.(!("out" in r) || r.out.startsWith("error")); });
+      // lane 1: the second engine thread, which plays the months ahead (state/simClient.ts); lane 2: the third, which
+      // writes them out. The keys' order is read by
       // Godot: a message starting {"t":"eng","id": goes to the engine thread unparsed, and its lane is read from its
       // head, so "lane" comes before the call's strings (engine-gd lib.rs lane_of)
       if (batchReads && !lane && read && call === "iface_call" && b.length < 16384) {

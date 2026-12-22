@@ -390,6 +390,13 @@ fn catch_in(dm: &super::demand::DemandModel, s: &GameState, foot_tot: f64, bbl: 
     if foot_tot > 0.0 { Some(v / foot_tot) } else { None }
 }
 
+/// A building's assessed value (`was` where it stands) and its expenseLoadPsf for one use
+fn load_read(lp: &value::LandPx, e: &Econ, rec: &ParcelRecord, cond: &str, k: usize, was: Option<f64>) -> (f64, f64) {
+    let a = was.unwrap_or_else(|| lr::assessed_at(lp, rec, e, cond));
+    debug_assert_eq!(a.to_bits(), lr::assessed_at(lp, rec, e, cond).to_bits(), "the assessed value of {} moved in the month", rec.bbl);
+    (a, lr::expense_load_psf(lp, rec, e, cond, COMM[k], Some(a)))
+}
+
 impl<'p> View<'p> {
     fn new(s: &mut GameState, p: &'p P) -> View<'p> { Self::new_with(s, p, None) }
     /// marketView with the month's location context when one is already built (tenantMarket.ts locCtx's memo)
@@ -477,21 +484,16 @@ impl<'p> View<'p> {
     fn count(&self, ri: usize) -> u32 { if self.keep { TOUCHED.with(|t| t.borrow()[ri].get()) } else { 0 } }
     fn load_of(&self, s: &GameState, ri: usize, b: &Bld, k: usize) -> f64 {
         if let Some(v) = b.load[k].get() { return v; }
-        self.load_on(&value::LandPx::new(&s.econ, self.market.as_ref()), s, ri, b, k)
-    }
-    /// load_of on a land market already set up
-    fn load_on(&self, lp: &value::LandPx, s: &GameState, ri: usize, b: &Bld, k: usize) -> f64 {
-        if let Some(v) = b.load[k].get() { return v; }
-        // the assessed value reads the building, its own roll and the month's market, so it stands while the roll does
-        let (n, was) = b.assessed.get();
-        let now = self.count(ri);
-        let a = if n != 0 && n == now { was } else { lr::assessed_at(lp, &b.rec, &s.econ, b.cond) };
-        #[cfg(debug_assertions)]
-        assert_eq!(a.to_bits(), lr::assessed_at(lp, &b.rec, &s.econ, b.cond).to_bits(), "the assessed value of {} moved in the month", b.bbl);
-        b.assessed.set((now, a));
-        let v = lr::expense_load_psf(lp, &b.rec, &s.econ, b.cond, COMM[k], Some(a));
+        let (a, v) = load_read(&value::LandPx::new(&s.econ, self.market.as_ref()), &s.econ, &b.rec, b.cond, k, self.assessed_now(ri, b));
+        b.assessed.set((self.count(ri), a));
         b.load[k].set(Some(v));
         v
+    }
+    /// The building's assessed value where it stands: it reads the building, its own roll and the month's market, so it
+    /// does while the roll does.
+    fn assessed_now(&self, ri: usize, b: &Bld) -> Option<f64> {
+        let (n, was) = b.assessed.get();
+        (n != 0 && n == self.count(ri)).then_some(was)
     }
     fn months_to_let(&self, s: &GameState, k: usize) -> f64 {
         if let Some(v) = self.mtl[k].get() { return v; }
@@ -503,12 +505,26 @@ impl<'p> View<'p> {
         if let Some(v) = self.typ[k].get() { return v; }
         let (mut w, mut v) = (0.0, 0.0);
         for ri in 0..self.rolls.len() { self.bld(s, ri); }
-        let lp = value::LandPx::new(&s.econ, self.market.as_ref());
-        for (ri, b) in self.at.iter().enumerate() {
-            let Some(Some(b)) = b else { continue };
+        let blds = || self.at.iter().enumerate().filter_map(|(ri, b)| b.as_ref()?.as_ref().map(|b| (ri, b))).filter(|(_, b)| b.cap(k) > 0.0);
+        // the loads not read yet first, shared out
+        let unread: Vec<(&ParcelRecord, &str, Option<f64>)> = blds().filter(|(_, b)| b.load[k].get().is_none()).map(|(ri, b)| (&*b.rec, b.cond, self.assessed_now(ri, b))).collect();
+        let read = {
+            let (p, lp, snap) = (self.p, value::LandPx::new(&s.econ, self.market.as_ref()), RefCell::new(self.snap.clone()));
+            lanes::read(s, &lp, &|b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b), unread.len(), 64, |lp, _, i| {
+                let (rec, cond, was) = unread[i];
+                load_read(lp, &s.econ, rec, cond, k, was)
+            })
+        };
+        let mut read = read.into_iter();
+        for (ri, b) in blds() {
+            let load = b.load[k].get().unwrap_or_else(|| {
+                let (a, load) = read.next().unwrap();
+                b.assessed.set((self.count(ri), a));
+                b.load[k].set(Some(load));
+                load
+            });
             let c = b.cap(k);
-            if !(c > 0.0) { continue; }
-            w += c; v += c * self.load_on(&lp, s, ri, b, k);
+            w += c; v += c * load;
         }
         let out = if w > 0.0 { v / w } else { 0.0 };
         self.typ[k].set(Some(out));
@@ -1419,6 +1435,13 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let opts = to_player(s, si, opts);
         if !opts.is_empty() { live.push(Bidder { si, firm, k, opts, at: 0 }); }
     } }
+    // Most firms sign for their first choice, and a lease reads the land under its building: those prices are struck here,
+    // shared out, and kept with the market (value::LandPx).
+    {
+        let (e, mk) = (&s.econ, v.market.as_ref());
+        let firsts: Vec<&ParcelRecord> = live.iter().filter_map(|bd| v.at.get(bd.opts[0].ri)?.as_ref()?.as_ref()).map(|b| &*b.rec).collect();
+        lanes::each_with(firsts.len(), 2, || value::LandPx::new(e, mk), |lp, i| { lp.psf(firsts[i]); });
+    }
     let room_for = |s: &GameState, v: &View, o: &Opt, k: usize| -> f64 {
         match v.at.get(o.ri) { Some(Some(Some(b))) => avail_of(b, roll(s, o.ri), k, m), _ => 0.0 }
     };

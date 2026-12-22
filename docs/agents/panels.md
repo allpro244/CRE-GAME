@@ -1,0 +1,5 @@
+# Panels and clicks
+
+- **The game has one interface**, the one `src/App.tsx` mounts (rail `src/ui/TopBar.tsx`, desks `src/ui/desks.ts`, pages `src/ui/panels/`). An owned deed opens `src/ui/panels/file/`; a building you don't own opens `file/Buy.tsx`; only houses keep `PropertyPage`. The tables reused from the retired new shell live in `src/ui/kit/`. UI rules: `ui-revamp/CLEANUP_PLAN.md`.
+- **The engine is Rust** (`broadway-and-wall/engine-rs/`; native in the desktop app through engine-gd): `RUST_PORT_PLAN.md`. The TypeScript engine (`src/engine/`) is **deleted** (owner, 2026-12-18; `TS_RETIRE_PLAN.md` step 5). The page calls the engine through generated wrappers, `src/iface/gen/<module>` (`tools/rs-iface-gen.mjs`, from the declarations in `src/shared/types/engine/*.d.ts`); its types are `src/shared/engineTypes.ts`. A call no engine answers gives a safe empty value. Saves before version 40 are refused.
+- The panels run in the desktop app's web view and talk to Godot through `src/godot/bridge.ts`.

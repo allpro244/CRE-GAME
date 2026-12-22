@@ -295,6 +295,7 @@ pub fn as_built(rec: &ParcelRecord, b: &crate::land::value::Built) -> ParcelReco
     out.mix = Some(mix);
     out.bldgArea = JsNum(b.bldg_area);
     out.floors = JsNum(b.floors);
+    out.net = Some(JsNum(b.net));
     out.buildSpec = Some(JsNum(b.build_spec));
     // a product's key and its trade draw (the kernel carries the lot's own where the scheme is not a product)
     if let Some(i) = b.product { out.product = Some(crate::land::products::PRODUCTS[i].key.to_string()); }

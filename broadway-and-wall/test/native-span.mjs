@@ -14,7 +14,7 @@ const bundle = buildSync({
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
 });
 const opened = Date.now();
-const { nativeSpan, nativeMonthAhead, nativeTurnAhead, sameMonthAhead, finishNativeMonth, nativeHeld, forgetLaneTown, landed, reviver, nativeStateText, replacer, decodeNativeState, sendState, dropStateText } =
+const { nativeSpan, MonthsAhead, sameMonthAhead, finishNativeMonth, nativeHeld, forgetLaneTown, landed, reviver, nativeStateText, replacer, decodeNativeState, sendState, dropStateText } =
   await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 
 async function scenario({ cap = 3, over = false, seen, split = false, interrupt, fail, fresh } = {}) {
@@ -86,42 +86,45 @@ console.log("Span stops, exports, cuts, invalidation and error recovery passed")
 for (const cancelAt of ["parcels_load", "adjacency_load", "state_hold", "month_run_held", null]) {
   forgetLaneTown(1);
   const calls = [];
-  const preview = await nativeMonthAhead({ month: 0 }, {}, null, async name => {
+  const line = new MonthsAhead({ month: 0 }, {}, null, [], async name => {
+    if (name === "month_drop") return "";
     calls.push(name);
-    if (name === cancelAt) forgetLaneTown(1);
+    if (name === cancelAt) line.drop();
     if (name === "month_table") return "[]";
-    if (name === "month_run_held") return '{"at":null}';
-    if (name === "state_pass") return '{"month":1}';
+    if (name === "month_run_held") return '{"at":null,"cut":true}';
+    if (name === "iface_call") return "\x01null";
     return "";
-  });
-  assert.equal(calls.at(-1), cancelAt ?? "state_pass");
-  assert.equal(preview, cancelAt ? null : '{"month":1}');
+  }, async () => "error", async name => name === "state_held" ? '{"month":1}' : "");
+  const preview = await line.first();
+  await line.ended;
+  if (cancelAt) assert.deepEqual([calls.at(-2), calls.at(-1), preview], [cancelAt, "state_drop", null]);
+  else assert.deepEqual([calls.at(-1), preview.text, preview.cut, calls.filter(c => c === "month_run_held").length], ["state_drop", '{"month":1}', true, 1]);
 }
 
-// The month ahead starts from the state lane 0 holds and leaves its own there, with no whole state on the way. An
-// engine without the calls, or a lane 0 whose state moved on meanwhile, is sent the text as before.
-for (const how of ["passed", "old engine", "moved on"]) {
+// The month ahead starts from the state lane 0 holds and leaves its own there, with no whole state on the way. Where
+// lane 0's state moved on meanwhile, lane 1 is sent the text.
+for (const how of ["passed", "moved on"]) {
   forgetLaneTown(0); forgetLaneTown(1);
-  const sent = [[], []];
-  let slot = null, held = null;
-  const lane = no => async (name, a) => {
+  const sent = [[], [], []];
+  let slot = null, held = null, line = null;
+  const lane = no => async (name, a, b) => {
     sent[no].push(name);
-    if (how === "old engine" && ["state_lend", "state_take", "state_pass"].includes(name)) return `error: no call ${name}`;
     if (name === "state_hold") { if (no === 0) held = JSON.parse(a).month; return ""; }
-    if (name === "state_lend") { slot = a; if (how === "moved on") nativeHeld.set({ month: 9 }); return ""; }
+    if (name === "state_lend") { slot = a; if (how === "moved on" && no === 0) nativeHeld.set({ month: 9 }); return ""; }
     if (name === "state_take") { const ok = slot === a; slot = null; if (ok && no === 0) held = "taken"; return ok ? "" : "error: no such state passed"; }
-    if (name === "state_pass" || name === "state_release") { if (name === "state_pass") slot = a; return '{"month":1}'; }
-    return name === "month_run_held" ? '{"at":null}' : "";
+    if (name === "state_held") { assert.equal(slot, b); return '{"month":1}'; }
+    return name === "month_run_held" ? '{"at":null,"cut":false,"over":true}' : name === "iface_call" ? "\x01null" : "";
   };
   const now = decodeNativeState('{"month":0}'), parcels = {};
   nativeHeld.set(now);
-  const text = await nativeMonthAhead(now, parcels, null, lane(1), lane(0));
+  line = new MonthsAhead(now, parcels, null, [], lane(1), lane(0), lane(2));
+  const { text, key } = await line.first();
+  await line.ended;
   assert.equal(text, '{"month":1}');
-  assert.deepEqual([sent[0], sent[1].filter(c => c.startsWith("state_"))], how === "passed" ? [["state_lend"], ["state_take", "state_pass"]]
-    : how === "moved on" ? [["state_lend"], ["state_hold", "state_pass"]] : [["state_lend"], ["state_hold", "state_pass", "state_release"]]);
-  const next = await finishNativeMonth(text, now, parcels, [], lane(1), 1);
+  assert.deepEqual([sent[0], sent[1].filter(c => c.startsWith("state_"))], [["state_lend"], [how === "passed" ? "state_take" : "state_hold", "state_lend", "state_drop"]]);
+  const next = await finishNativeMonth(text, now, parcels, [], lane(1), 1, key);
   assert.equal(await sendState(next, lane(0)), "");
-  assert.equal(held, how === "old engine" ? 1 : "taken");
+  assert.equal(held, "taken");
   // once taken it is gone: the next hand-over is the text again
   assert.equal(await sendState(next, lane(0)), "");
   assert.equal(held, 1);
@@ -130,6 +133,34 @@ for (const how of ["passed", "old engine", "moved on"]) {
   assert.equal(held, 5);
 }
 nativeHeld.set(null);
+
+// A decision being answered holds lane 0's state. The line waits for the answer, whether the decision came before it
+// asked for the state or while it did: where that changed the state on screen the line is dropped and nothing was sent,
+// where it changed nothing the state is lent. Never the whole text for months nobody will see.
+for (const came of ["before", "meanwhile"]) for (const changed of [true, false]) {
+  if (came === "meanwhile" && !changed) continue;   // (lane 0 was left without it: the text is all there is)
+  forgetLaneTown(0); forgetLaneTown(1);
+  const sent = [[], []], now = decodeNativeState('{"month":0}');
+  let answered, answer = null;
+  const decide = () => { nativeHeld.set(null); answer = new Promise(r => { answered = r; }); };   // (as iface/runtime.ts nativeAnswer does)
+  const lane = no => async name => {
+    sent[no]?.push(name);
+    if (no === 0 && came === "meanwhile") decide();
+    return name === "month_run_held" ? '{"at":null,"cut":false,"over":true}' : name === "iface_call" ? "\x01null" : name === "state_held" ? '{"month":1}' : "";
+  };
+  nativeHeld.set(now);
+  if (came === "before") decide();
+  const line = new MonthsAhead(now, {}, null, [], lane(1), lane(0), lane(2), async () => { await answer; });
+  const states = () => [sent[0], sent[1].filter(c => c.startsWith("state_"))], lent = came === "before" ? [] : ["state_lend"];
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(states(), [lent, []], "it waits");
+  if (changed) line.drop(); else nativeHeld.set(now);
+  answered();
+  await line.ended;
+  assert.deepEqual(states(), changed ? [lent, ["state_drop"]] : [["state_lend"], ["state_take", "state_lend", "state_drop"]]);
+}
+nativeHeld.set(null);
+console.log("The months ahead wait for a decision being answered");
 console.log("The month ahead's state passes between the engine's threads");
 
 // A state whose big fields the engine marked off (state/mod.rs text_with_cuts) is the same state: each field is read from
@@ -230,27 +261,33 @@ assert.ok(rs.state_held() === reencoded, "both transfers must load identically")
   assert.ok(second !== rs);
   const all = months;
   let guess = opened;   // (the engine outlives the page: a page opened later must number its months past the last one's)
-  for (const [how, own, others, onward = 0, seenThen, seenNow] of [
-    // [what happened, months lane 0 plays, months lane 1 plays, how far lane 1 is let go beyond the month ahead, the cards seen then and now]
-    ["ready", all - 1, 1], ["dropped", all, 0], ["taken by another", all, 1],
-    ["the whole turn", 0, all, 3], ["part of a turn", all - 2, 2, 2],
-    ["the whole turn, a card seen since", 0, all, 3, [], ["loi:none"]],
-    ["the whole turn, on cards not seen", all - 1, all, 3, ["loi:none"], []],
+  for (const [how, own, onward, seenThen = [], seenNow = []] of [
+    // [what happened, months lane 0 plays, how far lane 1 is let go, the cards seen then and now]
+    ["ready", all - 1, 1], ["dropped", all, 1], ["taken by another", all, 1],
+    ["the whole turn", 0, 3], ["part of a turn", all - 2, 2],
+    ["the whole turn, a card seen since", 0, 3, [], ["loi:none"]],
+    ["the whole turn, on cards not seen", all - 1, 3, ["loi:none"], []],
   ]) {
     const waiting = new Map(), runs = [0, 0], exports = [0, 0];
+    let line = null;
     const lane = (E, no) => async (name, a, b, n, read) => {
+      if (name === "month_drop") return "";
+      if (name === "month_run_held" && no === 1) {
+        const { guess: at } = JSON.parse(a);
+        assert.ok(at > guess, "months ahead are numbered upwards from the clock");
+        guess = at;
+        if (runs[1] >= onward) { E.state_release(); return new Promise(() => {}); }   // (still under way when the click comes)
+      }
       if (name === "month_run_held") runs[no]++;
-      if (name === "month_run_held" && no === 1) { const { guess: at } = JSON.parse(a); assert.ok(at > guess, "months ahead are numbered upwards from the clock"); guess = at; }
       if (name === "state_held") exports[no]++;
       if (name === "state_lend" && no === 0) return "error: no call state_lend";
-      if (name === "state_lend") { assert.equal(b, "on"); waiting.set("on", [a, E.state_held()]); return ""; }
-      if (name === "state_pass") { waiting.clear(); waiting.set("first", [a, E.state_release()]); return waiting.get("first")[1]; }
+      if (name === "state_lend") { if (b) { assert.equal(b[0], "+"); waiting.delete(b.slice(1)); } else waiting.clear(); waiting.set(a, E.state_held()); return ""; }
       if (name === "state_drop") { E.state_release(); return ""; }
-      if (name === "state_copy" || name === "state_take") {
-        const [where, found] = [...waiting].find(([, x]) => x[0] === a) ?? [];
+      if (name === "state_take") {
+        const found = waiting.get(a);
         if (!found || how === "taken by another") return "error: no such state passed";
-        if (name === "state_take") waiting.delete(where);
-        return E.state_hold(found[1]);
+        waiting.delete(a);
+        return E.state_hold(found);
       }
       return name === "iface_call" ? E.iface_call(a, b, read) : E[name](a, n);
     };
@@ -258,15 +295,18 @@ assert.ok(rs.state_held() === reencoded, "both transfers must load identically")
     nativeHeld.set(null);
     const from = decode(start), table = JSON.parse(p), adjacency = JSON.parse(adj);
     assert.ok(sameMonthAhead(from));
-    const first = how === "dropped" ? null : await nativeMonthAhead(from, table, adjacency, lane(second, 1), lane(rs, 0), seenThen);
-    let further = null;
-    if (onward) await nativeTurnAhead(first, 3, lane(second, 1), r => { further = r; }, () => (further?.months ?? 1) < onward);
-    assert.equal(further?.months ?? 1, onward ? Math.min(onward, all) : 1);
-    const turn = await nativeSpan(from, table, Object.keys(table), adjacency, 3, seenNow, lane(rs, 0), undefined, first && { text: first, further });
+    line = new MonthsAhead(from, table, adjacency, seenThen, lane(second, 1), lane(rs, 0), async (name, a, b) => name === "state_held" ? waiting.get(b) : "");
+    await line.first();
+    while ((line.landed().further?.months ?? 1) < Math.min(onward, all)) await new Promise(r => setTimeout(r, 1));
+    await new Promise(r => setTimeout(r, 5));
+    const ahead = how === "dropped" ? null : line.landed();
+    line.drop();
+    assert.equal(ahead?.further?.months ?? 1, onward > 1 ? Math.min(onward, all) : 1);
+    const turn = await nativeSpan(from, table, Object.keys(table), adjacency, 3, seenNow, lane(rs, 0), undefined, ahead);
     assert.deepEqual([turn.months, turn.key], [all, expectedStop?.key]);
     assert.ok(rs.state_held() === text, `${how}: the same bytes`);
     assert.deepEqual(turn.s, decode(text));
-    assert.deepEqual(runs, [own, others], how);
+    assert.deepEqual(runs, [own, Math.min(onward, all)], how);
   }
   console.log("A turn that starts from the months ahead ends on the same bytes");
 }

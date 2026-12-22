@@ -12,9 +12,9 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { actionsSettled } from "@/state/nativeActions";
-import { dropGuesses, finishNativeMonth, forgetLaneTown, nativeMonth, nativeMonthAhead, nativeSpan, nativeTurnAhead, sameMonthAhead, type EngineCall, type Reached } from "@/state/nativeMonth";
+import { finishNativeMonth, forgetLaneTown, MonthsAhead, nativeHeld, nativeMonth, nativeSpan, sameMonthAhead, type EngineCall } from "@/state/nativeMonth";
 import { engineLog, nativeEngine } from "@/godot/engineClient";
-import { ifaceAdopt } from "@/iface/runtime";
+import { dropStateText, ifaceAdopt } from "@/iface/runtime";
 
 type Adj = Record<string, string[]> | null;
 type Span = { s: GameState; months: number; reason: string | null; key?: string; critical?: boolean };
@@ -31,41 +31,40 @@ function flagOff(name: string): boolean {
 }
 const lane0: EngineCall = (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read);
 const lane1: EngineCall = (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read, 1);
+const lane2: EngineCall = (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read, 2);
 function needEngine(): void {
   if (!nativeEngine.ready()) throw new Error("no engine: the month runs in the desktop app's native engine");
 }
 
 /**
- * The month after the page's settled state, played on the native engine's second thread while the player reads
- * (state/store.ts calls this a moment after `game` stops changing). Nothing without a native engine.
+ * The months after the page's settled state, played on the native engine's second thread while the player reads
+ * (state/store.ts calls primeAhead a moment after `game` stops changing). Nothing without a native engine.
  */
-let nativeNext: { from: GameState; parcels: ParcelTable; p: Promise<string | null>; text?: string | null; further?: Reached } | null = null;
-/** The turn ahead under way on lane 1, settled once it has let go of the lane. */
-let turning: Promise<void> = Promise.resolve();
-/** [K] How long the player reads on, the month ahead landed, before the engine goes further, ms: a second Month click comes sooner. */
-const READING_MS = 700;
-/** [K] A Year click's months. */
-const TURN = 12;
-export function dropNativeGuess() {
-  if (!nativeNext) return;
-  nativeNext = null;
+let ahead: MonthsAhead | null = null;
+/** A Month click is waiting for the month ahead, or landing it: the store's change to that month is not one that drops it. */
+let landing = false;
+/** What the last line of months was asked with, and when it lets go of lane 1. */
+let last: { seen: readonly string[]; ended: Promise<void> } | null = null;
+/** What is played ahead is dropped, unless it is played from this very state. */
+export function dropNativeGuess(but?: GameState | null, parcels?: ParcelTable | null) {
+  if (!ahead || landing || (ahead.on === but && ahead.parcels === parcels)) return;
+  ahead.drop();
+  ahead = null;
   forgetLaneTown(1);
-  dropGuesses(lane1);
 }
-/** `seen`: the cards already shown, which do not stop a turn. `turn`: whether a Year click may follow (Play is off). */
-export function primeAhead(s: GameState, parcels: ParcelTable, _bbls: string[], adjacency: Adj, seen: readonly string[], turn: boolean) {
+/** `seen`: the cards already shown, which do not stop a turn. */
+export function primeAhead(from: GameState, parcels: ParcelTable, adjacency: Adj, seen: readonly string[]) {
   if (!nativeEngine.ready()) return;
-  if (nativeNext && nativeNext.from === s && nativeNext.parcels === parcels) return;
+  if (ahead?.on === from && ahead.parcels === parcels) {
+    if (nativeHeld.get() === from) dropStateText();
+    if (!ahead.over()) return;
+    ahead.drop();   // (its last month is the one on screen, with the lots it cut)
+    ahead = null;
+  }
   dropNativeGuess();
-  if (s.gameOver || flagOff("simahead")) return;
-  const on = () => nativeNext === next;
-  const next: NonNullable<typeof nativeNext> = { from: s, parcels, p: turning.then(() => (on() ? nativeMonthAhead(s, parcels, adjacency, lane1, lane0, seen, actionsSettled) : null)).catch(() => null) };
-  nativeNext = next;
-  void next.p.then((text) => {
-    next.text = text;
-    if (!text || !turn || !sameMonthAhead(s)) return;
-    setTimeout(() => { if (on()) turning = nativeTurnAhead(text, TURN, lane1, (r) => { next.further = r; }, on).catch(() => forgetLaneTown(1)); }, READING_MS);
-  });
+  if (from.gameOver || flagOff("simahead")) return;
+  ahead = new MonthsAhead(from, parcels, adjacency, seen, lane1, lane0, lane2, actionsSettled, last?.ended);
+  last = { seen, ended: ahead.ended };
 }
 
 /** Runs a month on lane 0 with the lane to itself (state/nativeReads.ts holdReadsForMonth). */
@@ -85,15 +84,27 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
   needEngine();
   const t0 = performance.now();
   // the month ahead, if it was played from this very state; anything else it was is dropped
-  const next = nativeNext && nativeNext.from === s && nativeNext.parcels === parcels ? nativeNext : null, guess = next?.p;
-  if (next) nativeNext = null; else dropNativeGuess();
-  // it has landed, so what lane 1 plays now is the turn after it
-  if (next?.text) dropGuesses(lane1);
-  const text = guess ? await guess : null;
-  if (guess && text === null) forgetLaneTown(1);
-  let r: GameState;
-  if (text !== null) { r = await finishNativeMonth(text, s, parcels, bbls, lane1, 1); adoptInPage(r, text); where = "native-ahead"; }
-  else { r = await hold(() => nativeMonth(s, parcels, bbls, adjacency, lane0, adoptInPage)); where = "native"; }
+  const line = ahead && ahead.on === s && ahead.parcels === parcels ? ahead : null;
+  if (!line) dropNativeGuess();
+  landing = !!line;
+  let r: GameState | null = null, text: string | null = null;
+  try {
+    const first = line && await line.first();
+    // (an engine that stops as the page takes the lots this month cut: it is played again below)
+    if (first) r = await finishNativeMonth(first.text, s, parcels, bbls, lane1, 1, first.key).catch(() => null);
+    if (line && first && r) {
+      text = first.text;
+      line.next(r);
+      adoptInPage(r, text);
+      where = "native-ahead";
+    } else {
+      if (line) { landing = false; dropNativeGuess(); }
+      r = await hold(() => nativeMonth(s, parcels, bbls, adjacency, lane0, adoptInPage));
+      where = "native";
+      // lane 0 holds the state that lands, so the month after it starts now: in a run of clicks the next comes at once
+      if (last) primeAhead(r, parcels, adjacency, last.seen);
+    }
+  } finally { landing = false; }
   engineLog({ t: "eng-month", where: "native", ahead: text !== null, month: r.month, ms: Math.round(performance.now() - t0) });
   return r;
 }
@@ -102,9 +113,9 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
 export async function spanOffThread(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj, cap: number, seen?: string[]): Promise<Span> {
   needEngine();
   // it starts from the furthest month played ahead, where the month ahead has landed
-  const next = nativeNext && nativeNext.from === s && nativeNext.parcels === parcels && sameMonthAhead(s) ? nativeNext : null;
-  const guess = next?.text ? { text: next.text, further: next.further } : null;
-  if (guess) { nativeNext = null; dropGuesses(lane1); } else dropNativeGuess();
+  const line = ahead && ahead.on === s && ahead.parcels === parcels && sameMonthAhead(s) ? ahead : null, first = line?.landed();
+  const guess = first && !first.cut ? first : null;
+  if (guess) { line!.drop(); ahead = null; } else dropNativeGuess();
   const t0 = performance.now();
   // Bridge waits include queueing and Godot polling. Keep them distinct from CPU time.
   let runWait = 0, stopWait = 0, stateWait = 0, stateChars = 0;

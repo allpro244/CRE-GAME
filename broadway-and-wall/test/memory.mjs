@@ -17,26 +17,31 @@ let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const near = (a, b) => Math.abs(a - b) < 1e-12;
 
+process.env.BW_SIZE = "town";
+const c = loadCity(0, E.normalizeParcels), P = c.parcels;
+/** A new town at `month`, with nothing on the street's tape of contracts. */
+const blank = (month) => { const s = E.newGame(7919, P); s.month = month; delete s.psaTape; delete s.buyerRecord; return s; };
+
 // ------------------------------------------------------------- the rule
 {
-  const s = { month: 100 };
+  const s = blank(100);
   check(E.pFail(s, "player") === 0 && E.closeOdds(s) === 1, "an empty tape: nobody fails, and you read as the street");
   for (let i = 0; i < 8; i++) E.notePsa(s, `firm:f${i}`, i < 2);        // the street: 2 of 8 failed
-  const r = E.psaFailRate(s).rate;
+  const r = E.psaFailRate(s);
   check(near(r, 0.25), `the street's fail rate is its tape's (${r})`);
   check(near(E.pFail(s, "player"), 0.25) && near(E.closeOdds(s), 1), "a buyer with no record reads as the street");
   E.notePsa(s, "player", true);
-  const r2 = E.psaFailRate(s).rate;   // 3 of 9
+  const r2 = E.psaFailRate(s);   // 3 of 9
   check(near(E.pFail(s, "player"), (1 + 2 * r2) / 3), "one failure: (1 + 2 r̄) / 3");
   check(E.closeOdds(s) < 1, `a failure costs you the street's trust (${E.closeOdds(s).toFixed(3)})`);
   for (let i = 0; i < 6; i++) E.notePsa(s, "player", false);
-  check(E.pFail(s, "player") < (1 + 2 * E.psaFailRate(s).rate) / 3, "closings earn it back");
+  check(E.pFail(s, "player") < (1 + 2 * E.psaFailRate(s)) / 3, "closings earn it back");
   // the window: contracts older than sixty months fall off the tape
-  const old = { month: 0 };
+  const old = blank(0);
   E.notePsa(old, "player", true);
   old.month = E.PSA_TAPE_M + 1;
   E.notePsa(old, "firm:x", false);
-  check(old.psaTape.length === 1 && E.psaFailRate(old).n === 1, "the tape keeps sixty months");
+  check(old.psaTape.length === 1 && E.psaFailRate(old) === 0, "the tape keeps sixty months");
 }
 
 // ------------------------------------------------------------- ranking only
@@ -57,9 +62,6 @@ const near = (a, b) => Math.abs(a - b) < 1e-12;
 
 // ------------------------------------------------------------- in the game
 {
-  process.env.BW_SIZE = "town";
-  const c = loadCity(0, E.normalizeParcels);
-  const P = c.parcels;
   const g = E.firstListings(E.newGame(7919, P), P, c.bbls);
   g.cash = 1e9;
   const li = g.listings.find((l) => !l.halfBuilt && l.expiresM - 1 > g.month + 1);

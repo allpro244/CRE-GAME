@@ -469,6 +469,18 @@ and posting of it. Eleven Great City months (1 to 4, 61 to 64, 120 to 122) are b
 
 The price is memory: one state waits in the engine from the end of the month ahead until it is used or replaced.
 
+**Buying quickly.** While the first thread answers a purchase it has no state to lend, so the page wrote the whole state
+out for months the purchase was about to throw away. The months ahead now wait for the answer (`actionsSettled`,
+`src/state/nativeActions.ts`). 25 purchases at the Great City, 0.2 to 0.7 s apart, real page and engine in the cloud, two
+runs of each, the same game to the byte at the end:
+
+| | Before | After |
+|---|---|---|
+| Whole states sent as text | 13 and 10 | 0 |
+| A purchase, mean | 1,381 and 1,215 ms | 605 and 567 ms |
+| A purchase, slowest | 2,539 and 2,383 ms | 782 and 786 ms |
+| The page's process at its highest | 1,038 and 990 MB | 608 and 670 MB |
+
 ## 18. Round 7 (2026-12-22): work done twice inside a month
 
 A profile of round 6 at year 5 still had half the month on one core, most of it the same answer worked out again.
@@ -520,7 +532,7 @@ read either way is the same object, copies, saves and texts included (`test/nati
 
 The engine's second thread played one month ahead and stopped. A Year or Skip click threw that month away and played all of
 its own. Now, 0.7 s after the month ahead has landed, the second thread plays on as a Year click would, to the month
-that stops the clock or the twelfth (`src/state/nativeMonth.ts` `nativeTurnAhead`). The month it stops on is sent to the page as text, as the
+that stops the clock or the twelfth (section 21 has how it is done now). The month it stops on is sent to the page as text, as the
 month ahead is. A click before then takes the furthest month reached: that state goes to the first thread inside the
 engine, which plays the rest.
 
@@ -544,3 +556,103 @@ The engine holds one state more while it plays on (its peak 446 MB before, 589 M
 
 A turn that starts so ends on the same bytes, stops and stop reason as one that plays every month (`test/native-span.mjs`,
 on the real engine: the whole turn, part of one, cards seen since, a rule that moved).
+
+## 21. No month ahead is played twice (2026-12-22)
+
+The second thread stopped at every month: it waited for the month's text to reach the page and for the page's next question.
+A Month click threw away all it had played beyond the month that landed. A run of clicks went at the engine's pace with that
+wait on top, and each click while the player read cost up to twelve months of work again.
+
+Now it plays a line of months, one after the other, and waits for nothing (`src/state/nativeMonth.ts` `MonthsAhead`):
+
+- **Each month's state waits in the engine** (`month/mod.rs` `PASSED`) until it is on screen, up to a Year click's twelve.
+  A Month click moves the line on by one, and the thread plays one month more at the far end. One waiting Great City state
+  takes 27 MB, less than its text. They may take a quarter of the PC's free memory, and there are never fewer than three. The
+  engine's peak goes from 589 to 907 MB.
+- **A third thread writes the texts** the page needs: of the next two months, and once all is quiet of the month a Year
+  click would end on. It reads the waiting state while the second thread plays on.
+- **A Year click right after a Month click** finds its months played too: every month is asked whether it stops a turn from
+  each of the months before it.
+- **Anything else drops the line** as before: a decision, a load, another town. It ends with a month that cuts lots.
+
+| Great City, one month, click to done (real page and engine, 4-core cloud host, relative only) | before | after |
+|---|---|---|
+| 13 clicks, each as soon as the last has landed | 2.8 s | 0.91 s |
+| 0.7 s between them | 2.6 s | 0.46 s |
+| 2.5 s between them | 0.42 s | 0.08 s |
+
+What a run of clicks waits for now is the 33 MB text on its way to the page, and after a dozen clicks the engine again.
+
+The states and the lots are those one thread plays, whatever the order of clicks, turns, decisions, loads and failures:
+`test/months-ahead.mjs` (thousands of clicks on an engine of a few lines, whose threads answer late and fail) and
+`test/month-chain.mjs` (two real engines, byte for byte).
+
+## 22. A land price in about half the time (2026-12-22)
+
+Since height costs what it really costs, a lot's price tries some forty heights and products, and pricing land had become
+over a quarter of the month. Each try worked out everything again: the street's rent and running costs, the vacancy to
+come, how fast space lets, the cap rate, the lender's rate. On one lot in one month those are the same at any height.
+
+- **Each is worked out once a lot** (`engine-rs/src/land/lot.rs` `LotReads`), when the first try asks, by the function that
+  always did, and kept for the rest. A product that draws its own trade to the lot reads its place through a second one.
+- **The height curves** (cost, rent, the core's share) are read off a table of whole floors.
+- **A power whose answer cannot win is not taken**: an option held below its trigger is worth no more than the same sum with
+  the power rounded down, and the queue of rival sites only ever takes from a price.
+
+| Great City, cloud host, relative only | before | after |
+|---|---|---|
+| one land price, month 60 | 95 µs | 47 µs |
+| instructions to price the same 1,260 lots | 691 million | 316 million |
+| instructions, a whole month at year 5 | 12.8 billion | 10.3 billion |
+
+Every price, every scheme and 26 Great City months (from months 0, 60 and 119, on one core and four) are the same to the
+last bit.
+
+## 23. The part one core plays alone, about half as long (2026-12-22)
+
+A month's steps run in a fixed order. With many cores the shared batches shrink and what one core does alone is most of the
+wait. At the Great City that was 36% of a month's work, spread thin. Each part now reads on all cores what only reads, then
+draws, writes and adds up in the old order:
+
+| on one core alone, share of the month | before | after |
+|---|---|---|
+| the firms' turn (`tick_rivals`) | 5.9% | 3.2% |
+| the city's growth, with the firms' reviews of sites | 5.6% | 1.1% |
+| the household register | 5.1% | 3.4% |
+| the tape's review | 4.9% | 2.9% |
+| the street's month and its rolls | 5.7% | 3.7% |
+| the firms' economy | 2.0% | 0.7% |
+| January's assessments and the town's stock | 2.3% | 0.1% |
+
+(Each measured alone against the old month.) Work done twice is gone too: every negotiation walked for every lot a firm
+looks at, whole maps built to look one name up, records and loans copied to read one number, the town's list of lots copied
+seven times a month.
+
+| Great City at year 5, cloud host, relative only | before sections 22 and 23 | after |
+|---|---|---|
+| a month on 4 cores (best of three runs of four months) | 1.36 s | 1.03 s |
+| a month on 1 core | 2.35 s | 1.88 s |
+| instructions a month | 12.8 billion | 9.7 billion |
+| of it on one core alone | 36% | 25% |
+
+The same game: 26 Great City months from months 0, 60 and 119 on one core and four, a new Great City, and the end states
+of three 20 year games in which a player buys, builds, borrows and leases, are byte for byte what they were. The saved games
+and the Great City months also ran with every debug check on.
+
+## 24. The Windows engine: its memory and its instructions (2026-12-22)
+
+A month asks for about four million small pieces of memory and gives them back, on every core at once. Rust takes them from
+Windows' process heap, which is made for all programs, not for this. The engine library now brings its own allocator
+(`engine-gd/src/lib.rs` `HEAP`, mimalloc), for its own Rust only: Godot, the web view and the driver keep theirs. It is also
+built for the processors Godot itself needs (SSE4.2, 2009 and later; `engine-gd/.cargo/config.toml`), where rounding a number
+is one instruction and no longer a call: a month rounds 4 million times. Nothing in either joins or reorders arithmetic.
+
+The released library against this one, in Windows Godot 4.8 under Wine (4 cores, busy host, relative only), Great City months
+61 to 64, three runs each, turn about:
+
+| | released | this |
+|---|---|---|
+| a month, mean of 12 | 3.84 s | 3.27 s |
+| most memory held by the process | 976 MB | 966 MB |
+
+The states at the end of the four months are the same bytes from both, and the same as Linux's.

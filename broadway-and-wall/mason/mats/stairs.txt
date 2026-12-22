@@ -1,0 +1,58 @@
+# stairs: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Green 4f6d38 0.95 0 leaf
+Leaf 5f7d40 0.95 0 leaf
+Leaf2 557038 0.95 0 leaf
+Bark 7c6046 0.9 0
+Glow f0cb86 0.5 0 lamp
+Frame a39a8e 0.5 0.1
+Stone 967465 0.7 0 block
+Trim b59d8d 0.7 0
+Plinth 66514a 0.5 0
+Metal 4d4a4b 0.45 0.3
+Pave a3968a 0.9 0
+Roof 5d6a70 0.75 0.1 gravel
+Awning 6e3d39 0.85 0
+Sign 3f4548 0.6 0
+Grid 6d5a53 0.8 0
+GridTop 554d4a 0.8 0
+Glass wall harbor 343b44
+Lobby wall exchange 3a3a3a
+finish
+Green 4f6d38 0.95 0 leaf
+Leaf 5f7d40 0.95 0 leaf
+Leaf2 557038 0.95 0 leaf
+Bark 7c6046 0.9 0
+Glow f0cb86 0.5 0 lamp
+Frame 9fa9a2 0.5 0.1
+Stone 858b8a 0.7 0 block
+Trim a6aca9 0.7 0
+Plinth 666e6e 0.5 0
+Metal 4c6b5e 0.5 0.2
+Pave 92948f 0.9 0
+Roof 5f8073 0.75 0.1 gravel
+Awning 3f665a 0.85 0
+Sign 3c4a46 0.6 0
+Grid 626868 0.8 0
+GridTop 4f5e5b 0.8 0
+Glass wall harbor 343b44
+Lobby wall exchange 3a3a3a
+finish
+Green 4f6d38 0.95 0 leaf
+Leaf 5f7d40 0.95 0 leaf
+Leaf2 557038 0.95 0 leaf
+Bark 7c6046 0.9 0
+Glow f0cb86 0.5 0 lamp
+Frame ab9c83 0.5 0.1
+Stone a98f72 0.8 0 block
+Trim bfab8f 0.8 0
+Plinth 84705a 0.6 0
+Metal 7d4c33 0.45 0.3
+Pave a99d8a 0.9 0
+Roof 91583a 0.5 0.1 gravel
+Awning 3f5a63 0.85 0
+Sign 4a3a30 0.6 0
+Grid 786959 0.8 0
+GridTop 6b5446 0.8 0
+Glass wall harbor 343b44
+Lobby wall exchange 3a3a3a

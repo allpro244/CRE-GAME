@@ -1,11 +1,11 @@
-// THE OPENING DEBT BOOK IS DERIVED (step 8 8.22, design D22): each private
+// THE OPENING DEBT BOOK IS DERIVED: each private
 // deed's note comes from its holder's leverage target and its basis month
-// (streetLoans.ts openingNote), with no coin or hash. Prints the opening LTV
+// (month/streetloans.rs opening_note), with no coin or hash. Prints the opening LTV
 // by holder kind and the clear share, and checks the book is consistent:
 // no note over its holder's target, none on a lender's book, some deeds
 // amortised clear, and the year-one defaults are counted.
 //
-//   pnpm engine && node test/opening-notes.mjs [months]
+//   node test/opening-notes.mjs [months]
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +24,7 @@ g = E.advanceMonth(g, P, loaded.bbls);
 const L = g.streetLoans ?? {};
 const by = {};
 let over = 0, onLender = 0, deeds = 0, clear = 0, debt = 0, value = 0;
-for (const bbl of loaded.bbls) {
+E.reading(g, () => { for (const bbl of loaded.bbls) {
   const h = E.holderOf(g, P, bbl);
   if (!h) continue;
   const rec = E.resolveRec(P, g, bbl);
@@ -38,7 +38,7 @@ for (const bbl of loaded.bbls) {
   k.debt += x.balance; debt += x.balance;
   if (h.kind === "lender") onLender++;
   if (x.balance > E.holderMind(g, h).ltvTarget * x.value * 1.001 + 1) over++;
-}
+} });
 console.log("\nOPENING BOOK BY HOLDER KIND\n");
 for (const [kind, k] of Object.entries(by)) console.log(`  ${kind.padEnd(12)} deeds ${String(k.n).padStart(5)}  clear ${(100 * k.clear / k.n).toFixed(0).padStart(3)}%  LTV ${(100 * k.debt / Math.max(1, k.value)).toFixed(1)}%`);
 console.log(`  all          deeds ${deeds}  clear ${(100 * clear / Math.max(1, deeds)).toFixed(0)}%  LTV ${(100 * debt / Math.max(1, value)).toFixed(1)}%\n`);

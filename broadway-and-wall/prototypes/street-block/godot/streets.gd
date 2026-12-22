@@ -1337,13 +1337,18 @@ func _clear_around(p: Vector2, r: float) -> void:
 	for kind in SMALL:
 		if not xf.has(kind):
 			continue
-		for cell in xf[kind]:
-			var keep := []
-			for it in xf[kind][cell]:
-				var o: Vector3 = it[0].origin
-				if Vector2(o.x, -o.z).distance_to(p) >= r:
-					keep.append(it)
-			xf[kind][cell] = keep
+		# (only the cells it reaches: going through the town's took 19 ms a station, 11 s in all, on a 15,000 lot island)
+		for cx in range(floori((p.x - r) / CELL), floori((p.x + r) / CELL) + 1):
+			for cz in range(floori((-p.y - r) / CELL), floori((-p.y + r) / CELL) + 1):
+				var cell := Vector2i(cx, cz)
+				if not xf[kind].has(cell):
+					continue
+				var keep := []
+				for it in xf[kind][cell]:
+					var o: Vector3 = it[0].origin
+					if Vector2(o.x, -o.z).distance_to(p) >= r:
+						keep.append(it)
+				xf[kind][cell] = keep
 
 
 # The lot at a point (bbl or ""), by 40 m cell, and each lot's floors.
@@ -1395,24 +1400,26 @@ func near_door(p: Vector2, r := 2.0) -> bool:
 	if not _doors_built:
 		_doors_built = true
 		for pt in W.approach_points:
-			var key := Vector2i(floori(pt.x/10.0),floori(pt.y/10.0))
-			if not _doors.has(key): _doors[key]=[]
-			_doors[key].append(pt)
+			_file_door(pt)
 		for kind in ["steps", "canopy"]:
 			for cell in W.prop_xf.get(kind, {}):
 				for x in W.prop_xf[kind][cell]:
-					var d := Vector2(x.origin.x, -x.origin.z)
-					var k := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
-					if not _doors.has(k):
-						_doors[k] = []
-					_doors[k].append(d)
-	var k0 := Vector2i(floori(p.x / 10.0), floori(p.y / 10.0))
+					_file_door(Vector2(x.origin.x, -x.origin.z))
+	for d in _doors.get(Vector2i(floori(p.x / 10.0), floori(p.y / 10.0)), []):
+		if p.distance_to(d) < r:
+			return true
+	return false
+
+
+# a door stands in its own 10 m cell and the eight round it, so near_door asks one (r at most 10)
+func _file_door(d: Vector2) -> void:
+	var k0 := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
 	for dx in [-1, 0, 1]:
 		for dy in [-1, 0, 1]:
-			for d in _doors.get(k0 + Vector2i(dx, dy), []):
-				if p.distance_to(d) < r:
-					return true
-	return false
+			var k := k0 + Vector2i(dx, dy)
+			if not _doors.has(k):
+				_doors[k] = []
+			_doors[k].append(d)
 
 
 func _put(kind: String, at: Vector3, yaw: float, col := Color.WHITE, s := 1.0) -> void:
@@ -1543,7 +1550,9 @@ func _built_at(p: Vector2) -> float:
 		W._bidx_build()
 	for it in W.bidx.get(Vector2i(floori(p.x / 30.0), floori(p.y / 30.0)), []):
 		if it[1] < 1.0 and (it[4] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, it[0]):
-			return float(it[2])
+			var m: Dictionary = W.mason.of.get(it[3], {})
+			if m.is_empty(): return float(it[2])
+			if Geometry2D.is_point_in_polygon(p, m.quad): return float(m.h)
 	return 0.0
 
 
@@ -2050,7 +2059,7 @@ func _faces() -> void:
 			if L > 12.0 and hsh(a.x, a.y, 24) < 0.5:
 				var sp_at := a + t * (L * 0.4)
 				var lot := _lot_at(sp_at - nrm * 1.0)
-				if lot != "" and int(_lot_floors.get(lot, 0)) >= 5:
+				if lot != "" and int(_lot_floors.get(lot, 0)) >= 5 and not W.mason.of.has(lot):
 					var q := sp_at + nrm * 0.02
 					_put("standpipe", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
 			# subway stairs on the avenues, now and then, besides the stations'
@@ -2848,6 +2857,8 @@ var _dress_due: Dictionary = {}  # bbl -> true: its finish changed, its yard is 
 
 func _lot_footprints(bbl: String) -> Array:
 	var d: Dictionary = W.dyn.get(bbl, {})
+	var m: Dictionary = W.mason.stands(bbl)
+	if not m.is_empty() and not W._open_site(d): return [m.quad] + m.yards
 	if not d.is_empty():
 		if W._open_site(d) or float(d.get("h", 0.0)) <= 0.0:
 			return []
@@ -2922,7 +2933,7 @@ func _beds(bbl: String, parts: Array, front: Array, feet: Array, items: Array) -
 
 func _sig(bbl: String) -> String:
 	var d: Dictionary = W.dyn.get(bbl, {})
-	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors")])]
+	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors"),W.mason.stands(bbl).get("quad")])]
 
 
 func dress_lot(bbl: String) -> void:
@@ -3924,7 +3935,7 @@ func _yard_items(bbl: String) -> Array:
 		var x := lo.x + 1.75
 		while x < hi.x:
 			var p := Vector2(x, y)
-			if not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
+			if Geometry2D.is_point_in_polygon(p, lot) and not near_door(p,3.2) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
 				open.append(p)
 			x += 3.5
 		y += 3.5

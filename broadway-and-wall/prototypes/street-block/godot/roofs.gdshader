@@ -14,6 +14,7 @@
 // Patterns are in world metres, so they line up across one building's volumes, and fade to their
 // average with distance so the overview does not crawl.
 shader_type spatial;
+global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 #include "res://snow.gdshaderinc"
 render_mode cull_back;
 
@@ -67,7 +68,7 @@ void fragment() {
 	vec2 p = deck_m;
 	int kind = int(round(COLOR.a * 255.0));
 	vec3 tone = COLOR.rgb;
-	vec2 pixel = max(fwidth(p),vec2(0.0001));
+	vec2 pixel = max(pixel_share*fwidth(p),vec2(0.0001));
 	float fw = max(pixel.x,pixel.y);
 	// Stop resolving individual 35 mm stones before they jump between pixels.
 	float grain = 1.0-smoothstep(0.012,0.048,fw);

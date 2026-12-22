@@ -1,5 +1,6 @@
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { styleOf, secondaryFacade, facadeAllowed } from "./facades";
+import { readWhole, wallAfter, wholeOf, withoutWhole, writeWhole } from "./masonDesign";
 
 // THE HEIGHTS A TOP IS OFFERED AT (owner, 2026-12-08: "a lot of these don't
 // work really any time"). They used to be gable and hip to 4 floors, mansard to
@@ -115,11 +116,24 @@ function fitTop(d: BuildingDesign, family?: string) {
 // This pass touches only unpriced finishes. Preserve object identity when
 // nothing changed because the studio persists refitted designs by reference.
 export function fitFinishes(input: BuildingDesign, use: string, floors: number, product: boolean): BuildingDesign {
+  const whole = readWhole(input);
+  // a landmark stands in place of a whole design. A form or steps of the player's own do too, on the wall it left, and
+  // its rooftop stays with them.
+  if (whole && input.signature) return fitFinishes(withoutWhole(input), use, floors, product);
+  if (whole?.key && input.form) {
+    const d = { ...withoutWhole(input), facade: wallAfter(whole.key) };
+    return fitFinishes(whole.roof ? writeWhole(d, { ...whole, key: "" }) : d, use, floors, product);
+  }
+  if (whole?.key) {
+    // (one made for other uses goes, as a wall does; its rooftop stays)
+    if (wholeOf(whole.key)!.uses.includes(use)) return input;
+    return whole.roof ? writeWhole(withoutWhole(input), { ...whole, key: "" }) : withoutWhole(input);
+  }
   const d = { ...input };
   const style = styleOf(d.facade);
   if (!facadeAllowed(d.facade, use) || (style && floors > style.maxFloors)) {
     delete d.facade;
-    delete d.kit;
+    if (!whole) delete d.kit;
     delete d.kitColour;
     delete d.ground;
     delete d.top;
@@ -134,6 +148,10 @@ export function fitFinishes(input: BuildingDesign, use: string, floors: number, 
     delete d.depth;
     delete d.depthAdd;
     delete d.trim;
+  }
+  if (whole) {
+    delete d.roof;
+    delete d.crown;
   }
   if (d.roof && !isDeck(d.roof)) {
     if (!ROOF_CHOICES.some(r => r.key === d.roof && floors <= r.maxFloors)) delete d.roof;
@@ -169,6 +187,7 @@ export function fitFinishes(input: BuildingDesign, use: string, floors: number, 
 // Check the final plate after setbacks, including when the player is on Shape
 // and the controls for these finishes are unmounted.
 export function fitPlate(input: BuildingDesign, fits: string[]): BuildingDesign {
+  if (readWhole(input)?.key) return input;
   const d = { ...input };
   if (d.roof && !isDeck(d.roof) && d.roof !== "flat" &&
       (d.roof === "mansard" ? d.second?.at !== "top" && !fits.includes("front:masonry") : !fits.includes("roof:" + d.roof))) delete d.roof;

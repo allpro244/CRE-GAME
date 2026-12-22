@@ -13,9 +13,9 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 
 ## Architectural review follow-up
 
-- [ ] Repeat the [tower glass study](GRAPHICS.md#daylight-through-tower-glass-and-compact-roof-profiles-december-20-2026) on hardware Forward+ with temporal AA and screen-space reflections. Measure frame time through the overcast avenue at 140 m and across the park. Check room shimmer, reflective glass transitions, green park reflections and the silhouette of adjacent matching towers.
+- [ ] Repeat the [tower glass study](GRAPHICS_HISTORY.md#daylight-through-tower-glass-and-compact-roof-profiles-december-20-2026) on hardware Forward+ with temporal AA and screen-space reflections. Measure frame time through the overcast avenue at 140 m and across the park. Check room shimmer, reflective glass transitions, green park reflections and the silhouette of adjacent matching towers.
 
-- [ ] Verify the new glass screen edges, roof contact shade and Build Desk weather changes on hardware Forward+ in motion. Recheck the high-angle park view on hardware. Its draw count rose by 162 in the [mid-rise comparison](GRAPHICS.md#mid-rise-neighborhood-review-december-20-2026). Compare the darker clinic glass, distant curtain walls and window transitions in motion.
+- [ ] Verify the new glass screen edges, roof contact shade and Build Desk weather changes on hardware Forward+ in motion. Recheck the high-angle park view on hardware. Its draw count rose by 162 in the [mid-rise comparison](GRAPHICS_HISTORY.md#mid-rise-neighborhood-review-december-20-2026). Compare the darker clinic glass, distant curtain walls and window transitions in motion.
 
 - [ ] Use [the execution register](broadway-and-wall/ARCHITECTURE_PLAN.md) for the remaining neighborhood and family studies. Verify manual saved projects in the installed desktop build.
 - [ ] Compare low sun, rain and moving approach views on integrated and discrete GPUs. Confirm the measured reduction in geometry at 150 m and check balcony and loading dock transitions before accepting the rendering budget.
@@ -184,7 +184,7 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Not checked: an assemblage of several deeds in 3D.
 
 ## Checks still open (2026-12-21)
-- [ ] 67 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
+- [ ] 34 tests from the TypeScript engine still sit out (`broadway-and-wall/test/waiting.json`). They are ported on the branch `claude/checks-port-3` but red there, or weaker than the original; `broadway-and-wall/CHECKS_LEFT.md` on that branch says what is wrong with each.
 - [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.
 - [ ] A foreclosed lot that its owner had already listed keeps the owner's listing, so its sale pays nobody and the bank never books it (`foreclose`, `streetloans.rs`). Found by the money audit: `SEEDS=33 HZ=49 node test/money-audit.mjs`, 727 Ropewalk, month 48, $11,000; seed 44, months 41 and 50. Once fixed, run seeds 33 and 44 nightly too.
 - [ ] A bank's seized building sold over its book gives the bank the whole recovery, but one sold under it costs only `BANK_CRE_SHARE` (27%) of the loss (`settle_reo_sale`, `portfolios.rs`; `deadfirm.rs` scales both). Found by `test/reo-package-payee.mjs`: one deed gives First Harbor Bank back $2,000,000 of a $2,000,000 loss, and another costs it $766,497. The old engine did the same.

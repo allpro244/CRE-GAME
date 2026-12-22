@@ -22,7 +22,7 @@ const ok = (c, msg) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${msg}`); if (!c
 
 let g = E.firstListings(E.newGame(Number(process.env.SEED ?? 12007), parcels), parcels, bbls);
 console.log("the opening");
-{
+E.reading(g, () => {
   const firms = E.livingRivals(g);
   // (a builder's dealt figure is its loan-to-cost, step 7's; its mind caps it)
   const over = firms.filter((r) => (r.builderProf ? E.mindOf(g, r).ltvTarget : r.targetLtv) > E.mindOf(g, r).ltvMax + 1e-9);
@@ -35,7 +35,7 @@ console.log("the opening");
   const openOver = book.filter((r) => lev(r) > E.mindOf(g, r).ltvMax + 0.02);
   console.log(`    opening books over their ceiling by more than two points: ${openOver.length} of ${book.length}`);
   ok(openOver.length <= Math.ceil(book.length * 0.1), "the opening books are levered inside their mandates");
-}
+});
 
 for (let m = 0; m < 2; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 console.log(`month ${g.month}: the quarter's end`);

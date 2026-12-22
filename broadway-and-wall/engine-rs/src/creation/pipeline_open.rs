@@ -118,11 +118,12 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     let mut job: GameStateCityJobsItem = serde_json::from_value(job).unwrap();
     // the programme in its own order (through serde_json's Map it would come back sorted, and a mix is walked)
     job.mix = Some(prog.clone());
+    job.net = Some(JsNum(plan.net));
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     s.month = JsNum(start_m);
     let name = s.rivals[fi].name.clone();
     crate::month::groundbreak::note_record_plan(s, p, bbl, lead, sf, floors, &name);
-    let by_use = crate::month::supply::programme_sf(crate::month::supply::rentable_from_spec(sf, floors), &prog);
+    let by_use = crate::month::supply::programme_sf(crate::month::supply::job_rentable(sf, floors, Some(JsNum(plan.net))), &prog);
     crate::month::supply::queue_supply_project(s, bbl, SupplySource::City, None, deliver_m, by_use);
     let ji = s.cityJobs.as_ref().unwrap().iter().position(|j| j.bbl == bbl).unwrap();
     let job = &mut s.cityJobs.as_mut().unwrap()[ji];
@@ -206,7 +207,9 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
             let ds = crate::month::citygrowth::dev_scheme(s, &s.rivals[fi], &rec, &mk, None)?;
             let prod = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(ltv_max))?;
-            if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && ds.on.start - u.plan.land_basis >= 0.0 { Some((ds.on.start, u.plan)) } else { None }
+            // the sum its start will be held to (month/streetread.rs site_worth), at the usual leverage: the town has no past to stretch from
+            let b = crate::month::streetread::site_worth(s, &s.rivals[fi], &u.plan, use_, &mk, 1.0);
+            if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && b - u.plan.land_basis >= 0.0 { Some((b, u.plan)) } else { None }
         })();
         if let Some(pa) = undo { undo_past(&mut s.econ, pa); }
         let Some((b_, plan)) = pass else { continue };

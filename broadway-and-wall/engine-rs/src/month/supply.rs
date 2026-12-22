@@ -90,6 +90,9 @@ pub fn rentable_from_spec(gsf: f64, floors: f64) -> f64 {
     gsf * super::lots::rentable_ratio(gsf / max(1.0, floors), Some(max(1.0, fl1)))
 }
 
+/// A job's rentable feet: at the share it was planned at, else (a job from before it was kept) the old rule.
+pub fn job_rentable(gsf: f64, floors: f64, net: Option<JsNum>) -> f64 { match net { Some(n) if gsf > 0.0 => gsf * n.0, _ => rentable_from_spec(gsf, floors) } }
+
 /// programmeSf (supply.ts): a job's rentable feet split by its mix, legs over zero only.
 pub fn programme_sf(sf: f64, mix: &JsMap<JsNum>) -> JsMap<JsNum> {
     let mut out = JsMap::new();
@@ -169,12 +172,12 @@ pub fn clawback_slipped_deliveries(s: &mut GameState) {
         let slipped = match s.developments.get(bbl) {
             Some(d) => if d.deliverM.0 <= month { None } else {
                 let source = if d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse") { "reuse" } else { "player" };
-                Some((programme_sf(rentable_from_spec(d.sf.0, d.floors.0), &d.mix), SupplySource::from_js(source).unwrap(), d.startM.0, d.deliverM.0, false))
+                Some((programme_sf(job_rentable(d.sf.0, d.floors.0, d.net), &d.mix), SupplySource::from_js(source).unwrap(), d.startM.0, d.deliverM.0, false))
             },
             // a city job that opened has left the list (deliveries.rs)
             None => s.cityJobs.iter().flatten().rev().find(|j| j.bbl == *bbl).and_then(|j| {
                 let source = if j.groundLease == Some(true) { SupplySource::GroundLease } else { SupplySource::City };
-                Some((programme_sf(rentable_from_spec(j.sf.0, j.floors.0), j.mix.as_ref()?), source, j.startM.0, j.deliverM.0, j.orphaned == Some(true)))
+                Some((programme_sf(job_rentable(j.sf.0, j.floors.0, j.net), j.mix.as_ref()?), source, j.startM.0, j.deliverM.0, j.orphaned == Some(true)))
             }),
         };
         let Some((sf_by_use, source, start_m, deliver_m, stalled)) = slipped else { continue };

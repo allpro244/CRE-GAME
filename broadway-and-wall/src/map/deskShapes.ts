@@ -16,6 +16,7 @@ import { siteOutline, ringCentroid } from "@/map/siteRing";
 import { SIGNATURE_BY_KEY, type SignatureKey } from "@/godot/signature/signature";
 import { signaturePlan, type SigPlan } from "@/godot/signature/plan";
 import { SIGNATURE_FORMS, formFits } from "@/godot/signature/signature";
+import { unpackSky, type roofFeatures } from "@/godot/streetSky";
 import { drawn, styleOf, streetFacade } from "@/godot/facades";
 import { FAMILY_SPECS, VARIANTS } from "@/design/facades";
 // the pattern book's elevations join the catalogue (FAMILY_SPECS) only once this has run
@@ -271,6 +272,42 @@ export function facadeRuns(lots: DeskLots | null, bbl: string, cov: number, floo
 
 export type PreviewItem = { product?: string; floors?: number; bbl: string; cls: string; heightM: number; cov?: number; year?: number; design?: BuildingDesign };
 
+// FAC.ROOF_SPACE in metres, before world._roof_slot adds 32 cm on each side.
+const roofSpace: Record<keyof typeof roofFeatures, P2> = {
+  tank: [2.2, 2.2], screen: [4.5, 2.6], solar: [3.5, 2.4], terrace: [5.5, 3.7], pool: [7.8, 4.3], garden: [5, 3.5],
+};
+
+// Test the centre and each alternative on a wing, in the longest edge's
+// coordinate system, exactly as the Godot roof kit does. An interior centre
+// and no crossing of the box also protect against notches between corners.
+function roofRestrictions(plate: P2[], fits: string[], selected?: keyof typeof roofFeatures) {
+  let dx = 0, dy = 0, len = 0, cx = 0, cy = 0;
+  plate.forEach(([x, y], i) => {
+    const [a, b] = plate[(i + 1) % plate.length], l = Math.hypot(a - x, b - y);
+    if (l > len) { len = l; dx = (a - x) / l; dy = (b - y) / l; }
+    cx += x; cy += y;
+  });
+  if (!len) return;
+  cx /= plate.length; cy /= plate.length;
+  const r = plate.map(([x, y]) => [(x - cx) * dx + (y - cy) * dy, (y - cy) * dx - (x - cx) * dy]);
+  function clear(x: number, y: number, w: number, h: number) {
+    let inside = false;
+    for (let i = 0; i < r.length; i++) {
+      const [a, b] = r[i], [c, d] = r[(i + 1) % r.length];
+      if ((b > y) !== (d > y) && x < a + (c - a) * (y - b) / (d - b)) inside = !inside;
+      // Separate the segment and rectangle along x, y or the segment normal.
+      if (Math.min(a, c) > x + w || Math.max(a, c) < x - w || Math.min(b, d) > y + h || Math.max(b, d) < y - h) continue;
+      if (Math.abs((x - a) * (d - b) - (y - b) * (c - a)) <= w * Math.abs(d - b) + h * Math.abs(c - a)) return false;
+    }
+    return inside;
+  }
+  for (const key of selected ? [selected] : Object.keys(roofSpace) as (keyof typeof roofFeatures)[]) {
+    const [w, h] = roofSpace[key];
+    if (!clear(0, 0, w + 0.32, h + 0.32) && !r.some(([x, y]) => clear(x * 0.52, y * 0.52, w + 0.32, h + 0.32)))
+      fits.push("blocked:" + key);
+  }
+}
+
 /**
  * WHAT THE DESK IS TOLD THIS LOT CAN TAKE (designSigFits): the landmark forms
  * that stand on its footprint at this height with the player's steps, the
@@ -301,6 +338,23 @@ export function previewFits(L: DeskLots, it: PreviewItem, checkLandmarks = true)
   }
   const fitsNow = !checkLandmarks ? [] : SIGNATURE_FORMS.filter((f) => formFits(f, h) && !!signaturePlan(ring, h, fam, k, f.key, { seed: L.seed, variant, dry: true, stack: d?.stack })).map((f) => f.key as string);
   const tiers = formKey ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year, klass: it.cls, form: formKey, stack: d?.stack }) : null;
+  // Columns and arcades recess all four sides by 3 m. Leave a usable
+  // 4 m core. Measure across each edge normal, independent of lot rotation.
+  const ground = tiers?.filter(t => t.base < 0.5).map(t => t.ring as P2[]) ?? [];
+  if ((ground.length ? ground : [ring]).some(r => r.some(([x, y], i) => {
+    const [a, b] = r[(i + 1) % r.length];
+    const w = Math.hypot(a - x, b - y);
+    if (w < 0.01) return false;
+    const offsets = r.map(([u, v]) => ((v - y) * (a - x) - (u - x) * (b - y)) / w);
+    const depth = Math.max(...offsets) - Math.min(...offsets);
+    if (depth < 9.99) return true;
+    // For a rectangular podium the 3 m offset has a closed-form area.
+    // Godot also rejects split cores on irregular lots.
+    if (r.length === 4 && Math.abs(w * depth - Math.abs(ringArea(r))) < 0.01) {
+      return (w - 6) * (depth - 6) < Math.max(32, w * depth * 0.31);
+    }
+    return false;
+  }))) fitsNow.push("base:narrow");
   // Match world.gd _highest_tier, including separate wings with equal heights.
   let highest = tiers?.at(-1);
   for (const tier of tiers ?? []) if (highest && tier.top > highest.top + 0.01) highest = tier;
@@ -312,6 +366,23 @@ export function previewFits(L: DeskLots, it: PreviewItem, checkLandmarks = true)
   });
   const corner = d?.corner ?? (fam === "harbor" || fam === "parksouth" ? "round" : "square");
   const cut = (corner === "chamfer" || corner === "round") && corners.some(c => c.l >= 1 && c.r >= 1 && c.dot <= 0.5);
+  const selected = d?.kit ? unpackSky(d.kit).roofFeature : undefined;
+  if (checkLandmarks || selected) {
+    // Match the clipped parapet, including the wider radius on Park South.
+    const plate = !cut ? topNow : topNow.flatMap(([x, y], i): P2[] => {
+      const { l, r, dot } = corners[i];
+      if (l < 1 || r < 1 || dot > 0.5) return [[x, y]];
+      const [a, b] = topNow[(i + topNow.length - 1) % topNow.length], [c, d] = topNow[(i + 1) % topNow.length];
+      const park = !it.design?.corner && fam === "parksouth";
+      const radius = Math.min(park ? 5.8 : 2.6, Math.min(l, r) * 0.3);
+      const n = corner === "chamfer" ? 1 : park ? 8 : 4;
+      return Array.from({ length: n + 1 }, (_, j): P2 => {
+        const u = radius * (1 - j / n) ** 2 / l, v = radius * (j / n) ** 2 / r;
+        return [x + (a - x) * u + (c - x) * v, y + (b - y) * u + (d - y) * v];
+      });
+    });
+    roofRestrictions(plate, fitsNow, checkLandmarks ? undefined : selected);
+  }
   if (topNow.length === 4 && !cut) {
     fitsNow.push("roof:gable", "roof:hip", "roof:gambrel", "roof:shed");
     if (Math.abs(ringArea(topNow)) > 120) fitsNow.push("roof:sawtooth");

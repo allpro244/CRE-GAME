@@ -174,8 +174,11 @@ void fragment() {
 	} else {
 		float jx = band(p.x-0.009,0.6,0.018,pixel.x);
 		float jy = band(p.y-0.009,0.6,0.018,pixel.y);
-		float j = (jx+jy-jx*jy)*fine;
-		c = tone * (1.0 - 0.35 * j) * (0.92 + 0.16 * mix(0.5, hash(floor(p / 0.6)), mid));
+		float j = (jx+jy-jx*jy)*mid;
+		// Warm precast slabs with staggered curing tones at several tiles per pixel.
+		float batch = hash(floor(p/2.4)+offset);
+		c = mix(tone,vec3(0.31,0.285,0.245),0.72) * (1.0-0.63*j);
+		c *= 0.80+0.25*mix(0.5,hash(floor(p/0.6)),mid)+0.15*batch;
 		c *= 0.89 + 0.19 * blot;
 		rough = 0.8;
 	}

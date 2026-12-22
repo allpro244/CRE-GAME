@@ -158,3 +158,13 @@
 .bd-stack-tier.on .bd-stack-box { stroke: var(--bd-warn); stroke-width: 1.2; stroke-dasharray: 4 2; }
 .bd-stack-tier.on .bd-stack-lab { fill: var(--bd-ink); font-weight: 700; }
 .bd-steps-row { display: flex; flex-direction: column; gap: 6px; }
+
+/* The preview can leave a narrow controls column even on a large monitor. */
+.bd-street { container-type: inline-size; display: grid; gap: 8px; min-width: 0; }
+.bd-street .bd-pair { align-items: baseline; grid-template-columns: 70px minmax(0, 1fr); }
+.bd-street .bd-chip { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; }
+.bd-street .bd-finish { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .15), 0 0 0 1px rgb(255 255 255 / .4); }
+.bd-sky-reset { font: inherit; color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 0; }
+@container (max-width: 380px) {
+  .bd-street .bd-pair { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}

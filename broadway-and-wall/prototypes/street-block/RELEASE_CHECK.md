@@ -24,7 +24,9 @@ bash broadway-and-wall/prototypes/street-block/tools/release.sh   # ~6 min warm,
    ~1.3 GB, only the two needed are kept).
 4. **godot_wry 1.0.2** (the web view that shows the game's panels; MIT).
 5. **Export**: `tools/export-shell-godot.sh` -> `out-release/GodotPanelsTest-windows.zip`
-   (exe + godot_wry.dll + READ_ME) and `out-release/linux/`.
+   (exe + godot_wry.dll + engine_gd.dll + mason_gd.dll + READ_ME) and `out-release/linux/`. The two Rust
+   libraries are the engine (`package-engine-gd.sh`) and the buildings drawn from rules
+   (`package-mason.sh`); each is built only when its own sources change.
 6. **Smoke test**: the Linux build, headless under Xvfb, builds the game's default town and
    saves a picture. PASS needs `CITY loaded` and no `SCRIPT ERROR`, parse error, missing file
    or missing kit part in `smoke.log`.

@@ -26,12 +26,14 @@ const q = (a, p) => { const b = [...a].sort((x, y) => x - y); return b[Math.min(
 let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 const e = g.econ;
 const stock = K.reduce((a, k) => a + (e.stock[k] ?? 0), 0);
+const { COMPLETION_SHARE, BUILD_MONTHS } = E.marketTables();
 let want = 0;
-for (const k of K) want += (e.stock[k] / stock) * E.COMPLETION_SHARE[k] * ((E.BUILD_MONTHS[k][0] + E.BUILD_MONTHS[k][1]) / 2) / 12;
+for (const k of K) want += (e.stock[k] / stock) * COMPLETION_SHARE[k] * ((BUILD_MONTHS[k][0] + BUILD_MONTHS[k][1]) / 2) / 12;
 const ref = E.refPipeShare(e);
 ok(Math.abs(ref - want) < 1e-12, `refPipeShare ${pc(ref, 3)} is the stock-weighted completions x build time (${pc(want, 3)})`);
 ok(ref > 0.015 && ref < 0.035, `refPipeShare ${pc(ref)} sits in the sourced range (1.5-3.5%; the old judgement said 4.5%)`);
-ok(E.refPipeShare({}) > 0 && Number.isFinite(E.refPipeShare(undefined)), "refPipeShare with no stock is finite (equal weights)");
+const bare = E.refPipeShare({ ...e, stock: {} });
+ok(bare > 0 && Number.isFinite(bare), "refPipeShare with no stock is finite (equal weights)");
 console.log(`      stock mix: ${K.map((k) => `${k} ${pc(e.stock[k] / stock, 1)}`).join(", ")}`);
 console.log(`      opening share under construction: ${K.map((k) => `${k} ${pc((e.pipeline?.[k] ?? 0) / Math.max(1, e.stock[k]))}`).join(", ")}; all ${pc(K.reduce((a, k) => a + (e.pipeline?.[k] ?? 0), 0) / stock)}`);
 ok(K.reduce((a, k) => a + (e.pipeline?.[k] ?? 0), 0) > 0, "the town opens with frames standing");

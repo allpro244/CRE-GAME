@@ -26,8 +26,10 @@ func setup(city: Node3D, environment: Environment) -> void:
 		model.set(key,city.get(key))
 	model.finish_meshes = city.finish_meshes.duplicate()
 	if not city.bidx.is_empty(): model.bidx = city.bidx
+	model.mason.begin(model,city.mason)
 	add_child(camera)
 	camera.fov = 32
+	camera.cull_mask = preload("res://layers.gd").CAMERA
 	city_light = environment
 	camera.environment = environment.duplicate()
 	camera.environment.background_mode = Environment.BG_COLOR
@@ -75,8 +77,12 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 		model.chunks[CELL_KEY].hide()
 	model._build_cell(CELL_KEY)
 	var chunk: MeshInstance3D = model.chunks[CELL_KEY]
-	if not chunk.mesh or chunk.mesh.get_surface_count()==0: return false
-	bounds = chunk.get_aabb()
+	model.mason.settle()
+	var whole: AABB = model.mason.bounds(CELL_KEY)     # a building drawn from rules (mason.gd) is not in the chunk
+	var walls: bool = chunk.mesh and chunk.mesh.get_surface_count()>0
+	if not walls and whole.size.y<=0.0: return false
+	bounds = chunk.get_aabb() if walls else whole
+	if walls and whole.size.y>0.0: bounds = bounds.merge(whole)
 	for part in chunk.get_children():
 		if part is MultiMeshInstance3D:
 			# Include the actual crown in framing even before rendering has
@@ -114,7 +120,8 @@ func highlight(tier: Array) -> void:
 	paint.no_depth_test = true
 	paint.render_priority = 1
 	marker.surface_begin(Mesh.PRIMITIVE_LINES,paint)
-	var spans := model._tiers_of(item)
+	var own: Dictionary = model.mason.mine.get(str(item.bbl),{})
+	var spans: Array = model._tiers_of(item) if own.is_empty() else model.mason.tiers(own,float(item.h))
 	if spans.is_empty():
 		spans.append([World._ring2(item.fp) if item.has("fp") else model.lot_ring[item.bbl],0.0,item.h])
 	for t in tier:
@@ -148,6 +155,7 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 			printerr("CAMERA refused in the building preview: az, el, zoom, pan, width, height %s, building %s, lens %s; picture skipped" % [asked,bounds,camera.fov])
 		return false
 	size = Vector2i(clampi(int(view.width),64,960),clampi(int(view.height),64,960))
+	_say_size()
 	light.basis = sun.basis
 	light.light_color = sun.light_color
 	light.light_energy = sun.light_energy
@@ -168,6 +176,22 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	light.directional_shadow_max_distance = aim.distance+bounds.size.length()
 	highlight(view.get("tier",[]))
 	return true
+
+
+# The studio is a second whole 3D view on the same card: the log says when it opens, changes size and closes (a line a
+# second at most: a pane being dragged changes every frame).
+var said := Vector2i.ZERO
+var said_at := 0
+func _say_size() -> void:
+	var now := Time.get_ticks_msec()
+	if size==said or (said!=Vector2i.ZERO and now-said_at<1000): return
+	print("DESK VIEW %s %d x %d" % ["opened" if said==Vector2i.ZERO else "now", size.x, size.y])
+	said = size
+	said_at = now
+
+
+func _exit_tree() -> void:
+	if said!=Vector2i.ZERO: print("DESK VIEW closed")
 
 
 func _aim(az: float, tilt: float, zoom: float, pan: float, width: float, height: float) -> Dictionary:
@@ -198,6 +222,7 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 	if not frame(request.view,sun):
 		reply.call(response)   # no picture this time; the page must not wait for one
 		return
+	model.mason.settle(camera)     # (drawn for this distance before the picture is taken)
 	# Only a new mesh needs to wait for deferred balcony batches. Orbit
 	# and zoom can use the upcoming draw with the existing geometry.
 	if request.has("item"):

@@ -5,7 +5,7 @@
 // their appraisals, real estate runs over its range and the institution
 // lists the excess. With the index flat it lists nothing.
 //
-//   pnpm engine && node test/holder-alloc.mjs
+//   node test/holder-alloc.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

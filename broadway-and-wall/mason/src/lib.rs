@@ -1,0 +1,66 @@
+//! WHOLE BUILDINGS FROM RULES. One call builds a building: its body for a lot of any size and any number of floors, in
+//! one of three shapes, with one of three street levels, one of three sets of materials, and a rooftop. See README.md.
+pub mod fit;
+pub mod mats;
+pub mod mesh;
+pub mod out;
+pub mod pyrand;
+pub mod roofs;
+pub mod d;
+pub use d::DESIGNS;
+use mesh::Mesh;
+use out::{Out, Place};
+
+/// The lot a design is given: width (street side, x), depth (y), floors, and the player's picks (1 to 3).
+#[derive(Clone, Copy, Debug)]
+pub struct Lot { pub w: f64, pub d: f64, pub floors: u32, pub shape: u8, pub ground: u8 }
+/// A flat piece of roof the design leaves free for a rooftop.
+#[derive(Clone, Copy, Debug)]
+pub struct Tray { pub x0: f64, pub y0: f64, pub x1: f64, pub y1: f64, pub z: f64 }
+impl Tray { pub fn area(&self) -> f64 { (self.x1 - self.x0) * (self.y1 - self.y0) } }
+/// What a design says about the building it drew: its floor area (m2) and its free roofs, the main one first.
+#[derive(Default, Clone, Debug)]
+pub struct Info {
+    pub area: f64, pub trays: Vec<Tray>,
+    /// how high the top of its own paving lies: the city sinks it until that is level with the pavement round it
+    pub pave: f64,
+    /// the doors people use from the street, the main one first: the middle of the threshold
+    pub doors: Vec<mesh::V2>,
+    pub boards: Vec<Board>,
+}
+/// A blank board over a shop, where the game writes the tenant's name: the middle of its face, the way it looks (radians
+/// from east, counter-clockwise), its width and height.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Board { pub x: f64, pub y: f64, pub z: f64, pub face: f64, pub w: f64, pub h: f64 }
+pub struct Design { pub key: &'static str, pub mats: &'static str, pub build: fn(&mut Mesh, Lot) -> Info }
+
+pub fn design(key: &str) -> Option<&'static Design> { DESIGNS.iter().find(|d| d.key == key) }
+
+/// A whole building to draw. `roof` is a recipe of roofs.rs, or "" for none.
+#[derive(Clone, Debug)]
+pub struct Spec { pub key: String, pub lot: Lot, pub finish: u8, pub roof: String, pub at: Place }
+
+/// The body and the rooftop of one building at one level of detail (0 near, 1 middle, 2 far).
+pub fn building(key: &str, lot: Lot, roof: &str, level: u8) -> Option<(Mesh, Info)> {
+    if key == "roof" { return Some((roofs::layout(lot.w, lot.d, roof, level), Info::default())) } // a rooftop alone
+    let d = design(key)?;
+    let mut m = Mesh::new(level);
+    let info = (d.build)(&mut m, lot);
+    if !roof.is_empty() {
+        for (i, t) in info.trays.iter().enumerate() {
+            // the main roof takes the whole layout; a terrace gets planting to match
+            let r = roofs::layout(t.x1 - t.x0, t.y1 - t.y0, if i == 0 { roof } else { "terrace" }, level);
+            m.join(&r, (t.x0 + t.x1) / 2.0, (t.y0 + t.y1) / 2.0, t.z, 0.0);
+        }
+    }
+    Some((m, info))
+}
+/// Any number of buildings, drawn into one set of surfaces.
+pub fn draw(specs: &[Spec], level: u8) -> Out {
+    let mut o = Out::default();
+    for s in specs {
+        if let Some((m, _)) = building(&s.key, s.lot, &s.roof, level) { o.put(&m, &s.key, s.finish as usize, s.at) }
+        else { o.missing.push(s.key.clone()) }
+    }
+    o
+}

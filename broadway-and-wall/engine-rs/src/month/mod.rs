@@ -2511,7 +2511,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // value.ts annualAppraisals: the deeds' January values and the assessment roll (test/rs-step.mjs annualAppraisals)
         "annualAppraisals" => lots::with_parcels(|p| apprmonth::annual_appraisals(s, p)),
         // comps.ts tickLandComps: the quarter's land comps by district (test/rs-step.mjs tickLandComps)
-        "tickLandComps" => lots::with_parcels(|p| apprmonth::tick_land_comps(s, p)),
+        "tickLandComps" => lots::with_parcels(|p| { apprmonth::tick_land_comps(s, p); apprmonth::tick_land_kept(s, p); }),
         // actions.ts tickGroundLeases: the player's ground leases (test/rs-step.mjs tickGroundLeases)
         "tickGroundLeases" => lots::with_parcels(|p| groundlease::tick_ground_leases(s, p)),
         // blackswans.ts tickBlackSwans: the shocks from outside the city (test/rs-step.mjs tickBlackSwans)

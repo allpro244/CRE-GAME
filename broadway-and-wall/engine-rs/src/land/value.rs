@@ -618,6 +618,20 @@ pub fn interim_use_psf_yr(r: &Rec, m: &Market) -> f64 {
     if net > 0.0 { net * parking_stalls(r.lot_area, r.lot_front, r.lot_depth) / r.lot_area } else { 0.0 }
 }
 
+/// WHAT A LOT FETCHES FOR A HOUSE WHERE LAND IS CHEAPEST: the least any lot is worth, whatever a builder of offices or flats makes
+/// of it. In the cheapest hundredth of US neighbourhoods a quarter acre under a house is valued at 8,200 dollars (16 million
+/// appraisals, 53,114 census tracts, 2012 to 2019: Davis, Larson, Oliner & Shui, FHFA Working Paper 19-01, the cross-section
+/// file), 5,860 in the dollars of 2000 (CPI-U 172.2 over 241.0). A lot half the size is worth more than half as much: its value
+/// rises 0.26% for each 1% more land (the same file, the middle of 2,378 counties). Under 1,000 sf, smaller than the lots in
+/// all but a thousandth of those neighbourhoods, a foot is worth no more.
+const HOUSE_LOT: f64 = 8_200.0 * 172.2 / 241.0;
+const HOUSE_LOT_SF: f64 = 43_560.0 / 4.0;
+const HOUSE_LOT_SIZE: f64 = 0.26;
+pub fn house_lot_psf(r: &Rec, m: &Market) -> f64 {
+    let area = max(1_000.0, r.lot_area);
+    HOUSE_LOT * m.cpi.unwrap_or(1.0) * pow_memo(area / HOUSE_LOT_SF, HOUSE_LOT_SIZE) / area
+}
+
 pub fn interim_value_psf(r: &Rec, m: &Market) -> f64 {
     let c = interim_use_psf_yr(r, m);
     if !(c > 0.0) { return 0.0; }

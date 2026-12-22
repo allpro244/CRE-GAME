@@ -87,6 +87,31 @@ fn weighted_median(xs: &[(f64, f64)]) -> f64 {
     s.last().map_or(f64::NAN, |x| x.0)
 }
 
+/// HOW FAST A LOT'S PRICE FOLLOWS THE EVIDENCE: half of a change in a year, the same memory the town's comps have
+/// (LAND_HALF_LIFE_M). What a builder can pay for a lot is what little is left after the cost of building, so it moves several
+/// times over with each month's rents, yields and queue for crews. Land does not trade like that. Owners hold to what they were
+/// told last (Genesove & Mayer, QJE 2001: an owner's ask leans on the old price), and appraisers move a value only part of the
+/// way to the newest evidence, which leaves an index of appraisals about as smooth as this (Geltner 1993; Quan & Quigley 1991).
+/// Kept in real dollars with the lot's own size: a lot cut up or joined to another is priced afresh.
+pub fn tick_land_kept(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let cpi = s.econ.cpi.map_or(1.0, |v| v.0);
+    let toward = 1.0 - fmath::pow(0.5, 1.0 / LAND_HALF_LIFE_M);
+    let st: &GameState = s;
+    let snap = lots::TownSnap::new(st, p);
+    let Some(m) = land::market_kept(&st.econ) else { return };
+    let lp = value::LandPx::new(&st.econ, Some(&m));
+    let read = super::lanes::read(st, &lp, &|b: &str| lots::resolve_rec_shared(p, st, &snap, b).map(|r| (*r).clone()), p.len(), 16, |lp, rec, i| {
+        let mut r = rec(&p.0[i].0)?;
+        if !(r.lotArea.0 > 0.0) { return None; }
+        let was = r.landKept.take().filter(|k| k.1 == r.lotArea && k.0.0 > 0.0);
+        let now = lp.psf(&r) / cpi;
+        if !now.is_finite() { return was.map(|k| (k.0, r.lotArea)); }
+        let psf = was.map_or(now, |k| k.0.0 + (now - k.0.0) * toward);
+        (psf > 0.0).then(|| (JsNum(prec(psf, 6)), r.lotArea))
+    });
+    s.landKept = Some(JsMap::of(read.into_iter().enumerate().filter_map(|(i, k)| Some((p.0[i].0.clone(), k?))).collect()));
+}
+
 /// comps.ts tickLandComps: each quarter, each district's land comps read as
 /// price over the income approach's land value, a weighted median.
 pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {

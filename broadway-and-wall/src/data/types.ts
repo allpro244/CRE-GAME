@@ -54,6 +54,8 @@ export interface ParcelRecord {
    * Absent on a record nobody resolved.
    */
   siteAt?: { m: number; seed: number; ground?: number };
+  /** The lot's price a foot as the past year left it, and the lot size it was struck on (GameState.landKept). */
+  landKept?: [number, number];
   floors: number;
   yearBuilt: number;
   unitsRes: number;

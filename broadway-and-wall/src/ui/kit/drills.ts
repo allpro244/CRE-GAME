@@ -290,7 +290,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
         { label: "Highest", value: WINNER[lr.winner], strong: true },
         { label: "Lot", value: sf(lot) },
       ],
-      formula: "left for land = finished value less cost and profit, per sf of land",
+      formula: "left for land = finished value less cost and profit, per sf of land. The price follows these over about a year",
       link: r.h ? { label: "Build tab", go: () => st().openProperty(a.bbl!, "build") } : undefined,
     };
   },

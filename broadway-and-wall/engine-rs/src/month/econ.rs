@@ -273,14 +273,13 @@ pub fn news_chance(s: &GameState, key: &str, p: f64) -> bool {
     ((h % 100000) as f64) / 100000.0 < p
 }
 
-/// readOut (tenantMarket.ts): the comps of the window, as they signed.
+/// readOut (tenantMarket.ts): the window's new leases, as they signed. Renewals are left out for the reason given in
+/// filtered_read_out; with no new lease there is nothing to read, and a new town keeps the rent it was opened on.
 pub(crate) fn read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f64, f64)> {
     let list = e.comps.as_mut()?.get_mut(k)?;
     while !list.is_empty() && list[0].m.0 < m - RENT_COMP_WINDOW_M { list.remove(0); }
-    let n_new = list.iter().filter(|c| !t(c.r)).count() as f64;
-    let use_new = n_new >= MIN_NEW;
     let (mut sf, mut f, mut ef, mut n) = (0.0, 0.0, 0.0, 0.0);
-    for c in list.iter() { if use_new && t(c.r) { continue; } sf += c.sf.0; f += c.f.0 * c.sf.0; ef += c.e.0 * c.sf.0; n += 1.0; }
+    for c in list.iter() { if t(c.r) { continue; } sf += c.sf.0; f += c.f.0 * c.sf.0; ef += c.e.0 * c.sf.0; n += 1.0; }
     if !(sf > 0.0) { return None; }
     let (face, eff) = (f / sf, ef / sf);
     Some((face, eff, max(0.0, min(1.0, (1.0 - eff / max(1e-9, face)) / CONC_DEPTH)), sf, n))
@@ -316,10 +315,10 @@ fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f6
     st.P = JsNum((1.0 - kk) * st.P.0);
     let face = exp(log(face0) + kk * (y_f - log(face0)));
     let eff = exp(log(eff0) + kk * (y_e - log(eff0)));
-    let list = e.comps.as_ref().unwrap().get(k).unwrap();
-    let mut sf = 0.0;
-    for c in list { sf += c.sf.0; }
-    Some((face, eff, max(0.0, min(1.0, (1.0 - eff / max(1e-9, face)) / CONC_DEPTH)), sf, list.len() as f64))
+    // the evidence named to the player: the window's new leases and their feet
+    let (mut sf, mut signed) = (0.0, 0.0);
+    for c in e.comps.as_ref().unwrap().get(k).unwrap().iter().filter(|c| !t(c.r)) { sf += c.sf.0; signed += 1.0; }
+    Some((face, eff, max(0.0, min(1.0, (1.0 - eff / max(1e-9, face)) / CONC_DEPTH)), sf, signed))
 }
 
 /// Seed the unobserved part of a regional market at its modeled occupancy
@@ -1061,6 +1060,8 @@ pub fn rents(s: &mut GameState) {
         if k == "multifamily" { continue; }
         let before = gm(&e.rentIdx, k).unwrap();
         let ro = filtered_read_out(e, k, month);
+        // the line says "this month": last month's goes, whether or not this month writes one
+        if let Some(w) = e.rentWhy.as_mut() { w.remove(k); }
         if let Some((face, eff, conc, _, _)) = ro {
             put(&mut e.rentIdx, k, fx(face, 4));
             put(e.effRentIdx.as_mut().unwrap(), k, fx(eff, 4));
@@ -1073,8 +1074,8 @@ pub fn rents(s: &mut GameState) {
         let rid = match ro {
             Some((_, eff_ro, _, sf, n)) => {
                 let eff_idx = gm(e.effRentIdx.as_ref().unwrap(), k).unwrap();
-                let t = format!("{label} asking rent ${}/sf, {}{}% this month \u{b7} {} leases in six months, ${} after concessions",
-                    to_fixed(now, 2), if nom_ch >= 0.0 { "+" } else { "\u{2212}" }, to_fixed((nom_ch * 100.0).abs(), 1), number_to_string(n), to_fixed(eff_ro, 2));
+                let t = format!("{label} asking rent ${}/sf, {}{}% this month \u{b7} {} new lease{} in six months, ${} after concessions",
+                    to_fixed(now, 2), if nom_ch >= 0.0 { "+" } else { "\u{2212}" }, to_fixed((nom_ch * 100.0).abs(), 1), number_to_string(n), if n == 1.0 { "" } else { "s" }, to_fixed(eff_ro, 2));
                 let ev0 = ev("market.rent", "trade", Some(k), Some(label), nmap(&[("rent", now), ("eff", eff_idx), ("ch", nom_ch), ("leases", n), ("sf", sf)]), t);
                 let c0 = why_at(s, &format!("vac:{k}")).or_else(|| Some(why_vacancy(s, k)));
                 let c1 = Some(why_nation(s));
@@ -1085,8 +1086,8 @@ pub fn rents(s: &mut GameState) {
         };
         if let Some((face, eff, _, sf, n)) = ro {
             if nom_ch.abs() >= 0.006 {
-                let line = format!("{label} asking rents {} {}% this month \u{2014} {} leases in the last six months, {}k sf, signed at ${} asking and ${} after concessions.",
-                    if nom_ch < 0.0 { "fell" } else { "rose" }, to_fixed((nom_ch * 100.0).abs(), 1), number_to_string(n), to_fixed(sf / 1000.0, 0), to_fixed(face, 2), to_fixed(eff, 2));
+                let line = format!("{label} asking rents {} {}% this month \u{2014} {} new lease{} in the last six months, {}k sf, signed at ${} asking and ${} after concessions.",
+                    if nom_ch < 0.0 { "fell" } else { "rose" }, to_fixed((nom_ch * 100.0).abs(), 1), number_to_string(n), if n == 1.0 { "" } else { "s" }, to_fixed(sf / 1000.0, 0), to_fixed(face, 2), to_fixed(eff, 2));
                 s.econ.rentWhy.get_or_insert_with(JsMap::new).set(k, line.clone());
                 if nom_ch.abs() >= 0.012 || (owns_class(s, k) && news_chance(s, &format!("rentwhy:{k}"), 0.22)) {
                     s.news.insert(0, NewsItem { q: s.month, kind: if nom_ch < 0.0 { NewsItemKind::Warn } else { NewsItemKind::Info }, text: line, bbl: None, why: rid.map(JsNum), lease: None });

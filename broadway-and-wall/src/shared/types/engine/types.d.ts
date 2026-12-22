@@ -3535,9 +3535,10 @@ export interface Econ {
      */
     cityBuildCash?: number;
     /**
-     * One-line causal read for the latest material asking-rent move per class —
-     * vacancy pressure, income anchor, jobs, or supply. Written by `tickEcon`
-     * and shown on the Economy class cards.
+     * One line on a class's material asking-rent move and what it was read off:
+     * the new leases, or for apartments the asks the blocks re-marked. Offices,
+     * shops and sheds have none in a month nobody new signed or the rent barely
+     * moved. Written by `tickEcon` and shown on the Economy class cards.
      */
     rentWhy?: Partial<Record<BuiltClass, string>>;
     /**

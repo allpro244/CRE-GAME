@@ -530,10 +530,12 @@ export declare const RENT_COMP_WINDOW_M = 6;
 export declare function recordLease(e: Econ, k: BuiltClass, m: number, face: number, eff: number, mkt: number, sf: number, band: number, bandRent: number, renewal?: boolean, locBand?: number): void;
 /**
  * THE TOWN'S RENT, READ OFF ITS LEASES: the asking (face) and effective rent
- * indices are the square-foot-weighted means of the comps of the last six
+ * indices are the square-foot-weighted means of the NEW leases of the last six
  * months, each normalised to an ordinary building (its address, plate,
  * quality and condition taken out). The concession level is what separates
- * them. Null when nothing has signed in the window — the index then stands.
+ * them. A renewal is never counted: it is struck with a tenant who would pay to
+ * move, so it runs over the market. Null when no new lease has signed in the
+ * window: the index then stands, and a new town keeps the rent it opened on.
  */
 export declare function readOut(e: Econ, k: Comm, m: number): {
     face: number;
@@ -542,8 +544,6 @@ export declare function readOut(e: Econ, k: Comm, m: number): {
     sf: number;
     n: number;
 } | null;
-/** New leases in the window below which renewals count in the read-out too [K]. */
-export declare const MIN_NEW = 3;
 /**
  * THE MONTH'S RENT, READ THE WAY AN APPRAISER READS A THIN MARKET (2026-11-12).
  * `readOut` replaced the index with the six-month mean of the comps, each
@@ -553,13 +553,15 @@ export declare const MIN_NEW = 3;
  * in six months, the largest 23% of the feet and the top three 49%, their
  * rents 28% apart, and its effective rent swung 19-25% a year over 50 years
  * (retail, 57 leases, 3-6%). A filtered estimate instead (the cap read's own
- * method, propmarket.ts capIndex): each month's signings move the index by
+ * method, propmarket.ts capIndex): each month's new leases move the index by
  * how much evidence they are — the gain K = P / (P + R/n), with R the
  * comps' own dispersion (measured, the window's log spread), n the month's
  * leases, and P the index's uncertainty, which grows between deals by the
  * rent's own month of variance. Few noisy deals move it a little; many
- * consistent ones move it most of the way. Every lease counts once, as one
- * deal. Returns null when nothing signed this month (the index stands).
+ * consistent ones move it most of the way. Every new lease counts once, as one
+ * deal. Renewals do not count, even in a month with nothing else. Returns null
+ * when nobody new signed this month (the index stands). `sf` and `n` are the
+ * window's new leases.
  */
 export declare function filteredReadOut(e: Econ, k: Comm, m: number): {
     face: number;
@@ -582,9 +584,9 @@ export declare const RENT_Q: number;
  * out (`nb`), over the effective index — by the gain K = P / (P + R/n): R
  * the class's comps' own log dispersion over the window, n the band's
  * leases this month, P the band read's uncertainty, which grows between
- * deals by the rent's month of variance (RENT_Q). Renewals count only where
- * the band had no new lease. Undefined for a band with no deal this month:
- * it keeps its swing. No new parameter — the class read's R and Q.
+ * deals by the rent's month of variance (RENT_Q). Renewals never count.
+ * Undefined for a band with no new lease this month: it keeps its swing. No
+ * new parameter: the class read's R and Q.
  */
 export declare function filteredBandReadOut(e: Econ, k: Comm, m: number, nBands: number, prev: number[], opt?: {
     key?: (c: Comp) => number | undefined;

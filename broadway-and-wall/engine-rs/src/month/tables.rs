@@ -279,7 +279,6 @@ pub const TURNOVER_YR: &'static [(&'static str, f64)] = &[("office", 0.05625), (
 pub const SEARCH_AT_PARITY: &'static [(&'static str, f64)] = &[("office", 0.5698), ("retail", 0.3962), ("multifamily", 0.547), ("industrial", 0.279)];
 pub const MAKE_READY_M: &'static [(&'static str, f64)] = &[("office", 2.5), ("retail", 1.5), ("multifamily", 0.33), ("industrial", 1.0)];
 pub const RENT_Q: f64 = 0.0003;
-pub const MIN_NEW: f64 = 3.0;
 pub const RENT_COMP_WINDOW_M: f64 = 6.0;
 pub const CONC_DEPTH: f64 = 0.3;
 pub const SECTOR_LABEL: &'static [(&'static str, &'static str)] = &[("office", "Office"), ("retail", "Retail"), ("multifamily", "Apartments"), ("industrial", "Industrial")];

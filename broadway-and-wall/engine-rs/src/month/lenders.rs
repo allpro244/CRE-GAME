@@ -274,6 +274,8 @@ fn bank_funding(s: &GameState, l: &Lender) -> Option<(f64, f64)> {
 fn track_losses(l: &mut Lender, named: &Totals) {
     let mut loss_ew = l.lossEw.take().unwrap_or(JsMap::new());
     let mut bal_ew = l.balEw.take().unwrap_or(JsMap::new());
+    // the same two over a year: what every lender in town reads of the others' losses (pricing::losses_ahead)
+    let (mut loss_yr, mut bal_yr) = (l.lossYr.take().unwrap_or(JsMap::new()), l.balYr.take().unwrap_or(JsMap::new()));
     for c in CLASSES {
         let bal = named.by_cls.iter().find(|(k, _)| *k == c).map_or(0.0, |(_, x)| x.bal);
         if bal_ew.get(c).is_none() { bal_ew.set(c, JsNum(bal)); loss_ew.set(c, JsNum(bal * T::get(T::PRIOR_EL, c).unwrap() / 100.0)); }
@@ -283,7 +285,13 @@ fn track_losses(l: &mut Lender, named: &Totals) {
         let lm = max(0.0, l.lossM.as_ref().and_then(|m| m.get(c)).map_or(0.0, |v| v.0));
         let le = loss_ew.get(c).map_or(f64::NAN, |v| v.0);
         loss_ew.set(c, JsNum(le + ((lm * 12.0) - le) / 36.0));
+        // (a save from before these were kept starts at the industry's usual year)
+        let (ly, by) = (loss_yr.get(c).map_or(bal * T::get(T::PRIOR_EL, c).unwrap() / 100.0, |v| v.0), bal_yr.get(c).map_or(bal, |v| v.0));
+        loss_yr.set(c, JsNum(ly + ((lm * 12.0) - ly) / 12.0));
+        bal_yr.set(c, JsNum(by + (bal - by) / 12.0));
     }
+    l.lossYr = Some(loss_yr);
+    l.balYr = Some(bal_yr);
     l.lossEw = Some(loss_ew);
     l.balEw = Some(bal_ew);
     l.lossM = Some(JsMap::new());
@@ -488,7 +496,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let interest_yr = named.coupon_yr + unrated * (idx + spread) / 100.0;
     l.bookYield = Some(JsNum(fixed(if performing > 0.0 { (interest_yr / performing) * 100.0 } else { oo(l.bookYield, idx + spread) }, 4)));
     let interest = interest_yr / 12.0;
-    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3, _ => short_index_of(e) + 1.1 };
+    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3, _ => short_index_of(e) + super::pricing::fund_line_spread(e) };
     let hl = e.history.len();
     let then = if hl >= 13 { e.history[hl - 13].indexRate.0 } else { idx };
     let hot = max(0.0, idx - then - 0.6);

@@ -85,6 +85,9 @@ export interface Lender {
      */
     lossEw?: Partial<Record<LossClass, number>>;
     balEw?: Partial<Record<LossClass, number>>;
+    /** The same two over the last twelve months: every lender's outlook reads them. */
+    lossYr?: Partial<Record<LossClass, number>>;
+    balYr?: Partial<Record<LossClass, number>>;
     lossM?: Partial<Record<LossClass, number>>;
     /** Every charge-off, against whom, newest first (the last forty). */
     lossLog?: LossEntry[];

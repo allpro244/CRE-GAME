@@ -40,6 +40,10 @@ pub fn product_by_id(id: &str) -> Option<Product> { T::PRODUCT_ROWS.iter().posit
 pub fn loss_class_of(p: &Product) -> &'static str {
     if p.id == "land" || p.id == "tideLand" { "land" } else if p.mezz || p.bridge || p.id == "cordage" || p.id == "private" { "junior" } else { "income" }
 }
+/// How long this lender's loans on a class run, in months: the first sheet it lists (none: it writes no such loan).
+pub(super) fn first_term_m(lender: &str, cls: &str) -> Option<f64> {
+    (0..T::PRODUCT_ROWS.len()).map(product_at).find(|p| p.lender == lender && loss_class_of(p) == cls).map(|p| p.term_m)
+}
 pub fn on_income(p: &Product) -> bool { loss_class_of(p) != "land" }
 
 /// amortize.ts monthlyPayment: the level payment; a zero rate is straight-line.

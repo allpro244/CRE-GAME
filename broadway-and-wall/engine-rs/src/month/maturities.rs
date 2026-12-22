@@ -312,7 +312,10 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         let month = s.month.0;
         let row = |s: &GameState| workout::row_on(s, &id, &bbl).cloned();
         let Some(x) = row(s) else { continue };
-        if x.heldBy.as_deref().is_some_and(|h| !h.is_empty()) { continue; }
+        // a loan another firm bought is refinanced away from it, or defaults; that firm extends nothing (the player's notes: playernotes.rs)
+        let held = x.heldBy.as_deref().filter(|h| !h.is_empty());
+        if held == Some("player") { continue; }
+        let held = held.is_some();
         if !s.rivals[i].bbls.iter().any(|b| b == &bbl) { continue; }
         let ext = s.rivals[i].extendedTo.as_ref().and_then(|e| e.get(&bbl)).map(|v| v.0);
         match ext { Some(e) => if month < e { continue; }, None => if month < x.maturityM.0 { continue; } }
@@ -381,6 +384,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
             renew(s);
             continue;
         }
+        if held { continue; }
         // 3. ask the desk
         let desk = workout::desk_for(s, &s.rivals[i], &bbl);
         let rel = s.rivals[i].lenderRel.as_ref().and_then(|f| f.get(&desk)).map_or(20.0, |v| v.0);

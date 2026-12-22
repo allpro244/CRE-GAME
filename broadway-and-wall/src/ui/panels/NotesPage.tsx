@@ -349,7 +349,7 @@ export function NotesPage() {
           <div className="page-section">Notes you passed on</div>
           {game.rivalNotes!.map((rn) => (
             <div key={rn.bbl} className="hint" style={{ cursor: "pointer" }} onClick={() => focus(rn.bbl, true)}>
-              {resolveRec(parcels, game, rn.bbl)?.address ?? rn.bbl} · held by {rn.firm} · foreclosure ~{monthLabel(rn.takeM)} unless {usd(rn.face)} repaid
+              {resolveRec(parcels, game, rn.bbl)?.address ?? rn.bbl} · held by {rn.firm} · {rn.takeM != null ? <>foreclosure ~{monthLabel(rn.takeM)} unless {usd(rn.face)} repaid</> : <>{usd(rn.face)} owed, borrower paying</>}
             </div>
           ))}
         </>

@@ -107,6 +107,8 @@ export const POSTINGS=[
  ["playernotes","s.rivals[k].cash = JsNum(s.rivals[k].cash.0 - own);\n                rivaldebt::add_to_line(s, k, reinstate - own);",[[R("k"),"cash","noteArrears","player","-own","&n.bbl"]]],
  ["playernotes","tr.cash = JsNum(tr.cash.0 - price);",[[at("tr"),"cash","foreclosurePurchase",'&format!("rival:{}",rn.firmId)',"-face","&rn.bbl"],[at("tr"),"cash","foreclosurePurchase",'&format!("rival:{}",fr_id)',"-(price-face)","&rn.bbl"]]],
  ["playernotes","s.rivals[from] = fr;\n            rivaldebt::drop_deed(s, from, &rn.bbl);\n            {",[],"before","let fr_id=fr.id.clone();"],
+ ["playernotes","s.rivals[to].cash = JsNum(s.rivals[to].cash.0 + got);",[[R("to"),"cash","heldLoanRepaid","x:lender","got","&rn.bbl"]]],
+ ["playernotes","s.rivals[to].cash = JsNum(s.rivals[to].cash.0 + paid);",[[R("to"),"cash","heldLoanPayment","x:lender","paid","&rn.bbl"]]],
  ["playernotes","s.rivals[to].cash = JsNum(s.rivals[to].cash.0 + face);",[[R("to"),"cash","heldLoanRepaid",R("t"),"face","&rn.bbl"]]],
  ["playernotes","s.rivals[from].cash = JsNum(s.rivals[from].cash.0 + surplus);",[[R("from"),"cash","foreclosureSurplus",R("t"),"surplus","&rn.bbl"]]],
  ["privatecredit","r.cash = JsNum(r.cash.0 + net_to_borrower);",[[r,"cash","draw","player","ask.face.0","&ask.bbl"],[r,"cash","loanFee","player","-points_cost","&ask.bbl"]]],

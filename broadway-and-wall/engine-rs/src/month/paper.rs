@@ -78,7 +78,7 @@ const FILE_MAX_M: f64 = 17.0;
 const MAX_OFFERS: usize = 3;
 /// A loan the bank has stopped counting on: ninety days or more behind (T::DEFAULT_DPD_M, the banks' own line for a
 /// nonperforming loan). A watched loan is thinly covered and still paying.
-fn in_default(x: &CityLoan) -> bool { x.arrearsMs.map_or(0.0, |v| v.0) >= super::tables::DEFAULT_DPD_M }
+pub(super) fn in_default(x: &CityLoan) -> bool { x.arrearsMs.map_or(0.0, |v| v.0) >= super::tables::DEFAULT_DPD_M }
 fn time_disc() -> f64 { crate::fmath::pow(1.13, -14.0 / 12.0) }
 fn rng(s: &mut GameState) -> f64 { super::nation::draw(s, "econ") }
 fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * rng(s) }
@@ -129,6 +129,29 @@ pub fn best_paper_buyer(s: &GameState, town: &Town, rec: &ParcelRecord, bbl: &st
     best
 }
 
+/// A firm's purchase on the record: which loan it is and what is owed on it.
+pub(super) fn note_bought(s: &mut GameState, o: &NoteOffer, firm_id: String, firm: &str, take_m: Option<f64>) {
+    let origin = s.cityLoans.as_ref().and_then(|l| l.get(&o.bbl)).map(|x| x.originM);
+    s.rivalNotes.get_or_insert_with(Vec::new).push(GameStateRivalNotesItem { bbl: o.bbl.clone(), firmId: firm_id, firm: firm.to_string(),
+        takeM: take_m.map(JsNum), face: o.face, obligorId: Some(o.obligorId.clone()), originM: origin });
+}
+
+/// The offer sheet read against the loans on it: a bank cannot sell a loan its borrower has repaid, nor sell as
+/// defaulted one the borrower has caught up on; the rest are offered at what is owed today.
+pub fn reread_offers(s: &mut GameState) {
+    let Some(offers) = s.noteOffers.take() else { return };
+    let mut keep = Vec::with_capacity(offers.len());
+    for mut o in offers {
+        let row = s.cityLoans.as_ref().and_then(|l| l.get(&o.bbl)).filter(|x| x.obligorId == o.obligorId && x.lender == o.lender && x.heldBy.is_none() && x.originM.0 <= o.offeredM.0);
+        let gone = match row { None => "repaid", Some(x) if in_default(x) && o.perf == NotePerf::Performing => "stopped paying", Some(x) if !in_default(x) && o.perf == NotePerf::Nonperforming => "caught up on", Some(x) => { o.face = x.balance; "" } };
+        if gone.is_empty() { keep.push(o); continue; }
+        let text = if gone == "stopped paying" { format!("{} has stopped paying on {}: {} took the loan off the market.", o.obligor, o.address, o.lender) }
+            else { format!("{} has {gone} its loan on {}: {} took it off the market.", o.obligor, o.address, o.lender) };
+        news(s, NewsItemKind::Info, text);
+    }
+    s.noteOffers = Some(keep);
+}
+
 /// notes.ts loanToOwnBids: a firm that hunts distress buys an open defaulted loan when the paper is worth the
 /// ask to it (paperWorth), the one that values it most, on its line, and files on the deed.
 pub fn loan_to_own_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
@@ -149,7 +172,7 @@ pub fn loan_to_own_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let (bid, bname) = (s.rivals[b].id.clone(), s.rivals[b].name.clone());
         hold_paper(s, &o.bbl, &bid);
         let take_m = s.month.0 + FILE_MIN_M + (super::demand::hash01(&format!("{}:lto-file:{}", n2s(s.seed.0), o.id)) * (FILE_MAX_M - FILE_MIN_M + 1.0)).floor();
-        s.rivalNotes.get_or_insert_with(Vec::new).push(GameStateRivalNotesItem { bbl: o.bbl.clone(), firmId: bid, firm: bname.clone(), takeM: JsNum(take_m), face: o.face });
+        note_bought(s, &o, bid, &bname, Some(take_m));
         news(s, NewsItemKind::Event, format!("{} bought the defaulted loan on {} off {} at {} cents before anyone else moved. Loan-to-own; {} has about a year.",
             bname, o.address, o.lender, crate::fmt::to_fixed(100.0 * o.askPct.0, 0), o.obligor));
     }

@@ -5643,8 +5643,12 @@ export interface GameState {
         bbl: string;
         firmId: string;
         firm: string;
-        takeM: number;
+        /** the month its foreclosure sale is due; none while the borrower pays */
+        takeM?: number;
+        /** what the borrower owes on it */
         face: number;
+        obligorId?: string;
+        originM?: number;
     }[];
     /**
      * YOUR LOANS A COMPETITOR OWNS (COMPETITORS_PLAN.md, loan-to-own on you).

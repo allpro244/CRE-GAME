@@ -313,6 +313,45 @@ pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &
 
 // ---------------------------------------------------------------- the paper the firms bought
 
+/// The month on a loan a firm bought. It is paid as the bank was: the interest and principal the borrower pays, and
+/// the balance when the building is sold or refinanced. A borrower who stops paying, or cannot repay at maturity, is
+/// foreclosed on (the file takes its months); one who catches up is not. Returns whether the sale is due today.
+fn rival_note_month(s: &mut GameState, p: &JsMap<ParcelRecord>, rn: &mut GameStateRivalNotesItem, to: usize) -> Option<bool> {
+    let month = s.month.0;
+    // (a save from before the loan was named: the one it bought was made before the longest file could have opened)
+    let row = s.cityLoans.as_ref().and_then(|l| l.get(&rn.bbl)).filter(|x| rn.obligorId.as_ref().is_none_or(|o| x.obligorId == *o)
+        && match rn.originM { Some(m) => x.originM.0 == m.0, None => rn.takeM.is_none_or(|t| x.originM.0 < t.0 - super::notesmonth::FILE_MAX_M) }).cloned();
+    let Some(x) = row else {
+        let ob = rn.obligorId.as_deref().and_then(|id| s.rivals.iter().position(|r| r.id == id));
+        // a failed borrower's debts are its receiver's to settle: the lien takes the building on the file it has
+        if ob.is_some_and(|i| s.rivals[i].failedM.is_some() && s.rivals[i].retiredM.is_none()) { return Some(file_due(s, rn)); }
+        // sold, the loan is paid out of the price, which the building may not have fetched in full
+        let sold = ob.is_some_and(|i| !s.rivals[i].bbls.contains(&rn.bbl));
+        let got = if !sold { rn.face.0 } else {
+            let town = super::maturities::Town::new(s, p);
+            town.rec(s, &rn.bbl).map_or(rn.face.0, |rec| min(rn.face.0, round(collateral_as_is(&rec, &s.econ, owner_occ(ob.map(|i| &s.rivals[i]))))))
+        };
+        s.rivals[to].cash = JsNum(s.rivals[to].cash.0 + got);
+        return None;
+    };
+    rn.obligorId = Some(x.obligorId.clone()); rn.originM = Some(x.originM);
+    if x.arrearsMs.map_or(0.0, |v| v.0) == 0.0 {
+        let paid = round(rn.face.0 * x.ratePct.0 / 100.0 / 12.0) + max(0.0, rn.face.0 - x.balance.0);
+        s.rivals[to].cash = JsNum(s.rivals[to].cash.0 + paid);
+    }
+    rn.face = x.balance;
+    if !(super::paper::in_default(&x) || month >= x.maturityM.0) { rn.takeM = None; return Some(false); }
+    Some(file_due(s, rn))
+}
+/// The foreclosure on a loan a firm bought: filed the month its borrower defaults, on the steps when the file has run.
+fn file_due(s: &GameState, rn: &mut GameStateRivalNotesItem) -> bool {
+    use super::notesmonth::{FILE_MAX_M, FILE_MIN_M};
+    let nts = crate::fmt::number_to_string;
+    let due = rn.takeM.map_or_else(|| s.month.0 + FILE_MIN_M + (super::demand::hash01(&format!("{}:lto-file:{}:{}", nts(s.seed.0), rn.bbl, nts(s.month.0))) * (FILE_MAX_M - FILE_MIN_M + 1.0)).floor(), |t| t.0);
+    rn.takeM = Some(JsNum(due));
+    s.month.0 >= due
+}
+
 /// notes.ts takeRivalNotes: a firm that bought a defaulted loan forecloses when its file comes due. The sale is
 /// on the steps (bidRound, open outcry, the face its credit bid): a bid over the face takes the deed, repays the
 /// note and pays the old owner the surplus; else the note's buyer takes the deed on its credit bid.
@@ -320,10 +359,16 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let n0 = s.rivalNotes.as_ref().map_or(0, |v| v.len());
     if n0 == 0 { return; }
     for k in (0..n0).rev() {
-        let rn = s.rivalNotes.as_ref().unwrap()[k].clone();
-        if s.month.0 < rn.takeM.0 { continue; }
-        s.rivalNotes.as_mut().unwrap().remove(k);
+        let mut rn = s.rivalNotes.as_ref().unwrap()[k].clone();
         let to = s.rivals.iter().position(|x| x.id == rn.firmId);
+        if let Some(to) = to.filter(|&i| s.rivals[i].failedM.is_none()) {
+            match rival_note_month(s, p, &mut rn, to) {
+                Some(false) => { s.rivalNotes.as_mut().unwrap()[k] = rn; continue; }
+                Some(true) => {}
+                None => { s.rivalNotes.as_mut().unwrap().remove(k); continue; }
+            }
+        }
+        s.rivalNotes.as_mut().unwrap().remove(k);
         let town = super::maturities::Town::new(s, p);
         let rec = town.rec(s, &rn.bbl);
         let (Some(to), Some(rec)) = (to, rec) else { continue };

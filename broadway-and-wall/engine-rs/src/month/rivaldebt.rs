@@ -445,7 +445,8 @@ pub fn settle_sale(s: &mut GameState, i: usize, bbl: &str, price: f64, keep: f64
             else {
                 let loss = round((row.balance.0 - price) * share);
                 let name = s.rivals[i].name.clone();
-                charge_lender_loss(s, &row.lender, loss, Some(Who { borrower: name, id: Some(id.clone()), bbl: Some(bbl.to_string()), cls: LossClass::Income, how: Some("short sale".into()), why: None }));
+                // (a loan it sold is its buyer's loss, not the bank's)
+                if row.heldBy.is_none() { charge_lender_loss(s, &row.lender, loss, Some(Who { borrower: name, id: Some(id.clone()), bbl: Some(bbl.to_string()), cls: LossClass::Income, how: Some("short sale".into()), why: None })); }
                 let rec = s.rivals[i].creditRec.take();
                 s.rivals[i].creditRec = note_resolved(s, rec, &mut row.dflt, row.balance.0 * share, loss, false);
             }

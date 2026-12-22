@@ -23,9 +23,11 @@ const text = E.heldText();
 let sold = 0, credit = 0, broke = [], listed = [], unpaid = [];
 for (const x of Object.values(JSON.parse(text, reviver).cityLoans)) {
   const g = JSON.parse(text, reviver), from = g.rivals.find((r) => r.bbls.includes(x.bbl));
-  if (!from || g.holdings[x.bbl] || !(x.balance > 0)) continue;
+  if (!from || g.holdings[x.bbl] || !(x.balance > 0) || x.originM >= g.month - 17) continue;
   const to = g.rivals.find((r) => r !== from && r.failedM == null);
   const face = Math.round(x.balance * 0.6);   // a loan paid well down, so the auction draws bids
+  g.cityLoans[x.bbl].balance = face;
+  Object.assign(g.cityLoans[x.bbl], { arrearsMs: 6, status: "workout" });
   g.rivalNotes = [{ bbl: x.bbl, firmId: to.id, firm: to.name, takeM: g.month, face }];
   g.listings = g.listings.filter((l) => l.bbl !== x.bbl).concat({ bbl: x.bbl, ask: x.balance * 2, listedM: g.month, expiresM: g.month + 9, reason: "voluntary", sellerId: from.id });
   const cash = new Map(g.rivals.map((r) => [r.id, r.cash]));

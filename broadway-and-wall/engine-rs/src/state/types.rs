@@ -7932,8 +7932,13 @@ pub struct GameStateRivalNotesItem {
     pub bbl: String,
     pub firmId: String,
     pub firm: String,
-    pub takeM: JsNum,
+    /// the month its foreclosure sale is due; none while the borrower pays
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub takeM: Option<JsNum>,
+    /// what the borrower owes on it
     pub face: JsNum,
+    /// which loan: who owes it and the month it was made (none on a save from before they were kept)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub obligorId: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub originM: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

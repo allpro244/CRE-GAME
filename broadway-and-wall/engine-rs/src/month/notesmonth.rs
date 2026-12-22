@@ -13,8 +13,8 @@ use super::{paper, playernotes, rivaldebt};
 use super::paper::{best_paper_buyer, bring_paper_to_market, loan_to_own_bids};
 
 /// notes.ts FILE_MIN_M, FILE_MAX_M: the months a loan-to-own buyer's file takes
-const FILE_MIN_M: f64 = 9.0;
-const FILE_MAX_M: f64 = 17.0;
+pub(super) const FILE_MIN_M: f64 = 9.0;
+pub(super) const FILE_MAX_M: f64 = 17.0;
 
 // market.ts rrange on its default stream (econ), inlined above
 fn news(s: &mut GameState, text: String) {
@@ -40,6 +40,7 @@ pub fn expire_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
             s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - px);
             let (id, name) = (s.rivals[bi].id.clone(), s.rivals[bi].name.clone());
             paper::hold_paper(s, &o.bbl, &id);
+            paper::note_bought(s, &o, id, &name, None);
             news(s, format!("{name} bought the performing loan on {} off {} at {} cents. {} keeps the deed.",
                 o.address, o.lender, crate::fmt::to_fixed(100.0 * o.askPct.0, 0), o.obligor));
             continue;
@@ -53,7 +54,7 @@ pub fn expire_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
         paper::hold_paper(s, &o.bbl, &id);
         rivaldebt::add_to_line(s, bi, px - equity);
         let take_m = s.month.0 + round(FILE_MIN_M + (FILE_MAX_M - FILE_MIN_M) * draw(s, "econ"));
-        s.rivalNotes.get_or_insert_with(Vec::new).push(GameStateRivalNotesItem { bbl: o.bbl.clone(), firmId: id, firm: name.clone(), takeM: JsNum(take_m), face: o.face });
+        paper::note_bought(s, &o, id, &name, Some(take_m));
         news(s, format!("{name} bought the loan on {} off {} at {} cents. Loan-to-own; {} has about a year to repay.",
             o.address, o.lender, crate::fmt::to_fixed(100.0 * o.askPct.0, 0), o.obligor));
     }
@@ -65,6 +66,7 @@ pub fn tick_notes(s: &mut GameState, _dv: &mut DeskViews, p: &JsMap<ParcelRecord
     if s.noteOffers.is_none() { s.noteOffers = Some(Vec::new()); }
     playernotes::service_notes(s, p, snap);
     playernotes::take_rival_notes(s, p);
+    paper::reread_offers(s);
     loan_to_own_bids(s, p);
     expire_offers(s, p, snap);
     bring_paper_to_market(s, p);

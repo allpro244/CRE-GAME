@@ -749,7 +749,9 @@ function BrokerShops() {
  * the tape and the off-market dirt that pencils — over the land index.
  */
 export function LandPage() {
-  return <div><SiteFinder /><div style={{ marginTop: 14 }}><LandValueChart /></div></div>;
+  // the lots with nothing worth building are on For sale: open it on vacant land
+  const allLots = () => { saveFilters({ ...NO_FILTERS, only: CLASS_LABEL.land }); useStore.getState().setPage("market"); };
+  return <div><SiteFinder allLots={allLots} /><div style={{ marginTop: 14 }}><LandValueChart /></div></div>;
 }
 
 /**
@@ -785,7 +787,6 @@ export function LandValueChart() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const h = game.econ.history ?? [];
-  if (h.length < 4) return <div className="hint">Not enough history.</div>;
   const e = game.econ;
 
   // Today's land price per foot across the city, and at the best ground in it —
@@ -801,13 +802,15 @@ export function LandValueChart() {
   const fringe = psf.filter((x) => x.d <= 25);
   const fringeAvg = fringe.length ? fringe.reduce((a, x) => a + x.psf, 0) / fringe.length : 0;
 
+  const perSf = (v: number) => `${v < 1 ? "under $1" : `$${v.toFixed(0)}`} per sf of lot`;
+
   // A horizon longer than the history has no figure (playtest M11): it printed +0.0%.
   const yrs = (n: number): number | null => h.length > n ? h[h.length - 1].landIdx / h[h.length - 1 - n].landIdx - 1 : null;
   const yrsRow = (k: string, n: number) => { const v = yrs(n); return <Row k={k} v={v === null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`} bad={v !== null && v < 0} />; };
 
   return (
     <>
-      <div className="page-section">Land</div>
+      <div className="page-section">Land prices</div>
       {/* NOMINAL AND REAL, ON THE SAME AXES, because the gap between them IS
           the question a land owner is actually asking. A nominal index that
           triples over fifty years of inflation has not made anybody richer,
@@ -816,48 +819,42 @@ export function LandValueChart() {
           becomes most of the answer. `cpi` has always been on the history
           record; nothing needed to be measured to draw this, it just was not
           being drawn. */}
-      <LineChart
+      {h.length < 4 && <div className="hint">The chart starts after 4 months.</div>}
+      {h.length >= 4 && <LineChart
         height={150}
         series={[
-          { label: "Land index (nominal)", color: "#b08d3f", pts: h.map((p) => p.landIdx) },
-          { label: "Real (inflation-adj.)", color: "#6d8fa8",
+          { label: "Land index", color: "#b08d3f", pts: h.map((p) => p.landIdx) },
+          { label: "After inflation", color: "#6d8fa8",
             pts: h.map((p) => p.landIdx / Math.max(0.01, (p.cpi ?? 1) / (h[h.length - 1].cpi ?? 1))) },
         ]}
         // the axis on the index's own scale, as the Land index row prints it (playtest M11)
         yFmt={(v) => (v * 100).toFixed(0)}
         xLabels={[monthLabel(h[0].q), monthLabel(h[h.length - 1].q)]}
         xAt={(i) => monthLabel(h[i]?.q ?? 0)}
-      />
-      {(() => {
+      />}
+      {h.length >= 4 && (() => {
         // The one number that says whether holding dirt was worth doing.
         const first = h[0], last = h[h.length - 1];
-        const yrsAll = Math.max(1, (last.q - first.q) / 12);
-        const realNow = last.landIdx, realThen = first.landIdx * ((last.cpi ?? 1) / (first.cpi ?? 1));
-        const realCagr = Math.pow(realNow / Math.max(0.01, realThen), 1 / yrsAll) - 1;
+        const all = last.landIdx / Math.max(0.01, first.landIdx) - 1;
+        const real = (1 + all) / ((last.cpi ?? 1) / (first.cpi ?? 1)) - 1;
+        const chg = (v: number) => `${v < 0 ? "down" : "up"} ${Math.abs(v * 100).toFixed(0)}%`;
+        // both are totals: a total beside a yearly rate read as two answers to one question
         return (
           <div className="hint">
-            Since {monthLabel(first.q)}: {((last.landIdx / first.landIdx - 1) * 100).toFixed(0)}% nominal ·{" "}
-            {/* a rate a year compounds noise over a short history: under three
-                years, the real change in all, not a %/yr (it read +106.85%/yr
-                fifteen months in) */}
-            {(last.q - first.q) >= 36
-              ? <>{realCagr >= 0 ? "+" : "−"}{Math.abs(realCagr * 100).toFixed(2)}%/yr real</>
-              : <>{realNow / Math.max(0.01, realThen) - 1 >= 0 ? "+" : "−"}{Math.abs((realNow / Math.max(0.01, realThen) - 1) * 100).toFixed(0)}% real</>}
+            Since {monthLabel(first.q)}: {chg(all)}, {all < 0 === real < 0 ? `or ${Math.abs(real * 100).toFixed(0)}%` : `but ${chg(real)}`} after inflation.
           </div>
         );
       })()}
       <div className="grid">
-        <Row k="Land index" v={(e.landIdx * 100).toFixed(0)} strong />
-        {yrsRow("1 yr", 12)}
-        {yrsRow("5 yr", 60)}
-        {yrsRow("20 yr", 240)}
-        <Row k="25th percentile" v={`$${q(0.25).toFixed(0)} /sf of lot`} />
-        <Row k="Median lot" v={`$${q(0.5).toFixed(0)} /sf of lot`} strong />
-        <Row k="90th percentile" v={`$${q(0.9).toFixed(0)} /sf of lot`} />
-        <Row
-          k="Prime vs fringe"
-          v={fringeAvg > 0 ? `${(primeAvg / fringeAvg).toFixed(1)}x · $${primeAvg.toFixed(0)} vs $${fringeAvg.toFixed(0)}` : "—"}
-        />
+        <Row k="Land index" v={(e.landIdx * 100).toFixed(0)} strong title="Land prices across the city, before inflation is taken out" />
+        {yrsRow("Past year", 12)}
+        {yrsRow("Past 5 years", 60)}
+        {yrsRow("Past 20 years", 240)}
+        <Row k="Cheapest quarter" v={`up to ${perSf(q(0.25))}`} />
+        <Row k="Middle lot" v={perSf(q(0.5))} strong />
+        <Row k="Dearest tenth" v={`from ${perSf(q(0.9))}`} />
+        <Row k="Best areas" v={prime.length ? perSf(primeAvg) : "—"} title="Average where demand is 80 or more out of 100" />
+        <Row k="Outskirts" v={fringe.length ? perSf(fringeAvg) : "—"} title="Average where demand is 25 or less out of 100" />
       </div>
 
       {/* THE CITY'S OWN SERIES USED TO BE PRINTED HERE TOO — population, jobs,

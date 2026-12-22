@@ -300,7 +300,7 @@ function BankFile({ l }: { l: Lender }) {
             <tbody>
               <tr><td>Interest earned</td><td className="num">{cur(inc.interest)}</td><td className="num">{prv(prev?.interest)}</td></tr>
               <tr><td>Interest paid for its money{(l.panicBps ?? 0) > 0 ? ", more while savers panic" : ""}</td><td className="num">{cur(inc.funding, true)}</td><td className="num">{prv(prev?.funding, true)}</td></tr>
-              <tr><td>Loans written off</td><td className="num">{cur(inc.losses, true)}</td><td className="num">{prv(prev?.losses, true)}</td></tr>
+              <tr><td title="The share its own capital bears, less what it got back on earlier losses.">Loans written off, less money got back</td><td className="num">{cur(inc.losses, true)}</td><td className="num">{prv(prev?.losses, true)}</td></tr>
               <tr><td>Running costs ({c.opexPct.toFixed(2)}% of its loans a year)</td><td className="num">{cur(inc.opex, true)}</td><td className="num">{prv(prev?.opex, true)}</td></tr>
               <tr><td title="In a losing year this is tax handed back, so it adds to its income.">Tax ({pc(c.taxRate, 0)})</td><td className="num">{cur(inc.tax, true)}</td><td className="num">{prv(prev?.tax, true)}</td></tr>
               <tr><td><b>Net income</b></td><td className={"num" + (l.netIncomeYr < 0 ? " neg" : "")}><b>{cur(l.netIncomeYr)}</b></td><td className={"num" + ((prev?.netIncome ?? 0) < 0 ? " neg" : "")}><b>{prv(prev?.netIncome)}</b></td></tr>

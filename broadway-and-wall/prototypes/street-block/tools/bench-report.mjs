@@ -103,7 +103,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     ]));
     say(); say(`${s.lots} lots. Worst Godot frame during start-up: ${f0(s.godot?.max_ms)} ms.`);
     if (existsSync(join(dir, `${name}.log`))) {
-      const lines = readFileSync(join(dir, `${name}.log`), "utf8").split(/\r?\n/).filter((l) => /^(CITY loaded|WORLD built|STREETS|LIFE built|WALLS|ENGINE|NAMES|LIFE signs)/.test(l));
+      const lines = readFileSync(join(dir, `${name}.log`), "utf8").split(/\r?\n/).filter((l) => /^(CITY loaded|WORLD built|STREETS|LIFE built|WALLS|ENGINE|NAMES|LIFE signs|LONG FRAMES)/.test(l));
       if (lines.length) { say(); say("```"); for (const l of lines.slice(0, 20)) say(l.slice(0, 400)); say("```"); }
     }
     say();

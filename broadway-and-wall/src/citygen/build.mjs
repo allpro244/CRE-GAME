@@ -93,6 +93,19 @@ export function assetClass(bldgclass, landuse, bldgarea) {
  * plan 18, demand.mjs). Through plan 22 the hash also varied shop depth.
  * Plan 23 places the shop on one plate and all homes above it.
  */
+/**
+ * A building whose shop space is a fact (the handmade Manhattan: `shop` is the
+ * share of its floor the tax roll files as retail): that share is shops, at
+ * grade, and the rest is what the building is for.
+ */
+export function shopMix(bldgclass, shop) {
+  const r = Math.min(1, Math.max(0, shop));
+  const L = (bldgclass ?? "")[0];
+  const use = L === "O" ? "office" : L === "E" || L === "F" || L === "G" ? "industrial" : L === "K" ? "retail" : "multifamily";
+  if (!(r > 0) || use === "retail") return { klass: use, mix: { [use]: 1 } };
+  if (r >= 1) return { klass: "retail", mix: { retail: 1 } };
+  return { klass: r > 0.5 ? "retail" : use, mix: { retail: r, [use]: +(1 - r).toFixed(4) } };
+}
 export function resolveMix(kind, floors, unitsRes, bbl, upper, planV) {
   if (kind !== "stacked") return { klass: kind, mix: kind === "land" ? undefined : { [kind]: 1 } };
   const fl = Math.max(1, floors || 1);
@@ -511,7 +524,8 @@ export function buildCityData(src) {
     const farMaxComm = num(p.commfar) ?? 0;
     const farMaxRes = num(p.resfar) ?? 0;
     const kind = assetClass(cls, p.landuse, bldgArea);
-    let { klass, mix } = resolveMix(kind, floors, num(p.unitsres) ?? 0, l.bbl, p.upper, src.planV);
+    let { klass, mix } = p.shop !== undefined && kind !== "land" ? shopMix(p.bldgclass, p.shop)
+      : resolveMix(kind, floors, num(p.unitsres) ?? 0, l.bbl, p.upper, src.planV);
     // THE INVARIANT, ENFORCED AT THE DOOR. Whatever the source letters say, a
     // lot with floor area on it is not vacant and a lot without any is. Every
     // downstream reader — the appraisal, the off-market ask, the 3D layer, the

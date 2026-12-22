@@ -560,7 +560,8 @@ export async function sendState(state: GameState, call: NativeCall, was: GameSta
  * ONLY WHAT CHANGED CROSSES (engine-rs state/patch.rs). A state is ~50 MB of text in the largest city, 0.5-0.8 s to
  * write out on the page's thread, and most of what a player does replaces one or two of its ~90 fields: the store
  * spreads the old state into a new object, so a field that did not change is the very same value. From a state an
- * engine holds (`was`) to the next, the patch names every field and carries the new ones.
+ * engine holds (`was`) to the next, the patch names every field and carries the new ones; the economy (~10 MB of rent
+ * rolls, of which a purchase changes one short index) is patched field by field in its turn.
  *
  * Null where the whole state is the better way: the engine's own text of `now` is at hand, or nothing is shared.
  */
@@ -568,20 +569,30 @@ export function statePatch(was: GameState, now: GameState): string | null {
   const from = answered.get(now);
   if (from && from.was.deref() === was) return from.patch;
   if (snapshot.has(now)) return null;
-  const a = was as unknown as Record<string, unknown>, b = now as unknown as Record<string, unknown>;
+  return changes(was as unknown as Fields, now as unknown as Fields, "econ");
+}
+type Fields = Record<string, unknown>;
+type Patch = { keys: string[]; set: Fields; in?: Record<string, Patch> };
+/** The patch from `a` to `b`, `inner` patched in its turn; null where most of it changed. */
+function changes(a: Fields, b: Fields, inner?: string): string | null {
   const keys = Object.keys(b).filter((k) => fieldOf(b, k) !== undefined);
-  const set = keys.filter((k) => fieldOf(b, k) !== fieldOf(a, k));
+  let set = keys.filter((k) => fieldOf(b, k) !== fieldOf(a, k));
   if (set.length * 2 > keys.length) return null;
-  return `{"keys":${JSON.stringify(keys)},"set":{${set.map((k) => `${JSON.stringify(k)}:${JSON.stringify(b[k], replacer)}`).join(",")}}}`;
+  const within = inner && set.includes(inner) && a[inner] && b[inner] ? changes(a[inner] as Fields, b[inner] as Fields) : null;
+  if (within) set = set.filter((k) => k !== inner);
+  return `{"keys":${JSON.stringify(keys)},"set":{${set.map((k) => `${JSON.stringify(k)}:${JSON.stringify(b[k], replacer)}`).join(",")}}${within ? `,"in":{"${inner}":${within}}` : ""}}`;
+}
+/** `old` moved on by a patch: the same values wherever it names no change. */
+function patched(old: Fields, p: Patch): Fields {
+  const next: Fields = {};
+  for (const k of p.keys) next[k] = p.in && k in p.in ? patched(old[k] as Fields, p.in[k]) : k in p.set ? p.set[k] : old[k];
+  return next;
 }
 /** The states made from an engine's patch: that patch again, for the page's own engine to follow by. */
 const answered = new WeakMap<GameState, { was: WeakRef<GameState>; patch: string }>();
 /** `was` after an action the engine answered with the fields it changed; every other field is the same value. */
 export function patchedState(was: GameState, patch: string): GameState {
-  const p = parseEngineJson(patch) as { keys: string[]; set: Record<string, unknown> };
-  const old = was as unknown as Record<string, unknown>, next: Record<string, unknown> = {};
-  for (const k of p.keys) next[k] = k in p.set ? p.set[k] : old[k];
-  const s = landed(next as unknown as GameState);
+  const s = landed(patched(was as unknown as Fields, parseEngineJson(patch) as Patch) as unknown as GameState);
   answered.set(s, { was: new WeakRef(was), patch });
   return s;
 }

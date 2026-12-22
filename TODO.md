@@ -182,7 +182,7 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Not checked: an assemblage of several deeds in 3D.
 
 ## Checks still open (2026-12-21)
-- [ ] 71 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
+- [ ] 70 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
 - [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.
 - [ ] A foreclosed lot that its owner had already listed keeps the owner's listing, so its sale pays nobody and the bank never books it (`foreclose`, `streetloans.rs`). Found by the money audit: `SEEDS=33 HZ=49 node test/money-audit.mjs`, 727 Ropewalk, month 48, $11,000; seed 44, months 41 and 50. Once fixed, run seeds 33 and 44 nightly too.
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.

@@ -57,7 +57,16 @@
     "node test/godot-sel.mjs",
     "node test/godot-owned.mjs",
     "node test/godot-dyn.mjs",
-    "node test/godot-landmarks.mjs"
+    "node test/godot-landmarks.mjs",
+    "node test/leasehold.mjs",
+    "node test/groundlease.mjs",
+    "node test/tax-appeal.mjs",
+    "node test/banks-compete.mjs",
+    "node test/parent-capital.mjs",
+    "node test/reo-package-payee.mjs",
+    "node test/reo-books.mjs",
+    "node test/repudiate.mjs",
+    "node test/citygov.mjs"
   ],
   "no-playtest": [
     "node test/attention-route.mjs",

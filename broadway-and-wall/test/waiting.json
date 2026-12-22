@@ -35,7 +35,6 @@
     "keep-value.mjs": "reads dealView, deedHeldM, deedEndM, sellerTerms",
     "land-scatter-recent.mjs": "reads printLandTrade, landPrintScatter, tickLandRead",
     "lease-shape.mjs": "reads FREE_MAX_YR, leaseShape, paidShare, letterTerms, face, freeM",
-    "leasehold.mjs": "reads groundRentRate, groundYieldPct, stackPayoff, underwrittenGrowthPct, leaseholdGroundPv, tickLeaseholds",
     "leaseup-mark.mjs": "reads stabilisedOccupancy, landAppraisalFloor, leaseUpWeight, leaseUpMarkAt",
     "let-edge.mjs": "reads credibilityK, credibilityFromSums",
     "listing-terms.mjs": "reads voluntaryAtReserve, tickListingAbsorption, LISTING_TERM_M, execSellM",

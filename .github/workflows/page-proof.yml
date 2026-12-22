@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  MAIN: 831c96ba489f57e5e86a193ff394f77fade0d703
+  MAIN: e4b92ccfa4756ee0ce5ca1ee088f6fdebc834e14
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -44,7 +44,7 @@ jobs:
       fail-fast: false
       matrix:
         side: [after]
-        how: [kill, oom, busy, save]
+        how: [kill, oom, browser, busy, save, loop]
     steps:
       - uses: actions/download-artifact@v4
         with: { name: "p-${{ matrix.side }}", path: p }

@@ -9,6 +9,8 @@ class Town extends Node3D:
 	func set_detail_lens(_a) -> void: pass
 	func rebuild_due_cells(_a = null, _b = null) -> void: pass
 	func reflection_field(_a = null) -> void: pass
+	var cells_due := {}
+	func settle(_ms) -> void: await get_tree().process_frame
 var towns := 0
 var notes := []
 var phase_now := ""
@@ -16,7 +18,9 @@ var last_say := 0
 
 func line(s: String) -> void:
 	print("[%6.1f] %s" % [Time.get_ticks_msec() / 1000.0, s])
-func _apply_city(payload: Dictionary) -> void:
+func _load_ahead() -> void: pass
+func _ahead_done() -> void: pass
+func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	if world == null:
 		towns += 1
 		line("CITY %d sent and stood up: %d lots" % [towns, payload.get("parcels", []).size()])
@@ -24,7 +28,7 @@ func _apply_city(payload: Dictionary) -> void:
 		for k in ["ground", "linew", "points", "faces"]: C.erase(k)
 		return
 	var was = world
-	super._apply_city(payload)
+	await super._apply_city(payload, slice)
 	line("CITY sent again: %s" % ("the standing one is kept" if world == was and not was.is_queued_for_deletion() else "BUILT AGAIN"))
 func _rebuild_pick() -> void: pass
 func _build_owned(_a) -> void: pass

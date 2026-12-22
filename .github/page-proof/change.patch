@@ -1,9 +1,9 @@
 diff --git a/broadway-and-wall/prototypes/street-block/godot/page_watch.gd b/broadway-and-wall/prototypes/street-block/godot/page_watch.gd
 new file mode 100644
-index 000000000..27285dd6c
+index 000000000..9cb0d63ee
 --- /dev/null
 +++ b/broadway-and-wall/prototypes/street-block/godot/page_watch.gd
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,120 @@
 +# A DEAD PAGE IS OPENED AGAIN (shell.gd). The panels' page runs in the browser's own process and can die alone, out of
 +# memory for one: the city still stands and the native engine still holds the game, but the add-on (godot_wry) says
 +# nothing. A page at work is just as silent, for 25 s at a time, and must never be taken for a dead one. So:
@@ -17,7 +17,8 @@ index 000000000..27285dd6c
 +
 +const ASK_S := 2.0
 +const QUIET_S := 5.0
-+const SOON_S := 60.0      # dead again this soon after it was opened again...
++const UP_S := 30.0        # a page opened again that has not begun to load by then never will
++const SOON_S := 180.0     # dead again this soon after it was opened again (its loading counts)...
 +const SOON_MAX := 2       # ...more than this many times running: it is left closed
 +
 +var web: Control
@@ -76,10 +77,14 @@ index 000000000..27285dd6c
 +
 +
 +func poll(delta: float) -> void:
-+	if web == null or closing or quiet < 0.0:
++	if web == null or closing:
 +		return
 +	var d := minf(delta, 0.1)
 +	age += d
++	if quiet < 0.0:
++		if opened_again and age > UP_S:     # (the browser still held its folder, and the add-on made no page)
++			_dead("it never came up")
++		return
 +	quiet += d
 +	asked += d
 +	if asked >= ASK_S:
@@ -120,7 +125,7 @@ index 000000000..27285dd6c
 +	print("PAGE died after %.0f s (%s), %s" % [age, why, "opened again" if keep else "left closed: it dies every time"])
 +	died.call_deferred(keep)     # (the add-on may be in the middle of telling us)
 diff --git a/broadway-and-wall/prototypes/street-block/godot/shell.gd b/broadway-and-wall/prototypes/street-block/godot/shell.gd
-index a815c9dba..e0da2d14e 100644
+index ac4d1cbf9..c929774e6 100644
 --- a/broadway-and-wall/prototypes/street-block/godot/shell.gd
 +++ b/broadway-and-wall/prototypes/street-block/godot/shell.gd
 @@ -45,6 +45,10 @@ var placed_key := ""           # the town the camera was placed for (name|seed)
@@ -134,7 +139,7 @@ index a815c9dba..e0da2d14e 100644
  # The web view forwards clicks but its mouse-move events carry no movement, so a
  # drag is read from the OS cursor while a button is held.
  var last_os := Vector2i.ZERO
-@@ -118,6 +122,15 @@ func _ready() -> void:
+@@ -123,6 +127,15 @@ func _ready() -> void:
  	# text and all, through several collections: the page grew to 4 GB of old states and died. Its cache is off
  	# (test/page-parts.mjs). WebView2 adds these to the add-on's own arguments.
  	OS.set_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", (OS.get_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") + " --js-flags=--no-compilation-cache").strip_edges())
@@ -150,7 +155,7 @@ index a815c9dba..e0da2d14e 100644
  	web = ClassDB.instantiate("WebView")
  	web.set("full_window_size", true)
  	web.set("transparent", true)
-@@ -131,12 +144,36 @@ func _ready() -> void:
+@@ -136,12 +149,41 @@ func _ready() -> void:
  	var query: Array = []
  	if _flag("--ts-page"): query.append("rust=off")
  	if pcb: query.append(pcb.page_query())
@@ -176,12 +181,17 @@ index a815c9dba..e0da2d14e 100644
 +	walk_keys = []; watch = []
 +	set_walking(false)
 +	_close_desk()
++	# what the new page starts without, and so never says: a map lens, a lot picked
++	lens_mode = "none"; transit.enabled = false
++	sel_i = -1
++	if marks: marks.set_selection([])
 +	status.visible = true
 +	status.text = "The panels stopped. Opening them again…" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save."
 +	if not keep:
 +		return
 +	game_back = game_mark
-+	same_city = world != null
++	held = []
++	same_city = world != null or raising
 +	await get_tree().process_frame
 +	await get_tree().process_frame
 +	_open_page(layer, true)
@@ -189,7 +199,7 @@ index a815c9dba..e0da2d14e 100644
  
  
  # A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
-@@ -210,6 +247,8 @@ func _ws_shot(m: Dictionary) -> void:
+@@ -215,6 +257,8 @@ func _ws_shot(m: Dictionary) -> void:
  
  
  func _on_ipc(msg: String) -> void:
@@ -198,7 +208,7 @@ index a815c9dba..e0da2d14e 100644
  	var t0 := Time.get_ticks_usec()
  	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
  	if msg.begins_with('{"t":"eng","id":') and eng.handle_raw(msg):
-@@ -228,6 +267,13 @@ func _on_ipc(msg: String) -> void:
+@@ -233,6 +277,13 @@ func _on_ipc(msg: String) -> void:
  		pcb.note_in(str(m.get("t", "")), msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
  
  
@@ -212,7 +222,7 @@ index a815c9dba..e0da2d14e 100644
  func _on_ipc_msg(msg: String, m: Dictionary) -> void:
  	if OS.is_stdout_verbose() or _flag("--ipc-log"):
  		print("PAGE> ", msg.left(160))
-@@ -287,12 +333,16 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
+@@ -300,12 +351,16 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
  			proj_key = ""
  		"ready":
  			status.text = ""
@@ -231,15 +241,24 @@ index a815c9dba..e0da2d14e 100644
  		"eng-reads":
  			eng.handle_reads(m.calls)
  		"eng":
-@@ -601,6 +651,7 @@ func _frame_work(delta: float) -> void:
+@@ -614,6 +669,7 @@ func _frame_work(delta: float) -> void:
  		_update_paused_city(Time.get_ticks_usec())
  	if ws_server: _ws_poll()     # DEV BRIDGE
  	eng.poll()
 +	if page_watch: page_watch.poll(delta)
+ 	if raising or page_phase == "generating": _say_how_far()
  	_project(delta)
  	transit.visible = not walking and not captions_off
- 	# the frame rate for the game's FPS readout, once a second
-@@ -792,6 +843,10 @@ func _apply_city(payload: Dictionary) -> void:
+@@ -838,7 +894,7 @@ func _ahead_done() -> void:
+ # the page says of the town meanwhile is kept, and heard in its order once it does. (A town sent again in play, a lot
+ # split, is built in one call beside the old one, as it always was: two half-built towns would share the shaders' globals.)
+ const SLICE_MS := 40.0
+-const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "ready", "phase", "ui", "typing", "toggleFullscreen", "display", "ptr"]
++const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "display", "ptr"]
+ var raising := false
+ var rising: Node3D = null         # the world going up
+ var held: Array = []              # [message, parsed]
+@@ -912,6 +968,10 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
  	# The page can restore fullscreen just before sending the first city.
  	_restore_webview_background()
  	_close_desk()
@@ -249,9 +268,9 @@ index a815c9dba..e0da2d14e 100644
 +		return
  	if world:
  		world.queue_free()
- 	for l in district_labels + near_labels + badges + place_labels + civic_labels:
+ 		world = null
 diff --git a/broadway-and-wall/src/App.tsx b/broadway-and-wall/src/App.tsx
-index 596fa34f9..e558b4efd 100644
+index 67c840e0a..e27b190fc 100644
 --- a/broadway-and-wall/src/App.tsx
 +++ b/broadway-and-wall/src/App.tsx
 @@ -13,7 +13,8 @@ import Sounds from "@/ui/Sounds";
@@ -320,10 +339,10 @@ index 40b9733f8..629b0e76b 100644
        // head, so "lane" comes before the call's strings (engine-gd lib.rs lane_of)
 diff --git a/broadway-and-wall/src/state/pageBack.ts b/broadway-and-wall/src/state/pageBack.ts
 new file mode 100644
-index 000000000..8ba9be8e8
+index 000000000..8d1eb7c27
 --- /dev/null
 +++ b/broadway-and-wall/src/state/pageBack.ts
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,123 @@
 +/**
 + * A PAGE THAT DIED IS NOT THE END OF THE GAME. The panels run in the browser's own process and can die alone (out of
 + * memory, 2026-12-21): Godot still draws the city and the native engine still holds the game. The shell notices
@@ -384,6 +403,8 @@ index 000000000..8ba9be8e8
 +    const { game } = useStore.getState();
 +    out++;
 +    if (call === "state_release" || call === "state_pass") { base = null; lane = {}; }
++    // (left for it by the other lane: the screen's own game, or months already played on from it)
++    else if (call === "state_take") { base = game; lane = { good: true, ahead: true }; }
 +    // (a state is put there, whole or as what changed: the engine keeps nothing of one it refuses)
 +    else if (call.startsWith("state_")) { base = game; lane = { good: true, only: game?.month }; }
 +    else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };   // (it moves on)
@@ -396,6 +417,7 @@ index 000000000..8ba9be8e8
 +  });
 +  // the page opened again by itself (another town's save) is not a death, and has no game until it says so
 +  addEventListener("pagehide", () => engineLog({ t: "game" }));
++  if (useStore.getState().game) at = Date.now();   // (put back from the engine: newer than any save there is)
 +  tell();
 +}
 +
@@ -445,10 +467,10 @@ index 000000000..8ba9be8e8
 +  return save && back() ? { text: `The game goes on from its save of ${monthLabel(save.month)}. Anything you did after that is not in it.`, lost: true } : null;
 +}
 diff --git a/broadway-and-wall/src/state/store.ts b/broadway-and-wall/src/state/store.ts
-index e1ea5dd97..3e3988c2f 100644
+index a85d02c1c..54e3b1a20 100644
 --- a/broadway-and-wall/src/state/store.ts
 +++ b/broadway-and-wall/src/state/store.ts
-@@ -129,6 +129,8 @@ export interface Resume {
+@@ -130,6 +130,8 @@ export interface Resume {
    ironman?: boolean;
    /** The game has ended: nothing to go on with, only its result to read. */
    over?: boolean;
@@ -457,7 +479,7 @@ index e1ea5dd97..3e3988c2f 100644
  }
  
  interface AppState {
-@@ -3206,8 +3208,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
+@@ -3230,8 +3232,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
      set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null });
      await painted();
      try {
@@ -468,15 +490,15 @@ index e1ea5dd97..3e3988c2f 100644
        if (!prepared?.ok) {
          set({ phase: "menu", building: null });
          toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That save is from an older version of the game and cannot be opened.", "err");
-@@ -3251,6 +3253,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
-         city: built,
-       });
-       set({ game: saved, phase: "playing", building: null, yearReviewY: null });
+@@ -3269,6 +3271,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
+       setSize(r.size, r.island);
+       setDev(r.dev, r.island);
+       await enterTown(saved, built);
 +      if (r.state) persist(saved);
      } catch (e) {
        set({ phase: "menu", building: null });
        get().setLoadError(`The town could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);
-@@ -3295,10 +3298,12 @@ export async function fetchGzJson(url: string) {
+@@ -3313,10 +3316,12 @@ export async function fetchGzJson(url: string) {
   */
  async function resumeFromSlot(slot: string): Promise<Resume | null> {
    const raw = await loadGame(slot);

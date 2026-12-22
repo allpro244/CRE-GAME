@@ -4,20 +4,21 @@
 import {qaEngine} from "./qa-engine.mjs";
 import {patch} from "./credit-engine.mjs";
 import {parsed} from "./rs-engine.mjs";
+import {readerOf} from "./qa/shared.mjs";
 import tenants from "./qa/tenants.mjs";
 import shocks from "./qa/shocks.mjs";
 
 export async function measureEngine(){
   const E=await qaEngine();
-  const read=(name,key="",...args)=>E.qaRead(name,key,...args);
   const sync=g=>{E.touched(g);E.hold(g);};
-  const step=(g,name,key="",...args)=>{
+  const step=subject=>(g,name,key="",...args)=>{
     sync(g);
-    const [next,v]=parsed(E.rs.qa_step(name,key,JSON.stringify(args)));
+    const [next,v]=parsed(E.rs.qa_step(`${subject}.${name}`,key,JSON.stringify(args)));
     patch(g,next);
     E.touched(g);
     return v;
   };
-  for(const group of [tenants,shocks]) Object.assign(E,group(E,{read,sync,step}));
+  for(const [subject,group] of Object.entries({tenants,shocks}))
+    Object.defineProperties(E,Object.getOwnPropertyDescriptors(group(E,{read:readerOf(E,subject),sync,step:step(subject)})));
   return E;
 }

@@ -56,7 +56,7 @@ for (const b of [-1e6, 0, NaN, Infinity, -Infinity]) {
   const bbl = Object.keys(parcels).find((b) => isBuilding(b) && !g.listings.some((l) => l.bbl === b) && !g.holdings[b]
     && !E.coldOnDeed(g, parcels, b));
   const s1 = structuredClone(g);
-  s1.approaches[bbl] = { q: s1.month, ask: 1_000_000 };
+  s1.approaches[bbl] = { q: s1.month, refused: false, ask: 1_000_000 };
   for (const b of [NaN, 0, -5]) {
     const x = E.buyOffMarket(s1, parcels, bbl, "cash", 1, b);
     ok(`buyOffMarket ${b}: "Name a real number."`, x.err === "Name a real number." && x.s === s1);
@@ -71,7 +71,7 @@ for (const b of [-1e6, 0, NaN, Infinity, -Infinity]) {
   s2.holdings[mine.bbl].sale = {
     ask: mine.ask, listedM: s2.month, mode: "marketed",
     offer: { price: Math.round(mine.ask * 0.9), expiresM: s2.month + 2, from: "a firm" },
-    bids: [{ name: "a firm", price: Math.round(mine.ask * 0.9), credibility: 0.8 }],
+    bids: [{ name: "a firm", price: Math.round(mine.ask * 0.9), credibility: 0.8, note: "" }],
   };
   for (const b of [NaN, 0, -1]) {
     const x = E.counterSale(s2, parcels, mine.bbl, b);

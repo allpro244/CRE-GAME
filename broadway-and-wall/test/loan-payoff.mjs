@@ -21,14 +21,13 @@ let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 
 // Find vacant land the player can own.
 let land = null;
-for (const b of bbls) {
-  const r = E.resolveRec(parcels, g, b);
-  if (r && (r.class === "land" || !r.bldgArea) && r.lotArea > 5000) { land = b; break; }
-}
+E.reading(g, () => {
+  land = bbls.find((b) => { const r = E.resolveRec(parcels, g, b); return r && (r.class === "land" || !r.bldgArea) && r.lotArea > 5000; }) ?? null;
+});
 if (!land) { console.error("no land"); process.exit(1); }
 
 g.holdings[land] = {
-  bbl: land, boughtM: 0, costBasis: 1e6, condition: "average",
+  bbl: land, boughtM: 0, costBasis: 1e6, condition: "standard",
   tenants: [], loan: null, assessed: 1e6, condIdx: 0.7, svcIdx: 0.7,
   service: 0, stance: 0, plan: 1, cfHistory: [],
 };

@@ -64,7 +64,7 @@ for (let i = 0; i < 60; i++) {
   g.month++;
   E.logBooks(g, "noi", 1);
 }
-check((g.booksMonthly?.length ?? 0) <= 48, "monthly ledger keeps at most 48 months");
+check(g.booksMonthly.length === 48, `monthly ledger keeps at most 48 months (${g.booksMonthly.length} after ${g.month + 1})`);
 
 console.log("");
 process.exit(bad ? 1 : 0);

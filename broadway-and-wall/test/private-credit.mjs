@@ -42,7 +42,8 @@ check(!!bbl, `rival deed without lien (${bbl ?? "none"})`);
 
 const rec = E.resolveRec(parcels, g, bbl);
 const asIs = Math.round(E.collateralAsIs(rec, g.econ, rival.occ ?? 0.7) || E.assetValue(rec, g.econ, "standard"));
-const face = Math.round(Math.min(asIs * 0.6, 2_000_000) / 25_000) * 25_000;
+// under the single-borrower limit: 15% of a $10M net worth
+const face = Math.round(Math.min(asIs * 0.6, 1_000_000) / 25_000) * 25_000;
 
 // Inject an ask (skip the random spawn).
 g.privateAsks = [{

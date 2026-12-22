@@ -462,7 +462,8 @@ func _parts(name: String) -> Array:
 		"carshadows": return lf.flow.get_children().filter(func(c): return c is MultiMeshInstance3D and c.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY) if lf and lf.flow else []
 		"traffic", "flow", "people", "signs": return [lf.get(name)] if lf and lf.get(name) else []
 		"marks": return [s.marks]
-		"buildings": return w.chunks.values() if w else []
+		"buildings": return w.chunks.values() + [w.mason] if w else []
+		"mason": return [w.mason] if w else []
 		"props": return w.props if w else []
 		"streets": return [w.streets] if w and w.streets else []
 		# inside the streets: the trees, and the small furniture (benches, bins, posts, hydrants...)

@@ -6,12 +6,11 @@
 //   1. Free rent is inside net effective (cutting it raises NE)
 //   2. TI cuts raise NE; TI adds lower it
 //   3. Tenant counter-back rent floors off the OPENER, not the landlord ask
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;

@@ -31,10 +31,18 @@ function itemsOf(game: GameState): PlayerItem[] {
   return items;
 }
 
+const coreOf = () => (useStore.getState().city?.manifest as unknown as { core?: [number, number] } | undefined)?.core;
+/** Would viewerCity have a layer to give? Asked without making one, which reads every lot in town. */
+export function viewerCityPossible(): boolean {
+  if (activeCity || !GODOT) return !!activeCity;
+  const s = useStore.getState();
+  return !!s.city && !!s.game && Array.isArray(coreOf());
+}
+
 export function viewerCity(): RealCityLayer | null {
   if (activeCity || !GODOT) return activeCity;
   const s = useStore.getState();
-  const core = (s.city?.manifest as unknown as { core?: [number, number] } | undefined)?.core;
+  const core = coreOf();
   if (!s.city || !s.game || !Array.isArray(core)) return null;
   const seed = (s.game.citySeed ?? 1) >>> 0;
   if (!layer || builtFor !== s.city || builtSeed !== seed) {

@@ -2,13 +2,12 @@
 // Construction used to pre-let a 2,000 ft bite of a 26,000 ft one-space
 // tenancy and then print 1/1 spaces at 8% occupancy. The cut is gone;
 // identity is tenants + vacant blocks == useRentableSf (the plate a tenant signs for).
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 

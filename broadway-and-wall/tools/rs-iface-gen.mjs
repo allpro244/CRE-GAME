@@ -77,10 +77,10 @@ const HAND = {
   "standing:rivalEquity": { args: ["derived", "rival"] },
   // a state parameter typed by its parts, not GameState
   "value:siteAtWork": { args: ["state", "bbl"] },
-  // (a, b): the earlier state first, the later one is the state (its arm reads the earlier from the argument)
-  "standing:periodRecap": { args: ["json", "state"] },
   // the earlier state first, then the state; of the earlier state only the fields the read compares cross
-  // (the whole state is ~5 MB, ~40 ms a call in the page's Rust; actions/stories.rs earlier_part)
+  // (the whole state is ~35 MB of text on a Great City, and the page's WebAssembly never gives back what it grows
+  // by to read one; actions/stories.rs earlier_part)
+  "standing:periodRecap": { args: ["part:month,cash,nwHistory,delivered", "state"] },
   "storyline:beatsBetween": { args: ["part:rivals,cityJobs", "state"] },
   "cycleDigest:deliveriesThisMonth": { args: ["part:developments", "state"] },
   "cycleDigest:cityDeliveriesThisMonth": { args: ["part:cityJobs", "state"] },

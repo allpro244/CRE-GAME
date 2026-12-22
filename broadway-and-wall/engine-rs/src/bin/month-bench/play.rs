@@ -39,13 +39,19 @@ fn new_game(dir: &str) {
     let made = ok(engine_rs::creation_json("newGame", &args.to_string(), "null"), "newGame");
     let made: String = serde_json::from_str(after(&made)).unwrap();
     let listed = ok(engine_rs::creation_json("firstListings", "[]", &made), "firstListings");
-    let text = &listed[..listed.find('\u{1}').unwrap()];
-    // as JSON, not as the typed state: that would compile the whole save format into this program too
-    let mut s: serde_json::Value = serde_json::from_str(text).expect("the opening state");
-    for k in ["cityIsland", "citySize", "cityDev", "citySeed", "cityPlan", "cityLots", "cityParks", "cityStreets"] { s[k] = deal["stamp"][k].clone(); }
-    s["autoLeaseNew"] = false.into();
+    // stamped in the text itself: read into a JSON value and written again, its maps would come out in another order, and
+    // a map's order is the order a month sums it in
+    let mut s = listed[..listed.find('\u{1}').unwrap()].to_string();
+    for k in ["cityIsland", "citySize", "cityDev", "citySeed", "cityPlan", "cityLots", "cityParks", "cityStreets"] {
+        // newGame was told the size and the lots; whole numbers are written with their .0
+        let (field, told) = (format!("\"{k}\":{}", deal["stamp"][k]), format!("\"{k}\":"));
+        if let Some(at) = s.find(&told) { assert!(s[at..].starts_with(&field), "the opening state has another {k}"); continue; }
+        s.insert_str(1, &(field + ","));
+    }
+    assert!(!s.contains("\"autoLeaseNew\":"), "the opening state has autoLeaseNew");
+    s.insert_str(1, "\"autoLeaseNew\":false,");
     // written as Rust writes a state it holds
-    let held = engine_rs::state_hold(&s.to_string());
+    let held = engine_rs::state_hold(&s);
     assert!(!held.starts_with("error"), "state_hold: {held}");
     let out = ok(engine_rs::state_held(), "state_held");
     std::fs::write(format!("{dir}/m000.json"), &out).unwrap();

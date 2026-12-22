@@ -13,6 +13,7 @@ import { creditBookRoom } from "@/iface/gen/privateCredit";
 import { privateBookFace, privateSleeveCapacity } from "@/iface/gen/privateCredit";
 import { PRIVATE_CASH_RESERVE } from "@/shared/privateCredit";
 import { firmShort } from "@/iface/gen/firm";
+import { appraisedAt } from "@/ui/panels/broker";
 import { assetGrade } from "@/iface/gen/rivals";
 import { usd } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
@@ -216,7 +217,7 @@ export function NotesPage() {
           <div className="hint" style={{ marginBottom: 10 }}>No requests this month. When a competitor asks to borrow, you have 2 months to answer.</div>
         )}
         {asks.map((a) => {
-          const block = lendBlock(a);
+          const block = lendBlock(a), worth = appraisedAt(game, parcels, a.bbl);
           return (
             <div key={a.id} className="hint" style={{ marginBottom: 10 }}>
               <div style={{ cursor: "pointer" }} title="Show on map" onClick={() => focus(a.bbl, true)}>
@@ -229,7 +230,7 @@ export function NotesPage() {
                 and the {usd(a.face)} back after {a.termM} months.
               </div>
               <div className="dim" style={{ marginTop: 4 }}>
-                The loan is {(100 * a.ltv).toFixed(0)}% of what the building is worth as it stands, {usd(a.asIs)}. If they do not repay, you can foreclose on it.
+                {worth > 0 && <>The loan is {((100 * a.face) / worth).toFixed(0)}% of the building's appraised value, {usd(worth)}. </>}If they do not repay, you can foreclose on it.
               </div>
               <div className="btn-row" style={{ marginTop: 6, alignItems: "center" }}>
                 <button className="btn" disabled={!!block} onClick={() => fundPrivateAsk(a.id)}>
@@ -330,7 +331,8 @@ export function NotesPage() {
         const px = Math.round(o.face * o.askPct);
         const rec = resolveRec(parcels, game, o.bbl);
         const late = o.perf === "nonperforming";
-        const worth = rec ? assetValue(rec, game.econ, "standard") : 0;
+        const worth = appraisedAt(game, parcels, o.bbl);
+        const asIs = rec ? collateralAsIs(rec, game.econ, r?.occ ?? 0.5) : 0;
         const block = purse < px ? `Needs ${usd(px)}, you have ${usd(purse)}.` : loanRoom < px ? `Your limit for buying loans is ${usd(loanRoom)}.` : "";
         return (
           <div key={o.id} className="hint" style={{ marginBottom: 10 }}>
@@ -339,12 +341,12 @@ export function NotesPage() {
               <b className="mono">{usd(px)}</b> ({(100 * o.askPct).toFixed(0)}%)
             </div>
             <div className="dim" style={{ marginTop: 4 }}>{o.why}</div>
-            {worth > 0 && <div style={{ marginTop: 4 }}>This loan is <b className="mono">{((100 * o.face) / worth).toFixed(0)}%</b> of the building's value.</div>}
+            {worth > 0 && <div style={{ marginTop: 4 }}>This loan is <b className="mono">{((100 * o.face) / worth).toFixed(0)}%</b> of the building's appraised value.</div>}
             <div style={{ marginTop: 4 }}>
               {late
                 ? <>If repaid you get <b className="mono">{usd(o.face)}</b>.</>
                 : <>It pays you <b className="mono">{usd((o.face * o.ratePct) / 1200)}</b> a month, then <b className="mono">{usd(o.face)}</b> in {monthLabel(o.maturityM)}.</>}
-              {" "}If not, you can foreclose on a building worth <b className="mono">{usd(worth)}</b>.
+              {" "}If not, you can foreclose on a building appraised at <b className="mono">{usd(worth)}</b>.
             </div>
             {r && (
               <div style={{ marginTop: 4 }}>
@@ -360,8 +362,8 @@ export function NotesPage() {
             </div>
             {rec && (
               <div className="dim" style={{ marginTop: 4 }}>
-                Taken as it stands, worn and at the owner's average occupancy, the building is worth {usd(collateralAsIs(rec, game.econ, r?.occ ?? 0.5))}.
-                {" "}Foreclosure ends at a July sale, 4 to 23 months after you file, and pays nothing until then.
+                {asIs < worth && <>If it is worn and only as full as this owner's other buildings, it is worth {usd(asIs)}.{" "}</>}
+                Foreclosure ends at a July sale, 4 to 23 months after you file, and pays nothing until then.
               </div>
             )}
             <div className="btn-row" style={{ marginTop: 6, alignItems: "center" }}>

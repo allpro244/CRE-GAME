@@ -53,6 +53,8 @@
 .mkt-trouble .mkt-wide { grid-column: 1 / -1; }
 @media (max-width: 1100px) { .mkt-trouble { grid-template-columns: minmax(0, 1fr); } }
 .mkt-boxnote { flex-basis: 100%; font-size: 12px; color: var(--ink-dim); }
+/* clear of the last broker offer's buttons */
+.deal + .buybox { margin-top: 34px; }
 .app .tbl.mkt-tape tr.mkt-pad td, .app .tbl.mkt-tape tr.mkt-pad { padding: 0; border: 0; background: none; cursor: default; }
 /* The property column takes what the figures leave (max-width 0 lets it shrink
    below its text) and ends in an ellipsis, the address whole on hover: at

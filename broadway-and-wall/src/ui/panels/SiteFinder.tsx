@@ -15,15 +15,15 @@
 import { useState } from "react";
 import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
-import { landRead, resolveRec } from "@/iface/gen/value";
-import { sitesThatPencil, isOpenSite } from "@/iface/gen/buybox";
+import { landRead, landValue, resolveRec } from "@/iface/gen/value";
+import { sitesThatPencil, isOpenSite, landPencils } from "@/iface/gen/buybox";
 import { demandNow } from "@/iface/gen/demand";
 import { spendable } from "@/iface/gen/credit";
 import { usd, sf } from "@/ui/format";
 import { CLASS_LABEL } from "@/data/types";
 import { useNativeReads } from "@/state/nativeReads";
 
-type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; scheme: string; owner?: string; dmd: number };
+type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; works?: boolean; scheme: string; owner?: string; dmd: number };
 
 export const schemeLabel = (use: string, floors: number) => `${CLASS_LABEL[use as keyof typeof CLASS_LABEL] ?? use}, ${floors} floor${floors === 1 ? "" : "s"}`;
 const SHOW = 8;
@@ -46,19 +46,21 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
     // prevents the native call entirely (the optional argument is unsent).
     for (const bbl of Object.keys(parcels)) {
       const raw = parcels[bbl];
-      if (raw.class !== "land" || raw.bldgArea > 0 || !isOpenSite(game, parcels, bbl)) continue;
+      // (a lot for sale whose building has been torn down: the engine's site test goes by the town as it was drawn)
+      const cleared = asks.has(bbl) && (raw.class !== "land" || raw.bldgArea > 0);
+      if (!cleared && (raw.class !== "land" || raw.bldgArea > 0 || !isOpenSite(game, parcels, bbl))) continue;
       const rec = resolveRec(parcels, game, bbl);
       if (!rec || rec.class !== "land" || rec.bldgArea > 0 || !(rec.lotArea > 0)) continue;
       vacant++;
       const read = landRead(rec, game.econ);
       const pay = Math.max(0, read.builder) * rec.lotArea;
-      // the engine's own test (sitesThatPencil): the builder is the land's top bidder
-      const pencils = read.winner === "builder" && read.builder > 0 && !!read.scheme;
+      // the engine's own test (sitesThatPencil): the builder is the land's top bidder, and covers the closing costs too
+      const pencils = read.winner === "builder" && read.builder > 0 && !!read.scheme && landPencils(rec, game.econ, Math.round(landValue(rec, game.econ))).pencils;
       const ask = asks.get(bbl);
       if (pencils) { pencilAtMarket++; if (ask !== undefined) pencilListed++; else if (game.approaches[bbl]) pencilTalks++; }
       if (ask === undefined) continue;
       const sc = read.scheme;
-      listed.push({ bbl, address: rec.address, lotSf: rec.lotArea, price: ask, pay, ratio: ask > 0 ? pay / ask : 0, scheme: sc ? schemeLabel(sc.use, sc.floors) : "—", dmd: demandNow(game, rec) });
+      listed.push({ bbl, address: rec.address, lotSf: rec.lotArea, price: ask, pay, ratio: ask > 0 ? pay / ask : 0, works: landPencils(rec, game.econ, ask).pencils, scheme: sc ? schemeLabel(sc.use, sc.floors) : "—", dmd: demandNow(game, rec) });
     }
     listed.sort((a, b) => b.ratio - a.ratio);
     // the off-market half is the engine's site list; an owner you are already
@@ -95,7 +97,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
           <th className="num" title="How much tenants want this area, 0 to 100">Demand</th>
           <th className="num" title={priceTip}>{priceLabel}</th>
           <th className="num" title="The most a builder could pay for the lot, build on it, and still make its profit">Builder's top price</th>
-          <th className="num" title={`The builder's top price divided by the ${owners ? "market value" : "ask"}. 1.00× or more means it is worth building at that price.`}>{times}</th>
+          <th className="num" title={`The builder's top price divided by the ${owners ? "market value" : "ask"}. 1.02× or more means it is worth building at that price: the extra 2% is your closing costs.`}>{times}</th>
           <th title="What would earn a builder the most here">Best building</th>
           {owners && <th>Owner</th>}
         </tr>
@@ -118,7 +120,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
     </table>
   );
 
-  const works = listed.filter((r) => r.ratio >= 1);
+  const works = listed.filter((r) => r.works);
   const rest = listed.length - works.length;
   const off = allOff ? offMarket : offMarket.slice(0, SHOW);
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
@@ -131,9 +133,9 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
           many a builder could pay for. The town's own count, at market value
           and not at an ask, is a different question: on hover. */}
       <div className="page-section-head">Building sites</div>
-      <div className="hint" title={`Across the city, ${pencilAtMarket} of ${vacant} vacant lots are ones where building now is the best use of the land: ${pencilListed} for sale, ${offMarket.length} not for sale${pencilTalks > 0 ? `, ${pencilTalks} where you are already talking to the owner` : ""}.`}>
+      <div className="hint" title={`At market value, ${pencilAtMarket} of the city's ${vacant} vacant lots are worth building on: ${pencilListed} for sale, ${offMarket.length} not for sale${pencilTalks > 0 ? `, ${pencilTalks} where you are already talking to the owner` : ""}.`}>
         {listed.length === 0 ? "No vacant lots are for sale this month."
-          : `${n(listed.length, "vacant lot is", "vacant lots are")} for sale. A builder could pay the ask on ${works.length === listed.length ? "all of them" : works.length || "none"} and still make its profit.`}
+          : `${n(listed.length, "vacant lot is", "vacant lots are")} for sale. A builder could ${works.length ? "" : "not "}pay the ask and closing costs on ${!works.length ? "any of them" : works.length === listed.length ? "all of them" : works.length} and still make its profit.`}
       </div>
 
       <div className="page-section" style={{ marginTop: 6 }}>On the market</div>
@@ -152,7 +154,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
         ? <div className="dim">None this month.</div>
         : (
           <>
-            {table(off, "Market value", "What the lot would sell for today", "Times the value", true)}
+            {table(off, "Market value", "What the lot would sell for today. The appraised value on its own page can be a few percent higher or lower", "Times the value", true)}
             {more(allOff, setAllOff, offMarket.length)}
           </>
         )}

@@ -1,16 +1,25 @@
 import { marketAppraisal } from "@/iface/gen/value";
-import { nativeReadsVersion } from "@/iface/runtime";
 import { demandNow } from "@/iface/gen/demand";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { Approach, GameState } from "@/shared/engineTypes";
+import type { ParcelTable } from "@/data/types";
 import { resolveRec, inPlace, proFormaNOIYr } from "@/iface/gen/value";
 import { gradeOf } from "@/iface/gen/rivals";
 import { approachLastM } from "@/iface/gen/acquire";
 import { usd, sf } from "@/ui/format";
-import { useLabel, Row } from "@/ui/panels/shared";
+import { apMid, useLabel, Row } from "@/ui/panels/shared";
+import { derive } from "@/ui/derive";
 import { useNativeReads } from "@/state/nativeReads";
+
+/** What a building you do not own is appraised at, as its own page says it (Buy.tsx), once per game state. */
+export function appraisedAt(game: GameState, parcels: ParcelTable, bbl: string): number {
+  return derive(game, `appraised.${bbl}`, () => {
+    const rec = resolveRec(parcels, game, bbl);
+    return rec ? apMid(bbl, marketAppraisal(game, rec, bbl, gradeOf(game, rec), parcels)) : 0;
+  }, [parcels]);
+}
 
 /**
  * EVERY OFF-MARKET FILE A BROKER IS CURRENTLY SHOPPING TO YOU, soonest to
@@ -91,8 +100,7 @@ export function BrokerCalls() {
   // the player's eye reaches the row), and a call that lands while the page is
   // sitting open is not in the snapshot either, so it arrives marked, which is
   // the moment a mark is worth the most.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const seenAtOpen = useMemo(() => new Set(brokerCallsSeen), [nativeReadsVersion(), ]);
+  const [seenAtOpen] = useState(() => new Set(brokerCallsSeen));
   useEffect(() => {
     for (const c of calls) brokerCallsSeen.add(c.bbl);
     // A file that has lapsed is not coming back, and its bbl must not sit in
@@ -116,12 +124,12 @@ export function BrokerCalls() {
       </div>
       {game.brokersOff
         ? <div className="hint">Broker calls are off. No new offers will come until you turn them on.{calls.length ? " The offers below stay open until their date." : ""}</div>
-        : calls.length === 0 && <div className="hint">No calls yet. They are rare. Brokers ring buyers who own buildings and have closed the deals they agreed.</div>}
+        : calls.length === 0 && <div className="hint">No offers this month. They are rare. Brokers ring buyers who own buildings and have closed the deals they agreed.</div>}
       {calls.map(({ bbl, a, lapseM }) => {
         const rec = resolveRec(parcels, game, bbl);
         if (!rec || !a.ask) return null;
         const cond = gradeOf(game, rec);
-        const v = marketAppraisal(game, rec, bbl, cond, parcels);
+        const v = appraisedAt(game, parcels, bbl);
         // A broker with a file has the file — the roll came over when the call
         // did (Approach.roll). So this is in-place income off the actual
         // leases, not the class model's opinion of a building like this one.
@@ -158,8 +166,8 @@ export function BrokerCalls() {
                   cannot be read as one number. The spread between them is the
                   value-add trade: what it earns today, and what it would earn
                   full — which is a forecast, and the seller's forecast at that. */}
-              <Row k="Income when full" v={`${usd(stab)} · ${a.ask > 0 ? ((stab / a.ask) * 100).toFixed(2) : "—"}% of ask`}
-                title="What it could earn a year with its space let at market rent and the usual vacancy. A forecast, not today's income" />
+              <Row k="NOI at usual vacancy" v={`${usd(stab)} · ${a.ask > 0 ? ((stab / a.ask) * 100).toFixed(2) : "—"}% of ask`}
+                title="What it could earn a year at market rent with the usual share of its space empty. A forecast. It can be less than today's NOI when the building is fuller than usual" />
               <Row k={ip.disclosed ? "Occupancy" : "Occupancy (estimate)"} v={`${(ip.occ * 100).toFixed(0)}%`}
                 title={ip.disclosed ? "Share of the space that is rented today, from its leases" : "Typical for this type of building. The leases have not been shown"} />
               {/* demandScore carries the generator's fractional score; the card

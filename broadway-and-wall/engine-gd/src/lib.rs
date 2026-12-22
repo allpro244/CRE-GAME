@@ -65,10 +65,13 @@ fn lane_tx(p: &mut Pool, lane: usize) -> Sender<Job> {
         let lane_no = p.tx.len();
         std::thread::Builder::new().name(name).spawn(move || {
             lower_priority(lane_no);
+            // the threads a month shares its reads out over yield as this one does
+            engine_rs::month::lanes::start_lanes_with(if lane_no == 0 { || lower_priority(0) } else { || lower_priority(1) });
             for j in rx {
                 let out = if j.raw { run_raw(&j.a) } else { run(&j) };
                 if dtx.send((j.id, out, j.raw)).is_err() { break; }
             }
+            engine_rs::month::lanes::end_lanes();
         }).expect("an engine thread");
         p.tx.push(tx);
     }

@@ -331,8 +331,13 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// The memo of a pass that only asks the street (the tape's rooms, the broker's survey): each firm's line room and
 /// ticket, for the state the pass reads (TICKET_MEMO's `s`; ROOM_MEMO is keyed on the firm object, which is the
 /// state's). TypeScript keys both on the firm object, which the passes never replace: the firm's id here.
-struct RoomMemo { at: usize, rooms: HashMap<String, f64>, tickets: HashMap<String, f64> }
-thread_local! { static ROOM_MEMO: std::cell::RefCell<Option<RoomMemo>> = const { std::cell::RefCell::new(None) }; }
+#[derive(Default)]
+pub(super) struct RoomMemo { at: usize, rooms: HashMap<String, f64>, tickets: HashMap<String, f64> }
+pub(super) type SharedMemo = std::sync::Arc<std::sync::Mutex<RoomMemo>>;
+thread_local! { static ROOM_MEMO: std::cell::RefCell<Option<SharedMemo>> = const { std::cell::RefCell::new(None) }; }
+/// What a lane reads and adds to (month::lanes): the memo itself.
+pub(super) fn lend() -> Option<SharedMemo> { ROOM_MEMO.with(|m| m.borrow().clone()) }
+pub(super) fn borrow(l: Option<SharedMemo>) { ROOM_MEMO.with(|m| *m.borrow_mut() = l); }
 /// propmarket.ts withRoomMemo (with rivals.ts withTicketMemo): run `f` with each firm's line room and ticket read
 /// once, for the state it reads; a scope inside another keeps the outer one. Only for passes that write no books.
 pub fn with_room_memo<T>(f: impl FnOnce() -> T) -> T {
@@ -344,19 +349,19 @@ pub struct RoomMemoScope(bool);
 impl Drop for RoomMemoScope { fn drop(&mut self) { if !self.0 { ROOM_MEMO.with(|m| *m.borrow_mut() = None); } } }
 pub fn room_memo_scope() -> RoomMemoScope {
     let outer = ROOM_MEMO.with(|m| m.borrow().is_some());
-    if !outer { ROOM_MEMO.with(|m| *m.borrow_mut() = Some(RoomMemo { at: 0, rooms: HashMap::new(), tickets: HashMap::new() })); }
+    if !outer { ROOM_MEMO.with(|m| *m.borrow_mut() = Some(Default::default())); }
     RoomMemoScope(outer)
 }
 /// A remembered number for this state and firm, else `f`'s (remembered while a scope is open).
 fn memo_of(s: &GameState, r: &Rival, ticket: bool, f: impl FnOnce() -> f64) -> f64 {
+    let Some(memo) = lend() else { return f() };
     let at = s as *const GameState as usize;
-    let hit = ROOM_MEMO.with(|m| m.borrow().as_ref().filter(|x| x.at == 0 || x.at == at).and_then(|x| (if ticket { &x.tickets } else { &x.rooms }).get(&r.id).copied()));
+    let hit = { let x = memo.lock().unwrap(); if x.at == 0 || x.at == at { (if ticket { &x.tickets } else { &x.rooms }).get(&r.id).copied() } else { None } };
     if let Some(v) = hit { return v; }
     let v = f();
-    ROOM_MEMO.with(|m| if let Some(x) = m.borrow_mut().as_mut() {
-        if x.at == 0 { x.at = at; }
-        if x.at == at { (if ticket { &mut x.tickets } else { &mut x.rooms }).insert(r.id.clone(), v); }
-    });
+    let mut x = memo.lock().unwrap();
+    if x.at == 0 { x.at = at; }
+    if x.at == at { (if ticket { &mut x.tickets } else { &mut x.rooms }).insert(r.id.clone(), v); }
     v
 }
 /// propmarket.ts roomOf: the firm's room on its line (rivals.ts lineRoom on its marks), remembered in a scope.
@@ -626,6 +631,18 @@ pub fn min_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
     };
     let closes = n * years;
     if closes > 0.0 { dep / closes } else { 0.0 }
+}
+
+/// ticketOf for each of these firms (their places in s.rivals): a bid round's dearest read, each firm's own books, so
+/// the ones no scope remembers are shared out over the cores.
+pub fn tickets_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, firms: &[usize]) -> Vec<f64> {
+    let known: Vec<Option<f64>> = match lend() {
+        None => vec![None; firms.len()],
+        Some(memo) => { let (x, at) = (memo.lock().unwrap(), s as *const GameState as usize); firms.iter().map(|&i| if x.at == at { x.tickets.get(&s.rivals[i].id).copied() } else { None }).collect() }
+    };
+    let ask: Vec<usize> = firms.iter().zip(&known).filter(|(_, k)| k.is_none()).map(|(&i, _)| i).collect();
+    let mut found = super::lanes::read(s, lp, recs, ask.len(), 4, |lp, recs, k| ticket_of(s, lp, recs, &s.rivals[ask[k]])).into_iter();
+    known.into_iter().map(|k| k.unwrap_or_else(|| found.next().unwrap())).collect()
 }
 
 /// rivals.ts ticketOf (ticketNow): the smallest price the firm will close on, its smallest cheque grossed up by

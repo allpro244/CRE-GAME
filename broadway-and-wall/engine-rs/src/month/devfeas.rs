@@ -208,39 +208,43 @@ pub fn refresh_land_queue(s: &mut GameState) {
         (max(0.0, net) + max(max(0.0, lost), wear)) * 12.0 / l
     };
     e.landQueuePrev = None; e.landQueueW = None;
-    let mut bare = e.clone();
-    bare.landQueue = None; bare.landQueuePrev = None;
+    // the lots are priced with last month's queue in the market, and their schemes worked out without it. Only the market
+    // reads the queue, so it comes off the econ once that is made (a new one is set below) and both read the one econ.
+    let mk = super::land::market_of(&s.econ);
+    s.econ.landQueue = None;
     super::lots::with_parcels(|p| {
         let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
         let n = keys.len();
         let take = std::cmp::min(n, LAND_QUEUE_SAMPLE);
         let step = n as f64 / take as f64;
         let off = ((crate::jsnum::to_uint32(s.seed.0) ^ 0x9e3779b1) as f64) % max(1.0, step.floor());
-        let mk = super::land::market_of(&s.econ);
-        let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
-        let mk_bare = super::land::market_of(&bare).unwrap_or_else(|| panic!("land queue: the land market cannot be read here"));
-        let lp_bare = super::value::LandPx::new(&bare, Some(&mk_bare));
-        let mut snap = super::lots::TownSnap::new(s, p);
+        let mk_bare = super::land::market_of(&s.econ).unwrap_or_else(|| panic!("land queue: the land market cannot be read here"));
         let mut rows: [Vec<(f64, f64)>; 4] = Default::default();
         let (mut mkt_sum, mut mkt_n) = (0.0, 0.0);
-        for j in 0..take {
+        // each lot of the sample by itself, shared out: its land price, and the scheme that would build on it. Summed in order.
+        let (st, snap): (&GameState, _) = (&*s, std::cell::RefCell::new(super::lots::TownSnap::new(s, p)));
+        let reads = super::lanes::read(st, &super::value::LandPx::new(&st.econ, mk.as_ref()), &|b: &str| super::lots::resolve_rec(p, st, &mut snap.borrow_mut(), b), take, 2, |lp, recs, j| {
             let ix = std::cmp::min(n - 1, ((j as f64) * step).floor() as usize + off as usize);
-            let Some(rec) = super::lots::resolve_rec(p, s, &mut snap, &keys[ix]) else { continue };
-            if !(rec.lotArea.0 > 0.0) { continue; }
+            let rec = recs(&keys[ix]).filter(|r| r.lotArea.0 > 0.0)?;
             let px = lp.psf(&rec);
+            let sch = match super::land::residual_scheme(&rec, &st.econ, &mk_bare) { Ok(x) => x, Err(()) => panic!("land queue: a lot the land kernel will not take") };
+            let row = sch.filter(|x| x.psf > 0.0).and_then(|sch| {
+                let mut sf = sch.usable * rec.lotArea.0;
+                let use_ = super::land::class_of(sch.use_);
+                if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
+                    let idx = super::stamps::street_cond_idx_at(st, &rec);
+                    let grade = cond_grade(idx);
+                    let as_is = super::value::income_value_as_is(&super::value::LandPx::new(&st.econ, Some(&mk_bare)), &rec, &st.econ, grade, Some(idx));
+                    if sch.psf * rec.lotArea.0 <= as_is { return None; }
+                    if rec.class.as_str() == use_ { sf -= rec.bldgArea.0; }
+                }
+                if sf > 0.0 { Some((sch.use_, (sch.psf, sf * step))) } else { None }
+            });
+            Some((px, row))
+        });
+        for (px, row) in reads.into_iter().flatten() {
             if px > 0.0 { mkt_sum += crate::fmath::log(px); mkt_n += 1.0; }
-            let sch = match super::land::residual_scheme(&rec, &bare, &mk_bare) { Ok(x) => x, Err(()) => panic!("land queue: a lot the land kernel will not take") };
-            let Some(sch) = sch.filter(|x| x.psf > 0.0) else { continue };
-            let mut sf = sch.usable * rec.lotArea.0;
-            let use_ = super::land::class_of(sch.use_);
-            if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
-                let idx = super::stamps::street_cond_idx_at(s, &rec);
-                let grade = cond_grade(idx);
-                let as_is = super::value::income_value_as_is(&lp_bare, &rec, &bare, grade, Some(idx));
-                if sch.psf * rec.lotArea.0 <= as_is { continue; }
-                if rec.class.as_str() == use_ { sf -= rec.bldgArea.0; }
-            }
-            if sf > 0.0 { rows[sch.use_].push((sch.psf, sf * step)); }
+            if let Some((u, x)) = row { rows[u].push(x); }
         }
         let mut q = JsMap::new();
         for (ui, use_) in BUILT_CLASSES.iter().enumerate() {

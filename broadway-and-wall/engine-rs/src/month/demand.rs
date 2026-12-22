@@ -17,7 +17,7 @@ use super::rent;
 use super::tables as T;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 fn or(x: Option<&JsNum>, d: f64) -> f64 { match x { Some(v) if !v.0.is_nan() => v.0, _ => d } }
 fn nz(x: f64) -> f64 { if x.is_nan() { 0.0 } else { x } }
@@ -100,14 +100,17 @@ fn trades_of(id: &str, sf: &Dict) -> Dict {
     w
 }
 
-thread_local! { static MODEL: RefCell<Option<Rc<DemandModel>>> = const { RefCell::new(None) }; }
+thread_local! { static MODEL: RefCell<Option<Arc<DemandModel>>> = const { RefCell::new(None) }; }
+/// What a lane reads of it (month::lanes).
+pub(super) fn lend() -> Option<Arc<DemandModel>> { MODEL.with(|m| m.borrow().clone()) }
+pub(super) fn borrow(l: Option<Arc<DemandModel>>) { MODEL.with(|m| *m.borrow_mut() = l); }
 /// The table changed (state::load_parcels).
 pub fn forget_table() { MODEL.with(|m| *m.borrow_mut() = None); }
 
 /// demandModel: the blocks, their neighbourhoods and their opening reads.
-pub fn demand_model(parcels: &JsMap<ParcelRecord>) -> Rc<DemandModel> {
+pub fn demand_model(parcels: &JsMap<ParcelRecord>) -> Arc<DemandModel> {
     if let Some(m) = MODEL.with(|m| m.borrow().clone()) { return m; }
-    let m = Rc::new(build_model(parcels));
+    let m = Arc::new(build_model(parcels));
     MODEL.with(|c| *c.borrow_mut() = Some(m.clone()));
     m
 }
@@ -239,29 +242,37 @@ fn occupied_stock(s: &GameState, parcels: &JsMap<ParcelRecord>, model: &DemandMo
                 None => rent::use_occupancy(&rec, &s.econ, &cls, stabilised),
             };
             if id.is_empty() { continue; }
-            dict_add(out.entry(id.clone()).or_default(), &cls, comp_sf * occ);
+            match out.get_mut(id) { Some(d) => dict_add(d, &cls, comp_sf * occ), None => dict_add(out.entry(id.clone()).or_default(), &cls, comp_sf * occ) }
         }
     }
     out
 }
 
-fn construction_lift(s: &GameState, model: &DemandModel, b: &BlockGeom) -> f64 {
+/// The sites under way: where each is, its months' weight, and its points at full weight.
+fn sites_of(s: &GameState, model: &DemandModel) -> Vec<(f64, f64, f64, f64)> {
     let month = s.month.0;
-    let mut lift = 0.0;
+    let mut out = Vec::new();
     let mut add = |bbl: &str, sf: f64, start_m: f64, deliver_m: f64| {
         if bbl.is_empty() || sf <= 0.0 || month >= deliver_m { return; }
         let Some(id) = model.block_of(bbl).filter(|i| !i.is_empty()) else { return };
         let Some(&gi) = model.block_ix.get(id) else { return };
         let g = &model.blocks[gi];
-        let dist = fmath::hypot(&[b.cx - g.cx, b.cy - g.cy]);
-        if dist > T::REACH_M { return; }
         let span = max(1.0, deliver_m - start_m);
         let prog = clamp((month - start_m) / span, 0.0, 1.0);
-        let w = clamp(1.0 - dist / T::REACH_M, 0.0, 1.0) * (0.25 + 0.75 * prog);
-        lift += w * min(T::CONSTRUCTION_PTS_PER_100K, (sf / 100_000.0) * T::CONSTRUCTION_PTS_PER_100K);
+        out.push((g.cx, g.cy, 0.25 + 0.75 * prog, min(T::CONSTRUCTION_PTS_PER_100K, (sf / 100_000.0) * T::CONSTRUCTION_PTS_PER_100K)));
     };
     for (_, d) in &s.developments.0 { add(&d.bbl, d.sf.0, d.startM.0, d.deliverM.0); }
     for j in s.cityJobs.iter().flatten() { if j.orphaned == Some(true) { continue; } add(&j.bbl, j.sf.0, j.startM.0, j.deliverM.0); }
+    out
+}
+fn construction_lift(sites: &[(f64, f64, f64, f64)], b: &BlockGeom) -> f64 {
+    let mut lift = 0.0;
+    for &(cx, cy, under, pts) in sites {
+        let dist = fmath::hypot(&[b.cx - cx, b.cy - cy]);
+        if dist > T::REACH_M { continue; }
+        let w = clamp(1.0 - dist / T::REACH_M, 0.0, 1.0) * under;
+        lift += w * pts;
+    }
     lift
 }
 fn pole_lift(s: &GameState, b: &BlockGeom) -> f64 {
@@ -537,6 +548,8 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     };
 
     let nb = model.blocks.len();
+    // read once for every block: the pass below writes nothing on the state
+    let sites = sites_of(s, &model);
     let mut raw = vec![0.0; nb];
     let mut civic = vec![0.0; nb];
     for bi in 0..nb {
@@ -550,7 +563,7 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         let mix = intensity_of((j / acres) / model.ref_jobs, (r / acres) / model.ref_pop, (a / acres) / model.ref_amen);
         let m0 = model.mix0.get(&b.id).copied().unwrap_or(mix);
         let lr = clamp(fmath::log(mix / max(1e-6, m0)), -T::LOG_CAP, T::LOG_CAP);
-        raw[bi] = T::RESPONSE * lr + or(s.blockJ.as_ref().and_then(|x| x.get(&b.id)), 0.0) + pole_lift(s, b) + construction_lift(s, &model, b) + spill(s, bi);
+        raw[bi] = T::RESPONSE * lr + or(s.blockJ.as_ref().and_then(|x| x.get(&b.id)), 0.0) + pole_lift(s, b) + construction_lift(&sites, b) + spill(s, bi);
         civic[bi] = transit_lift(s, b);
     }
     // the catchments: occupied feet as the street's rolls hold them, people by block

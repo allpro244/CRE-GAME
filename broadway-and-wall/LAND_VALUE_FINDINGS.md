@@ -1,0 +1,136 @@
+# How land is priced, what is wrong with it, and what FAR needs (2026-12-22)
+
+An investigation. Nothing in the game was changed. A fresh reviewer attacked the first draft; its corrections are in. Measured on main b53cb6d in a scratch copy: six small towns (1,063 to 1,534
+lots, 2 to 4 market seeds each) and the largest city (6,212 lots, 4 seeds). "Measured", "read" and "inferred" are marked where it matters.
+
+## The short answer
+
+1. **Nearly half of an opening land price is made up.** The town generator stamps each lot with a number, and a survey of 24 empty lots
+   scales it. It carries 42% to 46% of the largest city's opening price, 20% to 68% in small towns.
+2. **That stamp and its survey are why the opening price jumps when cost rules change.** Dealing the largest city again under the draft plan raises its
+   land by 40% (+1% to +45%, four seeds). Pricing the same dealt city under both rule sets gives about +16% (-4% to +22%), and on
+   three seeds of four the stamp pushes it up more than what builders can pay does. The rest of the 40% is mainly that the survey is out of date on day one.
+3. **FAR is almost idle.** Taking FAR out, with everything else held, changes what builders can pay by 0.0% in six of the seven towns and
+   -0.3% in the other, at opening rents.
+4. **Rivals sign and do not build partly because two sums differ.** About 4 in 10 contracts fail the starting sum on the day they are signed. The two
+   sums read a different site cost, a different builder's cost and a different income.
+5. **Prices show no sign of running away on themselves**, over the one year tested. Less than half of an error in the estimate reaches later sales.
+
+## How one real lot is priced
+
+Lot 1002450002 in small town "village 1", year 5: 13,924 sq ft, empty. Best use: a two floor shed of 23,700 sq ft.
+
+| Step | $ per sq ft of lot |
+|---|---|
+| What the finished shed is worth to a builder, after its 17% margin and the wait | 159.4 |
+| Less building it, fees, interest and the empty months | -130.6 |
+| **Builder's sum** (what is left for the land) | **28.8** |
+| What the lot is worth held instead: parking 22.1, plus the chance to build later 7.8 | **29.8** |
+| The higher of the two carries on, at a weight of 3 | 29.8 |
+| Nearby sales: lots in this district sold for 1.04 times this sum. Weight 6.0 | 31.1 |
+| The fading starting price. Weight 0.11 by now (it began at 3) | 6.8 |
+| **Price: the weighted average** | **30.4, or $423,000** |
+
+Two things to see. The builder's sum is a small gap between two large numbers, so 1% on the building's value moves that sum by about 5%. And
+this sum already counts other empty lots that would build first (the queue). Without them the lot would be $39.9.
+
+## What is wrong
+
+| # | What happens | Why (engine-rs/src) | How big (measured) | The fix | What else it moves | Confidence |
+|---|---|---|---|---|---|---|
+| 1 | The starting price is a stamp, not evidence | The generator draws $60 to $440 a foot by location with a random +/-15% (`citygen.mjs:3091`, `build.mjs:509`). The survey takes the middle of 24 empty lots and multiplies every lot in town by it (`surveys_open.rs:79`, `land/mod.rs:579`) | See the next table. In the three city-like towns the street's bids follow the builder's sum closely (4% to 12% scatter, 17% to 36% above it) and the stamp badly (51% to 56%). Part of that is built in: bidders use similar sums. In three of the other four towns the stamp follows bids as well or slightly better | Drop the stamp. Opening price = the builder's or holder's sum, with the survey's bids entered as the first sales. **It must come with 11**: see "Lots worth nothing" below | Only taking the stamp out was run: opening land +20% on average in 12 small town runs (-16% to +56%), then +2% on average over years 2 to 15 (-39% to +44%), not clear of chance | High on the cause, medium on the fix |
+| 2 | The survey is out of date on day one | It runs before demand is settled, interest rates are set and parking is shared out (`creation/mod.rs:247-259`) | Read again at the opening it gives 20% to 26% less in the largest city, on 4 seeds of 4. In small towns it is off by more than 20% in 16 of 24 | Survey last | Only the start price, so it goes with 1 | High |
+| 3 | 24 lots are too few, and the wrong ones | They are empty lots: worse located than the town, and 6% to 15% of what builders would pay for all its land | A different 24 lots move the answer by about 20% to 40% either way | Goes with 1 | | High |
+| 4 | Land drops in one month in year 2 | The queue of other lots needs 12 months of records, so it is off until month 13 (`devfeas.rs:198`) | Land falls 16% that month in small towns (4% to 35%, 12 runs of 12) and 8% to 24% in the largest city (4 of 4). With the queue left out it moves -1% (-14% to +11%) in small towns, -5% to +9% in the city | Start the queue at opening, from the town's own yearly wear and the demand it opened with | Opening land lower by a similar amount | High on the fault. The opening demand figure needs a source |
+| 5 | At opening every lot can fill its own building | Same cause | Best flats schemes add up to 0.8 to 4.0 times the town's standing flats (0.9 to 3.3 in the largest city, by seed) | The same queue. It already exists; it takes 17% to 30% off land in later years | | High |
+| 6 | The queue itself swings | It divides by what the last 1 to 5 years took up, so a slow spell reads as decades of waiting | It takes about a quarter of small town land value in a typical year, but 1% to 80% across towns and years. Inside one town it can move 15 to 53 points in a year | Divide by expected demand, the same forecast builders use for rent | Calmer land. Not tested | Medium |
+| 7 | Only heights 1, 2, 4, 8, 14 and the tallest allowed are tried | `land/value.rs:286` | Trying every height adds to the builder's sum: +10% to +29% in small towns, +2% to +19% in the largest city (4 seeds) | Try every sensible height | More 3 and 7 floor flats. Over 15 years, yearly land swings about 19% smaller, average land the same | High |
+| 8 | Car parks are either 100% full or empty | One car for every office job, and no lot below 100% if jobs exceed spaces (`devfeas.rs:160`). The rate follows office rent one for one, with no source | In a typical town 37% to 55% of spaces sit in districts read as 100% full (18% to 100% across runs). Real downtowns peak at 50% to 73% full. Parking is 14% to 21% of empty land value in a typical small town, up to 69%, and about 1% in the largest city | Cap at measured fullness, use drivers per job (27% to 41% drive alone in two US downtowns), charge a city parking tax where there is one | At 70% full, empty land loses about 6% (0% to 27%); with a 20% tax about 9% (0% to 40%) | High on the fault, medium on the numbers |
+| 9 | Contracts signed and not built (economy row 3, pricing part) | Three differences. The start multiplies cost by a random site draw with a 15% spread (`devplan.rs:73`); signing leaves it out. Signing counts a firm's own crews (4% to 5% cheaper); the start does not. They also read a different income for the same scheme | 42% of 2,072 contracts fail the starting sum the same day (35% to 51% by run). In a second set of 1,248: 34% fail. Without the draw 29%, with the crews 29%, with both 18%, with one cost and one income 9%. Still, about half of the failures when a start falls due would fail either sum: the market moved | One sum for both, and the contract carries its site cost to the start (the draw changes every five years, so about a third would otherwise meet a new one) | Fewer walk-aways. Later: replace the draw, which the no dice rule does not allow | High that the sums differ, medium on how much it cures. Not run |
+| 10 | A let building's value leaps in January (economy row 9) | It is marked at its site value when that is higher (`month/value.rs:359`), and the site value is the thin gap above | 300 doublings in 184,000 building years, bunched: six town-years hold 169. In 140 the best height leapt too: one went from 14 to 54 floors and its land from $1,402 to $5,191 a foot. In 162 the queue had just eased | Charge for emptying the building, as buyers already do: it is left out today. Then a steadier queue (6). Trying every height was run and does **not** cure it: 267 doublings against 300 | Net worth and credit lines jump less | High on the cause, low on the cure: the main fix is not run |
+| 11 | Two ways to price waiting | The town uses a formula (`option_value`), firms a 15 year forecast (`hold_value_for`) | Bids are 1.1 to 1.4 times the town's figure in the cities, up to 2 times in small towns | Use the firms' forecast for both | Edge lots mostly. Not tested | Medium |
+
+The opening price under the draft plan, every town dealt again under each rule (median, and range over 4 seeds):
+
+| Town | Opening price | Builders' part | Start price's part |
+|---|---|---|---|
+| Village 1 | +16% (+14% to +26%) | +9% | +6% |
+| Village 2 | +17% (+7% to +18%) | +11% | +4% |
+| Harbour 3 | +10% (+2% to +20%) | +1% | +8% |
+| Harbour 5 | +14% (+4% to +34%) | 0% | +13% |
+| Metropolis 4 | +13% (+1% to +21%) | -2% | +18% |
+| Metropolis 6 | +20% (+10% to +24%) | -3% | +19% |
+| Largest city | +40% (+1% to +45%) | +3% | +37% |
+
+(Each column is its own median, so the parts need not add up exactly.) Dealing a town again also re-rolls its firms and cap rates, so some of this is chance.
+
+**What this table can and cannot show.** Dealing a town again re-rolls its firms and cap rates and strikes the out-of-date survey anew. Pricing one dealt
+city under both rule sets is the fairer test. The largest city, four seeds: +16%, +15%, +22%, -4%, of which the start price's part is +15, +13, +9 and +4 points.
+The stamp also contains FAR (`land/value.rs:236`), so it rises when FAR goes even if no bidder pays more.
+
+## Lots worth nothing
+
+Without the stamp, some lots would open at $0, because nothing pays there and the town's formula gives waiting no value: none or almost none in the
+cities, but 0% to 55% of lots in small towns (40% to 55% in four of the six towns on the seed with the highest interest rates). The stamp puts 10% to 17% of those towns' land value there.
+Bidders do put a number on such lots: 24 surveyed ones drew bids of about $0.35 a foot. So the fix is to price waiting the way firms do (row 11) and take the
+survey's bids in dollars, not as a multiple of a sum that is zero.
+
+## The weights: sourced or chosen?
+
+| Rule | Source |
+|---|---|
+| Sales and the builder's sum weigh the same at three recent sales | Chosen. The old code says "a stated shape, not fitted". Assessors' standards (IAAO, read) give an order, sales first, but no weights |
+| A sale loses half its weight in a year | Chosen. It leans on a lender rule asking for sales inside 12 months, which sets no half life |
+| The start price begins at three sales' weight and halves yearly | Chosen, to match the two above |
+| Parking price and running cost | Sourced (Colliers 2012, VTPI). Rate following office rent: chosen |
+
+From year 2, sales carry a third to three quarters of the price in the three small towns read year by year, and about 60% in the largest city.
+
+**Do sales echo the estimate?** Tested by marking every estimate up 25% or down 20% for a year in a copy of the game, 24 starts in six small towns.
+
+| | Estimate down 20% | Unchanged | Up 25% |
+|---|---|---|---|
+| Lots sold | 682 | 609 | 464 |
+| Middle sale price over the builder's sum | 1.08 | 1.13 | 1.23 |
+| The same lot's price, sold in both | 0% middle, -1% average | | 0% middle, +5% average |
+
+So bids come mostly from firms' own sums. A high estimate stops the weak sales, those left look dearer, and the ones that do sell go for a little more.
+Roughly a third of an error shows up in the next year's sales (0.3 to 0.4). Below one, that suggests errors fade rather than grow, but nothing longer than a year
+and no large city was tested.
+
+## The cost numbers PLAN.md left open
+
+| Item | Settled? | Number | Why |
+|---|---|---|---|
+| 2. Office cost by height | Mostly | 0.26 per gross foot, tested from 0.15 to 0.45 | The 0.5 and 0.541 are per USABLE foot. Using them with a separate loss of space counts the loss twice. 0.45 is the same study per gross foot. Same-city guides give about 0.14 to 0.17. At 0.26 towers of 18 to 75 floors cost less than today: that stands. No source supports 0.26 above 60 floors |
+| 3. Flats cost and lost space | **No** | Publish results at 0.10, 0.26 and 0.42 | Studies run from 0.06 to 0.56. The 0.42 sample starts at 5 floors, so it already holds the move from wood to concrete: use it OR the frame step, never both. Space: about 83% usable at 8 floors, 78% at 30, 75% at 60 |
+| 4. Rent by floor, rented flats | Partly | 0.03, buildings with a lift only | The 0.07 is sale prices in tall towers. The 0.03 is Swiss rents, read as quoted in another paper. Leave walk-ups alone. The draft plan, with 0.07, cut bids on empty lots in Village 2 by 59%; without rent by floor they barely moved |
+| 5. Wood and concrete | Yes | Keep 0.68, 0.83 and 1.00 | Six cost sources give 0.60 to 0.76 and 0.68 to 0.90. The step at 8 floors is partly real: heavier piles, lifts, pumps. No physical limit for wood was found, only rising effort at 5 to 6 floors |
+| 6. Build time | Yes | 18 months + 0.38 a floor, from 8 floors up | A Korean study of 1,159 buildings and a Toronto rule of thumb agree within about 5 months. Below 8 floors keep today's |
+
+Links, quotes and what could not be opened: `LAND_VALUE_SOURCES.md`.
+
+## What this means for each step of PLAN.md
+
+| Step | Change |
+|---|---|
+| 1. One copy of each rule | Add two: the sum read at signing and at start (9), and the price of waiting (11) |
+| 2. Every sensible height | Go ahead. It calms yearly swings but does not cure the January leaps. Alone it raises what builders can pay by 2% to 29% |
+| 3. Starting land price | **Do this first, before 2.** Take the stamp out rather than re-scale it, together with row 11 so no lot opens at nothing. Pass test: on one opened town, a cost rule change moves the price only as much as it moves the builder's sum |
+| New, with 3 | Start the queue at opening (4, 5). Otherwise opening land is too high, then drops in month 13 |
+| 4. Height costs | Office 0.26, frame and build time as above. Flats stay open: the owner should see three results. Rent by floor 0.03, lifts only |
+| 5. A scheme's own space lowers rent | Still needed. The queue holds back neighbours, not the scheme itself |
+| 6. Daylight | No new evidence |
+| 7. Limits come off | With the stamp gone, the part of the price that read FAR is gone too. No per-lot conversion of the start price is needed for new games. Old saves: the stamp fades out in 5 years by itself |
+| 8 to 10 | No change |
+
+## What is not known
+
+- The fixes were not run together. Taking the stamp out and trying every height were each run on their own; rows 4, 6, 8, 9, 10 and 11 are designs.
+- Small towns with much empty land do not agree well: there the builder's sum misses street bids by 31% to 73%.
+- The largest city was read at opening on 4 seeds and over its first 3 years, not 15.
+- Before the queue starts, land in small towns falls a quarter against costs in the first 11 months (middle run; -52% to +31%), as cap rates rise and rents
+  lag costs. In the largest city it rises 24% to 119%. That is the opening economy settling, not the land sum, and was not studied.
+- No player actions, saves, ground leases or landmarks were tested.
+
+Measuring code: `broadway-and-wall/land-study/`.

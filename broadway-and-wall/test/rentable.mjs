@@ -1,6 +1,6 @@
 // RENTABLE IS NOT GROSS — one identity, and it can fail.
 //
-//   pnpm rentable
+//   node test/rentable.mjs
 //
 // `bldgArea` is gross (zoning, cost, the map). Income, occupancy and the
 // space market read `rentableSf` = gross × (1 − coreLoss), 0.72–0.92, the
@@ -12,6 +12,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
+process.env.BW_SIZE ??= "town";
+const { loadCity } = await import(join(HERE, "city.mjs"));
+const { parcels, bbls } = loadCity(0, E.normalizeParcels);
+const g = E.newGame(1, parcels);
+E.use(g);
+// a made-up building stands in the parcel table beside the town's, on a real lot's district and demand
+const site = parcels[bbls.find((b) => parcels[b].bldgArea > 0)];
+const put = (rec) => parcels[rec.bbl] = { ...site, ...rec };
 
 const fail = (msg) => { console.error(`FAIL  ${msg}`); process.exit(1); };
 const ok = (cond, msg) => { if (!cond) fail(msg); console.log(`  ok  ${msg}`); };
@@ -42,16 +50,17 @@ ok(E.rentableRatio(3_000, 1) === 0.92, "a one-storey 3,000 sf box is let on its 
 ok(Math.abs(E.rentableRatio(3_000, 2) - (1 - 0.07 - 360 / 3_000)) < 1e-9, "two storeys: two stairs and risers (360 sf a floor), no lift");
 ok(E.rentableRatio(2_500, 3) > E.rentableRatio(2_500, 5), "three storeys on a 2,500 sf plate is a walk-up; five is not");
 ok(E.rentableRatio(4_000, 3) === E.rentableRatio(4_000, 5), "three storeys on a 4,000 sf plate carries the lift (ADA: 3+ storeys and 3,000+ sf a storey)");
-ok(Math.abs(E.rentableSf({ bldgArea: 6_000, floors: 2 }) - 6_000 * E.rentableRatio(3_000, 2)) < 1e-6, "rentableSf reads the record's own storeys");
-ok(Math.abs(E.rentableFromSpec(6_000, 2) - E.rentableSf({ bldgArea: 6_000, floors: 2 })) < 1e-6, "a planned shell and the delivered record agree");
+const small = put({ bbl: "rentable-small", class: "office", bldgArea: 6_000, floors: 2, mix: { office: 1 } });
+ok(Math.abs(E.rentableSf(small) - 6_000 * E.rentableRatio(3_000, 2)) < 1e-6, "rentableSf reads the record's own storeys");
+ok(Math.abs(E.rentableFromSpec(6_000, 2) - E.rentableSf(small)) < 1e-6, "a planned shell and the delivered record agree");
 
 // A SYNTHETIC BUILDING. 10,000 sf gross, one floor, all office. Rentable
 // must be the ratio times gross, and NOI must scale with it — not with gross.
-const rec = {
+const rec = put({
   bbl: "rentable-probe", class: "office", bldgArea: 10_000, floors: 1, lotArea: 12_000,
   landPsf: 40, demandScore: 50, yearBuilt: 1990, farMaxComm: 2, farMaxRes: 2,
   mix: { office: 1 },
-};
+});
 const letSf = E.rentableSf(rec);
 const expect = 10_000 * E.rentableRatio(10_000, 1);
 ok(Math.abs(letSf - expect) < 1, `rentableSf(10,000 gf) = ${letSf.toFixed(0)} (want ${expect.toFixed(0)})`);
@@ -62,15 +71,10 @@ ok(letSf < rec.bldgArea, "rentable is smaller than gross on a real plate");
 // second storey brings the stairs with it. If NOI were still quoted on a
 // hidden index of 1.0 this would still pass — the next check is the one
 // that would have failed on the old code.
-const rec2 = { ...rec, bldgArea: 20_000, floors: 2 };
-const econ = {
-  m: 0, rentIdx: { office: 40, retail: 30, multifamily: 25, industrial: 12 },
-  effRentIdx: { office: 40, retail: 30, multifamily: 25, industrial: 12 },
-  costIdx: 1, capRate: { office: 7, retail: 7, multifamily: 6, industrial: 8 },
-  cityVac: { office: 0.12, retail: 0.08, multifamily: 0.05, industrial: 0.08 },
-};
-const n1 = E.noiYr(rec, econ, "average");
-const n2 = E.noiYr(rec2, econ, "average");
+const rec2 = put({ ...rec, bbl: "rentable-probe2", bldgArea: 20_000, floors: 2 });
+E.rentableSf(rec2);   // the town with both buildings is handed over
+const n1 = E.noiYr(rec, g.econ, "standard");
+const n2 = E.noiYr(rec2, g.econ, "standard");
 ok(n1 > 0 && n2 > 0, `noiYr positive on both (${n1.toFixed(0)}, ${n2.toFixed(0)})`);
 const want = E.rentableSf(rec2) / E.rentableSf(rec);
 ok(Math.abs(n2 / n1 - want) < 0.03, `NOI scales with rentable feet: ${n2.toFixed(0)} / ${n1.toFixed(0)} = ${(n2 / n1).toFixed(3)} (want ${want.toFixed(3)})`);

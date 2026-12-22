@@ -23,11 +23,13 @@ let g = E.firstListings(E.newGame(91001, parcels), parcels, bbls);
 let bought = null;
 for (let m = 0; m < 40 && !bought; m++) {
   g = E.advanceQuarter(g, parcels, bbls, null);
-  for (const L of g.listings ?? []) {
+  const picks = E.reading(g, () => (g.listings ?? []).map((L) => {
     const rec = E.resolveRec(parcels, g, L.bbl);
-    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+    if (!rec || rec.class === "land" || !rec.bldgArea) return null;
     const pid = ["savings", "harbor"].find((id) => E.buyQuote(g, parcels, L.bbl, L.ask, id, 1).principal > 0);
-    if (!pid) continue;
+    return pid ? { L, pid } : null;
+  }).filter(Boolean));
+  for (const { L, pid } of picks) {
     const r = E.executePurchase(g, parcels, L.bbl, L.ask, pid, false, 1);
     if (r?.s?.holdings[L.bbl]?.loan) { g = r.s; bought = L.bbl; break; }
   }
@@ -42,6 +44,8 @@ const bal = h0.loan.balance;
 const pmt = h0.loan.monthlyPmt;
 const clone = (s) => structuredClone(s);
 let bad = 0;
+/** A line drawn to its limit: what is fundable is the cash. */
+const drawLine = (s) => { const lim = E.locLimit(s, parcels); s.loc = { balance: Math.max(0, lim), drawnTotal: lim, interestPaid: 0 }; };
 
 console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
 
@@ -50,7 +54,7 @@ console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
 {
   let s = clone(g);
   s.cash = Math.max(pmt * 3, 50_000);          // covers DS, not a fat cure
-  s.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
+  drawLine(s);
   s.workouts = {
     [bought]: {
       bbl: bought, lender: "Test Desk", startM: s.month - 8,
@@ -61,11 +65,12 @@ console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
   };
   s.holdings[bought].loan.sweep = true;
   s.holdings[bought].loan.breachMs = 30;
+  s.holdings[bought].loan.maxLTV = 0.1;         // the desk reads the cure off the breach each month: a deep one
   E.tickWorkouts(s, parcels);
   const w = s.workouts?.[bought];
-  if (!w) {
-    // Auto-cured from the small cash pile — only OK if cure shrank to fit.
-    console.log("  OK    covenant file closed (cure refreshed and funded)");
+  if (!w || w.cure <= E.fundableNow(s, parcels)) {
+    bad++;
+    console.log(`  FAIL  the cure was fundable, so nothing was tested (file ${w ? `open, cure $${w.cure}` : "closed"})`);
   } else if (w.stage === "foreclosure") {
     bad++;
     console.log("  FAIL  covenant file filed to foreclosure while coupon was fundable");
@@ -107,8 +112,8 @@ console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
 // --- 3. Arrears: coupon fundable → do not file.
 {
   let s = clone(g);
-  s.cash = Math.max(pmt * 2, 25_000);
-  s.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
+  s.cash = Math.round(pmt * 2);                 // the coupon, not the three it owes
+  drawLine(s);
   s.workouts = {
     [bought]: {
       bbl: bought, lender: "Test Desk", startM: s.month - 8,
@@ -118,7 +123,10 @@ console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
   };
   E.tickWorkouts(s, parcels);
   const w = s.workouts?.[bought];
-  if (w?.stage === "foreclosure") {
+  if (!w) {
+    bad++;
+    console.log("  FAIL  the arrears were fundable, so nothing was tested");
+  } else if (w.stage === "foreclosure") {
     bad++;
     console.log("  FAIL  arrears file filed while the coupon was fundable");
   } else {
@@ -137,9 +145,11 @@ console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
   s.loc = { balance: Math.max(0, lim - 500), drawnTotal: lim, interestPaid: 0 };
   const fundable = E.fundableNow(s, parcels);
   if (fundable >= cure) {
-    console.log("  SKIP  balloon DS-only case — book still funds the payoff");
+    bad++;
+    console.log("  FAIL  balloon DS-only case — book still funds the payoff, so nothing was tested");
   } else if (fundable < pmt) {
-    console.log("  SKIP  balloon DS-only case — could not fund the coupon either");
+    bad++;
+    console.log("  FAIL  balloon DS-only case — could not fund the coupon either, so nothing was tested");
   } else {
     s.workouts = {
       [bought]: {

@@ -38,6 +38,22 @@ send(answer(sent.shift()));
 assert.deepEqual(await results, inputs);
 assert.equal(await action, "action");
 
+// a long answer in parts, posted as objects (shell.gd _send_raw): joined in order, two answers in between each other,
+// and the rest of an answer to a page that has since reloaded (its job never completes) answers nobody
+const longs = [nativeEngine.call("state_held"), nativeEngine.call("state_held", "", "", 0, false, 1)];
+const [one, two] = sent.splice(0, 2);
+assert.equal(one.parts && two.parts, true);
+assert.equal(JSON.stringify(two).slice(0, 80).includes('"lane":1'), true);
+const post = detail => document.dispatchEvent(new CustomEvent("message", { detail }));
+const texts = ['{"a":"\u2212 é"}', "second"];
+const part = (id, job, text, k, of) => post({ t: "eng-part", id, job, k, of, s: text.slice(Math.ceil(text.length / of) * k, Math.ceil(text.length / of) * (k + 1)) });
+for (let k = 0; k < 3; k++) {
+  if (k) part(one.id, 5, "an old page's answer", k, 3);
+  part(one.id, 8, texts[0], k, 3);
+  part(two.id, 9, texts[1], k, 3);
+}
+assert.deepEqual(await Promise.all(longs), texts);
+
 const good = read("ok");
 const bad = read("bad");
 await Promise.resolve();

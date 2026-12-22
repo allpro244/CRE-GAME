@@ -183,6 +183,7 @@ export function floorUsesOf(mix: Partial<Record<BuiltClass, number>>, f: number)
  * allowed scheme at least that wide. `env` is widest first (zoningEnvelope).
  */
 function outlineOf(env: { c: number; f: number }[], cx: number, half: (c: number) => number, y: (f: number) => number, ground: number): { d: string; top: number } {
+  if (!env.length) return { d: "", top: 0 };   // the engine has not answered yet (a lot always allows something)
   const tall = env.map((e) => e.f);
   for (let i = 1; i < tall.length; i++) tall[i] = Math.max(tall[i], tall[i - 1]);
   const left: [number, number][] = [[cx - half(env[0].c), ground], [cx - half(env[0].c), y(tall[0])]];
@@ -215,15 +216,15 @@ function UsePicker({ st }: { st: Studio }) {
       <div className="pf-usepick-row">
         {envs.map(({ u, env }) => {
           const o = outlineOf(env, w / 2, (c) => 52 * c, (f) => g - f * per, g);
-          const wide = Math.round(env[0].c * 100);
+          const wide = Math.round((env[0]?.c ?? 0) * 100);
           return (
             <button key={u} type="button" className="pf-usepick-card" onClick={() => st.set(startOf(rec, u))}>
-              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: up to ${o.top} floors`}>
+              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={env.length ? `${devUseLabel(u)}: up to ${o.top} floors` : devUseLabel(u)}>
                 <rect x={w / 2 - 62} y={g} width={124} height={6} className="pf-lot-dirt" />
                 <path d={o.d} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
               </svg>
               <b>{devUseLabel(u)}</b>
-              <span>up to {o.top} floor{o.top === 1 ? "" : "s"}<br />on {wide}% of the lot at most</span>
+              <span>{env.length ? <>up to {o.top} floor{o.top === 1 ? "" : "s"}<br />on {wide}% of the lot at most</> : <>…<br />{"\u00a0"}</>}</span>
             </button>
           );
         })}

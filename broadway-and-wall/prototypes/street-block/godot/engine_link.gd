@@ -3,6 +3,7 @@
 # The page's engine calls reach engine-gd's BwEngine (engine-rs natively, on its own engine thread) through here:
 #   page → here   {t:"eng", id, call, a, b, n, read}   one of the WebAssembly build's calls, with its strings
 #   here → page   {t:"eng-r", id, out}                 its answer (the same string WebAssembly answers), or
+#                 {t:"eng-part", id, job, k, of, s}     one part of a long answer (engine-gd answer.rs), or
 #                 {t:"eng-r", id, err}                  when there is no native engine
 #                 {t:"eng-ready", on}                   on the page's "ready" or "eng-hello": whether it may use the
 #                                                       native engine
@@ -95,5 +96,7 @@ func poll() -> void:
 			send_raw.call(p[1])
 		else:
 			send.call({"t": "eng-r", "id": pending[jid], "out": p[1]})
+		if p.size() > 3 and p[3]:
+			continue     # the rest of this answer is still to come
 		pending.erase(jid)
 	_flush(group)

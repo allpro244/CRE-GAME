@@ -38,7 +38,8 @@ Graphics may scale freely: they are pictures, not the game.
 | Round 3: a late state profiled (the native month holds from year 5); broker remembered, households on FxHash | done, ~8% (report section 10) |
 | Round 4: city loans indexed by obligor (`holder_of`, `desk_sums`, `rows_of`), `bills_of`, `pow`/`exp`/`log` | done (report section 12) |
 | Round 5: owner of a deed looked up, not searched for; leaner key index; remembered bands and powers | done, about a quarter off an early month and a sixth off a late one (report section 13) |
-| Worker pool sized to the machine, first parallel step with its 1-vs-N proof: mapped (report section 11); first target the per-firm bids in `bid_round` (~21%, no draws) | next |
+| Round 6: the worker pool (`month/lanes.rs`), bids, reviews, desks, marks and the household sums shared out over it, 1 core = N by test | done, an early month 60% shorter than round 4's on 4 cores (report section 14) |
+| Round 7: what still runs on one core (about half the month's work after round 6) | next |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | needs the owner's approval: changes behaviour |

@@ -10,6 +10,7 @@ use crate::jsnum::{max, min};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::maturities::Town;
+use crate::land::market::Market;
 use super::seller::SaleWhy;
 use super::tables as T;
 use super::why::{why, Ev};
@@ -36,13 +37,13 @@ pub fn stake_in(s: &GameState, town: &Town, rec: &ParcelRecord, firm_id: Option<
 
 /// portfoliosale.ts listWindDownPackage: the deeds due go as one package where the firms can fund it, asked at the
 /// sum of the parts or what clears its loans (propmarket.ts sellerTerms, forced), if anybody could close it.
-fn list_wind_down_package(s: &mut GameState, p: &P, i: usize, take: &[String], expires_m: f64, called: bool) -> bool {
+fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<Market>, i: usize, take: &[String], expires_m: f64, called: bool) -> bool {
     // a package needs four deeds, and one at a time on the market from any seller
     if take.len() < 4 || s.portfolios.as_deref().unwrap_or(&[]).iter().any(|pf| pf.sellerId.as_deref() == Some(s.rivals[i].id.as_str())) { return false; }
     if s.portfolios.is_none() { s.portfolios = Some(Vec::new()); }
     let gross = super::portfolios::gross_of(s, p, take);
     let reserve = {
-        let town = Town::new(s, p);
+        let town = Town::with_market(s, p, m.clone());
         let mut reserve = 0.0;
         for b in take {
             let Some(rec) = town.rec(s, b) else { continue };
@@ -92,18 +93,27 @@ fn listing(v: serde_json::Value) -> Listing { serde_json::from_value(v).expect("
 /// rivals.ts windDown: the deeds the firm's clock puts up this month (listed, re-termed, or in a package); returns
 /// every deed it is winding down.
 pub fn wind_down(s: &mut GameState, p: &P, i: usize) -> Vec<String> {
+    let m = super::land::market_of(&s.econ);
+    wind_down_on(s, p, i, m)
+}
+/// wind_down on the land market of the state's econ, already made (nothing here writes the econ).
+pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<Market>) -> Vec<String> {
     let mut wound: Vec<String> = Vec::new();
     let (mut kept, mut listed): (Vec<Due>, Vec<Due>) = (Vec::new(), Vec::new());
     let ex = exit_clock(&s.rivals[i]);
     let month = s.month.0;
     let id = s.rivals[i].id.clone();
+    // the terms are all read before anything is written: one town for them, and each bidder's line and ticket read once
+    let rooms = super::room::room_memo_scope();
+    let mut town: Option<Town> = None;
     for bbl in s.rivals[i].bbls.clone() {
+        let s: &GameState = s;
         let deed_end = team::deed_end_m(s, &s.rivals[i], &bbl);
         let end_m = min(ex.map_or(f64::INFINITY, |e| e.0), deed_end.unwrap_or(f64::INFINITY));
         if !(month >= end_m) || s.holdings.get(&bbl).is_some() { continue; }
         if s.portfolios.as_deref().unwrap_or(&[]).iter().any(|pf| pf.bbls.contains(&bbl)) { wound.push(bbl); continue; }
         if s.developments.get(&bbl).is_some() || s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == bbl) { continue; }
-        let town = Town::new(s, p);
+        let town = town.get_or_insert_with(|| Town::with_market(s, p, m.clone()));
         let Some(rec) = town.rec(s, &bbl) else { continue };
         let li = s.listings.iter().find(|l| l.bbl == bbl);
         if li.is_some_and(|l| l.sellerId.as_deref() != Some(id.as_str())) { continue; }
@@ -124,6 +134,7 @@ pub fn wind_down(s: &mut GameState, p: &P, i: usize) -> Vec<String> {
         let cost = (keep.reserve - v) / max(1.0, proceeds);
         kept.push(Due { bbl, rec, hard_m, v, grade, keep: Some(keep), cost, li: false });
     }
+    drop(rooms);
     if kept.len() + listed.len() == 0 { return wound; }
     super::firmops::js_sort_by(&mut kept, |a, b| { let d = b.cost - a.cost; if d != 0.0 && !d.is_nan() { d } else if a.bbl < b.bbl { -1.0 } else if a.bbl > b.bbl { 1.0 } else { 0.0 } });
     super::firmops::js_sort_by(&mut listed, |a, b| if a.bbl < b.bbl { -1.0 } else if a.bbl > b.bbl { 1.0 } else { 0.0 });
@@ -136,7 +147,7 @@ pub fn wind_down(s: &mut GameState, p: &P, i: usize) -> Vec<String> {
         let take: Vec<&Due> = order.iter().filter(|d| s.talks.as_ref().and_then(|t| t.get(&d.bbl)).is_none()).collect();
         let hard_m = take.iter().fold(f64::INFINITY, |a, d| min(a, d.hard_m));
         let bbls: Vec<String> = take.iter().map(|d| d.bbl.clone()).collect();
-        if list_wind_down_package(s, p, i, &bbls, max(hard_m, month + sell), called) {
+        if list_wind_down_package(s, p, &m, i, &bbls, max(hard_m, month + sell), called) {
             s.listings.retain(|l| !(l.sellerId.as_deref() == Some(id.as_str()) && bbls.contains(&l.bbl)));
             return wound;
         }
@@ -155,7 +166,7 @@ pub fn wind_down(s: &mut GameState, p: &P, i: usize) -> Vec<String> {
             continue;
         }
         let forced = {
-            let town = Town::new(s, p);
+            let town = Town::with_market(s, p, m.clone());
             town.read(s, |lp, recs, lot_for| { let lot = lot_for(&d.rec); seller::seller_terms(s, lp, recs, &s.rivals[i], &d.rec, &d.bbl, d.v, SaleWhy::Forced, Some(d.grade), lot.as_ref()) })
         };
         if d.li {
@@ -181,7 +192,7 @@ pub fn wind_down(s: &mut GameState, p: &P, i: usize) -> Vec<String> {
         let why_id = why(s, ev, &[]);
         s.listings.push(listing(serde_json::json!({ "bbl": d.bbl, "ask": JsNum(forced.ask), "reserve": JsNum(forced.reserve), "whyId": JsNum(why_id),
             "listedM": month, "expiresM": JsNum(expires_m), "sellerId": id, "reason": "fund-life" })));
-        let near = { let town = Town::new(s, p); stake_in(s, &town, &d.rec, Some(&id)) };
+        let near = { let town = Town::with_market(s, p, m.clone()); stake_in(s, &town, &d.rec, Some(&id)) };
         if near {
             let tail = if called { "Its investors have called their money home.".to_string() } else {
                 format!("Fund-life sale after {} years{}.", crate::fmt::number_to_string(held_y(s, &d.bbl)), if super::brokercalls::cycle_down(&s.econ) > 0.5 { ", into a weak market" } else { "" })

@@ -14,7 +14,6 @@ use serde_json::Value;
 
 pub mod acquire;
 pub mod assembly;
-pub mod attention;
 pub mod buy;
 pub mod buybox;
 pub mod buying;
@@ -273,6 +272,23 @@ fn answer_read(name: &str, s: &mut GameState, args: &str) -> Result<String, Stri
     Ok(encode_answer(o))
 }
 
+thread_local! {
+    /// The copy `on_copy` works on, by the held state it was made of (heldviews.rs held_key).
+    static COPY: std::cell::RefCell<Option<((u64, f64), Box<crate::state::types::GameState>)>> = const { std::cell::RefCell::new(None) };
+}
+/// A READ THAT MARKS THE BOOK, ON A COPY OF THE STATE (the desks' views are built through a state they may write). One
+/// copy serves every such read of the same held state: a building's file prices thirteen loans, and a copy of the
+/// largest city for each was ~22 ms of the ~23 a quote took. `drop_copy` lets go of it when the held state moves on.
+pub(crate) fn on_copy<R>(s: &crate::state::types::GameState, f: impl FnOnce(&mut crate::state::types::GameState) -> R) -> R {
+    let Some(key) = crate::month::heldviews::held_key(s) else { return f(&mut s.clone()) };
+    let mut c = match COPY.with(|c| c.borrow_mut().take()) { Some((k, c)) if k == key => c, _ => Box::new(s.clone()) };
+    let r = f(&mut c);
+    COPY.with(|x| *x.borrow_mut() = Some((key, c)));
+    r
+}
+/// The copy let go of: a state is about to be read in or changed, and two are enough to hold at once.
+pub fn drop_copy() { COPY.with(|c| *c.borrow_mut() = None); }
+
 /// THE INTERFACE'S CALL ON THE HELD STATE (src/iface, RUST_PORT_PLAN.md phase 5 prep): `name` with `args` on the state
 /// month/mod.rs HELD keeps, the same slot the month's held steps and runner use, so the interface and the month share
 /// one copy. A read (`read`) answers on the held state and leaves it as it was (proved, not copied), as a TypeScript read leaves the
@@ -326,5 +342,28 @@ pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
         let after = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
         if after != before { crate::month::heldviews::new_hold(); }
         Ok(format!("{out}\u{1}{}", if after == before { "" } else { after.as_str() }))
+    })
+}
+/// An action on the held state (`call_held`), answered with the fields it changed (state/patch.rs) in place of the
+/// whole after-state: `{err?, msg?}` + "\u{1}" + ret + "\u{1}" + the patch, "" where the state is as it was.
+pub fn act_held(name: &str, args: &str) -> Result<String, String> {
+    use crate::state::patch;
+    drop_copy();
+    crate::month::with_held(|s| {
+        let before = patch::marked(s)?;
+        crate::month::heldviews::new_hold();
+        let out = answer(name, s, args)?;
+        let changed = patch::delta(&before, &patch::marked(s)?);
+        if changed.is_some() { crate::month::heldviews::new_hold(); }
+        Ok(format!("{out}\u{1}{}", changed.unwrap_or_default()))
+    })
+}
+/// The held state moved on by a patch (state/patch.rs). On an error it is part-way between two: hold a whole one.
+pub fn patch_held(text: &str) -> Result<(), String> {
+    drop_copy();
+    crate::month::with_held(|s| {
+        let r = crate::state::patch::apply(s, text);
+        crate::month::heldviews::new_hold();
+        r
     })
 }

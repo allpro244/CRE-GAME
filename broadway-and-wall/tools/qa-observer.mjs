@@ -208,6 +208,9 @@ export function prepareQA(app,root,write=true){
    crate::journal::post(&who,"cash","draw",&bank,take,bbl);
    crate::journal::post(&who,"cash","loanFee",&bank,-cost,bbl);
    crate::journal::post(&who,"cash","round","x:round",round(was+take-cost)-(was+take-cost),bbl);`);
+ // the placebo of minds: each founding draw at 0.5, and the leverage the roster dealt left out
+ edit("mind","let u = |k: &str| founding(s, &r.id, k);","let u = |k: &str| crate::journal::drawn(founding(s, &r.id, k), 0.5);",true);
+ edit("mind","let dealt = r.targetLtv.0;","let dealt = crate::journal::drawn(r.targetLtv.0, f64::NAN);",true);
  for(const [file,anchor,legs,mode="before",code=""] of POSTINGS){
    const path=normalize(join(dest,"src/month",file+".rs")), text=get(path), n=text.split(anchor).length-1;
    if(!there(file,anchor,n,mode==="all"?n>0:n===1)) continue;

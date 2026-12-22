@@ -23,7 +23,9 @@ export interface HoldVsSell {
     keep: number;
     /** The debt it carries today, $ (balance, before any prepayment penalty: you are not paying it off). */
     debt: number;
-    /** keep − debt: the equity you keep, before any tax, which keeping defers. */
+    /** Tenants' deposits and brokers' bills on the building, $: owed whether you keep it or sell it. */
+    owed: number;
+    /** keep − debt − owed: the equity you keep, before any tax, which keeping defers. */
     keepEquity: number;
     /** The sale price weighed. */
     price: number;

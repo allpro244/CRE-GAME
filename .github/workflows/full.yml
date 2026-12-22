@@ -250,7 +250,6 @@ jobs:
         working-directory: broadway-and-wall
         run: node tools/competitor-proof.mjs
         env:
-          SECTIONS: selection
           SIZES: town
           CITIES: "4"
           MONTHS: "300,600,900,1200"
@@ -260,7 +259,6 @@ jobs:
         working-directory: broadway-and-wall
         run: node tools/competitor-proof.mjs
         env:
-          SECTIONS: selection
           SIZES: town
           CITIES: "4"
           MONTHS: "300,600,900,1200"

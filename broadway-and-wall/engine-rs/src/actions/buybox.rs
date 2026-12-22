@@ -107,6 +107,8 @@ fn sites_that_pencil(s: &GameState, p: &P, limit: f64) -> Value {
         let (builder, scheme, winner) = land_read(s, &rec);
         let Some((u, floors)) = scheme.filter(|_| winner && builder > 0.0) else { continue };
         let v = round(lp.value(&rec));
+        // the winning scheme must carry the price with its closing costs, as the For sale filter asks
+        if !land_pencils(s, &rec, v).0 { continue; }
         out.push((v, json!({ "bbl": bbl, "address": rec.address, "lotArea": rec.lotArea, "use": u, "floors": floors, "value": v, "builderPsf": builder })));
     }
     firmops::js_sort_by(&mut out, |a, b| a.0 - b.0);

@@ -6,17 +6,22 @@ import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+process.env.BW_SIZE ??= "hamlet";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
+// Seeds are tried until this many buildings have opened with pre-lets signed.
+const WANT = 3;
 let lost = 0, checked = 0, underFloor = 0, unasked = 0;
 for (const seed of [1, 2, 3, 7, 11, 19, 29, 41, 53, 59, 67, 71, 83, 97]) {
+  if (checked >= WANT) break;
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   g = { ...g, cash: g.cash + 100e6 };
   let lot = null, use = null, fl = null;
-  for (const bbl of bbls) {
+  // the biggest lot first: interest builds on the open floor, and a small building may open before a letter is written
+  E.reading(g, () => { for (const bbl of [...bbls].sort((a, b) => parcels[b].lotArea - parcels[a].lotArea)) {
     const rec = parcels[bbl];
     if (!rec || rec.class !== "land" || rec.lotArea < 4000) continue;
     if (g.holdings[bbl] || g.built?.[bbl]) continue;
@@ -28,7 +33,7 @@ for (const seed of [1, 2, 3, 7, 11, 19, 29, 41, 53, 59, 67, 71, 83, 97]) {
       if (lot) break;
     }
     if (lot) break;
-  }
+  } });
   if (!lot) continue;
   const price = Math.round(E.landValue(parcels[lot], g.econ) * 1.02);
   g = {
@@ -37,7 +42,7 @@ for (const seed of [1, 2, 3, 7, 11, 19, 29, 41, 53, 59, 67, 71, 83, 97]) {
     holdings: {
       ...g.holdings,
       [lot]: {
-        bbl: lot, boughtM: 0, costBasis: price, condition: "average",
+        bbl: lot, boughtM: 0, costBasis: price, condition: "standard",
         tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55,
         service: 0, stance: 0, plan: 1, cfHistory: [],
       },
@@ -76,5 +81,5 @@ for (const seed of [1, 2, 3, 7, 11, 19, 29, 41, 53, 59, 67, 71, 83, 97]) {
 }
 
 console.log(JSON.stringify({ checked, lost, underFloorCreated: underFloor, signedUnasked: unasked }, null, 2));
-if (lost > 0 || underFloor > 0 || unasked > 0 || checked === 0) process.exit(1);
+if (lost > 0 || underFloor > 0 || unasked > 0 || checked < WANT) process.exit(1);
 console.log("ok");

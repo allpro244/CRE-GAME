@@ -52,7 +52,7 @@ fn a_month_ahead_is_the_month_or_nothing() {
     assert_eq!(waits(&["start", "second", "third"]), 3);
     m::lend_beside("further", "third").unwrap();
     assert_eq!((waits(&["start", "second", "further"]), waits(&["third"])), (3, 0));
-    for i in 0..11 { m::lend_beside(&format!("more {i}"), "").unwrap(); }
+    for i in 0..12 { m::lend_beside(&format!("more {i}"), "").unwrap(); }
     assert_eq!((waits(&["second", "further", "more 0", "more 10"]), waits(&["start"])), (4, 0));
     m::lend("another").unwrap();
     assert_eq!(waits(&["second", "further", "more 0", "more 10"]), 0);

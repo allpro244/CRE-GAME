@@ -765,6 +765,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     // so a letter 40% under market is usually the ask's doing. Sign stops
     // being the default; the first button opens the ask.
     const farUnder = market > 0 && loi.rentPsf < market * (1 - ASK_GAP_BAD);
+    const signLabel = loi.kind === "prelease" ? "Sign · nothing to pay today"
+      : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${farUnder ? "Sign anyway" : "Sign"} · ${bill.fund ? "the fund pays" : usd(cost)}`;
+    const signTitle = short > 0 && funds.ok ? `Borrows ${usd(short)} on your line of credit` : undefined;
     const askLow = farUnder && currentAskPsfYr(rec, game.econ, h, loi.use ?? dominantUse(rec)) < market * (1 - ASK_GAP_BAD);
     return (
       <div className="modal-backdrop modal-layer-decision" data-queue={live.length}>
@@ -813,11 +816,10 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
               <button
                 className={farUnder ? "btn" : "btn btn-buy"}
                 disabled={!funds.ok}
-                title={short > 0 && funds.ok ? `Borrows ${usd(short)} on your line of credit` : undefined}
+                title={signTitle}
                 onClick={() => act("accept")}
               >
-                {loi.kind === "prelease" ? "Sign · nothing to pay today"
-                  : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${farUnder ? "Sign anyway" : "Sign"} · ${bill.fund ? "the fund pays" : usd(cost)}`}
+                {signLabel}
               </button>
               {!isFinal && !loi.countered && (
                 <button className="btn" title="Change the rent, fit-out, free months, length or yearly rise" onClick={() => setModalCounter(true)}>
@@ -840,8 +842,11 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           )}
           {modalCounter && !isFinal && !loi.countered && (
             <LoiCounterDraft
+              key={loi.id}
               loi={loi}
               market={market}
+              // (closed first: the next letter must open on its own card, not on these sliders)
+              sign={{ label: signLabel, title: signTitle, go: () => { setModalCounter(false); void act("accept"); } }}
               onSend={async (c) => {
                 const r = await respondLoi(loi.id, "counter", short > 0, c);
                 if (r.msg) setOutcome({ text: r.msg, ok: r.ok });

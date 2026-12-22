@@ -1277,9 +1277,11 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   // The buyer pays the ask plus 2% closing, which lands in
                   // the basis; the same test the buy box applies.
                   const { pencils: works, askPsf } = r.land;
+                  // to the cent on cheap land, where whole dollars read as the same price
+                  const per = (v: number) => `$${v.toFixed(lr.builder < 100 ? 2 : 0)}`;
                   return (
                     <span className={"chip" + (works ? " chip-pencils" : "")}
-                      title={`A builder could pay $${lr.builder.toFixed(0)} per sf of lot${lr.scheme ? ` for ${lr.scheme.floors} floor${lr.scheme.floors === 1 ? "" : "s"} of ${CLASS_LABEL[lr.scheme.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? lr.scheme.use}` : ""} and still make its profit. The ask is $${askPsf.toFixed(0)}, or $${(askPsf * 1.02).toFixed(0)} with closing costs.`}>
+                      title={`A builder could pay ${per(lr.builder)} per sf of lot${lr.scheme ? ` for ${lr.scheme.floors} floor${lr.scheme.floors === 1 ? "" : "s"} of ${CLASS_LABEL[lr.scheme.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? lr.scheme.use}` : ""} and still make its profit. The ask is ${per(askPsf)}, or ${per(askPsf * 1.02)} with closing costs.`}>
                       {works ? "WORTH BUILDING" : `BUILDER PAYS $${lr.builder.toFixed(0)}/SF`}
                     </span>
                   );

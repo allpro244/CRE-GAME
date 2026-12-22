@@ -51,7 +51,7 @@ fn approach_beaten(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, bbl: 
     if !worth { s.approaches.remove(bbl); return; }
     let beat = s.beaten.as_deref().unwrap_or(&[]).iter().find(|b| b.bbl == bbl && b.firmId == s.rivals[i].id).cloned().unwrap();
     let money = super::demand::money;
-    let text = format!("{} offers you {} (they outbid you in {}). Paid {}; asking {}. First look before the tape.",
+    let text = format!("{} offers you {} (they outbid you in {}). Paid {}; asking {}. You have the first look, before it is listed.",
         s.rivals[i].name, rec.address, super::econ::month_label(beat.m.0), money(beat.theirs.0), money(ask));
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
 }

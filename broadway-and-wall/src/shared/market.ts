@@ -45,7 +45,7 @@ export const SECTORS: Sector[] = [
 ];
 
 export const INDUSTRY_LABEL: Record<Sector, string> = {
-  finance: "Finance", law: "The law firms", tech: "Technology", media: "Media",
+  finance: "Finance", law: "Law", tech: "Technology", media: "Media",
   insurance: "Insurance", logistics: "Shipping and logistics", apparel: "Apparel and retail trade",
   food: "Food and hospitality", medical: "Medical", design: "Architecture and design",
 };

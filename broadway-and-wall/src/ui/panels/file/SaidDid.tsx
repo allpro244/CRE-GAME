@@ -19,18 +19,18 @@ export function SaidDidStrip({ game, parcels, r }: { game: GameState; parcels: P
   const lines = useMemo(() => saidLines(saidDid(game, parcels, r), monthLabel), [nativeReadsVersion(), game, parcels, r]);
   return (
     <div className="pf-card pf-said">
-      <div className="pf-h">You said, it did<span className="pf-h-note">what you wrote when ground broke in {monthLabel(r.said.startM)}, against the building since it opened in {monthLabel(r.openedM)}</span></div>
+      <div className="pf-h">Plan against result<span className="pf-h-note">what you expected when ground broke in {monthLabel(r.said.startM)}, and what happened since it opened in {monthLabel(r.openedM)}</span></div>
       <div className="pf-said-row">
         {lines.map((l) => (
           <div key={l.k} className="pf-said-t">
             <span className="pf-said-k">{l.k}</span>
-            <span className="pf-said-a"><em>you said</em> {l.said}</span>
+            <span className="pf-said-a"><em>your plan</em> {l.said}</span>
             <b className={"pf-said-b" + (l.tone ? ` pf-${l.tone}` : "")}>{l.did}</b>
             {l.note && <small>{l.note}</small>}
           </div>
         ))}
       </div>
-      {!r.said.study && <div className="pf-dim pf-tipline">You wrote no market study for this job, so only its cost and its programme can be set against what happened.</div>}
+      {!r.said.study && <div className="pf-dim pf-tipline">You wrote no market study for this job, so only its cost and its time to build can be compared.</div>}
     </div>
   );
 }
@@ -64,26 +64,26 @@ export function BuilderRecordSection({ game, parcels }: { game: GameState; parce
   };
   return (
     <div className="page-section br">
-      <div className="page-section-head" title="Each building you built: what you wrote when the ground broke, against what the job and the building did. Nothing here is estimated: a pair with no answer yet is blank.">
-        What you built · you said, it did
+      <div className="page-section-head" title="What you expected when ground broke, and what happened. A blank means there is no result yet.">
+        What you built: plan against result
       </div>
       {s.n >= 2 && (
         <div className="br-sum">
-          <div><span>Cost</span><b className={s.cost > 0.005 ? "br-bad" : s.cost < -0.005 ? "br-good" : ""}>{Math.abs(s.cost) < 0.005 ? "on budget" : `${pct(s.cost)} ${s.cost > 0 ? "over" : "under"}`}</b><em>all {s.n} jobs against their budgets</em></div>
-          <div><span>Time</span><b className={s.late > 0 ? "br-bad" : ""}>{s.late} of {s.n} late</b><em>{s.late > 0 ? `${s.lateMonths} month${s.lateMonths === 1 ? "" : "s"} lost in all` : "every one on its programme"}</em></div>
-          {s.rent && <div><span>Rent</span><b className={s.rent.pct < -0.005 ? "br-bad" : s.rent.pct > 0.005 ? "br-good" : ""}>{Math.abs(s.rent.pct) < 0.005 ? "as you said" : `${pct(s.rent.pct)} ${s.rent.pct > 0 ? "above" : "below"}`}</b><em>the leases signed against your rents, by feet, in {s.rent.n} building{s.rent.n === 1 ? "" : "s"}</em></div>}
-          {s.letUp && <div><span>Lease-up</span><b className={s.letUp.made < s.letUp.n ? "br-bad" : "br-good"}>{s.letUp.made} of {s.letUp.n} on time</b><em>95% let inside the months you said</em></div>}
-          {s.worth && <div><span>Worth</span><b className={s.worth.pct < -0.005 ? "br-bad" : s.worth.pct > 0.005 ? "br-good" : ""}>{Math.abs(s.worth.pct) < 0.005 ? "as you said" : `${pct(s.worth.pct)} ${s.worth.pct > 0 ? "above" : "below"}`}</b><em>the appraiser or the sale, against your worth, in {s.worth.n} building{s.worth.n === 1 ? "" : "s"}</em></div>}
+          <div><span>Cost</span><b className={s.cost > 0.005 ? "br-bad" : s.cost < -0.005 ? "br-good" : ""}>{Math.abs(s.cost) < 0.005 ? "on budget" : `${pct(s.cost)} ${s.cost > 0 ? "over" : "under"}`}</b><em>all {s.n} jobs against their first budgets</em></div>
+          <div><span>Time</span><b className={s.late > 0 ? "br-bad" : ""}>{s.late} of {s.n} late</b><em>{s.late > 0 ? `${s.lateMonths} month${s.lateMonths === 1 ? "" : "s"} lost in all` : "all on time"}</em></div>
+          {s.rent && <div><span>Rent</span><b className={s.rent.pct < -0.005 ? "br-bad" : s.rent.pct > 0.005 ? "br-good" : ""}>{Math.abs(s.rent.pct) < 0.005 ? "as you said" : `${pct(s.rent.pct)} ${s.rent.pct > 0 ? "above" : "below"}`}</b><em>rents signed against your plan, in {s.rent.n} building{s.rent.n === 1 ? "" : "s"}</em></div>}
+          {s.letUp && <div><span>95% let</span><b className={s.letUp.made < s.letUp.n ? "br-bad" : "br-good"}>{s.letUp.made} of {s.letUp.n} on time</b><em>let by the month you planned</em></div>}
+          {s.worth && <div><span>Worth</span><b className={s.worth.pct < -0.005 ? "br-bad" : s.worth.pct > 0.005 ? "br-good" : ""}>{Math.abs(s.worth.pct) < 0.005 ? "as you said" : `${pct(s.worth.pct)} ${s.worth.pct > 0 ? "above" : "below"}`}</b><em>appraised value or sale price against your plan, in {s.worth.n} building{s.worth.n === 1 ? "" : "s"}</em></div>}
         </div>
       )}
       <div className="table-wrap">
         <table className="tbl br-tbl">
-          <thead><tr><th>Building</th><th>Opened</th>{heads.map((h) => <th key={h}>{h}<small>said · did</small></th>)}</tr></thead>
+          <thead><tr><th>Building</th><th>Opened</th>{heads.map((h) => <th key={h}>{h}<small>plan · result</small></th>)}</tr></thead>
           <tbody>
             {rec.rows.map(({ x, address, lines }) => (
               <tr key={x.r.bbl + ":" + x.r.openedM} className="br-row" onClick={() => { if (x.owned) useStore.getState().openProperty(x.r.bbl, "summary"); }}
-                title={x.owned ? "Open the building" : "No longer on your books"}>
-                <td><b>{address}</b><small>{x.r.floors} floor{x.r.floors === 1 ? "" : "s"} · {Math.round(x.r.sf).toLocaleString()} sf{x.owned ? "" : " · sold or gone"}</small></td>
+                title={x.owned ? "Open building" : "You no longer own it"}>
+                <td><b>{address}</b><small>{x.r.floors} floor{x.r.floors === 1 ? "" : "s"} · {Math.round(x.r.sf).toLocaleString()} sf{x.owned ? "" : " · no longer yours"}</small></td>
                 <td>{monthLabel(x.r.openedM)}</td>
                 {heads.map((h) => cell(lines, h))}
               </tr>

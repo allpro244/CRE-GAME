@@ -149,7 +149,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
         {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>Raising the building…</div>}
       </div>
       <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none" }}>
-        {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55)} m · delivers ${year}` : "Choose a use and floors to see the building"}
+        {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55 * 3.281)} ft tall · opens ${year}` : "Choose a use and floors to see the building"}
       </div>
       <SchemeControls spin={spin} go={(change) => move.current(change)} />
     </div>

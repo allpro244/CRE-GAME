@@ -1,6 +1,6 @@
 // Moved from src/engine/value.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { GradeKey, PartId } from "@/shared/engineTypes";
+import type { GradeKey, Holding, PartId } from "@/shared/engineTypes";
 import type { BuiltClass } from "@/shared/engineTypes";
 
   // held against change orders; unspent is yours
@@ -40,13 +40,13 @@ export const BUYOUT_PREMIUM = 1.25;
  */
 export const BUILD_TIERS = [
   { key: "value" as const, label: "Value", spec: 0.15,
-    blurb: "value-engineered box — cheapest to build, short-life plant, the weakest covenants" },
+    blurb: "Cheapest to build. Wears out sooner." },
   { key: "standard" as const, label: "Standard", spec: 0.5,
-    blurb: "what the street builds" },
+    blurb: "What most builders put up." },
   { key: "premium" as const, label: "Premium", spec: 0.75,
-    blurb: "institutional grade — better skin, plant and lobby; long paper and the life company" },
+    blurb: "Better materials, stronger tenants, longer leases." },
   { key: "trophy" as const, label: "Trophy", spec: 0.95,
-    blurb: "name-on-the-building — holds its tenants when the rest of the street empties" },
+    blurb: "The best. Costs most, and keeps its tenants." },
 ];
 
 /**
@@ -98,6 +98,17 @@ export const ASK_STEP = 0.08;
 
 /** The lowest ask an owner can post, in points against the market: −99, all but free (owner, 2026-12-07: "100% on each side"). Not −100: a tenant bids as a share of the post (leasing.ts offerForPlayer/tourOpen), so a $0 post draws no letter at all — a lease is a rent. [M: a definition, not a rail: nothing rests on it.] */
 export const ASK_MIN_PCT = -99;
+/**
+ * THE ASK AN OWNER SET, BETWEEN THE STATE'S STEPS AND THE SCREEN'S PERCENT (engine-rs month/holding.rs stance_of,
+ * ask_pct_of_stance, ask_stance_of_pct; test/ask-steps.mjs holds the two together). Worked out here, not read from the
+ * engine: on the desktop a read answers a moment later, with an empty 0 until then, and 0 is a real ask (the market's).
+ * A button that sent that 0 put the rent back to the market.
+ */
+export const stanceOf = (h: Pick<Holding, "stance" | "stanceBy">, use?: BuiltClass): number =>
+  (use === undefined ? undefined : h.stanceBy?.[use]) ?? h.stance ?? 0;
+export const askPctOfStance = (stance: number | undefined): number => Math.round((stance ?? 0) * ASK_STEP * 100);
+export const askStanceOfPct = (pct: number): number =>
+  (Number.isFinite(pct) ? Math.max(ASK_MIN_PCT, Math.round(pct)) : 0) / (ASK_STEP * 100);
 
 // THE LEGACY FLAT TABLE IS GONE. It was "kept for compatibility with anything
 // still asking the old question", and the thing still asking was multifamily —

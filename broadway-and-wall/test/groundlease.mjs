@@ -344,15 +344,15 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
     "fee owner is not drained by the lessee building's capital plan");
 
   const demo = E.demolish(g6, parcels, bbl);
-  check(!!demo.err && /lessee/i.test(demo.err), "demolish refused while ground lease is live");
+  check(!!demo.err && /leases your land/i.test(demo.err), "demolish refused while ground lease is live");
   const reno = E.startRenovation(g6, parcels, bbl);
-  check(!!reno.err && /lessee/i.test(reno.err), "renovation refused while ground lease is live");
+  check(!!reno.err && /leases your land/i.test(reno.err), "renovation refused while ground lease is live");
   const prog = E.startProgram(g6, parcels, bbl, "lobby");
-  check(!!prog.err && /lessee/i.test(prog.err), "capital program refused while ground lease is live");
+  check(!!prog.err && /leases your land/i.test(prog.err), "capital program refused while ground lease is live");
   const brok = E.setBroker(g6, parcels, bbl, true);
-  check(!!brok.err && /lessee/i.test(brok.err), "leasing exclusive refused on a leased fee");
+  check(!!brok.err && /leases your land/i.test(brok.err), "leasing exclusive refused on a leased fee");
   const spec = E.buildSpecSuites(g6, parcels, bbl, "office", 5_000);
-  check(!!spec.err && /lessee/i.test(spec.err), "spec suites refused on a leased fee");
+  check(!!spec.err && /leases your land/i.test(spec.err), "spec suites refused on a leased fee");
 
   // UI-shaped filters: Leasing / Portfolio / Staff iterate "buildings you
   // operate". A resolveRec tower on a leased fee must not pass those gates.
@@ -373,9 +373,9 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
   check(saleNoi === 600_000, "sell-desk yield uses ground coupon, not vacant-building NOI");
 
   const buyout = E.buyOutTenants(g6, parcels, bbl);
-  check(!!buyout.err && /lessee/i.test(buyout.err), "tenant buyout refused on a leased fee");
+  check(!!buyout.err && /leases your land/i.test(buyout.err), "tenant buyout refused on a leased fee");
   const blend = E.blendExtend(g6, parcels, bbl, 0);
-  check(!!blend.err && /lessee/i.test(blend.err), "blend-and-extend refused on a leased fee");
+  check(!!blend.err && /leases your land/i.test(blend.err), "blend-and-extend refused on a leased fee");
 
   // Develop eligibility: live ground lease blocks Break ground even while class is land mid-job.
   const mid = structuredClone(g6);

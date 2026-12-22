@@ -114,7 +114,7 @@ ok("a bought building drew a quote with a reason on it", !!found);
 if (found) {
   const { bbl, q } = found;
   ok("every haircut is named: haircut ×" + q.haircut.toFixed(2) + (q.haircut < 0.995 ? " and the reason says so" : " (none this time)"),
-    q.haircut >= 0.995 || /off for the roll/.test(q.bindingWhy));
+    q.haircut >= 0.995 || /% less (because|for)/.test(q.bindingWhy));
   const desk = render(h, <RefiSection bbl={bbl} />);
   ok("the desk prints its Binding constraint", desk.includes("Binding constraint"));
   // The selected desk prints bindingWhy under "Binding constraint"; every other

@@ -422,7 +422,7 @@ pub fn charge_lender_loss(s: &mut GameState, lender: &str, loss: f64, who: Optio
     if let Some(w) = who {
         let mut n = JsMap::new();
         n.set("loss", JsNum(round(loss)));
-        let t = format!("{} charges off {} on {}{}", lname, usd_short(loss), w.borrower, w.how.as_ref().map_or(String::new(), |h| format!(" ({h})")));
+        let t = format!("{} writes off {} on {}{}", lname, usd_short(loss), w.borrower, w.how.as_ref().map_or(String::new(), |h| format!(" ({h})")));
         let ev = super::why::Ev { k: "bank.chargeoff".into(), a: Some(WhyEventA::Bank), aid: Some(lid), name: Some(lname), bbl: w.bbl.clone(), n: Some(n), t, m: None };
         let id = super::why::why(s, ev, &[w.why]);
         s.lenders.as_mut().unwrap()[li].lossWhy = Some(JsNum(id));
@@ -498,7 +498,7 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
             n.set("balance", JsNum(round(x.balance.0)));
             n.set("lineBal", JsNum(round(r.lineBal.map_or(0.0, |v| v.0))));
             let nts = crate::fmt::number_to_string;
-            let t = format!("{} missed its payment to {} · the building pays ${}k/mo against ${}k/mo owed · the firm was ${}k short after its line",
+            let t = format!("{} missed its payment to {} · the building pays ${}k a month against ${}k a month owed · the firm was ${}k short after its line of credit",
                 r.name, x.lender, nts(round(noi / 12.0 / 1000.0)), nts(round(svc / 1000.0)), nts(round(shortfall / 1000.0)));
             let ev = super::why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Rival), aid: Some(r.id.clone()), name: Some(r.name.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
             why_id = Some(JsNum(super::why::why(s, ev, &[])));

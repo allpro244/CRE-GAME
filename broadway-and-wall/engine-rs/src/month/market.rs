@@ -151,7 +151,7 @@ pub fn tick_industry_cycle(s: &mut GameState) {
                 let up = now == EconIndustryPhaseEntry::Boom;
                 let why = why_trade(s, k);
                 let label = tables::get(INDUSTRY_LABEL, k).unwrap();
-                let text = if up { format!("{label} hiring strongly; good for landlords leasing to that sector.") } else { format!("{label} shedding staff; check your rent roll exposure to it.") };
+                let text = if up { format!("{label} hiring strongly; good for landlords leasing to that industry.") } else { format!("{label} shedding staff; check your rent roll exposure to it.") };
                 let q = s.month;
                 unshift_news(s, NewsItem { q, kind: if up { NewsItemKind::Event } else { NewsItemKind::Warn }, text, bbl: None, why: Some(JsNum(why)), lease: None });
             }
@@ -233,7 +233,7 @@ pub fn derive_phase(s: &mut GameState) {
         let text = match next {
             MarketPhase::Expansion => "Market expansion: rents rising, capital flowing in.",
             MarketPhase::Peak => "Market peak: pricing at cycle highs.",
-            MarketPhase::Recession => "Market downturn: tenants retrenching, lenders pulling back.",
+            MarketPhase::Recession => "Market downturn: tenants cutting back, lenders pulling back.",
             MarketPhase::Recovery => "Market recovery: declines have stopped.",
             MarketPhase::Depression => "Depression: the city has lost over 10% of jobs and losses continue.",
         }.to_string();

@@ -17,7 +17,6 @@ var transit := preload("res://transit.gd").new()
 var web: Control
 var ui_over := false
 var typing := false
-var by_bbl: Dictionary = {}      # bbl -> [indices into B]
 var owned_mi: MeshInstance3D
 var last_hover := ""
 var fly_from := {}
@@ -37,7 +36,7 @@ var dyn_items: Array = []
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
 var finish_items: Array = []
 var vacancy_items: Array = []
-var sign_items: Array = []
+var sign_by: Dictionary = {}   # bbl -> its signs item, as the page last sent it
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
 var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (the parapet's state)
@@ -55,7 +54,13 @@ var drag_acc := 0.0
 func _ready() -> void:
 	game_names = true   # the old map's label rules (city.gd _place_names), not the prototype's
 	super._ready()
+	# Until the start screen covers it the window is bare sky, and these cannot change a pixel of that: they wait for
+	# a town. Made here, their ~600 MB of buffers came back off the card but not out of the blocks Godot keeps.
+	resting = true
+	atmo.set_tier(tier, ["ao", "gi", "ssr", "fog"])
+	RenderingServer.directional_shadow_atlas_set_size(256, true)
 	transit.camera = cam
+	get_tree().process_frame.connect(LongFrames.close)
 	add_child(transit)
 	hud.visible = false
 	card.visible = false
@@ -213,6 +218,7 @@ func _on_ipc(msg: String) -> void:
 	var t0 := Time.get_ticks_usec()
 	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
 	if msg.begins_with('{"t":"eng","id":') and eng.handle_raw(msg):
+		LongFrames.add("page eng", t0)
 		if pcb:
 			pcb.note_in("eng", msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
 		return
@@ -220,6 +226,8 @@ func _on_ipc(msg: String) -> void:
 	if typeof(m) != TYPE_DICTIONARY:
 		return
 	_on_ipc_msg(msg, m)
+	if m.get("t") != "city":   # (a town being built is behind the start screen)
+		LongFrames.add("page " + str(m.get("t", "")), t0)
 	# the benchmark: every page message's size and the time it took here (parse and handling)
 	if pcb:
 		pcb.note_in(str(m.get("t", "")), msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
@@ -339,8 +347,12 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				atmo.set_sky(m)
 		"graphics":
 			# the game's Graphics setting (step 4, light): city.gd apply_graphics
-			apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
-			if resting: _rest_view(true)
+			if resting and world == null and GRAPHICS.has(str(m.get("q", ""))):   # no town: only noted, _apply_city puts it on
+				graphics = str(m["q"])
+				graphics_overrides = m.get("overrides", {})
+				tier = int(GRAPHICS[graphics][0])
+			else:
+				apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
 		"toggleFullscreen":
 			toggle_fullscreen()
 		"display":
@@ -354,8 +366,9 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			vacancy_items = m.get("items", [])
 			if world: world.set_shop_vacancy(vacancy_items)
 		"signs":
-			sign_items = m.get("items", [])
-			if life: life.set_signs(sign_items)
+			sign_by = {}
+			for it in m.get("items", []): sign_by[str(it.get("bbl", ""))] = it
+			if life: life.set_signs(sign_by.values())
 		"signs-d":
 			# only the buildings whose signs changed (lifeItems.ts signMessage): the rest are kept as they were
 			_signs_delta(m)
@@ -584,7 +597,15 @@ func _update_paused_city(now_us: int) -> void:
 	city_draw_due_us = now_us + int(1000000.0 / PAUSED_CITY_HZ)
 
 
+const LongFrames := preload("res://long_frames.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("camera and labels", t)
+
+
+func _frame_work(delta: float) -> void:
 	if paused:
 		_update_paused_city(Time.get_ticks_usec())
 	if ws_server: _ws_poll()     # DEV BRIDGE
@@ -788,7 +809,8 @@ func _apply_city(payload: Dictionary) -> void:
 	C = payload
 	parcel_mid = {}
 	proj_key = ""
-	resting = false   # (apply_tier below gives the view its screen buffers back)
+	resting = false   # (the look put on below gives the view its screen buffers back)
+	town_seen = true
 	get_viewport().disable_3d = false
 	# While TAA or FSR2 is on, Godot keeps every instance buffer it is given twice, for things that move. A town
 	# stands still, so its buffers are filled with both off. apply_tier below turns them back on, before any frame.
@@ -813,7 +835,8 @@ func _apply_city(payload: Dictionary) -> void:
 	for label in place_labels:
 		if label.get_meta("kind") == "station":
 			label.position = transit.label_position(label.position)
-	apply_tier(tier)
+	if GRAPHICS.has(graphics) and int(GRAPHICS[graphics][0]) == tier: apply_graphics(graphics, graphics_overrides)
+	else: apply_tier(tier)
 	# a new town (not the same one grown): the camera starts over its most valuable building
 	var key := "%s|%s" % [payload.get("source", {}).get("name", ""), payload.get("source", {}).get("seed", "")]
 	if key != placed_key:
@@ -852,37 +875,21 @@ func _apply_city(payload: Dictionary) -> void:
 		get_tree().create_timer(3.0).timeout.connect(func(): preload("res://mem.gd").report(self, "city"))
 
 
-# {t:"signs-d"}: set the changed buildings' items, drop the gone ones, take the page's order when it moved
+# {t:"signs-d"}: set the changed buildings' items and drop the gone ones. (Its "order" is the page's own: nothing
+# here depends on which building comes first.)
 func _signs_delta(m: Dictionary) -> void:
-	var by := {}
-	for it in sign_items:
-		by[str(it.get("bbl", ""))] = it
-	var changed := {}
-	for it in m.get("set", []):
-		var b := str(it.get("bbl", ""))
-		changed[b] = true
-		if not by.has(b):
-			sign_items.append(it)
-		by[b] = it
-	for b in m.get("drop", []):
-		by.erase(str(b))
-	if m.has("order"):
-		sign_items = []
-		for b in m["order"]:
-			if by.has(str(b)): sign_items.append(by[str(b)])
-	else:
-		var kept := []
-		for it in sign_items:
-			var b := str(it.get("bbl", ""))
-			if by.has(b): kept.append(by[b])
-		sign_items = kept
-	if life: life.set_signs(sign_items, changed)
+	var items: Array = m.get("set", [])
+	var drop: Array = m.get("drop", [])
+	for b in drop: sign_by.erase(str(b))
+	for it in items: sign_by[str(it.get("bbl", ""))] = it
+	if life: life.change_signs(items, drop)
 
 
 # The page's start screen covers the whole window until a town stands. The 3D view behind it draws nothing then and
 # keeps none of a city's screen buffers, light volumes and shadow map (~900 MB at 2560x1440 with the highest look);
 # the chosen look takes them back before the town's first frame.
 var resting := false
+var town_seen := false
 func _rest_view(on: bool) -> void:
 	var was := resting
 	resting = on
@@ -892,10 +899,15 @@ func _rest_view(on: bool) -> void:
 			vp.disable_3d = false
 			apply_tier(tier)
 		return
-	var chosen := tier
 	vp.disable_3d = false
-	apply_tier(0)
-	tier = chosen
+	if town_seen:
+		var chosen := tier
+		apply_tier(0)
+		tier = chosen
+	else:   # only the launch's sky was drawn: nothing to take off but its size, and that first
+		vp.scaling_3d_scale = 0.25
+		vp.use_taa = false
+		atmo.set_tier(0)
 	vp.msaa_3d = Viewport.MSAA_DISABLED
 	vp.scaling_3d_scale = 0.25
 	RenderingServer.directional_shadow_atlas_set_size(256, true)
@@ -911,6 +923,7 @@ func _clear_city() -> void:
 	if world:
 		world.queue_free()
 		world = null
+		prop_mm = []   # (its props: apply_tier stopped at the first one freed, with the city's look half off)
 	life = null
 	for l in district_labels + near_labels + badges + place_labels + civic_labels:
 		l.queue_free()
@@ -920,7 +933,7 @@ func _clear_city() -> void:
 	_build_marks()
 	B = []
 	by_bbl = {}
-	dyn_items = []; finish_items = []; vacancy_items = []; sign_items = []; owned_list = []
+	dyn_items = []; finish_items = []; vacancy_items = []; sign_by = {}; owned_list = []
 	market = {}
 	placed_key = ""
 	parcel_mid = {}
@@ -940,30 +953,59 @@ func _attach_life(payload: Dictionary) -> void:
 	world.add_child(life)
 	_apply_pause.call_deferred()
 	life.build(payload)
-	life.set_signs(sign_items)
+	life.set_signs(sign_by.values())
 	if not market.is_empty(): life.set_market(market)
 	life.set_dyn(dyn_items)
 
 
-# Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now.
+# Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now. Only the
+# lots that changed since last time are touched: laying out all of a Great City again took 45 to 75 ms a month.
+var pick_city = null             # the payload B was laid out from
+var pick_dyn: Dictionary = {}    # bbl -> the item B shows for it
+var pick_was: Dictionary = {}    # bbl -> the payload's own volumes there, for a lot the game no longer changes
+
 func _rebuild_pick() -> void:
 	hover_i = -1  # indices from the previous pick list are no longer valid
+	if B.is_empty() or not is_same(pick_city, C):
+		pick_city = C
+		pick_dyn = {}
+		pick_was = {}
+		B = []
+		parcel_of = {}
+		by_bbl = {}
+		_build_pick_data()
+		for i in B.size():
+			var bbl := str(B[i]["b"]["bbl"])
+			if bbl != "":
+				if not by_bbl.has(bbl):
+					by_bbl[bbl] = []
+				by_bbl[bbl].append(i)
 	var parents := {}
 	var boundaries := {}
-	B = []
-	parcel_of = {}
-	_build_pick_data()
 	var changed := {}
 	for it in dyn_items:
 		changed[str(it["bbl"])] = it
-	B = B.filter(func(x): return not changed.has(str(x["b"]["bbl"])))
+	for bbl in pick_dyn.keys():
+		if not changed.has(bbl):
+			pick_dyn.erase(bbl)
+			_put_volumes(bbl, pick_was[bbl])
 	for bbl in changed:
-		var p: Dictionary = parcel_of.get(bbl, {})
-		if p.is_empty():
-			continue
 		var it: Dictionary = changed[bbl]
-		if it.has("foldedInto"):
+		var p: Dictionary = parcel_of.get(bbl, {})
+		var folded: bool = it.has("foldedInto")
+		if folded and not p.is_empty():
 			parents[bbl] = str(it.foldedInto)
+		elif it.has("site") and not p.is_empty():
+			var site := PackedVector2Array()
+			for q in it["site"]: site.append(Vector2(q[0], -q[1]))
+			boundaries[bbl] = site
+		if pick_dyn.get(bbl) == it:
+			continue
+		if not pick_dyn.has(bbl):
+			pick_was[bbl] = by_bbl.get(bbl, []).map(func(i): return B[i])
+		pick_dyn[bbl] = it.duplicate()
+		if folded or p.is_empty():
+			_put_volumes(bbl, [])
 			continue
 		var r := PackedVector2Array()
 		var lo := Vector3(INF, 0, INF)
@@ -973,17 +1015,9 @@ func _rebuild_pick() -> void:
 			r.append(v)
 			lo.x = min(lo.x, v.x); lo.z = min(lo.z, v.y)
 			hi.x = max(hi.x, v.x); hi.z = max(hi.z, v.y)
-		if it.has("site"): boundaries[bbl] = r
-		B.append({"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
-			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}})
+		_put_volumes(bbl, [{"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
+			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}}])
 	marks.set_assemblies(parents, boundaries)
-	by_bbl = {}
-	for i in B.size():
-		var bbl := str(B[i]["b"]["bbl"])
-		if bbl != "":
-			if not by_bbl.has(bbl):
-				by_bbl[bbl] = []
-			by_bbl[bbl].append(i)
 
 
 # --shot=out.png [--msgs=page_messages.jsonl] [--hover=bbl] [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
@@ -1064,6 +1098,7 @@ func _one_shot(out: String) -> void:
 	_hero_shot()
 	# A staged district can span more dirty cells than --frames. Finish
 	# those meshes before the shot without changing the live frame budget.
+	if life: life.signs.work(0)
 	if world:
 		world.rebuild_due_cells(false)
 	for i in frames:

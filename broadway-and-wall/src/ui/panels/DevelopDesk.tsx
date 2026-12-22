@@ -15,7 +15,7 @@ import { adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNe
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BuildDesk, schemeName } from "@/ui/kit/BuildDesk";
-import { deskScheme } from "@/ui/kit/scheme";
+import { deskScheme, shortBy } from "@/ui/kit/scheme";
 
 export function ReuseSection({ bbl }: { bbl: string }) {
   useNativeReads();
@@ -43,7 +43,7 @@ export function ReuseSection({ bbl }: { bbl: string }) {
   // ...from the purse that owns the deed, less cash held for other open raises.
   const reusePurse = groundbreakPurse(game, parcels, bbl);
   const reuseHave = reusePurse.closed ? 0 : Math.max(0, reusePurse.total - (reusePurse.fund ? 0 : heldByRaises(game, bbl)));
-  const short = need ? Math.max(0, need.whole - reuseHave) : 0;
+  const short = need ? shortBy(game, need.whole, reuseHave, reusePurse.fund || !!reusePurse.closed) : 0;
   return (
     <div className="deal">
       <div className="deal-head">Convert it</div>

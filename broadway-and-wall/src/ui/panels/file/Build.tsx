@@ -44,12 +44,13 @@ import { CLASS_COLOR } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, dominantOf, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
-import { takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
+import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y } from "@/shared/dev";
-import { buildTier, resolveRec, gradesAt } from "@/iface/gen/value";
+import { buildTier, resolveRec, gradesAt, physicalOcc } from "@/iface/gen/value";
+import { spendable } from "@/iface/gen/credit";
 import type { GradeKey } from "@/shared/types/engine/value";
-import { BUILD_TIERS, GRADE_KEYS, GRADE_SHARE } from "@/shared/value";
+import { BUILD_TIERS, GRADE_KEYS, GRADE_SHARE, PART_LABEL } from "@/shared/value";
 import { gradesCostMult, specCostMult } from "@/iface/gen/proforma";
 import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/iface/gen/investors";
@@ -60,7 +61,7 @@ import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } fro
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
-import { deskScheme, coverFor, type DeskScheme } from "@/ui/kit/scheme";
+import { deskScheme, coverFor, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
 import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
@@ -200,6 +201,14 @@ export function floorUsesOf(mix: Partial<Record<BuiltClass, number>>, f: number)
   const r = Math.round((mix.retail ?? 0) * f), m = Math.round((mix.multifamily ?? 0) * f);
   const ind = (mix.industrial ?? 0) > 0.5;
   return Array.from({ length: f }, (_, i) => ind ? "industrial" : i < Math.max(r, (mix.retail ?? 0) > 0.001 ? 1 : 0) ? "retail" : i >= f - m ? "multifamily" : (mix.office ?? 0) > 0.001 ? "office" : "multifamily");
+}
+
+/** The drawing's key. The drawing fills whole floors, so a small use may have none: every use of the mix is named with its share. */
+export function UseKey({ mix, drawn }: { mix: Partial<Record<BuiltClass, number>> | undefined; drawn: string[] }) {
+  const at = (u: string) => (drawn.includes(u) ? drawn.indexOf(u) : drawn.length);   // ground up, as drawn
+  const shares = Object.entries(mix ?? {}).filter(([, v]) => (v ?? 0) >= 0.005).sort((a, b) => at(a[0]) - at(b[0]));
+  const uses: [string, number | undefined][] = shares.length > 1 ? shares : [...new Set(drawn)].map((u) => [u, undefined]);
+  return <>{uses.map(([u, v]) => <span key={u} title={v ? "Its share of the floor area. The drawing fills whole floors." : undefined}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}{v ? ` ${Math.round(v * 100)}%` : ""}</span>)}</>;
 }
 
 /**
@@ -592,7 +601,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
             : <>Drag the roof, a side or a step line. Tab to a handle and the arrow keys move it.</>}
         </div>
         <div className="pf-legend">
-          {[...new Set(fl)].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
+          <UseKey mix={d.plan?.mix} drawn={fl} />
           {!prod && <span><i className="pf-lg-env" />zoning allows up to {zone.top} floors</span>}
         </div>
       </div>
@@ -894,7 +903,7 @@ const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1
  */
 function YourStudy({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studio; game: GameState; parcels: ParcelTable; bbl: string }) {
   const p = d.plan;
-  if (!p) return <div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div>;
+  if (!p) return <div className="pf-fx-note">{d.bar ?? "Nothing can be built here as drawn"}</div>;
   const g: YourStudy = d.draft.study ?? {};
   return <div className="pf-yours"><StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} strip /></div>;
 }
@@ -958,6 +967,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
         <div className="pf-yours-out">
           <div><span title="After running costs and the property tax you pay, before the loan">Income a year</span><b>{usd(net!.noi)}</b></div>
           {!strip && <div><span><Gloss term="yield on cost">Yield on cost</Gloss></span><b>{pct2(net!.yoc)}</b></div>}
+          {strip && y.forgone >= 500 && <div><span title="Income it does not earn while it lets. The yield and the profit count it as a cost.">Given up while letting</span><b>{usd(y.forgone)}</b></div>}
           <div><span>Worth when let</span><b>{usd(y.value)}</b></div>
           {!strip && <div><span>Profit</span><b className={y.profit < 0 ? "pf-bad" : ""}>{signed(y.profit)}</b></div>}
         </div>
@@ -998,15 +1008,17 @@ function Fold({ title, start = false, children }: { title: string; start?: boole
 const away = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
 const usesWord = (uses: BuiltClass[]) => uses.map((u) => devUseLabel(u).toLowerCase()).join(" or ");
 
+const leaseWord = (u: BuiltClass) => (u === "multifamily" ? "Apartment" : devUseLabel(u));
+
 /** Leases signed nearby: the broker's comp sheet, raw (comps.ts). Open for the first use, so the evidence is on the page before the first guess. */
 function Comps({ game, parcels, bbl, use, start }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass; start?: boolean }) {
   useNativeReads();
-  return <Fold title={`${devUseLabel(use)} leases signed nearby`} start={start}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
+  return <Fold title={`${leaseWord(use)} leases signed nearby`} start={start}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
 }
 function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass }) {
   useNativeReads();
   const rows = useMemo(() => leaseComps(game, parcels, bbl, use), [nativeReadsVersion(), game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (rows.length === 0) return <div className="pf-fx-note">No {devUseLabel(use).toLowerCase()} leases signed near here in the last two years.</div>;
+  if (rows.length === 0) return <div className="pf-fx-note">No {leaseWord(use).toLowerCase()} leases signed near here in the last two years.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Building</th><th>Rent</th><th>Sq ft</th><th>Signed</th><th>Quality</th><th title="The location's demand, out of 100">Demand</th></tr></thead>
       <tbody>{rows.map((c, i) => (
@@ -1217,7 +1229,8 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
   // height and footprint move together on a drag: one line
   const shape = ks.includes("floors") || ks.includes("cov");
   // (steps re-fitted to a new height or a new form are that change's doing, not a second one)
-  const named = ks.filter((k) => k !== "floors" && k !== "cov" && !(k === "steps" && (shape || ks.includes("shape"))));
+  // (and no loan has no lender: the loan's own line says it)
+  const named = ks.filter((k) => k !== "floors" && k !== "cov" && !(k === "steps" && (shape || ks.includes("shape"))) && !(k === "lender" && ks.includes("loan") && now.what.lender === "no loan"));
   const head = [
     ...(shape ? [`${now.what.floors} on ${now.what.cov} (was ${was.what.floors} on ${was.what.cov.replace(" of the lot", "")})`] : []),
     ...named.map((k) => (SPELT.has(k) ? `${WHAT[k]}: ${was.what[k]} → ${now.what[k]}` : WHAT[k])),
@@ -1263,7 +1276,9 @@ function useReceipt(now: Figures | null, trying: boolean): Receipt {
   }, [key, trying]);
   return trying ? receiptOf(kept.current, now) : last;
 }
-const stripFig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean) => <div className="pf-strip-fig"><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={bad ? "pf-bad" : ""}>{sub}</em>}</div>;
+const stripFig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean, title?: string) => <div className="pf-strip-fig" title={title}><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={bad ? "pf-bad" : ""}>{sub}</em>}</div>;
+/** What "to spare" is counted from. */
+const spareNote = (fund: boolean) => (fund ? "Out of the fund's cash and its investors' promises." : "Out of your cash and what you can still draw on your line of credit.");
 function ReceiptLine({ rcpt, trying }: { rcpt: Receipt; trying?: boolean }) {
   return (
     <div className={"pf-rcpt" + (rcpt ? " on" : "")} aria-live="polite">
@@ -1289,9 +1304,9 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
           {fig("Total cost", usd(p.basisTotal + d.hedge), `takes ${p.months} months`)}
           {fig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "—", now?.yoc != null ? "on your figures" : ask)}
           {fig("Profit", now?.profit != null ? signed(now.profit) : "—", now?.profit != null ? "on your figures" : ask, (now?.profit ?? 0) < 0)}
-          {fig("Your cash", usd(d.need.whole), d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${usd(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0)}
+          {fig("Your cash", usd(d.need.whole), d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
-      ) : <div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div>}
+      ) : <div className="pf-fx-note">{d.bar ?? "Nothing can be built here as drawn"}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying || taken} title={d.why ?? undefined} onClick={() => { take(); breakGround(d, bbl); }}>
         {d.why ? (/^Short /.test(d.why) ? `Short ${usd(d.short)}` : d.why) : taken ? "Breaking ground…" : `Break ground · ${usd(d.need.dayOne)} today`}
@@ -1315,11 +1330,15 @@ function useTaken(game: GameState | null): [boolean, () => void] {
 
 /** YOUR CASH: what you can put in today against what this scheme needs (devFundingNeed + the land loan), on one bar. */
 function Cheque({ d }: { d: DeskScheme }) {
+  const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!;
   if (!d.plan) return null;
   const need = d.need.whole, have = d.have;
   const top = Math.max(need, have, 1) * 1.04;
   const w = (v: number) => `${((Math.max(0, v) / top) * 100).toFixed(1)}%`;
   const loan = d.plan.commitment;
+  // the purse of a lot you own alone is your cash and what the line of credit still lends: say so, the top bar shows cash only
+  const sp = spendable(game, parcels), line = !d.purse.fund && Math.abs(sp.total - d.purse.total) < 1 ? sp.line : 0;
+  const below = d.purse.fund ? 0 : Math.max(0, -game.cash);
   return (
     <div className="pf-cheque" title={`All of it: ${usd(d.plan.equity)} of the building cost, the lender's fee of ${usd(d.plan.pointsCost)}, ${usd(d.need.margin)} (6%) kept back for overruns${d.hedge > 0 ? `, ${usd(d.hedge)} for the rate ${d.takeout === "fixed" ? "lock" : "cap"}` : ""}${d.siteDebt > 0 ? `, and ${usd(d.siteDebt)} to repay the loan on the land` : ""}. ${usd(d.need.dayOne)} of it leaves today.`}>
       <div className="pf-cheque-h">
@@ -1333,7 +1352,8 @@ function Cheque({ d }: { d: DeskScheme }) {
         <b className={"pf-cheque-need" + (d.short > 0 ? " short" : "")} style={{ left: w(need) }} />
         <b className="pf-cheque-day" style={{ left: w(d.need.dayOne) }} />
       </div>
-      <div className="pf-cheque-k"><span>you have {usd(have)}</span><span>{loan > 0 ? `the loan covers ${usd(loan)} of ${usd(d.plan.costTotal + d.plan.interestReserve)}` : "no loan: all your own cash"}</span></div>
+      <div className="pf-cheque-k"><span>{below > 0 ? `your cash is ${usd(below)} below zero${have > 0 ? `, and your line of credit has ${usd(have)} left` : ""}` : `you have ${usd(have)}${line > 0 ? `, ${usd(line)} of it from your line of credit` : ""}`}</span></div>
+      <div className="pf-cheque-k"><span>{loan > 0 ? `the loan covers ${usd(loan)} of ${usd(d.plan.costTotal + d.plan.interestReserve)}` : "no loan: all your own cash"}</span></div>
       <div className="pf-cheque-k"><span>{usd(d.need.dayOne)} today + {usd(d.plan.equity - d.plan.equityAtClose)} as it builds + {usd(d.need.margin)} kept back for overruns</span></div>
     </div>
   );
@@ -1418,7 +1438,7 @@ function QualityLever({ st }: { st: Studio }) {
         const r = rows?.find((x) => x.key === t.key);
         const m = needs.find((x) => x.key === t.key);
         const money = m ? (m.short > 0 ? `short ${usd(m.short)}` : `your cash ${usd(m.need)}`) : undefined;
-        return <Choice key={t.key} on={!custom && tier.key === t.key} now={false} label={t.label} blurb={t.blurb}
+        return <Choice key={t.key} on={!custom && tier.key === t.key} now={false} label={t.label} blurb={QUALITY_NOTE[t.key]}
           right={<>{r && r.cost > 0 && `costs ${usd(r.cost + (m?.hedge ?? 0))} · `}<span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec, grades: undefined })} />;
       })}
       <Choice on={custom} now={false} label="Custom"
@@ -1441,7 +1461,7 @@ function GradePickers({ st, grades }: { st: Studio; grades: BuildGrades }) {
   const plan = st.d.plan;
   // the hard cost of this scheme at Standard throughout, so each part reads in dollars
   const base = plan ? plan.hardCost / gradesCostMult(grades) : 0;
-  const what: Record<GradeKey, string> = { bones: "Structure", roof: "Roof", facade: "Facade", mech: "Plant and lifts", lobby: "Lobby" };
+  const what: Record<GradeKey, string> = { bones: "Structure", roof: "Roof", facade: "Facade", mech: PART_LABEL.mech, lobby: "Lobby" };
   const hint: Record<GradeKey, string> = {
     bones: "The frame, floors and core. They are never replaced, so they set how well the building can age.",
     roof: "How long the roof lasts.", facade: "The outside walls: how long they last and how they look.",
@@ -1593,7 +1613,7 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
               {offer && <button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Take it off the market</button>}
             </Acts>
             {offer?.lastWalk && <div className="pf-fx-note">{offer.lastWalk.name} passed in {monthLabel(offer.lastWalk.m)}: {Number.isFinite(offer.lastWalk.needPsf) && offer.lastWalk.needPsf !== null ? `you need $${offer.lastWalk.needPsf.toFixed(2)} a foot, it pays at most` : "the building needs more rent than any tenant pays. It pays at most"} ${offer.lastWalk.ceilingPsf.toFixed(2)}.</div>}
-            <div className="pf-fx-note">{offer ? `Listed since ${monthLabel(offer.sinceM)}.` : "Free to list."} A tenant signs by itself, near the market rent{street > 0 ? ` ($${street.toFixed(2)}/sf a year today)` : ""}. You then have 12 months to break ground.</div>
+            <div className="pf-fx-note">{offer ? `Listed since ${monthLabel(offer.sinceM)}.` : "Free to list."} In any month a tenant may sign, near the market rent{street > 0 ? ` ($${street.toFixed(2)}/sf a year today)` : ""}. You then have 12 months to break ground.</div>
           </>
         )}
       <div className="pf-lever-text pf-dim">
@@ -1668,7 +1688,7 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
         <div className="pf-job-h">Money</div>
         <JobRow k="Budget" v={usd(j.budget)} sub="before land, interest and the loan fee" title="What was priced when you broke ground, plus any overrun the contingency did not cover." />
         <JobRow k="Paid to the builder" v={usd(j.spent)} of={usd(j.budget)} part={[j.spent, j.budget]} />
-        <JobRow k="Your cash in" v={usd(j.equityIn)} of={usd(j.equityOf)} part={[j.equityIn, j.equityOf]} sub={j.loan ? "besides the loan fee and any rate cap" : undefined} title="Your money goes in first. The lender pays what is left." />
+        <JobRow k="Your cash in" v={usd(j.equityIn)} of={usd(j.equityOf)} part={[j.equityIn, j.equityOf]} sub={[j.waiting >= 500 ? `${usd(j.waiting)} of it is held for the builder until the work is done.` : "", j.loan ? "The loan fee and any rate cap come on top." : ""].filter(Boolean).join(" ") || undefined} title="Your money goes in first. The lender pays what is left." />
         {j.loan ? (
           <>
             <JobRow k="Loan drawn" v={usd(j.loan.owed)} of={usd(j.loan.of)} part={[j.loan.owed, j.loan.of]} bad={j.stalled}
@@ -1830,11 +1850,13 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
     let: ["Empty the building", () => onBench("full", "empty")], loan: ["Open the loan", () => onBench("debt")],
     facility: ["Open the loan", () => onBench("debt")], sale: ["Open the sale", () => onBench("sale")],
   };
+  // (a building may come down once it is no more than a fifth let: read.ts whyNoRaze)
+  const empty = physicalOcc(rec, f.h) <= 0.2;
   const purse = groundbreakPurse(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const cash = plan ? devFundingNeed(plan) : { whole: 0, dayOne: 0, margin: 0 };
   const need = cash.whole;
-  const short = plan ? Math.max(0, need - have) : 0;
+  const short = plan ? shortBy(game, need, have, purse.fund || !!purse.closed) : 0;
   const pick = (t: "multifamily" | "mixed") => { setTarget(t); useStore.getState().setDevDraft(bbl, { reuseTarget: t }); };
   const study: YourStudy = game.holdings[bbl]?.devDraft?.study ?? {};
   const net = plan ? afterTax(plan, yourProForma(plan, study)) : null;
@@ -1877,8 +1899,10 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
               </div>
             </>
           ) : <div className="pf-lever-text pf-dim">This building cannot be converted that way.</div>}
-        <div className="pf-fx-note">To build new here, empty the building and take it down first.</div>
-        {!whys.some((w) => w.key === "let") && <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>Empty the building</button></Acts>}
+        {game.landmarks?.[bbl] === undefined && <>
+          <div className="pf-fx-note">{empty ? `To build new here, demolish the building first, for ${usd(demolitionCost(rec, game))}.` : "To build new here, empty the building and demolish it first."}</div>
+          {!whys.some((w) => w.key === "let") && <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>{empty ? "Demolish it…" : "Empty the building"}</button></Acts>}
+        </>}
       </div>
       {plan && now && (
         <div className="pf-strip pf-strip-convert">
@@ -1886,7 +1910,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {stripFig("Total cost", usd(plan.basisTotal), `takes ${plan.months} months`)}
             {stripFig("Yield on cost", now.yoc != null ? pct2(now.yoc) : "—", now.yoc != null ? "on your figures" : ask)}
             {stripFig("Profit", now.profit != null ? signed(now.profit) : "—", now.profit != null ? "on your figures" : ask, (now.profit ?? 0) < 0)}
-            {stripFig("Your cash", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${usd(have - need)} to spare`, !!purse.closed || short > 0)}
+            {stripFig("Your cash", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} to spare`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <ReceiptLine rcpt={rcpt} />
           <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed || taken}

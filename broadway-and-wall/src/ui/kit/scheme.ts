@@ -20,6 +20,7 @@ import type { ParcelTable } from "@/data/types";
 import { fitFinishes } from "@/godot/designFit";
 import { planDevelopment, devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
+import type { BuildTierKey } from "@/shared/types/engine/value";
 import { maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare, devMix } from "@/shared/proforma";
 /** No zoning: no programme is barred (engine/value.ts zoneUseBar, zonePermits). */
@@ -30,6 +31,7 @@ import { CONSTRUCTION_LENDER } from "@/shared/types";
 import { productOf, productsForUse, type ProductKey, type ProductType } from "@/shared/products";
 import { layoutProduct } from "@/iface/gen/products";
 import { heldByRaises } from "@/iface/gen/investors";
+import { spendable } from "@/iface/gen/credit";
 
 export const DESK_USES: DevUse[] = ["office", "multifamily", "mixed", "retail", "industrial"];
 /** The mixed stack the desk builds: shops at grade, offices, flats (capped by the two-storey retail rule). */
@@ -98,6 +100,19 @@ export function verdictNote(plan: DevPlan, street: { h: number; who: string | nu
     : "No builder in town would start this today: it would be worth less than it costs.";
 }
 
+/** How much more cash you need for a payment of `need` when you can spend `have`. Cash below zero has to be made good first. */
+export const shortBy = (game: GameState, need: number, have: number, fund = false) => (need > have ? need - have + (fund ? 0 : Math.max(0, -game.cash)) : 0);
+/** The same for a payment out of your cash and your line of credit. */
+export const shortNow = (game: GameState, parcels: ParcelTable, need: number) => shortBy(game, need, spendable(game, parcels).total);
+
+/** What each build quality is, in a line. */
+export const QUALITY_NOTE: Record<BuildTierKey, string> = {
+  value: "Cheapest to build. Wears out sooner.",
+  standard: "What most builders put up.",
+  premium: "Better materials, stronger tenants, longer leases.",
+  trophy: "The best. Costs most, and keeps its tenants.",
+};
+
 /** The verdict's colour: green well clear of the merchant's margin, amber at it — or under it where the town would still build — red otherwise. */
 export function verdictTone(hurdleRatio: number, street: { h: number } | null): "good" | "warn" | "bad" {
   return hurdleRatio >= 1.08 ? "good" : hurdleRatio >= 1 ? "warn" : street && street.h >= 1 ? "warn" : "bad";
@@ -163,7 +178,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const need = { ...need0, whole: need0.whole + (plan ? siteDebt : 0), dayOne: need0.dayOne + (plan ? siteDebt : 0) };
   const purse = groundbreakPurseForDesk(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
-  const short = Math.max(0, need.whole - have, need.dayOne - have);
+  const short = shortBy(game, Math.max(need.whole, need.dayOne), have, purse.fund || !!purse.closed);
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0;
   // less the income it does not earn while it lets (the yield's own denominator) — dev.ts tierProfit, the firms' test too
   const profit = plan && plan.exitYield > 0 ? tierProfit(plan) : 0;
@@ -176,7 +191,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   // every desk's terms on this job, for the lender choice
   const quotes = planMax ? constructionQuotes(game, planMax.mix, planMax.costTotal) : [];
   const quote = plan ? quotes.find((q) => q.lender === plan.lender) : undefined;
-  const why = !plan ? (bar ?? "No scheme prices here")
+  const why = !plan ? (bar ?? "Nothing can be built here as drawn")
     : purse.closed ? purse.closed
     : game.raises?.[bbl] ? "A raise is open on this lot"
     : short > 0 ? `Short ${Math.round(short / 1000).toLocaleString()}K`

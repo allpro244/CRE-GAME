@@ -23,6 +23,8 @@ export interface JobRead {
   spent: number;
   /** your equity paid in, of your share of the budget */
   equityIn: number; equityOf: number;
+  /** of what you paid in, the part still held for the builder */
+  waiting: number;
   /** the construction loan: what is owed on it (draws and the interest added to it) of what the lender promised; null when you build with your own money */
   loan: { owed: number; of: number; ratePct: number; lender: string | null } | null;
   /** the lender was closed mid-job and has stopped funding; `replaceM` is when another bank could close in its place */
@@ -64,7 +66,7 @@ export function jobRead(game: GameState, parcels: ParcelTable, d: Development): 
     budget: d.costTotal,
     // on day one your opening cash is counted as put in, but it is still held for the builder, not paid
     spent: d.buildSpent ?? Math.max(0, d.equitySpent - (d.equityPrefunded ?? 0) + d.drawn),
-    equityIn: d.equitySpent, equityOf: d.equityBudget,
+    equityIn: d.equitySpent, equityOf: d.equityBudget, waiting: d.equityPrefunded ?? 0,
     loan: borrowed ? { owed: d.loanBalance, of: d.commitment, ratePct: d.ratePct, lender: d.lender ?? null } : null,
     stalled: d.repudiatedM !== undefined, replaceM: d.replaceM ?? null,
     reserveUsed: d.reserveUsed, reserveOf: d.interestReserve,

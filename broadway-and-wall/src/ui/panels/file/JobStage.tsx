@@ -12,7 +12,7 @@
  * so the drawing names the share and no storey.
  */
 import { useMemo, type ReactNode } from "react";
-import type { Development, DevUse } from "@/shared/types/engine/types";
+import type { Development } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
@@ -22,7 +22,7 @@ import { measureStack } from "@/ui/kit/StackEditor";
 import { devUseLabel } from "@/ui/panels/shared";
 import { sf } from "@/ui/format";
 import type { DesignPreview } from "@/state/store";
-import { floorUsesOf, useCityUp } from "./Build";
+import { floorUsesOf, UseKey, useCityUp } from "./Build";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
 
@@ -67,7 +67,6 @@ export function JobStage({ dev, rec, done, model }: {
   });
   const cut = y(floors * Math.max(0, Math.min(1, done)));   // everything below this line is up
   const pct = Math.round(done * 100);
-  const mixed = new Set(uses);
   return (
     <div className="pf-studio pf-jobstage">
       <div className={"pf-studio-pair" + (model ? "" : " solo")}>
@@ -100,7 +99,7 @@ export function JobStage({ dev, rec, done, model }: {
       <div className="pf-studio-foot">
         <div className="pf-studio-read">The building as designed. The filled part is how much of the build time has passed. The outline is still to come.</div>
         <div className="pf-legend">
-          {[...mixed].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
+          <UseKey mix={dev.mix} drawn={uses} />
           <span><i className="pf-lg-ghost" />still to come</span>
         </div>
       </div>

@@ -35,7 +35,7 @@ import { styleOf } from "@/godot/facades";
 import { Chip, FormChips, StepsRow, LookPicker, useLotForms } from "./LookPicker";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
-import { deskScheme, bestStarts, coverFor, productName, verdictTone, type DeskScheme } from "./scheme";
+import { deskScheme, bestStarts, coverFor, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
 import "./desks.css";
 import { FundSplit } from "@/ui/panels/FundSplit";
 import { fundShareOf } from "@/iface/gen/vehicles";
@@ -163,10 +163,10 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
             <Programme d={d} set={set} />
             <Row k="Quality">
               {BUILD_TIERS.map((t) => (
-                <Chip key={t.key} on={tier.key === t.key} title={t.blurb} onClick={() => set({ spec: t.spec })}>{t.label}</Chip>
+                <Chip key={t.key} on={tier.key === t.key} title={QUALITY_NOTE[t.key]} onClick={() => set({ spec: t.spec })}>{t.label}</Chip>
               ))}
             </Row>
-            <div className="bd-terms">{tier.blurb}</div>
+            <div className="bd-terms">{QUALITY_NOTE[tier.key]}</div>
           </Step>
 
           {!d.product && (
@@ -202,9 +202,9 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
 
           <Step n={4} title="Contract and loan" sum={plan ? (plan.commitment > 0 ? `${plan.lender} · ${Math.round(plan.ltc * 100)}% of cost at ${pct2(plan.ratePct)}` : "No loan") : "—"}>
             <Row k="Contract">
-              <Chip on={contract === "gmp"} title="GMP: the builder pays for overruns" onClick={() => set({ contract: "gmp" })}>Guaranteed max price</Chip>
-              <Chip on={contract === "costplus"} title="You pay for overruns" onClick={() => set({ contract: "costplus" })}>Cost-plus</Chip>
-              <span className="bd-terms bd-inline">{contract === "gmp" ? "The builder pays for overruns" : "Cheaper, but you pay for overruns"}</span>
+              <Chip on={contract === "gmp"} title="GMP: the builder pays for most overruns" onClick={() => set({ contract: "gmp" })}>Guaranteed max price</Chip>
+              <Chip on={contract === "costplus"} title="You pay for every overrun" onClick={() => set({ contract: "costplus" })}>Cost-plus</Chip>
+              <span className="bd-terms bd-inline">{contract === "gmp" ? "The builder pays for most overruns" : "Costs less. You pay for every overrun"}</span>
             </Row>
             {/* THE LENDER (owner, Oct 2026: "you can't choose your lender"): every
                 construction desk's terms on this job; one that will not write it says why */}
@@ -357,7 +357,7 @@ export function ProForma({ plan, hedge = 0, fixed }: { plan: DevPlan; hedge?: nu
         {row("Total cost", plan.basisTotal + hedge, { sub: hedge > 0 ? `with the land and ${usd(hedge)} for the rate ${fixed ? "lock" : "cap"}` : "with the land" })}
         {forgone > 0 && row("Rent lost while letting", forgone)}
         {row("Your cash", cash, { sub: "if nothing runs over" })}
-        <tr title="Net operating income over total cost, after property tax"><td>Yield on cost</td><td className="mono">{pct2(spent > 0 ? (noi / spent) * 100 : 0)}</td></tr>
+        <tr title="Net operating income over total cost, after property tax"><td>Yield on cost <span className="pf-sub">after property tax</span></td><td className="mono">{pct2(spent > 0 ? (noi / spent) * 100 : 0)}</td></tr>
         <tr title="Cash after interest over your cash"><td>Cash return</td><td className="mono">{cash > 0 ? pct(cf / cash) : "—"}</td></tr>
         {row("Worth when let", value, { sub: `at a ${pct2(plan.marketCap)} cap rate` })}
         {row("Profit", profit, { total: true, neg: profit < 0 })}

@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from "react";
+import { Component, Fragment, type ReactNode } from "react";
 import { nativeReadsSubscribe } from "@/iface/runtime";
 
 /**
@@ -27,7 +27,9 @@ export default class ReadsBoundary extends Component<{ children: ReactNode }, { 
   componentWillUnmount() { this.clear(); }
   private clear() { this.unsub?.(); this.unsub = null; if (this.timer) clearTimeout(this.timer); this.timer = null; }
   render() {
-    if (!this.state.err) return <div key={this.state.tries} style={{ display: "contents" }}>{this.props.children}</div>;
+    // no element of its own: a card must stay a direct child of .app, which is how only the first is drawn and how
+    // CardQueue counts the rest (hud.css). A wrapper here stacked two cards and hid the count.
+    if (!this.state.err) return <Fragment key={this.state.tries}>{this.props.children}</Fragment>;
     if (this.state.tries < 20) return null;
     return (
       <div className="map-fault-card" role="alert" style={{ position: "fixed", right: 16, top: 80, zIndex: 50, maxWidth: 360 }}>

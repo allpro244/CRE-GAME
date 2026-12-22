@@ -1337,6 +1337,8 @@ export interface Development {
     mix: UseMix;
     sf: number;
     floors: number;
+    /** the share of it that can be let, kept from its plan */
+    net?: number;
     /** Share of the lot the floorplate covers. Carried from the plan to delivery
      *  and on to the built record, because the MAP draws the building from it —
      *  see BuiltOverride.cov. */
@@ -1514,6 +1516,8 @@ export interface BuiltOverride {
     mix?: UseMix;
     bldgArea: number;
     floors: number;
+    /** the share of it that can be let, kept from its plan */
+    net?: number;
     /** what the developer built it to (0..1, 0.5 = market); resolveRec reads it */
     buildSpec?: number;
     yearBuilt: number;
@@ -5124,6 +5128,8 @@ export interface GameState {
         use: string;
         sf: number;
         floors: number;
+        /** the share of it that can be let, kept from its plan */
+        net?: number;
         startM: number;
         deliverM: number;
         /** A product type (products.ts) and its anchor's trade-area demand, when the firm built one. */

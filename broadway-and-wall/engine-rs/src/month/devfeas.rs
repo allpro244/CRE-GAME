@@ -17,18 +17,6 @@ use super::maturities::Town;
 const LAND_N: usize = 96;
 const REDEV_N: usize = 72;
 
-/// value.ts buildFloorLadder (schemeFloorLadder): the rungs a builder prices.
-pub fn floor_ladder(use_: &str, env: f64) -> Vec<f64> {
-    if matches!(use_, "retail" | "industrial") {
-        let cap = if use_ == "retail" { crate::land::value::RETAIL_FLOORS_MAX } else { crate::land::value::INDUSTRIAL_FLOORS_MAX };
-        return (1..=cap as usize).map(|i| i as f64).collect();
-    }
-    let mut out: Vec<f64> = Vec::new();
-    for f in [1.0, 2.0, 4.0, 8.0, 14.0].iter().map(|f| min(*f, env)).chain(std::iter::once(env)) {
-        if !out.iter().any(|x| x.to_bits() == f.to_bits() || (*x == f && !f.is_nan()) || (x.is_nan() && f.is_nan())) { out.push(f); }
-    }
-    out
-}
 pub(super) fn coverage_of(use_: &str) -> f64 { super::appr::BUILT_CLASSES.iter().position(|c| *c == use_).map_or(1.0, |i| min(1.0, crate::land::value::MAX_COVERAGE[i])) }
 fn use_ix(use_: &str) -> usize { super::appr::BUILT_CLASSES.iter().position(|c| *c == use_).unwrap() }
 pub(super) fn start_plan(p: &super::devplan::Plan) -> super::streetread::StartPlan {
@@ -77,6 +65,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
             let Some(rec) = town.rec(s, bbl) else { continue };
             if rec.lotArea.0 < 1_500.0 || owned.contains(bbl) { continue; }
             let kr = super::land::rec_of(&rec, &s.econ).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
+            let tops = crate::land::best_heights(&kr, &crate::land::Ctx::new(town.m.as_deref().unwrap()));
             let infill = crate::land::value::physical_max_floors(rec.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
             if rec.class == AssetClass::Land {
                 if land_count >= LAND_N { continue; }
@@ -89,7 +78,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
                     if legal > 0.0 { infill_ratios.push(max(0.05, min(1.0, floors / legal))); }
                     let mut best: Option<f64> = None;
                     let mut h = f64::NEG_INFINITY;
-                    for fl in floor_ladder(use_, floors) {
+                    for fl in tops[ui].map(|t| crate::jsnum::min(t, max(1.0, floors))) {
                         let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, None, 0.0, None, 0.5, None) else { continue };
                         if !u.financeable && !own_money { continue; }
                         let hi = survey.best(s, &town, &start_plan(&u.plan), use_, u.financeable);
@@ -115,8 +104,9 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
                 let floors = min(infill, crate::land::max_floors_for(&kr, plate, use_ix(use_)));
                 let mut best = 0.0;
                 let mut best_h = f64::NEG_INFINITY;
-                for fl in floor_ladder(use_, floors) {
-                    if rec.lotArea.0 * plate * fl < rec.bldgArea.0 * 1.08 { continue; }
+                // (at the height that pays best, or the least that adds 8% to what stands)
+                let need = (rec.bldgArea.0 * 1.08 / max(1.0, rec.lotArea.0 * plate)).ceil();
+                for fl in tops[ui].map(|t| max(t, need)).filter(|t| *t <= max(1.0, floors)) {
                     let u = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, Some(opp), 0.0, None, 0.5, None);
                     if let Some(u) = &u { if u.clears && u.appetite > best { best = u.appetite; } }
                     if let Some(u) = u.filter(|u| u.financeable || own_money) {

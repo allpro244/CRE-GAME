@@ -73,7 +73,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     if redev {
         let old_cls = rec.class.as_str();
         s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
-            yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
+            yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None });
         if super::appr::BUILT_CLASSES.contains(&old_cls) { super::citygrowth::retire_stock(&mut s.econ, rec); }
         if !reuse { s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0)); }
         let ev = PropertyEvent { m: s.month, kind: PropertyEventKind::from_js(if reuse { "converted" } else { "demolished" }).unwrap(), r#use: Some(old_cls.to_string()), sf: Some(JsNum(old_sf)),
@@ -104,11 +104,12 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     // office first where TypeScript keeps retail first, and the block's footfall summed its uses in another order
     // (seed 12007 m155, TS_RETIRE_PLAN.md)
     job.mix = Some(plan.mix.clone());
+    job.net = Some(JsNum(plan.net));
     s.cityJobs.as_mut().unwrap().push(job);
     let ji = s.cityJobs.as_ref().unwrap().len() - 1;
     sign_firm_contract(s, ji, plan.bid.as_ref());
     note_record_plan(s, p, bbl, lead, sf, floors, &rname);
-    let programme = super::supply::programme_sf(super::supply::rentable_from_spec(sf, floors), &plan.mix);
+    let programme = super::supply::programme_sf(super::supply::job_rentable(sf, floors, Some(JsNum(plan.net))), &plan.mix);
     super::supply::queue_supply_project(s, bbl, SupplySource::from_js("rival").unwrap(), None, deliver_m, programme);
     super::claimjob::poach_for_build_to_suit(s, p, ri, rec, lead, sf, deliver_m);
     let text = if reuse {
@@ -130,14 +131,17 @@ fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, sit
     let mut best: Option<(super::devplan::Plan, &'static str, f64)> = None;
     let mut max_h = 0.0f64;
     let Some(kr) = super::land::rec_of(site, &s.econ) else { return (None, 0.0) };
+    let Some(mk) = super::land::market_kept(&s.econ) else { return (None, 0.0) };
+    let tops = crate::land::best_heights(&kr, &crate::land::Ctx::new(&mk));
     for (ki, k) in super::appr::BUILT_CLASSES.iter().enumerate() {
         if !super::streetread::box_builds(s, &s.rivals[ri], k) { continue; }
         let plate = super::devfeas::coverage_of(k);
         // cityInfillCap (value.ts heightCapFloors: what the plate can stand up) against maxFloorsFor
         let cap = crate::land::value::physical_max_floors(site.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
         let env = max(1.0, crate::jsnum::min(cap, crate::land::max_floors_for(&kr, plate, ki)));
-        for fl in super::devfeas::floor_ladder(k, env) {
-            if site.lotArea.0 * plate * fl < old_all * 1.08 { continue; }
+        // (at the height that pays best, or the least that adds 8% to what stands)
+        let need = (old_all * 1.08 / max(1.0, site.lotArea.0 * plate)).ceil();
+        for fl in tops[ki].map(|t| max(t, need)).filter(|t| *t <= env) {
             let Some(u) = super::devplan::underwrite_development(s, p, bbl, k, fl, plate, Some(oc), 0.0, None, 0.5, Some(ltc)) else { continue };
             if !u.financeable && !super::streetread::builds_without_bank(s, &s.rivals[ri]) { continue; }
             let h = super::streetread::firm_hurdle(s, ri, &super::devfeas::start_plan(&u.plan), k, true, None);

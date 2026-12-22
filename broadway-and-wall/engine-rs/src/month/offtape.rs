@@ -107,8 +107,7 @@ pub(super) fn equity_need_at(s: &GameState, lp: &super::value::LandPx, rec: &Par
         Some((land.principal / price, f64::INFINITY))
     };
     let Some((debt_a, debt_cap)) = cheque else { return price };
-    let a = min(debt_a, room::deal_ltv_cap(s, r));
-    if a * price <= debt_cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - debt_cap }
+    room::equity_on(price, min(debt_a, room::deal_ltv_cap(s, r)), debt_cap)
 }
 
 /// firmDeals.ts walkToday on limitToday: W today, on a deed that is not yours (its default view reads the state alone).

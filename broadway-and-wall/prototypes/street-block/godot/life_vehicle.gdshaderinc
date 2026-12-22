@@ -15,6 +15,9 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 		out float rough, out float metal, out vec3 em, out float coat, out vec3 nudge) {
 	float k = vc.a;
 	vec3 base = vc.rgb;
+	// (the paints are written as a screen shows them; read as light they came out pale: mint for
+	// dark green, lemon for a cab's yellow, sky for navy)
+	paint = pow(paint, vec3(2.2));
 	rough = 0.8; metal = 0.0; em = vec3(0.0); coat = 0.0; nudge = vec3(0.0);
 	// road grime: darker and duller towards the sills and behind the wheels
 	float grime = smoothstep(0.6, 0.2, mp.y) * (0.5 + 0.5 * vnoise3(mp * vec3(6.0, 14.0, 3.0) + seed * 9.0));
@@ -55,7 +58,7 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 		float lum = dot(vc.rgb, vec3(0.33));
 		if (lum > 0.6) { rough = 0.18; metal = 0.9; }                      // chrome
 		else if (lum > 0.3) { rough = 0.32; metal = 0.85; }               // alloy rims
-		else if (lum < 0.1) { rough = 0.92; base = max(base, vec3(0.05)); } // tyres: matte rubber
+		else if (lum < 0.1) { rough = 0.92; base = max(base, vec3(0.022)); } // tyres: matte rubber
 		base *= 1.0 - 0.3 * grime;
 	}
 	return base;

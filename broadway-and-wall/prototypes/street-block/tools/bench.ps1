@@ -20,6 +20,7 @@ $order = @("start", "months", "graphics", "clicks")
 $limits = @{ start = 5; months = 8.5; graphics = 8; clicks = 7 }
 $deadline = (Get-Date).AddMinutes(28.5)
 $results = [ordered]@{}    # part -> "ok", or why not
+$retried = [ordered]@{}    # part -> why its first try failed, when the second was ok
 $runs = New-Object System.Collections.ArrayList
 
 $stamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
@@ -151,7 +152,7 @@ function Run-Game([string]$name, [string[]]$parts) {
   if ($pc) { [BwPc]::Closed = $false }
   $at = "launch"; $since = Get-Date; $why = ""; $win = [IntPtr]::Zero
   $now = Get-Date; $second = Get-Date; $sampleAt = Get-Date; $findAt = Get-Date; $lostAt = $null
-  $wvIds = @(); $last = @{}; $lastT = [DateTime]::UtcNow; $ncpu = [Environment]::ProcessorCount
+  $wvIds = @(); $pageIds = @(); $pageMb = 0; $gone = 0; $last = @{}; $lastT = [DateTime]::UtcNow; $ncpu = [Environment]::ProcessorCount
   try {
     while (-not $p.HasExited) {
       Start-Sleep -Milliseconds 15
@@ -201,10 +202,12 @@ function Run-Game([string]$name, [string[]]$parts) {
         # Looking for them is slow, reading them is not
         if ($now -ge $findAt) {
           $findAt = $now.AddSeconds($(if ($wvIds.Count) { 40 } else { 8 }))
-          $all = @(Get-CimInstance -OperationTimeoutSec 10 Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object ProcessId, ParentProcessId)
+          $all = @(Get-CimInstance -OperationTimeoutSec 10 Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object ProcessId, ParentProcessId, CommandLine)
           $found = @($p.Id)
           foreach ($deep in 1..3) { $found += @($all | Where-Object { $found -contains $_.ParentProcessId -and $found -notcontains $_.ProcessId } | ForEach-Object { $_.ProcessId }) }
           $wvIds = @($found | Select-Object -Skip 1)
+          $drawn = @($all | Where-Object { $wvIds -contains $_.ProcessId -and $_.CommandLine -match "--type=renderer" } | ForEach-Object { $_.ProcessId })
+          if ($drawn.Count) { $pageIds = $drawn }
         }
         $t = [DateTime]::UtcNow; $dt = ($t - $lastT).TotalSeconds; $lastT = $t
         $sum = @(0, 0, 0, 0, 0, 0); $wn = 0
@@ -217,6 +220,10 @@ function Run-Game([string]$name, [string[]]$parts) {
           if ($last.ContainsKey($id) -and $dt -gt 0) { $sum[$k + 2] += ($cpu - $last[$id]) / $dt / $ncpu * 100 }
           $last[$id] = $cpu
         }
+        # the page's own process: when it dies (out of memory, say) the game stays up and only waits
+        $alive = @($pageIds | Where-Object { $last.ContainsKey($_) -and (Get-Process -Id $_ -ErrorAction SilentlyContinue) })
+        if ($alive.Count) { $gone = 0; $pageMb = [math]::Round($sum[4]) } elseif ($pageIds.Count) { $gone++; $findAt = $now }
+        if ($gone -ge 3 -and $at -ne "done") { $why = "the game's page crashed (its web view last held $pageMb MB)"; break }
         $gpu = @("", "", "", "")
         if ($smi) { $q = @((& $smi --query-gpu=utilization.gpu,memory.used,clocks.gr,power.draw --format=csv,noheader,nounits | Select-Object -First 1) -split "," | ForEach-Object { $_.Trim() }); if ($q.Count -ge 4) { $gpu = $q[0..3] } }
         $sc = ""; if ($pc) { $sc = [math]::Round([BwPc]::Cpu(), 1) }
@@ -301,6 +308,16 @@ try {
     }
     if ($left.Count) { Say "  Starting the game again for what is left: $(($left | ForEach-Object { $titles[$_] }) -join ', ')." }
   }
+  # A part the game hung or died in gets one more try, in a game that has played nothing before it, when there is time
+  foreach ($x in $order[1..3]) {
+    $first = $results[$x]
+    if (-not @($runs | Where-Object { $_.why -and $_.ended_in -eq $x -and $_.parts[0] -ne $x }).Count -or $results["start"] -ne "ok" -or (Get-Date).AddMinutes(5) -gt $deadline) { continue }
+    Say "  Trying once more in a fresh game: $($titles[$x])."
+    $r = Run-Game "run$($runs.Count + 1)" @($x)
+    $again = @((Read-Json $r.json).page.parts | Where-Object { $_.name -eq $x -and $null -ne $_.secs })[0]
+    if ($again -and -not $again.error) { $results[$x] = "ok"; $retried[$x] = $first }
+    else { $results[$x] = "$first; again in a fresh game: $(if ($again) { $again.error } else { $r.why })" }
+  }
 } catch {
   $results["launcher"] = "$_"
   Note "$_ $($_.ScriptStackTrace)"
@@ -308,7 +325,7 @@ try {
   # ---------------------------------------------------------------- the zip, always
   if ($pc) { try { [BwPc]::Rest() } catch { } }
   $bad = @($results.Keys | Where-Object { $results[$_] -ne "ok" })
-  try { [ordered]@{ parts = $results; runs = $runs } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $dir "launcher.json") -Encoding UTF8 } catch { }
+  try { [ordered]@{ parts = $results; first_try_failed = $retried; runs = $runs } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $dir "launcher.json") -Encoding UTF8 } catch { }
   foreach ($k in $bad) { Say "  Not complete: $(if ($titles[$k]) { $titles[$k] } else { $k }): $($results[$k])" "Yellow" }
   $zip = "$dir.zip"; $made = $false
   foreach ($try in 1..4) {

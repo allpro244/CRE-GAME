@@ -142,8 +142,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             });
             ret(v)
         }
-        // read only: the docket (sim.ts attentionItems)
-        "attentionItems" => { let v = with_town(s, super::attention::attention_items); ret(v) }
+        // read only: the desk list (sim.ts attentionItems), the same list and words the clock stops on (attention.rs)
+        "attentionItems" => {
+            let v = lots::with_parcels(|p| crate::attention::attention_items(s, Some(p)));
+            ret(serde_json::to_value(v).unwrap_or(Value::Null))
+        }
         // read only: what stops the clock (sim.ts stopRuleData, stopAt; the month's own rule, attention.rs): the rule
         // at a run's start (args: seen, a list of keys, or null), and what stops it in a later month (args: the rule).
         // A `seen` that is not a list (a Set crosses JSON as {}) answers in TypeScript
@@ -612,6 +615,7 @@ pub fn release_from_facility(s: &mut GameState, bbl: &str) -> Outcome {
             f.bbls.retain(|b| b != bbl);
             f.balance.0
         };
+        recast_facility(s);
         let addr = lots::resolve_rec(p, s, snap, bbl).map_or_else(|| bbl.to_string(), |r| r.address.clone());
         news(s, NewsItemKind::Info, format!("Facility release · {} · {} (allocated share + 15%). Balance ${}M.", addr, money(paid), crate::fmt::to_fixed(bal / 1e6, 1)));
         if bal <= 0.0 {
@@ -662,6 +666,15 @@ pub fn refinance_facility(s: &mut GameState, product_id: &str, lev: f64) -> Outc
     })
 }
 
+/// The payment on what is still owed, as next month would work it out (tick_facility), so the screen's payment and
+/// coverage follow a paydown at once.
+fn recast_facility(s: &mut GameState) {
+    let month = s.month.0;
+    let Some(f) = s.facility.as_mut() else { return };
+    let (_, years_left) = crate::month::signing::payment_window(month, f.originM.0, f.ioUntilM.0, f.amortYears.0);
+    f.monthlyPmt = JsNum(crate::month::facility::facility_pmt(f.balance.0, f.ratePct.0, max(0.0, f.ioUntilM.0 - month), years_left));
+}
+
 /// facility.ts repayFacility (with the parcels, as the screen calls it): the balance paid down from cash, and the
 /// line when the owner says so; a paydown that restores the covenants lifts the sweep this month.
 pub fn repay_facility(s: &mut GameState, amount: f64, use_line: bool) -> Outcome {
@@ -677,6 +690,7 @@ pub fn repay_facility(s: &mut GameState, amount: f64, use_line: bool) -> Outcome
         let pay = credit::fund_cash_need(s, dv, p, snap, want, use_line);
         log_principal_firm(s, -pay);
         let left = { let f = s.facility.as_mut().unwrap(); f.balance = JsNum(f.balance.0 - pay); f.balance.0 };
+        recast_facility(s);
         if left <= 0.0 {
             s.facility = None;
             news(s, NewsItemKind::Deal, if accel { "Accelerated facility repaid before the receiver sale. All pledged buildings unencumbered." } else { "Facility repaid in full. All pledged buildings unencumbered." }.into());

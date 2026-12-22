@@ -503,6 +503,7 @@
 .pf-go-cost { background: var(--pf-bar); }
 .pf-go-loan { background: #c98f78; }
 .pf-go-tax { background: #8a7bb8; }
+.pf-go-held { background: #8fa3b8; }
 .pf-go-them { background: var(--gold); }
 .pf-go-you { background: var(--teal); }
 .pf-go-short { background: repeating-linear-gradient(135deg, var(--danger) 0 3px, transparent 3px 6px); }

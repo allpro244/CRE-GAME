@@ -46,6 +46,7 @@ import { closeShort, closeShortLine } from "@/ui/afford";
 import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
+import { CREDIT_WORDS } from "@/ui/advisor";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { whyNoRaze } from "@/ui/panels/file/read";
 
@@ -161,7 +162,7 @@ export function rollWords(rec: ParcelRecord, roll: Pick<Holding, "tenants" | "oc
   const flats = useRentableSf(rec, "multifamily") > 0 ? `Flats ${Math.round((roll.occ ?? 0) * 100)}% let` : "";
   const n = roll.tenants.length;
   const shops = usesOf(rec).some((u) => u !== "multifamily");
-  const leases = !shops ? "" : n > 0 ? `${n} lease${n === 1 ? "" : "s"}` : flats ? "no other tenants" : "No tenants";
+  const leases = !shops ? "" : n > 0 ? `${n} lease${n === 1 ? "" : "s"}` : flats ? "rest empty" : "No tenants";
   return [flats, leases].filter(Boolean).join(" · ");
 }
 
@@ -213,8 +214,8 @@ export function DisclosedRoll({ bbl }: { bbl: string }) {
             const moLeft = t.endM - game.month;
             return (
               <div key={i} className="roll-row">
-                <span className="roll-name">
-                  <BizLink t={t} /> <span className="roll-credit mono">{CREDIT_LABEL[t.credit]}</span>
+                <span className="roll-name" style={{ whiteSpace: "normal" }}>
+                  <BizLink t={t} /> <span className="roll-credit mono" title={CREDIT_WORDS}>credit {CREDIT_LABEL[t.credit]}</span>
                 </span>
                 <span className="roll-meta mono">
                   {sf(t.sf)} · ${t.rentPsf.toFixed(0)}/sf{recoveryOf(t) === "nnn" ? ", pays running costs too" : ""} · ends {monthLabel(t.endM)}
@@ -1177,7 +1178,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         return (
           <div className="hint dim" title={said.rest}>
             {said.line}
-            {talks && " Your last offer stands until you change it. The seller can accept it at the end of any month."}
+            {talks && !lastMonth && " Your last offer stands until you change it. The seller can accept it at the end of any month."}
           </div>
         );
       })()}
@@ -1238,7 +1239,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         <div className="hint">{usd(talks.theirPrice)} is their last price.</div>
       )}
       <div className="hint dim">
-        {talks?.final ? "If you accept, you pay the deposit now" : `If ${usd(offerPriceRounded)} is agreed, you pay a deposit of ${usd(depositAt(offerPriceRounded))}`}. It is not refundable. You then have until {monthLabel(game.month + 2)} to choose a loan and close, or the seller keeps it.
+        {done ? "If you accept, you pay the deposit now" : `If ${usd(offerPriceRounded)} is agreed, you pay a deposit of ${usd(depositAt(offerPriceRounded))}`}. It is not refundable. You then have until {monthLabel(game.month + 2)} to choose a loan and close, or the seller keeps it.
       </div>
     </>
   );

@@ -106,7 +106,8 @@ class MB:
 	# commit_tiles() gives a mesh a square, so the renderer skips the squares out of view (the
 	# streets' ground was one mesh for the whole city, drawn whole every frame)
 	var tile := 0.0
-	var _cur := {}
+	var _cur := {}         # the last quad's surface, and its material
+	var _cur_mat = null
 	# A city cell's mouldings and bars (_relief, _bar) are plain boxes: a million of them at the Great City, which as
 	# corners of their own were 1.1 GB of the 1.3 GB of building meshes. While `batch` is on they are kept here as
 	# MultiMesh instances of one shared unit shape (world.gd _boxes): 64 bytes a box in place of ~900, same pixels.
@@ -207,8 +208,11 @@ class MB:
 	# reuse both diagonal vertices in every sun cascade, depth and colour pass. Keep
 	# vertices private to each face so material seams and hard normals remain exact.
 	func quad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
-		var s := _sp(mat, a)
-		_cur = s
+		var s: Dictionary = _cur
+		if tile > 0.0 or _cur_mat == null or not is_same(mat, _cur_mat):   # (most follow one of the same material)
+			s = _sp(mat, a)
+			_cur = s
+			_cur_mat = mat
 		var v: PackedVector3Array = s["v"]
 		var vn: PackedVector3Array = s["n"]
 		var vu: PackedVector2Array = s["uv"]
@@ -225,8 +229,9 @@ class MB:
 		else:
 			idx.push_back(first); idx.push_back(first+1); idx.push_back(first+2)
 			idx.push_back(first); idx.push_back(first+2); idx.push_back(first+3)
-		for k in 4:
-			vn.push_back(n); vu2.push_back(uv2); vc.push_back(col)
+		vn.push_back(n); vn.push_back(n); vn.push_back(n); vn.push_back(n)
+		vu2.push_back(uv2); vu2.push_back(uv2); vu2.push_back(uv2); vu2.push_back(uv2)
+		vc.push_back(col); vc.push_back(col); vc.push_back(col); vc.push_back(col)
 
 	# Match the shaft at the bottom of the last wall quad. Interpolation
 	# then brings in the roof tilt gradually, preserving each bay's azimuth.

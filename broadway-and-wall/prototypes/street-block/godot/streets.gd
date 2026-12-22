@@ -1296,8 +1296,9 @@ func _tree_pits(mb, M: Dictionary) -> void:
 
 # ------------------------------------------------------------------ furniture and cars
 
-# The doors the buildings drew (world.gd's wall kit: a stoop's steps, a lobby's canopy), by
-# 10 m cell: no pole, sign, box or lamp stands within 2 m of one.
+# The doors the buildings drew (world.gd's wall kit: a stoop's steps, a lobby's canopy): no pole, sign, box or lamp
+# stands within 2 m of one. By 10 m cell, each with the doors of the eight round it too: half a million points are asked
+# about as a Great City goes up, and each is one look here.
 var _doors: Dictionary = {}
 var _doors_built := false
 const AT_DOORS := ["mailbox", "firealarm", "lamp", "signal", "namepost", "sign", "noparking", "oneway", "hydrant", "hydrant_aged", "bin", "wirebin", "meter", "newsboxes", "post", "bikerack", "planter", "bench", "shelter"]
@@ -1366,25 +1367,27 @@ func stoop_fits(center: Vector2, tangent: Vector2) -> bool:
 func near_door(p: Vector2, r := 2.0) -> bool:
 	if not _doors_built:
 		_doors_built = true
-		for pt in W.approach_points:
-			var key := Vector2i(floori(pt.x/10.0),floori(pt.y/10.0))
-			if not _doors.has(key): _doors[key]=[]
-			_doors[key].append(pt)
+		for pt in W.approach_points: _door_at(pt)
 		for kind in ["steps", "canopy"]:
 			for cell in W.prop_xf.get(kind, {}):
-				for x in W.prop_xf[kind][cell]:
-					var d := Vector2(x.origin.x, -x.origin.z)
-					var k := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
-					if not _doors.has(k):
-						_doors[k] = []
-					_doors[k].append(d)
-	var k0 := Vector2i(floori(p.x / 10.0), floori(p.y / 10.0))
+				for x in W.prop_xf[kind][cell]: _door_at(Vector2(x.origin.x, -x.origin.z))
+	var k := Vector2i(floori(p.x / 10.0), floori(p.y / 10.0))
+	if not _doors.has(k): return false
+	var near: PackedVector2Array = _doors[k]
+	for d in near:
+		if p.distance_to(d) < r:
+			return true
+	return false
+
+
+func _door_at(d: Vector2) -> void:
+	var c := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
 	for dx in [-1, 0, 1]:
 		for dy in [-1, 0, 1]:
-			for d in _doors.get(k0 + Vector2i(dx, dy), []):
-				if p.distance_to(d) < r:
-					return true
-	return false
+			var k: Vector2i = c + Vector2i(dx, dy)
+			var near: PackedVector2Array = _doors.get(k, PackedVector2Array())
+			near.push_back(d)
+			_doors[k] = near
 
 
 func _put(kind: String, at: Vector3, yaw: float, col := Color.WHITE, s := 1.0) -> void:
@@ -3471,7 +3474,7 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 			var xx := lo.x + 2.0
 			while xx < hi.x:
 				var p := Vector2(xx, yy)
-				if absf((p-mid).dot(along))>4.0 and not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 2.2):
+				if absf((p-mid).dot(along))>4.0 and Geometry2D.is_point_in_polygon(p, lot) and not _in_any(p, feet) and not near_door(p,3.2) and not on_footway(p) and _clear_of(p, feet, 2.2):
 					var d := _edge_dist(p, lot)
 					for q in placed:
 						d = minf(d, p.distance_to(q) - 2.0)
@@ -3869,7 +3872,7 @@ func _yard_items(bbl: String) -> Array:
 		var x := lo.x + 1.75
 		while x < hi.x:
 			var p := Vector2(x, y)
-			if not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
+			if Geometry2D.is_point_in_polygon(p, lot) and not _in_any(p, feet) and not near_door(p,3.2) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
 				open.append(p)
 			x += 3.5
 		y += 3.5
@@ -3946,6 +3949,13 @@ func _yard_lawn(bbl: String) -> Array:
 		if absf(W._area(p)) > 12.0 and not Geometry2D.is_polygon_clockwise(p):
 			out.append(p)
 	return out
+
+
+# (under a building: most of a lot's points, so asked before the slower questions)
+func _in_any(p: Vector2, feet: Array) -> bool:
+	for f in feet:
+		if Geometry2D.is_point_in_polygon(p, f): return true
+	return false
 
 
 func _clear_of(p: Vector2, feet: Array, d: float) -> bool:

@@ -511,6 +511,8 @@ func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall, aligned 
 # (risen and white with city_snow, flat and hidden without). One mesh, built with the kerbs.
 var _banks: Array = []           # [gutter line, side]: where the plough leaves its banks
 var _bank_built := false
+var _bank_task := -1             # the worker drawing them up
+var _bank_mesh: ArrayMesh
 var _atmo = null                 # atmosphere.gd (step 4): its _snow is what city_snow is set to
 var _atmo_looked := false
 var _snow_poll := 0.0
@@ -535,6 +537,8 @@ func _frame_work(dt: float) -> void:
 		_dress_some(2000)
 	if not yard_dirty.is_empty():
 		_flush_yards(2000)
+	if _bank_task >= 0 and WorkerThreadPool.is_task_completed(_bank_task):
+		_banks_done()
 	_snow_poll -= dt
 	if _bank_built or _snow_poll > 0.0:
 		return
@@ -559,15 +563,39 @@ func _find_atmo(n: Node):
 # The ploughed snow along the kerbs, built the first time snow lies: a strip 1.3 m across
 # the gutter in five rows and a sample every 2.5 m along, so snowbank.gdshader can raise it
 # into a lumpy ridge 0.4-0.8 m high against the kerb, dirty grey on its road side.
+# On a worker (it took a third of a second in a big town at the first snow): it reads only the banks' lines and the
+# ramps, both laid once as the town is built.
 func _build_banks() -> void:
 	_bank_built = true
+	_bank_task = WorkerThreadPool.add_task(_plan_banks.bind(xf.get("kerbramp", {}).duplicate()), true, "the snowbanks")
+
+
+func _banks_done() -> void:
+	WorkerThreadPool.wait_for_task_completion(_bank_task)
+	_bank_task = -1
+	if _bank_mesh == null:
+		return
+	_bank_mesh.surface_set_material(0, _M["snowbank"])
+	var mi := MeshInstance3D.new()
+	mi.mesh = _bank_mesh
+	mi.extra_cull_margin = 1.0
+	add_child(mi)
+
+
+func _exit_tree() -> void:
+	if _bank_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_bank_task)
+		_bank_task = -1
+
+
+func _plan_banks(kerbramps: Dictionary) -> void:
 	var rows := [-1.0, -0.62, -0.28, 0.02, 0.3]       # metres from the gutter line, + toward the kerb
 	var vs := PackedVector3Array(); var uvs := PackedVector2Array(); var nrms := PackedVector3Array()
 	var idx := PackedInt32Array()
 	# the crossings' kerb ramps are dug out: the banks break 2.2 m either side of each
 	var ramps := {}
-	for cell in xf.get("kerbramp", {}):
-		for it in xf["kerbramp"][cell]:
+	for cell in kerbramps:
+		for it in kerbramps[cell]:
 			var o: Vector3 = it[0].origin
 			var k := Vector2i(floori(o.x / 10.0), floori(-o.z / 10.0))
 			if not ramps.has(k):
@@ -625,11 +653,7 @@ func _build_banks() -> void:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	am.surface_set_material(0, _M["snowbank"])
-	var mi := MeshInstance3D.new()
-	mi.mesh = am
-	mi.extra_cull_margin = 1.0
-	add_child(mi)
+	_bank_mesh = am
 
 
 # The kerb: a granite edge stone along every kerb line (lighter, 0.3 m, a hair proud of

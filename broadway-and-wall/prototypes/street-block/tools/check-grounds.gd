@@ -42,11 +42,11 @@ func _initialize() -> void:
 		assert(s._fits(Streets._rect(p[0],p[1],p[2],p[3]),lot,feet))
 	w.dyn.x.cls="office"
 	w.set_finishes([{"bbl":"x","grade":"C","lobbyCondition":0.3,"facadeCondition":0.5}])
-	s.settle()
+	s._dress_some(0)
 	assert(is_equal_approx(s.yards.x.condition,0.4))
 	var basic: int = s.yards.x.parts.size()
 	w.set_finishes([{"bbl":"x","grade":"A","lobbyCondition":1.0,"facadeCondition":1.0}])
-	s.settle()
+	s._dress_some(0)
 	assert(s.yards.x.condition==1 and s.yards.x.parts.size()>basic)
 	w.dyn.x.cls="retail"
 	w.dyn.x.stalls=12

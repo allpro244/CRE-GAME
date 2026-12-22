@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://bgbkchblscewm"
-path="res://.godot/imported/car_truck.glb-9c75a4896fe4dbd35f18ba929ca550d3.scn"
+path="res://.godot/imported/car_truck.glb-2ffdf3fa7f78acbeedb1eec90737e7d1.scn"
 
 [deps]
 
-source_file="res://life/life/car_truck.glb"
-dest_files=["res://.godot/imported/car_truck.glb-9c75a4896fe4dbd35f18ba929ca550d3.scn"]
+source_file="res://life/car_truck.glb"
+dest_files=["res://.godot/imported/car_truck.glb-2ffdf3fa7f78acbeedb1eec90737e7d1.scn"]
 
 [params]
 

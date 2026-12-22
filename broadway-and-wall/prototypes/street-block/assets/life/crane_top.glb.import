@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://cgy4x2eenc62w"
-path="res://.godot/imported/crane_top.glb-9ddeb9525471c3a1babb9256965118bb.scn"
+path="res://.godot/imported/crane_top.glb-a2fbd728381afc840d19986b6834db71.scn"
 
 [deps]
 
-source_file="res://life/life/crane_top.glb"
-dest_files=["res://.godot/imported/crane_top.glb-9ddeb9525471c3a1babb9256965118bb.scn"]
+source_file="res://life/crane_top.glb"
+dest_files=["res://.godot/imported/crane_top.glb-a2fbd728381afc840d19986b6834db71.scn"]
 
 [params]
 

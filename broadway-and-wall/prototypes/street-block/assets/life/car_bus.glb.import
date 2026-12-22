@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://cxs8bhc3gear4"
-path="res://.godot/imported/car_bus.glb-e181af12b32f9e048e7db5e9c9647510.scn"
+path="res://.godot/imported/car_bus.glb-7de6f6a6fc8b3518647962467ad77c79.scn"
 
 [deps]
 
-source_file="res://life/life/car_bus.glb"
-dest_files=["res://.godot/imported/car_bus.glb-e181af12b32f9e048e7db5e9c9647510.scn"]
+source_file="res://life/car_bus.glb"
+dest_files=["res://.godot/imported/car_bus.glb-7de6f6a6fc8b3518647962467ad77c79.scn"]
 
 [params]
 

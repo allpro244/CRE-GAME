@@ -10,12 +10,12 @@
 // Also records the policy-rate path. A monthly EMA made the next print
 // readable from the last; eight FOMC meetings should not produce a one-way
 // monthly march.
-import { fixtureEngine } from "./fixture-engine.mjs";
+import { harnessEngine } from "./rs-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await fixtureEngine();
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const USES = ["office", "multifamily", "retail", "industrial"];

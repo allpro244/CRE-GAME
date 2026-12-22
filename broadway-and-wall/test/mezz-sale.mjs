@@ -17,11 +17,26 @@ const check = (ok, msg) => {
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 let g = E.firstListings(E.newGame(12007, parcels, 25_000_000), parcels, bbls);
-const listing = g.listings[0];
-const bought = E.buyListing(g, parcels, listing.bbl, "cash");
-check(!bought.err, `buy — ${bought.err ?? "ok"}`);
+// The first building the money buys that a living firm would take at 5% over
+// its value: the buyer of the sale below.
+const priceOf = (value) => Math.round(Math.round(value) * 1.05);
+const buyerOf = (s, bbl, price) => E.reading(s, () => {
+  const rec = E.resolveRec(parcels, s, bbl);
+  return E.livingRivals(s).find((r) => !r.stressMs && E.rivalCanClose(s, parcels, { ...r, cash: r.cash + 1e8 }, rec, price));
+});
+const deed = (s, wanted = () => true) => {
+  for (const l of s.listings) {
+    const rec = E.resolveRec(parcels, s, l.bbl);
+    if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+    const r = E.buyListing(s, parcels, l.bbl, "cash");
+    if (!r.err && wanted(r.s, l.bbl)) return { s: r.s, bbl: l.bbl };
+  }
+  return null;
+};
+const bought = deed(g, (s, b) => buyerOf(s, b, priceOf(E.ownedHoldingValue(s, parcels, s.holdings[b]))));
+check(!!bought, `buy a building a firm would take (${bought?.bbl ?? "none"})`);
 g = bought.s;
-const bbl = listing.bbl;
+const bbl = bought.bbl;
 const h = g.holdings[bbl];
 const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
 const senior = Math.round((asIs * 0.5) / 25_000) * 25_000;
@@ -40,7 +55,7 @@ const stack = E.stackPayoff(g.holdings[bbl], g.month, g.econ);
 check(stack.balance === senior + mezzBal, `stack = senior+mezz (${stack.balance})`);
 check(stack.mezzBal === mezzBal, `stack.mezzBal`);
 
-const price = Math.round(asIs * 1.05);
+const price = priceOf(asIs);
 const px = E.saleProceedsToSeller(g, parcels, g.holdings[bbl], price);
 check(px.loanPayoff === senior + mezzBal, `sale payoff includes mezz (${px.loanPayoff} vs ${senior + mezzBal})`);
 
@@ -52,11 +67,9 @@ check(px.toSeller === seniorOnlyToSeller - mezzBal - stack.mezzPenalty
 check(px.toSeller < seniorOnlyToSeller - mezzBal + 1, `mezz reduced seller proceeds`);
 
 // Close a sale and confirm the deed clears. The buyer is a living firm that
-// can fund the close: since 0dc04e5c (#511, 2026-10-28, "Only real players")
-// acceptSaleOffer refuses an anonymous "Test Buyer" with no firm behind it —
-// the same repair test/loc-auto-paydown.mjs made.
-const saleRec = E.resolveRec(parcels, g, bbl);
-const firm = E.livingRivals(g).find((r) => !r.stressMs && E.rivalCanClose(g, parcels, { ...r, cash: r.cash + 1e8 }, saleRec, price));
+// can fund the close: acceptSaleOffer refuses an anonymous "Test Buyer" with
+// no firm behind it.
+const firm = buyerOf(g, bbl, price);
 check(!!firm, `a street firm that can close (${firm?.name ?? "none"})`);
 if (firm) firm.cash += 1e8;
 g.holdings[bbl].sale = {
@@ -76,8 +89,8 @@ check(!g.holdings[bbl], "deed gone after sale");
 
 // Ground lease blocked while mezz/loan present
 let g2 = E.firstListings(E.newGame(12008, parcels, 25_000_000), parcels, bbls);
-const L2 = g2.listings[0];
-g2 = E.buyListing(g2, parcels, L2.bbl, "cash").s;
+const L2 = deed(g2);
+g2 = L2.s;
 g2.holdings[L2.bbl].loan = {
   product: "harbor", principal: 500_000, balance: 500_000, ratePct: 6,
   spread: 2, ioUntilM: g2.month + 12, amortYears: 30, maturityM: g2.month + 36,

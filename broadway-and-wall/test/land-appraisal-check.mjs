@@ -46,14 +46,16 @@ const urbanVacant = (s) => bbls.map((b) => E.resolveRec(parcels, s, b))
   s.comps = [];
   // the district with the widest spread of income approach per buildable foot among its vacant lots
   const byD = new Map();
-  for (const rec of urbanVacant(s)) {
-    const inc = E.landRead(rec, s.econ).income;
-    const env = E.farMaxFor(rec) * E.envelopeRealisation(rec);
-    if (!(inc > 0) || !(env > 0)) continue;
-    const d = rec.district ?? "—";
-    if (!byD.has(d)) byD.set(d, []);
-    byD.get(d).push({ rec, inc, perEnv: inc / env });
-  }
+  E.reading(s, () => {
+    for (const rec of urbanVacant(s)) {
+      const inc = E.landRead(rec, s.econ).income;
+      const env = E.farMaxFor(rec) * E.envelopeRealisation(s, rec);
+      if (!(inc > 0) || !(env > 0)) continue;
+      const d = rec.district ?? "—";
+      if (!byD.has(d)) byD.set(d, []);
+      byD.get(d).push({ rec, inc, perEnv: inc / env });
+    }
+  });
   let best = null;
   for (const xs of byD.values()) {
     if (xs.length < 2) continue;
@@ -65,7 +67,7 @@ const urbanVacant = (s) => bbls.map((b) => E.resolveRec(parcels, s, b))
   if (best) {
     const R = 1.1;
     for (let i = 0; i < 3; i++) E.recordComp(s, parcels, best.hi.rec, R * best.hi.inc * best.hi.rec.lotArea, "test buyer", "test seller");
-    E.tickLandComps(s, parcels);
+    E.tickLandComps(s);
     const lo = E.landRead(best.lo.rec, s.econ);
     const ratio = lo.sales / lo.income;
     console.log(`     poor lot: income approach $${lo.income.toFixed(2)}/sf, sales read $${(lo.sales ?? 0).toFixed(2)}/sf (${ratio.toFixed(2)}x); price $${lo.psf.toFixed(2)}/sf`);
@@ -77,16 +79,20 @@ const urbanVacant = (s) => bbls.map((b) => E.resolveRec(parcels, s, b))
 
 // ---- 2. the lot's year: one statement
 {
-  const lots = urbanVacant(g);
+  const lots = urbanVacant(g).slice(0, 200);
   let same = 0, park = 0;
-  for (const rec of lots.slice(0, 200)) {
-    const st = E.lotStatementYr(rec, g.econ);
-    const h = { bbl: rec.bbl, tenants: [], costBasis: 1 };
-    if (Math.abs(E.holdingNOIYr(rec, g.econ, h, g.month) - st.noi) < 1e-6) same++;
-    if (st.park > 0) park++;
-  }
-  ok(same === Math.min(200, lots.length), `holdingNOIYr books a lot's car park less its carry, line for line (${same} lots)`);
-  console.log(`     ${park} of ${Math.min(200, lots.length)} lots earn car park takings`);
+  // the same town with those lots on the player's book
+  const own = structuredClone(g);
+  for (const { bbl } of lots) own.holdings[bbl] = { bbl, boughtM: g.month, costBasis: 1, loan: null, condition: "standard", tenants: [], cfHistory: [], programsDone: {} };
+  E.reading(own, () => {
+    for (const rec of lots) {
+      const st = E.lotStatementYr(rec, own.econ);
+      if (Math.abs(E.holdingNOIYr(rec, own.econ, own.holdings[rec.bbl], own.month) - st.noi) < 1e-6) same++;
+      if (st.park > 0) park++;
+    }
+  });
+  ok(lots.length > 0 && same === lots.length, `holdingNOIYr books a lot's car park less its carry, line for line (${same} lots)`);
+  console.log(`     ${park} of ${lots.length} lots earn car park takings`);
   const file = readFileSync(join(HERE, "..", "src", "ui", "panels", "file", "PropertyFile.tsx"), "utf8");
   ok(!/earns nothing until/.test(file) && /lotStatementYr/.test(file), "the property file shows the lot's statement, not \"earns nothing\"");
 }

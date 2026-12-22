@@ -146,12 +146,15 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let fundable = u.financeable || match firm { Some(fi) => super::streetread::builds_without_bank(s, &s.rivals[fi]), None => own_money };
         let mut b_ = f64::NEG_INFINITY;
         if fundable {
-            let sp = super::devfeas::start_plan(&u.plan);
-            let h = match firm {
-                Some(fi) => super::streetread::firm_hurdle(s, fi, &sp, &use_, true, None),
-                None => { let town = super::maturities::Town::new(s, p); super::streetread::street_read(s, &town, &sp, &use_, u.financeable, true, None).0 }
-            };
-            if h.is_finite() { b_ = u.plan.land_basis + u.plan.basis_total * (h - 1.0); }
+            match firm {
+                Some(fi) => { let k = super::streetread::equity_stretch(s); b_ = super::streetread::site_worth(s, &s.rivals[fi], &u.plan, &use_, &mk, k); }
+                None => {
+                    let sp = super::devfeas::start_plan(&u.plan);
+                    let town = super::maturities::Town::new(s, p);
+                    let h = super::streetread::street_read(s, &town, &sp, &use_, u.financeable, true, None).0;
+                    if h.is_finite() { b_ = u.plan.land_basis + u.plan.basis_total * (h - 1.0); }
+                }
+            }
         }
         let w = if standing {
             let lp = super::value::LandPx::new(&s.econ, Some(&mk));

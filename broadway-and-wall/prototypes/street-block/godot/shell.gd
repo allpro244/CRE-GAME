@@ -790,8 +790,18 @@ func _build_owned(bbls: Array) -> void:
 	for b in bbls:
 		var vols := []
 		if building.get(str(b), true):
-			for j in by_bbl.get(str(b), []):
-				vols.append([B[j]["ring"], float(B[j]["b"]["height"])])
+			var m: Dictionary = world.mason.stands(str(b)) if world else {}
+			for t in m.get("trays", []):
+				# a designed building: a rail round each free roof, and no lid over what stands on it
+				var r := PackedVector2Array()
+				for c in [Vector2(t[0], t[1]), Vector2(t[2], t[1]), Vector2(t[2], t[3]), Vector2(t[0], t[3])]:
+					var q: Vector2 = world.mason.spot(m, c)
+					r.append(Vector2(q.x, -q.y))
+				vols.append([r, float(t[4]) + float(m.z), false])
+			if m.is_empty():
+				for j in by_bbl.get(str(b), []):
+					var top := float(B[j]["b"]["height"])
+					vols.append([B[j]["ring"], top, not (world and world.mason.has_top(str(b), top))])
 		var st: Dictionary = owned_status.get(str(b), {})
 		entries.append({"bbl": str(b), "vols": vols, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
 	marks.set_owned(entries)
@@ -1002,6 +1012,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	rising.before_cells = func(): rising.set_shop_vacancy(vacancy_items)
 	await rising.build(payload)
 	world = rising
+	world.cells_stand.connect(_blocks_stand)
 	prop_mm = world.props
 	if not dyn_items.is_empty():
 		world.set_dyn(dyn_items)
@@ -1172,6 +1183,9 @@ func _rebuild_pick() -> void:
 				if not by_bbl.has(bbl):
 					by_bbl[bbl] = []
 				by_bbl[bbl].append(i)
+		if world:
+			for bbl in world.mason.of:
+				if by_bbl.has(bbl): _put_volumes(bbl, [_designed(bbl, world.mason.of[bbl])])
 	var parents := {}
 	var boundaries := {}
 	var changed := {}
@@ -1209,7 +1223,39 @@ func _rebuild_pick() -> void:
 			hi.x = max(hi.x, v.x); hi.z = max(hi.z, v.y)
 		_put_volumes(bbl, [{"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
 			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}}])
+		var m: Dictionary = world.mason.stands(bbl) if world and not it.get("cons", false) else {}
+		if not m.is_empty(): _put_volumes(bbl, [_designed(bbl, m)])      # (until the blocks stand again it is the one there was)
 	marks.set_assemblies(parents, boundaries)
+
+
+# A designed building (mason.gd) as clicks, marks, the lens and walkers know it: its plan, up to its highest point.
+func _designed(bbl: String, m: Dictionary) -> Dictionary:
+	var was: Dictionary = B[by_bbl[bbl][0]]["b"]
+	var r := PackedVector2Array()
+	for q in m.quad: r.append(Vector2(q.x, -q.y))
+	var box := Rect2(r[0], Vector2.ZERO)
+	for q in r: box = box.expand(q)
+	return {"ring": r, "y0": 0.0, "y1": float(m.h), "m": m, "p": parcel_of.get(bbl, {}),
+		"aabb": AABB(Vector3(box.position.x, 0.0, box.position.y), Vector3(box.size.x, float(m.h), box.size.y)),
+		"b": {"bbl": bbl, "cls": was.cls, "floors": was.floors, "year": was.year, "height": float(m.h)}}
+
+
+# The rebuilt blocks stand: a changed lot is clicked and marked as the building it now has.
+var _tops := 0
+func _blocks_stand() -> void:
+	var tops: int = world.mason.tops_now()
+	var fresh: bool = tops != _tops            # (no gold lid over a rooftop that has just come)
+	_tops = tops
+	for bbl in world.mason.mine:
+		var m: Dictionary = world.mason.stands(bbl)
+		if m.is_empty() or by_bbl.get(bbl, []).is_empty() or bool(world.dyn.get(bbl, {}).get("cons", false)): continue
+		if B[by_bbl[bbl][0]].get("m") == m: continue
+		_put_volumes(bbl, [_designed(bbl, m)])
+		if life: life.signs.again(bbl)
+		fresh = true
+	if fresh:
+		_build_owned(owned_list)
+		_build_marks()
 
 
 # --shot=out.png [--msgs=page_messages.jsonl] [--hover=bbl] [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
@@ -1293,6 +1339,7 @@ func _one_shot(out: String) -> void:
 	if life: life.signs.work(0)
 	if world:
 		world.rebuild_due_cells(false)
+		world.mason.settle(cam)
 		if world.streets: world.streets.settle()
 	for i in frames:
 		await get_tree().process_frame
@@ -1438,11 +1485,11 @@ func _build_marks() -> void:
 		for e in marks_msg.get("sale", []):
 			var at := _anchor(str(e[0]))
 			if at != Vector3.INF:
-				pin_list.append([at + Vector3(0, 1.5, 0), SALE_COL.get(str(e[1]), SALE_COL["built"]), "sale"])
+				pin_list.append([at + Vector3(0, 4.5 if world and world.mason.topped(str(e[0])) else 1.5, 0), SALE_COL.get(str(e[1]), SALE_COL["built"]), "sale"])
 		for e in marks_msg.get("firm", []):
 			var at := _anchor(str(e[0]))
 			if at != Vector3.INF:
-				pin_list.append([at + Vector3(0, 1.8, 0), Color("#f07a12"), str(e[1])])
+				pin_list.append([at + Vector3(0, 4.5 if world and world.mason.topped(str(e[0])) else 1.8, 0), Color("#f07a12"), str(e[1])])
 	pin_zoom = -99.0
 	_size_pins()
 	# the filter: kept lots stay, the rest go dim; one firm lit orange, your book gold

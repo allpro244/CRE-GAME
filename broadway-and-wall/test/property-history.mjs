@@ -8,8 +8,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
-const { parcels } = loadCity(0, E.normalizeParcels);
-let g = E.newGame(90817, parcels, 100_000_000);
+const { parcels, bbls } = loadCity(0, E.normalizeParcels);
+let g = E.firstListings(E.newGame(90817, parcels, 100_000_000), parcels, bbls);
 const seller = g.rivals.find((r) => r.bbls.length);
 if (!seller) throw new Error("Need a rival-owned deed.");
 const bbl = seller.bbls[0];
@@ -41,11 +41,14 @@ check(line.some((e) => e.kind === "build-start") && line.some((e) => e.kind === 
 check(line[0].kind === "major-lease", "timeline is newest first");
 check(E.describePropertyEvent(line[0]).detail.includes("30,000"), "structured events render into readable history");
 
-for (let i = 0; i < 30; i++) {
-  g.month++;
-  E.recordPropertyEvent(g, bbl, { kind: "planning", outcome: `Decision ${i}` });
+// the engine writes the log in two places: the firms' months and the signings
+for (const signing of [false, true]) {
+  for (let i = 0; i < 30; i++) {
+    g.month++;
+    E.recordPropertyEvent(g, bbl, { kind: "planning", outcome: `Decision ${i}` }, signing);
+  }
+  check(g.propertyLog[bbl].length === E.PROPERTY_HISTORY_CAP, `per-property cap bounds save growth (${signing ? "signings" : "firms"})`);
 }
-check(g.propertyLog[bbl].length === E.PROPERTY_HISTORY_CAP, "per-property cap bounds save growth");
 
 console.log("");
 process.exit(bad ? 1 : 0);

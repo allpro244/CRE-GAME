@@ -71,13 +71,32 @@ pub fn equity_stretch(s: &mut GameState) -> f64 {
 /// rivals.ts firmHurdle: the scheme's yield on cost over what this firm needs of it (1 clears).
 pub fn firm_hurdle(s: &mut GameState, i: usize, plan: &StartPlan, use_: &str, with_outlook: bool, stretch_in: Option<f64>) -> f64 {
     let stretch = if builds_without_bank(s, &s.rivals[i]) { 1.0 } else { match stretch_in { Some(x) => x, None => equity_stretch(s) } };
-    let r = &s.rivals[i];
+    hurdle_at(s, &s.rivals[i], plan, use_, with_outlook, stretch)
+}
+/// firm_hurdle with the month's equity stretch already struck: it reads the state only.
+fn hurdle_at(s: &GameState, r: &Rival, plan: &StartPlan, use_: &str, with_outlook: bool, stretch: f64) -> f64 {
     let m = mind::mind_of(s, r);
     let up = plan.upkeep.unwrap_or(Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 });
     let ra = firmplans::asset_rate(s, r, &m);
     let margin = firmplans::margin_at(s, r, &m, ra, use_, plan.months / 12.0, plan.exit_cap / 100.0, plan.tax_load_pct / 100.0, &up);
     let h = hurdle(plan, margin, stretch);
     h * if with_outlook { outlook_mult(s, r, use_, plan.months) } else { 1.0 }
+}
+/// WHAT A SITE IS WORTH TO THIS FIRM, $: one sum, read when it signs and again when it starts. Signing used the market
+/// scheme's sum (firmplans.rs scheme_at: the ground's cost, the firm's own crews, the kernel's income) and the start
+/// another (this plan, with the site's own cost and no crews), so four contracts in ten failed the start's on the day
+/// they were signed. Both are now the plan's own lines: its stabilised value to this firm (the hurdle times what the
+/// scheme ties up), less what it costs this firm to build and the rent given up while it lets, carried to today.
+/// At a hurdle of 1 with no crews of its own it is exactly the land basis.
+pub fn site_worth(s: &GameState, r: &Rival, plan: &super::devplan::Plan, use_: &str, mk: &crate::land::market::Market, stretch: f64) -> f64 {
+    let stretch = if builds_without_bank(s, r) { 1.0 } else { stretch };
+    let h = hurdle_at(s, r, &super::devfeas::start_plan(plan), use_, true, stretch);
+    if !h.is_finite() { return f64::NEG_INFINITY; }
+    let non_land = plan.basis_total - plan.land_basis - plan.land_carry;
+    let hard_share = 1.0 / ((1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY));
+    let own_non_land = non_land * (1.0 - hard_share * (1.0 - mind::mind_of(s, r).edge.buildCost.0));
+    let value = h * (plan.basis_total + plan.lease_up_forgone);
+    (value - own_non_land - plan.lease_up_forgone) / (1.0 + crate::land::value::land_carry_factor(plan.months, mk))
 }
 /// rivals.ts canCarryAnother: free cash (less what its jobs and contracts still need) and its callable money.
 fn can_carry_another(s: &GameState, town: &Town, r: &Rival) -> bool {

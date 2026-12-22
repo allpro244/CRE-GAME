@@ -55,20 +55,14 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let far=groundlease::far_max_for(&bare);
             json!([sf,floors,far,bare.lotArea.0*far])
         }),
-        "land.payoff"=>json!(facility::stack_payoff(&get!(Holding,a[0]),num(a,1),&get!(Econ,a[2]))),
         "land.propertyCf"=>lots::with_parcels(|p|json!(summary::portfolio_property_monthly_cf(s,p,&mut lots::TownSnap::new(s,p)))),
         "reo.reservation"=>json!(engine_rs::actions::portfolio::book_reservation(&get!(PortfolioListing,a[0]))),
 
         // ---- the desks
         "bank.pricing"=>json!(pricing::desk_pricing(s,&get!(Lender,a[0]))),
-        "bank.liveSpread"=>json!(pricing::live_spread(&get!(DeskPx,a[0]),key,a[1].as_f64())),
         "bank.economicCost"=>json!(pricing::economic_cost(&get!(DeskPx,a[0]),key,a[1].as_f64())),
         "bank.loanEl"=>json!([quote::loan_el(s,&sheet(&json!(key)),num(a,0),klass(1),num(a,2))]),
         "bank.minDscr"=>json!(sheet(&json!(key)).min_dscr),
-        "bank.streetQuote"=>{
-            let (principal,rate,binding)=quote::street_quote_why(s,&sheet(&json!(key)),num(a,0),num(a,1),klass(2),None,klass(3));
-            json!({"principal":principal,"ratePct":rate,"binding":binding})
-        }
         "bank.deskQuotes"=>json!(quote::desk_quotes(s,num(a,0),num(a,1),klass(2),None,klass(3)).iter()
             .map(|q|json!({"lender":q.lender,"product":q.product,"ratePct":q.rate_pct,"termM":q.term_m,"principal":q.principal})).collect::<Vec<_>>()),
         "bank.matchedRate"=>json!(quote::matched_rate(s,&contest(&a[0]),&contests(&a[1]),num(a,2),num(a,3),klass(4))),

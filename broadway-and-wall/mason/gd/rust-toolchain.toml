@@ -1,0 +1,6 @@
+# The toolchain engine-rs pins (engine-rs/rust-toolchain.toml), so the release builds both libraries with one compiler.
+# The host's target is there by itself; Windows needs the mingw one.
+[toolchain]
+channel = "1.97.0"
+targets = ["x86_64-pc-windows-gnu"]
+profile = "minimal"

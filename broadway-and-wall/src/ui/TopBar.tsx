@@ -18,7 +18,7 @@ import DeltaChip from "@/ui/vitals/DeltaChip";
 import Waterfall, { usablePrev } from "@/ui/vitals/Waterfall";
 import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
 import { useNativeReads } from "@/state/nativeReads";
-import { nativeReadsVersion } from "@/iface/runtime";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 
 /** What to call each room in the Back button. Built from the nav itself so a
  *  renamed desk cannot drift out of sync with the label on the way back. */
@@ -178,7 +178,8 @@ export default function TopBar() {
     // the firm must pay (G&A plus every mortgage and mezz payment): the tile
     // is red only when what is left would not cover that month.
     const linePrevOk = usablePrev(deferredGame, deferredPrev);
-    const linePrev = parcels && linePrevOk ? locLimit(linePrevOk, parcels) : null;
+    const lineWas = parcels && linePrevOk ? withReadStatus(() => locLimit(linePrevOk, parcels)) : null;
+    const linePrev = lineWas && !lineWas.pending && !lineWas.placeholder ? lineWas.value : null;
     const lineWhy = parcels && (line > 0 || (deferredGame.loc?.balance ?? 0) > 0) ? lineBasis(deferredGame, parcels).long : "";
     let monthOut = parcels ? firmOverheadMonthly(deferredGame, parcels) : 0;
     for (const h of Object.values(deferredGame.holdings)) monthOut += (h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0);
@@ -486,7 +487,7 @@ export default function TopBar() {
                 <div
                   className="nw-pop"
                   role="dialog"
-                  aria-label="Net worth, attributed"
+                  aria-label="What changed net worth"
                   style={{ left: nwPopLeft }}
                 >
                   <button type="button" className="nw-pop-close" aria-label="Close" onClick={() => setNwOpen(false)}>

@@ -339,6 +339,8 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if let Some(top) = room.first().copied().filter(|t| t.bid > face) {
             let price = round(min(top.bid, max(face + 1000.0, room.get(1).map_or(0.0, |b| b.bid))));
             let t = top.r;
+            // the condition it is sold in, read before the old owner's record of it goes
+            let q0 = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { None } else { Some(super::buying::conveyed_cond_idx(s, &rec)) };
             let mut fr = s.rivals[from].clone();
             fr.bbls.retain(|b| b != &rn.bbl);
             super::firmops::note_lost(s, &mut fr, &rn.bbl);
@@ -359,7 +361,7 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             s.rivals[from].cash = JsNum(s.rivals[from].cash.0 + surplus);   // the surplus is the old owner's
             s.lastTradeM.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
             let (tn, fname, toname) = (s.rivals[t].name.clone(), s.rivals[from].name.clone(), s.rivals[to].name.clone());
-            super::comps::record_comp(s, &rec, price, &tn, &fname, true, Some("worn"), None, false, None);
+            super::comps::record_comp(s, &rec, price, &tn, &fname, true, q0.map(super::holding::cond_grade), q0, false, None);
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, bbl: None, why: None, lease: None,
                 text: format!("{} took {} on the steps at {}, over the {} {} was owed on the loan it bought. {} is repaid; {} goes to {}.",
                     tn, rec.address, money(price), money(face), toname, toname, money(surplus), fname) });

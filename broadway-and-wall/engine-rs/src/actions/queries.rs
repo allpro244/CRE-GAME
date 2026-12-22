@@ -231,11 +231,13 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // ---- batch 3 (month/screens.rs and the existing ports)
         // value.ts (rec, s, bbl, price)
         "inPlace" => { let px = num(args, 1); or_null(with_rec(s, &b, |rec, _| screens::in_place(s, rec, &b, px))) }
-        "demandNow" => or_null(with_rec(s, &b, |rec, _| n(lots::live_demand(s, rec.demandScore.0, &rec.block)))),
+        // the record already carries its block's drift (lots::resolve_rec): adding it again counted the drift twice
+        "demandNow" => or_null(with_rec(s, &b, |rec, _| n(rec.demandScore.0))),
         "ownedHoldingNoiYr" | "ownedContractNoiYr" => {
             let Some(h) = s.holdings.get(&b) else { return Some(ans(Value::Null)) };
             ans(n(with_rec(s, &b, |rec, _| {
-                if name == "ownedContractNoiYr" && h.groundLeased != Some(true) { holding::contract_noi_yr(rec, &s.econ, &holding::HoldView::of(h), s.month.0) }
+                // a lot reads as it does everywhere else (a job on it has shut the car park)
+                if name == "ownedContractNoiYr" && h.groundLeased != Some(true) && rec.class != AssetClass::Land { holding::contract_noi_yr(rec, &s.econ, &holding::HoldView::of(h), s.month.0) }
                 else { crate::month::credit::owned_holding_noi_yr_from_rec(s, rec, h) }
             }).unwrap_or(0.0)))
         }

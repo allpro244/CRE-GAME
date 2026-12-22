@@ -163,8 +163,9 @@ fn apply_cure_payment(s: &mut GameState, bbl: &str, paid: f64, addr: &str) {
     }
     drop_file(s, bbl);
     bump_lender_rel(s, &w.lender, 4.0);
-    news(s, NewsItemKind::Deal, format!("Cured the default at {addr} — {} to {}. {}", money(paid), w.lender,
-        if mezz_retired { "Mezz retired; the senior loan is untouched." } else { "Loan current." }));
+    news(s, NewsItemKind::Deal, if mezz_retired { format!("Mezzanine loan on {addr} repaid in full: {} to {}. Your first loan is unchanged.", money(paid), w.lender) }
+        else if w.cause == WorkoutCause::Balloon { format!("Loan repaid in full: {} to {}. {addr} has no debt.", money(paid), w.lender) }
+        else { format!("Default cleared at {addr}: {} to {}. The loan is up to date.", money(paid), w.lender) });
 }
 
 /// workout.ts autoCureIfFunded: true if the file closed
@@ -415,7 +416,7 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     let paydown = round(bal * mood.paydown_pct);
     let due = fee + paydown;
     if cr::fundable_now(s, dv, p, snap, true) < due {
-        return Err(format!("{} will extend — for a {}% fee and a {}% paydown, {} total. Not enough cash.", w.lender,
+        return Err(format!("{} will extend for a {}% fee and {}% of the loan repaid, {} in total. You do not have enough cash.", w.lender,
             crate::fmt::to_fixed(mood.fee_pct * 100.0, 0), crate::fmt::to_fixed(mood.paydown_pct * 100.0, 0), money(due)));
     }
     let paid_x = cr::fund_cash_need(s, dv, p, snap, due, true);
@@ -439,6 +440,8 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     nw.stage = WorkoutStage::Forbearance;
     nw.decideM = JsNum(mat);
     nw.servicing = Some(false);
+    // the price to clear it, on the smaller loan (the button prints it, and the cure takes it)
+    refresh_cure_amount(s, dv, p, snap, bbl);
     news(s, NewsItemKind::Info, format!("{} extended {}at {} to {}: {} of fees, {} paid down, rate to {}%, cash flow swept.", w.lender,
         if junior { "the mezz " } else { "" }, rec.address, month_label(mat), money(fee), money(paydown), crate::fmt::to_fixed(rate, 2)));
     Ok("Extended.".into())

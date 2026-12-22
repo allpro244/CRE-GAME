@@ -113,7 +113,7 @@ pub fn lease_up_room(h: Option<&Holding>) -> f64 {
 }
 /// The balance is as of the end of `month`. The first cheque is due one
 /// month after closing. IO months do not consume the quoted amortisation.
-pub(super) fn payment_window(month: f64, origin: f64, io_until: f64, years: f64) -> (bool, f64) {
+pub(crate) fn payment_window(month: f64, origin: f64, io_until: f64, years: f64) -> (bool, f64) {
     let paid = max(0.0, month - max(origin, io_until));
     (month < io_until, max(1.0, years - paid / 12.0))
 }

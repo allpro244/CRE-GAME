@@ -104,19 +104,21 @@ fn unit_count(rec: &ParcelRecord) -> f64 {
 /// leasing.ts loiOutcome(rec, h, loi, month): the letter's contract rent, and the building's occupancy and WALT
 /// with it signed (a renewal moves its tenant's end, an expansion ends with its tenant's lease).
 fn loi_outcome(rec: &ParcelRecord, h: &Holding, l: &LOI, month: f64) -> Value {
+    let mut h2 = h.clone();
+    let own = l.tenantIdx.and_then(|i| if i.0 >= 0.0 && i.0.fract() == 0.0 { Some(i.0 as usize) } else { None }).filter(|&i| i < h2.tenants.len());
+    // the lease runs its term after its free months, as signing writes it; an expansion ends with the lease it joins
+    let end = match own { Some(i) if l.kind == LOIKind::Expansion => h2.tenants[i].endM.0, _ => month + l.termM.0 + crate::jsnum::max(0.0, l.freeM.0) };
     let bump = leasedesk::bump_of(l.bumpPct) / 100.0;
     let mut contract = 0.0;
     let mut m = crate::jsnum::max(0.0, l.freeM.0);
-    while m < l.termM.0 { contract += (l.rentPsf.0 * crate::fmath::pow(1.0 + bump, (m / 12.0).floor()) / 12.0) * l.sf.0; m += 1.0; }
-    let mut h2 = h.clone();
-    let own = l.tenantIdx.and_then(|i| if i.0 >= 0.0 && i.0.fract() == 0.0 { Some(i.0 as usize) } else { None }).filter(|&i| i < h2.tenants.len());
-    if l.kind == LOIKind::Renewal && own.is_some() { h2.tenants[own.unwrap()].endM = crate::state::JsNum(month + l.termM.0); }
+    while month + m < end { contract += (l.rentPsf.0 * crate::fmath::pow(1.0 + bump, (m / 12.0).floor()) / 12.0) * l.sf.0; m += 1.0; }
+    if l.kind == LOIKind::Renewal && own.is_some() { h2.tenants[own.unwrap()].endM = crate::state::JsNum(end); }
     else {
         let base = own.or(if h2.tenants.is_empty() { None } else { Some(0) }).map(|i| h2.tenants[i].clone());
         let mut t = base.clone().unwrap_or_else(|| serde_json::from_value(serde_json::json!({ "name": "", "sector": l.sector, "credit": l.credit, "sf": 0, "rentPsf": 0, "net": l.net, "startM": month, "endM": 0 })).expect("a tenant"));
         t.name = l.name.clone(); t.sf = l.sf; t.rentPsf = l.rentPsf;
         t.r#use = l.r#use.or(own.and_then(|i| h2.tenants[i].r#use));
-        t.endM = crate::state::JsNum(if l.kind == LOIKind::Expansion && own.is_some() { h2.tenants[own.unwrap()].endM.0 } else { month + l.termM.0 });
+        t.endM = crate::state::JsNum(end);
         h2.tenants.push(t);
     }
     serde_json::json!({ "contract": n(contract), "occAfter": n(screens::occupancy_read(rec, &h2).1), "waltAfter": n(crate::month::balloon::walt(&h2, month)) })
@@ -185,15 +187,18 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 "addM": n(q.add_m), "newEndM": n(q.new_end_m), "giveUp": n(q.give_up), "cost": n(q.cost) }))))
         }
         // (s, bbl): what emptying the building of its leases costs, lease by lease
-        "buyoutQuote" => or_null(s.holdings.get(&b).map(|h| {
+        "buyoutQuote" => or_null(with_held(s, &b, |rec, h| {
+            let (flats_sf, flats_cost) = super::leasing::flats_buyout(s, rec, h);
             let m = s.month.0;
             let rows: Vec<(String, f64, f64, f64)> = h.tenants.iter().map(|t| {
                 let left = crate::jsnum::max(0.0, t.endM.0 - m);
                 let annual = t.rentPsf.0 * t.sf.0;
                 (t.name.clone(), left, annual, crate::jsnum::round((annual / 12.0) * left * crate::month::tables::BUYOUT_PREMIUM))
             }).collect();
-            serde_json::json!({ "cost": n(rows.iter().fold(0.0, |a, r| a + r.3)), "tenants": h.tenants.len(), "sf": n(h.tenants.iter().fold(0.0, |a, t| a + t.sf.0)),
-                "deposits": n(h.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0))),
+            let cost = rows.iter().fold(0.0, |a, r| a + r.3);
+            let deposits = crate::month::deedexit::deposits_on(h);
+            serde_json::json!({ "cost": n(cost), "tenants": h.tenants.len(), "sf": n(h.tenants.iter().fold(0.0, |a, t| a + t.sf.0)),
+                "deposits": n(deposits), "flatsSf": n(flats_sf), "flatsCost": n(flats_cost), "total": n(cost + flats_cost + deposits),
                 "rows": rows.iter().map(|r| serde_json::json!({ "name": r.0, "monthsLeft": n(r.1), "annual": n(r.2), "cost": n(r.3) })).collect::<Vec<_>>() })
         })),
         // (s, l)

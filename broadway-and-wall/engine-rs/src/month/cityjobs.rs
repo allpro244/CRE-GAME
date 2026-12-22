@@ -345,7 +345,8 @@ pub fn fund_jobs(s: &mut GameState) {
                     continue;
                 }
                 orphan_city_job(s, ji);
-                news(s, format!("{name} has stopped work with the construction facility fully drawn. The remaining {} call was more than the sponsor could fund.", super::demand::money(cash_need)));
+                news(s, if round(cash_need) >= 1.0 { format!("{name} has stopped work. The construction loan is used up, and the builder could not pay the last {}.", super::demand::money(cash_need)) }
+                    else { format!("{name} has stopped work. The builder has run out of money to finish it.") });
                 continue;
             }
             let cash0 = s.rivals[ri].cash.0;

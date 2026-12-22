@@ -4,4 +4,4 @@ export type * from "@/shared/types/engine/holdSell";
 import type * as T from "@/shared/types/engine/holdSell";
 import { via } from "../runtime";
 
-export const holdVsSell: typeof T.holdVsSell = via("holdVsSell", {"ret":"read","args":["state","parcels","rec","holding","json"],"none":{"keep":0,"debt":0,"keepEquity":0,"price":0,"costs":0,"payoff":0,"tax":0,"exchange":false,"sellCash":0,"edge":0,"shared":false}});
+export const holdVsSell: typeof T.holdVsSell = via("holdVsSell", {"ret":"read","args":["state","parcels","rec","holding","json"],"none":{"keep":0,"debt":0,"owed":0,"keepEquity":0,"price":0,"costs":0,"payoff":0,"tax":0,"exchange":false,"sellCash":0,"edge":0,"shared":false}});

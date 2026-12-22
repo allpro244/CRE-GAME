@@ -1273,10 +1273,17 @@ export declare function respondLOI(s: GameState, parcels: ParcelTable, id: numbe
 };
 export { BUYOUT_PREMIUM };
 export declare function buyoutQuote(s: GameState, bbl: string): {
+    /** what ending the commercial leases costs */
     cost: number;
     tenants: number;
     sf: number;
+    /** the tenants' deposits, handed back */
     deposits: number;
+    /** the let apartments: their feet and what ending their leases costs */
+    flatsSf: number;
+    flatsCost: number;
+    /** everything the buyout takes from you: the leases, the apartments and the deposits */
+    total: number;
     rows: {
         name: string;
         monthsLeft: number;

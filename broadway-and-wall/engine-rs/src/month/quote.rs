@@ -479,9 +479,9 @@ fn quote_fresh(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Op
 /// One desk's quote on a building: the sheet, its coupon, its term and the most it writes.
 #[derive(Clone)]
 pub struct DeskQuote { pub lender: &'static str, pub rate_pct: f64, pub term_m: f64, pub product: &'static str, pub principal: f64 }
-const INCOME_SHEETS: [&str; 9] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage"];
+const INCOME_SHEETS: [&str; 12] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage", "harborFloat", "savingsFloat", "agencyArm"];
 const LAND_SHEETS: [&str; 2] = ["land", "tideLand"];
-/// rivalDebt.ts deskQuotes: every open sheet's quote on this building, cheapest first.
+/// rivalDebt.ts deskQuotes: every open sheet's quote on this building, cheapest first (each over its own benchmark, `spread_of`).
 pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> Vec<DeskQuote> {
     let mut out = Vec::new();
     let sheets: &[&str] = if noi_yr > 0.0 { &INCOME_SHEETS } else { &LAND_SHEETS };
@@ -497,7 +497,7 @@ pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, 
         if !(principal > 0.0) { continue; }
         out.push(DeskQuote { lender: p.lender, rate_pct, term_m: p.term_m, product: p.id, principal });
     }
-    super::firmops::js_sort_by(&mut out, |a, b| a.rate_pct - b.rate_pct);
+    super::firmops::js_sort_by(&mut out, |a, b| spread_of(s, a.product, a.rate_pct) - spread_of(s, b.product, b.rate_pct));
     out
 }
 
@@ -505,7 +505,9 @@ pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, 
 
 /// One desk's offer in a contest: its quote and, where asked, its room for this borrower.
 pub struct Contest { pub lender: &'static str, pub product: &'static str, pub rate_pct: f64, pub principal: f64, pub room: Option<f64> }
-fn spread_of(s: &GameState, product: &str, rate_pct: f64) -> f64 {
+/// A coupon over its own benchmark. Loans are compared on this: a floating coupon is not cheaper than a fixed one
+/// because the short rate is under the ten-year today (the swap that fixes it costs the difference).
+pub(super) fn spread_of(s: &GameState, product: &str, rate_pct: f64) -> f64 {
     rate_pct - if product_by_id(product).is_some_and(|p| p.floating) { short_index_of(&s.econ) } else { s.econ.indexRate.0 }
 }
 fn runner_up_spread(s: &GameState, won_lender: &str, quotes: &[Contest], amount: f64) -> f64 {
@@ -530,11 +532,12 @@ pub fn matched_rate(s: &GameState, won: &Contest, quotes: &[Contest], amount: f6
     fixed(max(0.05, won.rate_pct - mine + spr), 2)
 }
 /// noteShutOut: a national desk that would have won at its ask but had no room calls its parent for the capital.
-pub fn note_shut_out(s: &mut GameState, won_lender: &str, won_rate: f64, quotes: &[Contest], amount: f64) {
+pub fn note_shut_out(s: &mut GameState, won: &Contest, quotes: &[Contest], amount: f64) {
+    let won_spread = spread_of(s, won.product, won.rate_pct);
     for q in quotes {
         let Some(room) = q.room else { continue };
-        if q.lender == won_lender || room >= amount { continue; }
-        if q.principal < amount * 0.98 || !(q.rate_pct < won_rate) || T::get(T::LENDER_PARENT, q.lender).is_none() { continue; }
+        if q.lender == won.lender || room >= amount { continue; }
+        if q.principal < amount * 0.98 || !(spread_of(s, q.product, q.rate_pct) < won_spread) || T::get(T::LENDER_PARENT, q.lender).is_none() { continue; }
         let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|x| x.name == q.lender)) else { continue };
         if l.failedM.is_some() { continue; }
         l.parentCall = Some(crate::state::JsNum(l.parentCall.map_or(0.0, |v| v.0) + round(amount - max(0.0, room))));
@@ -552,7 +555,7 @@ pub fn note_competition(s: &mut GameState, won: &Contest, quotes: &[Contest], am
     let margin = mine - super::pricing::economic_cost(&desk_px_of(s, won.lender), cls, won_el(s, &p, amount, value, klass));
     let book = s.loanCompete.get_or_insert_with(|| JsMap::new());
     if book.get(cls).is_none() { book.set(cls, LoanCompete { n: JsNum(0.0), sole: JsNum(0.0), gapSum: JsNum(0.0), marginSum: JsNum(0.0) }); }
-    note_shut_out(s, won.lender, won.rate_pct, quotes, amount);
+    note_shut_out(s, won, quotes, amount);
     let c = s.loanCompete.as_mut().unwrap().get_mut(cls).unwrap();
     c.n = JsNum(c.n.0 + 1.0);
     c.marginSum = JsNum(fixed(c.marginSum.0 + margin, 4));

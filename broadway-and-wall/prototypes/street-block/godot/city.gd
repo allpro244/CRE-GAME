@@ -514,6 +514,10 @@ func apply_tier(t: int) -> void:
 	# resolution. Reset on every tier switch so FSR2 and supersampling retain
 	# their own filtering. Compatibility does not run temporal AA.
 	vp.texture_mipmap_bias = 0.5 if forward and vp.use_taa and is_equal_approx(scale_3d, 1.0) else 0.0
+	# FSR2 at native size builds each pixel up from many frames, each a little shifted. So Extreme and Ultra keep the
+	# fine detail they have when drawn at 1.5x and 2x: the shaders and textures filter as if every pixel were as small.
+	var density := float(GRAPHICS[graphics][1]) if selected and temporal and native_fsr else 1.0
+	_pixel_share(1.0/maxf(1.0,density))
 	vp.msaa_3d = Viewport.MSAA_2X if auto_msaa or compat_fxaa else Viewport.MSAA_DISABLED
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = scale_3d
@@ -551,6 +555,14 @@ func apply_tier(t: int) -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		RenderingServer.SHADOW_QUALITY_SOFT_LOW if scale_3d > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 	frame_ms.clear()
+
+
+# The shaders leave out what is smaller than a pixel. Where the picture resolves finer than the pixels it draws, they
+# measure with this share of one (project.godot shader_globals); textures step down their levels as much later.
+func _pixel_share(share: float) -> void:
+	RenderingServer.global_shader_parameter_set("pixel_share",share)
+	if share < 1.0:
+		get_viewport().texture_mipmap_bias = log(share)/log(2.0)
 
 
 # --- step 4 (light): the game's Graphics setting (Settings, six steps; store.ts

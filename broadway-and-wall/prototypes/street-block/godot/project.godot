@@ -41,3 +41,11 @@ limits/cluster_builder/max_clustered_elements=32
 rendering_device/staging_buffer/max_size_mb=32
 textures/default_filters/anisotropic_filtering_level=4
 occlusion_culling/use_occlusion_culling=true
+
+[shader_globals]
+
+; how much of a drawn pixel the picture resolves: 1, or less where frames are built up over time (city.gd _pixel_share)
+pixel_share={
+"type": "float",
+"value": 1.0
+}

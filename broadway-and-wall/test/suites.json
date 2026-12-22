@@ -179,6 +179,8 @@
     "node test/sale-offers-surface.mjs",
     "node test/settle-read.mjs",
     "node test/span-months.mjs",
+    "node test/months-ahead.mjs",
+    "node test/month-chain.mjs",
     "node test/suite-occ.mjs",
     "node test/talk-room.mjs",
     "node test/tape.mjs",

@@ -106,7 +106,8 @@ export const nativeEngine = {
     return new Promise((resolve, reject) => {
       const answered = lane || read || !WRITES.test(call) ? undefined : onWrite?.(call, a);
       waiting.set(id, (r) => { if ("out" in r) resolve(r.out); else reject(new Error(r.err)); answered?.(!("out" in r) || r.out.startsWith("error")); });
-      // lane 1: the second engine thread, which plays the month ahead (state/simClient.ts). The keys' order is read by
+      // lane 1: the second engine thread, which plays the months ahead (state/simClient.ts); lane 2: the third, which
+      // writes them out. The keys' order is read by
       // Godot: a message starting {"t":"eng","id": goes to the engine thread unparsed, and its lane is read from its
       // head, so "lane" comes before the call's strings (engine-gd lib.rs lane_of)
       if (batchReads && !lane && read && call === "iface_call" && b.length < 16384) {

@@ -524,7 +524,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const br = blockReport(game, parcels, rec.block);
   const drift = br?.drift ?? 0;
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
-  const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, { month: game.month, stockVintage: game.econ.tierCtx?.vintage })) : null;
+  const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, game)) : null;
   const hist = h.hist ?? [];
   // a lot's NOI is the one the ledger books every month (holdingNOIYr): the car park's takings less the tax and insurance;
   // a lot with ground broken on it takes nothing (value.ts siteAtWork)
@@ -1196,7 +1196,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
   }, [nativeReadsVersion(), parcels, district, game.month]);
   const br = blockReport(game, parcels, rec.block);
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
-  const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, { month: game.month, stockVintage: game.econ.tierCtx?.vintage })) : null;
+  const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, game)) : null;
   const legs = f.built ? usesOf(rec) : [];
   const card = scoreCard(rec, game.econ, undefined, h.condIdx);
   const tags: string[] = [];
@@ -1215,10 +1215,10 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
     <div className="pf-card">
       <div className="pf-h">{f.built ? "Building and place" : "The place"}<span className="pf-h-note">{districtLabel(rec)}{tags.length ? ` · ${tags.join(" · ")}` : ""}</span></div>
       <div className="pf-parts">
-        {b && <>
-          <Bar k="Bones" v={card.building?.bones ?? 0} of={100} />
-          <Bar k="Condition" v={card.building?.condition ?? 0} of={100} />
-          <Bar k="Newness" v={card.building?.newness ?? 0} of={100} />
+        {b && card.building && <>
+          <Bar k="Bones" v={card.building.bones} of={100} />
+          <Bar k="Condition" v={card.building.condition} of={100} />
+          <Bar k="Newness" v={card.building.newness} of={100} />
         </>}
         <Bar k={`Location (${START_YEAR})`} v={sp.location} of={100} />
         <Bar k="Demand now" v={demand} of={100} />

@@ -6,12 +6,11 @@
 // firm that covered every shortfall from the line still racked up twelve
 // "underwater" months, lost buildings, and could end the run while credit
 // remained. The line has to clear cash before the bailiff reads the balance.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;

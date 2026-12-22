@@ -184,15 +184,17 @@ check(singleTested > 0, `at least one marketed sale drew bids (${singleTested})`
       `seed ${seed}: all ${jobs.length} frames standing at the opening belong to a firm on the list (${named.length})`);
     check(named.every((j) => live.get(j.firmId).bbls.includes(j.bbl)), `seed ${seed}: each frame's site is on its builder's book`);
   }
-  // ...and nothing opens later in nobody's name.
+  // ...and nothing opens later in nobody's name. A stalled frame sold with its land has lost its sponsor
+  // (engine-rs month/orphans.rs release_frame); then the lot itself must be on a book.
   let g = E.firstListings(E.newGame(9001, parcels, 5_000_000), parcels, bbls);
-  let anon = 0, jobsSeen = 0, outsider = 0;
+  let anon = 0, jobsSeen = 0, stalled = 0, outsider = 0;
+  const onABook = (bbl) => !!g.holdings[bbl] || !!g.streetDeedHolder?.[bbl] || E.livingRivals(g).some((r) => r.bbls.includes(bbl));
   for (let m = 0; m < 36; m++) {
     g = E.advanceMonth(g, parcels, bbls, adjacency);
-    for (const j of g.cityJobs ?? []) { if (j.groundLease) continue; jobsSeen++; if (!j.firmId) anon++; }
+    for (const j of g.cityJobs ?? []) { if (j.groundLease) continue; jobsSeen++; if (j.firmId) continue; if (j.orphaned && onABook(j.bbl)) stalled++; else anon++; }
     for (const c of g.comps ?? []) if (c.m === g.month && /Hartford|1031 buyer|out of town|out-of-state|nominee|family trust|doctors|name withheld/.test(c.buyer ?? "")) outsider++;
   }
-  check(jobsSeen > 0 && anon === 0, `three years: ${jobsSeen} job-months under construction, none without a firm (${anon})`);
+  check(jobsSeen > 0 && anon === 0, `three years: ${jobsSeen} job-months under construction, none without a firm (${anon}); ${stalled} on a stalled frame sold with its land`);
   check(outsider === 0, `three years: no tape sale to a buyer off the list (${outsider})`);
 }
 

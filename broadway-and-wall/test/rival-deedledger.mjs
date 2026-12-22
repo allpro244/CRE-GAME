@@ -8,12 +8,11 @@
 //    firm (9.15: ownMoneyEvidence on equityOut/equityIn, a forced sale capped at −8).
 // C. A real game: the firms' ledgers fill, close into realised rows, and the
 //    share of exits with a trusted ledger is printed.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 let fails = 0;
 const ok = (c, m) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${m}`); if (!c) fails++; };
 

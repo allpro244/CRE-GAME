@@ -40,7 +40,7 @@ fn play() {
 fn replay(lanes: usize) -> Vec<Vec<u8>> {
     let result = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "listing_months", "--nocapture"])
-        .env("BW_LISTING_THREADS", lanes.to_string())
+        .env("BW_LANES", lanes.to_string())
         .env("BW_LISTING_TEST_CHILD", "1")
         .output()
         .unwrap();

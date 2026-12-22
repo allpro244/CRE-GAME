@@ -52,9 +52,10 @@ async function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: Parce
     const r = await nativeAnswer(fn, args, parcels, adjacency, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
     if ("v" in r) return r.v as R;
     engineLog({ t: "native-action-fell", why: r.why });
-    // there is no other engine: say why the native one did not answer (the store shows an action's err as a refusal;
-    // a setter hands back a bare state, with no place for one)
+    // there is no other engine: the store shows an action's err as a refusal, and the reason stays in the log above
+    // (a setter hands back a bare state, with no place for one)
     if (isSetter(fn)) { onUnanswered(r.why); return null; }
-    return { s: args[0], err: `engine: ${r.why}`, msg: `The engine did not answer (${r.why}).` } as R;
+    const err = "That did not go through. Press it again.";
+    return { s: args[0], err, msg: err } as R;
   } finally { busy = false; }
 }

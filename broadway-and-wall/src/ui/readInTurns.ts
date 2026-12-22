@@ -14,6 +14,7 @@ import { monthLabel } from "@/shared/types";
 import { ifaceAhead, nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { afterPaint } from "@/ui/afterPaint";
+import { lastReadings as last } from "@/ui/derive";
 
 /** [K] One turn's work, ms: well inside a frame at 60 a second. */
 const TURN_MS = 8;
@@ -22,10 +23,6 @@ export interface Reading<T> { got: T | null; late: boolean; asOf: number | null 
 
 /** Each reading, kept as long as the first thing it was read from. */
 const kept = new WeakMap<object, Map<string, { deps: readonly unknown[]; got: unknown }>>();
-/** The newest of each, for the months after it. (Only its figures: what it was read from may be a whole state.) */
-const last = new Map<string, { seed: number; month: number; got: unknown }>();
-/** A save opened in the middle of a run (the store then holds no month before it): what was read last is another run's. */
-useStore.subscribe((s, was) => { if (s.game !== was.game && !s.prevForDigest) last.clear(); });
 const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
 
 /** `read` yields between two lots and returns its figures; `deps` is what they are read from, where that is less than the

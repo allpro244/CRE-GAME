@@ -122,10 +122,27 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
   const cams = (P.camera ?? []).filter((c) => c.godot);
   if (cams.length) {
     say("## Camera passes"); say();
-    const plain = cams.filter((c) => !c.off?.length && c.pass !== "hero");
+    const plain = cams.filter((c) => !c.off?.length && !c.cost && c.pass !== "hero");
     say(table(["pass", "quality", "fps", "1% low fps", "video MB", "p95 ms", "p99 ms", "worst ms", ">33 ms", ">100 ms", "GPU ms", "CPU render ms", "TIME_PROCESS ms", "draw calls", "tris M", "GPU %", "game CPU %", "web CPU %"],
       plain.map((c) => { const g = c.godot, w = win(g); return [c.pass, c.q, f1(g.fps), f1(g.low1_fps), f0(g.mem?.video_mb), f1(g.p95_ms), f1(g.p99_ms), f1(g.max_ms), g.over_33ms, g.over_100ms, f1(g.gpu_avg_ms), f1(g.cpu_render_avg_ms), f1(g.process_avg_ms), f0(g.draw_calls_avg), f1(g.triangles_avg_m), f0(w?.gpu), f0(w?.game), f0(w?.web)]; })));
     say();
+    const wins = [...new Set(cams.map((c) => c.godot.window?.join("x")).filter(Boolean))];
+    if (wins.length) { say(`Window: ${wins.join(", then ")}.${wins.length > 1 ? " It changed on the way: passes in different windows do not compare." : ""}`); say(); }
+    // Godot's own timing of each render pass (bench.gd _passes): the whole moves, and the slowest frames against them
+    const timed = plain.filter((c) => c.q === plain[plain.length - 1].q && Object.keys(c.godot.passes ?? {}).length);
+    if (timed.length) {
+      const names = [...new Set(timed.flatMap((c) => Object.keys(c.godot.passes)))];
+      const at = (c, n) => c.godot.passes[n]?.[0] ?? 0, mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+      const slow = (c, k, n) => mean((c.godot[k] ?? []).map((f) => f.passes[n] ?? 0));
+      const rows = names.map((n) => ({ n, avg: mean(timed.map((c) => at(c, n))), gpu: mean(timed.map((c) => slow(c, "slow_gpu", n))), ms: mean(timed.map((c) => slow(c, "slow_ms", n))) }));
+      say(`### What the card spends a frame on: ${timed[0].q} (ms, each render pass)`); say();
+      say(table(["render pass", ...timed.map((c) => c.pass), "all, average", "p95, worst move", "in the 10 slowest on the card", "in the 10 longest frames"],
+        rows.sort((a, b) => b.avg - a.avg).filter((r) => r.avg >= 0.05 || r.gpu >= 0.2).map((r) => [r.n, ...timed.map((c) => at(c, r.n).toFixed(2)), r.avg.toFixed(2),
+          Math.max(...timed.map((c) => c.godot.passes[r.n]?.[1] ?? 0)).toFixed(2), r.gpu.toFixed(2), r.ms.toFixed(2)]))); say();
+      const f = (k) => timed.flatMap((c) => c.godot[k] ?? []);
+      for (const [k, t] of [["slow_ms", "The 10 longest frames of each move"], ["slow_gpu", "The 10 slowest on the card"]]) say(`${t}: ${f1(mean(f(k).map((x) => x.ms)))} ms long, ${f1(mean(f(k).map((x) => x.gpu)))} on the card, ${f1(mean(f(k).map((x) => x.scripts)))} in scripts; average scripts ${f1(mean(timed.map((c) => c.godot.scripts_avg_ms)))}.`);
+      say();
+    }
     // ablations: each part off against the full picture around it
     const groups = {};
     for (const c of cams.filter((c) => c.pass !== "hero")) {
@@ -138,7 +155,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
       if (!offs.length || !base.length) continue;
       // the full picture: the passes with nothing off at the same length as the ablations
       const len = offs[0].godot.frames > 0 ? offs[0].godot.end_ms - offs[0].godot.start_ms : 0;
-      const ref = base.filter((c) => Math.abs((c.godot.end_ms - c.godot.start_ms) - len) < len * 0.3);
+      const ref = base.filter((c) => (c.cost ?? true) && Math.abs((c.godot.end_ms - c.godot.start_ms) - len) < len * 0.3);
       const bm = (f) => ref.reduce((t, c) => t + f(c.godot), 0) / Math.max(1, ref.length);
       const b = { ms: bm((g) => g.avg_ms), gpu: bm((g) => g.gpu_avg_ms), cpu: bm((g) => g.cpu_render_avg_ms), proc: bm((g) => g.process_avg_ms), calls: bm((g) => g.draw_calls_avg) };
       say(`### What each part costs: ${k}`); say();

@@ -62,8 +62,8 @@ export default function PrimerOffer() {
     <div className="primer-offer" role="dialog" aria-modal="false">
       <div className="primer-offer-title">New to the business?</div>
       <div className="hint" style={{ margin: "6px 0 10px" }}>
-        Two minutes on NOI, cap rates and appraisals, using today&rsquo;s numbers.
-        Skip it — nothing is simplified either way.
+        The Primer explains how a building earns, what it is worth and what a loan costs,
+        with today&rsquo;s numbers. You can read it any time: Primer, bottom left.
       </div>
       <div className="btn-row" style={{ margin: 0 }}>
         <button type="button" className="btn btn-buy" onClick={() => dismiss(true)}>

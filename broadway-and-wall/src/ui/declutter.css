@@ -125,8 +125,20 @@
 }
 .app .linkish:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
 .app .linkish:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
+/* the strip with every name on it is 1200px: tighten it before names go */
+@media (max-width: 1540px) {
+  .app .map-controls-btn { padding: 0 7px; }
+  .app .map-controls-cam .map-controls-label { display: none; }
+}
+@media (max-width: 2000px) {
+  .app .map-controls-carded .map-controls-btn { padding: 0 7px; }
+  .app .map-controls-carded .map-controls-cam .map-controls-label { display: none; }
+}
+@media (max-width: 1350px) {
+  .app .map-controls-marks .map-controls-label { display: none; }
+}
 /* beside the card there is less map: lens names go to the tooltip sooner */
-@media (max-width: 1440px) {
+@media (max-width: 1690px) {
   .app .map-controls-carded .map-controls-label { display: none; }
   .app .map-controls-carded .map-controls-btn { padding: 0 8px; }
 }

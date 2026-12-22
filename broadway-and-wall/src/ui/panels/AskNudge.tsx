@@ -1,5 +1,4 @@
 import { askStanceOfPct, askPctOfStance } from "@/iface/gen/value";
-import { ASK_STEP } from "@/shared/value";
 import { useNativeReads } from "@/state/nativeReads";
 
 /**
@@ -21,18 +20,18 @@ export function AskNudge({ stance, set, small, label }: { stance: number; set: (
     <>
       <span className="seg" role="group" aria-label={label}>
         {STEPS.slice(0, 2).map((d) => (
-          <button key={d} type="button" className={btn} title={`Ask ${-d}% less: more letters, a faster lease-up`}
+          <button key={d} type="button" className={btn} title={`Ask ${-d}% less: more tenants write and space fills sooner`}
             onClick={() => set(askStanceOfPct(pct + d))}>−{-d}%</button>
         ))}
         <button type="button" className={btn + (pct === 0 ? " btn-on" : "")} aria-pressed={pct === 0}
-          title="Ask what landlords here are asking: the market ask, before free rent and fit-out" onClick={() => set(0)}>Market ask</button>
+          title="Ask what other landlords post for space like this" onClick={() => set(0)}>Market ask</button>
         {STEPS.slice(2).map((d) => (
-          <button key={d} type="button" className={btn} title={`Ask ${d}% more: fewer letters, a slower lease-up`}
+          <button key={d} type="button" className={btn} title={`Ask ${d}% more: fewer tenants write and space fills later`}
             onClick={() => set(askStanceOfPct(pct + d))}>+{d}%</button>
         ))}
       </span>
       <span className={"ask-nudge-v" + (pct > 0 ? " pos" : pct < 0 ? " neg" : "")}
-        title={`New leases are asked at ${word === "Market ask" ? "the market ask" : word + " against the market ask"} (the old Push and Fill were ${Math.round(ASK_STEP * 100)}% either way)`}>
+        title={`New leases are asked at ${pct === 0 ? "" : `${Math.abs(pct)}% ${pct > 0 ? "over" : "under"} `}the market ask: what other landlords post.`}>
         {word}
       </span>
     </>

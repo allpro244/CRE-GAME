@@ -7,7 +7,7 @@
 // here, with the Build desk's own measure (citygen/forms.mjs schemeFootprint + formTiers, the
 // player's custom stack included), so Godot draws the tiers the pro forma priced; `fp` is the
 // footprint it stands on. A building delivered in the last three months flies opening bunting.
-import { siteOutline, ringCentroid } from "@/map/real/siteRing";
+import { siteOutline, ringCentroid } from "@/map/siteRing";
 import { finish } from "./finishes";
 import { siteDetails } from "./siteDetails";
 import { secondaryFacade } from "./facades";

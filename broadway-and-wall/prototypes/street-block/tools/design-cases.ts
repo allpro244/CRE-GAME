@@ -82,7 +82,7 @@ for (const c of SKYLINE) {
 console.log("PASS facade-specific tops, automatic fronts, top bands and deck preservation");
 
 import { assembledSites } from "@/godot/dynItems";
-import { ringArea } from "@/map/real/siteRing";
+import { ringArea } from "@/map/siteRing";
 {
   // Two small lots meet a long lot halfway along its side. One child
   // is naturally vacant and the other has a teardown record.

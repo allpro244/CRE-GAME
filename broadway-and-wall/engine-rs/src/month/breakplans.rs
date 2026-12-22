@@ -122,7 +122,11 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let firm = pl.firmId.as_deref().filter(|x| !x.is_empty()).and_then(|id| s.rivals.iter().position(|r| r.id == id));
         if pl.firmId.as_deref().is_some_and(|x| !x.is_empty()) && firm.is_none_or(|i| s.rivals[i].failedM.is_some() || s.rivals[i].retiredM.is_some()) { outcome(s, &lead_of(pl), false); continue; }
         if month < pl.breakM.0 { keep.push(pl.clone()); continue; }
-        let c = pl.contract.clone();
+        let mut c = pl.contract.clone();
+        // a contract dies with its seller's title: the owner's lender took the lot back, so the deposit comes home and the lot is the lender's to sell
+        if s.listings.iter().any(|l| l.bbl == pl.bbl && l.receiverFor.is_some()) {
+            if let (Some(fi), Some(c)) = (firm, c.take()) { if let Some(h) = c.holder.as_deref() { if c.deposit.0 != 0.0 && !c.deposit.0.is_nan() { fr::deposit_leg(s, fi, h, -c.deposit.0); } } }
+        }
         let redev = pl.redev == Some(true);
         if s.holdings.get(&pl.bbl).is_some() || (!redev && s.built.get(&pl.bbl).is_some_and(|b| b.bldgArea.0 > 0.0)) || s.developments.get(&pl.bbl).is_some()
             || s.cityJobs.iter().flatten().any(|j| j.bbl == pl.bbl) || owner_of(s, &pl.bbl).is_some() {

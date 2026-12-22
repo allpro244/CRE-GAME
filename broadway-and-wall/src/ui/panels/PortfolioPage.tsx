@@ -673,7 +673,7 @@ export function PortfolioPage() {
                             ? "The fund's building cannot go in a package with yours"
                             : "Your building cannot go in a package with the fund's")
                           : h.sale
-                            ? "For sale on its own. Ticking it takes it off the market"
+                            ? "For sale on its own. Putting the package up for sale ends that"
                             : fundDeed ? "Add to the package. The money goes to the fund" : "Add to the package"}>
                       {dv || otherBook ? "·" : bundle.includes(h.bbl) ? "☑" : "☐"}{fundDeed ? " F" : ""}
                     </td>
@@ -701,7 +701,7 @@ export function PortfolioPage() {
               <td className="num" title={h.groundLeased
                 ? "The building on it is not yours"
                 : rec && rec.bldgArea
-                  ? `Worth $${Math.round(v / rec.bldgArea).toLocaleString()}/sf, NOI $${(noi / rec.bldgArea).toFixed(2)}/sf a year${avgUnitSf(rec) > 0 ? `, flats of ${sf(avgUnitSf(rec))} on average` : ""}`
+                  ? `Worth $${Math.round(v / rec.bldgArea).toLocaleString()}/sf, NOI ${noi < 0 ? "−" : ""}$${Math.abs(noi / rec.bldgArea).toFixed(2)}/sf a year${avgUnitSf(rec) > 0 ? `, flats of ${sf(avgUnitSf(rec))} on average` : ""}`
                   : "Vacant land"}>
                 {h.groundLeased || !rec || !rec.bldgArea ? "—" : Math.round(rec.bldgArea).toLocaleString()}
               </td>
@@ -1099,6 +1099,8 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
   const { sellPortfolio, repricePortfolioSale, pullPortfolio } = useStore.getState();
   const live = game.portfolioSale;
   const [askPct, setAskPct] = useState(100);
+  // the asking price being chosen on a running sale: nothing changes until the button says so
+  const [newAsk, setNewAsk] = useState<number | null>(null);
 
   // ---- a process already running -------------------------------------------
   if (live) {
@@ -1136,7 +1138,7 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
             : <Row k="On the market" v={`${age} month${age === 1 ? "" : "s"}, buyers lose interest at 9`} bad={age > 6} />}
           <Row k="Buyers who could pay" v={String(q.depth)} bad={q.depth <= 1} />
           {!inbound && (
-            <Row k="Your price against that"
+            <Row k="Your price against the likely one"
               v={live.ask > q.indicative
                 ? `${((live.ask / Math.max(1, q.indicative) - 1) * 100).toFixed(0)}% above`
                 : live.ask < q.indicative * 0.98
@@ -1186,7 +1188,10 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
             <div className="btn-row">
               {!inbound && (
                 <Slider min={Math.round(q.indicative * 0.8)} max={Math.round(Math.max(q.sumOfParts * 1.05, q.indicative * 2))} step={250_000}
-                  value={live.ask} onChange={(v: number) => repricePortfolioSale(v)} label="Asking price" format={(v: number) => usd(v)} />
+                  value={newAsk ?? live.ask} onChange={setNewAsk} label="Asking price" format={(v: number) => usd(v)} />
+              )}
+              {!inbound && newAsk !== null && usd(newAsk) !== usd(live.ask) && (
+                <button className="btn btn-buy" onClick={() => { repricePortfolioSale(newAsk); setNewAsk(null); }}>Change the price to {usd(newAsk)}</button>
               )}
               <button className="btn" onClick={() => { pullPortfolio(); clear(); }}>
                 {inbound ? "Close" : "Take it off the market"}
@@ -1251,8 +1256,9 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
               className="btn btn-buy"
               disabled={q.depth <= 0}
               title={q.depth <= 0 ? "Nobody in town could pay for it" : undefined}
-              onClick={() => {
-                sellPortfolio(bundle, ask);
+              onClick={async () => {
+                setNewAsk(null);
+                await sellPortfolio(bundle, ask);
                 // The picks survive a refusal. The engine can still say no — a
                 // crane on a site, a deed in a workout — and wiping twenty
                 // ticks on the way to a red toast means re-ticking nineteen

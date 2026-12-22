@@ -158,6 +158,17 @@ Start-Game "after-break"; Ok (Wait-Zip 1 60) "one file on the Desktop"; Page rea
 Show-Zip @("windows.txt:(?m)^\* .*Application Error 1000 .*in module .*at offset .*code ")
 Clear-Zips "g"; Close-Game (Games)[0] "close"
 
+"`n######## (h) the page's process killed, and the whole game the moment its file appears: still one file"
+Start-Game "both"; Page ready town "months:1"
+Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match "type=renderer" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+$end = (Get-Date).AddSeconds(90); while (-not (Zips).Count -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 10 }; Games | Stop-Process -Force; "  $(Get-Date -Format HH:mm:ss.fff) ended"
+$z = (Zips)[0]; "  the file: $($z.Name), written $($z.LastWriteTime.ToString('HH:mm:ss.fff'))"; Kill-Game
+$kept = Get-ChildItem "$(Data-Of)\crash" -Filter *.txt | Get-Content -Encoding UTF8 | Where-Object { $_ -match "^R " }; Ok ("$kept" -match [regex]::Escape($z.Name)) "its name is in the session's file: $kept"
+Start-Game "after-both"; Page ready "notice:40"
+Ok ((Zips).Count -eq 1 -and (Zips)[0].Name -eq $z.Name -and (Zips)[0].LastWriteTime -gt $z.LastWriteTime) "one file, the same one made again: $((Zips).Name)"
+Show-Zip @("report.txt:closed unexpectedly", "report.txt:THE PANELS' PAGE STOPPED")
+Clear-Zips "h"; Close-Game (Games)[0] "close"
+
 "`n######## the logs kept, and Windows' own error records"
 Get-ChildItem "$(Data-Of)\logs" | ForEach-Object { "  $($_.Name) $($_.Length)" }
 Ok ((Get-ChildItem "$(Data-Of)\logs").Count -gt 6) "more than the usual five logs are kept"

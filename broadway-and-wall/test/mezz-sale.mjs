@@ -1,11 +1,12 @@
 // Mezz must come off the sale / stack helpers — no orphan junior cash.
 //
 //   pnpm engine && node test/mezz-sale.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let fails = 0;

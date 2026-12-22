@@ -27,9 +27,8 @@
 //   pnpm engine && node test/dealt-opening.mjs
 //   SIZES=town node test/dealt-opening.mjs
 //   SEED=12007 node test/dealt-opening.mjs     another seed (the town is the same)
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
-const E = await import("./.engine.mjs");
+import { fixtureEngine } from "./fixture-engine.mjs";
+const E = await fixtureEngine();
 const { loadCity } = await import("./city.mjs");
 
 let fail = 0;

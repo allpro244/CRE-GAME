@@ -1,12 +1,11 @@
 // CREDIBILITY FROM THE DATA (competitor rebuild step 9, PR 9.06; design
 // step9-final §5): the Bühlmann-Straub estimators on hand-built groups.
 //   pnpm engine && node test/credibility.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 let fails = 0;
 const ok = (name, cond, detail = "") => { if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${name}${detail ? " — " + detail : ""}`); };
 const near = (a, b, t = 1e-9) => Math.abs(a - b) <= t;

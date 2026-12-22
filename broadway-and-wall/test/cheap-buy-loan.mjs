@@ -19,12 +19,11 @@
 //   3. bought AT its appraisal, nothing changed;
 //   4. the month after, a seasoning desk still values it at cost (REFI_SEASON_M)
 //      and transitional paper lends on the appraisal — more than was paid.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 

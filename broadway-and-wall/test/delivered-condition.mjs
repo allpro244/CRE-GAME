@@ -8,13 +8,12 @@
 // parcel record, whose yearBuilt on a lot that was land is 0, so every
 // delivery was clamped to 0.58 ("standard") for life while the word beside it
 // said "good". Measured on four deliveries: value at delivery 4-56% of basis.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { permittedUse } from "./permitted-use.mjs";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

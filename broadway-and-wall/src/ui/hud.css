@@ -341,6 +341,9 @@
    desk's own tables; the desks carry their own badges and red rows, and the
    banner is back the moment the desk closes. Toasts still show over desks. */
 .app:has(.page-backdrop) .toast-stack .at-risk { display: none; }
+/* the net worth card drops down where the banner sits: the figures just asked for show, and the banner is back when the
+   card closes (its rows are on the desk list all along) */
+.app:has(.nw-pop) .toast-stack .at-risk { display: none; }
 .app .modal:focus, .app .delivery-stamp:focus { outline: none; }
 
 /* The lobby's content hung in the middle of the window with a 260px hole

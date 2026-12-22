@@ -48,7 +48,7 @@ async function dies(then, lane, saves = [{ slot: "auto", seed: 7, month: 38, sav
   w.set({ phase: "playing", game: game(40) }); w.held = w.s.game; w.set({ game: w.s.game, phase: "playing" }); w.write("state_hold", "{}")(false); await tick();
   await then?.();
   const back = w.mark;
-  await page("?back=1", { lane: text(lane ?? game(40)), back, saves });
+  await page("?back=1", { lane: typeof lane === "string" ? lane : text(lane ?? game(40)), back, saves });
   return [w.opened, w.s.game?.month, w.s.toast.text.replace("The panels stopped and were opened again.", "").trim(), w.s.phase];
 }
 const lost = /last click/, none = /nothing was lost/, save = /from its save/;
@@ -66,12 +66,12 @@ is(await dies(() => { w.write("iface_call", "buyListing"); }, game(40), [{ slot:
 is(await dies(() => { w.write("iface_call", "fundTakesSiteShare"); }), "auto", 38, save);
 is(await dies(async () => { w.held = null; w.write("month_run_held", "{}")(true); await tick(); }), "auto", 38, save);
 is(await dies(() => { w.write("state_release", ""); }), "auto", 38, save);
-is(await dies(() => {}, "x"), "auto", 38, save);
-// nor one that a patch may have left part-way: the engine's yes makes it good, its no does not
+is(await dies(() => {}, "not a state"), "auto", 38, save);
+// what changed was on its way: the engine moved on by it, or refused it and kept nothing (engine-rs actions/mod.rs patch_held)
 const patch = (answer) => async () => { w.held = null; edit(); const done = w.write("state_patch", "{}"); if (answer !== undefined) done(answer); await tick(); };
-is(await dies(patch()), "auto", 38, save);
+is(await dies(patch(), game(40, { goal: 1 })), "engine", 40, lost);
+is(await dies(patch(), "error: no state held"), "auto", 38, save);
 is(await dies(patch(true)), "auto", 38, save);
-is(await dies(patch(false)), "engine", 40, lost);
 // the second step done, it is a whole decision again
 is(await dies(async () => { w.held = null; w.write("iface_call", "fundTakesSiteShare")(false); await tick(); w.write("iface_call", "startDevelopment"); }), "engine", 40, lost);
 // the page's own change had not reached the engine: the save if it has it, else the engine

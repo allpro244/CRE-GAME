@@ -35,7 +35,6 @@ export interface Mark {
 const FIRST_OF_TWO = new Set(["fundTakesSiteShare"]);
 
 let out = 0;
-let sent = 0;
 let lane: Pick<Mark, "good" | "ahead" | "only"> = {};
 /** The game on screen that lane 0's state is, or came from. */
 let base: GameState | null = null;
@@ -56,19 +55,16 @@ function noteGame(): void {
     if (s.game !== p.game || s.phase !== p.phase) tell();
   });
   tellWrites((call, name) => {
-    const { game } = useStore.getState(), mine = ++sent;
-    const put = () => { base = game; lane = { good: true, only: game?.month }; };
+    const { game } = useStore.getState();
     out++;
-    // (a patch the engine refuses leaves its state part-way between two, engine-rs state/patch.rs: worth nothing till
-    // it has said yes)
-    if (call === "state_release" || call === "state_pass" || call === "state_patch") { base = null; lane = {}; }
-    else if (call.startsWith("state_")) put();                              // (a state is put there)
-    else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };    // (it moves on)
+    if (call === "state_release" || call === "state_pass") { base = null; lane = {}; }
+    // (a state is put there, whole or as what changed: the engine keeps nothing of one it refuses)
+    else if (call.startsWith("state_")) { base = game; lane = { good: true, only: game?.month }; }
+    else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };   // (it moves on)
     tell();
     return (failed) => {
       out--;
       if (failed) { base = null; lane = {}; }
-      else if (call === "state_patch" && mine === sent) put();
       setTimeout(tell, 0);   // (once the page has taken the answer in)
     };
   });
@@ -107,8 +103,7 @@ async function gameBack(m: Mark): Promise<{ text: string; lost: boolean } | null
   const saves = m.month === undefined ? [] : (await listSaves().catch(() => [])).filter((x) => x.seed === m.seed);
   const save = saves.sort((a, b) => b.savedAt - a.savedAt)[0] as SaveMeta | undefined;
   // (the engine answers in turn: whatever was out when the page died is finished first)
-  const text = m.good ? await nativeEngine.call("state_held").catch(() => "error") : "error";
-  const s = text.startsWith("error") ? null : decodeNativeState(text);
+  const s = m.good ? await nativeEngine.call("state_held").then((t) => (t.startsWith("error") ? null : decodeNativeState(t))).catch(() => null) : null;
   const run = s && engineIsNewest(m, s, save) ? resumeOf(s, "auto") : null;
   if (s && run) {
     await getState().continueRun({ ...run, state: s });

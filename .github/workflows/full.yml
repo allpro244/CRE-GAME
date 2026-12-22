@@ -197,7 +197,6 @@ jobs:
           # each of its experiments, which share nothing but the control run.
           - pnpm --dir broadway-and-wall run audit --only=1
           - pnpm --dir broadway-and-wall run audit --only=3
-          - pnpm --dir broadway-and-wall run audit --only=7
           - pnpm --dir broadway-and-wall run audit --only=8,12,13
           - pnpm --dir broadway-and-wall run audit --only=9
           - pnpm --dir broadway-and-wall run audit --only=11

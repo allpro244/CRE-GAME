@@ -1,9 +1,9 @@
 // THE ECONOMY AUDIT.
 //
-//   pnpm audit                    the whole battery, writes ECONOMY_AUDIT.md
+//   pnpm run audit                    the whole battery, writes ECONOMY_AUDIT.md
 //   pnpm run audit --only=3,8,13      a subset, by experiment number
-//   SEEDS=5 pnpm audit            more seeds
-//   AUDIT_JOBS=6 pnpm audit       parallelism across worker processes
+//   SEEDS=5 pnpm run audit            more seeds
+//   AUDIT_JOBS=6 pnpm run audit       parallelism across worker processes
 //
 // The brief this answers: prove the simulation is intertwined, or show exactly
 // where it is not. Every experiment is a CONTROL and a TREATMENT on the same
@@ -19,7 +19,8 @@
 //
 // Shocks to jobs, rates, building costs and population (2, 4, 5 and 6 here once)
 // are tools/shocks.mjs: they enter through the agents, so they hold, and each is
-// graded against the drift of two unshocked twins.
+// graded against the drift of two unshocked twins. 7 (what offices or flats do
+// to the shops nearby) moved a score and nobody's tenancy, so its verdict was drift.
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -253,48 +254,13 @@ if (wanted(3)) {
 }
 
 // ===========================================================================
-// 7. CROSS-ASSET SPILLOVERS
-// ===========================================================================
-if (wanted(7)) {
-  // empty the office district -> its street retail should suffer
-  {
-    const base = city(CITY_SEED);
-    const epi = pickEpicentre({ parcels: base.parcels, bbls: base.bbls }, "office");
-    const groups = ringsAround(epi.centre);
-    const inject = (g, parcels, m, b) => {
-      if (m < INJECT_AT) return;
-      if (m === INJECT_AT) {
-        for (const bb of b.bbls) {
-          const r = parcels[bb];
-          if (!r?.centroid || r.class !== "office") continue;
-          const dx = (r.centroid[0] - epi.centre[0]) * 84_000, dy = (r.centroid[1] - epi.centre[1]) * 111_000;
-          if (Math.hypot(dx, dy) > 400) continue;
-          r.demandScore = Math.max(4, r.demandScore - 34);
-        }
-      }
-    };
-    const rows = paired(inject, groups);
-    const dOff = medDiv(rows, gObs("r0_150m", (d) => d.rent.office));
-    const dRet = medDiv(rows, gObs("r0_150m", (d) => d.rent.retail));
-    const dRetOcc = medDiv(rows, gObs("r0_150m", (d) => d.occ.retail));
-    const lines = [
-      `local office rent      ${fmtDiv(dOff)}`,
-      `local retail rent      ${fmtDiv(dRet)}   (the lunch trade goes with the offices)`,
-      `local retail occupancy ${fmtDiv(dRetOcc)}`,
-      `ordering: office at ${dOff.firstMove}mo, retail at ${dRet.firstMove}mo`,
-    ];
-    const v = cell("local office demand -34", "nearby retail rent", dRet, -1);
-    push(7, "SPILLOVER · office district emptied → street retail", v, lines);
-  }
-}
-
-// ===========================================================================
 // 8. CONTRADICTION SCAN
 // ===========================================================================
 if (wanted(8)) {
-  const counts = { vacUpRentUp: 0, negAbsRentUp: 0, lessSpace: 0, lessStock: 0, vacAny: 0, buildIntoGlut: 0, landUpDemandDown: 0, total: 0 };
+  const counts = { vacUpRentUp: 0, negAbsRentUp: 0, lessSpace: 0, buildIntoGlut: 0, landUpDemandDown: 0, total: 0 };
   for (const ms of MARKET_SEEDS) {
     const c = control(ms);
+    const usual = Object.fromEntries(USES.map((u) => [u, mean(c.series.map((r) => r.vac[u]))]));
     for (let i = 13; i < c.series.length; i++) {
       const a = c.series[i], b = c.series[i - 12];
       for (const u of USES) {
@@ -303,9 +269,11 @@ if (wanted(8)) {
         const rentUp = a.effRent[u] / Math.max(1e-9, b.effRent[u]) - 1 > 0.02;
         if (vacUp && a.vac[u] > 0.16 && rentUp) counts.vacUpRentUp++;
         const abs12 = a.occupied[u] - b.occupied[u];
-        // Tenants giving space back while rents rise. Occupied space also falls when full buildings are torn down or
-        // converted, and rents should rise then, so the space has to have come back empty: vacancy up as well.
-        if (abs12 < 0 && rentUp) { counts.lessSpace++; if (a.stock[u] < b.stock[u]) counts.lessStock++; if (a.vac[u] > b.vac[u]) counts.vacAny++; if (vacUp) counts.negAbsRentUp++; }
+        // Tenants giving space back while rents rise. In a full market that is no contradiction: with 4% empty, rents
+        // rise though half a percent of the space went dark. Nor is a rent that only keeps up with prices. So it counts
+        // when the use has more space empty than usual and its rent beats prices by the same 2%.
+        if (abs12 < 0 && rentUp) counts.lessSpace++;
+        if (abs12 < 0 && a.vac[u] > usual[u] && (a.effRent[u] / a.cpi) / Math.max(1e-9, b.effRent[u] / b.cpi) - 1 > 0.02) counts.negAbsRentUp++;
         if (a.starts[u] > 0 && a.vac[u] > 0.18) counts.buildIntoGlut++;
       }
       if (a.landIdx > b.landIdx * 1.02 && a.employIdx < b.employIdx && a.starts.office === 0) counts.landUpDemandDown++;
@@ -315,7 +283,7 @@ if (wanted(8)) {
   const lines = [
     `use-months examined: ${counts.total} across ${MARKET_SEEDS.length} unshocked ${MONTHS}-month runs`,
     `vacancy >16% AND rising AND effective rent rising yoy : ${rate(counts.vacUpRentUp)}`,
-    `negative 12-month absorption, vacancy AND effective rent rising: ${rate(counts.negAbsRentUp)} (occupied space fell while rents rose: ${rate(counts.lessSpace)}; with fewer buildings standing: ${rate(counts.lessStock)}; with vacancy up at all: ${rate(counts.vacAny)})`,
+    `negative 12-month absorption, vacancy above that use's average AND effective rent beating prices: ${rate(counts.negAbsRentUp)} (rent rising in money, at any vacancy: ${rate(counts.lessSpace)})`,
     `construction starting into >18% local-use vacancy    : ${rate(counts.buildIntoGlut)}`,
     `land index rising while employment falls and nothing starts: ${counts.landUpDemandDown}`,
   ];

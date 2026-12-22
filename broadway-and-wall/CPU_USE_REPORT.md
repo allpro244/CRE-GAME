@@ -405,7 +405,7 @@ cut there. Ultra still gains what the city gained: about 9.8 GB, down from 11.4 
 | [#1761](https://github.com/allpro244/CRE-GAME/pull/1761) | no city-sized screen buffers before a city | about 950 at the menu |
 | [#1753](https://github.com/allpro244/CRE-GAME/pull/1753) | reflection atlas sized for the probes the city has | 450 on the card |
 | [#1769](https://github.com/allpro244/CRE-GAME/pull/1769), [#1773](https://github.com/allpro244/CRE-GAME/pull/1773), [#1778](https://github.com/allpro244/CRE-GAME/pull/1778) | state text at one byte a letter; the panels let go of old months | about 400 in the page |
-| claude/memory-viewer | an owned building's 3D view lets go of its month | 26 to 28 for each month it is opened, without limit before |
+| [#1789](https://github.com/allpro244/CRE-GAME/pull/1789) | an owned building's 3D view lets go of its month | 26 to 28 for each month it is opened, without limit before |
 | [#1759](https://github.com/allpro244/CRE-GAME/pull/1759) | the engine's second lane lets go of a played month | 48, more in a long game |
 | [#1755](https://github.com/allpro244/CRE-GAME/pull/1755) | the breakdown itself: `--mem`, and the PC benchmark's memory table | |
 

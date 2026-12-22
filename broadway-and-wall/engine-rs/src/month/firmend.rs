@@ -251,8 +251,8 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
         if h.len() > 150 { h.remove(0); }
         r.rateYr = Some(s.econ.indexRate);
         let taxable = firmbills::rival_taxable(&r, mo.aum, mo.noi, mo.interest, mo.on_deposit, ga_mo);
-        if taxable > 0.0 {
-            let tax = round(taxable * T::INCOME_TAX_RATE);
+        let tax = firmbills::income_tax(s, &r, taxable, firmbills::paid_out_since(&r, m - 12.0));
+        if tax > 0.0 {
             r.cash = JsNum(r.cash.0 - tax);
             r.taxPaid = Some(JsNum(r.taxPaid.map_or(0.0, |v| v.0) + tax));
         }

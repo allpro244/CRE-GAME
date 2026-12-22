@@ -7,7 +7,7 @@
 //! deposit (lenders.ts cashInterestMonthly).
 use crate::fmath::pow;
 use crate::jsnum::{max, min, round};
-use crate::state::types::{CityLoan, GameState, Lender, LenderKind, ParcelRecord, Rival};
+use crate::state::types::{CapitalSource, CityLoan, GameState, Lender, LenderKind, ParcelRecord, Rival};
 use super::value::LandPx;
 use super::{dealview, mark, mind, pricing, quote};
 use super::tables as T;
@@ -132,6 +132,23 @@ pub fn rival_taxable(r: &Rival, aum: f64, noi_yr: f64, interest: f64, on_deposit
     let depr = r.basis.map_or(aum, |v| v.0) * 0.7 / 33.0;
     noi_yr - interest * 12.0 - depr + on_deposit * 12.0 - ga_mo * 12.0
 }
+/// The part of a year's taxable income a REIT must pay out to stay one (source: IRC 857(a)(1)).
+pub const REIT_PAYOUT: f64 = 0.90;
+/// What a firm has paid out to its investors since month `from`, off its record's dated flows.
+pub fn paid_out_since(r: &Rival, from: f64) -> f64 {
+    r.record.as_ref().map_or(0.0, |rec| rec.cf.chunks(2).filter(|x| x[0].0 >= from).fold(0.0, |a, x| a + max(0.0, x[1].0)))
+}
+/// The income tax on a year's `taxable` income, by whose money the firm is. A pension account is exempt (IRC 501(a)) and
+/// an open-end core fund passes its income through to its partners (IRC 701), so neither pays. A REIT deducts the
+/// `dividends` it paid for the year (IRC 857(b)(2)(B)). Every other firm's tax stands for what its owners owe.
+pub fn income_tax(s: &GameState, r: &Rival, taxable: f64, dividends: f64) -> f64 {
+    let taxed = match mind::mind_of(s, r).capital {
+        CapitalSource::PensionSma | CapitalSource::CoreOpenEnd => 0.0,
+        CapitalSource::ReitListed | CapitalSource::ReitNontraded => taxable - dividends,
+        _ => taxable,
+    };
+    round(max(0.0, taxed) * T::INCOME_TAX_RATE)
+}
 /// committedEquity: what it has promised its live jobs.
 pub fn committed_equity(s: &GameState, r: &Rival) -> f64 {
     let mut owed = 0.0;
@@ -213,6 +230,7 @@ fn finish_bills(s: &GameState, r: &Rival, rows: &[&CityLoan], gap_rows: Vec<f64>
     let (interest, amort) = service(s, r, rows, None);
     let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
     let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
-    let uses12 = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r) + gaps;
+    let tax = income_tax(s, r, taxable, REIT_PAYOUT * max(0.0, taxable));
+    let uses12 = 12.0 * (interest + amort + ga_mo) + tax + committed_equity(s, r) + gaps;
     Bills { noi12, uses12, reserve: max(0.0, uses12 - noi12), taxable, income_mo: noi12 / 12.0 - interest - ga_mo, gaps: gap_rows }
 }

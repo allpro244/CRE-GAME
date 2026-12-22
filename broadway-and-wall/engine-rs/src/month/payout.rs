@@ -10,7 +10,7 @@ use crate::state::JsNum;
 use super::demand::money;
 use super::maturities::Town;
 use super::tables as T;
-use super::{bidder, firmbills, mind, rivaldebt, room, workout};
+use super::{bidder, claimjob, firmbills, mind, rivaldebt, room, workout};
 
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn building(s: &GameState, id: &str) -> bool {
@@ -83,10 +83,16 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
             lev = s.rivals[i].debt.0 / aum;
         }
     }
-    if s.month.0 % 3.0 == 2.0 && !stressed && !building_now && !swept {
-        let cash = s.rivals[i].cash.0;
+    // A job on site does not lift the law's 90 percent off a REIT: it pays from the cash its jobs and contracts can spare.
+    if s.month.0 % 3.0 == 2.0 && !stressed && (!building_now || cap.starts_with("reit_")) && !swept {
         let mut out = match cap.as_str() {
-            "reit_listed" | "reit_nontraded" => min(max(0.0, cash - committed), 0.90 * max(0.0, bills.taxable) / 4.0),
+            "reit_listed" | "reit_nontraded" => {
+                // owed on the calendar year so far, so that a quarter cut short by its cash is made up in the next
+                let r = &s.rivals[i];
+                let months = s.month.0 % 12.0 + 1.0;
+                let owed = firmbills::REIT_PAYOUT * max(0.0, bills.taxable) * min(months, s.month.0 - r.bornM.0) / 12.0;
+                min(max(0.0, claimjob::free_cash(s, town, r)), owed - firmbills::paid_out_since(r, s.month.0 + 1.0 - months))
+            }
             "core_open_end" | "pension_sma" | "syndicator" => min(surplus, 3.0 * max(0.0, bills.income_mo)),
             _ if closed => if investing { 0.0 } else { surplus },
             _ => 0.0,

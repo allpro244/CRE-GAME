@@ -388,12 +388,12 @@ Why this order:
 - **6.20 Reserve.** reserve = §4 [D], used at 6111, at bidRound's line-draw reserve and in starts. surplus = cash − reserve − committed (6181's formula).
 - **Pay down.** If lev > ltvTarget, pay down to ltvTarget first (`payDown`).
 - **Distribute by mandate:**
-  - reit_*: ≥ 90% of taxable income, quarterly [S IRC §857(a)];
+  - reit_*: ≥ 90% of the calendar year's taxable income, quarterly, out of cash its contracts and jobs do not need [S IRC §857(a)];
   - core_open_end / pension_sma: the quarter's income net of the reserve [S~ ODCE practice];
   - closed-end: none in the period (recycle, as today); all surplus after it [S~ LPA];
   - syndicator: quarterly to its LPs;
   - family, private, owner-user, developer, merchant, cross-border: retain.
-  - The existing gates (building, swept, stressMs) stay.
+  - The existing gates (building, swept, stressMs) stay, but a REIT pays while it builds.
 - **6.21 Raise.**
   - OWN_POOLS keyed by `mind.capital`: pension_sma, core_open_end and reit_* draw from pension and endowment pools; family_office from family pools.
   - A closed-end sponsor raises its successor when dry ≤ SUCCESSOR_DRY_SHARE (0.25 [S ILPA], 3952) **or** month ≥ investEndM − RAISE_M (14 [S~ Preqin], 3403), so the close lands as the period ends [D].

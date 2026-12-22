@@ -2526,7 +2526,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(buyPortfolio, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
-    toast(r.msg ?? "Package bought.");
+    toast(`Package bought.${moneyMoved(game, r.s)}`);
     void persist(r.s);
   },
   offerStreetBook: async (id, price) => {
@@ -2534,12 +2534,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = await runNow(offerStreetBook, [game, parcels, id, price]);
     if (r.err) { toast(r.err, "err"); return; }
-    if ((r.s.portfolios ?? []).some((x) => x.id === id)) {
+    const book = (r.s.portfolios ?? []).find((x) => x.id === id);
+    if (book) {
       set({ game: r.s });
-      toast(r.msg ?? "The seller came back with a price.");
+      toast(book.talks ? `The seller wants ${usdShort(book.talks.theirPrice)}${book.talks.final ? ", their last price" : ""}.` : r.msg ?? "The seller did not take your offer.");
     } else {
       set({ game: r.s, page: "portfolio" });
-      toast(r.msg ?? "Package bought.");
+      toast(`Package bought.${moneyMoved(game, r.s)}`);
     }
     void persist(r.s);
   },
@@ -2558,7 +2559,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(acceptStreetBook, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
-    toast(r.msg ?? "Package bought.");
+    toast(`Package bought.${moneyMoved(game, r.s)}`);
     void persist(r.s);
   },
   payOffAtDiscount: async (bbl) => {

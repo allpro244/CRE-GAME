@@ -98,8 +98,10 @@ fn expected_loss(l: &Desk, c: &str) -> f64 {
 }
 fn capital_per_dollar(l: &Desk, capital_ratio: f64) -> f64 {
     if l.name == "Keystone Agency Finance" { return 0.04; }
-    match l.kind { "bank" => capital_ratio, "life" | "conduit" => 0.05, _ => 0.0 }
+    match l.kind { "life" | "conduit" => 0.05, _ => capital_ratio }
 }
+/// The bank rules' weight on a class (12 CFR 3.32). A fund has no such rule: it holds the same share of every loan.
+fn risk_weight(l: &Desk, c: &str) -> f64 { if l.kind == "fund" { 1.0 } else { T::get(T::RISK_WEIGHT, c).unwrap() } }
 /// corpSpreadNew (market.ts): a new corporate bond's spread, in points.
 fn corp_spread_new(e: &Econ) -> f64 {
     let u = e.nat.as_ref().map_or(T::SPREAD_U_MEAN, |n| if n.unemp.0.is_nan() { T::SPREAD_U_MEAN } else { n.unemp.0 });
@@ -140,7 +142,7 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
         el.set(c, JsNum(x));
         d_el.set(c, JsNum(fixed(x - prior_el(c), 3)));
         let hurdle = T::get(T::HURDLE, l.kind).unwrap_or(11.0);
-        cap.set(c, JsNum(fixed(capital_per_dollar(l, cap_ratio) * T::get(T::RISK_WEIGHT, c).unwrap() * max(0.0, hurdle / (1.0 - tax) - money), 3)));
+        cap.set(c, JsNum(fixed(capital_per_dollar(l, cap_ratio) * risk_weight(l, c) * max(0.0, hurdle / (1.0 - tax) - money), 3)));
     }
     DeskPx { fund: JsNum(fixed(fund, 3)), fundLong: None, fundShort: None, dFund: JsNum(fixed(d_fund, 3)), el, dEl: d_el, cap, opex: JsNum(T::get(T::LENDING_OPEX_PCT, l.kind).unwrap_or(0.0)) }
 }

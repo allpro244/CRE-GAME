@@ -781,6 +781,10 @@ func _apply_city(payload: Dictionary) -> void:
 	proj_key = ""
 	resting = false   # (apply_tier below gives the view its screen buffers back)
 	get_viewport().disable_3d = false
+	# While TAA or FSR2 is on, Godot keeps every instance buffer it is given twice, for things that move. A town
+	# stands still, so its buffers are filled with both off. apply_tier below turns them back on, before any frame.
+	get_viewport().use_taa = false
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	world = preload("res://world.gd").new()
 	add_child(world)
 	world.build(payload)

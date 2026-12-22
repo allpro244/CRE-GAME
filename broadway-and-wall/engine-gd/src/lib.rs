@@ -10,6 +10,7 @@ use godot::prelude::*;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
 
+mod answer;
 mod memory;
 #[cfg(any(windows, test))]
 mod webview_style;
@@ -30,7 +31,7 @@ fn run_raw(msg: &str) -> String {
     match serde_json::from_str::<PageMsg>(msg) {
         Ok(m) => {
             let out = run(&Job { id: 0, call: m.call, a: m.a, b: m.b, n: if m.n > 0.0 { m.n as u32 } else { 0 }, read: m.read, raw: false });
-            serde_json::json!({ "t": "eng-r", "id": m.id, "out": out }).to_string()
+            answer::message(&m.id, &out)
         }
         Err(e) => serde_json::json!({ "t": "eng-r", "id": serde_json::Value::Null, "err": format!("engine-gd: a page message it cannot read: {e}") }).to_string(),
     }

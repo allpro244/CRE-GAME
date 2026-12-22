@@ -103,6 +103,11 @@ func set_market(m: Dictionary) -> void:
 	_density()
 
 
+# every car the camera draws now, whichever system drives it (tools/check-cars.gd)
+func cars_drawn(cam: Camera3D, t: float) -> Array:
+	return traffic.cars_drawn(cam, t) + flow.cars_drawn(cam, t)
+
+
 var prof := OS.get_environment("LIFE_PROF") != ""
 var warp := float(OS.get_environment("LIFE_WARP")) if OS.get_environment("LIFE_WARP") != "" else 0.0
 var prof_us := [0, 0, 0]

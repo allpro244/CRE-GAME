@@ -42,6 +42,7 @@ import { LandComps } from "./LandComps";
 import { isCivicLand } from "@/iface/gen/demand";
 import { blockReport } from "@/iface/gen/demand";
 import { usd, sf } from "@/ui/format";
+import { shortNow } from "@/ui/kit/scheme";
 import { devUseLabel, useLabel } from "@/ui/panels/shared";
 import { useAssembleCandidates } from "@/ui/panels/PropertyDesks";
 import type { FileRead, LeverKey } from "./read";
@@ -551,9 +552,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
       {(eligible.length > 0 || picked.length > 0) && <Effect rows={rows} note={picked.length ? undefined : "Pick lots here or on the plan."} />}
       {picked.length > 0 && !selfBlocked && (
         <Acts>
-          <button type="button" className="btn btn-sm btn-buy" onClick={() => { useStore.getState().assemble([bbl, ...picked], { payoff: payoff.due > 0 }); ctx.setJoins([]); ctx.setPick(null); }}>
-            Join them · {usd(cost + payoff.due)}
-          </button>
+          <PayBtn main cost={cost + payoff.due} onClick={() => { useStore.getState().assemble([bbl, ...picked], { payoff: payoff.due > 0 }); ctx.setJoins([]); ctx.setPick(null); }}>Join them</PayBtn>
           {eligible.length > 1 && picked.length < eligible.length && <button type="button" className="btn btn-sm" onClick={() => ctx.setJoins(eligible.map((x) => x.bbl))}>All {eligible.length}</button>}
           <button type="button" className="btn btn-sm" onClick={() => ctx.setJoins([])}>Clear</button>
         </Acts>
@@ -569,6 +568,17 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
 const boardRead = (f: NonNullable<ReturnType<typeof varianceFindings>>) => f.granted ? `approval, up to ${f.grantTo.toFixed(1)} FAR`
   : `a refusal: ${f.why === "need" ? "the site earns as much today" : f.why === "neighbourhood" ? "it is denser than the area around it" : f.why === "prior" ? "an earlier permission is not built yet" : "the best building here needs no more"}`;
 const WHY: Record<string, string> = { need: "the lot does not need it", neighbourhood: "too big for the area", prior: "an earlier permission is not built yet" };
+
+/** A button that pays today. When your cash and your line of credit cannot cover it, it is off and says what is missing. */
+function PayBtn({ cost, main, onClick, children }: { cost: number; main?: boolean; onClick: () => void; children: ReactNode }) {
+  const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!;
+  const short = shortNow(game, parcels, cost);
+  return (
+    <button type="button" className={"btn btn-sm" + (main ? " btn-buy" : "")} disabled={short > 0} title={short > 0 ? `It costs ${usd(cost)} today.` : undefined} onClick={onClick}>
+      {short > 0 ? `Short ${usd(short)}` : <>{children} · {usd(cost)}</>}
+    </button>
+  );
+}
 
 function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: GameState; parcels: ParcelTable; open: boolean; onToggle: () => void }) {
   useNativeReads();
@@ -611,9 +621,7 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
           )}
           {game.holdings[bbl] && !cal.contest && hq && (
             <Acts>
-              <button type="button" className={"btn btn-sm" + (hq.hardship ? " btn-buy" : "")} onClick={() => useStore.getState().contestLandmark(bbl)}>
-                Fight it · {usd(hq.counsel)}
-              </button>
+              <PayBtn main={hq.hardship} cost={hq.counsel} onClick={() => useStore.getState().contestLandmark(bbl)}>Fight it</PayBtn>
             </Acts>
           )}
           {cal.contest && <div className="pf-fx-note">You are fighting it. The lawyers are paid whether you win or lose.</div>}
@@ -628,9 +636,7 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
             { k: "Lawyers", a: "", b: usd(hq.counsel) },
           ]} note={<>The city lifts landmark status only if the building earns less than a fair return on the day it decides. Today it <b className={hq.hardship ? "pf-good" : "pf-bad"}>{hq.hardship ? "would grant it" : "would refuse it"}</b>.</>} />
           <Acts>
-            <button type="button" className={"btn btn-sm" + (hq.hardship ? " btn-buy" : "")} onClick={() => useStore.getState().contestLandmark(bbl)}>
-              Ask the city to lift it · {usd(hq.counsel)}
-            </button>
+            <PayBtn main={hq.hardship} cost={hq.counsel} onClick={() => useStore.getState().contestLandmark(bbl)}>Ask the city to lift it</PayBtn>
           </Acts>
         </>
       )}
@@ -663,9 +669,9 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
           {tooSmall(rec, most) && <div className="pf-fx-note">This lot is too small to use even today's limit: the largest building it can take is {sf(most)}. More FAR would not make it bigger. A bigger lot would.</div>}
           {vu && !vu.adds && <div className="pf-fx-note">It adds nothing today: a builder pays no more here at {vq.targetFar.toFixed(1)} FAR than at {vq.currentFar.toFixed(1)}{!vu.dirt ? `, or than the $${vu.standingPsf.toFixed(0)}/sf of land the building here is worth` : ""}.</div>}
           <Acts>
-            <button type="button" className={"btn btn-sm" + (vu?.adds ? " btn-buy" : "")} onClick={() => useStore.getState().applyVariance(bbl, vq.targetFar)}>
-              {vu && !vu.adds ? "File anyway" : "File"} for {vq.targetFar.toFixed(1)} FAR · {usd(vq.cost)}
-            </button>
+            <PayBtn main={vu?.adds} cost={vq.cost} onClick={() => useStore.getState().applyVariance(bbl, vq.targetFar)}>
+              {vu && !vu.adds ? "File anyway" : "File"} for {vq.targetFar.toFixed(1)} FAR
+            </PayBtn>
           </Acts>
           <div className="pf-fx-note">The fees are not refunded. The board grants only as much as the best building on this lot needs.</div>
         </>

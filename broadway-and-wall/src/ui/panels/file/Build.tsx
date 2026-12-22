@@ -61,7 +61,7 @@ import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } fro
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
-import { deskScheme, coverFor, QUALITY_NOTE, type DeskScheme } from "@/ui/kit/scheme";
+import { deskScheme, coverFor, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
 import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
@@ -1338,6 +1338,7 @@ function Cheque({ d }: { d: DeskScheme }) {
   const loan = d.plan.commitment;
   // the purse of a lot you own alone is your cash and what the line of credit still lends: say so, the top bar shows cash only
   const sp = spendable(game, parcels), line = !d.purse.fund && Math.abs(sp.total - d.purse.total) < 1 ? sp.line : 0;
+  const below = d.purse.fund ? 0 : Math.max(0, -game.cash);
   return (
     <div className="pf-cheque" title={`All of it: ${usd(d.plan.equity)} of the building cost, the lender's fee of ${usd(d.plan.pointsCost)}, ${usd(d.need.margin)} (6%) kept back for overruns${d.hedge > 0 ? `, ${usd(d.hedge)} for the rate ${d.takeout === "fixed" ? "lock" : "cap"}` : ""}${d.siteDebt > 0 ? `, and ${usd(d.siteDebt)} to repay the loan on the land` : ""}. ${usd(d.need.dayOne)} of it leaves today.`}>
       <div className="pf-cheque-h">
@@ -1351,7 +1352,7 @@ function Cheque({ d }: { d: DeskScheme }) {
         <b className={"pf-cheque-need" + (d.short > 0 ? " short" : "")} style={{ left: w(need) }} />
         <b className="pf-cheque-day" style={{ left: w(d.need.dayOne) }} />
       </div>
-      <div className="pf-cheque-k"><span>you have {usd(have)}{line > 0 ? `, ${usd(line)} of it from your line of credit` : ""}</span></div>
+      <div className="pf-cheque-k"><span>{below > 0 ? `your cash is ${usd(below)} below zero${have > 0 ? `, and your line of credit has ${usd(have)} left` : ""}` : `you have ${usd(have)}${line > 0 ? `, ${usd(line)} of it from your line of credit` : ""}`}</span></div>
       <div className="pf-cheque-k"><span>{loan > 0 ? `the loan covers ${usd(loan)} of ${usd(d.plan.costTotal + d.plan.interestReserve)}` : "no loan: all your own cash"}</span></div>
       <div className="pf-cheque-k"><span>{usd(d.need.dayOne)} today + {usd(d.plan.equity - d.plan.equityAtClose)} as it builds + {usd(d.need.margin)} kept back for overruns</span></div>
     </div>
@@ -1855,7 +1856,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const cash = plan ? devFundingNeed(plan) : { whole: 0, dayOne: 0, margin: 0 };
   const need = cash.whole;
-  const short = plan ? Math.max(0, need - have) : 0;
+  const short = plan ? shortBy(game, need, have, purse.fund || !!purse.closed) : 0;
   const pick = (t: "multifamily" | "mixed") => { setTarget(t); useStore.getState().setDevDraft(bbl, { reuseTarget: t }); };
   const study: YourStudy = game.holdings[bbl]?.devDraft?.study ?? {};
   const net = plan ? afterTax(plan, yourProForma(plan, study)) : null;

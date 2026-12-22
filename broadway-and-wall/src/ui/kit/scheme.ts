@@ -31,6 +31,7 @@ import { CONSTRUCTION_LENDER } from "@/shared/types";
 import { productOf, productsForUse, type ProductKey, type ProductType } from "@/shared/products";
 import { layoutProduct } from "@/iface/gen/products";
 import { heldByRaises } from "@/iface/gen/investors";
+import { spendable } from "@/iface/gen/credit";
 
 export const DESK_USES: DevUse[] = ["office", "multifamily", "mixed", "retail", "industrial"];
 /** The mixed stack the desk builds: shops at grade, offices, flats (capped by the two-storey retail rule). */
@@ -98,6 +99,11 @@ export function verdictNote(plan: DevPlan, street: { h: number; who: string | nu
     ? `No builder in town would start this today: it is worth only ${pct}% more than it costs.`
     : "No builder in town would start this today: it would be worth less than it costs.";
 }
+
+/** How much more cash you need for a payment of `need` when you can spend `have`. Cash below zero has to be made good first. */
+export const shortBy = (game: GameState, need: number, have: number, fund = false) => (need > have ? need - have + (fund ? 0 : Math.max(0, -game.cash)) : 0);
+/** The same for a payment out of your cash and your line of credit. */
+export const shortNow = (game: GameState, parcels: ParcelTable, need: number) => shortBy(game, need, spendable(game, parcels).total);
 
 /** What each build quality is, in a line. */
 export const QUALITY_NOTE: Record<BuildTierKey, string> = {
@@ -172,7 +178,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const need = { ...need0, whole: need0.whole + (plan ? siteDebt : 0), dayOne: need0.dayOne + (plan ? siteDebt : 0) };
   const purse = groundbreakPurseForDesk(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
-  const short = Math.max(0, need.whole - have, need.dayOne - have);
+  const short = shortBy(game, Math.max(need.whole, need.dayOne), have, purse.fund || !!purse.closed);
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0;
   // less the income it does not earn while it lets (the yield's own denominator) — dev.ts tierProfit, the firms' test too
   const profit = plan && plan.exitYield > 0 ? tierProfit(plan) : 0;
@@ -185,7 +191,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   // every desk's terms on this job, for the lender choice
   const quotes = planMax ? constructionQuotes(game, planMax.mix, planMax.costTotal) : [];
   const quote = plan ? quotes.find((q) => q.lender === plan.lender) : undefined;
-  const why = !plan ? (bar ?? "No scheme prices here")
+  const why = !plan ? (bar ?? "Nothing can be built here as drawn")
     : purse.closed ? purse.closed
     : game.raises?.[bbl] ? "A raise is open on this lot"
     : short > 0 ? `Short ${Math.round(short / 1000).toLocaleString()}K`

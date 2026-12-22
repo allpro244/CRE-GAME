@@ -145,7 +145,7 @@ pub(super) fn desk_room_with_rows(s: &GameState, l: &Lender, obligor: &str, open
     room_of(l, on_desk, exposure, opening)
 }
 /// deskRooms: every desk's room for this borrower, off one walk.
-pub(super) fn desk_rooms(s: &GameState, obligor: &str, opening: bool) -> Vec<f64> {
+fn desk_rooms(s: &GameState, obligor: &str, opening: bool) -> Vec<f64> {
     let opening = at_opening(s, opening);
     let acc = desk_sums(s, obligor, false, opening);
     s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| {
@@ -172,14 +172,14 @@ pub struct Origination { pub lender: String, pub rate_pct: f64, pub term_m: f64,
 /// rivalDebt.ts pickDesk (on shopLoan): the cheapest desk that writes the whole amount with room for it,
 /// held to the runner-up's term sheet; else the one quoting most with room; else the roomiest.
 pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Origination {
-    let (out, contest) = desk_for(s, desk_rooms(s, obligor, o.opening), amount, value, noi_yr, o, credit);
+    let (out, contest) = desk_for(s, obligor, amount, value, noi_yr, o, credit);
     if let Some((won, all)) = contest { quote::note_competition(s, &won, &all, amount, value, o.klass); }
     out
 }
-/// pickDesk's choice on each desk's room for the borrower, which writes nothing: the desk, and the contest it won where
-/// the ask is one to record.
-fn desk_for(s: &GameState, rooms: Vec<f64>, amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> (Origination, Option<(quote::Contest, Vec<quote::Contest>)>) {
+/// pickDesk's choice, which writes nothing: the desk, and the contest it won where the ask is one to record.
+fn desk_for(s: &GameState, obligor: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> (Origination, Option<(quote::Contest, Vec<quote::Contest>)>) {
     struct C { lender: &'static str, product: &'static str, rate_pct: f64, term_m: f64, principal: f64, room: f64, writes: bool }
+    let rooms = desk_rooms(s, obligor, o.opening);
     let lenders: Vec<String> = s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| l.name.clone()).collect();
     let room_by = |name: &str| lenders.iter().position(|n| n == name).map_or(f64::NAN, |i| rooms[i]);
     let file_off = |s: &GameState, product: &str| quote::product_by_id(product).map_or(0.0, |p| rel_discount_at(s, &p, credit));
@@ -278,7 +278,7 @@ pub fn origination_cost(s: &GameState, r: &Rival, bbl: &str, borrowed: f64, valu
     if !(amount > 0.0) { return 0.0; }
     let prior = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
     let total = prior + amount;
-    let (d, _) = desk_for(s, super::room::desks_of(s, &r.id), total, max(value, total), noi_yr, Ask { record: false, opening: false, ..o }, r.creditRec.as_ref());
+    let (d, _) = desk_for(s, &r.id, total, max(value, total), noi_yr, Ask { record: false, opening: false, ..o }, r.creditRec.as_ref());
     product_cost(Some(&d.product), borrowed, 0.0)
 }
 

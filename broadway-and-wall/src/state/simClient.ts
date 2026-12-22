@@ -11,6 +11,7 @@
  */
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
+import { actionsSettled } from "@/state/nativeActions";
 import { dropGuesses, finishNativeMonth, forgetLaneTown, nativeMonth, nativeMonthAhead, nativeSpan, nativeTurnAhead, sameMonthAhead, type EngineCall, type Reached } from "@/state/nativeMonth";
 import { engineLog, nativeEngine } from "@/godot/engineClient";
 import { ifaceAdopt } from "@/iface/runtime";
@@ -58,7 +59,7 @@ export function primeAhead(s: GameState, parcels: ParcelTable, _bbls: string[], 
   dropNativeGuess();
   if (s.gameOver || flagOff("simahead")) return;
   const on = () => nativeNext === next;
-  const next: NonNullable<typeof nativeNext> = { from: s, parcels, p: turning.then(() => (on() ? nativeMonthAhead(s, parcels, adjacency, lane1, lane0, seen) : null)).catch(() => null) };
+  const next: NonNullable<typeof nativeNext> = { from: s, parcels, p: turning.then(() => (on() ? nativeMonthAhead(s, parcels, adjacency, lane1, lane0, seen, actionsSettled) : null)).catch(() => null) };
   nativeNext = next;
   void next.p.then((text) => {
     next.text = text;

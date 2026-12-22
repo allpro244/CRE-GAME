@@ -134,7 +134,7 @@ function playText(...a: Parameters<typeof playOn>): Promise<string | null> {
 }
 async function playOn(
   prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall, prologue: boolean,
-  lane: number, lend?: EngineCall, seen?: readonly string[],
+  lane: number, lend?: EngineCall, seen?: readonly string[], settled?: () => Promise<void>,
 ): Promise<string | null> {
   if (prev.gameOver) return null;
   const cuts = prev.cutOrder?.length ?? 0;
@@ -158,7 +158,13 @@ async function playOn(
   if (obsolete()) return null;
   if (lane === 0 && holdRevision !== at) was = null;   // something else was put there while the town loaded
   if (was !== prev) {
-    if (lend) await lendToAhead(prev, lend);
+    if (lend) {
+      // A decision being answered holds lane 0, which can lend nothing meanwhile. Written out instead, the state is
+      // 35 MB of text, half a second of the page, for a month the decision is about to throw away: wait for it.
+      await settled?.();
+      if (obsolete()) return null;
+      await lendToAhead(prev, lend);
+    }
     if (obsolete()) return null;
     const held = await sendState(prev, call, was);
     if (obsolete()) return null;
@@ -262,9 +268,9 @@ export async function finishNativeMonth(text: string, prev: GameState, parcels: 
  */
 export function nativeMonthAhead(
   prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall, lane0: EngineCall,
-  seen?: readonly string[],
+  seen?: readonly string[], settled?: () => Promise<void>,
 ): Promise<string | null> {
-  return playText(prev, parcels, adjacency, call, true, 1, lane0, seen);
+  return playText(prev, parcels, adjacency, call, true, 1, lane0, seen, settled);
 }
 
 /** A month the second thread reached beyond the month ahead: how many from the state on screen, where it waits, and its text where the turn ends on it. */

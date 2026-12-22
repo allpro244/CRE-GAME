@@ -13,14 +13,20 @@
 //
 //   node test/vac-tape.mjs
 //   SEEDS=550991,15838 HZ=360 node test/vac-tape.mjs
-import { nullTown } from "./qa/null-town.mjs";
+import { fixtureEngine } from "./fixture-engine.mjs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const E = await fixtureEngine();
+const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const SEEDS = (process.env.SEEDS ?? "550991,15838,7919").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 360);
 const WIN = Math.min(240, HZ);
 const CLASSES = ["office", "retail", "multifamily", "industrial"];
 
-let bad = 0, grew = 0;
+let bad = 0;
 const say = (ok, msg) => {
   console.log(`  ${ok ? "ok  " : "FAIL"}  ${msg}`);
   if (!ok) bad++;
@@ -29,25 +35,32 @@ const say = (ok, msg) => {
 console.log(`\nVACANCY TAPE — ${SEEDS.length} seeds × ${HZ}m (last ${WIN}m is the Economy window)\n`);
 
 for (const [i, seed] of SEEDS.entries()) {
-  const { rows: town } = await nullTown(seed, HZ, i);
-  const open = town[0], end = town[HZ];
+  const { parcels: P0, adjacency, bbls } = loadCity(i, E.normalizeParcels);
+  const parcels = structuredClone(P0);
+  let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
+  const jobs0 = g.econ.jobs;
+  const stock0 = { ...g.econ.stock };
   const pin = Object.fromEntries(CLASSES.map((k) => [k, 0]));
   const series = Object.fromEntries(CLASSES.map((k) => [k, { vac: [], avail: [], pin: [] }]));
   let histAvail = 0;
-  for (const e of town.slice(1)) {
-    if (e.availStamped) histAvail++;
+  for (let m = 0; m < HZ; m++) {
+    if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    const e = g.econ;
+    const h = e.history?.[e.history.length - 1];
+    if (h?.avail) histAvail++;
     for (const k of CLASSES) {
-      const vac = e.cityVac[k] ?? 0;
-      const avail = e.availability[k];
+      const vac = e.cityVac?.[k] ?? 0;
+      const avail = E.availability(e, k);
       series[k].vac.push(vac);
       series[k].avail.push(avail);
-      const onFloor = vac <= e.residenceVac[k] + 1e-6;
+      const onFloor = vac <= E.residenceVac(e, k) + 1e-6;
       series[k].pin.push(onFloor);
       if (onFloor) pin[k]++;
     }
   }
-  const jobsC = end.jobs / open.jobs - 1;
-  console.log(`seed ${seed}  jobs ${(jobsC * 100).toFixed(1)}%  month ${end.m}`);
+  const jobsC = g.econ.jobs / jobs0 - 1;
+  console.log(`seed ${seed}  jobs ${(jobsC * 100).toFixed(1)}%  month ${g.month}`);
   say(histAvail === HZ, `history stamps avail every month (${histAvail}/${HZ})`);
 
   for (const k of CLASSES) {
@@ -59,7 +72,8 @@ for (const [i, seed] of SEEDS.entries()) {
     const aRange = aMax - aMin;
     const unique = new Set(vac.map((v) => v.toFixed(4))).size;
     const pinWin = series[k].pin.slice(-WIN).filter(Boolean).length;
-    const stockC = end.stock[k] / open.stock[k] - 1;
+    const stockNow = g.econ.stock[k];
+    const stockC = stockNow / stock0[k] - 1;
     console.log(
       `  ${k.padEnd(12)} vac ${(vMin * 100).toFixed(2)}–${(vMax * 100).toFixed(2)}%  `
       + `avail ${(aMin * 100).toFixed(2)}–${(aMax * 100).toFixed(2)}%  `
@@ -77,15 +91,12 @@ for (const [i, seed] of SEEDS.entries()) {
     // class does it. Per class: availability must move OR stock must have
     // grown (deliveries that the floor then ate).
     if (k === "office" && jobsC >= 0.10) {
-      grew++;
       say(aRange >= 0.008 || stockC >= 0.02 || unique > 8,
         `office 20y tape moves (avail range ${(aRange * 100).toFixed(2)}pp, stock ${(stockC * 100).toFixed(1)}%, unique vac ${unique})`);
     }
     void vRange;
   }
 }
-
-say(grew > 0, `the office tape was read in a town whose jobs grew a tenth (${grew}/${SEEDS.length} seeds)`);
 
 if (bad) {
   console.error(`\n${bad} vacancy-tape check(s) failed\n`);

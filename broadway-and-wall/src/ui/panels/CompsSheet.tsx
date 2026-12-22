@@ -34,21 +34,21 @@ export function CompsSheet() {
    * on the lot now. So the year is printed only where the two cannot disagree:
    * the standing building must have been standing when the deed moved. A lot
    * redeveloped since resolves to a later year and a razed one to none, and
-   * both print a dash rather than dressing a decade-old sale in today's
+   * both print nothing rather than dressing a decade-old sale in today's
    * tower — the same appraisal-date error `mark` exists to avoid. Dirt has no
    * year at all. `resolveRec` is what every other surface reads, so a
    * delivered building shows its completion year here too.
    */
   const vintage = (c: { bbl: string; sf: number; m: number }) => {
-    if (c.sf <= 0) return "—";
+    if (c.sf <= 0) return "";
     const y = resolveRec(parcels, game, c.bbl)?.yearBuilt ?? 0;
-    return y > 0 && y <= START_YEAR + Math.floor(c.m / 12) ? String(y) : "—";
+    return y > 0 && y <= START_YEAR + Math.floor(c.m / 12) ? `built ${y}` : "";
   };
   if (comps.length < 3) {
     return (
       <>
         <div className="page-section">Comparable sales</div>
-        <div className="hint">Nothing has changed hands yet that is worth calling a comp. Come back once the market has printed a few.</div>
+        <div className="hint">Too few buildings have been sold so far. The list starts after three sales.</div>
       </>
     );
   }
@@ -57,24 +57,25 @@ export function CompsSheet() {
   return (
     <>
       <div className="page-section">
-        Comparable sales · {recent.length} in the last {win / 12} years
+        Comparable sales · {recent.length === 40 ? "latest 40" : recent.length} in the last {win / 12} years
       </div>
       <div className="hint">
-        Closed prices, not appraisals. The cap rate is the going-in yield on what the buyer actually paid — when it
-        drifts down across a class, the market is repricing and your own book is worth more than the tape says.
+        Prices buyers paid, not appraisals. The cap rate is a year's income (NOI) divided by that price. When cap rates fall
+        for a type of building, buyers are paying more for the same income, and yours are worth more too.
       </div>
       <div className="btn-row" style={{ marginBottom: 8 }}>
         {[36, 60, 120, 300].map((w) => (
           <button key={w} className={"btn-mini" + (win === w ? " on" : "")} onClick={() => setWin(w)}>
-            {w / 12} yr
+            {w / 12} years
           </button>
         ))}
       </div>
       <table className="tbl">
         <thead>
           <tr>
-            <th>Class</th><th className="num">Trades</th><th className="num">Median cap</th>
-            <th className="num">Median $/sf</th><th className="num">Volume</th><th className="num">Distressed</th>
+            <th>Type</th><th className="num">Sales</th><th className="num" title="The middle sale: half were higher, half lower">Middle cap rate</th>
+            <th className="num" title="The middle sale: half were higher, half lower">Middle $/sf</th><th className="num" title="Total paid">Total</th>
+            <th className="num" title="Share of sales by owners under pressure, or by a bank">Forced sales</th>
           </tr>
         </thead>
         <tbody>
@@ -82,17 +83,17 @@ export function CompsSheet() {
             const st = compStats(game, k, win);
             return (
               <tr key={k}>
-                <td>{k === "land" ? "Land" : CLASS_LABEL[k]}</td>
+                <td>{CLASS_LABEL[k]}</td>
                 {st ? (
                   <>
                     <td className="num">{st.n}</td>
                     <td className="num">{k === "land" ? "—" : `${st.medCap.toFixed(2)}%`}</td>
-                    <td className="num">${st.medPsf.toFixed(0)}{k === "land" ? " lot" : ""}</td>
+                    <td className="num">${st.medPsf.toFixed(0)}{k === "land" ? " of lot" : ""}</td>
                     <td className="num">{usd(st.volume)}</td>
                     <td className={"num" + (st.distressShare > 0.3 ? " neg" : "")}>{(st.distressShare * 100).toFixed(0)}%</td>
                   </>
                 ) : (
-                  <td colSpan={5} className="dim">too few prints to call it a market</td>
+                  <td colSpan={5} className="dim">too few sales to say</td>
                 )}
               </tr>
             );
@@ -112,7 +113,7 @@ export function CompsSheet() {
         const C: Record<(typeof KL)[number], string> = { office: "#3d6f9e", retail: "#a8562e", multifamily: "#4a7d5a", industrial: "#7a6a45" };
         return (
           <>
-            <div className="page-section" style={{ marginTop: 14 }}>Cap rates — twenty years, by class</div>
+            <div className="page-section" style={{ marginTop: 14 }}>Market cap rates by type</div>
             <LineChart height={132}
               series={KL.map((k) => ({ label: CLASS_LABEL[k], color: C[k], pts: hist.map((h) => h.cap?.[k] ?? game.econ.capRate[k]) }))}
               yFmt={(v) => `${v.toFixed(1)}%`}
@@ -120,15 +121,7 @@ export function CompsSheet() {
               xAt={(i) => monthLabel(hist[i]?.q ?? 0)}
             />
             <div className="hint">
-              {KL.map((k) => (
-                <span key={k} style={{ marginRight: 14, whiteSpace: "nowrap" }}>
-                  <span style={{ display: "inline-block", width: 12, height: 3, background: C[k], verticalAlign: "middle", marginRight: 5 }} />
-                  {CLASS_LABEL[k]}
-                </span>
-              ))}
-              — a print well above its line bought a problem or a bargain; below it, somebody paid up. When a
-              whole line drifts down, the market is repricing and your own book is worth more than the tape
-              says yet.
+              A sale with a cap rate well above its line bought problems or a bargain. Below the line, the buyer paid a high price.
             </div>
           </>
         );
@@ -141,7 +134,7 @@ export function CompsSheet() {
           <div className="page-section" style={{ marginTop: 14 }}>Who has been active</div>
           <table className="tbl">
             <thead>
-              <tr><th>Firm</th><th className="num">Bought</th><th className="num">Sold</th><th className="num">Net</th><th>Read</th></tr>
+              <tr><th>Firm</th><th className="num">Bought</th><th className="num">Sold</th><th className="num" title="Bought less sold">Net</th><th>What it means</th></tr>
             </thead>
             <tbody>
               {flows.map((f) => (
@@ -151,9 +144,9 @@ export function CompsSheet() {
                   <td className="num">{f.soldN ? `${f.soldN} · ${usd(f.sold)}` : "—"}</td>
                   <td className={"num" + (f.net < 0 ? " neg" : "")}>{f.net >= 0 ? "+" : "−"}{usd(Math.abs(f.net))}</td>
                   <td className="dim">
-                    {f.boughtN >= 4 && f.net > 0 ? "Buying hard. They are the bid you are up against."
-                      : f.soldN >= 3 && f.net < 0 ? "Getting out. Ask why before you buy what they are selling."
-                      : f.net > 0 ? "Net buyer" : f.net < 0 ? "Net seller" : "Even"}
+                    {f.boughtN >= 4 && f.net > 0 ? "Buying a lot. Expect it to bid against you."
+                      : f.soldN >= 3 && f.net < 0 ? "Selling a lot. Ask why before you buy from it."
+                      : f.net > 0 ? "Buying more than it sells" : f.net < 0 ? "Selling more than it buys" : "Even"}
                   </td>
                 </tr>
               ))}
@@ -162,14 +155,14 @@ export function CompsSheet() {
         </>
       )}
 
-      <div className="page-section" style={{ marginTop: 14 }}>Recent prints</div>
+      <div className="page-section" style={{ marginTop: 14 }}>Recent sales</div>
       <div>
         <table className="tbl">
           <thead>
             <tr>
               <th>Property</th>
               <th className="num">Price</th>
-              <th>Parties</th>
+              <th>Buyer and seller</th>
             </tr>
           </thead>
           <tbody>
@@ -178,16 +171,16 @@ export function CompsSheet() {
                 style={{ cursor: "pointer" }}
                 onClick={() => { setPage("none"); select(c.bbl); }}>
                 <td>
-                  <div>{c.address}{c.distress ? " · distressed" : ""}</div>
+                  <div>{c.address}{c.distress ? " · forced sale" : ""}</div>
                   <div className="dim" style={{ fontSize: 11 }}>
-                    {monthLabel(c.m)} · {CLASS_LABEL[c.cls as keyof typeof CLASS_LABEL] ?? c.cls} · {vintage(c)}
+                    {[monthLabel(c.m), CLASS_LABEL[c.cls as keyof typeof CLASS_LABEL] ?? c.cls, vintage(c)].filter(Boolean).join(" · ")}
                   </div>
                 </td>
                 <td className="num">
                   {usd(c.price)}
                   <div className="dim" style={{ fontSize: 11 }}>
-                    {c.sf > 0 ? `$${c.psf.toFixed(0)}/sf` : `$${c.psf.toFixed(0)} land`}
-                    {c.capRate > 0 ? ` · ${c.capRate.toFixed(2)}%` : ""}
+                    {c.sf > 0 ? `$${c.psf.toFixed(0)}/sf` : `$${c.psf.toFixed(0)}/sf of lot`}
+                    {c.capRate > 0 ? ` · ${c.capRate.toFixed(2)}% cap` : ""}
                   </div>
                 </td>
                 <td>

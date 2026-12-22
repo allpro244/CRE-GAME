@@ -32,7 +32,11 @@ pub fn party_key_of(v: &Value) -> String { N::party_key(party_k(v), party_id(v))
 /// firmDeals.ts firmParty.
 pub fn firm_party(id: &str) -> Value { serde_json::json!({ "k": "firm", "id": id }) }
 /// negId of a firm's talk on a deed.
-pub fn firm_neg_id(bbl: &str, firm: &str) -> String { N::neg_id(bbl, &N::party_key("firm", Some(firm))) }
+pub fn firm_neg_id(bbl: &str, firm: &str) -> String {
+    let id = format!("{bbl}|firm:{firm}");
+    debug_assert_eq!(id, N::neg_id(bbl, &N::party_key("firm", Some(firm))));
+    id
+}
 /// negId of the player's talk on a deed.
 pub fn player_neg_id(bbl: &str) -> String { N::neg_id(bbl, "player") }
 
@@ -206,7 +210,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
     let (cash, line, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
     if total < dep {
         let fm = super::talks::fmt_m;
-        return Err(format!("Deposit on {} is {}; available {} ({} cash, {} on the line).", fm(px), fm(dep), fm(total), fm(cash), fm(line)));
+        return Err(format!("The deposit on {} is {}. You can spend {} ({} in cash, {} on the line of credit).", fm(px), fm(dep), fm(total), fm(cash), fm(line)));
     }
     super::credit::fund_and_book(s, &mut dv, p, &mut snap, dep, "bought", true, None);
     let prev = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned();
@@ -225,7 +229,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         bbl: bbl.to_string(), sellerKind: kind, sellerName: name.to_string(), yourPrice: JsNum(px), theirPrice: JsNum(px),
         round: prev.as_ref().map_or(JsNum(1.0), |t| t.round), maxRounds: prev.as_ref().map_or(JsNum(1.0), |t| t.maxRounds),
         openedM: prev.as_ref().map_or(s.month, |t| t.openedM), r#final: None, stalls: None,
-        note: format!("Agreed at {} with {name}{} {} of earnest money is posted and hard. Place the debt and fund it by {due} or the deposit is theirs.",
+        note: format!("Agreed at {} with {name}{} Your {} deposit is paid and non-refundable. Arrange any loan and close by {due}, or the seller keeps the deposit.",
             fm(px), if name.ends_with('.') { "" } else { "." }, fm(dep)),
         agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), offMarket: if off_market { Some(true) } else { None },
     };
@@ -275,8 +279,8 @@ pub fn why_belief(s: &mut GameState, r: Option<usize>, k: &str) -> f64 {
         nm.set("comps", b.nC);
         nm.set("lagM", b.lagM);
         super::why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(who.clone()), n: Some(nm),
-            ..super::why::Ev::new("belief.rent", format!("{who} underwrote {}% real {k} rent growth (it has seen {}% over the last year) and {}% vacancy: {}",
-                to_fixed(b.g.0 * 100.0, 1), to_fixed(trail * 100.0, 1), to_fixed(b.vac.0 * 100.0, 1), from.join(", "))) }
+            ..super::why::Ev::new("belief.rent", format!("{who} assumed {}% real {} rent growth (it has seen {}% over the last year) and {}% vacancy: {}",
+                to_fixed(b.g.0 * 100.0, 1), T::get(T::CAP_CLASS_WORD, k).unwrap_or(k), to_fixed(trail * 100.0, 1), to_fixed(b.vac.0 * 100.0, 1), from.join(", "))) }
     }, |_| Vec::new())
 }
 
@@ -298,7 +302,7 @@ pub fn note_round_closed(s: &mut GameState, bbl: &str, bids: &[TapeBid], n: f64,
     nm.set("debtRate", JsNum(prd.unwrap_or(0.0)));
     nm.set("ltv", JsNum(fixed(top.w, 2)));
     let next = bids.get(1).map_or(String::new(), |b| format!(", next {}", money(b.bid)));
-    ev.t += &format!(" · {} bid{}{next} · debt {}% on {}%", bids.len(), if bids.len() == 1 { "" } else { "s" }, to_fixed(top.rd * 100.0, 1), number_to_string(round(top.w * 100.0)));
+    ev.t += &format!(" · {} bid{}{next} · loan at {}%, {}% LTV", bids.len(), if bids.len() == 1 { "" } else { "s" }, to_fixed(top.rd * 100.0, 1), number_to_string(round(top.w * 100.0)));
     if ev.c.is_none() { ev.c = Some(Vec::new()); }
     let k = serde_json::to_value(pk).unwrap();
     let bel = why_belief(s, Some(top.r), k.as_str().unwrap());
@@ -315,8 +319,8 @@ fn failed_top(bids: &[TapeBid]) -> Option<&TapeBid> { bids.iter().find(|b| b.kin
 pub(super) fn failed_round_caps(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid], view: Option<&super::dealview::DealView>) -> Option<(f64, f64)> {
     if !matches!(rec.class.as_str(), "office" | "retail" | "multifamily" | "industrial") { return None; }
     let (v, top) = (view?, failed_top(bids)?);
-    let cap = |px: f64| super::tape::implied_cap(s, lp, rec, &li.bbl, px, v.cond, Some(v.cond_idx), None);
-    cap(top.bid).zip(cap(li.ask.0))
+    let at = super::tape::cap_reader(s, lp, rec, &li.bbl, v.cond, Some(v.cond_idx), None)?;
+    at.at(top.bid).zip(at.at(li.ask.0))
 }
 /// propmarket.ts noteRoundFailed: the best income bid and the ask met halfway, at half weight, on the cap tape.
 #[allow(clippy::too_many_arguments)]

@@ -77,7 +77,7 @@ ok(fltT.principal <= fixT.principal * 1.05 || !fixT.dscrConstrained,
 console.log("apartments only");
 const office = E.quote(g, arm, price, noi, "office", false, undefined, "standard");
 const flats = E.quote(g, arm, price, noi, "multifamily", false, undefined, "standard");
-ok(office.principal === 0 && /multifamily only/.test(office.concWhy ?? ""), `office: nothing, "${office.concWhy}"`);
+ok(office.principal === 0 && /apartments only/.test(office.concWhy ?? ""), `office: nothing, "${office.concWhy}"`);
 ok(flats.principal > 0, `apartments: ${Math.round(flats.principal / 1000)}K at ${flats.ratePct}%`);
 
 console.log("monthly reset through the cap");

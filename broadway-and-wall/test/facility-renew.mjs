@@ -45,7 +45,7 @@ for (const [label, prep] of [["normal", (s)=>s], ["broke, sized to balance", (s)
   console.log(`  ${label}: balance ${before.bal} -> ${n.facility?.balance}; ${news.slice(0, 220)}`);
   ok(Math.abs(resid) < 1, `${label}: the maturity month reconciles (residual ${Math.round(resid)})`);
   if (label === "normal") ok(/Facility renewed/.test(news) && n.facility.balance >= before.bal, `${label}: renews, its fee financed as far as the advance reaches`);
-  else ok(/called the maturity/.test(news) && /fees run/.test(news), `${label}: a firm that cannot wire the fee is called, and told it was the fee`);
+  else ok(/demands the whole balance/.test(news) && /fees run/.test(news), `${label}: a firm that cannot wire the fee is called, and told it was the fee`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

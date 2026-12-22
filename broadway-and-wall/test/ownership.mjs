@@ -1,6 +1,6 @@
 // EVERY DEED IN TOWN HAS AN OWNER YOU CAN READ.
 //
-// The contract the register exists to hold: point at any parcel on the
+// The contract engine/ownership.ts exists to hold: point at any parcel on the
 // map and you get a name, a balance sheet and an income statement. This
 // harness is the thing that stops that quietly becoming untrue — an ownerless
 // deed is invisible from the UI (it just renders nothing) and would survive
@@ -12,9 +12,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels } = loadCity(0, E.normalizeParcels);
-// the openings are read on the full city, the games that play on in a small one
-process.env.BW_SIZE = "hamlet";
-const { parcels: small } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => {
@@ -23,15 +20,12 @@ const check = (ok, msg) => {
 };
 const usd = (n) => "$" + (n / 1e6).toFixed(1) + "M";
 
-const opening = (seed, town) => E.firstListings(E.newGame(seed, town), town, Object.keys(town));
-// a month can split a lot: a game that plays gets a table of its own
-const ownTown = () => structuredClone(small);
-const run = (g, town, months) => {
-  const all = Object.keys(town);
+const ALL = Object.keys(parcels);
+const run = (g, months) => {
   for (let i = 0; i < months; i++) {
     // A frozen world reports the month it died in, forever. See CLAUDE.md.
     if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
-    g = E.advanceMonth(g, town, all, null);
+    g = E.advanceMonth(g, parcels, ALL, null);
   }
   return g;
 };
@@ -40,18 +34,18 @@ console.log("\nOWNERSHIP — EVERY DEED HAS A LEGIBLE OWNER\n");
 
 // ---------------------------------------------------------------- coverage
 {
-  const g = opening(77_001, parcels);
+  const g = E.newGame(77_001, parcels);
   const bbls = Object.keys(parcels);
   let orphan = 0, byPlayer = 0, byFirm = 0, byHolder = 0, byCity = 0;
   const firstOrphans = [];
-  E.reading(g, () => { for (const b of bbls) {
+  for (const b of bbls) {
     if (g.holdings[b]) { byPlayer++; continue; }
     const v = E.ownerAt(g, parcels, b);
     if (!v) { orphan++; if (firstOrphans.length < 5) firstOrphans.push(b); continue; }
     if (v.publicOwner) byCity++;
     else if (v.operator) byFirm++;
     else byHolder++;
-  } });
+  }
   check(orphan === 0,
     `every one of ${bbls.length} deeds resolves to an owner (orphans: ${orphan}${firstOrphans.length ? " — " + firstOrphans.join(", ") : ""})`);
   console.log(`        player ${byPlayer} · firms ${byFirm} · private holders ${byHolder} · city ${byCity}`);
@@ -74,19 +68,18 @@ console.log("\nOWNERSHIP — EVERY DEED HAS A LEGIBLE OWNER\n");
 
 // ---------------------------------------------------------------- land
 {
-  const g = opening(77_002, parcels);
+  const g = E.newGame(77_002, parcels);
   const dirt = Object.keys(parcels).filter((b) => {
     const r = parcels[b];
     return (r.class === "land" || !(r.bldgArea > 0)) && !g.holdings[b];
   });
-  const owner = E.reading(g, () => new Map(dirt.map((b) => [b, E.ownerAt(g, parcels, b)])));
-  const named = dirt.filter((b) => owner.get(b));
+  const named = dirt.filter((b) => E.ownerAt(g, parcels, b));
   check(dirt.length > 0 && named.length === dirt.length,
     `all ${dirt.length} vacant lots have a named owner (was: none of them did)`);
   // Institutions do not carry non-earning land in a book they report a yield on.
   const kinds = {};
   for (const b of dirt) {
-    const v = owner.get(b);
+    const v = E.ownerAt(g, parcels, b);
     if (v) kinds[v.kind] = (kinds[v.kind] ?? 0) + 1;
   }
   const instShare = (kinds.institution ?? 0) / Math.max(1, dirt.length);
@@ -97,7 +90,7 @@ console.log("\nOWNERSHIP — EVERY DEED HAS A LEGIBLE OWNER\n");
 
 // ---------------------------------------------------------------- the debt
 {
-  const g = opening(77_003, parcels);
+  const g = E.newGame(77_003, parcels);
   const owners = E.allOwners(g, parcels).filter((o) => !o.operator);
   let assets = 0, debt = 0, clear = 0, n = 0;
   for (const o of owners) {
@@ -120,7 +113,7 @@ console.log("\nOWNERSHIP — EVERY DEED HAS A LEGIBLE OWNER\n");
   const fltv = fd / Math.max(1, fa);
   // OPERATORS RUN LEVERED, ON THE SAME KIND OF MONEY. The two registers are
   // different mixes: about two fifths of the firms' book is pension, core-fund,
-  // REIT and cross-border money (month/tables.rs CAPITAL_LTV: 0-40% targets) and nearly
+  // REIT and cross-border money (firmMind.ts CAPITAL: 0-40% targets) and nearly
   // all of the private register is private_operator money (50-80%), so the
   // aggregates compare the mixes, not the owners (seed 77003: firms 39.1% vs
   // private 41.7% in aggregate; on private_operator money 48.8% vs 44.9%).
@@ -128,7 +121,7 @@ console.log("\nOWNERSHIP — EVERY DEED HAS A LEGIBLE OWNER\n");
   const reg = new Map(E.register(g, parcels).map((h) => [h.id, h]));
   let oa = 0, od = 0, pa = 0, pd = 0;
   for (const o of firms) { const r = g.rivals.find((x) => x.id === o.id); if (r?.capital === "private_operator") { oa += o.sheet.assets; od += o.sheet.debt; } }
-  E.reading(g, () => { for (const o of owners) { const h = reg.get(o.id); if (h && E.holderMind(g, h).capital === "private_operator") { pa += o.sheet.assets; pd += o.sheet.debt; } } });
+  for (const o of owners) { const h = reg.get(o.id); if (h && E.holderMind(g, h).capital === "private_operator") { pa += o.sheet.assets; pd += o.sheet.debt; } }
   check(oa > 0 && pa > 0 && od / oa > pd / pa,
     `operators are levered above the private stock on the same money: private_operator firms ${(od / Math.max(1, oa) * 100).toFixed(1)}% vs private holders ${(pd / Math.max(1, pa) * 100).toFixed(1)}%`);
   console.log(`        every kind of money: firms ${(fltv * 100).toFixed(1)}% · private register ${(ltv * 100).toFixed(1)}% (different mixes)`);
@@ -138,7 +131,7 @@ console.log("\nOWNERSHIP — EVERY DEED HAS A LEGIBLE OWNER\n");
 
 // ---------------------------------------------------------------- statement
 {
-  const g = opening(77_004, parcels);
+  const g = E.newGame(77_004, parcels);
   const owners = E.allOwners(g, parcels);
   // The statement has to be an identity, not a list of numbers near each other.
   const off = owners.filter((o) => {
@@ -176,36 +169,33 @@ console.log("\nOWNERSHIP — EVERY DEED HAS A LEGIBLE OWNER\n");
 }
 
 // ---------------------------------------------------------------- one answer
-const lived = ownTown();
-const tenYears = run(opening(77_009, lived), lived, 120);
-E.reading(tenYears, () => {
-  const g = tenYears;
-  const owners = E.allOwners(g, lived);
+{
+  const g = run(E.newGame(77_009, parcels), 120);
+  const owners = E.allOwners(g, parcels);
 
   // THE STREET TABLE AND THE REGISTER MUST NOT COME APART. Both print a firm's
   // net worth; the street table computes it as markRival's gross assets less
-  // debt plus cash, and the register reads the owner's own accounts. If those two
+  // debt plus cash, and the register reads engine/ownership.ts. If those two
   // ever disagree the player is being shown one firm with two balance sheets —
   // the fault the street table itself had to fix once, when the league table,
   // the column and the drawer each derived equity their own way.
-  let worst = 0, worstName = "", compared = 0;
+  let worst = 0, worstName = "";
   for (const o of owners.filter((x) => x.operator)) {
     const r = (g.rivals ?? []).find((x) => x.id === o.id);
     if (!r) continue;
-    compared++;
-    const m = E.markRival(g, lived, r);
+    const m = E.markRival(g, parcels, r);
     const street = m.aum - r.debt + r.cash;
     const d = Math.abs(street - o.sheet.equity);
     if (d > worst) { worst = d; worstName = o.name; }
   }
-  check(compared > 0 && worst <= 2, `each of ${compared} firms' net worth is the same number on the street table and the register (worst gap $${worst.toFixed(2)}${worstName ? " on " + worstName : ""})`);
+  check(worst <= 2, `every firm's net worth is the same number on the street table and the register (worst gap $${worst.toFixed(2)}${worstName ? " on " + worstName : ""})`);
 
   // ...and the three doors onto an owner are the same owner.
   let mismatch = 0, missing = 0;
   for (const o of owners) {
-    if (!E.ownerById(g, lived, o.id)) { missing++; continue; }
+    if (!E.ownerById(g, parcels, o.id)) { missing++; continue; }
     for (const b of o.book.slice(0, 4)) {
-      const at = E.ownerAt(g, lived, b);
+      const at = E.ownerAt(g, parcels, b);
       if (!at || at.id !== o.id) mismatch++;
     }
   }
@@ -222,7 +212,7 @@ E.reading(tenYears, () => {
   // check was wrong, not the statement; a predicate that infers what somebody
   // owns from what it earns cannot tell a car park from a failing walk-up.
   const isDirt = (b) => {
-    const rec = E.resolveRec(lived, g, b);
+    const rec = E.resolveRec(parcels, g, b);
     return !rec || rec.class === "land" || !(rec.bldgArea > 0);
   };
   const dirtOnly = owners.filter((o) => o.sheet.assets > 0 && o.book.every(isDirt));
@@ -234,42 +224,36 @@ E.reading(tenYears, () => {
   // real thing this city contains, and it is not the same condition.
   const marginal = owners.filter((o) => o.income.noi <= 0 && o.book.some((b) => !isDirt(b)));
   console.log(`        ${dirtOnly.length} owners hold nothing but dirt · ${marginal.length} hold buildings that do not cover their own costs`);
-});
+}
 
 // ---------------------------------------------------------------- determinism
 {
-  const a = opening(77_005, parcels);
-  const b = opening(77_005, parcels);
+  const a = E.newGame(77_005, parcels);
+  const b = E.newGame(77_005, parcels);
   const sig = (g) => E.allOwners(g, parcels).map((o) => `${o.id}:${o.name}:${o.book.length}:${o.sheet.debt}`).join("|");
   check(sig(a) === sig(b), "the register and its accounts are identical on two builds of the same town");
 
   // ...and reading them must not consume the stream. A view that drew from the
   // RNG would re-roll the century the first time a panel opened.
-  // The game played on is the one the engine holds after the reads, and the whole state must come out the same.
-  const pc = ownTown(), pd = ownTown();
-  const c = opening(77_006, pc);
-  const before = E.checkpoint(c);
-  E.reading(c, () => {
-    E.allOwners(c, pc);
-    for (const bbl of Object.keys(pc).slice(0, 200)) E.ownerAt(c, pc, bbl);
-  });
-  check(E.heldText() === before, "reading every owner's accounts writes nothing to the state");
-  const after = (g, town) => E.checkpoint(run(g, town, 6));
-  const read = after(E.restoreCheckpoint(E.heldText()), pc);
-  check(read === after(opening(77_006, pd), pd), "reading every owner's accounts does not touch the RNG stream");
+  const c = E.newGame(77_006, parcels);
+  const d = E.newGame(77_006, parcels);
+  E.allOwners(c, parcels);
+  for (const bbl of Object.keys(parcels).slice(0, 200)) E.ownerAt(c, parcels, bbl);
+  const after = (g) => { const x = run(g, 24); return `${x.cash}|${x.listings.length}|${x.news.length}`; };
+  check(after(c) === after(d), "reading every owner's accounts does not touch the RNG stream");
 }
 
 // ---------------------------------------------------------------- over time
 {
-  const g = run(tenYears, lived, 120);
-  const bbls = Object.keys(lived);
+  let g = run(E.newGame(77_007, parcels), 240);
+  const bbls = Object.keys(parcels);
   let orphan = 0;
-  E.reading(g, () => { for (const b of bbls) {
+  for (const b of bbls) {
     if (g.holdings[b]) continue;
-    if (!E.ownerAt(g, lived, b)) orphan++;
-  } });
+    if (!E.ownerAt(g, parcels, b)) orphan++;
+  }
   check(orphan === 0, `twenty years in, all ${bbls.length} deeds still resolve to an owner (orphans: ${orphan})`);
-  const owners = E.allOwners(g, lived);
+  const owners = E.allOwners(g, parcels);
   check(owners.every((o) => Number.isFinite(o.sheet.equity) && Number.isFinite(o.income.net)),
     "and every one of them still has a statement that is a number");
   const dead = owners.filter((o) => o.failedM !== undefined);

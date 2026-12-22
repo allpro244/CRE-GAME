@@ -32,18 +32,16 @@ let g = E.firstListings(E.newGame(SEED, parcels), parcels, bbls);
   const caps = K.map((k) => g.econ.capRate[k]);
   ok("every class opens on a finite cap inside the record (2-20%)", caps.every((c) => Number.isFinite(c) && c > 2 && c < 20), caps.map((c) => c.toFixed(2)).join(" "));
   ok("the opening is a survey, not a print: no evidence yet", K.every((k) => g.econ.capRead?.[k]?.n === 0));
-  ok("no class opens at the provisional table (CAP_BASE)", K.every((k) => Math.abs(g.econ.capRate[k] - E.marketTables().CAP_BASE[k]) > 1e-6));
+  ok("no class opens at the provisional table (CAP_BASE)", K.every((k) => Math.abs(g.econ.capRate[k] - E.CAP_BASE[k]) > 1e-6));
 }
 
 // ---- 2. a crunch, through the bidders' loans — run after five years of play
 // (below), once every desk has books of its own to price off (lenders.ts)
 function crunch() {
-  const [rec, firm] = E.reading(g, () => [
-    bbls.map((b) => E.resolveRec(parcels, g, b))
-      .filter((r) => r && r.class === "office" && r.bldgArea > 0 && !E.ownerOf(g, r.bbl))
-      .sort((a, b) => b.bldgArea - a.bldgArea)[5],
-    (g.rivals ?? []).find((r) => !r.stressMs && (!E.mindOf(g, r).box.classes || E.mindOf(g, r).box.classes.includes("office")) && r.targetLtv > 0.5),
-  ]);
+  const rec = bbls.map((b) => E.resolveRec(parcels, g, b))
+    .filter((r) => r && r.class === "office" && r.bldgArea > 0 && !E.ownerOf(g, r.bbl))
+    .sort((a, b) => b.bldgArea - a.bldgArea)[5];
+  const firm = (g.rivals ?? []).find((r) => !r.stressMs && (!E.mindOf(g, r).box.classes || E.mindOf(g, r).box.classes.includes("office")) && r.targetLtv > 0.5);
   // A CRUNCH IS THE BANKS' OWN BOOKS (since step 5 a desk prices off its own
   // costs, pricing.ts): the window shuts, the street's appetite falls, and
   // each desk pays up for its money, books losses on its income loans and
@@ -55,26 +53,27 @@ function crunch() {
       ? { ...px, fund: px.fund + 1.0, dFund: px.dFund + 1.0, el: { ...px.el, income: (px.el.income ?? 0) + 0.5 }, dEl: { ...px.dEl, income: (px.dEl.income ?? 0) + 0.5 } }
       : px]));
     const s = { ...g, bankApp: shut ? 0.65 : g.bankApp, econ: { ...g.econ, creditIdx: ci, deskPx } };
-    return E.bidderPays(s, firm, rec, E.assetValue(rec, s.econ, E.initialCondition(rec)));
+    const v = E.dealView(s, rec, rec.bbl, E.assetValue(rec, s.econ, E.initialCondition(rec)));
+    const { max, uw } = E.maxPrice(s.econ, v, E.bidderOf(s, firm, rec), E.beliefSignals(s, firm));
+    return { max, uw, a: v.debtA, rd: v.rd };
   };
   const open = at(1.1), shut = at(0.45);
-  ok("a shut window writes a smaller advance", shut.advance < open.advance, `${open.advance.toFixed(2)} -> ${shut.advance.toFixed(2)}`);
-  ok("...at a wider rate", shut.ratePct > open.ratePct, `${open.ratePct.toFixed(2)}% -> ${shut.ratePct.toFixed(2)}%`);
+  ok("a shut window writes a smaller advance", shut.a < open.a, `${open.a.toFixed(2)} -> ${shut.a.toFixed(2)}`);
+  ok("...at a wider rate", shut.rd > open.rd, `${open.rd.toFixed(2)}% -> ${shut.rd.toFixed(2)}%`);
   ok("so the same firm pays less for the same building", shut.max < open.max * 0.97, `${(shut.max / open.max * 100).toFixed(1)}% of the open-window number`);
-  ok("...and takes a lower bid to a room (firmplans.rs firm_limit)", shut.limit < open.limit, `$${Math.round(open.limit)} -> $${Math.round(shut.limit)}`);
-  ok("and nothing else moved: the equity target is the same", Math.abs(shut.rE - open.rE) < 1e-12);
+  ok("and nothing else moved: the equity target is the same", Math.abs(shut.uw.rE - open.uw.rE) < 1e-12);
 }
 
 // ---- 3. sellers
 {
-  const r = E.reading(g, () => (g.rivals ?? []).find((x) => x.bbls.some((b) => E.resolveRec(parcels, g, b)?.class === "office")));
+  const r = (g.rivals ?? []).find((x) => x.bbls.some((b) => E.resolveRec(parcels, g, b)?.class === "office"));
   const bbl = r.bbls.find((b) => E.resolveRec(parcels, g, b)?.class === "office");
   const rec = E.resolveRec(parcels, g, bbl);
   const mark = E.assetValue(rec, g.econ, E.initialCondition(rec));
-  const owed = E.firmLoan(g, r, bbl)?.balance ?? 0;
-  const forced = E.saleTerms(g, r, rec, mark, "forced");
-  const duress = E.saleTerms(g, r, rec, mark, "duress");
-  const vol = E.saleTerms(g, r, rec, mark, "voluntary");
+  const owed = E.rowOn(g, r, bbl)?.balance ?? 0;
+  const forced = E.sellerTerms(g, parcels, r, rec, bbl, mark, "forced");
+  const duress = E.sellerTerms(g, parcels, r, rec, bbl, mark, "duress");
+  const vol = E.sellerTerms(g, parcels, r, rec, bbl, mark, "voluntary");
   ok("a forced seller will not sell under the loan it must clear", forced.reserve >= owed - 1000, `reserve ${Math.round(forced.reserve)} vs loan ${Math.round(owed)}`);
   ok("a firm in arrears takes the best bid in the room", duress.reserve === 0);
   ok("a voluntary seller wants at least its value in use", vol.reserve >= vol.inUse - 1000 && vol.ask >= vol.reserve);
@@ -125,7 +124,7 @@ function crunch() {
     if (Math.abs(med - rd.raw) > 0.01) { off++; misses.push(`${k} ${med.toFixed(3)} vs ${rd.raw}`); }
     if (!(g.econ.capRate[k] >= pts[0].v - 0.01 && g.econ.capRate[k] <= pts[pts.length - 1].v + 0.01)) outside++;
     const p0 = g.capTape.find((p) => p.k === k);
-    if (Math.abs(E.capPrintAtRef(g, p0) - (p0.c - (p0.lp ?? 0)) * Math.exp(-z(p0).reduce((a, v, i) => a + v * b[i], 0))) > 1e-9) { off++; misses.push(`${k} restated print`); }
+    if (Math.abs(E.capPrintAtRef(g.econ, p0) - (p0.c - (p0.lp ?? 0)) * Math.exp(-z(p0).reduce((a, v, i) => a + v * b[i], 0))) > 1e-9) { off++; misses.push(`${k} restated print`); }
   }
   ok("every class's deals-alone read is exactly the median of its prints, restated through its published grid", checked > 0 && off === 0, `${checked} classes checked${misses.length ? "; off: " + misses.join(", ") : ""}`);
   ok("and the appraisers' read sits inside the range of that evidence", checked > 0 && outside === 0, `${outside} outside`);

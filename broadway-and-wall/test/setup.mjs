@@ -1,10 +1,10 @@
 // THE SETUP PAGE CHOOSES A WORLD, AND THE DEFAULT IS TODAY'S.
 //
-//   node test/setup.mjs
+//   pnpm engine && node test/setup.mjs
 //   YEARS=20 node test/setup.mjs        the full default-reproduction run
 //
 // 1. DEFAULT_SETUP reproduces a newGame with no setup at all: state hash at
-//    month zero and after YEARS years (default 2), two seeds. The only
+//    month zero and after YEARS years (default 20), two seeds. The only
 //    difference allowed is the recorded `setup` field itself.
 // 2. The economy is simulated, never chosen (regime.ts), and every remaining
 //    option changes the world only through the engine's own states (a roster,
@@ -16,11 +16,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
-const { DEFAULT_SETUP, ...PAGE } = await import(join(HERE, "..", "src", "shared", "setup.ts"));   // what the setup page sends
-// the town map unless a section asks for another: a setup's rules do not turn on the map's size
-let P0, bbls, adjacency;
-const map = (size) => { process.env.BW_SIZE = size; ({ parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels)); };
-map("town");
+const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
@@ -32,20 +28,20 @@ const M = (n) => `$${(n / 1e6).toFixed(2)}M`;
 console.log("\nSETUP — the default is today's game; every option is a world\n");
 
 // ---------------------------------------------------------------- 1. default
-const YEARS = Number(process.env.YEARS ?? 2);
+const YEARS = Number(process.env.YEARS ?? 20);
 for (const seed of [550991, 12007]) {
   const pa = fresh(), pb = fresh();
   let a = E.firstListings(E.newGame(seed, pa), pa, bbls);
-  let b = E.firstListings(E.newGame(seed, pb, undefined, DEFAULT_SETUP), pb, bbls);
+  let b = E.firstListings(E.newGame(seed, pb, undefined, E.DEFAULT_SETUP), pb, bbls);
   check(hash(a) === hash(b), `seed ${seed}: month 0 hash ${hash(a)} == ${hash(b)} (default setup vs no setup)`);
   let diverged = -1;
-  for (let y = 1; y <= YEARS && diverged < 0; y++) {
-    a = E.playMonths(a, pa, bbls, adjacency, 12);
-    b = E.playMonths(b, pb, bbls, adjacency, 12);
-    if (hash(a) !== hash(b)) diverged = y * 12;
+  for (let m = 0; m < YEARS * 12; m++) {
+    a = E.advanceMonth(a, pa, bbls, adjacency);
+    b = E.advanceMonth(b, pb, bbls, adjacency);
+    if (m % 12 === 11 && diverged < 0 && hash(a) !== hash(b)) diverged = m + 1;
   }
-  check(a.month === (diverged < 0 ? YEARS * 12 : diverged) && diverged < 0 && hash(a) === hash(b),
-    `seed ${seed}: ${YEARS} years, hash ${hash(a)} == ${hash(b)}${diverged >= 0 ? ` — DIVERGED at month ${diverged}` : ""} `);
+  check(diverged < 0 && hash(a) === hash(b),
+    `seed ${seed}: ${YEARS} years, hash ${hash(a)} == ${hash(b)}${diverged >= 0 ? ` — DIVERGED at month ${diverged}` : ""} (over: ${a.gameOver ? "yes" : "no"})`);
 }
 
 // ------------------------------------------- 2-3. the economy is simulated
@@ -58,25 +54,22 @@ for (const seed of [550991, 12007]) {
   const { g: named } = start(550991, { era: "zirp", credit: "tight" });
   check(named.econ.creditIdx === seeded.econ.creditIdx && named.econ.nat.policy === seeded.econ.nat.policy,
     `a setup naming an era/credit is ignored (policy ${seeded.econ.nat.policy}%, credit ${seeded.econ.creditIdx})`);
-  check(!("eraKey" in seeded.econ) && PAGE.ERAS === undefined, "no era table, no era on the economy");
+  check(!("eraKey" in seeded.econ) && E.ERAS === undefined && E.applyEra === undefined, "no era table, no era on the economy");
   check(!seeded.news.some((n) => /era\b|great inflation|morning after|disinflation|after the crash/i.test(n.text)), "no opening news names a decade");
 }
 // THE OPENING IS AN OUTPUT OF THE MODEL. Across 40 openings: the macro state
 // varies (policy, inflation, unemployment, credit, the phase), the bank is not
-// left walking a rate it would never have set (first-year moves both ways, on
-// the first 16 of them), and the opening is the history the national equations produce — replaying
-// the history on a copy lands on the same policy rate.
+// left walking a rate it would never have set (first-year moves both ways),
+// and the opening is the history the national equations produce — replaying
+// simulateHistory on a copy lands on the same policy rate.
 {
-  map("hamlet");
   let up = 0, down = 0;
   const pol = [], ph = new Set(), cr = [];
   for (let i = 1; i <= 40; i++) {
-    const p = fresh();
-    let g = E.newGame(i * 7919, p);
+    let { g, p } = start(i * 7919);
     const p0 = g.econ.nat.policy;
     pol.push(p0); ph.add(g.econ.phase); cr.push(g.econ.creditIdx);
-    if (i > 16) continue;
-    g = E.playMonths(E.firstListings(g, p, bbls), p, bbls, adjacency, 12);
+    for (let m = 0; m < 12; m++) g = E.advanceMonth(g, p, bbls, adjacency);
     const dp = g.econ.nat.policy - p0;
     if (dp > 0.2) up++; else if (dp < -0.2) down++;
   }
@@ -84,17 +77,14 @@ for (const seed of [550991, 12007]) {
   check(spread > 4 && ph.size >= 3 && Math.max(...cr) - Math.min(...cr) > 0.3,
     `openings vary: policy ${Math.min(...pol)}-${Math.max(...pol)}%, ${ph.size} phases (${[...ph].join(", ")}), credit ${Math.min(...cr)}-${Math.max(...cr)}`);
   check(up > 0 && down > 0 && up >= Math.round(down / 3) && down >= Math.round(up / 3), `first-year policy moves go both ways (up ${up}, down ${down})`);
-  map("town");
   const g = start(4242).g;
-  const again = structuredClone(g);
-  again.econ.nat.policy = again.econ.nat.infl = -1;   // the replay must write both
-  E.simulateHistory(again);
-  check(again.econ.nat.policy === g.econ.nat.policy && again.econ.nat.infl === g.econ.nat.infl, `the opening is the simulated history, replayable (policy ${g.econ.nat.policy}%)`);
+  const e = structuredClone(g.econ);
+  E.simulateHistory(e, g.seed, { office: 0.115, retail: 0.085, multifamily: 0.05, industrial: 0.07 });
+  check(e.nat.policy === g.econ.nat.policy && e.nat.infl === g.econ.nat.infl, `the opening is the simulated history, replayable (policy ${g.econ.nat.policy}%)`);
 }
 
 // ---------------------------------------------------------------- 4. field
 {
-  map("city");
   // by the money a firm runs on (sourceOf), not its style word: the opening casts syndicators as "pe" too (step 2b)
   const FUNDS = ["value_add_fund", "opportunity_fund"];
   const std = start(550991).g, pre = start(550991, { field: "prefunds" }).g;
@@ -106,7 +96,6 @@ for (const seed of [550991, 12007]) {
 
 // ------------------------------------------------------------ 5. family book
 {
-  map("town");
   const base = start(73303).g;
   const { g, p } = start(73303, { inherit: 3, home: "middle" });
   const hs = Object.values(g.holdings);
@@ -203,7 +192,7 @@ for (const seed of [550991, 12007]) {
   check(g.firm.name === "Heines Capital Partners" && g.firm.short === "Heines", `firm name ${g.firm.name} (${g.firm.short} in the paper)`);
   const norm = E.normalizeSetup({ era: "zirp", credit: "tight", inherit: 7 });
   check(!("era" in norm) && !("credit" in norm), `an old setup's era/credit fields are dropped`);
-  check(PAGE.PRESETS === undefined, `no presets`);
+  check(E.PRESETS === undefined, `no presets`);
 }
 
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");

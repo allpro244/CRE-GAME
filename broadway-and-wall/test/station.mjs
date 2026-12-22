@@ -1,6 +1,6 @@
 // THE STATION — does a civic work actually move the ground around it?
 //
-//   node test/station.mjs
+//   pnpm engine && pnpm station
 //
 // Two questions, both against a CONTROL rather than against zero, because the
 // city drifts on its own and "the blocks went up" means nothing unless the
@@ -14,7 +14,7 @@
 //      negative, because demand is redistributive and a station is not
 //      allowed to print city-wide value out of nothing.
 //
-//   2. LIFECYCLE. Play the control on to forty years and check every work the
+//   2. LIFECYCLE. Run a campaign forty years and check every work the
 //      scheduler produced went through the stages in the right order with the
 //      right spacing: rumoured, then a hearing two years later that funds or
 //      shelves it, then a build measured in the kind's own years. Shelved
@@ -26,7 +26,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
-process.env.BW_SIZE ??= "town";
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let fails = 0;
 const ok = (name, cond, detail = "") => {
@@ -34,31 +33,23 @@ const ok = (name, cond, detail = "") => {
   else console.log(`PASS  ${name}${detail ? " — " + detail : ""}`);
 };
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] ?? 0; };
-// every distinct work the untouched campaign's scheduler produced, by id+rumorM, and its news
-const seen = [], news = new Set();
-let civicNewsWithBbl = 0;
-const watch = (now) => {
-  for (const l of now.lines ?? []) {
-    const key = `${l.id}:${l.rumorM}`;
-    if (!seen.some((x) => x.key === key)) seen.push({ key, ...l });
+const run = (g, months) => {
+  for (let m = 0; m < months; m++) {
+    if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
+    g = E.advanceQuarter(g, parcels, bbls, adjacency);
   }
-  for (const n of now.news ?? []) {
-    news.add(n.text);
-    if (n.bbl && /station|park|bridge|circulating plans|sketching a new park|surveying at|funded|opened this morning|died in committee/.test(n.text)) {
-      civicNewsWithBbl++;
-    }
-  }
+  return g;
 };
-const run = (g, months, each) => E.playMonths(g, parcels, bbls, adjacency, months, each);
 
 // ---- 1 · injection: treated vs control ------------------------------------
-let g0 = E.firstListings(E.newGame(7777, parcels), parcels, bbls);
-const blocks = [...E.demandModel(parcels).blocks.values()];
+const model = E.demandModel(parcels);
+const blocks = [...model.blocks.values()];
 // a mid-demand host, the kind the scheduler itself would pick
 const host = blocks.filter((b) => b.baseD < 55).sort((a, b) => b.baseD - a.baseD)[Math.floor(blocks.filter((b) => b.baseD < 55).length / 2)];
 const SIGMA = 380, PTS = 20;
 
-g0 = run(g0, 24, watch);
+let g0 = E.firstListings(E.newGame(7777, parcels), parcels, bbls);
+g0 = run(g0, 24);
 const m0 = g0.month;
 const treated0 = structuredClone(g0);
 // funded on the fork date (rumour already behind it, so no hearing re-rolls it)
@@ -68,7 +59,7 @@ treated0.lines = [...(treated0.lines ?? []), {
 }];
 const HORIZON = 96; // opening at +72, then two years to settle
 const treated = run(treated0, HORIZON);
-const control = run(structuredClone(g0), HORIZON, watch);
+const control = run(structuredClone(g0), HORIZON);
 
 const near = [], far = [];
 for (const b of blocks) {
@@ -84,11 +75,27 @@ ok("far blocks do not get free value (redistribution holds)", mFar < 1, `${mFar.
 
 // ---- 2 · lifecycle: the scheduler's own works -----------------------------
 const BUILD = { station: 72, park: 36, bridge: 60 };
-// the control plays on: one untouched campaign, forty years from its opening
-const g = run(control, 480 - control.month, watch);
+let g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
+const seen = []; // every distinct work ever observed, by id+rumorM
+const news = new Set();
+let civicNewsWithBbl = 0;
+for (let m = 0; m < 480; m++) {
+  if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
+  g = E.advanceQuarter(g, parcels, bbls, adjacency);
+  for (const l of g.lines ?? []) {
+    const key = `${l.id}:${l.rumorM}`;
+    if (!seen.some((x) => x.key === key)) seen.push({ key, ...l });
+  }
+  for (const n of g.news ?? []) {
+    news.add(n.text);
+    if (n.bbl && /station|park|bridge|circulating plans|sketching a new park|surveying at|funded|opened this morning|died in committee/.test(n.text)) {
+      civicNewsWithBbl++;
+    }
+  }
+}
 const shelvedNews = [...news].filter((t) => /died in committee|cut from the budget|voted down/.test(t)).length;
 const rumorNews = [...news].filter((t) => /circulating plans|sketching a new park|surveying at/.test(t)).length;
-console.log(`lifecycle (seed 7777, 40y): ${seen.length} works rumoured, ${g.lines?.length ?? 0} survive, ${shelvedNews} shelving notices, ${rumorNews} rumour notices`);
+console.log(`lifecycle (seed 4242, 40y): ${seen.length} works rumoured, ${g.lines?.length ?? 0} survive, ${shelvedNews} shelving notices, ${rumorNews} rumour notices`);
 ok("scheduler produced at least one civic work in 40 years", seen.length >= 1, `${seen.length}`);
 ok("every rumour precedes its hearing by two years", seen.every((l) => l.annM - l.rumorM === 24));
 ok("every build time matches its kind", seen.every((l) => l.openM - l.annM === BUILD[l.kind ?? "station"]));

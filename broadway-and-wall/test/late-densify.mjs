@@ -2,24 +2,40 @@
 // rail with a live startOwed book cannot freeze the wrecking ball for decades.
 //
 //   pnpm engine && pnpm exec node test/late-densify.mjs
-import { nullTown } from "./qa/null-town.mjs";
+import { fixtureEngine } from "./fixture-engine.mjs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const HERE = dirname(fileURLToPath(import.meta.url));
+const E = await fixtureEngine();
+const { loadCity } = await import(join(HERE, "city.mjs"));
 
+const keepAlive = (g) => (g.gameOver ? { ...g, gameOver: null, cash: 6e6 } : g);
 const SEEDS = [11, 42, 12007];
 
-async function run(seed) {
-  const { rows: town } = await nullTown(seed, 1200);
+function run(seed) {
+  const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+  const parcels = structuredClone(P0);
+  let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
+  let dem50 = 0;
   let pinLate = 0;
   let pipeMonths = 0;
-  for (const e of town.slice(601)) {
-    if ((e.cityVac.office ?? 1) <= e.residenceVac.office + 0.005) pinLate++;
-    if (e.pipelineOffice > 5_000 || e.officeWork) pipeMonths++;
+  for (let m = 0; m < 1200; m++) {
+    g = keepAlive(E.advanceMonth(g, parcels, bbls, adjacency));
+    if (m === 599) dem50 = g.demolished ?? 0;
+    if (m >= 600) {
+      if ((g.econ.cityVac?.office ?? 1) <= E.residenceVac(g.econ, "office") + 0.005) pinLate++;
+      if ((g.econ.pipeline?.office ?? 0) > 5_000
+        || (g.cityJobs ?? []).some((j) => !j.orphaned && (j.mix?.office ?? (j.use === "office" ? 1 : 0)) > 0)) {
+        pipeMonths++;
+      }
+    }
   }
   return {
     seed,
-    demLate: town[1200].demolished - town[600].demolished,
+    demLate: (g.demolished ?? 0) - dem50,
     pinLatePct: pinLate / 600,
     pipeMonths,
-    ST: town[1200].structTightOffice,
+    ST: g.econ.structTight?.office ?? 0,
   };
 }
 
@@ -30,8 +46,7 @@ const check = (ok, msg) => {
 };
 
 console.log("\nLATE-CENTURY OFFICE DENSIFY\n");
-const rows = [];
-for (const seed of SEEDS) rows.push(await run(seed));
+const rows = SEEDS.map(run);
 for (const r of rows) {
   console.log(`  seed ${r.seed}: demLate=${r.demLate}  pin=${(r.pinLatePct * 100).toFixed(0)}%  `
     + `pipeMonths=${r.pipeMonths}  ST100=${r.ST.toFixed(3)}`);

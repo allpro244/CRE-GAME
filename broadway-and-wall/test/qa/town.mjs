@@ -89,7 +89,6 @@ export default (E,{read,sync,step})=>{
     envelopeRealisation:(g,rec)=>{sync(g);return read("envelopeRealisation","",rec);},
     landCarryFactor:(g,months)=>{sync(g);return read("landCarryFactor","",months);},
     cityInfillCap:(g,rec)=>{sync(g);return read("cityInfillCap","",rec);},
-    devPencils:(g,k="office")=>{sync(g);return read("devPencils",k);},
     landPrintScatter:g=>{sync(g);return read("landPrintScatter");},
     /** lot sales, in order: [{ bbl, price, w }] */
     printLandTrades:(g,sales)=>{step(g,"printLandTrades","",sales.map(x=>[x.bbl,x.price,x.w]));},

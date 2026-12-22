@@ -3050,6 +3050,8 @@ pub fn with_held<R>(f: impl FnOnce(&mut GameState) -> Result<R, String>) -> Resu
 pub fn held_json() -> Result<String, String> {
     with_held(|s| serde_json::to_string(s).map_err(|e| format!("write: {e}")))
 }
+/// The held state's JSON with its big fields marked off (state/mod.rs text_with_cuts).
+pub fn held_with_cuts() -> Result<String, String> { with_held(|s| crate::state::text_with_cuts(s)) }
 /// The runner (runner.rs) on the held state from entry `from`, with the locals' JSON: the locals and the stop,
 /// `{"at": index | null, "ctx": ...}`. The month on the same copy the interface reads, with no crossing.
 pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
@@ -3063,10 +3065,11 @@ pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
 /// month ahead starts on a copy of the state the first thread holds, and hands the state it ends on back. It never
 /// becomes text on the way, so the page posts no 34 MB state twice a month. One waits at a time: another replaces it.
 static PASSED: std::sync::Mutex<Option<(String, GameState)>> = std::sync::Mutex::new(None);
-/// The held state's JSON; the state itself waits under `key` for the other thread, and is held no longer.
-pub fn pass_json(key: &str) -> Result<String, String> {
+/// The held state's JSON; the state itself waits under `key` for the other thread, and is held no longer. `cuts`: its big
+/// fields marked off (state/mod.rs text_with_cuts).
+pub fn pass_json(key: &str, cuts: bool) -> Result<String, String> {
     let s = HELD.with(|h| h.borrow_mut().take()).ok_or("no state held")?;
-    let text = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    let text = if cuts { crate::state::text_with_cuts(&s)? } else { serde_json::to_string(&s).map_err(|e| format!("write: {e}"))? };
     *PASSED.lock().unwrap() = Some((key.to_string(), s));
     Ok(text)
 }

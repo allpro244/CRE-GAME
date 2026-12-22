@@ -9,9 +9,6 @@ const E = await fixtureEngine();
 let fails = 0;
 const ok = (name, cond, detail = "") => { if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${name}${detail ? " — " + detail : ""}`); };
 const near = (a, b, t = 1e-9) => Math.abs(a - b) <= t;
-// Pure sums, but the engine answers only with a game held.
-const { loadCity } = await import(join(HERE, "city.mjs"));
-E.sync(E.newGame(12007, loadCity(0, E.normalizeParcels).parcels));
 
 // Two groups, unit weights: means 2 and 6, within variance 1 each.
 {

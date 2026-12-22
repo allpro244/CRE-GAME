@@ -33,32 +33,28 @@ const K = (x) => `$${Math.round(x / 1e3)}K`;
 const adv = (g) => E.advanceMonth(g, parcels, bbls, adjacency);
 const books = (g) => g.booksMonthly?.at(-1) ?? {};
 
-// mezz-sale.mjs's stack: $25M, a cash purchase, a 50% Harbor senior (IO, covenant
-// holiday so no equity cure muddies the books), Cordage mezz: the first listing $25M
-// can close on that Cordage will write behind.
-let stack = null;
+// mezz-sale.mjs's stack: seed 12007, $25M, a cash purchase, a 50% Harbor
+// senior (IO, covenant holiday so no equity cure muddies the books), Cordage mezz.
 function setup() {
-  for (let seed = 12007; !stack && seed < 12027; seed++) {
-    const g0 = E.firstListings(E.newGame(seed, parcels, 25_000_000), parcels, bbls);
-    for (const l of g0.listings) {
-      const bought = E.buyListing(g0, parcels, l.bbl, "cash");
-      if (bought.err || !bought.s.holdings[l.bbl]) continue;
-      const g = bought.s, bbl = l.bbl, h = g.holdings[bbl];
-      const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
-      const senior = Math.round((asIs * 0.5) / 25_000) * 25_000;
-      h.loan = {
-        product: "harbor", principal: senior, balance: senior, ratePct: 6, spread: 2,
-        ioUntilM: g.month + 36, amortYears: 30, maturityM: g.month + 60,
-        monthlyPmt: Math.round((senior * 6) / 100 / 12), minDSCR: 1.2, maxLTV: 0.8,
-        sweep: false, cleanQs: 0, originM: g.month - 12, origValue: asIs,
-        prepay: "open", prepayUntilM: g.month - 1, holidayUntilM: g.month + 99,
-      };
-      const placed = E.placeMezz(g, parcels, bbl);
-      if (!placed.err) { stack = { g: placed.s, bbl }; break; }
-    }
-  }
-  if (!stack) throw new Error("no listing $25M can buy and Cordage will write a mezz on");
-  return structuredClone(stack);
+  let g = E.firstListings(E.newGame(12007, parcels, 25_000_000), parcels, bbls);
+  // the first listing $25M of cash can close on (the tape's first need not be one)
+  let li, bought;
+  for (const l of g.listings) { const r = E.buyListing(g, parcels, l.bbl, "cash"); if (!r.err && r.s.holdings[l.bbl]) { li = l; bought = r; break; } }
+  if (!bought) throw new Error("no listing $25M can buy");
+  g = bought.s;
+  const bbl = li.bbl, h = g.holdings[bbl];
+  const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
+  const senior = Math.round((asIs * 0.5) / 25_000) * 25_000;
+  h.loan = {
+    product: "harbor", principal: senior, balance: senior, ratePct: 6, spread: 2,
+    ioUntilM: g.month + 36, amortYears: 30, maturityM: g.month + 60,
+    monthlyPmt: Math.round((senior * 6) / 100 / 12), minDSCR: 1.2, maxLTV: 0.8,
+    sweep: false, cleanQs: 0, originM: g.month - 12, origValue: asIs,
+    prepay: "open", prepayUntilM: g.month - 1, holidayUntilM: g.month + 99,
+  };
+  const placed = E.placeMezz(g, parcels, bbl);
+  if (placed.err) throw new Error(placed.err);
+  return { g: placed.s, bbl };
 }
 
 console.log("— (i) a mezz balloon the firm cannot repay opens the JUNIOR's file —");
@@ -102,7 +98,7 @@ console.log("— (iii) money arrives: the cure retires the mezz, the senior stay
   check(Math.abs((b.borrowed ?? 0) + mezzBal) <= 1, `books borrowed ${K(b.borrowed ?? 0)} == -mezz ${K(mezzBal)}`);
   check((b.debtSvc ?? 0) <= seniorPmt + coupon + 0.01 * mezzBal + 2,
     `debt service is payments plus the point, not principal (${K(b.debtSvc ?? 0)} <= ${K(seniorPmt + coupon + 0.01 * mezzBal)})`);
-  check(g.news.some((n) => n.q === g.month && /Mezz retired/.test(n.text)), "news says the mezz was retired");
+  check(g.news.some((n) => n.q === g.month && /Mezzanine loan on .* repaid in full/.test(n.text)), "news says the mezzanine loan was repaid");
 }
 
 console.log("— (iv) a mezz that outlives its senior is still serviced, and still matures —");

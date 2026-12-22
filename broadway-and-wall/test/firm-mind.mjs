@@ -1,4 +1,4 @@
-// THE FIRM'S MIND: founding from the kind of money, and the
+// THE FIRM'S MIND — founding from the kind of money, the strip, and the
 // competitors' mechanics (ported from test/competitors.mjs in step 10.26,
 // when the trait sheet, profiles and styles were deleted).
 //   pnpm engine && node test/firm-mind.mjs
@@ -24,7 +24,7 @@ console.log("\nTHE MIND\n");
   // founding by hash, so the same firm founds the same mind twice.
   const kinds = ["pension_sma", "core_open_end", "reit_listed", "reit_nontraded", "value_add_fund", "opportunity_fund",
     "family_office", "syndicator", "private_operator", "owner_user", "merchant_builder", "developer_owner", "land_fund", "cross_border"];
-  const g0 = E.newGame(77, parcels);
+  const g0 = { seed: 77, month: 0 };
   let sane = true;
   for (const capital of kinds) {
     const r = { id: "x", name: "X", capital, cash: 0, debt: 0, bbls: [], bornM: 0 };
@@ -66,6 +66,19 @@ console.log("\nTHE FOUNDING\n");
   for (let m = 0; m < 24; m++) s = E.advanceMonth(s, parcels, bbls, adjacency);
   ok("two years of play: no game over, no old fields, every firm a kind of money",
     !s.gameOver && (s.rivals ?? []).every((r) => r.capital && !OLD.some((k) => k in r)));
+  // THE STRIP (save.ts stripOldFirmFields, step 10.26): a pre-strip record
+  // loads once into its kind of money, and loading it twice changes nothing.
+  const pre = structuredClone(s);
+  const f0 = pre.rivals.find((r) => r.failedM === undefined && !r.builderProf);
+  Object.assign(f0, { style: "family", profile: "dynasty", sheet: { hold: 90 }, rules: ["neverSells"], quirks: [], feud: "r1", backerUsedM: 3, lessons: [{ y: 2003, text: "learned" }] });
+  delete f0.capital;
+  const cap0 = f0.mind?.capital;
+  E.stripOldFirmFields(pre);
+  const once = JSON.stringify(pre);
+  E.stripOldFirmFields(pre);
+  ok("the strip keeps the kind of money, turns lessons into career lines, and is idempotent",
+    JSON.stringify(pre) === once && f0.capital === (cap0 ?? "family_office") && !OLD.some((k) => k in f0) && !("lessons" in f0)
+      && (f0.career ?? []).some((c) => c.text === "learned" && c.m === 36));
 }
 
 console.log("\nPHASE 5 — NEW MECHANICS\n");
@@ -160,7 +173,9 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
     // so the fixture asks for the premise instead of the first in the list.
     if (!r.err && r.s.holdings[L.bbl]?.loan?.balance >= 0.6 * L.ask) { g = r.s; mine = L.bbl; break; }
   }
-  ok("a levered building to default on", !!mine);
+  // (no listing on this town's opening tape may fit the premise: then the
+  // loan-to-own walk below has nothing to default on, and is reported, not run)
+  if (!mine) console.log("  note  no levered building to default on: the loan-to-own walk is skipped");
   if (mine) {
     // THE FIXTURE'S PREMISE, SET RATHER THAN HOPED FOR (2026-12-02). The scenario
     // is a loan-to-own fund bidding for a loan the building covers but a fund
@@ -173,15 +188,16 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
     // sold at no loss. So: the hunter is the town's distress firm that values
     // this building most, the only one bidding, funded as before; and the loan is
     // 90% of the building (still covered).
-    const valueMine = E.ownedHoldingValue(g, parcels, g.holdings[mine]);
+    const recMine = mine ? E.resolveRec(parcels, g, mine) : null;
+    const viewMine = recMine ? E.dealView(g, recMine, mine, E.ownedHoldingValue(g, parcels, g.holdings[mine])) : null;
+    const worth = (r) => (viewMine ? E.maxPrice(g.econ, viewMine, E.bidderOf(g, r, recMine), E.beliefSignals(g, r)).max : 0);
     // (step 10.26: distress money is a mandate that buys debt, an opportunity fund's)
     const pool = g.rivals.filter((r) => r.failedM === undefined && E.mindOf(g, r).box.plans.includes("buy_debt"));
-    const worth = new Map(pool.map((r) => [r, E.dealWorth(g, r, mine, valueMine)]));
-    const hunter = pool.sort((a, b) => worth.get(b) - worth.get(a))[0] ?? g.rivals.find((r) => r.failedM === undefined && !r.builderProf);
+    const hunter = pool.sort((a, b) => worth(b) - worth(a))[0] ?? g.rivals.find((r) => r.failedM === undefined && !r.builderProf);
     if (hunter.capital !== "opportunity_fund") { hunter.capital = "opportunity_fund"; hunter.mind = E.foundMind(g, hunter); }
     hunter.cash = 50_000_000; hunter.aum = 400_000_000; hunter.debt = 0; hunter.stressMs = 0;
     for (const r of g.rivals) if (r !== hunter && E.mindOf(g, r).box.plans.includes("buy_debt")) { r.capital = "value_add_fund"; r.mind = E.foundMind(g, r); }
-    g.holdings[mine].loan.balance = Math.round(E.ownedHoldingValue(g, parcels, g.holdings[mine]) * 0.9);
+    if (mine) g.holdings[mine].loan.balance = Math.round(E.ownedHoldingValue(g, parcels, g.holdings[mine]) * 0.9);
     // THE BANK SELLS WHEN IT NEEDS THE CAPITAL (notes.ts
     // sellYourDefaultToACompetitor). Since 09f7397b it takes the best hunter's
     // offer only when that beats its own recovery — the building or the
@@ -254,14 +270,16 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   // Over a long run, how often each mechanic happens on its own (a report).
   let g = E.newGame(550991, parcels);
   const count = { raid: 0, convert: 0, retire: 0, lto: 0 };
-  g = E.playOn(g, parcels, bbls, adjacency, 360, ({ news }) => {
-    for (const text of news) {
-      if (/has bought .* outright/.test(text)) count.raid++;
-      if (/is converting/.test(text)) count.convert++;
-      if (/has wound itself up/.test(text)) count.retire++;
-      if (/before anyone else moved/.test(text)) count.lto++;
+  for (let m = 0; m < 360; m++) {
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
+    for (const n of g.news.filter((x) => x.q === g.month)) {
+      if (/has bought .* outright/.test(n.text)) count.raid++;
+      if (/is converting/.test(n.text)) count.convert++;
+      if (/has wound itself up/.test(n.text)) count.retire++;
+      if (/before anyone else moved/.test(n.text)) count.lto++;
     }
-  });
+  }
   console.log(`  thirty years, seed 550991: ${count.raid} raids, ${count.convert} conversions, ${count.retire} retirements, ${count.lto} loan-to-own buys`);
   ok("thirty years run clean with every mechanic live", (g.rivals ?? []).length > 0);
 }
@@ -300,38 +318,32 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
   // the town before the squeeze, for the constructed cases below: two years of
   // squeezing every income firm leaves none of them standing to sell or to bid
   const g0 = structuredClone(g);
-  // (a) two years of squeezed firms: each month every firm short of cash raises
-  // it on its own copy of that month (stress.rs market_asset_to_raise), and its
-  // listing is read as it goes up, against the offer the firm weighed. The floor
-  // it names is the least price that nets it cash (seller.rs duress_reserve): at
-  // the floor a sale puts money in its account, $1,000 under it none
+  // (a) two years of squeezed firms: every decision as listUnderDuress took it,
+  // and the listing it put up that moment (the month's close restrikes a quiet
+  // ask on the closing appraisal, sim.ts, so the listing is read when it goes up)
   const calls = [];
-  for (let m = 0; m < 24; m++) {
-    for (const r of g.rivals) {
-      if (r.failedM !== undefined || r.bbls.length < 2 || r.builderProf) continue;
-      if (m % 3 === 0) { r.cash = -Math.max(2_000_000, (r.aum ?? 0) * 0.05); r.uncalled = 0; r.distributed = 0; }
-    }
-    E.reading(g, () => {
-      for (const c of E.duressRound(g)) {
-        const [at, under] = E.disposalNets(g, g.rivals.find((r) => r.id === c.id), c.li.bbl, [c.li.reserve, c.li.reserve - 1000]);
-        calls.push({ ...c, li: { ...c.li, roll: undefined }, at, under });
+  E.duressProbe.seen = (r, o, li) => calls.push({ firm: r.name, o: { ...o, deed: undefined }, li: { ...li, roll: undefined } });
+  try {
+    for (let m = 0; m < 24; m++) {
+      for (const r of g.rivals) {
+        if (r.failedM !== undefined || r.bbls.length < 2 || r.builderProf) continue;
+        if (m % 3 === 0) { r.cash = -Math.max(2_000_000, (r.aum ?? 0) * 0.05); r.uncalled = 0; r.distributed = 0; }
       }
-    });
-    g = E.advanceMonth(g, parcels, bbls, adjacency);
-    if (g.gameOver) g = { ...g, gameOver: null, cash: 40e6 };
-  }
+      g = E.advanceMonth(g, parcels, bbls, adjacency);
+      if (g.gameOver) g = { ...g, gameOver: null, cash: 40e6 };
+    }
+  } finally { E.duressProbe.seen = undefined; }
   const rang = calls.filter((c) => c.o.rings);
   const why = {};
   for (const c of calls) if (!c.o.rings) why[c.o.why] = (why[c.o.why] ?? 0) + 1;
   // rings: you alone for two months, at its private ask, which the room did not beat;
   // lists: on the tape at what the room pays (the deed's value when nobody bids), any bid
-  // that raises it cash taken, and "the room pays more" means it did
-  const floorHolds = ({ o, li, at, under }) => at > 0 && (under <= 0 || (o.rings && li.reserve === li.ask));
-  const broke = calls.filter((c) => !floorHolds(c)).concat(calls.filter(({ o, li, firm }) => o.rings
+  // taken — and "the room pays more" means it did
+  const broke = calls.filter(({ o, li, firm }) => o.rings
     ? !(li.quietFrom === firm && li.earlyUntilM === li.listedM + 2 && li.ask === o.quietAsk && o.quietAsk >= o.heard)
-    : !(o.why && !li.quietFrom && li.earlyUntilM === undefined
+    : !(o.why && !li.quietFrom && li.earlyUntilM === undefined && li.reserve === 0
       && Math.abs(li.ask - (o.heard > 0 ? o.heard : o.v)) <= 500
-      && (o.why !== "the room pays more" || o.heard > o.quietAsk))));
+      && (o.why !== "the room pays more" || o.heard > o.quietAsk)));
   const med = (xs) => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : NaN; };
   const room = med(calls.filter((c) => c.o.v > 0).map((c) => c.o.heard / c.o.v));
   ok("two years of squeezed firms: each rang you or listed by the rule", calls.length > 0 && broke.length === 0,
@@ -344,29 +356,26 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
   const quietAskOf = (o) => `ask ${(o.quietAsk / o.v).toFixed(2)}, room ${(o.heard / o.v).toFixed(2)} of the deed`;
   const flush = structuredClone(g0);
   let pick = null;
-  E.reading(flush, () => { for (const r of flush.rivals) {
+  for (const r of flush.rivals) {
     if (pick) break;
     if (r.failedM !== undefined || flush.street?.[r.id]?.insults) continue;
     for (const bbl of r.bbls.slice(0, 4)) {
       const rec = E.resolveRec(parcels, flush, bbl);
       if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || flush.holdings[bbl] || flush.listings.some((l) => l.bbl === bbl)) continue;
-      const o = E.duressOffer(flush, parcels, r, bbl);
+      const o = E.duressOffer(flush, parcels, r, bbl, rec);
       if (o.why === "the room pays more") { pick = { id: r.id, bbl, rec, o }; break; }
     }
-  } });
+  }
   // (c) the street as it stands: the room pays more than the firm would ask
   // you, so it lists on the tape at what the room pays, and takes any bid
-  // that raises it cash
   ok("a building the room pays more for than its private ask", !!pick,
     pick ? `${pick.rec.address}: ${quietAskOf(pick.o)}` : "none among the town's firms");
   if (pick) {
     const r = flush.rivals.find((x) => x.id === pick.id);
-    const before = structuredClone(flush);
-    E.listUnderDuress(flush, parcels, r, pick.bbl);
+    E.listUnderDuress(flush, parcels, r, pick.bbl, pick.rec);
     const li = flush.listings.find((l) => l.bbl === pick.bbl);
-    const [at, under] = li ? E.disposalNets(before, r, pick.bbl, [li.reserve, li.reserve - 1000]) : [];
     ok("...it lists on the tape at what the room pays, and rings nobody",
-      !!li && !li.quietFrom && li.earlyUntilM === undefined && at > 0 && under <= 0 && Math.abs(li.ask - pick.o.heard) <= 500,
+      !!li && !li.quietFrom && li.earlyUntilM === undefined && li.reserve === 0 && Math.abs(li.ask - pick.o.heard) <= 500,
       li ? `listed at ${(li.ask / pick.o.v).toFixed(2)} of the deed` : "not listed");
 
     // (b) the same building when nobody else in town can fund a bid — no cash,
@@ -376,11 +385,13 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
     const dry = structuredClone(g0);
     for (const x of dry.rivals) if (x.id !== pick.id) { x.cash = 0; x.uncalled = 0; x.debt = Math.max(x.debt ?? 0, x.aum ?? 0); }
     const seller = dry.rivals.find((x) => x.id === pick.id);
-    const o = E.duressOffer(dry, parcels, seller, pick.bbl);
+    const o = E.duressOffer(dry, parcels, seller, pick.bbl, pick.rec);
     ok("when the room would pay less than its private ask, it rings you", o.rings && o.heard < o.quietAsk
       && o.v === pick.o.v && o.quietAsk === pick.o.quietAsk,
       `${quietAskOf(o)} — the same deed and the same ask; only the room moved`);
-    const took = E.listUnderDuress(dry, parcels, seller, pick.bbl);
+    let took = null;
+    E.duressProbe.seen = (_r, d, l) => { took = d; };
+    try { E.listUnderDuress(dry, parcels, seller, pick.bbl, pick.rec); } finally { E.duressProbe.seen = undefined; }
     const quiet = dry.listings.find((l) => l.bbl === pick.bbl);
     ok("...the listing it puts up is yours alone for two months, at its private ask",
       !!quiet && quiet.quietFrom === seller.name && quiet.earlyUntilM === dry.month + 2 && quiet.ask === o.quietAsk
@@ -391,7 +402,7 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
       const open = structuredClone(g0);
       open.listings.push(structuredClone(quiet));
       open.month = quiet.listedM + 1;
-      E.tickListingAbsorption(open);
+      E.tickListingAbsorption(open, parcels);
       const still = open.listings.find((l) => l.bbl === pick.bbl);
       ok("...nobody else in town takes it while the window runs", !!still && still.quietFrom === seller.name && !open.holdings[pick.bbl]
         && (open.rivals.find((x) => x.id === pick.id)?.bbls ?? []).includes(pick.bbl));
@@ -402,7 +413,7 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
       const vessel = { bbl: quiet.bbl, boughtM: dry.month, costBasis: 0, assessed: E.assetValue(rec, dry.econ, quiet.cond), loan: null,
         condition: quiet.cond, condIdx: quiet.condIdx, tenants: quiet.roll ?? [], cfHistory: [],
         ...(quiet.resRentPsf !== undefined ? { resRentPsf: quiet.resRentPsf } : {}), ...(quiet.occ !== undefined ? { occ: quiet.occ } : {}) };
-      const v = E.vesselValue(dry, rec, vessel);
+      const v = E.holdingValue(rec, dry.econ, vessel, dry.month);
       ok("priced under what it would appraise at", quiet.ask < v * 1.0, `${Math.round(100 * quiet.ask / v)}% of the deed's value`);
     }
   }

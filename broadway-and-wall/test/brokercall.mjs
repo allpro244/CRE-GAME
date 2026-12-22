@@ -15,11 +15,11 @@
 // door. That is the case where the drought floor is at its most generous, so
 // these are the EARLIEST calls the engine can produce.
 // Run: node test/brokercall.mjs   (bundle first, like every other harness)
-import { harnessEngine } from "./rs-engine.mjs";
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await harnessEngine();
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

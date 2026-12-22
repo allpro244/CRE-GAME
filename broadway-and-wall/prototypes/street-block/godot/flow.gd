@@ -266,6 +266,7 @@ func _row(inst: PackedFloat32Array, si: int, w: int, v: int) -> void:
 func _instance(mm: MultiMesh, m: int, bounds: AABB, base: int, from_m: float, to_m: float) -> MultiMeshInstance3D:
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
+	mi.layers = Layers.SMALL
 	mi.material_override = mats[m]
 	var c := bounds.get_center()
 	mi.position = c
@@ -599,7 +600,16 @@ static func _on_screen(cam: Camera3D, g: Vector3) -> bool:
 	return false
 
 
-func _process(_delta: float) -> void:
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("cars", t)
+
+
+func _frame_work(_delta: float) -> void:
 	if _plan != null:
 		_work()
 		if _plan != null:

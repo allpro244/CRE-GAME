@@ -37,8 +37,8 @@ const bbl = listing.bbl;
 g.holdings[bbl].plan = 1;
 g.holdings[bbl].loan = {
   ...(g.holdings[bbl].loan ?? {
-    principal: 1_000_000, balance: 1_000_000, ratePct: 6, spread: 0, ioUntilM: 0, amortYears: 30, monthlyPmt: 6_000,
-    maturityM: g.month + 120, product: "savings", originM: g.month, minDSCR: 1.25, maxLTV: 0.75, cleanQs: 0,
+    balance: 1_000_000, ratePct: 6, monthlyPmt: 6_000, maturityM: g.month + 120,
+    product: "savings", originM: g.month, minDSCR: 1.25, maxLTV: 0.75,
   }),
   sweep: true,
 };
@@ -59,13 +59,10 @@ check(
 check(h.lastCapM === g.month, "capital plan stamped this month");
 check((monthBooks?.capex ?? 0) > 0, "reserve cheque landed on the capex line");
 
-// Truly short, the account empty and the line drawn to its limit (the bill is paid out of both): the plan must
-// still cut and stop the clock.
+// Truly short of cash: the plan must still cut and stop the clock.
 {
   let thin = structuredClone(g);
   thin.cash = 100; // far below any real monthly reserve
-  const line = E.locLimit(thin, parcels);
-  thin.loc = { ...thin.loc, balance: line, drawnTotal: line };
   delete thin.holdings[bbl].planCutM;
   thin.holdings[bbl].plan = 1;
   thin.holdings[bbl].loan = { ...thin.holdings[bbl].loan, sweep: false };

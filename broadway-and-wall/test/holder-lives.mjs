@@ -1,15 +1,16 @@
-// WHO A HOLDER IS (month/holderlife.rs, month/life.rs).
+// WHO A HOLDER IS (holderLife.ts, life.ts; the competitor rebuild, step 8 PR
+// 8.03). Read only: nothing in the month reads a holder's life yet.
 //
-// The scaled life table gives
+// The shadow report the design asks for: the scaled life table gives
 // Chetty's life expectancy; deaths among the register's principals over ten
 // years match the sum of their chances within two standard errors; heads'
 // ages fall in the SCF bands; the couples share and children per family are
-// the sources'; the holder's best plan (K_h) against its keep (month/
-// holderfloor.rs holder_keep) by kind. Then the state: a new game anchors at
-// its opening, a save without an anchor at its load month, a second load
+// the sources'; the holder's best plan (K_h) against today's keep (sim.ts,
+// the annual review's holderBidder value) by kind. Then the state: a new
+// game anchors at its opening, an old save at its load month, a second load
 // changes nothing, and reading lives writes nothing.
 //
-//   node test/holder-lives.mjs
+//   pnpm engine && node test/holder-lives.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,14 +21,6 @@ const { loadCity } = await import(join(HERE, "city.mjs"));
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const pct = (x) => `${(100 * x).toFixed(1)}%`;
-
-const loaded = loadCity(0, E.normalizeParcels);
-const P = loaded.parcels;
-const opening = E.firstListings(E.newGame(7919, P), P, loaded.bbls);
-E.hold(opening);
-// the same town's register on another seed, before anything has happened to it (its people and firms left out)
-const { households, economy, ...town } = opening;
-const onSeed = (seed) => ({ ...town, seed, month: 0, lifeAnchorM: 0, rivals: [] });
 
 // ------------------------------------------------------------- the table
 {
@@ -52,6 +45,8 @@ const onSeed = (seed) => ({ ...town, seed, month: 0, lifeAnchorM: 0, rivals: [] 
 }
 
 // ------------------------------------------------------------- the register's people (many seeds, no game)
+const loaded = loadCity(0, E.normalizeParcels);
+const P = loaded.parcels;
 {
   const H = 120;
   let obs = 0, exp = 0, varr = 0, fam = 0, couples = 0, kids = 0, heads = 0;
@@ -60,8 +55,8 @@ const onSeed = (seed) => ({ ...town, seed, month: 0, lifeAnchorM: 0, rivals: [] 
   const forms = {};
   let holders = 0, t0 = performance.now();
   for (let seed = 1; seed <= 40; seed++) {
-    const s = onSeed(seed);
-    E.reading(s, () => { for (const h of E.register(s, P)) {
+    const s = { seed, month: 0, lifeAnchorM: 0, rivals: [] };
+    for (const h of E.buildRegister(P, seed)) {
       holders++;
       const L = E.livesOf(s, h);
       forms[L.form] = (forms[L.form] ?? 0) + 1;
@@ -84,7 +79,7 @@ const onSeed = (seed) => ({ ...town, seed, month: 0, lifeAnchorM: 0, rivals: [] 
           if (i >= 0) inBand[i]++;
         }
       }
-    } });
+    }
   }
   const ms = performance.now() - t0;
   console.log(`  ${holders} holders over 40 seeds in ${ms.toFixed(0)} ms; forms ${JSON.stringify(forms)}`);
@@ -114,8 +109,8 @@ const onSeed = (seed) => ({ ...town, seed, month: 0, lifeAnchorM: 0, rivals: [] 
   const young = [], old = [];
   let over = 0, n = 0;
   for (let seed = 1; seed <= 10; seed++) {
-    const s = onSeed(seed);
-    E.reading(s, () => { for (const h of E.register(s, P)) {
+    const s = { seed, month: 0, lifeAnchorM: 0, rivals: [] };
+    for (const h of E.buildRegister(P, seed)) {
       if (h.kind !== "local") continue;
       const x = E.lockInShare(s, h, r);
       if (x === null) continue;
@@ -124,22 +119,21 @@ const onSeed = (seed) => ({ ...town, seed, month: 0, lifeAnchorM: 0, rivals: [] 
       const head = E.livesOf(s, h).principals[0];
       const age = -head.bornM / 12;
       if (age < 50) young.push(x); else if (age >= 75) old.push(x);
-    } });
+    }
   }
   const mean = (a) => a.reduce((p, q) => p + q, 0) / Math.max(1, a.length);
   check(n > 100 && over === 0, `lock-in share under the sale-only ${cap.toFixed(3)} for all ${n} families`);
   check(mean(young) > mean(old), `older families expect to pay less of a deferred gain: under 50 ${mean(young).toFixed(3)}, 75 and over ${mean(old).toFixed(3)}`);
 }
 
-// ------------------------------------------------------------- a town: K_h against the holder's keep
+// ------------------------------------------------------------- a town: K_h against today's keep
 {
-  const g = opening;
+  let g = E.firstListings(E.newGame(7919, P), P, loaded.bbls);
   check(g.lifeAnchorM === 0, "a new game anchors its holders' lives at the opening");
   const before = JSON.stringify(g);
-  const held = E.checkpoint(g);
   const by = {};
   let n = 0;
-  E.reading(g, () => { for (const bbl of loaded.bbls.filter((_, i) => i % 9 === 0)) {
+  for (const bbl of loaded.bbls.filter((_, i) => i % 9 === 0)) {
     const rec = E.resolveRec(P, g, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
     const h = E.holderOf(g, P, bbl);
@@ -147,24 +141,24 @@ const onSeed = (seed) => ({ ...town, seed, month: 0, lifeAnchorM: 0, rivals: [] 
     const hv = E.holderView(g, rec, bbl, h.id);
     if (!hv) continue;
     const kp = E.holderKeepPlan(g, P, h, rec, hv.view);
-    const today = E.holderKeep(g, h, hv.view).K;
+    const today = E.valueTo(g.econ, hv.view, E.holderBidder(g, h)).V;
     if (!kp || !(today > 0)) continue;
     n++;
     (by[h.kind] ??= []).push(kp.value / today);
-    E.datedNeeds(g, h); E.estateDeathM(g, h); E.situationCard(g, rec, bbl, h);
-  } });
+    E.situationOf(g, h);
+  }
   const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-  console.log(`  K_h / the holder's keep, median by kind: ${Object.entries(by).map(([k, a]) => `${k} ${med(a).toFixed(2)} (n ${a.length})`).join(", ")}`);
+  console.log(`  K_h / today's keep, median by kind: ${Object.entries(by).map(([k, a]) => `${k} ${med(a).toFixed(2)} (n ${a.length})`).join(", ")}`);
   check(n > 20 && Object.values(by).flat().every(Number.isFinite), `${n} deeds priced on the holder's own plans, every K_h finite`);
-  check(E.heldText() === held && JSON.stringify(g) === before, "reading lives, minds, plans and situations writes nothing to the game");
+  check(JSON.stringify(g) === before, "reading lives, minds, plans and situations writes nothing to the game");
 
-  // saves: one without an anchor anchors at its load month; a second load is a no-op
-  const old = structuredClone(g);
+  // saves: an old save anchors at its load month; a second load is a no-op
+  const old = JSON.parse(before);
   delete old.lifeAnchorM;
   old.month = 30;
   const once = E.migrateSaveState(old);
   check(once.lifeAnchorM === 30, "a save from before lives anchors at its load month");
-  const again = E.migrateSaveState(structuredClone(once));
+  const again = E.migrateSaveState(JSON.parse(JSON.stringify(once)));
   check(again.lifeAnchorM === 30 && JSON.stringify(again.holderLife) === JSON.stringify(once.holderLife), "a second load changes nothing");
 }
 

@@ -21,6 +21,8 @@ if (existsSync(join(dir, "pc.json"))) {
 }
 if (existsSync(join(dir, "launcher.json"))) {
   const l = JSON.parse(readFileSync(join(dir, "launcher.json"), "utf8").replace(/^\uFEFF/, ""));
+  const off = (l.runs ?? []).filter((r) => r.page_memory_setting === "off").map((r) => r.name);
+  if (off.length) { say(`**Without the page's memory setting (run as administrator, or dropped by WebView2): ${off.join(", ")}. Its web view memory and any loss of the click part do not stand for an ordinary run.**`); say(); }
   say("## Parts"); say(); say(table(["part", "result"], Object.entries(l.parts).map(([k, v]) => [k, l.first_try_failed?.[k] ? `${v}, on the second try (first: ${l.first_try_failed[k]})` : v]))); say();
 }
 
@@ -49,6 +51,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
   const P = R.page ?? {};
   say(`# ${name}`); say();
   say(`Godot ${R.system?.godot}, ${R.system?.gpu} (${R.system?.gpu_api}), ${R.system?.cpu}, window ${R.system?.window?.join("x")} on ${R.system?.screen?.join("x")} @ ${f0(R.system?.refresh_hz)} Hz, native engine ${R.system?.native_engine ? "ON" : "off"}, page Rust ${P.cfg?.rust ? "on" : "off"}. Run took ${P.total_min} min.`);
+  if (P.cfg) say(`\nTown: ${P.cfg.town ?? "somewhere"}, ${P.cfg.size}, ${P.cfg.dev}, map seed ${P.cfg.seed}, economy seed ${P.cfg.runSeed}${P.startup?.lots ? `, ${P.startup.lots} lots` : ""}.`);
   if (P.error) say(`\n**The page's script failed:** \`${P.error.split("\n")[0]}\``);
   if (P.errors?.length) say(`\nPage errors: ${P.errors.slice(0, 5).join(" · ")}`);
   say();
@@ -100,7 +103,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     ]));
     say(); say(`${s.lots} lots. Worst Godot frame during start-up: ${f0(s.godot?.max_ms)} ms.`);
     if (existsSync(join(dir, `${name}.log`))) {
-      const lines = readFileSync(join(dir, `${name}.log`), "utf8").split(/\r?\n/).filter((l) => /^(CITY loaded|WORLD built|STREETS|LIFE built|WALLS|ENGINE|NAMES|LIFE signs)/.test(l));
+      const lines = readFileSync(join(dir, `${name}.log`), "utf8").split(/\r?\n/).filter((l) => /^(CITY loaded|WORLD built|STREETS|LIFE built|WALLS|ENGINE|NAMES|LIFE signs|LONG FRAMES)/.test(l));
       if (lines.length) { say(); say("```"); for (const l of lines.slice(0, 20)) say(l.slice(0, 400)); say("```"); }
     }
     say();
@@ -184,7 +187,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     const mb = (get) => M.map((m) => f0(get(m)));
     const near = M.map((m) => over(S, t0 + m.at - 2500, t0 + m.at + 2500));
     say("## Where the memory is (MB)"); say();
-    const sys = [["private, all of it", "private_mb"], ["code's heaps, in use", "heap_used_mb"], ["code's heaps, held", "heap_held_mb"], ["buffers shared with the card", "combined_mb"],
+    const sys = [["private, all of it", "private_mb"], ["code's heaps, in use", "heap_used_mb"], ["Godot's own heap", "heap_godot_mb"], ["its copy of the shaders", "shader_copy_mb"], ["the process's heap: engine, video driver, Windows", "heap_default_mb"], ["code's heaps, held", "heap_held_mb"], ["buffers shared with the card", "combined_mb"],
       ["other blocks over 64 MB", "big_mb"], ["1 to 64 MB", "mid_mb"], ["under 1 MB", "small_mb"], ["charged but not in the address space (video)", "unseen_mb"]];
     const groups = [...new Set(M.flatMap((m) => Object.keys(m.scene ?? {})))]
       .sort((a, b) => Math.max(...M.map((m) => (m.scene?.[b]?.mesh_mb ?? 0) + (m.scene?.[b]?.inst_mb ?? 0))) - Math.max(...M.map((m) => (m.scene?.[a]?.mesh_mb ?? 0) + (m.scene?.[a]?.inst_mb ?? 0))));

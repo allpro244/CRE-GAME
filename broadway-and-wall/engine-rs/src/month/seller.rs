@@ -142,7 +142,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
         Some(v) => {
             let mut o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
             if let Some((end_m, exit_px)) = keeping { o.income = true; o.end_m = Some(end_m); o.exit_px = exit_px; }
-            firmplans::firm_limit(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
+            firmplans::limit_of(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
         }
         None => mark_v,
     };
@@ -188,13 +188,13 @@ pub fn rival_ask<'m>(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, b
     let lot = lot_for(&rec);
     if r.stressMs.is_some_and(|x| truthy(x.0) && x.0 > 4.0) {
         let t = seller_terms(s, lp, recs, r, &rec, bbl, v, SaleWhy::Duress, Some(g), lot.as_ref());
-        return (round(max(t.reserve, min(t.ask, t.in_use)) / 1000.0) * 1000.0, format!("{} needs liquidity; priced to clear its loan.", r.name));
+        return (round(max(t.reserve, min(t.ask, t.in_use)) / 1000.0) * 1000.0, format!("{} needs cash; priced to pay off its loan.", r.name));
     }
     let t = seller_terms(s, lp, recs, r, &rec, bbl, v, SaleWhy::Voluntary, Some(g), lot.as_ref());
     let deals = s.street.as_ref().and_then(|m| m.get(&r.id)).map_or(0.0, |x| x.deals.0);
     let note = if deals >= 2.0 {
         format!("{}: {} prior deals with you; they know you close.", r.name, if deals == 2.0 { "two".to_string() } else { crate::fmt::number_to_string(deals) })
-    } else { format!("{}: will trade at the right price.", r.name) };
+    } else { format!("{}: will sell at the right price.", r.name) };
     (round(max(t.reserve, t.ask) / 1000.0) * 1000.0, note)
 }
 

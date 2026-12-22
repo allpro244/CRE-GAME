@@ -10,14 +10,13 @@
 // price: the same lot with two answers. On the old engine this fails on both
 // seeds (11 and 3 lots).
 //
-//   node test/one-envelope.mjs
+//   pnpm engine && node test/one-envelope.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
-process.env.BW_SIZE ??= "town";
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 const SEEDS = (process.env.SEEDS ?? "9001,9005").split(",").map(Number);
@@ -28,22 +27,23 @@ const uses = {};
 for (const seed of SEEDS) {
   const parcels = JSON.parse(JSON.stringify(P0));
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
-  g = E.playMonths(g, parcels, bbls, adjacency, MONTH);
+  for (let m = 0; m < MONTH; m++) { if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 }; g = E.advanceMonth(g, parcels, bbls, adjacency); }
   let seedOver = 0;
-  E.reading(g, () => { for (const bbl of bbls) {
+  for (const bbl of bbls) {
     const rec = E.resolveRec(parcels, g, bbl);
     if (!rec || rec.class !== "land" || !(rec.lotArea > 0) || g.developments?.[bbl]) continue;
     const sc = E.landRead(rec, g.econ).scheme;
     if (!sc || !(sc.psf > 0)) continue;
     n++;
     uses[sc.use] = (uses[sc.use] ?? 0) + 1;
-    const cap = E.cityInfillCap(g, rec);
+    // (the old engine's cityInfillCap took the maturity as an argument)
+    const cap = E.townMaturity ? E.cityInfillCap(g, parcels, rec, sc.use) : E.cityInfillCap(g, parcels, rec, Math.min(1, g.month / 780), sc.use);
     if (sc.floors > cap) {
       seedOver++;
       const plan = E.planDevelopment(g, parcels, bbl, sc.use, cap, sc.coverage, "gmp", undefined, undefined, undefined, 0.5, sc.psf * rec.lotArea);
       if (seedOver <= 3) console.log(`    seed ${seed} ${bbl}: residual ${sc.use} ${sc.floors} fl, cap ${cap} → hurdle at the cap ${plan ? plan.hurdleRatio.toFixed(3) : "no plan"}`);
     }
-  } });
+  }
   over += seedOver;
   console.log(`  seed ${seed} month ${MONTH}: residual taller than the lot's height cap on ${seedOver} lots`);
 }

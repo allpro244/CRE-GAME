@@ -42,14 +42,14 @@ pub fn assemblage_gain(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut To
         if pr.bldgArea.0 > 0.0 { demo += super::value::wreck_cost(pr.bldgArea.0, st.econ.costIdx.0); }
         let o = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(st, r, b)), end_m: super::team::deed_end_m(st, r, b), exit_px: None, income: false };
         let lt = m.as_ref().and_then(|mk| super::firmplans::lot_of(st, pr, mk));
-        held += super::firmplans::firm_limit(st, &lp, &recs, r, pr, v.as_ref(), &o, lt.as_ref()).map_or(0.0, |l| l.max);
+        held += super::firmplans::limit_of(st, &lp, &recs, r, pr, v.as_ref(), &o, lt.as_ref()).map_or(0.0, |l| l.max);
     }
     let mut block = rec.clone();
     block.class = AssetClass::Land;
     block.bldgArea = crate::state::JsNum(0.0);
     block.lotArea = crate::state::JsNum(lot);
     let lt = m.as_ref().and_then(|mk| super::firmplans::lot_of(st, &block, mk));
-    let whole = super::firmplans::firm_limit(st, &lp, &recs, r, &block, None, &super::firmplans::PlanOpts::default(), lt.as_ref()).map_or(0.0, |l| l.max);
+    let whole = super::firmplans::limit_of(st, &lp, &recs, r, &block, None, &super::firmplans::PlanOpts::default(), lt.as_ref()).map_or(0.0, |l| l.max);
     whole - demo - held
 }
 
@@ -151,7 +151,7 @@ fn sale_alert(s: &mut GameState, title: String, body: String, detail: String) {
     let id = s.nextAlertId.map_or(1.0, |v| v.0);
     s.nextAlertId = Some(crate::state::JsNum(id + 1.0));
     let q = s.month;
-    let text = format!("{title} — {body}");
+    let text = format!("{title}. {body}");
     s.alerts.get_or_insert_with(Vec::new).push(Alert { id: crate::state::JsNum(id), q, kind: AlertKind::from_js("sale").unwrap(), tone: AlertTone::from_js("good").unwrap(),
         title, body, detail: Some(detail), bbl: None, why: None, stops: None });
     s.news.insert(0, NewsItem { q, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
@@ -240,7 +240,7 @@ pub fn unsolicited_bidder(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
             return Some(Caller { ri, why: format!("They own {n} adjacent lots and are assembling a site."), mult: Some(mult) });
         }
         let mult = rrange(s, 1.12, 1.34);
-        return Some(Caller { ri, why: "They own the adjacent lots; assemblage premium.".into(), mult: Some(mult) });
+        return Some(Caller { ri, why: "They own the lots next door and will pay extra to join them.".into(), mult: Some(mult) });
     }
     let mut coll: Vec<(usize, usize)> = Vec::new();
     for &ri in &firms {
@@ -258,7 +258,7 @@ pub fn unsolicited_bidder(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
             let town = Town::new(s, p);
             town.read(s, |lp, recs, lot_for| {
                 let lot = lot_for(rec);
-                super::firmplans::firm_limit(s, lp, recs, &s.rivals[ri], rec, view.as_ref(), &super::firmplans::PlanOpts::default(), lot.as_ref()).map_or(0.0, |l| l.max)
+                super::firmplans::limit_of(s, lp, recs, &s.rivals[ri], rec, view.as_ref(), &super::firmplans::PlanOpts::default(), lot.as_ref()).map_or(0.0, |l| l.max)
             })
         });
         if mx >= value { return Some(Caller { ri, why: format!("They own {n} similar buildings."), mult: None }); }
@@ -270,7 +270,7 @@ pub fn unsolicited_bidder(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
     } else { 1.0 };
     if firms.is_empty() { return None; }
     let ri = firms[(rng(s) * firms.len() as f64).floor() as usize];
-    Some(Caller { ri, why: if occ < 0.7 { "Priced on the vacancy.".into() } else { "Strategic buyer.".into() }, mult: None })
+    Some(Caller { ri, why: if occ < 0.7 { "Priced on the empty space.".into() } else { "Strategic buyer.".into() }, mult: None })
 }
 
 /// actions.ts rankBids: live bids first, highest price first, at one price the one that would go further.
@@ -284,8 +284,8 @@ pub fn rank_bids(bids: &mut [Bid]) {
 }
 fn bid_note(credibility: f64, cash: bool) -> String {
     if cash { "Cash to close, no financing condition.".into() }
-    else if credibility > 0.5 { "Financed, but the lender is known.".into() }
-    else { "Aggressive number. Read the covenant before you count on it.".into() }
+    else if credibility > 0.5 { "They need a loan, but their record of closing is good.".into() }
+    else { "A stretch for this buyer, who may fail to close.".into() }
 }
 
 /// actions.ts runCallForOffers: offers due (or, with `early`, the firms that bid before the date).
@@ -345,7 +345,7 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
         if bids.is_empty() { return; }
         let call_m = sale.callM.map_or(s.month.0, |v| v.0);
         let title = format!("{} at {addr}", if bids.len() == 1 { format!("{} has bid", bids[0].name) } else { format!("{} early bids", bids.len()) });
-        let body = format!("{}{}, before the offer date of {}. Take it now, counter, or wait for the rest of the field.", money(bids[0].price.0),
+        let body = format!("{}{}, before the offer date of {}. Accept it now, counter, or wait for the other bidders.", money(bids[0].price.0),
             if bids.len() > 1 { format!(" best of {}", bids.len()) } else { String::new() }, super::econ::month_label(call_m));
         let detail = money(bids[0].price.0);
         let sale = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
@@ -408,12 +408,12 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     let pkg = offer.pkg == Some(true);
     let buyer = if pkg { None } else { street_buyer_of(s, offer.firmId.as_deref(), offer.from.as_deref()) };
     if !pkg {
-        let Some(bi) = buyer else { return Err(format!("{} is not on the street any more — there is nobody to close with.", offer.from.clone().unwrap_or_else(|| "That buyer".into()))) };
+        let Some(bi) = buyer else { return Err(format!("{} is no longer in business, so nobody can close this purchase.", offer.from.clone().unwrap_or_else(|| "That buyer".into()))) };
         if super::room::deal_room(s, &s.rivals[bi], Some(bbl), None) <= 0.0 {
-            return Err(format!("{}'s acquisitions team has taken on as many deals as it can work right now; it cannot close yours.", s.rivals[bi].name));
+            return Err(format!("{} has taken on as many deals as it can handle right now, so it cannot close yours.", s.rivals[bi].name));
         }
         if !super::closing::rival_can_close(s, p, bi, &rec, price, offer.contract == Some(true)) {
-            return Err(format!("{} cannot fund the close at {} any more.", s.rivals[bi].name, money(price)));
+            return Err(format!("{} can no longer pay {}.", s.rivals[bi].name, money(price)));
         }
     }
     let before = s.clone();
@@ -447,7 +447,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         f.balance.0 = crate::jsnum::max(0.0, f.balance.0 - release);
         f.bbls.retain(|b| b != bbl);
         let bal = f.balance.0;
-        news(s, "info", format!("Facility release · {} · {} (allocated share + {}%). Balance ${}M.", rec.address, money(release),
+        news(s, "info", format!("Facility release · {} · {} (its share of the loan plus {}%). Balance ${}M.", rec.address, money(release),
             crate::fmt::number_to_string(crate::jsnum::round((T::RELEASE_PREMIUM - 1.0) * 100.0)), crate::fmt::to_fixed(bal / 1e6, 1)));
         if bal <= 0.0 { s.facility = None; }
     }
@@ -502,13 +502,13 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
     s.lois.retain(|l| l.bbl != bbl);
     let tail = format!("{}{}{}",
-        if kick > 0.0 { format!(". Lender participation {}", money(kick)) } else { String::new() },
-        if break_fee > 0.0 { format!(", prepayment {}", money(break_fee)) } else { String::new() },
+        if kick > 0.0 { format!(". Lender's share of the profit: {}", money(kick)) } else { String::new() },
+        if break_fee > 0.0 { format!(", prepayment penalty {}", money(break_fee)) } else { String::new() },
         if exchange {
             format!(". 1031 open: buy {} of property by {} and the {} of tax is deferred; whatever you do not replace is taxed then.",
                 money(super::sale::exchange_min_price(&before, &h, price)), super::econ::month_label(s.month.0 + T::EXCHANGE_WINDOW_M), money(tax))
         } else if tax > 0.0 { format!(" ({} capital-gains tax withheld).", money(tax)) } else { ".".into() });
-    news(s, "deal", format!("Closed: {} at {}{} — {} of {} against basis{tail}", rec.address, money(price),
+    news(s, "deal", format!("Closed: {} at {}{}, {} of {} against your cost after depreciation{tail}", rec.address, money(price),
         offer.from.as_ref().map_or(String::new(), |f| format!(" to {f}")), if gain >= 0.0 { "a gain" } else { "a loss" }, money(gain.abs())));
     super::sale::sweep_loc_idle_cash(s, true);
     Ok(())
@@ -550,8 +550,8 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 let off = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap();
                 off.held = Some(true);
                 off.expiresM = crate::state::JsNum(s.month.0 + 1.0);
-                let why = match &r { Err(e) => e.clone(), Ok(()) => "after the payoff and the tax it would leave you short".into() };
-                news(s, "warn", format!("Sale held · {addr} · {}: {why}. Sign by {}.", money(o.price.0), super::econ::month_label(s.month.0 + 1.0)));
+                let why = match &r { Err(e) => e.clone(), Ok(()) => "after paying off the loan and the tax it would leave you short.".into() };
+                news(s, "warn", format!("Sale held · {addr} · {}: {why} Sign by {}.", money(o.price.0), super::econ::month_label(s.month.0 + 1.0)));
                 continue;
             }
             news(s, "deal", format!("Closed: {addr} to {} for {}, on the contract you signed.", o.from.clone().unwrap_or_else(|| "the buyer".into()), money(o.price.0)));
@@ -574,7 +574,7 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if r.is_err() || fund_short || cash_short {
                 *s = before;
                 s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap().held = Some(true);
-                let why = match &r { Err(e) => e.clone(), Ok(()) => "after the payoff and the tax it would leave you short.".into() };
+                let why = match &r { Err(e) => e.clone(), Ok(()) => "after paying off the loan and the tax it would leave you short.".into() };
                 news(s, "warn", format!("Offer held · {addr} · {pxs} meets your standing price, but {why} Needs your signature."));
                 continue;
             }
@@ -707,7 +707,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let room = match rec.as_ref() { Some(r) => room_for_your_sale(s, p, r, bbl, true), None => None };
             let pre = room.as_ref().and_then(|rm| rm.iter().find(|b| b.walk >= sale.ask.0).cloned());
             if let (Some(rec), Some(pre)) = (rec.as_ref(), pre) {
-                news(s, "deal", format!("Pre-emptive interest · {} · {} will pay your guidance; the broker has called offers early.", rec.address, s.rivals[pre.ri].name));
+                news(s, "deal", format!("Early interest · {} · {} will pay your asking price; the broker has called for offers early.", rec.address, s.rivals[pre.ri].name));
                 let mut snap = TownSnap::new(s, p);
                 run_call_for_offers(s, p, &mut snap, bbl, None);
             } else if let (Some(_), Some(room)) = (rec.as_ref(), room.as_ref()) {

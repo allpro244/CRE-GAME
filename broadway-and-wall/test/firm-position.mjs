@@ -1,19 +1,21 @@
-// WHERE A FIRM STANDS, READ WITHOUT TOUCHING IT (position.rs position_of,
-// team.rs team_of; competitor rebuild step 6.02).
+// WHERE A FIRM STANDS, READ WITHOUT TOUCHING IT (rivals.ts positionOf and
+// teamOf; competitor rebuild step 6.02).
 //
-// positionOf is what the firm card shows and what the firm's month reads. It
-// must write nothing: the card calls it between months, and a read that wrote
-// would play a different game for whoever looked. This
+// positionOf is what the firm card shows and, from later step-6 PRs, what the
+// firm's month reads. Nothing in the engine reads it yet, so it must write
+// nothing: the card and tools/competitor-proof.mjs call it between months,
+// and a read that wrote would play a different game for whoever looked. This
 // plays a town and reads every living firm's position after every month. At
 // each checkpoint it hashes the whole state and the parcel table before and
 // after the reads, and against a twin town played in another process that
 // nobody reads (a read that left anything behind that the next month leans
 // on, in the state or in the engine's own memory, would part the two).
 //
-// Nothing is remembered between reads (position.rs works each one out), so
-// every read is checked against the same read of a copy of the state; and a
-// firm's cash moved in place, a month moved on, or another parcel table shows
-// in the next read.
+// The position is remembered only on a closed month (rivals.ts POSITION), so
+// every remembered read is checked against one worked out fresh (a copy of
+// the state has no closed month and is read afresh); and a state whose month
+// has moved on (the tick moves it first), or another parcel table, is read
+// afresh: a firm's cash moved in place shows in the read.
 //
 // It also checks the arithmetic the card prints: slack = hardM - month -
 // exec, the dates tightest first, reserve = max(0, uses12 - noi12),
@@ -77,9 +79,8 @@ if (TWIN) {
 let firms = 0, dates = 0;
 function readAll(g) {
   const living = E.livingRivals(g);
-  const reads = E.reading(g, () => living.map((r) => [E.positionOf(g, P, r), E.rivalPeriodOpen(g, r)]));
-  for (const [i, r] of living.entries()) {
-    const [p, open] = reads[i], t = p.team, who = `month ${g.month} ${r.name}`;
+  for (const r of living) {
+    const p = E.positionOf(g, P, r), t = p.team, who = `month ${g.month} ${r.name}`;
     firms++; dates += p.deadlines.length;
     for (const d of p.deadlines) check(d.slack === d.hardM - g.month - d.exec, `${who}: ${d.kind} slack ${d.slack} = ${d.hardM} - ${g.month} - ${d.exec}`);
     for (let i = 1; i < p.deadlines.length; i++) check(p.deadlines[i - 1].slack <= p.deadlines[i].slack, `${who}: dates tightest first`);
@@ -91,12 +92,18 @@ function readAll(g) {
     check(t.am === Math.ceil(r.bbls.length / E.ASSETS_PER_AM), `${who}: asset managers ${t.am} for ${r.bbls.length} deeds`);
     check(Number.isFinite(t.dealEquity) && t.dealEquity >= 0 && Number.isFinite(t.equityYr) && t.equityYr >= 0, `${who}: deal equity ${t.dealEquity}, a year's equity ${t.equityYr}`);
     if (p.clock) {
+      const open = E.rivalPeriodOpen(g, r);
       check((p.clock.investLeftM > 0) === open && p.deadlines.some((d) => d.kind === "invest_end") === open, `${who}: months left to invest (${p.clock.investLeftM}) and the invest_end date only while it can call (${open})`);
     }
   }
-  // After every firm is read: each read is the one a copy of the state gives.
-  const fresh = structuredClone(g), again = E.reading(fresh, () => E.livingRivals(fresh).map((r) => E.positionOf(fresh, P, r)));
-  for (const [i, r] of living.entries()) check(hashOf(reads[i][0]) === hashOf(again[i]), `month ${g.month} ${r.name}: a second read, on a copy of the state, is the same`);
+  // After every firm is read: each remembered read is the one worked out
+  // fresh now (a copy of the state is a new key, with no closed month).
+  const fresh = { ...g };
+  for (const r of living) {
+    const p = E.positionOf(g, P, r);
+    check(E.positionOf(g, P, r) === p, `month ${g.month} ${r.name}: on a closed month a second read is the remembered one`);
+    check(hashOf(p) === hashOf(E.positionOf(fresh, P, r)), `month ${g.month} ${r.name}: the remembered read is the read worked out fresh`);
+  }
   return living.length;
 }
 const hashes = new Map();
@@ -107,26 +114,24 @@ for (let m = 0; m < Math.max(...MONTHS); m++) {
   hashes.set(g.month, before);
   const n = readAll(g);
   check(hashOf(g, P) === before, `month ${g.month}: reading ${n} firms' positions wrote nothing (state and parcel table)`);
-  console.log(`  month ${g.month}: ${n} firms read, each equal to the read on a copy, state unchanged`);
+  console.log(`  month ${g.month}: ${n} firms read, each remembered read equal to a fresh one, state unchanged`);
 }
 
-// Nothing is remembered: the same firm read with another parcel table (one of
-// its buildings half the size), then with the month moved on and its cash moved
-// in place, then with its cash moved again inside that month.
+// Read afresh where nothing may be remembered: a copy whose month closed and
+// then moved on (as the tick moves it first), with a firm's cash moved in
+// place; and the closed month asked with another parcel table.
 {
   const c = structuredClone(g);
-  const r = E.livingRivals(c).find((x) => x.bbls.some((b) => P[b]?.bldgArea > 0));
-  const b = r.bbls.find((x) => P[x]?.bldgArea > 0);
+  E.forgetRivalViews(c);   // its month closes
+  const r = E.livingRivals(c).find((x) => x.bbls.length > 0);
   const p0 = E.positionOf(c, P, r);
-  const half = { ...P, [b]: { ...P[b], bldgArea: Math.round(P[b].bldgArea / 2) } };
-  check(E.positionOf(c, half, r).noi12 !== p0.noi12, `another parcel table is another read`);
-  check(hashOf(E.positionOf(c, P, r)) === hashOf(p0), `the first table reads as it did`);
+  check(E.positionOf(c, P, r) === p0, `a closed copy remembers its read`);
+  check(E.positionOf(c, { ...P }, r) !== p0, `another parcel table is another read`);
   c.month++;
   r.cash += 5e6;
   const p1 = E.positionOf(c, P, r);
-  check(p1.cash === r.cash && p1.cash === p0.cash + 5e6, `a month moved on reads the firm's cash as it is now (${p1.cash} against ${p0.cash} + 5M)`);
-  r.cash += 1e6;
-  check(E.positionOf(c, P, r).cash === p1.cash + 1e6, `inside a month no read is remembered`);
+  check(p1 !== p0 && p1.cash === r.cash && p1.cash === p0.cash + 5e6, `a month moved on reads the firm's cash as it is now (${p1.cash} against ${p0.cash} + 5M)`);
+  check(E.positionOf(c, P, r) !== p1, `inside a month no read is remembered`);
   console.log(`  a month moved on, and another parcel table, are read afresh`);
 }
 
@@ -135,4 +140,4 @@ for (const [m, h] of hashes) check(theirs.get(m) === h, `month ${m}: the town re
 console.log(`  months ${[...hashes.keys()].join(", ")}: the same as the unread twin, played in its own process`);
 console.log(`\n${firms} firm-reads, ${dates} dates`);
 if (bad) { console.log(`FAIL  ${bad} check(s)`); process.exit(1); }
-console.log("PASS  positionOf reads every firm every month, changes nothing, and gives the same answer on a copy of the state");
+console.log("PASS  positionOf reads every firm every month, changes nothing, and remembers only what a fresh read gives");

@@ -54,6 +54,8 @@ declare module "@/citygen/index.mjs" {
   export function cityList(): { id: string; name: string; tagline: string; extents?: boolean }[];
   /** The id of the written-down city. */
   export const MANHATTAN: string;
+  /** The handmade whole island (manhattanIsland.mjs); not offered on the New Game screen yet. */
+  export const ISLAND: string;
   /**
    * HOW FAR UPTOWN THE MAP GOES. A written-down city cannot take a size — see
    * makeCity — so this is what fills the size slot for Manhattan, and it is a

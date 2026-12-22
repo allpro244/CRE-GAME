@@ -81,7 +81,6 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let k=land::rec_of(&r,&s.econ).expect("a lot the land kernel takes");
             json!(kernel::physical_max_floors(r.lotArea.0*0.62,k.lot_front,k.lot_depth))
         }
-        "devPencils"=>json!(open_econ::dev_pencils_ordinary(&s.econ,key)),
         "landPrintScatter"=>{
             let mut g=s.clone();
             let ix=propmarket::land_index(&mut g).clone();

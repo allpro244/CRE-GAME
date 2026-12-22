@@ -1,4 +1,4 @@
-// CONTINUE PATH WITHOUT INDEXEDDB — prepare, resume, rebuild twin, fingerprint.
+// CONTINUE PATH WITHOUT INDEXEDDB — migrate, bump, rebuild twin, fingerprint.
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -30,57 +30,45 @@ console.log("\nCONTINUE PATH\n");
   live.cityIsland = "somewhere";
   live.citySize = "standard";
   live.cityDev = "established";
+  live.v = 40;
   for (let i = 0; i < 18 && !live.gameOver; i++) {
     live = E.advanceMonth(live, parcels, bbls, adjacency);
   }
   const snap = structuredClone(live);
-  const filed = Object.keys(snap.holdings)[0] ?? Object.keys(parcels)[0];
   snap.varianceApp = {
-    bbl: filed, filedM: snap.month, decideM: snap.month + 6, cost: 12_000, grant: 1.5, odds: 0.4,
+    bbl: Object.keys(snap.holdings)[0] ?? Object.keys(parcels)[0],
+    filedM: snap.month, decideM: snap.month + 6, cost: 12_000, grant: 1.5, odds: 0.4,
   };
 
   const prepared = E.prepareSaveForResume(snap);
-  check(prepared.ok === true, "v40 campaign prepares for resume");
+  check(prepared.ok === true, "v40 campaign prepares for resume after migration");
   check(prepared.state?.v === 40, "prepare keeps save version at current");
+  check(!prepared.state?.varianceApp && prepared.state?.varianceApps, "prepare migrates singular variance");
 
   let resumed = prepared.state;
   let twin = structuredClone(live);
   for (let i = 0; i < 12 && !resumed.gameOver; i++) {
     resumed = E.advanceMonth(resumed, parcels, bbls, adjacency);
     twin = E.advanceMonth(twin, parcels, bbls, adjacency);
-    if (i === 0) check(!resumed.varianceApp && !!resumed.varianceApps?.[filed], "the first month moves a single variance filing into the book of filings");
   }
   check(fingerprint(resumed) === fingerprint(twin),
-    "the Continue path matches an uninterrupted twin over 12 months");
+    "migrated Continue path matches an uninterrupted twin over 12 months");
 }
 
-// THE HARD BREAK, AND PROOF THAT IT FIRES: a save from before version 40 is
-// not opened, on any island. The engine refuses it by its version, and the
-// page shows the reason (state/nativeLoad.ts).
-const oldRefusal = (s) => { try { E.prepareSaveForResume(s); return null; } catch (e) { return e.message; } };
+// THE HARD BREAK, AND PROOF THAT IT FIRES.
 {
   const base = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   base.citySeed = seed; base.citySize = "standard"; base.cityDev = "established";
-  check(base.v === 40, `a new campaign is version ${base.v}`);
 
-  for (const [island, v] of [["somewhere", 31], ["somewhere", 33], ["somewhere", 35], ["somewhere", 36], ["somewhere", 37], ["somewhere", 38], ["somewhere", 39], ["manhattan", 39]]) {
-    const old = structuredClone(base); old.cityIsland = island; old.v = v;
-    if (island === "manhattan") old.citySize = "14th";
-    const why = oldRefusal(old);
-    check(why?.includes(`a save of version ${v} `), `a v${v} campaign on ${island === "manhattan" ? "Manhattan" : "a generated island"} is refused by its version`);
-  }
+  const gen = structuredClone(base); gen.cityIsland = "somewhere"; gen.v = 31;
+  const genOut = E.prepareSaveForResume(gen);
+  check(genOut.ok === false, "a pre-v39 campaign on a GENERATED island is refused");
+  check(/older map generator/.test(genOut.reason ?? ""),
+    "...and says the island moved, not just 'older build'");
 
-  const now = structuredClone(base); now.cityIsland = "somewhere";
-  check(E.prepareSaveForResume(now).ok === true, "a v40 campaign on a generated island opens normally");
-  const mh40 = structuredClone(base); mh40.cityIsland = "manhattan"; mh40.citySize = "14th";
-  check(E.prepareSaveForResume(mh40).ok === true, "a v40 Manhattan campaign opens");
-
-  const drawn = structuredClone(base); drawn.cityIsland = "newalden";
-  const drawnOut = E.prepareSaveForResume(drawn);
-  check(drawnOut.ok === false && /hand-drawn island/.test(drawnOut.reason), "a campaign on a removed hand-drawn island is refused");
-  const later = structuredClone(base); later.cityIsland = "a-later-island";
-  const laterOut = E.prepareSaveForResume(later);
-  check(laterOut.ok === false && laterOut.reason.includes("a-later-island"), "a campaign on an island this build does not have is refused, by name");
+  const drawn = structuredClone(base); drawn.cityIsland = "newalden"; drawn.v = 34;
+  check(E.prepareSaveForResume(drawn).ok === false,
+    "a campaign on a removed hand-drawn island is refused");
 
   // THE REGION MAP WAS TAKEN OUT OF THE GAME (2026-12-08): its saves, current
   // version or not, are refused in plain words before anything reads them.
@@ -90,6 +78,39 @@ const oldRefusal = (s) => { try { E.prepareSaveForResume(s); return null; } catc
     check(out.ok === false && out.reason === "This save is on the region map, which has been removed from the game.",
       `a region-map campaign (v${v}) is refused with the region message`);
   }
+
+  const other33 = structuredClone(base); other33.cityIsland = "somewhere"; other33.v = 33;
+  check(E.prepareSaveForResume(other33).ok === false,
+    "a v33 campaign on a generated island is refused too — that 33 was the Principal break, not this one");
+
+  const now = structuredClone(base); now.cityIsland = "somewhere"; now.v = 39;
+  check(E.prepareSaveForResume(now).ok === true,
+    "a v39 campaign on a generated island opens normally");
+
+  // Manhattan's ground moved at v40 (the real cadastre); the generated
+  // island's did not, which is why the v39 row above still opens.
+  const mh39 = structuredClone(base); mh39.cityIsland = "manhattan"; mh39.citySize = "14th"; mh39.v = 39;
+  check(E.prepareSaveForResume(mh39).ok === false,
+    "a v39 Manhattan campaign is refused — its plat is now the real cadastre");
+  const mh40 = structuredClone(base); mh40.cityIsland = "manhattan"; mh40.citySize = "14th"; mh40.v = 40;
+  check(E.prepareSaveForResume(mh40).ok === true,
+    "a v40 Manhattan campaign opens");
+
+  const old38 = structuredClone(base); old38.cityIsland = "somewhere"; old38.v = 38;
+  check(E.prepareSaveForResume(old38).ok === false,
+    "a v38 campaign is refused — the plat overhaul recut the lots");
+
+  const old37 = structuredClone(base); old37.cityIsland = "somewhere"; old37.v = 37;
+  check(E.prepareSaveForResume(old37).ok === false,
+    "a v37 campaign is refused — the creek path recut the lots");
+
+  const old36 = structuredClone(base); old36.cityIsland = "somewhere"; old36.v = 36;
+  check(E.prepareSaveForResume(old36).ok === false,
+    "a v36 campaign is refused — creek capsules recut the lots");
+
+  const old35 = structuredClone(base); old35.cityIsland = "somewhere"; old35.v = 35;
+  check(E.prepareSaveForResume(old35).ok === false,
+    "a v35 campaign is refused — coast programmes recut the lots");
 }
 
 {

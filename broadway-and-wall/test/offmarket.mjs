@@ -22,8 +22,8 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 // holdout, and its ask, when it names one, is over that number.
 {
   const g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
-  const built = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b))
-    .filter((r) => r && r.class !== "land" && r.bldgArea > 0 && !E.ownerOf(g, r.bbl) && E.holderOf(g, parcels, r.bbl)));
+  const built = bbls.map((b) => E.resolveRec(parcels, g, b))
+    .filter((r) => r && r.class !== "land" && r.bldgArea > 0 && !E.ownerOf(g, r.bbl) && E.holderOf(g, parcels, r.bbl));
   const firm = (g.rivals ?? []).find((r) => r.failedM === undefined);
   let noFloor = 0, lenders = 0, refusedWithFloor = 0, quoted = 0, n = 0, offBase = 0, askUnder = 0, floored = 0;
   for (let i = 0; i < Math.min(300, built.length); i++) {
@@ -32,10 +32,8 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
     // the base is the holder's own floor, on the paper that goes out with the call
     const own = g.approaches[rec.bbl];
     if (!own) g.approaches[rec.bbl] = E.stampApproach(g, rec, { q: g.month, refused: false });
-    const hf = E.reading(g, () => {
-      const hv = E.holderView(g, rec, rec.bbl, held?.id);
-      return hv && held.kind !== "lender" ? E.holderFloor(g, parcels, held, rec, rec.bbl, hv.view, hv.value) : null;
-    });
+    const hv = E.holderView(g, rec, rec.bbl, held?.id);
+    const hf = hv && held.kind !== "lender" ? E.holderFloor(g, parcels, held, rec, rec.bbl, hv.view, hv.value) : null;
     if (!own) delete g.approaches[rec.bbl];
     const a = E.ownerAnswersCall(g, parcels, adjacency, rec, held, firm, "calls");
     n++;
@@ -62,7 +60,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
   // merchant_builder: plans redevelop and assemble), not a let office.
   const m0 = (g.rivals ?? []).find((r) => r.capital === "merchant_builder");
   const merchant = m0 ?? { id: "x", name: "X", capital: "merchant_builder", cash: 1e7, bbls: [], debt: 0, targetLtv: 0.6, bornM: 0 };
-  const shop = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b))).find((r) => r && r.class === "office" && r.bldgArea > 0);
+  const shop = bbls.map((b) => E.resolveRec(parcels, g, b)).find((r) => r && r.class === "office" && r.bldgArea > 0);
   ok("a merchant builder pays nothing for a standing office", E.firmMaxPrice(g, merchant, shop) === 0);
   const core = (g.rivals ?? []).find((r) => ["core_open_end", "pension_sma", "reit_listed", "reit_nontraded"].includes(r.capital));
   if (core && shop) ok("a core/REIT firm puts a number on one", E.firmMaxPrice(g, core, shop) > 0);
@@ -73,7 +71,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
   let g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
   for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
   // a listing that ran out unsold is a public lead, first heard where firms are present
-  const lot = E.reading(g, () => bbls.find((b) => { const r = E.resolveRec(parcels, g, b); return r && r.class !== "land" && r.bldgArea > 0 && !E.ownerOf(g, b) && !g.listings.some((l) => l.bbl === b); }));
+  const lot = bbls.find((b) => { const r = E.resolveRec(parcels, g, b); return r && r.class !== "land" && r.bldgArea > 0 && !E.ownerOf(g, b) && !g.listings.some((l) => l.bbl === b); });
   g.withdrawn = { ...(g.withdrawn ?? {}), [lot]: { m: g.month, ask: 1 } };
   const leads = E.publicLeads(g);
   ok("a withdrawn listing is a lead, stamped this month", leads.get(lot)?.kind === "withdrawn" && leads.get(lot).since === g.month);
@@ -87,11 +85,11 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
   }
   ok("the desks ring someone", calls.length > 0, `${calls.length} calls`);
   const listed = new Set(s.listings.map((l) => l.bbl));
-  ok("every call is a privately held deed off the tape", E.reading(s, () => calls.every((c) => !E.ownerOf(s, c.rec.bbl) && !listed.has(c.rec.bbl))));
+  ok("every call is a privately held deed off the tape", calls.every((c) => !E.ownerOf(s, c.rec.bbl) && !listed.has(c.rec.bbl)));
   ok("every call has headroom over its napkin price", calls.every((c) => c.max > 0));
   const perFirm = new Map();
   for (const c of calls) perFirm.set(c.r.id, (perFirm.get(c.r.id) ?? 0) + 1);
-  ok("no firm rings more owners than its team has room for", E.reading(g, () => [...perFirm].every(([id, n]) => n <= E.dealRoom(g, g.rivals.find((r) => r.id === id)))));
+  ok("no firm rings more owners than its team has room for", [...perFirm].every(([id, n]) => n <= E.dealRoom(g, g.rivals.find((r) => r.id === id))));
   if (calls.length) {
     const c = calls[0];
     const s2 = structuredClone(g);

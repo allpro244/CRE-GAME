@@ -1,6 +1,6 @@
 // THE DEED LEDGER — is every property dollar on the deed it belongs to?
 //
-//   pnpm deedledger                  two seeds, thirty years each
+//   pnpm deedledger                  three seeds, thirty years each
 //   SEEDS=11 HZ=120 pnpm deedledger  a quick pass
 //
 // An exit reports a levered, pre-tax equity multiple and IRR read off that
@@ -19,9 +19,8 @@
 //      borrowed, debtSvc, lpCalled and lpDistributed also carry
 //      portfolio-level cash (the facility, notes, the revolver, earnest
 //      money, the fund vehicle). Books = tagged + untagged, and every
-//      action or entry of the month that books untagged must be on the list
-//      below — a new property cheque that forgets its bbl shows up here by
-//      the action or entry that booked it.
+//      untagged call site must be on the list below — a new property cheque
+//      that forgets its bbl shows up here by function name.
 //   3. THE LEDGERS CONSERVE. Every tagged dollar is either still on an open
 //      ledger or was folded into an exit; none was dropped by a deed leaving
 //      the book with a cheque booked after its exit was closed.
@@ -30,13 +29,8 @@
 //      and the IRR agrees in sign. The solver itself is checked on a known
 //      series.
 //
-// The books and the ledgers are read before and after every action and every
-// entry of the month (engine-rs month/runner.rs MONTH; test/qa/credit.rs
-// `deedMonth`). What the books took and the deeds did not is what was booked
-// with no deed named, and the action or entry is who booked it.
-//
-// A test that cannot fail is itself a fake: hand `log_books_deed` one `noi`
-// without its deed (holdingsmonth.rs) and question 1 fails naming the entry.
+// A test that cannot fail is itself a fake: delete one `bbl` argument (say
+// the signing cost in leasing.ts `signLoi`) and question 1 fails naming it.
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { trustPartner } from "./partner.mjs";
 import { permittedUse } from "./permitted-use.mjs";
@@ -44,12 +38,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
-const { loadCity, appWhere } = await import(join(HERE, "city.mjs"));
+const { loadCity } = await import(join(HERE, "city.mjs"));
 
-process.env.BW_SIZE ??= "hamlet";   // the tags are the same on every map, and a small one plays its months fastest
-const city = loadCity(0, E.normalizeParcels);
-const { parcels: P0, adjacency, bbls } = city;
-const SEEDS = (process.env.SEEDS ?? "12007,73303").split(",").map(Number);
+const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+const SEEDS = (process.env.SEEDS ?? "550991,12007,73303").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 360);
 const M = (n) => `$${(n / 1e6).toFixed(3)}M`;
 
@@ -57,148 +49,47 @@ const PURE = ["noi", "leasing", "capex", "dev"];
 const MIXED = ["bought", "sold", "borrowed", "debtSvc", "lpCalled", "lpDistributed"];
 const SIGN = { noi: 1, sold: 1, borrowed: 1, lpCalled: 1, debtSvc: -1, leasing: -1, capex: -1, dev: -1, bought: -1, lpDistributed: -1 };
 
-// WHERE UNTAGGED CASH IS ALLOWED TO COME FROM, by category and the action or
-// entry of the month that books it. Each is portfolio-level by construction,
-// not one building's cash. Anything not on this list fails.
+// WHERE UNTAGGED CASH IS ALLOWED TO COME FROM, by category and call site.
+// Each is portfolio-level by construction — not one building's cash — or is
+// the deliberate choice noted beside it. Anything not on this list fails.
 const ALLOWED = {
-  bought: {},
-  sold: {
-    tickTrustNote: "the wound-down fund's note paid to the sponsor: no deed",
-    tickAuction: "a foreclosed deed's surplus from the desk's REO sale (portfolios.rs settle_reo_surplus): the deed left the book at the foreclosure",
-    tickPortfolios: "the same surplus, on an REO sold in a package",
-    tickSales: "the same surplus, on an REO sold alone",
-    debtClaims: "a receiver's surplus on a crossed pool",
+  bought: {
+    strikeDeal: "earnest money at the handshake — books to the deed in full at the closing",
+    closeAgreed: "the earnest-money credit at the closing (the same dollars as above)",
+    forfeitDeposit: "a dead deal's earnest money, reclassified to G&A — no deed",
+    buyNote: "a mortgage note, not a deed",
+    fundPrivateAsk: "a private loan, not a deed",
+    seizeDeposits: "uninsured cash at a failed bank, booked as a claim on the receiver — no deed",
   },
-  // Signed principal: draws +, prepayments -.
+  sold: {
+    acceptPortfolioBid: "the crossed facility repaid out of package proceeds — pool principal",
+    paySurplus: "a foreclosed deed's surplus from the desk's REO sale (auction.ts settleReoSurplus) — the deed left the book at the foreclosure",
+    accelerate: "a receiver's surplus on a crossed pool",
+    serviceNotes: "note payoffs and sales", modifyNote: "note paydown", sellNote: "note sale",
+    tickReceivership: "the failed bank's receiver paying the deposit claim back — no deed",
+  },
+  // Signed principal (types.ts logPrincipal): draws +, prepayments −.
   borrowed: {
-    openFacility: "the crossed facility",
-    debtClaims: "the crossed facility's equity cure, sweep, matured payoff or recourse deficiency, principal repaid",
+    openFacility: "the crossed facility", takeFacilityRoll: "the crossed facility",
+    releaseFromFacility: "the crossed facility's release price, principal repaid",
+    refinanceFacility: "a smaller facility refinance, principal repaid",
+    repayFacility: "the crossed facility, principal repaid",
+    // Principal beyond the schedule is principal, not debt service (fix2/workout C).
+    tickFacility: "the crossed facility's equity cure, sweep or matured payoff, principal repaid",
+    accelerate: "the crossed facility's recourse deficiency, principal repaid",
   },
   debtSvc: {
     tickLoc: "revolver interest and penalties",
-    chargeFirmMonth: "interest on the firm's overdraft",
-    debtClaims: "the crossed facility's monthly payment",
-    openFacility: "the crossed facility's fees and the prepayment penalties of the loans it takes out",
+    tickMonth: "the crossed facility's monthly payment (tickFacility's cash)",
+    openFacility: "the crossed facility", releaseFromFacility: "the crossed facility",
+    refinanceFacility: "the crossed facility", repayFacility: "the crossed facility",
   },
-  lpCalled: {},
-  lpDistributed: {},
+  // A JV partner's calls and distributions ARE deed cash (tagged in jv.ts);
+  // the fund vehicle's LP capital is the vehicle's, across every deed in it.
+  lpCalled: { closeFundRaise: "the fund vehicle's first close", callFundCapital: "a fund capital call" },
+  lpDistributed: { applyDistribute: "a fund distribution" },
 };
 
-let failed = false;
-const fail = (msg) => { failed = true; console.log(`FAIL  ${msg}`); };
-
-// THE PROBE: what the books took and the deeds carry, summed row by row.
-//   tot       tagged dollars by category (unsigned, as the books got them)
-//   untagged  "category who" -> dollars booked with no deed named
-//   closed    signed ledgers folded into exits
-//   dropped   signed ledgers of deeds that left the book with no exit
-//   accrued, accruedPaid   a broker's cheque put on a deed at its exit, and the cheque that later paid it
-const newProbe = (label, g) => ({ label, mark: E.deedMark(g), tot: {}, untagged: {}, closed: 0, dropped: 0, accrued: 0, accruedPaid: 0 });
-/** One row: `who` moved the books and the ledgers to `now`; `closed` holds [bbl, dollars it put on a deed it closed]. */
-function post(probe, who, now, closed = []) {
-  const was = probe.mark;
-  probe.mark = now;
-  const cats = [...PURE, ...MIXED].filter((k) => now.books[k] !== was.books[k]);
-  const d = Object.fromEntries(cats.map((k) => [k, now.books[k] - was.books[k]]));
-  const gone = new Map(closed);
-  let tagged = 0;
-  for (const [b, v] of gone) { tagged += v; probe.closed += v + (was.ledgers[b] ?? 0); }
-  for (const [b, v] of Object.entries(now.ledgers)) tagged += v - (gone.has(b) ? 0 : was.ledgers[b] ?? 0);
-  for (const [b, v] of Object.entries(was.ledgers)) if (!(b in now.ledgers) && !gone.has(b)) probe.dropped += v;
-  const owed = now.owed - was.owed;
-  if (owed > 0) probe.accrued += owed; else probe.accruedPaid -= owed;
-  for (const k of cats) probe.tot[k] = (probe.tot[k] ?? 0) + d[k];
-  // a cost accrued at an exit is on the deed before it is in the books; the cheque that pays it is in the books alone
-  probe.tot.leasing = (probe.tot.leasing ?? 0) + owed;
-  let loose = cats.reduce((a, k) => a + SIGN[k] * d[k], 0) - tagged - owed;
-  // an exit's totals are whole dollars, a ledger's entries cents
-  if (Math.abs(loose) <= 1 + gone.size) return;
-  const own = cats.filter((k) => ALLOWED[k]?.[who]);
-  const said = `${probe.label}: ${who} booked ${M(loose)} on no deed (${cats.map((k) => `${k} ${M(d[k])}`).join(", ") || "nothing in the books"})`;
-  if (!own.length) { fail(`${said}, and is not a portfolio-level source this test knows about`); return; }
-  // property cash in the same row could hide behind the portfolio's
-  if (cats.some((k) => PURE.includes(k))) { fail(`${said}, beside property cash it cannot be told from`); return; }
-  // two portfolio-level categories in one row are told apart only when neither carries a deed's cash
-  const whole = own.reduce((a, k) => a + SIGN[k] * d[k], 0);
-  if (own.length > 1 && Math.abs(whole - loose) > 1) { fail(`${said}, which its own ${own.join(" and ")} do not make up`); return; }
-  for (const k of own) {
-    const amt = own.length > 1 ? d[k] : SIGN[k] * loose;
-    if (k !== "borrowed" && (amt < -1 || amt > d[k] + 1)) fail(`${said}, more than the ${k} it booked`);
-    probe.untagged[`${k} ${who}`] = (probe.untagged[`${k} ${who}`] ?? 0) + amt;
-    probe.tot[k] -= amt;
-  }
-}
-/** An action's row. A deed that exits takes its ledger with it, so the action is done again on a one-dollar ledger and
- * the exit reports what the action itself put on the deed. */
-function took(probe, who, before, after, again) {
-  const gone = after.exits.slice(before.exits.length).map((e) => e.bbl);
-  let closed = [];
-  if (gone.length) {
-    const s = structuredClone(before);
-    for (const b of gone) (s.deedCf ??= {})[b] = { cf: [-1e6, -1], from: -1e6 };
-    closed = again(s).exits.slice(before.exits.length).map((e) => [e.bbl, e.equityOut - e.equityIn + 1]);
-  }
-  post(probe, who, E.deedMark(after), closed);
-}
-
-// A BROKER STILL OWED WHEN THE BUILDING GOES (leasing.ts
-// settleDeedPayablesAtExit). The bot rarely leaves a commission unpaid at an
-// exit, so the case is forced: one building with $50K owed to its leasing
-// broker goes to the July sale (a) with a surplus for the firm — paid at the
-// closing, on the deed — and (b) with nothing for the firm and no cash or line
-// — accrued onto the deed at its exit, then paid when cash arrives, settling
-// the accrual. Before the fix both cheques were booked to a deed whose ledger
-// had closed: $50K "tagged to deeds after they left the book" each time.
-{
-  const forced = (seniorFrac) => {
-    const parcels = JSON.parse(JSON.stringify(P0));
-    let g = E.firstListings(E.newGame(12007, parcels, 25_000_000, undefined, appWhere(city)), parcels, bbls);
-    // the first listing $25M of cash can close on (the tape's first need not be one)
-    let li;
-    for (const l of g.listings) { const r = E.buyListing(g, parcels, l.bbl, "cash"); if (!r.err && r.s.holdings[l.bbl]) { li = l; g = r.s; break; } }
-    if (!li) throw new Error("no listing $25M can buy");
-    const bbl = li.bbl, h = g.holdings[bbl];
-    const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
-    const bal = Math.round(asIs * seniorFrac);
-    h.loan = {
-      product: "harbor", principal: bal, balance: bal, ratePct: 6, spread: 2, ioUntilM: g.month + 36, amortYears: 30,
-      maturityM: g.month + 60, monthlyPmt: Math.round((bal * 6) / 100 / 12), minDSCR: 1.2, maxLTV: 0.8, sweep: false,
-      cleanQs: 0, originM: g.month - 12, origValue: asIs, prepay: "open", prepayUntilM: g.month - 1, holidayUntilM: g.month + 99,
-    };
-    (g.leasingPayables ??= []).push({ bbl, amount: 50_000, m: g.month });
-    E.openWorkout(g, bbl, "arrears", h.loan.monthlyPmt * 3, false);
-    Object.assign(g.workouts[bbl], { stage: "foreclosure", saleM: g.month - 1, accrued: 0 });
-    // no cash and the line fully drawn: nothing pulls the file out of the sale
-    g.cash = 0;
-    const room = E.locAvailable(g, parcels);
-    g.loc = { drawnTotal: 0, interestPaid: 0, ...(g.loc ?? {}), balance: (g.loc?.balance ?? 0) + room };
-    const probe = newProbe(`foreclosure at ${seniorFrac * 100}% debt`, g);
-    const lease0 = g.books.at(-1).leasing;
-    const before = structuredClone(g);
-    E.settleForeclosures(g, parcels);
-    took(probe, "settleForeclosures", before, g, (s) => { E.settleForeclosures(s, parcels); return s; });
-    const exited = !g.holdings[bbl] && g.exits.at(-1)?.bbl === bbl;
-    const atExit = { booked: g.books.at(-1).leasing - lease0, tagged: probe.tot.leasing ?? 0, owed: structuredClone(g.leasingPayables ?? []) };
-    g.cash = 5_000_000;             // the next month the firm has money
-    E.settleLeasingPayables(g, parcels);
-    post(probe, "settleLeasingPayables", E.deedMark(g));
-    const stray = g.deedCf?.[bbl] ? g.deedCf[bbl].cf.filter((_, i) => i % 2).reduce((a, v) => a + v, 0) : 0;
-    return { exited, atExit, stray, after: g.books.at(-1).leasing - lease0, owedAfter: (g.leasingPayables ?? []).length, probe };
-  };
-  // (a) a building worth well over its loan: the desk's credit bid pays nothing out at the foreclosure (the
-  // surplus comes when its REO sells, auction.ts settleReoSurplus), so the commission accrues as in (b)
-  const a = forced(0.3);
-  const okA = a.exited && a.atExit.booked === 0 && a.atExit.tagged === 50_000 && a.atExit.owed.some((p) => p.accrued) && a.stray === 0 && a.after === 50_000;
-  console.log(`${okA ? "OK  " : "FAIL"}  a foreclosure on a building worth more than its loan accrues its broker at the exit (the surplus waits for the REO sale): booked ${M(a.atExit.booked)} tagged ${M(a.atExit.tagged)} at the exit, ${a.atExit.owed.length} owed, ${M(-a.stray)} on the gone deed after`);
-  if (!okA) failed = true;
-  const b = forced(0.8);
-  const accrued = b.atExit.owed.find((p) => p.accrued);
-  const okB = b.exited && b.atExit.booked === 0 && b.atExit.tagged === 50_000 && accrued?.amount === 50_000
-    && b.after === 50_000 && b.owedAfter === 0 && b.stray === 0 && b.probe.accruedPaid === 50_000
-    && !Object.keys(b.probe.untagged).some((k) => k.startsWith("leasing"));
-  console.log(`${okB ? "OK  " : "FAIL"}  a foreclosure with nothing for the firm accrues the commission onto the deed at its exit (${M(b.atExit.tagged)}), the firm still owes it (${M(accrued?.amount ?? 0)}), and the cheque a month later settles the accrual (${M(b.probe.accruedPaid)}), ${M(-b.stray)} on the gone deed`);
-  if (!okB) failed = true;
-}
 // The solver, on a series whose answer is known.
 {
   const r = E.deedIrr([0, -100, 12, 110]);
@@ -222,6 +113,65 @@ function took(probe, who, before, after, again) {
   }
 }
 
+E.deedCfProbe.on = true;
+let failed = false;
+const fail = (msg) => { failed = true; console.log(`FAIL  ${msg}`); };
+
+// A BROKER STILL OWED WHEN THE BUILDING GOES (leasing.ts
+// settleDeedPayablesAtExit). The bot rarely leaves a commission unpaid at an
+// exit, so the case is forced: one building with $50K owed to its leasing
+// broker goes to the July sale (a) with a surplus for the firm — paid at the
+// closing, on the deed — and (b) with nothing for the firm and no cash or line
+// — accrued onto the deed at its exit, then paid when cash arrives, settling
+// the accrual. Before the fix both cheques were booked to a deed whose ledger
+// had closed: $50K "tagged to deeds after they left the book" each time.
+{
+  const forced = (seniorFrac) => {
+    const parcels = JSON.parse(JSON.stringify(P0));
+    let g = E.firstListings(E.newGame(12007, parcels, 25_000_000), parcels, bbls);
+    // the first listing $25M of cash can close on (the tape's first need not be one)
+    let li;
+    for (const l of g.listings) { const r = E.buyListing(g, parcels, l.bbl, "cash"); if (!r.err && r.s.holdings[l.bbl]) { li = l; g = r.s; break; } }
+    if (!li) throw new Error("no listing $25M can buy");
+    const bbl = li.bbl, h = g.holdings[bbl];
+    const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
+    const bal = Math.round(asIs * seniorFrac);
+    h.loan = {
+      product: "harbor", principal: bal, balance: bal, ratePct: 6, spread: 2, ioUntilM: g.month + 36, amortYears: 30,
+      maturityM: g.month + 60, monthlyPmt: Math.round((bal * 6) / 100 / 12), minDSCR: 1.2, maxLTV: 0.8, sweep: false,
+      cleanQs: 0, originM: g.month - 12, origValue: asIs, prepay: "open", prepayUntilM: g.month - 1, holidayUntilM: g.month + 99,
+    };
+    (g.leasingPayables ??= []).push({ bbl, amount: 50_000, m: g.month });
+    E.openWorkout(g, bbl, "arrears", h.loan.monthlyPmt * 3, false);
+    Object.assign(g.workouts[bbl], { stage: "foreclosure", saleM: g.month - 1, accrued: 0 });
+    // no cash and the line fully drawn: nothing pulls the file out of the sale
+    g.cash = 0;
+    const room = E.locAvailable(g, parcels);
+    g.loc = { drawnTotal: 0, interestPaid: 0, ...(g.loc ?? {}), balance: (g.loc?.balance ?? 0) + room };
+    const p0 = structuredClone(g._deedProbe ?? { tot: {} });
+    const lease0 = g.books.at(-1).leasing;
+    E.settleForeclosures(g, parcels);
+    const exited = !g.holdings[bbl] && g.exits.at(-1)?.bbl === bbl;
+    const atExit = { booked: g.books.at(-1).leasing - lease0, tagged: (g._deedProbe.tot.leasing ?? 0) - (p0.tot.leasing ?? 0), owed: structuredClone(g.leasingPayables ?? []) };
+    g.cash = 5_000_000;             // the next month the firm has money
+    E.settleLeasingPayables(g, parcels);
+    const stray = g.deedCf?.[bbl] ? g.deedCf[bbl].cf.filter((_, i) => i % 2).reduce((a, v) => a + v, 0) : 0;
+    return { exited, atExit, stray, after: g.books.at(-1).leasing - lease0, owedAfter: (g.leasingPayables ?? []).length, probe: g._deedProbe };
+  };
+  // (a) a building worth well over its loan: the desk's credit bid pays nothing out at the foreclosure (the
+  // surplus comes when its REO sells, auction.ts settleReoSurplus), so the commission accrues as in (b)
+  const a = forced(0.3);
+  const okA = a.exited && a.atExit.booked === 0 && a.atExit.tagged === 50_000 && a.atExit.owed.some((p) => p.accrued) && a.stray === 0 && a.after === 50_000;
+  console.log(`${okA ? "OK  " : "FAIL"}  a foreclosure on a building worth more than its loan accrues its broker at the exit (the surplus waits for the REO sale): booked ${M(a.atExit.booked)} tagged ${M(a.atExit.tagged)} at the exit, ${a.atExit.owed.length} owed, ${M(-a.stray)} on the gone deed after`);
+  if (!okA) failed = true;
+  const b = forced(0.8);
+  const accrued = b.atExit.owed.find((p) => p.accrued);
+  const okB = b.exited && b.atExit.booked === 0 && b.atExit.tagged === 50_000 && accrued?.amount === 50_000
+    && b.after === 50_000 && b.owedAfter === 0 && b.stray === 0 && b.probe.accruedPaid?.leasing === 50_000
+    && !Object.keys(b.probe.untagged ?? {}).some((k) => k.startsWith("leasing"));
+  console.log(`${okB ? "OK  " : "FAIL"}  a foreclosure with nothing for the firm accrues the commission onto the deed at its exit (${M(b.atExit.tagged)}), the firm still owes it (${M(accrued?.amount ?? 0)}), and the cheque a month later settles the accrual (${M(b.probe.accruedPaid?.leasing ?? 0)}), ${M(-b.stray)} on the gone deed`);
+  if (!okB) failed = true;
+}
 let exitsAll = 0, exitsEq = 0, exitsIrr = 0, revived = 0, mezzN = 0, facN = 0, pooledExits = 0, jvN = 0, lhN = 0, paydownN = 0;
 const pledgedAt = new Map();
 const coverage = {};
@@ -229,22 +179,12 @@ const samples = [];
 
 for (const seed of SEEDS) {
   const parcels = JSON.parse(JSON.stringify(P0));
-  let g = E.firstListings(E.newGame(seed, parcels, undefined, undefined, appWhere(city)), parcels, bbls);
+  let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   const START = g.cash;
   let built = false, mezzDone = false, facDone = false, jvDone = false, lhDone = false;
-  const probe = newProbe(`seed ${seed}`, g);
-  /** an action on `g`, its cash posted to the probe if it goes through */
-  const act = (who, run) => {
-    const r = run(g);
-    if (!r.err) took(probe, who, g, r.s, (s) => run(s).s);
-    return r;
-  };
 
   for (let m = 0; m < HZ; m++) {
-    const turn = E.deedMonth(g, parcels, bbls, adjacency);
-    if (JSON.stringify(turn.first) !== JSON.stringify(probe.mark)) fail(`seed ${seed}: the books moved outside the actions and the months this test reads, before month ${m + 1}`);
-    for (const [who, mark, closed] of turn.rows) post(probe, who, mark, closed);
-    g = turn.s;
+    g = E.advanceQuarter(g, parcels, bbls, adjacency);
     // THE CONSERVE BOT — leases at market, buys on a clock with a reserve,
     // puts one crane up, sells when short, draws principal. See conserve.mjs
     // for why every threshold is a fraction of the opening balance.
@@ -252,7 +192,7 @@ for (const seed of SEEDS) {
       const rec = E.resolveRec(parcels, g, loi.bbl), h = g.holdings[loi.bbl];
       if (!rec || !h) continue;
       const ask = E.managedRentPsfYr(rec, g.econ, h, loi.use) * E.staleDiscount(h.darkMs);
-      const r = act("respondLOI", (s) => E.respondLOI(s, parcels, loi.id, loi.rentPsf >= ask * 0.92 ? "accept" : "pass"));
+      const r = E.respondLOI(g, parcels, loi.id, loi.rentPsf >= ask * 0.92 ? "accept" : "pass");
       if (!r.err) g = r.s;
     }
     if (m % 9 === 0 && g.cash > START * 0.6) {
@@ -264,7 +204,7 @@ for (const seed of SEEDS) {
         for (const lev of [0.60, 0.85]) {
           const q = E.buyQuote(g, parcels, li.bbl, li.ask, "harbor", lev);
           if (q.equity > g.cash - START * 0.25) continue;
-          const r = act("executePurchase", (s) => E.executePurchase(s, parcels, li.bbl, li.ask, "harbor", false, lev));
+          const r = E.executePurchase(g, parcels, li.bbl, li.ask, "harbor", false, lev);
           if (!r.err) { g = r.s; closed = true; break; }
         }
         if (closed) break;
@@ -276,7 +216,7 @@ for (const seed of SEEDS) {
         return rec && rec.class === "land" && !g.holdings[li.bbl] && li.ask < g.cash * 0.25;
       });
       if (lot) {
-        const r = act("executePurchase", (s) => E.executePurchase(s, parcels, lot.bbl, lot.ask, "cash", false, 1));
+        const r = E.executePurchase(g, parcels, lot.bbl, lot.ask, "cash", false, 1);
         if (!r.err) g = r.s;
       }
       const dirt = Object.keys(g.holdings).find((b) => {
@@ -285,7 +225,7 @@ for (const seed of SEEDS) {
       });
       if (dirt) {
         const use = permittedUse(E, E.resolveRec(parcels, g, dirt), g.econ, ["office"]);
-        const d = use ? act("startDevelopment", (s) => E.startDevelopment(s, parcels, dirt, use, 4)) : { err: "zoning" };
+        const d = use ? E.startDevelopment(g, parcels, dirt, use, 4) : { err: "zoning" };
         if (!d.err) { g = d.s; built = true; }
       }
     }
@@ -301,7 +241,7 @@ for (const seed of SEEDS) {
         const bbl = own[0];
         const rec = E.resolveRec(parcels, g, bbl);
         if (rec) {
-          const r = act("listForSale", (s) => E.listForSale(s, parcels, bbl, Math.round(E.assetValue(rec, g.econ, E.initialCondition(rec)) * 0.92)));
+          const r = E.listForSale(g, parcels, bbl, Math.round(E.assetValue(rec, g.econ, E.initialCondition(rec)) * 0.92));
           if (!r.err) g = r.s;
         }
       }
@@ -309,7 +249,7 @@ for (const seed of SEEDS) {
     for (const bbl of Object.keys(g.holdings)) {
       const off = g.holdings[bbl]?.sale?.offer;
       if (off) {
-        const r = act("acceptSaleOffer", (s) => E.acceptSaleOffer(s, parcels, bbl));
+        const r = E.acceptSaleOffer(g, parcels, bbl);
         if (!r.err) g = r.s;
       }
     }
@@ -325,7 +265,7 @@ for (const seed of SEEDS) {
             : ["cordage", "harbor", "savings"];
         let done = false;
         for (const desk of desks) {
-          const r = act("refinance", (s) => E.refinance(s, parcels, bbl, desk, 1));
+          const r = E.refinance(g, parcels, bbl, desk, 1);
           if (!r.err) { g = r.s; done = true; break; }
         }
         if (done) break;
@@ -336,22 +276,16 @@ for (const seed of SEEDS) {
     // deed's — its deeds must come out with no equity multiple at all).
     if (!mezzDone && m > 24 && m % 6 === 3) {
       for (const bbl of Object.keys(g.holdings)) {
-        const mezz = (s) => E.placeMezz(s, parcels, bbl);
-        let r = act("placeMezz", mezz);
+        let r = E.placeMezz(g, parcels, bbl);
         // Mezz only stacks behind a bank senior, and this bot's own refi door
         // reaches for Cordage first. Put a bank first mortgage on the deed and
         // try again; keep it only if the junior closes behind it.
         if (r.err) {
           for (const desk of ["harbor", "savings"]) {
-            const first = (s) => E.refinance(s, parcels, bbl, desk, 0.6);
-            const rf = first(g);
+            const rf = E.refinance(g, parcels, bbl, desk, 0.6);
             if (rf.err) continue;
-            const r2 = mezz(rf.s);
-            if (r2.err) continue;
-            took(probe, "refinance", g, rf.s, (s) => first(s).s);
-            took(probe, "placeMezz", rf.s, r2.s, (s) => mezz(s).s);
-            r = r2;
-            break;
+            const r2 = E.placeMezz(rf.s, parcels, bbl);
+            if (!r2.err) { r = r2; break; }
           }
         }
         if (!r.err) { g = r.s; mezzDone = true; mezzN++; break; }
@@ -361,7 +295,7 @@ for (const seed of SEEDS) {
       const pool = E.pledgeable(g, parcels).map((x) => x.bbl).filter((b) => !g.holdings[b].sale);
       if (pool.length >= E.FACILITY_MIN_ASSETS) {
         for (const q of E.facilityQuotes(g, parcels, pool)) {
-          const r = act("openFacility", (s) => E.openFacility(s, parcels, pool, q.productId, 1));
+          const r = E.openFacility(g, parcels, pool, q.productId, 1);
           if (!r.err) {
             g = r.s; facDone = true; facN++;
             for (const b of pool) pledgedAt.set(`${seed}:${b}`, g.month);
@@ -381,7 +315,7 @@ for (const seed of SEEDS) {
           if (h.fundOwned || h.fundShare) continue;
           trustPartner(E, g, parcels, bbl, 0.25); jvDone = true; jvN++; break;
         } else if (h.jv && g.month - h.jv.sinceM >= 36) {
-          const r = act("buyOutPartner", (s) => E.buyOutPartner(s, parcels, bbl));
+          const r = E.buyOutPartner(g, parcels, bbl);
           if (!r.err) { g = r.s; jvN++; break; }
         }
       }
@@ -389,17 +323,17 @@ for (const seed of SEEDS) {
         const h = g.holdings[bbl];
         if (!h) continue;
         if (!lhDone && !h.groundRentOut) {
-          const r = act("sellLandLeaseBack", (s) => E.sellLandLeaseBack(s, parcels, bbl));
+          const r = E.sellLandLeaseBack(g, parcels, bbl);
           if (!r.err) { g = r.s; lhDone = true; lhN++; break; }
         } else if (h.groundRentOut && g.month - h.groundRentOut.startM >= 48) {
-          const r = act("buyLandBack", (s) => E.buyLandBack(s, parcels, bbl));
+          const r = E.buyLandBack(g, parcels, bbl);
           if (!r.err) { g = r.s; lhN++; break; }
         }
       }
       for (const bbl of own) {
         const h = g.holdings[bbl];
         if (!h?.loan || h.loan.balance < 400_000 || g.cash < START * 0.5) continue;
-        const r = act("paydownLoan", (s) => E.paydownLoan(s, parcels, bbl, 100_000));
+        const r = E.paydownLoan(g, parcels, bbl, 100_000);
         if (!r.err) { g = r.s; paydownN++; break; }
       }
     }
@@ -411,6 +345,9 @@ for (const seed of SEEDS) {
   }
 
   // ---- 1 & 2: tagged against the books ------------------------------------
+  // The probe rides on the state, so an action whose clone was thrown away
+  // took its probe entries with it.
+  const probe = g._deedProbe ?? { tot: {}, untagged: {}, closed: 0, dropped: 0 };
   const books = {};
   for (const y of g.books ?? []) for (const k of Object.keys(SIGN)) books[k] = (books[k] ?? 0) + (y[k] ?? 0);
   console.log(`\nseed ${seed} · month ${g.month} · ${Object.keys(g.holdings).length} held · ${g.exits.length} exits`);
@@ -420,22 +357,25 @@ for (const seed of SEEDS) {
   // day the deed leaves and booked the day the firm pays it, through a cheque
   // that names no deed. Until it is paid, tagged runs ahead of the books by
   // exactly what is still owed on those payables — no more.
-  const owedAccrued = { leasing: probe.accrued - probe.accruedPaid };
+  const owedAccrued = {};
+  for (const k of PURE) owedAccrued[k] = (probe.accrued?.[k] ?? 0) - (probe.accruedPaid?.[k] ?? 0);
   const stillOwed = (g.leasingPayables ?? []).filter((p) => p.accrued).reduce((a, p) => a + p.amount, 0);
   if (Math.abs(owedAccrued.leasing - stillOwed) > 1) {
     fail(`seed ${seed}: ${M(owedAccrued.leasing)} of leasing accrued at exits is unsettled, but ${M(stillOwed)} is owed on exited deeds`);
   }
+  for (const k of PURE) for (const src of [probe.accrued, probe.accruedPaid]) if (k !== "leasing" && Math.abs(src?.[k] ?? 0) > 0) {
+    fail(`seed ${seed}: ${k} was accrued at an exit — only a broker's commission is`);
+  }
   for (const k of [...PURE, ...MIXED]) {
     const b = books[k] ?? 0, t = probe.tot[k] ?? 0;
     console.log(`  ${k.padEnd(10)}${M(b).padStart(13)}${M(t).padStart(13)}${M(b - t).padStart(13)}`);
-    const booked = t - (owedAccrued[k] ?? 0);
-    if (PURE.includes(k) && Math.abs(b - booked) > 1) {
-      fail(`seed ${seed}: ${k} books ${b.toFixed(2)} but only ${booked.toFixed(2)} was tagged to a deed — a property cheque is missing its bbl`);
+    if (PURE.includes(k) && Math.abs(b - (t - owedAccrued[k])) > 1) {
+      fail(`seed ${seed}: ${k} books ${b.toFixed(2)} but only ${(t - owedAccrued[k]).toFixed(2)} was tagged to a deed — a property cheque is missing its bbl`);
     }
     coverage[k] = (coverage[k] ?? 0) + Math.abs(t);
   }
-  if (probe.accrued) {
-    console.log(`  leasing accrued at exits ${M(probe.accrued)} (commissions owed when a foreclosure took the building); settled since ${M(probe.accruedPaid)}, still owed ${M(stillOwed)}`);
+  if (probe.accrued?.leasing) {
+    console.log(`  leasing accrued at exits ${M(probe.accrued.leasing)} (commissions owed when a foreclosure took the building); settled since ${M(probe.accruedPaid?.leasing ?? 0)}, still owed ${M(stillOwed)}`);
   }
   for (const [kw, amt] of Object.entries(probe.untagged)) {
     const [k, who] = kw.split(" ");

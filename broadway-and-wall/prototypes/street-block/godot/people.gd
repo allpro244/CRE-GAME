@@ -439,24 +439,23 @@ func _standing(i: int, yes: bool) -> void:
 
 # shop doors (payload frame) from signs.gd: each filed on the kerb path in front of it,
 # with how far in from the kerb it is
-# Each door's place on the walks depends only on where the door is (the walks are fixed at build), so it is
-# kept under its point and only new doors are worked out (PC benchmark 2026-12-17: walking every door again
-# took ~285 ms each month on the Great City, when a few signs had changed).
+# Each door's place on the walks depends only on where the door is (the walks are fixed at build), so only the
+# doors that changed are worked out (PC benchmark 2026-12-17: walking every door again took ~285 ms each month on
+# the Great City, when a few signs had changed).
 var door_cache: Dictionary = {}   # door point -> [path, distance along it, distance off it] (path -1: none near)
 
 
-func set_doors(pts: Array) -> void:
-	for path in paths:
-		path[6] = []
-	var keep := {}
-	for q in pts:
-		var r: Array = door_cache.get(q, [])
-		if r.is_empty():
-			r = _door_on(q)
-		keep[q] = r
+func change_doors(off: Array, on: Array) -> void:
+	for q in off:
+		var r: Array = door_cache[q] if door_cache.has(q) else _door_on(q)
+		door_cache.erase(q)
+		if r[0] >= 0:
+			paths[r[0]][6].erase([r[1], r[2]])
+	for q in on:
+		var r: Array = door_cache[q] if door_cache.has(q) else _door_on(q)
+		door_cache[q] = r
 		if r[0] >= 0:
 			paths[r[0]][6].append([r[1], r[2]])
-	door_cache = keep
 
 
 func _door_on(q: Vector2) -> Array:
@@ -649,19 +648,17 @@ func _place_near(list: Array, owners: PackedInt32Array) -> int:
 	return -1
 
 
+var dealt := 0                      # how many of the pool stand round the present spot (set_view)
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# at walking height the pool gathers round the walker
 	radius = clampf(cam_h * 1.5 + 40.0, 45.0, 320.0)
 	centre = Vector2(focus_xz.x, -focus_xz.z)
-	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
-	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
-		placed_at = centre
-		for i in n:
-			_spawn(i)
 	var on := cam_h < 420.0
 	if on != active:
 		active = on
 		visible = on
+	if not on:
+		return                           # (too high to see anyone: dealt out on the way down)
 	# how many are out: the busiest lots near the camera, and the market
 	var dem := _demand_near(centre)
 	live = mini(n, int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * clampf(busy, 0.5, 1.2)))
@@ -673,6 +670,16 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# Keep four per former batch of ten. The even remainder leaves at least
 	# two people in a chatting group when a partial batch is visible.
 	live = (live - live % 10) * 4 / 10
+	# a jump (a fly-to, the first frame): everyone is dealt out again round the new spot. Only those who are
+	# out: the pool holds many more, and placing them all took 22 to 28 ms, over and over in a pan
+	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
+		placed_at = centre
+		dealt = 0
+		seat_owner.fill(-1)
+		p_seat.fill(-1)
+	while dealt < live:
+		_spawn(dealt)
+		dealt += 1
 
 
 func _demand_near(p: Vector2) -> float:
@@ -685,7 +692,16 @@ func _demand_near(p: Vector2) -> float:
 	return s / l.size()
 
 
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("people", t)
+
+
+func _frame_work(delta: float) -> void:
 	if n == 0 or not active:
 		return
 	var t0 := Time.get_ticks_usec()
@@ -1092,6 +1108,7 @@ func _load_crowd(path: String) -> bool:
 			mm.visible_instance_count = 0
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
+			mi.layers = Layers.SMALL
 			mi.material_override = mats[kind]
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED   # moving: not in the GI's static scene (flow.gd)

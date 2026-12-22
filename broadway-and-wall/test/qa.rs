@@ -26,7 +26,8 @@ type Step=fn(&str,&str,&Value,&mut GameState)->Option<Result<Value,String>>;
 #[path="qa/dev.rs"] mod qa_dev;
 #[path="qa/market.rs"] mod qa_market;
 #[path="qa/economy.rs"] mod qa_economy;
-const SUBJECTS:&[(&str,Read,Step)]=&[("talks",qa_talks::read,qa_talks::step),("selling",qa_selling::read,qa_selling::step),("firms",qa_firms::read,qa_firms::step),("funds",qa_funds::read,qa_funds::step),("holders",qa_holders::read,qa_holders::step),("loans",qa_loans::read,qa_loans::step),("credit",qa_credit::read,qa_credit::step),("ground",qa_ground::read,qa_ground::step),("leasing",qa_leasing::read,qa_leasing::step),("tenants",qa_tenants::read,qa_tenants::step),("town",qa_town::read,qa_town::step),("dev",qa_dev::read,qa_dev::step),("market",qa_market::read,qa_market::step),("economy",qa_economy::read,qa_economy::step)];
+#[path="qa/shocks.rs"] mod qa_shocks;
+const SUBJECTS:&[(&str,Read,Step)]=&[("talks",qa_talks::read,qa_talks::step),("selling",qa_selling::read,qa_selling::step),("firms",qa_firms::read,qa_firms::step),("funds",qa_funds::read,qa_funds::step),("holders",qa_holders::read,qa_holders::step),("loans",qa_loans::read,qa_loans::step),("credit",qa_credit::read,qa_credit::step),("ground",qa_ground::read,qa_ground::step),("leasing",qa_leasing::read,qa_leasing::step),("tenants",qa_tenants::read,qa_tenants::step),("town",qa_town::read,qa_town::step),("dev",qa_dev::read,qa_dev::step),("market",qa_market::read,qa_market::step),("economy",qa_economy::read,qa_economy::step),("shocks",qa_shocks::read,qa_shocks::step)];
 fn subject(name:&str)->Option<(&'static (&'static str,Read,Step),&str)> {
     let (subject,name)=name.split_once('.')?;
     SUBJECTS.iter().find(|x|x.0==subject).map(|x|(x,name))

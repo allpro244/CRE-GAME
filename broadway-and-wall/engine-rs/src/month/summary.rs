@@ -63,7 +63,7 @@ pub fn goal_progress(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Optio
             if f.settled == Some(true) {
                 let in_kind = f.inKind.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan());
                 return Some(if f.failed == Some(true) || in_kind {
-                    (0.0, (if f.failed == Some(true) { "the fund was wound up short — raise another" } else { "the fund ended in kind, not returned — raise another" }).into())
+                    (0.0, (if f.failed == Some(true) { "the fund was wound up short: raise another" } else { "the fund handed out buildings, not cash: raise another" }).into())
                 } else { (1.0, "returned".into()) });
             }
             let dpi = if f.called.0 > 0.0 { f.distributed.0 / f.called.0 } else { 0.0 };
@@ -201,8 +201,8 @@ pub fn year_review(s: &GameState, y: f64, milestone_list: &[Milestone], start_ye
         else if up > 0.0 { format!("{} to {} of {}. {}.", if up == 1.0 { "Up a place".to_string() } else { format!("Up {} places", ns(up)) }, ordinal(end.rank.0), ns(end.of.0),
             if beat >= 0.0 { "You outran the competition" } else { "The competition ran faster, and you still climbed" }) }
         else if up < 0.0 { format!("{} to {} of {}. {}.", if up == -1.0 { "Down a place".to_string() } else { format!("Down {} places", ns(-up)) }, ordinal(end.rank.0), ns(end.of.0),
-            if beat >= 0.0 { "You grew — somebody grew faster" } else { "The competition outran you this year" }) }
-        else if end.rank.0 == 1.0 { format!("Still the biggest book in town. {}.", if beat >= 0.0 { "And pulling away" } else { "The pack gained on you" }) }
+            if beat >= 0.0 { "You beat the typical firm, but somebody grew faster" } else { "The competition outran you this year" }) }
+        else if end.rank.0 == 1.0 { format!("Still the biggest firm in town. {}.", if beat >= 0.0 { "And pulling away" } else { "The pack gained on you" }) }
         else { format!("Holding {} of {}. {}.", ordinal(end.rank.0), ns(end.of.0),
             if beat.abs() < 2.0 { "Level with the competition" } else if beat > 0.0 { "Gaining on the firms above" } else { "Losing ground to the competition" }) };
     let truthy_s = |x: &Option<String>| x.as_deref().is_some_and(|v| !v.is_empty());

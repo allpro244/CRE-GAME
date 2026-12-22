@@ -74,8 +74,6 @@ console.log("\nRIVAL HUSKS — an empty book is paid off and wound up, not carri
   const q = (h.rivals ?? []).find((x) => x.failedM === undefined && !(h.cityJobs ?? []).some((j) => j.firmId === x.id));
   for (const [b, l] of Object.entries(h.cityLoans ?? {})) if (l.obligorId === q.id) delete h.cityLoans[b];
   q.bbls = []; q.lineBal = 900_000; q.debt = 900_000; q.cash = 300_000; q.stressMs = 0; q.basis = 1; q.extendedTo = {}; q.uncalled = 0;
-  // and the mark of the book it no longer has, or a REIT's shareholders buy new stock in it
-  q.aum = 0; q.markLand = 0;
   const qid = q.id;
   let gone = null;
   for (let m = 0; m < 24 && gone === null; m++) {
@@ -102,20 +100,24 @@ console.log("\nRIVAL HUSKS — an empty book is paid off and wound up, not carri
   const meds = [];
   const emptySince = {};
   const owedRun = {};
-  g = E.playOn(g, parcels, bbls, adjacency, YEARS * 12, ({ month, empty, median }) => {
-    // The firms with no building and no scheme. A builder between schemes is
-    // not a husk (GameState.builderFirms): it waits for its next site and
-    // retires after a year of looking (founders.rs).
-    for (const id of Object.keys(emptySince)) if (!empty.some((r) => r.id === id)) delete emptySince[id];
-    for (const r of empty) {
-      emptySince[r.id] ??= month;
+  for (let m = 0; m < YEARS * 12; m++) {
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    if (g.gameOver) g = { ...g, gameOver: null, cash: 5e6 };
+    for (const r of g.rivals ?? []) {
+      if (r.failedM !== undefined) { delete emptySince[r.id]; continue; }
+      // A builder between schemes is not a husk (GameState.builderFirms): it
+      // waits for its next site and retires after fifteen idle years (dev.ts).
+      if (r.builderProf) continue;
+      const building = (g.cityJobs ?? []).some((j) => j.firmId === r.id && !j.orphaned);
+      if (r.bbls.length || building) { delete emptySince[r.id]; continue; }
+      emptySince[r.id] ??= g.month;
       // One month is allowed: a deed that leaves by a path settled inside the
       // tick (a deed in lieu, a receiver) is paid off at the next one.
       if (r.debt > 0 && r.cash > 0) {
         owedRun[r.id] = (owedRun[r.id] ?? 0) + 1;
-        if (owedRun[r.id] > 1) { carried++; carriedWorst = `${r.name} m${month} debt $${r.debt.toLocaleString()} cash $${r.cash.toLocaleString()}`; }
+        if (owedRun[r.id] > 1) { carried++; carriedWorst = `${r.name} m${g.month} debt $${r.debt.toLocaleString()} cash $${r.cash.toLocaleString()}`; }
       } else delete owedRun[r.id];
-      if (r.equity < 0 && !(r.stressMs > 0)) negEmpty++;
+      if (E.rivalEquity(E.markRival(g, parcels, r), r) < 0 && !(r.stressMs > 0)) negEmpty++;
       // Two years to redeploy, plus the arrears calendar for one that cannot
       // pay (NOTICE_M + FORECLOSE_M, workout.ts), plus a year for a new fund
       // that has not yet called its capital.
@@ -124,15 +126,15 @@ console.log("\nRIVAL HUSKS — an empty book is paid off and wound up, not carri
       // pool inside its investment period: it keeps its called capital for
       // FUND_INVEST_M months (the player's LPA, fund.ts) and only then starts
       // returning it, which is when the two-year clock starts.
-      const blindPool = r.uncalled != null && !(r.basis > 0);
+      const blindPool = r.uncalled !== undefined && !(r.basis > 0);
       const arrears = E.NOTICE_M + E.FORECLOSE_M;
       const window = blindPool
         ? Math.max(24 + arrears + 12, (r.bornM ?? 0) + E.FUND_INVEST_M + 24 + arrears - emptySince[r.id])
         : 24 + arrears + 12;
-      if (month - emptySince[r.id] > window) stuck++;
+      if (g.month - emptySince[r.id] > window) stuck++;
     }
-    if (median !== null) meds.push(median);
-  });
+    if (g.month % 12 === 11) meds.push(E.streetStanding(g, parcels).medianRival);
+  }
   const live = (g.rivals ?? []).filter((r) => r.failedM === undefined);
   const empty = live.filter((r) => !r.bbls.length);
   check(carried === 0, `no empty-book firm carries debt with cash in the bank past the next month (${carried} firm-months${carried ? `; e.g. ${carriedWorst}` : ""})`);

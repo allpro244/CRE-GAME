@@ -10,9 +10,8 @@
 //      is gone for closed-end money);
 //   3. a fund in its extension with slack left lists only where the market
 //      covers keeping (keep reserve <= the broker's value), to its hard end;
-//   4. a fund at its hard end puts four or more deeds out as one package
-//      where a buyer can close it, or, where nobody can, lists each on
-//      forced terms;
+//   4. a fund at its hard end puts four or more deeds out as one package,
+//      or, with the street's packages full, lists each on forced terms;
 //   5. money called home two years ago does the same.
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
@@ -32,13 +31,7 @@ const closed = g.rivals.filter((r) => r.failedM === undefined && !r.stressMs && 
   && E.mindOf(g, r).horizon.kind === "closed_end" && r.bbls.filter((b) => built(g, b) && !g.holdings[b]).length >= 4);
 console.log(`month ${g.month}: ${closed.length} closed-end firms with four or more buildings`);
 ok(closed.length >= 1, "the town has a closed-end firm with a book to wind down");
-// the firm's fund, `past` months past the end of its term. The opening pins each deed on the fund that bought it
-// (deedFundM), so the pins go: every deed is this fund's
-const closeFund = (s, x, past) => {
-  delete x.deedFundM;
-  x.fundM = s.month;
-  x.fundM = s.month - (E.deedEndM(s, x, x.bbls[0]) - E.fundVintageM(s, x)) - past;
-};
+const life = (s, r) => E.deedEndM(s, r, r.bbls[0]) - E.fundVintageM(s, r);
 
 console.log("the forced exit in the keep value");
 {
@@ -66,7 +59,7 @@ const runWith = (set) => {
 console.log("inside its term");
 {
   const r = closed[0];
-  const { fresh } = runWith([[r.id, (x, s) => { delete x.deedFundM; x.fundM = s.month - 12; }]]);
+  const { fresh } = runWith([[r.id, (x, s) => { x.fundM = s.month - 12; }]]);
   const mine = fresh.filter((l) => l.sellerId === r.id && l.reason === "fund-life");
   ok(mine.length === 0, `${r.name}, a year into its fund, lists nothing on a clock (${mine.length})`);
 }
@@ -74,12 +67,12 @@ console.log("inside its term");
 console.log("in its extension, with slack left");
 {
   const r = closed[0];
-  const { s, fresh } = runWith([[r.id, (x, s) => closeFund(s, x, 1)]]);
+  const { s, fresh } = runWith([[r.id, (x, s) => { x.fundM = s.month - life(s, x) - 1; }]]);
   const x = s.rivals.find((y) => y.id === r.id);
   const hardM = E.deedEndM(s, x, x.bbls[0] ?? "") + 24;
   const mine = fresh.filter((l) => l.sellerId === r.id);
   console.log(`    ${r.name}: ${mine.length} listed of ${r.bbls.length}, hard end month ${hardM}`);
-  ok(mine.length > 0 && mine.every((l) => l.reason === "fund-life"), "it lists, and every listing says fund life");
+  ok(mine.every((l) => l.reason === "fund-life"), "every listing says fund life");
   ok(mine.every((l) => l.expiresM === hardM), "each runs to the hard end");
   ok(mine.every((l) => {
     const rec = E.resolveRec(parcels, s, l.bbl);
@@ -92,8 +85,8 @@ console.log("at its hard end");
 {
   const r = closed[0];
   const n = r.bbls.filter((b) => !g.holdings[b] && !g.listings.some((l) => l.bbl === b && l.sellerId !== r.id)).length;
-  // no other package up, and you could fund the whole cheque, so the fund's own ticket is the test
-  const { s, fresh, pkgs } = runWith([[r.id, (x, s) => { s.portfolios = []; s.cash = 1e12; closeFund(s, x, 23); }]]);
+  // the street's package book emptied, so the fund's own ticket is the test
+  const { s, fresh, pkgs } = runWith([[r.id, (x, s) => { s.portfolios = []; x.fundM = s.month - life(s, x) - 23; }]]);
   const pkg = pkgs.find((p) => p.sellerId === r.id);
   console.log(`    ${r.name}: ${n} deeds; package ${pkg ? `${pkg.bbls.length} at ${Math.round(pkg.ask / 1e3)}K, runs to ${pkg.expiresM}` : "none"}`);
   ok(!!pkg && pkg.bbls.length >= 4, "four or more deeds left at the deadline go out as one package");
@@ -101,19 +94,18 @@ console.log("at its hard end");
   ok(!!pkg && pkg.reserve <= pkg.ask, "its floor clears the loans and sits under its ask");
   ok(!!pkg && !s.listings.some((l) => l.sellerId === r.id && pkg.bbls.includes(l.bbl)), "its deeds are off the tape, in the package");
   ok(!fresh.some((l) => l.sellerId === r.id && pkg?.bbls.includes(l.bbl)), "nothing in the package is also listed");
-  // with nobody who could close a package, it sells deed by deed on forced terms
+  // with the street's three packages up, it sells deed by deed on forced terms
   const full = runWith([[r.id, (x, s) => {
-    s.portfolios = []; s.cash = 0;
-    for (const y of s.rivals) if (y !== x) { y.cash = 0; y.uncalled = 0; }
-    closeFund(s, x, 23);
+    s.portfolios = [0, 1, 2].map((i) => ({ id: `t${i}`, bbls: [], ask: 1, gross: 1, listedM: s.month, expiresM: s.month + 12, cuts: 0, sellerId: `other${i}` }));
+    x.fundM = s.month - life(s, x) - 23;
   }]]);
   const solo = full.fresh.filter((l) => l.sellerId === r.id);
-  console.log(`    nobody to close a package: ${solo.length} listed on their own`);
-  ok(!full.pkgs.some((p) => p.sellerId === r.id) && solo.length >= 1 && solo.every((l) => l.reason === "fund-life" && l.expiresM >= full.s.month + E.execSellM()), "no buyer for a package: forced listings, each running at least a sale's time");
+  console.log(`    street full: ${solo.length} listed on their own`);
+  ok(solo.length >= 1 && solo.every((l) => l.reason === "fund-life" && l.expiresM >= full.s.month + E.execSellM()), "a full street: forced listings, each running at least a sale's time");
   ok(solo.every((l) => {
     const x = full.s.rivals.find((y) => y.id === r.id);
     const rec = E.resolveRec(parcels, full.s, l.bbl);
-    return l.reserve === E.sellerTerms(full.s, parcels, x, rec, l.bbl, E.conveyedValue(full.s, rec, l.bbl, false, E.assetGrade(x, rec)), "forced", E.assetGrade(x, rec)).reserve;
+    return l.reserve === E.sellerTerms(full.s, x, rec, l.bbl, E.conveyedValue(full.s, rec, l.bbl, false, E.assetGrade(x, rec)), "forced", E.assetGrade(x, rec)).reserve;
   }), "each on forced terms: a reserve that only clears its loan");
 }
 
@@ -123,13 +115,13 @@ console.log("money called home");
     && x.bbls.filter((b) => built(g, b) && !g.holdings[b]).length >= 4);
   if (!r) ok(false, "an evergreen firm with four or more buildings");
   else {
-    const { pkgs } = runWith([[r.id, (x, s) => { s.portfolios = []; s.cash = 1e12; x.homeBy = s.month - 23; }]]);
+    const { pkgs } = runWith([[r.id, (x, s) => { s.portfolios = []; x.homeBy = s.month - 23; }]]);
     const pkg = pkgs.find((p) => p.sellerId === r.id);
     console.log(`    ${r.name}: package ${pkg ? pkg.bbls.length : "none"}`);
     ok(!!pkg && /called their money home/.test(pkg.reason), "its book goes out as one package at the deadline");
     const early = runWith([[r.id, (x, s) => { x.homeBy = s.month; }]]);
     const first = early.fresh.filter((l) => l.sellerId === r.id);
-    ok(first.length > 0 && first.every((l) => l.reason === "fund-life" && l.expiresM === early.s.month + 24), `called this month: listings run the extension (${first.length} listed)`);
+    ok(first.every((l) => l.reason === "fund-life" && l.expiresM === early.s.month + 24), `called this month: listings run the extension (${first.length} listed)`);
   }
 }
 

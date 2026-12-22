@@ -24,7 +24,6 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
-process.env.BW_SIZE ??= "hamlet";   // the smallest town: the outlook reads the same in every size
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 let fails = 0;
@@ -85,7 +84,7 @@ if (L) {
 }
 // (iv) a tenant in most of it: the rest fits fewer firms
 {
-  const k = { name: "Test Tenant", use: "retail", sector: "apparel", credit: 1, sf: Math.round(avail * 0.85), rentPsf: o.mkt, startM: g.month, endM: g.month + 60, net: true };
+  const k = { name: "Test Tenant", use: "retail", sector: "retail", credit: "B", sf: Math.round(avail * 0.85), rentPsf: o.mkt, startM: g.month, endM: g.month + 60, net: true };
   h.tenants = [k];
   const small = E.leaseOutlook(g, parcels, cand, "retail");
   h.tenants = [];

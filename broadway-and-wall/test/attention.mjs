@@ -13,12 +13,6 @@ const check = (ok, msg) => {
   if (!ok) bad++;
 };
 const keys = (s) => new Set(E.attentionItems(s).map((x) => x.key));
-// whole rows, as the engine keeps them; each case below sets only what it is about
-const tenant = (x) => ({ sector: "tech", credit: 2, sf: 10_000, rentPsf: 40, net: false, startM: 0, endM: 120, ...x });
-const loan = (x) => ({ product: "savings", principal: 1_000_000, balance: 1_000_000, ratePct: 6, spread: 2, originM: 0, ioUntilM: 0, amortYears: 25, maturityM: 120,
-  monthlyPmt: 6_000, minDSCR: 1.2, maxLTV: 0.7, sweep: false, cleanQs: 0, ...x });
-const deed = (x) => ({ boughtM: 0, costBasis: 1_000_000, condition: "standard", tenants: [], loan: null, cfHistory: [], ...x });
-const talk = (x) => ({ sellerKind: "local", yourPrice: 1_500_000, round: 1, maxRounds: 4, openedM: 23, note: "", ...x });
 
 console.log("\nATTENTION / AUTO-ADVANCE SAFETY\n");
 
@@ -27,16 +21,16 @@ base.month = 24;
 
 {
   const g = structuredClone(base);
-  g.lois = [{ id: 1, bbl: "99", kind: "new", name: "Anchor Tenant", sector: "law", credit: 2, sf: 10_000, rentPsf: 40, termM: 60, tiPsf: 0, freeM: 0, net: false, expiresM: 26 }];
-  g.asks = [{ id: 2, bbl: "99", name: "Shop Tenant", tenantStartM: 0, sf: 2_000, currentPsf: 40, askPsf: 30, addM: 0, arrivedM: 24, expiresM: 27 }];
+  g.lois = [{ id: "l1", name: "Anchor Tenant", expiresM: 26 }];
+  g.asks = [{ id: "a1", name: "Shop Tenant", expiresM: 27 }];
   g.talks = {
-    "100": talk({ bbl: "100", sellerName: "Estate", theirPrice: 2_000_000, final: false }),
-    "101": talk({ bbl: "101", sellerName: "Fund", theirPrice: 3_000_000, agreed: true, agreedPrice: 2_900_000, closeByM: 25 }),
+    "100": { bbl: "100", sellerName: "Estate", theirPrice: 2_000_000, final: false },
+    "101": { bbl: "101", sellerName: "Fund", theirPrice: 3_000_000, agreed: true, agreedPrice: 2_900_000, closeByM: 25 },
   };
   const k = keys(g);
-  check(k.has("loi:1"), "tenant LOI stops the clock");
+  check(k.has("loi:l1"), "tenant LOI stops the clock");
   // A relief letter is on the docket but is soft: it never stops the clock.
-  const ask = E.attentionItems(g).find((x) => x.key === "tenant-ask:2");
+  const ask = E.attentionItems(g).find((x) => x.key === "tenant-ask:a1");
   check(!!ask && ask.soft === true, "tenant relief request is on the docket and does not stop the clock");
   check([...k].some((x) => x.startsWith("talks:100:")), "seller counter stops the clock");
   check(k.has("contract:101"), "unfunded acquisition contract stops the clock");
@@ -44,10 +38,13 @@ base.month = 24;
 
 {
   const g = structuredClone(base);
-  g.holdings["200"] = deed({ bbl: "200", loan: loan({ maturityM: 36, sweep: true }) });
+  g.holdings["200"] = {
+    bbl: "200",
+    tenants: [],
+    loan: { maturityM: 36, sweep: true },
+  };
   const k = keys(g);
-  // the key ends in what the market would do with the balance: rolls, jump, or here a gap nobody has priced
-  check(k.has("balloon:200:far:gap"), "single-asset maturity gives twelve months' notice");
+  check(k.has("balloon:200:far"), "single-asset maturity gives twelve months' notice");
   check(k.has("sweep:200"), "single-asset covenant sweep stops the clock");
 }
 
@@ -83,8 +80,8 @@ base.month = 24;
   const g = structuredClone(base);
   g.workouts = {
     "300": {
-      bbl: "300", lender: "Receiver Trust", stage: "foreclosure", cause: "arrears",
-      startM: 21, decideM: 27, saleM: 30, cure: 500_000, asks: 0, missedMs: 3,
+      bbl: "300", lender: "Receiver Trust", stage: "foreclosure",
+      decideM: 27, saleM: 30, cure: 500_000,
     },
   };
   const a = E.attentionItems(g);
@@ -94,22 +91,17 @@ base.month = 24;
 
 {
   const g = structuredClone(base);
-  g.holdings["400"] = deed({
+  g.holdings["400"] = {
     bbl: "400",
     planCutM: g.month,
-    tenants: [tenant({
-      name: "Longstanding Tenant", sector: "finance",
-      sf: 20_000, net: true, endM: 30,
+    tenants: [{
+      name: "Longstanding Tenant", sector: "finance", credit: 2,
+      sf: 20_000, rentPsf: 40, net: true, startM: 0, endM: 30,
       nonRenewM: g.month, nonRenewWhy: "their headcount no longer fits",
-    })],
-  });
+    }],
+  };
   g.developments = {
-    "500": {
-      bbl: "500", use: "office", mix: { office: 1 }, sf: 50_000, floors: 5, costTotal: 20_000_000, hardCost: 14_000_000, contract: "gmp",
-      contingency: 700_000, contingencyUsed: 700_000, commitment: 12_000_000, drawn: 6_000_000, loanBalance: 6_000_000, interestReserve: 500_000, reserveUsed: 100_000,
-      equityBudget: 8_000_000, equitySpent: 8_000_000, ratePct: 8, startM: 12, deliverM: 36, baseMonths: 24, events: 1,
-      lastCapitalCallM: g.month, lastCapitalCall: 750_000,
-    },
+    "500": { bbl: "500", lastCapitalCallM: g.month, lastCapitalCall: 750_000 },
   };
   g.locOverMs = 1;
   g.cash = -25_000;
@@ -137,11 +129,14 @@ base.month = 24;
   const g = E.newGame(55012, parcels);
   const bbl = Object.keys(parcels).find((b) => parcels[b].class !== "land" && parcels[b].bldgArea > 0)
     ?? Object.keys(parcels)[0];
-  g.holdings[bbl] = deed({
-    bbl,
-    tenants: [tenant({ name: "Northwind LLC", endM: g.month + 4, use: "office" })],
-    loan: loan({ balance: 800_000, monthlyPmt: 6_000, maturityM: g.month + 60 }),
-  });
+  g.holdings[bbl] = {
+    bbl, boughtM: 0, costBasis: 1_000_000, condition: 0.8,
+    tenants: [{
+      name: "Northwind LLC", sector: "tech", credit: "bb", sf: 10_000,
+      rentPsf: 40, startM: 0, endM: g.month + 4, use: "office",
+    }],
+    loan: { balance: 800_000, ratePct: 6, monthlyPmt: 6_000, maturityM: g.month + 60, product: "fixed" },
+  };
   g.cash = 10_000;
   g.milestones = { firstDeal: g.month };
   const a = E.attentionItems(g);

@@ -28,7 +28,7 @@ export const POSTINGS=[
  ["corporate","if empty && r.uncalled.map_or(0.0, |v| v.0) > 0.0 { r.uncalled = Some(JsNum(0.0)); }",[[r,"uncalled","release",LP,"if empty {-r.uncalled.map_or(0.0,|v|v.0)} else {0.0}"]]],
  // a family firm that keeps its buildings pays its debt and leaves the street
  ["corporate","x.cash = JsNum(x.cash.0 - x.debt.0);",[[at("x"),"cash","repay","x:credit","-x.debt.0"],[at("x"),"line","repay","x:facility","-x.lineBal.map_or(0.0,|v|v.0)"]]],
- ["corporate","x.debt = JsNum(0.0); x.cash = JsNum(0.0); x.bbls = Vec::new(); x.uncalled = Some(JsNum(0.0)); x.aum = Some(JsNum(0.0));",[
+ ["corporate","x.debt = JsNum(0.0); x.cash = JsNum(0.0);",[
    [at("x"),"cash","windUp",LP,"-x.cash.0"],[at("x"),"uncalled","release",LP,"-x.uncalled.map_or(0.0,|v|v.0)"]]],
 
  // the contractors' capital and the city's opening reserve
@@ -51,7 +51,7 @@ export const POSTINGS=[
   `{ let u=s.rivals[from].uncalled.map_or(0.0,|v|v.0); ${post([R("into"),"uncalled","absorbed",R("from"),"u"])} ${post([R("from"),"uncalled","absorbed",R("into"),"-u"])} }`],
  ["takeovers","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - q.ask - fees));",[
    [R("ri"),"cash","takeover",R("ti"),"q.cash"],[R("ri"),"cash","takeoverPrice",LP,"-q.ask"],[R("ri"),"cash","closing",FEES,"-fees"]]],
- ["takeovers","t.bbls = Vec::new(); t.debt = JsNum(0.0); t.cash = JsNum(0.0); t.uncalled = Some(JsNum(0.0));",[
+ ["takeovers","t.debt = JsNum(0.0); t.cash = JsNum(0.0);",[
    [at("t"),"cash","takeover",'&format!("rival:{rid}")',"-t.cash.0"],[at("t"),"uncalled","release",LP,"-t.uncalled.map_or(0.0,|v|v.0)"]]],
 
  // ---- building: the site, the works and the loan drawn for them
@@ -125,7 +125,7 @@ export const POSTINGS=[
  ["../actions/portfolio","s.rivals[wi].cash = JsNum(s.rivals[wi].cash.0 - (fin_equity + closing));",[
    [R("wi"),"cash","purchase","player","-price"],[R("wi"),"cash","draw","x:acquisitionLoan","fin_debt"],[R("wi"),"cash","closing",FEES,"-closing"]]],
  // ---- closings: the buyer named to the seller's side (journal.rs begin_close), and its own payment booked beside it
- ["orphans","let held = s.rivals.iter().any(|r| r.bbls.iter().any(|b| *b == j.bbl));",[],"before",
+ ["orphans","if !held && s.holdings.get(&j.bbl).is_none()",[],"before",
   `let qa_owner=s.rivals.iter().position(|r| r.bbls.iter().any(|b| *b == j.bbl));
    let mut qa_payee=super::buying::seller_key(s,&j.bbl,qa_owner); let qa_buyer=format!("rival:{}",s.rivals[t].id); crate::journal::begin_close(qa_buyer,&j.bbl);`],
  ["orphans","super::transfer::owner_sells(s, p, &j.bbl, price);",[],"inline","qa_payee=super::transfer::owner_sells(s, p, &j.bbl, price);"],

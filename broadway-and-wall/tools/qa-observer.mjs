@@ -1,7 +1,9 @@
 // Only used for --qa. Match each posting site exactly once or refuse to build.
 // The source checkout is never written. Cargo builds the disposable crate.
+//   node tools/qa-observer.mjs      is every posting site still there? (CI's smoke job; nothing is written)
 import {existsSync,readFileSync,readdirSync,rmSync,writeFileSync,mkdirSync} from "node:fs";
 import {dirname,join,normalize} from "node:path";
+import {fileURLToPath,pathToFileURL} from "node:url";
 import {POSTINGS,post} from "./qa-postings.mjs";
 /** Every item of a module made public, in the disposable copy only, so a fixture can call the engine's own function
  * instead of keeping a second version of it. Visibility changes no arithmetic (worker-determinism compares the QA
@@ -33,7 +35,7 @@ export function traceWrites(name,code,original){
      const stmt=all.slice(pre.length); return `${pre}{ let qa_was=crate::journal::Balance::amount(&${o}.${f}); ${stmt} let qa_by=crate::journal::Balance::amount(&${o}.${f})-qa_was; crate::journal::wrote(crate::journal::Account::key(&${o}),"${f}",qa_by,"${site(stmt)}"); }`;})
    .replace(HOLDER,(all,pre,o,k,v)=>`${pre}{ let qa_to=${v}; let qa_k=(${k}).to_string(); let qa_was=${o}.get(&qa_k).map_or(0.0,|v|v.0); ${o}.set(&qa_k, qa_to); crate::journal::wrote(format!("holder:{}",qa_k),"cash",qa_to.0-qa_was,"${site(all.slice(pre.length))}"); }`)).join("\n");
 }
-export function prepareQA(app,root){
+export function prepareQA(app,root,write=true){
  const source=join(app,"engine-rs"), dest=join(root,"engine-rs");
  // Edited in memory and written only where the text differs, so cargo sees an unchanged crate as unchanged and a new
  // reader in test/qa.rs costs one link, not a second build of the engine.
@@ -48,9 +50,11 @@ export function prepareQA(app,root){
  files.set(lib,files.get(lib)+"\npub mod journal;\n");
  const source_=new Map(files);
  const get=path=>{const text=files.get(normalize(path)); if(text===undefined) throw Error("no such engine file "+path); return text;};
+ const moved=[];
+ const there=(file,anchor,n,ok)=>{ if(!ok) moved.push(`  engine-rs/src/month/${file}.rs, found ${n} times: ${anchor}`); return ok; };
  function edit(file,anchor,added,replace=false){
-   const path=normalize(join(dest,"src/month",file+".rs")), code=get(path);
-   if(code.split(anchor).length!==2) throw Error("QA posting site changed: "+file+" "+anchor);
+   const path=normalize(join(dest,"src/month",file+".rs")), code=get(path), n=code.split(anchor).length-1;
+   if(!there(file,anchor,n,n===1)) return;
    files.set(path,code.replace(anchor,()=>added+(replace?"":"\n"+anchor)));
  }
  edit("streetloans","let (interest, amort) = svc[j];",`
@@ -167,8 +171,8 @@ export function prepareQA(app,root){
  edit("rivaldebt","r.lineBal = Some(JsNum(r.lineBal.map_or(0.0, |v| v.0) + amt));",'for f in ["line","debt"] {crate::journal::post(&format!("rival:{}",r.id),f,"nonCashLine","x:facility",amt,"");}');
  edit("rivaldebt","r.lineBal = Some(JsNum(max(0.0, r.lineBal.map_or(0.0, |v| v.0) - from_line)));",'crate::journal::post(&format!("rival:{}",r.id),"line","saleRelief","x:facility",-from_line,"");');
  for(const [file,anchor] of [["rivalsmonth","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);"],["payout","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);"]]){
-    const path=normalize(join(dest,"src/month",file+".rs")), code=get(path);
-    if(code.split(anchor).length!==(file==="payout"?3:2)) throw Error("repayment hooks changed");
+    const path=normalize(join(dest,"src/month",file+".rs")), code=get(path), n=code.split(anchor).length-1;
+    if(!there(file,anchor,n,n===(file==="payout"?2:1))) continue;
     files.set(path,code.replaceAll(anchor,'crate::journal::post(&format!("rival:{}",s.rivals[i].id),"cash","repay","x:credit",-paid,""); '+anchor));
  }
  edit("payout","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - out);",'crate::journal::post(&format!("rival:{}",s.rivals[i].id),"cash","dist","x:investors",-out,"");');
@@ -209,10 +213,12 @@ export function prepareQA(app,root){
  edit("mind","let dealt = r.targetLtv.0;","let dealt = crate::journal::drawn(r.targetLtv.0, f64::NAN);",true);
  for(const [file,anchor,legs,mode="before",code=""] of POSTINGS){
    const path=normalize(join(dest,"src/month",file+".rs")), text=get(path), n=text.split(anchor).length-1;
-   if(mode==="all"?n<1:n!==1) throw Error("QA posting site changed ("+n+" matches): "+file+" "+anchor);
+   if(!there(file,anchor,n,mode==="all"?n>0:n===1)) continue;
    const added=legs.map(post).join(" ")+code;
    files.set(path,text.replaceAll(anchor,()=>mode==="inline"?added:mode==="after"?anchor+"\n"+added:added+"\n"+anchor));
  }
+ if(moved.length) throw Error(`the money audit writes beside these engine lines and cannot find them. Where a line only changed its wording, copy the new wording into tools/qa-postings.mjs (or qa-observer.mjs); where the money now moves differently, change the row's legs too:\n${moved.join("\n")}`);
+ if(!write) return dest;
  for(const [path,text] of files) if(/[\\/]src[\\/].*\.rs$/.test(path)){
    const [,dir,file]=path.match(/[\\/]src[\\/](?:(month|actions)[\\/])?([^\\/]+)$/)??[];
    files.set(path,openUp(dir&&!UNTRACKED.has(file)?traceWrites(dir+"/"+file,text,source_.get(path)):text));
@@ -224,4 +230,9 @@ export function prepareQA(app,root){
    mkdirSync(dirname(path),{recursive:true}); writeFileSync(path,text);
  }
  return dest;
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const app=fileURLToPath(new URL("..",import.meta.url));
+ try{ prepareQA(app,join(app,".qa-check"),false); console.log("every line the money audit writes beside is there"); }
+ catch(e){ console.error(e.message); process.exitCode=1; }
 }

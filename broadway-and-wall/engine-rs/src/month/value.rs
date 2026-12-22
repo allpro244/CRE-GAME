@@ -4,7 +4,8 @@
 //! phase-1 kernel's (land.rs); everything else reads the typed state as
 //! rent.rs does.
 
-use crate::fmath::{exp, log, pow};
+use crate::fmath::{exp, log};
+use super::pows::pow;
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, Econ, ParcelRecord};
 use crate::land::{land_psf, Ctx};

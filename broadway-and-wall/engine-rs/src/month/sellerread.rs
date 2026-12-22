@@ -14,7 +14,7 @@ fn cond_grade(idx: f64) -> &'static str {
     "obsolete"
 }
 
-fn owner_idx(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_idx(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 
 /// plans.ts ownReadOf: a party's read of a building at `p_ref` (land at its land value; with no reference price,
 /// the building's stabilised income at the party's own cap read), never under the dirt.

@@ -6,7 +6,7 @@ import { via } from "../runtime";
 
 export const adaptiveReuseEligibility: typeof T.adaptiveReuseEligibility = via("adaptiveReuseEligibility", {"ret":"read","args":["state","parcels","bbl"],"none":{"ok":false}});
 export const btsTermY: typeof T.btsTermY = via("btsTermY", {"ret":"read","args":["json"],"none":0});
-export const classBuildCostPsf: typeof T.classBuildCostPsf = via("classBuildCostPsf", {"ret":"read","args":["json","json"],"none":0});
+export const classBuildCostPsf: typeof T.classBuildCostPsf = via("classBuildCostPsf", {"ret":"read","args":["part:costIdx","json"],"none":0});
 export const clearBuildToSuit: typeof T.clearBuildToSuit = via("clearBuildToSuit", {"ret":"state","args":["state","bbl"]});
 export const constructionQuotes: typeof T.constructionQuotes = via("constructionQuotes", {"ret":"read","args":["state","json","json"],"none":[]});
 export const demolish: typeof T.demolish = via("demolish", {"ret":"act","args":["state","parcels","bbl"]});
@@ -35,7 +35,7 @@ export const startDevelopment: typeof T.startDevelopment = via("startDevelopment
 export const startProgram: typeof T.startProgram = via("startProgram", {"ret":"act","args":["state","parcels","bbl","json","json"]});
 export const takeoutHedgeCost: typeof T.takeoutHedgeCost = via("takeoutHedgeCost", {"ret":"read","args":["json","json"],"none":0});
 export const takeoutHedgeRequired: typeof T.takeoutHedgeRequired = via("takeoutHedgeRequired", {"ret":"read","args":["json"],"none":false});
-export const takeoutRead: typeof T.takeoutRead = via("takeoutRead", {"ret":"read","args":["json","json","json"],"none":{"ratePct":0,"stressPct":0,"debtSvc":0,"dscr":0,"dscrStress":0,"valueToLoan":0}});
+export const takeoutRead: typeof T.takeoutRead = via("takeoutRead", {"ret":"read","args":["part:indexRate","json","json"],"none":{"ratePct":0,"stressPct":0,"debtSvc":0,"dscr":0,"dscrStress":0,"valueToLoan":0}});
 export const takeoverEquityNeed: typeof T.takeoverEquityNeed = via("takeoverEquityNeed", {"ret":"read","args":["state","parcels","bbl","json"],"none":0});
 export const tierProfit: typeof T.tierProfit = via("tierProfit", {"ret":"read","args":["json"],"none":0});
 export const townBuilderRead: typeof T.townBuilderRead = via("townBuilderRead", {"ret":"read","args":["state","parcels","json","json","json"],"none":{"h":0,"who":null,"vc":0}});

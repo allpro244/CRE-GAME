@@ -328,7 +328,7 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let rec = town.rec(s, &rn.bbl);
         let (Some(to), Some(rec)) = (to, rec) else { continue };
         if s.rivals[to].failedM.is_some() || s.holdings.get(&rn.bbl).is_some() { continue; }
-        let Some(from) = s.rivals.iter().position(|x| x.bbls.iter().any(|b| b == &rn.bbl)) else { continue };
+        let Some(from) = crate::state::firm_of(&s.rivals, &rn.bbl) else { continue };
         if from == to { continue; }
         let face = rn.face.0;
         // the note buyer's credit bid (the face) is the floor a firm short of its own number must fund (bidRound)

@@ -28,8 +28,10 @@ fn hold_vs_sell(s: &mut GameState, bbl: &str, price: f64) -> Value {
             let reader = crate::month::firmplans::street_reader("you", s.firm.as_ref().map(|f| f.short.as_str()));
             town.read(s, |lp, _, _| crate::month::sellerread::own_read_of(s, lp, &reader, &rec, bbl, r#ref, None, None, own))
         };
-        let debt = crate::month::facility::stack_payoff(&h, s.month.0, &s.econ).0;
         let pr = crate::month::sale::sale_proceeds_to_seller(s, &mut dv, p, &mut snap, &h, price);
+        // what a sale would have to pay off is owed on the building while you keep it: its own loans, and its release from
+        // the facility it is pledged to
+        let debt = crate::month::facility::stack_payoff(&h, s.month.0, &s.econ).0 + pr.release;
         let exchange = crate::month::sale::sale_closes_into_exchange(s, &h, pr.tax);
         let sell_cash = crate::month::sale::seller_cash_at_close(s, &mut dv, p, &mut snap, &h, price);
         // the tenants' deposits and the brokers' bills are owed whether you keep the building or sell it
@@ -37,7 +39,7 @@ fn hold_vs_sell(s: &mut GameState, bbl: &str, price: f64) -> Value {
         let keep_equity = keep - debt - owed;
         json!({
             "keep": keep, "debt": debt, "keepEquity": keep_equity, "price": price,
-            "costs": price - pr.net, "payoff": pr.loan_payoff + pr.break_fee, "tax": if exchange { 0.0 } else { pr.tax }, "exchange": exchange,
+            "costs": price - pr.net, "payoff": pr.loan_payoff + pr.break_fee + pr.release, "tax": if exchange { 0.0 } else { pr.tax }, "exchange": exchange,
             "owed": owed, "sellCash": sell_cash, "edge": keep_equity - sell_cash,
             "shared": pr.partner > 0.0 || pr.investors > 0.0 || (sell_cash - (pr.to_seller - owed - if exchange { 0.0 } else { pr.tax })).abs() > 1.0,
         })

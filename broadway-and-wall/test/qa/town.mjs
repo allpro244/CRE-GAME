@@ -10,7 +10,30 @@ export default (E,{read,sync,step})=>{
   lazy("CBECS_4B",()=>table().CBECS_4B.map(x=>({maxSf:x??Infinity})));
   lazy("KSV9",()=>table().KSV9.map(x=>({maxV:x??Infinity})));
   lazy("MAX_COVERAGE",()=>ask("maxCoverage"));
+  // the held state after months run in place, and the lots cut meanwhile put into the caller's table
+  const landed=(cuts,parcels,bbls)=>{
+    const s=E.restoreCheckpoint(E.rs.state_held());
+    if((s.cutOrder?.length??0)!==cuts){
+      const got=E.rs.creation_json("parcelsDump","[]","null");
+      for(const [b,row] of Object.entries(JSON.parse(JSON.parse(got.slice(got.indexOf("\u0001")+1))))){if(!parcels[b])bbls.push(b);parcels[b]=row;}
+    }
+    return s;
+  };
+  const month=ctx=>{const r=E.rs.month_run_held(ctx,0);if(r.startsWith("error")||JSON.parse(r).at!==null) throw Error("month_run_held: "+r.slice(0,300));};
   return {
+    /** `n` Month clicks on the one held state, a lost game bailed out ($6M) and played on; `each` sees every month:
+     * { month, over, jobs, officeVac, lines, news } */
+    playMonths(g,parcels,bbls,adjacency,n,each){
+      E.loadTown(parcels,adjacency);
+      for(let left=n;left>0;){
+        if(g.gameOver) g={...g,gameOver:null,cash:6e6};
+        sync(g);
+        const cuts=g.cutOrder?.length??0;
+        for(let over=false;left>0&&!over;left--){month('{"prologue":true}');const now=ask("look");each?.(now);over=now.over;}
+        g=landed(cuts,parcels,bbls);
+      }
+      return g;
+    },
     cbpRate:pop=>ask("cbpRate","",pop),
     cbpFirms:(pop,builders)=>ask("cbpFirms","",pop,builders),
     empShare:pop=>ask("empShare","",pop),
@@ -48,15 +71,10 @@ export default (E,{read,sync,step})=>{
       E.reloadTown(parcels,adjacency);sync(g);
       const rule=ask("stopRule","",seen?.filter(k=>k!=="over")??null), cuts=g.cutOrder?.length??0;
       for(let i=1;i<=cap;i++){
-        const r=E.rs.month_run_held("{}",0);
-        if(r.startsWith("error")||JSON.parse(r).at!==null) throw Error("month_run_held: "+r.slice(0,300));
+        month("{}");
         const stop=ask("stopAt","",rule)[0];
         if(!stop&&i<cap) continue;
-        const s=E.restoreCheckpoint(E.rs.state_held());
-        if((s.cutOrder?.length??0)!==cuts){
-          const got=E.rs.creation_json("parcelsDump","[]","null");
-          for(const [b,row] of Object.entries(JSON.parse(JSON.parse(got.slice(got.indexOf("\u0001")+1))))){if(!parcels[b])bbls.push(b);parcels[b]=row;}
-        }
+        const s=landed(cuts,parcels,bbls);
         return stop&&!(stop.key==="over"&&seen?.includes("over"))?{s,months:i,reason:stop.label,key:stop.key,critical:stop.critical}:{s,months:i,reason:null};
       }
     },

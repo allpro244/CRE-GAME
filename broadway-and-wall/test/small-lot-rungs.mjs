@@ -2,7 +2,7 @@
 //
 // On a small fringe lot the building that pencils, if any does, is a one-
 // storey box or a walk-up: no lift below five storeys on a small plate, no
-// stair at all on one (value.ts, `verticalCoreSf`). The Develop desk could
+// stair at all on one (land/value.rs `vertical_core_sf`). The Develop desk could
 // always draw those; the land residual only asked 8 / 14 / envelope storeys
 // of office and flats and the two-storey cap of shops and sheds. So on 41 of
 // 721 vacant 3-8k sf lots (two seeds, year 10, tools/smalllot-lines.mjs) the
@@ -10,10 +10,10 @@
 // builder would bid — one quantity, two answers, CLAUDE.md fake #3.
 //
 // This asks the desk, at the residual's own coverage and envelope, for every
-// zoning-legal use at 1, 2 and 4 storeys, and requires the engine's builder
+// use at 1, 2 and 4 storeys, and requires the engine's builder
 // bid to be at least what the best of them can pay for the dirt.
 //
-//   pnpm engine && node test/small-lot-rungs.mjs
+//   node test/small-lot-rungs.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,14 +33,15 @@ for (const seed of SEEDS) {
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   let m = 0;
   for (const M of MONTHS) {
-    while (m < M) { if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 }; g = E.advanceMonth(g, parcels, bbls, adjacency); m++; }
-    for (const bbl of bbls) {
+    g = E.playMonths(g, parcels, bbls, adjacency, M - m); m = M;
+    const carried = new Map(), carry = (n) => carried.get(n) ?? carried.set(n, E.landCarryFactor(g, n)).get(n);
+    const asked = [];   // the lots a low-rise scheme can pay for, and the best of them
+    E.reading(g, () => { for (const bbl of bbls) {
       const rec = E.resolveRec(parcels, g, bbl);
       if (!rec || rec.class !== "land" || !(rec.lotArea > 0) || rec.lotArea > 8_000 || g.developments?.[bbl]) continue;
-      const far = E.farMaxFor(rec) * E.envelopeRealisation(rec) * Math.min(1, Math.max(0.15, g.econ.infillShare ?? 1));
+      const far = E.farMaxFor(rec) * E.envelopeRealisation(g, rec) * Math.min(1, Math.max(0.15, g.econ.infillShare ?? 1));
       let desk = -Infinity, deskWhat = "";
       for (const use of USES) {
-        if (!E.zonePermits(rec.zoneDist, use, rec.demandScore, g.econ)) continue;
         for (const fl of [1, 2, 4]) {
           if ((use === "retail" || use === "industrial") && fl > 2) continue;
           // The use's own coverage limit — the one the desk and the residual share.
@@ -56,12 +57,13 @@ for (const seed of SEEDS) {
           // The residual's own formula (value.ts nowTotal): the income the
           // lease-up gives up is a cost of the scheme the dirt is priced on
           // (c5c390b5, #830, proforma.ts leaseUpForgone).
-          const psf = (p.stabNoi / (p.requiredYield / 100) - nonLand - (p.leaseUpForgone ?? 0)) / (1 + E.landCarryFactor(p.months, g.econ)) / rec.lotArea;
+          const psf = (p.stabNoi / (p.requiredYield / 100) - nonLand - (p.leaseUpForgone ?? 0)) / (1 + carry(p.months)) / rec.lotArea;
           if (psf > desk) { desk = psf; deskWhat = `${use} ${fl}fl @${(cov * 100).toFixed(0)}%`; }
         }
       }
-      if (!(desk > 0)) continue;
-      lots++;
+      if (desk > 0) asked.push({ bbl, rec, desk, deskWhat });
+    } });
+    {
       // The build-now residual: the desk prices building TODAY, so the tape is
       // asked the same question with the redevelopment queue's positions
       // emptied (its absorption rate kept) — see residual-recon.mjs.
@@ -70,7 +72,10 @@ for (const seed of SEEDS) {
       // this year's left last year's wait on a few big office schemes.
       const emptyQ = (Q) => Object.fromEntries(Object.entries(Q ?? {}).map(([u, q]) => [u, { ...q, psf: [], ahead: [] }]));
       const nowEcon = { ...g.econ, landQueue: emptyQ(g.econ.landQueue), landQueuePrev: emptyQ(g.econ.landQueuePrev) };
-      const read = E.landRead(rec, nowEcon);
+      const now = { ...g, econ: nowEcon };
+      E.reading(now, () => { for (const { bbl, rec, desk, deskWhat } of asked) {
+      lots++;
+      const read = E.landRead(E.resolveRec(parcels, now, bbl), nowEcon);
       if (read.scheme && read.scheme.floors <= 4) lowWins++;
       // The desk quotes its own lender file; the residual the market's. ±3% is
       // the tolerance residual-recon already holds the two to.
@@ -79,6 +84,7 @@ for (const seed of SEEDS) {
         bad++;
         if (gap > worst.gap) worst = { gap, what: `seed ${seed} m${M} ${bbl} lot ${rec.lotArea} ${rec.zoneDist}: desk ${deskWhat} pays $${desk.toFixed(0)}/sf, tape's builder bids $${read.builder.toFixed(0)}/sf` };
       }
+      } });
     }
   }
 }

@@ -72,12 +72,16 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "normalizeSetup"=>creation::normalize_setup(&a[0]),
 
         // ---- the clock (attention.rs)
+        "look"=>json!({"month":s.month,"over":!json!(s.gameOver).is_null(),"jobs":s.econ.jobs,"officeVac":s.econ.cityVac.get("office"),"lines":s.lines,"news":s.news}),
         "stopRule"=>lots::with_parcels(|p|json!(attention::stop_rule(&mut s.clone(),Some(p),row!(a[0])))),
         "stopAt"=>lots::with_parcels(|p|json!([attention::stop_at(&row!(a[0]),&mut s.clone(),Some(p))])),
 
         // ---- the land (land/value.rs) and what a new building pencils to (creation/econ.rs)
         "envelopeRealisation"=>json!(kernel::envelope_realisation(&land::rec_of(&row!(a[0]),&s.econ).expect("a lot the land kernel takes"))),
         "maxCoverage"=>json!(appr::BUILT_CLASSES.iter().enumerate().map(|(i,k)|(*k,kernel::MAX_COVERAGE[i])).collect::<BTreeMap<_,_>>()),
+        "dbgSchemes"=>lots::with_parcels(|p|{let r=lots::resolve_rec(p,s,&mut lots::TownSnap::new(s,p),key).unwrap();let k=land::rec_of(&r,&s.econ).unwrap();let m=market(&s.econ);
+            let cx=engine_rs::land::Ctx::new(&m);let mut out=Vec::new();
+            engine_rs::land::residual_core_with(&k,&cx,&mut |sc,pf|out.push(json!({"u":sc.use_,"fl":sc.floors,"cov":sc.coverage,"lead":sc.lead_m,"cm":sc.cost_mult,"prod":sc.product.map(|x|x.0),"pf":pf.map(|x|json!({"noi":x.stab_noi,"exit":x.exit_yield_pct,"nl":x.non_land_basis,"forg":x.lease_up_forgone,"carry":x.land_carry_rate,"fl":x.floors,"cov":x.coverage,"gsf":x.gsf,"open":x.open_idx,"hard":x.hard_cost,"lu":x.lease_up,"cap":x.exit_cap,"tau":x.lease_up_tau_m,"mo":x.months,"ltc":x.ltc,"rate":x.rate_pct}))}))) ;json!(out)}),
         "landCarryFactor"=>json!(kernel::land_carry_factor(num(&a[0]),&market(&s.econ))),
         // the most floors a builder's search looks at on this lot (devfeas.rs, groundbreak.rs, ownsites.rs)
         "cityInfillCap"=>{

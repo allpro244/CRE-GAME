@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import type { BridgeKey, ValueBridge as Bridge } from "@/shared/engineTypes";
+import type { BridgeKey, BuiltClass, Econ, Holding, ValueBridge as Bridge } from "@/shared/engineTypes";
+import type { ParcelRecord } from "@/data/types";
+import { dominantUse } from "@/iface/gen/mix";
+import { marketRentFor } from "@/iface/gen/leasing";
 import { usd, usdSigned } from "@/ui/format";
 import { Row } from "@/ui/panels/shared";
 
@@ -14,75 +17,88 @@ import { Row } from "@/ui/panels/shared";
 const CLASS_WORD: Record<string, string> = { office: "office", retail: "retail", multifamily: "apartment", industrial: "industrial" };
 const pct = (x: number, d = 2) => `${(100 * x).toFixed(d)}%`;
 
-export function bridgeLine(key: BridgeKey, br: Bridge): { label: string; tip: string } {
+/** What the shop and office tenants pay against what their space lets for today, as a share over (+) or under (−); null with no such leases. */
+export function leaseRentVsMarket(econ: Econ, rec: ParcelRecord, roll: Holding): number | null {
+  let paid = 0, market = 0;
+  for (const t of roll.tenants ?? []) {
+    paid += t.sf * t.rentPsf;
+    market += t.sf * marketRentFor(econ, rec, roll, (t.use ?? dominantUse(rec)) as BuiltClass, "effective");
+  }
+  return paid > 0 && market > 0 ? paid / market - 1 : null;
+}
+
+/** `rentVs` is leaseRentVsMarket for the same roll: with it, the lease step can say whether rent or occupancy is behind it. */
+export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null): { label: string; tip: string } {
   const p = br.parts, i = br.info;
   switch (key) {
     case "anchor": return {
-      label: `In-place NOI ${usd(p.noi)} ÷ ${CLASS_WORD[i.cls] ?? i.cls} market cap ${pct(p.capIdx)}`,
-      tip: "The city's cap rate for the class: read off closed trades and the brokers' survey of what the street's buyers paid, on NOI after the owner's property tax.",
+      label: `Today's NOI ${usd(p.noi)} ÷ ${CLASS_WORD[i.cls] ?? i.cls} market cap rate ${pct(p.capIdx)}`,
+      tip: "What buyers in this city pay for income from this type of building, from sales that have closed. The income is after property tax.",
     };
     case "stabilised": return {
-      label: "Stabilised value (no positive in-place NOI to capitalise)",
-      tip: "Stabilised NOI at the occupancy this corner runs at, over this building's cap plus the owner's tax.",
+      label: "Worth once full (it earns nothing today)",
+      tip: "The income it could earn at the usual occupancy for this location, valued at this building's cap rate.",
     };
     case "buildingCap": return {
-      label: `This building's cap ${pct(p.cap)} (location, condition, spec`
-        + (Math.abs(p.locPrem ?? 0) >= 0.0005 ? `; location risk ${p.locPrem > 0 ? "+" : "−"}${pct(Math.abs(p.locPrem))})` : ")"),
-      tip: "The class cap adjusted for this building's location, condition and spec, on the same fit to closed trades, plus the premium buyers charge for how far income has swung in this part of the market against the class (credited where it has swung less). Every buyer adds the same premium to its yield.",
+      label: `This building's own cap rate ${pct(p.cap)} (location, condition, quality`
+        + (Math.abs(p.locPrem ?? 0) >= 0.0005 ? `; ${p.locPrem > 0 ? "+" : "−"}${pct(Math.abs(p.locPrem))} for location risk)` : ")"),
+      tip: "The market cap rate changed for this building's location, condition and quality. Buyers ask for a higher rate where rents have swung more than usual, and accept a lower one where they have swung less.",
     };
     case "flatsRoll": {
       const f = i.flatsVsMkt ?? 0;
       return {
-        label: `Flats' rents ${f >= 0 ? "+" : "−"}${Math.abs(100 * f).toFixed(1)}% vs market, re-letting over ~${Math.round(i.flatsMonths ?? 12)} months`,
-        tip: "Twelve-month leases: about a twelfth of the flats re-let each month (fewer under rent stabilisation), so the gap to market lasts as long as the roll takes to turn.",
+        label: `Flats' rents are ${Math.abs(100 * f).toFixed(1)}% ${f >= 0 ? "above" : "below"} market, for about ${Math.round(i.flatsMonths ?? 12)} months`,
+        tip: "Flats are let for a year at a time, so only some of them move to the market rent each month. Rent control slows this down.",
       };
     }
     case "leaseRoll": {
-      const side = p.gapC >= 0 ? "above" : "below";
-      // Physical occupancy on all rentable feet, the stabilised roll's own basis.
-      // Not "let": that word is the lettable read (occupancyRead.lettableOcc) on
-      // the Parcel desk, toast and news, which leaves out feet no suite can use.
-      const occ = `${Math.round(100 * i.occ)}% of rentable feet occupied vs ${Math.round(100 * i.stabOcc)}% stabilised`;
-      return i.leases > 0 ? {
-        label: `Leases ${side} a stabilised roll (${occ}), until they end (WALT ${i.walt.toFixed(1)} y)`,
-        tip: "The market cap is a cap on a stabilised roll at effective rent. In-place NOI over the cap would keep rent, occupancy and face rent above or below that for good; each lease's difference lasts only for its remaining term (Appraisal Institute, The Appraisal of Real Estate, ch. 22).",
-      } : {
-        label: `Occupancy ${side} a stabilised roll (${occ}), closing on the market's clock`,
-        tip: "With no commercial lease to hold it, the gap to a stabilised roll closes at the market's pace: about a quarter a year (Wheaton & Torto).",
+      const up = p.gapC >= 0, years = `${i.walt.toFixed(1)} years`;
+      const tip = i.leases > 0
+        ? "Income above or below the usual level lasts only until the leases end, so a buyer pays for those years and not for good."
+        : "With no leases to hold it, the income moves back to the usual level over time: about a quarter of the gap each year.";
+      // the rent is the cause when it is clearly off market in the step's own direction
+      if (i.leases > 0 && rentVs != null && Math.abs(rentVs) > 0.03 && rentVs > 0 === up) return {
+        label: `Rent is ${Math.round(100 * Math.abs(rentVs))}% ${up ? "above market and falls" : "below market and can rise"} when leases end (${years} on average)`, tip,
       };
+      const occ = `${Math.round(100 * i.occ)}% let, usually ${Math.round(100 * i.stabOcc)}%`;
+      const fuller = i.occ - i.stabOcc;
+      if (Math.abs(fuller) > 0.005 && fuller > 0 === up && (rentVs !== undefined || i.leases === 0)) return {
+        label: `${up ? "Fuller" : "Emptier"} than usual (${occ})${i.leases > 0 ? `, until leases end in ${years} on average` : ", for now"}`, tip,
+      };
+      return { label: `Leases bring in ${up ? "more" : "less"} than usual${i.leases > 0 ? `, until they end in ${years} on average` : ", for now"}`, tip };
     }
     case "vacancy": return {
-      label: "Vacant space lets up on the market's clock",
-      tip: "In-place NOI over the cap would hold the empty feet empty for good. They are let over the time this market takes to let space like this, and what letting them adds counts from then.",
+      label: "Empty space that will be let in time",
+      tip: "Today's income counts the empty space as empty for good. It will be let over the time this market takes, and the rent counts from then.",
     };
-    case "firstLeaseUp": return { label: "Still in its first lease-up", tip: "As-is on completion: stabilised, less the fit-out, the income given up while it fills, and the risk it does not." };
-    case "vacancyFloor": return { label: "Empty space valued as a lease-up", tip: "A building with an empty floor is valued the way a lease-up is: stabilised, less the cost and time to fill it." };
-    case "freeRent": return { label: "Free rent still owed", tip: "Concessions granted and not yet burned off. A buyer credits them off the price." };
-    case "landFloor": return { label: "Worth more as a cleared site", tip: "The land less the cost of clearing it is worth more than the building's income." };
-    case "taxAbatement": return { label: "Tax abatement still to run", tip: "The present value of the property-tax abatement left, at the building's all-in yield." };
-    case "noResidual": return { label: "Repair option written down to zero", tip: "The repair bill exceeds the income value. The buyer can instead consider existing rents or redevelopment." };
-    case "runOff": return { label: "Keep collecting existing rents", tip: "Value recovered by operating through current leases instead of repairing now. Net of expenses, taxes and maintenance. No new tenants or resale assumed. Apartments use one year of occupied rent." };
-    case "catchUp": return { label: "Deferred maintenance", tip: "Unfunded work to bring worn components up to standard. The net land floor can offset this deduction." };
-    case "groundRent": return { label: "Ground rent you pay", tip: "A leasehold: the freehold less the value of the ground rent." };
-    case "leaving": return { label: "Tenants who served notice", tip: "Valued as the building will stand once they leave, plus the rent still owed." };
-    case "rollover": return { label: "Re-letting reserve, leases ending within 12 months", tip: "Fit-out, commissions and downtime a buyer reserves for leases the renewal read says are leaving." };
-    case "appraiser": return { label: "Appraiser's read of this parcel", tip: "Each parcel's appraisal carries a fixed read around the engine's value; the band shown is centred on it." };
-    case "other": return { label: "Other small adjustments", tip: "Adjustments each under half a per cent of value, together." };
+    case "firstLeaseUp": return { label: "New building, still finding its first tenants", tip: "What it is worth once full, less the fit-out, the rent lost while it fills, and the risk that it does not." };
+    case "vacancyFloor": return { label: "Empty space valued as if it will be let", tip: "What the building is worth once full, less the cost and time to fill the empty floors." };
+    case "freeRent": return { label: "Free rent still owed to tenants", tip: "Free months already promised to tenants. A buyer takes them off the price." };
+    case "landFloor": return { label: "Worth more as an empty lot", tip: "The land, less the cost of clearing it, is worth more than the building's income." };
+    case "taxAbatement": return { label: "Property tax discount still to run", tip: "What the rest of the property tax discount is worth today." };
+    case "noResidual": return { label: "Never counted as less than zero", tip: "The repairs cost more than the income is worth, so the value so far is below zero. A building counts as zero at the least." };
+    case "runOff": return { label: "Collect today's rents and do no repairs", tip: "What the rents on today's leases bring in, after costs, taxes and maintenance. No new tenants and no resale are counted. Flats count one year of rent." };
+    case "catchUp": return { label: "Overdue repairs", tip: "What it costs to bring worn parts back up to standard." };
+    case "groundRent": return { label: "Ground rent you pay", tip: "Someone else owns the land. This is what the rent for it takes off the value." };
+    case "leaving": return { label: "Tenants who are leaving", tip: "The building is valued as it will stand once they have left, plus the rent they still owe." };
+    case "rollover": return { label: "Cost to re-let leases ending within 12 months", tip: "Fit-out, agents' fees and empty months for the tenants who are likely to leave." };
+    case "appraiser": return { label: "The appraiser's own view", tip: "Each building's appraiser reads it a little high or low, and always the same way for the same building." };
+    case "other": return { label: "Other small adjustments", tip: "Several small steps added together. Each is under half a percent of the value." };
   }
 }
 
 /** The bridge as a fold: the summary is whatever the caller already showed (the appraisal band), the lines open under it. */
-export function ValueBridgeFold({ br, summary }: { br: Bridge | null; summary: ReactNode }) {
+export function ValueBridgeFold({ br, summary, rentVs }: { br: Bridge | null; summary: ReactNode; rentVs?: number | null }) {
   if (!br) return <div className="hint">{summary}</div>;
   return (
     <details className="loi-terms-fold value-bridge">
-      <summary><span className="loi-terms-label">Value</span><span>{summary}</span></summary>
+      <summary><span className="loi-terms-label">Why this price</span><span>{summary}</span></summary>
       <div className="grid">
         {br.steps.map((st, n) => {
-          const { label, tip } = bridgeLine(st.key, br);
+          const { label, tip } = bridgeLine(st.key, br, rentVs);
           return <Row key={st.key} k={label} v={n === 0 ? usd(st.v) : usdSigned(st.v)} title={tip} />;
         })}
-        <Row k="Appraisal, centre of the band" v={usd(br.total)} strong />
+        <Row k="Appraised value, middle of the range" v={usd(br.total)} strong />
       </div>
     </details>
   );
@@ -92,7 +108,7 @@ export function ValueBridgeFold({ br, summary }: { br: Bridge | null; summary: R
 export function bridgeTitle(br: Bridge | null): string | undefined {
   if (!br) return undefined;
   return br.steps.map((st, n) => `${n === 0 ? usd(st.v) : usdSigned(st.v)}  ${bridgeLine(st.key, br).label}`).join("\n")
-    + `\n= ${usd(br.total)} (centre of the band)`;
+    + `\n= ${usd(br.total)}, the middle of the range`;
 }
 
 /**

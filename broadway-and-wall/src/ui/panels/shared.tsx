@@ -240,7 +240,7 @@ export function Big({ label, value, bad, warn, title, why }: { label: string; va
   const gloss = title ? undefined : glossFor(label);
   return (
     <div className="big-stat" title={title ?? gloss}>
-      <div className={"big-label" + (gloss ? " has-gloss" : "")}>{label}{why && <> {why}</>}</div>
+      <div className={"big-label" + (title || gloss ? " has-gloss" : "")}>{label}{why && <> {why}</>}</div>
       {/* A long reading (a band, a label, "3.8 yrs avg") steps down a size
           rather than breaking across two or three lines of a tile. */}
       <div className={"big-value mono" + (bad ? " v-bad" : warn ? " v-warn" : "") + (value.length > 14 ? " big-value-xl" : value.length > 9 ? " big-value-long" : "")}>{value}</div>
@@ -336,7 +336,7 @@ export function Row({ k, v, strong, bad, warn, title, why }: {
   const gloss = title ? undefined : glossFor(k);
   return (
     <>
-      <div className={"k" + (gloss ? " has-gloss" : "")} title={title ?? gloss}>{k}{why && <> {why}</>}</div>
+      <div className={"k" + (title || gloss ? " has-gloss" : "")} title={title ?? gloss}>{k}{why && <> {why}</>}</div>
       <div className={"v mono" + (strong ? " v-strong" : "") + (bad ? " v-bad" : warn ? " v-warn" : "") + (long ? " v-long" : "")} title={title}>{v}</div>
     </>
   );
@@ -390,18 +390,32 @@ export const CONDITION_WORD: Record<string, string> = {
   good: "good", standard: "average", worn: "worn", obsolete: "obsolete",
 };
 
+/** What you can spend, in words: with cash below zero, "you have $0" would hide the hole. `have` is null where only cash counts. */
+export function purseText(cash: number, have: number | null): string {
+  if (cash < 0) return `your cash is ${usd(-cash)} below zero${have !== null && have > 0 ? `, with ${usd(have)} left on your line of credit` : ""}`;
+  return have === null ? `you have ${usd(cash)} in cash` : `you have ${usd(Math.max(0, have))} in cash and on your line of credit`;
+}
+
 /**
  * WHY THE BUTTON IS GREY, ON THE PAGE. A cash-gated action used to grey out
  * with its reason in a tooltip (or none), so the player had to hover to ask.
  * Renders nothing when the money is there.
  */
 export function ShortBy({ need, have, cash = false }: { need: number; have: number; cash?: boolean }) {
+  const inCash = useStore((s) => s.game?.cash ?? 0);
   if (have >= need) return null;
   return (
     <span className="hint short-by">
-      {cash
-        ? `You have ${usd(Math.max(0, have))} in cash and need ${usd(need)}`
+      {inCash < 0 ? `It needs ${usd(need)}; ${purseText(inCash, cash ? null : have)}`
+        : cash ? `You have ${usd(Math.max(0, have))} in cash and need ${usd(need)}`
         : `You have ${usd(Math.max(0, have))} in cash and credit and need ${usd(need)}`}
     </span>
   );
 }
+
+type ForSale = GameState["listings"][number];
+/** A lender sells it. The register still names the borrower, so that owner's name, books and manner are not the seller's. */
+export const lenderSells = (li: ForSale | undefined): boolean => !!li?.receiverFor && !li.sellerId;
+/** What stands behind a "receiver" sale: a building the lender took back, a failed firm's own (deadfirm.rs), or one whose owner fell behind on its loan and still holds it (listings.rs). */
+export const bankSale = (l: Pick<ForSale, "sellerId" | "reoBook" | "reoSurplus">): "taken" | "failed" | "behind" =>
+  l.sellerId ? "failed" : l.reoBook !== undefined || l.reoSurplus !== undefined ? "taken" : "behind";

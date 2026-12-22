@@ -190,8 +190,8 @@ fn deliver_holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
     }
 }
 
-/// refreshListings' reprice: a lot under a live job comes off the tape; each roll ages (an unstamped listing is
-/// stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
+/// refreshListings' reprice: a lot under a live job comes off the tape, and so does one bought into a neighbour's
+/// site; each roll ages (an unstamped listing is stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
 /// its holder's reserve; a desk's REO that ran out is renewed; a listing that ran out lapses into a lead.
 pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let month = s.month.0;
@@ -199,6 +199,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if !live.is_empty() && s.listings.iter().any(|l| live.contains(&l.bbl) && l.halfBuilt.is_none()) {
         s.listings.retain(|l| !live.contains(&l.bbl) || l.halfBuilt.is_some());
     }
+    if let Some(m) = &s.merged { s.listings.retain(|l| m.get(&l.bbl).is_none()); }
     let mut snap = lots::TownSnap::new(s, p);
     deliver_holder_works(s, p, &mut snap);
     for i in 0..s.listings.len() {

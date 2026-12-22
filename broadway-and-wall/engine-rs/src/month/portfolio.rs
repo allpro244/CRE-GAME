@@ -34,7 +34,7 @@ fn raise_alert(s: &mut GameState, tone: &str, title: String, body: String, detai
     let id = s.nextAlertId.map_or(1.0, |v| v.0);
     s.nextAlertId = Some(JsNum(id + 1.0));
     let q = s.month;
-    let text = format!("{title} — {body}");
+    let text = format!("{title}. {body}");
     let bad = tone == "bad";
     s.alerts.get_or_insert_with(Vec::new).push(Alert { id: JsNum(id), q, kind: AlertKind::from_js("portfolio").unwrap(), tone: AlertTone::from_js(tone).unwrap(),
         title, body, detail: Some(detail), bbl: None, why: None, stops: None });
@@ -295,7 +295,7 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
         ps.bbls = keep;
         if ps.bbls.len() < 2 {
             s.portfolioSale = None;
-            news(s, NewsItemKind::Warn, "Portfolio sale cancelled: fewer than two buildings left.".into());
+            news(s, NewsItemKind::Warn, "Package sale cancelled: fewer than two buildings left.".into());
         }
     }
     if s.portfolioSale.is_some() {
@@ -306,11 +306,11 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
         let (unsolicited, nbids, nbbls, ask, listed_m) = (live.unsolicited == Some(true), live.bids.len(), live.bbls.len(), live.ask.0, live.listedM.0);
         if unsolicited && nbids == 0 {
             s.portfolioSale = None;
-            news(s, NewsItemKind::Info, format!("Unsolicited portfolio approach on {} buildings lapsed. Portfolio desk free.", number_to_string(nbbls as f64)));
+            news(s, NewsItemKind::Info, format!("The unsolicited bid for {} of your buildings lapsed. You can list a package again.", number_to_string(nbbls as f64)));
         } else if unsolicited {
         } else if age > RUN_M && nbids == 0 {
             s.portfolioSale = None;
-            news(s, NewsItemKind::Warn, format!("Portfolio process expired · ask {} · no indication in nine months.", money(ask)));
+            news(s, NewsItemKind::Warn, format!("Package listing expired · ask {} · no bid in nine months.", money(ask)));
         } else {
             let bbls = live.bbls.clone();
             let (sum_parts, indicative) = portfolio_quote(s, p, &bbls);
@@ -320,7 +320,7 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
             }).collect();
             if pool.is_empty() && nbids == 0 {
                 if age > 0.0 && age % 3.0 == 0.0 {
-                    news(s, NewsItemKind::Warn, format!("No firm in town can fund the portfolio at {} of marks. Withdraw it and sell individually, or it will expire.", money(sum_parts)));
+                    news(s, NewsItemKind::Warn, format!("No firm in town can pay for the package, appraised at {}. Withdraw it and sell the buildings one by one, or it will expire.", money(sum_parts)));
                 }
             } else {
                 let seed = number_to_string(s.seed.0);
@@ -337,11 +337,11 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
                     live.bids.push(PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 3.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)) });
                     firmops::js_sort_by(&mut live.bids, |a, b| b.price.0 - a.price.0);
                     let inside = pct0((1.0 - price / max(1.0, sum_parts)) * 100.0);
-                    raise_alert(s, "good", format!("{name} has indicated on your portfolio"),
-                        format!("{} for the {}-building book, {inside}% inside the sum of the individual marks. That spread is what you are paying to clear {} buildings in one closing. It is on the Deals desk and it lapses {}.",
+                    raise_alert(s, "good", format!("{name} has bid for your package"),
+                        format!("{} for the {}-building package, {inside}% under the sum of the separate appraisals. That gap is the price of selling {} buildings in one closing. Answer under Deals by {} or it lapses.",
                             money(price), nbbls, nbbls, econ::month_label(month + 3.0)),
                         money(price));
-                    news(s, NewsItemKind::Deal, format!("{name} indicated {} on the portfolio — {inside}% inside the sum of the individual marks. Bulk discount for {nbbls} buildings in one closing.", money(price)));
+                    news(s, NewsItemKind::Deal, format!("{name} bid {} for your package, {inside}% under the sum of the separate appraisals. That is the discount for selling {nbbls} buildings in one closing.", money(price)));
                 }
             }
         }
@@ -366,7 +366,7 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
     }
     firmops::js_sort_by(&mut by_class, |a, b| b.1.len() as f64 - a.1.len() as f64);
     let Some((bk, bl)) = by_class.into_iter().next() else { return };
-    let cls = bk.split('\u{0}').next().unwrap().to_string();
+    let cls = bk.split('\u{0}').next().unwrap().replace("multifamily", "apartment");
     if bl.len() < 3 { return; }
     let bbls: Vec<String> = bl.into_iter().take(6).collect();
     let (sum_parts, _) = portfolio_quote(s, p, &bbls);
@@ -387,10 +387,10 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
     s.portfolioSale = Some(PortfolioSale { bbls: bbls.clone(), ask: JsNum(price), listedM: s.month, sumOfParts: JsNum(sum_parts), unsolicited: Some(true),
         bids: vec![PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 4.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)) }] });
     let n = bbls.len();
-    let rel = if price >= sum_parts { "above".to_string() } else { format!("{}% inside", pct0((1.0 - price / sum_parts) * 100.0)) };
+    let rel = if price >= sum_parts { "above".to_string() } else { format!("{}% under", pct0((1.0 - price / sum_parts) * 100.0)) };
     raise_alert(s, "good", format!("{name} has approached you about {n} of your buildings"),
-        format!("They rang unprompted with {} for {n} of your {cls} buildings, {rel} the sum of the individual marks. Nobody offers on a portfolio they have not already underwritten. Nothing of yours has been listed — the buildings are theirs to name and the answer is yours. It is on the Portfolio and Deals desks, and it lapses {}.",
+        format!("They called with {} for {n} of your {cls} buildings, {rel} the sum of the separate appraisals. You have not listed anything: they chose the buildings. Accept, counter or decline on the Portfolio or Deals page by {} or the bid lapses.",
             money(price), econ::month_label(month + 4.0)),
         money(price));
-    news(s, NewsItemKind::Deal, format!("Unsolicited portfolio bid · {name} · {} for {n} of your {cls} buildings — {rel} the sum of the individual marks. Fully underwritten; targets your best buildings.", money(price)));
+    news(s, NewsItemKind::Deal, format!("Unsolicited package bid · {name} · {} for {n} of your {cls} buildings, {rel} the sum of the separate appraisals. They can pay, and they want your well-let buildings.", money(price)));
 }

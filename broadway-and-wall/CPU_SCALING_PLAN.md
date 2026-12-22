@@ -41,6 +41,8 @@ Graphics may scale freely: they are pictures, not the game.
 | Round 6: the worker pool (`month/lanes.rs`), bids, reviews, desks, marks and the household sums shared out over it, 1 core = N by test | done, an early month 60% shorter than round 4's on 4 cores (report section 14) |
 | A new city's opening (the twelve years before the player and the opening market): the street search keeps what it read of a building until that building's roll changes, the firm reviews read each firm's room and reserve once | done, #1768 and the PR after it: Great City about 120 s to 13 s on a 4-core cloud machine, same state to the byte |
 | Round 7: work done twice inside a month: loans, plans and jobs by firm; a desk's sheet and its quotes; the land market; the household register, the tape's review and small firms' months on the lanes | done, a month at year 5 about 30% shorter than round 6's on 4 cores (report section 18) |
+| The page's side of a month: big fields of the state parsed when first read, the street's signs sent after the paint | done, a month played ahead lands in 55 to 82 ms instead of 185 to 251 (report section 19) |
+| A Year or Skip click starts from the months the engine played while the player read (up to its stop, 12 at most) | done (report section 20) |
 | Round 8: what still runs on one core, spread thin: no step over 5% of the month | next |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |

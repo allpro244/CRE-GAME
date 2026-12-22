@@ -9,7 +9,9 @@
 import { godotMessage } from "./message";
 import { nativeReadsSubscribe, nativeReadsVersion } from "@/iface/runtime";
 import { useStore, type DesignPreview } from "@/state/store";
+import type { GeneratedCity } from "@/citygen/index.mjs";
 import { cityPayload } from "./cityPayload";
+import { setCityDrawer, setRise } from "@/state/cityRise";
 import { assembledSites, deskItem, dynItems, type LotRings } from "./dynItems";
 import { finishItems } from "./finishes";
 import { lifeSync, resetLife } from "./lifeItems";
@@ -18,6 +20,7 @@ import { landmarks } from "./landmarks";
 import { projection, type Proj } from "./projection";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
+import { afterPaint } from "@/ui/afterPaint";
 import { watchDeskFits } from "@/ui/deskMeasure";
 import { setCityBuildSource, type CityBuildState } from "@/ui/cityBuild";
 import { ownedMessage } from "./ownedMessage";
@@ -252,7 +255,14 @@ export function startGodotBridge() {
     if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
     // Godot's frame rate, once a second; the store only hears it while the readout is on
     // (an unconditional setFps re-rendered the top bar every second, as on the old map)
-    if (m.t === "fps") { if (cityBuild?.phase === "building") cityBuild = { phase: "drawn" }; const s0 = useStore.getState(); if (s0.fpsOn) s0.setFps(Math.round(Number((m as { v?: number }).v ?? 0))); return; }
+    if (m.t === "city-rising") {
+      const { town, deal } = m as { town?: [string, number, number]; deal?: number };
+      if (String(town) !== String(heardTown)) { heardTown = town; heardMs = performance.now(); }
+      setRise({ ...(town ? { town: { at: town[0], done: town[1], of: town[2] } } : {}), ...(deal !== undefined ? { dealt: deal / 1000 } : {}) });
+      return;
+    }
+    if (m.t === "city-up") { cityBuild = { phase: "drawn" }; setRise({ up: true }); wentUp?.(); return; }
+    if (m.t === "fps") { const s0 = useStore.getState(); if (s0.fpsOn) s0.setFps(Math.round(Number((m as { v?: number }).v ?? 0))); return; }
     const st = useStore.getState();
     if (st.phase !== "playing") return;
     if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }
@@ -275,6 +285,35 @@ export function startGodotBridge() {
 
   let finishKey = "", finishVer = -1;
   let lensVer = -1;
+  const sendCity = (c: GeneratedCity) => {
+    citySent = c;
+    const t0 = performance.now();
+    const city = benchTime("city", () => cityPayload(c));
+    origin = city.source.origin;
+    cachedScheme = "";
+    lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
+    try {
+      (city as unknown as { landmarks: unknown }).landmarks = landmarks(c.buildings3d as BuildingVolume[], city.source.origin, c.seed);
+    } catch (e) { console.warn("godot: landmarks failed", e); }
+    send({ t: "city", city });
+    finishKey = ""; dynKey = ""; namesKey = "";
+    resetLife();   // Godot drops the old signs with the old city: the next sync sends them whole
+    cityBuild = { phase: "building" };   // Godot says when it is up ("city-up")
+    projection.reset();
+    console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
+  };
+  // a new game's town goes to Godot as soon as it is cut (state/cityRise.ts), and play begins once it stands
+  let wentUp: (() => void) | null = null, heardMs = 0, heardTown: [string, number, number] | undefined;
+  setCityDrawer({
+    offer: sendCity,
+    up: () => new Promise<void>((resolve) => {
+      heardMs = performance.now();
+      // nothing more of it up for a minute: let the player in rather than hold the start screen for ever
+      const watch = window.setInterval(() => { if (performance.now() - heardMs > 60000) { console.warn("godot: the city has stopped going up"); wentUp?.(); } }, 5000);
+      wentUp = () => { window.clearInterval(watch); wentUp = null; resolve(); };
+      send({ t: "city-up?" });
+    }),
+  });
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
     // outlines them (gold and teal); resent when the site or the adjacency changes under it
@@ -319,24 +358,10 @@ export function startGodotBridge() {
       if (lk !== lensKey) { lensKey = lk; send(ld ?? { t: "lensdata", lens: "none", ramp: [], step: true, vals: {}, rest: null, alpha: 0 }); }
     }
     // the city itself: sent whole when it is generated or grows; Godot builds it
-    if (s.city && s.city !== citySent) {
-      citySent = s.city;
-      const t0 = performance.now();
-      const city = benchTime("city", () => cityPayload(s.city!));
-      origin = city.source.origin;
-      cachedScheme = "";
-      lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
-      try {
-        (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);
-      } catch (e) { console.warn("godot: landmarks failed", e); }
-      send({ t: "city", city });
-      finishKey = ""; dynKey = "";
-      resetLife();   // Godot drops the old signs with the old city: the next sync sends them whole
-      cityBuild = { phase: "building" };   // Godot builds it as the message lands; its next frame says it is up
+    if (s.city && s.city !== citySent) sendCity(s.city);
+    if (s.city && namesKey === "" && origin) {
       const nm = namesMessage(s.game, s.parcels, s.city, origin, s.placeNames);
       namesKey = JSON.stringify(nm); send(nm);
-      projection.reset();
-      console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
     }
     if (s.game && s.parcels && (!p || s.game !== p.game || s.parcels !== p.parcels || s.city !== p.city || finishVer !== nativeReadsVersion())) {
       finishVer = nativeReadsVersion();
@@ -387,7 +412,19 @@ export function startGodotBridge() {
   useStore.subscribe((s, p) => benchTime("sync(all)", () => sync(s, p)));
   // the engine's answers land after the lens was painted at its empty values: paint it again
   nativeReadsSubscribe(() => { const s = useStore.getState(); sync(s, s); });
-  useStore.subscribe((s, p) => benchTime("life(signs,vacancy,market)", () => lifeSync(s.game, p?.game, send)));
+  // The signs come from every street roll in town, which the page reads from the month's text only here
+  // (iface/runtime.ts decodeNativeState): they go once the month is on screen, not inside the click.
+  let lifeOf = useStore.getState().game, lifeDue = false;
+  useStore.subscribe((s, p) => {
+    if (s.game === p.game || lifeDue) return;
+    lifeDue = true;
+    afterPaint(() => {
+      lifeDue = false;
+      const was = lifeOf;
+      lifeOf = useStore.getState().game;
+      benchTime("life(signs,vacancy,market)", () => lifeSync(lifeOf, was, send));
+    });
+  });
 
   // The start flow is the game's own (menu, new game, continue, save slots): Godot draws
   // whatever town the run is in. It hears each phase (its status text clears once play

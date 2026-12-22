@@ -494,3 +494,53 @@ Great City, 4-core cloud host, each build played in turn (mean month, relative n
 Proof: 28 Great City months (0 to 12, 60 to 70, 119 to 125) and the five saved games on one, three and four cores, byte for
 byte as main played them on 2026-12-21; every engine test with debug assertions on, where kept answers are worked out again
 and compared; the money check.
+
+## 19. The month's state on the page (2026-12-22): big fields read when something asks for them
+
+Three quarters of a Great City month's text is four fields that few screens read: the household register's columns
+(11 to 22 MB), the street's rolls (8 to 9), the firms' ledger (6 to 7) and the street's flats (2). A click parsed them all.
+
+- **The engine marks where they stand** in the text (`engine-rs/src/state/mod.rs` `text_with_cuts`: the state's text with a
+  short list of places before it), and writes them over the lanes.
+- **The page parses each when something first reads it** (`src/iface/runtime.ts` `later`): the field is there under its name,
+  in its place, and is plain from then on. Those no screen asked for are read after the click, one to an idle moment, so
+  the text can go and the autosave finds the state whole.
+- **The street's signs, vacancies and the market** go to Godot after the click's own paint, not inside it (`bridge.ts`).
+
+A month already played ahead, Great City months 2 to 5, the real page on the real engine (4-core cloud host):
+
+| | before | after |
+|---|---|---|
+| click to done | 185 to 251 ms | 55 to 82 ms |
+
+Proof: the marked text without its marks is the state's text to the byte on every saved game (`tests/state_text.rs`); a state
+read either way is the same object, copies, saves and texts included (`test/native-span.mjs`), in Node and in Chrome.
+
+## 20. A year is played while the player reads (2026-12-22)
+
+The engine's second thread played one month ahead and stopped. A Year or Skip click threw that month away and played all of
+its own. Now, 0.7 s after the month ahead has landed, the second thread plays on as a Year click would, to the month
+that stops the clock or the twelfth (`src/state/nativeMonth.ts` `nativeTurnAhead`). The month it stops on is sent to the page as text, as the
+month ahead is. A click before then takes the furthest month reached: that state goes to the first thread inside the
+engine, which plays the rest.
+
+| Great City, a Year click of 12 months (real page and engine, 4-core cloud host, relative only) | before | after |
+|---|---|---|
+| the player has read for half a minute (the turn is played) | 26.8 to 28.4 s | 0.18 to 0.26 s |
+| clicked a month before the turn is played | 26.8 to 28.4 s | 2.5 s |
+| a month played ahead, told to stop 40 ms in | runs to its end, 2.8 s (unoptimised build) | stops after 0.12 s |
+
+The engine holds one state more while it plays on (its peak 446 MB before, 589 MB after), and the page one text more.
+
+- **The stop is asked again on the click.** The stop rule is read from the state on screen, as before, and has to be the
+  one the months ahead were played under. Cards seen since only take stops away, so those months stand, and the month
+  reached is asked again under the rule of now. Any other difference: only the first month is used.
+- **A decision, or another click, stops the second thread within a step** (`month/runner.rs` `drop_guesses`, called at
+  once and not queued behind the month). It used to play the unwanted month out, and the next one waited behind it.
+- **The picture comes first.** The months after the first use three cores at most, at the lowest priority. None is played
+  ahead of Play, which takes each month as it lands.
+- **Lots cut by a month ahead** are in the second thread's own table. The turn ahead ends before such a month, and the
+  first thread plays it.
+
+A turn that starts so ends on the same bytes, stops and stop reason as one that plays every month (`test/native-span.mjs`,
+on the real engine: the whole turn, part of one, cards seen since, a rule that moved).

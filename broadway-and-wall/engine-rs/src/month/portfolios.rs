@@ -93,8 +93,8 @@ pub fn settle_reo_sale(s: &mut GameState, bbl: &str, receiver_for: Option<&str>,
     let share = reo_share.unwrap_or(1.0);
     let gap = (book - price * (1.0 - SELL_COSTS)) * share;
     if gap > 0.0 {
-        super::rivaldebt::charge_lender_loss(s, lender, round(gap), Some(super::rivaldebt::Who { borrower: format!("its own REO at {bbl}"), id: None, bbl: Some(bbl.to_string()),
-            cls: crate::state::types::LossClass::Income, how: Some("REO sale under the book".into()), why: None }));
+        super::rivaldebt::charge_lender_loss(s, lender, round(gap), Some(super::rivaldebt::Who { borrower: "a building it had taken back".into(), id: None, bbl: Some(bbl.to_string()),
+            cls: crate::state::types::LossClass::Income, how: Some("sold below its book value".into()), why: None }));
     } else if gap < 0.0 {
         let l = &mut s.lenders.as_mut().unwrap()[li];
         l.capital = JsNum(round(l.capital.0 + min(-gap, reo_loss.unwrap_or(0.0) * share)));
@@ -157,13 +157,13 @@ pub fn open_reo_portfolio(s: &mut GameState, p: &P, lender: &str, bbls: &[String
     s.nextPortfolioId = Some(JsNum(next));
     let mut pf: PortfolioListing = serde_json::from_value(serde_json::json!({
         "id": format!("pf{}", crate::fmt::number_to_string(next)), "bbls": clean, "ask": 0, "gross": 0, "listedM": 0, "expiresM": 0, "cuts": 0,
-        "reo": true, "sellerLender": lender, "reason": format!("{lender} took the whole relationship. They are not landlords and they are carrying it at a loss every month."),
+        "reo": true, "sellerLender": lender, "reason": format!("{lender} took these buildings back together. They are not landlords and the buildings cost them money every month."),
     })).expect("package");
     pf.ask = JsNum(open); pf.gross = JsNum(gross); pf.listedM = s.month; pf.expiresM = JsNum(s.month.0 + 12.0);
     pf.reoBorrower = borrower.map(String::from);
     if !books.0.is_empty() { pf.reoBooks = Some(books); }
     s.portfolios.get_or_insert_with(Vec::new).push(pf);
-    news(s, NewsItemKind::Warn, format!("{lender} has taken {} buildings{} into receivership and put the book out whole at {}. Package on Marketplace under Books for sale. Price cut each quarter until it sells.",
+    news(s, NewsItemKind::Warn, format!("{lender} has taken {} buildings{} into receivership and is selling them as one package at {}. It is on the Market page under Packages for sale. The price is cut every three months until it sells.",
         clean.len(), borrower.map_or(String::new(), |b| format!(" off {b}")), money(open)));
 }
 
@@ -294,7 +294,7 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
             s.rivals[w].aum = Some(JsNum(round(s.rivals[w].aum.map_or(0.0, |v| v.0) + ask)));
             s.portfolios.as_mut().unwrap().retain(|x| x.id != id);
             if pf.player == Some(true) {
-                news(s, NewsItemKind::Deal, format!("{wname} has bought your {conveyed}-building package at {} — one closing, {} of debt retired from proceeds, {} net cash.", money(ask), money(debt_off), money(to_you)));
+                news(s, NewsItemKind::Deal, format!("{wname} has bought your {conveyed}-building package at {} in one closing: {} of debt paid off, {} net cash to you.", money(ask), money(debt_off), money(to_you)));
                 continue;
             }
             let seller = pf.sellerId.as_deref().and_then(|sid| s.rivals.iter().find(|r| r.id == sid)).map(|r| r.name.clone());
@@ -315,9 +315,9 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                 if let Some(t) = pf.talks.as_mut() { if t.theirPrice.0 > pf.ask.0 { t.theirPrice = pf.ask; } }
                 s.portfolios.as_mut().unwrap()[pi] = pf.clone();
                 if pf.cuts.0 == 4.0 || pf.cuts.0 == 8.0 {
-                    news(s, NewsItemKind::Warn, format!("{} has cut the {}-building {}book again, to {} — {}% under appraisal now. Held {} years.",
+                    news(s, NewsItemKind::Warn, format!("{} has cut the price of the {}-building {}package again, to {}: {}% under appraisal now. Held {} year{}.",
                         pf.sellerLender.clone().unwrap_or_default(), pf.bbls.len(), pf.reoBorrower.as_ref().map_or(String::new(), |b| format!("{b} ")), money(pf.ask.0),
-                        to_fixed((1.0 - pf.ask.0 / max(1.0, pf.gross.0)) * 100.0, 0), crate::fmt::number_to_string(round(age / 12.0))));
+                        to_fixed((1.0 - pf.ask.0 / max(1.0, pf.gross.0)) * 100.0, 0), crate::fmt::number_to_string(round(age / 12.0)), if round(age / 12.0) == 1.0 { "" } else { "s" }));
                 }
                 if pf.cuts.0 >= 10.0 {
                     for b in &pf.bbls {
@@ -373,11 +373,11 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
         open_reo_portfolio(s, p, &desk, &take, Some(&name), Some(owed));
         let pk = s.portfolios.as_ref().unwrap().iter().find(|x| x.reoBorrower.as_deref() == Some(name.as_str())).map(|x| (x.ask.0, x.gross.0));
         let detail = match pk {
-            Some((a, g)) => format!("{} for the package against {} of buildings — {}% back from the sum of the parts.", money(a), money(g), to_fixed((1.0 - a / max(1.0, g)) * 100.0, 0)),
+            Some((a, g)) => format!("{} for the package against {} of buildings, {}% under their separate values.", money(a), money(g), to_fixed((1.0 - a / max(1.0, g)) * 100.0, 0)),
             None => format!("{} of debt against {} buildings.", money(owed), take.len()),
         };
         raise_alert_bad(s, format!("{desk} has taken back the whole of {name}"),
-            format!("{} buildings went to the lenders this month — everything {name} still owned. {desk} is selling them as one package, priced to the loan rather than value. On Marketplace under Books for sale; all cash, no financing. Price cut each quarter until it sells.", take.len()),
+            format!("{} buildings went to the lenders this month: everything {name} still owned. {desk} is selling them as one package, priced to the loan rather than value. It is on the Market page under Packages for sale: cash only, no loans. The price is cut every three months until it sells.", take.len()),
             detail);
     }
 }
@@ -388,7 +388,7 @@ fn raise_alert_bad(s: &mut GameState, title: String, body: String, detail: Strin
     let id = s.nextAlertId.map_or(1.0, |v| v.0);
     s.nextAlertId = Some(JsNum(id + 1.0));
     let q = s.month;
-    let text = format!("{title} — {body}");
+    let text = format!("{title}. {body}");
     s.alerts.get_or_insert_with(Vec::new).push(Alert { id: JsNum(id), q, kind: AlertKind::from_js("portfolio").unwrap(), tone: AlertTone::from_js("bad").unwrap(), title, body, detail: Some(detail), bbl: None, why: None, stops: None });
     news(s, NewsItemKind::Warn, text);
     let a = s.alerts.as_mut().unwrap();

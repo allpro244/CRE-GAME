@@ -41,7 +41,7 @@ var stats := {}
 var _cross: Array = []
 var _right := {}                     # junction -> [its four arriving lanes, the lane on the right of each]
 var part := PackedByteArray()        # per lane: the half of the green it has, 1 or 2; 0: all of it
-var _out: Array = []                 # one result per loop (filled on worker threads)
+var _out: Array = []                 # one result per loop (filled on a worker thread)
 var _seed := 1
 var share := 0.36                    # cars, as a share of one every 17 to 42 m of lane by the demand (flow.gd sets it)
 
@@ -66,7 +66,7 @@ func plan(g, dem: PackedFloat32Array, sd: int) -> void:
 	_out.resize(loops.size())
 
 
-# (on worker threads: reads the plan, writes only its own place in _out)
+# (on a worker thread: reads the plan, writes only its own place in _out)
 func drive_loop(i: int) -> void:
 	_out[i] = _drive_loop(i)
 

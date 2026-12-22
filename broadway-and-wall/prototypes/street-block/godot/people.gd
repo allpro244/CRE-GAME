@@ -693,6 +693,7 @@ func _demand_near(p: Vector2) -> float:
 
 
 const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
 
 func _process(delta: float) -> void:
 	var t := Time.get_ticks_usec()
@@ -963,6 +964,21 @@ func _flush() -> void:
 # ------------------------------------------------------------------ the figures
 # assets/life/people.bin (blender/people_kit.py): meshes with their bones and weights, and
 # each build's clips as bone matrices. Six MultiMeshes: two builds x three levels of detail.
+# The files _load_crowd below keeps in user:// for people.bin as it is now, for the shell to load ahead: the meshes by
+# its date, and the clothes last written (their name needs a read of the whole file; a wrong guess is only not used).
+static func kept() -> Array:
+	var out := []
+	var stamp := "%d_" % FileAccess.get_modified_time("res://life/people.bin")
+	var cloth := ""
+	for f in DirAccess.get_files_at("user://people_cache"):
+		var p := "user://people_cache/" + f
+		if f.ends_with("_textures.res"):
+			if cloth == "" or FileAccess.get_modified_time(p) > FileAccess.get_modified_time(cloth): cloth = p
+		elif f.begins_with(stamp): out.append(p)
+	if cloth != "": out.append(cloth)
+	return out
+
+
 func _load_crowd(path: String) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
@@ -1107,6 +1123,7 @@ func _load_crowd(path: String) -> bool:
 			mm.visible_instance_count = 0
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
+			mi.layers = Layers.SMALL
 			mi.material_override = mats[kind]
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED   # moving: not in the GI's static scene (flow.gd)

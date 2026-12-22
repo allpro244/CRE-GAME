@@ -109,7 +109,7 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         t.epilogueM = Some(JsNum(-1.0));
         let tname = t.name.clone();
         let n = q.deeds;
-        let text = format!("{rname} has bought {tname} outright — {n} building{} marked at {}, {} to the owners{}, {} of debt assumed.",
+        let text = format!("{rname} has bought {tname} outright: {n} building{} appraised at {}, {} to the owners{}, {} of debt taken on.",
             if n == 1 { "" } else { "s" }, money(q.gross), money(q.ask), if q.situation == Situation::Distressed { " (distressed)" } else { "" }, money(q.debt));
         s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
     }

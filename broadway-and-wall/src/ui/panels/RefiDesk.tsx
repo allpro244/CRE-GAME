@@ -363,6 +363,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
         />
         <Row k="Recourse" v={atRisk(q.recourse)} bad={q.recourse} />
         {q.kicker !== undefined && <Row k="Lender's share of sale profit" v={`${(q.kicker * 100).toFixed(0)}%`} bad />}
+        {/* keeps two columns: a grid of rows alone gets four, one word wide in this half of the panel (hud.css) */}
+        <span hidden />
       </div>
       </div>
       <div className="refi-terms">
@@ -374,7 +376,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         step={0.02}
         onChange={setLev}
         format={() => `${usd(proceeds)} · ${((proceeds / Math.max(1, value)) * 100).toFixed(0)}% LTV`
-          + (proceeds > 0 && annualDs > 0 && q.noiUw > 0 ? ` · DSCR ${(q.noiUw / annualDs).toFixed(2)}` : "")}
+          + (proceeds > 0 && annualDs > 0 && q.noiUw > 0 ? ` · DSCR ${cover(q.noiUw / annualDs)}` : "")}
         marks={[{ at: 0.5, label: "half" }, { at: 0.8, label: "80%" }, { at: 1, label: "most" }]}
         hint={`Payments ${usd(annualDs)} a year · ${toYou >= 0 ? `you receive ${usd(toYou)}` : `you pay in ${usd(-toYou)}`} after ${usd(fee)} of fees`}
       />
@@ -392,7 +394,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         return (
           <Verdict
             label={`${plainTerms(q.label)} · ${usd(proceeds)}`}
-            value={dscrAfter !== null ? `Coverage ${dscrAfter.toFixed(2)}× · ${pct(q.allInPct)} all-in` : `${pct(q.allInPct)} all-in`}
+            value={dscrAfter !== null ? `Coverage ${cover(dscrAfter)} · ${pct(q.allInPct)} all-in` : `${pct(q.allInPct)} all-in`}
             tone={shortBy > 0 ? "bad" : tone}
             note={shortBy > 0 ? `You must pay in ${usd(-toYou)} and have ${usd(canPay)} in cash and on the line of credit.`
               : (cfAfter < 0

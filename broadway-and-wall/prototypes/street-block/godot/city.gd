@@ -749,12 +749,77 @@ func _mouse_pos() -> Vector2:
 
 # ------------------------------------------------------------------ picking
 
+# The buildings whose cell of the town the ray passes over, in B's order. Asking every one of a Great City's 5,700
+# volumes took 4 to 5 ms, ten times a second.
+const PICK_CELL := 80.0
+var _pick_cells := {}                # Vector2i -> PackedInt32Array of B's places
+var _pick_of: Array = []             # the B the cells were filed from, and how many of it so far
+var _pick_n := -1
+var _pick_top := 0.0
+
+func _pick_near(o: Vector3, d: Vector3) -> Array:
+	if not is_same(_pick_of, B) or _pick_n > B.size():
+		_pick_of = B
+		_pick_n = 0
+		_pick_cells = {}
+		_pick_top = 0.0
+	if _pick_n < B.size():
+		# (filed some at a time: B is new every month, and all of it is 9 ms)
+		var first := _pick_n
+		_pick_n = mini(B.size(), _pick_n + 900)
+		for i in range(first, _pick_n):
+			var a: AABB = B[i]["aabb"]
+			_pick_top = maxf(_pick_top, a.end.y)
+			for x in range(floori(a.position.x / PICK_CELL), floori(a.end.x / PICK_CELL) + 1):
+				for z in range(floori(a.position.z / PICK_CELL), floori(a.end.z / PICK_CELL) + 1):
+					var k := Vector2i(x, z)
+					if not _pick_cells.has(k):
+						_pick_cells[k] = PackedInt32Array()
+					_pick_cells[k].append(i)
+	# the stretch of the ray between the tallest roof and the ground (a wall goes on a little under it)
+	var t0 := 0.0
+	var t1 := 20000.0
+	if absf(d.y) > 1e-6:
+		var ta := (_pick_top + 1.0 - o.y) / d.y
+		var tb := (-60.0 - o.y) / d.y
+		t0 = maxf(t0, minf(ta, tb))
+		t1 = minf(t1, maxf(ta, tb))
+	elif o.y > _pick_top + 1.0:
+		return range(_pick_n, B.size())
+	var seen := {}
+	var out := []
+	var h := Vector2(d.x, d.z).length()
+	# every half cell along it, and the cells round each stop: none it touches is missed
+	var n := int((t1 - t0) * h / (PICK_CELL * 0.5)) + 1 if t1 > t0 else -1
+	var was := Vector2i(2147483647, 0)
+	for s in n + 1:
+		var p := o + d * lerpf(t0, t1, float(s) / maxi(1, n))
+		var c := Vector2i(floori(p.x / PICK_CELL), floori(p.z / PICK_CELL))
+		if c == was:
+			continue
+		was = c
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				var k := c + Vector2i(dx, dz)
+				if seen.has(k):
+					continue
+				seen[k] = true
+				if _pick_cells.has(k):
+					for i in _pick_cells[k]:
+						if not seen.has(i):
+							seen[i] = true
+							out.append(i)
+	out.sort()
+	out.append_array(range(_pick_n, B.size()))   # those not filed yet: all asked
+	return out
+
+
 func _pick(at: Vector2) -> int:
 	var o := cam.project_ray_origin(at)
 	var d := cam.project_ray_normal(at)
 	var best := INF
 	var best_i := -1
-	for i in B.size():
+	for i in _pick_near(o, d):
 		var x: Dictionary = B[i]
 		var box: AABB = x["aabb"]
 		if box.intersects_ray(o, d) == null:

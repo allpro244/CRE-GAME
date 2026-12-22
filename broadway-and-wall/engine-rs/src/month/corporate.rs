@@ -85,6 +85,8 @@ fn leave_line(s: &GameState, i: usize, before: Option<&str>, left: &[String], le
 }
 /// corporate.ts deathsAndLog: this month's deaths at one firm, to its log and the street's news. True when somebody died.
 fn deaths_and_log(s: &mut GameState, i: usize) -> bool {
+    // every seat's month already drawn and still to come: nothing below would write a thing
+    if s.rivals[i].mind.as_ref().is_some_and(|m| m.people.iter().all(|p| p.diesM.is_some_and(|d| !(d.0 <= s.month.0)))) { return false; }
     let before = mind_at(s, i).people.first().map(|p| p.name.clone());
     // firmMind.ts principalDeaths (each principal's month drawn once, kept on the person)
     let mut m = s.rivals[i].mind.clone().unwrap();
@@ -307,7 +309,7 @@ fn complete_merger(s: &mut GameState, p: &JsMap<ParcelRecord>, into: usize, from
 /// plans.ts firmLimit(s, parcels, r, rec): its value for the deed, with no view of its own given.
 pub(super) fn limit_max(s: &GameState, lp: &LandPx, recs: Recs, mk: Option<&crate::land::market::Market>, r: &Rival, rec: &ParcelRecord) -> Option<f64> {
     let lot = mk.and_then(|m| firmplans::lot_of(s, rec, m));
-    firmplans::firm_limit(s, lp, recs, r, rec, None, &firmplans::PlanOpts::default(), lot.as_ref()).map(|l| l.max)
+    firmplans::limit_of(s, lp, recs, r, rec, None, &firmplans::PlanOpts::default(), lot.as_ref()).map(|l| l.max)
 }
 
 /// The month's read of the town for the firms' valuations (a land market, a price ruler, records by deed).

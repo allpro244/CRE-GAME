@@ -33,9 +33,10 @@ export function Industries() {
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const rows = economyByIndustry(game);
   if (!rows) {
-    return <div className="dim" title="The town's firm books open the month after its households are counted. Advance a month.">None</div>;
+    return <div className="hint">The list of firms opens next month.</div>;
   }
   const yours = yourTenantsByIndustry(game);
+  // heads are the jobs firms want; econ.jobs is the ones with someone in them (econ.rs jobVac)
   const jobs = rows.reduce((a, r) => a + r.heads, 0);
   const out = rows.reduce((a, r) => a + r.output, 0);
   const ex = rows.reduce((a, r) => a + r.exports, 0);
@@ -43,12 +44,12 @@ export function Industries() {
   return (
     <div>
       <TownTrades rows={rows} />
-      <div className="page-section" title="Click a type to see its industries, and an industry to see who it buys from and sells to. Sales are last month's at a yearly rate; margin is before interest.">Industries · {k(jobs)} jobs · {usd(out * 12)} sales a year · {(ex / (out || 1) * 100).toFixed(0)}% sold out of town · {firms.toLocaleString()} firms</div>
+      <div className="page-section" title="Click a type to see its industries, and an industry to see who it buys from and sells to. Sales are last month's at a yearly rate. The rest of the jobs are open: firms are looking for people.">Industries · {k(jobs)} jobs{game.econ.jobs !== undefined && `, ${k(game.econ.jobs)} filled`} · {usd(out * 12)} sales a year · {(ex / (out || 1) * 100).toFixed(0)}% sold out of town · {firms.toLocaleString()} firms</div>
       <table className="tbl">
         <thead>
           <tr>
-            <th>Industry</th><th className="num">Jobs</th><th className="num">Sales / yr</th><th className="num">Out of town</th>
-            <th className="num">Margin</th><th>12 months</th><th className="num">Firms</th><th className="num">Your tenants</th>
+            <th>Industry</th><th className="num">Jobs</th><th className="num">Sales a year</th><th className="num" title="Share of its sales to buyers outside the town">Sold out of town</th>
+            <th className="num" title="Profit as a share of sales, before interest on its debts">Margin</th><th title="Sales over the last twelve months">Sales, 12 months</th><th className="num">Firms</th><th className="num">Your tenants</th>
           </tr>
         </thead>
         <tbody>
@@ -155,7 +156,7 @@ function SupplyChain({ id }: { id: IndustryId }) {
   const shown = [...yourFirms, ...named.filter((f) => !places.get(f.fid)?.own)].slice(0, 10);
   return (
     <div className="page-section" style={{ marginTop: 14 }}>
-      <div className="page-section-head" title={`Dollar flows from the national input-output table on this town's output last month; "local" is the share bought from firms in town.`}>
+      <div className="page-section-head" title={`What this industry buys and sells, at last month's rate for a year. "Local" is the share bought from firms in town.`}>
         {INDUSTRIES[id].label} · {usd(sc.output * 12)} sales a year
         {y && <span className="ind-yours"> · your tenants: {y.firms} firm{y.firms === 1 ? "" : "s"}, {k(y.sf)} sf, {usd(y.rentYr)} rent a year</span>}
       </div>
@@ -169,9 +170,9 @@ function SupplyChain({ id }: { id: IndustryId }) {
           <FlowList flows={sc.sells} total={sellTot} out />
         </div>
       </div>
-      <div className="biz-lab" style={{ marginTop: 12 }}>Firms · {named.length} named{offMap ? ` · ${offMap} off the map stand for the rest` : ""}</div>
+      <div className="biz-lab" style={{ marginTop: 12 }}>{shown.length < named.length ? `${shown.length} of ${named.length} named firms shown` : `${named.length} named firm${named.length === 1 ? "" : "s"}`}{offMap ? ` · ${offMap} more off the map` : ""}</div>
       <table className="tbl">
-        <thead><tr><th>Firm</th><th className="num">Sales / yr</th><th className="num">Jobs</th><th>Where</th></tr></thead>
+        <thead><tr><th>Firm</th><th className="num">Sales a year</th><th className="num">Jobs</th><th>Where</th></tr></thead>
         <tbody>
           {shown.map((f) => {
             const p = places.get(f.fid);
@@ -184,7 +185,7 @@ function SupplyChain({ id }: { id: IndustryId }) {
               </tr>
             );
           })}
-          {!shown.length && <tr><td colSpan={4} className="dim" title="Off-map firms carry this industry">None</td></tr>}
+          {!shown.length && <tr><td colSpan={4} className="dim">No named firms: this industry works off the map.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -223,7 +224,7 @@ export function RentExposure({ holding }: { holding: Holding }) {
             <WhyButton id={f.ind ? industryWhy(game, f.ind) : whyLatest(game, "town", 3)} />
           </span>
         ))}
-        {ex.covered < ex.rentYr * 0.995 && <span className="dim"> · of the {((ex.covered / (ex.rentYr || 1)) * 100).toFixed(0)}% of rent with books</span>}
+        {ex.covered < ex.rentYr * 0.995 && <span className="dim"> · of the {((ex.covered / (ex.rentYr || 1)) * 100).toFixed(0)}% of rent from firms whose sales we know</span>}
       </div>
     </div>
   );
@@ -257,12 +258,12 @@ function TownTrades({ rows }: { rows: NonNullable<ReturnType<typeof economyByInd
     <div className="page-section" style={{ marginBottom: 12 }}>
       <div className="page-section-head">What this town does</div>
       <div className="hint" style={{ marginBottom: 6 }}>
-        The industries this town holds more of than the nation does, and the buildings their people fill. A town long on a growing
-        industry fills its space; one long on a shrinking industry empties it.
+        The industries this town has more of than the country does, and the buildings their people fill. When one grows, it fills
+        space. When one shrinks, that space empties.
       </div>
       <table className="tbl">
         <thead>
-          <tr><th>Industry</th><th className="num">vs. nation</th><th className="num">Jobs here</th><th className="num">US jobs trend</th><th>Fills</th></tr>
+          <tr><th>Industry</th><th className="num" title="Its share of the jobs here against its share across the country">Against the country</th><th className="num">Jobs here</th><th className="num">US jobs trend</th><th>Fills</th></tr>
         </thead>
         <tbody>
           {top.map((r) => {
@@ -272,7 +273,7 @@ function TownTrades({ rows }: { rows: NonNullable<ReturnType<typeof economyByInd
                 <td>{INDUSTRIES[r.id].label}</td>
                 <td className="num mono">{r.lq.toFixed(1)}×</td>
                 <td className="num mono">{k(r.jobs)}</td>
-                <td className={"num mono" + (tr < 0 ? " neg" : "")} title="Its long-run national employment trend, 1990-2019; it fades toward the economy's average over the years">{pctSigned(tr, 1)}/yr</td>
+                <td className={"num mono" + (tr < 0 ? " neg" : "")} title="How fast it added or lost jobs across the country from 1990 to 2019. It drifts toward the average over the years.">{pctSigned(tr, 1)} a year</td>
                 <td>{FILLS[INDUSTRIES[r.id].space] ?? INDUSTRIES[r.id].space}</td>
               </tr>
             );

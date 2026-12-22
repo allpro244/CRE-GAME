@@ -160,6 +160,7 @@ func _open_page(layer: Node, back := false) -> void:
 # The page died (page_watch.gd): the city stands, the engine holds the game, and a new page goes on with it. What the
 # dead one had asked the engine is still done, and its answers go nowhere (the new page counts its calls from 1 again).
 func _page_died(keep: bool) -> void:
+	if crash: crash.page_died("it is opened again" if keep else "it dies every time, so it stays closed")
 	var layer := web.get_parent()
 	web.queue_free()
 	web = null

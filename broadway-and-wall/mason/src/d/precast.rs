@@ -888,7 +888,7 @@ impl B<'_> {
         if self.sh == 2 { self.tower(tx0, ty0, tx1, ty1, zt, if ny >= nx { 1 } else { 0 }, 2.8, &js) } else { self.tower(tx0, ty0, tx1 + 1.05, ty1 + 0.6, zt, 1, 3.0, &js) }
         self.street(&low, &lo, &hi, m2, off);
         let trays = self.tops(&lo, &hi, m2, t2);
-        Info { area: self.area, trays, pave: 0.05, doors: std::mem::take(&mut self.doors), boards: std::mem::take(&mut self.boards) }
+        Info { area: self.area, trays, pave: 0.05, doors: std::mem::take(&mut self.doors), boards: std::mem::take(&mut self.boards), eaves: 0.0 }
     }
     /// The cells whose crown ends at floor f.
     fn crown(&self, f: i32) -> Set { self.rows.iter().filter(|r| r.attic && r.f1 == f).fold(NONE, |s, r| s.with(&r.c)) }

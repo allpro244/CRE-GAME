@@ -168,14 +168,18 @@ const marksApart = (marks: Mark[], min: number, max: number): Mark[] => marks.fi
 
 /**
  * Sliders and what they come to. Parent owns Sign / Decline / Decide later;
- * this owns the counter draft and Send counter / Best & final / Back.
+ * this owns the counter draft and Send counter / Best & final / Back. Until a
+ * dial moves the draft is their own letter, so the button is Sign, not a dead
+ * Send counter.
  */
 export function LoiCounterDraft({
-  loi, market, onSend, onBack, initial,
+  loi, market, sign, onSend, onBack, initial,
 }: {
   loi: LOI;
   /** The market's asking rent for this space: the rent dial reads against it, face against face. */
   market: number;
+  /** Signs the letter as it stands: the same words and the same act as the card's own Sign. */
+  sign: { label: string; title?: string; go: () => void };
   onSend: (c: Counter) => void;
   onBack: () => void;
   /** Open the dials somewhere other than the default — "Counter to my terms". */
@@ -223,8 +227,8 @@ export function LoiCounterDraft({
   const rentMax = +(Math.max(loi.rentPsf * 1.3, market * 1.2)).toFixed(2);
   const draft: Counter = { rentPsf: cRent, tiPsf: cTiC, freeM: cFreeC, bumpPct: cBump, termM: cTerm };
   const cost = signingWords(asked, yours.bill);
-  // why neither send button can be pressed
-  const off = !funds.ok ? cannotSign(funds) : same ? "Change a term first" : undefined;
+  // why no button but Back can be pressed
+  const off = !funds.ok ? cannotSign(funds) : undefined;
   const costParts = billLines(asked, yours.bill).map(([k, n]) => `${k.toLowerCase()} ${usd(n)}`).join(", ");
 
   return (
@@ -357,9 +361,12 @@ export function LoiCounterDraft({
       <div className="btn-row counter-actions">
         <div className={"counter-note" + (funds.ok ? "" : " neg")}>
           {!funds.ok ? cannotSign(funds)
-            : same ? "Change a term to send a counter, or go back and sign the letter as it is."
+            : same ? "This is their offer. Sign it, or move a slider to counter."
               : <>One counter only. They may accept, make a final offer or walk away.{funds.short > 0 ? ` If they accept, ${usd(funds.short)} is drawn on your line of credit.` : ""}</>}
         </div>
+        {same ? (
+          <button type="button" className="btn btn-buy" disabled={!!off} title={off ?? sign.title} onClick={sign.go}>{sign.label}</button>
+        ) : (<>
         <button
           type="button"
           className="btn btn-buy"
@@ -378,6 +385,7 @@ export function LoiCounterDraft({
         >
           Best &amp; final
         </button>
+        </>)}
         <button type="button" className="btn" data-esc onClick={onBack}>Back</button>
       </div>
     </div>

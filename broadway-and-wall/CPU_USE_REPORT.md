@@ -499,6 +499,18 @@ and posting of it. Eleven Great City months (1 to 4, 61 to 64, 120 to 122) are b
 
 The price is memory: one state waits in the engine from the end of the month ahead until it is used or replaced.
 
+**Buying quickly.** While the first thread answers a purchase it has no state to lend, so the page wrote the whole state
+out for months the purchase was about to throw away. The months ahead now wait for the answer (`actionsSettled`,
+`src/state/nativeActions.ts`). 25 purchases at the Great City, 0.2 to 0.7 s apart, real page and engine in the cloud, two
+runs of each, the same game to the byte at the end:
+
+| | Before | After |
+|---|---|---|
+| Whole states sent as text | 13 and 10 | 0 |
+| A purchase, mean | 1,381 and 1,215 ms | 605 and 567 ms |
+| A purchase, slowest | 2,539 and 2,383 ms | 782 and 786 ms |
+| The page's process at its highest | 1,038 and 990 MB | 608 and 670 MB |
+
 ## 18. Round 7 (2026-12-22): work done twice inside a month
 
 A profile of round 6 at year 5 still had half the month on one core, most of it the same answer worked out again.

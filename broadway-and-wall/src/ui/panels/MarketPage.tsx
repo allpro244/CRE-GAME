@@ -790,6 +790,9 @@ export function LandValueChart() {
 
   const perSf = (v: number) => `${v < 1 ? "under $1" : `$${v.toFixed(0)}`} per sf of lot`;
 
+  // both charts of land (here and City, Land) start at 100 on the first month
+  const from = h[0]?.landIdx || e.landIdx || 1;
+
   // A horizon longer than the history has no figure (playtest M11): it printed +0.0%.
   const yrs = (n: number): number | null => h.length > n ? h[h.length - 1].landIdx / h[h.length - 1 - n].landIdx - 1 : null;
   const yrsRow = (k: string, n: number) => { const v = yrs(n); return <Row k={k} v={v === null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`} bad={v !== null && v < 0} />; };
@@ -809,9 +812,9 @@ export function LandValueChart() {
       {h.length >= 4 && <LineChart
         height={150}
         series={[
-          { label: "Land index", color: "#b08d3f", pts: h.map((p) => p.landIdx) },
+          { label: "Land index", color: "#b08d3f", pts: h.map((p) => p.landIdx / from) },
           { label: "After inflation", color: "#6d8fa8",
-            pts: h.map((p) => p.landIdx / Math.max(0.01, (p.cpi ?? 1) / (h[h.length - 1].cpi ?? 1))) },
+            pts: h.map((p) => p.landIdx / from / Math.max(0.01, (p.cpi ?? 1) / (h[0].cpi || 1))) },
         ]}
         // the axis on the index's own scale, as the Land index row prints it (playtest M11)
         yFmt={(v) => (v * 100).toFixed(0)}
@@ -832,7 +835,7 @@ export function LandValueChart() {
         );
       })()}
       <div className="grid">
-        <Row k="Land index" v={(e.landIdx * 100).toFixed(0)} strong title="Land prices across the city, before inflation is taken out" />
+        <Row k="Land index" v={`${(e.landIdx / from * 100).toFixed(0)} · start = 100`} strong title="Land prices across the city, before inflation is taken out" />
         {yrsRow("Past year", 12)}
         {yrsRow("Past 5 years", 60)}
         {yrsRow("Past 20 years", 240)}

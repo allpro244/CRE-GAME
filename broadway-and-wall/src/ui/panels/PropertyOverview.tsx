@@ -587,17 +587,10 @@ function ValuationSection({ game, m }: { game: GameState; m: MemoRead }) {
         ["Appraised value", usd(m.value), { strong: true, title: `An appraiser could say ${band(bbl, m.value)}` }],
         ["Value / sf", `${psf0(m.value / Math.max(1, rec.bldgArea))} of floor area · ${psf0(m.value / Math.max(1, m.rentable))} of space to let`],
         ["Cap rate on value", pc1(cap), { title: "A year's NOI over the appraised value." }],
-<<<<<<< HEAD
         m.ask !== null && ["Asking price", `${usd(m.ask)} · ${pc1(m.noi / m.ask)} a year on today's NOI · ${Math.abs(m.ask / m.value - 1) < 0.005 ? "at its value" : `${Math.abs((m.ask / m.value - 1) * 100).toFixed(0)}% ${m.ask > m.value ? "over" : "under"} its value`}`, { strong: true }],
         m.listing && ["For sale since", monthLabel(m.listing.listedM)],
         ["Cost to build it new", `${usd(costNew)} · ${psf0(costNew / Math.max(1, rec.bldgArea))}/sf`, { title: "The land plus building this building new today." }],
         vcn !== null && ["Worth at market rents", `${usd(atMarket)} · ${vcn.toFixed(2)}× the cost of a new one`, {
-=======
-        m.ask !== null && ["Asking price", `${usd(m.ask)} · ${pc1(m.noi / m.ask)} going-in cap · ${Math.abs(m.ask / m.value - 1) < 0.005 ? "at its value" : `${Math.abs((m.ask / m.value - 1) * 100).toFixed(0)}% ${m.ask > m.value ? "over" : "under"} its value`}`, { strong: true }],
-        m.listing && ["For sale since", monthLabel(m.listing.listedM)],
-        ["Cost to build it new", `${usd(costNew)} · ${psf0(costNew / Math.max(1, rec.bldgArea))}/sf`, { title: "The land plus building this building new today." }],
-        vcn !== null && ["Value against cost new", `${vcn.toFixed(2)}×`, {
->>>>>>> origin/main
           bad: vcn > 1 + DEV_MARGIN,
           title: `Let at market rents it is worth ${usd(atMarket)}; land and a new building cost ${usd(costNew)}. Above ${(1 + DEV_MARGIN).toFixed(2)}× new ones are worth building, and competitors build them.`,
         }],

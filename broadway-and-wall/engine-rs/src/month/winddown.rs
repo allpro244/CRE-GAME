@@ -35,9 +35,10 @@ pub(super) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
         super::rivaldebt::charge_lender_loss(s, &lender, shortfall, Some(super::rivaldebt::Who {
             borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.into()), cls: LossClass::Construction, how: Some("forced sale".into()), why: None }));
     }
-    let job: GameStateCityJobsItem = serde_json::from_value(serde_json::json!({
+    let mut job: GameStateCityJobsItem = serde_json::from_value(serde_json::json!({
         "bbl": bbl, "use": d.r#use.as_str(), "sf": d.sf, "floors": if d.floors.0.is_nan() { JsNum(1.0) } else { d.floors },
         "startM": d.startM, "deliverM": d.deliverM, "cost": round(d.costTotal.0), "spent": sunk, "orphaned": true })).unwrap();
+    job.shell = d.shell.clone();
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     super::cityjobs::stall_supply_project(s, bbl);
     let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(gross), basis: h.costBasis,

@@ -252,9 +252,9 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       {!countering && loi.awaitM === undefined && (
         <div className="btn-row">
           <button className="btn btn-buy" disabled={!funds.ok}
-            title={pre ? "The lease starts when the building opens. You pay nothing today." : short && funds.ok ? `Borrows ${usd(funds.short)} on your line of credit` : undefined}
+            title={pre ? "The lease starts when the building opens. You pay nothing today." : short && funds.ok ? `Borrows ${usd(funds.draw)} on your line of credit` : undefined}
             onClick={() => respondLoi(loi.id, "accept", short)}>
-            {pre ? "Sign · nothing to pay today" : short && funds.ok ? `Borrow ${usd(funds.short)} and sign` : F.fund ? "Sign · the fund pays" : `Sign · ${usd(F.cost)}`}
+            {pre ? "Sign · nothing to pay today" : short && funds.ok ? `Borrow ${usd(funds.draw)} and sign` : F.fund ? "Sign · the fund pays" : `Sign · ${usd(F.cost)}`}
           </button>
           {!loi.countered && !final && (
             <button className="btn" onClick={() => setCountering(true)}>Counter…</button>

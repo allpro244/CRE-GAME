@@ -813,11 +813,11 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
               <button
                 className={farUnder ? "btn" : "btn btn-buy"}
                 disabled={!funds.ok}
-                title={short > 0 && funds.ok ? `Borrows ${usd(short)} on your line of credit` : undefined}
+                title={short > 0 && funds.ok ? `Borrows ${usd(funds.draw)} on your line of credit` : undefined}
                 onClick={() => act("accept")}
               >
                 {loi.kind === "prelease" ? "Sign · nothing to pay today"
-                  : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${farUnder ? "Sign anyway" : "Sign"} · ${bill.fund ? "the fund pays" : usd(cost)}`}
+                  : short > 0 && funds.ok ? `Borrow ${usd(funds.draw)} and sign` : `${farUnder ? "Sign anyway" : "Sign"} · ${bill.fund ? "the fund pays" : usd(cost)}`}
               </button>
               {!isFinal && !loi.countered && (
                 <button className="btn" title="Change the rent, fit-out, free months, length or yearly rise" onClick={() => setModalCounter(true)}>

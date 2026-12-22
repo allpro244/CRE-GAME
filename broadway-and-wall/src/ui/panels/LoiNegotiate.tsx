@@ -80,7 +80,8 @@ const BILL_HELP: Record<string, string> = {
   "Paid by others": "Paid by the lender's lease-up reserve or by your partner in the building.",
 };
 
-interface SigningFunds { short: number; line: number; ok: boolean; belowZero: boolean; counterHelps: boolean }
+/** `short` is what your cash lacks; `draw` is what the line of credit lends for it, in whole thousands. */
+interface SigningFunds { short: number; draw: number; line: number; ok: boolean; belowZero: boolean; counterHelps: boolean }
 /**
  * CAN YOU SIGN THIS LETTER TODAY, by the engine's own test (month/respond.rs
  * `sign`): the fit-out and the wall less the deposit, from cash and then from
@@ -88,14 +89,14 @@ interface SigningFunds { short: number; line: number; ok: boolean; belowZero: bo
  */
 export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): SigningFunds {
   const h = game.holdings[loi.bbl];
-  if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
+  if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, draw: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
   const need = Math.max(0, loiSigningCash(loi) - Math.max(0, h?.loan?.leaseUpRoom ?? 0));
   const short = Math.max(0, need - game.cash);
   // the line is drawn in whole thousands, as the engine draws it (month/respond.rs)
   const draw = Math.ceil(short / 1000) * 1000;
   const line = short > 0 ? locAvailable(game, parcels) : 0;
   const canCounter = !loi.countered && loi.stage !== "countered";
-  return { short, line, ok: draw <= line, belowZero: game.cash < 0,
+  return { short, draw, line, ok: draw <= line, belowZero: game.cash < 0,
     counterHelps: canCounter && loi.tiPsf > 0 && draw - loi.tiPsf * loi.sf <= line };
 }
 /** The legal bill for granting a tenant's request (month/autolease.rs answer_ask): 1% of a year of the rent it touches, $8,000 at least. */
@@ -364,7 +365,7 @@ export function LoiCounterDraft({
         <div className={"counter-note" + (funds.ok ? "" : " neg")}>
           {!funds.ok ? cannotSign(funds)
             : same ? "Change a term to send a counter, or go back and sign the letter as it is."
-              : <>One counter only. They may accept, make a final offer or walk away.{funds.short > 0 ? ` If they accept, ${usd(funds.short)} is drawn on your line of credit.` : ""}</>}
+              : <>One counter only. They may accept, make a final offer or walk away.{funds.short > 0 ? ` If they accept, ${usd(funds.draw)} is drawn on your line of credit.` : ""}</>}
         </div>
         <button
           type="button"

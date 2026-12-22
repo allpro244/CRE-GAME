@@ -45,7 +45,8 @@ Graphics may scale freely: they are pictures, not the game.
 | A Year or Skip click starts from the months the engine played while the player read (up to its stop, 12 at most) | done (report section 20) |
 | No month ahead is played twice: each waits in the engine until it is on screen, and a third thread writes the texts | done (report section 21) |
 | Round 8, first part: what every height tried on a lot reads alike is worked out once a lot | done, a land price takes about half the time (report section 22) |
-| Round 8: what still runs on one core, spread thin: no step over 5% of the month | next |
+| Round 8, second part: the firms' turn, the household register, the tape's review, the street's month and the city's growth read on all cores and write in order | done, the part one core plays alone about half as long (report section 23) |
+| What one core still plays alone is a quarter of the month, the largest step 5% of it | next: every firm's loans walked for one firm's, building records copied to be read, the compiler's settings |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | needs the owner's approval: changes behaviour |

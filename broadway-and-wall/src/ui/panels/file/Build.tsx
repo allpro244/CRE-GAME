@@ -63,7 +63,7 @@ import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } fro
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
-import { deskScheme, coverFor, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
+import { deskScheme, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
 import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
@@ -1260,7 +1260,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
       ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying || taken} title={d.why ?? undefined} onClick={() => { take(); breakGround(d, bbl); }}>
-        {d.why ? (/^Short /.test(d.why) ? `Short ${usd(d.short)}` : d.why) : taken ? "Breaking ground…" : `Break ground · ${usd(d.need.dayOne)} today`}
+        {d.why ? offLabel(d, usd) : taken ? "Breaking ground…" : `Break ground · ${usd(d.need.dayOne)} today`}
       </button>
       {p && <CashLater p={p} margin={d.need.margin} what="builds" />}
     </div>

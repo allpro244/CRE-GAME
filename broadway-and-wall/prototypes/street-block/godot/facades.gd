@@ -231,7 +231,9 @@ const FIT := {
 # the designs' library. A shop on an odd lot keeps its own front: no other wall has one that low.
 const RETIRED := {
 	"strip": "strip", "streamline": "bayard", "motel": "sutton", "flex": "ind1", "distribution": "ind1", "ind2": "ind1",
-	"ind3": "ind1", "ind4": "ind1", "garden": "sutton", "podium": "kent", "waffle": "civic", "breuer": "civic"
+	"ind3": "ind1", "ind4": "ind1", "garden": "sutton", "podium": "kent", "waffle": "civic", "breuer": "civic",
+	"artdeco": "beaux", "gothic": "oriel", "madison": "fluted", "avenue": "fluted", "exchange": "fluted", "postmodern": "civic",
+	"parkstone": "sutton", "petal": "sutton", "recessed": "kent", "terraces": "kent", "screen": "veil", "clinic": "veil", "vault": "kent"
 }
 
 # Default for generated buildings and retired facade keys.

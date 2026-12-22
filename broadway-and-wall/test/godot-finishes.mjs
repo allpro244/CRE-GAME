@@ -42,4 +42,15 @@ game.specOf = { A: 0.6 };
 assert.equal(read().facade, 0.6);
 game.built = { A: { bldgArea: 0 } };
 assert.deepEqual(finishItems(game, rec), []);
-console.log("PASS pending reads, live grades, program scope, completed work, preview and demolition");
+// a conversion works inside a building that stands: it wears a scaffold until it is done, on a firm's cleared lot too
+game.cityJobs = [{ bbl: "A", shell: null }];
+assert.equal(read().scaffold, true);
+game.cityJobs = [{ bbl: "A" }];
+assert.deepEqual(finishItems(game, rec), []);
+delete game.cityJobs;
+delete game.built;
+game.developments = { A: { bbl: "A", shell: null } };
+assert.equal(read().scaffold, true);
+delete game.developments.A.shell;
+assert.deepEqual(finishItems(game, rec), []);
+console.log("PASS pending reads, live grades, program scope, completed work, preview, demolition and conversions");

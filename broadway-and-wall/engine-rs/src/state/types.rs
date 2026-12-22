@@ -5176,6 +5176,7 @@ pub struct Development {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mode: Option<DevelopmentMode>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub reuseFrom: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub reuseOldSf: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_nullable")] pub shell: Option<Shell>,
     pub events: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub setbackLog: Option<Vec<DevSetback>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub said: Option<JobSaid>,
@@ -5317,6 +5318,10 @@ pub struct JobSaidYours {
     pub profit: JsNum,
 }
 
+/// The building a conversion works in, as it was built; null for one of the town's own, which has no entry. (`Box` is a
+/// type of the game's in this file.)
+pub type Shell = Nullable<std::boxed::Box<BuiltOverride>>;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuiltOverride {
@@ -5334,6 +5339,7 @@ pub struct BuiltOverride {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub anchors: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub house: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub net: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_nullable")] pub shell: Option<Shell>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5710,6 +5716,7 @@ pub struct GameStateCityJobsItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub signed: Option<Vec<PreLet>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub preletAcc: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub net: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_nullable")] pub shell: Option<Shell>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

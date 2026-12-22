@@ -26,10 +26,21 @@ pub fn pool_held(s: &mut GameState) {
     let p = super::investors::investor_pool(s);
     p.held = Some(JsNum(p.held.map_or(0.0, |v| v.0) + 1.0));
 }
+/// A lot as firmplans::lot_of reads it off the land market, before its upkeep (None: the land kernel will not take it).
+type LandRead = Option<(crate::land::market::Rec, Option<crate::land::ResidualScheme>, Vec<crate::land::Scheme>)>;
+/// Each lot's read, shared out: a function of the lot's record, the econ and the market alone.
+fn land_reads(s: &GameState, recs: &[&ParcelRecord], mk: &crate::land::market::Market) -> Vec<LandRead> {
+    if recs.is_empty() { return Vec::new(); }
+    let cx = crate::land::Ctx::new(mk);
+    super::lanes::each(recs.len(), 1, |i| super::land::rec_of(recs[i], &s.econ).map(|kr| {
+        let (sc, picks) = crate::land::residual_full(&kr, &cx);
+        (kr, sc, picks)
+    }))
+}
 /// rivals.ts siteKey: the land market's scheme for a lot, as a key (a change is a review event).
-fn site_key(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> String {
-    match super::land::residual_scheme(rec, &s.econ, mk) {
-        Ok(Some(sc)) if sc.psf > 0.0 => format!("{}|{}|{}", super::land::class_of(sc.use_), crate::fmt::number_to_string(sc.floors),
+fn site_key(read: &LandRead) -> String {
+    match read {
+        Some((_, Some(sc), _)) if sc.psf > 0.0 => format!("{}|{}|{}", super::land::class_of(sc.use_), crate::fmt::number_to_string(sc.floors),
             sc.product.map_or("", |i| crate::land::products::PRODUCTS[i].key)),
         _ => "-".into(),
     }
@@ -53,19 +64,19 @@ fn list_site(s: &mut GameState, ri: usize, bbl: &str, ask: f64, reserve: f64, n:
 /// rivals.ts reviewOwnSites.
 pub fn review_own_sites(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize) {
     if s.rivals[ri].bbls.is_empty() { return; }
-    let mk = super::land::market_of(&s.econ);
+    let mk = super::land::market_kept(&s.econ);
     review_own_sites_on(s, p, ri, mk)
 }
 /// review_own_sites on the land market of the state's econ, already made (None: refused, and nothing is reviewed).
-pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: Option<crate::land::market::Market>) {
+pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: Option<std::sync::Arc<crate::land::market::Market>>) {
     if s.rivals[ri].bbls.is_empty() { return; }
     let Some(mk) = mk else { return };
     let month = s.month.0;
     let m = super::mind::mind_of(s, &s.rivals[ri]);
     let clears = m.r#box.plans.contains(&PlanKind::Redevelop) || m.r#box.plans.contains(&PlanKind::Convert);
     let repos = m.r#box.plans.contains(&PlanKind::Reposition);
-    struct Item { bbl: String, rec: ParcelRecord, land: bool, last: f64, ev: bool, key: Option<String>, fresh: Option<f64> }
-    let mut queue: Vec<Item> = Vec::new();
+    struct Item { bbl: String, rec: ParcelRecord, land: bool, last: f64, ev: bool, key: Option<String>, fresh: Option<f64>, read: Option<LandRead> }
+    let mut open: Vec<(&String, ParcelRecord, bool)> = Vec::new();
     let mut snap = super::lots::TownSnap::new(s, p);
     let own: Vec<String> = s.rivals[ri].bbls.to_vec();
     for (bbl, taken) in own.iter().zip(super::rivalsmonth::taken(s, &own)) {
@@ -77,13 +88,21 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         let land = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
         let landmarked = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
         if !land && (s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || !(repos || (clears && !landmarked))) { continue; }
+        open.push((bbl, rec, land));
+    }
+    // each lot's scheme on the land market, which its key is read off and its review below plans on
+    let mut reads = land_reads(s, &open.iter().filter(|x| x.2).map(|x| &x.1).collect::<Vec<_>>(), &mk).into_iter();
+    let mut queue: Vec<Item> = Vec::new();
+    for (bbl, rec, land) in open {
+        let r = &s.rivals[ri];
         let last = super::rivalsmonth::review_since(s, r, bbl);
-        let key = if land { Some(site_key(s, &rec, &mk)) } else { None };
+        let read = if land { reads.next() } else { None };
+        let key = read.as_ref().map(site_key);
         let since = r.heldSince.as_ref().and_then(|h| h.get(bbl)).map(|v| v.0);
         let fresh = !land && r.lastReviewM.as_ref().and_then(|x| x.get(bbl)).is_none() && since.is_some_and(|v| month - v < SITE_REVIEW_M);
         let ev = fresh || (land && r.siteScheme.as_ref().and_then(|x| x.get(bbl)).is_some_and(|k| Some(k) != key.as_ref()));
         if !ev && month - last < SITE_REVIEW_M { continue; }
-        queue.push(Item { bbl: bbl.clone(), rec, land, last, ev, key, fresh: if fresh { since } else { None } });
+        queue.push(Item { bbl: bbl.clone(), rec, land, last, ev, key, fresh: if fresh { since } else { None }, read });
     }
     if queue.is_empty() { return; }
     let n_own = s.rivals[ri].bbls.len() as f64;
@@ -101,8 +120,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
     // the reviewed deeds listed on the way (none was on the tape when its review began)
     let mut listed: Vec<String> = Vec::new();
     for it in queue {
-        let bbl = it.bbl.clone();
-        let rec = it.rec.clone();
+        let (bbl, rec) = (it.bbl, it.rec);
         was.push((bbl.clone(), s.rivals[ri].lastReviewM.as_ref().and_then(|x| x.get(&bbl)).map(|v| v.0)));
         s.rivals[ri].lastReviewM.get_or_insert_with(JsMap::new).set(&bbl, JsNum(it.fresh.unwrap_or(month)));
         if let Some(k) = &it.key { s.rivals[ri].siteScheme.get_or_insert_with(JsMap::new).set(&bbl, k.clone()); }
@@ -115,7 +133,9 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             let p_ref = super::planning::street_appraisal(s, &lp, &rec, &bbl, grade);
             super::dealview::deal_view(s, &lp, &rec, &bbl, p_ref, grade, Some(super::mark::deed_cond_idx(s, r, &rec)), false, false, false, false)
         };
-        let lot = super::firmplans::lot_of(s, &rec, &mk);
+        // (nothing before the first ground is broken writes what the land market or a lot's read takes of the econ)
+        let lot = match it.read { Some(x) => x.map(|(kr, sc, picks)| super::firmplans::finish_lot(s, &rec, &mk, kr, sc, picks)), None => super::firmplans::lot_of(s, &rec, &mk) };
+        debug_assert_eq!(format!("{:?}", lot.as_ref().map(|l| (&l.kr, &l.sc, &l.picks))), format!("{:?}", super::firmplans::lot_of(s, &rec, &mk).as_ref().map(|l| (&l.kr, &l.sc, &l.picks))));
         let pv = super::firmplans::plan_values(s, r, &rec, view.as_ref(), &own_o, false, lot.as_ref());
         let lp = super::value::LandPx::new(&s.econ, Some(&mk));
         let net = |s: &GameState, px: f64| px - super::firmplans::street_sale_cost(px, s) - super::seller::gains_tax_on(s, &lp, r, &bbl, Some(&rec), px);
@@ -146,11 +166,10 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
                 continue;
             }
             if !(b > 0.0) || b < max(w, sv) { continue; }
-            let Ok(Some(hbu)) = super::land::residual_scheme(&rec, &s.econ, &mk) else { continue };
+            let Some((kr, hbu)) = lot.as_ref().and_then(|l| Some((&l.kr, l.sc.as_ref()?))) else { continue };
             if !(hbu.psf > 0.0) { continue; }
             let use_ = super::land::class_of(hbu.use_);
             let mut floors = hbu.floors;
-            let kr = super::land::rec_of(&rec, &s.econ).unwrap();
             let infill = crate::land::value::physical_max_floors(rec.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
             if floors > infill { floors = infill; }
             let cap = match use_ { "retail" => Some(crate::land::value::RETAIL_FLOORS_MAX), "industrial" => Some(crate::land::value::INDUSTRIAL_FLOORS_MAX), _ => None };

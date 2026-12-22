@@ -261,6 +261,8 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if page_phase == "playing":
 				status.text = ""
 				if raising: _let_go()   # (the page waited a minute on a town that had stopped)
+				settle_of = 0
+				get_viewport().disable_3d = false
 				_open_on_town()
 			if not raising: _rest_view(page_phase != "playing" and world == null)
 		"clear":
@@ -824,15 +826,29 @@ var rising: Node3D = null         # the world going up
 var held: Array = []              # [message, parsed]
 var page_phase := ""
 var told_ms := 0
+var settle_of := 0                # the blocks that were due again once the town stood
 var opening_shot := Vector3.INF   # where the camera flies once the player sees the town
 
 func _hold(msg: String, m: Dictionary) -> void:
 	if m.t == "city": held = held.filter(func(x): return x[1].t != "city")   # (only the last is wanted)
-	if m.t == "vacancy":
-		# the shopfronts not up yet are built with it (world.before_cells reads it too); the few that are, are due again
-		vacancy_items = m.get("items", [])
-		if is_instance_valid(rising) and rising.at in ["buildings", "last"]: rising.set_shop_vacancy(vacancy_items)
+	# what stands on the lots, its colours and its empty shops: known before the blocks go up, they go up as they are
+	# (_as_they_are), not as they were cut and then again
+	match m.t:
+		"dyn": dyn_items = m.get("items", [])
+		"finishes": finish_items = m.get("items", [])
+		"vacancy":
+			vacancy_items = m.get("items", [])
+			if is_instance_valid(rising) and rising.at in ["buildings", "last"]: rising.set_shop_vacancy(vacancy_items)
 	held.append([msg, m])
+
+
+func _as_they_are(w) -> void:
+	if not dyn_items.is_empty():
+		w.set_dyn(dyn_items)
+	if not finish_items.is_empty():
+		w.set_finishes(finish_items)
+	if not vacancy_items.is_empty():
+		w.set_shop_vacancy(vacancy_items)
 
 
 func _raise_city(payload: Dictionary) -> void:
@@ -857,9 +873,13 @@ func _let_go() -> void:
 func _say_when_up() -> void:
 	if world:
 		get_viewport().disable_3d = page_phase != "playing"
+		settle_of = world.cells_due.size()
 		await world.settle(SLICE_MS)
+		settle_of = 0
 		get_viewport().disable_3d = false
-		for i in 2: await RenderingServer.frame_post_draw
+		for i in 2:   # (a run without a window draws nothing)
+			if DisplayServer.window_can_draw(): await RenderingServer.frame_post_draw
+			else: await get_tree().process_frame
 	_send({"t": "city-up"})
 
 
@@ -869,6 +889,7 @@ func _say_how_far() -> void:
 	told_ms = now
 	var m := {"t": "city-rising"}
 	if raising and is_instance_valid(rising): m["town"] = [rising.at, rising.raised[0], rising.raised[1]]
+	elif world and settle_of > 0: m["town"] = ["changes", settle_of - world.cells_due.size(), settle_of]
 	var deal: int = eng.dealt()
 	if deal >= 0: m["deal"] = deal
 	if m.size() > 1: _send(m)
@@ -905,16 +926,11 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	rising.slice_ms = slice
 	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands
 	add_child(rising)
-	rising.before_cells = func(): rising.set_shop_vacancy(vacancy_items)
+	rising.before_cells = func(): _as_they_are(rising)
 	await rising.build(payload)
 	world = rising
 	prop_mm = world.props
-	if not dyn_items.is_empty():
-		world.set_dyn(dyn_items)
-	if not finish_items.is_empty():
-		world.set_finishes(finish_items)
-	if not vacancy_items.is_empty():
-		world.set_shop_vacancy(vacancy_items)
+	_as_they_are(world)   # (what came since; nothing is built again that has not changed)
 	await _attach_life(payload)
 	transit.set_network(C.get("transit", {}), life.traffic)
 	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
@@ -1029,6 +1045,7 @@ func _clear_city() -> void:
 	if world:
 		world.queue_free()
 		world = null
+	prop_mm = []
 	life = null
 	for l in district_labels + near_labels + badges + place_labels + civic_labels:
 		l.queue_free()

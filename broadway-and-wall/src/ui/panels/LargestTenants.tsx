@@ -52,10 +52,10 @@ export function LargestTenants({ use, label, n: n0 = 15 }: { use: BuiltClass; la
   const n = all ? rows.length : n0;
   return (
     <div>
-      <div className="page-section" title={`Every ${label.toLowerCase()} lease in town, yours and the street's, summed by the firm that signed it.`}>Largest {label.toLowerCase()} tenants</div>
+      <div className="page-section" title={`Every ${label.toLowerCase()} lease in town, yours and everyone else's, added up by the firm that signed it.`}>Largest {label.toLowerCase()} tenants</div>
       <table className="tbl">
         <thead>
-          <tr><th>Tenant</th><th>Industry</th><th className="num">Leased</th><th className="num">Share</th><th className="num">Bldgs</th><th className="num">Rent $/sf</th><th className="num">Credit</th><th>Yours</th></tr>
+          <tr><th>Tenant</th><th>Industry</th><th className="num">Leased</th><th className="num">Share</th><th className="num">Buildings</th><th className="num">Rent $/sf</th><th className="num" title="How likely the firm is to keep paying: A is the safest.">Credit</th><th>Yours</th></tr>
         </thead>
         <tbody>
           {rows.slice(0, n).map((r) => {

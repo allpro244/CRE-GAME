@@ -500,8 +500,10 @@ func _switch_off(names: Array) -> void:
 				s._shadow_step()
 			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
 			"reflection":   # the city captured again for the glass as the camera moves (atmosphere.gd _refresh_probe)
-				lighting_was.probe_ms = s.atmo._probe_refresh_ms
-				s.atmo._probe_refresh_ms = 1 << 60
+				if "hold_reflection" in s.atmo: s.atmo.hold_reflection = true
+				else:
+					lighting_was.probe_ms = s.atmo._probe_refresh_ms
+					s.atmo._probe_refresh_ms = 1 << 60
 			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
 			"scale100", "scale150", "fsr2native", "taa":
 				var v: Viewport = s.get_viewport()
@@ -574,6 +576,7 @@ func _switch_on() -> void:
 		s.world.thin_cut = true
 		s._shadow_step()
 	if not _absent("leaves"): _every_leaf(false)
+	if s.atmo and "hold_reflection" in s.atmo: s.atmo.hold_reflection = false
 	if lighting_was.has("probe_ms"): s.atmo._probe_refresh_ms = lighting_was.probe_ms
 	lighting_was.clear()
 	RenderingServer.gi_set_use_half_resolution(false)

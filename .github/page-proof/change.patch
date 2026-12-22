@@ -450,7 +450,7 @@ index 0000000..89d70dd
 +  return save && back() ? { text: `The game goes on from its save of ${monthLabel(save.month)}. Anything you did after that is not in it.`, lost: true } : null;
 +}
 diff --git a/broadway-and-wall/src/state/store.ts b/broadway-and-wall/src/state/store.ts
-index af04bfc..fd118cf 100644
+index e1ea5dd..3e3988c 100644
 --- a/broadway-and-wall/src/state/store.ts
 +++ b/broadway-and-wall/src/state/store.ts
 @@ -129,6 +129,8 @@ export interface Resume {
@@ -462,7 +462,7 @@ index af04bfc..fd118cf 100644
  }
  
  interface AppState {
-@@ -3211,8 +3213,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
+@@ -3206,8 +3208,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
      set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null });
      await painted();
      try {
@@ -473,7 +473,7 @@ index af04bfc..fd118cf 100644
        if (!prepared?.ok) {
          set({ phase: "menu", building: null });
          toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That save is from an older version of the game and cannot be opened.", "err");
-@@ -3256,6 +3258,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
+@@ -3251,6 +3253,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
          city: built,
        });
        set({ game: saved, phase: "playing", building: null, yearReviewY: null });
@@ -481,7 +481,7 @@ index af04bfc..fd118cf 100644
      } catch (e) {
        set({ phase: "menu", building: null });
        get().setLoadError(`The town could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);
-@@ -3300,10 +3303,12 @@ export async function fetchGzJson(url: string) {
+@@ -3295,10 +3298,12 @@ export async function fetchGzJson(url: string) {
   */
  async function resumeFromSlot(slot: string): Promise<Resume | null> {
    const raw = await loadGame(slot);

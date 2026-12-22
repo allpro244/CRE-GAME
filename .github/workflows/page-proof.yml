@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  MAIN: 9feaf161a2f36cbf271ab508f4bc1fccb4e63dc7
+  MAIN: 3e42ea182086d489500ef731b8fc8adaac71a0bb
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -44,7 +44,7 @@ jobs:
       fail-fast: false
       matrix:
         side: [after]
-        how: [kill, oom, browser, busy, loop]
+        how: [save, oom]
     steps:
       - uses: actions/download-artifact@v4
         with: { name: "p-${{ matrix.side }}", path: p }
@@ -55,7 +55,7 @@ jobs:
           $ErrorActionPreference = "Continue"; $ProgressPreference = "SilentlyContinue"; $p = "$PWD\p"
           Invoke-WebRequest https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip -OutFile g.zip; Expand-Archive g.zip g
           Invoke-WebRequest https://github.com/doceazedo/godot_wry/releases/download/v1.0.2/godot_wry.zip -OutFile w.zip; Expand-Archive w.zip w
-          gh release download windows-latest -R ${{ github.repository }} -p "*windows.zip" -O r.zip; Expand-Archive r.zip r
+          foreach ($n in 1..8) { gh release download windows-latest -R ${{ github.repository }} -p "*windows.zip" -O r.zip --clobber; if (Test-Path r.zip) { break }; Start-Sleep 15 }; Expand-Archive r.zip r
           "the released engine is of"; Get-ChildItem r -Recurse -Filter build.txt | Get-Content
           New-Item -ItemType Directory $p\addons\engine_gd\bin | Out-Null; Copy-Item w\godot_wry\addons\godot_wry $p\addons -Recurse
           Copy-Item (Get-ChildItem r -Recurse -Filter engine_gd.dll)[0].FullName $p\addons\engine_gd\bin\engine_gd.dll

@@ -122,7 +122,11 @@ func story() -> void:
 		await wait(12)
 		line("DIES EVERY TIME: page left closed %s, the player reads: %s" % [web == null, status.text.replace("\n", " / ")])
 		get_tree().quit(); return
-	kill(how)
+	if how == "save":
+		# the engine's state is not to be trusted (half of a decision was out): the newest save is what is left
+		var m: Dictionary = JSON.parse_string(get("game_mark")); m.whole = false; m.good = false
+		set("game_mark", JSON.stringify(m)); line("THE MARK NOW " + str(get("game_mark")))
+	kill("kill" if how == "save" else how)
 	var t := Time.get_ticks_msec()
 	var up := await phase_is("playing", 150)
 	line("BACK %s, %.1f s after the kill" % [up, (Time.get_ticks_msec() - t) / 1000.0])

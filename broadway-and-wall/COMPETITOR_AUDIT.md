@@ -229,7 +229,7 @@ By phase it is flat: 30% at a peak, 39% in expansion, 34% in recession. A low ca
    - A raise when dry powder falls under `SUCCESSOR_DRY_SHARE = 0.25` of equity (rivals.ts:4361).
    - Entry is a hazard with shape constants (`SPREAD_FULL`, `DISTRESS_PITCH`, `RAISE_M`, `FOUNDER_WINDOW_M`; rivals.ts:3828–4440). It reads `RATE_SPREAD` 1.9 rather than the coupons the desks quote.
 5. **Distributions are set by kind of money** (rivals.ts:7207–7215).
-   - Core, pension and syndicator money pays out `min(surplus, 3 × incomeMo)`; closed-end funds pay out everything after the investment period.
+   - Core, pension and syndicator money pays out `min(surplus, 3 × incomeMo)`; closed-end funds pay out everything after the investment period. (**Changed:** `payout.rs` now pays syndicators and private owners a quarter of what the year's income leaves after its bills. Private owners used to be paid nothing.)
    - The REIT's 90% is the statute, which is fine.
 6. **Mergers and succession are scripted** (corporate.ts).
    - Mergers happen only between the 20th and 75th size percentile, in September, one a year (:321).

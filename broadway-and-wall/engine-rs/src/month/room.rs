@@ -295,7 +295,7 @@ fn package_equity(s: &GameState, recs: Recs, r: &Rival, bbls: &[&str], price: f6
 }
 
 /// rivals.ts contractedEquity: the cheques the firm's offers, bids and contracts on your deeds hold, and an
-/// indication on your book, other than on `except`.
+/// indication on your book, and what it still owes on the lots it has signed to build on, other than on `except`.
 pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
     let mut held = 0.0;
     for (_, h) in s.holdings.0.iter() {
@@ -309,7 +309,13 @@ pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&s
             if !live.is_empty() { held += package_equity(s, recs, r, &live, pb.price.0); }
         }
     }
-    held
+    held + signed_land(s, r, except)
+}
+/// What a firm still owes on its signed land contracts: each price less the deposit, due in cash the month the scheme on
+/// the lot is to start (breakplans.rs).
+fn signed_land(s: &GameState, r: &Rival, except: Option<&str>) -> f64 {
+    s.cityPlans.iter().flatten().filter(|x| x.firmId.as_deref() == Some(r.id.as_str()) && Some(x.bbl.as_str()) != except)
+        .filter_map(|x| x.contract.as_ref()).fold(0.0, |a, c| a + max(0.0, c.price.0 - c.deposit.0))
 }
 
 /// rivals.ts noteReserve: the firm's reserve for the rest of the month, on the state (GameState.monthReserve).
@@ -522,7 +528,8 @@ fn dev_team_of(s: &GameState, r: &Rival, with: Option<&super::maturities::Town>)
     // is none, `sizing`; its deployable does not read the team): with no parcel table (teamFor), no balloon gaps in
     // the bills, no line room and no contracted cheques
     let dep = match with {
-        Some(town) => town.read(s, |lp, recs, _| deployable(s, lp, recs, r)),
+        // (a signed lot is a project in hand: the money it holds pays for places in the team too)
+        Some(town) => town.read(s, |lp, recs, _| deployable(s, lp, recs, r)) + signed_land(s, r, None),
         None => {
             let lp = super::value::LandPx::new(&s.econ, None);
             let none = |_: &str| -> Option<ParcelRecord> { None };

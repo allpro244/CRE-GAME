@@ -391,8 +391,8 @@ Why this order:
   - reit_*: ≥ 90% of taxable income, quarterly [S IRC §857(a)];
   - core_open_end / pension_sma: the quarter's income net of the reserve [S~ ODCE practice];
   - closed-end: none in the period (recycle, as today); all surplus after it [S~ LPA];
-  - syndicator: quarterly to its LPs;
-  - family, private, owner-user, developer, merchant, cross-border: retain.
+  - syndicator, family, private, owner-user, developer, cross-border: quarterly, a quarter of max(0, noi12 − uses12), out of the surplus less the income tax the year has run up since January (`payout.rs`). Cash already piled up and sale or refinancing proceeds stay in the firm;
+  - merchant: retain, for its next job.
   - The existing gates (building, swept, stressMs) stay.
 - **6.21 Raise.**
   - OWN_POOLS keyed by `mind.capital`: pension_sma, core_open_end and reit_* draw from pension and endowment pools; family_office from family pools.
@@ -581,7 +581,7 @@ Ledger stays at 4.
   - measures: condIdx distribution of firm stock against the player's on Fund. Capex/GAV against CAP_PLAN_RATE x wear. Grade notches in bids. conserve mark drift. money-audit capex leg. Five towns. Audit unchanged.
 - **6.19 Reposition per deed**: Add r.cond[bbl] = {grade, m}, read by assetGrade (2170) before the firm-wide notch (saves default to the notch). When P* is reposition and fundable, spend programCost (dev.ts:3490, PROGRAMS 3460) as mleg capex to contractors, with downtime from the plan's inputs.
   - measures: Repositions a year by capital. Condition mix. Rent and value lift against plan. conserve, money-audit. Five towns. Audit unchanged.
-- **6.20 Reserve and distributions by mandate**: reserve = max(0, uses12 - noi12) [D] replaces 6109-6116 and contrarianHold, bidRound's max($500K, 5% cash) line-draw reserve, and the starts reserve. Surplus first pays down to ltvTarget, then distributes by mandate: REIT >= 90% of taxable income quarterly [S IRC 857(a)]; core/pension quarterly income net of the reserve; closed-end nothing in the period and all after; syndicator quarterly; family, private, owner-user, developer, merchant and cross-border retain. Replaces the 10% monthly rule (6181-6189).
+- **6.20 Reserve and distributions by mandate**: reserve = max(0, uses12 - noi12) [D] replaces 6109-6116 and contrarianHold, bidRound's max($500K, 5% cash) line-draw reserve, and the starts reserve. Surplus first pays down to ltvTarget, then distributes by mandate: REIT >= 90% of taxable income quarterly [S IRC 857(a)]; core/pension quarterly income net of the reserve; closed-end nothing in the period and all after; syndicator, family, private, owner-user, developer and cross-border a quarter of what the year's income leaves after its bills; merchant retains. Replaces the 10% monthly rule (6181-6189).
   - measures: Distributions/NOI by capital. Bid depth and zero-bid share (REIT cash leaves). G&A failures and empty-office wind-ups. money-audit, conserve, five towns. Audit unchanged.
 - **6.21 Raise and the uncalled share**: OWN_POOLS (3950) keyed by mind.capital. A closed-end sponsor raises when dry <= SUCCESSOR_DRY_SHARE or month >= investEndM - RAISE_M. Size = prior x performance weight, with no team cap and no pipeline gate. Uncalled = SUCCESSOR_RESERVE: keeper at 4132; hashes at 4225 and 4317 deleted. Update test/own-pools.mjs.
   - measures: Raises a decade by capital. Successor timing against investEndM. Size step-up. Dry powder. Firm count and mortality over 50 years. money-audit, five towns. mechanism-audit 24 / 218 / 246 / 4.

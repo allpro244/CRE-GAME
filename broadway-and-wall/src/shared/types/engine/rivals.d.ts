@@ -2079,7 +2079,8 @@ export declare function packageFinance(s: GameState, parcels: ParcelTable, r: Ri
  * the tape in the meantime and then find it cannot close (bid-counter caught
  * exactly that — a signed buyer bought three offices in the month before its
  * closing and walked). The equity and closing costs on every live contract it
- * holds, other than the deed being asked about.
+ * holds, and the price less the deposit on every lot it has signed to build on
+ * (GameState.cityPlans), other than the deed being asked about.
  */
 export declare function contractedEquity(s: GameState, parcels: ParcelTable, r: Rival, exceptBbl?: string): number;
 /**

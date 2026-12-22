@@ -63,6 +63,18 @@ pub fn open_record(s: &GameState, r: &mut Rival, nav: f64, backfill: bool) {
     }
     r.record = Some(rec);
 }
+/// What a dollar in the firm came to over its last `yrs` Januarys: its record's index, which leaves out what its owners were
+/// paid and what they put in (on its equity alone a firm that pays its owners reads as one falling behind). The race chart
+/// answers for a firm whose record does not reach back that far.
+pub fn grown(r: &Rival, yrs: usize) -> Option<f64> {
+    if let Some(yr) = r.record.as_ref().map(|x| &x.yr[..]).filter(|x| x.len() >= 3 * (yrs + 1)) {
+        let (now, then) = (&yr[yr.len() - 3..], &yr[yr.len() - 3 * (yrs + 1)..]);
+        if now[0].0 - then[0].0 == 12.0 * yrs as f64 && then[2].0 > 0.0 { return Some(now[2].0 / then[2].0); }
+    }
+    let h = r.eqHist.as_deref().filter(|h| h.len() > yrs)?;
+    let (e0, e1) = (h[h.len() - 1 - yrs].1 .0, h[h.len() - 1].1 .0);
+    if e0 > 0.0 { Some(e1 / e0) } else { None }
+}
 fn trim(a: &mut Vec<JsNum>, m0: f64) {
     let mut k = 0;
     while k < a.len() && a[k].0 < m0 { k += 2; }

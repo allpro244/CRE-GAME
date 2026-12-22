@@ -107,7 +107,7 @@ pub fn year_on_record(s: &mut GameState) {
         let h = r.eqHist.as_deref().unwrap_or(&[]);
         if r.failedM.is_none() {
             let (e1, e0) = (h.last(), if h.len() >= 2 { h.get(h.len() - 2) } else { None });
-            if let (Some(e1), Some(e0)) = (e1, e0) { if e1.0 .0 == yr && e0.0 .0 == yr - 1.0 && e0.1 .0 > 0.0 { rets.push((i, max(-1.0, e1.1 .0 / e0.1 .0 - 1.0))); } }
+            if let (Some(e1), Some(e0)) = (e1, e0) { if e1.0 .0 == yr && e0.0 .0 == yr - 1.0 { if let Some(x) = rivalbook::grown(r, 1) { rets.push((i, max(-1.0, x - 1.0))); } } }
         } else if r.endReason == Some(RivalEndReason::Failed) && r.failedM.unwrap().0 > s.month.0 - 12.0 {
             if let Some(e0) = h.iter().find(|p| p.0 .0 == yr - 1.0) { if e0.1 .0 > 0.0 { rets.push((i, -1.0)); } }
         }
@@ -192,7 +192,8 @@ fn leverage_cut(s: &mut GameState, p: &P, land: &mut Land, i: usize, lev: f64, a
     let ceiling = mind::mind_of(s, &s.rivals[i]).ltvMax.0;
     let aim = ltv_aim(s, &s.rivals[i]);
     if !(s.month.0 % 3.0 == 2.0 && lev > ceiling && aum > 0.0) { return; }
-    let surplus = { let town = land.town(s, p); (s.rivals[i].cash.0 - town.read(s, |lp, recs, _| firmbills::bills_shared(s, lp, recs, &s.rivals[i]).reserve)).floor() };
+    let kept = { let town = land.town(s, p); town.read(s, |lp, recs, _| firmbills::bills_shared(s, lp, recs, &s.rivals[i]).reserve + super::room::contracted_equity(s, recs, &s.rivals[i], None)) };
+    let surplus = (s.rivals[i].cash.0 - kept).floor();
     if surplus > 0.0 && s.rivals[i].debt.0 > 0.0 {
         let amt = crate::jsnum::min(surplus, s.rivals[i].debt.0);
         let paid = rivaldebt::pay_down(s, i, amt);

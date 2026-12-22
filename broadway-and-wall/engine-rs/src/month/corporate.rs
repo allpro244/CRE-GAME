@@ -237,14 +237,9 @@ fn can_absorb(s: &GameState, lp: &LandPx, recs: Recs, into: usize, from: usize) 
     }
     true
 }
-/// corporate.ts growthOver: the equity multiple over the last `yrs` year-ends; -Infinity when the chart is shorter.
-fn growth_over(r: &Rival, yrs: f64) -> f64 {
-    let n = r.eqHist.as_ref().map_or(0, |h| h.len());
-    if yrs < 1.0 || (n as f64) < yrs + 1.0 { return f64::NEG_INFINITY; }
-    let h = r.eqHist.as_ref().unwrap();
-    let (e0, e1) = (h[n - 1 - yrs as usize].1 .0, h[n - 1].1 .0);
-    if e0 > 0.0 { e1 / e0 } else { f64::NEG_INFINITY }
-}
+/// corporate.ts growthOver: what a dollar in the firm came to over the last `yrs` year-ends; -Infinity when it has not been
+/// kept that long.
+fn growth_over(r: &Rival, yrs: f64) -> f64 { rivalbook::grown(r, yrs as usize).unwrap_or(f64::NEG_INFINITY) }
 /// corporate.ts absorb: everything the absorbed firm had in motion goes with the company.
 fn absorb(s: &mut GameState, p: &JsMap<ParcelRecord>, from: usize, into: usize) {
     { let mut r = s.rivals[into].clone(); let nav = rivalbook::nav_of(&r); rivalbook::open_record(s, &mut r, nav, false); s.rivals[into] = r; }
@@ -428,10 +423,7 @@ fn sales_to_institutions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let r = &s.rivals[i];
             if truthy(r.stressMs) || r.soldToM.is_some() || r.runOffM.is_some() || r.bbls.len() < 5 { continue; }
             if s.month.0 - r.bornM.0 < 180.0 || { let c = s.econ.creditIdx.0; if c.is_nan() { 1.0 } else { c } } < 1.0 { continue; }
-            let h = r.eqHist.as_deref().unwrap_or(&[]);
-            if h.len() < 11 { continue; }
-            let (e0, e1) = (h[h.len() - 11].1 .0, h[h.len() - 1].1 .0);
-            if !(e0 > 0.0) || e1 / e0 < 2.0 { continue; }
+            if !rivalbook::grown(r, 10).is_some_and(|x| x >= 2.0) { continue; }
             let cur = capital_of_mind(s, r);
             if cur == "pension_sma" || cur == "core_open_end" || cur == "owner_user" { continue; }
             max(0.0, eq_of(r))

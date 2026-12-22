@@ -148,7 +148,7 @@ function banner(text: string): void {
 /** the one benchmark's parts in order: what each is called, and the minutes after which it stops itself (bench.ps1 stops the game a little later) */
 const ONE: Record<string, { title: string; min: number }> = {
   start: { title: "opening the city", min: 5 }, graphics: { title: "graphics, Low to Ultra", min: 14 },
-  months: { title: "three years of months", min: 8 }, clicks: { title: "click delay", min: 9 },
+  months: { title: "three years of months", min: 8 }, clicks: { title: "click delay", min: 10.5 },
   tour: { title: "a second, bigger town", min: 5 },   // in a game of its own, after everything else (bench.ps1)
 };
 

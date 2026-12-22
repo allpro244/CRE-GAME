@@ -345,7 +345,7 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
     const vital = () => all(".pf-vital-btn").find((e) => /Zoning/.test(text(e.querySelector(".pf-vital-q")))) ?? null;
     const studio = () => all(".pf-studio").length > 0, cards = () => all(".pf-usepick-card");
     for (const [i, lot] of lots.entries()) {
-      await press(state, { kind: "open the Build desk", name: lot, find: vital, ready: async () => { await cityFirst(); st().openProperty(lot, "summary"); await sleep(600); if (studio()) { vital()?.click(); await sleep(300); } }, done: studio });
+      await press(state, { kind: "open the Build desk", name: lot, find: vital, ready: async () => { await cityFirst(); st().openProperty(lot, "summary"); for (let k = 0; k < 40 && !vital(); k++) await sleep(100); await sleep(300); if (studio()) { vital()?.click(); await sleep(300); } }, done: studio });
       const n = Math.min(i, cards().length - 1); // a lot zoned for one use offers one card
       await press(state, { kind: "pick a use to build", name: `use ${n + 1}`, find: () => cards()[n] ?? null, done: () => cards().length === 0 && studio() });
     }
@@ -449,10 +449,10 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
   await part("none owned", async () => { await desks("none owned", true); await forSale("none owned", 2); await buildings("none owned", 3, true); });
   const BOOK = "50 owned", FEW = "10 owned";
   if (!tools.only.length || tools.only.includes(FEW)) await buy(10, tools, clicks, 6);
-  await part(FEW, () => decide(FEW), 330000);
+  await part(FEW, () => decide(FEW), 270000);
   if (!tools.only.length || tools.only.some((k) => k !== "none owned" && k !== FEW)) await buy(50, tools, clicks);
-  await part(DECIDE, () => decide(BOOK), 240000);
-  await part(BOOK, async () => { await desks(BOOK, true); await owned(BOOK); await forSale(BOOK, 2); await build(BOOK); await buildings(BOOK, 3, true); }, 150000);
+  await part(DECIDE, () => decide(BOOK), 130000);
+  await part(BOOK, async () => { await desks(BOOK, true); await owned(BOOK); await forSale(BOOK, 2); await build(BOOK); await buildings(BOOK, 3, true); }, 60000);
   await part("Ultra", async () => { await graphics("ultra"); await desks("Ultra", false); await buildings("Ultra", 4, false); await graphics("high"); });
   await part("a month running", async () => {
     // how long a month takes here, so the presses land all through it and on the moment it arrives

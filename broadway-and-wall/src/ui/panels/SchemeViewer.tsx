@@ -247,7 +247,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
         </div>
       )}
       <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px rgba(255,255,255,0.9)", pointerEvents: "none" }}>
-        {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(H || p.floors * FLOOR_M)} m · delivers ${year}` : "Choose a use and floors to see the building"}
+        {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round((H || p.floors * FLOOR_M) * 3.281)} ft tall · opens ${year}` : "Choose a use and floors to see the building"}
       </div>
       <SchemeControls spin={spin} go={go} />
     </div>

@@ -454,12 +454,14 @@ fn close_quiet(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmend::
 pub fn prune_firm_negs(s: &mut GameState) {
     let Some(negs) = s.negs.as_mut() else { return };
     let month = s.month.0;
+    // (a deed's first listing)
+    let mut listed: crate::fxhash::FxMap<&str, &Listing> = Default::default();
+    for l in &s.listings { listed.entry(&l.bbl).or_insert(l); }
     // Retain in record order. JsMap rebuilds its index on a length change.
     negs.retain(|_, n| {
         if party_k(&n.buyer) != "firm" || n.state == NegotiationState::Open { return true; }
         n.state == NegotiationState::Walked && n.via == NegotiationVia::Listing
-            && s.listings.iter().find(|l| l.bbl == n.bbl)
-                .is_some_and(|li| li.listedM.0 <= n.t0.0 && li.expiresM.0 > month)
+            && listed.get(n.bbl.as_str()).is_some_and(|li| li.listedM.0 <= n.t0.0 && li.expiresM.0 > month)
     });
     if negs.0.is_empty() { s.negs = None; }
 }

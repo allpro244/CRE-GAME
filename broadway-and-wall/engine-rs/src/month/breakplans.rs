@@ -139,7 +139,7 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let standing = redev && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
         let use_ = pl.r#use.clone();
         let (fl, plate, spec, ltc) = (pl.floors.0, pl.plate.0, pl.spec.0, pl.ltc.0);
-        let uw = |s: &GameState, land: Option<f64>| super::devplan::underwrite_development(s, p, &pl.bbl, &use_, fl, plate, land, 0.0, None, spec, Some(ltc));
+        let uw = |s: &GameState, land: Option<f64>| super::devplan::underwrite_site(s, p, &rec, &use_, fl, plate, land, 0.0, None, spec, Some(ltc));
         let ov = if standing { Some(super::devfeas::redevelopment_basis(s, &rec, &mk)) } else { land_ov };
         let Some(u_now) = uw(s, ov) else { fail(s, before); continue };
         let s_ = u_now.plan.land_basis;

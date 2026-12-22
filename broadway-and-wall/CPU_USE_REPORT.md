@@ -595,3 +595,34 @@ come, how fast space lets, the cap rate, the lender's rate. On one lot in one mo
 
 Every price, every scheme and 26 Great City months (from months 0, 60 and 119, on one core and four) are the same to the
 last bit.
+
+## 23. The part one core plays alone, about half as long (2026-12-22)
+
+A month's steps run in a fixed order. With many cores the shared batches shrink and what one core does alone is most of the
+wait. At the Great City that was 36% of a month's work, spread thin. Each part now reads on all cores what only reads, then
+draws, writes and adds up in the old order:
+
+| on one core alone, share of the month | before | after |
+|---|---|---|
+| the firms' turn (`tick_rivals`) | 5.9% | 3.2% |
+| the city's growth, with the firms' reviews of sites | 5.6% | 1.1% |
+| the household register | 5.1% | 3.4% |
+| the tape's review | 4.9% | 2.9% |
+| the street's month and its rolls | 5.7% | 3.7% |
+| the firms' economy | 2.0% | 0.7% |
+| January's assessments and the town's stock | 2.3% | 0.1% |
+
+(Each measured alone against the old month.) Work done twice is gone too: every negotiation walked for every lot a firm
+looks at, whole maps built to look one name up, records and loans copied to read one number, the town's list of lots copied
+seven times a month.
+
+| Great City at year 5, cloud host, relative only | before sections 22 and 23 | after |
+|---|---|---|
+| a month on 4 cores (best of three runs of four months) | 1.36 s | 1.03 s |
+| a month on 1 core | 2.35 s | 1.88 s |
+| instructions a month | 12.8 billion | 9.7 billion |
+| of it on one core alone | 36% | 25% |
+
+The same game: 26 Great City months from months 0, 60 and 119 on one core and four, a new Great City, and the end states
+of three 20 year games in which a player buys, builds, borrows and leases, are byte for byte what they were. The saved games
+and the Great City months also ran with every debug check on.

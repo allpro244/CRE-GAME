@@ -222,7 +222,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickSales" => lots::with_parcels(|p| sales::tick_sales(s, p)),
         "tickBrokerCalls" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
-            let bbls: Vec<String> = p.keys().map(String::from).collect();
+            let bbls = lots::town_lots(p);
             brokercalls::tick_broker_calls(s, p, &mut snap, &bbls);
         }),
         // not a step: value.ts worthTheCall on every 17th lot at 0.95, 1.05 and 1.3 times its street value (test/rs-step.mjs worthCallAll)
@@ -618,7 +618,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             ret(&out)
         }),
         "tickCrews" => { let n = lots::with_parcels(|p| p.0.len()); citygrowth::tick_crews(s, n) }
-        "tickCityExits" => lots::with_parcels(|p| { let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
+        "tickCityExits" => lots::with_parcels(|p| { let keys = lots::town_lots(p);
             citygrowth::tick_industrial_exit(s, p, &keys); citygrowth::tick_surplus_exit(s, p, &keys); citygrowth::retire_off_map_surplus(s, p, &keys); }),
         // not a step: the desk's plan (dev.ts planDevelopment) and underwriting on a grid of lots, uses and heights, with and
         // without a build-to-suit (devplan.rs); the lots are the first of each kind on the table (rs-step.mjs PLAN_LOTS)
@@ -2420,7 +2420,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "closeRecordMonth" => { let mut rs = std::mem::take(&mut s.rivals); for r in rs.iter_mut() { if r.failedM.is_none() { rivalbook::close_record_month(s, r); } } s.rivals = rs; }
         "tickStreetFlats" => lots::with_parcels(|p| flats::tick_street_flats(s, p, None)),
         // over every lot, as sim.ts runs it each month
-        "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
+        "syncStreetRolls" => lots::with_parcels(|p| { let bbls = lots::town_lots(p); street::sync_street_rolls(s, p, &bbls) }),
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
         // propmarket.ts tickBrokerSurvey and tickLandSurvey, as sim.ts runs them each month
         "tickBrokerSurvey" => lots::with_parcels(|p| surveys::tick_broker_survey(s, p)),

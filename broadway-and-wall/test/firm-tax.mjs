@@ -34,7 +34,7 @@ const { loadCity } = await import(join(HERE, "city.mjs"));
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const usd = (x) => `$${Math.round(x).toLocaleString("en-US")}`;
-const clone = (x) => JSON.parse(JSON.stringify(x));
+const clone = (x) => structuredClone(x);
 
 // ------------------------------------------------------------- the town
 process.env.BW_SIZE = "town";

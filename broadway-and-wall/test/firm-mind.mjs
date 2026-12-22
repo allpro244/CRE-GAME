@@ -121,7 +121,7 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   // weighs. The content tenant is the control: it is not poached.
   const bbl = Object.keys(parcels).find((b) => parcels[b].class === "office" && parcels[b].bldgArea > 20_000);
   const leg = E.useRentableSf(parcels[bbl], "office");
-  const ledger = { name: "Ledger & Quill LLP", sf: 12_000, rentPsf: 40, startM: -60, endM: 30, credit: 1, use: "office", sector: "law" };
+  const ledger = { name: "Ledger & Quill LLP", sf: 12_000, rentPsf: 40, net: false, startM: -60, endM: 30, credit: 1, use: "office", sector: "law" };
   const poach = (outgrown) => {
     const g = E.newGame(12007, parcels);
     const r = g.rivals[0];
@@ -129,7 +129,7 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
     g.holdings[bbl] = outgrown
       ? { bbl, boughtM: 0, costBasis: 1, assessed: 1, loan: null, condition: "worn", condIdx: 0.3, svcIdx: 0.3, cfHistory: [], tenants: [
         { ...ledger, staff: 1.5 },
-        { name: "Harrow Mutual", sf: Math.round(leg - ledger.sf), rentPsf: 22, startM: -12, endM: 120, credit: 1, use: "office", sector: "finance" },
+        { name: "Harrow Mutual", sf: Math.round(leg - ledger.sf), rentPsf: 22, net: false, startM: -12, endM: 120, credit: 1, use: "office", sector: "finance" },
       ] }
       : { bbl, boughtM: 0, costBasis: 1, assessed: 1, loan: null, condition: "standard", tenants: [{ ...ledger }], cfHistory: [], occ: 0.6 };
     let signed = false;

@@ -1,5 +1,5 @@
-//! The player's filings and withdrawals: a tax appeal (tax.ts fileTaxAppeal), a variance application and a contest
-//! of a landmarking (zoning.ts fileVariance, contestLandmark), and a deal-by-deal raise withdrawn (raise.ts cancelRaise). Each as the TypeScript action does it; a refusal hands the state back as it came (the
+//! The player's filings and withdrawals: a tax appeal (tax.ts fileTaxAppeal), a contest
+//! of a landmarking (zoning.ts contestLandmark), and a deal-by-deal raise withdrawn (raise.ts cancelRaise). Each as the TypeScript action does it; a refusal hands the state back as it came (the
 //! dispatcher restores it), a success hands back the clone TypeScript works on (no monthReserve: a clone drops it).
 use serde_json::Value;
 use crate::jsnum::{max, min, round};

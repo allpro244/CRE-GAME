@@ -24,12 +24,13 @@ const STORE = "saves";
  */
 const META = "meta";
 /**
- * A CAMPAIGN IS WRITTEN A PIECE AT A TIME. `put` copies what it is given on the page's own thread, and the whole
- * campaign at once held the page for most of a second in the largest city, five seconds after every decision: the
- * click that fell in it waited. The pieces go in one after another in one transaction, so a click is answered between
- * two of them, and the save is there whole or not at all. They are kept beside the save's own record, under
- * [slot, 0], [slot, 1] and on; the record holds how many (`parts`) in place of the campaign. One from before holds the
- * campaign itself (`state`), and both are read. No new store, so that a build from before opens the saves it can read.
+ * A CAMPAIGN IS WRITTEN A PIECE AT A TIME. `put` copies what it is given on the page's own thread. The whole campaign
+ * at once held the page 80-100 ms in a new Great City (cloud machine, 2026-12-22; a campaign grows), five seconds after
+ * every decision, and the click that fell in it waited. The pieces go in one after another in one transaction, so a
+ * click is answered between two of them, and the save is there whole or not at all. They are kept beside the save's own
+ * record, under [slot, 0], [slot, 1] and on; the record holds how many (`parts`) in place of the campaign. One from
+ * before holds the campaign itself (`state`), and both are read. No new store, so that a build from before still opens
+ * the saves it can read.
  */
 const DB_VERSION = 2;
 

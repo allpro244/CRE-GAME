@@ -74,7 +74,6 @@ pub struct Market {
     pub locIdxMean: Option<f64>,
     pub landIdx: f64,
     pub cpi: Option<f64>,
-    pub infillShare: Option<f64>,
     pub costIdx: f64,
     pub costInputIdx: Option<f64>,
     pub indexRate: Option<f64>,
@@ -161,6 +160,8 @@ pub struct Rec {
     pub filed_own: [f64; 4],
     /// `rec.tradeDraw?.[radius]` at 4800, 8000, 12000 m
     pub trade_draw: [Option<f64>; 3],
+    /// a landmark's own floor area to its lot, which it keeps
+    pub frozen_far: Option<f64>,
 }
 
 pub const REC_STRIDE: usize = 24;
@@ -179,6 +180,7 @@ impl Rec {
             comps: if x[14] != 0.0 { Some((x[15], x[16])) } else { None },
             filed_own: [x[17], x[18], x[19], x[20]],
             trade_draw: [opt(x[21]), opt(x[22]), opt(x[23])],
+            frozen_far: x.get(REC_STRIDE + 1).copied().filter(|v| v.is_finite()),
         }
     }
 }

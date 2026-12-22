@@ -16,8 +16,7 @@ fn frame_finished(s: &GameState, j: &GameStateCityJobsItem, rec: &ParcelRecord, 
     let kr = super::land::rec_of(rec, &s.econ)?;
     let floors = max(1.0, if j.floors.0 != 0.0 && !j.floors.0.is_nan() { j.floors.0 } else { 1.0 });
     let coverage = min(1.0, j.sf.0 / max(1.0, rec.lotArea.0 * floors));
-    let far = max(max(rec.farMaxComm.0, rec.farMaxRes.0), 2.0);
-    let sc = crate::land::Scheme { use_: use_ix(&j.r#use), floors, coverage, envelope_far: far, product: None, cost_mult: 1.0, lead_m: 0.0 };
+    let sc = crate::land::Scheme { use_: use_ix(&j.r#use), floors, coverage, envelope_far: crate::land::value::far_limit(&kr), product: None, cost_mult: 1.0, lead_m: 0.0 };
     let ext = crate::land::Ext { spec: Some(j.spec.map_or(0.5, |v| v.0)), ..Default::default() };
     // a mixed job is the street's mixed stack (proforma.ts devMix("mixed"): MIXED_STACK, in its key order)
     let desk = if sc.use_ == crate::land::MIXED {

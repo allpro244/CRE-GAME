@@ -122,7 +122,6 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
     let bbl = rec.bbl.as_str();
     if rec.lotArea.0 == 0.0 || rec.lotArea.0.is_nan() { return None; }
     if !a.floors.is_finite() || !a.coverage.is_finite() { return None; }
-    let far_max = max(max(rec.farMaxComm.0, rec.farMaxRes.0), 2.0);
     let cost_mult = a.cost_mult.unwrap_or_else(|| {
         let ground = rec.siteAt.as_ref().and_then(|x| x.ground).map(|g| g.0).unwrap_or_else(|| super::lots::site_ground_mult(p, bbl));
         site_cost_mult(s, bbl, ground)
@@ -165,7 +164,7 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
         };
         (i, draw)
     });
-    let sc = Scheme { use_: class_ix(&a.use_), floors: a.floors, coverage: a.coverage, envelope_far: far_max, product, cost_mult, lead_m: a.lead_m };
+    let sc = Scheme { use_: class_ix(&a.use_), floors: a.floors, coverage: a.coverage, envelope_far: lv::far_limit(&kr), product, cost_mult, lead_m: a.lead_m };
     let pf = land::pro_forma_ext(&kr, &Ctx::new(&mk), &sc, &desk, &ext)?;
     // the land basis: what was paid, else the owner's ask on dirt nobody holds, else the land's value
     let lp = super::value::LandPx::new(e, Some(&*mk));
@@ -193,7 +192,7 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
     let mut mix = JsMap::new();
     for (k, v) in pf.built.mix.iter() { mix.set(super::land::class_of(k), JsNum(v)); }
     let plan = Plan {
-        sf: pf.gsf, net: pf.built.net, rentable: pf.rentable, floors: pf.floors, coverage: pf.coverage, mix, far: fixed(pf.gsf / rec.lotArea.0, 1), far_max,
+        sf: pf.gsf, net: pf.built.net, rentable: pf.rentable, floors: pf.floors, coverage: pf.coverage, mix, far: fixed(pf.gsf / rec.lotArea.0, 1), far_max: kr.frozen_far.unwrap_or_else(|| fixed(pf.coverage * crate::land::max_floors_for(&kr, pf.coverage, class_ix(&a.use_)), 1)),
         hard_cost: pf.hard_cost, soft_cost: pf.soft_cost, contingency: pf.contingency, demo: pf.demo, lease_up: pf.lease_up, lease_up_forgone: pf.lease_up_forgone,
         lease_up_tau_m: pf.lease_up_tau_m, market_share: pf.market_share, lease_up_covered: pf.lease_up_covered, cost_total: pf.cost_total, land_basis, land_carry, basis_total,
         stab_noi: pf.stab_noi, exit_yield: pf.exit_yield_pct, tax_yr1: pf.tax_yr1, market_cap: pf.exit_cap, cap_today: pf.exit_cap, tax_load_pct: pf.exit_yield_pct - pf.exit_cap,

@@ -531,8 +531,7 @@ pub fn reuse_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market:
     mix.set(crate::land::market::RETAIL, 0.05);
     let bid = |gsf: f64| super::contractors::tender_ratio(s, &rec.bbl, gsf);
     let desk = Desk { mix: Some(mix), shell: true, demo: value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0), bid_of: Some(&bid), ..Default::default() };
-    let far = max(max(kr.far_comm, kr.far_res), 2.0);
-    let sc = Scheme { use_: MIXED, floors: rec.floors.0, coverage, envelope_far: far, product: None, cost_mult, lead_m: 0.0 };
+    let sc = Scheme { use_: MIXED, floors: rec.floors.0, coverage, envelope_far: f64::INFINITY, product: None, cost_mult, lead_m: 0.0 };
     let pf = crate::land::pro_forma_desk(kr, &Ctx::new(mk), &sc, &desk)?;
     // the plan's numbers (the land basis is the opportunity, 0); a plan with one that is not a number is none
     let basis_total = pf.non_land_basis;

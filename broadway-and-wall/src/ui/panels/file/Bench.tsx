@@ -551,7 +551,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
             { k: "Building", a: `${sf(rec.bldgArea)} · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}`, b: "gone this month", tone: "bad" },
             { k: "Cash and line", a: usd(purse), b: usd(purse - demo), tone: demo > purse ? "bad" : undefined },
             { k: "What you hold", a: "the building", b: `land worth ${usd(dirt)}` },
-          ]} note={<>{max.gsf > 0 ? `The lot can take ${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}. ` : ""}Why the land is worth that <WhyButton id={landWhy(game)} /></>} />
+          ]} note={<>{max.gsf > 0 ? `What would pay best here is ${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}. ` : ""}Why the land is worth that <WhyButton id={landWhy(game)} /></>} />
           {demo > purse && <div className="pf-lever-text pf-bad">It needs {usd(demo)}; you have {usd(purse)} in cash and on the line of credit.</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-sell" disabled={demo > purse || !!noRaze} onClick={() => { setAsk(null); useStore.getState().raze(bbl); }}>Demolish · {usd(demo)}</button>

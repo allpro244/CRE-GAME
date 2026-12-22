@@ -84,7 +84,6 @@
     "cycle-dev": "node test/cycle-dev.mjs",
     "orderbook": "node test/orderbook.mjs",
     "no-playtest": "node test/nightly.mjs no-playtest",
-    "envelope": "node test/one-envelope.mjs",
     "firms": "node test/firms.mjs",
     "offmarket": "node test/offmarket.mjs",
     "peers": "node test/peers.mjs",

@@ -75,7 +75,7 @@ export function JobStage({ dev, rec, done, model }: {
           <defs><clipPath id="pf-job-up"><rect x={VX} y={cut} width={VW} height={Math.max(0, G - cut)} /></clipPath></defs>
           <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
           <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />
-          <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist}</text>
+          <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot</text>
           {/* still to rise: the designed building in outline */}
           {spans.map((s, i) => s && (
             <rect key={"o" + i} x={s[0]} y={y(i + 1)} width={Math.max(0.6, s[1] - s[0])} height={Math.max(0.6, per - (per > 5 ? 1 : 0))} className="pf-job-ghost" />

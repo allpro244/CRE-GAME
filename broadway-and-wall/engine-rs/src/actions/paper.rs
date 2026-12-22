@@ -626,30 +626,6 @@ fn place_stories(g: &GameState, p: &Parcels, hist: &Hist) -> Vec<Story> {
         }
     }
 
-    // REZONINGS AND WHAT FOLLOWED
-    for (d, z) in g.zoneLog.iter().flat_map(|z| z.0.iter()) {
-        let zm = z.m.0;
-        if month - zm < 24.0 { continue; }
-        let win = min(month - zm, 60.0);
-        let (mut before, mut after) = (0.0, 0.0);
-        for (bbl, log) in &hist.logs {
-            if p.get(bbl).map(|r| r.district.as_str()) != Some(d.as_str()) { continue; }
-            for e in log {
-                if e.kind != K::BuildStart { continue; }
-                if e.m.0 < zm && e.m.0 >= zm - win { before += 1.0; }
-                if e.m.0 >= zm && e.m.0 < zm + win { after += 1.0; }
-            }
-        }
-        if before + after < 2.0 { continue; }
-        let name = district_label_of(p, d);
-        let up = z.dir.0 > 0.0;
-        out.push(Story::new(format!("rezone:{d}:{}", ns(zm)), "places", if up { "After the upzoning" } else { "After the downzoning" },
-            format!("{name} was {} in {}. Here is what happened next.", if up { "upzoned" } else { "downzoned" }, yrs(zm)),
-            format!("{} building{} started in the {} after the vote, against {} in the {} before. {}", ns(after), if after == 1.0 { "" } else { "s" }, span(win), ns(before), span(win),
-                if up { if after > before { "More allowed, and more built: the rule worked the way the planners said." } else { "More allowed, and no more built. Zoning was never the limit." } }
-                else if after < before { "Less allowed, fewer cranes. The neighbourhood got what it voted for." } else { "Less allowed, and they built anyway. What was left was still worth building." }),
-            zm + win, 2.0 + (after - before).abs() * 0.25));
-    }
     out
 }
 

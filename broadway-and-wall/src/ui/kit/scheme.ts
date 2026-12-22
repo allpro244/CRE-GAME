@@ -21,7 +21,7 @@ import { fitFinishes } from "@/godot/designFit";
 import { planDevelopment, devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import type { BuildTierKey } from "@/shared/types/engine/value";
-import { maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
+import { bestFloors, maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare, devMix } from "@/shared/proforma";
 /** No zoning: no programme is barred (engine/value.ts zoneUseBar, zonePermits). */
 const zoneUseBar = (..._a: unknown[]): string | null => null;
@@ -152,7 +152,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const pk = draft.product !== undefined ? draft.product : fresh ? seed?.product : undefined;
   const product = pk ? prods.find((p) => p.key === pk) ?? null : null;
   const top = topFloors(rec, use);
-  const want = draft.floors ?? (seed && seed.floors > 0 && seed.use === use ? seed.floors : Math.max(1, Math.round(top * 0.6)));
+  const want = draft.floors ?? (seed && seed.floors > 0 && seed.use === use ? seed.floors : bestFloors(rec, use) ?? 1);
   const floors = product ? 1 : Math.max(1, Math.min(want, top));
   const cap = maxCoverageFor(use);
   let cov = Math.max(MIN_COVERAGE, Math.min(draft.cov ?? (seed?.use === use ? seed.coverage : coverFor(rec, use, floors)), cap));

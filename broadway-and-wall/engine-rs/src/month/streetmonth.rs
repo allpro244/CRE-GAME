@@ -1268,12 +1268,23 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let ex = s.econ.exitAvg.get_or_insert_with(JsMap::new);
         let exk = match ex.get(ks) { None => lost_k, Some(x) => x.0 + (lost_k - x.0) / 12.0 };
         ex.set(ks, JsNum(exk));
-        let mut form = (if k == 2 && !opening() { shed_movers } else { 0.0 })
-            + if tgt.is_some() { (gap_sf / FORM_M[k] + exk) * entry + fill } else { fill + if opening() { 0.0 } else { exk * entry } };
+        // The place of a firm that closed is taken where a trade has room. Where none has, nobody opens (a closing makes the
+        // room itself, and is read the month after), and only the firms moving in from the region look for a shed.
+        let room = gap[k].iter().fold(0.0, |a, x| a + x);
+        let mut form = shed_movers
+            + if tgt.is_some() { if room > 0.0 { (gap_sf / FORM_M[k] + exk) * entry + fill } else { fill } } else { fill + if opening() { 0.0 } else { exk * entry } };
         if !(form > 0.0) { continue; }
+        // WHICH TRADE A NEW FIRM IS IN. A firm that starts here, or takes the place of one that closed, is in a trade with
+        // room for it (`gap`), for sheds as for offices and shops. Only the shed firms moving in from the region are in the
+        // region's trades, by the heads each still has off the island. Every new shed firm was drawn from the region's whole
+        // mix, so sheds filled with trades that had all the firms their sales support and the trades that were short stayed short.
         let mut pick_w = gap[k].clone();
         if k == 2 && !opening() { if let Some(fh) = s.econ.eco.as_ref().and_then(|e| e.floorHeads.as_ref()).filter(|f| f.len() == n_ind) {
-            pick_w = (0..n_ind).map(|i| if floor_of(i) == ks { fh[i].0 } else { 0.0 }).collect();
+            let off: Vec<f64> = (0..n_ind).map(|i| if floor_of(i) == ks { max(0.0, fh[i].0 - named[0][i] - named[1][i] - named[2][i]) } else { 0.0 }).collect();
+            let off_all = off.iter().fold(0.0, |a, x| a + x);
+            if off_all > 0.0 {
+                pick_w = (0..n_ind).map(|i| shed_movers * off[i] / off_all + if room > 0.0 { (form - shed_movers) * gap[k][i] / room } else { 0.0 }).collect();
+            }
         } }
         let cap_all = scores[k].iter().fold(0.0, |a, x| a + x.1);
         let mut guard = 0;

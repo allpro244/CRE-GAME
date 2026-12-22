@@ -5,131 +5,139 @@
 // because a desk that talks on every card is a desk nobody listens to.
 import type { GameState, Holding, LOI, Workout } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { bumpOf, netEffectivePsf } from "@/iface/gen/leasing";
-import { ownedHoldingValue } from "@/iface/gen/value";
 import { saleClosesIntoExchange, saleProceedsToSeller } from "@/iface/gen/actions";
 import { fundableNow, locAvailable } from "@/iface/gen/credit";
-import { loiMarketPsf, openingNe } from "@/ui/panels/LoiNegotiate";
+import { loiSigningCash } from "@/iface/gen/leasing";
+import { ownedHoldingValue } from "@/iface/gen/value";
+import { letterRead } from "@/ui/panels/LoiNegotiate";
+import { apMid } from "@/ui/panels/shared";
 import { usd } from "@/ui/format";
 import "./advisor.css";
 
+/** What a tenant's credit letter means, on hover. */
+export const CREDIT_WORDS = "How likely the tenant is to keep paying: A is the safest, C the weakest.";
+
+interface SigningFunds { short: number; line: number; ok: boolean; belowZero: boolean; counterHelps: boolean }
+/**
+ * CAN YOU SIGN THIS LETTER TODAY, by the engine's own test (month/respond.rs
+ * `sign`): the fit-out and the wall less the deposit, from cash and then from
+ * the line of credit. The broker's commission never stops a signing; it is owed.
+ */
+export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): SigningFunds {
+  const h = game.holdings[loi.bbl];
+  if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
+  const need = Math.max(0, loiSigningCash(loi) - Math.max(0, h?.loan?.leaseUpRoom ?? 0));
+  const short = Math.max(0, Math.ceil((need - game.cash) / 1000) * 1000);
+  const line = short > 0 ? locAvailable(game, parcels) : 0;
+  const canCounter = !loi.countered && loi.stage !== "countered";
+  return { short, line, ok: short <= line, belowZero: game.cash < 0,
+    counterHelps: canCounter && loi.tiPsf > 0 && short - loi.tiPsf * loi.sf <= line };
+}
+/** Why a letter cannot be signed, and the way round it that needs no cash. */
+export function cannotSign(f: SigningFunds): string {
+  return `${f.belowZero ? `Your cash is below zero: you need ${usd(f.short)} more to sign.` : `Short ${usd(f.short)}.`} Your line of credit has ${usd(f.line)}. ${f.counterHelps ? "Counter with no fit-out and the tenant pays for it." : "Raise cash first."}`;
+}
+
+/** What a counter to a buyer can bring (engine actions/sell.rs counter_sale, counter_bid): one wording for every counter box. */
+export const COUNTER_RULE = "They may accept, raise their offer, hold it or leave. One counter a month.";
+
+/** A counter's price on its button; to the dollar when rounding would print their own number back. */
+export const counterAt = (v: number, offer: number) => (usd(v) === usd(offer) ? `$${v.toLocaleString("en-US")}` : usd(v));
+
+/** A sale's last line in words: "you receive $1.20M at closing", "you pay $353K at closing". */
+export const atClosing = (net: number) => `you ${net < 0 ? "pay" : "receive"} ${usd(Math.abs(net))} at closing`;
+
+/** "56% under", "3% over", "the same": one price against another, in whole percent. */
+export function overUnder(price: number, base: number): string {
+  const d = Math.round((price / Math.max(1, base) - 1) * 100);
+  return d === 0 ? "the same" : `${Math.abs(d)}% ${d < 0 ? "under" : "over"}`;
+}
+/** A price against your asking price, in the same words wherever a bid is printed. */
+export function vsAsk(price: number, ask: number): string {
+  const w = overUnder(price, ask);
+  return w === "the same" ? "at your asking price" : `${w} your asking price`;
+}
+
 /** Who signs the line under a letter: the house. */
 export function leasingDeskName(_game: GameState, _bbl: string): string {
-  return "Your leasing desk";
+  return "Your leasing team";
 }
 
 /**
- * The leasing desk's read on a letter: where the paper on the table sits
- * against market net effective — the number the tenant is actually judged on,
- * from the same helpers the terms grid quotes. Credit gets a mention only
- * when it is the story: a weak covenant on long paper.
+ * The leasing team's read on a letter: its rent after free months and fit-out
+ * against the market measured the same way, the very percent the card prints
+ * (letterRead). Credit gets a mention only when it is the story: a weak tenant
+ * on a long lease.
  */
 export function loiRead(game: GameState, parcels: ParcelTable, loi: LOI): string | null {
-  const market = loiMarketPsf(game, parcels, loi);
-  if (!(market > 0)) return null;
-  const ne = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
-  const pct = (ne / market - 1) * 100;
+  const { market, ne, vsMkt } = letterRead(game, parcels, loi);
+  if (!(market > 0) || !ne) return null;
+  const pct = Math.round(vsMkt * 100);
   const years = Math.round(loi.termM / 12);
-  // Seven-plus years from a C covenant: the term is only as good as they are.
-  const weakLong = loi.credit === 0 && loi.termM >= 84;
+  // Seven-plus years from a C tenant: the term is only as good as they are.
+  const risk = loi.credit === 0 && loi.termM >= 84
+    ? ` The risk is the tenant: credit C, the weakest grade, on a ${years}-year lease.` : "";
+  if (Math.abs(pct) >= 5) {
+    return `This lease pays ${Math.abs(pct)}% ${pct > 0 ? "more" : "less"} than market after free rent and fit-out.${risk}`;
+  }
+  return risk ? `This lease pays about the market rent.${risk}` : null;
+}
 
-  if (pct >= 5) {
-    // The spread above market is what the fit-out is buying back — say how
-    // many months of it repay the cheque, in the same dollars the cheque is.
-    const spreadMo = ((ne - market) * loi.sf) / 12;
-    const payback = loi.tiPsf > 0 && spreadMo > 0
-      ? Math.ceil((loi.tiPsf * loi.sf) / spreadMo)
-      : 0;
-    if (payback > 0 && payback <= loi.termM) {
-      return `This paper runs ${pct.toFixed(0)}% over market asking after the package — the fit-out earns itself back in ${payback} months of that spread${weakLong ? `, if a C covenant lasts ${years} years to pay it` : ""}.`;
-    }
-    return weakLong
-      ? `${pct.toFixed(0)}% over market asking after the package, and every point of it rests on a C covenant surviving ${years} years of term.`
-      : `This paper runs ${pct.toFixed(0)}% over market asking after the package, and the spread compounds for ${years} years.`;
-  }
-  if (pct <= -5) {
-    // THE YARDSTICK IS ASKING, AND ASKING IS NOT WHAT DEALS SIGN AT. `market`
-    // is the face rent here; the town is signing its ordinary deals at
-    // effective/face of that right now. This used to call any letter 5% under
-    // asking "under market net effective", which in a soft market scolded the
-    // player for a letter that beat the going package — measured on a retail
-    // renewal at -7% to asking with $4 of TI and no free rent, in a market
-    // signing at -10%.
-    const cls = parcels[loi.bbl]?.class;
-    const use = loi.use ?? (cls && cls !== "land" && cls !== "house" ? cls : "office");
-    const ask = game.econ.rentIdx?.[use] ?? 0;
-    const eff = game.econ.effRentIdx?.[use] ?? ask;
-    const going = ask > 0 ? (eff / ask - 1) * 100 : 0;
-    if (pct >= going - 1) {
-      return `${Math.abs(pct).toFixed(0)}% under asking after their package — but this market is signing ordinary deals ${Math.abs(going).toFixed(0)}% under asking, so the letter is at or better than the going rate.`;
-    }
-    const opened = openingNe(loi);
-    return ne - opened > 0.05
-      ? `Even after the counter this sits ${Math.abs(pct).toFixed(0)}% under asking after the package, and under what the market is signing — they opened at $${opened.toFixed(2)} and the gap is still theirs.`
-      : `Their letter is ${Math.abs(pct).toFixed(0)}% under asking after their package, and under what the market is signing — the concessions are coming out of your side of the table.`;
-  }
-  if (weakLong) {
-    return `The rent is market; the question is the covenant — ${years} years of term from a C credit is paper you collect only while they last.`;
-  }
-  return null;
+/** The loan a default file is about: the second loan's when its holder opened the file. */
+export function defaultedLoan(w: Workout, h: Holding) {
+  return (w.junior ? h.mezz : h.loan) ?? null;
 }
 
 /**
- * The workout desk's read: the cure against the liquidity that can pay it,
- * and whether the coupon is fundable month to month — the same figures the
- * notice card quotes, from the same helpers. One sentence naming the real
- * choice; the buttons below it are the answer.
+ * What a default leaves you to do, from the engine's own tests (month/
+ * playerworkout.rs): each month the default is paid from cash and the line when
+ * they cover it, and no foreclosure is filed, or a filed one is called off,
+ * while they cover the monthly payment.
  */
 export function workoutRead(
   game: GameState, parcels: ParcelTable, w: Workout, h: Holding,
 ): string | null {
-  if (!h.loan) return null;
-  const filed = w.stage === "foreclosure";
-  // Same liquidity the card's own row quotes: cash, plus the line — unless
-  // the breach IS the covenant, because a revolver does not cure itself.
-  const allowLoc = w.cause !== "covenant";
-  const liquidity = Math.max(0, Math.floor(game.cash)) + (allowLoc ? locAvailable(game, parcels) : 0);
-  const canCure = liquidity >= w.cure;
-  const couponOk = !filed && fundableNow(game, parcels) >= h.loan.monthlyPmt;
-
-  if (filed) {
-    return canCure
-      ? `Past the filing a payment is not a cure — it takes the full ${usd(w.cure)}, and the liquidity is there if the building is worth the fight.`
-      : `Past the filing it takes the full ${usd(w.cure)}, and ${usd(liquidity)} of liquidity does not reach it — what is left of this file is the sale calendar.`;
+  const loan = defaultedLoan(w, h);
+  if (!loan) return null;
+  const have = fundableNow(game, parcels);
+  const canPay = have >= w.cure;
+  if (canPay) {
+    return `You can afford the ${usd(w.cure)} that ${w.cause === "balloon" ? "pays off this loan" : "ends the default"}. If your cash and line of credit still cover it next month, it is paid for you.`;
   }
-  if (canCure && couponOk) {
-    return `Curing costs ${usd(w.cure)} of liquidity you have, and the building covers its coupon — time is the asset here.`;
+  if (w.stage === "foreclosure") {
+    // a year past its due date a loan is out of patience; before that, a borrower who can pay each month is waited for
+    const late = w.cause === "balloon" && game.month - loan.maturityM >= 12;
+    if (!late && have >= loan.monthlyPmt) {
+      return `You can make the monthly payment again. If you still can next month, the lender calls off the auction and waits for the ${usd(w.cure)}.`;
+    }
+    return `${late ? `Only the full ${usd(w.cure)} stops the auction.`
+      : `The full ${usd(w.cure)} ends the default. Cash for the monthly payment makes the lender wait.`} You are ${usd(w.cure - have)} short. Handing back the building hurts your record less than the auction.`;
   }
-  if (canCure) {
-    return `The ${usd(w.cure)} cure is fundable, but the coupon is not — that cheque buys back a building that cannot carry itself.`;
+  if (have >= loan.monthlyPmt) {
+    return `You are ${usd(w.cure - have)} short of the full amount. The lender will not foreclose while you can make the monthly payment, so there is time to sell or refinance.`;
   }
-  if (couponOk) {
-    return `The cure is ${usd(w.cure)} against ${usd(liquidity)} of liquidity, but the coupon holds month to month — this window is a selling window, not a cheque-writing one.`;
-  }
-  return `The cure is ${usd(w.cure)}, the liquidity is ${usd(liquidity)}, and the coupon is not fundable — every month left on this file is a month of the sale.`;
+  return `You cannot pay the ${usd(w.cure)} or the monthly payment. Sell, ask the lender for more time, or hand back the building before foreclosure starts.`;
 }
 
 /**
  * The broker's read on an offer for one of your buildings: the price against
- * the same mark net worth carries it at, the multiple of your basis, and
- * whether a 1031 clock comes with the cheque — tax from the same waterfall
- * the Accept button runs.
+ * the appraisal the card prints, against what the building cost you, and the
+ * tax that waits if you buy again (the same waterfall the Accept button runs).
  */
 export function saleOfferRead(
   game: GameState, parcels: ParcelTable, h: Holding, offer: { price: number },
 ): string | null {
-  const mark = ownedHoldingValue(game, parcels, h);
-  if (mark <= 0 || offer.price <= 0) return null;
-  const rel = (offer.price / mark - 1) * 100;
-  const mult = h.costBasis > 0 ? offer.price / h.costBasis : 0;
+  const worth = ownedHoldingValue(game, parcels, h);
+  if (worth <= 0 || offer.price <= 0) return null;
+  const against = (base: number, what: string) => {
+    const w = overUnder(offer.price, base);
+    return w === "the same" ? `about ${what}` : `${w} ${what}`;
+  };
   const p = saleProceedsToSeller(game, parcels, h, offer.price);
-  const vsMark = Math.abs(rel) < 1
-    ? "Right on the mark"
-    : `${Math.abs(rel).toFixed(0)}% ${rel > 0 ? "over" : "under"} the mark`;
-  const basisBit = mult > 0 ? `, ${mult.toFixed(1)}× your basis` : "";
-  const clockBit = saleClosesIntoExchange(game, h, p.tax)
-    ? `; the ${usd(p.tax)} tax defers into a 1031 if you buy within six months`
+  const cost = h.costBasis > 0 ? `, ${against(h.costBasis, "what it cost you")}` : "";
+  const tax = saleClosesIntoExchange(game, h, p.tax)
+    ? ` You can put off the ${usd(p.tax)} tax by buying another property within 6 months.`
     : "";
-  return `${vsMark}${basisBit}${clockBit}.`;
+  const line = `${against(apMid(h.bbl, worth), "the appraisal")}${cost}.${tax}`;
+  return line[0].toUpperCase() + line.slice(1);
 }
-

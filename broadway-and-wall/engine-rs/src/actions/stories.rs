@@ -99,14 +99,17 @@ fn cycle_digest(g: &GameState, pe: Option<&Value>) -> Value {
     let vacs: Vec<Value> = CLASSES.iter().map(|k| {
         json!({ "cls": k, "pct": n(vac(e, k) * 100.0), "dPp": pe.map_or(Value::Null, |pe| n(round((vac(e, k) - pvac(pe, k)) * 1000.0) / 10.0)) })
     }).collect();
-    let (mut balloons, mut floating, mut with_loan) = (0.0, 0.0, 0.0);
+    let (mut balloons, mut floating, mut owed) = (0.0, 0.0, 0.0);
     let m = g.month.0;
     for (_, h) in g.holdings.0.iter() {
         let Some(l) = h.loan.val() else { continue };
-        with_loan += 1.0;
+        owed += l.balance.0;
         if l.maturityM.0 - m <= 12.0 && l.maturityM.0 > m { balloons += 1.0; }
-        if l.floating == Some(true) || l.product == "float" { floating += 1.0; }
+        if l.floating == Some(true) || l.product == "float" { floating += l.balance.0; }
     }
+    // the share is of every dollar owed on the buildings, as the Debt page counts it: second loans and the facility too
+    for (_, h) in g.holdings.0.iter() { owed += h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0); }
+    if let Some(f) = g.facility.as_ref() { owed += f.balance.0; if f.floating == Some(true) { floating += f.balance.0; } }
     let under = g.developments.len() as f64 + g.cityJobs.iter().flatten()
         .filter(|j| !(g.built.get(&j.bbl).map_or(0.0, |b| b.bldgArea.0) > 0.0) && g.developments.get(&j.bbl).is_none()).count() as f64;
     let phase = json_of(&e.phase);
@@ -114,7 +117,7 @@ fn cycle_digest(g: &GameState, pe: Option<&Value>) -> Value {
     json!({
         "month": n(m), "label": crate::month::econ::month_label(m), "phase": phase, "rumored": rumored, "ratePct": n(rate),
         "dRateBp": pe.map_or(Value::Null, |pe| n(round((rate - num_at(pe, "indexRate", None).unwrap_or(f64::NAN)) * 100.0))), "caps": caps, "vac": vacs,
-        "balloons12": n(balloons), "floatingShare": n(if with_loan > 0.0 { floating / with_loan } else { 0.0 }), "underConstruction": n(under),
+        "balloons12": n(balloons), "floatingShare": n(if owed > 0.0 { floating / owed } else { 0.0 }), "underConstruction": n(under),
     })
 }
 /// cycleDigest.ts deliveriesThisMonth(prev, next): the deeds delivered ground-up this month.

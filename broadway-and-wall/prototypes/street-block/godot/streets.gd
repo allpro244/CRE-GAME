@@ -518,7 +518,15 @@ func _snowbank(_stone: PackedVector2Array, gut: PackedVector2Array, s: float) ->
 	_banks.append([gut, s])
 
 
-func _process(dt: float) -> void:
+const LongFrames := preload("res://long_frames.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("streets", t)
+
+
+func _frame_work(dt: float) -> void:
 	if not _vac_queue.is_empty():
 		_dress_vacant_some()
 	_snow_poll -= dt
@@ -2731,7 +2739,7 @@ func _spill() -> Material:
 # folded to half a turn, so crossing streets are always in different groups.
 static func signal_state(heading: float, t := -1.0) -> int:
 	if t < 0.0:
-		t = Time.get_ticks_msec() / 1000.0
+		t = preload("res://city_clock.gd").now()
 	var g := 1.0 if fposmod(heading + PI * 0.25, PI) >= PI * 0.5 else 0.0
 	var ph := fposmod(t - g * 30.0, 60.0)
 	return 0 if ph < 24.0 else (1 if ph < 27.0 else 2)
@@ -3433,7 +3441,7 @@ func _dress_vacant_some() -> void:
 			var cp := Vector2(cam.global_position.x, -cam.global_position.z)
 			_vac_queue.sort_custom(func(a, b): return _lot_dist(a, cp) > _lot_dist(b, cp))
 	var t0 := Time.get_ticks_usec()
-	while not _vac_queue.is_empty() and Time.get_ticks_usec() - t0 < 6000:
+	while not _vac_queue.is_empty() and Time.get_ticks_usec() - t0 < 2000:
 		var bbl: String = _vac_queue.pop_back()
 		if yards.has(bbl):
 			continue

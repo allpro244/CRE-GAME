@@ -8,6 +8,8 @@
 import { useEffect, useReducer } from "react";
 import { ifaceState, nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, type NativeLane } from "@/iface/runtime";
 import { nativeHeld, nativeLaneTown } from "@/state/nativeMonth";
+import { actionWaiting } from "@/state/nativeActions";
+import { saveResuming } from "@/state/nativeLoad";
 import { nativeEngine } from "@/godot/engineClient";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
@@ -16,6 +18,7 @@ const LANE: NativeLane = {
   town: (parcels, adjacency, cuts) => nativeLaneTown(parcels, adjacency, cuts, (c, a, b, n) => nativeEngine.call(c, a, b, n)),
   held: () => nativeHeld.get(),
   setHeld: (s) => nativeHeld.set(s),
+  revision: () => nativeHeld.revision(),
 };
 
 let running: Promise<number> | null = null;
@@ -44,6 +47,8 @@ export function pendingNativeReads() { return running; }
 /** One fill at a time; a fill asked for while one runs runs after it, on the latest state asked. */
 function fill(s: GameState): void {
   if (running || monthOnLane) { again = s; return; }
+  // an action, or a save being opened, has the lane: the two would keep putting their states back over each other's
+  if (actionWaiting() || saveResuming()) { setTimeout(() => fill(s), 50); return; }
   const { parcels, adjacency, game } = useStore.getState();
   if (!parcels || game !== s || useStore.getState().advancing) return;
   running = nativeReadsFill(s, parcels, (adjacency ?? null) as Record<string, string[]> | null,

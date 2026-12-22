@@ -2,8 +2,7 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { useStore, type Page } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { currentCity, currentSeed } from "@/state/city";
-import { locLimit, locRate } from "@/iface/gen/credit";
-import { lineBasis } from "@/ui/panels/CreditLineDesk";
+import { locAvailable, locLimit, locRate } from "@/iface/gen/credit";
 import { availability } from "@/iface/gen/space";
 import { derive, nwOf, standingOf } from "@/ui/derive";
 import { ordinal } from "@/iface/gen/standing";
@@ -68,13 +67,15 @@ function BackButton() {
   // way back from a property is how a Back button teaches people not to trust
   // it.
   const parcels = useStore((s) => s.parcels);
+  // once the game is over the map lies under the closing page (RightPanel)
+  const over = useStore((s) => !!s.game?.gameOver);
   const where = !prev
     ? null
     : prev.page === "none" || prev.page === "property"
-      ? (prev.bbl ? (parcels?.[prev.bbl]?.address ?? "Property") : "Map")
+      ? (over && prev.page === "none" ? "Game over" : prev.bbl ? (parcels?.[prev.bbl]?.address ?? "Property") : "Map")
       : (PAGE_LABEL[prev.page] ?? "Back");
   const deed = prev?.bbl && prev.page !== "none" && prev.page !== "property"
-    ? ` — and ${parcels?.[prev.bbl]?.address ?? "the deed"}` : "";
+    ? `, ${parcels?.[prev.bbl]?.address ?? "the building"}` : "";
   return (
     <button
       type="button"
@@ -133,7 +134,8 @@ function refitVitals(box: HTMLElement | null): (() => void) | undefined {
 
 export default function TopBar() {
   useNativeReads();
-  const [armNewRun, setArmNewRun] = useState(false);
+  // the "End this game?" card, and whether its button takes a press yet
+  const [askEnd, setAskEnd] = useState<"no" | "wait" | "yes">("no");
   // Icons-only rail. Until the player chooses, it follows the window: labels
   // from 1360px up, icons below (at 1280 the labelled rail took a sixth of
   // the window and squeezed the status bar onto two rows). A choice is
@@ -191,7 +193,7 @@ export default function TopBar() {
         standing: null as Standing | null,
         dRank: 0,
         due: null as ReturnType<typeof nextDue>,
-        linePrev: null as number | null, lineWhy: "", monthOut: 0,
+        lineLeft: 0, linePrev: null as number | null, monthOut: 0, overhead: 0,
       };
     }
     const parcels = useStore.getState().parcels;
@@ -206,14 +208,16 @@ export default function TopBar() {
     const cf = parcels ? firmCf(deferredGame) : 0;
     const line = parcels ? locLimit(deferredGame, parcels) : 0;
     // WHAT MOVED THE LINE, AND WHEN IT IS SHORT (playtest M4). The limit on
-    // last month's snapshot, the test that binds now, and one month of what
-    // the firm must pay (G&A plus every mortgage and mezz payment): the tile
-    // is red only when what is left would not cover that month.
+    // last month's snapshot and one month of what the firm must pay (overhead
+    // plus every mortgage, mezz and facility payment): the tile is red only
+    // when what is left would not cover that month. Which of the bank's tests
+    // sets the limit is on the Debt page (CreditLineDesk).
     const linePrevOk = usablePrev(deferredGame, deferredPrev);
     const lineWas = parcels && linePrevOk ? withReadStatus(() => locLimit(linePrevOk, parcels)) : null;
     const linePrev = lineWas && !lineWas.pending && !lineWas.placeholder ? lineWas.value : null;
-    const lineWhy = parcels && (line > 0 || (deferredGame.loc?.balance ?? 0) > 0) ? lineBasis(deferredGame, parcels).long : "";
-    let monthOut = parcels ? firmOverheadMonthly(deferredGame, parcels) : 0;
+    const lineLeft = parcels ? locAvailable(deferredGame, parcels) : 0;
+    const overhead = parcels ? firmOverheadMonthly(deferredGame, parcels) : 0;
+    let monthOut = overhead + (deferredGame.facility?.monthlyPmt ?? 0);
     for (const h of Object.values(deferredGame.holdings)) monthOut += (h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0);
     // Office availability vs twelve months ago — the tell that predicts real
     // rent falls (~93% in century windows). Direct cityVac sits on its
@@ -266,13 +270,13 @@ export default function TopBar() {
     const due = nextDue(deferredGame, parcels);
     return {
       standing, dRank, due,
-      nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut,
+      nw, cf, occ, vacDpp, line, lineLeft, counts, linePrev, monthOut, overhead,
       noDeeds: Object.keys(deferredGame.holdings ?? {}).length === 0 && Object.keys(deferredGame.developments ?? {}).length === 0,
       dNw, nwSpark, dCf, dCfSince, dRateBp,
     };
   }, [nativeReadsVersion(), deferredGame, deferredPrev]);
   const {
-    nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut, noDeeds, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
+    nw, cf, occ, vacDpp, line, lineLeft, counts, linePrev, monthOut, overhead, noDeeds, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
   } = vitals;
 
   // WHICH TOWN IS NOT ASKED HERE ANY MORE. The island, the size and the
@@ -296,16 +300,29 @@ export default function TopBar() {
      wrap means there is no constant that is right at every width. */
   const barRef = useRef<HTMLDivElement>(null);
   useEffect(() => publishSize(barRef.current, "--topbar-h", "height"), []);
-  // The armed New-city button disarms on a click anywhere else, so a campaign
-  // is never one click away from being erased.
+  // ENDING THE GAME IS A QUESTION WITH ITS OWN BUTTON. The rail button used to
+  // turn into "Erase?" under the cursor, so a double click ended the game. The
+  // card's button takes no press for its first second, and a click anywhere
+  // else or Escape puts the card away.
   useEffect(() => {
-    if (!armNewRun) return;
+    if (askEnd === "no") return;
+    const t = window.setTimeout(() => setAskEnd((v) => (v === "wait" ? "yes" : v)), 1000);
     const close = (e: MouseEvent) => {
-      if (newRunRef.current && !newRunRef.current.contains(e.target as Node)) setArmNewRun(false);
+      if (newRunRef.current && !newRunRef.current.contains(e.target as Node)) setAskEnd("no");
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      setAskEnd("no");
     };
     window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [armNewRun]);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [askEnd === "no"]);
   /* The rail publishes its width the way the bar publishes its height, so
      the page rooms and the map cards can sit beside it. */
   useEffect(() => publishSize(railRef.current, "--rail-w", "width", "0px"), [!!game]);
@@ -399,9 +416,9 @@ export default function TopBar() {
                   ? <span className="tstat-of tstat-save">Saved · {monthLabel(autosave.month)}</span>
                   : null}
               title={autosave.err
-                ? `The last autosave failed: ${autosave.err}. The campaign would reopen at ${autosave.month !== null ? monthLabel(autosave.month) : "its start"}. Save to a named slot (Saves) or free browser storage.`
+                ? `The last autosave failed: ${autosave.err}. The game would reopen at ${autosave.month !== null ? monthLabel(autosave.month) : "its start"}. Save it under a name on the Saves page, or free some space on this computer.`
                 : autosave.month !== null
-                  ? `Autosaved at ${monthLabel(autosave.month)}: Continue reopens the campaign there.`
+                  ? `Saved by itself at ${monthLabel(autosave.month)}. Continue on the start menu reopens the game there.`
                   : undefined}
             />
             {/* CASH, THEN WHAT IS LEFT ON THE LINE. The line rode on the Cash
@@ -410,19 +427,22 @@ export default function TopBar() {
                 for the second, in plain sight. Two tiles, one question each:
                 what do I have, and what more can I borrow tonight. */}
             <Stat label="Cash" value={usd(game.cash)} n={game.cash} bad={game.cash < 0} w={72} keep
-              title={`Cash in your firm's own account: what you can spend today on a deposit, a cheque at closing or the month's bills.${game.fund && !game.fund.settled ? " Your fund's cash is separate (Fund cash): it is your investors' money, for the fund's deals." : ""}`} />
+              title={`${game.cash < 0
+                ? `Your firm's own account is overdrawn: there is nothing to spend.${game.gameOver || game.setup?.sandbox ? "" : " After 6 months below zero, creditors start taking your buildings."}`
+                : "Cash in your firm's own account: what you can spend today on a deposit, a purchase or the month's bills."}${game.fund && !game.fund.settled ? " Your fund's cash is separate (Fund cash): it is your investors' money, for the fund's deals." : ""}`} />
             {(line > 0 || (game.loc?.balance ?? 0) > 0) && (() => {
               const drawn = game.loc?.balance ?? 0;
-              const left = Math.max(0, line - drawn);
+              const left = lineLeft;
               // Red means act now: what is left would not carry one month of
-              // G&A and debt service. A line half drawn with a year of
+              // overhead and loan payments. A line half drawn with a year of
               // outgoings still in it is not an alarm.
               const tight = left < monthOut;
+              const over = drawn - line;
               const dLine = linePrev !== null ? line - linePrev : 0;
               // Drawn, the line costs money every month: show what it charges.
               const rate = locRate(game);
               return (
-                // drop 4, with Book: the last tile to go, and only where the bar cannot
+                // drop 4, with Firm: the last tile to go, and only where the bar cannot
                 // hold date, cash and net worth otherwise (a phone: at 390 px it pushed
                 // Net worth off the screen). The Capital desk has it a tap away.
                 <Stat label="Line left" value={usd(left)} n={left} bad={tight} w={72} keep drop={4}
@@ -430,7 +450,14 @@ export default function TopBar() {
                   // 2026-12-07): the chip now says what it is before its number.
                   delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>· used {usd(drawn)} at {rate.toFixed(2)}%</span> : null}
                   onClick={() => setPage("debt", "Line of credit")}
-                  title={`Undrawn ${usd(left)} of ${usd(line)} revolver${drawn > 0 ? ` · ${usd(drawn)} drawn at ${rate.toFixed(2)}%` : ""}.${Math.abs(dLine) >= 1000 ? ` The limit ${dLine > 0 ? "rose" : "fell"} ${usd(Math.abs(dLine))} since last month.` : ""} ${lineWhy} One month of G&A and debt service is ${usd(monthOut)}${tight ? ", more than is left" : ""}. Auto-draws on cash shortfall.`} />
+                  title={[
+                    over > 0
+                      ? `You owe ${usd(drawn)} on your line of credit at ${rate.toFixed(2)}% a year. That is ${usd(over)} over the bank's limit: pay it down.`
+                      : `You can still borrow ${usd(left)} on your line of credit.${drawn > 0 ? ` You owe ${usd(drawn)} on it at ${rate.toFixed(2)}% a year.` : ""}`,
+                    `The bank sets the limit${drawn > 0 ? `, now ${usd(line)}` : ""}${Math.abs(dLine) >= 1000 ? `, ${dLine > 0 ? "up" : "down"} ${usd(Math.abs(dLine))} since last month` : ""}.`,
+                    left > 0 ? "If cash runs out, it is drawn automatically." : "",
+                    tight ? `One month of overhead and loan payments is ${usd(monthOut)}, more than is left.` : "",
+                  ].filter(Boolean).join(" ")} />
               );
             })()}
             {game.fund && !game.fund.settled && (
@@ -460,7 +487,7 @@ export default function TopBar() {
                 n={nw}
                 w={80}
                 keep
-                title={`What the firm is worth: cash, plus your buildings at their appraisals, plus work in progress and notes you hold, less every loan and the tenants' deposits you hold = ${usd(nw)}. Click to see what moved it.`}
+                title={`What the firm is worth: cash, your buildings at their appraised value, buildings going up and loans you bought, less every loan you owe and the deposits you hold for tenants. ${usd(nw)} in all. Click to see what moved it.`}
                 onClick={toggleNwPop}
                 expanded={nwOpen}
                 delta={dNw !== null ? (
@@ -499,19 +526,20 @@ export default function TopBar() {
                 drop={3}
                 w={72}
                 bad={dRank < 0}
-                title={standing.above
-                  ? `${ordinal(standing.rank)} of ${standing.of} owners by equity: every property firm, family, fund and institution still trading on the street (the count grows as owners arrive). Next: ${standing.above.name} ${usd(standing.above.eq)} (+${usd(standing.above.eq - standing.equity)}). Leader: ${standing.leader.name} ${usd(standing.leader.eq)}.`
-                  : `1st of ${standing.of} by equity.`}
+                title={`${ordinal(standing.rank)} of ${standing.of} property firms by net worth, yours included.${standing.above
+                  ? ` Next above you: ${standing.above.name}, ${usd(standing.above.eq)}, which is ${usd(standing.above.eq - standing.equity)} more than you.${standing.rank > 2 ? ` The largest: ${standing.leader.name}, ${usd(standing.leader.eq)}.` : ""}`
+                  : ""}`}
                 onClick={() => { openViewOn("players", "street"); useStore.getState().setPage("players"); }}
               />
             )}
             <span className="vital-pair">
               <Stat
-                label="CF / yr"
-                // A FIRM WITH NO DEEDS (playtest I6): its cash flow is the office's
-                // overhead and nothing else; red there said "act" with nothing to act on.
-                value={noDeeds ? "G&A only" : usd(cf * 12)}
-                bad={cf < 0 && !noDeeds}
+                label="Cash flow"
+                // A FIRM WITH NO BUILDINGS (playtest I6) pays its overhead and nothing
+                // else; red there said "act" with nothing to act on. The number still
+                // shows, and turns red once the line of credit is charging interest too.
+                value={`${usd(cf * 12)}/yr`}
+                bad={cf < 0 && (!noDeeds || (game.loc?.balance ?? 0) > 0)}
                 keep
                 w={72}
                 delta={dCf !== null ? (
@@ -523,8 +551,10 @@ export default function TopBar() {
                   />
                 ) : null}
                 title={noDeeds
-                  ? `You own no buildings yet, so the only cash flow is the firm's overhead (G&A): ${usd(-cf * 12)} a year, ${usd(-cf)} a month.`
-                  : `What the firm keeps in a year at this month's pace: the buildings' rent after their running costs (NOI), less every loan payment (mortgages, mezzanine, construction, the line) and the firm's overhead (G&A). ${usd(cf)} this month.`}
+                  ? `You own no buildings, so nothing comes in. ${(game.loc?.balance ?? 0) > 0
+                    ? `Overhead (G&A) costs ${usd(overhead)} a month and interest on the line of credit ${usd(-cf - overhead)} a month.`
+                    : `Overhead (G&A), the cost of running the firm, is ${usd(overhead)} a month.`}`
+                  : `Rent after running costs, less loan payments and overhead (G&A): ${usd(cf)} this month, times 12. Leaves out interest on cash, leasing costs, repairs and tax.`}
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of
@@ -540,7 +570,7 @@ export default function TopBar() {
                 onClick={() => {
                   const st = useStore.getState();
                   if (due.key) st.openAttention(due.key);
-                  else if (due.what === "Balloon") setPage("debt", "Loan by loan");
+                  else if (due.what === "Loan") setPage("debt", "Loan by loan");
                   else if (due.bbl) st.openProperty(due.bbl, "money");
                 }}
               />
@@ -554,9 +584,7 @@ export default function TopBar() {
               bad={occ !== null && occ < 0.8}
               drop={2}
               w={64}
-              title={occ !== null
-                ? `The share of your buildings' lettable space that is let (land you lease out to a builder is not counted).`
-                : "Portfolio occupancy"}
+              title="The share of the space in your buildings that is let. Space too small to let and land you lease to a builder are not counted."
             />
             )}
             {/* ONE READOUT FOR THE STREET. Base rate, vacancy change, the phase
@@ -573,7 +601,7 @@ export default function TopBar() {
                 // fixed loans, mezzanine and prepayment price off, and the one
                 // cap rates spread over. Floating loans and the line reset on the
                 // short index (SOFR) instead; it and the Fed are on hover.
-                value={`10Y ${pct(game.econ.indexRate)} · ${game.econ.phase}`}
+                value={`Base rate ${pct(game.econ.indexRate)} · ${game.econ.phase}`}
                 bad={vacDpp !== null && vacDpp >= 2}
                 drop={1}
                 w={150}
@@ -581,26 +609,26 @@ export default function TopBar() {
                 delta={dRateBp !== null ? (
                   <DeltaChip
                     value={dRateBp}
-                    fmt={(n) => `${Math.round(n)}bp`}
+                    fmt={(n) => `${(n / 100).toFixed(2)} pts`}
                     epsilon={4}
                     goodWhenUp={false}
-                    title="10-yr vs 1 yr ago"
+                    title="The base rate against a year ago, in percentage points"
                   />
                 ) : null}
                 title={[
-                  `10-year ${pct(game.econ.indexRate)} (fixed loans, cap rates) · SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)} (floating loans) · Fed ${pct(game.econ.nat?.policy ?? game.econ.indexRate)} · ${game.econ.phase}.`,
+                  `Base rate (10-year Treasury) ${pct(game.econ.indexRate)}: fixed loans and cap rates follow it. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}: floating loans follow it. Fed ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}. The market is ${game.econ.phase === "peak" ? "at its peak" : `in ${game.econ.phase}`}.`,
                   vacDpp === null
                     ? ""
-                    : vacDpp >= 2
-                      ? `Office vacancy +${vacDpp.toFixed(1)} pp YoY (soft market; real rents lower 3 yrs later ~93% of runs).`
-                      : `Office vacancy ${vacDpp >= 0 ? "+" : ""}${vacDpp.toFixed(1)} pp YoY.`,
+                    : Math.abs(vacDpp) < 0.05
+                      ? "Office space on offer is about the same as a year ago."
+                      : `Office space on offer is ${vacDpp > 0 ? "up" : "down"} ${Math.abs(vacDpp).toFixed(1)} points in a year.${vacDpp >= 2 ? " Rents usually fall after that." : ""}`,
                 ].filter(Boolean).join(" ")}
               />
             </span>
             {/* The firm's own trouble, only when there is some. */}
             {(() => {
               const book = firmBookStress(game);
-              return book.bad ? <Stat label="Book" value={book.label} bad drop={4} w={64} title={book.title} onClick={() => setPage("debt")} /> : null;
+              return book.bad && !game.gameOver ? <Stat label="Firm" value={book.label} bad drop={4} w={64} title={book.title} onClick={() => setPage("debt")} /> : null;
             })()}
           </div>
           </div>
@@ -608,16 +636,19 @@ export default function TopBar() {
       )}
       {game && (
         <div className="nav-cluster nav-cluster-time" role="group" aria-label="Time controls">
+          {game.gameOver && page !== "none" && (
+            <button className="advance-btn" onClick={() => setPage("none")} title="Back to how the game ended">Game over</button>
+          )}
           <PlayButton />
           <ClockProgress />
-          <button className={"advance-btn advance-main" + (advancing ? " advance-pulse" : "")} onClick={() => advance()} disabled={!!game.gameOver || advancing} title="One month">
+          <button className={"advance-btn advance-main" + (advancing ? " advance-pulse" : "")} onClick={() => advance()} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : "Move the clock on one month"}>
             {/* while the worker closes the month the button says so (playtest F2; the bar under it is ClockProgress) */}
             {advancing || clockOut ? "Working…" : <>Advance <span className="advance-unit">1 mo</span></>}
           </button>
-          <button className={"advance-btn advance-fast" + (advancing ? " advance-pulse" : "")} onClick={advanceYear} disabled={!!game.gameOver || advancing} title="1 year; stops on decisions (Y)">
+          <button className={"advance-btn advance-fast" + (advancing ? " advance-pulse" : "")} onClick={advanceYear} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : "Run up to a year, stopping when something needs you (Y)"}>
             {advancing ? "…" : "1 yr ▸▸"}
           </button>
-          <button className={"advance-btn advance-fast" + (advancing ? " advance-pulse" : "")} onClick={advanceUntil} disabled={!!game.gameOver || advancing} title="To next decision, max 3 yrs (N)" aria-label="Skip to next decision">
+          <button className={"advance-btn advance-fast" + (advancing ? " advance-pulse" : "")} onClick={advanceUntil} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : "Run to the next decision, up to 3 years (N)"} aria-label="Skip to next decision">
             {advancing ? "…" : "⏭"}
           </button>
         </div>
@@ -641,7 +672,7 @@ export default function TopBar() {
                 recomputed every quarter from state the player could have looked
                 up themselves. It costs nothing to read and nothing to maintain. */}
             {game?.firm && (
-              <span className="firm-id" title={(game.firm.epithets ?? []).map((e) => e.text).join(" · ") || "—"}>
+              <span className="firm-id" title={(game.firm.epithets ?? []).map((e) => e.text).join(" · ") || undefined}>
                 <span className="firm-name">{game.firm.name}</span>
               </span>
             )}
@@ -653,12 +684,12 @@ export default function TopBar() {
                 game: the submarket you misread is the submarket you have to trade
                 your way out of.
                 The choice does not disappear, it moves to where it belongs — the
-                start screen, which is where a run begins now. The New city button
-                still asks twice before erasing anything and then goes back there. */}
+                start screen, which is where a run begins now. The New game button
+                still asks before ending anything and then goes back there. */}
             {game ? (
               <span
                 className="brand-sub city-locked"
-                title={`${manifest?.city ?? currentCity()} · seed ${game.citySeed ?? currentSeed()}. New city requires a new game.`}
+                title={`${manifest?.city ?? currentCity()} · seed ${game.citySeed ?? currentSeed()}. To play in another city, start a new game.`}
               >
                 {manifest?.city ?? currentCity()}
               </span>
@@ -668,7 +699,7 @@ export default function TopBar() {
               </span>
             )}
             {game?.setup?.sandbox && (
-              <span className="badge badge-warn" title="Sandbox: unlimited capital, no bankruptcy. Not recorded, not scored.">
+              <span className="badge badge-warn" title="Sandbox: all the money you want, and the firm cannot fail. Your record is not kept.">
                 SANDBOX
               </span>
             )}
@@ -689,12 +720,15 @@ export default function TopBar() {
             const n = deskCount(d, counts);
             const warn = d.id === "capital" ? counts.debtWarn : null;
             const debtBal = counts.debtBal ?? 0, debtWall = counts.debtWall ?? 0;
+            const tabs = visibleTabs(d, game, page);
             const title = [
-              `${d.label} (${d.key}) — ${visibleTabs(d, game, page).map((t) => t.label).join(" · ")}`,
+              // a desk with one page says what it is for; its page only repeats its name
+              `${d.label} (${d.key}): ${tabs.length > 1 ? tabs.map((t) => t.label).join(", ") : d.note}.`,
               d.id === "market" && (counts.brokers ?? 0) > 0 && counts.bcallSoon !== undefined
-                ? `${counts.brokers} off-market call${counts.brokers === 1 ? "" : "s"} · next off-market call lapses in ${counts.bcallSoon} mo.` : "",
+                ? `${counts.brokers} off-market offer${counts.brokers === 1 ? "" : "s"} from brokers; the next one lapses in ${counts.bcallSoon} month${counts.bcallSoon === 1 ? "" : "s"}.` : "",
+              warn === "now" ? "Your loans or cash need you: open Debt." : "",
               d.id === "capital" && debtBal > 0
-                ? `${(debtBal / 1e6).toFixed(1)}M outstanding${warn ? ` · ${((debtWall / debtBal) * 100).toFixed(0)}% matures within 3 yrs` : ""}.` : "",
+                ? `${usd(debtBal)} of loans on buildings${warn === "wall" && debtWall > 0 ? `, ${((debtWall / debtBal) * 100).toFixed(0)}% due within 3 years` : ""}.` : "",
             ].filter(Boolean).join(" ");
             const owed = n;
             return (
@@ -709,7 +743,7 @@ export default function TopBar() {
                 <span className="rail-ico" aria-hidden="true">{d.icon}</span>
                 <span className="rail-label">{d.label}</span>
                 {owed > 0 ? <span className="rail-badge" aria-label={`${owed} waiting`}>{owed}</span>
-                  : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "swept" ? "cash sweep on" : "maturity wall"}>{warn === "swept" ? "⚠" : "!"}</span>
+                  : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "now" ? "a loan or your cash needs you" : "loans due soon"}>{warn === "now" ? "⚠" : "!"}</span>
                   : null}
               </button>
             );
@@ -722,7 +756,7 @@ export default function TopBar() {
           <button
             type="button"
             className={"rail-item" + (page === "saves" ? " on" : "")}
-            title="Saves (autosave on)"
+            title="Saved games. The game in play saves itself every month."
             onClick={() => setPage(page === "saves" ? "none" : "saves")}
           >
             <span className="rail-ico" aria-hidden="true">⛁</span><span className="rail-label">Saves</span>
@@ -730,7 +764,7 @@ export default function TopBar() {
           <button
             type="button"
             className={"rail-item" + (page === "primer" ? " on" : "")}
-            title="Primer: cap rates, NOI, appraisals"
+            title="Primer: how a building earns and what it is worth, in plain words"
             onClick={() => setPage(page === "primer" ? "none" : "primer")}
           >
             <span className="rail-ico" aria-hidden="true">?</span><span className="rail-label">Primer</span>
@@ -747,7 +781,7 @@ export default function TopBar() {
             type="button"
             className={"rail-item" + (mapOnly ? " on" : "")}
             aria-pressed={mapOnly}
-            title="Map only (M)"
+            title="Close the page and show the map (M)"
             onClick={() => setMapOnly(!mapOnly)}
           >
             <span className="rail-ico" aria-hidden="true">◈</span><span className="rail-label">Map</span><kbd className="rail-key" aria-hidden="true">M</kbd>
@@ -755,27 +789,36 @@ export default function TopBar() {
           <button
             type="button"
             className="rail-item"
-            title="Photo mode: hide UI (P)"
+            title="Photo mode: only the city, nothing on top of it (P)"
             onClick={() => useStore.getState().setPhotoFrame(true)}
           >
             <span className="rail-ico" aria-hidden="true">◻</span><span className="rail-label">Photo</span><kbd className="rail-key" aria-hidden="true">P</kbd>
           </button>
-          {/* No window.confirm: a two-click arm-then-fire needs nothing from the
-              browser. It erases this campaign and goes back to the start
-              screen, where the next town is chosen. */}
+          {/* No window.confirm: the question is a small card over the button. It
+              ends this game and goes back to the start screen, where the next
+              town is chosen. */}
           <div className="city-pick" ref={newRunRef}>
             <button
               type="button"
-              className={"rail-item rail-danger" + (armNewRun ? " on" : "")}
-              title="End campaign and return to start screen. Named saves kept."
-              onClick={() => {
-                if (!armNewRun) { setArmNewRun(true); setTimeout(() => setArmNewRun(false), 12000); return; }
-                setArmNewRun(false);
-                useStore.getState().newRun();
-              }}
+              className={"rail-item rail-danger" + (askEnd !== "no" ? " on" : "")}
+              title="End this game and go back to the start screen. Named saves stay."
+              aria-expanded={askEnd !== "no"}
+              onClick={() => setAskEnd(askEnd === "no" ? "wait" : "no")}
             >
-              <span className="rail-ico" aria-hidden="true">↺</span><span className="rail-label">{armNewRun ? "Erase?" : "New city"}</span>
+              <span className="rail-ico" aria-hidden="true">↺</span><span className="rail-label">New game</span>
             </button>
+            {askEnd !== "no" && (
+              <div className="end-game" role="alertdialog" aria-labelledby="end-game-t">
+                <strong id="end-game-t">End this game?</strong>
+                <p>To keep it, save it under a name first. Named saves stay.</p>
+                <div className="btn-row">
+                  <button type="button" className="btn btn-sm" onClick={() => { setAskEnd("no"); setPage("saves"); }}>Save it first</button>
+                  <button type="button" className="btn btn-sm btn-danger" disabled={askEnd === "wait"}
+                    onClick={() => { setAskEnd("no"); useStore.getState().newRun(); }}>End it</button>
+                  <button type="button" className="btn btn-sm" onClick={() => setAskEnd("no")}>Cancel</button>
+                </div>
+              </div>
+            )}
           </div>
           {fpsOn && (
             <span className={"stat mono rail-fps " + (fps >= 55 ? "fps-good" : fps >= 30 ? "fps-ok" : "fps-bad")}>
@@ -797,6 +840,9 @@ export default function TopBar() {
     </>
   );
 }
+
+/** On the grey time buttons once the game has ended. */
+const OVER_TIP = "The game is over. Load a save or start a new one.";
 
 // `drop` ranks a readout's expendability when the bar runs out of width: 3
 // goes first, then 2, and anything unranked never goes. Every one of these
@@ -892,10 +938,11 @@ function PlayButton() {
       onClick={() => useStore.getState().setAutoplay(autoplay ? 0 : 1)}
       disabled={over}
       aria-pressed={autoplay > 0}
-      title={autoplay === 0 ? "Play: 1 mo/sec; pauses on decisions (Space)"
+      title={over ? OVER_TIP
+        : autoplay === 0 ? "Play: a month a second, pausing when something needs you (Space)"
         : "Pause (Space)"}
     >
-      {autoplay === 0 ? "▶ 1×" : "❚❚ Pause"}
+      {autoplay === 0 ? "▶ Play" : "❚❚ Pause"}
     </button>
   );
 }

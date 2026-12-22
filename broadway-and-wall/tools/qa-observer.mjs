@@ -208,6 +208,15 @@ export function prepareQA(app,root,write=true){
    crate::journal::post(&who,"cash","draw",&bank,take,bbl);
    crate::journal::post(&who,"cash","loanFee",&bank,-cost,bbl);
    crate::journal::post(&who,"cash","round","x:round",round(was+take-cost)-(was+take-cost),bbl);`);
+ // the placebo of minds: each founding draw at 0.5, and the leverage the roster dealt left out
+ edit("mind","let u = |k: &str| founding(s, &r.id, k);","let u = |k: &str| crate::journal::drawn(founding(s, &r.id, k), 0.5);",true);
+ edit("mind","let dealt = r.targetLtv.0;","let dealt = crate::journal::drawn(r.targetLtv.0, f64::NAN);",true);
+ // the credit crunch: the loan sheets' advance ceiling and debt-yield floor, and each reading of a construction desk's advance
+ edit("quote","max_ltv: r.6, min_dscr: r.7, debt_yield: r.8,","max_ltv: r.6 * crate::journal::lending(), min_dscr: r.7, debt_yield: r.8 / crate::journal::lending(),",true);
+ edit("devdesk","let uncapped = min(d.4, base * d.3);","let uncapped = crate::journal::lending() * min(d.4, base * d.3);",true);
+ edit("streetread","let now = fixed(max(0.0, min(d.4, base * d.3)), 3);","let now = fixed(max(0.0, crate::journal::lending() * min(d.4, base * d.3)), 3);",true);
+ edit("room","T::CONSTRUCTION_DESK_CAP.iter().map(|&(n, cap)| (n, cap, lenders::lender_appetite(s, n)))","T::CONSTRUCTION_DESK_CAP.iter().map(|&(n, cap)| (n, crate::journal::lending() * cap, lenders::lender_appetite(s, n)))",true);
+ edit("../land/value","let uncapped = min(DESK_CAP, base * DESK_SCALE);","let uncapped = crate::journal::lending() * min(DESK_CAP, base * DESK_SCALE);",true);
  for(const [file,anchor,legs,mode="before",code=""] of POSTINGS){
    const path=normalize(join(dest,"src/month",file+".rs")), text=get(path), n=text.split(anchor).length-1;
    if(!there(file,anchor,n,mode==="all"?n>0:n===1)) continue;

@@ -79,6 +79,9 @@ pub fn dead_firm_month(s: &mut GameState, town: &Town, i: usize, memo: &mut Stre
             r.name, crate::fmt::number_to_string(T::START_YEAR + (r.failedM.unwrap().0 / 12.0).floor()));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     }
+    // the commissions its last leases were billed are not carried: it has no books left to enter them in
+    let id = s.rivals[i].id.clone();
+    super::streetmonth::take_rival_opex(s, &id);
     settle_estate(s, i, memo);
     if s.rivals[i].bbls.is_empty() { return; }
     let month = s.month.0;

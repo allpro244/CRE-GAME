@@ -412,11 +412,12 @@ pub fn close_deeds_month(s: &mut GameState) {
 /// rivals.ts recordDryPowder: Σ deployable / Σ (deployable + invested equity) over the living firms that bid, to four places.
 pub fn record_dry_powder(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let town = Town::new(s, p);
+    let firms: Vec<usize> = s.rivals.iter().enumerate().filter(|(_, r)| r.failedM.is_none() && r.builderProf.is_none()).map(|(i, _)| i).collect();
+    let ready = town.read(s, |lp, recs, _| super::room::deployables_of(s, lp, recs, &firms));
     let (mut dry, mut held) = (0.0, 0.0);
-    for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
-        if r.builderProf.is_some() { continue; }
-        dry += town.read(s, |lp, recs, _| super::room::deployable(s, lp, recs, r));
-        held += max(0.0, r.aum.map_or(0.0, |v| v.0) - r.debt.0);
+    for (&i, d) in firms.iter().zip(ready) {
+        dry += d;
+        held += max(0.0, s.rivals[i].aum.map_or(0.0, |v| v.0) - s.rivals[i].debt.0);
     }
     let v = if dry + held > 0.0 { round((dry / (dry + held)) * 1e4) / 1e4 } else { 0.0 };
     s.dryHist.get_or_insert_with(Vec::new).push(JsNum(v));

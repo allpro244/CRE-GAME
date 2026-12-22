@@ -103,7 +103,7 @@ fn close_fund_raise(s: &mut GameState) {
         return;
     }
     if s.cash.0 < gp_commit {
-        news(s, NewsItemKind::Warn, format!("Your fund did not close: the GP co-invest is {} in cash and you hold {}.", money(gp_commit), money(max(0.0, s.cash.0))));
+        news(s, NewsItemKind::Warn, format!("Your fund did not close. You had to put in {} of your own cash and had {}.", money(gp_commit), money(max(0.0, s.cash.0))));
         return;
     }
     let lp_commit = size - gp_commit;

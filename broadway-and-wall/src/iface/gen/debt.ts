@@ -8,7 +8,6 @@ export const advanceFactor: typeof T.advanceFactor = via("advanceFactor", {"ret"
 export const buyRateCap: typeof T.buyRateCap = via("buyRateCap", {"ret":"act","args":["state","parcels","bbl"]});
 export const capStrikeFor: typeof T.capStrikeFor = via("capStrikeFor", {"ret":"read","args":["state","json"],"none":0});
 export const covenantNoiYr: typeof T.covenantNoiYr = via("covenantNoiYr", {"ret":"read","args":["state","rec","holding"],"none":0});
-export const covenantTestMonth: typeof T.covenantTestMonth = via("covenantTestMonth", {"ret":"read","args":["json"],"none":false});
 export const creditDiscount: typeof T.creditDiscount = via("creditDiscount", {"ret":"read","args":["state","json"],"none":0});
 export const deskAdvice: typeof T.deskAdvice = via("deskAdvice", {"ret":"read","args":["json","json","json"],"undef":true});
 export const dscr: typeof T.dscr = via("dscr", {"ret":"read","args":["rec","state","holding"],"none":null});

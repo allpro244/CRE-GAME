@@ -84,3 +84,14 @@ thread_local! {static MIND_FLAT: std::cell::Cell<bool> = const { std::cell::Cell
 pub fn mind_flat(on:bool) { MIND_FLAT.with(|f| f.set(on)); }
 /// A founding draw, or `median` while the placebo is on.
 pub fn drawn(own:f64, median:f64)->f64 { if MIND_FLAT.with(|f| f.get()) {median} else {own} }
+
+// THE CREDIT CRUNCH (tools/shocks/capital.mjs): every lending sheet and construction desk at a share of its advance.
+// At 1, the untouched run, `x * 1` and `x / 1` are `x` bit for bit.
+thread_local! {static LENDING: std::cell::Cell<f64> = const { std::cell::Cell::new(1.0) };}
+#[wasm_bindgen]
+pub fn lending_share(share:f64) {
+    LENDING.with(|l| l.set(share));
+    // a residual land price holds a construction loan's size and is kept by its market, which the switch does not change
+    for part in &crate::month::value::LAND_PSF { part.lock().unwrap().clear(); }
+}
+pub fn lending()->f64 { LENDING.with(|l| l.get()) }

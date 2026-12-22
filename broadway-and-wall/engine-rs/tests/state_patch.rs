@@ -32,7 +32,7 @@ fn marked() -> String { with_held(|s| patch::marked(s)).unwrap() }
 fn a_patch_is_the_whole_state() {
     town();
     let all: Vec<(String, String, String)> = SAVES.iter().map(|m| { let t = save(m); hold(&t); (t, engine_rs::state_held(), marked()) }).collect();
-    let mut moved = std::collections::BTreeSet::new();
+    let (mut moved, mut inside) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
     for (i, (from, _, a)) in all.iter().enumerate() {
         for (j, (_, want, b)) in all.iter().enumerate() {
             hold(from);
@@ -40,10 +40,14 @@ fn a_patch_is_the_whole_state() {
             assert_ne!(i, j);
             assert_eq!(engine_rs::state_patch(&p), "", "{} to {}", SAVES[i], SAVES[j]);
             assert!(engine_rs::state_held() == *want, "{} to {}: not the state itself", SAVES[i], SAVES[j]);
-            for k in serde_json::from_str::<serde_json::Value>(&p).unwrap()["set"].as_object().unwrap().keys() { moved.insert(k.clone()); }
+            let p: serde_json::Value = serde_json::from_str(&p).unwrap();
+            assert!(p["set"].get("econ").is_none(), "the economy crossed whole");
+            for k in p["set"].as_object().unwrap().keys() { moved.insert(k.clone()); }
+            for k in p["in"]["econ"]["set"].as_object().unwrap().keys() { inside.insert(k.clone()); }
         }
     }
-    println!("{} fields carried by a patch", moved.len());
+    println!("{} fields carried by a patch, and {} of the economy's", moved.len(), inside.len());
+    assert!(inside.len() > 100, "the saves' economies differ in only {} fields", inside.len());
     assert!(moved.len() > 100, "the saves differ in only {} fields", moved.len());
 }
 
@@ -76,8 +80,10 @@ fn the_players_marks_are_read_where_the_page_knows() {
 #[cfg_attr(test, test)]
 fn a_bad_patch_is_refused() {
     let text = save("m012");
-    // (the last is refused with its first field already in: nothing is held after any of them, not even a part of one)
-    for p in ["", "{}", r#"{"keys":[],"set":{}}"#, r#"{"keys":["v"],"set":{"noSuchField":1}}"#, r#"{"keys":["v"],"set":{"cash":1,"month":"x"}}"#] {
+    // (one is refused with its first field already in: nothing is held after any of them, not even a part of one)
+    for p in ["", "{}", r#"{"keys":[],"set":{}}"#, r#"{"keys":["v"],"set":{"noSuchField":1}}"#, r#"{"keys":["v"],"set":{"cash":1,"month":"x"}}"#,
+        r#"{"keys":["v"],"set":{},"in":{"rivals":{"keys":[],"set":{}}}}"#, r#"{"keys":["v"],"set":{},"in":{"econ":{"keys":[],"set":{}}}}"#,
+        r#"{"keys":["v"],"set":{},"in":{"econ":{"keys":["landIdx"],"set":{"noSuchField":1}}}}"#] {
         hold(&text);
         assert!(engine_rs::state_patch(p).starts_with("error: patch: "), "{p} was taken");
         assert!(engine_rs::state_held().starts_with("error: "), "{p} left a state held");

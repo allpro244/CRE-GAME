@@ -332,7 +332,8 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     }
     let value = {
         let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
-        crate::month::value::asset_value(&lp, &rec, &s.econ, crate::month::holding::initial_condition(&rec), None)
+        let q = crate::month::buying::conveyed_cond_idx(s, &rec);
+        crate::month::value::asset_value(&lp, &rec, &s.econ, crate::month::holding::cond_grade(q), Some(q))
     };
     let age_m = match owner {
         Some(i) => {

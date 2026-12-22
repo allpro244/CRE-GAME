@@ -9,7 +9,7 @@ use crate::fmt::{number_to_string, to_fixed, to_locale_string};
 use crate::jsnum::{fixed, imul, max, min, round, to_uint32};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
-use super::{autolease, credit, draws, fund, holding, leasedesk as ld, leasereads as lr, lots, rent, respond, signing, stamps, street, streetmonth, tenant, tenantmkt as tm, value, why};
+use super::{autolease, credit, draws, fund, holding, leasedesk as ld, leasereads as lr, lots, rent, respond, signing, street, streetmonth, tenant, tenantmkt as tm, value, why};
 use super::econ::month_label;
 use super::holding::HoldView;
 use super::leasedesk::{bump_of, recovery_of};
@@ -76,7 +76,9 @@ pub fn stamp_approach(s: &mut GameState, rec: &ParcelRecord, bbl: &str) {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return; }
     if a.roll.is_some() || a.occ.is_some() { return; }
     let ask = a.ask.map_or(0.0, |v| v.0);
-    let idx = stamps::street_cond_idx_at(s, rec);
+    // the condition its owner's record gives, as a listing states it and a sale conveys it: the street's record knows
+    // nothing of a firm's work or neglect, so a firm's building was priced in one condition and handed over in another
+    let idx = super::buying::conveyed_cond_idx(s, rec);
     let cond = cond_grade(idx);
     let assessed = { let mk = super::land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); value::asset_value(&lp, rec, &s.econ, cond, None) };
     let vessel: Holding = serde_json::from_value(serde_json::json!({

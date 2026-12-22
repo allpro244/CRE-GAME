@@ -1,10 +1,9 @@
 /* UI clean-up: Leasing, Settings, Saves (ui-revamp/CLEANUP_PLAN.md §3).
-   Classic only; the tables reuse next.css's .nx-dt (class-scoped, loaded by App). */
+   The tables reuse next.css's .nx-dt (class-scoped, loaded by App). */
 .app .lz .view-switch { margin: 10px 0 8px; }
 .app .lz .nx-dt { border: 1px solid var(--nx-line); }
 .app .lz .nx-dt-table td { max-width: 220px; }
 .app .lz .nx-place { padding: 0; }
-.app .lz-acts { display: inline-flex; gap: 4px; }
 .app .lz-none { padding: 8px 2px; }
 .app .lz-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .app .lz-pick { font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; padding: 2px 4px; }
@@ -15,10 +14,32 @@
 .app .lz-ovr-head a { cursor: pointer; }
 .app .lz-ovr-head .btn { margin-left: auto; }
 
+.app .lz-small { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; white-space: nowrap; }
+/* an extension's terms need more than the usual 220px; a tile's number stays on one line */
+.app .lz .nx-dt-table td:has(.lz-ext) { max-width: none; }
+.app .lz .stat-strip .big-value, .app .lz .stat-strip .fig-v { white-space: nowrap; }
+
 /* the counter's last line, over its buttons */
-.app .counter-actions { flex-wrap: wrap; }
+.app .counter-actions, .app .loi-grid .loi .counter-actions { flex-wrap: wrap; }
 .app .counter-actions .counter-note { flex: 1 0 100%; font-size: 12.5px; color: var(--ink-dim); }
 .app .counter-actions .counter-note.neg { color: var(--danger); }
+
+/* the letter card: labels a player can read, and a long name whole, its tags on the next line */
+.app .loi-fig-k { font-size: 11px; text-transform: none; letter-spacing: 0; }
+.app .loi-who { flex-wrap: wrap; row-gap: 2px; }
+.app .loi-who > b { white-space: normal; max-width: 100%; line-height: 1.2; }
+.app .lz .nx-stat-label { font-size: 11px; }
+
+/* Leases ending by year. Its own names: .roll-row in index.css is another list, and it left these bars 0 wide. */
+.app .lroll { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.app .lroll-row { display: grid; grid-template-columns: 46px minmax(120px, 1fr) minmax(275px, auto); gap: 10px; align-items: center; }
+.app .lroll-year, .app .lroll-amt { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
+.app .lroll-year { color: var(--ink-dim); text-align: right; }
+/* the empty track stays: a year with nothing ending is information */
+.app .lroll-track { height: 18px; border-radius: var(--r-sm); background: rgba(43, 37, 26, 0.05); overflow: hidden; }
+.app .lroll-fill { display: block; height: 100%; border-radius: var(--r-sm); background: var(--teal); }
+.app .lroll-fill.lroll-heavy { background: var(--warning); }
+.app .lroll-flag { color: var(--warning); }
 
 /* Settings: label + switch on one line; the explanation is on hover. */
 .app .setting-row.st-compact { align-items: center; padding-top: 6px; padding-bottom: 6px; }

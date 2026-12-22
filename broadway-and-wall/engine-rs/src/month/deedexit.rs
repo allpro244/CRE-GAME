@@ -45,8 +45,10 @@ pub(crate) fn settle_deed_payables_at_exit(s: &mut GameState, dv: &mut DeskViews
     s.leasingPayables = if keep.is_empty() { None } else { Some(keep) };
 }
 
-/// value.ts leaveDeedCond.
+/// value.ts leaveDeedCond: what the deed leaves on the street, read off the holding just before it goes: the tenants in
+/// the building and the condition it is in.
 pub(crate) fn leave_deed_cond(s: &mut GameState, bbl: &str) {
+    super::street::leave_tenants(s, bbl);
     let Some(q) = s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0) else { return };
     if !q.is_finite() { return; }
     let m = s.month;

@@ -391,8 +391,8 @@ export declare function stampApproaches(s: GameState, parcels: ParcelTable): voi
  * THE LISTING COMES WITH THE DEED (2026-12-11): the seller's asking-rent book
  * (StreetRoll.ask), the age of the space it has on offer (vac / vsf) and the
  * suites still being made ready (ready), read off the street's roll that is
- * still standing at the closing, onto the buyer's holding. streetRolls.ts
- * syncStreetRolls carries the player's to the street the same way on a sale.
+ * still standing at the closing, onto the buyer's holding. value.ts
+ * leaveDeedCond carries the player's to the street the same way on a sale.
  * The space has been on the market as long as it has, and is as ready as it
  * is, whoever owns it. Before, a purchase restarted the dark clock and opened
  * the book at the street's asking, and a sale opened the buyer's book at the

@@ -175,6 +175,51 @@ fn street_rec(s: &GameState, parcels: &JsMap<ParcelRecord>, snap: &mut lots::Tow
     Some(r)
 }
 
+/// A roll the player ran, as the street carries it on: its firms, its asks, its empty floor and the floor being made ready.
+fn held_roll(rec: &ParcelRecord, tenants: Vec<Tenant>, book: Option<EconHeldBooksEntry>, month: f64) -> StreetRoll {
+    let mut roll = StreetRoll { t: tenants.into_iter().filter(|t| t.r#use != Some(TenantUse::Multifamily)).collect(), vac: None, vsf: None, ready: None, ask: None, broker: None };
+    if let Some(b) = book {
+        roll.ask = b.ask.map(|a| serde_json::from_value(serde_json::to_value(a).unwrap()).expect("an asking book"));
+        roll.vac = b.vac;
+        roll.vsf = b.vsf;
+        if let Some(r) = b.ready.filter(|r| !r.is_empty()) {
+            let dom = lots::uses(rec).into_iter().next().unwrap_or_else(|| "office".into());
+            roll.ready = Some(r.into_iter().filter(|x| x.readyM.0 > month)
+                .map(|x| StreetRollReadyItem { r#use: as_enum(x.r#use.map_or(dom.as_str(), |u| u.as_str())), sf: x.sf, readyM: x.readyM }).collect());
+        }
+    }
+    roll
+}
+/// The asks, empty floor and make-ready of a building the player holds, or None where it has none to carry.
+fn held_book(h: &Holding, month: f64) -> Option<EconHeldBooksEntry> {
+    let mr = h.makeReady.as_ref();
+    if h.ask.is_none() && h.askVac.is_none() && !mr.is_some_and(|m| !m.is_empty()) { return None; }
+    let ready: Vec<EconHeldBooksEntryReadyItem> = mr.map_or(Vec::new(), |m| m.iter().filter(|r| r.readyM.0 > month)
+        .map(|r| EconHeldBooksEntryReadyItem { r#use: r.r#use, sf: r.sf, readyM: r.readyM }).collect());
+    Some(EconHeldBooksEntry { ask: h.ask.clone(), vac: h.askVac.clone(), vsf: h.askVsf.clone(), ready: if ready.is_empty() { None } else { Some(ready) } })
+}
+
+/// The day a deed leaves the player's hands its tenants stay with the building. The month's sync would put them back, but
+/// only next month: until then the building read at its corner's usual fill, so its buyer, its new lender and its next
+/// listing all priced a building nobody had seen (a half-let one sold at the price of a full one).
+pub(super) fn leave_tenants(s: &mut GameState, bbl: &str) {
+    if s.econ.streetRolls.is_none() { return; }
+    // land under a ground lease: the building is the lessee's, and its tenants were never on the player's roll to leave
+    if [&s.groundLeases, &s.cityGroundLeases].into_iter().flatten().any(|g| g.get(bbl).is_some()) { return; }
+    let Some(h) = s.holdings.get(bbl).cloned() else { return };
+    let rec = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) });
+    let Some(rec) = rec.filter(|r| r.class != AssetClass::Land && r.class != AssetClass::House && r.bldgArea.0 > 0.0) else { return };
+    let month = s.month.0;
+    if lots::is_commercial(&rec) {
+        let roll = held_roll(&rec, h.tenants.clone(), held_book(&h, month), month);
+        s.econ.streetRolls.as_mut().unwrap().set(bbl, roll);
+    }
+    let cap = lots::use_rentable_sf(&rec, "multifamily");
+    if let (true, Some(occ)) = (cap > 0.0, h.occ) {
+        s.econ.flatRolls.get_or_insert_with(JsMap::new).set(bbl, serde_json::from_value::<FlatRoll>(json!({ "occ": round(cap * occ.0) })).expect("a flat roll"));
+    }
+}
+
 /// syncStreetRolls (streetRolls.ts) over `bbls`
 pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls: &[String]) {
     let opening = s.econ.streetRolls.is_none();
@@ -199,19 +244,13 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
             continue;
         };
         if has { continue; }
+        // A lessee's building whose land has left the player's book. The lessee let it, so nobody here knows its tenants:
+        // it keeps no roll and reads at its corner's usual fill. One finished since the last sync is new and opens empty,
+        // and one whose lease has ended comes back vacant, as it does to the player (groundlease.rs).
+        if s.cityGroundLeases.as_ref().and_then(|g| g.get(bbl)).and_then(|g| g.builtM).is_some_and(|b| b.0 < month - 1.0) { continue; }
         if let Some(sold) = s.econ.heldTenants.as_ref().and_then(|m| m.get(bbl)).cloned() {
             let book = s.econ.heldBooks.as_ref().and_then(|m| m.get(bbl)).cloned();
-            let mut roll = StreetRoll { t: sold.into_iter().filter(|t| t.r#use != Some(TenantUse::Multifamily)).collect(), vac: None, vsf: None, ready: None, ask: None, broker: None };
-            if let Some(b) = book {
-                roll.ask = b.ask.map(|a| serde_json::from_value(serde_json::to_value(a).unwrap()).expect("an asking book"));
-                roll.vac = b.vac;
-                roll.vsf = b.vsf;
-                if let Some(r) = b.ready.filter(|r| !r.is_empty()) {
-                    let dom = lots::uses(rec).into_iter().next().unwrap_or_else(|| "office".into());
-                    roll.ready = Some(r.into_iter().filter(|x| x.readyM.0 > month)
-                        .map(|x| StreetRollReadyItem { r#use: as_enum(x.r#use.map_or(dom.as_str(), |u| u.as_str())), sf: x.sf, readyM: x.readyM }).collect());
-                }
-            }
+            let roll = held_roll(rec, sold, book, month);
             s.econ.streetRolls.as_mut().unwrap().set(bbl, roll);
             continue;
         }
@@ -230,11 +269,7 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
     let mut books = JsMap::new();
     for (b, h) in s.holdings.0.iter() {
         held.set(&b, h.tenants.clone());
-        let mr = h.makeReady.as_ref();
-        if h.ask.is_none() && h.askVac.is_none() && !mr.is_some_and(|m| !m.is_empty()) { continue; }
-        let ready: Vec<EconHeldBooksEntryReadyItem> = mr.map_or(Vec::new(), |m| m.iter().filter(|r| r.readyM.0 > month)
-            .map(|r| EconHeldBooksEntryReadyItem { r#use: r.r#use, sf: r.sf, readyM: r.readyM }).collect());
-        books.set(&b, EconHeldBooksEntry { ask: h.ask.clone(), vac: h.askVac.clone(), vsf: h.askVsf.clone(), ready: if ready.is_empty() { None } else { Some(ready) } });
+        if let Some(b_) = held_book(h, month) { books.set(&b, b_); }
     }
     s.econ.heldTenants = Some(held);
     s.econ.heldBooks = Some(books);

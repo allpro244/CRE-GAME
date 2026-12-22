@@ -62,12 +62,13 @@ if (bbl) {
     if (idx >= 0) {
       const r = E.acceptBid(g, parcels, bbl, idx);
       if (!r.err && r.s.holdings[bbl]?.sale?.offer) {
-        // the book the street will carry is the one last month's pass left (heldBooks)
-        held.ask = g.econ.heldBooks?.[bbl]?.ask?.office ? { ...g.econ.heldBooks[bbl].ask.office } : null;
-        held.vac = g.econ.heldBooks?.[bbl]?.vac?.office;
-        held.vsf = g.econ.heldBooks?.[bbl]?.vsf?.office;
+        // the street carries the book as it stands the day the deed closes (value.ts leaveDeedCond)
+        const h3 = r.s.holdings[bbl];
+        held.ask = h3.ask?.office ? { ...h3.ask.office } : null;
+        held.vac = h3.askVac?.office;
+        held.vsf = h3.askVsf?.office;
         held.empty = Math.round(E.useVacantSf(E.resolveRec(parcels, g, bbl), g.holdings[bbl], "office"));
-        held.ready = (g.econ.heldBooks?.[bbl]?.ready ?? []).filter((x) => (x.use ?? "office") === "office" && x.readyM > g.month + 1).reduce((a, x) => a + x.sf, 0);
+        held.ready = (h3.makeReady ?? []).filter((x) => (x.use ?? "office") === "office" && x.readyM > g.month + 1).reduce((a, x) => a + x.sf, 0);
         const c = E.acceptSaleOffer(r.s, parcels, bbl, false);
         if (!c.err) { g = c.s; closed = true; break; }
       }

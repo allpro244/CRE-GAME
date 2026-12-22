@@ -2744,7 +2744,10 @@ export interface Econ {
         credit?: Credit; /** its event in the cause ledger (why.ts) */
         whyId?: number;
     }[];
-    /** The player's rolls last month, so a building sold carries its tenants to the street. */
+    /**
+     * The player's rolls last month. A building sold leaves its tenants on the street the day it closes (leaveDeedCond);
+     * this copy is for a lot that comes to the street without one, as on a save made between the sale and the month.
+     */
     heldTenants?: Record<string, Tenant[]>;
     /** The player's asking-rent books and the age of its space on offer last month (Holding.ask / askVac / askVsf), so a building sold carries its listing to the street with its tenants: one book, whoever owns it. */
     heldBooks?: Record<string, {

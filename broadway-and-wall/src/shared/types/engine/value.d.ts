@@ -1307,7 +1307,10 @@ export declare function condIdxOf(rec: ParcelRecord, month: number, condition?: 
  * A sale, a seizure, a deed in lieu or an auction deleted the holding and with
  * it the index the player's capital plan had kept, so the next reader of the
  * street's record (streetCondIdx) read the deed's age estimate instead, as if
- * no owner had ever spent a dollar on it.
+ * no owner had ever spent a dollar on it. Its tenants, asks and empty floor
+ * stay with the building the same day (2026-12-22): its buyer and its lenders
+ * price the building that was sold. On land under a ground lease the building
+ * and its tenants are the lessee's, and the sale leaves them alone.
  */
 export declare function leaveDeedCond(s: GameState, bbl: string): void;
 export declare function streetCondIdx(s: {

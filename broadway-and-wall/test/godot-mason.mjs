@@ -6,11 +6,12 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const bundle = await build({
-  stdin: { contents: 'export * from "@/godot/masonDesign"; export {deskItem} from "@/godot/dynItems"; export {fitFinishes, fitPlate} from "@/godot/designFit";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "@/godot/masonDesign"; export {deskItem} from "@/godot/dynItems"; export {fitFinishes, fitPlate} from "@/godot/designFit"; export {FIT} from "@/godot/facades.gen";', resolveDir: process.cwd() },
   alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) },
   platform: "node", bundle: true, format: "esm", write: false, logLevel: "error",
 });
 const M = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
+const { FIT } = M;
 const PRICED = ["form", "formRetained", "formSkin", "stack", "signature"];
 
 // the desk names as many plans as the library draws
@@ -22,7 +23,7 @@ let n = 0;
 for (const r of M.ROOFS) for (let look = 1; look <= r.plans.length; look++) {
   const was = { facade: "madison#1", roof: "terrace", crown: "spire", form: "cake", formRetained: 0.81, formSkin: 1.1, trim: 2 };
   const d = M.writeWhole(was, { key: "", shape: 1, ground: 1, finish: 1, roof: r.key + look });
-  assert.deepEqual(M.masonItem(d), { key: "", roof: r.key + look });
+  assert.deepEqual(M.masonItem(d, 20), { key: "", roof: r.key + look });
   for (const k of PRICED) assert.deepEqual(d[k], was[k], `a rooftop leaves ${k} alone`);
   assert.equal(d.roof, undefined);
   assert.equal(d.crown, undefined);
@@ -31,18 +32,51 @@ for (const r of M.ROOFS) for (let look = 1; look <= r.plans.length; look++) {
   assert.equal(M.withoutWhole(d).facade, "madison#1");
   n++;
 }
-for (const key of Object.keys(M.STAND_INS)) for (const shape of [1, 2, 3]) {
-  const w = { key, shape, ground: 2, finish: 3, roof: shape === 1 ? "" : "garden4" };
-  const d = M.writeWhole({ facade: "lincoln", form: "cake", formRetained: 0.8, formSkin: 1.1, signature: "helix" }, w);
-  assert.deepEqual(M.readWhole(d), w);
-  assert.equal(d.facade, M.STAND_INS[key]);
-  for (const k of PRICED) assert.equal(d[k], undefined, "a whole design is priced as the plain block");
-  assert.equal(M.fitFinishes(d, "office", 90, false), d);
-  assert.equal(M.fitPlate(d, []), d);
-  assert.deepEqual(M.withoutWhole(d), {});
-  n++;
+// the desk's height limits are the ones the town's designs are drawn to
+const gd = readFileSync(new URL("../prototypes/street-block/godot/mason.gd", import.meta.url), "utf8");
+const table = (name) => Object.fromEntries([...(new RegExp(`const ${name} := \\{([\\s\\S]*?)\\n\\}`).exec(gd)?.[1] ?? "").matchAll(/"([a-z_]+)": \[([^\]]+)\]/g)].map((m) => [m[1], m[2].split(",").map(Number)]));
+const fits = table("FITS"), towers = table("TOWERS");
+assert.deepEqual(M.WHOLES.map((w) => w.key).sort(), [...Object.keys(fits), ...Object.keys(towers)].sort(), "the desk has every design and signature tower of mason.gd");
+const trades = Object.fromEntries([.../"([a-z_]+)": \[([^\]]+)\]/g[Symbol.matchAll](/const SHOPS := \{([\s\S]*?)\}/.exec(gd)?.[1] ?? "")].map((m) => [m[1], m[2].split(",").map(Number)]));
+assert.ok(trades.steps, "mason.gd SHOPS is read");
+for (const w of M.WHOLES) {
+  const { key } = w, [least, from, to, most] = w.floors;
+  const tower = w.kind === "landmark";
+  assert.deepEqual(tower ? towers[key]?.slice(3, 5) : fits[key]?.slice(2, 4), [least, most], `${key}: the desk and mason.gd give the same least and most floors`);
+  assert.ok(!trades[key] || (trades[key].includes(w.streets[1]) && !trades[key].includes(w.streets[0])), `${key}: the desk and mason.gd SHOPS agree which street levels trade`);
+  assert.ok(least <= from && from <= to && to <= most, `${key}: its best heights lie inside its limits`);
+  assert.ok(FIT[w.standIn], `${key}: an older wall stands in for it`);
+  if (tower) {
+    // one shape and one street level of its own, and as many finishes as its materials have
+    const made = readFileSync(new URL(`../mason/mats/${key}.txt`, import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("finish")).length;
+    assert.deepEqual([w.shapes.length, w.grounds.length, w.finishes.length, w.paints.length], [0, 0, made, made], `${key}: its own shape and street level, ${made} finishes`);
+  } else for (const three of [w.shapes, w.grounds, w.finishes, w.paints]) assert.equal(new Set(three).size, 3, `${key}: three different choices`);
+  for (const shape of [1, 2, 3]) {
+    const pick = { key, shape, ground: 2, finish: 3, roof: shape === 1 ? "" : "garden4" };
+    const d = M.writeWhole({ facade: "lincoln", form: "cake", formRetained: 0.8, formSkin: 1.1, signature: "helix" }, pick);
+    assert.deepEqual(M.readWhole(d), pick);
+    assert.equal(d.facade, w.standIn);
+    for (const k of PRICED) assert.equal(d[k], undefined, "a whole design is priced as the plain block");
+    assert.equal(M.fitFinishes(d, w.uses[0], from, false), d);
+    // made for other uses it goes, and its rooftop stays
+    const other = ["office", "multifamily", "industrial", "retail", "hotel"].find((u) => !w.uses.includes(u));
+    const left = other && M.readWhole(M.fitFinishes(d, other, from, false));
+    if (other) assert.deepEqual([left?.key ?? "", left?.roof ?? ""], ["", pick.roof], `${key} as ${other}`);
+    assert.equal(M.fitPlate(d, []), d);
+    assert.deepEqual(M.withoutWhole(d), {});
+    // Godot gets it at every height it goes to; past that its rooftop alone, and the street's choice for the walls
+    for (const f of [least, most]) assert.equal(M.masonItem(d, f)?.key, key);
+    for (const f of [least - 1, most + 1].filter((f) => f > 0)) {
+      assert.deepEqual(M.masonItem(d, f), pick.roof ? { key: "", roof: pick.roof } : undefined);
+      const it = M.deskItem({ bbl: "1", use: "office", floors: f, cov: 0.8, design: d }, new Map(), 1, 0);
+      assert.equal(it.design?.facade, undefined, `${key} at ${f} floors leaves the street's choice`);
+    }
+    n++;
+  }
 }
+// a design that has no room says what it needs, in the player's words
+for (const bar of [["from", 32], ["to", 64], ["to", 0], ["width", 18], ["large", 55], ["shape", 0]]) assert.match(M.barWhy(bar), /^[A-Z][^.\u2013\u2014]+$/);
 for (const kit of [undefined, "", "victorian", "mason1:", "mason1:-:1:1:1:", "mason1:-:1:1:1:helipad2", "mason1:castle:1:1:1:", "mason1:mainst:4:1:1:", "mason2:mainst:1:1:1:"])
   assert.equal(M.readWhole({ kit }), null, `${kit} is no design of this game`);
-assert.equal(M.masonItem({ kit: "mason1:-:1:1:1:pool2", signature: "helix" }), undefined, "a landmark keeps its own top");
+assert.equal(M.masonItem({ kit: "mason1:-:1:1:1:pool2", signature: "helix" }, 40), undefined, "a landmark keeps its own top");
 console.log(`godot-mason: ok, ${n} designs and rooftops written, read back and unpriced`);

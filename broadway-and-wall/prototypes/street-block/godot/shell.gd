@@ -25,11 +25,17 @@ var fly_t := 1.0
 var fly_dur := 0.9
 var status: Label
 var desk_view: SubViewport
+var desk_cards: SubViewport     # the pictures on its cards
 
 func _close_desk() -> void:
-	if desk_view:
-		desk_view.queue_free()
-		desk_view = null
+	if desk_view: desk_view.queue_free()
+	desk_view = null
+	_close_cards()
+
+# (on their own: the large view comes and goes while the cards are still being drawn)
+func _close_cards() -> void:
+	if desk_cards: desk_cards.queue_free()
+	desk_cards = null
 
 var world: Node3D
 var dyn_items: Array = []
@@ -43,6 +49,7 @@ var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (
 var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
+var crash = null                 # the report when the game ends badly (crash_report.gd)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): gold site rim and white hover
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
 var page_watch = null            # whether the page is alive (page_watch.gd)
@@ -56,6 +63,9 @@ var drag_acc := 0.0
 
 
 func _ready() -> void:
+	crash = preload("res://crash_report.gd").new()     # (first: a game that dies while it opens is reported too)
+	add_child(crash)
+	crash.begin(self)
 	game_names = true   # the old map's label rules (city.gd _place_names), not the prototype's
 	super._ready()
 	# Until the start screen covers it the window is bare sky, and these cannot change a pixel of that: they wait for
@@ -161,6 +171,7 @@ func _open_page(layer: Node, back := false) -> void:
 # The page died (page_watch.gd): the city stands, the engine holds the game, and a new page goes on with it. What the
 # dead one had asked the engine is still done, and its answers go nowhere (the new page counts its calls from 1 again).
 func _page_died(keep: bool) -> void:
+	if crash: crash.page_died("it is opened again" if keep else "it dies every time, so it stays closed")
 	var layer := web.get_parent()
 	web.queue_free()
 	web = null
@@ -260,6 +271,7 @@ func _on_ipc(msg: String) -> void:
 	if page_watch and page_watch.hear(msg):
 		return
 	var t0 := Time.get_ticks_usec()
+	if crash: crash.heard(msg)
 	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
 	if msg.begins_with('{"t":"eng","id":') and eng.handle_raw(msg):
 		LongFrames.add("page eng", t0)
@@ -292,7 +304,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		return
 	match str(m.get("t", "")):
 		"deskClose":
-			_close_desk()
+			if desk_view: desk_view.queue_free()
+			desk_view = null
+		"deskCardsClose":
+			_close_cards()
 		"deskPreview":
 			if not world:
 				_send({"t":"deskFrame","id":m.id})
@@ -302,6 +317,13 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				add_child(desk_view)
 				desk_view.setup(world,env)
 			desk_view.capture(m,world,sun,_send)
+		"deskCards":
+			if not world: return
+			if not desk_cards:
+				desk_cards = preload("res://desk_preview.gd").new()
+				add_child(desk_cards)
+				desk_cards.setup(world,env)
+			desk_cards.deal(m.cards,world,sun,_send)
 		"ui":
 			ui_over = bool(m["over"])
 		"ptr":
@@ -671,6 +693,7 @@ func _frame_work(delta: float) -> void:
 	eng.poll()
 	if page_watch: page_watch.poll(delta)
 	if raising or page_phase == "generating": _say_how_far()
+	if not ahead_next.is_empty(): _ask_ahead()
 	_project(delta)
 	transit.visible = not walking and not captions_off
 	# the frame rate for the game's FPS readout, once a second
@@ -783,6 +806,7 @@ func _build_owned(bbls: Array) -> void:
 	var entries := []
 	for b in bbls:
 		var vols := []
+		var edges := []
 		if building.get(str(b), true):
 			var m: Dictionary = world.mason.stands(str(b)) if world else {}
 			for t in m.get("trays", []):
@@ -792,12 +816,13 @@ func _build_owned(bbls: Array) -> void:
 					var q: Vector2 = world.mason.spot(m, c)
 					r.append(Vector2(q.x, -q.y))
 				vols.append([r, float(t[4]) + float(m.z), false])
+			if vols.is_empty() and not m.is_empty(): edges = world.mason.edge(m, str(b))     # (it finishes its own roof)
 			if m.is_empty():
 				for j in by_bbl.get(str(b), []):
 					var top := float(B[j]["b"]["height"])
 					vols.append([B[j]["ring"], top, not (world and world.mason.has_top(str(b), top))])
 		var st: Dictionary = owned_status.get(str(b), {})
-		entries.append({"bbl": str(b), "vols": vols, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
+		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
 	marks.set_owned(entries)
 # --- end buildings
 
@@ -878,25 +903,41 @@ const AHEAD_TEX := [
 	"red_brick_03", "seaside_rock", "seaworn_stone_tiles", "square_concrete_pavers", "stone_pavers",
 	"weathered_planks"]
 const AHEAD_PROPS := ["exterior_aircon_unit", "fire_hydrant", "metal_trash_can", "street_lamp_01", "water_manhole_cover"]
-var ahead: Array = []
+var ahead: Array = []             # asked for, not collected yet
+var ahead_next: Array = []        # not asked for yet
 
 func _load_ahead() -> void:
 	for dir in ["res://kit", "res://props/street_kit"]:
 		for f in DirAccess.get_files_at(dir):
-			if f.ends_with(".glb.import"): ahead.append(dir.path_join(f.trim_suffix(".import")))
-	for f in ["crane_mast", "crane_top", "car_mixer", "car_truck"]: ahead.append("res://life/%s.glb" % f)
-	for f in AHEAD_PROPS: ahead.append("res://props/%s/%s.gltf" % [f, f])
+			if f.ends_with(".glb.import"): ahead_next.append(dir.path_join(f.trim_suffix(".import")))
+	for f in ["crane_mast", "crane_top", "car_mixer", "car_truck"]: ahead_next.append("res://life/%s.glb" % f)
+	for f in AHEAD_PROPS: ahead_next.append("res://props/%s/%s.gltf" % [f, f])
 	for f in AHEAD_TEX:
-		for part in ["diff", "nor", "arm"]: ahead.append("res://tex/%s_%s.jpg" % [f, part])
+		for part in ["diff", "nor", "arm"]: ahead_next.append("res://tex/%s_%s.jpg" % [f, part])
 	# and the two big sets an earlier start kept in user://: the walls' texture arrays, the people and their clothes
-	for part in ["diff", "nor", "arm"]: ahead.append("%s_%s.res" % [preload("res://facades.gd").tex_kept()[0], part])
-	ahead.append_array(preload("res://people.gd").kept())
-	ahead = ahead.filter(func(f): return ResourceLoader.exists(f) and ResourceLoader.load_threaded_request(f) == OK)
+	for part in ["diff", "nor", "arm"]: ahead_next.append("%s_%s.res" % [preload("res://facades.gd").tex_kept()[0], part])
+	ahead_next.append_array(preload("res://people.gd").kept())
+
+
+# At most half as many at once as Godot's pool has threads (one a processor), the next ones as they come in, every frame.
+# On a PC with an empty shader cache (its first start, or the first with a new graphics driver) each scene waits for the
+# same shader, and it is compiled on that same pool: with every thread waiting for it the game stopped for good.
+# (tools/check-first-start.gd)
+func _ask_ahead(most := OS.get_processor_count() / 2) -> void:
+	var busy := 0
+	for f in ahead:
+		if ResourceLoader.load_threaded_get_status(f) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: busy += 1
+	while busy < most and not ahead_next.is_empty():
+		var f: String = ahead_next.pop_front()
+		if ResourceLoader.exists(f) and ResourceLoader.load_threaded_request(f) == OK:
+			ahead.append(f)
+			busy += 1
 
 
 func _ahead_done() -> void:
 	for f in ahead: ResourceLoader.load_threaded_get(f)
 	ahead = []
+	ahead_next = []
 
 
 # A NEW GAME'S TOWN GOES UP BEHIND THE START SCREEN, a slice a frame (world.gd breathe), so the window answers, the
@@ -1236,15 +1277,18 @@ func _designed(bbl: String, m: Dictionary) -> Dictionary:
 
 # The rebuilt blocks stand: a changed lot is clicked and marked as the building it now has.
 var _tops := 0
+var _stood := {}            # a lot that was empty when the town was made -> the design it has now
 func _blocks_stand() -> void:
 	var tops: int = world.mason.tops_now()
 	var fresh: bool = tops != _tops            # (no gold lid over a rooftop that has just come)
 	_tops = tops
 	for bbl in world.mason.mine:
 		var m: Dictionary = world.mason.stands(bbl)
-		if m.is_empty() or by_bbl.get(bbl, []).is_empty() or bool(world.dyn.get(bbl, {}).get("cons", false)): continue
-		if B[by_bbl[bbl][0]].get("m") == m: continue
-		_put_volumes(bbl, [_designed(bbl, m)])
+		if m.is_empty() or bool(world.dyn.get(bbl, {}).get("cons", false)): continue
+		var bare: bool = by_bbl.get(bbl, []).is_empty()
+		if (_stood.get(bbl) if bare else B[by_bbl[bbl][0]].get("m")) == m: continue
+		if bare: _stood[bbl] = m
+		else: _put_volumes(bbl, [_designed(bbl, m)])
 		if life: life.signs.again(bbl)
 		fresh = true
 	if fresh:

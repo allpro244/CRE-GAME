@@ -98,7 +98,9 @@ https://www.lewis.ucla.edu/2024/09/04/78-building-height-and-construction-costs-
 | Frame step and 0.56 | 2.50 |
 
 **Recommended pair:** cost per GROSS foot, frame step kept, 0.26 above 8 floors, usable share 83% falling at 0.05. If the owner wants the published flats figure untouched, use 0.42 from 5 floors WITHOUT a frame step, also with 0.05.
-**Left open:** 0.26 for flats is my judgement between consultants (0.06 to 0.22) and raw samples (0.42 to 0.56). No source reports 0.26 for flats. The choice still swings boom land values, so publish results at 0.10, 0.26 and 0.42.
+**Decided 2026-12-22 (coordinating session): 0.10 with the change from wood to concrete.** The three consultants above price one flat at each height, which is what the game sells: 1.37 from 7 to 30 floors here against Seattle's 1.38, 1.15 from 12 to 50 against Altus's 1.11. Above 60 floors no flats source exists, so the climb to 100 floors is the offices' (9 engineering estimates). What a slender tower adds past 7 to 1 is charged on its own. A damper's cost is left out: no source.
+
+**Left open before that:** 0.26 for flats is my judgement between consultants (0.06 to 0.22) and raw samples (0.42 to 0.56). No source reports 0.26 for flats. The choice still swings boom land values, so publish results at 0.10, 0.26 and 0.42.
 
 ## 3. RENT BY FLOOR, RENTED FLATS
 

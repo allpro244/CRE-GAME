@@ -18,6 +18,7 @@
 // lit rooms) so towers do not shimmer and distant walls cost little.
 shader_type spatial;
 render_mode cull_back;
+global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
 uniform sampler2DArray tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -2916,7 +2917,7 @@ void fragment() {
 		base = mix(base,COLOR.rgb*grain,0.85);
 	}
 	vec3 arm = texture(tex_arm, tuv).rgb;
-	vec2 wall_pixel = max(fwidth(m),vec2(0.001));
+	vec2 wall_pixel = max(pixel_share*fwidth(m),vec2(0.001));
 	int li = int(layer);
 	if (li == 7) {
 		// dressed ashlar (limestone, brownstone): the photo's courses read as logs, so its grain
@@ -2973,7 +2974,7 @@ void fragment() {
 		vec2 cell = m/panel_size;
 		vec2 edge = abs(fract(cell+0.5)-0.5)*panel_size;
 		float batch = hash(floor(cell)+c.seed*24.0);
-		float pixel = max(0.001,length(fwidth(m)));
+		float pixel = max(0.001,length(pixel_share*fwidth(m)));
 		float visible = 1.0-smoothstep(0.045,0.19,pixel);
 		float joint = 1.0-smoothstep(0.008,0.017+pixel*0.6,min(edge.x,edge.y));
 		float tie = 1.0-smoothstep(0.018,0.029+pixel*0.5,length(edge-vec2(0.19,0.22)));
@@ -3041,8 +3042,8 @@ void fragment() {
 
 	// Filter along the wall and up it independently. A foreshortened
 	// side elevation still resolves the full vertical rhythm of the floors.
-	float pixel_x = max(0.001, length(vec2(dFdx(m.x), dFdy(m.x))));
-	float pixel_y = max(0.001, length(vec2(dFdx(m.y), dFdy(m.y))));
+	float pixel_x = max(0.001, length(vec2(pixel_share*dFdx(m.x), pixel_share*dFdy(m.x))));
+	float pixel_y = max(0.001, length(vec2(pixel_share*dFdx(m.y), pixel_share*dFdy(m.y))));
 	float fw = max(pixel_x, pixel_y);
 	float far = smoothstep(0.07, 0.16, fw);
 	// A suite stays readable well after a narrow pressure cap disappears.

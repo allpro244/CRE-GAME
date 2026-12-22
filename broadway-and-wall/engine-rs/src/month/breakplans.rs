@@ -29,7 +29,7 @@ fn assembly_free(s: &GameState, p: &JsMap<ParcelRecord>, lead: &str, bbl: &str) 
 fn demolish_for(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord, firm: &str, use_: &str) {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return; }
     s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
-        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
+        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None });
     let cls = rec.class.as_str();
     if T::get(T::CITY_STOCK, cls).is_some() { super::citygrowth::retire_stock(&mut s.econ, rec); }
     s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0));
@@ -68,10 +68,11 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     // THE PROGRAMME IN ITS OWN ORDER: through serde_json's Map it came back sorted, and a job's mix is walked (at
     // delivery it is the building's mix, dev.ts: its class is the first largest share, and every read sums over it)
     job.mix = Some(prog.clone());
+    job.net = Some(JsNum(plan.net));
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     let name = s.rivals[own].name.clone();
     super::groundbreak::note_record_plan(s, p, bbl, lead, sf, floors, &name);
-    let by_use = super::supply::programme_sf(super::supply::rentable_from_spec(sf, floors), &prog);
+    let by_use = super::supply::programme_sf(super::supply::job_rentable(sf, floors, Some(JsNum(plan.net))), &prog);
     super::supply::queue_supply_project(s, bbl, SupplySource::City, None, deliver_m, by_use);
     let near = adj.and_then(|a| a.get(bbl)).is_some_and(|ns| ns.iter().any(|a| s.holdings.get(a).is_some()));
     let mut held = false;
@@ -138,7 +139,7 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let standing = redev && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
         let use_ = pl.r#use.clone();
         let (fl, plate, spec, ltc) = (pl.floors.0, pl.plate.0, pl.spec.0, pl.ltc.0);
-        let uw = |s: &GameState, land: Option<f64>| super::devplan::underwrite_development(s, p, &pl.bbl, &use_, fl, plate, land, 0.0, None, spec, Some(ltc));
+        let uw = |s: &GameState, land: Option<f64>| super::devplan::underwrite_site(s, p, &rec, &use_, fl, plate, land, 0.0, None, spec, Some(ltc));
         let ov = if standing { Some(super::devfeas::redevelopment_basis(s, &rec, &mk)) } else { land_ov };
         let Some(u_now) = uw(s, ov) else { fail(s, before); continue };
         let s_ = u_now.plan.land_basis;

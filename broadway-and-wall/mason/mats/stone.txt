@@ -1,0 +1,73 @@
+# stone: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall bfb092 0.85 0 block
+Trim bfb296 0.75 0
+Base b5a78b 0.82 0 block
+Bay 947f66 0.7 0
+Bronze 54443a 0.45 0.3
+Panel 7d6852 0.6 0
+Roof 6b8577 0.6 0.1
+Pave a3977f 0.9 0
+Plinth 857a69 0.75 0
+Green 567540 0.95 0 leaf
+Leaf 668446 0.95 0 leaf
+Accent 3f6453 0.7 0
+Canvas ac9f80 0.85 0
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+FarWin 5f5951 0.8 0
+FarBow 827867 0.8 0
+FarSill 696259 0.8 0
+FarPane 68655f 0.8 0
+FarLight 878071 0.8 0
+FarBase 928874 0.8 0
+FarCol 968c79 0.8 0
+finish
+Wall a05e49 0.85 0 brick
+Trim c4b495 0.75 0
+Base c0ae8c 0.82 0 block
+Bay c3b292 0.7 0
+Bronze 4b4a48 0.45 0.3
+Panel 66615b 0.6 0
+Roof 76828d 0.6 0.1
+Pave a0947f 0.9 0
+Plinth 7f7568 0.75 0
+Green 567540 0.95 0 leaf
+Leaf 668446 0.95 0 leaf
+Accent 3a5168 0.7 0
+Canvas a99b7e 0.85 0
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+FarWin 544f4d 0.8 0
+FarBow 8d7f6d 0.8 0
+FarSill 7f786a 0.8 0
+FarPane 605654 0.8 0
+FarLight 817063 0.8 0
+FarBase 978b75 0.8 0
+FarCol 9e937d 0.8 0
+finish
+Wall 9b978c 0.85 0 brick
+Trim aeaa9c 0.75 0
+Base a19c8f 0.82 0 block
+Bay 5d7b6d 0.7 0
+Bronze 44574f 0.45 0.3
+Panel 4f6b5f 0.6 0
+Roof 6b8e7f 0.6 0.1
+Pave 98948a 0.9 0
+Plinth 777672 0.75 0
+Green 567540 0.95 0 leaf
+Leaf 668446 0.95 0 leaf
+Accent 84493e 0.7 0
+Canvas aeaa9c 0.85 0
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+FarWin 4d5755 0.8 0
+FarBow 69716a 0.8 0
+FarSill 51605c 0.8 0
+FarPane 5c605f 0.8 0
+FarLight 777772 0.8 0
+FarBase 828279 0.8 0
+FarCol 86877e 0.8 0

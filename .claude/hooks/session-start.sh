@@ -14,8 +14,7 @@
 #      commit on it is already in main);
 #   3. otherwise leave it alone and print a loud warning saying how far behind
 #      it is, so the agent merges main before measuring or changing anything;
-#   4. install dependencies (only when the lockfile changed) and rebuild the
-#      engine bundle, so no probe runs against a stale test/.engine.mjs.
+#   4. install dependencies (only when the lockfile changed).
 # Whatever it printed lands in the agent's context at session start.
 set -uo pipefail
 
@@ -59,7 +58,7 @@ else
   fi
 fi
 
-# --- 4. dependencies and the engine bundle -----------------------------------
+# --- 4. dependencies ----------------------------------------------------------
 hashes=node_modules/.session-start.sha256
 if ! sha256sum --check --status "$hashes" 2>/dev/null; then
   rm -f "$hashes"

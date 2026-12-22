@@ -26,6 +26,7 @@ var outlines: Dictionary = {}  # surviving deed -> shared pick ring
 const GILT := Color(0.95, 0.66, 0.12)
 const RUST := Color(0.55, 0.24, 0.09)
 const RED := Color(0.78, 0.12, 0.10)
+const RAIL := 0.8        # metres
 
 
 func _ready() -> void:
@@ -162,6 +163,18 @@ func set_owned(entries: Array) -> void:
 				var A0 := Vector3(a.x, top + 0.3, a.y); var B0 := Vector3(b.x, top + 0.3, b.y)
 				var A1 := Vector3(a.x, top + 1.25, a.y); var B1 := Vector3(b.x, top + 1.25, b.y)
 				for q in [A0, B0, B1, A0, B1, A1]:
+					st.set_normal(-n)
+					st.add_vertex(q)
+		# a building drawn from rules (mason.gd edge) has gables, vaults and stepped fronts: a rail along its upper edge
+		for run in e.get("edges", []):
+			any = true
+			st.set_color(Color(band.r, band.g, band.b, breathe))
+			for k in run.size() - 1:
+				var a: Vector3 = run[k]
+				var b: Vector3 = run[k + 1]
+				var n := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized()
+				var up := Vector3(0.0, RAIL, 0.0)
+				for q in [a, b, b + up, a, b + up, a + up]:
 					st.set_normal(-n)
 					st.add_vertex(q)
 	owned_mi.mesh = st.commit() if any else null

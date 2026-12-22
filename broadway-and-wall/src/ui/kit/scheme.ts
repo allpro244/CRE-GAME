@@ -32,6 +32,7 @@ import { productOf, productsForUse, type ProductKey, type ProductType } from "@/
 import { layoutProduct } from "@/iface/gen/products";
 import { heldByRaises } from "@/iface/gen/investors";
 import { spendable } from "@/iface/gen/credit";
+import { withReadStatus } from "@/iface/runtime";
 
 export const DESK_USES: DevUse[] = ["office", "multifamily", "mixed", "retail", "industrial"];
 /** The mixed stack the desk builds: shops at grade, offices, flats (capped by the two-storey retail rule). */
@@ -63,6 +64,14 @@ export function topFloors(rec: Parameters<typeof maxFloorsFor>[0], use: DevUse):
 /** The widest footprint (to the use's cap) that still carries `floors` storeys. */
 export function coverFor(rec: Parameters<typeof maxFloorsFor>[0], use: DevUse, floors: number): number {
   return zoningEnvelope(rec, use).find((e) => e.f >= floors)?.c ?? MIN_COVERAGE;
+}
+
+/** The engine prices no building with less than this to rent (engine-rs land pro_forma_ext). */
+const LEAST_SF = 2000;
+/** What to do about a building too small to price. */
+function tooSmall(lotSf: number, floors: number, top: number, cov: number, cap: number): string {
+  if (lotSf * cap * top * 0.9 < LEAST_SF) return "This lot is too small for this use. Try another use, or join it with a lot next door.";
+  return `Too small to build: it needs ${LEAST_SF.toLocaleString()} sf to rent. ${floors < top ? "Add a floor." : cov < cap ? "Cover more of the lot." : "Try another use."}`;
 }
 
 /** The products (pad, centre, flex, box…) this lot's site plan can carry for a use. */
@@ -162,10 +171,15 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const contract: Contract = draft.contract ?? "gmp";
   const custom0 = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(product ? { product: product.key as ProductKey } : {}) };
   const custom = grades ? { ...custom0, grades } : custom0;
-  const planMax = planDevelopment(game, parcels, bbl, use, floors, cov, contract, undefined, custom, bank, spec);
-  const ltc = planMax ? planMax.ltcMax * ltcWant : undefined;
-  const plan = planMax ? planDevelopment(game, parcels, bbl, use, floors, cov, contract, ltc, custom, bank, spec) : null;
-  const bar = zoneUseBar(rec, use, game.econ, use === "mixed" ? devMix("mixed", custom.mix) : undefined, floors);
+  const { value: [planMax, ltc, plan], placeholder } = withReadStatus(() => {
+    const most = planDevelopment(game, parcels, bbl, use, floors, cov, contract, undefined, custom, bank, spec);
+    const share = most ? most.ltcMax * ltcWant : undefined;
+    return [most, share, most ? planDevelopment(game, parcels, bbl, use, floors, cov, contract, share, custom, bank, spec) : null] as const;
+  });
+  const bar = zoneUseBar(rec, use, game.econ, use === "mixed" ? devMix("mixed", custom.mix) : undefined, floors)
+    ?? (plan || placeholder || product ? null : tooSmall(rec.lotArea, floors, top, cov, cap));
+  // what the desk says while there is no price
+  const none = bar ?? (placeholder ? "Working out the price…" : "Nothing can be built here as drawn");
 
   // THE CHEQUE, AS THE ENGINE ASKS IT: equity, points, the hedge the lender
   // insists on, the 6% change-order margin, and any land loan repaid at close
@@ -191,7 +205,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   // every desk's terms on this job, for the lender choice
   const quotes = planMax ? constructionQuotes(game, planMax.mix, planMax.costTotal) : [];
   const quote = plan ? quotes.find((q) => q.lender === plan.lender) : undefined;
-  const why = !plan ? (bar ?? "Nothing can be built here as drawn")
+  const why = !plan ? none
     : purse.closed ? purse.closed
     : game.raises?.[bbl] ? "A raise is open on this lot"
     : short > 0 ? `Short ${Math.round(short / 1000).toLocaleString()}K`
@@ -206,15 +220,18 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const street = withStreet && planMax ? townBuilderRead(game, parcels, bbl, planMax, use) : null;
   const note = plan ? verdictNote(plan, street) : null;
   return {
-    rec, draft, use, legal, prods, product, floors, top, cov, spec, grades, ltcWant, design, plan, planMax, bar, prospect: bts,
+    rec, draft, use, legal, prods, product, floors, top, cov, spec, grades, ltcWant, design, plan, planMax, bar, none, prospect: bts,
     siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
     street, verdictNote: note,
   };
 }
 export type DeskScheme = ReturnType<typeof deskScheme>;
+/** What the Break ground button says while it is off. Why a scheme cannot be built stands in full beside the button. */
+export const offLabel = (d: DeskScheme, money: (v: number) => string) =>
+  !d.plan && d.bar ? "Can't build this yet" : /^Short /.test(d.why ?? "") ? `Short ${money(d.short)}` : d.why;
 
 /**
- * THE BEST STARTING POINTS ON THIS LOT: every legal use at a spread of sizes
+ * THE BEST STARTING POINTS ON THIS LOT: every legal use at a spread of sizes, closed in on the best floor
  * (each at the footprint the size dial would give it) and every product the
  * lot carries, through the same deskScheme, ranked by the hurdle ratio.
  */
@@ -224,10 +241,18 @@ export function bestStarts(game: GameState, parcels: ParcelTable, bbl: string, n
   const out: { use: DevUse; floors: number; product?: ProductKey; hurdle: number; profit: number }[] = [];
   for (const u of legalUses(rec, game.econ)) {
     const top = topFloors(rec, u);
-    const steps = [...new Set([2, 4, 6, 8, 12, 16, 20, 25, 30, 40, top].filter((f) => f >= 1 && f <= top))];
-    for (const f of steps) {
+    const seen = new Map<number, number>();
+    const look = (f: number) => {
+      if (f < 1 || f > top || seen.has(f)) return;
       const d = deskScheme(game, parcels, bbl, { use: u, floors: f, cov: coverFor(rec, u, f), product: undefined, spec: 0.5, ltcWant: 1 }, false);
+      seen.set(f, d.plan ? d.plan.hurdleRatio : -Infinity);
       if (d.plan) out.push({ use: u, floors: f, hurdle: d.plan.hurdleRatio, profit: d.profit });
+    };
+    [1, 3, 5, 7, 8, 12, 20, 32, 50, top].forEach(look);
+    // then either side of the best one, closer each time, down to the floor
+    for (let step = 8; step >= 1; step = Math.floor(step / 2)) {
+      const best = [...seen].reduce((a, b) => (b[1] > a[1] ? b : a), [1, -Infinity])[0];
+      look(best - step); look(best + step);
     }
     for (const p of productsHere(u, rec.lotArea)) {
       const d = deskScheme(game, parcels, bbl, { use: u, product: p.key, spec: 0.5, ltcWant: 1 }, false);

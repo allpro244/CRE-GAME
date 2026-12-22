@@ -121,11 +121,14 @@ pub fn owner_sells(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price:
     let id = s.streetDeedHolder.as_ref().and_then(|h| h.get(bbl)).cloned();
     let pending = s.registerBuys.as_mut().and_then(|r| r.remove(bbl)).is_some();
     let Some(id) = id else { return if pending { "x:market".into() } else { "x:owner".into() } };
-    let econ = super::land::econ_for_land(s);
-    let m = super::land::market_of(&econ);
-    let lp = super::value::LandPx::new(&econ, m.as_ref());
-    let mut snap = super::lots::TownSnap::new(s, p);
+    s.holderCash.get_or_insert_with(JsMap::new);
+    // (streetloans.rs owner_closes in its two halves: the land is priced on the state's own econ, let go before the writes)
+    let tax = {
+        let m = super::land::market_kept(&s.econ);
+        let lp = super::value::LandPx::new(&s.econ, m.as_deref());
+        super::streetloans::owner_tax(s, p, &mut super::lots::TownSnap::new(s, p), &lp, &id, bbl, price)
+    };
     let x = s.streetLoans.as_ref().and_then(|l| l.get(bbl)).cloned();
-    super::streetloans::owner_closes(s, p, &mut snap, &lp, &id, x, bbl, price);
+    super::streetloans::owner_paid(s, &id, x, bbl, price, tax);
     format!("holder:{id}")
 }

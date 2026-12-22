@@ -677,6 +677,7 @@ func _frame_work(delta: float) -> void:
 	eng.poll()
 	if page_watch: page_watch.poll(delta)
 	if raising or page_phase == "generating": _say_how_far()
+	if not ahead_next.is_empty(): _ask_ahead()
 	_project(delta)
 	transit.visible = not walking and not captions_off
 	# the frame rate for the game's FPS readout, once a second
@@ -884,25 +885,41 @@ const AHEAD_TEX := [
 	"red_brick_03", "seaside_rock", "seaworn_stone_tiles", "square_concrete_pavers", "stone_pavers",
 	"weathered_planks"]
 const AHEAD_PROPS := ["exterior_aircon_unit", "fire_hydrant", "metal_trash_can", "street_lamp_01", "water_manhole_cover"]
-var ahead: Array = []
+var ahead: Array = []             # asked for, not collected yet
+var ahead_next: Array = []        # not asked for yet
 
 func _load_ahead() -> void:
 	for dir in ["res://kit", "res://props/street_kit"]:
 		for f in DirAccess.get_files_at(dir):
-			if f.ends_with(".glb.import"): ahead.append(dir.path_join(f.trim_suffix(".import")))
-	for f in ["crane_mast", "crane_top", "car_mixer", "car_truck"]: ahead.append("res://life/%s.glb" % f)
-	for f in AHEAD_PROPS: ahead.append("res://props/%s/%s.gltf" % [f, f])
+			if f.ends_with(".glb.import"): ahead_next.append(dir.path_join(f.trim_suffix(".import")))
+	for f in ["crane_mast", "crane_top", "car_mixer", "car_truck"]: ahead_next.append("res://life/%s.glb" % f)
+	for f in AHEAD_PROPS: ahead_next.append("res://props/%s/%s.gltf" % [f, f])
 	for f in AHEAD_TEX:
-		for part in ["diff", "nor", "arm"]: ahead.append("res://tex/%s_%s.jpg" % [f, part])
+		for part in ["diff", "nor", "arm"]: ahead_next.append("res://tex/%s_%s.jpg" % [f, part])
 	# and the two big sets an earlier start kept in user://: the walls' texture arrays, the people and their clothes
-	for part in ["diff", "nor", "arm"]: ahead.append("%s_%s.res" % [preload("res://facades.gd").tex_kept()[0], part])
-	ahead.append_array(preload("res://people.gd").kept())
-	ahead = ahead.filter(func(f): return ResourceLoader.exists(f) and ResourceLoader.load_threaded_request(f) == OK)
+	for part in ["diff", "nor", "arm"]: ahead_next.append("%s_%s.res" % [preload("res://facades.gd").tex_kept()[0], part])
+	ahead_next.append_array(preload("res://people.gd").kept())
+
+
+# At most half as many at once as Godot's pool has threads (one a processor), the next ones as they come in, every frame.
+# On a PC with an empty shader cache (its first start, or the first with a new graphics driver) each scene waits for the
+# same shader, and it is compiled on that same pool: with every thread waiting for it the game stopped for good.
+# (tools/check-first-start.gd)
+func _ask_ahead(most := OS.get_processor_count() / 2) -> void:
+	var busy := 0
+	for f in ahead:
+		if ResourceLoader.load_threaded_get_status(f) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: busy += 1
+	while busy < most and not ahead_next.is_empty():
+		var f: String = ahead_next.pop_front()
+		if ResourceLoader.exists(f) and ResourceLoader.load_threaded_request(f) == OK:
+			ahead.append(f)
+			busy += 1
 
 
 func _ahead_done() -> void:
 	for f in ahead: ResourceLoader.load_threaded_get(f)
 	ahead = []
+	ahead_next = []
 
 
 # A NEW GAME'S TOWN GOES UP BEHIND THE START SCREEN, a slice a frame (world.gd breathe), so the window answers, the

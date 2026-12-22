@@ -253,11 +253,6 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
     let ltv_max = super::mind::mind_of(s, &s.rivals[ri]).ltvMax.0;
     let rid = s.rivals[ri].id.clone();
     let month = s.month.0;
-    let job_at: HashSet<String> = s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect();
-    let mut plan_at: HashMap<String, GameStateCityPlansItem> = HashMap::new();
-    for pl in s.cityPlans.iter().flatten() { plan_at.insert(pl.bbl.clone(), pl.clone()); }
-    // a lot another scheme on file takes into its site is spoken for, as dev_scheme reads it
-    let promised: HashSet<String> = s.cityPlans.iter().flatten().flat_map(|pl| pl.assemble.iter().flatten().cloned()).collect();
     let mut seen: HashSet<String> = HashSet::new();
     let mut sites: Vec<String> = Vec::new();
     let mut standing: HashSet<String> = HashSet::new();
@@ -272,6 +267,10 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
     lots.extend(super::citygrowth::canvass_in(s, town, ri, looks));
     // what needs no record of the lot is asked first, in order; the lots left are resolved and priced, shared out
     let st: &GameState = s;
+    let job_at: HashSet<&str> = st.cityJobs.iter().flatten().map(|j| j.bbl.as_str()).collect();
+    let plan_at: HashMap<&str, &GameStateCityPlansItem> = st.cityPlans.iter().flatten().map(|pl| (pl.bbl.as_str(), pl)).collect();
+    // a lot another scheme on file takes into its site is spoken for, as dev_scheme reads it
+    let promised: HashSet<&str> = st.cityPlans.iter().flatten().flat_map(|pl| pl.assemble.iter().flatten().map(|b| b.as_str())).collect();
     let mut open = |s: &GameState, bbl: &str| -> bool {
         if !seen.insert(bbl.to_string()) { return false; }
         if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() { return false; }
@@ -295,16 +294,17 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
     });
     for (b, k) in lots.into_iter().zip(kept) { if let Some(clear) = k { if clear { standing.insert(b.clone()); } sites.push(b); } }
     if sites.is_empty() { return; }
+    // the rival's contract on each site as the review finds it, kept before the review writes
+    let contests: Vec<Option<GameStateCityPlansItem>> = sites.iter().map(|b| plan_at.get(b.as_str()).filter(|f| f.firmId.as_deref() != Some(rid.as_str())).map(|f| (*f).clone())).collect();
     let spec = 0.5;
     let lone = super::streetread::builds_without_bank(s, &s.rivals[ri]);
     let stretch = super::streetread::equity_stretch(s);
     let mut cands: Vec<Cand> = Vec::new();
-    for bbl in &sites {
+    for (bbl, contest) in sites.iter().zip(contests) {
         let rec = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl).unwrap() };
         let redev = standing.contains(bbl);
         let map = super::citygrowth::Map { p, adj };
         let Some(ds) = super::citygrowth::dev_scheme(s, &s.rivals[ri], &rec, &mk, if redev { None } else { Some(&map) }) else { continue };
-        let contest = plan_at.get(bbl).filter(|f| f.firmId.as_deref() != Some(rid.as_str())).cloned();
         let kids: Vec<String> = if contest.is_some() { Vec::new() } else { ds.kids.iter().map(|k| k.0.clone()).collect() };
         let before = s.merged.clone();
         let got = (|| -> Option<Cand> {

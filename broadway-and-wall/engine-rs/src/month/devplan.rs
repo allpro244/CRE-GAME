@@ -125,7 +125,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
         site_cost_mult(s, bbl, ground)
     });
     let e = &s.econ;
-    let mk = super::land::market_of(e).unwrap_or_else(|| panic!("devplan: the land market cannot be read here"));
+    let mk = super::land::market_kept(e).unwrap_or_else(|| panic!("devplan: the land market cannot be read here"));
     let kr = super::land::rec_of(&rec, e).unwrap_or_else(|| panic!("devplan: a lot the land kernel will not take"));
     let bid = |gsf: f64| super::contractors::tender_ratio(s, bbl, gsf);
     // a mixed programme travels through devMix("mixed", custom): the custom split normalised, else the street's stack
@@ -165,7 +165,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
     let sc = Scheme { use_: class_ix(&a.use_), floors: a.floors, coverage: a.coverage, envelope_far: far_max, product, cost_mult, lead_m: a.lead_m };
     let pf = land::pro_forma_ext(&kr, &Ctx::new(&mk), &sc, &desk, &ext)?;
     // the land basis: what was paid, else the owner's ask on dirt nobody holds, else the land's value
-    let lp = super::value::LandPx::new(e, Some(&mk));
+    let lp = super::value::LandPx::new(e, Some(&*mk));
     let land_basis = round(match a.land_basis {
         Some(v) => v,
         None => match s.holdings.get(bbl) {
@@ -185,7 +185,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
     let yoc_ex = if build_basis > 0.0 { (pf.stab_noi / build_basis) * 100.0 } else { 0.0 };
     let required = pf.exit_yield_pct * (1.0 + lv::DEV_MARGIN);
     let hurdle = yoc / max(1e-6, required);
-    let (lease_share, load, loc_g, upkeep_cx) = super::land::scheme_upkeep(e, &super::land::as_built(&rec, &pf.built), pf.stab_noi, s.month.0);
+    let (lease_share, load, loc_g, upkeep_cx) = super::land::scheme_upkeep_of(e, super::land::as_built(&rec, &pf.built), pf.stab_noi, s.month.0);
     let upkeep = super::firmplans::Upkeep { lease_share, load, loc_g };
     let mut mix = JsMap::new();
     for (k, v) in pf.built.mix.iter() { mix.set(super::land::class_of(k), JsNum(v)); }
@@ -379,7 +379,7 @@ pub fn plan_reuse_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, opportun
     let points_cost = round(base.points_cost * scale);
     let equity = crate::jsnum::max(0.0, cost_total + interest_reserve - commitment);
     let months = crate::jsnum::max(9.0, round(base.months * 0.70));
-    let mk = super::land::market_of(&s.econ)?;
+    let mk = super::land::market_kept(&s.econ)?;
     let land_carry = round(opportunity * lv::land_carry_factor(months, &mk));
     let basis_total = opportunity + land_carry + cost_total + interest_reserve + points_cost;
     let yoc = base.stab_noi / crate::jsnum::max(1.0, basis_total + base.lease_up_forgone) * 100.0;

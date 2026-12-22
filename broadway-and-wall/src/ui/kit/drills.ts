@@ -47,6 +47,7 @@ function recOf(g: GameState, p: ParcelTable, bbl?: string) {
   return { rec, h, cond: h?.condition ?? initialCondition(rec) };
 }
 
+const WINNER = { builder: "a builder", holder: "an investor", sales: "comparable sales", texture: "opening prices" };
 const none = (title: string): DrillResult => ({ title, total: "—", rows: [] });
 
 export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArgs) => DrillResult> = {
@@ -55,7 +56,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
     return {
       title: "Cash",
       total: usd(g.cash),
-      rows: [...m.cashRows.map((r) => row(r.label, r.amount)), row("Net · " + m.windowLabel, m.cashNet, { strong: true })],
+      rows: [...m.cashRows.map((r) => row(r.label, r.amount)), row("Change · " + m.windowLabel, m.cashNet, { strong: true })],
       link: { label: "Books", go: () => st().setPage("books") },
     };
   },
@@ -67,10 +68,10 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       total: usd(b.total),
       rows: [
         ...b.rows.map((r) => ({
-          label: `${r.bbl ? addr(p, r.bbl) : r.lender} · ${r.kind}`,
+          label: `${r.bbl ? addr(p, r.bbl) : r.lender} · ${r.kind === "mezz" ? "mezzanine" : r.kind}`,
           value: `${usd(r.balance)} · ${pct(r.rate)}${r.maturesM !== undefined ? " · " + monthLabel(r.maturesM) : ""}`,
         })),
-        row("Due ≤ 3 yrs", b.wall, { strong: true }),
+        row("Due within 3 years", b.wall, { strong: true }),
       ],
       link: { label: "Loans", go: () => st().setPage("debt", "Loan by loan") },
     };
@@ -79,27 +80,27 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
   nw(g, p) {
     const b = buildBalanceSheet(g, p);
     const rows: DrillRow[] = [];
-    for (const [cls, v] of Object.entries(b.byClass)) rows.push(row(`${cls} · ${v.n}`, v.gross));
-    if (b.landOnly) rows.push(row(`land · ${b.landCount}`, b.landOnly));
-    if (b.cip) rows.push(row(`Building · ${b.cipN}`, b.cip));
-    if (b.notesVal) rows.push(row(`Notes · ${b.noteCount}`, b.notesVal));
-    if (b.fundInterest) rows.push(row("Fund interest", b.fundInterest));
+    for (const [cls, v] of Object.entries(b.byClass)) rows.push(row(`${cls === "multifamily" ? "Apartments" : cls[0].toUpperCase() + cls.slice(1)} · ${v.n}`, v.gross));
+    if (b.landOnly) rows.push(row(`Land · ${b.landCount}`, b.landOnly));
+    if (b.cip) rows.push(row(`Under construction · ${b.cipN}`, b.cip));
+    if (b.notesVal) rows.push(row(`Loans you own · ${b.noteCount}`, b.notesVal));
+    if (b.fundInterest) rows.push(row("Your fund share", b.fundInterest));
     rows.push(row("Cash", b.cash));
-    rows.push(row("Assets", b.totalAssets, { strong: true }));
+    rows.push(row("Everything you own", b.totalAssets, { strong: true }));
     rows.push(row("Mortgages", -b.mortgages));
-    if (b.cipDebt) rows.push(row("Construction", -b.cipDebt));
-    if (b.mezz) rows.push(row("Mezz", -b.mezz));
-    if (b.facility) rows.push(row("Facility", -b.facility));
-    if (b.locBal) rows.push(row("Line", -b.locBal));
-    if (b.partners) rows.push(row("Partners", -b.partners));
+    if (b.cipDebt) rows.push(row("Construction loans", -b.cipDebt));
+    if (b.mezz) rows.push(row("Mezzanine loans", -b.mezz));
+    if (b.facility) rows.push(row("Portfolio facility", -b.facility));
+    if (b.locBal) rows.push(row("Line of credit", -b.locBal));
+    if (b.partners) rows.push(row("Partners' share", -b.partners));
     if (b.deposits) rows.push(row("Tenant deposits", -b.deposits));
-    rows.push(row("Liabilities", -b.totalLiab, { strong: true }));
+    rows.push(row("Everything you owe", -b.totalLiab, { strong: true }));
     return {
       title: "Net worth",
       total: usd(b.equity),
       rows,
-      formula: "assets − liabilities = equity",
-      series: { label: "NW", pts: (g.nwHistory ?? []).slice(-60) },
+      formula: "what you own less what you owe",
+      series: { label: "Net worth", pts: (g.nwHistory ?? []).slice(-60) },
       link: { label: "Balance sheet", go: () => st().setPage("books") },
     };
   },
@@ -109,15 +110,15 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
     const ga = firmOverheadMonthly(g, p) * 12;
     const m = buildModel(g, st().prevForDigest, p);
     return {
-      title: "Cash flow / yr",
+      title: "Yearly cash flow",
       total: usd(prop - ga),
       rows: [
-        row("Deeds after debt", prop),
+        row("Buildings after loans", prop),
         row("Firm overhead", -ga),
         { label: "Cash · " + m.windowLabel, value: "", strong: true },
         ...m.cashRows.map((r) => row(r.label, r.amount)),
       ],
-      formula: "(deed CF − overhead) × 12",
+      formula: "what the buildings leave after loan payments, less overhead, over 12 months",
       link: { label: "Books", go: () => st().setPage("books") },
     };
   },
@@ -129,12 +130,12 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       title: "Rank",
       total: `${s.rank} of ${s.of}`,
       rows: [
-        row("Your equity", s.equity, { strong: true }),
-        row(`Leader · ${s.leader.name}`, s.leader.eq),
-        ...(s.above ? [row(`Above · ${s.above.name}`, s.above.eq)] : []),
-        row("Median rival", s.medianRival),
+        row("Your net worth", s.equity, { strong: true }),
+        row(`First · ${s.leader.name}`, s.leader.eq),
+        ...(s.above ? [row(`Just above you · ${s.above.name}`, s.above.eq)] : []),
+        row("Typical competitor", s.medianRival),
       ],
-      link: { label: "Rankings", go: () => st().setPage("players") },
+      link: { label: "Competitors", go: () => st().setPage("players") },
     };
   },
 
@@ -149,12 +150,12 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       rows.push({ label: addr(p, h.bbl), value: `${(r.lettableOcc * 100).toFixed(0)}%`, tone: r.lettableOcc < 0.75 ? "neg" : undefined });
     }
     rows.sort((a, b) => parseFloat(a.value) - parseFloat(b.value));
-    rows.push({ label: "Leased", value: sf(o.leasedSf), strong: true }, { label: "Lettable", value: sf(o.lettableSf), strong: true });
+    rows.push({ label: "Leased", value: sf(o.leasedSf), strong: true }, { label: "Could be leased", value: sf(o.lettableSf), strong: true });
     return {
       title: "Occupancy",
       total: `${(o.occ * 100).toFixed(1)}%`,
       rows,
-      formula: "leased sf ÷ lettable sf",
+      formula: "leased space ÷ space that can be leased",
       link: { label: "Leasing", go: () => st().setPage("leasing") },
     };
   },
@@ -164,19 +165,19 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
     const hist = e.history ?? [];
     const ln = a.bbl ? g.holdings[a.bbl]?.loan : undefined;
     return {
-      title: ln ? "Coupon" : "10-year index",
+      title: ln ? "Rate" : "Base rate",
       total: pct(ln ? ln.ratePct : e.indexRate),
       rows: [
-        { label: "Loan index", value: pct(e.indexRate), strong: true },
-        { label: "Short index", value: pct(e.shortIndex ?? e.indexRate) },
-        { label: "Policy", value: pct(e.nat?.policy ?? e.indexRate) },
-        { label: "Phase", value: String(e.phase) },
+        { label: "Base rate", value: pct(e.indexRate), strong: true },
+        { label: "SOFR", value: pct(e.shortIndex ?? e.indexRate) },
+        { label: "Policy rate", value: pct(e.nat?.policy ?? e.indexRate) },
+        { label: "Market phase", value: String(e.phase) },
         ...(ln ? [
-          { label: ln.floating ? "Floating · spread" : "Fixed", value: ln.floating ? pct(ln.spread) : "—" },
-          { label: "Coupon", value: pct(ln.ratePct), strong: true },
+          { label: ln.floating ? "Lender adds" : "Kind", value: ln.floating ? pct(ln.spread) : "Fixed rate" },
+          { label: "Your rate", value: pct(ln.ratePct), strong: true },
         ] : []),
       ],
-      series: { label: "10Y", pts: hist.slice(-120).map((h) => h.indexRate ?? NaN).filter(Number.isFinite) },
+      series: { label: "Base rate", pts: hist.slice(-120).map((h) => h.indexRate ?? NaN).filter(Number.isFinite) },
       link: { label: "Markets", go: () => st().setPage("economy") },
     };
   },
@@ -189,37 +190,37 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
     if (r.h && !r.h.groundLeased) {
       const os = operatingStatement(r.rec, g.econ, r.h, g.month);
       return {
-        title: "NOI / yr",
+        title: "NOI a year",
         total: usd(ownedHoldingNoiYr(g, p, r.h)),
         rows: [
           row("Base rent", os.baseRent),
-          row("Recovered opex", os.recoveredOpex),
-          row("Recovered tax", os.recoveredTax),
-          row("EGI", os.egi, { strong: true }),
-          row("Opex", -os.opex),
+          row("Costs tenants repay", os.recoveredOpex),
+          row("Tax tenants repay", os.recoveredTax),
+          row("All income", os.egi, { strong: true }),
+          row("Running costs", -os.opex),
           row("Management", -os.mgmt),
-          row("Reserves", -os.reserve),
+          row("Repair reserve", -os.reserve),
           row("Property tax", -os.tax),
           ...(os.groundRent ? [row("Ground rent", -os.groundRent)] : []),
-          row("Cash NOI", os.noi, { strong: true }),
+          row("NOI today", os.noi, { strong: true }),
           ...(os.freeRent ? [row("Free rent", os.freeRent)] : []),
-          row("Contract NOI", ip.noi, { strong: true }),
+          row("NOI as signed", ip.noi, { strong: true }),
         ],
-        formula: "EGI − opex − mgmt − reserves − tax",
+        formula: "all income less running costs, management, repairs and tax",
         link: { label: "Rent roll", go: () => st().openProperty(a.bbl!, "leasing") },
       };
     }
     return {
-      title: "NOI / yr",
+      title: "NOI a year",
       total: usd(ip.noi),
       rows: [
-        row("In-place NOI", ip.noi, { strong: true }),
+        row("NOI today", ip.noi, { strong: true }),
         { label: "Occupancy", value: `${(ip.occ * 100).toFixed(0)}%` },
-        { label: "Roll", value: ip.disclosed ? "disclosed" : "estimated" },
+        { label: "Tenant list", value: ip.disclosed ? "from the seller" : "estimated" },
         row("Price", price),
-        { label: "Going-in", value: price > 0 ? pct((ip.noi / price) * 100) : "—", strong: true },
+        { label: "Cap rate", value: price > 0 ? pct((ip.noi / price) * 100) : "—", strong: true },
       ],
-      formula: "NOI ÷ price = going-in",
+      formula: "NOI ÷ price = cap rate",
     };
   },
 
@@ -235,9 +236,9 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       rows: [
         row("NOI", ip.noi),
         row("Price", price),
-        { label: "Market cap", value: pct(mkt), strong: true },
+        { label: "Market cap rate", value: pct(mkt), strong: true },
         // where the market cap comes from: the class's closed deals (propmarket.ts)
-        ...(r.rec.class !== "land" ? [{ label: "From the deals", value: capReadLine(g.econ, r.rec.class as BuiltClass) ?? "—" }] : []),
+        ...(r.rec.class !== "land" ? [{ label: "From recent sales", value: capReadLine(g.econ, r.rec.class as BuiltClass) ?? "—" }] : []),
       ],
       formula: "NOI ÷ price",
     };
@@ -255,11 +256,11 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       total: usd(mark),
       rows: [
         row("NOI", ip.noi),
-        { label: "Market cap", value: pct(capRateFor(r.rec, g.econ, r.cond)) },
-        row("Income value", incomeValueAsIs(r.rec, g.econ, r.cond)),
-        { label: "Appraisal band", value: `${usd(band.lo)} – ${usd(band.hi)}` },
+        { label: "Market cap rate", value: pct(capRateFor(r.rec, g.econ, r.cond)) },
+        row("Value by income", incomeValueAsIs(r.rec, g.econ, r.cond)),
+        { label: "Appraisal range", value: `${usd(band.lo)} to ${usd(band.hi)}` },
         ...(rc ? [row("Replacement cost", rc), { label: "Value ÷ cost", value: `${(mark / rc).toFixed(2)}×` }] : []),
-        row("Mark", mark, { strong: true }),
+        row("Appraised value", mark, { strong: true }),
       ],
       link: r.h ? { label: "Money tab", go: () => st().openProperty(a.bbl!, "money") } : undefined,
     };
@@ -277,19 +278,19 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       rows: [
         { label: "Land $/sf", value: `$${lr.psf.toFixed(0)}`, strong: true },
         ...(s ? [
-          { label: "Best use", value: `${s.use} · ${s.floors} fl · ${Math.round(s.coverage * 100)}%` },
+          { label: "Best use", value: `${s.use === "multifamily" ? "apartments" : s.use} · ${s.floors} floors · ${Math.round(s.coverage * 100)}% of the lot` },
           { label: "Finished $/sf", value: `$${s.valuePsf.toFixed(0)}` },
           { label: "Cost $/sf", value: `$${s.costPsf.toFixed(0)}` },
-          { label: "Residual $/sf", value: `$${s.psf.toFixed(0)}` },
+          { label: "Left for land", value: `$${s.psf.toFixed(0)}` },
         ] : []),
-        { label: "Builder bid", value: `$${lr.builder.toFixed(0)}/sf`, tone: lr.winner === "builder" ? "pos" : undefined },
-        { label: "Holder bid", value: `$${lr.holder.toFixed(0)}/sf`, tone: lr.winner === "holder" ? "pos" : undefined },
-        { label: "Comparable sales", value: `$${(lr.sales ?? 0).toFixed(0)}/sf · ${(lr.salesW ?? 0).toFixed(1)} prints`, tone: lr.winner === "sales" ? "pos" : undefined },
-        { label: "Opening comps", value: `$${lr.texture.toFixed(0)}/sf · ${(lr.seedW ?? 0).toFixed(1)} prints`, tone: lr.winner === "texture" ? "pos" : undefined },
-        { label: "Winner", value: lr.winner, strong: true },
+        { label: "A builder pays", value: `$${lr.builder.toFixed(0)}/sf`, tone: lr.winner === "builder" ? "pos" : undefined },
+        { label: "An investor pays", value: `$${lr.holder.toFixed(0)}/sf`, tone: lr.winner === "holder" ? "pos" : undefined },
+        { label: "Comparable sales", value: `$${(lr.sales ?? 0).toFixed(0)}/sf · ${(lr.salesW ?? 0).toFixed(1)} sales`, tone: lr.winner === "sales" ? "pos" : undefined },
+        { label: "Opening prices", value: `$${lr.texture.toFixed(0)}/sf · ${(lr.seedW ?? 0).toFixed(1)} sales`, tone: lr.winner === "texture" ? "pos" : undefined },
+        { label: "Highest", value: WINNER[lr.winner], strong: true },
         { label: "Lot", value: sf(lot) },
       ],
-      formula: "residual = finished − cost, less margin, per land sf",
+      formula: "left for land = finished value less cost and profit, per sf of land",
       link: r.h ? { label: "Build tab", go: () => st().openProperty(a.bbl!, "build") } : undefined,
     };
   },
@@ -308,13 +309,13 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       .map((t) => ({ label: t.name, value: `$${t.rentPsf.toFixed(2)} · ${sf(t.sf)} · ${monthLabel(t.endM)}`, tone: t.rentPsf < mkt * 0.9 ? "neg" : undefined }));
     const leased = ten.reduce((s0, t) => s0 + t.sf, 0);
     const avg = leased > 0 ? ten.reduce((s0, t) => s0 + t.sf * t.rentPsf, 0) / leased : null;
-    if (avg !== null) rows.push({ label: "In place avg", value: `$${avg.toFixed(2)}`, strong: true });
-    rows.push({ label: "Market", value: `$${mkt.toFixed(2)}`, strong: true });
+    if (avg !== null) rows.push({ label: "Your average", value: `$${avg.toFixed(2)}`, strong: true });
+    rows.push({ label: "Market rent", value: `$${mkt.toFixed(2)}`, strong: true });
     return {
       title: "Rent / sf",
       total: avg !== null ? `$${avg.toFixed(2)}` : `$${mkt.toFixed(2)}`,
       rows,
-      series: { label: "Market", pts: (g.econ.history ?? []).slice(-60).map((x) => x.rent?.[r.rec.class as keyof NonNullable<typeof x.rent>] ?? NaN).filter(Number.isFinite) },
+      series: { label: "Market rent", pts: (g.econ.history ?? []).slice(-60).map((x) => x.rent?.[r.rec.class as keyof NonNullable<typeof x.rent>] ?? NaN).filter(Number.isFinite) },
       link: r.h ? { label: "Rent roll", go: () => st().openProperty(a.bbl!, "leasing") } : undefined,
     };
   },
@@ -329,11 +330,11 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       total: d === null ? "—" : `${d.toFixed(2)}×`,
       rows: [
         row("NOI, last 12 months", covenantNoiYr(g, r.rec, r.h)),
-        row("Debt service", -ds),
-        { label: "Covenant", value: `${r.h.loan.minDSCR.toFixed(2)}×`, strong: true },
-        { label: "Coupon", value: pct(r.h.loan.ratePct) },
+        row("Loan payments", -ds),
+        { label: "Lender's minimum", value: `${r.h.loan.minDSCR.toFixed(2)}×`, strong: true },
+        { label: "Rate", value: pct(r.h.loan.ratePct) },
       ],
-      formula: "last 12 months' NOI ÷ a year of debt service, tested each quarter end",
+      formula: "last 12 months' NOI ÷ a year of loan payments, tested every quarter",
       link: { label: "Money tab", go: () => st().openProperty(a.bbl!, "money") },
     };
   },

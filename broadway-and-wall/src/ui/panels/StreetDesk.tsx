@@ -140,6 +140,8 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                     plan it can be short of the cash for, and partners it has
                     already paid. */}
                 <div className="grid" style={{ margin: "6px 0" }}>
+                  {/* a firm that is gone owns nothing: no debt limit, space or condition to show */}
+                  {!dead && <>
                   <Row k="Most debt" v={`${(mindOf(game, r).ltvMax * 100).toFixed(0)}% of value`} bad={m.ltv > mindOf(game, r).ltvMax}
                     title="The most it is allowed to owe, as a share of what its buildings are worth" />
                   {r.occ !== undefined && (
@@ -148,6 +150,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                   <Row k="Condition of its buildings"
                     v={`${CONDITION_WORD[rivalCondition(r)]} · ${usd(r.capexYr ?? 0)} spent on them this year`}
                     warn={(r.condIdx ?? 1) < 0.55} />
+                  </>}
                   <Row k="Paid out to its owners so far" v={usd(r.distributed ?? 0)}
                     title="Money that has left the firm for good" />
                   <Row k="Founded" v={r.bornM > 0 ? monthLabel(r.bornM) : `before ${START_YEAR}`} />

@@ -52,6 +52,8 @@ export interface LenderIncome {
     funding: number;
     /** Charge-offs less recoveries, at the share this capital bears (a bank's: BANK_CRE_SHARE of each); the whole of them is chargeOffsYr and lossLog. */
     losses: number;
+    /** A bank's losses on its loans that are not on property, over a normal year's (under it in a good year: below nought). */
+    others?: number;
     opex: number;
     tax: number;
     /** Named loans resolved at a loss (a deed in lieu, the auction, a street failure) — straight to capital. */

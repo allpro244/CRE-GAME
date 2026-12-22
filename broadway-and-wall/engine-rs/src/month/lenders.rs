@@ -10,7 +10,7 @@
 //! game makes has them.
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{fixed, max, min, round};
-use crate::state::types::{Alert, BankFailure, Deposits, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderKind, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
+use crate::state::types::{Alert, BankFailure, Deposits, Econ, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderKind, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
 use crate::state::{JsMap, JsNum};
 use super::demand::money;
 use super::fund::log_books;
@@ -45,6 +45,12 @@ pub fn lender_appetite(s: &GameState, name: &str) -> f64 {
         Some(l) if l.failedM.is_some() => 0.0,
         Some(l) => l.appetite.0,
     }
+}
+/// What a bank loses this year on the loans that are not on property, over a normal year's, in points of them: more with
+/// unemployment and with its rise, less in a good year (BANK_OTHER_LOSS_U).
+fn other_losses_pct(e: &Econ) -> f64 {
+    let Some(n) = e.nat.as_ref() else { return 0.0 };
+    100.0 * (T::BANK_OTHER_LOSS_U * (n.unemp.0 - T::SPREAD_U_MEAN) + T::BANK_OTHER_LOSS_RISE * nat_unemp_rise12(e))
 }
 pub fn nat_win(s: &GameState) -> f64 {
     match s.econ.nat.as_ref().and_then(|n| n.creditNat) { Some(v) => v.0, None => s.econ.creditIdx.0 }
@@ -531,13 +537,17 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     } else { opex_of(kind) };
     let opex = (l.book.0 * opex_pct) / 100.0 / 12.0;
     let tax = T::get(T::LENDER_TAX_RATE, kind).unwrap_or(0.0);
-    let pre = interest - funding - losses - opex;
+    // A bank's capital here is its property loans' share of the whole bank's, so the rest of the bank's losses fall on it
+    // too: what they come to over a normal year's (their own rates pay for those), on the book the share stands for.
+    let others = if kind == "bank" { l.book.0 * (1.0 - T::BANK_CRE_SHARE) * other_losses_pct(&s.econ) / 100.0 / 12.0 } else { 0.0 };
+    let pre = interest - funding - losses - others - opex;
     let net = round(pre * (1.0 - tax));
     {
-        let y = l.incYr.get_or_insert(LenderIncome { interest: JsNum(0.0), funding: JsNum(0.0), losses: JsNum(0.0), opex: JsNum(0.0), tax: JsNum(0.0), writeOffs: None });
+        let y = l.incYr.get_or_insert(LenderIncome { interest: JsNum(0.0), funding: JsNum(0.0), losses: JsNum(0.0), others: None, opex: JsNum(0.0), tax: JsNum(0.0), writeOffs: None });
         y.interest = JsNum(y.interest.0 + round(interest)); y.funding = JsNum(y.funding.0 + round(funding));
         y.losses = JsNum(y.losses.0 + round(losses)); y.opex = JsNum(y.opex.0 + round(opex));
         y.tax = JsNum(y.tax.0 + round(pre - net));
+        if kind == "bank" { y.others = Some(JsNum(oo(y.others, 0.0) + round(others))); }
     }
     l.netIncomeYr = JsNum(l.netIncomeYr.0 + net);
     l.capital = JsNum(round(l.capital.0 + net + losses));
@@ -583,9 +593,9 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
 
     if month % 12.0 == 0.0 && month > 0.0 {
         if let Some(y) = &l.incYr {
-            l.incPrevYr = Some(LenderIncPrevYr { interest: y.interest, funding: y.funding, losses: y.losses, opex: y.opex, tax: y.tax, writeOffs: y.writeOffs, netIncome: l.netIncomeYr, dividends: JsNum(oo(l.divYr, 0.0)), chargeOffs: l.chargeOffsYr });
+            l.incPrevYr = Some(LenderIncPrevYr { interest: y.interest, funding: y.funding, losses: y.losses, others: y.others, opex: y.opex, tax: y.tax, writeOffs: y.writeOffs, netIncome: l.netIncomeYr, dividends: JsNum(oo(l.divYr, 0.0)), chargeOffs: l.chargeOffsYr });
         }
-        l.incYr = Some(LenderIncome { interest: JsNum(0.0), funding: JsNum(0.0), losses: JsNum(0.0), opex: JsNum(0.0), tax: JsNum(0.0), writeOffs: None });
+        l.incYr = Some(LenderIncome { interest: JsNum(0.0), funding: JsNum(0.0), losses: JsNum(0.0), others: None, opex: JsNum(0.0), tax: JsNum(0.0), writeOffs: None });
         l.chargeOffsYr = JsNum(0.0); l.netIncomeYr = JsNum(0.0); l.divYr = Some(JsNum(0.0)); l.parentYr = Some(JsNum(0.0));
     }
 
@@ -613,10 +623,10 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
             news(s, NewsItemKind::Info, format!("{} failed and was acquired the same weekend. All deposits transferred, insured or not; no loss to your account.", l.name), None);
         }
         let z = JsNum(0.0);
-        let yr = l.incYr.clone().unwrap_or(LenderIncome { interest: z, funding: z, losses: z, opex: z, tax: z, writeOffs: None });
+        let yr = l.incYr.clone().unwrap_or(LenderIncome { interest: z, funding: z, losses: z, others: None, opex: z, tax: z, writeOffs: None });
         let pv = l.incPrevYr.clone();
         let nii = (yr.interest.0 - yr.funding.0) + pv.as_ref().map_or(0.0, |p| p.interest.0 - p.funding.0);
-        let loss_all = yr.losses.0 + pv.as_ref().map_or(0.0, |p| p.losses.0) + oo(yr.writeOffs, 0.0) + pv.as_ref().and_then(|p| p.writeOffs).map_or(0.0, |v| v.0);
+        let loss_all = yr.losses.0 + oo(yr.others, 0.0) + pv.as_ref().map_or(0.0, |p| p.losses.0 + oo(p.others, 0.0)) + oo(yr.writeOffs, 0.0) + pv.as_ref().and_then(|p| p.writeOffs).map_or(0.0, |v| v.0);
         let opex_all = yr.opex.0 + pv.as_ref().map_or(0.0, |p| p.opex.0);
         let delinq = l.delinquent.0;
         let cvt = cr / max(0.01, target);

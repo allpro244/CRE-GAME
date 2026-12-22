@@ -113,7 +113,7 @@ export function prepareQA(app,root,write=true){
    crate::journal::post(&who,"cash","maintenance","x:property",tb::MAINT_NET*f.share.0*crew_steady*unit,"");`);
  edit("lenders","l.capital = JsNum(round(l.capital.0 + net + losses));",`
    let who=format!("bank:{}",l.name);
-   for (cat,cp,d) in [("interest","x:loanBook",interest),("funding","x:funders",-funding),("opex","x:overhead",-opex),("tax","x:tax",net-pre),("round","x:round",round(l.capital.0+net+losses)-(l.capital.0+net+losses))] {
+   for (cat,cp,d) in [("interest","x:loanBook",interest),("funding","x:funders",-funding),("otherLoans","x:credit",-others),("opex","x:overhead",-opex),("tax","x:tax",net-pre),("round","x:round",round(l.capital.0+net+losses)-(l.capital.0+net+losses))] {
       crate::journal::post(&who,"capital",cat,cp,d,"");
    }`);
  edit("lenders","l.capital = JsNum(l.capital.0 - div);",'crate::journal::post(&format!("bank:{}",l.name),"capital","dividend","x:equity",-div,"");');

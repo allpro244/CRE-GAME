@@ -443,6 +443,13 @@ pub const RATE_PULL: f64 = 0.5;
 pub const STICKY: f64 = 0.03;
 pub const DE_NOVO_CAPITAL: f64 = 20000000.0;
 pub const BANK_CRE_SHARE: f64 = 0.27;
+// What a bank loses in a year on everything but its property loans, in points: 0.193 a point of unemployment and 0.282 a
+// point of its rise over the year (all insured banks, 1991 to 2025 less 2020 and 2021, when relief paid the loans; 33
+// years, R2 0.80; charge-offs from the FDIC's yearly totals less the Fed's rate on property loans). 0.6 in a good year,
+// 0.9 at normal unemployment, 2.7 in 2009.
+// https://api.fdic.gov/banks/summary (LNLS, NTLNLS) https://fred.stlouisfed.org/series/CORCREXFACBS https://fred.stlouisfed.org/series/UNRATE
+pub const BANK_OTHER_LOSS_U: f64 = 0.193;
+pub const BANK_OTHER_LOSS_RISE: f64 = 0.282;
 pub const LEGAL_LENDING_LIMIT: f64 = 0.15;
 pub const REFI_FEE: f64 = 0.01;
 pub const CAP_PREMIUM_PCT: f64 = 0.0125;

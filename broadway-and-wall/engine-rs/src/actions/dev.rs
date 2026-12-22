@@ -264,6 +264,7 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
     if h.sale.is_some() { return Outcome::err("It is listed for sale. Withdraw the listing first."); }
     if h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) > 0.0 { return Outcome::err("Pay off the mortgage before demolishing."); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Release this building from the portfolio facility first."); }
     let leased = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0) + lots::use_rentable_sf(&rec, "multifamily") * h.occ.map_or(0.0, |v| v.0);
     if leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)) > 0.2 {
         return Outcome::err(format!("The building is {}% let. It must be 20% or less to demolish. Halt leasing and let leases expire, or buy them out (Leasing).", crate::fmt::to_fixed(100.0 * leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)), 1)));

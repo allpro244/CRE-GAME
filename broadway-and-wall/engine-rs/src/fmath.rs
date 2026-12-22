@@ -124,6 +124,39 @@ pub fn exp(mut x: f64) -> f64 {
         y * twopk * TWOM1000
     }
 }
+/// `exp` down a column, the same bits as `exp` gives each. A column of -700 <= x <= 0 (what a softmax against its best
+/// feeds it) takes `exp_down`, which the compiler can run on several at once; any other goes through `exp`.
+pub fn exp_col(v: &mut [f64]) {
+    #[cfg(debug_assertions)]
+    let want: Vec<u64> = v.iter().map(|x| exp(*x).to_bits()).collect();
+    if v.iter().fold(true, |ok, x| ok & (*x <= 0.0) & (*x >= -700.0)) { for x in v.iter_mut() { *x = exp_down(*x); } }
+    else { for x in v.iter_mut() { *x = exp(*x); } }
+    #[cfg(debug_assertions)]
+    for (x, w) in v.iter().zip(want) { assert_eq!(x.to_bits(), w, "exp_col"); }
+}
+/// `exp` for -700 <= x <= 0: its own steps in its own order, each of its branches a choice between two values. Its
+/// tests of the high word are tests of |x| against the word's first double; its branch without a k is the other one at
+/// k = 0 (hi = x, lo = 0, times 1); its cast to a whole k rounds toward zero, which here is the nearest whole number,
+/// or the one above it.
+#[inline(always)]
+fn exp_down(x: f64) -> f64 {
+    const SHIFT: f64 = 6755399441055744.0; // 1.5 * 2^52 [M]: added and taken off, it leaves the nearest whole number
+    const EXPO: f64 = 4503599627370496.0 + 1023.0; // 2^52 and the exponent's bias: k's low bits, ready to shift up
+    let ax = -x;
+    let q = INVLN2 * x - 0.5;
+    let near = (q + SHIFT) - SHIFT;
+    let up = near + 1.0;
+    let far = if near < q { up } else { near };
+    let one = if ax < words(0x3FF0A2B2, 0) { -1.0 } else { far };
+    let k = if ax < words(0x3fd62e43, 0) { 0.0 } else { one };
+    let (hi_, lo_) = (x - k * LN2_HI, k * LN2_LO);
+    let r = hi_ - lo_;
+    let t = r * r;
+    let c = r - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
+    let y = (1.0 - ((lo_ - (r * c) / (2.0 - c)) - hi_)) * f64::from_bits((k + EXPO).to_bits() << 52);
+    let tiny = 1.0 + x;
+    if ax < words(0x3e300000, 0) { tiny } else { y }
+}
 
 // ---------------------------------------------------------------- log
 const LG1: f64 = 6.666666666666735130e-01;

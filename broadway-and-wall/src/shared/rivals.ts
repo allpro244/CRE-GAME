@@ -24,8 +24,3 @@
 // close in 2010, rising to 19.5 months in 2014 and 19.8 in 2015 to date; the
 // top ten managers since 2013, 14.7 months. Fourteen sits at the fast end.
 export const RAISE_M = 14;
-
-/** Where `cash` would rank among the opening firms (competitorOpeningTable's rankBy): one more than the firms over it. */
-export function openingRank(rankBy: number[], cash: number): number {
-  return rankBy.filter((v) => v > cash).length + 1;
-}

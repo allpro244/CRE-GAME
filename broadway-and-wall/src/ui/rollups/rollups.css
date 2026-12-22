@@ -34,10 +34,10 @@
    always fits — a sliver you cannot read is a number you do not have. */
 .wall-seg {
   appearance: none; border: 0; margin: 0; padding: 0 3px;
-  min-width: 36px; cursor: pointer;
+  min-width: 48px; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   font-family: var(--mono); font-variant-numeric: tabular-nums;
-  font-size: 10px; color: var(--paper);
+  font-size: 11px; color: var(--paper);
   overflow: hidden; white-space: nowrap;
   transition: filter 0.15s var(--ease);
 }

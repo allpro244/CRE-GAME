@@ -6,7 +6,7 @@ import { START_YEAR } from "@/shared/types";
 import { dscr } from "@/iface/gen/debt";
 import { facilityMetrics } from "@/iface/gen/facility";
 import { resolveRec } from "@/iface/gen/value";
-import { usd } from "@/ui/format";
+import { cover, coverTitle, usd } from "@/ui/format";
 import "./rollups.css";
 
 /**
@@ -35,6 +35,7 @@ interface Seg {
   matM: number;
   d: number | null;      // coverage today, from the engine's own dscr
   tone: Tone;
+  opensM?: number;       // a job on site: the month its building opens
 }
 
 /**
@@ -48,7 +49,8 @@ function toneOf(l: { minDSCR: number; ioUntilM: number }, d: number | null, mont
   return d >= 1.35 ? "ok" : d >= 1.2 ? "thin" : "under";
 }
 
-export function MaturityWall() {
+/** `onPick` opens the loan the player clicked: a building, or null for the portfolio facility. */
+export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void }) {
   const game = useStore((s) => s.game);
   const parcels = useStore((s) => s.parcels);
 
@@ -90,18 +92,18 @@ export function MaturityWall() {
     if (f && f.balance > 0) {
       const fm = facilityMetrics(game, parcels);
       put({
-        bbl: null, name: `${f.lender} facility · ${f.bbls.length} deeds`, kind: "facility",
+        bbl: null, name: `Portfolio facility, ${f.bbls.length} buildings`, kind: "facility",
         bal: f.balance, matM: f.maturityM, d: fm.dscr,
         tone: toneOf(f, fm.dscr, game.month),
       });
     }
-    // CONSTRUCTION PAPER IS DEBT TOO. A job's loan is due when the building
-    // is a year past delivery — the takeout the Debt desk's old ladder always
-    // counted — and it has no operating coverage to quote until it opens.
+    // CONSTRUCTION PAPER IS DEBT TOO. On opening day the job's loan becomes a
+    // five-year loan (devmonth.rs MINI_PERM_TERM_M), so that is when it is due;
+    // it has no operating coverage to quote until it opens.
     for (const d of Object.values(game.developments ?? {})) {
       if (!(d.loanBalance > 0)) continue;
       const name = resolveRec(parcels, game, d.bbl)?.address ?? d.bbl;
-      put({ bbl: d.bbl, name, kind: "construction", bal: d.loanBalance, matM: d.deliverM + 12, d: null, tone: "mute" });
+      put({ bbl: d.bbl, name, kind: "construction", bal: d.loanBalance, matM: d.deliverM + 60, d: null, tone: "mute", opensM: d.deliverM });
     }
     for (const y of years) y.segs.sort((a, b) => a.matM - b.matM);
     const max = Math.max(1, ...years.map((y) => y.total));
@@ -109,13 +111,13 @@ export function MaturityWall() {
   }, [nativeReadsVersion(), game, parcels]);
 
   if (!wall || wall.total <= 0) return null;
-  const { focus, setPage } = useStore.getState();
+  const NAME = { mortgage: "mortgage", mezzanine: "mezzanine loan", construction: "construction loan", facility: "" } as const;
 
   return (
     <div className="page-section">
       <div className="page-section-head has-gloss"
-        title="Each segment is one loan, showing its coverage today. Green is 1.35x coverage or better, brown is 1.20–1.35x, red is under 1.20x; grey paper is interest-only or untested, figure shown regardless. A wall (a third of the book due in one year) landing in a shut credit window means refinancing on the lender's terms, or not at all.">
-        The maturity wall · next ten years
+        title="Each block is one loan, in the year it must be repaid or replaced. The number is how many times the building's income covers its payments today: green is 1.35× or more, brown 1.20× to 1.35×, red under 1.20×. Grey loans are interest-only or not tested on income. Too much due in one year is a risk: if lenders are not lending that year, you may have to sell.">
+        Loans due by year · next ten years
       </div>
       <div className="wall-rows">
         {wall.years.map((y) => {
@@ -127,13 +129,10 @@ export function MaturityWall() {
                 {y.total > 0 && (
                   <div className="wall-bar" style={{ width: `${Math.max(3, (y.total / wall.max) * 100)}%` }}>
                     {y.segs.map((s) => {
-                      const what = s.kind === "facility" ? s.name : `${s.name} · ${s.kind === "construction" ? "construction loan" : s.kind}`;
-                      const cover = s.d !== null
-                        ? `coverage ${s.d.toFixed(2)}x today`
-                        : "no coverage to quote";
-                      const label = s.kind === "construction"
-                        ? `${what} — ${usd(s.bal)} drawn, due at takeout around ${monthLabel(s.matM)}; no coverage until it opens. Open the debt desk.`
-                        : `${what} — ${usd(s.bal)} balloons ${monthLabel(s.matM)}, ${cover}. Open the debt desk.`;
+                      const what = s.kind === "facility" ? s.name : `${s.name}, ${NAME[s.kind]}`;
+                      const label = s.opensM !== undefined
+                        ? `${what}: ${usd(s.bal)} so far. Opens ${monthLabel(s.opensM)}, then a 5-year loan. Click for the building.`
+                        : `${what}: ${usd(s.bal)} due ${monthLabel(s.matM)}. ${s.d === null ? "No income yet to compare." : `Coverage today: ${coverTitle(s.d)?.replace("Exactly ", "") ?? cover(s.d)}.`} Click for ${s.bbl ? "refinance offers" : "the facility"}.`;
                       return (
                         <button
                           key={`${s.bbl ?? "facility"}:${s.kind}`}
@@ -142,9 +141,9 @@ export function MaturityWall() {
                           style={{ flexGrow: s.bal }}
                           title={label}
                           aria-label={label}
-                          onClick={() => { if (s.bbl) focus(s.bbl); setPage("debt"); }}
+                          onClick={() => { if (s.opensM !== undefined && s.bbl) useStore.getState().focus(s.bbl, true); else onPick(s.bbl); }}
                         >
-                          {s.d !== null ? `${s.d.toFixed(2)}x` : "—"}
+                          {cover(s.d)}
                         </button>
                       );
                     })}
@@ -153,7 +152,7 @@ export function MaturityWall() {
               </div>
               <span className="wall-amt">
                 {y.total > 0 ? usd(y.total) : "—"}
-                {share > 0.3 && <span className="wall-flag"> · the wall — {(share * 100).toFixed(0)}% of the debt</span>}
+                {share > 0.3 && wall.years.some((o) => o !== y && o.total > 0) && <span className="wall-flag"> · {(share * 100).toFixed(0)}% of your loans in one year</span>}
               </span>
             </div>
           );

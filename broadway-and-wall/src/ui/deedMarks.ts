@@ -1,7 +1,9 @@
-import type { GameState } from "@/shared/engineTypes";
-import type { ParcelTable } from "@/data/types";
-import { ownedHoldingValue, ownedContractNoiYr } from "@/iface/gen/value";
+import type { GameState, Holding } from "@/shared/engineTypes";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
+import { ownedHoldingValue, ownedContractNoiYr, rentableSf } from "@/iface/gen/value";
 import { allocatedAmount } from "@/iface/gen/facility";
+import { returnsToDate } from "@/iface/gen/standing";
+import type { DeedReturn } from "@/shared/types/engine/standing";
 
 /**
  * ONE APPRAISAL PER DEED PER STATE. The Portfolio and Books tables re-ran a
@@ -26,6 +28,28 @@ export function deedMark(s: GameState, parcels: ParcelTable, bbl: string): { v: 
     m.set(bbl, r);
   }
   return r;
+}
+
+/** What net worth counts of a job under way, on top of the lot it stands on: the money in it, net of its loan (networth.rs cip_equity). */
+export function moneyInJob(s: GameState, bbl: string): number {
+  const d = s.developments[bbl];
+  return d ? Math.max(0, d.equitySpent + d.drawn - d.reserveUsed - d.loanBalance) : 0;
+}
+
+/** The building's quarterly record. Its rent is kept per foot of floor area (holdingsmonth.rs); every other screen quotes the space that can be let, so this does too. */
+export function quarters(rec: ParcelRecord, h: Holding): number[][] {
+  const up = rec.bldgArea / Math.max(1, rentableSf(rec));
+  return (h.hist ?? []).map((r) => (up > 1 ? [r[0], r[1], Math.round(r[2] * up), r[3]] : r));
+}
+
+/** The engine's return on each deed, with the money in a job under way counted as equity: it counts it going in and not what it became. */
+export function returnsSoFar(s: GameState, parcels: ParcelTable): DeedReturn[] {
+  return returnsToDate(s, parcels).map((r) => {
+    const inJob = moneyInJob(s, r.bbl);
+    if (!inJob) return r;
+    const equityNow = r.equityNow + inJob;
+    return { ...r, equityNow, multiple: (r.cashBack + equityNow) / Math.max(1, r.equityIn), irr: null };
+  });
 }
 
 /**

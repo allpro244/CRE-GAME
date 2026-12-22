@@ -40,6 +40,10 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
         let rec = { let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, &f.bbl) };
         let (Some(rec), Some(ri)) = (rec, ri) else { s.bankFcls.as_mut().unwrap().remove(i); continue };
         if !has_deed(&s.rivals[ri], &f.bbl) || s.holdings.get(&f.bbl).is_some() { s.bankFcls.as_mut().unwrap().remove(i); continue; }
+        // the notice goes with the loan it enforces: paid off, refinanced with another desk, or written off when its firm failed
+        let owed = s.cityLoans.as_ref().and_then(|l| l.get(&f.bbl)).is_some_and(|x| x.obligorId == f.firmId
+            && (x.lender == f.lender || x.arrearsMs.map_or(0.0, |v| v.0) > 0.0));
+        if !owed { s.bankFcls.as_mut().unwrap().remove(i); continue; }
         if s.rivals[ri].failedM.is_some() { continue; }
         let cure = max(1.0, round(f.debt.0 * 0.08));
         let r = &s.rivals[ri];

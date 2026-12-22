@@ -56,7 +56,7 @@ import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/iface/gen/investors";
 import { heldByRaises } from "@/iface/gen/investors";
 import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/kit/LookPicker";
-import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
+import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS, standsAs } from "@/godot/signature/signature";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
@@ -689,9 +689,10 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site, cityUp], st.trying);
   // (the one that is on is the kept one, not the one pointed at)
-  const onKey = useKept(() => (design.signature ? `sig:${design.signature}` : block ? "" : design.form ?? ""), [design.form, design.signature], st.trying);
+  const onKey = useKept(() => (design.signature ? `sig:${standsAs(design.signature)}` : block ? "" : design.form ?? ""), [design.form, design.signature], st.trying);
   const fits = useStore((s) => s.designSigFits);
-  const landmarks = SIGNATURE_FORMS.filter((f) => site.year >= f.from);
+  // (the one a saved design's retired landmark now stands as is listed whatever its year)
+  const landmarks = SIGNATURE_FORMS.filter((f) => site.year >= f.from || onKey === `sig:${f.key}`);
   // (counted as the landmarks that can stand at this height: the rest are listed after them, greyed with the reason)
   const lmHere = landmarks.filter((f) => site.floors >= f.minFloors && (!fits || fits.includes(f.key))).length;
   const tall = site.floors >= SIGNATURE_MIN_FLOORS;

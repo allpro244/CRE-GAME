@@ -1,5 +1,5 @@
 import { jobTrouble } from "@/iface/gen/jobTrouble";
-import { stanceOf } from "@/iface/gen/value";
+import { stanceOf } from "@/shared/value";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
 // Property panel shell — glance card + tab router for one selected deed.

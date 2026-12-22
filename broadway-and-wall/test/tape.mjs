@@ -25,17 +25,19 @@
 // and dates are stripped — because "68 E 10th St sold" and "116 W 4th St sold"
 // are one emitter printing twice, and counting them as two is how a tape that
 // says one thing over and over looks varied.
-import { fixtureEngine } from "./fixture-engine.mjs";
+import { harnessEngine } from "./rs-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leaseAtMarket } from "./leasepolicy.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await fixtureEngine();
+const E = await harnessEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
-const SEEDS = (process.env.SEEDS ?? "550991,12007,73303,11,22,4242,90210").split(",").map(Number);
-const MONTHS = Number(process.env.HZ ?? 600);
+// Voices only add up over seeds and months, so the floor is hardest on a short tape: two towns, ten years, is the test.
+// SEEDS=550991,12007,73303,11,22,4242,90210 HZ=600 measures the paper itself.
+const SEEDS = (process.env.SEEDS ?? "550991,12007").split(",").map(Number);
+const MONTHS = Number(process.env.HZ ?? 120);
 const LOUD = (n) => n.kind === "warn" || n.kind === "event";
 
 // One emitter, many instances. PROPER NOUNS ARE THE HARD PART and getting them

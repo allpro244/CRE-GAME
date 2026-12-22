@@ -298,6 +298,7 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
     let contests: Vec<Option<GameStateCityPlansItem>> = sites.iter().map(|b| plan_at.get(b.as_str()).filter(|f| f.firmId.as_deref() != Some(rid.as_str())).map(|f| (*f).clone())).collect();
     let spec = 0.5;
     let lone = super::streetread::builds_without_bank(s, &s.rivals[ri]);
+    let stretch = super::streetread::equity_stretch(s);
     let mut cands: Vec<Cand> = Vec::new();
     for (bbl, contest) in sites.iter().zip(contests) {
         let rec = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl).unwrap() };
@@ -315,9 +316,8 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
             let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let uw = |s: &GameState, sp: f64| super::devplan::underwrite_development(s, p, bbl, use_, ds.floors, plate, land_ov, plan_lead_m(lead), product, sp, Some(ltv_max));
             let mut u = uw(s, spec)?;
-            let b_ = if redev { ds.on.start - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) }
-                else if !kids.is_empty() || ds.kids.is_empty() { ds.on.start }
-                else { super::citygrowth::dev_scheme(s, &s.rivals[ri], &rec, &mk, None).map_or(ds.on.start, |x| x.on.start) };
+            // the sum its start will be held to (breakplans.rs), on the same plan
+            let mut b_ = super::streetread::site_worth(s, &s.rivals[ri], &u.plan, use_, &mk, stretch);
             let land = u.plan.land_basis;
             if !(b_ - land >= 0.0) { return None; }
             let mut tier_spec = spec;
@@ -330,6 +330,10 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
                     let pr = tier_profit(&ut.plan);
                     if pr > best { best = pr; u = ut; tier_spec = t.1; }
                 }
+            }
+            if tier_spec != spec {
+                b_ = super::streetread::site_worth(s, &s.rivals[ri], &u.plan, use_, &mk, stretch);
+                if !(b_ - land >= 0.0) { return None; }
             }
             super::ownsites::note_pencil(s, ri, bbl);
             if !u.financeable && !lone { return None; }

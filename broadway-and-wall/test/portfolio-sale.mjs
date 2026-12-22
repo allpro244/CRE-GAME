@@ -15,9 +15,6 @@ const check = (ok, msg) => {
 
 console.log("\nPORTFOLIO SALE — buyer depth and empty-room silence\n");
 
-check(typeof E.portfolioBuyerDepth === "function", "portfolioBuyerDepth is exported");
-check(typeof E.portfolioBuyers === "function", "portfolioBuyers is exported — the roster firms that can close a book");
-
 // Quote must not invent a buyer when the pool is empty.
 {
   const { loadCity } = await import(join(HERE, "city.mjs"));
@@ -32,9 +29,8 @@ check(typeof E.portfolioBuyers === "function", "portfolioBuyers is exported — 
     picks.push(L);
     if (picks.length >= 2) break;
   }
-  if (picks.length < 2) {
-    console.log("  SKIP  could not find two cheap buildings for the empty-room case");
-  } else {
+  check(picks.length === 2, "two cheap buildings on the tape");
+  if (picks.length === 2) {
     for (const L of picks) {
       const r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1);
       if (r.err) throw new Error(r.err);
@@ -45,11 +41,17 @@ check(typeof E.portfolioBuyers === "function", "portfolioBuyers is exported — 
     check(q.depth <= E.livingRivals(g).length, "quote depth counts firms on the street, never more");
     check(E.portfolioBuyerDepth(g, parcels, bundle, 1e13) === 0, "a cheque bigger than the street has no buyer");
     check(Number.isFinite(q.depth) && q.depth >= 0, "depth is never invented above the real pool");
-    // With nobody able to fund it, listing must refuse rather than burn nine months.
-    if (q.depth <= 0) {
-      const listed = E.listPortfolio(g, parcels, bundle, q.indicative);
+    // With nobody able to fund it, listing must refuse rather than burn nine months: every firm in distress buys nothing.
+    {
+      const broke = structuredClone(g);
+      for (const r of broke.rivals) r.stressMs = 1;
+      const none = E.portfolioQuote(broke, parcels, bundle);
+      check(none.depth === 0, `a street in distress has no buyer (${none.depth})`);
+      const listed = E.listPortfolio(broke, parcels, bundle, none.indicative);
       check(!!listed.err && !listed.s.portfolioSale, "a book nobody in town can fund cannot go to market as a portfolio");
-    } else {
+    }
+    check(q.depth > 0, `a firm in town can fund the book (${q.depth})`);
+    if (q.depth > 0) {
       const listed = E.listPortfolio(g, parcels, bundle, Math.round(q.indicative * 0.95));
       check(!listed.err && !!listed.s.portfolioSale, "fundable book lists");
       g = listed.s;

@@ -3,7 +3,7 @@
 // vacant lots (cash unconstrained, auto-lease on at Market), follows each to
 // 36 months after delivery, and prints plan NOI / plan value against the
 // value at delivery, NOI and value at +36 months, and the takeout loan.
-//   pnpm engine && node tools/mdga/plan-vs-delivered.mjs   (slow: ~15 min)
+//   node tools/mdga/plan-vs-delivered.mjs   (slow: ~15 min)
 //   PICK=fringe USE=multifamily …   small low-demand lots, the seed-4 shape
 import { fixtureEngine } from "../../test/fixture-engine.mjs";
 import { dirname, join } from "node:path";

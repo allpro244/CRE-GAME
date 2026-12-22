@@ -29,6 +29,7 @@ import { siteDeeds } from "@/iface/gen/actions";
 import { useLabel, devUseLabel, occRead, occLabel, occTitle, Big, Row } from "@/ui/panels/shared";
 import { Concentration } from "@/ui/rollups/Concentration";
 import { ExitsRecord } from "@/ui/rollups/ExitsRecord";
+import { defaultedLoan } from "@/ui/advisor";
 import { whyNoSale } from "@/ui/panels/file/read";
 import "@/ui/cleanup-portfolio.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -364,7 +365,7 @@ export function PortfolioPage() {
         <div className="alarm" style={{ marginTop: 10 }}>
           {Object.values(game.workouts!).map((w) => {
             const r = resolveRec(parcels, game, w.bbl);
-            const loan = game.holdings[w.bbl]?.loan;
+            const loan = game.holdings[w.bbl] ? defaultedLoan(w, game.holdings[w.bbl]) : null;
             const couponOk = !!loan && fundableNow(game, parcels) >= loan.monthlyPmt;
             return (
               <div key={w.bbl} className="neg" style={{ cursor: "pointer" }} title="Open the building to see your choices" onClick={() => open(w.bbl)}>
@@ -567,10 +568,11 @@ export function PortfolioPage() {
             // the lender's test looks back a year: today's income can already be under it (the building's debt card says the same)
             const nowCover = h.loan && ds > 0 ? noi / 12 / ds : null;
             const fallen = nowCover !== null && cover !== null && h.loan!.minDSCR > 0 && cover >= h.loan!.minDSCR && nowCover < h.loan!.minDSCR;
+            const wkPaid = !!wk && fundableNow(game, parcels) >= (defaultedLoan(wk, h)?.monthlyPmt ?? Infinity);
             const bits = [
               wk ? (wk.stage === "foreclosure" ? "foreclosure filed"
                 : wk.stage === "forbearance" ? "loan extended"
-                : (h.loan && fundableNow(game, parcels) >= h.loan.monthlyPmt) ? "in default, payments made"
+                : wkPaid ? "in default, payments made"
                 : "in default") : null,
               dv ? `being built to ${monthLabel(dv.deliverM)}` : null,
               h.loan?.sweep && needs.get(h.bbl)?.[0]?.label !== "Cash sweep" ? "cash swept by lender" : null,
@@ -595,7 +597,7 @@ export function PortfolioPage() {
               h.sale && describeInstructions(h.sale.instructions) ? `for sale · ${describeInstructions(h.sale.instructions)}` : "",
               wk ? (wk.stage === "foreclosure"
                 ? `auction in ${monthLabel(wk.decideM)}`
-                : (h.loan && fundableNow(game, parcels) >= h.loan.monthlyPmt)
+                : wkPaid
                   ? "no foreclosure while payments are made"
                   : `the lender can file for foreclosure from ${monthLabel(wk.decideM)}`) : "",
               dv ? `${sf(Math.round(dv.sf))}, ready ${monthLabel(dv.deliverM)}` : "",

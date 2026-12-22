@@ -153,7 +153,7 @@ function Run-Game([string]$name, [string[]]$parts) {
   if ($pc) { [BwPc]::Closed = $false }
   $at = "launch"; $since = Get-Date; $why = ""; $win = [IntPtr]::Zero
   $now = Get-Date; $second = Get-Date; $sampleAt = Get-Date; $findAt = Get-Date; $lostAt = $null
-  $wvIds = @(); $pageIds = @(); $pageMb = 0; $gone = 0; $last = @{}; $lastT = [DateTime]::UtcNow; $ncpu = [Environment]::ProcessorCount
+  $wvIds = @(); $pageIds = @(); $pageMb = 0; $gone = 0; $setting = "unknown"; $last = @{}; $lastT = [DateTime]::UtcNow; $ncpu = [Environment]::ProcessorCount
   try {
     while (-not $p.HasExited) {
       Start-Sleep -Milliseconds 15
@@ -208,7 +208,14 @@ function Run-Game([string]$name, [string[]]$parts) {
           foreach ($deep in 1..3) { $found += @($all | Where-Object { $found -contains $_.ParentProcessId -and $found -notcontains $_.ProcessId } | ForEach-Object { $_.ProcessId }) }
           $wvIds = @($found | Select-Object -Skip 1)
           $drawn = @($all | Where-Object { $wvIds -contains $_.ProcessId -and $_.CommandLine -match "--type=renderer" } | ForEach-Object { $_.ProcessId })
-          if ($drawn.Count) { $pageIds = $drawn }
+          if ($drawn.Count) {
+            $pageIds = $drawn
+            # whether the setting that keeps the page's memory down reached it (shell.gd sets it, WebView2 may drop it)
+            if ($setting -eq "unknown") {
+              $setting = if (@($all | Where-Object { $drawn -contains $_.ProcessId -and $_.CommandLine -match "no-compilation-cache" }).Count) { "on" } else { "off" }
+              if ($setting -eq "off") { Say "  The game's panels run without their memory setting: they may run out of memory in the click part." "Yellow" }
+            }
+          }
         }
         $t = [DateTime]::UtcNow; $dt = ($t - $lastT).TotalSeconds; $lastT = $t
         $sum = @(0, 0, 0, 0, 0, 0); $wn = 0
@@ -252,7 +259,7 @@ function Run-Game([string]$name, [string[]]$parts) {
   foreach ($x in "part", "part.tmp", "click", "click.tmp", "tmp") { Remove-Item -LiteralPath "$json.$x" -Force -ErrorAction SilentlyContinue }
   $code = $null; try { $code = $p.ExitCode } catch { }
   if (-not $why -and $at -ne "done") { $why = "the game closed or crashed (exit code $code)" }
-  $null = $runs.Add([ordered]@{ name = $name; parts = $parts; launched_unix_ms = $launched; ended_in = $at; exit_code = $code; why = $why })
+  $null = $runs.Add([ordered]@{ name = $name; parts = $parts; launched_unix_ms = $launched; ended_in = $at; exit_code = $code; page_memory_setting = $setting; why = $why })
   return @{ at = $at; why = $why; json = $json }
 }
 
@@ -288,6 +295,7 @@ try {
     game_already_open = { @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue).Count }
   }
   foreach ($k in $look.Keys) { try { $sys[$k] = & $look[$k] } catch { Note "$k not read: $_" } }
+  if ($sys.run_as_administrator) { Say "  Running as administrator: the game's panels then take far more memory, and the click part may be lost. A plain double-click on Benchmark.cmd avoids it." "Yellow" }
   $sys | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $dir "pc.json") -Encoding UTF8
 
   # ---------------------------------------------------------------- the parts

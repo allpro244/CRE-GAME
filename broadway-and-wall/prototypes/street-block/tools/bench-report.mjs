@@ -21,6 +21,8 @@ if (existsSync(join(dir, "pc.json"))) {
 }
 if (existsSync(join(dir, "launcher.json"))) {
   const l = JSON.parse(readFileSync(join(dir, "launcher.json"), "utf8").replace(/^\uFEFF/, ""));
+  const off = (l.runs ?? []).filter((r) => r.page_memory_setting === "off").map((r) => r.name);
+  if (off.length) { say(`**Without the page's memory setting (run as administrator, or dropped by WebView2): ${off.join(", ")}. Its web view memory and any loss of the click part do not stand for an ordinary run.**`); say(); }
   say("## Parts"); say(); say(table(["part", "result"], Object.entries(l.parts).map(([k, v]) => [k, l.first_try_failed?.[k] ? `${v}, on the second try (first: ${l.first_try_failed[k]})` : v]))); say();
 }
 

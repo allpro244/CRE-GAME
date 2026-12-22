@@ -86,7 +86,7 @@ export function TheBanks() {
           <tr>
             <th>Lender</th><th>Its money comes from</th><th className="num" title="At the last month end. The lender's own page adds up today's loans.">Loans</th>
             <th className="num" title="The lender's own money. Losses come out of it first.">Capital</th>
-            <th className="num" title="Capital over loans">Capital ratio</th><th className="num">Income this year</th><th className="num" title="Loans whose borrowers have stopped paying">Late loans</th>
+            <th className="num" title="Capital over loans">Capital ratio</th><th className="num">Income this year</th><th className="num" title="Loans whose borrowers had stopped paying at the last monthly count">Late loans</th>
             <th className="num" title="Loans given up as lost this year">Written off</th>
             <th className="num" title="How keen it is to lend: 1.00 is normal, under 0.12 it stops lending.">Keen to lend</th><th className="num" title="The most it lends on a sound office building">Lends, of value</th><th className="num">Your debt</th><th>Health</th>
           </tr>

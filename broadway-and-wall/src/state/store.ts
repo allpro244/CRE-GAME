@@ -2631,8 +2631,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const next: GameState = { ...game, noAutoCure: !on };
     set({ game: next });
     toast(on
-      ? "On. When a loan breaks its terms, your firm pays it down from cash by itself."
-      : "Off. When a loan breaks its terms, the lender keeps that building's spare cash until you pay the loan down. After two years it treats the loan as in default.");
+      ? "On. When a loan breaks a covenant, your firm pays it down from cash by itself."
+      : "Off. When a loan breaks a covenant, the lender keeps that building's spare cash until you pay the loan down. After two years it treats the loan as in default.");
     void persist(next);
   },
 

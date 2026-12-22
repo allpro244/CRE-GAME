@@ -13,7 +13,8 @@ import type { ParcelTable } from "@/data/types";
 import { facilityQuotes, facilityMetrics, facilityStatus, facilityDrawTerms, pledgeable, pledged, releaseCost, allocatedAmount } from "@/iface/gen/facility";
 import { FACILITY_MIN_ASSETS, RELEASE_PREMIUM } from "@/shared/facility";
 import { usd, cover, coverTitle } from "@/ui/format";
-import { atRisk, plainTerms, PrivateOffer, RefiSection } from "@/ui/panels/RefiDesk";
+import { atRisk, plainTerms, PrivateOffer, RefiSection, yearsWord } from "@/ui/panels/RefiDesk";
+import { Gloss } from "@/ui/Glossary";
 import { Big, Row } from "@/ui/panels/shared";
 import { CreditLine } from "@/ui/panels/CreditLineDesk";
 import { MaturityWall } from "@/ui/rollups/MaturityWall";
@@ -85,11 +86,16 @@ const under = (x: number, min: number) => Math.round(x * 100) < Math.round(min *
 const mostYouCan = (qt: FacilityQuote) =>
   `${usd(qt.base)}, limited by ${qt.binding === "advance rate" ? "the buildings' value" : "their income"}`;
 const termsOf = (qt: FacilityQuote) =>
-  `${qt.ioM ? `Interest-only for ${Math.round(qt.ioM / 12)} years, then paid down over ${qt.amortYears}` : `Paid down over ${qt.amortYears} years`} · due in ${Math.round(qt.termM / 12)} years`;
+  `${qt.ioM ? `Interest-only for ${yearsWord(qt.ioM)}, then paid down over ${qt.amortYears} years` : `Paid down over ${qt.amortYears} years`} · due in ${yearsWord(qt.termM)}`;
+
+/** The payment and coverage once the interest-only years are over; null for a loan paid down from the start. */
+const afterIo = (qt: FacilityQuote, draw: number) =>
+  qt.ioM > 0 ? facilityDrawTerms(draw, qt.ratePct, 0, qt.amortYears, qt.quality.noi, qt.quality.value) : null;
 
 function DrawTerms({ qt, draw }: { qt: FacilityQuote; draw: number }) {
   useNativeReads();
   const t = facilityDrawTerms(draw, qt.ratePct, qt.ioM, qt.amortYears, qt.quality.noi, qt.quality.value);
+  const later = afterIo(qt, draw);
   return (
     <>
       <Row
@@ -105,6 +111,8 @@ function DrawTerms({ qt, draw }: { qt: FacilityQuote; draw: number }) {
         bad={under(t.dscr, qt.minDSCR)}
         strong
       />
+      {later && <Row k={`After ${yearsWord(qt.ioM)}`} title="When the interest-only years end you also pay the loan down, so the payment rises."
+        v={`${usd(later.monthlyPmt)} a month · DSCR ${later.dscr.toFixed(2)}×`} bad={under(later.dscr, qt.minDSCR)} />}
       <Row
         k="LTV"
         v={`${(t.ltv * 100).toFixed(0)}% · the lender allows up to ${(qt.advance * 100).toFixed(0)}%`}
@@ -120,6 +128,10 @@ function drawHint(qt: FacilityQuote, draw: number): string {
   const t = facilityDrawTerms(draw, qt.ratePct, qt.ioM, qt.amortYears, qt.quality.noi, qt.quality.value);
   if (under(t.dscr, qt.minDSCR)) {
     return `Coverage ${t.dscr.toFixed(2)}× is under the ${qt.minDSCR.toFixed(2)}× minimum. The lender tests it after 12 months and then keeps the buildings' spare cash. Borrow less.`;
+  }
+  const later = afterIo(qt, draw);
+  if (later && under(later.dscr, qt.minDSCR)) {
+    return `Coverage falls to ${later.dscr.toFixed(2)}× when the interest-only years end, under the ${qt.minDSCR.toFixed(2)}× minimum. The lender then keeps the buildings' spare cash. Borrow less, or raise their income by then.`;
   }
   return `${usd(t.monthlyPmt)} a month · coverage ${t.dscr.toFixed(2)}×`;
 }
@@ -141,20 +153,22 @@ function debtAlarms(game: GameState, parcels: ParcelTable, secured: number, wall
   }
   for (const w of Object.values(game.workouts ?? {})) {
     out.push({
-      text: `${addr(w.bbl)}: the ${w.junior ? "mezzanine " : ""}loan is in ${w.stage === "foreclosure" ? "foreclosure" : "default"}. Settle it by ${monthLabel(w.saleM ?? w.decideM)} or lose the building.`,
+      text: `${addr(w.bbl)}: the ${w.junior ? "mezzanine " : ""}loan is in ${w.stage === "foreclosure"
+        ? `foreclosure. Settle it before ${monthLabel(w.saleM ?? w.decideM)} or the building is auctioned.`
+        : `default. Settle it by ${monthLabel(w.decideM)}, or the lender can take the building if you miss a payment.`}`,
       act: "Open building", go: () => st.openProperty(w.bbl, "money"),
     });
   }
   const f = game.facility;
   if (f?.accelM !== undefined) out.push({ text: "The portfolio facility was called in. Its buildings are sold unless you repay or refinance it.", act: "Show ↓", go: jump("Portfolio facility") });
   else if (f?.noticedM !== undefined) out.push({ text: "The portfolio facility is due. Refinance it or pay it down.", act: "Show ↓", go: jump("Portfolio facility") });
-  else if (f?.breachedSince !== undefined) out.push({ text: "The portfolio facility broke its terms. The lender keeps the buildings' spare cash until it passes.", act: "Show ↓", go: jump("Portfolio facility") });
+  else if (f?.breachedSince !== undefined) out.push({ text: "The portfolio facility broke a loan covenant. The lender keeps the buildings' spare cash until it passes.", act: "Show ↓", go: jump("Portfolio facility") });
   const over = (game.loc?.balance ?? 0) > 0 ? game.loc.balance - lineCovenant(game, parcels).limit : 0;
   if (over > 1000) out.push({ text: `The line of credit is ${usd(Math.round(over))} over its limit. The bank wants that back.`, act: "Show ↓", go: jump("Line of credit") });
   const swept = Object.values(game.holdings).filter((h) => h.loan?.sweep && !game.workouts?.[h.bbl]);
   if (swept.length) {
     out.push({
-      text: `${swept.length === 1 ? `The loan on ${addr(swept[0].bbl)} broke its terms. The lender keeps that building's` : `${swept.length} loans broke their terms. The lenders keep those buildings'`} spare cash.`,
+      text: `${swept.length === 1 ? `${addr(swept[0].bbl)} broke a loan covenant. The lender keeps that building's` : `${swept.length} buildings broke a loan covenant. Their lenders keep those buildings'`} spare cash.`,
       act: "Show ↓", go: jump("Loan by loan"),
     });
   }
@@ -183,7 +197,8 @@ export function DebtPage() {
   const [refiRow, setRefiRow] = useState<string | null>(null);
   // The panel opens under the whole table, often a screen away from the button that opened it.
   const refiRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (refiRow) refiRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [refiRow]);
+  const showRefi = () => refiRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  useEffect(() => { if (refiRow) showRefi(); }, [refiRow]);
   // Links on other pages still ask for this section by its old name.
   const pageJump = useStore((s) => s.pageJump);
   useEffect(() => { if (pageJump === "The maturity wall") useStore.setState({ pageJump: "Loans due" }); }, [pageJump]);
@@ -305,7 +320,13 @@ export function DebtPage() {
 
   const facWell = !!fac && fac.accelM === undefined && fac.noticedM === undefined && fac.breachedSince === undefined
     && !(fac.arrearsMs ?? 0) && fac.maturityM - game.month > 24;
+  // the engine keeps two buildings behind a facility with a balance
+  const lastTwo = !!fac && fac.balance > 0 && fac.bbls.length <= FACILITY_MIN_ASSETS;
+  const twoWhy = `The facility needs at least ${FACILITY_MIN_ASSETS} buildings. Repay it in full to free them.`;
   const toYou = qt ? Math.floor(qt.base * lev) - qt.payoff - qt.penalties - Math.round(Math.floor(qt.base * lev) * (0.01 + qt.points)) : 0;
+
+  const purse = fac || building ? spendable(game, parcels).total : 0;
+  const needs = (n: number) => n > purse && <span className="hint neg">You need {usd(n)}. Cash and line of credit: {usd(purse)}.</span>;
 
   // WHY THE BADGE IS LIT, BEFORE ANYTHING ELSE, the most urgent first.
   const counts = tabCounts(game);
@@ -358,7 +379,7 @@ export function DebtPage() {
               <th className="num has-gloss" title="Coverage: the building's income over the last 12 months, after running costs, over a year of loan payments. The second figure is the least the lender accepts. Tested every quarter: below it the lender keeps the building's spare cash until two quarters pass.">DSCR / min</th>
               <th className="num has-gloss" title="Loan to value: the loan over the lender's own appraisal, taken at closing and updated once a year, so it can differ from your appraised value. The second figure is the most the lender accepts. Hover a figure for the appraisal.">LTV, lender's appraisal / max</th>
               <th className="has-gloss" title="When the whole balance is due.">Matures</th>
-              <th className="has-gloss" title="When a loan breaks its terms, the lender takes the building's spare cash to pay the loan down until it passes again.">Cash sweep</th>
+              <th className="has-gloss" title="When a loan breaks a covenant, the lender takes the building's spare cash to pay the loan down until it passes again.">Cash sweep</th>
               <th className="has-gloss" title="The penalty for paying the loan off today, on top of the balance.">Prepay penalty</th><th></th>
             </tr>
           </thead>
@@ -442,10 +463,12 @@ export function DebtPage() {
                         <button
                           className="btn btn-sm"
                           disabled={fundableNow(game, parcels) < rateCapCost(l)}
-                          title={`Your rate cannot go above ${(capStrikeFor(game, l) + l.spread).toFixed(2)}% for 3 years. You pay ${usd(rateCapCost(l))} now.`}
+                          title={fundableNow(game, parcels) < rateCapCost(l)
+                            ? `It costs ${usd(rateCapCost(l))}. You have ${usd(Math.max(0, fundableNow(game, parcels)))}, your line of credit included.`
+                            : `Your rate cannot go above ${(capStrikeFor(game, l) + l.spread).toFixed(2)}% for 3 years. You pay ${usd(rateCapCost(l))} now.`}
                           onClick={() => useStore.getState().rateCap(h.bbl)}
                         >
-                          Cap rate · {usd(rateCapCost(l))}
+                          Buy rate cap · {usd(rateCapCost(l))}
                         </button>
                       )}
                       <button
@@ -551,7 +574,7 @@ export function DebtPage() {
           two (each segment wears its building's coverage) and now carries the
           construction loans the ladder used to add, so it is the only one. */}
       {agg.bal > 0 || Object.values(game.developments ?? {}).some((d) => d.loanBalance > 0)
-        ? <MaturityWall onPick={(bbl) => (bbl ? setRefiRow(bbl) : useStore.setState({ pageJump: "Portfolio facility" }))} />
+        ? <MaturityWall onPick={(bbl) => (bbl ? (bbl === refiRow ? showRefi() : setRefiRow(bbl)) : useStore.setState({ pageJump: "Portfolio facility" }))} />
         : <><div className="page-section">Loans due by year</div><div className="dim">None</div></>}
 
       {/* WHAT IT IS MADE OF. Three different instruments with three different
@@ -571,12 +594,12 @@ export function DebtPage() {
       </div>
       {/* THE CURE IS YOURS TO CHOOSE (owner playthrough, Nov 2026: cash was taken with no choice) */}
       {agg.bal > 0 && <div className="hint debt-choice">
-        <span>When a loan breaks its terms:</span>
+        <span>When a loan breaks a <Gloss term="covenant">covenant</Gloss>:</span>
         <button type="button" className={"btn btn-sm" + (!game.noAutoCure ? " btn-on" : "")} aria-pressed={!game.noAutoCure}
           title="Your firm pays the loan down from cash by itself, just enough to pass again."
           onClick={() => useStore.getState().setAutoCure(true)}>Pay it down</button>
         <button type="button" className={"btn btn-sm" + (game.noAutoCure ? " btn-on" : "")} aria-pressed={!!game.noAutoCure}
-          title="Nothing is paid until you do it. Meanwhile the lender keeps that building's spare cash, and after two years it can take the building."
+          title={`Nothing is paid until you do it. Meanwhile the lender keeps that building's spare cash. After two years the loan is in default, and the lender can take the building if you miss a payment.${fac ? " The portfolio facility is always paid down from cash." : ""}`}
           onClick={() => useStore.getState().setAutoCure(false)}>Ask me</button>
       </div>}
       {/* THE STANDING INSTRUCTION. A balloon any desk will renew rolls on its
@@ -622,7 +645,7 @@ export function DebtPage() {
 
       {/* ---- the facility ---------------------------------------------- */}
       <div className="page-section has-gloss"
-        title={`One loan over several buildings. It lends more, at a lower rate, than a loan on each. In return every building backs the whole loan: break its terms and the lender takes the spare cash of all of them. To take one building out you repay its share plus ${Math.round((RELEASE_PREMIUM - 1) * 100)}%.`}>
+        title={`One loan over several buildings. It lends more, at a lower rate, than a loan on each. In return every building backs the whole loan: break a covenant and the lender takes the spare cash of all of them. To take one building out you repay its share plus ${Math.round((RELEASE_PREMIUM - 1) * 100)}%.`}>
         Portfolio facility
       </div>
       {fac && !building ? (
@@ -634,7 +657,7 @@ export function DebtPage() {
             <Row k="Buildings" v={`${fac.bbls.length}, worth ${usd(Math.round(facM.value))}`} />
             <Row k="DSCR" v={facM.dscr !== null ? `${facM.dscr.toFixed(2)}× · the lender wants at least ${fac.minDSCR.toFixed(2)}×` : "—"} bad={facM.dscr !== null && under(facM.dscr, fac.minDSCR)} />
             <Row k="LTV" v={facM.ltv !== null ? `${(facM.ltv * 100).toFixed(0)}% · the lender allows up to ${(fac.maxLTV * 100).toFixed(0)}%` : "—"} bad={facM.ltv !== null && under(fac.maxLTV, facM.ltv)} />
-            <Row k="Payment" v={`${usd(fac.monthlyPmt)} a month · due ${monthLabel(fac.maturityM)}`} />
+            <Row k="Payment" v={`${usd(fac.monthlyPmt)} a month${game.month < fac.ioUntilM ? `, interest-only until ${monthLabel(fac.ioUntilM)}` : ""} · due ${monthLabel(fac.maturityM)}`} />
             <Row k="Recourse" v={atRisk(fac.recourse)} bad={fac.recourse} />
           </div>
           <div className="btn-row">
@@ -677,6 +700,7 @@ export function DebtPage() {
                     onClick={() => payFac(fac.balance, true)}>
                     Repay in full · {usd(fac.balance)}
                   </button>
+                  {fac.balance > room.total && <span className="hint">{short(fac.balance)}</span>}
                 </>
               );
             })()}
@@ -796,11 +820,12 @@ export function DebtPage() {
                           hint={drawHint(rqt, draw)}
                         />
                         <div className="btn-row">
-                          <button className="btn btn-buy" disabled={!rqt.available}
+                          <button className="btn btn-buy" disabled={!rqt.available || payIn > purse}
                             title="Every building still backs the whole loan. Borrow less than today's loan and you pay the difference in; borrow more and you receive it."
                             onClick={() => { refiFacility?.(rqt.productId, refiLev); setRefiFac(false); }}>
                             Refinance · {usd(draw)} at {rqt.ratePct.toFixed(2)}%
                           </button>
+                          {needs(payIn)}
                         </div>
                       </>
                     );
@@ -809,7 +834,7 @@ export function DebtPage() {
               )}
             </>
           )}
-            <table className="tbl">
+            <table className="tbl" style={{ marginTop: 8 }}>
               <thead>
                 <tr><th>Building</th><th className="num">Value</th><th className="num">Its share of the loan</th><th></th></tr>
               </thead>
@@ -829,8 +854,8 @@ export function DebtPage() {
                             `releaseFromFacility` funds the release price from
                             cash and then the line, so quoting raw cash here
                             would grey out a release the firm can actually make. */}
-                        <button className="btn btn-sm" disabled={fundableNow(game, parcels) < rel}
-                          title={fundableNow(game, parcels) < rel
+                        <button className="btn btn-sm" disabled={lastTwo || fundableNow(game, parcels) < rel}
+                          title={lastTwo ? twoWhy : fundableNow(game, parcels) < rel
                             ? `You have ${usd(fundableNow(game, parcels))}, your line of credit included.`
                             : `Takes this building out of the loan. You repay its share plus ${Math.round((RELEASE_PREMIUM - 1) * 100)}%.`}
                           onClick={() => releaseFacility(b)}>
@@ -842,6 +867,7 @@ export function DebtPage() {
                 })}
               </tbody>
             </table>
+            {lastTwo && <div className="hint">{twoWhy}</div>}
         </>
       ) : !building ? (
         <>
@@ -927,11 +953,12 @@ export function DebtPage() {
                 <span className="dim" style={{ fontSize: 12, fontWeight: 400 }}> after the old loans and fees are paid</span>
               </div>
               <div className="btn-row">
-                <button className="btn btn-buy" disabled={!qt.available || pool.length < FACILITY_MIN_ASSETS}
+                <button className="btn btn-buy" disabled={!qt.available || pool.length < FACILITY_MIN_ASSETS || -toYou > purse}
                   onClick={() => { useStore.getState().openFacility(pool, qt.productId, lev); setBuilding(false); }}>
                   {fac ? "Sign new loan" : "Sign loan"} · {usd(Math.floor(qt.base * lev))}
                 </button>
                 <button className="btn" onClick={() => setBuilding(false)}>Cancel</button>
+                {needs(-toYou)}
               </div>
             </>
           )}
@@ -952,8 +979,9 @@ export function DebtPage() {
  * single-asset quote while it is in the pool).
  */
 function PoolRefusal({ quotes, refi = false }: { quotes: { available: boolean; why?: string; lender: string }[]; refi?: boolean }) {
-  if (!quotes.length || quotes.some((q) => q.available)) return null;
-  const whys = [...new Set(quotes.map((q) => q.why).filter(Boolean))] as string[];
+  const whys = [...new Set(quotes.filter((q) => !q.available).map((q) => q.why).filter(Boolean))] as string[];
+  if (!whys.length) return null;
+  if (quotes.some((q) => q.available)) return <div className="hint" style={{ margin: "6px 0" }}>No offer: {whys.join(" ")}</div>;
   return (
     <div className="hint neg" style={{ margin: "6px 0" }}>
       <strong>No lender will lend on these buildings together.</strong> {whys.slice(0, 3).join(" ")}

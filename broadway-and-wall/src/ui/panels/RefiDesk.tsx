@@ -32,45 +32,52 @@ export const plainTerms = (label: string): string => label
   .replace("floating IO", "floating, interest-only")
   .replace(" · −25bps", ", 0.25 points cheaper")
   .replace(" ARM", "")
+  // the lender's own name, as its file and the advice line print it
+  .replace("Meridian Street conduit", "Meridian Street Capital")
+  .replace(/^Keystone agency( fixed)?/, "Keystone Agency Finance")
   .replace(/(\d+) yr\b/g, "$1 years")
   .replace("years floating", "years, floating");
 /** What the lender can come after, in the loan's own terms. */
 export const atRisk = (recourse: boolean | undefined) => recourse ? "You guarantee this loan" : "Only the buildings are at risk";
 /** What stopped the lender's cheque from being bigger (the engine's `binding`). */
 const LIMIT: Record<string, string> = {
+  value: "the building's value", income: "the building's income", "value once let": "the building's value once it is let",
   "advance rate": "the building's value", coverage: "the building's income", "debt yield": "the building's income",
   "your guarantee": "what you are worth, since you guarantee it", "their hold size": "the most this lender puts in one building",
   "stabilised plan": "the income expected once the space is let", "their risk model": "the lender's own view of the risk",
 };
-/** The engine's reason for a smaller loan, for a reader who has never seen a rent roll. */
-const plainWhy = (w: string) => ". " + w
-  .replace(/^then the desk/, "The desk").replace("; then the desk", ". The desk")
-  .replace(/The desk takes (\d+)% off for the roll(:?)/, (_, n, c) => `The loan is ${n}% smaller${c ? " because" : " because of the building's tenants and when their leases end"}`)
-  .replace(/(\d+)% of the roll\b/, "$1% of the leased space").replace(/(\d+)% of it rolls inside two years/, "$1% of the leases end within two years")
-  .replace("expires inside two years", "comes up for renewal within two years");
 const limitWord = (binding: string) => LIMIT[binding] ?? binding;
 const MEZZ = PRODUCTS.find((p) => p.mezz);
-const yearsWord = (m: number) => m % 12 ? `${m} months` : m === 12 ? "1 year" : `${m / 12} years`;
+export const yearsWord = (m: number) => m % 12 ? `${m} months` : m === 12 ? "1 year" : `${m / 12} years`;
 
 /** A competitor's short, costly loan: what it lends, what reaches you, Sign or Decline. */
 export function PrivateOffer({ q, owed, where }: { q: PrivateBorrowQuote; owed: number; where?: ReactNode }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
   const { acceptPrivateBorrowQuote, declinePrivateBorrowQuote } = useStore.getState();
   const fee = Math.round(q.principal * q.points);
   const net = q.principal - owed - fee;
+  const purse = net < 0 ? Math.max(0, fundableNow(game, parcels)) : 0;
+  // the two refusals the engine gives an offer still open: a pledged building, and too little to pay in
+  const no = game.facility?.bbls.includes(q.bbl) ? "This building is pledged to the portfolio facility. Release it first."
+    : net < 0 && purse < -net ? `You need ${usd(-net)}. Cash and line of credit: ${usd(purse)}.` : null;
   return (
     <div className="hint refi-offer">
       <div>
         {where}<strong>{q.lenderName}</strong> offers a private loan of <b className="mono">{usd(q.principal)}</b> at{" "}
-        <b className="mono">{q.ratePct.toFixed(2)}%</b>, due in {q.termM} months. Fee {usd(fee)}.
+        <b className="mono">{q.ratePct.toFixed(2)}%</b> floating, due in {q.termM} months. Fee {usd(fee)}.
       </div>
       <div className="dim" style={{ marginTop: 4 }}>{q.why}</div>
       <div style={{ marginTop: 4 }}>
         {owed > 0 ? `After paying off ${usd(owed)} on today's loan, you` : "You"} {net >= 0 ? "receive" : "pay in"}{" "}
-        <b className={net >= 0 ? "mono" : "mono neg"}>{usd(Math.abs(net))}</b>. The offer ends {monthLabel(q.expiresM)}.
+        <b className={net >= 0 ? "mono" : "mono neg"}>{usd(Math.abs(net))}</b>. You then pay{" "}
+        <b className="mono">{usd(Math.round((q.principal * q.ratePct) / 100 / 12))}</b> a month, interest only. The offer ends {monthLabel(q.expiresM)}.
       </div>
       <div className="btn-row" style={{ marginTop: 6 }}>
-        <button className="btn" onClick={() => acceptPrivateBorrowQuote(q.id)}>Sign · {usd(q.principal)}</button>
+        <button className="btn" disabled={!!no} onClick={() => acceptPrivateBorrowQuote(q.id)}>Borrow {usd(q.principal)}</button>
         <button className="btn-mini" onClick={() => declinePrivateBorrowQuote(q.id)}>Decline</button>
+        {no && <span className="hint neg">{no}</span>}
       </div>
     </div>
   );
@@ -166,14 +173,16 @@ export function RefiSection({ bbl }: { bbl: string }) {
           Floating rate: your payment rises when interest rates rise.
           <button type="button" className="btn-mini" style={{ marginLeft: 8 }}
             title={`Your rate cannot go above ${(capStrikeFor(game, cur) + cur.spread).toFixed(2)}% for 3 years.`}
+            disabled={canPay < rateCapCost(cur)}
             onClick={() => useStore.getState().rateCap(bbl)}>
-            Cap rate · {usd(rateCapCost(cur))}
+            Buy rate cap · {usd(rateCapCost(cur))}
           </button>
+          {canPay < rateCapCost(cur) && <> You have {usd(canPay)}, your line of credit included.</>}
         </div>
       )}
       {quotes.length > fundableQuotes.length && (
         <div className="hint" style={{ marginBottom: 6 }}>
-          {fundableQuotes.length} of {quotes.length} lenders offer a loan
+          {fundableQuotes.length} of {quotes.length} lenders {fundableQuotes.length === 1 ? "offers" : "offer"} a loan
           {!showAllQuotes && (
             <> <button type="button" className="btn-mini" onClick={() => setShowAllQuotes(true)}>Show all</button></>
           )}
@@ -257,7 +266,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
                   <td>
                     {x.id === picked ? "▸ " : ""}{plainTerms(x.label)}
                     <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>
-                      {x.why ?? (px > 0 ? `Limited by ${limitWord(x.binding)}${x.bindingWhy ? plainWhy(x.bindingWhy) : ""}` : "No loan")}
+                      {x.why ?? (px > 0 ? `Limited by ${limitWord(x.binding)}${x.bindingWhy ? `. ${x.bindingWhy}` : ""}` : "No loan")}
                     </div>
                     {/* A desk whose `why` already names the rent-roll haircut
                         was dropping the other half of the story — the credit
@@ -314,7 +323,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
         <Row
           k="Income it counts (NOI)"
           title="The yearly income the lender sizes the loan on. While a building is still being let, that is the income expected later, less a safety margin."
-          v={q.noiUw > 0 ? `${usd(Math.round(q.noiUw))} a year` : "—"}
+          v={q.noiUw !== 0 ? `${usd(Math.round(q.noiUw))} a year` : "—"}
+          bad={q.noiUw < 0}
         />
         <Row
           k="Payments"
@@ -322,16 +332,16 @@ export function RefiSection({ bbl }: { bbl: string }) {
         />
         <Row
           k="DSCR"
-          v={proceeds > 0 && annualDs > 0 && q.noiUw > 0
-            ? `${(q.noiUw / annualDs).toFixed(2)}× · the lender wants at least ${q.minDSCR.toFixed(2)}×`
+          v={proceeds > 0 && annualDs > 0 && q.noiUw !== 0
+            ? `${cover(q.noiUw / annualDs)} · the lender wants at least ${q.minDSCR.toFixed(2)}×`
             : "—"}
-          bad={proceeds > 0 && annualDs > 0 && q.noiUw > 0 && q.noiUw / annualDs < 1.20}
+          bad={proceeds > 0 && annualDs > 0 && q.noiUw !== 0 && q.noiUw / annualDs < q.minDSCR}
         />
         {q.maxProceeds > 0 && q.bindingWhy && (
           // a sentence, not a value: across both columns, never as a cell in
           // the label column (which sizes to its widest cell, and squeezed
           // every figure on the desk into a one-word-wide strip)
-          <div className="dim" style={{ fontSize: 11, margin: "-2px 0 6px", gridColumn: "1 / -1" }}>{plainWhy(q.bindingWhy).slice(2)}</div>
+          <div className="dim" style={{ fontSize: 11, margin: "-2px 0 6px", gridColumn: "1 / -1" }}>{q.bindingWhy}</div>
         )}
         <Row
           k="Terms"
@@ -388,7 +398,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
               : (cfAfter < 0
                 ? `The building would fall ${usd(Math.abs(Math.round(cfAfter / 12)))} a month short of its payments`
                 : dscrAfter !== null && dscrAfter < q.minDSCR
-                  ? `Breaks the lender's test from the start${room}`
+                  ? `${dscrAfter.toFixed(2) === q.minDSCR.toFixed(2) ? "Just under" : "Under"} the ${q.minDSCR.toFixed(2)}× the lender tests for after 12 months`
                   : dscrAfter !== null && dscrAfter < q.minDSCR * 1.15
                     ? `Little room to spare${room}`
                     : `Room to spare${room}`)
@@ -421,9 +431,9 @@ export function RefiSection({ bbl }: { bbl: string }) {
         const dscrNow = curDs > 0 ? noi / curDs : null;
         const dscrAfter = annualDs > 0 ? noi / annualDs : null;
         const dyAfter = proceeds > 0 ? noi / proceeds : null;
-        const cell = (k: string, now: string, after: string, bad?: boolean) => (
+        const cell = (k: string, now: string, after: string, bad?: boolean, title?: string) => (
           <tr>
-            <td>{k}</td>
+            <td>{title ? <span className="has-gloss" title={title}>{k}</span> : k}</td>
             <td className="num dim">{now}</td>
             <td className={"num" + (bad ? " neg" : "")}><strong>{after}</strong></td>
           </tr>
@@ -438,9 +448,10 @@ export function RefiSection({ bbl }: { bbl: string }) {
                 {cell(mezzBal > 0 ? "Both loans" : "Loan", curBal > 0 ? usd(curBal) : "None", usd(proceeds))}
                 {cell("LTV, new appraisal", `${(ltvNow * 100).toFixed(0)}%`,
                   `${((proceeds / Math.max(1, value)) * 100).toFixed(0)}%`,
-                  proceeds / Math.max(1, value) > 0.75)}
+                  q.ltvMaintenance !== false && proceeds / Math.max(1, value) > q.maxLTV)}
                 {cell("Coverage (DSCR)", cover(dscrNow), cover(dscrAfter),
-                  dscrAfter !== null && dscrAfter < 1.25)}
+                  dscrAfter !== null && dscrAfter < q.minDSCR,
+                  `Both columns use the income a new lender counts today, ${usd(Math.round(noi))} a year.${curBal > 0 ? " The test on the loan you have uses the income of the last 12 months, so it can show another figure." : ""}`)}
                 {cell("Debt yield", curBal > 0 ? `${((noi / curBal) * 100).toFixed(1)}%` : "—",
                   dyAfter !== null ? `${(dyAfter * 100).toFixed(1)}%` : "—",
                   dyAfter !== null && dyAfter < 0.08)}
@@ -454,7 +465,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
           </div>
         );
       })()}
-      {proceeds <= 0 && <div className="hint">Move the slider to choose how much to borrow.</div>}
+      {proceeds < 100_000 && q.available && <div className="hint">{q.maxProceeds < 100_000 ? `The most it lends here is ${usd(q.maxProceeds)}, and a new loan must be at least $100K.` : "A new loan must be at least $100K. Move the slider up."}</div>}
       <div className="btn-row">
         <button
           className="btn btn-buy"

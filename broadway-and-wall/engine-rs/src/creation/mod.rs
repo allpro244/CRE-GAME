@@ -24,6 +24,7 @@ pub mod demand_open;
 pub mod inherit;
 pub mod load;
 pub mod first;
+pub mod dealt;
 pub mod street_open;
 pub mod pipeline_open;
 
@@ -254,11 +255,17 @@ pub fn new_game(seed: f64, cash0: f64, setup: Option<&Value>, where_: Option<&Va
     Ok(s)
 }
 /// sim.ts firstListings, whole, on the state newGame made and the town's table (state::PARCELS): each of its steps
-/// in order. (Its copy of the state is the caller's: Rust's state is its own.)
+/// in order. (Its copy of the state is the caller's: Rust's state is its own.) No step raises, fells or redraws a
+/// lot, so the town is read once for all of them (heldviews::standing).
 pub fn first_listings(s: &mut GameState) -> Result<(), String> {
+    crate::month::heldviews::standing(|| first_listings_steps(s))
+}
+fn first_listings_steps(s: &mut GameState) -> Result<(), String> {
+    let dealing = dealt::Dealing::start();
     crate::month::devfeas::refresh_parking(s);
     for name in ["migrateHolderIds", "registerMix", "cityLoanScale", "playerSpace", "syncStreetRolls", "growOpeningHouseholds", "restampOpeningHistory", "seedOpeningPipeline",
         "noteFirmLive0", "markOpeningBooks", "ensureTeams", "openingFirmReviews", "refreshListingsOpening"] {
+        dealing.step(name);
         step(name, s, &[])?;
     }
     Ok(())
@@ -389,7 +396,7 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         }
         "openingFirmReviews" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            first::opening_firm_reviews(s, &p);
+            crate::month::heldviews::standing(|| first::opening_firm_reviews(s, &p));
         }
         "refreshListingsOpening" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
@@ -400,7 +407,7 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         "noteFirmLive0" => first::note_firm_live0(s),
         "markOpeningBooks" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            first::mark_opening_books(s, &p);
+            crate::month::heldviews::standing(|| first::mark_opening_books(s, &p));
         }
         "ensureTeams" => crate::month::team::ensure_teams(s),
         "settleOpeningRates" => rivals_open::settle_opening_rates(s),

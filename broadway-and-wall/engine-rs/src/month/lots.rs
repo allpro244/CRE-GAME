@@ -30,36 +30,46 @@ fn asset(c: &str) -> AssetClass { AssetClass::from_js(c).expect("class") }
 
 /// mixOf: the building's shares by use; a land or a house lets none.
 pub fn mix_of(rec: &ParcelRecord) -> Vec<(String, f64)> {
-    if let Some(m) = &rec.mix { return m.0.iter().map(|(k, v)| (k.clone(), v.0)).collect(); }
-    match rec.class {
-        AssetClass::Land | AssetClass::House => Vec::new(),
-        c => vec![(c.as_str().to_string(), 1.0)],
-    }
+    let mut out = Vec::new();
+    each_use(rec, |k, v| out.push((k.to_string(), v)));
+    out
 }
-fn share(m: &[(String, f64)], k: &str) -> f64 { match m.iter().find(|(x, _)| x == k) { Some((_, v)) if !v.is_nan() => *v, _ => 0.0 } }
+/// Each entry of mixOf in its order, read where it stands (no copy of the keys).
+pub fn each_use<'a>(rec: &'a ParcelRecord, mut f: impl FnMut(&'a str, f64)) {
+    if let Some(m) = &rec.mix { for (k, v) in &m.0 { f(k, v.0); } return; }
+    match rec.class { AssetClass::Land | AssetClass::House => {} c => f(c.as_str(), 1.0) }
+}
+/// One use's share of mixOf (`?? 0`, a null too).
+fn share_of(rec: &ParcelRecord, k: &str) -> f64 {
+    let v = match (&rec.mix, rec.class) {
+        (Some(m), _) => m.0.iter().find(|(x, _)| x == k).map(|(_, v)| v.0),
+        (None, AssetClass::Land | AssetClass::House) => None,
+        (None, c) => (c.as_str() == k).then_some(1.0),
+    };
+    v.filter(|v| !v.is_nan()).unwrap_or(0.0)
+}
 /// useSf: the gross feet of one use.
 pub fn use_sf(rec: &ParcelRecord, use_: &str) -> f64 {
     let a = if truthy(rec.bldgArea.0) { rec.bldgArea.0 } else { 0.0 };
-    a * share(&mix_of(rec), use_)
+    a * share_of(rec, use_)
 }
 /// uses: the building's uses, biggest share first (an insertion sort, ties in the mix's order).
-pub fn uses(rec: &ParcelRecord) -> Vec<String> {
-    let m = mix_of(rec);
-    if m.len() == 1 { return vec![m[0].0.clone()]; }
-    let mut out: Vec<String> = Vec::new();
-    for (k, v) in &m {
-        let v = if v.is_nan() { 0.0 } else { *v };
-        let mut j = out.len();
-        out.push(k.clone());
-        while j > 0 && v - share(&m, &out[j - 1]) > 0.0 { out[j] = out[j - 1].clone(); j -= 1; }
-        out[j] = k.clone();
-    }
-    out
+pub fn uses(rec: &ParcelRecord) -> Vec<String> { uses_ref(rec).into_iter().map(String::from).collect() }
+/// `uses`, the names lent from the record (each carried with its share, a null's 0, while they are sorted).
+pub fn uses_ref(rec: &ParcelRecord) -> Vec<&str> {
+    let mut m: Vec<(&str, f64)> = Vec::new();
+    each_use(rec, |k, v| {
+        let v = if v.is_nan() { 0.0 } else { v };
+        let mut j = m.len();
+        m.push((k, v));
+        while j > 0 && v - m[j - 1].1 > 0.0 { m[j] = m[j - 1]; j -= 1; }
+        m[j] = (k, v);
+    });
+    m.into_iter().map(|x| x.0).collect()
 }
 /// commercialShare.
 pub fn commercial_share(rec: &ParcelRecord) -> f64 {
-    let m = mix_of(rec);
-    share(&m, "office") + share(&m, "retail") + share(&m, "industrial")
+    share_of(rec, "office") + share_of(rec, "retail") + share_of(rec, "industrial")
 }
 /// leasing.ts isCommercial: a building with named tenants in it.
 pub fn is_commercial(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && commercial_share(rec) > 0.02 }

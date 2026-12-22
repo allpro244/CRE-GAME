@@ -39,11 +39,13 @@ impl<'p> Town<'p> {
     /// A read on the state as it stands: the land price, the lots resolved, a lot's schemes.
     pub fn read<'s, R>(&'s self, s: &GameState, f: impl FnOnce(&value::LandPx, super::room::Recs, &dyn Fn(&ParcelRecord) -> Option<Lot<'s>>) -> R) -> R {
         let lp = value::LandPx::new(&s.econ, self.m.as_ref());
-        let recs = |b: &str| lots::resolve_rec(self.p, s, &mut self.snap.borrow_mut(), b);
+        let recs = |b: &str| self.rec(s, b);
         let lot_for = |rec: &ParcelRecord| self.m.as_ref().and_then(|mk| firmplans::lot_of(s, rec, mk));
         f(&lp, &recs, &lot_for)
     }
-    pub fn rec(&self, s: &GameState, bbl: &str) -> Option<ParcelRecord> { lots::resolve_rec(self.p, s, &mut self.snap.borrow_mut(), bbl) }
+    pub fn rec(&self, s: &GameState, bbl: &str) -> Option<ParcelRecord> {
+        lots::resolve_rec_shared(self.p, s, &self.snap.borrow(), bbl).map(std::sync::Arc::unwrap_or_clone)
+    }
 }
 
 /// debt.ts streetRefiProceeds with its `binding` (the test that sized the best desk's loan).

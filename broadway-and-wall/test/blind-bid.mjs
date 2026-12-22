@@ -117,11 +117,13 @@ check(typeof E.submitBlindBid === "function", "submitBlindBid is exported");
     st.approaches[other] = { q: st.month, refused: false, mode: "ask", ask, reserve: floor, ...extra };
     return st;
   };
+  // the streams one to twenty draws on
+  const places = [], on = fixture();
+  for (let k = 0; k < 20; k++) { E.rng(on); E.rng(on, "sales"); E.rng(on, "owners"); places.push([on.rng, { ...on.streams }]); }
   const answers = (fn) => {
     const seen = new Set();
-    for (let k = 0; k < 20; k++) {
-      const st = fixture();
-      for (let d = 0; d <= k; d++) { E.rng(st); E.rng(st, "sales"); E.rng(st, "owners"); }
+    for (const [rng, streams] of places) {
+      const st = Object.assign(fixture(), { rng, streams });
       const r = fn(st);
       const a = r.s.approaches?.[other];
       seen.add(r.err ? `err:${r.err}` : `${r.msg}|${a?.ask ?? "-"}`);

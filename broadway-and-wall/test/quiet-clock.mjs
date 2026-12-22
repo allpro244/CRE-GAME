@@ -28,7 +28,8 @@ function gift(g, rec) {
     condition: grade, condIdx: E.initialCondIdx(rec, g.month, grade),
     service: 0, stance: 0, plan: 1, svcIdx: 0.55, tenants: [], cfHistory: [],
   };
-  E.genRentRoll(g, rec, h, false, true);
+  E.sync(g);
+  E.genRentRoll(g, rec, h);
   g.holdings[rec.bbl] = h;
   E.clearRivalClaims(g, rec.bbl);
   g.listings = (g.listings ?? []).filter((l) => l.bbl !== rec.bbl);
@@ -36,8 +37,8 @@ function gift(g, rec) {
 }
 
 let g = structuredClone(E.firstListings(E.newGame(4242, parcels, 5_000_000), parcels, bbls));
-const recs = bbls.map((b) => E.resolveRec(parcels, g, b))
-  .filter((r) => r && r.bldgArea > 8000 && r.class === "office" && !E.isCivicLand(g, r.bbl))
+const recs = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b))
+  .filter((r) => r && r.bldgArea > 8000 && r.class === "office" && !E.isCivicLand(g, r.bbl)))
   .slice(0, 3);
 for (const r of recs) gift(g, r);
 const [a, b] = recs;
@@ -48,7 +49,8 @@ console.log("balloons");
   const s = structuredClone(g);
   const h = s.holdings[a.bbl];
   const value = E.ownedHoldingValue(s, parcels, h);
-  h.loan = { product: "savings", principal: value * 0.4, balance: value * 0.4, ratePct: 6, amortYears: 30, monthlyPmt: 1000, maturityM: s.month + 10, startM: s.month - 50 };
+  h.loan = { product: "savings", principal: value * 0.4, balance: value * 0.4, ratePct: 6, spread: 0, ioUntilM: 0, amortYears: 30, monthlyPmt: 1000, maturityM: s.month + 10, originM: s.month - 50,
+    minDSCR: 0, maxLTV: 0, sweep: false, cleanQs: 0 };
   const it = E.attentionItems(s, parcels).find((x) => x.key.startsWith(`balloon:${a.bbl}`));
   ok(it && it.soft && it.key.endsWith(":rolls"), `a 40% LTV balloon that any desk renews is a soft notice (${it?.key})`);
   ok(/Renews on its own/.test(it?.label ?? ""), `and says who renews it: "${(it?.label ?? "").slice(0, 110)}"`);
@@ -72,7 +74,7 @@ console.log("letters stop the clock the month they arrive");
 {
   const s0 = structuredClone(g);
   s0.holdings[a.bbl].autoLease = false;
-  const letter = { id: 987654, bbl: a.bbl, kind: "new", name: "Test Tenant & Co", sf: 4000, rentPsf: 40, termM: 60, arrivedM: s0.month, expiresM: s0.month + 3 };
+  const letter = { id: 987654, bbl: a.bbl, kind: "new", name: "Test Tenant & Co", sector: "law", credit: 2, sf: 4000, rentPsf: 40, termM: 60, tiPsf: 0, freeM: 0, net: false, arrivedM: s0.month, expiresM: s0.month + 3 };
   const stop = E.stopRule(structuredClone(s0), parcels);
   const s1 = structuredClone(s0);
   s1.lois = [...(s1.lois ?? []), letter];

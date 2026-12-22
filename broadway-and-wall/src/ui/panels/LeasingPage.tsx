@@ -2,7 +2,7 @@ import { AskNudge } from "./AskNudge";
 import { marketRentFor } from "@/iface/gen/leasing";
 import { dominantUse } from "@/iface/gen/mix";
 import type { BuiltClass } from "@/shared/engineTypes";
-import { askPctOfStance } from "@/iface/gen/value";
+import { askPctOfStance } from "@/shared/value";
 import { useState } from "react";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";

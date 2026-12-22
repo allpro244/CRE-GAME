@@ -6,8 +6,6 @@ import { via } from "../runtime";
 
 export const appraise: typeof T.appraise = via("appraise", {"ret":"read","args":["bbl","json"],"none":{"lo":0,"mid":0,"hi":0}});
 export const asIfOwned: typeof T.asIfOwned = via("asIfOwned", {"ret":"read","args":["state","bbl","json","json","rec"],"none":{"bbl":"","boughtM":0,"costBasis":0,"loan":null,"condition":"obsolete","tenants":[],"cfHistory":[]}});
-export const askPctOfStance: typeof T.askPctOfStance = via("askPctOfStance", {"ret":"read","args":["json"],"none":0});
-export const askStanceOfPct: typeof T.askStanceOfPct = via("askStanceOfPct", {"ret":"read","args":["json"],"none":0});
 export const assetValue: typeof T.assetValue = via("assetValue", {"ret":"read","args":["rec","econ","json","json"],"none":0});
 export const bareLandRec: typeof T.bareLandRec = via("bareLandRec", {"ret":"read","args":["parcels","state","bbl"],"none":null});
 export const buildTier: typeof T.buildTier = via("buildTier", {"ret":"read","args":["json"],"none":{"key":"value","label":"","spec":0,"blurb":""}});
@@ -74,7 +72,6 @@ export const scoreCard: typeof T.scoreCard = via("scoreCard", {"ret":"read","arg
 export const scoreParts: typeof T.scoreParts = via("scoreParts", {"ret":"read","args":["rec","econ","json","json"],"none":{"score":0,"location":0,"locWeight":0,"building":null}});
 export const siteAtWork: typeof T.siteAtWork = via("siteAtWork", {"ret":"read","args":["state","bbl"],"none":false});
 export const specOfGrades: typeof T.specOfGrades = via("specOfGrades", {"ret":"read","args":["json"],"none":0});
-export const stanceOf: typeof T.stanceOf = via("stanceOf", {"ret":"read","args":["holding","json"],"none":0});
 export const streetLetShare: typeof T.streetLetShare = via("streetLetShare", {"ret":"read","args":["rec","econ","json"],"undef":true});
 export const useRentPsfYr: typeof T.useRentPsfYr = via("useRentPsfYr", {"ret":"read","args":["rec","econ","json","json","json"],"none":0});
 export const useRentableSf: typeof T.useRentableSf = via("useRentableSf", {"ret":"read","args":["rec","json"],"none":0});

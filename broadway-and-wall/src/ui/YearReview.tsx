@@ -153,7 +153,9 @@ export function ExitCard() {
   const yrs = Math.max(0, (e.soldM - e.boughtM) / 12);
   const mult = e.basis > 0 ? e.price / e.basis : 0;
   const perYr = e.basis > 0 && yrs >= 1 ? (Math.pow(mult, 1 / yrs) - 1) * 100 : null;
-  const verdict = e.gain <= 0 ? "Sold at a loss." : mult >= 2 ? "Sold for twice what it cost." : mult >= 1.4 ? "Sold at a good profit." : "Sold at a profit.";
+  // e.gain is the gain the tax is worked out on (after sale costs, on the depreciated cost), so it is not price less cost
+  const over = e.price - e.basis;
+  const verdict = over <= 0 ? "Sold for less than it cost." : mult >= 2 ? `Sold for ${mult.toFixed(1)} times what it cost.` : mult >= 1.4 ? "Sold for well above its cost." : "Sold for more than it cost.";
   return (
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="exit-title" onClick={dismiss}>
       <div className="delivery-stamp year-review-card" onClick={(ev) => ev.stopPropagation()}>
@@ -163,8 +165,10 @@ export function ExitCard() {
           <span>Bought</span><span>{monthLabel(e.boughtM)} · cost {usd(e.basis)}</span>
           <span>Sold</span><span>{monthLabel(e.soldM)} · {usd(e.price)}</span>
           <span>Held</span><span>{yrs < 1 ? `${e.soldM - e.boughtM} months` : `${yrs.toFixed(1)} years`}</span>
-          <span title="The price less what the building cost you in all: the price you paid, closing costs and the work since">Gain over cost</span>
-          <span className={e.gain < 0 ? "neg" : "pos"}><strong>{usd(e.gain)}</strong>{mult > 0 ? ` · ${mult.toFixed(2)}×` : ""}</span>
+          <span title="The sale price less all the building cost you: what you paid, closing costs and the work since">Price less cost</span>
+          <span className={over < 0 ? "neg" : "pos"}><strong>{usd(over)}</strong>{mult > 0 ? ` · ${mult.toFixed(2)}×` : ""}</span>
+          <span title="The price after sale costs, less your cost after depreciation. Tax on the sale is worked out on this">Taxable gain</span>
+          <span>{usd(e.gain)}</span>
           {perYr !== null && (<><span title="How fast the price moved away from what the building cost you, as a yearly rate">Price change</span><span>{perYr >= 0 ? "+" : "−"}{Math.abs(perYr).toFixed(1)}% a year over cost</span></>)}
           {e.equityIn ? (<>
             <span title="Your part of the price, and all you paid since for leasing, building work and loans">Cash you put in</span><span>{usd(e.equityIn)}</span>

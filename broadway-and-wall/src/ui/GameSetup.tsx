@@ -11,6 +11,7 @@ import { drawPlatOffThread } from "@/state/platClient";
 import type { PlatReply } from "@/state/platWorker";
 import { usd } from "./format";
 import { useLeaveGame } from "./LeaveGame";
+import { VideoSettingsButton } from "./VideoSettings";
 
 /**
  * THE GAME SETUP PAGE — which world you play in (revamped 2026-12-10).
@@ -236,7 +237,10 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <div className="hs-kicker">New game</div>
           <div className="start-title">Setup</div>
         </div>
-        {onBack && <button type="button" className="setup-back" onClick={onBack}>◂ Back</button>}
+        <div className="hs-head-act">
+          <VideoSettingsButton />
+          {onBack && <button type="button" className="setup-back" onClick={onBack}>◂ Back</button>}
+        </div>
       </div>
 
       <div className="hs-frame">

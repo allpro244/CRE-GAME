@@ -8,6 +8,7 @@ import { nth, usd } from "./format";
 import { loadRuns } from "./RunRecords";
 import { useLeaveGame } from "./LeaveGame";
 import GameSetup from "./GameSetup";
+import { VideoSettingsButton } from "./VideoSettings";
 
 /**
  * THE START SCREEN (revamped 2026-10-22, owner: "the home screen could use a
@@ -56,8 +57,11 @@ export default function StartMenu() {
     <div className="start hm">
       <div className="hm-wrap">
         <header className="hm-brand">
-          <div className="start-title">Broadway &amp; Wall</div>
-          <div className="hm-tag">Build a real estate firm. You have a hundred years.</div>
+          <div>
+            <div className="start-title">Broadway &amp; Wall</div>
+            <div className="hm-tag">Build a real estate firm. You have a hundred years.</div>
+          </div>
+          {phase === "menu" && <VideoSettingsButton />}
         </header>
 
         {phase === "boot" ? (

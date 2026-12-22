@@ -473,12 +473,8 @@ func _lot_under(at: Vector2) -> String:
 	if d.y > -1e-4:
 		return ""
 	var p := o + d * (-o.y / d.y)
-	var q := Vector2(p.x, p.z)
-	var rings: Dictionary = marks.get("rings")
-	for bbl in rings:
-		if Geometry2D.is_point_in_polygon(q, rings[bbl]):
-			return marks.roots.get(bbl, str(bbl))
-	return ""
+	var bbl: String = marks.lot_at(Vector2(p.x, p.z))
+	return marks.roots.get(bbl, bbl)
 
 
 func _keys_blocked() -> bool:

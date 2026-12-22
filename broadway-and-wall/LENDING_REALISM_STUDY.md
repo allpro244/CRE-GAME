@@ -206,9 +206,19 @@ New loans over 20 years, two City games (seed 777 / seed 1), one run each.
 | 7 | The lender page shows wrong one-borrower limits for all nine lenders |
 | 8 | A lender can lose more than it lent: Alden was charged $30.4M on a $2.8M loan. The private owner's leftover equity vanishes too |
 
-## New mechanics, for your list
+## New mechanics
 
-Not proposed to build unless you say so: a wait between approval and closing, a rate lock, a paid appraisal, lender-held reserves, lenders selling bad loans to each other.
+**Owner said no on 2026-12-22. Don't propose these again:**
+
+- Extension options agreed up front
+- Taking over a seller's loan
+- Loan approval and rate lock before closing
+- Negotiable loan terms
+- Lender-held reserves
+- Renovation money paid in stages
+- A servicer for Meridian loans
+
+Not decided: a paid appraisal, lenders selling bad loans to each other.
 
 ## The earlier plans
 

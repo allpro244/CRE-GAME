@@ -75,11 +75,11 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say(`${C.length} clicks, ${ok.length} finished, ${C.length - ok.length} did not${bad.length > C.length - ok.length ? `, ${bad.length - C.length + ok.length} pressed again (below)` : ""}. Showed something within 100 ms: ${ok.filter((c) => c.saw != null && c.saw <= 100).length} of ${ok.length}. Finished within 300 ms: ${ok.filter((c) => c.full <= 300).length} of ${ok.length}.`); say();
     if (P.screens) { say(`Screens' reads answered by ${P.screens.by === "page" ? "the page's own engine" : "the engine in Godot, by message"}: ${P.screens.calls} asked, the whole state handed over ${P.screens.state_crossings} times.`); say(); }
     const groups = [...new Set(C.map((c) => `${c.state}|${c.kind}`))];
-    say(table(["when", "click", "n", "failed", "page got it, median", "worst", "first change, median", "worst", "finished, median", "worst"], groups.map((g) => {
+    say(table(["when", "click", "n", "failed", "page got it, median", "worst", "first change, median", "worst", "finished, median", "worst", "page's longest freeze, median", "worst"], groups.map((g) => {
       const [state, kind] = g.split("|");
       const all = C.filter((c) => c.state === state && c.kind === kind), G = all.filter((c) => c.full != null);
       const m = (k, p) => f0(q(G.map((c) => c[k]), p));
-      return [state, kind, all.length, all.length - G.length, m("heard", 0.5), m("heard", 1), m("saw", 0.5), m("saw", 1), m("full", 0.5), m("full", 1)];
+      return [state, kind, all.length, all.length - G.length, m("heard", 0.5), m("heard", 1), m("saw", 0.5), m("saw", 1), m("full", 0.5), m("full", 1), m("longest", 0.5), m("longest", 1)];
     }))); say();
     say("Slowest"); say();
     say(table(["when", "click", "page got it", "first change", "panel up", "finished", "page busy", "longest", "engine rounds", "answers"], [...ok].sort((a, b) => b.full - a.full).slice(0, 15)

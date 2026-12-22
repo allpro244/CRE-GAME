@@ -18,7 +18,7 @@ $home0 = Split-Path $Exe
 $titles = @{ start = "opening the city"; months = "three years of months"; graphics = "graphics, Low to Ultra"; clicks = "click delay" }
 $order = @("start", "graphics", "months", "clicks")
 # minutes before a part counts as hung; the page stops itself a little earlier (bench.ts ONE). 28.5 for all of them.
-$limits = @{ start = 5; graphics = 14.5; months = 8.5; clicks = 7 }
+$limits = @{ start = 5; graphics = 14.5; months = 8.5; clicks = 9.5 }
 $deadline = (Get-Date).AddMinutes(28.5)
 $results = [ordered]@{}    # part -> "ok", or why not
 $retried = [ordered]@{}    # part -> why its first try failed, when the second was ok

@@ -4,14 +4,14 @@ Choose **Extract All** on the Windows ZIP, double-click **Benchmark.cmd**, and w
 minutes at most. (Not "Run as administrator": the web view then ignores the setting that keeps its memory down.) It ends with **DONE** and the path of one `bench-<date>.zip`: send that back.
 
 Always Great City / Metropolis, map seed 20261216, economy seed 777, or results stop being comparable. One game plays
-four parts, about 18 minutes in all, each with its own limit:
+four parts, about 20 minutes in all, each with its own limit:
 
 | part | what it measures | stopped after |
 |---|---|---|
 | 1. start | launch to the menu, then starting the city, by step | 5 min |
 | 2. graphics | pan, zoom, orbit and low flight at High to Ultra, one orbit at Low and Medium: frame rate, 1% lows, video memory; then what each system costs at Ultra, one switched off at a time | 14.5 min |
 | 3. months | 36 months one after another with no pause, each split into the engine and everything else; then one Skip | 8.5 min |
-| 4. clicks | real mouse clicks owning 50 buildings: every desk, tab, file and the Build desk; again while a month and a year run | 7 min |
+| 4. clicks | real mouse clicks. The decisions, owning 10 buildings and again 50: list a building, set the ask, counter a tenant, sign a lease, counter a bid, accept a bid. Owning 50: every desk, tab, file and the Build desk; again while a month and a year run | 9.5 min |
 
 - **A part that fails, hangs or crashes** is written down with its reason and the next one runs, in a new game if the old
   one is gone. If time is left, the failed one gets a second try in a fresh game. What was measured is saved as it goes. The zip is written whatever happened.

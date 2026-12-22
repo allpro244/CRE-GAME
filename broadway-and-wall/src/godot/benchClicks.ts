@@ -121,6 +121,8 @@ async function rest(maxMs: number): Promise<void> {
   mo.disconnect();
 }
 
+/** the part that makes the same decisions with the whole book owned (its clicks count as "50 owned") */
+export const DECIDE = "50 owned: decisions";
 let nextId = 0;
 const opened = new Set<string>();
 async function clickOn(t: Target, state: string, tools: Tools): Promise<Click> {
@@ -340,10 +342,95 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
     await cityFirst();
   };
 
+  /**
+   * THE DECISIONS (owner, 2026-12-21: these are the slow ones): the press that sends each, where a player makes it. A
+   * building is listed and its ask set in its file; a letter is answered on the card that takes the screen; a bid is
+   * answered in the file. What leads up to the press (opening the box, picking a price) is done without the mouse and
+   * not timed. The months between, for the letters and bids to come, are not either.
+   */
+  const decisions = async (state: string, each: number) => {
+    const g = () => st().game!;
+    const land = (b: string) => st().parcels?.[b]?.class === "land";
+    const btn = (at: string, re: RegExp) => all(`${at} button`).find((b) => re.test(text(b)) && !(b as HTMLButtonElement).disabled) ?? null;
+    const FILE = '.page-view[data-page="property"]', CARD = ".modal-layer-decision";
+    const poke = async (find: () => HTMLElement | null) => { for (let i = 0; i < 40; i++) { const e = find(); if (e) { e.click(); await sleep(150); return; } await sleep(100); } };
+    const skipped = (kind: string, why: string) => { clicks.push({ id: ++nextId, state, kind, name: "any", page: st().page, note: why }); tools.say(`${state}: ${kind}: ${why}`); };
+    const selling = async (bbl: string) => { await cityFirst(); st().openProperty(bbl, "deal"); await sleep(600); };
+    const sale = (bbl: string) => g().holdings[bbl]?.sale;
+
+    const mine = Object.keys(g().holdings).filter((b) => !land(b) && !sale(b)).slice(0, each);
+    for (const bbl of mine) await press(state, { kind: "list a building", name: bbl, ready: () => selling(bbl), find: () => btn(FILE, /^List it/),
+      done: () => !!sale(bbl) && !!btn(FILE, /^Change the asking price/) });
+    for (const bbl of mine.filter((b) => sale(b))) {
+      let was = 0;
+      await press(state, { kind: "set the ask", name: bbl,
+        ready: async () => { await selling(bbl); await poke(() => btn(FILE, /^Change the asking price/)); await poke(() => btn(FILE, /^−5%$/)); was = sale(bbl)?.ask ?? 0; },
+        find: () => btn(FILE, /^(Cut|Raise) the price/), done: () => (sale(bbl)?.ask ?? was) !== was && !!btn(FILE, /^Change the asking price/) });
+    }
+    await cityFirst();
+
+    // the letters come to the player, not to auto-lease; a marketed building's bids come in after two months
+    const let_ = Object.keys(g().holdings).filter((b) => !land(b));
+    await (st().autoLease(let_, false) as unknown as Promise<void>);
+    const bidsOn = (bbl: string) => (sale(bbl)?.bids ?? []).map((b, i) => ({ b, i })).filter((x) => !x.b.dropped);
+    const letters = () => g().lois.filter((l) => l.awaitM === undefined && !!g().holdings[l.bbl]);
+    for (let i = 0; i < 6 && (letters().length < 2 * each || !mine.some((b) => bidsOn(b).length)); i++) { await st().advance(); await sleep(300); }
+
+    const card = () => text(document.querySelector(CARD));
+    for (const [kind, re] of [["counter a tenant", /^Send counter$/], ["sign a lease", /^(Sign|Borrow .* and sign)/]] as [string, RegExp][]) {
+      for (let i = 0; i < each; i++) {
+        let was = "", n = "";
+        if (!document.querySelector(CARD)) { skipped(kind, "no letter came in the months waited"); break; }
+        await press(state, { kind, name: `letter ${i + 1}`,
+          ready: async () => {
+            if (kind === "counter a tenant") {
+              // a final letter cannot be countered: it is passed over
+              for (let k = 0; k < 6 && document.querySelector(CARD) && !btn(CARD, /^Counter…$/); k++) { await poke(() => btn(CARD, /^Decline$/)); await sleep(600); }
+              await poke(() => btn(CARD, /^Counter…$/));
+              await poke(() => btn(CARD, /^No fit-out, lower rent$/) ?? all(`${CARD} [role="slider"], ${CARD} input[type="range"]`)[0] ?? null);
+            }
+            was = card(); n = JSON.stringify(g().lois);
+          },
+          find: () => btn(CARD, re), done: () => JSON.stringify(g().lois) !== n && card() !== was });
+        // their answer, when it comes as a card of its own
+        if (!btn(CARD, /^(Sign|Borrow|Decline)/)) await poke(() => all(`${CARD} [data-esc], ${CARD} button`)[0] ?? null);
+        await sleep(300);
+      }
+    }
+    await lettersOff();
+    await (st().autoLease(let_.filter((b) => g().holdings[b]), true) as unknown as Promise<void>);
+
+    const bid = async (bbl: string) => { await selling(bbl); await poke(() => all(`${FILE} .pf-bid:not(.pf-dim) .pf-bid-main`)[0] ?? null); };
+    const wanted = mine.filter((b) => bidsOn(b).length);
+    if (!wanted.length) for (const kind of ["counter a bid", "accept a bid"]) skipped(kind, "no bid came in the months waited");
+    for (const bbl of wanted) {
+      let was = "";
+      const now = () => JSON.stringify(sale(bbl) ?? null);
+      await press(state, { kind: "counter a bid", name: bbl, ready: async () => { await bid(bbl); await poke(() => btn(FILE, /^Counter…$/)); was = now(); },
+        find: () => btn(FILE, /^Send counter/), done: () => now() !== was && !btn(FILE, /^Send counter/) });
+    }
+    for (const bbl of wanted.filter((b) => bidsOn(b).length)) {
+      await press(state, { kind: "accept a bid", name: bbl, ready: async () => { await bid(bbl); await poke(() => btn(`${FILE} .pf-bid`, /^Accept/)); },
+        find: () => btn(CARD, /^Yes, sign the contract/), done: () => !!sale(bbl)?.offer?.contract && !document.querySelector(CARD) });
+    }
+    await cityFirst();
+  };
+  /** one that goes wrong is written down and the clicks after it still run */
+  const decide = async (state: string) => {
+    try { await decisions(state, 2); } catch (e) {
+      const why = String((e as Error)?.message ?? e);
+      if (/^(time ran out|No clicks reached)/.test(why)) throw e;
+      clicks.push({ id: ++nextId, state, kind: "decisions", name: "the rest of them", page: st().page, note: why });
+    }
+  };
+
   await graphics("high");
   await part("none owned", async () => { await desks("none owned", true); await forSale("none owned", 2); await buildings("none owned", 3, true); });
-  if (!tools.only.length || tools.only.some((k) => k !== "none owned")) await buy(50, tools, clicks);
-  const BOOK = "50 owned";
+  const BOOK = "50 owned", FEW = "10 owned";
+  if (!tools.only.length || tools.only.includes(FEW)) await buy(10, tools, clicks);
+  await part(FEW, () => decide(FEW), 330000);
+  if (!tools.only.length || tools.only.some((k) => k !== "none owned" && k !== FEW)) await buy(50, tools, clicks);
+  await part(DECIDE, () => decide(BOOK), 240000);
   await part(BOOK, async () => { await desks(BOOK, true); await owned(BOOK); await forSale(BOOK, 2); await build(BOOK); await buildings(BOOK, 3, true); }, 150000);
   await part("Ultra", async () => { await graphics("ultra"); await desks("Ultra", false); await buildings("Ultra", 4, false); await graphics("high"); });
   await part("a month running", async () => {
@@ -428,5 +515,5 @@ async function buy(n: number, tools: Tools, clicks: Click[]): Promise<void> {
   if (g) await (st().autoLease(Object.keys(g.holdings).filter((b) => !land(b)), true) as unknown as Promise<void>);
   st().autoLeaseNew(true);
   tools.say(`owns ${owned()} buildings`);
-  if (owned() < n) clicks.push({ id: ++nextId, state: "50 owned", kind: "buy", name: `${n} buildings`, page: st().page, note: `only ${owned()} could be bought` });
+  if (owned() < n) clicks.push({ id: ++nextId, state: `${n} owned`, kind: "buy", name: `${n} buildings`, page: st().page, note: `only ${owned()} could be bought` });
 }

@@ -17,7 +17,7 @@
 // Nothing here changes a rule or a number: it only presses the game's own buttons.
 import { godotMessage } from "./message";
 import { useStore } from "@/state/store";
-import { runClicks } from "./benchClicks";
+import { DECIDE, runClicks } from "./benchClicks";
 import { ifaceTotals } from "@/iface/runtime";
 
 const P = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -139,7 +139,7 @@ function banner(text: string): void {
 /** the one benchmark's parts in order: what each is called, and the minutes after which it stops itself (bench.ps1 stops the game a little later) */
 const ONE: Record<string, { title: string; min: number }> = {
   start: { title: "opening the city", min: 5 }, graphics: { title: "graphics, Low to Ultra", min: 14 },
-  months: { title: "three years of months", min: 8 }, clicks: { title: "click delay", min: 6.5 },
+  months: { title: "three years of months", min: 8 }, clicks: { title: "click delay", min: 9 },
 };
 
 // (a dismissed card makes the next month hand the whole state to the engine again: not while months are being timed)
@@ -379,7 +379,7 @@ async function script(send: (m: object) => void): Promise<void> {
     });
     if (wanted.includes("months")) await part("months", playMonths);
     if (wanted.includes("clicks")) await part("clicks", async (until) => {
-      await runClicks({ send, seg, calm, say, only: ["50 owned", "a month running", "a year running"], until, save: saveSoFar });
+      await runClicks({ send, seg, calm, say, only: ["10 owned", DECIDE, "50 owned", "a month running", "a year running"], until, save: saveSoFar });
     });
     banner("Benchmark: finished. Writing the results.");
   } else if (cfg.cam === "clicks") {

@@ -39,7 +39,7 @@ const check = (ok, msg) => {
   if (!ok) bad++;
 };
 
-const land = E.landValue(rec, g.econ);
+const land = E.landValueOf(rec, g.econ);
 check(E.landAppraisalFloor(rec, g.econ, true) === land, "lease-up floor is the residual, not 92% of it");
 // OLD FABRIC IS FLOORED AT THE CLEAR SITE: the land less taking the building
 // down (proforma wreckCost, what the Build desk charges), and less buying out
@@ -49,14 +49,17 @@ check(Math.abs(E.landAppraisalFloor(rec, g.econ, false) - Math.max(0, land - wre
   `old empty fabric is floored at the land less its demolition (${(land / 1e6).toFixed(2)}M - ${(wreck / 1e6).toFixed(2)}M)`);
 {
   const m0 = g.month;
-  const hLet = { bbl: rec.bbl, tenants: [{ sf: 200_000, rentPsf: 40, endM: m0 + 96 }], occ: 0, condition: "good", condIdx: 0.92 };
-  const hEnd = { ...hLet, tenants: [{ sf: 200_000, rentPsf: 40, endM: m0 + 3 }] };
+  const lease = (endM) => [{ name: "Tenant", sector: "law", credit: 1, net: true, startM: 0, sf: 200_000, rentPsf: 40, endM }];
+  const hLet = { bbl: rec.bbl, boughtM: m0, costBasis: 0, loan: null, cfHistory: [], tenants: lease(m0 + 96), occ: 0, condition: "good", condIdx: 0.92 };
+  const hEnd = { ...hLet, tenants: lease(m0 + 3) };
   const cLet = E.vacantPossessionCost(rec, g.econ, hLet, m0), cEnd = E.vacantPossessionCost(rec, g.econ, hEnd, m0);
   check(Math.abs(cLet - 200_000 * 40 / 12 * 96 * E.BUYOUT_PREMIUM) < 1, `eight years of lease left costs its remaining rent and the premium to buy out (${(cLet / 1e6).toFixed(1)}M)`);
   check(cEnd < cLet / 20, `a lease three months from expiry costs little to clear (${(cEnd / 1e6).toFixed(2)}M)`);
   // on a small building, where the dirt outweighs the wrecking: the leases come off the floor dollar for dollar
   const small = { ...rec, bldgArea: 5_000, floors: 1 };
   const f0 = E.landAppraisalFloor(small, g.econ, false, 0), f1 = E.landAppraisalFloor(small, g.econ, false, 100_000);
+  const bare = E.landValueOf(small, g.econ), down = E.wreckCost(small.bldgArea, g.econ.costIdx);
+  check(down > 0 && Math.abs(f0 - (bare - down)) < 1, `the site under a small old building is worth the land less its demolition (${(bare / 1e3).toFixed(0)}K - ${(down / 1e3).toFixed(0)}K)`);
   check(f0 > 100_000 && Math.abs(f0 - f1 - 100_000) < 1,
     `the site under a let building is worth the clear site less buying out its leases (${(f0 / 1e3).toFixed(0)}K -> ${(f1 / 1e3).toFixed(0)}K)`);
 }
@@ -74,10 +77,11 @@ const h = {
   deliveredM: g.month,
   occ: 0,
   loan: null,
+  cfHistory: [],
 };
 
 const mark = E.holdingValue(newborn, g.econ, h, g.month);
-const dirt = E.landValue(newborn, g.econ);
+const dirt = E.landValueOf(newborn, g.econ);
 check(mark + 1 >= dirt, `empty delivery marks at or above land ($${(mark / 1e6).toFixed(2)}M vs dirt $${(dirt / 1e6).toFixed(2)}M on ${(rec.bldgArea / 1000).toFixed(0)}k sf)`);
 
 const asIs = E.leaseUpMarkAt(
@@ -92,11 +96,15 @@ check(asIs !== null && asIs + 1 >= dirt, `as-is-on-completion is not below the l
 // lot the month the crane came down, and TI-on-gross could put as-is
 // under the dirt. Either one shrinks the line.
 parcels[rec.bbl] = newborn;
+E.reloadTown(parcels, null);
 const takeout = Math.round(rec.bldgArea * 400 * 0.65);
 const nwBefore = E.netWorth(g, parcels);
 g.holdings[rec.bbl] = {
   ...h,
-  loan: { balance: takeout, principal: takeout, ratePct: 7, monthlyPmt: 1, maturityM: g.month + 60 },
+  loan: {
+    product: "miniperm", balance: takeout, principal: takeout, ratePct: 7, spread: 3, monthlyPmt: 1, originM: g.month, maturityM: g.month + 60,
+    ioUntilM: g.month + 60, amortYears: 30, minDSCR: 1.2, maxLTV: 0.65, sweep: false, cleanQs: 0,
+  },
 };
 const added = E.netWorth(g, parcels) - nwBefore;
 const addedAtOldFloor = dirt * 0.92 - takeout;

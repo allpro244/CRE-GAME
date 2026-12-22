@@ -48,7 +48,7 @@ export default function CardQueue({ extra = 0 }: { extra?: number }) {
     <div className="card-queue" role="status" aria-live="polite">
       <span className="card-queue-dot" aria-hidden="true" />
       {total - 1} more {total - 1 === 1 ? "card" : "cards"} after this one
-      <span className="card-queue-key"><kbd>Esc</kbd> not now</span>
+      <span className="card-queue-key"><kbd>Esc</kbd> decide later</span>
     </div>
   );
 }

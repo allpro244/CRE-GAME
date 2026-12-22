@@ -99,7 +99,7 @@ struct S {
     hips: Vec<[i32; 5]>,
     /// near level: how much of a big house's shaft is drawn in the simpler way of the middle level (0 none, 1 the shaft, 2 all but its foot)
     big: i32,
-    round: Vec<(Cell, &'static str)>, tur: bool, court: Option<[i32; 4]>, chim: Vec<(i32, i32, f64, f64)>,
+    round: Vec<(Cell, &'static str)>, tur: bool, chim: Vec<(i32, i32, f64, f64)>,
     /// top of the colonnade, and its lowest floor
     log: i32, lg: i32, l0: i32,
     /// floors up to the open temples on the corner turrets
@@ -116,7 +116,6 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     s.roofs();
     for (a, b) in s.tiers.clone() { s.tier(a, b) }
     s.top();
-    s.garden_court();
     s.street();
     s.tell();
     *m = s.m;
@@ -139,7 +138,7 @@ impl S {
         let load = 2 * (nx + ny) * n;
         let mut s = S {
             m, info: Info::default(), n, sh, gr, front, lx0, lx1, ly0, ly1, x0, x1, y0, nx, ny, bx, by, bm: bx.min(by), bf, hb: bf as f64 * FL, st,
-            h: vec![vec![0; ny as usize]; nx as usize], tray: [0; 5], hips: vec![], round: vec![], tur: false, court: None, chim: vec![],
+            h: vec![vec![0; ny as usize]; nx as usize], tray: [0; 5], hips: vec![], round: vec![], tur: false, chim: vec![],
             log: -1, lg: 0, l0: bf, tt: n, lines: vec![], joins: vec![], tiers: vec![], kx: or(sh == 3, kinds(nx, true), kinds(nx, false).into_iter().rev().collect()), ky: kinds(ny, sh == 3), big: if load > 1700 { 2 } else if load > 1000 { 1 } else { 0 },
         };
         let lv = |k: i32| (bf + 1).max(n - k * st);
@@ -165,25 +164,14 @@ impl S {
                 s.chim.push((e, b, -1.0, -1.0)); s.chim.push((a, b, 1.0, -1.0));
             }
             2 => {
-                // a house of hr bays to the street, a court of cr, and the tower behind; a tower too thin for its height takes the court, then the house
-                let mut hr = rnd(ny as f64 * 0.34).max(or(ny > 5, 2, 1));
-                let mut cr = or(ny - hr >= 5, 2, or(ny > 4, 1, 0));
-                let thin = |hr: i32, cr: i32| ((ny - hr - cr) as f64) * by < (n as f64 * FL / 10.0).min(18.0) && (ny - hr - cr) * 2 < ny + 1;
-                if cr > 1 && thin(hr, cr) { cr = 1 }
-                while hr > 2 && thin(hr, cr) { hr -= 1 }
-                if hr > 1 && thin(hr, cr) { hr = 1 }
-                if thin(hr, cr) { cr = 0 }
-                let t0 = hr + cr;
+                // one block: its street front stops lower, a terrace deep; over the rest, a bay in from the sides, a long copper roof
+                let hr = if ny > 4 { rnd(ny as f64 * 0.28).clamp(1, 4) } else { 1 };
                 let a = or(nx >= 5, 1, 0);
-                let hf = if n >= 32 { rnd(n as f64 * 0.27).max(10).min(or(cr > 0, rnd(hr as f64 * by * 6.0 / FL).max(8), 18)).min(18) } else if n >= 18 { rnd(n as f64 * 0.4).max(8).min(10) } else { (bf + 1).max((n - 2).min(rnd(n as f64 * 0.45))) };
-                s.put(0, 0, nx, hr, hf); s.put(0, hr, nx, t0, bf); s.put(0, t0, nx, ny, lv(3)); s.put(a, t0, e, ny, lv(0)); s.put(a, t0, e, t0 + 1, lv(1)); if a == 1 { s.put(0, t0, 1, t0 + 1, lv(4)) }
-                s.put(e, t0, nx, t0 + 1, lv(5).max(hf)); s.put(e, t0 + 1, nx, ny, lv(2)); if ny - t0 > 2 { s.put(e, ny - 1, nx, ny, lv(4).max(hf)) }
-                let cut = hr >= 2 && nx >= 5 && cr > 0;
-                if cut { s.put(e, hr - 1, nx, hr, bf) }
-                if cr > 0 { s.court = Some([0, hr, nx, t0]) }
+                let hf = lv(4).max(rnd(n as f64 * 0.62)).min(lv(3));
+                s.put(0, 0, nx, hr, hf); s.put(0, hr, nx, ny, lv(2)); s.put(a, hr, e, ny, lv(0)); s.put(a, hr, e, hr + 1, lv(1)); if a == 1 { s.put(0, hr, 1, hr + 1, lv(3).max(hf)) }
+                s.put(e, hr, nx, hr + 1, lv(3).max(hf)); if ny - hr > 2 { s.put(e, ny - 1, nx, ny, lv(3).max(hf)) }
                 // (the free roof stays clear of the round corner)
-                s.tray = [0, 0, e, hr, hf]; s.hips = vec![[a, t0 + 1, e, ny, lv(0)]]; s.log = lv(0); s.round = vec![((e, 0), "SE")];
-                if cr > 0 { s.round.push(((e, t0), "SE")) }
+                s.tray = [0, 0, e, hr, hf]; s.hips = vec![[a, hr + 1, e, ny, lv(0)]]; s.log = lv(0); s.round = vec![((e, 0), "SE")];
             }
             _ => {
                 s.tur = true;
@@ -985,21 +973,6 @@ impl S {
                 let r = or(self.st == 1, 0.72, 0.95);
                 self.tree(self.gx(i) + self.bx / 2.0 + sx * (self.bx / 2.0 - k), self.gy(j) + self.by / 2.0 + sy * (self.by / 2.0 - k), h as f64 * FL + 0.4, r, 1.15 - 0.2 * (0.95 - r));
             }
-        }
-    }
-    fn garden_court(&mut self) {
-        let Some([a, b, c, d]) = self.court else { return };
-        let (z, x0, x1, y0, y1) = (self.hb, self.gx(a), self.gx(c), self.gy(b), self.gy(d));
-        let mut r = ((y1 - y0) / 2.0 - 1.0).min(2.45);
-        if r > 1.4 { self.pavilion(x1 - r - 1.55, (y0 + y1) / 2.0, z, r, 3.1) } else { r = 0.0 }
-        let w = x1 - x0 - or(r > 0.0, 2.0 * r + 2.2, 1.4) - 1.6;
-        if w < 1.5 { return } // (a narrow court: the pavilion takes all of it)
-        let k = rnd(w / 3.6).max(1);
-        for q in 0..k {
-            let x = x0 + 1.6 + w * (q as f64 + 0.5) / k as f64;
-            let e = w / k as f64 / 2.0 - 0.45;
-            self.m.bx("Trim", x - e, y0 + 1.0, z, x + e, y1 - 1.0, z + 0.30, "b"); self.m.bx("Green", x - e + 0.14, y0 + 1.14, z + 0.30, x + e - 0.14, y1 - 1.14, z + 0.42, "b");
-            self.tree(x, (y0 + y1) / 2.0 + if y1 - y0 > 5.0 { or(q % 2 == 1, -0.9, 0.9) } else { 0.0 }, z + 0.4, 1.2, 1.6);
         }
     }
 

@@ -1,64 +1,64 @@
 # frames: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Frame bfb4a1 0.65 0
-Belt c9c0b0 0.65 0
+Frame b9ad96 0.65 0
+FrameB b3a790 0.65 0
+FrameC bfb39c 0.65 0
+Belt c3b8a2 0.65 0
+Base b4a891 0.65 0
+Ledge a59a85 0.85 0
+Joint 857b69 0.8 0
 Glass wall harbor 3a4148
-Bay 63605c 0.6 0
+Bay 5b564e 0.6 0
 Lobby wall exchange 3a4148
-Spandrel 8f806c 0.5 0.2
-Metal 756c62 0.45 0.4
-Stone b5ad9f 0.85 0 block
+Spandrel 5a4a3b 0.45 0.4
+Metal 40372f 0.45 0.4
+Stone aaa294 0.85 0 block
 Pave 8d877c 0.85 0
-Roof b7afa1 0.9 0 gravel
-Wood 95714e 0.7 0 board
-Soil 4a3d30 1 0
-Green 5d7a41 0.95 0 leaf
-Accent 2f5d62 0.8 0
+Roof a29b8e 0.9 0 gravel
+Wood 7a573b 0.7 0 board
+Green 4f6b3a 0.95 0 leaf
+Accent 2c4a3a 0.8 0
 Lamp efe0b8 0.5 0 lamp
-FrameB b8ad99 0.65 0
-FrameC c5bba9 0.65 0
-Joint a49c8d 0.8 0
 Display e3c48a 0.6 0
-Ledge a89e8c 0.85 0
 finish
-Frame 8b5a44 0.72 0
-Belt bdb5a6 0.7 0
+Frame 7d5443 0.72 0
+FrameB 784f3f 0.72 0
+FrameC 835a48 0.72 0
+Belt b9ad97 0.7 0
+Base b0a48d 0.7 0
+Ledge 9c9180 0.85 0
+Joint 56392d 0.8 0
 Glass wall harbor 3a4148
-Bay 5c5049 0.6 0
+Bay 4f443e 0.6 0
 Lobby wall exchange 3a4148
-Spandrel 83705f 0.5 0.2
-Metal 62544a 0.45 0.4
+Spandrel 38393a 0.45 0.4
+Metal 2b2d2f 0.45 0.4
 Stone ab9f8e 0.85 0 block
 Pave 8a7d6b 0.85 0
-Roof bab2a3 0.9 0 gravel
-Wood 87623f 0.7 0 board
-Soil 4a3d30 1 0
-Green 5d7a41 0.95 0 leaf
-Accent 41584a 0.8 0
+Roof 9a9284 0.9 0 gravel
+Wood 6d4a30 0.7 0 board
+Green 4f6b3a 0.95 0 leaf
+Accent 25324a 0.8 0
 Lamp f3dca2 0.5 0 lamp
-FrameB 96664f 0.72 0
-FrameC 7f503d 0.72 0
-Joint 5a3a2d 0.8 0
 Display e3c48a 0.6 0
-Ledge 9c9180 0.85 0
 finish
-Frame 8f9b7e 0.38 0
-Belt c9c1ae 0.65 0
+Frame 928f8a 0.65 0
+FrameB 8c8984 0.65 0
+FrameC 989590 0.65 0
+Belt a19e97 0.65 0
+Base 85827d 0.65 0
+Ledge 8b8882 0.85 0
+Joint 63615d 0.8 0
 Glass wall harbor 3a4148
-Bay 615c51 0.5 0
+Bay 4f5250 0.6 0
 Lobby wall exchange 3a4148
-Spandrel 9a7a52 0.45 0.3
-Metal 84643f 0.42 0.45
-Stone b0ab9b 0.85 0 block
-Pave 83847a 0.85 0
-Roof c0bcad 0.9 0 gravel
-Wood 93714e 0.7 0 board
-Soil 4a3d30 1 0
-Green 5d7a41 0.95 0 leaf
-Accent 8a5238 0.8 0
+Spandrel 4b6459 0.6 0
+Metal 33383a 0.45 0.4
+Stone a19d95 0.85 0 block
+Pave 7f7c76 0.85 0
+Roof 98958d 0.9 0 gravel
+Wood 6d4a30 0.7 0 board
+Green 4f6b3a 0.95 0 leaf
+Accent 5e2529 0.8 0
 Lamp f3dca2 0.5 0 lamp
-FrameB 98a488 0.38 0
-FrameC 869275 0.38 0
-Joint 5f694f 0.7 0
 Display e3c48a 0.6 0
-Ledge a59e8a 0.85 0

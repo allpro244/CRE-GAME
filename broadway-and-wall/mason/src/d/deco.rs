@@ -147,13 +147,11 @@ impl<'a> B<'a> {
                         if ring >= 2 { n } else if ring == 1 { if cor { b0 } else { b1 } } else if cor { a0 } else { a1 }
                     }
                     _ => {
-                        let p = (b + 3).max(round_even(n as f64 * 0.24) as i32).min(8).min((b + 1).max(n - 3));
-                        let sl = if ny >= 6 { (round_even(ny as f64 * 0.34) as i32).max(3) } else { 2 };
-                        let q0 = ny - 1 - j;
-                        let k = q0.min(sl - 1 - q0); // rows of the slab, k = 0 on its two outer faces
-                        let lv = if n > 9 { [self.fl(0.58, 2), self.fl(0.70, 3), self.fl(0.82, 3), self.fl(0.91, 3)] } else { [n - 1, n, n - 1, n] };
-                        let c = match nx { 3 => if k < 1 && sl > 3 { c } else { 2 }, 5 => c + 1, _ => c };
-                        if q0 >= sl { p } else if k < 1 { [lv[0], lv[2], n, n][c] } else { [lv[1], lv[3], n, n][c] }
+                        // one sheer block: near the top it steps back a bay all round, at the corners a little sooner. Three bays
+                        // across step at the front and the back only
+                        let (cor, step) = (self.fl(0.70, 1), (b + 1).max(self.fl(0.85, 2).min(n - 2)));
+                        let (side, end) = (nx > 3 && ex / tx == 0, ny > 3 && r.min(q) == 0);
+                        if side && end { cor } else if side || end { step } else { n }
                     }
                 };
             }
@@ -437,7 +435,7 @@ impl<'a> B<'a> {
         lv.dedup();
         let mut cand: Vec<(f64, [i32; 4], i32)> = lv.iter().map(|q| { let (a, r) = self.biggest(*q); (a, r, *q) }).collect();
         cand.retain(|c| ((c.1[2] - c.1[0] + 1) as f64 * self.bx).min((c.1[3] - c.1[1] + 1) as f64 * self.by) > 7.0);
-        if self.sh == 3 { cand.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap()); cand.truncate(1) } else { cand.retain(|c| c.2 == self.top) }
+        cand.retain(|c| c.2 == self.top);
         for (_, [i0, j0, i1, j1], hh) in cand {
             let ins = if hh == self.top { 1.0 } else { 0.75 };
             self.info.trays.push(Tray { x0: self.x[i0 as usize] + ins, y0: self.y[j0 as usize] + ins, x1: self.x[i1 as usize + 1] - ins, y1: self.y[j1 as usize + 1] - ins, z: hh as f64 * FL + 0.05 });

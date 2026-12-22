@@ -6,7 +6,7 @@
 //!   mason far KEY W D FLOORS SHAPE GROUND [roof=none]     are the middle and far levels the same building, where the player meets them?
 //!   mason lot OUT.png KEY "x,y x,y x,y ..." FLOORS SHAPE GROUND [most=60] and the options of `look`     a lot of any outline (metres), as the city fits a design to it
 //!   mason row OUT.png KEY W D FLOORS SHAPE GROUND [n=14] [seed=1] and the options of `look`     two rows of houses back to back, as a block of narrow lots; a SHAPE, a GROUND or a finish of 0 is mixed
-//!   mason fuzz KEY W0 W1 F0 F1 [n=300] [show=25] [deep=0]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole
+//!   mason fuzz KEY W0 W1 F0 F1 [n=300] [show=25] [deep=0] [long=6]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole
 mod look;
 use mason::*;
 use std::io::Write;
@@ -55,6 +55,7 @@ fn main() {
             let n: usize = opt("n", "300").parse().unwrap_or(300);
             let show: usize = opt("show", "25").parse().unwrap_or(25);
             let deep: f64 = opt("deep", "0").parse().unwrap_or(0.0);
+            let long: f64 = opt("long", "6").parse().unwrap_or(6.0);
             let mut r = pyrand::Rand::new(opt("seed", "1").parse().unwrap_or(1));
             let (mut bad, mut most, mut slow, mut sum) = (0, [0usize; 3], [0f64; 3], [0usize; 3]);
             std::panic::set_hook(Box::new(|_| {}));
@@ -62,7 +63,7 @@ fn main() {
                 // even in the logarithm: as many small lots as large ones; one in six at an end of the range
                 let mut side = || { let t = if r.random() < 0.16 { (r.random() * 2.0).floor() } else { r.random() }; (w0 * (w1 / w0).powf(t) * 20.0).round() / 20.0 };
                 let (w, d) = (side(), side());
-                if w / d > 6.0 || d / w > 6.0 || d < deep { continue }
+                if w / d > long || d / w > long || d < deep { continue }
                 let floors = (f0 * ((f1 + 0.99) / f0).powf(r.random())).floor().max(1.0) as u32;
                 let lot = Lot { w, d, floors, shape: 1 + (i % 3) as u8, ground: 1 + (i / 3 % 3) as u8 };
                 let at = format!("{w} {d} {floors} {} {}", lot.shape, lot.ground);
@@ -90,9 +91,9 @@ fn main() {
                     }
                     let k = l as usize;
                     most[k] = most[k].max(o.triangles()); slow[k] = slow[k].max(ms); sum[k] += o.triangles();
-                    if i % 4 == 0 { for (yaw, pitch) in [(40.0, 45.0), (220.0, 30.0), (130.0, 60.0)] {
-                        let h = look::holes(&o, &look::Cam { dist: [150.0, 330.0, 900.0][k], yaw, pitch, zoom: 1.0, size: 0, screen: 2560.0, eye: None });
-                        if h > [0.004, 0.01, 0.01][k] { say(format!("level {l}: {:.1}% of it is see-through from yaw {yaw}, pitch {pitch}", h * 100.0)) }
+                    if i % 4 == 0 { for (yaw, pitch) in [(40.0, 45.0), (220.0, 30.0), (130.0, 60.0), (310.0, 8.0), (75.0, 4.0)] {
+                        let (h, lim) = look::holes(&o, &look::Cam { dist: [150.0, 330.0, 900.0][k], yaw, pitch, zoom: 1.0, size: 0, screen: 2560.0, eye: None });
+                        if h > if pitch < 10.0 { [0.012, 0.02, 0.03] } else { [0.004, 0.01, 0.01] }[k] { say(format!("level {l}: {:.1}% of it is see-through from yaw {yaw}, pitch {pitch}, seen between {:.1?} and {:.1?}", h * 100.0, lim[0], lim[1])) }
                     } }
                 }
             }
@@ -150,10 +151,9 @@ fn main() {
                 lots.add("a", &ring);
                 let Some(s) = fit::seat(&ring, &lots.fronts("a"), 0.15) else { eprintln!("no room"); std::process::exit(1) };
                 let yards = fit::rest(&ring, &s.quad, 16.0, 2.6);
-                let parts = parts(s.w, s.d, opt("most", "60").parse().unwrap_or(60.0));
-                println!("{:.1} x {:.1} m, fills {:.0}%, parts {parts:?}, yards {:.0?}", s.w, s.d, s.fill * 100.0, yards.iter().map(|y| fit::area(y)).collect::<Vec<_>>());
+                println!("{:.1} x {:.1} m, fills {:.0}%, yards {:.0?}", s.w, s.d, s.fill * 100.0, yards.iter().map(|y| fit::area(y)).collect::<Vec<_>>());
                 let lot = Lot { w: s.w, d: s.d, floors: num(2) as u32, shape: num(3).max(1.0) as u8, ground: num(4).max(1.0) as u8 };
-                o = draw(&[Spec { key: key.into(), lot, finish: finish as u8, roof: roof.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, parts, mixed: opt("mixed", "") == "1", yards }], level);
+                o = draw(&[Spec { key: key.into(), lot, finish: finish as u8, roof: roof.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, yards }], level);
             }
             for n in &o.missing { eprintln!("no material: {n}") }
             let f = |k: &str, d: f64| opt(k, "").parse::<f64>().unwrap_or(d);

@@ -19,7 +19,7 @@ Glow f0d6a0 0.85 0 lamp
 Goods c98545 0.85 0
 Leafy 6a8349 0.85 0 leaf
 Roof2 737e80 .55 .1
-Sign eadfc6 .8 0
+Sign 2f3b36 .8 0
 Bower 8d7b66 .85 0
 Room b09a6c .85 0 lamp
 finish
@@ -42,7 +42,7 @@ Glow f0d6a0 0.85 0 lamp
 Goods c98545 0.85 0
 Leafy 6a8349 0.85 0 leaf
 Roof2 667d6e .6 .05
-Sign efe6d2 .8 0
+Sign 3d2a26 .8 0
 Bower 8d7b66 .85 0
 Room b09a6c .85 0 lamp
 finish
@@ -65,6 +65,6 @@ Glow f0d6a0 0.85 0 lamp
 Goods c98545 0.85 0
 Leafy 6a8349 0.85 0 leaf
 Roof2 868d8d .55 .1
-Sign ebe6d8 .8 0
+Sign 2c3440 .8 0
 Bower 8d7b66 .85 0
 Room b09a6c .85 0 lamp

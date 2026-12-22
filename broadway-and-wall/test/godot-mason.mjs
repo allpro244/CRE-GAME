@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const bundle = await build({
-  stdin: { contents: 'export * from "@/godot/masonDesign"; export {deskItem} from "@/godot/dynItems"; export {fitFinishes, fitPlate} from "@/godot/designFit"; export {FIT} from "@/godot/facades.gen";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "@/godot/masonDesign"; export {deskItem} from "@/godot/dynItems"; export {fitFinishes, fitPlate} from "@/godot/designFit"; export {FIT, RETIRED} from "@/godot/facades.gen";', resolveDir: process.cwd() },
   alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) },
   platform: "node", bundle: true, format: "esm", write: false, logLevel: "error",
 });
@@ -42,7 +42,7 @@ assert.ok(trades.steps, "mason.gd SHOPS is read");
 for (const w of M.WHOLES) {
   const { key } = w, [least, from, to, most] = w.floors;
   const tower = w.kind === "landmark";
-  assert.deepEqual(tower ? towers[key]?.slice(3, 5) : fits[key]?.slice(2, 4), [least, most], `${key}: the desk and mason.gd give the same least and most floors`);
+  assert.deepEqual(tower ? towers[key]?.slice(3, 5) : fits[key]?.slice(1, 3), [least, most], `${key}: the desk and mason.gd give the same least and most floors`);
   assert.ok(!trades[key] || (trades[key].includes(w.streets[1]) && !trades[key].includes(w.streets[0])), `${key}: the desk and mason.gd SHOPS agree which street levels trade`);
   assert.ok(least <= from && from <= to && to <= most, `${key}: its best heights lie inside its limits`);
   assert.ok(FIT[w.standIn], `${key}: an older wall stands in for it`);
@@ -73,6 +73,18 @@ for (const w of M.WHOLES) {
     }
     n++;
   }
+}
+// the town gives every design to some of its buildings, and a style or a design that is gone has one that takes its place
+const usual = /const USUAL := \{([\s\S]*?)\n\}/.exec(gd)?.[1] ?? "";
+const given = new Set([...usual.matchAll(/"([a-z]+)": \[/g)].map((m) => m[1]));
+assert.deepEqual([...given].sort(), Object.keys(fits).sort(), "mason.gd USUAL hands out every design it has, and no other");
+const heirs = Object.fromEntries([...(/const HEIRS := \{([\s\S]*?)\}/.exec(gd)?.[1] ?? "").matchAll(/"(\w+)": "(\w+)"/g)].map((m) => [m[1], m[2]]));
+assert.deepEqual(Object.keys(heirs).sort(), Object.keys(M.RETIRED).sort(), "every retired style has a design named for it");
+for (const [style, key] of Object.entries(heirs)) assert.ok(fits[key], `${style} goes to a design of the game`);
+for (const gone of ["vaults", "fold", "sheds"]) {
+  const was = M.readWhole({ facade: "strip", kit: `mason1:${gone}:2:1:3:garden4` });
+  assert.ok(M.wholeOf(was?.key), `a building saved as ${gone} stands in a design of the game`);
+  assert.deepEqual([was.shape, was.ground, was.finish, was.roof], [2, 1, 3, "garden4"]);
 }
 // a design that has no room says what it needs, in the player's words
 for (const bar of [["from", 32], ["to", 64], ["to", 0], ["width", 18], ["large", 55], ["shape", 0]]) assert.match(M.barWhy(bar), /^[A-Z][^.\u2013\u2014]+$/);

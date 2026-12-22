@@ -1,109 +1,94 @@
 # manor: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Wall bcbbb1 0.7 0 brick
-Stone 9a9992 0.85 0 block
-Base 74756f 0.85 0 brick
-Trim c8c4b8 0.85 0
-Accent 4f8478 0.55 0
-Accent2 6b9a8c 0.55 0
-Pier 6f7f7a 0.85 0
-Roof a49e90 0.85 0 block
-Deck a59f93 0.85 0
-Shell 688a80 0.55 0
-Pave a39c90 0.85 0 block
-Path b0a896 0.85 0 block
-Door 7d5a42 0.85 0
-Sign 41685f 0.85 0
-Tower a5a9a0 0.8 0 brick
-WallF bebdb2 0.8 0
-BalF 628a7f 0.6 0
-Bal2F 779a8e 0.6 0
-ParF 7f9e92 0.6 0
-DeckF 747d71 0.9 0
-Can 8b877e 0.85 0
-CanF 928e86 0.9 0
+Wall 9c9a94 0.8 0 brick
+Stone 817f7b 0.85 0 block
+Base 5c5b58 0.6 0
+Trim c4c1b6 0.85 0
+Frame c9c6bc 0.6 0
+Accent c8c5bb 0.6 0
+Accent2 4a5054 0.5 0.2
+Pier 565b5e 0.8 0 brick
+Roof 99958c 0.9 0 block
+Deck a39d92 0.85 0 block
+Shell 6a7276 0.5 0.3
+Pave 9c988f 0.85 0 block
+Path 8b8780 0.85 0 block
+Door 5d4a3a 0.6 0.2
+Sign 2f3b36 0.7 0
+Can 2f4a3c 0.9 0
+Brass a5895a 0.4 0.5
+WallF 9c9a94 0.8 0
+BalF bab7ae 0.6 0
+DeckF 7f7c75 0.9 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
-Metal 454a4d 0.5 0.4
-Green 4f6d38 0.95 0 leaf
-Green2 69793f 0.95 0 leaf
-Lawn 64753f 0.95 0 leaf
-Bloom 897276 0.95 0 leaf
-GreenF 5f7241 0.95 0 leaf
-Soil 66563f 0.95 0 gravel
-Lit f0d6a0 0.7 0 lamp
+Metal 3d4144 0.5 0.4
+Green 48613a 0.95 0 leaf
+Hedge 465a35 0.95 0 leaf
+GreenF 4d5f3a 0.95 0 leaf
+Lit f0d6a0 0.6 0 lamp
 Glow f0cb86 0.6 0 lamp
-Cloth d3cfc2 0.9 0
-Wood 95714e 0.8 0 board
+Cloth c9c2b2 0.9 0
+Wood 8a6847 0.8 0 board
 finish
-Wall 96543f 0.7 0 brick
-Stone b0a58f 0.85 0 block
-Base 7b6f60 0.85 0 brick
-Trim cac1ae 0.85 0
-Accent c6ba9c 0.55 0
-Accent2 b8a37a 0.55 0
-Pier 6b4a3e 0.85 0
-Roof a59b8a 0.85 0 block
-Deck a89d8c 0.85 0
-Shell 7f898c 0.55 0
-Pave a59b8c 0.85 0 block
-Path b2a792 0.85 0 block
-Door 39605a 0.85 0
-Sign 3f5a55 0.85 0
-Tower 844d3b 0.8 0 brick
-WallF aa7d69 0.8 0
-BalF bdb299 0.6 0
-Bal2F b2a17f 0.6 0
-ParF c8bda3 0.6 0
-DeckF 8a8574 0.9 0
-Can 8c867b 0.85 0
-CanF 948d81 0.9 0
+Wall 8a4b3a 0.8 0 brick
+Stone b4a78e 0.85 0 block
+Base 6a5e50 0.7 0
+Trim c9bd9f 0.85 0
+Frame cbc2a9 0.6 0
+Accent c6ba9d 0.6 0
+Accent2 3f4245 0.5 0.2
+Pier 56352b 0.85 0 brick
+Roof 9a9284 0.9 0 block
+Deck a69c8a 0.85 0 block
+Shell 565d66 0.5 0.3
+Pave a0988a 0.85 0 block
+Path 8d8578 0.85 0 block
+Door 4a3a2e 0.6 0.2
+Sign 2b2c2e 0.7 0
+Can 2c3a4c 0.9 0
+Brass a5895a 0.4 0.5
+WallF 8c5040 0.8 0
+BalF b9ad92 0.6 0
+DeckF 7d7565 0.9 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
-Metal 454a4d 0.5 0.4
-Green 4f6d38 0.95 0 leaf
-Green2 69793f 0.95 0 leaf
-Lawn 64753f 0.95 0 leaf
-Bloom 897276 0.95 0 leaf
-GreenF 5f7241 0.95 0 leaf
-Soil 66563f 0.95 0 gravel
-Lit f0d6a0 0.7 0 lamp
+Metal 34373a 0.5 0.4
+Green 48613a 0.95 0 leaf
+Hedge 465a35 0.95 0 leaf
+GreenF 4d5f3a 0.95 0 leaf
+Lit f0d6a0 0.6 0 lamp
 Glow f0cb86 0.6 0 lamp
-Cloth d3cfc2 0.9 0
-Wood 95714e 0.8 0 board
+Cloth c9c2b2 0.9 0
+Wood 8a6847 0.8 0 board
 finish
-Wall bba685 0.7 0 brick
-Stone 97805f 0.85 0 block
-Base 6d5c48 0.85 0 brick
-Trim cabfa8 0.85 0
-Accent b0803d 0.55 0
-Accent2 9f5a40 0.55 0
-Pier 85705a 0.85 0
-Roof a89c88 0.85 0 block
-Deck a99b86 0.85 0
-Shell 965c45 0.55 0
-Pave a69a88 0.85 0 block
-Path b4a78f 0.85 0 block
-Door 5a4a3a 0.85 0
-Sign 7c4430 0.85 0
-Tower a69274 0.8 0 brick
-WallF c0ae91 0.8 0
-BalF ac8650 0.6 0
-Bal2F 9f6952 0.6 0
-ParF ba9968 0.6 0
-DeckF 877a60 0.9 0
-Can 8c867a 0.85 0
-CanF 948d7f 0.9 0
+Wall ac9168 0.8 0 brick
+Stone a89c86 0.85 0 block
+Base 5b5146 0.7 0
+Trim bfb193 0.85 0
+Frame 54453a 0.5 0.3
+Accent 5d4a3a 0.5 0.3
+Accent2 4b3c30 0.5 0.3
+Pier 5a4a3a 0.8 0 brick
+Roof 9a9080 0.9 0 block
+Deck a69a84 0.85 0 block
+Shell 5d5348 0.5 0.3
+Pave a09684 0.85 0 block
+Path 8d8472 0.85 0 block
+Door 4a3a2e 0.6 0.2
+Sign 3a2f29 0.7 0
+Can 632f2c 0.9 0
+Brass a5895a 0.4 0.5
+WallF ac926a 0.8 0
+BalF 5c4b3d 0.6 0
+DeckF 6b6152 0.9 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
-Metal 454a4d 0.5 0.4
-Green 4f6d38 0.95 0 leaf
-Green2 69793f 0.95 0 leaf
-Lawn 64753f 0.95 0 leaf
-Bloom 897276 0.95 0 leaf
-GreenF 5f7241 0.95 0 leaf
-Soil 66563f 0.95 0 gravel
-Lit f0d6a0 0.7 0 lamp
+Metal 34312e 0.5 0.4
+Green 48613a 0.95 0 leaf
+Hedge 465a35 0.95 0 leaf
+GreenF 4d5f3a 0.95 0 leaf
+Lit f0d6a0 0.6 0 lamp
 Glow f0cb86 0.6 0 lamp
-Cloth d3cfc2 0.9 0
-Wood 95714e 0.8 0 board
+Cloth c9c2b2 0.9 0
+Wood 8a6847 0.8 0 board

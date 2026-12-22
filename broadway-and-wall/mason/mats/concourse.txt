@@ -1,0 +1,64 @@
+# concourse: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall ae926a 0.9 0 brick
+Far b89c74 0.9 0 brick
+Pier 8f745a 0.9 0 brick
+Band 54392c 0.9 0 brick
+Panel 8b7a63 0.8 0
+Base 5e4436 0.9 0 brick
+Stone b3a78f 0.8 0
+Frame 3a322b 0.6 0
+Iron 26282a 0.5 0.4
+Foot 3a3d3c 0.7 0
+Board 2b3a33 0.6 0
+Awning 2f4a3c 0.85 0
+Metal 3a322b 0.5 0.4
+Hedge 46583c 0.85 0
+Canopy 2d4638 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 94593c 0.9 0 brick
+Far 9e6346 0.9 0 brick
+Pier a07b5b 0.9 0 brick
+Band b8a98a 0.9 0 brick
+Panel a89878 0.8 0
+Base 5a3d31 0.9 0 brick
+Stone bcaf93 0.8 0
+Frame 2f3f36 0.6 0
+Iron 26282a 0.5 0.4
+Foot 3a3d3c 0.7 0
+Board 4a2a26 0.6 0
+Awning 5a322c 0.85 0
+Metal 453930 0.5 0.4
+Hedge 46583c 0.85 0
+Canopy 6b2f2a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 8f8a80 0.9 0 brick
+Far 979288 0.9 0 brick
+Pier 78736a 0.9 0 brick
+Band 5b554d 0.9 0 brick
+Panel 6f6a62 0.8 0
+Base 3b3c3f 0.82 0 block
+Stone a39d90 0.8 0
+Frame 2b2d2f 0.6 0
+Iron 26282a 0.5 0.4
+Foot 2f3234 0.7 0
+Board 22303f 0.6 0
+Awning 22303f 0.85 0
+Metal 2b2d2f 0.5 0.4
+Hedge 46583c 0.85 0
+Canopy 22303f 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

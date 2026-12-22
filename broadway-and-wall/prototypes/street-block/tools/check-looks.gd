@@ -73,7 +73,7 @@ func _saved_styles() -> void:
 	for it in items:
 		_lay([it])
 		mason.hand_out("saved styles")
-		var key: String = mason.pick(it.cls, it.year, it.floors, it.design.facade, it.bbl)
+		var key: String = mason.HEIRS.get(it.design.facade, "")
 		if not mason._takes(key, it.bbl, world._footing(it, world.lot_ring[it.bbl]), it.floors, PackedVector2Array()): continue
 		named += 1
 		if mason.looks[it.bbl].key != key: fail("%s %s saved as %s is %s, not %s" % [it.cls, it.bbl, it.design.facade, mason.looks[it.bbl].key, key])

@@ -493,23 +493,23 @@ func _update() -> void:
 	fill = fill.lerp(Color(0.56, 0.66, 0.79), daylight * 0.48)
 	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
 	var bounce_share := lerpf(0.26, 0.16, low_sun) * (1.0 - winter * 0.5) * (1.0 - dull)
-	if indirect:
-		bounce_share *= 0.38
 	# Diffuse sky is cooler than the sunlit pavement. Keep warm
 	# reflected light local to the lower, sheltered parts of the wall.
 	var clear_day := daylight * (1.0 - dull) * (1.0 - low_sun)
 	fill = fill.lerp(Color(0.49,0.61,0.78), 0.62 * clear_day)
-	env.ambient_light_color = fill.lerp(bounce, bounce_share * (1.0 - 0.35 * clear_day))
+	bounce_share *= 1.0 - 0.35 * clear_day
+	env.ambient_light_color = fill.lerp(bounce, bounce_share * (0.38 if indirect else 1.0))
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
 	# a little more fill at low sun: warm light off the sunlit street and facades lifts the shade
 	# SDFGI supplies some of the bounce otherwise approximated by sky fill.
 	env.sdfgi_energy = lerpf(0.82, 0.65, dull)
 	env.ssil_intensity = 0.62 + 0.18 * dull
-	env.ambient_light_energy = (1.66 if indirect else 1.85) * (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light)
-	env.ambient_light_energy *= 1.0 - 0.17 * raking_sun
+	var share := (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light) * (1.0 - 0.17 * raking_sun)
 	# The hemispheric mean of the positive cosine is one half.
-	env.ambient_light_energy += 0.5*scattered
+	env.ambient_light_energy = (1.66 if indirect else 1.85) * share + 0.5*scattered
+	# the same without SDFGI, for a picture that is drawn in one frame (desk_preview.gd)
+	env.set_meta("fill", [fill.lerp(bounce, bounce_share), 1.85 * share + 0.5*scattered])
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy

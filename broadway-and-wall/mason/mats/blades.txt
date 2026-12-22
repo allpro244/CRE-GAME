@@ -1,66 +1,61 @@
 # blades: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Fin b3bab9 0.45 0.1
-Edge a4acac 0.4 0.1
-Span 748a93 0.4 0.1
-Floor 4f5d66 0.4 0.1
-Slope 768b91 0.2 0.2
+Fin b0b2ae 0.45 0.1
+Edge 9fa3a2 0.4 0.1
+Span 65747a 0.4 0.1
+Floor 485359 0.4 0.1
+Slope 74838a 0.2 0.2
 Soffit a59f92 0.8 0
-Metal 8d9596 0.45 0.2
+Metal 5b6163 0.5 0.2
 Lobby b8986a 0.6 0 lamp
-AwnA 3a606a 0.8 0
-AwnB b0a58f 0.8 0
-Board 3c4a50 0.7 0
-Soil 4a3d30 1 0
-Water 43707a 0.1 0
-Blade 94aaaf 0.2 0.2
-Inner 8ba1a7 0.25 0.2
+AwnA 2f4a3d 0.8 0
+AwnB 2f3b50 0.8 0
+Board 33393b 0.7 0
+Blade 87959b 0.2 0.2
+Inner 7d8a8f 0.25 0.2
 Dark 353c42 0.6 0.1
-Stone beb49e 0.8 0 block
+Stone b8ab92 0.8 0 block
 Pave a9a294 0.9 0
 Glass wall harbor 3a4148
-Wood 95714e 0.75 0 board
-Green 4f6d38 0.95 0 leaf
-Leaf 65803f 0.95 0 leaf
+Green 4a6138 0.95 0 leaf
 Lamp f0cb86 0.6 0 lamp
 Bay~ 59646b 0.4 0.1
 Open~ 4a5455 0.5 0
 Fold~ 74848a 0.4 0.1
 finish
-Fin 856a51 0.45 0.2
-Edge 866c50 0.4 0.2
-Span 6c8779 0.4 0.1
-Floor 4a5b54 0.4 0.1
-Slope 6c897b 0.2 0.2
-Soffit a08d80 0.8 0
-Metal 7d6047 0.45 0.2
-AwnA 7d4338 0.8 0
-AwnB ab8d6b 0.8 0
-Board 3f342b 0.7 0
-Blade 86a596 0.2 0.2
-Inner 7b9a8b 0.25 0.2
+Fin 6e5644 0.5 0.2
+Edge 6a5646 0.5 0.2
+Span 56695e 0.4 0.1
+Floor 47524c 0.4 0.1
+Slope 5b7164 0.2 0.2
+Metal 4d3d30 0.5 0.2
+AwnA 5c2a29 0.8 0
+AwnB 2f4a3d 0.8 0
+Board 382e26 0.7 0
+Blade 6d8477 0.2 0.2
+Inner 627869 0.25 0.2
 Dark 343a38 0.6 0.1
-Stone a88577 0.8 0 block
+Stone a8957a 0.8 0 block
 Pave a99b8c 0.9 0
 Bay~ 4e5757 0.4 0.1
 Open~ 464946 0.5 0
 Fold~ 6b817a 0.4 0.1
 finish
-Fin b0ada5 0.45 0.1
-Edge a3a19a 0.4 0.1
-Span 6d767b 0.4 0.1
-Floor 50585d 0.4 0.1
-Slope 6b7479 0.2 0.2
+Fin 3d4143 0.45 0.1
+Edge 474b4d 0.4 0.1
+Span 5c6468 0.4 0.1
+Floor 434a4e 0.4 0.1
+Slope 616b70 0.2 0.2
 Soffit 8f8f8b 0.8 0
-Metal a5a39b 0.45 0.2
-AwnA 8c4f3c 0.8 0
-AwnB a7a59c 0.8 0
-Board 2e3235 0.7 0
-Blade 838e93 0.2 0.2
-Inner 7a858a 0.25 0.2
-Dark 33373b 0.6 0.1
-Stone 6a6d6f 0.8 0 block
+Metal 35393b 0.5 0.2
+AwnA 2f3b50 0.8 0
+AwnB 5c2a29 0.8 0
+Board 2b2e30 0.7 0
+Blade 758085 0.2 0.2
+Inner 6b767b 0.25 0.2
+Dark 2f3336 0.6 0.1
+Stone 8e8a85 0.8 0 block
 Pave 9b9a96 0.9 0
-Bay~ 5b6265 0.4 0.1
-Open~ 545b59 0.5 0
-Fold~ 697278 0.4 0.1
+Bay~ 4a5154 0.4 0.1
+Open~ 454a4a 0.5 0
+Fold~ 5c666b 0.4 0.1

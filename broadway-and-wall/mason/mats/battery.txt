@@ -1,0 +1,55 @@
+# battery: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 9c5540 0.9 0 brick
+Base b7ac96 0.82 0 block
+Stone c8bda7 0.78 0
+Metal 46554c 0.6 0
+Panel 3d4a43 0.6 0
+Copper 587667 0.7 0
+Frame cbc3b0 0.6 0
+Iron 26282a 0.5 0.4
+Foot 6a665f 0.8 0
+Board 2b3a33 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 2d4638 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall b0966b 0.9 0 brick
+Base c3b8a3 0.82 0 block
+Stone cbc0ac 0.78 0
+Metal 4d3e33 0.6 0
+Panel 43362d 0.6 0
+Copper 587667 0.7 0
+Frame 8a7a62 0.6 0
+Iron 26282a 0.5 0.4
+Foot 6a665f 0.8 0
+Board 452523 0.6 0
+Awning 582725 0.85 0
+Canopy 502422 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 6c4a3c 0.9 0 brick
+Base a5a197 0.82 0 block
+Stone aba79d 0.78 0
+Metal 47525a 0.6 0
+Panel 3d474f 0.6 0
+Copper 5c6a70 0.7 0
+Frame b1aca0 0.6 0
+Iron 26282a 0.5 0.4
+Foot 5b5a56 0.8 0
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0
+Canopy 26364a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

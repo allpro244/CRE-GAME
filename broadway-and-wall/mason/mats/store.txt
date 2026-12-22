@@ -1,0 +1,58 @@
+# store: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b6aa93 0.82 0 block
+Base bdb29d 0.82 0 block
+Stone c1b7a3 0.78 0
+Panel 9f937d 0.8 0
+Cap bdb29c 0.78 0
+Frame 5f5143 0.6 0
+Front 54443a 0.45 0.5
+Iron 26282a 0.5 0.4
+Foot 7a756c 0.8 0
+Board 4a2a26 0.6 0
+Awning 6b2f2a 0.85 0
+Canopy 2f4a3c 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Dial e6dcc4 0.5 0 lamp
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall ab9069 0.9 0 brick
+Base bab09c 0.82 0 block
+Stone bfb5a1 0.78 0
+Panel 957b57 0.8 0
+Cap b9ae99 0.78 0
+Frame 3a3f3a 0.6 0
+Front 34403a 0.5 0.4
+Iron 26282a 0.5 0.4
+Foot 6f6a62 0.8 0
+Board 2b3a33 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 6b2f2a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Dial e6dcc4 0.5 0 lamp
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 7f4a3a 0.9 0 brick
+Base c0b498 0.82 0 block
+Stone c4b89c 0.78 0
+Panel 6d3f31 0.8 0
+Cap c0b498 0.78 0
+Frame c4b89c 0.6 0
+Front 2f3234 0.5 0.4
+Iron 26282a 0.5 0.4
+Foot 5b5750 0.8 0
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0
+Canopy 6b2f2a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Dial e6dcc4 0.5 0 lamp
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

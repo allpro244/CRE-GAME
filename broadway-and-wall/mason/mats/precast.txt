@@ -1,100 +1,77 @@
 # precast: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Cast bda685 0.85 0
-Splay 9f8261 0.85 0
-Board 7b6149 0.92 0
-Groove 56432f 0.92 0
-Soffit a8845c 0.75 0
+Cast b6ab95 0.85 0
+Splay 94866d 0.85 0
+Board 928977 0.92 0
+Groove 716a5c 0.92 0
+Soffit 94765a 0.75 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
 Frame 4b3b2d 0.45 0.55
-Pave a89b88 0.92 0
+Pave a39a8b 0.92 0
 Gravel 978b7b 0.98 0 gravel
-Green 4a6336 0.95 0 leaf
-Green2 6d7a42 0.95 0 leaf
+Green 46603a 0.95 0 leaf
+Green2 5d7046 0.95 0 leaf
 Leaf 4f5a3b 0.95 0 leaf
-Leaf~ 4f5a3b 0.95 0 leaf
+Leaf~ 4c583c 0.95 0 leaf
 Lawn 5f7a40 0.95 0 leaf
 Soil 54463a 1 0
-Water 35606a 0.12 0
-Awn 87503d 0.85 0
-Sign c8b996 0.8 0
+Water 3b5a60 0.12 0
+Awn 63312b 0.85 0
+Sign 35322d 0.8 0
 Glow ffdc9e 0.5 0 lamp
 Lit f6dfb4 0.8 0 lamp
-Splay~ ab9278 0.85 0
-Slim~ ab8976 0.85 0
-Tall~ 4a4c3d 0.85 0
-Shade~ 68795a 0.85 0
-Slit~ 7d6d54 0.85 0
-Wide~ 5f5a55 0.85 0
-Dim~ 86694a 0.9 0
-Board~ 705842 0.9 0
-Deck~ a8875f 0.9 0
-Lit~ c4b190 0.9 0
-Shop~ 8f8168 0.9 0
+Splay~ a39685 0.85 0
+Slim~ a08a80 0.85 0
+Tall~ 474d41 0.85 0
+Shade~ 61745c 0.85 0
+Slit~ 726b59 0.85 0
+Wide~ 5a5757 0.85 0
+Dim~ 7c6249 0.9 0
+Board~ 8d8473 0.9 0
+Deck~ 977c5f 0.9 0
+Lit~ c3b090 0.9 0
+Shop~ 8d7f68 0.9 0
 finish
-Cast cfc4ae 0.85 0
-Splay b9a88b 0.85 0
-Board 8c5341 0.92 0
-Groove 623629 0.92 0
-Soffit b89a70 0.75 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Cast c4b79c 0.85 0
+Splay a5967b 0.85 0
+Board 9d927d 0.92 0
+Groove 7a7161 0.92 0
+Soffit a48a68 0.75 0
 Frame 3a3836 0.45 0.55
-Pave a69e92 0.92 0
+Pave a39b8e 0.92 0
 Gravel 958e84 0.98 0 gravel
-Green 4a6336 0.95 0 leaf
-Green2 6d7a42 0.95 0 leaf
-Leaf 4f5a3b 0.95 0 leaf
-Leaf~ 4f5a3b 0.95 0 leaf
-Lawn 5f7a40 0.95 0 leaf
-Soil 54463a 1 0
-Water 35606a 0.12 0
-Awn 3c5a66 0.85 0
-Sign c4b48f 0.8 0
-Glow ffdc9e 0.5 0 lamp
-Lit f6dfb4 0.8 0 lamp
-Splay~ bfb59c 0.85 0
-Slim~ b7b39e 0.85 0
-Tall~ 535150 0.85 0
-Shade~ 77716f 0.85 0
-Slit~ 878378 0.85 0
-Wide~ 5f615f 0.85 0
-Dim~ 91795a 0.9 0
-Board~ 7f4b3a 0.9 0
-Deck~ b79b74 0.9 0
-Lit~ c4b190 0.9 0
-Shop~ 8a8068 0.9 0
+Awn 2c3a4a 0.85 0
+Sign 2f3a36 0.8 0
+Splay~ b1a78c 0.85 0
+Slim~ a8a38d 0.85 0
+Tall~ 4f4c4a 0.85 0
+Shade~ 716b69 0.85 0
+Slit~ 7a756b 0.85 0
+Wide~ 5c5c5a 0.85 0
+Dim~ 887156 0.9 0
+Board~ 988e79 0.9 0
+Deck~ a58c6c 0.9 0
+Lit~ c3b190 0.9 0
+Shop~ 897f67 0.9 0
 finish
-Cast a9adaa 0.85 0
-Splay b08c57 0.85 0
-Board 565c60 0.92 0
-Groove 3a3f43 0.92 0
-Soffit b28b52 0.75 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Cast 9b9c97 0.85 0
+Splay 807a70 0.85 0
+Board 7c7d79 0.92 0
+Groove 60615e 0.92 0
+Soffit 93775a 0.75 0
 Frame 35393c 0.45 0.55
-Pave 9d9b95 0.92 0
+Pave 98968f 0.92 0
 Gravel 8a8a86 0.98 0 gravel
-Green 4a6336 0.95 0 leaf
-Green2 6d7a42 0.95 0 leaf
-Leaf 4f5a3b 0.95 0 leaf
-Leaf~ 4f5a3b 0.95 0 leaf
-Lawn 5f7a40 0.95 0 leaf
-Soil 54463a 1 0
-Water 35606a 0.12 0
-Awn 4a6470 0.85 0
-Sign bdb7a4 0.8 0
-Glow ffdc9e 0.5 0 lamp
-Lit f6dfb4 0.8 0 lamp
-Splay~ a79782 0.85 0
-Slim~ a19784 0.85 0
-Tall~ 4c5750 0.85 0
-Shade~ 616e80 0.85 0
-Slit~ 8c7f66 0.85 0
-Wide~ 596365 0.85 0
-Dim~ a4845a 0.9 0
-Board~ 4e5458 0.9 0
-Deck~ b18b53 0.9 0
-Lit~ c4b190 0.9 0
-Shop~ 87806b 0.9 0
+Awn 2d4638 0.85 0
+Sign 3a2e28 0.8 0
+Splay~ 8b8784 0.85 0
+Slim~ 848581 0.85 0
+Tall~ 47514a 0.85 0
+Shade~ 586474 0.85 0
+Slit~ 6f7169 0.85 0
+Wide~ 545d5d 0.85 0
+Dim~ 957a5d 0.9 0
+Board~ 787975 0.9 0
+Deck~ 92795d 0.9 0
+Shop~ 867f6a 0.9 0

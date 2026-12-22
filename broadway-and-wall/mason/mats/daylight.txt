@@ -1,0 +1,67 @@
+# daylight: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 7d4638 0.9 0 brick
+Concrete a39c8e 0.82 0 block
+Beam aca596 0.8 0
+Cap b1aa9b 0.78 0
+Frame 6f7a74 0.6 0
+Steel 39423f 0.5 0.4
+Shutter 5a6660 0.6 0
+Tile 3f6257 0.6 0
+Light 66757a 0.4 0.6
+Iron 26282a 0.5 0.4
+Foot 6f6b63 0.8 0
+Board 2b3a36 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 2f3a37 0.5 0.4
+Tank 6d5240 0.9 0 board
+TankTop 4c4742 0.8 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall a3875f 0.9 0 brick
+Concrete bcb099 0.82 0 block
+Beam c2b7a1 0.8 0
+Cap c6bba5 0.78 0
+Frame 7b6a55 0.6 0
+Steel 40362c 0.5 0.4
+Shutter 6d5843 0.6 0
+Tile 7f3f2c 0.6 0
+Light 66757a 0.4 0.6
+Iron 26282a 0.5 0.4
+Foot 746d60 0.8 0
+Board 4a2f25 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 2f3a37 0.5 0.4
+Tank 6d5240 0.9 0 board
+TankTop 4c4742 0.8 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall b3ae9f 0.85 0 brick
+Concrete c5bfb0 0.82 0 block
+Beam c9c3b4 0.8 0
+Cap ccc6b8 0.78 0
+Frame 3f5f50 0.6 0
+Steel 2c4439 0.5 0.4
+Shutter 3c5a4c 0.6 0
+Tile 335445 0.6 0
+Light 66757a 0.4 0.6
+Iron 26282a 0.5 0.4
+Foot 77746a 0.8 0
+Board 24392f 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 2f3a37 0.5 0.4
+Tank 6d5240 0.9 0 board
+TankTop 4c4742 0.8 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

@@ -3,7 +3,7 @@
 //! windows. Where a step is narrower than the one behind it the wall turns in by half a bay and leaves a dark glass slot
 //! that runs from the base to the terrace. The coping of every step runs on round the taller parts as a belt, so all sides
 //! tell where the steps are. Shapes: 1 stairs from south and north to a ridge, 2 a stair from the south east corner to a
-//! tower, 3 a gabled tower with shoulders on a low block. Street: 1 portico, 2 shops, 3 winter garden at the corner.
+//! broad top, 3 a block with a gable over its middle. Street: 1 portico, 2 shops, 3 winter garden at the corner.
 use crate::mesh::*;
 use crate::pyrand::Rand;
 use crate::{Board, Info, Lot, Tray};
@@ -76,10 +76,12 @@ struct S<'a> {
     /// floors where a step's coping runs on round the whole building as a belt
     belts: Vec<i32>,
     top: Option<[i32; 4]>, cp: HashMap<(i32, i32), f64>,
-    // the portico tower: cells left of the gable, where the tower starts, the low block
+    // the gabled block: cells left of the gable, where its tall part starts, the floors of the low part in front
     c0: i32, j0: i32, hb: i32,
-    /// on a wide, shallow lot its rooftop lies west of the tower instead of in front: so many cells wide (else 0)
+    /// on a wide, shallow lot its rooftop lies on the west shoulder instead of in front: the cells up to its last one (else 0)
     beside: i32,
+    /// the floor its rooftop lies on
+    hr: i32,
 }
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
@@ -116,7 +118,7 @@ impl<'a> S<'a> {
         let (gw, gd) = if gr == 3 { (if bx >= 9 { 6 } else { 4 }, if by >= 12 { 8 } else if by >= 6 { 6 } else if by > 3 { 4 } else { 2 }) } else { (0, 0) };
         let mut s = S {
             m, r: Rand::new(7), info: Info::default(), ways: vec![], w, d, n, sh, gr, rr, b, ht: n as f64 * FL, zb: b as f64 * FL,
-            nx, ny, gx, gy, px, py, gw, gd, h: vec![0; (nx * ny) as usize], levels: vec![], belts: vec![], top: None, cp: HashMap::new(), c0: 0, j0: 0, hb: 0, beside: 0,
+            nx, ny, gx, gy, px, py, gw, gd, h: vec![0; (nx * ny) as usize], levels: vec![], belts: vec![], top: None, cp: HashMap::new(), c0: 0, j0: 0, hb: 0, beside: 0, hr: 0,
         };
         let cell: Box<dyn Fn(i32, i32) -> i32> = match sh {
             1 => {
@@ -140,15 +142,16 @@ impl<'a> S<'a> {
                 })
             }
             2 => {
-                let tx = rnd(bx as f64 * 0.42).max(if bx > 3 { 3 } else { 2 });
-                let ty = rnd(by as f64 * 0.42).max(if by > 3 { 3 } else { 2 });
+                // (the top takes most of the lot: a narrow one would read as a tower beside a low building)
+                let tx = rnd(bx as f64 * 0.62).max(if bx > 3 { 3 } else { 2 });
+                let ty = rnd(by as f64 * 0.62).max(if by > 3 { 3 } else { 2 });
                 let (ex, ey) = (bx - tx, by - ty);
                 let ns = 4.min(ex.max(ey)).min(g);
                 let (tx_, ty_) = (split(ex, ns), split(ey, ns));
                 let mut dr = vec![1; ns as usize];
                 if g >= 6 { dr[0] = 2 }
                 let mut k = 1;
-                while (dr.iter().sum::<i32>() as f64) < 0.66 * g as f64 - 0.5 && g > 8 { let i = k % ns as usize; dr[i] += 1; k += 1 }
+                while (dr.iter().sum::<i32>() as f64) < 0.5 * g as f64 - 0.5 && g > 8 { let i = k % ns as usize; dr[i] += 1; k += 1 }
                 let mut lev = vec![n];
                 for q in &dr { lev.push(lev[lev.len() - 1] - q * rr) }
                 lev.push(b);
@@ -175,14 +178,14 @@ impl<'a> S<'a> {
                 c += (bx - c) % 2;
                 c = 2 * if bx > 3 { c.min(bx - 2) } else { 2 }; // cells across the gabled middle
                 let c0 = (nx - c) / 2;
-                let td = 2 * (by - 3).min(rnd(by as f64 * 0.58)).max(if by > 4 || (by == 4 && n > 15) { 3 } else { 2 }); // (a low one on a shallow lot keeps room for a rooftop)
+                let td = 2 * (by - 2).min(rnd(by as f64 * 0.72)).max(if by > 4 || (by == 4 && n > 15) { 3 } else { 2 }); // (a low one on a shallow lot keeps room for a rooftop)
                 let j0 = ny - td;
-                let sa = (2 * rnd(bx as f64 * 0.12).max(1)).min(c0 - 1);
+                let sa = (c0 - 2).max(2.min(c0 - 1)); // the shoulders go out to the ends of the lot, all but a last step
                 let (s1, s2) = (rnd(g as f64 * 0.28).max(1), rnd(g as f64 * 0.57).max(2));
                 let (ha, hbb) = (hb.max(n - s1 * rr), hb.max(n - s2 * rr));
                 (s.c0, s.j0, s.hb) = (c0, j0, hb);
-                let free = c0 - sa - 1;
-                if (j0 - 1) as f64 * py < 3.95 && free as f64 * px > 4.2 { s.beside = free }
+                s.hr = hb;
+                if (j0 - 1) as f64 * py < 3.95 && (c0 - 2) as f64 * px > 4.2 { (s.beside, s.hr) = (c0 - 1, ha) }
                 s.gd = s.gd.min(j0); // the garden stays clear of the tower
                 Box::new(move |i, j| {
                     let (e, a) = (i.min(nx - 1 - i), (j - j0).min(ny - 1 - j));
@@ -208,9 +211,9 @@ impl<'a> S<'a> {
     fn hh(&self, i: i32, j: i32) -> i32 { if i >= 0 && i < self.nx && j >= 0 && j < self.ny { self.h[(i * self.ny + j) as usize] } else { 0 } }
     fn x(&self, i: i32) -> f64 { self.gx[i as usize] }
     fn y(&self, j: i32) -> f64 { self.gy[j as usize] }
-    /// a side of the low block that the portico tower's rooftop touches (that has hedges of its own)
+    /// a side of the low block, or of the west shoulder, that the rooftop touches (that has hedges of its own)
     fn by_roof(&self, r: &Run) -> bool {
-        if self.beside > 0 { return r.side == 3 }
+        if self.beside > 0 { return r.cell(r.a).0 < self.c0 }
         !r.x && r.a.min(r.b) < self.j0 - 1 && (r.side == 3 || self.gw == 0 || r.l == self.nx - self.gw)
     }
     fn in_tray(&self, c: (i32, i32)) -> bool { self.top.is_some_and(|t| c.0 >= t[0] && c.0 < t[2] && c.1 >= t[1] && c.1 < t[3]) }
@@ -418,7 +421,7 @@ impl<'a> S<'a> {
                 let (ta, tb) = (self.turn(r.pt(r.a), hh - 1), self.turn(r.pt(r.b), hh - 1));
                 let (z, dz) = (hh as f64 * FL, if r.x { 0.0 } else { -0.012 });
                 let (ea, eb) = (if ta == Turn::Out { 0.0 } else { INS }, if tb == Turn::Out { 0.0 } else { INS });
-                let tray = self.in_tray(r.cell(r.a)) || (sh == 3 && hh == self.hb && self.by_roof(&r));
+                let tray = self.in_tray(r.cell(r.a)) || (sh == 3 && hh == self.hr && self.by_roof(&r));
                 if tray && sh != 3 { self.crown_wall(&r, z, dz); continue }
                 if sh == 3 && hh == n {
                     self.s("Trim", fr, -ea, l + eb, 0.2, 0.44 + dz, z - 0.62, z - 0.22, "k");
@@ -546,7 +549,7 @@ impl<'a> S<'a> {
             }
         }
     }
-    // ---------------------------------------------------------------- the gabled top of the portico tower: crow steps of half a bay, a metal roof between
+    // ---------------------------------------------------------------- the gable over the middle: crow steps of half a bay, a metal roof between
     fn gables(&mut self) {
         let (i0, i1, h, px) = (self.c0, self.nx - self.c0, self.ht, self.px);
         let (xa, xb) = (self.x(i0), self.x(i1));
@@ -596,8 +599,8 @@ impl<'a> S<'a> {
             }
         }
         m.bx("Trim", xm - 0.22, y0 + 0.03, zr - 0.1, xm + 0.22, y1 - 0.03, zr + 0.3, "b");
-        let t = Tray { x0: self.x(0) + 0.5, y0: self.y(1) + 0.3, x1: self.x(self.nx - self.gw) - 0.5, y1: self.y(self.j0) - 0.6, z: self.hb as f64 * FL + 0.03 };
-        self.info.trays = vec![if self.beside == 0 { t } else { Tray { x1: self.x(self.beside) - 0.6, y1: self.y(self.ny) - 1.9, ..t } }];
+        let t = Tray { x0: self.x(0) + 0.5, y0: self.y(1) + 0.3, x1: self.x(self.nx - self.gw) - 0.5, y1: self.y(self.j0) - 0.6, z: self.hr as f64 * FL + 0.03 };
+        self.info.trays = vec![if self.beside == 0 { t } else { Tray { x0: self.x(2) + 0.5, y0: self.y(self.j0 + 1) + 0.5, x1: self.x(self.c0) - 0.6, y1: self.y(self.ny - 1) - 0.5, ..t } }];
     }
 
     // ---------------------------------------------------------------- street pieces

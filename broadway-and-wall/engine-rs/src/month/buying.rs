@@ -89,19 +89,20 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     let concede_key = comps::seller_key_of(s, p, &bbl);
     let loan = AcqLoan::new(s, p, rec, price);
     let closing = round(price * T::BUY_CLOSING);
-    let draw_for = |s: &mut GameState, i: usize, held: f64, with_fee: bool| -> Fin {
+    if prefer.is_some_and(|pi| Some(pi) == seller || stressed(&s.rivals[pi])) { return None; }
+    // one town for every read down to the sale: nothing is written before it (closing_fee asks the desks, no record kept)
+    let town = Town::new(s, p);
+    let draw_for = |s: &mut GameState, town: &Town, i: usize, held: f64, with_fee: bool| -> Fin {
         let debt = loan.of(s, &s.rivals[i]);
         let fee = if with_fee { closing_fee(s, i, rec, price, debt) } else { 0.0 };
-        let town = Town::new(s, p);
-        closing_finance(s, &town, &s.rivals[i], price, debt, held, fee)
+        closing_finance(s, town, &s.rivals[i], price, debt, held, fee)
     };
-    let held_of = |s: &GameState, i: usize, except: Option<&str>| { let town = Town::new(s, p); town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], except)) };
+    let held_of = |s: &GameState, i: usize, except: Option<&str>| town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], except));
     if let Some(pi) = prefer {
-        if Some(pi) == seller || stressed(&s.rivals[pi]) { return None; }
-        if !signed && s.rivals[pi].builderProf.is_none() { let town = Town::new(s, p); if !has_plan_at(s, &town, &s.rivals[pi], rec, price) { return None; } }
+        if !signed && s.rivals[pi].builderProf.is_none() && !has_plan_at(s, &town, &s.rivals[pi], rec, price) { return None; }
         if !signed && room::deal_room(s, &s.rivals[pi], Some(&bbl), None) <= 0.0 { return None; }
         let held = held_of(s, pi, Some(&bbl));
-        let fin0 = draw_for(s, pi, held, true);
+        let fin0 = draw_for(s, &town, pi, held, true);
         if s.rivals[pi].cash.0 - held + fin0.call + fin0.draw < fin0.need { return None; }
     }
     let mut candidates: Vec<usize> = Vec::new();
@@ -116,12 +117,11 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
             };
             if out_of_box { continue; }
             if room::deal_room(s, r, Some(&bbl), None) <= 0.0 { continue; }
-            let town = Town::new(s, p);
             let ticket = town.read(s, |lp, recs, _| room::ticket_of(s, lp, recs, r));
             let at = if rec.class == AssetClass::Land { price / T::LAND_SHARE_TYPICAL } else { price };
             if at < ticket && !(rec.class == AssetClass::Land && builds_at_all(s, r) && adjoins_own_dirt(s, &town, r, &bbl)) { continue; }
             let held = held_of(s, i, None);
-            let fin = draw_for(s, i, held, held > 0.0);
+            let fin = draw_for(s, &town, i, held, held > 0.0);
             let r = &s.rivals[i];
             if r.cash.0 - held + fin.call + fin.draw < fin.need { continue; }
             let aum_after = fin.aum + price;
@@ -143,12 +143,12 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
         let mut top = f64::NEG_INFINITY;
         for &ci in &candidates {
             let held = held_of(s, ci, None);
-            let fin = draw_for(s, ci, held, held > 0.0);
-            let deployable = { let town = Town::new(s, p); super::position::position_of(s, Some(&town), &s.rivals[ci]).deployable };
+            let fin = draw_for(s, &town, ci, held, held > 0.0);
+            let deployable = super::position::position_of(s, Some(&town), &s.rivals[ci]).deployable;
             // the restart's equity too: a frame bought with the last of the money stands
             if fin.equity + fin.closing + super::orphans::restart_equity(&job) > deployable { continue; }
             // rivals.ts frameBid (dev/city's orphans.rs)
-            let surplus = match super::land::market_of(&s.econ) { Some(mk) => super::orphans::frame_bid(s, &s.rivals[ci], &job, rec, &mk), None => 0.0 } - price;
+            let surplus = match &town.m { Some(mk) => super::orphans::frame_bid(s, &s.rivals[ci], &job, rec, mk), None => 0.0 } - price;
             if !(surplus >= 0.0) { continue; }
             if surplus > top || (surplus == top && best.is_some_and(|b| s.rivals[ci].id < s.rivals[b].id)) { top = surplus; best = Some(ci); }
         }
@@ -157,8 +157,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     let built = !is_land(rec);
     let uw_noi1 = if built {
         let (cond, cond_idx) = (li_cond, li_cond_idx);
-        let m = super::land::market_of(&s.econ);
-        let lp = super::value::LandPx::new(&s.econ, m.as_ref());
+        let lp = super::value::LandPx::new(&s.econ, town.m.as_ref());
         firmplans::underwritten_noi1(s, &lp, &s.rivals[bi], rec, &bbl, price, cond, cond_idx)
     } else { 0.0 };
     let q0 = if built { Some(conveyed_cond_idx(s, rec)) } else { None };
@@ -189,7 +188,8 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
         let town = Town::new(s, p);
         transfer::firm_sells(s, &town, si, &bbl, price, false, Some(rec), memo);
     }
-    let fin = draw_for(s, bi, 0.0, true);
+    let sold = Town::new(s, p);
+    let fin = draw_for(s, &sold, bi, 0.0, true);
     if fin.call > 0.0 { workout::call_capital(s, bi, fin.call); }
     if fin.draw > 0.0 { rivaldebt::draw_line(s, bi, fin.draw); }
     let month = s.month.0;

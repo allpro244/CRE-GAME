@@ -15,6 +15,7 @@ use crate::state::{JsMap, JsNum, PARCELS};
 use super::tables as T;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 /// `x ?? d` on a number read off JSON: null (NaN here) takes the default.
 fn or(x: Option<&JsNum>, d: f64) -> f64 { match x { Some(v) if !v.0.is_nan() => v.0, _ => d } }
@@ -285,7 +286,7 @@ struct Geo {
     /// the trade-area grid's bounds: every deed with a centroid, in table order
     lon0: f64, lon1: f64, lat0: f64, lat1: f64,
 }
-thread_local! { static GEO: RefCell<Option<std::rc::Rc<Geo>>> = const { RefCell::new(None) }; }
+thread_local! { static GEO: RefCell<Option<Arc<Geo>>> = const { RefCell::new(None) }; }
 /// The table changed: its derived views go (state::load_parcels).
 pub fn forget_table() { super::owners::forget_table(); GEO.with(|g| *g.borrow_mut() = None); TOWN.with(|t| *t.borrow_mut() = None); super::heldviews::new_hold(); }
 
@@ -293,7 +294,7 @@ fn ground_raw(shore: Option<&JsNum>) -> f64 {
     match shore { Some(m) if m.0 >= 0.0 => 1.0 + T::SITE_FILL_PREMIUM * fmath::exp(-m.0 / T::SITE_FILL_REACH_M), _ => 1.0 }
 }
 
-fn geo(parcels: &JsMap<ParcelRecord>) -> std::rc::Rc<Geo> {
+fn geo(parcels: &JsMap<ParcelRecord>) -> Arc<Geo> {
     if let Some(g) = GEO.with(|g| g.borrow().clone()) { return g; }
     let mut by_block: Vec<(String, Vec<String>)> = Vec::new();
     let mut block_ix: HashMap<String, usize> = HashMap::new();
@@ -329,7 +330,7 @@ fn geo(parcels: &JsMap<ParcelRecord>) -> std::rc::Rc<Geo> {
         if c.0.0 < lon0 { lon0 = c.0.0; } if c.0.0 > lon1 { lon1 = c.0.0; }
         if c.1.0 < lat0 { lat0 = c.1.0; } if c.1.0 > lat1 { lat1 = c.1.0; }
     }
-    let g = std::rc::Rc::new(Geo { by_block, block_ix, neigh, ground_mean: if w > 0.0 { x / w } else { 1.0 }, lon0, lon1, lat0, lat1 });
+    let g = Arc::new(Geo { by_block, block_ix, neigh, ground_mean: if w > 0.0 { x / w } else { 1.0 }, lon0, lon1, lat0, lat1 });
     GEO.with(|c| *c.borrow_mut() = Some(g.clone()));
     g
 }
@@ -387,12 +388,22 @@ pub fn nearby_lots(parcels: &JsMap<ParcelRecord>, block: &str) -> Vec<(String, f
 
 /// The town as the month's first trade-area read found it (value.ts drawSnap): each deed's floor area and floor area x live demand.
 /// The held state's steps share one (value.ts keeps it for the state object's month, DRAW_ON): see `TOWN`.
-pub struct TownSnap { data: std::rc::Rc<TownData>, memo: std::rc::Rc<std::cell::RefCell<crate::fxhash::FxMap<(String, u64), f64>>> }
+pub struct TownSnap { data: Arc<TownData>, memo: Arc<Mutex<crate::fxhash::FxMap<(String, u64), f64>>> }
 pub struct TownData { area: Vec<f64>, ad: Vec<f64>, w: f64, d: f64 }
 thread_local! {
     /// The held state's town (value.ts DRAW_SNAP and DRAW_MEMO, keyed on the state, its month and the table):
     /// heldviews' key, and the town and trade areas read in it. A lot split drops it (`forget_table`).
     static TOWN: std::cell::RefCell<Option<((u64, f64), TownSnap)>> = const { std::cell::RefCell::new(None) };
+}
+/// What a lane reads of this thread's town (month::lanes): the geometry, and the held state's snapshot as it stands.
+#[derive(Clone, Default)]
+pub(super) struct Lent { geo: Option<Arc<Geo>>, town: Option<((u64, f64), TownSnap)> }
+pub(super) fn lend() -> Lent { Lent { geo: GEO.with(|g| g.borrow().clone()), town: TOWN.with(|t| t.borrow().clone()) } }
+pub(super) fn borrow(l: Lent, table: Option<&JsMap<ParcelRecord>>) { LOANED.set(table.map(std::ptr::NonNull::from)); GEO.with(|g| *g.borrow_mut() = l.geo); TOWN.with(|t| *t.borrow_mut() = l.town); }
+/// The held state's snapshot, where the month has read it already (None: `s` is not held, or nothing has read it yet).
+pub(super) fn held_town(s: &GameState) -> Option<TownSnap> {
+    let key = super::heldviews::held_key(s)?;
+    TOWN.with(|c| c.borrow().as_ref().filter(|(k, _)| *k == key).map(|(_, t)| t.clone()))
 }
 impl Clone for TownSnap {
     fn clone(&self) -> Self { TownSnap { data: self.data.clone(), memo: self.memo.clone() } }
@@ -417,13 +428,13 @@ impl TownSnap {
             ad[i] = a * live_demand(s, p.demandScore.0, &p.block);
             w += a; d += ad[i];
         }
-        TownSnap { data: std::rc::Rc::new(TownData { area, ad, w, d }), memo: Default::default() }
+        TownSnap { data: Arc::new(TownData { area, ad, w, d }), memo: Default::default() }
     }
 }
 /// tradeAreaDemand: the demand of the trade area round a lot, weighted by floor area.
 pub fn trade_area_demand(snap: &mut TownSnap, parcels: &JsMap<ParcelRecord>, bbl: &str, radius: f64) -> f64 {
     let key = (bbl.to_string(), radius.to_bits());
-    if let Some(v) = snap.memo.borrow().get(&key) { return *v; }
+    if let Some(v) = snap.memo.lock().unwrap().get(&key) { return *v; }
     let Some(me) = parcels.get(bbl) else { return 50.0 };
     let g = geo(parcels);
     let c0 = (me.centroid.0.0, me.centroid.1.0);
@@ -446,7 +457,7 @@ pub fn trade_area_demand(snap: &mut TownSnap, parcels: &JsMap<ParcelRecord>, bbl
         }
     }
     let out = fixed(if w > 0.0 { d / w } else if me.demandScore.0.is_nan() { 50.0 } else { me.demandScore.0 }, 2);
-    snap.memo.borrow_mut().insert(key, out);
+    snap.memo.lock().unwrap().insert(key, out);
     out
 }
 
@@ -465,12 +476,22 @@ pub fn resolve_rec(parcels: &JsMap<ParcelRecord>, s: &GameState, snap: &mut Town
     Some(r)
 }
 
+thread_local! {
+    /// On a lane (month::lanes), for the length of a batch: the loaded table of the thread that shares it out.
+    static LOANED: std::cell::Cell<Option<std::ptr::NonNull<JsMap<ParcelRecord>>>> = const { std::cell::Cell::new(None) };
+}
 /// resolve_rec shared: the record kept while the town stands still (heldviews::standing), else resolved here.
-pub fn resolve_rec_shared(parcels: &JsMap<ParcelRecord>, s: &GameState, snap: &TownSnap, bbl: &str) -> Option<std::rc::Rc<ParcelRecord>> {
+pub fn resolve_rec_shared(parcels: &JsMap<ParcelRecord>, s: &GameState, snap: &TownSnap, bbl: &str) -> Option<std::sync::Arc<ParcelRecord>> {
     super::heldviews::standing_rec(s, bbl, || resolve_rec(parcels, s, &mut snap.clone(), bbl))
 }
 
 /// Runs `f` with the loaded parcel table (panics if none was loaded: a step that reads lots needs it).
 pub fn with_parcels<R>(f: impl FnOnce(&JsMap<ParcelRecord>) -> R) -> R {
+    // SAFETY: lanes.rs `read` holds the table borrowed until every lane is out of the batch, and each clears this first.
+    if let Some(p) = LOANED.get() { return f(unsafe { p.as_ref() }); }
     PARCELS.with(|p| f(p.borrow().as_ref().expect("no parcel table loaded (parcels_load)")))
+}
+/// The table is this thread's loaded one (on a lane, its caller's).
+pub(super) fn is_loaded(parcels: &JsMap<ParcelRecord>) -> bool {
+    match LOANED.get() { Some(p) => std::ptr::eq(p.as_ptr(), parcels), None => PARCELS.with(|p| p.borrow().as_ref().is_some_and(|t| std::ptr::eq(t, parcels))) }
 }

@@ -10,7 +10,7 @@ use crate::jsnum::{max, round};
 use crate::land::Ctx;
 use crate::state::types::{AssetClass, GameState, Holder, Listing, ParcelRecord};
 use crate::state::{JsMap, JsNum};
-use super::{bidder, firmplans, holderlife, land, lots, mind, owners, room, value};
+use super::{bidder, firmplans, holderlife, land, lanes, lots, mind, owners, room, value};
 use super::firmplans::BankerView;
 use super::tables as T;
 
@@ -152,8 +152,7 @@ pub fn holder_floor_on(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(value > 0.0) { return None; }
     let h = owners::holder_of(s, p, snap, bbl)?;
     if h.kind == crate::state::types::SellerKind::Lender { return None; }
-    let (_, vessel) = super::appraise::conveyed_deed(s, lp, rec, false, None);
-    let own = if super::holding::disclosure_for(s, bbl).is_some() { None } else { super::appraise::owner_disclosure(rec, &vessel, None) };
+    let own = if super::holding::disclosure_for(s, bbl).is_some() { None } else { super::appraise::owner_disclosure(rec, &super::appraise::conveyed_vessel(s, rec, false, None), None) };
     let v = super::dealview::deal_view_own(s, lp, rec, bbl, value, None, None, false, false, own, true, false)?;
     let f = super::holderfloor::holder_floor(s, p, snap, lp, &h, rec, bbl, &v, value, book)?;
     Some((round(f.f / 1000.0) * 1000.0, h.id.clone(), f.estate.map(|e| e.due_m)))
@@ -249,15 +248,25 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     // one listing at a time, each written before the next is read: a holder's floor reads the other listings' asks
     // (holderFloor.ts, an exchange into a replacement on the tape), the earlier ones already re-struck
     let mk = land::market_of(&s.econ);
+    // what each deed conveys, read before the first is re-struck: the pass writes only asks and reserves, and no deed's
+    // lot or conveyed value reads either
+    let deeds: Vec<Option<(ParcelRecord, f64)>> = {
+        let st: &GameState = s;
+        let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(snap.clone()));
+        lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), st.listings.len(), 2, |lp, recs, i| {
+            let li = &st.listings[i];
+            let r = recs(&li.bbl)?;
+            let v = super::appraise::conveyed_value(st, lp, &r, li.distress.unwrap_or(false), None);
+            Some((r, v))
+        })
+    };
     let mut pulled: HashSet<String> = HashSet::new();
-    for i in 0..s.listings.len() {
+    for (i, deed) in deeds.iter().enumerate() {
+        let v = deed.as_ref().map_or(0.0, |d| d.1);
         let (ask, withdraw, reserve) = {
             let st: &GameState = s;
-            let lp = value::LandPx::new(&st.econ, mk.as_ref());
             let li = &st.listings[i];
-            let rec = lots::resolve_rec(p, st, &mut snap, &li.bbl);
             let distress = li.distress.unwrap_or(false);
-            let v = rec.as_ref().map_or(0.0, |r| super::appraise::conveyed_value(st, &lp, r, distress, None));
             let floor = minimum_ask(v);
             let mut ask = li.ask.0;
             if truthy(li.askFactor) && li.listedM.0 == month && v > 0.0 { ask = round((v * li.askFactor.unwrap().0) / 1000.0) * 1000.0; }
@@ -275,12 +284,10 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let st: &GameState = s;
             let lp = value::LandPx::new(&st.econ, mk.as_ref());
             let li = &st.listings[i];
-            if let Some(holder) = li.holder.as_deref() {
-                if let Some(r) = lots::resolve_rec(p, st, &mut snap, &li.bbl) {
-                    let v = super::appraise::conveyed_value(st, &lp, &r, li.distress.unwrap_or(false), None);
-                    if v > 0.0 {
-                        if let Some((res, hid, _)) = holder_floor_on(st, p, &mut snap, &lp, &r, &li.bbl, v, None) { if hid == holder { reserve = Some(JsNum(res)); } }
-                    }
+            if let (Some(holder), Some((r, _))) = (li.holder.as_deref(), deed) {
+                debug_assert!(v.to_bits() == super::appraise::conveyed_value(st, &lp, r, li.distress.unwrap_or(false), None).to_bits());
+                if v > 0.0 {
+                    if let Some((res, hid, _)) = holder_floor_on(st, p, &mut snap, &lp, r, &li.bbl, v, None) { if hid == holder { reserve = Some(JsNum(res)); } }
                 }
             }
         }
@@ -781,33 +788,53 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
             if let Some((view, value)) = hv { reveal_holding(s, &h, &rec, bbl, &view, value); }
         }
     }
-    for bbl in &bbls {
-        let ev = ev_review.contains(bbl) || mat_review.contains(bbl);
-        if blocked(s, &listed, bbl) { continue; }
-        let mut age = 0.0;
-        if !ev {
-            let Some(basis_m) = deed_basis_month(s, p, &mut snap, bbl) else { continue };
-            age = mod12(month - basis_m);
-            if age != 0.0 && !(opening && age < LISTING_TERM_M) { continue; }
-            if month - age - basis_m < 12.0 { continue; }
-        }
-        let Some(holder) = owners::holder_of(s, p, &mut snap, bbl) else { continue };
-        if holder.kind == crate::state::types::SellerKind::Lender { continue; }
+    // Each deed whose review is due, as its holder reads it, on the state as it stands: a deed comes up once, and what the
+    // reviews write (the other deeds' listings, the news, a broker's standing, a keeper's works) none of this reads.
+    struct Review { ev: bool, age: f64, holder: Holder, rec: ParcelRecord, value: f64, anchored: f64 }
+    let reviews: Vec<Option<Review>> = {
+        let st: &GameState = s;
+        let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(snap.clone()));
+        lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), bbls.len(), 64, |lp, recs, i| {
+            let bbl = &bbls[i];
+            let ev = ev_review.contains(bbl) || mat_review.contains(bbl);
+            if blocked(st, &listed, bbl) { return None; }
+            let (mut age, mut seen) = (0.0, None);
+            if !ev {
+                // deedBasisMonth, keeping the lot and the holder it reads
+                let basis_m = match st.lastTradeM.as_ref().and_then(|m| m.get(bbl)) {
+                    Some(t) => t.0,
+                    None => {
+                        let rec = recs(bbl)?;
+                        let h = owners::holder_of_rec(st, p, bbl, &rec)?;
+                        let m = holderlife::holder_basis_month(st, &h, bbl);
+                        seen = Some((rec, h));
+                        m
+                    }
+                };
+                age = mod12(month - basis_m);
+                if age != 0.0 && !(opening && age < LISTING_TERM_M) { return None; }
+                if month - age - basis_m < 12.0 { return None; }
+            }
+            let (rec, holder) = match seen { Some(x) => x, None => { let rec = recs(bbl)?; let h = owners::holder_of_rec(st, p, bbl, &rec)?; (rec, h) } };
+            if holder.kind == crate::state::types::SellerKind::Lender { return None; }
+            if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
+            let conveyed = super::appraise::conveyed_value(st, lp, &rec, false, None);
+            if conveyed <= 0.0 { return None; }
+            let read = super::sellerread::seller_read_of(st, lp, p, &rec, bbl, conveyed, Some(&holder.id));
+            let value = if read != 0.0 && !read.is_nan() { read } else { conveyed };
+            let anchored = anchored_ask(st, &rec, value);
+            Some(Review { ev, age, holder, rec, value, anchored })
+        })
+    };
+    for (bbl, review) in bbls.iter().zip(reviews) {
+        let Some(Review { ev, age, holder, rec, value, anchored }) = review else { continue };
         let life = s.holderLife.as_ref().and_then(|l| l.get(&holder.id));
         let why = life.filter(|l| ev && l.reviewM.is_some_and(|m| m.0 == month)).and_then(|l| l.reviewWhy);
-        let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { continue };
-        if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
-        let got = {
-            let st: &GameState = s;
-            let lp = value::LandPx::new(&st.econ, mk.as_ref());
-            let conveyed = super::appraise::conveyed_value(st, &lp, &rec, false, None);
-            if conveyed <= 0.0 { continue; }
-            let read = super::sellerread::seller_read_of(st, &lp, p, &rec, bbl, conveyed, Some(&holder.id));
-            let value = if read != 0.0 && !read.is_nan() { read } else { conveyed };
-            let fl = holder_floor_on(st, p, &mut snap, &lp, &rec, bbl, value, None);
-            (value, fl, anchored_ask(st, &rec, value))
+        // its floor on the tape as the reviews before it left it (an exchange into a replacement)
+        let fl = {
+            let lp = value::LandPx::new(&s.econ, mk.as_ref());
+            holder_floor_on(s, p, &mut snap, &lp, &rec, bbl, value, None)
         };
-        let (value, fl, anchored) = got;
         let Some((reserve, fl_holder, due_m)) = fl.filter(|f| !(value < f.0)) else {
             if age == 0.0 { holder_works(s, p, &mut snap, &holder, &rec, bbl, value); }
             continue;

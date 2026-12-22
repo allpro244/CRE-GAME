@@ -16,12 +16,11 @@
 //    a building's value; a higher transfer tax lowers what a seller nets; rent
 //    stabilisation holds a renewal under the market; a service cut and a
 //    payroll-tax rise pull jobs.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 const SEEDS = (process.env.SEEDS ?? "550991").split(",").map(Number);

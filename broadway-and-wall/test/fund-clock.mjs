@@ -14,12 +14,11 @@
 // firms, and checks those rules after every month. No draw of its own.
 //
 //   pnpm engine && node test/fund-clock.mjs        (SEED=7919 MONTHS=18)
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 const SEED = Number(process.env.SEED ?? 7919);

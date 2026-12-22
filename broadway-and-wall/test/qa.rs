@@ -3,6 +3,27 @@
 use engine_rs::{month::*, state::types::Holding};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
+use engine_rs::state::types::GameState;
+
+#[path="qa/talks.rs"] mod qa_talks;
+#[path="qa/selling.rs"] mod qa_selling;
+#[path="qa/firms.rs"] mod qa_firms;
+#[path="qa/funds.rs"] mod qa_funds;
+#[path="qa/holders.rs"] mod qa_holders;
+#[path="qa/loans.rs"] mod qa_loans;
+#[path="qa/credit.rs"] mod qa_credit;
+#[path="qa/ground.rs"] mod qa_ground;
+#[path="qa/leasing.rs"] mod qa_leasing;
+#[path="qa/tenants.rs"] mod qa_tenants;
+#[path="qa/town.rs"] mod qa_town;
+#[path="qa/dev.rs"] mod qa_dev;
+#[path="qa/market.rs"] mod qa_market;
+#[path="qa/economy.rs"] mod qa_economy;
+
+type Read=fn(&str,&str,&Value,&GameState)->Option<Result<Value,String>>;
+type Step=fn(&str,&str,&Value,&mut GameState)->Option<Result<Value,String>>;
+const READS:&[Read]=&[qa_talks::read,qa_selling::read,qa_firms::read,qa_funds::read,qa_holders::read,qa_loans::read,qa_credit::read,qa_ground::read,qa_leasing::read,qa_tenants::read,qa_town::read,qa_dev::read,qa_market::read,qa_economy::read];
+const STEPS:&[Step]=&[qa_talks::step,qa_selling::step,qa_firms::step,qa_funds::step,qa_holders::step,qa_loans::step,qa_credit::step,qa_ground::step,qa_leasing::step,qa_tenants::step,qa_town::step,qa_dev::step,qa_market::step,qa_economy::step];
 
 #[wasm_bindgen]
 pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
@@ -74,7 +95,7 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 g.rivals[i]=r;
                 match name {
                     "package"=>json!(portfolio::package_can_close(&mut g,p,i,&serde_json::from_value::<Vec<String>>(a[1].clone()).unwrap(),a[2].as_f64().unwrap(),false)),
-                    "canClose"=>json!(closing::rival_can_close(&mut g,p,i,&rec(),a[1].as_f64().unwrap(),false)),
+                    "canClose"=>json!(closing::rival_can_close(&mut g,p,i,&rec(),a[1].as_f64().unwrap(),a[2].as_bool().unwrap_or(false))),
                     _=>json!(bidder::deploy_ramp(&g,&g.rivals[i]))
                 }
             }),
@@ -295,7 +316,7 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 devmonth::add_stock(&mut e,key,n());
                 json!([e.stock,e.darkSf])
             }
-            _=>return Err(format!("unknown QA read {name}"))
+            _=>READS.iter().find_map(|f|f(name,key,&a,s)).unwrap_or_else(||Err(format!("unknown QA read {name}")))?
         };
         Ok(out.to_string())
     })
@@ -330,7 +351,7 @@ pub fn qa_step(name:&str, key:&str, args:&str) -> Result<String,String> {
                 if name=="tickFacility" {json!(facility::tick_facility(&mut g,&mut dv,p,&mut snap))}
                 else {json!(winddown::wind_down_fund(&mut g,&mut dv,p,&mut snap))}
             }),
-            _=>return Err(format!("unknown fixture step {name}"))
+            _=>STEPS.iter().find_map(|f|f(name,key,&a,&mut g)).unwrap_or_else(||Err(format!("unknown fixture step {name}")))?
         };
         serde_json::to_string(&(g,v)).map_err(|e|e.to_string())
     })

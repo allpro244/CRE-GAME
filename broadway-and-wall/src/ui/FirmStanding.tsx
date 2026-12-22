@@ -1,5 +1,6 @@
 import { useStore } from "@/state/store";
 import { firmCapital, firmMilestonesHit, nextFirmMilestone } from "@/iface/gen/firmCapital";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * The firm's standing — institutional record, not XP. Pillars are quantities
@@ -7,6 +8,7 @@ import { firmCapital, firmMilestonesHit, nextFirmMilestone } from "@/iface/gen/f
  * nothing in the economy reads it.
  */
 export default function FirmStanding() {
+  useNativeReads();
   const game = useStore((s) => s.game);
   if (!game) return null;
   const fc = firmCapital(game);

@@ -20,10 +20,11 @@
 // And it watches the opening PRICE LEVEL. Demand indexes cancel town size, so
 // without density→price in initEcon a Frontier town and a Metropolis open at
 // the same rent. That is the fault the gap check at the bottom catches.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { makeCity, DEVELOPMENT } = await import(join(HERE, "../src/citygen/index.mjs"));
 
 const SEED = Number(process.env.BW_SEED ?? 20261) >>> 0;

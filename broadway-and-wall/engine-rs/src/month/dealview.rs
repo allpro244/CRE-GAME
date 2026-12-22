@@ -143,7 +143,8 @@ pub(super) fn refi_batch(s: &GameState, inputs: &[(f64, f64, f64)]) -> Vec<f64> 
     let prepare = |ids: &[&str]| ids.iter().filter_map(|id| quote::Sheet::refi(s, id)).collect::<Vec<_>>();
     let income = prepare(&INCOME_DESKS);
     let land = prepare(&LAND_DESKS);
-    super::listing_workers::financing(inputs, |&(value, noi, limit)| {
+    super::lanes::each(inputs.len(), 8, |i| {
+        let (value, noi, limit) = inputs[i];
         let desks = if noi > 0.0 { &income } else { &land };
         best_proceeds(value, limit, desks.iter().map(|sheet| sheet.offer(value, noi))).principal
     })
@@ -203,6 +204,9 @@ thread_local! {
     /// value.ts asOutsider's counter: inside it every read of the player's deed is a firm's (hiddenFromStreet).
     static OUTSIDE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
+/// What a lane reads as (month::lanes).
+pub(super) fn lend() -> u32 { OUTSIDE.get() }
+pub(super) fn borrow(n: u32) { OUTSIDE.set(n); }
 /// value.ts asOutsider: `f` reads the player's undisclosed deeds as a firm on the street does, however deep the
 /// read goes (TS keeps this as a counter; the Rust readers also take an explicit `outside`).
 pub fn as_outsider<T>(f: impl FnOnce() -> T) -> T {
@@ -244,7 +248,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
     let month = s.month.0;
     // the in-place read (value.ts inPlace): the owner's roll, the disclosed roll, or the class's income
-    let disc = if steps || own.is_some() { None } else { holding::disclosure_for(s, bbl).or(own_paper) };
+    let disc = if steps || own.is_some() { None } else { holding::disclosure_on(s, li, bbl).or(own_paper) };
     let (in_noi, in_occ, hv): (f64, Option<f64>, Option<holding::HoldView>) = if steps {
         (noi_after_tax_yr(rec, e, cond_grade(q), p_ref), None, None)
     } else if let Some(o) = own {

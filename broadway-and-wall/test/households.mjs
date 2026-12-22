@@ -16,14 +16,13 @@
 //     jobs need; its island renters are the flats the street has let; its
 //     jobless rate is its own flows' (guarded to 2.5-15%: a town opens in its
 //     nation's cycle, and 2009-10 put many metros over 10%, BLS LAUS).
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import v8 from "node:v8";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { makeCity } = await import(pathToFileURL(join(HERE, "..", "src", "citygen", "index.mjs")).href);
 
 let bad = 0;

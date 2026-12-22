@@ -561,7 +561,7 @@ in order:
 | 7.08 | `plans.ts devScheme`: a firm's own scheme on a lot, assembly as a plan |
 | 7.09-7.10 | builders have slots, not Infinity; the development review (`firmDevReview`) replaces the drawn look |
 | 7.11 | deal partners sign out of the town's investor pool (the player's sources) |
-| 7.12-7.13 | commitment is a land contract (deposit, Vickrey lift, close/start at breakM); the anonymous trade and the claim contest are gone |
+| 7.12-7.13 | commitment is a land contract (deposit, Vickrey lift, close/start at breakM; since 2026-12-22 the firm buys the site or walks within 3 months, and starts at breakM); the anonymous trade and the claim contest are gone |
 | 7.14 | teardowns are redevelopment plans: the building stands, let, until the start |
 | 7.15-7.16 | every building firm starts by its team; the team has a payroll (BLS OES 11-9021 / ECEC), the player's too |
 | 7.17-7.18 | builders enter on an opening they can raise for and leave on a year with no work; the opening roster is pipeline sf / sf per establishment (UNDCON5, CBP 236116) |

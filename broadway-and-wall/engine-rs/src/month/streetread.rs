@@ -87,8 +87,9 @@ fn hurdle_at(s: &GameState, r: &Rival, plan: &StartPlan, use_: &str, with_outloo
 /// another (this plan, with the site's own cost and no crews), so four contracts in ten failed the start's on the day
 /// they were signed. Both are now the plan's own lines: its stabilised value to this firm (the hurdle times what the
 /// scheme ties up), less what it costs this firm to build and the rent given up while it lets, carried to today.
-/// At a hurdle of 1 with no crews of its own it is exactly the land basis.
-pub fn site_worth(s: &GameState, r: &Rival, plan: &super::devplan::Plan, use_: &str, mk: &crate::land::market::Market, stretch: f64) -> f64 {
+/// At a hurdle of 1 with no crews of its own it is exactly the land basis. `wait`: the months the firm holds the land
+/// before it can start, at the land's own carry: the site is bought within a contract's window, the approvals take longer.
+pub fn site_worth(s: &GameState, r: &Rival, plan: &super::devplan::Plan, use_: &str, mk: &crate::land::market::Market, stretch: f64, wait: f64) -> f64 {
     let stretch = if builds_without_bank(s, r) { 1.0 } else { stretch };
     let h = hurdle_at(s, r, &super::devfeas::start_plan(plan), use_, true, stretch);
     if !h.is_finite() { return f64::NEG_INFINITY; }
@@ -96,7 +97,7 @@ pub fn site_worth(s: &GameState, r: &Rival, plan: &super::devplan::Plan, use_: &
     let hard_share = 1.0 / ((1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY));
     let own_non_land = non_land * (1.0 - hard_share * (1.0 - mind::mind_of(s, r).edge.buildCost.0));
     let value = h * (plan.basis_total + plan.lease_up_forgone);
-    (value - own_non_land - plan.lease_up_forgone) / (1.0 + crate::land::value::land_carry_factor(plan.months, mk))
+    (value - own_non_land - plan.lease_up_forgone) / (1.0 + crate::land::value::land_carry_factor(wait + plan.months, mk))
 }
 /// rivals.ts canCarryAnother: free cash (less what its jobs and contracts still need) and its callable money.
 fn can_carry_another(s: &GameState, town: &Town, r: &Rival) -> bool {

@@ -57,8 +57,6 @@ export const POSTINGS=[
  // ---- building: the site, the works and the loan drawn for them
  ["orphans","r.cash = JsNum(r.cash.0 - wreck);",[[r,"cash","demolition","x:contractors","-wreck","&j.bbl"]]],
  ["groundbreak","r.cash = JsNum(r.cash.0 - day_one);",[[r,"cash","construction","x:jobs","-day_one","bbl"]]],
- ["claimjob","s.rivals[i].cash = JsNum(cash0 - (day_one - lp));",[[R("i"),"cash","construction","x:jobs","-(day_one-site_from_cheque)","bbl"]]],
- ["claimjob","j.debt = Some(JsNum(debt0 + lent));",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","constructionDraw",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"lent","bbl"])} }`],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + from_debt));\n            super::rivaldebt::sync_debt(s, ri);",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","constructionDraw",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"from_debt","&bbl"])} }`],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + cap));",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","interestCapitalised",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"cap","&bbl"])} }`],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + capitalised));",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","interestCapitalised",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"capitalised","&bbl"])} }`],
@@ -132,18 +130,13 @@ export const POSTINGS=[
  ["orphans","jm.orphaned = Some(false);\n        jm.firmId = Some(taker_id);",[],"before",
   `{ let d=jm.debt.map_or(0.0,|v|v.0); let from=jm.firmId.as_ref().map_or("x:orphan".to_string(),|id|format!("rival:{id}")); let to=format!("rival:{taker_id}");
      if from!="x:orphan" { ${post(["&from","debt","assumed","&to","-d","&j.bbl"])} } ${post(["&to","debt","assumed","&from","d","&j.bbl"])} }`],
- // the site: each owner is paid for its own lot, by the firm's cheque and the construction desk's advance on the land
- ["claimjob","transfer::owner_sells(s, p, bbl, max(0.0, paid + lent - others));",[],"inline",
-  `{ let qa_px=max(0.0,round(paid+lent-others)); let qa_buyer=format!("rival:{}",s.rivals[i].id);
-     crate::journal::begin_close(qa_buyer.clone(),bbl); let qa_payee=transfer::owner_sells(s, p, bbl, max(0.0, paid + lent - others));
-     ${post(["&qa_buyer","cash","purchase","&qa_payee","-(paid+lent-others)","bbl"])} crate::journal::end_close(); let _=qa_px;
-     ${post(["&qa_buyer","cash","landAdvance","x:constructionDesk","lent","bbl"])} ${post(["&qa_buyer","cash","legal",FEES,"-round(folded.legal)","bbl"])} }`],
- ["claimjob","for (k, px) in &folded.lots { transfer::owner_sells(s, p, k, round(*px)); }",[],"inline",
-  `for (k, px) in &folded.lots { let qa_buyer=format!("rival:{}",s.rivals[i].id); crate::journal::begin_close(qa_buyer.clone(),k); let qa_payee=transfer::owner_sells(s, p, k, round(*px));
+ // a building site: each owner is paid for its own lot, by the firm's cheque
+ ["landclose","transfer::owner_sells(s, p, &pl.bbl, max(0.0, owed - others));",[],"inline",
+  `{ let qa_buyer=format!("rival:{}",s.rivals[fi].id); crate::journal::begin_close(qa_buyer.clone(),&pl.bbl); let qa_payee=transfer::owner_sells(s, p, &pl.bbl, max(0.0, owed - others));
+     ${post(["&qa_buyer","cash","purchase","&qa_payee","-(owed-others)","&pl.bbl"])} crate::journal::end_close(); ${post(["&qa_buyer","cash","legal",FEES,"-round(folded.legal)","&pl.bbl"])} }`],
+ ["landclose","for (k, px) in &folded.lots { transfer::owner_sells(s, p, k, round(*px)); }",[],"inline",
+  `for (k, px) in &folded.lots { let qa_buyer=format!("rival:{}",s.rivals[fi].id); crate::journal::begin_close(qa_buyer.clone(),k); let qa_payee=transfer::owner_sells(s, p, k, round(*px));
      ${post(["&qa_buyer","cash","purchase","&qa_payee","-round(*px)","k"])} crate::journal::end_close(); }`],
- ["breakplans","super::transfer::owner_sells(s, p, &pl.bbl, rest);",[],"inline",
-  `let qa_buyer=format!("rival:{}",s.rivals[fi].id); crate::journal::begin_close(qa_buyer.clone(),&pl.bbl); let qa_payee=super::transfer::owner_sells(s, p, &pl.bbl, rest);
-   ${post(["&qa_buyer","cash","purchase","&qa_payee","-rest","&pl.bbl"])} crate::journal::end_close();`],
  // a package: each firm in it is paid its deed's share; a receiver, a desk or you are paid the rest
  ["portfolios","let share_of = |b: &str| shares.iter().find(|x| x.0 == b).map_or(0.0, |x| x.1);",[],"after","let mut qa_firms=0.0;"],
  ["portfolios","let relief = super::rivaldebt::settle_sale(s, pv, b, share, cost);",[],"before","qa_firms+=share;"],

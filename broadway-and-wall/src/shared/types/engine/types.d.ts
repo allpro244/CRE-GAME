@@ -5105,18 +5105,20 @@ export interface GameState {
         builderId?: string;
         /** ...or the builder firm, when the town's builders are firms (GameState.builderFirms). */
         firmId?: string;
-        /** Empty lots next door the firm will buy into the site at the start (dev.ts assemblyKids). */
+        /** Empty lots next door the firm buys with the site, within the contract's three months; gone once they are part of the lot. */
         assemble?: string[];
-        /** A standing building bought to clear (step 7 PR 7.14): it stands, let, until the start, and comes down then. */
+        /** A standing building bought to clear: it stands, let, until the start, and comes down then. */
         redev?: boolean;
         /**
-         * THE LAND CONTRACT (step 7 PR 7.12): the firm's PSA with the lot's private
-         * holder, closing at breakM. `price` the agreed price, `deposit` paid to the
-         * holder at signing (credited at the closing, forfeit on a walk), `holder`
-         * the register id it was paid to, `limit` the most the firm would have paid
-         * (its residual at its own bar), read by a rival proposal in the same month.
-         * Absent on a plan from before 7.12 or on a lot with no holder on the record:
-         * a deposit-0 contract at today's land.
+         * THE LAND CONTRACT: the firm's PSA with the lot's private holder. It runs
+         * CLOSE_WINDOW_M (3) from decidedM, as yours does: by then the firm buys the
+         * site or walks (landclose.rs). `price` the agreed price, `deposit` paid to
+         * the holder at signing (credited at the closing, forfeit on a walk),
+         * `holder` the register id it was paid to, `limit` the most the firm would
+         * have paid (its residual at its own bar), read by a rival proposal in the
+         * same month. Once the firm has the deed, `deposit` is the whole price and
+         * there is no `holder`. Absent on a lot with no holder on the record: a
+         * deposit-0 contract at today's land.
          */
         contract?: {
             price: number;

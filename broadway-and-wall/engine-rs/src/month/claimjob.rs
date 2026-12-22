@@ -10,7 +10,7 @@ use super::devplan::Plan;
 use crate::fmath::pow;
 use super::maturities::Town;
 use super::tables as T;
-use super::{cityjobs, firmops, investors, mind, rivaldebt, room, streetread, transfer};
+use super::{firmops, investors, mind, room, streetread};
 
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 
@@ -21,85 +21,41 @@ pub fn free_cash(s: &GameState, town: &Town, r: &Rival) -> f64 {
     r.cash.0 - owed - town.read(s, |_, recs, _| room::contracted_equity(s, recs, r, None))
 }
 
-/// rivals.ts claimJob: `only` takes the site if its balance sheet carries the job. `held` is set when its
-/// investors were not there to sign (the pool held it). Returns the firm that broke ground.
+/// rivals.ts claimJob: the site's owner (`only`) breaks ground if its balance sheet carries the job. The site is already
+/// paid for (landclose.rs) and counts as the first of the firm's equity. `held` is set when its investors were not there to
+/// sign (the pool held it). Returns the firm that broke ground.
 #[allow(clippy::too_many_arguments)]
 pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, use_: &str, sf: f64, floors: f64, deliver_m: f64,
-    near_player: bool, plan: &Plan, only: usize, held: &mut bool, deposit: f64, folded: &super::firmreview::Folded, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
+    near_player: bool, plan: &Plan, only: usize, held: &mut bool) -> Option<usize> {
+    let i = only;
+    if owner_of(s, bbl) != Some(i) { return None; }
     let rec = Town::new(s, p).rec(s, bbl)?;
     let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
     let (cost, land, ltc) = (plan.cost_total, plan.land_basis, plan.ltc);
     let project_cost = cost + land;
-    let ltc_of = |s: &GameState, r: &Rival| if financeable { min(ltc, mind::mind_of(s, r).ltvMax.0) } else { 0.0 };
-    let equity_of = |s: &GameState, r: &Rival| round(project_cost * (1.0 - ltc_of(s, r)));
-    let from_owner = !s.holdings.get(bbl).is_some() && owner_of(s, bbl).is_none() && (transfer::has_seller(s, bbl) || folded.lots.iter().any(|(k, _)| transfer::has_seller(s, k)));
-    let site_owed = if from_owner { max(0.0, round(land - deposit)) } else { 0.0 };
-    let day_one_of = |s: &GameState, r: &Rival| min(equity_of(s, r), site_owed);
+    let best_ltc = if financeable { min(ltc, mind::mind_of(s, &s.rivals[i]).ltvMax.0) } else { 0.0 };
+    let equity_left = max(0.0, round(project_cost * (1.0 - best_ltc)) - round(land));
 
-    // the one runner: room in its team, the money to carry it, a mandate that builds it
-    let i = only;
-    let mut deal: Option<investors::JvDeal> = None;
-    let mut pool_bound = false;
-    let runs = 'f: {
-        let r = &s.rivals[i];
-        if !r.bbls.iter().any(|b| b == bbl) && room::deal_room(s, r, Some(bbl), None) <= 0.0 { break 'f false; }
-        let deployable = { let town = Town::new(s, p); town.read(s, |lp, recs, _| room::deployable(s, lp, recs, &s.rivals[i])) };
-        let eq = equity_of(s, &s.rivals[i]);
-        let d1 = day_one_of(s, &s.rivals[i]);
-        let fits = |s: &GameState, g: f64| {
-            if eq * g > deployable { return false; }
-            let need = round(d1 * g);
-            let town = Town::new(s, p);
-            free_cash(s, &town, &s.rivals[i]) + cityjobs::line_draw_for(s, i, need) >= need
-        };
-        let pitch = deal_pitch(plan);
-        let d = investors::deal_partners(s, i, eq, pitch);
-        let funded = fits(s, d.g);
-        let short_fits = !funded && d.short && fits(s, d.g0);
-        deal = Some(d);
-        if !funded && !short_fits { break 'f false; }
-        if !streetread::box_builds(s, &s.rivals[i], use_) { break 'f false; }
-        if !funded { pool_bound = true; break 'f false; }
-        true
-    };
-    if !runs { if pool_bound { *held = true; } return None; }
-    let best_deal = deal.unwrap();
-
-    let day_one = day_one_of(s, &s.rivals[i]);
-    let best_ltc = ltc_of(s, &s.rivals[i]);
-    let draw = cityjobs::line_draw_for(s, i, round(day_one * best_deal.g));
-    rivaldebt::draw_line(s, i, draw);
-    let site = site_owed;
-    let site_from_cheque = min(site, day_one);
-    {
-        investors::form_jv(s, i, bbl, 0.0, &best_deal);
-        let cash0 = s.rivals[i].cash.0;
-        let lp = cityjobs::jv_fund(s, i, bbl, day_one);
-        s.rivals[i].cash = JsNum(cash0 - (day_one - lp));
-        let paid = cash0 - s.rivals[i].cash.0;
-        let month = s.month.0;
-        let r = &mut s.rivals[i];
-        cityjobs::note_deployed(r, paid);
-        firmops::tag_rival_deed(month, r, "bought", paid, Some(bbl));
-    }
-    s.rivals[i].basis = Some(JsNum(round(s.rivals[i].basis.map_or(0.0, |v| v.0) + land)));
-    {
-        let town = Town::new(s, p);
-        let rec2 = town.rec(s, bbl);
-        transfer::transfer_deed(s, &town, bbl, i, land, true, rec2.as_ref(), memo);
-    }
+    // the money to carry it, a mandate that builds it and investors to sign
+    let deployable = { let town = Town::new(s, p); town.read(s, |lp, recs, _| room::deployable(s, lp, recs, &s.rivals[i])) };
+    let deal = investors::deal_partners(s, i, equity_left, deal_pitch(plan));
+    let fits = |s: &GameState, g: f64| equity_left * g <= deployable && free_cash(s, &Town::new(s, p), &s.rivals[i]) >= 0.0;
+    let funded = fits(s, deal.g);
+    if !funded && !(deal.short && fits(s, deal.g0)) { return None; }
+    if !streetread::box_builds(s, &s.rivals[i], use_) { return None; }
+    if !funded { *held = true; return None; }
+    investors::form_jv(s, i, bbl, 0.0, &deal);
     let ji = s.cityJobs.as_ref().and_then(|js| js.iter().position(|j| j.bbl == bbl));
     if let Some(ji) = ji {
         let (id, month) = (s.rivals[i].id.clone(), s.month);
         s.cityJobs.as_mut().unwrap()[ji].firmId = Some(id.clone());
         s.rivals[i].lastBuildM = Some(month);
-        firmops::log_firm(s, &id, FirmMove::Build, format!("Took the site at {} and broke ground: {} floor{} of {}", rec.address, crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }, match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) }), Some(bbl), Some(project_cost));
-        let equity_left = max(0.0, equity_of(s, &s.rivals[i]) - day_one);
+        firmops::log_firm(s, &id, FirmMove::Build, format!("Broke ground at {}: {} floor{} of {}", rec.address, crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }, match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) }), Some(bbl), Some(project_cost));
         let j = &mut s.cityJobs.as_mut().unwrap()[ji];
         j.cost = Some(JsNum(project_cost));
         j.contingency = Some(JsNum(round(plan.contingency)));
         j.site = Some(JsNum(round(land)));
-        j.spent = Some(JsNum(day_one));
+        j.spent = Some(JsNum(round(land)));
         j.debt = Some(JsNum(0.0));
         j.equityLeft = Some(JsNum(equity_left));
         if best_ltc < ltc {
@@ -111,42 +67,6 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
             j.ratePct = Some(JsNum(plan.rate_pct));
             j.lender = Some(plan.lender.to_string());
         }
-    }
-    if from_owner {
-        let rest = if ji.is_some() { site - site_from_cheque } else { 0.0 };
-        let (mut from_equity, mut lent, mut own) = (0.0, 0.0, 0.0);
-        if rest > 0.0 {
-            let ji = ji.unwrap();
-            let jv_g = s.rivals[i].jvs.as_ref().and_then(|m| m.get(bbl)).map(|jv| jv.g.map_or(T::SPONSOR_COINVEST, |v| v.0));
-            let g = jv_g.unwrap_or(1.0);
-            let (eq_left, debt0, commit, lender) = { let j = &s.cityJobs.as_ref().unwrap()[ji]; (j.equityLeft.map_or(0.0, |v| v.0), j.debt.map_or(0.0, |v| v.0), j.commitment.map_or(0.0, |v| v.0), j.lender.is_some()) };
-            from_equity = min(min(rest, max(0.0, eq_left)), max(0.0, s.rivals[i].cash.0) / max(g, 1e-9));
-            let room_ = max(0.0, max(debt0, commit) - debt0);
-            lent = if lender { min(rest - from_equity, room_) } else { 0.0 };
-            own = rest - from_equity - lent;
-            let cash0 = s.rivals[i].cash.0;
-            let lp = if jv_g.is_some() && from_equity > 0.0 { cityjobs::jv_fund(s, i, bbl, from_equity) } else { 0.0 };
-            s.rivals[i].cash = JsNum(cash0 - (from_equity + own - lp));
-            let paid = cash0 - s.rivals[i].cash.0;
-            let month = s.month.0;
-            { let r = &mut s.rivals[i]; cityjobs::note_deployed(r, paid); firmops::tag_rival_deed(month, r, "bought", paid, Some(bbl)); }
-            let j = &mut s.cityJobs.as_mut().unwrap()[ji];
-            j.equityLeft = Some(JsNum(max(0.0, eq_left - from_equity - own)));
-            if lent > 0.0 {
-                j.debt = Some(JsNum(debt0 + lent));
-                rivaldebt::sync_debt(s, i);
-            }
-            let j = &mut s.cityJobs.as_mut().unwrap()[ji];
-            j.spent = Some(JsNum(j.spent.map_or(0.0, |v| v.0) + rest));
-        }
-        let paid = site_from_cheque + from_equity + own;
-        // each owner closes on its own lot, so the site is read unfolded; the lawyers' share is paid out of the town
-        let merged = s.merged.clone();
-        if let Some(m) = s.merged.as_mut() { for (k, _) in &folded.lots { m.remove(k); } }
-        let others: f64 = folded.lots.iter().map(|(_, px)| round(*px)).sum::<f64>() + round(folded.legal);
-        transfer::owner_sells(s, p, bbl, max(0.0, paid + lent - others));
-        for (k, px) in &folded.lots { transfer::owner_sells(s, p, k, round(*px)); }
-        s.merged = merged;
     }
     poach_for_build_to_suit(s, p, i, &rec, if use_ == "mixed" { "retail" } else { use_ }, sf, deliver_m);
     if near_player {
@@ -219,46 +139,4 @@ pub fn lp_net_irr(proj_irr: f64, years: f64, hurdles: &[f64], promotes: &[f64]) 
 /// rivals.ts dealPitch: the job's projection put to its investors net of the promote, pitched conservatively (investors.ts PITCH_MULT).
 pub fn deal_pitch(p: &Plan) -> f64 {
     lp_net_irr(projected_dev_irr(p), max(1.0, p.months + 12.0) / 12.0, &[T::FUND_PREF], &[T::FUND_PROMOTE]) * T::PITCH_CONSERVATIVE
-}
-
-/// A plan as TypeScript wrote it (a replay's argument): DevPlan's JSON names, null read as NaN, absent as 0.
-pub fn plan_of_json(v: &serde_json::Value) -> Plan {
-    let n = |k: &str| match v.get(k) { Some(serde_json::Value::Number(x)) => x.as_f64().unwrap(), Some(serde_json::Value::Null) => f64::NAN, _ => 0.0 };
-    let mut mix = crate::state::JsMap::new();
-    if let Some(m) = v.get("mix").and_then(|m| m.as_object()) { for (k, x) in m { mix.set(k, JsNum(x.as_f64().unwrap_or(f64::NAN))); } }
-    let lender = match v.get("lender").and_then(|x| x.as_str()) {
-        Some(l) if l == T::CONSTRUCTION_LENDER => T::CONSTRUCTION_LENDER,
-        Some(l) => std::boxed::Box::leak(l.to_string().into_boxed_str()),
-        None => "",
-    };
-    Plan {
-        sf: n("sf"), rentable: n("rentable"), floors: n("floors"), coverage: n("coverage"), mix, far: n("far"), far_max: n("farMax"),
-        hard_cost: n("hardCost"), soft_cost: n("softCost"), contingency: n("contingency"), demo: n("demo"), lease_up: n("leaseUp"),
-        lease_up_forgone: n("leaseUpForgone"), lease_up_tau_m: n("leaseUpTauM"), market_share: n("marketShare"), lease_up_covered: n("leaseUpCovered"),
-        cost_total: n("costTotal"), land_basis: n("landBasis"), land_carry: n("landCarry"), basis_total: n("basisTotal"),
-        stab_noi: n("stabNoi"), exit_yield: n("exitYield"), tax_yr1: n("taxYr1"), market_cap: n("marketCap"), cap_today: n("capToday"), tax_load_pct: n("taxLoadPct"),
-        ltc: n("ltc"), ltc_max: n("ltcMax"), ltc_sized_by: 0, commitment: n("commitment"), interest_reserve: n("interestReserve"), rate_pct: n("ratePct"), lender,
-        points: n("points"), points_cost: n("pointsCost"), equity: n("equity"), equity_at_close: n("equityAtClose"), months: n("months"),
-        yield_on_cost: n("yieldOnCost"), yield_on_cost_ex_land: n("yieldOnCostExLand"), exit_cap: n("exitCap"), required_yield: n("requiredYield"),
-        hurdle_ratio: n("hurdleRatio"), spec: n("spec"), bts_share: n("btsShare"),
-        // a product scheme is not read by claimJob (the replay's schemes carry none)
-        product: None,
-        // nor the build's grades (the replay's schemes carry none)
-        grades: None,
-        // nor its per-use lines (a player's study reads them)
-        built: None,
-        market_noi: 0.0,
-        bts_sf: None,
-        anchors: Vec::new(),
-        // the tender the plan was struck on (breakGround signs the job's contractor at it)
-        bid: v.get("bid").and_then(|b| Some((b.get("gc")?.as_f64()?, b.get("name")?.as_str()?.to_string(), b.get("markup")?.as_f64()?))),
-        // the plan's capital plan (a firm ranks tiers on it, firmreview.rs tier_profit)
-        upkeep_cx: match v.get("upkeep").and_then(|x| x.get("cx")) { Some(serde_json::Value::Number(x)) => x.as_f64().unwrap(), Some(serde_json::Value::Null) => f64::NAN, _ => 0.0 },
-        upkeep: {
-            let u = |k: &str| match v.get("upkeep").and_then(|x| x.get(k)) { Some(serde_json::Value::Number(x)) => x.as_f64().unwrap(), Some(serde_json::Value::Null) => f64::NAN, _ => 0.0 };
-            super::firmplans::Upkeep { lease_share: u("leaseShare"), load: u("load"), loc_g: u("locG") }
-        },
-        // the rest (a product, the build's grades) claimJob does not read, and the replay's schemes carry none
-        ..Plan::default()
-    }
 }

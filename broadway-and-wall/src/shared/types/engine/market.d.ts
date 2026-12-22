@@ -732,8 +732,8 @@ export declare const CONSTRUCTION_CLOSE_M = 2;
  * Fairfax County) plus the construction close after approvals [D], the same
  * for every class because the municipality, not the use, sets it: 17 + 2 =
  * 19 months. It was a shape parameter [K] (office 15, flats and shops 9, a
- * shed 6). Realistic only with the site under contract, not owned (design
- * D8, 7.12). A study reads to its delivery date, the lead plus the build
+ * shed 6). The site is bought in the first three of them and held through
+ * the rest (engine-rs/src/month/landclose.rs). A study reads to its delivery date, the lead plus the build
  * (7.07). The player's own starts do not take it (PARITY_PLAN.md, 7.19).
  */
 export declare const PLAN_LEAD_ALL_M: number;

@@ -63,7 +63,8 @@ pub(crate) fn quiet_capital(c: CapitalSource) -> bool {
     matches!(c, CapitalSource::FamilyOffice | CapitalSource::PrivateOperator | CapitalSource::OwnerUser | CapitalSource::DeveloperOwner | CapitalSource::CrossBorder)
 }
 
-/// Which of these deeds are on the tape or a building site: the tape and the city's jobs walked once.
+/// Which of these deeds are on the tape, a building site or bought to build on: the tape, the city's jobs and the schemes
+/// on file walked once.
 pub(super) fn taken(s: &GameState, bbls: &[String]) -> Vec<bool> {
     // (never walked: asked by deed)
     let mut hit: crate::fxhash::FxMap<&str, bool> = bbls.iter().map(|b| (b.as_str(), false)).collect();
@@ -71,7 +72,7 @@ pub(super) fn taken(s: &GameState, bbls: &[String]) -> Vec<bool> {
     let spot = |b: &str| (b.as_bytes().last_chunk::<4>().map_or(0, |t| u32::from_le_bytes(*t)).wrapping_mul(0x9e37_79b1) >> 22) as usize;
     let mut marked = [false; 1024];
     for b in bbls { marked[spot(b)] = true; }
-    for b in s.listings.iter().map(|l| &l.bbl).chain(s.cityJobs.iter().flatten().map(|j| &j.bbl)) {
+    for b in s.listings.iter().map(|l| &l.bbl).chain(s.cityJobs.iter().flatten().map(|j| &j.bbl)).chain(s.cityPlans.iter().flatten().map(|pl| &pl.bbl)) {
         if !marked[spot(b)] { continue; }
         if let Some(x) = hit.get_mut(b.as_str()) { *x = true; }
     }
@@ -233,7 +234,7 @@ fn leverage_cut(s: &mut GameState, land: &mut Land<'_>, i: usize, lev: f64, aum:
         let read = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, r.bbls.len(), 1, |lp, recs, k| {
             let b = &r.bbls[k];
             if wound.contains(b) || st.holdings.get(b).is_some() || st.listings.iter().any(|l| l.bbl == *b) { return None; }
-            if st.developments.get(b).is_some() || st.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == *b) { return None; }
+            if st.developments.get(b).is_some() || st.cityJobs.iter().flatten().any(|j| j.bbl == *b) || st.cityPlans.iter().flatten().any(|pl| pl.bbl == *b) { return None; }
             let rec_b = recs(b)?;
             if is_land(&rec_b) { return None; }
             let (v_b, keep) = keep_or_sell(st, lp, recs, r, &rec_b, b, mk);

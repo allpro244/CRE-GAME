@@ -438,8 +438,8 @@ func _drive_loop(li: int) -> Dictionary:
 	var g_at := []                       # [index of the stop line's point, when it turns green, index past the box, for how long]
 	var want := 0.0
 	var room := INF
-	var wide := 0.0
-	var whole := 0.0
+	var halts := PackedFloat32Array()    # where a bus stops: metres along the path, its middle
+	var h_at := PackedInt32Array()       # (and the point it is that far past)
 	for k in lp.size():
 		var l: int = lp[k]
 		var nx: int = lp[(k + 1) % lp.size()]
@@ -451,6 +451,11 @@ func _drive_loop(li: int) -> Dictionary:
 		var p0: Array = G._lane_pt(e, f, l & 1, s0, 0.0)
 		var p1: Array = G._lane_pt(e, f, l & 1, s1, 0.0)
 		pts.append(p0[0]); lim.append(v)
+		if e % 2 == 0 and s1 - s0 > 45.0:
+			# (every other street, a bus's length past the junction it comes from: further on, the queue
+			# at the next light would stand where it has to stop)
+			pts.append((p0[0] as Vector2) + (p0[1] as Vector2) * 13.0); lim.append(v)
+			h_at.append(pts.size() - 1)
 		pts.append(p1[0]); lim.append(v)
 		var nd := _head(l)
 		if G.node_edges[nd].size() >= 3:
@@ -468,9 +473,6 @@ func _drive_loop(li: int) -> Dictionary:
 		if not g_at.is_empty() and g_at[-1][2] == 0:
 			g_at[-1][2] = pts.size()
 		want += L / lerpf(42.0, 17.0, clampf(demand[e], 0.1, 1.0)) * share
-		whole += L
-		if G.e_v[e] > 12.0:
-			wide += L
 		if e * 2 + 1 < G.e_clear.size() and G.e_clear[e * 2] > 0.0 and G.e_clear[e * 2 + 1] > 0.0:
 			room = minf(room, (G.e_clear[e * 2] + G.e_clear[e * 2 + 1]) * (1.0 if G.e_one[e] >= 0 else 0.5 / G.e_lanes[e]))
 	# laid out again every STEP metres; the lap is a whole number of steps, so the path closes
@@ -501,6 +503,8 @@ func _drive_loop(li: int) -> Dictionary:
 	var L := nt * STEP
 	if L < 80.0:
 		return {}                        # (round a traffic island: no car drives that)
+	for i in h_at:
+		halts.append(cum[i] * fit)
 	var line := PackedFloat32Array(); var grp := PackedFloat32Array(); var green := PackedFloat32Array(); var past := PackedFloat32Array()
 	for g in g_at:
 		var at := (cum[g[0]] + 1.0) * fit
@@ -528,10 +532,12 @@ func _drive_loop(li: int) -> Dictionary:
 			break
 		var kinds := []
 		for j in n:
-			kinds.append(_kinds(rng, room, wide / whole))
-		if n > 1 and rng.randf() < 0.55:
+			kinds.append(_kinds(rng, room))
+		if n > 1 and room > 2.95 and rng.randf() < 0.6:
+			kinds[-1] = ["car_bus", "car_bus", 12.0]      # (a bus too: it can wait at its stops, and hold nobody up)
+		elif n > 1 and rng.randf() < 0.5:
 			kinds[-1] = ["car_bike", "car_bike", 1.9]     # (a cyclist brings up the rear, and holds nobody up)
-		var g := _platoon(line, grp, green, past, vl, L, kinds)
+		var g := _platoon(line, grp, green, past, vl, L, kinds, halts)
 		if got.is_empty() or g["xs"].size() * g["n"] > got["xs"].size() * got["n"]:
 			got = g
 	if got["xs"].is_empty():
@@ -547,7 +553,7 @@ func _drive_loop(li: int) -> Dictionary:
 
 # one lap of a platoon of these cars: {xs: each one's metres every second, n: the cycles it takes,
 # home: the light it starts from, kinds}. Some at the tail may be left out.
-func _platoon(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat32Array, past: PackedFloat32Array, vl: PackedFloat32Array, L: float, kinds: Array) -> Dictionary:
+func _platoon(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat32Array, past: PackedFloat32Array, vl: PackedFloat32Array, L: float, kinds: Array, halts: PackedFloat32Array) -> Dictionary:
 	# the first car stops for a green too far gone to let the whole platoon through: the rest would
 	# fall a cycle behind it, onto the next platoon
 	var rest := HEADWAY * (kinds.size() - 1)
@@ -570,7 +576,7 @@ func _platoon(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFl
 				lead = ys[j - 1]; lead_h = kinds[j - 1][2] * 0.5
 			elif attempt > 0:
 				lead = _cycle_on(xs[-1], L); lead_h = kinds[xs.size() - 1][2] * 0.5
-			var r := _run(line, grp, green, past, vl, L, h, x0[j], kinds[j][2] * 0.5, lead, lead_h, n * int(CYCLE), rest if j == 0 else 0.0, null, 7.5 if kinds[j][2] < 2.0 else 99.0)
+			var r := _run(line, grp, green, past, vl, L, h, x0[j], kinds[j][2] * 0.5, lead, lead_h, n * int(CYCLE), rest if j == 0 else 0.0, null, 7.5 if kinds[j][2] < 2.0 else 99.0, halts if kinds[j][2] > 10.0 else PackedFloat32Array())
 			if r[1] == INF:
 				break
 			if j == 0 and attempt == 0:
@@ -627,7 +633,7 @@ func _ring(out: Dictionary, vl: PackedFloat32Array, want: float, rng: RandomNumb
 			k += 1
 		x.append((k + clampf((t - tt[k]) / (tt[k + 1] - tt[k]), 0.0, 1.0)) * STEP)
 	for j in m:
-		var kd := _kinds(rng, 0.0, 0.0)
+		var kd := _kinds(rng, 0.0)
 		out["slots"].append({"n": n_c, "t0": j * CYCLE / m, "a": kd[0], "b": kd[1], "hl": kd[2] * 0.5,
 			"lap": _lap(x, n_c * int(CYCLE), vl.size() * STEP), "rank": float(j) / m, "of": m})
 	out["stats"]["cars"] = m * n_c
@@ -636,10 +642,8 @@ func _ring(out: Dictionary, vl: PackedFloat32Array, want: float, rng: RandomNumb
 
 # what drives in one place of a platoon: two models that take the same room (each car is one or
 # the other), and that room's length
-func _kinds(rng: RandomNumberGenerator, room: float, wide: float) -> Array:
+func _kinds(rng: RandomNumberGenerator, room: float) -> Array:
 	var r := rng.randf()
-	if room > 2.9 and wide > 0.4 and r < 0.06:
-		return ["car_bus", "car_bus", 12.0]
 	if room > 2.7 and r < 0.14:
 		return ["car_truck", "car_mixer", 7.6]
 	if r < 0.26:
@@ -677,7 +681,7 @@ func _home(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat
 # time, behind the car whose lap is `lead`, back to its place in line at h (there it waits
 # whatever the light shows). Returns [metres each second, the seconds it took]. With `log` it drives
 # two laps, minding every light, and notes where the red stopped it.
-func _run(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat32Array, past: PackedFloat32Array, vl: PackedFloat32Array, L: float, h: int, x0: float, hl: float, lead: PackedFloat32Array, lead_h: float, limit: int, rest: float, log, top := 99.0) -> Array:
+func _run(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat32Array, past: PackedFloat32Array, vl: PackedFloat32Array, L: float, h: int, x0: float, hl: float, lead: PackedFloat32Array, lead_h: float, limit: int, rest: float, log, top := 99.0, halts := PackedFloat32Array()) -> Array:
 	var xs := PackedFloat32Array([x0])
 	var x := x0
 	var v := 0.0
@@ -694,6 +698,11 @@ func _run(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat3
 	var stop_t := -1.0
 	var k := 0
 	var waits := -1
+	var h_i := 0                         # a bus: the stop ahead, and until when it stands there
+	var h_off := 0.0
+	var h_till := -1
+	while h_i < halts.size() and halts[h_i] < x0 + 1.0:
+		h_i += 1
 	var first := true
 	while k < most:
 		var w := minf(minf(v + ACC, vl[int(x / STEP) % nt if x >= 0.0 else posmod(int(floor(x / STEP)), nt)]), top)
@@ -734,6 +743,24 @@ func _run(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat3
 				w = minf(w, d)
 			else:
 				w = minf(w, sqrt(BRAKE * BRAKE + 2.0 * BRAKE * d) - BRAKE)
+		if behind and not halts.is_empty():
+			if h_i == halts.size():
+				h_i = 0
+				h_off += L
+			var dh := h_off + halts[h_i] - x
+			if h_till < 0 and dh < v * v / (2.0 * BRAKE) + v + 2.0:
+				# the car ahead will stand at the next light till when? the bus stands here for as much
+				# of that as it can and still be in line behind it: never late for the light
+				var k2 := k
+				while k2 < k + 100 and k2 < lead.size() - 1 and lead[k2] + lead_h <= off + line[g] + 0.1:
+					k2 += 1
+				var spare := k2 - k - 4 - int(maxf(0.0, off + line[g] - h_off - halts[h_i]) / 5.0 + dh / 5.0)
+				h_till = k + mini(spare, 20) if spare >= 7 and dh > -0.5 and off + line[g] > h_off + halts[h_i] + 14.0 else 0
+			if h_till > k:
+				w = minf(w, 0.0 if dh < 0.02 else (dh if dh < 1.0 else sqrt(BRAKE * BRAKE + 2.0 * BRAKE * dh) - BRAKE))
+			elif dh < 0.5:
+				h_i += 1                 # (stood its time, or going by)
+				h_till = -1
 		if behind:
 			var now := lead[mini(k, lead.size() - 1)]
 			var then := lead[mini(k + 1, lead.size() - 1)]

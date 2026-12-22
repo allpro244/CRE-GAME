@@ -190,9 +190,10 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.
 
 ## Cars (loops.gd, flow.gd), open since 2026-12-22
-- Two cars' bodies still meet at five junctions in the Great City (seed 20261216), 1.25 pairs at any moment; more than
-  half of it at one, near payload (1130, -250), where a stop line lies in the way of the crossing lane.
-  `tools/check-cars.gd --cars-overlap` counts them.
+- Two bodies still meet at 15 places in the Great City (seed 20261216), 1.5 pairs at any moment. Nearly half of it is one
+  junction near payload (1130, -250), where a stop line lies in the way of the crossing lane; a quarter is two trucks passing
+  near (123, -695); the rest is mostly buses brushing a waiting car for a second as they turn. `tools/check-cars.gd --cars-overlap` counts them.
 - About a quarter of the lane length has no moving cars: dead ends, lanes a parked car stands in, one-ways with no way back.
-- Buses do not wait at their stops (they did in the old simulation).
+- About half the buses (25 of 55) get time to wait at a stop between lights; the rest only queue. Their stops are not
+  matched to the shelters.
 - The cars' graphics-card time has not been measured on a real PC since they became one set (BENCH.md).

@@ -40,6 +40,8 @@ const CYCLE := 60
 const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike", "car_hatch"]
 const AXLE := [1.4, 1.4, 1.45, 1.6, 2.2, 3.2, 2.2, 0.5, 1.25]    # half a wheelbase
 const LEFT := [0.0, 0.0, 0.0, 0.05, 0.25, 0.3, 0.25, -0.6, 0.0]   # metres: the wide ones keep this much towards the middle of the road, a cyclist towards the kerb
+const HALF := [2.42, 2.3, 2.5, 2.7, 3.7, 6.0, 3.7, 0.9, 2.05]    # half their lengths and widths, metres
+const WIDE := [0.93, 0.93, 0.93, 1.0, 1.2, 1.25, 1.2, 0.3, 0.93]
 const TRUCK_PAINTS := [Color(0.92, 0.92, 0.9), Color(0.75, 0.1, 0.08), Color(0.1, 0.25, 0.55), Color(0.12, 0.42, 0.2), Color(0.9, 0.55, 0.1)]
 
 var traffic: Node3D
@@ -332,8 +334,12 @@ func _path(s: Dictionary, at: float) -> Vector2:
 
 # [place (payload), the way it faces, m/s]
 func place(c: int) -> Array:
+	return place_at(c, CLOCK.now())
+
+
+func place_at(c: int, when: float) -> Array:
 	var s: Dictionary = slots[car_slot[c]]
-	var t: float = CLOCK.now() - s["t0"]
+	var t: float = when - s["t0"]
 	var cyc := floori(t / CYCLE)
 	var ph := t - cyc * CYCLE
 	var k: int = (s["drive"] + posmod(car_i[c] + cyc, s["n"]) * CYCLE + int(ph)) * 2
@@ -351,6 +357,36 @@ static func cubic_interpolate_hermite(x0: float, v0: float, x1: float, v1: float
 
 func _kind(c: int) -> int:
 	return car_kind[absi(car_state[c]) - 1][c]
+
+
+# may someone on foot set off now from a to b (payload) at v m/s, and be met by no car on the way?
+func clear_to_cross(a: Vector2, b: Vector2, v: float) -> bool:
+	# (every lap that passes within 45 m, whichever cells of the town that takes in)
+	var rows := PackedInt32Array()
+	var mid := (a + b) * 0.5
+	var c0 := Vector2i(((mid - Vector2(45, 45)) / NEAR_CELL).floor())
+	var c1 := Vector2i(((mid + Vector2(45, 45)) / NEAR_CELL).floor())
+	for x in range(c0.x, c1.x + 1):
+		for y in range(c0.y, c1.y + 1):
+			rows.append_array(near_rows.get(Vector2i(x, y), PackedInt32Array()))
+	var long := a.distance_to(b)
+	var t0 := CLOCK.now()
+	for k in rows.size() / 2:
+		var s: Dictionary = slots[rows[k * 2]]
+		for h in int(long / v / 0.5) + 2:
+			var t := t0 + h * 0.5
+			var c: int = s["car"] + posmod(rows[k * 2 + 1] - floori((t - s["t0"]) / CYCLE), s["n"])
+			if car_state[c] <= 0:
+				continue
+			var q := place_at(c, t)
+			var d: Vector2 = a.lerp(b, minf(1.0, h * 0.5 * v / long)) - q[0]
+			var far := d.length()
+			if far > 14.0 * (long / v - h * 0.5) + 12.0:
+				break                    # (too far off to get here before he is over)
+			var m := _kind(c)
+			if absf(d.dot(q[1])) < HALF[m] + 0.9 and absf(d.cross(q[1])) < WIDE[m] + 0.6:
+				return false
+	return true
 
 
 # the near cars: is one within r metres of p (Godot frame)? (hero.gd)

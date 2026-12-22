@@ -35,7 +35,7 @@ fn pnl_view(s: &GameState, e: &crate::state::types::PnlYear) -> Value {
     let pretax = ebit - e.intExp.0 + gains - e.jv.0;
     let n = crate::fmt::number_to_string;
     json!({
-        "yr": e.yr.0, "label": format!("{}{}", n(T::START_YEAR + e.yr.0), if months < 12.0 { " YTD" } else { "" }), "months": months,
+        "yr": e.yr.0, "label": format!("{}{}", n(T::START_YEAR + e.yr.0), if months < 12.0 { " so far" } else { "" }), "months": months,
         "rev": e.rev.0, "intInc": e.intInc.0, "fees": fees, "totalRev": total_rev,
         "propOpex": prop_opex, "leasing": e.leasing.0, "capex": e.capex.0, "ga": e.ga.0, "totalOpex": total_opex,
         "ebitda": ebitda, "depr": e.depr.0, "deprFinal": e.deprFinal == Some(true), "ebit": ebit,

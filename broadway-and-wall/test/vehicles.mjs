@@ -157,7 +157,7 @@ for (const seed of SEEDS) {
       const share = Math.round(x * (h.jv?.share ?? 0));
       if (sponsor !== (fundLive ? 0 : x-share) || vehicle !== (fundLive ? x : 0) || partner !== share)
         disagree.push(`routeProceeds ${sponsor}/${vehicle}/${partner}`);
-      if (h.jv && E.consentFor(g,h,"debt") !== "Your partner has consent on that — buy them out first.") disagree.push("consentFor");
+      if (h.jv && E.consentFor(g,h,"debt") !== "Your partner must agree to that, and has not. Buy them out first.") disagree.push("consentFor");
       if (disagree.length) {
         const k = "layer: " + disagree.join(", ").replace(/-?\d[\d,.]*/g, "N");
         violations[k] = (violations[k] ?? 0) + 1;

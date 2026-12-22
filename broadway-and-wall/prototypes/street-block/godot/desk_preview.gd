@@ -63,7 +63,8 @@ void fragment() {
 
 func rebuild(city: Node3D, next: Dictionary) -> bool:
 	var bbl := str(next.get("bbl",""))
-	if not city.lot_ring.has(bbl) or float(next.get("h",0))<=0: return false
+	var tall := _number(next.get("h",0))
+	if not city.lot_ring.has(bbl) or not is_finite(tall) or tall<=0: return false
 	item = next
 	model.lot_ring = {bbl:World._ring2(next.site) if next.has("site") else city.lot_ring[bbl]}
 	model.cell_of_bbl = {bbl:CELL_KEY}
@@ -127,7 +128,25 @@ func highlight(tier: Array) -> void:
 	marker.surface_end()
 	selection.mesh = marker
 
-func frame(view: Dictionary, sun: DirectionalLight3D) -> void:
+# A missing or broken number from the page (NaN arrives as null) reads as NAN.
+static func _number(v: Variant) -> float:
+	return float(v) if v is float or v is int else NAN
+
+
+# Aims the camera. False, with nothing changed and one line in the log, when any part of the aim is not a finite number:
+# such a camera would keep Godot's bounced light in a loop with no end (gi.glsl; city.gd _refuse_camera).
+var refused := 0
+func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
+	var asked := [_number(view.get("az")),_number(view.get("el")),_number(view.get("zoom")),_number(view.get("pan",0.0)),
+		_number(view.get("width")),_number(view.get("height"))]
+	var sound := bounds.is_finite() and is_finite(bounds.size.length()) and is_finite(camera.fov) and camera.fov>0.0
+	for v in asked: sound = sound and is_finite(v)
+	var aim := _aim(asked[0],asked[1],asked[2],asked[3],asked[4],asked[5]) if sound else {}
+	if not sound or not aim.at.is_finite() or not aim.center.is_finite() or not is_finite(aim.distance) or not is_finite(aim.far):
+		refused += 1
+		if refused==1:
+			printerr("CAMERA refused in the building preview: az, el, zoom, pan, width, height %s, building %s, lens %s; picture skipped" % [asked,bounds,camera.fov])
+		return false
 	size = Vector2i(clampi(int(view.width),64,960),clampi(int(view.height),64,960))
 	light.basis = sun.basis
 	light.light_color = sun.light_color
@@ -143,25 +162,29 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> void:
 	camera.environment.ambient_light_color = city_light.ambient_light_color
 	camera.environment.ambient_light_energy = city_light.ambient_light_energy
 	camera.environment.ambient_light_sky_contribution = city_light.ambient_light_sky_contribution
-	var az := float(view.az)
-	var el := clampf(float(view.el),0.03,1.55)
+	camera.far = aim.far
+	camera.near = maxf(0.05,aim.distance*0.0005)
+	camera.look_at_from_position(aim.at,aim.center)
+	light.directional_shadow_max_distance = aim.distance+bounds.size.length()
+	highlight(view.get("tier",[]))
+	return true
+
+
+func _aim(az: float, tilt: float, zoom: float, pan: float, width: float, height: float) -> Dictionary:
+	var el := clampf(tilt,0.03,1.55)
 	var axis := Vector3(sin(az)*cos(el),sin(el),cos(az)*cos(el))
 	var center := bounds.get_center()
 	var basis_view := Basis.looking_at(-axis)
 	var tan_y := tan(deg_to_rad(camera.fov)*0.5)
-	var tan_x := tan_y*float(size.x)/float(size.y)
+	var tan_x := tan_y*float(clampi(int(width),64,960))/float(clampi(int(height),64,960))
 	var distance := 1.0
 	for i in 8:
 		var p := basis_view.inverse()*(bounds.get_endpoint(i)-center)
 		distance = maxf(distance,p.z+1.2*maxf(absf(p.x)/tan_x,absf(p.y)/tan_y))
-	distance /= clampf(float(view.zoom),0.55,3.5)
-	camera.far = distance + bounds.size.length()*25.0+100.0
-	camera.near = maxf(0.05,distance*0.0005)
+	distance /= clampf(zoom,0.55,3.5)
 	# Frame the original bounds first so panning never changes the zoom.
-	center.y += bounds.size.y * clampf(float(view.get("pan",0.0)),-0.5,0.5)
-	camera.look_at_from_position(center+axis*distance,center)
-	light.directional_shadow_max_distance = distance+bounds.size.length()
-	highlight(view.get("tier",[]))
+	center.y += bounds.size.y * clampf(pan,-0.5,0.5)
+	return {"at":center+axis*distance,"center":center,"distance":distance,"far":distance+bounds.size.length()*25.0+100.0}
 
 func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: Callable) -> void:
 	serial += 1
@@ -172,7 +195,9 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 	if item.is_empty():
 		reply.call(response)
 		return
-	frame(request.view,sun)
+	if not frame(request.view,sun):
+		reply.call(response)   # no picture this time; the page must not wait for one
+		return
 	# Only a new mesh needs to wait for deferred balcony batches. Orbit
 	# and zoom can use the upcoming draw with the existing geometry.
 	if request.has("item"):

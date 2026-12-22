@@ -79,7 +79,7 @@ pub fn record_allocation(s: &mut GameState, bbl: &str, address: &str, equity: f6
     s.fundConflicts.get_or_insert_with(Vec::new).push(GameStateFundConflictsItem { m, bbl: bbl.into(), address: address.into(), fundShare: JsNum(fund_share),
         entitled: JsNum(entitled), equity: JsNum(round(equity)) });
     let pct = |x: f64| crate::fmt::number_to_string(round(x * 100.0));
-    let text = format!("Allocation conflict · {address}: your fund was entitled to {}% of this deal and got {}%. Its LPs see it in the next report — a GP taking a mandate deal for itself is the conflict ILPA's principles name first.",
+    let text = format!("Allocation conflict · {address}: your fund was entitled to {}% of this deal and got {}%. Its investors see it in the next report: a manager keeping a deal meant for the fund is the conflict they watch for most.",
         pct(entitled), pct(fund_share));
     s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
     true

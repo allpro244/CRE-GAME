@@ -2,7 +2,7 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "71d749ad419c9d15",
+  "fnv": "e76821bbdefb6870",
   "month": 1,
   "cash": 2505701,
   "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
@@ -10,7 +10,7 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "473f4367dd7ecf89",
+  "fnv": "caadbcf99e4af1f2",
   "month": 13,
   "cash": 1856821.045688703,
   "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
@@ -18,7 +18,7 @@
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0a9694e701f1cd90",
+  "fnv": "78edbd5a7b5b0c6b",
   "month": 61,
   "cash": 1976206.1874691604,
   "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
@@ -26,15 +26,15 @@
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b990b9299453c603",
+  "fnv": "6d02e725a0dfb9f9",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1775: household records past 8,500 are put back together, so these towns (already past it) draw another path"
+  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3913e5abd4270254",
+  "fnv": "7c38142eccaf948d",
   "month": 240,
   "cash": 137765.96632767236,
   "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"

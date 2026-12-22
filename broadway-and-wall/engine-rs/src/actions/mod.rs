@@ -83,8 +83,8 @@ impl Outcome {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Consent { Debt, Redevelop, Assemble, GroundLease, Pledge, Exchange }
 /// vehicles.ts JV_CONSENT / SYN_CONSENT
-pub const JV_CONSENT: &str = "Your partner has consent on that — buy them out first.";
-pub const SYN_CONSENT: &str = "Your investors bought this business plan — that needs their consent, and they will not give it.";
+pub const JV_CONSENT: &str = "Your partner must agree to that, and has not. Buy them out first.";
+pub const SYN_CONSENT: &str = "This is not in the plan your investors bought. It needs their consent, and they will not give it.";
 /// vehicles.ts consentFor: can the sponsor take `action` on this deed alone? None when it can; the refusal when not.
 pub fn consent_for(s: &GameState, h: Option<&crate::state::types::Holding>, action: Consent) -> Option<String> {
     use crate::month::sale::Vehicle;
@@ -94,10 +94,10 @@ pub fn consent_for(s: &GameState, h: Option<&crate::state::types::Holding>, acti
         Vehicle::Jv(_) => if action == Consent::Exchange { None } else { Some(JV_CONSENT.into()) },
         Vehicle::Syn(_) => if action == Consent::Debt { None } else { Some(SYN_CONSENT.into()) },
         _ => {
-            if matches!(v, Vehicle::Co(_)) && action == Consent::Pledge { return Some("The fund owns part of it — its LPs' share is not collateral for your facility.".into()); }
+            if matches!(v, Vehicle::Co(_)) && action == Consent::Pledge { return Some("The fund owns part of this building, so it cannot back your facility.".into()); }
             match action {
-                Consent::GroundLease => Some("The fund's documents do not allow selling the land out from under a vehicle deed.".into()),
-                Consent::Exchange => Some("A fund deed's gain belongs to the vehicle — it cannot roll into your own 1031.".into()),
+                Consent::GroundLease => Some("The fund's documents do not allow a ground lease on land it owns.".into()),
+                Consent::Exchange => Some("The gain on a fund building belongs to the fund. It cannot go into your own 1031 exchange.".into()),
                 _ => None,
             }
         }
@@ -112,7 +112,7 @@ pub fn advance_cap_refusal(before: &GameState, after: &GameState) -> Option<Stri
     let now = f.gpAdvance.map_or(0.0, |v| v.0);
     let cap = crate::jsnum::round(T::FUND_BORROW_CAP * f.size.0);
     if !(now > cap) || !(now > was) { return None; }
-    Some(format!("The fund cannot pay this: its GP advance would reach {} against the {} its LPA allows ({}% of commitments). Sell a fund building or call capital first.",
+    Some(format!("The fund cannot pay this: it would owe you {}, more than the {} ({}% of its size) its agreement allows. Sell a fund building or call capital first.",
         crate::month::demand::money(now), crate::month::demand::money(cap), crate::fmt::number_to_string(crate::jsnum::round(T::FUND_BORROW_CAP * 100.0))))
 }
 
@@ -234,17 +234,21 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
 /// The action `name` with `args` on the state `s`, in place: `{err?, msg?}` + "\u{1}" + what else it returned. One body
 /// for `action_json` (a state's JSON) and `call_held` (the state held in Rust).
 fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
+    // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
+    // action here may have moved this one before it refused, so a refusal hands back the copy
+    let before = s.clone();
+    answer_from(name, s, args, &before)
+}
+/// `answer`, with the copy a refusal hands back made by the caller.
+fn answer_from(name: &str, s: &mut GameState, args: &str, before: &GameState) -> Result<String, String> {
     RAW_ARGS.with(|r| r.replace(args.to_string()));
     UNPORTED.with(|u| *u.borrow_mut() = None);
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     // a state read in is a new state to the month's memos
     crate::month::credit::loc_memo_clear();
-    // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
-    // action here may have moved this one before it refused, so a refusal hands back the copy
-    let before = s.clone();
     let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
-    if o.err.is_some() && !o.keep { *s = before; }
+    if o.err.is_some() && !o.keep { *s = before.clone(); }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
     else if o.err.is_none() && o.ret.is_none() && !o.keep { s.monthReserve = None; }
@@ -350,9 +354,19 @@ pub fn act_held(name: &str, args: &str) -> Result<String, String> {
     use crate::state::patch;
     drop_copy();
     crate::month::with_held(|s| {
-        let before = patch::marked(s)?;
         crate::month::heldviews::new_hold();
-        let out = answer(name, s, args)?;
+        let was = s.clone();
+        // the state before is written out beside the action, not ahead of it (a browser has no threads)
+        #[cfg(target_arch = "wasm32")]
+        let (before, out) = (patch::marked(&was), answer_from(name, s, args, &was));
+        #[cfg(not(target_arch = "wasm32"))]
+        let (before, out) = std::thread::scope(|t| {
+            // (a PC that refuses the thread writes it out here)
+            let before = std::thread::Builder::new().spawn_scoped(t, || patch::marked(&was)).ok();
+            let out = answer_from(name, s, args, &was);
+            (before.map_or_else(|| patch::marked(&was), |b| b.join().unwrap_or_else(|_| Err("write: the state before".into()))), out)
+        });
+        let (before, out) = (before?, out?);
         let changed = patch::delta(&before, &patch::marked(s)?);
         if changed.is_some() { crate::month::heldviews::new_hold(); }
         Ok(format!("{out}\u{1}{}", changed.unwrap_or_default()))

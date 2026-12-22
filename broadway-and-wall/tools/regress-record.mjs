@@ -19,7 +19,9 @@ const games = JSON.parse(readFileSync(file, "utf8")), dir = mkdtempSync(join(tmp
 const fnv = (bytes) => { let h = 0xcbf29ce484222325n; for (const b of bytes) h = ((h ^ BigInt(b)) * 0x100000001b3n) & 0xffffffffffffffffn; return h.toString(16).padStart(16, "0"); };
 try {
   const run = spawnSync("cargo", ["test", "--profile", "typed", "--locked", "--features", "typed-state", "--test", "regress", "--", "--nocapture"],
-    {cwd: crate, env: {...process.env, BW_REPLAY_DIR: dir}, encoding: "utf8", maxBuffer: 1 << 28});
+    // (one panic setting for the crate and its tests: with two, cargo writes both copies to one file and the link fails
+    // whenever the wrong one lands last, cargo issue 6313. It changes no number.)
+    {cwd: crate, env: {...process.env, BW_REPLAY_DIR: dir, CARGO_PROFILE_TYPED_PANIC: "unwind"}, encoding: "utf8", maxBuffer: 1 << 28});
   const said = run.stdout + run.stderr;
   // the test may fail only on the hashes; anything else (a build error, a month that stops) is not a recording
   if (run.status !== 0 && !said.includes("a saved month plays differently:")) { console.error(said.slice(-3000)); process.exit(1); }

@@ -151,7 +151,7 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     r.lastBuildM = Some(JsNum(start_m));
     // the part-built job's loan is the firm's debt from the first day
     crate::month::rivaldebt::sync_debt(s, fi);
-    let text = format!("Building at {} when the game opened: {} floors of {use_}", rec.address, crate::fmt::number_to_string(floors));
+    let text = format!("Building at {} when the game opened: {} floor{} of {}", rec.address, crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }, match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => crate::month::playerquote::kind_word(k) });
     crate::month::firmops::log_firm(s, &id, FirmMove::Build, text, Some(bbl), Some(plan.cost_total));
     if let Some(ji) = s.cityJobs.as_ref().and_then(|js| js.iter().position(|x| x.bbl == bbl && x.startM.0 == start_m)) { crate::month::groundbreak::sign_firm_contract(s, ji, plan.bid.as_ref()); }
     let ev = PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(use_.to_string()), sf: Some(JsNum(sf)), floors: Some(JsNum(floors)),

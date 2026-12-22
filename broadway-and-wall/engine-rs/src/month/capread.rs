@@ -439,15 +439,15 @@ fn tick_cap_read_inner(s: &mut GameState) {
                 let nb = sel.iter().filter(|p| p.kind == CapPrintKind::B).count();
                 let ns = sel.iter().filter(|p| p.kind == CapPrintKind::S).count();
                 let parts: Vec<String> = [
-                    if nb > 0 { format!("{nb} round(s) bid but not closed") } else { String::new() },
-                    if ns > 0 { format!("{ns} broker indications") } else { String::new() },
+                    if nb > 0 { format!("{nb} round{} of bids with no sale", if nb == 1 { "" } else { "s" }) } else { String::new() },
+                    if ns > 0 { format!("{ns} broker estimate{}", if ns == 1 { "" } else { "s" }) } else { String::new() },
                 ].into_iter().filter(|x| !x.is_empty()).collect();
                 format!("no {} trade in {} months; {}", word, winw, parts.join(", "))
             };
             let mut t = format!("{} cap {}%: {}, appraisers read {}%{}{}", word, to_fixed(rmed, 2), evidence, to_fixed(rmed, 1),
                 match read.raw { Some(r) => format!(" (the deals alone {}%)", to_fixed(r.0, 1)), None => String::new() }, debt_bit);
             if let Some(b) = read.bidAsk { t.push_str(&format!(", bid-ask {}pp", to_fixed(b.0, 1))); }
-            if win > 12.0 { t.push_str(" — a thin market, the evidence is old"); }
+            if win > 12.0 { t.push_str("; the market is thin and the evidence is old"); }
             let mut n = JsMap::new();
             n.set("cap", read.med); n.set("n", read.n); n.set("win", JsNum(win)); n.set("trades", JsNum(trades.len() as f64));
             if let Some(d) = read.debt { n.set("debt", d); }

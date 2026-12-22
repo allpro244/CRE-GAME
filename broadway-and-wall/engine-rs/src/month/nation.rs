@@ -153,7 +153,7 @@ pub(crate) fn chair_stance(resolve: f64) -> &'static str { if resolve > 1.25 { "
 fn raise_alert(s: &mut GameState, kind: AlertKind, tone: AlertTone, title: String, body: String, detail: Option<String>) {
     let id = o(s.nextAlertId, 1.0);
     s.nextAlertId = some(id + 1.0);
-    let text = format!("{} — {}", title, body);
+    let text = format!("{}. {}", title, body);
     let alerts = s.alerts.get_or_insert_with(Vec::new);
     alerts.push(Alert { id: JsNum(id), q: s.month, kind, tone, title, body, detail, bbl: None, why: None, stops: None });
     let q = s.month;
@@ -179,8 +179,8 @@ fn central_bank_chair(s: &mut GameState, n: &mut EconNat) -> f64 {
             let infl = to_fixed(n.infl.0 * 100.0, 1);
             let pol = to_fixed(n.policy.0, 2);
             let body = match stance {
-                "hawk" => format!("The market reads a hawk. Inflation is running {infl}% and the policy rate is {pol}%; expect it to be fought, whatever it costs — dearer money, wider cap rates, slower lending."),
-                "dove" => format!("The market reads a dove. Inflation is running {infl}% and the policy rate is {pol}%; expect growth first and inflation to be given room — cheaper money for now, and the risk that prices get away."),
+                "hawk" => format!("The market reads a hawk. Inflation is running {infl}% and the policy rate is {pol}%; expect it to be fought, whatever it costs: dearer money, higher cap rates, slower lending."),
+                "dove" => format!("The market reads a dove. Inflation is running {infl}% and the policy rate is {pol}%; expect growth first and inflation to be given room: cheaper money for now, and the risk that prices get away."),
                 _ => format!("The market reads a centrist. Inflation is running {infl}% and the policy rate is {pol}%; nobody expects the bank's course to change much."),
             };
             let detail = format!("The term runs to {}. The bank's stance, the rate it is steering toward and how far the public believes it are on the Economy page under Central bank.",
@@ -490,7 +490,7 @@ fn nation_month(s: &mut GameState, n: &mut EconNat) {
         if o(n.inflSm, n.infl.0) > 0.10 { n.pressureM = some(1.0); }
         n.pressureM = some(n.pressureM.unwrap().0 - 1.0);
         if n.pressureM.unwrap().0 == 0.0 {
-            push_news(s, NewsItemKind::Event, "Central bank independence restored; expect tightening to catch up on inflation.");
+            push_news(s, NewsItemKind::Event, "Central bank independence restored; expect rate rises to catch up on inflation.");
         }
     }
     let pressured = n.pressureM.unwrap().0 > 0.0;
@@ -514,9 +514,9 @@ fn nation_month(s: &mut GameState, n: &mut EconNat) {
             let un = to_fixed(n.unemp.0 * 100.0, 1);
             let turn = match n.lastStep { Some(l) => l.0 != 0.0 && sign(l.0) != sign(step), None => false };
             let title = format!("The central bank {} rates {} to {}%{}", if up { "raises" } else { "cuts" }, to_fixed(step.abs(), 2), to_fixed(n.policy.0, 2),
-                if turn { format!(" — the first {} of a new cycle", if up { "hike" } else { "cut" }) } else { String::new() });
-            let body = format!("{} from {}% with inflation at {}% and unemployment at {}%. Floating loans reset on the new rate next month (through any cap you bought); the short index is now {}%. {}",
-                if up { "Tightening" } else { "Easing" }, to_fixed(was, 2), infl, un,
+                if turn { format!(", the first {} of a new cycle", if up { "hike" } else { "cut" }) } else { String::new() });
+            let body = format!("{} from {}%, with inflation at {}% and unemployment at {}%. Floating loans reset on the new rate next month (through any cap you bought); SOFR is now {}%. {}",
+                if up { "Up" } else { "Down" }, to_fixed(was, 2), infl, un,
                 to_fixed(short_index_for(n.policy.0, s.econ.creditIdx.0), 2),
                 if up { "Dearer money reaches cap rates and lending before it reaches rents." } else { "Cheaper money reaches refinancing and land bids first, rents later." });
             let q = s.month;

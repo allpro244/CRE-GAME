@@ -33,6 +33,7 @@ fn demolish_for(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &Par
     let cls = rec.class.as_str();
     if T::get(T::CITY_STOCK, cls).is_some() { super::citygrowth::retire_stock(&mut s.econ, rec); }
     s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0));
+    let use_ = if use_ == "mixed" { "mixed use" } else { T::get(T::USE_WORD, use_).unwrap_or(use_) };
     let built = if rec.yearBuilt.0 != 0.0 && !rec.yearBuilt.0.is_nan() { crate::fmt::number_to_string(rec.yearBuilt.0) } else { String::new() };
     let ev = PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("demolished").unwrap(), r#use: Some(cls.to_string()), sf: Some(rec.bldgArea), floors: None, party: None,
         otherParty: None, amount: None, outcome: Some(format!("{} building bought by {firm} under contract and cleared for {use_}", if built.is_empty() { "Older" } else { &built })) };
@@ -85,9 +86,9 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     let stock = s.econ.stock.get(lead).map(|v| v.0);
     if claimed == own && !o.quiet && sf * share >= 0.015 * max(1.0, stock.unwrap_or(0.0)) {
         let vac = s.econ.cityVac.get(lead).map_or(0.0, |v| v.0);
-        let label = if lead == "multifamily" { "Flats".to_string() } else { T::SECTOR_LABEL.iter().find(|(k, _)| *k == lead).map_or(lead.to_string(), |(_, v)| v.to_string()) };
-        let text = format!("{} broke ground at {}: {} sf of {lead}, {} floors, opening {}. {label} vacancy is {}% today; this is {}% more space.",
-            s.rivals[claimed].name, rec.address, crate::fmt::to_locale_string(round(sf)), crate::fmt::number_to_string(floors), super::econ::month_label(deliver_m),
+        let label = if lead == "multifamily" { "Apartment".to_string() } else { T::SECTOR_LABEL.iter().find(|(k, _)| *k == lead).map_or(lead.to_string(), |(_, v)| v.to_string()) };
+        let text = format!("{} broke ground at {}: {} sf of {}, {} floor{}, opening {}. {label} vacancy is {}% today; this is {}% more space.",
+            s.rivals[claimed].name, rec.address, crate::fmt::to_locale_string(round(sf)), T::get(T::USE_WORD, lead).unwrap_or(lead), crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }, super::econ::month_label(deliver_m),
             crate::fmt::to_fixed(vac * 100.0, 1), crate::fmt::to_fixed(100.0 * sf * share / max(1.0, stock.unwrap_or(1.0)), 1));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("info").unwrap(), text, bbl: Some(bbl.to_string()), why: None, lease: None });
     }

@@ -45,7 +45,8 @@ import { stayingPower } from "@/iface/gen/lenders";
 import { capReadLine } from "@/iface/gen/propmarket";
 import { LineChart, BarChart, type BarGroup } from "@/ui/Chart";
 import { derive } from "@/ui/derive";
-import { landByClass, spreadOf } from "./Today";
+import { spreadOf } from "./Today";
+import { useVacantLots } from "./vacantLots";
 import { yourClass, startsAtFigure } from "./Today";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -59,9 +60,9 @@ const signed = (v: number, dp: number) => { const r = Number(v.toFixed(dp)); ret
 const SPAN_M = 240;
 
 /** A figure: label, value, an optional small line under it, and the hover. */
-function Fig({ k, v, sub, title, good }: { k: string; v: ReactNode; sub?: ReactNode; title?: string; good?: boolean }) {
+function Fig({ k, v, sub, title, good, late }: { k: string; v: ReactNode; sub?: ReactNode; title?: string; good?: boolean; late?: boolean }) {
   return (
-    <div className="mq-fig" title={title}>
+    <div className={"mq-fig" + (late ? " mt-late" : "")} title={title}>
       <span className="mt-k">{k}</span>
       <span className={"mq-v" + (good ? " mt-good" : "")}>{v}</span>
       {sub !== undefined && <span className="mq-sub">{sub}</span>}
@@ -117,7 +118,8 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
   const lc = label.toLowerCase();
 
   // ---- development
-  const land = landByClass(game, parcels, bbls)[k];
+  const { lots, late, title: lateTitle } = useVacantLots(game, parcels, bbls);
+  const land = lots?.psf[k];
   const sp = spreadOf(e, k, land?.psf ?? null);
   const starts = startsAtFigure(game, k);
 
@@ -219,8 +221,8 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Development cost" v={`$${sp.build.toFixed(0)}`} sub="$/GSF ex. land" title="Hard and soft costs incl. contingency, low-rise." />
         <Fig k="Stabilized value" v={`$${sp.value.toFixed(0)}`} sub="$/GSF"
           title={`NER $${net.toFixed(2)} × ${((1 - avail) * 100).toFixed(1)}% occupancy × rentable/gross ÷ ${cap.toFixed(2)}% cap rate.`} />
-        <Fig k="Development spread" v={sp.spread === null ? "—" : bp(sp.spread)} good={sp.spread !== null && Math.round(sp.spread * 100) > 0}
-          sub={sp.yoc !== null ? `YOC ${sp.yoc.toFixed(2)}%` : undefined} title="Untrended yield on cost (incl. land) less market cap rate. Land prices are on Markets › Land." />
+        <Fig k="Development spread" late={late} v={!lots ? "…" : sp.spread === null ? "—" : bp(sp.spread)} good={sp.spread !== null && Math.round(sp.spread * 100) > 0}
+          sub={sp.yoc !== null ? `YOC ${sp.yoc.toFixed(2)}%` : undefined} title={late ? lateTitle : "Untrended yield on cost (incl. land) less market cap rate. Land prices are on Markets › Land."} />
         {starts !== null && <Fig k="Pipeline YOC" v={`${starts.toFixed(2)}%`} sub="at construction start" title="Underwritten yield on cost (incl. land) of projects under construction, SF-weighted." />}
         <div className="mq-inline-chart">
           <span className="mt-k">Asking rent vs. construction cost</span>

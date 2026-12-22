@@ -209,6 +209,9 @@ export function ifaceAdopt(s: GameState, text: string): boolean {
   return true;
 }
 
+/** A later month than `s` is held: the page has its answers, and the store is about to move to it. */
+export const ifaceAhead = (s: GameState): boolean => !!heldObj && heldObj.seed === s.seed && heldObj.month > s.month;
+
 /** The state the game is on (the store calls this when `game` changes). */
 export function ifaceState(s: GameState | null): void { current = s; }
 

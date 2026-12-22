@@ -133,7 +133,7 @@ function useStoreMonth(): number { return useStore.getState().game?.month ?? 0; 
 
 // ---- act on this ---------------------------------------------------------------
 
-type Act = { key: string; text: string; size: number; go: () => void; title: string };
+type Act = { key: string; text: string; size: number; go: () => void; title: string; late?: string };
 
 /** Listed vacant lots whose ask plus closing sits inside a builder's residual, by the class of that builder's scheme. */
 function pencilsByClass(game: GameState, parcels: ParcelTable): Record<string, number> {
@@ -174,9 +174,12 @@ function rollAhead(game: GameState, parcels: ParcelTable) {
   }, [parcels]);
 }
 
-export function ActOn({ game, parcels, spreads, quotedRate, openMarket, openLeasing, openLand }: {
+export function ActOn({ game, parcels, spreads, lateSpreads, quotedRate, openMarket, openLeasing, openLand }: {
   game: GameState; parcels: ParcelTable;
-  spreads: Partial<Record<BuiltClass, number | null>>;
+  /** undefined: not read yet. */
+  spreads: Partial<Record<BuiltClass, number | null>> | undefined;
+  /** Set while the spreads are last month's: what to say of them. */
+  lateSpreads?: string;
   quotedRate: number | null;
   openMarket: (k: BuiltClass, loan: boolean) => void; openLeasing: () => void; openLand: () => void;
 }) {
@@ -187,10 +190,10 @@ export function ActOn({ game, parcels, spreads, quotedRate, openMarket, openLeas
   const sched = deliverySchedule(e, game.month, 1);
   const acts: Act[] = [];
   for (const k of CLASSES) {
-    const sp = spreads[k];
+    const sp = spreads?.[k];
     if (sp !== null && sp !== undefined && sp > 0) {
       const n = pencils[k] ?? 0;
-      acts.push({ key: `build.${k}`, size: sp, go: openLand,
+      acts.push({ key: `build.${k}`, size: sp, go: openLand, late: lateSpreads,
         text: `${SECTOR_LABEL[k]}: development spread +${Math.round(sp * 100)} bp · ${n === 0 ? "no listed site feasible" : `${n} listed site${n === 1 ? "" : "s"} feasible`}`,
         title: `${SECTOR_LABEL[k]} YOC exceeds the market cap rate. Listed sites priced at or below ${SECTOR_LABEL[k].toLowerCase()} residual land value: ${n}.` });
     }
@@ -224,10 +227,10 @@ export function ActOn({ game, parcels, spreads, quotedRate, openMarket, openLeas
   return (
     <div className="mt-act">
       <div className="mt-k" title="Conditions currently met. Each opens the relevant page.">Act on this</div>
-      {shown.length === 0 ? <div className="mt-empty">None this month.</div> : (
+      {shown.length === 0 ? <div className="mt-empty">{spreads ? "None this month." : "…"}</div> : (
         <ul className="mt-list">
           {shown.map((a) => (
-            <li key={a.key}><button type="button" className="mt-link" onClick={a.go} title={a.title}>{a.text} →</button></li>
+            <li key={a.key} className={a.late ? "mt-late" : undefined}><button type="button" className="mt-link" onClick={a.go} title={a.late ?? a.title}>{a.text} →</button></li>
           ))}
         </ul>
       )}

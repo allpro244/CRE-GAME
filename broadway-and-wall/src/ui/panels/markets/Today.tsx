@@ -41,7 +41,7 @@ import { derive } from "@/ui/derive";
 import type { BuiltClass, EconHistoryPoint, GameState } from "@/shared/engineTypes";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { netEquivalentRent, resolveRec, landRead, rentableFromSpec, flatsRollPsf, useRentableSf } from "@/iface/gen/value";
+import { netEquivalentRent, resolveRec, rentableFromSpec, flatsRollPsf, useRentableSf } from "@/iface/gen/value";
 import { LEASE_BASIS } from "@/shared/value";
 import { classBuildCostPsf } from "@/iface/gen/dev";
 import { availability, marketBalance, deliverySchedule } from "@/iface/gen/space";
@@ -58,6 +58,7 @@ import { realRentYoy } from "@/ui/panels/EconomyPage";
 import { MarketClock } from "./Clock";
 import { SinceLooked, ActOn } from "./SinceAndAct";
 import { openViewOn } from "@/ui/deskView";
+import { useVacantLots } from "./vacantLots";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -76,39 +77,6 @@ const yearOf = (q: number) => START_YEAR + Math.floor(q / 12);
 
 /** A year ago on the record, or undefined before the town is a year old. */
 const yearAgo = (h: EconHistoryPoint[]) => (h.length > 12 ? h[h.length - 13] : undefined);
-
-// ---- land, per class ------------------------------------------------------
-
-export type LandByClass = Record<BuiltClass, { psf: number; n: number; lo: number; hi: number } | null>;
-
-/**
- * WHAT LAND COSTS PER FOOT OF BUILDING, BY CLASS: every vacant lot's own price
- * over the floor area that class's best scheme reaches on it, the median over
- * the lots where the class has a scheme. Read once per game state: about
- * 45 ms the first time in a month on 400 lots, 3 ms after (landRead's memo).
- */
-export function landByClass(game: GameState, parcels: ParcelTable, bbls: readonly string[]): LandByClass {
-  return derive(game, "mt-land-by-class", () => {
-    const acc: Record<string, number[]> = {};
-    for (const b of bbls) {
-      const rec = resolveRec(parcels, game, b);
-      if (!rec || rec.class !== "land" || !(rec.lotArea > 0)) continue;
-      const read = landRead(rec, game.econ);
-      if (!(read.psf > 0)) continue;
-      for (const u of read.scheme?.all ?? []) {
-        const far = u.scheme?.usable ?? 0;
-        if (far > 0) (acc[u.use] ??= []).push(read.psf / far);
-      }
-    }
-    const out = {} as LandByClass;
-    for (const k of CLASSES) {
-      const a = (acc[k] ?? []).sort((x, y) => x - y);
-      const q = (p: number) => a[Math.min(a.length - 1, Math.floor((a.length - 1) * p))];
-      out[k] = a.length ? { psf: a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2, n: a.length, lo: q(0.25), hi: q(0.75) } : null;
-    }
-    return out;
-  }, [parcels, bbls]);
-}
 
 /** The reference shell's rentable share of its gross floor (dev.ts classBuildCostPsfRentable's own ratio). */
 const RENTABLE_SHARE = rentableFromSpec(45_000, 3) / 45_000;
@@ -219,7 +187,9 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
   const e = game.econ;
   const hist = e.history ?? [];
   const ago = yearAgo(hist);
-  const land = landByClass(game, parcels, bbls);
+  const { lots, late, title: lateTitle } = useVacantLots(game, parcels, bbls);
+  const land = lots?.psf;
+  const old = late ? " mt-late" : "";
   const yours = yourClass(game, parcels);
   const lend = lendingNow(game);
   const sales = salesYear(game);
@@ -276,7 +246,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             const rent = e.rentIdx[k], ry = realRentYoy(e, k);
             const cap = e.capRate[k];
             const capAgo = ago?.cap?.[k];
-            const l = land[k];
+            const l = land?.[k];
             const sp = spreadOf(e, k, l?.psf ?? null);
             const costAgo = ago?.costIdx;
             const y = yours[k];
@@ -291,13 +261,13 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
               + (paid > 0.005 ? `, less $${paid.toFixed(2)} landlord-paid opex and taxes (${LEASE_BASIS[k].short}).` : `; opex and taxes paid by tenant (${LEASE_BASIS[k].short}).`)
               + ` Before management fee and reserves.`
               + (ago ? `\nEffective rent ${pctCh(ry)} Y/Y, real.` : "");
-            const landTitle = l
+            const landTitle = late ? lateTitle : l
               ? `Land cost per buildable sf: median of ${l.n} feasible site${l.n === 1 ? "" : "s"} (site value ÷ max ${SECTOR_LABEL[k].toLowerCase()} GFA). Interquartile $${l.lo.toFixed(0)}–$${l.hi.toFixed(0)}.`
                 + (hist.length > 12 && ago ? `\nLand index ${pctCh(e.landIdx / ago.landIdx - 1)} Y/Y.` : "")
               : `No feasible site: residual land value negative on every vacant site.`;
             const buildTitle = `$${sp.build.toFixed(0)}/GSF; $${(sp.build / RENTABLE_SHARE).toFixed(0)}/RSF.`
               + (costAgo ? `\nConstruction cost index ${pctCh((e.costIdx ?? 1) / costAgo - 1)} Y/Y.` : "");
-            const spreadTitle = sp.spread === null ? "No feasible site."
+            const spreadTitle = late ? lateTitle : sp.spread === null ? "No feasible site."
               : `$/GSF: stabilized value $${sp.value.toFixed(0)} (NER $${sp.net.toFixed(2)} × ${((1 - v) * 100).toFixed(1)}% occupancy × ${(RENTABLE_SHARE * 100).toFixed(0)}% efficiency ÷ ${pct2(cap)} cap)`
                 + ` vs. total cost $${(sp.build + sp.land!).toFixed(0)} (land $${sp.land!.toFixed(0)} + hard/soft $${sp.build.toFixed(0)}).`
                 + `\nYOC ${pct2(sp.yoc!)} less cap rate ${pct2(cap)}.`
@@ -333,10 +303,10 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                 <td className="mt-bar-td">
                   <RangeBar series={hist.map((h) => h.cap?.[k] ?? NaN)} now={cap} q={q} fmt={pct2} />
                 </td>
-                <td className="num" title={landTitle}>{l ? `$${l.psf.toFixed(0)}` : "—"}</td>
+                <td className={"num" + old} title={landTitle}>{!land ? "…" : l ? `$${l.psf.toFixed(0)}` : "—"}</td>
                 <td className="num" title={buildTitle}>${sp.build.toFixed(0)}</td>
-                <td className={"num" + (sp.spread !== null && Math.round(sp.spread * 100) > 0 ? " mt-good" : "")} title={spreadTitle}>
-                  {sp.spread === null ? "—" : signed(sp.spread * 100, 0)}
+                <td className={"num" + (sp.spread !== null && Math.round(sp.spread * 100) > 0 ? " mt-good" : "") + old} title={spreadTitle}>
+                  {!land ? "…" : sp.spread === null ? "—" : signed(sp.spread * 100, 0)}
                 </td>
                 <td className="num" title={pipeTitle}>{(pipe * 100).toFixed(1)}%</td>
                 <td className="mt-you" title={youTitle}>
@@ -365,7 +335,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         <MarketClock game={game} openClass={openClass} />
         <SinceLooked game={game} openClass={openClass} openRates={openRates} openCity={openCity} />
         <ActOn game={game} parcels={parcels}
-          spreads={Object.fromEntries(CLASSES.map((k) => [k, spreadOf(e, k, land[k]?.psf ?? null).spread]))}
+          spreads={land && Object.fromEntries(CLASSES.map((k) => [k, spreadOf(e, k, land[k]?.psf ?? null).spread]))} lateSpreads={late ? lateTitle : undefined}
           quotedRate={lend ? e.indexRate + lend.over : null}
           openMarket={openMarketFiltered}
           openLand={() => useStore.getState().setPage("land")}

@@ -10,33 +10,33 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "850abdd059615b4e",
+  "fnv": "049d91c649a7812c",
   "month": 13,
   "cash": 1856821.045688703,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing; #1823: banks sell only their own defaulted loans"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bab2b70fea206329",
+  "fnv": "aaf177212de7518b",
   "month": 61,
   "cash": 1976206.1874691604,
-  "why": "#1775: household records past 8,500 are put back together, so these towns (already past it) draw another path"
+  "why": "#1775: household records past 8,500 are put back together, so these towns (already past it) draw another path; #1823: banks sell only their own defaulted loans"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b990b9299453c603",
+  "fnv": "fad90652bd5e51fd",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1775: household records past 8,500 are put back together, so these towns (already past it) draw another path"
+  "why": "#1775: household records past 8,500 are put back together, so these towns (already past it) draw another path; #1823: banks sell only their own defaulted loans"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "cf301a1f68ba622e",
+  "fnv": "5bbf0aa606feafb1",
   "month": 240,
   "cash": 137765.96632767236,
-  "why": "#1775: household records past 8,500 are put back together, so these towns (already past it) draw another path; #1819: a rival's talks end with the listing they were on"
+  "why": "#1775: household records past 8,500 are put back together, so these towns (already past it) draw another path; #1819: a rival's talks end with the listing they were on; #1823: banks sell only their own defaulted loans"
  }
 }

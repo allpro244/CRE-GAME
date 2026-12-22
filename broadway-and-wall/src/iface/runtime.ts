@@ -68,6 +68,8 @@ export interface Spec {
 /** The typed Rust engine's calls the switch uses (engine-rs/src/lib.rs). */
 export interface IfaceEngine {
   state_hold(json: string): string;
+  /** The held state moved on by the fields that changed (engine-rs state/patch.rs); a build before it has none. */
+  state_patch?(patch: string): string;
   state_held(): string;
   iface_call(name: string, args: string, read: boolean): string;
   /** a call that makes a state (sim.ts newGame): the state made, held after it */
@@ -263,8 +265,12 @@ function hold(s: GameState, c: Count): string | null {
   // a projection) would otherwise send the whole state across at every turn between the two, ~0.2 s a time on the
   // page (7 crossings a month where the store set one new state); on another state TypeScript answers
   if (s !== current) return "not the game's state";
-  const r = engine!.state_hold(nativeStateText(s));
-  if (r) { setHeld(null); return `hold: ${r.slice(0, 60)}`; }
+  const patch = engine!.state_patch && heldObj ? statePatch(heldObj, s) : null;
+  // (a patch the engine will not take leaves it part-way between the two: the whole state then replaces it)
+  if (patch === null || engine!.state_patch!(patch)) {
+    const r = engine!.state_hold(nativeStateText(s));
+    if (r) { setHeld(null); return `hold: ${r.slice(0, 60)}`; }
+  }
   setHeld(s);
   c.crossings++;
   return null;
@@ -463,15 +469,52 @@ export function dropStateText(): void { snapshot = new WeakMap(); }
  * one the page holds just as the engine wrote it (its snapshot), so taking it is the same as sending its text.
  */
 const passed = new WeakMap<GameState, string>();
-export function passedAs(state: GameState, key: string): void { if (snapshot.has(state)) passed.set(state, key); }
-/** `state` onto an engine thread: taken from where the other thread left it, else sent as its text. "" or why not. */
-export async function sendState(state: GameState, call: NativeCall): Promise<string> {
+/** `held`: lane 0 lent the very state it holds for this object, which is `state` however the page came by it. */
+export function passedAs(state: GameState, key: string, held = false): void { if (held || snapshot.has(state)) passed.set(state, key); }
+/**
+ * `state` onto an engine thread: taken from where the other thread left it, else what changed from the state the thread
+ * holds (`was`; null: nothing known), else sent as its text. "" or why not.
+ */
+export async function sendState(state: GameState, call: NativeCall, was: GameState | null = null): Promise<string> {
   const key = passed.get(state);
   if (key) {
     passed.delete(state);
     if (await call("state_take", key) === "") return "";
+    was = null;   // (the thread may have been given another state while it was asked)
   }
+  const patch = was ? statePatch(was, state) : null;
+  if (patch !== null && await call("state_patch", patch) === "") return "";
   return call("state_hold", nativeStateText(state));
+}
+
+/**
+ * ONLY WHAT CHANGED CROSSES (engine-rs state/patch.rs). A state is ~50 MB of text in the largest city, 0.5-0.8 s to
+ * write out on the page's thread, and most of what a player does replaces one or two of its ~90 fields: the store
+ * spreads the old state into a new object, so a field that did not change is the very same value. From a state an
+ * engine holds (`was`) to the next, the patch names every field and carries the new ones.
+ *
+ * Null where the whole state is the better way: the engine's own text of `now` is at hand, or nothing is shared.
+ */
+export function statePatch(was: GameState, now: GameState): string | null {
+  const from = answered.get(now);
+  if (from && from.was.deref() === was) return from.patch;
+  if (snapshot.has(now)) return null;
+  const a = was as unknown as Record<string, unknown>, b = now as unknown as Record<string, unknown>;
+  const keys = Object.keys(b).filter((k) => b[k] !== undefined);
+  const set = keys.filter((k) => b[k] !== a[k]);
+  if (set.length * 2 > keys.length) return null;
+  return `{"keys":${JSON.stringify(keys)},"set":{${set.map((k) => `${JSON.stringify(k)}:${JSON.stringify(b[k], replacer)}`).join(",")}}}`;
+}
+/** The states made from an engine's patch: that patch again, for the page's own engine to follow by. */
+const answered = new WeakMap<GameState, { was: WeakRef<GameState>; patch: string }>();
+/** `was` after an action the engine answered with the fields it changed; every other field is the same value. */
+export function patchedState(was: GameState, patch: string): GameState {
+  const p = parseEngineJson(patch) as { keys: string[]; set: Record<string, unknown> };
+  const old = was as unknown as Record<string, unknown>, next: Record<string, unknown> = {};
+  for (const k of p.keys) next[k] = k in p.set ? p.set[k] : old[k];
+  const s = landed(next as unknown as GameState);
+  answered.set(s, { was: new WeakRef(was), patch });
+  return s;
 }
 
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
@@ -598,19 +641,23 @@ export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTa
   if (typeof args === "string") return { why: args };
   try {
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
-    if (lane.held() !== s) {
+    // what the lane holds is about to be another state: until the answer is in, nothing else may count on it
+    // (and if something else put a state there while this one crossed, it crosses again)
+    let at: number;
+    do {
+      const was = lane.held();
       lane.setHeld(null);
-      const r = await sendState(s, call);
+      at = lane.revision();
+      const r = was === s ? "" : await sendState(s, call, was);
       if (r) return { why: `hold: ${r.slice(0, 60)}` };
-      lane.setHeld(s);
-    }
-    const got = await call("iface_call", name, JSON.stringify(args, replacer), 0, false);
+    } while (lane.revision() !== at);
+    const got = await call("iface_act", name, JSON.stringify(args, replacer));
     if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
     const [head, ret, after] = got.split("\u0001");
     const h = JSON.parse(head) as { err?: string; msg?: string };
     const r = parseEngineJson(ret) as unknown;
-    let next = s;
-    if (after) { next = decodeNativeState(after); lane.setHeld(next); }
+    const next = after ? patchedState(s, after) : s;
+    if (lane.revision() === at) lane.setHeld(next);
     if (spec.ret === "state") return { v: next };
     return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
   } catch (e) {
@@ -730,10 +777,13 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
   let n = 0;
   try {
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
-    if (lane.held() !== s) {
+    const was = lane.held();
+    if (was !== s) {
       lane.setHeld(null);
-      const r = await sendState(s, call);
-      if (r) return 0;
+      const at = lane.revision();
+      if (await sendState(s, call, was)) return 0;
+      // an action took the lane: asked again once it is done (state/nativeReads.ts fill)
+      if (lane.revision() !== at) { setTimeout(() => nr.filler?.(s), 0); return 0; }
       lane.setHeld(s);
     }
     // every wanted read sent at once: the engine thread answers them in order, and the page waits one round trip
@@ -742,7 +792,8 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
     const gots = await Promise.all(asks.map(([, w]) => call("iface_call", w.name, w.argText, 0, true).catch((e) => `error: ${String(e)}`)));
     asks.forEach(([key, w], i) => {
       const got = gots[i];
-      if (nr.s !== s || lane.held() !== s) return;
+      // (sent while the lane held `s`, and the lane answers in order: whatever is put there since, these are on `s`)
+      if (nr.s !== s) return;
       // A fulfilled request leaves the queue. Keep its last value for the
       // next render, but only refresh it if a screen actually asks again.
       nr.want.delete(key);

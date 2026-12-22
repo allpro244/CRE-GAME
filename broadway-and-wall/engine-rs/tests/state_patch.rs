@@ -1,0 +1,153 @@
+//! ONLY WHAT CHANGED CROSSES (src/state/patch.rs), ON SAVED GAMES: a state moved on by its changed fields must be, byte
+//! for byte, the state that crossing whole gives; an action answered with the fields it changed must leave what the
+//! whole answer leaves; and a state lent from one engine thread to another must arrive as it was.
+//!
+//!   cargo test --release --features typed-state --test state_patch
+#![cfg(feature = "typed-state")]
+
+use engine_rs::{month::{self, with_held}, state::patch};
+use std::io::Read;
+
+fn gz(name: &str) -> String {
+    let f = std::fs::File::open(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("regress").join(name)).unwrap();
+    let mut s = String::new();
+    flate2::read::GzDecoder::new(f).read_to_string(&mut s).unwrap();
+    s
+}
+const SAVES: [&str; 5] = ["m000", "m012", "m060", "m120", "m239"];
+fn save(m: &str) -> String { gz(&format!("conserve-550991-{m}.state.json.gz")) }
+fn town() {
+    assert!(!engine_rs::parcels_load(&gz("town0.parcels-6a0d2a4c.json.gz")).starts_with("error"));
+    assert!(!engine_rs::adjacency_load(&gz("town0.adjacency.json.gz")).starts_with("error"));
+}
+fn hold(text: &str) { assert_eq!(engine_rs::state_hold(text), ""); }
+/// The engine keeps one lent state: the tests that lend take turns.
+fn one_lender() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+fn marked() -> String { with_held(|s| patch::marked(s)).unwrap() }
+
+#[cfg_attr(test, test)]
+fn a_patch_is_the_whole_state() {
+    town();
+    let all: Vec<(String, String, String)> = SAVES.iter().map(|m| { let t = save(m); hold(&t); (t, engine_rs::state_held(), marked()) }).collect();
+    let mut moved = std::collections::BTreeSet::new();
+    for (i, (from, _, a)) in all.iter().enumerate() {
+        for (j, (_, want, b)) in all.iter().enumerate() {
+            hold(from);
+            let Some(p) = patch::delta(a, b) else { assert_eq!(i, j); continue };
+            assert_ne!(i, j);
+            assert_eq!(engine_rs::state_patch(&p), "", "{} to {}", SAVES[i], SAVES[j]);
+            assert!(engine_rs::state_held() == *want, "{} to {}: not the state itself", SAVES[i], SAVES[j]);
+            for k in serde_json::from_str::<serde_json::Value>(&p).unwrap()["set"].as_object().unwrap().keys() { moved.insert(k.clone()); }
+        }
+    }
+    println!("{} fields carried by a patch", moved.len());
+    assert!(moved.len() > 100, "the saves differ in only {} fields", moved.len());
+}
+
+#[cfg_attr(test, test)]
+fn a_bad_patch_is_refused() {
+    hold(&save("m012"));
+    for p in ["", "{}", r#"{"keys":[],"set":{}}"#, r#"{"keys":["v"],"set":{"noSuchField":1}}"#, r#"{"keys":["v"],"set":{"cash":"x"}}"#] {
+        assert!(engine_rs::state_patch(p).starts_with("error: "), "{p} was taken");
+    }
+}
+
+#[cfg_attr(test, test)]
+fn an_action_answered_by_its_changes() {
+    town();
+    let mut changed = 0;
+    for m in ["m012", "m060", "m120"] {
+        let text = save(m);
+        let s: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mut asks: Vec<(&str, String)> = Vec::new();
+        for l in s["listings"].as_array().unwrap().iter().take(4) {
+            let (b, ask) = (l["bbl"].as_str().unwrap(), l["ask"].as_f64().unwrap());
+            asks.push(("buyListing", serde_json::json!([b, "cash", 0, ask * 1.5]).to_string()));
+            asks.push(("buyListing", serde_json::json!([b, "harbor", 0.5, ask]).to_string()));
+            asks.push(("buyListing", serde_json::json!([b, "cash", 0, 1]).to_string()));
+        }
+        for b in s["holdings"].as_object().unwrap().keys() {
+            asks.push(("listForSale", serde_json::json!([b, 1e6, "market"]).to_string()));
+            asks.push(("setOps", serde_json::json!([b, "lean"]).to_string()));
+        }
+        for (name, args) in asks {
+            hold(&text);
+            let whole = engine_rs::iface_call(name, &args, false);
+            let after = engine_rs::state_held();
+            hold(&text);
+            let start = engine_rs::state_held();
+            let part = engine_rs::iface_act(name, &args);
+            assert!(engine_rs::state_held() == after, "{m} {name} {args}: another state");
+            if whole.starts_with("error") { assert_eq!(whole, part); continue; }
+            let (w, p): (Vec<&str>, Vec<&str>) = (whole.split('\u{1}').collect(), part.split('\u{1}').collect());
+            assert_eq!(w[..2], p[..2], "{m} {name} {args}");
+            assert_eq!(w[2].is_empty(), p[2].is_empty());
+            if p[2].is_empty() { assert!(after == start); continue; }
+            changed += 1;
+            hold(&text);
+            assert_eq!(engine_rs::state_patch(p[2]), "");
+            assert!(engine_rs::state_held() == after, "{m} {name} {args}: the patch gives another state");
+        }
+    }
+    assert!(changed >= 5, "only {changed} actions changed anything");
+}
+
+#[cfg_attr(test, test)]
+fn a_state_lent_arrives_as_it_was() {
+    let _one = one_lender();
+    hold(&save("m060"));
+    let want = engine_rs::state_held();
+    assert_eq!(month::lend("7"), Ok(()));
+    let got = std::thread::spawn(|| {
+        assert!(month::take_passed("6").is_err());
+        assert_eq!(month::take_passed("7"), Ok(()));
+        assert!(month::take_passed("7").is_err(), "taken twice");
+        engine_rs::state_held()
+    }).join().unwrap();
+    assert!(got == want);
+    assert!(engine_rs::state_held() == want, "the lender keeps its own");
+}
+
+/// The month ahead starts from a state lent by the other lane, and the lane that lent it plays on from its own: both
+/// must play the month that the state's text plays, after an action and after a month.
+#[cfg_attr(test, test)]
+fn a_month_from_a_lent_state() {
+    let _one = one_lender();
+    let play = || { let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(r.contains("\"at\":null"), "{r}"); engine_rs::state_held() };
+    town();
+    for m in ["m060", "m120"] {
+        hold(&save(m));
+        for round in 0..2 {
+            let text = if round == 0 { engine_rs::state_held() } else { play() };
+            assert_eq!(month::lend(&round.to_string()), Ok(()));
+            let lent = std::thread::spawn(move || { town(); assert_eq!(month::take_passed(&round.to_string()), Ok(())); play() });
+            let sent = std::thread::spawn(move || { town(); hold(&text); play() });
+            let (lent, sent) = (lent.join().unwrap(), sent.join().unwrap());
+            assert!(lent == sent, "{m}: the month from a lent state is another month");
+            assert!(play() == sent, "{m}: the lender plays another month");
+        }
+    }
+}
+
+/// The reads on a shared copy (actions/mod.rs on_copy) say what each says on a copy of its own, in any order.
+#[cfg_attr(test, test)]
+fn reads_on_one_copy() {
+    town();
+    let text = save("m060");
+    let s: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let mut asks = vec![("firmOverheadMonthly", "[]".to_string()), ("returnsToDate", "[]".to_string())];
+    for l in s["listings"].as_array().unwrap().iter().take(12) {
+        for product in ["cash", "harbor"] { asks.push(("buyQuote", serde_json::json!([l["bbl"], product, 0.6]).to_string())); }
+    }
+    let own: Vec<String> = asks.iter().map(|(n, a)| { hold(&text); engine_rs::iface_call(n, a, true) }).collect();
+    assert!(own.iter().filter(|a| !a.starts_with("error")).count() > 12, "{}", own[0]);
+    hold(&text);
+    let start = engine_rs::state_held();
+    for _ in 0..2 {
+        for ((n, a), want) in asks.iter().zip(&own).rev() { assert_eq!(&engine_rs::iface_call(n, a, true), want, "{n} {a}"); }
+    }
+    assert!(engine_rs::state_held() == start, "a read moved the state");
+}

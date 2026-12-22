@@ -16,7 +16,7 @@ use super::value::LandPx;
 use super::holderlife as hl;
 use super::tables as T;
 use super::demand::money;
-use super::{bidround, dealview, firmplans, flats, land, lots, owners, pricing, quote, rivaldebt, value, why};
+use super::{bidround, dealview, firmplans, flats, land, lanes, lots, owners, pricing, quote, rivaldebt, value, why};
 
 /// streetLoans.ts LAND_ADVANCE: the most a lender advances on a vacant lot. [S~ land loans 25-35% LTV, lender term sheets]
 const LAND_ADVANCE: f64 = 0.35;
@@ -250,7 +250,7 @@ pub fn retire(s: &mut GameState, x: &StreetLoan, price: f64) {
 pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let seeding = s.streetLoans.is_none();
     s.streetLoans.get_or_insert_with(JsMap::new);
-    let econ = s.econ.clone();
+    let econ = land::econ_for_land(s);
     let m = land::market_of(&econ);
     let lp = LandPx::new(&econ, m.as_ref());
     let mut snap = lots::TownSnap::new(s, p);
@@ -267,18 +267,30 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for pf in s.portfolios.iter().flatten() { if pf.reo == Some(true) && pf.sellerLender.is_some() { for b in &pf.bbls { receiver.insert(b.clone()); } } }
     s.registerBuys.get_or_insert_with(JsMap::new);
     let keys: Vec<String> = p.keys().map(|k| k.to_string()).collect();
-    for bbl in &keys {
-        if s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) { continue; }
-        if receiver.contains(bbl) { continue; }
-        let Some(h) = owners::holder_of(s, p, &mut snap, bbl) else { continue };
-        let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { continue };
-        let grade = flats::grade_of(s, &rec);
-        let stored = s.streetDeedValue.as_ref().unwrap().get(bbl).map(|v| v.0);
-        let v = match stored { Some(v) if s.month.0 % 12.0 != 0.0 => v, _ => value::asset_value(&lp, &rec, &econ, grade, None) };
+    // Each private deed as its holder reads it, on the state as it stands. The loop writes the notes, the holders' cash and
+    // premiums, the desks' losses and each deed's own value and holder; no other deed's holder, value, income or upkeep reads them.
+    let rows: Vec<Option<(ParcelRecord, Deed)>> = {
+        let st: &GameState = s;
+        let (lp, sn) = (LandPx::new(&st.econ, m.as_ref()), std::cell::RefCell::new(snap.clone()));
+        lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), keys.len(), 32, |lp, recs, i| {
+            let bbl = &keys[i];
+            if st.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || receiver.contains(bbl) { return None; }
+            let rec = recs(bbl)?;
+            let h = owners::holder_of_rec(st, p, bbl, &rec)?;
+            let grade = flats::grade_of(st, &rec);
+            let stored = st.streetDeedValue.as_ref().unwrap().get(bbl).map(|v| v.0);
+            let v = match stored { Some(v) if st.month.0 % 12.0 != 0.0 => v, _ => value::asset_value(lp, &rec, &st.econ, grade, None) };
+            let dirt = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
+            let noi = dealview::lot_noi_after_tax_yr(st, lp, &rec, grade, v);
+            let klass = if dirt { "land".into() } else { rec.class.as_str().into() };
+            let up = Some(hb::deed_upkeep(st, &rec, v, dirt, grade));
+            Some((rec, Deed { bbl: bbl.clone(), h, v, noi, dirt, klass, condition: if dirt { None } else { Some(grade) }, up }))
+        })
+    };
+    for (bbl, row) in keys.iter().zip(rows) {
+        let Some((rec, d)) = row else { continue };
+        let (h, v, noi, dirt) = (d.h.clone(), d.v, d.noi, d.dirt);
         s.streetDeedValue.as_mut().unwrap().set(bbl, JsNum(round(v)));
-        let dirt = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
-        let noi = dealview::lot_noi_after_tax_yr(s, &lp, &rec, grade, v);
-        let d = Deed { bbl: bbl.clone(), h: h.clone(), v, noi, dirt, klass: if dirt { "land".into() } else { rec.class.as_str().into() }, condition: if dirt { None } else { Some(grade) }, up: Some(hb::deed_upkeep(s, &rec, v, dirt, grade)) };
         here.insert(bbl.clone());
         match books.iter_mut().find(|b| b.0 == h.id) { Some(b) => b.2.push(d.clone()), None => books.push((h.id.clone(), h.clone(), vec![d.clone()])) };
         let x = s.streetLoans.as_ref().unwrap().get(bbl).cloned();

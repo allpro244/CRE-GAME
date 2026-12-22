@@ -12,7 +12,7 @@ use crate::state::{JsMap, JsNum};
 /// devTeam.ts PROJECTS_PER_PM.
 const PROJECTS_PER_PM: f64 = 3.0;
 
-fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<std::rc::Rc<ParcelRecord>> {
+fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<std::sync::Arc<ParcelRecord>> {
     crate::month::lots::resolve_rec_shared(p, s, &crate::month::lots::TownSnap::new(s, p), bbl)
 }
 fn stock(e: &Econ, k: &str) -> f64 { e.stock.get(k).map_or(0.0, |v| v.0) }

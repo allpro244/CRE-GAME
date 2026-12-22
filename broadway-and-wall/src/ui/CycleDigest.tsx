@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { cycleDigest } from "@/iface/gen/cycleDigest";
+import { useNativeReads } from "@/state/nativeReads";
 
 const LS_KEY = "bw-digest-collapsed";
 
@@ -18,6 +19,7 @@ const pts = (bp: number) => (Math.abs(bp) / 100).toFixed(2);
  * Veterans can leave it collapsed; it remembers across sessions.
  */
 export default function CycleDigest() {
+  useNativeReads();
   const game = useStore((s) => s.game);
   const prevEcon = useStore((s) => s.prevForDigest);
   // FOLDED UNTIL ASKED. The phase and the rate are on the top bar now, so the

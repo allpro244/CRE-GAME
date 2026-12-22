@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import { attentionItems } from "@/iface/gen/sim";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * AT RISK. A lender filing on a building, a missed payment, a balloon with no
@@ -14,6 +15,7 @@ import { attentionItems } from "@/iface/gen/sim";
  * every mode (stopRule).
  */
 export default function AtRiskBanner() {
+  useNativeReads();
   const game = useStore((s) => s.game);
   const parcels = useStore((s) => s.parcels);
   const openAttention = useStore((s) => s.openAttention);

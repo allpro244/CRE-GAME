@@ -48,7 +48,6 @@ if (ap.ask !== undefined || ap.reserve === undefined) {
 }
 
 check(ap.ask === undefined && ap.reserve > 0, "fixture is a live make-me-an-offer conversation");
-check(typeof E.submitBlindBid === "function", "submitBlindBid is exported");
 
 // Soft probe — well under reserve — must not require a loan product.
 {

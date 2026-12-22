@@ -2,6 +2,11 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { sponsorStanding } from "@/iface/gen/sponsor";
 import { useNativeReads } from "@/state/nativeReads";
+import { usd } from "@/ui/format";
+
+const WHAT = {
+  deficiency: "You covered a lender's loss", seized: "Lenders took it", forced: "Handed back to the lender", dpo: "Loan settled for less than you owed",
+} as const;
 
 // What the lending market remembers about you. Only shown once there is
 // something to remember — a clean sponsor does not need to be told they are
@@ -14,23 +19,22 @@ export function SponsorRecord() {
   if (!events.length) return null;
   return (
     <div className="deal">
-      <div className="deal-head">Your record with the desks · {st.label}</div>
+      <div className="deal-head">Your record with lenders</div>
       <div className="roll">
         {events.slice().reverse().map((e, i) => (
           <div key={i} className="roll-row">
             <span className="roll-name">
-              {e.kind === "deficiency" ? "Deficiency paid" : e.kind === "seized" ? "Seized by creditors" : "Sold under pressure"} · {e.address}
+              {WHAT[e.kind]} · {e.address}
             </span>
             <span className="roll-meta mono">
-              {monthLabel(e.m)}{e.amount > 0 ? ` · $${(e.amount / 1e6).toFixed(2)}M hole` : ""} · ages off {monthLabel(e.m + 120)}
+              {monthLabel(e.m)}{e.amount > 0 ? ` · ${usd(e.amount)} ${e.kind === "deficiency" ? "paid" : "lost by the lender"}` : ""} · forgotten by {monthLabel(e.m + 120)}
             </span>
           </div>
         ))}
       </div>
       <div className="deal-note">
-        {st.institutional
-          ? `Priced in: about +${st.spreadAdd.toFixed(2)}% on the coupon and ${(st.advanceCut * 100).toFixed(0)}% off the advance rate, on every loan you write until it ages off.`
-          : `Agency and insurance money is closed to you. Bridge and mezzanine desks will still quote — at about +${st.spreadAdd.toFixed(2)}% and ${(st.advanceCut * 100).toFixed(0)}% less proceeds.`}
+        {st.institutional ? "" : "Banks and insurers will not lend to you. Lenders of short, costly loans still will. "}
+        New loans cost about {st.spreadAdd.toFixed(2)} points more and are {(st.advanceCut * 100).toFixed(0)}% smaller. This fades to nothing by {monthLabel(Math.max(...events.map((e) => e.m)) + 120)}.
       </div>
     </div>
   );

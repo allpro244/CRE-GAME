@@ -46,6 +46,10 @@ export function derive<T>(game: object, key: string, fn: () => T, deps: readonly
   return value;
 }
 
+/** The newest reading of each page that reads the city's lots in turns (ui/readInTurns.ts), shown dated until the next
+ *  is in. Only its figures: what it was read from may be a whole state. Opening a save clears it (state/store.ts): two
+ *  saves of one run have the same seed, and a month of one is not the other's. */
+export const lastReadings = new Map<string, { seed: number; month: number; got: unknown }>();
 
 // ---------- the derivations more than one screen reads ---------------------
 // One per game state for the whole UI: the top bar, Books, the Street and the

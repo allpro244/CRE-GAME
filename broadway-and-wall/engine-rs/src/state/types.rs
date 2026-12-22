@@ -43,7 +43,7 @@ impl BuiltClassOrLand {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bankId: Option<String>,
@@ -274,20 +274,20 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub locOverMs: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateCashMgmt {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sweep: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub keep: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateDebtPolicy {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rollMaxJumpBp: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateReceivershipItem {
     pub from: String,
@@ -297,7 +297,7 @@ pub struct GameStateReceivershipItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lost: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PortfolioListing {
     pub id: String,
@@ -318,7 +318,7 @@ pub struct PortfolioListing {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub talks: Option<PortfolioListingTalks>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PortfolioListingReoBooksEntry {
     pub reoBook: JsNum,
@@ -327,7 +327,7 @@ pub struct PortfolioListingReoBooksEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub reoSurplus: Option<ReoSurplus>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ReoSurplus {
     pub claim: JsNum,
@@ -335,14 +335,14 @@ pub struct ReoSurplus {
     pub owner: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ReoSurplusJuniorsItem {
     pub to: String,
     pub amt: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PortfolioListingTalks {
     pub yourPrice: JsNum,
@@ -398,7 +398,7 @@ impl GameStateCityStreets {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HouseholdRegister {
     pub v: JsNum,
@@ -450,7 +450,7 @@ pub struct HouseholdRegister {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub packed: Option<JsMap<String>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HouseholdRegisterMk {
     pub homes: JsNum,
@@ -480,7 +480,7 @@ pub struct HouseholdRegisterMk {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub aB0: Option<Vec<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FlatRoll {
     pub occ: JsNum,
@@ -499,7 +499,7 @@ pub struct FlatRoll {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fm: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FlatRollLItem {
     pub sf: JsNum,
@@ -507,7 +507,7 @@ pub struct FlatRollLItem {
     pub endM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FlatRollCqItem {
     pub i: JsNum,
@@ -515,14 +515,14 @@ pub struct FlatRollCqItem {
     pub q: Vec<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HouseholdRegisterMkPipeItem {
     pub m: JsNum,
     pub n: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HouseholdRegisterMkQueueItem {
     pub m: JsNum,
@@ -530,7 +530,7 @@ pub struct HouseholdRegisterMkQueueItem {
     pub bid: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HouseholdFlows {
     pub movedOut: JsNum,
@@ -562,7 +562,7 @@ pub struct HouseholdFlows {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub spendCat: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HomeBuyer {
     pub m: JsNum,
@@ -570,7 +570,7 @@ pub struct HomeBuyer {
     pub w: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HouseholdRegisterYr {
     pub cat: JsMap<JsNum>,
@@ -582,7 +582,7 @@ pub struct HouseholdRegisterYr {
     pub noted: JsMap<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HouseholdArrays {
     pub rent: TypedArray,
@@ -631,7 +631,7 @@ pub struct HouseholdArrays {
     pub free: TypedArray,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconomyState {
     pub v: JsNum,
@@ -683,7 +683,7 @@ pub struct EconomyState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub aggH0: Option<Vec<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FirmColumns {
     pub rent: TypedArray,
@@ -722,7 +722,7 @@ pub struct FirmColumns {
     pub openM: TypedArray,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Ledger {
     pub bal: JsMap<JsNum>,
@@ -734,7 +734,7 @@ pub struct Ledger {
     pub n: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LedgerSlot {
     pub cash: TypedArray,
@@ -743,7 +743,7 @@ pub struct LedgerSlot {
     pub cls: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconomyMonth {
     pub m: JsNum,
@@ -772,14 +772,14 @@ pub struct EconomyMonth {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub oilReal: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconomyMonthHealth {
     pub employers: JsNum,
     pub federal: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ConstructionDemand {
     pub pipeline: JsNum,
@@ -789,7 +789,7 @@ pub struct ConstructionDemand {
     pub publicWorks: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconomyStateCur {
     pub m: JsNum,
@@ -798,7 +798,7 @@ pub struct EconomyStateCur {
     pub eng: Vec<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconomyStateEma {
     pub emp: Vec<JsNum>,
@@ -810,7 +810,7 @@ pub struct EconomyStateEma {
     pub C: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconomyStateIhItem {
     pub m: JsNum,
@@ -820,7 +820,7 @@ pub struct EconomyStateIhItem {
     pub mg: Vec<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Links {
     pub s: TypedArray,
@@ -831,7 +831,7 @@ pub struct Links {
     pub f: TypedArray,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconomyStateLkLossEntry {
     pub id: JsNum,
@@ -839,7 +839,7 @@ pub struct EconomyStateLkLossEntry {
     pub share: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Posted {
     pub m: JsNum,
@@ -855,7 +855,7 @@ pub struct Posted {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wage12: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Econ {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub assessRoll: Option<JsMap<JsNum>>,
@@ -1201,7 +1201,7 @@ impl EconRumoredPhase {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconLandCompsEntry {
     pub r: JsNum,
@@ -1209,7 +1209,7 @@ pub struct EconLandCompsEntry {
     pub n: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconLandForced {
     pub adj: JsNum,
@@ -1218,7 +1218,7 @@ pub struct EconLandForced {
     pub nM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DeskPx {
     pub fund: JsNum,
@@ -1231,7 +1231,7 @@ pub struct DeskPx {
     pub opex: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconRentPathEntry {
     pub escalation: JsNum,
@@ -1239,7 +1239,7 @@ pub struct EconRentPathEntry {
     pub nomCh: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconNat {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub tfpG: Option<JsNum>,
@@ -1300,7 +1300,7 @@ pub struct EconNat {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub policyHold: Option<EconNatPolicyHold>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconNatDem {
     pub C: JsNum,
@@ -1325,7 +1325,7 @@ pub struct EconNatDem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub unmet: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconNatChair {
     pub untilM: JsNum,
@@ -1334,14 +1334,14 @@ pub struct EconNatChair {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sinceM: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconNatPolicyHold {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lo: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub hi: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FirmBook {
     pub sales: JsNum,
@@ -1355,14 +1355,14 @@ pub struct FirmBook {
     pub margin: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct StreetCohort {
     pub t: Tenant,
     pub w: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Tenant {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub zSeen: Option<JsNum>,
@@ -1505,7 +1505,7 @@ impl TenantRecovery {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct TenantFin {
     pub rev0: JsNum,
@@ -1532,7 +1532,7 @@ pub struct TenantFin {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ebRef: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct StreetRoll {
     pub t: Vec<Tenant>,
@@ -1543,7 +1543,7 @@ pub struct StreetRoll {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub broker: Option<bool>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct StreetRollReadyItem {
     pub r#use: BuiltClass,
@@ -1579,7 +1579,7 @@ impl BuiltClass {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LandlordAsk {
     pub a: JsNum,
@@ -1588,7 +1588,7 @@ pub struct LandlordAsk {
     pub m: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PreLet {
     pub sf: JsNum,
@@ -1599,7 +1599,7 @@ pub struct PreLet {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fee: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LOI {
     pub id: JsNum,
@@ -1703,7 +1703,7 @@ impl LOIStage {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LOIPending {
     pub rentPsf: JsNum,
@@ -1713,7 +1713,7 @@ pub struct LOIPending {
     pub termM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LOITourRead {
     pub post: JsNum,
@@ -1724,7 +1724,7 @@ pub struct LOITourRead {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub why: Option<LOITourReadWhy>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LOITourReadWhy {
     pub mkt: JsNum,
@@ -1738,7 +1738,7 @@ pub struct LOITourReadWhy {
     pub taste: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconStreetFailedItem {
     pub m: JsNum,
@@ -1776,7 +1776,7 @@ impl EconStreetFailedItemWhy {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconHeldBooksEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ask: Option<JsMap<LandlordAsk>>,
@@ -1785,7 +1785,7 @@ pub struct EconHeldBooksEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ready: Option<Vec<EconHeldBooksEntryReadyItem>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconHeldBooksEntryReadyItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r#use: Option<TenantUse>,
@@ -1793,7 +1793,7 @@ pub struct EconHeldBooksEntryReadyItem {
     pub readyM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Seeker {
     pub fid: JsNum,
@@ -1863,13 +1863,13 @@ impl SeekerWhy {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SeekerWas {
     pub rent: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconPlayerToursItem {
     pub fid: JsNum,
@@ -1882,7 +1882,7 @@ pub struct EconPlayerToursItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub alt: Option<EconPlayerToursItemAlt>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconPlayerToursItemOpt {
     pub joint: JsNum,
@@ -1892,7 +1892,7 @@ pub struct EconPlayerToursItemOpt {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub why: Option<EconPlayerToursItemOptWhy>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconPlayerToursItemOptWhy {
     pub mkt: JsNum,
@@ -1906,7 +1906,7 @@ pub struct EconPlayerToursItemOptWhy {
     pub taste: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconPlayerToursItemAlt {
     pub joint: JsNum,
@@ -1915,7 +1915,7 @@ pub struct EconPlayerToursItemAlt {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bbl: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconDealsEntryItem {
     pub m: JsNum,
@@ -1926,7 +1926,7 @@ pub struct EconDealsEntryItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub n: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Comp {
     pub m: JsNum,
@@ -1939,7 +1939,7 @@ pub struct Comp {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lb: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconRentFiltEntry {
     pub P: JsNum,
@@ -1947,7 +1947,7 @@ pub struct EconRentFiltEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lP: Option<Vec<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SubjectRead {
     pub y: JsNum,
@@ -1957,7 +1957,7 @@ pub struct SubjectRead {
     pub a: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconLocBandsEntry {
     pub rent: Vec<JsNum>,
@@ -1965,7 +1965,7 @@ pub struct EconLocBandsEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub read: Option<Vec<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CapRead {
     pub n: JsNum,
@@ -1985,7 +1985,7 @@ pub struct CapRead {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub why: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconLandReadOut {
     pub n: JsNum,
@@ -1995,7 +1995,7 @@ pub struct EconLandReadOut {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub raw: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ApprIndex {
     pub nYr: JsNum,
@@ -2012,7 +2012,7 @@ pub struct ApprIndex {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r#ref: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ApprIndexCur {
     pub yr: JsNum,
@@ -2024,7 +2024,7 @@ pub struct ApprIndexCur {
     pub syy: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ApprIndexYrsItem {
     pub yr: JsNum,
@@ -2033,7 +2033,7 @@ pub struct ApprIndexYrsItem {
     pub sy: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconLocSeenEntry {
     pub r: Vec<Vec<Nullable<JsNum>>>,
@@ -2044,7 +2044,7 @@ pub struct EconLocSeenEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nb: Option<Vec<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconClassSeenEntry {
     pub r: Vec<JsNum>,
@@ -2053,14 +2053,14 @@ pub struct EconClassSeenEntry {
     pub n: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconLocRiskEntry {
     pub prem: Vec<JsNum>,
     pub g: Vec<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconFlatBands {
     pub stock: Vec<JsNum>,
@@ -2070,7 +2070,7 @@ pub struct EconFlatBands {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wL: Option<Vec<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconDemandNoteEntry {
     pub m: JsNum,
@@ -2078,7 +2078,7 @@ pub struct EconDemandNoteEntry {
     pub ind: Vec<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EcoDrive {
     pub m: JsNum,
@@ -2112,7 +2112,7 @@ pub struct EcoDrive {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub linkDz: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EcoDriveAges {
     pub kids: JsNum,
@@ -2120,7 +2120,7 @@ pub struct EcoDriveAges {
     pub old: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EcoDriveBuyersItem {
     pub m: JsNum,
@@ -2128,7 +2128,7 @@ pub struct EcoDriveBuyersItem {
     pub w: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EcoDriveTradeEntry {
     pub sales: JsNum,
@@ -2136,7 +2136,7 @@ pub struct EcoDriveTradeEntry {
     pub margin: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EcoDriveIsland {
     pub persons: JsNum,
@@ -2145,7 +2145,7 @@ pub struct EcoDriveIsland {
     pub jobs: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconEco0 {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub floorSf: Option<JsMap<JsNum>>,
@@ -2156,14 +2156,14 @@ pub struct EconEco0 {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mig: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconOnlineCat {
     pub goods: JsNum,
     pub groceries: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconRevAnchor {
     pub cpi: JsNum,
@@ -2172,7 +2172,7 @@ pub struct EconRevAnchor {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub prod: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconStreetSpaceEntry {
     pub r#let: JsNum,
@@ -2184,14 +2184,14 @@ pub struct EconStreetSpaceEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub turned: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconStreetSpaceEntryByBand {
     pub stock: Vec<JsNum>,
     pub occ: Vec<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconFlatSpace {
     pub r#let: JsNum,
@@ -2199,7 +2199,7 @@ pub struct EconFlatSpace {
     pub seek: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconOffMapEntry {
     pub occ: JsNum,
@@ -2208,7 +2208,7 @@ pub struct EconOffMapEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub pend: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconFirmRef {
     pub wageRel: JsNum,
@@ -2216,7 +2216,7 @@ pub struct EconFirmRef {
     pub rent: JsMap<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconBoomBust {
     pub sec: Sector,
@@ -2251,7 +2251,7 @@ impl EconBoomBustPhase {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconBlackSwansItem {
     pub m: JsNum,
@@ -2320,14 +2320,14 @@ impl EconBlackSwansItemKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconPanic {
     pub leftM: JsNum,
     pub force: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGov {
     pub cash: JsNum,
@@ -2363,7 +2363,7 @@ pub struct CityGov {
     pub hist: Vec<CityGovHistItem>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityBond {
     pub face: JsNum,
@@ -2397,7 +2397,7 @@ impl CityBondKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovPension {
     pub liab: JsNum,
@@ -2405,7 +2405,7 @@ pub struct CityGovPension {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub assumed: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityPolicy {
     pub propRate: JsNum,
@@ -2417,28 +2417,28 @@ pub struct CityPolicy {
     pub service: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityPolicyAbate {
     pub pct: JsNum,
     pub years: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityPolicyRentCap {
     pub share: JsNum,
     pub sinceYr: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovPolicy0 {
     pub propRate: JsNum,
     pub wageRate: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovReval {
     pub m: JsNum,
@@ -2446,7 +2446,7 @@ pub struct CityGovReval {
     pub perHh: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovAbatedItem {
     pub endM: JsNum,
@@ -2454,7 +2454,7 @@ pub struct CityGovAbatedItem {
     pub sf: Vec<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BudgetLines {
     pub rev: BudgetLinesRev,
@@ -2464,7 +2464,7 @@ pub struct BudgetLines {
     pub borrowed: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BudgetLinesRev {
     pub property: JsNum,
@@ -2476,7 +2476,7 @@ pub struct BudgetLinesRev {
     pub interest: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BudgetLinesSpend {
     pub services: JsNum,
@@ -2486,7 +2486,7 @@ pub struct BudgetLinesSpend {
     pub capital: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovLastFy {
     pub rev: BudgetLinesRev,
@@ -2497,7 +2497,7 @@ pub struct CityGovLastFy {
     pub yr: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovWorksItem {
     pub id: String,
@@ -2506,7 +2506,7 @@ pub struct CityGovWorksItem {
     pub perM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovMayor {
     pub name: String,
@@ -2543,14 +2543,14 @@ impl Platform {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovControl {
     pub sinceM: JsNum,
     pub balancedYrs: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovCrisesItem {
     pub m: JsNum,
@@ -2561,7 +2561,7 @@ pub struct CityGovCrisesItem {
     pub surcharge: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovLogItem {
     pub m: JsNum,
@@ -2597,7 +2597,7 @@ impl CityGovLogItemKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityGovHistItem {
     pub yr: JsNum,
@@ -2614,7 +2614,7 @@ pub struct CityGovHistItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub roll: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconCampus {
     pub pole: JsNum,
@@ -2625,7 +2625,7 @@ pub struct EconCampus {
     pub name: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Anchor {
     pub id: JsNum,
@@ -2671,7 +2671,7 @@ impl AnchorState {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NatSwan {
     pub kind: NatSwanKind,
@@ -2719,7 +2719,7 @@ impl NatSwanKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NatSwanHooks {
     pub c: JsNum,
@@ -2734,7 +2734,7 @@ pub struct NatSwanHooks {
     pub infl: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconOpexIdx {
     pub labour: JsNum,
@@ -2743,14 +2743,14 @@ pub struct EconOpexIdx {
     pub insCap: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconOpexPrev {
     pub wage: JsNum,
     pub energy: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconCapWave {
     pub phase: EconCapWavePhase,
@@ -2792,28 +2792,28 @@ impl EconCapWavePhase {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconEmbargo {
     pub leftM: JsNum,
     pub monthly: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconArrivals {
     pub leftM: JsNum,
     pub monthly: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconBsArrivals {
     pub monthly: JsNum,
     pub island: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconMerchantTotals {
     pub delivered: JsNum,
@@ -2823,7 +2823,7 @@ pub struct EconMerchantTotals {
     pub equityLost: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconMerchantLogItem {
     pub m: JsNum,
@@ -2831,7 +2831,7 @@ pub struct EconMerchantLogItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub atStart: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconAges {
     pub kids: JsNum,
@@ -2839,7 +2839,7 @@ pub struct EconAges {
     pub old: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconCostInputsPrev {
     pub cpi: JsNum,
@@ -2847,7 +2847,7 @@ pub struct EconCostInputsPrev {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mat: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ContractorBook {
     pub firms: Vec<Contractor>,
@@ -2860,7 +2860,7 @@ pub struct ContractorBook {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub signed: Option<Vec<ContractorBookSignedItem>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Contractor {
     pub id: JsNum,
@@ -2872,14 +2872,14 @@ pub struct Contractor {
     pub won: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ContractorBookLast {
     pub m: JsNum,
     pub bids: Vec<ContractorBookLastBidsItem>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ContractorBookLastBidsItem {
     pub who: String,
@@ -2888,7 +2888,7 @@ pub struct ContractorBookLastBidsItem {
     pub sf: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ContractorBookSignedItem {
     pub who: String,
@@ -2898,14 +2898,14 @@ pub struct ContractorBookSignedItem {
     pub w: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconTenderExp {
     pub loads: Vec<JsNum>,
     pub markup: Vec<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconLandQueueEntry {
     pub psf: Vec<JsNum>,
@@ -2915,7 +2915,7 @@ pub struct EconLandQueueEntry {
     pub r: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconLandQueuePrevEntry {
     pub psf: Vec<JsNum>,
@@ -2950,7 +2950,7 @@ impl EconIndustryPhaseEntry {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconSecularEntry {
     pub idx: JsNum,
@@ -2958,7 +2958,7 @@ pub struct EconSecularEntry {
     pub leftM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconCohortsEntryItem {
     pub m: JsNum,
@@ -2966,7 +2966,7 @@ pub struct EconCohortsEntryItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bbl: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SupplyProject {
     pub id: String,
@@ -3042,14 +3042,14 @@ impl SupplyProjectStatus {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconEntitlingEntryItem {
     pub m: JsNum,
     pub sf: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconPlanOutcomesItem {
     pub m: JsNum,
@@ -3057,7 +3057,7 @@ pub struct EconPlanOutcomesItem {
     pub started: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconPlayerNow {
     pub occ: JsMap<JsNum>,
@@ -3065,14 +3065,14 @@ pub struct EconPlayerNow {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub band: Option<JsMap<EconPlayerNowBandEntry>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconPlayerNowBandEntry {
     pub sf: Vec<JsNum>,
     pub occ: Vec<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconBandsEntry {
     pub stock: Vec<JsNum>,
@@ -3083,7 +3083,7 @@ pub struct EconBandsEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub read: Option<Vec<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconBandStampEntry {
     pub share: Vec<JsNum>,
@@ -3091,14 +3091,14 @@ pub struct EconBandStampEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mean: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconTierCtx {
     pub month: JsNum,
     pub vintage: JsMap<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct EconHistoryPoint {
     pub q: JsNum,
@@ -3134,7 +3134,7 @@ pub struct EconHistoryPoint {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub occupied: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Holding {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub apprV: Option<JsNum>,
@@ -3212,7 +3212,7 @@ pub struct Holding {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub hist: Option<Vec<Vec<JsNum>>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingTaxAppeal {
     pub filedM: JsNum,
@@ -3223,7 +3223,7 @@ pub struct HoldingTaxAppeal {
     pub odds: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Loan {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub dflt: Option<bool>,
@@ -3310,7 +3310,7 @@ impl LoanPrepay {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LoanCap {
     pub strike: JsNum,
@@ -3345,7 +3345,7 @@ impl Condition {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SpaceBlock {
     pub id: JsNum,
@@ -3382,7 +3382,7 @@ impl SpaceBlockKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingWentDark {
     pub q: JsNum,
@@ -3391,7 +3391,7 @@ pub struct HoldingWentDark {
     pub share: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingMakeReadyItem {
     pub sf: JsNum,
@@ -3400,14 +3400,14 @@ pub struct HoldingMakeReadyItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockId: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingMktSinceEntry {
     pub m: JsNum,
     pub sf: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingJv {
     pub partner: String,
@@ -3416,7 +3416,7 @@ pub struct HoldingJv {
     pub price: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingGroundRentOut {
     pub holder: String,
@@ -3430,7 +3430,7 @@ pub struct HoldingGroundRentOut {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lastResetM: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingGroundOffer {
     pub years: JsNum,
@@ -3464,7 +3464,7 @@ impl HoldingGroundOfferReview {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingBtsOffer {
     pub r#use: BuiltClass,
@@ -3476,7 +3476,7 @@ pub struct HoldingBtsOffer {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lookAcc: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingBtsOfferLastWalk {
     pub m: JsNum,
@@ -3485,7 +3485,7 @@ pub struct HoldingBtsOfferLastWalk {
     pub ceilingPsf: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingSpecSuites {
     pub sf: JsNum,
@@ -3494,7 +3494,7 @@ pub struct HoldingSpecSuites {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockId: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingFlats {
     pub occ: JsNum,
@@ -3562,14 +3562,14 @@ impl HoldingFlatsRenew {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingTaxAbate {
     pub pct: JsNum,
     pub untilM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingAutoCaps {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub free: Option<JsNum>,
@@ -3578,7 +3578,7 @@ pub struct HoldingAutoCaps {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub maxSf: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingSale {
     pub ask: JsNum,
@@ -3617,7 +3617,7 @@ impl HoldingSaleMode {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Bid {
     pub name: String,
@@ -3634,7 +3634,7 @@ pub struct Bid {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub counterM: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingSaleOffer {
     pub price: JsNum,
@@ -3656,21 +3656,21 @@ pub struct HoldingSaleOffer {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub asm: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingSaleOfferCover {
     pub from: String,
     pub price: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SaleInstructions {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub acceptAtOrAbove: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub declineBelow: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DevDraft {
     pub tab: DevDraftTab,
@@ -3716,7 +3716,7 @@ impl DevDraftTab {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuildingDesign {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub facade: Option<String>,
@@ -3955,7 +3955,7 @@ impl BuildingDesignDepthAddItem {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuildingDesignSecond {
     pub facade: String,
@@ -4065,7 +4065,7 @@ impl BuildingDesignTop {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuildingDesignStackItem {
     pub floors: JsNum,
@@ -4125,7 +4125,7 @@ impl Contract {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuildGrades {
     pub bones: JsNum,
@@ -4135,7 +4135,7 @@ pub struct BuildGrades {
     pub lobby: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DevDraftSplit {
     pub retail: JsNum,
@@ -4215,7 +4215,7 @@ impl DevDraftTakeout {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct YourStudy {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rent: Option<JsMap<JsNum>>,
@@ -4224,7 +4224,7 @@ pub struct YourStudy {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cap: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HoldingProgram {
     pub id: String,
@@ -4232,7 +4232,7 @@ pub struct HoldingProgram {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub grade: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuildingParts {
     pub roof: JsNum,
@@ -4241,7 +4241,7 @@ pub struct BuildingParts {
     pub lobby: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Listing {
     pub bbl: String,
@@ -4338,7 +4338,7 @@ impl ListingReason {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ListingHalfBuilt {
     pub r#use: String,
@@ -4349,7 +4349,7 @@ pub struct ListingHalfBuilt {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub gcBid: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ListingFinal {
     pub m: JsNum,
@@ -4409,7 +4409,7 @@ impl ListingClock {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateLeasingPayablesItem {
     pub bbl: String,
@@ -4418,7 +4418,7 @@ pub struct GameStateLeasingPayablesItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub accrued: Option<bool>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct TenantAsk {
     pub id: JsNum,
@@ -4457,7 +4457,7 @@ impl TenantAskKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LeaseReply {
     pub m: JsNum,
@@ -4502,7 +4502,7 @@ impl LeaseReplyOutcome {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PlayerFund {
     pub raisedM: JsNum,
@@ -4542,7 +4542,7 @@ pub struct PlayerFund {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub feesPaid: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct TrustNote {
     pub balance: JsNum,
@@ -4550,7 +4550,7 @@ pub struct TrustNote {
     pub fromM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Syndication {
     pub bbl: String,
@@ -4586,7 +4586,7 @@ pub struct Syndication {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sources: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SynRecord {
     pub bbl: String,
@@ -4605,13 +4605,13 @@ pub struct SynRecord {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sources: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateFfNetwork {
     pub cap: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateInvestorPool {
     pub yr: JsNum,
@@ -4624,7 +4624,7 @@ pub struct GameStateInvestorPool {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub stock: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateFundHistoryItem {
     pub raisedM: JsNum,
@@ -4636,7 +4636,7 @@ pub struct GameStateFundHistoryItem {
     pub gpCommit: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateRecapsItem {
     pub bbl: String,
@@ -4644,7 +4644,7 @@ pub struct GameStateRecapsItem {
     pub value: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Raise {
     pub bbl: String,
@@ -4659,7 +4659,7 @@ pub struct Raise {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub filed: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RaiseJob {
     pub r#use: String,
@@ -4672,7 +4672,7 @@ pub struct RaiseJob {
     pub spec: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateReputation {
     pub band: Band,
@@ -4762,7 +4762,7 @@ impl GameStateReputationPending {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateReputationHeldItem {
     pub bbl: String,
@@ -4771,7 +4771,7 @@ pub struct GameStateReputationHeldItem {
     pub years: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateFundConflictsItem {
     pub m: JsNum,
@@ -4782,7 +4782,7 @@ pub struct GameStateFundConflictsItem {
     pub equity: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateTakePrivate {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cool: Option<JsMap<JsNum>>,
@@ -4791,7 +4791,7 @@ pub struct GameStateTakePrivate {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub done: Option<Vec<TakePrivateRecord>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateTakePrivateOffer {
     pub firmId: String,
@@ -4802,7 +4802,7 @@ pub struct GameStateTakePrivateOffer {
     pub why: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct TakePrivateRecord {
     pub m: JsNum,
@@ -4881,7 +4881,7 @@ impl TakePrivateRecordCapital {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FounderBid {
     pub readyM: JsNum,
@@ -4922,7 +4922,7 @@ impl FounderBidRole {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FounderBidPerson {
     pub name: String,
@@ -4951,7 +4951,7 @@ impl FounderBidWhy {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FounderBidCarry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub outlook: Option<FounderBidCarryOutlook>,
@@ -4960,28 +4960,28 @@ pub struct FounderBidCarry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub creditRec: Option<CreditRecord>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FounderBidCarryOutlook {
     pub optimism: JsNum,
     pub extrapolation: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ForecastRecord {
     pub p: Vec<JsNum>,
     pub e: JsMap<(JsNum, JsNum, JsNum)>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CreditRecord {
     pub loans: JsNum,
     pub defaults: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Holder {
     pub id: String,
@@ -5051,14 +5051,14 @@ impl HolderTier {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateDeedHolderEntry {
     pub id: String,
     pub m: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Approach {
     pub q: JsNum,
@@ -5105,7 +5105,7 @@ impl ApproachMode {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateOpsPolicy {
     pub service: JsNum,
@@ -5113,7 +5113,7 @@ pub struct GameStateOpsPolicy {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub stance: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateHolderAllocEntry {
     pub eq: JsNum,
@@ -5121,7 +5121,7 @@ pub struct GameStateHolderAllocEntry {
     pub book: JsMap<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Development {
     pub bbl: String,
@@ -5180,7 +5180,7 @@ pub struct Development {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub said: Option<JobSaid>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BtsCommitment {
     pub name: String,
@@ -5224,7 +5224,7 @@ impl BtsCommitmentRecovery {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DevelopmentTaxAbate {
     pub pct: JsNum,
@@ -5253,7 +5253,7 @@ impl DevelopmentMode {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DevSetback {
     pub m: JsNum,
@@ -5297,7 +5297,7 @@ impl DevSetbackKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct JobSaid {
     pub startM: JsNum,
@@ -5307,7 +5307,7 @@ pub struct JobSaid {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub yours: Option<JobSaidYours>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct JobSaidYours {
     pub noi: JsNum,
@@ -5316,7 +5316,7 @@ pub struct JobSaidYours {
     pub profit: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuiltOverride {
     pub class: BuiltClassOrLand,
@@ -5335,7 +5335,7 @@ pub struct BuiltOverride {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub net: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Talks {
     pub bbl: String,
@@ -5356,7 +5356,7 @@ pub struct Talks {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub offMarket: Option<bool>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Negotiation {
     pub id: String,
@@ -5436,7 +5436,7 @@ impl NegotiationClock {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NegOffer {
     pub m: JsNum,
@@ -5468,7 +5468,7 @@ impl NegOfferBy {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NegOfferTerms {
     pub deposit: JsNum,
@@ -5534,7 +5534,7 @@ impl NegotiationWhy {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NegotiationPsa {
     pub price: JsNum,
@@ -5544,7 +5544,7 @@ pub struct NegotiationPsa {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub consentByM: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NegotiationPriv {
     pub F: JsNum,
@@ -5556,14 +5556,14 @@ pub struct NegotiationPriv {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub b0: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NegotiationExit {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub reason: Option<ListingReason>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub whyId: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Builder {
     pub id: String,
@@ -5587,7 +5587,7 @@ pub struct Builder {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub endReason: Option<BuilderEndReason>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuilderProf {
     pub bar: JsNum,
@@ -5624,7 +5624,7 @@ impl BuilderEndReason {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateBuilderOpeningsItem {
     pub bbl: String,
@@ -5634,14 +5634,14 @@ pub struct GameStateBuilderOpeningsItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub land: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateFirstCloseYr {
     pub y: JsNum,
     pub amt: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateCityPlansItem {
     pub bbl: String,
@@ -5661,7 +5661,7 @@ pub struct GameStateCityPlansItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub contract: Option<GameStateCityPlansItemContract>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateCityPlansItemContract {
     pub price: JsNum,
@@ -5670,7 +5670,7 @@ pub struct GameStateCityPlansItemContract {
     pub limit: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateCityJobsItem {
     pub bbl: String,
@@ -5711,7 +5711,7 @@ pub struct GameStateCityJobsItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub net: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct MerchantBook {
     pub basis: JsNum,
@@ -5727,7 +5727,7 @@ pub struct MerchantBook {
     pub mix: JsMap<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GroundLease {
     pub bbl: String,
@@ -5748,7 +5748,7 @@ pub struct GroundLease {
 }
 
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct VarianceApplication {
     pub bbl: String,
@@ -5760,7 +5760,7 @@ pub struct VarianceApplication {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub odds: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SplitRecord {
     pub id: JsNum,
@@ -5779,7 +5779,7 @@ pub struct SplitRecord {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lapsed: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SplitRecordPiecesItem {
     pub bbl: String,
@@ -5814,7 +5814,7 @@ impl SplitRecordKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SplitRecordDebt {
     pub mode: SplitRecordDebtMode,
@@ -5842,7 +5842,7 @@ impl SplitRecordDebtMode {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateLandmarkCalendarEntry {
     pub calM: JsNum,
@@ -5851,7 +5851,7 @@ pub struct GameStateLandmarkCalendarEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub designated: Option<bool>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateLandmarkCalendarEntryContest {
     pub by: String,
@@ -5859,7 +5859,7 @@ pub struct GameStateLandmarkCalendarEntryContest {
     pub cost: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateLinesItem {
     pub id: String,
@@ -5901,7 +5901,7 @@ impl GameStateLinesItemKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateCivicLandEntry {
     pub kind: GameStateCivicLandEntryKind,
@@ -5930,7 +5930,7 @@ impl GameStateCivicLandEntryKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStatePolesItem {
     pub cx: JsNum,
@@ -5941,13 +5941,13 @@ pub struct GameStatePolesItem {
     pub name: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateSponsor {
     pub events: Vec<SponsorEvent>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SponsorEvent {
     pub m: JsNum,
@@ -5984,7 +5984,7 @@ impl SponsorEventKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Rival {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub marks: Option<JsMap<RivalMarksEntry>>,
@@ -6086,7 +6086,7 @@ pub struct Rival {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub spawnedFrom: Option<RivalSpawnedFrom>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalMarksEntry {
     pub v: JsNum,
@@ -6094,7 +6094,7 @@ pub struct RivalMarksEntry {
     pub k: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FirmMind {
     pub v: JsNum,
@@ -6224,7 +6224,7 @@ impl BuildMode {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Box {
     pub classes: Nullable<Vec<BuiltClass>>,
@@ -6304,7 +6304,7 @@ impl PlanKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Edge {
     pub buildCost: JsNum,
@@ -6312,14 +6312,14 @@ pub struct Edge {
     pub leaseRent: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FirmMindOutlook {
     pub optimism: JsNum,
     pub extrapolation: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Person {
     pub name: String,
@@ -6330,7 +6330,7 @@ pub struct Person {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub diesM: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FirmRecord {
     pub openM: JsNum,
@@ -6350,7 +6350,7 @@ pub struct FirmRecord {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fund: Option<FirmRecordFund>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FirmRecordEnd {
     pub m: JsNum,
@@ -6395,7 +6395,7 @@ impl RecordEnd {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FirmRecordFund {
     pub m: JsNum,
@@ -6433,7 +6433,7 @@ impl FirmRecordFundIdsItem {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LetRecord {
     pub m: JsNum,
@@ -6442,14 +6442,14 @@ pub struct LetRecord {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fl: Option<(JsNum, JsNum, JsNum)>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalFundRaise {
     pub m: JsNum,
     pub target: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalDealsItem {
     pub m: JsNum,
@@ -6457,7 +6457,7 @@ pub struct RivalDealsItem {
     pub bbl: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalTeam {
     pub acq: JsNum,
@@ -6468,14 +6468,14 @@ pub struct RivalTeam {
     pub sizedM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalForgone {
     pub m: JsNum,
     pub v: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalLooks {
     pub m: JsNum,
@@ -6486,7 +6486,7 @@ pub struct RivalLooks {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub L: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalCondEntry {
     pub grade: Condition,
@@ -6495,7 +6495,7 @@ pub struct RivalCondEntry {
     pub c0: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalWorksEntry {
     pub q: JsNum,
@@ -6503,7 +6503,7 @@ pub struct RivalWorksEntry {
     pub cost: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalJvsEntry {
     pub lp: JsNum,
@@ -6516,13 +6516,13 @@ pub struct RivalJvsEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub src: Option<JsMap<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalFfNet {
     pub cap: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalRealisedItem {
     pub m: JsNum,
@@ -6535,7 +6535,7 @@ pub struct RivalRealisedItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deedCf: Option<DeedResult>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DeedResult {
     pub r#in: JsNum,
@@ -6544,7 +6544,7 @@ pub struct DeedResult {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub trusted: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DeedLedger {
     pub cf: Vec<JsNum>,
@@ -6558,19 +6558,19 @@ pub struct DeedLedger {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub uw: Option<(JsNum, JsNum, JsNum)>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DeedLedgerPlan {
     pub irr: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LookBack {
     pub e: JsMap<(JsNum, JsNum, JsNum, JsNum)>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalHeritageItem {
     pub m: JsNum,
@@ -6578,7 +6578,7 @@ pub struct RivalHeritageItem {
     pub size: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalDevTeam {
     pub P: JsNum,
@@ -6589,14 +6589,14 @@ pub struct RivalDevTeam {
     pub sizedM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalPencilsItem {
     pub m: JsNum,
     pub bbl: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalCareerItem {
     pub m: JsNum,
@@ -6634,21 +6634,21 @@ impl RivalEndReason {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalBuysM {
     pub m: JsNum,
     pub n: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalSpawnedFrom {
     pub firmId: String,
     pub firmName: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct StreetTie {
     pub deals: JsNum,
@@ -6657,7 +6657,7 @@ pub struct StreetTie {
     pub lastM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Beat {
     pub bbl: String,
@@ -6668,7 +6668,7 @@ pub struct Beat {
     pub theirs: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStatePsaTapeItem {
     pub m: JsNum,
@@ -6699,7 +6699,7 @@ impl GameStatePsaTapeItemBy {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateBuyerRecordEntry {
     pub signed: JsNum,
@@ -6709,7 +6709,7 @@ pub struct GameStateBuyerRecordEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cSq: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Lender {
     pub id: String,
@@ -6785,7 +6785,7 @@ impl LenderKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LossEntry {
     pub m: JsNum,
@@ -6825,7 +6825,7 @@ impl LossClass {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LenderTypeBookEntry {
     pub bal: JsNum,
@@ -6834,7 +6834,7 @@ pub struct LenderTypeBookEntry {
     pub n: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LenderIncome {
     pub interest: JsNum,
@@ -6845,7 +6845,7 @@ pub struct LenderIncome {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub writeOffs: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LenderIncPrevYr {
     pub interest: JsNum,
@@ -6859,7 +6859,7 @@ pub struct LenderIncPrevYr {
     pub chargeOffs: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Deposits {
     pub total: JsNum,
@@ -6871,7 +6871,7 @@ pub struct Deposits {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub hist: Option<Vec<JsNum>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityLoan {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub modM: Option<JsNum>,
@@ -6922,14 +6922,14 @@ impl CityLoanStatus {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityLoanCap {
     pub strike: JsNum,
     pub expiresM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct StreetLoan {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub dflt: Option<bool>,
@@ -6981,28 +6981,28 @@ impl StreetLoanStatus {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateWithdrawnEntry {
     pub m: JsNum,
     pub ask: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateHolderCfadsEntry {
     pub cfads: JsNum,
     pub cap: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateRegisterBuysEntry {
     pub px: JsNum,
     pub from: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateLoanTapeItem {
     pub m: JsNum,
@@ -7010,7 +7010,7 @@ pub struct GameStateLoanTapeItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cmp: Option<JsMap<LoanCompete>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LoanCompete {
     pub n: JsNum,
@@ -7019,21 +7019,21 @@ pub struct LoanCompete {
     pub marginSum: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateMonthReserve {
     pub m: JsNum,
     pub by: JsMap<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateRivalOpexEntry {
     pub capex: JsNum,
     pub leasing: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FirmLogEntry {
     pub m: JsNum,
@@ -7081,7 +7081,7 @@ impl FirmMove {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Workout {
     pub bbl: String,
@@ -7150,7 +7150,7 @@ impl WorkoutCause {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HolderRel {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub coldUntilM: Option<JsNum>,
@@ -7159,7 +7159,7 @@ pub struct HolderRel {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lastM: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RevealedPremium {
     pub holderId: String,
@@ -7171,14 +7171,14 @@ pub struct RevealedPremium {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub kx: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateDeedCondEntry {
     pub q: JsNum,
     pub m: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateDeedWorksEntry {
     pub q: JsNum,
@@ -7187,7 +7187,7 @@ pub struct GameStateDeedWorksEntry {
     pub holderId: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HolderLifeState {
     pub r#gen: JsNum,
@@ -7211,7 +7211,7 @@ pub struct HolderLifeState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub levy: Option<HolderLifeStateLevy>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DatedNeed {
     pub dueM: JsNum,
@@ -7247,7 +7247,7 @@ impl DatedNeedWhat {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SteppedBasis {
     pub m: JsNum,
@@ -7277,7 +7277,7 @@ impl HolderLifeStateReviewWhy {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HolderLifeStateDivorce {
     pub m: JsNum,
@@ -7306,7 +7306,7 @@ impl HolderLifeStateDivorceHow {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LifePerson {
     pub role: LifePersonRole,
@@ -7414,7 +7414,7 @@ impl HolderLifeStateForm {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HolderLifeStateEstate {
     pub diedM: JsNum,
@@ -7447,13 +7447,13 @@ impl HolderLifeStateEstateReason {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HolderLifeStateTrust {
     pub bShare: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HolderLifeStateLevy {
     pub m: JsNum,
@@ -7465,7 +7465,7 @@ pub struct HolderLifeStateLevy {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub extendedM: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateHolderPendItem {
     pub id: String,
@@ -7475,7 +7475,7 @@ pub struct GameStateHolderPendItem {
     pub kind: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Facility {
     pub bbls: Vec<String>,
@@ -7526,7 +7526,7 @@ impl FacilityAccelWhy {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Note {
     pub id: String,
@@ -7572,7 +7572,7 @@ impl NotePerf {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NoteOffer {
     pub id: String,
@@ -7592,7 +7592,7 @@ pub struct NoteOffer {
     pub why: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PrivateCreditAsk {
     pub id: String,
@@ -7611,7 +7611,7 @@ pub struct PrivateCreditAsk {
     pub expiresM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PrivateBorrowQuote {
     pub id: String,
@@ -7677,7 +7677,7 @@ impl GameStateClockStops {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameSetup {
     pub v: JsNum,
@@ -7810,7 +7810,7 @@ impl GameSetupRivalCapital {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Goal {
     pub id: GoalId,
@@ -7858,7 +7858,7 @@ impl GoalId {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuyBox {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub uses: Option<Vec<BuiltClass>>,
@@ -7867,14 +7867,14 @@ pub struct BuyBox {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub land: Option<bool>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateFundRaise {
     pub m: JsNum,
     pub target: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateRivalNotesItem {
     pub bbl: String,
@@ -7884,7 +7884,7 @@ pub struct GameStateRivalNotesItem {
     pub face: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateFirmHeldLoansItem {
     pub bbl: String,
@@ -7895,7 +7895,7 @@ pub struct GameStateFirmHeldLoansItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub payoff: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BankForeclosure {
     pub bbl: String,
@@ -7907,7 +7907,7 @@ pub struct BankForeclosure {
     pub saleM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PortfolioSale {
     pub bbls: Vec<String>,
@@ -7918,7 +7918,7 @@ pub struct PortfolioSale {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub unsolicited: Option<bool>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PortfolioSaleBidsItem {
     pub name: String,
@@ -7929,7 +7929,7 @@ pub struct PortfolioSaleBidsItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub limit: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct FirmIdentity {
     pub name: String,
@@ -7938,7 +7938,7 @@ pub struct FirmIdentity {
     pub epithets: Vec<Epithet>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Epithet {
     pub id: String,
@@ -7947,7 +7947,7 @@ pub struct Epithet {
     pub weight: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateCreditBook {
     pub loans: JsNum,
@@ -7958,7 +7958,7 @@ pub struct GameStateCreditBook {
     pub loss: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Exchange1031 {
     pub deferredTax: JsNum,
@@ -7970,7 +7970,7 @@ pub struct Exchange1031 {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub what: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateExchangeBuysItem {
     pub bbl: String,
@@ -7978,7 +7978,7 @@ pub struct GameStateExchangeBuysItem {
     pub m: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateAutoCaps {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub free: Option<JsNum>,
@@ -7987,7 +7987,7 @@ pub struct GameStateAutoCaps {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub maxSf: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct AutoLeaseEntry {
     pub m: JsNum,
@@ -8027,7 +8027,7 @@ impl AutoLeaseEntryV {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateBrokerRelEntry {
     pub name: String,
@@ -8036,7 +8036,7 @@ pub struct GameStateBrokerRelEntry {
     pub ignores: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct AgentBelief {
     pub m: JsNum,
@@ -8044,7 +8044,7 @@ pub struct AgentBelief {
     pub c: JsMap<ClassBelief>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ClassBelief {
     pub seen: Vec<JsNum>,
@@ -8058,21 +8058,21 @@ pub struct ClassBelief {
     pub lagM: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateCredK {
     pub m: JsNum,
     pub c: JsMap<GameStateCredKCEntry>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateCredKCEntry {
     pub comp: Nullable<JsNum>,
     pub own: Nullable<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateLoc {
     pub balance: JsNum,
@@ -8086,7 +8086,7 @@ pub struct GameStateLoc {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub reviewM: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BooksYear {
     pub yr: JsNum,
@@ -8106,7 +8106,7 @@ pub struct BooksYear {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fees: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BooksMonth {
     pub m: JsNum,
@@ -8126,7 +8126,7 @@ pub struct BooksMonth {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fees: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BalanceSnapshot {
     pub m: JsNum,
@@ -8157,7 +8157,7 @@ pub struct BalanceSnapshot {
     pub rate: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BalanceSnapshotByClassEntry {
     pub n: JsNum,
@@ -8165,7 +8165,7 @@ pub struct BalanceSnapshotByClassEntry {
     pub debt: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PnlYear {
     pub yr: JsNum,
@@ -8184,7 +8184,7 @@ pub struct PnlYear {
     pub taxes: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Exit {
     pub bbl: String,
@@ -8201,7 +8201,7 @@ pub struct Exit {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub planIrr: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct PropertyEvent {
     pub m: JsNum,
@@ -8258,7 +8258,7 @@ impl PropertyEventKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BuiltRecord {
     pub bbl: String,
@@ -8272,7 +8272,7 @@ pub struct BuiltRecord {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub appraised: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Comp2 {
     pub m: JsNum,
@@ -8294,7 +8294,7 @@ pub struct Comp2 {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub capAt: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CapPrint {
     pub m: JsNum,
@@ -8337,21 +8337,21 @@ impl CapPrintKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateApprCheckEntryItem {
     pub m: JsNum,
     pub r: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateApprLagEntry {
     pub z: JsNum,
     pub i: JsNum,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateLandTapeItem {
     pub m: JsNum,
@@ -8361,7 +8361,7 @@ pub struct GameStateLandTapeItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub x: Option<(JsNum, JsNum)>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateSalesTapeItem {
     pub m: JsNum,
@@ -8371,7 +8371,7 @@ pub struct GameStateSalesTapeItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub d: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NewsItem {
     pub q: JsNum,
@@ -8413,7 +8413,7 @@ impl NewsItemKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct NewsItemLease {
     pub name: String,
@@ -8426,7 +8426,7 @@ pub struct NewsItemLease {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub kind: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct WhyLedger {
     pub next: JsNum,
@@ -8434,7 +8434,7 @@ pub struct WhyLedger {
     pub key: JsMap<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct WhyEvent {
     pub id: JsNum,
@@ -8492,7 +8492,7 @@ impl WhyEventA {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Alert {
     pub id: JsNum,
@@ -8569,7 +8569,7 @@ impl AlertTone {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct SwanRecord {
     pub m: JsNum,
@@ -8603,7 +8603,7 @@ impl SwanRecordFamily {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct BankFailure {
     pub lender: String,
@@ -8619,7 +8619,7 @@ pub struct BankFailure {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub soldAsk: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct TenantMove {
     pub m: JsNum,
@@ -8656,14 +8656,14 @@ impl TenantMoveKind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameStateGameOver {
     pub cause: String,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub complete: Option<bool>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct YearMark {
     pub y: JsNum,
@@ -8677,7 +8677,7 @@ pub struct YearMark {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub tier: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ParcelRecord {
     pub bbl: String,
@@ -8763,7 +8763,7 @@ impl AssetClass {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct ParcelRecordSiteAt {
     pub m: JsNum,

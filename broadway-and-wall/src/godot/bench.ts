@@ -171,7 +171,7 @@ export function runBench(send: (m: object) => void): void {
 
 async function script(send: (m: object) => void): Promise<void> {
   const cfg = {
-    size: P.get("bsize") ?? "giant", dev: P.get("bdev") ?? "metropolis", seed: num("bseed", 20261216) >>> 0,
+    town: P.get("btown") || "somewhere", size: P.get("bsize") ?? "giant", dev: P.get("bdev") ?? "metropolis", seed: num("bseed", 20261216) >>> 0,
     cam: P.get("bcam") ?? "full", secs: num("bsecs", 30), years: (P.get("byears") ?? "1,10,20").split(",").map(Number).filter((y) => y > 0),
     runSeed: benchRunSeed(), maxMin: num("bmax", 240), rust: P.get("rust") !== "off",
     qs: (P.get("bq") ?? "").split(",").filter(Boolean),   // only these qualities (the last one for the parts and the hero)
@@ -251,7 +251,7 @@ async function script(send: (m: object) => void): Promise<void> {
     await until(() => st().phase !== "boot", 60000, 10);
     out.menu = { page_opened_unix: Math.round(performance.timeOrigin), menu_unix: Math.round(performance.timeOrigin + performance.now()) };
     await sleep(1500);
-    say(`start: ${cfg.size} / ${cfg.dev}, seed ${cfg.seed}, run seed ${cfg.runSeed}, rust ${cfg.rust}`);
+    say(`start: ${cfg.town} / ${cfg.size} / ${cfg.dev}, seed ${cfg.seed}, run seed ${cfg.runSeed}, rust ${cfg.rust}`);
     const startup = await seg("startup", async () => {
       const t0 = performance.now();
       const built = waitFor((m) => m.t === "bench-built", 30 * 60000);
@@ -259,8 +259,11 @@ async function script(send: (m: object) => void): Promise<void> {
       const unsub = useStore.subscribe((s) => { if (!tCity && s.city) tCity = performance.now() - t0; });
       // (the click test buys fifty buildings: a sandbox firm with the cash for them, in the same town and economy)
       const rich = one || cfg.cam === "clicks";
-      await st().startRun("somewhere", cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
+      await st().startRun(cfg.town, cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
       const tPlaying = performance.now() - t0;
+      // (a town the game does not have opens as the usual one: the results must not carry the other's name)
+      const opened = st().game?.cityIsland;
+      if (opened !== undefined && opened !== cfg.town) throw Error(`asked for the town "${cfg.town}" and got "${opened}"`);
       if (!st().game) return { load_error: st().loadError, break_ground_to_playable_ms: null };   // it never opened: nothing to wait for
       const b = await built;
       const tBuilt = performance.now() - t0;
@@ -289,7 +292,7 @@ async function script(send: (m: object) => void): Promise<void> {
     await sleep(4000);
     if (!one) out.idle = await seg("idle-city", async () => { await sleep(10000); return {}; });
   });
-  if (!st().game) { whole = true; send({ t: "bench-save", page: out }); return; }
+  if (!st().game || parts[0]?.error) { whole = true; send({ t: "bench-save", page: out }); return; }
 
   const monthsSince = (n: number) => engLines.slice(n);
   const span = async (kind: "year" | "skip") => {

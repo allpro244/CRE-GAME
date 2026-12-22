@@ -6,8 +6,8 @@
 //!
 //! The lanes are threads kept from one batch to the next (a month has hundreds; starting threads for each would cost
 //! more than many of them), one set for each thread that plays months. A lane waits a moment on the spot for the next
-//! batch, then sleeps. The caller works too, and never waits for a lane that has not started: a busy PC only makes it
-//! do more of the batch itself.
+//! batch (`WAIT`), then sleeps. The caller works too, and never waits for a lane that has not started: a busy PC only
+//! makes it do more of the batch itself.
 use std::cell::{Cell, RefCell};
 use std::mem::MaybeUninit;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -37,7 +37,11 @@ unsafe impl Send for Offer {}
 unsafe impl Sync for Offer {}
 const OPEN: u64 = 1 << 15;
 const NUMBER: u64 = 1 << 16;
+/// Turns on the spot before the caller, waiting for the last lane, lets another thread have its core.
 const WAIT_TURNS: u32 = 4000;
+/// How long a lane waits awake for the next batch. Most follow within this: a lane that sleeps has to be woken, which
+/// costs both threads more than many a batch. Between months the lanes sleep.
+const WAIT: std::time::Duration = std::time::Duration::from_micros(300);
 
 thread_local! {
     /// What a lane does first, set by the thread that plays the months (the desktop's: its place in the scheduler's order).
@@ -88,7 +92,7 @@ impl Pool {
 impl Drop for Pool { fn drop(&mut self) { self.quit(); } }
 fn lane(o: &Offer, asleep: &AtomicBool) {
     BUSY.set(true);
-    let (mut done, mut turns) = (0u64, 0u32);
+    let (mut done, mut turns, mut since) = (0u64, 0u32, std::time::Instant::now());
     loop {
         let now = o.state.load(SeqCst);
         if now & OPEN != 0 && now / NUMBER != done {
@@ -96,18 +100,18 @@ fn lane(o: &Offer, asleep: &AtomicBool) {
             // SAFETY: counted in on an open batch, so its work is lent until this lane counts itself out.
             unsafe { (*(*o.work.get()).unwrap())(); }
             o.state.fetch_sub(1, SeqCst);
-            (done, turns) = (now / NUMBER, 0);
+            (done, turns, since) = (now / NUMBER, 0, std::time::Instant::now());
             continue;
         }
         if o.quit.load(SeqCst) { return; }
         turns += 1;
-        if turns < WAIT_TURNS { std::hint::spin_loop(); continue; }
+        if turns % 128 != 0 || since.elapsed() < WAIT { std::hint::spin_loop(); continue; }
         // asleep before the last look, so a batch offered in between wakes it
         asleep.store(true, SeqCst);
         let now = o.state.load(SeqCst);
         if !(now & OPEN != 0 && now / NUMBER != done) && !o.quit.load(SeqCst) { std::thread::park(); }
         asleep.store(false, SeqCst);
-        turns = 0;
+        (turns, since) = (0, std::time::Instant::now());
     }
 }
 

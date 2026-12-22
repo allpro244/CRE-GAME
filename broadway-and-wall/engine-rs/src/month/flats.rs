@@ -126,8 +126,15 @@ fn cond_grade(idx: f64) -> &'static str {
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 /// rivals.ts gradeOf: a live firm's grade of its building (its work, else the age's grade notched by its care), else the street's.
 pub fn grade_of(s: &GameState, rec: &ParcelRecord) -> &'static str { grade_with(s, rec, owner_of(s, &rec.bbl)) }
+/// Each deed the firms list, with the first firm listing it (owner_of) and the last. Read by key only.
+pub(super) fn listed_by(rivals: &[crate::state::types::Rival]) -> crate::fxhash::FxMap<&str, (usize, usize)> {
+    let mut out = crate::fxhash::FxMap::default();
+    out.reserve(rivals.iter().map(|r| r.bbls.len()).sum());
+    for (ri, r) in rivals.iter().enumerate() { for b in r.bbls.iter() { out.entry(b.as_str()).or_insert((ri, ri)).1 = ri; } }
+    out
+}
 /// grade_of with the deed's first owning firm already found (owner_of).
-fn grade_with(s: &GameState, rec: &ParcelRecord, owner: Option<usize>) -> &'static str {
+pub(super) fn grade_with(s: &GameState, rec: &ParcelRecord, owner: Option<usize>) -> &'static str {
     if let Some(ri) = owner {
         let r = &s.rivals[ri];
         if r.failedM.is_none() {
@@ -149,7 +156,7 @@ pub fn flat_unit_sf(rec: &ParcelRecord, cap: f64) -> f64 {
 }
 
 /// One block on the street this month.
-struct F { at: usize, cap: f64, w: f64, unit: f64, intake: f64, lim: f64, mkt: f64, sc: f64, ls: f64, owned: bool }
+struct F { at: usize, cap: f64, w: f64, unit: f64, intake: f64, lim: f64, mkt: f64, sc: f64, ls: f64, owner: Option<usize> }
 
 /// a block's book, by its place on the flats' rolls (none joins or leaves while they are read)
 fn roll(s: &mut GameState, at: usize) -> &mut crate::state::types::FlatRoll { &mut s.econ.flatRolls.as_mut().unwrap().0[at].1 }
@@ -249,21 +256,15 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
         let jobs = or(e.jobs, 1.0);
         e.jobsPrevYr = Some(JsNum(prev + (jobs - prev) / 12.0));
     }
-    // the deeds' owners, the last firm listing one winning (a Map set in roster order)
-    // (indexed by deed, built once, each with the first firm listing it and the last: the loop below changes the flats'
-    // rolls, never a firm's deeds; found by a walk of the list for every deed and every flat, ~2% of a late month;
-    // CPU_USE_REPORT.md)
-    let mut owners: crate::fxhash::FxMap<String, (usize, usize)> = Default::default();
-    for (ri, r) in s.rivals.iter().enumerate() { for b in &r.bbls { owners.entry(b.clone()).or_insert((ri, ri)).1 = ri; } }
-    let owner = |b: &str| owners.get(b).map(|o| o.1);
     let snap = lots::TownSnap::new(s, parcels);
     let keys: Vec<String> = s.econ.flatRolls.as_ref().unwrap().keys().map(String::from).collect();
     // each block as the market reads it, before the first book moves: the loop writes the flats' rolls, the deals and the
     // draws, and neither the grade, the market's rent nor the score reads any of them
-    struct Block { cap: f64, unit: f64, year_built: f64, mkt: f64, sc: f64, ls: f64 }
+    // (`owner`: the last firm listing the deed; the loop never changes a firm's deeds)
+    struct Block { cap: f64, unit: f64, year_built: f64, mkt: f64, sc: f64, ls: f64, owner: Option<usize> }
     let blocks: Vec<Option<Block>> = {
         let st: &GameState = s;
-        let mk = land::market_of(&st.econ);
+        let (mk, owners) = (land::market_of(&st.econ), listed_by(&st.rivals));
         let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), std::cell::RefCell::new(snap.clone()));
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(parcels, st, &mut sn.borrow_mut(), b), keys.len(), 24, |_, recs, i| {
             let rec = heldviews::standing_rec(st, &keys[i], || recs(&keys[i]))?;
@@ -272,15 +273,15 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
             let grade = grade_with(st, &rec, owners.get(rec.bbl.as_str()).map(|o| o.0));
             let mkt = rent::use_rent_psf_yr(&rec, &st.econ, grade, "multifamily", None);
             let sc = rent::overall_score(&rec, &st.econ, Some("multifamily"), None);
-            Some(Block { cap, unit: max(300.0, flat_unit_sf(&rec, cap)), year_built: rec.yearBuilt.0, mkt, sc, ls: rent::loc_score_of(&rec, "multifamily") })
+            Some(Block { cap, unit: max(300.0, flat_unit_sf(&rec, cap)), year_built: rec.yearBuilt.0, mkt, sc, ls: rent::loc_score_of(&rec, "multifamily"), owner: owners.get(keys[i].as_str()).map(|o| o.1) })
         })
     };
     let mut fs: Vec<F> = Vec::new();
     let (mut after, mut flat_out) = (0.0, 0.0);
     for (at, (bbl, block)) in keys.iter().zip(blocks).enumerate() {
-        let Some(Block { cap, unit, year_built, mkt, sc, ls }) = block else { continue };
+        let Some(Block { cap, unit, year_built, mkt, sc, ls, owner }) = block else { continue };
         debug_assert_eq!(Some(mkt.to_bits()), lots::resolve_rec_shared(parcels, s, &snap, bbl).map(|r| rent::use_rent_psf_yr(&r, &s.econ, grade_of(s, &r), "multifamily", None).to_bits()));
-        let care = owner(bbl).map_or(1.0, |ri| or(s.rivals[ri].leaseW, 1.0));
+        let care = owner.map_or(1.0, |ri| or(s.rivals[ri].leaseW, 1.0));
         let r = roll(s, at);
         r.occ = JsNum(min(cap, nz(r.occ.0)));
         r.mkt = Some(JsNum(fixed(mkt, 2)));
@@ -306,7 +307,7 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
             r.w = Some(JsNum(fixed(w, 4)));
             r.ask = Some(JsNum(fixed(mkt * own, 2)));
             r.lim = Some(JsNum(round(cap)));
-            fs.push(F { at, cap, w: fixed(w, 4), unit, intake: 0.0, lim: round(cap), mkt, sc, ls, owned: false });
+            fs.push(F { at, cap, w: fixed(w, 4), unit, intake: 0.0, lim: round(cap), mkt, sc, ls, owner: None });
             continue;
         }
         let move_out = min(0.85, s.econ.eco.as_ref().and_then(|e| e.flatLeaseMove).filter(|v| !v.0.is_nan()).map_or_else(|| turnover_yr(&s.econ, "multifamily"), |v| v.0));
@@ -328,7 +329,7 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
         let r = roll(s, at);
         r.l = Some(keep);
         r.occ = JsNum(occ);
-        fs.push(F { at, cap, w, unit, intake: 0.0, lim: max(cap * MF_LEASEUP, unit * 2.0), mkt, sc, ls, owned: true });
+        fs.push(F { at, cap, w, unit, intake: 0.0, lim: max(cap * MF_LEASEUP, unit * 2.0), mkt, sc, ls, owner });
         after += occ;
     }
     if fs.is_empty() { return; }
@@ -397,7 +398,7 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
             let vac0 = max(0.0, f.cap - (roll(s, f.at).occ.0 - f.intake));
             if !(vac0 > f.unit) { continue; }
             in_c += f.intake; vac_c += vac0;
-            let Some(o) = (if f.owned { owner(&keys[f.at]) } else { None }) else { continue };
+            let Some(o) = f.owner else { continue };
             match by_firm.iter_mut().find(|t| t.0 == o) { Some(t) => { t.1 += f.intake; t.2 += vac0; } None => by_firm.push((o, f.intake, vac0)) }
         }
         let rate = if vac_c > 0.0 { in_c / vac_c } else { 0.0 };

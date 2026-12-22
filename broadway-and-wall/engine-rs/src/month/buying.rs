@@ -130,9 +130,8 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
             };
             if out_of_box { return None; }
             if room::deal_room(s, r, Some(&bbl), None) <= 0.0 { return None; }
-            let ticket = room::ticket_of(s, lp, recs, r);
             let at = if rec.class == AssetClass::Land { price / T::LAND_SHARE_TYPICAL } else { price };
-            if at < ticket && !(rec.class == AssetClass::Land && builds_at_all(s, r) && adjoins_own_dirt(s, recs, r, &bbl)) { return None; }
+            if room::ticket_over(s, lp, recs, r, at) && !(rec.class == AssetClass::Land && builds_at_all(s, r) && adjoins_own_dirt(s, recs, r, &bbl)) { return None; }
             let held = room::contracted_equity(s, recs, r, None);
             if held > 0.0 { return Some((held, None)); }
             let fin = closing_finance_on(s, lp, recs, r, price, loan.of(s, r), held, 0.0);
@@ -163,10 +162,12 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
         // (NaN: the cheque is past what the firm can deploy)
         let surpluses = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, candidates.len(), 4, |lp, recs, k| {
             let (r, fin) = (&st.rivals[candidates[k]], &fins[k]);
-            // positionOf's deployable; the restart's equity too: a frame bought with the last of the money stands
-            if fin.equity + fin.closing + super::orphans::restart_equity(&job) > room::deployable(st, lp, recs, r) { return f64::NAN; }
             // rivals.ts frameBid (dev/city's orphans.rs)
-            (match mk { Some(mk) => super::orphans::frame_bid(st, r, &job, rec, mk), None => 0.0 }) - price
+            let surplus = (match mk { Some(mk) => super::orphans::frame_bid(st, r, &job, rec, mk), None => 0.0 }) - price;
+            // positionOf's deployable, read where the bid clears the price; the restart's equity too: a frame bought with
+            // the last of the money stands
+            if surplus >= 0.0 && fin.equity + fin.closing + super::orphans::restart_equity(&job) > room::deployable(st, lp, recs, r) { return f64::NAN; }
+            surplus
         }));
         for (&ci, surplus) in candidates.iter().zip(surpluses) {
             debug_assert_eq!(room::deployable(s, &super::value::LandPx::new(&s.econ, mk), &|b: &str| town.rec(s, b), &s.rivals[ci]).to_bits(), super::position::position_of(s, Some(&town), &s.rivals[ci]).deployable.to_bits());

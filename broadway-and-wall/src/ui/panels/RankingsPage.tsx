@@ -16,10 +16,10 @@ type Key = "pop" | "growth10" | "unemp" | "pay" | "rent2br" | "afford";
 const COLS: { key: Key; label: string; title: string; better: "high" | "low" }[] = [
   { key: "pop", label: "Population", title: "People living in the city", better: "high" },
   { key: "growth10", label: "Growth, 10 yr", title: "Population growth per year over the last ten years", better: "high" },
-  { key: "unemp", label: "Unemployment", title: "Share of the labour force out of work", better: "low" },
-  { key: "pay", label: "Average pay", title: "Average annual pay per job, in 2000 dollars", better: "high" },
-  { key: "rent2br", label: "Two-bed rent", title: "Monthly rent for a two-bedroom flat, in 2000 dollars", better: "low" },
-  { key: "afford", label: "Rent / pay", title: "A year of two-bed rent as a share of a year's average pay", better: "low" },
+  { key: "unemp", label: "Unemployment", title: "Share of people who want work and have none", better: "low" },
+  { key: "pay", label: "Average pay", title: "What a job pays a year, on average, in 2000 dollars", better: "high" },
+  { key: "rent2br", label: "Two-bed rent", title: "A month's rent for a two-bedroom apartment, in 2000 dollars", better: "low" },
+  { key: "afford", label: "Two-bed rent, share of one pay", title: "A year's rent for a two-bedroom apartment as a share of one average pay. A household often has more than one pay, so what households really spend, on the Apartments tab, is lower.", better: "low" },
 ];
 
 const val = (r: RankRow, k: Key): number | null =>
@@ -43,6 +43,8 @@ export function RankingsPage() {
   const town = manifest?.city ?? "Your town";
   const table = useMemo(() => (game ? cityRankings(game, town) : null), [nativeReadsVersion(), game, town]);
   if (!game || !table) return null;
+  // no city has ten years behind it until the game's tenth year
+  const cols = COLS.filter((c) => c.key !== "growth10" || table.rows.some((r) => r.growth10 !== null));
   const col = COLS.find((c) => c.key === sortBy)!;
   const sorted = [...table.rows].sort((a, b) => {
     const va = val(a, sortBy), vb = val(b, sortBy);
@@ -60,15 +62,15 @@ export function RankingsPage() {
   const past = table.year > table.recordEnds;
   return (
     <div>
-      <div className="page-section" title={`Against 32 real US cities that ranged from about 18,000 to 230,000 people in 2000. ${town} counts its whole region — the island and the mainland it anchors. `
+      <div className="page-section" title={`Against 32 real US cities that ranged from about 18,000 to 230,000 people in 2000. ${town} counts its whole region, the island and the mainland. `
         + (past
           ? `The real record ends in ${table.recordEnds}; after that each city carries its own recent growth forward, fading toward the nation's over a few decades. Rows marked * are projected.`
-          : `Population is the Census record for ${table.year}. Unemployment, pay and rent are each city's real gap to the US that year, laid on this game's national economy.`)
+          : `Population is the Census record for ${table.year}. Unemployment, pay and rent are each city's real gap to the US that year, added to this game's national economy.`)
         + " Pay and rent are in 2000 dollars."}>
-        {town} vs 32 US cities, {table.year}{past ? " · * projected" : ""} · 2000 $
+        {town} against 32 US cities, {table.year}{past ? " · * projected" : ""} · pay and rent in 2000 dollars
       </div>
       <div className="seg" role="radiogroup" aria-label="Rank by" style={{ margin: "10px 0" }}>
-        {COLS.map((c) => (
+        {cols.map((c) => (
           <button key={c.key} role="radio" aria-checked={sortBy === c.key} title={c.title}
             className={"seg-btn" + (sortBy === c.key ? " on" : "")} onClick={() => setSortBy(c.key)}>
             {c.label} <span className="dim">#{rankOf(c.key).split(" ")[0]}</span>
@@ -79,7 +81,7 @@ export function RankingsPage() {
         <thead>
           <tr>
             <th className="num">#</th><th>City</th>
-            {COLS.map((c) => (
+            {cols.map((c) => (
               <th key={c.key} className="num" title={c.title} style={{ cursor: "pointer", fontWeight: sortBy === c.key ? 700 : undefined }}
                 onClick={() => setSortBy(c.key)}>{c.label}</th>
             ))}
@@ -90,7 +92,7 @@ export function RankingsPage() {
             <tr key={r.name + r.state} style={r.you ? { background: "var(--accent-soft, rgba(196,150,40,0.16))", fontWeight: 700 } : undefined}>
               <td className="num">{val(r, sortBy) === null ? "—" : i + 1}</td>
               <td>{r.you ? `${r.name} (you)` : `${r.name}, ${r.state}`}{r.projected ? " *" : ""}</td>
-              {COLS.map((c) => <td key={c.key} className="num">{fmt(c.key, val(r, c.key))}</td>)}
+              {cols.map((c) => <td key={c.key} className="num">{fmt(c.key, val(r, c.key))}</td>)}
             </tr>
           ))}
         </tbody>

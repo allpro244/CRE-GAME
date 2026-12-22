@@ -209,10 +209,7 @@ export function BrokerCalls() {
               <button
                 className="btn"
                 title="Brokers stop ringing you entirely, about everything. The switch is in the strip at the top of this page, and in Settings."
-                onClick={() => {
-                  const st = useStore.getState();
-                  useStore.setState({ game: { ...st.game!, brokersOff: true } });
-                }}
+                onClick={() => useStore.getState().changeGame({ brokersOff: true })}
               >
                 Stop calling me
               </button>

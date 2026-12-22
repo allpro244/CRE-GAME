@@ -12,7 +12,7 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { AttentionItem, StopRuleData } from "@/shared/types/engine/sim";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { decodeNativeState, dropStateText, parseEngineJson, passedAs, replacer, sendState } from "@/iface/runtime";
+import { decodeNativeState, dropStateText, parseEngineJson, passedAs, replacer, sendState, statePatch } from "@/iface/runtime";
 
 /** One call on an engine lane (the lane bound by the caller: godot/engineClient.ts nativeEngine.call). */
 export type EngineCall = (call: string, a?: string, b?: string, n?: number, read?: boolean) => Promise<string>;
@@ -56,14 +56,33 @@ export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<str
  * Where lane 0 holds another state, or the engine has no such call, the state goes as text (`sendState`).
  */
 let keys = 0;
-/** The last month played ahead: its text, and the key its state waits under. */
-let aheadLeft: { text: string; key: string } | null = null;
+/** The last month played ahead: its text, the key its state waits under, whether it cut lots, and what stops a turn from the state before it. */
+let aheadLeft: { text: string; key: string; cut: boolean; rule: StopRuleData | null } | null = null;
+/**
+ * The number of the last month asked of lane 1. It starts from the clock: the engine outlives the page (another save
+ * opened loads the page again), and still drops every number up to the last one the page before told it to.
+ */
+let guesses = Date.now();
+let asked = false;
+/** What lane 1 is playing is wanted no more: it stops at the month's next step (engine-rs runner.rs drop_guesses). */
+export function dropGuesses(lane1: EngineCall): void { if (asked) void lane1("month_drop", String(guesses)).catch(() => {}); }
+/** The cards already shown, as the stop rule takes them. */
+const seenOf = (seen: readonly string[] | undefined) => seen?.filter((key) => key !== "over") ?? null;
 async function lendToAhead(prev: GameState, lane0: EngineCall): Promise<void> {
-  if (heldPage !== prev) return;
+  if (heldPage !== prev) {
+    // a change the page made itself (a star, a draft): lane 0 moves on to it by what changed, where it can
+    const patch = heldPage && statePatch(heldPage, prev);
+    if (!patch) return;
+    heldPage = null;
+    const at = ++holdRevision;
+    const r = await lane0("state_patch", patch);
+    if (r !== "" || holdRevision !== at) return;
+    heldPage = prev;
+  }
   const key = `s${++keys}`;
   const r = await lane0("state_lend", key);
   // an action answered meanwhile left another state on the lane
-  if (r === "" && heldPage === prev) passedAs(prev, key);
+  if (r === "" && heldPage === prev) passedAs(prev, key, true);
 }
 
 async function ok(p: Promise<string>, what: string): Promise<string> {
@@ -109,9 +128,13 @@ async function monthText(
 }
 
 /** The month played on engine lane `lane`, as the text of the state it ended on (null: the game is over). */
-async function playText(
+function playText(...a: Parameters<typeof playOn>): Promise<string | null> {
+  // (a thread the engine failed on is replaced, and the new one holds no town: engine-gd start_lane)
+  return playOn(...a).catch((e) => { towns.delete(a[5]); throw e; });
+}
+async function playOn(
   prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall, prologue: boolean,
-  lane: number, lend?: EngineCall,
+  lane: number, lend?: EngineCall, seen?: readonly string[],
 ): Promise<string | null> {
   if (prev.gameOver) return null;
   const cuts = prev.cutOrder?.length ?? 0;
@@ -119,11 +142,12 @@ async function playText(
   // A player action can invalidate the speculative month at any await.
   // Stop before the next transfer, especially the full state in either direction.
   const obsolete = () => lane === 1 && (laneGen.get(lane) ?? 0) !== gen;
-  let still = lane === 0 && heldPage === prev;
+  let was = lane === 0 ? heldPage : null;
   if (lane === 0) nativeHeld.set(null);
+  const at = holdRevision;
   if (!town || town.table !== parcels || town.adj !== adjacency || town.cuts !== cuts || town.gen !== gen) {
     towns.delete(lane);
-    still = false;
+    was = null;
     await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
     if (obsolete()) return null;
     await ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load");
@@ -132,23 +156,29 @@ async function playText(
   }
   table ??= JSON.parse(await ok(call("month_table"), "month_table")) as [string, string, string][];
   if (obsolete()) return null;
-  if (!still) {
+  if (lane === 0 && holdRevision !== at) was = null;   // something else was put there while the town loaded
+  if (was !== prev) {
     if (lend) await lendToAhead(prev, lend);
     if (obsolete()) return null;
-    const held = await sendState(prev, call);
+    const held = await sendState(prev, call, was);
     if (obsolete()) return null;
     if (held) throw new Error(`native state_hold: ${held.slice(0, 200)}`);
   }
   if (lane === 1 && heldPage === prev) dropStateText();
-  const r = JSON.parse(await ok(call("month_run_held", JSON.stringify(prologue ? { prologue: true } : {})), "month_run_held")) as { at: number | null };
+  // what would stop a turn that starts here, read while the state is still the one before it (nativeTurnAhead)
+  const rule = lane === 1 ? await heldRead(call, "stopRuleData", [seenOf(seen)]) as StopRuleData | null : null;
+  if (obsolete()) return null;
+  if (lane === 1) asked = true;
+  const how = { ...(prologue ? { prologue } : {}), ...(lane === 1 ? { guess: ++guesses } : {}) };
+  const r = JSON.parse(await ok(call("month_run_held", JSON.stringify(how)), "month_run_held")) as { at: number | null; cut?: boolean };
   if (obsolete()) return null;
   if (r.at !== null) throw new Error(`native month: the runner stops at ${table[r.at][0]}, a step Rust does not play`);
-  if (lane === 0) return ok(call("state_held", ""), "state_held");
-  // Lane 1 is sent its state afresh every month (`still` above): it lets go of this one, which waits for lane 0.
+  if (lane === 0) return ok(call("state_held", "cuts"), "state_held");
+  // Lane 1 is sent its state afresh every month (`was` above): it lets go of this one, which waits for lane 0.
   const key = `s${++keys}`;
-  const text = await call("state_pass", key);
+  const text = await call("state_pass", key, "cuts");
   if (text.startsWith("error")) return ok(call("state_release", ""), "state_release");
-  aheadLeft = { text, key };
+  aheadLeft = { text, key, cut: r.cut !== false, rule };
   return text;
 }
 
@@ -232,8 +262,47 @@ export async function finishNativeMonth(text: string, prev: GameState, parcels: 
  */
 export function nativeMonthAhead(
   prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall, lane0: EngineCall,
+  seen?: readonly string[],
 ): Promise<string | null> {
-  return playText(prev, parcels, adjacency, call, true, 1, lane0);
+  return playText(prev, parcels, adjacency, call, true, 1, lane0, seen);
+}
+
+/** A month the second thread reached beyond the month ahead: how many from the state on screen, where it waits, and its text where the turn ends on it. */
+export type Reached = { months: number; key: string; text: string | null; rule: StopRuleData };
+/** [K] The cores a turn ahead may use: it has the whole of the player's reading time, and the picture wants the rest. */
+const TURN_LANES = 3;
+/**
+ * THE TURN AHEAD (CPU_USE_REPORT.md section 20): once the month ahead has landed (`text`) and the player goes on reading,
+ * lane 1 plays on as a Year click would, to the month that stops the clock or `cap`. Each month it reaches waits for lane
+ * 0 in the last one's place (`reached`). It stops as soon as `on` says so, and at the first month that cuts lots, whose
+ * lots are in this lane's own table only.
+ */
+export async function nativeTurnAhead(text: string, cap: number, call: EngineCall, reached: (r: Reached) => void, on: () => boolean): Promise<void> {
+  const first = aheadLeft;
+  if (first?.text !== text || !first.rule || first.cut) return;
+  const { rule } = first;
+  await ok(call("state_copy", first.key), "state_copy");
+  for (let months = 1; on(); months++) {
+    const last = await heldRead(call, "stopAt", [rule]) || months >= cap;
+    if (!on()) break;
+    if (months > 1) {
+      const at: Reached = { months, key: `s${++keys}`, text: null, rule };
+      await ok(call("state_lend", at.key, "on"), "state_lend");
+      reached(at);
+      if (last && on()) reached({ ...at, text: await ok(call("state_held", "cuts"), "state_held") });
+    }
+    if (last || !on()) break;
+    const said = await call("month_run_held", JSON.stringify({ guess: ++guesses, lanes: TURN_LANES }));
+    const r = said.startsWith("error") ? null : JSON.parse(said) as { at: number | null; cut?: boolean };
+    if (r ? r.cut !== false : !/^error: dropped$/.test(said)) { forgetLaneTown(1); break; }
+    if (!r || r.at !== null) break;
+  }
+  await call("state_drop");
+}
+/** Whether a turn played under `was` would have stopped in none of the months it went past under `now` too: more cards seen since only take stops away. */
+function goesOn(was: StopRuleData, now: StopRuleData): boolean {
+  const { seen: a, ...x } = was, { seen: b, ...y } = now;
+  return JSON.stringify(x) === JSON.stringify(y) && (a ?? []).every((k) => b?.includes(k));
 }
 
 /** One read on the state lane 0 holds (iface_call): its answer, or null. */
@@ -242,20 +311,45 @@ async function heldRead(call: EngineCall, name: string, args: unknown[]): Promis
   return parseEngineJson(got.split("\u0001")[1] ?? "null");
 }
 
+/** Whether a Month click's month from `s` is a year's first month too: the prologue only gives an older save what it lacks. */
+export const sameMonthAhead = (s: GameState): boolean => !!s.registerMix;
+/** What lane 1 has played from the state on screen: the month ahead's text, and the furthest month it reached beyond it. */
+export type Ahead = { text: string; further?: Reached | null };
+/**
+ * The furthest month lane 1 has played that a turn of `cap` months under `rule` would reach, now held on lane 0. Null where
+ * there is none, or the month ahead cut lots (they are in lane 1's parcel table, not in lane 0's: that lane's town is
+ * forgotten): lane 0 still holds the state the turn starts from.
+ */
+async function takeAhead(ahead: Ahead, rule: StopRuleData, cap: number, call: EngineCall): Promise<{ months: number; text: string | null } | null> {
+  const first = aheadLeft, { further } = ahead;
+  aheadLeft = null;
+  if (first?.text === ahead.text && !first.cut) {
+    if (further && further.months <= cap && goesOn(further.rule, rule) && await call("state_take", further.key) === "") return further;
+    if (await call("state_take", first.key) === "") return { months: 1, text: first.text };
+  }
+  forgetLaneTown(1);
+  return null;
+}
+
 /**
  * A YEAR OR SKIP CLICK IN THE NATIVE ENGINE: sim.ts advanceUntilAttention's months, each played by `nativeMonth`,
  * stopping where it stops (the engine's stop rule, stopRuleData at the start and stopAt after every month).
+ * `ahead`: the first of them, where the engine has played them already (nativeMonthAhead's text and nativeTurnAhead's
+ * furthest month, from `s`, a state with nothing left for a Month click's prologue to do: `sameMonthAhead`). One still
+ * being played is never waited for: it runs at the lowest priority, and this lane may have the month sooner.
  */
 export async function nativeSpan(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, cap: number,
-  seen: readonly string[] | undefined, call: EngineCall, onState?: OnState,
-): Promise<{ s: GameState; months: number; reason: string | null; key?: string; critical?: boolean }> {
-  if (s.gameOver || cap <= 0) return { s, months: 0, reason: null };
+  seen: readonly string[] | undefined, call: EngineCall, onState?: OnState, ahead?: Ahead | null,
+): Promise<{ s: GameState; months: number; reason: string | null; key?: string; critical?: boolean; ahead?: number }> {
+  if (s.gameOver || cap <= 0) { if (ahead) forgetLaneTown(1); return { s, months: 0, reason: null }; }
   // the rule is read on the span's first state, held on lane 0
   await nativeLaneTown(parcels, adjacency, s.cutOrder?.length ?? 0, call);
   if (heldPage !== s) {
+    const was = heldPage, at = ++holdRevision;
     heldPage = null;
-    await ok(sendState(s, call), "state_hold");
+    await ok(sendState(s, call, was), "state_hold");
+    if (holdRevision !== at) throw new Error("The native state changed before the advance");
     heldPage = s;
   }
   const town = towns.get(0);
@@ -269,34 +363,40 @@ export async function nativeSpan(
   try {
     // stopAt always includes a new "over" card on game over (attention.rs).
     // If a save already marked it seen, restore the previous silent stop below.
-    const rule = await heldRead(call, "stopRuleData", [seen?.filter(key => key !== "over") ?? null]) as StopRuleData;
+    const rule = await heldRead(call, "stopRuleData", [seenOf(seen)]) as StopRuleData;
+    checkLane();
+    const taken = ahead ? await takeAhead(ahead, rule, cap, call) : null;
     checkLane();
     // The runner updates its own parcel table. No page code needs the intermediate
     // states. Preserve every tick and every stop check, including the last one.
-    for (let i = 1; i <= cap; i++) {
-      const tick = JSON.parse(await ok(call("month_run_held", "{}"), "month_run_held")) as { at: number | null };
-      checkLane();
-      if (tick.at !== null) throw new Error(`native span stopped at entry ${tick.at}`);
+    for (let i = taken?.months ?? 1; i <= cap; i++) {
+      const played = i === taken?.months;
+      if (!played) {
+        const tick = JSON.parse(await ok(call("month_run_held", "{}"), "month_run_held")) as { at: number | null };
+        checkLane();
+        if (tick.at !== null) throw new Error(`native span stopped at entry ${tick.at}`);
+      }
       const fresh = await heldRead(call, "stopAt", [rule]) as AttentionItem | null;
       checkLane();
       if (!fresh && i < cap) continue;
-      const text = await ok(call("state_held", ""), "state_held");
+      const text = (played && taken?.text) || await ok(call("state_held", "cuts"), "state_held");
       checkLane();
       const cur = await finishNativeMonth(text, s, parcels, bbls, call);
       checkLane();
       if (cur.month !== s.month + i) throw new Error("Unexpected native month");
+      if (cutCount(cur) !== cutCount(s)) forgetLaneTown(1);
       heldPage = cur;
       onState?.(cur, text);
       if (fresh && !(fresh.key === "over" && seen?.includes("over"))) {
-        return { s: cur, months: i, reason: fresh.label, key: fresh.key, critical: fresh.critical };
+        return { s: cur, months: i, reason: fresh.label, key: fresh.key, critical: fresh.critical, ahead: taken?.months };
       }
-      return { s: cur, months: i, reason: null };
+      return { s: cur, months: i, reason: null, ahead: taken?.months };
     }
     return { s, months: 0, reason: null };
   } catch (error) {
     // Even an abandoned turn can have cut lots. Never reuse its table.
     heldPage = null;
-    forgetLaneTown(0);
+    forgetLaneTown(0); forgetLaneTown(1);
     throw error;
   }
 }

@@ -1610,9 +1610,9 @@ export declare const ANCHOR_RADII: number[];
 export declare function faceGrossUp(econ: Econ, use: BuiltClass): number;
 export declare function managedRentPsfYr(rec: ParcelRecord, econ: Econ, h: Holding, use?: BuiltClass): number;
 /** The owner's ask on one use: its own where set (a mixed-use building priced by use), else the building's. */
-export declare function stanceOf(h: Pick<Holding, "stance" | "stanceBy">, use?: BuiltClass): number;
+export declare function stanceOf(h: Holding, use?: BuiltClass): number;
 /** The owner's asking posture and the landmark premium, on top of the market (managedRentPsfYr, absorption.ts currentAskPsfYr). */
-export declare function askPremium(h: Pick<Holding, "stance" | "stanceBy" | "landmarked">, use?: BuiltClass): number;
+export declare function askPremium(h: Holding, use?: BuiltClass): number;
 /** A stance as whole points of ask against the market (+3 = 3% over). */
 export declare function askPctOfStance(stance: number | undefined): number;
 /** Whole points of ask against the market, as a stance. */
@@ -2901,7 +2901,7 @@ export declare function registerRolloverReader(fn: (s: GameState, rec: ParcelRec
  * the anchor, this building's cap and the appraiser's read, which always
  * show. [M: a display threshold, not a quantity.]
  */
-export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "vacancyFloor" | "freeRent" | "landFloor" | "taxAbatement" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "appraiser" | "other";
+export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "vacancyFloor" | "freeRent" | "landFloor" | "taxAbatement" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "appraiser" | "other";
 export interface ValueBridge {
     steps: {
         key: BridgeKey;

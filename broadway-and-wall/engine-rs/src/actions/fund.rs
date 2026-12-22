@@ -38,30 +38,30 @@ pub(crate) fn successor_bar(f: &PlayerFund, month: f64) -> Option<String> {
     let unmeasured = f.deployUnmeasured == Some(true);
     if !unmeasured && deployed >= (1.0 - SUCCESSOR_DRY_SHARE) * f.size.0 { return None; }
     let need = round((1.0 - SUCCESSOR_DRY_SHARE) * 100.0);
-    Some(format!("Your fund's agreement holds a successor until it is {}% invested or its investment period ends ({}){} Every competitor's fund signs the same clause.",
+    Some(format!("You can raise your next fund once this one is {}% invested, or when its time to buy ends ({}){} Every competitor's fund has the same rule.",
         crate::fmt::number_to_string(need), month_label(f.investEndM.0),
-        if unmeasured { ".".to_string() } else { format!(" — it has {} of {} in buildings ({}%).", money(deployed), money(f.size.0),
+        if unmeasured { ".".to_string() } else { format!(". It has invested {} of {} ({}%).", money(deployed), money(f.size.0),
             crate::fmt::number_to_string((100.0 * deployed / max(1.0, f.size.0)).floor())) }))
 }
 
 /// fund.ts fundRaiseQuote: (ok, size, reason)
 pub fn fund_raise_quote(s: &mut GameState) -> (bool, f64, String) {
     if let Some(r) = s.fundRaise.as_ref() {
-        return (false, 0.0, format!("Your fund is on the road: a {} target, closing {} at what its investors have to commit then.", money(r.target.0), month_label(r.m.0 + RAISE_M)));
+        return (false, 0.0, format!("You are raising a fund: {} target, closing {}. Its final size depends on what investors can commit then. You put in up to {} of your own cash.", money(r.target.0), month_label(r.m.0 + RAISE_M), money(round(r.target.0 * FUND_GP_COINVEST))));
     }
     if let Some(bar) = live_fund(s).and_then(|f| successor_bar(f, s.month.0)) { return (false, 0.0, bar); }
     let street = crate::month::firmentry::firm_entry_pitch(s);
     if !(street.product > 0.0 && street.pitch > 0.0) {
         return (false, 0.0, if street.product > 0.0 {
-            "Nobody is raising real estate funds here right now: the coupon is over what buildings return, and distress money is not yet in. Competitors cannot raise either."
-        } else { "Nothing has traded here in the last year to put a fund's money into. Competitors cannot raise either." }.into());
+            "Nobody is raising property funds here now, because loans cost more than buildings earn. Competitors cannot raise either."
+        } else { "No building has sold here in the last year, so a fund would have nothing to buy. Competitors cannot raise either." }.into());
     }
     let band = crate::month::fundraise::player_band(s);
     let sources = crate::month::fundraise::player_sources(s);
     let size = crate::month::fundraise::fund_size_now(s);
     if !(size > 0.0) {
-        return (false, 0.0, if sources.is_empty() { format!("Nobody backs a blind pool from a sponsor the street reads as {band}.") } else {
-            format!("The investors who would back you ({}) have nothing left to put to work this year. Next year's money opens in January.",
+        return (false, 0.0, if sources.is_empty() { format!("No investor backs a fund from a firm with your reputation ({band}).") } else {
+            format!("The investors who would back you ({}) have no money left this year. They have more in January.",
                 sources.iter().map(|x| source_label(x.0).to_lowercase()).collect::<Vec<_>>().join(", "))
         });
     }
@@ -72,13 +72,13 @@ pub fn fund_raise_quote(s: &mut GameState) -> (bool, f64, String) {
     let gp_need = round(size * FUND_GP_COINVEST);
     let legal = raise_legal_cost(s, size);
     if s.cash.0 < gp_need + legal {
-        return (false, size, format!("LPs would back a {} fund, but the GP co-invest is {} and fund counsel {}, in cash — the line cannot fund a ten-year commitment — and you hold {}.",
+        return (false, size, format!("Investors would back a {} fund, but you must put in {} of your own cash and pay {} for lawyers. You have {}, and the line of credit cannot be used for this.",
             money(size), money(gp_need), money(legal), money(max(0.0, s.cash.0))));
     }
-    let road = format!(" It goes on the road for {} months (counsel {} now) and closes about {} at what these investors have to commit then, up to {}.",
-        crate::fmt::number_to_string(RAISE_M), money(legal), month_label(s.month.0 + RAISE_M), money(size));
+    let road = format!(" You pay {} for lawyers now, and up to {} of your own cash when it closes, about {}. Its final size depends on what investors can commit then.",
+        money(legal), money(gp_need), month_label(s.month.0 + RAISE_M));
     (true, size, if prev.is_some() {
-        format!("Fund {}: your last vehicle returned {}x, and investors would back {} today.{road}", crate::fmt::number_to_string(nth), crate::fmt::to_fixed(prev_dpi, 2), money(size))
+        format!("Fund {}: your last fund paid back {} times the money put in, and investors would back {} today.{road}", crate::fmt::number_to_string(nth), crate::fmt::to_fixed(prev_dpi, 2), money(size))
     } else { format!("Investors would back a {} fund today.{road}", money(size)) })
 }
 
@@ -92,14 +92,14 @@ fn raise_fund(s: &mut GameState) -> Outcome {
     s.fundRaise = Some(GameStateFundRaise { m: month, target: JsNum(size) });
     let settled = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled == Some(true));
     let nth = s.fundsRaised.map_or(if settled { 1.0 } else { 0.0 }, |v| v.0) + 1.0;
-    news(s, NewsItemKind::Event, format!("You are on the road raising your Fund {}, a {} target. It closes in {} at what your investors have to commit then.",
+    news(s, NewsItemKind::Event, format!("You are raising your Fund {}, with a {} target. It closes in {} at what your investors have to commit then.",
         crate::fmt::number_to_string(nth), money(size), month_label(month.0 + RAISE_M)));
     Outcome::default()
 }
 
 /// fund.ts callFundCapital: LP capital called into the vehicle.
 fn call_fund_capital(s: &mut GameState, amount: f64) -> Outcome {
-    let Some(f) = live_fund(s) else { return Outcome::err("No fund.") };
+    let Some(f) = live_fund(s) else { return Outcome::err("You have no fund.") };
     let want = round(min(amount, f.uncalled.0));
     if want <= 0.0 { return Outcome::err("Nothing left to call."); }
     let f = s.fund.as_mut().and_then(|f| f.val_mut()).unwrap();
@@ -110,9 +110,9 @@ fn call_fund_capital(s: &mut GameState, amount: f64) -> Outcome {
 
 /// fund.ts distributeFund: the vehicle's cash out through the waterfall.
 fn distribute_fund(s: &mut GameState, amount: f64) -> Outcome {
-    let Some(f) = live_fund(s) else { return Outcome::err("No fund.") };
+    let Some(f) = live_fund(s) else { return Outcome::err("You have no fund.") };
     let want = round(min(amount, f.cash.0));
-    if want <= 0.0 { return Outcome::err("The vehicle has no cash to distribute."); }
+    if want <= 0.0 { return Outcome::err("The fund has no cash to pay out."); }
     crate::month::fund::apply_distribute(s, want);
     Outcome::default()
 }

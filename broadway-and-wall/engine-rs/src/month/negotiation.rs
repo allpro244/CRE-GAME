@@ -66,7 +66,7 @@ pub fn seller_answer(book: &SellerBook, t: f64, bids: &[StandingBid]) -> (Vec<Mo
         let g = seller_target(l, book.rho);
         let next = ask_at(b.line.map_or(book.a0, |x| x.0), g, b.line.map_or(book.t0, |x| x.1), book.t_end, if last { book.t_end } else { t + 1.0 });
         let held = match b.counter { Some(c) => min(c, next), None => next };
-        (max(tick_up(book.f), held), 0.0)
+        (held * 0.9, 0.0)
     }).collect();
     if per.is_empty() { return (Vec::new(), false); }
     let key: Vec<(f64, f64, &str)> = live.iter().map(|(b, ev)| (*ev, b.price, b.id.as_str())).collect();

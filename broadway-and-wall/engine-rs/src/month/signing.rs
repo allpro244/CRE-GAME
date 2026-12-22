@@ -45,6 +45,56 @@ pub fn loi_signing_cash(l: &LOI) -> f64 {
     if kind(l) == "prelease" { return 0.0; }
     max(0.0, round(lease_costs(l, None).0) + max(0.0, round(l.demiseCost.map_or(0.0, |v| v.0))) - deposit_at_signing(l))
 }
+/// What signing a letter takes from the player's cash, line by line, as `sign_loi` charges it (a read for the
+/// letter screens; the tests below sign the same letters and compare the cash).
+#[derive(serde::Serialize, Debug, Clone, Copy, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SigningBill {
+    /// fit-out the owner pays for
+    pub fit_out: f64,
+    /// the wall that divides the space off
+    pub wall: f64,
+    pub commission: f64,
+    /// the deposit that comes in with it (less what the tenant has posted already)
+    pub deposit: f64,
+    /// paid by the construction lender's lease-up reserve, the deed's partner, or the fund: not the player's cash
+    pub others: f64,
+    /// the commission, when cash cannot cover it: owed and paid later
+    pub later: f64,
+    /// what leaves the player's cash on the day; below 0, cash comes in
+    pub now: f64,
+    /// the deed is the fund's, and its purse pays
+    pub fund: bool,
+}
+pub fn signing_bill(s: &GameState, l: &LOI) -> SigningBill {
+    let h = s.holdings.get(&l.bbl);
+    let (fit_out, commission) = lease_costs(l, exclusive_fee_rate(h, Some(l)));
+    let mut b = SigningBill { fit_out, commission, wall: max(0.0, round(l.demiseCost.map_or(0.0, |v| v.0))), ..Default::default() };
+    // a building still going up signs now and pays at delivery
+    if kind(l) == "prelease" { b.deposit = deposit_at_signing(l); return b; }
+    let tenant = l.tenantIdx.and_then(|i| h.and_then(|h| h.tenants.get(i.0 as usize)));
+    let held = tenant.map_or(0.0, |t| t.deposit.map_or(0.0, |v| v.0));
+    b.deposit = match (kind(l), tenant) {
+        ("expansion", Some(t)) => {
+            let sf = t.sf.0 + l.sf.0;
+            lr::deposit_for(fixed((t.rentPsf.0 * t.sf.0 + l.rentPsf.0 * l.sf.0) / sf, 2), sf, t.credit.0) - held
+        }
+        ("renewal", Some(t)) => lr::deposit_for(l.rentPsf.0, l.sf.0, t.credit.0) - held,
+        _ => lr::deposit_for(l.rentPsf.0, l.sf.0, l.credit.0),
+    };
+    b.fund = vehicle_signs(s, h);
+    let work = fit_out + b.wall;
+    let deposit_in = if kind(l) == "new" { deposit_at_signing(l) } else { 0.0 };
+    let reserve = min(lease_up_room(h), work + commission);
+    // `sign_loi` draws the reserve before it asks whether cash covers the commission
+    if !b.fund && commission > 0.0 && s.cash.0 + reserve - work + deposit_in < commission { b.later = commission; }
+    if b.fund { b.others = work + commission; return b; }
+    let paid = work + commission - b.later;
+    let share = h.and_then(|h| h.jv.as_ref()).map_or(0.0, |j| j.share.0);
+    b.others = reserve + if share > 0.0 { round(max(0.0, paid - reserve) * share) } else { 0.0 };
+    b.now = paid - b.deposit - b.others;
+    b
+}
 /// exclusiveFeeRate
 pub fn exclusive_fee_rate(h: Option<&Holding>, l: Option<&LOI>) -> Option<f64> {
     if h.is_none_or(|h| h.broker != Some(true)) { return None; }
@@ -63,7 +113,7 @@ pub fn lease_up_room(h: Option<&Holding>) -> f64 {
 }
 /// The balance is as of the end of `month`. The first cheque is due one
 /// month after closing. IO months do not consume the quoted amortisation.
-pub(super) fn payment_window(month: f64, origin: f64, io_until: f64, years: f64) -> (bool, f64) {
+pub(crate) fn payment_window(month: f64, origin: f64, io_until: f64, years: f64) -> (bool, f64) {
     let paid = max(0.0, month - max(origin, io_until));
     (month < io_until, max(1.0, years - paid / 12.0))
 }
@@ -304,8 +354,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         let use_ = l.r#use.map(|u| u.as_str().to_string()).or_else(|| s.holdings.get(bbl).unwrap().tenants[i].r#use.map(|u| u.as_str().to_string())).unwrap_or_else(|| rec.class.as_str().to_string());
         let add = min(l.sf.0, max(0.0, lr::use_vacant_sf(rec, s.holdings.get(bbl).unwrap(), &use_, Some(month))));
         if add < min(l.sf.0, super::street::min_lettable_sf(rec, &use_)) {
-            news(s, NewsItemKind::Warn, format!("{} lost the expansion space at {}: another LOI signed first; remainder below minimum size.", l.name, rec.address));
-            return Err(format!("{} lost the expansion space: another LOI signed first; the {} sf remainder is below minimum size.", l.name, to_locale_string(round(add))));
+            news(s, NewsItemKind::Warn, format!("{} lost the expansion space at {}: another letter was signed first, and what is left is below the minimum size.", l.name, rec.address));
+            return Err(format!("{} lost the expansion space: another letter was signed first, and the {} sf left is below the minimum size.", l.name, to_locale_string(round(add))));
         }
         charge(s, l, add);
         let rent_now = { let t = &s.holdings.get(bbl).unwrap().tenants[i]; fixed(((t.rentPsf.0 * t.sf.0) + (l.rentPsf.0 * add)) / (t.sf.0 + add), 2) };
@@ -392,8 +442,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         let sf = min(l.sf.0, max(0.0, lr::use_vacant_sf(rec, s.holdings.get(bbl).unwrap(), &use_, Some(month))));
         let floor_sf = super::street::min_lettable_sf(rec, &use_);
         if round(sf) < floor_sf {
-            news(s, NewsItemKind::Warn, format!("{} lost the space at {}: another LOI signed first; the remainder ({} sf) is under the {} sf minimum.", l.name, rec.address, to_locale_string(round(sf)), to_locale_string(floor_sf)));
-            return Err(format!("{} lost the space: another LOI signed first; the {} sf remainder is below minimum size.", l.name, to_locale_string(round(sf))));
+            news(s, NewsItemKind::Warn, format!("{} lost the space at {}: another letter was signed first, and the {} sf left is under the {} sf minimum.", l.name, rec.address, to_locale_string(round(sf)), to_locale_string(floor_sf)));
+            return Err(format!("{} lost the space: another letter was signed first, and the {} sf left is below the minimum size.", l.name, to_locale_string(round(sf))));
         }
         charge(s, l, sf);
         {
@@ -462,7 +512,7 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
     s.holdings.get_mut(bbl).unwrap().darkMs = Some(JsNum(0.0));
     let occ_pct = 100.0 * lettable_occ(rec, s.holdings.get(bbl).unwrap());
     let free_note = if l.freeM.0 != 0.0 && !l.freeM.0.is_nan() { format!(" Free rent through {}; not yet in NOI.", econ::month_label(month + l.freeM.0)) } else { String::new() };
-    let text = format!("Signed: {} — {} sf at {}, ${}/sf, {} yrs, {}%/yr{}. Building is {}% let. Upfront TI and commission: {}.{}",
+    let text = format!("Signed: {}, {} sf at {}, ${}/sf, {} yrs, {}%/yr{}. Building is {}% let. Upfront fit-out and commission: {}.{}",
         l.name, to_locale_string(round(signed_sf)), rec.address, to_fixed(l.rentPsf.0, 0), to_fixed(l.termM.0 / 12.0, 0), to_fixed(bump_of(l.bumpPct), 2),
         if kind(l) == "renewal" { " (renewal)" } else { "" }, to_fixed(occ_pct, 0), super::demand::money(paid), free_note);
     news(s, NewsItemKind::Deal, text);
@@ -501,6 +551,6 @@ pub fn withdraw_dead_letters(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &
     s.lois = keep;
     for l in gone {
         let addr = lots::resolve_rec(p, s, snap, &l.bbl).map_or("your building".to_string(), |r| r.address);
-        s.news.insert(0, NewsItem { q: JsNum(q), kind: NewsItemKind::Info, text: format!("LOI withdrawn · {} · {}. Their space leased to another tenant; the remainder is below minimum size.", l.name, addr), bbl: None, why: None, lease: None });
+        s.news.insert(0, NewsItem { q: JsNum(q), kind: NewsItemKind::Info, text: format!("Letter withdrawn · {} · {}. The space went to another tenant, and what is left is below the minimum size.", l.name, addr), bbl: None, why: None, lease: None });
     }
 }

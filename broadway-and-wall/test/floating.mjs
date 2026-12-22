@@ -77,20 +77,20 @@ ok(fltT.principal <= fixT.principal * 1.05 || !fixT.dscrConstrained,
 console.log("apartments only");
 const office = E.quote(g, arm, price, noi, "office", false, undefined, "standard");
 const flats = E.quote(g, arm, price, noi, "multifamily", false, undefined, "standard");
-ok(office.principal === 0 && /multifamily only/.test(office.concWhy ?? ""), `office: nothing, "${office.concWhy}"`);
+ok(office.principal === 0 && /apartments only/.test(office.concWhy ?? ""), `office: nothing, "${office.concWhy}"`);
 ok(flats.principal > 0, `apartments: ${Math.round(flats.principal / 1000)}K at ${flats.ratePct}%`);
 
 console.log("monthly reset through the cap");
 {
-  const rec = bbls.map((b) => E.resolveRec(parcels, g, b))
-    .find((r) => r && r.class === "multifamily" && !E.isCivicLand(g, r.bbl) && E.assetValue(r, g.econ, E.initialCondition(r)) > 4e6);
-  const worth = E.assetValue(rec, g.econ, E.initialCondition(rec));
-  const grade = E.gradeOf(g, rec);
-  const h = { bbl: rec.bbl, boughtM: 0, costBasis: worth, assessed: worth, loan: null, condition: grade,
-    condIdx: E.initialCondIdx(rec, 0, grade), service: 0, stance: 0, plan: 1, svcIdx: 0.55, tenants: [], cfHistory: [] };
-  E.genRentRoll(g, rec, h, false, true);
-  g.holdings[rec.bbl] = h;
-  E.clearRivalClaims(g, rec.bbl);
+  const inRange = (v) => v > 4e6 && v < 12e6;   // a building the firm's $20M buys outright
+  const rec = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b))
+    .find((r) => r && r.class === "multifamily" && !E.isCivicLand(g, r.bbl) && inRange(E.assetValue(r, g.econ, E.initialCondition(r)))));
+  const worth = Math.round(E.assetValue(rec, g.econ, E.initialCondition(rec)));
+  // bought through the engine's own closing, so nobody else still claims the deed
+  const r = E.executePurchase(g, parcels, rec.bbl, worth, "cash", true, 1);
+  if (r.err) throw new Error(r.err);
+  g = r.s;
+  const h = g.holdings[rec.bbl];
   const loan = E.originate(g, arm, worth, Math.max(E.ownedHoldingNoiYr(g, parcels, h), worth * 0.06), 1, h.condition, "multifamily");
   ok(!!loan && loan.floating && loan.bench === "short" && Math.abs(loan.cap.strike - (E.shortIndexOf(g.econ) + 1)) < 0.011,
     `originated: floating on the short index, cap at ${loan?.cap?.strike}% (short ${E.shortIndexOf(g.econ)}% + 1)`);
@@ -118,22 +118,14 @@ console.log("prepay at par");
   ok(F && E.prepayPenalty(F, g.month + 1, g.econ) > 0, `…where the same desk's fixed sheet charges a step-down (${F && Math.round(E.prepayPenalty(F, g.month + 1, g.econ))})`);
 }
 
-console.log("an old save's floater keeps its coupon");
+console.log("a save from before the short index");
 {
-  const s = structuredClone(g);
-  const bbl = Object.keys(s.holdings)[0];
-  const old = { product: "cordage", floating: true, principal: 1e6, balance: 1e6, ratePct: s.econ.indexRate + 4.1, spread: 4.1,
-    ioUntilM: s.month + 36, amortYears: 30, maturityM: s.month + 36, monthlyPmt: 1, minDSCR: 0.9, maxLTV: 0.92, sweep: false, cleanQs: 0,
-    cap: { strike: s.econ.indexRate + 1, expiresM: s.month + 36 } };
-  s.holdings[bbl].loan = old;
-  delete s.econ.shortIndex;
-  const before = Math.min(s.econ.indexRate, old.cap.strike) + old.spread;
-  const loaded = E.migrateSaveState ? E.migrateSaveState(structuredClone(s)) : null;
-  if (loaded) {
-    const L = loaded.holdings[bbl].loan;
-    const after = Math.min(E.shortIndexOf(loaded.econ), L.cap.strike) + L.spread;
-    ok(L.bench === "short" && Math.abs(after - before) < 0.02, `coupon ${before.toFixed(2)}% before, ${after.toFixed(2)}% after the move to the short index`);
-  } else ok(true, "no migrateSaveState export on the bundle — covered by save-migration");
+  // every floater in a version 40 save already names its index; an older save is refused, never opened at another coupon
+  let why = "it loaded";
+  try { E.migrateSaveState({ ...structuredClone(g), v: 39 }); } catch (e) { why = String(e.message ?? e); }
+  ok(/version 39/.test(why), `a version 39 save is refused (${why.slice(0, 120)})`);
+  const back = E.migrateSaveState(structuredClone(g));
+  ok(back.v === 40, "and this version's save still loads");
 }
 
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");

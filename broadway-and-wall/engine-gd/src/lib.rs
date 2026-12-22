@@ -31,7 +31,7 @@ struct PageMsg { id: serde_json::Value, call: String, #[serde(default)] a: Strin
 fn run_raw(msg: &str, job: i64, send: &mut dyn FnMut(String, bool) -> bool) -> bool {
     match serde_json::from_str::<PageMsg>(msg) {
         Ok(m) => {
-            let out = run(&Job { id: 0, call: m.call, a: m.a, b: m.b, n: if m.n > 0.0 { m.n as u32 } else { 0 }, read: m.read, raw: false });
+            let out = answer_of(&Job { id: 0, call: m.call, a: m.a, b: m.b, n: if m.n > 0.0 { m.n as u32 } else { 0 }, read: m.read, raw: false });
             if m.parts && out.len() > answer::PART { return answer::parts(&m.id, job, &out, send); }
             send(answer::message(&m.id, &out), false)
         }
@@ -65,24 +65,29 @@ fn pool() -> &'static Mutex<Pool> {
 fn lane_tx(p: &mut Pool, lane: usize) -> Sender<Job> {
     while p.tx.len() <= lane {
         let (tx, rx) = channel::<Job>();
-        let dtx = p.dtx.clone();
-        let name = if p.tx.is_empty() { "bw-engine".to_string() } else { format!("bw-engine-{}", p.tx.len()) };
-        let lane_no = p.tx.len();
-        std::thread::Builder::new().name(name).spawn(move || {
-            lower_priority(lane_no);
-            // the threads a month shares its reads out over yield as this one does
-            engine_rs::month::lanes::start_lanes_with(if lane_no == 0 { || lower_priority(0) } else { || lower_priority(1) });
-            for j in rx {
-                let sent = if j.raw { run_raw(&j.a, j.id, &mut |text, more| dtx.send((j.id, text, true, more)).is_ok()) }
-                    else { dtx.send((j.id, run(&j), false, false)).is_ok() };
-                if !sent { break; }
-            }
-            engine_rs::month::lanes::end_lanes();
-        }).expect("an engine thread");
+        start_lane(p.tx.len(), rx, p.dtx.clone());
         p.tx.push(tx);
     }
     p.tx[lane].clone()
 }
+/// Lane `lane`'s thread. Where the engine fails in a job, the page is told so and a new thread takes over the mailbox:
+/// it holds nothing the failed job left half done, and no later job waits for a thread that is gone.
+fn start_lane(lane: usize, rx: Receiver<Job>, dtx: Sender<Done>) {
+    let name = if lane == 0 { "bw-engine".to_string() } else { format!("bw-engine-{lane}") };
+    std::thread::Builder::new().name(name).spawn(move || {
+        lower_priority(lane);
+        // the threads a month shares its reads out over yield as this one does
+        engine_rs::month::lanes::start_lanes_with(if lane == 0 { || lower_priority(0) } else { || lower_priority(1) });
+        while let Ok(j) = rx.recv() {
+            let sent = if j.raw { run_raw(&j.a, j.id, &mut |text, more| dtx.send((j.id, text, true, more)).is_ok()) }
+                else { dtx.send((j.id, answer_of(&j), false, false)).is_ok() };
+            if !sent { break; }
+            if FAILED.get() { start_lane(lane, rx, dtx); break; }
+        }
+        engine_rs::month::lanes::end_lanes();
+    }).expect("an engine thread");
+}
+thread_local! { static FAILED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 /// The engine yields to Godot (CPU_SCALING_PLAN.md: a core is kept for Godot and one for the panels): when the
 /// PC is busy, the frame is drawn first and the month waits. The month played ahead (lane 1) is a guess and
 /// yields to everything. Only the scheduler's order changes, never what a month computes.
@@ -103,6 +108,14 @@ fn lower_priority(lane: usize) {
     #[cfg(not(any(windows, target_os = "linux")))]
     let _ = lane;
 }
+/// The job's answer, an error where the engine failed in it.
+fn answer_of(j: &Job) -> String {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(j))).unwrap_or_else(|e| {
+        FAILED.set(true);
+        let why = e.downcast_ref::<String>().map(String::as_str).or_else(|| e.downcast_ref::<&str>().copied()).unwrap_or("no reason given");
+        format!("error: the engine failed in {}: {why}", j.call)
+    })
+}
 /// One job, on the engine thread: the WebAssembly build's call of the same name.
 fn run(j: &Job) -> String {
     match j.call.as_str() {
@@ -110,17 +123,25 @@ fn run(j: &Job) -> String {
         "parcels_load" => engine_rs::parcels_load(&j.a),
         "adjacency_load" => engine_rs::adjacency_load(&j.a),
         "state_hold" => engine_rs::state_hold(&j.a),
+        "state_held" if j.a == "cuts" => engine_rs::month::held_with_cuts().unwrap_or_else(|e| format!("error: {e}")),
         "state_held" => engine_rs::state_held(),
+        "state_patch" => engine_rs::state_patch(&j.a),
         "state_release" => engine_rs::state_release(),
         // the two threads' states pass between them without the page (month/mod.rs PASSED)
-        "state_pass" => engine_rs::month::pass_json(&j.a).unwrap_or_else(|e| format!("error: {e}")),
-        "state_lend" => engine_rs::month::lend(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default(),
-        "state_take" => engine_rs::month::take_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default(),
+        "state_pass" => engine_rs::month::pass_json(&j.a, j.b == "cuts").unwrap_or_else(|e| format!("error: {e}")),
+        "state_lend" => (if j.b == "on" { engine_rs::month::lend_on(&j.a) } else { engine_rs::month::lend(&j.a) }).err().map(|e| format!("error: {e}")).unwrap_or_default(),
+        "state_copy" => { engine_rs::actions::drop_copy(); engine_rs::month::copy_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
+        "state_drop" => { engine_rs::month::let_go(); String::new() }
+        "state_take" => { engine_rs::actions::drop_copy(); engine_rs::month::take_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
         "iface_call" => engine_rs::iface_call(&j.a, &j.b, j.read),
+        "iface_act" => engine_rs::iface_act(&j.a, &j.b),
         "month_run_held" => engine_rs::month_run_held(&j.a, j.n),
         "month_run" => engine_rs::month_run(&j.a, &j.b, j.n),
+        "month_drop" => String::new(),   // (submit_raw has done it)
         "month_table" => engine_rs::month_table(),
         "creation_json" => { let (name, args) = j.a.split_once('\u{1}').unwrap_or((&j.a, "[]")); engine_rs::creation_json(name, args, &j.b) }
+        #[cfg(test)]
+        "fail" => panic!("as asked"),
         c => format!("error: no call {c} in engine-gd"),
     }
 }
@@ -177,8 +198,18 @@ impl BwEngine {
     fn submit_raw(&self, msg: GString) -> i64 {
         let s = msg.to_string();
         let lane = lane_of(&s);
+        // the months ahead nobody waits for any more stop where they are (month/runner.rs drop_guesses): said to them
+        // here, since a job in their mailbox would be read once they had ended
+        if lane == 1 && s.as_bytes()[..s.len().min(80)].windows(12).any(|w| w == b"\"month_drop\"") {
+            let n = s.split_once("\"a\":\"").and_then(|(_, r)| r.split('"').next()).and_then(|n| n.parse().ok());
+            engine_rs::month::runner::drop_guesses(n.unwrap_or(0));
+        }
         send_on(lane, Job { id: next_id(), call: String::new(), a: s, b: String::new(), n: 0, read: false, raw: true })
     }
+    /// How much of a new game's opening is dealt, in thousandths; -1 when none is being dealt (the start screen).
+    #[func]
+    fn opening_dealt() -> i64 { engine_rs::creation::dealt::now() as i64 }
+
     /// The jobs finished since the last poll, as [id, answer, raw, more] in the order they finished: `raw`, the answer
     /// is the page's message as it is to be posted (`submit_raw`); else the call's answer string. `more`: a part of a
     /// long answer, the rest of it still to come under the same id.
@@ -195,5 +226,27 @@ impl BwEngine {
             out.push(&pair.to_variant());
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_job_the_engine_fails_in_is_answered_and_the_next_one_starts_clean() {
+        let (tx, rx) = channel::<Job>();
+        let (dtx, done) = channel::<Done>();
+        start_lane(1, rx, dtx);
+        let ask = |id: i64, call: &str, raw: bool| {
+            let (call, a) = if raw { (String::new(), serde_json::json!({ "t": "eng", "id": id, "call": call }).to_string()) } else { (call.to_string(), "{\"100\":{}}".to_string()) };
+            tx.send(Job { id, call, a, b: String::new(), n: 0, read: false, raw }).unwrap();
+            done.recv_timeout(std::time::Duration::from_secs(60)).expect("an answer")
+        };
+        assert_eq!(ask(1, "version", false).1, engine_rs::version());
+        let failed = ask(2, "fail", false);
+        assert_eq!((failed.0, failed.1.as_str()), (2, "error: the engine failed in fail: as asked"));
+        assert_eq!(ask(3, "version", false).1, engine_rs::version());
+        assert!(ask(4, "fail", true).1.contains("the engine failed in fail"));
+        assert!(ask(5, "version", true).1.contains(&engine_rs::version()));
     }
 }

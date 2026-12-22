@@ -115,12 +115,18 @@ thread_local! {
     static POOL: RefCell<Option<Pool>> = const { RefCell::new(None) };
     /// A batch is running on this thread (or it is a lane): a batch inside it runs on the spot.
     static BUSY: Cell<bool> = const { Cell::new(false) };
+    /// The most lanes this thread's batches may use just now (`at_most`).
+    static MOST: Cell<usize> = const { Cell::new(usize::MAX) };
 }
+/// This thread's batches use `n` lanes at most, the thread's own among them, until the guard goes (None: as they do).
+pub(crate) fn at_most(n: Option<usize>) -> AtMost { AtMost(MOST.replace(n.map_or(usize::MAX, |n| n.max(1)))) }
+pub(crate) struct AtMost(usize);
+impl Drop for AtMost { fn drop(&mut self) { MOST.set(self.0); } }
 
 /// `(0..n).map(f)`, in order, on as many cores as are free; `mine` makes each lane's own place. `least` is the fewest
 /// items worth a lane.
 pub(crate) fn each_with<C, R: Send>(n: usize, least: usize, mine: impl Fn() -> C + Sync, f: impl Fn(&mut C, usize) -> R + Sync) -> Vec<R> {
-    let lanes = width().min(n / least.max(1));
+    let lanes = width().min(MOST.get()).min(n / least.max(1));
     if lanes < 2 || BUSY.get() || crate::land::TRACE.with(|t| t.borrow().is_some()) {
         if n == 0 { return Vec::new(); }
         let mut c = mine();
@@ -169,20 +175,20 @@ pub(crate) fn each<R: Send>(n: usize, least: usize, f: impl Fn(usize) -> R + Syn
 struct Lent {
     adjacency: Option<Arc<JsMap<Vec<String>>>>,
     views: super::heldviews::Lent, lots: super::lots::Lent, owners: super::owners::Lent,
-    demand: Option<Arc<super::demand::DemandModel>>, lives: super::holderlife::LivesMemo, rooms: Option<super::room::SharedMemo>, outside: u32,
+    markets: super::land::Lent, demand: Option<Arc<super::demand::DemandModel>>, lives: super::holderlife::LivesMemo, rooms: Option<super::room::SharedMemo>, outside: u32,
 }
 impl Lent {
     fn of(s: &GameState) -> Lent {
         Lent {
             adjacency: ADJACENCY.with(|a| a.borrow().clone()),
             views: super::heldviews::lend(s), lots: super::lots::lend(), owners: super::owners::lend(),
-            demand: super::demand::lend(), lives: super::holderlife::lend(), rooms: super::room::lend(), outside: super::dealview::lend(),
+            markets: super::land::lend(), demand: super::demand::lend(), lives: super::holderlife::lend(), rooms: super::room::lend(), outside: super::dealview::lend(),
         }
     }
     fn take(self, table: &JsMap<ParcelRecord>) -> Taken {
         ADJACENCY.with(|a| *a.borrow_mut() = self.adjacency);
         super::heldviews::borrow(self.views); super::lots::borrow(self.lots, Some(table)); super::owners::borrow(self.owners);
-        super::demand::borrow(self.demand); super::holderlife::borrow(self.lives); super::room::borrow(self.rooms); super::dealview::borrow(self.outside);
+        super::land::borrow(self.markets); super::demand::borrow(self.demand); super::holderlife::borrow(self.lives); super::room::borrow(self.rooms); super::dealview::borrow(self.outside);
         Taken
     }
 }
@@ -200,7 +206,7 @@ impl Drop for Taken {
 /// and `recs`. The state must be the held one (any other is read on the spot: its town is the caller's alone).
 pub(crate) fn read<R: Send>(s: &GameState, lp: &LandPx, recs: Recs, n: usize, least: usize, f: impl Fn(&LandPx, Recs, usize) -> R + Sync) -> Vec<R> {
     let here = || (0..n).map(|i| f(lp, recs, i)).collect();
-    if n / least.max(1) < 2 || width() < 2 || BUSY.get() || super::streetmonth::opening() { return here(); }
+    if n / least.max(1) < 2 || width().min(MOST.get()) < 2 || BUSY.get() || super::streetmonth::opening() { return here(); }
     let Some(snap) = super::lots::held_town(s) else { return here() };
     PARCELS.with(|table| {
         let table = table.borrow();

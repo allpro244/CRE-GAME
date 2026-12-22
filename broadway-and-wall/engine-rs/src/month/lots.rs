@@ -30,36 +30,46 @@ fn asset(c: &str) -> AssetClass { AssetClass::from_js(c).expect("class") }
 
 /// mixOf: the building's shares by use; a land or a house lets none.
 pub fn mix_of(rec: &ParcelRecord) -> Vec<(String, f64)> {
-    if let Some(m) = &rec.mix { return m.0.iter().map(|(k, v)| (k.clone(), v.0)).collect(); }
-    match rec.class {
-        AssetClass::Land | AssetClass::House => Vec::new(),
-        c => vec![(c.as_str().to_string(), 1.0)],
-    }
+    let mut out = Vec::new();
+    each_use(rec, |k, v| out.push((k.to_string(), v)));
+    out
 }
-fn share(m: &[(String, f64)], k: &str) -> f64 { match m.iter().find(|(x, _)| x == k) { Some((_, v)) if !v.is_nan() => *v, _ => 0.0 } }
+/// Each entry of mixOf in its order, read where it stands (no copy of the keys).
+pub fn each_use<'a>(rec: &'a ParcelRecord, mut f: impl FnMut(&'a str, f64)) {
+    if let Some(m) = &rec.mix { for (k, v) in &m.0 { f(k, v.0); } return; }
+    match rec.class { AssetClass::Land | AssetClass::House => {} c => f(c.as_str(), 1.0) }
+}
+/// One use's share of mixOf (`?? 0`, a null too).
+pub(super) fn share_of(rec: &ParcelRecord, k: &str) -> f64 {
+    let v = match (&rec.mix, rec.class) {
+        (Some(m), _) => m.0.iter().find(|(x, _)| x == k).map(|(_, v)| v.0),
+        (None, AssetClass::Land | AssetClass::House) => None,
+        (None, c) => (c.as_str() == k).then_some(1.0),
+    };
+    v.filter(|v| !v.is_nan()).unwrap_or(0.0)
+}
 /// useSf: the gross feet of one use.
 pub fn use_sf(rec: &ParcelRecord, use_: &str) -> f64 {
     let a = if truthy(rec.bldgArea.0) { rec.bldgArea.0 } else { 0.0 };
-    a * share(&mix_of(rec), use_)
+    a * share_of(rec, use_)
 }
 /// uses: the building's uses, biggest share first (an insertion sort, ties in the mix's order).
-pub fn uses(rec: &ParcelRecord) -> Vec<String> {
-    let m = mix_of(rec);
-    if m.len() == 1 { return vec![m[0].0.clone()]; }
-    let mut out: Vec<String> = Vec::new();
-    for (k, v) in &m {
-        let v = if v.is_nan() { 0.0 } else { *v };
-        let mut j = out.len();
-        out.push(k.clone());
-        while j > 0 && v - share(&m, &out[j - 1]) > 0.0 { out[j] = out[j - 1].clone(); j -= 1; }
-        out[j] = k.clone();
-    }
-    out
+pub fn uses(rec: &ParcelRecord) -> Vec<String> { uses_ref(rec).into_iter().map(String::from).collect() }
+/// `uses`, the names lent from the record (each carried with its share, a null's 0, while they are sorted).
+pub fn uses_ref(rec: &ParcelRecord) -> Vec<&str> {
+    let mut m: Vec<(&str, f64)> = Vec::new();
+    each_use(rec, |k, v| {
+        let v = if v.is_nan() { 0.0 } else { v };
+        let mut j = m.len();
+        m.push((k, v));
+        while j > 0 && v - m[j - 1].1 > 0.0 { m[j] = m[j - 1]; j -= 1; }
+        m[j] = (k, v);
+    });
+    m.into_iter().map(|x| x.0).collect()
 }
 /// commercialShare.
 pub fn commercial_share(rec: &ParcelRecord) -> f64 {
-    let m = mix_of(rec);
-    share(&m, "office") + share(&m, "retail") + share(&m, "industrial")
+    share_of(rec, "office") + share_of(rec, "retail") + share_of(rec, "industrial")
 }
 /// leasing.ts isCommercial: a building with named tenants in it.
 pub fn is_commercial(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && commercial_share(rec) > 0.02 }
@@ -101,8 +111,8 @@ pub struct PlateStack { #[serde(rename = "use")] pub use_: String, pub plate_sf:
 /// stacksOf: the commercial uses stacked, retail at grade, then industrial, then office.
 pub fn stacks_of(rec: &ParcelRecord) -> Vec<PlateStack> {
     let total_floors = max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 });
-    let weights: Vec<(String, f64)> = uses(rec).into_iter().filter(|u| is_commercial_use(u))
-        .map(|u| { let sf = use_rentable_sf(rec, &u); (u, sf) }).filter(|(_, sf)| *sf > 0.0).collect();
+    let weights: Vec<(&str, f64)> = uses_ref(rec).into_iter().filter(|u| is_commercial_use(u))
+        .map(|u| (u, use_rentable_sf(rec, u))).filter(|(_, sf)| *sf > 0.0).collect();
     let comm_sf = weights.iter().fold(0.0, |a, w| a + w.1);
     if !(comm_sf > 0.0) { return Vec::new(); }
     let mf_sf = use_rentable_sf(rec, "multifamily");
@@ -112,7 +122,7 @@ pub fn stacks_of(rec: &ParcelRecord) -> Vec<PlateStack> {
     if mf_sf > 0.0 && bldg > 0.0 { comm_floors = max(1.0, min(total_floors, round((comm_sf / bldg) * total_floors))); }
     let order = |u: &str| match u { "retail" => 0, "industrial" => 1, "office" => 2, _ => 99 };
     let mut sorted = weights;
-    sorted.sort_by(|a, b| order(&a.0).cmp(&order(&b.0)));
+    sorted.sort_by(|a, b| order(a.0).cmp(&order(b.0)));
     let mut cursor = 1.0;
     let mut remaining = comm_floors;
     let mut stacks: Vec<PlateStack> = Vec::new();
@@ -120,8 +130,8 @@ pub fn stacks_of(rec: &ParcelRecord) -> Vec<PlateStack> {
     for (i, (use_, sf)) in sorted.into_iter().enumerate() {
         let after = (n - i - 1) as f64;
         if remaining <= 0.0 && !stacks.is_empty() {
-            let last = stacks.last().unwrap().clone();
-            stacks.push(PlateStack { use_, plate_sf: sf / last.floors, floors: last.floors, floor_lo: last.floor_lo, floor_hi: last.floor_hi });
+            let (floors, floor_lo, floor_hi) = stacks.last().map(|l| (l.floors, l.floor_lo, l.floor_hi)).unwrap();
+            stacks.push(PlateStack { use_: use_.into(), plate_sf: sf / floors, floors, floor_lo, floor_hi });
             continue;
         }
         let mut floors = if i == n - 1 { max(1.0, remaining) } else {
@@ -130,7 +140,7 @@ pub fn stacks_of(rec: &ParcelRecord) -> Vec<PlateStack> {
             max(1.0, min(want, max(1.0, cap)))
         };
         floors = max(1.0, min(floors, max(1.0, if truthy(remaining) { remaining } else { 1.0 })));
-        stacks.push(PlateStack { use_, plate_sf: sf / floors, floors, floor_lo: cursor, floor_hi: cursor + floors - 1.0 });
+        stacks.push(PlateStack { use_: use_.into(), plate_sf: sf / floors, floors, floor_lo: cursor, floor_hi: cursor + floors - 1.0 });
         cursor += floors;
         remaining = max(0.0, remaining - floors);
     }
@@ -158,8 +168,9 @@ pub fn typical_suite_sf(rec: &ParcelRecord, use_: &str) -> f64 {
 // ── live demand (value.ts) ──────────────────────────────────────────────
 
 /// liveDemand: a lot's demand score moved by its block's drift since the opening.
-pub fn live_demand(s: &GameState, base: f64, block: &str) -> f64 {
-    let drift = or(s.blockD.get(block), 0.0);
+pub fn live_demand(s: &GameState, base: f64, block: &str) -> f64 { live_demand_at(s, base, block, or(s.blockD.get(block), 0.0)) }
+/// live_demand with the block's drift in hand.
+fn live_demand_at(s: &GameState, base: f64, block: &str, drift: f64) -> f64 {
     let anchor = or(s.blockA.as_ref().and_then(|a| a.get(block)), 0.0);
     let start = max(2.0, min(100.0, base + anchor));
     let moved = drift - anchor;
@@ -221,7 +232,7 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     }
     if truthy(adj) { out.landPsf = JsNum(rec.landPsf.0 * adj); }
     if truthy(dd) {
-        let d1 = live_demand(s, rec.demandScore.0, &rec.block);
+        let d1 = live_demand_at(s, rec.demandScore.0, &rec.block, dd);
         out.demandScore = JsNum(d1);
         out.landPsf = JsNum(out.landPsf.0 * ((0.6 + 0.9 * d1 / 100.0) / (0.6 + 0.9 * rec.demandScore.0 / 100.0)));
     }

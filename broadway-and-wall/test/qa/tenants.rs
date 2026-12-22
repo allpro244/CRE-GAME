@@ -1,6 +1,6 @@
 // QA readers and steps: tenants, rents and a building's condition. Linked only into the QA build (test/qa.rs).
 use super::*;
-use engine_rs::{actions, land::{market as M, value as V}, state::types::*};
+use engine_rs::{actions, land::value as V, state::types::*};
 
 fn num(v:&Value)->f64 {v.as_f64().expect("number")}
 macro_rules! row {($v:expr)=>{serde_json::from_value($v.clone()).expect("row")}}
@@ -20,19 +20,6 @@ fn deed(v:&Value)->Holding {
     row!(full)
 }
 fn parts4(v:&Value)->parts::Parts {parts::of(&row!(v))}
-/// The held economy with the fields handed over in place of its own (null: the economy has none).
-fn econ_with(s:&GameState,v:&Value)->Econ {
-    let mut e=s.econ.clone();
-    for (k,x) in v.as_object().expect("economy") {match k.as_str() {
-        "stock"=>e.stock=row!(x),"occupied"=>e.occupied=row!(x),"rentIdx"=>e.rentIdx=row!(x),
-        "darkSf"=>e.darkSf=row!(x),"pool"=>e.pool=row!(x),"turnMeas"=>e.turnMeas=row!(x),"effRentIdx"=>e.effRentIdx=row!(x),
-        "rentFilt"=>e.rentFilt=row!(x),"comps"=>e.comps=row!(x),"tierCtx"=>e.tierCtx=row!(x),
-        _=>panic!("no fixture for econ.{k}")
-    }}
-    e
-}
-fn grade(v:&Value)->Option<&'static str> {v.as_str().map(|x|tables::COND_BANDS.iter().map(|b|b.0).find(|g|*g==x).expect("a grade"))}
-
 /// The rules that need no town: a building's age, its parts, its rent for quality, and a landlord's book.
 fn rule(name:&str,a:&Value,s:&GameState)->Option<Value> {
     Some(match name {
@@ -44,7 +31,11 @@ fn rule(name:&str,a:&Value,s:&GameState)->Option<Value> {
         "heightPremium"=>json!(V::height_premium(num(&a[0]))),
         "openingCondIdx"=>json!(V::opening_cond_idx(num(&a[0]))),
         "condWear"=>json!(leasedesk::cond_wear(&lot(&a[0]),num(&a[1]))),
-        "partNew"=>json!(dealview::part_new(&lot(&a[0]),num(&a[1]))),
+        // (rec, month): all its parts; or one of them (a[2])
+        "partNew"=>json!(match a[2].as_str() {
+            Some(k)=>parts::part_new(&lot(&a[0]),num(&a[1]),parts::PART_IDS.iter().position(|x|*x==k).expect("a building part")),
+            None=>dealview::part_new(&lot(&a[0]),num(&a[1]))
+        }),
         "partsMean"=>json!(parts::parts_mean(&parts4(&a[0]))),
         "catchUpCapex"=>json!(dealview::catch_up_capex_parts(&lot(&a[0]),num(&a[1]),num(&a[2]),num(&a[3]),a.get(4).filter(|p|!p.is_null()).map(parts4))),
         "plantSave"=>json!(holding::plant_save(&lot(&a[0]),&holding::HoldView::of(&deed(&a[1])))),
@@ -53,15 +44,12 @@ fn rule(name:&str,a:&Value,s:&GameState)->Option<Value> {
             actions::dev::step_parts(&lot(&a[0]),&mut p,num(&a[2]),num(&a[3]),a[4]==true,num(&a[5]));
             json!(parts::to(p))
         },
-        "tables"=>json!({"MAX_COVERAGE":{"office":V::MAX_COVERAGE[M::OFFICE],"retail":V::MAX_COVERAGE[M::RETAIL],
-            "multifamily":V::MAX_COVERAGE[M::MULTIFAMILY],"industrial":V::MAX_COVERAGE[M::INDUSTRIAL]},
-            "PART_WEAR":tables::PART_WEAR.iter().map(|(k,v)|(*k,*v)).collect::<std::collections::BTreeMap<_,_>>(),
+        "tables"=>json!({"PART_WEAR":tables::PART_WEAR.iter().map(|(k,v)|(*k,*v)).collect::<std::collections::BTreeMap<_,_>>(),
             "BTS_TERM_DEFAULT_Y":devplan::bts_term_y(None)}),
         // the space market
         "housableStock"=>json!(econ::housable_stock(&econ_with(s,&a[0]),a[1].as_str().unwrap())),
         "turnoverYr"=>json!(econ::turnover_yr(&econ_with(s,&a[0]),a[1].as_str().unwrap())),
         "reletLag"=>json!(econ::relet_lag(&econ_with(s,&a[0]),a[1].as_str().unwrap())),
-        "residenceVac"=>json!(citygrowth::residence_vac(&econ_with(s,&a[0]),a[1].as_str().unwrap())),
         "betweenTenantsSf"=>json!(econ::between_tenants_sf(num(&a[2]),a[1].as_str().unwrap(),&econ_with(s,&a[0]))),
         "reletMonths"=>json!(econ::relet_months(a[0].as_str().unwrap())),
         // the month's rent read off the leases, on the index it opened with
@@ -95,7 +83,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         // a firm's own price for a made-up building, let and stabilised
         "stabilisedBid"=>{
             let rec=lot(&a[0]);
-            let r=s.rivals.iter().find(|r|r.id==key).expect("no such firm");
+            let r=&s.rivals[firm_at(s,key)];
             let cond=grade(&a[1]).expect("a grade");
             let mk=land::market_of(&s.econ);
             let lp=value::LandPx::new(&s.econ,mk.as_ref());

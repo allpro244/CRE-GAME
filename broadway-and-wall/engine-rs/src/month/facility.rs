@@ -57,7 +57,7 @@ pub fn prepay_penalty(loan: &Loan, balance: f64, month: f64, e: &Econ) -> f64 {
     let p = loan.prepay.map_or("open", |p| p.as_str());
     let left = max(0.0, or(loan.prepayUntilM, 0.0) - month);
     if p == "open" || left <= 0.0 { return 0.0; }
-    if p == "stepdown" { return round(balance * min(0.05, 0.01 * (left / 12.0).ceil())); }
+    if p == "stepdown" { return round(balance * min(0.05, 0.02 * (left / 12.0).ceil())); }
     let reinvest = max(0.0, (if loan.floating == Some(true) { e.shortIndex.unwrap_or(e.indexRate).0 } else { e.indexRate.0 }) / 100.0);
     let lost_mo = (balance * max(0.0, loan.ratePct.0 / 100.0 - reinvest)) / 12.0;
     let r = reinvest / 12.0;
@@ -105,10 +105,10 @@ pub fn pool_quality_full(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parcel
     let hhi_v = by_bldg.iter().fold(0.0, |a, v| a + pow(v / value, 2.0));
     let hhi_c = by_class.iter().fold(0.0, |a, x| a + pow(x.1 / value, 2.0));
     let top = by_bldg.iter().fold(f64::NEG_INFINITY, |a, v| max(a, *v)) / value;
-    let why = if by_bldg.len() < FACILITY_MIN_ASSETS { format!("a pool of {} is not a pool", by_bldg.len()) }
-        else if top > 0.45 { format!("one building is {}% of the collateral", fx(top * 100.0, 0)) }
-        else if by_class.len() == 1 { format!("every building in it is {}", by_class[0].0) }
-        else { format!("{} buildings across {} class{}", by_bldg.len(), by_class.len(), if by_class.len() == 1 { "" } else { "es" }) };
+    let why = if by_bldg.len() < FACILITY_MIN_ASSETS { format!("{} building is not enough for a facility", by_bldg.len()) }
+        else if top > 0.45 { format!("one building is {}% of the total value", fx(top * 100.0, 0)) }
+        else if by_class.len() == 1 { format!("the buildings are all {}", pq::kind_word(by_class[0].0)) }
+        else { format!("{} buildings of {} type{}", by_bldg.len(), by_class.len(), if by_class.len() == 1 { "" } else { "s" }) };
     PoolQ { score: max(0.0, min(1.0, ((1.0 - hhi_v) + (1.0 - hhi_c)) / 2.0)), hhi_value: hhi_v, hhi_class: hhi_c, classes: by_class.len(), value, noi, why }
 }
 
@@ -158,11 +158,11 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let fees = round(base * 0.01) + round(base * points);
         let caller = s.facility.as_ref().is_some_and(|f| f.accelM.is_some() && f.lender == pr.lender);
         let label = T::PRODUCT_FULL_LABELS.iter().find(|x| x.0 == pr.id).map_or("", |x| x.1);
-        let classes_list = || pr.classes.split(',').collect::<Vec<_>>().join(", ");
-        let why = if caller { Some(format!("{} accelerated this facility and will not rewrite it — another desk has to take it out.", pr.lender)) }
-            else if n < FACILITY_MIN_ASSETS { Some(format!("{label} will not paper a pool of {n}. Pledge at least {FACILITY_MIN_ASSETS} buildings.")) }
-            else if off_class { Some(format!("{} lends on {} only, and this pool is not all {}.", label.split(" · ").next().unwrap_or(""), classes_list(), classes_list())) }
-            else if !open { Some(format!("{label} has stopped writing new paper this cycle.")) }
+        let classes_list = || pr.classes.split(',').map(pq::kind_word).collect::<Vec<_>>().join(", ");
+        let why = if caller { Some(format!("{} has called this facility and will not refinance it. Another lender has to repay it.", pr.lender)) }
+            else if n < FACILITY_MIN_ASSETS { Some(format!("{label} needs at least {FACILITY_MIN_ASSETS} buildings behind a facility. Pledge more.")) }
+            else if off_class { Some(format!("{} lends on {} only, and some of these buildings are not {}.", label.split(" · ").next().unwrap_or(""), classes_list(), classes_list())) }
+            else if !open { Some(format!("{label} is not making new loans now.")) }
             else { None };
         let available = why.is_none();
         out.push(FQuote { lender: pr.lender, product_id: pr.id, rate_pct, base, floating: pr.floating, spread: fixed(rate_pct - bench, 2), recourse: pq::recourse(&pr),
@@ -297,12 +297,12 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         super::fund::log_books(s, "sold", surplus);
     }
     let short = max(0.0, balance - max(0.0, gross - costs));
-    let text = format!("Receiver sale \u{b7} facility pool \u{b7} {taken} building{} for ${}M vs ${}M balance{}{}{}{}",
+    let text = format!("Receiver sale \u{b7} the facility's buildings \u{b7} {taken} building{} sold for ${}M against ${}M owed{}{}{}{}",
         if taken == 1 { "" } else { "s" }, fx(gross / 1e6, 1), fx(balance / 1e6, 1),
-        if !reo.is_empty() { format!(" ({} taken by {lender}'s credit bid)", reo.len()) } else { String::new() },
-        if surplus > 0.0 { format!("; surplus to you {}.", money(surplus)) } else { "; no surplus.".into() },
-        if released > 0 { format!(" Lien satisfied: {released} building{} released to you.", if released == 1 { "" } else { "s" }) } else { String::new() },
-        if short > 0.0 { if recourse { format!(" Recourse: the {} deficiency is yours.", money(short)) } else { format!(" Non-recourse: the {} shortfall is {lender}'s loss.", money(short)) } } else { String::new() });
+        if !reo.is_empty() { format!(" ({} taken by {lender}, which bid its loan instead of cash)", reo.len()) } else { String::new() },
+        if surplus > 0.0 { format!(". You get the {} left over.", money(surplus)) } else { ". Nothing is left over.".into() },
+        if released > 0 { format!(" The loan is repaid, and {released} building{} released to you.", if released == 1 { " is" } else { "s are" }) } else { String::new() },
+        if short > 0.0 { if recourse { format!(" You guaranteed the loan, so you owe the {} shortfall.", money(short)) } else { format!(" You did not guarantee the loan, so the {} shortfall is {lender}'s loss.", money(short)) } } else { String::new() });
     news(s, NewsItemKind::Warn, text);
     s.facility = None;
     if short > 0.0 && recourse {
@@ -334,7 +334,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             f.accelM = None;
             f.sweep = Some(true);
             if f.breachedSince.is_none() { f.breachedSince = Some(JsNum(q)); }
-            news(s, NewsItemKind::Info, format!("{lender} withdrew the acceleration; payments are current. Cash sweep stays on until the covenant is cured."));
+            news(s, NewsItemKind::Info, format!("{lender} no longer demands the whole facility back, because your payments are up to date. The cash sweep stays on until the facility passes its covenants."));
         }
     }
     if s.facility.as_ref().unwrap().accelM.is_some() { return accelerate(s, dv, p, snap); }
@@ -367,14 +367,14 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             if arrears >= FACILITY_CURE_M && f.accelM.is_none() {
                 f.accelM = Some(JsNum(q));
                 f.accelWhy = Some(FacilityAccelWhy::Arrears);
-                news(s, NewsItemKind::Warn, format!("{lender} has accelerated the facility after {} months of unpaid debt service. The whole balance is due over all {n} buildings.", crate::fmt::number_to_string(arrears)));
+                news(s, NewsItemKind::Warn, format!("{lender} has called the whole facility after {} months of missed payments. The full balance is due, secured on all {n} buildings.", crate::fmt::number_to_string(arrears)));
                 return out;
             }
             if arrears == 3.0 {
-                news(s, NewsItemKind::Warn, format!("Facility default · {lender}: three months of short payments. Cash flow swept; {} months to cure before acceleration.", crate::fmt::number_to_string(FACILITY_CURE_M)));
+                news(s, NewsItemKind::Warn, format!("Facility default · {lender}: three months of missed payments. The buildings' spare cash goes to the lender, and at {} months of missed payments it calls the whole loan.", crate::fmt::number_to_string(FACILITY_CURE_M)));
             }
         } else {
-            news(s, NewsItemKind::Warn, format!("The facility payment came up {} short — month {} of arrears to {lender}; shortfall added to the balance at {}%. A third month defaults all {n} buildings with a cash sweep.",
+            news(s, NewsItemKind::Warn, format!("The facility payment came up {} short, month {} behind with {lender}. The shortfall is added to the balance at {}%. A third month in a row puts all {n} buildings in default with a cash sweep.",
                 dollars(unpaid), crate::fmt::number_to_string(arrears), fx(rate, 2)));
         }
     } else { fac(s).arrearsMs = Some(JsNum(0.0)); }
@@ -406,7 +406,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             }
             if s.facility.as_ref().unwrap().balance.0 <= 0.0 {
                 s.facility = None;
-                news(s, NewsItemKind::Deal, "Facility repaid in full. All pledged buildings unencumbered.".into());
+                news(s, NewsItemKind::Deal, "Facility repaid in full. Its buildings have no loan on them now.".into());
                 return out;
             }
         }
@@ -420,13 +420,13 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 f.breachedSince = Some(JsNum(q));
                 f.sweep = Some(true);
                 let what = match (d_low, dscr) {
-                    (true, Some(d)) => format!("DSCR {}x vs {}x covenant. ", fx(d, 2), fx(min_dscr, 2)),
-                    _ => format!("LTV {}% vs {}% covenant. ", fx(ltv.unwrap_or(0.0) * 100.0, 0), fx(max_ltv * 100.0, 0)),
+                    (true, Some(d)) => format!("DSCR {}x, below the {}x covenant. ", fx(d, 2), fx(min_dscr, 2)),
+                    _ => format!("LTV {}%, over the {}% covenant. ", fx(ltv.unwrap_or(0.0) * 100.0, 0), fx(max_ltv * 100.0, 0)),
                 };
-                news(s, NewsItemKind::Warn, format!("Facility covenant default · {lender}: {what}All pledged buildings' surplus cash swept to principal until it passes. Pay down to cure."));
+                news(s, NewsItemKind::Warn, format!("Facility covenant broken · {lender}: {what}Every pledged building's spare cash pays the loan down until it passes. Pay the loan down to pass sooner."));
             }
             Some(since) if q - since.0 == FACILITY_CURE_M => {
-                news(s, NewsItemKind::Warn, format!("Facility in breach for a year; {lender} still sweeping cash flow to principal. No acceleration while payments are current. Cure with a paydown or refinance."));
+                news(s, NewsItemKind::Warn, format!("The facility has failed its covenants for a year, and {lender} still takes the spare cash to pay it down. It will not call the loan while you pay on time. Pay it down or refinance to end this."));
             }
             _ => {}
         }
@@ -435,7 +435,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         f.breachedSince = None;
         let called = f.noticedM.is_some();
         if !called { f.sweep = None; }
-        news(s, NewsItemKind::Deal, if called { "Facility back within covenants; maturity still called and cash still swept.".into() } else { "Facility back within covenants; cash sweep lifted.".into() });
+        news(s, NewsItemKind::Deal, if called { "The facility passes its covenants again. The balance is still due and the cash sweep stays on.".into() } else { "The facility passes its covenants again, and the cash sweep is lifted.".into() });
     }
     if s.facility.as_ref().unwrap().sweep == Some(true) && s.facility.as_ref().unwrap().balance.0 > 0.0 {
         let bbls = s.facility.as_ref().unwrap().bbls.clone();
@@ -474,17 +474,17 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             let mp = facility_pmt(rolled, rn.rate_pct, rn.io_m, rn.amort_years);
             let dscr_t = if mp * 12.0 > 0.0 { rn.noi / (mp * 12.0) } else { 0.0 };
             let (n, mat) = { let f = s.facility.as_ref().unwrap(); (f.bbls.len(), f.maturityM.0) };
-            news(s, NewsItemKind::Deal, format!("Facility renewed · {} · {} across {n} buildings at {}% for {} years (was {}%), {} of fees and points{}. {}/month, {}x DSCR vs {}x covenant, due {}. {}",
+            news(s, NewsItemKind::Deal, format!("Facility renewed · {} · {} across {n} buildings at {}% for {} years (was {}%), {} of fees and points{}. {} a month, {}x DSCR against a {}x covenant, due {}. {}",
                 rn.lender, dollars(rolled), fx(rn.rate_pct, 2), crate::fmt::number_to_string(round(rn.term_m / 12.0)), fx(old_rate, 2), dollars(fees),
-                if spent > 0.0 { "" } else { " financed in the loan" }, dollars(mp), fx(dscr_t, 2), fx(rn.min_dscr, 2), month_label(mat),
-                if was_called { "Maturity call withdrawn; sweep lifted." } else { "" }));
+                if spent > 0.0 { "" } else { " added to the loan" }, dollars(mp), fx(dscr_t, 2), fx(rn.min_dscr, 2), month_label(mat),
+                if was_called { "It is no longer overdue, and the cash sweep is lifted." } else { "" }));
             return out;
         }
         if cr::fundable_now(s, dv, p, snap, true) >= bal {
             let paid = cr::fund_cash_need(s, dv, p, snap, bal, true);
             log_principal_firm(s, -paid);
             s.facility = None;
-            news(s, NewsItemKind::Deal, format!("Facility matured with no refinance; repaid {} from firm liquidity. Buildings unencumbered.", dollars(bal)));
+            news(s, NewsItemKind::Deal, format!("Facility due with no new loan, so you repaid {} from cash and the line of credit. Its buildings have no loan on them now.", dollars(bal)));
             return out;
         }
         let gap = max(0.0, bal - base);
@@ -495,17 +495,17 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 f.noticedM = Some(JsNum(q));
                 f.sweep = Some(true);
                 let why = if fee_short > 0.0 {
-                    format!("{} would renew it, but its fees run {} past what its advance covers and the firm cannot pay them. ", best.as_ref().map_or("a desk", |b| b.lender), dollars(fee_short))
-                } else if base > 0.0 { format!("market sizes {}, {} short. ", dollars(base), dollars(gap)) } else { "no lender quoting. ".into() };
-                news(s, NewsItemKind::Warn, format!("Facility matured · {} outstanding, no full refinance — {why}{lender} called the maturity and is sweeping cash flow. {} months to refinance, {}, or sell buildings; then a receiver sells all {n}. Recourse.",
-                    dollars(bal), crate::fmt::number_to_string(FACILITY_CURE_M), if base > 0.0 { format!("pay down below {}", dollars(base)) } else { "repay".into() }));
+                    format!("{} would renew it, but its fees run {} past what it will lend and you cannot pay them. ", best.as_ref().map_or("a lender", |b| b.lender), dollars(fee_short))
+                } else if base > 0.0 { format!("lenders will lend {}, {} short. ", dollars(base), dollars(gap)) } else { "no lender is offering a loan. ".into() };
+                news(s, NewsItemKind::Warn, format!("Facility due · {} outstanding and no new loan repays it: {why}{lender} demands the whole balance and sweeps the spare cash. You have {} months to refinance, {}, or sell buildings. Then a receiver sells all {n}{}.",
+                    dollars(bal), crate::fmt::number_to_string(FACILITY_CURE_M), if base > 0.0 { format!("pay it down below {}", dollars(base)) } else { "repay it".into() }, if s.facility.as_ref().unwrap().recourse { ", and you owe any shortfall" } else { "" }));
             }
             Some(nm) if q - nm.0 >= FACILITY_CURE_M => {
                 let f = fac(s);
                 f.accelM = Some(JsNum(q));
                 f.accelWhy = Some(FacilityAccelWhy::Maturity);
-                news(s, NewsItemKind::Warn, format!("Facility accelerated · {lender} · {} outstanding {} months after the maturity call{}. Receiver appointed over all {n} buildings.",
-                    dollars(bal), crate::fmt::number_to_string(FACILITY_CURE_M), if base > 0.0 { format!(" (market sizes {})", dollars(base)) } else { ", no lender quoting".into() }));
+                news(s, NewsItemKind::Warn, format!("Facility called · {lender} · {} still owed {} months after it came due{}. A receiver will sell all {n} buildings unless you repay or refinance.",
+                    dollars(bal), crate::fmt::number_to_string(FACILITY_CURE_M), if base > 0.0 { format!(" (lenders will lend {})", dollars(base)) } else { ", with no lender offering a loan".into() }));
                 return out;
             }
             _ => {}

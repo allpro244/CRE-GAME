@@ -174,7 +174,7 @@ export const Cutaway = memo(function Cutaway({ f, lens, asOf, pick }: {
         const [cx, cy] = g.R((x0 + x1) / 2, (z0 + z1) / 2);
         const max = Math.floor(facePx / 6.1);
         const x = s.kind === "tenant" ? byIdx.get(s.idx!)! : null;
-        let text = x ? x.t.name : s.kind === "vacant" ? "Vacant" : s.kind === "turning" ? "Make-ready" : "";
+        let text = x ? x.t.name : s.kind === "vacant" ? "Vacant" : s.kind === "turning" ? "Being readied" : "";
         if (text.length > max) text = max >= 5 ? text.slice(0, max - 1) + "…" : "";
         const sub = x && fh >= 30 ? `${sf(Math.round(x.t.sf))} · $${x.t.rentPsf.toFixed(0)} · ${monthLabel(x.t.endM)}` : "";
         if (text) {
@@ -291,8 +291,8 @@ export const LotView = memo(function LotView({ f, lessee }: {
         ))}
       </g>
       <text className="pf-lot-note" x={VW / 2} y={VH - 12} textAnchor="middle">
-        {lessee ? `The lessee's building: ${lessee.floors} floors · ${sf(lessee.sf)}`
-            : `Zoning ${rec.zoneDist} · FAR ${far.toFixed(1)} · up to ${sf(mb.gsf)} on ${mb.floors} floors`}
+        {lessee ? `The building on your land: ${lessee.floors} floor${lessee.floors === 1 ? "" : "s"} · ${sf(lessee.sf)}`
+            : `Zoning ${rec.zoneDist} · FAR ${far.toFixed(1)} · up to ${sf(mb.gsf)} on ${mb.floors} floor${mb.floors === 1 ? "" : "s"}`}
       </text>
     </svg>
   );

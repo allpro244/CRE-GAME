@@ -18,8 +18,12 @@ use super::tables as T;
 /// leasing.ts expenseLoadPsf
 pub fn expense_load_psf(lp: &value::LandPx, rec: &ParcelRecord, e: &Econ, cond: &str, use_: &str, assessed: Option<f64>) -> f64 {
     let op = value::opex_psf(use_, e) * value::loc_opex_mult(rec, e, use_);
-    let a = assessed.or_else(|| e.assessRoll.as_ref().and_then(|r| r.get(&rec.bbl)).map(|v| v.0)).unwrap_or_else(|| value::asset_value(lp, rec, e, cond, None));
+    let a = assessed.unwrap_or_else(|| assessed_at(lp, rec, e, cond));
     op + a * value::tax_rate(e) / max(1.0, lots::rentable_sf(rec))
+}
+/// What a building nobody has given an assessment for is taxed on: the assessor's roll, or its value to the street.
+pub fn assessed_at(lp: &value::LandPx, rec: &ParcelRecord, e: &Econ, cond: &str) -> f64 {
+    e.assessRoll.as_ref().and_then(|r| r.get(&rec.bbl)).map(|v| v.0).unwrap_or_else(|| value::asset_value(lp, rec, e, cond, None))
 }
 /// mix.ts dominantUse
 pub fn dominant_use(rec: &ParcelRecord) -> String { lots::uses(rec).into_iter().next().unwrap_or_else(|| "office".into()) }
@@ -42,7 +46,7 @@ pub fn use_vacant_sf(rec: &ParcelRecord, h: &Holding, use_: &str, month: Option<
 pub fn renewal_refresh_share(fit_age_yrs: f64) -> f64 { max(0.0, min(1.0, min(0.5, 0.15 + 0.035 * max(0.0, fit_age_yrs)))) }
 /// leasing.ts marketedAgeM
 pub fn marketed_age_m(h: &Holding, k: &str, m: f64) -> f64 { h.mktSince.as_ref().and_then(|x| x.get(k)).map_or(0.0, |at| max(0.0, m - at.m.0)) }
-const LISTED_REACH: f64 = 0.95;
+const LISTED_REACH: f64 = 0.5;
 const DESK_REACH_MO: f64 = 0.51;
 /// leasing.ts reachOf
 pub fn reach_of(age_m: f64, exclusive: bool) -> f64 {

@@ -79,7 +79,7 @@ pub fn record_allocation(s: &mut GameState, bbl: &str, address: &str, equity: f6
     s.fundConflicts.get_or_insert_with(Vec::new).push(GameStateFundConflictsItem { m, bbl: bbl.into(), address: address.into(), fundShare: JsNum(fund_share),
         entitled: JsNum(entitled), equity: JsNum(round(equity)) });
     let pct = |x: f64| crate::fmt::number_to_string(round(x * 100.0));
-    let text = format!("Allocation conflict · {address}: your fund was entitled to {}% of this deal and got {}%. Its LPs see it in the next report — a GP taking a mandate deal for itself is the conflict ILPA's principles name first.",
+    let text = format!("Allocation conflict · {address}: your fund was entitled to {}% of this deal and got {}%. Its investors see it in the next report: a manager keeping a deal meant for the fund is the conflict they watch for most.",
         pct(entitled), pct(fund_share));
     s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
     true
@@ -173,12 +173,14 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let capped = ltv_cap * uw_basis;
     let cap_premium = if prod.floating { super::rivaldebt::cap_premium_on(principal) } else { 0.0 };
     let points_fee = round(principal * super::tables::get(super::tables::PRODUCT_POINTS, prod.id).unwrap_or(0.0));
+    // The appraisal is named last but one: `capped` is already sized on it, so a loan under that was cut by the income
+    // or by what this lender will lend one borrower, and saying "the appraisal" sends the player after the wrong thing.
     let bind = if q.guarantor_constrained == Some(true) { "guarantor" }
-        else if overpay > price * 0.005 { "appraisal" }
         else if q.stab_constrained == Some(true) { "stab" }
         else if q.dscr_constrained { "dscr" }
         else if q.dy_constrained { "dy" }
         else if q.principal < capped * 0.995 { "credit" }
+        else if overpay > price * 0.005 { "appraisal" }
         else { "ltv" };
     BuyQuote {
         principal, rate_pct: rate, sheet_pct: Some(sheet), equity: price - principal + closing + cap_premium + points_fee - deposits, deposits, cap_premium, points_fee,

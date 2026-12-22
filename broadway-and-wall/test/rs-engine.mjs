@@ -55,6 +55,10 @@ const EXTRA = {
   useOccupancy: { ret: "read", args: ["rec","econ","json","json"] },
   // actions/purchase.rs run: executePurchase(s, parcels, bbl, price, product, offMarket, lev?, opts?)
   executePurchase: { ret: "act", args: ["state", "parcels", "bbl", "json", "json", "json", "json", "json"] },
+  // the asking rent's steps, which the page works out itself (src/shared/value.ts; test/ask-steps.mjs)
+  stanceOf: { ret: "read", args: ["holding", "json"] },
+  askPctOfStance: { ret: "read", args: ["json"] },
+  askStanceOfPct: { ret: "read", args: ["json"] },
   // arms whose wrappers left src/iface/gen when the page stopped calling them (#1616, #1618: a new game is dealt
   // natively), with the signatures their wrappers had
   newGame: { ret: "state", args: ["json", "parcels", "json", "json", "json"] },
@@ -64,6 +68,8 @@ const EXTRA = {
   siteShareQuote: { ret: "read", args: ["state", "parcels", "bbl", "json"] },
   recastPayment: { ret: "read", args: ["json", "json"] },
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
+  // actions/portfolio.rs run: listStreetPortfolio(s, parcels, bbls, askOverride?)
+  listStreetPortfolio: { ret: "act", args: ["state", "parcels", "json", "json"] },
 };
 /** One-line helpers with no game state (TS_RETIRE_PLAN.md: they move with the types), as the engine writes them. */
 const PURE = {
@@ -151,7 +157,8 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
   let lastSeen = null;    // the last state a call was handed or answered with (a call handed only a record reads it)
   const stats = { calls: 0, crossings: 0, months: 0 };
 
-  const loadTown = (parcels, adjacency) => {
+  // no adjacency named: the one loaded with this table
+  const loadTown = (parcels, adjacency = town?.parcels === parcels ? town.adjacency : null) => {
     if (town && town.parcels === parcels && town.adjacency === (adjacency ?? null)) return;
     const p = rs.parcels_load(JSON.stringify(parcels));
     if (String(p).startsWith("error")) fail("parcels_load", p);
@@ -349,7 +356,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
     },
     /** sim.ts newGame(seed, parcels, money?, setup?, where?): the opening state, held */
     newGame(seed, parcels, money, setup, where) {
-      loadTown(parcels, town?.parcels === parcels ? town.adjacency : null);
+      loadTown(parcels);
       return call("newGame", specs.newGame, [seed, parcels, money, setup, where], cur);
     },
     /**
@@ -387,6 +394,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
     heldText: () => rs.state_held(),
   };
   E.advanceQuarter = E.advanceMonth;
+  E.adoptCuts = adoptCuts;
   /** the table Rust holds after a cut, into the harness's own (new lots added, changed records replaced) */
   function adoptCuts(parcels, bbls) {
     const got = rs.creation_json("parcelsDump", "[]", "null");

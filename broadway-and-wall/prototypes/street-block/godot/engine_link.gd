@@ -36,6 +36,11 @@ func _can_batch() -> bool:
 	return engine != null and send_raw.is_valid() and engine.has_method("submit_raw")
 
 
+# How much of a new game's opening the engine has dealt, in thousandths; -1 when it is not dealing one (or cannot say).
+func dealt() -> int:
+	return engine.opening_dealt() if engine != null and engine.has_method("opening_dealt") else -1
+
+
 # Each call remains a raw JSON string so its arguments reach Rust unchanged.
 func handle_reads(calls: Array) -> void:
 	var raw := _can_batch()

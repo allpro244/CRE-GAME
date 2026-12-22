@@ -342,7 +342,7 @@ fn distribute(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[St
         let who = if reason == "trust" { "trustees" } else { "executors" };
         let why = if heirs.is_empty() { "there are no close heirs to keep" } else { "none of the heirs wants to keep" };
         let what = if book.len() == 1 { "the building".to_string() } else { format!("the {} buildings", book.len()) };
-        news(s, format!("{}: the {who} are selling — {why} {what}.", h.name));
+        news(s, format!("{}: the {who} are selling because {why} {what}.", h.name));
         return list_all(s, reason);
     }
     let (n, k) = (heirs.len() as f64, keepers.len() as f64);
@@ -368,7 +368,7 @@ fn distribute(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[St
         }
         if net < gap || out.len() == book.len() {
             turn_over(s, h, gen, &heirs, form);
-            news(s, format!("{}: the heirs cannot buy each other out, and the book goes to a partition sale.", h.name));
+            news(s, format!("{}: the heirs cannot buy each other out, so everything they own is being sold.", h.name));
             return list_all(s, "estate");
         }
         life_state(s, &h.id).needs.get_or_insert_with(Vec::new).push(need(month, round(gap), 0.0, month, "buyout", "co-heirs"));
@@ -383,7 +383,7 @@ fn distribute(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[St
     let text = match firm {
         Some(name) => format!("{} settled: {who} {} as {name}, a new competitor.", h.name, if kept.len() == 1 { "the building".to_string() } else { format!("{} buildings", kept.len()) }),
         None => {
-            let mut t = format!("{} settled: {who} the book", h.name);
+            let mut t = format!("{} settled: {who} the property", h.name);
             if n > k {
                 let sib = (n - k) as usize;
                 t += &format!(", buying out {sib} {}", if sib == 1 { "sibling" } else { "siblings" });
@@ -485,7 +485,7 @@ fn partner_leaves(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: 
     let payee = if death { "a late partner's estate" } else { "a retiring partner" };
     let (out, wound) = fund_buyout(s, p, h, book, payout, rate, due, payee, "buyout", (v, d, cash));
     if wound {
-        news(s, format!("{} is being wound up: a partner has {} and the others cannot pay {} out of anything short of the whole book.", h.name,
+        news(s, format!("{} is being wound up: a partner has {} and the others cannot pay {} out without selling everything.", h.name,
             if death { "died" } else { "retired" }, if death { "the estate" } else { "the share" }));
         return out;
     }
@@ -503,7 +503,7 @@ fn partner_leaves(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: 
         st.form = Some(serde_json::from_value(serde_json::json!("family")).unwrap());
     }
     let mut t = format!("{}: a partner has {}", h.name, if death { "died, and the survivors are buying the estate out" } else { "retired, and the others are buying the share out" });
-    if !out.is_empty() { t += &format!(" — {} to market to pay for it", if out.len() == 1 { "one building goes".to_string() } else { format!("{} buildings go", out.len()) }); }
+    if !out.is_empty() { t += &format!(", and {} to market to pay for it", if out.len() == 1 { "one building goes".to_string() } else { format!("{} buildings go", out.len()) }); }
     news(s, t + ".");
     out
 }
@@ -526,9 +526,9 @@ fn divorces(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[Stri
     let payout = max(0.0, 0.5 * (nav.0 - nav.1 + nav.2));
     let (out, wound) = fund_buyout(s, p, h, book, payout, LEGAL_RATE_PCT, month, "a former spouse", "divorce", nav);
     life_state(s, &h.id).divorce = Some(serde_json::from_value(serde_json::json!({ "m": month, "how": if out.is_empty() { "buyout" } else { "sale" } })).unwrap());
-    let t = if wound { format!("{}: a divorce settlement cannot be paid out of anything short of the whole book, and it is all going to market.", h.name) } else {
+    let t = if wound { format!("{}: a divorce settlement cannot be paid without selling everything, and it is all going to market.", h.name) } else {
         let mut t = format!("{}: a divorce, and the family is buying the spouse's half out", h.name);
-        if !out.is_empty() { t += &format!(" — {} to market to pay for it", if out.len() == 1 { "one building goes".to_string() } else { format!("{} buildings go", out.len()) }); }
+        if !out.is_empty() { t += &format!(", and {} to market to pay for it", if out.len() == 1 { "one building goes".to_string() } else { format!("{} buildings go", out.len()) }); }
         t + "."
     };
     news(s, t);
@@ -563,7 +563,7 @@ fn retires(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[Strin
         st.reviewM = Some(JsNum(month));
         st.reviewWhy = Some(serde_json::from_value(serde_json::json!("retire")).unwrap());
     }
-    news(s, format!("{} has retired from running its buildings and hired a manager; its book is under review.", h.name));
+    news(s, format!("{} has retired from running its buildings and hired a manager; its buildings are under review.", h.name));
     Vec::new()
 }
 

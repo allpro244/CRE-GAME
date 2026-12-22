@@ -1,0 +1,12 @@
+# The render layers the town's meshes stand on (every other mesh is on layer 1).
+#
+# THE CITY'S REFLECTION (atmosphere.gd's probe, for water and glass) draws the whole town again, all round, in one
+# frame, each time the camera has gone far enough. Whole, that was 82 million triangles and 29,000 draw calls on the
+# Great City: a stall about every 1.6 s in flight at Max and up (PC benchmark, 2026-12-22). It is taken from 70 m up at
+# 256 pixels a side, where a pixel is 0.8 m wide at 100 m, so it is drawn from the walls, the ground, the water and the trees'
+# light shapes, and near the place it is taken from the buildings' parts too (atmosphere.gd _near_in_reflection).
+extends RefCounted
+
+const SMALL := 1 << 2            # seen as ever, left out of the city's reflection: trims, props, furniture, cars, people
+const REFLECTION_ONLY := 1 << 10 # for the reflection alone: no camera sees it
+const CAMERA := 0xFFFFF & ~REFLECTION_ONLY

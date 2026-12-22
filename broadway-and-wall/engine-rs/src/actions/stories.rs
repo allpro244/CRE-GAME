@@ -23,11 +23,11 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 
 /// goals.ts GOALS: (id, label, detail, years), in the order the screens list them.
 const GOALS: [(GoalId, &str, &str, f64); 7] = [
-    (GoalId::Landlord, "Landlord", "Half a million square feet let across your book", 15.0),
+    (GoalId::Landlord, "Landlord", "Half a million square feet let across your buildings", 15.0),
     (GoalId::Builder, "Builder", "Deliver five buildings of your own", 20.0),
     (GoalId::Nw100, "A hundred million", "$100M of net worth", 25.0),
     (GoalId::Street, "Top of the league", "The largest firm in town at a year's close", 30.0),
-    (GoalId::Manager, "Manager", "Raise a fund, invest it, and return the LPs their capital and more", 15.0),
+    (GoalId::Manager, "Manager", "Raise a fund, invest it, and return its investors their money and more", 15.0),
     (GoalId::Developer, "Developer", "Deliver fifteen buildings of your own", 30.0),
     (GoalId::Nw500, "Half a billion", "$500M of net worth", 40.0),
 ];
@@ -99,14 +99,17 @@ fn cycle_digest(g: &GameState, pe: Option<&Value>) -> Value {
     let vacs: Vec<Value> = CLASSES.iter().map(|k| {
         json!({ "cls": k, "pct": n(vac(e, k) * 100.0), "dPp": pe.map_or(Value::Null, |pe| n(round((vac(e, k) - pvac(pe, k)) * 1000.0) / 10.0)) })
     }).collect();
-    let (mut balloons, mut floating, mut with_loan) = (0.0, 0.0, 0.0);
+    let (mut balloons, mut floating, mut owed) = (0.0, 0.0, 0.0);
     let m = g.month.0;
     for (_, h) in g.holdings.0.iter() {
         let Some(l) = h.loan.val() else { continue };
-        with_loan += 1.0;
+        owed += l.balance.0;
         if l.maturityM.0 - m <= 12.0 && l.maturityM.0 > m { balloons += 1.0; }
-        if l.floating == Some(true) || l.product == "float" { floating += 1.0; }
+        if l.floating == Some(true) || l.product == "float" { floating += l.balance.0; }
     }
+    // the share is of every dollar owed on the buildings, as the Debt page counts it: second loans and the facility too
+    for (_, h) in g.holdings.0.iter() { owed += h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0); }
+    if let Some(f) = g.facility.as_ref() { owed += f.balance.0; if f.floating == Some(true) { floating += f.balance.0; } }
     let under = g.developments.len() as f64 + g.cityJobs.iter().flatten()
         .filter(|j| !(g.built.get(&j.bbl).map_or(0.0, |b| b.bldgArea.0) > 0.0) && g.developments.get(&j.bbl).is_none()).count() as f64;
     let phase = json_of(&e.phase);
@@ -114,7 +117,7 @@ fn cycle_digest(g: &GameState, pe: Option<&Value>) -> Value {
     json!({
         "month": n(m), "label": crate::month::econ::month_label(m), "phase": phase, "rumored": rumored, "ratePct": n(rate),
         "dRateBp": pe.map_or(Value::Null, |pe| n(round((rate - num_at(pe, "indexRate", None).unwrap_or(f64::NAN)) * 100.0))), "caps": caps, "vac": vacs,
-        "balloons12": n(balloons), "floatingShare": n(if with_loan > 0.0 { floating / with_loan } else { 0.0 }), "underConstruction": n(under),
+        "balloons12": n(balloons), "floatingShare": n(if owed > 0.0 { floating / owed } else { 0.0 }), "underConstruction": n(under),
     })
 }
 /// cycleDigest.ts deliveriesThisMonth(prev, next): the deeds delivered ground-up this month.
@@ -143,13 +146,13 @@ fn beats_between(prev_rivals: &[Rival], prev_jobs: &[GameStateCityJobsItem], nex
             out.push(if r.retiredM.is_some() { format!("{} has wound up and the family is keeping the buildings", r.name) }
                 else if let Some(by) = by.filter(|b| !b.is_empty()) { format!("{by} has bought {} outright", r.name) }
                 else if r.takenPrivateM.is_some() { format!("{} is yours", r.name) }
-                else { format!("{} has gone under — its book goes to the receivers", r.name) });
+                else { format!("{} has gone under: its buildings go to the receivers", r.name) });
         } else if stress(r) >= 6.0 && stress(p) < 6.0 { out.push(format!("{} is six months behind on its debt", r.name)); }
     }
     for j in prev_jobs {
         let Some(fid) = j.firmId.as_deref().filter(|f| !f.is_empty()) else { continue };
         if j.orphaned == Some(true) || j.deliverM.0 != next.month.0 { continue; }
-        if let Some(r) = next.rivals.iter().find(|x| x.id == fid) { out.push(format!("{} has delivered {}k sf of {}", r.name, to_fixed(j.sf.0 / 1000.0, 0), j.r#use)); }
+        if let Some(r) = next.rivals.iter().find(|x| x.id == fid) { out.push(format!("{} has delivered {}k sf of {}", r.name, to_fixed(j.sf.0 / 1000.0, 0), match j.r#use.as_str() { "multifamily" => "apartments", "mixed" => "mixed use", u => u })); }
     }
     out
 }

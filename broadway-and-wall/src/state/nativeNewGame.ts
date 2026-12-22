@@ -36,9 +36,13 @@ export async function setupRead<T>(name: "generateFirmName" | "competitorOpening
 export async function nativeNewGame(parcels: ParcelTable, runSeed: number, money: number, setup: unknown, where: { citySize?: string; cityLots?: number }): Promise<GameState | null> {
   try {
     const call = (c: string, a: string, b = "") => nativeEngine.call(c, a, b);
-    const loaded = await call("parcels_load", JSON.stringify(parcels));
+    // both sent at once: the engine takes its calls in order, so it need not wait for the page between them
+    const [loaded, opened] = await Promise.all([
+      call("parcels_load", JSON.stringify(parcels)),
+      call("creation_json", `newGame\u0001${JSON.stringify([runSeed, money, setup ?? null, where ?? null, true])}`, "null"),
+    ]);
     if (loaded.startsWith("error")) throw new Error(loaded);
-    const [, made] = split(await call("creation_json", `newGame\u0001${JSON.stringify([runSeed, money, setup ?? null, where ?? null, true])}`, "null"));
+    const [, made] = split(opened);
     const [state] = split(await call("creation_json", "firstListings\u0001[]", JSON.parse(made) as string));
     // a state back from Rust is a save read back (iface/runtime.ts landed)
     return decodeNativeState(state);

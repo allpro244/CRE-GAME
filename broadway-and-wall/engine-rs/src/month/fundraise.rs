@@ -82,7 +82,7 @@ pub fn tick_fund_raise(s: &mut GameState) {
     let street = firm_entry_pitch(s);
     if !(street.product > 0.0 && street.pitch > 0.0) {
         s.fundRaise = None;
-        news(s, NewsItemKind::Warn, "You have shelved your fund raise: the street is not backing real estate funds right now.".into());
+        news(s, NewsItemKind::Warn, "You have shelved your fund raise: investors are not backing property funds right now.".into());
         return;
     }
     if s.month.0 - r.m.0 < RAISE_M { return; }
@@ -103,7 +103,7 @@ fn close_fund_raise(s: &mut GameState) {
         return;
     }
     if s.cash.0 < gp_commit {
-        news(s, NewsItemKind::Warn, format!("Your fund did not close: the GP co-invest is {} in cash and you hold {}.", money(gp_commit), money(max(0.0, s.cash.0))));
+        news(s, NewsItemKind::Warn, format!("Your fund did not close. You had to put in {} of your own cash and had {}.", money(gp_commit), money(max(0.0, s.cash.0))));
         return;
     }
     let lp_commit = size - gp_commit;
@@ -146,7 +146,7 @@ fn close_fund_raise(s: &mut GameState) {
     s.fundSplit = Some(JsNum(1.0));
     s.fundPay = None;
     let short = if size < target { format!(", short of its {} target", money(target)) } else { String::new() };
-    let text = format!("You have closed a ${}M fund \u{2014} vintage {}{short}. ${}M is called; ${}M sits uncalled. The promote is {}% over an {}% pref.",
+    let text = format!("You have closed a ${}M fund in {}{short}. It has ${}M in cash now and can call ${}M more from its investors. You earn {}% of the profit (the promote) after they get {}% a year (the pref).",
         to_fixed(size / 1e6, 0), super::econ::month_label(m), to_fixed(fund_cash / 1e6, 1), to_fixed((lp_commit - lp_called0) / 1e6, 1),
         to_fixed(super::tables::FUND_PROMOTE * 100.0, 0), to_fixed(super::tables::FUND_PREF * 100.0, 0));
     news(s, NewsItemKind::Event, text);

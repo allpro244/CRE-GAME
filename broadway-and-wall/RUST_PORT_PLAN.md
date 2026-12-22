@@ -3251,7 +3251,8 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   refusal it reads), callFundCapital, distributeFund (the waterfall, fund.rs `apply_distribute`) and fundSplitOf;
   the raise's close is the month's (fundraise.rs). 544 replays on seeds 550991 and 12007. Not reached yet: the street
   not backing funds, a band no source opens.
-- **The docket** (sim.ts `attentionItems`, engine-rs `actions/attention.rs`, 2026-12-15): the whole function as one
+- **The docket** (sim.ts `attentionItems`, 2026-12-15; since 2026-12-22 one copy, engine-rs `src/attention.rs`,
+  answers the desk list and stops the clock): the whole function as one
   read-only query, its 41 kinds in TypeScript's order (critical first), with what it reads that was not yet in Rust:
   buybox.ts `inBuyBox` (`landPencils` on the builder's residual, value.ts `inPlace`'s NOI), the fund's deployment
   pace, credit.ts `operatingReserve` and `parkedOnLine`. rs-action replays it on states that carry a little of every

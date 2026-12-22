@@ -101,16 +101,16 @@ pub fn close_raise(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> boo
         for (k, v) in &r.committed.0 { if v.0 != 0.0 && !v.0.is_nan() { src.push((k.clone(), round(v.0 * scale))); } }
         match start_raised_job(s, p, bbl, &r.job, amt, &src) { Ok(()) => closed = true, Err(e) => why = e }
     } else {
-        why = format!("only {} of {} was circled", money(have), money(r.target.0));
+        why = format!("investors promised only {} of {}, and it needs at least half", money(have), money(r.target.0));
     }
     s.raises.as_mut().unwrap().remove(bbl);
     let text = if closed {
         let took = s.syndications.as_ref().and_then(|x| x.get(bbl)).map_or(amt, |w| w.lpCommit.0);
         let mo = s.month.0 - r.openedM.0;
-        format!("Raise closed: {addr}, {}{} in {} month{}. Ground broken.", money(took), if took < r.target.0 { format!(" of {}", money(r.target.0)) } else { String::new() },
+        format!("Raise complete: {addr}, {}{} in {} month{}. Building has started.", money(took), if took < r.target.0 { format!(" of {}", money(r.target.0)) } else { String::new() },
             crate::fmt::number_to_string(mo), if mo == 1.0 { "" } else { "s" })
     } else {
-        format!("Raise failed: {addr} \u{2014} {why}. Counsel {} lost.", money(r.legal.0))
+        format!("Raise failed at {addr}: {}. The {} legal fee is lost.", why.trim_end_matches('.'), money(r.legal.0))
     };
     let kind = if closed { NewsItemKind::Deal } else { NewsItemKind::Warn };
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });

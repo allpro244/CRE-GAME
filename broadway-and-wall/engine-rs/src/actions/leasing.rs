@@ -163,16 +163,16 @@ fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: Buil
     let mut snap = lots::TownSnap::new(s, p);
     let rec = if s.holdings.get(bbl).is_some() { lots::resolve_rec(p, s, &mut snap, bbl) } else { None };
     let (Some(h), Some(rec)) = (s.holdings.get(bbl), rec) else { return Answer::err("You don't own that.") };
-    if h.groundLeased == Some(true) { return Answer::err("The ground lessee controls the building."); }
-    if h.specSuites.is_some() { return Answer::err("Spec suites already under construction here."); }
+    if h.groundLeased == Some(true) { return Answer::err("The tenant who leases your land controls this building."); }
+    if h.specSuites.is_some() { return Answer::err("Pre-built suites are already under construction here."); }
     if s.developments.get(bbl).is_some() { return Answer::err("Construction is already underway."); }
     let u = use_.as_str();
-    let Some((q_sf, cost, ready_m)) = spec_suite_quote(s, &rec, h, u, sf) else { return Answer::err("Not enough vacant space for spec suites, or this building type does not support them.") };
+    let Some((q_sf, cost, ready_m)) = spec_suite_quote(s, &rec, h, u, sf) else { return Answer::err("Not enough empty space for pre-built suites, or this type of building does not support them.") };
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
     let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
     if total < cost {
-        return Answer::err(format!("Spec suites cost {}; available {} ({} cash, {} on the line).", money(cost), money(total), money(cash), money(line)));
+        return Answer::err(format!("Pre-built suites cost {}. You can spend {} ({} cash, {} on the line of credit).", money(cost), money(total), money(cash), money(line)));
     }
     // cloneState: a new state object to the line's memo
     cloned(s);
@@ -182,8 +182,8 @@ fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: Buil
     let h = s.holdings.get_mut(bbl).unwrap();
     let block = ld::block_id_for_sf(&rec, h, u, q_sf);
     h.specSuites = Some(HoldingSpecSuites { sf: JsNum(q_sf), readyM: JsNum(ready_m), r#use: use_, blockId: block.map(JsNum) });
-    news(s, format!("Spec suites · {} · {}k sf of {} · {} · ready {}.", rec.address, to_fixed(q_sf / 1000.0, 0), u, money(cost), month_label(ready_m)));
-    Answer::msg("Spec suites under way.")
+    news(s, format!("Pre-built suites · {} · {}k sf of {} · {} · ready {}.", rec.address, to_fixed(q_sf / 1000.0, 0), u, money(cost), month_label(ready_m)));
+    Answer::msg("Pre-built suites under way.")
 }
 
 /// leasing.ts blendExtendQuote: what a tenant 9 months to 6 years from expiry takes for more term.
@@ -212,12 +212,12 @@ fn blend_extend(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, idx: f64)
     let mut snap = lots::TownSnap::new(s, p);
     let rec = if s.holdings.get(bbl).is_some() { lots::resolve_rec(p, s, &mut snap, bbl) } else { None };
     let (Some(h), Some(rec)) = (s.holdings.get(bbl), rec) else { return Answer::err("You don't own that.") };
-    if h.groundLeased == Some(true) { return Answer::err("The ground lessee leases that building."); }
+    if h.groundLeased == Some(true) { return Answer::err("The tenant who leases your land controls the leasing of this building."); }
     let quote = blend_extend_quote(s, &rec, h, idx).map(|q| (q.idx, q.current, q.new_rent, q.add_m, q.new_end_m, q.cost));
-    let Some((i, current, new_rent, add_m, new_end, cost)) = quote else { return Answer::err("No blend-and-extend available with that tenant now.") };
+    let Some((i, current, new_rent, add_m, new_end, cost)) = quote else { return Answer::err("That tenant cannot extend early now. Its lease must have between 9 months and 6 years left.") };
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
-    if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Answer::err("Not enough cash for the commission."); }
+    if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Answer::err(format!("The leasing commission is {}. You can raise {}.", money(cost), money(credit::fundable_now(s, &mut dv, p, &mut snap, true)))); }
     cloned(s);
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
@@ -226,15 +226,20 @@ fn blend_extend(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, idx: f64)
     t.rentPsf = JsNum(new_rent);
     t.endM = JsNum(new_end);
     let name = t.name.clone();
-    news(s, format!("Blend and extend at {}: {} goes to ${}/sf from ${} and adds {} years, out to {}.",
+    news(s, format!("Lease extended early at {}: {} goes to ${}/sf from ${} and adds {} years, to {}.",
         rec.address, name, to_fixed(new_rent, 0), to_fixed(current, 0), to_fixed(add_m / 12.0, 0), month_label(new_end)));
     Answer::msg("Extended.")
 }
 
+/// The let apartments a buyout ends: their feet and what it costs, a year's rent at the building's grade.
+pub(super) fn flats_buyout(s: &GameState, rec: &ParcelRecord, h: &Holding) -> (f64, f64) {
+    let sf = lots::use_rentable_sf(rec, "multifamily") * h.occ.map_or(0.0, |v| v.0);
+    (round(sf), round(sf * rent::use_rent_psf_yr(rec, &s.econ, h.condition.as_str(), "multifamily", None) * T::BUYOUT_PREMIUM))
+}
 /// leasing.ts buyOutTenants (buyoutQuote inline)
 fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     let Some(h0) = s.holdings.get(bbl) else { return Answer::err("You don't own that.") };
-    if h0.groundLeased == Some(true) { return Answer::err("The ground lessee leases that building; no leases of yours to buy out."); }
+    if h0.groundLeased == Some(true) { return Answer::err("The tenant who leases your land controls the leasing of this building. You have no leases here to buy out."); }
     let mut snap = lots::TownSnap::new(s, p);
     let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return Answer::err("Unknown parcel.") };
     let h0 = s.holdings.get(bbl).unwrap();
@@ -245,15 +250,14 @@ fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     let occ = h0.occ.map_or(0.0, |v| v.0);
     // `!(h0.occ ?? 0)`: none, zero or NaN
     if h0.tenants.is_empty() && !(occ != 0.0 && !occ.is_nan()) { return Answer::err("No tenants to buy out; already vacant."); }
-    let res_sf = lots::use_rentable_sf(&rec, "multifamily") * occ;
-    let res_cost = round(res_sf * rent::use_rent_psf_yr(&rec, &s.econ, h0.condition.as_str(), "multifamily", None) * T::BUYOUT_PREMIUM);
+    let (res_sf, res_cost) = flats_buyout(s, &rec, h0);
     let total = q_cost + res_cost;
     // `total <= 0`: a NaN total goes on, as in TS
     if total <= 0.0 { return Answer::err("No tenants to buy out; already vacant."); }
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
     let (_, _, avail) = credit::spendable(s, &mut dv, p, &mut snap, true);
-    if avail < total { return Answer::err(format!("Lease buyouts cost {}; available {}.", money(total), money(avail))); }
+    if avail < total { return Answer::err(format!("Lease buyouts cost {}. You can spend {}.", money(total), money(avail))); }
     cloned(s);
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
@@ -261,15 +265,17 @@ fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     signing::move_deposit(s, bbl, -deposits);
     let h = s.holdings.get_mut(bbl).unwrap();
     let n = h.tenants.len();
-    let sf = q_sf + round(res_sf);
+    let sf = q_sf + res_sf;
     h.tenants = Vec::new();
     h.occ = Some(JsNum(0.0));
     h.makeReady = Some(Vec::new());
     h.leasingHold = Some(true);
     s.lois.retain(|l| l.bbl != bbl);
-    news(s, format!("Lease buyouts · {} · {} tenant{}, {}k sf for {}, at {}% over the remaining contracts. Building vacant; leasing halted.",
-        rec.address, n, if n == 1 { "" } else { "s" }, to_fixed(sf / 1000.0, 1), money(total), to_fixed((T::BUYOUT_PREMIUM - 1.0) * 100.0, 0)));
-    Answer::msg(format!("Vacated · {}", money(total)))
+    news(s, format!("Lease buyouts · {} · {} tenant{}, {}k sf for {}, {}% over the rent left on them.{} The building is empty and leasing has stopped.",
+        rec.address, n, if n == 1 { "" } else { "s" }, to_fixed(sf / 1000.0, 1), money(total), to_fixed((T::BUYOUT_PREMIUM - 1.0) * 100.0, 0),
+        if deposits > 0.0 { format!(" {} of deposits returned.", money(deposits)) } else { String::new() }));
+    Answer::msg(if deposits > 0.0 { format!("Building empty · {} to end the leases, {} of deposits returned", money(total), money(deposits)) }
+        else { format!("Building empty · {} to end the leases", money(total)) })
 }
 
 /// autoLeaseDesk(next, parcels) on a new state object
@@ -327,7 +333,7 @@ mod tests {
             let result = respond(&mut s, args);
             assert!(result.get("err").is_none(), "{result}");
             if rent == 60.0 {
-                assert_eq!(result["msg"], "Pre-lease agreed — Acme moves in when 36 North Front St delivers, Jan 2001. 15% pre-leased.");
+                assert_eq!(result["msg"], "Pre-lease agreed: Acme moves in when 36 North Front St opens, Jan 2001. 15% pre-leased.");
             }
             let signed = s.developments.get("A").unwrap().signed.as_ref().unwrap();
             assert_eq!(signed.len(), 1);
@@ -345,7 +351,7 @@ mod tests {
         s.lois[0].sf = JsNum(50000.0);
         assert!(respond(&mut s, json!([1,"accept"]))["err"].as_str().unwrap().contains("still unlet"));
         assert_eq!(s.lois.len(), 1);
-        assert_eq!(respond(&mut s, json!([1,"decline"]))["msg"], "Passed.");
+        assert_eq!(respond(&mut s, json!([1,"decline"]))["msg"], "Declined.");
         assert!(s.lois.is_empty());
         assert!(s.developments.get("A").unwrap().signed.is_none());
 

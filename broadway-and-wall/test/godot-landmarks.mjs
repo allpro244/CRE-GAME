@@ -44,15 +44,37 @@ if (savedSkin?.fam !== "brick") fail("legacy numeric finish lost its base family
 const legacy = PL.signaturePlan(lot, 180, "glass", 1, "halo", { seed: 1 });
 if (!legacy || legacy.ops.some(p => p.t === "inst") || legacy.ops.length !== 2) fail("legacy floor plates");
 
-for (const key of ["pencil", "jenga"]) {
+// THE TWELVE RETIRED FORMS (signature.ts RETIRED_FORMS): not offered, not handed out, and a saved
+// building that has one is drawn as its stand-in. The second parcel here was a Setback slab.
+const deco = L.landmarks(lots.map((v) => ({ ...v, y: 1940 })), [0, 0], 7).map((l) => l.bbl + ":" + l.key);
+if (deco.join(",") !== "1000001000:ziggurat,1000001002:chateautower") fail("a retired form handed out, or its neighbours changed", deco);
+const retired = Object.entries(S.RETIRED_FORMS);
+if (retired.length !== 12 || S.SIGNATURE_FORMS.length !== 24) fail("the catalogue should be 24 forms and 12 retired", S.SIGNATURE_FORMS.length, retired.length);
+const saved = (lot, h, signature, facade, stack) => L.signatureParts("saved", lot, h, "office", 2005, { signature, facade, stack }, 1);
+for (const [old, now] of retired) {
+  if (known.has(old) || !known.has(now)) fail("a retired form offered, or its stand-in is not", old, now);
+  const [a, b] = [old, now].map((key) => saved([[0, 0], [80, 0], [80, 45], [0, 45]], 260, key, "artdeco#midnight"));
+  if (!a || JSON.stringify(a.parts) !== JSON.stringify(b?.parts)) fail("a saved tower is not drawn as its stand-in", old, now);
+}
+// ...on the lots the old form took, though the stand-in is not offered on them
+const snug = [[0, 0], [34, 0], [34, 23], [0, 23]];
+if (!saved(snug, 131, "gate") || saved(snug, 131, "petronas")) fail("a saved gateway lost its lot");
+if (saved(snug, 400, "gate")) fail("a saved gateway too tall for its lot drawn as a needle");
+// ...and without the player's steps where the stand-in cannot take them
+const own = (key) => saved([[0, 0], [50, 0], [50, 40], [0, 40]], 107, key, undefined, [{ floors: 20, insetFt: 0 }, { floors: 10, insetFt: 10 }]);
+if (!own("walkie") || own("bullet")) fail("a saved flared top lost over its own steps");
+// a lot the plan used to run on for ever on (the rays of the warp)
+if (!saved([[0, 0], [28.5, 6], [25, 26.5]], 110, "bullet")) fail("a bullet should stand on a three-cornered lot");
+
+for (const key of ["wave", "vertforest"]) {
   const t0 = Date.now();
   let r;
   try { r = PL.signaturePlan(lot, 1e9, "glass", 12345, key, { seed: 1 }); } catch (e) { fail(key, "threw on a billion-metre tower:", e.message); }
   if (r) fail(key, "planned a billion-metre tower");
   if (Date.now() - t0 > 2000) fail(key, "took", Date.now() - t0, "ms to refuse");
 }
-if (PL.signaturePlan(lot, 200, "glass", 12345, "pencil", { seed: 1, maxOps: 3 })) fail("a form over its part cap should be refused");
-if (!PL.signaturePlan(lot, 200, "glass", 12345, "pencil", { seed: 1 })) fail("a sane pencil tower should plan");
+if (PL.signaturePlan(lot, 200, "glass", 12345, "notched", { seed: 1, maxOps: 3 })) fail("a form over its part cap should be refused");
+if (!PL.signaturePlan(lot, 200, "glass", 12345, "notched", { seed: 1 })) fail("a sane notched tower should plan");
 
 let total = 0, most = 0;
 for (const seed of [7, 11, 23]) {

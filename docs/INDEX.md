@@ -7,6 +7,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
   (the loan book, the price law, and the handoff for rival per-loan debt).
 - Lenders' appraisals (a refinance reads January's value; one appraisal per loan date; desks differ in terms, not values) and the missing credit cycle: `broadway-and-wall/LENDER_APPRAISAL_PLAN.md` (plan for the owner, 2026-12-12; findings in `PLAYTEST_ECONOMY.md`).
 - Empty buildings selling like let ones / lease-up risk / a premium for signed leases / core money buying vacancy: `broadway-and-wall/LEASE_RISK_PLAN.md` (owner, 2026-12-14).
+- Lending realism study (2026-12-22, findings only: who lends, the credit chain, 20-year cycles against real data, eleven ranked fixes with trial results, eight bugs): `broadway-and-wall/LENDING_REALISM_STUDY.md`.
 - Banks' margins / spreads too wide / making lenders compete deal by deal: `broadway-and-wall/BANKING_COMPETITION_PLAN.md`.
 - Making firms distinct while staying smart (district knowledge, scale, investors, people; every rule shared with the player): `broadway-and-wall/FIRM_CHARACTER_PLAN.md`.
 - Player/competitor parity (one rulebook; firms decide freely; owner 2026-11-06): `broadway-and-wall/PARITY_PLAN.md`.

@@ -11,6 +11,8 @@ How it was measured:
 
 **Decided by the owner (2026-12-22):** fix rows 1, 4, 5, 6, 7, 8, 11, 12, 13 and the funding part of row 3, each merged once measured. Row 2 after row 1, its effect on rents shown to the owner before it merges. Row 9 and the pricing part of row 3 wait for the land study. Row 10 is not built. Rows 14 to 30 are clear faults and need no decision (18 waits for 3).
 
+**Built:** row 6, 2026-12-22, both halves (numbers in the pull request and in `LENDING_REALISM_STUDY.md`, row 1).
+
 ## Ranked: the causes that matter most
 
 | # | What happens | Why it is not real | Cause in the code | Fix | Trial result | Feel |

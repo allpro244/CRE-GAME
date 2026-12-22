@@ -182,7 +182,7 @@ fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
     let base = if open.is_empty() { 0.0 } else { open.iter().fold(f64::NEG_INFINITY, |a, x| max(a, x.base)) };
     let bal = s.facility.as_ref().unwrap().balance.0;
     let mut best: Option<FQuote> = None;
-    for x in open.iter().filter(|x| x.base >= bal) { if best.as_ref().is_none_or(|a| x.rate_pct < a.rate_pct) { best = Some(x.clone()); } }
+    for x in open.iter().filter(|x| x.base >= bal) { if best.as_ref().is_none_or(|a| x.spread < a.spread) { best = Some(x.clone()); } }
     (best, base)
 }
 /// facility.ts takeFacilityRoll: (spent, cashOut, oldBal, oldRate)

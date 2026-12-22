@@ -32,6 +32,12 @@ const csv = (p) => {
   const k = h.split(",");
   return ls.map((l) => Object.fromEntries(l.split(",").map((v, i) => [k[i], v === "" ? null : Number(v)])));
 };
+/** the long frames of each stretch: how many, whether they keep a rhythm, and what took longer in them (bench.gd _stalls) */
+const longFrames = (head, rows) => table([...head, "long frames", "median frame ms", "they come", "what grew in them, ms"], rows.map(([cells, g]) => {
+  const s = g.stalls;
+  return [...cells, s.long_frames, f1(s.median_ms), s.every_s == null ? `${s.times} times` : s.steady ? `**steadily, every ${s.every_s} s**` : `about every ${s.every_s} s, not steadily`,
+    [...(s.grew ?? []).map(([n, d]) => `${n} +${d}`), ...(s.scripts_grew_ms >= 0.3 ? [`scripts +${s.scripts_grew_ms}`] : [])].join(", ") || "nothing timed"];
+}));
 // Windows' readings over a stretch of the run (unix ms)
 const over = (S, a, b) => {
   const xs = S.filter((r) => r.unix_ms >= a && r.unix_ms <= b);
@@ -75,11 +81,11 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say(`${C.length} clicks, ${ok.length} finished, ${C.length - ok.length} did not${bad.length > C.length - ok.length ? `, ${bad.length - C.length + ok.length} pressed again (below)` : ""}. Showed something within 100 ms: ${ok.filter((c) => c.saw != null && c.saw <= 100).length} of ${ok.length}. Finished within 300 ms: ${ok.filter((c) => c.full <= 300).length} of ${ok.length}.`); say();
     if (P.screens) { say(`Screens' reads answered by ${P.screens.by === "page" ? "the page's own engine" : "the engine in Godot, by message"}: ${P.screens.calls} asked, the whole state handed over ${P.screens.state_crossings} times.`); say(); }
     const groups = [...new Set(C.map((c) => `${c.state}|${c.kind}`))];
-    say(table(["when", "click", "n", "failed", "page got it, median", "worst", "first change, median", "worst", "finished, median", "worst"], groups.map((g) => {
+    say(table(["when", "click", "n", "failed", "page got it, median", "worst", "first change, median", "worst", "finished, median", "worst", "page's longest freeze, median", "worst"], groups.map((g) => {
       const [state, kind] = g.split("|");
       const all = C.filter((c) => c.state === state && c.kind === kind), G = all.filter((c) => c.full != null);
       const m = (k, p) => f0(q(G.map((c) => c[k]), p));
-      return [state, kind, all.length, all.length - G.length, m("heard", 0.5), m("heard", 1), m("saw", 0.5), m("saw", 1), m("full", 0.5), m("full", 1)];
+      return [state, kind, all.length, all.length - G.length, m("heard", 0.5), m("heard", 1), m("saw", 0.5), m("saw", 1), m("full", 0.5), m("full", 1), m("longest", 0.5), m("longest", 1)];
     }))); say();
     say("Slowest"); say();
     say(table(["when", "click", "page got it", "first change", "panel up", "finished", "page busy", "longest", "engine rounds", "answers"], [...ok].sort((a, b) => b.full - a.full).slice(0, 15)
@@ -114,11 +120,18 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     const M = P.months, q = (xs, p) => [...xs].sort((a, b) => a - b)[Math.max(0, Math.ceil(xs.length * p) - 1)];
     const page0 = t0 && P.menu ? P.menu.page_opened_unix : null;
     say("## Months, one after another (ms)"); say();
-    const line = (label, R) => { const w = page0 ? over(S, page0 + R[0].t0, page0 + R[R.length - 1].t1) : null; return [label, R.length, ...["wall_ms", "engine_ms", "rest_ms"].flatMap((k) => [f0(q(R.map((r) => r[k]), 0.5)), f0(q(R.map((r) => r[k]), 1))]), f0(w?.gameMb), f0(w?.webMb)]; };
-    say(table(["", "months", "month, median", "worst", "engine, median", "worst", "everything else, median", "worst", "game MB, peak", "web view MB, peak"],
+    const line = (label, R) => { const w = page0 ? over(S, page0 + R[0].t0, page0 + R[R.length - 1].t1) : null; return [label, R.length, ...["wall_ms", "engine_ms", "rest_ms"].flatMap((k) => [f0(q(R.map((r) => r[k]), 0.5)), f0(q(R.map((r) => r[k]), 1))]), ...(R[0].state_ms == null ? ["—", "—"] : [f0(q(R.map((r) => r.state_ms), 0.5)), f0(q(R.map((r) => r.rest_ms - r.state_ms), 0.5))]), f0(w?.gameMb), f0(w?.webMb)]; };
+    say(table(["", "months", "month, median", "worst", "engine, median", "worst", "everything else, median", "worst", "of it waiting for the state, median", "the page working, median", "game MB, peak", "web view MB, peak"],
       [...[1, 2, 3].map((y) => [y, M.filter((r) => r.year === y)]).filter(([, r]) => r.length).map(([y, r]) => line(`year ${y}`, r)), line("all", M)])); say();
     if (P.skip) { say(`One Skip: ${P.skip.months} months in ${f0(P.skip.wall_ms)} ms, ${f0(P.skip.engine_ms)} ms of it the engine.`); say(); }
-    say(table(["month", "all", "engine", "everything else", "page busy", "page's longest gap", "JS heap MB"], M.map((r) => [`${r.month}${r.ahead ? " (played ahead)" : ""}`, f0(r.wall_ms), f0(r.engine_ms), f0(r.rest_ms), f0(r.page_busy_ms), f0(r.page_gap_ms), f0(r.js_heap_mb)]))); say();
+    const during = [...(P.month_years ?? []).map((y) => [`year ${y.year}`, y.godot]), ...(P.skip?.godot ? [["Skip", P.skip.godot]] : [])].filter(([, g]) => g?.frames);
+    if (during.length) {
+      say("Frames while months ran"); say();
+      say(table(["", "fps", "1% low fps", "worst ms", ">50 ms", ">100 ms", "GPU ms", "scripts ms, average", "p95", "worst"], during.map(([n, g]) => [n, f1(g.fps), f1(g.low1_fps), f0(g.max_ms), g.over_50ms, g.over_100ms, f1(g.gpu_avg_ms), f1(g.scripts_avg_ms), f1(g.scripts_p95_ms), f0(g.scripts_max_ms)]))); say();
+      const j = during.filter(([, g]) => g.stalls?.long_frames);
+      if (j.length) { say(longFrames([""], j.map(([n, g]) => [[n], g]))); say(); }
+    }
+    say(table(["month", "all", "engine", "everything else", "waiting for the state", "page busy", "page's longest gap", "JS heap MB"], M.map((r) => [`${r.month}${r.ahead ? " (played ahead)" : ""}`, f0(r.wall_ms), f0(r.engine_ms), f0(r.rest_ms), f0(r.state_ms), f0(r.page_busy_ms), f0(r.page_gap_ms), f0(r.js_heap_mb)]))); say();
   }
 
   // camera
@@ -129,8 +142,11 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say(table(["pass", "quality", "fps", "1% low fps", "video MB", "p95 ms", "p99 ms", "worst ms", ">33 ms", ">100 ms", "GPU ms", "CPU render ms", "TIME_PROCESS ms", "draw calls", "tris M", "GPU %", "game CPU %", "web CPU %"],
       plain.map((c) => { const g = c.godot, w = win(g); return [c.pass, c.q, f1(g.fps), f1(g.low1_fps), f0(g.mem?.video_mb), f1(g.p95_ms), f1(g.p99_ms), f1(g.max_ms), g.over_33ms, g.over_100ms, f1(g.gpu_avg_ms), f1(g.cpu_render_avg_ms), f1(g.process_avg_ms), f0(g.draw_calls_avg), f1(g.triangles_avg_m), f0(w?.gpu), f0(w?.game), f0(w?.web)]; })));
     say();
+    if (P.absent?.length) { say(`Switches for things this build does not have, left out: ${P.absent.join(", ")}.`); say(); }
     const wins = [...new Set(cams.map((c) => c.godot.window?.join("x")).filter(Boolean))];
     if (wins.length) { say(`Window: ${wins.join(", then ")}.${wins.length > 1 ? " It changed on the way: passes in different windows do not compare." : ""}`); say(); }
+    const jolts = plain.filter((c) => c.godot.stalls?.long_frames);
+    if (jolts.length) { say("### Long frames (over 1.5 times the median)"); say(); say(longFrames(["pass", "quality"], jolts.map((c) => [[c.pass, c.q], c.godot]))); say(); }
     // Godot's own timing of each render pass (bench.gd _passes): the whole moves, and the slowest frames against them
     const timed = plain.filter((c) => c.q === plain[plain.length - 1].q && Object.keys(c.godot.passes ?? {}).length);
     if (timed.length) {

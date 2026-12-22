@@ -853,7 +853,7 @@ function recapBit(a: GameState, b: GameState): string {
   if (r.months <= 1) return "";
   const bits: string[] = [];
   bits.push(`Net worth ${usdSigned(r.nw1 - r.nw0)}`);
-  if (r.leases) bits.push(`${r.leases} lease${r.leases === 1 ? "" : "s"} signed`);
+  if (r.leases) bits.push(`${r.leases} new lease${r.leases === 1 ? "" : "s"}`);
   if (r.bought) bits.push(`${r.bought} bought`);
   if (r.sold) bits.push(`${r.sold} sold`);
   if (r.delivered) bits.push(`${r.delivered} delivered`);
@@ -1811,7 +1811,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     const loi = game.lois.find((l) => l.id === id);
     if (action === "decline" && loi) toast(`Turned down ${loi.name} at ${addressOf(loi.bbl)}.`);
-    else if (r.msg) toast(r.msg);
+    else if (r.msg) toast(r.msg + moneyMoved(game, r.s, loi?.bbl));
     void persist(r.s);
     return { ok: true, msg: r.msg };
   },
@@ -1964,7 +1964,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(answerAsk, [game, parcels, id, action]);
     if (r.err) { toast(r.err, "err"); if (r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
-    if (r.msg) toast(r.msg);
+    if (r.msg) toast(r.msg + moneyMoved(game, r.s, game.asks?.find((a) => a.id === id)?.bbl));
     void persist(r.s);
   },
 
@@ -2178,7 +2178,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const deal = r.s.talks?.[bbl];
     if (deal?.agreed) toast(agreedLine(deal));
     else if (!deal) toast(`The seller of ${addressOf(bbl)} refused, and the talks are over.`, "err");
-    else if (r.msg) toast(r.msg);
+    // (the one answer without a price in it: a last month's refusal)
+    else if (r.msg) toast(/\d/.test(r.msg) ? r.msg : `The seller turned down ${usdShort(price)} and wants ${usdShort(deal.theirPrice)}.`);
   },
 
   closeDeal: async (bbl, product, lev) => {

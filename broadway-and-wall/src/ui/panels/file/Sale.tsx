@@ -174,11 +174,12 @@ function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
   };
   return (
     <div className="pf-pl">
+      {/* near the right end a pin's label runs to its left, so it stays inside the panel */}
       <div className="pf-pl-pins" style={pins.length ? undefined : { height: 4 }}>
         {pins.map((p) => (
           <button key={p.id} type="button" className={`pf-pl-pin pf-pl-${p.kind}` + (p.on ? " on" : "")} style={{ left: pos(p.v) }}
             title={`${p.label} · ${usd(p.v)}`} onClick={p.onPick}>
-            {p.on && <span>{p.label}</span>}
+            {p.on && <span style={(p.v - min) / span > 0.75 ? { transform: "rotate(45deg) translateX(calc(-100% - 20px))" } : undefined}>{p.label}</span>}
           </button>
         ))}
       </div>

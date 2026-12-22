@@ -37,6 +37,7 @@ static func close() -> void:
 		print(line())
 		blamed.clear()
 		over = 0
+		since = now
 
 
 static func line() -> String:

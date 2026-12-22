@@ -38,6 +38,9 @@ export function nextDue(g: GameState, parcels: ParcelTable | null): NextDue | nu
     if (h.loan && h.loan.maturityM - g.month <= 12) {
       out.push({ m: h.loan.maturityM, what: "Loan", title: `The loan on ${addr(h.bbl)} is due in ${monthLabel(h.loan.maturityM)}.`, bbl: h.bbl });
     }
+    if (h.mezz && h.mezz.balance > 0 && h.mezz.maturityM - g.month <= 12) {
+      out.push({ m: h.mezz.maturityM, what: "Loan", title: `The mezzanine loan on ${addr(h.bbl)} is due in ${monthLabel(h.mezz.maturityM)}.`, bbl: h.bbl });
+    }
   }
   if (g.facility && g.facility.maturityM - g.month <= 12) {
     out.push({ m: g.facility.maturityM, what: "Loan", title: `The portfolio facility from ${g.facility.lender} is due in ${monthLabel(g.facility.maturityM)}.` });

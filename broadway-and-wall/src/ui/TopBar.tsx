@@ -209,7 +209,7 @@ export default function TopBar() {
     const line = parcels ? locLimit(deferredGame, parcels) : 0;
     // WHAT MOVED THE LINE, AND WHEN IT IS SHORT (playtest M4). The limit on
     // last month's snapshot and one month of what the firm must pay (overhead
-    // plus every mortgage, mezz and facility payment): the tile is red only
+    // plus every mortgage, mezz and facility payment, and interest on the line): the tile is red only
     // when what is left would not cover that month. Which of the bank's tests
     // sets the limit is on the Debt page (CreditLineDesk).
     const linePrevOk = usablePrev(deferredGame, deferredPrev);
@@ -219,6 +219,8 @@ export default function TopBar() {
     const overhead = parcels ? firmOverheadMonthly(deferredGame, parcels) : 0;
     let monthOut = overhead + (deferredGame.facility?.monthlyPmt ?? 0);
     for (const h of Object.values(deferredGame.holdings)) monthOut += (h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0);
+    const drawnLine = deferredGame.loc?.balance ?? 0;
+    if (drawnLine > 0) monthOut += (drawnLine * locRate(deferredGame)) / 1200;
     // Office availability vs twelve months ago — the tell that predicts real
     // rent falls (~93% in century windows). Direct cityVac sits on its
     // frictional floor for years in a shortage and would print 0.0 forever.
@@ -418,7 +420,7 @@ export default function TopBar() {
               title={autosave.err
                 ? `The last autosave failed: ${autosave.err}. The game would reopen at ${autosave.month !== null ? monthLabel(autosave.month) : "its start"}. Save it under a name on the Saves page, or free some space on this computer.`
                 : autosave.month !== null
-                  ? `Saved by itself at ${monthLabel(autosave.month)}. Continue on the start menu reopens the game there.`
+                  ? `Saved by itself in ${monthLabel(autosave.month)}. Continue on the start menu reopens the game there.`
                   : undefined}
             />
             {/* CASH, THEN WHAT IS LEFT ON THE LINE. The line rode on the Cash
@@ -456,7 +458,7 @@ export default function TopBar() {
                       : `You can still borrow ${usd(left)} on your line of credit.${drawn > 0 ? ` You owe ${usd(drawn)} on it at ${rate.toFixed(2)}% a year.` : ""}`,
                     `The bank sets the limit${drawn > 0 ? `, now ${usd(line)}` : ""}${Math.abs(dLine) >= 1000 ? `, ${dLine > 0 ? "up" : "down"} ${usd(Math.abs(dLine))} since last month` : ""}.`,
                     left > 0 ? "If cash runs out, it is drawn automatically." : "",
-                    tight ? `One month of overhead and loan payments is ${usd(monthOut)}, more than is left.` : "",
+                    tight ? `One month of overhead, loan payments and interest is ${usd(monthOut)}, more than is left.` : "",
                   ].filter(Boolean).join(" ")} />
               );
             })()}
@@ -728,7 +730,7 @@ export default function TopBar() {
                 ? `${counts.brokers} off-market offer${counts.brokers === 1 ? "" : "s"} from brokers; the next one lapses in ${counts.bcallSoon} month${counts.bcallSoon === 1 ? "" : "s"}.` : "",
               warn === "now" ? "Your loans or cash need you: open Debt." : "",
               d.id === "capital" && debtBal > 0
-                ? `${usd(debtBal)} of loans on buildings${warn === "wall" && debtWall > 0 ? `, ${((debtWall / debtBal) * 100).toFixed(0)}% due within 3 years` : ""}.` : "",
+                ? `${usd(debtBal)} of loans on buildings${debtWall > 0 ? `, ${((debtWall / debtBal) * 100).toFixed(0)}% due within 3 years` : ""}.` : "",
             ].filter(Boolean).join(" ");
             const owed = n;
             return (

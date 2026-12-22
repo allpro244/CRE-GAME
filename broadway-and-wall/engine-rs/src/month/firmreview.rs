@@ -225,11 +225,6 @@ pub fn commit_plan(s: &mut GameState, firm: Option<usize>, b: &Commit, owner: &s
     true
 }
 
-/// The order a firm takes its schemes in: `(surplus, own equity)` each, the better surplus per dollar of equity first.
-/// Until 2026-12-22 each surplus was divided by the OTHER scheme's equity, which sorts by surplus times equity: the
-/// dearest scheme took the firm's money and the best return was left.
-pub fn return_order(a: (f64, f64), b: (f64, f64)) -> f64 { b.0 / max(1.0, b.1) - a.0 / max(1.0, a.1) }
-
 struct Cand { c: Commit, plan: super::devplan::Plan, deal: super::investors::JvDeal, eq: f64, surplus: f64 }
 
 /// dev.ts firmDevReviews: every living firm with a team reviews, in turn from a different firm each month.
@@ -359,8 +354,11 @@ pub fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, keys: &[Strin
         if let Some(c) = got { cands.push(c); }
     }
     if cands.is_empty() { return; }
+    // The most surplus on each dollar of the firm's own equity goes first, as it ranks its own sites (ownsites.rs). The
+    // surplus is the whole scheme's, its partners' part with it. Until 2026-12-22 each surplus was divided by the OTHER
+    // scheme's equity, which sorts by surplus times equity: the dearest scheme took the money and the best return was left.
     super::firmops::js_sort_by(&mut cands, |a, b| {
-        let d = return_order((a.surplus, a.eq), (b.surplus, b.eq));
+        let d = b.surplus / max(1.0, b.eq) - a.surplus / max(1.0, a.eq);
         if d != 0.0 && !d.is_nan() { d } else if a.c.bbl.encode_utf16().lt(b.c.bbl.encode_utf16()) { -1.0 } else { 1.0 }
     });
     let mut deployable = { let town = super::maturities::Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri]) };

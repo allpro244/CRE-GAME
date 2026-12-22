@@ -1,7 +1,7 @@
 # THE PC BENCHMARK (owner, 2026-12-16): the whole lag check, played by the game itself, one results file.
 #
 #   GodotPanelsTest.exe -- --pcbench [--pcbench-size=giant] [--pcbench-dev=metropolis] [--pcbench-seed=20261216]
-#                               [--pcbench-secs=30] [--pcbench-cam=full|quick|none] [--pcbench-years=1,10,20]
+#                               [--pcbench-secs=30] [--pcbench-cam=one|full|quick|none|clicks] [--pcbench-years=1,10,20]
 #                               [--pcbench-out=<file.json>] [--ts-engine --ts-page]
 #   (tools/bench.ps1 runs the usual set and also records memory, CPU and GPU use from Windows)
 #
@@ -11,6 +11,8 @@
 #                                                       and the page's messages handled meanwhile
 #                 {t:"bench-cam", id, pass, q, secs, off}  fly a camera pass at a graphics quality, with some
 #                                                       systems switched off; answered {t:"bench-done", id, stats}
+#                 {t:"bench-part", name}               a part of the one benchmark starts (cam=one): noted beside the
+#                                                       results file for the launcher, which stops one that hangs
 #                 {t:"bench-save", page}               the page's own numbers: written with ours to one file
 #   here → page   {t:"bench-built", ms, at}            the city message was built (sent from shell.gd)
 #                 {t:"bench-done", id, stats}          a pass finished
@@ -22,7 +24,8 @@
 extends Node
 
 var s                      # shell.gd
-var cfg := {"size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": ""}
+var cfg := {"size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "months,graphics,clicks", "launched": ""}
+var part := ""             # the part of the one benchmark that is running
 var t0_unix := 0.0
 var segs: Array = []       # finished stretches
 var cur: Dictionary = {}   # the stretch being measured ({} when none)
@@ -56,31 +59,43 @@ func _init(shell) -> void:
 
 func page_query() -> String:
 	var q := "bench=1"
-	for k in ["size", "dev", "seed", "cam", "years", "secs", "runseed", "q"]:
+	for k in ["size", "dev", "seed", "cam", "years", "secs", "runseed", "q", "parts"]:
 		q += "&b%s=%s" % [k, str(cfg[k]).uri_encode()]
 	return q
 
 
-# The click test (cam=clicks) runs at the player's own frame rate: how long a click waits depends on it.
+# Months and clicks run at the player's own frame rate: how long a click waits depends on it.
 func uncapped() -> bool:
-	return str(cfg["cam"]) != "clicks"
+	return part == "graphics" if str(cfg["cam"]) == "one" else str(cfg["cam"]) != "clicks"
 
 
-# Where the page wants a real click (benchClicks.ts), in screen pixels, for the launcher (bench.ps1 -Clicks) to make.
-# Written aside and renamed, so it is never read half written.
-func _ask_click(m: Dictionary) -> void:
+func _part(name: String) -> void:
+	part = name
+	print("BENCH part ", name)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if uncapped() else restore_vsync)
+	s._apply_pause()   # the frame cap that goes with it
+	_write_whole(".part", name)
+
+
+# A small file beside the results for the launcher, written aside and renamed so it is never read half written.
+func _write_whole(ending: String, text: String) -> void:
 	if str(cfg["out"]) == "":
 		return
-	var part := Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5)))
-	var at := Vector2(DisplayServer.window_get_position()) + part * Vector2(DisplayServer.window_get_size())
-	var path := str(cfg["out"]) + ".click"
+	var path := str(cfg["out"]) + ending
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return
-	# (and as parts of the window, for a launcher whose window is not on a screen: tools/clicks-web.mjs)
-	f.store_string("%d %d %d %d %.6f %.6f" % [int(m.get("id", 0)), int(at.x), int(at.y), int(m.get("wait", 0)), part.x, part.y])
+	f.store_string(text)
 	f.close()
 	DirAccess.rename_absolute(path + ".tmp", path)
+
+
+# Where the page wants a real click (benchClicks.ts), in screen pixels, for the launcher (bench.ps1) to make.
+func _ask_click(m: Dictionary) -> void:
+	var part_at := Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5)))
+	var at := Vector2(DisplayServer.window_get_position()) + part_at * Vector2(DisplayServer.window_get_size())
+	# (and as parts of the window, for a launcher whose window is not on a screen: tools/clicks-web.mjs)
+	_write_whole(".click", "%d %d %d %d %.6f %.6f" % [int(m.get("id", 0)), int(at.x), int(at.y), int(m.get("wait", 0)), part_at.x, part_at.y])
 
 
 # Places on the map where a press finds a building, as parts of the window: the click test presses these. The game's
@@ -155,6 +170,8 @@ func handle(m: Dictionary) -> void:
 				s._send({"t": "bench-seg-done", "name": st["name"], "stats": st})
 		"bench-cam":
 			_start_cam(m)
+		"bench-part":
+			_part(str(m.get("name", "")))
 		"bench-click":
 			_ask_click(m)
 		"bench-spots":
@@ -493,16 +510,19 @@ func _save(page, partial := false) -> void:
 	var path := str(cfg["out"])
 	if path == "":
 		path = OS.get_executable_path().get_base_dir().path_join("bench_%s.json" % stamp)
-	var f := FileAccess.open(path, FileAccess.WRITE)
+	# (written aside: a game stopped while saving leaves the last whole file)
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		path = OS.get_user_data_dir().path_join("bench_%s.json" % stamp)
-		f = FileAccess.open(path, FileAccess.WRITE)
+		f = FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(out, " "))
 		f.close()
+		DirAccess.rename_absolute(path + ".tmp", path)
 	if partial:
 		return   # saved so far; the run goes on
 	print("BENCH saved to ", path)
+	_write_whole(".part", "done")
 	s._send({"t": "bench-saved", "path": path})
 	if restore_q != "": s.apply_graphics(restore_q)
 	DisplayServer.window_set_vsync_mode(restore_vsync)

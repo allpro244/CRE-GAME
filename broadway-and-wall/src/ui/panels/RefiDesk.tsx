@@ -45,7 +45,7 @@ const LIMIT: Record<string, string> = {
 /** The engine's reason for a smaller loan, for a reader who has never seen a rent roll. */
 const plainWhy = (w: string) => ". " + w
   .replace(/^then the desk/, "The desk").replace("; then the desk", ". The desk")
-  .replace(/The desk takes (\d+)% off for the roll(:?)/, (_, n, c) => `The loan is ${n}% smaller${c ? " because" : ""}`)
+  .replace(/The desk takes (\d+)% off for the roll(:?)/, (_, n, c) => `The loan is ${n}% smaller${c ? " because" : " because of the building's tenants and when their leases end"}`)
   .replace(/(\d+)% of the roll\b/, "$1% of the leased space").replace(/(\d+)% of it rolls inside two years/, "$1% of the leases end within two years")
   .replace("expires inside two years", "comes up for renewal within two years");
 const limitWord = (binding: string) => LIMIT[binding] ?? binding;

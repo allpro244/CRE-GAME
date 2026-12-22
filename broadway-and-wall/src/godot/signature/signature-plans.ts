@@ -57,3 +57,29 @@ export function turn(r: P2[], a: number, s = 1, du = 0, dv = 0): P2[] {
   const c = Math.cos(a), si = Math.sin(a);
   return r.map(([u, v]) => [du + (u * c - v * si) * s, dv + (u * si + v * c) * s] as P2);
 }
+
+/**
+ * WHERE A RETIRED FORM STOOD (signature.ts RETIRED_FORMS), as its outline alone. Nothing is drawn
+ * from it: the city's draw still asks it (landmarks.ts), so every other landmark in a saved town
+ * keeps its form. Only for the five forms the generated stock is old enough to have had.
+ */
+export function retiredFoot(key: string, A: number, B: number, H: number, turnDir: number): P2[][] | null {
+  if (key === "gate") return [rect(A, B * 0.92)];
+  if (key === "flatiron") {
+    const a = A * 0.98 * turnDir, b = Math.min(B, A * 0.6) * 0.98 * turnDir;
+    return [[[-a, -b], [a, 0], [-a, b]]];
+  }
+  if (key === "slabsetback") {
+    const a = Math.min(A * 0.97, Math.max(H * 0.2, 18)), b = Math.min(B * 0.95, Math.max(a * 0.3, 8));
+    return [rect(a, Math.min(B * 0.95, b * 2.1)), rect(a * 0.8, b * 0.35, 0, -b * 1.3)];
+  }
+  if (key === "twinslabs") {
+    const s = Math.min(B * 0.92, A / 2.5, Math.max(H / 12, 12)), u = A * 0.98 - s, v = Math.max(0, B * 0.97 - s) * 0.8 * turnDir;
+    return [rect(s, s, -u, -v), rect(s, s, u, v)];
+  }
+  if (key === "xbraced") {
+    const a = Math.min(A * 0.94, B * 1.5, Math.max(H / 6.5, 16));
+    return [rect(a, Math.min(B * 0.94, a * 0.66))];
+  }
+  return null;
+}

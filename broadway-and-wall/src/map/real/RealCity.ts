@@ -32,8 +32,8 @@ import { FlatBuf, GRASS_U, TURF_U, grassMaterial, inRing as inRingPk, parkGeom, 
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { person, personMat, lookOf, PERSON_GAIT } from "./people";
 import { siteStage, structureOf, cranePlaces, inRing, distToRing, chords, yardSpots, CRANE_COLOURS, FENCE_COLOURS, DIG_END, POUR_END } from "./site";
-import { SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, type SignatureKey } from "@/godot/signature/signature";
-import { signaturePlan } from "@/godot/signature/plan";
+import { SIGNATURE_SLOTS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, RETIRED_FORMS, formInEra, formFits, type SignatureKey } from "@/godot/signature/signature";
+import { drawnPlan } from "@/godot/signature/plan";
 import { turretRing, formsOn as deskFormsOn, stackOn as deskStackOn, sigCapture, type DeskLots, type SigCapture } from "@/map/deskShapes";
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
@@ -3486,14 +3486,15 @@ export class RealCityLayer {
       const key = this.chooseSignature(ring, top, fam, k, v.y || 1950);
       if (!key) return;
       this.sigClaims.set(key, b);
-      out.set(b, { key, base: v });
+      if (!RETIRED_FORMS[key]) out.set(b, { key, base: v });
     });
     return out;
   }
 
   /** A form for a tower nobody designed: one its year was building, its height carries and its footprint holds, not yet standing in town. */
   private chooseSignature(ring: P2[], H: number, fam: string, k: number, year: number): SignatureKey | null {
-    const forms = SIGNATURE_FORMS.filter((f) => formInEra(f, year) && formFits(f, H) && !this.sigClaims.has(f.key));
+    // (a retired form keeps its place in the shuffle; the callers draw the tower it falls to as an ordinary one)
+    const forms = SIGNATURE_SLOTS.filter((f) => f.key !== "halo" && formInEra(f, year) && formFits(f, H) && !this.sigClaims.has(f.key));
     // a stable shuffle by deed, so the same tower takes the same form on every reload
     const order = forms.map((f, i) => ({ f, r: hash01(k ^ (0x51a0 + i * 31), this.seed) })).sort((a, b) => a.r - b.r);
     for (const { f } of order) if (this.signatureTower(ring, H, fam, [1, 1, 1], "", k, false, "", f.key, undefined, true)) return f.key;
@@ -3502,11 +3503,11 @@ export class RealCityLayer {
 
   /** A rival's (or an undesigned) new tower: a landmark two times in five, if a form is free. Claims it unless only previewing. */
   private autoSignature(bbl: string, ring: P2[], H: number, fam: string, k: number, year: number, peek: boolean): SignatureKey | null {
-    for (const [key, b] of this.sigClaims) if (b === bbl) return key;
+    for (const [key, b] of this.sigClaims) if (b === bbl) return RETIRED_FORMS[key] ? null : key;
     if (H < SIGNATURE_MIN_H || hash01(k ^ 0x5161, this.seed) > 0.4) return null;
     const key = this.chooseSignature(ring, H, fam, k, year);
     if (key && !peek) this.sigClaims.set(key, bbl);
-    return key;
+    return key && RETIRED_FORMS[key] ? null : key;
   }
 
   /**
@@ -3519,7 +3520,7 @@ export class RealCityLayer {
   private signatureTower(ring0: P2[], H: number, fam0: string, t: number[], bbl: string, k: number, shop: boolean, cls: string,
     key: SignatureKey, ov?: VolumeOv, dry = false, stack?: StackTier[], capture?: (c: SigCapture) => void, clip?: number): boolean {
     // the form's parts, planned without drawing (src/godot/signature/plan.ts: the code that stood here)
-    const plan = signaturePlan(ring0, H, fam0, k, key, { seed: this.seed, variant: ov?.variant, dry, stack });
+    const plan = drawnPlan(ring0, H, fam0, k, key, { seed: this.seed, variant: ov?.variant, dry, stack });
     if (!plan) return false;
     if (plan.dry) return true;
     const { ops, W, bear, fam } = plan;

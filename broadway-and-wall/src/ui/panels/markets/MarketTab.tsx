@@ -257,7 +257,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
               { label: "all space", color: "#8b8370", pts: tail.map((h) => h.stock?.[k] ?? NaN) },
               { label: "occupied", color: `var(--cls-${k})`, pts: tail.map((h) => h.occupied?.[k] ?? NaN) },
             ]} yFmt={(v) => sf(v)} xLabels={xl} xAt={xAt} />,
-            note: "All space and occupied space, sf. The gap between the lines is empty." },
+            note: "All space and occupied space, sf. The gap between the lines is empty. Vacant also counts space tenants are subletting." },
           { chart: <BarChart groups={flows} yFmt={(v) => sf(v)} height={90} />,
             note: "Each year, sf: net absorption (first bar) and new space opened (second bar, drawn downwards)" },
         ]}>

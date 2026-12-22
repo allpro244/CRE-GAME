@@ -442,6 +442,9 @@ export function nativeStateText(state: GameState): string {
   return snapshot.get(state) ?? JSON.stringify(state, replacer);
 }
 
+/** Every engine holds this state: nobody reads its text again (an engine that comes later has it written anew). */
+export function dropStateText(state: GameState): void { snapshot.delete(state); }
+
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
 function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count): unknown {
   const r = parseEngineJson(ret) as unknown;

@@ -20,7 +20,7 @@ const sites = bbls.filter((b) => parcels[b]?.class === "land" && parcels[b]?.lot
 function read(g) {
   const ratios = [];
   let clear = 0, plans = 0;
-  for (const bbl of sites) {
+  E.reading(g, () => { for (const bbl of sites) {
     const rec = parcels[bbl];
     for (const use of USES) {
       const floors = Math.min(14, E.maxFloorsFor(rec, 0.62, use));
@@ -34,7 +34,7 @@ function read(g) {
         throw new Error("Parcel desk and shared hurdle disagree.");
       }
     }
-  }
+  } });
   ratios.sort((a, b) => a - b);
   return {
     plans,
@@ -83,22 +83,23 @@ for (const [name, x] of [["rates", rate], ["costs", cost], ["vacancy", vacancy],
   // Owner-recycle reads yield on build cost. If this identity slips, the
   // wrecking ball either free-builds or stays a museum again.
   let checked = 0, badId = 0, inverted = 0;
-  for (const bbl of sites.slice(0, 40)) {
+  E.reading(base, () => { for (const bbl of sites.slice(0, 40)) {
     const rec = parcels[bbl];
     const floors = Math.min(8, E.maxFloorsFor(rec, 0.62, "office"));
     const u = E.underwriteDevelopment(base, parcels, bbl, "office", floors, 0.62);
     if (!u) continue;
     const p = u.plan;
-    const noi = p.yieldOnCost / 100 * p.basisTotal;
+    // both yields count the wait: the income not earned while the building lets is in the denominator (devplan.rs)
+    const noi = p.yieldOnCost / 100 * (p.basisTotal + p.leaseUpForgone);
     // Ex land means ex the land AND what it costs to hold it while the
     // building goes up (landCarry, dev.ts) — both are the dirt's.
-    const rebuild = p.basisTotal - p.landBasis - (p.landCarry ?? 0);
+    const rebuild = p.basisTotal - p.landBasis - (p.landCarry ?? 0) + p.leaseUpForgone;
     const noiEx = p.yieldOnCostExLand / 100 * rebuild;
     checked++;
-    if (Math.abs(noi - noiEx) > 1) badId++;
+    if (!(Math.abs(noi - noiEx) <= 1) || !(Math.abs(noi - p.stabNoi) <= 1)) badId++;
     if (p.landBasis > 0 && p.yieldOnCostExLand + 1e-9 < p.yieldOnCost) inverted++;
-  }
-  check(checked > 0 && badId === 0, `yieldOnCostExLand is NOI / (basis − land) (${checked} plans)`);
+  } });
+  check(checked > 0 && badId === 0, `yieldOnCostExLand is NOI / (basis and the wait − land) (${checked} plans)`);
   check(inverted === 0, "ex-land yield is never below land-inclusive yield");
 }
 

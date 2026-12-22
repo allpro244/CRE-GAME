@@ -21,6 +21,7 @@ import economy from "./qa/economy.mjs";
 export async function fixtureEngine(){
   const E=await creditEngine({rehold:true});
   const read=(name,key="",...args)=>E.qaRead(name,key,...args);
-  for(const group of [talks,selling,firms,funds,holders,loans,credit,ground,leasing,tenants,town,dev,market,economy]) Object.assign(E,group(E,{read,sync:E.sync,step:E.step}));
+  const G={talks,selling,firms,funds,holders,loans,credit,ground,leasing,tenants,town,dev,market,economy},first=G[process.env.QA_FIRST];   // WIP: one group's own answers win
+  for(const group of [...Object.values(G),...(first?[first]:[])]) Object.assign(E,group(E,{read,sync:E.sync,step:E.step}));
   return E;
 }

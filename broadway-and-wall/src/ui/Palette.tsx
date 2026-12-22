@@ -41,6 +41,9 @@ interface Entry {
   run: () => void;
 }
 
+/** What costs money today, as the desk list has it (docket/build.ts urgentKey). */
+const NOW = /^(sweep|facility-sweep|workout|cash|cash-runway|line-over)(:|$)|^balloon:.*:near.*:gap$|^facility-balloon:.*:near$/;
+
 /** Ties break toward the things you can act on over the raw city. */
 const KIND_ORDER: Record<Kind, number> = {
   clock: 0, view: 1, todo: 2, desk: 3, lens: 4, deed: 5, tenant: 6, firm: 7, lender: 8, lot: 9,
@@ -150,7 +153,8 @@ function buildIndex(game: GameState, parcels: ParcelTable): Entry[] {
 
   for (const d of DESKS) {
     out.push(mk({
-      id: d.jump ? `desk:${d.id}:${d.jump}` : `desk:${d.id}`, kind: "desk", label: d.label, sub: d.note, tag: "page",
+      // by its name: two rows open Investors, and rows that share a key pile up as you type
+      id: `desk:${d.label}`, kind: "desk", label: d.label, sub: d.note, tag: "page",
       run: () => st().setPage(d.id, d.jump),
     }));
   }
@@ -165,13 +169,13 @@ function buildIndex(game: GameState, parcels: ParcelTable): Entry[] {
   // WHAT IS WAITING, FINDABLE BY NAME. The docket lists it by kind; here a
   // tenant's name, "letter", "loan" or an address finds the item and Enter
   // opens it exactly as the docket row would. What puts a building at risk
-  // comes first, then whatever has the nearest date.
+  // comes first, then what the desk list marks "now", then the nearest date.
   const waiting = [...attentionItems(game, parcels)].sort((a, b) =>
-    Number(!!b.critical) - Number(!!a.critical) || Number(!!a.soft) - Number(!!b.soft)
+    Number(!!b.critical) - Number(!!a.critical) || Number(NOW.test(b.key)) - Number(NOW.test(a.key)) || Number(!!a.soft) - Number(!!b.soft)
     || (a.lastM ?? Infinity) - (b.lastM ?? Infinity) || 0);
   for (const a of waiting) {
     out.push(mk({
-      id: `a:${a.key}`, kind: "todo", label: a.label, tag: a.critical ? "at risk" : a.lastM !== undefined ? `by ${monthLabel(a.lastM)}` : "waiting",
+      id: `a:${a.key}`, kind: "todo", label: a.label, tag: a.critical ? "at risk" : NOW.test(a.key) ? "now" : a.lastM !== undefined ? `by ${monthLabel(a.lastM)}` : "waiting",
       run: () => st().openAttention(a.key),
     }));
   }

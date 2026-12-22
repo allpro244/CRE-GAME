@@ -21,7 +21,8 @@ import { walt } from "@/iface/gen/leasing";
 import { ownerAt } from "@/iface/gen/ownership";
 import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
-import { usd, sf } from "@/ui/format";
+import { usd, sf, cover, coverTitle } from "@/ui/format";
+import { moneyInJob } from "@/ui/deedMarks";
 import { band, useLabel, occRead, occLabel, occTitle, takenBack } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
@@ -90,6 +91,9 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const pricePsf = !dirt ? (listing && !h ? listing.ask : value) / rec.bldgArea : null;
 
   const alert = h ? needsYou(game, rec, h) : null;
+  // yours: the one figure its file and net worth carry. A range is for a building you can only guess at.
+  const inJob = moneyInJob(game, bbl);
+  const worth = h ? <Fig k="Value" v={usd(value + inJob)} title={`Appraised value, as net worth counts it${inJob > 0 ? `: ${usd(value)} of land and ${usd(inJob)} already in the job` : ""}`} /> : <Fig k="Value" v={band(bbl, value)} />;
   const noiYr = ip.noi;
   const dsYr = (h?.loan?.monthlyPmt ?? 0) * 12;
   const d = h?.loan ? dscr(rec, game, h) : null;
@@ -100,14 +104,14 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
         {dirt ? (
           <>
             <Fig k="Land" v={`$${landRead(rec, game.econ).psf.toFixed(0)}/sf`} title="Land value per sf of lot, as the market reads it today" />
-            <Fig k="Value" v={band(bbl, value)} />
+            {worth}
             {listing && !h && <Fig k="Ask" v={usd(listing.ask)} />}
           </>
         ) : (
           <>
             {listing && !h
               ? <Fig k="Ask" v={usd(listing.ask)} title={`Appraisal ${band(bbl, value)}`} />
-              : <Fig k="Value" v={band(bbl, value)} />}
+              : worth}
             <Fig k={listing && !h ? "Cap at ask" : "NOI / yr"}
               v={listing && !h
                 ? (() => { const g = inPlace(rec, game, bbl, listing.ask); return g.noi > 0 ? `${((g.noi / listing.ask) * 100).toFixed(2)}%` : "—"; })()
@@ -120,7 +124,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               title={`${listing && !h ? "Ask" : "Appraisal"} ÷ ${sf(rec.bldgArea)} gross`} />}
             {h
               ? (d !== null
-                ? <Fig k="DSCR (last 12 months)" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`The last 12 months of NOI divided by a year of loan payments. The lender asks for at least ${(h.loan?.minDSCR ?? 0).toFixed(2)}×, tested each quarter. After loan payments the building keeps ${usd(noiYr - dsYr)} a year.`} />
+                ? <Fig k="DSCR (last 12 months)" v={cover(d)} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`${coverTitle(d) ? `${coverTitle(d)}. ` : ""}The last 12 months of NOI divided by a year of loan payments. The lender asks for at least ${(h.loan?.minDSCR ?? 0).toFixed(2)}×, tested each quarter. After loan payments the building keeps ${usd(noiYr - dsYr)} a year.`} />
                 : <Fig k="Cash flow / yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
               : listing ? <Fig k="NOI / yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
           </>

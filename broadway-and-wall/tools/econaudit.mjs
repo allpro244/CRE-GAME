@@ -613,6 +613,26 @@ const KNOBS = [
   ["parcel.farMaxComm", (g, p, m, b) => { for (const bb of b.bbls) if (p[bb]) p[bb].farMaxComm *= 1.8; }],
   ["parcel.lotArea", (g, p, m, b) => { for (const bb of b.bbls) if (p[bb]) p[bb].lotArea *= 1.4; }],
 ];
+// HELD AT ITS SHOCKED LEVEL. The knob is turned once and what it changed is put
+// back at that level each month it is held. Turning it again every month was
+// not a hold: a price level times 1.3 thirty-six times over is 12,000 times the
+// price level, and a population times 1.2 is 700 towns. A parcel's own fields
+// stay where they are put, so those are turned once.
+const leaves = (x, at = [], out = new Map()) => {
+  if (x && typeof x === "object") for (const k of Object.keys(x)) leaves(x[k], [...at, k], out);
+  else out.set(JSON.stringify(at), x);
+  return out;
+};
+const holding = (name, turn) => {
+  let held = null;
+  return (g, p, m, b) => {
+    if (held?.length) { for (const [at, v] of held) { const path = JSON.parse(at), last = path.pop(); path.reduce((o, k) => o[k], g.econ)[last] = v; } return; }
+    if (held && name.startsWith("parcel.")) return;
+    const was = leaves(g.econ);
+    turn(g, p, m, b);
+    held = [...leaves(g.econ)].filter(([at, v]) => was.get(at) !== v);
+  };
+};
 if (wanted(11)) {
   const DEAD_SEEDS = MARKET_SEEDS.slice(0, 2);
   const results = [];
@@ -632,9 +652,10 @@ if (wanted(11)) {
       // matters — does this value influence anything downstream while it is
       // held? — and it is the right question for the EMAs too, whose one-shot
       // perturbation decays away before the slow parts of the economy notice.
+      const turn = holding(name, fn);
       const t = run(CITY_SEED, ms, {
         sampleEvery: 1, start: c.fork, months: Math.min(MONTHS, INJECT_AT + WINDOW),   // nothing past the window is read
-        inject: (g, p, m, b) => { if (m >= INJECT_AT && m < INJECT_AT + 36) fn(g, p, m, b); },
+        inject: (g, p, m, b) => { if (m >= INJECT_AT && m < INJECT_AT + 36) turn(g, p, m, b); },
       });
       // "did ANYTHING downstream move" — the widest net we can cast
       const probes = ["office rent", "office vacancy", "office starts", "land index",

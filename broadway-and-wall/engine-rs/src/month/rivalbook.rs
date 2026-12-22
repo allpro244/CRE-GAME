@@ -27,7 +27,7 @@ pub fn amortize_rows(s: &mut GameState, i: usize) {
             let Some(x) = l.get_mut(&k) else { continue };
             let p = firmbills::row_principal(x, month, x.ratePct.0);
             x.balance = JsNum(max(0.0, round(x.balance.0 - p)));
-            if x.balance.0 <= 0.0 { let b = x.bbl.clone(); l.0.retain(|(kk, _)| *kk != b); } else { term += x.balance.0; }
+            if x.balance.0 <= 0.0 { let b = x.bbl.clone(); l.retain(|kk, _| kk != b); } else { term += x.balance.0; }
         }
     }
     let jd = job_debt_of(s, &id);
@@ -38,7 +38,7 @@ pub fn amortize_rows(s: &mut GameState, i: usize) {
 pub fn prune_extensions(r: &mut Rival) {
     let Some(ext) = r.extendedTo.as_mut() else { return };
     if r.debt.0 <= 0.0 { r.extendedTo = None; return; }
-    ext.0.retain(|(b, _)| r.bbls.contains(b));
+    ext.retain(|b, _| r.bbls.iter().any(|x| x == b));
     if ext.0.is_empty() { r.extendedTo = None; }
 }
 pub fn raw_eq(r: &Rival) -> f64 { r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0 }
@@ -151,7 +151,7 @@ fn review_deed(r: &mut Rival, l: &mut DeedLedger, month: f64) {
 /// rivalLedger.ts tagRivalMonth. `by` is markRival's byBbl as (bbl, v, noi, cash), `svc` monthlyService's byRow.
 pub fn tag_rival_month(s: &GameState, r: &mut Rival, by: &[(String, f64, f64, f64)], svc: &[(String, f64)], capex: f64, leasing: f64) {
     let mut map = r.deedCf.take().unwrap_or_else(crate::state::JsMap::new);
-    map.0.retain(|(b, _)| r.bbls.contains(b));
+    map.retain(|b, _| r.bbls.iter().any(|x| x == b));
     let mk_of = |b: &str| by.iter().rev().find(|x| x.0 == b);
     let mut book = 0.0;
     for b in &r.bbls { book += max(0.0, mk_of(b).map_or(0.0, |x| x.1)); }

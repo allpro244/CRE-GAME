@@ -9,7 +9,8 @@
 //! The TypeScript memoises the comps read on the state and the month; here
 //! it is read afresh (it is pure).
 
-use crate::fmath::{exp, log, pow};
+use crate::fmath::{exp, log};
+use super::pows::pow;
 use crate::fmt::to_fixed;
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;

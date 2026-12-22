@@ -100,7 +100,7 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let m = s.month;
         let t = &mut s.rivals[ti];
         t.distributed = Some(JsNum(t.distributed.map_or(0.0, |v| v.0) + q.ask));
-        t.bbls = Vec::new(); t.debt = JsNum(0.0); t.cash = JsNum(0.0); t.uncalled = Some(JsNum(0.0)); t.aum = Some(JsNum(0.0)); t.stressMs = Some(JsNum(0.0));
+        t.bbls = Default::default(); t.debt = JsNum(0.0); t.cash = JsNum(0.0); t.uncalled = Some(JsNum(0.0)); t.aum = Some(JsNum(0.0)); t.stressMs = Some(JsNum(0.0));
         t.heldSince = Some(JsMap::new());
         t.extendedTo = None; t.balloonSale = None; t.deliveredM = None;
         t.failedM = Some(m);

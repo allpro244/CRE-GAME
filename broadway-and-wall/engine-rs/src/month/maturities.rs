@@ -150,7 +150,7 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
 
 /// rivals.ts listShortSale (on one deed, or the book): the deed that bleeds most, listed at the lender's floor.
 pub fn list_short_sale(s: &mut GameState, town: &Town, i: usize, only: Option<&str>) -> bool {
-    let bbls: Vec<String> = match only { Some(b) => vec![b.to_string()], None => s.rivals[i].bbls.clone() };
+    let bbls: Vec<String> = match only { Some(b) => vec![b.to_string()], None => s.rivals[i].bbls.to_vec() };
     let pick = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[i];
         let mut pick: Option<(String, ParcelRecord, f64, f64, f64)> = None;
@@ -186,7 +186,7 @@ pub fn list_short_sale(s: &mut GameState, town: &Town, i: usize, only: Option<&s
 
 /// rivals.ts deedInLieu: hand one back (the deed whose loan came due, or the weakest), or lose one to foreclosure.
 pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: Option<&str>) -> bool {
-    let bbls: Vec<String> = match only { Some(b) => vec![b.to_string()], None => s.rivals[i].bbls.clone() };
+    let bbls: Vec<String> = match only { Some(b) => vec![b.to_string()], None => s.rivals[i].bbls.to_vec() };
     // (bbl, rec, ratio) and the foreclosure candidate (bbl, rec, ratio, cov)
     let (worst, fore) = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[i];

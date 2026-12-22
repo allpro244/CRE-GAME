@@ -7,14 +7,14 @@ on:
 permissions:
   contents: read
 env:
-  MAIN: 535c3d35a6717f3a518b5cb62d541375fde3a3a7
+  MAIN: 9feaf161a2f36cbf271ab508f4bc1fccb4e63dc7
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       matrix:
-        side: [before, after]
+        side: [after]
     steps:
       - uses: actions/checkout@v4
         with: { path: proof }
@@ -43,10 +43,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { side: before, how: kill }
-          - { side: after, how: kill }
-          - { side: after, how: oom }
+        side: [after]
+        how: [kill, oom, browser, busy, loop]
     steps:
       - uses: actions/download-artifact@v4
         with: { name: "p-${{ matrix.side }}", path: p }

@@ -251,7 +251,7 @@ index 7a08d2d..6da0f22 100644
  		world.queue_free()
  	for l in district_labels + near_labels + badges + place_labels + civic_labels:
 diff --git a/broadway-and-wall/src/App.tsx b/broadway-and-wall/src/App.tsx
-index bcf4f0a..8e45ce9 100644
+index 596fa34..e558b4e 100644
 --- a/broadway-and-wall/src/App.tsx
 +++ b/broadway-and-wall/src/App.tsx
 @@ -13,7 +13,8 @@ import Sounds from "@/ui/Sounds";
@@ -320,10 +320,10 @@ index 40b9733..629b0e7 100644
        // head, so "lane" comes before the call's strings (engine-gd lib.rs lane_of)
 diff --git a/broadway-and-wall/src/state/pageBack.ts b/broadway-and-wall/src/state/pageBack.ts
 new file mode 100644
-index 0000000..fefc4b3
+index 0000000..89d70dd
 --- /dev/null
 +++ b/broadway-and-wall/src/state/pageBack.ts
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,125 @@
 +/**
 + * A PAGE THAT DIED IS NOT THE END OF THE GAME. The panels run in the browser's own process and can die alone (out of
 + * memory, 2026-12-21): Godot still draws the city and the native engine still holds the game. The shell notices
@@ -361,6 +361,7 @@ index 0000000..fefc4b3
 +const FIRST_OF_TWO = new Set(["fundTakesSiteShare"]);
 +
 +let out = 0;
++let sent = 0;
 +let lane: Pick<Mark, "good" | "ahead" | "only"> = {};
 +/** The game on screen that lane 0's state is, or came from. */
 +let base: GameState | null = null;
@@ -381,15 +382,19 @@ index 0000000..fefc4b3
 +    if (s.game !== p.game || s.phase !== p.phase) tell();
 +  });
 +  tellWrites((call, name) => {
-+    const { game } = useStore.getState();
++    const { game } = useStore.getState(), mine = ++sent;
++    const put = () => { base = game; lane = { good: true, only: game?.month }; };
 +    out++;
-+    if (call === "state_release" || call === "state_pass") { base = null; lane = {}; }
-+    else if (call.startsWith("state_")) { base = game; lane = { good: true, only: game?.month }; }   // (one is put there)
-+    else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };                                // (it moves on)
++    // (a patch the engine refuses leaves its state part-way between two, engine-rs state/patch.rs: worth nothing till
++    // it has said yes)
++    if (call === "state_release" || call === "state_pass" || call === "state_patch") { base = null; lane = {}; }
++    else if (call.startsWith("state_")) put();                              // (a state is put there)
++    else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };    // (it moves on)
 +    tell();
 +    return (failed) => {
 +      out--;
 +      if (failed) { base = null; lane = {}; }
++      else if (call === "state_patch" && mine === sent) put();
 +      setTimeout(tell, 0);   // (once the page has taken the answer in)
 +    };
 +  });

@@ -52,11 +52,14 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 const KIT := """(()=>{ if (window.__kit) return; window.__kit = 1;
 const S = () => window.__store.getState(), say = (o) => window.ipc.postMessage(JSON.stringify({t:'note', ...o}));
 const H = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(16) + ':' + s.length; };
-const look = (why) => { const s = S(), g = s.game; say({ why, phase: s.phase, month: g && g.month, cash: g && Math.round(g.cash), own: g && Object.keys(g.holdings).join(' '), state: g && H(JSON.stringify(g)), said: s.toast && s.toast.text, url: location.href, heap: Math.round(performance.memory.usedJSHeapSize / 1048576) }); };
+const C = (v) => Array.isArray(v) ? v.map(C) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, C(v[k])])) : v;
+window.__me = window.__me || Math.random().toString(36).slice(2, 7);
+window.__busy = (s) => { const t = performance.now(); while (performance.now() - t < s * 1000); look('busy ' + s); };
+const look = (why) => { const s = S(), g = s.game; say({ why, phase: s.phase, month: g && g.month, cash: g && Math.round(g.cash), own: g && Object.keys(g.holdings).join(' '), state: g && H(JSON.stringify(C(g))), me: window.__me, said: s.toast && s.toast.text, url: location.href, heap: Math.round(performance.memory.usedJSHeapSize / 1048576) }); };
 window.__look = look;
 window.__start = () => S().startRun('somewhere', 'hamlet', 'village', undefined, undefined, 4242).then(() => look('started'), (e) => say({ failed: String(e) }));
 window.__play = async (n) => { for (let i = 0; i < n; i++) await S().advance({ quiet: true }); look('played ' + n); };
-window.__buy = async () => { const l = Object.values(S().game.listings || {}).filter((x) => x.ask).sort((a, b) => a.ask - b.ask)[0]; await S().buy(l.bbl, 'cash'); S().setDebtPolicy({ rollMaxJumpBp: 77 }); look('bought ' + l.bbl); };
+window.__buy = async () => { const l = Object.values(S().game.listings || {}).filter((x) => x.ask).sort((a, b) => a.ask - b.ask)[0]; await S().buy(l.bbl, 'cash', undefined, l.ask); S().setDebtPolicy({ rollMaxJumpBp: 77 }); look('bought ' + l.bbl); };
 window.__fill = () => { const a = []; let n = 0; const go = () => { for (let i = 0; i < 25; i++) a.push(Array.from({ length: 125000 }, (_, k) => ({ k }))); if (++n % 16 === 0) say({ heap: Math.round(performance.memory.usedJSHeapSize / 1048576) }); setTimeout(go, 0); }; go(); };
 window.__key = () => { document.hasFocus = () => true; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' })); };
 })();"""
@@ -82,7 +85,8 @@ func kill(how: String) -> void:
 	match how:
 		"kill": OS.create_process("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\proof\\p\\kill.ps1", "renderer"])
 		"oom": js("window.__fill()")
-		"crash": web.call("load_url", "edge://crash")
+		"browser": OS.create_process("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\proof\\p\\kill.ps1", "browser"])
+		"crash", "loop": web.call("load_url", "edge://crash")
 func _ready() -> void:
 	super._ready()
 	if page_ok(): story.call_deferred()
@@ -104,6 +108,20 @@ func story() -> void:
 	js("window.__key()"); await wait(0.5)
 	js("window.__look('before')")
 	var was := await note("before", 20)
+	if how == "busy":
+		for s in [8, 25, 45]:
+			js("window.__busy(%d)" % s); var b := await note("busy", 90)
+			line("BUSY %d s: the same page %s, the same game %s, marks sent %d" % [s, b.get("me") == was.me, b.get("state") == was.state, get("page_watch").marks])
+		js("setTimeout(() => { const t = performance.now(); while (performance.now() - t < 12000); location.reload(); }, 0)"); phase_now = ""
+		line("ITS OWN RELOAD, after 12 s of work: on the menu %s, opened again by the shell %s" % [await phase_is("menu", 60), get("page_watch").opened_again])
+		get_tree().quit(); return
+	if how == "loop":
+		for k in 4:
+			kill("crash")
+			if k < 3: await phase_is("playing", 60)
+		await wait(12)
+		line("DIES EVERY TIME: page left closed %s, the player reads: %s" % [web == null, status.text.replace("\n", " / ")])
+		get_tree().quit(); return
 	kill(how)
 	var t := Time.get_ticks_msec()
 	var up := await phase_is("playing", 150)

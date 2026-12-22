@@ -26,14 +26,16 @@ struct Job { id: i64, call: String, a: String, b: String, n: u32, read: bool, ra
 /// parsed here on the engine thread, and the answer written here as the whole `{t:"eng-r", id, out}` message, so a
 /// 36 MB state is never parsed or written by GDScript on Godot's main thread (~0.35 s and ~0.45 s, two frozen frames).
 #[derive(serde::Deserialize)]
-struct PageMsg { id: serde_json::Value, call: String, #[serde(default)] a: String, #[serde(default)] b: String, #[serde(default)] n: f64, #[serde(default)] read: bool }
-fn run_raw(msg: &str) -> String {
+struct PageMsg { id: serde_json::Value, call: String, #[serde(default)] a: String, #[serde(default)] b: String, #[serde(default)] n: f64, #[serde(default)] read: bool, #[serde(default)] parts: bool }
+/// Answers the page's message through `send`, whose flag says whether more of the same answer follows.
+fn run_raw(msg: &str, job: i64, send: &mut dyn FnMut(String, bool) -> bool) -> bool {
     match serde_json::from_str::<PageMsg>(msg) {
         Ok(m) => {
             let out = run(&Job { id: 0, call: m.call, a: m.a, b: m.b, n: if m.n > 0.0 { m.n as u32 } else { 0 }, read: m.read, raw: false });
-            answer::message(&m.id, &out)
+            if m.parts && out.len() > answer::PART { return answer::parts(&m.id, job, &out, send); }
+            send(answer::message(&m.id, &out), false)
         }
-        Err(e) => serde_json::json!({ "t": "eng-r", "id": serde_json::Value::Null, "err": format!("engine-gd: a page message it cannot read: {e}") }).to_string(),
+        Err(e) => send(serde_json::json!({ "t": "eng-r", "id": serde_json::Value::Null, "err": format!("engine-gd: a page message it cannot read: {e}") }).to_string(), false),
     }
 }
 /// The lane a raw message asks for: the page writes `"lane":1` before the call's strings (engineClient.ts), so only
@@ -43,16 +45,19 @@ fn lane_of(msg: &str) -> i64 {
     if head.windows(8).any(|w| w == b"\"lane\":1") { 1 } else { 0 }
 }
 
-/// The engine threads' mailboxes, one a lane, and the finished jobs' (id, answer), shared by every BwEngine. Lane 0 plays
+/// A finished job's id, its answer (or one part of it), whether it is the page's whole message, and whether more of the
+/// same answer follows.
+type Done = (i64, String, bool, bool);
+/// The engine threads' mailboxes, one a lane, and the finished jobs, shared by every BwEngine. Lane 0 plays
 /// the months and answers the page; lane 1 plays the next month ahead while the player reads (CPU_USE_REPORT.md fix 2).
 /// Each lane is its own OS thread with its own thread_local engine (its own town and held state): two lanes play the
 /// same month byte for byte (tools/native-bench, THREADS).
-struct Pool { tx: Vec<Sender<Job>>, dtx: Sender<(i64, String, bool)>, done: Receiver<(i64, String, bool)> }
+struct Pool { tx: Vec<Sender<Job>>, dtx: Sender<Done>, done: Receiver<Done> }
 const LANES: usize = 2;
 fn pool() -> &'static Mutex<Pool> {
     static T: OnceLock<Mutex<Pool>> = OnceLock::new();
     T.get_or_init(|| {
-        let (dtx, done) = channel::<(i64, String, bool)>();
+        let (dtx, done) = channel::<Done>();
         Mutex::new(Pool { tx: Vec::new(), dtx, done })
     })
 }
@@ -68,8 +73,9 @@ fn lane_tx(p: &mut Pool, lane: usize) -> Sender<Job> {
             // the threads a month shares its reads out over yield as this one does
             engine_rs::month::lanes::start_lanes_with(if lane_no == 0 { || lower_priority(0) } else { || lower_priority(1) });
             for j in rx {
-                let out = if j.raw { run_raw(&j.a) } else { run(&j) };
-                if dtx.send((j.id, out, j.raw)).is_err() { break; }
+                let sent = if j.raw { run_raw(&j.a, j.id, &mut |text, more| dtx.send((j.id, text, true, more)).is_ok()) }
+                    else { dtx.send((j.id, run(&j), false, false)).is_ok() };
+                if !sent { break; }
             }
             engine_rs::month::lanes::end_lanes();
         }).expect("an engine thread");
@@ -169,17 +175,19 @@ impl BwEngine {
         let lane = lane_of(&s);
         send_on(lane, Job { id: next_id(), call: String::new(), a: s, b: String::new(), n: 0, read: false, raw: true })
     }
-    /// The jobs finished since the last poll, as [id, answer, raw] in the order they finished: `raw`, the answer is
-    /// the whole `{t:"eng-r"}` message (`submit_raw`); else the call's answer string.
+    /// The jobs finished since the last poll, as [id, answer, raw, more] in the order they finished: `raw`, the answer
+    /// is the page's message as it is to be posted (`submit_raw`); else the call's answer string. `more`: a part of a
+    /// long answer, the rest of it still to come under the same id.
     #[func]
     fn poll(&self) -> Array<Variant> {
         let t = pool().lock().unwrap();
         let mut out = Array::new();
-        while let Ok((id, s, raw)) = t.done.try_recv() {
+        while let Ok((id, s, raw, more)) = t.done.try_recv() {
             let mut pair = Array::<Variant>::new();
             pair.push(&id.to_variant());
             pair.push(&GString::from(s.as_str()).to_variant());
             pair.push(&raw.to_variant());
+            pair.push(&more.to_variant());
             out.push(&pair.to_variant());
         }
         out

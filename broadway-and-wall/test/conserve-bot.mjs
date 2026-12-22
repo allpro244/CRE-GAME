@@ -5,8 +5,10 @@
 // `bot.funded` are the two pieces of state the loop used to keep in
 // closure; they live on the bot so a reloaded run can carry them across.
 export function makeConserveBot(E, { seed, START }) {
-  const bot = { built: false, funded: 0 };
+  // `gave`: balances this step wrote by hand, with no engine move behind them (money-audit counts them as there before)
+  const bot = { built: false, funded: 0, gave: {} };
   bot.step = (g, parcels, m) => {
+  bot.gave = {};
   // ON ODD SEEDS, A FUND (fund.ts): raised the first month the street will
   // back one, so the LPs' calls, the management fee and the distributions run
   // through this identity for the vehicle's life. Its purchases and the job
@@ -223,6 +225,7 @@ export function makeConserveBot(E, { seed, START }) {
   // is coverage of the identity, not a raise-worthiness test (see pnpm fund).
   if (m === 100 && !g.fund) {
     g = structuredClone(g);
+    bot.gave = { "fund|uncalled": 4_000_000 };
     g.fund = {
       raisedM: g.month, size: 10_000_000, uncalled: 4_000_000, cash: 0,
       called: 0, distributed: 0, promotePaid: 0, prefAccrued: 0,

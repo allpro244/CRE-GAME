@@ -153,7 +153,7 @@ const usdS = (n: number) => {
 };
 const mo = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
 const pctOf = (d: number, base: number) => (base > 0 ? `${Math.abs(Math.round((d / base) * 100))}%` : "");
-const USE_WORD: Record<BuiltClass, string> = { office: "office", retail: "shops", multifamily: "flats", industrial: "industrial" };
+const USE_WORD: Record<BuiltClass, string> = { office: "office", retail: "shops", multifamily: "apartments", industrial: "industrial" };
 
 /** The pairs, in words and figures: cost, time, each rent, the lease-up, the worth. A pair the record cannot answer is not in the list. */
 export function saidLines(x: SaidDid, monthName: (m: number) => string): SaidLine[] {
@@ -171,7 +171,7 @@ export function saidLines(x: SaidDid, monthName: (m: number) => string): SaidLin
     const d = x.months.did - x.months.said;
     out.push({
       k: "Time to build", said: mo(x.months.said), did: mo(x.months.did),
-      note: d === 0 ? "on programme" : `${mo(Math.abs(d))} ${d > 0 ? "late" : "early"}`,
+      note: d === 0 ? "on time" : `${mo(Math.abs(d))} ${d > 0 ? "late" : "early"}`,
       tone: d > 0 ? "bad" : d < 0 ? "good" : undefined,
     });
   }

@@ -72,7 +72,7 @@ export function JobStage({ dev, rec, done, model }: {
     <div className="pf-studio pf-jobstage">
       <div className={"pf-studio-pair" + (model ? "" : " solo")}>
         <svg viewBox={`${VX} 0 ${VW} ${H}`} className="pf-studio-svg" role="img"
-          aria-label={`${floors} floors of ${devUseLabel(dev.use).toLowerCase()} under construction: ${pct}% of the schedule is behind it`}>
+          aria-label={`${floors} floors of ${devUseLabel(dev.use).toLowerCase()} under construction: ${pct}% of the build time has passed`}>
           <defs><clipPath id="pf-job-up"><rect x={VX} y={cut} width={VW} height={Math.max(0, G - cut)} /></clipPath></defs>
           <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
           <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />
@@ -92,16 +92,16 @@ export function JobStage({ dev, rec, done, model }: {
             })}
           </g>
           {done > 0 && done < 1 && <line x1={CX - HALF - 6} x2={CX + HALF + 6} y1={cut} y2={cut} className="pf-job-cut" />}
-          {done > 0 && done < 1 && <text x={CX + HALF + 6} y={cut - 5} textAnchor="end" className="pf-st-cap">{pct}% of the schedule</text>}
+          {done > 0 && done < 1 && <text x={CX + HALF + 6} y={cut - 5} textAnchor="end" className="pf-st-cap">{pct}% of the time gone</text>}
           <text x={CX} y={y(floors) - 14} textAnchor="middle" className="pf-st-big">{floors} {floors === 1 ? "floor" : "floors"} · {sf(dev.sf)}</text>
         </svg>
         {model && <div className="pf-studio-model">{model}</div>}
       </div>
       <div className="pf-studio-foot">
-        <div className="pf-studio-read">The building as designed. The filled part is the share of the schedule behind it; the outline is still to rise.</div>
+        <div className="pf-studio-read">The building as designed. The filled part is how much of the build time has passed. The outline is still to come.</div>
         <div className="pf-legend">
           {[...mixed].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
-          <span><i className="pf-lg-ghost" />still to rise</span>
+          <span><i className="pf-lg-ghost" />still to come</span>
         </div>
       </div>
     </div>

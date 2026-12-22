@@ -416,7 +416,7 @@ fn heir_plan_value(s: &GameState, hid: &str, pp: f64, lt: f64, lmax: f64, plans:
 const LEGAL_RATE_PCT: f64 = 9.0;
 const RETIRE_PAYOUT_M: f64 = 12.0;
 
-/// holderEvents.ts fundingRatePct: the cheapest desk's coupon on the book's biggest deed.
+/// holderEvents.ts fundingRatePct: the coupon of the cheapest loan to be had on the book's biggest deed.
 fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, book: &[String]) -> f64 {
     let mut best: Option<(f64, ParcelRecord)> = None;
     for bbl in book {

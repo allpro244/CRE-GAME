@@ -5,7 +5,7 @@
 //! loss curve, `deskAdvance` and its reference loss), `statedLtv`, `loanEl`,
 //! `productSpread`, `requiredDscr`, `loanMin`, `sizeRest`, `windowOpen`,
 //! amortize.ts `monthlyPayment` — and rivalDebt.ts `deskQuotes`, every open
-//! sheet's quote on a building, cheapest first. The TypeScript remembers
+//! sheet's quote on a building, the cheapest a year first. The TypeScript remembers
 //! `deskAdvance`, its reference loss and the land tape's read on their full
 //! inputs; they are worked out each time here.
 use crate::fmath::{exp, log};
@@ -13,6 +13,7 @@ use super::pows::pow;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::GameState;
 use super::lenders::{lender_appetite, nat_win, underwriting_standards};
+use super::buy::all_in_cost_pct;
 use super::pricing::{bank_rate_pct, cost_floor, desk_px_of, live_spread, short_index_of};
 use super::tables as T;
 
@@ -402,11 +403,14 @@ fn quote_on(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Optio
 /// One desk's quote on a building: the sheet, its coupon, its term and the most it writes.
 #[derive(Clone)]
 pub struct DeskQuote { pub lender: &'static str, pub rate_pct: f64, pub term_m: f64, pub product: &'static str, pub principal: f64 }
-const INCOME_SHEETS: [&str; 9] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage"];
+/// Every sheet written on a building's income, fixed and floating: what the town shops, and what the player's maturing loan
+/// can be renewed on (balloon.rs).
+pub const INCOME_SHEETS: [&str; 12] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage", "harborFloat", "savingsFloat", "agencyArm"];
 const LAND_SHEETS: [&str; 2] = ["land", "tideLand"];
-/// rivalDebt.ts deskQuotes: every open sheet's quote on this building, cheapest first.
+/// rivalDebt.ts deskQuotes: every open sheet's quote on this building, the one that costs its borrower least a year first: the
+/// coupon with the points and a floater's rate cap in, the figure your own loan table ranks on (buy::all_in_cost_pct).
 pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> Vec<DeskQuote> {
-    let mut out = Vec::new();
+    let mut out: Vec<(f64, DeskQuote)> = Vec::new();
     let sheets: &[&str] = if noi_yr > 0.0 { &INCOME_SHEETS } else { &LAND_SHEETS };
     for id in sheets {
         let Some(p) = product_by_id(id) else { continue };
@@ -418,10 +422,10 @@ pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, 
         if l.failedM.is_some() { continue; }
         let (principal, rate_pct) = street_quote(s, &p, value, max(0.0, noi_yr), klass, if p.bridge { stab } else { None }, condition);
         if !(principal > 0.0) { continue; }
-        out.push(DeskQuote { lender: p.lender, rate_pct, term_m: p.term_m, product: p.id, principal });
+        out.push((all_in_cost_pct(&p, rate_pct), DeskQuote { lender: p.lender, rate_pct, term_m: p.term_m, product: p.id, principal }));
     }
-    super::firmops::js_sort_by(&mut out, |a, b| a.rate_pct - b.rate_pct);
-    out
+    super::firmops::js_sort_by(&mut out, |a, b| a.0 - b.0);
+    out.into_iter().map(|q| q.1).collect()
 }
 
 // ── the contest (debt.ts matchedRate, noteShutOut, noteCompetition) ─────
@@ -452,15 +456,19 @@ pub fn matched_rate(s: &GameState, won: &Contest, quotes: &[Contest], amount: f6
     let spr = min(mine, max(cost, runner - 0.01));
     fixed(max(0.05, won.rate_pct - mine + spr), 2)
 }
-/// noteShutOut: a national desk that would have won at its ask but had no room calls its parent for the capital.
-pub fn note_shut_out(s: &mut GameState, won_lender: &str, won_rate: f64, quotes: &[Contest], amount: f64) {
+/// noteShutOut: a national desk that would have cost the borrower less at its ask but had no room calls its parent for the
+/// capital: once for the loan it lost, however many of its sheets were quoted on it.
+pub fn note_shut_out(s: &mut GameState, won: &Contest, quotes: &[Contest], amount: f64) {
+    let all_in = |q: &Contest| product_by_id(q.product).map_or(q.rate_pct, |p| all_in_cost_pct(&p, q.rate_pct));
+    let mut called: Vec<&str> = Vec::new();
     for q in quotes {
         let Some(room) = q.room else { continue };
-        if q.lender == won_lender || room >= amount { continue; }
-        if q.principal < amount * 0.98 || !(q.rate_pct < won_rate) || T::get(T::LENDER_PARENT, q.lender).is_none() { continue; }
+        if q.lender == won.lender || room >= amount || called.contains(&q.lender) { continue; }
+        if q.principal < amount * 0.98 || !(all_in(q) < all_in(won)) || T::get(T::LENDER_PARENT, q.lender).is_none() { continue; }
         let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|x| x.name == q.lender)) else { continue };
         if l.failedM.is_some() { continue; }
         l.parentCall = Some(crate::state::JsNum(l.parentCall.map_or(0.0, |v| v.0) + round(amount - max(0.0, room))));
+        called.push(q.lender);
     }
 }
 /// noteCompetition: the month's tape of how contested its loans were, by loss class.
@@ -475,7 +483,7 @@ pub fn note_competition(s: &mut GameState, won: &Contest, quotes: &[Contest], am
     let margin = mine - super::pricing::economic_cost(&desk_px_of(s, won.lender), cls, won_el(s, &p, amount, value, klass));
     let book = s.loanCompete.get_or_insert_with(|| JsMap::new());
     if book.get(cls).is_none() { book.set(cls, LoanCompete { n: JsNum(0.0), sole: JsNum(0.0), gapSum: JsNum(0.0), marginSum: JsNum(0.0) }); }
-    note_shut_out(s, won.lender, won.rate_pct, quotes, amount);
+    note_shut_out(s, won, quotes, amount);
     let c = s.loanCompete.as_mut().unwrap().get_mut(cls).unwrap();
     c.n = JsNum(c.n.0 + 1.0);
     c.marginSum = JsNum(fixed(c.marginSum.0 + margin, 4));

@@ -607,7 +607,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let q = all[i];
                 quote::Contest { room: Some(room_of(s, q.lender, &x.holderId, if q.lender == x.lender { x.balance.0 } else { 0.0 }, None)), ..q.contest() }
             }).collect();
-            quote::note_shut_out(s, take.lender, rate, &shut, x.balance.0);
+            quote::note_shut_out(s, &won, &shut, x.balance.0);
             let pr = quote::product_by_id(take.product);
             x.lender = take.lender.to_string(); x.product = take.product.to_string(); x.ratePct = JsNum(rate);
             if x.dflt == Some(true) { let ead = x.balance.0 * share(&x); rivaldebt::note_resolved(s, None, &mut x.dflt, ead, 0.0, true); }

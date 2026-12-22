@@ -169,10 +169,10 @@ pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<f64>, pub cond
 #[derive(Clone, Debug)]
 pub struct Origination { pub lender: String, pub rate_pct: f64, pub term_m: f64, pub product: String }
 
-/// rivalDebt.ts pickDesk (on shopLoan): the cheapest desk that writes the whole amount with room for it,
+/// rivalDebt.ts pickDesk (on shopLoan): the desk that costs least a year, all in, of those that write the whole amount with room for it,
 /// held to the runner-up's term sheet; else the one quoting most with room; else the roomiest.
 pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Origination {
-    struct C { lender: &'static str, product: &'static str, rate_pct: f64, term_m: f64, principal: f64, room: f64, writes: bool }
+    struct C { lender: &'static str, product: &'static str, rate_pct: f64, all_in: f64, term_m: f64, principal: f64, room: f64, writes: bool }
     let rooms = desk_rooms(s, obligor, o.opening);
     let lenders: Vec<String> = s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| l.name.clone()).collect();
     let room_by = |name: &str| lenders.iter().position(|n| n == name).map_or(f64::NAN, |i| rooms[i]);
@@ -180,16 +180,17 @@ pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_
     let st: &GameState = s;
     let offers: Vec<C> = quote::desk_quotes(st, value, noi_yr, o.klass, o.stab, o.condition).into_iter().map(|c| {
         let take = min(amount, c.principal);
+        let p = quote::product_by_id(c.product).unwrap();
         let base = if value > 0.0 && take < c.principal * 0.995 {
-            min(c.rate_pct, super::dealview::street_rate_at(st, &quote::product_by_id(c.product).unwrap(), take / value, o.klass))
+            min(c.rate_pct, super::dealview::street_rate_at(st, &p, take / value, o.klass))
         } else { c.rate_pct };
         let rate_pct = max(0.05, base - file_off(st, c.product));
         let room = room_by(c.lender);
-        C { lender: c.lender, product: c.product, rate_pct, term_m: c.term_m, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount }
+        C { lender: c.lender, product: c.product, rate_pct, all_in: super::buy::all_in_cost_pct(&p, rate_pct), term_m: c.term_m, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount }
     }).collect();
     let mut writers: Vec<&C> = offers.iter().filter(|c| c.writes).collect();
     // V8's own order (firmops::js_sort_by): a NaN coupon or room off a NaN in the book is ordered as the TypeScript orders it
-    super::firmops::js_sort_by(&mut writers, |a, b| a.rate_pct - b.rate_pct);
+    super::firmops::js_sort_by(&mut writers, |a, b| a.all_in - b.all_in);
     if let Some(best) = writers.first() {
         let contest = |c: &C| quote::Contest { lender: c.lender, product: c.product, rate_pct: c.rate_pct, principal: c.principal, room: Some(c.room) };
         let ws: Vec<quote::Contest> = writers.iter().map(|c| contest(c)).collect();

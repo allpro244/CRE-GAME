@@ -53,7 +53,8 @@ export interface Origination {
 /**
  * EVERY DESK'S QUOTE ON THIS BUILDING TODAY — what a borrower who is not the
  * player gets when it rings round: each open sheet's coupon and the most it
- * will write, cheapest first. The player's own desk shows the same quotes
+ * will write, the cheapest a year first (allInCostPct: the coupon with the
+ * points and a floater's rate cap in). The player's own desk shows the same quotes
  * (debt.ts `quote`); the street and the private owners shop off this list.
  */
 export declare function deskQuotes(s: GameState, value: number, noiYr: number, o?: {
@@ -89,7 +90,7 @@ export interface Offer extends Origination {
  * step 3). The borrower rings round every open sheet (deskQuotes); each desk
  * offers its coupon to this borrower and the most it will write, and says
  * whether it has the room. `writers` are the offers that would fund the whole
- * amount with room for it, cheapest first; `best` is the first; `runnerUp` is
+ * amount with room for it, the cheapest a year first; `best` is the first; `runnerUp` is
  * the cheapest writer from ANOTHER desk — the term sheet the borrower takes
  * back to the favourite. Firms (pickDesk) and private owners (streetLoans.ts)
  * shop here; how each borrower chooses among the offers is still its own
@@ -103,7 +104,7 @@ export declare function shopLoan(s: GameState, ask: LoanAsk): {
 };
 /**
  * WHO WRITES THIS LOAN. Every desk whose sheet is open and whose quote would
- * fund `amount` against this building, cheapest coupon first, among those
+ * fund `amount` against this building, the cheapest a year first, among those
  * with room for this borrower. If nobody quotes the full amount (the amount
  * was sized at the street's own covenant and a desk with room sizes tighter),
  * the desk that quotes the most writes it. If no desk has room for it, it goes

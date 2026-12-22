@@ -71,7 +71,8 @@ export declare function bridgeDesk(lender: string): boolean;
  * advances the most and costs the most — sat on top of every list, and a
  * player who read the top line took bridge money on a stabilised building.
  * Points and the cap premium are spread over the hold the paper actually
- * runs (its term, or seven years, whichever is shorter).
+ * runs (its term, or seven years, whichever is shorter). Firms, private
+ * owners and your own maturing loan (balloonLadder) choose a desk by it too.
  */
 export declare function allInCostPct(p: LoanProduct, ratePct: number): number;
 /**

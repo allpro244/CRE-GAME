@@ -151,15 +151,17 @@ for (let m = 0; m < 8; m++) g = tick(g);
     const r = take < q.principal * 0.995 ? Math.min(q.ratePct, E.streetRateAt(g, E.productById(q.product), take / v, "office")) : q.ratePct;
     return Math.max(0.05, r - E.relDiscountAt(g, E.productById(q.product), rival.creditRec));
   };
-  const best = qs.filter((q) => q.principal >= amt * 0.98 && room(q)).sort((a, b) => toFirm(a) - toFirm(b))[0];
+  // ...and all in: the points and a floater's rate cap are part of what a loan costs (debt.ts allInCostPct)
+  const allIn = (q) => E.allInCostPct(E.productById(q.product), toFirm(q));
+  const best = qs.filter((q) => q.principal >= amt * 0.98 && room(q)).sort((a, b) => allIn(a) - allIn(b))[0];
   const pick = E.pickDesk(g, rival.id, amt, v, noi, { klass: "office", condition: "good", credit: rival.creditRec });
   // (the winner, or a desk tied with it at the same price to this firm; and
   // its coupon is its own price or under it — held to the runner-up's,
   // debt.ts matchedRate — never over)
-  const pickQ = qs.find((q) => q.lender === pick.lender && q.principal >= amt * 0.98 && room(q));
-  check(qs.length > 2 && best && pickQ && Math.abs(toFirm(pickQ) - toFirm(best)) < 1e-9 && pick.ratePct <= toFirm(best) + 1e-9,
+  const pickQ = qs.find((q) => q.lender === pick.lender && q.product === pick.product && q.principal >= amt * 0.98 && room(q));
+  check(qs.length > 2 && best && pickQ && Math.abs(allIn(pickQ) - allIn(best)) < 1e-9 && pick.ratePct <= toFirm(pickQ) + 1e-9,
     `a firm's mortgage goes to the cheapest desk with room to write it: ${pick.lender} at ${pick.ratePct.toFixed(2)}% `
-    + `(to this firm: ${qs.slice(0, 5).map((q) => `${q.lender.split(" ")[0]} ${toFirm(q).toFixed(2)}${room(q) ? "" : " full"}`).join(", ")})`);
+    + `(all in, to this firm: ${qs.slice(0, 5).map((q) => `${q.product} ${allIn(q).toFixed(2)}${room(q) ? "" : " full"}`).join(", ")})`);
 
   // a private owner's balloon: refinanced at the best quote in town
   const s2 = clone(g);

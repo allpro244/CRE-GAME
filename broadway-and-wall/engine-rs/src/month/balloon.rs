@@ -26,7 +26,6 @@ const PLAN_FADE_M: f64 = 24.0;
 const REFI_FEE: f64 = 0.01;
 /// debt.ts CAP_TERM_M
 const CAP_TERM_M: f64 = 36.0;
-const LADDER: [&str; 9] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage"];
 
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 
@@ -145,14 +144,15 @@ fn collateral_for(p: &Product, c: &Collateral) -> f64 {
     match c.cost_cap { Some(cap) if qt::loss_class_of(p) != "junior" => min(c.value, cap), _ => c.value }
 }
 
-/// debt.ts balloonLadder: the desk that renews, what it writes, and the fee
+/// debt.ts balloonLadder: the desk that renews (the one that costs least a year of those that clear the balance), what it
+/// writes, and the fee
 pub struct Ladder { pub fee: f64, pub product: Product, pub principal: f64, pub rate_pct: f64, pub guarantor: f64, pub coll: Collateral }
 pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord, balance: f64) -> Ladder {
     let coll = debt_collateral(s, dv, p, snap, h, rec);
     let guarantor = networth::net_worth(s, dv, p, snap);
     let cond = h.condition.as_str();
     let spec = rec.buildSpec.map(|v| v.0);
-    let ids: &[&str] = if coll.vacant_dirt { &["land"] } else { &LADDER };
+    let ids: &[&str] = if coll.vacant_dirt { &["land"] } else { &qt::INCOME_SHEETS };
     let ladder: Vec<Product> = ids.iter().map(|id| qt::product_by_id(id).unwrap())
         .filter(|pr| pq::product_open(s, pr) && qt::window_open(s, pr) && pq::condition_ok(pr, Some(cond), spec)).collect();
     let klass = Some(coll.quote_class.as_str());
@@ -161,8 +161,9 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         let (pp, r) = (q.principal, q.rate_pct);
         (*pr, round(pp * coll.hair), r)
     }).collect();
+    let all_in = |x: &(Product, f64, f64)| super::buy::all_in_cost_pct(&x.0, x.2);
     let mut pick: Option<(Product, f64, f64)> = None;
-    for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| x.2 < a.2) { pick = Some(*x); } }
+    for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| all_in(x) < all_in(a)) { pick = Some(*x); } }
     if pick.is_none() { for x in &sized { if pick.as_ref().is_none_or(|a| x.1 > a.1) { pick = Some(*x); } } }
     let (product, principal, rate_pct) = match pick {
         Some(x) => x,

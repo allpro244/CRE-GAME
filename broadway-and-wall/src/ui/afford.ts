@@ -110,6 +110,6 @@ export function closeShort(game: GameState, parcels: ParcelTable, bbl: string, p
 
 /** The one sentence both buy desks print when `closeShort` finds a shortfall. */
 export function closeShortLine(c: CloseShort, price: number): string {
-  const how = c.loan !== null ? `${usd(c.need)} equity with ${c.label ?? c.lender}` : `${usd(c.need)} all cash; no lender quotes`;
-  return `To close at ${usd(price)} you would need ${usd(c.short)} more cash than you have (${how}; you have ${usd(c.purse)} in cash and line). The deposit is forfeit if you walk away.`;
+  const how = c.loan !== null ? `${usd(c.need)} of your own money with a loan from ${c.lender ?? c.label}` : `${usd(c.need)} in all, because no lender will lend`;
+  return `To close at ${usd(price)} you need ${usd(c.short)} more than you have. It takes ${how}, and you have ${usd(c.purse)} in cash and on your line of credit. If you cannot close, you lose the deposit.`;
 }

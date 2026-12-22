@@ -165,8 +165,10 @@ function run(botName, seed) {
         }
       } else for (const c of cands.slice(0, 6)) {
         const r = E.buyListing(g, parcels, c.l.bbl, B.prod(c), B.lev, Math.round(c.l.ask * 0.97));
-        if (!r.err && r.s.holdings[c.l.bbl]) purchases++;
-        if (!r.err) { g = r.s; break; }
+        if (r.err) continue;
+        g = r.s;
+        // (a seller who turns the bid down leaves the next listing to try)
+        if (g.holdings[c.l.bbl]) { purchases++; break; }
       }
     }
 

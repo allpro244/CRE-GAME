@@ -212,8 +212,13 @@ pub fn spec_of_grades(g: &crate::state::types::BuildGrades) -> f64 {
     a
 }
 
-/// resolveBase: what stands on the lot now, its zoning and its live demand.
+/// resolveBase: what stands on the lot now, its zoning, its live demand and what its land has been priced at (apprmonth.rs).
 fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
+    let mut r = resolve_standing(s, rec);
+    r.landKept = s.landKept.as_ref().and_then(|k| k.get(&rec.bbl)).copied();
+    r
+}
+fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     let bbl = rec.bbl.as_str();
     let b = s.built.get(bbl);
     let adj = or(s.landAdj.get(bbl), 0.0);

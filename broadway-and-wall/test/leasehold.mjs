@@ -5,7 +5,7 @@
 // back at what the fee is worth — the rent to the next market reset, then the
 // land — which a 20-year review resets upward only.
 //
-//   pnpm engine && node test/leasehold.mjs
+//   node test/leasehold.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

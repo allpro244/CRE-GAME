@@ -1,6 +1,6 @@
 // STICKY ASSESSMENTS HAVE A REAL APPEAL PATH.
 //
-//   pnpm engine && pnpm exec node test/tax-appeal.mjs
+//   node test/tax-appeal.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

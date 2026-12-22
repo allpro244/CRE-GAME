@@ -171,7 +171,7 @@
 .docket-sub { display: block; }
 /* the sentence is clamped to three lines (whole on hover); the figures are their own line under it */
 .app .docket .docket-title { display: block; -webkit-line-clamp: unset; overflow: visible; }
-.app .docket-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.app .docket-line { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .app .docket-sub { margin-top: 2px; line-height: 1.4; }
 .app .docket-row .docket-lease-actions .year-rail-go { min-height: 22px; padding: 1px 8px; }
 .app .docket .docket-lease-actions { flex-wrap: wrap; }

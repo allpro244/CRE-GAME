@@ -15,8 +15,8 @@
 .app .lz-ovr-head .btn { margin-left: auto; }
 
 .app .lz-small { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; white-space: nowrap; }
-/* an extension's terms need more than the usual 220px; a tile's number stays on one line */
-.app .lz .nx-dt-table td:has(.lz-ext) { max-width: none; }
+/* an extension's terms, and why empty space does not count, need more than the usual 220px; a tile's number stays on one line */
+.app .lz .nx-dt-table td:has(.lz-ext), .app .lz .nx-dt-table td:has(.lz-occ) { max-width: none; }
 .app .lz .stat-strip .big-value, .app .lz .stat-strip .fig-v { white-space: nowrap; }
 
 /* the counter's last line, over its buttons */

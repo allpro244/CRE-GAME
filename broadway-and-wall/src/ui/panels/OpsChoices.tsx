@@ -1,7 +1,8 @@
 import { useStore } from "@/state/store";
 import { planSpec } from "@/iface/gen/types";
 import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
-import type { Holding } from "@/shared/engineTypes";
+import type { GameState, Holding } from "@/shared/engineTypes";
+import type { ParcelRecord } from "@/data/types";
 import { scoreCard, condScore100, resolveRec, holdingNOIYr, condWear, capPlanBillMo } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 import { replacementCost } from "@/iface/gen/dev";
@@ -26,8 +27,14 @@ function Delta({ d, on }: { d: number; on: boolean }) {
 }
 
 /** The money first: "Saves $410 a year. ", "Costs $11K more a year. ", "Today's setting. ". */
-const costWord = (d: number, on: boolean) => on ? "Today's setting. "
+export const costWord = (d: number, on = false) => on ? "Today's setting. "
   : Math.round(d) === 0 ? "Costs the same. " : d < 0 ? `Saves ${usd(-d)} a year. ` : `Costs ${usd(d)} more a year. `;
+
+/** What a building costs a year run this way: its first year of service, netted off NOI, and its upkeep bill. Only the difference between two ways means anything. */
+export function opsCostYr(game: GameState, rec: ParcelRecord, h: Holding, service: -1 | 0 | 1, plan: 0 | 1): number {
+  return capPlanBillMo(replacementCost(rec, game.econ), condWear(rec, game.month), planSpec(plan).mult) * 12
+    - holdingNOIYr(rec, game.econ, { ...h, service }, game.month);
+}
 
 /**
  * HOW THE BUILDING IS RUN — the two settings that take years to show, each on

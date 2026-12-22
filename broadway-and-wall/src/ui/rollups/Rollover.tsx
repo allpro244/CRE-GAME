@@ -72,7 +72,7 @@ export function Rollover() {
               </span>
               <span className="lroll-amt">
                 {y.rent > 0 ? `${usd(y.rent)} · ${(share * 100).toFixed(0)}% · ${sf(y.sf)}` : "none"}
-                {heavy && <span className="lroll-flag" title="Over a quarter of your rent ends in this year."> · heavy year</span>}
+                {heavy && <span className="lroll-flag" title="Over a quarter of the rent on your leases ends in this year."> · heavy year</span>}
               </span>
             </div>
           );

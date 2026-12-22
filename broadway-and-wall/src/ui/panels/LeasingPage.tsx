@@ -11,10 +11,9 @@ import type { ParcelRecord } from "@/data/types";
 import { autoLeaseOnClose, planSpec } from "@/iface/gen/types";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, serviceSpec } from "@/shared/types";
-import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/iface/gen/value";
+import { flatsMarkPsf, flatsRollPsf, isLeasedFee, marketRentPsfYr, resolveRec, useRentableSf, recoveryOf } from "@/iface/gen/value";
 import { isCommercial, walt, notReadySf, vacantSf, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
 import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
-import { useSf } from "@/iface/gen/mix";
 import { portfolioIndustries } from "@/iface/gen/comps";
 import { INDUSTRY_LABEL } from "@/shared/market";
 import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
@@ -29,7 +28,7 @@ import { whyGet } from "@/iface/gen/why";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import { BizLink } from "@/ui/BizSheet";
 import { DataTable, rollTone, type Col } from "@/ui/kit/DataTable";
-import { LeasingExpiring } from "@/ui/kit/LeasingNext";
+import { LeasingExpiring, RENT_TIP, VS_TIP } from "@/ui/kit/LeasingNext";
 import "@/ui/cleanup-leasing.css";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -45,6 +44,8 @@ const VIEWS: readonly View[] = ["roll", "expiring", "vacant", "letters", "policy
 interface BookRow {
   h: Holding; rec: ParcelRecord; commercial: boolean; leased: number; notReady: number;
   occ: number; or: ReturnType<typeof occRead>; rentRoll: number; rolling: number; mkt: number;
+  /** The let flats alone: their feet and the rent they pay a year. */
+  flatSf: number; flatRent: number;
   /** Empty space to let: shops, offices and industrial, and with the empty flats counted too. */
   toLet: number; empty: number;
 }
@@ -57,6 +58,7 @@ interface LeaseRow {
 const stanceWord = (v: number) => { const p = askPctOfStance(v); return p > 0 ? `${p}% over the market ask` : p < 0 ? `${-p}% under the market ask` : "the market ask"; };
 const pct0 = (x: number) => `${Math.round(x * 100)}%`;
 const BROKER_COST = `New leases cost ${pct0(EXCLUSIVE_FEE)} of rent, not ${pct0(TENANT_REP_FEE)}. No fee until one signs.`;
+const useMarket = (game: GameState, rec: ParcelRecord, h: Holding, t: Tenant) => marketRentFor(game.econ, rec, h, (t.use ?? dominantUse(rec)) as BuiltClass, "effective");
 const NO_BUILDINGS = "You own no buildings yet. Buy one on Market.";
 
 export function LeasingPage() {
@@ -88,21 +90,27 @@ export function LeasingPage() {
     if (!rec || rec.class === "land" || !rec.bldgArea) return [];
     const commercial = isCommercial(rec);
     // Both halves of a stacked building count: the shops under lease and the
-    // flats above that are occupied.
-    const resSf = useSf(rec, "multifamily");
-    const leased = h.tenants.reduce((a, t) => a + t.sf, 0) + Math.round((h.occ ?? 0) * resSf);
+    // flats above that are occupied, in the feet that can be let and at the rent
+    // they pay, the same reads Portfolio, Concentration and the building's file
+    // take (gross feet at market rent put $400K a year on this page alone).
+    const resSf = useRentableSf(rec, "multifamily");
+    const flatSf = (h.occ ?? 0) * resSf;
+    const flatRent = flatSf > 0 ? flatSf * flatsRollPsf(rec, game.econ, h) : 0;
+    const leased = h.tenants.reduce((a, t) => a + t.sf, 0) + Math.round(flatSf);
     const notReady = notReadySf(h, q);
     // The leasing read, not the appraisal read — see occRead.
     const or = occRead(rec, h);
     const occ = or.lettableOcc;
-    const rentRoll = h.tenants.reduce((a, t) => a + t.rentPsf * t.sf, 0)
-      + resSf * useRentPsfYr(rec, game.econ, h.condition, "multifamily", h.condIdx) * (h.occ ?? 0);
+    const rentRoll = h.tenants.reduce((a, t) => a + t.rentPsf * t.sf, 0) + flatRent;
     const rolling = commercial ? h.tenants.filter((t) => t.endM - q <= 12).reduce((a, t) => a + t.sf, 0) : 0;
-    const mkt = marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
+    // what the let space would get today, each lease at its own use's market and the flats at theirs; an empty building at its blend
+    const mkt = leased > 0
+      ? (h.tenants.reduce((a, t) => a + t.sf * useMarket(game, rec, h, t), 0) + (flatSf > 0 ? flatSf * flatsMarkPsf(rec, game.econ, h) : 0)) / leased
+      : marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
     const vac = vacantSf(rec, h);
     const empty = vac + (h.occ === undefined ? 0 : Math.max(0, Math.round((1 - h.occ) * resSf)));
     // a remnant below the smallest suite is not space to let (playtest B2: "100%" over "Vacant 1")
-    return [{ h, rec, commercial, leased, notReady, occ, or, rentRoll, rolling, mkt, toLet: Math.max(0, vac - or.remainderSf), empty }];
+    return [{ h, rec, commercial, leased, notReady, occ, or, rentRoll, rolling, mkt, flatSf, flatRent, toLet: Math.max(0, vac - or.remainderSf), empty }];
   }), [parcels]);
   // biggest building first (owner, Oct 2026); a copy, so the cached order is never disturbed
   const rows = [...leaseRows].sort((a, b) => (b.rec.bldgArea ?? 0) - (a.rec.bldgArea ?? 0));
@@ -122,14 +130,17 @@ export function LeasingPage() {
   // EVERY LEASE ON EVERY BUILDING, with the letter that tenant has sent, if any.
   const leases: LeaseRow[] = rows.flatMap((r) => r.h.tenants.map((t, idx) => ({
     // each lease against its own use's market, effective (marketRentFor; playtest M7), not the building's blend
-    key: `${r.h.bbl}:${idx}`, bbl: r.h.bbl, addr: r.rec.address || r.h.bbl, t, idx, mkt: marketRentFor(game.econ, r.rec, r.h, (t.use ?? dominantUse(r.rec)) as BuiltClass, "effective"),
+    key: `${r.h.bbl}:${idx}`, bbl: r.h.bbl, addr: r.rec.address || r.h.bbl, t, idx, mkt: useMarket(game, r.rec, r.h, t),
     loi: desk.find((l) => l.bbl === r.h.bbl && l.tenantIdx === idx),
   })));
   const rolling12 = leases.filter((l) => l.t.endM - q <= 12).length;
   // the same lettable basis as the occupancy above, flats counted
   const vacantN = rows.filter((r) => r.empty - r.or.remainderSf > 0.5).length;
   // the industries in a downturn, added up from the rows that say so
-  const shrinking = ind.rows.filter((r) => r.phase === "bust").reduce((a, r) => a + r.share, 0);
+  // Every share is of all the rent, flats included, as Portfolio and Concentration give it.
+  const share = (rent: number) => (totRoll > 0 ? rent / totRoll : 0);
+  const shrinking = ind.rows.filter((r) => r.phase === "bust").reduce((a, r) => a + share(r.income), 0);
+  const flatRent = rows.reduce((a, r) => a + r.flatRent, 0), flatSf = rows.reduce((a, r) => a + r.flatSf, 0);
 
   return (
     <div className="lz">
@@ -169,8 +180,8 @@ export function LeasingPage() {
           {ind.rows.length > 0 && (
             <div className="page-section">
               <div className="page-section-head"
-                title={ind.top && ind.top.share > 0.45
-                  ? `${(ind.top.share * 100).toFixed(0)}% of your rent comes from ${INDUSTRY_LABEL[ind.top.sector].toLowerCase()}. Buyers and lenders pay less for income that leans on one industry.`
+                title={ind.top && share(ind.top.income) > 0.45
+                  ? `${(share(ind.top.income) * 100).toFixed(0)}% of your rent comes from ${INDUSTRY_LABEL[ind.top.sector].toLowerCase()}. Buyers and lenders pay less for income that leans on one industry.`
                   : "Your rent is spread over several industries. Buyers and lenders pay less for income that leans on one."}>
                 Exposure by industry{shrinking > 0 ? ` · ${(shrinking * 100).toFixed(0)}% contracting` : ""}
               </div>
@@ -185,7 +196,7 @@ export function LeasingPage() {
                   {ind.rows.map((r) => (
                     <tr key={r.sector} className={r.stress > 0.4 ? "dim" : ""}>
                       <td>{INDUSTRY_LABEL[r.sector]}</td>
-                      <td className={"num" + (r.share > 0.45 ? " neg" : "")}>{(r.share * 100).toFixed(0)}%</td>
+                      <td className={"num" + (share(r.income) > 0.45 ? " neg" : "")}>{(share(r.income) * 100).toFixed(0)}%</td>
                       <td className="num">{usd(r.income)}</td>
                       <td className="num">{sf(r.sf)}</td>
                       <td className="num">{r.tenants}</td>
@@ -194,6 +205,16 @@ export function LeasingPage() {
                       </td>
                     </tr>
                   ))}
+                  {flatRent > 0 && (
+                    <tr title="Households, not one industry">
+                      <td>Flats</td>
+                      <td className="num">{(share(flatRent) * 100).toFixed(0)}%</td>
+                      <td className="num">{usd(flatRent)}</td>
+                      <td className="num">{sf(flatSf)}</td>
+                      <td className="num">—</td>
+                      <td className="dim">—</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -230,8 +251,8 @@ function RentRoll({ leases, game, q, go, answer, empty }: {
     { id: "sector", label: "Industry", get: (r) => INDUSTRY_LABEL[r.t.sector], hidden: true },
     { id: "credit", label: "Credit", title: "How likely the tenant is to keep paying: A is the safest, C the weakest.", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "—", tone: (r) => (r.t.credit === 0 ? "neg" : undefined) },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
-    { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },
-    { id: "vs", label: "vs mkt", title: "This rent against what the space would get today. Red: the rent is likely to fall when the lease ends. Green: it can rise.", get: vs, fmt: "pct", tone: (r) => rollTone(vs(r)) },
+    { id: "rent", label: "$/sf", title: RENT_TIP, get: (r) => r.t.rentPsf, fmt: "psf" },
+    { id: "vs", label: "vs mkt", title: VS_TIP, get: vs, fmt: "pct", tone: (r) => rollTone(vs(r)) },
     {
       id: "recov", label: "Running costs", get: (r) => recoveryOf(r.t), hidden: true,
       cell: (r) => { const rv = recoveryOf(r.t); return rv === "nnn" ? <span title="The tenant pays the running costs and taxes too">Triple net</span>
@@ -304,16 +325,16 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
         const ev = whyGet(game, id);
         const n = ev && ev.m === game.month ? ev.n?.households ?? 0 : 0;
         return (
-          <span title={occTitle(r.or)}>
-            {occLabel(r.or)}
+          <span className="lz-occ" title={occTitle(r.or)}>
+            {r.or.fullyLet ? `fully leased · ${sf(r.or.remainderSf)} too small` : occLabel(r.or)}
             {n > 0 && <span className="dim"> · {n} moved out <WhyButton id={id} /></span>}
           </span>
         );
       },
     },
     { id: "vac", label: "Vacant sf", get: (r) => r.empty, fmt: "n" },
-    { id: "avg", label: "Avg rent", get: (r) => avg(r) || null, fmt: "psf" },
-    { id: "mkt", label: "Market rent", get: (r) => r.mkt || null, fmt: "psf" },
+    { id: "avg", label: "Avg rent", title: "What tenants and flats here pay now, a year for each square foot", get: (r) => avg(r) || null, fmt: "psf" },
+    { id: "mkt", label: "Market rent", title: "What the same space would get today, a year for each square foot", get: (r) => r.mkt || null, fmt: "psf" },
     { id: "gap", label: "vs mkt", title: "The average rent here against what the space would get today. Red: rents are likely to fall as leases end. Green: they can rise.", get: gap, fmt: "pct", tone: (r) => rollTone(gap(r)) },
     { id: "roll", label: "Rent / yr", get: (r) => r.rentRoll, fmt: "usd" },
     { id: "walt", label: "WALT", title: "Average years left on the leases. Bigger spaces count more.", get: (r) => (r.commercial && r.h.tenants.length ? walt(r.h, q) : null), num: true,
@@ -360,9 +381,9 @@ function Opt({ label, title, children }: { label: string; title?: string; childr
 /** The letters auto-lease answers the moment it is switched on: all but the large ones it always leaves to you (autolease.rs is_major_lease). */
 function lettersAnswered(game: GameState, rows: BookRow[]): number {
   return rows.filter((r) => r.commercial && !r.h.autoLease).reduce((n, r) => {
-    const space = (["office", "retail", "industrial"] as const).reduce((a, u) => a + useSf(r.rec, u), 0);
+    const space = (["office", "retail", "industrial"] as const).reduce((a, u) => a + useRentableSf(r.rec, u), 0);
     const max = r.h.autoCaps?.maxSf ?? game.autoCaps?.maxSf ?? Infinity;
-    return n + game.lois.filter((l) => l.bbl === r.h.bbl && l.sf < max && !(l.sf >= 10_000 && l.sf >= 0.25 * space)).length;
+    return n + game.lois.filter((l) => l.bbl === r.h.bbl && !l.referred && l.sf < max && !(l.sf >= 10_000 && l.sf >= 0.25 * space)).length;
   }, 0);
 }
 const answeredNow = (n: number) => `Turning it on answers ${n} waiting letter${n === 1 ? "" : "s"} now`;
@@ -388,7 +409,7 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
         <div className="page-section">
           <div className="page-section-head"
             title="Your team answers tenants' letters for you. It signs at the building's asking rent, or a little under when the space has sat empty, and counters once. Leases of 10,000 sf or more that fill a quarter of a building still come to you.">
-            Auto-lease · {on} of {book.length} buildings
+            Auto-lease · {on} of {book.length} building{book.length === 1 ? "" : "s"}
           </div>
           <Opt label="All buildings" title={allOn
             ? "Every building answers its own letters. Click to answer them yourself."
@@ -458,7 +479,9 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
   const [extra, setExtra] = useState<string[]>([]);
   const house = game.opsPolicy ?? { service: 0 as const, plan: 1 as const, stance: 0 as const };
   const newOn = autoLeaseOnClose(game);
-  const differs = (r: BookRow) => (r.h.stance ?? 0) !== (house.stance ?? 0)
+  // a mixed building can ask its own rent for each use, whatever the building's one setting says
+  const byUse = (r: BookRow) => Object.values(r.h.stanceBy ?? {}).some((v) => v !== (house.stance ?? 0));
+  const differs = (r: BookRow) => (r.h.stance ?? 0) !== (house.stance ?? 0) || byUse(r)
     || (r.h.service ?? 0) !== house.service
     || (r.h.plan ?? 1) !== house.plan
     || (r.commercial && !!r.h.autoLease !== newOn);
@@ -492,7 +515,7 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
             <div className="lz-ovr-head">
               <a onClick={() => go(r.h.bbl)}><b>{r.rec.address || r.h.bbl}</b></a>
               <span className="dim" title="What differs from the house policy">{[
-                (r.h.stance ?? 0) !== (house.stance ?? 0) ? `rents ${stanceWord(r.h.stance ?? 0).toLowerCase()}` : "",
+                byUse(r) ? "rents set for each use" : (r.h.stance ?? 0) !== (house.stance ?? 0) ? `rents ${stanceWord(r.h.stance ?? 0).toLowerCase()}` : "",
                 (r.h.service ?? 0) !== house.service ? `service ${serviceSpec(r.h.service).label.toLowerCase()}` : "",
                 (r.h.plan ?? 1) !== house.plan ? `upkeep ${planSpec(r.h.plan).label.toLowerCase()}` : "",
                 r.commercial && !!r.h.autoLease !== newOn ? `auto-lease ${r.h.autoLease ? "on" : "off"}` : "",

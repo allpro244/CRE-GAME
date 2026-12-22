@@ -55,8 +55,8 @@ pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer:
     // the land price on it, comes before anything here writes the state, and the one write between them (the comp,
     // onto `s.comps`) touches another field
     let e = &s.econ;
-    let m = super::land::market_of(e);
-    let lp = LandPx::new(e, m.as_ref());
+    let m = super::land::market_kept(e);
+    let lp = LandPx::new(e, m.as_deref());
     let noi = if !built { 0.0 } else {
         match s.holdings.get(&rec.bbl) {
             Some(h) => {

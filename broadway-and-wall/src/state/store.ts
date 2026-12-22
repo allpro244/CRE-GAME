@@ -1043,26 +1043,17 @@ function persist(game: GameState) {
 let pendingGame: GameState | null = null;
 /** The newest state waiting for the writer; a newer one replaces it. */
 let queuedGame: GameState | null = null;
+/** The state the writer is putting on disk, a piece at a time (state/saves.ts). */
+let writingGame: GameState | null = null;
 // The writer: one write at a time, newest last, so an older write can never
 // land on 'auto' after a newer one. Settles when nothing is left to write.
 let writeChain: Promise<void> = Promise.resolve();
 let writing = false;
 /**
- * Order and ownership. Every hand-off to the writer takes a sequence number,
- * and one that arrives after a newer one (an idle callback that fired after
- * the tab-hide flush) is dropped; a campaign closed or reloaded (cancelPersist)
- * bumps the generation, and nothing queued under the old one is written or
- * reported.
+ * Ownership. A campaign closed or reloaded (cancelPersist) bumps the
+ * generation, and nothing queued under the old one is written or reported.
  */
-let flushSeq = 0;
-let queuedSeq = 0;
 let generation = 0;
-function queueWrite(g: GameState, seq: number, gen: number) {
-  if (gen !== generation || seq < queuedSeq) return;
-  queuedSeq = seq;
-  queuedGame = g;
-  runWriter();
-}
 function noteAutosave(month: number | null, err: string | null) {
   const was = useStore.getState().autosave;
   useStore.setState({ autosave: { month: month ?? was.month, err } });
@@ -1082,13 +1073,16 @@ function runWriter() {
     while (queuedGame) {
       const g = queuedGame, gen = generation;
       queuedGame = null;
+      writingGame = g;
       try {
         const cost = await saveGame(AUTO_SLOT, g);
         lastWriteMs = cost.syncMs;
         if (gen === generation) noteAutosave(g.month, null);
       } catch (e) {
-        if (gen === generation) noteAutosave(null, saveErrText(e));
+        // (dropped for the write as the page was left: flushNow reports that one)
+        if (gen === generation && writingGame === g) noteAutosave(null, saveErrText(e));
       }
+      writingGame = null;
       try { await writeRewind(g); } catch { /* a missing rewind point is not worth an error: 'auto' above reports a failing disk */ }
     }
     writing = false;
@@ -1101,10 +1095,10 @@ function flushPersist() {
   if (!g) return;
   savedMonth = g.month;
   savedWall = performance.now();
-  const seq = ++flushSeq, gen = generation;
-  const write = () => queueWrite(g, seq, gen);
-  if (typeof requestIdleCallback === "function") requestIdleCallback(write, { timeout: 3000 });
-  else setTimeout(write, 0);
+  // queued now, where flushNow finds it, and written once the page has a moment
+  queuedGame = g;
+  if (typeof requestIdleCallback === "function") requestIdleCallback(runWriter, { timeout: 3000 });
+  else setTimeout(runWriter, 0);
 }
 /** The clock has stopped with a state still unwritten: write it once things are quiet. */
 function persistWhenStill() {
@@ -1113,20 +1107,21 @@ function persistWhenStill() {
 function cancelPersist() {
   generation++;
   pendingGame = null;
-  queuedGame = null;
+  queuedGame = writingGame = null;
   savedMonth = -1;
   useStore.setState({ autosave: { month: null, err: null } });
   if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
 }
-/** Leaving the page: write what is pending now, not after an idle callback that may never come. */
+/** Leaving the page: write the newest state not on disk yet now, whole, not after an idle callback that may never come. */
 function flushNow() {
-  const g = pendingGame;
+  const g = pendingGame ?? queuedGame ?? writingGame, gen = generation;
   if (!g) return;
-  pendingGame = null;
+  pendingGame = queuedGame = writingGame = null;
   if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
   savedMonth = g.month;
   savedWall = performance.now();
-  queueWrite(g, ++flushSeq, generation);
+  void saveGame(AUTO_SLOT, g, true).then(() => { if (gen === generation) noteAutosave(g.month, null); },
+    (e) => { if (gen === generation) noteAutosave(null, saveErrText(e)); });
 }
 if (typeof window !== "undefined") {
   // Hiding the tab comes before closing it and, on a phone, is often the last

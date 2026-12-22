@@ -191,3 +191,13 @@ https://www.lewis.ucla.edu/2024/09/04/78-building-height-and-construction-costs-
 5. A US build-time regression on floors.
 6. Parking stalls per job in US downtowns.
 7. Eriksen & Orlando full text, for Table 1 and any rentable share.
+
+## The price of a house lot where land is cheapest (2026-12-22)
+
+| What | Number | Where |
+|---|---|---|
+| A quarter acre under a house, cheapest 1% of neighbourhoods | $8,200 | READ: Davis, Larson, Oliner & Shui, FHFA Working Paper 19-01, the October 2020 file, cross-section of 53,114 census tracts (cheapest 0.1%: $5,100; middle: $48,800) |
+| How a lot's value rises with its size | 0.26% for each 1% more land | READ: same file, "Standardization Parameters", the middle of 2,378 counties |
+| Prices, 2012 to 2019 against 2000 | 241.0 (mean of the eight years) against 172.2 | CPI-U, from memory |
+
+These are lots with houses on them. A vacant lot nobody wants can sell for less: Detroit's land bank sells a side lot to the neighbour for $100. The game has no such places, so the floor stands.

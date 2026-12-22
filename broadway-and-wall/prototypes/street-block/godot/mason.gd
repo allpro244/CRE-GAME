@@ -22,6 +22,7 @@ const FAC := preload("res://facades.gd")
 var lib: Object = null
 var paint: ShaderMaterial
 var world: Node3D
+var town: Node3D = null       # the city's own, for the Build desk's little world
 var blocks := {}              # key -> {list, box, mid (its middle), gen, node, m: [near, middle, far], fine, busy: [..]}
 var _done: Array = []         # [key, level, gen, mesh, fine] handed over by the workers
 var _lock := Mutex.new()
@@ -38,6 +39,7 @@ var triangles := [0, 0, 0]    # drawn so far, by level (tests)
 func begin(for_world: Node3D, city: Node3D = null) -> void:
 	world = for_world
 	if city != null:
+		town = city
 		lib = city.lib
 		paint = city.paint
 		designs = city.designs
@@ -64,16 +66,18 @@ var roofs := {}               # bbl -> [the rooftops of the town's own building,
 var mine := {}                # bbl -> the building on a lot the game changed (built)
 var roofs_now := {}           # bbl -> [its rooftops], on a lot the game changed (crown)
 
-# What a design can stand on: its least width and depth, its most, from how many floors to how many, and how many times its
-# least side it may be tall. A longer lot has several of it side by side. (mason/tests/designs.rs builds each one all over
-# its range.)
+# What a design can stand on: its least width and depth, its most, from how many floors to how many, how many times its least
+# side it may be tall, and for one with a court or a slab behind another how deep from the street it is at least. A longer
+# lot has several of it side by side. (mason/tests/designs.rs builds each one all over its range.)
 const FITS := {
 	"mainst": [8.9, 46.0, 1, 4], "fold": [9.4, 60.0, 1, 3], "vaults": [9.0, 46.0, 1, 3], "saw": [10.4, 80.0, 1, 4], "sheds": [9.0, 54.0, 1, 4],
 	"steps": [9.0, 54.0, 4, 10, 4.0], "liner": [9.0, 56.0, 1, 14, 5.0], "precast": [9.0, 54.0, 3, 30, 6.0],
-	"frames": [13.0, 45.0, 5, 30, 4.5], "rods": [13.0, 45.0, 6, 90, 12.0], "arches": [13.0, 45.0, 5, 90, 12.0], "gothic": [13.0, 45.0, 9, 60, 12.0],
+	"frames": [10.5, 45.0, 5, 60, 18.0, 13.0], "rods": [8.5, 45.0, 6, 90, 21.0], "arches": [10.5, 45.0, 5, 90, 18.0], "gothic": [9.3, 45.0, 9, 60, 20.0],
 	"lofts": [8.9, 46.0, 1, 7], "ladies": [8.9, 45.0, 2, 5], "manor": [9.0, 45.0, 3, 22, 6.0],
-	"flats": [9.0, 46.0, 3, 14, 4.5], "mansard": [9.0, 46.0, 4, 24, 5.0], "shades": [9.0, 45.0, 4, 40, 6.0],
-	"deco": [13.0, 49.0, 9, 90, 12.0], "stairs": [13.0, 49.0, 6, 90, 12.0], "stone": [13.0, 49.0, 7, 90, 12.0], "bronze": [13.0, 49.0, 7, 90, 12.0],
+	"brown": [4.8, 40.0, 2, 7], "flats": [9.0, 46.0, 3, 14, 4.5], "mansard": [9.0, 46.0, 4, 24, 5.0], "shades": [9.0, 45.0, 4, 40, 6.0],
+	"deco": [8.5, 49.0, 9, 90, 20.0], "stairs": [8.0, 49.0, 6, 90, 21.0], "stone": [10.0, 49.0, 7, 90, 21.0, 13.0], "bronze": [9.5, 49.0, 7, 90, 20.0, 13.0],
+	"spiral": [9.5, 60.0, 12, 80, 17.0], "blades": [9.5, 60.0, 12, 80, 17.0], "copper": [10.0, 60.0, 12, 80, 17.0],
+	"ripple": [10.0, 60.0, 12, 80, 17.0],
 }
 const ANY := [8.5, 60.0, 1, 90]
 # THE SIGNATURE TOWERS. One stands alone on its lot, upright, and what it leaves of the lot is its plaza: [its least side and
@@ -84,15 +88,21 @@ const TOWERS := {
 	"t_gilt": [18.0, 50.0, 2.0, 18, 100, 0.9, 4.0, 1915, 1945], "t_spire": [19.0, 60.0, 2.5, 20, 100, 0.8, 3.5, 1924, 1955],
 	"t_split": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1972, NOW], "t_granite": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1980, NOW],
 	"t_lattice": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1990, NOW], "t_bronze": [18.0, 90.0, 3.0, 30, 100, 0.85, 5.0, 2000, NOW],
+	"t_shards": [14.0, 60.0, 2.5, 28, 100, 1.0, 6.0, 2000, NOW], "t_woven": [18.0, 50.0, 2.5, 30, 100, 0.85, 4.0, 2000, NOW],
+	"t_houses": [14.0, 50.0, 2.6, 28, 90, 1.0, 4.0, 2000, NOW], "t_feather": [15.0, 40.0, 1.7, 45, 110, 1.3, 7.0, 2000, NOW],
+	"t_petals": [18.0, 42.0, 2.0, 22, 90, 0.9, 4.0, 1958, 1982],
 }
+const LIVED_IN := ["t_petals", "t_houses"]      # (all balconies: the town gives neither to an office)
 # The street levels of a design that have shops (1 to 3), where some have none; the other designs trade on every one.
 const SHOPS := {"saw": [2], "sheds": [2], "steps": [1, 2], "liner": [2, 3], "precast": [2], "frames": [2], "rods": [2], "arches": [2], "gothic": [2],
-	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2], "lofts": [2], "ladies": [2], "manor": [2], "flats": [2], "mansard": [2], "shades": [2]}
+	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2], "lofts": [2], "ladies": [2], "brown": [2], "manor": [2], "flats": [2], "mansard": [2], "shades": [2],
+	"spiral": [2], "blades": [2], "copper": [2], "ripple": [2]}
 
 # How often the town has each finish of a design, where not all three alike: the bold ones stay a surprise.
 const COMMON := {"mainst": [5, 3, 2], "vaults": [3, 3, 2], "fold": [3, 3, 2], "liner": [5, 2, 3], "deco": [6, 3, 1], "frames": [4, 3, 2], "rods": [4, 3, 2], "bronze": [4, 2, 3], "lofts": [5, 3, 3], "ladies": [4, 2, 3],
-	"flats": [5, 3, 3], "mansard": [4, 3, 2], "shades": [4, 3, 2],
-	"t_gilt": [3, 2, 0], "t_spire": [3, 1, 0], "t_lattice": [3, 1, 0], "t_split": [1, 0, 0], "t_granite": [1, 0, 0], "t_bronze": [1, 0, 0]}
+	"brown": [4, 4, 2], "flats": [5, 3, 3], "mansard": [4, 3, 2], "shades": [4, 3, 2], "ripple": [5, 3, 2],
+	"t_gilt": [3, 2, 0], "t_spire": [3, 1, 0], "t_lattice": [3, 1, 0], "t_split": [1, 0, 0], "t_granite": [1, 0, 0], "t_bronze": [1, 0, 0],
+	"t_shards": [1, 0, 0], "t_woven": [3, 2, 0], "t_houses": [1, 0, 0], "t_feather": [1, 0, 0], "t_petals": [1, 0, 0]}
 
 
 static func _one_of_three(share: Array, r: float) -> int:
@@ -103,6 +113,8 @@ static func _one_of_three(share: Array, r: float) -> int:
 
 # The design that takes the place of a wall style (facades.gd key `fam`) on a building of the town, or "". Where several suit
 # its age, use and height the lot decides, so no design stands on every corner.
+const GLASSY := ["harbor", "facet", "prism", "outrigger", "fluted", "veil", "kent", "sculpted", "brooklyntower"]
+
 func pick(cls: String, year: int, floors: int, fam: String, bbl: String) -> String:
 	var k := fam.get_slice("#", 0)
 	var r: float = world._h(bbl + ":mason")
@@ -118,6 +130,7 @@ func pick(cls: String, year: int, floors: int, fam: String, bbl: String) -> Stri
 			if cls == "retail" and floors <= 2: key = "mainst" if r < 0.6 else "ladies"
 			elif homes and floors <= 4 and year >= 1950: key = "sheds" if r < 0.45 else ("mainst" if r < 0.8 or floors > 3 else "vaults")
 			elif homes and floors <= 5 and year < 1926 and (k == "queenanne" or r < (0.6 if floors <= 3 else 0.2)): key = "ladies"
+			elif homes and floors <= 6 and year < 1931 and (floors <= 3 or r < 0.5): key = "brown"
 			elif homes and floors >= 5 and year < 1934 and r > (0.7 if k == "bayard" else 0.84): key = "mansard"
 			elif homes and floors >= 4 and floors <= 14 and year < 1950 and r > 0.2: key = "flats"
 		"veil":
@@ -154,42 +167,215 @@ func pick(cls: String, year: int, floors: int, fam: String, bbl: String) -> Stri
 		"screen", "clinic": key = "rods"
 		"vault": key = "arches"
 		"gothic": key = "gothic"
-	if key == "" and floors >= 12 and year >= 1996 and k in GLASSY: key = _of_now(cls, floors, world._h(bbl + ":now"))
 	return key if designs.has(key) else ""
 
 
-# Tall buildings of our own time: more than half are a whole design, so the towers that go up in a game do not add glass box to
-# glass box. [design, share, most floors]
-const GLASSY := ["harbor", "facet", "prism", "outrigger", "fluted", "veil", "kent", "sculpted", "brooklyntower"]
+# A house of the row for an old lot of `floors` floors that is too narrow for any other design, or "".
+const NARROW := 9.0           # metres: what the others need
+
+func _row(cls: String, year: int, floors: int, bbl: String, ring: PackedVector2Array, site := PackedVector2Array()) -> String:
+	if cls == "industrial" or year >= 1946 or floors < int(FITS.brown[2]) or floors > int(FITS.brown[3]) or not designs.has("brown"): return ""
+	var s := _plot("brown", bbl, ring, site)
+	return "brown" if not s.is_empty() and minf(s.w, s.d) < NARROW else ""
+
+
+# ---------------------------------------------------------------------------------------------------- no two alike
+# A skyline is known by its tall buildings, so no two look the same while another look is free. The town's own are told
+# apart as it is planned. Those that go up in a game get their looks as they are begun: a signature tower only while none of
+# its kind stands in the town, any other design in the shape and colours whose nearest twin is the farthest away. What the
+# player picked stands as picked. What a competitor builds, where and how high is its own business: this settles only what it looks like. The save knows nothing
+# of looks, so each campaign's are kept on this computer (BOOKS), and a loaded game shows the towers it was saved with.
+const TALL := 12              # floors
+const SEEN := 25.0            # metres for each floor: how far off a building is told from another
+const BOOKS := "user://looks"
+var looks := {}               # bbl -> {key ("" = older walls), shape, finish, floors, asked}: a game's tall buildings
+var _twins := {}              # design -> {bbl: [shape, finish, where it stands, floors]}: every tall one, the town's own too
+var _book := ""               # the campaign played,
+var _kept := {}               # and the look of every tall building it ever had: bbl -> [floors, key, shape, finish]
+
+
+# world.gd set_dyn: the lots the game changed are other ones now. What still stands keeps its look.
+func hand_out(book := "") -> void:
+	if lib == null or designs.is_empty(): return
+	for bbl in looks.keys():
+		var it = world.dyn.get(bbl)
+		if book == _book and it is Dictionary and float(it.h) > 0.0 and int(it.floors) == looks[bbl].floors and _wish(it) == looks[bbl].asked: continue
+		if _twins.has(looks[bbl].key): _twins[looks[bbl].key].erase(bbl)
+		looks.erase(bbl)
+	if book != _book:
+		_book = book
+		var had = JSON.parse_string(FileAccess.get_file_as_string(_page())) if book != "" and FileAccess.file_exists(_page()) else null
+		_kept = had if had is Dictionary else {}
+	var fresh := []
+	for bbl in world.dyn:
+		var it: Dictionary = world.dyn[bbl]
+		if int(it.get("floors", 0)) < TALL or float(it.h) <= 0.0 or looks.has(bbl): continue
+		# (the player's choices first, then what the campaign remembers, then the oldest)
+		fresh.append([int(_wish(it) == ""), int(_had(bbl, int(it.floors)).is_empty()), int(it.get("year", 2000)), bbl])
+	if fresh.is_empty(): return
+	fresh.sort()
+	for f in fresh:
+		var bbl: String = f[3]
+		var it: Dictionary = world.dyn[bbl]
+		var site: PackedVector2Array = world._ccw(world._ring2(it.site)) if it.has("site") else PackedVector2Array()
+		var ring: PackedVector2Array = world._footing(it, site if it.has("site") else world.lot_ring.get(bbl, PackedVector2Array()))
+		if ring.size() < 3: continue
+		var look := _look(it, ring, world._design_fam(it, world._family(str(it.cls), int(it.get("year", 2000)), int(it.floors), 0, bbl, "", float(it.h))), site)
+		look.erase("clear")
+		looks[bbl] = look.merged({"floors": int(it.floors), "asked": _wish(it)})
+		if look.key != "": _note(bbl, look.key, look.shape, look.finish, world._centroid(ring), int(it.floors))
+		if f[0] == 1: _kept[bbl] = [int(it.floors), look.key, look.get("shape", 1), look.get("finish", 1)]
+	if _book == "": return
+	DirAccess.make_dir_recursive_absolute(BOOKS)
+	var out := FileAccess.open(_page(), FileAccess.WRITE)
+	if out: out.store_string(JSON.stringify(_kept))
+
+
+func _page() -> String:
+	return "%s/%s.json" % [BOOKS, _book.validate_filename()]
+
+
+# What the campaign remembers of a tall building of `floors` floors on this lot: [floors, key, shape, finish], or [].
+func _had(bbl: String, floors: int) -> Array:
+	var had = _kept.get(bbl)
+	return had if had is Array and had.size() == 4 and int(had[0]) == floors else []
+
+
+# The design the player chose for it, or "".
+static func _wish(it: Dictionary) -> String:
+	return "%s:%s:%s" % [it.mason.key, it.mason.get("shape", 1), it.mason.get("finish", 1)] if it.get("mason") is Dictionary and str(it.mason.get("key", "")) != "" else ""
+
+
+# What a tall building was given. The Build desk's scheme is not on the list yet: it is shown what it would get today.
+func _given(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVector2Array) -> Dictionary:
+	var book: Node3D = self if town == null else town
+	var bbl := str(it.bbl)
+	if town == null and not looks.has(bbl): hand_out(_book)
+	var had: Dictionary = book.looks.get(bbl, {})
+	return had if had.get("floors", 0) == int(it.floors) and had.asked == _wish(it) else book._look(it, ring, fam, site)
+
+
+func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVector2Array) -> Dictionary:
+	var bbl := str(it.bbl)
+	var floors := int(it.floors)
+	var year := int(it.get("year", 2000))
+	var own: Dictionary = it.mason if it.get("mason") is Dictionary else {}
+	if _takes(str(own.get("key", "")), bbl, ring, floors, site):
+		return {"key": own.key, "shape": int(own.get("shape", 1)), "finish": int(own.get("finish", 1))}
+	if _old_walls(it): return {"key": ""}
+	var was: Dictionary = of.get(bbl, {})      # (a building of the town that only changed hands)
+	if not was.is_empty() and was.floors == floors and was.year == year: return {"key": was.key, "shape": was.shape, "finish": was.finish}
+	var had := _had(bbl, floors)
+	if not had.is_empty() and had[1] == "": return {"key": ""}
+	if not had.is_empty() and _takes(had[1], bbl, ring, floors, site) and (not TOWERS.has(had[1]) or _free(had[1], bbl)):
+		return {"key": had[1], "shape": int(had[2]), "finish": int(had[3])}
+	var at: Vector2 = world._centroid(ring)
+	# (a style the player once picked that the designs took over goes to the one named for it)
+	var said: bool = it.get("design") is Dictionary and str(it.design.get("facade", "")) != ""
+	var key := pick(str(it.cls), year, floors, fam, bbl) if said else ""
+	if not _takes(key, bbl, ring, floors, site):
+		key = _signature(bbl, ring, floors, str(it.cls), year, site)
+		if key == "":
+			key = _clearest(_of_now(str(it.cls), year, floors, bbl, ring, site), bbl, at, floors)
+			if key == "": key = pick(str(it.cls), year, floors, fam, bbl)
+			if not _takes(key, bbl, ring, floors, site): return {"key": ""}
+	return _told_apart(key, bbl, at, floors).merged({"key": key})
+
+
+func _takes(key: String, bbl: String, ring: PackedVector2Array, floors: int, site: PackedVector2Array) -> bool:
+	return designs.has(key) and _room(key, _plot(key, bbl, ring, site), floors)[0] is Vector2i
+
+
+func _note(bbl: String, key: String, shape: int, finish: int, at: Vector2, floors: int) -> void:
+	if not _twins.has(key): _twins[key] = {}
+	_twins[key][bbl] = [shape, finish, at, floors]
+
+
+# The shape and the colours of design `key` on this lot: its own by the lot, or where a twin of that stands within sight the
+# first without one, or the one whose twin is the farthest away. `clear` is 1 where no twin is in sight, less the nearer.
+func _told_apart(key: String, bbl: String, at: Vector2, floors: int) -> Dictionary:
+	var share: Array = COMMON.get(key, [1, 1, 1])
+	var shapes: Array = [1] if TOWERS.has(key) else [1, 2, 3]
+	var first := [1 if TOWERS.has(key) else _one_of_three([], world._h(bbl + ":shape")), _one_of_three(COMMON.get(key, []), world._h(bbl + ":finish"))]
+	var all := []
+	for f in [1, 2, 3]:
+		if share[f - 1] <= 0: continue
+		for s in shapes: all.append([0.0 if [s, f] == first else 1.0 + float(f != first[1]) + world._h("%s:%d:%d" % [bbl, s, f]), s, f])
+	all.sort()
+	var best := first
+	var far := -1.0
+	for o in all:
+		var clear := 1.0
+		for other in _twins.get(key, {}):
+			var t: Array = _twins[key][other]
+			# (of another height it is less of a twin)
+			if other != bbl and t[0] == o[1] and t[1] == o[2]: clear = minf(clear, at.distance_to(t[2]) / (SEEN * sqrt(maxf(floors, t[3]) * minf(floors, t[3]))))
+		if clear > far:
+			far = clear
+			best = [o[1], o[2]]
+		if clear >= 1.0: break
+	return {"shape": best[0], "finish": best[1], "clear": far}
+
+
+# The first of the designs `kinds` that has a look with no twin in sight, or the one whose twin is the farthest away.
+func _clearest(kinds: Array, bbl: String, at: Vector2, floors: int) -> String:
+	var best := ""
+	var far := -1.0
+	for k in kinds:
+		var clear: float = _told_apart(k, bbl, at, floors).clear
+		if clear > far:
+			far = clear
+			best = k
+		if clear >= 1.0: break
+	return best
+
+
+# The tall buildings of our own time, so the towers of a game do not add glass box to glass box: every design that suits one,
+# those the town has the fewest of first, the near ones counting most. One in five of the lower ones keeps the walls of its age ([]).
+# [design, how often, most floors]
 const OF_NOW := {
-	"office": [["rods", 0.26, 90], ["bronze", 0.18, 90], ["frames", 0.12, 24]],
-	"hotel": [["arches", 0.18, 90], ["rods", 0.16, 90], ["bronze", 0.12, 90], ["frames", 0.12, 30]],
-	"": [["arches", 0.20, 90], ["stone", 0.20, 90], ["frames", 0.16, 30]],
+	"office": [["spiral", 2.0, 80], ["blades", 2.0, 80], ["rods", 2.0, 90], ["bronze", 2.0, 90], ["stairs", 1.5, 90], ["arches", 1.0, 90], ["frames", 1.0, 60],
+		["copper", 1.0, 80], ["deco", 0.7, 90], ["gothic", 0.5, 60]],
+	"hotel": [["arches", 2.0, 90], ["copper", 2.0, 80], ["ripple", 2.0, 80], ["rods", 1.5, 90], ["frames", 1.5, 60], ["stone", 1.5, 90], ["spiral", 1.5, 80], ["blades", 1.5, 80],
+		["bronze", 1.5, 90], ["stairs", 1.0, 90], ["deco", 0.7, 90]],
+	"": [["arches", 2.0, 90], ["stone", 2.0, 90], ["frames", 2.0, 60], ["copper", 2.0, 80], ["ripple", 2.0, 80], ["bronze", 1.5, 90], ["rods", 1.0, 90], ["spiral", 1.0, 80],
+		["stairs", 1.0, 90], ["blades", 0.7, 80], ["deco", 0.7, 90], ["gothic", 0.5, 60]],
 }
-static func _of_now(cls: String, floors: int, r: float) -> String:
+
+func _of_now(cls: String, year: int, floors: int, bbl: String, ring: PackedVector2Array, site: PackedVector2Array) -> Array:
+	if floors < TALL or year < 1996 or (floors < 25 and world._h(bbl + ":now") < 0.2): return []
+	var at: Vector2 = world._centroid(ring)
+	var s: Dictionary = lib.seat(bbl, ring, 0.15, site)
+	var all := []
 	for d in OF_NOW.get(cls, OF_NOW[""]):
-		if floors > d[2]: continue
-		if r < d[1]: return d[0]
-		r -= d[1]
+		if floors > int(d[2]) or not designs.has(d[0]) or not _room(d[0], s, floors)[0] is Vector2i: continue
+		var n: float = world._h(bbl + ":" + d[0])
+		# (every other one of it counts, the farther off the less)
+		for other in _twins.get(d[0], {}):
+			if other != bbl: n += minf(1.0, SEEN * floors / maxf(1.0, at.distance_to(_twins[d[0]][other][2])))
+		all.append([n / d[1], d[0]])
+	all.sort()
+	return all.map(func(a): return a[1])
+
+
+# The signature tower of a tall building nobody designed, or "": the taller it is the likelier, and only one of its kind in
+# the whole town, those the town had from the start among them.
+func _signature(bbl: String, ring: PackedVector2Array, floors: int, cls: String, year: int, site: PackedVector2Array) -> String:
+	if floors < 20 or world._h(bbl + ":signature") >= (0.75 if floors >= 40 else (0.30 if floors >= 30 else 0.06)): return ""
+	var kinds := _of_their_time(cls, year).filter(func(k): return _free(k, bbl))
+	kinds.sort_custom(func(a, b): return world._h(bbl + ":" + a) < world._h(bbl + ":" + b))
+	for key in kinds:
+		if _takes(key, bbl, ring, floors, site): return key
 	return ""
 
 
-# The signature tower of a tall building nobody designed, or "": the taller it is the likelier. Which one goes by the quarter
-# it stands in, so two of a kind are never near each other, and none is one the town had from the start.
-const QUARTER := 320.0        # metres
-
-func _signature(bbl: String, ring: PackedVector2Array, floors: int, year: int, site: PackedVector2Array) -> String:
-	if floors < 20 or world._h(bbl + ":signature") >= (0.55 if floors >= 40 else (0.30 if floors >= 30 else 0.12)): return ""
-	var kinds := _of_their_time(year).filter(func(k): return not _landmarks.has(k))
-	var at: Vector2 = world._centroid(ring) / QUARTER
-	for i in kinds.size():
-		var key: String = kinds[posmod(floori(at.x) + 3 * floori(at.y) + i, kinds.size())]
-		if _room(key, _plot(key, bbl, ring, site), floors)[0] is Vector2i: return key
-	return ""
+# No other building of the town is signature tower `key`, nor was one when the town began.
+func _free(key: String, bbl: String) -> bool:
+	return not _landmarks.has(key) and _twins.get(key, {}).keys().all(func(b): return b == bbl)
 
 
-func _of_their_time(year: int) -> Array:
-	return TOWERS.keys().filter(func(k): return designs.has(k) and year >= int(TOWERS[k][7]) and year <= int(TOWERS[k][8]))
+func _of_their_time(cls: String, year: int) -> Array:
+	return TOWERS.keys().filter(func(k): return designs.has(k) and year >= int(TOWERS[k][7]) and year <= int(TOWERS[k][8]) and (cls != "office" or not LIVED_IN.has(k)))
 
 
 # The town's own signature towers, each at most once: its tallest buildings of the right years, a little over half of them.
@@ -207,7 +393,7 @@ func _towers(vols: Dictionary) -> void:
 		var g: Dictionary = vols[bbl][0]
 		if i > 0 and world._h(bbl + ":signature") >= 0.6: continue
 		await world.breathe("signature towers")
-		var kinds := _of_their_time(int(g.year)).filter(func(k): return not _landmarks.has(k))
+		var kinds := _of_their_time(str(g.cls), int(g.year)).filter(func(k): return not _landmarks.has(k))
 		for j in kinds.size():
 			var key: String = kinds[(int(world._h(bbl + ":kind") * kinds.size()) + j) % kinds.size()]
 			var b := seat(key, bbl, g.r2, int(g.floors))
@@ -303,6 +489,10 @@ func lots(rings: Dictionary) -> void:
 	roofs.clear()
 	mine.clear()
 	roofs_now.clear()
+	looks.clear()
+	_twins.clear()
+	_book = ""
+	_kept = {}
 	_landmarks.clear()
 	if lib == null: return
 	for k in lib.designs(): designs[k] = true
@@ -319,7 +509,8 @@ const PAVED := 0.155          # metres: the block's own paving lies at 0.14
 
 const COVERED := 0.58         # the least share of its footprint a design covers: what is left of a wedge is planted
 const PLAZA := 0.42           # the same of a signature tower, whose plaza is the rest
-const SLIM := 5.0             # the most a design is as long as it is wide
+const SLIM := 5.0             # the most a design is as long as it is wide,
+const LONG := {"brown": 8.0}  # and one that is drawn for longer lots
 const MOST := 6               # buildings on one lot
 
 
@@ -331,7 +522,7 @@ func _plot(key: String, bbl: String, ring: PackedVector2Array, site: PackedVecto
 
 # How many buildings of design `key` with `floors` floors stand on the plot `s`, across and deep: one, or on a lot too long
 # for one several, with planted ways between them. Where it does not fit, what is in its way, for the Build desk
-# (src/godot/masonDesign.ts Bar): ["from" or "to", floors], ["width", metres], ["large", metres] or ["shape", 0].
+# (src/godot/masonDesign.ts Bar): ["from" or "to", floors], ["width", "deep" or "large", metres] or ["shape", 0].
 func _room(key: String, s: Dictionary, floors: int) -> Array:
 	var tower: Array = TOWERS.get(key, [])
 	var fit: Array = [tower[0], tower[1], tower[3], tower[4]] if not tower.is_empty() else FITS.get(key, ANY)
@@ -345,10 +536,11 @@ func _room(key: String, s: Dictionary, floors: int) -> Array:
 		if s.fill < PLAZA: return ["large", tower[1]] if maxf(s.w, s.d) > tower[1] - 0.5 else ["shape", 0]
 		return ["from", low] if floors < low else (["to", high] if floors > high else [Vector2i.ONE])
 	if s.fill < COVERED: return ["shape", 0]
-	var p: Dictionary = lib.parts(s.w, s.d, minf(fit[1], minf(s.w, s.d) * SLIM))
+	var p: Dictionary = lib.parts(s.w, s.d, minf(fit[1], minf(s.w, s.d) * LONG.get(key, SLIM)))
 	var least := minf(p.w, p.d)
 	if p.n.x * p.n.y > MOST: return ["large", fit[1]]
 	if least < fit[0]: return ["width", fit[0]]
+	if fit.size() > 5 and p.d < fit[5]: return ["deep", fit[5]]
 	if fit.size() > 4 and floors * 3.6 > least * float(fit[4]): return ["to", floori(least * float(fit[4]) / 3.6)]
 	return [p.n]
 
@@ -384,7 +576,7 @@ func seat(key: String, bbl: String, ring: PackedVector2Array, floors: int, picks
 	if not room[0] is Vector2i: return {}
 	var parts: Vector2i = room[0]
 	var out := {"key": key, "w": s.w, "d": s.d, "x": s.x, "y": s.y, "rot": s.rot, "quad": s.quad, "corner": s.corner, "floors": floors, "tone": _tone(bbl),
-		"parts": parts, "mixed": not picks.has("shape"), "yards": s.rest}
+		"parts": parts, "mixed": picks.get("mixed", not picks.has("shape")), "yards": s.rest}
 	for part in ["shape", "ground", "finish"]:
 		if TOWERS.has(key) and part != "finish": out[part] = 1      # (a signature tower has one shape and one street level)
 		else: out[part] = int(picks[part]) if picks.has(part) else _one_of_three(COMMON.get(key, []) if part == "finish" else [], world._h(bbl + ":" + part))
@@ -519,19 +711,17 @@ func built(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 	var key := str(own.get("key", ""))
 	var picks := own.duplicate()
 	var site: PackedVector2Array = world.lot_ring[bbl] if it.has("site") else PackedVector2Array()
-	var was: Dictionary = of.get(bbl, {})
-	var same: bool = not was.is_empty() and was.floors == floors and was.year == int(it.get("year", 0))
 	if key == "":
-		if it.get("sig") is Dictionary or it.get("tiers") is Array or _reworked(it.get("design")) or _named(it.get("design")): return {}
-		if same and TOWERS.has(was.key): key = was.key
-		else: key = _signature(bbl, ring, floors, int(it.get("year", 2000)), site)
-		if key == "": key = pick(str(it.cls), int(it.get("year", 2000)), floors, fam, bbl)
-		if key == "": return {}
-	# (nobody chose its street level: one with shops or without, as its plan has it; a building of the town keeps its own)
-	if not picks.has("ground") and it.has("shops") and not (same and was.key == key): picks["ground"] = street(key, bool(it.shops), bbl)
+		if _old_walls(it): return {}
+		if floors < TALL: key = pick(str(it.cls), int(it.get("year", 2000)), floors, fam, bbl)
+		else:
+			var look := _given(it, ring, fam, site)
+			key = look.key
+			if key != "": picks.merge({"shape": look.shape, "finish": look.finish, "mixed": true})
 	picks["roof"] = _picked(str(own.get("roof", "")), bbl)
 	if picks.roof == "": picks["roof"] = rooftop(str(it.cls), int(it.get("year", 2000)), floors, world._area(ring), bbl, world._centroid(ring))
-	var b := seat(key, bbl, ring, floors, picks, site)
+	var b := _seat_mine(key, it, ring, picks, site)
+	if b.is_empty() and str(own.get("key", "")) == "": b = _seat_mine(_row(str(it.cls), int(it.get("year", 2000)), floors, bbl, ring, site), it, ring, picks, site)
 	if not b.is_empty(): mine[bbl] = b
 	elif str(own.get("key", "")) != "":
 		# (the player's design has no room here: the street's choice stands, as the Build desk says)
@@ -539,6 +729,16 @@ func built(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 		street_s["mason"] = {"roof": own.get("roof", "")}
 		return built(street_s, ring, fam)
 	return b
+
+
+func _seat_mine(key: String, it: Dictionary, ring: PackedVector2Array, picks: Dictionary, site: PackedVector2Array) -> Dictionary:
+	if key == "": return {}
+	var bbl := str(it.bbl)
+	var was: Dictionary = of.get(bbl, {})
+	# (nobody chose its street level: one with shops or without, as its plan has it; a building of the town keeps its own)
+	if not picks.has("ground") and it.has("shops") and not (was.get("key") == key and was.floors == int(it.get("floors", 1)) and was.year == int(it.get("year", 0))):
+		picks = picks.merged({"ground": street(key, bool(it.shops), bbl)})
+	return seat(key, bbl, ring, int(it.get("floors", 1)), picks, site)
 
 
 # a street level of design `key` with shops, or without, by the lot
@@ -562,6 +762,11 @@ func shown(bbl: String, fam: String) -> Dictionary:
 			most = w * d
 			out["tray"] = [snappedf(w, 0.1), snappedf(d, 0.1)]
 	return out
+
+
+# Walls of the old kind, by the player's own design.
+static func _old_walls(it: Dictionary) -> bool:
+	return it.get("sig") is Dictionary or it.get("tiers") is Array or _reworked(it.get("design")) or _named(it.get("design"))
 
 
 # the parts of an older design that belong to its own walls: such a building keeps them
@@ -632,6 +837,16 @@ static func _ring(b: Dictionary) -> PackedVector2Array:
 	return PackedVector2Array([f * -h, f * Vector2(h.x, -h.y), f * h, f * Vector2(-h.x, h.y)])
 
 
+func _seat_town(key: String, bbl: String, g: Dictionary) -> Dictionary:
+	if key == "": return {}
+	var picks := {"ground": street(key, true, bbl)} if str(g.cls) == "retail" else {}
+	var tall: bool = int(g.floors) >= TALL
+	if tall: picks.merge(_told_apart(key, bbl, world._centroid(g.r2), int(g.floors)).merged({"mixed": true}))
+	var b := seat(key, bbl, g.r2, int(g.floors), picks)
+	if tall and not b.is_empty(): _note(bbl, key, b.shape, b.finish, world._centroid(g.r2), int(g.floors))
+	return b
+
+
 # The generated town: `vols` is every lot's volumes (world.gd P.buildings, with their rings), lowest first.
 func plan(vols: Dictionary) -> void:
 	if lib == null or designs.is_empty(): return
@@ -643,8 +858,12 @@ func plan(vols: Dictionary) -> void:
 		var top := 0.0
 		for v in vols[bbl]: top = maxf(top, float(v.height))
 		var fam: String = world._stock_family(str(g.cls), int(g.year), int(g.floors), int(g.tone), bbl, "", top)
-		var key := pick(str(g.cls), int(g.year), int(g.floors), fam, bbl) if _single(vols[bbl]) else ""
-		var b := seat(key, bbl, g.r2, int(g.floors)) if key != "" else {}
+		var b := {}
+		if _single(vols[bbl]):
+			var key := pick(str(g.cls), int(g.year), int(g.floors), fam, bbl)
+			if key == "" and fam.get_slice("#", 0) in GLASSY: key = _clearest(_of_now(str(g.cls), int(g.year), int(g.floors), bbl, g.r2, PackedVector2Array()), bbl, world._centroid(g.r2), int(g.floors))
+			b = _seat_town(key, bbl, g)
+			if b.is_empty(): b = _seat_town(_row(str(g.cls), int(g.year), int(g.floors), bbl, g.r2), bbl, g)
 		if b.is_empty():
 			var left := wall(fam)
 			if left != fam: world._block_families[bbl] = left

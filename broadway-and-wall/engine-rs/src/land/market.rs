@@ -162,6 +162,8 @@ pub struct Rec {
     pub trade_draw: [Option<f64>; 3],
     /// a landmark's own floor area to its lot, which it keeps
     pub frozen_far: Option<f64>,
+    /// what a foot of the lot has been priced at over the past year, today's dollars (GameState.landKept)
+    pub kept: Option<f64>,
 }
 
 pub const REC_STRIDE: usize = 24;
@@ -181,6 +183,7 @@ impl Rec {
             filed_own: [x[17], x[18], x[19], x[20]],
             trade_draw: [opt(x[21]), opt(x[22]), opt(x[23])],
             frozen_far: x.get(REC_STRIDE + 1).copied().filter(|v| v.is_finite()),
+            kept: x.get(REC_STRIDE + 2).copied().filter(|v| v.is_finite()),
         }
     }
 }

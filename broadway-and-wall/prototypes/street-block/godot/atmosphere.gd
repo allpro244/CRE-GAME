@@ -750,6 +750,7 @@ func _refresh_probe() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var c := Vector3.ZERO if cam == null else Vector3(cam.global_position.x, 0, cam.global_position.z)
 	_probe_at = c
+	_near_in_reflection(c)
 	_probe_refresh_ms = Time.get_ticks_msec()+1500
 	if is_instance_valid(world) and world.get("reflection_revision") != null and world.cells_due.is_empty():
 		_captured_revision = world.reflection_revision
@@ -759,6 +760,26 @@ func _refresh_probe() -> void:
 	probe.global_position = c + Vector3(0, 0.005 if probe.global_position.y<=0.0 else -0.005, 0)
 	# moving the probe re-renders it once (UPDATE_ONCE)
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+
+
+# Within NEAR_REFLECTED of the place it is taken from, the reflection keeps the buildings' balconies, cornices and rooftops:
+# there they are many pixels wide. (Farther off they are left out: layers.gd.)
+const NEAR_REFLECTED := 120.0
+var _near_parts: Array = []      # what stands in the reflection for being near it, since the last capture
+
+func _near_in_reflection(c: Vector3) -> void:
+	for n in _near_parts:
+		if is_instance_valid(n): n.layers = Layers.SMALL
+	_near_parts = []
+	if not is_instance_valid(world) or world.get("chunks") == null:
+		return
+	for chunk in world.chunks.values():
+		var box: AABB = chunk.global_transform * chunk.get_aabb()
+		if Vector2(c.x - clampf(c.x, box.position.x, box.end.x), c.z - clampf(c.z, box.position.z, box.end.z)).length() < NEAR_REFLECTED:
+			for n in chunk.get_children():
+				if n is GeometryInstance3D:
+					n.layers = Layers.SMALL | Layers.REFLECTION_ONLY
+					_near_parts.append(n)
 
 
 const SPROBE := Vector3(180, 70, 180)

@@ -123,11 +123,14 @@ function run(botName, seed) {
       }
     }
 
-    let dbgWas=JSON.parse(JSON.stringify(g.holdings)),dbgLast=null;
+    const siteOf = { ...g.merged };
     for (const bbl of Object.keys(g.holdings)) {
       const h = g.holdings[bbl];
-      if(!h){console.log('GONE',g.month,bbl,JSON.stringify({last:dbgLast,was:{...dbgWas[bbl],tenants:undefined},merged:g.merged,parent:g.holdings[dbgLast],news:(g.news??[]).slice(0,6),log:(g.log??[]).slice(-5)}).slice(0,4000));process.exit(3);}
-      dbgLast=bbl;
+      if (!h) {
+        // A combined site sells whole, so its lots leave the book with it (sales.rs, `kids`). Nothing else may go.
+        if (!siteOf[bbl] || g.holdings[siteOf[bbl]]) record(botName, seed, g.month, { code: "deed", where: `holdings.${bbl}`, detail: "left the book while another deed was sold" });
+        continue;
+      }
       // A MARKETED SALE is a process with state: a campaign, a bid list, best
       // and final, a retrade. None of it was swept until a bot ran one.
       if (h.sale?.bids?.length) {

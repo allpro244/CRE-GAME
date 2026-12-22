@@ -52,7 +52,7 @@ for (const w of M.WHOLES) {
     assert.deepEqual([w.shapes.length, w.grounds.length, w.finishes.length, w.paints.length], [0, 0, made, made], `${key}: its own shape and street level, ${made} finishes`);
   } else for (const three of [w.shapes, w.grounds, w.finishes, w.paints]) assert.equal(new Set(three).size, 3, `${key}: three different choices`);
   for (const shape of [1, 2, 3]) {
-    const pick = { key, shape, ground: 2, finish: 3, roof: shape === 1 ? "" : "garden4" };
+    const pick = { key, shape, ground: 2, finish: Math.min(3, w.finishes.length), roof: shape === 1 ? "" : "garden4" };
     const d = M.writeWhole({ facade: "lincoln", form: "cake", formRetained: 0.8, formSkin: 1.1, signature: "helix" }, pick);
     assert.deepEqual(M.readWhole(d), pick);
     assert.equal(d.facade, w.standIn);

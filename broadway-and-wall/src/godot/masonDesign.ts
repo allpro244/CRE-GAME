@@ -8,20 +8,22 @@ import type { BuildingDesign } from "@/shared/engineTypes";
 import { RETIRED } from "./facades.gen";
 
 export type Pick3 = 1 | 2 | 3;
+/** A design's materials: up to six (mason/mats/<design>.txt has a block for each). */
+export type Finish = 1 | 2 | 3 | 4 | 5 | 6;
 export interface Whole {
   /** "" where the older walls stand under the rooftop */
   key: string;
-  shape: Pick3; ground: Pick3; finish: Pick3;
+  shape: Pick3; ground: Pick3; finish: Finish;
   /** as in `kit` above */
   roof: string;
 }
 /** How Godot has it (mason.gd built and crown). */
-export interface MasonItem { key: string; shape?: Pick3; ground?: Pick3; finish?: Pick3; roof?: string }
+export interface MasonItem { key: string; shape?: Pick3; ground?: Pick3; finish?: Finish; roof?: string }
 
 /** What a scheme stands as on its lot (desk_preview.gd _stands, with the desk's pictures): a design with its options and
  *  its largest open roof in metres (none where it finishes every roof itself), a wall style, or a landmark; and the designs
  *  the lot takes at this height, with what is in the way of the others. */
-export interface Stands { key?: string; shape?: Pick3; ground?: Pick3; finish?: Pick3; tray?: [number, number]; wall?: string; sig?: boolean; fits: string[]; bars?: Record<string, Bar> }
+export interface Stands { key?: string; shape?: Pick3; ground?: Pick3; finish?: Finish; tray?: [number, number]; wall?: string; sig?: boolean; fits: string[]; bars?: Record<string, Bar> }
 /** Why a design has no room on a lot (mason.gd _bar; an older landmark: deskShapes.ts landmarkBar), with the floors or
  *  metres it would take: "here" where the lot sets the number and not the design (`own`, its least and most floors). */
 export type Bar = ["from" | "to" | "width" | "deep" | "large" | "shape" | "long" | "short" | "steps", number];
@@ -324,7 +326,7 @@ export function wholeWhy(w: WholeDesign, floors: number): string | undefined {
 /** Designs that left the game (owner, 2026-12-22), and the one a building saved in it stands in now: the same shape, street
  *  level and finish by number, and no figure moves. */
 const GONE: Record<string, string> = { vaults: "market", fold: "market", sheds: "townhouse" };
-const WORD = /^mason1:([a-z][a-z_]*|-):([1-3]):([1-3]):([1-3]):([a-z]*[0-9]?)$/;
+const WORD = /^mason1:([a-z][a-z_]*|-):([1-3]):([1-3]):([1-6]):([a-z]*[0-9]?)$/;
 
 /** The design in a building's `kit`, or null. An unknown design or rooftop (a later game's) is none. */
 export function readWhole(d: BuildingDesign | undefined): Whole | null {
@@ -333,7 +335,8 @@ export function readWhole(d: BuildingDesign | undefined): Whole | null {
   const key = m[1] === "-" ? "" : GONE[m[1]] ?? m[1];
   const roof = m[5] === "none" || ROOFS.some((r) => r.key === roofKind(m[5])) ? m[5] : "";
   if (key ? !Object.hasOwn(STAND_INS, key) : !roof) return null;
-  return { key, shape: +m[2] as Pick3, ground: +m[3] as Pick3, finish: +m[4] as Pick3, roof };
+  // (a design may have fewer materials than another game's: its last then)
+  return { key, shape: +m[2] as Pick3, ground: +m[3] as Pick3, finish: Math.min(+m[4], wholeOf(key)?.finishes.length ?? 6) as Finish, roof };
 }
 /** "pool3" is a "pool". */
 export const roofKind = (roof: string) => roof.replace(/[0-9]+$/, "");

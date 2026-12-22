@@ -32,7 +32,7 @@ fn spec(v: &VarDictionary) -> Spec {
     Spec {
         key: word(v, "key"),
         lot: Lot { w: num(v, "w", 20.0), d: num(v, "d", 20.0), floors: num(v, "floors", 1.0).max(1.0) as u32, shape: num(v, "shape", 1.0).clamp(1.0, 3.0) as u8, ground: num(v, "ground", 1.0).clamp(1.0, 3.0) as u8 },
-        finish: num(v, "finish", 1.0).clamp(1.0, 3.0) as u8,
+        finish: num(v, "finish", 1.0).clamp(1.0, 6.0) as u8,
         roof: word(v, "roof"),
         at: Place {
             x: num(v, "x", 0.0), y: num(v, "y", 0.0), z: num(v, "z", 0.0), rot: num(v, "rot", 0.0), tone: [t.r as f64, t.g as f64, t.b as f64],

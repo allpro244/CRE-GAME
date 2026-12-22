@@ -18,7 +18,7 @@ import { GODOT } from "@/godot/bridge";
 import { fitFinishes } from "@/godot/designFit";
 import { FACADE_STYLES, facadeAllowed, preferredFacade, shapeAdvice, styleOf, type FacadeStyle } from "@/godot/facades";
 import { FIT, RETIRED } from "@/godot/facades.gen";
-import { ROOFS, WHOLES, barWhy, readWhole, roofFits, roofKind, roofLook, wholeOf, wholeWhy, withoutWhole, writeWhole, type Bar, type Pick3, type Stands, type Whole, type WholeDesign } from "@/godot/masonDesign";
+import { ROOFS, WHOLES, barWhy, readWhole, roofFits, roofKind, roofLook, wholeOf, wholeWhy, withoutWhole, writeWhole, type Bar, type Finish, type Pick3, type Stands, type Whole, type WholeDesign } from "@/godot/masonDesign";
 import { SIGNATURE_FORMS, standsAs } from "@/godot/signature/signature";
 import { facadeRuns } from "@/map/deskShapes";
 import { lotsNow } from "@/ui/deskMeasure";
@@ -212,7 +212,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
     }
   } else if (step === "wall") {
     part = "wall";
-    if (w) w.finishes.forEach((name, i) => cards.push({ id: "f" + i, name, design: change({ finish: (i + 1) as Pick3 }), on: cur!.finish === i + 1, paint: w.paints[i] }));
+    if (w) w.finishes.forEach((name, i) => cards.push({ id: "f" + i, name, design: change({ finish: (i + 1) as Finish }), on: cur!.finish === i + 1, paint: w.paints[i] }));
     else if (landmark) {
       // a landmark is clad in its own glass or stone, or in any wall made for towers
       const { facade: _f, ...rest } = design;
@@ -270,7 +270,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
   const surprise = () => {
     const pool = [...here.filter((x) => inRange(x.floors)).map((x) => () => {
       const roof = Math.random() < 0.6 ? picked(ROOFS) : undefined;
-      return writeWhole(design, { key: x.key, shape: picked([1, 2, 3] as Pick3[]), finish: picked([1, 2, 3] as Pick3[]),
+      return writeWhole(design, { key: x.key, shape: picked([1, 2, 3] as Pick3[]), finish: picked(x.finishes.map((_, i) => (i + 1) as Finish)),
         ground: shops ? x.streets[1] : picked([1, 2, 3] as Pick3[]), roof: roof ? roof.key + (1 + Math.floor(Math.random() * roof.plans.length)) : "" });
     }), ...walls.filter((f) => preferredFacade(f.key, floors, projectUse, year) && !shapeAdvice(f.key, runs)).slice(0, 4).map((f) => () => inWall(picked(f.variants).key))];
     if (!pool.length) return;

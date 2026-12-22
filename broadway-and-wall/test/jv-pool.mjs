@@ -22,6 +22,9 @@ const SEED = Number(process.env.SEED ?? 7111);
 
 const parcels = JSON.parse(JSON.stringify(P0));
 let g = E.firstListings(E.newGame(SEED, parcels, 2_500_000), parcels, bbls);
+// A firm's own network signs first and can cover every deal of a game, so every second firm opens with its network
+// spent: what its investors sign has to come out of the town's pool.
+g.rivals.forEach((r, i) => { if (i % 2) r.ffNet = { cap: 0 }; });
 let uncapped = 0, overCalled = 0, overdrawn = 0, formed = 0, withFf = 0, firmStarts = 0;
 const seen = new Set();
 const years = [];
@@ -56,6 +59,7 @@ ok(uncapped === 0, `every firm deal formed in a new game carries its commitment 
 ok(formed > 0, `firms formed deals (${formed})`);
 ok(overCalled === 0, `no deal's investors paid in more than they signed for (${overCalled} over)`);
 ok(overdrawn === 0, `the town's pool is never booked past its year's money (${overdrawn} pool-months over)`);
+ok(withFf > 0, `a firm's own network signs its deals (${withFf})`);
 ok(years.some((y) => y.jv > 0), "firms' deals draw the town's money");
 
 console.log("\nThe player's gate, and a spent pool");

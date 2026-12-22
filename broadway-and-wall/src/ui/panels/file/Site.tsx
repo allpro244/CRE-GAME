@@ -34,7 +34,7 @@ import type { ParcelTable, ParcelRecord, Adjacency } from "@/data/types";
 import { resolveRec, landRead, landPsfNow, plateEfficiency, bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, assemblyPayoff } from "@/iface/gen/actions";
 import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN } from "@/shared/actions";
-import { varianceQuote, varianceUse, varianceFindings, findingsLine, landmarkHardship, approvalChance } from "@/iface/gen/zoning";
+import { varianceQuote, varianceUse, varianceFindings, landmarkHardship, approvalChance } from "@/iface/gen/zoning";
 import { ownerOf } from "@/iface/gen/rivals";
 import { maxBuildable } from "@/iface/gen/dev";
 import { holderOf } from "@/iface/gen/owners";
@@ -565,6 +565,9 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   );
 }
 
+/** What the zoning board is likely to say, and why, to follow "Your lawyer expects". */
+const boardRead = (f: NonNullable<ReturnType<typeof varianceFindings>>) => f.granted ? `approval, up to ${f.grantTo.toFixed(1)} FAR`
+  : `a refusal: ${f.why === "need" ? "the site earns as much today" : f.why === "neighbourhood" ? "it is denser than the area around it" : f.why === "prior" ? "an earlier permission is not built yet" : "the best building here needs no more"}`;
 const WHY: Record<string, string> = { need: "the lot does not need it", neighbourhood: "too big for the area", prior: "an earlier permission is not built yet" };
 
 function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: GameState; parcels: ParcelTable; open: boolean; onToggle: () => void }) {
@@ -638,7 +641,7 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
       )}
       {app && (
         <Effect rows={[{ k: "Asked for", a: far.toFixed(1), b: `${(app.targetFar ?? currentFar + app.grant).toFixed(1)} FAR` }, { k: "Decision", a: "", b: monthLabel(app.decideM) }]}
-          note={appRead ? `Your lawyer expects: ${findingsLine(appRead)}.${appOdds ? ` Chance of approval: ${appOdds.pct}%.` : ""}` : undefined} />
+          note={appRead ? `Your lawyer expects ${boardRead(appRead)}.${appOdds ? ` Chance of approval: ${appOdds.pct}%.` : ""}` : undefined} />
       )}
       {!app && vq && (
         <>
@@ -649,7 +652,7 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
             ...(vu ? [{ k: "A builder would pay for the land", a: `$${vu.residualNowPsf.toFixed(0)}`, b: `$${vu.residualAtPsf.toFixed(0)}/sf`, tone: vu.adds ? "good" as const : undefined }] : []),
             { k: "Fees and wait", a: "", b: `${usd(vq.cost)}, ${vq.months} months` },
             ...(odds ? [{ k: "Chance of approval", a: "", b: `${odds.pct}%`, tone: odds.pct >= 50 ? "good" as const : "bad" as const }] : []),
-          ]} note={vq.findings ? <>Your lawyer expects: <b className={vq.findings.granted ? "pf-good" : "pf-bad"}>{findingsLine(vq.findings)}</b>.</> : undefined} />
+          ]} note={vq.findings ? <>Your lawyer expects <b className={vq.findings.granted ? "pf-good" : "pf-bad"}>{boardRead(vq.findings)}</b>.</> : undefined} />
           {vq.findings && (
             <div className="pf-site-tests">
               <span className={vq.findings.need ? "ok" : "no"}>The lot needs it</span>
@@ -703,10 +706,10 @@ function FarRuler({ vq, built, target, setTarget }: {
       <rect x={x(vq.minFar)} y={22} width={Math.max(0, x(vq.maxFar) - x(vq.minFar))} height={8} rx={4} className="pf-fr-range" />
       <rect x={X0} y={22} width={Math.max(0, x(vq.currentFar) - X0)} height={8} rx={4} className="pf-fr-have" />
       <rect x={x(vq.currentFar)} y={22} width={Math.max(0, x(t) - x(vq.currentFar))} height={8} className="pf-fr-ask" />
+      {marks.map((m, i) => <g key={m.label} className={m.c}><line x1={x(m.v)} x2={x(m.v)} y1={18} y2={36 + 12 * i} /></g>)}
       {marks.map((m, i) => (
         <g key={m.label} className={m.c}>
-          <line x1={x(m.v)} x2={x(m.v)} y1={18} y2={36 + 12 * i} />
-          <text x={x(m.v)} y={46 + 12 * i} textAnchor={x(m.v) < 40 ? "start" : x(m.v) > W - 40 ? "end" : "middle"}>{m.label} {m.v.toFixed(1)}</text>
+          <text style={{ paintOrder: "stroke", stroke: "var(--pf-card)", strokeWidth: 3 }} x={x(m.v)} y={46 + 12 * i} textAnchor={x(m.v) < 40 ? "start" : x(m.v) > W - 40 ? "end" : "middle"}>{m.label} {m.v.toFixed(1)}</text>
         </g>
       ))}
       <g transform={`translate(${x(t)},26)`} className="pf-fr-h">
@@ -808,7 +811,7 @@ function HoodLever({ game, parcels, rec, bbl, open, onToggle }: { game: GameStat
   const r = rec.block ? blockReport(game, parcels, rec.block) : null;
   if (!r) return null;
   const n = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v));
-  const sign = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(0)}`;
+  const pts = (v: number) => { const x = Math.round(Math.abs(v)); return `${v > 0 ? "up" : "down"} ${x} point${x === 1 ? "" : "s"}`; };
   void bbl;
   return (
     <Lever label="Neighbourhood" open={open} onToggle={onToggle}
@@ -816,9 +819,9 @@ function HoodLever({ game, parcels, rec, bbl, open, onToggle }: { game: GameStat
       <Effect rows={[
         { k: "Jobs · residents", a: "", b: `${n(r.jobs)} · ${n(r.residents)}` },
         { k: "Shops", a: "", b: sf(r.amenitySf) },
-        { k: "Demand score since 2000", a: "", b: Math.abs(r.drift) >= 0.5 ? sign(r.drift) : "unchanged", tone: r.drift > 0.5 ? "good" : r.drift < -0.5 ? "bad" : undefined },
-        { k: "Hiring here", a: "", b: Math.abs(r.hiring) < 0.5 ? "in line with the city" : `${sign(r.hiring)} against the city`, tone: r.hiring > 0.5 ? "good" : r.hiring < -0.5 ? "bad" : undefined },
-        ...(r.line ? [{ k: "Transit", a: "", b: `${r.line.name} ${r.line.kind ?? "station"} · ${r.line.monthsOut > 0 ? `opens in about ${Math.max(1, Math.round(r.line.monthsOut / 12)) === 1 ? "a year" : `${Math.round(r.line.monthsOut / 12)} years`}` : "open"} · +${r.line.pts} demand` }] : []),
+        { k: "Demand score since 2000", a: "", b: Math.abs(r.drift) >= 0.5 ? pts(r.drift) : "no change", tone: r.drift > 0.5 ? "good" : r.drift < -0.5 ? "bad" : undefined },
+        { k: "Hiring here", a: "", b: Math.abs(r.hiring) < 0.5 ? "in line with the city" : `${r.hiring > 0 ? "ahead of" : "behind"} the city, demand ${pts(r.hiring)}`, tone: r.hiring > 0.5 ? "good" : r.hiring < -0.5 ? "bad" : undefined },
+        ...(r.line ? [{ k: "Transit", a: "", b: `${r.line.name} ${r.line.kind ?? "station"} · ${r.line.monthsOut > 0 ? `opens in about ${Math.max(1, Math.round(r.line.monthsOut / 12)) === 1 ? "a year" : `${Math.round(r.line.monthsOut / 12)} years`}` : "open"} · demand up ${r.line.pts}` }] : []),
       ]} />
       <div className="pf-site-mix" aria-label="Who works here">
         {r.trades.map((t, i) => <i key={t.label} style={{ width: `${t.share * 100}%`, background: RAMP[4 - Math.min(4, i)] }} title={`${Math.round(t.share * 100)}% ${t.label.toLowerCase()}`} />)}

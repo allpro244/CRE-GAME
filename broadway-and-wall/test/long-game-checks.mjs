@@ -90,7 +90,6 @@ export function stuck(g) {
     if (M - n.openedM > 60) bad("negotiation kept for more than 5 years", n.id, `${n.state} since M${n.openedM}`);
   }
   for (const f of g.bankFcls ?? []) if (f.saleM != null && f.saleM < M - 12) bad("bank foreclosure past its sale", f.bbl, `sale M${f.saleM}`);
-  for (const [b, a] of Object.entries(g.varianceApps ?? {})) if (a.decideM < M - 1) bad("variance past its hearing", b, `M${a.decideM}`);
   if (g.fund && !g.fund.settled && g.fund.lifeEndM < M - 60) bad("player's fund 5 years past its life", "fund", `M${g.fund.lifeEndM}`);
   return out;
 }

@@ -77,4 +77,6 @@ Corrections the reviewers proved from source, to carry into those steps:
 - Shops and sheds stay at 2 floors until upper floor rents and ramp costs are sourced. That is a limit left standing: say so.
 
 ## The owner's decisions
-Pending: whether to build in this order, and whether landmark buildings stay protected (recommended: yes, one building at a time).
+- Landmark buildings stay protected (2026-12-22, after hearing how the rule works: "That's fine you can keep that in"). It is a
+  stated exception to physics and cost only.
+- Pending: whether to build in this order.

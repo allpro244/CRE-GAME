@@ -2471,7 +2471,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = await runNow(modifyNote, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s }); toast(r.msg ?? "Loan terms changed."); void persist(r.s);
+    set({ game: r.s }); const n = r.s.notes?.find((x) => x.id === id);
+    toast(`Loan restructured.${moneyMoved(game, r.s)}${n ? ` Its rate is now ${n.ratePct.toFixed(2)}%, due ${monthLabel(n.maturityM)}.` : ""}`); void persist(r.s);
   },
   fileNote: async (id) => {
     const { game, parcels } = get();

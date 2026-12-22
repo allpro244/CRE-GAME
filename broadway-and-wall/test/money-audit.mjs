@@ -301,7 +301,8 @@ for (const seed of SEEDS) {
 
     {
       for (const r of g.rivals ?? []) {
-        if (r.endReason !== "failed" || r.failedM === undefined) continue;
+        // (its receiver pays out from the month after it fails: what its last sale brought in the month it failed is still there)
+        if (r.endReason !== "failed" || r.failedM === undefined || g.month <= r.failedM) continue;
         const owed = Object.values(r.estate ?? {}).reduce((a, v) => a + Math.max(0, v), 0) + Math.max(0, r.lineBal ?? 0);
         if ((r.cash ?? 0) > TOL && owed > TOL) estateBreaks.push({ seed, m, id: `rival:${r.id}`, why: `holds ${K(r.cash)} while its creditors are owed ${K(owed)}` });
       }

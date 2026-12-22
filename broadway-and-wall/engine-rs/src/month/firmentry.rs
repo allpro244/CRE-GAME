@@ -211,9 +211,9 @@ pub fn maybe_land_fund(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let from_savers = if savers >= 1.0 { format!(" ({} of it from {} local savers)", money(local), crate::fmt::to_locale_string(round(savers))) } else { String::new() };
     let ev = why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(name.clone()),
         n: Some(nmap(&[("equity", equity), ("lots", lots_n as f64), ("pipeline", round(pipeline)), ("dry", round(dry)), ("local", round(local)), ("savers", round(savers))])),
-        ..why::Ev::new("firm.founded", format!("{name} raised {}{from_savers} to bank land: {lots_n} lots listed under what a holder would pay, more than the land funds in town could buy", money(equity))) };
+        ..why::Ev::new("firm.founded", format!("{name} raised {}{from_savers} to buy land and hold it: {lots_n} lots listed under what a holder would pay, more than the land funds in town could buy", money(equity))) };
     why::why(s, ev, &[]);
-    news(s, format!("{name} has raised {} to buy land and hold it for the builders. New buyer of dirt.", money(equity)));
+    news(s, format!("{name} has raised {} to buy land and hold it for the builders. New buyer of vacant land.", money(equity)));
 }
 
 // ---------------------------------------------------------------- successor funds
@@ -412,9 +412,9 @@ fn close_sponsor_fund(s: &mut GameState, i: usize, equity: f64, target: f64, ids
     blocked_junior(s, i);
     if s.rivals[i].builderProf.is_none() { let t = super::team::team_of(s, &s.rivals[i]); s.rivals[i].team = Some(super::position::staff_from(s, &t)); }
     let f = crate::fmt::number_to_string(funds);
-    { let mut r = s.rivals[i].clone(); firmend::milestone(s, &mut r, format!("Closed Fund {f} at {}", money(equity))); s.rivals[i] = r; }
+    { let mut r = s.rivals[i].clone(); firmend::milestone(s, &mut r, format!("Raised {} for Fund {f}", money(equity))); s.rivals[i] = r; }
     let r = s.rivals[i].clone();
-    firmend::log_firm(s, &r, FirmMove::Event, format!("Closed Fund {f} at {}, {}% of its {} target", money(equity), crate::fmt::number_to_string(round(100.0 * equity / target)), money(target)));
+    firmend::log_firm(s, &r, FirmMove::Event, format!("Raised {} for Fund {f}, {}% of its {} target", money(equity), crate::fmt::number_to_string(round(100.0 * equity / target)), money(target)));
     news(s, format!("{} closed its Fund {f} at {}.", r.name, money(equity)));
 }
 /// rivals.ts closeSponsorFunds: the funds RAISE_M months on the road close together on what their pools hold,
@@ -444,10 +444,10 @@ fn close_sponsor_funds(s: &mut GameState, rs: &[usize], raising: &dyn Fn(&Rival)
     let cap = investors::investor_pool(s).cap.clone();
     for c in &cs {
         if !(c.equity > 0.0) {
-            let why = if c.ok { "its investors had committed elsewhere" } else { "its investors would not close into a firm in trouble" };
+            let why = if c.ok { "its investors had committed elsewhere" } else { "its investors would not commit to a firm in trouble" };
             let r = s.rivals[c.i].clone();
-            firmend::log_firm(s, &r, FirmMove::Event, format!("Came off the road without its Fund {}: {why}", crate::fmt::number_to_string(r.funds.map_or(1.0, |v| v.0) + 1.0)));
-            news(s, format!("{} came off the road without a fund: {why}.", r.name));
+            firmend::log_firm(s, &r, FirmMove::Event, format!("Failed to raise its Fund {}: {why}", crate::fmt::number_to_string(r.funds.map_or(1.0, |v| v.0) + 1.0)));
+            news(s, format!("{} failed to raise a new fund: {why}.", r.name));
             continue;
         }
         for id in &c.ids { if let Some(&(_, g)) = c.got.iter().find(|x| x.0 == *id) { if g > 0.0 { investors::draw_rival_raise(s, g, &[id]); } } }
@@ -474,8 +474,8 @@ pub fn maybe_successor_funds(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if s.rivals[i].fundRaise.is_none() { continue; }
             s.rivals[i].fundRaise = None;
             let r = s.rivals[i].clone();
-            firmend::log_firm(s, &r, FirmMove::Event, format!("Shelved its Fund {} raise: the street had stopped backing real estate funds", crate::fmt::number_to_string(r.funds.map_or(1.0, |v| v.0) + 1.0)));
-            news(s, format!("{} has shelved its fund raise: the street is not backing real estate funds right now.", r.name));
+            firmend::log_firm(s, &r, FirmMove::Event, format!("Shelved its Fund {} raise: investors had stopped backing real estate funds", crate::fmt::number_to_string(r.funds.map_or(1.0, |v| v.0) + 1.0)));
+            news(s, format!("{} has shelved its fund raise: investors are not backing real estate funds right now.", r.name));
         }
         return;
     }
@@ -544,7 +544,7 @@ pub fn maybe_successor_funds(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if !(want > 0.0) || min(want, band_avail) < 0.25 * prior { continue; }
         s.rivals[i].fundRaise = Some(serde_json::from_value(serde_json::json!({ "m": s.month, "target": want })).unwrap());
         let r = &s.rivals[i];
-        let text = format!("{} is on the road raising its Fund {}, a {} target.", r.name, crate::fmt::number_to_string(r.funds.map_or(1.0, |v| v.0) + 1.0), money(want));
+        let text = format!("{} is raising its Fund {}, with a {} target.", r.name, crate::fmt::number_to_string(r.funds.map_or(1.0, |v| v.0) + 1.0), money(want));
         news(s, text);
     }
 }
@@ -650,7 +650,7 @@ pub fn maybe_new_firm(s: &mut GameState) {
             if open_ms >= FOUNDER_WINDOW_M {
                 let k = ready_idx.unwrap();
                 s.founderBids.as_mut().unwrap().remove(k);
-                s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("The team leaving {} could not raise — no first close; the spinout is off.", f.fromFirmName), bbl: None, why: None, lease: None });
+                s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("The team leaving {} could not raise the money for a firm of its own, so there will be no new firm.", f.fromFirmName), bbl: None, why: None, lease: None });
             }
         }
         return;
@@ -718,8 +718,8 @@ pub fn maybe_new_firm(s: &mut GameState) {
     if let Some(x) = street { nv.push(("street5", crate::fmt::to_fixed(x, 4).parse::<f64>().unwrap())); }
     let from_txt = if sv > 0.0 { format!(" from {} local savers{}", crate::fmt::to_locale_string(sv), if inst > 0.0 { format!(" and {} from institutions", money(inst)) } else { String::new() }) } else { " from institutions".to_string() };
     let rec_txt = match rec {
-        Some(x) => format!(": its team's record {}% a year to its partners against the street's {}%", crate::fmt::number_to_string(round(x * 100.0)), crate::fmt::number_to_string(round(street.unwrap_or(0.0) * 100.0))),
-        None => ": a first fund, no record — the first-timers' share of the year's money".to_string(),
+        Some(x) => format!(": its team's record {}% a year to its partners against {}% for the city's firms", crate::fmt::number_to_string(round(x * 100.0)), crate::fmt::number_to_string(round(street.unwrap_or(0.0) * 100.0))),
+        None => ": a first fund with no record, on the first-timers' share of the year's money".to_string(),
     };
     let ev = why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(name.clone()), n: Some(nmap(&nv)),
         ..why::Ev::new("firm.founded", format!("{name} raised {}{from_txt}{rec_txt}", money(equity))) };

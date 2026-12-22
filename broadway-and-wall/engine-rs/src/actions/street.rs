@@ -133,7 +133,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             match h.filter(|h| crate::month::brokercalls::is_cold(s, &h.id)) { Some(h) => serde_json::to_value(h).unwrap(), None => Value::Null }
         }
         // coldRefuseMsg(held): the holder by its name
-        "coldRefuseMsg" => json!(format!("{} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale \u{2014} just not to you.", arg_str(a, 0))),
+        "coldRefuseMsg" => json!(format!("{} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale, just not to you.", arg_str(a, 0))),
         // distressTally(s, months = 12)
         "distressTally" => { let (defaults, firms, banks) = crate::month::opening::distress_tally(s, a.first().and_then(Value::as_f64).unwrap_or(12.0));
             json!({ "defaults": defaults, "firms": firms, "banks": banks }) }

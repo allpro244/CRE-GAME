@@ -221,7 +221,7 @@ const CAP = E.fundAdvanceCap(g0.fund);
     const bal = g.holdings[lev].loan.balance;
     const big = E.paydownLoan(g, parcels, lev, Math.min(Math.round(bal / 2), 400_000));
     ok("a paydown that would take the advance past the cap is refused with the LPA's words",
-      !!big.err && /its LPA allows/.test(big.err) && big.s === g, big.err ?? "went through");
+      !!big.err && /its agreement allows/.test(big.err) && big.s === g, big.err ?? "went through");
     const small = E.paydownLoan(g, parcels, lev, 50_000);
     ok("a paydown that stays under the cap goes through as an advance",
       !small.err && small.s.fund.gpAdvance > g.fund.gpAdvance && small.s.fund.gpAdvance <= CAP,
@@ -233,7 +233,7 @@ const CAP = E.fundAdvanceCap(g0.fund);
       const r = E.refinance(g, parcels, lev, q.id, 0.05);
       const rose = !r.err && (r.s.fund.gpAdvance ?? 0) > (g.fund.gpAdvance ?? 0);
       ok("a refinance that would need a GP advance past the cap is refused, or needs no advance",
-        r.err ? /its LPA allows/.test(r.err) || !/advance/.test(r.err) : !rose || r.s.fund.gpAdvance <= CAP,
+        r.err ? /its agreement allows/.test(r.err) || !/advance/.test(r.err) : !rose || r.s.fund.gpAdvance <= CAP,
         r.err ?? `advance ${M(r.s.fund.gpAdvance ?? 0)}`);
     }
   }

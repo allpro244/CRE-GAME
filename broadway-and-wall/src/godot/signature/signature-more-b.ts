@@ -4,6 +4,7 @@
 // (signature.ts) in the lot's local frame: u along the long side, v across,
 // metres, z up. Every vol and every logged loft section must stand inside the
 // lot; RealCity retries the form smaller, then drops it.
+// A row without a build is a retired form (signature.ts RETIRED_FORMS).
 
 import type { FormKit, MoreForm } from "./signature";
 import { chamfered, ellipse, rect, turn, type P2 } from "./signature-plans";
@@ -11,7 +12,6 @@ import { chamfered, ellipse, rect, turn, type P2 } from "./signature-plans";
 // ---- small plan helpers, local to this book ----
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
 /** Mirror a plan across the u axis (v -> -v), keeping it counter-clockwise. */
 const flipV = (r: P2[]): P2[] => r.map(([u, v]) => [u, -v] as P2).reverse();
@@ -33,16 +33,6 @@ function arcBand(rc: number, vc: number, phi: number, th: (f: number) => number,
   }
   // the crown side runs right to left (counter-clockwise), the hollow side back
   return [...outer.reverse(), ...inner];
-}
-
-/** A square of half-side s rounded to a superellipse of exponent p, n points. */
-function roundSquare(n: number, s: number, p = 5): P2[] {
-  const out: P2[] = [];
-  for (let i = 0; i < n; i++) {
-    const t = (i / n) * Math.PI * 2 + Math.PI / n, c = Math.cos(t), si = Math.sin(t);
-    out.push([Math.sign(c) * Math.pow(Math.abs(c), 2 / p) * s, Math.sign(si) * Math.pow(Math.abs(si), 2 / p) * s]);
-  }
-  return out;
 }
 
 /** A thin metal member from (u0, v0, z0) to (u1, v1, z1): a sheared square prism of half-side e. */
@@ -117,30 +107,7 @@ export const MORE_FORMS_B: MoreForm[] = [
       }
     },
   },
-  {
-    form: { key: "aperture", name: "Aperture", blurb: "A square that thins to a blade, a trapezoid opening cut through its top", from: 2006, minFloors: 60, fams: ["silverglass", "blueglass", "glass"] },
-    build(k) {
-      // a square at the foot whose two faces curve in until the top is a
-      // knife edge, and through the top a trapezoid opening for the wind:
-      // the Shanghai World Financial Center (2008), the bottle opener
-      const { H, zL, sq } = k;
-      const s = sq * 0.96;
-      const ab = (z: number) => { const t = clamp01((z - zL) / (H - zL)); return [s * (1 - 0.2 * t), s * (1 - 0.8 * Math.pow(t, 1.3))]; };
-      const R = (z: number) => { const [a, b] = ab(z); return rect(a, b); };
-      const zo0 = H * 0.85, zo1 = H * 0.94;
-      k.vol(rect(s, s), 0, zL);
-      const secs: { r: P2[]; z: number }[] = [];
-      for (const t of [0, 0.2, 0.4, 0.55, 0.7, 0.82, 1]) { const z = lerp(zL, zo0, t); secs.push({ z, r: R(z) }); }
-      k.loft(secs, true);
-      // the two legs either side of the opening, which is wider at its top
-      const leg = (z: number, w: number, sg: number): P2[] => { const [a, b] = ab(z); return sg < 0 ? [[-a, -b], [-w, -b], [-w, b], [-a, b]] : [[w, -b], [a, -b], [a, b], [w, b]]; };
-      const w0 = ab(zo0)[0] * 0.42, w1 = ab(zo1)[0] * 0.56;
-      for (const sg of [-1, 1]) k.loft([{ r: leg(zo0, w0, sg), z: zo0 }, { r: leg(zo1, w1, sg), z: zo1 }], false);
-      // the lintel: a soffit over the opening, then the last of the taper
-      k.bridge(R(zo1), zo1, zo1 + 0.4);
-      k.loft([{ r: R(zo1 + 0.4), z: zo1 + 0.4 }, { r: R(H), z: H }], true);
-    },
-  },
+  { form: { key: "aperture", name: "Aperture", blurb: "A square that thins to a blade, a trapezoid opening cut through its top", from: 2006, minFloors: 60, fams: ["silverglass", "blueglass", "glass"] } },
   {
     form: { key: "blade", name: "Blade", blurb: "A knife-thin curved slab whose roof steps down in a cascade", from: 2012, minFloors: 45, fams: ["silverglass", "glass", "greenglass"] },
     build(k) {
@@ -209,44 +176,8 @@ export const MORE_FORMS_B: MoreForm[] = [
       }
     },
   },
-  {
-    form: { key: "crescent", name: "Crescent", blurb: "A slab bent into a crescent moon, its hollow face turned to the view", from: 2003, minFloors: 25, fams: ["diagrid", "blueglass", "glass"] },
-    build(k) {
-      // a deep slab bent into a crescent, fattest at the middle and thinning
-      // to its tips, the hollow face gathering the sun and the view: Foster's
-      // The Bow (Calgary, 2012), and the crescent hotels of the Gulf before it
-      const { A, B, H, zL } = k;
-      const t0 = Math.min(B * 0.42, 15), c = A * 0.9;
-      const sg = Math.max(1, Math.min(B * 1.84 - 2 * t0 - 2, c * 0.5));
-      const rc = (c * c + sg * sg) / (2 * sg), phi = Math.asin(Math.min(0.999, c / rc));
-      const vc = B * 0.92 - t0 - rc;
-      let r = arcBand(rc, vc, phi, (f) => 1.2 + (t0 - 1.2) * Math.pow(Math.sin(f * Math.PI), 0.7), 18);
-      if (k.turnDir < 0) r = flipV(r);
-      k.vol(r, 0, zL);
-      k.vol(r, zL, H, true, true);
-    },
-  },
-  {
-    form: { key: "slit", name: "Split tower", blurb: "One block split by a full-height slot, its halves stopping at different heights", from: 2004, minFloors: 35, fams: ["silverglass", "glass", "blackglass"] },
-    build(k) {
-      // one plan pulled apart down a slot the full height of the tower, the
-      // halves slid past each other and stopping at different heights — the
-      // split tower of the 2000s (Foster's Torre Caja Madrid frames the same
-      // void; Shenzhen and Dubai built the split pair by the dozen)
-      const { A, B, H, zL, fh } = k;
-      const a = Math.min(A * 0.92, B * 1.15), b = B * 0.86, g = Math.max(2.2, a * 0.075), sh = B * 0.06;
-      const H2 = H * (0.78 + 0.08 * k.h(0x511));
-      for (const sg of [-1, 1]) {
-        const tall = sg === k.turnDir, z1 = tall ? H : H2;
-        const half = rect((a - g) / 2, b, sg * (a + g) / 2, sg * sh);
-        k.vol(half, 0, zL, false);
-        k.vol(half, zL, z1, true, true);
-        // the slot face carried up as a glass blade past the roof
-        k.vol(rect(Math.min(2, (a - g) / 4), b * 0.9, sg * (g + Math.min(2, (a - g) / 4)), sg * sh), z1, z1 + fh * 2.5, false, false, "silverglass");
-        if (tall) k.mast(z1 + fh * 2.5, H * 0.08, 0.5, sg * (a + g) / 2, sg * sh);
-      }
-    },
-  },
+  { form: { key: "crescent", name: "Crescent", blurb: "A slab bent into a crescent moon, its hollow face turned to the view", from: 2003, minFloors: 25, fams: ["diagrid", "blueglass", "glass"] } },
+  { form: { key: "slit", name: "Split tower", blurb: "One block split by a full-height slot, its halves stopping at different heights", from: 2004, minFloors: 35, fams: ["silverglass", "glass", "blackglass"] } },
   {
     form: { key: "hourglass", name: "Hourglass", blurb: "A twisting oval pinched at the waist, flaring out again to the top", from: 2009, minFloors: 40, fams: ["diagrid", "blueglass", "silverglass"] },
     build(k) {
@@ -267,25 +198,7 @@ export const MORE_FORMS_B: MoreForm[] = [
       k.mast(H + k.fh * 1.5, H * 0.12, 0.6);
     },
   },
-  {
-    form: { key: "roundobelisk", name: "Rounded obelisk", blurb: "A rounded square tapering gently to a pale crown screen", from: 2015, minFloors: 50, fams: ["silverglass", "glass", "metalpanel"] },
-    build(k) {
-      // a square with softly rounded corners leaning in a little all the way
-      // up, the glass giving way at the top to a pale screen that rounds the
-      // shoulders: Pelli's Salesforce Tower (2018)
-      const { H, zL, sq } = k;
-      const s = sq * 0.96, zc = H * 0.9;
-      const P = (f: number) => roundSquare(40, s * f, 5);
-      k.vol(P(1), 0, zL);
-      const secs: { r: P2[]; z: number }[] = [];
-      for (const t of [0, 0.35, 0.7, 1]) secs.push({ z: lerp(zL, zc, t), r: P(1 - 0.17 * t) });
-      k.loft(secs, false);
-      // the crown screen: rounding in over the last tenth, in pale metal
-      const crown: { r: P2[]; z: number }[] = [];
-      for (const t of [0, 0.35, 0.65, 0.88, 1]) crown.push({ z: lerp(zc, H, t), r: P(0.83 * (1 - 0.2 * t * t)) });
-      k.loft(crown, true, k.fam, k.WHITE);
-    },
-  },
+  { form: { key: "roundobelisk", name: "Rounded obelisk", blurb: "A rounded square tapering gently to a pale crown screen", from: 2015, minFloors: 50, fams: ["silverglass", "glass", "metalpanel"] } },
   {
     form: { key: "notched", name: "Notched tower", blurb: "Dark glass in groups of floors, the corners notched deeper as it climbs", from: 1990, minFloors: 40, fams: ["blackglass", "silverglass", "blueglass"] },
     build(k) {

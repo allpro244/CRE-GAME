@@ -176,7 +176,7 @@ fn tick_receivership(s: &mut GameState) {
     for r in &due {
         s.cash = JsNum(s.cash.0 + r.amount.0);
         log_books(s, if r.seizedM.is_some() { "sold" } else { "interest" }, r.amount.0);
-        news(s, NewsItemKind::Deal, format!("Receivership distribution · {} · {} returned to you.", r.from, usd_short(r.amount.0)), None);
+        news(s, NewsItemKind::Deal, format!("Money back from a closed bank · {} · {} returned to you.", r.from, usd_short(r.amount.0)), None);
     }
     if let Some(r) = &mut s.receivership { r.retain(|r| month < r.payM.0); }
 }
@@ -310,7 +310,7 @@ fn maybe_raise_insurance(s: &mut GameState, i: usize) {
     if !systemic { return; }
     s.depositCover = Some(JsNum(2.5));
     let lim = insured_limit(s);
-    news(s, NewsItemKind::Info, format!("Washington has raised the deposit insurance limit to {} a depositor, per bank — 2.5x the prior limit, permanently, after a bank failure.", usd_short(lim)), None);
+    news(s, NewsItemKind::Info, format!("Washington has raised the deposit insurance limit to {} a depositor, per bank: 2.5x the old limit, for good, after a bank failure.", usd_short(lim)), None);
 }
 
 /// repudiateCommitments: the receiver funds no further draws on the failed desk's construction loans.
@@ -346,14 +346,14 @@ fn repudiate_commitments(s: &mut GameState, name: &str) {
     }
     let pl = |n: f64| if n > 1.0 { "s" } else { "" };
     if street > 0.0 {
-        news(s, NewsItemKind::Info, format!("{} market construction site{} funded by {} lost their loan draws. Expect stalled projects.", number_to_string(street), pl(street), name), None);
+        news(s, NewsItemKind::Info, format!("{} will pay out no more of its loans on {} construction site{}. Expect stalled projects.", name, number_to_string(street), pl(street)), None);
     }
     if jobs == 0.0 { return; }
     let text = if mine > 0.0 {
-        format!("Construction funding stopped on your project{}. {} had {} of undrawn commitment across {} site{} in this town, {} of them your{}. The receiver will not fund further draws. Drawn balance stays outstanding; interest now paid from your cash, not the reserve. Refinance the construction loan within a season.",
-            pl(mine), name, usd_short(exposed), number_to_string(jobs), pl(jobs), number_to_string(mine), if mine > 1.0 { "s" } else { " s" })
+        format!("Construction funding stopped on your project{}. {} still had {} to pay out across {} site{} in this town, {} yours. The receiver will pay out no more. What you have drawn is still owed, and its interest now comes from your cash, not the reserve. Refinance the construction loan within a season.",
+            pl(mine), name, usd_short(exposed), number_to_string(jobs), pl(jobs), number_to_string(mine))
     } else {
-        format!("{} of undrawn construction commitment died with {}. {} site{} lost funding.", usd_short(exposed), name, number_to_string(jobs), pl(jobs))
+        format!("{} of construction loans not yet paid out ended with {}. {} site{} lost funding.", usd_short(exposed), name, number_to_string(jobs), pl(jobs))
     };
     news(s, if mine > 0.0 { NewsItemKind::Warn } else { NewsItemKind::Info }, text, None);
 }
@@ -363,7 +363,7 @@ fn raise_bank_alert(s: &mut GameState, stops: bool, title: String, body: String,
     let id = oo(s.nextAlertId, 1.0);
     s.nextAlertId = Some(JsNum(id + 1.0));
     let q = s.month;
-    let text = format!("{title} — {body}");
+    let text = format!("{title}. {body}");
     let alerts = s.alerts.get_or_insert_with(Vec::new);
     alerts.push(Alert { id: JsNum(id), q, kind: serde_json::from_value(serde_json::json!("bank")).unwrap(), tone: serde_json::from_value(serde_json::json!("bad")).unwrap(), title, body, detail: Some(detail), bbl: None, why: None, stops: Some(stops) });
     news(s, NewsItemKind::Warn, text, None);
@@ -387,8 +387,8 @@ pub fn tick_lenders(s: &mut GameState) {
         let window_shut = !conduit_ok;
         let was = s.econ.debtShut == Some(true);
         let shut = if was { window_shut && st <= -0.15 } else { window_shut && st <= -0.5 };
-        if shut && !was { news(s, NewsItemKind::Warn, "Debt markets closed: CMBS buyers gone, banks lending only to existing relationships, term sheets pulled.".into(), None); }
-        if !shut && was { news(s, NewsItemKind::Event, "Lenders quoting again, selectively and at higher spreads.".into(), None); }
+        if shut && !was { news(s, NewsItemKind::Warn, "Lending has all but stopped: nobody is buying commercial mortgage bonds (CMBS), banks lend only to borrowers they know, and offers are withdrawn.".into(), None); }
+        if !shut && was { news(s, NewsItemKind::Event, "Lenders are offering loans again, to fewer borrowers and at higher rates.".into(), None); }
         s.econ.debtShut = Some(shut);
     }
     tick_receivership(s);
@@ -455,7 +455,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
             if let Some(rec) = s.bankFails.as_mut().and_then(|b| b.iter_mut().rev().find(|b| b.lender == l.name && b.reopenedM.is_none())) { rec.reopenedM = Some(JsNum(month)); }
             l.failedM = None; l.reopenM = None;
             l.lossM = Some(JsMap::new());
-            news(s, NewsItemKind::Info, format!("{} is lending again after recapitalization by new owners. Bad loans stayed with the receiver; smaller book, tighter standards.", l.name), None);
+            news(s, NewsItemKind::Info, format!("{} is lending again with new owners' money. Its bad loans stayed with the receiver. It lends less and on tighter terms.", l.name), None);
         }
         l.lossM = Some(JsMap::new());
         return;
@@ -616,7 +616,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
             ("margin", round(nii)), ("losses", round(loss_all)), ("opex", round(opex_all)),
             ("nim", fixed(oo(l.bookYield, 0.0) - oo(l.fundCost, 0.0) - oo(l.panicBps, 0.0), 3)), ("panicBps", oo(l.panicBps, 0.0)),
             ("depositFlowYr", fixed(l.dep.as_ref().and_then(|d| d.flowYr).map_or(0.0, |v| v.0), 3)), ("dividendsYr", oo(l.divYr, 0.0))]);
-        let t = format!("{} closed at {}x its capital target · since last January: margin {}, losses {}, running costs {} · {}% of its book not paying",
+        let t = format!("{} closed at {}x its capital target · since last January: margin {}, losses {}, running costs {} · {}% of its loans not paying",
             l.name, to_fixed(cvt, 2), usd_short(nii), usd_short(loss_all), usd_short(opex_all), pct1(delinq));
         let causes = [l.lossWhy.map(|v| v.0), l.pitchWhy.map(|v| v.0)];
         let fail_why = why(s, bank_ev("bank.failed", l, n, t), &causes);
@@ -625,19 +625,19 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
         if bf.len() > 60 { bf.remove(0); }
         repudiate_commitments(s, &l.name);
         let body = match kind {
-            "bank" => "The examiners closed them on Friday and the deposit insurer sold the franchise to an acquirer the same weekend. The branches open Monday under new owners, who will be writing loans again in a month or two. The bad paper stays with the receiver, which will be selling it for the next year or two — watch the tape. Undrawn construction commitments died with the old bank; a job that was drawing on them needs a new desk.",
-            "life" => "The insurance commissioner has taken them into rehabilitation. A rehabilitator collects what is owed and writes nothing new for years; the loans are with a receiver now, and a receiver does not extend or haggle.",
-            _ => "The fund has burned through its committed capital and is winding down. It will not write or extend a loan until a new vintage is raised, and what it holds will be sold as it can be.",
+            "bank" => "The examiners closed them on Friday and the deposit insurer sold the franchise to an acquirer the same weekend. The branches open Monday under new owners, who will be writing loans again in a month or two. The bad loans stay with the receiver, which will be selling them for the next year or two: watch the Market. Construction loans not yet paid out ended with the old bank; a job that was drawing on one needs a new lender.",
+            "life" => "The insurance commissioner has taken them into rehabilitation. A rehabilitator collects what is owed and makes no new loans for years; the loans are with a receiver now, and a receiver does not extend or haggle.",
+            _ => "The fund has burned through its committed capital and is winding down. It will not write or extend a loan until a new fund is raised, and what it holds will be sold as it can be.",
         };
         let detail = if l.yours.0 > 0.0 {
-            format!("They held {} of your debt. {}% of their book had stopped paying.", usd_short(l.yours.0), pct1(delinq))
+            format!("They held {} of your debt. {}% of their loans had stopped paying.", usd_short(l.yours.0), pct1(delinq))
         } else {
-            format!("{}% of their book had stopped paying, against a {}% capital target.", pct1(delinq), to_fixed(target * 100.0, 1))
+            format!("{}% of their loans had stopped paying, against a {}% capital target.", pct1(delinq), to_fixed(target * 100.0, 1))
         };
         raise_bank_alert(s, l.yours.0 > 0.0 || was_ours, format!("{} has been closed", l.name), body.into(), detail);
     } else if l.appetite.0 < 0.15 && l.shutNoted != Some(true) {
         l.shutNoted = Some(true);
-        news(s, NewsItemKind::Warn, format!("{} stopped lending: {}% of their book delinquent, capital constrained.", l.name, pct1(l.delinquent.0)), None);
+        news(s, NewsItemKind::Warn, format!("{} stopped lending: {}% of its loans are not paying and it is short of capital.", l.name, pct1(l.delinquent.0)), None);
     }
     if l.shutNoted == Some(true) && l.appetite.0 >= 0.30 { l.shutNoted = None; }
 }
@@ -674,13 +674,13 @@ fn price_desks(s: &mut GameState) {
         let Some(noted) = l.pitchNoted else { s.lenders.as_mut().unwrap()[i].pitchNoted = Some(JsNum(fixed(pitch, 3))); continue; };
         let d = pitch - noted.0;
         if d.abs() < 0.25 { continue; }
-        let top = if loss.abs() > fund.abs() { "its losses" } else { "its funding" };
+        let top = if loss.abs() > fund.abs() { "its losses" } else { "its funding costs" };
         let sg = |x: f64| if x >= 0.0 { "+" } else { "" };
         let n = nmap(&[("delta", fixed(d, 2)), ("fund", fund), ("loss", loss), ("won", oo(l.wonShare, 0.0))]);
-        let t = format!("{} {} its loan pricing {} pts · funding {}{} · losses {}{}", l.name, if d > 0.0 { "widens" } else { "sharpens" }, to_fixed(d.abs(), 2), sg(fund), to_fixed(fund, 2), sg(loss), to_fixed(loss, 2));
+        let t = format!("{} {} its loan rates by {} points · funding {}{} · losses {}{}", l.name, if d > 0.0 { "raises" } else { "cuts" }, to_fixed(d.abs(), 2), sg(fund), to_fixed(fund, 2), sg(loss), to_fixed(loss, 2));
         let causes = [if loss.abs() > 0.05 { l.lossWhy.map(|v| v.0) } else { None }];
         let id = why(s, bank_ev(if d > 0.0 { "bank.widen" } else { "bank.sharpen" }, &l, n, t), &causes);
-        news(s, NewsItemKind::Info, format!("{} {} its loan pricing by {} points — mostly {}.", l.name, if d > 0.0 { "widens" } else { "cuts" }, to_fixed(d.abs(), 2), top), Some(id));
+        news(s, NewsItemKind::Info, format!("{} {} its loan rates by {} points. They differ from normal mostly because of {}.", l.name, if d > 0.0 { "raises" } else { "cuts" }, to_fixed(d.abs(), 2), top), Some(id));
         let lm = &mut s.lenders.as_mut().unwrap()[i];
         lm.pitchNoted = Some(JsNum(fixed(pitch, 3)));
         lm.pitchWhy = Some(JsNum(id));
@@ -719,7 +719,7 @@ fn credit_window(s: &mut GameState) {
             let cvt = capital_ratio(&l) / tgt;
             let n = nmap(&[("appetite", fixed(l.appetite.0, 2)), ("capVsTarget", fixed(cvt, 2)), ("delinquent", fixed(l.delinquent.0, 3)), ("chargeOffsYr", round(l.chargeOffsYr.0)), ("depositFlowYr", fixed(l.dep.as_ref().and_then(|d| d.flowYr).map_or(0.0, |v| v.0), 3))]);
             let t = if l.failedM.is_some() { format!("{} is in receivership and lends nothing", l.name) } else {
-                format!("{} appetite {} · capital {}x its target · {}% of its book not paying{}", l.name, to_fixed(l.appetite.0, 2), to_fixed(cvt, 2), pct1(l.delinquent.0),
+                format!("{} appetite {} · capital {}x its target · {}% of its loans not paying{}", l.name, to_fixed(l.appetite.0, 2), to_fixed(cvt, 2), pct1(l.delinquent.0),
                     if l.chargeOffsYr.0 > 0.0 { format!(" · {} charged off this year", usd_short(l.chargeOffsYr.0)) } else { String::new() })
             };
             let causes_l = [l.lossWhy.map(|v| v.0), l.pitchWhy.map(|v| v.0)];
@@ -727,12 +727,12 @@ fn credit_window(s: &mut GameState) {
             names.push(l.name.clone());
         }
         let n = nmap(&[("creditIdx", fixed(next, 3)), ("was", fixed(noted, 3)), ("bankApp", oo(s.bankApp, 0.0))]);
-        let t = format!("Credit window {} to {} (from {}) · the desks' appetite {}", if tight { "tightens" } else { "eases" }, to_fixed(next, 2), to_fixed(noted, 2), to_fixed(sys_app, 2));
+        let t = format!("Credit window {} to {} (from {}) · the lenders' appetite {}", if tight { "tightens" } else { "eases" }, to_fixed(next, 2), to_fixed(noted, 2), to_fixed(sys_app, 2));
         let ev = Ev { k: (if tight { "credit.tighten" } else { "credit.ease" }).into(), a: Some(WhyEventA::Bank), aid: None, name: None, bbl: None, n: Some(n), t, m: None };
         let id = why(s, ev, &causes);
         if tight {
-            let who = if names.is_empty() { "the desks".to_string() } else { names.join(" and ") };
-            news(s, NewsItemKind::Info, format!("Lenders tightening: {} pulling back — credit window {} → {}.", who, to_fixed(noted, 2), to_fixed(next, 2)), Some(id));
+            let who = if names.is_empty() { "the lenders".to_string() } else { names.join(" and ") };
+            news(s, NewsItemKind::Info, format!("Lenders tightening: {} pulling back. The credit window falls from {} to {}.", who, to_fixed(noted, 2), to_fixed(next, 2)), Some(id));
         }
         s.creditNoted = Some(JsNum(fixed(next, 3)));
     } else if s.creditNoted.is_none() { s.creditNoted = Some(JsNum(fixed(next, 3))); }

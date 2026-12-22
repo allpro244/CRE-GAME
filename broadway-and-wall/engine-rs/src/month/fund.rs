@@ -329,7 +329,7 @@ fn scheduled_distribution(s: &mut GameState) -> f64 {
     f.lastDistM = Some(m);
     let out = f.distributed.0 + f.promotePaid.0 - before;
     if out >= 100_000.0 {
-        let text = format!("The fund distributed ${}M to its partners this quarter, as its LPA requires after the investment period; ${}M stays in the vehicle as its reserve.",
+        let text = format!("The fund paid out ${}M this quarter, as its agreement requires once its time to buy ends. ${}M stays in the fund as its reserve.",
             to_fixed(out / 1e6, 2), to_fixed(max(0.0, f.cash.0) / 1e6, 2));
         news(s, NewsItemKind::Info, text);
     }
@@ -340,7 +340,7 @@ fn mark_sponsor(s: &mut GameState, address: &str, amount: f64) {
     let before = sponsor_standing(s).institutional;
     s.sponsor.events.push(SponsorEvent { m: s.month, kind: serde_json::from_value(serde_json::Value::String("forced".into())).unwrap(), address: address.into(), amount: JsNum(round(amount)) });
     if before && !sponsor_standing(s).institutional {
-        news(s, NewsItemKind::Warn, "Lost institutional standing: agency and life-company lenders closed to you until this ages off your record. Bridge lenders still available at bridge rates.".into());
+        news(s, NewsItemKind::Warn, "You lost your standing with lenders: only bridge, mezzanine and land loans are open to you until this ages off your record.".into());
     }
 }
 /// settleFund: the vehicle wound up, its cash distributed, its record kept.
@@ -372,11 +372,11 @@ pub(super) fn settle_fund(s: &mut GameState) {
         fm(s).failed = Some(true);
         s.fundFailedM = Some(s.month);
         mark_sponsor(s, if defaulted { "fund default" } else { "fund wind-down" }, max(0.0, -lp_gain));
-        let tail = if defaulted { format!(" after defaulting on its LPA's borrowing cap in {}", month_label(nz(f.defaultM.unwrap().0))) } else { String::new() };
-        news(s, NewsItemKind::Warn, format!("The fund returned {} to LPs against {} called from them ({}¢ on the dollar){tail}. Recorded on your investor track record.",
+        let tail = if defaulted { format!(" after going over the borrowing limit in its agreement in {}", month_label(nz(f.defaultM.unwrap().0))) } else { String::new() };
+        news(s, NewsItemKind::Warn, format!("The fund paid its investors {} against the {} they put in ({}¢ on the dollar){tail}. It goes on your record with investors.",
             money(lp_paid), money(lp_called), to_fixed(dpi * 100.0, 0)));
     } else {
-        news(s, NewsItemKind::Deal, format!("Fund wound down — LPs received {} on {} called ({}x). Promote to the house: {}.",
+        news(s, NewsItemKind::Deal, format!("Fund wound down: your investors received {} for the {} they put in ({}x). Your share of the profit (the promote): {}.",
             money(lp_paid), money(lp_called), to_fixed(dpi, 2), money(f.promotePaid.0)));
     }
 }
@@ -441,7 +441,7 @@ pub fn tick_fund(s: &mut GameState) {
         f.extendedTo = Some(JsNum(month));
         s.fundSplit = Some(JsNum(0.0));
         s.fundPay = None;
-        news(s, NewsItemKind::Warn, format!("Your fund has defaulted: it owes you {} in GP advances against the {} ({}% of commitments) its LPA allows, with no cash and nothing left to call. Its LPs have removed you as manager and are winding it up.",
+        news(s, NewsItemKind::Warn, format!("Your fund has defaulted: it owes you {} that you lent it, more than the {} ({}% of its size) its agreement allows, with no cash and nothing left to call. Its investors have removed you as manager and are winding it up.",
             money(owed), money(c), number_to_string(round(T::FUND_BORROW_CAP * 100.0))));
         return;
     }
@@ -472,24 +472,24 @@ pub fn tick_fund(s: &mut GameState) {
         f.investEndM = JsNum(month - 1.0);
         let size = f.size.0;
         let held = s.holdings.0.iter().any(|(_, h)| h.fundOwned == Some(true) || co_share_on(s, h) > 0.0);
-        news(s, NewsItemKind::Warn, format!("Your LPs voted to end the fund's investment period: {} of a {} fund invested in {} months, {} months behind an even pace. No new deals; {}",
+        news(s, NewsItemKind::Warn, format!("Your investors voted to end the fund's time to buy: {} of a {} fund invested in {} months, {} months behind an even pace. It makes no new deals. {}",
             money(deployed), money(size), number_to_string(age), number_to_string(round(behind)),
-            if held { "the fee now runs on the capital still invested, and spare cash goes back to the partners each quarter." } else { "it owns nothing, so it is wound up now." }));
+            if held { "The fee now runs on the capital still invested, and spare cash goes back to the investors each quarter." } else { "It owns nothing, so it is wound up now." }));
         if !held { settle_fund(s); return; }
     }
     scheduled_distribution(s);
     let deeds = s.holdings.0.iter().filter(|(_, h)| h.fundOwned == Some(true) || co_share_on(s, h) > 0.0).count() as f64;
     let (life_end, cash) = { let f = fm(s); (f.lifeEndM.0, f.cash.0) };
     if deeds > 0.0 && (month == life_end - 24.0 || month == life_end - 12.0) {
-        news(s, NewsItemKind::Warn, format!("Your fund's life ends {} with {} building{} still in the vehicle. LPs are paid from sales; anything unsold after any extension you buy at NAV.",
+        news(s, NewsItemKind::Warn, format!("Your fund's life ends {} with {} building{} still in it. Its investors are paid from sales. After the extension you must buy anything unsold at net asset value (NAV).",
             month_label(life_end), number_to_string(deeds), plural(deeds)));
     }
     if month == life_end {
         let tail = if deeds > 0.0 {
-            format!("{} building{} still to sell — the LPs grant a {}-month extension, and anything unsold by {} is bought in by you at NAV.",
+            format!("{} building{} still to sell. Its investors give you {} more months, and you must buy anything unsold by {} at net asset value (NAV).",
                 number_to_string(deeds), plural(deeds), number_to_string(T::FUND_EXTENSION_M), month_label(life_end + T::FUND_EXTENSION_M))
-        } else { "LPs expect distributions.".into() };
-        news(s, NewsItemKind::Warn, format!("Your fund has reached the end of its life. Remaining vehicle cash is {}; {tail}", money(cash)));
+        } else { "Its investors expect to be paid out.".into() };
+        news(s, NewsItemKind::Warn, format!("Your fund has reached the end of its life. It holds {} in cash. {tail}", money(cash)));
     }
     if month >= life_end {
         if deeds == 0.0 { settle_fund(s); }
@@ -508,7 +508,7 @@ pub fn tick_trust_note(s: &mut GameState) {
     log_books(s, "sold", pay);
     if done {
         s.trustNote = Some(Nullable::Null);
-        news(s, NewsItemKind::Info, "The fund's liquidating trust has paid off your note — its last building is sold.".into());
+        news(s, NewsItemKind::Info, "The trust that wound up your old fund has paid back all it owed you.".into());
     }
 }
 
@@ -609,7 +609,7 @@ mod fund_accounts {
             assert_eq!(s.books.last().unwrap().lpDistributed.unwrap().0, 9_991_000.0);
             assert_eq!(s.books.last().unwrap().lpCalled.unwrap().0, 9_991_000.0);
             assert_eq!(ff_available(&s), 10_000_000.0);
-            assert!(s.news[0].text.contains(&format!("LPs received {} on {} called", money(9_991_000.0), money(9_991_000.0))));
+            assert!(s.news[0].text.contains(&format!("investors received {} for the {} they put in", money(9_991_000.0), money(9_991_000.0))));
         }
     }
 

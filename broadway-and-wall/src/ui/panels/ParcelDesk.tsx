@@ -445,7 +445,7 @@ function ParcelPanelInner({
             if (sfLet > 0) return ts.reduce((a, t) => a + t.rentPsf * t.sf, 0) / sfLet;
             return null;
           };
-          const rows = legs.map((u) => ({ u, ip: inPlace(u), mkt: legs.length <= 1 ? marketRentPsfYr(rec, game.econ, cond) : useRentPsfYr(rec, game.econ, cond, u) }));
+          const rows = legs.map((u) => ({ u, ip: inPlace(u), mkt: legs.length <= 1 ? marketRentPsfYr(rec, game.econ, cond, holding?.condIdx) : useRentPsfYr(rec, game.econ, cond, u, holding?.condIdx) }));
           if (!rows.some((r) => r.ip !== null)) return <Row k="Rent paid" v="no tenants" />;
           return (
             <>
@@ -465,8 +465,8 @@ function ParcelPanelInner({
         {isBuilt && (() => {
           const legs = usesOf(rec);
           if (legs.length <= 1) {
-            return <Row k="Market rent" v={"$" + marketRentPsfYr(rec, game.econ, cond).toFixed(0) + "/sf a year"}
-              why={<WhyButton id={rentWhy(game, dominantUse(rec))} lead={rentLead(game, dominantUse(rec), marketRentPsfYr(rec, game.econ, cond))} />} />;
+            return <Row k="Market rent" v={"$" + marketRentPsfYr(rec, game.econ, cond, holding?.condIdx).toFixed(0) + "/sf a year"}
+              why={<WhyButton id={rentWhy(game, dominantUse(rec))} lead={rentLead(game, dominantUse(rec), marketRentPsfYr(rec, game.econ, cond, holding?.condIdx))} />} />;
           }
           return (
             <>
@@ -474,11 +474,11 @@ function ParcelPanelInner({
                 <Row
                   key={u}
                   k={`Market rent · ${CLASS_LABEL[u] ?? u}`}
-                  v={"$" + useRentPsfYr(rec, game.econ, cond, u).toFixed(0) + "/sf a year"}
-                  why={<WhyButton id={rentWhy(game, u)} lead={rentLead(game, u, useRentPsfYr(rec, game.econ, cond, u))} />}
+                  v={"$" + useRentPsfYr(rec, game.econ, cond, u, holding?.condIdx).toFixed(0) + "/sf a year"}
+                  why={<WhyButton id={rentWhy(game, u)} lead={rentLead(game, u, useRentPsfYr(rec, game.econ, cond, u, holding?.condIdx))} />}
                 />
               ))}
-              <Row k="Market rent, averaged" v={"$" + marketRentPsfYr(rec, game.econ, cond).toFixed(0) + "/sf a year"} />
+              <Row k="Market rent, averaged" v={"$" + marketRentPsfYr(rec, game.econ, cond, holding?.condIdx).toFixed(0) + "/sf a year"} />
             </>
           );
         })()}
@@ -750,7 +750,7 @@ function ParcelPanelInner({
                       {yrsIn >= 5 && <span className="dim"> · since {START_YEAR + Math.floor(t.startM / 12)}</span>}
                     </span>
                     <span className="roll-meta mono">
-                      {(({ floorLo: lo, floorHi: hi }) => lo != null && hi != null && <>{lo === hi ? `Fl ${lo}` : `Fl ${lo}–${hi}`} · </>)(rollFloors[i] ?? t)}
+                      {(({ floorLo: lo, floorHi: hi }) => lo != null && hi != null && <>{lo === hi ? `Floor ${lo}` : `Floors ${lo} to ${hi}`} · </>)(rollFloors[i] ?? t)}
                       {sf(t.sf)} · ${t.rentPsf.toFixed(0)}/sf{recoveryOf(t) === "nnn" ? ", pays running costs too" : ""} · ends {monthLabel(t.endM)}
                       {" "}· {termLeft(t.endM, game.month)}
                       {outgrown && (noRoom

@@ -42,7 +42,7 @@ export function StackingList({
     if (floorLo == null || floorHi == null) continue;
     rows.push({
       key: `t:${t.name}:${t.startM}`,
-      floors: floorLo === floorHi ? `Floor ${floorLo}` : `Floors ${floorLo}–${floorHi}`,
+      floors: floorLo === floorHi ? `Floor ${floorLo}` : `Floors ${floorLo} to ${floorHi}`,
       who: t.name,
       t,
       meta: `${sf(t.sf)} · $${t.rentPsf.toFixed(0)}/sf · ends ${monthLabel(t.endM)}`,
@@ -54,7 +54,7 @@ export function StackingList({
     const empty = Math.round(marketedAgeM(holding, b.use, game.month));
     rows.push({
       key: `v:${b.id}`,
-      floors: b.floorLo === b.floorHi ? `Floor ${b.floorLo}` : `Floors ${b.floorLo}–${b.floorHi}`,
+      floors: b.floorLo === b.floorHi ? `Floor ${b.floorLo}` : `Floors ${b.floorLo} to ${b.floorHi}`,
       who: `Empty, ${b.kind === "floors" ? "whole floors" : b.kind === "remnant" ? "a leftover" : "part of a floor"}`,
       meta: `${sf(b.sf)}${empty > 0 ? ` · empty ${longFor(empty)}` : ""}`,
       vacant: true,

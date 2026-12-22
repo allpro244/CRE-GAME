@@ -2,6 +2,7 @@ import { FirmLink } from "@/ui/FirmLink";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { derive } from "@/ui/derive";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
@@ -28,6 +29,7 @@ import { siteDeeds } from "@/iface/gen/actions";
 import { useLabel, devUseLabel, occRead, occLabel, occTitle, Big, Row } from "@/ui/panels/shared";
 import { Concentration } from "@/ui/rollups/Concentration";
 import { ExitsRecord } from "@/ui/rollups/ExitsRecord";
+import { whyNoSale } from "@/ui/panels/file/read";
 import "@/ui/cleanup-portfolio.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -601,11 +603,12 @@ export function PortfolioPage() {
             // THE ROW'S VERBS, ONE MENU. Every action the row offered is
             // still here; each opens the same desk under the row it did.
             const menu: RowMenuItem[] = [];
+            const noSale = whyNoSale(game, h.bbl, h);
             if (h.sale) {
               menu.push({ label: "Take off the market", title: `For sale at ${usd(h.sale.ask)}`, act: () => delistSale(h.bbl) });
             } else {
-              menu.push({ label: "Put up for sale…", on: listRow === h.bbl, disabled: !!dv,
-                title: dv ? `Cannot be sold while being built. Ready ${monthLabel(dv.deliverM)}.` : "Set an asking price and put it up for sale", act: () => setListRow(listRow === h.bbl ? null : h.bbl) });
+              menu.push({ label: "Put up for sale…", on: listRow === h.bbl, disabled: !!noSale,
+                title: noSale ?? "Set an asking price and put it up for sale", act: () => setListRow(listRow === h.bbl ? null : h.bbl) });
             }
             menu.push({
               label: h.loan ? "Refinance…" : "Borrow on it…", disabled: !!dv || !!h.groundLeased,
@@ -673,7 +676,7 @@ export function PortfolioPage() {
                             ? "The fund's building cannot go in a package with yours"
                             : "Your building cannot go in a package with the fund's")
                           : h.sale
-                            ? "For sale on its own. Ticking it takes it off the market"
+                            ? "For sale on its own. Putting the package up for sale ends that"
                             : fundDeed ? "Add to the package. The money goes to the fund" : "Add to the package"}>
                       {dv || otherBook ? "·" : bundle.includes(h.bbl) ? "☑" : "☐"}{fundDeed ? " F" : ""}
                     </td>
@@ -701,7 +704,7 @@ export function PortfolioPage() {
               <td className="num" title={h.groundLeased
                 ? "The building on it is not yours"
                 : rec && rec.bldgArea
-                  ? `Worth $${Math.round(v / rec.bldgArea).toLocaleString()}/sf, NOI $${(noi / rec.bldgArea).toFixed(2)}/sf a year${avgUnitSf(rec) > 0 ? `, flats of ${sf(avgUnitSf(rec))} on average` : ""}`
+                  ? `Worth $${Math.round(v / rec.bldgArea).toLocaleString()}/sf, NOI ${noi < 0 ? "−" : ""}$${Math.abs(noi / rec.bldgArea).toFixed(2)}/sf a year${avgUnitSf(rec) > 0 ? `, flats of ${sf(avgUnitSf(rec))} on average` : ""}`
                   : "Vacant land"}>
                 {h.groundLeased || !rec || !rec.bldgArea ? "—" : Math.round(rec.bldgArea).toLocaleString()}
               </td>
@@ -882,33 +885,43 @@ interface RowMenuItem { label: string; act: () => void; title?: string; on?: boo
 
 /** The row's verbs behind one "⋯": opens on click, closes on a pick or a click elsewhere. */
 function RowMenu({ items }: { items: RowMenuItem[] }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  // where the list hangs, on the window: inside the table its frame cut the list off under the last rows
+  const [at, setAt] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const open = at !== null;
   useEffect(() => {
     if (!open) return;
-    const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const off = (e: Event) => { if (!btn.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node)) setAt(null); };
     document.addEventListener("mousedown", off);
-    return () => document.removeEventListener("mousedown", off);
+    document.addEventListener("scroll", off, true);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("scroll", off, true); };
   }, [open]);
   if (!items.length) return null;
+  const toggle = () => {
+    const r = btn.current?.getBoundingClientRect();
+    if (open || !r) { setAt(null); return; }
+    const right = window.innerWidth - r.right;
+    setAt(r.bottom + 48 * items.length > window.innerHeight ? { right, bottom: window.innerHeight - r.top + 3 } : { right, top: r.bottom + 3 });
+  };
   return (
-    <div className="row-menu" ref={ref} onClick={(e) => e.stopPropagation()}>
-      <button type="button" className={"btn btn-sm row-menu-btn" + (open || items.some((i) => i.on) ? " btn-on" : "")}
+    <div className="row-menu" onClick={(e) => e.stopPropagation()}>
+      <button ref={btn} type="button" className={"btn btn-sm row-menu-btn" + (open || items.some((i) => i.on) ? " btn-on" : "")}
         aria-haspopup="menu" aria-expanded={open} title={items.map((i) => i.label.replace("…", "")).join(" · ")}
-        onClick={() => setOpen(!open)}>
+        onClick={toggle}>
         ⋯
       </button>
-      {open && (
-        <div className="row-menu-list" role="menu">
+      {at && createPortal(
+        <div className="row-menu-list" role="menu" ref={list} style={at}>
           {items.map((i) => (
             <button key={i.label} type="button" role="menuitem" disabled={i.disabled} title={i.title}
               className={"row-menu-item" + (i.on ? " row-menu-on" : "")}
-              onClick={() => { setOpen(false); i.act(); }}>
+              onClick={() => { setAt(null); i.act(); }}>
               {i.label}
+              {i.disabled && i.title && <span className="row-menu-why">{i.title}</span>}
             </button>
           ))}
-        </div>
-      )}
+        </div>, document.body)}
     </div>
   );
 }
@@ -1099,6 +1112,8 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
   const { sellPortfolio, repricePortfolioSale, pullPortfolio } = useStore.getState();
   const live = game.portfolioSale;
   const [askPct, setAskPct] = useState(100);
+  // the asking price being chosen on a running sale: nothing changes until the button says so
+  const [newAsk, setNewAsk] = useState<number | null>(null);
 
   // ---- a process already running -------------------------------------------
   if (live) {
@@ -1136,7 +1151,7 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
             : <Row k="On the market" v={`${age} month${age === 1 ? "" : "s"}, buyers lose interest at 9`} bad={age > 6} />}
           <Row k="Buyers who could pay" v={String(q.depth)} bad={q.depth <= 1} />
           {!inbound && (
-            <Row k="Your price against that"
+            <Row k="Your price against the likely one"
               v={live.ask > q.indicative
                 ? `${((live.ask / Math.max(1, q.indicative) - 1) * 100).toFixed(0)}% above`
                 : live.ask < q.indicative * 0.98
@@ -1186,7 +1201,10 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
             <div className="btn-row">
               {!inbound && (
                 <Slider min={Math.round(q.indicative * 0.8)} max={Math.round(Math.max(q.sumOfParts * 1.05, q.indicative * 2))} step={250_000}
-                  value={live.ask} onChange={(v: number) => repricePortfolioSale(v)} label="Asking price" format={(v: number) => usd(v)} />
+                  value={newAsk ?? live.ask} onChange={setNewAsk} label="Asking price" format={(v: number) => usd(v)} />
+              )}
+              {!inbound && newAsk !== null && usd(newAsk) !== usd(live.ask) && (
+                <button className="btn btn-buy" onClick={() => { repricePortfolioSale(newAsk); setNewAsk(null); }}>Change the price to {usd(newAsk)}</button>
               )}
               <button className="btn" onClick={() => { pullPortfolio(); clear(); }}>
                 {inbound ? "Close" : "Take it off the market"}
@@ -1251,8 +1269,9 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
               className="btn btn-buy"
               disabled={q.depth <= 0}
               title={q.depth <= 0 ? "Nobody in town could pay for it" : undefined}
-              onClick={() => {
-                sellPortfolio(bundle, ask);
+              onClick={async () => {
+                setNewAsk(null);
+                await sellPortfolio(bundle, ask);
                 // The picks survive a refusal. The engine can still say no — a
                 // crane on a site, a deed in a workout — and wiping twenty
                 // ticks on the way to a red toast means re-ticking nineteen

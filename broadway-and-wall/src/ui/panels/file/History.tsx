@@ -148,7 +148,7 @@ export function HistoryBench({ f, game, parcels }: { f: FileRead; game: GameStat
         <div className="pf-ret">
           <div className="pf-ret-top">
             <div title="Money back, plus what your share is worth today, for each dollar put in."><span>Multiple</span><b className={ret.multiple < 1 ? "pf-bad" : ""}>{ret.multiple.toFixed(2)}×</b></div>
-            <div title="The return a year (IRR), counting when each dollar went in and came out."><span>A year</span><b className={(ret.irr ?? 0) < 0 ? "pf-bad" : ""}>{ret.irr !== null ? `${(ret.irr * 100).toFixed(1)}%` : "after a year"}</b></div>
+            <div title="The return a year (IRR), counting when each dollar went in and came out."><span>A year</span><b className={(ret.irr ?? 0) < 0 ? "pf-bad" : ""}>{ret.irr !== null ? `${ret.irr <= -0.0005 ? "−" : ""}${Math.abs(ret.irr * 100).toFixed(1)}%` : "after a year"}</b></div>
             <div><span>Owned</span><b>{ret.years.toFixed(1)} yrs</b></div>
           </div>
           {/* what went in against what has come back and what is still in it */}

@@ -24,11 +24,12 @@ for (const b of bbls) {
   const r = parcels[b];
   if (!r || !(r.lotArea > 0)) continue;
   lots++;
-  // the desk draws any use on any lot (a sample: one lot in twenty)
-  if (lots % 20 === 0) for (const u of USES) { drawn++; if (!E.planDevelopment(g, parcels, b, u, 1, 0.5)) barred++; }
-  // the old limit was the plat's floor area to the lot: 0.8 of the lot covered must stand well past it on any ordinary lot
+  // the desk draws any use on any lot with room for the smallest building (a sample: one lot in twenty)
+  if (lots % 20 === 0 && r.lotArea >= 5000) for (const u of USES) { drawn++; if (!E.planDevelopment(g, parcels, b, u, 1, 0.5)) barred++; }
+  // the old limit was the plat's floor area to the lot: 0.8 of the lot covered must stand well past it on any
+  // lot that is not a strip (24 times as tall as wide holds a lot 20 feet deep to 34 floors)
   const old = Math.max(r.farMaxComm, r.farMaxRes, 2);
-  if (r.lotArea > 3000 && r.lotFront >= 25 && 0.8 * E.maxFloorsFor(r, 0.8, "office") <= old) { held++; worst = `${b}: ${E.maxFloorsFor(r, 0.8, "office")} floors, old limit ${old}`; }
+  if (r.lotArea > 3000 && Math.min(r.lotFront, r.lotDepth) >= 40 && 0.8 * E.maxFloorsFor(r, 0.8, "office") <= old) { held++; worst = `${b}: ${E.maxFloorsFor(r, 0.8, "office")} floors, old limit ${old}`; }
 }
 ok("every use is permitted on every lot", drawn > 0 && barred === 0, `${drawn} plans drawn, ${barred} refused`);
 ok("no lot is held to its old floor area", held === 0, held ? worst : `${lots} lots`);

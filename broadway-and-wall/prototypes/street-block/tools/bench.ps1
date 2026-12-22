@@ -5,6 +5,7 @@
 # Always Great City / Metropolis, map seed 20261216, economy seed 777: other settings do not compare.
 param(
   [string]$Exe = "",
+  [string]$Town = "somewhere",                # the map: "somewhere" is the island every new game is cut from
   [string]$Parts = "graphics,months,clicks"   # developers: only some of them
 )
 $ErrorActionPreference = "Stop"
@@ -145,14 +146,14 @@ function Run-Game([string]$name, [string[]]$parts) {
   "unix_ms,game_ws_mb,game_private_mb,game_cpu_pct,webview_ws_mb,webview_private_mb,webview_cpu_pct,webview_procs,gpu_util_pct,gpu_mem_mb,gpu_clock_mhz,gpu_power_w,sys_cpu_pct,part" | Set-Content -LiteralPath $samples
   "id,down_ms,up_ms,status" | Set-Content -LiteralPath $csv
   $launched = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $gameArgs = @("--gpu-profile", "--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-size=giant", "--pcbench-dev=metropolis",
+  $gameArgs = @("--gpu-profile", "--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-town=$Town", "--pcbench-size=giant", "--pcbench-dev=metropolis",
     "--pcbench-seed=20261216", "--pcbench-runseed=777", "--pcbench-years=0", "--pcbench-launched=$launched", "--pcbench-out=`"$json`"")
   $p = Start-Process -FilePath $Exe -WorkingDirectory $home0 -ArgumentList $gameArgs -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
   $null = $p.Handle   # (kept, so its exit code can be read)
   if ($pc) { [BwPc]::Closed = $false }
   $at = "launch"; $since = Get-Date; $why = ""; $win = [IntPtr]::Zero
   $now = Get-Date; $second = Get-Date; $sampleAt = Get-Date; $findAt = Get-Date; $lostAt = $null
-  $wvIds = @(); $pageIds = @(); $pageMb = 0; $gone = 0; $last = @{}; $lastT = [DateTime]::UtcNow; $ncpu = [Environment]::ProcessorCount
+  $wvIds = @(); $pageIds = @(); $pageMb = 0; $gone = 0; $setting = "unknown"; $last = @{}; $lastT = [DateTime]::UtcNow; $ncpu = [Environment]::ProcessorCount
   try {
     while (-not $p.HasExited) {
       Start-Sleep -Milliseconds 15
@@ -207,7 +208,14 @@ function Run-Game([string]$name, [string[]]$parts) {
           foreach ($deep in 1..3) { $found += @($all | Where-Object { $found -contains $_.ParentProcessId -and $found -notcontains $_.ProcessId } | ForEach-Object { $_.ProcessId }) }
           $wvIds = @($found | Select-Object -Skip 1)
           $drawn = @($all | Where-Object { $wvIds -contains $_.ProcessId -and $_.CommandLine -match "--type=renderer" } | ForEach-Object { $_.ProcessId })
-          if ($drawn.Count) { $pageIds = $drawn }
+          if ($drawn.Count) {
+            $pageIds = $drawn
+            # whether the setting that keeps the page's memory down reached it (shell.gd sets it, WebView2 may drop it)
+            if ($setting -eq "unknown") {
+              $setting = if (@($all | Where-Object { $drawn -contains $_.ProcessId -and $_.CommandLine -match "no-compilation-cache" }).Count) { "on" } else { "off" }
+              if ($setting -eq "off") { Say "  The game's panels run without their memory setting: they may run out of memory in the click part." "Yellow" }
+            }
+          }
         }
         $t = [DateTime]::UtcNow; $dt = ($t - $lastT).TotalSeconds; $lastT = $t
         $sum = @(0, 0, 0, 0, 0, 0); $wn = 0
@@ -251,7 +259,7 @@ function Run-Game([string]$name, [string[]]$parts) {
   foreach ($x in "part", "part.tmp", "click", "click.tmp", "tmp") { Remove-Item -LiteralPath "$json.$x" -Force -ErrorAction SilentlyContinue }
   $code = $null; try { $code = $p.ExitCode } catch { }
   if (-not $why -and $at -ne "done") { $why = "the game closed or crashed (exit code $code)" }
-  $null = $runs.Add([ordered]@{ name = $name; parts = $parts; launched_unix_ms = $launched; ended_in = $at; exit_code = $code; why = $why })
+  $null = $runs.Add([ordered]@{ name = $name; parts = $parts; launched_unix_ms = $launched; ended_in = $at; exit_code = $code; page_memory_setting = $setting; why = $why })
   return @{ at = $at; why = $why; json = $json }
 }
 
@@ -282,9 +290,12 @@ try {
       $script:smi = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
       if (-not $script:smi) { "none" } else { (& $script:smi --query-gpu=name,driver_version,memory.total,pcie.link.gen.current,pcie.link.width.current,power.limit --format=csv,noheader) -join " " }
     }
+    # (WebView2 ignores the game's own browser settings then, the one that keeps its memory down among them)
+    run_as_administrator = { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
     game_already_open = { @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue).Count }
   }
   foreach ($k in $look.Keys) { try { $sys[$k] = & $look[$k] } catch { Note "$k not read: $_" } }
+  if ($sys.run_as_administrator) { Say "  Running as administrator: the game's panels then take far more memory, and the click part may be lost. A plain double-click on Benchmark.cmd avoids it." "Yellow" }
   $sys | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $dir "pc.json") -Encoding UTF8
 
   # ---------------------------------------------------------------- the parts

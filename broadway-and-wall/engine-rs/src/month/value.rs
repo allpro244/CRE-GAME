@@ -76,16 +76,13 @@ impl<'a> LandPx<'a> {
 /// blendBy (mix.ts): a per-use number weighted by the building's mix.
 pub fn blend_by(rec: &ParcelRecord, mut f: impl FnMut(&str) -> f64) -> f64 {
     let (mut sum, mut w) = (0.0, 0.0);
-    for (k, share) in lots::mix_of(rec) { sum += f(&k) * share; w += share; }
+    lots::each_use(rec, |k, share| { sum += f(k) * share; w += share; });
     if w > 0.0 { sum / w } else { 0.0 }
 }
 /// blend (mix.ts): a table weighted by the mix, uses the table lacks left out.
 pub fn blend(rec: &ParcelRecord, table: &crate::state::JsMap<crate::state::JsNum>) -> f64 {
     let (mut sum, mut w) = (0.0, 0.0);
-    for (k, share) in lots::mix_of(rec) {
-        let Some(v) = table.get(&k) else { continue };
-        sum += v.0 * share; w += share;
-    }
+    lots::each_use(rec, |k, share| if let Some(v) = table.get(k) { sum += v.0 * share; w += share; });
     if w > 0.0 { sum / w } else { 0.0 }
 }
 
@@ -121,14 +118,14 @@ pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, c
     // a lot (land, or no building): what it earns as a car park less its carry (value.ts noiYr -> lotStatementYr)
     if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return lot_statement_noi(rec, e); }
     let (mut rent_, mut recovered, mut opex) = (0.0, 0.0, 0.0);
-    for u in lots::uses(rec) {
-        let sf = lots::use_rentable_sf(rec, &u);
+    for u in lots::uses_ref(rec) {
+        let sf = lots::use_rentable_sf(rec, u);
         if sf <= 0.0 { continue; }
-        let occ = rent::use_occupancy(rec, e, &u, stabilised);
-        let op = sf * opex_psf(&u, e) * loc_opex_mult(rec, e, &u);
-        rent_ += sf * rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx) * occ;
+        let occ = rent::use_occupancy(rec, e, u, stabilised);
+        let op = sf * opex_psf(u, e) * loc_opex_mult(rec, e, u);
+        rent_ += sf * rent::appr_rent_psf_yr(rec, e, condition, u, cond_idx) * occ;
         opex += op;
-        recovered += op * occ * tab(T::RECOVERY_RATE, &u);
+        recovered += op * occ * tab(T::RECOVERY_RATE, u);
     }
     let egi = rent_ + recovered;
     egi - opex - egi * T::MGMT_FEE
@@ -140,17 +137,17 @@ pub struct NoiLines { pub rentable: f64, pub gpr: f64, pub vacancy: f64, pub rec
 /// value.ts noiLines(rec, econ, condition, stabilised, condIdx)
 pub fn noi_lines(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> NoiLines {
     let (mut rent_, mut recovered, mut opex, mut gpr, mut rentable) = (0.0, 0.0, 0.0, 0.0, 0.0);
-    for u in lots::uses(rec) {
-        let sf = lots::use_rentable_sf(rec, &u);
+    for u in lots::uses_ref(rec) {
+        let sf = lots::use_rentable_sf(rec, u);
         if sf <= 0.0 { continue; }
-        let occ = rent::use_occupancy(rec, e, &u, stabilised);
-        let op = sf * opex_psf(&u, e) * loc_opex_mult(rec, e, &u);
-        let full = sf * rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx);
+        let occ = rent::use_occupancy(rec, e, u, stabilised);
+        let op = sf * opex_psf(u, e) * loc_opex_mult(rec, e, u);
+        let full = sf * rent::appr_rent_psf_yr(rec, e, condition, u, cond_idx);
         rent_ += full * occ;
         gpr += full;
         rentable += sf;
         opex += op;
-        recovered += op * occ * tab(T::RECOVERY_RATE, &u);
+        recovered += op * occ * tab(T::RECOVERY_RATE, u);
     }
     let egi = rent_ + recovered;
     let mgmt = egi * T::MGMT_FEE;
@@ -263,15 +260,15 @@ pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, conditio
 /// noi_yr as the building stands and stabilised, for a building, in one pass over its `uses`: a use's rent and its
 /// running cost are the same in both, only its occupancy differs. `rents`: the market rents (appr_rent_psf_yr) already
 /// read on this record, by use.
-fn noi_now_and_stabilised(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>, uses: &[String], rents: &[(&str, f64)]) -> (f64, f64) {
+fn noi_now_and_stabilised(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>, uses: &[&str], rents: &[(&str, f64)]) -> (f64, f64) {
     let (mut now, mut nat, mut opex) = ((0.0, 0.0), (0.0, 0.0), 0.0);
-    for u in uses {
+    for &u in uses {
         let sf = lots::use_rentable_sf(rec, u);
         if sf <= 0.0 { continue; }
         let occ_nat = rent::use_occupancy(rec, e, u, true);
         let occ_now = rent::street_let_share(rec, e, u).unwrap_or_else(|| rent::use_occupancy(rec, e, u, false));
         let op = sf * opex_psf(u, e) * loc_opex_mult(rec, e, u);
-        let full = sf * rents.iter().find(|(k, _)| k == u).map_or_else(|| rent::appr_rent_psf_yr(rec, e, condition, u, cond_idx), |x| x.1);
+        let full = sf * rents.iter().find(|(k, _)| *k == u).map_or_else(|| rent::appr_rent_psf_yr(rec, e, condition, u, cond_idx), |x| x.1);
         opex += op;
         let rate = tab(T::RECOVERY_RATE, u);
         for (sum, occ) in [(&mut now, occ_now), (&mut nat, occ_nat)] { sum.0 += full * occ; sum.1 += op * occ * rate; }
@@ -308,7 +305,7 @@ pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: 
     let cap_y = cap + tax_rate(e) * tax_borne_share(rec);
     let mut lease_adj = 0.0;
     let street = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl));
-    let uses = lots::uses(rec);
+    let uses = lots::uses_ref(rec);
     let mut mkt_rent: Vec<(&str, f64)> = Vec::new();
     match (street, e.m) {
         (Some(street), Some(em)) => {
@@ -328,7 +325,7 @@ pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: 
         }
         _ => if let Some(ipr) = &e.inPlaceReal {
             let cpi_now = max(0.35, e.cpi.map_or(1.0, |x| x.0));
-            for u in &uses {
+            for &u in &uses {
                 let sf = lots::use_rentable_sf(rec, u);
                 let spot = match e.effRentIdx.as_ref().and_then(|m| m.get(u)) { Some(v) => v.0, None => e.rentIdx.get(u).map_or(f64::NAN, |v| v.0) };
                 let roll = ipr.get(u).map_or(0.0, |v| v.0) * cpi_now;
@@ -370,11 +367,11 @@ pub fn contract_risk_price(e: &Econ, k: &str) -> f64 {
 /// value.ts ordinaryRollRent: the building's rent roll if it were ordinary, $/yr of face rent (flats none).
 pub fn ordinary_roll_rent(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
     let mut r_ = 0.0;
-    for u in lots::uses(rec) {
+    for u in lots::uses_ref(rec) {
         if u == "multifamily" { continue; }
-        let sf = lots::use_rentable_sf(rec, &u);
+        let sf = lots::use_rentable_sf(rec, u);
         if !(sf > 0.0) { continue; }
-        r_ += sf * rent::use_occupancy(rec, e, &u, true) * rent::appr_rent_psf_yr(rec, e, condition, &u, cond_idx) / max(0.05, 1.0 - mkt::package_of(e, &u));
+        r_ += sf * rent::use_occupancy(rec, e, u, true) * rent::appr_rent_psf_yr(rec, e, condition, u, cond_idx) / max(0.05, 1.0 - mkt::package_of(e, u));
     }
     r_
 }
@@ -408,11 +405,10 @@ fn construction_type_mult(u: &str, floors: f64) -> f64 {
 }
 /// dev.ts replacementCostPsf: hard cost by use on the cost index and the height ladder, with soft cost and contingency.
 pub fn replacement_cost_psf(rec: &ParcelRecord, e: &Econ) -> f64 {
-    let m = lots::mix_of(rec);
-    let mix: Vec<(String, f64)> = if rec.mix.as_ref().is_some_and(|x| !x.0.is_empty()) { m } else { vec![(class_str(rec).to_string(), 1.0)] };
     let fl = max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 });
     let (mut sum, mut w) = (0.0, 0.0);
-    for (u, s) in &mix { sum += tab(T::HARD_COST_PSF, u) * construction_type_mult(u, fl) * s; w += s; }
+    let mut add = |u: &str, s: f64| { sum += tab(T::HARD_COST_PSF, u) * construction_type_mult(u, fl) * s; w += s; };
+    if rec.mix.as_ref().is_some_and(|x| !x.0.is_empty()) { lots::each_use(rec, add); } else { add(class_str(rec), 1.0); }
     let base = if w > 0.0 { sum / w } else { 0.0 };
     let hard = base * e.costIdx.0 * crate::land::value::height_premium(fl);
     round(hard * (1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY))
@@ -452,7 +448,7 @@ pub fn lot_statement_at(e: &Econ, lp: &LandPx, rec: &ParcelRecord, site: bool) -
 pub fn lot_statement_noi_at(e: &Econ, lp: &LandPx, rec: &ParcelRecord, site: bool) -> f64 { lot_statement_at(e, lp, rec, site).2 }
 /// value.ts lotStatementYr(rec, econ).noi, on this month's market.
 pub fn lot_statement_noi(rec: &ParcelRecord, e: &Econ) -> f64 {
-    let m = land::market_of(e);
-    let lp = LandPx::new(e, m.as_ref());
+    let m = land::market_kept(e);
+    let lp = LandPx::new(e, m.as_deref());
     lot_statement_noi_at(e, &lp, rec, false)
 }

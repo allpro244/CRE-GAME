@@ -4,11 +4,10 @@
 use crate::fmath;
 use crate::fmt::number_to_string;
 use crate::jsnum::{max, min, round};
-use crate::state::types::{AgentBelief, ClassBelief, EconHistoryPoint, GameState, GameStateCredK, GameStateCredKCEntry, ParcelRecord};
+use crate::state::types::{AgentBelief, AssetClass, ClassBelief, EconHistoryPoint, GameState, GameStateCredK, GameStateCredKCEntry, ParcelRecord};
 use crate::state::{JsMap, JsNum, Nullable};
 use super::appr::BUILT_CLASSES;
-use super::lots;
-use super::rent;
+use super::{lanes, lots, rent};
 use super::tables as T;
 
 fn or(x: Option<&JsNum>, d: f64) -> f64 { match x { Some(v) if !v.0.is_nan() => v.0, _ => d } }
@@ -23,6 +22,8 @@ thread_local! {
     /// brokerIdFor is a pure function of (seed, parcel), read millions of times a month: each parcel's answer is
     /// kept here. The seed is part of the key, so a different game never reads another's (CPU_USE_REPORT.md).
     static BROKER_OF: std::cell::RefCell<(u64, crate::fxhash::FxMap<String, u8>)> = Default::default();
+    /// shopOf's number, a pure function of (seed, firm), kept the same way: asked for at every firm's cap read.
+    static SHOP_OF: std::cell::RefCell<(u64, crate::fxhash::FxMap<String, u8>)> = Default::default();
 }
 /// brokerIdFor's number: the house broker a parcel lists with is "b" and this (0, 1 or 2).
 pub fn broker_ix(s: &GameState, bbl: &str) -> u8 {
@@ -39,7 +40,18 @@ pub fn broker_ix(s: &GameState, bbl: &str) -> u8 {
 /// brokerIdFor(s, bbl) === shop, without building the string.
 pub fn broker_is(s: &GameState, bbl: &str, shop: &str) -> bool { let b = shop.as_bytes(); b.len() == 2 && b[0] == b'b' && b[1] == b'0' + broker_ix(s, bbl) }
 /// shopOf: the house broker a firm hears through.
-pub fn shop_of(s: &GameState, id: &str) -> String { format!("b{}", number_to_string((hash01(&format!("bkcl:{}:{id}", js_str(s.seed.0))) * 3.0).floor())) }
+pub fn shop_of(s: &GameState, id: &str) -> String {
+    let i = SHOP_OF.with(|c| {
+        let mut c = c.borrow_mut();
+        let seed = s.seed.0.to_bits();
+        if c.0 != seed { c.1.clear(); c.0 = seed; }
+        if let Some(&i) = c.1.get(id) { return i; }
+        let i = (hash01(&format!("bkcl:{}:{id}", js_str(s.seed.0))) * 3.0).floor() as u8;
+        c.1.insert(id.to_string(), i);
+        i
+    });
+    ["b0", "b1", "b2"][i as usize].to_string()
+}
 
 // ── credibility.ts ──────────────────────────────────────────────────────
 
@@ -130,24 +142,26 @@ pub fn from_survey(s: &GameState, k: &str) -> ClassBelief {
     }
 }
 
-/// A firm's own book of a class: its let share and feet, off the street's rolls.
-fn own_lots(s: &GameState, parcels: &JsMap<ParcelRecord>, bbls: &[String], k: &str) -> (Vec<f64>, Vec<f64>) {
-    let (mut x, mut w) = (Vec::new(), Vec::new());
-    for bbl in bbls {
-        let Some(rec) = lots::resolve_rec_only(parcels, s, bbl) else { continue };
-        if rec.class.as_str() != k { continue; }
+/// A firm's own buildings off the street's rolls: each one's class, let share and feet, in its book's order.
+type Book = Vec<(AssetClass, f64, f64)>;
+fn own_book(s: &GameState, parcels: &JsMap<ParcelRecord>, bbls: &[String]) -> Book {
+    bbls.iter().filter_map(|bbl| {
+        let rec = lots::resolve_rec_only(parcels, s, bbl)?;
+        let k = rec.class.as_str();
+        if !BUILT_CLASSES.contains(&k) { return None; }
+        let sh = rent::street_let_share(&rec, &s.econ, k)?;
         let area = lots::use_rentable_sf(&rec, k);
-        let Some(sh) = rent::street_let_share(&rec, &s.econ, k) else { continue };
-        if !(area > 0.0) { continue; }
-        x.push(sh); w.push(area);
-    }
-    (x, w)
+        if area > 0.0 { Some((rec.class, sh, area)) } else { None }
+    }).collect()
 }
+/// A firm's own book of a class: its let share and feet.
+fn own_lots(book: &Book, k: &str) -> (Vec<f64>, Vec<f64>) { book.iter().filter(|b| b.0.as_str() == k).map(|b| (b.1, b.2)).unzip() }
 
 fn alive(r: &crate::state::types::Rival) -> bool { r.failedM.is_none() && r.retiredM.is_none() }
 
-/// credTable: how much a comp and a firm's own book are worth against the survey, by class.
-fn cred_table(s: &GameState, parcels: &JsMap<ParcelRecord>) -> GameStateCredK {
+/// credTable: how much a comp and a firm's own book are worth against the survey, by class (`books`: every firm's, in
+/// the roster's order).
+fn cred_table(s: &GameState, books: &[Book]) -> GameStateCredK {
     let e = &s.econ;
     let h = &e.history;
     let fin = |x: f64| if x.is_finite() { Nullable::Val(JsNum(x)) } else { Nullable::Null };
@@ -173,9 +187,9 @@ fn cred_table(s: &GameState, parcels: &JsMap<ParcelRecord>) -> GameStateCredK {
         }
         let comp = variance_ratio_k(sigma2, if n != 0.0 { ss / n } else { f64::NAN });
         let mut own: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
-        for r in &s.rivals {
+        for (r, book) in s.rivals.iter().zip(books) {
             if !alive(r) { continue; }
-            let g = own_lots(s, parcels, &r.bbls, k);
+            let g = own_lots(book, k);
             if !g.0.is_empty() { own.push(g); }
         }
         c.set(k, GameStateCredKCEntry { comp: fin(comp), own: fin(credibility_k(&own).k) });
@@ -203,14 +217,23 @@ fn shop_cap(s: &GameState, shop: &str, k: &str) -> Option<f64> {
     None
 }
 
-/// update: one agent's beliefs, a quarter on.
-fn update(s: &mut GameState, parcels: &JsMap<ParcelRecord>, id: &str, bbls: Option<&[String]>) {
-    let shop = if bbls.is_some() { shop_of(s, id) } else { String::new() };
-    let prev = s.beliefs.as_ref().and_then(|b| b.get(id)).cloned();
+/// The quarter's signed comps by class (BUILT_CLASSES' order), the same for every firm: the house shop each was heard
+/// through, its feet and its rent.
+fn fresh_comps(s: &GameState) -> [Vec<(String, f64, f64)>; 4] {
+    let seed = js_str(s.seed.0);
+    BUILT_CLASSES.map(|k| s.econ.comps.as_ref().and_then(|m| m.get(k)).map_or(&[][..], |v| &v[..]).iter()
+        .filter(|c| !(c.m.0 <= s.month.0 - 3.0 || c.r.is_some_and(|r| r.0 != 0.0 && !r.0.is_nan())))
+        .map(|c| (format!("b{}", number_to_string((hash01(&format!("lc:{seed}:{k}:{}:{}:{}:{}", js_str(c.m.0), js_str(c.sf.0), js_str(c.b.0), js_str(c.e.0))) * 3.0).floor())), c.sf.0, c.e.0)).collect())
+}
+
+/// update: one agent's beliefs, a quarter on, off its own last ones (`book`: a firm's own buildings; none for the street).
+fn update(s: &GameState, comps: &[Vec<(String, f64, f64)>; 4], id: &str, book: Option<&Book>) -> AgentBelief {
+    let shop = if book.is_some() { shop_of(s, id) } else { String::new() };
+    let prev = s.beliefs.as_ref().and_then(|b| b.get(id));
     let cpi = or(s.econ.cpi.as_ref(), 1.0);
     let mut out = JsMap::new();
-    for k in BUILT_CLASSES {
-        let old = prev.as_ref().and_then(|p| p.c.get(k)).filter(|o| !o.seen.is_empty());
+    for (ki, k) in BUILT_CLASSES.into_iter().enumerate() {
+        let old = prev.and_then(|p| p.c.get(k)).filter(|o| !o.seen.is_empty());
         let Some(old) = old else { out.set(k, from_survey(s, k)); continue };
         let h = &s.econ.history;
         let l = lag_of(k);
@@ -218,12 +241,9 @@ fn update(s: &mut GameState, parcels: &JsMap<ParcelRecord>, id: &str, bbls: Opti
         let news = real_rent(p, k);
         let (mut csf, mut cv, mut n_c) = (0.0, 0.0, 0.0);
         if !shop.is_empty() {
-            let seed = js_str(s.seed.0);
-            for c in s.econ.comps.as_ref().and_then(|m| m.get(k)).map_or(&[][..], |v| &v[..]) {
-                if c.m.0 <= s.month.0 - 3.0 || c.r.is_some_and(|r| r.0 != 0.0 && !r.0.is_nan()) { continue; }
-                let cs = format!("b{}", number_to_string((hash01(&format!("lc:{seed}:{k}:{}:{}:{}:{}", js_str(c.m.0), js_str(c.sf.0), js_str(c.b.0), js_str(c.e.0))) * 3.0).floor()));
-                if cs != shop { continue; }
-                csf += c.sf.0; cv += c.e.0 * c.sf.0; n_c += 1.0;
+            for (cs, sf, e) in &comps[ki] {
+                if *cs != shop { continue; }
+                csf += sf; cv += e * sf; n_c += 1.0;
             }
         }
         let w = cred_weight(n_c, cred_of(s, k, false));
@@ -239,9 +259,9 @@ fn update(s: &mut GameState, parcels: &JsMap<ParcelRecord>, id: &str, bbls: Opti
         }
         let mean = seen.iter().fold(0.0, |a, b| a + b) / seen.len() as f64;
         let now = seen[seen.len() - 1];
-        let (own_sf, own_occ) = match bbls {
+        let (own_sf, own_occ) = match book {
             None => (0.0, 0.0),
-            Some(b) => { let (x, w) = own_lots(s, parcels, b, k); let mut sf = 0.0; let mut lt = 0.0; for i in 0..x.len() { sf += w[i]; lt += w[i] * x[i]; } (sf, if sf > 0.0 { lt / sf } else { 0.0 }) }
+            Some(b) => { let (x, w) = own_lots(b, k); let mut sf = 0.0; let mut lt = 0.0; for i in 0..x.len() { sf += w[i]; lt += w[i] * x[i]; } (sf, if sf > 0.0 { lt / sf } else { 0.0 }) }
         };
         let wo = cred_weight(own_sf, cred_of(s, k, true));
         let vac_s = p.and_then(|p| pick(p.vac.as_ref(), k)).unwrap_or(old.vac.0);
@@ -255,28 +275,37 @@ fn update(s: &mut GameState, parcels: &JsMap<ParcelRecord>, id: &str, bbls: Opti
             seen: seen.into_iter().map(JsNum).collect(),
         });
     }
-    let all = s.beliefs.get_or_insert_with(JsMap::new);
-    all.set(id, AgentBelief { m: s.month, shop, c: out });
+    AgentBelief { m: s.month, shop, c: out }
 }
 
 /// tickBeliefs: each quarter every live firm and the street re-read what they believe.
 pub fn tick_beliefs(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     let due = s.month.0 % 3.0 == 0.0;
-    let mut live: Vec<String> = vec!["street".into()];
-    if due || s.credK.is_none() { s.credK = Some(cred_table(s, parcels)); }
-    if due || s.beliefs.as_ref().and_then(|b| b.get("street")).is_none() {
-        if s.beliefs.is_none() { s.beliefs = Some(JsMap::new()); }
-        update(s, parcels, "street", None);
+    let stale = |s: &GameState, id: &str| due || s.beliefs.as_ref().and_then(|b| b.get(id)).is_none();
+    let (table, street) = (due || s.credK.is_none(), stale(s, "street"));
+    let firms: Vec<usize> = (0..s.rivals.len()).filter(|&i| alive(&s.rivals[i]) && stale(s, &s.rivals[i].id)).collect();
+    if !table && !street && firms.is_empty() { return; }
+    // each building read once: for the table, and for its own firm (resolve_rec_only and the rolls read the table and
+    // the state alone, nothing the month remembers)
+    let books: Vec<Book> = {
+        let s = &*s;
+        lanes::each(s.rivals.len(), 8, |i| { let r = &s.rivals[i]; if alive(r) && (table || stale(s, &r.id)) { own_book(s, parcels, &r.bbls) } else { Vec::new() } })
+    };
+    if table { s.credK = Some(cred_table(s, &books)); }
+    // an agent's beliefs come of its own last ones and the quarter's news, never of another's: all are read, then written
+    let now: Vec<(String, AgentBelief)> = {
+        let (s, comps) = (&*s, fresh_comps(s));
+        let mut now: Vec<(String, AgentBelief)> = Vec::new();
+        if street { now.push(("street".into(), update(s, &comps, "street", None))); }
+        now.extend(lanes::each(firms.len(), 4, |k| { let i = firms[k]; (s.rivals[i].id.clone(), update(s, &comps, &s.rivals[i].id, Some(&books[i]))) }));
+        now
+    };
+    let all = s.beliefs.get_or_insert_with(JsMap::new);
+    for (id, b) in now { all.set(&id, b); }
+    if due {
+        let live: std::collections::HashSet<&str> = s.rivals.iter().filter(|r| alive(r)).map(|r| r.id.as_str()).collect();
+        all.retain(|id, _| id == "street" || live.contains(id));
     }
-    let firms: Vec<(String, Vec<String>)> = s.rivals.iter().filter(|r| alive(r)).map(|r| (r.id.clone(), r.bbls.to_vec())).collect();
-    for (id, bbls) in firms {
-        live.push(id.clone());
-        if due || s.beliefs.as_ref().and_then(|b| b.get(&id)).is_none() {
-            if s.beliefs.is_none() { s.beliefs = Some(JsMap::new()); }
-            update(s, parcels, &id, Some(&bbls));
-        }
-    }
-    if due { if let Some(b) = s.beliefs.as_mut() { b.retain(|id, _| live.iter().any(|x| x == id)); } }
 }
 
 /// beliefOf: a firm's belief of a class (the street's when it has none), as (g, dev).
@@ -325,21 +354,35 @@ pub fn cap_cycle(s: &GameState, k: &str) -> Option<(f64, f64)> {
     let h = &s.econ.history;
     let l = lag_of(k);
     let n = h.len() as f64;
-    let mut xs: Vec<f64> = Vec::new();
+    let mut caps: Vec<f64> = Vec::new();
     let mut q = T::SEEN_Q - 1.0;
     while q >= 0.0 {
         if !(n - 1.0 - l - 3.0 * q < 0.0) {
             if let Some(c) = survey_at(h, l + 3.0 * q).and_then(|p| p.cap.as_ref()).and_then(|m| m.get(k)) {
-                if c.0 > 0.0 { xs.push(fmath::log(c.0)); }
+                if c.0 > 0.0 { caps.push(c.0); }
             }
         }
         q -= 1.0;
     }
-    if xs.len() < 12 { return None; }
-    let mean = xs.iter().fold(0.0, |a, b| a + b) / xs.len() as f64;
-    let (mut num, mut den) = (0.0, 0.0);
-    for i in 1..xs.len() { num += (xs[i] - mean) * (xs[i - 1] - mean); den += fmath::pow(xs[i - 1] - mean, 2.0); }
-    Some((mean, if den > 0.0 { clamp(num / den, 0.0, 1.0) } else { 1.0 }))
+    if caps.len() < 12 { return None; }
+    CYCLES.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some(x) = c.iter().find(|x| x.0 == caps) { return Some(x.1); }
+        let xs: Vec<f64> = caps.iter().map(|c| fmath::log(*c)).collect();
+        let mean = xs.iter().fold(0.0, |a, b| a + b) / xs.len() as f64;
+        let (mut num, mut den) = (0.0, 0.0);
+        for i in 1..xs.len() { num += (xs[i] - mean) * (xs[i - 1] - mean); den += fmath::pow(xs[i - 1] - mean, 2.0); }
+        let out = (mean, if den > 0.0 { clamp(num / den, 0.0, 1.0) } else { 1.0 });
+        if c.len() >= 8 { c.remove(0); }
+        c.push((caps, out));
+        Some(out)
+    })
+}
+thread_local! {
+    /// capCycle's last few answers, each under the whole record it was worked out from (every cap over nought, so equal
+    /// is the same number): every firm's exit cap asks it of the same four records.
+    #[allow(clippy::type_complexity)]
+    static CYCLES: std::cell::RefCell<Vec<(Vec<f64>, (f64, f64))>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// capReversionLn.

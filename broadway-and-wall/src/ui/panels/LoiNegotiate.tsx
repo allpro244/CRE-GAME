@@ -90,7 +90,7 @@ export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): S
   const h = game.holdings[loi.bbl];
   if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
   const need = Math.max(0, loiSigningCash(loi) - Math.max(0, h?.loan?.leaseUpRoom ?? 0));
-  const short = Math.max(0, Math.ceil((need - game.cash) / 1000) * 1000);
+  const short = Math.max(0, need - game.cash);
   const line = short > 0 ? locAvailable(game, parcels) : 0;
   const canCounter = !loi.countered && loi.stage !== "countered";
   return { short, line, ok: short <= line, belowZero: game.cash < 0,

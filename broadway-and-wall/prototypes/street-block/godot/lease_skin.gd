@@ -11,8 +11,9 @@ extends MeshInstance3D
 const WIDE := 256
 const Layers := preload("res://layers.gd")
 # Designs whose floors are not all 3.55 m: [the ground floor, each one above] (mason/src/d/KEY.rs GH, FL; tests/designs.rs
-# holds the two together).
+# holds the two together). A ground floor of 0 is what the roof leaves under the others: some brownstones stand on a stoop.
 const FLOORS := {
+	"brown": [0.0, 3.2],
 	"flats": [4.3, 3.35], "ladies": [4.0, 3.1], "lofts": [4.6, 3.55], "mainst": [4.25, 3.55], "manor": [4.2, 3.55],
 	"mansard": [4.9, 3.45], "shades": [4.4, 3.1], "steps": [4.3, 3.55],
 }
@@ -162,7 +163,7 @@ func _floors() -> void:
 	if _key != "" and rows == _count:
 		var own: Array = FLOORS.get(_key, [3.55, 3.55])
 		storey = own[1]
-		ground = own[0]
+		ground = own[0] if own[0] > 0.0 else maxf(2.8, _eaves - storey * (rows - 1))
 		if _key == "precast": ground += clampf(_high - ground - storey * (rows - 1), 0.0, 4.0)     # (a tall lobby, a floor left open)
 		top = maxf(_eaves, ground + storey * (rows - 1))
 	else:      # an older wall, or a table with another number of floors: its height shared out evenly

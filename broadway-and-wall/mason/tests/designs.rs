@@ -7,11 +7,12 @@ use mason::{building, fit, out, parts, pyrand::Rand, Lot, Spec, DESIGNS};
 mod look;
 
 /// What a design can stand on: its least side and its most, from how many floors to how many, how many times as long as wide,
-/// how many times its least side it may be tall, and for a signature tower its least floors for each metre of its middle side.
-struct Range { key: String, least: f64, most: f64, low: f64, tall: f64, long: f64, slim: f64, stout: f64 }
+/// how many times its least side it may be tall, how deep it is at least, and for a signature tower its least floors for each
+/// metre of its middle side.
+struct Range { key: String, least: f64, most: f64, low: f64, tall: f64, long: f64, slim: f64, deep: f64, stout: f64 }
 impl Range {
     fn holds(&self, w: f64, d: f64, floors: f64) -> bool {
-        w.max(d) <= w.min(d) * self.long && floors * 3.6 <= self.slim * w.min(d) && floors >= self.stout * (w * d).sqrt()
+        w.max(d) <= w.min(d) * self.long && d >= self.deep && floors * 3.6 <= self.slim * w.min(d) && floors >= self.stout * (w * d).sqrt()
     }
     fn tower(&self) -> bool { self.stout > 0.0 }
 }
@@ -24,8 +25,8 @@ fn ranges() -> Vec<Range> {
             Some((key.split('"').nth(1)?.to_string(), nums.split(',').filter_map(|n| n.trim().parse().ok()).collect()))
         }).collect()
     };
-    let mut all: Vec<Range> = rows("FITS").into_iter().map(|(key, v)| Range { key, least: v[0], most: v[1], low: v[2], tall: v[3], long: SLIM, slim: *v.get(4).unwrap_or(&99.0), stout: 0.0 }).collect();
-    all.extend(rows("TOWERS").into_iter().map(|(key, v)| Range { key, least: v[0], most: v[1], low: v[3], tall: v[4], long: v[2], slim: v[6] * 3.6, stout: v[5] }));
+    let mut all: Vec<Range> = rows("FITS").into_iter().map(|(key, v)| Range { key, least: v[0], most: v[1], low: v[2], tall: v[3], long: SLIM, slim: *v.get(4).unwrap_or(&99.0), deep: *v.get(5).unwrap_or(&0.0), stout: 0.0 }).collect();
+    all.extend(rows("TOWERS").into_iter().map(|(key, v)| Range { key, least: v[0], most: v[1], low: v[3], tall: v[4], long: v[2], slim: v[6] * 3.6, deep: 0.0, stout: v[5] }));
     all
 }
 
@@ -68,7 +69,8 @@ fn every_design_fits_every_lot_it_is_offered() {
         // (what a whole city of it costs: the most the middle and far versions have on average, and that each is the lighter one)
         // (a town has one of each signature tower)
         let most = if f.tower() { [30_000, 6_000] } else { [16_000, 3_500] };
-        if sum[1] > most[0] * n || sum[2] > most[1] * n || sum[1] * 3 > sum[0] * 2 || sum[2] * 4 > sum[0] { bad.push(format!("{}: the middle and far versions are too heavy: {sum:?} for {n}", d.key)) }
+        // (one that is light from close by has less to leave out)
+        if sum[1] > most[0] * n || sum[2] > most[1] * n || sum[1] * 3 > sum[0] * 2 || sum[2] * 4 > sum[0] && sum[2] > 2_000 * n { bad.push(format!("{}: the middle and far versions are too heavy: {sum:?} for {n}", d.key)) }
     }
     assert!(bad.is_empty(), "{} faults:\n{}", bad.len(), bad.join("\n"));
 }
@@ -88,7 +90,7 @@ fn odd_lots_are_filled() {
         for (name, ring, several) in lots {
             // (a signature tower stands upright, once, with its plaza round it)
             let s = if f.tower() { fit::tower(ring, &[], 0.15, f.most, f.long) } else { fit::seat(ring, &[], 0.15) }.unwrap();
-            if s.w.min(s.d) < f.least && f.tower() { continue }
+            if f.tower() && (s.w.min(s.d) < f.least || s.fill < 0.2) { continue } // (mason.gd PLAZA asks for more than that)
             let several = if f.tower() { 1 } else { several };
             let yards = fit::rest(ring, &s.quad, 16.0, 2.6);
             let n = if f.tower() { [1, 1] } else { parts(s.w, s.d, f.most.min(s.w.min(s.d) * SLIM)) };
@@ -156,6 +158,15 @@ fn the_lease_view_knows_the_floors() {
         let each = of("FL").unwrap_or(3.55);
         let ground = of("GH").or(of("G1")).unwrap_or(each);
         let said: Vec<f64> = table.split(&format!("\"{}\": [", d.key)).nth(1).map_or(vec![3.55, 3.55], |s| s.split(']').next().unwrap().split(',').filter_map(|n| n.trim().parse().ok()).collect());
+        if said[0] == 0.0 {
+            // (the lines between its floors, counted down from the roof, leave a ground floor of a floor's height, on a stoop at most)
+            for n in 0..54u32 {
+                let lot = Lot { w: 7.4, d: 23.4, floors: 2 + n / 9, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8 };
+                let left = building(d.key, lot, "", 2).unwrap().1.eaves - said[1] * (lot.floors - 1) as f64;
+                if !(2.9..6.6).contains(&left) { bad.push(format!("{} of {} floors, shape {} street {}: {left:.2} m is left for the ground floor", d.key, lot.floors, lot.shape, lot.ground)) }
+            }
+            continue;
+        }
         if said != [ground, each] { bad.push(format!("{}: the ground floor is {ground} m and each above it {each}, lease_skin.gd has {said:?}", d.key)) }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

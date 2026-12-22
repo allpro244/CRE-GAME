@@ -307,16 +307,6 @@ fn ev(k: &str, name: Option<String>, n: &[(&str, f64)], t: String) -> super::why
     for (key, v) in n { m.set(key, JsNum(*v)); }
     super::why::Ev { k: k.into(), a: WhyEventA::from_js("city"), aid: None, name, bbl: None, n: Some(m), t, m: None }
 }
-fn raise_alert(s: &mut GameState, title: String, body: String, detail: String) {
-    let id = o(s.nextAlertId, 1.0);
-    s.nextAlertId = Some(JsNum(id + 1.0));
-    let text = format!("{title}. {body}");
-    let q = s.month;
-    s.alerts.get_or_insert_with(Vec::new).push(Alert { id: JsNum(id), q, kind: AlertKind::from_js("swan").unwrap(), tone: AlertTone::from_js("bad").unwrap(), title, body, detail: Some(detail), bbl: None, why: None, stops: None });
-    s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("warn").unwrap(), text, bbl: None, why: None, lease: None });
-    let alerts = s.alerts.as_mut().unwrap();
-    if alerts.len() > 8 { let k = alerts.len() - 8; alerts.drain(..k); }
-}
 
 fn open_city_gov(s: &mut GameState) -> CityGov {
     let m = s.month.0;
@@ -649,7 +639,6 @@ fn fiscal_year(s: &mut GameState) {
 
 fn start_crisis(s: &mut GameState, need: f64) {
     let m = s.month.0;
-    let yr = T::START_YEAR + (m / 12.0).floor();
     let (spread_at, shut, cut, surcharge, prop) = {
         let mut g = s.econ.gov.take().unwrap();
         g.failedRolls.push(JsNum(m));
@@ -681,8 +670,8 @@ fn start_crisis(s: &mut GameState, need: f64) {
     s.econ.blackSwans.get_or_insert_with(Vec::new).push(EconBlackSwansItem { m: JsNum(m), kind: EconBlackSwansItemKind::from_js("fiscal").unwrap(), size: JsNum(round(cut * 100.0)), sf: JsNum(0.0), title: Some("the city could not pay its bills".into()), bbls: None });
     let body = format!("${}M of the city's debt came due and {}. The state has taken the budget: {}% of city services cut and {}% on every property-tax bill, now {}%.", to_fixed(need / 1e6, 1),
         if shut { "the credit markets are shut".to_string() } else { format!("nobody would refinance it at a spread of {} points", to_fixed(spread_at, 1)) }, ns(round(cut * 100.0)), ns(round(surcharge * 100.0)), to_fixed(prop * 100.0, 2));
-    let detail = format!("Every building's tax bill just went up, and the board pays the bondholders first. The layoffs are jobs, and the households they support follow them out of town. The board stays until three balanced budgets and a market that will lend to the city again. ({})", ns(yr));
-    raise_alert(s, "The city cannot pay its bills".into(), body, detail);
+    // news, not a card: it was dressed as a black swan, and those are off (blackswans.rs BLACK_SWANS_OFF)
+    push_news(s, "warn", format!("The city cannot pay its bills. {body}"), id);
 }
 
 fn election(s: &mut GameState) {

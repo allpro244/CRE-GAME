@@ -366,3 +366,85 @@ A 37 MB state in real Chrome on the cloud host, from script to text in hand:
 
 The text is the same (`answer.rs` tests; `test/engine-batches.mjs`; a 9 MB saved game through headless Godot with the
 real `engine_link.gd` and engine, on both engine threads at once). An older page or engine keeps the whole message.
+
+## 16. Memory (2026-12-22): where it goes at the Great City
+
+Great City x Metropolis, map seed 20261216, economy seed 777. **PC** is the owner's machine (2560x1440, 32 GB RAM),
+measured before this work. **Cloud** is measured on a machine with no graphics card. **Computed** is worked out from the
+two; the next PC benchmark checks it. MB unless marked.
+
+Windows charges the game for what it puts on the card as well: private memory rises about 1:1 with Godot's video count.
+So most of the 6 GB was buffers and textures, counted twice.
+
+| Part, High, city standing | Before | Now | From |
+|---|---|---|---|
+| Mesh and instance buffers on the card | 1,587 | about 490 | PC, then cloud (1,466 to 373) |
+| Textures on the card | 2,171 | about 1,720 | PC, then computed |
+| Godot's copy of every compiled shader (RAM) | about 1,500 | the same | cloud |
+| Godot's own data: nodes, lists, script tables (RAM) | 793 | 698 | cloud |
+| The Rust engine, both lanes, month 12 | 132 | 84 | cloud |
+| **Whole game, private** | **8,600 to 9,500** | **about 6,900 to 7,800** | PC, then computed |
+| Panels (WebView2's page process), month 22 | 838 | 405 to 441 | cloud |
+
+The 6 GB target is not reached yet. The shader copy is the largest thing left.
+
+**At the menu (2.7 GB on the PC).** 1,138 MB was video: screen buffers for a 3D view nobody saw, drawn at the full look
+behind an opaque start screen. That is gone: about 950 less, so near 1.7 GB (computed). In the cloud the same menu needs about
+0.7 GB in all, so the rest is most likely the graphics driver and Windows. The next PC benchmark splits it.
+
+**Ultra's extra 1.9 GB** is screen buffers, most of it from drawing at twice the width and height: the picture itself 1,205, bounce
+light (SDFGI) 568, TAA's history 337, screen-space light 294, reflections 188, glow 188 (computed at 1440p; High has 345 in
+all). All of them are used on screen. Half-size bounce light would save 170 but changes 2% of pixels visibly, so nothing was
+cut there. Ultra still gains what the city gained: about 9.8 GB, down from 11.4 to 11.6 (computed).
+
+**What landed**
+
+| PR | What | Saves |
+|---|---|---|
+| [#1766](https://github.com/allpro244/CRE-GAME/pull/1766), [#1771](https://github.com/allpro244/CRE-GAME/pull/1771) | mouldings as shared shapes; instance lists held once; upload buffer stops at 32 MB | 1,065 on the card, 1.2 GB of process RAM |
+| [#1761](https://github.com/allpro244/CRE-GAME/pull/1761) | no city-sized screen buffers before a city | about 950 at the menu |
+| [#1753](https://github.com/allpro244/CRE-GAME/pull/1753) | reflection atlas sized for the probes the city has | 450 on the card |
+| [#1769](https://github.com/allpro244/CRE-GAME/pull/1769), [#1773](https://github.com/allpro244/CRE-GAME/pull/1773), [#1778](https://github.com/allpro244/CRE-GAME/pull/1778) | state text at one byte a letter; the panels let go of old months | about 400 in the page |
+| [#1759](https://github.com/allpro244/CRE-GAME/pull/1759) | the engine's second lane lets go of a played month | 48, more in a long game |
+| [#1755](https://github.com/allpro244/CRE-GAME/pull/1755) | the breakdown itself: `--mem`, and the PC benchmark's memory table | |
+
+**The shader copy.** Godot's Vulkan driver keeps an unpacked copy of every shader variant (re-spirv, used to fix a variant's
+settings before the graphics driver sees it) for as long as the game runs. The city has 48 surface shaders with 28 variants
+each: 28 to 40 MB a shader, 173 for the walls. It is the same for a hamlet and a Great City, and about 33 to 144 MB at the
+menu. There is no setting for it. Turned off with a developer flag (`--generate-spirv-debug-info`, which costs its own
+memory, so it is a test and not a fix):
+
+| High, small town, cloud | With the copy | Without |
+|---|---|---|
+| Shader copy | 1,413 | 0 |
+| Town built and first frames, 3 runs each | 34 to 40 s | 17 to 23 s |
+| Street, evening and skyline pictures | | 0 pixels differ |
+
+Merging twin shaders was looked at: only three pairs of plain materials are close, and their meshes carry colours that would
+start to show. Removing the copy needs one line changed in Godot and our own Windows build of it. That is the owner's
+decision.
+
+**Not taken, because the picture would change:** compressing the clothes and wall textures (about 460 on the card and 460
+in RAM), half-size bounce light at Ultra (170).
+
+**Not tested:** a graphics card, Windows memory, WebView2, frame rate with the shared shapes (draw calls rise 3 to 5%), and
+whether NVIDIA's driver compiles as fast without the shader copy.
+
+**To measure again:** the PC benchmark prints the split at the menu, the city, each quality and the end
+(`godot/mem.gd`, `engine-gd/src/memory.rs`); `--mem` prints it once a town is built. `heap_used` less the scene's own share
+is where the shader copy shows on Windows.
+
+## 17. The month ahead starts and ends inside the engine (2026-12-22)
+
+After each month the page wrote its state out as text and posted it to the engine's second thread, which read it and
+played the next month ahead; when that month was used, its text went back to the first thread the same way before any
+panel could read it. Both trips were the whole state, 35 to 52 MB. Now the first thread lends the second a copy
+(`state_lend`), the second leaves the state it ends on for the first (`state_pass`), and each takes it by a key the
+page holds (`state_take`; `engine-rs/src/month/mod.rs` PASSED, `src/state/nativeMonth.ts`). The page still gets the
+month's text once, to show it. Where a state is not the one waiting, the text is sent as before.
+
+`month-bench ahead` plays months this way on two threads (4-core cloud host): lending takes 16 to 44 ms, taking it
+back 4 to 23 ms. Reading the same state from text takes the engine 270 to 390 ms each way, besides the page's writing
+and posting of it. Eleven Great City months (1 to 4, 61 to 64, 120 to 122) are byte for byte main's.
+
+The price is memory: one state waits in the engine from the end of the month ahead until it is used or replaced.

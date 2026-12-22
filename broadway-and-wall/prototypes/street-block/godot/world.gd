@@ -1104,6 +1104,10 @@ func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
 var thin_boxes: Array = []      # [node, its middle, half its size (-1: not measured yet)]
 var thin_reach := INF           # metres from the eye: a cell's thin boxes cast inside
 var _thin_key := []
+var _thin_at := -1              # the box a pass over them is at (-1: none under way)
+var _thin_from := []            # that pass's own _thin_key
+var _thin_wait := false
+const THIN_A_FRAME := 250       # (all of a big town's took 1 to 3 ms of every frame the camera moved)
 var thin_cut := true            # false: every box casts at any distance, as before (the benchmark's and the pictures' switch)
 
 # eye, lens and shadow settings of this frame -> how far thin boxes can still show a shadow
@@ -1129,19 +1133,26 @@ static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vect
 func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) -> void:
 	var eye := cam.global_position
 	var reach := thin_shadow_reach(cam, sun, get_viewport().get_visible_rect().size, atlas) if thin_cut else INF
-	if not _thin_key.is_empty() and thin_boxes.size() == _thin_key[2] and eye.distance_to(_thin_key[0]) < 4.0 \
-			and (reach == _thin_key[1] or absf(reach-_thin_key[1]) < 0.02*_thin_key[1]):
-		return
+	if _thin_at < 0:
+		if not _thin_key.is_empty() and thin_boxes.size() == _thin_key[2] and eye.distance_to(_thin_key[0]) < 4.0 \
+				and (reach == _thin_key[1] or absf(reach-_thin_key[1]) < 0.02*_thin_key[1]):
+			return
+		_thin_from = [eye, reach]
+		_thin_wait = false
+		_thin_at = thin_boxes.size()-1
 	thin_reach = reach
-	var waiting := false
-	for i in range(thin_boxes.size()-1,-1,-1):
+	# from the last to the first, so many a frame, each by where the camera is by then
+	_thin_at = mini(_thin_at, thin_boxes.size()-1)
+	var last := maxi(-1, _thin_at-THIN_A_FRAME)
+	for i in range(_thin_at,last,-1):
 		var box: Array = thin_boxes[i]
 		var node = box[0]
 		if not is_instance_valid(node) or node.is_queued_for_deletion():
-			thin_boxes.remove_at(i)
+			thin_boxes[i] = thin_boxes[-1]   # (one this pass has already been to, or itself)
+			thin_boxes.pop_back()
 			continue
 		if not node.is_inside_tree():   # its building is still going up: next time
-			waiting = true
+			_thin_wait = true
 			continue
 		if box[2] < 0.0:
 			var room: AABB = node.global_transform*node.get_aabb()
@@ -1150,7 +1161,9 @@ func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) -> 
 		var casts: bool = eye.distance_to(box[1])-box[2]-8.0 < reach
 		var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if node.cast_shadow != want: node.cast_shadow = want
-	_thin_key = [] if waiting else [eye, reach, thin_boxes.size()]
+	_thin_at = last
+	if _thin_at < 0:
+		_thin_key = [] if _thin_wait else [_thin_from[0], _thin_from[1], thin_boxes.size()]
 
 # Godot keeps three copies of a MultiMesh's buffer in RAM for physics interpolation, which this game does not use
 # (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's boxes alone. Turning it on and off makes

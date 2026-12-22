@@ -201,12 +201,16 @@ pub struct Proceeds {
     /// hands over its own deeds'), and the brokers' bills still owed on the deed, less a partner's share
     pub deposits: f64, pub bills: f64,
 }
+/// The tenants' deposits that go to the buyer with the deed, and with the lots merged into it.
+pub fn deposits_handed(s: &GameState, h: &Holding) -> f64 {
+    let kids = s.merged.iter().flat_map(|m| m.0.iter()).filter(|(_, parent)| **parent == h.bbl).filter_map(|(c, _)| s.holdings.get(c));
+    std::iter::once(h).chain(kids).fold(0.0, |a, x| a + super::deedexit::deposits_on(x))
+}
 /// The deposits and brokers' bills a sale of the deed settles from the seller's cash (sales.rs close_sale_offer,
 /// deedexit.rs settle_deed_payables_at_exit).
 fn owed_on_deed(s: &GameState, h: &Holding) -> (f64, f64) {
     if h.fundOwned == Some(true) && fund_live(s) { return (0.0, 0.0); }
-    let kids = s.merged.iter().flat_map(|m| m.0.iter()).filter(|(_, parent)| **parent == h.bbl).filter_map(|(c, _)| s.holdings.get(c));
-    let deposits = std::iter::once(h).chain(kids).fold(0.0, |a, x| a + super::deedexit::deposits_on(x));
+    let deposits = deposits_handed(s, h);
     let share = max(0.0, h.jv.as_ref().map_or(0.0, |j| j.share.0));
     let bills = s.leasingPayables.iter().flatten().filter(|x| x.bbl == h.bbl && x.accrued != Some(true)).fold(0.0, |a, x| a + x.amount.0 - round(x.amount.0 * share));
     (deposits, bills)

@@ -399,6 +399,7 @@ impl Clone for TownSnap {
 }
 impl TownSnap {
     pub fn new(s: &GameState, parcels: &JsMap<ParcelRecord>) -> TownSnap {
+        if let Some(t) = super::heldviews::standing_town(|| Self::build(s, parcels)) { return t; }
         let Some(key) = super::heldviews::held_key(s) else { return Self::build(s, parcels) };
         if let Some(t) = TOWN.with(|c| c.borrow().as_ref().filter(|(k, _)| *k == key).map(|(_, t)| t.clone())) { return t; }
         let t = Self::build(s, parcels);
@@ -462,6 +463,11 @@ pub fn resolve_rec(parcels: &JsMap<ParcelRecord>, s: &GameState, snap: &mut Town
         r.tradeDraw = Some(draw);
     }
     Some(r)
+}
+
+/// resolve_rec shared: the record kept while the town stands still (heldviews::standing), else resolved here.
+pub fn resolve_rec_shared(parcels: &JsMap<ParcelRecord>, s: &GameState, snap: &TownSnap, bbl: &str) -> Option<std::rc::Rc<ParcelRecord>> {
+    super::heldviews::standing_rec(s, bbl, || resolve_rec(parcels, s, &mut snap.clone(), bbl))
 }
 
 /// Runs `f` with the loaded parcel table (panics if none was loaded: a step that reads lots needs it).

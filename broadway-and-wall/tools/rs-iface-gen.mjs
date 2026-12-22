@@ -43,9 +43,20 @@ const HAND = {
   // condIdx]), so a call that passes one answers in TypeScript
   "value:noiLines": { args: ["rec", "econ", "json", "json", "json", "unsent"] },
   // arms that keep econ's place in their arguments: leaseUpMonthsOf reads from position 1 ("econslot": the state's
-  // own econ, sent as an empty place); classBuildCostPsf reads econ itself (its costIdx), so it crosses as JSON
+  // own econ, sent as an empty place)
   "proforma:leaseUpMonthsOf": { args: ["econslot", "json", "json", "json", "json", "json"] },
-  "dev:classBuildCostPsf": { args: ["json", "json"] },
+  // READS THAT TAKE A FEW FIELDS OF THE ECONOMY (`econ: { indexRate: number }`): only those fields cross. Sent as
+  // "json" the whole economy did: 5.6 MB a call at Great City, written out again on every render (it is the cache's
+  // key), which held the page for seconds on Capital, Lenders and City. The fields are the ones the arm reads.
+  "market:shortIndexOf": { args: ["part:shortIndex,indexRate"] },
+  "types:sweepApy": { args: ["part:nat.policy"] },
+  "lenders:depositApy": { args: ["part:nat.policy", "json"] },
+  "lenders:lenderHealth": { args: ["json", "part:creditIdx,nat.creditNat"] },
+  "debt:payOffDue": { args: ["json", "json", "part:indexRate,shortIndex"] },
+  "debt:prepayPenalty": { args: ["json", "json", "part:indexRate,shortIndex"] },
+  "dev:classBuildCostPsf": { args: ["part:costIdx", "json"] },
+  "dev:takeoutRead": { args: ["part:indexRate", "json", "json"] },
+  "value:grossTaxYr": { args: ["rec", "holding", "part:taxMult,m"] },
   // a lender's or a desk's own arms take it by name (most lender reads take the lender whole, as JSON)
   "workout:deskCondition": { args: ["lender"] },
   "pricing:costFloor": { args: ["deskpx", "json", "json"] },
@@ -66,10 +77,10 @@ const HAND = {
   "standing:rivalEquity": { args: ["derived", "rival"] },
   // a state parameter typed by its parts, not GameState
   "value:siteAtWork": { args: ["state", "bbl"] },
-  // (a, b): the earlier state first, the later one is the state (its arm reads the earlier from the argument)
-  "standing:periodRecap": { args: ["json", "state"] },
   // the earlier state first, then the state; of the earlier state only the fields the read compares cross
-  // (the whole state is ~5 MB, ~40 ms a call in the page's Rust; actions/stories.rs earlier_part)
+  // (the whole state is ~35 MB of text on a Great City, and the page's WebAssembly never gives back what it grows
+  // by to read one; actions/stories.rs earlier_part)
+  "standing:periodRecap": { args: ["part:month,cash,nwHistory,delivered", "state"] },
   "storyline:beatsBetween": { args: ["part:rivals,cityJobs", "state"] },
   "cycleDigest:deliveriesThisMonth": { args: ["part:developments", "state"] },
   "cycleDigest:cityDeliveriesThisMonth": { args: ["part:cityJobs", "state"] },

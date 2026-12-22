@@ -12,9 +12,8 @@ use crate::state::{JsMap, JsNum};
 /// devTeam.ts PROJECTS_PER_PM.
 const PROJECTS_PER_PM: f64 = 3.0;
 
-fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<ParcelRecord> {
-    let mut snap = crate::month::lots::TownSnap::new(s, p);
-    crate::month::lots::resolve_rec(p, s, &mut snap, bbl)
+fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<std::rc::Rc<ParcelRecord>> {
+    crate::month::lots::resolve_rec_shared(p, s, &crate::month::lots::TownSnap::new(s, p), bbl)
 }
 fn stock(e: &Econ, k: &str) -> f64 { e.stock.get(k).map_or(0.0, |v| v.0) }
 fn mid_build(k: &str) -> f64 { let b = get(T::BUILD_MONTHS, k).unwrap(); (b[0] + b[1]) / 2.0 }
@@ -229,7 +228,7 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
             return Some(s.cityJobs.iter().flatten().find(|j| j.bbl == bbl && j.firmId.as_deref() == Some(id.as_str())).and_then(|j| j.equityLeft).map_or(0.0, |v| v.0));
         }
         let share = plan.mix.get(lead).map_or(1.0, |v| v.0);
-        let c = crate::month::firmreview::Commit { bbl: bbl.clone(), rec: rec.clone(), use_: use_.to_string(), floors: plan.floors, plate, spec: 0.5, ltc: plan.ltc, kids: Vec::new(),
+        let c = crate::month::firmreview::Commit { bbl: bbl.clone(), rec: (*rec).clone(), use_: use_.to_string(), floors: plan.floors, plate, spec: 0.5, ltc: plan.ltc, kids: Vec::new(),
             land: plan.land_basis, limit: b_, sf: plan.sf * share, contest: None, redev: false };
         let id = s.rivals[fi].id.clone();
         if crate::month::firmreview::commit_plan(s, None, &c, &id, (o.plan_ago * lead_m).floor(), true, false) {

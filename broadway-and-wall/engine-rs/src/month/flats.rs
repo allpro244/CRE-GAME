@@ -53,7 +53,7 @@ pub(super) fn privately(s: &mut GameState, key: &str, f: impl FnOnce(&mut GameSt
 pub fn stale_discount(dark_ms: f64) -> f64 {
     let yrs = nz(dark_ms) / 12.0;
     if yrs < 1.0 { return 1.0; }
-    1.0 - 0.25 * (1.0 - fmath::pow(0.5, (yrs - 1.0) / 2.0))
+    1.0 - 0.25 * (1.0 - super::pows::pow(0.5, (yrs - 1.0) / 2.0))
 }
 /// market.ts priceLevel12: the price level's change over the last year.
 pub fn price_level12(s: &GameState) -> f64 {
@@ -110,7 +110,7 @@ fn note_let_fl(s: &mut GameState, ri: usize, x: f64) {
     let rec = s.rivals[ri].letRec.get_or_insert_with(|| LetRecord { m: JsNum(month), ms: None, rent: None, fl: None });
     let rm = nz(rec.m.0);
     if month > rm {
-        let f = fmath::pow(1.0 - T::BELIEF_ALPHA, (month - rm) / 3.0);
+        let f = super::pows::pow(1.0 - T::BELIEF_ALPHA, (month - rm) / 3.0);
         for t in [&mut rec.ms, &mut rec.rent, &mut rec.fl].into_iter().flatten() { t.0 = JsNum(t.0 .0 * f); t.1 = JsNum(t.1 .0 * f); t.2 = JsNum(t.2 .0 * f); }
         rec.m = JsNum(month);
     }
@@ -123,7 +123,7 @@ fn cond_grade(idx: f64) -> &'static str {
     "obsolete"
 }
 /// rivals.ts ownerOf: the first firm whose book holds the deed.
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 /// rivals.ts gradeOf: a live firm's grade of its building (its work, else the age's grade notched by its care), else the street's.
 pub fn grade_of(s: &GameState, rec: &ParcelRecord) -> &'static str { grade_with(s, rec, owner_of(s, &rec.bbl)) }
 /// grade_of with the deed's first owning firm already found (owner_of).
@@ -255,9 +255,9 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
     let mut first: crate::fxhash::FxMap<String, usize> = Default::default();
     for (ri, r) in s.rivals.iter().enumerate() { for b in &r.bbls { owners.insert(b.clone(), ri); first.entry(b.clone()).or_insert(ri); } }
     let owner = |b: &str| owners.get(b).copied();
-    let mut snap = lots::TownSnap::new(s, parcels);
+    let snap = lots::TownSnap::new(s, parcels);
     let keys: Vec<String> = s.econ.flatRolls.as_ref().unwrap().keys().map(String::from).collect();
-    let recs: Vec<Option<ParcelRecord>> = keys.iter().map(|b| lots::resolve_rec(parcels, s, &mut snap, b)).collect();
+    let recs: Vec<Option<std::rc::Rc<ParcelRecord>>> = keys.iter().map(|b| lots::resolve_rec_shared(parcels, s, &snap, b)).collect();
     let mut fs: Vec<F> = Vec::new();
     let (mut after, mut flat_out) = (0.0, 0.0);
     for (bbl, rec) in keys.iter().zip(recs.iter()) {
@@ -287,10 +287,10 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
         }
         let vac_at = roll(s, bbl).vac;
         let stale = stale_discount(match vac_at { None => 0.0, Some(v) => m - nz(v.0) });
-        let w = fmath::exp((sc - 55.0) / 25.0) * fmath::pow(1.0 / stale, 2.0) * care;
+        let w = fmath::exp((sc - 55.0) / 25.0) * super::pows::pow(1.0 / stale, 2.0) * care;
         if by_households {
             // (no score term since 2026-12-14: households value the block themselves, households.ts `flatValue`)
-            let w = fmath::pow(1.0 / stale, 2.0) * care;
+            let w = super::pows::pow(1.0 / stale, 2.0) * care;
             let r = roll(s, bbl);
             r.w = Some(JsNum(fixed(w, 4)));
             r.ask = Some(JsNum(fixed(mkt * own, 2)));

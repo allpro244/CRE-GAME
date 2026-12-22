@@ -205,9 +205,14 @@ pub fn register(s: &GameState, parcels: &JsMap<ParcelRecord>) -> Vec<Holder> {
     out
 }
 
+/// The holder of this id on the register: `register(..).find(id)` without a copy of every holder.
+pub fn holder_by_id(s: &GameState, parcels: &JsMap<ParcelRecord>, id: &str) -> Option<Holder> {
+    base_register(s, parcels).holders.iter().chain(s.retiredHolders.iter().flatten()).find(|h| h.id == id).cloned()
+}
+
 /// firms.ts ownerFirm is not null: the player's deed, or one in a firm's book.
 pub fn firm_owned(s: &GameState, bbl: &str) -> bool {
-    s.holdings.get(bbl).is_some() || s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl))
+    s.holdings.get(bbl).is_some() || crate::state::firm_of(&s.rivals, bbl).is_some()
 }
 
 /// holderOf for a resolved record.

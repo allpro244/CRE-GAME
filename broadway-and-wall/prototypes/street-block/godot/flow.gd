@@ -24,6 +24,7 @@
 # Frame: payload metres (x east, y north); Godot (x, up, -y).
 extends Node3D
 const LM := preload("res://life_meshes.gd")   # cars.bin (a const, not a class_name)
+const World = preload("res://world.gd")
 
 const STEP := 2.0
 const ROUTE_W := 4096
@@ -338,8 +339,8 @@ func _deal() -> void:
 		var c := box.get_center()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		World._lean(mm, run[2])
 		mm.mesh = meshes[key.z]
-		mm.instance_count = run[2]
 		# every instance sits at the origin; the shader places it
 		var buf := PackedFloat32Array()
 		buf.resize(run[2] * 12)
@@ -366,8 +367,7 @@ func _deal() -> void:
 			continue
 		# past FLOW_MID the chunk's cars are the coarse mesh (the same instances, shader and data)
 		mi.visibility_range_end = FLOW_MID
-		var cmm: MultiMesh = mm.duplicate()
-		cmm.mesh = cm
+		var cmm: MultiMesh = World._twin(mm, cm, buf)
 		var ci := MultiMeshInstance3D.new()
 		ci.multimesh = cmm
 		ci.material_override = mi.material_override

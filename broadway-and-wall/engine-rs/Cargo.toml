@@ -64,3 +64,15 @@ flate2 = "1"
 [[test]]
 name = "regress"
 required-features = ["typed-state"]
+
+# Timings on a saved town: a new game's opening, and months with each month's state hash
+# (each path given: the QA build copies this file without examples/, tools/qa-observer.mjs)
+[[example]]
+name = "newgame"
+path = "examples/newgame.rs"
+required-features = ["typed-state"]
+
+[[example]]
+name = "months"
+path = "examples/months.rs"
+required-features = ["typed-state"]

@@ -268,7 +268,7 @@ pub fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, keys: &[Strin
             let open = f.firmId.as_deref().is_some_and(|x| !x.is_empty() && x != rid) && f.decidedM.0 == month && f.contract.is_some();
             if !open { return false; }
         }
-        if s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) || s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl)) { return false; }
+        if s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) || crate::state::firm_of(&s.rivals, bbl).is_some() { return false; }
         let Some(rec) = super::lots::resolve_rec(p, s, snap, bbl) else { return false };
         if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return rec.lotArea.0 >= 1500.0; }
         if !scope.contains(bbl) || s.streetDeedHolder.as_ref().and_then(|h| h.get(bbl)).is_none() { return false; }

@@ -187,10 +187,13 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
   if (o.publicOwner) {
     return <div className="hint">{o.note}</div>;
   }
+  // a firm that is gone, with nothing left to it: a page of zeros says less than the line on how it ended
+  const gone = o.failedM !== undefined && o.book.length === 0 && !(o.sheet.debt > 0);
   return (
     <>
       {o.note && <div className="hint" style={{ marginBottom: 6 }}>{o.note}</div>}
       {extra}
+      {gone ? null : <>
       <div className="page-section" style={{ marginTop: 4 }}>Balance sheet</div>
       <div className="grid" style={{ margin: "6px 0" }}>
         <Row k="Gross assets" v={usd(o.sheet.assets)}
@@ -221,6 +224,7 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
         <Row k="Cash flow after loan payments" v={usd(i.net)} strong bad={i.net < 0} />
         <Row k="Yield on assets" v={o.sheet.assets > 0 ? `${((i.noi / o.sheet.assets) * 100).toFixed(2)}%` : "—"} title="Net operating income divided by what it owns" />
       </div>
+      </>}
       {extraLate}
       <div className="page-section" style={{ marginTop: 4 }}>What they own · {o.book.length}</div>
       {o.book.length === 0 && <div className="hint">Nothing at the moment.</div>}

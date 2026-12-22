@@ -30,7 +30,12 @@ jobs:
           $exe = (Get-ChildItem g -Recurse -Filter "Godot_v4.8-stable_win64.exe" | Where-Object { -not $_.PSIsContainer })[0].FullName
           $con = Join-Path (Split-Path $exe) "Godot_v4.8-stable_win64_console.exe"
           & $con --headless --path $p --import 2>&1 | Select-Object -Last 5
-          $q = Start-Process -FilePath $con -ArgumentList "--rendering-method", "dummy", "--path", $p -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru; $null = $q.Handle
+          # as an ordinary Windows user: this machine's own account is an administrator, for whom WebView2 ignores the environment
+          $pw = "Pr00f-" + [guid]::NewGuid().ToString("N").Substring(0, 12); net user player $pw /add | Out-Null
+          $cred = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\player", (ConvertTo-SecureString $pw -AsPlainText -Force))
+          New-Item -ItemType Directory C:\proof | Out-Null; Copy-Item $p C:\proof\p -Recurse; Copy-Item (Split-Path $exe) C:\proof\g -Recurse
+          icacls C:\proof /grant "player:(OI)(CI)F" /T /Q | Out-Null
+          $q = Start-Process -FilePath "C:\proof\g\Godot_v4.8-stable_win64_console.exe" -ArgumentList "--rendering-method", "dummy", "--path", "C:\proof\p" -WorkingDirectory C:\proof -Credential $cred -LoadUserProfile -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru; $null = $q.Handle
           for ($i = 0; $i -lt 40 -and -not $q.WaitForExit(5000); $i++) {
             $w = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"
             if ($i -eq 1) { $w | ForEach-Object { "CMD $($_.CommandLine)" } }

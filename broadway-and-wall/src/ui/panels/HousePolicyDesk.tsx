@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import { OPS_SERVICE, OPS_PLAN } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
 import { isCommercial } from "@/iface/gen/leasing";
 import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
 import { AskNudge } from "./AskNudge";
-import { PLAN_HELP, SERVICE_HELP } from "./OpsChoices";
+import { costWord, opsCostYr, PLAN_HELP, SERVICE_HELP } from "./OpsChoices";
 import { jobLets } from "./file/job";
 import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 const COST = `New leases cost ${Math.round(EXCLUSIVE_FEE * 100)}% of rent, not ${Math.round(TENANT_REP_FEE * 100)}%. No fee until one signs.`;
 
@@ -36,6 +37,12 @@ export function HousePolicy() {
     return rec && rec.class !== "land" && (rec.bldgArea ?? 0) > 0;
   });
   const off = built.filter((h) => (h.stance ?? 0) !== stn || (h.service ?? 0) !== svc || (h.plan ?? 1) !== pln).length;
+  // what the change costs a year over the buildings that run differently, before the click
+  const more = useMemo(() => built.reduce((a, h) => {
+    const now = [h.service ?? 0, h.plan ?? 1] as const;
+    const rec = parcels && (now[0] !== svc || now[1] !== pln) ? resolveRec(parcels, game, h.bbl) : null;
+    return rec ? a + opsCostYr(game, rec, h, svc, pln) - opsCostYr(game, rec, h, ...now) : a;
+  }, 0), [nativeReadsVersion(), game, parcels, svc, pln]);
   const commercial = built.filter((h) => {
     const rec = parcels ? resolveRec(parcels, game, h.bbl) : null;
     return rec && isCommercial(rec);
@@ -88,6 +95,7 @@ export function HousePolicy() {
           onClick={() => opsPolicy({ service: svc, plan: pln, stance: stn })}>
           {off > 0 ? `Apply to all ${built.length} · ${off} differ${off === 1 ? "s" : ""}` : dirty ? "Set policy" : built.length ? "✓ All buildings" : "✓ Policy set"}
         </button>
+        {Math.round(more) !== 0 && <span className="ops-choice-read" title="In the first year, over all your buildings, after what the tenants pay back">{costWord(more).replace(/\. $/, "")}</span>}
       </div>
       {/* WHO WORKS THE PHONES, ALSO ONCE. An exclusive is a standing decision
           about how the book is run. Flats are skipped rather than refused —

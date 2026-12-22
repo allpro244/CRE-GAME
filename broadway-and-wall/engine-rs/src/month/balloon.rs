@@ -162,7 +162,7 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         (*pr, round(pp * coll.hair), r)
     }).collect();
     let mut pick: Option<(Product, f64, f64)> = None;
-    for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| x.2 < a.2) { pick = Some(*x); } }
+    for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| qt::spread_of(s, x.0.id, x.2) < qt::spread_of(s, a.0.id, a.2)) { pick = Some(*x); } }
     if pick.is_none() { for x in &sized { if pick.as_ref().is_none_or(|a| x.1 > a.1) { pick = Some(*x); } } }
     let (product, principal, rate_pct) = match pick {
         Some(x) => x,

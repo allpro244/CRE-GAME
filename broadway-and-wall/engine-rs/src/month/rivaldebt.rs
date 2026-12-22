@@ -194,7 +194,7 @@ fn pick_desk_in(s: &mut GameState, rooms: &[f64], amount: f64, value: f64, noi_y
     }).collect();
     let mut writers: Vec<&C> = offers.iter().filter(|c| c.writes).collect();
     // V8's own order (firmops::js_sort_by): a NaN coupon or room off a NaN in the book is ordered as the TypeScript orders it
-    super::firmops::js_sort_by(&mut writers, |a, b| a.rate_pct - b.rate_pct);
+    super::firmops::js_sort_by(&mut writers, |a, b| quote::spread_of(st, a.product, a.rate_pct) - quote::spread_of(st, b.product, b.rate_pct));
     if let Some(best) = writers.first() {
         let contest = |c: &C| quote::Contest { lender: c.lender, product: c.product, rate_pct: c.rate_pct, principal: c.principal, room: Some(c.room) };
         let ws: Vec<quote::Contest> = writers.iter().map(|c| contest(c)).collect();

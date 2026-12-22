@@ -133,6 +133,34 @@ for (const how of ["passed", "moved on"]) {
   assert.equal(held, 5);
 }
 nativeHeld.set(null);
+
+// A decision being answered holds lane 0's state. The line waits for the answer, whether the decision came before it
+// asked for the state or while it did: where that changed the state on screen the line is dropped and nothing was sent,
+// where it changed nothing the state is lent. Never the whole text for months nobody will see.
+for (const came of ["before", "meanwhile"]) for (const changed of [true, false]) {
+  if (came === "meanwhile" && !changed) continue;   // (lane 0 was left without it: the text is all there is)
+  forgetLaneTown(0); forgetLaneTown(1);
+  const sent = [[], []], now = decodeNativeState('{"month":0}');
+  let answered, answer = null;
+  const decide = () => { nativeHeld.set(null); answer = new Promise(r => { answered = r; }); };   // (as iface/runtime.ts nativeAnswer does)
+  const lane = no => async name => {
+    sent[no]?.push(name);
+    if (no === 0 && came === "meanwhile") decide();
+    return name === "month_run_held" ? '{"at":null,"cut":false,"over":true}' : name === "iface_call" ? "\x01null" : name === "state_held" ? '{"month":1}' : "";
+  };
+  nativeHeld.set(now);
+  if (came === "before") decide();
+  const line = new MonthsAhead(now, {}, null, [], lane(1), lane(0), lane(2), async () => { await answer; });
+  const states = () => [sent[0], sent[1].filter(c => c.startsWith("state_"))], lent = came === "before" ? [] : ["state_lend"];
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(states(), [lent, []], "it waits");
+  if (changed) line.drop(); else nativeHeld.set(now);
+  answered();
+  await line.ended;
+  assert.deepEqual(states(), changed ? [lent, ["state_drop"]] : [["state_lend"], ["state_take", "state_lend", "state_drop"]]);
+}
+nativeHeld.set(null);
+console.log("The months ahead wait for a decision being answered");
 console.log("The month ahead's state passes between the engine's threads");
 
 // A state whose big fields the engine marked off (state/mod.rs text_with_cuts) is the same state: each field is read from

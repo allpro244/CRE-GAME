@@ -74,7 +74,17 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         // ---- the land (land/value.rs) and what a new building pencils to (creation/econ.rs)
         "envelopeRealisation"=>json!(kernel::envelope_realisation(&land::rec_of(&row!(a[0]),&s.econ).expect("a lot the land kernel takes"))),
         "maxCoverage"=>json!(appr::BUILT_CLASSES.iter().enumerate().map(|(i,k)|(*k,kernel::MAX_COVERAGE[i])).collect::<BTreeMap<_,_>>()),
-        "landCarryFactor"=>json!(kernel::land_carry_factor(num(&a[0]),&market(&s.econ))),
+        // the Build desk's plan of one use, floors and coverage as the land's builder has it: the ground's own cost, the lead
+        // to its start, and (the caller leaves the contractors' book off the state) the tender it expects
+        "landPlan"=>lots::with_parcels(|p|{
+            const LAND:f64=1e6;
+            let r=lots::resolve_rec(p,s,&mut lots::TownSnap::new(s,p),key).expect("a lot");
+            let ask=devplan::Ask{use_:a[0].as_str().expect("a use").into(),floors:num(&a[1]),coverage:num(&a[2]),
+                cost_mult:Some(r.siteAt.as_ref().and_then(|x|x.ground).map_or(1.0,|g|g.0)),land_basis:Some(LAND),lead_m:kernel::PLAN_LEAD_M,
+                spec:0.5,product:None,ltc_wanted:None,bts:None,grades:None,mix:None,shell:false,player:Some(devplan::PlayerAsk::default())};
+            devplan::plan_development(s,p,key,&ask).map_or(Value::Null,|x|json!({"floors":x.floors,"stabNoi":x.stab_noi,"requiredYield":x.required_yield,
+                "nonLand":x.basis_total-x.land_basis-x.land_carry,"leaseUpForgone":x.lease_up_forgone,"landCarry":x.land_carry/LAND}))
+        }),
         // the most floors a builder's search looks at on this lot (devfeas.rs, groundbreak.rs, ownsites.rs)
         "cityInfillCap"=>{
             let r:ParcelRecord=row!(a[0]);

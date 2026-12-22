@@ -87,7 +87,8 @@ export default (E,{read,sync,step})=>{
     },
 
     envelopeRealisation:(g,rec)=>{sync(g);return read("envelopeRealisation","",rec);},
-    landCarryFactor:(g,months)=>{sync(g);return read("landCarryFactor","",months);},
+    /** the Build desk's plan for a lot as the land's builder has it, or null (`landCarry`: the carry on a dollar of land) */
+    landPlan:(g,bbl,use,floors,coverage)=>{sync(g);return read("landPlan",bbl,use,floors,coverage);},
     cityInfillCap:(g,rec)=>{sync(g);return read("cityInfillCap","",rec);},
     devPencils:(g,k="office")=>{sync(g);return read("devPencils",k);},
     landPrintScatter:g=>{sync(g);return read("landPrintScatter");},

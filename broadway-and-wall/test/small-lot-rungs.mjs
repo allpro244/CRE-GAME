@@ -34,12 +34,15 @@ for (const seed of SEEDS) {
   let m = 0;
   for (const M of MONTHS) {
     g = E.playMonths(g, parcels, bbls, adjacency, M - m); m = M;
-    const carried = new Map(), carry = (n) => carried.get(n) ?? carried.set(n, E.landCarryFactor(g, n)).get(n);
     const asked = [];   // the lots a low-rise scheme can pay for, and the best of them
-    E.reading(g, () => { for (const bbl of bbls) {
-      const rec = E.resolveRec(parcels, g, bbl);
+    // THE DESK AS THE LAND'S BUILDER (see residual-recon.mjs): the land is priced on the ground's own cost (469750b), the
+    // tender a typical builder expects (a6026b4: the contractors' book off the economy) and the lead to its start (#1074),
+    // not on this player's crews, season and tender this month.
+    const typical = { ...g, econ: { ...g.econ, gcs: undefined } };
+    E.reading(typical, () => { for (const bbl of bbls) {
+      const rec = E.resolveRec(parcels, typical, bbl);
       if (!rec || rec.class !== "land" || !(rec.lotArea > 0) || rec.lotArea > 8_000 || g.developments?.[bbl]) continue;
-      const far = E.farMaxFor(rec) * E.envelopeRealisation(g, rec) * Math.min(1, Math.max(0.15, g.econ.infillShare ?? 1));
+      const far = E.farMaxFor(rec) * E.envelopeRealisation(typical, rec) * Math.min(1, Math.max(0.15, g.econ.infillShare ?? 1));
       let desk = -Infinity, deskWhat = "";
       for (const use of USES) {
         for (const fl of [1, 2, 4]) {
@@ -47,17 +50,12 @@ for (const seed of SEEDS) {
           // The use's own coverage limit — the one the desk and the residual share.
           const cov = Math.min(far, fl * E.MAX_COVERAGE[use]) / fl;
           if (!(cov > 0)) continue;
-          // At the site's own cost — since #822 (d89972c9) the land market
-          // prices each lot at its site's construction draw, the same one the
-          // desk books by default (see residual-recon.mjs, "AT THE SITE'S OWN
-          // COST"). It used to pin { costMult: 1 } (the town's median bid).
-          const p = E.planDevelopment(g, parcels, bbl, use, fl, cov, "gmp", undefined, {}, undefined, 0.5, 0);
+          const p = E.landPlan(typical, bbl, use, fl, cov);
           if (!p || !(p.requiredYield > 0) || p.floors !== fl) continue;
-          const nonLand = p.basisTotal - p.landBasis - p.landCarry;
           // The residual's own formula (value.ts nowTotal): the income the
           // lease-up gives up is a cost of the scheme the dirt is priced on
           // (c5c390b5, #830, proforma.ts leaseUpForgone).
-          const psf = (p.stabNoi / (p.requiredYield / 100) - nonLand - (p.leaseUpForgone ?? 0)) / (1 + carry(p.months)) / rec.lotArea;
+          const psf = (p.stabNoi / (p.requiredYield / 100) - p.nonLand - p.leaseUpForgone) / (1 + p.landCarry) / rec.lotArea;
           if (psf > desk) { desk = psf; deskWhat = `${use} ${fl}fl @${(cov * 100).toFixed(0)}%`; }
         }
       }

@@ -1080,6 +1080,7 @@ func _one_shot(out: String) -> void:
 	_hero_shot()
 	# A staged district can span more dirty cells than --frames. Finish
 	# those meshes before the shot without changing the live frame budget.
+	if life: life.signs.work(0)
 	if world:
 		world.rebuild_due_cells(false)
 	for i in frames:

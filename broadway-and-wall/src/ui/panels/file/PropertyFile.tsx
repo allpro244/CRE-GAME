@@ -1126,7 +1126,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
       <div className="pf-fall pf-fall-notes">
         {([
           { k: "Costs take", note: os.egi > 0 ? pc0(costs / os.egi) + " of income" : "no income", v: -costs, title: "Operating costs, tax, management and the reserve, as a share of all the income above." },
-          { k: "You pay", note: pc0(os.leakage) + " of costs", v: unrecovered >= 1.5 ? -unrecovered : 0, warn: os.leakage > 0.45, title: "The part of the operating costs and property tax that the leases do not make tenants pay back." },
+          { k: "You pay", note: `${pc0(os.leakage)} of ${usd(os.opex + os.tax)}`, v: unrecovered >= 1.5 ? -unrecovered : 0, warn: os.leakage > 0.45, title: "The part of the operating costs and property tax that the leases do not make tenants pay back. Management is not counted." },
           cash.freeRent > 0 && { k: "Free rent this year", v: -cash.freeRent, title: `NOI in cash while it runs: ${usd(cash.noi)} a year.` },
           f.abatement > 0 && { k: "Free rent still owed", note: "in all", v: -f.abatement, title: "Granted and not yet used up, over the leases' remaining free months. A buyer takes it off the price." },
         ] as ({ k: string; note?: string; v: number; warn?: boolean; title: string } | false)[]).filter((r): r is { k: string; note?: string; v: number; warn?: boolean; title: string } => !!r).map((r) => (

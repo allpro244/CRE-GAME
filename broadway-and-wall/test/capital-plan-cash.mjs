@@ -37,8 +37,8 @@ const bbl = listing.bbl;
 g.holdings[bbl].plan = 1;
 g.holdings[bbl].loan = {
   ...(g.holdings[bbl].loan ?? {
-    balance: 1_000_000, ratePct: 6, monthlyPmt: 6_000, maturityM: g.month + 120,
-    product: "savings", originM: g.month, minDSCR: 1.25, maxLTV: 0.75,
+    principal: 1_000_000, balance: 1_000_000, ratePct: 6, spread: 0, ioUntilM: 0, amortYears: 30, monthlyPmt: 6_000,
+    maturityM: g.month + 120, product: "savings", originM: g.month, minDSCR: 1.25, maxLTV: 0.75, cleanQs: 0,
   }),
   sweep: true,
 };

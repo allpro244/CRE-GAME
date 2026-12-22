@@ -34,7 +34,7 @@ const C = loadCity(0, E.normalizeParcels), P = C.parcels;
 let g = E.firstListings(E.newGame(SEED, P), P, C.bbls);
 
 // THE OPENING BOOK: a closed-end fund's deeds carry its oldest loan's month.
-{
+E.reading(g, () => {
   let funds = 0, pinned = 0;
   for (const r of E.livingRivals(g)) {
     if (!closedEnd(g, r)) { check(!r.deedFundM, `${r.name}: evergreen money pins no fund`); continue; }
@@ -46,7 +46,7 @@ let g = E.firstListings(E.newGame(SEED, P), P, C.bbls);
     check(first <= 0, `${r.name}: the opening fund closed before the town opened (${first})`);
   }
   console.log(`  opening: ${funds} closed-end firms, ${pinned} deeds pinned at their fund's oldest loan`);
-}
+});
 
 let closes = 0, reads = 0, dates = 0;
 function everyMonth(g) {
@@ -78,17 +78,17 @@ for (let i = 0; i < MONTHS; i++) {
   // closeSponsorFund; whether its LPs close is the raise's business).
   if (i === Math.floor(MONTHS / 3)) {
     for (const r of E.livingRivals(g).filter((x) => x.mind && closedEnd(g, x) && x.bbls.length).slice(0, 4)) {
-      const before = Object.fromEntries(r.bbls.map((b) => [b, E.deedVintageM(g, r, b)]));
-      const was = r.mind.horizon;
+      const before = Object.fromEntries(r.bbls.map((b) => [b, E.deedEndM(g, r, b)]));
+      const was = { ...r.mind.horizon };
       E.startFundClock(g, r);
       closes++;
-      for (const [b, v] of Object.entries(before)) check(E.deedVintageM(g, r, b) === v, `${r.name} ${b}: kept its old fund's vintage ${v} (${E.deedVintageM(g, r, b)}) through the successor's close`);
+      for (const [b, v] of Object.entries(before)) check(E.deedEndM(g, r, b) === v, `${r.name} ${b}: kept its old fund's end ${v} (${E.deedEndM(g, r, b)}) through the successor's close`);
       const h = r.mind.horizon;
       check(r.fundM === g.month && h.vintageM === g.month && h.endM - h.vintageM === was.endM - was.vintageM && h.endM > was.endM,
         `${r.name}: the mind's clock moved to the new fund (vintage ${was.vintageM} -> ${h.vintageM}, end ${was.endM} -> ${h.endM})`);
     }
   }
-  everyMonth(g);
+  E.reading(g, () => everyMonth(g));
 }
 console.log(`  ${MONTHS} months: ${reads} closed-end firm-months read, ${dates} fund dates; ${closes} successor clocks started`);
 check(closes > 0, `a successor fund's clock started`);

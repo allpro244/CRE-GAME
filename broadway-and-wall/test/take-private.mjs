@@ -89,7 +89,7 @@ const q = pool[0];
   for (const b of r.bbls) {
     const rec = E.resolveRec(parcels, base, b);
     const v = E.conveyedValue(base, rec, b, false, E.assetGrade(r, rec));
-    reserve += E.sellerTerms(base, r, rec, b, Math.max(1, Math.round(v)), SW, E.assetGrade(r, rec)).reserve;
+    reserve += E.sellerTerms(base, parcels, r, rec, b, Math.max(1, Math.round(v)), SW, E.assetGrade(r, rec)).reserve;
   }
   const nav = q.gross - q.debt + q.cash;
   const want = Math.round(Math.max(nav, reserve - q.debt + q.cash) / 1000) * 1000;

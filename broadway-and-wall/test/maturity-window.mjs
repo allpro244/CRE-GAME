@@ -31,16 +31,15 @@ for (let m = 0; m < Number(process.env.MONTHS ?? 3); m++) g = E.advanceMonth(g, 
 const built = (s, b) => { const rec = E.resolveRec(parcels, s, b); return rec && rec.class !== "land" && rec.bldgArea > 0; };
 const busy = (s, b) => s.holdings[b] || s.listings.some((l) => l.bbl === b) || s.developments?.[b] || (s.cityJobs ?? []).some((j) => j.bbl === b)
   || (s.portfolios ?? []).some((p) => p.bbls.includes(b));
-// an evergreen firm (no planned exit) with a built deed carrying a bank loan
-let firm, deed;
-for (const r of g.rivals) {
-  if (r.failedM !== undefined || r.stressMs || r.homeBy !== undefined || E.mindOf(g, r).holdYears !== null) continue;
+// evergreen firms (no planned exit), each with a built deed carrying a bank loan
+const cases = E.reading(g, () => g.rivals.flatMap((r) => {
+  if (r.failedM !== undefined || r.stressMs || r.homeBy !== undefined || E.mindOf(g, r).holdYears !== null) return [];
   const row = E.rowsOf(g, r).find((x) => x.balance > 0 && !x.heldBy && r.bbls.includes(x.bbl) && built(g, x.bbl) && !busy(g, x.bbl));
-  if (row) { firm = r; deed = row.bbl; break; }
-}
-ok(!!firm, "the town has an evergreen firm with a loan on a building");
-if (!firm) process.exit(1);
-console.log(`month ${g.month}: ${firm.name}, ${E.resolveRec(parcels, g, deed).address}`);
+  return row ? [{ firm: r, deed: row.bbl }] : [];
+}));
+ok(cases.length > 0, "the town has an evergreen firm with a loan on a building");
+if (!cases.length) process.exit(1);
+let { firm, deed } = cases[0];
 
 console.log("the forced exit in an evergreen keep value");
 {
@@ -55,7 +54,7 @@ console.log("the forced exit in an evergreen keep value");
 
 // a clone where the deed's loan falls due in `dueIn` months, carrying `ltv` x
 // the broker's value, on a firm with `cash` and nothing else to reach for
-const runWith = (dueIn, { ltv = 0.85, cash = 0, pre } = {}) => {
+const loanDue = (dueIn, { ltv = 0.85, cash = 0, pre } = {}) => {
   const s = structuredClone(g);
   const r = s.rivals.find((x) => x.id === firm.id);
   const rec = E.resolveRec(parcels, s, deed);
@@ -69,12 +68,22 @@ const runWith = (dueIn, { ltv = 0.85, cash = 0, pre } = {}) => {
   // a line drawn to its covenant: nothing left on it
   r.debt = Math.max(r.debt ?? 0, r.aum ?? 0);
   pre?.(s, r, v);
+  return { s, r, rec, v, row };
+};
+const runWith = (dueIn, o) => {
+  const { s, r, rec, v } = loanDue(dueIn, o);
   const own = new Set();
   const before = new Set(s.listings.map((l) => `${l.bbl}:${l.listedM}:${l.reason}`));
   E.maturityWindow(s, parcels, r, own);
   const li = s.listings.find((l) => l.bbl === deed);
   return { s, r, rec, v, own, li, fresh: !!li && !before.has(`${li.bbl}:${li.listedM}:${li.reason}`) };
 };
+
+// the first of them that would sell with a sale's time left (another keeps its building to the balloon)
+const sells = cases.find((c) => { ({ firm, deed } = c); return !!runWith(8).li; });
+ok(!!sells, "one of them would sell ahead of its balloon");
+if (!sells) process.exit(1);
+console.log(`month ${g.month}: ${firm.name}, ${E.resolveRec(parcels, g, deed).address}`);
 
 console.log("a balloon it can pay, and one outside the window");
 {
@@ -88,12 +97,10 @@ console.log("a sale's time left (8 months)");
 {
   const x = runWith(8);
   ok(x.own.has(deed), "the deed is a review event");
-  if (x.li) {
-    console.log(`    listed: ask ${Math.round(x.li.ask / 1e3)}K, reserve ${Math.round(x.li.reserve / 1e3)}K, value ${Math.round(x.v / 1e3)}K`);
-    ok(x.li.reason === "maturity", "it says maturity");
-    ok(x.li.reserve <= x.v, "listed only where the broker's value covers keeping it");
-    ok(x.li.expiresM === x.s.month + 8 - E.CONTRACT_CLOSE_M, "it expires a contract's close before the balloon");
-  } else console.log("    kept: keeping it to the balloon is worth more than the market pays");
+  console.log(`    listed: ask ${Math.round(x.li.ask / 1e3)}K, reserve ${Math.round(x.li.reserve / 1e3)}K, value ${Math.round(x.v / 1e3)}K`);
+  ok(x.li.reason === "maturity", "it says maturity");
+  ok(x.li.reserve <= x.v, "listed only where the broker's value covers keeping it");
+  ok(x.li.expiresM === x.s.month + 8 - E.CONTRACT_CLOSE_M, "it expires a contract's close before the balloon");
   // a loan the building no longer covers: its reserve is what its lender
   // would take in a short sale (shortSaleFloor), never more than the value
   const under = runWith(8, { ltv: 1.2 });
@@ -123,17 +130,12 @@ console.log("no round left (2 months)");
 console.log("in the month");
 {
   // the whole tick: the window lists ahead of the balloon, and the deed is not also listed by another path
-  const s = structuredClone(g);
-  const r = s.rivals.find((x) => x.id === firm.id);
-  const rec = E.resolveRec(parcels, s, deed);
-  const v = E.conveyedValue(s, rec, deed, false, E.assetGrade(r, rec));
-  const row = E.rowsOf(s, r).find((x) => x.bbl === deed);
-  row.maturityM = s.month + 4; row.balance = Math.round(0.85 * v);
+  const { s, row } = loanDue(4);
   E.tickRivals(s, parcels);
   const li = s.listings.filter((l) => l.bbl === deed);
   const x = s.rivals.find((y) => y.id === firm.id);
   console.log(`    ${li.map((l) => l.reason).join(", ") || "not listed"}; cash after the month ${Math.round(x.cash / 1e3)}K`);
-  ok(li.length <= 1 && (li.length === 0 || li[0].reason === "maturity" || s.month >= row.maturityM), "listed once at most, and for the balloon");
+  ok(li.length === 1 && li[0].reason === "maturity" && s.month < row.maturityM, "listed once, and for the balloon");
 }
 
 console.log(bad ? `\n${bad} failed` : "\nall passed");

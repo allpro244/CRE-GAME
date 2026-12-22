@@ -70,3 +70,18 @@ export const standingOf = (game: GameState, parcels: ParcelTable): Standing =>
  */
 export const ownerName = (game: GameState, parcels: ParcelTable, bbl: string): string | null =>
   ownerOf(game, bbl)?.name ?? holderOf(game, parcels, bbl)?.name ?? ownerAt(game, parcels, bbl)?.name ?? null;
+
+/** Is anyone in town not taking your call this month? */
+const anyoneCold = (game: GameState): boolean =>
+  derive(game, "anyoneCold", () => Object.values(game.holderRel ?? {}).some((r) => (r.coldUntilM ?? 0) > game.month), []);
+
+/**
+ * The private holder of a deed who will not sell to you, by name; null where the owner would. `ownerAt`'s `cold`
+ * (a firm and the city always take the call) without the owner's marked accounts, which cost 35 ms a deed in a big
+ * town: a table of listings asked 79 of them to open.
+ */
+export const coldOwner = (game: GameState, parcels: ParcelTable, bbl: string): string | null => {
+  if (!anyoneCold(game) || game.holdings[bbl] || ownerOf(game, bbl)) return null;
+  const h = holderOf(game, parcels, bbl);
+  return h && (game.holderRel?.[h.id]?.coldUntilM ?? 0) > game.month ? h.name : null;
+};

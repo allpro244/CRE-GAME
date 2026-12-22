@@ -9,12 +9,11 @@
 // close anyway and pay what it could, forgiving the shortfall (owner report,
 // 2026-12-04). Both months must reconcile cash against the ledger to the
 // dollar, as test/conserve.mjs does.
-import { assertFreshBundle } from "./fresh.mjs";
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-assertFreshBundle();
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 let fails = 0;
 const ok = (c, m) => { console.log(`${c ? "PASS" : "FAIL"}  ${m}`); if (!c) fails++; };

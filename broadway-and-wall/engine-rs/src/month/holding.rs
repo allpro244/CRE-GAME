@@ -69,8 +69,10 @@ impl<'a> HoldView<'a> {
 pub struct Disclosure<'a> { pub roll: Option<&'a [Tenant]>, pub occ: Option<f64>, pub cond: Option<&'static str>, pub cond_idx: Option<f64>, pub res_rent_psf: Option<f64> }
 
 /// value.ts disclosureFor
-pub fn disclosure_for<'a>(s: &'a GameState, bbl: &str) -> Option<Disclosure<'a>> {
-    if let Some(li) = s.listings.iter().find(|l| l.bbl == bbl) {
+pub fn disclosure_for<'a>(s: &'a GameState, bbl: &str) -> Option<Disclosure<'a>> { disclosure_on(s, s.listings.iter().find(|l| l.bbl == bbl), bbl) }
+/// disclosureFor a deed whose listing (or that it has none) the caller has already looked up.
+pub(super) fn disclosure_on<'a>(s: &'a GameState, li: Option<&'a crate::state::types::Listing>, bbl: &str) -> Option<Disclosure<'a>> {
+    if let Some(li) = li {
         if li.roll.is_some() || li.occ.is_some() {
             return Some(Disclosure { roll: li.roll.as_deref(), occ: li.occ.map(|v| v.0), cond: li.cond.map(|c| c.as_str()), cond_idx: li.condIdx.map(|v| v.0), res_rent_psf: li.resRentPsf.map(|v| v.0) });
         }

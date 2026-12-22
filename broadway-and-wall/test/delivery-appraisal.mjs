@@ -3,13 +3,12 @@
 // holdingValue floored at 0.92 × land, and leaseUpMarkAt charged TI/LC on
 // gross area. A 400k sf empty office then marked below its residual dirt
 // and the revolver, sized on net worth, called the over-advance.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);

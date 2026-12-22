@@ -7,6 +7,7 @@ import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { openViewOn } from "@/ui/panels/shared";
 import { usd, pctSigned } from "@/ui/format";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * THE YEAR, TOLD BACK — once a December closes. A year used to pass with a
@@ -16,6 +17,7 @@ import { usd, pctSigned } from "@/ui/format";
  * numbers behind it, and the next thing worth chasing. Dismiss it anywhere.
  */
 export default function YearReview() {
+  useNativeReads();
   const y = useStore((s) => (s.yearReviewOpen ? s.yearReviewY : null));
   const game = useStore((s) => s.game);
   const popupsOff = useStore((s) => s.popupsOff);
@@ -144,6 +146,7 @@ export function MilestoneFlash() {
  * a crossed pool) shows no equity rows rather than wrong ones.
  */
 export function ExitCard() {
+  useNativeReads();
   const card = useStore((s) => s.exitCard);
   const game = useStore((s) => s.game);
   const popupsOff = useStore((s) => s.popupsOff);
@@ -193,6 +196,7 @@ export function ExitCard() {
  * has, because the player drew it. The run goes on either way.
  */
 export function GoalCard() {
+  useNativeReads();
   const verdict = useStore((s) => s.goalCard);
   const game = useStore((s) => s.game);
   const popupsOff = useStore((s) => s.popupsOff);

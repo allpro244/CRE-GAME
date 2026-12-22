@@ -350,7 +350,6 @@ pub fn modify_note(s: &mut GameState, id: &str) -> Result<String, String> {
     if n.mods.0 >= 1.0 { return Err("Already restructured once; no second extension.".into()); }
     if n.filedM.is_some() { return Err("Foreclosure already filed.".into()); }
     let ri = obligor_ix(s, &n.obligorId);
-    s.notes.as_mut().unwrap()[ni].mods = JsNum(1.0);
     let paydown = round(n.face.0 * 0.05);
     let can_pay = ri.is_some_and(|i| s.rivals[i].failedM.is_none() && s.rivals[i].cash.0 > paydown);
     if !can_pay {
@@ -375,6 +374,7 @@ pub fn modify_note(s: &mut GameState, id: &str) -> Result<String, String> {
     nn.maturityM = JsNum(month + ext);
     nn.perf = NotePerf::Performing;
     nn.toldM = None;
+    nn.mods = JsNum(1.0);
     let (mat, rate) = (nn.maturityM.0, nn.ratePct.0);
     news(s, NewsItemKind::Info, format!("You extended {} on {} to {} — {} down, rate to {}%.", n.obligor, n.address, month_label(mat), money(paydown), crate::fmt::to_fixed(rate, 2)));
     Ok("Restructured.".into())

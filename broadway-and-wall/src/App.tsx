@@ -41,12 +41,14 @@ export default function App() {
   // a principal would read them: the year, the goal, the sale, the building.
   // Each still clears its own state, and the next one shows when it does.
   // A card that would not draw itself (pop-ups off, the run over) must not
-  // hold the queue either, so the gates here are the cards' own.
+  // hold the queue either, so the gates here are the cards' own. The year and
+  // the goal are cards the player clicks for, so "Pop-up cards" off, which is
+  // for cards that open by themselves, does not stop them.
   const card = useStore((s) => {
-    if (s.popupsOff) return null;
     const over = !!s.game?.gameOver;
     return s.yearReviewY !== null && s.yearReviewOpen && !over ? "year"
       : s.goalCard && s.game?.goal ? "goal"
+      : s.popupsOff ? null
       : s.exitCard && !over ? "exit"
       : s.deliveryCeremony ? "delivery"
       : null;
@@ -54,10 +56,9 @@ export default function App() {
   // How many moments wait behind the one on screen: the pill counts mounted
   // cards, and only one moment is ever mounted.
   const momentsWaiting = useStore((s) => {
-    if (s.popupsOff) return 0;
     const over = !!s.game?.gameOver;
     const n = [s.yearReviewY !== null && s.yearReviewOpen && !over, !!(s.goalCard && s.game?.goal),
-      !!(s.exitCard && !over), !!s.deliveryCeremony].filter(Boolean).length;
+      !!(s.exitCard && !over) && !s.popupsOff, !!s.deliveryCeremony && !s.popupsOff].filter(Boolean).length;
     return Math.max(0, n - 1);
   });
   useEffect(() => {
@@ -120,7 +121,7 @@ function PhotoFrameHint({ orbit }: { orbit: number }) {
   return (
     <div className="photo-frame-hint">
       {GODOT && !walking && orbit === 72 && (
-        <button type="button" aria-pressed={tele} title="Toggle between wide and skyline lenses"
+        <button type="button" aria-pressed={tele} title={tele ? "Go back to the wide view" : "Zoom in, so towers far away stand taller"}
           onClick={() => {
             godotSend({ t: "photoLens", tele: !tele });
             setTele(!tele);
@@ -128,8 +129,8 @@ function PhotoFrameHint({ orbit }: { orbit: number }) {
           {tele ? "Skyline 38°" : "Wide 72°"}
         </button>
       )}
-      <button type="button" onClick={() => setPhotoFrame(false)} title="Exit photo frame (P or Escape)">
-        Photo frame · P / Esc to exit
+      <button type="button" onClick={() => setPhotoFrame(false)} title="Leave photo mode (P or Escape)">
+        Photo mode · P or Esc to leave
       </button>
     </div>
   );

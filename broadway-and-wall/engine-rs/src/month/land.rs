@@ -129,6 +129,15 @@ fn econ_fields(e: &Econ) -> Option<Value> {
     Some(Value::Object(m))
 }
 
+/// The economy as the land under a deed is priced on it (LandPx, market_of): all but the street's leases, which no
+/// land price reads and which are nine tenths of it. For a step that prices a deed while it writes the state.
+pub fn econ_for_land(s: &mut crate::state::types::GameState) -> Econ {
+    let (street, flats) = (s.econ.streetRolls.take(), s.econ.flatRolls.take());
+    let e = s.econ.clone();
+    (s.econ.streetRolls, s.econ.flatRolls) = (street, flats);
+    e
+}
+
 /// The market as the land kernel reads it (landRs.ts landMarketRs), or None
 /// where it cannot cross or the kernel would not take it.
 ///

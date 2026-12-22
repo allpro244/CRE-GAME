@@ -12,7 +12,7 @@ use super::maturities::Town;
 use super::tables as T;
 use super::{cityjobs, firmops, investors, mind, rivaldebt, room, streetread, transfer};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 
 /// rivals.ts committedEquity + freeCash: cash less what its live jobs and signed closings still need.
 pub fn free_cash(s: &GameState, town: &Town, r: &Rival) -> f64 {

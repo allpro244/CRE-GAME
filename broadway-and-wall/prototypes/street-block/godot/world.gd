@@ -107,6 +107,21 @@ class MB:
 	# streets' ground was one mesh for the whole city, drawn whole every frame)
 	var tile := 0.0
 	var _cur := {}
+	# A city cell's mouldings and bars (_relief, _bar) are plain boxes: a million of them at the Great City, which as
+	# corners of their own were 1.1 GB of the 1.3 GB of building meshes. While `batch` is on they are kept here as
+	# MultiMesh instances of one shared unit shape (world.gd _boxes): 64 bytes a box in place of ~900, same pixels.
+	enum {BOX, COURSE, BAR}
+	var batch := false
+	var boxes := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+
+	func box(kind: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, col: Color) -> void:
+		var b: PackedFloat32Array = boxes[kind]
+		b.push_back(x.x); b.push_back(y.x); b.push_back(z.x); b.push_back(o.x)
+		b.push_back(x.y); b.push_back(y.y); b.push_back(z.y); b.push_back(o.y)
+		b.push_back(x.z); b.push_back(y.z); b.push_back(z.z); b.push_back(o.z)
+		# a mesh keeps its colours in 8 bits, cut down and held to 1: the same shades here
+		b.push_back(floorf(clampf(col.r*255.0,0.0,255.0))/255.0); b.push_back(floorf(clampf(col.g*255.0,0.0,255.0))/255.0)
+		b.push_back(floorf(clampf(col.b*255.0,0.0,255.0))/255.0); b.push_back(floorf(clampf(col.a*255.0,0.0,255.0))/255.0)
 
 	func _s(mat) -> Dictionary:
 		if not surf.has(mat):
@@ -242,8 +257,10 @@ class MB:
 			arr[Mesh.ARRAY_INDEX] = s["idx"]
 			arr[Mesh.ARRAY_VERTEX] = s["v"]
 			arr[Mesh.ARRAY_NORMAL] = s["n"]
-			arr[Mesh.ARRAY_TEX_UV] = s["uv"]
-			arr[Mesh.ARRAY_TEX_UV2] = s["uv2"]
+			# "uv": how many texture coordinates the material reads (0, 1 or, unsaid, both). Eight bytes a corner each.
+			var uvs: int = mat.get_meta("uv", 2) if mat is Material else 2
+			if uvs > 0: arr[Mesh.ARRAY_TEX_UV] = s["uv"]
+			if uvs > 1 or s.has("keep_uv2"): arr[Mesh.ARRAY_TEX_UV2] = s["uv2"]
 			arr[Mesh.ARRAY_COLOR] = s["c"]
 			var fmt := 0
 			if s["c0"].size() == s["v"].size() * 4:
@@ -403,6 +420,9 @@ func _building_materials() -> void:
 	lamp_mat.emission_energy_multiplier = 2.5
 	awning_mat = ShaderMaterial.new()
 	awning_mat.shader = load("res://awning.gdshader")
+	# world triplanar and plain colours read no texture coordinates; carved trim and canvas read one (MB.commit)
+	for m in [band_mat, ceramic, pier_metal, lamp_mat]: m.set_meta("uv", 0)
+	for m in [cornice_mat, awning_mat]: m.set_meta("uv", 1)
 	print("WALLS %d families, materials in %d ms" % [fam_id.size(), Time.get_ticks_msec() - t0])
 
 
@@ -1003,6 +1023,9 @@ func _bar(mb: MB, a: Vector3, b: Vector3, w: float, col: Color) -> void:
 		u = ax.cross(Vector3.RIGHT)
 	u = u.normalized() * w * 0.5
 	var v := ax.cross(u).normalized() * w * 0.5
+	if mb.batch:
+		mb.box(MB.BAR, v, b - a, u, a, col)
+		return
 	var sides := [[u, v], [v, -u], [-u, -v], [-v, u]]
 	for sd in sides:
 		var e0: Vector3 = sd[0] + sd[1]
@@ -1016,7 +1039,86 @@ const ORNATE := ["roman", "beaux", "gothic", "artdeco"]
 func _relief(mb: MB, origin: Vector2, t: Vector2, x: float, width: float, low: float, high: float, depth: float, color: Color, profile := 0) -> void:
 	if high <= low: return
 	var at := origin + t*x
-	_band(mb, PackedVector2Array([at-t*width*0.5,at+t*width*0.5]), [true,false], low, high, depth, color, profile)
+	var p := at-t*width*0.5
+	var q := at+t*width*0.5
+	if mb.batch and depth > 0.0:
+		# _band's box for this one edge: along it, up, and out from the wall
+		if p.distance_to(q) < 0.05: return
+		var e := q-p
+		var n := Vector2(e.y,-e.x).normalized()*depth
+		if profile > 0: color.a = profile/255.0
+		mb.box(MB.COURSE if profile > 0 else MB.BOX, Vector3(e.x,0,-e.y), Vector3(0,high-low,0), Vector3(n.x,0,-n.y), Vector3(p.x,low,-p.y), color)
+		return
+	_band(mb, PackedVector2Array([p,q]), [true,false], low, high, depth, color, profile)
+
+# The unit shapes of MB.boxes, by kind: _band's five faces along x, y up and z out, and _bar's four sides along y.
+var box_meshes: Array[ArrayMesh] = []
+
+func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
+	if box_meshes.is_empty():
+		for profile in [0,1]:
+			var unit := MB.new()
+			_band(unit,PackedVector2Array([Vector2.ZERO,Vector2.RIGHT]),[true,false],0.0,1.0,1.0,Color.WHITE,profile)
+			if profile > 0:
+				# trim.gdshader measures a course in metres: UV2 names the face, the instance gives its size
+				var s: Dictionary = unit.surf[cornice_mat]
+				var n: PackedVector3Array = s["n"]
+				for i in n.size():
+					s["c"][i] = Color.WHITE
+					s["uv2"][i] = Vector2(1.0 if n[i].z>0.5 else (2.0 if n[i].y<-0.5 else 0.0),0.0)
+				s["keep_uv2"] = true
+			box_meshes.append(unit.commit())
+		var rod := MB.new()
+		var u := Vector3.BACK
+		var v := Vector3.RIGHT
+		for sd in [[u,v],[v,-u],[-u,-v],[-v,u]]:
+			var e0: Vector3 = sd[0]+sd[1]
+			var e1: Vector3 = sd[0]-sd[1]
+			rod.quad(awning_mat,e1,Vector3.UP+e1,Vector3.UP+e0,e0,sd[0],ZUV,Vector2.ZERO,Color.WHITE)
+		box_meshes.append(rod.commit())
+	for kind in mb.boxes.size():
+		var buffer: PackedFloat32Array = mb.boxes[kind]
+		if buffer.is_empty(): continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		_lean(mm, buffer.size()/16)
+		mm.mesh = box_meshes[kind]
+		mm.buffer = buffer
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.set_meta("boxes",kind)
+		chunk.add_child(node)
+
+# Godot keeps three copies of a MultiMesh's buffer in RAM for physics interpolation, which this game does not use
+# (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's boxes alone. Turning it on and off makes
+# the three share one array.
+static func _join(mm: MultiMesh) -> void:
+	RenderingServer.multimesh_set_physics_interpolated(mm.get_rid(), true)
+	RenderingServer.multimesh_set_physics_interpolated(mm.get_rid(), false)
+
+# Room for n instances, to be filled with one buffer, with its three copies joined. The first allocation is indirect only
+# to differ from the real one, of the same size, which leaves the joined arrays be; it is given one transform so the
+# card is never read back.
+static func _lean(mm: MultiMesh, n: int) -> void:
+	if n > 0:
+		var r := mm.get_rid()
+		RenderingServer.multimesh_allocate_data(r, n, RenderingServer.MULTIMESH_TRANSFORM_3D, mm.use_colors, mm.use_custom_data, true)
+		RenderingServer.multimesh_instance_set_transform(r, 0, Transform3D())
+		_join(mm)
+	mm.instance_count = n
+
+# The same instances drawn with another mesh. buf is what mm was filled with: MultiMesh.duplicate() would wait for the
+# card and read it back.
+static func _twin(mm: MultiMesh, mesh: Mesh, buf: PackedFloat32Array) -> MultiMesh:
+	var out := MultiMesh.new()
+	out.transform_format = MultiMesh.TRANSFORM_3D
+	out.use_colors = mm.use_colors
+	out.use_custom_data = mm.use_custom_data
+	_lean(out, mm.instance_count)
+	out.mesh = mesh
+	out.buffer = buf
+	return out
 
 # Extruded voussoirs. The pointed arch uses the same two centres as in_shape.
 func _arch(mb: MB, at: Vector2, t: Vector2, spring: float, radius: float, pointed: bool, trim: Color) -> void:
@@ -1522,6 +1624,7 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 	for j in instances.size():
 		mm.set_instance_transform(j,instances[j][0])
 		mm.set_instance_color(j,instances[j][1])
+	_join(mm)
 	var node := MultiMeshInstance3D.new()
 	node.multimesh=mm
 	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost"]:
@@ -4480,6 +4583,7 @@ func _build_cell(key: String) -> void:
 		chunks[key].queue_free()
 		chunks.erase(key)
 	var mb := MB.new()
+	mb.batch = true
 	cur_corbels = {}
 	finish_batch.clear()
 	for b in vols_by_cell.get(key, []):
@@ -4552,6 +4656,7 @@ func _build_cell(key: String) -> void:
 	cell_boxes[key] = eye_boxes
 	chunks[key] = mi
 	_finish_cell(mi)
+	_boxes(mb, mi)
 	_cell_occluder(key, mi)
 	# the cell's cornice brackets and modillions (_corbels): one MultiMesh a shape, children of the
 	# chunk so a rebuild drops them with it
@@ -4567,6 +4672,7 @@ func _build_cell(key: String) -> void:
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_color(i, list[i][1])
+		_join(mm)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		# Only the small brackets under the continuous cornice. The roofline
@@ -7154,6 +7260,7 @@ func _props_merged(kind: String, part: Array) -> void:
 				prop_mmis[pk] = []
 			prop_mmis[pk].append([mm, c, part[1], o])
 			o += xs.size()
+		_join(mm)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.position = c
@@ -7273,6 +7380,7 @@ func _build_props() -> void:
 					var x: Transform3D = xs[i]
 					var gone: bool = i < own.size() and own[i] != "" and dyn.has(own[i])
 					mm.set_instance_transform(i, Transform3D(x.basis.scaled(Vector3.ZERO) if gone else x.basis, x.origin - c) * part[1])
+				_join(mm)
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
 				mmi.position = c

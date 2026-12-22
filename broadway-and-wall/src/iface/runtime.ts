@@ -250,8 +250,7 @@ function hold(s: GameState, c: Count): string | null {
   // a projection) would otherwise send the whole state across at every turn between the two, ~0.2 s a time on the
   // page (7 crossings a month where the store set one new state); on another state TypeScript answers
   if (s !== current) return "not the game's state";
-  const text = JSON.stringify(s, replacer);
-  const r = engine!.state_hold(text);
+  const r = engine!.state_hold(nativeStateText(s));
   if (r) { setHeld(null); return `hold: ${r.slice(0, 60)}`; }
   setHeld(s);
   c.crossings++;
@@ -601,8 +600,12 @@ function nativeReadsAsked(): boolean {
   return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_NATIVE_READS === "1";
 }
 const NATIVE_READS = nativeReadsAsked();
-/** Bound both outstanding reads and previous answers, independently. */
-const WANT_MAX = 4000;
+/**
+ * Bound both outstanding reads and previous answers, independently. The outstanding ones hold a read of every lot in
+ * the biggest town (4,404) and to spare: under that, a list of all buildings dropped its first rows' reads each
+ * round and asked for them again the next.
+ */
+const WANT_MAX = 12000, LAST_MAX = 4000;
 const nr = {
   /** the state the cache answers for */
   s: null as GameState | null,
@@ -713,7 +716,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       nr.answers.set(key, v);
       nr.last.delete(key);
       nr.last.set(key, v);
-      if (nr.last.size > WANT_MAX) nr.last.delete(nr.last.keys().next().value as string);
+      if (nr.last.size > LAST_MAX) nr.last.delete(nr.last.keys().next().value as string);
       n++;
     });
   } catch { lane.setHeld(null); }

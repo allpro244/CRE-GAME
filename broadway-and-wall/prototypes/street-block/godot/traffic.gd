@@ -69,11 +69,30 @@ var bufs_lo: Array = []
 var eye := Vector3.ZERO             # the camera (life.gd)
 var clear_r := 0.0                   # --life-clear: no car dealt out within this of the eye
 var dealing := false                 # dealing the whole pool out (a jump: nothing on screen yet)
-const SEEN_M := 150.0                # cars further than this from the eye may come and go unseen
+const SEEN_M := 150.0                # the simulation treats a car further than this from the eye as unseen
 
 
-# could the camera see a car at p? (in its view and within SEEN_M): cars come onto or leave the
-# street only where it cannot, so none pops in or vanishes in sight
+# every car drawn now, for tools/check-cars.gd: [id, place (payload), how much of it shows 0-1, model]
+func cars_drawn(_cam: Camera3D, _t: float) -> Array:
+	var out := []
+	if n == 0 or not active or not is_visible_in_tree():
+		return out
+	for i in n:
+		if c_hash[i] <= density:
+			var p: Vector2 = _place(i)[0]
+			out.append(["near%d" % i, p + Vector2(c_off[i].x, -c_off[i].z), 1.0, MODELS[c_model[i]]])
+	return out
+
+
+# is p on the screen, however far off? (the pops counter's test; _seen gives up at SEEN_M, so a
+# count made with it could never report the cars that come and go in plain view beyond that)
+func _on_screen(p: Vector2) -> bool:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return cam != null and active and cam.is_position_in_frustum(Vector3(p.x, 1.0, -p.y))
+
+
+# could the camera see a car at p? (in its view and within SEEN_M): the test the simulation deals
+# cars out and takes them off by
 func _seen(p: Vector2) -> bool:
 	var q := Vector3(p.x, 1.0, -p.y)
 	if q.distance_to(eye) > SEEN_M:
@@ -401,7 +420,7 @@ func _edges_near(p: Vector2, r: float) -> Array:
 
 
 var guard_log := 0 if OS.get_environment("LIFE_OVERLAP") != "" else 8   # (the overlap check logs a few)
-var pops := 0                       # cars that left the street in sight (must stay 0)
+var pops := 0                       # cars taken off the street while on the screen, at any distance
 var seen_touch := 0                 # ... and the steps one stayed touching in sight
 var cleared := 0                    # cars taken off the street by the separation's last check
 var spawned_now := {}              # cars dealt out afresh this step (no earlier place to go back to)
@@ -410,8 +429,8 @@ func _spawn(i: int) -> void:
 	# of its lane and clear of the junctions at either end
 	var lists := _edges_near(centre, radius * 0.9)
 	var placed := false
-	if not dealing and c_edge[i] >= 0 and c_hash[i] <= density and _seen(_place(i)[0]):
-		pops += 1                    # (should never happen: counted for the overlap check)
+	if not dealing and c_edge[i] >= 0 and c_hash[i] <= density and _on_screen(_place(i)[0]):
+		pops += 1
 	_leave_box(i)
 	for attempt in 10:
 		var e := 0
@@ -686,6 +705,10 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	centre = Vector2(focus_xz.x, -focus_xz.z)
 	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
 	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
+		if placed_at != Vector2.INF:
+			for i in n:
+				if c_hash[i] <= density and c_edge[i] >= 0 and _on_screen(_place(i)[0]):
+					pops += 1
 		placed_at = centre
 		box_grid = {}
 		_read_parked()
@@ -1483,6 +1506,8 @@ func _separate(prev_s: PackedFloat32Array, prev_e: PackedInt32Array, prev: Array
 				var ot: String = _box_of(hb[4], false)[4] if hb[4] is int else "parked"
 				print("TRAFFIC guard %s x %s held %s, stuck %.1f" % [b2[4], ot, hb[4] is int and held.has(hb[4]), c_stuck[i]])
 			_leave_box(i)
+			if _on_screen(a[0]):
+				pops += 1
 			c_hash[i] = 9.0          # off the street (the hidden cars retry a place every so often)
 			a[0] = Vector2(INF, INF)
 			cleared += 1

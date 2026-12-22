@@ -322,7 +322,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			var tc := Time.get_ticks_usec()
 			_apply_city(m["city"])
 			if pcb: pcb.city_built((Time.get_ticks_usec() - tc) / 1000.0)
-		"bench-seg", "bench-cam", "bench-save", "bench-click":
+		"bench-seg", "bench-cam", "bench-save", "bench-click", "bench-spots", "bench-view":
 			if pcb: pcb.handle(m)
 		"sky":
 			# the game's month and weather (step 4, light): atmosphere.gd
@@ -781,6 +781,10 @@ func _apply_city(payload: Dictionary) -> void:
 	proj_key = ""
 	resting = false   # (apply_tier below gives the view its screen buffers back)
 	get_viewport().disable_3d = false
+	# While TAA or FSR2 is on, Godot keeps every instance buffer it is given twice, for things that move. A town
+	# stands still, so its buffers are filled with both off. apply_tier below turns them back on, before any frame.
+	get_viewport().use_taa = false
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	world = preload("res://world.gd").new()
 	add_child(world)
 	world.build(payload)
@@ -829,6 +833,12 @@ func _apply_city(payload: Dictionary) -> void:
 	_build_owned(owned_list)
 	_build_marks()
 	print("NAMES %d place, %d seams" % [place_labels.size(), C.get("seams", []).size()])
+	# The town stands: the ground's outlines and lines were read to build it and nothing reads them again, but for
+	# the kerbs (world.gd _site_trucks). streets.gd keeps a copy of its own with the same lists in it.
+	for plan in [C, world.streets.P if world.streets else {}]:
+		for k in ["ground", "linew", "points", "faces"]: plan.erase(k)
+	C["lines"] = {"curb": C.get("lines", {}).get("curb", [])}
+	if world.streets: world.streets.P.erase("lines")
 	if _flag("--mem"):   # where the memory is, once the city has been drawn
 		get_tree().create_timer(3.0).timeout.connect(func(): preload("res://mem.gd").report(self, "city"))
 

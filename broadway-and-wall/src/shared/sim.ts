@@ -23,9 +23,9 @@ export const MILESTONES: { id: string; label: string; test: (s: GameState, nw: n
   { id: "fund1", label: "A fund raised and returned", test: (s) => !!(s.fund?.settled && !s.fund.failed && !s.fund.inKind) || (s.fundsRaised ?? 0) >= 2 },
   { id: "nw500", label: "Net worth $500M", test: (_s, nw) => nw >= 500e6 },
   { id: "street1", label: "Top of the league", test: (s) => (s.yearMarks ?? []).some((m) => m.y >= 0 && m.rank === 1) },
-  { id: "nw1b", label: "The billion-dollar book", test: (_s, nw) => nw >= 1e9 },
+  { id: "nw1b", label: "Net worth $1B", test: (_s, nw) => nw >= 1e9 },
   { id: "ten", label: "Ten buildings under management", test: (s) => Object.keys(s.holdings).length >= 10 },
-  { id: "twentyfive", label: "A quarter-hundred holdings", test: (s) => Object.keys(s.holdings).length >= 25 },
+  { id: "twentyfive", label: "Twenty-five buildings under management", test: (s) => Object.keys(s.holdings).length >= 25 },
   { id: "half", label: "Fifty years in town", test: (s) => s.month >= 600 },
   // PAST THE HALF CENTURY.
   //
@@ -39,7 +39,7 @@ export const MILESTONES: { id: string; label: string; test: (s: GameState, nw: n
   // A big book is one way to matter; owning a recognisable share of the city,
   // or having built a quarter-hundred of the buildings standing in it, is
   // another, and it is the one a hundred-year town would actually remember.
-  { id: "nw5b", label: "Five billion under management", test: (_s, nw) => nw >= 5e9 },
+  { id: "nw5b", label: "Net worth $5B", test: (_s, nw) => nw >= 5e9 },
   { id: "fifty", label: "Fifty buildings under management", test: (s) => Object.keys(s.holdings).length >= 50 },
   { id: "hundred", label: "A hundred deeds recorded", test: (s) => Object.keys(s.holdings).length + s.exits.length >= 100 },
   { id: "builder", label: "Twenty-five buildings of your own making", test: (s) => (s.delivered ?? 0) >= 25 },

@@ -146,21 +146,21 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     if in_kind != 0.0 { let f = fund::fm(s); f.inKind = Some(JsNum(f.inKind.map_or(0.0, |v| v.0) + in_kind)); }
     let note = T::TRUST_NOTE_M;
     if defaulted {
-        let mut text = String::from("Your defaulted fund is wound up by its LPs. ");
+        let mut text = String::from("Your defaulted fund is wound up by its investors. ");
         if receivered != 0.0 {
             text += &format!("{} job{} in the ground went to the receiver{}. ", crate::fmt::number_to_string(receivered), plural(receivered),
-                if receiver_surplus > 0.0 { format!(" ({} over the construction loans, to the vehicle)", money(receiver_surplus)) } else { String::new() });
+                if receiver_surplus > 0.0 { format!(" ({} over the construction loans, to the fund)", money(receiver_surplus)) } else { String::new() });
         }
-        if in_kind != 0.0 { text += &format!("{} building{} went in kind to the LPs' liquidating trust with their mortgages. ", crate::fmt::number_to_string(in_kind), plural(in_kind)); }
+        if in_kind != 0.0 { text += &format!("{} building{} went to the investors' liquidating trust, mortgages included. ", crate::fmt::number_to_string(in_kind), plural(in_kind)); }
         if let Some(g) = &to_gp {
             if g.total > 0.0 { text += &format!("Your trust share: {} of GP advances (senior), {} co-invest; paid as a note over {} months. ", money(g.advance), money(g.coinvest), crate::fmt::number_to_string(note)); }
             if g.written_off > 0.0 { text += &format!("{} of GP advances written off.", money(g.written_off)); }
         }
         fund::news(s, NewsItemKind::Warn, text);
     } else if bought_in + in_kind > 0.0 {
-        let mut text = String::from("Fund extension expired. ");
-        if bought_in != 0.0 { text += &format!("You bought {} building{} at NAV for {}, through the waterfall.", crate::fmt::number_to_string(bought_in), plural(bought_in), money(paid_total)); }
-        if in_kind != 0.0 { text += &format!(" {} distributed in kind to the LPs' liquidating trust with their mortgages.", crate::fmt::number_to_string(in_kind)); }
+        let mut text = String::from("Fund extension expired.");
+        if bought_in != 0.0 { text += &format!(" You bought {} building{} at NAV for {}, through the waterfall.", crate::fmt::number_to_string(bought_in), plural(bought_in), money(paid_total)); }
+        if in_kind != 0.0 { text += &format!(" {} building{} went to the investors' liquidating trust, mortgages included.", crate::fmt::number_to_string(in_kind), plural(in_kind)); }
         if let Some(g) = &to_gp {
             if g.total > 0.0 {
                 text += &format!(" Your trust share: {} GP advances (senior), {} co-invest{}; paid as a note over {} months.", money(g.advance), money(g.coinvest),

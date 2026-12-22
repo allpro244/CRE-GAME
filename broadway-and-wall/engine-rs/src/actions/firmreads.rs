@@ -160,11 +160,11 @@ fn card_lines(s: &GameState, r: &Rival) -> Value {
     let fund = if truthy(r.fundSize) {
         let size = r.fundSize.unwrap().0;
         let vintage = T::START_YEAR + (r.fundM.unwrap_or(r.bornM).0 / 12.0).floor();
-        let mut f = format!("Fund {}, ${}M, {} vintage", ns(r.funds.map_or(1.0, |v| v.0)), to_fixed(size / 1e6, 0), ns(vintage));
+        let mut f = format!("Fund {}, ${}M, raised in {}", ns(r.funds.map_or(1.0, |v| v.0)), to_fixed(size / 1e6, 0), ns(vintage));
         if closed { f += &format!(" · ends {}", ns(end_y())); }
         if let Some(d) = r.fundDeployed { f += &format!(" · {}% invested", ns(round(100.0 * d.0 / size))); }
         Some(f)
-    } else if closed { Some(format!("A closed-end vehicle ending {}", ns(end_y()))) } else { None };
+    } else if closed { Some(format!("A closed-end fund ending {}", ns(end_y()))) } else { None };
     let e = &m.edge;
     let edge = [
         if e.buildCost.0 < 1.0 { format!("its own crews (builds at {}% of a contractor's price)", ns(round(100.0 * e.buildCost.0))) } else { String::new() },
@@ -186,8 +186,8 @@ fn card_lines(s: &GameState, r: &Rival) -> Value {
         "edge": edge,
         "plans": plans,
         "box": format!("{land} · {worn} · {build}"),
-        "outlook": format!("reads rent growth {} points a year against the survey and exit caps {} points · {trend}", sgn(g), sgn(-c)),
-        "people": m.people.iter().map(|p| format!("{}, {} \u{2014} {}", p.name, p.role.to_lowercase(), p.from)).collect::<Vec<_>>(),
+        "outlook": format!("expects rent growth {} points a year against the survey and exit caps {} points · {trend}", sgn(g), sgn(-c)),
+        "people": m.people.iter().map(|p| format!("{}, {}: {}", p.name, p.role.to_lowercase(), p.from)).collect::<Vec<_>>(),
     });
     if let Some(f) = fund { out["fund"] = Value::String(f); }
     out
@@ -250,7 +250,7 @@ pub fn mandate_line(m: &FirmMind, index_rate: Option<f64>) -> String {
     };
     let tgt = match index_rate {
         Some(i) => format!("{}%", crate::fmt::to_fixed(i + m.premiumPp.0, 1)),
-        None => format!("{} points over the loan index", crate::fmt::to_fixed(m.premiumPp.0, 1)),
+        None => format!("{} points over the base rate", crate::fmt::to_fixed(m.premiumPp.0, 1)),
     };
     let basis = match word(&m.basis).as_str() { "unlevered" => "unlevered", "levered_irr" => "levered IRR", _ => "its cost of space" };
     let hold = match m.holdYears.val() { None => "no planned exit".to_string(), Some(y) => format!("{}-year holds", crate::fmt::number_to_string(y.0)) };
@@ -264,14 +264,14 @@ pub fn firm_capital(s: &GameState) -> Value {
     let f = crate::month::monthclose::firm_capital_read(s);
     let (lender, exits, held) = (f.lender, f.exits, f.holdings);
     let details = [
-        (if lender >= 70.0 { "Desks know your name — paper prices it" } else if lender >= 40.0 { "Ordinary banking relationships" } else { "Thin file with the lenders in town" }).to_string(),
-        if exits == 0.0 { "No profitable voluntary exit on the record".into() } else { format!("{} clean exit{} — LPs and desks notice", crate::fmt::number_to_string(exits), if exits == 1.0 { "" } else { "s" }) },
-        (if f.live_fund { "Live fund — LP capital on a second account" } else if f.fund_failed { "A prior vehicle failed — the street remembers" }
-         else if f.fund_realised { "A fund raised and returned — a track record LPs can underwrite" } else { "No fund raised yet" }).to_string(),
-        if f.nw >= 1e9 { "Billion-dollar book".into() } else if held >= 10.0 { format!("{} deeds · building the book", crate::fmt::number_to_string(held)) }
-        else if held == 0.0 { "No deeds yet".into() } else { "Still building the book".into() },
+        (if lender >= 70.0 { "Lenders know your name, and price your loans on it" } else if lender >= 40.0 { "Ordinary banking relationships" } else { "Little record yet with the lenders in town" }).to_string(),
+        if exits == 0.0 { "No profitable sale yet; forced sales do not count".into() } else { format!("{} profitable sale{}: investors and lenders notice", crate::fmt::number_to_string(exits), if exits == 1.0 { "" } else { "s" }) },
+        (if f.live_fund { "A fund is running on investors' money" } else if f.fund_failed { "An earlier fund failed, and investors remember" }
+         else if f.fund_realised { "A fund raised and paid back: a record investors can judge" } else { "No fund raised yet" }).to_string(),
+        if f.nw >= 1e9 { "Net worth over $1 billion".into() } else if held >= 10.0 { format!("{} properties, still building the portfolio", crate::fmt::number_to_string(held)) }
+        else if held == 0.0 { "No properties yet".into() } else { "Still building the portfolio".into() },
     ];
-    let ids = [("lender", "Lender standing"), ("exits", "Clean exits"), ("vehicle", "Vehicle"), ("book", "Book")];
+    let ids = [("lender", "Reputation with lenders"), ("exits", "Profitable sales"), ("vehicle", "Fund"), ("book", "Portfolio")];
     let hit = T::MILESTONE_LABELS.iter().filter(|(id, _)| s.milestones.get(id).is_some()).count() as f64;
     json!({
         "tier": n(f.tier),

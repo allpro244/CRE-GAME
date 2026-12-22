@@ -23,11 +23,11 @@ fn land_value(s: &GameState, rec: &ParcelRecord) -> f64 { let m = land::market_o
 fn blocker(s: &GameState, h: Option<&Holding>, rec: Option<&ParcelRecord>) -> Option<String> {
     let (Some(h), Some(rec)) = (h, rec) else { return Some("You don't own that.".into()) };
     if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return Some("No building here; vacant land. Sell it or ground-lease it.".into()); }
-    if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(&h.bbl).is_some()) { return Some("You are the ground lessor here already.".into()); }
+    if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(&h.bbl).is_some()) { return Some("You already lease this land out.".into()); }
     if h.groundRentOut.is_some() { return Some("The land under it is already sold.".into()); }
     if h.jv.is_some() || h.fundOwned == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { return consent_for(s, Some(h), Consent::GroundLease); }
-    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| *b == h.bbl)) { return Some("Pledged to your facility — release it there first.".into()); }
-    if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { return Some("The lender has a file open on it. Nobody buys the fee under a building in workout.".into()); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| *b == h.bbl)) { return Some("It is pledged to your portfolio facility. Release it there first.".into()); }
+    if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { return Some("Its loan is in workout. Nobody buys the land until that is settled.".into()); }
     if h.sale.is_some() { return Some("It is on the market. Pull the listing first.".into()); }
     if s.developments.get(&h.bbl).is_some() || h.renovatingUntilM.is_some_and(|m| s.month.0 < m.0) { return Some("Not while it is under construction.".into()); }
     None
@@ -61,7 +61,7 @@ fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     let value_after = credit::owned_holding_value_from_rec(s, dv, &rec, &after);
     let q = Quote { price, rent_yr, costs, payoff, tax, to_owner, value_before, value_after };
     if to_owner < 0.0 {
-        return Err(Refused::Short(format!("The land sells for less than the mortgage, its break fee and the tax — ${} short. A fee buyer will not take it subject to your lender.", loc(round(-to_owner))), q));
+        return Err(Refused::Short(format!("The land sells for ${} less than the mortgage, its prepayment penalty, the closing costs and the tax. No buyer takes the land with your mortgage on it.", loc(round(-to_owner))), q));
     }
     Ok(q)
 }
@@ -135,15 +135,15 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             });
             let text = format!("Sold the land under {addr} to {holder} for ${} and leased it back for 99 years at ${} a year, rising 2% a year and reset to market every {} years (never down).{}",
                 loc(q.price), loc(q.rent_yr), crate::fmt::number_to_string(T::GROUND_FMV_RESET_M / 12.0),
-                if q.payoff > 0.0 { " The mortgage was retired from the proceeds." } else { "" });
+                if q.payoff > 0.0 { " The mortgage was paid off from the sale." } else { "" });
             let n = deal(s, text);
             s.news.insert(0, n);
-            Outcome { msg: Some(format!("Land sold for ${} — ${} to you after costs{} and tax.", loc(q.price), loc(round(q.to_owner)), if q.payoff > 0.0 { ", the mortgage" } else { "" })), ..Outcome::ok() }
+            Outcome { msg: Some(format!("Land sold for ${}. You keep ${} after costs{} and tax.", loc(q.price), loc(round(q.to_owner)), if q.payoff > 0.0 { ", the mortgage" } else { "" })), ..Outcome::ok() }
         } else {
             // leasehold.ts buyLandBack(s, parcels, bbl): the fee bought back from the ground investor; freehold again
             let Some(h0) = s.holdings.get(&bbl).cloned().filter(|h| h.groundRentOut.is_some()) else { return Outcome::err("You own the land here.") };
             let cost = land_buyback_cost(s, p, &mut snap, &h0);
-            if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Outcome::err(format!("Land buyback costs ${}; not enough cash or line.", loc(cost))); }
+            if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Outcome::err(format!("Buying the land back costs ${}. You can raise ${}.", loc(cost), loc(credit::fundable_now(s, &mut dv, p, &mut snap, true)))); }
             s.monthReserve = None;
             credit::loc_memo_clear();
             let paid = credit::fund_cash_need(s, &mut dv, p, &mut snap, cost, true);

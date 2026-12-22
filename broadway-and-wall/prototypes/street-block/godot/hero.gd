@@ -320,26 +320,15 @@ func _props_near(p: Vector3, r: float) -> Array:
 	return out
 
 
-# is p inside a vehicle in the traffic (traffic.gd: one buffer per model, 20 floats a car,
-# origin at 3/7/11; parked-away cars have a zero basis)?
+# is p inside a vehicle in the traffic (flow.gd), or a passer-by?
 func _in_vehicle(p: Vector3) -> bool:
 	if p.y > 4.0:
 		return false
 	var lf = city.get("life")
-	if lf == null or lf.get("traffic") == null:
+	if lf == null or lf.get("flow") == null:
 		return false
-	var tr = lf.traffic
-	for m in tr.bufs.size():
-		var b: PackedFloat32Array = tr.bufs[m]
-		var r2 := 7.0 if m == tr.bufs.size() - 1 else 6.5    # metres squared: ~2.6 m round a car
-		var k := 0
-		while k + 11 < b.size():
-			if b[k] != 0.0 or b[k + 2] != 0.0:
-				var dx: float = b[k + 3] - p.x
-				var dz: float = b[k + 11] - p.z
-				if dx * dx + dz * dz < r2:
-					return true
-			k += 20
+	if lf.flow.car_near(p, 2.6):
+		return true
 	# and not inside a passer-by (people.gd: p_at, payload frame)
 	if p.y < 2.3 and lf.get("people") != null:
 		var at: PackedVector2Array = lf.people.p_at

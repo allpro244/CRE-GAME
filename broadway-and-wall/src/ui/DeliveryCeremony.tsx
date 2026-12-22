@@ -1,5 +1,6 @@
 import { useStore } from "@/state/store";
 import { usd, sf } from "@/ui/format";
+import { devUseLabel } from "@/ui/panels/shared";
 
 /**
  * Non-blocking delivery moment — offers to fly to the building on the map.
@@ -33,7 +34,7 @@ export default function DeliveryCeremony() {
         </div>
         <div className="delivery-title" id="delivery-title">{ceremony.address}</div>
         <div className="delivery-meta mono">
-          {ceremony.use} · {sf(ceremony.sf)}
+          {devUseLabel(ceremony.use) ?? ceremony.use} · {sf(ceremony.sf)}
         </div>
         {/* YOUR OWN DELIVERY, TOLD AS A RESULT. The value is the Portfolio's
             mark, the basis is the all-in the holding now carries — land plus

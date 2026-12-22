@@ -95,7 +95,7 @@ export function describeGame(g: GameState): string {
   return [
     g.citySize ? sizeName(g.cityIsland ?? DEFAULT_CITY, g.citySize) : "",
     g.cityDev ? devName(g.cityDev) : "",
-    g.setup?.cash0 && !g.setup.sandbox ? usd(g.setup.cash0) : "",
+    g.setup?.cash0 && !g.setup.sandbox ? `started with ${usd(g.setup.cash0)}` : "",
     describeSetup(g.setup && { ...g.setup, sandbox: false }),
   ].filter(Boolean).join(" · ");
 }

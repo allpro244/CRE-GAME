@@ -659,7 +659,7 @@ function queueDeliveryCeremony(
     if (own && oh && parcels) {
       const v = ownedHoldingValue(next, parcels, oh);
       const addr = resolveRec(parcels, next, own)?.address ?? own;
-      toast(`${addr} is finished. Worth ${usdShort(v)}, total cost ${usdShort(oh.costBasis)}.`);
+      sayAfter(`${addr} is finished. Worth ${usdShort(v)}, total cost ${usdShort(oh.costBasis)}.`);
     }
     return;
   }
@@ -689,7 +689,7 @@ function queueDeliveryCeremony(
     },
   });
   if (player.includes(bbl)) {
-    toast(`${rec?.address ?? "Your building"} is finished.`);
+    sayAfter(`${rec?.address ?? "Your building"} is finished.`);
   }
 }
 
@@ -800,6 +800,9 @@ function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: s
   useStore.setState({ toast: { text: text.replace(/ [\u2013\u2014] /g, ", "), kind, at: Date.now(), attnKey } });
 }
 
+/** Said after this tick: the month's own line comes in the same one, and the page draws only the last. */
+const sayAfter = (text: string) => { setTimeout(() => toast(text), 30); };
+
 // WHAT AN ORDER DID, IN ONE LINE: read from the game before it (a) and after it (b), never from the engine's words.
 const addressOf = (bbl: string) => useStore.getState().parcels?.[bbl]?.address ?? "the building";
 /** Your cash across an order. The engine pays the line of credit down out of idle cash in the same step: added back. */
@@ -853,7 +856,7 @@ function recapBit(a: GameState, b: GameState): string {
   if (r.months <= 1) return "";
   const bits: string[] = [];
   bits.push(`Net worth ${usdSigned(r.nw1 - r.nw0)}`);
-  if (r.leases) bits.push(`${r.leases} lease${r.leases === 1 ? "" : "s"} signed`);
+  if (r.leases) bits.push(`${r.leases} new lease${r.leases === 1 ? "" : "s"}`);
   if (r.bought) bits.push(`${r.bought} bought`);
   if (r.sold) bits.push(`${r.sold} sold`);
   if (r.delivered) bits.push(`${r.delivered} delivered`);
@@ -869,7 +872,8 @@ async function writeNamed(slot: string, game: GameState): Promise<boolean> {
     return false;
   }
   await useStore.getState().refreshSlots();
-  toast(`Saved as ${slot}, ${monthLabel(game.month)}.`);
+  const date = monthLabel(game.month);
+  toast(`Saved as ${slot}${slot.includes(date) ? "" : `, ${date}`}.`);
   return true;
 }
 
@@ -1806,7 +1810,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     const loi = game.lois.find((l) => l.id === id);
     if (action === "decline" && loi) toast(`Turned down ${loi.name} at ${addressOf(loi.bbl)}.`);
-    else if (r.msg) toast(r.msg);
+    else if (r.msg) toast(r.msg + moneyMoved(game, r.s, loi?.bbl));
     void persist(r.s);
     return { ok: true, msg: r.msg };
   },
@@ -1959,7 +1963,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(answerAsk, [game, parcels, id, action]);
     if (r.err) { toast(r.err, "err"); if (r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
-    if (r.msg) toast(r.msg);
+    if (r.msg) toast(r.msg + moneyMoved(game, r.s, game.asks?.find((a) => a.id === id)?.bbl));
     void persist(r.s);
   },
 
@@ -2173,7 +2177,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const deal = r.s.talks?.[bbl];
     if (deal?.agreed) toast(agreedLine(deal));
     else if (!deal) toast(`The seller of ${addressOf(bbl)} refused, and the talks are over.`, "err");
-    else if (r.msg) toast(r.msg);
+    // (the one answer without a price in it: a last month's refusal)
+    else if (r.msg) toast(/\d/.test(r.msg) ? r.msg : `The seller turned down ${usdShort(price)} and wants ${usdShort(deal.theirPrice)}.`);
   },
 
   closeDeal: async (bbl, product, lev) => {
@@ -2752,7 +2757,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(offerGroundLease, [game, parcels, bbl, years, review]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(r.msg ?? "Land offered for lease.");
+    toast(`${addressOf(bbl)} is offered on a ${Math.round(years)}-year ground lease. It waits for a tenant.`);
     void persist(r.s);
   },
 
@@ -2793,7 +2798,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const cash = r.s.cash - game.cash + paydown;
     if (sold && cardsOpen()) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : cash } });
     const opened = (r.s.exchanges?.length ?? 0) > (game.exchanges?.length ?? 0);
-    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : ` ${usdShort(cash)} added to cash.`}${
+    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : cash < 0 ? ` You paid ${usdShort(-cash)} to clear its loan and costs.` : ` ${usdShort(cash)} added to cash.`}${
       opened ? " The tax is put off if you buy in time: see Portfolio." : ""}`);
     void persist(r.s);
   },

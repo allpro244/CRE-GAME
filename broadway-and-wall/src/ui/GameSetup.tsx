@@ -280,7 +280,9 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
               {seg(START_CASH_CHOICES.map((v) => ({ id: v, label: shortUsd(v), disabled: d.sandbox })), customCash || d.sandbox ? -1 : d.cash0, (v) => { up({ cash0: v }); setCashText(null); }, "Starting cash")}
               <input id="setup-cash" className={"hs-input mono" + (customCash ? " on" : "")} inputMode="decimal" disabled={d.sandbox}
                 placeholder={`$${CASH_MIN / 1e6}M to $${CASH_MAX / 1e6}M`} aria-label="Another amount, in millions of dollars"
-                aria-invalid={badCash} value={cashText ?? ""} onChange={(e) => {
+                aria-invalid={badCash} value={cashText ?? (customCash && !d.sandbox ? `$${d.cash0 / 1e6}M` : "")} onChange={(e) => {
+                  // emptied: back to the standard amount, not a field to fix
+                  if (!e.target.value.trim()) { setCashText(null); if (customCash) up({ cash0: DEFAULT_START_CASH }); return; }
                   setCashText(e.target.value);
                   const cash0 = capitalFromText(e.target.value);
                   if (cash0 !== null) up({ cash0 });

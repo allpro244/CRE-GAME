@@ -85,6 +85,30 @@ pub fn rent_capacity(e: &mut Econ, sector: Option<&str>, k: &str) -> f64 {
     let cap = r0.unwrap() * (e.cpi.map_or(1.0, |v| v.0) / max(1e-6, acpi)) * (prod / max(1e-9, p0));
     cap / idx.unwrap()
 }
+pub static P2: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub fn p2() -> u8 { P2.load(std::sync::atomic::Ordering::Relaxed) }
+/// what a firm's books leave a year for rent
+pub fn rent_from_books(e: &Econ, t: &Tenant, f: &TenantFin) -> f64 {
+    let rev = f.revRef.map_or(f.rev0.0, |v| v.0);
+    let short = e.nat.as_ref().map_or(4.0, |n| n.policy.0) / 100.0;
+    let rate = f.float.0 * (short + f.spread.0) + (1.0 - f.float.0) * f.fixed.0;
+    let keep = match p2() {
+        1 => f.debt.0 * rate,
+        2 => { let one = tenant::lender_debt_cap(f.lev.0 * 1.5, rate / 1.5, 1.0, 1.0); f.debt.0 / max(1e-6, one) }
+        _ => { let (mg, _) = tenant::book_profile(t.sector.as_str(), t.r#use.map(|u| u.as_str()), t.ind.map(|v| v.0));
+            rev * mg * T::get(T::GRADE, &crate::fmt::number_to_string(t.credit.0)).and_then(|g| T::get(g, "margin")).unwrap_or(1.0) }
+    };
+    rev * (1.0 - f.otherShare.0) - keep
+}
+/// what a firm can pay a foot over the market rent of where it is (home), or of the town's typical space
+pub fn spare_psf(e: &mut Econ, t: &Tenant, k: &str, feet: f64, home: Option<f64>) -> f64 {
+    let idx = e.effRentIdx.as_ref().and_then(|m| m.get(k)).map(|v| v.0).or_else(|| e.rentIdx.get(k).map(|v| v.0)).unwrap_or(0.0);
+    let left = match t.fin.as_ref() {
+        Some(f) => rent_from_books(e, t, f),
+        None => { let mut x = t.clone(); x.rentPsf = JsNum(e.rentIdx.get(k).map_or(idx, |v| v.0)); x.sf = JsNum(feet); tenant::tenant_fin(e, &mut x); rent_from_books(e, &x, x.fin.as_ref().unwrap()) }
+    };
+    left / max(1.0, feet) - home.unwrap_or(idx)
+}
 /// tenantBooks.ts entrantMargin
 pub fn entrant_margin(e: &mut Econ, sector: &str, k: &str, space: f64) -> f64 {
     let p = |f: &str| T::get(T::FIRM_PROFILE, sector).and_then(|x| T::get(x, f)).unwrap_or(f64::NAN);

@@ -66,6 +66,7 @@ pub fn with_opening<T>(refs: [Option<f64>; 3], f: impl FnOnce() -> T) -> T {
     OPENING_NAMES.with(|n| *n.borrow_mut() = None);
     out
 }
+thread_local! { static HOME: Cell<Option<f64>> = const { Cell::new(None) }; }
 const REQ_FIT: [f64; 3] = [0.8, 0.5, 0.5];
 const FIT_W: f64 = 12.0;
 const CATCHMENT: f64 = 0.5;
@@ -581,7 +582,7 @@ fn with_book<R>(s: &mut GameState, ri: usize, k: usize, mkt: f64, m: f64, f: imp
 
 /// value: what `firm` would make of `take` feet of `k` in this building
 #[allow(clippy::too_many_arguments)]
-fn value_of(s: &mut GameState, v: &mut View, firm: &mut Tenant, k: usize, b: &Bld, ri: usize, take: f64, term_m: f64, stay: bool, moving: bool) -> Opt {
+fn value_of(s: &mut GameState, v: &mut View, firm: &mut Tenant, k: usize, b: &Bld, ri: usize, take: f64, term_m: f64, stay: bool, moving: bool, spare: Option<f64>) -> Opt {
     let ks = COMM[k];
     let m = v.m;
     let mkt = b.mkt(k);
@@ -590,8 +591,9 @@ fn value_of(s: &mut GameState, v: &mut View, firm: &mut Tenant, k: usize, b: &Bl
     let res = tm::reservation(&L, ks, post, term_m, stay, b.stressed, v.months_to_let(s, k), &s.econ);
     let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), b.pos, tm::hour_cost(firm));
     let fr = if k == 1 { v.foot_rel(s, &b.bbl) } else { None };
-    let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks);
-    let worth = tm::worth_of(firm, ks, mkt, b.sc(k), take, pc.0, fr, cap);
+    let cap = if lr::p2() > 0 { 1.0 } else { lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks) };
+    let mut worth = tm::worth_of(firm, ks, mkt, b.sc(k), take, pc.0, fr, cap);
+    if lr::p2() > 0 { worth += match spare { Some(x) => x, None => lr::spare_psf(&mut s.econ, firm, ks, take, Some(worth)) }; }
     let mv = if !stay && moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
     let u = match firm.tasteU { Some(t) if stay => t.0, _ => tm::gumbel(draws::rng(s)) };
     if stay && firm.tasteU.is_none() { firm.tasteU = Some(JsNum(fixed(u, 4))); }
@@ -653,6 +655,17 @@ fn shop(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, want: f64, fro
     });
     v.look[k] = looks;
     let mut out: Vec<Opt> = stay.into_iter().collect();
+    let spare = if lr::p2() == 0 { 0.0 } else {
+        let home = match from_ri.and_then(|ri| v.at[ri].clone().flatten()) {
+            Some(b) if b.mkt(k) > 0.0 => {
+                let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), b.pos, tm::hour_cost(firm));
+                let fr = if k == 1 { v.foot_rel(s, &b.bbl) } else { None };
+                Some(tm::worth_of(firm, ks, b.mkt(k), b.sc(k), want, pc.0, fr, 1.0))
+            }
+            _ => HOME.with(|h| h.get()),
+        };
+        lr::spare_psf(&mut s.econ, firm, ks, want, home)
+    };
     let mut n = 0;
     while n < SHORTLIST && tot > 1e-12 && !cands.is_empty() {
         n += 1;
@@ -665,9 +678,9 @@ fn shop(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, want: f64, fro
             C::P(pi) => {
                 let (take, pmkt, psc, ppost, pload, ppos, pbbl, pbook) = { let p = &v.player[k][pi]; (min(want, p.avail), p.mkt, p.sc, p.post, p.load, p.pos, p.bbl.clone(), p.book.clone()) };
                 let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), ppos, tm::hour_cost(firm));
-                let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks);
+                let cap = if lr::p2() > 0 { 1.0 } else { lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks) };
                 let fr = if k == 1 { v.foot_rel(s, &pbbl) } else { None };
-                let worth = tm::worth_of(firm, ks, pmkt, psc, take, pc.0, fr, cap);
+                let worth = tm::worth_of(firm, ks, pmkt, psc, take, pc.0, fr, cap) + spare;
                 let mv = if moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
                 let u = tm::gumbel(draws::rng(s));
                 let typ = v.typ_load(s, k);
@@ -688,7 +701,7 @@ fn shop(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, want: f64, fro
                 if avail - take < floor { take = if avail <= want * 1.4 { avail } else { max(floor, avail - floor) }; }
                 if take < floor { continue; }
                 let mut f = firm.clone();
-                let o = value_of(s, v, &mut f, k, &b, ri, take, term_m, false, moving);
+                let o = value_of(s, v, &mut f, k, &b, ri, take, term_m, false, moving, Some(spare));
                 if o.joint + o.post - o.res < 0.0 { continue; }
                 out.push(o);
             }
@@ -811,6 +824,13 @@ fn sign_at(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, pick: &Opt,
     if firm.ind.is_some() { lease.ind = firm.ind; }
     if firm.empInd.is_some() { lease.empInd = firm.empInd; }
     lease.staffSign = Some(firm.staff.unwrap_or(JsNum(1.0)));
+    if lr::p2() > 0 && !opening() && lease.fin.is_none() {
+        let paid = lease.rentPsf;
+        lease.rentPsf = JsNum(tm::comps_face(&s.econ, pick.mkt, ks));
+        lease.hcRef = Some(JsNum(want / (street::lvl_now(&mut s.econ, ks) * street::rent_spw(&mut s.econ, ks))));
+        tenant::tenant_fin(&mut s.econ, &mut lease);
+        lease.rentPsf = paid;
+    }
     lease.tasteU = Some(JsNum(fixed(pick.u, 4)));
     let spw = street::rent_spw(&mut s.econ, ks);
     lease.hcRef = Some(JsNum(want / (street::lvl_now(&mut s.econ, ks) * spw)));
@@ -973,7 +993,7 @@ fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usi
             let stay = if outgrown { None } else {
                 let take = premises(b, roll(s, ri), Some(i), &t, need);
                 let term = lr::chosen_term_m(&s.econ, t.credit.0, t.sector.as_str());
-                let o = value_of(s, v, &mut t, k, b, ri, take, term, true, true);
+                let o = value_of(s, v, &mut t, k, b, ri, take, term, true, true, None);
                 put(s, &t);
                 Some(o)
             };
@@ -1009,7 +1029,7 @@ fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usi
             let stay0 = if outgrown0 { None } else {
                 let take = premises(b, roll(s, ri), Some(i), &t, need);
                 let term = lr::chosen_term_m(&s.econ, t.credit.0, t.sector.as_str());
-                let o = value_of(s, v, &mut t, k, b, ri, take, term, true, true);
+                let o = value_of(s, v, &mut t, k, b, ri, take, term, true, true, None);
                 put(s, &t);
                 Some(o)
             };
@@ -1038,7 +1058,7 @@ fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usi
         let stay = if outgrown { None } else {
             let take = premises(b, roll(s, ri), Some(i), &t, need);
             let term = lr::chosen_term_m(&s.econ, t.credit.0, t.sector.as_str());
-            let o = value_of(s, v, &mut t, k, b, ri, take, term, true, true);
+            let o = value_of(s, v, &mut t, k, b, ri, take, term, true, true, None);
             put(s, &t);
             Some(o)
         };
@@ -1701,12 +1721,18 @@ pub fn offer_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tenant
     let ks = COMM[k];
     let from = seeker_ix(s, firm.fid.map(|f| f.0)).and_then(|i| s.econ.seekers.as_ref().unwrap()[i].from.clone());
     let v = dv.desk(s);
-    let opts = shop(s, v, firm, k, sf, from.as_deref(), None, true, true);
-    let Some(c) = opts.into_iter().next() else { return Offer { bid: 1.0, ..Default::default() } };
     let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), tm::pos_of(rec), tm::hour_cost(firm));
     let fr = if k == 1 { v.foot_rel(s, &rec.bbl) } else { None };
-    let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks);
-    let worth = tm::worth_of(firm, ks, mkt_here, score, sf, pc.0, fr, cap);
+    let cap = if lr::p2() > 0 { 1.0 } else { lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks) };
+    let mut worth = tm::worth_of(firm, ks, mkt_here, score, sf, pc.0, fr, cap);
+    if lr::p2() > 0 {
+        let home = if sitting { Some(worth) } else { None };
+        HOME.with(|h| h.set(home));
+        worth += lr::spare_psf(&mut s.econ, firm, ks, sf, home);
+    }
+    let opts = shop(s, v, firm, k, sf, from.as_deref(), None, true, true);
+    HOME.with(|h| h.set(None));
+    let Some(c) = opts.into_iter().next() else { return Offer { bid: 1.0, ..Default::default() } };
     let u = match firm.tasteU { Some(t) if sitting => t.0, _ => tm::gumbel(draws::rng(s)) };
     if sitting && firm.tasteU.is_none() { firm.tasteU = Some(JsNum(fixed(u, 4))); }
     let going = v.going(s, k);

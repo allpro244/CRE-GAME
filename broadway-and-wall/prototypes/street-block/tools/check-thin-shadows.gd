@@ -45,16 +45,7 @@ func run() -> void:
 	mb.box(0,Vector3.RIGHT,Vector3.UP,Vector3(0,0,0.1),Vector3.ZERO,Color.WHITE)
 	mb.box(0,Vector3.RIGHT,Vector3.UP,Vector3(0,0,0.5),Vector3.ZERO,Color.WHITE)
 	mb.box(2,Vector3(0.02,0,0),Vector3.UP,Vector3(0,0,0.02),Vector3.ZERO,Color.WHITE)
-	expect(mb.boxes[0].size()==16 and mb.boxes[3].size()==16 and mb.boxes[8].size()==16 and mb.boxes[2].is_empty(),"thin, deep and fine boxes in their own lists")
-	mb.box(0,Vector3(3,0,0),Vector3(0,0.05,0),Vector3(0,0,0.1),Vector3.ZERO,Color.WHITE)
-	mb.box(0,Vector3(3,0,0),Vector3(0,0.05,0),Vector3(0,0,0.5),Vector3.ZERO,Color.WHITE)
-	expect(mb.boxes[6].size()==16 and mb.boxes[3].size()==32,"a low course is fine, a deep one never is")
-	var ultra := World.fine_reach(cam,size,2.0)
-	expect(ultra>450.0 and ultra<600.0,"at Ultra fine boxes are drawn to about 530 m")
-	expect(is_equal_approx(World.fine_reach(cam,size,1.0)*2.0,ultra),"half as far when half as many pixels are drawn")
-	cam.fov = 20.0
-	expect(World.fine_reach(cam,size,2.0)>3.0*ultra,"and much farther through the long lens")
-	cam.fov = 72.0
+	expect(mb.boxes[0].size()==16 and mb.boxes[3].size()==16 and mb.boxes[2].size()==16 and mb.boxes[5].is_empty(),"thin and deep boxes in their own lists")
 	# near ones cast, far ones do not, and the switch puts all of them back
 	var world := World.new()
 	root.add_child(world)
@@ -66,7 +57,7 @@ func run() -> void:
 		world.add_child(node)
 		node.position.z = z
 		nodes.append(node)
-		world.thin_boxes.append([node,Vector3.ZERO,-1.0,false])
+		world.thin_boxes.append([node,Vector3.ZERO,-1.0])
 	sun.directional_shadow_max_distance = 1125.0
 	world.step_thin_shadows(cam,sun,8192.0)
 	expect(nodes[0].cast_shadow==1 and nodes[1].cast_shadow==0,"near casts, far does not")
@@ -77,14 +68,6 @@ func run() -> void:
 	cam.position.z = -880.0
 	world.step_thin_shadows(cam,sun,8192.0)
 	expect(nodes[0].cast_shadow==0 and nodes[1].cast_shadow==1,"and it follows the camera")
-	world.thin_boxes[0][3] = true
-	cam.position.z = 9000.0
-	world.step_thin_shadows(cam,sun,8192.0)
-	expect(not nodes[0].visible and nodes[1].visible,"a fine box far away is not drawn, any other is")
-	world.fine_cut = false
-	world.step_thin_shadows(cam,sun,8192.0)
-	expect(nodes[0].visible,"the switch draws them all again")
-	world.fine_cut = true
 	nodes[0].free()
 	cam.position.z = 0.0
 	world.step_thin_shadows(cam,sun,8192.0)

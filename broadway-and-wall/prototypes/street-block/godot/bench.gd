@@ -500,9 +500,6 @@ func _switch_off(names: Array) -> void:
 			"thinshadows":   # small mouldings cast into every shadow layer again
 				s.world.thin_cut = false
 				s._shadow_step()
-			"smallcuts":   # what is too small to see is drawn again: mouldings under half a pixel
-				s.world.fine_cut = false
-				s._shadow_step()
 			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
 			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
 			"scale100", "scale150", "fsr2native", "fsr2detail", "taa":
@@ -558,7 +555,6 @@ func _absent(name: String) -> bool:
 	match name:
 		"fsr2detail": return not s.has_method("_pixel_share")
 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
-		"smallcuts": return not s.world or not ("fine_cut" in s.world)
 		"leaves":
 			if not s.world or not s.world.streets: return true
 			for n in LEAF_MATS:
@@ -581,9 +577,6 @@ func _switch_on() -> void:
 	shadow_near = false
 	if s.world and "thin_cut" in s.world and not s.world.thin_cut:
 		s.world.thin_cut = true
-		s._shadow_step()
-	if not _absent("smallcuts") and not s.world.fine_cut:
-		s.world.fine_cut = true
 		s._shadow_step()
 	if not _absent("leaves"): _every_leaf(false)
 	lighting_was.clear()

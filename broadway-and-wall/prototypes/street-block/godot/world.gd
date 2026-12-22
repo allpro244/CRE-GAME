@@ -112,17 +112,12 @@ class MB:
 	# MultiMesh instances of one shared unit shape (world.gd _boxes): 64 bytes a box in place of ~900, same pixels.
 	enum {BOX, COURSE, BAR}
 	var batch := false
-	# (each kind three times: the boxes that stick out less than THIN, the deeper ones, and of the thin ones those whose
-	# face is narrower than FINE; see world.gd step_thin_shadows)
+	# (each kind twice: the boxes that stick out less than THIN, then the deeper ones; see world.gd step_thin_shadows)
 	const THIN := 0.28
-	const FINE := 0.06
-	var boxes := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(),
-		PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	var boxes := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
 
 	func box(kind: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, col: Color) -> void:
-		# (a bar is as wide as twice its half width; a box's face is its length by its height)
-		var narrow := 4.0*maxf(x.length_squared(),z.length_squared()) if kind == BAR else minf(x.length_squared(),y.length_squared())
-		var b: PackedFloat32Array = boxes[kind+3 if z.length_squared() >= THIN*THIN else (kind+6 if narrow <= FINE*FINE else kind)]
+		var b: PackedFloat32Array = boxes[kind if z.length_squared() < THIN*THIN else kind+3]
 		b.push_back(x.x); b.push_back(y.x); b.push_back(z.x); b.push_back(o.x)
 		b.push_back(x.y); b.push_back(y.y); b.push_back(z.y); b.push_back(o.y)
 		b.push_back(x.z); b.push_back(y.z); b.push_back(z.z); b.push_back(o.z)
@@ -1097,26 +1092,22 @@ func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
 		node.multimesh = mm
 		node.set_meta("boxes",kind%3)
 		chunk.add_child(node)
-		if kind < 3 or kind >= 6:
+		if kind < 3:
 			if thin_boxes.size() >= 8192:   # a town nobody steps (the Build desk's own): drop the rebuilt ones here
 				thin_boxes = thin_boxes.filter(func(box): return is_instance_valid(box[0]))
-			thin_boxes.append([node, Vector3.ZERO, -1.0, kind >= 6])
+			thin_boxes.append([node, Vector3.ZERO, -1.0])
 
 # THIN BOXES CAST NO SHADOW WHERE IT COULD NOT SHOW. The sun's shadow map has four layers, coarser with distance, and
 # Godot moves the point it shades away from the wall by shadow_normal_bias shadow pixels before looking it up. Where
 # that is more than a box sticks out, the point is past the box and its shadow is lost, but the box was still drawn:
 # 23% of the shadow triangles of a small town from the air. Deeper boxes, and every box near, cast as before.
-var thin_boxes: Array = []      # [node, its middle, half its size (-1: not measured yet), fine]
+var thin_boxes: Array = []      # [node, its middle, half its size (-1: not measured yet)]
 var thin_reach := INF           # metres from the eye: a cell's thin boxes cast inside
 var _thin_key := []
 var _thin_at := -1              # the box a pass over them is at (-1: none under way)
 var _thin_from := []            # that pass's own _thin_key
 var _thin_wait := false
 const THIN_A_FRAME := 250       # (all of a big town's took 1 to 3 ms of every frame the camera moved)
-# FINE BOXES ARE NOT DRAWN WHERE THEY ARE A FRACTION OF A PIXEL. 40% of the mouldings and bars show a face under 6 cm;
-# past the distance where that is FINE_PIXEL of a drawn pixel they only cost triangles.
-const FINE_PIXEL := 0.4
-var fine_cut := true            # false: drawn at any distance, as before (the benchmark's and the pictures' switch)
 var thin_cut := true            # false: every box casts at any distance, as before (the benchmark's and the pictures' switch)
 
 # eye, lens and shadow settings of this frame -> how far thin boxes can still show a shadow
@@ -1139,25 +1130,14 @@ static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vect
 			return ends[i]*Vector2(1.0,corner).length()   # the layers are cut by depth, this is a distance: the widest it can be
 	return INF
 
-# how far a face of MB.FINE metres still covers FINE_PIXEL of a drawn pixel
-static func fine_reach(cam: Camera3D, size: Vector2, scale_3d: float) -> float:
-	var across := size.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else size.y
-	return MB.FINE*across*maxf(scale_3d,0.25)/(2.0*tan(deg_to_rad(cam.fov)*0.5)*FINE_PIXEL)
-
-static func _alike(a: float, b: float) -> bool:
-	return a == b or absf(a-b) < 0.02*b
-
-func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float, share := 1.0) -> void:
+func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) -> void:
 	var eye := cam.global_position
-	var vp := get_viewport()
-	var seen := fine_reach(cam, vp.get_visible_rect().size, vp.scaling_3d_scale/share) if fine_cut else INF
-	var reach := thin_shadow_reach(cam, sun, vp.get_visible_rect().size, atlas) if thin_cut else INF
+	var reach := thin_shadow_reach(cam, sun, get_viewport().get_visible_rect().size, atlas) if thin_cut else INF
 	if _thin_at < 0:
-		var key := [eye, thin_boxes.size(), reach, seen]
-		if not _thin_key.is_empty() and key[1] == _thin_key[1] and eye.distance_to(_thin_key[0]) < 4.0 \
-				and _alike(reach, _thin_key[2]) and _alike(seen, _thin_key[3]):
+		if not _thin_key.is_empty() and thin_boxes.size() == _thin_key[2] and eye.distance_to(_thin_key[0]) < 4.0 \
+				and (reach == _thin_key[1] or absf(reach-_thin_key[1]) < 0.02*_thin_key[1]):
 			return
-		_thin_from = key
+		_thin_from = [eye, reach]
 		_thin_wait = false
 		_thin_at = thin_boxes.size()-1
 	thin_reach = reach
@@ -1178,17 +1158,12 @@ func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float, sha
 			var room: AABB = node.global_transform*node.get_aabb()
 			box[1] = room.get_center()
 			box[2] = room.size.length()*0.5
-		var near: float = eye.distance_to(box[1])-box[2]-8.0   # to the nearest of the cell's boxes, and a step to spare
-		if box[3]:
-			var show: bool = near < seen
-			if node.visible != show: node.visible = show
-		var casts: bool = near < reach
+		var casts: bool = eye.distance_to(box[1])-box[2]-8.0 < reach
 		var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if node.cast_shadow != want: node.cast_shadow = want
 	_thin_at = last
 	if _thin_at < 0:
-		_thin_from[1] = thin_boxes.size()
-		_thin_key = [] if _thin_wait else _thin_from
+		_thin_key = [] if _thin_wait else [_thin_from[0], _thin_from[1], thin_boxes.size()]
 
 # Godot keeps three copies of a MultiMesh's buffer in RAM for physics interpolation, which this game does not use
 # (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's boxes alone. Turning it on and off makes

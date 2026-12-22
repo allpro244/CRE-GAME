@@ -42,12 +42,9 @@ func change(which: String, on: bool) -> void:
 		"none": pass
 		"gihalf": RenderingServer.gi_set_use_half_resolution(on)
 		"nosdfgi": scene.env.sdfgi_enabled = not on
-		"fineboxes":   # mouldings under half a drawn pixel wide not drawn (world.gd fine_reach)
-			scene.world.fine_cut = on
-			shadow_pass()
 		"thinshadows":   # thin mouldings out of the far shadow layers (world.gd step_thin_shadows)
 			scene.world.thin_cut = on
-			shadow_pass()
+			scene._shadow_step()
 		"fsr2native":
 			vp.use_taa = not on
 			vp.scaling_3d_scale = 1.0 if on else 2.0
@@ -59,11 +56,6 @@ func look(which: String) -> void:
 	var l: Array = LOOKS[which]
 	scene.apply_graphics(l[0], l[1])
 	RenderingServer.gi_set_use_half_resolution(l[2])
-
-# the whole pass over the town's small casters, which the game spreads over some frames
-func shadow_pass() -> void:
-	scene._shadow_step()
-	while scene.world._thin_at >= 0: scene._shadow_step()
 
 func frames(n: int) -> void:
 	for i in n: await RenderingServer.frame_post_draw
@@ -108,7 +100,6 @@ func run() -> void:
 		var step_m := 2.0 * 2.0 * eye.distance_to(aim) * tan(deg_to_rad(cam.fov * 0.5)) / root.size.x
 		cam.look_at_from_position(eye, aim, Vector3.UP)
 		scene._set_map_lighting_range(eye.distance_to(aim))
-		shadow_pass()
 		var home := cam.global_transform
 		# the bounced light settles just as well in a small picture, and far sooner
 		var full := root.scaling_3d_scale

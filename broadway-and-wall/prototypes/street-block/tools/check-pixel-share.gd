@@ -52,7 +52,6 @@ func run() -> void:
 		expect(is_equal_approx(v.get_viewport().texture_mipmap_bias,0.0),"high keeps its texture levels")
 		v.apply_graphics("ultra",{"aa":"fsr2","scale":100})
 		expect(is_equal_approx(v.get_viewport().texture_mipmap_bias,-1.0),"textures one level finer")
-		expect(is_equal_approx(v.finer/v.get_viewport().scaling_3d_scale,0.5),"thin mouldings are drawn as far as at Ultra")
 		v.apply_graphics("ultra")
 		expect(v.share==1.0 and v.get_viewport().texture_mipmap_bias==0.0 and v.get_viewport().scaling_3d_scale==2.0,"and back to Ultra as it is")
 	print("PIXEL SHARE renderer %s failures=%d" % [RenderingServer.get_current_rendering_method(),failures])

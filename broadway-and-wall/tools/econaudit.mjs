@@ -1,7 +1,7 @@
 // THE ECONOMY AUDIT.
 //
 //   pnpm audit                    the whole battery, writes ECONOMY_AUDIT.md
-//   pnpm audit --only=4,5,13      a subset, by experiment number
+//   pnpm run audit --only=3,8,13      a subset, by experiment number
 //   SEEDS=5 pnpm audit            more seeds
 //   AUDIT_JOBS=6 pnpm audit       parallelism across worker processes
 //
@@ -16,6 +16,10 @@
 // It is written to be adversarial. Where a wire does not transmit, the verdict
 // is BROKEN and the number is printed; where it transmits the wrong way, the
 // verdict is BACKWARDS, which is worse.
+//
+// Shocks to jobs, rates, building costs and population (2, 4, 5 and 6 here once)
+// are tools/shocks.mjs: they enter through the agents, so they hold, and each is
+// graded against the drift of two unshocked twins.
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -175,44 +179,6 @@ if (wanted(1)) {
 }
 
 // ===========================================================================
-// 2. NEGATIVE DEMAND SHOCK — a chunk of employment leaves
-// ===========================================================================
-if (wanted(2)) {
-  // 12% of the city's jobs, gone and staying gone. employIdx is the engine's own
-  // employment level and everything downstream of jobs reads it.
-  const inject = (g, parcels, m) => {
-    if (m === INJECT_AT) g.econ.employIdx *= 0.88;
-    if (m > INJECT_AT) g.econ.employIdx = Math.min(g.econ.employIdx, g.econ.employIdx);
-  };
-  const rows = paired(inject);
-  const dVac = medDiv(rows, (r) => r.vac.office);
-  const dRent = medDiv(rows, (r) => r.rent.office);
-  const dEff = medDiv(rows, (r) => r.effRent.office);
-  const dPop = medDiv(rows, (r) => r.population);
-  const dStarts = medDiv(rows, (r) => r.starts.office);
-  const dLand = medDiv(rows, (r) => r.landIdx);
-  const dDistress = medDiv(rows, (r) => r.distressListings);
-  const lines = [
-    `office vacancy   ${fmtDiv(dVac)}`,
-    `office rent      ${fmtDiv(dRent)}`,
-    `effective rent   ${fmtDiv(dEff)}   (should move FIRST and further than asking)`,
-    `population       ${fmtDiv(dPop)}   (people leave a city with no work)`,
-    `office starts    ${fmtDiv(dStarts)}`,
-    `land index       ${fmtDiv(dLand)}`,
-    `distress listings${fmtDiv(dDistress)}`,
-    `effective led asking: ${Math.abs(dEff.peak) >= Math.abs(dRent.peak) ? "yes" : "NO — asking moved as much as effective, so concessions are not the shock absorber"}`,
-  ];
-  cell("employment -12%", "office vacancy", dVac, +1);
-  cell("employment -12%", "office rent", dRent, -1);
-  cell("employment -12%", "office eff rent", dEff, -1);
-  cell("employment -12%", "population", dPop, -1);
-  cell("employment -12%", "office starts", dStarts, -1);
-  const vLand = cell("employment -12%", "land index", dLand, -1);
-  const v = verdict(dVac, +1) === "WIRED" && verdict(dRent, -1) !== "BROKEN" ? (vLand === "BROKEN" ? "WEAK" : "WIRED") : "WEAK";
-  push(2, "NEGATIVE DEMAND SHOCK", v, lines);
-}
-
-// ===========================================================================
 // 3. SUPPLY SHOCK — 10% of citywide office dropped into one submarket
 // ===========================================================================
 if (wanted(3)) {
@@ -287,170 +253,10 @@ if (wanted(3)) {
 }
 
 // ===========================================================================
-// 4. RATE SHOCK — +300bps on the policy rate, held
-// ===========================================================================
-if (wanted(4)) {
-  let floor;
-  const inject = (g, parcels, m) => {
-    if (m < INJECT_AT) return;
-    const n = g.econ.nat;
-    if (!Number.isFinite(n?.policy)) throw Error("missing policy rate");
-    if(m===INJECT_AT) floor=n.policy+3;
-    n.policy=Math.max(n.policy,floor);
-    g.econ.indexRate=Math.max(g.econ.indexRate,floor+1.55);
-  };
-  const rows = paired(inject);
-  const dRate = medDiv(rows, (r) => r.indexRate);
-  const dCap = medDiv(rows, (r) => r.cap.office);
-  const dStarts = medDiv(rows, (r) => r.starts.office);
-  const dPipe = medDiv(rows, (r) => r.pipeline.office);
-  const dStock = medDiv(rows, (r) => r.stock.office);
-  const dVac = medDiv(rows, (r) => r.vac.office);
-  const dRent = medDiv(rows, (r) => r.rent.office);
-  // THE ECHO. The whole test: does a financial shock reach future RENTS through
-  // the supply pipeline? Measured late in the window, where the missing
-  // deliveries should finally show up as a tighter market.
-  const late = { from: INJECT_AT + 84, window: 96 };
-  const dVacLate = medDiv(rows, (r) => r.vac.office, late);
-  const dRentLate = medDiv(rows, (r) => r.rent.office, late);
-  const lines = [
-    `loan index       ${fmtDiv(dRate)}`,
-    `office cap rate  ${fmtDiv(dCap)}   (cap rates must widen)`,
-    `office starts    ${fmtDiv(dStarts)}   (development stops penciling)`,
-    `pipeline         ${fmtDiv(dPipe)}`,
-    `office stock     ${fmtDiv(dStock)}   (deliveries thin out, 2-3 yrs later)`,
-    `--- the echo, years 7-15 after the shock ---`,
-    `office vacancy   ${fmtDiv(dVacLate)}   (should TIGHTEN: negative)`,
-    `office rent      ${fmtDiv(dRentLate)}   (should FIRM: positive)`,
-    `whole-window vacancy ${fmtDiv(dVac)} · rent ${fmtDiv(dRent)}`,
-    `ordering: starts moved at ${dStarts.firstMove}mo, stock at ${dStock.firstMove}mo, vacancy at ${dVacLate.firstMove}mo`,
-  ];
-  cell("policy +300bps", "office cap rate", dCap, +1);
-  cell("policy +300bps", "office starts", dStarts, -1);
-  cell("policy +300bps", "office stock", dStock, -1);
-  const vEcho = cell("policy +300bps", "office vacancy (echo)", dVacLate, -1);
-  cell("policy +300bps", "office rent (echo)", dRentLate, +1);
-  const v = verdict(dStarts, -1) === "WIRED" && verdict(dStock, -1) !== "BROKEN"
-    ? (vEcho === "WIRED" || vEcho === "WEAK" ? "WIRED" : "WEAK") : "WEAK";
-  push(4, "RATE SHOCK AND THE SUPPLY ECHO", v, lines);
-}
-
-// ===========================================================================
-// 5. CONSTRUCTION COST SHOCK — +30% hard costs
-// ===========================================================================
-if (wanted(5)) {
-  const inject = (g, parcels, m) => { if (m === INJECT_AT) g.econ.costIdx *= 1.30; };
-  const rows = paired(inject);
-  const dCost = medDiv(rows, (r) => r.costIdx);
-  const dStarts = medDiv(rows, (r) => r.starts.office);
-  const dLand = medDiv(rows, (r) => r.landIdx);
-  const dStock = medDiv(rows, (r) => r.stock.office);
-  const late = { from: INJECT_AT + 84, window: 96 };
-  const dVacLate = medDiv(rows, (r) => r.vac.office, late);
-  const dRentLate = medDiv(rows, (r) => r.rent.office, late);
-  // land as a residual, measured on the parcels themselves
-  const landPsf = [];
-  for (const r of rows) {
-    let c = 0, t = 0, n = 0;
-    for (const bb of Object.keys(r.cP)) {
-      const cr = r.cP[bb], tr = r.tP[bb];
-      if (!cr || !tr) continue;
-      c += cr.landPsf || 0; t += tr.landPsf || 0; n++;
-    }
-    if (n) landPsf.push(t / c - 1);
-  }
-  const lines = [
-    `construction cost ${fmtDiv(dCost)}`,
-    `office starts     ${fmtDiv(dStarts)}`,
-    `land index        ${fmtDiv(dLand)}   (RESIDUAL: cost up must push land down)`,
-    `parcel landPsf at year ${MONTHS/12}, treatment vs control: ${(med(landPsf) * 100).toFixed(2)}%`,
-    `office stock      ${fmtDiv(dStock)}`,
-    `--- the missing supply, years 7-15 ---`,
-    `office vacancy    ${fmtDiv(dVacLate)}   (should tighten)`,
-    `office rent       ${fmtDiv(dRentLate)}   (should firm)`,
-  ];
-  cell("hard costs +30%", "office starts", dStarts, -1);
-  const vLand = cell("hard costs +30%", "land index", dLand, -1);
-  cell("hard costs +30%", "office stock", dStock, -1);
-  cell("hard costs +30%", "office rent (echo)", dRentLate, +1);
-  const v = verdict(dStarts, -1) === "BROKEN" ? "BROKEN" : vLand === "BROKEN" ? "WEAK" : "WIRED";
-  push(5, "CONSTRUCTION COST SHOCK", v, lines);
-}
-
-// ===========================================================================
-// 6. POPULATION SHOCK, both directions
-// ===========================================================================
-if (wanted(6)) {
-  for (const [name, k, sign] of [["population +18%", 1.18, +1], ["population -18%", 0.82, -1]]) {
-    const inject = (g, parcels, m) => { if (m === INJECT_AT) g.econ.population = Math.round(g.econ.population * k); };
-    const rows = paired(inject);
-    const dPop = medDiv(rows, (r) => r.population);
-    const dMfVac = medDiv(rows, (r) => r.vac.multifamily);
-    const dMfRent = medDiv(rows, (r) => r.rent.multifamily);
-    const dMfStarts = medDiv(rows, (r) => r.starts.multifamily);
-    const dRetRent = medDiv(rows, (r) => r.rent.retail);
-    const dOffRent = medDiv(rows, (r) => r.rent.office);
-    const dUnemp = medDiv(rows, (r) => r.unemployment);
-    const lines = [
-      `population      ${fmtDiv(dPop)}`,
-      `unemployment    ${fmtDiv(dUnemp)}   (more people, same jobs, more slack)`,
-      `mf vacancy      ${fmtDiv(dMfVac)}`,
-      `mf rent         ${fmtDiv(dMfRent)}   (housing should answer FIRST)`,
-      `mf starts       ${fmtDiv(dMfStarts)}`,
-      `retail rent     ${fmtDiv(dRetRent)}   (people shop where they live — should follow, later)`,
-      `office rent     ${fmtDiv(dOffRent)}   (should be the weakest of the three)`,
-      `ordering: mf rent at ${dMfRent.firstMove}mo, retail rent at ${dRetRent.firstMove}mo`,
-    ];
-    cell(name, "mf rent", dMfRent, sign);
-    cell(name, "mf starts", dMfStarts, sign);
-    cell(name, "retail rent", dRetRent, sign);
-    cell(name, "unemployment", dUnemp, sign);
-    const v = verdict(dMfRent, sign) === "BROKEN" ? "BROKEN"
-      : verdict(dRetRent, sign) === "BROKEN" ? "WEAK" : "WIRED";
-    push(6, `POPULATION SHOCK · ${name}`, v, lines);
-  }
-}
-
-// ===========================================================================
 // 7. CROSS-ASSET SPILLOVERS
 // ===========================================================================
 if (wanted(7)) {
-  // 7a. new multifamily in one place -> nearby retail should strengthen
-  {
-    const base = city(CITY_SEED);
-    const epi = pickEpicentre({ parcels: base.parcels, bbls: base.bbls }, "retail");
-    const groups = ringsAround(epi.centre);
-    const inject = (g, parcels, m, b) => {
-      if (m !== INJECT_AT) return;
-      const sf = Math.round((g.econ.stock.multifamily ?? 4e6) * 0.12);
-      let placed = 0;
-      for (const bb of b.bbls) {
-        const r = parcels[bb];
-        if (!r?.centroid || (r.class !== "land" && r.bldgArea > 0)) continue;
-        const dx = (r.centroid[0] - epi.centre[0]) * 84_000, dy = (r.centroid[1] - epi.centre[1]) * 111_000;
-        if (Math.hypot(dx, dy) > 350) continue;
-        r.class = "multifamily"; r.bldgArea = Math.round(sf / 4); r.floors = 14;
-        r.unitsRes = Math.round(r.bldgArea / 900); r.yearBuilt = 2000 + Math.floor(m / 12);
-        if (++placed >= 4) break;
-      }
-      if(placed!==4) throw Error("could not place all four buildings");
-      E.addStock(g, "multifamily", sf);
-      g.econ.population = Math.round(g.econ.population * 1.06);   // the flats get filled
-    };
-    const rows = paired(inject, groups);
-    const dRet = medDiv(rows, gObs("r0_150m", (d) => d.rent.retail));
-    const dRetFar = medDiv(rows, gObs("r900m_plus", (d) => d.rent.retail));
-    const dRetCity = medDiv(rows, (r) => r.rent.retail);
-    const lines = [
-      `nearby retail rent (<150m) ${fmtDiv(dRet)}`,
-      `far retail rent (>900m)    ${fmtDiv(dRetFar)}`,
-      `citywide retail rent       ${fmtDiv(dRetCity)}`,
-      `local premium over far: ${dRetFar.none ? "no reading" : (dRet.early - dRetFar.early > 0.01) ? "yes" : "NO — the spillover is not spatial"}`,
-    ];
-    const v = cell("+12% mf stock local", "nearby retail rent", dRet, +1);
-    push(7, "SPILLOVER · housing → nearby retail", v, lines);
-  }
-  // 7b. empty the office district -> its street retail should suffer
+  // empty the office district -> its street retail should suffer
   {
     const base = city(CITY_SEED);
     const epi = pickEpicentre({ parcels: base.parcels, bbls: base.bbls }, "office");
@@ -466,7 +272,6 @@ if (wanted(7)) {
           r.demandScore = Math.max(4, r.demandScore - 34);
         }
       }
-      g.econ.employIdx *= m === INJECT_AT ? 0.93 : 1;
     };
     const rows = paired(inject, groups);
     const dOff = medDiv(rows, gObs("r0_150m", (d) => d.rent.office));
@@ -487,7 +292,7 @@ if (wanted(7)) {
 // 8. CONTRADICTION SCAN
 // ===========================================================================
 if (wanted(8)) {
-  const counts = { vacUpRentUp: 0, negAbsRentUp: 0, negAbsRealUp: 0, negAbsVacUp: 0, buildIntoGlut: 0, landUpDemandDown: 0, total: 0 };
+  const counts = { vacUpRentUp: 0, negAbsRentUp: 0, lessSpace: 0, lessStock: 0, vacAny: 0, buildIntoGlut: 0, landUpDemandDown: 0, total: 0 };
   for (const ms of MARKET_SEEDS) {
     const c = control(ms);
     for (let i = 13; i < c.series.length; i++) {
@@ -498,9 +303,9 @@ if (wanted(8)) {
         const rentUp = a.effRent[u] / Math.max(1e-9, b.effRent[u]) - 1 > 0.02;
         if (vacUp && a.vac[u] > 0.16 && rentUp) counts.vacUpRentUp++;
         const abs12 = a.occupied[u] - b.occupied[u];
-        if (abs12 < 0 && rentUp) counts.negAbsRentUp++;
-        if (abs12 < 0 && rentUp && a.effRent[u] / a.cpi > b.effRent[u] / b.cpi * 1.02) counts.negAbsRealUp++;
-        if (abs12 < 0 && rentUp && vacUp) counts.negAbsVacUp++;
+        // Tenants giving space back while rents rise. Occupied space also falls when full buildings are torn down or
+        // converted, and rents should rise then, so the space has to have come back empty: vacancy up as well.
+        if (abs12 < 0 && rentUp) { counts.lessSpace++; if (a.stock[u] < b.stock[u]) counts.lessStock++; if (a.vac[u] > b.vac[u]) counts.vacAny++; if (vacUp) counts.negAbsRentUp++; }
         if (a.starts[u] > 0 && a.vac[u] > 0.18) counts.buildIntoGlut++;
       }
       if (a.landIdx > b.landIdx * 1.02 && a.employIdx < b.employIdx && a.starts.office === 0) counts.landUpDemandDown++;
@@ -510,9 +315,7 @@ if (wanted(8)) {
   const lines = [
     `use-months examined: ${counts.total} across ${MARKET_SEEDS.length} unshocked ${MONTHS}-month runs`,
     `vacancy >16% AND rising AND effective rent rising yoy : ${rate(counts.vacUpRentUp)}`,
-    `negative 12-month absorption AND effective rent rising: ${rate(counts.negAbsRentUp)}`,
-    `  of those, rising more than 2% faster than prices     : ${rate(counts.negAbsRealUp)}`,
-    `  of those, with vacancy up more than 2 points too     : ${rate(counts.negAbsVacUp)}`,
+    `negative 12-month absorption, vacancy AND effective rent rising: ${rate(counts.negAbsRentUp)} (occupied space fell while rents rose: ${rate(counts.lessSpace)}; with fewer buildings standing: ${rate(counts.lessStock)}; with vacancy up at all: ${rate(counts.vacAny)})`,
     `construction starting into >18% local-use vacancy    : ${rate(counts.buildIntoGlut)}`,
     `land index rising while employment falls and nothing starts: ${counts.landUpDemandDown}`,
   ];

@@ -196,11 +196,7 @@ jobs:
           # `run`: a bare `pnpm audit` is pnpm's own package-vulnerability report, not tools/econaudit.mjs. A job for
           # each of its experiments, which share nothing but the control run.
           - pnpm --dir broadway-and-wall run audit --only=1
-          - pnpm --dir broadway-and-wall run audit --only=2
           - pnpm --dir broadway-and-wall run audit --only=3
-          - pnpm --dir broadway-and-wall run audit --only=4
-          - pnpm --dir broadway-and-wall run audit --only=5
-          - pnpm --dir broadway-and-wall run audit --only=6
           - pnpm --dir broadway-and-wall run audit --only=7
           - pnpm --dir broadway-and-wall run audit --only=8,12,13
           - pnpm --dir broadway-and-wall run audit --only=9

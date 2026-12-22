@@ -10,7 +10,7 @@ use crate::state::{JsMap, JsNum};
 use super::firmend::{self, StreetMemo};
 use super::maturities::Town;
 use super::tables as T;
-use super::{appraise, firmops, holderbooks, holding, mark, rivalbook, rivaldebt, value, workout};
+use super::{appraise, firmops, holderbooks, mark, rivalbook, rivaldebt, workout};
 
 const RECORD_WINDOW_M: f64 = 60.0;
 
@@ -87,9 +87,6 @@ pub fn dead_firm_month(s: &mut GameState, town: &Town, i: usize, memo: &mut Stre
     let month = s.month.0;
     let order: Vec<String> = town.read(s, |lp, recs, _| {
         let r = &s.rivals[i];
-        let mut book = 0.0;
-        for b in &r.bbls { if let Some(rr) = recs(b) { book += value::asset_value(lp, &rr, &s.econ, holding::initial_condition(&rr), None); } }
-        let _ = book;
         let on_tape: std::collections::HashSet<&str> = s.listings.iter().map(|l| l.bbl.as_str()).collect();
         let in_pkg = |b: &str| s.portfolios.as_deref().unwrap_or(&[]).iter().any(|pf| pf.bbls.iter().any(|x| x == b));
         let mut by_desk: Vec<(String, f64, Vec<(String, f64)>)> = Vec::new();
@@ -119,10 +116,10 @@ pub fn dead_firm_month(s: &mut GameState, town: &Town, i: usize, memo: &mut Stre
         let (v, desk, basis, reserve, ask) = town.read(s, |lp, recs, _| {
             let r = &s.rivals[i];
             let mut book = 0.0;
-            for b in &r.bbls { if let Some(rr) = recs(b) { book += value::asset_value(lp, &rr, &s.econ, holding::initial_condition(&rr), None); } }
+            for b in &r.bbls { if let Some(rr) = recs(b) { book += mark::mark_value(s, lp, r, &rr, false); } }
             let v = appraise::conveyed_value(s, lp, &rec, true, None);
             let desk = workout::desk_for(s, r, &bbl);
-            let basis = if book > 0.0 { round(r.debt.0 * (value::asset_value(lp, &rec, &s.econ, holding::initial_condition(&rec), None) / book)) } else { r.debt.0 };
+            let basis = if book > 0.0 { round(r.debt.0 * (mark::mark_value(s, lp, r, &rec, false) / book)) } else { r.debt.0 };
             let ask = super::streetloans::reo_ask(v);
             (v, desk.clone(), basis, holderbooks::reo_reserve(s, lp, &rec, &bbl, &desk, basis, v, ask), ask)
         });

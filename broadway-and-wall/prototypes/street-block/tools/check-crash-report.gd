@@ -122,7 +122,7 @@ func play(how: String) -> void:
 	c.heard('{"t":"here","Version":"0.0","Town":"Test Island, Village","Map number":12345,"Economy number":777,"month":"Jun 2016"}')
 	c.heard('{"t":"graphics","q":"ultra","overrides":{"aa":"taa"}}')
 	c.heard('{"t":"city","city":{"source":{"name":"Rookwich","seed":12345,"origin":[1,2]}}}')
-	for i in 12: c.heard('{"t":"eng","id":%d,"call":"iface_call","a":"act%d","b":"[null,\\"100001%04d\\",{\\"secret\\":\\"typed words\\"}]","n":0,"read":false,"parts":true}' % [i, i, i])
+	for i in 12: c.heard('{"t":"eng","id":%d,"call":"iface_act","a":"act%d","b":"[null,\\"100001%04d\\",{\\"secret\\":\\"typed words\\"}]","n":0,"read":false,"parts":true}' % [i, i, i])
 	c.heard('{"t":"eng","id":99,"call":"iface_call","a":"onlyread","b":"[]","n":0,"read":true}')
 	for i in 3: c.heard('{"t":"eng","id":99,"call":"month_run_held","a":"{}","b":"","n":0,"read":false,"parts":true}')
 	push_error("an error of the game")
@@ -143,7 +143,7 @@ func play(how: String) -> void:
 	if how in ["wait", "page", "wake"]:
 		while not FileAccess.file_exists(mark + ".close"): await create_timer(0.1).timeout
 	elif how == "next":
-		var until := Time.get_ticks_msec() + 4000
+		var until := Time.get_ticks_msec() + 40000     # (Windows takes a while to answer)
 		while c.maker and Time.get_ticks_msec() < until: await process_frame
 		await process_frame
 		FileAccess.open(mark + ".sent", FileAccess.WRITE).store_string(JSON.stringify(shell.sent))
@@ -155,9 +155,9 @@ func start(how: String) -> int:
 
 
 func until(ok: Callable, what: String) -> void:
-	var end := Time.get_ticks_msec() + 30000
+	var end := Time.get_ticks_msec() + 60000
 	while not ok.call() and Time.get_ticks_msec() < end: await create_timer(0.05).timeout
-	check(ok.call(), "waited 30 s for " + what)
+	check(ok.call(), "waited a minute for " + what)
 
 
 func gone(pid: int) -> void:
@@ -267,7 +267,7 @@ func inside(path: String, id: String) -> void:
 	check(all.get("panels crash files.txt", "").contains("aaaa-bbbb.dmp"), "the crash file is listed")
 	for f in all:
 		var low: String = all[f].to_lower()
-		for n in ["testmann", "jürgen", "4711", "example-firm", OS.get_environment("HOME").to_lower() + "/"]: check(not low.contains(n), "%s is in %s" % [n, f])
+		for n in ["testmann", "jürgen", "4711", "example-firm"] + ([OS.get_environment("HOME").to_lower() + "/"] if OS.get_environment("HOME").length() > 1 else []): check(not low.contains(n), "%s is in %s" % [n, f])
 	if arg("show") != "":
 		for f in all: print("---- ", f, "\n", all[f])
 

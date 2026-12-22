@@ -167,13 +167,13 @@ pub fn opening_news(s: &mut GameState, cash0: f64, parcels: Option<&JsMap<Parcel
     let cash = cash.strip_suffix(".00").unwrap_or(&cash).to_string();
     let tail = match size {
         Some("hamlet" | "town") => "This pond is small enough that one firm can matter.",
-        Some("metro" | "giant") => "Same cheque, deeper pond — competitors and bank holds are sized to the map.",
+        Some("metro" | "giant") => "Same cheque, deeper pond: competitors and banks are sized to the map.",
         _ => "The standard island: banks and competitors sized to what stands here.",
     };
-    let text = format!("{}. You arrive with ${cash}M and a hundred years in {size_label}. {how_empty} — the city will fill in around you, with or without your name on it. {tail}",
+    let text = format!("{}. You arrive with ${cash}M and a hundred years in {size_label}. {how_empty}. The city will fill in around you, with or without your name on it. {tail}",
         crate::month::econ::month_label(0.0));
     s.news.push(NewsItem { q: JsNum(0.0), kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
-    let text = format!("Money opens at {}% with the credit window {}% open.", to_fixed(s.econ.indexRate.0, 2), number_to_string(round(s.econ.creditIdx.0 * 100.0)));
+    let text = format!("The base rate opens at {}%, with the credit window {}% open.", to_fixed(s.econ.indexRate.0, 2), number_to_string(round(s.econ.creditIdx.0 * 100.0)));
     s.news.push(NewsItem { q: JsNum(0.0), kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
 }
 

@@ -4,8 +4,8 @@ import type { LoanProduct } from "@/shared/engineTypes";
 
 export const PRODUCTS: LoanProduct[] = [
   {
-    id: "harbor", label: "First Harbor Bank · 5 yr, 25-yr am", lender: "First Harbor Bank",
-    blurb: "The hometown bank. Small checks, honest spreads, recourse — and they answer the phone in a crunch, for their friends.",
+    id: "harbor", label: "First Harbor Bank · 5 years, paid down over 25", lender: "First Harbor Bank",
+    blurb: "The hometown bank. Small loans, fair rates, recourse. They answer the phone in a crunch, for their friends.",
     floating: false, ioM: 12, amortYears: 25, termM: 60,
     debtYield: 0.09, points: 0.006, recourse: true, prepay: "stepdown", prepayM: 36,
     // The loose ongoing covenant is the community bank's real product: they do
@@ -48,8 +48,8 @@ export const PRODUCTS: LoanProduct[] = [
    * tighter leash, or fewer on a looser one.
    */
   {
-    id: "savings", label: "Alden Savings & Trust · 7 yr, 30-yr am", lender: "Alden Savings & Trust",
-    blurb: "The regional. Bigger checks, covenant-happy, recourse like every bank — and they tighten fast when the cycle turns.",
+    id: "savings", label: "Alden Savings & Trust · 7 years, paid down over 30", lender: "Alden Savings & Trust",
+    blurb: "The regional. Bigger loans, strict covenants, recourse. They tighten fast when the cycle turns.",
     floating: false, ioM: 24, amortYears: 30, termM: 84,
     debtYield: 0.085, points: 0.008, recourse: true, prepay: "stepdown", prepayM: 48,
     minDSCR: 1.30, maxLTV: 0.85, minLoan: 2_500_000, maxLoan: 25_000_000,
@@ -58,7 +58,7 @@ export const PRODUCTS: LoanProduct[] = [
   },
   {
     // the 25-year sheet: same desk, sharper rate, faster paydown
-    id: "savings25", label: "Alden Savings & Trust · 7 yr, 25-yr am · −25bps", lender: "Alden Savings & Trust",
+    id: "savings25", label: "Alden Savings & Trust · 7 years, paid down over 25, rate 0.25 points lower", lender: "Alden Savings & Trust",
     blurb: "Faster paydown buys a sharper rate. Less cash flow, more equity, and the bank sleeps better than you do.",
     floating: false, ioM: 36, amortYears: 25, termM: 84,
     debtYield: 0.085, points: 0.008, recourse: true, prepay: "stepdown", prepayM: 48,
@@ -67,8 +67,8 @@ export const PRODUCTS: LoanProduct[] = [
     ltvMaintenance: true,
   },
   {
-    id: "pelican", label: "Pelican Life Insurance · 15 yr, 30-yr am", lender: "Pelican Life Insurance",
-    blurb: "Life-company money: the cheapest debt in town, for well-kept product only. Low leverage, long memory, brutal to leave early.",
+    id: "pelican", label: "Pelican Life Insurance · 15 years, paid down over 30", lender: "Pelican Life Insurance",
+    blurb: "Life-company money: the cheapest debt in town, for well-kept buildings only. Low leverage, long memory, brutal to leave early.",
     floating: false, ioM: 24, amortYears: 30, termM: 180,
     debtYield: 0.095, points: 0.008, recourse: false, prepay: "yieldmaint", prepayM: 144,
     // WELL-KEPT, NOT NEW. Life-company money wants quality — a good building,
@@ -86,8 +86,8 @@ export const PRODUCTS: LoanProduct[] = [
     ltvMaintenance: false,
   },
   {
-    id: "conduit", label: "Meridian Street conduit · 10 yr, 5 yr IO", lender: "Meridian Street Capital",
-    blurb: "The CMBS desk. Sharp pricing on big loans, five interest-only years — and the window slams shut the day markets wobble.",
+    id: "conduit", label: "Meridian Street (sold to bond buyers) · 10 years, interest-only for 5", lender: "Meridian Street Capital",
+    blurb: "The CMBS lender. Sharp pricing on big loans and five interest-only years, but it closes the day markets wobble.",
     floating: false, ioM: 60, amortYears: 30, termM: 120,
     debtYield: 0.08, points: 0.010, recourse: false, prepay: "yieldmaint", prepayM: 108,
     minDSCR: 1.15, maxLTV: 0.85, minLoan: 10_000_000, window: true,
@@ -109,8 +109,8 @@ export const PRODUCTS: LoanProduct[] = [
    * is the point of the choice.
    */
   {
-    id: "harborFloat", label: "First Harbor Bank · 5 yr floating, 25-yr am", lender: "First Harbor Bank",
-    blurb: "The hometown bank's floater: the short index plus a spread, prepay at par, recourse. Cheaper when rates fall, dearer when they don't.",
+    id: "harborFloat", label: "First Harbor Bank · 5 years, floating, paid down over 25", lender: "First Harbor Bank",
+    blurb: "The hometown bank's floating loan: SOFR plus a spread, no penalty to repay early, recourse. Cheaper when rates fall, dearer when they don't.",
     floating: true, ioM: 12, amortYears: 25, termM: 60,
     debtYield: 0.09, points: 0.006, recourse: true, prepay: "open", prepayM: 0,
     minDSCR: 1.15, maxLTV: 0.82, maxLoan: 6_000_000,
@@ -118,8 +118,8 @@ export const PRODUCTS: LoanProduct[] = [
     ltvMaintenance: true,
   },
   {
-    id: "savingsFloat", label: "Alden Savings & Trust · 5 yr floating, 30-yr am", lender: "Alden Savings & Trust",
-    blurb: "The regional's floater. Bigger checks off the short index, open to prepay, the same tight covenant — and the same rate risk.",
+    id: "savingsFloat", label: "Alden Savings & Trust · 5 years, floating, paid down over 30", lender: "Alden Savings & Trust",
+    blurb: "The regional's floating loan. Bigger loans priced off SOFR, no penalty to repay early, the same tight covenant and the same rate risk.",
     floating: true, ioM: 24, amortYears: 30, termM: 60,
     debtYield: 0.085, points: 0.008, recourse: true, prepay: "open", prepayM: 0,
     minDSCR: 1.30, maxLTV: 0.85, minLoan: 2_500_000, maxLoan: 25_000_000,
@@ -132,7 +132,7 @@ export const PRODUCTS: LoanProduct[] = [
     // Unlike the conduit it does not close in a crunch: the agencies are the
     // apartment market's lender of last resort, which is why they wrote most
     // of the multifamily paper in 2009-10.
-    id: "agencyArm", label: "Keystone agency ARM · 10 yr floating, apartments", lender: "Keystone Agency Finance",
+    id: "agencyArm", label: "Keystone agency · 10 years, floating, apartments", lender: "Keystone Agency Finance",
     blurb: "Agency floating money for apartments only: non-recourse, ten years, a cap at closing, 1% to leave after year one.",
     floating: true, ioM: 12, amortYears: 30, termM: 120,
     debtYield: 0.075, points: 0.010, recourse: false, prepay: "stepdown", prepayM: 12,
@@ -144,8 +144,8 @@ export const PRODUCTS: LoanProduct[] = [
     // The agency's fixed program — the 10-year DUS/Optigo loan, the most
     // common apartment mortgage in the country. Priced inside the conduit,
     // sized to coverage, yield maintenance to nearly the end.
-    id: "agencyFixed", label: "Keystone agency fixed · 10 yr, 30-yr am, apartments", lender: "Keystone Agency Finance",
-    blurb: "The agency's ten-year fixed loan for apartments: non-recourse, the cheapest long money a flats owner can get, and open through a crunch.",
+    id: "agencyFixed", label: "Keystone agency · 10 years, fixed, paid down over 30, apartments", lender: "Keystone Agency Finance",
+    blurb: "The agency's ten-year fixed loan for apartments: non-recourse, the cheapest long money an apartment owner can get, and open through a crunch.",
     floating: false, ioM: 24, amortYears: 30, termM: 120,
     debtYield: 0.07, points: 0.010, recourse: false, prepay: "yieldmaint", prepayM: 114,
     minDSCR: 1.15, maxLTV: 0.85, minLoan: 1_000_000, classes: ["multifamily"],
@@ -155,7 +155,7 @@ export const PRODUCTS: LoanProduct[] = [
   {
     // The second insurer: a little more leverage than Pelican, a shorter
     // term, the same appetite for well-kept buildings only.
-    id: "ashford", label: "Ashford Life & Annuity · 10 yr, 30-yr am", lender: "Ashford Life & Annuity",
+    id: "ashford", label: "Ashford Life & Annuity · 10 years, paid down over 30", lender: "Ashford Life & Annuity",
     blurb: "A second life company's money: long, fixed and cheap, for buildings that are kept up. A shade more leverage than Pelican, ten years instead of fifteen.",
     floating: false, ioM: 24, amortYears: 30, termM: 120,
     debtYield: 0.09, points: 0.008, recourse: false, prepay: "yieldmaint", prepayM: 108,
@@ -168,8 +168,8 @@ export const PRODUCTS: LoanProduct[] = [
   {
     // The money-centre bank's balance-sheet loan: big tickets, non-recourse
     // for size, five years fixed. Its hold is the biggest any bank here has.
-    id: "bowline", label: "Bowline National Bank · 5 yr, 30-yr am", lender: "Bowline National Bank",
-    blurb: "The out-of-town money-centre bank: the biggest bank check in the city, non-recourse on size, priced off its own funding — and gone the week the money markets lock.",
+    id: "bowline", label: "Bowline National Bank · 5 years, paid down over 30", lender: "Bowline National Bank",
+    blurb: "The out-of-town money-centre bank: the biggest bank loan in the city, non-recourse on size, priced off its own funding, and gone the week the money markets lock.",
     floating: false, ioM: 24, amortYears: 30, termM: 60,
     debtYield: 0.085, points: 0.0075, recourse: false, prepay: "stepdown", prepayM: 36,
     minDSCR: 1.20, maxLTV: 0.80, minLoan: 8_000_000, maxLoan: 120_000_000,
@@ -177,7 +177,7 @@ export const PRODUCTS: LoanProduct[] = [
     ltvMaintenance: true,
   },
   {
-    id: "cordage", label: "Cordage Debt Partners · 3 yr, floating IO", lender: "Cordage Debt Partners",
+    id: "cordage", label: "Cordage Debt Partners · 3 years, floating, interest-only", lender: "Cordage Debt Partners",
     blurb: "The debt fund. They will lend on anything, at a price, in any market. The price is the point.",
     floating: true, ioM: 36, amortYears: 30, termM: 36,
     debtYield: 0.055, points: 0.020, recourse: false, prepay: "open", prepayM: 0,
@@ -186,8 +186,8 @@ export const PRODUCTS: LoanProduct[] = [
     ltvMaintenance: true,
   },
   {
-    id: "mezz", label: "Cordage mezzanine · behind the senior", lender: "Cordage Debt Partners",
-    blurb: "Stacks to 85%. The coupon is why nobody does this twice.",
+    id: "mezz", label: "Cordage mezzanine · paid after the first loan", lender: "Cordage Debt Partners",
+    blurb: "Sits behind your first loan. The rate is why nobody does this twice.",
     floating: false, ioM: 120, amortYears: 30, termM: 84,
     debtYield: 0.055, points: 0.025, recourse: false, prepay: "stepdown", prepayM: 48,
     // stated for completeness — no h.loan covenant test runs on a junior note (serviceMezz) [M]
@@ -197,8 +197,8 @@ export const PRODUCTS: LoanProduct[] = [
   {
     // Land has no income, so nobody else on this street will touch it. Small,
     // short, recourse — the hometown bank doing a favor it expects returned.
-    id: "land", label: "First Harbor land loan · 3 yr, recourse", lender: "First Harbor Bank",
-    blurb: "The only money that will look at dirt. Half the price, and you sign for it.",
+    id: "land", label: "First Harbor land loan · 3 years, you guarantee it", lender: "First Harbor Bank",
+    blurb: "Lends on vacant land, which few will. Half the price, and you sign for it.",
     floating: true, ioM: 36, amortYears: 30, termM: 36,
     debtYield: 0, points: 0.015, recourse: true, prepay: "open", prepayM: 0,
     minDSCR: 0, maxLTV: 0.70,
@@ -208,8 +208,8 @@ export const PRODUCTS: LoanProduct[] = [
   {
     // The community bank that grew on construction: further on dirt than the
     // hometown bank, a shorter leash, and it wants to fund the building too.
-    id: "tideLand", label: "Tidewater land & development loan · 2 yr, recourse", lender: "Tidewater Community Bank",
-    blurb: "Further on dirt than anyone else in town, and cheaper than it should be. They want the construction loan next.",
+    id: "tideLand", label: "Tidewater land & development loan · 2 years, you guarantee it", lender: "Tidewater Community Bank",
+    blurb: "Lends more on vacant land than anyone else in town, and cheaper than it should be. They want the construction loan next.",
     floating: true, ioM: 24, amortYears: 30, termM: 24,
     debtYield: 0, points: 0.012, recourse: true, prepay: "open", prepayM: 0,
     minDSCR: 0, maxLTV: 0.75,

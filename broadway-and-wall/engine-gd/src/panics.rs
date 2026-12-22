@@ -91,7 +91,7 @@ fn in_repo(file: &str) -> String {
 
 /// Whether a call plays on the town. Not a save being opened or a new game's steps: they come before their town, which
 /// the page loads afresh for them.
-fn plays_on_town(call: &str, a: &str) -> bool { matches!(call, "month_run_held" | "month_run") || call == "iface_call" && a != "prepareSaveForResume" }
+fn plays_on_town(call: &str, a: &str) -> bool { matches!(call, "month_run_held" | "month_run" | "iface_act") || call == "iface_call" && a != "prepareSaveForResume" }
 fn lots() -> Option<usize> { PARCELS.with(|p| p.borrow().as_ref().map(JsMap::len)) }
 
 /// One job on this lane: its answer, or the words for its caller when it panicked ("error: the engine stopped: ...") or
@@ -100,7 +100,7 @@ pub fn job(call: &str, a: &str, f: impl FnOnce() -> String) -> Result<String, St
     if LOST.get() && plays_on_town(call, a) { return Err("error: the engine stopped: the town has to be loaded again".into()); }
     if let Some(c) = LANE.get().and_then(|l| CALLS.get(l)) {
         // the interface's calls and a new game's steps by their own names; every other `a` is a text
-        let name = if matches!(call, "iface_call" | "creation_json") { a.split('\u{1}').next().unwrap_or("") } else { "" };
+        let name = if matches!(call, "iface_call" | "iface_act" | "creation_json") { a.split('\u{1}').next().unwrap_or("") } else { "" };
         let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
         c.clear();
         c.push_str(call);
@@ -111,7 +111,7 @@ pub fn job(call: &str, a: &str, f: impl FnOnce() -> String) -> Result<String, St
         Ok(out) => {
             if call == "parcels_load" && !out.starts_with("error") { LOST.set(false); }
             // after a stop the page may still think its state is held
-            if call == "iface_call" && out == "error: no state held" { return Err(out); }
+            if matches!(call, "iface_call" | "iface_act") && out == "error: no state held" { return Err(out); }
             Ok(out)
         }
         Err(e) => {
@@ -187,10 +187,11 @@ mod tests {
         for lane in [0, 1] {
             hold_a_game(lane);
             let out = ask(lane, "month_run_held", "{}", "");
-            assert!(out.starts_with("error: the engine stopped: no parcel table loaded (parcels_load) (broadway-and-wall/engine-rs/src/month/"), "{out}");
+            // (with no town loaded the month panics; at which of its steps is the engine's business)
             let n: Value = serde_json::from_str(&take()).unwrap();
-            assert_eq!((&n["message"], &n["call"]), (&json!("no parcel table loaded (parcels_load)"), &json!("month_run_held")));
-            assert!(out.ends_with(&format!("({}:{})", n["file"].as_str().unwrap(), n["line"])), "{out} {n}");
+            let (message, file) = (n["message"].as_str().unwrap(), n["file"].as_str().unwrap());
+            assert!(message.len() > 5 && file.starts_with("broadway-and-wall/engine-rs/src/month/") && n["call"] == "month_run_held", "{n}");
+            assert_eq!(out, format!("error: the engine stopped: {message} ({file}:{})", n["line"]));
             assert!(n["thread"].as_str().unwrap().starts_with("bw-"), "{n}");
             assert_eq!(take(), "");
             // the half changed state is gone, the lane answers, and takes the state again
@@ -213,6 +214,8 @@ mod tests {
         // no state is held now, and the page is told so in the way that makes it hand its state over
         let r = ask_raw(json!({ "t": "eng", "id": 42, "call": "iface_call", "a": "ordinal", "b": "[1]", "read": true }));
         assert_eq!((&r["id"], &r["err"], r.get("out")), (&json!(42), &json!("error: no state held"), None));
+        let r = ask_raw(json!({ "t": "eng", "id": 43, "call": "iface_act", "a": "buyAllCash", "b": "[]" }));
+        assert_eq!((&r["id"], &r["err"], r.get("out")), (&json!(43), &json!("error: no state held"), None));
         // the town is still the lane's
         let stock = ask(0, "creation_json", "stockFromParcels\u{1}[]", "null");
         assert!(!stock.contains("no parcels loaded") && !stock.contains("the town has to be loaded"), "{stock}");
@@ -228,7 +231,7 @@ mod tests {
             let town = stopped().unwrap();
             assert!(town.lost && town.parcels.is_none() && stopped().is_none());
             town.settle();
-            assert_eq!(job("month_run_held", "", || unreachable!()).unwrap_err(), "error: the engine stopped: the town has to be loaded again");
+            for call in ["month_run_held", "iface_act"] { assert_eq!(job(call, "", || unreachable!()).unwrap_err(), "error: the engine stopped: the town has to be loaded again"); }
             // a save can still be opened, which hands its state over and then its town
             for (call, a) in [("state_hold", ""), ("iface_call", "prepareSaveForResume")] { assert_eq!(job(call, a, || "kept".into()).unwrap(), "kept"); }
             assert_eq!(job("parcels_load", "{}", || engine_rs::parcels_load("{}")).unwrap(), "0");

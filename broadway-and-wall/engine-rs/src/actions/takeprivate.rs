@@ -106,14 +106,14 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
         } else { best_product(&mut cur, p, bbl, share, *land) };
         let o = super::purchase::Opts { entity: true, no_exchange: false, receiver_for: None };
         if let Err(e) = super::purchase::execute_purchase(&mut cur, p, bbl, share, &pick, true, 1.0, &o) {
-            err = Some(format!("{address} could not convey ({e}). Nothing has closed."));
+            err = Some(format!("{address} could not be transferred ({e}). Nothing has closed."));
             est_need += pick_equity + leg_tt;
             legs.push(Leg { bbl: bbl.clone(), address: address.clone(), price: share, transfer_tax: leg_tt, product: pick, principal: 0.0, equity: pick_equity });
             continue;
         }
         if leg_tt > 0.0 {
             let paid = { let mut snap = TownSnap::new(&cur, p); let mut dv = DeskViews::new(p); crate::month::credit::fund_and_book(&mut cur, &mut dv, p, &mut snap, leg_tt, "bought", true, Some(bbl)) };
-            if paid < leg_tt { err = Some(format!("The transfer tax on {address} could not be funded. Nothing has closed.")); }
+            if paid < leg_tt { err = Some(format!("You could not pay the transfer tax on {address}. Nothing has closed.")); }
             if let Some(h) = cur.holdings.get_mut(bbl) { h.costBasis = JsNum(h.costBasis.0 + leg_tt); }
         }
         let loan = cur.holdings.get(bbl).and_then(|h| h.loan.val());
@@ -158,7 +158,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
     if tpst.offer.as_ref().is_some_and(|o| o.firmId == firm_id) { tpst.offer = None; }
     let vs_nav = if q.property_equity > 0.0 { (premium - 1.0) * 100.0 } else { 0.0 };
     let n = q.deed_rows.len();
-    let text = format!("{} is yours. {n} building{} marked at {} came across in one closing: {} to the owners ({}% {} NAV, cash at par); {} of their debt repaid{}; {} closing costs and transfer tax.",
+    let text = format!("{} is yours. {n} building{} appraised at {} came across in one closing: {} to the owners ({}% {} NAV, cash at par); {} of their debt repaid{}; {} closing costs and transfer tax.",
         q.name, if n == 1 { "" } else { "s" }, money(q.gross), money(px), crate::fmt::to_fixed(vs_nav.abs(), 0), if vs_nav >= 0.0 { "over" } else { "under" },
         money(q.debt), if loans > 0.0 { format!(", {} of new mortgages", money(loans)) } else { String::new() }, money(closing + tt));
     news(&mut cur, NewsItemKind::Deal, text);
@@ -179,7 +179,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
     let done = match run_close(s, p, firm_id, &q, struck, financing) {
         (Ok(next), _) => next,
         (Err(e), t) => return Outcome::err(if t.short > 0.0 {
-            format!("The closing needs {} of cash and line and you can raise {} — {} short.", money(t.need), money(t.purse), money(t.short))
+            format!("The closing needs {} from cash and your line of credit and you can raise {}. You are {} short.", money(t.need), money(t.purse), money(t.short))
         } else { e }),
     };
     if struck < q.ask {
@@ -196,12 +196,12 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
             format!("{pn} board rejected your {} bid as a lowball (ask {}).", money(struck), money(q.ask))
         } else { format!("{pn} board rejected {} (ask {}). No new talks for a year.", money(struck), money(q.ask)) });
         return Outcome {
-            msg: Some(if insult { "Thrown out — and they will remember it." } else { "Refused. The board will not talk again for a year." }.into()),
+            msg: Some(if insult { "Thrown out, and they will remember it." } else { "Refused. The board will not talk again for a year." }.into()),
             ret: Some(serde_json::json!({ "refused": true })), ..Default::default()
         };
     }
     *s = done;
-    Outcome { msg: Some(format!("{} taken private — {} buildings, {} for the equity.", q.name, q.deed_rows.len(), money(struck))), ..Default::default() }
+    Outcome { msg: Some(format!("{} taken private: {} building{}, {} for the equity.", q.name, q.deed_rows.len(), if q.deed_rows.len() == 1 { "" } else { "s" }, money(struck))), ..Default::default() }
 }
 
 /// takeprivate.ts takePrivateQuote(s, parcels, firmId), whole, as the screen reads it (null: no such firm). The
@@ -229,11 +229,11 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
     let premium = if q.property_equity > 0.0 { (q.ask - q.cash) / q.property_equity } else { 1.0 };
     let pct = |x: f64| format!("{}%", crate::fmt::to_fixed(x * 100.0, 0));
     let ask_why = if q.keep > q.nav && q.property_equity > 0.0 {
-        format!("keeping the buildings is worth {} to it — its own plans for them, the tax a sale would crystallise and the cost of selling — {} over the equity at the marks", money(q.reserve), pct(premium - 1.0))
+        format!("keeping the buildings is worth {} to it (its own plans for them, the tax on a sale and the cost of selling), {} over the equity at appraised value", money(q.reserve), pct(premium - 1.0))
     } else { match q.situation {
         Situation::Distressed => "in arrears: it would take the best bid for each building, but not less for the company than its buildings list at".into(),
-        Situation::Strained => "near its limits: it must sell, and sells at NAV — the marks less the debt, plus the cash".into(),
-        Situation::Healthy => "its own plans for the buildings are worth no more than their marks: it sells at NAV".into(),
+        Situation::Strained => "near its limits: it must sell, and sells at NAV (the appraised values less the debt, plus the cash)".into(),
+        Situation::Healthy => "its own plans for the buildings are worth no more than their appraised value: it sells at NAV".into(),
     } };
     let mut v = serde_json::json!({ "firmId": firm_id, "name": q.name, "capital": q.capital, "available": q.available, "situation": situation_str(q.situation),
         "situationWhy": q.situation_why, "deeds": deeds, "gross": n(q.gross), "bookMark": n(q.book_mark), "debt": n(q.debt), "cash": n(q.cash),

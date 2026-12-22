@@ -127,11 +127,12 @@ fn run(j: &Job) -> String {
         "parcels_load" => engine_rs::parcels_load(&j.a),
         "adjacency_load" => engine_rs::adjacency_load(&j.a),
         "state_hold" => engine_rs::state_hold(&j.a),
+        "state_held" if j.a == "cuts" => engine_rs::month::held_with_cuts().unwrap_or_else(|e| format!("error: {e}")),
         "state_held" => engine_rs::state_held(),
         "state_patch" => engine_rs::state_patch(&j.a),
         "state_release" => engine_rs::state_release(),
         // the two threads' states pass between them without the page (month/mod.rs PASSED)
-        "state_pass" => engine_rs::month::pass_json(&j.a).unwrap_or_else(|e| format!("error: {e}")),
+        "state_pass" => engine_rs::month::pass_json(&j.a, j.b == "cuts").unwrap_or_else(|e| format!("error: {e}")),
         "state_lend" => engine_rs::month::lend(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default(),
         "state_take" => { engine_rs::actions::drop_copy(); engine_rs::month::take_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
         "iface_call" => engine_rs::iface_call(&j.a, &j.b, j.read),

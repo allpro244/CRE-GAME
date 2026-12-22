@@ -27,6 +27,7 @@ import DeltaChip from "@/ui/vitals/DeltaChip";
 import Spark from "@/ui/vitals/Spark";
 import { BuilderRecordSection } from "@/ui/panels/file/SaidDid";
 import "./timeline.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 // The engine trims the exit record to its last two hundred entries at every
 // push site; the strip needs the same number to say when the early years
@@ -422,6 +423,7 @@ const COLLAPSE_AFTER_YEARS = 40;
 const CONTEXT_KEEP_YEARS = 15;
 
 export default function FirmTimeline() {
+  useNativeReads();
   // Mounted only while the page is open (GamePanels gates on page === "firm"),
   // so a full game subscription here costs nothing while the strip is closed.
   const game = useStore((s) => s.game);

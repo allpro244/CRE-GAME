@@ -334,11 +334,16 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         // the note buyer's credit bid (the face) is the floor a firm short of its own number must fund (bidRound)
         let li = super::bidround::RoundListing { bbl: rn.bbl.clone(), ask: face, distress: true, open: true, floor: Some(face), ..Default::default() };
         let bids = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None).0 });
-        let room: Vec<&super::bidround::Bid> = bids.iter().filter(|b| b.r != to && b.r != from && s.rivals[b.r].failedM.is_none()).collect();
+        // the steps take a cheque, not a mortgage: nobody bids past what it can write that day (position.rs deployable)
+        let mut room: Vec<(usize, f64)> = bids.iter().filter(|b| b.r != to && b.r != from && s.rivals[b.r].failedM.is_none())
+            .map(|b| (b.r, min(b.bid, super::position::deployable(s, &town, &s.rivals[b.r])))).filter(|b| b.1 > face).collect();
+        room.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // the owner's own listing comes down with its title
+        s.listings.retain(|l| l.bbl != rn.bbl);
         let month = s.month;
-        if let Some(top) = room.first().copied().filter(|t| t.bid > face) {
-            let price = round(min(top.bid, max(face + 1000.0, room.get(1).map_or(0.0, |b| b.bid))));
-            let t = top.r;
+        if let Some(&(t, bid)) = room.first() {
+            let price = round(min(bid, max(face + 1000.0, room.get(1).map_or(0.0, |b| b.1))));
+            super::paper::fund_cheque(s, &town, t, price);
             let mut fr = s.rivals[from].clone();
             fr.bbls.retain(|b| b != &rn.bbl);
             super::firmops::note_lost(s, &mut fr, &rn.bbl);

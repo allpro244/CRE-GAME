@@ -243,12 +243,12 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
     let envelope = r.lot_area * o.envelope_far;
     if let Some(s) = &site { if s.gsf > envelope + 1.0 { return None; } }
     let gsf = match &site { Some(s) => s.gsf, None => round(min(r.lot_area * cov * fl * form_kept, envelope) / 100.0) * 100.0 };
-    let rentable = round((gsf * rentable_ratio(plate, fl)) / 100.0) * 100.0;
-    if rentable < 2000.0 { return None; }
-
     let mix = if prod.is_some() { raw } else {
         match d.ground_retail { Some(false) => cap_retail(raw, fl), on => cap_retail(with_street_retail(raw, fl, r, m, on == Some(true)), fl) }
     };
+    let net = if d.shell || prod.is_some() { rentable_ratio(plate, fl) } else { new_net_share(plate, fl, flats_share(&mix)) };
+    let rentable = round((gsf * net) / 100.0) * 100.0;
+    if rentable < 2000.0 { return None; }
     let pre_let = match prod { Some(p) => max(0.0, min(1.0, products::anchor_share(p))), None => 0.0 };
     // `prod?.anchors.length ? undefined : custom?.bts`, held to the use's share of the building
     let bts = match (&x.bts, prod) {
@@ -263,7 +263,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
     let cost_mult = o.cost_mult;
     let hard_cost = match (&site, prod) {
         (Some(s), Some(p)) => round(products::hard_cost_base(p, s) * m.costIdx * bid_k * (1.0 + if d.cost_plus { 0.0 } else { CONTRACT_PREMIUM_GMP }) * spec_k * cost_mult),
-        _ => round(gsf * over_mix(&mix, |u| HARD_COST_PSF[u] * construction_type_mult(u, fl)) * m.costIdx * bid_k * height_premium(fl)
+        _ => round(gsf * (over_mix(&mix, |u| HARD_COST_PSF[u] * construction_type_mult(u, fl) * height_cost(u, fl)) + slender_steel_psf(plate, fl, r.lot_front, r.lot_depth)) * m.costIdx * bid_k
             * (1.0 + if d.cost_plus { 0.0 } else { CONTRACT_PREMIUM_GMP }) * spec_k * cost_mult * (1.0 + EXTERIOR_CLOSURE_SHARE * (form_skin - 1.0))),
     };
     let soft_cost = round(hard_cost * SOFT_COST);
@@ -275,7 +275,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
         class: dominant_of(&mix), mix: mix.clone(), bldg_area: gsf, floors: fl, build_spec: spec,
         product: match prod { Some(_) => o.product.map(|(i, _)| i), None => r.product },
         retail_draw: match draw { Some(d) => Some(d), None => r.retail_draw },
-        demand: r.demand, year_built: r.year_built, lot_front: r.lot_front, lot_depth: r.lot_depth,
+        demand: r.demand, year_built: r.year_built, lot_front: r.lot_front, lot_depth: r.lot_depth, net,
     };
     let open_idx = opening_cond_idx(spec);
 
@@ -287,9 +287,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
         None => rent_psf0 * over_mix(&mix, |u| if u == MULTIFAMILY { 0.0 } else { (LEASE_TERM_M[u] / 12.0) * EXCLUSIVE_FEE / max(0.05, 1.0 - package_of(m, u)) }),
     };
     let schedule_class = dominant_of(&mix);
-    let build_m = BUILD_MONTHS[schedule_class];
-    let height_share = max(0.0, min(1.0, (fl - 1.0) / 20.0));
-    let months = match prod { Some(p) => products::build_months(p, gsf), None => round(build_m[0] + (build_m[1] - build_m[0]) * height_share) };
+    let months = match prod { Some(p) => products::build_months(p, gsf), None => round(build_months(schedule_class, fl)) };
 
     let mut fwd_memo: [Option<f64>; 4] = [None; 4];
     let mut fwd_of = |u: usize| -> f64 {
@@ -525,15 +523,18 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
     };
     for u in [OFFICE, RETAIL, MULTIFAMILY, INDUSTRIAL] {
         let far_use = if r.known { min(far, physical_max_floors(r.lot_area * 0.62, r.lot_front, r.lot_depth) * MAX_COVERAGE[u]) } else { far };
-        let choices = residual_floor_choices(u, far_use);
-        for (floors, coverage) in choices {
+        let mut try_at = |floors: f64| -> f64 {
+            let coverage = coverage_at(u, far_use, floors);
+            if !(coverage > 0.0) { return f64::NEG_INFINITY; }
             let s = Scheme { use_: u, floors, coverage, envelope_far: far_use, product: None, cost_mult: r.ground, lead_m: PLAN_LEAD_M };
             let pf = pro_forma(r, cx, &s);
             seen(&s, pf.as_ref());
-            let pf = match pf { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => continue };
+            let pf = match pf { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => return f64::NEG_INFINITY };
             trace(|| format!("{u} {floors} {coverage} - {} {} {} {} {}", pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate));
             take(u, &pf, &mut best, &mut consider);
-        }
+            (pf.stab_noi / (pf.exit_yield_pct / 100.0) / (1.0 + DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate)
+        };
+        if u == RETAIL || u == INDUSTRIAL { let mut fl = 1.0; while fl <= floors_top(u, far_use) { try_at(fl); fl += 1.0; } } else { each_likely_height(u, floors_top(u, far_use), &mut try_at); }
     }
     if r.lot_area >= PRODUCT_LOT_MIN_SF {
         for (i, p) in PRODUCTS.iter().enumerate() {
@@ -705,6 +706,13 @@ fn work_of(pf: &ProForma, queue: f64) -> Work {
 }
 fn use_scheme_of(pf: &ProForma, lot_area: f64, queue: f64, product: Option<usize>) -> UseScheme {
     UseScheme { cost_psf: pf.non_land_basis / pf.gsf, usable: pf.gsf / lot_area, floors: pf.floors, coverage: pf.coverage, work: work_of(pf, queue), product, built: pf.built.clone() }
+}
+
+/// Each use's best height on the lot, paying or not (offices, shops, flats, sheds): what a builder of that use would put up.
+pub fn best_heights(r: &Rec, cx: &Ctx) -> [Option<f64>; 4] {
+    let mut out = [None; 4];
+    for p in residual_full(r, cx).1 { if p.product.is_none() { out[p.use_] = Some(p.floors); } }
+    out
 }
 
 /// residualCoreOf's `best` with its `all` (value.ts residualScheme at today's rents): the

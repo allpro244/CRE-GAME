@@ -155,7 +155,7 @@ pub fn tick_developments(s: &mut GameState) {
         let address = address.unwrap();
         if d.piped != Some(true) {
             let src = if d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse") { "reuse" } else { "player" };
-            let sf_by_use = super::supply::programme_sf(super::supply::rentable_from_spec(d.sf.0, d.floors.0), &d.mix);
+            let sf_by_use = super::supply::programme_sf(super::supply::job_rentable(d.sf.0, d.floors.0, d.net), &d.mix);
             let (st, dl) = (d.startM.0, d.deliverM.0);
             s.developments.get_mut(&key).unwrap().piped = Some(true);
             super::supply::queue_supply_project(s, &bbl, SupplySource::from_js(src).unwrap(), Some(st), dl, sf_by_use);
@@ -323,7 +323,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     let dmix = d.mix.clone();
     let dom = dominant_of(&dmix);
     s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: d.design.clone(), mix: Some(dmix.clone()), bldgArea: d.sf, floors: d.floors, buildSpec: None,
-        yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: d.coverage, product: None, draw: None, anchors: None, house: None });
+        yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: d.coverage, product: None, draw: None, anchors: None, house: None, net: d.net });
     if let Some(&(pk, pu, suite)) = d.product.as_deref().and_then(|k| PRODUCT_SUITE.iter().find(|x| x.0 == k)) {
         let b = s.built.get_mut(&bbl).unwrap();
         b.product = Some(pk.to_string());

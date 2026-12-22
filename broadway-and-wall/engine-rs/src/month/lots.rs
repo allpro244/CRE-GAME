@@ -94,13 +94,15 @@ pub fn plate_of(rec: &ParcelRecord) -> f64 {
     if !truthy(rec.bldgArea.0) || !truthy(rec.floors.0) { return T::REF_PLATE_SF; }
     rec.bldgArea.0 / max(1.0, rec.floors.0)
 }
+/// The share of a building that can be let: what it was measured at when it was built (ParcelRecord.net), else the old rule.
+pub fn net_share(rec: &ParcelRecord) -> f64 { rec.net.map_or_else(|| rentable_ratio(plate_of(rec), Some(floors_of(rec))), |n| n.0) }
 /// rentableSf.
 pub fn rentable_sf(rec: &ParcelRecord) -> f64 {
     if !truthy(rec.bldgArea.0) { return 0.0; }
-    rec.bldgArea.0 * rentable_ratio(plate_of(rec), Some(floors_of(rec)))
+    rec.bldgArea.0 * net_share(rec)
 }
 /// useRentableSf.
-pub fn use_rentable_sf(rec: &ParcelRecord, use_: &str) -> f64 { use_sf(rec, use_) * rentable_ratio(plate_of(rec), Some(floors_of(rec))) }
+pub fn use_rentable_sf(rec: &ParcelRecord, use_: &str) -> f64 { use_sf(rec, use_) * net_share(rec) }
 
 // ── the plates (plates.ts) ──────────────────────────────────────────────
 
@@ -241,6 +243,7 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
         out.bldgArea = b.bldgArea; out.floors = b.floors; out.yearBuilt = b.yearBuilt;
         out.mix = b.mix.clone();
         out.suites = b.suites.clone();
+        out.net = b.net;
         let res = use_rentable_sf(&out, "multifamily");
         out.unitsRes = JsNum(if res > 0.0 { max(1.0, round(res / typical_suite_sf(&out, "multifamily"))) } else { 0.0 });
         if let Some(p) = b.product.as_ref().filter(|p| !p.is_empty()) { out.product = Some(p.clone()); }

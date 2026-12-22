@@ -258,6 +258,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     if s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == bbl && j.orphaned != Some(true)) {
         return Outcome::err("Crane on site: another owner is building. Not for sale until it completes or goes to a receiver.");
     }
+    if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Outcome::err(crate::month::firmreview::contract_answer(s, pl)); }
     let month = s.month.0;
     if let Some(prior) = s.approaches.get(bbl) {
         let shut = if prior.refused && prior.coldUntilM.is_some() { prior.coldUntilM.unwrap().0 } else { prior.q.0 + 6.0 };

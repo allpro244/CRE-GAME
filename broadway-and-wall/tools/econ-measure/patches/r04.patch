@@ -1,0 +1,708 @@
+diff --git a/broadway-and-wall/engine-rs/src/month/breakplans.rs b/broadway-and-wall/engine-rs/src/month/breakplans.rs
+index d342047dd..6d0ab225b 100644
+--- a/broadway-and-wall/engine-rs/src/month/breakplans.rs
++++ b/broadway-and-wall/engine-rs/src/month/breakplans.rs
+@@ -44,7 +44,7 @@ fn demolish_for(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &Par
+ 
+ /// breakCityGround's options (the monthly path: a firm's committed scheme; the opening's backdated frames are not
+ /// the month's).
+-pub struct CityGround<'a> { pub quiet: bool, pub spec: Option<f64>, pub ltc: Option<f64>, pub firm_id: Option<&'a str>, pub land_basis: Option<f64>, pub product: Option<&'a str>, pub deposit: Option<f64>, pub folded: &'a fr::Folded }
++pub struct CityGround<'a> { pub quiet: bool, pub spec: Option<f64>, pub ltc: Option<f64>, pub firm_id: Option<&'a str>, pub land_basis: Option<f64>, pub product: Option<&'a str>, pub deposit: Option<f64>, pub folded: &'a fr::Folded, pub buyout: f64 }
+ 
+ /// dev.ts breakCityGround (no backdate): the job on the city's list and in the pipeline, claimed by the firm that
+ /// decided it if its balance sheet carries it (rivals.ts claimJob), else unwound; its contract signed at the plan's
+@@ -55,7 +55,7 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
+     if s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || !(rec.lotArea.0 > 0.0) { return false; }
+     let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
+     let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, floors, plate, o.land_basis, 0.0, o.product, o.spec.unwrap_or(0.5), o.ltc) else { return false };
+-    let plan = u.plan;
++    let plan = u.plan.with_buyout(o.buyout);
+     let (sf, floors, prog, months) = (plan.sf, plan.floors, plan.mix.clone(), plan.months);
+     let start_m = s.month.0;
+     let deliver_m = start_m + months;
+@@ -78,7 +78,7 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
+     let Some(claimed) = claimed else {
+         if let Some(js) = s.cityJobs.as_mut() { js.retain(|j| !(j.bbl == bbl && j.startM.0 == start_m)); }
+         super::devmonth::cancel_supply_project(s, bbl);
+-        if held { super::ownsites::pool_held(s); fr::note_opening(s, bbl, plan.basis_total, plan.ltc, Some(plan.land_basis)); }
++        if held { super::ownsites::pool_held(s); fr::note_opening(s, bbl, plan.basis_total, plan.ltc_all_in(), Some(plan.land_basis)); }
+         return false;
+     };
+     let share = prog.get(lead).map_or(1.0, |v| v.0);
+@@ -138,7 +138,10 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
+         let use_ = pl.r#use.clone();
+         let (fl, plate, spec, ltc) = (pl.floors.0, pl.plate.0, pl.spec.0, pl.ltc.0);
+         let uw = |s: &GameState, land: Option<f64>| super::devplan::underwrite_development(s, p, &pl.bbl, &use_, fl, plate, land, 0.0, None, spec, Some(ltc));
+-        let ov = if standing { Some(super::devfeas::redevelopment_basis(s, &rec, &mk)) } else { land_ov };
++        // the roll the deed conveys, read again on the day: who is still in the building, and what they are owed to go
++        let view = if standing { super::firmplans::conveyed_view(s, &super::value::LandPx::new(&s.econ, Some(&mk)), &rec) } else { None };
++        let buyout = round(view.as_ref().map_or(0.0, super::firmplans::buyout_of));
++        let ov = if standing { Some(super::devfeas::let_site_basis(s, &rec, &mk, buyout)) } else { land_ov };
+         let Some(u_now) = uw(s, ov) else { fail(s, before); continue };
+         let s_ = u_now.plan.land_basis;
+         let u = match &c { Some(c) if kids.is_empty() => uw(s, Some(c.price.0)).unwrap_or(u_now), _ => u_now };
+@@ -152,6 +155,13 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
+             };
+             if h.is_finite() { b_ = u.plan.land_basis + u.plan.basis_total * (h - 1.0); }
+         }
++        // the tenants come out of what the scheme is worth; where their leases are worth more left to end, it does not start
++        let mut waits = false;
++        if let (Some(v), Some(fi), true) = (&view, firm, b_.is_finite()) {
++            let wreck = super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0);
++            let c = super::firmplans::cleared_site(v, super::firmplans::firm_asset_rate(s, &s.rivals[fi]), b_ + wreck);
++            (b_, waits) = (c.value - wreck, c.waits);
++        }
+         let w = if standing {
+             let lp = super::value::LandPx::new(&s.econ, Some(&mk));
+             super::value::income_value_as_is(&lp, &rec, &s.econ, super::flats::grade_of(s, &rec), None)
+@@ -168,9 +178,9 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
+                 fail(s, before); continue;
+             }
+         }
+-        let go = b_ >= max(w, s_) && {
++        let go = !waits && b_ >= max(w, s_) && {
+             let land = match &c { Some(c) if kids.is_empty() => Some(c.price.0), _ => land_ov };
+-            let o = CityGround { spec: Some(spec), ltc: Some(ltc), firm_id: pl.firmId.as_deref(), land_basis: land, deposit: c.as_ref().map(|c| c.deposit.0), folded: &folded, quiet: false, product: None };
++            let o = CityGround { spec: Some(spec), ltc: Some(ltc), firm_id: pl.firmId.as_deref(), land_basis: land, deposit: c.as_ref().map(|c| c.deposit.0), folded: &folded, quiet: false, product: None, buyout };
+             break_city_ground(s, p, adj, &pl.bbl, &rec, &use_, fl, plate, &o, &mut memo)
+         };
+         if go {
+diff --git a/broadway-and-wall/engine-rs/src/month/citygrowth.rs b/broadway-and-wall/engine-rs/src/month/citygrowth.rs
+index 8ad5fc08d..ddba41ac8 100644
+--- a/broadway-and-wall/engine-rs/src/month/citygrowth.rs
++++ b/broadway-and-wall/engine-rs/src/month/citygrowth.rs
+@@ -116,8 +116,20 @@ fn your_district(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, district:
+ fn year_or(rec: &ParcelRecord, alt: f64) -> f64 { if super::market::truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { alt } }
+ fn year_label(rec: &ParcelRecord) -> String { if super::market::truthy(rec.yearBuilt.0) { crate::fmt::number_to_string(rec.yearBuilt.0) } else { "Older".into() } }
+ 
+-/// The screen both valves share: a building nobody holds, plans or protects.
++/// Whether anybody is in the building: a lease on its own roll, or a flat with a household in it. A building on neither
++/// roll came back to the street this month (a deed of yours seized): its roll is not read yet, and it is not taken as empty.
++fn anyone_in(s: &GameState, bbl: &str) -> bool {
++    let shops = s.econ.streetRolls.as_ref().and_then(|r| r.get(bbl));
++    let flats = s.econ.flatRolls.as_ref().and_then(|r| r.get(bbl));
++    (shops.is_none() && flats.is_none()) || shops.is_some_and(|r| !r.t.is_empty()) || flats.is_some_and(|r| r.occ.0 > 0.0)
++}
++
++/// The screen both valves share: an EMPTY building with no note on it, that no firm holds, plans or protects. A lease
++/// binds the owner to the building, and the building is its lender's security. Until 2026-12-22 the screen read
++/// neither: in eight 30-year small towns it took down 71 let or mortgaged buildings (all 47 commercial ones checked
++/// were 72-92% let), the tenants put out in mid-lease and the note left on bare dirt.
+ fn clearable(s: &GameState, bbl: &str) -> bool {
++    if anyone_in(s, bbl) || s.streetLoans.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return false; }
+     if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() { return false; }
+     if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return false; }
+     if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return false; }
+@@ -126,10 +138,15 @@ fn clearable(s: &GameState, bbl: &str) -> bool {
+     true
+ }
+ 
+-/// Clear `bbl` to land: the stock retired, occupied kept within housable, the record and the paper.
++/// Clear `bbl` to land: the wrecker billed to the holder (paid from its account as its buildings and the lot's sale
++/// fill it, holderEvents.ts payNeeds), the stock retired, occupied kept within housable, the record and the paper.
+ fn clear_lot(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, rec: &ParcelRecord, use_: &str, outcome: String, text: String) {
+     let bbl = rec.bbl.clone();
+     let old_sf = rec.bldgArea.0;
++    if let Some(h) = super::owners::holder_of_unowned(s, p, &bbl, rec) {
++        let bill = super::value::wreck_cost(old_sf, s.econ.costIdx.0);
++        super::holderevents::owes(s, &h.id, bill, DatedNeedWhat::Demolition, "the wrecker");
++    }
+     s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
+         yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
+     retire_stock(&mut s.econ, rec);
+@@ -217,7 +234,7 @@ pub fn tick_surplus_exit(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
+     let (use_, surplus) = (chosen.0, chosen.1);
+     let Some(rec) = worst_of(s, p, keys, "exit", use_, surplus, 36, None, 30.0, false) else { return };
+     let outcome = format!("{} {use_} cleared empty — the market it was built for has left", year_label(&rec));
+-    let text = format!("Teardown · {} · {} vacant for years. Lot held vacant.", rec.address, if use_ == "multifamily" { "apartments" } else { "floors" });
++    let text = format!("Teardown · {} · {} empty, worth less than the lot. Lot held vacant.", rec.address, if use_ == "multifamily" { "apartments" } else { "floors" });
+     clear_lot(s, p, &rec, use_, outcome, text);
+ }
+ 
+diff --git a/broadway-and-wall/engine-rs/src/month/claimjob.rs b/broadway-and-wall/engine-rs/src/month/claimjob.rs
+index c438b93a1..4568735b5 100644
+--- a/broadway-and-wall/engine-rs/src/month/claimjob.rs
++++ b/broadway-and-wall/engine-rs/src/month/claimjob.rs
+@@ -28,7 +28,9 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
+     near_player: bool, plan: &Plan, only: usize, held: &mut bool, deposit: f64, folded: &super::firmreview::Folded, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
+     let rec = Town::new(s, p).rec(s, bbl)?;
+     let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
+-    let (cost, land, ltc) = (plan.cost_total, plan.land_basis, plan.ltc);
++    // (the standing building's tenants are paid beside the site and the works, and no desk lends on that)
++    let (buyout, land, ltc) = (plan.buyout, plan.land_basis, plan.ltc);
++    let cost = plan.cost_total - buyout;
+     let project_cost = cost + land;
+     let ltc_of = |s: &GameState, r: &Rival| if financeable { min(ltc, mind::mind_of(s, r).ltvMax.0) } else { 0.0 };
+     let equity_of = |s: &GameState, r: &Rival| round(project_cost * (1.0 - ltc_of(s, r)));
+@@ -44,8 +46,8 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
+         let r = &s.rivals[i];
+         if !r.bbls.iter().any(|b| b == bbl) && room::deal_room(s, r, Some(bbl), None) <= 0.0 { break 'f false; }
+         let deployable = { let town = Town::new(s, p); town.read(s, |lp, recs, _| room::deployable(s, lp, recs, &s.rivals[i])) };
+-        let eq = equity_of(s, &s.rivals[i]);
+-        let d1 = day_one_of(s, &s.rivals[i]);
++        let eq = equity_of(s, &s.rivals[i]) + buyout;
++        let d1 = day_one_of(s, &s.rivals[i]) + buyout;
+         let fits = |s: &GameState, g: f64| {
+             if eq * g > deployable { return false; }
+             let need = round(d1 * g);
+@@ -67,7 +69,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
+ 
+     let day_one = day_one_of(s, &s.rivals[i]);
+     let best_ltc = ltc_of(s, &s.rivals[i]);
+-    let draw = cityjobs::line_draw_for(s, i, round(day_one * best_deal.g));
++    let draw = cityjobs::line_draw_for(s, i, round((day_one + buyout) * best_deal.g));
+     rivaldebt::draw_line(s, i, draw);
+     let site = site_owed;
+     let site_from_cheque = min(site, day_one);
+@@ -93,13 +95,13 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
+         let (id, month) = (s.rivals[i].id.clone(), s.month);
+         s.cityJobs.as_mut().unwrap()[ji].firmId = Some(id.clone());
+         s.rivals[i].lastBuildM = Some(month);
+-        firmops::log_firm(s, &id, FirmMove::Build, format!("Took the site at {} and broke ground: {} floors of {}", rec.address, crate::fmt::number_to_string(floors), use_), Some(bbl), Some(project_cost));
++        firmops::log_firm(s, &id, FirmMove::Build, format!("Took the site at {} and broke ground: {} floors of {}", rec.address, crate::fmt::number_to_string(floors), use_), Some(bbl), Some(project_cost + buyout));
+         let equity_left = max(0.0, equity_of(s, &s.rivals[i]) - day_one);
+         let j = &mut s.cityJobs.as_mut().unwrap()[ji];
+-        j.cost = Some(JsNum(project_cost));
++        j.cost = Some(JsNum(project_cost + buyout));
+         j.contingency = Some(JsNum(round(plan.contingency)));
+         j.site = Some(JsNum(round(land)));
+-        j.spent = Some(JsNum(day_one));
++        j.spent = Some(JsNum(day_one + buyout));
+         j.debt = Some(JsNum(0.0));
+         j.equityLeft = Some(JsNum(equity_left));
+         if best_ltc < ltc {
+@@ -148,6 +150,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
+         for (k, px) in &folded.lots { transfer::owner_sells(s, p, k, round(*px)); }
+         s.merged = merged;
+     }
++    super::groundbreak::buy_tenants_out(s, i, bbl, &rec, buyout);
+     poach_for_build_to_suit(s, p, i, &rec, if use_ == "mixed" { "retail" } else { use_ }, sf, deliver_m);
+     if near_player {
+         let text = format!("{} broke ground at {} — {}k sf of {}, {}, due {}. Adjacent to your building: new competing supply.",
+diff --git a/broadway-and-wall/engine-rs/src/month/dealview.rs b/broadway-and-wall/engine-rs/src/month/dealview.rs
+index b32fad498..f5c1bb403 100644
+--- a/broadway-and-wall/engine-rs/src/month/dealview.rs
++++ b/broadway-and-wall/engine-rs/src/month/dealview.rs
+@@ -184,6 +184,8 @@ pub struct DealView {
+     pub fill: Option<f64>,
+     /// the building's rent roll if it were ordinary, read with `roll` (value.ts ordinaryRollRent)
+     pub ord_rent: Option<f64>,
++    /// the same building read on its own rent roll, where the rest is the class's: what a plan that clears it reads
++    pub on_roll: Option<Box<DealView>>,
+ }
+ 
+ /// value.ts disclosureFor is not null: a listing or an open conversation that sent the roll over.
+@@ -231,10 +233,24 @@ pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &st
+     deal_view_own(s, lp, rec, bbl, p_ref, cond, cond_idx, steps, stabilised, None, no_loan, outside)
+ }
+ 
++/// The deal read on the rent roll the deed conveys: what its owner holds, and what a buyer under contract is shown (no loan
++/// is quoted: whoever clears the building borrows on the next one).
++pub fn deal_view_on_roll(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>) -> Option<DealView> {
++    let vessel = super::appraise::conveyed_vessel(s, rec, false, cond);
++    let own = super::appraise::owner_disclosure(rec, &vessel, cond_idx);
++    deal_view_paper(s, lp, rec, bbl, p_ref, cond, cond_idx, false, false, own, true, true, false)
++}
++
+ /// dealView with `own`: the roll its owner holds (leasing.ts ownerDisclosure), read where nothing is disclosed.
+ #[allow(clippy::too_many_arguments)]
+ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
+     steps: bool, stabilised: bool, own_paper: Option<holding::Disclosure<'a>>, no_loan: bool, outside: bool) -> Option<DealView> {
++    deal_view_paper(s, lp, rec, bbl, p_ref, cond, cond_idx, steps, stabilised, own_paper, false, no_loan, outside)
++}
++/// `today`: read `own_paper` before the roll a listing or an enquiry sent over, a copy that ages from the day it went.
++#[allow(clippy::too_many_arguments)]
++fn deal_view_paper<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
++    steps: bool, stabilised: bool, own_paper: Option<holding::Disclosure<'a>>, today: bool, no_loan: bool, outside: bool) -> Option<DealView> {
+     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(p_ref > 0.0) { return None; }
+     let e = &s.econ;
+     let li = s.listings.iter().find(|l| same_id(&l.bbl, bbl));
+@@ -251,7 +267,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
+     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
+     let month = s.month.0;
+     // the in-place read (value.ts inPlace): the owner's roll, the disclosed roll, or the class's income
+-    let disc = if steps || own.is_some() { None } else { holding::disclosure_on(s, li, bbl).or(own_paper) };
++    let disc = if steps || own.is_some() { None } else if today && own_paper.is_some() { own_paper } else { holding::disclosure_on(s, li, bbl).or(own_paper) };
+     let (in_noi, in_occ, hv): (f64, Option<f64>, Option<holding::HoldView>) = if steps {
+         (noi_after_tax_yr(rec, e, cond_grade(q), p_ref), None, None)
+     } else if let Some(o) = own {
+@@ -320,7 +336,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
+     Some(DealView {
+         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd: q1.rate_pct, rd_curve, prod,
+         land: lp.value(rec), loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
+-        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent,
++        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, on_roll: None,
+     })
+ }
+ 
+diff --git a/broadway-and-wall/engine-rs/src/month/devfeas.rs b/broadway-and-wall/engine-rs/src/month/devfeas.rs
+index 4a9354cc3..c2d164ab9 100644
+--- a/broadway-and-wall/engine-rs/src/month/devfeas.rs
++++ b/broadway-and-wall/engine-rs/src/month/devfeas.rs
+@@ -37,7 +37,9 @@ pub(super) fn start_plan(p: &super::devplan::Plan) -> super::streetread::StartPl
+ fn sort_num(v: &mut [f64]) { v.sort_by(|a, b| { let d = a - b; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } }); }
+ 
+ /// dev.ts redevelopmentBasis: what the site is worth as it stands, against the dirt cleared.
+-pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 {
++pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 { let_site_basis(s, rec, mk, 0.0) }
++/// redevelopmentBasis where emptying the building costs `buyout`: whoever clears it pays that before the lot is dirt.
++pub(super) fn let_site_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market, buyout: f64) -> f64 {
+     let e = &s.econ;
+     let lp = super::value::LandPx::new(e, Some(mk));
+     let grade = super::flats::grade_of(s, rec);
+@@ -45,7 +47,7 @@ pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate:
+     let kr = super::land::rec_of(rec, e).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
+     let (psf, winner) = crate::land::land_read(&kr, &crate::land::Ctx::new(mk));
+     if winner != 0 { return max(as_building, psf * rec.lotArea.0); }
+-    let cleared = psf * rec.lotArea.0 - if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0) } else { 0.0 };
++    let cleared = psf * rec.lotArea.0 - if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0) + buyout } else { 0.0 };
+     max(as_building, cleared)
+ }
+ 
+diff --git a/broadway-and-wall/engine-rs/src/month/devplan.rs b/broadway-and-wall/engine-rs/src/month/devplan.rs
+index 751a62a0d..cfa5bfaa4 100644
+--- a/broadway-and-wall/engine-rs/src/month/devplan.rs
++++ b/broadway-and-wall/engine-rs/src/month/devplan.rs
+@@ -50,15 +50,30 @@ pub struct Plan {
+     pub site: Option<crate::land::products::Site>,
+     /// the opening condition index the plan's rents are read at (DevPlan.useLines' street)
+     pub open_idx: f64,
++    /// what a firm pays the standing building's tenants to go (`with_buyout`), in its costs and its equity
++    pub buyout: f64,
+ }
+ /// A plan of zeros at the market spec, the construction lender's: a base for a caller (or a replay) that fills
+ /// only the fields it reads, so a new field does not break it (`Plan { ltc: .., ..Plan::default() }`).
+ impl Default for Plan {
+     fn default() -> Plan {
+-        Plan { sf: 0.0, rentable: 0.0, floors: 0.0, coverage: 0.0, mix: JsMap::new(), far: 0.0, far_max: 0.0, hard_cost: 0.0, soft_cost: 0.0, contingency: 0.0, demo: 0.0, lease_up: 0.0, lease_up_forgone: 0.0, lease_up_tau_m: 0.0, market_share: 0.0, lease_up_covered: 0.0, cost_total: 0.0, land_basis: 0.0, land_carry: 0.0, basis_total: 0.0, stab_noi: 0.0, exit_yield: 0.0, tax_yr1: 0.0, market_cap: 0.0, cap_today: 0.0, tax_load_pct: 0.0, ltc: 0.0, ltc_max: 0.0, ltc_sized_by: 0, commitment: 0.0, interest_reserve: 0.0, rate_pct: 0.0, lender: T::CONSTRUCTION_LENDER, points: 0.0, points_cost: 0.0, equity: 0.0, equity_at_close: 0.0, months: 0.0, yield_on_cost: 0.0, yield_on_cost_ex_land: 0.0, exit_cap: 0.0, required_yield: 0.0, hurdle_ratio: 0.0, spec: 0.5, bts_share: 0.0, upkeep: super::firmplans::Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 }, upkeep_cx: 0.0, product: None, grades: None, bid: None, built: None, market_noi: 0.0, bts_sf: None, anchors: Vec::new(), noi_lines: [0.0; 8], sized_value: 0.0, let_at_takeout: 0.0, abate: None, site: None, open_idx: 0.0 }
++        Plan { sf: 0.0, rentable: 0.0, floors: 0.0, coverage: 0.0, mix: JsMap::new(), far: 0.0, far_max: 0.0, hard_cost: 0.0, soft_cost: 0.0, contingency: 0.0, demo: 0.0, lease_up: 0.0, lease_up_forgone: 0.0, lease_up_tau_m: 0.0, market_share: 0.0, lease_up_covered: 0.0, cost_total: 0.0, land_basis: 0.0, land_carry: 0.0, basis_total: 0.0, stab_noi: 0.0, exit_yield: 0.0, tax_yr1: 0.0, market_cap: 0.0, cap_today: 0.0, tax_load_pct: 0.0, ltc: 0.0, ltc_max: 0.0, ltc_sized_by: 0, commitment: 0.0, interest_reserve: 0.0, rate_pct: 0.0, lender: T::CONSTRUCTION_LENDER, points: 0.0, points_cost: 0.0, equity: 0.0, equity_at_close: 0.0, months: 0.0, yield_on_cost: 0.0, yield_on_cost_ex_land: 0.0, exit_cap: 0.0, required_yield: 0.0, hurdle_ratio: 0.0, spec: 0.5, bts_share: 0.0, upkeep: super::firmplans::Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 }, upkeep_cx: 0.0, product: None, grades: None, bid: None, built: None, market_noi: 0.0, bts_sf: None, anchors: Vec::new(), noi_lines: [0.0; 8], sized_value: 0.0, let_at_takeout: 0.0, abate: None, site: None, open_idx: 0.0, buyout: 0.0 }
+     }
+ }
+ impl Plan {
++    /// The plan with the standing building's tenants paid to go. It is the builder's own money, due the day the work
++    /// starts, so the desk's loan does not grow by it; the yield is read on the whole cost.
++    pub fn with_buyout(mut self, buyout: f64) -> Plan {
++        if !(buyout > 0.0) { return self; }
++        let on = self.basis_total + self.lease_up_forgone;
++        if on > 0.0 { self.yield_on_cost *= on / (on + buyout); self.hurdle_ratio *= on / (on + buyout); }
++        self.cost_total += buyout; self.basis_total += buyout; self.equity += buyout; self.equity_at_close += buyout; self.buyout += buyout;
++        self
++    }
++    /// The loan as a share of the whole cost, the tenants' money (which no desk lends on) included.
++    pub fn ltc_all_in(&self) -> f64 { if self.buyout > 0.0 { self.ltc * (self.basis_total - self.buyout) / self.basis_total } else { self.ltc } }
++    /// A firm's first cheque to the works on its own site: two fifths of its equity in them (the tenants are paid in full beside it).
++    pub fn day_one_works(&self) -> f64 { (self.equity - self.buyout) * 0.40 }
+     /// Every number the plan carries, in DevPlan's order (the replay's reader).
+     pub fn numbers(&self) -> Vec<f64> {
+         vec![self.sf, self.rentable, self.floors, self.coverage, self.far, self.far_max, self.hard_cost, self.soft_cost, self.contingency, self.demo, self.lease_up,
+@@ -200,7 +215,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
+         market_noi: pf.market_stab_noi,
+         bts_sf: pf.bts_sf,
+         anchors: pf.anchors.clone(),
+-        noi_lines: pf.noi_lines, sized_value: pf.sized_value, let_at_takeout: pf.let_at_takeout, abate: pf.abate, site: pf.site.clone(), open_idx: pf.open_idx,
++        noi_lines: pf.noi_lines, sized_value: pf.sized_value, let_at_takeout: pf.let_at_takeout, abate: pf.abate, site: pf.site.clone(), open_idx: pf.open_idx, buyout: 0.0,
+     };
+     // `for (const k in plan) if (typeof v === "number" && !Number.isFinite(v)) return null`
+     if plan.numbers().iter().any(|v| !v.is_finite()) { return None; }
+diff --git a/broadway-and-wall/engine-rs/src/month/firmplans.rs b/broadway-and-wall/engine-rs/src/month/firmplans.rs
+index a128610fa..60082d8cd 100644
+--- a/broadway-and-wall/engine-rs/src/month/firmplans.rs
++++ b/broadway-and-wall/engine-rs/src/month/firmplans.rs
+@@ -45,6 +45,8 @@ pub struct PlanInputs {
+     pub growth: f64, pub let_months: f64, pub capex: f64, pub noi: f64, pub exit_cap: Option<f64>,
+     /// a scheme it would build: use and size, the margin its money needs, and its cost past the price
+     pub scheme: Option<String>, pub margin: Option<f64>, pub build: Option<f64>,
++    /// the tenants in the way of that scheme (None: no building to clear)
++    pub cleared: Option<Cleared>,
+ }
+ /// PlanValue.
+ #[derive(Clone, Debug)]
+@@ -664,13 +666,19 @@ fn scheme_on_site(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelR
+     scheme_at(s, r, m, ra, rec, use_, sc.usable, sc.cost_psf, &sc.work, lot_upkeep(s, rec, ls)?)
+ }
+ 
++/// A site under a let building, to a firm that would clear it: its worth, what paying every tenant to go costs (0 where
++/// so little is let that it may come down as it is), and whether the firm does better to let the leases end first.
++#[derive(Clone, Copy, Debug)]
++pub struct Cleared { pub value: f64, pub buyout: f64, pub waits: bool }
++/// What paying the tenants of a building to go costs whoever clears it (0 where so little is let that it may come down as it is).
++pub(super) fn buyout_of(v: &DealView) -> f64 { if v.occ > CLEAR_LET_MAX { v.clearing } else { 0.0 } }
+ /// clearedSite: what a site under a let building is worth to a firm that would clear it.
+-fn cleared_site(v: &DealView, ra: f64, site: f64) -> f64 {
+-    if !(v.occ > CLEAR_LET_MAX) { return site; }
+-    let buyout = site - v.clearing;
+-    let Some(ls) = v.roll.as_ref().map(|r| &r.leases).filter(|l| !l.is_empty()) else { return buyout };
++pub(super) fn cleared_site(v: &DealView, ra: f64, site: f64) -> Cleared {
++    if !(v.occ > CLEAR_LET_MAX) { return Cleared { value: site, buyout: 0.0, waits: false }; }
++    let paid = Cleared { value: site - v.clearing, buyout: buyout_of(v), waits: false };
++    let Some(ls) = v.roll.as_ref().map(|r| &r.leases).filter(|l| !l.is_empty()) else { return paid };
+     let w_sum = ls.iter().fold(0.0, |a, l| a + l.0);
+-    if !(w_sum > 0.0) { return buyout; }
++    if !(w_sum > 0.0) { return paid; }
+     let left_at = |t: f64| v.occ * ls.iter().fold(0.0, |a, l| a + if l.1 > t { l.0 } else { 0.0 }) / w_sum;
+     let mut yrs: Vec<f64> = Vec::new();
+     for l in ls { if !yrs.iter().any(|y| *y == l.1 || (y.is_nan() && l.1.is_nan())) { yrs.push(l.1); } }
+@@ -684,14 +692,28 @@ fn cleared_site(v: &DealView, ra: f64, site: f64) -> f64 {
+         income += v.noi_pre * share / pow(1.0 + ra, t);
+         t += 1.0;
+     }
+-    max(buyout, income + site / pow(1.0 + ra, tw))
++    let wait = income + site / pow(1.0 + ra, tw);
++    if wait > paid.value { Cleared { value: wait, waits: true, ..paid } } else { paid }
++}
++/// A standing building the street holds, read on the roll its deed conveys to a buyer (None: a lot).
++pub(super) fn conveyed_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord) -> Option<DealView> {
++    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
++    let px = super::planning::street_appraisal(s, lp, rec, &rec.bbl, None);
++    dealview::deal_view_on_roll(s, lp, rec, &rec.bbl, px, None, None)
++}
++/// clearedSite to a buyer: `site` is what the lot is worth to this firm with the building gone.
++pub(super) fn clearing_of(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &ParcelRecord, site: f64) -> Cleared {
++    conveyed_view(s, lp, rec).map_or(Cleared { value: site, buyout: 0.0, waits: false }, |v| cleared_site(&v, firm_asset_rate(s, r), site))
+ }
+ 
+ /// buildPlan: the scheme as a plan, less clearing the building and its demolition, net of what buying costs.
+ #[allow(clippy::too_many_arguments)]
+ fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &Rates, v: Option<&DealView>, demo: f64, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
+     let b = scheme_on_site(s, r, m, rr.r, rec, lot)?;
+-    let site = match v { Some(v) => cleared_site(v, rr.r, b.site), None => b.site };
++    // the tenants in the way are the ones on its roll, where the firm has it
++    let v = v.map(|v| v.on_roll.as_deref().unwrap_or(v));
++    let cleared = v.map(|v| cleared_site(v, rr.r, b.site));
++    let site = cleared.map_or(b.site, |c| c.value);
+     let value = (site - demo) / (1.0 + if o.owner { 0.0 } else { T::BUY_CLOSING });
+     if !(value > 0.0) { return None; }
+     let inputs = PlanInputs {
+@@ -702,7 +724,7 @@ fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &R
+         capex: demo + if v.is_some_and(|v| v.occ > CLEAR_LET_MAX) { b.site - site } else { 0.0 },
+         noi: b.noi, exit_cap: None,
+         scheme: Some(format!("{}, {}k sf", if b.use_ == "multifamily" { "flats" } else { b.use_ }, crate::fmt::number_to_string(round(b.gsf / 1000.0)))),
+-        margin: Some(b.margin), build: Some(demo + b.non_land),
++        margin: Some(b.margin), build: Some(demo + b.non_land), cleared,
+     };
+     Some(PlanValue { plan: "redevelop", value, label: String::new(), inputs })
+ }
+@@ -737,7 +759,7 @@ fn building_gate(s: &GameState, m: &FirmMind, rec: &ParcelRecord, v: &DealView,
+     let core_off = !o.owner && core && !(v.occ >= CORE_LEASED_MIN);
+     let holds = standing && !core_off && (has(m, o, PlanKind::Hold) || ((has(m, o, PlanKind::LeaseUpHold) || has(m, o, PlanKind::LeaseUpSell)) && empty));
+     let repos = !income && standing && has(m, o, PlanKind::Reposition);
+-    let converts = !income && has(m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.occ > CLEAR_LET_MAX)
++    let converts = !income && has(m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.on_roll.as_deref().unwrap_or(v).occ > CLEAR_LET_MAX)
+         && match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == "multifamily"), Nullable::Null => true };
+     let builds = !income && has(m, o, PlanKind::Redevelop) && !locked(s, &rec.bbl);
+     let occupies = !income && standing && has(m, o, PlanKind::Occupy) && (k == "office" || k == "industrial") && empty;
+@@ -786,7 +808,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
+                     target: rr.target * 100.0,
+                     basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
+                     ltv: rr.a, rate: rr.rd * 100.0, years: n, growth: 0.0, let_months: 0.0, capex: 0.0, noi: 0.0, exit_cap: None,
+-                    scheme: None, margin: None, build: None,
++                    scheme: None, margin: None, build: None, cleared: None,
+                 };
+                 out.push(PlanValue { plan: "land_bank", value: v, label: String::new(), inputs });
+             }
+@@ -822,7 +844,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
+         basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
+         ltv: rr.a, rate: rr.rd * 100.0, years: n,
+         growth: (st.g_base + st.b0) * 100.0, let_months: st.let_y * 12.0, capex: st.upfront, noi: st.stab_pre, exit_cap,
+-        scheme: None, margin: None, build: None,
++        scheme: None, margin: None, build: None, cleared: None,
+     };
+     let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
+ 
+@@ -884,7 +906,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
+                     basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
+                     ltv: rr.a, rate: rr.rd * 100.0, years: if m.build == BuildMode::ToSell || sells { Some(yrs) } else { None },
+                     growth: 0.0, let_months: 0.0, capex: cost - save, noi: p.stab_noi, exit_cap: None,
+-                    scheme: Some("flats".to_string()), margin: Some(margin), build: None,
++                    scheme: Some("flats".to_string()), margin: Some(margin), build: None, cleared: None,
+                 };
+                 out.push(PlanValue { plan: "convert", value, label: String::new(), inputs });
+             }
+diff --git a/broadway-and-wall/engine-rs/src/month/firmreview.rs b/broadway-and-wall/engine-rs/src/month/firmreview.rs
+index b5878f8f7..98241d521 100644
+--- a/broadway-and-wall/engine-rs/src/month/firmreview.rs
++++ b/broadway-and-wall/engine-rs/src/month/firmreview.rs
+@@ -307,7 +307,12 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town:
+         let kids: Vec<String> = if contest.is_some() { Vec::new() } else { ds.kids.iter().map(|k| k.0.clone()).collect() };
+         let before = s.merged.clone();
+         let got = (|| -> Option<Cand> {
+-            let land_ov = if redev { Some(super::devfeas::redevelopment_basis(s, &rec, &mk)) } else if !kids.is_empty() { Some(assembled_land_basis(s, p, &mk, bbl, &kids).0) } else { None };
++            // the tenants the deed comes with, priced as the buyer would deal with them: paid to go, or, where their
++            // leases are worth more left to end, nothing to start on this lot yet
++            let gone = if redev { Some(super::firmplans::clearing_of(s, &super::value::LandPx::new(&s.econ, Some(&mk)), &s.rivals[ri], &rec, ds.on.start)) } else { None };
++            if gone.is_some_and(|c| c.waits) { return None; }
++            let buyout = round(gone.map_or(0.0, |c| c.buyout));
++            let land_ov = if redev { Some(super::devfeas::let_site_basis(s, &rec, &mk, buyout)) } else if !kids.is_empty() { Some(assembled_land_basis(s, p, &mk, bbl, &kids).0) } else { None };
+             let site = if !kids.is_empty() { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl).unwrap() } else { rec.clone() };
+             let use_: &str = if ds.on.use_ == "retail" && retail_wants_mixed(s, &site) { "mixed" } else { ds.on.use_ };
+             let lead = lead_of(use_);
+@@ -315,7 +320,7 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town:
+             let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
+             let uw = |s: &GameState, sp: f64| super::devplan::underwrite_development(s, p, bbl, use_, ds.floors, plate, land_ov, plan_lead_m(lead), product, sp, Some(ltv_max));
+             let mut u = uw(s, spec)?;
+-            let b_ = if redev { ds.on.start - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) }
++            let b_ = if let Some(c) = gone { c.value - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) }
+                 else if !kids.is_empty() || ds.kids.is_empty() { ds.on.start }
+                 else { super::citygrowth::dev_scheme(s, &s.rivals[ri], &rec, &mk, None).map_or(ds.on.start, |x| x.on.start) };
+             let land = u.plan.land_basis;
+@@ -331,10 +336,11 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town:
+                     if pr > best { best = pr; u = ut; tier_spec = t.1; }
+                 }
+             }
++            u.plan = u.plan.with_buyout(buyout);
+             super::ownsites::note_pencil(s, ri, bbl);
+             if !u.financeable && !lone { return None; }
+             if u.plan.commitment > 0.0 && !super::rivaldebt::desk_with_room(s, &rid, u.plan.commitment, false) {
+-                note_opening(s, bbl, u.plan.basis_total, u.plan.ltc, Some(u.plan.land_basis));
++                note_opening(s, bbl, u.plan.basis_total, u.plan.ltc_all_in(), Some(u.plan.land_basis));
+                 return None;
+             }
+             let deal = super::investors::deal_partners(s, ri, u.plan.equity, super::claimjob::deal_pitch(&u.plan));
+@@ -367,7 +373,7 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town:
+         let no_money = c.eq > deployable || (lone && !(c.plan.commitment > 0.0) && c.plan.equity > deployable);
+         if no_room || no_money {
+             if c.deal.short && !no_room && !(c.plan.equity * c.deal.g0 > deployable) { super::ownsites::pool_held(s); }
+-            note_opening(s, &c.c.bbl, c.plan.basis_total, c.plan.ltc, Some(c.c.land));
++            note_opening(s, &c.c.bbl, c.plan.basis_total, c.plan.ltc_all_in(), Some(c.c.land));
+             continue;
+         }
+         if commit_plan(s, Some(ri), &c.c, &rid, 0.0, false, true) { deployable -= c.eq; }
+diff --git a/broadway-and-wall/engine-rs/src/month/founders.rs b/broadway-and-wall/engine-rs/src/month/founders.rs
+index 41cf7d21b..836a960ba 100644
+--- a/broadway-and-wall/engine-rs/src/month/founders.rs
++++ b/broadway-and-wall/engine-rs/src/month/founders.rs
+@@ -49,14 +49,16 @@ pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+         let probe = founder_probe(s, "merchant_builder", &bbl);
+         let Some(ds) = super::citygrowth::dev_scheme(s, &probe, &rec, &mk, None) else { continue };
+         let demo = if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 };
+-        if !(ds.on.start - demo >= ask) { continue; }
++        let gone = super::firmplans::clearing_of(s, &super::value::LandPx::new(&s.econ, Some(&mk)), &probe, &rec, ds.on.start);
++        if gone.waits || !(gone.value - demo >= ask) { continue; }
+         let use_: &str = if ds.on.use_ == "retail" && fr::retail_wants_mixed(s, &rec) { "mixed" } else { ds.on.use_ };
+         let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
+         let ltv_max = super::mind::mind_of(s, &probe).ltvMax.0;
+         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
+         let Some(u) = super::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::get(T::PLAN_LEAD_M, lead).unwrap(), product, 0.5, Some(ltv_max)) else { continue };
+         if !u.financeable { continue; }
+-        fr::note_opening(s, &bbl, u.plan.basis_total, u.plan.ltc, Some(ask));
++        let plan = u.plan.with_buyout(round(gone.buyout));
++        fr::note_opening(s, &bbl, plan.basis_total, plan.ltc_all_in(), Some(ask));
+     }
+ }
+ 
+@@ -94,15 +96,17 @@ pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate:
+     let rec = rec_of(s, p, &o.bbl)?;
+     if !(rec.lotArea.0 > 0.0) { return None; }
+     let standing = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
++    let lp = super::value::LandPx::new(&s.econ, Some(mk));
+     let land = match o.land { Some(l) => l.0, None => if standing { super::devfeas::redevelopment_basis(s, &rec, mk) } else {
+-        let lp = super::value::LandPx::new(&s.econ, Some(mk));
+         super::listings::owner_ask_psf(&lp, &rec, s) * rec.lotArea.0
+     } };
+     let mut best: Option<(&'static str, f64, Rival)> = None;
+     for row in FOUNDER_ROWS {
+         let probe = founder_probe(s, row, &o.bbl);
+         let Some(ds) = super::citygrowth::dev_scheme(s, &probe, &rec, mk, None) else { continue };
+-        let surplus = ds.on.start - if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 } - land;
++        let gone = super::firmplans::clearing_of(s, &lp, &probe, &rec, ds.on.start);
++        if gone.waits { continue; }
++        let surplus = gone.value - if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 } - land;
+         if surplus >= 0.0 && best.as_ref().is_none_or(|b| surplus > b.1) { best = Some((row, surplus, probe)); }
+     }
+     best
+diff --git a/broadway-and-wall/engine-rs/src/month/groundbreak.rs b/broadway-and-wall/engine-rs/src/month/groundbreak.rs
+index b1714cfe9..10253e2f9 100644
+--- a/broadway-and-wall/engine-rs/src/month/groundbreak.rs
++++ b/broadway-and-wall/engine-rs/src/month/groundbreak.rs
+@@ -54,6 +54,23 @@ pub fn note_record_plan(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, u
+     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: Some(bbl.to_string()), why: None, lease: None });
+ }
+ 
++/// The standing building's tenants paid to give up their leases, by the firm that clears it: its deal's investors put in
++/// their share, and the rest is its own cheque on the deed. The tenants have no account here to pay it into, as when
++/// you buy yours out (actions/leasing.rs buy_out); they look for space once the street's rolls find the building gone.
++pub(super) fn buy_tenants_out(s: &mut GameState, ri: usize, bbl: &str, rec: &ParcelRecord, buyout: f64) {
++    if !(buyout > 0.0) { return; }
++    let month = s.month.0;
++    let cash0 = s.rivals[ri].cash.0;
++    super::cityjobs::jv_fund(s, ri, bbl, buyout);
++    let r = &mut s.rivals[ri];
++    r.cash = JsNum(r.cash.0 - buyout);
++    let own = cash0 - r.cash.0;
++    super::cityjobs::note_deployed(r, own);
++    super::firmops::tag_rival_deed(month, r, "dev", buyout, Some(bbl));
++    let id = r.id.clone();
++    super::firmops::log_firm(s, &id, FirmMove::Build, format!("Paid the tenants of {} {} to give up their leases", rec.address, super::demand::money(buyout)), Some(bbl), Some(buyout));
++}
++
+ /// rivals.ts breakGround. `deal`: the investors as the firm read them deciding (dealPartners when absent).
+ #[allow(clippy::too_many_arguments)]
+ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: &str, rec: &ParcelRecord, use_: &str, plan: &super::devplan::Plan,
+@@ -62,7 +79,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl:
+     let what = if reuse { " (a conversion)" } else if redev { " (a teardown)" } else { "" };
+     let rid = s.rivals[ri].id.clone();
+     super::firmops::log_firm(s, &rid, FirmMove::Build, format!("Broke ground at {}: {} floors of {use_}{what}", rec.address, crate::fmt::number_to_string(floors)), Some(bbl), Some(cost));
+-    let day_one = round(plan.equity * 0.40);
++    let day_one = round(plan.day_one_works());
+     let lead = super::devmonth::dominant_of(&dev_mix(use_));
+     let month = s.month.0;
+     let deliver_m = month + plan.months;
+@@ -88,10 +105,11 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl:
+         r.cash = JsNum(r.cash.0 - day_one);
+         super::firmops::tag_rival_deed(month, r, "dev", day_one, Some(bbl));
+     }
++    buy_tenants_out(s, ri, bbl, rec, plan.buyout);
+     let mut job = serde_json::json!({
+         "bbl": bbl, "use": use_, "sf": sf, "floors": floors, "startM": month, "deliverM": deliver_m, "mix": plan.mix,
+-        "firmId": rid, "cost": cost, "spent": day_one, "contingency": round(plan.contingency),
+-        "equityLeft": max(0.0, round(plan.equity) - day_one), "debt": 0, "commitment": round(cost * max(0.0, plan.ltc) * 1.12),
++        "firmId": rid, "cost": cost, "spent": day_one + plan.buyout, "contingency": round(plan.contingency),
++        "equityLeft": max(0.0, round(plan.equity) - day_one - plan.buyout), "debt": 0, "commitment": round((cost - plan.buyout) * max(0.0, plan.ltc) * 1.12),
+         "ratePct": plan.rate_pct, "lender": plan.lender,
+     });
+     if let Some((i, draw)) = plan.product {
+@@ -122,8 +140,9 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl:
+ 
+ /// dev.ts replacementSearch: the best replacement the site takes (each use the firm builds, each rung of the ladder adding
+ /// 8% to what stands), against what the standing building is worth as a building (`oc`), on the owner's own hurdle
+-/// (rivals.ts firmHurdle): the best clearing scheme, and the best hurdle seen.
+-fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, site: &ParcelRecord, cls: &str, old_all: f64, oc: f64, ri: usize)
++/// (rivals.ts firmHurdle): the best clearing scheme, and the best hurdle seen. `buyout`: what its tenants are paid to go.
++#[allow(clippy::too_many_arguments)]
++fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, site: &ParcelRecord, cls: &str, old_all: f64, oc: f64, buyout: f64, ri: usize)
+     -> (Option<(super::devplan::Plan, &'static str, f64)>, f64) {
+     let ltc = super::mind::mind_of(s, &s.rivals[ri]).ltvMax.0;
+     let mut best: Option<(super::devplan::Plan, &'static str, f64)> = None;
+@@ -139,21 +158,23 @@ fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, sit
+             if site.lotArea.0 * plate * fl < old_all * 1.08 { continue; }
+             let Some(u) = super::devplan::underwrite_development(s, p, bbl, k, fl, plate, Some(oc), 0.0, None, 0.5, Some(ltc)) else { continue };
+             if !u.financeable && !super::streetread::builds_without_bank(s, &s.rivals[ri]) { continue; }
+-            let h = super::streetread::firm_hurdle(s, ri, &super::devfeas::start_plan(&u.plan), k, true, None);
++            let plan = u.plan.with_buyout(buyout);
++            let h = super::streetread::firm_hurdle(s, ri, &super::devfeas::start_plan(&plan), k, true, None);
+             max_h = max(max_h, h);
+             if h < 1.0 { continue; }
+-            if best.as_ref().map_or(true, |b| h > b.2) { best = Some((u.plan, k, h)); }
++            if best.as_ref().map_or(true, |b| h > b.2) { best = Some((plan, k, h)); }
+         }
+     }
+     let _ = cls;
+     (best, max_h)
+ }
+ 
+-/// dev.ts ownerRedevelopment: an owner weighing its own building against the best building its site now pays for.
+-pub fn owner_redevelopment(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: &str, rec: &ParcelRecord) -> Option<(&'static str, super::devplan::Plan, f64)> {
++/// dev.ts ownerRedevelopment: an owner weighing its own building against the best building its site now pays for, with
++/// its tenants paid `buyout` to go.
++pub fn owner_redevelopment(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: &str, rec: &ParcelRecord, buyout: f64) -> Option<(&'static str, super::devplan::Plan, f64)> {
+     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
+     let mk = super::land::market_of(&s.econ)?;
+-    let oc = super::devfeas::redevelopment_basis(s, rec, &mk);
+-    let (best, _) = replacement_search(s, p, bbl, rec, rec.class.as_str(), rec.bldgArea.0, oc, ri);
++    let oc = super::devfeas::let_site_basis(s, rec, &mk, buyout);
++    let (best, _) = replacement_search(s, p, bbl, rec, rec.class.as_str(), rec.bldgArea.0, oc, buyout, ri);
+     best.map(|(plan, k, h)| (k, plan, h))
+ }
+diff --git a/broadway-and-wall/engine-rs/src/month/holderevents.rs b/broadway-and-wall/engine-rs/src/month/holderevents.rs
+index d004379d2..6e8d78d2a 100644
+--- a/broadway-and-wall/engine-rs/src/month/holderevents.rs
++++ b/broadway-and-wall/engine-rs/src/month/holderevents.rs
+@@ -170,6 +170,14 @@ pub fn pay_needs(s: &mut GameState) {
+ 
+ // ---------------------------------------------------------------- estates
+ 
++/// A bill the holder owes from today, at no interest, paid from its account by `pay_needs`.
++pub(super) fn owes(s: &mut GameState, id: &str, usd: f64, what: crate::state::types::DatedNeedWhat, to: &str) {
++    if !(usd > 0.0) { return; }
++    let month = s.month.0;
++    let n = need(month, usd, 0.0, month, what.as_str(), to);
++    life_state(s, id).needs.get_or_insert_with(Vec::new).push(n);
++}
++
+ fn need(due: f64, usd: f64, rate: f64, since: f64, what: &str, to: &str) -> DatedNeed {
+     let mut n: DatedNeed = serde_json::from_value(serde_json::json!({ "dueM": 0, "usd": 0, "ratePct": 0, "sinceM": 0, "what": what, "to": to })).expect("need");
+     n.dueM = JsNum(due); n.usd = JsNum(usd); n.ratePct = JsNum(rate); n.sinceM = JsNum(since);
+diff --git a/broadway-and-wall/engine-rs/src/month/mod.rs b/broadway-and-wall/engine-rs/src/month/mod.rs
+index fec5d4d6f..176bb5f5e 100644
+--- a/broadway-and-wall/engine-rs/src/month/mod.rs
++++ b/broadway-and-wall/engine-rs/src/month/mod.rs
+@@ -540,7 +540,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
+                     let mut snap = lots::TownSnap::new(s, p);
+                     let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                     if rec.class == crate::state::types::AssetClass::Land { continue; }
+-                    match groundbreak::owner_redevelopment(s, p, ri, b, &rec) {
++                    match groundbreak::owner_redevelopment(s, p, ri, b, &rec, 0.0) {
+                         None => out.push(-9.0),
+                         Some((u, plan, h)) => { out.push(appr::BUILT_CLASSES.iter().position(|c| *c == u).unwrap() as f64); out.push(h); out.extend(plan.numbers()); }
+                     }
+diff --git a/broadway-and-wall/engine-rs/src/month/ownsites.rs b/broadway-and-wall/engine-rs/src/month/ownsites.rs
+index d67e32799..390fb8d80 100644
+--- a/broadway-and-wall/engine-rs/src/month/ownsites.rs
++++ b/broadway-and-wall/engine-rs/src/month/ownsites.rs
+@@ -131,7 +131,10 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
+             let lp = super::value::LandPx::new(&s.econ, Some(&mk));
+             // (planning::market_appraisal: no deed of yours is in the queue)
+             let p_ref = super::planning::street_appraisal(s, &lp, &rec, &bbl, grade);
+-            super::dealview::deal_view(s, &lp, &rec, &bbl, p_ref, grade, Some(super::mark::deed_cond_idx(s, r, &rec)), false, false, false, false)
++            let q = Some(super::mark::deed_cond_idx(s, r, &rec));
++            // a plan to clear it reads the roll the firm holds: who is in the building, at what rent and until when
++            let on_roll = if clears { super::dealview::deal_view_on_roll(s, &lp, &rec, &bbl, p_ref, grade, q).map(std::boxed::Box::new) } else { None };
++            super::dealview::deal_view(s, &lp, &rec, &bbl, p_ref, grade, q, false, false, false, false).map(|v| super::dealview::DealView { on_roll, ..v })
+         };
+         // (nothing before the first ground is broken writes what the land market or a lot's read takes of the econ)
+         let lot = match it.read { Some(x) => x.map(|(kr, sc, picks)| super::firmplans::finish_lot(s, &rec, &mk, kr, sc, picks)), None => super::firmplans::lot_of(s, &rec, &mk) };
+@@ -202,7 +205,11 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
+             starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: "multifamily", plan, redev: true, reuse: true, rank: (best.value - max(k, sv)) / max(1.0, eq), alt: k, net: sv, ask: mark });
+             continue;
+         }
+-        let Some((u, plan, _)) = super::groundbreak::owner_redevelopment(s, p, ri, &bbl, &rec) else { continue };
++        // the leases are worth more left to end than bought out: it waits, and looks again at its next review
++        let cleared = best.inputs.cleared;
++        if cleared.is_some_and(|c| c.waits) { continue; }
++        let buyout = round(cleared.map_or(0.0, |c| c.buyout));
++        let Some((u, plan, _)) = super::groundbreak::owner_redevelopment(s, p, ri, &bbl, &rec, buyout) else { continue };
+         let eq = plan.equity * super::room::sponsor_share_of(s, &s.rivals[ri]);
+         starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: u, plan, redev: true, reuse: false, rank: (best.value - max(k, sv)) / max(1.0, eq), alt: k, net: sv, ask: mark });
+     }
+@@ -265,11 +272,11 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
+             }
+             back(s, &x.bbl, &was); continue;
+         }
+-        let need = round(plan.equity * 0.40 * share);
++        let need = round((plan.day_one_works() + plan.buyout) * share);
+         let draw = super::cityjobs::line_draw_for(s, ri, need);
+         if s.rivals[ri].cash.0 + draw < need {
+             if deal.short {
+-                let n0 = round(plan.equity * 0.40 * deal.g0);
++                let n0 = round((plan.day_one_works() + plan.buyout) * deal.g0);
+                 if s.rivals[ri].cash.0 + super::cityjobs::line_draw_for(s, ri, n0) >= n0 { pool_held(s); }
+             }
+             back(s, &x.bbl, &was); continue;
+diff --git a/broadway-and-wall/engine-rs/src/state/types.rs b/broadway-and-wall/engine-rs/src/state/types.rs
+index 5b2d415bd..39a6ed7fa 100644
+--- a/broadway-and-wall/engine-rs/src/state/types.rs
++++ b/broadway-and-wall/engine-rs/src/state/types.rs
+@@ -7278,6 +7278,7 @@ pub struct DatedNeed {
+ pub enum DatedNeedWhat {
+     #[serde(rename = "buyout")] Buyout,
+     #[serde(rename = "commission")] Commission,
++    #[serde(rename = "demolition")] Demolition,
+     #[serde(rename = "estateTax")] EstateTax,
+ }
+ impl DatedNeedWhat {
+@@ -7285,6 +7286,7 @@ impl DatedNeedWhat {
+         match self {
+             DatedNeedWhat::Buyout => "buyout",
+             DatedNeedWhat::Commission => "commission",
++            DatedNeedWhat::Demolition => "demolition",
+             DatedNeedWhat::EstateTax => "estateTax",
+         }
+     }
+@@ -7293,6 +7295,7 @@ impl DatedNeedWhat {
+         match v {
+             "buyout" => Some(DatedNeedWhat::Buyout),
+             "commission" => Some(DatedNeedWhat::Commission),
++            "demolition" => Some(DatedNeedWhat::Demolition),
+             "estateTax" => Some(DatedNeedWhat::EstateTax),
+             _ => None,
+         }

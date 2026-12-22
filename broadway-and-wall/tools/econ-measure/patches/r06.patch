@@ -1,0 +1,100 @@
+diff --git a/broadway-and-wall/engine-rs/src/month/lenders.rs b/broadway-and-wall/engine-rs/src/month/lenders.rs
+index 14886239a..390dbc063 100644
+--- a/broadway-and-wall/engine-rs/src/month/lenders.rs
++++ b/broadway-and-wall/engine-rs/src/month/lenders.rs
+@@ -16,7 +16,7 @@ use super::demand::money;
+ use super::fund::log_books;
+ use super::market::nat_unemp_rise12;
+ use super::nation::draw;
+-use super::pricing::{desk_pricing, line_lender, short_index_of, CLASSES};
++use super::pricing::{capital_charge, desk_pricing, line_lender, short_index_of, CLASSES, FUND_DEBT_SPREAD};
+ use super::tables as T;
+ use super::why::{why, Ev};
+ 
+@@ -487,7 +487,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
+     let interest_yr = named.coupon_yr + unrated * (idx + spread) / 100.0;
+     l.bookYield = Some(JsNum(fixed(if performing > 0.0 { (interest_yr / performing) * 100.0 } else { oo(l.bookYield, idx + spread) }, 4)));
+     let interest = interest_yr / 12.0;
+-    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3, _ => short_index_of(e) + 1.1 };
++    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3, _ => short_index_of(e) + FUND_DEBT_SPREAD };
+     let hl = e.history.len();
+     let then = if hl >= 13 { e.history[hl - 13].indexRate.0 } else { idx };
+     let hot = max(0.0, idx - then - 0.6);
+@@ -504,7 +504,9 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
+     let weak = max(0.0, min(1.5, 1.0 - capital_ratio(l) / max(0.01, target)));
+     l.panicBps = Some(JsNum(if panic > 0.0 { fixed(1.5 * panic * bf.map_or(kw, |b| b.1) * (0.35 + weak), 3) } else { 0.0 }));
+     let all_in = max(0.0, l.fundCost.unwrap().0 + oo(l.panicBps, 0.0));
+-    let funding = (l.book.0 * all_in) / 100.0 / 12.0;
++    // a debt fund pays interest on what it borrowed, not on its investors' share of the book (a bank's cost is already read
++    // off its deposits and borrowings: bank_funding)
++    let funding = ((if kind == "fund" { fundable(l) } else { l.book.0 }) * all_in) / 100.0 / 12.0;
+     l.delinquent = JsNum(min(1.0, named.defaulted / max(1.0, l.book.0)));
+     l.typeBook = Some(JsMap::of(named.by_cls.iter().map(|(k, c)| (k.to_string(), LenderTypeBookEntry { bal: JsNum(c.bal), def: JsNum(c.def), watch: JsNum(c.watch), n: JsNum(c.n) })).collect()));
+     let losses = l.lossM.as_ref().map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0));
+@@ -535,7 +537,8 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
+     // what the desk earns on its capital against its parent's cost of equity (lenders.ts earns, step 6)
+     let nim = oo(l.bookYield, idx + spread) - max(0.0, oo(l.fundCost, 0.0) + oo(l.panicBps, 0.0));
+     let coe = (idx + T::get(T::EQUITY_BETA, kind).unwrap_or(0.5) * T::EQUITY_PREMIUM_PTS) / 100.0;
+-    let eq_charge = if kind == "fund" { 0.0 } else { 100.0 * coe * target / max(0.5, 1.0 - tax) };
++    // a debt fund's investors want here what its price charges for them (pricing.rs), over the money their share replaces
++    let eq_charge = if kind == "fund" { capital_charge(kind, target, all_in) } else { 100.0 * coe * target / max(0.5, 1.0 - tax) };
+     let earns = nim >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
+     let mut funded = false;
+     let par = parent_of(&l.name);
+diff --git a/broadway-and-wall/engine-rs/src/month/pricing.rs b/broadway-and-wall/engine-rs/src/month/pricing.rs
+index 9c5202bd2..3dfd2301d 100644
+--- a/broadway-and-wall/engine-rs/src/month/pricing.rs
++++ b/broadway-and-wall/engine-rs/src/month/pricing.rs
+@@ -96,10 +96,24 @@ fn expected_loss(l: &Desk, c: &str) -> f64 {
+     let w = (2.0 / 3.0) * (b / max(1.0, b + 0.1 * tot));
+     (1.0 - w) * prior_el(c) + w * own
+ }
+-fn capital_per_dollar(l: &Desk, capital_ratio: f64) -> f64 {
+-    if l.name == "Keystone Agency Finance" { return 0.04; }
+-    match l.kind { "bank" => capital_ratio, "life" | "conduit" => 0.05, _ => 0.0 }
++/// The desk's own money in a dollar lent on a class. A bank's follows its regulator's weight for the class (RISK_WEIGHT). A
++/// debt fund has no regulator: the same share of its own money stands behind every loan (LENDER_CAPITAL_RATIO), the share
++/// it holds, raises and pays out on (lenders.rs).
++fn capital_per_dollar(l: &Desk, capital_ratio: f64, c: &str) -> f64 {
++    let weight = T::get(T::RISK_WEIGHT, c).unwrap();
++    if l.name == "Keystone Agency Finance" { return 0.04 * weight; }
++    match l.kind { "bank" => capital_ratio * weight, "fund" => capital_ratio, "life" | "conduit" => 0.05 * weight, _ => 0.0 }
+ }
++/// What a desk's own money costs on top of borrowed money, in points of a dollar lent: `share` of the dollar is its owners',
++/// who want HURDLE before tax, and would otherwise be borrowed at `money` percent.
++pub fn capital_charge(kind: &str, share: f64, money: f64) -> f64 {
++    let tax = T::get(T::LENDER_TAX_RATE, kind).unwrap_or(0.0);
++    share * max(0.0, T::get(T::HURDLE, kind).unwrap_or(11.0) / (1.0 - tax) - money)
++}
++/// What a debt fund pays over the short rate for the money it borrows (CLO notes and repo), in points. Only that: its
++/// investors' return is on its own share (capital_charge). [K: 1.1, under a closing on record: TRTX 2021-FL4 paid 1.60
++/// over on an 83% advance, TPG RE Finance Trust 8-K, 31 March 2021]
++pub const FUND_DEBT_SPREAD: f64 = 1.1;
+ /// corpSpreadNew (market.ts): a new corporate bond's spread, in points.
+ fn corp_spread_new(e: &Econ) -> f64 {
+     let u = e.nat.as_ref().map_or(T::SPREAD_U_MEAN, |n| if n.unemp.0.is_nan() { T::SPREAD_U_MEAN } else { n.unemp.0 });
+@@ -125,7 +139,7 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
+             let h = &e.history;
+             let then = if h.len() >= 13 && !h[h.len() - 13].indexRate.0.is_nan() { h[h.len() - 13].indexRate.0 } else { e.indexRate.0 };
+             let hot = max(0.0, e.indexRate.0 - then - 0.6) * wholesale;
+-            let rf = match l.kind { "life" => corp_spread_new(e), "fund" => 1.1, "conduit" => 0.3, _ => T::WHOLESALE_SPREAD };
++            let rf = match l.kind { "life" => corp_spread_new(e), "fund" => FUND_DEBT_SPREAD, "conduit" => 0.3, _ => T::WHOLESALE_SPREAD };
+             let credit = match e.nat.as_ref().and_then(|n| n.creditNat) { Some(c) if !c.0.is_nan() => c.0, _ => or(Some(e.creditIdx), 1.0) };
+             let shut = l.kind == "conduit" && credit < 0.6;
+             fund = rf + if l.kind == "conduit" && !shut { 0.0 } else { hot } + l.panic;
+@@ -133,14 +147,12 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
+         }
+     }
+     let (mut el, mut d_el, mut cap) = (JsMap::new(), JsMap::new(), JsMap::new());
+-    let tax = T::get(T::LENDER_TAX_RATE, l.kind).unwrap_or(0.0);
+     let money = if l.kind == "bank" || l.kind == "fund" { short } else { e.indexRate.0 } + fund;
+     for c in CLASSES {
+         let x = fixed(expected_loss(l, c), 3);
+         el.set(c, JsNum(x));
+         d_el.set(c, JsNum(fixed(x - prior_el(c), 3)));
+-        let hurdle = T::get(T::HURDLE, l.kind).unwrap_or(11.0);
+-        cap.set(c, JsNum(fixed(capital_per_dollar(l, cap_ratio) * T::get(T::RISK_WEIGHT, c).unwrap() * max(0.0, hurdle / (1.0 - tax) - money), 3)));
++        cap.set(c, JsNum(fixed(capital_charge(l.kind, capital_per_dollar(l, cap_ratio, c), money), 3)));
+     }
+     DeskPx { fund: JsNum(fixed(fund, 3)), fundLong: None, fundShort: None, dFund: JsNum(fixed(d_fund, 3)), el, dEl: d_el, cap, opex: JsNum(T::get(T::LENDING_OPEX_PCT, l.kind).unwrap_or(0.0)) }
+ }

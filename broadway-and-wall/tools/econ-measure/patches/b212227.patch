@@ -1,0 +1,489 @@
+diff --git a/broadway-and-wall/engine-rs/src/actions/portfolio.rs b/broadway-and-wall/engine-rs/src/actions/portfolio.rs
+index baa407d18..519818b33 100644
+--- a/broadway-and-wall/engine-rs/src/actions/portfolio.rs
++++ b/broadway-and-wall/engine-rs/src/actions/portfolio.rs
+@@ -382,15 +382,7 @@ fn buy_portfolio(s: &mut GameState, p: &P, id: &str, price: Option<f64>) -> Outc
+     }
+     let seller_name = pf.sellerId.as_ref().and_then(|sid| s.rivals.iter().find(|r| &r.id == sid)).map(|r| r.name.clone())
+         .or_else(|| pf.sellerLender.clone()).unwrap_or_else(|| "a receiver".into());
+-    let vals: Vec<(String, f64)> = {
+-        let mk = crate::month::land::market_of(&s.econ);
+-        let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
+-        let mut snap = TownSnap::new(s, p);
+-        pf.bbls.iter().map(|b| match lots::resolve_rec(p, s, &mut snap, b) {
+-            Some(rec) => { let g = crate::month::flats::grade_of(s, &rec); (b.clone(), max(1.0, crate::month::value::asset_value(&lp, &rec, &s.econ, g, None))) }
+-            None => (b.clone(), 1.0),
+-        }).collect()
+-    };
++    let vals = crate::month::portfolios::split_values(s, p, &pf.bbls);
+     let tot = { let t = vals.iter().fold(0.0, |a, x| a + x.1); if t != 0.0 && !t.is_nan() { t } else { 1.0 } };
+     let mut cur = s.clone();
+     let mut conveyed: Vec<(String, f64)> = Vec::new();
+@@ -500,14 +492,9 @@ fn street_book_stats(s: &GameState, p: &P, pf: &PortfolioListing) -> Value {
+     let borrower = if let Some(n) = pf.reoBorrower.as_ref().filter(|n| !n.is_empty()) { s.rivals.iter().find(|r| &r.name == n) }
+         else if let Some(id) = pf.sellerId.as_ref().filter(|n| !n.is_empty()) { s.rivals.iter().find(|r| &r.id == id) } else { None };
+     let receiver_occ = if pf.reo == Some(true) { Some(max(0.15, min(0.95, borrower.and_then(|r| r.occ).map_or(0.4, |v| v.0)))) } else { None };
+-    let mk = crate::month::land::market_of(&s.econ);
+-    let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
+     let mut snap = TownSnap::new(s, p);
+-    let vals: Vec<(String, Option<ParcelRecord>, f64)> = pf.bbls.iter().map(|b| {
+-        let rec = lots::resolve_rec(p, s, &mut snap, b);
+-        let val = rec.as_ref().map_or(1.0, |r| max(1.0, crate::month::value::asset_value(&lp, r, &s.econ, crate::month::flats::grade_of(s, r), None)));
+-        (b.clone(), rec, val)
+-    }).collect();
++    let vals: Vec<(String, Option<ParcelRecord>, f64)> = crate::month::portfolios::split_values(s, p, &pf.bbls).into_iter()
++        .map(|(b, val)| { let rec = lots::resolve_rec(p, s, &mut snap, &b); (b, rec, val) }).collect();
+     let tot = vals.iter().fold(0.0, |a, x| a + x.2);
+     let tot_v = if tot != 0.0 && !tot.is_nan() { tot } else { 1.0 };
+     let ask = pf.ask.0;
+diff --git a/broadway-and-wall/engine-rs/src/month/bidround.rs b/broadway-and-wall/engine-rs/src/month/bidround.rs
+index c971bd5b7..0c4b2d04a 100644
+--- a/broadway-and-wall/engine-rs/src/month/bidround.rs
++++ b/broadway-and-wall/engine-rs/src/month/bidround.rs
+@@ -61,9 +61,7 @@ pub fn shaded_bid(mx: f64, n: f64) -> f64 { mx * (1.0 - shade() / max(1.0, n)) }
+ pub fn affordable(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, v: &DealView, bbl: &str, ltv_cap: f64, keep: f64) -> f64 {
+     let avail = room::equity_room(s, lp, recs, r, Some(bbl)) - keep;
+     if !(avail > 0.0) { return 0.0; }
+-    let a = min(v.debt_a, ltv_cap);
+-    let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
+-    if a * p1 <= v.debt_cap { p1 } else { (avail + v.debt_cap) / (1.0 + T::BUY_CLOSING) }
++    room::price_on(avail, min(v.debt_a, ltv_cap), v.debt_cap)
+ }
+ 
+ /// beliefs.ts hearsOfListing: past the premarket every firm hears; inside it only the listing broker's own clients.
+@@ -89,7 +87,7 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
+     let mut bid = if afford >= want { want } else if afford >= floor { afford } else { 0.0 };
+     bid = round(bid / 1000.0) * 1000.0;
+     if !(bid > 0.0) { return None; }
+-    let debt = min(view.debt_a, ltv_cap) * bid;
++    let debt = room::purchase_loan(min(view.debt_a, ltv_cap) * bid);
+     let aum = r.aum.map_or(0.0, |v| v.0);
+     let aum_after = aum + bid;
+     let reserve = room::reserve_of(s, lp, recs, r);
+@@ -383,7 +381,8 @@ fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &
+     let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
+     if !(avail > 0.0) { return None; }
+     let want = over_floor(shaded_bid(mx, n), mx, floor);
+-    let aff = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
++    // on the loan the closing will write: a lot too cheap for one is bid for in cash
++    let aff = room::price_on(avail, a, f64::INFINITY);
+     let bid = round((if aff >= want { want } else if aff >= floor { aff } else { 0.0 }) / 1000.0) * 1000.0;
+     if !(bid > 0.0) { return None; }
+     Some(Bid { r: i, max: mx, bid, uw: Underwriting { v: mx, r: 0.0, re: 0.0, rd: rate_pct / 100.0, w: a, g: 0.0 }, afford: aff, plan: String::new(), kind: "" })
+diff --git a/broadway-and-wall/engine-rs/src/month/closing.rs b/broadway-and-wall/engine-rs/src/month/closing.rs
+index 61e07380a..21dbf292c 100644
+--- a/broadway-and-wall/engine-rs/src/month/closing.rs
++++ b/broadway-and-wall/engine-rs/src/month/closing.rs
+@@ -27,7 +27,7 @@ impl AcqLoan {
+         AcqLoan { uw, noi, stab }
+     }
+     pub fn of(&self, s: &GameState, r: &Rival) -> f64 {
+-        min(self.uw, dealview::street_refi_proceeds(s, self.uw, self.noi, room::deal_ltv_cap(s, r), self.stab, None).principal)
++        room::purchase_loan(min(self.uw, dealview::street_refi_proceeds(s, self.uw, self.noi, room::deal_ltv_cap(s, r), self.stab, None).principal))
+     }
+ }
+ 
+diff --git a/broadway-and-wall/engine-rs/src/month/deadfirm.rs b/broadway-and-wall/engine-rs/src/month/deadfirm.rs
+index 5912b6364..8e999a664 100644
+--- a/broadway-and-wall/engine-rs/src/month/deadfirm.rs
++++ b/broadway-and-wall/engine-rs/src/month/deadfirm.rs
+@@ -10,16 +10,20 @@ use crate::state::{JsMap, JsNum};
+ use super::firmend::{self, StreetMemo};
+ use super::maturities::Town;
+ use super::tables as T;
+-use super::{appraise, firmops, holderbooks, holding, mark, rivalbook, rivaldebt, value, workout};
++use super::{appraise, firmops, holderbooks, mark, rivalbook, rivaldebt, workout};
+ 
+ const RECORD_WINDOW_M: f64 = 60.0;
+ 
+-/// lenders.ts creditLenderRecovery: a recovery to a desk's capital; what it took.
+-fn credit_lender_recovery(s: &mut GameState, lender: &str, amt: f64) -> f64 {
++/// lenders.ts creditLenderRecovery: a recovery on a loss of class `cls` already charged, back into the desk's capital
++/// at the share the loss left it; what it took. The month's statement carries it as a loss in reverse (`lossM`, under
++/// zero when the loss was an earlier month's), so it pays back the tax the loss saved.
++pub fn credit_lender_recovery(s: &mut GameState, lender: &str, amt: f64, cls: LossClass) -> f64 {
+     let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|l| l.name == lender)) else { return 0.0 };
+     if !(amt > 0.0) { return 0.0; }
+     l.capital = JsNum(round(l.capital.0 + if l.kind == LenderKind::Bank { amt * T::BANK_CRE_SHARE } else { amt }));
+-    if let Some(lm) = l.lossM.as_mut() { if let Some(v) = lm.get_mut("income") { *v = JsNum(max(0.0, v.0 - amt)); } }
++    let lm = l.lossM.get_or_insert_with(JsMap::new);
++    let was = lm.get(cls.as_str()).map_or(0.0, |v| v.0);
++    lm.set(cls.as_str(), JsNum(was - amt));
+     round(amt)
+ }
+ 
+@@ -40,7 +44,7 @@ pub fn settle_estate(s: &mut GameState, i: usize, memo: &mut StreetMemo) {
+         for (name, v) in &owed {
+             let amt = round(pay * v / total);
+             if !(amt > 0.0) { continue; }
+-            credit_lender_recovery(s, name, amt);
++            credit_lender_recovery(s, name, amt, LossClass::Income);
+             let r = &mut s.rivals[i];
+             r.estate.as_mut().unwrap().set(name, JsNum(v - amt));
+             r.cash = JsNum(r.cash.0 - amt);
+@@ -83,9 +87,6 @@ pub fn dead_firm_month(s: &mut GameState, town: &Town, i: usize, memo: &mut Stre
+     let month = s.month.0;
+     let order: Vec<String> = town.read(s, |lp, recs, _| {
+         let r = &s.rivals[i];
+-        let mut book = 0.0;
+-        for b in &r.bbls { if let Some(rr) = recs(b) { book += value::asset_value(lp, &rr, &s.econ, holding::initial_condition(&rr), None); } }
+-        let _ = book;
+         let on_tape: std::collections::HashSet<&str> = s.listings.iter().map(|l| l.bbl.as_str()).collect();
+         let in_pkg = |b: &str| s.portfolios.as_deref().unwrap_or(&[]).iter().any(|pf| pf.bbls.iter().any(|x| x == b));
+         let mut by_desk: Vec<(String, f64, Vec<(String, f64)>)> = Vec::new();
+@@ -115,10 +116,10 @@ pub fn dead_firm_month(s: &mut GameState, town: &Town, i: usize, memo: &mut Stre
+         let (v, desk, basis, reserve, ask) = town.read(s, |lp, recs, _| {
+             let r = &s.rivals[i];
+             let mut book = 0.0;
+-            for b in &r.bbls { if let Some(rr) = recs(b) { book += value::asset_value(lp, &rr, &s.econ, holding::initial_condition(&rr), None); } }
++            for b in &r.bbls { if let Some(rr) = recs(b) { book += mark::mark_value(s, lp, r, &rr, false); } }
+             let v = appraise::conveyed_value(s, lp, &rec, true, None);
+             let desk = workout::desk_for(s, r, &bbl);
+-            let basis = if book > 0.0 { round(r.debt.0 * (value::asset_value(lp, &rec, &s.econ, holding::initial_condition(&rec), None) / book)) } else { r.debt.0 };
++            let basis = if book > 0.0 { round(r.debt.0 * (mark::mark_value(s, lp, r, &rec, false) / book)) } else { r.debt.0 };
+             let ask = super::streetloans::reo_ask(v);
+             (v, desk.clone(), basis, holderbooks::reo_reserve(s, lp, &rec, &bbl, &desk, basis, v, ask), ask)
+         });
+diff --git a/broadway-and-wall/engine-rs/src/month/firmdeals.rs b/broadway-and-wall/engine-rs/src/month/firmdeals.rs
+index 1cfe3a0e3..b19c47b52 100644
+--- a/broadway-and-wall/engine-rs/src/month/firmdeals.rs
++++ b/broadway-and-wall/engine-rs/src/month/firmdeals.rs
+@@ -100,11 +100,7 @@ pub(super) fn walk_on_cheque(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival,
+         Some((debt_a, debt_cap)) => {
+             // propmarket.ts affordable, on the cheque's view
+             let avail = super::room::equity_room(s, lp, recs, r, Some(bbl)) - lim.1;
+-            if !(avail > 0.0) { 0.0 } else {
+-                let a = min(debt_a, super::room::deal_ltv_cap(s, r));
+-                let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
+-                if a * p1 <= debt_cap { p1 } else { (avail + debt_cap) / (1.0 + T::BUY_CLOSING) }
+-            }
++            if !(avail > 0.0) { 0.0 } else { super::room::price_on(avail, min(debt_a, super::room::deal_ltv_cap(s, r)), debt_cap) }
+         }
+     };
+     firm_w(lim.0, Some(afford))
+diff --git a/broadway-and-wall/engine-rs/src/month/firmwinddown.rs b/broadway-and-wall/engine-rs/src/month/firmwinddown.rs
+index 7d64382f7..2279d608e 100644
+--- a/broadway-and-wall/engine-rs/src/month/firmwinddown.rs
++++ b/broadway-and-wall/engine-rs/src/month/firmwinddown.rs
+@@ -47,9 +47,8 @@ fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<std::sync::Arc<Ma
+         let mut reserve = 0.0;
+         for b in take {
+             let Some(rec) = town.rec(s, b) else { continue };
+-            let grade = super::flats::grade_of(s, &rec);
+             reserve += town.read(s, |lp, recs, lot_for| {
+-                let v = max(1.0, super::value::asset_value(lp, &rec, &s.econ, grade, None));
++                let v = max(1.0, mark::mark_value(s, lp, &s.rivals[i], &rec, false));
+                 let lot = lot_for(&rec);
+                 seller::seller_terms(s, lp, recs, &s.rivals[i], &rec, b, v, SaleWhy::Forced, None, lot.as_ref()).reserve
+             });
+diff --git a/broadway-and-wall/engine-rs/src/month/lenders.rs b/broadway-and-wall/engine-rs/src/month/lenders.rs
+index 14886239a..09cb28ef7 100644
+--- a/broadway-and-wall/engine-rs/src/month/lenders.rs
++++ b/broadway-and-wall/engine-rs/src/month/lenders.rs
+@@ -10,7 +10,7 @@
+ //! game makes has them.
+ use crate::fmt::{number_to_string, to_fixed};
+ use crate::jsnum::{fixed, max, min, round};
+-use crate::state::types::{Alert, BankFailure, Deposits, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
++use crate::state::types::{Alert, BankFailure, Deposits, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderKind, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
+ use crate::state::{JsMap, JsNum};
+ use super::demand::money;
+ use super::fund::log_books;
+@@ -279,7 +279,8 @@ fn track_losses(l: &mut Lender, named: &Totals) {
+         if bal_ew.get(c).is_none() { bal_ew.set(c, JsNum(bal)); loss_ew.set(c, JsNum(bal * T::get(T::PRIOR_EL, c).unwrap() / 100.0)); }
+         let b = bal_ew.get(c).unwrap().0;
+         bal_ew.set(c, JsNum(b + (bal - b) / 36.0));
+-        let lm = l.lossM.as_ref().and_then(|m| m.get(c)).map_or(0.0, |v| v.0);
++        // a recovery on an earlier month's loss is income, not a month of negative losses to price off
++        let lm = max(0.0, l.lossM.as_ref().and_then(|m| m.get(c)).map_or(0.0, |v| v.0));
+         let le = loss_ew.get(c).map_or(f64::NAN, |v| v.0);
+         loss_ew.set(c, JsNum(le + ((lm * 12.0) - le) / 36.0));
+     }
+@@ -507,7 +508,11 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
+     let funding = (l.book.0 * all_in) / 100.0 / 12.0;
+     l.delinquent = JsNum(min(1.0, named.defaulted / max(1.0, l.book.0)));
+     l.typeBook = Some(JsMap::of(named.by_cls.iter().map(|(k, c)| (k.to_string(), LenderTypeBookEntry { bal: JsNum(c.bal), def: JsNum(c.def), watch: JsNum(c.watch), n: JsNum(c.n) })).collect()));
+-    let losses = l.lossM.as_ref().map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0));
++    // The month's losses less its recoveries, at the share of them that moved this capital when they were booked
++    // (charge_lender_loss: a bank's CRE slice bears BANK_CRE_SHARE of each). Taking the whole loss here and adding the
++    // whole loss back below handed a bank the other 73% of it.
++    let booked = l.lossM.as_ref().map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0));
++    let losses = if l.kind == LenderKind::Bank { booked * T::BANK_CRE_SHARE } else { booked };
+     track_losses(l, named);
+     let fund_all = fundable(l);
+     let core_sh = if kind == "bank" && fund_all > 0.0 { max(0.0, min(1.0, (fund_all - l.dep.as_ref().and_then(|d| d.wholesale).map_or(0.0, |v| v.0)) / fund_all)) } else { 1.0 };
+diff --git a/broadway-and-wall/engine-rs/src/month/mark.rs b/broadway-and-wall/engine-rs/src/month/mark.rs
+index c97c31fcc..aa7bd26c9 100644
+--- a/broadway-and-wall/engine-rs/src/month/mark.rs
++++ b/broadway-and-wall/engine-rs/src/month/mark.rs
+@@ -133,6 +133,15 @@ pub fn mark_value(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
+     debug_assert_eq!(v.to_bits(), mark_asset(s, lp, r, rec, fresh).v.to_bits());
+     v
+ }
++/// What a deed is worth on its own, whoever holds it: yours at the year's appraisal, a firm's on its own book, any
++/// other at what it conveys on its roll and recorded condition (the book's appraisal, with no firm's care to grade it).
++/// A package and a failed firm's buildings are read here, so a building has one value sold alone or with others.
++pub fn deed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord) -> f64 {
++    if let Some(h) = s.holdings.get(&rec.bbl) { return super::room::owned_holding_value(s, rec, h); }
++    if let Some(i) = crate::state::firm_of(&s.rivals, &rec.bbl) { return mark_value(s, lp, &s.rivals[i], rec, false); }
++    if !built(rec) { return value::asset_value(lp, rec, &s.econ, holding::initial_condition(rec), None); }
++    appraise::conveyed_value(s, lp, rec, false, None) * market_adj(s, rec)
++}
+ /// wipOf: work in place on the firm's jobs, at cost.
+ pub fn wip_of(s: &GameState, r: &Rival) -> f64 {
+     let mut w = 0.0;
+diff --git a/broadway-and-wall/engine-rs/src/month/offtape.rs b/broadway-and-wall/engine-rs/src/month/offtape.rs
+index 121cf7fec..b7ed13185 100644
+--- a/broadway-and-wall/engine-rs/src/month/offtape.rs
++++ b/broadway-and-wall/engine-rs/src/month/offtape.rs
+@@ -107,8 +107,7 @@ pub(super) fn equity_need_at(s: &GameState, lp: &super::value::LandPx, rec: &Par
+         Some((land.principal / price, f64::INFINITY))
+     };
+     let Some((debt_a, debt_cap)) = cheque else { return price };
+-    let a = min(debt_a, room::deal_ltv_cap(s, r));
+-    if a * price <= debt_cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - debt_cap }
++    room::equity_on(price, min(debt_a, room::deal_ltv_cap(s, r)), debt_cap)
+ }
+ 
+ /// firmDeals.ts walkToday on limitToday: W today, on a deed that is not yours (its default view reads the state alone).
+diff --git a/broadway-and-wall/engine-rs/src/month/portfolio.rs b/broadway-and-wall/engine-rs/src/month/portfolio.rs
+index ed472f413..0626bc432 100644
+--- a/broadway-and-wall/engine-rs/src/month/portfolio.rs
++++ b/broadway-and-wall/engine-rs/src/month/portfolio.rs
+@@ -238,7 +238,7 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
+     let mk = land::market_of(e);
+     let lp = value::LandPx::new(e, mk.as_ref());
+     let views: Vec<Option<dealview::DealView>> = recs.iter().map(|rec| if !built(rec) { None } else {
+-        dealview::deal_view(s, &lp, rec, &rec.bbl, max(1.0, value::asset_value(&lp, rec, e, holding::initial_condition(rec), None)), None, None, false, false, false, outside)
++        dealview::deal_view(s, &lp, rec, &rec.bbl, max(1.0, super::mark::deed_value(s, &lp, rec)), None, None, false, false, false, outside)
+     }).collect();
+     let lots_: Vec<Option<firmplans::Lot>> = recs.iter().map(|rec| mk.as_ref().and_then(|m| firmplans::lot_of(s, rec, m))).collect();
+     let sn = RefCell::new(lots::TownSnap::new(s, p));
+diff --git a/broadway-and-wall/engine-rs/src/month/portfolios.rs b/broadway-and-wall/engine-rs/src/month/portfolios.rs
+index edd329d33..21ec45a84 100644
+--- a/broadway-and-wall/engine-rs/src/month/portfolios.rs
++++ b/broadway-and-wall/engine-rs/src/month/portfolios.rs
+@@ -9,7 +9,7 @@ use crate::fmt::to_fixed;
+ use crate::jsnum::{max, min, round};
+ use crate::state::types::{GameState, Listing, NewsItem, NewsItemKind, ParcelRecord, PortfolioListing};
+ use crate::state::{JsMap, JsNum};
+-use super::{firmops, holding, land, lots, room, value};
++use super::{firmops, land, lots, mark, room, value};
+ use super::tables as T;
+ 
+ type P = JsMap<ParcelRecord>;
+@@ -33,15 +33,22 @@ fn accept_sale_offer(s: &GameState, p: &P, bbl: &str) -> Result<GameState, Strin
+     super::sales::accept_sale_offer(&mut n, p, bbl).map(|_| n)
+ }
+ 
+-/// portfoliosale.ts grossOf: the deeds' values at the street's grade, added up.
++/// portfoliosale.ts grossOf: what each deed is worth on its own (mark.rs deed_value), added up.
+ pub fn gross_of(s: &GameState, p: &P, bbls: &[String]) -> f64 {
+     let mk = land::market_of(&s.econ);
+     let lp = value::LandPx::new(&s.econ, mk.as_ref());
+     let mut sn = lots::TownSnap::new(s, p);
+     let mut v = 0.0;
+-    for b in bbls { if let Some(rec) = lots::resolve_rec(p, s, &mut sn, b) { v += value::asset_value(&lp, &rec, &s.econ, super::flats::grade_of(s, &rec), None); } }
++    for b in bbls { if let Some(rec) = lots::resolve_rec(p, s, &mut sn, b) { v += mark::deed_value(s, &lp, &rec); } }
+     v
+ }
++/// The values a package's one price is split by, deed by deed: gross_of's, at least a dollar each.
++pub fn split_values(s: &GameState, p: &P, bbls: &[String]) -> Vec<(String, f64)> {
++    let mk = land::market_of(&s.econ);
++    let lp = value::LandPx::new(&s.econ, mk.as_ref());
++    let mut sn = lots::TownSnap::new(s, p);
++    bbls.iter().map(|b| (b.clone(), lots::resolve_rec(p, s, &mut sn, b).map_or(1.0, |rec| max(1.0, mark::deed_value(s, &lp, &rec))))).collect()
++}
+ 
+ /// auction.ts REO_SELL_COSTS.
+ const REO_SELL_COSTS: f64 = 0.03;
+@@ -73,8 +80,7 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
+         return;
+     }
+     if let Some(name) = to.strip_prefix("bank:") {
+-        let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|l| l.name == name)) else { return };
+-        l.capital = JsNum(round(l.capital.0 + amt));
++        super::deadfirm::credit_lender_recovery(s, name, amt, crate::state::types::LossClass::Junior);
+     }
+ }
+ 
+@@ -82,15 +88,13 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
+ pub fn settle_reo_sale(s: &mut GameState, bbl: &str, receiver_for: Option<&str>, reo_book: Option<f64>, reo_loss: Option<f64>, reo_share: Option<f64>, price: f64) {
+     let Some(lender) = receiver_for.filter(|x| !x.is_empty()) else { return };
+     let Some(book) = reo_book.filter(|b| *b > 0.0) else { return };
+-    let Some(li) = s.lenders.as_ref().and_then(|ls| ls.iter().position(|l| l.name == lender)) else { return };
+     let share = reo_share.unwrap_or(1.0);
+     let gap = (book - price * (1.0 - SELL_COSTS)) * share;
+     if gap > 0.0 {
+         super::rivaldebt::charge_lender_loss(s, lender, round(gap), Some(super::rivaldebt::Who { borrower: format!("its own REO at {bbl}"), id: None, bbl: Some(bbl.to_string()),
+             cls: crate::state::types::LossClass::Income, how: Some("REO sale under the book".into()), why: None }));
+     } else if gap < 0.0 {
+-        let l = &mut s.lenders.as_mut().unwrap()[li];
+-        l.capital = JsNum(round(l.capital.0 + min(-gap, reo_loss.unwrap_or(0.0) * share)));
++        super::deadfirm::credit_lender_recovery(s, lender, min(-gap, reo_loss.unwrap_or(0.0) * share), crate::state::types::LossClass::Income);
+     }
+ }
+ 
+@@ -117,7 +121,7 @@ fn receiver_desk_for(s: &GameState, p: &P, ri: usize) -> (String, f64) {
+     let mut by: Vec<(String, f64)> = Vec::new();
+     for bbl in &r.bbls {
+         let Some(rec) = lots::resolve_rec(p, s, &mut sn, bbl) else { continue };
+-        let v = value::asset_value(&lp, &rec, &s.econ, holding::initial_condition(&rec), None);
++        let v = mark::mark_value(s, &lp, r, &rec, false);
+         let d = super::workout::desk_for(s, r, bbl);
+         match by.iter_mut().find(|(k, _)| *k == d) { Some(e) => e.1 += v, None => by.push((d, 0.0 + v)) }
+     }
+@@ -199,12 +203,13 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
+             let win_debt = { let sn = std::cell::RefCell::new(lots::TownSnap::new(s, p)); let st: &GameState = s; let rs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
+                 min(ask, super::portfolio::package_finance(st, &rs, &st.rivals[w], &pf.bbls, ask, false).0) };
+             let win_eq = ask - win_debt;
++            // each deed's share of the one price is by what it is worth on its own, read before any of them moves
++            let vals = split_values(s, p, &pf.bbls);
++            let val_of = |b: &str| vals.iter().find(|x| x.0 == b).map_or(1.0, |x| x.1);
++            let tot_v = { let t = vals.iter().fold(0.0, |a, x| a + x.1); if t != 0.0 && !t.is_nan() { t } else { 1.0 } };
+             let (mut to_you, mut debt_off, mut conveyed) = (0.0, 0.0, 0usize);
+             if pf.player == Some(true) {
+                 let cash0 = s.cash.0;
+-                let lp_tot = { let lp = value::LandPx::new(&s.econ, mk.as_ref()); let mut sn = lots::TownSnap::new(s, p);
+-                    pf.bbls.iter().fold(0.0, |a, b| a + lots::resolve_rec(p, s, &mut sn, b).map_or(1.0, |r| max(1.0, value::asset_value(&lp, &r, &s.econ, super::flats::grade_of(s, &r), None)))) };
+-                let tot_v = if lp_tot != 0.0 && !lp_tot.is_nan() { lp_tot } else { 1.0 };
+                 let mut work = s.clone();
+                 // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
+                 work.monthReserve = None;
+@@ -213,8 +218,7 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
+                 let mut ok = true;
+                 for b in &own {
+                     debt_off += work.holdings.get(b).unwrap().loan.val().map_or(0.0, |l| l.balance.0);
+-                    let share = { let lp = value::LandPx::new(&work.econ, mk.as_ref()); let mut sn = lots::TownSnap::new(&work, p);
+-                        max(1000.0, round(ask * (lots::resolve_rec(p, &work, &mut sn, b).map_or(1.0, |r| max(1.0, value::asset_value(&lp, &r, &work.econ, super::flats::grade_of(&work, &r), None))) / tot_v))) };
++                    let share = max(1000.0, round(ask * (val_of(b) / tot_v)));
+                     let wr = &work.rivals[w];
+                     let sale = serde_json::json!({ "ask": share, "listedM": work.month, "offer": { "price": share, "expiresM": work.month.0 + 1.0, "from": wr.name, "firmId": wr.id, "pkg": true } });
+                     work.holdings.get_mut(b).unwrap().sale = Some(serde_json::from_value(sale).expect("sale"));
+@@ -225,21 +229,18 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
+                 to_you = max(0.0, round(s.cash.0 - cash0));
+                 super::sale::sweep_loc_idle_cash(s, true);
+             }
+-            // each deed's share of the one price, by its mark; the last takes the rounding
++            // each deed's share of the one price; the last takes the rounding
+             let marks: Vec<(String, f64, f64, Option<&'static str>, Option<&'static str>)> = {
+-                let lp = value::LandPx::new(&s.econ, mk.as_ref());
+                 let mut sn = lots::TownSnap::new(s, p);
+-                pf.bbls.iter().map(|b| match lots::resolve_rec(p, s, &mut sn, b) {
+-                    Some(rec) => { let g = super::flats::grade_of(s, &rec); let v = max(1.0, value::asset_value(&lp, &rec, &s.econ, g, None));
+-                        (b.clone(), v, room::in_place_noi(s, &rec, b, v), Some(rec.class.as_str()), Some(g)) }
++                vals.iter().map(|(b, v)| match lots::resolve_rec(p, s, &mut sn, b) {
++                    Some(rec) => (b.clone(), *v, room::in_place_noi(s, &rec, b, *v), Some(rec.class.as_str()), Some(super::flats::grade_of(s, &rec))),
+                     None => (b.clone(), 1.0, 0.0, None, None),
+                 }).collect()
+             };
+-            let mark_v = { let t = marks.iter().fold(0.0, |a, x| a + x.1); if t != 0.0 && !t.is_nan() { t } else { 1.0 } };
+             let mut shares: Vec<(String, f64)> = Vec::new();
+             let mut left = ask;
+             for (i, b) in pf.bbls.iter().enumerate() {
+-                let sh = if i == pf.bbls.len() - 1 { left } else { round(ask * (marks.iter().find(|x| &x.0 == b).map_or(1.0, |x| x.1) / mark_v)) };
++                let sh = if i == pf.bbls.len() - 1 { left } else { round(ask * (val_of(b) / tot_v)) };
+                 shares.push((b.clone(), sh)); left -= sh;
+             }
+             let share_of = |b: &str| shares.iter().find(|x| x.0 == b).map_or(0.0, |x| x.1);
+@@ -322,7 +323,7 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
+                         let ask = {
+                             let st: &GameState = s;
+                             let lp = value::LandPx::new(&st.econ, mk.as_ref());
+-                            let v = value::asset_value(&lp, &rec, &st.econ, super::flats::grade_of(st, &rec), None);
++                            let v = mark::deed_value(st, &lp, &rec);
+                             let sn = std::cell::RefCell::new(lots::TownSnap::new(st, p));
+                             let rs = |x: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), x);
+                             let lot = mk.as_ref().and_then(|m| super::firmplans::lot_of(st, &rec, m));
+diff --git a/broadway-and-wall/engine-rs/src/month/room.rs b/broadway-and-wall/engine-rs/src/month/room.rs
+index 3b8409d92..e84ac4876 100644
+--- a/broadway-and-wall/engine-rs/src/month/room.rs
++++ b/broadway-and-wall/engine-rs/src/month/room.rs
+@@ -197,6 +197,22 @@ pub fn deal_ltv_cap(s: &GameState, r: &Rival) -> f64 {
+     max(0.0, min(m.ltvTarget.0, m.ltvMax.0))
+ }
+ 
++/// What the desks lend a firm toward one purchase: nothing under the smallest loan they write you (MIN_ACQ_LOAN,
++/// month/buy.rs), so a firm that would borrow less pays cash.
++pub fn purchase_loan(amt: f64) -> f64 { if amt < T::MIN_ACQ_LOAN { 0.0 } else { amt } }
++
++/// The most a firm with `avail` in equity can pay at the table, borrowing `a` of the price up to `debt_cap`.
++pub fn price_on(avail: f64, a: f64, debt_cap: f64) -> f64 {
++    let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
++    if purchase_loan(min(a * p1, debt_cap)) == 0.0 { return avail / (1.0 + T::BUY_CLOSING); }
++    if a * p1 <= debt_cap { p1 } else { (avail + debt_cap) / (1.0 + T::BUY_CLOSING) }
++}
++/// The equity a closing at `price` takes on the same loan: price_on's inverse.
++pub fn equity_on(price: f64, a: f64, debt_cap: f64) -> f64 {
++    if purchase_loan(min(a * price, debt_cap)) == 0.0 { return price * (1.0 + T::BUY_CLOSING); }
++    if a * price <= debt_cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - debt_cap }
++}
++
+ /// rivals.ts dealCallable: its uncalled commitments, while its investment period runs.
+ pub fn deal_callable(s: &GameState, r: &Rival) -> f64 {
+     match r.uncalled { Some(u) if u.0 > 0.0 && bidder::period_open(s, r) => u.0, _ => 0.0 }
+@@ -238,7 +254,7 @@ pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64,
+ /// value.ts ownedHoldingValueFromRec: the year's appraisal of a deed of yours, held all year, or what it cost
+ /// until its first January, else its live mark (credit.rs live_holding_value). That reads the state through
+ /// `&mut` (its desk views), so it reads a copy here: nothing it writes is a fact of the game.
+-fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
++pub(super) fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
+     let y = (s.month.0 / 12.0).floor();
+     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
+     if h.yrApprY.is_none() && h.costBasis.0 > 0.0 { return h.costBasis.0; }
+@@ -263,7 +279,7 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
+     let noi = in_place_noi(s, rec, &rec.bbl, uw_basis);
+     let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None);
+     let p = dealview::street_refi_proceeds(s, uw_basis, noi, deal_ltv_cap(s, r), stab, None).principal;
+-    min(uw_basis, p)
++    purchase_loan(min(uw_basis, p))
+ }
+ 
+ /// rivals.ts contractCheque: the cheque a firm's closing on a deed of yours would write at `price`.
+diff --git a/broadway-and-wall/engine-rs/src/month/stress.rs b/broadway-and-wall/engine-rs/src/month/stress.rs
+index 5cda51cb6..1c6492c32 100644
+--- a/broadway-and-wall/engine-rs/src/month/stress.rs
++++ b/broadway-and-wall/engine-rs/src/month/stress.rs
+@@ -13,7 +13,7 @@ use super::firmend::{self, Month, StreetMemo};
+ use super::maturities::{self, Town};
+ use super::seller::{self, DuressOffer};
+ use super::tables as T;
+-use super::{econ, mind, rivaldebt, value, workout};
++use super::{econ, mind, rivaldebt, workout};
+ 
+ const SITE_REVIEW_M: f64 = 12.0;
+ 
+@@ -63,8 +63,8 @@ pub fn market_asset_to_raise(s: &mut GameState, town: &Town, i: usize, need: f64
+     true
+ }
+ 
+-/// rivals.ts chargeSponsorFailure: the failed firm's creditors paid from its buildings' forced sales and its
+-/// account, recourse claims pro rata, the shortfalls charged off its record and to the desks.
++/// rivals.ts chargeSponsorFailure: the failed firm's creditors paid from its buildings' forced sales (each up to the
++/// firm's own book value of it) and its account, recourse claims pro rata, the shortfalls charged off its record and to the desks.
+ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
+     if s.rivals[i].debt.0 <= 0.0 { return; }
+     let sale: Vec<(String, f64)> = town.read(s, |lp, recs, lot_for| {
+@@ -74,7 +74,7 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
+         let mut out = Vec::new();
+         for bbl in &r.bbls {
+             let Some(rec) = recs(bbl) else { continue };
+-            let mark = value::asset_value(lp, &rec, &s.econ, super::mark::asset_grade(r, &rec), None);
++            let mark = super::mark::mark_value(s, lp, r, &rec, false);
+             let lot = lot_for(&rec);
+             out.push((bbl.clone(), super::bidround::forced_sale_price(s, lp, recs, &rec, bbl, mark, lot.as_ref())));
+         }
+diff --git a/broadway-and-wall/engine-rs/src/month/tapetalk.rs b/broadway-and-wall/engine-rs/src/month/tapetalk.rs
+index 2bcdddffc..3cde48461 100644
+--- a/broadway-and-wall/engine-rs/src/month/tapetalk.rs
++++ b/broadway-and-wall/engine-rs/src/month/tapetalk.rs
+@@ -119,8 +119,7 @@ pub fn voluntary_at_reserve(li: &Listing) -> bool {
+ /// propmarket.ts equityNeed on a view already struck (answerTape's acceptOf reads the room's view, struck at the
+ /// ask, where it has one; the firms' `equity_need` strikes chequeView at the price where it has none).
+ pub fn equity_need_on(s: &GameState, debt_a: f64, debt_cap: f64, r: &Rival, price: f64) -> f64 {
+-    let a = min(debt_a, super::room::deal_ltv_cap(s, r));
+-    if a * price <= debt_cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - debt_cap }
++    super::room::equity_on(price, min(debt_a, super::room::deal_ltv_cap(s, r)), debt_cap)
+ }
+ 
+ /// rivals.ts tie: the street's record with a firm, touched this month.

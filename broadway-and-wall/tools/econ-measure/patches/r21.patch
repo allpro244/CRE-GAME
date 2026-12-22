@@ -1,0 +1,100 @@
+diff --git a/broadway-and-wall/engine-rs/src/month/deadfirm.rs b/broadway-and-wall/engine-rs/src/month/deadfirm.rs
+index 5912b6364..9d7242fe6 100644
+--- a/broadway-and-wall/engine-rs/src/month/deadfirm.rs
++++ b/broadway-and-wall/engine-rs/src/month/deadfirm.rs
+@@ -14,12 +14,16 @@ use super::{appraise, firmops, holderbooks, holding, mark, rivalbook, rivaldebt,
+ 
+ const RECORD_WINDOW_M: f64 = 60.0;
+ 
+-/// lenders.ts creditLenderRecovery: a recovery to a desk's capital; what it took.
+-fn credit_lender_recovery(s: &mut GameState, lender: &str, amt: f64) -> f64 {
++/// lenders.ts creditLenderRecovery: a recovery on a loss of class `cls` already charged, back into the desk's capital
++/// at the share the loss left it; what it took. The month's statement carries it as a loss in reverse (`lossM`, under
++/// zero when the loss was an earlier month's), so it pays back the tax the loss saved.
++pub fn credit_lender_recovery(s: &mut GameState, lender: &str, amt: f64, cls: LossClass) -> f64 {
+     let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|l| l.name == lender)) else { return 0.0 };
+     if !(amt > 0.0) { return 0.0; }
+     l.capital = JsNum(round(l.capital.0 + if l.kind == LenderKind::Bank { amt * T::BANK_CRE_SHARE } else { amt }));
+-    if let Some(lm) = l.lossM.as_mut() { if let Some(v) = lm.get_mut("income") { *v = JsNum(max(0.0, v.0 - amt)); } }
++    let lm = l.lossM.get_or_insert_with(JsMap::new);
++    let was = lm.get(cls.as_str()).map_or(0.0, |v| v.0);
++    lm.set(cls.as_str(), JsNum(was - amt));
+     round(amt)
+ }
+ 
+@@ -40,7 +44,7 @@ pub fn settle_estate(s: &mut GameState, i: usize, memo: &mut StreetMemo) {
+         for (name, v) in &owed {
+             let amt = round(pay * v / total);
+             if !(amt > 0.0) { continue; }
+-            credit_lender_recovery(s, name, amt);
++            credit_lender_recovery(s, name, amt, LossClass::Income);
+             let r = &mut s.rivals[i];
+             r.estate.as_mut().unwrap().set(name, JsNum(v - amt));
+             r.cash = JsNum(r.cash.0 - amt);
+diff --git a/broadway-and-wall/engine-rs/src/month/lenders.rs b/broadway-and-wall/engine-rs/src/month/lenders.rs
+index 14886239a..09cb28ef7 100644
+--- a/broadway-and-wall/engine-rs/src/month/lenders.rs
++++ b/broadway-and-wall/engine-rs/src/month/lenders.rs
+@@ -10,7 +10,7 @@
+ //! game makes has them.
+ use crate::fmt::{number_to_string, to_fixed};
+ use crate::jsnum::{fixed, max, min, round};
+-use crate::state::types::{Alert, BankFailure, Deposits, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
++use crate::state::types::{Alert, BankFailure, Deposits, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderKind, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
+ use crate::state::{JsMap, JsNum};
+ use super::demand::money;
+ use super::fund::log_books;
+@@ -279,7 +279,8 @@ fn track_losses(l: &mut Lender, named: &Totals) {
+         if bal_ew.get(c).is_none() { bal_ew.set(c, JsNum(bal)); loss_ew.set(c, JsNum(bal * T::get(T::PRIOR_EL, c).unwrap() / 100.0)); }
+         let b = bal_ew.get(c).unwrap().0;
+         bal_ew.set(c, JsNum(b + (bal - b) / 36.0));
+-        let lm = l.lossM.as_ref().and_then(|m| m.get(c)).map_or(0.0, |v| v.0);
++        // a recovery on an earlier month's loss is income, not a month of negative losses to price off
++        let lm = max(0.0, l.lossM.as_ref().and_then(|m| m.get(c)).map_or(0.0, |v| v.0));
+         let le = loss_ew.get(c).map_or(f64::NAN, |v| v.0);
+         loss_ew.set(c, JsNum(le + ((lm * 12.0) - le) / 36.0));
+     }
+@@ -507,7 +508,11 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
+     let funding = (l.book.0 * all_in) / 100.0 / 12.0;
+     l.delinquent = JsNum(min(1.0, named.defaulted / max(1.0, l.book.0)));
+     l.typeBook = Some(JsMap::of(named.by_cls.iter().map(|(k, c)| (k.to_string(), LenderTypeBookEntry { bal: JsNum(c.bal), def: JsNum(c.def), watch: JsNum(c.watch), n: JsNum(c.n) })).collect()));
+-    let losses = l.lossM.as_ref().map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0));
++    // The month's losses less its recoveries, at the share of them that moved this capital when they were booked
++    // (charge_lender_loss: a bank's CRE slice bears BANK_CRE_SHARE of each). Taking the whole loss here and adding the
++    // whole loss back below handed a bank the other 73% of it.
++    let booked = l.lossM.as_ref().map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0));
++    let losses = if l.kind == LenderKind::Bank { booked * T::BANK_CRE_SHARE } else { booked };
+     track_losses(l, named);
+     let fund_all = fundable(l);
+     let core_sh = if kind == "bank" && fund_all > 0.0 { max(0.0, min(1.0, (fund_all - l.dep.as_ref().and_then(|d| d.wholesale).map_or(0.0, |v| v.0)) / fund_all)) } else { 1.0 };
+diff --git a/broadway-and-wall/engine-rs/src/month/portfolios.rs b/broadway-and-wall/engine-rs/src/month/portfolios.rs
+index edd329d33..94214420e 100644
+--- a/broadway-and-wall/engine-rs/src/month/portfolios.rs
++++ b/broadway-and-wall/engine-rs/src/month/portfolios.rs
+@@ -73,8 +73,7 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
+         return;
+     }
+     if let Some(name) = to.strip_prefix("bank:") {
+-        let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|l| l.name == name)) else { return };
+-        l.capital = JsNum(round(l.capital.0 + amt));
++        super::deadfirm::credit_lender_recovery(s, name, amt, crate::state::types::LossClass::Junior);
+     }
+ }
+ 
+@@ -82,15 +81,13 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
+ pub fn settle_reo_sale(s: &mut GameState, bbl: &str, receiver_for: Option<&str>, reo_book: Option<f64>, reo_loss: Option<f64>, reo_share: Option<f64>, price: f64) {
+     let Some(lender) = receiver_for.filter(|x| !x.is_empty()) else { return };
+     let Some(book) = reo_book.filter(|b| *b > 0.0) else { return };
+-    let Some(li) = s.lenders.as_ref().and_then(|ls| ls.iter().position(|l| l.name == lender)) else { return };
+     let share = reo_share.unwrap_or(1.0);
+     let gap = (book - price * (1.0 - SELL_COSTS)) * share;
+     if gap > 0.0 {
+         super::rivaldebt::charge_lender_loss(s, lender, round(gap), Some(super::rivaldebt::Who { borrower: format!("its own REO at {bbl}"), id: None, bbl: Some(bbl.to_string()),
+             cls: crate::state::types::LossClass::Income, how: Some("REO sale under the book".into()), why: None }));
+     } else if gap < 0.0 {
+-        let l = &mut s.lenders.as_mut().unwrap()[li];
+-        l.capital = JsNum(round(l.capital.0 + min(-gap, reo_loss.unwrap_or(0.0) * share)));
++        super::deadfirm::credit_lender_recovery(s, lender, min(-gap, reo_loss.unwrap_or(0.0) * share), crate::state::types::LossClass::Income);
+     }
+ }
+ 

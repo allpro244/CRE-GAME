@@ -1,0 +1,17 @@
+diff --git a/broadway-and-wall/engine-rs/src/month/firmreview.rs b/broadway-and-wall/engine-rs/src/month/firmreview.rs
+index b5878f8f7..7659fbe53 100644
+--- a/broadway-and-wall/engine-rs/src/month/firmreview.rs
++++ b/broadway-and-wall/engine-rs/src/month/firmreview.rs
+@@ -357,8 +357,11 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town:
+         if let Some(c) = got { cands.push(c); }
+     }
+     if cands.is_empty() { return; }
++    // The most surplus on each dollar of the firm's own equity goes first, as it ranks its own sites (ownsites.rs). The
++    // surplus is the whole scheme's, its partners' part with it. Until 2026-12-22 each surplus was divided by the OTHER
++    // scheme's equity, which sorts by surplus times equity: the dearest scheme took the money and the best return was left.
+     super::firmops::js_sort_by(&mut cands, |a, b| {
+-        let d = b.surplus / max(1.0, a.eq) - a.surplus / max(1.0, b.eq);
++        let d = b.surplus / max(1.0, b.eq) - a.surplus / max(1.0, a.eq);
+         if d != 0.0 && !d.is_nan() { d } else if a.c.bbl.encode_utf16().lt(b.c.bbl.encode_utf16()) { -1.0 } else { 1.0 }
+     });
+     let mut deployable = { let town = super::maturities::Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri]) };

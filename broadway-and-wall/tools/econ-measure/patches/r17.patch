@@ -1,0 +1,118 @@
+diff --git a/broadway-and-wall/engine-rs/src/month/bands.rs b/broadway-and-wall/engine-rs/src/month/bands.rs
+index 88fc83dd5..9f3884370 100644
+--- a/broadway-and-wall/engine-rs/src/month/bands.rs
++++ b/broadway-and-wall/engine-rs/src/month/bands.rs
+@@ -107,8 +107,8 @@ fn filtered_band_read_out(list: &[Comp], idx: f64, rent_filt: &mut Option<JsMap<
+         let v = at_or(&bp, b, tb::RENT_Q) + tb::RENT_Q;
+         put(&mut bp, b, v);
+         let hit = |c: &&Comp| key(c) == Some(b as f64) && c.m.0 == m;
+-        let mut obs: Vec<&Comp> = list.iter().filter(|c| hit(c) && !c.r.is_some_and(|r| truthy(r.0))).collect();
+-        if obs.is_empty() { obs = list.iter().filter(hit).collect(); }
++        // new leases only, as the class's own rent is read (econ.rs filtered_read_out): no new lease, no reading
++        let obs: Vec<&Comp> = list.iter().filter(|c| hit(c) && !c.r.is_some_and(|r| truthy(r.0))).collect();
+         if obs.is_empty() || !(at(prev, b) > 0.0) { continue; }
+         let n = obs.len() as f64;
+         let y = obs.iter().fold(0.0, |a, c| a + log(max(1e-9, c.nb.0) / idx) - off(c)) / n;
+diff --git a/broadway-and-wall/engine-rs/src/month/econ.rs b/broadway-and-wall/engine-rs/src/month/econ.rs
+index 61e97b81f..db84a0f3b 100644
+--- a/broadway-and-wall/engine-rs/src/month/econ.rs
++++ b/broadway-and-wall/engine-rs/src/month/econ.rs
+@@ -273,14 +273,13 @@ pub fn news_chance(s: &GameState, key: &str, p: f64) -> bool {
+     ((h % 100000) as f64) / 100000.0 < p
+ }
+ 
+-/// readOut (tenantMarket.ts): the comps of the window, as they signed.
++/// readOut (tenantMarket.ts): the window's new leases, as they signed. Renewals are left out for the reason given in
++/// filtered_read_out; with no new lease there is nothing to read, and a new town keeps the rent it was opened on.
+ pub(crate) fn read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f64, f64)> {
+     let list = e.comps.as_mut()?.get_mut(k)?;
+     while !list.is_empty() && list[0].m.0 < m - RENT_COMP_WINDOW_M { list.remove(0); }
+-    let n_new = list.iter().filter(|c| !t(c.r)).count() as f64;
+-    let use_new = n_new >= MIN_NEW;
+     let (mut sf, mut f, mut ef, mut n) = (0.0, 0.0, 0.0, 0.0);
+-    for c in list.iter() { if use_new && t(c.r) { continue; } sf += c.sf.0; f += c.f.0 * c.sf.0; ef += c.e.0 * c.sf.0; n += 1.0; }
++    for c in list.iter() { if t(c.r) { continue; } sf += c.sf.0; f += c.f.0 * c.sf.0; ef += c.e.0 * c.sf.0; n += 1.0; }
+     if !(sf > 0.0) { return None; }
+     let (face, eff) = (f / sf, ef / sf);
+     Some((face, eff, max(0.0, min(1.0, (1.0 - eff / max(1e-9, face)) / CONC_DEPTH)), sf, n))
+@@ -299,8 +298,11 @@ fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f6
+     let st = rf.get_mut(k).unwrap();
+     st.P = JsNum(st.P.0 + RENT_Q);
+     let list = e.comps.as_ref().unwrap().get(k).unwrap();
+-    let mut obs: Vec<&Comp> = list.iter().filter(|c| c.m.0 == m && !t(c.r)).collect();
+-    if obs.is_empty() { obs = list.iter().filter(|c| c.m.0 == m).collect(); }
++    // New leases only. A renewal is struck between one landlord and a tenant who would pay to move, so it runs over the
++    // market. A month in which nobody new signs tells the market nothing: the index holds and `P` above keeps growing,
++    // so the next letting counts for more. Until 2026-12-22 such a month was read off its renewals, and the office index
++    // climbed in the very months nobody took space (+1.3% a month against -0.7% when somebody did).
++    let obs: Vec<&Comp> = list.iter().filter(|c| c.m.0 == m && !t(c.r)).collect();
+     if obs.is_empty() { return None; }
+     let ys: Vec<f64> = list.iter().map(|c| log(c.e.0)).collect();
+     let my = ys.iter().fold(0.0, |a, b| a + b) / ys.len() as f64;
+@@ -313,10 +315,10 @@ fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f6
+     st.P = JsNum((1.0 - kk) * st.P.0);
+     let face = exp(log(face0) + kk * (y_f - log(face0)));
+     let eff = exp(log(eff0) + kk * (y_e - log(eff0)));
+-    let list = e.comps.as_ref().unwrap().get(k).unwrap();
+-    let mut sf = 0.0;
+-    for c in list { sf += c.sf.0; }
+-    Some((face, eff, max(0.0, min(1.0, (1.0 - eff / max(1e-9, face)) / CONC_DEPTH)), sf, list.len() as f64))
++    // the evidence named to the player: the window's new leases and their feet
++    let (mut sf, mut signed) = (0.0, 0.0);
++    for c in e.comps.as_ref().unwrap().get(k).unwrap().iter().filter(|c| !t(c.r)) { sf += c.sf.0; signed += 1.0; }
++    Some((face, eff, max(0.0, min(1.0, (1.0 - eff / max(1e-9, face)) / CONC_DEPTH)), sf, signed))
+ }
+ 
+ /// Seed the unobserved part of a regional market at its modeled occupancy
+@@ -1048,7 +1050,7 @@ fn break_due_starts(s: &mut GameState) {
+ }
+ 
+ /// market.ts 5244: the month's rent read off the leases, and the cause ledger's mark of it.
+-fn rents(s: &mut GameState) {
++pub fn rents(s: &mut GameState) {
+     let month = s.month.0;
+     for k in BUILT_CLASSES {
+         let e = &mut s.econ;
+@@ -1058,6 +1060,8 @@ fn rents(s: &mut GameState) {
+         if k == "multifamily" { continue; }
+         let before = gm(&e.rentIdx, k).unwrap();
+         let ro = filtered_read_out(e, k, month);
++        // the line says "this month": last month's goes, whether or not this month writes one
++        if let Some(w) = e.rentWhy.as_mut() { w.remove(k); }
+         if let Some((face, eff, conc, _, _)) = ro {
+             put(&mut e.rentIdx, k, fx(face, 4));
+             put(e.effRentIdx.as_mut().unwrap(), k, fx(eff, 4));
+@@ -1070,8 +1074,8 @@ fn rents(s: &mut GameState) {
+         let rid = match ro {
+             Some((_, eff_ro, _, sf, n)) => {
+                 let eff_idx = gm(e.effRentIdx.as_ref().unwrap(), k).unwrap();
+-                let t = format!("{label} asking rent ${}/sf, {}{}% this month \u{b7} {} leases in six months, ${} after concessions",
+-                    to_fixed(now, 2), if nom_ch >= 0.0 { "+" } else { "\u{2212}" }, to_fixed((nom_ch * 100.0).abs(), 1), number_to_string(n), to_fixed(eff_ro, 2));
++                let t = format!("{label} asking rent ${}/sf, {}{}% this month \u{b7} {} new lease{} in six months, ${} after concessions",
++                    to_fixed(now, 2), if nom_ch >= 0.0 { "+" } else { "\u{2212}" }, to_fixed((nom_ch * 100.0).abs(), 1), number_to_string(n), if n == 1.0 { "" } else { "s" }, to_fixed(eff_ro, 2));
+                 let ev0 = ev("market.rent", "trade", Some(k), Some(label), nmap(&[("rent", now), ("eff", eff_idx), ("ch", nom_ch), ("leases", n), ("sf", sf)]), t);
+                 let c0 = why_at(s, &format!("vac:{k}")).or_else(|| Some(why_vacancy(s, k)));
+                 let c1 = Some(why_nation(s));
+@@ -1082,8 +1086,8 @@ fn rents(s: &mut GameState) {
+         };
+         if let Some((face, eff, _, sf, n)) = ro {
+             if nom_ch.abs() >= 0.006 {
+-                let line = format!("{label} asking rents {} {}% this month \u{2014} {} leases in the last six months, {}k sf, signed at ${} asking and ${} after concessions.",
+-                    if nom_ch < 0.0 { "fell" } else { "rose" }, to_fixed((nom_ch * 100.0).abs(), 1), number_to_string(n), to_fixed(sf / 1000.0, 0), to_fixed(face, 2), to_fixed(eff, 2));
++                let line = format!("{label} asking rents {} {}% this month \u{2014} {} new lease{} in the last six months, {}k sf, signed at ${} asking and ${} after concessions.",
++                    if nom_ch < 0.0 { "fell" } else { "rose" }, to_fixed((nom_ch * 100.0).abs(), 1), number_to_string(n), if n == 1.0 { "" } else { "s" }, to_fixed(sf / 1000.0, 0), to_fixed(face, 2), to_fixed(eff, 2));
+                 s.econ.rentWhy.get_or_insert_with(JsMap::new).set(k, line.clone());
+                 if nom_ch.abs() >= 0.012 || (owns_class(s, k) && news_chance(s, &format!("rentwhy:{k}"), 0.22)) {
+                     s.news.insert(0, NewsItem { q: s.month, kind: if nom_ch < 0.0 { NewsItemKind::Warn } else { NewsItemKind::Info }, text: line, bbl: None, why: rid.map(JsNum), lease: None });
+diff --git a/broadway-and-wall/engine-rs/src/month/tables.rs b/broadway-and-wall/engine-rs/src/month/tables.rs
+index 8c9247f68..57db74d3b 100644
+--- a/broadway-and-wall/engine-rs/src/month/tables.rs
++++ b/broadway-and-wall/engine-rs/src/month/tables.rs
+@@ -279,7 +279,6 @@ pub const TURNOVER_YR: &'static [(&'static str, f64)] = &[("office", 0.05625), (
+ pub const SEARCH_AT_PARITY: &'static [(&'static str, f64)] = &[("office", 0.5698), ("retail", 0.3962), ("multifamily", 0.547), ("industrial", 0.279)];
+ pub const MAKE_READY_M: &'static [(&'static str, f64)] = &[("office", 2.5), ("retail", 1.5), ("multifamily", 0.33), ("industrial", 1.0)];
+ pub const RENT_Q: f64 = 0.0003;
+-pub const MIN_NEW: f64 = 3.0;
+ pub const RENT_COMP_WINDOW_M: f64 = 6.0;
+ pub const CONC_DEPTH: f64 = 0.3;
+ pub const SECTOR_LABEL: &'static [(&'static str, &'static str)] = &[("office", "Office"), ("retail", "Retail"), ("multifamily", "Apartments"), ("industrial", "Industrial")];

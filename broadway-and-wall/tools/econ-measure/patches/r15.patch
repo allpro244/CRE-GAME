@@ -1,0 +1,94 @@
+diff --git a/broadway-and-wall/engine-rs/src/month/firmbills.rs b/broadway-and-wall/engine-rs/src/month/firmbills.rs
+index de0b46ad2..4a19163b6 100644
+--- a/broadway-and-wall/engine-rs/src/month/firmbills.rs
++++ b/broadway-and-wall/engine-rs/src/month/firmbills.rs
+@@ -7,7 +7,7 @@
+ //! deposit (lenders.ts cashInterestMonthly).
+ use crate::fmath::pow;
+ use crate::jsnum::{max, min, round};
+-use crate::state::types::{CityLoan, GameState, Lender, LenderKind, ParcelRecord, Rival};
++use crate::state::types::{CapitalSource, CityLoan, GameState, Lender, LenderKind, ParcelRecord, Rival};
+ use super::value::LandPx;
+ use super::{dealview, mark, mind, pricing, quote};
+ use super::tables as T;
+@@ -132,6 +132,23 @@ pub fn rival_taxable(r: &Rival, aum: f64, noi_yr: f64, interest: f64, on_deposit
+     let depr = r.basis.map_or(aum, |v| v.0) * 0.7 / 33.0;
+     noi_yr - interest * 12.0 - depr + on_deposit * 12.0 - ga_mo * 12.0
+ }
++/// The part of a year's taxable income a REIT must pay out to stay one (source: IRC 857(a)(1)).
++pub const REIT_PAYOUT: f64 = 0.90;
++/// What a firm has paid out to its investors since month `from`, off its record's dated flows.
++pub fn paid_out_since(r: &Rival, from: f64) -> f64 {
++    r.record.as_ref().map_or(0.0, |rec| rec.cf.chunks(2).filter(|x| x[0].0 >= from).fold(0.0, |a, x| a + max(0.0, x[1].0)))
++}
++/// The income tax on a year's `taxable` income, by whose money the firm is. A pension account is exempt (IRC 501(a)) and
++/// an open-end core fund passes its income through to its partners (IRC 701), so neither pays. A REIT deducts the
++/// `dividends` it paid for the year (IRC 857(b)(2)(B)). Every other firm's tax stands for what its owners owe.
++pub fn income_tax(s: &GameState, r: &Rival, taxable: f64, dividends: f64) -> f64 {
++    let taxed = match mind::mind_of(s, r).capital {
++        CapitalSource::PensionSma | CapitalSource::CoreOpenEnd => 0.0,
++        CapitalSource::ReitListed | CapitalSource::ReitNontraded => taxable - dividends,
++        _ => taxable,
++    };
++    round(max(0.0, taxed) * T::INCOME_TAX_RATE)
++}
+ /// committedEquity: what it has promised its live jobs.
+ pub fn committed_equity(s: &GameState, r: &Rival) -> f64 {
+     let mut owed = 0.0;
+@@ -214,6 +231,7 @@ fn finish_bills(s: &GameState, r: &Rival, rows: &[&CityLoan], gap_rows: Vec<f64>
+     let (interest, amort) = service(s, r, rows, None);
+     let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
+     let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
+-    let uses12 = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r) + gaps;
++    let tax = income_tax(s, r, taxable, REIT_PAYOUT * max(0.0, taxable));
++    let uses12 = 12.0 * (interest + amort + ga_mo) + tax + committed_equity(s, r) + gaps;
+     Bills { noi12, uses12, reserve: max(0.0, uses12 - noi12), taxable, income_mo: noi12 / 12.0 - interest - ga_mo, gaps: gap_rows }
+ }
+diff --git a/broadway-and-wall/engine-rs/src/month/firmend.rs b/broadway-and-wall/engine-rs/src/month/firmend.rs
+index 0c7069c5e..71005dcf8 100644
+--- a/broadway-and-wall/engine-rs/src/month/firmend.rs
++++ b/broadway-and-wall/engine-rs/src/month/firmend.rs
+@@ -259,8 +259,8 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
+         if h.len() > 150 { h.remove(0); }
+         r.rateYr = Some(s.econ.indexRate);
+         let taxable = firmbills::rival_taxable(&r, mo.aum, mo.noi, mo.interest, mo.on_deposit, ga_mo);
+-        if taxable > 0.0 {
+-            let tax = round(taxable * T::INCOME_TAX_RATE);
++        let tax = firmbills::income_tax(s, &r, taxable, firmbills::paid_out_since(&r, m - 12.0));
++        if tax > 0.0 {
+             r.cash = JsNum(r.cash.0 - tax);
+             r.taxPaid = Some(JsNum(r.taxPaid.map_or(0.0, |v| v.0) + tax));
+         }
+diff --git a/broadway-and-wall/engine-rs/src/month/payout.rs b/broadway-and-wall/engine-rs/src/month/payout.rs
+index 3c2ef0fe0..93ddbb9f2 100644
+--- a/broadway-and-wall/engine-rs/src/month/payout.rs
++++ b/broadway-and-wall/engine-rs/src/month/payout.rs
+@@ -10,7 +10,7 @@ use crate::state::JsNum;
+ use super::demand::money;
+ use super::maturities::Town;
+ use super::tables as T;
+-use super::{bidder, firmbills, mind, rivaldebt, room, workout};
++use super::{bidder, claimjob, firmbills, mind, rivaldebt, room, workout};
+ 
+ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
+ fn building(s: &GameState, id: &str) -> bool {
+@@ -83,10 +83,16 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
+             lev = s.rivals[i].debt.0 / aum;
+         }
+     }
+-    if s.month.0 % 3.0 == 2.0 && !stressed && !building_now && !swept {
+-        let cash = s.rivals[i].cash.0;
++    // A job on site does not lift the law's 90 percent off a REIT: it pays from the cash its jobs and contracts can spare.
++    if s.month.0 % 3.0 == 2.0 && !stressed && (!building_now || cap.starts_with("reit_")) && !swept {
+         let mut out = match cap.as_str() {
+-            "reit_listed" | "reit_nontraded" => min(max(0.0, cash - committed), 0.90 * max(0.0, bills.taxable) / 4.0),
++            "reit_listed" | "reit_nontraded" => {
++                // owed on the calendar year so far, so that a quarter cut short by its cash is made up in the next
++                let r = &s.rivals[i];
++                let months = s.month.0 % 12.0 + 1.0;
++                let owed = firmbills::REIT_PAYOUT * max(0.0, bills.taxable) * min(months, s.month.0 - r.bornM.0) / 12.0;
++                min(max(0.0, claimjob::free_cash(s, town, r)), owed - firmbills::paid_out_since(r, s.month.0 + 1.0 - months))
++            }
+             "core_open_end" | "pension_sma" | "syndicator" => min(surplus, 3.0 * max(0.0, bills.income_mo)),
+             _ if closed => if investing { 0.0 } else { surplus },
+             _ => 0.0,

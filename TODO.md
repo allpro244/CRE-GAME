@@ -4,7 +4,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
 - [ ] Next PC benchmark: read the memory split against the "Now" column (High, Ultra, menu) and the frame rate at High.
-- [ ] Owner's decision: our own Windows build of Godot with the shader copy off (about 1.4 GB, faster town build).
+- [ ] Our own Windows build of Godot with the shader copy off: not now (owner, 2026-12-22), decided by the PC result. From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy (about 1.4 GB) is there, near 1 GB means it is not.
 - [ ] Owner's decision: apply the saved Graphics setting at start. The game runs the Max look until Settings is touched.
 - [ ] A month or save with a cut or split lot asks the engine for `parcelsDump`, which always answers an error (`piece()`, engine-rs/src/creation/mod.rs).
 - [ ] `traffic._read_parked` finds none of the parked cars (their material now sits on the merged mesh), so traffic does not know where they stand.
@@ -189,3 +189,11 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [ ] `mechanism-audit` has no Rust baseline. Its limits were counted on the deleted TypeScript engine (draws 140, unsourced numbers 202); the Rust source counts 181 and 1,005. A new starting count needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.
+
+## Cars (loops.gd, flow.gd), open since 2026-12-22
+- Two cars' bodies still meet at five junctions in the Great City (seed 20261216), 1.25 pairs at any moment; more than
+  half of it at one, near payload (1130, -250), where a stop line lies in the way of the crossing lane.
+  `tools/check-cars.gd --cars-overlap` counts them.
+- About a quarter of the lane length has no moving cars: dead ends, lanes a parked car stands in, one-ways with no way back.
+- Buses do not wait at their stops (they did in the old simulation).
+- The cars' graphics-card time has not been measured on a real PC since they became one set (BENCH.md).

@@ -49,6 +49,10 @@ func setup(city: Node3D, environment: Environment) -> void:
 	camera.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	camera.environment.fog_enabled = false
 	camera.environment.volumetric_fog_enabled = false
+	# Light that is gathered over many frames has no place in single pictures: the walls of the building before this one
+	# were still in it, and left black patches on the next. Its share of the shade is in the fill (frame).
+	camera.environment.sdfgi_enabled = false
+	camera.environment.ssil_enabled = false
 	add_child(light)
 	add_child(stage)
 	add_child(parcel)
@@ -325,8 +329,9 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	light.shadow_normal_bias = sun.shadow_normal_bias
 	# The studio stays fog-free, but the same sun must give the same
 	# diffuse illumination even after the player changes the weather.
-	camera.environment.ambient_light_color = city_light.ambient_light_color
-	camera.environment.ambient_light_energy = city_light.ambient_light_energy
+	var fill: Array = city_light.get_meta("fill",[city_light.ambient_light_color,city_light.ambient_light_energy])
+	camera.environment.ambient_light_color = fill[0]
+	camera.environment.ambient_light_energy = fill[1]
 	camera.environment.ambient_light_sky_contribution = city_light.ambient_light_sky_contribution
 	camera.environment.tonemap_exposure = city_light.tonemap_exposure
 	camera.environment.adjustment_saturation = city_light.adjustment_saturation

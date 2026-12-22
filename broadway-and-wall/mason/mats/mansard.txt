@@ -3,8 +3,8 @@ finish
 Wall a59b84 0.85 0 block
 Base ada38e 0.8 0 block
 Trim bbb3a0 0.8 0 block
-Roof 56616c 0.6 0.1
-Dome 5c6872 0.55 0.1
+Roof 565d66 0.6 0.1
+Dome 5c646d 0.55 0.1
 Metal 4a5254 0.6 0.1
 Metal2 5a6365 0.6 0.1
 Lead 8b9092 0.7 0.1
@@ -21,134 +21,101 @@ WinFar2 817f76 0.8 0
 BayFar 555c60 0.7 0.05
 BaySide 62696d 0.7 0.05
 Pave a39c90 0.9 0 block
-Wood 7c5f45 0.85 0 board
-Tank 8d6a4b 0.9 0 board
-Tub 3d5247 0.7 0
-Pot b06a48 0.9 0
-Soil 5a4838 1 0
-Lawn 6d8c42 0.95 0 leaf
+Tub 33463d 0.7 0
+Pot 9c5e42 0.9 0
 Green 4f6d38 0.95 0 leaf
-Green2 6b8740 0.95 0 leaf
-GreenFar 557239 0.95 0 leaf
-Bloom c2707a 0.95 0 leaf
-PergFar c6bca6 0.85 0
-Cloth 4f6b5a 0.85 0
+Cloth 3f5646 0.85 0
 Cloth2 c4baa1 0.85 0
-Door 3d5247 0.6 0
+Door 33463d 0.6 0
 Glow f0cb86 0.6 0 lamp
-Sign eadfc6 0.7 0
-Dark 2b2f31 0.7 0
+Sign 2c3a33 0.7 0
 Joint 857b66 0.9 0
 Brass b08d4a 0.4 0.6
-Carpet 7a2f2c 0.95 0
-Palm 5f7f3c 0.95 0 leaf
+Carpet 6a2f2c 0.95 0
 ShopFar 686b68 0.6 0
 WinterFar 88857a 0.6 0
 WinterTop 4c5254 0.6 0
 WinterRoof 636a6d 0.6 0
-Roof2 505a65 0.6 0.1
 Gutter 6b7274 0.6 0.1
-WinBack 888170 0.8 0
-ClothFar 888b77 0.85 0
+WinBack 918a79 0.8 0
+ClothFar 7f806e 0.85 0
 finish
-Wall 9d5e49 0.85 0 brick
+Wall 8a4b3a 0.85 0 brick
 Base b6aa8e 0.8 0 block
 Trim c1b69c 0.8 0 block
-Roof 627f73 0.6 0.1
-Dome 6a8879 0.55 0.1
-Metal 6b897b 0.6 0.1
-Metal2 5a776a 0.6 0.1
-Lead 8d9b92 0.7 0.1
+Roof 566a60 0.6 0.1
+Dome 5c7267 0.55 0.1
+Metal 587067 0.6 0.1
+Metal2 4b6158 0.6 0.1
+Lead 84887f 0.7 0.1
 Deck b0a48e 0.9 0 block
 Iron 33383a 0.55 0.3
-Veil 86786c 0.7 0.1
+Veil 7c6e64 0.7 0.1
 Sash ccc4ad 0.6 0
 Blind cfc4a8 0.8 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
-WinFar 807468 0.8 0
-WinSide 8e8276 0.8 0
+WinFar 7a6e64 0.8 0
+WinSide 887c72 0.8 0
 WinFar2 85837a 0.8 0
-BayFar 607a70 0.7 0.05
-BaySide 6c857b 0.7 0.05
+BayFar 586b63 0.7 0.05
+BaySide 63756d 0.7 0.05
 Pave a39c90 0.9 0 block
-Wood 7c5f45 0.85 0 board
-Tank 8d6a4b 0.9 0 board
-Tub 54725f 0.7 0
-Pot b06a48 0.9 0
-Soil 5a4838 1 0
-Lawn 6d8c42 0.95 0 leaf
+Tub 3d5247 0.7 0
+Pot 9c5e42 0.9 0
 Green 4f6d38 0.95 0 leaf
-Green2 6b8740 0.95 0 leaf
-GreenFar 557239 0.95 0 leaf
-Bloom c2707a 0.95 0 leaf
-PergFar c6bca6 0.85 0
-Cloth 8c3f35 0.85 0
+Cloth 5e2a2c 0.85 0
 Cloth2 c4baa1 0.85 0
-Door 6b3228 0.6 0
+Door 4a2a25 0.6 0
 Glow f0cb86 0.6 0 lamp
-Sign eadfc6 0.7 0
-Dark 2b2f31 0.7 0
+Sign 2b3342 0.7 0
 Joint 857b66 0.9 0
 Brass b08d4a 0.4 0.6
-Carpet 7a2f2c 0.95 0
-Palm 5f7f3c 0.95 0 leaf
+Carpet 5e2a2c 0.95 0
 ShopFar 70706d 0.6 0
 WinterFar 88857a 0.6 0
 WinterTop 4c5254 0.6 0
 WinterRoof 636a6d 0.6 0
-Roof2 587568 0.6 0.1
-Gutter 6b897b 0.6 0.1
-WinBack 886b61 0.8 0
-ClothFar 9d7c69 0.85 0
+Gutter 587067 0.6 0.1
+WinBack 886b62 0.8 0
+ClothFar 8c6d60 0.85 0
 finish
-Wall a68d64 0.85 0 brick
+Wall a9906b 0.85 0 brick
 Base b5ac96 0.8 0 block
 Trim beb5a1 0.8 0 block
-Roof 7d5945 0.6 0.1
-Dome 855f49 0.55 0.1
-Metal 5b4a3e 0.6 0.1
-Metal2 6d594a 0.6 0.1
+Roof 594a3f 0.6 0.1
+Dome 605045 0.55 0.1
+Metal 53443a 0.6 0.1
+Metal2 625145 0.6 0.1
 Lead 94897b 0.7 0.1
 Deck b0a48e 0.9 0 block
 Iron 33383a 0.55 0.3
-Veil 9f937c 0.7 0.1
+Veil 9f947e 0.7 0.1
 Sash cfc7b4 0.6 0
 Blind cfc4a8 0.8 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
-WinFar 978d7c 0.8 0
-WinSide 968d7d 0.8 0
+WinFar 988e7e 0.8 0
+WinSide 978e7f 0.8 0
 WinFar2 85847d 0.8 0
-BayFar 665e55 0.7 0.05
-BaySide 736b62 0.7 0.05
+BayFar 625b53 0.7 0.05
+BaySide 6f6860 0.7 0.05
 Pave a39c90 0.9 0 block
-Wood 7c5f45 0.85 0 board
-Tank 8d6a4b 0.9 0 board
-Tub 6d594a 0.7 0
-Pot b06a48 0.9 0
-Soil 5a4838 1 0
-Lawn 6d8c42 0.95 0 leaf
+Tub 4d4239 0.7 0
+Pot 9c5e42 0.9 0
 Green 4f6d38 0.95 0 leaf
-Green2 6b8740 0.95 0 leaf
-GreenFar 557239 0.95 0 leaf
-Bloom c2707a 0.95 0 leaf
-PergFar c6bca6 0.85 0
-Cloth 8f5f46 0.85 0
+Cloth 2f3c55 0.85 0
 Cloth2 c4baa1 0.85 0
-Door 5b3a28 0.6 0
+Door 2c3542 0.6 0
 Glow f0cb86 0.6 0 lamp
-Sign eadfc6 0.7 0
-Dark 2b2f31 0.7 0
+Sign 3b2a26 0.7 0
 Joint 857b66 0.9 0
 Brass b08d4a 0.4 0.6
-Carpet 6b3a22 0.95 0
-Palm 5f7f3c 0.95 0 leaf
+Carpet 33405a 0.95 0
 ShopFar 707171 0.6 0
 WinterFar 88857a 0.6 0
 WinterTop 4c5254 0.6 0
 WinterRoof 636a6d 0.6 0
-Roof2 74523f 0.6 0.1
-Gutter 6d594a 0.6 0.1
-WinBack 8b7c5f 0.8 0
-ClothFar 9f866f 0.85 0
+Gutter 625145 0.6 0.1
+WinBack 96886d 0.8 0
+ClothFar 757776 0.85 0

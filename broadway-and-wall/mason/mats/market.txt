@@ -1,0 +1,79 @@
+# market: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 87483a 0.9 0 brick
+Rear 7f4738 0.9 0 brick
+Panel 98594a 0.9 0 brick
+Stone bdb29c 0.78 0
+Cap bdb29c 0.78 0
+Trim 2b3a33 0.6 0
+Board 22302a 0.6 0
+Board2 4a2a26 0.6 0
+Board3 22303f 0.6 0
+Frame cbc3b0 0.6 0
+Steel cbc3b0 0.6 0
+Iron 26302b 0.5 0.4
+Foot 2b3a33 0.7 0
+Awning 2f4a3c 0.85 0
+Cream cfc6b0 0.85 0
+AwningMix 7f8876 0.85 0
+Cloth 5c2a27 0.85 0
+Room 6d5a44 0.85 0
+Floor 7b746a 0.8 0
+Wood 7a5a3c 0.9 0 board
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall b8a783 0.9 0 brick
+Rear a5936f 0.9 0 brick
+Panel 9c8560 0.9 0 brick
+Stone c6bca6 0.78 0
+Cap 3a5546 0.7 0
+Trim 2f4a3c 0.6 0
+Board 263d31 0.6 0
+Board2 4a2a26 0.6 0
+Board3 22303f 0.6 0
+Frame 2f4a3c 0.6 0
+Steel c3baa5 0.6 0
+Iron 2c4035 0.5 0.4
+Foot 2f4a3c 0.7 0
+Awning 6b2f2a 0.85 0
+Cream cfc6b0 0.85 0
+AwningMix 9d7b6d 0.85 0
+Cloth 2f4a3c 0.85 0
+Room 6d5a44 0.85 0
+Floor 7b746a 0.8 0
+Wood 7a5a3c 0.9 0 board
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 5a4037 0.9 0 brick
+Rear 584037 0.9 0 brick
+Panel 6b4d40 0.9 0 brick
+Stone 98866f 0.78 0
+Cap 566454 0.7 0
+Trim 33302d 0.6 0
+Board 22262b 0.6 0
+Board2 4a2a26 0.6 0
+Board3 22303f 0.6 0
+Frame 33302d 0.6 0
+Steel 566454 0.7 0
+Iron 26282a 0.5 0.4
+Foot 33302d 0.7 0
+Awning 2a3a4e 0.85 0
+Cream cfc6b0 0.85 0
+AwningMix 7d807f 0.85 0
+Cloth 5c2a27 0.85 0
+Room 6d5a44 0.85 0
+Floor 7b746a 0.8 0
+Wood 7a5a3c 0.9 0 board
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

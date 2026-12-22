@@ -1,7 +1,8 @@
 //! RIPPLED BALCONIES, after Aqua (Chicago, Studio Gang, 2009) and St. Regis Chicago (2020): a tower drawn by its floor
 //! edges alone. Every floor is a pale slab that reaches 0.4 to 3.5 m past the glass in long soft waves, each a little
 //! different from the one below: hills of balconies, pools of dark glass.
-//! SHAPE 1 hills, 2 stems, 3 soft terraces. STREET 1 porch, 2 shops, 3 garden pavilion.
+//! One block in every shape. SHAPE 1 waves, 2 a soft block that swells and narrows, 3 a set-back top.
+//! STREET 1 porch, 2 shops, 3 garden pavilion.
 use crate::mesh::*;
 use crate::{Board, Info, Lot, Tray};
 use std::f64::consts::PI;
@@ -534,8 +535,8 @@ impl B<'_> {
             self.m.close_up(|m| for a in [0.0f64, 1.05, 2.1] { m.obox("Fan", [x, y, zb], [a.cos(), a.sin(), 0.0], [-a.sin(), a.cos(), 0.0], [0.0, 0.0, 1.0], c * 1.6, 0.22, 0.05, "b") });
         }
     }
-    /// The main roof on the glass outline r: a pool towards the sun and the street corner, the machines at the back, and
-    /// between them a free tray, or on a small roof a lawn under trees.
+    /// The main roof on the glass outline r: a small pool towards the sun and the street corner, the machines at the back, and
+    /// between them a free tray.
     fn deck(&mut self, r: R4, rad: f64, z: f64, storeys: usize) {
         let q = inset(r, 0.35);
         let along_y = deep(q) >= wide(q);
@@ -548,22 +549,9 @@ impl B<'_> {
         let e = cl(c * 0.09, 0.7, 2.2);
         let e = e.max((c - 17.0) / 2.0).max(rad * 0.4);
         self.works(zone(l - back - 0.2, l - 0.6, e), z, storeys);
-        if e > 7.0 { for s in [0.0, 1.0] {
-            let v = l - 0.8 - back / 2.0;
-            let (x, y) = { let b = zone(v, v, if s == 0.0 { 0.9 } else { e }); let c = zone(v, v, if s == 0.0 { e } else { 0.9 }); if s == 0.0 { ((b[0] + c[0]) / 2.0, (b[1] + c[1]) / 2.0) } else { ((b[2] + c[2]) / 2.0, (b[3] + c[3]) / 2.0) } };
-            let (a, b) = ((e - 2.2) / 2.0, back * 0.40);
-            if along_y { self.lawn(x, y, a, b, 0.3, z) } else { self.lawn(x, y, b, a, 0.0, z) }
-            for k in [-0.45, 0.4] { let (x, y) = if along_y { (x + a * k, y + b * 0.2 * k) } else { (x + b * 0.2 * k, y + a * k) }; self.tree(x, y, z + 0.2, 4.6, 1.7) }
-        } }
         let mid = l - back - front - 1.1;
         let t = zone(front, front + mid, 0.55);
         if wide(t) >= 9.0 && deep(t) >= 9.0 { self.info.trays.push(Tray { x0: t[0], y0: t[1], x1: t[2], y1: t[3], z: z + 0.02 }); }
-        else if mid > 3.0 {
-            let (x, y) = ((t[0] + t[2]) / 2.0, (t[1] + t[3]) / 2.0);
-            self.lawn(x, y, wide(t) * 0.44, deep(t) * 0.42, 0.5, z);
-            let k = wide(t).max(deep(t)) * 0.24;
-            for s in [-1.0, 1.0] { let (a, b) = if wide(t) > deep(t) { (x + s * k, y + 0.4 * s) } else { (x + 0.4 * s, y + s * k) }; self.tree(a, b, z + 0.2, 3.8, 1.35) }
-        }
         self.sun(zone(0.1, front - 0.4, rad * 0.3), z);
     }
     /// A pool on a timber deck, and where there is room a row of chairs behind it and trees at its ends.
@@ -632,33 +620,7 @@ impl B<'_> {
         let g = self.crown(r, self.rad);
         let off = land.round(&g.t, self.fl as f64);
         self.brim(&g, &off, self.top, -0.1, &[], &[]);
-        self.shell(&g, &off, lx, ly);
         self.deck(r, self.rad, self.top, 3);
-    }
-
-    /// The last wave breaks over the roof: at the back the kerb swells into a pale shell round the machines.
-    fn shell(&mut self, g: &Ring, off: &[f64], lx: f64, ly: f64) {
-        let high = cl(lx.min(ly) * 0.26, 2.9, 6.4);
-        let back = if ly >= lx { [0.0, 1.0] } else { [-1.0, 0.0] };
-        let c = [(self.body[0] + self.body[2]) / 2.0, (self.body[1] + self.body[3]) / 2.0];
-        let half = lx.max(ly) / 2.0;
-        let up: Vec<f64> = g.p.iter().map(|p| 0.45 + (high - 0.45) * smooth((((p[0] - c[0]) * back[0] + (p[1] - c[1]) * back[1]) / half - 0.05) / 0.85)).collect();
-        let (z, n) = (self.top, g.len());
-        let line = |k: f64| -> Vec<V2> { g.wave(&off.iter().map(|o| o - k).collect::<Vec<_>>()) };
-        let (a, b, c) = (line(0.0), line(0.35), line(0.28));
-        for i in 0..n {
-            let j = (i + 1) % n;
-            if up[i].max(up[j]) < 0.47 { continue }
-            // outside it is one more floor edge that climbs, over a wall in its shadow
-            let low = |k: usize| (up[k] - 0.62).max(0.45);
-            self.m.quad("Edge", at(a[i], z + low(i)), at(a[j], z + low(j)), at(a[j], z + up[j]), at(a[i], z + up[i]));
-            if low(i).max(low(j)) > 0.47 {
-                self.m.quad("Screen", at(c[i], z + 0.45), at(c[j], z + 0.45), at(c[j], z + low(j)), at(c[i], z + low(i)));
-                if self.m.near() { self.m.quad("Soffit", at(b[i], z + low(i)), at(b[j], z + low(j)), at(a[j], z + low(j)), at(a[i], z + low(i))) }
-            }
-            self.m.quad("Rim", at(a[i], z + up[i]), at(a[j], z + up[j]), at(b[j], z + up[j]), at(b[i], z + up[i]));
-            self.m.quad("Shell", at(b[j], z + 0.45), at(b[i], z + 0.45), at(b[i], z + up[i]), at(b[j], z + up[j]));
-        }
     }
 
     // ------------------------------------------------------------------ shape 2
@@ -673,31 +635,11 @@ impl B<'_> {
         let rad = (wide(s.r).min(deep(s.r)) * 0.33).clamp(2.0, 6.5);
         if fine && self.m.l < 2 { self.crown(r, rad) } else if fine { self.fine(r, rad, s.r) } else { self.ring_as(r, rad, s.r, 4) }
     }
-    fn stems(&mut self) {
-        let b = inset(self.body, 0.62);
-        let (w, d) = (wide(b), deep(b));
-        let along_y = d >= w;
-        let (short, long) = (w.min(d), w.max(d));
-        let (na, nl) = if short >= 20.0 { (2, 2) } else { (1, if long / 3.0 > 11.5 && long > short * 1.7 { 3 } else { 2 }) };
-        let (nx, ny) = if along_y { (na, nl) } else { (nl, na) };
-        let (cw, cd) = (w / nx as f64, d / ny as f64);
-        let give = cl(cw.min(cd) * 0.21, 1.0, 3.2);
-        let mut die = Dice::at(self.w, self.d, self.fl as f64);
-        // the tallest stands at the back, the lowest at the corner the players look at
-        let share: Vec<f64> = match nx * ny { 2 => vec![1.0, 0.70], 3 => vec![1.0, 0.76, 0.50], _ => vec![1.0, 0.80, 0.62, 0.42] };
-        let mut stems = vec![];
-        for iy in 0..ny { for ix in 0..nx {
-            let rank = match nx * ny { 4 => match (ix, iy) { (0, 1) => 0, (1, 1) => 1, (0, 0) => 2, _ => 3 }, _ => if ny > 1 { ny - 1 - iy } else { ix } };
-            let (x0, y0) = (b[0] + cw * ix as f64, b[1] + cd * iy as f64);
-            let lap = give * 0.5 + 0.35;
-            let e = |inner: bool| if inner { lap } else { 0.0 };
-            let r = [x0 - e(ix > 0), y0 - e(iy > 0), x0 + cw + e(ix + 1 < nx), y0 + cd + e(iy + 1 < ny)];
-            let n = (self.fl - self.fb) as f64;
-            let f1 = if rank == 0 { self.fl } else { self.fb + ro(n * (share[rank] + die.uniform(-0.03, 0.03))).max(3) };
-            let give = [give; 4];
-            stems.push(Stem { r, f0: self.fb, f1, wave: 0.5 * ((ix + iy) % 2) as f64, give, dz: 0.04 * rank as f64 });
-        } }
-        self.lanterns(&stems);
+    fn soft(&mut self) {
+        // one block with round corners: all round it the floors widen and narrow by a metre or two, in long beats
+        let r = inset(self.body, 0.62);
+        let give = cl(wide(r).min(deep(r)) * 0.085, 0.8, 2.2);
+        self.lanterns(&[Stem { r, f0: self.fb, f1: self.fl, wave: 0.0, give: [give; 4], dz: 0.0 }]);
     }
     /// how far a stem's floor edge reaches past its glass: a little more on one side than on the other, drifting round
     fn drift(&self, s: &Stem, k: usize, g: &Ring, f: i64) -> Vec<f64> {
@@ -730,7 +672,7 @@ impl B<'_> {
                     let tall = tall(&outs);
                     self.brim(e, &offs[k], z, cl(wide(s.r).min(deep(s.r)) * 0.11 - 0.3, 0.3, 1.8), &tall, &tall);
                     let c = g.p.iter().fold([9e9f64, 9e9, -9e9, -9e9], |a, p| [a[0].min(p[0]), a[1].min(p[1]), a[2].max(p[0]), a[3].max(p[1])]);
-                    if s.f1 == self.fl { self.deck(c, e.rad, z, if self.fl > 34 { 4 } else { 3 }) } else { self.terrace(inset(c, 0.6), z, k as i64 % 2) }
+                    self.deck(c, e.rad, z, if self.fl > 34 { 4 } else { 3 })
                 }
             }
         }
@@ -744,42 +686,16 @@ impl B<'_> {
                 &|f, d| (0..stems.len()).filter(|j| *j != k && f <= stems[*j].f1).map(|j| { let (g, o) = &all[j][(f - hl) as usize]; g.wave(&o.iter().map(|o| o - d).collect::<Vec<_>>()) }).collect());
         }
     }
-    /// A planted roof half way up: a pool on a deck, or a lawn under trees.
-    fn terrace(&mut self, r: R4, z: f64, kind: i64) {
-        let (x, y, lx, ly) = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0, wide(r), deep(r));
-        if lx.min(ly) < 2.6 { return }
-        if kind == 0 {
-            if lx.min(ly) < 15.0 { return self.sun(r, z) }
-            // on a broad roof the pool keeps to the front, and a lawn under trees lies behind it
-            let k = lx.max(ly) * 0.48;
-            let (a, b) = if ly >= lx { ([r[0], r[1], r[2], r[1] + k], [r[0], r[1] + k + 0.8, r[2], r[3]]) } else { ([r[2] - k, r[1], r[2], r[3]], [r[0], r[1], r[2] - k - 0.8, r[3]]) };
-            self.sun(a, z);
-            return self.terrace(b, z, 1)
-        }
-        self.lawn(x, y, lx * 0.42, ly * 0.42, if lx > ly { 0.6 } else { 0.0 }, z);
-        let n = ((lx.max(ly) - 2.0) / 4.2).floor().clamp(1.0, 4.0) as i64;
-        for i in 0..n {
-            let t = if n == 1 { 0.18 } else { i as f64 / (n - 1) as f64 - 0.5 } * lx.max(ly) * 0.56;
-            let s = lx.min(ly) * 0.14 * if i % 2 == 0 { 1.0 } else { -1.0 };
-            let (a, b) = if lx > ly { (x + t, y + s) } else { (x + s, y + t) };
-            self.tree(a, b, z + 0.2, 4.2, cl(lx.min(ly) * 0.2, 1.0, 1.7));
-        }
-    }
-
     // ------------------------------------------------------------------ shape 3
     fn steps(&mut self) {
         let r = inset(self.body, self.g);
         let (lx, ly) = (wide(r), deep(r));
         let n = self.fl - self.fb;
-        let big = lx.min(ly) > 15.0 && n >= 16;
-        // how much each step takes from the south and from the east, as a share of the plan; where it falls
-        let plan: &[(f64, f64, f64)] = if big { &[(0.36, 0.27, 0.0), (0.61, 0.33, 0.29), (0.81, 0.55, 0.34)] } else { &[(0.42, 0.30, 0.0), (0.72, 0.38, 0.30)] };
-        let along_y = ly >= lx;
+        // the top steps back a few metres from both streets, that of a tall one twice: still one block
+        let k = cl(lx.min(ly) * 0.17, 1.9, 5.5);
+        let plan: &[(f64, f64)] = if n >= 26 && lx.min(ly) > 13.0 { &[(0.62, 1.0), (0.83, 2.0)] } else { &[(0.70, 1.0)] };
         let mut tiers = vec![(self.first(), r)];
-        for (h, a, b) in plan {
-            let (s, e) = if along_y { (a * ly, b * lx) } else { (b * ly, a * lx) };
-            tiers.push((self.fb + ro(n as f64 * h), [r[0], r[1] + s, r[2] - e, r[3]]));
-        }
+        for (h, a) in plan { tiers.push((self.fb + ro(n as f64 * h), [r[0], r[1] + a * k, r[2] - a * k, r[3]])) }
         let base = Ring::new(r, lx.min(ly) * 0.36, 2.0, 5);
         let step = 9.6 + cl((lx.min(ly) - 18.0) * 0.2, -1.4, 4.0);
         let land = Land::new(base.l, step, self.fb as f64, self.fl as f64, 0.4, self.g + 0.3, (lx + ly) / base.l, None);
@@ -805,9 +721,6 @@ impl B<'_> {
             if let Some((_, u)) = tiers.get(k + 1) {
                 let up = self.ring(*u, wide(*u).min(deep(*u)) * 0.36);
                 self.brim(&c, &off, z, 0.0, &[], &[up.grow(0.45)]);
-                // the broad side of the step
-                let s = if u[1] - q[1] > q[2] - u[2] { [q[0] + g.rad * 0.33, q[1] + 0.5, q[2] - g.rad * 0.33, u[1] - 0.9] } else { [u[2] + 0.9, q[1] + g.rad * 0.33, q[2] - 0.5, q[3] - g.rad * 0.33] };
-                self.terrace(s, z, k as i64 % 2);
             } else { self.brim(&c, &off, z, 0.0, &[], &[]); self.deck(*q, g.rad, z, if self.fl > 34 { 4 } else { 3 }) }
         }
     }
@@ -1120,11 +1033,11 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         let k = cl(w.max(d) * 0.24, 5.0, 12.0);
         if d >= w { body[1] += k; yard = Some([-x, -y, x, -y + k]) } else { body[2] -= k; yard = Some([x - k, -y, x, y]) }
     }
-    let g = (wide(body).min(deep(body)) * 0.115).clamp(1.45, 3.2);
+    let g = (wide(body).min(deep(body)) * 0.095).clamp(1.35, 2.6);
     let hl = match (lot.ground, fb) { (2, 0..=4) => 5.35, (2, _) => 9.4, (_, 0..=4) => 2.0 * FL, _ => 3.0 * FL };
     let mut b = B { m, w, d, fl: n, fb, hl, top: n as f64 * FL, body, g, rad: 0.0, gr: lot.ground, yard, wide_foot: lot.shape == 2, shape: lot.shape as u8, info: Info::default() };
     b.rad = b.round(inset(b.body, g));
     b.ground();
-    match lot.shape { 1 => b.hills(), 2 => b.stems(), _ => b.steps() }
+    match lot.shape { 1 => b.hills(), 2 => b.soft(), _ => b.steps() }
     b.info
 }

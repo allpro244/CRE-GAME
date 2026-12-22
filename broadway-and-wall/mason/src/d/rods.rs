@@ -1,6 +1,6 @@
 //! ROD SCREENS, after The New York Times Building (Renzo Piano, 2007): four pale screens of round rods float off a dark
 //! glass body whose corners are cut out; a free white column stands in every cut corner.
-//! SHAPE 1 slipped screens, 2 stepping screens, 3 tower and garden hall. STREET 1 lobby, 2 shops, 3 birch court.
+//! SHAPE 1 slipped screens, 2 stepping screens, 3 a tower that fills its base but for a terrace. STREET 1 lobby, 2 shops, 3 birch court.
 //! ONE GRID: bays of about 3.1 m, floors of 3.55 m, rods on quarter floors. Cut corners are one bay square, steps are
 //! whole bays, slots start on a floor and end on a half floor.
 use crate::mesh::*;
@@ -137,10 +137,11 @@ impl S<'_> {
                 }
             }
             _ => {
-                let p = if f >= 60 { 10 } else if f >= 40 { 8 } else if f >= 22 { 6 } else if f >= 15 { 5 } else if f >= 9 { 4 } else { 3 };
+                let p = if f >= 60 { 10 } else if f >= 40 { 8 } else if f >= 22 { 6 } else if f >= 15 { 5 } else { 3 };
                 let wide = self.bx * nx as f64 + 2.0 * IN > (self.by * ny as f64 + 2.0 * IN) * 1.15;
                 let n = if wide { nx } else { ny };
-                let s1 = (n - 4).min(rnd(n as f64 * 0.34)).max(1);
+                // (the terrace takes a sixth of the length: any more and it reads as a tower beside a hall)
+                let s1 = (n - 4).min(rnd(n as f64 * 0.16)).max(1);
                 let h = (f - p) as f64;
                 let cut = if h >= 36.0 { vec![p + rnd(h * 0.42), p + rnd(h * 0.76)] } else if h >= 13.0 { vec![p + rnd(h * 0.68)] } else { vec![] };
                 vec![t(0, nx, 0, ny, G, p, vec![], false), if wide { t(0, nx - s1, 1, ny, p, f, cut, false) } else { t(0, nx - 1, s1, ny, p, f, cut, false) }]

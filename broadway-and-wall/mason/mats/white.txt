@@ -1,0 +1,70 @@
+# white: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall d0c9b8 0.9 0 brick
+Sill a9a69c 0.8 0
+Edge c4beb0 0.8 0
+Panel 5f6264 0.9 0 brick
+Grille 6d7072 0.6 0
+Cap 3a3c3e 0.55 0.3
+Granite 2f3133 0.55 0.3
+Steel 9a9c9b 0.5 0.4
+Frame 8d9091 0.5 0.4
+Iron 26282a 0.5 0.4
+Foot 2f3133 0.55 0.3
+Board 2b3a33 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 2d4638 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Hedge 4a5a38 0.95 0 leaf
+Rail 8d9091 0.5 0.4
+Screen 6f7577 0.6 0
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 8a9498 0.9 0 brick
+Sill a5a8a6 0.8 0
+Edge b3b4ae 0.8 0
+Panel 454d53 0.9 0 brick
+Grille 5f676b 0.6 0
+Cap 3a3c3e 0.55 0.3
+Granite 35393d 0.55 0.3
+Steel 9a9c9b 0.5 0.4
+Frame c6c5be 0.5 0.4
+Iron 26282a 0.5 0.4
+Foot 35393d 0.55 0.3
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0
+Canopy 26364a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Hedge 4a5a38 0.95 0 leaf
+Rail 8d9091 0.5 0.4
+Screen 5b6367 0.6 0
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall b59c78 0.9 0 brick
+Sill bcae91 0.8 0
+Edge c4b79b 0.8 0
+Panel 5b4a3b 0.9 0 brick
+Grille 6e5c47 0.6 0
+Cap 41362c 0.55 0.3
+Granite 3f322b 0.55 0.3
+Steel 6a5138 0.45 0.5
+Frame 4b3f34 0.5 0.4
+Iron 26282a 0.5 0.4
+Foot 3f322b 0.55 0.3
+Board 4a2a26 0.6 0
+Awning 5c2a27 0.85 0
+Canopy 5c2a27 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Hedge 4a5a38 0.95 0 leaf
+Rail 6b5a47 0.5 0.4
+Screen 6b5a47 0.6 0
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

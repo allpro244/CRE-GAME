@@ -1,0 +1,52 @@
+# banded: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b9ad96 0.82 0 block
+Cap c0b49e 0.8 0
+Granite 7c4e42 0.6 0
+Base 543932 0.6 0
+Frame 3a2f27 0.5 0.4
+Metal 5d4a37 0.45 0.5
+Iron 26282a 0.5 0.4
+Foot 463730 0.8 0
+Board 2a2522 0.6 0
+Awning 5c2a27 0.85 0
+Canopy 5c2a27 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall ae9a7a 0.82 0 block
+Cap b6a383 0.8 0
+Granite 687063 0.6 0
+Base 464d44 0.6 0
+Frame 2b2d2a 0.5 0.4
+Metal 4f4a3c 0.45 0.5
+Iron 26282a 0.5 0.4
+Foot 3c423a 0.8 0
+Board 22261f 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 2f4a3c 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall a7a59f 0.82 0 block
+Cap b0aea8 0.8 0
+Granite 515256 0.6 0
+Base 3e3f43 0.6 0
+Frame 1f2123 0.5 0.4
+Metal 2f3234 0.5 0.4
+Iron 26282a 0.5 0.4
+Foot 3a3a3a 0.7 0
+Board 1f2123 0.6 0
+Awning 23262a 0.85 0
+Canopy 23262a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

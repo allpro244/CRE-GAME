@@ -1,0 +1,61 @@
+# bank: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall bdb298 0.85 0 block
+Base aea38b 0.85 0 block
+Stone c9bea6 0.8 0
+Shaft cdc2ab 0.8 0
+Bronze 43372a 0.5 0.35
+Dome 587a6c 0.7 0
+Copper 587a6c 0.7 0
+Iron 26282a 0.5 0.4
+Foot 5b5750 0.8 0
+Awning 2f4a3c 0.85 0
+Board 2b3a33 0.6 0
+Roof 8a857b 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Dial e6dfca 0.6 0
+Tank 6d5240 0.9 0 board
+TankTop 4c4742 0.8 0
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 8d8c88 0.85 0 block
+Base 797875 0.85 0 block
+Stone 9b9a95 0.8 0
+Shaft a09f9a 0.8 0
+Bronze 34383a 0.5 0.35
+Dome 4d685f 0.7 0
+Copper 4d685f 0.7 0
+Iron 26282a 0.5 0.4
+Foot 5b5750 0.8 0
+Awning 27344a 0.85 0
+Board 27303c 0.6 0
+Roof 8a857b 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Dial e6dfca 0.6 0
+Tank 6d5240 0.9 0 board
+TankTop 4c4742 0.8 0
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 7a6555 0.88 0 block
+Base 685649 0.88 0 block
+Stone 8a7462 0.82 0
+Shaft 8d7765 0.82 0
+Bronze 352b25 0.5 0.35
+Dome 55756a 0.7 0
+Copper 55756a 0.7 0
+Iron 26282a 0.5 0.4
+Foot 5b5750 0.8 0
+Awning 5c2a27 0.85 0
+Board 3b2622 0.6 0
+Roof 8a857b 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Dial e6dfca 0.6 0
+Tank 6d5240 0.9 0 board
+TankTop 4c4742 0.8 0
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

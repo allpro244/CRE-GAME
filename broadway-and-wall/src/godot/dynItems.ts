@@ -7,6 +7,7 @@
 // here, with the Build desk's own measure (citygen/forms.mjs schemeFootprint + formTiers, the
 // player's custom stack included), so Godot draws the tiers the pro forma priced; `fp` is the
 // footprint it stands on. A building delivered in the last three months flies opening bunting.
+import { siteOutline, ringCentroid } from "@/map/siteRing";
 import { finish } from "./finishes";
 import { siteDetails } from "./siteDetails";
 import { secondaryFacade } from "./facades";
@@ -34,6 +35,9 @@ export interface DynItem {
   fresh?: boolean;
   /** the footprint (payload metres) and the form's tiers on it, where the design names a form */
   fp?: LL[];
+  /** Outer boundary on the surviving deed. Folded deeds only clear the original scenery. */
+  site?: LL[];
+  foldedInto?: string;
   tiers?: { ring: LL[]; base: number; top: number }[];
   /** a landmark form the player picked (design.signature): its parts, drawn in place of the block */
   sig?: Landmark;
@@ -42,7 +46,28 @@ export interface DynItem {
 /** The lots in the payload's metres (cityPayload parcels[].ring), by bbl. */
 export type LotRings = Map<string, LL[]>;
 
+/** Dissolve only assembled parcels, in the same metre frame as the city.
+ * Never overwrite the deed map. Loading another save can undo an assembly. */
+export function assembledSites(merged: GameState["merged"], lots?: LotRings): LotRings {
+  const groups = new Map<string, LL[][]>();
+  if (lots && merged) for (const [child, root] of Object.entries(merged)) {
+    const parent = lots.get(root), part = lots.get(child);
+    if (!parent || !part || child === root) continue;
+    if (!groups.has(root)) groups.set(root, [parent]);
+    groups.get(root)!.push(part);
+  }
+  const result: LotRings = new Map();
+  for (const [root, rings] of groups) {
+    const ring = siteOutline(rings);
+    if (ring) result.set(root, ring);
+  }
+  return result;
+}
+
 function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | undefined, cov: number | undefined, klass: string, seed: number): DynItem {
+  if (!d && !it.site) return it;
+  const coverage = Math.min(1, Math.max(0.3, cov ?? 0.78));
+  if (it.site && it.h > 0) it.fp = schemeFootprint(it.site, coverage, ringCentroid(it.site)) as LL[];
   if (!d) return it;
   const pick: DynDesign = {};
   if (d.facade) pick.facade = d.facade;
@@ -58,18 +83,18 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
   }
   if (d.corner) pick.corner = d.corner;
   if (Object.keys(pick).length) it.design = pick;
-  const lot = lots?.get(it.bbl);
+  const lot = it.site ?? lots?.get(it.bbl);
   // a design measured before every form stood on the footprint (formRetained > 1) stands as the
   // plain block it was priced as (RealCity's rule)
   const form = d.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;
   // a landmark form replaces the massing and the crown (RealCity's rule)
   if (lot && lot.length >= 3 && d.signature) {
-    const fp = schemeFootprint(lot, Math.min(1, Math.max(0.3, cov ?? 0.78))) as LL[];
+    const fp = it.fp ?? schemeFootprint(lot, coverage) as LL[];
     const sig = signatureParts(it.bbl, fp, it.h, klass, it.year, d, seed);
     if (sig) { it.sig = sig; return it; }
   }
   if (lot && lot.length >= 3 && form) {
-    const fp = schemeFootprint(lot, Math.min(1, Math.max(0.3, cov ?? 0.78))) as LL[];
+    const fp = it.fp ?? schemeFootprint(lot, coverage) as LL[];
     const t = formTiers({ bbl: it.bbl, footprint: fp, lotRing: lot, hM: it.h, year: it.year, klass, form, stack: d.stack });
     if (t && t.length) {
       const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -81,9 +106,9 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
 }
 
 /** Same shape solver and design serialization as a delivered building. */
-export function deskItem(p: DesignPreview, lots: LotRings, seed: number, month: number): DynItem {
+export function deskItem(p: DesignPreview, lots: LotRings, seed: number, month: number, site?: LL[]): DynItem {
   const cls = p.cls ?? p.use;
-  return designed({ ...siteDetails(p), bbl: p.bbl, finish: finish(p.spec, p.grades), cls, floors: p.floors, h: p.floors * FLOOR_M,
+  return designed({ ...siteDetails(p), ...(site && { site }), bbl: p.bbl, finish: finish(p.spec, p.grades), cls, floors: p.floors, h: p.floors * FLOOR_M,
     year: p.year ?? START_YEAR + Math.floor(month / 12), cov: p.cov, shops: p.shops },
     p.design, lots, p.cov, cls, seed);
 }
@@ -92,21 +117,38 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
   const out: DynItem[] = [];
   const nowYear = START_YEAR + Math.floor(game.month / 12);
   const seed = (game.citySeed ?? 1) >>> 0;
+  const assembled = assembledSites(game.merged, lots);
   const sites = new Set<string>();
+  function add(it: DynItem, design?: BuildingDesign) {
+    const site = assembled.get(it.bbl);
+    if (site) {
+      it.site = site;
+      assembled.delete(it.bbl);
+    }
+    out.push(it.h > 0 ? designed(it, design, lots, it.cov, it.cls, seed) : it);
+  }
+  // A folded lot can be naturally vacant (absent from built), or have a teardown
+  // record. Suppress both its original scenery and any separate pick volume.
+  for (const [child, root] of Object.entries(game.merged ?? {})) {
+    if (!assembled.has(root) || !lots?.has(child) || child === root) continue;
+    out.push({ bbl: child, foldedInto: root, h: 0, cls: "land", floors: 0, year: 0 });
+    sites.add(child);
+  }
   for (const d of Object.values(game.developments ?? {})) {
+    if (sites.has(d.bbl)) continue;
     const total = Math.max(1, d.deliverM - d.startM);
     const prog = Math.min(1, Math.max(0, (game.month - d.startM + 1) / total));
-    out.push(designed({ ...siteDetails(d), bbl: d.bbl, cls: d.use, h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage, shops: (d.mix?.retail ?? 0) > 0.001 }, d.design, lots, d.coverage, d.use, seed));
+    add({ ...siteDetails(d), bbl: d.bbl, cls: d.use, h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage, shops: (d.mix?.retail ?? 0) > 0.001 }, d.design);
     sites.add(d.bbl);
   }
   for (const j of game.cityJobs ?? []) {
-    if ((game.built?.[j.bbl]?.bldgArea ?? 0) > 0 || game.developments?.[j.bbl]) continue;
+    if (sites.has(j.bbl) || (game.built?.[j.bbl]?.bldgArea ?? 0) > 0 || game.developments?.[j.bbl]) continue;
     const total = Math.max(1, j.deliverM - j.startM);
     const raw = (game.month - j.startM + 1) / total;
     const prog = Math.min(1, Math.max(0, j.orphaned ? Math.min(raw, 0.5) : raw));
     const tr = jobTrouble(game, j);
     const stopped = !!tr && (tr.label.startsWith("Stalled") || tr.label === "Loan cut off");
-    out.push({ bbl: j.bbl, cls: j.use, h: j.floors * FLOOR_M, floors: j.floors, year: START_YEAR + Math.floor(j.deliverM / 12), cons: true, prog, stopped, cov: (j as { coverage?: number }).coverage });
+    add({ bbl: j.bbl, cls: j.use, h: j.floors * FLOOR_M, floors: j.floors, year: START_YEAR + Math.floor(j.deliverM / 12), cons: true, prog, stopped, cov: (j as { coverage?: number }).coverage });
     sites.add(j.bbl);
   }
   for (const [bbl, b] of Object.entries(game.built ?? {})) {
@@ -119,7 +161,10 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
     const it: DynItem = { ...siteDetails(b), bbl, cls: b.class, h: (b.bldgArea ?? 1) > 0 ? b.floors * FLOOR_M : 0, floors: b.floors, year: b.yearBuilt || nowYear, cov: b.cov };
     if (fresh) it.fresh = true;
     if (b.mix) it.shops = (b.mix.retail ?? 0) > 0.001;
-    out.push(it.h > 0 ? designed(it, b.design, lots, b.cov, b.class, seed) : it);
+    add(it, b.design);
+  }
+  for (const [bbl, site] of assembled) {
+    out.push({ bbl, site, h: 0, cls: "land", floors: 0, year: 0 });
   }
   return out;
 }

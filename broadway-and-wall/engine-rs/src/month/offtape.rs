@@ -20,7 +20,7 @@ fn party_k(v: &serde_json::Value) -> &str { v.get("k").and_then(|x| x.as_str()).
 fn party_id(v: &serde_json::Value) -> Option<String> { v.get("id").and_then(|x| x.as_str()).map(String::from) }
 fn party_key_of(v: &serde_json::Value) -> String { N::party_key(party_k(v), party_id(v).as_deref()) }
 fn rival_by_id(s: &GameState, id: &str) -> Option<usize> { s.rivals.iter().position(|r| r.id == id) }
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn firm_neg_id(bbl: &str, firm: &str) -> String { N::neg_id(bbl, &N::party_key("firm", Some(firm))) }
 fn neg<'a>(s: &'a GameState, id: &str) -> Option<&'a Negotiation> { s.negs.as_ref().and_then(|m| m.get(id)) }
 fn neg_mut<'a>(s: &'a mut GameState, id: &str) -> Option<&'a mut Negotiation> { s.negs.as_mut().and_then(|m| m.get_mut(id)) }
@@ -389,7 +389,7 @@ pub fn prune_firm_negs(s: &mut GameState) {
     let Some(negs) = s.negs.as_mut() else { return };
     let month = s.month.0;
     // Retain in record order. JsMap rebuilds its index on a length change.
-    negs.0.retain(|(_, n)| {
+    negs.retain(|_, n| {
         if party_k(&n.buyer) != "firm" || n.state == NegotiationState::Open { return true; }
         n.state == NegotiationState::Walked && n.via == NegotiationVia::Listing
             && s.listings.iter().find(|l| l.bbl == n.bbl)

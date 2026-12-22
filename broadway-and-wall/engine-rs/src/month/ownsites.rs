@@ -64,7 +64,7 @@ pub fn review_own_sites(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize) {
     struct Item { bbl: String, rec: ParcelRecord, land: bool, last: f64, ev: bool, key: Option<String>, fresh: Option<f64> }
     let mut queue: Vec<Item> = Vec::new();
     let mut snap = super::lots::TownSnap::new(s, p);
-    let own: Vec<String> = s.rivals[ri].bbls.clone();
+    let own: Vec<String> = s.rivals[ri].bbls.to_vec();
     for bbl in &own {
         let r = &s.rivals[ri];
         if busy.contains(bbl) || listed.contains(bbl) || s.developments.get(bbl).is_some() || s.holdings.get(bbl).is_some() || r.works.as_ref().is_some_and(|w| w.get(bbl).is_some()) { continue; }

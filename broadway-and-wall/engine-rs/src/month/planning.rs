@@ -90,7 +90,7 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
         let mut contest = cal.contest.is_some();
         if !contest && !mine && hard {
-            if let Some(i) = s.rivals.iter().position(|r| r.bbls.iter().any(|b| *b == bbl)) {
+            if let Some(i) = crate::state::firm_of(&s.rivals, &bbl) {
                 if s.rivals[i].cash.0 >= counsel { s.rivals[i].cash.0 -= counsel; contest = true; }
             }
         }

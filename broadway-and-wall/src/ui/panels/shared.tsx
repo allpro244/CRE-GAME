@@ -61,17 +61,17 @@ export function occRead(rec: ParcelRecord, h: Holding): OccRead {
   return occupancyRead(rec, h);
 }
 
-/** "fully let · 1,311 sf unlettable remainder", or just the percentage. */
+/** "fully leased · 1,311 sf too small to lease", or just the percentage. */
 export function occLabel(r: OccRead): string {
-  if (r.fullyLet) return `fully let · ${sf(r.remainderSf)} unlettable`;
+  if (r.fullyLet) return `fully leased · ${sf(r.remainderSf)} too small to lease`;
   return `${(r.lettableOcc * 100).toFixed(0)}%`;
 }
 
 /** Why the two numbers differ, for the cell's tooltip. */
 export function occTitle(r: OccRead): string {
-  if (!r.remainderSf) return "Leased sf / leasable sf.";
-  return `${sf(r.remainderSf)} vacant below minimum suite size; unleasable. `
-    + `Physical occupancy ${(r.occ * 100).toFixed(0)}% (appraisal basis).`;
+  if (!r.remainderSf) return "Leased space divided by the space that can be leased.";
+  return `${sf(r.remainderSf)} of the empty space is in pieces too small to lease. `
+    + `Counting it, the building is ${(r.occ * 100).toFixed(0)}% leased, which is the figure an appraiser uses.`;
 }
 
 /**
@@ -109,7 +109,7 @@ export function goingIn(game: GameState, bbl: string, price: number) {
 // Appraisals are opinions with a range, not the true number.
 export function band(bbl: string, value: number): string {
   const a = appraise(bbl, value);
-  return `${usd(a.lo)} – ${usd(a.hi)}`;
+  return `${usd(a.lo)} to ${usd(a.hi)}`;
 }
 export function apMid(bbl: string, value: number): number {
   return appraise(bbl, value).mid;
@@ -171,7 +171,7 @@ export function annualPayment(principal: number, ratePct: number, years: number)
  *  agency) tests LTV at closing only: no maintenance covenant (debt.ts
  *  LoanProduct.ltvMaintenance), so it must not print as one. */
 export function ltvCeilingWord(p: Pick<LoanProduct, "maxLTV"> & { ltvMaintenance?: boolean }): string {
-  return p.ltvMaintenance === false ? "LTV tested at closing only" : `${Math.round(p.maxLTV * 100)}% LTV covenant`;
+  return p.ltvMaintenance === false ? "loan to value checked at closing only" : `loan to value must stay under ${Math.round(p.maxLTV * 100)}%`;
 }
 
 // Counter an off-market ask at YOUR number. One shot; the deeper the cut,
@@ -275,7 +275,7 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
   const moved = Math.abs(r.drift) >= 0.5;
   return (
     <div className="deal" key={bbl}>
-      <div className="deal-head">Neighbourhood (5-min walk)</div>
+      <div className="deal-head">Neighbourhood (a 5 minute walk)</div>
       <div className="grid">
         <Row k="Jobs" v={n(r.jobs)} />
         <Row k="Residents" v={n(r.residents)} />
@@ -292,7 +292,7 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
           strong={r.hiring > 0.5}
           warn={r.hiring < -0.5}
         />
-        <Row k="Employment mix" v={r.trades.map((t) => `${Math.round(t.share * 100)}% ${t.label.toLowerCase()}`).join(", ")} />
+        <Row k="Jobs by industry" v={r.trades.map((t) => `${Math.round(t.share * 100)}% ${t.label.toLowerCase()}`).join(", ")} />
         {r.line ? (() => {
           // The report names the strongest work near this block and what it is
           // worth here at full price; the stage and the priced-in fraction
@@ -309,7 +309,7 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
             : st.word === "open"
               ? `${line.name} ${kind} · open · +${line.pts} demand here`
               : `${line.name} ${kind} · ${st.word} · ${st.word === "rumoured" ? `hearing ${monthLabel(lw.annM)}` : `opens ${monthLabel(lw.openM)}`}`
-                + ` · +${line.pts} at full value · ${Math.round(st.priced * 100)}% priced in`;
+                + ` · +${line.pts} demand once open, ${Math.round(st.priced * 100)}% of it already in prices`;
           return <Row k="Transit" v={v} strong />;
         })() : null}
       </div>
@@ -381,8 +381,8 @@ export function LocSplitHint({
   const split = locDrawFor(game, parcels, need, { allowLoc });
   if (split.draw <= 0 && split.short <= 0) return null;
   const text = split.short > 0
-    ? `${usd(split.cash)} cash · ${usd(split.draw)} line · short ${usd(split.short)}`
-    : `${usd(split.cash)} cash · ${usd(split.draw)} line draw at ${split.rate.toFixed(2)}%`;
+    ? `${usd(split.cash)} from cash · ${usd(split.draw)} from the line of credit · ${usd(split.short)} short`
+    : `${usd(split.cash)} from cash · ${usd(split.draw)} from the line of credit at ${split.rate.toFixed(2)}%`;
   return <div className="hint">{text}</div>;
 }
 
@@ -400,8 +400,8 @@ export function ShortBy({ need, have, cash = false }: { need: number; have: numb
   return (
     <span className="hint short-by">
       {cash
-        ? `Cash ${usd(Math.max(0, have))} · need ${usd(need)}`
-        : `Cash + line ${usd(Math.max(0, have))} · need ${usd(need)}`}
+        ? `You have ${usd(Math.max(0, have))} in cash and need ${usd(need)}`
+        : `You have ${usd(Math.max(0, have))} in cash and credit and need ${usd(need)}`}
     </span>
   );
 }

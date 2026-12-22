@@ -6,59 +6,52 @@
 const CLASSES = ["office", "retail", "industrial", "multifamily"];
 const LABEL = { office: "office", retail: "retail", industrial: "industrial", multifamily: "apartments" };
 const START_YEAR = 2000;
+const AT = Number(process.env.SETTLE_M ?? 120);   // the snapshot month (shocks.mjs SETTLE_M)
 
 // a stable order that is not the map's: lots by a hash of their bbl, so the
 // lost buildings are spread across the town and its vintages
 const hashB = (b) => { let h = 2166136261; for (let i = 0; i < b.length; i++) { h ^= b.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
 /** The class's standing rentable feet, read off the buildings (the landing check's own count, not econ.stock). */
-function builtSf(g, city, E, k) {
-  let sf = 0;
-  for (const b in city.parcels) {
-    const r = E.resolveRecBare(city.parcels, g, b);
-    if (r && r.class === k && r.bldgArea > 0) sf += E.rentableSf(r);
-  }
-  return sf;
-}
-const near = (g, at, list) => list.includes(g.month - at);
+const builtSf = (g, E, k) => E.classStock(g)[k].sf;
+// the buildings a boom put up, for the count of those still standing: each run is its own process, and its one shock's
+let NEW = [];
+const near = (g, list) => list.includes(g.month - AT);
 
 function boom(k) {
   return {
     id: `supply-${k}-up50`, group: "supply", title: `+50% ${LABEL[k]} stock overnight`,
-    what: `Half as much ${LABEL[k]} again, finished and empty, on the town's vacant lots where zoning allows it — best-located lots first, as a boom builds — each at its lot's legal envelope. Unowned, leasing up through the street like any delivery.`,
+    what: `Half as much ${LABEL[k]} again, finished and empty, on the town's vacant lots (none with a job already on it), best-located lots first, as a boom builds, each at its lot's legal envelope, the last only as tall as the target needs. Unowned, leasing up through the street like any delivery.`,
     sources: "Houston office 1983-87: vacancy to ~30%, effective rents roughly halved, a decade to absorb (Wheaton & Torto); real rent growth ≈ −2 to −3%/yr per point of vacancy over normal (Wheaton-Torto 1988); starts stop until vacancy recovers; values fall more than rents.",
     inject(g, city, i, ctx, E) {
       if (i !== 0) return;
       const target = 0.5 * (g.econ.stock?.[k] ?? 0);
-      const cov = E.MAX_COVERAGE[k] ?? 0.6;
-      const lots = Object.keys(city.parcels).map((b) => E.resolveRec(city.parcels, g, b)).filter((r) => r && r.class === "land" && !(r.bldgArea > 0)
-        && !g.holdings?.[r.bbl] && !g.developments?.[r.bbl] && !(g.econ.landQueue ?? []).some?.((q) => q.bbl === r.bbl) && !E.zoneUseBar(r, k, g.econ))
-        .sort((a, b) => (b.demandScore ?? 0) - (a.demandScore ?? 0));
+      const lots = E.vacantSites(g, k).filter((r) => !r.job && !r.civic && r.gross > 2000).sort((a, b) => b.demand - a.demand);
+      const yb = START_YEAR + Math.floor(g.month / 12);
       let added = 0, n = 0;
+      NEW = [];
       for (const r of lots) {
         if (added >= target) break;
-        const floors = Math.max(1, Math.floor(E.maxFloorsFor(r, cov, k)));
-        const gross = Math.round(r.lotArea * cov * floors);
-        if (!(gross > 2000)) continue;
-        g.built[r.bbl] = { class: k, bldgArea: gross, floors, yearBuilt: START_YEAR + Math.floor(g.month / 12), cov };
-        (g.shockNew ??= []).push({ bbl: r.bbl, yb: START_YEAR + Math.floor(g.month / 12) });
-        const rent = E.rentableSf({ bldgArea: gross, floors });
-        E.addStock(g.econ, k, rent);
-        added += rent; n++;
+        // the last one only as tall as the target needs: one big lot would overshoot it by half
+        const floors = Math.min(r.floors, Math.max(1, Math.ceil(r.floors * (target - added) / r.sf)));
+        const gross = Math.round(r.gross * floors / r.floors), sf = E.shellSf(gross, floors);
+        g.built[r.bbl] = { class: k, bldgArea: gross, floors, yearBuilt: yb, cov: r.cov };
+        NEW.push({ bbl: r.bbl, yb, sf });
+        added += sf; n++;
       }
+      E.addStock(g, k, added);
       ctx.notes.push(`${n} buildings, ${(added / 1e6).toFixed(2)}M sf rentable = ${(100 * added / Math.max(1, target) / 2).toFixed(0)}% of the stock (target 50%)${added < 0.9 * target ? " — the town ran out of buildable lots" : ""}`);
     },
     probes: {
-      built: (g, city, E) => (near(g, 120, [0, 1, 60]) ? builtSf(g, city, E, k) : NaN),
+      built: (g, city, E) => (near(g, [0, 1, 60]) ? builtSf(g, E, k) : NaN),
       // the share of the injected buildings' feet still standing as built (same class, same year built)
       newStanding: (g, city, E) => {
-        if (!g.shockNew?.length || !near(g, 120, [1, 60, 120])) return NaN;
+        if (!NEW.length || !near(g, [1, 60, 120])) return NaN;
         let on = 0, all = 0;
-        for (const x of g.shockNew) {
+        for (const x of NEW) {
           const b0 = g.built?.[x.bbl];
-          const sf = E.rentableSf({ bldgArea: Math.max(1, b0?.bldgArea ?? 0), floors: b0?.floors ?? 1 });
-          all += sf;
-          if (b0 && b0.class === k && b0.bldgArea > 0 && b0.yearBuilt === x.yb) on += sf;
+          all += x.sf;
+          if (b0 && b0.class === k && b0.bldgArea > 0 && b0.yearBuilt === x.yb) on += x.sf;
         }
         return all > 0 ? on / all : NaN;
       },
@@ -109,21 +102,12 @@ function loss(k) {
       if (i !== 0) return;
       const target = 0.2 * (g.econ.stock?.[k] ?? 0);
       const bs = Object.keys(city.parcels).filter((b) => !g.holdings?.[b] && !g.developments?.[b]).sort((a, b) => hashB(a) - hashB(b));
-      let lost = 0, n = 0, paid = 0;
-      for (const b of bs) {
-        if (lost >= target) break;
-        const r = E.resolveRec(city.parcels, g, b);
-        if (!r || r.class !== k || !(r.bldgArea > 0)) continue;
-        // AN INSURED LOSS, NOT A CONFISCATION: the engine's own claim path
-        // (casualty.ts) takes the building down and the claim funds its rebuild on
-        // the owner's deed, the loan left on it.
-        const c = E.casualtyLoss(g, city.parcels, b);
-        if (!c) continue;
-        lost += c.lostSf; n++; paid += c.paid;
-      }
-      ctx.notes.push(`${n} buildings, ${(lost / 1e6).toFixed(2)}M sf rentable lost; insurers fund $${(paid / 1e6).toFixed(1)}M of rebuilding`);
+      // AN INSURED LOSS, NOT A CONFISCATION (test/qa/shocks.rs casualty): the building comes
+      // down and the claim funds its rebuild on the owner's deed, the loan left on it.
+      const { n, lost, paid } = E.loseBuildings(g, k, bs, target);
+      ctx.notes.push(`${n} buildings, ${(lost / 1e6).toFixed(2)}M sf of ${LABEL[k]} floor lost; insurers fund $${(paid / 1e6).toFixed(1)}M of rebuilding`);
     },
-    probes: { built: (g, city, E) => (near(g, 120, [0, 1, 60]) ? builtSf(g, city, E, k) : NaN) },
+    probes: { built: (g, city, E) => (near(g, [0, 1, 60]) ? builtSf(g, E, k) : NaN) },
     land(c, t) {
       const p = `supply-${k}-down20.built`;
       const cut = (c[1].probe[p] - t[1].probe[p]) / c[1].stock[k], s1 = t[1].stock[k] / c[1].stock[k];

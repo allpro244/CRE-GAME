@@ -4,7 +4,8 @@
  * machine, 2026-12-22), and the City desk did it before it drew each month that landed on it: a click waited behind it.
  *
  * So the lots are read once the desk is painted, a few ms at a time, and a click is answered between two turns. Until
- * this month's are in, `late` is true: the desk shows last month's figures as such, or "…" where it has none.
+ * this month's are in, `late` is true: the desk shows the last ones read, dimmed and with their month, or "…" where
+ * there are none. (Under Play on a slow PC a month can go before its lots are all read: the figures then stay dated.)
  */
 import { useEffect, useState } from "react";
 import type { BuiltClass, GameState } from "@/shared/engineTypes";
@@ -60,7 +61,7 @@ function* read(game: GameState, parcels: ParcelTable, bbls: readonly string[]): 
 
 type Kept = { parcels: ParcelTable; bbls: readonly string[]; version: number; lots: VacantLots };
 const kept = new WeakMap<GameState, Kept>();
-/** The newest reading, for the month after it. */
+/** The newest reading, for the months after it. */
 let last: { seed: number; month: number; lots: VacantLots } | null = null;
 
 export function useVacantLots(game: GameState, parcels: ParcelTable, bbls: readonly string[]): { lots: VacantLots | null; late: boolean; title?: string } {
@@ -90,6 +91,6 @@ export function useVacantLots(game: GameState, parcels: ParcelTable, bbls: reado
     return () => { cancel(); window.clearTimeout(timer); };
   }, [now, game, parcels, bbls, version]);
   if (now) return { lots: now, late: false };
-  const was = last && last.seed === game.seed && (last.month === game.month || last.month === game.month - 1) ? last : null;
+  const was = last && last.seed === game.seed && last.month <= game.month ? last : null;
   return { lots: was?.lots ?? null, late: true, title: was ? `As of ${monthLabel(was.month)}: this month's land prices are being read.` : "Land prices are being read." };
 }

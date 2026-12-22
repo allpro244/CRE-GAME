@@ -227,7 +227,8 @@ export function ActOn({ game, parcels, spreads, lateSpreads, quotedRate, openMar
   return (
     <div className="mt-act">
       <div className="mt-k" title="Conditions currently met. Each opens the relevant page.">Act on this</div>
-      {shown.length === 0 ? <div className="mt-empty">{spreads ? "None this month." : "…"}</div> : (
+      {/* the spreads are read a moment after the desk is drawn: no list without them, and no "None" on old ones */}
+      {!spreads || (shown.length === 0 && lateSpreads) ? <div className="mt-empty">…</div> : shown.length === 0 ? <div className="mt-empty">None this month.</div> : (
         <ul className="mt-list">
           {shown.map((a) => (
             <li key={a.key} className={a.late ? "mt-late" : undefined}><button type="button" className="mt-link" onClick={a.go} title={a.late ?? a.title}>{a.text} →</button></li>

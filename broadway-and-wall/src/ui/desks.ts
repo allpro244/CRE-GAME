@@ -34,50 +34,50 @@ export const DESKS: readonly Desk[] = [
     id: "portfolio", label: "Portfolio", icon: "▦", key: "1",
     note: "What you own and what it earns",
     tabs: [
-      { page: "portfolio", label: "Holdings", note: "Holdings, income and concentration" },
+      { page: "portfolio", label: "Portfolio", note: "Your buildings: what they earn, what they are worth and what they owe" },
     ],
   },
   {
     // ITS OWN DESK (UI clean-up, 2026-11): leasing is a third of the engine's
     // work on a building and the player's most frequent decision.
     id: "leasing", label: "Leasing", icon: "⊟", key: "2",
-    note: "Leases, expiries, vacancy and letters",
-    tabs: [{ page: "leasing", label: "Leasing", note: "Occupancy, expirations and mandate" }],
+    note: "How full your buildings are, leases that end soon, and tenants' letters",
+    tabs: [{ page: "leasing", label: "Leasing", note: "How full your buildings are, leases that end soon, and who leases them for you" }],
   },
   {
     id: "deals", label: "Deals", icon: "✎", key: "3",
-    note: "Every live negotiation, bid, contract and job on site",
-    tabs: [{ page: "deals", label: "Deals", note: "LOIs, negotiations, contracts and construction" }],
+    note: "Everything waiting on an answer: letters, bids, contracts and building jobs",
+    tabs: [{ page: "deals", label: "Deals", note: "Tenants' letters, bids, contracts and building jobs" }],
   },
   {
     id: "market", label: "Market", icon: "◎", key: "4",
-    note: "What is for sale — buildings, land and distressed paper",
+    note: "What is for sale: buildings, land and loans",
     tabs: [
-      { page: "market", label: "For sale", note: "Listings, receiver books and the foreclosure pipeline" },
+      { page: "market", label: "For sale", note: "Buildings and packages for sale, and buildings lenders are taking back" },
       // LAND AND BROKERS ARE THEIR OWN TABS (owner, Nov 2026: "instead of all
       // the headers dragging you down the page"): For sale is the tape alone.
-      { page: "land", label: "Land", note: "The dirt that pencils, on and off the tape, and the land index" },
-      { page: "brokers", label: "Brokers", note: "Off-market calls, your buy box and your standing with each brokerage" },
+      { page: "land", label: "Land", note: "Land worth building on, for sale or not, and what land costs" },
+      { page: "brokers", label: "Brokers", note: "Off-market offers, what you ask brokers to look for, and how each brokerage sees you" },
       // Every standing building in town, sortable — the list you shop from
       // when nothing on the tape fits.
-      { page: "buildings", label: "All buildings", note: "Every standing building — size, income, value and owner" },
+      { page: "buildings", label: "All buildings", note: "Every standing building: size, income, value and owner" },
       // Distressed paper exists only when a bank is selling it, a rival is
       // asking for a bridge, or you hold some. Until then the tab is noise —
       // ⌘K still finds the desk, and it appears the month there is a file.
       {
-        page: "notes", label: "Notes", note: "Distressed paper — claims on buildings, not the deed",
+        page: "notes", label: "Loans", note: "Loans for sale: you buy what a building owes, not the building",
         when: (g) => (g.noteOffers?.length ?? 0) + (g.privateAsks?.length ?? 0) + (g.notes?.length ?? 0) > 0,
       },
     ],
   },
   {
     id: "capital", label: "Capital", icon: "⚖", key: "5",
-    note: "Loans, lenders, investors and the ledger",
+    note: "Loans, lenders, investors and the books",
     tabs: [
-      { page: "debt", label: "Debt", note: "Loans, refinancing and the line" },
-      { page: "banks", label: "Lenders", note: "Every lender's books — capital, income, losses, terms, limits and its loans" },
-      { page: "investors", label: "Investors", note: "Your standing with investors, outside equity deal by deal, and the fund" },
-      { page: "books", label: "Books", note: "Cash movement, income statement and balance sheet" },
+      { page: "debt", label: "Debt", note: "Your loans, refinancing and the line of credit" },
+      { page: "banks", label: "Lenders", note: "Every lender: its money, losses, terms, limits and loans" },
+      { page: "investors", label: "Investors", note: "How investors see you, money raised deal by deal, and your fund" },
+      { page: "books", label: "Books", note: "Cash in and out, profit and loss, and what you own and owe" },
     ],
   },
   {
@@ -87,13 +87,13 @@ export const DESKS: readonly Desk[] = [
     // removed on the owner's word, 2026-12-12; its closed sales are under
     // Books, All sales.
     id: "city", label: "City", icon: "∿", key: "6", home: true,
-    note: "The markets, the players and your record",
+    note: "The markets, your competitors and your record",
     tabs: [
       { page: "economy", label: "Markets", note: "Each space market, rates, the city's economy and its budget" },
-      { page: "industries", label: "Industries", note: "Every trade in town: jobs, sales, margins, its firms, your tenants and its supply chain" },
-      { page: "players", label: "Players", note: "Competitors and every owner in town" },
+      { page: "industries", label: "Industries", note: "Every industry in town: jobs, sales, margins, its firms, your tenants and its supply chain" },
+      { page: "players", label: "Competitors", note: "Other property firms, and every owner in town" },
       { page: "rankings", label: "Rankings", note: "How this town ranks against real US cities" },
-      { page: "firm", label: "Record", note: "Every deed, delivery, exit and refinancing since founding" },
+      { page: "firm", label: "Record", note: "Every purchase, finished building, sale and refinancing since you started" },
     ],
   },
 ];
@@ -105,7 +105,7 @@ export function deskOf(page: Page): Desk | null {
 }
 
 export function tabLabel(page: Page): string | null {
-  for (const d of DESKS) for (const t of d.tabs) if (t.page === page) return t.label === "Holdings" ? "Portfolio" : t.label;
+  for (const d of DESKS) for (const t of d.tabs) if (t.page === page) return t.label;
   return null;
 }
 

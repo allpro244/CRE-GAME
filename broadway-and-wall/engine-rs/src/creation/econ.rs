@@ -267,8 +267,9 @@ fn loc_spread(k: &str) -> (f64, f64, f64) {
     use crate::land::value::LOC_SPREAD as L;
     match k { "office" => L[0], "retail" => L[1], "multifamily" => L[2], _ => L[3] }
 }
-/// value.ts devPencils(e, k, false, "ordinary").
-fn dev_pencils_ordinary(e: &Econ, k: &str) -> f64 {
+/// value.ts devPencils(e, k, false, "ordinary"), before its cap of 3: the opening solve reads it back, and a town with
+/// little vacant land has a target past the cap (2.5% vacant asks for q = 3.34; the cap reads as 2.498).
+fn dev_pencils_uncapped(e: &Econ, k: &str) -> f64 {
     let pivot = om(&e.locIdxMeanBy, k).or(e.locIdxMean.map(|v| v.0)).unwrap_or(0.62);
     let (sexp, smax, smin) = loc_spread(k);
     let loc_mult = min(smax, max(smin, pow(pivot / max(0.01, pivot), sexp)));
@@ -290,7 +291,7 @@ fn dev_pencils_ordinary(e: &Econ, k: &str) -> f64 {
     let exit_cap = gm(&e.capRate, k).unwrap_or_else(|| tab(T::CAP_BASE, k)) / 100.0 + tax_load;
     let required = exit_cap * (1.0 + crate::land::value::DEV_MARGIN);
     let ratio = yoc / max(1e-6, required);
-    min(3.0, pow(max(0.0, ratio), 1.2))
+    pow(max(0.0, ratio), 1.2)
 }
 fn type_index(k: &str) -> usize { match k { "office" => 0, "retail" => 1, "multifamily" => 2, _ => 3 } }
 
@@ -303,11 +304,11 @@ pub fn tobin_solve(e: &mut Econ, target: f64) {
             setm(e.effRentIdx.as_mut().unwrap(), k, r);
             if e.rentExp.is_none() { e.rentExp = Some(e.rentIdx.clone()); }
             setm(e.rentExp.as_mut().unwrap(), k, r);
-            let a = dev_pencils_ordinary(e, k);
+            let a = dev_pencils_uncapped(e, k);
             if a > 0.0 { pow(a, 1.0 / 1.2) } else { 0.0 }
         };
         let mut q = q_at(e);
-        if !(q > 0.0) || q >= pow(3.0, 1.0 / 1.2) - 1e-6 { continue; }
+        if !(q > 0.0) { continue; }
         let mut it = 0;
         while it < 8 && log(q / target).abs() > 0.005 {
             let r0 = gm(&e.rentIdx, k).unwrap_or(f64::NAN);

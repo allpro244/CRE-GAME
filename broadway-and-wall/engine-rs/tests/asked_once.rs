@@ -65,10 +65,10 @@ fn a_borrower_who_was_short_can_be_asked_again() {
         s.notes = Some(vec![serde_json::from_value(json!({ "id": "N1", "bbl": "1000010001", "address": "1 Test St", "originator": "First Harbor Bank", "obligorId": id,
             "obligor": name, "face": 1_000_000, "ratePct": 8, "maturityM": m + 3.0, "perf": "nonperforming", "boughtM": m, "basis": 800_000, "collected": 0, "mods": 0 })).unwrap()]);
         s.rivals[i].cash = JsNum(0.0);
-        assert_eq!(debt::run("modifyNote", s, &[json!("N1")]).unwrap().msg.as_deref(), Some("They could not fund it."));
+        assert_eq!(debt::run("modifyNote", s, &[json!("N1")]).unwrap().msg.as_deref(), Some("They could not pay the 5%, so the loan was not extended. You can ask them again."));
         s.rivals[i].cash = JsNum(1e6);
         let r = debt::run("modifyNote", s, &[json!("N1")]).unwrap();
-        assert_eq!(r.msg.as_deref(), Some("Restructured."), "once they have the money: {:?}", r.err);
+        assert_eq!(r.msg.as_deref(), Some("Loan extended."), "once they have the money: {:?}", r.err);
         assert!(debt::run("modifyNote", s, &[json!("N1")]).unwrap().err.is_some(), "a second restructuring was given");
         Ok(())
     })

@@ -258,7 +258,7 @@ export function NotesPage() {
     const r = game.rivals?.find((x) => x.id === n.obligorId);
     const down = Math.round(n.face * EASE_PAYDOWN), legal = Math.round(n.face * FILE_COST);
     const late = n.perf === "nonperforming";
-    // the engine uses up the one try before it looks at the borrower's cash
+    // the engine says no while the borrower is short of the 5%, so the button waits until they have it
     const cannotEase = !late || n.mods >= 1 ? "" : !r || r.failedM !== undefined ? "The borrower has failed"
       : r.cash <= down ? `Borrower needs ${usd(down)}, has ${usd(Math.max(0, r.cash))}` : "";
     const cannotFile = late && purse < legal ? `Needs ${usd(legal)}, you have ${usd(purse)}` : "";

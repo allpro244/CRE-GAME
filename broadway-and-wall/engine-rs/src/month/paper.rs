@@ -354,7 +354,7 @@ pub fn modify_note(s: &mut GameState, id: &str) -> Result<String, String> {
     let can_pay = ri.is_some_and(|i| s.rivals[i].failedM.is_none() && s.rivals[i].cash.0 > paydown);
     if !can_pay {
         news(s, NewsItemKind::Warn, format!("{} could not pay down 5% of the loan on {}, so it was not extended.", n.obligor, n.address));
-        return Ok("They could not pay the 5%, so the loan was not extended. You get only one try.".into());
+        return Ok("They could not pay the 5%, so the loan was not extended. You can ask them again.".into());
     }
     let i = ri.unwrap();
     s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paydown);

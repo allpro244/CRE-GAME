@@ -18,7 +18,7 @@ use super::holdertax as ht;
 use super::tables as T;
 use super::value::LandPx;
 use super::streetloans as sl;
-use super::{appraise, firmplans, flats, holding, lots, owners, quote, value};
+use super::{appraise, firmplans, holding, lots, mark, owners, quote, stamps, value};
 
 /// holderView: the deal on the roll the holder holds, struck at its own read of what the market pays,
 /// and that read (the conveyed value where it reads nothing). None where the deed conveys nothing or is dirt.
@@ -129,13 +129,14 @@ pub fn holder_accounts(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::
     let (mut assets, mut noi, mut debt, mut interest, mut amort, mut leasing, mut capex) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     for bbl in book {
         let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
-        let grade = flats::grade_of(s, &rec);
-        let v = value::asset_value(lp, &rec, &s.econ, grade, None);
+        let q = stamps::street_cond_idx_at(s, &rec);
+        let grade = holding::cond_grade(q);
+        let v = mark::value_at_cond(s, lp, &rec, q);
         assets += v;
-        let n = dealview::lot_noi_after_tax_yr(s, lp, &rec, grade, v);
+        let n = dealview::lot_noi_after_tax_yr(s, lp, &rec, q, v);
         noi += n;
         let dirt = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
-        let up = hb::deed_upkeep(s, &rec, v, dirt, grade);
+        let up = hb::deed_upkeep(s, &rec, v, dirt, grade, Some(q));
         leasing += up.leasing; capex += up.capex;
         let (balance, rate_pct, amort_yr) = deed_note(s, h, bbl, v, dirt, n, rec.class.as_str(), if dirt { None } else { Some(grade) });
         debt += balance;

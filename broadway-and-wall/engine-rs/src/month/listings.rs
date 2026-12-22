@@ -166,6 +166,17 @@ fn minimum_ask(value: f64) -> f64 {
     if floor < 10000.0 { floor.ceil() } else { round(floor / 1000.0) * 1000.0 }
 }
 
+/// What a listing is worth as it is offered: on the roll, the occupancy and the condition its own paper states. Dirt has
+/// no paper, and is worth what its deed conveys.
+fn offered_value(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, li: &Listing) -> f64 {
+    let paper = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::holding::disclosure_for(s, &li.bbl) } else { None };
+    let Some(d) = paper else { return super::appraise::conveyed_value(s, lp, rec, li.distress.unwrap_or(false), None) };
+    let mut v = super::holding::as_if_owned(s, &li.bbl, 0.0, &d, rec);
+    v.service = None; // its seller's running of it, not the level of service you give your own buildings
+    v.assessed = Some(value::asset_value(lp, rec, &s.econ, v.condition, v.cond_idx));
+    super::appraise::holding_value(lp, rec, &s.econ, &v, Some(s.month.0))
+}
+
 /// A project can finish while the deed is on the market. Deliver it before
 /// striking asks and reserves so the buyer sees this month's building.
 fn deliver_holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
@@ -191,7 +202,7 @@ fn deliver_holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
 }
 
 /// refreshListings' reprice: a lot under a live job comes off the tape; each roll ages (an unstamped listing is
-/// stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
+/// stamped); each ask is struck, cut, floored at 70% of what the listing offers or withdrawn under 85%, and held to
 /// its holder's reserve; a desk's REO that ran out is renewed; a listing that ran out lapses into a lead.
 pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let month = s.month.0;
@@ -216,15 +227,15 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     // one listing at a time, each written before the next is read: a holder's floor reads the other listings' asks
     // (holderFloor.ts, an exchange into a replacement on the tape), the earlier ones already re-struck
     let mk = land::market_of(&s.econ);
-    // what each deed conveys, read before the first is re-struck: the pass writes only asks and reserves, and no deed's
-    // lot or conveyed value reads either
+    // what each listing offers, read before the first is re-struck: the pass writes only asks and reserves, and no deed's
+    // lot or paper reads either
     let deeds: Vec<Option<(ParcelRecord, f64)>> = {
         let st: &GameState = s;
         let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(snap.clone()));
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), st.listings.len(), 2, |lp, recs, i| {
             let li = &st.listings[i];
             let r = recs(&li.bbl)?;
-            let v = super::appraise::conveyed_value(st, lp, &r, li.distress.unwrap_or(false), None);
+            let v = offered_value(st, lp, &r, li);
             Some((r, v))
         })
     };
@@ -253,7 +264,6 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let lp = value::LandPx::new(&st.econ, mk.as_ref());
             let li = &st.listings[i];
             if let (Some(holder), Some((r, _))) = (li.holder.as_deref(), deed) {
-                debug_assert!(v.to_bits() == super::appraise::conveyed_value(st, &lp, r, li.distress.unwrap_or(false), None).to_bits());
                 if v > 0.0 {
                     if let Some((res, hid, _)) = holder_floor_on(st, p, &mut snap, &lp, r, &li.bbl, v, None) { if hid == holder { reserve = Some(JsNum(res)); } }
                 }
@@ -457,10 +467,11 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
         for bbl in bbls {
             let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
             if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
-            let grade = super::flats::grade_of(s, &rec);
-            let v = s.streetDeedValue.as_ref().and_then(|d| d.get(bbl)).map_or_else(|| value::asset_value(&lp, &rec, &s.econ, grade, None), |x| x.0);
+            let q = super::stamps::street_cond_idx_at(s, &rec);
+            let grade = cond_grade(q);
+            let v = super::holderevents::deed_value_at(s, &lp, &rec, bbl);
             if !(v > 0.0) { continue; }
-            deeds.push((bbl.clone(), v, super::dealview::noi_after_tax_yr(&rec, &s.econ, grade, v), rec.class.as_str(), grade));
+            deeds.push((bbl.clone(), v, super::dealview::noi_after_tax_yr_at(&rec, &s.econ, grade, Some(q), v), rec.class.as_str(), grade));
         }
     }
     super::firmops::js_sort_by(&mut deeds, |a, b| b.1 - a.1);
@@ -852,7 +863,7 @@ pub fn rebalance_sales(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lo
             if h.kind != crate::state::types::SellerKind::Institution { continue; }
             let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
             if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
-            let v = s.streetDeedValue.as_ref().and_then(|d| d.get(bbl)).map_or_else(|| value::asset_value(&lp, &rec, &s.econ, super::flats::grade_of(s, &rec), None), |x| x.0);
+            let v = super::holderevents::deed_value_at(s, &lp, &rec, bbl);
             if !(v > 0.0) { continue; }
             let at = match books.iter().position(|(id, _)| *id == h.id) { Some(i) => i, None => { books.push((h.id.clone(), JsMap::new())); books.len() - 1 } };
             books[at].1.set(bbl, JsNum(round(v)));

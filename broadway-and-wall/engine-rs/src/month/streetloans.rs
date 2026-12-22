@@ -16,7 +16,7 @@ use super::value::LandPx;
 use super::holderlife as hl;
 use super::tables as T;
 use super::demand::money;
-use super::{bidround, dealview, firmplans, flats, land, lanes, lots, owners, pricing, quote, rivaldebt, value, why};
+use super::{bidround, dealview, firmplans, holding, land, lanes, lots, mark, owners, pricing, quote, rivaldebt, stamps, why};
 
 /// streetLoans.ts LAND_ADVANCE: the most a lender advances on a vacant lot. [S~ land loans 25-35% LTV, lender term sheets]
 const LAND_ADVANCE: f64 = 0.35;
@@ -277,13 +277,15 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if st.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || receiver.contains(bbl) { return None; }
             let rec = recs(bbl)?;
             let h = owners::holder_of_rec(st, p, bbl, &rec)?;
-            let grade = flats::grade_of(st, &rec);
+            // the desk's appraisal is of this building: its own condition index, not the middle of its grade
+            let q = stamps::street_cond_idx_at(st, &rec);
+            let grade = holding::cond_grade(q);
             let stored = st.streetDeedValue.as_ref().unwrap().get(bbl).map(|v| v.0);
-            let v = match stored { Some(v) if st.month.0 % 12.0 != 0.0 => v, _ => value::asset_value(lp, &rec, &st.econ, grade, None) };
+            let v = match stored { Some(v) if st.month.0 % 12.0 != 0.0 => v, _ => mark::value_at_cond(st, lp, &rec, q) };
             let dirt = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
-            let noi = dealview::lot_noi_after_tax_yr(st, lp, &rec, grade, v);
+            let noi = dealview::lot_noi_after_tax_yr(st, lp, &rec, q, v);
             let klass = if dirt { "land".into() } else { rec.class.as_str().into() };
-            let up = Some(hb::deed_upkeep(st, &rec, v, dirt, grade));
+            let up = Some(hb::deed_upkeep(st, &rec, v, dirt, grade, Some(q)));
             Some((rec, Deed { bbl: bbl.clone(), h, v, noi, dirt, klass, condition: if dirt { None } else { Some(grade) }, up }))
         })
     };

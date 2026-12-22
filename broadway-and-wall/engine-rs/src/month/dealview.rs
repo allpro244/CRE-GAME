@@ -160,16 +160,19 @@ pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, 
 
 /// value.ts noiAfterTaxYr: a building's income less the tax the price assesses; a lot's is its noiYr, the lot's
 /// statement (`value::lot_statement_noi`), with no tax taken off again.
-pub fn noi_after_tax_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f64) -> f64 {
+pub fn noi_after_tax_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f64) -> f64 { noi_after_tax_yr_at(rec, e, condition, None, price) }
+/// noi_after_tax_yr at the building's own condition index, where the caller has one.
+pub fn noi_after_tax_yr_at(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>, price: f64) -> f64 {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return value::lot_statement_noi(rec, e); }
-    value::noi_yr(rec, e, condition, false, None) - price * value::tax_rate(e) * value::tax_borne_share(rec)
+    value::noi_yr(rec, e, condition, false, cond_idx) - price * value::tax_rate(e) * value::tax_borne_share(rec)
 }
 
-/// value.ts noiAfterTaxYr for any deed: a lot (land, or no building) is its lotStatementYr, which carries its own tax.
-pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, condition: &str, price: f64) -> f64 {
+/// value.ts noiAfterTaxYr for any deed at its condition index: a lot (land, or no building) is its lotStatementYr,
+/// which carries its own tax.
+pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, q: f64, price: f64) -> f64 {
     let area = rec.bldgArea.0;
     if rec.class == AssetClass::Land || area == 0.0 || area.is_nan() { return value::lot_statement_noi_at(&s.econ, lp, rec, false); }
-    noi_after_tax_yr(rec, &s.econ, condition, price)
+    noi_after_tax_yr_at(rec, &s.econ, super::holding::cond_grade(q), Some(q), price)
 }
 
 /// The deal's numbers that do not depend on the bidder (DealView, less its record and roll).

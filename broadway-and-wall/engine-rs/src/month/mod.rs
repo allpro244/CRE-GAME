@@ -1499,7 +1499,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let dirt = rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 > 0.0);
                 let v = 4e5 + ((i * 7919) % 53) as f64 * 1.7e5;
                 let noi = (0.03 + (i % 9) as f64 * 0.01) * v;
-                let up = hb::deed_upkeep(s, &rec, v, dirt, flats::grade_of(s, &rec));
+                let up = hb::deed_upkeep(s, &rec, v, dirt, flats::grade_of(s, &rec), None);
                 nums.extend([up.leasing, up.capex]);
                 deeds.push(hb::CfadsDeed { v, noi, dirt, up: Some(up) });
                 let rate = [None, Some(6.5), Some(9.25)][i % 3];

@@ -42,6 +42,10 @@ pub fn market_adj(s: &GameState, rec: &ParcelRecord) -> f64 {
 pub fn assessed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, cond: &str) -> f64 {
     value::asset_value(lp, rec, &s.econ, cond, None) * market_adj(s, rec)
 }
+/// assessed_value at a condition index: the class model on the building as it stands, brought to the sales.
+pub fn value_at_cond(s: &GameState, lp: &LandPx, rec: &ParcelRecord, q: f64) -> f64 {
+    value::asset_value(lp, rec, &s.econ, holding::cond_grade(q), Some(q)) * market_adj(s, rec)
+}
 /// bookAppraisal, and the assetValue under it (assessedValue's, before the sales' evidence), struck on the way.
 fn book_appraisal(s: &GameState, lp: &LandPx, rec: &ParcelRecord, cond: &'static str) -> (f64, f64) {
     if !built(rec) { let v = value::asset_value(lp, rec, &s.econ, cond, None); return (v, v); }

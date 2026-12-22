@@ -70,12 +70,15 @@ pub fn book_of(s: &GameState, p: &JsMap<ParcelRecord>, id: &str) -> Vec<String> 
     }
 }
 
-/// holderEvents.ts deedValueNow: the register's last appraisal, else today's at the street's grade.
+/// holderEvents.ts deedValueNow: the register's last appraisal, else today's at the condition on record.
 pub fn deed_value_now(s: &GameState, rec: &ParcelRecord, bbl: &str) -> f64 {
-    if let Some(v) = s.streetDeedValue.as_ref().and_then(|d| d.get(bbl)) { return v.0; }
     let mk = land::market_of(&s.econ);
-    let lp = value::LandPx::new(&s.econ, mk.as_ref());
-    value::asset_value(&lp, rec, &s.econ, super::flats::grade_of(s, rec), None)
+    deed_value_at(s, &value::LandPx::new(&s.econ, mk.as_ref()), rec, bbl)
+}
+/// deed_value_now on a land price the caller already holds.
+pub fn deed_value_at(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str) -> f64 {
+    if let Some(v) = s.streetDeedValue.as_ref().and_then(|d| d.get(bbl)) { return v.0; }
+    super::mark::value_at_cond(s, lp, rec, super::stamps::street_cond_idx_at(s, rec))
 }
 
 /// holderEvents.ts stepUp: `share` of the holder's basis in each deed takes the deed's value at the death.
@@ -426,8 +429,9 @@ fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, book: &[String]) -> 
         if best.as_ref().is_none_or(|b| v > b.0) { best = Some((v, rec)); }
     }
     let Some((v, rec)) = best else { return f64::INFINITY };
-    let g = super::flats::grade_of(s, &rec);
-    let q = super::quote::desk_quotes(s, v, super::dealview::noi_after_tax_yr(&rec, &s.econ, g, v), Some(rec.class.as_str()), None, Some(g));
+    let at = super::stamps::street_cond_idx_at(s, &rec);
+    let g = super::holding::cond_grade(at);
+    let q = super::quote::desk_quotes(s, v, super::dealview::noi_after_tax_yr_at(&rec, &s.econ, g, Some(at), v), Some(rec.class.as_str()), None, Some(g));
     q.first().map_or(f64::INFINITY, |x| x.rate_pct)
 }
 

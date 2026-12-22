@@ -14,7 +14,7 @@ use super::networth;
 use super::pricing::{bank_rate_pct, short_index_of};
 use super::quote;
 use super::streetmonth::DeskViews;
-use super::value::{self as val, LandPx};
+use super::value::LandPx;
 use super::{land, mark};
 
 const PRIVATE_CASH_RESERVE: f64 = 500_000.0;
@@ -134,7 +134,7 @@ pub fn tick_private_credit(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
             let as_is = round(if ca != 0.0 && !ca.is_nan() { ca } else {
                 let m = land::market_of(&s.econ);
                 let lp = LandPx::new(&s.econ, m.as_ref());
-                val::asset_value(&lp, &rec, &s.econ, mark::asset_grade(r, &rec), None)
+                mark::value_at_cond(s, &lp, &rec, mark::deed_cond_idx(s, r, &rec))
             });
             if as_is < 400_000.0 { continue; }
             let Some((face, why)) = rival_needs_private(s, r, as_is) else { continue };

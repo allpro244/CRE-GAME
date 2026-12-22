@@ -87,7 +87,6 @@ If the copies differ, two parts of the game disagree silently.
 Still open:
 
 - **Lost checks.** Several checks that ran on the old engine have no Rust version, including `covenant`, `facility`, `citygov` and `tenantmarket`. What they guarded is unguarded until they are ported or replaced.
-- **`reprice_tape` judges rival listings at street grade**, though they were priced at the firm's grade. A well or badly kept building can be repriced or withdrawn wrongly (`listings.rs`).
 - **A landlord cannot lend a tenant its fit-out** and be repaid through rent. `Counter` in `respond.rs` has no term for it.
 - **Local trades that cannot hire repost the same openings**, because `staff()` in `economy.rs` aims at heads for full demand. Read `REALISM_FIX_PLAN.md` findings 11 and 12 first.
 

@@ -23,8 +23,8 @@
  *
  *   WHAT DO THEY OWN, marked at the same appraisal the player is shown on the
  *   parcel card. There is no second opinion of value hiding behind a private
- *   owner's door; `assetValue` at `gradeOf` is what the book is worth, exactly
- *   as it is for a rival and for you.
+ *   owner's door: each building at its recorded condition, brought to the
+ *   year's sales, is what the book is worth.
  *
  *   WHAT DO THEY OWE. This is the one quantity that did not exist for a
  *   private holder, and it did not exist as an omission rather than a

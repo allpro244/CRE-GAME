@@ -16,10 +16,11 @@ use super::{dealview, firmplans, pricing, value};
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DeedUpkeep { pub leasing: f64, pub capex: f64 }
 
-/// deedUpkeep: what keeping a private owner's building costs (propmarket.ts upkeepOf's reading); dirt carries neither.
-pub fn deed_upkeep(s: &GameState, rec: &ParcelRecord, v: f64, dirt: bool, grade: &str) -> DeedUpkeep {
+/// deedUpkeep: what keeping a private owner's building costs in the condition it is in (propmarket.ts upkeepOf's
+/// reading); dirt carries neither.
+pub fn deed_upkeep(s: &GameState, rec: &ParcelRecord, v: f64, dirt: bool, grade: &str, q: Option<f64>) -> DeedUpkeep {
     if dirt { return DeedUpkeep::default(); }
-    let (lease_cap, cx) = dealview::upkeep_of(rec, &s.econ, grade, None, s.month.0, true);
+    let (lease_cap, cx) = dealview::upkeep_of(rec, &s.econ, grade, q, s.month.0, true);
     let _ = v;   // the plan is on the plant, not the value (upkeepOf)
     DeedUpkeep { leasing: lease_cap, capex: cx }
 }

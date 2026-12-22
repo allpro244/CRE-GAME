@@ -150,7 +150,7 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
       // company will hold on one borrower; the loan is then capped at the
       // room, which is a third honest sizing, not a malfunction. First seen on
       // seed 12007 after rounds 11-12 (lot gradient, cap-rate trend).
-      const sizedToRoom = /single-name room/.test(perm.bindingWhy ?? "");
+      const sizedToRoom = /lends one borrower only so much/.test(perm.bindingWhy ?? "");
       const line = `${(rec.address ?? bbl).padEnd(22)} ${rec.class.padEnd(11)} occ ${pc(E.physicalOcc(rec, h))} NOI/mark ${pc(noi / value)} → ${perm.id.padEnd(9)} ${pc(perm.ltvAtMax)} of mark, DSCR ${perm.dscrAtMax.toFixed(2)} (${perm.binding}${perm.bindingWhy ? ": " + perm.bindingWhy : ""}) hair ${hair.mult.toFixed(2)}`;
       lines.push(line);
       if (!(sizedToSheet || sizedToCover || sizedToRoom)) { bad++; console.log("  ✗ " + line); }

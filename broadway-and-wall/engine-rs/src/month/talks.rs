@@ -147,7 +147,7 @@ fn tick_one(s: &mut GameState, p: &JsMap<ParcelRecord>, t: &Talks) {
             drop_talk(s, &t.bbl);
             forfeit_deposit(s, t);
             if let Some(li) = s.listings.iter_mut().find(|l| l.bbl == t.bbl) { if li.expiresM.0 <= month { li.expiresM = JsNum(month + 4.0); } }
-            let text = format!("Contract expired unfunded · {}. {} keeps the {} deposit and relists.", addr(p, &t.bbl), cap(&t.sellerName), fmt_m(t.deposit.map_or(0.0, |v| v.0)));
+            let text = format!("Contract expired before you closed · {}. {} keeps the {} deposit and relists.", addr(p, &t.bbl), cap(&t.sellerName), fmt_m(t.deposit.map_or(0.0, |v| v.0)));
             warn(s, "warn", text);
         }
         return;

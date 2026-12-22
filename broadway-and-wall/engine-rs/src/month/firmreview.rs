@@ -38,10 +38,12 @@ pub fn city_coverage(use_: &str) -> f64 {
     cap
 }
 
-/// dev.ts retailWantsMixed (coverage 0.6): a site the market would put more than six floors on is a mixed building.
+/// dev.ts retailWantsMixed: a site the market would put more than six floors on is a mixed building.
 pub fn retail_wants_mixed(s: &GameState, rec: &ParcelRecord) -> bool {
     let kr = super::land::rec_of(rec, &s.econ).unwrap_or_else(|| panic!("firmreview: a lot the land kernel will not take"));
-    crate::land::max_floors_for(&kr, 0.6, crate::land::MIXED) > RETAIL_YIELDS_ABOVE
+    let Some(mk) = super::land::market_kept(&s.econ) else { return false };
+    let sc = crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk));
+    sc.is_some_and(|b| b.floors > RETAIL_YIELDS_ABOVE)
 }
 
 /// dev.ts worthClearing: the land market has a builder winning the lot, and its residual less the wreck is more

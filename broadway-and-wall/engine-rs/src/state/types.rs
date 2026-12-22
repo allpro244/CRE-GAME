@@ -8756,6 +8756,7 @@ pub struct ParcelRecord {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub siteAt: Option<ParcelRecordSiteAt>,
     pub floors: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub net: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub frozenFar: Option<JsNum>,
     pub yearBuilt: JsNum,
     pub unitsRes: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub regionShare: Option<JsNum>,

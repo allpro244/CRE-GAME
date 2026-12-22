@@ -41,7 +41,7 @@ import { leaseComps, saleComps, newBuildings } from "./comps";
 import { jobLets, jobRead } from "./job";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
-import { maxFloorsFor, maxCoverageFor, dominantOf, zoningEnvelope } from "@/iface/gen/proforma";
+import { bestFloors, maxFloorsFor, maxCoverageFor, dominantOf, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
 import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
@@ -226,10 +226,9 @@ function outlineOf(env: { c: number; f: number }[], cx: number, half: (c: number
   return { d: [...left, ...right].map(([x, yy], i) => `${i ? "L" : "M"}${x.toFixed(1)},${yy.toFixed(1)}`).join(" "), top: tall[tall.length - 1] };
 }
 
-/** The scheme a use starts from once it is picked: six tenths of its tallest, on the widest plate that carries it. */
+/** The scheme a use starts from once it is picked: the height that pays best, on the widest plate that carries it. */
 function startOf(rec: DeskScheme["rec"], use: DevUse): Draft {
-  const top = Math.max(1, ...zoningEnvelope(rec, use).map((e) => e.f));
-  const floors = Math.max(1, Math.round(top * 0.6));
+  const floors = bestFloors(rec, use) ?? 1;
   return { use, product: undefined, floors, cov: coverFor(rec, use, floors) };
 }
 

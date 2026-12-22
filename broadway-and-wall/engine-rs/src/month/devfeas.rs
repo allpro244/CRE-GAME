@@ -4,8 +4,7 @@
 //! drawn by an LCG off the seed, is underwritten at every use and every rung of
 //! its floor ladder (devplan.rs); the street's best hurdle for each scheme is
 //! read (streetread.rs). The market keeps the upper tail of what pencils
-//! (`sitePencil`), of the street's hurdles (`siteHurdle`) and the median infill
-//! (`infillShare`).
+//! (`sitePencil`) and of the street's hurdles (`siteHurdle`).
 use std::collections::HashSet;
 use crate::fmath::pow;
 use crate::jsnum::{fixed, max, min};
@@ -46,7 +45,6 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
         let owned: HashSet<String> = s.rivals.iter().flat_map(|r| r.bbls.iter().cloned()).collect();
         let mut scores: [Vec<f64>; 4] = Default::default();
         let mut hurdles: [Vec<f64>; 4] = Default::default();
-        let mut infill_ratios: Vec<f64> = Vec::new();
         let own_money = s.rivals.iter().any(|r| r.failedM.is_none() && super::streetread::builds_without_bank(s, r));
         let mut chosen: HashSet<String> = HashSet::new();
         let mut x: u32 = crate::jsnum::to_uint32(s.seed.0) ^ 0x9e3779b1;
@@ -66,19 +64,15 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
             if rec.lotArea.0 < 1_500.0 || owned.contains(bbl) { continue; }
             let kr = super::land::rec_of(&rec, &s.econ).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
             let tops = crate::land::best_heights(&kr, &crate::land::Ctx::new(town.m.as_deref().unwrap()));
-            let infill = crate::land::value::physical_max_floors(rec.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
             if rec.class == AssetClass::Land {
                 if land_count >= LAND_N { continue; }
                 chosen.insert(bbl.clone());
                 land_count += 1;
                 for (ui, use_) in BUILT_CLASSES.iter().enumerate() {
                     let plate = coverage_of(use_);
-                    let legal = crate::land::max_floors_for(&kr, plate, use_ix(use_));
-                    let floors = max(2.0, min(infill, legal));
-                    if legal > 0.0 { infill_ratios.push(max(0.05, min(1.0, floors / legal))); }
                     let mut best: Option<f64> = None;
                     let mut h = f64::NEG_INFINITY;
-                    for fl in tops[ui].map(|t| crate::jsnum::min(t, max(1.0, floors))) {
+                    for fl in tops[ui] {
                         let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, None, 0.0, None, 0.5, None) else { continue };
                         if !u.financeable && !own_money { continue; }
                         let hi = survey.best(s, &town, &start_plan(&u.plan), use_, u.financeable);
@@ -93,15 +87,15 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
             }
             if redev_count >= REDEV_N { continue; }
             if rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { continue; }
-            let lead = rec.class.as_str();
-            let target_sf = rec.lotArea.0 * coverage_of(lead) * infill;
+            // (what the best building on it would hold)
+            let target_sf = BUILT_CLASSES.iter().enumerate().fold(0.0, |a, (i, u)| max(a, rec.lotArea.0 * coverage_of(u) * tops[i].unwrap_or(0.0)));
             if target_sf < rec.bldgArea.0 * 1.12 { continue; }
             chosen.insert(bbl.clone());
             redev_count += 1;
             let opp = redevelopment_basis(s, &rec, town.m.as_deref().unwrap());
             for (ui, use_) in BUILT_CLASSES.iter().enumerate() {
                 let plate = coverage_of(use_);
-                let floors = min(infill, crate::land::max_floors_for(&kr, plate, use_ix(use_)));
+                let floors = crate::land::max_floors_for(&kr, plate, use_ix(use_));
                 let mut best = 0.0;
                 let mut best_h = f64::NEG_INFINITY;
                 // (at the height that pays best, or the least that adds 8% to what stands)
@@ -119,10 +113,6 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
         }
         let mut pencil = JsMap::new();
         for k in BUILT_CLASSES { pencil.set(k, JsNum(0.0)); }
-        if infill_ratios.len() >= 8 {
-            sort_num(&mut infill_ratios);
-            s.econ.infillShare = Some(JsNum(fixed(infill_ratios[infill_ratios.len() / 2], 4)));
-        }
         let mut sh = s.econ.siteHurdle.take().unwrap_or_default();
         for (ui, use_) in BUILT_CLASSES.iter().enumerate() {
             let xs = &mut scores[ui];

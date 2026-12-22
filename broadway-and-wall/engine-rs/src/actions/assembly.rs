@@ -4,7 +4,7 @@
 //! sites it joins (`contiguousOwnedRoots`) and the loans that must go first (`assemblyPayoff`). Each as TypeScript
 //! does it; the reads answer a value and leave the state as it was.
 use serde_json::{json, Value};
-use crate::jsnum::{max, round};
+use crate::jsnum::round;
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use crate::month::{credit, firmops, lots, streetmonth};
@@ -231,8 +231,8 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         }
         let psf = { let mk = crate::month::land::market_of(&s.econ); crate::month::value::LandPx::new(&s.econ, mk.as_ref()).psf(&rec) };
         let loc = crate::fmt::to_locale_string;
-        let text = format!("Assembled · {} · {} lots merged into one {} sf site, {}k sf buildable, {} sf floor plate. The land is now valued at ${}/sf.{}",
-            rec.address, deeds.len(), loc(round(rec.lotArea.0)), crate::fmt::to_fixed(rec.lotArea.0 * max(rec.farMaxComm.0, rec.farMaxRes.0) / 1000.0, 0),
+        let text = format!("Assembled · {} · {} lots merged into one {} sf site, {} sf floor plate. The land is now valued at ${}/sf.{}",
+            rec.address, deeds.len(), loc(round(rec.lotArea.0)),
             loc(round(rec.lotArea.0 * 0.7)), crate::fmt::to_fixed(psf, 0), if pooled.is_empty() { "" } else { " The merged site stays pledged to the portfolio facility." });
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
         msg(format!("{} lots merged into one site at {}.", deeds.len(), rec.address))

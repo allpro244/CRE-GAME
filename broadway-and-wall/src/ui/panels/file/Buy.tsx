@@ -532,7 +532,7 @@ function LandTiles({ rec, anchor, phase, listingAsk, ap, seller }: {
             bad={pay <= 0 || ratio < 0.8}
             sub={<>{pay > 0
               ? read.scheme ? `for ${schemeLabel(read.scheme.use, read.scheme.floors)}` : ""
-              : "No building here would earn back the price of the lot"}{pay > 0 && !read.scheme ? "" : " · "}zoned {rec.zoneDist}: {sf(most.gsf)} at most, {most.floors} floor{most.floors === 1 ? "" : "s"}, on a {sf(rec.lotArea)} lot</>}
+              : "No building here would earn back the price of the lot"}{pay > 0 && !read.scheme ? "" : " · "}{most.gsf > 0 ? <>{sf(most.gsf)} pays best, {most.floors} floor{most.floors === 1 ? "" : "s"}, on a {sf(rec.lotArea)} lot</> : <>a {sf(rec.lotArea)} lot</>}</>}
             title="The most a builder could pay for this lot and still make a normal profit on the best building allowed here, at today's rents. Market › Land shows the same figure for every lot." />
         );
       })()}

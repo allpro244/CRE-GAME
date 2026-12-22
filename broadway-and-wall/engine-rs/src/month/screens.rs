@@ -228,23 +228,12 @@ pub fn portfolio_occupancy(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut To
 
 // ---------------------------------------------------------------- dev.ts
 
-/// dev.ts maxBuildable: the largest building the planner draws on a lot, over the footprints the desk offers.
-/// (`c` steps by adding 0.01, as the TypeScript loop does: the sum drifts, and so does the last footprint tried.)
+/// THE BUILDING THAT PAYS BEST ON A LOT: (gross feet, floors, coverage), no feet where nothing pays: there is no other limit to
+/// quote, and the tallest that could stand is a number nobody would build.
 pub fn max_buildable(rec: &ParcelRecord, e: &Econ) -> Option<(f64, f64, f64)> {
-    use crate::land::{max_floors_for, value::{MAX_COVERAGE, MIN_COVERAGE}};
-    let kr = super::land::rec_of(rec, e)?;
-    let envelope = rec.lotArea.0 * max(max(rec.farMaxComm.0, rec.farMaxRes.0), 2.0);
-    let mut best = (0.0, 1.0, 0.6);
-    for u in 0..4 {
-        let mut c = MIN_COVERAGE;
-        while c <= MAX_COVERAGE[u] + 1e-4 {
-            let fl = max_floors_for(&kr, c, u);
-            let gsf = min(rec.lotArea.0 * c * fl, envelope);
-            if gsf > best.0 + 1.0 { best = (round(gsf / 100.0) * 100.0, fl, c); }
-            c += 0.01;
-        }
-    }
-    Some(best)
+    let (kr, mk) = super::land::rec_of(rec, e).zip(super::land::market_kept(e))?;
+    let Some(b) = crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk)) else { return Some((0.0, 0.0, crate::land::value::MIN_COVERAGE)) };
+    Some((round(rec.lotArea.0 * b.usable / 100.0) * 100.0, b.floors, b.coverage))
 }
 
 // ---------------------------------------------------------------- space.ts

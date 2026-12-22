@@ -228,6 +228,7 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
         let built_far = if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 };
         out.farMaxComm = JsNum(min(rec.farMaxComm.0, built_far));
         out.farMaxRes = JsNum(min(rec.farMaxRes.0, built_far));
+        out.frozenFar = Some(JsNum(built_far));
     } else if zx != 1.0 || truthy(vr) {
         out.farMaxComm = JsNum(fixed(rec.farMaxComm.0 * zx + vr, 2));
         out.farMaxRes = JsNum(fixed(rec.farMaxRes.0 * zx + vr, 2));
@@ -278,6 +279,8 @@ pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str)
             }
             if area > rec.lotArea.0 {
                 let mut site = rec.clone();
+                // (joined along the street: as deep as the lead lot, and as wide as that leaves)
+                if let Some(d) = rec.lotDepth.filter(|d| d.0 > 0.0) { site.lotFront = Some(JsNum(area / d.0)); }
                 site.lotArea = JsNum(area); site.landPsf = JsNum(psf / max(1.0, area)); site.demandScore = JsNum(dm);
                 site.farMaxComm = JsNum(comm / max(1.0, area)); site.farMaxRes = JsNum(res / max(1.0, area));
                 return Some(resolve_base(s, &site));

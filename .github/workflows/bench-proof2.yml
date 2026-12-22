@@ -9,7 +9,7 @@ permissions:
 jobs:
   look:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
@@ -34,11 +34,14 @@ jobs:
           $null = $p.Handle
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           New-Item -ItemType Directory shots | Out-Null; $n = 0
-          while (-not $p.WaitForExit(60000) -and $n -lt 33) {
+          while (-not $p.WaitForExit(60000) -and $n -lt 6) {
             $n++
             try { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $d = [Drawing.Graphics]::FromImage($i); $d.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\shots\$n.png") } catch { "$_" }
+            $m = Get-CimInstance Win32_OperatingSystem -OperationTimeoutSec 10
+            "free memory $([math]::Round($m.FreePhysicalMemory/1MB,1)) GB, free with page file $([math]::Round($m.FreeVirtualMemory/1MB,1)) GB; $((Get-Process | Sort-Object CPU -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Name) $([int]$_.CPU)s $([int]($_.PrivateMemorySize64/1MB))MB" }) -join ', ')"
             "min $n : $((Get-Content $g\bench-*\*.log -Tail 1) -join ' | ')"
           }
+          Get-Process GodotPanelsTest -ErrorAction SilentlyContinue | Stop-Process -Force
           "ended by itself: $($p.HasExited), took $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1)) min"; Get-Content $out
           Get-ChildItem $g, $g\bench-*\ | Format-Table Name, Length | Out-String
           Get-Content $g\bench-*\launcher.log, $g\bench-*\launcher.json, $g\bench-*\pc.json

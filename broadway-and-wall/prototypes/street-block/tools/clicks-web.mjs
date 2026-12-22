@@ -35,7 +35,7 @@ mkdirSync(dirname(out), { recursive: true });
 for (const f of [json, ask]) rmSync(f, { force: true });
 writeFileSync(csv, "id,down_ms,up_ms,status\n");
 
-const cfg = { size: args.size ?? "giant", dev: args.dev ?? "metropolis", seed: args.seed ?? "20261216", secs: "30", cam: args.cam ?? "clicks", years: args.years ?? "0", runseed: "777", q: args.only ?? "", parts: args.parts ?? "graphics,months,clicks" };
+const cfg = { town: args.town ?? "", size: args.size ?? "giant", dev: args.dev ?? "metropolis", seed: args.seed ?? "20261216", secs: "30", cam: args.cam ?? "clicks", years: args.years ?? "0", runseed: "777", q: args.only ?? "", parts: args.parts ?? "graphics,months,clicks" };
 const log = [];
 const note = (l) => { log.push(l); if (args.v || /BENCH|SCRIPT ERROR|PAGE ERROR/.test(l)) console.log(l.slice(0, process.env.STACK ? 9000 : 220)); };
 const godot = spawn("godot", ["--gpu-profile", ...(args.draw ? ["--resolution", `${W}x${H}`, "--position", "0,0"] : ["--headless"]), "--path", resolve(args.project ?? "/tmp/godot-dev"), "--",

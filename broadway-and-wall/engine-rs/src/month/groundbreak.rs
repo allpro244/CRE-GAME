@@ -48,9 +48,9 @@ pub fn note_record_plan(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, u
     if sf <= s.recordPlan.as_ref().unwrap().get(use_).map_or(0.0, |v| v.0) { return; }
     s.recordPlan.as_mut().unwrap().set(use_, JsNum(sf));
     let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl).map_or_else(|| bbl.to_string(), |r| r.address) };
-    let label = tb::SECTOR_LABEL.iter().find(|(k, _)| *k == use_).map_or(use_, |(_, v)| v).to_lowercase();
-    let text = format!("Record filing · {who} · largest {label} building in the city: {} sf, {} floors, at {addr}.",
-        crate::fmt::to_locale_string(round(sf)), crate::fmt::number_to_string(floors));
+    let label = if use_ == "multifamily" { "apartment".to_string() } else { tb::SECTOR_LABEL.iter().find(|(k, _)| *k == use_).map_or(use_, |(_, v)| v).to_lowercase() };
+    let text = format!("Record filing · {who} · largest {label} building in the city: {} sf, {} floor{}, at {addr}.",
+        crate::fmt::to_locale_string(round(sf)), crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" });
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: Some(bbl.to_string()), why: None, lease: None });
 }
 
@@ -61,7 +61,8 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     let (sf, floors, cost) = (plan.sf, plan.floors, plan.cost_total);
     let what = if reuse { " (a conversion)" } else if redev { " (a teardown)" } else { "" };
     let rid = s.rivals[ri].id.clone();
-    super::firmops::log_firm(s, &rid, FirmMove::Build, format!("Broke ground at {}: {} floors of {use_}{what}", rec.address, crate::fmt::number_to_string(floors)), Some(bbl), Some(cost));
+    let use_noun = match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) };
+    super::firmops::log_firm(s, &rid, FirmMove::Build, format!("Broke ground at {}: {} floor{} of {use_noun}{what}", rec.address, crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }), Some(bbl), Some(cost));
     let day_one = round(plan.equity * 0.40);
     let lead = super::devmonth::dominant_of(&dev_mix(use_));
     let month = s.month.0;
@@ -77,7 +78,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
         if !reuse { s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0)); }
         let ev = PropertyEvent { m: s.month, kind: PropertyEventKind::from_js(if reuse { "converted" } else { "demolished" }).unwrap(), r#use: Some(old_cls.to_string()), sf: Some(JsNum(old_sf)),
             floors: None, party: None, otherParty: None, amount: None,
-            outcome: Some(if reuse { format!("{rname} is converting it to {use_}") } else { format!("{rname} cleared for denser {use_}") }) };
+            outcome: Some(if reuse { format!("{rname} is converting it to {use_noun}") } else { format!("{rname} cleared it for {use_noun}") }) };
         super::firmops::record_property_event(s, bbl, ev);
     }
     let deal = match deal { Some(d) => d, None => { let pitch = super::claimjob::deal_pitch(plan); super::investors::deal_partners(s, ri, plan.equity, pitch) } };
@@ -111,11 +112,11 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     super::supply::queue_supply_project(s, bbl, SupplySource::from_js("rival").unwrap(), None, deliver_m, programme);
     super::claimjob::poach_for_build_to_suit(s, p, ri, rec, lead, sf, deliver_m);
     let text = if reuse {
-        format!("{rname} is converting {} — {}k sf of obsolete {} to {}k sf of {use_}.", rec.address, crate::fmt::to_fixed(old_sf / 1000.0, 0), rec.class.as_str(), crate::fmt::to_fixed(sf / 1000.0, 0))
+        format!("{rname} is converting {}: {}k sf of obsolete {} to {}k sf of {use_noun}.", rec.address, crate::fmt::to_fixed(old_sf / 1000.0, 0), match rec.class.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) }, crate::fmt::to_fixed(sf / 1000.0, 0))
     } else if redev {
-        format!("{rname} is tearing down {} for {}k sf of {use_} (was {}k).", rec.address, crate::fmt::to_fixed(sf / 1000.0, 0), crate::fmt::to_fixed(old_sf / 1000.0, 0))
+        format!("{rname} is tearing down {} for {}k sf of {use_noun} (was {}k).", rec.address, crate::fmt::to_fixed(sf / 1000.0, 0), crate::fmt::to_fixed(old_sf / 1000.0, 0))
     } else {
-        format!("{rname} is building on their own land at {} — {}k sf of {use_}, ${}M.", rec.address, crate::fmt::to_fixed(sf / 1000.0, 0), crate::fmt::to_fixed(cost / 1e6, 1))
+        format!("{rname} is building on its own land at {}: {}k sf of {use_noun}, ${}M.", rec.address, crate::fmt::to_fixed(sf / 1000.0, 0), crate::fmt::to_fixed(cost / 1e6, 1))
     };
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
 }

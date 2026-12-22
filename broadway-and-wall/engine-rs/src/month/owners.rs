@@ -71,7 +71,7 @@ fn note_for(kind: SellerKind, since: f64, tier: HolderTier, r: f64) -> String {
         },
         SellerKind::Estate => "Held in an estate since the last of them died. Executors, heirs, and a clock nobody in the family controls.".to_string(),
         SellerKind::Developer => if r < 0.5 {
-            format!("Built most of what they own, in {s}. They are recyclers — everything is for sale at the right number.")
+            format!("Built most of what they own, in {s}. They are recyclers: everything is for sale at the right number.")
         } else { "A builder who kept a few. They know exactly what it cost and exactly what it is worth.".to_string() },
         SellerKind::Partnership => if r < 0.45 {
             format!("Two partners who have not spoken since {}. Nothing here gets agreed once.", number_to_string(since + 20.0))

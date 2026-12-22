@@ -60,7 +60,7 @@ const advance = (g, n) => {
       if (l.earlyUntilM !== undefined && !earlySeen.has(l.bbl)) earlySeen.set(l.bbl, { listedM: l.listedM, earlyUntilM: l.earlyUntilM });
     }
     for (const n of g.news ?? []) {
-      if (n.bbl && /before the tape/.test(n.text)) lookNewsWithBbl++;
+      if (n.bbl && /first look/i.test(n.text)) lookNewsWithBbl++;
     }
     // anything that was inside its window last month must still be on the tape
     // (or the window's over) — never absorbed by somebody else mid-window

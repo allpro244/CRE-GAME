@@ -60,7 +60,7 @@ fn view_of_rival(s: &GameState, town: &Town, r: &Rival, book: &[String]) -> Valu
     let truthy = |x: f64| x != 0.0 && !x.is_nan();
     let mut parts: Vec<String> = Vec::new();
     if truthy(deals) { parts.push(format!("{} deal{} done between you", number_to_string(deals), if deals == 1.0 { "" } else { "s" })); }
-    if truthy(beats) { parts.push(format!("they have beaten you to {}", number_to_string(beats))); }
+    if truthy(beats) { parts.push(format!("they have beaten you to {} deal{}", number_to_string(beats), if beats == 1.0 { "" } else { "s" })); }
     if truthy(insults) { parts.push(format!("{} conversation{} you ended badly", number_to_string(insults), if insults == 1.0 { "" } else { "s" })); }
     let m = mind::mind_of(s, r);
     let mut o = Map::new();
@@ -68,7 +68,7 @@ fn view_of_rival(s: &GameState, town: &Town, r: &Rival, book: &[String]) -> Valu
     o.insert("capital".into(), json!(m.capital.as_str())); o.insert("mandate".into(), json!(mandate_line(&m, s.econ.indexRate.0)));
     o.insert("operator".into(), json!(true));
     o.insert("kind".into(), json!(if r.failedM.is_some() { "lender" } else { firm_seller_kind(r) }));
-    o.insert("note".into(), json!(r.spawnedFrom.as_ref().map_or(String::new(), |f| format!("Raised out of {}.", f.firmName))));
+    o.insert("note".into(), json!(r.spawnedFrom.as_ref().map_or(String::new(), |f| format!("Set up by people from {}.", f.firmName))));
     o.insert("since".into(), json!(T::START_YEAR + (r.bornM.0 / 12.0).floor()));
     o.insert("book".into(), json!(book)); o.insert("sheet".into(), sheet); o.insert("income".into(), income);
     o.insert("standing".into(), json!(if parts.is_empty() { "You have never done business with them.".to_string() } else { parts.join(" \u{b7} ") }));
@@ -143,7 +143,7 @@ fn owner_index_build(s: &GameState, p: &JsMap<ParcelRecord>) -> Vec<(String, Vec
 }
 
 /// The month's city name for the public owner (ownership.ts).
-const PUBLIC_NOTE: &str = "Taken by the city. Public land is owned, recorded and not for sale \u{2014} there is no counterparty here to negotiate with.";
+const PUBLIC_NOTE: &str = "Taken by the city. Public land is owned, recorded and not for sale. There is nobody here to negotiate with.";
 
 fn owner_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Value {
     if s.holdings.get(bbl).is_some() { return Value::Null; }
@@ -164,7 +164,7 @@ fn owner_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Value {
             "since": T::START_YEAR, "book": book,
             "sheet": { "assets": 0, "debt": 0, "cash": 0, "equity": 0, "ltv": 0 },
             "income": { "noi": 0, "leasing": 0, "capex": 0, "ga": 0, "interest": 0, "amort": 0, "net": 0 },
-            "standing": "The city is not a counterparty. Nothing here is for sale.", "rel": { "deals": 0, "offences": 0, "beats": 0 }, "cold": false,
+            "standing": "The city does not negotiate. Nothing here is for sale.", "rel": { "deals": 0, "offences": 0, "beats": 0 }, "cold": false,
         });
     }
     Value::Null

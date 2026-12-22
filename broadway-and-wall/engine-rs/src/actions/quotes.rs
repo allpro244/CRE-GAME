@@ -220,7 +220,7 @@ pub fn facility_status(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &J
     }
     if f.breachedSince.is_some() { return "Covenant broken: every building's cash flow pays the loan down until it passes again".into(); }
     if f.maturityM.0 - month <= 24.0 { return format!("Due {}. Start refinancing", crate::month::econ::month_label(f.maturityM.0)); }
-    format!("{}x covered, {}% levered", fx(dscr.unwrap_or(0.0), 2), fx(ltv.unwrap_or(0.0) * 100.0, 0))
+    format!("Coverage {}x, loan {}% of value", fx(dscr.unwrap_or(0.0), 2), fx(ltv.unwrap_or(0.0) * 100.0, 0))
 }
 
 /// facility.ts pledgeable: the deeds a pool can take today (owned, standing, no file, not for sale, nobody's

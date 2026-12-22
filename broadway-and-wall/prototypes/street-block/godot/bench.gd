@@ -488,6 +488,7 @@ func _switch_off(names: Array) -> void:
 			"labels": s.captions_off = true
 			"shadows": if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = false
 			"webview": if s.web: s.web.visible = false
+			"reflection": if s.atmo: s.atmo.hold_reflection = true   # no new captures of the city for water and glass
 			"cloudvolume":
 				lighting_was.clouds = s.atmo.sky_mat.get_shader_parameter("volume_enabled")
 				s.atmo.sky_mat.set_shader_parameter("volume_enabled", false)
@@ -499,11 +500,6 @@ func _switch_off(names: Array) -> void:
 				s.world.thin_cut = false
 				s._shadow_step()
 			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
-			"reflection":   # the city captured again for the glass as the camera moves (atmosphere.gd _refresh_probe)
-				if "hold_reflection" in s.atmo: s.atmo.hold_reflection = true
-				else:
-					lighting_was.probe_ms = s.atmo._probe_refresh_ms
-					s.atmo._probe_refresh_ms = 1 << 60
 			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
 			"scale100", "scale150", "fsr2native", "taa":
 				var v: Viewport = s.get_viewport()
@@ -576,8 +572,6 @@ func _switch_on() -> void:
 		s.world.thin_cut = true
 		s._shadow_step()
 	if not _absent("leaves"): _every_leaf(false)
-	if s.atmo and "hold_reflection" in s.atmo: s.atmo.hold_reflection = false
-	if lighting_was.has("probe_ms"): s.atmo._probe_refresh_ms = lighting_was.probe_ms
 	lighting_was.clear()
 	RenderingServer.gi_set_use_half_resolution(false)
 	for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]:   # (the mode first: it decides what the rest mean)
@@ -595,6 +589,7 @@ func _switch_on() -> void:
 	s.captions_off = s.photo
 	if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = s.graphics != "low"
 	if s.web: s.web.visible = true
+	if s.atmo: s.atmo.hold_reflection = false
 
 
 func _start_cam(m: Dictionary) -> void:

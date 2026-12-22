@@ -69,8 +69,8 @@ fn the_players_marks_are_read_where_the_page_knows() {
         v
     };
     // (month/lenders.rs: a lender's own total of the loans it watches)
-    assert_eq!(reads(".watch"), ["actions/attention.rs", "attention.rs", "month/lenders.rs"]);
-    assert_eq!(reads(".buyBox"), ["actions/attention.rs", "actions/buybox.rs", "attention.rs"]);
+    assert_eq!(reads(".watch"), ["attention.rs", "month/lenders.rs"]);
+    assert_eq!(reads(".buyBox"), ["actions/buybox.rs", "attention.rs"]);
 }
 
 #[cfg_attr(test, test)]

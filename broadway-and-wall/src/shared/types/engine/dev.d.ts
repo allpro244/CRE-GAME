@@ -472,7 +472,10 @@ export interface DevelopmentUnderwriting {
 }
 export declare function adaptiveReuseEligibility(s: GameState, parcels: ParcelTable, bbl: string): {
     ok: boolean;
+    /** The first reason it cannot be converted. */
     why?: string;
+    /** Every reason. "never" stands alone; the owner can clear the others, so all of them are listed. */
+    whys: { key: "never" | "sale" | "loan" | "facility" | "let"; text: string }[];
     occupancy?: number;
 };
 export declare function reuseMixFor(target: "multifamily" | "mixed", customMix?: UseMix): UseMix;

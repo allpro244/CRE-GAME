@@ -27,7 +27,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
-const clone = (x) => JSON.parse(JSON.stringify(x));
+const clone = (x) => structuredClone(x);
 const tick = (g) => { g = E.advanceMonth(g, parcels, bbls, adjacency); return g.gameOver ? { ...g, gameOver: null, cash: 6e6 } : g; };
 console.log("\nBANKS COMPETE — own costs, rivals, shopping borrowers, named losses\n");
 
@@ -56,7 +56,7 @@ for (let m = 0; m < 8; m++) g = tick(g);
   const distinct = new Set(live.map((x) => x.toFixed(3))).size;
   check(distinct > 1, `the same loan prices differently at each bank: ${banks.map((l, i) => `${l.name.split(" ")[0]} ${live[i].toFixed(2)}`).join(" · ")}`);
   const l = banks.sort((a, b) => b.book - a.book)[0];
-  const p = E.PRODUCTS.find((x) => x.lender === l.name && !x.floating && x.minDSCR > 0);
+  const p = E.PRODUCTS.find((x) => x.lender === l.name && !x.floating && E.minDscr(x) > 0);
   const s2 = clone(g);
   const l2 = s2.lenders.find((x) => x.name === l.name);
   // FUNDS-TRANSFER PRICING (5440e6fe): a loan is charged the market's money for
@@ -88,7 +88,7 @@ for (let m = 0; m < 8; m++) g = tick(g);
   const after = E.quote(s2, p, 10e6, 750e3, "office", true, undefined, "good").ratePct;
   check(after > before + 0.5,
     `${l.name} paying a point more for its borrowed money quotes ${before.toFixed(2)}% -> ${after.toFixed(2)}%`);
-  const other = E.PRODUCTS.find((x) => x.lender !== l.name && x.lender !== undefined && !x.floating && x.minDSCR > 0 && x.lender !== "Meridian Street Capital");
+  const other = E.PRODUCTS.find((x) => x.lender !== l.name && x.lender !== undefined && !x.floating && E.minDscr(x) > 0 && x.lender !== "Meridian Street Capital");
   const o1 = E.quote(g, other, 10e6, 750e3, "office", true, undefined, "good").ratePct;
   const o2 = E.quote(s2, other, 10e6, 750e3, "office", true, undefined, "good").ratePct;
   check(Math.abs(o1 - o2) < 1e-9, `...and ${other.lender}'s quote does not move (${o1.toFixed(2)}%)`);
@@ -110,12 +110,12 @@ for (let m = 0; m < 8; m++) g = tick(g);
   check(moved.length === 0, `a year of one desk writing everything moves no desk's ask (${moved.length ? moved.join(", ") : "none moved"})`);
   check(Math.abs(winner.wonShare - 1) < 1e-9, `...and the bank's page reads who won it (${winner.name}: ${(winner.wonShare * 100).toFixed(0)}% of the tape)`);
   // the contest on one loan
-  const prod = E.PRODUCTS.find((x) => x.lender === winner.name && !x.floating && x.minDSCR > 0);
+  const prod = E.PRODUCTS.find((x) => x.lender === winner.name && !x.floating && E.minDscr(x) > 0);
   const px = s2.econ.deskPx[winner.name];
   const cost = E.economicCost(px, "income", E.loanEl(s2, prod, 0.6, "office"));
   const idx = s2.econ.indexRate;
   const won = { lender: winner.name, product: prod.id, ratePct: +(idx + cost + 1.5).toFixed(2) };
-  const rivalProd = E.PRODUCTS.find((x) => x.lender !== winner.name && !x.floating && x.minDSCR > 0);
+  const rivalProd = E.PRODUCTS.find((x) => x.lender !== winner.name && !x.floating && E.minDscr(x) > 0);
   const offer = (spr, extra = {}) => [{ lender: rivalProd.lender, product: rivalProd.id, ratePct: +(idx + spr).toFixed(2), principal: 6e6, ...extra }];
   const mid = E.matchedRate(s2, won, offer(cost + 0.8), 6e6, 10e6, "office");
   check(Math.abs(mid - (idx + cost + 0.79)) < 0.011, `a rival 0.70 under the winner's ask holds it a tick under the rival (${won.ratePct.toFixed(2)}% -> ${mid.toFixed(2)}%)`);
@@ -130,7 +130,7 @@ for (let m = 0; m < 8; m++) g = tick(g);
 // ---- borrowers take the best quote --------------------------------------
 {
   // the biggest office building in town, so every desk's cheque size is in play
-  const rec = Object.values(parcels).map((p) => E.resolveRec(parcels, g, p.bbl)).filter((r) => r && r.class === "office" && r.bldgArea > 0)
+  const rec = E.reading(g, () => Object.values(parcels).map((p) => E.resolveRec(parcels, g, p.bbl))).filter((r) => r && r.class === "office" && r.bldgArea > 0)
     .sort((a, b) => b.bldgArea - a.bldgArea)[0];
   const v = E.assetValue(rec, g.econ, "good"), noi = E.noiAfterTaxYr(rec, g.econ, "good", v);
   const qs = E.deskQuotes(g, v, noi, { klass: "office", condition: "good" });
@@ -165,13 +165,12 @@ for (let m = 0; m < 8; m++) g = tick(g);
   const s2 = clone(g);
   const loans = Object.values(s2.streetLoans).filter((x) => x.status === "current" && x.klass !== "land" && x.noiYr > 0 && x.value > 0);
   let tested = 0, right = 0;
+  // by deed: the cheapest quote for the whole balance at a desk with room to carry it
+  const expect = E.reading(s2, () => Object.fromEntries(loans.slice(0, 40).map((x) => [x.bbl, E.deskQuotes(s2, x.value, x.noiYr, { klass: x.klass })
+    .find((c) => c.principal >= x.balance * 0.98 && E.deskHasRoom(s2, c.lender, x.holderId, x.balance, new Map(), c.lender === x.lender ? x.balance : 0))?.lender])));
   for (const x of loans.slice(0, 40)) {
-    // the cheapest quote for the whole balance at a desk with room to carry it
-    const q = E.deskQuotes(s2, x.value, x.noiYr, { klass: x.klass })
-      .find((c) => c.principal >= x.balance * 0.98 && E.deskHasRoom(s2, c.lender, x.holderId, x.balance, new Map(), c.lender === x.lender ? x.balance : 0));
-    if (!q) continue;
+    if (!expect[x.bbl]) continue;
     x.maturityM = s2.month + 1;
-    x.expect = q.lender + "|" + q.product;
     tested++;
   }
   let s3 = clone(s2);
@@ -179,8 +178,7 @@ for (let m = 0; m < 8; m++) g = tick(g);
   if (s3.month % 3 === 0) s3.month += 1;
   E.tickStreetLoans(s3, parcels);
   for (const x of Object.values(s3.streetLoans)) {
-    if (!x.expect) continue;
-    if (x.expect.startsWith(x.lender + "|") && x.originM === s3.month) right++;
+    if (expect[x.bbl] === x.lender && x.originM === s3.month) right++;
   }
   check(tested >= 5 && right >= tested * 0.8, `private owners refinance their balloons at the best quote: ${right} of ${tested}`);
 }

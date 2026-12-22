@@ -14,7 +14,7 @@ four parts, each with its own limit:
 | 4. clicks | real mouse clicks owning 50 buildings: every desk, tab, file and the Build desk; again while a month and a year run | 7 min |
 
 - **A part that fails, hangs or crashes** is written down with its reason and the next one runs, in a new game if the old
-  one is gone. What was measured is saved as it goes. The zip is written whatever happened.
+  one is gone. If time is left, the failed one gets a second try in a fresh game. What was measured is saved as it goes. The zip is written whatever happened.
 - The launcher (`tools/bench.ps1`, `support/` in the download) keeps the PC awake with the display on, brings the game
   back when another window takes its place, and every 4 s reads the memory, CPU and GPU of the game and its web view.
 - Months and clicks run at the player's own frame rate and High; graphics runs with v-sync off.

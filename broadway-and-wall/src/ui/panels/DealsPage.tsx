@@ -8,13 +8,13 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
 import { approachLastM } from "@/iface/gen/acquire";
-import { leasableUses, minLettableSf, useVacantSf, bumpOf, loiSigningCash, loiSigningCost, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/iface/gen/leasing";
+import { leasableUses, minLettableSf, useVacantSf, bumpOf, loiSigningCash, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/iface/gen/leasing";
 import { counterFrom, exchangeTaxAtRisk, saleExchangeNote, sellerCashAtClose } from "@/iface/gen/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
-import { LoiCounterDraft, LoiHero, loiMarketPsf, openingNe } from "@/ui/panels/LoiNegotiate";
+import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
@@ -25,8 +25,7 @@ import { nativeReadsVersion } from "@/iface/runtime";
 
 /** The card's figures, one read per letter, shared by the card and the side-by-side marks. */
 export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
-  const market = loiMarketPsf(game, parcels, loi);
-  const ne = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
+  const { market, ne, vsMkt, bill } = letterRead(game, parcels, loi);
   const h = game.holdings[loi.bbl];
   if (loi.kind === "prelease") {
     // THE BUILDING IT WILL BE (letterView): what it pays from delivery, the
@@ -36,12 +35,12 @@ export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
     const out = view ? loiOutcome(view.rec, view.h, loi, loi.deliverM ?? game.month) : { contract: 0, occAfter: 0, waltAfter: 0 };
     const pre = preleasedShare(game, parcels, loi.bbl);
     const lettable = view ? leasableLettable(view.rec, loi) : 0;
-    return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCost(loi, exclusiveFeeRate(h, loi)),
+    return { market, ne, vsMkt, cost: bill.fitOut + bill.commission,
       ...out, occAfter: Math.min(1, pre + (lettable > 0 ? loi.sf / lettable : 0)) };
   }
   const rec = parcels[loi.bbl];
   const out = h && rec ? loiOutcome(rec, h, loi, game.month) : { contract: 0, occAfter: 0, waltAfter: 0 };
-  return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, cost: loiSigningCash(loi, exclusiveFeeRate(h, loi)), ...out };
+  return { market, ne, vsMkt, cost: Math.max(0, bill.now), ...out };
 }
 
 /** The rentable feet of the use a pre-lease is for, in the building it will be. */

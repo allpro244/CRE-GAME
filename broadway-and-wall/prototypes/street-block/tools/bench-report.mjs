@@ -21,7 +21,7 @@ if (existsSync(join(dir, "pc.json"))) {
 }
 if (existsSync(join(dir, "launcher.json"))) {
   const l = JSON.parse(readFileSync(join(dir, "launcher.json"), "utf8").replace(/^\uFEFF/, ""));
-  say("## Parts"); say(); say(table(["part", "result"], Object.entries(l.parts))); say();
+  say("## Parts"); say(); say(table(["part", "result"], Object.entries(l.parts).map(([k, v]) => [k, l.first_try_failed?.[k] ? `${v}, on the second try (first: ${l.first_try_failed[k]})` : v]))); say();
 }
 
 const csv = (p) => {

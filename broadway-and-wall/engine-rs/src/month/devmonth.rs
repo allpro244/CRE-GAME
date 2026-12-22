@@ -503,13 +503,13 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let appraised = s.holdings.get(&bbl).and_then(|h| h.yrApprV);
         s.builtRecords.get_or_insert_with(Vec::new).push(BuiltRecord { bbl: bbl.clone(), r#use: d.r#use, sf: d.sf, floors: d.floors, said, openedM: JsNum(month), cost: JsNum(round(d.costTotal.0 - saved)), setbacks: d.events, appraised });
     }
-    let body = format!("{}k sf of {}, {}, ${}M all in{}. The mini-perm matures {} — stabilise it before then.", fx(d.sf.0 / 1000.0, 0), d.r#use.as_str(),
-        if d.events.0 == 0.0 { "on programme".to_string() } else { format!("after {} problem{}", crate::fmt::number_to_string(d.events.0), if d.events.0 > 1.0 { "s" } else { "" }) },
+    let body = format!("{}k sf of {}, {}, ${}M in total{}. The loan on it is due {}. Let the building and refinance before then.", fx(d.sf.0 / 1000.0, 0), super::playerquote::kind_word(d.r#use.as_str()),
+        if d.events.0 == 0.0 { "on time".to_string() } else { format!("after {} problem{}", crate::fmt::number_to_string(d.events.0), if d.events.0 > 1.0 { "s" } else { "" }) },
         fx(d.costTotal.0 / 1e6, 1), if saved > 0.0 { format!(", with {} of contingency returned", money(saved)) } else { String::new() }, super::econ::month_label(month + MINI_PERM_TERM_M));
-    let title = format!("{address} has delivered");
+    let title = format!("{address} is finished");
     let id = o(s.nextAlertId, 1.0);
     s.nextAlertId = Some(JsNum(id + 1.0));
-    let text = format!("{title} — {body}");
+    let text = format!("{title}. {body}");
     let q = s.month;
     s.alerts.get_or_insert_with(Vec::new).push(Alert { id: JsNum(id), q, kind: AlertKind::from_js("delivered").unwrap(), tone: AlertTone::from_js("good").unwrap(), title, body, detail: None, bbl: Some(bbl.clone()), why: None, stops: None });
     s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });

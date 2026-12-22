@@ -371,9 +371,9 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
     }
     let top = merged[0].price.0;
     let title = format!("{} bid{} in at {addr}", merged.len(), if merged.len() == 1 { "" } else { "s" });
-    let body = format!("Best is {} from {}{}. {} The list is on Deals and on the property — it will not wait forever.", money(top), merged[0].name,
-        if merged.len() > 1 { format!(", against {} second", money(merged[1].price.0)) } else { String::new() },
-        if top >= sale.ask.0 { "Over the whisper.".to_string() } else { format!("{}% under the whisper.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) });
+    let body = format!("Best bid {} from {}{}. {} Answer under Deals. Bids do not wait forever.", money(top), merged[0].name,
+        if merged.len() > 1 { format!(", then {}", money(merged[1].price.0)) } else { String::new() },
+        if top >= sale.ask.0 { "It is at or above your asking price.".to_string() } else { format!("It is {}% below your asking price.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) });
     sale_alert(s, title, body, money(top));
 }
 fn bid_defaults() -> Bid {

@@ -23,6 +23,7 @@ import type { GroundReview } from "@/shared/engineTypes";
 import { varianceQuote, varianceUse, varianceFindings, approvalChance } from "@/iface/gen/zoning";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { usd, sf } from "@/ui/format";
+import { defaultedLoan } from "@/ui/advisor";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -196,16 +197,18 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const [asking, setAsking] = useState(false);
   const w = game.workouts?.[bbl];
   const h = game.holdings[bbl];
-  if (!w || !h?.loan) return null;
+  // the second loan when its lender opened the file: its fee, rate and payment, not the first loan's
+  const loan = w && h ? defaultedLoan(w, h) : null;
+  if (!w || !h || !loan) return null;
   const rec = resolveRec(parcels, game, bbl);
   if (!rec) return null;
   const mood = workoutMood(game, w.lender, w.bbl);
   const value = ownedHoldingValue(game, parcels, h);
-  const bal = h.loan.balance;
+  const bal = h.loan?.balance ?? 0;
   const mezz = h.mezz?.balance ?? 0;
   const monthsLeft = Math.max(0, w.decideM - game.month);
-  const fee = Math.round(bal * mood.feePct);
-  const paydown = Math.round(bal * mood.paydownPct);
+  const fee = Math.round(loan.balance * mood.feePct);
+  const paydown = Math.round(loan.balance * mood.paydownPct);
   // handing the building back settles every loan on it
   const equity = value - bal - mezz;
   const filed = w.stage === "foreclosure";
@@ -213,8 +216,8 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   // every cure is paid from cash, then the line (playerworkout.rs cure_workout)
   const room = fundableNow(game, parcels);
   const canCure = room >= w.cure;
-  const couponOk = room >= h.loan.monthlyPmt;
-  const canAsk = !filed && w.asks < 1 && (h.loan.extensions ?? 0) < 1;
+  const couponOk = room >= loan.monthlyPmt;
+  const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < 1;
   // the ask is used up whatever they answer, and the answer is already known (workoutMood)
   const noAsk = !mood.willExtend ? `${w.lender} would say no today, and you can ask only once.`
     : room < fee + paydown ? `More time costs ${usd(fee + paydown)}; you have ${usd(room)}.` : null;
@@ -224,7 +227,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   return (
     <div className="page-section" id={WORKOUT_ID}>
       <div className="page-section-head neg">
-        {filed ? "The lender has filed to take the building" : extended ? "Extension running" : "Loan in default"}
+        {filed ? "The lender has filed to take the building" : extended ? "Extension running" : w.junior ? "Mezzanine loan in default" : "Loan in default"}
         {" · "}{w.lender}
       </div>
       <div className="hint">
@@ -238,16 +241,18 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
           : filed
           ? `The building goes to auction in ${monthLabel(w.decideM)} (${monthsLeft} mo), where it sells for less than you could get yourself.`
           : couponOk
-            ? "The lender will not file while you keep paying."
+            ? w.cause === "balloon"
+              ? "The lender will not file while you keep paying, for up to a year after the loan was due."
+              : "The lender will not file while you keep paying."
             : `You cannot cover the next payment: the lender files in ${monthLabel(w.decideM)} (${monthsLeft} mo).`}
       </div>
       <div className="grid" style={{ marginBottom: 10 }}>
-        <Row k="Balance owed" v={usd(bal)} strong />
+        <Row k={mezz > 0 ? "First loan" : "Balance owed"} v={usd(bal)} strong />
         {mezz > 0 && <Row k="Mezzanine loan" v={usd(mezz)} />}
         <Row k="Appraised value" v={usd(value)} />
         <Row k="Your equity" v={usd(equity)} bad={equity < 0} strong={equity > 0} />
-        <Row k="If it sells for less" v={h.loan.recourse ? "You owe any shortfall (recourse)" : "The lender takes the loss (non-recourse)"}
-          bad={h.loan.recourse} />
+        <Row k="If it sells for less" v={loan.recourse ? "You owe any shortfall (recourse)" : "The lender takes the loss (non-recourse)"}
+          bad={loan.recourse} />
         <Row k="To clear the default" v={usd(w.cure)} bad={!canCure} />
         <Row k="Cash and line of credit" v={usd(room)} bad={!canCure} />
       </div>
@@ -293,14 +298,14 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
       )}
       {canAsk && !asking && (
         <div className="hint" style={{ marginTop: 8 }}>
-          {noAsk ?? `The extension: ${(mood.feePct * 100).toFixed(0)}% fee, ${mood.paydownPct > 0 ? `${(mood.paydownPct * 100).toFixed(0)}% paid down, ` : ""}rate ${(h.loan.ratePct + mood.bumpPct).toFixed(2)}%, 18 to 30 more months. The lender keeps the building's spare cash until then. You can ask once.`}
+          {noAsk ?? `The extension: ${(mood.feePct * 100).toFixed(0)}% fee, ${mood.paydownPct > 0 ? `${(mood.paydownPct * 100).toFixed(0)}% paid down, ` : ""}rate ${(loan.ratePct + mood.bumpPct).toFixed(2)}%, 18 to 30 more months. The lender keeps the building's spare cash until then. You can ask once.`}
         </div>
       )}
       {!asking && (
         <div className="hint" style={{ marginTop: 8 }}>
           {equity > 0
             ? "The building is worth more than you owe. Handing it back loses that."
-            : h.loan.recourse
+            : loan.recourse
               ? "You owe more than it is worth. At auction the shortfall is yours; handing it back clears the debt."
               : "You owe more than it is worth. Handing it back costs you the building and nothing more on the loan."}
         </div>

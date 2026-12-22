@@ -350,7 +350,7 @@ Method: 1,440 building-samples (4 seeds × months 36, 120 and 240 × 120 buildin
 | Prepayment penalty | **no**: none on firm sale or refinance | firm | debt.ts:1531, 1594, 3568 vs rivalDebt.ts:757–800 |
 | Leasing commission and cash fit-out | **no**: no commission line anywhere in streetRolls.ts or rivals.ts; fit-out becomes free rent | firm | leasing.ts:3140–3402 vs streetRolls.ts:2134 |
 | Construction overruns | **no**: 0 of 447 firm jobs ever moved budget | firm | dev.ts:3039–3125, contractors.ts:500–540 vs the build probe |
-| Income tax | **no**: firm uses a flat 25% on NOI − interest − basis × 0.7/33, no loss carry-forward, ignores its tax status; player has per-deed depreciation and an 80% NOL | mixed | sim.ts:1517–1535, tax.ts:167 vs rivals.ts:8100–8107 |
+| Income tax | **no**: firm uses a flat 25% on NOI − interest − basis × 0.7/33, no loss carry-forward (**fixed:** it ignored its tax status; `firmbills.rs income_tax` now charges a pension account and a core fund nothing, and a REIT only on what it keeps); player has per-deed depreciation and an 80% NOL | mixed | sim.ts:1517–1535, tax.ts:167 vs rivals.ts:8100–8107 |
 | Gains tax basis | **no**: firm uses the book average (basis ÷ deeds) | either | actions.ts:3640–3660 vs rivals.ts:4790, :4823 |
 | Tax appeal, 1031 exchange | player only | player | |
 | Planning lead before ground breaks | firm waits 19 months (`PLAN_LEAD_M`), player 0 | player | PARITY_PLAN.md |

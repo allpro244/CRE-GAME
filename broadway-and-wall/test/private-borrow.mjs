@@ -145,8 +145,13 @@ check((g.privateBorrowQuotes ?? []).length === 0, "declined quote removed");
 
 // Coupon month on private paper
 const cash1 = g.cash;
+const service = (s) => s.books.reduce((a, y) => a + y.debtSvc, 0);
+const service1 = service(g);
 g = E.advanceMonth(g, parcels, bbls, adjacency);
 const cpn = Math.round((face * 13.25) / 100 / 12);
+// the note floats: the month's payment is at the rate it was reset to
+const due = Math.round((face * g.holdings[bbl].loan.ratePct) / 100 / 12);
+check(due > 0 && Math.abs(service(g) - service1 - due) <= 1, `the month's debt service is the coupon at ${g.holdings[bbl].loan.ratePct}% (${Math.round(service(g) - service1)} vs ${due})`);
 check(g.cash <= cash1 - cpn + 50_000, `coupon roughly left cash (was ${cash1}, now ${g.cash}, cpn ${cpn})`);
 
 console.log(fails ? `\n${fails} failed\n` : "\nprivate-borrow pass\n");

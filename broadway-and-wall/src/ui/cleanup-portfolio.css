@@ -1,21 +1,25 @@
-/* Portfolio clean-up (ui-revamp/CLEANUP_PLAN.md §3, PR 8): one line per
+/* Portfolio clean-up (ui-revamp/CLEANUP_PLAN.md §3, PR 8): one row per
    holding, the row's verbs behind one "⋯" menu. */
 
 .tbl.tbl-book-one td { vertical-align: middle; white-space: nowrap; }
 /* the desk opened under a row (List, Refi, Ground lease, Assemble) wraps as before */
 .tbl.tbl-book-one td[colspan] { white-space: normal; vertical-align: top; }
 /* The address takes what the figures leave (max-width 0 lets the column
-   shrink below its text): a long street name ends in "…" with the full name
-   on hover, the Needs-you chips stay whole, and the book never runs past its
-   card, which used to clip Demand and Score at 1440 px. */
+   shrink below its text) and the book never runs past its card, which used to
+   clip Demand and Score at 1440 px. What is going on there and the Needs-you
+   chips sit on a second line, so they never cut the street name short. */
 .app .tbl.tbl-book-one td.book-prop {
   width: 100%; min-width: 150px; max-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
-.book-prop-in { display: flex; align-items: center; min-width: 0; }
-.book-addr { min-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.book-prop-in .book-needs { flex: none; }
+.book-prop-in { min-width: 0; }
+.book-addr { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; font-size: 12px; }
+.book-bits { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-prop-in .book-under .book-needs { flex: none; margin-left: 0; }
 .tbl.tbl-book-one td.book-occ { white-space: nowrap; line-height: inherit; }
-.tbl-book-one td:last-child { width: 1%; text-align: right; }
+/* (the ⋯ menu's cell; not the panel opened under a row, which spans the table) */
+.tbl-book-one td:last-child:not([colspan]) { width: 1%; text-align: right; }
+.app .tbl-book-one td[colspan] .btn-row { justify-content: flex-start; }   /* the panel under a row reads from the left */
 
 .row-menu { position: relative; display: inline-block; }
 .row-menu-btn { min-width: 30px; padding-left: 8px; padding-right: 8px; line-height: 1; }

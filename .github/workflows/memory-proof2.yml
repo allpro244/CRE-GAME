@@ -1,0 +1,41 @@
+# TEMPORARY: shell.gd's own line, in a small project with the real add-on and WebView2; removed before the merge.
+name: memory-proof2
+on:
+  push:
+    branches: [claude/memory-months]
+    paths: [".github/workflows/memory-proof2.yml", ".github/memory-proof/**"]
+permissions:
+  contents: read
+jobs:
+  line:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        line: ["with", "without"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: 1,000 parts of 1 MB, sent as shell.gd sends them
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"; $ProgressPreference = "SilentlyContinue"
+          $p = "$env:RUNNER_TEMP\p"; Copy-Item .github\memory-proof $p -Recurse
+          Invoke-WebRequest https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip -OutFile g.zip; Expand-Archive g.zip g
+          Invoke-WebRequest https://github.com/doceazedo/godot_wry/releases/download/v1.0.2/godot_wry.zip -OutFile w.zip; Expand-Archive w.zip w
+          New-Item -ItemType Directory $p\addons | Out-Null; Copy-Item w\godot_wry\addons\godot_wry $p\addons -Recurse
+          $line = (Select-String -Path broadway-and-wall\prototypes\street-block\godot\shell.gd -Pattern 'OS.set_environment\("WEBVIEW2').Line
+          "line: $line"
+          if ("${{ matrix.line }}" -eq "with") { (Get-Content $p\main.gd -Raw).Replace("`t#LINE", $line) | Set-Content $p\main.gd }
+          $exe = (Get-ChildItem g -Recurse -Filter "Godot_v4.8-stable_win64.exe" | Where-Object { -not $_.PSIsContainer })[0].FullName
+          $con = Join-Path (Split-Path $exe) "Godot_v4.8-stable_win64_console.exe"
+          & $con --headless --path $p --import 2>&1 | Select-Object -Last 5
+          $q = Start-Process -FilePath $con -ArgumentList "--rendering-method", "dummy", "--path", $p -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru; $null = $q.Handle
+          for ($i = 0; $i -lt 40 -and -not $q.WaitForExit(5000); $i++) {
+            $w = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"
+            if ($i -eq 1) { $w | ForEach-Object { "CMD $($_.CommandLine)" } }
+            "web view MB $(($w | ForEach-Object { [int]($_.PrivatePageCount/1MB) } | Sort-Object -Descending | Select-Object -First 3) -join ' ')"
+          }
+          Get-Content out.txt, err.txt | Select-Object -Last 40
+          Get-Process Godot* -ErrorAction SilentlyContinue | Stop-Process -Force
+          exit 0

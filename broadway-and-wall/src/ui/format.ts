@@ -13,14 +13,18 @@ export const usd = (n: number): string => {
 
 /**
  * A COVERAGE RATIO, WHERE IT MEANS SOMETHING (playtest B3): "146.86×" and
- * "−24.21×" were printed as if they were readings. At or under zero there is
- * no income to cover anything; above 10× the debt is a rounding error on the
+ * "−24.21×" were printed as if they were readings. Under zero the building
+ * lost money over the year; above 10× the debt is a rounding error on the
  * income. The exact figure goes in the hover (coverTitle).
  */
 export const cover = (x: number | null | undefined, unit = "×"): string =>
-  x === null || x === undefined || !Number.isFinite(x) ? "—" : x <= 0 ? "no income" : x > 10 ? `>10${unit}` : `${x.toFixed(2)}${unit}`;
+  x === null || x === undefined || !Number.isFinite(x) ? "—" : x < 0 ? `below 0${unit}` : x > 10 ? `>10${unit}` : `${x.toFixed(2)}${unit}`;
 export const coverTitle = (x: number | null | undefined): string | undefined =>
-  x !== null && x !== undefined && Number.isFinite(x) && (x <= 0 || x > 10) ? `Exactly ${x.toFixed(2)}×` : undefined;
+  x !== null && x !== undefined && Number.isFinite(x) && (x < 0 || x > 10) ? `Exactly ${x.toFixed(2)}×` : undefined;
+
+/** 1st, 2nd, 3rd, 4th. Kept on the page: the start menu draws before the engine is there to ask. */
+export const nth = (n: number): string =>
+  `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th"}`;
 
 export const sf = (n: number) => Number.isFinite(n) ? Math.round(n).toLocaleString() + " sf" : "—";
 export const pct = (n: number) => Number.isFinite(n) ? n.toFixed(2) + "%" : "—";

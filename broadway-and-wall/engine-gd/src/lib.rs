@@ -179,6 +179,10 @@ impl BwEngine {
         let lane = lane_of(&s);
         send_on(lane, Job { id: next_id(), call: String::new(), a: s, b: String::new(), n: 0, read: false, raw: true })
     }
+    /// How much of a new game's opening is dealt, in thousandths; -1 when none is being dealt (the start screen).
+    #[func]
+    fn opening_dealt() -> i64 { engine_rs::creation::dealt::now() as i64 }
+
     /// The jobs finished since the last poll, as [id, answer, raw, more] in the order they finished: `raw`, the answer
     /// is the page's message as it is to be posted (`submit_raw`); else the call's answer string. `more`: a part of a
     /// long answer, the rest of it still to come under the same id.

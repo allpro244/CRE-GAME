@@ -92,7 +92,7 @@ func _weld_ends() -> void:
 					var den := h.cross(u)
 					if absf(den) < 0.3 * u.length():
 						continue
-					var t := (a - p).cross(h) / -den     # along o, 0..1
+					var t := (a - p).cross(h) / den      # along o, 0..1
 					var d2 := (a - p).cross(u) / den        # ahead of p
 					if d2 > -2.5 and d2 < WELD and t * u.length() > 8.0 and (1.0 - t) * u.length() > 8.0 and d2 < best - 4.0:
 						best = maxf(d2, 0.0); bn = -1; be = o; bt = t
@@ -513,16 +513,17 @@ func _read_parked() -> void:
 	_parked_read = true
 	var t0 := Time.get_ticks_msec()
 	var w = get_parent().get_parent() if get_parent() else null
-	if w != null and "streets" in w and w.streets != null and "_car_mat" in w.streets:
-		for mi in w.streets.find_children("*", "MultiMeshInstance3D", true, false):
-			if mi.material_override != w.streets._car_mat or mi.multimesh == null:
-				continue
-			var mm: MultiMesh = mi.multimesh
-			var bb := mm.mesh.get_aabb()
-			for k in mm.instance_count:
-				var xf: Transform3D = mi.global_transform * mm.get_instance_transform(k)
-				var fwd := xf.basis * Vector3(0, 0, -1)
-				_parked.append([Vector2(xf.origin.x, -xf.origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked", mm, k, false])
+	if w != null and "streets" in w and w.streets != null and "xf" in w.streets:
+		# (from streets.gd's own list of what it put where: the drawn batches share meshes and materials)
+		for kind in w.streets.LIFE_CARS:
+			var mesh: Mesh = preload("res://life_meshes.gd").mesh(kind)
+			var bb := mesh.get_aabb() if mesh != null else AABB(Vector3(-1, 0, -2.4), Vector3(2, 1.5, 4.8))
+			var by_cell: Dictionary = w.streets.xf.get(kind, {})
+			for cell in by_cell:
+				for it in by_cell[cell]:
+					var x: Transform3D = it[0]
+					var fwd := x.basis * Vector3(0, 0, -1)
+					_parked.append([Vector2(x.origin.x, -x.origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked", null, 0, false])
 
 	e_park.resize(e_a.size() * 2)
 	e_park.fill(INF)
@@ -563,6 +564,7 @@ func _read_parked() -> void:
 			continue
 		e_park[k] = minf(e_park[k], absf(side) - float(q[3]) - 0.1)
 	_settle_ways()
+	print("TRAFFIC %d parked cars" % _parked.size())
 	print("TRAFFIC parked rows, ways and stop lines settled in %d ms" % (Time.get_ticks_msec() - t0))
 
 
@@ -634,7 +636,7 @@ func _stop_lines() -> void:
 # intersections): a car streets.gd parked there is taken away (hidden, and out of the check)
 func _clear_corners() -> void:
 	var w = get_parent().get_parent() if get_parent() else null
-	if w == null or not "streets" in w or w.streets == null or not "_car_mat" in w.streets:
+	if w == null or not "streets" in w or w.streets == null:
 		return
 	var ng := {}
 	for nd in node_pos.size():

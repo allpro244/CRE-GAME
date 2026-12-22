@@ -18,6 +18,7 @@ uniform sampler2D drive_tex : filter_nearest;
 uniform sampler2D inst_tex : filter_nearest;
 uniform sampler2D car_tex : filter_nearest;
 uniform float axle = 1.4;              // this model's: its middle to where it bears on the road
+uniform float left = 0.0;              // and how far towards the middle of the road it keeps
 uniform float clock = 0.0;             // city_clock.gd (only which cycle it is: the time itself is TIME)
 uniform vec3 eye = vec3(0.0);          // the camera (life.gd: the shadow pass has its own view)
 instance uniform int inst_base = 0;    // this chunk's first row; -1: the row is in the instance's custom data
@@ -98,6 +99,7 @@ void vertex() {
 	vec2 q0 = path(base, a.z, s - axle);
 	vec2 p = (q0 + q1) * 0.5;
 	vec2 d = normalize(q1 - q0 + vec2(1e-6, 0.0));
+	p -= vec2(d.y, -d.x) * left;
 	float away = distance(vec3(p.x, 0.0, -p.y), eye);
 	on = on && away >= from_m && away < to_m;
 	float size = on ? 1.0 - smoothstep(FADE, FAR, away) : 0.0;

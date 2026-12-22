@@ -31,7 +31,7 @@ const FAR_CELL := 0.22              # metres: far cars' corners merged on this g
 const DETAIL_M := 45.0              # metres from the camera: nearer cars wear the full model and cast shadows
 const LIGHT_M := 180.0              # and nearer than this the light one
 const MARGIN := 24.0                # the pools hold the cars this much further out than they draw
-const OUT := 4.5                    # cars laid out for each one life.CARS asks for: it set the share of two systems that drove some streets twice over; this keeps as many in view as they had
+const OUT := 2.2                    # cars laid out for each one life.CARS asks for: it set the share of two systems that drove some streets twice over; this keeps as many in view as they had
 const CHUNK := 300.0                # cars are drawn in chunks of the town this size: the engine culls the chunks out of view
 const NEAR_CELL := 100.0
 const CYCLE := 60
@@ -92,6 +92,7 @@ func build(P: Dictionary, tr: Node3D, cars: float) -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://life_flow.gdshader")
 		mat.set_shader_parameter("axle", AXLE[m])
+		mat.set_shader_parameter("left", LEFT[m])
 		mats.append(mat)
 	_plan = LOOPS.new()
 	_plan.share = OUT * cars
@@ -316,7 +317,8 @@ func place(c: int) -> Array:
 	var at := cubic_interpolate_hermite(drive[k], drive[k + 1], drive[k + 2], drive[k + 3], ph - int(ph))
 	var x: float = AXLE[_kind(c)]
 	var q1 := _path(s, at + x); var q0 := _path(s, at - x)
-	return [(q0 + q1) * 0.5, (q1 - q0).normalized(), lerpf(drive[k + 1], drive[k + 3], ph - int(ph))]
+	var d := (q1 - q0).normalized()
+	return [(q0 + q1) * 0.5 - Vector2(d.y, -d.x) * LEFT[_kind(c)], d, lerpf(drive[k + 1], drive[k + 3], ph - int(ph))]
 
 
 static func cubic_interpolate_hermite(x0: float, v0: float, x1: float, v1: float, u: float) -> float:

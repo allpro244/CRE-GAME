@@ -3,7 +3,7 @@
 #   godot --headless --path /tmp/godot-dev --script "$PWD/tools/check-cars.gd" --fixed-fps 30 -- \
 #     --cars-city=/absolute/payload.json [--cars-runs=street,play,far] [--cars-moves=still,pan,zoom,orbit,month]
 #     [--cars-secs=8] [--cars-at=x,y] [--cars-out=DIR [--cars-every=10]] (pictures, and where each car should be in them: with a display, not --headless)
-#     [--cars-max=0] (exit 1 if a run counts more)
+#     [--cars-max=0] (exit 1 if a run counts more) [--cars-overlap] (and do any two bodies meet?)
 #
 # It drives the shell's own map camera and asks life for every car the camera draws, wherever it is
 # (life's cars_drawn). A car counts only while it is on the screen in BOTH frames, at least MIN_PX long
@@ -105,13 +105,43 @@ func run() -> void:
 			var bad: int = tot["appear"] + tot["vanish"] + tot["jump"] + tot["model"]
 			worst = maxi(worst, bad)
 			print("CARS %-8s %-6s %6d %7d %7d %7d %7d %6d %8.0f %8.0f %7.1f" % [rn, mv, tot["seen"], tot["appear"], tot["vanish"], tot["sudden"], tot["jump"], tot["model"], bad * 60.0 / secs, float(tot["out"]) / frames, float(tot["inside"]) / frames])
-	if "pops" in life.traffic:
-		print("CARS traffic.gd's own count of cars taken off on the screen: %d" % life.traffic.pops)
+	if args.has("--cars-overlap"):
+		_overlaps(life.flow, life.traffic)
 	if args.has("--cars-max") and worst > int(args["--cars-max"]):
 		print("CARS FAIL: a run counted %d" % worst)
 		quit(1)
 		return
 	quit()
+
+
+# Do any two cars' bodies meet, anywhere in the town? The laps repeat with the lamps, so one cycle, a second
+# at a time, is every moment there will ever be.
+func _overlaps(flow, traffic) -> void:
+	var half := [2.42, 2.3, 2.5, 2.7, 3.7, 6.0, 3.7, 0.9, 2.05]      # flow.MODELS' half lengths and widths
+	var wide := [0.93, 0.93, 0.93, 1.0, 1.2, 1.25, 1.2, 0.3, 0.93]
+	var clock = load("res://city_clock.gd")
+	var was: float = clock.t
+	var secs := 0
+	var at := {}
+	for sec in 60:
+		clock.t = float(sec)
+		var grid := {}
+		for c in flow.total:
+			var q: Array = flow.place(c)
+			var m: int = flow._kind(c)
+			var me := [q[0], q[1], half[m], wide[m]]
+			var k := Vector2i(floori(q[0].x / 14.0), floori(q[0].y / 14.0))
+			for dx in [-1, 0, 1]:
+				for dy in [-1, 0, 1]:
+					for b in grid.get(k + Vector2i(dx, dy), []):
+						if (b[0] - q[0]).length_squared() < 170.0 and traffic._sat(me, b):
+							secs += 1
+							at[Vector2i(q[0] / 20.0)] = true
+			if not grid.has(k):
+				grid[k] = []
+			grid[k].append(me)
+	clock.t = was
+	print("CARS overlaps: %d cars laid out; %.2f pairs touching at any moment, at %d places in the town" % [flow.total, secs / 60.0, at.size()])
 
 
 func _in_view(p: Vector2, xf: Transform3D, cam: Camera3D, share := 1.0) -> bool:

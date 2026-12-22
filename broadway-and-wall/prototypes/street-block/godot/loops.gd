@@ -24,6 +24,7 @@ const ACC := 1.9                     # m/s2, pulling away
 const BRAKE := 2.8                   # m/s2, stopping
 const CLEAR := 2.1                   # metres, bumper to bumper at a standstill
 const HEADWAY := 2.1                 # seconds between the cars of a platoon through a green
+const LONG := 5000.0                 # metres
 const SHORT := 9.0                   # metres: a stretch between two junctions no car could stand in
 
 var G                                # traffic.gd
@@ -38,6 +39,7 @@ var drive := PackedFloat32Array()
 var slots: Array = []
 var stats := {}
 var _cross: Array = []
+var _right := {}                     # junction -> [its four arriving lanes, the lane on the right of each]
 var part := PackedByteArray()        # per lane: the half of the green it has, 1 or 2; 0: all of it
 var _out: Array = []                 # one result per loop (filled on worker threads)
 var _seed := 1
@@ -58,6 +60,7 @@ func plan(g, dem: PackedFloat32Array, sd: int) -> void:
 			if alive[l]:
 				_kill(l)
 		_even()
+	_break_up()
 	_follow()
 	stats["plan_ms"] = Time.get_ticks_msec() - t0
 	_out.resize(loops.size())
@@ -113,18 +116,52 @@ func _lanes() -> void:
 		ins.append([])
 		outs.append([])
 	var km := 0.0
+	var stood := {}                      # 20 m cell -> the cars parked in it
+	for q in G._parked:
+		var c := Vector2i(floori(q[0].x / 20.0), floori(q[0].y / 20.0))
+		if not stood.has(c):
+			stood[c] = []
+		stood[c].append(q)
 	for e in ne:
 		for f in 2:
 			if e < G.e_one.size() and G.e_one[e] >= 0 and G.e_one[e] != f:
 				continue
+			if G.e_one[e] < 0 and G._lane_off(e, 0, 0, 0.0) + G._lane_off(e, 1, 0, 0.0) < 2.1:
+				# (a two-way street with no room for two to pass: one way after all)
+				var d: Vector2 = G.node_pos[G.e_b[e]] - G.node_pos[G.e_a[e]]
+				if (f == 1) != (d.y > 0.0 or (d.y == 0.0 and d.x > 0.0)):
+					continue
 			for k in G.e_lanes[e]:
 				var l: int = (e * 2 + f) * 2 + k
+				if _blocked(l, stood):
+					continue
 				alive[l] = 1
 				ins[_head(l)].append(l)
 				outs[_tail(l)].append(l)
 				km += G.e_len[e]
 	stats["lane_km"] = km / 1000.0
 	_even()
+
+
+# does a car stand parked in this lane (or so near that one driving there would touch it)?
+func _blocked(l: int, stood: Dictionary) -> bool:
+	var e: int = l >> 2; var f: int = (l >> 1) & 1
+	var L: float = G.e_len[e]
+	var p0: Array = G._lane_pt(e, f, l & 1, 0.0, 0.0)
+	var seen := {}
+	for k in int(L / 10.0) + 2:
+		var q: Vector2 = p0[0] + p0[1] * minf(k * 10.0, L)
+		var c := Vector2i(floori(q.x / 20.0), floori(q.y / 20.0))
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				var cc := c + Vector2i(dx, dy)
+				if seen.has(cc):
+					continue
+				seen[cc] = true
+				for car in stood.get(cc, []):
+					if G._sat([p0[0] + p0[1] * L * 0.5, p0[1], L * 0.5 - 2.0, 0.92], car):
+						return true
+	return false
 
 
 # as many lanes must leave a junction as arrive, and none may have to turn back on itself
@@ -214,6 +251,7 @@ func _join() -> void:
 	rng.seed = _seed
 	var crossing := 0
 	_cross = []
+	_right = {}
 	next.fill(-1)
 	part.resize(next.size())
 	part.fill(0)
@@ -293,6 +331,17 @@ func _join() -> void:
 					part[x] = 2; part[y] = 1
 		for i in n:
 			next[a[i]] = b[to[i]]
+		# (where all four could turn right instead: _break_up)
+		if lit and n == 4 and cost < 30.0:
+			var r := []
+			for i in n:
+				for j in n:
+					var turn := wrapf(atan2(pb[j][1].y, pb[j][1].x) - atan2(pa[i][1].y, pa[i][1].x), -PI, PI)
+					if turn < -0.9 and turn > -2.2 and one[i][j] < 900.0 and not r.has(b[j]):
+						r.append(b[j])
+						break
+			if r.size() == n:
+				_right[v] = [a.duplicate(), r]
 	stats["crossing"] = crossing
 
 
@@ -312,6 +361,47 @@ func _cost(v: int, a: Array, pa: Array, pb: Array, one: Array, to: Array, lit: b
 # do the ways of arriving lanes i and j cross, green together?
 func _meet(v: int, a: Array, pa: Array, pb: Array, to: Array, i: int, j: int) -> bool:
 	return G._group(v, a[i] >> 2) == G._group(v, a[j] >> 2) and Geometry2D.segment_intersects_segment(pa[i][0], pb[to[i]][0], pa[j][0], pb[to[j]][0]) != null
+
+
+# A long loop is only as good as its worst junction: every platoon on it has to get round whole. So one
+# longer than LONG is cut in pieces, at crossroads where all four ways turn right instead of going on.
+func _break_up() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed
+	var spots := _right.keys()
+	for i in range(spots.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var x = spots[i]; spots[i] = spots[j]; spots[j] = x
+	var turned := 0
+	for v in spots:
+		var a: Array = _right[v][0]; var r: Array = _right[v][1]
+		var was := _longest(a)
+		if was < LONG:
+			continue
+		var old := a.map(func(l): return next[l])
+		for i in 4:
+			next[a[i]] = r[i]
+		if _longest(a) < was * 0.96:
+			turned += 1
+		else:
+			for i in 4:
+				next[a[i]] = old[i]
+	stats["turned"] = turned
+
+
+# metres round the longest of the loops these lanes are on
+func _longest(a: Array) -> float:
+	var best := 0.0
+	for l0 in a:
+		var m := 0.0
+		var l: int = l0
+		while true:
+			m += G.e_len[l >> 2]
+			l = next[l]
+			if l < 0 or l == l0:
+				break
+		best = maxf(best, m)
+	return best
 
 
 func _follow() -> void:
@@ -356,8 +446,8 @@ func _drive_loop(li: int) -> Dictionary:
 		var e: int = l >> 2; var f: int = (l >> 1) & 1
 		var L: float = G.e_len[e]
 		var v: float = G.e_v[e]
-		var s0: float = minf(G._sb(e, f == 0) + 2.3, L * 0.45)
-		var s1: float = L - minf(G._sb(e, f == 1) + 1.2, L * 0.45)
+		var s0: float = minf(_round(e, f == 0) + 2.3, L * 0.45)
+		var s1: float = L - minf(_round(e, f == 1) + 1.2, L * 0.45)
 		var p0: Array = G._lane_pt(e, f, l & 1, s0, 0.0)
 		var p1: Array = G._lane_pt(e, f, l & 1, s1, 0.0)
 		pts.append(p0[0]); lim.append(v)
@@ -367,7 +457,7 @@ func _drive_loop(li: int) -> Dictionary:
 			var half := part[l]
 			g_at.append([pts.size() - 1, G._group(nd, e) * 30.0 + (13.0 if half == 2 else 0.0), 0, [GREEN, 11.0, 12.0][half]])
 		var e2: int = nx >> 2; var f2: int = (nx >> 1) & 1
-		var p2: Array = G._lane_pt(e2, f2, nx & 1, minf(G._sb(e2, f2 == 0) + 2.3, G.e_len[e2] * 0.45), 0.0)
+		var p2: Array = G._lane_pt(e2, f2, nx & 1, minf(_round(e2, f2 == 0) + 2.3, G.e_len[e2] * 0.45), 0.0)
 		var bend := absf(p1[1].angle_to(p2[1]))
 		var span: float = p1[0].distance_to(p2[0])
 		var vb := minf(v, G.e_v[e2])
@@ -500,6 +590,16 @@ func _platoon(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFl
 	while xs.size() > 1 and not _apart(xs[-1], kinds[xs.size() - 1][2] * 0.5, xs[0], kinds[0][2] * 0.5, L):
 		xs.pop_back()
 	return {"xs": xs, "n": n, "home": h, "kinds": kinds}
+
+
+# how far from the end of a street (at_b: the b end) the way round begins: at a junction its stop line; at a
+# sharp corner of one street far enough back that a long car keeps off the other side of the road
+func _round(e: int, at_b: bool) -> float:
+	var v: int = G.e_b[e] if at_b else G.e_a[e]
+	var es: Array = G.node_edges[v]
+	if es.size() == 2 and cos(G._heading_out(v, es[0]) - G._heading_out(v, es[1])) > -0.85:
+		return maxf(G._sb(e, at_b), 9.0)
+	return G._sb(e, at_b)
 
 
 # round a junction from p to q (each a point and the way it runs there), u 0..1: an even bend, the

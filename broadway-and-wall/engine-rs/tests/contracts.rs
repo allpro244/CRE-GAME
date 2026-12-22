@@ -3,7 +3,7 @@
 //! day they were signed. This plays the recorded town forward and holds each month's new contracts to the start's test.
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{self, devplan, land, lots, streetread};
+use engine_rs::month::{self, devplan, firmreview, land, lots, streetread};
 use std::io::Read;
 
 fn gz(name: &str) -> String {
@@ -41,4 +41,39 @@ fn contracts_pass_the_start_they_were_signed_for() {
     assert!(signed >= 10, "only {signed} contracts signed: the test has nothing to hold");
     // (what is left is the 19 months: the start reads vacancy nearer than the signing did)
     assert!(fail * 10 <= signed, "{fail} of {signed} contracts fail the start's sum on the day they were signed");
+}
+
+/// SIGNED MEANS SOLD. While a builder holds a site under contract its owner neither lists it nor sells it to anyone else; only
+/// a lender's or a court's sale goes through.
+#[test]
+fn a_site_under_contract_is_off_the_market() {
+    engine_rs::state::load_parcels(&gz("town0.parcels-6a0d2a4c.json.gz")).unwrap();
+    engine_rs::state::load_adjacency(&gz("town0.adjacency.json.gz")).unwrap();
+    month::hold_state(serde_json::from_str(&gz("conserve-550991-m060.state.json.gz")).unwrap());
+    // each lot signed since the test began, and its builder
+    let mut held: std::collections::BTreeMap<String, String> = Default::default();
+    let (mut watched, mut bad) = (0, vec![]);
+    for _ in 0..30 {
+        let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
+        assert!(!r.starts_with("error"), "{r}");
+        month::with_held(|s| {
+            for c in s.comps.iter().flatten().filter(|c| c.m.0 == s.month.0) {
+                let Some(firm) = held.get(&c.bbl) else { continue };
+                if c.distress != Some(true) && c.forced != Some(true) && c.buyer != *firm { bad.push(format!("month {}: {} {} sold it to {} under {firm}'s contract, off market {:?}", s.month.0, c.bbl, c.seller, c.buyer, c.offMarket)); }
+            }
+            let now: std::collections::BTreeMap<String, String> = s.cityPlans.iter().flatten()
+                .flat_map(|pl| std::iter::once(&pl.bbl).chain(pl.assemble.iter().flatten()).map(move |b| (b, pl)))
+                .filter(|(b, pl)| (held.contains_key(*b) || pl.decidedM.0 == s.month.0) && firmreview::under_contract(s, b).is_some())
+                .filter_map(|(b, pl)| Some((b.clone(), s.rivals.iter().find(|r| Some(&r.id) == pl.firmId.as_ref())?.name.clone()))).collect();
+            for l in s.listings.iter().filter(|l| now.contains_key(&l.bbl)) {
+                if l.distress != Some(true) && l.receiverFor.is_none() && l.loanBasis.is_none() { bad.push(format!("month {}: {} is for sale under contract", s.month.0, l.bbl)); }
+            }
+            watched += now.len();
+            held = now;
+            Ok(())
+        }).unwrap();
+    }
+    println!("{watched} contract months watched");
+    assert!(watched >= 100, "only {watched} contract months: the test has nothing to hold");
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

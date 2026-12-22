@@ -134,3 +134,21 @@ Links, quotes and what could not be opened: `LAND_VALUE_SOURCES.md`.
 - No player actions, saves, ground leases or landmarks were tested.
 
 Measuring code: `broadway-and-wall/land-study/`.
+
+## After the height cost (2026-12-22): why opening land rose
+
+Opening land rose 1% to 46% when height was priced by its sources and builders could find the best height. Two causes, split on the same seeds:
+
+| Town | Land | Builders' sum | Opening price (made up) | Share of the rise that is the made-up price |
+|---|---|---|---|---|
+| Metropolis 4 | +45% | +39% | +55% | 47% |
+| Metropolis 6 | +36% | +39% | +32% | 43% |
+| Largest city, 777 | +46% | +21% | +81% | 73% |
+| Largest city, 4242 | +25% | 0% | +62% | 99% |
+| Village 1 | +29% | +33% | +15% | 14% |
+| Village 2 | +34% | +50% | 0% | 0% |
+| Harbour 3 | +1% | +7% | -3% | none |
+| Harbour 5 | +19% | +22% | +15% | 37% |
+
+- The builders' part is real: the old search offered 1, 2, 4, 8, 14 floors and the tallest, and most lots pay best in between.
+- The other part is the known fault: the generator's price times a survey of at most 24 lots. It fades as lots sell; over years 5 to 15 the largest city's land is within 1.5% of before.

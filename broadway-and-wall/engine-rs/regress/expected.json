@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e76821bbdefb6870",
+  "fnv": "843cd04e6676b5a0",
   "month": 1,
   "cash": 2505701,
-  "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "caadbcf99e4af1f2",
+  "fnv": "f225d4822363cefe",
   "month": 13,
   "cash": 1856821.045688703,
-  "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "78edbd5a7b5b0c6b",
+  "fnv": "9276b6ff53873261",
   "month": 61,
   "cash": 1976206.1874691604,
-  "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6d02e725a0dfb9f9",
+  "fnv": "7d61fad7890443ec",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7c38142eccaf948d",
+  "fnv": "4b28bdfe59a420e4",
   "month": 240,
-  "cash": 137765.96632767236,
-  "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
+  "cash": 137765.21712741666,
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  }
 }

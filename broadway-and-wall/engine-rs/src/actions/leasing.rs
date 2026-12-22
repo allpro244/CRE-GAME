@@ -231,6 +231,11 @@ fn blend_extend(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, idx: f64)
     Answer::msg("Extended.")
 }
 
+/// The let apartments a buyout ends: their feet and what it costs, a year's rent at the building's grade.
+pub(super) fn flats_buyout(s: &GameState, rec: &ParcelRecord, h: &Holding) -> (f64, f64) {
+    let sf = lots::use_rentable_sf(rec, "multifamily") * h.occ.map_or(0.0, |v| v.0);
+    (round(sf), round(sf * rent::use_rent_psf_yr(rec, &s.econ, h.condition.as_str(), "multifamily", None) * T::BUYOUT_PREMIUM))
+}
 /// leasing.ts buyOutTenants (buyoutQuote inline)
 fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     let Some(h0) = s.holdings.get(bbl) else { return Answer::err("You don't own that.") };
@@ -245,8 +250,7 @@ fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     let occ = h0.occ.map_or(0.0, |v| v.0);
     // `!(h0.occ ?? 0)`: none, zero or NaN
     if h0.tenants.is_empty() && !(occ != 0.0 && !occ.is_nan()) { return Answer::err("No tenants to buy out; already vacant."); }
-    let res_sf = lots::use_rentable_sf(&rec, "multifamily") * occ;
-    let res_cost = round(res_sf * rent::use_rent_psf_yr(&rec, &s.econ, h0.condition.as_str(), "multifamily", None) * T::BUYOUT_PREMIUM);
+    let (res_sf, res_cost) = flats_buyout(s, &rec, h0);
     let total = q_cost + res_cost;
     // `total <= 0`: a NaN total goes on, as in TS
     if total <= 0.0 { return Answer::err("No tenants to buy out; already vacant."); }
@@ -261,15 +265,17 @@ fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     signing::move_deposit(s, bbl, -deposits);
     let h = s.holdings.get_mut(bbl).unwrap();
     let n = h.tenants.len();
-    let sf = q_sf + round(res_sf);
+    let sf = q_sf + res_sf;
     h.tenants = Vec::new();
     h.occ = Some(JsNum(0.0));
     h.makeReady = Some(Vec::new());
     h.leasingHold = Some(true);
     s.lois.retain(|l| l.bbl != bbl);
-    news(s, format!("Lease buyouts · {} · {} tenant{}, {}k sf for {}, at {}% over the remaining contracts. Building vacant; leasing halted.",
-        rec.address, n, if n == 1 { "" } else { "s" }, to_fixed(sf / 1000.0, 1), money(total), to_fixed((T::BUYOUT_PREMIUM - 1.0) * 100.0, 0)));
-    Answer::msg(format!("Vacated · {}", money(total)))
+    news(s, format!("Lease buyouts · {} · {} tenant{}, {}k sf for {}, {}% over the rent left on them.{} The building is empty and leasing has stopped.",
+        rec.address, n, if n == 1 { "" } else { "s" }, to_fixed(sf / 1000.0, 1), money(total), to_fixed((T::BUYOUT_PREMIUM - 1.0) * 100.0, 0),
+        if deposits > 0.0 { format!(" {} of deposits returned.", money(deposits)) } else { String::new() }));
+    Answer::msg(if deposits > 0.0 { format!("Building empty · {} to end the leases, {} of deposits returned", money(total), money(deposits)) }
+        else { format!("Building empty · {} to end the leases", money(total)) })
 }
 
 /// autoLeaseDesk(next, parcels) on a new state object

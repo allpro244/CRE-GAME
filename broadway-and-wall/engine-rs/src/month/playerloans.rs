@@ -95,6 +95,10 @@ pub fn dscr(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Option<f64> {
 }
 /// debt.ts lenderValue: the lender's appraisal, else the deed's value
 pub fn lender_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+    // between a closing and the month's first look at the loan, the lender's figure is the one it lent on (reappraise)
+    if let Some(l) = h.loan.val() {
+        if h.apprM.is_none_or(|m| m.0 < l.originM.0) { if let Some(v) = l.origValue { return round(v.0); } }
+    }
     match h.apprV { Some(v) => v.0, None => cr::owned_holding_value_from_rec(s, dv, rec, h) }
 }
 /// debt.ts ltv

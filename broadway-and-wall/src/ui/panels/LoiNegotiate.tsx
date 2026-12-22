@@ -13,7 +13,7 @@ import { marketRentFor } from "@/iface/gen/leasing";
 import type { RentBasis } from "@/shared/types/engine/leasing";
 import { dominantUse } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
-import { bumpOf, loiSigningCost, loiSigningCash, depositAtSigning, netEffectivePsf, termBandM, termPushBands, letterView } from "@/iface/gen/leasing";
+import { bumpOf, loiSigningBill, loiSigningCost, loiSigningCash, depositAtSigning, netEffectivePsf, ownerEffectivePsf, termBandM, termPushBands, letterView } from "@/iface/gen/leasing";
 import { DEFAULT_BUMP_PCT } from "@/shared/leasing";
 import { freeCeilM } from "@/iface/gen/tenantMarket";
 import { usd, sf, pctSigned } from "@/ui/format";
@@ -32,6 +32,16 @@ export function loiMarketPsf(
   // A letter is written at a face rent, so its market is face by default;
   // its net effective is read against the effective market (playtest M7).
   return marketRentFor(game.econ, rec, h, loi.use ?? dominantUse(rec), basis);
+}
+
+/**
+ * ONE READ OF A LETTER for every screen that prints one (card, pop-up, counter, desk list, rent roll): its rent after
+ * free months and fit-out, the market measured the same way, and the cash that signing it takes.
+ */
+export function letterRead(game: GameState, parcels: ParcelTable, loi: LOI) {
+  const market = loiMarketPsf(game, parcels, loi, "effective");
+  const ne = ownerEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
+  return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, bill: loiSigningBill(game, loi) };
 }
 
 export function loiTiCap(loi: LOI, market: number): number {

@@ -268,7 +268,7 @@ pub fn tick_beliefs(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         if s.beliefs.is_none() { s.beliefs = Some(JsMap::new()); }
         update(s, parcels, "street", None);
     }
-    let firms: Vec<(String, Vec<String>)> = s.rivals.iter().filter(|r| alive(r)).map(|r| (r.id.clone(), r.bbls.clone())).collect();
+    let firms: Vec<(String, Vec<String>)> = s.rivals.iter().filter(|r| alive(r)).map(|r| (r.id.clone(), r.bbls.to_vec())).collect();
     for (id, bbls) in firms {
         live.push(id.clone());
         if due || s.beliefs.as_ref().and_then(|b| b.get(&id)).is_none() {
@@ -276,7 +276,7 @@ pub fn tick_beliefs(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
             update(s, parcels, &id, Some(&bbls));
         }
     }
-    if due { if let Some(b) = s.beliefs.as_mut() { b.0.retain(|(id, _)| live.contains(id)); } }
+    if due { if let Some(b) = s.beliefs.as_mut() { b.retain(|id, _| live.iter().any(|x| x == id)); } }
 }
 
 /// beliefOf: a firm's belief of a class (the street's when it has none), as (g, dev).

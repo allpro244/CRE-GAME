@@ -31,9 +31,9 @@ const argv = process.argv.slice(2);
  * src/actions, ...) is never compiled into the pkg, and neither are the
  * binaries (src/bin), so they are left out: a port of a month step or an
  * action does not touch the stamp, and parallel ports stop conflicting on it
- * (2026-12-15). Read off lib.rs, so a new gated module is left out too.
+ * (2026-12-15). The examples (timing tools) are left out for the same reason. Read off lib.rs, so a new gated module is left out too.
  */
-const GATED = new Set(["src/bin", "tests"]);   // never in the shipped build (tests/: cargo test alone)
+const GATED = new Set(["src/bin", "tests", "examples"]);   // never in the shipped build (tests/: cargo test alone)
 for (const m of readFileSync(join(CRATE, "src", "lib.rs"), "utf8").matchAll(/#\[cfg\(feature = "typed-state"\)\]\s*pub mod (\w+);/g)) GATED.add(`src/${m[1]}`);
 function sources(dir = CRATE) {
   const out = [];

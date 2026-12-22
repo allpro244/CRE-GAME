@@ -20,7 +20,7 @@ fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldg
 fn capital_str(c: CapitalSource) -> String { serde_json::to_value(c).unwrap().as_str().unwrap().to_string() }
 fn row_of<'a>(s: &'a GameState, r: &Rival, bbl: &str) -> Option<&'a CityLoan> { super::workout::row_on(s, &r.id, bbl) }
 /// rivals.ts ownerOf: the first firm whose book lists the deed.
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 /// rivals.ts exiting.
 fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
 

@@ -9,7 +9,7 @@ use crate::state::{JsMap, JsNum};
 use super::tables as T;
 use super::firmreview as fr;
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<ParcelRecord> {
     let mut snap = super::lots::TownSnap::new(s, p);
     super::lots::resolve_rec(p, s, &mut snap, bbl)

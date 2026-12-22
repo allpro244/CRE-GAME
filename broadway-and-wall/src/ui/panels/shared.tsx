@@ -240,7 +240,7 @@ export function Big({ label, value, bad, warn, title, why }: { label: string; va
   const gloss = title ? undefined : glossFor(label);
   return (
     <div className="big-stat" title={title ?? gloss}>
-      <div className={"big-label" + (gloss ? " has-gloss" : "")}>{label}{why && <> {why}</>}</div>
+      <div className={"big-label" + (title || gloss ? " has-gloss" : "")}>{label}{why && <> {why}</>}</div>
       {/* A long reading (a band, a label, "3.8 yrs avg") steps down a size
           rather than breaking across two or three lines of a tile. */}
       <div className={"big-value mono" + (bad ? " v-bad" : warn ? " v-warn" : "") + (value.length > 14 ? " big-value-xl" : value.length > 9 ? " big-value-long" : "")}>{value}</div>
@@ -336,7 +336,7 @@ export function Row({ k, v, strong, bad, warn, title, why }: {
   const gloss = title ? undefined : glossFor(k);
   return (
     <>
-      <div className={"k" + (gloss ? " has-gloss" : "")} title={title ?? gloss}>{k}{why && <> {why}</>}</div>
+      <div className={"k" + (title || gloss ? " has-gloss" : "")} title={title ?? gloss}>{k}{why && <> {why}</>}</div>
       <div className={"v mono" + (strong ? " v-strong" : "") + (bad ? " v-bad" : warn ? " v-warn" : "") + (long ? " v-long" : "")} title={title}>{v}</div>
     </>
   );

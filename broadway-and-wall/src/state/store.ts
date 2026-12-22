@@ -1163,6 +1163,9 @@ function send<R>(fn: (...a: any[]) => R, args: unknown[]): R | Promise<R | null>
 
 const DROPPED = "That did not go through. Press it again.";
 let turn: Promise<void> = Promise.resolve();
+// The game the last answered order was sent on. A message reads what its order did from here: the game at the moment of
+// the press may be an order older, and "Paid $350K" then counted two payments. Read it before any other await.
+let sentOn!: GameState;
 /**
  * AN ORDER, AND WHAT CAME BACK. The engine takes one order at a time and answers a moment later, so orders wait for
  * each other here. `game` can also move meanwhile: a slider on the Build tab or a setting writes it without asking
@@ -1182,7 +1185,7 @@ async function landed<R>(order: (g: GameState) => R | Promise<R | null>): Promis
       const r = r0 instanceof Promise ? await r0 : r0;
       if (simBusy()) throw HELD;   // a month went out meanwhile: it lands, this does not
       const now = useStore.getState().game;
-      if (r && now === from) return r;
+      if (r && now === from) { sentOn = from; return r; }
       if (!r || !now || now.seed !== from.seed || now.month !== from.month) break;
       from = now;
     }
@@ -1494,7 +1497,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const on = w.includes(bbl);
     const next = { ...game, watch: on ? w.filter((b) => b !== bbl) : [...w, bbl] };
     set({ game: next });
-    toast(on ? `${addressOf(bbl)} is off your shortlist.` : `${addressOf(bbl)} is on your shortlist. You will be told if it comes up for sale.`);
+    toast(on ? `${addressOf(bbl)} is off your shortlist.` : `${addressOf(bbl)} is on your shortlist.${game.listings.some((l) => l.bbl === bbl) ? "" : " You will be told if it comes up for sale."}`);
     void persist(next);
   },
   advance: (opts) => {
@@ -1623,7 +1626,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const shut = ownerShut(r.s, bbl);
     if (shut) toast(`The owner ended talks. ${shut}`, "err");
     else {
-      const was = game.approaches[bbl]?.ask ?? 0, ask = r.s.approaches[bbl]?.ask ?? was;
+      const was = sentOn.approaches[bbl]?.ask ?? 0, ask = r.s.approaches[bbl]?.ask ?? was;
       toast(ask >= was ? `The owner will not go below ${usdShort(was)}.` : px !== undefined && ask <= px + 500
         ? `The owner accepts ${usdShort(ask)}. You can buy at that price now.` : `The owner came down to ${usdShort(ask)}. That is the last price.`);
     }
@@ -1703,9 +1706,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return { ok: false, msg: "" };
     // An error can still carry a new state — a counter the tenant took but you
     // could not fund kills the deal, and that has to stick.
-    if (r.err) { toast(r.err, "err"); if (r.s !== game) { set({ game: r.s }); void persist(r.s); } return { ok: false, msg: r.err }; }
+    if (r.err) { toast(r.err, "err"); if (r.s !== sentOn) { set({ game: r.s }); void persist(r.s); } return { ok: false, msg: r.err }; }
     set({ game: r.s });
-    const loi = game.lois.find((l) => l.id === id);
+    const loi = sentOn.lois.find((l) => l.id === id);
     if (action === "decline" && loi) toast(`Turned down ${loi.name} at ${addressOf(loi.bbl)}.`);
     else if (r.msg) toast(r.msg);
     void persist(r.s);
@@ -1837,7 +1840,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!next) return;
     // Nothing to hang up on: a stale click on a file that lapsed between the
     // render and the press. Say nothing rather than toast a lie.
-    if (next === game) return;
+    if (next === sentOn) return;
     set({ game: next });
     toast("You turned the owner down. You can still call them yourself.");
     void persist(next);
@@ -1848,7 +1851,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = await landed((g) => send(answerAsk, [g, parcels, id, action]));
     if (!r) return;
-    if (r.err) { toast(r.err, "err"); if (r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
+    if (r.err) { toast(r.err, "err"); if (r.s !== sentOn) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
     if (r.msg) toast(r.msg);
     void persist(r.s);
@@ -1862,7 +1865,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const l = r.s.holdings[bbl]?.loan;
-    toast(l ? `Refinanced at ${l.ratePct.toFixed(2)}%.${moneyMoved(game, r.s, bbl)} Due ${monthLabel(l.maturityM)}.` : "Refinanced.");
+    toast(l ? `Refinanced at ${l.ratePct.toFixed(2)}%.${moneyMoved(sentOn, r.s, bbl)} Due ${monthLabel(l.maturityM)}.` : "Refinanced.");
     void persist(r.s);
   },
   placeMezz: async (bbl) => {
@@ -1873,7 +1876,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const l = r.s.holdings[bbl]?.mezz;
-    toast(l ? `Mezzanine loan closed.${moneyMoved(game, r.s, bbl)} It costs ${usdShort(l.monthlyPmt)} a month until ${monthLabel(l.maturityM)}.` : "Mezzanine loan closed.");
+    toast(l ? `Mezzanine loan closed.${moneyMoved(sentOn, r.s, bbl)} It costs ${usdShort(l.monthlyPmt)} a month until ${monthLabel(l.maturityM)}.` : "Mezzanine loan closed.");
     void persist(r.s);
   },
 
@@ -1918,7 +1921,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const l = r.s.holdings[bbl]?.loan;
-    toast(l ? `Paid ${usdShort(Math.abs(moved(game, r.s, bbl)))}. ${usdShort(l.balance)} left to repay, ${usdShort(l.monthlyPmt)} a month.` : r.msg ?? "Loan repaid.");
+    toast(l ? `Paid ${usdShort(Math.abs(moved(sentOn, r.s, bbl)))}. ${usdShort(l.balance)} left to repay, ${usdShort(l.monthlyPmt)} a month.` : r.msg ?? "Loan repaid.");
     void persist(r.s);
   },
 
@@ -1929,7 +1932,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Loan on ${addressOf(bbl)} repaid for ${usdShort(Math.abs(moved(game, r.s, bbl)))}.`);
+    toast(`Loan on ${addressOf(bbl)} repaid for ${usdShort(Math.abs(moved(sentOn, r.s, bbl)))}.`);
     void persist(r.s);
   },
 
@@ -1960,7 +1963,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Raise closed. Construction started at ${addressOf(bbl)}.${moneyMoved(game, r.s)}`);
+    toast(`Raise closed. Construction started at ${addressOf(bbl)}.${moneyMoved(sentOn, r.s)}`);
     void persist(r.s);
   },
   develop: async (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5) => {
@@ -1991,7 +1994,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // the scheme on the desk is now a crane on the lot: take the preview down
     set({ game: r.s, designPreview: null, designPeek: false, designSpin: false });
     const job = r.s.developments[bbl];
-    toast(`Construction started at ${addressOf(bbl)}.${moneyMoved(game, r.s, bbl)}${job ? ` Due to finish ${monthLabel(job.deliverM)}.` : ""}`);
+    toast(`Construction started at ${addressOf(bbl)}.${moneyMoved(sentOn, r.s, bbl)}${job ? ` Due to finish ${monthLabel(job.deliverM)}.` : ""}`);
     void persist(r.s);
   },
 
@@ -2063,7 +2066,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     set({ game: r.s });
     const job = r.s.developments[bbl];
-    toast(`Conversion started at ${addressOf(bbl)}.${moneyMoved(game, r.s, bbl)}${job ? ` Due to finish ${monthLabel(job.deliverM)}.` : ""}`);
+    toast(`Conversion started at ${addressOf(bbl)}.${moneyMoved(sentOn, r.s, bbl)}${job ? ` Due to finish ${monthLabel(job.deliverM)}.` : ""}`);
     void persist(r.s);
   },
 
@@ -2090,7 +2093,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s }); void persist(r.s);
-    const paid = game.talks?.[bbl]?.agreedPrice;
+    const paid = sentOn.talks?.[bbl]?.agreedPrice;
     toast(`${addressOf(bbl)} is yours${paid ? `, bought for ${usdShort(paid)}` : ""}.`);
   },
 
@@ -2112,7 +2115,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await landed((g) => send(walkAway, [g, parcels, bbl]));
     if (!r) return;
     set({ game: r.s }); void persist(r.s);
-    const left = game.talks?.[bbl];
+    const left = sentOn.talks?.[bbl];
     if (left?.agreed && left.deposit) toast(`You cancelled the purchase. The seller keeps your ${usdShort(left.deposit)} deposit.`, "err");
     else toast("You walked away. No price was agreed and nothing is owed.");
   },
@@ -2123,7 +2126,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`${addressOf(bbl)} is demolished.${moneyMoved(game, r.s, bbl)} The lot is empty.`);
+    toast(`${addressOf(bbl)} is demolished.${moneyMoved(sentOn, r.s, bbl)} The lot is empty.`);
     void persist(r.s);
   },
 
@@ -2134,7 +2137,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Work started at ${addressOf(bbl)}.${moneyMoved(game, r.s, bbl)}`);
+    toast(`Work started at ${addressOf(bbl)}.${moneyMoved(sentOn, r.s, bbl)}`);
     void persist(r.s);
   },
 
@@ -2182,7 +2185,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     const next = r.s;
     set({ game: next });
-    const n = Object.keys(next.holdings).filter((b) => !!next.holdings[b].broker !== !!game.holdings[b]?.broker).length;
+    const n = Object.keys(next.holdings).filter((b) => !!next.holdings[b].broker !== !!sentOn.holdings[b]?.broker).length;
     const at = `${n} building${n === 1 ? "" : "s"}`;
     toast(on ? `Leasing brokers hired at ${at}. They are paid when a lease is signed.` : `Leasing brokers dropped at ${at}.`);
     void persist(next);
@@ -2257,7 +2260,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Work started on pre-built suites at ${addressOf(bbl)}.${moneyMoved(game, r.s, bbl)}`);
+    toast(`Work started on pre-built suites at ${addressOf(bbl)}.${moneyMoved(sentOn, r.s, bbl)}`);
     void persist(r.s);
   },
 
@@ -2268,8 +2271,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const was = game.holdings[bbl]?.tenants[idx], now = r.s.holdings[bbl]?.tenants[idx];
-    toast(was && now && was.name === now.name ? `${now.name} stays until ${monthLabel(now.endM)}.${moneyMoved(game, r.s, bbl)}` : "Lease extended.");
+    const was = sentOn.holdings[bbl]?.tenants[idx], now = r.s.holdings[bbl]?.tenants[idx];
+    toast(was && now && was.name === now.name ? `${now.name} stays until ${monthLabel(now.endM)}.${moneyMoved(sentOn, r.s, bbl)}` : "Lease extended.");
     void persist(r.s);
   },
 
@@ -2305,7 +2308,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const was = game.portfolioSale?.bids ?? [], now = r.s.portfolioSale?.bids ?? [];
+    const was = sentOn.portfolioSale?.bids ?? [], now = r.s.portfolioSale?.bids ?? [];
     const raised = now.find((b) => (was.find((x) => x.name === b.name)?.price ?? b.price) < b.price);
     if (raised) toast(`${raised.name} came up to ${usdShort(raised.price)}. That is its last price.`);
     else if (now.length < was.length) toast("The buyer walked away. The package is still for sale.", "err");
@@ -2320,7 +2323,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Package sold.${moneyMoved(game, r.s)}`);
+    toast(`Package sold.${moneyMoved(sentOn, r.s)}`);
     void persist(r.s);
   },
 
@@ -2355,7 +2358,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const l = r.s.holdings[bbl]?.loan;
-    toast(`Paid ${usdShort(Math.abs(moved(game, r.s, bbl)))}. ${l ? "The loan is back in good order." : `The loan is repaid. ${addressOf(bbl)} has no debt.`}`);
+    toast(`Paid ${usdShort(Math.abs(moved(sentOn, r.s, bbl)))}. ${l ? "The loan is back in good order." : `The loan is repaid. ${addressOf(bbl)} has no debt.`}`);
     void persist(r.s);
   },
 
@@ -2366,10 +2369,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const was = game.workouts?.[bbl]?.junior ? "mezz" as const : "loan" as const;
-    const a = game.holdings[bbl]?.[was], b = r.s.holdings[bbl]?.[was];
+    const was = sentOn.workouts?.[bbl]?.junior ? "mezz" as const : "loan" as const;
+    const a = sentOn.holdings[bbl]?.[was], b = r.s.holdings[bbl]?.[was];
     if (a && b && (b.extensions ?? 0) > (a.extensions ?? 0)) {
-      const down = Math.max(0, a.balance - b.balance), fee = Math.max(0, -moved(game, r.s, bbl) - down);
+      const down = Math.max(0, a.balance - b.balance), fee = Math.max(0, -moved(sentOn, r.s, bbl) - down);
       toast(`Extended to ${monthLabel(b.maturityM)} at ${b.ratePct.toFixed(2)}%. ${usdShort(fee)} fee, ${usdShort(down)} paid down. The lender keeps the building's spare cash.`);
     } else toast("The lender said no. You can only ask once.", "err");
     void persist(r.s);
@@ -2383,7 +2386,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await landed((g) => send(buyNote, [g, parcels, id]));
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s }); toast(`Loan bought.${moneyMoved(game, r.s)} The borrower now pays you.`); void persist(r.s);
+    set({ game: r.s }); toast(`Loan bought.${moneyMoved(sentOn, r.s)} The borrower now pays you.`); void persist(r.s);
   },
   restructureNote: async (id) => {
     const { game, parcels } = get();
@@ -2400,7 +2403,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s }); const n = r.s.notes?.find((x) => x.id === id);
-    toast(`Foreclosure started${n ? ` on ${n.address}` : ""}.${moneyMoved(game, r.s)}${n?.saleM ? ` Auction ${monthLabel(n.saleM)}.` : ""}`); void persist(r.s);
+    toast(`Foreclosure started${n ? ` on ${n.address}` : ""}.${moneyMoved(sentOn, r.s)}${n?.saleM ? ` Auction ${monthLabel(n.saleM)}.` : ""}`); void persist(r.s);
   },
   offloadNote: async (id) => {
     const { game, parcels } = get();
@@ -2408,7 +2411,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await landed((g) => send(sellNote, [g, parcels, id]));
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s }); toast(`Loan sold.${moneyMoved(game, r.s)}`); void persist(r.s);
+    set({ game: r.s }); toast(`Loan sold.${moneyMoved(sentOn, r.s)}`); void persist(r.s);
   },
   fundPrivateAsk: async (id) => {
     const { game, parcels } = get();
@@ -2416,7 +2419,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await landed((g) => send(fundPrivateAsk, [g, parcels, id]));
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s }); toast(`Loan made.${moneyMoved(game, r.s)} The borrower now pays you.`); void persist(r.s);
+    set({ game: r.s }); toast(`Loan made.${moneyMoved(sentOn, r.s)} The borrower now pays you.`); void persist(r.s);
   },
   declinePrivateAsk: async (id) => {
     const { game } = get();
@@ -2432,7 +2435,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await landed((g) => send(acceptPrivateBorrowQuote, [g, parcels, id]));
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s }); toast(r.msg ?? `Loan signed.${moneyMoved(game, r.s)}`); void persist(r.s);
+    set({ game: r.s }); toast(r.msg ?? `Loan signed.${moneyMoved(sentOn, r.s)}`); void persist(r.s);
   },
   declinePrivateBorrowQuote: async (id) => {
     const { game } = get();
@@ -2496,7 +2499,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await landed((g) => send(discountedPayoff, [g, parcels, bbl]));
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s }); toast(`The lender took ${usdShort(Math.abs(moved(game, r.s, bbl)))} for the whole loan. ${addressOf(bbl)} has no debt.`); void persist(r.s);
+    set({ game: r.s }); toast(`The lender took ${usdShort(Math.abs(moved(sentOn, r.s, bbl)))} for the whole loan. ${addressOf(bbl)} has no debt.`); void persist(r.s);
   },
 
   handBackKeys: async (bbl) => {
@@ -2519,7 +2522,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Every lease at ${addressOf(bbl)} has ended.${moneyMoved(game, r.s, bbl)}`);
+    toast(`Every lease at ${addressOf(bbl)} has ended.${moneyMoved(sentOn, r.s, bbl)}`);
     void persist(r.s);
   },
 
@@ -2578,7 +2581,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game, parcels } = get();
     if (!game || !parcels) return;
     const next = await landedGame((g) => send(setAutoCaps, [g, parcels, caps]));
-    if (!next || next === game) return;
+    if (!next || next === sentOn) return;
     set({ game: next });
     void persist(next);
   },
@@ -2587,7 +2590,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game, parcels } = get();
     if (!game || !parcels) return;
     const next = await landedGame((g) => send(setBuildingAutoCaps, [g, parcels, bbl, caps]));
-    if (!next || next === game) return;
+    if (!next || next === sentOn) return;
     set({ game: next });
     void persist(next);
   },
@@ -2596,7 +2599,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game } = get();
     if (!game) return;
     const next = await landedGame((g) => send(setMinLeaseSf, [g, bbl, sf]));
-    if (!next || next === game) return;
+    if (!next || next === sentOn) return;
     set({ game: next });
     void persist(next);
   },
@@ -2631,7 +2634,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Objection filed against the landmark listing.${moneyMoved(game, r.s, bbl)}`);
+    toast(`Objection filed against the landmark listing.${moneyMoved(sentOn, r.s, bbl)}`);
     void persist(r.s);
   },
 
@@ -2642,7 +2645,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Application to build more filed.${moneyMoved(game, r.s, bbl)} The city decides in the coming months.`);
+    toast(`Application to build more filed.${moneyMoved(sentOn, r.s, bbl)} The city decides in the coming months.`);
     void persist(r.s);
   },
 
@@ -2654,7 +2657,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const due = r.s.holdings[bbl]?.taxAppeal?.decideM;
-    toast(`Property tax appeal filed.${moneyMoved(game, r.s, bbl)}${due ? ` The city decides ${monthLabel(due)}.` : ""}`);
+    toast(`Property tax appeal filed.${moneyMoved(sentOn, r.s, bbl)}${due ? ` The city decides ${monthLabel(due)}.` : ""}`);
     void persist(r.s);
   },
 
@@ -2737,12 +2740,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // understates the proceeds by the paydown — added back. A vehicle deed's
     // proceeds land in the fund, not the account: no row.
     // A co-owned deed's account move is the sponsor's share — shown as is.
-    const fundDeed = !!game.holdings[bbl]?.fundOwned;
-    const paydown = (game.loc?.balance ?? 0) - (r.s.loc?.balance ?? 0);
-    const sold = n > (game.exits?.length ?? 0) ? r.s.exits[n - 1] : null;
-    const cash = r.s.cash - game.cash + paydown;
+    const fundDeed = !!sentOn.holdings[bbl]?.fundOwned;
+    const paydown = (sentOn.loc?.balance ?? 0) - (r.s.loc?.balance ?? 0);
+    const sold = n > (sentOn.exits?.length ?? 0) ? r.s.exits[n - 1] : null;
+    const cash = r.s.cash - sentOn.cash + paydown;
     if (sold && cardsOpen()) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : cash } });
-    const opened = (r.s.exchanges?.length ?? 0) > (game.exchanges?.length ?? 0);
+    const opened = (r.s.exchanges?.length ?? 0) > (sentOn.exchanges?.length ?? 0);
     toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : ` ${usdShort(cash)} added to cash.`}${
       opened ? " The tax is put off if you buy in time: see Portfolio." : ""}`);
     void persist(r.s);
@@ -2755,7 +2758,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s }); void persist(r.s);
-    const b = game.holdings[bbl]?.sale?.bids?.[index];
+    const b = sentOn.holdings[bbl]?.sale?.bids?.[index];
     if (b && r.s.holdings[bbl]?.sale?.bids?.find((x) => x.name === b.name)?.dropped) toast(`${b.name} walked away. ${bidsLeft(r.s, bbl)}`, "err");
     else if (r.msg) toast(r.msg);
   },
@@ -2798,7 +2801,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Renovation started at ${addressOf(bbl)}.${moneyMoved(game, r.s, bbl)}`);
+    toast(`Renovation started at ${addressOf(bbl)}.${moneyMoved(sentOn, r.s, bbl)}`);
     void persist(r.s);
   },
 
@@ -2822,7 +2825,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const c = r.s.holdings[bbl]?.loan?.cap;
-    toast(`Rate cap bought for ${usdShort(Math.abs(moved(game, r.s, bbl)))}.${c ? ` Your rate stops rising once SOFR passes ${c.strike.toFixed(2)}%, until ${monthLabel(c.expiresM)}.` : ""}`);
+    toast(`Rate cap bought for ${usdShort(Math.abs(moved(sentOn, r.s, bbl)))}.${c ? ` Your rate stops rising once SOFR passes ${c.strike.toFixed(2)}%, until ${monthLabel(c.expiresM)}.` : ""}`);
     void persist(r.s);
   },
 
@@ -2833,7 +2836,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Portfolio facility signed.${moneyMoved(game, r.s)}${r.s.facility ? ` ${r.s.facility.ratePct.toFixed(2)}%, due ${monthLabel(r.s.facility.maturityM)}.` : ""}`);
+    toast(`Portfolio facility signed.${moneyMoved(sentOn, r.s)}${r.s.facility ? ` ${r.s.facility.ratePct.toFixed(2)}%, due ${monthLabel(r.s.facility.maturityM)}.` : ""}`);
     void persist(r.s);
   },
 
@@ -2844,7 +2847,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Portfolio facility refinanced${r.s.facility ? ` at ${r.s.facility.ratePct.toFixed(2)}%` : ""}.${moneyMoved(game, r.s)}${r.s.facility ? ` Due ${monthLabel(r.s.facility.maturityM)}.` : ""}`);
+    toast(`Portfolio facility refinanced${r.s.facility ? ` at ${r.s.facility.ratePct.toFixed(2)}%` : ""}.${moneyMoved(sentOn, r.s)}${r.s.facility ? ` Due ${monthLabel(r.s.facility.maturityM)}.` : ""}`);
     void persist(r.s);
   },
 
@@ -2855,7 +2858,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(r.s.facility ? `Paid ${usdShort(-cashMoved(game, r.s))}. ${usdShort(r.s.facility.balance)} left.` : "Portfolio facility repaid. Its buildings are free of debt.");
+    toast(r.s.facility ? `Paid ${usdShort(-cashMoved(sentOn, r.s))}. ${usdShort(r.s.facility.balance)} left.` : "Portfolio facility repaid. Its buildings are free of debt.");
     void persist(r.s);
   },
 
@@ -2866,7 +2869,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`${addressOf(bbl)} released for ${usdShort(-cashMoved(game, r.s))}.${r.s.facility ? "" : " The portfolio facility is repaid."}`);
+    toast(`${addressOf(bbl)} released for ${usdShort(-cashMoved(sentOn, r.s))}.${r.s.facility ? "" : " The portfolio facility is repaid."}`);
     void persist(r.s);
   },
 
@@ -2877,7 +2880,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`You are raising a fund of ${usdShort(r.s.fundRaise?.target ?? 0)}.${moneyMoved(game, r.s)} Investors answer over the next months.`);
+    toast(`You are raising a fund of ${usdShort(r.s.fundRaise?.target ?? 0)}.${moneyMoved(sentOn, r.s)} Investors answer over the next months.`);
     void persist(r.s);
   },
 
@@ -2888,7 +2891,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Called ${usdShort(amount)} into the fund.${moneyMoved(game, r.s)}`);
+    toast(`Called ${usdShort(amount)} into the fund.${moneyMoved(sentOn, r.s)}`);
     void persist(r.s);
   },
 
@@ -2899,7 +2902,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const out = (r.s.fund?.distributed ?? 0) - (game.fund?.distributed ?? 0), yours = cashMoved(game, r.s);
+    const out = (r.s.fund?.distributed ?? 0) - (sentOn.fund?.distributed ?? 0), yours = cashMoved(sentOn, r.s);
     toast(`Paid out ${usdShort(out)}. You received ${usdShort(yours)}, your investors ${usdShort(Math.max(0, out - yours))}.`);
     void persist(r.s);
   },
@@ -2924,7 +2927,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const rate = locRate(r.s);
-    toast(`Drew ${usdShort((r.s.loc?.balance ?? 0) - (game.loc?.balance ?? 0))}${rate ? ` at ${rate.toFixed(2)}%` : ""}. Spare cash repays it at month end.`);
+    toast(`Drew ${usdShort((r.s.loc?.balance ?? 0) - (sentOn.loc?.balance ?? 0))}${rate ? ` at ${rate.toFixed(2)}%` : ""}. Spare cash repays it at month end.`);
     void persist(r.s);
   },
 
@@ -2935,7 +2938,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Paid ${usdShort((game.loc?.balance ?? 0) - (r.s.loc?.balance ?? 0))} off the line of credit. ${usdShort(r.s.loc?.balance ?? 0)} left.`);
+    toast(`Paid ${usdShort((sentOn.loc?.balance ?? 0) - (r.s.loc?.balance ?? 0))} off the line of credit. ${usdShort(r.s.loc?.balance ?? 0)} left.`);
     void persist(r.s);
   },
 

@@ -135,3 +135,28 @@ fn the_gold_line_follows_the_walls() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// The shader's table of surfaces holds so many rows (mason.gdshader `kinds`).
+#[test]
+fn the_surfaces_fit_the_shaders_table() {
+    let n = mason::mats::kinds().len();
+    println!("surfaces: {n} of {}", mason::mats::MOST_KINDS);
+    assert!(n <= mason::mats::MOST_KINDS);
+}
+
+/// The property file lays the leases on a design's own floors (lease_skin.gd FLOORS): those are the design's.
+#[test]
+fn the_lease_view_knows_the_floors() {
+    let gd = include_str!("../../prototypes/street-block/godot/lease_skin.gd");
+    let table = gd.split("const FLOORS := {").nth(1).expect("FLOORS").split("\n}").next().unwrap();
+    let mut bad = Vec::new();
+    for d in DESIGNS {
+        let src = std::fs::read_to_string(format!("{}/src/d/{}.rs", env!("CARGO_MANIFEST_DIR"), d.key)).unwrap();
+        let of = |name: &str| src.split(&format!("const {name}: f64 = ")).nth(1).and_then(|s| s.split(';').next()?.trim().parse::<f64>().ok());
+        let each = of("FL").unwrap_or(3.55);
+        let ground = of("GH").or(of("G1")).unwrap_or(each);
+        let said: Vec<f64> = table.split(&format!("\"{}\": [", d.key)).nth(1).map_or(vec![3.55, 3.55], |s| s.split(']').next().unwrap().split(',').filter_map(|n| n.trim().parse().ok()).collect());
+        if said != [ground, each] { bad.push(format!("{}: the ground floor is {ground} m and each above it {each}, lease_skin.gd has {said:?}", d.key)) }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

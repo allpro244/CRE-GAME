@@ -979,5 +979,5 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     }
     mains.sort_by(|a, b| a[1].total_cmp(&b[1])); // the one on the south street is the main one
     mains.append(&mut doors);
-    Info { area, trays, pave, doors: mains, boards }
+    Info { area, trays, pave, doors: mains, boards, eaves: 0.0 }
 }

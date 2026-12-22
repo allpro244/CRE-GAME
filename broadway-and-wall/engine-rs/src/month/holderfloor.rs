@@ -224,6 +224,19 @@ pub struct Floor {
     pub estate: Option<EstateRead>, pub f: f64, pub route: &'static str,
 }
 
+impl Floor {
+    /// The floor on the tape as it stands: a taxed holder takes less where another listing's ask makes its exchange a
+    /// replacement. Nothing else in a floor reads an ask, so one read before the asks moved is right again after this
+    /// (but an estate's, which reads how fast the tape's classes sell: it is right for the listings it was read on).
+    pub(super) fn on_tape(self, s: &GameState, bbl: &str) -> Floor {
+        let Some(f_exch) = self.f_exch else { return self };
+        let need = f_exch * (1.0 - self.c);
+        let exchange = s.listings.iter().any(|l| l.bbl != bbl && l.ask.0 >= need);
+        let f = if exchange { min(self.f_tax, f_exch) } else { self.f_tax };
+        Floor { exchange, f, route: if exchange && f_exch < self.f_tax { "exchange" } else { "tax" }, ..self }
+    }
+}
+
 /// holderFloor.ts holderFloor: the least the holder takes for the building. None for a lender.
 #[allow(clippy::too_many_arguments)]
 pub fn holder_floor(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, lp: &LandPx, h: &Holder, rec: &ParcelRecord, bbl: &str,
@@ -283,13 +296,7 @@ pub fn holder_floor(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
     let lambda_d = match share { Some(sh) if sh > 0.0 => max(0.0, lambda_s / sh - lambda_s - r), _ => 0.0 };
     let f_tax = ht::price_for_net(k - t_def, c, bas.ab, bas.d, rates) + pen / (1.0 - c);
     let f_exch = (k * (1.0 + T::BUY_CLOSING) + pen) / (1.0 - c);
-    let need = f_exch * (1.0 - c);
-    let exchange = s.listings.iter().any(|l| l.bbl != bbl && l.ask.0 >= need);
-    let f = if exchange { min(f_tax, f_exch) } else { f_tax };
-    Some(Floor {
-        tax_at_k, t_def, lambda_s, lambda_d, f_tax, f_exch: Some(f_exch), exchange, f,
-        route: if exchange && f_exch < f_tax { "exchange" } else { "tax" }, ..base
-    })
+    Some(Floor { tax_at_k, t_def, lambda_s, lambda_d, f_tax, f_exch: Some(f_exch), ..base }.on_tape(s, bbl))
 }
 
 /// holderFloor.ts HolderSaleTax: the tax, the status, the route, the gain, the depreciation taken and the adjusted basis.

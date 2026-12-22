@@ -702,7 +702,15 @@ func _grade(gold: float, dull: float, contrast: float) -> void:
 # For pictures and bisecting cost: --hide=<script name part> hides (and stops) every node whose
 # script path contains it, e.g. --hide=life drops traffic and crowds.
 var _hid := false
+const LongFrames := preload("res://long_frames.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("sky", t)
+
+
+func _frame_work(delta: float) -> void:
 	if not _hid:
 		_hid = true
 		for a in OS.get_cmdline_user_args():

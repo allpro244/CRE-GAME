@@ -50,13 +50,13 @@ export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding
     <div className="pf-scorecard">
       <div className="pf-sc-head">
         Overall <b>{c.overall}</b>
-        <span className="pf-sc-hint">what tenants shop on</span>
+        <span className="pf-sc-hint">what tenants compare buildings by</span>
       </div>
-      <Line k="Location" v={c.location} w={c.locWeight} note={`the address as tenants rank it${rec.class === "retail" ? " (its walk-in draw)" : ""}; live demand here is ${Math.round(demandNow(game, rec))}, as on the map`} />
+      <Line k="Location" v={c.location} w={c.locWeight} note={`how tenants rank the address${rec.class === "retail" ? " (who walks past)" : ""}; demand here today is ${Math.round(demandNow(game, rec))} of 100, as on the map`} />
       {b && <>
         <Line k="Building" v={b.score} w={1 - c.locWeight} note={b.grade === "Trophy" ? "a Trophy building" : `a Class ${b.grade} building`} />
-        <Line sub k="Bones" v={b.bones} w={BUILDING_WEIGHTS.bones} note={`${buildTier(rec.buildSpec).label} build: plates, height, structure (permanent)`} />
-        <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.parts ? "the four parts below, at their weights" : h.condition ? `${h.condition}; wears every month; upkeep slows it, works put it back` : undefined} />
+        <Line sub k="Structure" v={b.bones} w={BUILDING_WEIGHTS.bones} note={`${buildTier(rec.buildSpec).label} build: floor size, ceiling height and frame, which never change`} />
+        <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.parts ? "the four parts below" : h.condition ? `${h.condition}; it wears every month, upkeep slows that and works put it back` : undefined} />
         {h.parts && PART_IDS.map((k) => {
           const q = h.parts![k];
           const due = partDueM(rec, k, q, game.month);
@@ -66,7 +66,7 @@ export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding
           const leak = k === "roof" && roofLeaking(h.parts!);
           return <Line key={k} sub2 k={PART_LABEL[k]} v={Math.round(condScore100(q))} w={PART_WEIGHT[k]}
             note={leak
-              ? `past its life and leaking: the facade, mechanicals and lobby wear as if unmaintained`
+              ? `past its life and leaking: the facade, mechanical systems and lobby wear as if nobody looked after them`
               : `like ${age} of ${life} years old · ${late ? "due now" : `due ${monthLabel(due)}`}`} warn={late} />;
         })}
         <Line sub k="Newness" v={b.newness} w={BUILDING_WEIGHTS.newness}
@@ -74,7 +74,7 @@ export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding
       </>}
       <div className="pf-sc-svc">
         Service <b>{svc.label}</b> · {Math.round(100 * (h.svcIdx ?? SVC_START))}/100
-        <span className="pf-sc-hint">your tenants feel it at renewal; not in the score</span>
+        <span className="pf-sc-hint">tenants weigh it when they decide to renew; it is not in the score</span>
       </div>
     </div>
   );

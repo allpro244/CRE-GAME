@@ -325,8 +325,8 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
         const ev = whyGet(game, id);
         const n = ev && ev.m === game.month ? ev.n?.households ?? 0 : 0;
         return (
-          <span title={occTitle(r.or)}>
-            {occLabel(r.or)}
+          <span className="lz-occ" title={occTitle(r.or)}>
+            {r.or.fullyLet ? `fully leased · ${sf(r.or.remainderSf)} too small` : occLabel(r.or)}
             {n > 0 && <span className="dim"> · {n} moved out <WhyButton id={id} /></span>}
           </span>
         );

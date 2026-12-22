@@ -73,7 +73,7 @@ pub fn hears_of_listing(s: &GameState, id: &str, bbl: &str, listed_m: Option<f64
 }
 
 /// rivals.ts ownerOf: the first firm whose book lists the deed.
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 /// rivals.ts exiting.
 fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
 

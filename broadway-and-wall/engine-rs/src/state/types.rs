@@ -6096,7 +6096,7 @@ pub struct Rival {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rangPlayerM: Option<JsNum>,
     pub cash: JsNum,
     pub debt: JsNum,
-    pub bbls: Vec<String>,
+    pub bbls: super::Deeds,
     pub targetLtv: JsNum,
     pub bornM: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub aum: Option<JsNum>,

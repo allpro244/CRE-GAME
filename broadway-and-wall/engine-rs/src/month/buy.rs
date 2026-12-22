@@ -9,7 +9,7 @@ use crate::state::types::*;
 use crate::state::JsNum;
 use crate::jsnum::{max, min, round};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn cond_grade(idx: f64) -> &'static str { for &(g, lo) in super::tables::COND_BANDS { if idx >= lo { return g; } } "obsolete" }
 
 /// The paper a deed conveys with: the listing's disclosed roll, else an approach the owner did not refuse.

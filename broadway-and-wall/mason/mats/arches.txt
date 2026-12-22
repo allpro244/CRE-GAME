@@ -1,0 +1,79 @@
+# arches: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Stone c4a985 0.85 0 block
+Stone2 b99d79 0.88 0 block
+Stone3 cdb491 0.82 0 block
+Reveal dac7a6 0.8 0
+Trim d0bd9c 0.75 0
+Bronze 6d5138 0.38 0.4
+Gold 8f6b3f 0.34 0.4
+Sill b89c78 0.8 0
+Pave b9ab95 0.9 0
+Plinth 857663 0.7 0
+Trough bfae94 0.8 0
+Roof a98f6c 0.6 0 gravel
+Glow f0cb86 0.5 0 lamp
+Awning 8c4b36 0.85 0
+Sign 3f5a55 0.6 0
+Green 56743a 0.95 0 leaf
+Leaf 66823f 0.95 0 leaf
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+Void 413e3a .8 0
+VoidE 706a61 .8 0
+VoidG 423c37 .8 0
+VoidGE 655d55 .8 0
+VoidL 9c9877 .8 0
+Awning2 b29377 .85 0
+finish
+Stone 8a5c45 0.85 0 block
+Stone2 7e523c 0.88 0 block
+Stone3 95674e 0.82 0 block
+Reveal ad7f64 0.8 0
+Trim cfbda0 0.75 0
+Bronze 4f4238 0.38 0.4
+Gold 86653f 0.34 0.4
+Sill 825640 0.8 0
+Pave b5aa9a 0.9 0
+Plinth 6d5a4f 0.7 0
+Trough c2b196 0.8 0
+Roof a08a70 0.6 0 gravel
+Glow f0cb86 0.5 0 lamp
+Awning 41594d 0.85 0
+Sign dccab0 0.6 0
+Green 56743a 0.95 0 leaf
+Leaf 66823f 0.95 0 leaf
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+Void 333031 .8 0
+VoidE 5a504f .8 0
+VoidG 342f2f .8 0
+VoidGE 504a4a .8 0
+VoidL 80704e .8 0
+Awning2 9d967f .85 0
+finish
+Stone 737371 0.85 0 block
+Stone2 696a69 0.88 0 block
+Stone3 7d7c79 0.82 0 block
+Reveal a09c92 0.8 0
+Trim b0aca1 0.75 0
+Bronze 6b5a3c 0.38 0.4
+Gold b08d45 0.34 0.4
+Sill 6e6e6b 0.8 0
+Pave a5a29b 0.9 0
+Plinth 4c4d4e 0.7 0
+Trough 98958c 0.8 0
+Roof 85847e 0.6 0 gravel
+Glow f3d08c 0.5 0 lamp
+Awning 8a7340 0.85 0
+Sign 3b4a55 0.6 0
+Green 56743a 0.95 0 leaf
+Leaf 66823f 0.95 0 leaf
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+Void 3c3e3f .8 0
+VoidE 666867 .8 0
+VoidG 41403c .8 0
+VoidGE 64625d .8 0
+VoidL 787f6a .8 0
+Awning2 9e937d .85 0

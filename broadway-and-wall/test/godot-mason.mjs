@@ -35,7 +35,7 @@ for (const r of M.ROOFS) for (let look = 1; look <= r.plans.length; look++) {
 // the desk's height limits are the ones the town's designs are drawn to
 const gd = readFileSync(new URL("../prototypes/street-block/godot/mason.gd", import.meta.url), "utf8");
 const fits = Object.fromEntries([...(/const FITS := \{([\s\S]*?)\n\}/.exec(gd)?.[1] ?? "").matchAll(/"([a-z_]+)": \[([^\]]+)\]/g)].map((m) => [m[1], m[2].split(",").map(Number)]));
-const trades = Object.fromEntries([.../"([a-z_]+)": \[([^\]]+)\]/g[Symbol.matchAll](/const SHOPS := \{(.*)\}/.exec(gd)?.[1] ?? "")].map((m) => [m[1], m[2].split(",").map(Number)]));
+const trades = Object.fromEntries([.../"([a-z_]+)": \[([^\]]+)\]/g[Symbol.matchAll](/const SHOPS := \{([\s\S]*?)\}/.exec(gd)?.[1] ?? "")].map((m) => [m[1], m[2].split(",").map(Number)]));
 assert.ok(trades.steps, "mason.gd SHOPS is read");
 for (const w of M.WHOLES) {
   const { key } = w, [least, from, to, most] = w.floors;

@@ -70,38 +70,58 @@ var roofs_now := {}           # bbl -> [its rooftops], on a lot the game changed
 const FITS := {
 	"mainst": [8.9, 46.0, 1, 4], "fold": [9.4, 60.0, 1, 3], "vaults": [9.0, 46.0, 1, 3], "saw": [10.4, 80.0, 1, 4], "sheds": [9.0, 54.0, 1, 4],
 	"steps": [9.0, 54.0, 4, 10, 4.0], "liner": [9.0, 56.0, 1, 14, 5.0], "precast": [9.0, 54.0, 3, 30, 6.0],
-	"frames": [13.0, 40.0, 5, 30], "rods": [13.0, 40.0, 6, 90], "arches": [13.0, 40.0, 5, 90], "gothic": [13.0, 40.0, 9, 60],
-	"deco": [13.0, 44.0, 9, 90], "stairs": [13.0, 44.0, 6, 90], "stone": [13.0, 44.0, 7, 90], "bronze": [13.0, 44.0, 7, 90],
+	"frames": [13.0, 45.0, 5, 30, 4.5], "rods": [13.0, 45.0, 6, 90, 12.0], "arches": [13.0, 45.0, 5, 90, 12.0], "gothic": [13.0, 45.0, 9, 60, 12.0],
+	"deco": [13.0, 49.0, 9, 90, 12.0], "stairs": [13.0, 49.0, 6, 90, 12.0], "stone": [13.0, 49.0, 7, 90, 12.0], "bronze": [13.0, 49.0, 7, 90, 12.0],
 }
 const ANY := [8.5, 60.0, 1, 90]
 # The street levels of a design that have shops (1 to 3), where some have none; the other designs trade on every one.
-const SHOPS := {"saw": [2], "sheds": [2], "steps": [1, 2], "liner": [2, 3], "precast": [2]}
+const SHOPS := {"saw": [2], "sheds": [2], "steps": [1, 2], "liner": [2, 3], "precast": [2], "frames": [2], "rods": [2], "arches": [2], "gothic": [2],
+	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2]}
+
+# How often the town has each finish of a design, where not all three alike: the bold ones stay a surprise.
+const COMMON := {"mainst": [5, 3, 2], "vaults": [3, 3, 2], "fold": [3, 3, 2], "liner": [5, 2, 3], "deco": [6, 3, 1], "frames": [4, 3, 2], "rods": [4, 3, 2], "bronze": [4, 2, 3]}
 
 
-# The design that takes the place of a wall style (facades.gd key `fam`) on a building of the town, or "".
+static func _one_of_three(share: Array, r: float) -> int:
+	if share.is_empty(): return 1 + int(r * 3.0)
+	r *= float(share[0] + share[1] + share[2])
+	return 1 if r < share[0] else (2 if r < share[0] + share[1] else 3)
+
+
+# The design that takes the place of a wall style (facades.gd key `fam`) on a building of the town, or "". Where several suit
+# its age, use and height the lot decides, so no design stands on every corner.
 func pick(cls: String, year: int, floors: int, fam: String, bbl: String) -> String:
 	var k := fam.get_slice("#", 0)
 	var r: float = world._h(bbl + ":mason")
+	var homes := cls in ["multifamily", "residential", "mixed"]
 	var key := ""
 	match k:
 		"strip", "streamline", "motel":
 			if cls == "retail" and floors <= 3: key = "mainst" if year < 1946 or r < 0.30 or floors == 3 else ("fold" if year < 1982 and r < 0.72 else "vaults")
-			elif floors >= 3: key = "liner" if k != "strip" else ""
+			elif k != "strip": key = "liner"
 		"flex", "distribution", "ind4", "ind3", "ind2": key = "saw" if cls == "industrial" and (floors <= 2 or (floors <= 4 and r < 0.5)) else ""
 		"queenanne", "roman", "bayard": key = "mainst" if cls == "retail" and floors <= 2 and r < 0.65 else ""
 		"veil": key = "vaults" if cls == "retail" and floors <= 2 else ""
 		"garden": key = "sheds"
 		"podium": key = "steps"
-		"waffle", "breuer", "concrete": key = "precast" if floors >= 4 else ""
-		"madison", "avenue", "exchange": key = "bronze" if floors >= 7 else ""
-		"parkstone": key = "stone" if floors >= 7 else ""
+		"waffle", "breuer", "concrete":
+			if floors < 4: key = ""
+			elif not homes or year < 1978 or r < 0.42: key = "precast"
+			elif floors >= 7 and r > 0.80: key = "stone"
+			elif floors >= 5 and r < 0.72: key = "frames"
+			else: key = "steps" if floors <= 10 else "precast"
+		"madison", "avenue", "exchange":
+			if floors >= 7: key = "stairs" if year >= 1976 and r < 0.5 else "bronze"
+		"harbor", "fluted", "facet": key = "stairs" if cls in ["office", "hotel"] and year >= 1976 and year < 2004 and floors >= 6 and r < 0.4 else ""
+		"sutton", "rivercourt": key = "stone" if year >= 1978 and floors >= 7 and r < 0.35 else ""
+		"parkstone": key = "stone" if floors >= 7 else "frames"
 		"petal": key = "stone" if floors >= 7 else "frames"
 		"artdeco": key = "deco" if floors >= 9 else ("liner" if year >= 1926 else "")
-		"postmodern": key = "stairs" if floors >= 6 else ""
-		"recessed", "terraces": key = "frames" if floors >= 5 else ""
-		"screen", "clinic": key = "rods" if floors >= 6 else ""
-		"vault": key = "arches" if floors >= 5 else ""
-		"gothic": key = "gothic" if floors >= 9 else ""
+		"postmodern": key = "stairs"
+		"recessed", "terraces": key = "frames"
+		"screen", "clinic": key = "rods"
+		"vault": key = "arches"
+		"gothic": key = "gothic"
 	return key if designs.has(key) else ""
 
 
@@ -227,7 +247,7 @@ func seat(key: String, bbl: String, ring: PackedVector2Array, floors: int, picks
 	var out := {"key": key, "w": s.w, "d": s.d, "x": s.x, "y": s.y, "rot": s.rot, "quad": s.quad, "corner": s.corner, "floors": floors, "tone": _tone(bbl),
 		"parts": parts, "mixed": not picks.has("shape"), "yards": s.rest}
 	for part in ["shape", "ground", "finish"]:
-		out[part] = int(picks.get(part, 1 + int(world._h(bbl + ":" + part) * 3.0)))
+		out[part] = int(picks[part]) if picks.has(part) else _one_of_three(COMMON.get(key, []) if part == "finish" else [], world._h(bbl + ":" + part))
 	out["roof"] = str(picks.get("roof", "")).replace("none", "")
 	var size: Dictionary = lib.measure(out)
 	out["z"] = PAVED - float(size.get("pave", 0.0))              # its own paving just over the block's
@@ -358,7 +378,7 @@ func built(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 	var key := str(own.get("key", ""))
 	var picks := own
 	if key == "":
-		if it.get("sig") is Dictionary or it.get("tiers") is Array or _reworked(it.get("design")): return {}
+		if it.get("sig") is Dictionary or it.get("tiers") is Array or _reworked(it.get("design")) or _named(it.get("design")): return {}
 		key = pick(str(it.cls), int(it.get("year", 2000)), floors, fam, bbl)
 		if key == "": return {}
 	picks = picks.duplicate()
@@ -404,6 +424,13 @@ func shown(bbl: String, fam: String) -> Dictionary:
 # the parts of an older design that belong to its own walls: such a building keeps them
 static func _reworked(d) -> bool:
 	return d is Dictionary and d.keys().any(func(k): return k != "facade")
+
+
+# walls the player picked by name, of a style the game still draws: they stand as picked (one the designs took over goes to
+# the design that did)
+static func _named(d) -> bool:
+	var fam := str(d.get("facade", "")).get_slice("#", 0) if d is Dictionary else ""
+	return fam != "" and not FAC.RETIRED.has(fam)
 
 
 # The rooftop of such a lot where the old walls stand, on its highest flat roof: the player's pick (`it.mason.roof`), or

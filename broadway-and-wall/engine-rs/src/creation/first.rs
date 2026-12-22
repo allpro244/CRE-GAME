@@ -24,10 +24,10 @@ pub fn mark_opening_books(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if s.rivals[i].failedM.is_some() || s.rivals[i].bbls.is_empty() { continue; }
         let mk = {
             let st: &GameState = s;
-            let snap = std::cell::RefCell::new(crate::month::lots::TownSnap::new(st, p));
+            let snap = crate::month::lots::TownSnap::new(st, p);
             let m = crate::month::land::market_of(&st.econ);
             let lp = crate::month::value::LandPx::new(&st.econ, m.as_ref());
-            let recs = |b: &str| crate::month::lots::resolve_rec(p, st, &mut snap.borrow_mut(), b);
+            let recs = |b: &str| crate::month::lots::resolve_rec_shared(p, st, &snap, b).map(std::sync::Arc::unwrap_or_clone);
             crate::month::mark::mark_rival(st, &lp, &recs, &st.rivals[i])
         };
         let r = &mut s.rivals[i];
@@ -74,6 +74,7 @@ pub fn grow_opening_households(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
         crate::month::households::tick_household_register(s, p);
         i += 1.0;
+        crate::creation::dealt::months(i as i32, OPENING_FLAT_M as i32);
     }
     s.month = m0;
     s.econ.m = em0;
@@ -157,6 +158,8 @@ pub fn opening_firm_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let mut listed = 0.0;
     let mut on_tape: std::collections::HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
     let jobs: std::collections::HashSet<String> = s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect();
+    // each firm's room, ticket and reserve read once: the reviews date a look and list a deed, and write no book
+    let _memo = M::room::room_memo_scope();
     for i in 0..s.rivals.len() {
         {
             let r = &s.rivals[i];
@@ -183,15 +186,14 @@ pub fn opening_firm_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
             let town = M::maturities::Town::new(s, p);
             let r = &s.rivals[i];
             let grade = M::mark::asset_grade(r, rec);
-            let (v, keep, terms) = town.read(s, |lp, recs, lot_for| {
+            let (v, terms) = town.read(s, |lp, recs, lot_for| {
                 let v = M::appraise::conveyed_value(s, lp, rec, false, Some(grade));
-                if !(v > 0.0) { return (v, None, None); }
+                if !(v > 0.0) { return (v, None); }
                 let lot = lot_for(rec);
                 let keep = M::seller::seller_terms(s, lp, recs, r, rec, b, v, M::seller::SaleWhy::Voluntary, Some(grade), lot.as_ref());
-                if !(keep.read > 0.0 && keep.reserve <= keep.read) { return (v, Some(keep), None); }
-                (v, Some(keep), Some(M::seller::voluntary_terms(s, lp, recs, r, rec, b, v, lot.as_ref())))
+                if !(keep.read > 0.0 && keep.reserve <= keep.read) { return (v, None); }
+                (v, Some(M::seller::voluntary_of(&keep, v)))
             });
-            let _ = keep;
             let Some((reserve, ask)) = terms else { continue };
             if quiet {
                 let li = M::bidround::RoundListing { bbl: b.clone(), ask: max(1.0, v), reserve: Some(reserve), ..Default::default() };

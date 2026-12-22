@@ -376,7 +376,7 @@ func _wait_at_stop(i: int) -> bool:
 static func _walk_on(dir: Vector2) -> bool:
 	var hd := atan2(dir.y, dir.x)
 	var g := 1.0 if fposmod(hd + PI * 0.25, PI) >= PI * 0.5 else 0.0
-	return fposmod(Time.get_ticks_msec() / 1000.0 - g * 30.0, 60.0) < 20.0
+	return fposmod(preload("res://city_clock.gd").now() - g * 30.0, 60.0) < 20.0
 
 
 # over the road from here, the way dir points, to the nearest other kerb straight across

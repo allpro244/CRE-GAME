@@ -1,4 +1,4 @@
-// Shared by life_car.gdshader (traffic.gd) and life_flow.gdshader (flow.gd): how a vehicle's
+// Shared by life_car.gdshader (streets.gd's parked cars) and life_flow.gdshader (flow.gd): how a vehicle's
 // parts look. The mesh marks its parts by vertex-colour alpha (blender/life_kit.py):
 // 1 paint, 0.75 glass, 0.5 headlamp, 0.25 tail lamp, 0 its own rgb (tyres, trim, rims).
 // mp = the model-space position (x right, y up, z back), mn = the model-space normal.

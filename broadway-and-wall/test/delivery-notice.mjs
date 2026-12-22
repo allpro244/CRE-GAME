@@ -36,7 +36,7 @@ function city(sizes) {
     const id = String(i + 1).padStart(3, "0");
     parcels[id] = lot(id, sizes[i], sizes[i] <= 0 ? "land" : "office");
   }
-  const game = { ...base, built: {}, holdings: {}, landAdj: {}, blockD: {}, zoneAdj: {}, variance: {}, landmarks: {}, merged: undefined };
+  const game = { ...base, built: {}, holdings: {}, landAdj: {}, blockD: {}, landmarks: {}, merged: undefined };
   return { game, parcels };
 }
 

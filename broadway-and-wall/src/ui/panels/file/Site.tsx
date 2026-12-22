@@ -1,6 +1,6 @@
 /**
  * THE SITE. What opens from "Site" and from the Land value tile: the old Land
- * desk drawer (land value, assembly, zoning variance, ground lease, the
+ * desk drawer (land value, assembly, landmark, ground lease, the
  * neighbourhood) on the page.
  *
  * The stage is the block as the city drew it: this deed and every lot within
@@ -18,12 +18,10 @@
  * one of yours says so on its buying file.
  *
  * The card beside it: the land value, the lots sold nearby, then the levers —
- * Assemble, Zoning (a variance, asked for on a FAR ruler marked with the
- * densest lot nearby, built or zoned), Ground lease, Neighbourhood. Facts and the position
- * stay in the full land desk, one click away.
+ * Assemble, Landmark (where the commission has named the building), Ground lease,
+ * Neighbourhood. Facts and the position stay in the full land desk, one click away.
  *
- * Every figure is the engine's own: landRead, varianceQuote / varianceUse /
- * varianceFindings, groundLeaseQuote, leasedFeeValue, mergeCost,
+ * Every figure is the engine's own: landRead, landmarkHardship, groundLeaseQuote, leasedFeeValue, mergeCost,
  * assemblyPayoff, blockReport, ownerOf / holderOf.
  */
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
@@ -34,9 +32,8 @@ import type { ParcelTable, ParcelRecord, Adjacency } from "@/data/types";
 import { resolveRec, landRead, landPsfNow, plateEfficiency, bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, assemblyPayoff } from "@/iface/gen/actions";
 import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN } from "@/shared/actions";
-import { varianceQuote, varianceUse, varianceFindings, landmarkHardship, approvalChance } from "@/iface/gen/zoning";
+import { landmarkHardship } from "@/iface/gen/zoning";
 import { ownerOf } from "@/iface/gen/rivals";
-import { maxBuildable } from "@/iface/gen/dev";
 import { holderOf } from "@/iface/gen/owners";
 import { LandComps } from "./LandComps";
 import { isCivicLand } from "@/iface/gen/demand";
@@ -124,22 +121,8 @@ function nearLots(adj: Adjacency, deeds: string[], cap: number): string[] {
 
 type Who = { kind: "you" | "firm" | "holder" | "city" | "none"; name: string };
 
-/**
- * The site with the lots `add` joined to it: its land, and the most floor space its zoning would allow, the lots' own
- * limits weighed by their land as the merger weighs them. The largest building that then fits is the engine's to say
- * once the lots are joined (maxBuildable reads a lot of the game as it is, never one that might be).
- */
-function siteWith(rec: ParcelRecord, add: ParcelRecord[]): { lotArea: number; zoned: number } {
-  const all = [rec, ...add];
-  return {
-    lotArea: all.reduce((a, r) => a + r.lotArea, 0),
-    zoned: Math.max(all.reduce((a, r) => a + r.lotArea * r.farMaxComm, 0), all.reduce((a, r) => a + r.lotArea * r.farMaxRes, 0)),
-  };
-}
-/** The most floor space a lot's zoning allows, before its size limits the building. */
-const zonedSf = (rec: ParcelRecord) => rec.lotArea * Math.max(rec.farMaxComm, rec.farMaxRes);
-/** Is the lot too small for the building its zoning allows? */
-const tooSmall = (rec: ParcelRecord, most: number) => most > 0 && most < zonedSf(rec) * 0.98;
+/** The site with the lots `add` joined to it: its land. What would pay best on it is the engine's to say once they are joined. */
+const siteWith = (rec: ParcelRecord, add: ParcelRecord[]) => ({ lotArea: [rec, ...add].reduce((a, r) => a + r.lotArea, 0) });
 
 /** The lots that share a property line with this site and are not in it: who owns each, and whether it is empty. */
 export function useNextDoorLots(game: GameState, parcels: ParcelTable, bbl: string) {
@@ -173,11 +156,10 @@ export function AssembleHint({ bbl, game, parcels, onOpen }: { bbl: string; game
   const near = useNextDoorLots(game, parcels, bbl);
   const rec = resolveRec(parcels, game, bbl);
   if (!rec || game.groundLeases?.[bbl] || (!near.length && !eligible.length && !blocked.length)) return null;
-  const most = maxBuildable(rec).gsf;
   let text: ReactNode, btn: string;
   if (eligible.length) {
     const after = siteWith(rec, eligible.flatMap((x) => x.rec ?? []));
-    text = <><b>Build bigger.</b> {eligible.length === 1 ? "A lot" : `${eligible.length} lots`} of yours next door can join this site: <b>{sf(rec.lotArea)} → {sf(after.lotArea)}</b> of land. This lot alone takes <b>{sf(most)}</b> at most; the zoning allows <b>{sf(Math.round(after.zoned))}</b> on the joined site.</>;
+    text = <><b>Build bigger.</b> {eligible.length === 1 ? "A lot" : `${eligible.length} lots`} of yours next door can join this site: <b>{sf(rec.lotArea)} → {sf(after.lotArea)}</b> of land, for a bigger building.</>;
     btn = eligible.length === 1 ? "Join it…" : "Join them…";
   } else if (blocked.length) {
     text = <><b>Build bigger.</b> Your lot next door at {blocked[0].rec?.address ?? blocked[0].bbl} cannot join yet: {whyNot(blocked[0].why)}.</>;
@@ -327,7 +309,7 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
     ? OWNER_LEGEND.filter((o) => lots.some((l) => l.who.kind === o.k || (o.k === "holder" && l.who.kind === "none"))).map((o) => ({ c: OWNER_COLOR[o.k], label: o.label }))
     : ctx.lens === "land"
       ? [{ c: RAMP[0], label: `$${Math.round(pLo).toLocaleString()}/sf` }, { c: RAMP[4], label: `$${Math.round(pHi).toLocaleString()}/sf` }]
-      : [{ c: "var(--pf-empty)", label: "vacant" }, { c: RAMP[0], label: "low FAR" }, { c: RAMP[4], label: `${fHi.toFixed(1)} FAR` }];
+      : [{ c: "var(--pf-empty)", label: "vacant" }, { c: RAMP[0], label: "little built" }, { c: RAMP[4], label: `${fHi.toFixed(1)} times the lot` }];
   return (
     <div className="pf-site">
       <svg ref={svg} className="pf-site-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="The block plan"
@@ -361,7 +343,7 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
         {sel ? (
           <>
             <b>{sel.site ? "This site" : sel.rec.address}</b> · {sel.vacant ? "vacant" : useLabel(sel.rec)} · {sf(sel.rec.lotArea)} lot
-            {" "}· <b>{sel.who.name}</b> · land <b>${Math.round(sel.psf).toLocaleString()}</b>/sf{sel.far > 0 ? <> · <b>{sel.far.toFixed(1)}</b> FAR built</> : null}
+            {" "}· <b>{sel.who.name}</b> · land <b>${Math.round(sel.psf).toLocaleString()}</b>/sf{sel.far > 0 ? <> · <b>{sel.far.toFixed(1)}</b> times the lot built</> : null}
           </>
         ) : <>Point at a lot. Click one to read it.{eligible.length ? " A + marks a vacant lot of yours that can join this site." : ""}</>}
       </div>
@@ -380,7 +362,7 @@ export function SiteLensCtl() {
   const L: { k: SiteLens; label: string; hint: string }[] = [
     { k: "owner", label: "Owner", hint: "Who owns each lot" },
     { k: "land", label: "Land $/sf", hint: "What a square foot of each lot's land is worth today" },
-    { k: "far", label: "Built FAR", hint: "How much floor space stands on each lot, as a multiple of its land" },
+    { k: "far", label: "Built up", hint: "How much floor space stands on each lot, as a multiple of its land" },
   ];
   return (
     <div className="pf-seg-ctl" role="tablist" aria-label="Colour the block by">
@@ -436,7 +418,7 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
         : (
           <>
             <AssembleLever f={f} game={game} parcels={parcels} open={lever === "assemble"} onToggle={() => tog("assemble")} />
-            <ZoningLever f={f} game={game} parcels={parcels} open={lever === "variance"} onToggle={() => tog("variance")} />
+            <LandmarkLever f={f} game={game} parcels={parcels} open={lever === "landmark"} onToggle={() => tog("landmark")} />
             {vacant && <GroundLever f={f} game={game} parcels={parcels} open={lever === "ground"} onToggle={() => tog("ground")} />}
           </>
         )}
@@ -467,7 +449,7 @@ function NextDoor({ b, game, parcels, siteBbl }: { b: string; game: GameState; p
     <div className="pf-site-pick">
       <div className="pf-site-pick-h"><b>{r.address}</b><button type="button" className="pf-link" onClick={() => ctx.setPick(null)} aria-label="Close">×</button></div>
       <div className="pf-site-pick-l">{vac ? "Vacant" : useLabel(r)} · {sf(r.lotArea)} lot{!vac ? ` · ${sf(r.bldgArea)} built` : ""} · {who.name}</div>
-      <div className="pf-site-pick-l">Land ${Math.round(landPsfNow(r, game.econ)).toLocaleString()}/sf · {usd(Math.round(landPsfNow(r, game.econ) * r.lotArea))} · zoned {r.zoneDist}, FAR {Math.max(r.farMaxComm, r.farMaxRes).toFixed(1)}</div>
+      <div className="pf-site-pick-l">Land ${Math.round(landPsfNow(r, game.econ)).toLocaleString()}/sf · {usd(Math.round(landPsfNow(r, game.econ) * r.lotArea))}</div>
       {no && <div className="pf-site-pick-l pf-dim">Cannot join yet: {whyNot(no.why)}.</div>}
       <Acts>
         {can && <button type="button" className={"btn btn-sm" + (on ? " on" : "")} onClick={() => ctx.setJoins(on ? ctx.joins.filter((x) => x !== root) : [...ctx.joins, root])}>{on ? "Leave it out" : "Join it to this site"}</button>}
@@ -494,15 +476,12 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
     : game.groundLeases?.[bbl] ? "This land is leased out. End the lease first"
     : h.sale ? "This lot is listed for sale. Take it off the market first" : null;
   const picked = ctx.joins.filter((n) => eligible.some((x) => x.bbl === n));
-  const most = maxBuildable(rec);
   const pickedDeeds = picked.reduce((a, n) => a + siteDeeds(game, n).length, 0);
   const cost = mergeCost(game, siteDeeds(game, bbl).length + pickedDeeds);
   const payoff = picked.length ? assemblyPayoff(game, [bbl, ...picked]) : { due: 0, balance: 0, penalty: 0, deeds: [] as string[] };
   const after = siteWith(rec, eligible.flatMap((x) => (picked.includes(x.bbl) && x.rec ? [x.rec] : [])));
   const rows: Fx[] = picked.length ? [
     { k: "Land", a: sf(rec.lotArea), b: sf(after.lotArea) },
-    { k: "Zoning allows", a: sf(Math.round(zonedSf(rec))), b: sf(Math.round(after.zoned)), tone: "good", title: "The most floor space, before the size of the lot limits the building" },
-    { k: "Largest building on this lot alone", a: "", b: sf(most.gsf), title: `${most.floors} floors on ${Math.round(most.coverage * 100)}% of the lot` },
   ] : [];
   if (picked.length) {
     const pe0 = plateEfficiency(rec.lotArea * 0.62), pe1 = plateEfficiency(after.lotArea * 0.62);
@@ -519,7 +498,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
         <li className={eligible.length ? "done" : ""}><span><b>Empty it.</b> Demolish what stands. The lot cannot be for sale, leased out or under construction.</span></li>
         <li className={picked.length ? "on" : ""}><span><b>Join them.</b> You get one bigger lot to build on. You pay survey and legal fees, and pay off any loan on a lot.</span></li>
       </ol>
-      {children.length > 0 && <div className="pf-lever-text">Already one site: {children.length + 1} lots, {sf(rec.lotArea)} of land. The largest building it can take is {sf(most.gsf)}, {most.floors} floors.</div>}
+      {children.length > 0 && <div className="pf-lever-text">Already one site: {children.length + 1} lots, {sf(rec.lotArea)} of land.</div>}
       {selfBlocked && (eligible.length > 0 || blocked.length > 0) && <div className="pf-lever-text pf-dim">{selfBlocked}. Every lot must be vacant to join.</div>}
       <div className="pf-site-list">
         {eligible.map((x) => {
@@ -564,11 +543,6 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   );
 }
 
-/** What the zoning board is likely to say, and why, to follow "Your lawyer expects". */
-const boardRead = (f: NonNullable<ReturnType<typeof varianceFindings>>) => f.granted ? `approval, up to ${f.grantTo.toFixed(1)} FAR`
-  : `a refusal: ${f.why === "need" ? "the site earns as much today" : f.why === "neighbourhood" ? "it is denser than the area around it" : f.why === "prior" ? "an earlier permission is not built yet" : "the best building here needs no more"}`;
-const WHY: Record<string, string> = { need: "the lot does not need it", neighbourhood: "too big for the area", prior: "an earlier permission is not built yet" };
-
 /** A button that pays today. When your cash and your line of credit cannot cover it, it is off and says what is missing. */
 function PayBtn({ cost, main, onClick, children }: { cost: number; main?: boolean; onClick: () => void; children: ReactNode }) {
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!;
@@ -580,32 +554,16 @@ function PayBtn({ cost, main, onClick, children }: { cost: number; main?: boolea
   );
 }
 
-function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: GameState; parcels: ParcelTable; open: boolean; onToggle: () => void }) {
+function LandmarkLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: GameState; parcels: ParcelTable; open: boolean; onToggle: () => void }) {
   useNativeReads();
   const { bbl } = f;
-  const rec = resolveRec(parcels, game, bbl) ?? f.rec;
-  const currentFar = Math.max(rec.farMaxComm, rec.farMaxRes, 2);
-  const [target, setTarget] = useState(() => +(currentFar * 1.5).toFixed(1));
   const landmarked = game.landmarks?.[bbl] !== undefined;
-  const vq = landmarked || !open ? null : varianceQuote(game, parcels, bbl, target);
-  const most = open ? maxBuildable(rec).gsf : 0;
-  const vu = vq ? varianceUse(game, parcels, bbl, vq.targetFar) : null;
-  const app = game.varianceApps?.[bbl] ?? (game.varianceApp?.bbl === bbl ? game.varianceApp : null);
-  const appRead = app && open ? varianceFindings(game, parcels, bbl, app.targetFar ?? currentFar + app.grant) : null;
-  const appOdds = app && open ? approvalChance(game, parcels, bbl, app.targetFar ?? currentFar + app.grant, app.decideM - game.month) : null;
-  const odds = vq ? approvalChance(game, parcels, bbl, vq.targetFar) : null;
-  const log = game.varianceLog?.[bbl];
-  const recent = log && game.month - log.m <= 120 ? log : null;
-  const far = Math.max(rec.farMaxComm, rec.farMaxRes);
-  const value = app ? `asked ${(app.targetFar ?? currentFar + app.grant).toFixed(1)}` : `FAR ${far.toFixed(1)}`;
   const cal = game.landmarkCalendar?.[bbl];
   const hq = (cal || landmarked) && open ? landmarkHardship(game, parcels, bbl) : null;
-  const sub = landmarked ? "a landmark: it can never be enlarged or demolished"
-    : cal ? `may become a landmark · vote in ${monthLabel(cal.voteM)}`
-    : app ? `the zoning board decides in ${monthLabel(app.decideM)}`
-    : recent ? `${recent.granted ? "granted" : "refused"} ${monthLabel(recent.m)}` : `${rec.zoneDist} · ask the zoning board to allow more`;
+  if (!landmarked && !cal) return null;
+  const sub = landmarked ? "nothing comes down or goes up" : `calendared · the vote ${monthLabel(cal!.voteM)}`;
   return (
-    <Lever label="Zoning" value={value} sub={sub} open={open} onToggle={onToggle} tone={cal || (recent && !recent.granted) ? "warn" : undefined}>
+    <Lever label="Landmark" value={landmarked ? "designated" : "pending"} sub={sub} open={open} onToggle={onToggle} tone={cal ? "warn" : undefined}>
       {/* CALENDARED, NOT YET DESIGNATED (zoning.ts tickLandmarks): nothing
           comes down until the vote, and the owner may contest on hardship —
           the law's own test, read on the day the commission sits. */}
@@ -640,90 +598,7 @@ function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
           </Acts>
         </>
       )}
-      {recent && (
-        <Effect rows={[{ k: recent.granted ? "Granted" : "Refused", a: "", b: `${recent.granted ? `+${recent.far.toFixed(1)}` : (recent.asked ?? recent.far).toFixed(1)} FAR · ${monthLabel(recent.m)}`, tone: recent.granted ? "good" : "bad" },
-          ...(!recent.granted && recent.why ? [{ k: "Why", a: "", b: WHY[recent.why] ?? "today's limit is enough" }] : []),
-          { k: "Fees paid", a: "", b: usd(recent.cost) }]} />
-      )}
-      {app && (
-        <Effect rows={[{ k: "Asked for", a: far.toFixed(1), b: `${(app.targetFar ?? currentFar + app.grant).toFixed(1)} FAR` }, { k: "Decision", a: "", b: monthLabel(app.decideM) }]}
-          note={appRead ? `Your lawyer expects ${boardRead(appRead)}.${appOdds ? ` Chance of approval: ${appOdds.pct}%.` : ""}` : undefined} />
-      )}
-      {!app && vq && (
-        <>
-          <FarRuler vq={vq} built={rec.lotArea > 0 ? rec.bldgArea / rec.lotArea : 0} target={target} setTarget={setTarget} />
-          <Effect rows={[
-            { k: "FAR", a: vq.currentFar.toFixed(1), b: vq.targetFar.toFixed(1) },
-            { k: "Largest building", a: sf(most), b: tooSmall(rec, most) ? sf(most) : `up to ${sf(Math.round(rec.lotArea * vq.targetFar))}`, tone: tooSmall(rec, most) ? "bad" as const : undefined },
-            ...(vu ? [{ k: "A builder would pay for the land", a: `$${vu.residualNowPsf.toFixed(0)}`, b: `$${vu.residualAtPsf.toFixed(0)}/sf`, tone: vu.adds ? "good" as const : undefined }] : []),
-            { k: "Fees and wait", a: "", b: `${usd(vq.cost)}, ${vq.months} months` },
-            ...(odds ? [{ k: "Chance of approval", a: "", b: `${odds.pct}%`, tone: odds.pct >= 50 ? "good" as const : "bad" as const }] : []),
-          ]} note={vq.findings ? <>Your lawyer expects <b className={vq.findings.granted ? "pf-good" : "pf-bad"}>{boardRead(vq.findings)}</b>.</> : undefined} />
-          {vq.findings && (
-            <div className="pf-site-tests">
-              <span className={vq.findings.need ? "ok" : "no"}>The lot needs it</span>
-              <span className={vq.findings.character ? "ok" : "no"}>Fits the area</span>
-              <span className={!vq.findings.priorUnused ? "ok" : "no"}>No earlier permission unused</span>
-            </div>
-          )}
-          {tooSmall(rec, most) && <div className="pf-fx-note">This lot is too small to use even today's limit: the largest building it can take is {sf(most)}. More FAR would not make it bigger. A bigger lot would.</div>}
-          {vu && !vu.adds && <div className="pf-fx-note">It adds nothing today: a builder pays no more here at {vq.targetFar.toFixed(1)} FAR than at {vq.currentFar.toFixed(1)}{!vu.dirt ? `, or than the $${vu.standingPsf.toFixed(0)}/sf of land the building here is worth` : ""}.</div>}
-          <Acts>
-            <PayBtn main={vu?.adds} cost={vq.cost} onClick={() => useStore.getState().applyVariance(bbl, vq.targetFar)}>
-              {vu && !vu.adds ? "File anyway" : "File"} for {vq.targetFar.toFixed(1)} FAR
-            </PayBtn>
-          </Acts>
-          <div className="pf-fx-note">The fees are not refunded. The board grants only as much as the best building on this lot needs.</div>
-        </>
-      )}
     </Lever>
-  );
-}
-
-/** The zoning on one ruler: what is built, what is allowed, the area's densest lot (built or zoned), and the ask, dragged. */
-function FarRuler({ vq, built, target, setTarget }: {
-  vq: NonNullable<ReturnType<typeof varianceQuote>>; built: number; target: number; setTarget: (n: number) => void;
-}) {
-  const ref = useRef<SVGSVGElement | null>(null);
-  const [drag, setDrag] = useState(false);
-  const W = 320, X0 = 10, X1 = 310;
-  const top = Math.max(vq.maxFar, vq.findings?.areaFar ?? 0, built) * 1.04;
-  const x = (v: number) => X0 + (v / top) * (X1 - X0);
-  const t = Math.max(vq.minFar, Math.min(vq.maxFar, target));
-  const at = (cx: number) => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return;
-    const v = ((cx - r.left) / r.width * W - X0) / (X1 - X0) * top;
-    setTarget(+Math.max(vq.minFar, Math.min(vq.maxFar, v)).toFixed(1));
-  };
-  const marks: { v: number; label: string; c: string }[] = [
-    { v: vq.currentFar, label: "allowed", c: "pf-fr-now" },
-    ...(vq.findings && vq.findings.areaFar > 0 ? [{ v: vq.findings.areaFar, label: vq.findings.areaBuiltFar >= vq.findings.areaZonedFar ? "biggest nearby" : "allowed nearby", c: "pf-fr-block" }] : []),
-    ...(built > 0 ? [{ v: built, label: "built", c: "pf-fr-built" }] : []),
-  ];
-  return (
-    <svg ref={ref} className={"pf-fr" + (drag ? " dragging" : "")} viewBox={`0 0 ${W} ${48 + 12 * marks.length}`} role="slider" tabIndex={0}
-      aria-label="FAR to ask for" aria-valuemin={vq.minFar} aria-valuemax={vq.maxFar} aria-valuenow={t}
-      onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowUp") setTarget(+Math.min(vq.maxFar, t + 0.1).toFixed(1)); if (e.key === "ArrowLeft" || e.key === "ArrowDown") setTarget(+Math.max(vq.minFar, t - 0.1).toFixed(1)); }}
-      onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); setDrag(true); at(e.clientX); }}
-      onPointerMove={(e) => { if (drag) at(e.clientX); }}
-      onPointerUp={() => setDrag(false)}>
-      <rect x={X0} y={22} width={X1 - X0} height={8} rx={4} className="pf-fr-track" />
-      <rect x={x(vq.minFar)} y={22} width={Math.max(0, x(vq.maxFar) - x(vq.minFar))} height={8} rx={4} className="pf-fr-range" />
-      <rect x={X0} y={22} width={Math.max(0, x(vq.currentFar) - X0)} height={8} rx={4} className="pf-fr-have" />
-      <rect x={x(vq.currentFar)} y={22} width={Math.max(0, x(t) - x(vq.currentFar))} height={8} className="pf-fr-ask" />
-      {marks.map((m, i) => <g key={m.label} className={m.c}><line x1={x(m.v)} x2={x(m.v)} y1={18} y2={36 + 12 * i} /></g>)}
-      {marks.map((m, i) => (
-        <g key={m.label} className={m.c}>
-          <text style={{ paintOrder: "stroke", stroke: "var(--pf-card)", strokeWidth: 3 }} x={x(m.v)} y={46 + 12 * i} textAnchor={x(m.v) < 40 ? "start" : x(m.v) > W - 40 ? "end" : "middle"}>{m.label} {m.v.toFixed(1)}</text>
-        </g>
-      ))}
-      <g transform={`translate(${x(t)},26)`} className="pf-fr-h">
-        <rect x={-22} y={-24} width={44} height={16} rx={4} />
-        <text y={-12.5} textAnchor="middle">{t.toFixed(1)}</text>
-        <circle r={7} />
-      </g>
-    </svg>
   );
 }
 

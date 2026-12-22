@@ -183,15 +183,6 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
                   disabled={covMax <= MIN_COVERAGE + 0.005} onChange={(v) => set({ cov: Math.min(covMax, v / 100) })}
                   format={(v) => `${v}% of lot${v >= Math.round(covMax * 100) ? " · widest at this height" : " · slimmer"}`} />
               </Row>
-              {/* THE ENVELOPE IS FULL (owner: "the sqft stops growing"): past the
-                  district's FAR more floors only slim the floorplate; the way out is a FAR filing */}
-              {plan && plan.far >= plan.farMax - 0.05 && <div className="bd-terms">
-                {`At the zoning limit (FAR ${plan.farMax.toFixed(1)}). More floors only make each one smaller. `}
-                <button type="button" className="bd-link" onClick={() => {
-                  useStore.getState().openProperty(bbl, "summary");
-                  window.setTimeout(() => useStore.setState({ pageJump: "Zoning variance" }), 120);
-                }}>Ask for more</button>
-              </div>}
             </Step>
           )}
 
@@ -453,7 +444,7 @@ function Details({ d }: { d: DeskScheme }) {
     + `Property tax is ${pct2(COMMERCIAL_EFFECTIVE * 100 * levy)} of value; the owner pays all of it on apartments, ${officeShare}% on offices, and none on shops and industrial, where the tenants pay`
     + (ab ? `. A tax break takes ${Math.round(ab.pct * 100)}% off for ${ab.years} years` : "") + ".";
   const rows: [string, string, string?][] = [
-    ["Building", `${sf(p.sf)} · ${p.floors} floors · FAR ${p.far} of ${p.farMax.toFixed(1)}`],
+    ["Building", `${sf(p.sf)} · ${p.floors} floors · ${p.far} times the lot`],
     ["Building cost", `${usd(p.costTotal)} · $${Math.round(p.costTotal / Math.max(1, p.sf))}/sf`],
     ["Land", usd(p.landBasis)],
     ...(d.hedge > 0 ? [[d.takeout === "fixed" ? "Rate lock" : "Rate cap", usd(d.hedge)] as [string, string]] : []),

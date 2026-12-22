@@ -342,7 +342,7 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
     const s = st();
     const lots = Object.keys(s.game?.holdings ?? {}).filter((b) => s.parcels?.[b]?.class === "land" && !s.game?.developments[b]).slice(0, 2);
     if (!lots.length) { clicks.push({ id: ++nextId, state, kind: "open the Build desk", name: "an empty lot", page: s.page, note: "no empty lot was bought" }); return; }
-    const vital = () => all(".pf-vital-btn").find((e) => /Zoning/.test(text(e.querySelector(".pf-vital-q")))) ?? null;
+    const vital = () => all(".pf-vital-btn").find((e) => /What pays best/.test(text(e.querySelector(".pf-vital-q")))) ?? null;
     const studio = () => all(".pf-studio").length > 0, cards = () => all(".pf-usepick-card");
     for (const [i, lot] of lots.entries()) {
       await press(state, { kind: "open the Build desk", name: lot, find: vital, ready: async () => { await cityFirst(); st().openProperty(lot, "summary"); for (let k = 0; k < 40 && !vital(); k++) await sleep(100); await sleep(300); if (studio()) { vital()?.click(); await sleep(300); } }, done: studio });

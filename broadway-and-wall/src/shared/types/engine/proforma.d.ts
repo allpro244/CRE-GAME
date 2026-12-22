@@ -327,6 +327,8 @@ export declare function maxFloorsFor(rec: {
     lotFront?: number;
     lotDepth?: number;
 }, coverage: number, use?: DevUse): number;
+/** The height that pays best for a use on this lot (land/mod.rs best_heights); null where the use cannot be built. */
+export declare function bestFloors(rec: Parameters<typeof maxFloorsFor>[0], use: DevUse): number | null;
 /**
  * THE ZONING ENVELOPE OF A USE ON A LOT: every footprint a new building may
  * take, widest first, in whole percents of the lot, and the storeys the lot

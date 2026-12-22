@@ -21,7 +21,6 @@
     "listing-terms.mjs": "reads voluntaryAtReserve, tickListingAbsorption, LISTING_TERM_M, execSellM",
     "mezz-cure.mjs": "reads settleForeclosures",
     "offmarket.mjs": "reads stampApproach, holderView, holderFloor, ownerAnswersCall, firmMaxPrice, publicLeads, WITHDRAWN_LEAD_M, deskCalls, dealRoom",
-    "one-envelope.mjs": "tests the FAR and height limits, which are being taken out; reads townMaturity, cityInfillCap",
     "one-suite-leg.mjs": "reads seasonPlan, PLAN_CREDIT_M, PLAN_FADE_M, planStartM",
     "ownership.mjs": "reads register, holderMind",
     "quiet-clock.mjs": "reads clearRivalClaims, stopRule",
@@ -30,10 +29,8 @@
     "sale-instructions.mjs": "reads applySaleInstructions",
     "seller-stats.mjs": "reads bidRound, landBidRound, listingReserve, offend",
     "setup.mjs": "reads DEFAULT_SETUP, ERAS, applyEra, simulateHistory, sourceOf, stopRule, normalizeSetup, PRESETS",
-    "small-lot-rungs.mjs": "tests the FAR and height limits, which are being taken out; reads envelopeRealisation, zonePermits, MAX_COVERAGE, landCarryFactor",
     "succession.mjs": "reads ensureMinds, RETIRE_AGE, eqOf, sourceOf, foundersGone, tickCorporate, familyFirm, gainFromTrade, institutionFor, succession, nextTeamWeight, dealRoom, heirsSellByM",
     "take-private.mjs": "reads sellerTerms, conveyedDeed, transferTaxRate, tickTakePrivateApproach",
-    "town-mix.mjs": "reads cbpRate, cbpFirms, empShare, CBP_TIERS, syndicatorShare, FORM_D_2025, shareOf, PARTIES, CLASS_OCC, cbecsBand, CBECS_4B, KSV9, townTarget, dollarLevel, FIRM_KINDS, apportion, openingBuilders, foldShares, dealDeeds, HOLDER_KINDS, competitorOpeningRange, registerM",
-    "unzoned.mjs": "tests the FAR and height limits, which are being taken out; reads zonePermits"
+    "town-mix.mjs": "reads cbpRate, cbpFirms, empShare, CBP_TIERS, syndicatorShare, FORM_D_2025, shareOf, PARTIES, CLASS_OCC, cbecsBand, CBECS_4B, KSV9, townTarget, dollarLevel, FIRM_KINDS, apportion, openingBuilders, foldShares, dealDeeds, HOLDER_KINDS, competitorOpeningRange, registerM"
   }
 }

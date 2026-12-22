@@ -410,13 +410,7 @@ export declare function classBuildCostPsfRentable(e: GameState["econ"], k: Built
  */
 export declare function cityValueToReplacement(s: GameState): number;
 export declare function buildClimate(s: GameState): number;
-/**
- * THE LARGEST BUILDING THE PLANNER WILL DRAW ON A LOT — the same
- * `min(plate x floors, envelope)` `planDevelopment` strikes, taken over the
- * footprints the Build desk offers (MIN_COVERAGE to each use's MAX_COVERAGE). Zoning alone
- * (lot x FAR) overstates a small lot several times over, because slenderness
- * and the core stop it going up long before the FAR runs out.
- */
+/** The building that pays best on a lot at today's rents and costs, `gsf` 0 where nothing does (month/screens.rs max_buildable). */
 export declare function maxBuildable(rec: {
     farMaxComm: number;
     farMaxRes: number;

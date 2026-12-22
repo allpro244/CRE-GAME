@@ -6,7 +6,6 @@ import { initialCondIdx, marketAppraisal, marketValueBridge, ownedHoldingNoiYr, 
 import { DEV_MARGIN } from "@/shared/value";
 import { bridgeTitle } from "@/ui/panels/ValueBridge";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
-import { farMaxFor } from "@/iface/gen/proforma";
 import { dscr } from "@/iface/gen/debt";
 import "@/ui/cleanup-building.css";
 import { demandNow } from "@/iface/gen/demand";
@@ -25,16 +24,11 @@ import { dominantUse } from "@/iface/gen/mix";
 import { useLabel, band, PropTab, Big, Row, occRead, occLabel, occTitle, ShortBy } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
 
-/**
- * WHAT CAN ACTUALLY STAND ON THE LOT. Zoning's envelope is lot x FAR, but a
- * small lot runs out of height long before it runs out of FAR: a 3,189 sf
- * corner zoned to 29.5 read "94,076 sf · up to 12 floors" — a 7,800 sf plate on
- * a 3,200 sf lot. `maxBuildable` is the planner's own arithmetic at the widest
- * footprint the Build desk allows, so this line is a building you can draw.
- */
+/** The building that pays best on the lot today (`maxBuildable`). */
 function buildableLine(rec: Parameters<typeof maxBuildable>[0]): string {
   const b = maxBuildable(rec);
-  return `${sf(b.gsf)} at most on a ${sf(rec.lotArea)} lot, ${b.floors} floor${b.floors === 1 ? "" : "s"}`;
+  if (!(b.gsf > 0)) return `nothing pays on a ${sf(rec.lotArea)} lot today`;
+  return `${sf(b.gsf)} pays best on a ${sf(rec.lotArea)} lot, ${b.floors} floor${b.floors === 1 ? "" : "s"}`;
 }
 
 export function PropertyPage() {
@@ -230,7 +224,7 @@ export function PropertyPage() {
             }
             if (built) f.push({ k: "", v: `${sf(rec.bldgArea)} · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}` });
             f.push({ k: "Lot", v: sf(rec.lotArea) });
-            f.push({ k: "FAR", v: `${(rec.bldgArea / Math.max(1, rec.lotArea)).toFixed(1)} / ${farMaxFor(rec).toFixed(1)}`, title: `What stands, against what zoning allows. ${buildableLine(rec)}` });
+            f.push({ k: "Floor space to lot", v: `${(rec.bldgArea / Math.max(1, rec.lotArea)).toFixed(1)} times`, title: buildableLine(rec) });
             f.push({ k: "Demand", v: String(Math.round(demandNow(game, rec))) });
             if (built && h) {
               const u = unitStatus(rec, h, game.month);
@@ -283,7 +277,7 @@ export function PropertyPage() {
             </button>
           )}
           <button className="btn" onClick={() => useStore.getState().focus(bbl, true)}
-            title={`Show on map · parcel ${rec.bbl} · ${useLabel(rec)} · ${rec.zoneDist}`}>
+            title={`Show on map · parcel ${rec.bbl} · ${useLabel(rec)}`}>
             ⌖ Map
           </button>
         </div>

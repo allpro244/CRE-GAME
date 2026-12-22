@@ -25,6 +25,7 @@ import { usd, sf } from "@/ui/format";
 import { band, useLabel, occRead, occLabel, occTitle, takenBack } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
+import { whyNoSale } from "@/ui/panels/file/read";
 
 function Fig({ k, v, bad, warn, title }: { k: string; v: string; bad?: boolean; warn?: boolean; title?: string }) {
   return (
@@ -67,6 +68,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   // a lender sells it: the register still names the borrower who lost it
   const lender = !h && takenBack(listing) ? listing!.receiverFor : undefined;
   const owner = h || lender ? null : ownerAt(game, parcels, bbl);
+  const noSale = h ? whyNoSale(game, bbl, h) : null;
   const open = (tab?: "leasing" | "money" | "build" | "deal") => (tab ? st.openProperty(bbl, tab) : st.setPage("property"));
 
   // THE AVERAGE RENT A FOOT, off the roll in place (yours, or the one the
@@ -124,7 +126,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
           </>
         )}
       </div>
-      <div className="glance-facts">{useLabel(rec)} · {facts.join(" · ")}{lender && <> · for sale by {lender}</>}{owner && <> · {owner.operator
+      <div className="glance-facts">{game.developments[bbl] && dirt ? "Building site" : useLabel(rec)} · {facts.join(" · ")}{lender && <> · for sale by {lender}</>}{owner && <> · {owner.operator
         ? <FirmLink name={owner.name} id={owner.id} />
         : <button type="button" className="glance-owner" title="Who they are and how they sell: on the property's file"
             onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>}</>}</div>
@@ -133,7 +135,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
       )}
       <div className="btn-row glance-acts">
         <button type="button" className="btn btn-sm" onClick={() => open()}>Open building</button>
-        {h && <button type="button" className="btn btn-sm" onClick={() => open("deal")}>{h.sale ? "See bids" : "Sell"}</button>}
+        {h && <button type="button" className="btn btn-sm" disabled={!!noSale} title={noSale ?? undefined} onClick={() => open("deal")}>{h.sale ? "See bids" : "Sell"}</button>}
         {!h && (
           <button type="button" className={"btn btn-sm" + (starred ? " btn-on" : "")}
             onClick={() => st.toggleWatch(bbl)} title={starred ? "Take it off your shortlist" : listing ? "Keep it on your shortlist, on the Market page" : "Keep it on your shortlist. You are told when it comes up for sale."}>

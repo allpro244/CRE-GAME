@@ -7,6 +7,7 @@ import { useLabel } from "@/ui/panels/shared";
 import type { AssetClass } from "@/data/types";
 import { resolveRec, ownedHoldingValue, useRentableSf, flatsRollPsf } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
+import { INDUSTRY_LABEL } from "@/shared/market";
 import "./rollups.css";
 
 /**
@@ -98,8 +99,7 @@ export function Concentration() {
       for (const t of h.tenants) {
         const rent = t.rentPsf * t.sf;
         totRent += rent;
-        // Sectors are lower-case trade names in the engine; a legend is prose.
-        const name = t.sector.charAt(0).toUpperCase() + t.sector.slice(1);
+        const name = INDUSTRY_LABEL[t.sector];
         bySector.set(name, (bySector.get(name) ?? 0) + rent);
       }
       const flats = useRentableSf(rec, "multifamily") * (h.occ ?? 0);

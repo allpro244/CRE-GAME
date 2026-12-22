@@ -8,7 +8,8 @@
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { appraise, capRateFor, incomeValueAsIs, initialCondition, inPlace, landRead, marketAppraisal, marketRentPsfYr, operatingStatement, ownedHoldingNoiYr, resolveRec } from "@/iface/gen/value";
+import { appraise, capRateFor, incomeValueAsIs, inPlace, landRead, marketAppraisal, marketRentPsfYr, operatingStatement, ownedHoldingNoiYr, resolveRec } from "@/iface/gen/value";
+import { gradeOf } from "@/iface/gen/rivals";
 import { replacementCost } from "@/iface/gen/dev";
 import { capReadLine } from "@/iface/gen/propmarket";
 import { buildBalanceSheet } from "@/iface/gen/books";
@@ -44,7 +45,7 @@ function recOf(g: GameState, p: ParcelTable, bbl?: string) {
   const rec = resolveRec(p, g, bbl);
   if (!rec) return null;
   const h: Holding | undefined = g.holdings[bbl];
-  return { rec, h, cond: h?.condition ?? initialCondition(rec) };
+  return { rec, h, cond: h?.condition ?? gradeOf(g, rec) };
 }
 
 const WINNER = { builder: "a builder", holder: "an investor", sales: "comparable sales", texture: "opening prices" };

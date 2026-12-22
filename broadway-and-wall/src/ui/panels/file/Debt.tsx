@@ -22,6 +22,7 @@ import { balancePath, recastPayment } from "@/shared/amortize";
 import { fundableNow } from "@/iface/gen/credit";
 import { consentFor } from "@/iface/gen/vehicles";
 import { annualPayment } from "@/ui/panels/shared";
+import { plainTerms } from "@/ui/panels/RefiDesk";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy } from "@/ui/whyLinks";
 import { usd, cover } from "@/ui/format";
@@ -283,7 +284,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
         {list.map((x) => {
           const ok = x.available && x.maxProceeds > 0;
           return (
-            <Choice key={x.id} on={ok && x.id === q?.id} now={false} label={x.label}
+            <Choice key={x.id} on={ok && x.id === q?.id} now={false} label={plainTerms(x.label)}
               blurb={ok ? `up to ${usd(x.maxProceeds)} · ${pc(x.ltvAtMax)} LTV · ${x.ratePct.toFixed(2)}% ${x.floating ? "floating" : "fixed"}${x.sheetPct !== undefined && x.sheetPct > x.ratePct + 0.005 ? ` (matched, normally ${x.sheetPct.toFixed(2)}%)` : ""}` : (x.why ?? "will not quote")}
               right={ok ? <span title="The rate with the fees spread over the term.">{x.allInPct.toFixed(2)}% all-in</span> : undefined}
               onPick={() => { if (ok) { setPick(x.id); setLev(1); } }} />

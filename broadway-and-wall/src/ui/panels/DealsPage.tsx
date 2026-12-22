@@ -16,7 +16,7 @@ import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel, purseText } from "@/ui/panels/shared";
-import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
+import { askLegal, LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
@@ -498,10 +498,6 @@ function ContractCash() {
     </div>
   );
 }
-
-/** The engine's legal bill for answering yes (month/autolease.rs answer_ask): 1% of a year of the rent it touches, $8,000 at least. */
-const askLegal = (a: { kind?: string; askPsf: number; currentPsf: number; sf: number; giveSf?: number }) =>
-  Math.max(8000, Math.round((a.kind === "giveback" ? a.currentPsf * (a.giveSf ?? 0) : a.askPsf * a.sf) * 0.01));
 
 export function DealsPage() {
   useNativeReads();

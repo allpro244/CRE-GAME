@@ -17,13 +17,13 @@ function Stepper({ value, start, unit, title, onChange }: {
   };
   return (
     <span className="seg" role="group" title={title}>
-      <button type="button" className="btn btn-sm" aria-label="Less" disabled={value !== undefined && value <= 0} onClick={() => step(-0.1)}>−</button>
+      <button type="button" className="btn btn-sm" aria-label="Less" disabled={value !== undefined && value <= 0} title={value !== undefined && value <= 0 ? "Already none" : undefined} onClick={() => step(-0.1)}>−</button>
       <button type="button" className={"btn btn-sm mono" + (value !== undefined ? " btn-on" : "")}
         title={value === undefined ? "No limit: the rent after free months and fit-out decides. Click to set one." : "Click to remove this limit."}
         onClick={() => onChange(value === undefined ? start : undefined)}>
         {value === undefined ? "No limit" : `${value.toFixed(1)} ${unit}`}
       </button>
-      <button type="button" className="btn btn-sm" aria-label="More" disabled={value !== undefined && value >= AUTO_CAP_MAX} onClick={() => step(0.1)}>+</button>
+      <button type="button" className="btn btn-sm" aria-label="More" disabled={value !== undefined && value >= AUTO_CAP_MAX} title={value !== undefined && value >= AUTO_CAP_MAX ? "This is the highest limit. Click the number to remove it." : undefined} onClick={() => step(0.1)}>+</button>
     </span>
   );
 }
@@ -31,14 +31,14 @@ function Stepper({ value, start, unit, title, onChange }: {
 /** Free rent: months free per year of term. */
 export function FreeCapStepper({ caps, set }: { caps: AutoCaps; set: (c: AutoCaps) => void }) {
   return <Stepper value={caps.free} start={1} unit="months a year"
-    title="The most free rent automatic leasing gives, for each year of the lease. 1.0 on a 5-year lease is 5 months. If a tenant asks for more, you make one counteroffer within the limit."
+    title="The most free rent automatic leasing gives, for each year of the lease. 1.0 on a 5-year lease is 5 months. If a tenant asks for more, your team makes one counteroffer within the limit."
     onChange={(free) => set({ ...caps, free })} />;
 }
 
 /** Fit-out: months of the letter's rent per year of term. */
 export function TiCapStepper({ caps, set }: { caps: AutoCaps; set: (c: AutoCaps) => void }) {
   return <Stepper value={caps.ti} start={0.5} unit="months' rent a year"
-    title="The most fit-out money automatic leasing gives, in months of the tenant's rent for each year of the lease. At $50/sf rent for 10 years, 0.5 is $20.83/sf. If a tenant asks for more, you make one counteroffer within the limit."
+    title="The most fit-out money automatic leasing gives, in months of the tenant's rent for each year of the lease. At $50/sf rent for 10 years, 0.5 is $20.83/sf. If a tenant asks for more, your team makes one counteroffer within the limit."
     onChange={(ti) => set({ ...caps, ti })} />;
 }
 
@@ -48,12 +48,12 @@ export function SfLimitStepper({ value, set }: { value: number | undefined; set:
   const go = (i: number) => set(i < 0 ? undefined : AUTO_SF_STEPS[Math.min(AUTO_SF_STEPS.length - 1, i)]);
   return (
     <span className="seg" role="group">
-      <button type="button" className="btn btn-sm" aria-label="Smaller" disabled={at === 0} onClick={() => go(at < 0 ? AUTO_SF_STEPS.length - 1 : at - 1)}>−</button>
+      <button type="button" className="btn btn-sm" aria-label="Smaller" disabled={at === 0} title={at === 0 ? "This is the smallest limit" : undefined} onClick={() => go(at < 0 ? AUTO_SF_STEPS.length - 1 : at - 1)}>−</button>
       <button type="button" className={"btn btn-sm mono" + (value !== undefined ? " btn-on" : "")}
         onClick={() => go(value === undefined ? 2 : -1)}>
         {value === undefined ? "Any size" : `Under ${value.toLocaleString()} sf`}
       </button>
-      <button type="button" className="btn btn-sm" aria-label="Larger" disabled={at < 0} onClick={() => go(at + 1 >= AUTO_SF_STEPS.length ? -1 : at + 1)}>+</button>
+      <button type="button" className="btn btn-sm" aria-label="Larger" disabled={at < 0} title={at < 0 ? "Already any size" : undefined} onClick={() => go(at + 1 >= AUTO_SF_STEPS.length ? -1 : at + 1)}>+</button>
     </span>
   );
 }

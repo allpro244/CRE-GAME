@@ -34,6 +34,8 @@ import { whyNoSale } from "@/ui/panels/file/read";
 import "@/ui/cleanup-portfolio.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
+import { INDUSTRY_LABEL } from "@/shared/market";
+import type { Sector } from "@/shared/types/engine/types";
 
 export function PortfolioPage() {
   useNativeReads();
@@ -229,7 +231,7 @@ export function PortfolioPage() {
   // where neither is true — even if the cash flow statements look identical.
   const exposure = (() => {
     const byTenant = new Map<string, number>();
-    const bySector = new Map<string, number>();
+    const bySector = new Map<Sector, number>();
     let roll = 0, floatDebt = 0, wamNum = 0, debtTot = 0, rollNext24 = 0, leasedSf = 0;
     let matWall = 0;   // debt maturing within 36 months
     const owe = (bal: number, dueM: number, floats: boolean) => {
@@ -407,7 +409,7 @@ export function PortfolioPage() {
             {exposure.topSector && (
               <Row
                 k="Largest tenant industry"
-                v={`${exposure.topSector.name.charAt(0).toUpperCase() + exposure.topSector.name.slice(1)} · ${(exposure.topSector.share * 100).toFixed(0)}% of rent`}
+                v={`${INDUSTRY_LABEL[exposure.topSector.name]} · ${(exposure.topSector.share * 100).toFixed(0)}% of rent`}
                 warn={exposure.topSector.share > 0.4}
               />
             )}

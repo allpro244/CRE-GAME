@@ -12,12 +12,16 @@ use std::sync::{Mutex, OnceLock};
 
 mod answer;
 mod memory;
+mod panics;
+mod vitals;
 #[cfg(any(windows, test))]
 mod webview_style;
 
 struct EngineGd;
 #[gdextension]
-unsafe impl ExtensionLibrary for EngineGd {}
+unsafe impl ExtensionLibrary for EngineGd {
+    fn on_stage_init(stage: InitStage) { if stage == InitStage::Core { panics::watch(|t| godot_error!("{t}")); } }
+}
 
 /// A job for the engine thread: its id, the call, and its arguments (strings, and a number where the call takes one).
 struct Job { id: i64, call: String, a: String, b: String, n: u32, read: bool, raw: bool }
@@ -31,7 +35,11 @@ struct PageMsg { id: serde_json::Value, call: String, #[serde(default)] a: Strin
 fn run_raw(msg: &str, job: i64, send: &mut dyn FnMut(String, bool) -> bool) -> bool {
     match serde_json::from_str::<PageMsg>(msg) {
         Ok(m) => {
-            let out = run(&Job { id: 0, call: m.call, a: m.a, b: m.b, n: if m.n > 0.0 { m.n as u32 } else { 0 }, read: m.read, raw: false });
+            let j = Job { id: 0, call: m.call, a: m.a, b: m.b, n: if m.n > 0.0 { m.n as u32 } else { 0 }, read: m.read, raw: false };
+            let out = match panics::job(&j.call, &j.a, || run(&j)) {
+                Ok(out) => out,
+                Err(e) => return send(serde_json::json!({ "t": "eng-r", "id": m.id, "err": e }).to_string(), false),
+            };
             if m.parts && out.len() > answer::PART { return answer::parts(&m.id, job, &out, send); }
             send(answer::message(&m.id, &out), false)
         }
@@ -65,24 +73,33 @@ fn pool() -> &'static Mutex<Pool> {
 fn lane_tx(p: &mut Pool, lane: usize) -> Sender<Job> {
     while p.tx.len() <= lane {
         let (tx, rx) = channel::<Job>();
-        let dtx = p.dtx.clone();
-        let name = if p.tx.is_empty() { "bw-engine".to_string() } else { format!("bw-engine-{}", p.tx.len()) };
-        let lane_no = p.tx.len();
-        std::thread::Builder::new().name(name).spawn(move || {
-            lower_priority(lane_no);
-            // the threads a month shares its reads out over yield as this one does
-            engine_rs::month::lanes::start_lanes_with(if lane_no == 0 { || lower_priority(0) } else { || lower_priority(1) });
-            for j in rx {
-                let sent = if j.raw { run_raw(&j.a, j.id, &mut |text, more| dtx.send((j.id, text, true, more)).is_ok()) }
-                    else { dtx.send((j.id, run(&j), false, false)).is_ok() };
-                if !sent { break; }
-            }
-            engine_rs::month::lanes::end_lanes();
-        }).expect("an engine thread");
+        start_lane(p.tx.len(), rx, p.dtx.clone(), None);
         p.tx.push(tx);
     }
     p.tx[lane].clone()
 }
+/// Lane `lane_no`'s thread, on its mailbox. After a panic another takes its place, with the town it had (panics.rs).
+fn start_lane(lane_no: usize, rx: Receiver<Job>, dtx: Sender<Done>, town: Option<panics::Town>) {
+    let name = if lane_no == 0 { "bw-engine".to_string() } else { format!("bw-engine-{lane_no}") };
+    std::thread::Builder::new().name(name).spawn(move || {
+        lane_thread(lane_no);
+        // the threads a month shares its reads out over yield as this one does
+        engine_rs::month::lanes::start_lanes_with(if lane_no == 0 { || lane_thread(0) } else { || lane_thread(1) });
+        if let Some(t) = town { t.settle(); }
+        let mut stopped = None;
+        for j in &rx {
+            let sent = if j.raw { run_raw(&j.a, j.id, &mut |text, more| dtx.send((j.id, text, true, more)).is_ok()) }
+                else { dtx.send((j.id, panics::job(&j.call, &j.a, || run(&j)).unwrap_or_else(|e| e), false, false)).is_ok() };
+            if !sent { break; }
+            stopped = panics::stopped();
+            if stopped.is_some() { break; }
+        }
+        engine_rs::month::lanes::end_lanes();
+        if stopped.is_some() { start_lane(lane_no, rx, dtx, stopped); }
+    }).expect("an engine thread");
+}
+/// What a thread of lane `lane` does first.
+fn lane_thread(lane: usize) { panics::on_lane(lane); lower_priority(lane); }
 /// The engine yields to Godot (CPU_SCALING_PLAN.md: a core is kept for Godot and one for the panels): when the
 /// PC is busy, the frame is drawn first and the month waits. The month played ahead (lane 1) is a guess and
 /// yields to everything. Only the scheduler's order changes, never what a month computes.
@@ -121,6 +138,8 @@ fn run(j: &Job) -> String {
         "month_run" => engine_rs::month_run(&j.a, &j.b, j.n),
         "month_table" => engine_rs::month_table(),
         "creation_json" => { let (name, args) = j.a.split_once('\u{1}').unwrap_or((&j.a, "[]")); engine_rs::creation_json(name, args, &j.b) }
+        #[cfg(test)]
+        "panic" => panic!("on purpose"),
         c => format!("error: no call {c} in engine-gd"),
     }
 }
@@ -139,8 +158,14 @@ fn next_id() -> i64 {
 fn send_on(lane: i64, job: Job) -> i64 {
     let id = job.id;
     let lane = if (0..LANES as i64).contains(&lane) { lane as usize } else { 0 };
-    let tx = lane_tx(&mut pool().lock().unwrap(), lane);
-    let _ = tx.send(job);
+    let mut p = pool().lock().unwrap();
+    // a lane whose thread is gone answers too
+    if let Err(gone) = lane_tx(&mut p, lane).send(job) {
+        let (j, why) = (gone.0, "error: the engine stopped: its thread is gone");
+        let page = |j: &Job| serde_json::from_str::<PageMsg>(&j.a).map_or(serde_json::Value::Null, |m| m.id);
+        let text = if j.raw { serde_json::json!({ "t": "eng-r", "id": page(&j), "err": why }).to_string() } else { why.to_string() };
+        let _ = p.dtx.send((id, text, j.raw, false));
+    }
     id
 }
 
@@ -158,6 +183,19 @@ impl BwEngine {
     /// Where the process's memory is, as JSON in MB (memory.rs): the PC benchmark and `--mem` only.
     #[func]
     fn memory_split() -> GString { GString::from(&memory::split()) }
+
+    /// The game's and the PC's memory as last sampled, as JSON in MB (vitals.rs), "" before the first; `vitals_start`
+    /// starts the thread that samples every minute.
+    #[func]
+    fn vitals() -> GString { GString::from(&vitals::last()) }
+    #[func]
+    fn vitals_start() { vitals::start(); }
+    /// Whether process `pid` runs, is this same program, and is not this very process.
+    #[func]
+    fn another_runs(pid: i64) -> bool { vitals::another_runs(pid) }
+    /// The first panic not yet taken, as JSON `{thread, message, file, line, call}`, or "" (panics.rs).
+    #[func]
+    fn take_panic() -> GString { GString::from(&panics::take()) }
 
     /// Send `call` to the engine thread with its arguments; returns the job's id (its answer comes from `poll`).
     /// `a`/`b`: the call's strings in the WebAssembly build's order; `n`: its number (month_run's `from`); `read`:

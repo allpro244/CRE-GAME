@@ -89,30 +89,30 @@ export function DistrictMap({ k, parcels, subs }: { k: BuiltClass; parcels: Parc
   };
   const row = on ? byDist.get(on) : undefined;
   const leg = row?.m.legs[k];
-  const pts = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(Math.round(v * 1e4))} bp`;
+  const pts = (v: number) => `${Math.abs(v * 100).toFixed(1)} pts ${v >= 0 ? "above" : "below"}`;
 
   return (
     <div className="dm">
       <canvas ref={ref} className="dm-map" style={{ width: "100%", maxWidth: W, aspectRatio: `${W} / ${H}` }} role="img"
-        aria-label={`${SECTOR_LABEL[k]} direct vacancy by block against the town`}
+        aria-label={`${SECTOR_LABEL[k]}: empty space by block, against the average of the blocks shown`}
         onMouseMove={(e) => setHover(near(e))} onMouseLeave={() => setHover(null)}
         onClick={(e) => { const d = near(e); setPick(d === pick ? null : d); }} />
       <div className="dm-side">
         <div className="mt-key">
-          {SECTOR_LABEL[k]} direct vacancy by block vs. town {(town * 100).toFixed(1)}%:{" "}
-          <span className="dm-sw dm-tight" />200+ bp below · <span className="dm-sw dm-level" />level · <span className="dm-sw dm-loose" />200+ bp above
-          · faint: under {MIN_SF / 1000}k sf. Click a block to hold it.
+          {SECTOR_LABEL[k]}: empty space in each block, against {(town * 100).toFixed(1)}% across the blocks shown.{" "}
+          <span className="dm-sw dm-tight" />{BAND * 100} points or more below · <span className="dm-sw dm-level" />about the same · <span className="dm-sw dm-loose" />{BAND * 100} points or more above
+          · faint: under {(MIN_SF).toLocaleString()} sf in the block. Click a block to keep it in view.
         </div>
         {row && leg ? (
           <div className="mq-figs dm-figs">
-            <div className="mq-fig"><span className="mt-k">Block</span><span className="mq-v">{row.m.district.split("|")[1]}</span><span className="mq-sub">{row.m.name}</span>{pick && <span className="mq-sub">held · click again to release</span>}</div>
-            <div className="mq-fig"><span className="mt-k">Inventory</span><span className="mq-v">{leg.sf >= 1e6 ? `${(leg.sf / 1e6).toFixed(2)}M` : `${Math.round(leg.sf / 1e3)}k`} sf</span></div>
-            <div className="mq-fig"><span className="mt-k">Direct vacancy</span><span className="mq-v">{leg.sf > 0 ? `${(row.v * 100).toFixed(1)}%` : "—"}</span>{leg.sf > 0 && <span className="mq-sub">{pts(row.v - town)} vs. town</span>}</div>
-            <div className="mq-fig"><span className="mt-k">Average rent</span><span className="mq-v">{leg.sf > 0 ? `$${legRent(leg).toFixed(2)}` : "—"}</span><span className="mq-sub">$/sf/yr</span></div>
-            <div className="mq-fig"><span className="mt-k">Demand score</span><span className="mq-v">{leg.sf > 0 ? legDemand(leg).toFixed(0) : "—"}</span><span className="mq-sub">0–100</span></div>
+            <div className="mq-fig"><span className="mt-k">Block</span><span className="mq-v">{row.m.district.split("|")[1]}</span><span className="mq-sub">{row.m.name}</span>{pick && <span className="mq-sub">kept in view · click again to let go</span>}</div>
+            <div className="mq-fig"><span className="mt-k">All space</span><span className="mq-v">{leg.sf >= 1e6 ? `${(leg.sf / 1e6).toFixed(2)}M sf` : leg.sf > 0 ? `${Math.round(leg.sf / 1e3)}k sf` : "none"}</span></div>
+            <div className="mq-fig"><span className="mt-k">Empty</span><span className="mq-v">{leg.sf > 0 ? `${(row.v * 100).toFixed(1)}%` : "—"}</span>{leg.sf > 0 && <span className="mq-sub">{pts(row.v - town)} the average</span>}</div>
+            <div className="mq-fig"><span className="mt-k">Average rent</span><span className="mq-v">{leg.sf > 0 ? `$${legRent(leg).toFixed(2)}` : "—"}</span><span className="mq-sub">a year per sf</span></div>
+            <div className="mq-fig"><span className="mt-k">Demand</span><span className="mq-v">{leg.sf > 0 ? legDemand(leg).toFixed(0) : "—"}</span><span className="mq-sub">out of 100</span></div>
             <div className="mq-fig"><span className="mt-k">Vacant lots</span><span className="mq-v">{row.m.vacantLots}</span></div>
           </div>
-        ) : <div className="mt-empty">Hover a block for its figures.</div>}
+        ) : <div className="mt-empty">Point at a block for its figures.</div>}
       </div>
     </div>
   );

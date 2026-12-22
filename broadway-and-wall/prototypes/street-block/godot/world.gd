@@ -1542,11 +1542,13 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 
 func set_finish_quality(quality: String, winter: bool) -> void:
 	if quality==finish_quality and winter==finish_winter: return
+	var season_only := quality==finish_quality
 	finish_quality=quality
 	finish_winter=winter
 	for chunk in chunks.values():
 		for node in chunk.get_children():
-			if node.has_meta("italianate"): _finish_range(node)
+			# (winter is nothing to any part but the gardens': going through all of them took ~30 ms, twice a year)
+			if node.has_meta("italianate") and (not season_only or node.get_meta("italianate").begins_with("Garden")): _finish_range(node)
 
 # The wall shader also draws the filtered 80 mm cap. Retire the projecting
 # profile per module as it approaches one pixel, including on tall batches.
@@ -3128,8 +3130,7 @@ func set_finishes(items: Array) -> void:
 	finishes=next
 	for bbl in changed:
 		_finish_changed(bbl)
-		if streets!=null and streets.has_method("dress_lot") and lot_ring.has(bbl) and not dyn.get(bbl,{}).get("cons",false):
-			streets.dress_lot(bbl)
+		if streets!=null and streets.has_method("dress_soon"): streets.dress_soon(bbl)
 
 
 func _entry_finish(mb: MB, mid: Vector2, t: Vector2, head: float, finish: Dictionary, trim: Color, year: int) -> void:
@@ -6808,6 +6809,35 @@ const MAST_M := 3.0
 const SITE_KIT := ["site_digger", "site_trailer", "site_dumpster"]
 
 
+# the cranes, trucks, site kit and site materials: with the town, or the first job drawn stops a frame for 30 to 40 ms
+func _load_sites() -> void:
+	if curb_cells.is_empty():
+		for line in P["lines"].get("curb", []):
+			for i in line.size() - 1:
+				var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
+				var key := Vector2i(floori((a.x + b.x) * 0.5 / 40.0), floori((a.y + b.y) * 0.5 / 40.0))
+				if not curb_cells.has(key):
+					curb_cells[key] = []
+				curb_cells[key].append([a, b])
+	if not crane_parts.is_empty():
+		return
+	crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
+	var cm := StandardMaterial3D.new()
+	cm.vertex_color_use_as_albedo = true
+	cm.roughness = 0.55
+	cm.metallic = 0.25
+	crane_parts["mat"] = cm
+	crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
+	crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
+	for k in SITE_KIT:   # the buildings step's site kit (blender/site_kit.py), vertex-coloured like the cranes
+		crane_parts[k] = _load_prop("res://kit/%s.glb" % k)
+	_load_finish_meshes()
+	for key in ["scaffold", "slab", "column", "form", "dirt", "pit", "shed", "steel", "deck"]:
+		_site_mat(key)
+	for i in 6:
+		_site_mat("hoard%d" % i)
+
+
 func _site_mat(key: String) -> Material:
 	if site_mats.has(key):
 		return site_mats[key]
@@ -7089,14 +7119,7 @@ func _site_trucks(bbl: String, lot: PackedVector2Array, prog: float, stopped: bo
 	if stopped or prog >= 0.97:
 		_site_extras(bbl, lot, prog, stopped)
 		return
-	if curb_cells.is_empty():
-		for line in P["lines"].get("curb", []):
-			for i in line.size() - 1:
-				var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
-				var key := Vector2i(floori((a.x + b.x) * 0.5 / 40.0), floori((a.y + b.y) * 0.5 / 40.0))
-				if not curb_cells.has(key):
-					curb_cells[key] = []
-				curb_cells[key].append([a, b])
+	_load_sites()
 	# the lot edge closest to a kerb, and the kerb point in front of its middle
 	var best := INF
 	var at := Vector2.ZERO; var along := Vector2.RIGHT; var out := Vector2.UP
@@ -7195,17 +7218,7 @@ func _cranes_refresh() -> void:
 		var it = dyn.get(bbl)
 		if it == null or not bool(it.get("cons", false)):
 			site_parked.erase(bbl)
-	if crane_parts.is_empty():
-		crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
-		var cm := StandardMaterial3D.new()
-		cm.vertex_color_use_as_albedo = true
-		cm.roughness = 0.55
-		cm.metallic = 0.25
-		crane_parts["mat"] = cm
-		crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
-		crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
-		for k in SITE_KIT:   # the buildings step's site kit (blender/site_kit.py), vertex-coloured like the cranes
-			crane_parts[k] = _load_prop("res://kit/%s.glb" % k)
+	_load_sites()
 	var xs := {"mast": [], "top": [], "car_mixer": [], "car_truck": [], "site_digger": [], "site_trailer": [], "site_dumpster": []}
 	for bbl in site_parked:
 		for pr in site_parked[bbl]:
@@ -7733,6 +7746,7 @@ func build(payload: Dictionary) -> void:
 		lmn.build(self, P["landmarks"])
 	ph["landmarks"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	_build_props()
+	_load_sites()
 	ph["props"] = Time.get_ticks_msec() - tp
 	print("WORLD built %s: %d lots, %d volumes, %d chunks, %d prop groups in %d ms %s buildings %s" % [
 		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), Time.get_ticks_msec() - t0, ph, bt])

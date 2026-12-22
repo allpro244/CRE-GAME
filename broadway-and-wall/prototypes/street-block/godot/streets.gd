@@ -1337,13 +1337,18 @@ func _clear_around(p: Vector2, r: float) -> void:
 	for kind in SMALL:
 		if not xf.has(kind):
 			continue
-		for cell in xf[kind]:
-			var keep := []
-			for it in xf[kind][cell]:
-				var o: Vector3 = it[0].origin
-				if Vector2(o.x, -o.z).distance_to(p) >= r:
-					keep.append(it)
-			xf[kind][cell] = keep
+		# (only the cells it reaches: going through the town's took 19 ms a station, 11 s in all, on a 15,000 lot island)
+		for cx in range(floori((p.x - r) / CELL), floori((p.x + r) / CELL) + 1):
+			for cz in range(floori((-p.y - r) / CELL), floori((-p.y + r) / CELL) + 1):
+				var cell := Vector2i(cx, cz)
+				if not xf[kind].has(cell):
+					continue
+				var keep := []
+				for it in xf[kind][cell]:
+					var o: Vector3 = it[0].origin
+					if Vector2(o.x, -o.z).distance_to(p) >= r:
+						keep.append(it)
+				xf[kind][cell] = keep
 
 
 # The lot at a point (bbl or ""), by 40 m cell, and each lot's floors.
@@ -1395,24 +1400,26 @@ func near_door(p: Vector2, r := 2.0) -> bool:
 	if not _doors_built:
 		_doors_built = true
 		for pt in W.approach_points:
-			var key := Vector2i(floori(pt.x/10.0),floori(pt.y/10.0))
-			if not _doors.has(key): _doors[key]=[]
-			_doors[key].append(pt)
+			_file_door(pt)
 		for kind in ["steps", "canopy"]:
 			for cell in W.prop_xf.get(kind, {}):
 				for x in W.prop_xf[kind][cell]:
-					var d := Vector2(x.origin.x, -x.origin.z)
-					var k := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
-					if not _doors.has(k):
-						_doors[k] = []
-					_doors[k].append(d)
-	var k0 := Vector2i(floori(p.x / 10.0), floori(p.y / 10.0))
+					_file_door(Vector2(x.origin.x, -x.origin.z))
+	for d in _doors.get(Vector2i(floori(p.x / 10.0), floori(p.y / 10.0)), []):
+		if p.distance_to(d) < r:
+			return true
+	return false
+
+
+# a door stands in its own 10 m cell and the eight round it, so near_door asks one (r at most 10)
+func _file_door(d: Vector2) -> void:
+	var k0 := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
 	for dx in [-1, 0, 1]:
 		for dy in [-1, 0, 1]:
-			for d in _doors.get(k0 + Vector2i(dx, dy), []):
-				if p.distance_to(d) < r:
-					return true
-	return false
+			var k := k0 + Vector2i(dx, dy)
+			if not _doors.has(k):
+				_doors[k] = []
+			_doors[k].append(d)
 
 
 func _put(kind: String, at: Vector3, yaw: float, col := Color.WHITE, s := 1.0) -> void:
@@ -3928,7 +3935,7 @@ func _yard_items(bbl: String) -> Array:
 		var x := lo.x + 1.75
 		while x < hi.x:
 			var p := Vector2(x, y)
-			if not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
+			if Geometry2D.is_point_in_polygon(p, lot) and not near_door(p,3.2) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
 				open.append(p)
 			x += 3.5
 		y += 3.5

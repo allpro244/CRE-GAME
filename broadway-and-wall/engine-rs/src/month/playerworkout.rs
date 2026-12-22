@@ -409,8 +409,8 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     if w.asks.0 >= 1.0 || or(l.extensions, 0.0) >= 1.0 { return Err("You get one try at extending a loan, and you have used it on this one.".into()); }
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
     let mood = workout_mood(s, &w.lender, Some(bbl));
-    { let nw = wkm(s, bbl); nw.asks = JsNum(nw.asks.0 + 1.0); }
     if !mood.will_extend {
+        wkm(s, bbl).asks.0 += 1.0;
         news(s, NewsItemKind::Warn, format!("{} refused to extend at {}. {}", w.lender, rec.address, mood.why));
         return Ok("Lender said no to an extension.".into());
     }
@@ -422,6 +422,8 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
         return Err(format!("{} will extend for a {}% fee and {}% of the loan repaid, {} in total. You do not have enough cash.", w.lender,
             crate::fmt::to_fixed(mood.fee_pct * 100.0, 0), crate::fmt::to_fixed(mood.paydown_pct * 100.0, 0), money(due)));
     }
+    // the lender's one answer is used up when it gives it, not when you find you are short of its fee
+    wkm(s, bbl).asks.0 += 1.0;
     let paid_x = cr::fund_cash_need(s, dv, p, snap, due, true);
     let fee_paid = min(fee, paid_x);
     if fee_paid > 0.0 { fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false); }

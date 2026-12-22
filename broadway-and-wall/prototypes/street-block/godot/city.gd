@@ -146,6 +146,7 @@ func _ready() -> void:
 	cam.fov = 72.0
 	cam.near = 0.1
 	cam.far = 9000.0
+	cam.cull_mask = preload("res://layers.gd").CAMERA
 	add_child(cam)
 
 	sel_mi = MeshInstance3D.new()

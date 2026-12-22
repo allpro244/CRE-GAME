@@ -1090,17 +1090,35 @@ func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
 		node.set_meta("boxes",kind)
 		chunk.add_child(node)
 
-# Room for n instances, to be filled with one buffer. Godot keeps three copies of a MultiMesh's buffer in RAM for physics
-# interpolation, which this game does not use (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's
-# boxes. Turning it on and off makes the three share one array, and the real allocation, of the same size, leaves them so.
-# The first is made as indirect only to differ from it, and is given one transform so the card is never read back.
+# Godot keeps three copies of a MultiMesh's buffer in RAM for physics interpolation, which this game does not use
+# (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's boxes alone. Turning it on and off makes
+# the three share one array.
+static func _join(mm: MultiMesh) -> void:
+	RenderingServer.multimesh_set_physics_interpolated(mm.get_rid(), true)
+	RenderingServer.multimesh_set_physics_interpolated(mm.get_rid(), false)
+
+# Room for n instances, to be filled with one buffer, with its three copies joined. The first allocation is indirect only
+# to differ from the real one, of the same size, which leaves the joined arrays be; it is given one transform so the
+# card is never read back.
 static func _lean(mm: MultiMesh, n: int) -> void:
-	var r := mm.get_rid()
-	RenderingServer.multimesh_allocate_data(r, n, RenderingServer.MULTIMESH_TRANSFORM_3D, mm.use_colors, mm.use_custom_data, true)
-	RenderingServer.multimesh_instance_set_transform(r, 0, Transform3D())
-	RenderingServer.multimesh_set_physics_interpolated(r, true)
-	RenderingServer.multimesh_set_physics_interpolated(r, false)
+	if n > 0:
+		var r := mm.get_rid()
+		RenderingServer.multimesh_allocate_data(r, n, RenderingServer.MULTIMESH_TRANSFORM_3D, mm.use_colors, mm.use_custom_data, true)
+		RenderingServer.multimesh_instance_set_transform(r, 0, Transform3D())
+		_join(mm)
 	mm.instance_count = n
+
+# The same instances drawn with another mesh. buf is what mm was filled with: MultiMesh.duplicate() would wait for the
+# card and read it back.
+static func _twin(mm: MultiMesh, mesh: Mesh, buf: PackedFloat32Array) -> MultiMesh:
+	var out := MultiMesh.new()
+	out.transform_format = MultiMesh.TRANSFORM_3D
+	out.use_colors = mm.use_colors
+	out.use_custom_data = mm.use_custom_data
+	_lean(out, mm.instance_count)
+	out.mesh = mesh
+	out.buffer = buf
+	return out
 
 # Extruded voussoirs. The pointed arch uses the same two centres as in_shape.
 func _arch(mb: MB, at: Vector2, t: Vector2, spring: float, radius: float, pointed: bool, trim: Color) -> void:
@@ -1606,6 +1624,7 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 	for j in instances.size():
 		mm.set_instance_transform(j,instances[j][0])
 		mm.set_instance_color(j,instances[j][1])
+	_join(mm)
 	var node := MultiMeshInstance3D.new()
 	node.multimesh=mm
 	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost"]:
@@ -4653,6 +4672,7 @@ func _build_cell(key: String) -> void:
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_color(i, list[i][1])
+		_join(mm)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		# Only the small brackets under the continuous cornice. The roofline
@@ -7240,6 +7260,7 @@ func _props_merged(kind: String, part: Array) -> void:
 				prop_mmis[pk] = []
 			prop_mmis[pk].append([mm, c, part[1], o])
 			o += xs.size()
+		_join(mm)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.position = c
@@ -7359,6 +7380,7 @@ func _build_props() -> void:
 					var x: Transform3D = xs[i]
 					var gone: bool = i < own.size() and own[i] != "" and dyn.has(own[i])
 					mm.set_instance_transform(i, Transform3D(x.basis.scaled(Vector3.ZERO) if gone else x.basis, x.origin - c) * part[1])
+				_join(mm)
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
 				mmi.position = c

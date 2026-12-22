@@ -833,6 +833,12 @@ func _apply_city(payload: Dictionary) -> void:
 	_build_owned(owned_list)
 	_build_marks()
 	print("NAMES %d place, %d seams" % [place_labels.size(), C.get("seams", []).size()])
+	# The town stands: the ground's outlines and lines were read to build it and nothing reads them again, but for
+	# the kerbs (world.gd _site_trucks). streets.gd keeps a copy of its own with the same lists in it.
+	for plan in [C, world.streets.P if world.streets else {}]:
+		for k in ["ground", "linew", "points", "faces"]: plan.erase(k)
+	C["lines"] = {"curb": C.get("lines", {}).get("curb", [])}
+	if world.streets: world.streets.P.erase("lines")
 	if _flag("--mem"):   # where the memory is, once the city has been drawn
 		get_tree().create_timer(3.0).timeout.connect(func(): preload("res://mem.gd").report(self, "city"))
 

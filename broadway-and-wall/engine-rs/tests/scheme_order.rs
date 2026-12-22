@@ -23,10 +23,9 @@ impl Scheme {
     fn earns(&self) -> f64 { self.surplus / self.equity.max(1.0) }
 }
 
-/// The plans the firm signs this month, in the order it signs them. Vacant lots only, each on its own.
-fn review(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize) -> Vec<GameStateCityPlansItem> {
-    let keys: Vec<String> = p.keys().map(String::from).collect();
-    firmreview::firm_dev_review(s, p, &keys, &HashSet::new(), None, ri);
+/// The plans the firm signs this month, in the order it signs them, out of `doors`: vacant lots, each on its own.
+fn review(s: &mut GameState, p: &JsMap<ParcelRecord>, doors: &[String], ri: usize) -> Vec<GameStateCityPlansItem> {
+    firmreview::firm_dev_review(s, p, doors, &HashSet::new(), None, ri);
     s.cityPlans.clone().unwrap_or_default()
 }
 
@@ -45,43 +44,56 @@ fn read(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, plan: &GameStateCityP
 
 fn most(of: &[Scheme], by: impl Fn(&Scheme) -> f64) -> usize { (0..of.len()).max_by(|&a, &b| by(&of[a]).total_cmp(&by(&of[b]))).unwrap() }
 
-#[cfg_attr(test, test)]
-fn a_firm_with_money_for_one_scheme_takes_the_better_return() {
-    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
-    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m239.state.json.gz"))), "");
+/// A saved month of the town with building at `cost` times its price, so that schemes pay. The first firm whose best return
+/// is not its dearest scheme is left money for one of the two and reviews the same lots. False where there is no such
+/// firm; `seen` says what each one found.
+fn chosen(state: &[u8], cost: f64, seen: &mut Vec<String>) -> bool {
+    assert_eq!(engine_rs::state_hold(&inflate(state)), "");
     with_held(|s| lots::with_parcels(|p| {
-        // a clean desk: no plan on file, and a team that works 60 lots a month with a place for every scheme
-        s.cityPlans = Some(Vec::new());
-        for r in s.rivals.iter_mut() { if let Some(t) = r.devTeam.as_mut() { t.L = JsNum(60.0); t.slots = JsNum(99.0); } }
+        s.econ.costIdx = JsNum(s.econ.costIdx.0 * cost);
+        // the lots its firms have plans on, with the plans taken off file, and teams big enough to walk and build them all
+        let doors: Vec<String> = s.cityPlans.replace(Vec::new()).unwrap().into_iter().filter(|x| x.redev != Some(true)).map(|x| x.bbl).collect();
+        for r in s.rivals.iter_mut() { if let Some(t) = r.devTeam.as_mut() { t.L = JsNum(1e4); t.slots = JsNum(1e4); } }
+        s.builderOpenings = None;
         let town0 = s.clone();
+        seen.push(format!("month {} at {cost} of the cost, {} lots", s.month.0, doors.len()));
         for ri in 0..town0.rivals.len() {
             let r = &town0.rivals[ri];
             if r.failedM.is_some() || r.retiredM.is_some() || r.devTeam.is_none() || streetread::builds_without_bank(&town0, r) { continue; }
-            const RICH: f64 = 1e10;
-            let mut rich = town0.clone();
-            rich.rivals[ri].cash = JsNum(RICH);
-            let start = rich.clone();
-            let found: Vec<Scheme> = review(&mut rich, p, ri).iter().map(|plan| read(&start, p, ri, plan)).collect();
+            let mut start = town0.clone();
+            start.rivals[ri].cash = JsNum(2e9);
+            let mut rich = start.clone();
+            let found: Vec<Scheme> = review(&mut rich, p, &doors, ri).iter().map(|plan| read(&start, p, ri, plan)).collect();
+            seen.push(format!("{} {} ({} it could not take)", r.name, found.len(), rich.builderOpenings.map_or(0, |o| o.len())));
             if found.len() < 2 { continue; }
             let (best, dear) = (&found[most(&found, Scheme::earns)], &found[most(&found, |x| x.surplus * x.equity)]);
             if best.bbl == dear.bbl { continue; }
             // money for either of the two, not for both
             let money = best.equity.max(dear.equity) + 1.0;
             let mut short = start;
-            let has = { let town = Town::new(&short, p); position::position_of(&short, Some(&town), &short.rivals[ri]).deployable };
-            let cash = RICH - (has - money);
-            if best.equity + dear.equity <= money || cash < best.deposit.max(dear.deposit) { continue; }
+            let has = |s: &GameState| { let town = Town::new(s, p); position::position_of(s, Some(&town), &s.rivals[ri]).deployable };
+            let cash = short.rivals[ri].cash.0 - (has(&short) - money);
             short.rivals[ri].cash = JsNum(cash);
-            let signed: Vec<String> = review(&mut short, p, ri).iter().map(|x| x.bbl.clone()).collect();
+            if (has(&short) - money).abs() > 0.5 || best.equity + dear.equity <= money + 0.5 || cash < best.deposit.max(dear.deposit) { continue; }
+            let signed: Vec<String> = review(&mut short, p, &doors, ri).iter().map(|x| x.bbl.clone()).collect();
             let say = |x: &Scheme| format!("{} (${:.0} on ${:.0} of its own, {:.0}%)", x.bbl, x.surplus, x.equity, 100.0 * x.earns());
-            eprintln!("{} found {} schemes: best {}, dearest {}; signed {signed:?}", short.rivals[ri].name, found.len(), say(best), say(dear));
             assert!(signed.first() == Some(&best.bbl) && !signed.contains(&dear.bbl),
-                "{} had money for one: it left {} and signed {signed:?}; the dearest was {}", short.rivals[ri].name, say(best), say(dear));
-            return Ok(());
+                "{} found {} schemes and had money for one: it left {} and signed {signed:?}; the dearest was {}", r.name, found.len(), say(best), say(dear));
+            return Ok(true);
         }
-        panic!("no firm in this town finds a best return that is not its dearest scheme: the test checks nothing");
+        Ok(false)
     }))
-    .unwrap();
+    .unwrap()
+}
+
+#[cfg_attr(test, test)]
+fn a_firm_with_money_for_one_scheme_takes_the_better_return() {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    let months: [&[u8]; 2] = [include_bytes!("../regress/conserve-550991-m239.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz")];
+    let mut seen = Vec::new();
+    assert!(months.iter().any(|m| [0.7, 0.5, 0.3].iter().any(|&cost| chosen(m, cost, &mut seen))),
+        "no firm finds a best return that is not its dearest scheme, so this checks nothing: {}", seen.join(", "));
 }
 
 #[cfg(not(test))]

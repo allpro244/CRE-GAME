@@ -1,37 +1,37 @@
 // THE FIRM'S OWN SCHEME, READ ONLY (step 7 PR 7.08).
 //
-//   pnpm engine && node test/dev-scheme.mjs
+//   node test/dev-scheme.mjs
 //
-// plans.ts devScheme prices, for each use in a building firm's box that the
-// zoning hosts, the residual's own best scheme for that use (value.ts
-// ResidualScheme.all `scheme`) on the firm's numbers, takes the best, and
+// engine-rs month/citygrowth.rs dev_scheme prices, for each use in a building firm's box that the
+// zoning hosts, the residual's own best scheme for that use on the firm's numbers, takes the best, and
 // assembles vacant neighbours while each adds surplus over its expected
 // price. Checks it reads only (the lot's land read and the save are
 // unchanged), stays in the box, and reports agreement with the market's
 // winning use.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 let fails = 0;
 const ok = (c, m) => { console.log(`${c ? "PASS" : "FAIL"}  ${m}`); if (!c) fails++; };
 let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-const lots = Object.keys(parcels).sort().filter((b) => {
+const lots = E.reading(g, () => Object.keys(parcels).sort().filter((b) => {
   const rec = E.resolveRec(parcels, g, b);
   return rec?.class === "land" && rec.lotArea > 0 && !g.holdings[b] && !E.ownerOf(g, b);
-}).slice(0, 40);
-const firms = E.livingRivals(g).filter((r) => E.mindOf(g, r).build !== "none");
+}).slice(0, 40));
+const firms = E.reading(g, () => E.livingRivals(g).filter((r) => E.mindOf(g, r).build !== "none"));
 ok(firms.length > 0, `${firms.length} building firms`);
-const before = JSON.stringify({ merged: g.merged, plans: g.cityPlans, jobs: g.cityJobs?.length });
-const psf0 = lots.map((b) => E.landRead(E.resolveRec(parcels, g, b), g.econ).psf);
+E.hold(g);
+const before = E.heldText();
+const landPsf = () => E.reading(g, () => lots.map((b) => E.landRead(E.resolveRec(parcels, g, b), g.econ).psf));
+const psf0 = landPsf();
 let asked = 0, found = 0, agree = 0, outBox = 0, kids = 0, otherUse = 0;
 const uses = {};
-for (const r of firms) {
+E.reading(g, () => { for (const r of firms) {
   const box = E.mindOf(g, r).box.classes;
   for (const b of lots) {
     const rec = E.resolveRec(parcels, g, b);
@@ -45,10 +45,10 @@ for (const r of firms) {
     if (d.kids.length) kids++;
     if (!(d.site > 0)) outBox++;
   }
-}
+} });
 console.log(`      ${asked} firm-lot asks: a scheme on ${found}; the market's winning use on ${agree}, another use of the firm's box on ${otherUse}; neighbours assembled on ${kids}; uses ${JSON.stringify(uses)}`);
 ok(found > 0, "some firm has a scheme on some lot");
 ok(outBox === 0, "every scheme is in the firm's box and worth something to it");
-ok(JSON.stringify({ merged: g.merged, plans: g.cityPlans, jobs: g.cityJobs?.length }) === before, "reads only: no merge, plan or job written");
-ok(lots.every((b, i) => Object.is(E.landRead(E.resolveRec(parcels, g, b), g.econ).psf, psf0[i])), "the lots' land reads are unchanged");
+ok(E.heldText() === before, "reads only: no merge, plan or job written");
+ok(landPsf().every((v, i) => Object.is(v, psf0[i])), "the lots' land reads are unchanged");
 process.exit(fails ? 1 : 0);

@@ -28,7 +28,7 @@
  */
 import type { GameState, Holding, Syndication } from "./types";
 /** The refusal a JV partner gives on a major decision. Re-exported by jv.ts. */
-export declare const JV_CONSENT = "Your partner has consent on that \u2014 buy them out first.";
+export declare const JV_CONSENT = "Your partner must agree to that, and has not. Buy them out first.";
 export type VehicleRef = {
     kind: "fund";
 } | {

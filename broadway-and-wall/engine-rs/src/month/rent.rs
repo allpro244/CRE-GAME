@@ -24,8 +24,21 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn clamp(v: f64, a: f64, b: f64) -> f64 { max(a, min(b, v)) }
 fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { T::get(t, k) }
 
+/// A class's terms in the score and the location's rent, found once: every rent and every vacancy asks for them.
+#[derive(Clone, Copy)]
+struct Terms { score_loc: f64, exp: f64, hi: f64, lo: f64 }
+fn terms_of(cls: &str) -> Terms {
+    static KEPT: std::sync::OnceLock<[Terms; 5]> = std::sync::OnceLock::new();
+    const NAMES: [&str; 5] = ["office", "retail", "multifamily", "industrial", "land"];
+    let find = |cls: &str| {
+        let k = if tab(T::LOC_SPREAD_EXP, cls).is_some() { cls } else { "office" };
+        Terms { score_loc: tab(T::SCORE_LOC_WEIGHT, cls).unwrap_or(0.5), exp: tab(T::LOC_SPREAD_EXP, k).unwrap(), hi: tab(T::LOC_SPREAD_MAX, k).unwrap(), lo: tab(T::LOC_SPREAD_MIN, k).unwrap() }
+    };
+    match NAMES.iter().position(|n| *n == cls) { Some(i) => KEPT.get_or_init(|| NAMES.map(find))[i], None => find(cls) }
+}
+
 /// demandIdx.
-pub fn demand_idx(d: f64) -> f64 { fmath::pow(max(0.0, d) / 100.0, 1.0 / T::DEMAND_GAMMA) }
+pub fn demand_idx(d: f64) -> f64 { super::pows::pow(max(0.0, d) / 100.0, 1.0 / T::DEMAND_GAMMA) }
 /// retailDemandOf: an anchored centre's retail reads the better of its lot and its anchor's draw.
 pub fn retail_demand_of(rec: &ParcelRecord) -> f64 {
     match rec.retailDraw { Some(d) if nz(d.0) > nz(rec.demandScore.0) => d.0, _ => rec.demandScore.0 }
@@ -51,8 +64,13 @@ pub fn cond_ceiling(rec: &ParcelRecord, month: f64) -> f64 {
 pub fn initial_cond_idx(rec: &ParcelRecord, month: f64, grade: Option<&str>) -> f64 {
     let age = START_YEAR + (month / 12.0).floor() - nz(rec.yearBuilt.0);
     let notch = match grade { Some("good") => 0.10, Some("worn") => -0.08, _ => 0.0 };
-    let worn = 0.42 + (0.95 - 0.42) * fmath::exp(-age * 0.0072 / (0.95 - 0.42));
-    clamp(worn + notch, 0.0, cond_ceiling(rec, month))
+    clamp(worn_at(age) + notch, 0.0, cond_ceiling(rec, month))
+}
+/// The wear of the years, kept for the whole years a building's age comes in.
+fn worn_at(age: f64) -> f64 {
+    static KEPT: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    let of = |age: f64| 0.42 + (0.95 - 0.42) * fmath::exp(-age * 0.0072 / (0.95 - 0.42));
+    if age >= 0.0 && age < 400.0 && age.fract() == 0.0 { KEPT.get_or_init(|| (0..400).map(|y| of(y as f64)).collect())[age as usize] } else { of(age) }
 }
 fn vintage_condition(rec: &ParcelRecord) -> &'static str {
     let y = nz(rec.yearBuilt.0);
@@ -62,20 +80,24 @@ fn vintage_condition(rec: &ParcelRecord) -> &'static str {
 pub fn unrecorded_cond_idx(rec: &ParcelRecord, month: f64) -> f64 {
     let m0 = max(0.0, (nz(rec.yearBuilt.0) - START_YEAR) * 12.0);
     let g = vintage_condition(rec);
-    let q0 = if m0 > 0.0 { initial_cond_idx(rec, m0, Some(g)) } else { tab(T::COND_CENTRE, g).unwrap() };
+    let q0 = if m0 > 0.0 { initial_cond_idx(rec, m0, Some(g)) } else { cond_points()[match g { "good" => 3, "standard" => 2, _ => 1 }].0 };
     if month <= m0 { return q0; }
     clamp(q0 + initial_cond_idx(rec, month, None) - initial_cond_idx(rec, m0, None), 0.2, cond_ceiling(rec, month))
 }
-fn cond_lerp(idx: f64, table: &[(&str, f64)]) -> f64 {
-    let pts: Vec<(f64, f64)> = ["obsolete", "worn", "standard", "good"].iter().map(|g| (tab(T::COND_CENTRE, g).unwrap(), tab(table, g).unwrap())).collect();
+/// The grades from the worst up: (condition centre, rent multiple).
+fn cond_points() -> &'static [(f64, f64); 4] {
+    static KEPT: std::sync::OnceLock<[(f64, f64); 4]> = std::sync::OnceLock::new();
+    KEPT.get_or_init(|| ["obsolete", "worn", "standard", "good"].map(|g| (tab(T::COND_CENTRE, g).unwrap(), tab(T::CONDITION_RENT_MULT, g).unwrap())))
+}
+/// condMultAt.
+pub fn cond_mult_at(idx: f64) -> f64 {
+    let pts = cond_points();
     if idx <= pts[0].0 { return pts[0].1; }
     for i in 1..pts.len() {
         if idx <= pts[i].0 { let t = (idx - pts[i - 1].0) / (pts[i].0 - pts[i - 1].0); return pts[i - 1].1 + t * (pts[i].1 - pts[i - 1].1); }
     }
     pts[pts.len() - 1].1
 }
-/// condMultAt.
-pub fn cond_mult_at(idx: f64) -> f64 { cond_lerp(idx, T::CONDITION_RENT_MULT) }
 
 // ── the score and the bands ─────────────────────────────────────────────
 
@@ -91,20 +113,53 @@ pub fn building_score_parts(rec: &ParcelRecord, cond_idx: Option<f64>, month: f6
     let year = START_YEAR + (month / 12.0).floor();
     let age = year - if truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { year };
     let stock_age = year - or(vintage.get(rec.class.as_str()), year - 40.0);
-    let competitiveness = 25.0 / (1.0 + fmath::exp((age - stock_age) / 10.0));
+    let competitiveness = competitiveness_at((age - stock_age) / 10.0);
     (round(structure + condition + competitiveness), structure, condition, competitiveness)
+}
+/// The score's part for a building's years against its class's, remembered as the bands' weights are (`band_kernel`): a
+/// class's buildings share their years. A hit is the same bits, so exactly the answer.
+fn competitiveness_at(x: f64) -> f64 {
+    const N: usize = 1024;
+    thread_local! { static KEPT: std::cell::RefCell<Vec<(u64, f64)>> = const { std::cell::RefCell::new(Vec::new()) }; }
+    let of = || 25.0 / (1.0 + fmath::exp(x));
+    if x.is_nan() { return of(); }
+    // inverted, so an empty place is a NaN's
+    let a = !x.to_bits();
+    KEPT.with(|t| {
+        let mut t = t.borrow_mut();
+        if t.is_empty() { t.resize(N, (0, 0.0)); }
+        let e = &mut t[(a.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 54) as usize];
+        if e.0 != a { *e = (a, of()); }
+        e.1
+    })
 }
 /// overallScore.
 pub fn overall_score(rec: &ParcelRecord, econ: &Econ, use_: Option<&str>, cond_idx: Option<f64>) -> f64 {
     let cls = use_.unwrap_or(rec.class.as_str());
-    let w = tab(T::SCORE_LOC_WEIGHT, cls).unwrap_or(0.5);
+    let w = terms_of(cls).score_loc;
     let b = match &econ.tierCtx {
         Some(ctx) if rec.class != AssetClass::Land && truthy(rec.bldgArea.0) => building_score(rec, cond_idx, nz(ctx.month.0), &ctx.vintage),
         _ => 50.0,
     };
     max(1.0, min(100.0, w * loc_score_of(rec, cls) + (1.0 - w) * b))
 }
+/// The bands' weights at a score, remembered (as land/value.rs's): a lot's score is asked for by every reader of its
+/// rent and its vacancy. A hit is the score's own bits, so exactly the answer the sum gives.
 fn band_kernel(score: f64) -> [f64; N_BANDS] {
+    const N: usize = 4096;
+    thread_local! { static KEPT: std::cell::RefCell<Vec<(u64, [f64; N_BANDS])>> = const { std::cell::RefCell::new(Vec::new()) }; }
+    if score.is_nan() { return band_kernel_of(score); }
+    // inverted, so an empty place is a NaN's
+    let a = !score.to_bits();
+    KEPT.with(|t| {
+        let mut t = t.borrow_mut();
+        if t.is_empty() { t.resize(N, (0, [0.0; N_BANDS])); }
+        let e = &mut t[(a.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 52) as usize];
+        if e.0 != a { *e = (a, band_kernel_of(score)); }
+        e.1
+    })
+}
+fn band_kernel_of(score: f64) -> [f64; N_BANDS] {
     let mut k = [0.0; N_BANDS];
     for (b, kb) in k.iter_mut().enumerate() { let d = (score - (b as f64 * 10.0 + 5.0)) / 7.0; *kb = fmath::exp(-0.5 * d * d); }
     k
@@ -155,9 +210,8 @@ pub fn location_rent_mult(rec: &ParcelRecord, econ: &Econ, use_: Option<&str>) -
     let by = if cls != "land" { econ.locIdxMeanBy.as_ref().and_then(|m| m.get(cls)).filter(|v| !v.0.is_nan()).map(|v| v.0) } else { None };
     let pivot = by.unwrap_or_else(|| ord(econ.locIdxMean, 0.62));
     let dem = if cls == "retail" { retail_demand_of(rec) } else { rec.demandScore.0 };
-    let k = if tab(T::LOC_SPREAD_EXP, cls).is_some() { cls } else { "office" };
-    let (e, hi, lo) = (tab(T::LOC_SPREAD_EXP, k).unwrap(), tab(T::LOC_SPREAD_MAX, k).unwrap(), tab(T::LOC_SPREAD_MIN, k).unwrap());
-    min(hi, max(lo, fmath::pow(demand_idx(nz(dem)) / pivot, e)))
+    let t = terms_of(cls);
+    min(t.hi, max(t.lo, super::pows::pow(demand_idx(nz(dem)) / pivot, t.exp)))
 }
 fn zoned_per_sf(depth: f64) -> f64 {
     let d = max(1.0, depth);
@@ -226,7 +280,7 @@ fn lease_up_curve(age: f64, apt: bool) -> f64 {
     if !(age >= 0.0) { return 1.0; }
     let span = if apt { 1.6 } else { 3.2 };
     if age >= span { return 1.0; }
-    clamp(0.2 + 0.8 * fmath::pow(age / span, 0.75), 0.2, 1.0)
+    clamp(0.2 + 0.8 * super::pows::pow(age / span, 0.75), 0.2, 1.0)
 }
 fn lease_up_factor(rec: &ParcelRecord, econ: &Econ, apt: bool) -> f64 {
     let Some(m) = econ.m else { return 1.0 };
@@ -262,7 +316,7 @@ pub fn subject_rent_mult(e: &Econ, rec: &ParcelRecord, k: &str, m: Option<f64>) 
     if !(was.yb.0 == rec.yearBuilt.0 && was.a.0 == round(rec.bldgArea.0)) { return 1.0; }
     let Some(&(_, _pb, _r, rho)) = T::SUBJECT_TERMS.iter().find(|t| t.0 == k) else { return 1.0 };
     let dm = m.unwrap_or(was.m.0) - was.m.0;
-    let a = fmath::pow(rho, max(0.0, dm) / 12.0);
+    let a = super::pows::pow(rho, max(0.0, dm) / 12.0);
     fmath::exp(was.y.0 * a)
 }
 

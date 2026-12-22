@@ -1,12 +1,11 @@
 // SUCCESSION — what a firm does when its founders have gone (competitor rebuild step 9.12, corporate.ts).
 //   pnpm engine && node test/succession.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let fails = 0;

@@ -1,12 +1,12 @@
 // THE LEAGUE TABLE — real cities, read the same way the town is.
 //   pnpm engine && node test/peers.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
+process.env.BW_SIZE ??= "town";
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const DATA = JSON.parse(readFileSync(join(HERE, "..", "src", "data", "peerCities.json"), "utf8"));
 
@@ -44,7 +44,7 @@ let g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
 
 // Past the record: projections are flagged, finite, and fade toward the nation.
 {
-  for (let m = 0; m < 12 * 30; m++) { g = E.advanceMonth(g, parcels, bbls, adjacency); if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 }; }
+  g = E.playOn(g, parcels, bbls, adjacency, 12 * 30);
   const t = E.cityRankings(g, "Test Town");
   ok("year 2030 is past the record and flagged", t.year === 2030 && t.rows.filter((r) => !r.you).every((r) => r.projected));
   ok("every number is finite and positive", t.rows.every((r) => [r.pop, r.unemp, r.pay, r.rent2br].every((v) => Number.isFinite(v) && v > 0)));

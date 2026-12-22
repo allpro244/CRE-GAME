@@ -60,14 +60,20 @@ pub(super) fn line_draw_for(s: &GameState, town: &Town, r: &Rival, need: f64) ->
 pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
     if s.rivals[i].bbls.is_empty() { s.rivals[i].occ = None; return; }
     let bbls = s.rivals[i].bbls.clone();
-    let recs: Vec<Option<ParcelRecord>> = bbls.iter().map(|b| town.rec(s, b)).collect();
+    // each deed's record and what its own roll has let, shared out
+    let st: &GameState = s;
+    let read = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, bbls.len(), 6, |_, recs, k| {
+        let rec = recs(&bbls[k])?;
+        let let_now = if built(&rec) { value::occupancy(&rec, &st.econ) } else { 0.0 };
+        Some((rec, let_now))
+    }));
     // the market's occupancy with no roll read (value.ts occupancy on an economy without the street's rolls)
     let (sr, fr) = (s.econ.streetRolls.take(), s.econ.flatRolls.take());
     let mut mkt = 0.0;
-    for rec in recs.iter().flatten() { if built(rec) { mkt += value::occupancy(rec, &s.econ); } }
+    for (rec, _) in read.iter().flatten() { if built(rec) { mkt += value::occupancy(rec, &s.econ); } }
     s.econ.streetRolls = sr; s.econ.flatRolls = fr;
     let (mut act, mut n, mut book_sf) = (0.0, 0.0, 0.0);
-    for rec in recs.iter().flatten() { if built(rec) { act += value::occupancy(rec, &s.econ); n += 1.0; book_sf += rec.bldgArea.0; } }
+    for (rec, let_now) in read.iter().flatten() { if built(rec) { act += let_now; n += 1.0; book_sf += rec.bldgArea.0; } }
     if n == 0.0 { s.rivals[i].occ = None; return; }
     {
         let am = match &s.rivals[i].team { Some(t) => t.am.map(|v| v.0), None => Some(super::team::team_of(s, &s.rivals[i]).am) };
@@ -125,9 +131,9 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
     let (mut wv, mut wear, mut kept, mut ceil, mut bill) = (0.0, 0.0, 0.0, 0.0, 0.0);
     town.read(s, |lp, _, _| {
         let r = &s.rivals[i];
-        for rec in recs.iter().flatten() {
+        for (rec, _) in read.iter().flatten() {
             if !built(rec) { continue; }
-            let v = max(0.0, mark::mark_asset(s, lp, r, rec, false).v);
+            let v = max(0.0, mark::mark_value(s, lp, r, rec, false));
             let w = super::leasedesk::cond_wear(rec, s.month.0);
             // billed on the plant, not the value (dev.ts replacementCost)
             bill += super::leasedesk::cap_plan_bill_mo(value::replacement_cost(rec, &s.econ), w, FUND_MULT);

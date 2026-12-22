@@ -66,7 +66,7 @@ pub fn trim_why(s: &mut GameState) {
     while i < l.ev.len() && (l.ev[i].m.0 < cut || (l.ev.len() - i) as f64 > WHY_MAX) { i += 1; }
     if i > 0 { l.ev.drain(..i); }
     let lo = if l.ev.is_empty() { l.next.0 } else { l.ev[0].id.0 };
-    l.key.0.retain(|(_, v)| !(v.0 < lo));
+    l.key.retain(|_, v| !(v.0 < lo));
 }
 
 /// `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`

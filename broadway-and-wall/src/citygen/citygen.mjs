@@ -32,9 +32,9 @@ import {
   longestEdgeAngle, extentAlong, pointAt,
 } from "./geom.mjs";
 import { buildField, traceStreets, polygonize, convexCells, simplify, natStream } from "./natural.mjs";
-import { assetClass, resolveMix } from "./build.mjs";
+import { assetClass, resolveMix, shopMix } from "./build.mjs";
 import { settleCohorts, towerFloors, rentableArea } from "./stock.mjs";
-import { balanceUses } from "./demand.mjs";
+import { balanceUses, recordUses } from "./demand.mjs";
 
 // --- small helpers ----------------------------------------------------------
 
@@ -68,6 +68,12 @@ export function narrowWidth(ring) {
 // the costliest ground in the world, not the stock of a harbour city. Both
 // numbers are facts about buildings, not tuning: the 10 m is the core plus a
 // single-loaded floor; the 4.5 is the median slenderness of the tall building.
+// The handmade Manhattan's buildings are the tax roll's own, so their limit is the
+// slimmest a big frame of 2000 actually stood: the Empire State (381 m on a 57 m
+// width) and the Trade Center (417 m on 63 m) are both close to 7 to 1. The roll's
+// own 95th percentile past 50 floors is 9.5 (PLUTO); at that, 78 buildings pass 40
+// floors instead of 63. Left at 7, the heights the owner was shown (2026-12-22).
+const RECORD_SLENDER = 7;
 const LIFT_MIN_PLATE_M = 10, MAX_SLENDER = 4.5, WALKUP_FLOORS = 6, STOREY_M = 3.55;
 // THE STREET FLOOR TAKES THE LOT (plan 12). Coverage was drawn the same way
 // for every use, 55-78% of the lot, so a downtown of shops and offices stood
@@ -108,12 +114,12 @@ const PLATE_MIN_M = { office: 12, other: 11 };
 // tower-in-a-plaza of the 1961 bonus is the exception, and the owner's call
 // (Oct 2026) is that a thin shaft on an empty lot reads as a bug: 60%.
 const MIN_COVER = 0.6;
-export function plateFloors(footprint, floors, cls = "", planV = 12) {
+export function plateFloors(footprint, floors, cls = "", planV = 12, slender = MAX_SLENDER) {
   if (!footprint || floors <= WALKUP_FLOORS) return floors;
   const w = narrowWidth(footprint);
   const need = planV >= 13 ? (cls[0] === "O" ? PLATE_MIN_M.office : PLATE_MIN_M.other) : LIFT_MIN_PLATE_M;
   if (w < need) return WALKUP_FLOORS;
-  return Math.max(WALKUP_FLOORS, Math.min(floors, Math.floor((MAX_SLENDER * w) / STOREY_M)));
+  return Math.max(WALKUP_FLOORS, Math.min(floors, Math.floor((slender * w) / STOREY_M)));
 }
 
 // Plan 23. A local distribution shed needs an approach from a street.
@@ -617,6 +623,9 @@ export function generateCity(cfg) {
   // inset along their own shape (offsetEdges). Read from the config
   // so a save rebuilds the exact town it was played in.
   const PLAN_V = cfg.planV ?? 3;
+  // THE HANDMADE ISLAND (manhattanIsland.mjs): drawn streets and parks, with the
+  // lots cut and the buildings dealt by the seed from the real neighbourhood's stock.
+  const HAND = cfg.handmade ?? null;
   // DEFAULT IS `village`, chosen by eye from the eight-preset sweep. A low
   // fabric with almost nothing over sixty metres, so the town you are handed
   // in month 0 has somewhere to go — the skyline is something the campaign
@@ -1674,6 +1683,19 @@ export function generateCity(cfg) {
         : [cfg.streets?.[d] ?? [], cfg.streets?.default ?? [], ...allPools];
       L.name = take(pools.filter((x) => x.length));
     }
+    return indexNames(out);
+  }
+  /** The drawing's own streets, named. Every segment numbers on from its street's last. */
+  function drawnNames(streets) {
+    const run = new Map();
+    return indexNames(streets.map((s) => {
+      const cum = [run.get(s.name) ?? 0];
+      for (let k = 1; k < s.pts.length; k++) cum.push(cum[k - 1] + Math.hypot(s.pts[k][0] - s.pts[k - 1][0], s.pts[k][1] - s.pts[k - 1][1]));
+      run.set(s.name, cum[cum.length - 1]);
+      return { pts: s.pts, cum, len: cum[cum.length - 1], major: s.arterial, name: s.name };
+    }));
+  }
+  function indexNames(out) {
     // a spatial index of the named lines, for the address pass
     const G = 40, grid = new Map();
     out.forEach((L, li) => {
@@ -1756,6 +1778,11 @@ export function generateCity(cfg) {
   if (cfg.plat) {
     const leafOf = (p) => leaves.find((l) => l.hp.every(([nx, ny, d]) => nx * p[0] + ny * p[1] <= d + 1e-6));
     for (const b of cfg.plat.blocks) {
+      if (HAND) {
+        // the drawing names its own districts; the seed cuts the lots
+        blocks.push({ ring: b.cell, inset: b.outline, district: b.district, ...(b.oneRow ? { oneRow: 1 } : {}) });
+        continue;
+      }
       const district = leafOf(centroid(b.outline))?.district ?? Object.keys(cfg.districts)[0];
       const grid = cfg.districts[district]?.kind !== "organic";
       blocks.push({
@@ -1763,6 +1790,7 @@ export function generateCity(cfg) {
         u: grid ? 0 : undefined, uFifth: grid ? 0 : undefined,
       });
     }
+    if (HAND) natNaming = drawnNames(HAND.streets);
     for (const c of cfg.plat.parkCells ?? []) blocks.push({ ring: c, inset: null, district: Object.keys(cfg.districts)[0], u: 0 });
   }
   else if (cfg.streetPlan === "natural") naturalTown();
@@ -2268,6 +2296,103 @@ export function generateCity(cfg) {
     return { lots, alleys };
   }
   /**
+   * A HANDMADE BLOCK'S PLAT: the same two rows back to back with the ends turned
+   * to the avenue, each lot as wide as a real one in that neighbourhood
+   * (stock.py `front`), and the real share of the block held by lots that run
+   * from street to street (`through`). `stock` is the neighbourhood's record.
+   */
+  const drawFrom = (q) => q[Math.floor(rand() * q.length) % q.length];
+  function platHand(ring, stock, oneRow) {
+    const fr = blockFrame(ring);
+    if (!fr || fr.D < 8 || polygonArea([ring]) / fr.area < 0.55) return null;
+    const lots = [];
+    const across = fr.axis + Math.PI / 2;
+    const spine = fr.D / 2 >= 15 && !oneRow;
+    const endD = 100 * 0.3048;            // the avenue lot is 100 ft deep from the avenue
+    const row = (strip, dir) => {
+      const e = extentAlong(strip, dir);
+      const depth = extentAlong(strip, dir + Math.PI / 2).span;
+      let rest = strip, at = e.lo;
+      for (let guard = 0; guard < 80; guard++) {
+        // 8 m, the generator's stake floor, stands in for the 25 ft (7.6 m) lot
+        const w = Math.max(8, depth / 6, drawFrom(stock.front));
+        if (e.hi - (at + w) < Math.max(8, depth / 6)) break;
+        const pc = cutAt(rest, dir, at + w, dir + Math.PI / 2);
+        at += w;
+        if (!pc || !stakeable(pc[0]) || !rowLeft(pc[1], dir)) continue;
+        lots.push(pc[0]);
+        rest = pc[1];
+      }
+      lots.push(rest);
+    };
+    if (!spine) { row(ring, fr.axis); return { lots, alleys: [] }; }
+    const fine = (seg, headEnd, tailEnd) => {
+      let mid = seg;
+      for (const end of [headEnd ? -1 : 0, tailEnd ? 1 : 0]) {
+        if (!end) continue;
+        const e = extentAlong(mid, fr.axis);
+        if (e.span < endD + 16) continue;
+        const pc = cutAt(mid, fr.axis, end < 0 ? e.lo + endD : e.hi - endD, across);
+        if (!pc) continue;
+        const [cap, left] = end < 0 ? pc : [pc[1], pc[0]];
+        if (!rowLeft(cap, across) || !rowLeft(left, fr.axis)) continue;
+        row(cap, across);
+        mid = left;
+      }
+      const ex = extentAlong(mid, across), m = (ex.lo + ex.hi) / 2;
+      for (const off of [0, -0.06, 0.06, -0.12, 0.12]) {
+        const s = cutAt(mid, across, m + off * ex.span, fr.axis);
+        if (s && rowLeft(s[0], fr.axis) && rowLeft(s[1], fr.axis)) { row(s[0], fr.axis); row(s[1], fr.axis); return; }
+      }
+      row(mid, fr.axis);
+    };
+    // along the block: runs of row lots and through sites, in the real shares of frontage
+    const [share, widths] = stock.through;
+    const meanT = widths.reduce((a, b) => a + b, 0) / widths.length, RUN = 60;
+    const pT = (share / meanT) / (share / meanT + (1 - share) / RUN);
+    const e = extentAlong(ring, fr.axis);
+    let rest = ring, at = e.lo;
+    const segs = [];
+    while (e.hi - at > 1) {
+      const isT = rand() < pT;
+      let w = isT ? drawFrom(widths) : rr(0.5, 1.5) * RUN;
+      if (e.hi - at - w < 20) w = e.hi - at;
+      const last = segs[segs.length - 1];
+      if (!isT && last && !last.t) last.b = at + w; else segs.push({ t: isT, a: at, b: at + w });
+      at += w;
+    }
+    segs.forEach((s, i) => {
+      if (!rest) return;
+      let piece = rest;
+      if (i < segs.length - 1) {
+        const pc = cutAt(rest, fr.axis, s.b, across);
+        if (!pc || !rowLeft(pc[0], across) || !rowLeft(pc[1], across)) { segs[i + 1].t = segs[i + 1].t && s.t; return; }
+        piece = pc[0]; rest = pc[1];
+      } else rest = null;
+      if (s.t && stakeable(piece)) lots.push(piece);
+      else fine(piece, i === 0, i === segs.length - 1);
+    });
+    return { lots, alleys: [] };
+  }
+  /** The rank (0..1) of a standard normal draw (Abramowitz & Stegun 26.2.17). */
+  const normCdf = (z) => {
+    const t = 1 / (1 + 0.2316419 * Math.abs(z));
+    const d = 0.3989422804 * Math.exp((-z * z) / 2);
+    const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    return z > 0 ? 1 - p : p;
+  };
+  const gauss2 = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+  /** The real building, of this neighbourhood and lot size, at rank `u` of its floors: [floors, FAR x100, year, use]. */
+  const recordFor = (stock, lotArea, u) => {
+    let b = 0;
+    while (b < HAND.bins.length && lotArea >= HAND.bins[b]) b++;
+    // a size the neighbourhood has fewer than eight of reads the next size down
+    while (b > 0 && stock.bins[b].length < 8) b--;
+    while (stock.bins[b].length < 8 && b < stock.bins.length - 1) b++;
+    const L = stock.bins[b];
+    return L[Math.min(L.length - 1, Math.floor(u * L.length))];
+  };
+  /**
    * Which edges of a lot are its BACK LINE: interior lines running the same
    * way as its main frontage and standing well behind it. Null when the lot
    * has no back (a through-lot fronts two streets) or is a yard.
@@ -2574,6 +2699,7 @@ export function generateCity(cfg) {
   // way to the shore. Industrial keeps its yards. Read from position, no draw.
   const SUBURB_FROM = 0.30, SUBURB_GAIN = 1.8;
   const suburbMult = (p, district) => {
+    if (HAND) return 1;       // no suburbs on this island: its lot sizes are the tax roll's
     const fl = district?.flavor;
     if (fl === "industrial") return 1;
     const t = Math.max(0, Math.min(1, (growthRing(p) - SUBURB_FROM) / (1 - SUBURB_FROM)));
@@ -2624,6 +2750,32 @@ export function generateCity(cfg) {
   const cornerLot = (lotRing, blockRing) => lotRing !== blockRing
     && blockRing.some((v) => lotRing.some((q) => Math.abs(q[0] - v[0]) < 0.05 && Math.abs(q[1] - v[1]) < 0.05));
 
+  const FULL = cfg.density === "metropolis";
+  /**
+   * THE SHOPS: what share of this building's floor is shops, drawn from the real
+   * buildings of its neighbourhood, height and use that face the same kind of
+   * street (stock.py `shops`): avenues and wide streets are lined with them, side
+   * streets are not. Hashed off the deed, so the lots and buildings do not move.
+   */
+  const shopOf = (stock, rec, bbl, lotArea, lotRing, street) => {
+    if (rec[3] === "K2") return 1;
+    if (rec[3] === "G1") return 0;
+    // the street it is filed on: the one its longest kerb faces, as an address is given
+    let ave = false, front = 0;
+    lotRing.forEach((a, i) => {
+      const b = lotRing[(i + 1) % lotRing.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len > front && distToRing(m, street) < 0.35) { front = len; ave = corridorDist(m) < 2; }
+    });
+    const sf = lotArea * (rec[1] / 100), n = HAND.shopSf.length + 1;
+    const size = HAND.shopSf.filter((v) => sf >= v).length;
+    const L = stock.shops[((ave ? n : 0) + size) * 2 + (rec[3][0] === "O" || rec[3][0] === "E" ? 1 : 0)];
+    let x = 2166136261;
+    for (const ch of `shop:${bbl}:${cfg.seed}`) { x ^= ch.charCodeAt(0); x = Math.imul(x, 16777619); }
+    x ^= x >>> 13; x = Math.imul(x, 0x5bd1e995); x ^= x >>> 15;
+    return +Math.min(1, L[Math.floor(((x >>> 0) / 4294967296) * L.length)] / 100 / rec[0]).toFixed(4);
+  };
+  let handHeld = 0;                 // records whose floors the plate could not carry
   const parcels = { type: "FeatureCollection", features: [] };
   const buildings = { type: "FeatureCollection", features: [] };
   const builtLots = [];   // the landmark pass picks its sites out of this
@@ -2824,7 +2976,7 @@ export function generateCity(cfg) {
     else if (block.flatiron) lots.push(street);
     else if (rand() < fullBlockP && !stripBlock && wholeOk) lots.push(ground);
     else {
-      const pl = FRONTAGE ? platBlock(ground, d, heat, block.oneRow) : null;
+      const pl = HAND ? platHand(ground, HAND.stock[d], block.oneRow) : FRONTAGE ? platBlock(ground, d, heat, block.oneRow) : null;
       if (pl) { lots.push(...pl.lots); ALLEYS_M.push(...pl.alleys); }
       else splitLots(ground, lotOptOf(d, heat, suburbMult(centroid(ground), cfg.districts[d] ?? {})), lots);
       absorbSlivers(lots);
@@ -2835,10 +2987,11 @@ export function generateCity(cfg) {
       // NATURAL STREETS: a row cut square across a block whose end runs at a
       // slant leaves a triangle at the end of the row — a needle lot. It goes
       // to its neighbour in the row, as a surveyor would have drawn the end lot.
-      if (cfg.streetPlan === "natural") absorbSlivers(lots, (r) => minCornerDeg(r) < 30);
+      if (HAND || cfg.streetPlan === "natural") absorbSlivers(lots, (r) => minCornerDeg(r) < 30);
     }
 
     let lotNo = 1;
+    const blockZ = HAND ? gauss2() : 0;       // how tall this block runs, as a rank (stock.py `rho`)
     const blockCorners = street;
     const turns = FRONTAGE ? turningCorners(street) : null;
     for (const [li, lotRing] of lots.entries()) {
@@ -2866,6 +3019,7 @@ export function generateCity(cfg) {
       // it is built, and a triangular grass lot on the sharpest corner in
       // town is the confetti this rule exists to retire.
       const vacant = block.flatiron ? false
+        : HAND && FULL ? rand() < HAND.stock[d].vacant
         : PLAN_V >= 3 ? rand() < settleP(settleOf.get(block) ?? 0.5) : rand() < vacancyP(d, h);
       // A site assembled to Financial District scale is not a shopfront (plan 10): see classFor.
       const bigSite = PLAN_V >= 10 && !!cfg.districts[d].assembled && areaM2 / 620 >= 2;
@@ -2873,15 +3027,49 @@ export function generateCity(cfg) {
       // MapPLUTO land uses 06/07 are factories and transport sites, 10
       // parking. A pier's large tax lot is not evidence of tower assembly.
       const survey = PLAN_V >= 22 && !vacant ? real?.landuse : undefined;
-      const cls = survey === "06" || survey === "07" ? "E9" : survey === "10" ? "G1" : drawn;
+      const hand = HAND && !vacant
+        ? recordFor(HAND.stock[d], lotArea, normCdf(Math.sqrt(HAND.rho) * blockZ + Math.sqrt(1 - HAND.rho) * gauss2())) : null;
+      const deedNo = real ? Number(real.bbl) : 1000000000 + blockNo * 10000 + lotNo;
+      const shop = hand ? shopOf(HAND.stock[d], hand, deedNo, lotArea, lotRing, street) : undefined;
+      const cls = hand ? (hand[3] === "D0" || hand[3] === "RM" ? (shop > 0 ? "RM" : "D0") : hand[3]) : survey === "06" || survey === "07" ? "E9" : survey === "10" ? "G1" : drawn;
       // A surveyed lot keeps its own BBL — borough, block, lot, exactly as
       // the city files it — so a deed on this map is the deed in life.
-      const bbl = real ? Number(real.bbl) : 1000000000 + blockNo * 10000 + lotNo;
+      const bbl = deedNo;
 
-      const yearRec = vacant ? null : yearFor(d, c);
-      const yearbuilt = 0;
+      const yearRec = vacant || hand ? null : yearFor(d, c);
+      const yearbuilt = hand ? hand[2] : 0;
       let floors = 0, bldgArea = 0, footprint = null, heightM = 0, isTower = false;
-      if (!vacant) {
+      if (hand) {
+        // THE RECORD'S BUILDING. Its floors and floor area are the tax roll's for a
+        // lot this size in this neighbourhood; a younger town (any build-out below
+        // Fully built) stands proportionally lower by the preset's own base.
+        // Only the plate a lift needs (plateFloors) can lower it: a record's lot
+        // may have been squarer than this one.
+        const young = (DZ.base ?? 1) / DENSITY.metropolis.base;
+        floors = FULL ? hand[0] : Math.max(1, Math.min(DZ.peakCap, Math.round(hand[0] * young)));
+        const far = (hand[1] / 100) * (floors / hand[0]);
+        const party = lotRing.map((a, i) => {
+          const b = lotRing[(i + 1) % lotRing.length];
+          return distToRing([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], street) > 0.35;
+        });
+        const solve = (want) => {
+          const ry = rearYard(lotRing, party, d);
+          const front = party.every(Boolean);
+          const cut = (dd) => erode(lotRing, (_a, i) => (ry ? (ry.rear[i] ? dd : party[i] ? ry.sideSB : ry.frontSB) : party[i] && !front ? 0.12 : dd));
+          let lo = 0, hi = ry ? ry.depth * 0.92 : Math.sqrt(areaM2) * 0.6, best = cut(front ? 1.2 : 0.12);
+          for (let k = 0; k < 9; k++) {
+            const mid = (lo + hi) / 2, r = cut(mid), a = r ? polygonArea([r]) : 0;
+            if (a > want * areaM2) { lo = mid; best = r; } else { hi = mid; if (a > 0) best = r; }
+          }
+          return best ?? erode(lotRing, 1.5) ?? insetRingPerp(lotRing, 1.2);
+        };
+        footprint = solve(Math.max(MIN_COVER, Math.min(0.95, far / floors)));
+        const held = plateFloors(footprint, floors, cls, PLAN_V, RECORD_SLENDER);
+        if (held < floors) { handHeld++; floors = held; }
+        const realCov = footprint ? polygonArea([footprint]) / areaM2 : MIN_COVER;
+        bldgArea = Math.max(1, Math.round(lotArea * Math.min(far, realCov * floors)));
+        heightM = floors * 3.55 + rr(1, 4);
+      } else if (!vacant) {
         const fl = flavorOf(d);
         // A TOWER GOES WHERE THE SITE IS.
         //
@@ -3141,6 +3329,7 @@ export function generateCity(cfg) {
           corridorm: corrM,
           corner: corner ? 1 : 0,
           // plan 4 only: a plan-3 campaign keeps exactly the record it had
+          ...(shop !== undefined ? { shop } : {}),
           ...(FRONTAGE ? { lotfront: Math.round(fd.front * 3.28084), lotdepth: Math.round(fd.depth * 3.28084) } : {}),
         },
       });
@@ -4581,6 +4770,7 @@ export function generateCity(cfg) {
   // actual footprints after the prewar solve, before assigning tenants.
   if (PLAN_V >= 22) {
     settleCohorts(builtLots, cfg.stations, parcels.features, (b, displacement) => {
+      if (HAND) return;               // the record's building stands as the tax roll files it
       const p = b.pf.properties;
       const plate = p.bldgarea / p.numfloors;
       const envelope = Math.max(p.commfar, p.resfar) * p.lotarea;
@@ -4629,7 +4819,7 @@ export function generateCity(cfg) {
   // drew stands; what each one is FOR is set by the region's demand (demand.mjs).
   // Surveyed sites take their use from the earlier site pass.
   const __t0 = performance.now();
-  const demandMix = PLAN_V >= 18 && !cfg.plat
+  const demandMix = HAND ? recordUses(builtLots, HAND.region) : PLAN_V >= 18 && !cfg.plat
     ? balanceUses(builtLots, { seed: cfg.seed, density: cfg.density, districts: cfg.districts, planV: PLAN_V, finishIndustry }) : null;
 
   const jobsByBlock = new Map();
@@ -4639,7 +4829,7 @@ export function generateCity(cfg) {
     let office, industrial, retail;
     if (PLAN_V >= 22) {
       if (!p.bldgarea) continue;
-      const { mix } = resolveMix(assetClass(p.bldgclass, p.landuse, p.bldgarea),
+      const { mix } = p.shop !== undefined ? shopMix(p.bldgclass, p.shop) : resolveMix(assetClass(p.bldgclass, p.landuse, p.bldgarea),
         p.numfloors, p.unitsres, String(p.bbl), p.upper, PLAN_V);
       const area = rentableArea(p.bldgarea, p.numfloors);
       const homes = area * (mix?.multifamily ?? 0);
@@ -5185,6 +5375,7 @@ export function generateCity(cfg) {
       buildings: buildings.features.length,
       byDistrict: byD,
       reject: REJECT,
+      ...(HAND ? { handHeld } : {}),
       coverage,
     },
   };

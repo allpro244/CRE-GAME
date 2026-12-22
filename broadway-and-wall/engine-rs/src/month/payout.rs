@@ -37,7 +37,7 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
     settle_empty_book(s, i, false);
     let debt = s.rivals[i].debt.0;
     let mut lev = if aum > 0.0 { debt / aum } else if debt > 0.0 { 9.0 } else { 0.0 };
-    let bills = town.read(s, |lp, recs, _| firmbills::bills_of(s, lp, recs, &s.rivals[i]));
+    let bills = town.read(s, |lp, recs, _| firmbills::bills_shared(s, lp, recs, &s.rivals[i]));
     let reserve = bills.reserve;
     let id = s.rivals[i].id.clone();
     let building_now = building(s, &id);
@@ -56,7 +56,7 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
             let (size, dep) = (r.fundSize.unwrap().0, r.fundDeployed.unwrap().0);
             if age > 0.0 && age % T::FUND_LP_REVIEW_M == 0.0 && bidder::lp_would_end_pace(f0, invest_end, size, dep, s.month.0) {
                 let empty = r.bbls.is_empty() && !building(s, &id);
-                let text = format!("Its LPs ended the investment period: {} of a {} fund invested in {} months{}", money(dep), money(size),
+                let text = format!("Its investors ended the investment period: {} of a {} fund invested in {} months{}", money(dep), money(size),
                     crate::fmt::number_to_string(age), if empty { "; commitments released" } else { "" });
                 let mut r = s.rivals[i].clone();
                 r.fundEndM = Some(s.month);

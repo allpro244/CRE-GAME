@@ -185,14 +185,18 @@ fn partners_of(c: &Ctx, h: &Holder) -> Vec<LifePerson> {
 }
 
 thread_local! {
-    static LIVES: std::cell::RefCell<std::collections::HashMap<String, std::rc::Rc<Lives>>> = std::cell::RefCell::new(std::collections::HashMap::new());
+    static LIVES: std::cell::RefCell<LivesMemo> = Default::default();
 }
+pub(super) type LivesMemo = std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<Lives>>>>;
+/// What a lane reads and adds to (month::lanes): the memo itself, so a life first read on a lane is this thread's too.
+pub(super) fn lend() -> LivesMemo { LIVES.with(|m| m.borrow().clone()) }
+pub(super) fn borrow(l: LivesMemo) { LIVES.with(|m| *m.borrow_mut() = l); }
 
 /// holderLife.ts lifeAnchorOf.
 pub fn life_anchor_of(s: &GameState) -> f64 { s.lifeAnchorM.map_or(0.0, |v| v.0) }
 
 /// holderLife.ts livesOf: the holder's people, pure in (seed, holder, generation, anchor).
-pub fn lives_of(s: &GameState, h: &Holder) -> std::rc::Rc<Lives> {
+pub fn lives_of(s: &GameState, h: &Holder) -> std::sync::Arc<Lives> {
     let st = s.holderLife.as_ref().and_then(|m| m.get(&h.id));
     let gen = st.map_or(0.0, |x| x.r#gen.0);
     let mut anchor_m = life_anchor_of(s);
@@ -207,14 +211,14 @@ pub fn lives_of(s: &GameState, h: &Holder) -> std::rc::Rc<Lives> {
         // a later generation: read off the state every time, never memoised (holderLife.ts livesOf)
         let st = st.unwrap();
         let heirs = st.heirs.clone().unwrap_or_default();
-        return std::rc::Rc::new(Lives {
+        return std::sync::Arc::new(Lives {
             gen, anchor_m, form: st.form.unwrap_or(HolderLifeStateForm::Family), principals: people.clone(), collateral: heirs.is_empty(), heirs,
             basis: (anchor_m, "stepped_up"), estate: None,
         });
     }
     // the holder itself, not only its id (holderLife.ts livesOf: ids are places in the register)
     let key = format!("{}|{}|{}|{}|{}|{}|{}", number_to_string(s.seed.0), number_to_string(anchor_m), h.id, number_to_string(gen), h.kind.as_str(), number_to_string(h.since.0), h.name);
-    if let Some(got) = LIVES.with(|m| m.borrow().get(&key).cloned()) { return got; }
+    if let Some(got) = LIVES.with(|m| m.borrow().lock().unwrap().get(&key).cloned()) { return got; }
     let c = Ctx { s, id: &h.id, gen, anchor_m };
     let since_m = month_of_year(h.since.0);
     let mut out = match h.kind {
@@ -251,8 +255,8 @@ pub fn lives_of(s: &GameState, h: &Holder) -> std::rc::Rc<Lives> {
     };
     use HolderLifeStateForm as F;
     out.collateral = !matches!(out.form, F::Institution | F::Lender | F::GeneralPartnership | F::Llc) && out.heirs.is_empty();
-    let out = std::rc::Rc::new(out);
-    LIVES.with(|m| { let mut m = m.borrow_mut(); if m.len() > 200_000 { m.clear(); } m.insert(key, out.clone()); });
+    let out = std::sync::Arc::new(out);
+    LIVES.with(|m| { let m = m.borrow(); let mut m = m.lock().unwrap(); if m.len() > 200_000 { m.clear(); } m.insert(key, out.clone()); });
     out
 }
 

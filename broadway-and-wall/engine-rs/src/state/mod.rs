@@ -8,6 +8,7 @@
 //! back, and reports every value that did not come back (a field types.ts does
 //! not declare, a type that does not hold what the game puts in it).
 pub mod types;
+pub mod patch;
 
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeMap, Serializer};
@@ -67,10 +68,79 @@ pub fn opt_strict<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
     }
 }
 thread_local! { static STRICT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// The state's big fields (types.rs) as they are written: whole, or while `text_with_cuts` writes the state around them,
+/// a mark in their place.
+pub fn cut<T: Serialize, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> { if CUT.get() { s.serialize_str(CUT_MARK) } else { v.serialize(s) } }
+thread_local! { static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+const CUT_MARK: &str = "\u{1}cut";
+/// THE STATE'S TEXT WITH ITS BIG FIELDS MARKED OFF: `{"cuts":[[key, .., from, to], ..]}`, U+0001, and the state as JSON,
+/// its letters outside ASCII as \uXXXX so that a place in it is the same number here and in the page. The household
+/// register's columns, the firms' ledger and the street's rolls are three quarters of the text and few screens read
+/// them: the page reads each when one does (src/iface/runtime.ts decodeNativeState). They are written over the cores,
+/// beside the rest.
+pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
+    let said = |e: serde_json::Error| format!("write: {e}");
+    let big: Vec<(&str, Box<dyn Fn() -> serde_json::Result<String> + Sync + '_>)> = vec![
+        ("\"households\",\"a\"", Box::new(|| serde_json::to_string(&s.households.as_ref().and_then(|h| h.a.as_ref())))),
+        ("\"economy\"", Box::new(|| serde_json::to_string(&s.economy))),
+        ("\"econ\",\"streetRolls\"", Box::new(|| serde_json::to_string(&s.econ.streetRolls))),
+        ("\"econ\",\"flatRolls\"", Box::new(|| serde_json::to_string(&s.econ.flatRolls))),
+    ];
+    let mut texts = crate::month::lanes::each(big.len() + 1, 1, |i| {
+        if i > 0 { return big[i - 1].1().map(plain_text); }
+        struct Whole;
+        impl Drop for Whole { fn drop(&mut self) { CUT.set(false); } }
+        let _whole = Whole;
+        CUT.set(true);
+        serde_json::to_string(s).map(plain_text)
+    }).into_iter().collect::<serde_json::Result<Vec<String>>>().map_err(said)?;
+    let rest = texts.remove(0);
+    // the marks in the rest's order, each with the field its key names
+    let mark = serde_json::to_string(CUT_MARK).map_err(said)?;
+    let mut at: Vec<(usize, usize)> = Vec::new();
+    for (from, _) in rest.match_indices(mark.as_str()) {
+        let key = rest[..from].strip_suffix("\":").and_then(|x| x.rsplit('"').next()).unwrap_or("");
+        if let Some(i) = big.iter().position(|(n, _)| n.rsplit('"').nth(1) == Some(key)) { at.push((from, i)); }
+    }
+    let given = texts.iter().filter(|t| t.as_str() != "null").count();
+    if at.len() != given { debug_assert!(false, "{} big fields marked of {given}", at.len()); return serde_json::to_string(s).map_err(said); }
+    let mut out = String::with_capacity(rest.len() + texts.iter().map(String::len).sum::<usize>());
+    let (mut cuts, mut last) = (String::new(), 0);
+    for (from, i) in at {
+        out.push_str(&rest[last..from]);
+        let a = out.len();
+        out.push_str(&texts[i]);
+        cuts += &format!("{}[{},{a},{}]", if cuts.is_empty() { "" } else { "," }, big[i].0, out.len());
+        last = from + mark.len();
+    }
+    out.push_str(&rest[last..]);
+    Ok(format!("{{\"cuts\":[{cuts}]}}\u{1}{out}"))
+}
+/// JSON with every letter outside ASCII (always inside its strings) as \uXXXX.
+fn plain_text(t: String) -> String {
+    if t.is_ascii() { return t; }
+    let mut out = String::with_capacity(t.len() + t.len() / 16);
+    let mut from = 0;
+    for (i, c) in t.char_indices().filter(|(_, c)| !c.is_ascii()) {
+        out.push_str(&t[from..i]);
+        from = i + c.len_utf8();
+        for u in c.encode_utf16(&mut [0; 2]) { out.push_str(&format!("\\u{u:04x}")); }
+    }
+    out.push_str(&t[from..]);
+    out
+}
 /// A state (or anything else) crossing in from TypeScript, read with opt_strict refusing a null it has no room for.
 pub fn crossing<T: serde::de::DeserializeOwned>(text: &str) -> serde_json::Result<T> {
     STRICT.with(|f| f.set(true));
     let r = serde_json::from_str(text);
+    STRICT.with(|f| f.set(false));
+    r
+}
+/// `crossing` into something already there (patch.rs: a state's changed fields).
+pub fn crossing_into<'de, S: serde::de::DeserializeSeed<'de>>(into: S, text: &'de str) -> serde_json::Result<S::Value> {
+    let mut d = serde_json::Deserializer::from_str(text);
+    STRICT.with(|f| f.set(true));
+    let r = into.deserialize(&mut d).and_then(|v| d.end().map(|_| v));
     STRICT.with(|f| f.set(false));
     r
 }
@@ -84,17 +154,91 @@ pub fn opt_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Res
 /// A lookup by key reads an index of the keys (built on the first lookup of a
 /// map past `INDEX_MIN` entries), not a walk of the entries: a walk made the
 /// town's readers quadratic in its lots (a lookup per lot in a table of
-/// thousands). The index is checked on every use: it is dropped when the
-/// entries' count is not the one it was built on (a `retain` on `.0`), and a
-/// position it gives must hold the key asked for. Entries are only added
-/// through `set` (which keeps the index) and taken away through `remove`
-/// (which keeps it too) or `.0.retain` (which changes the count, so drops it).
+/// thousands). Entries are only added through `set` and taken away through
+/// `remove` (which keep the index) or `retain` (which drops it). The index is
+/// checked on every use all the same: where the entries were changed under it
+/// (their count is not the one it was built on, or a position it gives does
+/// not hold the key asked for) the entries are walked. A lookup writes
+/// nothing once the index is built, so several threads may read one map.
 #[derive(Clone, Debug, Default)]
 pub struct JsMap<V>(pub Vec<(String, V)>, pub KeyIndex);
 /// The key index of a JsMap (see there): positions by key, and the entries' count it was built on.
 #[derive(Clone, Debug, Default)]
-/// Read only by key, never iterated, so its hasher is the fast one (crate::fxhash).
-pub struct KeyIndex(std::cell::RefCell<Option<(usize, crate::fxhash::FxMap<String, usize>)>>);
+pub struct KeyIndex(std::sync::OnceLock<KeyTable>);
+/// Positions by key in one flat table (open addressing, a probe steps to the next slot): a slot is the high half of
+/// the key's hash and its position + 1 (0: empty). It holds no key: a hit is checked against the entry it names. A
+/// table of cloned keys cost an allocation a key to build and a walk of the heap to shift, and the month builds and
+/// shifts them all through its steps.
+#[derive(Clone, Debug)]
+struct KeyTable { n: usize, slots: Vec<u64> }
+/// What the table knows of a key.
+enum Hit { At(usize), Absent, Moved }
+impl KeyTable {
+    fn hash(k: &str) -> u64 {
+        use std::hash::Hasher;
+        let mut h = crate::fxhash::FxHasher::default();
+        h.write(k.as_bytes());
+        // spread the last multiply's high bits down: the slot is read off the low ones
+        let h = h.finish(); let h = (h ^ (h >> 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        h ^ (h >> 29)
+    }
+    fn slot(h: u64, i: usize) -> u64 { (h & 0xffff_ffff_0000_0000) | (i as u64 + 1) }
+    fn at(slot: u64) -> usize { (slot as u32) as usize - 1 }
+    fn build<V>(v: &[(String, V)]) -> KeyTable {
+        let mut t = KeyTable { n: v.len(), slots: vec![0; (v.len() * 2).next_power_of_two()] };
+        for (i, (k, _)) in v.iter().enumerate() {
+            let (h, mask) = (Self::hash(k), t.slots.len() - 1);
+            let mut j = h as usize & mask;
+            // a key held twice is found at its last place, as the object keeps its last value
+            while t.slots[j] != 0 && !(t.slots[j] >> 32 == h >> 32 && v[Self::at(t.slots[j])].0 == *k) { j = (j + 1) & mask; }
+            t.slots[j] = Self::slot(h, i);
+        }
+        t
+    }
+    /// The slot and position of `k`; Moved: a slot is this key's by its hash but the entry it names is another's.
+    fn find<V>(&self, v: &[(String, V)], k: &str) -> (Hit, usize) {
+        let (h, mask) = (Self::hash(k), self.slots.len() - 1);
+        let (mut j, mut moved) = (h as usize & mask, false);
+        loop {
+            let s = self.slots[j];
+            if s == 0 { return (if moved { Hit::Moved } else { Hit::Absent }, j); }
+            if s >> 32 == h >> 32 {
+                let i = Self::at(s);
+                if i < v.len() && v[i].0 == k { return (Hit::At(i), j); }
+                moved = true;
+            }
+            j = (j + 1) & mask;
+        }
+    }
+    /// A new key at `i`, the entries from there on moved down one. False: the table is full (build another).
+    fn insert(&mut self, k: &str, i: usize) -> bool {
+        if (self.n + 1) * 4 > self.slots.len() * 3 { return false; }
+        if i < self.n { let from = i as u32 + 1; for s in &mut self.slots { if (*s as u32) >= from { *s += 1; } } }
+        let (h, mask) = (Self::hash(k), self.slots.len() - 1);
+        let mut j = h as usize & mask;
+        while self.slots[j] != 0 { j = (j + 1) & mask; }
+        self.slots[j] = Self::slot(h, i);
+        self.n += 1;
+        true
+    }
+    /// The key at slot `j` and position `i` gone, the entries after it moved up one. `v` still holds it.
+    fn remove<V>(&mut self, v: &[(String, V)], j: usize, i: usize) {
+        let mask = self.slots.len() - 1;
+        // close the gap: a slot further along the run moves back if its own place is not past the gap
+        let (mut gap, mut j) = (j, j);
+        loop {
+            j = (j + 1) & mask;
+            let s = self.slots[j];
+            if s == 0 { break; }
+            let home = Self::hash(&v[Self::at(s)].0) as usize & mask;
+            if (j.wrapping_sub(home) & mask) >= (j.wrapping_sub(gap) & mask) { self.slots[gap] = s; gap = j; }
+        }
+        self.slots[gap] = 0;
+        let past = i as u32 + 1;
+        for s in &mut self.slots { if (*s as u32) > past { *s -= 1; } }
+        self.n -= 1;
+    }
+}
 const INDEX_MIN: usize = 16;
 impl<V: Serialize> Serialize for JsMap<V> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -135,21 +279,19 @@ impl<V> JsMap<V> {
     pub fn len(&self) -> usize { self.0.len() }
     pub fn is_empty(&self) -> bool { self.0.is_empty() }
     /// The position of `k`, if present: by the index on a map of `INDEX_MIN` entries or more.
-    fn position(&self, k: &str) -> Option<usize> {
+    pub(crate) fn position(&self, k: &str) -> Option<usize> { self.place(k).0 }
+    /// `position`, and the index's slot that gave it.
+    fn place(&self, k: &str) -> (Option<usize>, Option<usize>) {
         let n = self.0.len();
-        if n < INDEX_MIN { return self.0.iter().position(|(x, _)| x == k); }
-        let mut ix = self.1 .0.borrow_mut();
-        if !matches!(&*ix, Some((len, _)) if *len == n) {
-            let mut m = crate::fxhash::FxMap::with_capacity_and_hasher(n, Default::default());
-            for (i, (x, _)) in self.0.iter().enumerate() { m.insert(x.clone(), i); }
-            *ix = Some((n, m));
-        }
-        let (_, m) = ix.as_ref().unwrap();
-        match m.get(k) {
-            Some(&i) if i < n && self.0[i].0 == k => Some(i),
-            // a position that does not hold its key: the entries moved under the index, so walk them and drop it
-            Some(_) => { *ix = None; self.0.iter().position(|(x, _)| x == k) }
-            None => None,
+        let walk = || self.0.iter().position(|(x, _)| x == k);
+        if n < INDEX_MIN { return (walk(), None); }
+        let ix = self.1 .0.get_or_init(|| KeyTable::build(&self.0));
+        // the entries changed under the index: walk them
+        if ix.n != n { return (walk(), None); }
+        match ix.find(&self.0, k) {
+            (Hit::At(i), j) => (Some(i), Some(j)),
+            (Hit::Moved, _) => (walk(), None),
+            (Hit::Absent, _) => { debug_assert!(walk().is_none()); (None, None) }
         }
     }
     /// `o[k]`
@@ -163,11 +305,7 @@ impl<V> JsMap<V> {
                 self.0.push((k.to_string(), v));
                 // the new key goes last: the index, if it was current, stays current with it
                 let n = self.0.len();
-                let mut ix = self.1 .0.borrow_mut();
-                match ix.as_mut() {
-                    Some((len, m)) if *len == n - 1 => { m.insert(k.to_string(), n - 1); *len = n; }
-                    _ => *ix = None,
-                }
+                if !self.1 .0.get_mut().is_some_and(|t| t.n == n - 1 && t.insert(k, n - 1)) { self.1 .0.take(); }
             }
             Some(i) => {
                 // the index, if current, stays current: the entries from `at` move down one and k goes in at `at`
@@ -184,35 +322,23 @@ impl<V> JsMap<V> {
                     else { self.0.iter().position(|(x, _)| past(x)).unwrap_or(n) }
                 };
                 self.0.insert(at, (k.to_string(), v));
-                let mut ix = self.1 .0.borrow_mut();
-                match ix.as_mut() {
-                    Some((len, m)) if *len == n => {
-                        if at < n { for p in m.values_mut() { if *p >= at { *p += 1; } } }
-                        m.insert(k.to_string(), at);
-                        *len = n + 1;
-                    }
-                    _ => *ix = None,
-                }
+                if !self.1 .0.get_mut().is_some_and(|t| t.n == n && t.insert(k, at)) { self.1 .0.take(); }
             }
         }
     }
     /// `delete o[k]`
     pub fn remove(&mut self, k: &str) -> Option<V> {
-        let i = self.position(k)?;
-        let n = self.0.len();
-        let v = self.0.remove(i).1;
+        let (Some(i), slot) = self.place(k) else { return None };
         // the index, if current, stays current: the key leaves it and the entries after it move up one (a loop that
         // takes keys out of a large map one by one rebuilt the whole index at its next lookup, once per key)
-        let mut ix = self.1 .0.borrow_mut();
-        match ix.as_mut() {
-            Some((len, m)) if *len == n => {
-                m.remove(k);
-                if i + 1 < n { for p in m.values_mut() { if *p > i { *p -= 1; } } }
-                *len = n - 1;
-            }
-            _ => *ix = None,
-        }
-        Some(v)
+        match (self.1 .0.get_mut(), slot) { (Some(t), Some(j)) => t.remove(&self.0, j, i), _ => { self.1 .0.take(); } }
+        Some(self.0.remove(i).1)
+    }
+    /// Keep the entries `keep` says to, in their order.
+    pub fn retain(&mut self, mut keep: impl FnMut(&str, &V) -> bool) {
+        let n = self.0.len();
+        self.0.retain(|(k, v)| keep(k, v));
+        if self.0.len() != n { self.1 .0.take(); }
     }
     /// `Object.keys(o)`, in order.
     pub fn keys(&self) -> impl Iterator<Item = &str> { self.0.iter().map(|(k, _)| k.as_str()) }
@@ -356,15 +482,15 @@ fn clamp_u8(x: f64) -> u8 {
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /// `btoa` over bytes: the standard alphabet, padded with `=`.
 pub fn b64_encode(b: &[u8]) -> String {
-    let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
-    for c in b.chunks(3) {
+    let mut out = vec![b'='; b.len().div_ceil(3) * 4];
+    for (o, c) in out.chunks_exact_mut(4).zip(b.chunks(3)) {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        out.push(B64[(n >> 18) as usize & 63] as char);
-        out.push(B64[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+        o[0] = B64[(n >> 18) as usize & 63];
+        o[1] = B64[(n >> 12) as usize & 63];
+        if c.len() > 1 { o[2] = B64[(n >> 6) as usize & 63]; }
+        if c.len() > 2 { o[3] = B64[n as usize & 63]; }
     }
-    out
+    String::from_utf8(out).expect("base64 is plain letters")
 }
 /// `atob`: the standard alphabet, padding optional, ASCII whitespace skipped.
 pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
@@ -417,10 +543,10 @@ mod jsmap_tests {
             match (r >> 8) % 5 {
                 0 | 1 => { m.set(&k, step); }
                 2 => {
-                    let had = m.len() >= INDEX_MIN && m.1 .0.borrow().is_some();
+                    let had = m.len() >= INDEX_MIN && m.1 .0.get().is_some();
                     m.remove(&k);
                     // a removal keeps the index (it is the point: no rebuild at the next lookup)
-                    if had { assert!(m.1 .0.borrow().is_some(), "the index was dropped by a removal at step {step}"); }
+                    if had { assert!(m.1 .0.get().is_some(), "the index was dropped by a removal at step {step}"); }
                 }
                 3 => { let c = m.clone(); assert_eq!(c.get(&k), m.get(&k)); m = c; }
                 _ => {}
@@ -428,8 +554,8 @@ mod jsmap_tests {
             walk = m.0.iter().map(|(k, v)| (k.clone(), *v)).collect();
             // an index that claims to be current is: every key at its own position (a stale one would only be
             // walked past by `position`'s check, and the map would be slow, not wrong)
-            if let Some((len, ix)) = m.1 .0.borrow().as_ref() {
-                if *len == m.len() { assert_eq!(ix.len(), m.len()); for (i, (k, _)) in m.0.iter().enumerate() { assert_eq!(ix.get(k), Some(&i)); } }
+            if let Some(t) = m.1 .0.get() {
+                if t.n == m.len() { for (i, (k, _)) in m.0.iter().enumerate() { assert!(matches!(t.find(&m.0, k).0, Hit::At(j) if j == i)); } }
             }
             for q in 0..60 { let q = format!("k{q}"); assert_eq!(m.get(&q), walk.iter().find(|(x, _)| *x == q).map(|(_, v)| v)); }
             for q in 0..50 { let q = format!("{q}"); assert_eq!(m.get(&q), walk.iter().find(|(x, _)| *x == q).map(|(_, v)| v)); }
@@ -477,13 +603,13 @@ thread_local! {
 thread_local! {
     /// The city's lot adjacency (TS `adjacency`: bbl -> the bbls touching it), handed over once (lib.rs `adjacency_load`);
     /// None where the city has none, as TS passes null.
-    pub static ADJACENCY: std::cell::RefCell<Option<JsMap<Vec<String>>>> = const { std::cell::RefCell::new(None) };
+    pub static ADJACENCY: std::cell::RefCell<Option<std::sync::Arc<JsMap<Vec<String>>>>> = const { std::cell::RefCell::new(None) };
 }
 /// Reads the lot adjacency into ADJACENCY ("null" clears it): its size.
 pub fn load_adjacency(text: &str) -> Result<usize, String> {
     let t: Option<JsMap<Vec<String>>> = serde_json::from_str(text).map_err(|e| format!("adjacency: {e}"))?;
     let n = t.as_ref().map_or(0, |t| t.len());
-    ADJACENCY.with(|a| *a.borrow_mut() = t);
+    ADJACENCY.with(|a| *a.borrow_mut() = t.map(std::sync::Arc::new));
     Ok(n)
 }
 /// Reads the parcel table into PARCELS.
@@ -565,3 +691,99 @@ fn compare(a: &Value, b: &Value, path: &mut String, out: &mut Vec<(String, usize
 }
 
 fn short(v: &Value) -> String { let s = v.to_string(); if s.len() > 60 { format!("{}…", &s[..s.floor_char_boundary(60)]) } else { s } }
+
+// ---- a firm's deeds ----
+
+/// A firm's deeds: a list as ever, with a number that names its contents. Every change to the list takes a new number
+/// (any mutable borrow of it does), a copy keeps the number of what it copies, so two lists of one number are the
+/// same list. `firm_of` reads the numbers to know its index of the street's deeds still holds.
+#[derive(Clone, Debug)]
+pub struct Deeds(Vec<String>, u64);
+fn deeds_number() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+impl From<Vec<String>> for Deeds { fn from(v: Vec<String>) -> Self { Deeds(v, deeds_number()) } }
+impl Default for Deeds { fn default() -> Self { Vec::new().into() } }
+impl std::ops::Deref for Deeds { type Target = Vec<String>; fn deref(&self) -> &Vec<String> { &self.0 } }
+impl std::ops::DerefMut for Deeds { fn deref_mut(&mut self) -> &mut Vec<String> { self.1 = deeds_number(); &mut self.0 } }
+impl<'a> IntoIterator for &'a Deeds { type Item = &'a String; type IntoIter = std::slice::Iter<'a, String>; fn into_iter(self) -> Self::IntoIter { self.0.iter() } }
+impl IntoIterator for Deeds { type Item = String; type IntoIter = std::vec::IntoIter<String>; fn into_iter(self) -> Self::IntoIter { self.0.into_iter() } }
+impl Serialize for Deeds { fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { self.0.serialize(s) } }
+impl<'de> Deserialize<'de> for Deeds { fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> { Vec::<String>::deserialize(d).map(Deeds::from) } }
+
+/// The street's deeds by the firm that holds each: the lists' numbers it was built on, each deed's firm and place,
+/// and a table of them by the deed's hash (as KeyTable's: a hit is checked against the deed it names).
+struct Owners { of: Vec<u64>, at: Vec<(u32, u32)>, slots: Vec<u64> }
+thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), at: Vec::new(), slots: Vec::new() }) }; }
+/// The first firm that holds this deed: `rivals.iter().position(|r| r.bbls.contains(bbl))`, which every deed asked of
+/// the street walked. The index is built again when any firm's list is not the one it was built on.
+pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
+    let firm = OWNERS.with(|c| {
+        let mut c = c.borrow_mut();
+        let Owners { of, at, slots } = &mut *c;
+        if of.len() != rivals.len() || !of.iter().zip(rivals).all(|(n, r)| *n == r.bbls.1) || slots.is_empty() {
+            of.clear(); of.extend(rivals.iter().map(|r| r.bbls.1));
+            at.clear();
+            let n: usize = rivals.iter().map(|r| r.bbls.0.len()).sum();
+            slots.clear(); slots.resize((n * 2 + 2).next_power_of_two(), 0);
+            let mask = slots.len() - 1;
+            for (i, r) in rivals.iter().enumerate() {
+                for (j, b) in r.bbls.0.iter().enumerate() {
+                    let h = KeyTable::hash(b);
+                    let mut k = h as usize & mask;
+                    let mut held = false;
+                    while slots[k] != 0 {
+                        let (x, y) = at[KeyTable::at(slots[k])];
+                        if slots[k] >> 32 == h >> 32 && rivals[x as usize].bbls.0[y as usize] == *b { held = true; break; }
+                        k = (k + 1) & mask;
+                    }
+                    if !held { slots[k] = KeyTable::slot(h, at.len()); at.push((i as u32, j as u32)); }
+                }
+            }
+        }
+        let (h, mask) = (KeyTable::hash(bbl), slots.len() - 1);
+        let mut k = h as usize & mask;
+        while slots[k] != 0 {
+            let (x, y) = at[KeyTable::at(slots[k])];
+            if slots[k] >> 32 == h >> 32 && rivals[x as usize].bbls.0[y as usize] == bbl { return Some(x as usize); }
+            k = (k + 1) & mask;
+        }
+        None
+    });
+    debug_assert_eq!(firm, rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)));
+    firm
+}
+
+#[cfg(test)]
+mod key_index_tests {
+    use super::*;
+    /// A map walked, never indexed, kept in JavaScript's key order: what the indexed one must be at every step.
+    fn walked(m: &mut Vec<(String, u32)>, k: &str, v: u32) {
+        if let Some(e) = m.iter_mut().find(|e| e.0 == k) { e.1 = v; return; }
+        let at = match array_index(k) { None => m.len(), Some(i) => m.iter().position(|(x, _)| array_index(x).is_none_or(|j| j > i)).unwrap_or(m.len()) };
+        m.insert(at, (k.to_string(), v));
+    }
+    #[test]
+    fn the_index_is_the_walk() {
+        let mut seed = 7u64;
+        let mut next = |n: u64| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (seed >> 33) % n };
+        for keys in [12u64, 40, 700] {
+            let (mut a, mut b): (JsMap<u32>, Vec<(String, u32)>) = (JsMap::new(), Vec::new());
+            for step in 0..6000u32 {
+                let i = next(keys);
+                let k = match i % 3 { 0 => format!("{}", 1_000_000_000 + i), 1 => format!("h:{i}"), _ => format!("{i}") };
+                match next(if step < 3000 { 5 } else { 3 }) {
+                    0 => { let at = b.iter().position(|e| e.0 == k); assert_eq!(a.remove(&k), at.map(|i| b.remove(i).1)); }
+                    1 => { let gone = next(9) as u32; if next(40) == 0 { a.retain(|_, v| v % 9 != gone); b.retain(|e| e.1 % 9 != gone); } }
+                    _ => { a.set(&k, step); walked(&mut b, &k, step); }
+                }
+                let probe = format!("{}", next(keys));
+                assert_eq!(a.get(&probe), b.iter().find(|e| e.0 == probe).map(|e| &e.1));
+                assert_eq!(a.get(&k), b.iter().find(|e| e.0 == k).map(|e| &e.1));
+            }
+            assert_eq!(a.0, b);
+            for (k, v) in &b { assert_eq!(a.get(k), Some(v)); }
+        }
+    }
+}

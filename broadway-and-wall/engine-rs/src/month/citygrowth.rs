@@ -108,7 +108,7 @@ pub(super) fn retire_stock(e: &mut Econ, rec: &ParcelRecord) {
         if sf > 0.0 { super::devmonth::add_stock(e, k, -sf); }
     }
 }
-fn owned_by_firm(s: &GameState, bbl: &str) -> bool { s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owned_by_firm(s: &GameState, bbl: &str) -> bool { crate::state::firm_of(&s.rivals, bbl).is_some() }
 /// dev.ts yourDistrict.
 fn your_district(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, district: &str) -> bool {
     !district.is_empty() && s.holdings.0.iter().any(|(b, _)| super::lots::resolve_rec_only(p, s, b).is_some_and(|r| r.district == district))
@@ -193,7 +193,7 @@ pub fn tick_industrial_exit(s: &mut GameState, p: &crate::state::JsMap<ParcelRec
     let share = surplus / max(1.0, stock);
     if on_schedule(s, "indust-exit", if office_short { 0.12 } else { min(0.9, 0.3 + 2.2 * share) }) == 0.0 { return; }
     let Some(rec) = worst_of(s, p, keys, "indust", "industrial", surplus, 600, Some(36), 35.0, true) else { return };
-    let outcome = format!("{} industrial cleared — manufacturing footprint has left", year_label(&rec));
+    let outcome = format!("{} industrial building cleared: the manufacturers it was built for have left", year_label(&rec));
     let text = format!("Teardown · {} · vacant industrial, no replacement tenant. Lot held vacant.", rec.address);
     clear_lot(s, p, &rec, "industrial", outcome, text);
 }
@@ -216,7 +216,7 @@ pub fn tick_surplus_exit(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
     let chosen = cand.iter().skip(1).fold(cand[0], |a, c| if c.1 > a.1 { *c } else { a });
     let (use_, surplus) = (chosen.0, chosen.1);
     let Some(rec) = worst_of(s, p, keys, "exit", use_, surplus, 36, None, 30.0, false) else { return };
-    let outcome = format!("{} {use_} cleared empty — the market it was built for has left", year_label(&rec));
+    let outcome = format!("{} {} building cleared empty: the market it was built for has left", year_label(&rec), if use_ == "multifamily" { "apartment" } else { use_ });
     let text = format!("Teardown · {} · {} vacant for years. Lot held vacant.", rec.address, if use_ == "multifamily" { "apartments" } else { "floors" });
     clear_lot(s, p, &rec, use_, outcome, text);
 }
@@ -319,17 +319,37 @@ pub fn dev_scheme(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land
 
 // ---------------------------------------------------------------- the canvass
 
+/// The month's lots by district, each district's in the list's order and the districts in string order, and each lot's
+/// district: the table's own, so one serves every firm's canvass.
+pub(super) struct Districts<'a> { p: &'a crate::state::JsMap<ParcelRecord>, by: Vec<(&'a str, Vec<&'a str>)>, at: crate::fxhash::FxMap<&'a str, usize> }
+impl<'a> Districts<'a> {
+    pub(super) fn of(p: &'a crate::state::JsMap<ParcelRecord>, keys: &'a [String]) -> Districts<'a> {
+        let mut by: Vec<(&str, Vec<&str>)> = Vec::new();
+        let mut at: crate::fxhash::FxMap<&str, usize> = Default::default();
+        for b in keys {
+            let d = p.get(b).map_or("", |r| r.district.as_str());
+            let i = *at.entry(d).or_insert_with(|| { by.push((d, Vec::new())); by.len() - 1 });
+            by[i].1.push(b);
+        }
+        by.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+        for (i, (d, _)) in by.iter().enumerate() { at.insert(d, i); }
+        Districts { p, by, at }
+    }
+}
 /// dev.ts canvass: `n` doors a month over the districts, in proportion to the firm's own deeds there plus one, each
 /// district walked lot by lot from where the firm's cursor stopped (Rival.canvass); a tie for the last door is broken
 /// by a hash of firm, district and month. Mutates the cursor; draws nothing. `keys` is the month's lot list.
 pub fn canvass(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, keys: &[String], ri: usize, n: f64) -> Vec<String> {
     if !(n > 0.0) || keys.is_empty() { return Vec::new(); }
-    let dist = |b: &str| p.get(b).map_or(String::new(), |r| r.district.clone());
-    // the lots by district, each in the list's order; the districts in string order
-    let mut by: Vec<(String, Vec<String>)> = Vec::new();
-    for b in keys { let d = dist(b); match by.iter_mut().find(|(k, _)| *k == d) { Some((_, v)) => v.push(b.clone()), None => by.push((d, vec![b.clone()])) } }
-    by.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-    let w: Vec<f64> = by.iter().map(|(d, _)| s.rivals[ri].bbls.iter().filter(|b| dist(b) == *d).count() as f64 + 1.0).collect();
+    canvass_in(s, &Districts::of(p, keys), ri, n)
+}
+/// canvass over the lots already put by district.
+pub(super) fn canvass_in(s: &mut GameState, town: &Districts, ri: usize, n: f64) -> Vec<String> {
+    let by = &town.by;
+    if !(n > 0.0) || by.is_empty() { return Vec::new(); }
+    let mut own = vec![0usize; by.len()];
+    for b in s.rivals[ri].bbls.iter() { if let Some(&i) = town.at.get(town.p.get(b).map_or("", |r| r.district.as_str())) { own[i] += 1; } }
+    let w: Vec<f64> = own.iter().map(|&k| k as f64 + 1.0).collect();
     let tot: f64 = w.iter().sum();
     let quota: Vec<f64> = w.iter().map(|x| (x * n) / tot).collect();
     let mut take: Vec<f64> = quota.iter().map(|q| q.floor()).collect();
@@ -348,7 +368,7 @@ pub fn canvass(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, keys: &
         let start = (super::demand::hash01(&format!("{seed}:canvass:{id}:{d}")) * len as f64).floor() as usize;
         let at = cur.get(d).map_or(0.0, |v| v.0);
         let m = min(k, len as f64) as usize;
-        for j in 0..m { out.push(lots[(start + at as usize + j) % len].clone()); }
+        for j in 0..m { out.push(lots[(start + at as usize + j) % len].to_string()); }
         cur.set(d, JsNum((at + k) % len as f64));
     }
     out

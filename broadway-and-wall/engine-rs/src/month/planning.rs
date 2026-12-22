@@ -90,18 +90,18 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
         let mut contest = cal.contest.is_some();
         if !contest && !mine && hard {
-            if let Some(i) = s.rivals.iter().position(|r| r.bbls.iter().any(|b| *b == bbl)) {
+            if let Some(i) = crate::state::firm_of(&s.rivals, &bbl) {
                 if s.rivals[i].cash.0 >= counsel { s.rivals[i].cash.0 -= counsel; contest = true; }
             }
         }
         if contest && hard {
             news(s, if mine { "event" } else { "info" }, format!("The commission has declined to landmark {}{}: on the owner's hardship case it earns {} a year, under the {} a reasonable return on its assessment needs. It may be altered or taken down.",
-                rec.address, if mine { " — yours" } else { "" }, money(noi), money(needed)));
+                rec.address, if mine { " (yours)" } else { "" }, money(noi), money(needed)));
             continue;
         }
         s.landmarks.get_or_insert_with(JsMap::new).set(&bbl, JsNum(month));
         if mine { s.holdings.get_mut(&bbl).unwrap().landmarked = Some(true); }
-        news(s, if mine { "warn" } else { "info" }, format!("{} has been landmarked{}. {}No demolition or enlargement allowed. Leases slightly above market from now on.", rec.address, if mine { " — one of yours" } else { "" },
+        news(s, if mine { "warn" } else { "info" }, format!("{} has been landmarked{}. {}No demolition or enlargement allowed. Leases slightly above market from now on.", rec.address, if mine { " (one of yours)" } else { "" },
             if contest { format!("The owner's hardship case failed: it earns {} a year, over the {} a reasonable return needs. ", money(noi), money(needed)) } else { String::new() }));
     }
     let x = month * LANDMARK_RATE + super::demand::hash01(&format!("{}:landmark", ns(s.seed.0)));
@@ -129,8 +129,8 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mine = st.holdings.get(&bbl).is_some();
     let hq = hardship(st, &lp, &rec, &bbl);
     s.landmarkCalendar.get_or_insert_with(JsMap::new).set(&bbl, GameStateLandmarkCalendarEntry { calM: JsNum(month), voteM: JsNum(month + HEARING_M), contest: None, designated: None });
-    let tail = if mine { format!("You may contest it on hardship (counsel {}): it wins if the building earns under {} a year when the commission sits — today it earns {}.", money(hq.3), money(hq.1), money(hq.0)) } else { String::new() };
-    news(s, if mine { "warn" } else { "info" }, format!("The landmarks commission has calendared {}{}. It votes {}; nothing comes down until then. {tail}", rec.address, if mine { " — one of yours" } else { "" },
+    let tail = if mine { format!("You may contest it on hardship (your lawyers cost {}): you win if the building earns under {} a year when the commission sits. Today it earns {}.", money(hq.3), money(hq.1), money(hq.0)) } else { String::new() };
+    news(s, if mine { "warn" } else { "info" }, format!("The landmarks commission may make {}{} a landmark. It votes in {}; nothing comes down until then. {tail}", rec.address, if mine { " (one of yours)" } else { "" },
         super::econ::month_label(month + HEARING_M)));
 }
 
@@ -144,20 +144,21 @@ pub(crate) fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_re
         let mut dv = super::streetmonth::DeskViews::new(p);
         return super::credit::owned_holding_value_from_rec(s, &mut dv, lp_rec, &h);
     }
-    let st: &GameState = s;
-    let rec = lp_rec;
-    let m = super::land::market_of(&st.econ);
-    let lp = LandPx::new(&st.econ, m.as_ref());
+    let m = super::land::market_kept(&s.econ);
+    street_appraisal(s, &LandPx::new(&s.econ, m.as_deref()), lp_rec, bbl, grade)
+}
+/// market_appraisal of a deed that is not the player's, on a land price already made of the state's econ.
+pub(crate) fn street_appraisal(st: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> f64 {
     let d = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::holding::disclosure_for(st, bbl) } else { None };
     let cond = d.as_ref().and_then(|d| d.cond).or(grade).unwrap_or_else(|| super::holding::initial_condition(rec));
     let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| super::holding::cond_idx_for_grade(st, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
     let raw = match &d {
-        None => super::value::asset_value(&lp, rec, &st.econ, cond, Some(idx)),
+        None => super::value::asset_value(lp, rec, &st.econ, cond, Some(idx)),
         Some(d) => {
             let mut v = super::holding::as_if_owned(st, bbl, 0.0, d, rec);
             v.cost_basis = 0.0;
-            v.assessed = Some(super::value::asset_value(&lp, rec, &st.econ, cond, Some(idx)));
-            super::appraise::holding_value(&lp, rec, &st.econ, &v, Some(st.month.0))
+            v.assessed = Some(super::value::asset_value(lp, rec, &st.econ, cond, Some(idx)));
+            super::appraise::holding_value(lp, rec, &st.econ, &v, Some(st.month.0))
         }
     };
     raw * super::mark::market_adj(st, rec)
@@ -265,11 +266,11 @@ pub(crate) fn findings_in(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, q: 
 pub(crate) fn findings_line(f: &Findings) -> String {
     let line = match f.why {
         "granted" => format!("granted +{} FAR (to {}: what the best scheme builds)", fx(f.grant, 1), fx(f.grant_to, 1)),
-        "need" => "refused: no hardship — the site earns as much at the envelope it has".into(),
-        "neighbourhood" => format!("refused: out of character — {} FAR against {}", fx(f.grant_to, 1),
+        "need" => "refused: no hardship, because the site earns as much under the limits it has".into(),
+        "neighbourhood" => format!("refused: out of character, {} FAR against {}", fx(f.grant_to, 1),
             if f.area_far > 0.0 { format!("the area's densest {} ({})", fx(f.area_far, 1), if f.area_built >= f.area_zoned { "built" } else { "zoned" }) } else { "an area with nothing built or zoned".into() }),
-        "prior" => "refused: relief already won here stands unbuilt".into(),
-        _ => "refused: the best scheme needs no more than the envelope has".into(),
+        "prior" => "refused: the extra size already won here has not been built".into(),
+        _ => "refused: the best scheme already fits the limits the site has".into(),
     };
     line.strip_prefix("refused: ").map(|x| x.to_string()).unwrap_or(line)
 }
@@ -312,10 +313,10 @@ fn decide_variance(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let v = s.variance.get_or_insert_with(JsMap::new);
             let was = v.get(&bbl).map_or(0.0, |x| x.0);
             v.set(&bbl, JsNum(crate::jsnum::fixed(was + far, 2)));
-            news(s, "deal", format!("The board approved the variance at {address}: +{} FAR{}; land value reprices.", fx(far, 1),
-                if far < asked { format!(" of the +{} asked — the relief the best scheme needs", fx(asked, 1)) } else { String::new() }));
+            news(s, "deal", format!("The board approved the variance at {address}: +{} FAR{}. The land is worth more for it.", fx(far, 1),
+                if far < asked { format!(" of the +{} asked, which is all the best scheme needs", fx(asked, 1)) } else { String::new() }));
         } else {
-            news(s, "warn", format!("The board refused the variance at {address}{}. Fees lost; envelope unchanged.", f.as_ref().map_or(String::new(), |f| format!(" — {}", findings_line(f)))));
+            news(s, "warn", format!("The board refused the variance at {address}{}. The fees are lost and the zoning limits stay as they were.", f.as_ref().map_or(String::new(), |f| format!(": {}", findings_line(f)))));
         }
     }
 }

@@ -41,15 +41,16 @@ pub fn grow_opening_street(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         if want > 0.0 && share > 0.0 { refs[ki] = Some(want / share); }
     }
     let housed = s.econ.flatRolls.as_ref().map_or(0.0, |f| f.0.iter().fold(0.0, |a, (_, r)| a + r.occ.0));
-    crate::month::streetmonth::with_opening(refs, || {
+    crate::month::heldviews::standing(|| crate::month::streetmonth::with_opening(refs, || {
         let n = (OPENING_YEARS * 12.0) as i64;
         for i in 0..n {
             s.month = JsNum(m0.0 - OPENING_YEARS * 12.0 + i as f64);
             s.econ.m = Some(s.month);
             crate::month::streetmonth::tick_street_rolls(s, parcels);
             crate::month::flats::tick_street_flats(s, parcels, Some(housed));
+            crate::creation::dealt::months(i as i32 + 1, n as i32);
         }
-    });
+    }));
     s.month = m0;
     s.econ.m = em0;
     s.econ.streetFailed = Some(Vec::new());

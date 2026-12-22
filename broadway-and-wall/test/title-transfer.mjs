@@ -1,16 +1,15 @@
 // RECORDING THE PLAYER'S DEED EXTINGUISHES EVERY RIVAL CLAIM.
 //
 //   pnpm engine && pnpm exec node test/title-transfer.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
-const { parcels } = loadCity(0, E.normalizeParcels);
-let g = E.newGame(4053, parcels, 100_000_000);
+const { parcels, bbls } = loadCity(0, E.normalizeParcels);
+let g = E.firstListings(E.newGame(4053, parcels, 100_000_000), parcels, bbls);
 const seller = g.rivals.find((r) => r.bbls.length);
 const duplicate = g.rivals.find((r) => r !== seller);
 if (!seller || !duplicate) throw new Error("Need two rival firms with one deed.");

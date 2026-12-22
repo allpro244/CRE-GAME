@@ -8,12 +8,11 @@
 // deed reviewed before the opening comes up again before its year is out);
 // a quiet-capital firm's deed is listed only where no buyer in the room
 // cleared its reserve.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 let bad = 0;
@@ -23,7 +22,7 @@ const g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 const firmLi = g.listings.filter((l) => l.sellerId !== undefined);
 check(firmLi.length > 20, `the opening tape carries the firms' sales (${firmLi.length})`);
 let pass = 0, dated = 0, stamped = 0;
-for (const l of firmLi) {
+E.reading(g, () => { for (const l of firmLi) {
   const r = g.rivals.find((x) => x.id === l.sellerId);
   const rec = E.resolveRec(parcels, g, l.bbl);
   const v = E.conveyedValue(g, rec, l.bbl, false, E.assetGrade(r, rec));
@@ -31,7 +30,7 @@ for (const l of firmLi) {
   if (t.read > 0 && t.reserve <= t.read) pass++;
   if (l.listedM < g.month && l.listedM >= g.month - (E.LISTING_TERM_M - 1) && l.expiresM > g.month) dated++;
   if (r.lastReviewM?.[l.bbl] === l.listedM) stamped++;
-}
+} });
 check(pass === firmLi.length, `each passes its firm's own sale test (${pass} of ${firmLi.length})`);
 check(dated === firmLi.length, `each is dated in the months before the opening and still on its agreement (${dated} of ${firmLi.length})`);
 check(stamped === firmLi.length, `each firm's review is stamped the month it listed (${stamped} of ${firmLi.length})`);

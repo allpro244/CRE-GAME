@@ -1,6 +1,15 @@
 # Broadway & Wall: open items (owner requests)
 
-Updated 2026-10-23. Classic is the only interface; the new shell is shelved (`?ui=next`).
+Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
+
+## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
+- [ ] Next PC benchmark: read the memory split against the "Now" column (High, Ultra, menu) and the frame rate at High.
+- [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
+- [ ] Every purchase or setting brings the whole state back (about 35 MB at a Great City). Auto-lease for all buildings on the Leasing page does it once per building (store.ts `autoLease`): one engine call for the list would send it once.
+- [ ] Our own Windows build of Godot with the shader copy off: not now (owner, 2026-12-22), decided by the PC result. From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy (about 1.4 GB) is there, near 1 GB means it is not.
+- [ ] Owner's decision: apply the saved Graphics setting at start. The game runs the Max look until Settings is touched.
+- [ ] A month or save with a cut or split lot asks the engine for `parcelsDump`, which always answers an error (`piece()`, engine-rs/src/creation/mod.rs).
+- [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
 
 ## Architectural review follow-up
 
@@ -30,7 +39,7 @@ Updated 2026-10-23. Classic is the only interface; the new shell is shelved (`?u
 - [ ] Vacancy: retail 2.9% -> 1.5%, industrial 2.4% -> 0.9%, flats 4.9% -> 5.7%; office rent index +27%.
 - [ ] Demolitions over the run 32 -> 5; job growth 1.064 -> 1.012.
 
-## Doing now: lot development in Classic
+## Doing now: lot development
 - [x] Test: sell lots to homebuilders end to end. Engine test `test/homebuild.mjs` passes on seeds 2, 3, 5: builders sign takedowns, build and sell the houses, and the ledger reconciles.
 - [ ] Pro forma before you start: cost and time for each stage (permits/rezoning, streets, lot sales) plus the total.
 - [ ] Stage timeline while it runs: each stage's length, how far along it is, and months left.
@@ -84,7 +93,7 @@ Done on the branch: a private owner of a vacant lot names one reservation (`owne
 - [ ] **NEXT PROJECT: the region's housing market and migration.** Seed 31337, 30 years: mainland homes +8% (9,719 -> 10,488) while renters + doubled-up go 9,300 -> 18,700; wages keep up (x2.63 vs rent x2.80). (1) households.ts tickMainland's supply is anchored to the opening (pencil = q/q0); flats caps drift 5.8% -> 8% so q/q0 sits at 0.76-0.95 and almost nothing is built, though value covers construction + a 30% land share 1.0-1.2x on absolute numbers. (2) In-migration and household formation do not respond to housing availability/cost, so new households arrive and double up (22% doubled by year 30; US ~7-8%). Flats end 15-19% vacant at year 50.
 - [x] (#765) Building values: office value swings 8-11%/yr (was 14-18%); industrial vacancy 2-10% at y50 (was up to 26%); asking rents take half of each cut; City > Industries explainer.
 - [ ] ~~FIRST: building values swing too hard.~~ done in #765: 50-year $1M playtest on the build after #762 (tools/play1m.mjs, seed 4242): net worth -84% in year 1 (two buildings bought at the new 77-80% LTV into a recession), then -41%, +139%, -30% years on a steady book; $90.5M at year 50 (7th of 19). Cap rates (log sd 6-15%/yr, one office spike to 15.4%) and office effective rent (~10%/yr) both feed marks. Also 76 covenant-sweep stops.
-- [ ] "GLUT" label on office at 3.3% vacancy (driven by a 7% pipeline) reads wrong in Classic City > Markets.
+- [ ] "GLUT" label on office at 3.3% vacancy (driven by a 7% pipeline) reads wrong in City > Markets.
 - [x] Opening in equilibrium, first cut (#762): the opening cap survey asks what firms can pay; opening caps 5.4-6.9% instead of 4.8-5.2% under a 5.5% index.
 - [ ] **NEXT BIG FIX: an opening in equilibrium (rest).** Opening cap rates (CAP_BASE, then the pre-game years) land at 4.9-7.9% and re-price to 8-10% within a few years. Everything anchored to "the opening was normal" stays distorted: the mainland builders' pencil (households.ts tickMainland: homes0 x pencil^1.75, pencil includes cap0/cap) falls ~40% and mainland building stalls, so mainland rents outrun pay (+62% in a decade on seed 31337), households fail the rent screen and double up (22% of households by year 30; 2,252 doubled-up households with a deposit still cannot rent). Also why lenders ignore the first 24 months (VOL_OPENING_M) and flats' rent swings in year 1.
 - [x] Doubled-up households in work save for move-in costs and can take island flats (2026-11-12): doubled up -12% at year 30 on seed 31337; the rest is the chain above.
@@ -129,7 +138,7 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
 ## Next
 - [ ] **Renewal decision is still a roll** (RANDOMNESS_AUDIT queue 4): `renewalIntent` multiplies the street comparison (`stayOdds`) by asserted factors (service, plant, trade, fit, covenant, tenure) clamped 0.10-0.96 and rolls at the expiry. (`fFull`/`fStrain`, computed and never applied, were retired from the reasons 2026-11-30 on fix3/leasing: a player-only exit law and a 0.72 of goodwill no street landlord can incur; see renewalIntent. The expansion letter's supportableOcc gate is the same player-only law, still open.) Make it the street's comparison: the firm's stay reservation (`offerForPlayer` sitting, one taste draw) against the landlord's re-let alternative, with the building's service level priced into the firm's worth of the space so ops spending still matters.
 - [ ] Offer system revamp (waiting on owner OK): price plus terms (deposit, due diligence, financing, closing speed), a seller read, back-and-forth as a thread, live numbers.
-- [ ] Bring the new shell's features into Classic where they're worth it:
+- [ ] Bring the new shell's features into the game where they're worth it:
   - Markets charts
   - Lease offer cards with Sign / Counter / Decline
   - Refinance borrow slider and fixed/floating options
@@ -147,7 +156,7 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
 
 ## Done this round
 - Hover outline and info card; Go to; yellow roofs removed; floodplain removed; pop-ups on by default
-- Classic is the only interface; the Classic build desk spans the page
+- One interface; the build desk spans the page
 - Design preview quality; build desk Form / Look / loan options
 - Packaging fix: rebuild `playable/` before every package, and PRs go to `--base main`
 
@@ -171,14 +180,28 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
 ## New property file follow-ups (2026-12-02; the only file for owned deeds since 2026-12-03, src/ui/panels/file/)
 Done: the real building in 3D (the map's own geometry, turn by hand, leases on the walls, hover and click), a Leases / Building / Diagram switch, dark mode.
 - [ ] Where a lease sits along a floor is its share of the floor (the engine's stacking plan has no suite walls), and every storey is drawn the same height (wall height / floors).
-- [ ] The six desks (rent roll, money, sell, build, site, history) still open the classic panels in a drawer. Owner wants them redesigned to belong to the new file.
+- [ ] The six desks (rent roll, money, sell, build, site, history) still open the older panels in a drawer. Owner wants them redesigned to belong to the new file.
 - [ ] Not checked: an assemblage of several deeds in 3D.
 
 ## Checks still open (2026-12-21)
-- [ ] 75 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
+- [ ] 34 tests from the TypeScript engine still sit out (`broadway-and-wall/test/waiting.json`). They are ported on the branch `claude/checks-port-3` but red there, or weaker than the original; `broadway-and-wall/CHECKS_LEFT.md` on that branch says what is wrong with each.
 - [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.
+- [ ] A foreclosed lot that its owner had already listed keeps the owner's listing, so its sale pays nobody and the bank never books it (`foreclose`, `streetloans.rs`). Found by the money audit: `SEEDS=33 HZ=49 node test/money-audit.mjs`, 727 Ropewalk, month 48, $11,000; seed 44, months 41 and 50. Once fixed, run seeds 33 and 44 nightly too.
+- [ ] A bank's seized building sold over its book gives the bank the whole recovery, but one sold under it costs only `BANK_CRE_SHARE` (27%) of the loss (`settle_reo_sale`, `portfolios.rs`; `deadfirm.rs` scales both). Found by `test/reo-package-payee.mjs`: one deed gives First Harbor Bank back $2,000,000 of a $2,000,000 loss, and another costs it $766,497. The old engine did the same.
+- [ ] Office tenants renew far more often than most towns' do: 87-91% of the space reaching a lease end over three seeds, against the studies' 55% and this check's 90% limit (`node test/tenantmarket.mjs`; 89% on 2026-12-22, so a small engine change can turn it red). Offices there are only 1-9% empty, so a firm has little to move to.
+- [ ] The hundred-year sign-off on the rival firms passes 7 of its 10 items (`tools/selection-signoff.mjs`, four towns, 2026-12-22). Missed: the spread of ten-year returns is no wider than chance; the best quarter of firms raises less often than the second (22% against 38%); firms born in the last decade and still open have done worse than those that closed.
+- [ ] A new town opens with its builders priced as if idle. The first month's tender (`tick_contractors`, `econ.rs`) runs before `tick_crews` (`citygrowth.rs`) has counted the crews, so it falls back to 10 crews and no upkeep work where the town has 20 and 9. The building cost index opens about 10 points under what the same builders quote that month (8 of 8 seeds) and climbs back over the first half year: seed 5 goes from -9.0% to -1.0% in five months, about +9% on every building cost. The old engine did the same. Found by `node test/contract-price.mjs`, red until it is fixed.
+- [ ] A wave of foreign money stops when the game runs out of fund names: `FOREIGN_FUNDS` (`tables.rs`) has 10, and `firmentry.rs` founds nobody once all are taken. Seed 11 raised $89.6M of $112.5M in five years. The old engine did the same. Found by `node tools/shocks.mjs --landing --only capital-foreign-wave`, red in the nightly until it is fixed.
+- [ ] The new-game screen counts the wrong number of rival firms: hamlet 6 (the game deals 7), metro 55 (52), giant 90 (104). Its table (`OPENING_*_ROWS`, `tables.rs`) and `src/data/openingFirms.json` were measured before the opening last changed. Measure again: `node tools/town-mix.mjs --write=src/data/openingFirms.json`, then the engine's rows.
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
-- [ ] `land-survey-monthly`: seed 99 printed no survey evidence in its last year. `surveys.rs` drops the prints when fewer than half the lots drew a bid; check whether that is the market or a bug.
-- [ ] `money-audit` counts moves with no journal entry as if money went missing. Split the two.
-- [ ] `mechanism-audit` has no Rust baseline, and the replay hashes (`engine-rs/regress/expected.json`) are stale with their recorder deleted, so `worker-determinism` fails.
+- [ ] `mechanism-audit` has no Rust baseline. Its limits were counted on the deleted TypeScript engine (draws 140, unsourced numbers 202); the Rust source counts 181 and 1,005. A new starting count needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.
+
+## Cars (loops.gd, flow.gd), open since 2026-12-22
+- Two bodies still meet at 15 places in the Great City (seed 20261216), 1.5 pairs at any moment. Nearly half of it is one
+  junction near payload (1130, -250), where a stop line lies in the way of the crossing lane; a quarter is two trucks passing
+  near (123, -695); the rest is mostly buses brushing a waiting car for a second as they turn. `tools/check-cars.gd --cars-overlap` counts them.
+- About a quarter of the lane length has no moving cars: dead ends, lanes a parked car stands in, one-ways with no way back.
+- About half the buses (25 of 55) get time to wait at a stop between lights; the rest only queue. Their stops are not
+  matched to the shelters.
+- The cars' graphics-card time has not been measured on a real PC since they became one set (BENCH.md).

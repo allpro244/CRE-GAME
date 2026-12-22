@@ -1,12 +1,11 @@
 // MONTHLY LEDGER + YEAR-END BALANCE STAMPS.
 //
 //   pnpm engine && pnpm exec node test/books.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
@@ -65,7 +64,7 @@ for (let i = 0; i < 60; i++) {
   g.month++;
   E.logBooks(g, "noi", 1);
 }
-check((g.booksMonthly?.length ?? 0) <= 48, "monthly ledger keeps at most 48 months");
+check(g.booksMonthly.length === 48, `monthly ledger keeps at most 48 months (${g.booksMonthly.length} after ${g.month + 1})`);
 
 console.log("");
 process.exit(bad ? 1 : 0);

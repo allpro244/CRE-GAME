@@ -11,7 +11,7 @@
 use crate::jsnum::{fixed, imul, max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
-use super::{firmbills, pricing, quote};
+use super::{firmbills, pricing, quote, room};
 use super::quote::Product;
 use super::tables as T;
 
@@ -69,33 +69,32 @@ fn room_of(l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 {
 }
 /// Each desk's street paper and this borrower's exposure to it: rows (not sold on), lines, and (exposure only) jobs.
 // Only opening capacity uses the whole book. Later, room_of reads the
-// lender's posted book and just this name's exposure, in original row order.
+// lender's posted book and just this name's exposure, in original row order:
+// this name's own rows, line and jobs are all it needs.
 fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool) -> Vec<(&'a str, f64, f64)> {
     let mut acc: Vec<(&str, f64, f64)> = Vec::new();
     for l in s.lenders.as_deref().unwrap_or(&[]) {
         if live_only && l.failedM.is_some() { continue; }
         if !acc.iter().any(|a| a.0 == l.name) { acc.push((&l.name, 0.0, 0.0)); }
     }
-    if let Some(ls) = s.cityLoans.as_ref() {
-        for (_, x) in ls.0.iter() {
-            if x.heldBy.is_some() || (!opening && x.obligorId != obligor) { continue; }
-            let Some(a) = acc.iter_mut().find(|a| a.0 == x.lender) else { continue };
-            let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
-            a.1 += v;
-            if x.obligorId == obligor { a.2 += v; }
-        }
-    }
-    for r in &s.rivals {
+    let mut loan = |x: &CityLoan| {
+        if x.heldBy.is_some() { return; }
+        let Some(a) = acc.iter_mut().find(|a| a.0 == x.lender) else { return };
+        let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
+        a.1 += v;
+        if x.obligorId == obligor { a.2 += v; }
+    };
+    if opening { for (_, x) in s.cityLoans.iter().flat_map(|l| &l.0) { loan(x); } } else { for (_, x) in room::loans_of(s, obligor) { loan(x); } }
+    let mut line = |r: &Rival| {
         let lb = r.lineBal.map_or(0.0, |v| v.0);
-        if lb > 0.0 && (opening || r.id == obligor) {
-            let Some(bank) = r.lineBank.as_deref() else { continue };
-            let Some(a) = acc.iter_mut().find(|a| a.0 == bank) else { continue };
-            a.1 += lb;
-            if r.id == obligor { a.2 += lb; }
-        }
-    }
-    for j in s.cityJobs.as_deref().unwrap_or(&[]) {
-        if j.firmId.as_deref() != Some(obligor) { continue; }
+        if !(lb > 0.0) { return; }
+        let Some(bank) = r.lineBank.as_deref() else { return };
+        let Some(a) = acc.iter_mut().find(|a| a.0 == bank) else { return };
+        a.1 += lb;
+        if r.id == obligor { a.2 += lb; }
+    };
+    if opening { s.rivals.iter().for_each(&mut line); } else { room::rivals_named(s, obligor).into_iter().for_each(&mut line); }
+    for j in room::jobs_of(s, obligor) {
         let d = j.debt.map_or(0.0, |v| v.0);
         if !(d != 0.0 && !d.is_nan()) { continue; }
         let Some(lender) = j.lender.as_deref().filter(|x| !x.is_empty()) else { continue };
@@ -130,17 +129,19 @@ pub(super) fn desk_room_with_rows(s: &GameState, l: &Lender, obligor: &str, open
         on_desk += v;
         if x.obligorId == obligor { exposure += v; }
     };
-    if let Some(rows) = rows.filter(|_| !opening) {
-        for x in rows { add(x); }
-    } else if let Some(ls) = s.cityLoans.as_ref() {
-        for (_, x) in &ls.0 { add(x); }
+    // (past the opening `on_desk` is not read, room_of, so only this name's own paper is asked for)
+    match rows {
+        _ if opening => for (_, x) in s.cityLoans.iter().flat_map(|b| &b.0) { add(x); },
+        Some(rows) => for x in rows { add(x); },
+        None => for (_, x) in room::loans_of(s, obligor) { add(x); },
     }
-    for r in &s.rivals {
+    let mut line = |r: &Rival| {
         let lb = r.lineBal.map_or(0.0, |v| v.0);
         if r.lineBank.as_deref() == Some(l.name.as_str()) && lb > 0.0 { on_desk += lb; if r.id == obligor { exposure += lb; } }
-    }
-    for j in s.cityJobs.as_deref().unwrap_or(&[]) {
-        if j.firmId.as_deref() == Some(obligor) && j.lender.as_deref() == Some(l.name.as_str()) { exposure += j.debt.map_or(0.0, |v| v.0); }
+    };
+    if opening { s.rivals.iter().for_each(&mut line); } else { room::rivals_named(s, obligor).into_iter().for_each(&mut line); }
+    for j in room::jobs_of(s, obligor) {
+        if j.lender.as_deref() == Some(l.name.as_str()) { exposure += j.debt.map_or(0.0, |v| v.0); }
     }
     room_of(l, on_desk, exposure, opening)
 }
@@ -421,7 +422,7 @@ pub fn charge_lender_loss(s: &mut GameState, lender: &str, loss: f64, who: Optio
     if let Some(w) = who {
         let mut n = JsMap::new();
         n.set("loss", JsNum(round(loss)));
-        let t = format!("{} charges off {} on {}{}", lname, usd_short(loss), w.borrower, w.how.as_ref().map_or(String::new(), |h| format!(" ({h})")));
+        let t = format!("{} writes off {} on {}{}", lname, usd_short(loss), w.borrower, w.how.as_ref().map_or(String::new(), |h| format!(" ({h})")));
         let ev = super::why::Ev { k: "bank.chargeoff".into(), a: Some(WhyEventA::Bank), aid: Some(lid), name: Some(lname), bbl: w.bbl.clone(), n: Some(n), t, m: None };
         let id = super::why::why(s, ev, &[w.why]);
         s.lenders.as_mut().unwrap()[li].lossWhy = Some(JsNum(id));
@@ -496,7 +497,7 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
             n.set("balance", JsNum(round(x.balance.0)));
             n.set("lineBal", JsNum(round(r.lineBal.map_or(0.0, |v| v.0))));
             let nts = crate::fmt::number_to_string;
-            let t = format!("{} missed its payment to {} · the building pays ${}k/mo against ${}k/mo owed · the firm was ${}k short after its line",
+            let t = format!("{} missed its payment to {} · the building pays ${}k a month against ${}k a month owed · the firm was ${}k short after its line of credit",
                 r.name, x.lender, nts(round(noi / 12.0 / 1000.0)), nts(round(svc / 1000.0)), nts(round(shortfall / 1000.0)));
             let ev = super::why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Rival), aid: Some(r.id.clone()), name: Some(r.name.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
             why_id = Some(JsNum(super::why::why(s, ev, &[])));

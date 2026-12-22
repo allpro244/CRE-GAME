@@ -13,14 +13,18 @@ import Sounds from "@/ui/Sounds";
 import RunRecorder from "@/ui/RunRecords";
 import DeliveryCeremony from "@/ui/DeliveryCeremony";
 import PrimerOffer from "@/ui/PrimerOffer";
-import { bootMenu, useStore } from "@/state/store";
+import { useStore } from "@/state/store";
+import { openPage } from "@/state/pageBack";
 import AtRiskBanner from "@/ui/AtRiskBanner";
 import CardQueue from "@/ui/CardQueue";
 import ReadsBoundary from "@/ui/ReadsBoundary";
 import "@/ui/kit/kit.css";
+import "@/ui/press.css";
+import "@/ui/going";
 import { GODOT, godotSend, godotWalk, startGodotBridge } from "@/godot/bridge";
 import { GodotHoverCard } from "@/godot/HoverCard";
 import { GodotBadges, GodotEventPops } from "@/godot/Overlays";
+import { useCrashReport } from "@/godot/crashReport";
 import "@/godot/godot.css";
 
 export default function App() {
@@ -40,10 +44,11 @@ export default function App() {
   // used to arrive stacked on top of each other. They queue now, in the order
   // a principal would read them: the year, the goal, the sale, the building.
   // Each still clears its own state, and the next one shows when it does.
-  // A card that would not draw itself (pop-ups off, the run over) must not
-  // hold the queue either, so the gates here are the cards' own.
+  // A card that would not draw itself (the run over) must not hold the queue
+  // either, so the gate here is the cards' own. "Pop-up cards" off stops a card
+  // from opening by itself (the store decides that, cardsOpen); a card in the
+  // store is one the player asked for.
   const card = useStore((s) => {
-    if (s.popupsOff) return null;
     const over = !!s.game?.gameOver;
     return s.yearReviewY !== null && s.yearReviewOpen && !over ? "year"
       : s.goalCard && s.game?.goal ? "goal"
@@ -54,14 +59,13 @@ export default function App() {
   // How many moments wait behind the one on screen: the pill counts mounted
   // cards, and only one moment is ever mounted.
   const momentsWaiting = useStore((s) => {
-    if (s.popupsOff) return 0;
     const over = !!s.game?.gameOver;
     const n = [s.yearReviewY !== null && s.yearReviewOpen && !over, !!(s.goalCard && s.game?.goal),
       !!(s.exitCard && !over), !!s.deliveryCeremony].filter(Boolean).length;
     return Math.max(0, n - 1);
   });
   useEffect(() => {
-    void bootMenu();
+    void openPage();
     startGodotBridge();
   }, []);
   // RightPanel (and its keybindings) unmount in photo frame — keep P/Esc here.
@@ -86,7 +90,7 @@ export default function App() {
       {playing && !photoFrame && <ReadsBoundary><TopBar /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><MapRail /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><MapControls orbit={orbit} setOrbit={setOrbit} /></ReadsBoundary>}
-      {!photoFrame && <ReadsBoundary><RightPanel /></ReadsBoundary>}
+      {playing && !photoFrame && <ReadsBoundary><RightPanel /></ReadsBoundary>}
       {!photoFrame && (card === "delivery" || !playing) && <ReadsBoundary><DeliveryCeremony /></ReadsBoundary>}
       {playing && !photoFrame && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}
       {playing && !photoFrame && <MilestoneFlash />}
@@ -120,7 +124,7 @@ function PhotoFrameHint({ orbit }: { orbit: number }) {
   return (
     <div className="photo-frame-hint">
       {GODOT && !walking && orbit === 72 && (
-        <button type="button" aria-pressed={tele} title="Toggle between wide and skyline lenses"
+        <button type="button" aria-pressed={tele} title={tele ? "Go back to the wide view" : "Zoom in, so towers far away stand taller"}
           onClick={() => {
             godotSend({ t: "photoLens", tele: !tele });
             setTele(!tele);
@@ -128,8 +132,8 @@ function PhotoFrameHint({ orbit }: { orbit: number }) {
           {tele ? "Skyline 38°" : "Wide 72°"}
         </button>
       )}
-      <button type="button" onClick={() => setPhotoFrame(false)} title="Exit photo frame (P or Escape)">
-        Photo frame · P / Esc to exit
+      <button type="button" onClick={() => setPhotoFrame(false)} title="Leave photo mode (P or Escape)">
+        Photo mode · P or Esc to leave
       </button>
     </div>
   );
@@ -161,9 +165,11 @@ function Toast() {
     setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), ms);
   }, [toast]);
   const playing = useStore((s) => s.phase === "playing" && !s.photoFrame);
-  if (!items.length && !playing) return null;
+  const report = useCrashReport();
+  if (!items.length && !playing && !report) return null;
   return (
     <div className="toast-stack">
+      {report}
       {playing && <AtRiskBanner />}
       {items.map((t) => (
         <div

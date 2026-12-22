@@ -16,7 +16,9 @@ import type { PlayerItem } from "@/map/real/ctx";
 import type { BuildingVolume } from "@/map/volume";
 
 let layer: RealCityLayer | null = null;
-let builtFor: unknown = null, builtSeed = -1, itemsFor: unknown = null;
+let builtFor: unknown = null, builtSeed = -1;
+/** The state the models were last set from: only compared, so held weakly (a month of the game is about 28 MB). */
+let itemsFor: WeakRef<GameState> | null = null;
 
 /** The game's finished buildings, as MapView hands them to the layer (setPlayerBuildings). */
 function itemsOf(game: GameState): PlayerItem[] {
@@ -31,10 +33,18 @@ function itemsOf(game: GameState): PlayerItem[] {
   return items;
 }
 
+const coreOf = () => (useStore.getState().city?.manifest as unknown as { core?: [number, number] } | undefined)?.core;
+/** Would viewerCity have a layer to give? Asked without making one, which reads every lot in town. */
+export function viewerCityPossible(): boolean {
+  if (activeCity || !GODOT) return !!activeCity;
+  const s = useStore.getState();
+  return !!s.city && !!s.game && Array.isArray(coreOf());
+}
+
 export function viewerCity(): RealCityLayer | null {
   if (activeCity || !GODOT) return activeCity;
   const s = useStore.getState();
-  const core = (s.city?.manifest as unknown as { core?: [number, number] } | undefined)?.core;
+  const core = coreOf();
   if (!s.city || !s.game || !Array.isArray(core)) return null;
   const seed = (s.game.citySeed ?? 1) >>> 0;
   if (!layer || builtFor !== s.city || builtSeed !== seed) {
@@ -52,8 +62,8 @@ export function viewerCity(): RealCityLayer | null {
     builtFor = s.city; builtSeed = seed; itemsFor = null;
   }
   layer.setMonth(s.game.month);
-  if (itemsFor !== s.game) {
-    itemsFor = s.game;
+  if (itemsFor?.deref() !== s.game) {
+    itemsFor = new WeakRef(s.game);
     layer.setSites(s.game.merged ?? {});
     layer.setModelItems(itemsOf(s.game));
   }

@@ -6,16 +6,18 @@
 // equal; a mixed building prices between its parts, reads as their
 // cost-weighted mean, and delivers with each part at its own grade's opening
 // and its bones' ceiling.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;
 const check = (ok, msg) => { if (!ok) { console.log(`  FAIL  ${msg}`); bad++; } else console.log(`  ok    ${msg}`); };
+
+const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+let g = E.firstListings(E.newGame(61882, parcels, 400_000_000), parcels, bbls);
 
 // the arithmetic
 for (const t of E.BUILD_TIERS) {
@@ -27,8 +29,6 @@ const mixG = { bones: 0.5, roof: 0.15, facade: 0.95, mech: 0.75, lobby: 0.95 };
 const mixSpec = E.specOfGrades(mixG);
 check(Math.abs(mixSpec - (0.37 * 0.5 + 0.03 * 0.15 + 0.16 * 0.95 + 0.32 * 0.75 + 0.12 * 0.95)) < 1e-12, `a mixed building reads as its cost-weighted mean: ${mixSpec.toFixed(4)}`);
 
-const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
-let g = E.firstListings(E.newGame(61882, parcels, 400_000_000), parcels, bbls);
 for (let i = 0; i < 3; i++) g = E.advanceQuarter(g, parcels, bbls, adjacency);
 
 // buy a lot that takes an office
@@ -70,16 +70,17 @@ const h = g.holdings[lot];
 const rec = E.resolveRec(parcels, g, lot);
 check(JSON.stringify(g.gradesOf?.[lot]) === JSON.stringify(mixG), "the delivered building keeps its grades (gradesOf)");
 check(rec?.grades && Math.abs(rec.buildSpec - mixSpec) < 1e-12, `it reads as their mean: ${rec?.buildSpec}`);
+check(!!h?.parts && !!rec, "the delivered building is held, with a condition for each part");
 if (h?.parts && rec) {
   const ceil = E.condCeiling(rec, g.month);
-  check(Math.abs(ceil - E.condCeiling({ yearBuilt: rec.yearBuilt, buildSpec: mixG.bones }, g.month)) < 1e-12, "its ceiling is its bones'");
+  check(Math.abs(ceil - E.condCeiling({ ...rec, grades: undefined, buildSpec: mixG.bones }, g.month)) < 1e-12, "its ceiling is its bones'");
   // a Value roof opens lower and goes sooner than a Trophy facade
   check(h.parts.roof < h.parts.facade, `the Value roof opened below the Trophy facade: ${h.parts.roof.toFixed(3)} < ${h.parts.facade.toFixed(3)}`);
   check(E.partLifeM("roof", E.partSpec(rec, "roof")) < E.partLifeM("roof", 0.5), "a Value roof's life is shorter");
   // a Trophy facade's job costs more than a Standard one, a Value roof's less
   const fac = E.PROGRAMS.find((p) => p.part === "facade"), roof = E.PROGRAMS.find((p) => p.part === "roof");
-  check(E.programCost(rec, g, fac) > E.programCost({ ...rec, grades: undefined, buildSpec: 0.5 }, g, fac), "a Trophy facade costs more to replace");
-  check(E.programCost(rec, g, roof) < E.programCost({ ...rec, grades: undefined, buildSpec: 0.5 }, g, roof), "a Value roof costs less to replace");
+  check(E.programCost(rec, g, fac) > E.programCost(rec, g, fac, 0.5), "a Trophy facade costs more to replace");
+  check(E.programCost(rec, g, roof) < E.programCost(rec, g, roof, 0.5), "a Value roof costs less to replace");
 }
 
 // PR 14: a part replaced one grade up, like for like by default

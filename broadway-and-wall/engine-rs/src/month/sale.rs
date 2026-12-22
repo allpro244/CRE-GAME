@@ -197,6 +197,19 @@ pub fn short_sale_relief(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parcel
 pub struct Proceeds {
     pub net: f64, pub gain: f64, pub tax: f64, pub kick: f64, pub break_fee: f64, pub release: f64,
     pub loan_payoff: f64, pub to_seller: f64, pub partner: f64, pub investors: f64, pub forgiven: f64,
+    /// what the seller pays out of the proceeds besides: the tenants' deposits, handed to the buyer (the fund's purse
+    /// hands over its own deeds'), and the brokers' bills still owed on the deed, less a partner's share
+    pub deposits: f64, pub bills: f64,
+}
+/// The deposits and brokers' bills a sale of the deed settles from the seller's cash (sales.rs close_sale_offer,
+/// deedexit.rs settle_deed_payables_at_exit).
+fn owed_on_deed(s: &GameState, h: &Holding) -> (f64, f64) {
+    if h.fundOwned == Some(true) && fund_live(s) { return (0.0, 0.0); }
+    let kids = s.merged.iter().flat_map(|m| m.0.iter()).filter(|(_, parent)| **parent == h.bbl).filter_map(|(c, _)| s.holdings.get(c));
+    let deposits = std::iter::once(h).chain(kids).fold(0.0, |a, x| a + super::deedexit::deposits_on(x));
+    let share = max(0.0, h.jv.as_ref().map_or(0.0, |j| j.share.0));
+    let bills = s.leasingPayables.iter().flatten().filter(|x| x.bbl == h.bbl && x.accrued != Some(true)).fold(0.0, |a, x| a + x.amount.0 - round(x.amount.0 * share));
+    (deposits, bills)
 }
 pub fn sale_proceeds_to_seller(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, price: f64) -> Proceeds {
     let net = sale_tax_quote(h, price, s).0;
@@ -213,7 +226,8 @@ pub fn sale_proceeds_to_seller(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     let (to_sponsor, to_vehicle, _) = super::playerexit::route_proceeds(s, Some(h), to_owners);
     let to_seller = to_sponsor + to_vehicle;
     let investors = s.syndications.as_ref().and_then(|m| m.get(&h.bbl)).map_or(0.0, |d| investors_take_of_exit(d, to_owners, s.month.0));
-    Proceeds { net, gain, tax, kick, break_fee, release, loan_payoff, to_seller, partner: to_owners - to_seller, investors, forgiven }
+    let (deposits, bills) = owed_on_deed(s, h);
+    Proceeds { net, gain, tax, kick, break_fee, release, loan_payoff, to_seller, partner: to_owners - to_seller, investors, forgiven, deposits, bills }
 }
 /// actions.ts sellerCashAtClose: what lands in the sponsor's own account if `price` closes today.
 pub fn seller_cash_at_close(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, price: f64) -> f64 {
@@ -221,7 +235,7 @@ pub fn seller_cash_at_close(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
     let on_fund = h.fundOwned == Some(true) && fund_live(s);
     let co = super::fund::co_share_on(s, h);
     let mine = if co > 0.0 { x.to_seller - round(x.to_seller * co) } else { x.to_seller };
-    (if on_fund { 0.0 } else { mine }) - x.investors - (if sale_closes_into_exchange(s, h, x.tax) { 0.0 } else { x.tax })
+    (if on_fund { 0.0 } else { mine }) - x.investors - x.deposits - x.bills - (if sale_closes_into_exchange(s, h, x.tax) { 0.0 } else { x.tax })
 }
 
 // ---------------------------------------------------------------- the close
@@ -277,10 +291,10 @@ pub fn apply_exchange_replacement(s: &mut GameState, deeds: &[(String, f64)], wh
         ex.rolled = Some(JsNum(ex.rolled.map_or(0.0, |v| v.0) + d));
         let sale = match ex.what.as_deref() { Some(w) if !w.is_empty() => format!(" for {w}"), _ => String::new() };
         if q0 + qi >= p {
-            news(s, "deal", format!("1031 completed{sale} · {what} · {} gain rolled · {} tax deferred.", money(ex.rolled.unwrap().0), money(ex.deferredTax.0)));
+            news(s, "deal", format!("1031 completed{sale} · {what} · {} of gain carried over · {} tax deferred.", money(ex.rolled.unwrap().0), money(ex.deferredTax.0)));
             continue;
         }
-        let text = format!("1031{sale} · {what}: {} of replacement applied, {} of gain rolled. Buy {} more by {} or {} of tax falls due on the shortfall (boot).",
+        let text = format!("1031{sale} · {what}: {} of it counts as replacement, {} of gain carried over. Buy {} more by {} or {} of tax falls due on the shortfall.",
             money(qi), money(d), money(p - (q0 + qi)), super::econ::month_label(ex.deadlineM.0), money(exchange_tax_at_risk(&ex)));
         keep.push(ex);
         news(s, "deal", text);
@@ -338,8 +352,8 @@ pub fn sweep_loc_idle_cash(s: &mut GameState, announce: bool) -> f64 {
     super::credit::loc_memo_clear();
     if announce && sweep >= 25_000.0 {
         let bal = s.loc.balance.0;
-        let tail = if bal > 0.0 { format!(". Balance {}.", super::credit::loc_money(bal)) } else { " — clear.".into() };
-        news(s, "info", format!("Idle cash paid {} down on the line{tail}", super::credit::loc_money(sweep)));
+        let tail = if bal > 0.0 { format!(". Balance {}.", super::credit::loc_money(bal)) } else { ". It is paid off.".into() };
+        news(s, "info", format!("Idle cash paid {} down on the line of credit{tail}", super::credit::loc_money(sweep)));
     }
     sweep
 }

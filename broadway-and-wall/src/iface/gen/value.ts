@@ -6,8 +6,6 @@ import { via } from "../runtime";
 
 export const appraise: typeof T.appraise = via("appraise", {"ret":"read","args":["bbl","json"],"none":{"lo":0,"mid":0,"hi":0}});
 export const asIfOwned: typeof T.asIfOwned = via("asIfOwned", {"ret":"read","args":["state","bbl","json","json","rec"],"none":{"bbl":"","boughtM":0,"costBasis":0,"loan":null,"condition":"obsolete","tenants":[],"cfHistory":[]}});
-export const askPctOfStance: typeof T.askPctOfStance = via("askPctOfStance", {"ret":"read","args":["json"],"none":0});
-export const askStanceOfPct: typeof T.askStanceOfPct = via("askStanceOfPct", {"ret":"read","args":["json"],"none":0});
 export const assetValue: typeof T.assetValue = via("assetValue", {"ret":"read","args":["rec","econ","json","json"],"none":0});
 export const bareLandRec: typeof T.bareLandRec = via("bareLandRec", {"ret":"read","args":["parcels","state","bbl"],"none":null});
 export const buildTier: typeof T.buildTier = via("buildTier", {"ret":"read","args":["json"],"none":{"key":"value","label":"","spec":0,"blurb":""}});
@@ -24,7 +22,7 @@ export const flatsAskPsf: typeof T.flatsAskPsf = via("flatsAskPsf", {"ret":"read
 export const flatsMarkPsf: typeof T.flatsMarkPsf = via("flatsMarkPsf", {"ret":"read","args":["rec","econ","holding"],"none":0});
 export const flatsRollPsf: typeof T.flatsRollPsf = via("flatsRollPsf", {"ret":"read","args":["rec","econ","holding"],"none":0});
 export const gradesAt: typeof T.gradesAt = via("gradesAt", {"ret":"read","args":["json"],"none":{"bones":0,"roof":0,"facade":0,"mech":0,"lobby":0}});
-export const grossTaxYr: typeof T.grossTaxYr = via("grossTaxYr", {"ret":"read","args":["rec","holding","json"],"none":0});
+export const grossTaxYr: typeof T.grossTaxYr = via("grossTaxYr", {"ret":"read","args":["rec","holding","part:taxMult,m"],"none":0});
 export const heldOccupancy: typeof T.heldOccupancy = via("heldOccupancy", {"ret":"read","args":["rec","econ","holding"],"none":0});
 export const holdingNOIYr: typeof T.holdingNOIYr = via("holdingNOIYr", {"ret":"read","args":["rec","econ","holding","json"],"none":0});
 export const inPlace: typeof T.inPlace = via("inPlace", {"ret":"read","args":["rec","state","bbl","json","unsent"],"none":{"noi":0,"occ":0,"disclosed":false,"h":null}});
@@ -74,7 +72,6 @@ export const scoreCard: typeof T.scoreCard = via("scoreCard", {"ret":"read","arg
 export const scoreParts: typeof T.scoreParts = via("scoreParts", {"ret":"read","args":["rec","econ","json","json"],"none":{"score":0,"location":0,"locWeight":0,"building":null}});
 export const siteAtWork: typeof T.siteAtWork = via("siteAtWork", {"ret":"read","args":["state","bbl"],"none":false});
 export const specOfGrades: typeof T.specOfGrades = via("specOfGrades", {"ret":"read","args":["json"],"none":0});
-export const stanceOf: typeof T.stanceOf = via("stanceOf", {"ret":"read","args":["json","json"],"none":0});
 export const streetLetShare: typeof T.streetLetShare = via("streetLetShare", {"ret":"read","args":["rec","econ","json"],"undef":true});
 export const useRentPsfYr: typeof T.useRentPsfYr = via("useRentPsfYr", {"ret":"read","args":["rec","econ","json","json","json"],"none":0});
 export const useRentableSf: typeof T.useRentableSf = via("useRentableSf", {"ret":"read","args":["rec","json"],"none":0});

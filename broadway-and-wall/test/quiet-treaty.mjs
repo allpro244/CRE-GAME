@@ -15,12 +15,11 @@
 //    the deed for another reason).
 //
 //   pnpm engine && node test/quiet-treaty.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 let bad = 0;
@@ -55,7 +54,7 @@ console.log(`rang ${rung} buyers privately at month ${g.month}`);
 const MONTHS = Number(process.env.MONTHS ?? 8);
 const seen = new Map();
 let opened = 0, sold = 0, listed = 0, other = 0, months = 0;
-function scan() {
+const scan = () => E.reading(g, () => {
   const open = new Map(Object.values(g.negs ?? {}).filter((n) => n.via === "quiet" && n.state === "open").map((n) => [n.id, n]));
   for (const [id, n] of open) {
     if (!seen.has(id)) opened++;
@@ -82,7 +81,7 @@ function scan() {
     else if (g.listings.some((l) => l.bbl === x.bbl && l.sellerId === x.seller)) listed++;
     else other++;
   }
-}
+});
 scan();
 for (let k = 0; k < MONTHS; k++) {
   g = E.advanceQuarter(g, parcels, C.bbls, C.adjacency);

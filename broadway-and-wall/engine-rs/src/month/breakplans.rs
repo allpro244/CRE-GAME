@@ -9,7 +9,7 @@ use crate::state::{JsMap, JsNum};
 use super::tables as T;
 use super::firmreview as fr;
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<ParcelRecord> {
     let mut snap = super::lots::TownSnap::new(s, p);
     super::lots::resolve_rec(p, s, &mut snap, bbl)
@@ -33,6 +33,7 @@ fn demolish_for(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &Par
     let cls = rec.class.as_str();
     if T::get(T::CITY_STOCK, cls).is_some() { super::citygrowth::retire_stock(&mut s.econ, rec); }
     s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0));
+    let use_ = if use_ == "mixed" { "mixed use" } else { T::get(T::USE_WORD, use_).unwrap_or(use_) };
     let built = if rec.yearBuilt.0 != 0.0 && !rec.yearBuilt.0.is_nan() { crate::fmt::number_to_string(rec.yearBuilt.0) } else { String::new() };
     let ev = PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("demolished").unwrap(), r#use: Some(cls.to_string()), sf: Some(rec.bldgArea), floors: None, party: None,
         otherParty: None, amount: None, outcome: Some(format!("{} building bought by {firm} under contract and cleared for {use_}", if built.is_empty() { "Older" } else { &built })) };
@@ -85,9 +86,9 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     let stock = s.econ.stock.get(lead).map(|v| v.0);
     if claimed == own && !o.quiet && sf * share >= 0.015 * max(1.0, stock.unwrap_or(0.0)) {
         let vac = s.econ.cityVac.get(lead).map_or(0.0, |v| v.0);
-        let label = if lead == "multifamily" { "Flats".to_string() } else { T::SECTOR_LABEL.iter().find(|(k, _)| *k == lead).map_or(lead.to_string(), |(_, v)| v.to_string()) };
-        let text = format!("{} broke ground at {}: {} sf of {lead}, {} floors, opening {}. {label} vacancy is {}% today; this is {}% more space.",
-            s.rivals[claimed].name, rec.address, crate::fmt::to_locale_string(round(sf)), crate::fmt::number_to_string(floors), super::econ::month_label(deliver_m),
+        let label = if lead == "multifamily" { "Apartment".to_string() } else { T::SECTOR_LABEL.iter().find(|(k, _)| *k == lead).map_or(lead.to_string(), |(_, v)| v.to_string()) };
+        let text = format!("{} broke ground at {}: {} sf of {}, {} floor{}, opening {}. {label} vacancy is {}% today; this is {}% more space.",
+            s.rivals[claimed].name, rec.address, crate::fmt::to_locale_string(round(sf)), T::get(T::USE_WORD, lead).unwrap_or(lead), crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }, super::econ::month_label(deliver_m),
             crate::fmt::to_fixed(vac * 100.0, 1), crate::fmt::to_fixed(100.0 * sf * share / max(1.0, stock.unwrap_or(1.0)), 1));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("info").unwrap(), text, bbl: Some(bbl.to_string()), why: None, lease: None });
     }
@@ -145,12 +146,15 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let fundable = u.financeable || match firm { Some(fi) => super::streetread::builds_without_bank(s, &s.rivals[fi]), None => own_money };
         let mut b_ = f64::NEG_INFINITY;
         if fundable {
-            let sp = super::devfeas::start_plan(&u.plan);
-            let h = match firm {
-                Some(fi) => super::streetread::firm_hurdle(s, fi, &sp, &use_, true, None),
-                None => { let town = super::maturities::Town::new(s, p); super::streetread::street_read(s, &town, &sp, &use_, u.financeable, true, None).0 }
-            };
-            if h.is_finite() { b_ = u.plan.land_basis + u.plan.basis_total * (h - 1.0); }
+            match firm {
+                Some(fi) => { let k = super::streetread::equity_stretch(s); b_ = super::streetread::site_worth(s, &s.rivals[fi], &u.plan, &use_, &mk, k); }
+                None => {
+                    let sp = super::devfeas::start_plan(&u.plan);
+                    let town = super::maturities::Town::new(s, p);
+                    let h = super::streetread::street_read(s, &town, &sp, &use_, u.financeable, true, None).0;
+                    if h.is_finite() { b_ = u.plan.land_basis + u.plan.basis_total * (h - 1.0); }
+                }
+            }
         }
         let w = if standing {
             let lp = super::value::LandPx::new(&s.econ, Some(&mk));

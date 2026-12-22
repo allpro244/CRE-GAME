@@ -20,7 +20,7 @@ fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldg
 fn capital_str(c: CapitalSource) -> String { serde_json::to_value(c).unwrap().as_str().unwrap().to_string() }
 fn row_of<'a>(s: &'a GameState, r: &Rival, bbl: &str) -> Option<&'a CityLoan> { super::workout::row_on(s, &r.id, bbl) }
 /// rivals.ts ownerOf: the first firm whose book lists the deed.
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 /// rivals.ts exiting.
 fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
 
@@ -129,7 +129,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let listed = s.listings.iter().any(|l| l.bbl == bbl);
     let q_own = match owner_of(s, bbl) { Some(i) if s.rivals[i].id == r.id => Some(mark::deed_cond_idx(s, r, rec)), _ => None };
     // leasing.ts ownerDisclosure: the deed as it conveys at the owner's grade, at its own index where it owns it
-    let vessel = if listed || !built(rec) { None } else { Some(appraise::conveyed_deed(s, lp, rec, false, grade).1) };
+    let vessel = if listed || !built(rec) { None } else { Some(appraise::conveyed_vessel(s, rec, false, grade)) };
     let own = || vessel.as_ref().and_then(|v| appraise::owner_disclosure(rec, v, q_own));
     let view0 = dealview::deal_view_own(s, lp, rec, bbl, max(1.0, mark_v), grade, q_own, false, false, own(), true, false);
     let read = match &view0 { Some(v0) => max(lp.value(rec), firmplans::own_read(s, r, rec, Some(v0))), None => mark_v };
@@ -142,7 +142,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
         Some(v) => {
             let mut o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
             if let Some((end_m, exit_px)) = keeping { o.income = true; o.end_m = Some(end_m); o.exit_px = exit_px; }
-            firmplans::firm_limit(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
+            firmplans::limit_of(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
         }
         None => mark_v,
     };
@@ -173,7 +173,10 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
 /// rivals.ts voluntaryTerms: a willing seller's reserve, and its ask at its own read (never under the reserve).
 #[allow(clippy::too_many_arguments)]
 pub fn voluntary_terms(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, bov: f64, lot: Option<&Lot>) -> (f64, f64) {
-    let t = seller_terms(s, lp, recs, r, rec, bbl, bov, SaleWhy::Voluntary, Some(mark::asset_grade(r, rec)), lot);
+    voluntary_of(&seller_terms(s, lp, recs, r, rec, bbl, bov, SaleWhy::Voluntary, Some(mark::asset_grade(r, rec)), lot), bov)
+}
+/// voluntary_terms off the terms already struck at the firm's own grade.
+pub fn voluntary_of(t: &Terms, bov: f64) -> (f64, f64) {
     (t.reserve, round(max(t.reserve, if t.read > 0.0 { t.read } else { bov }) / 1000.0) * 1000.0)
 }
 
@@ -185,13 +188,13 @@ pub fn rival_ask<'m>(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, b
     let lot = lot_for(&rec);
     if r.stressMs.is_some_and(|x| truthy(x.0) && x.0 > 4.0) {
         let t = seller_terms(s, lp, recs, r, &rec, bbl, v, SaleWhy::Duress, Some(g), lot.as_ref());
-        return (round(max(t.reserve, min(t.ask, t.in_use)) / 1000.0) * 1000.0, format!("{} needs liquidity; priced to clear its loan.", r.name));
+        return (round(max(t.reserve, min(t.ask, t.in_use)) / 1000.0) * 1000.0, format!("{} needs cash; priced to pay off its loan.", r.name));
     }
     let t = seller_terms(s, lp, recs, r, &rec, bbl, v, SaleWhy::Voluntary, Some(g), lot.as_ref());
     let deals = s.street.as_ref().and_then(|m| m.get(&r.id)).map_or(0.0, |x| x.deals.0);
     let note = if deals >= 2.0 {
         format!("{}: {} prior deals with you; they know you close.", r.name, if deals == 2.0 { "two".to_string() } else { crate::fmt::number_to_string(deals) })
-    } else { format!("{}: will trade at the right price.", r.name) };
+    } else { format!("{}: will sell at the right price.", r.name) };
     (round(max(t.reserve, t.ask) / 1000.0) * 1000.0, note)
 }
 

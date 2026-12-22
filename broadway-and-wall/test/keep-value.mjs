@@ -1,26 +1,23 @@
-// THE OWNER'S KEEP VALUE (competitor rebuild step 6.06; defects D4, D5).
+// THE OWNER'S KEEP VALUE.
 //
 // A firm that owns a building values keeping it on its own clock: the hold it
 // has LEFT (its planned hold less the years it has held the deed), inside the
-// term of the fund that bought it (firmMind.ts deedEndM), never a fresh hold
-// (plans.ts sellYears). And it prices the plans its mandate has on the town's
-// parcels, so a converter's number for what it owns carries the conversion
-// (propmarket.ts sellerTerms passes parcels). A bid passes no clock: a buyer's
-// hold starts the day it buys, on its current fund, so bidding is unchanged.
+// term of the fund that bought it (month/team.rs deed_end_m), never a fresh
+// hold (month/firmplans.rs sell_years). A bid passes no clock: a buyer's hold
+// starts the day it buys, on its current fund.
 //
 // It plays a town, then reads every firm's built deeds: the years each sell
 // plan prices, the bid's years, and evergreen money that converts nothing
-// (unmoved). It reports the share of deeds whose keep reserve is at or under
-// the broker's value (conveyedValue: the review's list test) before and after.
-// No draw of its own.
+// (no clock moves it). It reports the share of deeds whose keep reserve is at
+// or under the broker's value (the review's list test) on a fresh hold and on
+// the firm's own clock. No draw of its own.
 //
-//   pnpm engine && node test/keep-value.mjs        (SEED=7919 STEPS=12)
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//   node test/keep-value.mjs        (SEED=7919 STEPS=12)
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 const SEED = Number(process.env.SEED ?? 7919);
@@ -37,7 +34,7 @@ for (let i = 0; i < STEPS; i++) g = E.advanceQuarter(g, P, C.bbls, C.adjacency);
 
 let deeds = 0, sellPlans = 0, bids = 0, still = 0, listNew = 0, listOld = 0, converts = 0, heldYrs = 0;
 const ratio = {};
-for (const r of E.livingRivals(g)) {
+E.reading(g, () => { for (const r of E.livingRivals(g)) {
   const m = r.mind;
   if (!m) continue;
   for (const b of r.bbls) {
@@ -71,21 +68,21 @@ for (const r of E.livingRivals(g)) {
       if (m.horizon.kind === "closed_end") want = Math.min(want, Math.floor((m.horizon.endM - g.month) / 12));
       check(bid.inputs.years === Math.max(1, want), `${who}: a bid prices ${bid.inputs.years} years, a fresh hold is ${Math.max(1, want)}`);
     }
-    // BEFORE: no parcels, a fresh hold on the current fund (the deed's own pin and purchase forgotten)
+    // FRESH: a hold that starts today on the current fund (the deed's own pin and purchase forgotten)
     const rOld = { ...r, heldSince: { ...(r.heldSince ?? {}), [b]: g.month }, deedFundM: undefined };
     const neu = E.sellerTerms(g, P, r, rec, b, v, "voluntary", grade);
-    const old = E.sellerTerms(g, undefined, rOld, rec, b, v, "voluntary", grade);
+    const old = E.sellerTerms(g, P, rOld, rec, b, v, "voluntary", grade);
     // evergreen money that converts nothing has no clock and no new plan: unmoved
     if (m.holdYears === null && !m.box.plans.includes("convert")) { still++; check(neu.inUse === old.inUse && neu.reserve === old.reserve, `${who}: evergreen keep moved ${old.inUse} -> ${neu.inUse}`); }
     if (neu.reserve <= v) listNew++;
     if (old.reserve <= v) listOld++;
     (ratio[m.capital] ??= []).push(neu.inUse / Math.max(1, old.inUse));
   }
-}
+} });
 const med = (a) => { const x = [...a].sort((p, q) => p - q); return x[Math.floor(x.length / 2)]; };
 console.log(`  month ${g.month}: ${deeds} built deeds read (mean ${(heldYrs / Math.max(1, deeds)).toFixed(1)} years held); ${sellPlans} owner sell plans, ${bids} bid sell plans checked; ${still} evergreen deeds unmoved; ${converts} owners' best plan is to convert`);
-console.log(`  keep reserve <= broker's value: ${listOld} of ${deeds} before (${(100 * listOld / Math.max(1, deeds)).toFixed(0)}%), ${listNew} after (${(100 * listNew / Math.max(1, deeds)).toFixed(0)}%)`);
-for (const [c, a] of Object.entries(ratio).sort()) console.log(`    ${c.padEnd(18)} n ${String(a.length).padStart(3)}  keep value after/before: median ${med(a).toFixed(3)}  min ${Math.min(...a).toFixed(3)}  max ${Math.max(...a).toFixed(3)}`);
-check(deeds > 0 && sellPlans > 0 && bids > 0, `the town has deeds, owner sell plans and bid sell plans to read`);
+console.log(`  keep reserve <= broker's value: ${listOld} of ${deeds} on a fresh hold (${(100 * listOld / Math.max(1, deeds)).toFixed(0)}%), ${listNew} on its own clock (${(100 * listNew / Math.max(1, deeds)).toFixed(0)}%)`);
+for (const [c, a] of Object.entries(ratio).sort()) console.log(`    ${c.padEnd(18)} n ${String(a.length).padStart(3)}  keep value own clock/fresh: median ${med(a).toFixed(3)}  min ${Math.min(...a).toFixed(3)}  max ${Math.max(...a).toFixed(3)}`);
+check(deeds > 0 && sellPlans > 0 && bids > 0 && still > 0, `the town has deeds, owner sell plans, bid sell plans and evergreen deeds to read`);
 if (bad) { console.log(`FAIL ${bad}`); process.exit(1); }
 console.log("PASS");

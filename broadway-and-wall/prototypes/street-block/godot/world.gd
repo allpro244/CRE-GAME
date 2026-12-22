@@ -91,7 +91,7 @@ func _make_materials() -> void:
 	roof_mat = _std("concrete_floor_02", 4.0, Color(0.85, 0.84, 0.82))
 	site_mat = _flat(Color(0.62, 0.62, 0.6), 0.9)
 	crane_mat = _flat(Color(0.95, 0.72, 0.12), 0.5, 0.3)
-	_building_materials()
+	await _building_materials()
 
 
 # ------------------------------------------------------------------ mesh helpers
@@ -107,6 +107,23 @@ class MB:
 	# streets' ground was one mesh for the whole city, drawn whole every frame)
 	var tile := 0.0
 	var _cur := {}
+	# A city cell's mouldings and bars (_relief, _bar) are plain boxes: a million of them at the Great City, which as
+	# corners of their own were 1.1 GB of the 1.3 GB of building meshes. While `batch` is on they are kept here as
+	# MultiMesh instances of one shared unit shape (world.gd _boxes): 64 bytes a box in place of ~900, same pixels.
+	enum {BOX, COURSE, BAR}
+	var batch := false
+	# (each kind twice: the boxes that stick out less than THIN, then the deeper ones; see world.gd step_thin_shadows)
+	const THIN := 0.28
+	var boxes := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+
+	func box(kind: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, col: Color) -> void:
+		var b: PackedFloat32Array = boxes[kind if z.length_squared() < THIN*THIN else kind+3]
+		b.push_back(x.x); b.push_back(y.x); b.push_back(z.x); b.push_back(o.x)
+		b.push_back(x.y); b.push_back(y.y); b.push_back(z.y); b.push_back(o.y)
+		b.push_back(x.z); b.push_back(y.z); b.push_back(z.z); b.push_back(o.z)
+		# a mesh keeps its colours in 8 bits, cut down and held to 1: the same shades here
+		b.push_back(floorf(clampf(col.r*255.0,0.0,255.0))/255.0); b.push_back(floorf(clampf(col.g*255.0,0.0,255.0))/255.0)
+		b.push_back(floorf(clampf(col.b*255.0,0.0,255.0))/255.0); b.push_back(floorf(clampf(col.a*255.0,0.0,255.0))/255.0)
 
 	func _s(mat) -> Dictionary:
 		if not surf.has(mat):
@@ -242,8 +259,10 @@ class MB:
 			arr[Mesh.ARRAY_INDEX] = s["idx"]
 			arr[Mesh.ARRAY_VERTEX] = s["v"]
 			arr[Mesh.ARRAY_NORMAL] = s["n"]
-			arr[Mesh.ARRAY_TEX_UV] = s["uv"]
-			arr[Mesh.ARRAY_TEX_UV2] = s["uv2"]
+			# "uv": how many texture coordinates the material reads (0, 1 or, unsaid, both). Eight bytes a corner each.
+			var uvs: int = mat.get_meta("uv", 2) if mat is Material else 2
+			if uvs > 0: arr[Mesh.ARRAY_TEX_UV] = s["uv"]
+			if uvs > 1 or s.has("keep_uv2"): arr[Mesh.ARRAY_TEX_UV2] = s["uv2"]
 			arr[Mesh.ARRAY_COLOR] = s["c"]
 			var fmt := 0
 			if s["c0"].size() == s["v"].size() * 4:
@@ -330,7 +349,7 @@ func _build_ground() -> void:
 	# streets.gd (step 3) draws the ground, kerbs, markings, water and waterfront
 	streets = preload("res://streets.gd").new()
 	add_child(streets)
-	streets.build_ground(self)
+	await streets.build_ground(self)
 
 
 # ------------------------------------------------------------------ buildings
@@ -381,6 +400,7 @@ func _building_materials() -> void:
 	wall_mat = B["mat"]
 	fam_id = B["id"]
 	style_info = B["info"]
+	await breathe("materials")
 	# landmarks.gd lofts skins with a wall material and no per-vertex family: one fixed copy a family
 	for name in fam_id:
 		var m: ShaderMaterial = wall_mat.duplicate()
@@ -403,6 +423,9 @@ func _building_materials() -> void:
 	lamp_mat.emission_energy_multiplier = 2.5
 	awning_mat = ShaderMaterial.new()
 	awning_mat.shader = load("res://awning.gdshader")
+	# world triplanar and plain colours read no texture coordinates; carved trim and canvas read one (MB.commit)
+	for m in [band_mat, ceramic, pier_metal, lamp_mat]: m.set_meta("uv", 0)
+	for m in [cornice_mat, awning_mat]: m.set_meta("uv", 1)
 	print("WALLS %d families, materials in %d ms" % [fam_id.size(), Time.get_ticks_msec() - t0])
 
 
@@ -1003,6 +1026,9 @@ func _bar(mb: MB, a: Vector3, b: Vector3, w: float, col: Color) -> void:
 		u = ax.cross(Vector3.RIGHT)
 	u = u.normalized() * w * 0.5
 	var v := ax.cross(u).normalized() * w * 0.5
+	if mb.batch:
+		mb.box(MB.BAR, v, b - a, u, a, col)
+		return
 	var sides := [[u, v], [v, -u], [-u, -v], [-v, u]]
 	for sd in sides:
 		var e0: Vector3 = sd[0] + sd[1]
@@ -1016,7 +1042,158 @@ const ORNATE := ["roman", "beaux", "gothic", "artdeco"]
 func _relief(mb: MB, origin: Vector2, t: Vector2, x: float, width: float, low: float, high: float, depth: float, color: Color, profile := 0) -> void:
 	if high <= low: return
 	var at := origin + t*x
-	_band(mb, PackedVector2Array([at-t*width*0.5,at+t*width*0.5]), [true,false], low, high, depth, color, profile)
+	var p := at-t*width*0.5
+	var q := at+t*width*0.5
+	if mb.batch and depth > 0.0:
+		# _band's box for this one edge: along it, up, and out from the wall
+		if p.distance_to(q) < 0.05: return
+		var e := q-p
+		var n := Vector2(e.y,-e.x).normalized()*depth
+		if profile > 0: color.a = profile/255.0
+		mb.box(MB.COURSE if profile > 0 else MB.BOX, Vector3(e.x,0,-e.y), Vector3(0,high-low,0), Vector3(n.x,0,-n.y), Vector3(p.x,low,-p.y), color)
+		return
+	_band(mb, PackedVector2Array([p,q]), [true,false], low, high, depth, color, profile)
+
+# The unit shapes of MB.boxes, by kind: _band's five faces along x, y up and z out, and _bar's four sides along y.
+var box_meshes: Array[ArrayMesh] = []
+
+func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
+	if box_meshes.is_empty():
+		for profile in [0,1]:
+			var unit := MB.new()
+			_band(unit,PackedVector2Array([Vector2.ZERO,Vector2.RIGHT]),[true,false],0.0,1.0,1.0,Color.WHITE,profile)
+			if profile > 0:
+				# trim.gdshader measures a course in metres: UV2 names the face, the instance gives its size
+				var s: Dictionary = unit.surf[cornice_mat]
+				var n: PackedVector3Array = s["n"]
+				for i in n.size():
+					s["c"][i] = Color.WHITE
+					s["uv2"][i] = Vector2(1.0 if n[i].z>0.5 else (2.0 if n[i].y<-0.5 else 0.0),0.0)
+				s["keep_uv2"] = true
+			box_meshes.append(unit.commit())
+		var rod := MB.new()
+		var u := Vector3.BACK
+		var v := Vector3.RIGHT
+		for sd in [[u,v],[v,-u],[-u,-v],[-v,u]]:
+			var e0: Vector3 = sd[0]+sd[1]
+			var e1: Vector3 = sd[0]-sd[1]
+			rod.quad(awning_mat,e1,Vector3.UP+e1,Vector3.UP+e0,e0,sd[0],ZUV,Vector2.ZERO,Color.WHITE)
+		box_meshes.append(rod.commit())
+	for kind in mb.boxes.size():
+		var buffer: PackedFloat32Array = mb.boxes[kind]
+		if buffer.is_empty(): continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		_lean(mm, buffer.size()/16)
+		mm.mesh = box_meshes[kind%3]
+		mm.buffer = buffer
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.set_meta("boxes",kind%3)
+		chunk.add_child(node)
+		if kind < 3:
+			if thin_boxes.size() >= 8192:   # a town nobody steps (the Build desk's own): drop the rebuilt ones here
+				thin_boxes = thin_boxes.filter(func(box): return is_instance_valid(box[0]))
+			thin_boxes.append([node, Vector3.ZERO, -1.0])
+
+# THIN BOXES CAST NO SHADOW WHERE IT COULD NOT SHOW. The sun's shadow map has four layers, coarser with distance, and
+# Godot moves the point it shades away from the wall by shadow_normal_bias shadow pixels before looking it up. Where
+# that is more than a box sticks out, the point is past the box and its shadow is lost, but the box was still drawn:
+# 23% of the shadow triangles of a small town from the air. Deeper boxes, and every box near, cast as before.
+var thin_boxes: Array = []      # [node, its middle, half its size (-1: not measured yet)]
+var thin_reach := INF           # metres from the eye: a cell's thin boxes cast inside
+var _thin_key := []
+var _thin_at := -1              # the box a pass over them is at (-1: none under way)
+var _thin_from := []            # that pass's own _thin_key
+var _thin_wait := false
+const THIN_A_FRAME := 250       # (all of a big town's took 1 to 3 ms of every frame the camera moved)
+var thin_cut := true            # false: every box casts at any distance, as before (the benchmark's and the pictures' switch)
+
+# eye, lens and shadow settings of this frame -> how far thin boxes can still show a shadow
+static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> float:
+	var far := minf(sun.directional_shadow_max_distance, cam.far)
+	var wide := tan(deg_to_rad(cam.fov)*0.5)
+	var tall := wide*size.y/maxf(1.0,size.x)
+	if cam.keep_aspect == Camera3D.KEEP_HEIGHT:
+		tall = wide
+		wide = tall*size.x/maxf(1.0,size.y)
+	var corner := Vector2(wide,tall).length()
+	var ends := [0.0, sun.directional_shadow_split_1*far, sun.directional_shadow_split_2*far, sun.directional_shadow_split_3*far, far]
+	if sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: return INF
+	for i in 4:
+		# the layer's slice of the view as Godot measures it: its corners from their middle (it starts a layer early, to blend)
+		var a: float = ends[maxi(0,i-1)] if sun.directional_shadow_blend_splits else ends[i]
+		var b: float = ends[i+1]
+		var radius := maxf(Vector2(corner*b,(b-a)*0.5).length(), Vector2(corner*a,(b-a)*0.5).length())
+		if sun.shadow_normal_bias*radius*2.0/(atlas*0.5) >= MB.THIN:
+			return ends[i]*Vector2(1.0,corner).length()   # the layers are cut by depth, this is a distance: the widest it can be
+	return INF
+
+func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) -> void:
+	var eye := cam.global_position
+	var reach := thin_shadow_reach(cam, sun, get_viewport().get_visible_rect().size, atlas) if thin_cut else INF
+	if _thin_at < 0:
+		if not _thin_key.is_empty() and thin_boxes.size() == _thin_key[2] and eye.distance_to(_thin_key[0]) < 4.0 \
+				and (reach == _thin_key[1] or absf(reach-_thin_key[1]) < 0.02*_thin_key[1]):
+			return
+		_thin_from = [eye, reach]
+		_thin_wait = false
+		_thin_at = thin_boxes.size()-1
+	thin_reach = reach
+	# from the last to the first, so many a frame, each by where the camera is by then
+	_thin_at = mini(_thin_at, thin_boxes.size()-1)
+	var last := maxi(-1, _thin_at-THIN_A_FRAME)
+	for i in range(_thin_at,last,-1):
+		var box: Array = thin_boxes[i]
+		var node = box[0]
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			thin_boxes[i] = thin_boxes[-1]   # (one this pass has already been to, or itself)
+			thin_boxes.pop_back()
+			continue
+		if not node.is_inside_tree():   # its building is still going up: next time
+			_thin_wait = true
+			continue
+		if box[2] < 0.0:
+			var room: AABB = node.global_transform*node.get_aabb()
+			box[1] = room.get_center()
+			box[2] = room.size.length()*0.5
+		var casts: bool = eye.distance_to(box[1])-box[2]-8.0 < reach
+		var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if node.cast_shadow != want: node.cast_shadow = want
+	_thin_at = last
+	if _thin_at < 0:
+		_thin_key = [] if _thin_wait else [_thin_from[0], _thin_from[1], thin_boxes.size()]
+
+# Godot keeps three copies of a MultiMesh's buffer in RAM for physics interpolation, which this game does not use
+# (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's boxes alone. Turning it on and off makes
+# the three share one array.
+static func _join(mm: MultiMesh) -> void:
+	RenderingServer.multimesh_set_physics_interpolated(mm.get_rid(), true)
+	RenderingServer.multimesh_set_physics_interpolated(mm.get_rid(), false)
+
+# Room for n instances, to be filled with one buffer, with its three copies joined. The first allocation is indirect only
+# to differ from the real one, of the same size, which leaves the joined arrays be; it is given one transform so the
+# card is never read back.
+static func _lean(mm: MultiMesh, n: int) -> void:
+	if n > 0:
+		var r := mm.get_rid()
+		RenderingServer.multimesh_allocate_data(r, n, RenderingServer.MULTIMESH_TRANSFORM_3D, mm.use_colors, mm.use_custom_data, true)
+		RenderingServer.multimesh_instance_set_transform(r, 0, Transform3D())
+		_join(mm)
+	mm.instance_count = n
+
+# The same instances drawn with another mesh. buf is what mm was filled with: MultiMesh.duplicate() would wait for the
+# card and read it back.
+static func _twin(mm: MultiMesh, mesh: Mesh, buf: PackedFloat32Array) -> MultiMesh:
+	var out := MultiMesh.new()
+	out.transform_format = MultiMesh.TRANSFORM_3D
+	out.use_colors = mm.use_colors
+	out.use_custom_data = mm.use_custom_data
+	_lean(out, mm.instance_count)
+	out.mesh = mesh
+	out.buffer = buf
+	return out
 
 # Extruded voussoirs. The pointed arch uses the same two centres as in_shape.
 func _arch(mb: MB, at: Vector2, t: Vector2, spring: float, radius: float, pointed: bool, trim: Color) -> void:
@@ -1379,11 +1556,14 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 
 func set_finish_quality(quality: String, winter: bool) -> void:
 	if quality==finish_quality and winter==finish_winter: return
+	var season_only := quality==finish_quality
 	finish_quality=quality
 	finish_winter=winter
+	if not season_only: mason.requality()
 	for chunk in chunks.values():
 		for node in chunk.get_children():
-			if node.has_meta("italianate"): _finish_range(node)
+			# (winter is nothing to any part but the gardens': going through all of them took ~30 ms, twice a year)
+			if node.has_meta("italianate") and (not season_only or node.get_meta("italianate").begins_with("Garden")): _finish_range(node)
 
 # The wall shader also draws the filtered 80 mm cap. Retire the projecting
 # profile per module as it approaches one pixel, including on tall batches.
@@ -1522,6 +1702,7 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 	for j in instances.size():
 		mm.set_instance_transform(j,instances[j][0])
 		mm.set_instance_color(j,instances[j][1])
+	_join(mm)
 	var node := MultiMeshInstance3D.new()
 	node.multimesh=mm
 	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost"]:
@@ -2964,8 +3145,7 @@ func set_finishes(items: Array) -> void:
 	finishes=next
 	for bbl in changed:
 		_finish_changed(bbl)
-		if streets!=null and streets.has_method("dress_lot") and lot_ring.has(bbl) and not dyn.get(bbl,{}).get("cons",false):
-			streets.dress_lot(bbl)
+		if streets!=null and streets.has_method("dress_soon"): streets.dress_soon(bbl)
 
 
 func _entry_finish(mb: MB, mid: Vector2, t: Vector2, head: float, finish: Dictionary, trim: Color, year: int) -> void:
@@ -3614,7 +3794,7 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 				for j in range(panels+1):
 					var post := l.lerp(right,float(j)/panels)
 					_bar(mb,post,post+h,0.048,trim)
-	if deck < 0 and kind == 4 and not (skyline_roofs.has(bbl) and absf(top - top_of_bbl[bbl]) < 0.1):
+	if deck < 0 and kind == 4 and not mason.has_top(bbl, top) and not (skyline_roofs.has(bbl) and absf(top - top_of_bbl[bbl]) < 0.1):
 		_deck_dress(ring, top, bbl, vid, uppers)
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
@@ -3686,7 +3866,7 @@ func set_shop_trades(bbl: String, walls: Dictionary) -> void:
 	if shop_trades.get(bbl,{})==walls: return
 	if walls.is_empty(): shop_trades.erase(bbl)
 	else: shop_trades[bbl]=walls
-	_queue_cell(cell_of_bbl.get(bbl,""))
+	_queue_shops(cell_of_bbl.get(bbl,""))
 
 
 var shop_vac: Dictionary = {}   # bbl -> share of its shop units standing empty (set_shop_vacancy)
@@ -3743,7 +3923,7 @@ func set_shop_vacancy(items: Array) -> void:
 	shop_vac = nv
 	if not touched.is_empty(): reflection_revision += 1
 	for key in touched:
-		_queue_cell(key)
+		_queue_shops(key)
 
 func _top_of(b: Dictionary) -> float:
 	return float(top_of_bbl.get(str(b["bbl"]), b["height"]))
@@ -3925,6 +4105,7 @@ func _dyn_props_refresh() -> void:
 				mmi.multimesh.mesh = part[0]
 				if part.size() > 2 and part[2] != null:
 					mmi.material_override = part[2]
+				mmi.layers = Layers.SMALL
 				add_child(mmi)
 				dyn_prop_mmis[kind].append(mmi)
 		var list: Array = xs[kind]
@@ -3973,7 +4154,7 @@ func _cell_occluder(key: String, parent: Node3D) -> void:
 	var ix := PackedInt32Array()
 	for b in vols_by_cell.get(key, []):
 		var bbl := str(b.get("bbl", ""))
-		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
+		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl) or mason.of.has(bbl)):
 			continue
 		var y0 := float(b["base"])
 		var y1 := float(b["height"])
@@ -4313,7 +4494,14 @@ class ReflectionField:
 
 	func flush() -> void:
 		if dirty.is_empty() and texture != null: return
-		for tile in dirty:
+		paint_dirty(0)
+		upload()
+
+	# The changed tiles, until limit_us have gone (0: all of them); true when none is left. Nothing shows until upload().
+	func paint_dirty(limit_us: int) -> bool:
+		var t0 := Time.get_ticks_usec()
+		for tile in dirty.keys():
+			dirty.erase(tile)
 			var clip := Rect2i(tile*TILE,Vector2i(TILE,TILE)).intersection(Rect2i(Vector2i.ZERO,image.get_size()))
 			image.fill_rect(clip,Color(0,0,0,0))
 			grid.fill_rect(clip,Color.TRANSPARENT)
@@ -4324,7 +4512,10 @@ class ReflectionField:
 			tile_tops[tile] = 0.0 if layers.is_empty() else layers[-1][1]
 			for layer in layers:
 				paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4],boxes,layer[5],layer[6])
-		dirty.clear()
+			if limit_us > 0 and Time.get_ticks_usec()-t0 >= limit_us: break
+		return dirty.is_empty()
+
+	func upload() -> void:
 		if texture == null:
 			texture = ImageTexture.create_from_image(image)
 			grid_texture = ImageTexture.create_from_image(grid)
@@ -4469,90 +4660,193 @@ func _civic_roof(mb: MB, b: Dictionary) -> void:
 		previous = section
 
 
+# A cell is built in steps, a building a step, so that a month's rebuilds can stop when their share of the frame is spent
+# (rebuild_due_cells): a dense cell is 100 ms in one go. What is being built is kept apart in `_job`; the cell that
+# stands stays up, whole, until the new one takes its place in the last step.
+var _job := {}                       # {key, mb, vols, mine, i, mesh, and the members below as this cell has them}
+const JOB_OWN := ["eye_boxes", "cur_corbels", "finish_batch", "_field_plates", "_capture_field", "whole"]
+
+# Whole buildings and rooftops from rules (mason.gd): which lots have one, and the ones of the cell being built
+var mason := preload("res://mason.gd").new()
+signal cells_stand                   # the queued cells are all built
+var whole := []
+
+
+func _init() -> void:
+	mason.world = self
+	add_child(mason)
+
+
+# A job site is a piece of its own, not part of its cell. Every one of them moves on a little each month: some 80
+# sites had 55 of the Great City's cells rebuilt a month, each with twenty buildings nothing had happened to.
+const SITE := "site:"
+var sites_up := {}                   # bbl -> its cell: the sites that stand as pieces of their own
+
+static func _apart(it) -> bool:
+	return it is Dictionary and bool(it.get("cons", false))
+
+
 func _build_cell(key: String) -> void:
-	# Replace guards with the geometry so renovations cannot leave stale obstacles.
-	eye_boxes = []
-	_capture_field = reflection_field != null and (reflection_field.texture == null or reflection_field.changed.erase(key))
+	if _job.get("key", "") == key:
+		_job_drop()
 	if cells_due_set.has(key):
 		cells_due_set.erase(key)
 		cells_due.erase(key)
-	if chunks.has(key):
-		chunks[key].queue_free()
-		chunks.erase(key)
+	cells_later.erase(key)
+	var job := _job_start(key)
+	while not _job_step(job):
+		pass
+
+
+func _job_start(key: String) -> Dictionary:
 	var mb := MB.new()
-	cur_corbels = {}
-	finish_batch.clear()
-	for b in vols_by_cell.get(key, []):
-		var bbl := str(b["bbl"])
-		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
-			continue
-		var key2 := bbl if bbl != "" else str(b["ring"][0])
-		var fam := _stock_family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
-		if bbl=="" and b.deco=="civicroof":
-			_civic_roof(mb,b)
-			continue
-		if bbl=="" and b.deco=="civic":
-			fam = _civic_family(float(b.height))
-		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
-		var profile: Dictionary = skyline_roofs.get(bbl, {})
-		var crowned := is_same(profile.get("volume"), b)
-		var office := str(b["cls"]) == "office"
-		var cp := {} if crowned else _crown_plan(b, fam)
-		if crowned and profile.part in ["ServiceSpine","OffsetPlant","AvenueLantern"]:
-			cp=_office_terrace(b,fam,profile)
-		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
-		var b0 := float(b["base"])
-		var ar := _arcade_plan(b, fam)
-		if not ar.is_empty():
-			# the colonnade: the ground floor set back behind columns, the tower carried over it
-			cover_skip = key2
-			_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2, -1, true, false, false, office)
-			cover_skip = ""
-			_arcade(mb, b["r2"], ar, _tint(key2), fam)
-			b0 = ar["h"] - 0.4
-			gk = G_NONE
-		var bt_: float = float(b["height"]) if cp.is_empty() else float(cp["cut"])
-		var pitch := _works_roof(b,fam) if cp.is_empty() else ""
-		if pitch!="":
-			roofed=false
-			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
-		# The hall has its own copper roof. Keep its Blender guards but
-		# suppress the residential dormers that would pierce the hips.
-		var final_tier: bool = not cp.has("deck_ring") and (not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty())
-		if bbl=="" and b.deco=="civic": final_tier=false
-		var upper: PackedVector2Array = cp.tiers[0][0] if cp.has("terrace_id") else PackedVector2Array()
-		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam,cp,not ar.is_empty()), 4 if cp.has("deck_ring") else (1 if not upper.is_empty() else -1), false, upper)
-		if crowned and not cp.is_empty(): _crown(mb,cp,fam,_tint(key2),int(b.year),office)
-		if crowned and profile.part=="TwinServices":
-			for pod in profile.pods:
-				_finish("OffsetPlant",pod[0],pod[1]*pod[2],1.0,pod[2])
-		elif crowned and profile.part!="RakedGlass":
-			# Fit the footprint without stretching the service floor vertically.
-			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
-		elif not cp.is_empty():
-			_crown(mb, cp, fam, _tint(key2), int(b["year"]), office)
-		for rq in rust_by_bbl.get(bbl, []):
-			if rust_mat == null:
-				rust_mat = ShaderMaterial.new()
-				rust_mat.shader = load("res://rust.gdshader")
-			var hh: float = rq[5]
-			mb.quad(rust_mat, rq[0], rq[1], rq[2], rq[3], rq[4], [Vector2(0, 0), Vector2(5.6, 0), Vector2(5.6, hh), Vector2(0, hh)], Vector2(rq[6], 5.6))
-		if b0 < 0.5 and cp.is_empty() and _renovating(b, fam):
-			_reno_scaffold(mb, b["r2"], float(b["height"]), key2)
-	for bbl in dyn:
-		if cell_of_bbl.get(bbl, "") == key:
-			_dyn_building(mb, dyn[bbl])
+	mb.batch = true
+	var mine := []
+	if key.begins_with(SITE):
+		if _apart(dyn.get(key.trim_prefix(SITE))):
+			mine.append(key.trim_prefix(SITE))
+	else:
+		for bbl in dyn:
+			# (the Build desk's model is one lot, no cell of a town: its site is drawn in place)
+			if cell_of_bbl.get(bbl, "") == key and not (_apart(dyn[bbl]) and key.contains(",")):
+				mine.append(bbl)
+	return {"key": key, "mb": mb, "vols": vols_by_cell.get(key, []), "mine": mine, "i": 0, "mesh": null,
+		"eye_boxes": [], "cur_corbels": {}, "finish_batch": {}, "_field_plates": [], "whole": [],
+		"_capture_field": reflection_field != null and (reflection_field.texture == null or reflection_field.changed.erase(key))}
+
+
+# given up: something in the cell changed while it was being built (it is still due, and starts again)
+func _job_drop() -> void:
+	if _job.get("_capture_field", false):
+		reflection_field.changed[_job["key"]] = true
+	_job = {}
+
+
+# the next building, or the last steps; true when the cell stands
+func _job_step(job: Dictionary) -> bool:
+	# (the building code writes to these members: this cell's own while it runs, the others' put back after)
+	var theirs := []
+	for p in JOB_OWN:
+		theirs.append(get(p))
+		set(p, job[p])
+	var mb: MB = job["mb"]
+	var i: int = job["i"]
+	job["i"] = i + 1
+	var vols: Array = job["vols"]
+	var mine: Array = job["mine"]
+	var done := false
+	if i < vols.size():
+		_cell_volume(mb, vols[i])
+	elif i < vols.size() + mine.size():
+		_dyn_building(mb, dyn[mine[i - vols.size()]])
+	elif job["mesh"] == null:
+		job["mesh"] = mb.commit()
+	else:
+		_cell_stands(job["key"], mb, job["mesh"])
+		done = true
+	for k in JOB_OWN.size():
+		job[JOB_OWN[k]] = get(JOB_OWN[k])
+		set(JOB_OWN[k], theirs[k])
+	return done
+
+
+# one of the cell's own buildings, unless the game has changed its lot
+func _cell_volume(mb: MB, b: Dictionary) -> void:
+	var bbl := str(b["bbl"])
+	if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
+		return
+	if bbl != "" and mason.stock(b, whole, _field_plates if _capture_field else null):
+		return                           # (a whole building stands there, or this volume's rooftop is noted and its walls follow)
+	var key2 := bbl if bbl != "" else str(b["ring"][0])
+	var fam := _stock_family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
+	if bbl=="" and b.deco=="civicroof":
+		_civic_roof(mb,b)
+		return
+	if bbl=="" and b.deco=="civic":
+		fam = _civic_family(float(b.height))
+	var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
+	var profile: Dictionary = skyline_roofs.get(bbl, {})
+	var crowned := is_same(profile.get("volume"), b)
+	var office := str(b["cls"]) == "office"
+	var cp := {} if crowned else _crown_plan(b, fam)
+	if crowned and profile.part in ["ServiceSpine","OffsetPlant","AvenueLantern"]:
+		cp=_office_terrace(b,fam,profile)
+	# the plant screen would stand in the middle of a rooftop that has its own plant
+	if not cp.is_empty() and not cp["screen"].is_empty() and mason.has_top(bbl, float(cp["screen"][1])): cp["screen"] = []
+	var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
+	var b0 := float(b["base"])
+	var ar := _arcade_plan(b, fam)
+	if not ar.is_empty():
+		# the colonnade: the ground floor set back behind columns, the tower carried over it
+		cover_skip = key2
+		_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2, -1, true, false, false, office)
+		cover_skip = ""
+		_arcade(mb, b["r2"], ar, _tint(key2), fam)
+		b0 = ar["h"] - 0.4
+		gk = G_NONE
+	var bt_: float = float(b["height"]) if cp.is_empty() else float(cp["cut"])
+	var pitch := _works_roof(b,fam) if cp.is_empty() else ""
+	if pitch!="":
+		roofed=false
+		_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
+	# The hall has its own copper roof. Keep its Blender guards but
+	# suppress the residential dormers that would pierce the hips.
+	var final_tier: bool = not cp.has("deck_ring") and (not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty())
+	if bbl=="" and b.deco=="civic": final_tier=false
+	var upper: PackedVector2Array = cp.tiers[0][0] if cp.has("terrace_id") else PackedVector2Array()
+	_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam,cp,not ar.is_empty()), 4 if cp.has("deck_ring") else (1 if not upper.is_empty() else -1), false, upper)
+	if crowned and not cp.is_empty(): _crown(mb,cp,fam,_tint(key2),int(b.year),office)
+	if crowned and profile.part=="TwinServices":
+		for pod in profile.pods:
+			_finish("OffsetPlant",pod[0],pod[1]*pod[2],1.0,pod[2])
+	elif crowned and profile.part!="RakedGlass":
+		# Fit the footprint without stretching the service floor vertically.
+		_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
+	elif not cp.is_empty():
+		_crown(mb, cp, fam, _tint(key2), int(b["year"]), office)
+	for rq in rust_by_bbl.get(bbl, []):
+		if rust_mat == null:
+			rust_mat = ShaderMaterial.new()
+			rust_mat.shader = load("res://rust.gdshader")
+		var hh: float = rq[5]
+		mb.quad(rust_mat, rq[0], rq[1], rq[2], rq[3], rq[4], [Vector2(0, 0), Vector2(5.6, 0), Vector2(5.6, hh), Vector2(0, hh)], Vector2(rq[6], 5.6))
+	if b0 < 0.5 and cp.is_empty() and _renovating(b, fam):
+		_reno_scaffold(mb, b["r2"], float(b["height"]), key2)
+
+
+# the finished cell takes the place of the one that stands
+func _cell_stands(key: String, mb: MB, mesh: Mesh) -> void:
 	if _capture_field:
 		reflection_field.replace(key,_field_plates)
 		_field_plates = []
 		_capture_field = false
+	if chunks.has(key):
+		chunks[key].queue_free()
+		chunks.erase(key)
+	if key.begins_with(SITE):
+		sites_up[key.trim_prefix(SITE)] = cell_of_bbl.get(key.trim_prefix(SITE), "")
+	else:
+		# a site that is finished or given up goes as its cell comes up without it
+		for bbl in sites_up.keys():
+			if sites_up[bbl] == key and not _apart(dyn.get(bbl)):
+				sites_up.erase(bbl)
+				if chunks.has(SITE + bbl):
+					chunks[SITE + bbl].queue_free()
+					chunks.erase(SITE + bbl)
+				cell_boxes.erase(SITE + bbl)
+				if reflection_field:
+					reflection_field.replace(SITE + bbl, [])
+				mason.place(SITE + bbl, [])
 	var mi := MeshInstance3D.new()
-	mi.mesh = mb.commit()
+	mi.mesh = mesh
 	add_child(mi)
 	cell_boxes[key] = eye_boxes
 	chunks[key] = mi
 	_finish_cell(mi)
+	_boxes(mb, mi)
 	_cell_occluder(key, mi)
+	mason.place(key, whole)
+	whole = []
 	# the cell's cornice brackets and modillions (_corbels): one MultiMesh a shape, children of the
 	# chunk so a rebuild drops them with it
 	for kind in cur_corbels:
@@ -4567,6 +4861,7 @@ func _build_cell(key: String) -> void:
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_color(i, list[i][1])
+		_join(mm)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		# Only the small brackets under the continuous cornice. The roofline
@@ -4576,49 +4871,84 @@ func _build_cell(key: String) -> void:
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mi.add_child(mmi)
 	cur_corbels = {}
+	for part in mi.get_children():
+		if part is GeometryInstance3D: part.layers = Layers.SMALL
 
 
 var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
 
-func _build_buildings() -> void:
+# The town's lots and volumes, and every kit part that hangs on them: what the street furniture and the cells read.
+func _plan_buildings() -> void:
 	_start_field()
 	lobby_walls.clear()
 	lobby_points.clear()
 	approach_points.clear()
 	skyline_roofs.clear()
 	roof_clearance.clear()
-	var t := Time.get_ticks_usec()
+	var t := _clock()
 	for p in P["parcels"]:
 		var r := _ring2(p["ring"])
 		lot_ring[str(p["bbl"])] = r
 		cell_of_bbl[str(p["bbl"])] = _cell_key(_centroid(r))
 	for b in P["buildings"]:
 		top_of_bbl[str(b["bbl"])] = max(float(top_of_bbl.get(str(b["bbl"]), 0.0)), float(b["height"]))
+	await breathe("lots")
 	_plan_block_families()
+	mason.lots(lot_ring)
+	await breathe("block families")
+	var by_lot := {}
 	for b in P["buildings"]:
-		var r := _ring2(b["ring"])
-		b["r2"] = r
+		b["r2"] = _ring2(b["ring"])
+		var lot := str(b["bbl"])
+		if lot == "" or str(b["deco"]) != "" or landmark_bbls.has(lot): continue
+		if not by_lot.has(lot): by_lot[lot] = [b]
+		elif float(b["base"]) < float(by_lot[lot][0]["base"]): by_lot[lot].push_front(b)
+		else: by_lot[lot].append(b)
+	await mason.plan(by_lot)
+	await mason.decks(by_lot)
+	for b in P["buildings"]:
+		var r: PackedVector2Array = b["r2"]
 		var key: String = cell_of_bbl.get(str(b["bbl"]), _cell_key(_centroid(r)))
 		if not vols_by_cell.has(key):
 			vols_by_cell[key] = []
 		vols_by_cell[key].append(b)
-		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not landmark_bbls.has(str(b["bbl"])):
+		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not landmark_bbls.has(str(b["bbl"])) and not mason.of.has(str(b["bbl"])):
 			prop_owner = str(b["bbl"])
 			_roof_kit(b, r)
 			prop_owner = ""
-	bt["roofkit"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
+			await breathe("roof kits")
+	bt["roofkit"] = _since(t); t = _clock()
 	if bidx.is_empty():
 		_bidx_build()
-	bt["bidx"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
+	bt["bidx"] = _since(t); t = _clock()
 	for b in P["buildings"]:
+		if mason.of.has(str(b["bbl"])): continue
 		prop_owner = str(b["bbl"])
 		_wall_kit(b)
 		prop_owner = ""
-	bt["wallkit"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
+		await breathe("wall kits")
+	for bbl in mason.of:
+		# the way to its door: no lamp, bin or tree there (streets.gd near_door), and a plaza's walk leads to it
+		var q: PackedVector2Array = mason.of[bbl].quad
+		lobby_points[bbl] = [(q[0] + q[1]) * 0.5]
+		_approach(bbl, lobby_points[bbl][0], (q[1] - q[0]).normalized(), 0.0, 0.0)
+	bt["wallkit"] = _since(t)
+
+
+func _build_buildings() -> void:
+	await _plan_buildings()
+	await _build_cells()
+
+
+func _build_cells() -> void:
+	var t := _clock()
+	going_up("buildings", vols_by_cell.size())
 	for key in vols_by_cell:
 		_build_cell(key)
+		raised[0] += 1
+		await breathe("cell " + key)
 	_bind_field()
-	bt["cells"] = (Time.get_ticks_usec() - t) / 1000
+	bt["cells"] = _since(t)
 
 
 # ARCADES. A freestanding post-war office or apartment tower often stands on columns: the ground
@@ -5632,6 +5962,10 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var cp := _crown_plan(b, fam)
 	if not cp.is_empty():
 		if not cp["mansard"].is_empty():
+			# (the flat deck inside its slopes)
+			var m: Array = cp["mansard"]
+			var deck := Geometry2D.offset_polygon(m[0], -float(m[3]))
+			if not deck.is_empty(): mason.top(bbl, _ccw(deck[0]), float(m[1]) + float(m[2]), str(b["cls"]), year, floors)
 			return
 		if cp.has("deck_ring"):
 			_deck_dress(ring,cp.cut,bbl,-1,[cp.tiers[0][0]],true)
@@ -5639,6 +5973,8 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			var last: Array = cp["tiers"][cp["tiers"].size() - 1]
 			ring = last[0]
 			top = last[2]
+	if mason.top(bbl, ring, top, str(b["cls"]), year, floors):
+		return                           # (its plant, tanks and stairs come with it)
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
 		return
@@ -5912,6 +6248,25 @@ func _wall_kit(b: Dictionary) -> void:
 const DESK_TRIM := ["d6cebe", "5a7156", "403e3d", "d2885f", "aba598"]
 
 func _dyn_building(mb: MB, it: Dictionary) -> void:
+	# A save can jump straight from construction to a completed assembly,
+	# bypassing the final fit-out frame that normally retires the crane.
+	var bbl := str(it["bbl"])
+	if (it.has("site") or it.has("foldedInto")) and not it.get("cons", false):
+		site_pit.erase(bbl)
+		if crane_at.has(bbl) or site_parked.has(bbl): _crane_queue()
+	# Folded deeds suppress the old stock and yard. Only the root emits geometry.
+	if it.has("foldedInto"):
+		if streets != null and streets.has_method("clear_lot"): streets.clear_lot(bbl)
+		return
+	# Frontage, construction and yard helpers all consult lot_ring. Scope the
+	# override to this draw so a later save can restore the original deeds.
+	var original: PackedVector2Array = lot_ring.get(bbl, PackedVector2Array())
+	if it.has("site"):
+		lot_ring[bbl] = _ccw(_ring2(it.site))
+		if float(it.h) <= 0.0:
+			if streets != null and streets.has_method("dress_lot"): streets.dress_lot(bbl)
+			lot_ring[bbl] = original
+			return
 	var design = it.get("design")
 	var paint = design.get("trim") if design is Dictionary else null
 	if (paint is int or paint is float) and paint>=0 and paint<DESK_TRIM.size() and paint==floorf(paint):
@@ -5921,6 +6276,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 		mb.custom_depth = design.get("depth","")!="" or (design.get("depthAdd") is Array and not design.depthAdd.is_empty()) or (design.get("second") is Dictionary and design.second.get("at")!="top")
 	mb.desk_finish = it.get("finish",{})
 	_draw_dyn_building(mb,it)
+	if it.has("site"): lot_ring[bbl] = original
 	mb.custom_depth = false
 	mb.desk_finish = {}
 	mb.desk_trim = Color.TRANSPARENT
@@ -5988,6 +6344,16 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			gk = G_LOBBY if (gk & 15) == G_SHOP else (gk & 15)
 		if it.get("fp") is Array and (it["fp"] as Array).size() >= 3:
 			ring = _ccw(_pts(it["fp"]))
+		# a whole building from rules (mason.gd): walls, shape, street level and rooftop in one
+		var own := mason.built(it, ring, fam)
+		if not own.is_empty():
+			whole.append(own)
+			if _capture_field:
+				for t in mason.tiers(own, h): _field_plates.append([t[0], t[2]])
+			if bool(it.get("fresh", false)):
+				_bunting(mb, mason._ring(own), gk, bbl)
+			if streets != null and streets.has_method("dress_lot"): streets.dress_lot(bbl)   # (again, round the building it has now)
+			return
 		var tint := _tint(bbl)
 		# a landmark form the player picked: its parts in place of the block (landmarks.gd)
 		if it.get("sig") is Dictionary:
@@ -6030,6 +6396,18 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		if roof=="sawtooth":
 			var plate := _cornered(top_ring,corner)
 			pitched = plate.size()==4 and absf(_area(plate))>120.0
+		var crown := str(d.get("crown", ""))
+		# a flat roof nobody shaped gets a rooftop people use, or the one the player picked
+		var plain: bool = crown=="" and roof=="" and not fam.begins_with("beaux") and not (floors>=20 and fam.get_slice("#",0) in TOWERS) and not (floors>=9 and fam.get_slice("#",0) in POSTWAR)
+		var open := _cornered(top_ring,corner)
+		if corner == "tower":
+			# (beside the tower that rises a storey over the roof)
+			var square := _corner_square(open)
+			var left := Geometry2D.clip_polygons(open, square) if not square.is_empty() else []
+			left.sort_custom(func(a, c): return absf(_area(a)) > absf(_area(c)))
+			if not left.is_empty(): open = _ccw(left[0])
+		var rooftop: Array = [] if pitched else mason.crown(it, open, float(spans[highest][2]), plain)
+		whole.append_array(rooftop)
 		for k in spans.size():
 			var tr: PackedVector2Array = _cornered(spans[k][0], corner)
 			spans[k][0] = tr
@@ -6069,15 +6447,16 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			if last: top_ring = tr
 		if corner == "tower":
 			_corner_tower(mb, top_ring, spans[highest][1], spans[highest][2], fh, other, tint, year, bbl, office)
-		if not pitched and roof=="" and fam.begins_with("beaux") and str(d.get("crown",""))=="":
+		if not pitched and roof=="" and fam.begins_with("beaux") and str(d.get("crown",""))=="" and rooftop.is_empty():
 			_mansard(mb,top_ring,h,3.7,1.52,_lin("638881" if fam=="beaux" else "374054"),fam)
 		if pitched:
 			_pitched(mb, top_ring, h, roof, fh, tint, fam)
 		if bool(it.get("reno", false)):
 			_reno_scaffold(mb, ring, h, bbl)
 		_dyn_kit(it, ring, fam, spans, year, gk, balconies, loggias)
-		var crown := str(d.get("crown", ""))
-		if crown != "" and crown != "none" and not pitched:
+		if not rooftop.is_empty() and crown in ["", "none"]:
+			pass
+		elif crown != "" and crown != "none" and not pitched:
 			_named_crown(mb, crown, top_ring, h, other if second.get("at")=="top" else fam, tint, year)
 		elif crown=="" and roof=="" and not pitched and ((floors>=20 and fam.get_slice("#",0) in TOWERS) or (floors>=9 and fam.get_slice("#",0) in POSTWAR)):
 			_tower_top(mb,top_ring,h,fam)
@@ -6119,6 +6498,11 @@ func _cornered(ring: PackedVector2Array, corner: String) -> PackedVector2Array:
 # A CORNER TOWER: a square volume standing proud of both fronts at the most right-angled street
 # corner, rising a storey and a half over the roof
 func _corner_tower(mb: MB, ring: PackedVector2Array, base: float, top: float, fh: float, fam: String, tint: Color, year: int, bbl: String, office: bool) -> void:
+	var sq := _corner_square(ring)
+	if not sq.is_empty(): _volume(mb, sq, base, top + fh, fam, tint, false, false, true, G_NONE, year, bbl, -1, true, false, false, office)
+
+
+func _corner_square(ring: PackedVector2Array) -> PackedVector2Array:
 	var r := _ccw(ring)
 	var N := r.size()
 	var best := -1
@@ -6129,13 +6513,12 @@ func _corner_tower(mb: MB, ring: PackedVector2Array, base: float, top: float, fh
 		if d < bs and r[i].distance_to(r[(i + 1) % N]) > 6.0 and r[i].distance_to(r[(i - 1 + N) % N]) > 6.0:
 			bs = d; best = i
 	if best < 0:
-		return
+		return PackedVector2Array()
 	var b := r[best]
 	var u := (r[(best - 1 + N) % N] - b).normalized(); var v := (r[(best + 1) % N] - b).normalized()
 	var s: float = clampf(sqrt(_area(r)) * 0.22, 4.0, 8.0)
 	var o := -(u + v).normalized() * 0.6   # proud of both fronts
-	var sq := PackedVector2Array([b + o, b + o + v * s, b + o + v * s + u * s, b + o + u * s])
-	_volume(mb, _ccw(sq), base, top + fh, fam, tint, false, false, true, G_NONE, year, bbl, -1, true, false, false, office)
+	return _ccw(PackedVector2Array([b + o, b + o + v * s, b + o + v * s + u * s, b + o + u * s]))
 
 
 # Factory north lights. Divide the long edge evenly to avoid a thin
@@ -6525,6 +6908,35 @@ const MAST_M := 3.0
 const SITE_KIT := ["site_digger", "site_trailer", "site_dumpster"]
 
 
+# the cranes, trucks, site kit and site materials: with the town, or the first job drawn stops a frame for 30 to 40 ms
+func _load_sites() -> void:
+	if curb_cells.is_empty():
+		for line in P["lines"].get("curb", []):
+			for i in line.size() - 1:
+				var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
+				var key := Vector2i(floori((a.x + b.x) * 0.5 / 40.0), floori((a.y + b.y) * 0.5 / 40.0))
+				if not curb_cells.has(key):
+					curb_cells[key] = []
+				curb_cells[key].append([a, b])
+	if not crane_parts.is_empty():
+		return
+	crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
+	var cm := StandardMaterial3D.new()
+	cm.vertex_color_use_as_albedo = true
+	cm.roughness = 0.55
+	cm.metallic = 0.25
+	crane_parts["mat"] = cm
+	crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
+	crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
+	for k in SITE_KIT:   # the buildings step's site kit (blender/site_kit.py), vertex-coloured like the cranes
+		crane_parts[k] = _load_prop("res://kit/%s.glb" % k)
+	_load_finish_meshes()
+	for key in ["scaffold", "slab", "column", "form", "dirt", "pit", "shed", "steel", "deck"]:
+		_site_mat(key)
+	for i in 6:
+		_site_mat("hoard%d" % i)
+
+
 func _site_mat(key: String) -> Material:
 	if site_mats.has(key):
 		return site_mats[key]
@@ -6655,6 +7067,11 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var stopped := bool(it.get("stopped", false))
 	var floors: int = max(1, int(it.get("floors", roundi(h / FLOOR_M))))
 	ring = _ccw(ring)
+	var year := int(it.get("year",2000))
+	var cls := str(it["cls"])
+	var fam := _design_fam(it,_family(cls,year,floors,0,bbl,"",h))
+	var own := mason.built(it, ring, fam)      # a whole building from rules goes up as itself
+	if not own.is_empty(): ring = _ccw(mason._ring(own))
 	# hoarding just inside the lot line, and the dug-over ground inside it
 	var lo := Geometry2D.offset_polygon(_ccw(lot), -0.25)
 	var lr: PackedVector2Array = _ccw(lo[0]) if lo.size() > 0 else _ccw(lot)
@@ -6712,6 +7129,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	# anything else is a concrete frame, a slab at every floor and formwork on the one being poured
 	var steel := str(it["cls"]) == "office" or floors > 12
 	var tiers := _tiers_of(it)
+	if not own.is_empty(): tiers = mason.tiers(own, h)
 	var levels := _site_levels(prog,floors,steel)
 	var n_up := levels.x
 	var deck_to := levels.y
@@ -6761,9 +7179,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var core_h: float = min(h, top_y + FLOOR_M) if not stopped else top_y
 	_box(mb, _site_mat("column"), Vector3(c.x, 0, c.y), Vector2(core, core), core_h)
 	var clad := minf(h,levels.z*FLOOR_M)
-	var year := int(it.get("year",2000))
-	var cls := str(it["cls"])
-	var fam := _design_fam(it,_family(cls,year,floors,0,bbl,"",h))
+	if not own.is_empty() and clad > 0.5: whole.append(mason.rising(own, clad, h))
 	var gk := _ground_kind(cls,floors,year,bbl)
 	if it.get("shops",false): gk=G_SHOP|(G_SHOP<<4)
 	elif fam.get_slice("#",0) in WORKS: gk=G_LOADING|(G_LOADING<<4)
@@ -6771,7 +7187,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	for tier in spans:
 		var start: float = tier[1]
 		var end := minf(tier[2],clad)
-		if end-start>0.5:
+		if end-start>0.5 and own.is_empty():
 			_volume(mb,tier[0],start,end,fam,_tint(bbl),false,false,false,gk if start<0.5 else G_NONE,year,bbl)
 		# Scaffold follows the active edge of each setback, leaving finished
 		# levels visible below and no empty cage above a lower wing.
@@ -6806,14 +7222,7 @@ func _site_trucks(bbl: String, lot: PackedVector2Array, prog: float, stopped: bo
 	if stopped or prog >= 0.97:
 		_site_extras(bbl, lot, prog, stopped)
 		return
-	if curb_cells.is_empty():
-		for line in P["lines"].get("curb", []):
-			for i in line.size() - 1:
-				var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
-				var key := Vector2i(floori((a.x + b.x) * 0.5 / 40.0), floori((a.y + b.y) * 0.5 / 40.0))
-				if not curb_cells.has(key):
-					curb_cells[key] = []
-				curb_cells[key].append([a, b])
+	_load_sites()
 	# the lot edge closest to a kerb, and the kerb point in front of its middle
 	var best := INF
 	var at := Vector2.ZERO; var along := Vector2.RIGHT; var out := Vector2.UP
@@ -6912,17 +7321,7 @@ func _cranes_refresh() -> void:
 		var it = dyn.get(bbl)
 		if it == null or not bool(it.get("cons", false)):
 			site_parked.erase(bbl)
-	if crane_parts.is_empty():
-		crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
-		var cm := StandardMaterial3D.new()
-		cm.vertex_color_use_as_albedo = true
-		cm.roughness = 0.55
-		cm.metallic = 0.25
-		crane_parts["mat"] = cm
-		crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
-		crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
-		for k in SITE_KIT:   # the buildings step's site kit (blender/site_kit.py), vertex-coloured like the cranes
-			crane_parts[k] = _load_prop("res://kit/%s.glb" % k)
+	_load_sites()
 	var xs := {"mast": [], "top": [], "car_mixer": [], "car_truck": [], "site_digger": [], "site_trailer": [], "site_dumpster": []}
 	for bbl in site_parked:
 		for pr in site_parked[bbl]:
@@ -7127,6 +7526,7 @@ func _props_merged(kind: String, part: Array) -> void:
 			groups[g] = []
 		groups[g].append(cell)
 	for g in groups:
+		await breathe("prop " + kind)
 		var cells: Array = groups[g]
 		var n := 0
 		var c := Vector3.ZERO
@@ -7154,6 +7554,7 @@ func _props_merged(kind: String, part: Array) -> void:
 				prop_mmis[pk] = []
 			prop_mmis[pk].append([mm, c, part[1], o])
 			o += xs.size()
+		_join(mm)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.position = c
@@ -7168,6 +7569,7 @@ func _props_merged(kind: String, part: Array) -> void:
 			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mmi.set_meta("end_cap", THIN_END + mm.get_aabb().size.length() * 0.5)
 			mmi.visibility_range_end = mmi.get_meta("end_cap")
+		mmi.layers = Layers.SMALL
 		add_child(mmi)
 		props.append(mmi)
 
@@ -7202,11 +7604,11 @@ func _far_prop(m: Mesh) -> Mesh:
 	_far_cache[m] = out
 	return out
 
-func _build_props() -> void:
-	props_baked = true
-	var tk := Time.get_ticks_usec()
+func _plan_props() -> void:
+	var tk := _clock()
 	_proc_props()
-	bt["kitload"] = (Time.get_ticks_usec() - tk) / 1000
+	bt["kitload"] = _since(tk)
+	await breathe("kit")
 	prop_meshes["lamp"] = _load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
 	prop_meshes["ac"] = _load_prop("res://props/exterior_aircon_unit/exterior_aircon_unit.gltf")
 	# the payload's trees (parks, squares) are placed by streets.gd with the game-weight kit tree
@@ -7247,6 +7649,11 @@ func _build_props() -> void:
 					_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
 				s += 24.0
 			acc = s - L
+		await breathe("lamps")
+
+
+func _build_props() -> void:
+	props_baked = true
 	for kind in prop_xf:
 		var parts: Array = prop_meshes.get(kind, [])
 		# a light part (a few dozen triangles: rooftop vents, small kit pieces) is drawn a MultiMesh per
@@ -7257,7 +7664,8 @@ func _build_props() -> void:
 			if _tris(part[0]) > PROP_LIGHT:
 				heavy.append(part)
 			else:
-				_props_merged(kind, part)
+				await _props_merged(kind, part)
+		await breathe("prop " + kind)
 		for cell in prop_xf[kind]:
 			var xs: Array = prop_xf[kind][cell]
 			var c := Vector3.ZERO
@@ -7273,11 +7681,13 @@ func _build_props() -> void:
 					var x: Transform3D = xs[i]
 					var gone: bool = i < own.size() and own[i] != "" and dyn.has(own[i])
 					mm.set_instance_transform(i, Transform3D(x.basis.scaled(Vector3.ZERO) if gone else x.basis, x.origin - c) * part[1])
+				_join(mm)
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
 				mmi.position = c
 				if part.size() > 2 and part[2] != null:
 					mmi.material_override = part[2]   # the kit's shared material (_proc_props)
+				mmi.layers = Layers.SMALL
 				add_child(mmi)
 				var pk: String = kind + "|" + cell
 				if not prop_mmis.has(pk):
@@ -7296,6 +7706,7 @@ func _build_props() -> void:
 				fmm.mesh = far
 				var fmi := MultiMeshInstance3D.new()
 				fmi.multimesh = fmm
+				fmi.layers = Layers.SMALL
 				fmi.position = c
 				fmi.material_override = mmi.material_override
 				fmi.visibility_range_begin = PROP_NEAR
@@ -7303,7 +7714,7 @@ func _build_props() -> void:
 				add_child(fmi)
 				props.append(fmi)
 				prop_mmis[pk].append([fmm, c, part[1]])
-	streets.build_furniture(self)
+			await breathe("prop " + kind)
 	if reflection_field and reflection_field.ground_texture:
 		var crowns := reflection_field.canopy_image(streets.xf)
 		var texture := ImageTexture.create_from_image(crowns)
@@ -7426,28 +7837,81 @@ func _eye_boxes_near(pt: Vector2, ey: float) -> Array:
 
 # ------------------------------------------------------------------ entry points
 
+# THE TOWN GOES UP A SLICE A FRAME while the start screen shows (shell.gd _raise_city): a pause falls only between two
+# pieces of work, so it is the same town, and the window answers all the while. `slice_ms` 0 builds it in one call, as
+# the tools and pictures do.
+var slice_ms := 0.0
+var slice_from := 0
+var idle_us := 0               # the time it was not building: the frames between the slices
+var worst := [0.0, ""]         # the longest slice, ms, and what was being built when it ended
+var at := "ground"             # what is going up: ground, streets, yards, buildings, last
+var raised := [0, 1]           # how much of it, of how much
+var before_cells := Callable() # called just before the buildings: what the game already knows of them (the shell's)
+
+func going_up(what: String, of: int) -> void:
+	at = what
+	raised = [0, maxi(1, of)]
+
+func breathe(what: String) -> void:
+	if slice_ms <= 0.0: return
+	var now := Time.get_ticks_usec()
+	var ms := (now - slice_from) / 1000.0
+	if ms < slice_ms: return
+	if ms > worst[0]: worst = [ms, what]
+	await get_tree().process_frame
+	slice_from = Time.get_ticks_usec()
+	idle_us += slice_from - now
+
+
+# microseconds spent building so far, and the milliseconds since an earlier reading
+func _clock() -> int:
+	return Time.get_ticks_usec() - idle_us
+
+func _since(t: int) -> int:
+	return (_clock() - t) / 1000
+
+
 func build(payload: Dictionary) -> void:
-	var t0 := Time.get_ticks_msec()
+	var from := Time.get_ticks_usec()
+	slice_from = from
+	var t0 := _clock()
 	var ph := {}
-	var tp := Time.get_ticks_msec()
+	var tp := _clock()
 	P = payload
-	_make_materials()
-	ph["materials"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
-	_build_ground()
-	ph["ground"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
+	await _make_materials()
+	mason.begin(self)
+	await breathe("materials")
+	ph["materials"] = _since(tp); tp = _clock()
+	await _build_ground()
+	ph["ground"] = _since(tp); tp = _clock()
 	for lm in P.get("landmarks", []):
 		landmark_bbls[str(lm["bbl"])] = true
-	_build_buildings()
-	ph["buildings"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
+	await _plan_buildings()
+	ph["plan"] = _since(tp); tp = _clock()
+	going_up("streets", 1)
+	await _plan_props()
+	await streets.build_furniture(self)
+	ph["furniture"] = _since(tp); tp = _clock()
+	if before_cells.is_valid(): before_cells.call()
+	await _build_cells()
+	ph["buildings"] = _since(tp); tp = _clock()
+	going_up("last", 1)
 	if not landmark_bbls.is_empty():
 		var lmn := preload("res://landmarks.gd").new()
 		add_child(lmn)
 		lmn.build(self, P["landmarks"])
-	ph["landmarks"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
-	_build_props()
-	ph["props"] = Time.get_ticks_msec() - tp
+		await breathe("landmarks")
+	ph["landmarks"] = _since(tp); tp = _clock()
+	await _build_props()
+	_load_sites()
+	await breathe("sites")
+	ph["props"] = _since(tp); tp = _clock()
+	mason.settle()
+	ph["whole"] = _since(tp)
 	print("WORLD built %s: %d lots, %d volumes, %d chunks, %d prop groups in %d ms %s buildings %s" % [
-		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), Time.get_ticks_msec() - t0, ph, bt])
+		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), _since(t0), ph, bt])
+	if slice_ms > 0.0:
+		print("WORLD went up in %d ms with the frames between, longest slice %.0f ms (%s)" % [(Time.get_ticks_usec() - from) / 1000, worst[0], worst[1]])
 
 
 # items: [{bbl, cls, h, floors, year, cons, prog, stopped, cov}] -- every lot the game has changed
@@ -7467,21 +7931,37 @@ func set_dyn(items: Array) -> void:
 		if not old.has(bbl):
 			moved.append(bbl)
 	_props_follow_dyn(moved)
+	for bbl in dyn:
+		if _apart(dyn[bbl]) and (not old.has(bbl) or old[bbl] != dyn[bbl]):
+			touched[SITE + bbl] = true   # (before its cell: the site is up when the old building goes)
 	for bbl in old:
-		if not dyn.has(bbl) or JSON.stringify(old[bbl]) != JSON.stringify(dyn[bbl]):
+		if not dyn.has(bbl) or (old[bbl] != dyn[bbl] and not (_apart(old[bbl]) and _apart(dyn[bbl]))):
 			touched[cell_of_bbl.get(bbl, "")] = true
 	for bbl in dyn:
 		if not old.has(bbl):
 			touched[cell_of_bbl.get(bbl, "")] = true
+	for bbl in moved: _cells_against(bbl, touched)
 	if not touched.is_empty(): reflection_revision += 1
 	for key in touched:
 		if reflection_field and key != "": reflection_field.changed[key] = true
 		_queue_cell(key)
 
 
+# The cells with a wall against this lot: what stands there decides whether that wall is a blank party wall or has
+# windows (_cover, 1.2 m out), so they are drawn again when it goes or comes back.
+func _cells_against(bbl: String, into: Dictionary) -> void:
+	if bidx.is_empty(): _bidx_build()
+	for v in vols_of_bbl.get(bbl, []):
+		var near: Rect2 = v[4].grow(1.2)
+		for cx in range(floori(near.position.x / 30.0), floori(near.end.x / 30.0) + 1):
+			for cy in range(floori(near.position.y / 30.0), floori(near.end.y / 30.0) + 1):
+				for it in bidx.get(Vector2i(cx, cy), []):
+					if near.intersects(it[4]): into[cell_of_bbl.get(it[3], _cell_key(_centroid(it[0])))] = true
+
+
 # CELLS REBUILT A FEW A FRAME. A month's empty shops and the player's buildings each touch many cells, and
 # rebuilding them all in one frame froze the city up to 1.2 s a month (PC benchmark 2026-12-17: vacancy 1,241 ms,
-# dyn 784 ms worst). They are queued and built in order, within CELL_BUDGET_MS a frame (at least one), so the city
+# dyn 784 ms worst). They are queued and built in order, building by building, within CELL_BUDGET_MS a frame (at least one), so the city
 # looks the same a few frames later, with no freeze.
 const CELL_BUDGET_MS := 4.0
 var cells_due: Array = []
@@ -7490,33 +7970,122 @@ var cells_run := [0, 0, 0.0]   # this run of queued cells: built, frames, worst 
 
 
 func _queue_cell(key: String) -> void:
+	if _job.get("key", "") == key:
+		_job_drop()                      # (half built from what was there before: from the start again)
+	cells_later.erase(key)
 	if key == "" or cells_due_set.has(key):
 		return
 	cells_due_set[key] = true
 	cells_due.append(key)
 
 
-func _process(_delta: float) -> void:
-	rebuild_due_cells(true)
+# Only its shopfronts changed (a tenant, an empty unit). A month changes shops in 60 to 100 of a Great City's 386
+# cells: rebuilding them all never caught up with fast months. So a cell past SHOPS_NEAR waits, however many
+# months change it, until no month has for SHOPS_QUIET_MS; and one past SHOPS_M, where a shop window is a
+# few pixels, until the camera comes near.
+const SHOPS_NEAR := 250.0
+const SHOPS_M := 700.0
+const SHOPS_QUIET_MS := 1500
+var cells_later := {}
+var _field_due := false
+var _field_painted := false
+var _later_eye := Vector3.INF
+var _later_reach := 0.0
+var _shops_ms := -100000             # when a shop last changed
+
+func _queue_shops(key: String) -> void:
+	_shops_ms = Time.get_ticks_msec()
+	_later_eye = Vector3.INF
+	if key == "" or cells_due_set.has(key):
+		_queue_cell(key)
+	else:
+		cells_later[key] = true
 
 
-func rebuild_due_cells(budgeted: bool) -> void:
+# those near enough, looked at again when the camera has moved or the months have stopped
+func _near_shops() -> void:
+	if cells_later.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var reach := SHOPS_M if Time.get_ticks_msec() - _shops_ms > SHOPS_QUIET_MS else SHOPS_NEAR
+	if reach == _later_reach and cam.global_position.distance_to(_later_eye) < 25.0:
+		return
+	_later_reach = reach
+	_later_eye = cam.global_position
+	for key in cells_later.keys():
+		if _cell_away(key, _later_eye) <= reach:
+			_queue_cell(key)
+
+
+# metres from a point to the nearest ground of a cell
+func _cell_away(key: String, eye: Vector3) -> float:
+	var k := key.split(",")
+	var lo := Vector2(float(k[0]), float(k[1])) * CHUNK
+	var p := Vector2(eye.x, -eye.z)
+	return Vector3(p.x - clampf(p.x, lo.x, lo.x + CHUNK), eye.y, p.y - clampf(p.y, lo.y, lo.y + CHUNK)).length()
+
+
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("changed blocks", t)
+
+
+func _frame_work(_delta: float) -> void:
+	_near_shops()
+	if not cells_due.is_empty():
+		rebuild_due_cells(true)
+	elif _field_due:
+		# the reflections' map of the town follows once the cells stand: painted some a frame, then sent whole
+		if _field_painted:
+			reflection_field.upload()
+			_field_due = false
+			_field_painted = false
+		else:
+			_field_painted = reflection_field.paint_dirty(3000)
+
+
+# the cells due now, `ms` of them a frame
+func settle(ms: float) -> void:
+	while not cells_due.is_empty():
+		rebuild_due_cells(true, ms)
+		await get_tree().process_frame
+
+
+func rebuild_due_cells(budgeted: bool, budget := CELL_BUDGET_MS) -> void:
+	if not budgeted:
+		for key in cells_later.keys():   # (pictures and checks: everything, now)
+			_queue_cell(key)
 	if cells_due.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
 	while not cells_due.is_empty():
-		var key: String = cells_due.pop_front()
-		cells_due_set.erase(key)
-		_build_cell(key)
-		cells_run[0] += 1
-		if budgeted and (Time.get_ticks_usec() - t0) / 1000.0 >= CELL_BUDGET_MS:
+		var key: String = cells_due[0]
+		if _job.get("key", "") != key:
+			_job_drop()
+			_job = _job_start(key)
+		if _job_step(_job):
+			_job = {}
+			cells_due.pop_front()        # (due until it stands: atmosphere.gd waits for the last one)
+			cells_due_set.erase(key)
+			cells_run[0] += 1
+		if budgeted and (Time.get_ticks_usec() - t0) / 1000.0 >= budget:
 			break
+	_field_painted = false               # (a cell may have changed its part of the map again)
 	cells_run[1] += 1
 	cells_run[2] = maxf(cells_run[2], (Time.get_ticks_usec() - t0) / 1000.0)
 	if cells_due.is_empty():
-		if reflection_field: reflection_field.flush()
+		if reflection_field:
+			if budgeted: _field_due = true
+			else: reflection_field.flush()
 		print("CELLS rebuilt %d over %d frames, worst frame %.1f ms" % cells_run)
 		cells_run = [0, 0, 0.0]
+		cells_stand.emit()
 
 
 # ------------------------------------------------------------------ water (step 4, light: atmosphere.gd drives it)

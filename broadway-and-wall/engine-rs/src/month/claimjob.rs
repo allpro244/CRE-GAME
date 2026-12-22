@@ -12,7 +12,7 @@ use super::maturities::Town;
 use super::tables as T;
 use super::{cityjobs, firmops, investors, mind, rivaldebt, room, streetread, transfer};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 
 /// rivals.ts committedEquity + freeCash: cash less what its live jobs and signed closings still need.
 pub fn free_cash(s: &GameState, town: &Town, r: &Rival) -> f64 {
@@ -93,7 +93,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
         let (id, month) = (s.rivals[i].id.clone(), s.month);
         s.cityJobs.as_mut().unwrap()[ji].firmId = Some(id.clone());
         s.rivals[i].lastBuildM = Some(month);
-        firmops::log_firm(s, &id, FirmMove::Build, format!("Took the site at {} and broke ground: {} floors of {}", rec.address, crate::fmt::number_to_string(floors), use_), Some(bbl), Some(project_cost));
+        firmops::log_firm(s, &id, FirmMove::Build, format!("Took the site at {} and broke ground: {} floor{} of {}", rec.address, crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }, match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) }), Some(bbl), Some(project_cost));
         let equity_left = max(0.0, equity_of(s, &s.rivals[i]) - day_one);
         let j = &mut s.cityJobs.as_mut().unwrap()[ji];
         j.cost = Some(JsNum(project_cost));
@@ -150,8 +150,8 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     }
     poach_for_build_to_suit(s, p, i, &rec, if use_ == "mixed" { "retail" } else { use_ }, sf, deliver_m);
     if near_player {
-        let text = format!("{} broke ground at {} — {}k sf of {}, {}, due {}. Adjacent to your building: new competing supply.",
-            s.rivals[i].name, rec.address, crate::fmt::to_fixed(sf / 1000.0, 0), use_, super::demand::money(cost),
+        let text = format!("{} broke ground at {}: {}k sf of {}, {}, due {}. It is near your building and will compete for tenants.",
+            s.rivals[i].name, rec.address, crate::fmt::to_fixed(sf / 1000.0, 0), match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) }, super::demand::money(cost),
             crate::fmt::number_to_string(T::START_YEAR + (deliver_m / 12.0).floor()));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
     }

@@ -10,12 +10,11 @@
 //
 // STANDING FACT: no playtest in this repo is based on Manhattan. Every
 // harness run and number here is a GENERATED city.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
@@ -58,7 +57,7 @@ const bad = [];
 function quoteBook(g, owned, label) {
   console.log(`\n${label}`);
   console.log(`index ${g.econ.indexRate.toFixed(2)}%  creditIdx ${(g.econ.creditIdx ?? 1).toFixed(2)}  month ${g.month}\n`);
-  const counts = { "debt yield": 0, coverage: 0, "advance rate": 0, "their hold size": 0, "stabilised plan": 0, other: 0 };
+  const counts = {};
   let n = 0;
   for (const bbl of owned) {
     const h = g.holdings[bbl];
@@ -92,16 +91,16 @@ function quoteBook(g, owned, label) {
       // haircut had been taken after the test and nothing said so. The
       // identity is: proceeds = min(legs, hold size) × haircut, and the
       // reason line must mention the haircut whenever it bit.
-      if (raw.byLtv != null && !q.binding.startsWith("stab")) {
+      if (raw.byLtv != null && q.binding !== "value once let") {
         const legMin = Math.min(raw.byLtv, raw.byDscr ?? Infinity, raw.byDebtYield ?? Infinity);
         const expect = Math.round(legMin * q.haircut);
         if (q.maxProceeds > 0 && !raw.holdCapped && Math.abs(expect - q.maxProceeds) > Math.max(2, expect * 0.001)) {
           bad.push(`${q.label} on ${rec?.address ?? bbl}: proceeds $${q.maxProceeds} ≠ min(legs) $${legMin} × haircut ${q.haircut.toFixed(3)} = $${expect}`);
         }
-        if (q.haircut < 0.995 && q.maxProceeds > 0 && !/off for the roll/.test(q.bindingWhy ?? "")) {
+        if (q.haircut < 0.995 && q.maxProceeds > 0 && !/% less (because|for)/.test(q.bindingWhy ?? "")) {
           bad.push(`${q.label} on ${rec?.address ?? bbl}: haircut ×${q.haircut.toFixed(2)} taken and the reason line does not say so`);
         }
-        if (q.binding === "advance rate" && q.maxProceeds > 0 && q.advanceToday < q.advanceLtv * 0.9 && !q.bindingWhy) {
+        if (q.binding === "value" && q.maxProceeds > 0 && q.advanceToday < q.advanceLtv * 0.9 && !q.bindingWhy) {
           bad.push(`${q.label} on ${rec?.address ?? bbl}: sized at ${(q.advanceToday * 100).toFixed(0)}% against a ${(q.advanceLtv * 100).toFixed(0)}% stated advance with no reason given`);
         }
       }

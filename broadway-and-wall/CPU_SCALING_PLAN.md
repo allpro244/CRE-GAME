@@ -14,8 +14,9 @@ Graphics may scale freely: they are pictures, not the game.
 
 1. **Waste first, on one core.** An average CPU has a fraction of a big one's cores but nearly its speed on one.
    Every waste removed helps every player equally, so it comes before any threading. Profile the native month
-   (`tools/native-bench`, callgrind; `CPU_USE_REPORT.md` section 8 shows how) and remove lookups that walk lists,
-   rebuilt indexes and needless copies. No game number changes; `test/rs-step.mjs` and `test/rs-drive.mjs` prove it.
+   (`month-bench`, `CPU_USE_REPORT.md` section 13) and remove lookups that walk lists, rebuilt indexes and needless
+   copies. No game number changes: `cargo test --release --features typed-state --test regress` and 12 or more months
+   of the Great City, fingerprint for fingerprint against the main you branched from, prove it.
 2. **One worker pool, sized to the machine.** The engine reads the core count at start-up and runs parallel work in
    many small pieces (Rust: a pool such as `rayon`; each engine thread keeps its own `thread_local!` state). Pieces are
    combined in a fixed order, so the answer is identical whatever the pool's size. Every parallel step gets a proof
@@ -35,8 +36,14 @@ Graphics may scale freely: they are pictures, not the game.
 | Fixes 1-5 of `CPU_USE_REPORT.md` (frame cap, two slow steps, month ahead, JSON off Godot's thread, state kept held) | done, PR #1528 |
 | Single-core clean-up round 2: string compares (~14% of the month) and `JsMap::set`'s index walk (~8%) | done: ~8% off the month (desks' lead districts and owner set, `JsMap::set` place by binary search) |
 | Round 3: a late state profiled (the native month holds from year 5); broker remembered, households on FxHash | done, ~8% (report section 10) |
-| Round 4: city loans indexed by obligor (`holder_of`, `desk_sums`, `rows_of`), `bills_of`, `pow`/`exp`/`log` | next |
-| Worker pool sized to the machine, first parallel step with its 1-vs-N proof: mapped (report section 11); first target the per-firm bids in `bid_round` (~21%, no draws) | next |
+| Round 4: city loans indexed by obligor (`holder_of`, `desk_sums`, `rows_of`), `bills_of`, `pow`/`exp`/`log` | done (report section 12) |
+| Round 5: owner of a deed looked up, not searched for; leaner key index; remembered bands and powers | done, about a quarter off an early month and a sixth off a late one (report section 13) |
+| Round 6: the worker pool (`month/lanes.rs`), bids, reviews, desks, marks and the household sums shared out over it, 1 core = N by test | done, an early month 60% shorter than round 4's on 4 cores (report section 14) |
+| A new city's opening (the twelve years before the player and the opening market): the street search keeps what it read of a building until that building's roll changes, the firm reviews read each firm's room and reserve once | done, #1768 and the PR after it: Great City about 120 s to 13 s on a 4-core cloud machine, same state to the byte |
+| Round 7: work done twice inside a month: loans, plans and jobs by firm; a desk's sheet and its quotes; the land market; the household register, the tape's review and small firms' months on the lanes | done, a month at year 5 about 30% shorter than round 6's on 4 cores (report section 18) |
+| The page's side of a month: big fields of the state parsed when first read, the street's signs sent after the paint | done, a month played ahead lands in 55 to 82 ms instead of 185 to 251 (report section 19) |
+| A Year or Skip click starts from the months the engine played while the player read (up to its stop, 12 at most) | done (report section 20) |
+| Round 8: what still runs on one core, spread thin: no step over 5% of the month | next |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | needs the owner's approval: changes behaviour |

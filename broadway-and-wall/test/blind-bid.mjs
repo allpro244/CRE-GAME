@@ -1,12 +1,11 @@
 // BLIND BID BEFORE THE STACK — name a number without structuring debt.
 //
 //   pnpm engine && node test/blind-bid.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;
@@ -49,7 +48,6 @@ if (ap.ask !== undefined || ap.reserve === undefined) {
 }
 
 check(ap.ask === undefined && ap.reserve > 0, "fixture is a live make-me-an-offer conversation");
-check(typeof E.submitBlindBid === "function", "submitBlindBid is exported");
 
 // Soft probe — well under reserve — must not require a loan product.
 {
@@ -118,11 +116,13 @@ check(typeof E.submitBlindBid === "function", "submitBlindBid is exported");
     st.approaches[other] = { q: st.month, refused: false, mode: "ask", ask, reserve: floor, ...extra };
     return st;
   };
+  // the streams one to twenty draws on
+  const places = [], on = fixture();
+  for (let k = 0; k < 20; k++) { E.rng(on); E.rng(on, "sales"); E.rng(on, "owners"); places.push([on.rng, { ...on.streams }]); }
   const answers = (fn) => {
     const seen = new Set();
-    for (let k = 0; k < 20; k++) {
-      const st = fixture();
-      for (let d = 0; d <= k; d++) { E.rng(st); E.rng(st, "sales"); E.rng(st, "owners"); }
+    for (const [rng, streams] of places) {
+      const st = Object.assign(fixture(), { rng, streams });
       const r = fn(st);
       const a = r.s.approaches?.[other];
       seen.add(r.err ? `err:${r.err}` : `${r.msg}|${a?.ask ?? "-"}`);

@@ -7,6 +7,7 @@
  *   Facade         "fits the street", or the whole pattern book by family, with colourways
  *   Ground floor   lobby, stone base, columns, arcade, or the facade to the pavement
  *   Roof and crown a roof up to its height, or a crown (from 6 floors)
+ *   Rooftop        a garden, pool, café, court, farm or solar roof on a flat top
  *   Landmark       a signature form from its year, on a tall tower
  *   Trim           a paint over the facade's own
  *
@@ -19,8 +20,9 @@ import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, SKYLINE, DECKS, isDeck } from
 import { facadeRuns } from "@/map/deskShapes";
 import { lotsNow } from "@/ui/deskMeasure";
 import { fitNote, preferredFacade, shapeAdvice, FACADE_STYLES, groupsForUse, SECONDARY_MATERIALS, secondaryFacade, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
+import { ROOFS, readWhole, roofFits, roofKind, roofLook, withoutWhole, writeWhole } from "@/godot/masonDesign";
 import { useStore } from "@/state/store";
-import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
+import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS, standsAs } from "@/godot/signature/signature";
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { CUSTOM_FORM } from "@/citygen/forms.mjs";
 import { StackEditor, withStack, firstSteps, restack, lotForms, type StackSite, type LotForm } from "./StackEditor";
@@ -30,10 +32,10 @@ import "./desks.css";
 /** The ground storey (BuildingDesign.base). A trading ground floor keeps its shops: arcade only. */
 export const BASES: { key: NonNullable<BuildingDesign["base"]>; name: string; blurb: string; minFloors: number; shops: boolean }[] = [
   { key: "lobby", name: "Glass lobby", blurb: "Double-height glass lobby", minFloors: 3, shops: false },
-  { key: "stone", name: "Stone base", blurb: "Rusticated stone ground storey, round-headed openings", minFloors: 3, shops: false },
-  { key: "columns", name: "Columns", blurb: "Building on columns, lobby set back", minFloors: 3, shops: false },
+  { key: "stone", name: "Stone base", blurb: "A ground floor of rough stone with arched openings", minFloors: 3, shops: false },
+  { key: "columns", name: "Columns", blurb: "The building stands on columns, with the lobby set back", minFloors: 3, shops: false },
   { key: "arcade", name: "Arcade", blurb: "Round arches along the street", minFloors: 2, shops: true },
-  { key: "plain", name: "Same as facade", blurb: "Facade runs to the pavement", minFloors: 1, shops: false },
+  { key: "plain", name: "Same as facade", blurb: "The facade runs down to the pavement", minFloors: 1, shops: false },
 ];
 
 type DepthAdd = NonNullable<BuildingDesign["depthAdd"]>[number];
@@ -41,12 +43,12 @@ const DEPTH_ADD_KEYS = ["bands", "balconies", "bays"] as const;
 /** What stands out of the front (BuildingDesign.depth, and the add-ons of depthAdd). */
 export const DEPTHS: { key: NonNullable<BuildingDesign["depth"]>; name: string; blurb: string; minFloors: number }[] = [
   { key: "flat", name: "Flat", blurb: "A plain front, nothing standing out of it", minFloors: 1 },
-  { key: "bands", name: "Floor bands", blurb: "The slab edge runs out as a white ledge at every floor", minFloors: 2 },
+  { key: "bands", name: "Floor bands", blurb: "A white ledge at every floor", minFloors: 2 },
   { key: "frames", name: "Window frames", blurb: "A box frame standing out round every window", minFloors: 1 },
   { key: "balconies", name: "Balconies", blurb: "A balcony on every bay of every upper floor", minFloors: 2 },
   { key: "loggias", name: "Loggias", blurb: "Balconies set into the wall: open-air rooms behind a parapet, on alternate bays", minFloors: 3 },
-  { key: "grid", name: "Deep grid", blurb: "Piers and spandrels stand out of the wall as an egg-crate", minFloors: 2 },
-  { key: "bays", name: "Pop-out bays", blurb: "Glass and metal boxes stand out of the street front, a floor up to a floor short of the top", minFloors: 4 },
+  { key: "grid", name: "Deep grid", blurb: "A deep grid of posts and beams stands out of the wall", minFloors: 2 },
+  { key: "bays", name: "Pop-out bays", blurb: "Glass and metal boxes stand out of the street front", minFloors: 4 },
 ];
 /** How the wall itself is modelled: one of these (BuildingDesign.depth). */
 export const DEPTH_WALLS = DEPTHS.filter((d) => !(DEPTH_ADD_KEYS as readonly string[]).includes(d.key));
@@ -55,20 +57,20 @@ export const DEPTH_ADDS = DEPTHS.filter((d) => (DEPTH_ADD_KEYS as readonly strin
 
 /** Where a second cladding goes (BuildingDesign.second.at). */
 export const SECOND_ATS: { key: NonNullable<BuildingDesign["second"]>["at"]; name: string; blurb: string; minFloors: number }[] = [
-  { key: "corners", name: "Corners", blurb: "The bays at every corner in a second material, standing a little proud", minFloors: 2 },
+  { key: "corners", name: "Corners", blurb: "Every corner in a second material, standing out a little", minFloors: 2 },
   { key: "middle", name: "Centre", blurb: "A centre section on each front in a second material", minFloors: 2 },
-  { key: "stripes", name: "Stripes", blurb: "Alternate bays in a second material, as vertical stripes", minFloors: 2 },
-  { key: "top", name: "Top floors", blurb: "The top storey or two clad in a second material", minFloors: 4 },
+  { key: "stripes", name: "Stripes", blurb: "Vertical stripes in a second material", minFloors: 2 },
+  { key: "top", name: "Top floors", blurb: "The top floor or two in a second material", minFloors: 4 },
 ];
 /** The second cladding (a facade family key). */
 export const SECOND_MATS = SECONDARY_MATERIALS;
 
 /** How the building turns its corners (BuildingDesign.corner). */
 export const CORNERS: { key: NonNullable<BuildingDesign["corner"]>; name: string; blurb: string; minFloors: number }[] = [
-  { key: "square", name: "Square", blurb: "Square corners, whatever the street does", minFloors: 1 },
+  { key: "square", name: "Square", blurb: "Square corners, whatever its neighbours have", minFloors: 1 },
   { key: "chamfer", name: "Cut", blurb: "Corners cut on the diagonal", minFloors: 1 },
   { key: "round", name: "Rounded", blurb: "Corners rounded in a curve", minFloors: 1 },
-  { key: "tower", name: "Corner tower", blurb: "A tower at the main corner, proud of both fronts and a storey over the roof (in the second material, if there is one)", minFloors: 3 },
+  { key: "tower", name: "Corner tower", blurb: "A tower at the main corner, one floor taller than the roof. It takes the second material, if you chose one", minFloors: 3 },
 ];
 
 export function Chip({ on, onClick, children, title, disabled, tab }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string; disabled?: boolean; tab?: boolean }) {
@@ -78,6 +80,10 @@ export function Chip({ on, onClick, children, title, disabled, tab }: { on: bool
     </button>
   );
 }
+
+const fromFloors = (n: number) => `From ${n} floors`;
+/** A limit of height, shown on the greyed choice itself. */
+const Limit = ({ why }: { why?: string }) => (why && /^(From|Up to) /.test(why) ? <span className="bd-sub"> · {why}</span> : null);
 
 /** The one word for "the street decides" (DESIGN_PANEL_PLAN D1: it was Auto, Fits the street, Shopfronts…). */
 export const STREETS = "Street's choice";
@@ -145,7 +151,7 @@ export function FormChips({ design, forms, floors, setDesign }: { design: Buildi
         {f.name}<span className="bd-sub"> {f.retained >= 1 ? "+" : ""}{Math.round((f.retained - 1) * 100)}% floor area</span>
       </Chip>
     ))}
-    {forms.length === 0 && <span className="bd-terms bd-inline">Only this form: {floors} floors</span>}
+    {forms.length === 0 && <span className="bd-terms bd-inline">{`No other form fits at ${floors} floors`}</span>}
   </>;
 }
 
@@ -165,7 +171,7 @@ export function StepsRow({ site, design, setDesign, product }: { site: StackSite
         <div className="bd-k">Steps</div>
         <div className="bd-v">
           <Chip on={!stepped} onClick={() => { setWhy(null); setDesign(withStack(design, [], null)); }}>Straight up</Chip>
-          <Chip on={stepped} title="Draw the steps yourself: how many floors each tier is and how far it steps back"
+          <Chip on={stepped} title="Choose how many floors each step is, and how far back it sits"
             onClick={() => { if (stepped) return; const nd = firstSteps(site, design); if (nd) { setWhy(null); setDesign(nd); } else setWhy(design.signature ? "This landmark cannot step back on this lot" : "This building has no room to step back"); }}>
             Your own steps{kept !== null && <span className="bd-sub"> {Math.round(kept * 100)}% of {design.signature ? "the landmark" : "the block"}</span>}
           </Chip>
@@ -196,10 +202,19 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
     for (const k of Object.keys(nd) as (keyof BuildingDesign)[]) if (nd[k] === undefined) delete nd[k];
     onDesign(nd);
   };
-  // a new facade drops the kit and its parts, which belong to the old one
+  // THE ROOFTOP (owner, 2026-12-22), on any flat top. Looks only: nothing priced reads it.
+  const rooftop = readWhole(design)?.roof ?? "";
+  const roofNow = ROOFS.find((r) => r.key === roofKind(rooftop));
+  const pickRooftop = (roof: string) => onDesign(roof ? writeWhole(design, { key: "", shape: 1, ground: 1, finish: 1, roof }) : withoutWhole(design));
+  const roofShort = (r: (typeof ROOFS)[number]) => runs && !roofFits(r.key, runs.roof.side, runs.roof.area)
+    ? `Needs a roof of ${Math.round(r.area * 10.764 / 100) * 100} sf, at least ${Math.round(r.side * 3.281)} ft wide` : undefined;
+  // a roof or a crown takes the rooftop's place
+  const pickTop = (patch: Partial<BuildingDesign>) => setDesign({ ...patch, ...(rooftop && { kit: undefined }) });
+  // a new facade drops the kit and its parts, which belong to the old one; the rooftop stays
   const pickFacade = (facade: string | undefined) => {
     const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design;
-    onDesign(facade ? { ...rest, facade } : rest);
+    const next: BuildingDesign = facade ? { ...rest, facade } : rest;
+    onDesign(rooftop ? writeWhole(next, { key: "", shape: 1, ground: 1, finish: 1, roof: rooftop }) : next);
   };
   const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
 
@@ -219,7 +234,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   // THE CATALOGUE OPENS ON ASKING (owner, 2026-12-02): "Fits the street" keeps it shut
   const [picking, setPicking] = useState(() => !!design.facade);
   const showCatalogue = picking || !!design.facade;
-  const baseWhy = (b: (typeof BASES)[number]) => floors < b.minFloors ? `Needs ${b.minFloors}+ floors` : shops && !b.shops ? "Shops at grade keep their shopfronts: only the arcade goes over them" : undefined;
+  const baseWhy = (b: (typeof BASES)[number]) => floors < b.minFloors ? fromFloors(b.minFloors) : shops && !b.shops ? "Shops keep their shopfronts. Only the arcade goes with them" : undefined;
   // WHAT THE LOT AS DRAWN CAN TAKE (RealCity onPreviewFits): the landmarks
   // that fit its footprint, and whether its top is four-sided enough for a
   // pitched roof. Null while no preview is drawn; then nothing is greyed on it.
@@ -234,7 +249,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   const matches = ({ key }: { key: string }) => topMatches(key, roofFront);
   const landmarkWhy = design.signature
     ? "The landmark sets its own roof, ground floor and details. " + (part ? "Select a different form in Shape to edit them." : "Select None under Landmark tower to edit them.")
-    : "This street landmark sets its own roof and details. Choose a facade to change it.";
+    : "This building sets its own roof and details. Choose a facade to change them.";
   // DEPTH IN TWO PARTS (owner, 2026-12-15): the wall, one of; what stands
   // off it, any of. An old design that named an add-on as its depth reads
   // as that add-on on the street's wall.
@@ -245,7 +260,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
     const next = adds.includes(k) ? adds.filter((a) => a !== k) : [...adds, k];
     setDesign({ depthAdd: next.length ? next : undefined, ...(legacyAdd ? { depth: undefined } : {}) });
   };
-  const depthNote = [wallDepth ? DEPTH_WALLS.find((d) => d.key === wallDepth)?.blurb : "The wall as the facade's period makes it",
+  const depthNote = [wallDepth ? DEPTH_WALLS.find((d) => d.key === wallDepth)?.blurb : "The wall as this facade usually has it",
     ...adds.map((a) => DEPTH_ADDS.find((d) => d.key === a)?.name.toLowerCase())].filter(Boolean).join(", plus ");
   const flat = isDeck(design.roof) || design.roof === "flat";
   const tops = [
@@ -253,13 +268,13 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
       why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors`
         : streetLandmark ? landmarkWhy
         : r.key !== "flat" && r.key !== "mansard" && fits && !fits.includes(`roof:${r.key}`) ? r.key === "sawtooth"
-          ? "Sawtooth roofs need four straight sides and over 120 m² on the highest tier. Check the corner treatment."
-          : "A pitched roof needs a four-sided top. Check the corner treatment." : undefined })),
+          ? "A sawtooth roof needs four straight sides and over 1,300 sf on the top floor. Try square corners."
+          : "A pitched roof needs a top with four sides. Try square corners." : undefined })),
     ...CROWN_CHOICES.filter(matches).map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: flat ? design.roof : undefined } as Partial<BuildingDesign>,
-      why: floors < c.minFloors ? `From ${c.minFloors} floors`
+      why: floors < c.minFloors ? fromFloors(c.minFloors)
         : streetLandmark ? landmarkWhy
-        : layout === "court" ? "This block stands round a court: it has no one top to crown"
-        : layout === "row" ? "This is a row of houses: it has no one top to crown" : undefined })),
+        : layout === "court" ? "This building stands around a courtyard, so it has no single top for a crown"
+        : layout === "row" ? "This is a row of houses, so it has no single top for a crown" : undefined })),
   ];
   // a crown the desk no longer offers (the wedding cake, now the Setbacks
   // form) reads as the street's top, as the map draws it
@@ -276,8 +291,10 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const topNote = [isDeck(design.roof) ? DECKS[design.roof] : null, tops.find(o => o.id === topNow)?.name].filter(Boolean).join(" · ");
-  const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
-  const runs = useMemo(() => showCatalogue && (!part || part === "facade")
+  // (a saved design's retired landmark shows as the one it now stands as, listed whatever its year)
+  const sigNow = design.signature && standsAs(design.signature);
+  const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from || f.key === sigNow);
+  const runs = useMemo(() => (showCatalogue && (!part || part === "facade")) || show("sky")
     ? facadeRuns(lotsNow(), bbl, cov, floors, cls, year, design) : undefined,
     [showCatalogue, part, bbl, cov, floors, cls, year, design]);
   const recommended = styles.filter(f => preferredFacade(f.key, floors, projectUse, year)
@@ -287,7 +304,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   return (
     <div className="build-desk bd-look">
       {withForm && !product && (
-        <Sec title="Form" note={design.form ? "changes the floor area, so the price" : "the setback the lot takes"}>
+        <Sec title="Form" note={design.form ? "changes the floor area, so the price" : "how the building steps back"}>
           <div className="bd-opts"><FormChips design={design} forms={forms} floors={floors} setDesign={onDesign} /></div>
           <StepsRow site={{ bbl, floors, cov, year, cls }} design={design} setDesign={onDesign} product={product} />
         </Sec>
@@ -344,13 +361,13 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
       </Sec>}
       {!product && <>
         {streetLandmark && (show("sky") || show("details")) && <div className="bd-sub">{landmarkWhy}</div>}
-        {show("sky") && <Sec title="Ground floor" note={design.base ? BASES.find((b) => b.key === design.base)?.blurb : shops ? "Shopfronts along the street" : "What the street does at this height"}>
+        {show("sky") && <Sec title="Ground floor" note={design.base ? BASES.find((b) => b.key === design.base)?.blurb : shops ? "Shopfronts along the street" : "Same as its neighbours"}>
           {groundTop}
           {!streetLandmark && <>
           {groundTop && <div className="bd-sub-h">Its look</div>}
           <div className="bd-opts">
             <Chip on={!design.base} title={shops ? "Shopfronts along the street" : undefined} onClick={() => setDesign({ base: undefined })}>{STREETS}</Chip>
-            {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>; })}
+            {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}<Limit why={why} /></Chip>; })}
           </div>
           </>}
         </Sec>}
@@ -358,30 +375,30 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
           <div className="bd-sub-h">The wall</div>
           <div className="bd-opts">
             <Chip on={!wallDepth} onClick={() => setDesign({ depth: undefined })}>{STREETS}</Chip>
-            {DEPTH_WALLS.map((d) => { const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : undefined; return <Chip key={d.key} on={wallDepth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}</Chip>; })}
+            {DEPTH_WALLS.map((d) => { const why = floors < d.minFloors ? fromFloors(d.minFloors) : undefined; return <Chip key={d.key} on={wallDepth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}<Limit why={why} /></Chip>; })}
           </div>
           <div className="bd-sub-h">Added details</div>
           <div className="bd-opts">
             {DEPTH_ADDS.map((d) => {
               const on = adds.includes(d.key);
-              const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : !on && d.key === "balconies" && adds.includes("bays") ? "Pop-out bays take the same bays: take them off first"
-                : !on && d.key === "bays" && adds.includes("balconies") ? "Balconies take the same bays: take them off first"
-                : !on && d.key === "balconies" && wallDepth === "loggias" ? "Loggias are this wall's balconies" : undefined;
-              return <Chip key={d.key} on={on} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => toggleAdd(d.key)}>{d.name}</Chip>;
+              const why = floors < d.minFloors ? fromFloors(d.minFloors) : !on && d.key === "balconies" && adds.includes("bays") ? "Pop-out bays are in the way. Take them off first"
+                : !on && d.key === "bays" && adds.includes("balconies") ? "Balconies are in the way. Take them off first"
+                : !on && d.key === "balconies" && wallDepth === "loggias" ? "This wall has loggias, which are its balconies" : undefined;
+              return <Chip key={d.key} on={on} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => toggleAdd(d.key)}>{d.name}<Limit why={why} /></Chip>;
             })}
           </div>
         </Sec>}
-        {!streetLandmark && show("details") && secondMats.length > 0 && <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
+        {!streetLandmark && show("details") && secondMats.length > 0 && <Sec title="Second material" note={glassFront ? "An all-glass wall has one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material throughout"}>
           <div className="bd-pair">
             <span className="bd-pair-k">Where</span>
             <div className="bd-opts">
               <Chip on={!design.second || glassFront} onClick={() => setDesign({ second: undefined })}>None</Chip>
               {SECOND_ATS.map((a) => {
-                const why = glassFront ? "A glass front takes no second cladding" : floors < a.minFloors ? `Needs ${a.minFloors}+ floors`
-                  : a.key !== "top" && fits && !fits.includes("second:bays") ? "A second material needs at least 6 m of frontage" : undefined;
-                return <Chip key={a.key} on={!glassFront && design.second?.at === a.key} disabled={!!why} title={why ? `${a.blurb} · ${why}` : a.blurb} onClick={() => setDesign({ second: { facade: secondMat, at: a.key } })}>{a.name}</Chip>;
+                const why = glassFront ? "A glass front takes no second material" : floors < a.minFloors ? fromFloors(a.minFloors)
+                  : a.key !== "top" && fits && !fits.includes("second:bays") ? "A second material needs at least 20 ft of street front" : undefined;
+                return <Chip key={a.key} on={!glassFront && design.second?.at === a.key} disabled={!!why} title={why ? `${a.blurb} · ${why}` : a.blurb} onClick={() => setDesign({ second: { facade: secondMat, at: a.key } })}>{a.name}<Limit why={why} /></Chip>;
               })}
-              {glassFront && <span className="bd-terms bd-inline" title="Glass is the whole wall here: choose a solid facade for a second material">All glass</span>}
+              {glassFront && <span className="bd-terms bd-inline" title="This wall is all glass. Choose a solid facade to add a second material">All glass</span>}
             </div>
           </div>
           {design.second && !glassFront && <div className="bd-pair">
@@ -391,22 +408,22 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
             </div>
           </div>}
         </Sec>}
-        {!streetLandmark && show("details") && <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "As the street turns them, mostly square. For a glass corner: Second material, Corners"}>
+        {!streetLandmark && show("details") && <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "Same as its neighbours, mostly square. For glass corners, choose Corners under Second material"}>
           <div className="bd-opts">
-            <Chip on={!design.corner} title="As the street turns its corners" onClick={() => setDesign({ corner: undefined })}>{STREETS}</Chip>
+            <Chip on={!design.corner} title="Same as its neighbours" onClick={() => setDesign({ corner: undefined })}>{STREETS}</Chip>
             {CORNERS.map((c) => {
-              const why = floors < c.minFloors ? `Needs ${c.minFloors}+ floors`
-                : streetLandmark ? "The landmark form sets its own corners"
-                : c.key === "tower" && fits && !fits.includes("corner:tower") ? "A corner tower needs two adjoining sides over 6 m on the highest tier" : undefined;
-              return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}</Chip>; })}
+              const why = floors < c.minFloors ? fromFloors(c.minFloors)
+                : streetLandmark ? "The landmark sets its own corners"
+                : c.key === "tower" && fits && !fits.includes("corner:tower") ? "A corner tower needs two sides over 20 ft that meet, on the top floor" : undefined;
+              return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}<Limit why={why} /></Chip>; })}
           </div>
         </Sec>}
-        {show("sky") && <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : topNote || (design.signature ? "Set by the landmark" : undefined)}>
+        {show("sky") && <Sec title="Roof and crown" note={topNow === "auto" ? "Same as its neighbours" : topNote || (design.signature ? "Set by the landmark" : undefined)}>
           <div className="bd-pair">
             <span className="bd-pair-k">Roof</span>
             <div className="bd-opts">
-              <Chip on={topNow === "auto"} disabled={streetLandmark} title={streetLandmark ? landmarkWhy : undefined} onClick={() => setDesign({ roof: undefined, crown: undefined })}>{STREETS}</Chip>
-              {tops.filter((o) => o.id.startsWith("roof:")).map((o) => <Chip key={o.id} on={o.id === "roof:flat" ? flat : topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+              <Chip on={topNow === "auto"} disabled={streetLandmark} title={streetLandmark ? landmarkWhy : undefined} onClick={() => pickTop({ roof: undefined, crown: undefined })}>{STREETS}</Chip>
+              {tops.filter((o) => o.id.startsWith("roof:")).map((o) => <Chip key={o.id} on={o.id === "roof:flat" ? flat : topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => pickTop(o.patch)}>{o.name}<Limit why={o.why} /></Chip>)}
             </div>
           </div>
           <div className="bd-pair">
@@ -414,7 +431,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
             <div className="bd-opts">
               {(Object.keys(DECKS) as (keyof typeof DECKS)[]).map(roof =>
                 <Chip key={roof} on={design.roof === roof} disabled={streetLandmark} title={streetLandmark ? landmarkWhy : undefined}
-                  onClick={() => setDesign({ roof })}>{DECKS[roof]}</Chip>)}
+                  onClick={() => pickTop({ roof })}>{DECKS[roof]}</Chip>)}
             </div>
           </div>
           {(SKYLINE.some(matches) ? ["Skyline", "Crown"] : ["Crown"]).map(group => <div key={group} className="bd-pair">
@@ -422,23 +439,39 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
             <div className="bd-opts">
               {tops.filter(o => o.id.startsWith("crown:") &&
                 SKYLINE.some(c => o.id === `crown:${c.key}`) === (group === "Skyline")).map(o =>
-                <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>
-                  {o.name}{o.why?.startsWith("From ") && <span className="bd-sub"> · {o.why}</span>}
+                <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => pickTop(o.patch)}>
+                  {o.name}<Limit why={o.why} />
                 </Chip>)}
             </div>
           </div>)}
-          <div className="bd-sub">Choices follow {styleOf(roofFront)?.name ?? "the upper facade"}..</div>
+          <div className="bd-sub">These follow the {styleOf(roofFront)?.name ?? "upper"} facade.</div>
         </Sec>}
-        {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
+        {show("sky") && !streetLandmark && <Sec title="Rooftop" note={roofNow ? roofShort(roofNow) ?? roofNow.blurb : "What a building like this usually has"}>
+          <div className="bd-opts">
+            <Chip on={!rooftop} onClick={() => pickRooftop("")}>{STREETS}</Chip>
+            {ROOFS.map((r) => {
+              const why = roofShort(r);
+              return <Chip key={r.key} on={roofKind(rooftop) === r.key} disabled={!!why} title={why ? `${r.blurb} · ${why}` : r.blurb} onClick={() => pickRooftop(r.key + 1)}>{r.name}</Chip>;
+            })}
+          </div>
+          {roofNow && <div className="bd-pair">
+            <span className="bd-pair-k">Plan</span>
+            <div className="bd-opts">
+              {roofNow.plans.map((name, i) =>
+                <Chip key={name} on={roofLook(rooftop) === i + 1} onClick={() => pickRooftop(roofNow.key + (i + 1))}>{name}</Chip>)}
+            </div>
+          </div>}
+        </Sec>}
+        {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === sigNow)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A landmark replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
           {floors >= SIGNATURE_MIN_FLOORS ? (
             <div className="bd-opts">
               <Chip on={!design.signature} onClick={() => setDesign({ signature: undefined })}>None</Chip>
-              {landmarks.map((f) => { const why = floors < f.minFloors ? `needs ${f.minFloors}+ floors` : fits && !fits.includes(f.key) ? ((design.stack?.length ?? 0) > 1 ? "can't take your steps on this lot" : "doesn't fit this lot's footprint") : undefined;
-                return <Chip key={f.key} on={design.signature === f.key} disabled={!!why}
+              {landmarks.map((f) => { const why = floors < f.minFloors ? fromFloors(f.minFloors) : fits && !fits.includes(f.key) ? ((design.stack?.length ?? 0) > 1 ? "It cannot take your steps on this lot" : "It does not fit this lot") : undefined;
+                return <Chip key={f.key} on={sigNow === f.key} disabled={!!why}
                 title={why ? `${f.blurb} · ${why}` : f.blurb}
-                onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}</Chip>; })}
+                onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}<Limit why={why} /></Chip>; })}
             </div>
-          ) : <div className="bd-empty">{`Needs ${SIGNATURE_MIN_FLOORS}+ floors`}</div>}
+          ) : <div className="bd-empty">{fromFloors(SIGNATURE_MIN_FLOORS)}</div>}
         </Sec>}
         {!streetLandmark && show("details") && <Sec title="Trim" note={design.trim === undefined ? "Matches the facade" : TRIM_PAINTS[design.trim]?.name}>
           <div className="bd-paints" role="radiogroup" aria-label="Trim">

@@ -13,6 +13,7 @@ on:
       - "broadway-and-wall/src/**"
       - "broadway-and-wall/engine-rs/**"
       - "broadway-and-wall/engine-gd/**"
+      - "broadway-and-wall/mason/**"
       - "broadway-and-wall/prototypes/street-block/godot/**"
       - "broadway-and-wall/prototypes/street-block/blender/**"
       - "broadway-and-wall/prototypes/street-block/tools/**"
@@ -85,6 +86,21 @@ jobs:
           (cd broadway-and-wall/engine-rs && (rustup show active-toolchain || rustup toolchain install))
           (cd broadway-and-wall/engine-gd && (rustup show active-toolchain || rustup toolchain install))
           (cd broadway-and-wall/engine-rs && (wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force))
+      # THE BUILDING LIBRARY (mason/gd; tools/package-mason.sh) in caches of its own: GitHub finds a cache by its list of
+      # paths as well as its key, so one more path in the engine's list above would lose the engine's build. First its
+      # DLL with the stamp of what it was made of; the build of its crates only when that DLL is out of date
+      - uses: actions/cache@v4
+        id: mason
+        with:
+          path: broadway-and-wall/mason/gd/built
+          key: winbuild-mason-dll-${{ hashFiles('broadway-and-wall/mason/**', 'broadway-and-wall/prototypes/street-block/tools/package-mason.sh') }}
+          restore-keys: winbuild-mason-dll-
+      - uses: actions/cache@v4
+        if: steps.mason.outputs.cache-hit != 'true'
+        with:
+          path: broadway-and-wall/mason/gd/target
+          key: winbuild-mason-crates-${{ hashFiles('broadway-and-wall/mason/gd/Cargo.lock', 'broadway-and-wall/mason/gd/rust-toolchain.toml') }}
+          restore-keys: winbuild-mason-crates-
       # the last build's outputs (owner, 2026-12-16: builds too slow): release.sh skips each step whose inputs
       # are unchanged (its .stamp-* files), and Godot's import cache in out/proj reimports only what changed
       # The building kit comes from this checkout. Never restore an older GLB over it.

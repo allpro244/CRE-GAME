@@ -85,6 +85,8 @@ fn leave_line(s: &GameState, i: usize, before: Option<&str>, left: &[String], le
 }
 /// corporate.ts deathsAndLog: this month's deaths at one firm, to its log and the street's news. True when somebody died.
 fn deaths_and_log(s: &mut GameState, i: usize) -> bool {
+    // every seat's month already drawn and still to come: nothing below would write a thing
+    if s.rivals[i].mind.as_ref().is_some_and(|m| m.people.iter().all(|p| p.diesM.is_some_and(|d| !(d.0 <= s.month.0)))) { return false; }
     let before = mind_at(s, i).people.first().map(|p| p.name.clone());
     // firmMind.ts principalDeaths (each principal's month drawn once, kept on the person)
     let mut m = s.rivals[i].mind.clone().unwrap();
@@ -278,7 +280,7 @@ fn absorb(s: &mut GameState, p: &JsMap<ParcelRecord>, from: usize, into: usize) 
     rivaldebt::sync_debt(s, into);
     let m = s.month;
     let r = &mut s.rivals[from];
-    r.bbls = Vec::new(); r.debt = JsNum(0.0); r.cash = JsNum(0.0); r.uncalled = Some(JsNum(0.0)); r.aum = Some(JsNum(0.0)); r.stressMs = Some(JsNum(0.0));
+    r.bbls = Default::default(); r.debt = JsNum(0.0); r.cash = JsNum(0.0); r.uncalled = Some(JsNum(0.0)); r.aum = Some(JsNum(0.0)); r.stressMs = Some(JsNum(0.0));
     r.heldSince = Some(JsMap::new());
     r.extendedTo = None; r.balloonSale = None; r.deliveredM = None; r.fundRaise = None;
     r.failedM = Some(m);
@@ -307,7 +309,7 @@ fn complete_merger(s: &mut GameState, p: &JsMap<ParcelRecord>, into: usize, from
 /// plans.ts firmLimit(s, parcels, r, rec): its value for the deed, with no view of its own given.
 pub(super) fn limit_max(s: &GameState, lp: &LandPx, recs: Recs, mk: Option<&crate::land::market::Market>, r: &Rival, rec: &ParcelRecord) -> Option<f64> {
     let lot = mk.and_then(|m| firmplans::lot_of(s, rec, m));
-    firmplans::firm_limit(s, lp, recs, r, rec, None, &firmplans::PlanOpts::default(), lot.as_ref()).map(|l| l.max)
+    firmplans::limit_of(s, lp, recs, r, rec, None, &firmplans::PlanOpts::default(), lot.as_ref()).map(|l| l.max)
 }
 
 /// The month's read of the town for the firms' valuations (a land market, a price ruler, records by deed).
@@ -453,7 +455,7 @@ fn sell_to_institution(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize) -> 
     if !pool_covers(s, nav) { return false; }
     let (buyer, capital, inst) = institution_for(s, i);
     if !gain_from_trade(s, p, i, &inst) { return false; }
-    let text = format!("{}'s founders have retired and sold the firm to {buyer}, on a decade's record that beat the street. Name retained; expect a more conservative strategy.", s.rivals[i].name);
+    let text = format!("{}'s founders have retired and sold the firm to {buyer}, on a decade's record that beat the city's other firms. Name retained; expect a more conservative strategy.", s.rivals[i].name);
     complete_platform_sale(s, i, &buyer, capital, &inst, nav, text);
     true
 }
@@ -524,7 +526,7 @@ fn hand_over(s: &mut GameState, i: usize, path: Path) {
     if path == Path::Institution { return; }
     let name = s.rivals[i].name.clone();
     news(s, "info", if path == Path::Heirs { format!("{name} passed to the next generation; the family keeps the buildings.") }
-        else { format!("{name}'s founders have retired. The next partners carry the firm on, raising on the record they inherit.") });
+        else { format!("{name}'s founders have retired. The next partners carry the firm on, raising money on the record they inherit.") });
 }
 /// corporate.ts runOff: no new deals, no raise; the book goes out against a deadline.
 fn run_off(s: &mut GameState, i: usize, until_m: f64) {
@@ -581,7 +583,7 @@ fn retire_in_kind(s: &mut GameState, i: usize) -> bool {
     x.cash = JsNum(x.cash.0 - x.debt.0);
     x.distributed = Some(JsNum(x.distributed.map_or(0.0, |v| v.0) + max(0.0, x.cash.0)));
     x.lineBal = Some(JsNum(0.0));
-    x.debt = JsNum(0.0); x.cash = JsNum(0.0); x.bbls = Vec::new(); x.uncalled = Some(JsNum(0.0)); x.aum = Some(JsNum(0.0));
+    x.debt = JsNum(0.0); x.cash = JsNum(0.0); x.bbls = Default::default(); x.uncalled = Some(JsNum(0.0)); x.aum = Some(JsNum(0.0));
     x.heldSince = Some(JsMap::new());
     x.failedM = Some(m);
     x.endReason = Some(RivalEndReason::Retired);
@@ -618,7 +620,8 @@ fn succession(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize) {
         let by = heirs_sell_by_m(s, &s.rivals[i]);
         run_off(s, i, by);
         career(s, i, format!("The heirs decided to sell, in {}", crate::fmt::number_to_string(year(s))));
-        let t = format!("{} heirs are exiting: {} buildings to be sold over the next few years.", s.rivals[i].name, s.rivals[i].bbls.len());
+        let n = s.rivals[i].bbls.len();
+        let t = format!("The heirs of {} are selling: {n} building{} over the next few years.", s.rivals[i].name, if n == 1 { "" } else { "s" });
         news(s, "deal", t);
         return;
     }
@@ -631,9 +634,9 @@ fn succession(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize) {
     let closed_end = h.get("kind").and_then(|k| k.as_str()) == Some("closed_end");
     let end_m = h.get("endM").and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
     run_off(s, i, if closed_end && end_m > s.month.0 { min(end_m, by_hold) } else { by_hold });
-    career(s, i, format!("The founders retired in {} with nobody to raise on their record; the firm is running off its book", crate::fmt::number_to_string(year(s))));
+    career(s, i, format!("The founders retired in {} with nobody to take over; the firm makes no new deals and is selling its buildings", crate::fmt::number_to_string(year(s))));
     let n = s.rivals[i].bbls.len();
-    let t = format!("{}'s founders have retired and nobody has taken the firm on. It is running off: no new deals, and its {n} building{} will be sold as their holds end.", s.rivals[i].name, if n == 1 { "" } else { "s" });
+    let t = format!("{}'s founders have retired and nobody has taken the firm on. It makes no new deals, and its {n} building{} will be sold when their planned holding periods end.", s.rivals[i].name, if n == 1 { "" } else { "s" });
     news(s, "deal", t);
 }
 

@@ -68,6 +68,8 @@ export interface Spec {
 /** The typed Rust engine's calls the switch uses (engine-rs/src/lib.rs). */
 export interface IfaceEngine {
   state_hold(json: string): string;
+  /** The held state moved on by the fields that changed (engine-rs state/patch.rs); a build before it has none. */
+  state_patch?(patch: string): string;
   state_held(): string;
   iface_call(name: string, args: string, read: boolean): string;
   /** a call that makes a state (sim.ts newGame): the state made, held after it */
@@ -153,8 +155,39 @@ let heldObj: GameState | null = null;
  * screens ask some reads several times a render (cycleDigest 4-8 times a month, 45-90 ms each in the page's Rust).
  * Kept as text and parsed per call, so no caller shares an object with another.
  */
-const readMemo = new Map<string, string>();
-function setHeld(s: GameState | null): void { if (s !== heldObj) readMemo.clear(); heldObj = s; }
+let readMemo = new Map<string, string>();
+/**
+ * The answers of the states already left, for as long as the state itself is kept. Rust holds one state, so a read
+ * on last month's was refused and came back as its empty value: "since last month" then printed the whole credit
+ * line, every deed's whole value and all the deposits as this month's change. What was asked while a state was held
+ * still answers on it (state/store.ts keepLastMonth asks what the comparisons need before the month closes).
+ */
+const pastMemo = new WeakMap<GameState, Map<string, string>>();
+function setHeld(s: GameState | null): void {
+  // a state held again keeps what it answered (the month's own answers land on the page a moment before the store
+  // moves to it: a read in between goes back to the month on screen)
+  if (s !== heldObj) { readMemo = (s && (pastMemo.get(s) ?? stillGood(heldObj, s))) || new Map(); if (s) pastMemo.set(s, readMemo); }
+  heldObj = s;
+}
+/**
+ * THE PLAYER'S OWN MARKS: the starred buildings and the standing buy box. No figure in the game comes from them; the
+ * only reads that look at them are named here (engine-rs/tests/state_patch.rs keeps the list whole), so after a star
+ * every other answer on screen still stands and is not asked again: the largest city's City desk read 6,300 answers
+ * over for one star.
+ */
+const MARKS: Record<string, readonly string[]> = {
+  watch: ["attentionItems", "stopRuleData", "stopAt"],
+  buyBox: ["attentionItems", "stopRuleData", "stopAt", "inBuyBox"],
+};
+/** What `was` answered that `now` would answer the same, where only marks differ between them; else null. */
+function stillGood(was: GameState | null, now: GameState): Map<string, string> | null {
+  if (!was) return null;
+  const a = was as unknown as Record<string, unknown>, b = now as unknown as Record<string, unknown>;
+  const moved = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => fieldOf(a, k) !== fieldOf(b, k));
+  if (!moved.length || moved.some((k) => !Object.hasOwn(MARKS, k))) return null;
+  const reads = new Set(moved.flatMap((k) => MARKS[k]));
+  return new Map([...readMemo].filter(([k]) => !reads.has(k.slice(0, k.indexOf("\u0001")))));
+}
 /** The game's current state, for a call that is handed only a piece of it (a record, a holding). */
 let current: GameState | null = null;
 
@@ -170,11 +203,14 @@ export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): voi
  */
 export function ifaceAdopt(s: GameState, text: string): boolean {
   if (!engine || !townReady()) return false;
-  const r = engine.state_hold(text);
+  const r = engine.state_hold(wire(text).body);
   if (r) { setHeld(null); return false; }
   setHeld(s);
   return true;
 }
+
+/** A later month than `s` is held: the page has its answers, and the store is about to move to it. */
+export const ifaceAhead = (s: GameState): boolean => !!heldObj && heldObj.seed === s.seed && heldObj.month > s.month;
 
 /** The state the game is on (the store calls this when `game` changes). */
 export function ifaceState(s: GameState | null): void { current = s; }
@@ -240,6 +276,7 @@ function townReady(): boolean {
   const p = engine.parcels_load(JSON.stringify(table)), a = engine.adjacency_load(JSON.stringify(adj ?? null));
   if (String(p).startsWith("error") || String(a).startsWith("error")) { townAt = null; return false; }
   townAt = { table, adj, cuts };
+  for (const s of [heldObj, current]) if (s) pastMemo.delete(s);
   setHeld(null); // a state read before the town changed was read against the old one
   return true;
 }
@@ -250,9 +287,12 @@ function hold(s: GameState, c: Count): string | null {
   // a projection) would otherwise send the whole state across at every turn between the two, ~0.2 s a time on the
   // page (7 crossings a month where the store set one new state); on another state TypeScript answers
   if (s !== current) return "not the game's state";
-  const text = JSON.stringify(s, replacer);
-  const r = engine!.state_hold(text);
-  if (r) { setHeld(null); return `hold: ${r.slice(0, 60)}`; }
+  const patch = engine!.state_patch && heldObj ? statePatch(heldObj, s) : null;
+  // (a patch the engine will not take leaves it part-way between the two: the whole state then replaces it)
+  if (patch === null || engine!.state_patch!(patch)) {
+    const r = engine!.state_hold(nativeStateText(s));
+    if (r) { setHeld(null); return `hold: ${r.slice(0, 60)}`; }
+  }
   setHeld(s);
   c.crossings++;
   return null;
@@ -427,8 +467,47 @@ export function landed(s: GameState): GameState {
 // (including an edited copy or a loaded save) must serialize its own fields.
 let snapshot = new WeakMap<GameState, string>();
 
-export function decodeNativeState(text: string): GameState {
-  const state = parseEngineJson(text) as GameState;
+/** The marks of a state's big fields as the engine sent them ([key, .., from, to]; engine-rs state/mod.rs text_with_cuts), and the state's own text. */
+type Mark = (string | number)[];
+function wire(text: string): { cuts: Mark[]; body: string } {
+  if (!text.startsWith('{"cuts":')) return { cuts: [], body: text };
+  const at = text.indexOf("\u0001");
+  return { cuts: (JSON.parse(text.slice(0, at)) as { cuts: Mark[] }).cuts, body: text.slice(at + 1) };
+}
+/** The newest state's big fields, to be read once the page is idle (`dropStateText`). `own` gives one that has to wait
+ *  longer its own piece of the text, so the whole can go. */
+let unread: { read: () => void; own: () => void }[] = [];
+/** `o[key]` read from its piece of the text the first time anything reads it (a copy, a save and a screen alike), then plain. */
+function later(o: Record<string, unknown>, key: string, text: string, from: number, to: number): void {
+  let whole: string | null = text, piece = "";
+  const set = (value: unknown) => { whole = null; piece = ""; Object.defineProperty(o, key, { value, writable: true, enumerable: true, configurable: true }); };
+  const get = () => { const v = parseEngineJson(whole === null ? piece : whole.slice(from, to)); set(v); return v; };
+  Object.defineProperty(o, key, { get, set, enumerable: true, configurable: true });
+  // a slice keeps the text it is of; joined to a space and looked into, it is written out as a string of its own
+  unread.push({ read: () => { void o[key]; }, own: () => { if (whole !== null) { piece = " " + whole.slice(from, to); piece.charCodeAt(1); whole = null; } } });
+}
+/** `o[key]` to hold against another's: one nobody has read yet is not read for it (it is no other state's value: a copy reads it). */
+function fieldOf(o: Record<string, unknown>, key: string): unknown {
+  const d = Object.getOwnPropertyDescriptor(o, key);
+  return d?.get ?? d?.value;
+}
+function ownPieces(): void { for (const f of unread) f.own(); unread = []; }
+
+/**
+ * The state from the engine's text. Its big fields (the household register's columns, the firms' ledger, the street's
+ * rolls) are three quarters of the text and few screens read them: where the engine marked them off, each is parsed
+ * when something first reads it, so a month's click does not wait for them.
+ */
+export function decodeNativeState(sent: string): GameState {
+  const { cuts, body: text } = wire(sent);
+  ownPieces();
+  let rest = "", from = 0;
+  for (const c of cuts) { rest += text.slice(from, c.at(-2) as number) + "null"; from = c.at(-1) as number; }
+  const state = parseEngineJson(cuts.length ? rest + text.slice(from) : text) as GameState;
+  for (const c of cuts) {
+    const [a, b] = c.slice(-2) as [number, number], keys = c.slice(0, -2) as string[], key = keys.pop()!;
+    later(keys.reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], state) as Record<string, unknown>, key, text, a, b);
+  }
   snapshot = new WeakMap();
   // An owner clock of null becomes Infinity, which serializes back to null.
   // Other legacy fixups can change the wire representation. Re-encode those.
@@ -441,6 +520,84 @@ export function decodeNativeState(text: string): GameState {
 
 export function nativeStateText(state: GameState): string {
   return snapshot.get(state) ?? JSON.stringify(state, replacer);
+}
+
+/** Every engine holds the latest state: nobody reads its text again (an engine that comes later has it written anew).
+ *  The whole map goes, not one key: a copy of that state (its alerts put away as toasts) would leave the original's text. */
+export function dropStateText(): void {
+  snapshot = new WeakMap();
+  // what no screen has asked for yet is read now, one field to an idle moment: a page opened later finds it there, and
+  // so does the autosave (which goes by what its write cost)
+  const rest = unread;
+  const next = () => {
+    if (unread !== rest) return;   // (a newer state is in: `ownPieces`)
+    rest.shift()?.read();
+    if (rest.length) requestIdleCallback(next);
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(next); else ownPieces();
+}
+/**
+ * The states one engine thread left waiting for the other (state/nativeMonth.ts), and the key each waits under: only
+ * one the page holds just as the engine wrote it (its snapshot), so taking it is the same as sending its text.
+ */
+const passed = new WeakMap<GameState, string>();
+/** `held`: lane 0 lent the very state it holds for this object, which is `state` however the page came by it. */
+export function passedAs(state: GameState, key: string, held = false): void { if (held || snapshot.has(state)) passed.set(state, key); }
+/**
+ * `state` onto an engine thread: taken from where the other thread left it, else what changed from the state the thread
+ * holds (`was`; null: nothing known), else sent as its text. "" or why not.
+ */
+export async function sendState(state: GameState, call: NativeCall, was: GameState | null = null): Promise<string> {
+  const key = passed.get(state);
+  if (key) {
+    passed.delete(state);
+    if (await call("state_take", key) === "") return "";
+    was = null;   // (the thread may have been given another state while it was asked)
+  }
+  const patch = was ? statePatch(was, state) : null;
+  if (patch !== null && await call("state_patch", patch) === "") return "";
+  return call("state_hold", nativeStateText(state));
+}
+
+/**
+ * ONLY WHAT CHANGED CROSSES (engine-rs state/patch.rs). A state is ~50 MB of text in the largest city, 0.5-0.8 s to
+ * write out on the page's thread, and most of what a player does replaces one or two of its ~90 fields: the store
+ * spreads the old state into a new object, so a field that did not change is the very same value. From a state an
+ * engine holds (`was`) to the next, the patch names every field and carries the new ones; the economy (~10 MB of rent
+ * rolls, of which a purchase changes one short index) is patched field by field in its turn.
+ *
+ * Null where the whole state is the better way: the engine's own text of `now` is at hand, or nothing is shared.
+ */
+export function statePatch(was: GameState, now: GameState): string | null {
+  const from = answered.get(now);
+  if (from && from.was.deref() === was) return from.patch;
+  if (snapshot.has(now)) return null;
+  return changes(was as unknown as Fields, now as unknown as Fields, "econ");
+}
+type Fields = Record<string, unknown>;
+type Patch = { keys: string[]; set: Fields; in?: Record<string, Patch> };
+/** The patch from `a` to `b`, `inner` patched in its turn; null where most of it changed. */
+function changes(a: Fields, b: Fields, inner?: string): string | null {
+  const keys = Object.keys(b).filter((k) => fieldOf(b, k) !== undefined);
+  let set = keys.filter((k) => fieldOf(b, k) !== fieldOf(a, k));
+  if (set.length * 2 > keys.length) return null;
+  const within = inner && set.includes(inner) && a[inner] && b[inner] ? changes(a[inner] as Fields, b[inner] as Fields) : null;
+  if (within) set = set.filter((k) => k !== inner);
+  return `{"keys":${JSON.stringify(keys)},"set":{${set.map((k) => `${JSON.stringify(k)}:${JSON.stringify(b[k], replacer)}`).join(",")}}${within ? `,"in":{"${inner}":${within}}` : ""}}`;
+}
+/** `old` moved on by a patch: the same values wherever it names no change. */
+function patched(old: Fields, p: Patch): Fields {
+  const next: Fields = {};
+  for (const k of p.keys) next[k] = p.in && k in p.in ? patched(old[k] as Fields, p.in[k]) : k in p.set ? p.set[k] : old[k];
+  return next;
+}
+/** The states made from an engine's patch: that patch again, for the page's own engine to follow by. */
+const answered = new WeakMap<GameState, { was: WeakRef<GameState>; patch: string }>();
+/** `was` after an action the engine answered with the fields it changed; every other field is the same value. */
+export function patchedState(was: GameState, patch: string): GameState {
+  const s = landed(patched(was as unknown as Fields, parseEngineJson(patch) as Patch) as unknown as GameState);
+  answered.set(s, { was: new WeakRef(was), patch });
+  return s;
 }
 
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
@@ -488,11 +645,15 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   if (!townReady()) return { why: "no town" };
   const args = rustArgs(spec, a, s);
   if (typeof args === "string") return { why: args };
+  const argText = argTextOf(args);
+  const key = spec.ret === "read" ? `${name}\u0001${argText}` : null;
+  if (s !== heldObj && key !== null) {
+    const past = pastMemo.get(s)?.get(key);
+    if (past !== undefined) { c.memo++; return { v: readValue(name, spec, past.split("\u0001")[1], a, s, c) }; }
+  }
   const why = hold(s, c);
   if (why) return { why };
   let got: string;
-  const argText = argTextOf(args);
-  const key = spec.ret === "read" ? `${name}\u0001${argText}` : null;
   const known = key === null ? undefined : readMemo.get(key);
   if (known !== undefined) { c.memo++; got = known; }
   else try { got = engine.iface_call(name, argText, spec.ret === "read"); if (key !== null && !got.startsWith("error: ")) readMemo.set(key, got); }
@@ -540,6 +701,8 @@ export interface NativeLane {
   town(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number): Promise<void>;
   held(): GameState | null;
   setHeld(s: GameState | null): void;
+  /** Moves every time another state is put on the lane, or taken for a month. */
+  revision(): number;
 }
 /**
  * AN ACTION ANSWERED BY THE NATIVE ENGINE (TS_RETIRE_PLAN.md step 2b): the async counterpart of rustAnswer for the
@@ -561,19 +724,23 @@ export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTa
   if (typeof args === "string") return { why: args };
   try {
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
-    if (lane.held() !== s) {
+    // what the lane holds is about to be another state: until the answer is in, nothing else may count on it
+    // (and if something else put a state there while this one crossed, it crosses again)
+    let at: number;
+    do {
+      const was = lane.held();
       lane.setHeld(null);
-      const r = await call("state_hold", nativeStateText(s));
+      at = lane.revision();
+      const r = was === s ? "" : await sendState(s, call, was);
       if (r) return { why: `hold: ${r.slice(0, 60)}` };
-      lane.setHeld(s);
-    }
-    const got = await call("iface_call", name, JSON.stringify(args, replacer), 0, false);
+    } while (lane.revision() !== at);
+    const got = await call("iface_act", name, JSON.stringify(args, replacer));
     if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
     const [head, ret, after] = got.split("\u0001");
     const h = JSON.parse(head) as { err?: string; msg?: string };
     const r = parseEngineJson(ret) as unknown;
-    let next = s;
-    if (after) { next = decodeNativeState(after); lane.setHeld(next); }
+    const next = after ? patchedState(s, after) : s;
+    if (lane.revision() === at) lane.setHeld(next);
     if (spec.ret === "state") return { v: next };
     return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
   } catch (e) {
@@ -601,8 +768,12 @@ function nativeReadsAsked(): boolean {
   return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_NATIVE_READS === "1";
 }
 const NATIVE_READS = nativeReadsAsked();
-/** Bound both outstanding reads and previous answers, independently. */
-const WANT_MAX = 4000;
+/**
+ * Bound both outstanding reads and previous answers, independently. The outstanding ones hold a read of every lot in
+ * the biggest town (4,404) and to spare: under that, a list of all buildings dropped its first rows' reads each
+ * round and asked for them again the next.
+ */
+const WANT_MAX = 12000, LAST_MAX = 4000;
 const nr = {
   /** the state the cache answers for */
   s: null as GameState | null,
@@ -689,10 +860,13 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
   let n = 0;
   try {
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
-    if (lane.held() !== s) {
+    const was = lane.held();
+    if (was !== s) {
       lane.setHeld(null);
-      const r = await call("state_hold", nativeStateText(s));
-      if (r) return 0;
+      const at = lane.revision();
+      if (await sendState(s, call, was)) return 0;
+      // an action took the lane: asked again once it is done (state/nativeReads.ts fill)
+      if (lane.revision() !== at) { setTimeout(() => nr.filler?.(s), 0); return 0; }
       lane.setHeld(s);
     }
     // every wanted read sent at once: the engine thread answers them in order, and the page waits one round trip
@@ -701,7 +875,8 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
     const gots = await Promise.all(asks.map(([, w]) => call("iface_call", w.name, w.argText, 0, true).catch((e) => `error: ${String(e)}`)));
     asks.forEach(([key, w], i) => {
       const got = gots[i];
-      if (nr.s !== s || lane.held() !== s) return;
+      // (sent while the lane held `s`, and the lane answers in order: whatever is put there since, these are on `s`)
+      if (nr.s !== s) return;
       // A fulfilled request leaves the queue. Keep its last value for the
       // next render, but only refresh it if a screen actually asks again.
       nr.want.delete(key);
@@ -713,7 +888,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       nr.answers.set(key, v);
       nr.last.delete(key);
       nr.last.set(key, v);
-      if (nr.last.size > WANT_MAX) nr.last.delete(nr.last.keys().next().value as string);
+      if (nr.last.size > LAST_MAX) nr.last.delete(nr.last.keys().next().value as string);
       n++;
     });
   } catch { lane.setHeld(null); }
@@ -735,6 +910,9 @@ function noAnswer(name: string, spec: Spec, a: unknown[], why: string): unknown 
   if ("none" in spec) return structuredClone(spec.none);
   throw new Error(`${name}: no engine answer (${why})`);
 }
+
+/** Whether `fn` hands back a bare state (a setter), with no place to say it was not answered. */
+export function isSetter(fn: unknown): boolean { return SPECS.get(fn as never)?.spec.ret === "state"; }
 
 /**
  * THE WRAPPER (src/iface/gen): the call answered by the installed engine (the typed WebAssembly build, synchronous),
@@ -778,9 +956,14 @@ if (typeof window !== "undefined")
 export async function nativeResume(raw: GameState, call: NativeCall, lane: NativeLane):
   Promise<{ v: { ok: true; state: GameState } | { ok: false; reason: string } } | { why: string }> {
   try {
-    lane.setHeld(null);
-    const h = await call("state_hold", JSON.stringify(raw, replacer));
-    if (h) return { why: `hold: ${h.slice(0, 60)}` };
+    // (a month begun meanwhile puts its own state on the lane, and the read below would hand that campaign back)
+    let mine: number;
+    do {
+      lane.setHeld(null);
+      mine = lane.revision();
+      const h = await call("state_hold", JSON.stringify(raw, replacer));
+      if (h) return { why: `hold: ${h.slice(0, 60)}` };
+    } while (lane.revision() !== mine);
     const got = await call("iface_call", "prepareSaveForResume", "[]", 0, true);
     if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
     const r = parseEngineJson(got.split("\u0001")[1]) as { ok: true; state: GameState } | { ok: false; reason: string };

@@ -8,12 +8,11 @@
 // listings off-tape and NOBODY else can take one during the window; a
 // principal the shops have never met gets nothing; and both decay paths
 // (ignored looks, gone-quiet fade) actually reduce the score.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
@@ -61,7 +60,7 @@ const advance = (g, n) => {
       if (l.earlyUntilM !== undefined && !earlySeen.has(l.bbl)) earlySeen.set(l.bbl, { listedM: l.listedM, earlyUntilM: l.earlyUntilM });
     }
     for (const n of g.news ?? []) {
-      if (n.bbl && /before the tape/.test(n.text)) lookNewsWithBbl++;
+      if (n.bbl && /first look/i.test(n.text)) lookNewsWithBbl++;
     }
     // anything that was inside its window last month must still be on the tape
     // (or the window's over) — never absorbed by somebody else mid-window

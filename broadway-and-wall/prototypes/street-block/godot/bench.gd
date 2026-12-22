@@ -1,7 +1,7 @@
 # THE PC BENCHMARK (owner, 2026-12-16): the whole lag check, played by the game itself, one results file.
 #
-#   GodotPanelsTest.exe -- --pcbench [--pcbench-size=giant] [--pcbench-dev=metropolis] [--pcbench-seed=20261216]
-#                               [--pcbench-secs=30] [--pcbench-cam=full|quick|none] [--pcbench-years=1,10,20]
+#   GodotPanelsTest.exe -- --pcbench [--pcbench-town=somewhere] [--pcbench-size=giant] [--pcbench-dev=metropolis] [--pcbench-seed=20261216]
+#                               [--pcbench-secs=30] [--pcbench-cam=one|full|quick|none|clicks] [--pcbench-years=1,10,20]
 #                               [--pcbench-out=<file.json>] [--ts-engine --ts-page]
 #   (tools/bench.ps1 runs the usual set and also records memory, CPU and GPU use from Windows)
 #
@@ -11,6 +11,8 @@
 #                                                       and the page's messages handled meanwhile
 #                 {t:"bench-cam", id, pass, q, secs, off}  fly a camera pass at a graphics quality, with some
 #                                                       systems switched off; answered {t:"bench-done", id, stats}
+#                 {t:"bench-part", name}               a part of the one benchmark starts (cam=one): noted beside the
+#                                                       results file for the launcher, which stops one that hangs
 #                 {t:"bench-save", page}               the page's own numbers: written with ours to one file
 #   here → page   {t:"bench-built", ms, at}            the city message was built (sent from shell.gd)
 #                 {t:"bench-done", id, stats}          a pass finished
@@ -22,7 +24,8 @@
 extends Node
 
 var s                      # shell.gd
-var cfg := {"size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": ""}
+var cfg := {"town": "", "size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "graphics,months,clicks", "of": "4", "launched": ""}
+var part := ""             # the part of the one benchmark that is running
 var t0_unix := 0.0
 var segs: Array = []       # finished stretches
 var cur: Dictionary = {}   # the stretch being measured ({} when none)
@@ -56,32 +59,139 @@ func _init(shell) -> void:
 
 func page_query() -> String:
 	var q := "bench=1"
-	for k in ["size", "dev", "seed", "cam", "years", "secs", "runseed", "q"]:
+	for k in ["town", "size", "dev", "seed", "cam", "years", "secs", "runseed", "q", "parts", "of"]:
 		q += "&b%s=%s" % [k, str(cfg[k]).uri_encode()]
 	return q
 
 
-# The click test (cam=clicks) runs at the player's own frame rate: how long a click waits depends on it.
+# Months and clicks run at the player's own frame rate: how long a click waits depends on it.
 func uncapped() -> bool:
-	return str(cfg["cam"]) != "clicks"
+	return part == "graphics" or part == "tour" if str(cfg["cam"]) == "one" else str(cfg["cam"]) != "clicks"
 
 
-# Where the page wants a real click (benchClicks.ts), in screen pixels, for the launcher (bench.ps1 -Clicks) to make.
-# Written aside and renamed, so it is never read half written.
-func _ask_click(m: Dictionary) -> void:
+# What the graphics part flies under, whatever the player last pressed: month 0's own sky on the benchmark's map seed, the
+# hour a game opens at, and fullscreen, as it is played. The month's real sky comes back after it.
+const PIN_SKY := {"t": "sky", "month": 1, "weather": "clear", "precipitation": 0.0, "overcast": 0.0, "snow": 0.0}
+const PIN_HOUR := 15.5
+var sky_was := {}
+
+func _part(name: String) -> void:
+	if name == "graphics" or name == "tour":
+		sky_was = s.atmo.game_sky
+		if str(sky_was.get("weather", "")) != "clear" or int(sky_was.get("month", 0)) != 1: print("BENCH sky pinned; it was ", s.atmo.game_sky)
+		s.atmo.set_sky(PIN_SKY)
+		s.atmo.set_time_of_day(PIN_HOUR)
+		s.set_display("fullscreen")
+	elif part == "graphics" or part == "tour":
+		if not sky_was.is_empty(): s.atmo.set_sky(sky_was)
+		if s.graphics != "": s.apply_graphics(s.graphics, s.graphics_overrides)   # the game's own settings, all of them
+	part = name
+	print("BENCH part ", name)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if uncapped() else restore_vsync)
+	s._apply_pause()   # the frame cap that goes with it
+	_write_whole(".part", name)
+
+
+# A small file beside the results for the launcher, written aside and renamed so it is never read half written.
+func _write_whole(ending: String, text: String) -> void:
 	if str(cfg["out"]) == "":
 		return
-	var at := Vector2(DisplayServer.window_get_position()) + Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5))) * Vector2(DisplayServer.window_get_size())
-	var path := str(cfg["out"]) + ".click"
+	var path := str(cfg["out"]) + ending
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string("%d %d %d %d" % [int(m.get("id", 0)), int(at.x), int(at.y), int(m.get("wait", 0))])
+	f.store_string(text)
 	f.close()
 	DirAccess.rename_absolute(path + ".tmp", path)
 
 
+# Where the page wants a real click (benchClicks.ts), in screen pixels, for the launcher (bench.ps1) to make.
+func _ask_click(m: Dictionary) -> void:
+	var part_at := Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5)))
+	var at := Vector2(DisplayServer.window_get_position()) + part_at * Vector2(DisplayServer.window_get_size())
+	# (and as parts of the window, for a launcher whose window is not on a screen: tools/clicks-web.mjs)
+	_write_whole(".click", "%d %d %d %d %.6f %.6f" % [int(m.get("id", 0)), int(at.x), int(at.y), int(m.get("wait", 0)), part_at.x, part_at.y])
+
+
+# Places on the map where a press finds a building, as parts of the window: the click test presses these. The game's
+# own picking answers each, so a spot that opens nothing is a fault and not a bad guess at where the building stands.
+var view0 := {}
+func _spots() -> void:
+	view0 = {"focus": s.focus, "dist": s.dist, "yaw": s.yaw, "pitch_off": s.pitch_off}
+	var size: Vector2 = s.get_viewport().get_visible_rect().size
+	var out: Array = []
+	for fy in [0.5, 0.6, 0.4, 0.7, 0.3]:
+		for fx in [0.5, 0.6, 0.4, 0.7, 0.55, 0.65, 0.45]:
+			var i: int = s._pick(Vector2(fx, fy) * size)
+			if i >= 0:
+				out.append({"bbl": str(s.B[i]["b"]["bbl"]), "x": fx, "y": fy})
+	s._send({"t": "bench-spots", "spots": out})
+
+
+# The camera back where the spots were taken (selecting a building flies it away).
+func _view_back() -> void:
+	if view0.is_empty():
+		return
+	s.fly_t = 1.0
+	s.focus = view0["focus"]; s.dist = view0["dist"]; s.yaw = view0["yaw"]; s.pitch_off = view0["pitch_off"]
+
+
+# WHAT EACH FRAME WAS SPENT ON. With --gpu-profile before the "--" (bench.ps1) Godot times every render pass on the card.
+# What it hands over in one _process belongs to the frame drawn get_frame_delay() of them earlier, whatever frame number it
+# gives (checked by switching SSIL off for one frame, 2026-12-22), so each is paired here with that frame's own time.
+# Scripts are timed from the first _process of the frame (Stamp) to this one, the last: TIME_PROCESS is a peak, not a frame.
+class Stamp extends Node:
+	var at := 0
+	func _init() -> void: process_priority = -1000000
+	func _process(_d: float) -> void: at = Time.get_ticks_usec()
+
+var stamp0 := Stamp.new()
+var tick := 0              # _process calls so far
+var past := {}             # the last few: tick -> [ms from it to the next, the script ms in that]
+var seen_frame := -1
+
+func _passes() -> void:
+	var rd := RenderingServer.get_rendering_device()
+	if rd == null or not cur.has("from"): return
+	var n := rd.get_captured_timestamps_count()
+	var f := rd.get_captured_timestamps_frame()
+	var k := tick - rd.get_frame_delay()
+	if n < 2 or f == seen_frame or k < cur["from"] or not past.has(k): return
+	seen_frame = f
+	var by := {}
+	var sum := 0.0
+	var at0 := rd.get_captured_timestamp_gpu_time(0)
+	for i in n - 1:
+		var at1 := rd.get_captured_timestamp_gpu_time(i + 1)
+		var nm := rd.get_captured_timestamp_name(i)
+		if not (nm.begins_with("<") or nm.begins_with(">")):
+			var ms := (at1 - at0) / 1.0e6
+			by[nm] = by.get(nm, 0.0) + ms
+			sum += ms
+		at0 = at1
+	var all: Dictionary = cur["passes"]   # one figure a frame for every pass, 0 where the frame had none
+	for nm in by:
+		if not all.has(nm):
+			var none := PackedFloat32Array()
+			none.resize(cur["pass_frames"]); none.fill(0.0)
+			all[nm] = none
+	for nm in all: all[nm].append(by.get(nm, 0.0))
+	cur["pass_ms"].append(past[k][0]); cur["pass_scripts"].append(past[k][1])
+	cur["pass_frames"] += 1
+	for by_gpu in [true, false]:
+		var keep: Array = cur["slow_gpu" if by_gpu else "slow_ms"]
+		var v: float = sum if by_gpu else past[k][0]
+		if keep.size() == 10 and v <= keep[9]["v"]: continue
+		var small := {}
+		for nm in by:
+			if by[nm] >= 0.05: small[nm] = snappedf(by[nm], 0.01)
+		keep.append({"v": v, "ms": snappedf(past[k][0], 0.1), "gpu": snappedf(sum, 0.1), "scripts": snappedf(past[k][1], 0.1), "passes": small})
+		keep.sort_custom(func(a, b): return a["v"] > b["v"])
+		if keep.size() > 10: keep.resize(10)
+
+
 func _ready() -> void:
+	add_child(stamp0)
 	vp_rid = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
 	# the frame rate is measured unthrottled: v-sync off for the run (restored at the end)
@@ -130,8 +240,14 @@ func handle(m: Dictionary) -> void:
 				s._send({"t": "bench-seg-done", "name": st["name"], "stats": st})
 		"bench-cam":
 			_start_cam(m)
+		"bench-part":
+			_part(str(m.get("name", "")))
 		"bench-click":
 			_ask_click(m)
+		"bench-spots":
+			_spots()
+		"bench-view":
+			_view_back()
 		"bench-save":
 			_save(m.get("page", {}), bool(m.get("partial", false)))
 
@@ -149,7 +265,8 @@ func _begin(name: String) -> void:
 		segs.append(_end())
 	cur = {"name": name, "start": now_ms(), "ms": PackedFloat32Array(), "gpu": PackedFloat32Array(), "cpu": PackedFloat32Array(),
 		"proc": PackedFloat32Array(), "calls": PackedFloat32Array(), "prims": PackedFloat32Array(), "objs": PackedFloat32Array(),
-		"ipcms": PackedFloat32Array(), "worst": [], "ipc": {}, "paused_frames": 0}
+		"ipcms": PackedFloat32Array(), "worst": [], "ipc": {}, "paused_frames": 0,
+		"scripts": PackedFloat32Array(), "passes": {}, "pass_frames": 0, "slow_gpu": [], "slow_ms": [], "pass_ms": PackedFloat32Array(), "pass_scripts": PackedFloat32Array()}
 	last_us = 0
 
 
@@ -173,6 +290,53 @@ func _max(a: PackedFloat32Array) -> float:
 	return m
 
 
+# LONG FRAMES AT A STEADY RHYTHM (a stall every 1.6 s hid in the averages, owner's run of 2026-12-22): the frames over 1.5
+# times the median, how far apart they come (a run of them counts once), and what they spent more on than the others.
+func _stalls(c: Dictionary) -> Dictionary:
+	var ms: PackedFloat32Array = c["ms"]
+	var mid := _pct(ms, 0.5)
+	if ms.size() < 20 or mid <= 0.0: return {}
+	var at := 0.0
+	var n := 0; var was := -1.0e9
+	var starts := PackedFloat32Array()
+	for v in ms:
+		if v > mid * 1.5:
+			n += 1
+			if at - was > 250.0: starts.append(at)
+			was = at
+		at += v
+	var out := {"long_frames": n, "median_ms": snappedf(mid, 0.01), "times": starts.size()}
+	if starts.size() >= 3:
+		var gaps := PackedFloat32Array()
+		for i in starts.size() - 1: gaps.append(starts[i + 1] - starts[i])
+		var usual := _pct(gaps, 0.5)
+		var near := 0
+		for g in gaps:
+			if absf(g - usual) <= usual * 0.2: near += 1
+		out["every_s"] = snappedf(usual / 1000.0, 0.01)
+		out["steady"] = near >= gaps.size() * 0.6
+	# (the timed frames only: Godot hands the card's times over later, and not for every frame)
+	var pm: PackedFloat32Array = c["pass_ms"]
+	var long_n := 0
+	for v in pm:
+		if v > mid * 1.5: long_n += 1
+	if long_n > 0 and long_n < pm.size():
+		var grew := []
+		var more := func(a: PackedFloat32Array) -> float:
+			var l := 0.0; var o := 0.0
+			for i in pm.size():
+				if pm[i] > mid * 1.5: l += a[i]
+				else: o += a[i]
+			return l / long_n - o / (pm.size() - long_n)
+		for k in c["passes"]:
+			var d: float = more.call(c["passes"][k])
+			if d >= 0.3: grew.append([k, snappedf(d, 0.1)])
+		grew.sort_custom(func(a, b): return a[1] > b[1])
+		out["grew"] = grew.slice(0, 5)
+		out["scripts_grew_ms"] = snappedf(more.call(c["pass_scripts"]), 0.1)
+	return out
+
+
 func _end() -> Dictionary:
 	var c := cur
 	cur = {}
@@ -187,6 +351,11 @@ func _end() -> Dictionary:
 	for k in c["ipc"]:
 		var r: Array = c["ipc"][k]
 		ipc[k] = {"n": r[0], "kb": snappedf(r[1] / 1024.0, 0.1), "ms": snappedf(r[2], 0.01), "max_ms": snappedf(r[3], 0.01)}
+	var passes := {}   # render pass -> [average, 95th percentile] ms on the card; one absent from a frame took none
+	for k in c["passes"]:
+		var a: PackedFloat32Array = c["passes"][k]
+		var avg_k := _avg(a)
+		if avg_k >= 0.005: passes[k] = [snappedf(avg_k, 0.001), snappedf(_pct(a, 0.95), 0.001)]
 	var w: Array = c["worst"]
 	w.sort_custom(func(a, b): return a["ms"] > b["ms"])
 	return {
@@ -202,7 +371,9 @@ func _end() -> Dictionary:
 		"draw_calls_avg": int(_avg(c["calls"])), "draw_calls_max": int(_max(c["calls"])),
 		"triangles_avg_m": snappedf(_avg(c["prims"]) / 1e6, 0.01), "objects_avg": int(_avg(c["objs"])),
 		"paused_frames": c["paused_frames"], "ipc_in": ipc, "worst": w,
-		"mem": _mem(),
+		"scripts_avg_ms": snappedf(_avg(c["scripts"]), 0.01), "scripts_p95_ms": snappedf(_pct(c["scripts"], 0.95), 0.01), "scripts_max_ms": snappedf(_max(c["scripts"]), 0.01),
+		"stalls": _stalls(c), "passes": passes, "pass_frames": c["pass_frames"], "slow_gpu": c["slow_gpu"], "slow_ms": c["slow_ms"],
+		"mem": _mem(), "window": [int(get_viewport().get_visible_rect().size.x), int(get_viewport().get_visible_rect().size.y)],
 	}
 
 
@@ -226,10 +397,20 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var ms := (now - last_us) / 1000.0 if last_us > 0 else delta * 1000.0
 	last_us = now
+	tick += 1
+	# (`ms` runs from the end of the last frame's scripts to the end of this one's: that frame's drawing, then these scripts)
+	var scripts := (now - stamp0.at) / 1000.0
+	past[tick] = [0.0, 0.0]
+	if past.has(tick - 1): past[tick - 1] = [ms, scripts]
+	past.erase(tick - 12)
 	var counting := true
+	if shadow_near and s.sun: s.sun.directional_shadow_max_distance = 1.0   # (the camera sets its own every frame, before this)
 	if not cam_job.is_empty():
 		counting = _cam_step(ms / 1000.0)
 	if counting and not cur.is_empty():
+		if not cur.has("from"): cur["from"] = tick
+		if not cam_job.is_empty() or part in ["months", "tour"]: _passes()
+		cur["scripts"].append(scripts)
 		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
 		var cpu := RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu()
 		var proc := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
@@ -244,7 +425,7 @@ func _process(delta: float) -> void:
 		var w: Array = cur["worst"]
 		if w.size() < 10 or ms > w[w.size() - 1]["ms"]:
 			var p: Vector3 = s.cam.global_position
-			w.append({"ms": snappedf(ms, 0.1), "gpu": snappedf(gpu, 0.1), "cpu_render": snappedf(cpu, 0.1), "process": snappedf(proc, 0.1),
+			w.append({"ms": snappedf(ms, 0.1), "gpu": snappedf(gpu, 0.1), "cpu_render": snappedf(cpu, 0.1), "process": snappedf(proc, 0.1), "scripts": snappedf(scripts, 0.1),
 				"ipc_ms": snappedf(ipc_frame_ms, 0.1), "ipc": ipc_frame_types.duplicate(), "at_ms": snappedf(now_ms(), 1),
 				"cam": [snappedf(p.x, 1), snappedf(p.y, 1), snappedf(p.z, 1)], "draw_calls": int(calls), "triangles_m": snappedf(prims / 1e6, 0.01),
 				"walking": s.walking, "paused": s.paused})
@@ -277,9 +458,12 @@ func _parts(name: String) -> Array:
 	var lf = s.life
 	match name:
 		"life": return [lf] if lf else []
+		# the sun's shadow of every car but the nearest, drawn apart from the cars (flow.gd SHADOW_M)
+		"carshadows": return lf.flow.get_children().filter(func(c): return c is MultiMeshInstance3D and c.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY) if lf and lf.flow else []
 		"traffic", "flow", "people", "signs": return [lf.get(name)] if lf and lf.get(name) else []
 		"marks": return [s.marks]
-		"buildings": return w.chunks.values() if w else []
+		"buildings": return w.chunks.values() + [w.mason] if w else []
+		"mason": return [w.mason] if w else []
 		"props": return w.props if w else []
 		"streets": return [w.streets] if w and w.streets else []
 		# inside the streets: the trees, and the small furniture (benches, bins, posts, hydrants...)
@@ -305,12 +489,36 @@ func _switch_off(names: Array) -> void:
 			"labels": s.captions_off = true
 			"shadows": if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = false
 			"webview": if s.web: s.web.visible = false
+			"reflection": if s.atmo: s.atmo.hold_reflection = true   # no new captures of the city for water and glass
 			"cloudvolume":
 				lighting_was.clouds = s.atmo.sky_mat.get_shader_parameter("volume_enabled")
 				s.atmo.sky_mat.set_shader_parameter("volume_enabled", false)
 			"exposure":
 				lighting_was.meter = s.cam.attributes
 				s.cam.attributes = null
+			"shadowdraw": shadow_near = true   # the shaders still read the shadow map, but almost nothing is drawn into it
+			"thinshadows":   # small mouldings cast into every shadow layer again
+				s.world.thin_cut = false
+				s._shadow_step()
+			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
+			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
+			"scale100", "scale150", "fsr2native", "taa":
+				var v: Viewport = s.get_viewport()
+				for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]: view_was[p] = v.get(p)
+				match str(nm):
+					"scale100": v.scaling_3d_scale = 1.0
+					"scale150": v.scaling_3d_scale = 1.5
+					"taa": v.use_taa = false
+					"fsr2native":
+						v.scaling_3d_scale = 1.0
+						v.use_taa = false
+						v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+						v.texture_mipmap_bias = 0.0
+			"district":   # the street traced in the windows
+				for m in ([s.world.wall_mat] + s.world.wall_mats.values()) if s.world else []:
+					if m == null: continue
+					district_was.append([m, m.get_shader_parameter("district_mix")])
+					m.set_shader_parameter("district_mix", 0.0)
 			"fsr2":
 				var vp: Viewport = s.get_viewport()
 				lighting_was.mode = vp.scaling_3d_mode
@@ -332,6 +540,24 @@ func _switch_off(names: Array) -> void:
 					nd.process_mode = Node.PROCESS_MODE_DISABLED
 
 
+var shadow_near := false
+const LEAF_MATS := ["leaves_plane", "leaves_locust", "leaves_pear"]
+func _every_leaf(on: bool) -> void:
+	for n in LEAF_MATS: s.world.streets._mats[n].set_shader_parameter("every_leaf", on)
+
+# a switch for something this build does not have: skipped at once, and named in the results
+func _absent(name: String) -> bool:
+	match name:
+		"thinshadows": return not s.world or not ("thin_cut" in s.world)
+		"leaves":
+			if not s.world or not s.world.streets: return true
+			for n in LEAF_MATS:
+				var m = s.world.streets._mats.get(n)
+				if not (m is ShaderMaterial) or not ("every_leaf" in m.shader.code): return true
+	return false
+
+var view_was := {}         # the viewport's own settings, before a switch changed them
+var district_was: Array = []
 var env_was: Array = []    # [[Environment property, value]] switched off for a pass
 func _switch_on() -> void:
 	if lighting_was.has("clouds"):
@@ -342,7 +568,18 @@ func _switch_on() -> void:
 		var vp: Viewport = s.get_viewport()
 		vp.use_taa = lighting_was.taa
 		vp.scaling_3d_mode = lighting_was.mode
+	shadow_near = false
+	if s.world and "thin_cut" in s.world and not s.world.thin_cut:
+		s.world.thin_cut = true
+		s._shadow_step()
+	if not _absent("leaves"): _every_leaf(false)
 	lighting_was.clear()
+	RenderingServer.gi_set_use_half_resolution(false)
+	for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]:   # (the mode first: it decides what the rest mean)
+		if view_was.has(p): s.get_viewport().set(p, view_was[p])
+	view_was.clear()
+	for h in district_was: h[0].set_shader_parameter("district_mix", h[1])
+	district_was = []
 	for ev in env_was:
 		if s.env: s.env.set(ev[0], ev[1])
 	env_was = []
@@ -353,17 +590,25 @@ func _switch_on() -> void:
 	s.captions_off = s.photo
 	if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = s.graphics != "low"
 	if s.web: s.web.visible = true
+	if s.atmo: s.atmo.hold_reflection = false
 
 
 func _start_cam(m: Dictionary) -> void:
 	if restore_q == "": restore_q = s.graphics
+	for x in m.get("off", []):
+		if _absent(str(x)):
+			s._send({"t": "bench-done", "id": m.get("id"), "absent": true})
+			return
 	var q := str(m.get("q", ""))
 	if q != "": s.apply_graphics(q)
+	# the passes that say what a system costs all light the city in full, but the one that asks for half, whatever Ultra's
+	# own setting is; the ordinary passes keep the game's
+	if bool(m.get("cost", false)): RenderingServer.gi_set_use_half_resolution(false)
 	var off: Array = m.get("off", [])
 	_switch_off(off)
 	var dt := _downtown()
 	cam_job = {"id": m.get("id"), "pass": str(m.get("pass", "pan")), "q": q, "off": off, "secs": float(m.get("secs", 30.0)),
-		"t": 0.0, "settle": 1.5, "dt": dt, "yaw0": s.yaw}
+		"t": 0.0, "settle": 1.5, "dt": dt, "yaw0": 0.7 if m.get("pass") == "orbit" else s.yaw}
 	s.fly_t = 1.0
 	if cam_job["pass"] == "hero":
 		s.focus = Vector3(dt["x"], 0, dt["z"]); s.dist = 120.0
@@ -443,9 +688,15 @@ func _system() -> Dictionary:
 	}
 
 
+var whole := false   # the finished file is written: nothing saved "so far" goes over it
 func _save(page, partial := false) -> void:
-	if not partial and not cur.is_empty():
-		segs.append(_end())
+	if partial and whole: return
+	whole = not partial
+	if not partial:
+		if not cam_job.is_empty():   # the page gave up on a pass still flying
+			cam_job = {}
+			_switch_on()
+		if not cur.is_empty(): segs.append(_end())
 	if not partial:
 		_mem_report("end")
 	var ii := {}
@@ -461,16 +712,19 @@ func _save(page, partial := false) -> void:
 	var path := str(cfg["out"])
 	if path == "":
 		path = OS.get_executable_path().get_base_dir().path_join("bench_%s.json" % stamp)
-	var f := FileAccess.open(path, FileAccess.WRITE)
+	# (written aside: a game stopped while saving leaves the last whole file)
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		path = OS.get_user_data_dir().path_join("bench_%s.json" % stamp)
-		f = FileAccess.open(path, FileAccess.WRITE)
+		f = FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(out, " "))
 		f.close()
+		DirAccess.rename_absolute(path + ".tmp", path)
 	if partial:
 		return   # saved so far; the run goes on
 	print("BENCH saved to ", path)
+	_write_whole(".part", "done")
 	s._send({"t": "bench-saved", "path": path})
 	if restore_q != "": s.apply_graphics(restore_q)
 	DisplayServer.window_set_vsync_mode(restore_vsync)

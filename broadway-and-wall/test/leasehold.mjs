@@ -5,13 +5,12 @@
 // back at what the fee is worth — the rent to the next market reset, then the
 // land — which a 20-year review resets upward only.
 //
-//   pnpm engine && node test/leasehold.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//   node test/leasehold.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -44,7 +43,7 @@ for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 {
   const heavy = E.leaseholdQuote(g, parcels, bbl);
   const land = heavy.price, owed = heavy.payoff;
-  if (owed > land) check(!heavy.ok && /mortgage/.test(heavy.why ?? ""), `a ${K(owed)} mortgage over ${K(land)} of land is refused, and says why`);
+  check(owed > land && !heavy.ok && /mortgage/.test(heavy.why ?? ""), `a ${K(owed)} mortgage over ${K(land)} of land is refused, and says why`);
   // pay it down to half the land's value so the sale can retire it
   const target = Math.round(land * 0.5);
   const bal = g.holdings[bbl].loan.balance;

@@ -21,7 +21,7 @@ fn addr(p: &P, bbl: &str) -> String { p.get(bbl).map_or_else(|| bbl.to_string(),
 pub(super) fn cold_refusal(s: &GameState, p: &P, bbl: &str) -> Option<String> {
     let mut snap = lots::TownSnap::new(s, p);
     owners::holder_of(s, p, &mut snap, bbl).filter(|h| brokercalls::is_cold(s, &h.id)).map(|h| format!(
-        "{} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale — just not to you.", h.name))
+        "{} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale, just not to you.", h.name))
 }
 
 /// actions.ts DOOR_MIN_M / DOOR_MAX_M: how long a door stays shut, from a polite no to an insult (months).
@@ -82,8 +82,8 @@ pub(super) fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence:
 /// actions.ts submitBlindBid + bidBlind: a number to an owner who asked for a bid.
 pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) -> Outcome {
     if let Some(e) = cold_refusal(s, p, bbl) { return Outcome::err(e); }
-    let Some(a) = s.approaches.get(bbl).cloned() else { return Outcome::err("No open offer request on that building.") };
-    if a.refused || a.ask.is_some() || a.reserve.is_none() { return Outcome::err("No open offer request on that building."); }
+    let Some(a) = s.approaches.get(bbl).cloned() else { return Outcome::err("That owner has not asked you for an offer.") };
+    if a.refused || a.ask.is_some() || a.reserve.is_none() { return Outcome::err("That owner has not asked you for an offer."); }
     if !brokercalls::approach_live(Some(&a), s.month.0) { return Outcome::err("That offer request has expired."); }
     let reserve = a.reserve.unwrap().0;
     let price = round(if bid.is_nan() { 0.0 } else { bid });
@@ -106,9 +106,9 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
         s.approaches.remove(bbl);
         let eager = price >= reserve * 1.15;
         news(s, if eager { NewsItemKind::Warn } else { NewsItemKind::Deal }, if eager {
-            format!("{ad}: offer accepted same day, no counter. Possible overpay. Under contract; arrange financing and close.")
-        } else { format!("{ad}: offer accepted. Under contract; fund it.") });
-        return msg(format!("Under contract at {}. Structure the stack and close.", money(price)));
+            format!("{ad}: offer accepted the same day, with no counter. You may have offered too much. Under contract: arrange a loan and close.")
+        } else { format!("{ad}: offer accepted. Under contract: now close the purchase.") });
+        return msg(format!("Under contract at {}. Choose a loan or pay cash, then close.", money(price)));
     }
     let gap = 1.0 - price / reserve;
     let holds = a.holds == Some(true);
@@ -244,7 +244,7 @@ fn owners_view(s: &mut GameState, rec: &ParcelRecord, value: f64, age_m: f64) ->
 /// actions.ts ownerRoom and ownerNumber's reserve.
 fn owner_room(unadvised: f64) -> f64 { T::OWNER_ROOM * (1.0 + clamp01(unadvised)) }
 fn owner_reserve(base: f64, holdout: f64) -> f64 { round(base * (1.0 + holdout) / 1000.0) * 1000.0 }
-fn owner_ix(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_ix(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn approach(q: f64, refused: bool) -> Approach {
     serde_json::from_value(serde_json::json!({ "q": q, "refused": refused })).expect("an approach")
 }
@@ -264,9 +264,9 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
         if month < max(shut, prior.q.0 + 6.0) {
             let yrs = (shut - month) / 12.0;
             return Outcome::err(if prior.refused {
-                if yrs > 1.5 { "That conversation ended badly and they have not forgotten it. This one is shut for years, not months." } else { "You knocked recently — the owner hasn't changed their mind." }
-            } else if prior.ask.is_none() { "You already have them. They are waiting on YOUR number, not another call." }
-            else { "You already have their number — it's good for a while." });
+                if yrs > 1.5 { "That conversation ended badly and they have not forgotten it. This one is shut for years, not months." } else { "You knocked recently, and the owner hasn't changed their mind." }
+            } else if prior.ask.is_none() { "They are already waiting for your offer, not another call." }
+            else { "You already have their price, and it still stands." });
         }
     }
     // TS answers on a clone, which carries no noted reserves (GameState.monthReserve)
@@ -323,9 +323,9 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     if !holds && owner.is_none() && crate::month::nation::draw(s, "econ") < refuse_p {
         s.approaches.set(bbl, approach(month, true));
         let text = match held.as_ref() {
-            Some(h) => format!("{}: {} is not selling{}{}", rec.address, h.name, if pressure > 0.4 { " — aware of your assemblage." } else { "." },
+            Some(h) => format!("{}: {} is not selling{}{}", rec.address, h.name, if pressure > 0.4 { ". They know you are assembling a site." } else { "." },
                 if h.kind.as_str() == "local" { format!(" Local owner since {}.", crate::fmt::number_to_string(h.since.0)) } else { String::new() }),
-            None => format!("{}: owner not selling{}.", rec.address, if pressure > 0.4 { " — aware of your assemblage" } else { "" }),
+            None => format!("{}: owner not selling{}.", rec.address, if pressure > 0.4 { ". They know you are assembling a site" } else { "" }),
         };
         news(s, NewsItemKind::Info, text);
         return Outcome { ret: Some(serde_json::json!({ "refused": true })), ..Outcome::default() };
@@ -377,17 +377,20 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     if !quotes {
         s.approaches.set(bbl, a);
         crate::month::leasingmonth::stamp_approach(s, &rec, bbl);
-        news(s, NewsItemKind::Info, format!("{}: {who} will take offers; no asking price. {}Open for six months.", rec.address, if age_m > 120.0 { "No appraisal in over ten years. " } else { "" }));
+        news(s, NewsItemKind::Info, format!("{}: {who} will take offers and names no price. {}Open until {}.", rec.address, if age_m > 120.0 { "No appraisal in over ten years. " } else { "" }, good_until(s)));
         return Outcome { ret: Some(serde_json::json!({ "blind": true })), ..Outcome::default() };
     }
     let asked = round(number * (1.0 + owner_room(unadvised)) / 1000.0) * 1000.0;
     a.ask = Some(JsNum(asked));
     s.approaches.set(bbl, a);
     crate::month::leasingmonth::stamp_approach(s, &rec, bbl);
-    news(s, NewsItemKind::Info, format!("{}: {who} asks {}{} Good for six months.", rec.address, money(asked),
-        if stressed { " (motivated seller)." } else if asked > value * 1.5 { " (over 1.5x value)." } else { "." }));
+    news(s, NewsItemKind::Info, format!("{}: {who} asks {}{} Good until {}.", rec.address, money(asked),
+        if stressed { " (motivated seller)." } else if asked > value * 1.5 { " (more than 1.5 times its value)." } else { "." }, good_until(s)));
     Outcome { ret: Some(serde_json::json!({ "ask": asked })), ..Outcome::default() }
 }
+
+/// The last month an owner's answer given this month is good, as the building's file prints it.
+fn good_until(s: &GameState) -> String { crate::month::econ::month_label(s.month.0 + T::CLOSE_WINDOW_M - 1.0) }
 
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     let bbl = text(a, 0);

@@ -1,145 +1,124 @@
-# Flow: the whole town's traffic, driven entirely on the GPU (life_flow.gdshader).
+# Flow: the town's cars, all of them, at every height of the camera: one set, so a car on the
+# screen stays that car.
 #
-# traffic.gd simulates a few hundred cars round the camera (lights, queues, turns).
-# Everywhere else the streets still carry thousands of cars, and those cost the CPU
-# nothing per frame: the street centre lines are chained into ROUTES (straight on
-# through each junction), each route resampled every STEP metres into a float
-# texture; every car is a MultiMesh instance whose route, lane, speed and spacing
-# sit in a second texture, and the vertex shader puts it at
-#     s = fract((TIME * speed + phase) / L) * L
-# along its route. Every car on a lane drives the same speed, so the spacing set
-# here holds forever and nobody drives through anybody. Cars fade in and out over
-# the last metres of a route (its ends are junctions or dead ends), the ones
-# inside traffic.gd's circle are hidden (traffic.gd drives those), and a car past
-# FAR metres from the camera collapses to nothing before it is rasterised.
+# loops.gd lays out where each drives (closed loops of lanes, laps timed to the lamps) and
+# life_flow.gdshader puts it there: where a car is depends on the clock alone, so nothing has
+# to be dealt out, moved or taken away as the camera moves, and the CPU has next to nothing to do.
 #
-# How many are out: the market (life.set_market: share of the labour force at work)
-# (the game has no night). Each car has a fixed hash; it shows while its
-# hash is under the density, so cars leave and return the same way every time.
+# What is drawn how: past LIGHT_M from the camera every car is an instance of a chunk's MultiMesh in a
+# simplified model (far_mesh), coarser again past FLOW_MID. Nearer, the same car is drawn from a small
+# pool in its light model (blender/car_loft.py *_lo), and within DETAIL_M in the full one. The shader
+# decides by the car's distance, the same sum on both sides, so a car always is in exactly
+# one of them; the pools here only have to hold every car that might be (_pool).
 #
-# Concrete mixers drive the routes that pass job sites (set_sites, from the game's
-# dyn items), as many as the sites need. Delivery trucks run everywhere, more on
-# the town's busiest streets (the lots' demand).
+# How many are out: the market (life.set_market: share of the labour force at work), each car at its
+# own share of it. A car goes out or comes home only while the camera cannot see it (_settle).
+# Concrete mixers: as many trucks as the job sites need are mixers (set_sites).
 #
 # Frame: payload metres (x east, y north); Godot (x, up, -y).
 extends Node3D
 const LM := preload("res://life_meshes.gd")   # cars.bin (a const, not a class_name)
+const World = preload("res://world.gd")
+const LOOPS := preload("res://loops.gd")
+const CLOCK := preload("res://city_clock.gd")
 
-const STEP := 2.0
-const ROUTE_W := 4096
-const INST_W := 3072                 # 3 texels a car; a multiple of 3
-const FAR := 1600.0
+const TEX_W := 4096
+const FADE := 1900.0               # metres: past here a car shrinks away, to nothing at FAR (2 to 3 pixels long: life_flow.gdshader)
+const FAR := 2600.0
 const COARSE_CELL := 0.7            # metres: the corners merged for chunks past FLOW_MID
 const FLOW_MID := 700.0             # metres to a 300 m chunk's centre: its cars drawn coarse beyond (so whole to >= 490 m)
 const FAR_CELL := 0.22              # metres: far cars' corners merged on this grid (far_mesh)
-const TURN_MAX := 0.6                # radians: what still counts as straight on
+const DETAIL_M := 45.0              # metres from the camera: nearer cars wear the full model and cast shadows
+const LIGHT_M := 180.0              # and nearer than this the light one
+const MARGIN := 24.0                # the pools hold the cars this much further out than they draw
+const OUT := 2.2                    # cars laid out for each one life.CARS asks for: it set the share of two systems that drove some streets twice over; this keeps as many in view as they had
+const SHADOW_M := 650.0             # metres to a chunk's centre: its cars cast the sun's shadow this far
+const UNDER_M := 1300.0             # and are dark underneath this far
+const CHUNK := 300.0                # cars are drawn in chunks of the town this size: the engine culls the chunks out of view
+const NEAR_CELL := 100.0
+const CYCLE := 60
 const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike", "car_hatch"]
-const PAINTS := [
-	Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
-	Color(0.08, 0.14, 0.3), Color(0.5, 0.06, 0.05), Color(0.75, 0.74, 0.7), Color(0.12, 0.2, 0.14),
-	Color(0.35, 0.25, 0.16), Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58)]
-# the fleet's colours as they are on the road (paint makers' global popularity surveys,
-# e.g. Axalta 2023: white ~25%, black ~22%, grey ~19%, silver ~8%, blue ~9%, red ~8%,
-# beige/brown ~4%, green ~2%, others ~3%) -- [colour, share]
-const FLEET := [[Color(0.9, 0.9, 0.88), 0.25], [Color(0.035, 0.035, 0.04), 0.22], [Color(0.32, 0.33, 0.35), 0.13], [Color(0.16, 0.165, 0.17), 0.06],
-	[Color(0.62, 0.63, 0.65), 0.08], [Color(0.08, 0.13, 0.3), 0.06], [Color(0.25, 0.38, 0.6), 0.03], [Color(0.45, 0.05, 0.04), 0.06],
-	[Color(0.62, 0.1, 0.06), 0.02], [Color(0.45, 0.38, 0.28), 0.04], [Color(0.1, 0.22, 0.14), 0.02], [Color(0.55, 0.42, 0.1), 0.03]]
+const AXLE := [1.4, 1.4, 1.45, 1.6, 2.2, 3.2, 2.2, 0.5, 1.25]    # half a wheelbase
+const LEFT := [0.0, 0.0, 0.0, 0.05, 0.25, 0.3, 0.25, -0.6, 0.0]   # metres: the wide ones keep this much towards the middle of the road, a cyclist towards the kerb
+const HALF := [2.42, 2.3, 2.5, 2.7, 3.7, 6.0, 3.7, 0.9, 2.05]    # half their lengths and widths, metres
+const WIDE := [0.93, 0.93, 0.93, 1.0, 1.2, 1.25, 1.2, 0.3, 0.93]
 const TRUCK_PAINTS := [Color(0.92, 0.92, 0.9), Color(0.75, 0.1, 0.08), Color(0.1, 0.25, 0.55), Color(0.12, 0.42, 0.2), Color(0.9, 0.55, 0.1)]
 
-# routes: [start texel, length m, lanes each way, demand 0-1, mid point (payload)]
-var routes: Array = []
-var route_img: Image
-var route_tex: ImageTexture
-var inst_tex: ImageTexture
-var mmi: Array = []                  # every chunk's MultiMeshInstance3Ds (rebuilt by _deal)
-var meshes: Array = []               # each model's far mesh
-var coarse: Array = []               # each model's mesh past FLOW_MID: a few pixels there, ~100 vertices
-const CHUNK := 300.0                 # routes are drawn in chunks of the town this size: the engine culls the chunks out of view
-var mats: Array = []
-var counts: Array = []
-var sites: Array = []                # job sites' centres (payload frame)
+var traffic: Node3D
 var density := 1.0
-var total := 0
-var bounds := AABB()
-var rng := RandomNumberGenerator.new()
-var seed0 := 1
+var full := 0.3                      # the density of an ordinary market (life.CARS): every car laid out is out
+var sites := 0
+var eye := Vector3.ZERO
+var total := 0                       # cars laid out; those out just now: count_out()
+var spent_us := 0                    # this frame's work, for life's LIFE_PROF
+
+var _plan: RefCounted                # while the threads work it out
+var _task := -1
+var _group := -1
+var _dem := PackedFloat32Array()
+var _seed := 1
+
+var route := PackedFloat32Array()    # as in the shader's textures
+var drive := PackedFloat32Array()
+var slots: Array = []
+var car_slot := PackedInt32Array()   # per car: its slot, its place in the slot
+var car_i := PackedInt32Array()
+var car_rank := PackedFloat32Array() # out while this is under the density
+var car_kind := [PackedInt32Array(), PackedInt32Array()]   # its two models
+var car_row := [PackedInt32Array(), PackedInt32Array()]    # its own row in inst_tex as either
+var car_state := PackedInt32Array()  # 0 not out, 1 or 2: out, as that model
+var car_paint: Array = []
+var trucks := PackedInt32Array()
+var _todo := PackedInt32Array()      # cars whose state is not what it should be
+var _car_img: Image
+var _car_tex: ImageTexture
+var near_rows := {}                  # NEAR_CELL cell -> [slot, minute, slot, minute...] that pass through it
+var meshes: Array = []               # a model: [full, light, far, coarse]
+var _square: PlaneMesh
+var mats: Array = []                 # a material a model, then the same again for the dark under it
+var _ranges := {}                    # "model|from|to" -> its material for cars that far from the camera
+var _tex := {}                       # the shaders' textures (_lay_out)
+var pool: Array = []                 # per model its full and its light one: {mi: MultiMeshInstance3D or null, cars: who is in it, most}
+var in_pool := {}                    # car -> metres from the camera, when last looked at
+var _repaint := false                # a car has changed its model: every row is written again
 
 
-func build(P: Dictionary) -> void:
-	seed0 = int(P["source"].get("seed", 1)) + 31
-	var t0 := Time.get_ticks_msec()
-	_routes(P)
-	for m in MODELS:
-		# the far cars wear the light model where there is one (blender/car_loft.py: *_lo)
-		var mesh: Mesh = _load_mesh("res://life/%s_lo.glb" % m)
-		if mesh == null:
-			mesh = _load_mesh("res://life/%s.glb" % m)
-		coarse.append(far_mesh(mesh, COARSE_CELL) if mesh != null else null)
-		if mesh != null:
-			mesh = far_mesh(mesh, FAR_CELL)
+func build(P: Dictionary, tr: Node3D, cars: float) -> void:
+	traffic = tr
+	full = cars
+	# while the city is paused too: the lamps and the cars run on the shaders' clock, which does not stop
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_seed = int(P["source"].get("seed", 1)) + 31
+	_demand(P)
+	for m in MODELS.size():
+		var full := _load_mesh("res://life/%s.glb" % MODELS[m])
+		var light := _load_mesh("res://life/%s_lo.glb" % MODELS[m])
+		if light == null:
+			light = full
+		meshes.append([full, light, far_mesh(light, FAR_CELL) if light else null, far_mesh(light, COARSE_CELL) if light else null])
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://life_flow.gdshader")
-		mat.set_shader_parameter("route_tex", route_tex)
-		mat.set_shader_parameter("route_w", ROUTE_W)
-		mat.set_shader_parameter("inst_w", INST_W)
-		mat.set_shader_parameter("step_m", STEP)
-		mat.set_shader_parameter("far", FAR)
+		mat.set_shader_parameter("axle", AXLE[m])
+		mat.set_shader_parameter("left", LEFT[m])
 		mats.append(mat)
-		meshes.append(mesh)
-	_deal()
-	print("FLOW %d routes, %d cars in %d ms" % [routes.size(), total, Time.get_ticks_msec() - t0])
+	for m in MODELS.size():
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://life_under.gdshader")
+		mat.set_shader_parameter("axle", AXLE[m])
+		mat.set_shader_parameter("left", LEFT[m])
+		if meshes[m][0] != null:
+			var b: AABB = meshes[m][0].get_aabb()
+			mat.set_shader_parameter("under_m", Vector2(minf(b.size.x, 2.5) - 0.15, b.size.z))
+		mats.append(mat)
+	_square = PlaneMesh.new()
+	_square.size = Vector2.ONE
+	_plan = LOOPS.new()
+	_plan.share = OUT * cars
+	_task = WorkerThreadPool.add_task(_plan.plan.bind(traffic, _dem, _seed), true, "the cars' loops")
 
 
-# ------------------------------------------------------------------ routes
-func _routes(P: Dictionary) -> void:
-	# the graph: centre-line segments joined at shared ends (1 m snap)
-	var idx := {}
-	var npos := PackedVector2Array()
-	var nedges: Array = []
-	var ea := PackedInt32Array(); var eb := PackedInt32Array(); var ecls := PackedInt32Array()
-	var lo := Vector2(INF, INF); var hi := Vector2(-INF, -INF)
-	var k := 0
-	for key in ["centerline0", "centerline1", "centerline2"]:
-		for l in P["lines"].get(key, []):
-			for i in l.size() - 1:
-				var a := Vector2(l[i][0], l[i][1]); var b := Vector2(l[i + 1][0], l[i + 1][1])
-				if a.distance_to(b) < 1.0:
-					continue
-				var ia := _node(idx, npos, nedges, a); var ib := _node(idx, npos, nedges, b)
-				if ia == ib:
-					continue
-				var e := ea.size()
-				ea.append(ia); eb.append(ib); ecls.append(k)
-				nedges[ia].append(e); nedges[ib].append(e)
-				lo = Vector2(minf(lo.x, minf(a.x, b.x)), minf(lo.y, minf(a.y, b.y)))
-				hi = Vector2(maxf(hi.x, maxf(a.x, b.x)), maxf(hi.y, maxf(a.y, b.y)))
-		k += 1
-	bounds = AABB(Vector3(lo.x - 20.0, -2.0, -hi.y - 20.0), Vector3(hi.x - lo.x + 40.0, 12.0, hi.y - lo.y + 40.0))
-	# at each node pair the edges that run straight on (best pairs first)
-	var cont := {}                       # "node:edge" -> the edge it continues into
-	for nd in npos.size():
-		var es: Array = nedges[nd]
-		if es.size() < 2:
-			continue
-		var pairs := []
-		for x in es.size():
-			for y in range(x + 1, es.size()):
-				var e1: int = es[x]; var e2: int = es[y]
-				if ecls[e1] != ecls[e2]:
-					continue
-				var h1 := _dir_from(npos, ea, eb, nd, e1); var h2 := _dir_from(npos, ea, eb, nd, e2)
-				var turn := PI - absf(wrapf(h1 - h2, -PI, PI))
-				if turn < TURN_MAX:
-					pairs.append([turn, e1, e2])
-		pairs.sort_custom(func(p, q): return p[0] < q[0])
-		var used := {}
-		for p in pairs:
-			if used.has(p[1]) or used.has(p[2]):
-				continue
-			used[p[1]] = true; used[p[2]] = true
-			cont["%d:%d" % [nd, p[1]]] = p[2]
-			cont["%d:%d" % [nd, p[2]]] = p[1]
-	# demand per 50 m cell, from the lots (the game's own demand score)
+# the game's own demand score, from the lots round each street's middle
+func _demand(P: Dictionary) -> void:
 	var dem := {}
 	for p in P["parcels"]:
 		var r: Array = p["ring"]
@@ -149,55 +128,8 @@ func _routes(P: Dictionary) -> void:
 		var d: Array = dem.get(key, [0.0, 0])
 		d[0] += float(p.get("demand", 50)) / 100.0; d[1] += 1
 		dem[key] = d
-	# walk the chains: from each unvisited edge, back to the chain's start, then forward
-	var seen := PackedByteArray(); seen.resize(ea.size())
-	var texels := PackedFloat32Array()
-	for e0 in ea.size():
-		if seen[e0]:
-			continue
-		# back up to the start (or round a loop)
-		var e := e0
-		var at: int = ea[e0]                     # walking backwards, through node `at`
-		var guard := 0
-		while guard < 10000:
-			guard += 1
-			var nx = cont.get("%d:%d" % [at, e])
-			if nx == null or nx == e0:
-				break
-			e = nx
-			at = eb[e] if ea[e] == at else ea[e]
-		# e is the first edge; `at` is the free end it starts from
-		var pts := PackedVector2Array([npos[at]])
-		var cur := at
-		var start_e := e
-		while true:
-			seen[e] = 1
-			var other: int = eb[e] if ea[e] == cur else ea[e]
-			pts.append(npos[other])
-			cur = other
-			var nx = cont.get("%d:%d" % [cur, e])
-			if nx == null or seen[nx] or nx == start_e:
-				break
-			e = nx
-		# resample every STEP metres
-		var L := 0.0
-		for i in pts.size() - 1:
-			L += pts[i].distance_to(pts[i + 1])
-		if L < 12.0:
-			continue
-		var base := texels.size() / 2
-		var n_t := int(ceil(L / STEP)) + 2
-		var seg := 0
-		var seg_s := 0.0
-		for t in n_t:
-			var s := minf(t * STEP, L)
-			while seg < pts.size() - 2 and s > seg_s + pts[seg].distance_to(pts[seg + 1]):
-				seg_s += pts[seg].distance_to(pts[seg + 1])
-				seg += 1
-			var sl := pts[seg].distance_to(pts[seg + 1])
-			var q := pts[seg].lerp(pts[seg + 1], clampf((s - seg_s) / maxf(sl, 0.001), 0.0, 1.0))
-			texels.append(q.x); texels.append(q.y)
-		var mid := pts[pts.size() / 2]
+	for e in traffic.e_a.size():
+		var mid: Vector2 = (traffic.node_pos[traffic.e_a[e]] + traffic.node_pos[traffic.e_b[e]]) * 0.5
 		var dk := Vector2i(floori(mid.x / 50.0), floori(mid.y / 50.0))
 		var dv := 0.0; var dn := 0
 		for dx in [-1, 0, 1]:
@@ -205,194 +137,520 @@ func _routes(P: Dictionary) -> void:
 				var d = dem.get(dk + Vector2i(dx, dy))
 				if d != null:
 					dv += d[0]; dn += d[1]
-		routes.append([base, L, 2 if ecls[start_e] > 0 else 1, dv / dn if dn > 0 else 0.4, mid, pts])
-	var rows := int(ceil(float(texels.size() / 2) / ROUTE_W)) + 1
-	texels.resize(ROUTE_W * rows * 2)
-	route_img = Image.create_from_data(ROUTE_W, rows, false, Image.FORMAT_RGF, texels.to_byte_array())
-	route_tex = ImageTexture.create_from_image(route_img)
+		_dem.append(dv / dn if dn > 0 else 0.4)
 
 
-func _node(idx: Dictionary, npos: PackedVector2Array, nedges: Array, p: Vector2) -> int:
-	var k := Vector2i(roundi(p.x), roundi(p.y))
-	for dx in [-1, 0, 1]:
-		for dy in [-1, 0, 1]:
-			var kk := k + Vector2i(dx, dy)
-			if idx.has(kk):
-				return idx[kk]
-	idx[k] = npos.size()
-	npos.append(p)
-	nedges.append([])
-	return npos.size() - 1
+# the threads' work, step by step (wait: now, for tools and pictures)
+func _work(wait := false) -> void:
+	if _task >= 0:
+		if not wait and not WorkerThreadPool.is_task_completed(_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		if not _plan.loops.is_empty():
+			# one thread: a line of GDScript run for the first time by two threads at once can fail in one of them (a loop
+			# of cars then went missing, about one start in twenty)
+			_group = WorkerThreadPool.add_group_task(_plan.drive_loop, _plan.loops.size(), 1, true, "the cars' laps")
+	if _group >= 0:
+		if not wait and not WorkerThreadPool.is_group_task_completed(_group):
+			return
+		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
+	if _plan != null:
+		var t0 := Time.get_ticks_msec()
+		_plan.gather()
+		_lay_out()
+		print("FLOW %d cars on %d loops, %.0f of %.0f km of lanes; laid out in %d ms %s" % [total, _plan.stats.get("loops", 0), _plan.stats.get("used_km", 0.0), _plan.stats.get("lane_km", 0.0), Time.get_ticks_msec() - t0, _plan.stats])
+		_plan = null
 
 
-func _dir_from(npos: PackedVector2Array, ea: PackedInt32Array, eb: PackedInt32Array, nd: int, e: int) -> float:
-	var o: int = eb[e] if ea[e] == nd else ea[e]
-	var d := npos[o] - npos[nd]
-	return atan2(d.y, d.x)
+func _exit_tree() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+	if _group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
 
 
-# ------------------------------------------------------------------ the cars
-# Every lane of every route gets cars at a fixed spacing (a car every 17-42 m at full
-# density, closer on the busy streets); each car's model, paint and hash are drawn once.
-func _deal() -> void:
-	rng.seed = seed0
-	var per := {}                        # Vector3i(cell x, cell y, model) -> PackedFloat32Array of 12 floats a car
-	var cell_box := {}                   # Vector2i -> AABB of its routes (Godot frame)
-	# the routes that pass a job site, for the mixers
-	var near_site := {}
-	for s in sites:
-		var best := -1; var bd := INF
-		for r in routes.size():
-			var d: float = (routes[r][4] as Vector2).distance_to(s)
-			if d < bd:
-				var pts: PackedVector2Array = routes[r][5]
-				for q in pts:
-					d = minf(d, q.distance_to(s))
-				if d < bd:
-					bd = d; best = r
-		if best >= 0 and bd < 160.0:
-			near_site[best] = int(near_site.get(best, 0)) + 2
-	for r in routes.size():
-		var R: Array = routes[r]
-		var L: float = R[1]
-		var mid: Vector2 = R[4]
-		var cell := Vector2i(floori(mid.x / CHUNK), floori(mid.y / CHUNK))
-		for q in R[5]:
-			var g := Vector3(q.x, 0.0, -q.y)
-			cell_box[cell] = AABB(g, Vector3.ZERO) if not cell_box.has(cell) else (cell_box[cell] as AABB).expand(g)
-		var lanes: int = R[2]
-		var dem: float = clampf(R[3], 0.1, 1.0)
-		var wide := lanes > 1
-		var mixers: int = near_site.get(r, 0)
-		for dir in [1.0, -1.0]:
-			# cyclists keep to the kerb edge of the outer lane, slower than the cars
-			var nb := int(floor(L * dem / 160.0))
-			if nb == 0 and rng.randf() < L * dem / 160.0:
-				nb = 1
-			var bph := rng.randf() * L
-			var bv := rng.randf_range(4.2, 5.8)
-			for c in nb:
-				var col: Color = fleet_paint(rng)
-				var bk := Vector3i(cell.x, cell.y, 7)
-				if not per.has(bk): per[bk] = PackedFloat32Array()
-				var b: PackedFloat32Array = per[bk]
-				b.append_array([float(R[0]), L, bv, fposmod(bph + c * L / nb, L), 1.75 + 3.1 * (lanes - 1) + 1.25, dir, rng.randf(), 0.0, col.r, col.g, col.b, 1.0])
-			for lane in lanes:
-				var gap := lerpf(42.0, 17.0, dem) * rng.randf_range(0.85, 1.2)
-				var n := int(floor(L / gap))
-				if n == 0:
-					n = 1 if rng.randf() < L / gap else 0
-				if n == 0:
-					continue
-				var speed := (12.0 if wide else 9.0) * rng.randf_range(0.88, 1.08) * (0.94 if lane == 1 else 1.0)
-				var ph0 := rng.randf() * L
-				for c in n:
-					var m := _pick(wide, lane, dem)
-					if mixers > 0 and c % 2 == 0:
-						m = 6; mixers -= 1
-					var col: Color = fleet_paint(rng)
-					if MODELS[m] == "car_taxi":
-						col = Color(0.95, 0.72, 0.06)
-					elif MODELS[m] == "car_bus":
-						col = Color(0.1, 0.3, 0.62) if rng.randf() < 0.6 else Color(0.85, 0.85, 0.82)
-					elif MODELS[m] == "car_truck":
-						col = TRUCK_PAINTS[rng.randi() % TRUCK_PAINTS.size()]
-					elif MODELS[m] == "car_mixer":
-						col = Color(0.95, 0.55, 0.08) if rng.randf() < 0.5 else Color(0.85, 0.85, 0.82)
-					var lat := 1.75 + 3.1 * lane
-					var ph := fposmod(ph0 + c * L / n + rng.randf_range(-0.2, 0.2) * L / n, L)
-					var mk := Vector3i(cell.x, cell.y, m)
-					if not per.has(mk): per[mk] = PackedFloat32Array()
-					var b: PackedFloat32Array = per[mk]
-					b.append_array([float(R[0]), L, speed, ph, lat, dir, rng.randf(), 0.0, col.r, col.g, col.b, 1.0])
-	# one texture, each chunk's cars of each model in a run of their own; one MultiMesh a run,
-	# placed at its chunk's centre with the chunk's bounds, so the engine culls what is out of view
-	for x in mmi:
-		if x != null:
-			x.queue_free()
-	mmi = []
-	var all := PackedFloat32Array()
-	total = 0
-	var runs := []
+static func _texture(a: PackedFloat32Array, per: int) -> ImageTexture:
+	var rows := int(ceil(float(a.size()) / per / TEX_W))
+	a.resize(TEX_W * maxi(1, rows) * per)
+	return ImageTexture.create_from_image(Image.create_from_data(TEX_W, maxi(1, rows), false, Image.FORMAT_RGF if per == 2 else Image.FORMAT_RGBAF, a.to_byte_array()))
+
+
+func _lay_out() -> void:
+	route = _plan.route
+	drive = _plan.drive
+	slots = _plan.slots
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed
+	# the cars: each its paint and its share of the market
+	for si in slots.size():
+		var s: Dictionary = slots[si]
+		s["car"] = car_slot.size()
+		var ka := MODELS.find(s["a"]); var kb := MODELS.find(s["b"])
+		for i in s["n"]:
+			var c := car_slot.size()
+			car_slot.append(si)
+			car_i.append(i)
+			car_rank.append(s["rank"] + rng.randf() / s["of"])
+			car_kind[0].append(ka); car_kind[1].append(kb)
+			if MODELS[ka] == "car_truck":
+				trucks.append(c)
+			var pick := 1 if ka == kb or MODELS[kb] == "car_mixer" or rng.randf() < 0.5 else 2
+			car_state.append(pick)           # (which it is; who is out is settled below)
+			car_paint.append(_paint(rng, MODELS[ka if pick == 1 else kb]))
+	total = car_slot.size()
+	# who is out from the start, before anyone looks
+	for c in total:
+		if not _wants(c):
+			car_state[c] = -car_state[c]
+	# the rows: a minute of each lap, by the chunk it passes through and the model
+	var per := {}                        # Vector3i(chunk x, y, model) -> [rows]
+	var box := {}
+	for si in slots.size():
+		var s: Dictionary = slots[si]
+		var kinds := [MODELS.find(s["a"])]
+		if s["b"] != s["a"]:
+			kinds.append(MODELS.find(s["b"]))
+		for w in s["n"]:
+			var b := AABB()
+			var s0 := drive[(s["drive"] + w * CYCLE) * 2]
+			var s1 := drive[(s["drive"] + (w + 1) * CYCLE) * 2]
+			var nq := int((s1 - s0) / 25.0) + 2
+			var cellset := {}
+			for q in nq + 1:
+				var p := _path(s, lerpf(s0, s1, float(q) / nq))
+				var g := Vector3(p.x, 0.0, -p.y)
+				b = AABB(g, Vector3.ZERO) if q == 0 else b.expand(g)
+				cellset[Vector2i(floori(p.x / NEAR_CELL), floori(p.y / NEAR_CELL))] = true
+			for c in cellset:
+				if not near_rows.has(c):
+					near_rows[c] = PackedInt32Array()
+				near_rows[c].append(si); near_rows[c].append(w)
+			var mid := b.get_center()
+			for v in kinds.size():
+				var key := Vector3i(floori(mid.x / CHUNK), floori(mid.z / CHUNK), kinds[v])
+				if not per.has(key):
+					per[key] = []
+					box[key] = b
+				per[key].append([si, w, v])
+				box[key] = (box[key] as AABB).merge(b)
+	var inst := PackedFloat32Array()
 	for key in per:
-		var b: PackedFloat32Array = per[key]
-		var cnt := b.size() / 12
-		if cnt == 0 or meshes[key.z] == null:
-			continue
-		runs.append([key, total, cnt])
-		total += cnt
-		all.append_array(b)
-	var texels := total * 3
-	var rows := int(ceil(float(texels) / INST_W)) + 1
-	all.resize(INST_W * rows * 4)
-	var img := Image.create_from_data(INST_W, rows, false, Image.FORMAT_RGBAF, all.to_byte_array())
-	if inst_tex == null or inst_tex.get_height() != rows:
-		inst_tex = ImageTexture.create_from_image(img)
-	else:
-		inst_tex.update(img)
+		var base := inst.size() / 8
+		for r in per[key]:
+			_row(inst, r[0], r[1], r[2])
+		_chunk(key.z, base, per[key].size(), box[key])
+	# and one row for each car as either model, for the pools
+	for v in 2:
+		for c in total:
+			car_row[v].append(inst.size() / 8)
+			_row(inst, car_slot[c], -1 - car_i[c], v)
+	var cars := PackedFloat32Array()
+	for c in total:
+		var col: Color = car_paint[c]
+		cars.append_array([col.r, col.g, col.b, maxi(0, car_state[c])])
+	cars.resize(TEX_W * (total / TEX_W + 1) * 4)
+	_car_img = Image.create_from_data(TEX_W, total / TEX_W + 1, false, Image.FORMAT_RGBAF, cars.to_byte_array())
+	_car_tex = ImageTexture.create_from_image(_car_img)
+	_tex = {"route_tex": _texture(route.duplicate(), 2), "drive_tex": _texture(drive.duplicate(), 2), "inst_tex": _texture(inst, 4), "car_tex": _car_tex}
 	for m in mats:
-		m.set_shader_parameter("inst_tex", inst_tex)
-	for run in runs:
-		var key: Vector3i = run[0]
-		var box: AABB = cell_box[Vector2i(key.x, key.y)]
-		var c := box.get_center()
+		for k in _tex:
+			m.set_shader_parameter(k, _tex[k])
+	_pools()
+
+
+func _row(inst: PackedFloat32Array, si: int, w: int, v: int) -> void:
+	var s: Dictionary = slots[si]
+	inst.append_array([float(s["drive"]), float(s["route"]), s["len"], float(s["n"]), float(s["car"]), float(w), s["t0"], float(v)])
+
+
+# the material of model m for its cars from_m to to_m metres from the camera
+func _mat(m: int, from_m: float, to_m: float) -> ShaderMaterial:
+	var key := "%d|%f|%f" % [m, from_m, to_m]
+	if not _ranges.has(key):
+		var mat: ShaderMaterial = mats[m].duplicate()
+		mat.set_shader_parameter("from_m", from_m)
+		mat.set_shader_parameter("to_m", to_m)
+		for k in _tex:
+			mat.set_shader_parameter(k, _tex[k])
+		_ranges[key] = mat
+		mats.append(mat)
+	return _ranges[key]
+
+
+func _instance(mm: MultiMesh, m: int, bounds: AABB, from_m: float, to_m: float) -> MultiMeshInstance3D:
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.layers = Layers.SMALL
+	mi.material_override = _mat(m, from_m, to_m)
+	var c := bounds.get_center()
+	mi.position = c
+	mi.custom_aabb = AABB(bounds.position - c - Vector3(9, 2, 9), bounds.size + Vector3(18, 8, 18))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# moving: never part of the global illumination's static scene (SDFGI, max quality and up, re-scans static
+	# geometry round the camera as it moves; 14,304 shader-driven cars cost ~27 ms a frame at ultra on the PC
+	# benchmark, 2026-12-17). They are still lit by it.
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(mi)
+	return mi
+
+
+# a chunk's cars of one model, placed by the shader from rows base..base+n
+func _chunk(m: int, base: int, n: int, bounds: AABB) -> void:
+	if meshes[m][2] == null:
+		return
+	for far in 2:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = meshes[key.z]
-		mm.instance_count = run[2]
-		# every instance sits at the origin; the shader places it
+		mm.use_colors = true             # (white: see _pools)
+		mm.use_custom_data = true
+		World._lean(mm, n)
+		mm.mesh = meshes[m][2 + far]
+		# every instance sits at the origin; the shader places it by its row
 		var buf := PackedFloat32Array()
-		buf.resize(run[2] * 12)
-		for i in run[2]:
-			buf[i * 12 + 0] = 1.0; buf[i * 12 + 5] = 1.0; buf[i * 12 + 10] = 1.0
+		buf.resize(n * 20)
+		for i in n:
+			var o := i * 20
+			buf[o] = 1.0; buf[o + 5] = 1.0; buf[o + 10] = 1.0
+			buf[o + 12] = 1.0; buf[o + 13] = 1.0; buf[o + 14] = 1.0; buf[o + 15] = 1.0
+			buf[o + 16] = (base + i) / 1024; buf[o + 17] = (base + i) % 1024; buf[o + 18] = 1.0
 		mm.buffer = buf
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = mats[key.z]
-		mi.position = c
-		mi.custom_aabb = AABB(box.position - c - Vector3(6, 2, 6), box.size + Vector3(12, 8, 12))
-		# far cars cast no shadows: the near traffic (traffic.gd) does
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# moving: never part of the global illumination's static scene (SDFGI, max quality and up, re-scans static
-		# geometry round the camera as it moves; 14,304 shader-driven cars cost ~27 ms a frame at ultra on the PC
-		# benchmark, 2026-12-17). They are still lit by it.
-		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		mi.set_instance_shader_parameter("inst_base", run[1])
-		add_child(mi)
-		mmi.append(mi)
-		var cm: Mesh = coarse[key.z]
-		if cm == null:
-			mi.visibility_range_end = FAR + box.size.length() * 0.5
-			continue
+		var mi := _instance(mm, m, bounds, LIGHT_M, 1.0e9)
 		# past FLOW_MID the chunk's cars are the coarse mesh (the same instances, shader and data)
-		mi.visibility_range_end = FLOW_MID
-		var cmm: MultiMesh = mm.duplicate()
-		cmm.mesh = cm
-		var ci := MultiMeshInstance3D.new()
-		ci.multimesh = cmm
-		ci.material_override = mi.material_override
-		ci.position = c
-		ci.custom_aabb = mi.custom_aabb
-		ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ci.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		ci.visibility_range_begin = FLOW_MID
-		ci.visibility_range_end = FAR + box.size.length() * 0.5
-		ci.set_instance_shader_parameter("inst_base", run[1])
-		add_child(ci)
-		mmi.append(ci)
+		if far == 0:
+			mi.visibility_range_end = FLOW_MID
+		else:
+			mi.visibility_range_begin = FLOW_MID
+			mi.visibility_range_end = FAR + bounds.size.length() * 0.5
+			continue
+		# the sun's shadow of every car but the nearest (they cast their own), from the far mesh
+		var sh := _instance(mm, m, bounds, DETAIL_M, 1.0e9)
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		sh.visibility_range_end = SHADOW_M
+		# and the dark under them
+		var um := World._twin(mm, _square, buf)
+		var ui := _instance(um, m + MODELS.size(), bounds, 0.0, 1.0e9)
+		ui.visibility_range_end = UNDER_M
 
 
-func _pick(wide: bool, lane: int, dem: float) -> int:
-	# [model, weight]: sedans, hatchbacks, SUVs, cabs (on the busy streets), vans, trucks, buses (wide streets)
-	var w := [[0, 0.26], [8, 0.18], [1, 0.2], [2, 0.04 + 0.16 * dem], [3, 0.09], [4, 0.06], [5, (0.05 if wide and lane == 0 else 0.0)]]
-	var tot := 0.0
-	for x in w: tot += float(x[1])
-	var r := rng.randf() * tot
-	for x in w:
-		r -= float(x[1])
-		if r <= 0.0:
-			return int(x[0])
-	return 0
+func _paint(rng: RandomNumberGenerator, model: String) -> Color:
+	match model:
+		"car_taxi": return Color(0.95, 0.72, 0.06)
+		"car_bus": return Color(0.1, 0.3, 0.62) if rng.randf() < 0.6 else Color(0.85, 0.85, 0.82)
+		"car_truck": return TRUCK_PAINTS[rng.randi() % TRUCK_PAINTS.size()]
+		"car_mixer": return Color(0.95, 0.55, 0.08) if rng.randf() < 0.5 else Color(0.85, 0.85, 0.82)
+	return traffic.fleet_paint(rng)
+
+
+# ------------------------------------------------------------------ where a car is (as the shader has it)
+func _path(s: Dictionary, at: float) -> Vector2:
+	var f := fposmod(at, s["len"]) * 0.5
+	var i := int(f)
+	var b: int = (s["route"] + i) * 2
+	return Vector2(route[b], route[b + 1]).lerp(Vector2(route[b + 2], route[b + 3]), f - i)
+
+
+# [place (payload), the way it faces, m/s]
+func place(c: int) -> Array:
+	return place_at(c, CLOCK.now())
+
+
+func place_at(c: int, when: float) -> Array:
+	var s: Dictionary = slots[car_slot[c]]
+	var t: float = when - s["t0"]
+	var cyc := floori(t / CYCLE)
+	var ph := t - cyc * CYCLE
+	var k: int = (s["drive"] + posmod(car_i[c] + cyc, s["n"]) * CYCLE + int(ph)) * 2
+	var at := cubic_interpolate_hermite(drive[k], drive[k + 1], drive[k + 2], drive[k + 3], ph - int(ph))
+	var x: float = AXLE[_kind(c)]
+	var q1 := _path(s, at + x); var q0 := _path(s, at - x)
+	var d := (q1 - q0).normalized()
+	return [(q0 + q1) * 0.5 - Vector2(d.y, -d.x) * LEFT[_kind(c)], d, lerpf(drive[k + 1], drive[k + 3], ph - int(ph))]
+
+
+static func cubic_interpolate_hermite(x0: float, v0: float, x1: float, v1: float, u: float) -> float:
+	var u2 := u * u; var u3 := u2 * u
+	return x0 * (2.0 * u3 - 3.0 * u2 + 1.0) + v0 * (u3 - 2.0 * u2 + u) + x1 * (3.0 * u2 - 2.0 * u3) + v1 * (u3 - u2)
+
+
+func _kind(c: int) -> int:
+	return car_kind[absi(car_state[c]) - 1][c]
+
+
+# may someone on foot set off now from a to b (payload) at v m/s, and be met by no car on the way?
+func clear_to_cross(a: Vector2, b: Vector2, v: float) -> bool:
+	# (every lap that passes within 45 m, whichever cells of the town that takes in)
+	var rows := PackedInt32Array()
+	var mid := (a + b) * 0.5
+	var c0 := Vector2i(((mid - Vector2(45, 45)) / NEAR_CELL).floor())
+	var c1 := Vector2i(((mid + Vector2(45, 45)) / NEAR_CELL).floor())
+	for x in range(c0.x, c1.x + 1):
+		for y in range(c0.y, c1.y + 1):
+			rows.append_array(near_rows.get(Vector2i(x, y), PackedInt32Array()))
+	var long := a.distance_to(b)
+	var t0 := CLOCK.now()
+	for k in rows.size() / 2:
+		var s: Dictionary = slots[rows[k * 2]]
+		for h in int(long / v / 0.5) + 2:
+			var t := t0 + h * 0.5
+			var c: int = s["car"] + posmod(rows[k * 2 + 1] - floori((t - s["t0"]) / CYCLE), s["n"])
+			if car_state[c] <= 0:
+				continue
+			var q := place_at(c, t)
+			var d: Vector2 = a.lerp(b, minf(1.0, h * 0.5 * v / long)) - q[0]
+			var far := d.length()
+			if far > 14.0 * (long / v - h * 0.5) + 12.0:
+				break                    # (too far off to get here before he is over)
+			var m := _kind(c)
+			if absf(d.dot(q[1])) < HALF[m] + 0.9 and absf(d.cross(q[1])) < WIDE[m] + 0.6:
+				return false
+	return true
+
+
+# the near cars: is one within r metres of p (Godot frame)? (hero.gd)
+func car_near(p: Vector3, r: float) -> bool:
+	for c in in_pool:
+		if car_state[c] > 0:
+			var q: Vector2 = place(c)[0]
+			if Vector2(q.x - p.x, -q.y - p.z).length_squared() < r * r:
+				return true
+	return false
+
+
+# every car drawn now, for tools/check-cars.gd, by the same rules as the shader:
+# [id, place (payload), how much of it shows 0-1, model]
+func cars_drawn(cam: Camera3D, _t: float) -> Array:
+	_work(true)
+	var out := []
+	if not is_visible_in_tree():
+		return out
+	for c in total:
+		if car_state[c] <= 0:
+			continue
+		var p: Vector2 = place(c)[0]
+		var away := Vector3(p.x, 0.0, -p.y).distance_to(eye)
+		if away >= FAR or (away < LIGHT_M and not in_pool.has(c)):
+			continue
+		out.append(["car%d" % c, p, 1.0 - smoothstep(FADE, FAR, away), MODELS[_kind(c)]])
+	return out
+
+
+# ------------------------------------------------------------------ the pools of near cars
+# One pool a model for the full mesh (0) and one for the light (1): MultiMeshes that hold just the cars
+# that may be that near, packed at the front, so nothing is worked out for a car that is not there.
+func _pools() -> void:
+	for m in MODELS.size():
+		var most := 0
+		for c in total:
+			if car_kind[0][c] == m or car_kind[1][c] == m:
+				most += 1
+		for k in 2:
+			var pl := {"cars": PackedInt32Array(), "mi": null, "most": mini(most, 64 if k == 0 else 200)}
+			pool.append(pl)
+			if most == 0 or meshes[m][k] == null:
+				continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			# an instance colour too (white): without one the GL compatibility renderer feeds the
+			# custom data in as COLOR and the vertex colours' part codes are lost
+			mm.use_colors = true
+			mm.mesh = meshes[m][k]
+			mm.instance_count = pl["most"]
+			mm.visible_instance_count = 0
+			for i in pl["most"]:
+				mm.set_instance_transform(i, Transform3D())
+				mm.set_instance_color(i, Color.WHITE)
+				mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
+			var mi := _instance(mm, m, AABB(Vector3(-1e4, -5, -1e4), Vector3(2e4, 30, 2e4)), 0.0 if k == 0 else DETAIL_M, DETAIL_M if k == 0 else LIGHT_M)
+			mi.position = Vector3.ZERO
+			mi.visible = false
+			if k == 0:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			pl["mi"] = mi
+
+
+var _look := PackedInt32Array()      # the rows still to be looked at in this round, as [slot, minute]
+var _look_at := 0
+var _found := {}                     # car -> metres from the camera
+var _round_eye := Vector3.INF
+
+# Which cars are near enough for the pools: every row that passes near the camera is asked where its car
+# is, a few a frame (a round takes about six), and all at once if the camera has moved far.
+func _pool() -> void:
+	if eye.y > LIGHT_M + MARGIN:
+		if not in_pool.is_empty():
+			_found = {}
+			_swap()
+		_round_eye = Vector3.INF
+		return
+	var jump := _round_eye.distance_to(eye) > MARGIN * 0.5
+	if jump or _look_at >= _look.size():
+		_look = PackedInt32Array()
+		_look_at = 0
+		_found = {}
+		_round_eye = eye
+		var r := LIGHT_M + MARGIN
+		for x in range(floori((eye.x - r) / NEAR_CELL), floori((eye.x + r) / NEAR_CELL) + 1):
+			for y in range(floori((-eye.z - r) / NEAR_CELL), floori((-eye.z + r) / NEAR_CELL) + 1):
+				var l = near_rows.get(Vector2i(x, y))
+				if l != null:
+					_look.append_array(l)
+	var stop := _look.size() if jump else mini(_look.size(), _look_at + maxi(80, _look.size() / 6))
+	var t := CLOCK.now()
+	while _look_at < stop:
+		var s: Dictionary = slots[_look[_look_at]]
+		var c: int = s["car"] + posmod(_look[_look_at + 1] - floori((t - s["t0"]) / CYCLE), s["n"])
+		_look_at += 2
+		if _found.has(c) or car_state[c] <= 0:
+			continue
+		var p: Vector2 = place(c)[0]
+		var away := Vector3(p.x, 0.0, -p.y).distance_to(eye)
+		if away < LIGHT_M + MARGIN:
+			_found[c] = away
+	if _look_at >= _look.size():
+		_swap()
+
+
+# the pools hold just the cars in _found, each in the full one, the light one, or near the change-over both
+func _swap() -> void:
+	var want := []
+	for i in pool.size():
+		want.append(PackedInt32Array())
+	in_pool = {}
+	for c in _found:
+		var m := _kind(c)
+		if _found[c] < DETAIL_M + MARGIN:
+			want[m * 2].append(c)
+		if _found[c] > DETAIL_M - MARGIN:
+			want[m * 2 + 1].append(c)
+		in_pool[c] = _found[c]
+	for i in pool.size():
+		var pl: Dictionary = pool[i]
+		if pl["mi"] == null:
+			continue
+		var w: PackedInt32Array = want[i]
+		w.sort()
+		if w.size() > pl["most"]:
+			w.resize(pl["most"])
+		if w == pl["cars"] and not _repaint:
+			continue
+		var mm: MultiMesh = pl["mi"].multimesh
+		for k in w.size():
+			if k >= pl["cars"].size() or pl["cars"][k] != w[k] or _repaint:
+				var row: int = car_row[car_state[w[k]] - 1][w[k]]
+				mm.set_instance_custom_data(k, Color(row / 1024, row % 1024, 1.0, 0.0))
+		mm.visible_instance_count = w.size()
+		pl["mi"].visible = not w.is_empty()
+		pl["cars"] = w
+	_repaint = false
+
+
+# ------------------------------------------------------------------ who is out
+func _wants(c: int) -> bool:
+	return car_rank[c] * full <= density
+
+
+func set_density(v: float) -> void:
+	density = v
+	_recheck()
+
+
+# job sites at work: as many mixers on the road as they need, two each
+func set_sites(centres: Array) -> void:
+	sites = centres.size()
+	_recheck()
+
+
+func _recheck() -> void:
+	_todo = PackedInt32Array()
+	for c in car_state.size():
+		if car_state[c] != _should(c):
+			_todo.append(c)
+
+
+# the state car c should be in: out or not (the sign), and as which of its two models
+func _should(c: int) -> int:
+	var v := absi(car_state[c])
+	if not trucks.is_empty() and MODELS[car_kind[0][c]] == "car_truck":
+		var i := trucks.bsearch(c)
+		v = 2 if fposmod(i * 0.618034, 1.0) * trucks.size() < minf(sites * 2.0, trucks.size() * 0.6) else 1
+	return v if _wants(c) else -v
+
+
+# the cars whose state is to change, a few a frame, each only while the camera cannot see it
+func _settle() -> void:
+	if _todo.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	var changed := false
+	for k in mini(24, _todo.size()):
+		var c := _todo[_todo.size() - 1]
+		_todo.remove_at(_todo.size() - 1)
+		var p: Vector2 = place(c)[0]
+		var g := Vector3(p.x, 1.0, -p.y)
+		if g.distance_to(eye) < FAR and (g.distance_to(eye) < 20.0 or cam == null or _on_screen(cam, g)):
+			_todo.insert(0, c)           # (in view: it is asked again later)
+			continue
+		var to := _should(c)
+		if absi(to) != absi(car_state[c]):
+			var rng := RandomNumberGenerator.new()
+			rng.seed = _seed + c
+			car_paint[c] = _paint(rng, MODELS[car_kind[absi(to) - 1][c]])
+		car_state[c] = to
+		var col: Color = car_paint[c]
+		_car_img.set_pixel(c % TEX_W, c / TEX_W, Color(col.r, col.g, col.b, maxi(0, to)))
+		changed = true
+	if changed:
+		_car_tex.update(_car_img)
+		_round_eye = Vector3.INF          # (the pools look again at once)
+		_repaint = true
+
+
+# on the screen, or within a car's length and its shadow of its edge
+static func _on_screen(cam: Camera3D, g: Vector3) -> bool:
+	if cam.is_position_in_frustum(g):
+		return true
+	for d in [Vector3(14, 0, 0), Vector3(-14, 0, 0), Vector3(0, 0, 14), Vector3(0, 0, -14), Vector3(0, 14, 0)]:
+		if cam.is_position_in_frustum(g + d):
+			return true
+	return false
+
+
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("cars", t)
+
+
+func _frame_work(_delta: float) -> void:
+	if _plan != null:
+		_work()
+		if _plan != null:
+			return
+	if not is_visible_in_tree():
+		return
+	var t0 := Time.get_ticks_usec()
+	_follow_camera()
+	_settle()
+	spent_us += Time.get_ticks_usec() - t0
+
+
+func _follow_camera() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	eye = cam.global_position
+	for m in mats:
+		m.set_shader_parameter("eye", eye)
+		m.set_shader_parameter("clock", CLOCK.now())
+	_pool()
 
 
 # A far car is a few pixels, yet the light models are ~4,700 vertices (trucks and mixers, which have no
@@ -495,37 +753,3 @@ static func _load_mesh(path: String) -> Mesh:
 		break
 	root.free()
 	return out
-
-
-# ------------------------------------------------------------------ the page and the camera
-# job sites' centres (payload frame): the mixers are re-dealt to the routes past them
-func set_sites(centres: Array) -> void:
-	if centres == sites:
-		return
-	sites = centres
-	_deal()
-
-
-func set_density(v: float) -> void:
-	density = v
-	for m in mats:
-		m.set_shader_parameter("density", v)
-
-
-func set_eye(o: Vector3) -> void:
-	for m in mats:
-		m.set_shader_parameter("eye", o)
-
-
-# the circle traffic.gd drives itself (payload frame), hidden here
-func set_hole(c: Vector2, r: float) -> void:
-	for m in mats:
-		m.set_shader_parameter("hole", Vector3(c.x, c.y, r))
-
-static func fleet_paint(r: RandomNumberGenerator) -> Color:
-	var x := r.randf()
-	for f in FLEET:
-		x -= float(f[1])
-		if x <= 0.0:
-			return f[0]
-	return FLEET[0][0]

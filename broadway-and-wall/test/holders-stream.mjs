@@ -1,4 +1,4 @@
-// THE HOLDERS' STREAM (step 8 PR 8.01, market.ts RNG_CHANNELS). A new game
+// THE HOLDERS' STREAM (rng.rs RNG_CHANNELS). A new game
 // seeds "holders" and "calls" from the campaign seed like every channel; an
 // old save without them gets the same seeds at load (never a fork of econ's
 // state), and loading twice changes nothing. In play firms' cold calls draw
@@ -6,13 +6,12 @@
 // holders' exit dice removed, market.ts RNG_CHANNELS) neither has "holders". Their listings run a
 // fixed term (8.02).
 //
-//   pnpm engine && node test/holders-stream.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//   node test/holders-stream.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;

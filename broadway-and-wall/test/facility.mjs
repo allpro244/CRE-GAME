@@ -21,14 +21,14 @@
 //                 accelerate. An instrument that can only ever be free money
 //                 is not a decision, and this half of the test is the one that
 //                 goes quiet first.
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
-const { loadCity } = await import(join(HERE, "city.mjs"));
+const E = await fixtureEngine();
+const { loadCity, appWhere } = await import(join(HERE, "city.mjs"));
 
+process.env.BW_SIZE ??= "hamlet";   // a pool of eight is a pool on any map, and a small one plays its months fastest
 const N = +(process.env.N || 3);
 const HZ = +(process.env.HZ || 360);
 
@@ -37,8 +37,9 @@ function run(cash0, label) {
   let paid = 0, drawn = 0;
   const lines = [];
   for (let seed = 0; seed < N; seed++) {
-    const { parcels, adjacency, bbls } = loadCity(seed % 4, E.normalizeParcels);
-    let g = E.firstListings(E.newGame(4400 + seed, parcels), parcels, bbls);
+    const city = loadCity(seed % 4, E.normalizeParcels);
+    const { parcels, adjacency, bbls } = city;
+    let g = E.firstListings(E.newGame(4400 + seed, parcels, undefined, undefined, appWhere(city)), parcels, bbls);
     g = { ...g, cash: cash0 };
     // Buy a book. All cash where it can, so the pool starts unencumbered and
     // the facility is the first debt on it — the payoff leg is exercised by

@@ -1,22 +1,21 @@
 // GROUND LEASES ARE ABSOLUTELY NET, AND THE LEASED FEE SURVIVES A SALE.
 //
-//   pnpm engine && pnpm exec node test/groundlease.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//   node test/groundlease.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
-let g = E.newGame(72109, parcels);
+let g = E.firstListings(E.newGame(72109, parcels), parcels, bbls);
 const bbl = bbls.find((x) => parcels[x]?.class === "land" && parcels[x]?.lotArea > 2_000);
 if (!bbl) throw new Error("No land parcel for ground-lease harness.");
 const raw = parcels[bbl];
 const price = Math.round(E.landValue(raw, g.econ));
 g.holdings[bbl] = {
-  bbl, boughtM: 0, costBasis: price, condition: "average",
+  bbl, boughtM: 0, costBasis: price, condition: "standard",
   tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55,
   service: 0, stance: 0, plan: 1, cfHistory: [], groundLeased: true,
 };
@@ -106,7 +105,7 @@ console.log("\nLAND LOAN BLOCKS THE OFFER\n");
   const landPx = Math.round(E.landValue(parcels[landBbl], g.econ));
   let g2 = structuredClone(g);
   g2.holdings[landBbl] = {
-    bbl: landBbl, boughtM: 0, costBasis: landPx, condition: "average",
+    bbl: landBbl, boughtM: 0, costBasis: landPx, condition: "standard",
     tenants: [], loan: {
       product: "land", principal: Math.round(landPx * 0.5),
       balance: Math.round(landPx * 0.5), ratePct: 8, margin: 0,
@@ -196,14 +195,16 @@ console.log("\nLESSEE RESPECTS LEGAL FAR\n");
   if (!gFar.holdings[landBbl]) {
     const landPx = Math.round(E.landValue(parcels[landBbl], gFar.econ));
     gFar.holdings[landBbl] = {
-      bbl: landBbl, boughtM: 0, costBasis: landPx, condition: "average",
+      bbl: landBbl, boughtM: 0, costBasis: landPx, condition: "standard",
       tenants: [], loan: null, assessed: landPx, condIdx: 0.55, svcIdx: 0.55,
       service: 0, stance: 0, plan: 1, cfHistory: [],
     };
   }
+  let programmes = 0, clamps = 0;
   for (const use of ["office", "retail", "industrial", "multifamily"]) {
     const prog = E.groundLesseeBuildableSf(gFar, parcels, landBbl, use);
     if (!prog) continue;
+    programmes++;
     const realized = prog.sf / Math.max(1, E.bareLandRec(parcels, gFar, landBbl).lotArea);
     check(realized <= prog.far + 0.02,
       `${use} lessee FAR ${realized.toFixed(2)} ≤ legal ${prog.far.toFixed(2)} (sf ${prog.sf}, envelope ${Math.round(prog.envelope)})`);
@@ -214,10 +215,12 @@ console.log("\nLESSEE RESPECTS LEGAL FAR\n");
       Math.ceil(prog.far / cov));
     const uncapped = bare.lotArea * cov * fl;
     if (uncapped > prog.envelope * 1.02) {
+      clamps++;
       check(prog.sf <= prog.envelope + 50,
         `${use} clamp bites when uncapped plate (${Math.round(uncapped)}) exceeds envelope`);
     }
   }
+  check(programmes > 0 && clamps > 0, `the lot takes ${programmes} programmes and the envelope binds on ${clamps}`);
 }
 
 console.log("\nSHORT PAPER DOES NOT GIFT THE TOWER\n");
@@ -311,12 +314,12 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
   let g6 = structuredClone(g);
   g6.holdings[bbl].broker = true;
   g6.lois = [{
-    id: 1, bbl, name: "Fake Tenant LLC", kind: "new", use: "office",
+    id: 1, bbl, name: "Fake Tenant LLC", kind: "new", use: "office", sector: "finance", net: false,
     sf: 10_000, rentPsf: 40, tiPsf: 60, freeM: 3, termM: 120,
     expiresM: g6.month + 3, credit: 1, stage: "open",
   }];
   g6.asks = [{
-    id: 1, bbl, name: "Nobody", tenantStartM: 0, askPsf: 30, currentPsf: 40,
+    id: 1, bbl, name: "Nobody", tenantStartM: 0, sf: 10_000, askPsf: 30, currentPsf: 40, arrivedM: g6.month,
     addM: 36, expiresM: g6.month + 3,
   }];
   const cashBefore = g6.cash;
@@ -341,15 +344,15 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
     "fee owner is not drained by the lessee building's capital plan");
 
   const demo = E.demolish(g6, parcels, bbl);
-  check(!!demo.err && /lessee/i.test(demo.err), "demolish refused while ground lease is live");
+  check(!!demo.err && /leases your land/i.test(demo.err), "demolish refused while ground lease is live");
   const reno = E.startRenovation(g6, parcels, bbl);
-  check(!!reno.err && /lessee/i.test(reno.err), "renovation refused while ground lease is live");
+  check(!!reno.err && /leases your land/i.test(reno.err), "renovation refused while ground lease is live");
   const prog = E.startProgram(g6, parcels, bbl, "lobby");
-  check(!!prog.err && /lessee/i.test(prog.err), "capital program refused while ground lease is live");
+  check(!!prog.err && /leases your land/i.test(prog.err), "capital program refused while ground lease is live");
   const brok = E.setBroker(g6, parcels, bbl, true);
-  check(!!brok.err && /lessee/i.test(brok.err), "leasing exclusive refused on a leased fee");
+  check(!!brok.err && /leases your land/i.test(brok.err), "leasing exclusive refused on a leased fee");
   const spec = E.buildSpecSuites(g6, parcels, bbl, "office", 5_000);
-  check(!!spec.err && /lessee/i.test(spec.err), "spec suites refused on a leased fee");
+  check(!!spec.err && /leases your land/i.test(spec.err), "spec suites refused on a leased fee");
 
   // UI-shaped filters: Leasing / Portfolio / Staff iterate "buildings you
   // operate". A resolveRec tower on a leased fee must not pass those gates.
@@ -370,9 +373,9 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
   check(saleNoi === 600_000, "sell-desk yield uses ground coupon, not vacant-building NOI");
 
   const buyout = E.buyOutTenants(g6, parcels, bbl);
-  check(!!buyout.err && /lessee/i.test(buyout.err), "tenant buyout refused on a leased fee");
+  check(!!buyout.err && /leases your land/i.test(buyout.err), "tenant buyout refused on a leased fee");
   const blend = E.blendExtend(g6, parcels, bbl, 0);
-  check(!!blend.err && /lessee/i.test(blend.err), "blend-and-extend refused on a leased fee");
+  check(!!blend.err && /leases your land/i.test(blend.err), "blend-and-extend refused on a leased fee");
 
   // Develop eligibility: live ground lease blocks Break ground even while class is land mid-job.
   const mid = structuredClone(g6);

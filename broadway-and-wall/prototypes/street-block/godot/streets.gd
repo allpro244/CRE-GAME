@@ -45,7 +45,7 @@ var _t0 := 0
 var _times: Array = []
 
 func _lap(what: String) -> void:
-	var t := Time.get_ticks_usec()
+	var t: int = W._clock()
 	if what != "":
 		_times.append("%s %.0f" % [what, (t - _t0) / 1000.0])
 	_t0 = t
@@ -287,6 +287,7 @@ func build_ground(world) -> void:
 	_index_ground()
 	_clean_faces()
 	_lap("index")
+	await W.breathe("index")
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.76, 0.75, 0.73), 0.25, {"desat": 0.95}),
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.85, 0.84, 0.82), 0.25, {"desat": 0.95}),
@@ -320,6 +321,7 @@ func build_ground(world) -> void:
 	# the water look is step 4's (water.gdshader + atmosphere.gd shore foam): one material set, driven by the atmosphere
 	_M = M
 	_lap("materials")
+	await W.breathe("materials")
 	water_mat = W._water_mat(0.0)
 	var shallow_mat: ShaderMaterial = W._water_mat(1.0)
 	var sea = W.get_script().MB.new()
@@ -334,9 +336,11 @@ func build_ground(world) -> void:
 	W._ground(mb, "beach", M["sand"], 0.02)
 	W._ground(mb, "marsh", M["marsh"], 0.02)
 	W._ground(mb, "rock", M["rock"], 0.03)
+	await W.breathe("ground_polys")
 	W._ground(mb, "pavement", M["asphalt"], 0.04)
 	W._ground(mb, "alley", M["alley"], 0.05)
 	W._ground(mb, "block", M["forecourt"], 0.0, KERB_H - 0.01, M["kerb"])
+	await W.breathe("ground_polys")
 	W._ground(mb, "paveland", M["sidewalk"], 0.01)
 	W._ground(mb, "esplanade", M["esplanade"], 0.012)
 	W._ground(mb, "apron", M["asphalt"], 0.035)
@@ -353,6 +357,7 @@ func build_ground(world) -> void:
 		_ground_mat("stone_pavers", 2.6, Color(0.8, 0.8, 0.8), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.85}),
 		flags_warm]
 	for poly in P["ground"].get("sidewalk", []):
+		await W.breathe("ground_polys")
 		var di := int(poly.get("d", 0)) % 5
 		_ground_poly(mb, poly, walk_mats[di], 0.0, KERB_H, M["kerb"], di == 0 or di == 4)
 	# Keep the aerial meadow treatment off residential and office yards.
@@ -375,16 +380,19 @@ func build_ground(world) -> void:
 	W._ground(mb, "seawall", M["coping"], -0.7, 0.5, M["seawall"])
 	W._ground(mb, "pier", M["deck"], 0.0, 0.6, M["seawall"])
 	_lap("ground_polys")
+	await W.breathe("ground_polys")
 	M["snowbank"] = _shader("res://snowbank.gdshader", {"noise": _noise_tex(0.08, 61)})
-	_kerbs(mb, M)
+	await _kerbs(mb, M)
 	set_process(true)     # the snowbanks are built the first time snow lies (_process)
 	_lap("kerbs")
-	_markings(mb, M)
+	await W.breathe("kerbs")
+	await _markings(mb, M)
 	_lap("markings")
+	await W.breathe("markings")
 	# the wheel tracks and oil are see-through layers over every lane: their own squares, drawn to WEAR_RANGE
 	var wmb = W.get_script().MB.new()
 	wmb.tile = GROUND_TILE
-	_wear(wmb)
+	await _wear(wmb)
 	for mc in wmb.commit_tiles_centred():
 		var wmi := MeshInstance3D.new()
 		wmi.mesh = mc[0]
@@ -392,12 +400,15 @@ func build_ground(world) -> void:
 		wmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wmi.visibility_range_end = WEAR_RANGE
+		wmi.layers = Layers.SMALL
 		add_child(wmi)
 		wear_mis.append(wmi)
-	_lanes(mb, M)
+	await _lanes(mb, M)
 	_lap("wear")
-	_plan_trees()
+	await W.breathe("wear")
+	await _plan_trees()
 	_lap("plan_trees")
+	await W.breathe("plan_trees")
 	# park paths: gravel between steel edging strips, and the lawn worn thin and muddy
 	# along both edges where people step off
 	var worn := _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.24, 0.14), "amount": 0.75, "rough": 0.9})
@@ -414,10 +425,13 @@ func build_ground(world) -> void:
 			_dashes(mb, M["edging"], l, 0.07, KERB_H + 0.055, 1.0, 0.0, side * 1.22)
 	_tree_pits(mb, M)
 	_lap("tree_pits")
+	await W.breathe("tree_pits")
 	_piers(mb, M)
 	_lap("piers")
+	await W.breathe("piers")
 	_shoreline(mb, M["sand"], M["kerb"], _ground_mat("coast_sand_01", 4.0, Color(0.78, 0.7, 0.58), 0.2))
 	_lap("shore_parks_paths")
+	await W.breathe("shore_parks_paths")
 	# the ground in squares (GROUND_TILE): one mesh for the whole city was drawn whole every frame, on and
 	# off screen. The PC benchmark (2026-12-17, Great City, ultra, fly-low): streets off 40.4 -> 59.4 fps,
 	# of which trees and furniture ~2 ms; the ground, kerbs, markings and wear the rest.
@@ -430,6 +444,7 @@ func build_ground(world) -> void:
 		add_child(mi)
 		ground_mis.append(mi)
 	_lap("ground_mesh")
+	await W.breathe("ground_mesh")
 
 
 # The park paths, less the fan the generator lays into a hub (a fountain, a square's middle):
@@ -510,6 +525,8 @@ func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall, aligned 
 # (risen and white with city_snow, flat and hidden without). One mesh, built with the kerbs.
 var _banks: Array = []           # [gutter line, side]: where the plough leaves its banks
 var _bank_built := false
+var _bank_task := -1             # the worker drawing them up
+var _bank_mesh: ArrayMesh
 var _atmo = null                 # atmosphere.gd (step 4): its _snow is what city_snow is set to
 var _atmo_looked := false
 var _snow_poll := 0.0
@@ -518,9 +535,24 @@ func _snowbank(_stone: PackedVector2Array, gut: PackedVector2Array, s: float) ->
 	_banks.append([gut, s])
 
 
-func _process(dt: float) -> void:
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("streets", t)
+
+
+func _frame_work(dt: float) -> void:
 	if not _vac_queue.is_empty():
 		_dress_vacant_some()
+	elif not _dress_due.is_empty():
+		_dress_some(2000)
+	if not yard_dirty.is_empty():
+		_flush_yards(2000)
+	if _bank_task >= 0 and WorkerThreadPool.is_task_completed(_bank_task):
+		_banks_done()
 	_snow_poll -= dt
 	if _bank_built or _snow_poll > 0.0:
 		return
@@ -545,15 +577,39 @@ func _find_atmo(n: Node):
 # The ploughed snow along the kerbs, built the first time snow lies: a strip 1.3 m across
 # the gutter in five rows and a sample every 2.5 m along, so snowbank.gdshader can raise it
 # into a lumpy ridge 0.4-0.8 m high against the kerb, dirty grey on its road side.
+# On a worker (it took a third of a second in a big town at the first snow): it reads only the banks' lines and the
+# ramps, both laid once as the town is built.
 func _build_banks() -> void:
 	_bank_built = true
+	_bank_task = WorkerThreadPool.add_task(_plan_banks.bind(xf.get("kerbramp", {}).duplicate()), true, "the snowbanks")
+
+
+func _banks_done() -> void:
+	WorkerThreadPool.wait_for_task_completion(_bank_task)
+	_bank_task = -1
+	if _bank_mesh == null:
+		return
+	_bank_mesh.surface_set_material(0, _M["snowbank"])
+	var mi := MeshInstance3D.new()
+	mi.mesh = _bank_mesh
+	mi.extra_cull_margin = 1.0
+	add_child(mi)
+
+
+func _exit_tree() -> void:
+	if _bank_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_bank_task)
+		_bank_task = -1
+
+
+func _plan_banks(kerbramps: Dictionary) -> void:
 	var rows := [-1.0, -0.62, -0.28, 0.02, 0.3]       # metres from the gutter line, + toward the kerb
 	var vs := PackedVector3Array(); var uvs := PackedVector2Array(); var nrms := PackedVector3Array()
 	var idx := PackedInt32Array()
 	# the crossings' kerb ramps are dug out: the banks break 2.2 m either side of each
 	var ramps := {}
-	for cell in xf.get("kerbramp", {}):
-		for it in xf["kerbramp"][cell]:
+	for cell in kerbramps:
+		for it in kerbramps[cell]:
 			var o: Vector3 = it[0].origin
 			var k := Vector2i(floori(o.x / 10.0), floori(-o.z / 10.0))
 			if not ramps.has(k):
@@ -611,11 +667,7 @@ func _build_banks() -> void:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	am.surface_set_material(0, _M["snowbank"])
-	var mi := MeshInstance3D.new()
-	mi.mesh = am
-	mi.extra_cull_margin = 1.0
-	add_child(mi)
+	_bank_mesh = am
 
 
 # The kerb: a granite edge stone along every kerb line (lighter, 0.3 m, a hair proud of
@@ -623,6 +675,7 @@ func _build_banks() -> void:
 # the kerb face (_ground draws them).
 func _kerbs(mb, M: Dictionary) -> void:
 	for line in P["lines"].get("curb", []):
+		await W.breathe("kerbs")
 		var l := _line(line)
 		if l.size() < 2:
 			continue
@@ -669,6 +722,7 @@ func _markings(mb, M: Dictionary) -> void:
 		var mk := int(key.substr(10))
 		var seen := {}
 		for i in lines.size():
+			await W.breathe("markings")
 			var l := _line(lines[i])
 			if l.size() < 2:
 				continue
@@ -1049,6 +1103,7 @@ func _lanes(mb, M: Dictionary) -> void:
 	var trench := _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
 	var pot = W._flat(Color(0.05, 0.05, 0.05), 0.9)
 	for f in P.get("faces", []):
+		await W.breathe("lanes")
 		var pts := _line(f["p"])
 		var hw: Array = f["hw"]; var sw: Array = f["sw"]
 		for i in pts.size() - 1:
@@ -1175,6 +1230,7 @@ func _wear(mb) -> void:
 		var lines: Array = P["lines"].get(key, [])
 		var ws: Array = P.get("linew", {}).get(key, [])
 		for i in lines.size():
+			await W.breathe("wear")
 			var l := _line(lines[i])
 			if l.size() < 2:
 				continue
@@ -1214,6 +1270,7 @@ func _strip_uv(mb, mat, a: Vector2, b: Vector2, off: float, w: float, z: float) 
 # bigger tree. Clear of the corners, the hydrant spots and the bus stop.
 func _plan_trees() -> void:
 	for f in P.get("faces", []):
+		await W.breathe("plan_trees")
 		var pts := _line(f["p"])
 		var hw: Array = f["hw"]; var sw: Array = f["sw"]
 		for i in pts.size() - 1:
@@ -1280,13 +1337,18 @@ func _clear_around(p: Vector2, r: float) -> void:
 	for kind in SMALL:
 		if not xf.has(kind):
 			continue
-		for cell in xf[kind]:
-			var keep := []
-			for it in xf[kind][cell]:
-				var o: Vector3 = it[0].origin
-				if Vector2(o.x, -o.z).distance_to(p) >= r:
-					keep.append(it)
-			xf[kind][cell] = keep
+		# (only the cells it reaches: going through the town's took 19 ms a station, 11 s in all, on a 15,000 lot island)
+		for cx in range(floori((p.x - r) / CELL), floori((p.x + r) / CELL) + 1):
+			for cz in range(floori((-p.y - r) / CELL), floori((-p.y + r) / CELL) + 1):
+				var cell := Vector2i(cx, cz)
+				if not xf[kind].has(cell):
+					continue
+				var keep := []
+				for it in xf[kind][cell]:
+					var o: Vector3 = it[0].origin
+					if Vector2(o.x, -o.z).distance_to(p) >= r:
+						keep.append(it)
+				xf[kind][cell] = keep
 
 
 # The lot at a point (bbl or ""), by 40 m cell, and each lot's floors.
@@ -1338,24 +1400,26 @@ func near_door(p: Vector2, r := 2.0) -> bool:
 	if not _doors_built:
 		_doors_built = true
 		for pt in W.approach_points:
-			var key := Vector2i(floori(pt.x/10.0),floori(pt.y/10.0))
-			if not _doors.has(key): _doors[key]=[]
-			_doors[key].append(pt)
+			_file_door(pt)
 		for kind in ["steps", "canopy"]:
 			for cell in W.prop_xf.get(kind, {}):
 				for x in W.prop_xf[kind][cell]:
-					var d := Vector2(x.origin.x, -x.origin.z)
-					var k := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
-					if not _doors.has(k):
-						_doors[k] = []
-					_doors[k].append(d)
-	var k0 := Vector2i(floori(p.x / 10.0), floori(p.y / 10.0))
+					_file_door(Vector2(x.origin.x, -x.origin.z))
+	for d in _doors.get(Vector2i(floori(p.x / 10.0), floori(p.y / 10.0)), []):
+		if p.distance_to(d) < r:
+			return true
+	return false
+
+
+# a door stands in its own 10 m cell and the eight round it, so near_door asks one (r at most 10)
+func _file_door(d: Vector2) -> void:
+	var k0 := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
 	for dx in [-1, 0, 1]:
 		for dy in [-1, 0, 1]:
-			for d in _doors.get(k0 + Vector2i(dx, dy), []):
-				if p.distance_to(d) < r:
-					return true
-	return false
+			var k := k0 + Vector2i(dx, dy)
+			if not _doors.has(k):
+				_doors[k] = []
+			_doors[k].append(d)
 
 
 func _put(kind: String, at: Vector3, yaw: float, col := Color.WHITE, s := 1.0) -> void:
@@ -1486,7 +1550,9 @@ func _built_at(p: Vector2) -> float:
 		W._bidx_build()
 	for it in W.bidx.get(Vector2i(floori(p.x / 30.0), floori(p.y / 30.0)), []):
 		if it[1] < 1.0 and (it[4] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, it[0]):
-			return float(it[2])
+			var m: Dictionary = W.mason.of.get(it[3], {})
+			if m.is_empty(): return float(it[2])
+			if Geometry2D.is_point_in_polygon(p, m.quad): return float(m.h)
 	return 0.0
 
 
@@ -1759,8 +1825,10 @@ func build_furniture(world) -> void:
 	var kit := {}
 	for k in KIT_PARTS:
 		kit[k] = _kit_part("res://props/street_kit/%s.glb" % k)
+		await W.breathe("kit " + k)
 	for kind in ["entry_garden","weedbrush","receiver","genset"]:
 		kit[kind] = _kit_part("res://kit/%s.glb" % kind)
+		await W.breathe("kit " + kind)
 	kit["lamp"] = _kit_part("res://props/street_lamp_01/street_lamp_01.gltf")
 	# parked cars: life's own meshes from cars.bin (life_meshes.gd, no resource loader: the
 	# glb's materials compiled a shader variant at load, ~230 ms), the glb if it is missing
@@ -1780,6 +1848,7 @@ func build_furniture(world) -> void:
 	for sp in TREES:
 		kit[sp] = _kit_part("res://props/street_kit/%s.glb" % sp)
 		kit[sp + "_lod"] = _kit_part("res://props/street_kit/%s_lod.glb" % sp)
+		await W.breathe("kit " + sp)
 	_kit = kit            # the parking reads the cars' lengths from it
 	# sidewalk sheds first: the street trees along their runs are not planted
 	_plan_sheds()
@@ -1803,6 +1872,7 @@ func build_furniture(world) -> void:
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
 		var sp: String = "tree_plane" if hsh(q[0], q[1], 78) < 0.6 else "tree_locust"
 		_put(sp, g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 0.95 + 0.35 * hsh(q[0], q[1], 76))
+	await W.breathe("trees")
 	for st in street_trees:
 		var q: Vector2 = st[0]
 		# one planting a face: the face's leaf tint, each tree a shade off it
@@ -1827,19 +1897,26 @@ func build_furniture(world) -> void:
 		var q2: Vector2 = st[0]
 		_put("litter", g3(q2.x, q2.y, KERB_H + 0.02), hsh(q2.x, q2.y, 80) * TAU, Color.WHITE, 0.7)
 	_lap("load_kit_trees")
-	_faces()
+	await W.breathe("load_kit_trees")
+	await _faces()
 	_lap("faces")
-	_stations()
+	await W.breathe("faces")
+	await _stations()
 	_lap("stations")
+	await W.breathe("stations")
 	_corner_posts()
 	_tactiles()
 	_lap("posts")
+	await W.breathe("posts")
 	_waterfront()
 	_lap("waterfront")
+	await W.breathe("waterfront")
 	_harbour()
 	_lap("harbour")
+	await W.breathe("harbour")
 	_parks()
 	_lap("parks")
+	await W.breathe("parks")
 	for q in P["points"].get("bench", []):
 		if _in_garden(Vector2(q[0],q[1])):
 			continue
@@ -1860,12 +1937,15 @@ func build_furniture(world) -> void:
 					_put("manhole", g3(p.x, p.y, 0.05), hsh(p.x, p.y) * TAU)
 					s += 35.0 + 30.0 * hsh(p.x, p.y, 7)
 	_lap("benches_manholes")
+	await W.breathe("benches_manholes")
 	_place_sheds()
 	for v in vendors:
 		_put(v[0], g3(v[1].x, v[1].y, KERB_H), v[2])
 	_lap("sheds_vendors")
-	_commit(kit)
+	await W.breathe("sheds_vendors")
+	await _commit(kit)
 	_lap("commit_multimeshes")
+	await W.breathe("commit_multimeshes")
 	_index_lots()
 	# vacant lots are many and far between: dressed nearest the camera first over the
 	# next frames (all at once for a picture)
@@ -1876,7 +1956,10 @@ func build_furniture(world) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--lazy-yards":      # measure the game's path in a picture run
 			one_shot = false
+	_flush_queued = true       # one flush of them all below, none between the slices
+	W.going_up("yards", P["parcels"].size())
 	for p in P["parcels"]:
+		W.raised[0] += 1
 		var bbl := str(p["bbl"])
 		if not one_shot and _lot_cls.get(bbl, "") == "land" and _lot_footprints(bbl).is_empty() and not W.dyn.has(bbl):
 			_vac_queue.append(bbl)
@@ -1885,10 +1968,13 @@ func build_furniture(world) -> void:
 		if not y.is_empty():
 			yards[bbl] = y
 			_mark(bbl)
+		await W.breathe("yards")
 	set_process(true)
 	_lap("yard_items")
-	_flush_yards()
+	await W.breathe("yard_items")
+	await _flush_yards()
 	_lap("yards")
+	await W.breathe("yards")
 	print(timing())
 
 
@@ -1896,6 +1982,7 @@ func build_furniture(world) -> void:
 # corners, a bus shelter on the wide streets, a sign now and then.
 func _faces() -> void:
 	for f in P.get("faces", []):
+		await W.breathe("faces")
 		var pts := _line(f["p"])
 		var hw: Array = f["hw"]; var sw: Array = f["sw"]
 		var n := pts.size()
@@ -1972,7 +2059,7 @@ func _faces() -> void:
 			if L > 12.0 and hsh(a.x, a.y, 24) < 0.5:
 				var sp_at := a + t * (L * 0.4)
 				var lot := _lot_at(sp_at - nrm * 1.0)
-				if lot != "" and int(_lot_floors.get(lot, 0)) >= 5:
+				if lot != "" and int(_lot_floors.get(lot, 0)) >= 5 and not W.mason.of.has(lot):
 					var q := sp_at + nrm * 0.02
 					_put("standpipe", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
 			# subway stairs on the avenues, now and then, besides the stations'
@@ -2084,6 +2171,7 @@ func _faces() -> void:
 # different blocks, laid along the face, a step back from the kerb.
 func _stations() -> void:
 	for q in P["points"].get("station", []):
+		await W.breathe("stations")
 		var st := Vector2(q[0], q[1])
 		var cands := []
 		var fi := 0
@@ -2412,6 +2500,7 @@ func _commit(kit: Dictionary) -> void:
 	_car_mat = ShaderMaterial.new()
 	_car_mat.shader = load("res://life_car.gdshader")
 	for kind in xf:
+		await W.breathe("street props " + kind)
 		for cell in xf[kind]:
 			for mmi in _batch(kind, xf[kind][cell]):
 				add_child(mmi)
@@ -2547,8 +2636,8 @@ func _batch(kind: String, xs: Array) -> Array:
 			mm.use_colors = colored or life_car
 			# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
 			mm.use_custom_data = life_car
+			W._lean(mm, xs.size())
 			mm.mesh = mesh
-			mm.instance_count = xs.size()
 			# one buffer write, not a call an instance: 12 floats of transform (rows), then the
 			# colour, then the custom data (life cars' paint)
 			if buf.is_empty():
@@ -2591,8 +2680,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			# beyond TREE_SHADOW a detailed kind draws a simplified mesh (world.gd _far_prop)
 			var far: Mesh = W._far_prop(mesh)
 			if far != null:
-				var fmm: MultiMesh = mm.duplicate()
-				fmm.mesh = far
+				var fmm: MultiMesh = W._twin(mm, far, buf)
 				mmi.multimesh = fmm
 			var near_mmi := MultiMeshInstance3D.new()
 			near_mmi.multimesh = mm
@@ -2609,8 +2697,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			var ffar: Mesh = W._far_prop(mesh)
 			if ffar != null and kind != "chainlink":
 				mmi.visibility_range_end = FURN_NEAR
-				var fmm: MultiMesh = mm.duplicate()
-				fmm.mesh = ffar
+				var fmm: MultiMesh = W._twin(mm, ffar, buf)
 				var fmi := MultiMeshInstance3D.new()
 				fmi.multimesh = fmm
 				fmi.position = c
@@ -2627,8 +2714,8 @@ func _batch(kind: String, xs: Array) -> Array:
 			var sh := MultiMeshInstance3D.new()
 			var smm := MultiMesh.new()
 			smm.transform_format = MultiMesh.TRANSFORM_3D
+			W._lean(smm, xs.size())
 			smm.mesh = _merged("chainlink", "chainmesh")
-			smm.instance_count = xs.size()
 			var sbuf := PackedFloat32Array()
 			sbuf.resize(xs.size() * 12)
 			for i in xs.size():
@@ -2642,6 +2729,17 @@ func _batch(kind: String, xs: Array) -> Array:
 			sh.visibility_range_end = SMALL_RANGE
 			near_props.append(sh)
 			out.append(sh)
+	for mi in out: mi.layers = Layers.SMALL
+	if kind in TREES:
+		# the city's reflection has the far shape of every tree, near ones too (layers.gd)
+		var ri := MultiMeshInstance3D.new()
+		ri.multimesh = tree_mmis[-1].multimesh
+		ri.position = c
+		ri.layers = Layers.REFLECTION_ONLY
+		ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ri.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		ri.visibility_range_end = 1500.0
+		out.append(ri)
 	return out
 
 
@@ -2733,7 +2831,7 @@ func _spill() -> Material:
 # folded to half a turn, so crossing streets are always in different groups.
 static func signal_state(heading: float, t := -1.0) -> int:
 	if t < 0.0:
-		t = Time.get_ticks_msec() / 1000.0
+		t = preload("res://city_clock.gd").now()
 	var g := 1.0 if fposmod(heading + PI * 0.25, PI) >= PI * 0.5 else 0.0
 	var ph := fposmod(t - g * 30.0, 60.0)
 	return 0 if ph < 24.0 else (1 if ph < 27.0 else 2)
@@ -2753,10 +2851,14 @@ var yard_cell: Dictionary = {}   # bbl -> Vector2i
 var yard_nodes: Dictionary = {}  # Vector2i -> [MultiMeshInstance3D]
 var yard_dirty: Dictionary = {}
 var _flush_queued := false
+var cell_yards: Dictionary = {}  # Vector2i -> {bbl: true}: the lots yard_cell puts there
+var _dress_due: Dictionary = {}  # bbl -> true: its finish changed, its yard is to be looked at again
 
 
 func _lot_footprints(bbl: String) -> Array:
 	var d: Dictionary = W.dyn.get(bbl, {})
+	var m: Dictionary = W.mason.stands(bbl)
+	if not m.is_empty() and not W._open_site(d): return [m.quad]
 	if not d.is_empty():
 		if W._open_site(d) or float(d.get("h", 0.0)) <= 0.0:
 			return []
@@ -2831,7 +2933,7 @@ func _beds(bbl: String, parts: Array, front: Array, feet: Array, items: Array) -
 
 func _sig(bbl: String) -> String:
 	var d: Dictionary = W.dyn.get(bbl, {})
-	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors")])]
+	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors"),W.mason.stands(bbl).get("quad")])]
 
 
 func dress_lot(bbl: String) -> void:
@@ -3435,7 +3537,7 @@ func _dress_vacant_some() -> void:
 			var cp := Vector2(cam.global_position.x, -cam.global_position.z)
 			_vac_queue.sort_custom(func(a, b): return _lot_dist(a, cp) > _lot_dist(b, cp))
 	var t0 := Time.get_ticks_usec()
-	while not _vac_queue.is_empty() and Time.get_ticks_usec() - t0 < 6000:
+	while not _vac_queue.is_empty() and Time.get_ticks_usec() - t0 < 2000:
 		var bbl: String = _vac_queue.pop_back()
 		if yards.has(bbl):
 			continue
@@ -3691,9 +3793,16 @@ func _mark(bbl: String) -> void:
 		return
 	var c: Vector2 = W._centroid(lot)
 	var cell := Vector2i(floori(c.x / CELL), floori(-c.y / CELL))
+	var was = yard_cell.get(bbl)
+	if was != null and was != cell:
+		cell_yards[was].erase(bbl)
+		yard_dirty[was] = true
 	yard_cell[bbl] = cell
+	if not cell_yards.has(cell): cell_yards[cell] = {}
+	cell_yards[cell][bbl] = true
 	yard_dirty[cell] = true
-	if not _flush_queued and not _kit.is_empty():
+	# (in the game a few a frame, _frame_work: each cell's old yards stand until its new ones are ready)
+	if not _flush_queued and not _kit.is_empty() and not is_processing():
 		_flush_queued = true
 		call_deferred("_flush_yards")
 
@@ -3716,21 +3825,41 @@ static func _verge(poly: PackedVector2Array) -> Array:
 	return coords
 
 
-func _flush_yards() -> void:
+# the lots whose finish changed (world.gd set_finishes), some a frame; each is dressed as it is by then
+func dress_soon(bbl: String) -> void:
+	_dress_due[bbl] = true
+
+
+func _dress_some(limit_us: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	for bbl in _dress_due.keys():
+		_dress_due.erase(bbl)
+		if W.lot_ring.has(bbl) and not W.dyn.get(bbl, {}).get("cons", false):
+			dress_lot(bbl)
+		if limit_us > 0 and Time.get_ticks_usec() - t0 >= limit_us:
+			return
+
+
+# everything still waiting, now (a picture is taken)
+func settle() -> void:
+	_dress_some(0)
+	_flush_yards()
+
+
+# the changed cells' yards, until limit_us have gone (0: all of them)
+func _flush_yards(limit_us := 0) -> void:
 	_flush_queued = false
-	var in_cell := {}       # cell -> the dressed lots in it (one pass, not a pass a cell)
-	for bbl in yards:
-		var c = yard_cell.get(bbl)
-		if c != null and yard_dirty.has(c):
-			if not in_cell.has(c):
-				in_cell[c] = []
-			in_cell[c].append(bbl)
-	for cell in yard_dirty:
+	var t0 := Time.get_ticks_usec()
+	for cell in yard_dirty.keys():
+		if limit_us > 0 and Time.get_ticks_usec() - t0 >= limit_us:
+			return
+		yard_dirty.erase(cell)
+		var here: Array = cell_yards.get(cell, {}).keys().filter(func(b): return yards.has(b))
 		for n in yard_nodes.get(cell, []):
 			if is_instance_valid(n):
 				n.queue_free()
 		var by_kind := {}
-		for bbl in in_cell.get(cell, []):
+		for bbl in here:
 			for it in yards[bbl]["items"]:
 				if not by_kind.has(it[0]):
 					by_kind[it[0]] = []
@@ -3739,7 +3868,7 @@ func _flush_yards() -> void:
 		# the gardens' lawns in this cell: one mesh
 		var lmb = W.get_script().MB.new()
 		var any := false
-		for bbl in in_cell.get(cell, []):
+		for bbl in here:
 			for part in yards[bbl].get("parts",[]):
 				_draw_pad(lmb,part)
 				any=true
@@ -3766,7 +3895,7 @@ func _flush_yards() -> void:
 						else:
 							lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
 						any = true
-		for bbl in in_cell.get(cell, []):
+		for bbl in here:
 			for pl in yards[bbl].get("paths", []):
 				for j in pl.size() - 1:
 					_strip_uv(lmb, _M["trodden"], pl[j], pl[j + 1], 0.0, 0.8, KERB_H + 0.01)
@@ -3782,7 +3911,7 @@ func _flush_yards() -> void:
 				add_child(mmi)
 				nodes.append(mmi)
 		yard_nodes[cell] = nodes
-	yard_dirty.clear()
+		await W.breathe("yards")
 
 
 func _yard_items(bbl: String) -> Array:
@@ -3806,7 +3935,7 @@ func _yard_items(bbl: String) -> Array:
 		var x := lo.x + 1.75
 		while x < hi.x:
 			var p := Vector2(x, y)
-			if not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
+			if Geometry2D.is_point_in_polygon(p, lot) and not near_door(p,3.2) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
 				open.append(p)
 			x += 3.5
 		y += 3.5

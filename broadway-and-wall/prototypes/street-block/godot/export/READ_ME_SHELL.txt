@@ -19,15 +19,9 @@ What to look for: do the panels sit cleanly over the city, does the mouse go to
 the right place (panels vs city), does the game feel as quick as in the browser.
 It needs Microsoft Edge WebView2, which Windows 10/11 already have.
 
-The engine in Rust: each month runs in the game's own native engine (Rust).
-To play the months in the page's TypeScript instead, start it from a command prompt as
-  GodotPanelsTest.exe -- --ts-engine
-Add --ipc-log to print the messages.
+Benchmark: use Extract All first, then double-click Benchmark.cmd and walk away (30 minutes
+at most). If Windows warns, choose Run. When it says DONE, send the bench-<date>.zip it names.
 
-Graphics benchmark (about 10-15 minutes)
-Click delay: Clicks.cmd moves and clicks the mouse itself. Hands off until DONE (about 5 minutes).
-Use Extract All first. For a first look double-click Short.cmd (a few minutes each of graphics and months).
-In the extracted folder double-click Benchmark.cmd for graphics (10-15 minutes)
-and Speed.cmd for months, years and panels (about 15 minutes).
-Great City / Metropolis runs on the native engine at Low through Ultra.
-Keep the game in front and the mouse off it. Send bench-<date>.zip after DONE or INCOMPLETE.
+If the game closes by itself: start it again. It puts one file on your Desktop, "Broadway & Wall
+crash <date>.zip", and says so. The game sends it nowhere; send it by hand. It holds the game's
+log, a memory reading a minute, what the graphics driver and Windows noted, and not your name.

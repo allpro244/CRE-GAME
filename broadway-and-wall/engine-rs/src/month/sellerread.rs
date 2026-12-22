@@ -14,7 +14,7 @@ fn cond_grade(idx: f64) -> &'static str {
     "obsolete"
 }
 
-fn owner_idx(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_idx(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 
 /// plans.ts ownReadOf: a party's read of a building at `p_ref` (land at its land value; with no reference price,
 /// the building's stabilised income at the party's own cap read), never under the dirt.
@@ -44,7 +44,7 @@ pub fn seller_read_of(s: &GameState, lp: &LandPx, _p: &JsMap<ParcelRecord>, rec:
     let own = if holding::disclosure_for(s, bbl).is_some() { None } else if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { None } else {
         let grade = firm.map(|f| mark::asset_grade(f, rec));
         let q = firm.map(|f| mark::deed_cond_idx(s, f, rec));
-        vessel = appraise::conveyed_deed(s, lp, rec, false, grade).1;
+        vessel = appraise::conveyed_vessel(s, rec, false, grade);
         appraise::owner_disclosure(rec, &vessel, q)
     };
     let cond = li.and_then(|l| l.cond.map(|c| c.as_str())).or_else(|| own.as_ref().and_then(|d| d.cond));

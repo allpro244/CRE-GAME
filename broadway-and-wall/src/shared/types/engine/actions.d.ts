@@ -815,6 +815,10 @@ export declare function saleProceedsToSeller(s: GameState, parcels: ParcelTable,
     investors: number;
     /** Principal the lender releases in a short sale (shortSaleRelief), 0 otherwise. */
     forgiven: number;
+    /** The tenants' deposits you hand to the buyer. */
+    deposits: number;
+    /** Brokers' bills still owed on this building, paid at the close. */
+    bills: number;
 };
 /** Cash that lands in the sponsor's own account if `price` closes today —
  *  the offer modal's "net to you", shared with the sale desks. */

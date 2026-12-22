@@ -6,12 +6,11 @@
 // talk. Running the migration twice changes nothing. Nothing is drawn.
 //
 //   pnpm engine && node test/neg-migrate.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;
@@ -32,9 +31,11 @@ for (let m = 0; m < 12 && live().length < 3; m++) {
 const lis = live().slice(0, 3);
 check(lis.length === 3, `three listings to talk on (${lis.length})`);
 const [a, b, d] = lis;
+// a counter the seller could have given: never under its own floor
+const said = (li) => Math.max(E.tickUp(E.listingReserve(li)), Math.round(li.ask * 0.97 / 1000) * 1000);
 const mk = (li, over) => ({
   bbl: li.bbl, sellerKind: "partnership", sellerName: "a local partnership",
-  yourPrice: Math.round(li.ask * 0.85), theirPrice: Math.round(li.ask * 0.97 / 1000) * 1000,
+  yourPrice: Math.round(li.ask * 0.85), theirPrice: said(li),
   round: 2, maxRounds: 4, openedM: g.month, note: "", ...over,
 });
 // an old save: talks only, one of each kind
@@ -95,7 +96,7 @@ check(JSON.stringify((back.s ?? back).negs) === JSON.stringify(s1.negs), "a save
   check(T === null, "JSON writes an open-ended clock as null");
   const m1 = E.migrateSaveState(j);
   const s2 = m1.s ?? m1;
-  check(s2.negs[nid].T === Infinity, "a firm's approach comes back with no deadline, not expired at its first month");
+  check(E.openEnded(s2, nid), "a firm's approach comes back with no deadline, not expired at its first month");
   check(!("coldHolders" in s2.rivals[0]), "a firm's cold-holder memory is stripped on load");
   const once = JSON.stringify(s2.negs);
   const m2 = E.migrateSaveState(s2);

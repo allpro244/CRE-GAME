@@ -12,16 +12,21 @@
 //    investors' multiples, deeds lost, sales on its own schedule or in
 //    trouble — never credit for merely being alive; and in a real game the
 //    street's record fills from real sales.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 
 let fails = 0;
 const ok = (c, m) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${m}`); if (!c) fails++; };
 const near = (a, b, t) => Math.abs(a - b) <= t;
+
+const { loadCity } = await import(join(HERE, "city.mjs"));
+const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+const parcels = JSON.parse(JSON.stringify(P0));
+let g = E.firstListings(E.newGame(9501, parcels, 2_500_000), parcels, bbls);
+E.sync(g);
 
 // ── A ───────────────────────────────────────────────────────────────────────
 console.log("\nA. the evidence machinery, against the plan's worked tables");
@@ -56,10 +61,6 @@ ok(E.termsLine(E.BAND_TERMS.Proven) === "9% pref · 20% to you above a 12% IRR �
 
 // ── B ───────────────────────────────────────────────────────────────────────
 console.log("\nB. the street, in a real game");
-const { loadCity } = await import(join(HERE, "city.mjs"));
-const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
-const parcels = JSON.parse(JSON.stringify(P0));
-let g = E.firstListings(E.newGame(9501, parcels, 2_500_000), parcels, bbls);
 for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 {
   const st = E.rankStreet(g);

@@ -10,12 +10,11 @@
 // drawn until the next Advance, so the top bar could show millions of cash
 // next to an expensive drawn balance. Sale proceeds (and the month tick) must
 // pay it down immediately.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;
@@ -41,15 +40,26 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 // --- 2. Sale proceeds pay the line immediately (no Advance required) --------
 {
   let g = E.firstListings(E.newGame(43, parcels, 80_000_000), parcels, bbls);
-  const listing = (g.listings ?? []).find((l) => {
+  // Price at a round cash-in that covers the drawn line after friction/tax.
+  // The buyer is a living firm that can fund the close, so the building is the
+  // first on the tape that one of them would take at that price.
+  const priceOf = (v) => Math.max(Math.round(v * 0.9), 1_200_000);
+  const buyerOf = (s, bbl, price) => E.reading(s, () => {
+    const rec = E.resolveRec(parcels, s, bbl);
+    return E.livingRivals(s).find((r) => !r.stressMs && E.rivalCanClose(s, parcels, { ...r, cash: r.cash + 1e8 }, rec, price));
+  });
+  const sale = (g.listings ?? []).filter((l) => {
     const r = E.resolveRec(parcels, g, l.bbl);
     return r && r.class !== "land" && r.bldgArea > 0 && l.ask < 25_000_000;
-  });
-  if (!listing) throw new Error("No building to buy.");
-  const bought = E.executePurchase(g, parcels, listing.bbl, listing.ask, "cash", false, 1);
-  if (bought.err) throw new Error(bought.err);
-  g = bought.s;
-  const bbl = listing.bbl;
+  }).values().map((l) => {
+    const r = E.executePurchase(g, parcels, l.bbl, l.ask, "cash", false, 1);
+    if (r.err) return null;
+    const price = priceOf(E.ownedHoldingValue(r.s, parcels, r.s.holdings[l.bbl]));
+    return buyerOf(r.s, l.bbl, price) ? { s: r.s, bbl: l.bbl } : null;
+  }).find((x) => x);
+  if (!sale) throw new Error("No building to buy that a firm on the street would take.");
+  g = sale.s;
+  const bbl = sale.bbl;
   // Drawn line larger than the operating float but smaller than sale proceeds,
   // so the close must clear it without waiting for Advance.
   g.loc = { balance: 500_000, drawnTotal: 500_000, interestPaid: 0 };
@@ -58,18 +68,14 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
   const listed = E.listForSale(g, parcels, bbl, Math.round(v * 0.95), "quiet");
   if (listed.err) throw new Error(listed.err);
   g = listed.s;
-  // Price at a round cash-in that covers the drawn line after friction/tax.
-  // The buyer is a living firm that can fund the close — acceptSaleOffer
-  // refuses an anonymous "Test Buyer" since the firms'-books rewrite.
-  const price = Math.max(Math.round(v * 0.9), 1_200_000);
-  const rec = E.resolveRec(parcels, g, bbl);
-  const firm = E.livingRivals(g).find((r) => !r.stressMs && E.rivalCanClose(g, parcels, { ...r, cash: r.cash + 1e8 }, rec, price));
-  if (firm) firm.cash += 1e8;
+  const price = priceOf(v);
+  const firm = buyerOf(g, bbl, price);
+  firm.cash += 1e8;
   g.holdings[bbl].sale.offer = {
     price,
     expiresM: g.month + 2,
-    from: firm?.name ?? "Test Buyer",
-    firmId: firm?.id,
+    from: firm.name,
+    firmId: firm.id,
   };
   const locBefore = g.loc.balance;
   const closed = E.acceptSaleOffer(g, parcels, bbl, false);

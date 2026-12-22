@@ -6,13 +6,13 @@
 //   1. Free rent is inside net effective (cutting it raises NE)
 //   2. TI cuts raise NE; TI adds lower it
 //   3. Tenant counter-back rent floors off the OPENER, not the landlord ask
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
+process.env.BW_SIZE ??= "hamlet";   // the smallest town: the letters are written by hand
 
 let bad = 0;
 const fail = (msg) => { bad++; console.log(`  FAIL  ${msg}`); };
@@ -20,11 +20,14 @@ const ok = (msg) => console.log(`  OK    ${msg}`);
 
 console.log("\nLOI COUNTER — what moves the needle\n");
 
+const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+let g = E.firstListings(E.newGame(550991, parcels), parcels, bbls);
+
 // --- 1–2. netEffectivePsf includes free rent and TI ------------------
 {
   const loi = {
     id: 1, bbl: "x", kind: "new", name: "Acme", sector: "tech", credit: 2,
-    sf: 10000, rentPsf: 40, termM: 120, tiPsf: 40, freeM: 6, bumpPct: 2.5, net: true,
+    sf: 10000, rentPsf: 40, termM: 120, tiPsf: 40, freeM: 6, bumpPct: 2.5, net: true, expiresM: 3,
   };
   const base = E.netEffectivePsf(loi, 40, 40, 6, 2.5);
   const cutFree = E.netEffectivePsf(loi, 40, 40, 0, 2.5);
@@ -42,7 +45,7 @@ console.log("\nLOI COUNTER — what moves the needle\n");
 {
   const loi = {
     id: 2, bbl: "x", kind: "new", name: "Acme", sector: "tech", credit: 2,
-    sf: 10000, rentPsf: 40, termM: 120, tiPsf: 0, freeM: 0, bumpPct: 2.5, net: true,
+    sf: 10000, rentPsf: 40, termM: 120, tiPsf: 0, freeM: 0, bumpPct: 2.5, net: true, expiresM: 3,
     openTiPsf: 0,
   };
   const atStd = E.netEffectivePsf(loi, 40, 0, 0, 2.5);
@@ -61,8 +64,6 @@ console.log("\nLOI COUNTER — what moves the needle\n");
 // Four empty commercial buildings handed over at the open (as
 // tools/mdga/auto-lease-audit.mjs does), the city run only until letters arrive.
 {
-  const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
-  let g = E.firstListings(E.newGame(550991, parcels), parcels, bbls);
   g.cash = Math.max(g.cash, 80e6);
   let n = 0;
   for (const b of bbls) {
@@ -121,7 +122,7 @@ console.log("\nLOI COUNTER — what moves the needle\n");
 {
   const loi = {
     id: 4, bbl: "x", kind: "new", name: "Acme", sector: "tech", credit: 1,
-    sf: 10000, rentPsf: 40, termM: 84, tiPsf: 30, freeM: 4, bumpPct: 2.5, net: true, resNE: 41,
+    sf: 10000, rentPsf: 40, termM: 84, tiPsf: 30, freeM: 4, bumpPct: 2.5, net: true, expiresM: 3, resNE: 41,
   };
   const neOpen = E.netEffectivePsf(loi, 40, 30, 4, 2.5);
   const under = E.tenantAnswer(loi, neOpen, loi.resNE - 0.01);

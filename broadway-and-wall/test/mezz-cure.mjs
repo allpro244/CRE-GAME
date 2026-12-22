@@ -15,11 +15,12 @@
 // loss, and each note's hole is booked to that note's holder (auction.ts).
 //
 //   pnpm engine && node test/mezz-cure.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
@@ -97,7 +98,7 @@ console.log("— (iii) money arrives: the cure retires the mezz, the senior stay
   check(Math.abs((b.borrowed ?? 0) + mezzBal) <= 1, `books borrowed ${K(b.borrowed ?? 0)} == -mezz ${K(mezzBal)}`);
   check((b.debtSvc ?? 0) <= seniorPmt + coupon + 0.01 * mezzBal + 2,
     `debt service is payments plus the point, not principal (${K(b.debtSvc ?? 0)} <= ${K(seniorPmt + coupon + 0.01 * mezzBal)})`);
-  check(g.news.some((n) => n.q === g.month && /Mezz retired/.test(n.text)), "news says the mezz was retired");
+  check(g.news.some((n) => n.q === g.month && /Mezzanine loan on .* repaid in full/.test(n.text)), "news says the mezzanine loan was repaid");
 }
 
 console.log("— (iv) a mezz that outlives its senior is still serviced, and still matures —");

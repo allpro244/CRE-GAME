@@ -10,12 +10,11 @@
 // rank first and walks from the rest ("pursuit").
 //
 //   pnpm engine && node test/talk-room.mjs [seed] [months]
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 const seed = Number(process.argv[2] ?? 7777);
@@ -49,6 +48,7 @@ for (let m = 1; m <= months; m++) {
     open.set(n.buyer.id, (open.get(n.buyer.id) ?? 0) + 1);
   }
   townMax = Math.max(townMax, town);
+  const room = E.reading(g, () => new Map((g.rivals ?? []).map((r) => [r.id, open.get(r.id) ? E.talkRoom(g, r) : 0])));
   for (const r of g.rivals ?? []) {
     const k = open.get(r.id) ?? 0;
     if (!k) continue;
@@ -56,7 +56,7 @@ for (let m = 1; m <= months; m++) {
     worst = Math.max(worst, k);
     // off the tape (approaches, quiet sales) a firm may already hold more than its room: those are not dropped here
     const offTape = Object.values(g.negs ?? {}).filter((n) => n.state === "open" && n.buyer.k === "firm" && n.buyer.id === r.id && n.via !== "listing").length;
-    if (k > Math.max(E.talkRoom(g, r), offTape)) { over++; if (over <= 5) console.log(`    month ${g.month}: ${r.name} carries ${k} talks, room ${E.talkRoom(g, r)}`); }
+    if (k > Math.max(room.get(r.id), offTape)) { over++; if (over <= 5) console.log(`    month ${g.month}: ${r.name} carries ${k} talks, room ${room.get(r.id)}`); }
   }
 }
 check(over === 0, `${firmMonths} firm-months in talks, none over its team's room (most held by one firm: ${worst})`);

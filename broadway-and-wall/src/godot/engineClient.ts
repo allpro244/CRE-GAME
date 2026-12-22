@@ -17,6 +17,22 @@ const waiting = new Map<number, (a: Answer) => void>();
 const readySubs = new Set<() => void>();
 
 type Reply = { t: string; id?: number; out?: string; err?: string };
+/**
+ * A LONG ANSWER IN PARTS (engine-gd answer.rs): the month's whole state is ~34 MB, and the page reads one string that
+ * long far slower than the same text in megabyte pieces. They are joined here under the engine's own job number (page
+ * ids start again when the page reloads, the engine's do not), and answered once every part is in.
+ */
+type Part = { t: string; id?: number; job: number; k: number; of: number; s: string };
+const partial = new Map<number, { got: number; s: string[] }>();
+function receivePart(m: Part) {
+  let p = partial.get(m.job);
+  if (!p) partial.set(m.job, p = { got: 0, s: new Array<string>(m.of) });
+  if (p.s[m.k] === undefined) p.got++;
+  p.s[m.k] = m.s;
+  if (p.got < m.of) return;
+  partial.delete(m.job);
+  receive({ t: "eng-r", id: m.id, out: p.s.join("") });
+}
 function receive(m: Reply) {
   if (m.t !== "eng-r" || typeof m.id !== "number") return;
   const done = waiting.get(m.id);
@@ -45,20 +61,32 @@ function flushReads() {
 
 if (typeof document !== "undefined") {
   document.addEventListener("message", (ev) => {
-    const m: (Reply & { on?: boolean; batchReads?: boolean; replies?: Reply[] }) | null = godotMessage(ev);
+    const m: (Reply & { on?: boolean; batchReads?: boolean; replies?: Reply[]; back?: string }) | null = godotMessage(ev);
     if (!m) return;
     if (m.t === "eng-ready") {
       on = !!m.on;
       batchReads = !!m.batchReads;
+      back = m.back ?? back;
       readySubs.forEach((f) => f());
     } else if (m.t === "eng-results" && Array.isArray(m.replies)) {
       for (const reply of m.replies) receive(reply);
-    } else receive(m);
+    } else if (m.t === "eng-part") receivePart(m as unknown as Part);
+    else receive(m);
   });
 }
 
 // ask Godot whether the native engine is on once this listens (its answer to the page's "ready" may come first)
 if (typeof window !== "undefined") queueMicrotask(() => godotSend({ t: "eng-hello" }));
+
+/** Told of every call that can change the state lane 0 holds, before it goes; what it returns runs once that is
+ *  answered (state/pageBack.ts). */
+let onWrite: ((call: string, name: string) => (failed: boolean) => void) | null = null;
+export const tellWrites = (f: typeof onWrite) => { onWrite = f; };
+const WRITES = /^(state_(?!held|lend)|month_run|iface_)/;
+
+/** The last mark of the page before this one, when that one died: in the shell's answer to this page's "eng-hello". */
+let back: string | null = null;
+export const backFromShell = () => back;
 
 /** A line for the Godot shell's log (printed there always): where a month ran, the page's own Rust. */
 export const engineLog = (m: Record<string, unknown>) => godotSend(m);
@@ -76,7 +104,8 @@ export const nativeEngine = {
     if (!on) return Promise.reject(new Error("no native engine"));
     const id = ++next;
     return new Promise((resolve, reject) => {
-      waiting.set(id, (r) => ("out" in r ? resolve(r.out) : reject(new Error(r.err))));
+      const answered = lane || read || !WRITES.test(call) ? undefined : onWrite?.(call, a);
+      waiting.set(id, (r) => { if ("out" in r) resolve(r.out); else reject(new Error(r.err)); answered?.(!("out" in r) || r.out.startsWith("error")); });
       // lane 1: the second engine thread, which plays the month ahead (state/simClient.ts). The keys' order is read by
       // Godot: a message starting {"t":"eng","id": goes to the engine thread unparsed, and its lane is read from its
       // head, so "lane" comes before the call's strings (engine-gd lib.rs lane_of)
@@ -87,7 +116,7 @@ export const nativeEngine = {
         if (reads.length >= 64 || chars >= 32768) flushReads();
       } else {
         flushReads();
-        godotSend(lane ? { t: "eng", id, lane, call, a, b, n, read } : { t: "eng", id, call, a, b, n, read });
+        godotSend(lane ? { t: "eng", id, lane, call, a, b, n, read, parts: true } : { t: "eng", id, call, a, b, n, read, parts: true });
       }
     });
   },

@@ -76,7 +76,7 @@ pub mod sellyourloan;
 pub mod earlylooks;
 pub mod tapetalk;
 pub mod reviewtape;
-mod listing_workers;
+pub mod lanes;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
@@ -137,6 +137,7 @@ pub mod streetread;
 pub mod claimjob;
 pub mod closing;
 pub mod position;
+pub mod pows;
 pub mod tape;
 pub mod comps;
 pub mod buying;
@@ -511,7 +512,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "rescueOrphan" => orphans::rescue_orphan(s),
         // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
         // dev.ts tickCityGrowth: the month's development and the city's growth, whole
-        "tickCityGrowth" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); citygrowth::tick_city_growth(s, p, adj.as_ref()); }),
+        "tickCityGrowth" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); citygrowth::tick_city_growth(s, p, adj.as_deref()); }),
         // devTeam.ts tickDevTeams: each building firm's team, sized in January and for a firm with none
         "tickDevTeams" => lots::with_parcels(|p| citygrowth::tick_dev_teams(s, p)),
         // tickCityGrowth's deliveries: every job whose month has come opens (rivals.ts jobDelivered, dev.ts settleMerchant)
@@ -519,12 +520,12 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // dev.ts publicOpenings then tickBuilders (tickCityGrowth's builders: the openings, the founders, the January wind-up)
         "tickBuildersAll" => lots::with_parcels(|p| { founders::public_openings(s, p); founders::tick_builders(s, p); }),
         // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close or walk
-        "breakCommittedPlans" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); breakplans::break_committed_plans(s, p, adj.as_ref()); }),
+        "breakCommittedPlans" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); breakplans::break_committed_plans(s, p, adj.as_deref()); }),
         // dev.ts firmDevReviews (tickCityGrowth's reviews): every living firm with a team prices its sites and commits
         "firmDevReviews" => lots::with_parcels(|p| {
             let keys: Vec<String> = p.keys().map(String::from).collect();
             let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
-            firmreview::firm_dev_reviews(s, p, &keys, adj.as_ref());
+            firmreview::firm_dev_reviews(s, p, &keys, adj.as_deref());
         }),
         "reviewOwnSitesAll" => lots::with_parcels(|p| { for ri in 0..s.rivals.len() { if s.rivals[ri].failedM.is_none() { ownsites::review_own_sites(s, p, ri); } } }),
         // dev.ts ownerRedevelopment for the first six building firms on every 41st standing building: the use, the hurdle
@@ -550,7 +551,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // not a month step: rivals.ts breakGround for the first building firms on the first free vacant lots and one
         // standing building (a teardown), each on its desk plan (rs-step.mjs breakGroundAll)
         "breakGroundAll" => lots::with_parcels(|p| {
-            let free = |s: &crate::state::types::GameState, b: &str| s.holdings.get(b).is_none() && !s.rivals.iter().any(|r| r.bbls.iter().any(|x| x == b))
+            let free = |s: &crate::state::types::GameState, b: &str| s.holdings.get(b).is_none() && !crate::state::firm_of(&s.rivals, b).is_some()
                 && !s.cityJobs.iter().flatten().any(|j| j.bbl == b) && s.developments.get(b).is_none();
             let mut sites: Vec<(String, bool)> = Vec::new();
             let (mut land, mut built) = (0, 0);
@@ -590,7 +591,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
-            let map = citygrowth::Map { p, adj: adj.as_ref() };
+            let map = citygrowth::Map { p, adj: adj.as_deref() };
             for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
                 for (i, b) in keys.iter().enumerate() {
                     if i % 7 != 2 || p.get(b).map_or(true, |x| x.class != crate::state::types::AssetClass::Land) { continue; }
@@ -1611,8 +1612,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         // tenantMarket.ts locCtx: each firm's places that matter, and what its distance costs it
         "locCtxAll" => return lots::with_parcels(|p| {
-            let mut snap = lots::TownSnap::new(s, p);
-            let c = locctx::loc_ctx(s, p, &mut snap);
+            let c = locctx::loc_ctx(s, p);
             let mut nums: Vec<f64> = vec![c.m, c.at.len() as f64, c.ind.len() as f64, c.pts.values().map(|v| v.len()).sum::<usize>() as f64];
             for (i, (fid, q)) in c.at.iter().enumerate() {
                 if i % 5 != 0 { continue; }
@@ -3018,8 +3018,11 @@ thread_local! {
     /// and a crossing ~0.15-0.3 s each way, so a month crossing at every step spent 25 s in copies.
     static HELD: std::cell::RefCell<Option<GameState>> = const { std::cell::RefCell::new(None) };
 }
-/// Read a state into Rust and keep it (replacing any held one).
+/// Read a state into Rust and keep it (replacing any held one). The old one goes first: the page's WebAssembly never
+/// gives memory back, so two states side by side for a moment cost their size for good. A text that cannot be read
+/// leaves nothing held.
 pub fn hold_json(text: &str) -> Result<(), String> {
+    HELD.with(|h| *h.borrow_mut() = None);
     let s: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     HELD.with(|h| *h.borrow_mut() = Some(s));
     heldviews::new_hold();
@@ -3047,14 +3050,66 @@ pub fn with_held<R>(f: impl FnOnce(&mut GameState) -> Result<R, String>) -> Resu
 pub fn held_json() -> Result<String, String> {
     with_held(|s| serde_json::to_string(s).map_err(|e| format!("write: {e}")))
 }
+/// The held state's JSON with its big fields marked off (state/mod.rs text_with_cuts).
+pub fn held_with_cuts() -> Result<String, String> { with_held(|s| crate::state::text_with_cuts(s)) }
 /// The runner (runner.rs) on the held state from entry `from`, with the locals' JSON: the locals and the stop,
 /// `{"at": index | null, "ctx": ...}`. The month on the same copy the interface reads, with no crossing.
 pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
     let mut c: runner::Ctx = serde_json::from_str(ctx).map_err(|e| format!("ctx: {e}"))?;
-    let stop = with_held(|s| runner::tick_month(s, &mut c, from))?;
+    let lots_cut = |s: &GameState| (s.cutOrder.as_ref().map_or(0, |c| c.len()), s.splits.iter().flatten().filter(|x| x.done == Some(true)).count());
+    let _few = lanes::at_most(c.lanes);
+    let run = with_held(|s| {
+        let was = lots_cut(s);
+        let stop = runner::tick_month(s, &mut c, from);
+        Ok((stop, lots_cut(s) != was))
+    });
     // the month's state goes back to the page as a new object, whose views TypeScript builds afresh
     heldviews::new_hold();
-    Ok(format!("{{\"at\":{},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
+    let (stop, cut) = run?;
+    let stop = match stop {
+        Ok(stop) => stop,
+        // a month dropped part-way is no state to read
+        Err(e) => { let_go(); return Err(if cut { format!("{e}, lots cut") } else { e }); }
+    };
+    Ok(format!("{{\"at\":{},\"cut\":{cut},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
+}
+/// The held state goes, unread.
+pub fn let_go() { let s = HELD.with(|h| h.borrow_mut().take()); drop(s); }
+/// A STATE ON ITS WAY FROM ONE ENGINE THREAD TO THE OTHER, under the key the page gave it (state/nativeMonth.ts): the
+/// month ahead starts on a copy of the state the first thread holds, and hands the state it ends on back. It never
+/// becomes text on the way, so the page posts no 34 MB state twice a month. Two wait at most: the month ahead (or the
+/// state it starts on), and the furthest month of the turn ahead (`on`), which goes when the first is replaced.
+static PASSED: std::sync::Mutex<[Option<(String, GameState)>; 2]> = std::sync::Mutex::new([None, None]);
+fn leave(key: &str, s: GameState, on: bool) {
+    let mut p = PASSED.lock().unwrap();
+    let old = (if on { None } else { p[0].take() }, p[1].take());
+    p[on as usize] = Some((key.to_string(), s));
+    drop(p);
+    drop(old);   // (a state takes a while to free: not while the other thread may be asking)
+}
+/// The held state's JSON; the state itself waits under `key` for the other thread, and is held no longer. `cuts`: its big
+/// fields marked off (state/mod.rs text_with_cuts).
+pub fn pass_json(key: &str, cuts: bool) -> Result<String, String> {
+    let s = HELD.with(|h| h.borrow_mut().take()).ok_or("no state held")?;
+    let text = if cuts { crate::state::text_with_cuts(&s)? } else { serde_json::to_string(&s).map_err(|e| format!("write: {e}"))? };
+    leave(key, s, false);
+    Ok(text)
+}
+/// A copy of the held state waits under `key` for the other thread.
+pub fn lend(key: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, false); Ok(()) }
+/// The same, beside the month ahead and not in its place.
+pub fn lend_on(key: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, true); Ok(()) }
+/// A copy of the state waiting under `key`, held here from now on; the state goes on waiting.
+pub fn copy_passed(key: &str) -> Result<(), String> {
+    let s = PASSED.lock().unwrap().iter().flatten().find(|(k, _)| k == key).map(|(_, s)| s.clone()).ok_or("no such state passed")?;
+    hold_state(s);
+    Ok(())
+}
+/// The state waiting under `key`, held here from now on. Only that one: an error where it is gone or another's.
+pub fn take_passed(key: &str) -> Result<(), String> {
+    let s = PASSED.lock().unwrap().iter_mut().find(|x| x.as_ref().is_some_and(|(k, _)| k == key)).and_then(Option::take);
+    hold_state(s.ok_or("no such state passed")?.1);
+    Ok(())
 }
 /// The held state's JSON, and it is no longer held.
 pub fn release_json() -> Result<String, String> {

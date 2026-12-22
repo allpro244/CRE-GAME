@@ -48,6 +48,13 @@ pub fn size_dev_team_with(s: &mut GameState, i: usize, town: Option<&Town>) {
     }
 }
 
+/// firmops.rs forget_deed on the state's own firm, in place: beside the firm it is handed, it touches only the deeds' conditions.
+fn forget(s: &mut GameState, i: usize, bbl: &str) {
+    let mut firms = std::mem::take(&mut s.rivals);
+    firmops::forget_deed(Some(s), &mut firms[i], bbl);
+    s.rivals = firms;
+}
+
 /// rivals.ts firmSells: the sale settled on the seller's books; returns what it netted (after the deal investors).
 /// `outside`: the buyer is off the street's books ("x:…"), so the register hears of the purchase.
 pub fn firm_sells(s: &mut GameState, town: &Town, i: usize, bbl: &str, price: f64, outside: bool, rec: Option<&ParcelRecord>, memo: &mut super::firmend::StreetMemo) -> f64 {
@@ -59,14 +66,15 @@ pub fn firm_sells(s: &mut GameState, town: &Town, i: usize, bbl: &str, price: f6
     let row_debt = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).map_or(0.0, |x| max(0.0, x.balance.0));
     s.rivals[i].bbls.retain(|b| b != bbl);
     let jv = take_jv(&mut s.rivals[i], bbl);
-    { let mut r = s.rivals[i].clone(); firmops::forget_deed(Some(s), &mut r, bbl); s.rivals[i] = r; }
+    forget(s, i, bbl);
     let costs = super::firmplans::street_sale_cost(price, s);
     let relief = rivaldebt::settle_sale(s, i, bbl, price, tax + costs);
     let net = price - relief - tax - costs;
     let partners_out = seller::jv_lp_take(jv.as_ref(), net, s.month.0);
     s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (net - partners_out));
     if outside { s.registerBuys.get_or_insert_with(JsMap::new).set(bbl, GameStateRegisterBuysEntry { px: JsNum(max(0.0, round(price))), from: format!("rival:{id}") }); }
-    { let mut r = s.rivals[i].clone(); workout::note_flow(s, &mut r, -partners_out, false); s.rivals[i] = r; }
+    // (a flow of nothing is not noted: most sales have no deal investors to pay)
+    if -partners_out != 0.0 { let mut r = s.rivals[i].clone(); workout::note_flow(s, &mut r, -partners_out, false); s.rivals[i] = r; }
     let mut led = led;
     if let Some(l) = led.as_mut() {
         firmops::tag_ledger(l, s.month.0, "sold", price - costs);
@@ -93,7 +101,7 @@ pub fn transfer_deed(s: &mut GameState, town: &Town, bbl: &str, to: usize, price
         }
         s.rivals[k].bbls.retain(|b| b != bbl);
         take_jv(&mut s.rivals[k], bbl);
-        { let mut r = s.rivals[k].clone(); firmops::forget_deed(Some(s), &mut r, bbl); s.rivals[k] = r; }
+        forget(s, k, bbl);
         rivaldebt::settle_sale(s, k, bbl, 0.0, 0.0);
     }
     let month = s.month.0;
@@ -113,7 +121,7 @@ pub fn owner_sells(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price:
     let id = s.streetDeedHolder.as_ref().and_then(|h| h.get(bbl)).cloned();
     let pending = s.registerBuys.as_mut().and_then(|r| r.remove(bbl)).is_some();
     let Some(id) = id else { return if pending { "x:market".into() } else { "x:owner".into() } };
-    let econ = s.econ.clone();
+    let econ = super::land::econ_for_land(s);
     let m = super::land::market_of(&econ);
     let lp = super::value::LandPx::new(&econ, m.as_ref());
     let mut snap = super::lots::TownSnap::new(s, p);

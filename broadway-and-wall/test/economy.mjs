@@ -19,14 +19,13 @@
 //   - a save (structured clone, as IndexedDB stores it, and a JSON round trip,
 //     as a harness's deep copy makes) loads back to the same books, and the
 //     loaded game and the running one stay identical for a year.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import v8 from "node:v8";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { makeCity } = await import(pathToFileURL(join(HERE, "..", "src", "citygen", "index.mjs")).href);
 
 let bad = 0;

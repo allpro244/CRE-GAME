@@ -9,7 +9,7 @@
 import { drawn } from "../facades";
 import { STACK_MIN_SF, stackBands, miterIn, type StackTier } from "@/citygen/forms.mjs";
 import { FAMILY_SPECS, VARIANTS } from "@/design/facades";
-import { MORE_FORMS, SIGNATURE_BY_KEY, ellipse, rect, chamfered, star8, roundTri, turn, type SignatureKey } from "./signature";
+import { MORE_FORMS, SIGNATURE_BY_KEY, standsAs, retiredFoot, ellipse, rect, chamfered, star8, roundTri, turn, type SignatureKey } from "./signature";
 import type { P2 } from "./signature-plans";
 
 export function hash01(n: number, seed: number): number {
@@ -45,7 +45,6 @@ const TRIM_LIN = [0xd8, 0xd0, 0xbe].map((v) => srgbLin(v / 255));
 export const SIG_STEEL = [0.80, 0.82, 0.86].map((c, i) => c / TRIM_LIN[i]);
 export const SIG_COPPER = [0.30, 0.52, 0.44].map((c, i) => c / TRIM_LIN[i]);
 export const SIG_GOLD = [0.86, 0.66, 0.26].map((c, i) => c / TRIM_LIN[i]);
-export const SIG_BRONZE = [0.36, 0.26, 0.16].map((c, i) => c / TRIM_LIN[i]);
 export const SIG_WHITE = [0.92, 0.92, 0.9].map((c, i) => c / TRIM_LIN[i]);
 
 /** A family's floor height (RealCity makeFamilies: the spec's, a variant's own where it sets one); null for no such family. */
@@ -183,7 +182,7 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
       const fh0 = variant ? (floorHOf(fam0) ?? (drawn(selected) ? 3.55 : null)) : floorHOf(fam);
       if (fh0 === null) return null;
       const fh = fh0;
-      // A FORM MUST END. The stacked forms (jenga, pencil, the later ones) step up a floor or a
+      // A FORM MUST END. The stacked forms (the wave, the vertical forest) step up a floor or a
       // few at a time; with no floor height they never rise and never stop.
       if (!(fh >= 2)) return null;
       const zL = Math.max(6, Math.min(9, fh * 2));
@@ -211,7 +210,10 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
       const turnDir = h(0x7f2) < 0.5 ? -1 : 1;
 
       try {
-      switch (key) {
+      // a retired form: its old outline in the city's draw, its stand-in everywhere else
+      const foot = dry ? retiredFoot(key, A, B, H, turnDir) : null;
+      if (foot) for (const r of foot) vol(r, 0, H);
+      else switch (standsAs(key)) {
         case "cathedral": {
           // a full-lot base, a slimmer shaft with pinnacles at every corner, a
           // lantern, and a steep copper pyramid: the 1913 cathedral of commerce
@@ -285,17 +287,6 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
           loft(secs, false);
           break;
         }
-        case "gate": {
-          // two slabs, and across their tops a bridge of sky lobbies: the
-          // tower as a gateway
-          const a = A, b = B * 0.92, sw = a * 0.34, zt = H * 0.8;
-          vol(rect(sw, b, -(a - sw)), 0, zt);
-          vol(rect(sw, b, a - sw), 0, zt);
-          vol(rect(a / 2, b, -a / 2), zt, H, true, true);
-          vol(rect(a / 2, b, a / 2), zt, H, true, true);
-          ops.push({ t: "loft", secs: [{ r: rect(a - 2 * sw, b, 0), z: zt }, { r: rect(a - 2 * sw, b, 0), z: zt + 0.01 }], fam, cap: false, log: false, soffit: true });
-          break;
-        }
         case "petronas": {
           // two star-plan towers, each stepping in four times to a pinnacle
           // and a mast, and a two-storey skybridge between them
@@ -367,56 +358,16 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
           vol(turn(P, total, 0.4), H, H + fh * 1.5, true, false, "silverglass");
           break;
         }
-        case "walkie": {
-          // the long faces lean OUT as it rises — more floor up where the rent
-          // is — and the roof is a glass sky garden
-          const a = A * 0.92, b0 = B * 0.6, b1 = B, m = 10;
-          vol(rect(a, b0), 0, zL);
-          const secs: Sec[] = [];
-          for (let i = 0; i <= m; i++) { const tt = i / m; secs.push({ z: zL + (H - zL) * tt, r: rect(a, b0 + (b1 - b0) * Math.pow(tt, 1.6)) }); }
-          loft(secs, true);
-          vol(rect(a * 0.9, b1 * 0.82), H, H + fh * 2, true, false, "silverglass");
-          break;
-        }
-        case "jenga": {
-          // a plain shaft for a third of its height, then boxes of four floors
-          // each pushed off the one below, cantilevered over the street
-          const a = A * 0.82, b = B * 0.82, zS = H * 0.3, bh = fh * 4;
-          vol(rect(a, b), 0, zS, true);
-          let z = zS, i = 0;
-          while (z < H - 0.5) {
-            const z1 = H - z < bh * 1.5 ? H : z + bh;
-            const sc = 0.9 + 0.1 * h(0x3e0 + i);
-            vol(rect(a * sc, b * sc, (h(0x3a0 + i) - 0.5) * 0.3 * A, (h(0x3c0 + i) - 0.5) * 0.3 * B), z, z1, true, z1 >= H);
-            z = z1; i++;
-          }
-          break;
-        }
-        case "pencil": {
-          // as slender as the lot and the engineers allow, with an open plant
-          // floor every dozen storeys for the wind to pass through
-          const s = Math.min(sq, Math.max(H / 24, 9)), segH = 12 * fh;
-          let z = 0;
-          while (z < H - 0.5) {
-            const z1 = H - z < segH * 1.4 ? H : z + segH;
-            vol(rect(s, s), z, z1, true, z1 >= H);
-            if (z1 >= H) break;
-            vol(rect(s * 0.9, s * 0.9), z1, z1 + fh, false, false, "blackglass");
-            z = z1 + fh;
-          }
-          break;
-        }
         default: {
           // a later form (signature-more-*.ts), described in the same kit
-          MORE_FORMS.get(key)?.build({
+          MORE_FORMS.get(standsAs(key))?.build?.({
             A, B, R, sq, H, zL, fh, turnDir, fam, h, vol,
             loft: (secs, cap = true, f = fam, col) => loft(secs, cap, f, col),
-            bridge: (r, z0, z1) => ops.push({ t: "loft", secs: [{ r, z: z0 }, { r, z: z1 }], fam, cap: true, log: false, soffit: true }),
             inst: (kind, u, v, z, s, r = 0, sz, col) => inst(kind, u, v, z, s, r, sz, col),
             mast,
             spire: (z0, z1, r0, n = 8, col = SIG_STEEL, u = 0, v = 0) =>
               ops.push({ t: "loft", secs: [{ r: turn(ellipse(n, r0, r0, Math.PI / n), 0, 1, u, v), z: z0 }, { r: turn(ellipse(n, 0.04, 0.04, Math.PI / n), 0, 1, u, v), z: z1 }], fam, cap: false, log: true, col }),
-            STEEL: SIG_STEEL, COPPER: SIG_COPPER, GOLD: SIG_GOLD, BRONZE: SIG_BRONZE, WHITE: SIG_WHITE,
+            STEEL: SIG_STEEL, COPPER: SIG_COPPER, GOLD: SIG_GOLD, WHITE: SIG_WHITE,
           });
         }
       }
@@ -515,11 +466,16 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
         for (const t of angs) if (!rays.length || t - rays[rays.length - 1] > 0.035) rays.push(t);
         if (rays.length && rays[0] + TAU - rays[rays.length - 1] < 0.035) rays.pop();
         if (!rays.length) rays.push(0);
-        for (let i = 0; i < rays.length; i++) {
-          const t0 = rays[i], t1 = i + 1 < rays.length ? rays[i + 1] : rays[0] + TAU;
+        const own = [...rays];
+        const fill = (t0: number, t1: number) => {
           const n = Math.ceil((t1 - t0) / (Math.PI / 4));
           for (let j = 1; j < n; j++) rays.push((t0 + ((t1 - t0) * j) / n) % TAU);
-        }
+        };
+        for (let i = 0; i < rays.length && rays.length < 1000; i++) fill(rays[i], i + 1 < rays.length ? rays[i + 1] : rays[0] + TAU);
+        // (that walk goes on over the fill-ins it adds: a few dozen rays, left as they are because the
+        // towers already in town are drawn from them. On about one lot in thirty it never ended: there
+        // each of the first gaps is filled once)
+        if (rays.length >= 1000) { rays.length = own.length; own.forEach((t, i) => fill(t, own[i + 1] ?? own[0] + TAU)); }
         rays.sort((x, y) => x - y);
         const dirs = rays.map((t) => [Math.cos(t), Math.sin(t)] as P2);
         const ratio = dirs.map(([dx, dy]) => {
@@ -601,8 +557,9 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
       // NO PENCILS: a landmark more than nine times as tall as it is wide is
       // the super-slender class (CTBUH: 1:10 and over), an engineering
       // exception and not a shape a lot this size takes. Refused, so the
-      // desk greys it and the city picks another form.
-      if (H / (2 * Math.min(mu, mv)) > 9) return null;
+      // desk greys it and the city picks another form. (A saved tower whose
+      // form is retired already stands: its stand-in may go to ten.)
+      if (H / (2 * Math.min(mu, mv)) > (dry || standsAs(key) === key ? 9 : 10)) return null;
       // THE PLAYER'S OWN STEPS ON A LANDMARK (BuildingDesign.stack; owner,
       // 2026-12-08: "make sure this works with the applicable signature
       // buildings"). Every volume is cut where a step falls and each piece
@@ -703,3 +660,7 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
     }
     return null;
 }
+
+/** The plan a building is drawn from: a retired form's stand-in that cannot take the player's steps stands without them. */
+export const drawnPlan: typeof signaturePlan = (ring, H, fam0, k, key, o) =>
+  signaturePlan(ring, H, fam0, k, key, o) ?? (o.stack && standsAs(key) !== key ? signaturePlan(ring, H, fam0, k, key, { ...o, stack: undefined }) : null);

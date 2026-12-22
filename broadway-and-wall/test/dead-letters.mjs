@@ -7,12 +7,11 @@
 // month, refused on Accept ("lost the space") and flagged by the engine's own
 // `loi` invariant. And a must-take expansion (a remnant under the demise
 // floor, offered to the sitting tenant) must NOT be withdrawn: signLoi signs it.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -39,7 +38,7 @@ const vac = E.useVacantSf(rec, g.holdings[bbl], use, g.month);
 const floor = E.minLettableSf(rec, use);
 
 // 1. two letters, two tours, each for all but a sliver of the vacancy
-const base = { bbl, kind: "new", use, sector: "services", credit: 2, rentPsf: 30, termM: 60, tiPsf: 10, freeM: 0, bumpPct: 2.5, net: false, sf: Math.round(vac - floor / 2), expiresM: g.month + 3, m: g.month };
+const base = { bbl, kind: "new", use, sector: "law", credit: 2, rentPsf: 30, termM: 60, tiPsf: 10, freeM: 0, bumpPct: 2.5, net: false, sf: Math.round(vac - floor / 2), expiresM: g.month + 3, m: g.month };
 g = { ...g, lois: [{ ...base, id: 900001, name: "First & Co", tourId: 1 }, { ...base, id: 900002, name: "Second & Co", tourId: 2 }] };
 const r = E.respondLOI(g, parcels, 900001, "accept");
 check(!r.err, `the first letter signs (${r.err ?? r.msg})`);

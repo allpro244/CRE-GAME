@@ -254,11 +254,9 @@ static func mean_albedo(img: Image) -> Vector3:
 	return sum / 4096.0
 
 
-# The texture arrays (albedo, normal, ARM) and each layer's mean colour, from the imported textures.
-static func tex_arrays() -> Dictionary:
-	# built once from the imported textures (about 1.5 s), then kept in user:// for the next start
-	# the cache key covers every source file's size and date, so a changed or newly fetched texture
-	# rebuilds it; a missing texture builds a grey stand-in and the result is not cached
+# The wall arrays kept in user:// (tex_arrays): [the files' shared name, every source file is there]. The key covers
+# every source file's size and date, so a changed or newly fetched texture rebuilds them
+static func tex_kept() -> Array:
 	var sig := []
 	var complete := true
 	for n in WALL_TEX:
@@ -271,10 +269,19 @@ static func tex_arrays() -> Dictionary:
 				sig.append(src)
 			else:
 				sig.append([src, f.get_length(), FileAccess.get_modified_time(src)])
+	return ["user://wall_tex_v4_%d" % hash(sig), complete]
+
+
+# The texture arrays (albedo, normal, ARM) and each layer's mean colour, from the imported textures.
+static func tex_arrays() -> Dictionary:
+	# built once from the imported textures (about 1.5 s), then kept in user:// for the next start; a missing
+	# texture builds a grey stand-in and the result is not cached
+	var kept := tex_kept()
+	var tag: String = kept[0]
+	var complete: bool = kept[1]
 	# The headless dummy renderer cannot read back texture layers for ResourceSaver.
 	# Never let a test run replace the real renderer cache with empty arrays.
 	var cacheable := DisplayServer.get_name() != "headless"
-	var tag := "user://wall_tex_v4_%d" % hash(sig)
 	if cacheable and FileAccess.file_exists(tag + "_avg.var"):
 		var f := FileAccess.open(tag + "_avg.var", FileAccess.READ)
 		var got := {"avg": f.get_var()}

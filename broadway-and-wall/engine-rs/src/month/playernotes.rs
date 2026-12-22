@@ -46,7 +46,8 @@ fn go_bad(s: &mut GameState, i: usize, what: String) {
     n.perf = NotePerf::Nonperforming;
     if n.toldM.is_some() { return; }
     n.toldM = Some(month);
-    let text = format!("{what}. Your note: {} face, {} basis. Options: extend once, foreclose or sell the note.", money(n.face.0), money(n.basis.0));
+    let text = format!("{what}. You are owed {} on a loan that cost you {}. You can {}.", money(n.face.0), money(n.basis.0),
+        if n.mods.0 >= 1.0 { "foreclose or sell it" } else { "extend it once, foreclose, or sell it" });
     news(s, NewsItemKind::Warn, text);
 }
 
@@ -69,8 +70,8 @@ pub fn service_notes(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
                 s.cash = JsNum(s.cash.0 + got);
                 fund::log_books(s, "sold", got);
                 clear_private_origination(s, &n);
-                news(s, if got >= n.basis.0 { NewsItemKind::Deal } else { NewsItemKind::Warn }, format!("Note repaid on sale · {} · {} vs {} face; your basis {}. {}",
-                    n.address, money(got), money(n.face.0), money(n.basis.0), if got >= n.basis.0 { "Repaid in full." } else { "Sale proceeds fell short; no recovery." }));
+                news(s, if got >= n.basis.0 { NewsItemKind::Deal } else { NewsItemKind::Warn }, format!("Loan repaid on sale · {} · {} against {} owed; it cost you {}. {}",
+                    n.address, money(got), money(n.face.0), money(n.basis.0), if got >= n.basis.0 { "You got back at least what you paid." } else { "The sale fell short, and the rest is lost." }));
                 s.notes.as_mut().unwrap().remove(i);
                 continue;
             }
@@ -111,11 +112,11 @@ pub fn service_notes(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
                     if let Some(k) = ri { take_out(s, n.face.0); rivaldebt::drop_deed(s, k, &n.bbl); }
                     clear_private_origination(s, &n);
                     let collected = n.collected.0 + cpn;
-                    news(s, NewsItemKind::Deal, format!("Note repaid at maturity · {} · {} · {} vs {} basis, {} interest collected.", n.address, n.obligor, money(n.face.0), money(n.basis.0), money(collected)));
+                    news(s, NewsItemKind::Deal, format!("Loan repaid when due · {} · {} · {} on a loan that cost you {}, plus {} of interest.", n.address, n.obligor, money(n.face.0), money(n.basis.0), money(collected)));
                     s.notes.as_mut().unwrap().remove(i);
                     continue;
                 }
-                go_bad(s, i, format!("{} could not repay the loan on {} at maturity", n.obligor, n.address));
+                go_bad(s, i, format!("{} could not repay the loan on {} when it came due", n.obligor, n.address));
                 continue;
             }
             let short = cpn - noi_mo;
@@ -148,7 +149,7 @@ pub fn service_notes(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
                 nm.perf = NotePerf::Performing;
                 nm.arrears = Some(JsNum(0.0));
                 nm.filedM = None; nm.saleM = None; nm.toldM = None;
-                news(s, NewsItemKind::Deal, format!("Loan reinstated · {} · {} paid {} of arrears{}; loan current. {}", n.address, n.obligor, money(reinstate),
+                news(s, NewsItemKind::Deal, format!("Loan caught up · {} · {} paid {} of missed payments{} and is paying on time again. {}", n.address, n.obligor, money(reinstate),
                     if legal != 0.0 { " and legal costs" } else { "" }, if legal != 0.0 { "Foreclosure withdrawn." } else { "" }));
                 continue;
             }
@@ -158,7 +159,7 @@ pub fn service_notes(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
             s.cash = JsNum(s.cash.0 + px);
             fund::log_books(s, "sold", px);
             clear_private_origination(s, &n);
-            news(s, NewsItemKind::Deal, format!("Note paid off · {} · {} · {} incl. arrears vs {} basis.", n.address, n.obligor, money(px), money(n.basis.0)));
+            news(s, NewsItemKind::Deal, format!("Loan paid off · {} · {} · {} with the missed payments, on a loan that cost you {}.", n.address, n.obligor, money(px), money(n.basis.0)));
             s.notes.as_mut().unwrap().remove(i);
             continue;
         }
@@ -305,8 +306,8 @@ pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &
     let built = rec.bldgArea.0 > 0.0;
     let let_ = if built { format!("{}% leased", crate::fmt::number_to_string(round(100.0 * leased / max(1.0, rec.bldgArea.0)))) } else { "vacant site".to_string() };
     let text = match how {
-        DeedHow::Deed => format!("Deed in lieu · {} from {}. Basis {}, worn condition, {}. Marked at {}.", n.address, n.obligor, money(n.basis.0), let_, money(mark)),
-        DeedHow::Foreclosure => format!("Won at foreclosure auction · {} · credit bid unopposed. Basis {} all in, worn, {}, marked at {}.", n.address, money(h.costBasis.0), let_, money(mark)),
+        DeedHow::Deed => format!("Building handed to you instead of a foreclosure · {} from {}. Cost {}, worn condition, {}. Appraised at {}.", n.address, n.obligor, money(n.basis.0), let_, money(mark)),
+        DeedHow::Foreclosure => format!("Won at foreclosure auction · {} · you bid your loan and nobody bid more. Cost {} in all, worn, {}, appraised at {}.", n.address, money(h.costBasis.0), let_, money(mark)),
     };
     news(s, NewsItemKind::Deal, text);
 }
@@ -328,17 +329,22 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let rec = town.rec(s, &rn.bbl);
         let (Some(to), Some(rec)) = (to, rec) else { continue };
         if s.rivals[to].failedM.is_some() || s.holdings.get(&rn.bbl).is_some() { continue; }
-        let Some(from) = s.rivals.iter().position(|x| x.bbls.iter().any(|b| b == &rn.bbl)) else { continue };
+        let Some(from) = crate::state::firm_of(&s.rivals, &rn.bbl) else { continue };
         if from == to { continue; }
         let face = rn.face.0;
         // the note buyer's credit bid (the face) is the floor a firm short of its own number must fund (bidRound)
         let li = super::bidround::RoundListing { bbl: rn.bbl.clone(), ask: face, distress: true, open: true, floor: Some(face), ..Default::default() };
         let bids = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None).0 });
-        let room: Vec<&super::bidround::Bid> = bids.iter().filter(|b| b.r != to && b.r != from && s.rivals[b.r].failedM.is_none()).collect();
+        // the steps take a cheque, not a mortgage: nobody bids past what it can write that day (position.rs deployable)
+        let mut room: Vec<(usize, f64)> = bids.iter().filter(|b| b.r != to && b.r != from && s.rivals[b.r].failedM.is_none())
+            .map(|b| (b.r, min(b.bid, super::position::deployable(s, &town, &s.rivals[b.r])))).filter(|b| b.1 > face).collect();
+        room.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // the owner's own listing comes down with its title
+        s.listings.retain(|l| l.bbl != rn.bbl);
         let month = s.month;
-        if let Some(top) = room.first().copied().filter(|t| t.bid > face) {
-            let price = round(min(top.bid, max(face + 1000.0, room.get(1).map_or(0.0, |b| b.bid))));
-            let t = top.r;
+        if let Some(&(t, bid)) = room.first() {
+            let price = round(min(bid, max(face + 1000.0, room.get(1).map_or(0.0, |b| b.1))));
+            super::paper::fund_cheque(s, &town, t, price);
             let mut fr = s.rivals[from].clone();
             fr.bbls.retain(|b| b != &rn.bbl);
             super::firmops::note_lost(s, &mut fr, &rn.bbl);
@@ -361,7 +367,7 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let (tn, fname, toname) = (s.rivals[t].name.clone(), s.rivals[from].name.clone(), s.rivals[to].name.clone());
             super::comps::record_comp(s, &rec, price, &tn, &fname, true, Some("worn"), false, None);
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, bbl: None, why: None, lease: None,
-                text: format!("{} took {} on the steps at {}, over the {} {} was owed on the loan it bought. {} is repaid; {} goes to {}.",
+                text: format!("{} took {} at the foreclosure auction for {}, more than the {} {} was owed on the loan it bought. {} is repaid; {} goes to {}.",
                     tn, rec.address, money(price), money(face), toname, toname, money(surplus), fname) });
             continue;
         }
@@ -381,7 +387,7 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.lastTradeM.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
         let (toname, fname) = (s.rivals[to].name.clone(), s.rivals[from].name.clone());
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, bbl: None, why: None, lease: None,
-            text: format!("{} took {} from {} by foreclosing on the loan it bought: no bid on the steps came near the {} it was owed, so its credit bid took the deed.",
+            text: format!("{} took {} from {} by foreclosing on the loan it bought: nobody at the auction bid more than the {} it was owed, so it took the building.",
                 toname, rec.address, fname, money(face)) });
     }
 }

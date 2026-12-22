@@ -1,11 +1,10 @@
 // Build-to-suit is a listing: listing does not mint a tenant; the tick does.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -15,7 +14,7 @@ function ownVacant(g, bbl) {
   const next = structuredClone(g);
   next.cash -= price;
   next.holdings[bbl] = {
-    bbl, boughtM: 0, costBasis: price, condition: "average",
+    bbl, boughtM: 0, costBasis: price, condition: "standard",
     tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55,
     service: 0, stance: 0, plan: 1, cfHistory: [],
   };

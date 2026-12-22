@@ -1,0 +1,20 @@
+/* PRESSED, AT ONCE. Rail items, tabs, rows and plain buttons had a look for the pointer over them and for being the
+   open one, and none for the press itself, so a click showed nothing until the page behind it was drawn. Every
+   control now shades on the frame the button goes down. No fade: a transition here would delay the answer. */
+.app :is(button, [role="tab"], [role="button"], summary):active:not(:disabled, [aria-disabled="true"], .btn, .advance-btn) {
+  background-image: linear-gradient(rgb(20 26 34 / 0.09), rgb(20 26 34 / 0.09));
+  transition: none;
+}
+.app :is(.btn, .advance-btn):active:not(:disabled) { transition: none; }
+.app :is(div, span)[style*="cursor: pointer"]:active:not(:has(:is(button, a, input, select, label):active)) {
+  background-image: linear-gradient(rgb(20 26 34 / 0.07), rgb(20 26 34 / 0.07));
+}
+.app :is(.tbl:not(.tbl-static) tbody tr, tr:is(.nx-click, .cap-row, .ind-row, .br-row)):active:not(:has(:is(button, a, input, select, label):active)) td {
+  background-image: linear-gradient(rgb(20 26 34 / 0.07), rgb(20 26 34 / 0.07));
+}
+/* A decision the engine has not answered yet, or one waiting for the month to close (ui/going.ts): the control stays
+   pressed until its answer is on screen. */
+.app [data-going] {
+  background-image: linear-gradient(rgb(20 26 34 / 0.09), rgb(20 26 34 / 0.09));
+  cursor: progress;
+}

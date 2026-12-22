@@ -12,7 +12,7 @@ use super::tables as T;
 use super::value::LandPx;
 use super::{firmops, holding, lots, owners, tape, value};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn js_num(t: &str) -> f64 { t.parse::<f64>().unwrap_or(f64::NAN) }
 /// `x || undefined` on a number
 fn or_undef(x: f64) -> Option<JsNum> { if x != 0.0 && !x.is_nan() { Some(JsNum(x)) } else { None } }
@@ -55,8 +55,8 @@ pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer:
     // the land price on it, comes before anything here writes the state, and the one write between them (the comp,
     // onto `s.comps`) touches another field
     let e = &s.econ;
-    let m = super::land::market_of(e);
-    let lp = LandPx::new(e, m.as_ref());
+    let m = super::land::market_kept(e);
+    let lp = LandPx::new(e, m.as_deref());
     let noi = if !built { 0.0 } else {
         match s.holdings.get(&rec.bbl) {
             Some(h) => {

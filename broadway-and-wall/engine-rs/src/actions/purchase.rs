@@ -19,7 +19,7 @@ fn arg_obj(a: &[Value], i: usize) -> &Value { a.get(i).unwrap_or(&Value::Null) }
 
 fn money(x: f64) -> String { crate::month::demand::money(x) }
 fn pct(x: f64) -> String { crate::fmt::number_to_string(round(x * 100.0)) }
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn cond_grade(idx: f64) -> &'static str { for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } } "obsolete" }
 pub(super) fn fundable(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let mut dv = DeskViews::new(p);
@@ -45,7 +45,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if !price.is_finite() || price <= 0.0 { return Err("Enter a positive purchase price.".into()); }
     let financing = if product == "cash" { None } else {
         let Some(prod) = qt::product_by_id(product) else { return Err("Choose an available lender.".into()) };
-        if prod.mezz { return Err("Mezz is subordinate. Use Place mezz after closing.".into()); }
+        if prod.mezz { return Err("A mezzanine loan comes after the mortgage. Close first, then use Place mezz.".into()); }
         Some(prod)
     };
     let entity = o.entity;
@@ -53,6 +53,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if crate::month::listings::is_civic_land(s, bbl) { return Err("The city took that lot for a public project. Not for sale.".into()); }
     let Some(rec) = ({ let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) }) else { return Err("Unknown parcel.".into()) };
     if s.holdings.get(bbl).is_some() { return Err("You already own it.".into()); }
+    if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Err("That lot is part of a larger site now. Not for sale on its own.".into()); }
     if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl && j.orphaned != Some(true)) {
         return Err("Crane on site: another owner is building. Not for sale until it completes or goes to a receiver.".into());
     }
@@ -64,19 +65,19 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         let mn = qt::loan_min(s, &prod);
         let why = if mn > 0.0 && price * pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0) < mn {
             format!("Their minimum loan is {}; this building is too small. ", money(mn))
-        } else if !qt::window_open(s, &prod) { "They are not lending this month. ".to_string() } else { "The building fails their underwriting. ".to_string() };
-        return Err(format!("{} will not write a loan on this. {why}Close all cash or try another lender.", prod.lender));
+        } else if !qt::window_open(s, &prod) { "They are not lending this month. ".to_string() } else { "The building does not meet their lending terms. ".to_string() };
+        return Err(format!("{} will not lend on this. {why}Pay all cash or try another lender.", prod.lender));
     }
     let raise = if from_fund { 0.0 } else { fundable(s, p) };
     let sq = buy::split_cheques(s, bq.equity, split, raise);
     if sq.fund_short {
-        return Err(if co_share != 0.0 { format!("The fund's {}% of this deal is {} — more than its cash and uncalled commitments.", pct(co_share), money(sq.fund_part)) }
-            else { format!("This deal needs {} from the vehicle — you're short.", money(bq.equity)) });
+        return Err(if co_share != 0.0 { format!("The fund's {}% of this deal is {}, more than its cash and what its investors still have to pay in.", pct(co_share), money(sq.fund_part)) }
+            else { format!("This deal needs {} from the fund, more than it has to spend.", money(bq.equity)) });
     }
     if sq.sponsor_short {
         let purse = fundable(s, p);
-        return Err(if co_share != 0.0 { format!("Your {}% of this deal is {} and you can raise {} of cash and line.", pct(1.0 - co_share), money(sq.sponsor_part), money(purse)) }
-            else { format!("This deal needs {} {} and you can raise {} of cash and line.", money(bq.equity), if product == "cash" { "all-cash" } else { "of equity" }, money(purse)) });
+        return Err(if co_share != 0.0 { format!("Your {}% of this deal is {} and you can raise {} from cash and your line of credit.", pct(1.0 - co_share), money(sq.sponsor_part), money(purse)) }
+            else { format!("This deal needs {} {} and you can raise {} from cash and your line of credit.", money(bq.equity), if product == "cash" { "in cash" } else { "of equity" }, money(purse)) });
     }
     let mut next = s.clone();
     // actions.ts clone: a clone carries none of the month's noted reserves (GameState.monthReserve; types.ts cloneStateRaw)
@@ -160,7 +161,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         let appr = crate::month::planning::market_appraisal(n, p, &rec, bbl, Some(grade));
         let loan = crate::month::balloon::originate(n, &prod, uw_basis, noi, lev, Some(grade), Some(rec.class.as_str()), stab, Some(nw), rec.buildSpec.map(|v| v.0), Some(appr));
         let Some(mut loan) = loan else {
-            return Err(format!("{} will not fund the {} it quoted. Close with another lender or all cash.", prod.lender, money(bq.principal)));
+            return Err(format!("{} will not lend the {} it quoted. Use another lender or pay all cash.", prod.lender, money(bq.principal)));
         };
         if bq.principal > 0.0 && loan.balance.0 != bq.principal {
             loan.balance = JsNum(bq.principal);
@@ -240,7 +241,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         let need = takeover::takeover_equity_need(n, p, bbl, &half);
         let have = fundable(n, p) - buy::held_by_raises(n, None);
         if !entity && need > have {
-            return Err(format!("Half-built site: needs {} of equity to finish; you could fund {} after the purchase.", money(need), money(max(0.0, have))));
+            return Err(format!("This half-built site needs {} of equity to finish. You could raise {} after the purchase.", money(need), money(max(0.0, have))));
         }
         takeover::takeover_development(n, p, bbl, &half);
     }

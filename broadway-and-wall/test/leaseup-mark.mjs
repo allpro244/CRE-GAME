@@ -21,12 +21,11 @@
 //   3. an empty building is not worth more for having sat empty longer
 //   4. a building let to its stabilised level has left lease-up
 //   5. the unowned read (assetValue) is continuous across the same edge
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -40,9 +39,10 @@ console.log("\nLEASE-UP MARK — ends on the roll, not the calendar\n");
 // Buildings off the opening tape, held as if owned, with the roll replaced by
 // one market lease of a chosen size: the only thing that varies below is the
 // clock (deliveredM) or the size of that lease.
-let tested = 0;
+let tested = 0, atStake = 0;
 for (const seed of [12007, 550991, 11, 7919]) {
   const g = E.firstListings(E.newGame(seed, parcels, 400_000_000), parcels, bbls);
+  E.reading(g, () => {
   const picks = g.listings
     .map((li) => ({ li, rec: E.resolveRec(parcels, g, li.bbl) }))
     .filter((x) => x.rec && x.rec.bldgArea > 4000 && (x.rec.class === "office" || x.rec.class === "multifamily") && !x.li.halfBuilt && !x.li.distress)
@@ -74,6 +74,7 @@ for (const seed of [12007, 550991, 11, 7919]) {
     for (const share of [0.3, 0.6]) {
       const h = let_(share);
       const a = at(h, span - 1), b = at(h, span);
+      atStake = Math.max(atStake, a / at(h, 2 * span) - 1);
       check(Math.abs(b / a - 1) < TOL, `${tag}, ${pc(share)} let: month ${span - 1} → ${span} moves ${pc(b / a - 1)}`);
     }
     // 2 · across the outer bound. The as-is premium fades out evenly between
@@ -118,24 +119,29 @@ for (const seed of [12007, 550991, 11, 7919]) {
         `${tag}, ${pc(share)} let (stabilises at ${pc(stabOcc)}) at month 6 has left lease-up (${Math.round(young / 1e3)}K vs blend ${Math.round(blend / 1e3)}K)`);
     }
   }
+  });
 }
 check(tested >= 3, `sampled ${tested} buildings — enough to mean something`);
+check(atStake > TOL, `switching the mark off at the old window end would step by up to ${pc(atStake)}, more than the ${pc(TOL)} allowed`);
 
 // 5 · the market's read of a building nobody owns, across the same edge
 {
   const g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
   // the market's clock is only stamped once the first month runs
-  const econ = { ...g.econ, m: g.econ.m ?? g.month };
+  g.econ.m ??= g.month;
+  const econ = g.econ;
   let n = 0, worst = 0, where = "";
+  E.reading(g, () => {
   for (const bbl of bbls) {
     const rec = E.resolveRec(parcels, g, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
     const span = rec.class === "multifamily" ? 19 : 38;
-    const v = (sinceM) => E.assetValue({ ...rec, yearBuilt: E.START_YEAR + econ.m / 12 - sinceM / 12 }, econ, "good");
+    const v = (sinceM) => E.assetValueOf(g, { ...rec, yearBuilt: E.START_YEAR + econ.m / 12 - sinceM / 12 }, "good");
     const j = v(span) / v(span - 1) - 1;
     n++;
     if (Math.abs(j) > Math.abs(worst)) { worst = j; where = `${bbl} ${rec.class}`; }
   }
+  });
   check(n > 100 && Math.abs(worst) < TOL, `unowned: ${n} buildings, worst move from month span-1 to span ${pc(worst)} (${where})`);
 }
 

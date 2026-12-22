@@ -1,4 +1,4 @@
-// PRODUCT TYPES (engine/products.ts), CHECKED AGAINST THE WORLD.
+// PRODUCT TYPES (src/shared/products.ts), CHECKED AGAINST THE WORLD.
 //
 //   pnpm -s exec node test/products.mjs            seed 1, a generated island
 //   BW_SEED=3 pnpm -s exec node test/products.mjs
@@ -29,12 +29,17 @@
 // when the anchor goes; a delivered centre carries its anchors as tenants and
 // the money moves through the ledger. (The industrial park — a farm bought,
 // rezoned and platted — went with the region map, removed 2026-12-08.)
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
+import { buildSync } from "esbuild";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
+// the published figures, as the Build desk shows them
+const { PRODUCT_TYPES, PRODUCT_KEYS } = await (async () => {
+  const out = buildSync({ entryPoints: [join(HERE, "../src/shared/products.ts")], bundle: true, format: "esm", write: false, platform: "node" });
+  return import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+})();
 const { makeCity, PROCEDURAL } = await import(pathToFileURL(join(HERE, "..", "src", "citygen", "index.mjs")).href);
 
 const seed = Number(process.env.BW_SEED ?? 1);
@@ -78,16 +83,17 @@ const pool = commercial.length >= 10 ? commercial : vacant;
 const site = pool[Math.floor(pool.length * 0.75)];
 const orig = { ...parcels[site] };
 const ACRES = { pad: 1.2, strip: 3, neighborhood: 9, grocery: 5, community: 28, power: 45, flex: 3.5, shallowbay: 6, bulk: 25, manufacturing: 12 };
+const putLot = (rec) => { parcels[site] = rec; E.reloadTown(parcels, city.adjacency); };
 const setLot = (acres) => {
   const a = Math.round(acres * 43560), side = Math.round(Math.sqrt(a));
-  parcels[site] = { ...orig, lotArea: a, lotFront: side, lotDepth: side, bldgArea: 0, class: "land" };
+  putLot({ ...orig, lotArea: a, lotFront: side, lotDepth: side, bldgArea: 0, class: "land" });
 };
 console.log(`sample site ${orig.address}, demand ${orig.demandScore}\n`);
 
 const rows = [];
 console.log("type           acres  bldg sf   FAR   stalls doors paved ac  hard $/sf  inline $/sf  NOI $/sf  exit cap  value      YoC-xL  resid $/sf  months");
-for (const k of E.PRODUCT_KEYS) {
-  const P = E.PRODUCT_TYPES[k];
+for (const k of PRODUCT_KEYS) {
+  const P = PRODUCT_TYPES[k];
   setLot(ACRES[k]);
   const p = E.planDevelopment(g, parcels, site, P.use, 1, 1, "gmp", undefined, { product: k }, undefined, 0.5, 0);
   // the grocer's own store was priced on its sales, which only the removed region map knew
@@ -111,7 +117,7 @@ for (const k of E.PRODUCT_KEYS) {
   // RENT
   const ab = { ...E.resolveRec(parcels, g, site), class: P.use, mix: { [P.use]: 1 }, bldgArea: p.sf, floors: 1, buildSpec: 0.5, product: k,
     ...(p.product.draw !== undefined ? { retailDraw: p.product.draw } : {}) };
-  const inline = E.useRentPsfYr(ab, E.underwritingEcon(g.econ), "good", P.use);
+  const inline = E.believedRentPsfYr(g, ab, "good", P.use);
   const inline24 = inline / RL;
   const band = P.use === "retail" ? [10, 50] : [5, 36];
   ok(inline24 >= band[0] && inline24 <= band[1], `${k}: inline/spec rent $${inline24.toFixed(2)}/sf (2024) outside ${band}`);
@@ -145,7 +151,7 @@ setLot(0.15);
 ok(!E.planDevelopment(g, parcels, site, "retail", 1, 1, "gmp", undefined, { product: "neighborhood" }), "a grocery centre on a 6,500 sf lot");
 setLot(12);
 ok(!E.planDevelopment(g, parcels, site, "retail", 1, 1, "gmp", undefined, { product: "pad" }), "a pad on a twelve-acre lot");
-parcels[site] = orig;
+putLot(orig);
 
 // ---------------------------------------------------------------- co-tenancy
 // The lot in town whose own demand sits furthest under the trade area an
@@ -155,28 +161,27 @@ parcels[site] = orig;
   const lowest = vacant.slice(0, 40);
   let best = null;
   for (const b of lowest) {
-    const d = E.tradeAreaDemand(g, parcels, b, E.PRODUCT_TYPES.neighborhood.tradeRadiusM);
+    const d = E.tradeAreaDemand(g, parcels, b, PRODUCT_TYPES.neighborhood.tradeRadiusM);
     const own = E.resolveRec(parcels, g, b).demandScore;
     if (!best || d - own > best.gap) best = { b, gap: d - own, d, own };
   }
   const r0 = { ...E.resolveRec(parcels, g, best.b), class: "retail", mix: { retail: 1 }, bldgArea: 90_000, floors: 1, buildSpec: 0.5, product: "neighborhood" };
   const r1 = { ...r0, retailDraw: best.d };
-  const uw = E.underwritingEcon(g.econ);
-  const rent0 = E.useRentPsfYr(r0, uw, "good", "retail"), rent1 = E.useRentPsfYr(r1, uw, "good", "retail");
-  const occ0 = E.useOccupancy(r0, uw, "retail", true), occ1 = E.useOccupancy(r1, uw, "retail", true);
+  const rent0 = E.believedRentPsfYr(g, r0, "good", "retail"), rent1 = E.believedRentPsfYr(g, r1, "good", "retail");
+  const occ0 = E.believedOccupancy(g, r0, "retail", true), occ1 = E.believedOccupancy(g, r1, "retail", true);
   console.log(`\nco-tenancy at ${parcels[best.b].address}: own demand ${best.own.toFixed(1)}, the grocer's 3-mile trade area ${best.d.toFixed(1)}`);
   console.log(`  inline rent $${(rent0 / RL).toFixed(2)} -> $${(rent1 / RL).toFixed(2)}/sf (2024), stabilised occupancy ${(occ0 * 100).toFixed(1)}% -> ${(occ1 * 100).toFixed(1)}%`);
   ok(best.gap > 0, "no lot in town sits under its trade area (the mechanism cannot be exercised)");
   ok(rent1 > rent0, "the anchor's draw did not raise inline rent");
   ok(occ1 >= occ0, "the anchor's draw lowered inline occupancy");
   // and a strip, unanchored, gets nothing of it
-  ok(E.retailDemandOf({ demandScore: best.own }) === best.own, "an unanchored record read a draw");
+  ok(E.retailDemandOf(r0) === best.own, "an unanchored record read a draw");
 }
 
 // ---------------------------------------------------------------- a delivered centre
 {
   setLot(9);
-  parcels[site] = { ...parcels[site], landPsf: 0.5, assessedLand: 1000, assessedTotal: 1000 };
+  putLot({ ...parcels[site], landPsf: 0.5, assessedLand: 1000, assessedTotal: 1000 });
   const price = Math.round(E.landValue(E.resolveRec(parcels, g, site), g.econ));
   const r = E.executePurchase(g, parcels, site, price, "cash", false);
   if (r.err) fail(`buy the centre site: ${r.err}`);

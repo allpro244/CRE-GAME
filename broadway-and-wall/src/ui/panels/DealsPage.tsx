@@ -18,10 +18,9 @@ import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel, purseText } from "@/ui/panels/shared";
 import { askLegal, LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
-import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
-import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, leasingDeskName, loiRead, saleOfferRead, vsAsk } from "@/ui/advisor";
+import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, leasingDeskName, loiRead, overUnder, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
 
@@ -51,22 +50,14 @@ function leasableLettable(rec: import("@/data/types").ParcelRecord, loi: LOI): n
 }
 
 /**
- * THE LETTERS, with TWO OFFERS FOR THE SAME SPACE side by side (§3b): a tour
- * is one suite and only one of its letters can sign, so they share a row and
- * the better figure in each is marked (more rent, worth and occupancy, less
- * cost to sign), only where the letters differ.
+ * TWO LETTERS FOR ONE SPACE: signing one ends the other. THE SAME SPACE IS NOT
+ * ONLY THE SAME TOUR (playtest I5): two letters from different tours for one
+ * building's last suite compete as surely, because signing one leaves too
+ * little for the other and the engine withdraws it (leasing.ts
+ * withdrawDeadLetters: what is left under the smallest suite the use lets).
  */
-export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }) {
-  useNativeReads();
-  const game = useStore((s) => s.game)!;
-  const parcels = useStore((s) => s.parcels)!;
-  const sorted = [...lois].sort((a, b) => (b.referred ? 1 : 0) - (a.referred ? 1 : 0)
-    || (a.tourId ?? -a.id) - (b.tourId ?? -b.id) || a.id - b.id);
-  // THE SAME SPACE IS NOT ONLY THE SAME TOUR (playtest I5): two letters from
-  // different tours for one building's last suite compete as surely, because
-  // signing one leaves too little for the other and the engine withdraws it
-  // (leasing.ts withdrawDeadLetters: what is left under the smallest suite the
-  // use lets). Joined here by that same test.
+export function sameSpace(game: GameState, parcels: ParcelTable, x: LOI, y: LOI): boolean {
+  if (x.tourId !== undefined && x.tourId === y.tourId) return true;
   const kills = (a: LOI, b: LOI): boolean => {
     if (a.bbl !== b.bbl || a.kind === "renewal" || b.kind === "renewal" || a.kind === "prelease" || b.kind === "prelease") return false;
     const rec = resolveRec(parcels, game, a.bbl);
@@ -78,9 +69,24 @@ export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }
     const floorB = b.kind === "expansion" ? Math.min(b.sf, minLettableSf(rec, ub)) : minLettableSf(rec, ub);
     return vac - a.sf < floorB;
   };
+  return kills(x, y) || kills(y, x);
+}
+
+/**
+ * THE LETTERS, with TWO OFFERS FOR THE SAME SPACE side by side (§3b): a tour
+ * is one suite and only one of its letters can sign, so they share a row and
+ * the better figure in each is marked (more rent, worth and occupancy, less
+ * cost to sign), only where the letters differ.
+ */
+export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const sorted = [...lois].sort((a, b) => (b.referred ? 1 : 0) - (a.referred ? 1 : 0)
+    || (a.tourId ?? -a.id) - (b.tourId ?? -b.id) || a.id - b.id);
   const groups: LOI[][] = [];
   for (const l of sorted) {
-    const g = groups.find((x) => x.some((o) => (l.tourId !== undefined && o.tourId === l.tourId) || kills(o, l) || kills(l, o)));
+    const g = groups.find((x) => x.some((o) => sameSpace(game, parcels, o, l)));
     if (g) g.push(l); else groups.push([l]);
   }
   return (
@@ -289,8 +295,10 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
     .filter(({ b }) => !b.dropped);
   // signed, and nothing left to approve: a sale waiting for its closing month
   const signed = !!offer?.contract && !offer.held;
+  // signed, but it did not close in its month and waits for your word
+  const stuck = !!offer?.contract && !!offer.held;
   const suggested = offer ? counterFrom(h?.sale?.ask ?? ask, offer.price) : 0;
-  const value = h && parcels ? apMid(bbl, ask) : ask;
+  const value = h && parcels ? apMid(bbl, ownedHoldingValue(game, parcels, h)) : ask;
   const closeNet = (px: number) => {
     if (!h || !parcels) return 0;
     return sellerCashAtClose(game, parcels, h, px);
@@ -301,12 +309,15 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
         return { ...b, min: Math.max(b.min, offer.price + b.step) };
       })()
     : null;
+  // the price you are asked to confirm; none once that buyer has gone, and the box closes
+  const confirmPx = !acceptConfirm ? undefined
+    : acceptConfirm.bidIndex !== undefined ? liveBids.find((x) => x.i === acceptConfirm.bidIndex)?.b.price : offer?.price;
+  const buyerGone = !!acceptConfirm && confirmPx === undefined;
+  useEffect(() => { if (buyerGone) setAcceptConfirm(null); }, [buyerGone]);
   return (
     <div className="loi" data-deal={`sale:${bbl}`}>
-      {acceptConfirm && h && (() => {
-        const px = acceptConfirm.bidIndex !== undefined
-          ? liveBids.find((x) => x.i === acceptConfirm.bidIndex)!.b.price
-          : offer!.price;
+      {acceptConfirm && h && confirmPx !== undefined && (() => {
+        const px = confirmPx;
         return (
           <SaleAcceptConfirm
             address={parcels?.[bbl]?.address ?? bbl}
@@ -344,10 +355,10 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
           // This building's cap, and the ask against the appraisal (the Sell
           // slider's rule) — not the class index against an in-place yield (F20).
           const mkt = capRateFor(rec, game.econ, h.condition, h.condIdx);
-          const v = priceVerdict(ask, apMid(bbl, ownedHoldingValue(game, st.parcels!, h)));
+          const against = overUnder(ask, value);
           return (
             <> · <Gloss term="cap rate">cap rate</Gloss> at that price <b className="mono">{cap.toFixed(2)}%</b>
-              <span title="This building's market cap rate, and your price against the appraisal. A lower cap rate means a higher price.">, the market's {mkt.toFixed(2)}% · <span className={v === "above market" ? "neg" : ""}>priced {v}</span></span>
+              <span title="The cap rate buildings like this one sell at, and the price against the appraised value. A lower cap rate means a higher price.">, the market's {mkt.toFixed(2)}% · {against === "the same" ? "at the appraised value" : `${against} the appraised value`}</span>
             </>
           );
         })()}
@@ -373,9 +384,10 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
         <>
           <div className="loi-line">
             {signed ? <><b>Sold</b> to {offer.from ? <FirmLink name={offer.from} id={offer.firmId} /> : "the buyer"} for <b className="mono">{usd(offer.price)}</b> · closes {monthLabel(offer.expiresM)}</> : <>
-              {offer.retrade ? <b className="neg">They cut their price · </b> : null}
+              {offer.retrade ? <><b className="neg">They cut their price</b> ({offer.retrade}) · </> : null}
+              {stuck ? <><b className="neg">Signed, but not closed</b> · </> : null}
               <b className="mono">{usd(offer.price)}</b> offered{offer.from ? <> by <FirmLink name={offer.from} id={offer.firmId} /></> : ""}
-              {h?.sale?.unsolicited ? "" : `, ${vsAsk(offer.price, ask)}`} · expires {monthLabel(offer.expiresM)}
+              {h?.sale?.unsolicited ? "" : `, ${vsAsk(offer.price, ask)}`}{offer.final ? " · their best price" : ""} · {stuck ? "close by" : "expires"} {monthLabel(offer.expiresM)}
               {offer.cover ? <> · next best {usd(offer.cover.price)} from {offer.cover.from}</> : null}
             </>}
           </div>
@@ -401,9 +413,9 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
           )}
           {!countering && !signed && (
             <div className="btn-row">
-              <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>Accept {usd(offer.price)}</button>
+              <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>{stuck ? "Close at" : "Accept"} {usd(offer.price)}</button>
               <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>
-              {!offer.countered && !offer.retrade && offer.counterM !== game.month && (
+              {!offer.countered && !offer.retrade && !offer.contract && offer.counterM !== game.month && (
                 <button className="btn" onClick={() => { setCounter(suggested); setCountering(true); }}>Counter…</button>
               )}
               <NetLine net={closeNet(offer.price)} />
@@ -571,7 +583,7 @@ export function DealsPage() {
   return (
     <div ref={room}>
       {(game.exchanges ?? []).map((ex, i) => (
-        <div key={i} className="hint exchange-clock">
+        <div key={i} className="hint exchange-clock" style={{ padding: "9px 12px" }}>
           <Gloss term="1031 exchange">1031 exchange</Gloss>{ex.what ? ` (${ex.what})` : ""}: buy {usd(Math.max(0, ex.minPrice - (ex.replaced ?? 0)))} more of property by {monthLabel(ex.deadlineM)} to put off {usd(exchangeTaxAtRisk(ex))} of tax.
           {" "}Any property counts, bought with cash or a loan. Buy less and part of the tax is due.
         </div>
@@ -579,6 +591,7 @@ export function DealsPage() {
       <div className="btn-row" style={{ marginBottom: 10 }} role="tablist" aria-label="Deals desk">
         <button type="button" role="tab" aria-selected={desk === "live"}
           className={"btn" + (desk === "live" ? " btn-on" : "")}
+          title="Your offers and contracts, tenants' letters and requests, and owners you asked. The number in the left menu leaves out the owners you asked."
           onClick={() => setDesk("live")}>
           {/* It said "Letters" over purchase negotiations, counter-asks and
               contracts as well as tenants' letters. */}
@@ -586,6 +599,7 @@ export function DealsPage() {
         </button>
         <button type="button" role="tab" aria-selected={desk === "sales"}
           className={"btn" + (desk === "sales" ? " btn-on" : "")}
+          title="Your buildings for sale. The number in the left menu counts only those with a bid or an offer."
           onClick={() => setDesk("sales")}>
           Your sales · {saleCount}
         </button>
@@ -679,10 +693,11 @@ export function DealsPage() {
                 const monthsLeft = a.expiresM - game.month;
                 const yrsIn = Math.floor((game.month - a.tenantStartM) / 12);
                 const addYrs = Math.round(a.addM / 12);
+                const tenant = game.holdings[a.bbl]?.tenants.find((t) => t.name === a.name && t.startM === a.tenantStartM);
                 return (
                   <div key={a.id} data-deal={`tenant-ask:${a.id}`} className="deal" style={{ marginBottom: 8 }}>
                     <div className="deal-head">
-                      {a.name}{yrsIn >= 8 ? ` · your tenant for ${yrsIn} years` : ""} · {rec?.address ?? a.bbl}
+                      {a.name}{yrsIn >= 8 ? ` · a tenant here for ${yrsIn} years` : ""} · {rec?.address ?? a.bbl}
                     </div>
                     <div className="grid">
                       {a.kind === "giveback" ? (
@@ -690,6 +705,7 @@ export function DealsPage() {
                           <Row k="They want" v={`to give back ${sf(a.giveSf ?? 0)} of their ${sf(a.sf)}`} strong />
                           <Row k="Rent you lose" v={`about ${usd(Math.round(a.currentPsf * (a.giveSf ?? 0)))} a year`} />
                           <Row k="That space" v="must be refitted before it can be let" />
+                          {!!tenant?.deposit && <Row k="Their deposit" v="the part for that space goes back to them today" />}
                         </>
                       ) : (
                         <>
@@ -703,7 +719,7 @@ export function DealsPage() {
                     </div>
                     {funds < askLegal(a) && <div className="loi-line neg">You need {usd(askLegal(a))} to agree. Your cash and line of credit come to {usd(funds)}.</div>}
                     <div className="modal-actions">
-                      <button className="btn btn-buy" title="Legal costs, paid today" disabled={funds < askLegal(a)} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
+                      <button className="btn btn-buy" title={a.kind === "giveback" && tenant?.deposit ? "Legal costs, paid today. The deposit you return is on top." : "Legal costs, paid today"} disabled={funds < askLegal(a)} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
                         {a.kind === "giveback" ? "Take the space back" : "Cut the rent"} · {usd(askLegal(a))} legal
                       </button>
                       <button className="btn" onClick={() => useStore.getState().answerAsk(a.id, "decline")}>
@@ -737,7 +753,7 @@ export function DealsPage() {
             itself. What you asked, what they did, and what it was worth. */}
         {!!game.leaseReplies?.length && (
           <>
-            <div className="page-section" style={{ marginTop: 18 }}>How tenants answered your counters · last {game.leaseReplies.length}</div>
+            <div className="page-section" style={{ marginTop: 18 }}>Answers to your counters · last {game.leaseReplies.length}</div>
             <div className="mini-list">
               {game.leaseReplies.map((r, i) => {
                 const delta = (r.theirRentPsf - r.askedRentPsf) * r.sf;

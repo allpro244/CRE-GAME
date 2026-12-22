@@ -2334,7 +2334,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     const o = r.s.holdings[bbl]?.sale?.offer;
     if (o?.contract) toast(`Sale to ${o.from} signed at ${usdShort(o.price)}. It closes ${monthLabel(o.expiresM)}.`);
-    else if (o?.retrade) toast(`${o.from} cut its bid to ${usdShort(o.price)}: ${o.retrade}. Accept, counter or decline.`, "err");
+    else if (o?.retrade) toast(`${o.from} cut its bid to ${usdShort(o.price)}: ${o.retrade}. Accept or decline.`, "err");
     else toast(`${name ?? "The buyer"} withdrew. No sale. ${bidsLeft(r.s, bbl)}`, "err");
     void persist(r.s);
     return !!o?.contract;

@@ -24,6 +24,7 @@ import { PortfolioCap, PortfolioLegList, PortfolioProceeds, PortfolioBidActions 
 import { apMid, devUseLabel, NWChart, Big, Row } from "@/ui/panels/shared";
 import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { sameSpace } from "@/ui/panels/DealsPage";
 
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, defaultedLoan, leasingDeskName, loiRead, saleOfferRead, overUnder, workoutRead } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
@@ -745,6 +746,8 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     const idx = live.findIndex((l) => l.id === loi.id) + 1;
     const funds = signingFunds(game, parcels, loi);
     const short = funds.short;
+    // the letters that go when this one is signed, the ones you put off included
+    const rivals = game.lois.filter((l) => l.id !== loi.id && loiNeedsPrincipal(game, l) && sameSpace(game, parcels, l, loi));
     // No latch here on purpose. Every branch of respondLOI removes the letter
     // from the desk, so a double click is harmless — and a latch that only
     // cleared when the state changed was locking the whole modal any time an
@@ -797,6 +800,11 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             <div className="advisor-line neg">
               {`$${loi.rentPsf.toFixed(2)}/sf is ${askGapWord(loi.rentPsf / market - 1)} for the term.`}
               {askLow ? " Your ask is the cause: tenants offer what the building asks." : ""}
+            </div>
+          )}
+          {rivals.length > 0 && (
+            <div className="advisor-line">
+              {rivals.length === 1 ? `${rivals[0].name} wants` : `${rivals.length} other tenants want`} the same space. You can sign only one. Deals shows them side by side.
             </div>
           )}
           {!modalCounter && (
@@ -872,6 +880,8 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     return { ...b, min: Math.max(b.min, offer.price + b.step) };
   })();
   const offKey = offerKey(offerBbl!);
+  // a sale you signed that did not close in its month: it waits for your word
+  const stuck = !!offer.contract && !!offer.held;
   if (saleAcceptConfirm === offKey) {
     return (
       <SaleAcceptConfirm
@@ -899,6 +909,8 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         <div className={"modal-kicker" + (h.sale!.unsolicited ? " kicker-inbound" : "")}>
           {h.sale!.unsolicited
             ? "Offer for your building · you did not list it"
+            : stuck ? "Sale you signed · it did not close"
+            : offer.retrade ? "The buyer cut its price · you are selling"
             : "Offer to buy · you are selling"}
         </div>
         <div className="modal-title">{usd(offer.price)} for {rec.address}</div>
@@ -909,10 +921,11 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         <div className="modal-sub">
           {h.sale!.unsolicited
             ? <>Expires {monthLabel(offer.expiresM)}{offer.from ? <> · <FirmLink name={offer.from} id={offer.firmId} /></> : null}</>
-            : <>Expires {monthLabel(offer.expiresM)} · you asked {usd(h.sale!.ask)}{offer.from ? <> · <FirmLink name={offer.from} id={offer.firmId} /></> : null}</>}
+            : <>{stuck ? "Close by" : "Expires"} {monthLabel(offer.expiresM)} · you asked {usd(h.sale!.ask)}{offer.from ? <> · <FirmLink name={offer.from} id={offer.firmId} /></> : null}</>}
         </div>
+        {offer.retrade && <div className="modal-sub">You accepted their bid, then they lowered it: {offer.retrade}.</div>}
         <div className="grid">
-          <Row k="Offer" v={usd(offer.price)} strong />
+          <Row k={stuck ? "Price" : "Offer"} v={usd(offer.price)} strong />
           {!h.sale!.unsolicited && <Row k="Against your ask" v={overUnder(offer.price, h.sale!.ask)} />}
           {/* The room behind the number: the next-best bid that month (bid round). */}
           {offer.cover && <Row k="Next best bid" v={`${usd(offer.cover.price)} · ${offer.cover.from}`} />}
@@ -931,9 +944,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         })()}
         <div className="modal-actions">
           <button className="btn btn-buy" onClick={() => setSaleAcceptConfirm(offKey)}>
-            Accept · {cashAtClose < 0 ? "pay" : "receive"} {usd(Math.abs(cashAtClose))}
+            {stuck ? "Close the sale" : "Accept"} · {cashAtClose < 0 ? "pay" : "receive"} {usd(Math.abs(cashAtClose))}
           </button>
-          {!offer.countered && !offer.retrade && offer.counterM !== game.month && !saleCounter && (
+          {!offer.countered && !offer.retrade && !offer.contract && offer.counterM !== game.month && !saleCounter && (
             <button className="btn" onClick={() => { setScPx(counterFrom(h.sale!.ask, offer.price)); setSaleCounter(true); }}>
               Counter…
             </button>
@@ -945,6 +958,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         </div>
         {offer.countered && (
           <div className="modal-queue">They agreed to your price. It is yours to accept.</div>
+        )}
+        {!offer.countered && offer.counterM === game.month && (
+          <div className="modal-queue">They have answered your counter{offer.final ? ". This is their best price." : " this month. You can counter again next month."}</div>
         )}
         {saleCounter && !offer.countered && (
           <>

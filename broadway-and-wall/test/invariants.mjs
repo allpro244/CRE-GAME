@@ -123,8 +123,11 @@ function run(botName, seed) {
       }
     }
 
+    let dbgWas=JSON.parse(JSON.stringify(g.holdings)),dbgLast=null;
     for (const bbl of Object.keys(g.holdings)) {
       const h = g.holdings[bbl];
+      if(!h){console.log('GONE',g.month,bbl,JSON.stringify({last:dbgLast,was:{...dbgWas[bbl],tenants:undefined},merged:g.merged,parent:g.holdings[dbgLast],news:(g.news??[]).slice(0,6),log:(g.log??[]).slice(-5)}).slice(0,4000));process.exit(3);}
+      dbgLast=bbl;
       // A MARKETED SALE is a process with state: a campaign, a bid list, best
       // and final, a retrade. None of it was swept until a bot ran one.
       if (h.sale?.bids?.length) {

@@ -206,7 +206,9 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
             let ds = crate::month::citygrowth::dev_scheme(s, &s.rivals[fi], &rec, &mk, None)?;
             let prod = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(ltv_max))?;
-            if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && ds.on.start - u.plan.land_basis >= 0.0 { Some((ds.on.start, u.plan)) } else { None }
+            // the sum its start will be held to (month/streetread.rs site_worth), at the usual leverage: the town has no past to stretch from
+            let b = crate::month::streetread::site_worth(s, &s.rivals[fi], &u.plan, use_, &mk, 1.0);
+            if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && b - u.plan.land_basis >= 0.0 { Some((b, u.plan)) } else { None }
         })();
         if let Some(pa) = undo { undo_past(&mut s.econ, pa); }
         let Some((b_, plan)) = pass else { continue };

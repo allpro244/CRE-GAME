@@ -1,5 +1,5 @@
 // HOW LONG A CLICK TAKES (owner, 2026-12-21: "the UI clicking feels slow and delayed"). Part of the PC benchmark,
-// on with --pcbench-cam=clicks (tools/bench.ps1 -Clicks). A script calling el.click() would miss the wait before the
+// on with --pcbench-cam=clicks (and in the one benchmark, tools/bench.ps1). A script calling el.click() would miss the wait before the
 // page hears of the click, so the clicks are the PC's own: the page names a spot, Godot turns it into screen pixels
 // (bench.gd "bench-click"), and the launcher moves the mouse there, presses it and writes down when (<run>.clicks.csv).
 // All times are unix ms, so the two halves join by id (tools/bench-report.mjs). For every click:
@@ -38,6 +38,10 @@ type Tools = {
   say: (s: string) => void;
   /** only these parts (--pcbench-q); all of them when empty */
   only: string[];
+  /** no click starts after this (performance.now()) */
+  until: number;
+  /** what is measured so far to the file, now and then */
+  save: () => void;
 };
 
 const st = () => useStore.getState();
@@ -237,7 +241,11 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
   }
   let lost = 0;
   const again = (c: Click) => { c.retried = 1; c.note = `${c.note}: pressed again`; clicks.push(c); };
+  // the clicks on a quiet page leave this much of the time for those made while months run
+  let reserve = 0;
   const press = async (state: string, t: Target) => {
+    if (performance.now() + reserve > tools.until) throw Error(`time ran out in "${state}" after ${clicks.length} clicks`);
+    if (!st().advancing && !st().ticking) tools.save();
     let c = await clickOn(t, state, tools);
     // the launcher missed one (another window in front): once more before it counts as lost
     if (c.down === null && /never reached/.test(String(c.note))) { again(c); c = await clickOn(t, state, tools); }
@@ -249,10 +257,16 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
     if (lost >= 3) throw Error("No clicks reached the page. Keep the game in front and leave the mouse alone.");
     return c;
   };
-  const part = async (state: string, body: () => Promise<void>) => {
+  let cut = "";
+  const part = async (state: string, body: () => Promise<void>, keep = 0) => {
     if (tools.only.length && !tools.only.includes(state)) return;
     tools.say(`clicks: ${state}`);
-    await tools.seg(`clicks:${state}`, async () => { const n = clicks.length; await body(); return { clicks: clicks.length - n }; });
+    reserve = keep;
+    await tools.seg(`clicks:${state}`, async () => {
+      const n = clicks.length;
+      try { await body(); } catch (e) { if (!/^time ran out/.test(String((e as Error).message))) throw e; cut ||= (e as Error).message; }
+      return { clicks: clicks.length - n };
+    });
   };
   const graphics = async (q: string) => { tools.send({ t: "graphics", q }); await sleep(3000); };
   const cityFirst = async () => { tools.calm(); if (st().selectedBBL) st().select(null); await sleep(150); };
@@ -330,7 +344,7 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
   await part("none owned", async () => { await desks("none owned", true); await forSale("none owned", 2); await buildings("none owned", 3, true); });
   if (!tools.only.length || tools.only.some((k) => k !== "none owned")) await buy(50, tools, clicks);
   const BOOK = "50 owned";
-  await part(BOOK, async () => { await desks(BOOK, true); await owned(BOOK); await forSale(BOOK, 2); await build(BOOK); await buildings(BOOK, 3, true); });
+  await part(BOOK, async () => { await desks(BOOK, true); await owned(BOOK); await forSale(BOOK, 2); await build(BOOK); await buildings(BOOK, 3, true); }, 150000);
   await part("Ultra", async () => { await graphics("ultra"); await desks("Ultra", false); await buildings("Ultra", 4, false); await graphics("high"); });
   await part("a month running", async () => {
     // how long a month takes here, so the presses land all through it and on the moment it arrives
@@ -362,8 +376,9 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
       });
     }
     const t0 = performance.now();
-    while (st().advancing && performance.now() - t0 < 240000) await sleep(200);
+    while (st().advancing && performance.now() - t0 < 240000 && performance.now() < tools.until) await sleep(200);
   });
+  if (cut) throw Error(cut);
   return clicks;
 }
 

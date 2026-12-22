@@ -3,7 +3,8 @@
 //!   mason look OUT.png KEY W D FLOORS SHAPE GROUND [finish=1] [roof=garden] [level=0] [dist=300] [yaw=40] [pitch=58] [zoom=1] [size=900]
 //!   mason dump OUT.txt KEY W D FLOORS SHAPE GROUND [level=0]
 //!   mason stats KEY W D FLOORS SHAPE GROUND [roof=garden]
-//!   mason far KEY W D FLOORS SHAPE GROUND [roof=none]     are the middle and far levels the same building, where the player meets them?
+//!   mason far KEY W D FLOORS SHAPE GROUND [roof=none] [finish=1,3]     are the middle and far levels the same building, where the player meets them?
+//!   mason tones KEY W D FLOORS SHAPE GROUND [finish=1]     what colour should the parts have that only the middle and far levels draw?
 //!   mason lot OUT.png KEY "x,y x,y x,y ..." FLOORS SHAPE GROUND [most=60] and the options of `look`     a lot of any outline (metres), as the city fits a design to it
 //!   mason row OUT.png KEY W D FLOORS SHAPE GROUND [n=14] [seed=1] and the options of `look`     two rows of houses back to back, as a block of narrow lots; a SHAPE, a GROUND or a finish of 0 is mixed
 //!   mason fuzz KEY W0 W1 F0 F1 [n=300] [show=25] [deep=0] [long=6]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole
@@ -16,13 +17,13 @@ fn main() {
     let opt = |k: &str, d: &str| a.iter().find_map(|x| x.strip_prefix(&format!("{k}="))).unwrap_or(d).to_string();
     let plain: Vec<&String> = a.iter().filter(|x| !x.contains('=')).collect();
     let cmd = plain.first().map(|s| s.as_str()).unwrap_or("");
-    let skip = if matches!(cmd, "stats" | "far" | "fuzz") { 1 } else { 2 };
+    let skip = if matches!(cmd, "stats" | "far" | "fuzz" | "tones") { 1 } else { 2 };
     let get = |i: usize| plain.get(skip + i).map(|s| s.as_str()).unwrap_or("");
     let num = |i: usize| get(i).parse::<f64>().unwrap_or(0.0);
     let key = get(0);
     let lot = Lot { w: num(1), d: num(2), floors: num(3) as u32, shape: num(4).max(1.0) as u8, ground: num(5).max(1.0) as u8 };
     let level: u8 = opt("level", "0").parse().unwrap_or(0);
-    let roof = opt("roof", if matches!(cmd, "dump" | "far" | "fuzz") { "" } else { "garden" });
+    let roof = opt("roof", if matches!(cmd, "dump" | "far" | "fuzz" | "tones") { "" } else { "garden" });
     let roof = if roof == "none" { String::new() } else { roof };
     let made = |level: u8| {
         if key == "roof" { let m = roofs::layout(lot.w, lot.d, &roof, level); return (m, Info::default()) }
@@ -104,7 +105,7 @@ fn main() {
             // the switches on High, the nearest they come (mason.gd REACH): 330 m and 900 m, on a screen 1,920 wide
             let (mut bad, mut line) = (0, String::new());
             let put = |l: u8, finish: usize| { let (m, _) = made(l); let mut o = out::Out::default(); o.put(&m, key, finish, out::Place::default()); o };
-            for finish in [1usize, 3] {
+            for finish in opt("finish", "1,3").split(',').filter_map(|f| f.parse::<usize>().ok()) {
                 let near = put(0, finish);
                 for (l, dist, most) in [(1u8, 330.0, [0.02f32, 4.0, 7.0]), (2, 900.0, [0.06, 7.0, 11.0])] {
                     for yaw in [40.0, 220.0] {
@@ -118,6 +119,33 @@ fn main() {
             let n: Vec<usize> = (0..3).map(|l| put(l, 1).triangles()).collect();
             println!("{} {key} {}x{}x{} shape {} ground {}: triangles {} / {} / {}{line}", if bad == 0 { "GOOD" } else { "OFF " }, lot.w, lot.d, lot.floors, lot.shape, lot.ground, n[0], n[1], n[2]);
             std::process::exit((bad > 0) as i32);
+        }
+        // the colours of the parts that only the middle and far levels have, so that they pass for what stands there close by
+        "tones" => {
+            let finish: usize = opt("finish", "1").parse().unwrap_or(1);
+            let put = |m: &mesh::Mesh| { let mut o = out::Out::default(); o.put(m, key, finish, out::Place::default()); o };
+            let near = made(0).0;
+            for (l, dist) in [(1u8, 330.0), (2, 900.0)] {
+                let mut m = made(l).0;
+                for i in 0..m.mats.len() {
+                    let name = m.mats[i].clone();
+                    let Some(mats::Mat::Paint(was, _)) = mats::find(key, finish, &name) else { continue };
+                    if near.mats.contains(&name) { continue }
+                    let far = put(&m);
+                    m.mats[i] = "-".into(); // (a name without a material is painted 255, 0, 255)
+                    let mut without = put(&m);
+                    m.mats[i] = name.clone();
+                    for c in without.solid.c.iter_mut().filter(|c| **c == [255, 0, 255, 0]) { *c = [0; 4] }
+                    let mut sum = [[0f32; 3]; 2];
+                    for yaw in [40.0, 220.0] { let t = look::tone(&put(&near), &far, &without, &look::Cam { dist, yaw, pitch: 40.0, zoom: 1.5, size: 0, screen: 2560.0, eye: None }); for j in 0..2 { for k in 0..3 { sum[j][k] += t[j][k] } } }
+                    if sum[0][0] < 0.5 { continue }
+                    let hex = |c: [u8; 3]| c.map(|v| format!("{v:02x}")).concat();
+                    let light = |v: f64| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+                    let screen = |v: f64| if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+                    let to = [0, 1, 2].map(|k| (screen(light(was[k] as f64 / 255.0) * (sum[1][k] / sum[0][k]) as f64) * 255.0).round() as u8);
+                    println!("{name} level {l}: {} should be {} ({:.0} of light)", hex(*was), hex(to), sum[0][1]);
+                }
+            }
         }
         "look" | "lot" | "row" => {
             let finish = opt("finish", if cmd == "row" { "0" } else { "1" }).parse().unwrap_or(1);

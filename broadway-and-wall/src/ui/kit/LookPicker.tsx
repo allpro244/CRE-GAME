@@ -20,7 +20,7 @@ import { facadeRuns } from "@/map/deskShapes";
 import { lotsNow } from "@/ui/deskMeasure";
 import { fitNote, preferredFacade, shapeAdvice, FACADE_STYLES, groupsForUse, SECONDARY_MATERIALS, secondaryFacade, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
 import { useStore } from "@/state/store";
-import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
+import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS, standsAs } from "@/godot/signature/signature";
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { CUSTOM_FORM } from "@/citygen/forms.mjs";
 import { StackEditor, withStack, firstSteps, restack, lotForms, type StackSite, type LotForm } from "./StackEditor";
@@ -280,7 +280,9 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const topNote = [isDeck(design.roof) ? DECKS[design.roof] : null, tops.find(o => o.id === topNow)?.name].filter(Boolean).join(" · ");
-  const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
+  // (a saved design's retired landmark shows as the one it now stands as, listed whatever its year)
+  const sigNow = design.signature && standsAs(design.signature);
+  const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from || f.key === sigNow);
   const runs = useMemo(() => showCatalogue && (!part || part === "facade")
     ? facadeRuns(lotsNow(), bbl, cov, floors, cls, year, design) : undefined,
     [showCatalogue, part, bbl, cov, floors, cls, year, design]);
@@ -433,12 +435,12 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
           </div>)}
           <div className="bd-sub">These follow the {styleOf(roofFront)?.name ?? "upper"} facade.</div>
         </Sec>}
-        {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A landmark replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
+        {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === sigNow)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A landmark replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
           {floors >= SIGNATURE_MIN_FLOORS ? (
             <div className="bd-opts">
               <Chip on={!design.signature} onClick={() => setDesign({ signature: undefined })}>None</Chip>
               {landmarks.map((f) => { const why = floors < f.minFloors ? fromFloors(f.minFloors) : fits && !fits.includes(f.key) ? ((design.stack?.length ?? 0) > 1 ? "It cannot take your steps on this lot" : "It does not fit this lot") : undefined;
-                return <Chip key={f.key} on={design.signature === f.key} disabled={!!why}
+                return <Chip key={f.key} on={sigNow === f.key} disabled={!!why}
                 title={why ? `${f.blurb} · ${why}` : f.blurb}
                 onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}<Limit why={why} /></Chip>; })}
             </div>

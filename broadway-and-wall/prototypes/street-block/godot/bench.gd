@@ -505,7 +505,7 @@ func _switch_off(names: Array) -> void:
 				s._shadow_step()
 			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
 			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
-			"scale100", "scale150", "fsr2native", "taa":
+			"scale100", "scale150", "fsr2native", "fsr2detail", "taa":
 				var v: Viewport = s.get_viewport()
 				for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]: view_was[p] = v.get(p)
 				match str(nm):
@@ -517,6 +517,11 @@ func _switch_off(names: Array) -> void:
 						v.use_taa = false
 						v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
 						v.texture_mipmap_bias = 0.0
+					"fsr2detail":   # the same with Ultra's fine detail kept (city.gd _pixel_share)
+						v.scaling_3d_scale = 1.0
+						v.use_taa = false
+						v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+						s._pixel_share(0.5)
 			"district":   # the street traced in the windows
 				for m in ([s.world.wall_mat] + s.world.wall_mats.values()) if s.world else []:
 					if m == null: continue
@@ -551,6 +556,7 @@ func _every_leaf(on: bool) -> void:
 # a switch for something this build does not have: skipped at once, and named in the results
 func _absent(name: String) -> bool:
 	match name:
+		"fsr2detail": return not s.has_method("_pixel_share")
 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
 		"smallcuts": return not s.world or not ("fine_cut" in s.world)
 		"leaves":
@@ -584,6 +590,7 @@ func _switch_on() -> void:
 	RenderingServer.gi_set_use_half_resolution(false)
 	for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]:   # (the mode first: it decides what the rest mean)
 		if view_was.has(p): s.get_viewport().set(p, view_was[p])
+	if not view_was.is_empty() and not _absent("fsr2detail"): RenderingServer.global_shader_parameter_set("pixel_share", 1.0)
 	view_was.clear()
 	for h in district_was: h[0].set_shader_parameter("district_mix", h[1])
 	district_was = []

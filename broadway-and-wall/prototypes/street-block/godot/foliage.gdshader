@@ -4,6 +4,7 @@
 // Alpha-scissored (no sorting); the instance colour tints the planting.
 shader_type spatial;
 render_mode cull_disabled;
+global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
 uniform vec4 leaf : source_color = vec4(0.27, 0.42, 0.16, 1.0);
 uniform float cells = 7.0;
@@ -50,7 +51,7 @@ void fragment() {
 	// When the leaves are below a pixel, resolve a single irregular
 	// spray instead of evaluating nine individual leaf candidates.
 	vec2 g = uv * cells;
-	float span = length(fwidth(g));
+	float span = length(pixel_share*fwidth(g));
 	float cluster = smoothstep(0.52,1.42,span);
 	float fall = smoothstep(0.62,0.95,city_season);
 	vec2 id = floor(g);
@@ -101,7 +102,7 @@ void fragment() {
 	float ang = atan(d.y, d.x) / 6.2832 + 0.5;
 	float r = length(d) * 2.0;
 	float spokes = 7.0;
-	float px = fwidth(ang * spokes);
+	float px = pixel_share*fwidth(ang * spokes);
 	float twig = 0.0;
 	if (fall > 0.0 || every_leaf) {   // (in leaf they are not drawn at all)
 		float wob = (h1(floor(vec2(ang * spokes, r * 3.0)) + 1.7) - 0.5) * 0.25 * r;

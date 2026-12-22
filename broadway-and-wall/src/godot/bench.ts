@@ -378,7 +378,7 @@ async function script(send: (m: object) => void): Promise<void> {
       const plan: [string, string, number, string[], boolean][] = QS.flatMap((q) =>
         (q === "low" || q === "medium" ? ["orbit"] : PASSES).map((pass): [string, string, number, string[], boolean] => [pass, q, secs[pass], [], false]));
       // (the screen effects need no switch: Godot times each render pass by itself, bench.gd _passes)
-      const off = ["", "fsr2native", "scale150", "scale100", "shadows", "shadowdraw", "", "reflection", "sdfgi", "taa", "buildings", "streets", "",
+      const off = ["", "fsr2native", "fsr2detail", "scale150", "scale100", "shadows", "shadowdraw", "", "reflection", "sdfgi", "taa", "buildings", "streets", "",
         "ground", "trees", "furniture", "leaves", "thinshadows", "smallcuts", "", "props", "life", "flow", ""];
       for (const pass of ["flylow", "orbit"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
       for (const x of ["", "sdfgi"]) plan.push(["pan", "ultra", 8, x ? [x] : [], true]);   // the bounced light from 600 m up

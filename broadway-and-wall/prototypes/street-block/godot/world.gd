@@ -1603,11 +1603,12 @@ func _mullion_material() -> ShaderMaterial:
 		var shader := Shader.new()
 		shader.code = """
 shader_type spatial;
+global uniform float pixel_share;
 varying float resolved;
 void vertex() {
 	if (abs(VERTEX.x)>0.49) VERTEX.x = sign(VERTEX.x)*0.5;
 	float depth = max(0.01,-(MODELVIEW_MATRIX*vec4(VERTEX,1.0)).z);
-	float px = 0.086*length(MODEL_MATRIX[1].xyz)*0.5*VIEWPORT_SIZE.y*abs(PROJECTION_MATRIX[1][1])/depth;
+	float px = 0.086*length(MODEL_MATRIX[1].xyz)*0.5*VIEWPORT_SIZE.y/pixel_share*abs(PROJECTION_MATRIX[1][1])/depth;
 	// Average the silver bevel, dark seal and metal web before they
 	// collapse into alternating bright and dark samples on a single line.
 	resolved = smoothstep(1.3,3.4,px);
@@ -1635,9 +1636,10 @@ func _transom_material() -> ShaderMaterial:
 		var shader := Shader.new()
 		shader.code = """
 shader_type spatial;
+global uniform float pixel_share;
 void vertex() {
 	float depth = max(0.01, -MODELVIEW_MATRIX[3].z);
-	float pixels = 0.08 * 0.5 * VIEWPORT_SIZE.y * PROJECTION_MATRIX[1][1] / depth;
+	float pixels = 0.08 * 0.5 * VIEWPORT_SIZE.y/pixel_share * PROJECTION_MATRIX[1][1] / depth;
 	float profile = smoothstep(1.2, 2.1, pixels);
 	VERTEX.yz *= profile;
 }
@@ -1658,12 +1660,13 @@ func _rib_material() -> ShaderMaterial:
 		var shader := Shader.new()
 		shader.code = """
 shader_type spatial;
+global uniform float pixel_share;
 render_mode cull_disabled;
 void vertex() {
 	// BreuerRib has a deep 82-142 mm slot. Merge its inner lips once
 	// the opening falls below a pixel, retaining the outer silhouette.
 	float depth = max(0.01,-(MODELVIEW_MATRIX * vec4(VERTEX,1.0)).z);
-	float px = 0.5 * VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]) * length(MODEL_MATRIX[0].xyz) / depth;
+	float px = 0.5 * VIEWPORT_SIZE.y/pixel_share * abs(PROJECTION_MATRIX[1][1]) * length(MODEL_MATRIX[0].xyz) / depth;
 	float detail = smoothstep(0.45,1.45,0.11*px);
 	if (abs(VERTEX.x)<0.1) {
 		VERTEX.x *= detail;

@@ -24,6 +24,7 @@ const VIEWS := {
 const LOOKS := {
 	"ultra": ["ultra", {}, false], "ultrahalf": ["ultra", {}, true],
 	"max": ["max", {}, false], "maxfsr2": ["max", {"aa": "fsr2", "scale": 100}, false],
+	"ultra15": ["ultra", {"scale": 150}, false], "ultrafsr2": ["ultra", {"aa": "fsr2", "scale": 100}, false],
 }
 var scene
 

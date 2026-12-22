@@ -142,7 +142,7 @@ console.log("\n3. policies move the numbers they claim to");
   ok(newBuild === 40, "a building newer than the law is not stabilised");
   // (e) services and the payroll tax pull jobs
   const base = clone(g0), cut = clone(g0), tax = clone(g0);
-  cut.econ.gov.policy.service = 0.8;
+  cut.econ.gov.policy.service = g0.econ.gov.policy.service * 0.8;   // a fifth off wherever the council has them
   tax.econ.gov.policy.wageRate += 0.01;
   const pb = clone(parcels), pc = clone(parcels), pt = clone(parcels);
   const B = E.advanceQuarter(base, pb, c.bbls, c.adjacency), C = E.advanceQuarter(cut, pc, c.bbls, c.adjacency), T = E.advanceQuarter(tax, pt, c.bbls, c.adjacency);

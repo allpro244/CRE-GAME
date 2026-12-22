@@ -129,6 +129,8 @@ export interface Resume {
   ironman?: boolean;
   /** The game has ended: nothing to go on with, only its result to read. */
   over?: boolean;
+  /** The game itself, as the engine held it when the page died (state/pageBack.ts): the slot is not read. */
+  state?: GameState;
 }
 
 interface AppState {
@@ -3206,8 +3208,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null });
     await painted();
     try {
-      const raw = await loadGame(r.slot);
-      const prepared = raw ? await prepareResume(raw) : null;
+      const raw = r.state ?? await loadGame(r.slot);
+      const prepared = r.state ? { ok: true as const, state: r.state } : raw ? await prepareResume(raw) : null;
       if (!prepared?.ok) {
         set({ phase: "menu", building: null });
         toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That save is from an older version of the game and cannot be opened.", "err");
@@ -3251,6 +3253,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         city: built,
       });
       set({ game: saved, phase: "playing", building: null, yearReviewY: null });
+      if (r.state) persist(saved);
     } catch (e) {
       set({ phase: "menu", building: null });
       get().setLoadError(`The town could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);
@@ -3295,10 +3298,12 @@ export async function fetchGzJson(url: string) {
  */
 async function resumeFromSlot(slot: string): Promise<Resume | null> {
   const raw = await loadGame(slot);
-  if (!raw) return null;
   // a peek at its town only (the save as stored): the load itself resumes it (prepareResume)
-  const g = raw;
-  if (!g || typeof g !== "object" || g.citySeed === undefined) return null;
+  return raw && resumeOf(raw, slot);
+}
+/** What Continue asks for, to go on with `g`. */
+export function resumeOf(g: GameState, slot: string): Resume | null {
+  if (typeof g !== "object" || g.citySeed === undefined) return null;
   return {
     slot,
     island: g.cityIsland ?? currentCity(),

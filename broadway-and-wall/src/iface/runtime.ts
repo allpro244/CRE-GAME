@@ -250,8 +250,7 @@ function hold(s: GameState, c: Count): string | null {
   // a projection) would otherwise send the whole state across at every turn between the two, ~0.2 s a time on the
   // page (7 crossings a month where the store set one new state); on another state TypeScript answers
   if (s !== current) return "not the game's state";
-  const text = JSON.stringify(s, replacer);
-  const r = engine!.state_hold(text);
+  const r = engine!.state_hold(nativeStateText(s));
   if (r) { setHeld(null); return `hold: ${r.slice(0, 60)}`; }
   setHeld(s);
   c.crossings++;

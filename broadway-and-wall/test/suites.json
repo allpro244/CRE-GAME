@@ -7,6 +7,7 @@
     "HZ=120 node test/career-stress.mjs",
     "CONSERVE_FULL=1 node test/conserve.mjs",
     "node test/money-audit.mjs",
+    "node test/memo-purity.mjs",
     "node test/ground-retail.mjs",
     "node test/insolvency-sale.mjs",
     "node test/paydown.mjs",

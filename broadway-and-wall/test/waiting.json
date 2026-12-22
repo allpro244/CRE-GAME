@@ -43,7 +43,6 @@
     "listing-terms.mjs": "reads voluntaryAtReserve, tickListingAbsorption, LISTING_TERM_M, execSellM",
     "mandate-leverage.mjs": "reads dealLtvCap, rowsOf, syncDebt, tickRivals",
     "maturity-window.mjs": "reads rowsOf, dealView, firmLimit, maturityWindow, REFI_LEAD_M, CONTRACT_CLOSE_M, sellerTerms, tickRivals",
-    "memo-purity.mjs": "a second engine instance",
     "mezz-cure.mjs": "reads settleForeclosures",
     "negotiation.mjs": "reads PRICE_TICK, askAt, sellerAnswer, postOffer, standing, negView, bidAt, buyerAnswer, stillThere, postedOpening, normCdf, tapeHazard, ownerAnswer, firmBook, firmMove, roomStill, settle, deadlineRound, readLine, lineAt, waitOnLine",
     "no-purse-bids.mjs": "reads bidRound, landBidRound, purseFloor, shadedBid",

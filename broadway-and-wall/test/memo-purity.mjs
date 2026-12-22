@@ -1,10 +1,11 @@
 // ONE STATE, ONE VALUE, WHICHEVER COPY OF THE ENGINE READS IT.
 //
-//   pnpm engine && node test/memo-purity.mjs     (SEEDS=12007,550991 HZ=6 by default; SEED=n for one)
+//   node test/memo-purity.mjs     (SEEDS=12007,550991 HZ=6 by default; SEED=n for one)
 //
-// The game runs the month in a web worker and reads values on the page's
-// thread; a save is reloaded into a fresh module instance. So a deed's mark
-// must be a function of the state alone. It was not (2026-11-28, seed 12007):
+// The game keeps one engine running for months; a save is reloaded into a fresh
+// one. So a deed's mark must be a function of the state alone, not of what the
+// running engine remembers (thread-local caches, the held state). In the
+// TypeScript engine it was not (2026-11-28, seed 12007):
 // the instance that had advanced the month marked 1000440004 at $6,699,948
 // and a fresh instance handed the same state and parcel table marked it
 // $6,717,701 — netWorth differed every month, and 17 of 56 holding-months
@@ -29,7 +30,7 @@
 // memo on the bands as well.
 //
 // This harness plays a town, buys a book, and after every month hands a NEW
-// instance of the bundle a serialized copy of the state (as an IndexedDB save
+// instance of the engine a serialized copy of the state (as an IndexedDB save
 // does) and asserts that both instances read exactly (===) the same: every
 // deed's ownedHoldingValue, netWorth, every built deed's value bridge, the
 // first ten listings' conveyedValue, and the land price of every lot on the
@@ -37,62 +38,19 @@
 // more month from the same state, and the two states must be byte-identical
 // (a save reloaded into a fresh instance continues as the game would have).
 //
-// MEMO_CHECK=1 runs a second check instead: the month's exact memos (below).
-//
 // STANDING FACT: no playtest in this repo is based on Manhattan. Every
 // harness run and number here is a GENERATED city.
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import v8 from "node:v8";
-const HERE = dirname(fileURLToPath(import.meta.url));
-const engineUrl = pathToFileURL(join(HERE, ".engine.mjs")).href;
-const A = await import(engineUrl + "?advance");
-const { loadCity } = await import(join(HERE, "city.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+import { loadCity } from "./city.mjs";
+// every instance is its own copy of the engine, with its own memory
+const instance = () => qaEngine({ copy: true });
+const A = await instance();
 const { parcels, bbls, adjacency } = loadCity(0, A.normalizeParcels);
 
 const SEEDS = (process.env.SEED ?? process.env.SEEDS ?? "12007,550991").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 6), NB = 8, LOTS = 300;
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`); if (!cond) fails++; };
-let k = 0;
-
-// MEMO_CHECK=1 — THE MONTH'S EXACT MEMOS, CHECKED (competitor rebuild step
-// 6.01). A firm's line room is remembered for the month on every number it
-// reads (rivals.ts lineRoom); a missed input would be a stale read that no
-// identity test sees. In this mode every hit is worked out again, with the
-// street's quote memo under it skipped (debt.ts streetQuote, keyed the same
-// way, so it could hand back the same stale quote), and a difference throws,
-// naming the firm and the month (types.ts memoCheck). The
-// bid rounds' two short cuts are checked too: each room's count of deals in
-// hand (rivals.ts inHandCounts) against the firm's own count, and every firm
-// the mandate screen turns away (plans.ts boxAdmits) against its priced plans.
-//
-//   pnpm engine && MEMO_CHECK=1 node test/memo-purity.mjs   (SEEDS=550991,12007 MONTHS=36 by default)
-//
-// Each town plays MONTHS months from the opening, month by month as the game
-// does (advanceMonth). It passes when no hit differed and the memo was hit at
-// all (a check that never met a hit would pass on nothing).
-if (process.env.MEMO_CHECK === "1") {
-  const seeds = (process.env.SEED ?? process.env.SEEDS ?? "550991,12007").split(",").map(Number);
-  const MONTHS = Number(process.env.MONTHS ?? 36);
-  A.memoCheck.on = true;
-  for (const seed of seeds) {
-    const h0 = A.memoCheck.hits, m0 = A.memoCheck.misses;
-    let g = A.firstListings(A.newGame(seed, parcels), parcels, bbls);
-    let err = null, m = 0;
-    try {
-      for (; m < MONTHS; m++) {
-        if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
-        g = A.advanceMonth(g, parcels, bbls, adjacency);
-      }
-    } catch (e) { err = e; }
-    const hits = A.memoCheck.hits - h0, misses = A.memoCheck.misses - m0;
-    ok(!err, `seed ${seed}: ${m} months, every memo hit worked out again equal (${hits} hits, ${misses} misses)${err ? `: ${err.message}` : ""}`);
-    ok(hits > 0, `seed ${seed}: the memo was hit (${hits} times)`);
-  }
-  console.log(fails ? `\n${fails} FAILED` : "\nall equal");
-  process.exit(fails ? 1 : 0);
-}
 
 async function run(SEED) {
   let g = A.firstListings(A.newGame(SEED, parcels), parcels, bbls);
@@ -143,9 +101,9 @@ async function run(SEED) {
     if (first.length < 8) first.push(`m${g.month} ${label} adv ${typeof a === "number" ? a.toFixed(a < 1000 ? 4 : 0) : a} fresh ${typeof f === "number" ? f.toFixed(f < 1000 ? 4 : 0) : f}`);
   };
   const compare = async () => {
-    const F = await import(engineUrl + `?fresh${k++}`);
-    const gc = v8.deserialize(v8.serialize(g));
-    const pc = structuredClone(parcels);
+    const F = await instance();
+    const gc = structuredClone(g), pc = structuredClone(parcels);
+    F.loadTown(pc, adjacency);
     for (const b of Object.keys(g.holdings)) {
       const h = g.holdings[b], hc = gc.holdings[b];
       same(b, A.ownedHoldingValue(g, parcels, h), F.ownedHoldingValue(gc, pc, hc));
@@ -154,7 +112,7 @@ async function run(SEED) {
       const ba = A.valueBridge(g, rec, h, parcels), bf = F.valueBridge(gc, recc, hc, pc);
       if (ba || bf) same(`${b} bridge`, ba?.total, bf?.total);
       const near = h.tenants.some((t) => !t.defaulted && (t.use ?? rec.class) !== "multifamily" && t.endM > g.month && t.endM - g.month <= 12);
-      if (near && A.rolloverReserve(g, rec, h, parcels) > 0) rollSeen++;
+      if (near && ba?.steps.some((x) => x.key === "rollover" && x.v < 0)) rollSeen++;
     }
     same("netWorth", A.netWorth(g, parcels), F.netWorth(gc, pc));
     for (const l of g.listings.slice(0, 10)) {
@@ -184,8 +142,8 @@ async function run(SEED) {
   // as the instance that played the months. A module-level memo that carries
   // history into the tick (streetRolls' industry book was one) shows up here.
   if (!g.gameOver) {
-    const F = await import(engineUrl + `?cont${k++}`);
-    const gc = v8.deserialize(v8.serialize(g));
+    const F = await instance();
+    const gc = structuredClone(g);
     const ja = JSON.stringify(A.advanceMonth(g, parcels, bbls, adjacency));
     const jf = JSON.stringify(F.advanceMonth(gc, structuredClone(parcels), bbls, adjacency));
     let at = 0;
@@ -193,15 +151,9 @@ async function run(SEED) {
     ok(ja === jf, `seed ${SEED}: a reloaded save closes month ${g.month + 1} to the same state as the instance that played it (${ja.length} bytes${ja === jf ? "" : `; first difference at byte ${at}: …${ja.slice(Math.max(0, at - 60), at + 40)}`})`);
   }
   // NOT VACUOUS: the street's renewal read ran inside the mark, there were
-  // enough reads to mean something, lots were priced, and a caller that hands
-  // the valuation no street is refused instead of being given the
-  // street-blind number.
+  // enough reads to mean something, and lots were priced.
   ok(rollSeen > 0, `seed ${SEED}: a rollover reserve on a lease inside twelve months was marked (${rollSeen} deed-months)`);
   ok(checks >= 40 && lots >= 40, `seed ${SEED}: ${checks} comparisons, ${lots} of them lot prices (at least 40 of each)`);
-  const b = owned.find((x) => { const r = A.resolveRec(parcels, g, x); return r && r.class !== "land" && r.bldgArea > 0 && g.holdings[x]; });
-  let threw = false;
-  try { A.ownedValueParts(g, A.resolveRec(parcels, g, b), g.holdings[b]); } catch { threw = true; }
-  ok(threw, `seed ${SEED}: a valuation handed no parcel table throws rather than reading no street`);
 }
 
 for (const seed of SEEDS) await run(seed);

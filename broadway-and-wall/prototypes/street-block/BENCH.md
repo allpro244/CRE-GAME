@@ -1,7 +1,7 @@
 # The PC benchmark
 
 Choose **Extract All** on the Windows ZIP, double-click **Benchmark.cmd**, and walk away. Nothing else to press, 30
-minutes at most. It ends with **DONE** and the path of one `bench-<date>.zip`: send that back.
+minutes at most. (Not "Run as administrator": the web view then ignores the setting that keeps its memory down.) It ends with **DONE** and the path of one `bench-<date>.zip`: send that back.
 
 Always Great City / Metropolis, map seed 20261216, economy seed 777, or results stop being comparable. One game plays
 four parts, about 18 minutes in all, each with its own limit:
@@ -52,6 +52,7 @@ The game also has longer runs of its own, without the launcher's readings:
 | flag | default | what it sets |
 |---|---|---|
 | `--pcbench` | | turns the benchmark on |
+| `--pcbench-town` | `somewhere` | the map: `somewhere` (the island) or another the game has, by its id |
 | `--pcbench-size` | `giant` | map size: `city`, `metro` or `giant` (Great City) |
 | `--pcbench-dev` | `metropolis` | build-out: `village` (Young town) or `metropolis` |
 | `--pcbench-seed` | 20261216 | the map seed |

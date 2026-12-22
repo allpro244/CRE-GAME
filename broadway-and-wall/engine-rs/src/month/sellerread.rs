@@ -44,7 +44,7 @@ pub fn seller_read_of(s: &GameState, lp: &LandPx, _p: &JsMap<ParcelRecord>, rec:
     let own = if holding::disclosure_for(s, bbl).is_some() { None } else if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { None } else {
         let grade = firm.map(|f| mark::asset_grade(f, rec));
         let q = firm.map(|f| mark::deed_cond_idx(s, f, rec));
-        vessel = appraise::conveyed_deed(s, lp, rec, false, grade).1;
+        vessel = appraise::conveyed_vessel(s, rec, false, grade);
         appraise::owner_disclosure(rec, &vessel, q)
     };
     let cond = li.and_then(|l| l.cond.map(|c| c.as_str())).or_else(|| own.as_ref().and_then(|d| d.cond));

@@ -7,7 +7,8 @@
 //! seekers as they stand then, and kept up only by the names drawn after.
 //! `Names` holds that set; the caller keeps one for the month.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use crate::fmath::{exp, log};
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
@@ -106,13 +107,19 @@ pub fn names_for(sector: &str) -> Vec<String> {
     keyed.into_iter().map(|(_, n)| n).collect()
 }
 
-/// The month's names in use (leasing.ts namesInUse), built at the first draw.
+/// names_for, made once a thread: a trade's list is the tables' alone, and a month draws names in most trades.
+fn names_of(sector: &str) -> Rc<Vec<String>> {
+    thread_local! { static LISTS: std::cell::RefCell<HashMap<String, Rc<Vec<String>>>> = std::cell::RefCell::new(HashMap::new()); }
+    LISTS.with(|l| l.borrow_mut().entry(sector.to_string()).or_insert_with(|| Rc::new(names_for(sector))).clone())
+}
+
+/// The month's names in use (leasing.ts namesInUse), built at the first draw; only asked and added to, never walked.
 #[derive(Default)]
-pub struct Names { used: Option<HashSet<String>>, lists: std::collections::HashMap<String, Vec<String>> }
+pub struct Names { used: Option<HashSet<String, crate::fxhash::FxBuild>> }
 impl Names {
-    fn used(&mut self, s: &GameState) -> &mut HashSet<String> {
+    fn used(&mut self, s: &GameState) -> &mut HashSet<String, crate::fxhash::FxBuild> {
         self.used.get_or_insert_with(|| {
-            let mut set = HashSet::new();
+            let mut set = HashSet::default();
             if let Some(r) = s.econ.streetRolls.as_ref() { for (_, roll) in r.0.iter() { for t in &roll.t { set.insert(t.name.clone()); } } }
             for (_, h) in s.holdings.0.iter() { for t in &h.tenants { set.insert(t.name.clone()); } }
             for k in s.econ.seekers.iter().flatten() { if let Some(t) = k.t.as_ref() { set.insert(t.name.clone()); } }
@@ -121,11 +128,10 @@ impl Names {
     }
     /// leasing.ts pickName
     pub fn pick_name(&mut self, s: &mut GameState, sector: &str) -> String {
-        if !self.lists.contains_key(sector) { self.lists.insert(sector.to_string(), names_for(sector)); }
+        let arr = names_of(sector);
         self.used(s);
-        let n = self.lists[sector].len();
+        let n = arr.len();
         let i0 = ((rng(s) * n as f64).floor() as usize) % n;
-        let arr = &self.lists[sector];
         let used = self.used.as_mut().unwrap();
         for k in 0..n {
             let name = &arr[(i0 + k) % n];

@@ -649,19 +649,17 @@ func _place_near(list: Array, owners: PackedInt32Array) -> int:
 	return -1
 
 
+var dealt := 0                      # how many of the pool stand round the present spot (set_view)
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# at walking height the pool gathers round the walker
 	radius = clampf(cam_h * 1.5 + 40.0, 45.0, 320.0)
 	centre = Vector2(focus_xz.x, -focus_xz.z)
-	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
-	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
-		placed_at = centre
-		for i in n:
-			_spawn(i)
 	var on := cam_h < 420.0
 	if on != active:
 		active = on
 		visible = on
+	if not on:
+		return                           # (too high to see anyone: dealt out on the way down)
 	# how many are out: the busiest lots near the camera, and the market
 	var dem := _demand_near(centre)
 	live = mini(n, int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * clampf(busy, 0.5, 1.2)))
@@ -673,6 +671,16 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# Keep four per former batch of ten. The even remainder leaves at least
 	# two people in a chatting group when a partial batch is visible.
 	live = (live - live % 10) * 4 / 10
+	# a jump (a fly-to, the first frame): everyone is dealt out again round the new spot. Only those who are
+	# out: the pool holds many more, and placing them all took 22 to 28 ms, over and over in a pan
+	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
+		placed_at = centre
+		dealt = 0
+		seat_owner.fill(-1)
+		p_seat.fill(-1)
+	while dealt < live:
+		_spawn(dealt)
+		dealt += 1
 
 
 func _demand_near(p: Vector2) -> float:

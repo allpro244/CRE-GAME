@@ -114,7 +114,7 @@ Ok (Wait-Zip 1 60) "one file on the Desktop"
 Page ready "notice:40" "shot:d-notice" click "shot:d-clicked" close
 "  after the button: $(([W]::Visible() | ForEach-Object { "$($_.Class) '$($_.Title)' $((Get-Process -Id $_.Pid -ErrorAction SilentlyContinue).Name)" }) -join '; ')"
 Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { "  explorer: $($_.CommandLine)" }
-Show-Zip @("report.txt:closed unexpectedly", "report.txt:Game build: [0-9a-f]{40}", "report.txt:hamlet", "report.txt:Run as administrator: no", "report.txt:Map number: 12345", "report.txt:the clock runs", "game.log:(?m)^\d\d:\d\d:\d\d MONTH ", "windows.txt:THE GRAPHICS DRIVER", "windows.txt:LiveKernelReports")
+Show-Zip @("report.txt:closed unexpectedly", "report.txt:Game build: [0-9a-f]{40}", "report.txt:hamlet", "report.txt:Run as administrator: no", "report.txt:Map number: 12345", "report.txt:the clock runs", "report.txt:Game month: Mar 2000", "report.txt:opened capital", "report.txt:(?m)^\d\d:\d\d:\d\d  (?!iface_act)\w+ \d{10}", "game.log:(?m)^\d\d:\d\d:\d\d MONTH ", "windows.txt:THE GRAPHICS DRIVER", "windows.txt:LiveKernelReports")
 Clear-Zips "d"; Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt $t } | Stop-Process -Force -ErrorAction SilentlyContinue
 Close-Game (Games)[0] "close"
 Start-Game "after-report"; Page ready "none:15"; Ok ((Zips).Count -eq 0) "and only once: no second report"
@@ -137,7 +137,7 @@ Start-Game "after-page"; Page ready "none:15"; Ok ((Zips).Count -eq 0) "closed a
 "`n######## (c) a real panic in the shipped engine"
 Page town "months:1" panic "notice:60" "shot:c-notice"; Ok (Wait-Zip 1 60) "one file on the Desktop at once"
 Page close "months:3"
-Show-Zip @("report.txt:the game's engine failed", "report.txt:THE ENGINE FAILED[^\n]*\n[^\n]*""message"":[^\n]*""line"":[0-9]+", "report.txt:broadway-and-wall/engine-rs/src/", "game.log:ENGINE PANIC: ")
+Show-Zip @("report.txt:the game's engine failed", "report.txt:THE ENGINE FAILED[^\n]*\n\d\d:\d\d:\d\d [^\n]*""line"":[0-9]+,""message"":""[^""]+""", "report.txt:Game month: [A-Z][a-z]{2} 2000", "report.txt:broadway-and-wall/engine-rs/src/", "game.log:ENGINE PANIC: ")
 Clear-Zips "c"; End-Of $script:tag; Close-Game (Games)[0] "close"
 
 "`n######## (f) the game's main thread stands still: 12 s and on again, then 40 s and ended"

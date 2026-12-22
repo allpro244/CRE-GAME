@@ -122,7 +122,7 @@ func play(how: String) -> void:
 	c.heard('{"t":"here","Version":"0.0","Town":"Test Island, Village","Map number":12345,"Economy number":777,"month":"Jun 2016"}')
 	c.heard('{"t":"graphics","q":"ultra","overrides":{"aa":"taa"}}')
 	c.heard('{"t":"city","city":{"source":{"name":"Rookwich","seed":12345,"origin":[1,2]}}}')
-	for i in 12: c.heard('{"t":"eng","id":%d,"call":"iface_call","a":"act%d","b":"[null,\\"100001%04d\\",{\\"secret\\":\\"typed words\\"}]","n":0,"read":false,"parts":true}' % [i, i, i])
+	for i in 12: c.heard('{"t":"eng","id":%d,"call":"iface_act","a":"act%d","b":"[null,\\"100001%04d\\",{\\"secret\\":\\"typed words\\"}]","n":0,"read":false,"parts":true}' % [i, i, i])
 	c.heard('{"t":"eng","id":99,"call":"iface_call","a":"onlyread","b":"[]","n":0,"read":true}')
 	for i in 3: c.heard('{"t":"eng","id":99,"call":"month_run_held","a":"{}","b":"","n":0,"read":false,"parts":true}')
 	push_error("an error of the game")

@@ -3,7 +3,7 @@ setlocal DisableDelayedExpansion
 pushd "%~dp0" || goto missing
 if not exist "bench.ps1" goto missing
 if not exist "GodotPanelsTest.exe" goto missing
-echo Great City / Metropolis - click test. It moves the mouse itself: hands off until DONE - about 5 minutes, 12 at most
+echo Great City / Metropolis - click test. It moves the mouse itself: hands off until DONE - 20 minutes at most
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%CD%\bench.ps1" -Clicks
 set "result=%errorlevel%"
 popd

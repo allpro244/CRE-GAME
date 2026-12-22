@@ -13,11 +13,12 @@
 // N. the draw is NOT stubbed. The engine's shared PRNG decides how long the
 // replacement paperwork takes and which desks are quoting that month, exactly
 // as it would in play. What is forced is the seizure, and only the seizure.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const m$ = (n) => "$" + (n / 1e6).toFixed(2) + "M";

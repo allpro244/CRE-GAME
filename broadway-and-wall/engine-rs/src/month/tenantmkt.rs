@@ -6,7 +6,8 @@
 //! (`leaseShape`) and the comp a signing leaves (`recordLease`). The month
 //! that calls them (streetRolls.ts tickFirms) ports on top of these.
 
-use crate::fmath::{exp, hypot, log, pow};
+use crate::fmath::{exp, hypot, log};
+use super::pows::pow;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::{JsMap, JsNum};
 use crate::state::types::*;

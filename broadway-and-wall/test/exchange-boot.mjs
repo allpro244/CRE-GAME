@@ -12,12 +12,11 @@
 // smaller deed left a negative basis.
 //
 //   pnpm engine && node test/exchange-boot.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -49,6 +48,8 @@ function buyInto(base, li) {
   const r = E.executePurchase(base, parcels, li.bbl, li.ask, "cash", false, 1);
   return { r, basis0: plain.s.holdings[li.bbl]?.costBasis ?? NaN };
 }
+/** The opening state with these deeds on the player's book. */
+const onBook = (lis) => structuredClone(lis.reduce((s, li) => E.executePurchase(s, parcels, li.bbl, li.ask, "cash", false, 1).s, { ...g0, exchanges: [] }));
 /** Advance until the exchange closes (at most four months). */
 function runOut(s) {
   for (let i = 0; i < 4 && s.exchanges[0]; i++) s = E.advanceMonth(s, parcels, bbls, adjacency);
@@ -131,9 +132,10 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
 
 // THE HELPER, on a package: the deferral is spread by price and no basis goes negative.
 {
-  const s = structuredClone(g0);
+  const s = onBook([A, B]);
   s.exchanges = [ex(1_000_000, 900_000, 180_000)];
-  const h1 = { costBasis: 306_000 }, h2 = { costBasis: 510_000 };
+  const h1 = s.holdings[A.bbl], h2 = s.holdings[B.bbl];
+  h1.costBasis = 306_000; h2.costBasis = 510_000;
   E.applyExchangeReplacement(s, [{ h: h1, price: 300_000 }, { h: h2, price: 500_000 }], "test package");
   // 800k of 1M bought: boot 200k, 700k rolls, 3/8 and 5/8.
   check(s.exchanges[0]?.rolled === 700_000 && h1.costBasis === 306_000 - 262_500 && h2.costBasis === 510_000 - 437_500,
@@ -144,9 +146,10 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
 // TWO EXCHANGES OPEN AT ONCE: a purchase fills the earliest deadline first and
 // the rest of its price carries to the next.
 {
-  const s = structuredClone(g0);
+  const s = onBook([A]);
   s.exchanges = [ex(1_000_000, 500_000, 100_000, { deadlineM: g0.month + 2, what: "first" }), ex(1_000_000, 500_000, 100_000, { deadlineM: g0.month + 5, what: "second" })];
-  const h1 = { costBasis: 2_000_000 };
+  const h1 = s.holdings[A.bbl];
+  h1.costBasis = 2_000_000;
   E.applyExchangeReplacement(s, [{ h: h1, price: 1_500_000 }], "one deed");
   check(s.exchanges.length === 1 && s.exchanges[0].what === "second" && s.exchanges[0].replaced === 500_000 && s.exchanges[0].rolled === 0,
     `1.5M against two 1M exchanges: the first completes, 0.5M carries to the second (${s.exchanges.map((e) => `${e.what} ${e.replaced}/${e.rolled}`).join(", ")})`);
@@ -157,18 +160,23 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
 // firm that can pay: the tax is not withheld at the close, an exchange is
 // open, and the next purchase inside the window rolls the gain by itself.
 {
-  let s = structuredClone(g0);
-  const buy = E.executePurchase(s, parcels, A.bbl, A.ask, "cash", false, 1);
-  check(!buy.err, `setup: bought ${A.bbl} (${buy.err ?? "ok"})`);
-  s = buy.s;
-  const rec = E.resolveRec(parcels, s, A.bbl);
-  // the highest price over cost some firm's plan will pay, so the sale has a gain and a buyer
-  let px = 0, firm;
-  for (const k of [1.6, 1.4, 1.3, 1.2, 1.15, 1.12]) {
-    px = Math.round(A.ask * k);
-    firm = E.livingRivals(s).find((r) => !r.stressMs && E.rivalCanClose(s, parcels, { ...r, cash: r.cash + 1e9 }, rec, px));
+  // a deed some firm's plan pays over its ask for, and the highest such price: the sale has a gain and a buyer
+  let s, px = 0, firm, A;
+  for (const li of bigs.filter((l) => l !== B)) {
+    const buy = E.executePurchase(structuredClone(g0), parcels, li.bbl, li.ask, "cash", false, 1);
+    if (buy.err) continue;
+    s = buy.s; A = li;
+    const rec = E.resolveRec(parcels, s, A.bbl);
+    firm = E.reading(s, () => {
+      for (const k of [1.6, 1.4, 1.3, 1.2, 1.15, 1.12]) {
+        px = Math.round(A.ask * k);
+        const f = E.livingRivals(s).find((r) => !r.stressMs && E.rivalCanClose(s, parcels, { ...r, cash: r.cash + 1e9 }, rec, px));
+        if (f) return f;
+      }
+    });
     if (firm) break;
   }
+  check(!!firm, `setup: bought ${A.bbl}, and ${firm?.name ?? "no firm"} would pay ${M(px)} for it`);
   const l = E.listForSale(s, parcels, A.bbl, px, "quiet");
   check(!l.err, `setup: listed (${l.err ?? "ok"})`);
   s = l.s;

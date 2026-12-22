@@ -168,7 +168,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
         Some(v) => v,
         None => match s.holdings.get(bbl) {
             Some(h) => h.costBasis.0,
-            None if rec.class == AssetClass::Land && !s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl)) => {
+            None if rec.class == AssetClass::Land && !crate::state::firm_of(&s.rivals, bbl).is_some() => {
                 let belief = match (e.landMkt, e.landBelief) { (Some(m), Some(b)) if m.0 != 0.0 && !m.0.is_nan() && b.0 != 0.0 && !b.0.is_nan() => b.0 / m.0, _ => 1.0 };
                 lp.psf(&rec) * belief * exp(0.15 * super::tenant::hash_normal(bbl)) * rec.lotArea.0
             }

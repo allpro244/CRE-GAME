@@ -8,14 +8,13 @@
 // one footprint comes back — the 3D map draws ONE building, not one per lot.
 // The clock is run with advanceUntilAttention (what Play and Yr run), and it
 // must stop in the month the building is delivered.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { makeCity, PROCEDURAL, REFERENCE_SEED } = await import(join(HERE, "../src/citygen/index.mjs"));
 const SR = await (async () => {
   const out = buildSync({ entryPoints: [join(HERE, "../src/map/real/siteRing.ts")], bundle: true, format: "esm", write: false, platform: "node" });

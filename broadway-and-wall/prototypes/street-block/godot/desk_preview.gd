@@ -147,7 +147,7 @@ func _let(bbl: String, tall: float) -> void:
 	if rings.is_empty(): rings = [model._footing(item,model.lot_ring[bbl])]
 	var parts: Array = [model.chunks[CELL_KEY]]
 	if model.mason.blocks.has(CELL_KEY): parts.append(model.mason.blocks[CELL_KEY].m[model.mason.FAR])
-	leases.stand(str(own.get("key","")),int(own.get("floors",0)),model.mason.height(own) if own.has("trays") else tall,rings,parts)
+	leases.stand(str(own.get("key","")),int(own.get("floors",0)),model.mason.height(own) if own.has("trays") else tall,rings,parts,float(own.get("eaves",0.0)))
 
 # What a building of the town has on its walls and roof: balconies, front steps, fire escapes, tanks. The city keeps them in
 # batches of its own.
@@ -178,9 +178,15 @@ func _hang(city: Node3D, bbl: String) -> void:
 # The building that stands on a lot now, as the city draws it: what the game built there, a landmark, or the town's own
 # volumes in the walls, design and rooftop they have there. {} on an empty lot.
 var town: Array = []      # those volumes
+# With every lease on its walls a building stands without its scaffold, whose netting would hide whose floor it is.
+var stripped := false
+func _at_work(city: Node3D, bbl: String) -> bool: return city.finishes.get(bbl,{}).get("scaffold",false)
 func _standing(city: Node3D, bbl: String) -> Dictionary:
 	for part in ["_block_families","skyline_roofs","top_of_bbl","finishes","lobby_walls","vols_of_bbl","rust_by_bbl","roof_clearance",
 			"shop_vac","shop_trades"]: model.set(part,city.get(part))
+	if stripped and _at_work(city,bbl):
+		model.finishes = city.finishes.duplicate()
+		model.finishes[bbl] = city.finishes[bbl].merged({"scaffold":false},true)
 	model.props_baked = true
 	for part in ["of","roofs"]: model.mason.set(part,city.mason.get(part))
 	if city.dyn.has(bbl): return city.dyn[bbl]
@@ -312,7 +318,9 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	camera.environment.ambient_light_sky_contribution = city_light.ambient_light_sky_contribution
 	camera.environment.tonemap_exposure = city_light.tonemap_exposure
 	camera.environment.adjustment_saturation = city_light.adjustment_saturation
-	if snug or (leases.visible and leases.all):     # (the leases' colours are read against a legend, at any hour)
+	var read := leases.visible and leases.all       # (the leases' colours are read against a legend, at any hour)
+	camera.environment.glow_enabled = city_light.glow_enabled and not read
+	if snug or read:
 		light.basis = Basis(Vector3.UP,facing-SUN_LEFT)*Basis(Vector3.RIGHT,-FAIR.height)
 		light.light_color = FAIR.sun
 		light.light_energy = FAIR.energy
@@ -414,19 +422,29 @@ func _fill(corners: PackedVector3Array, az: float, tilt: float, width: float, he
 	return {"at":center+axis*distance,"center":center,"distance":distance,"far":distance+bounds.size.length()*25.0+100.0}
 
 
+# The building and the leases a request brings. False when there is nothing to draw.
+var asked := {}           # the building the page asked for,
+var fresh := false        # and whether this request had it built
+func take(request: Dictionary, city: Node3D) -> bool:
+	if request.has("skin"):
+		leases.lay(request.skin)
+		shown = []
+	if request.has("item"): asked = request.item
+	var strip: bool = leases.visible and leases.all
+	fresh = request.has("item") or (strip!=stripped and asked.get("stands",false) and _at_work(city,str(asked.bbl)))
+	stripped = strip
+	if fresh and not rebuild(city,asked): item = {}
+	return not item.is_empty()
+
+
 var shown: Array = []     # the picture the page has: [the view, what is lit under the pointer, what is picked]
 func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: Callable) -> void:
 	serial += 1
 	var current := serial
 	var response := {"t":"deskFrame","id":request.id}
-	if request.has("item") and not rebuild(city,request.item):
-		item = {}
-	if item.is_empty():
+	if not take(request,city):
 		reply.call(response)
 		return
-	if request.has("skin"):
-		leases.lay(request.skin)
-		shown = []
 	var view: Dictionary = request.view
 	var aim := [view.get("az"),view.get("el"),view.get("zoom"),view.get("pan"),view.get("width"),view.get("height"),view.get("tier")]
 	var still: bool = not shown.is_empty() and shown[0]==aim
@@ -448,7 +466,7 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 	model.mason.settle(camera)     # (drawn for this distance before the picture is taken)
 	# Only a new mesh needs to wait for deferred balcony batches. Orbit
 	# and zoom can use the upcoming draw with the existing geometry.
-	if request.has("item"):
+	if fresh:
 		await get_tree().process_frame
 		if serial!=current or is_queued_for_deletion(): return
 	render_target_update_mode = SubViewport.UPDATE_ONCE

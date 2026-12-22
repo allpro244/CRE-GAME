@@ -28,9 +28,7 @@ func table(n: int, all := true) -> Dictionary:
 func ask(m: Dictionary) -> Dictionary:
 	reply = {}
 	if folder.is_empty():      # (no picture without a renderer: what capture does before it waits for one)
-		if m.has("item"): assert(desk.rebuild(city, m.item))
-		if m.has("skin"): desk.leases.lay(m.skin)
-		assert(desk.frame(m.view, sun))
+		assert(desk.take(m, city) and desk.frame(m.view, sun))
 		if m.view.has("at"): reply.k = desk.leases.under(desk.camera, Vector2(m.view.at[0], m.view.at[1]), Vector2(desk.size))
 	else:
 		await desk.capture(m, city, sun, received)
@@ -52,6 +50,7 @@ func run() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.adjustment_enabled = true
+	env.glow_enabled = true
 	sun.rotation_degrees = Vector3(-40, -35, 0)
 	sun.shadow_enabled = true
 	root.add_child(sun)
@@ -60,7 +59,7 @@ func run() -> void:
 	desk.setup(city, env)
 	var bad := 0
 	var cases := [["brick", 24.0, 34.0, 6, ""], ["harbor", 34.0, 30.0, 22, ""], ["ind1", 24.0, 34.0, 5, "lofts"], ["brick", 24.0, 34.0, 7, "flats"], ["lincoln", 24.0, 34.0, 14, "shades"],
-			["parkstone", 26.0, 36.0, 24, "stone"], ["artdeco", 26.0, 40.0, 30, "deco"], ["fluted", 38.0, 44.0, 52, "t_spire"], ["bayard", 10.0, 22.0, 3, "ladies"], ["breuer", 24.0, 34.0, 8, "precast"], ["beaux", 24.0, 34.0, 9, "mansard"]]
+			["parkstone", 26.0, 36.0, 24, "stone"], ["artdeco", 26.0, 40.0, 30, "deco"], ["fluted", 38.0, 44.0, 52, "t_spire"], ["bayard", 10.0, 22.0, 3, "ladies"], ["breuer", 24.0, 34.0, 8, "precast"], ["beaux", 24.0, 34.0, 9, "mansard"], ["podium", 24.0, 34.0, 4, "steps"]]
 	for c in cases: city.lot_ring[c[4] if c[4] != "" else c[0]] = World._ring2([[0, 0], [c[1], 0], [c[1], c[2]], [0, c[2]]])
 	city.lot_ring["mark"] = World._ring2([[0, 0], [50, 0], [50, 50], [0, 50]])
 	city.mason.lots(city.lot_ring)
@@ -78,6 +77,8 @@ func run() -> void:
 		# The floors lie between the pavement and the roof, evenly, and the columns run along the longer side.
 		var top: float = skin.ground + skin.storey * (n - 1)
 		if absf(top - n * 3.55) > maxf(2.2, n * 0.5): bad += 1; print("FAIL %s: %d floors end at %.1f m" % [name, n, top])
+		# A design that climbs higher than its count of floors: what lies above goes with the last one.
+		if name == "steps" and (skin.top < top + 4.0 or skin.piece(Vector3(12.0, skin.top - 1.0, -30.0)) != 9): bad += 1; print("FAIL %s: bare from %.1f to %.1f m" % [name, top, skin.top])
 		if absf(skin.along.w - maxf(c[1], c[2])) > 2.5: bad += 1; print("FAIL %s is %.1f m long" % [name, skin.along.w])
 		# A point on the wall names its own lease: each floor's middle, at either end of the building.
 		for row in n:
@@ -118,6 +119,16 @@ func run() -> void:
 	var across: float = desk.leases.paint.get_shader_parameter("deep").y
 	if absf(desk.leases.along.w - 49.0) > 0.2 or absf(across - 49.0) > 0.2: bad += 1; print("FAIL the landmark's leases lie on %.1f by %.1f m" % [desk.leases.along.w, across])
 	print("LEASES landmark   50 floors, %.1f by %.1f m" % [desk.leases.along.w, across])
+	# Works: the netting would hide whose floor it is, so the building stands without it under its leases, and with it alone.
+	city.dyn["flats"] = {"bbl": "flats", "cls": "multifamily", "h": 24.85, "floors": 7, "year": 2004, "cov": 1.0, "design": {"facade": "brick"}, "mason": {"key": "flats", "shape": 1, "ground": 1, "finish": 1}}
+	city.finishes = {"flats": {"scaffold": true, "grade": "B"}}
+	var plain := {"width": 800, "height": 700, "az": 0.0, "el": 0.30, "zoom": 1.0, "pan": 0.0}
+	for turn in [[true, {"id": 71, "view": plain, "item": {"bbl": "flats", "stands": true}, "skin": table(7)}], [false, {"id": 72, "view": plain, "skin": table(7, false)}], [true, {"id": 73, "view": plain, "skin": table(7)}]]:
+		await ask(turn[1])
+		_save("works_%d" % turn[1].id)
+		var wears: Dictionary = desk.model.finishes.flats
+		if wears.scaffold == turn[0] or wears.grade != "B" or not city.finishes.flats.scaffold: bad += 1; print("FAIL with the leases %s it wears %s" % ["on" if turn[0] else "off", wears])
+		if desk.camera.environment.glow_enabled == turn[0]: bad += 1; print("FAIL the glow with the leases %s" % ["on" if turn[0] else "off"])
 	# Taken off again, nothing is laid on the walls.
 	desk.leases.lay(null)
 	if desk.leases.visible: bad += 1; print("FAIL the leases stay on")

@@ -70,7 +70,7 @@ import SchemeViewer from "@/ui/panels/SchemeViewer";
 import NativeSchemeViewer from "@/ui/panels/NativeSchemeViewer";
 import { Cutaway, LotView, pickKey } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
-import { leaseSkin } from "./leaseTable";
+import { leaseSkin, type LeaseSkin } from "./leaseTable";
 import { Calendar } from "./Calendar";
 import { JobCalendar } from "./JobCalendar";
 import { JobStage, jobScheme } from "./JobStage";
@@ -178,8 +178,16 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const [noCity, setNoCity] = useState<string | null>(null);
   const asCity = GODOT && show !== "diagram" && noCity !== bbl;
   const bare = asCity && show === "skin";
-  // (nothing is laid on it until the engine has said who holds what)
-  const laid = useMemo(() => (!asCity || !f?.built ? null : f.unread ? { n: f.floors.length, segs: [], keys: [] } : leaseSkin(f, lens, asOf)), [nativeReadsVersion(), asCity, f, lens, asOf]);
+  // (nothing is laid on it until the engine has said who holds what; while it reads that anew the last answer stays on)
+  const lastLaid = useRef<{ bbl: string; skin: LeaseSkin } | null>(null);
+  const laid = useMemo(() => {
+    if (!asCity || !f?.built) return null;
+    const was = lastLaid.current;
+    if (f.unread) return was?.bbl === bbl && was.skin.n === Math.max(1, f.floors.length) ? was.skin : { n: f.floors.length, segs: [], keys: [] };
+    const skin = leaseSkin(f, lens, asOf);
+    lastLaid.current = { bbl, skin };
+    return skin;
+  }, [nativeReadsVersion(), asCity, f, bbl, lens, asOf]);
   // (the map's city comes up a moment after a game starts: watch for it)
   const [cityUp, setCityUp] = useState(canShowBuilding);
   useEffect(() => {

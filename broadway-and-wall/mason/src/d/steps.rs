@@ -83,6 +83,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     b.info.doors = b.ways.iter().map(|w| w.1).collect();
     b.info.area = b.area();
     b.info.pave = 0.08;
+    b.info.eaves = b.z[b.k as usize + 1];
     b.info
 }
 

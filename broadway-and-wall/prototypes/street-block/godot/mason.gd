@@ -392,7 +392,8 @@ func seat(key: String, bbl: String, ring: PackedVector2Array, floors: int, picks
 	var size: Dictionary = lib.measure(out)
 	out["z"] = PAVED - float(size.get("pave", 0.0))              # its own paving just over the block's
 	out["h"] = float(size.get("top", float(out.floors) * 3.6))   # its highest point
-	out["trays"] = size.get("roofs", [])                         # its free roofs, in its own metres
+	out["trays"] = size.get("roofs", [])                         # its free roofs, in its own metres,
+	out["eaves"] = float(size.get("eaves", 0.0))                 # or the height of the one it finishes itself
 	out["doors"] = size.get("doors", PackedVector2Array())       # and its doors, the main one first,
 	out["boards"] = size.get("boards", [])                       # and the boards over its shops [x, y, z, face, w, h]
 	return out
@@ -610,6 +611,7 @@ func tiers(b: Dictionary, h: float) -> Array:
 
 # metres to its highest floor's roof
 func height(b: Dictionary) -> float:
+	if float(b.get("eaves", 0.0)) > 0.0: return b.eaves
 	var z := 0.0
 	for r in b.trays: z = maxf(z, r[4])
 	return float(b.h) if z <= 0.0 else maxf(z, minf(float(b.h), float(b.floors) * 3.55))

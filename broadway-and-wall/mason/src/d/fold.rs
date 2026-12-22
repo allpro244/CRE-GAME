@@ -1365,5 +1365,5 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     // the front doors of the street side first, then the court's, then the long side's
     f.doors.sort_by_key(|d| d.0);
     f.boards.sort_by_key(|b| b.0);
-    Info { area, trays: vec![], pave: P0, doors: f.doors.iter().map(|d| d.1).collect(), boards: f.boards.iter().map(|b| b.1).collect() }
+    Info { area, trays: vec![], pave: P0, doors: f.doors.iter().map(|d| d.1).collect(), boards: f.boards.iter().map(|b| b.1).collect(), eaves: 0.0 }
 }

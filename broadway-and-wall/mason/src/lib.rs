@@ -28,6 +28,8 @@ pub struct Info {
     /// the doors people use from the street, the main one first: the middle of the threshold
     pub doors: Vec<mesh::V2>,
     pub boards: Vec<Board>,
+    /// the roof over its top floor, where the design finishes its roofs itself and has no tray to say so
+    pub eaves: f64,
 }
 /// A blank board over a shop, where the game writes the tenant's name: the middle of its face, the way it looks (radians
 /// from east, counter-clockwise), its width and height.
@@ -99,6 +101,7 @@ pub fn group(s: &Spec, level: u8, planted: bool) -> Option<(Mesh, Info)> {
         m.join(&b, x, y, 0.0, 0.0);
         all.area += info.area;
         all.pave = all.pave.max(info.pave);
+        all.eaves = all.eaves.max(info.eaves);
         all.trays.extend(info.trays.iter().map(|t| Tray { x0: t.x0 + x, x1: t.x1 + x, y0: t.y0 + y, y1: t.y1 + y, z: t.z }));
         all.doors.extend(info.doors.iter().map(|p| [p[0] + x, p[1] + y]));
         all.boards.extend(info.boards.iter().map(|b| Board { x: b.x + x, y: b.y + y, ..*b }));

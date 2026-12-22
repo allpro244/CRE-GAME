@@ -26,6 +26,7 @@ uniform sampler2D pieces : filter_nearest, repeat_disable;
 uniform float rows = 1.0;
 uniform float ground = 3.55;     // metres: the ground floor, and each one above
 uniform float storey = 3.55;
+uniform float top = 3.55;        // the roof over the last one
 uniform vec4 along;              // the building's long way, and where it starts and how far it goes
 uniform vec2 deep;               // the same two across it
 uniform vec2 page = vec2(800.0, 600.0);
@@ -50,13 +51,13 @@ void fragment() {
 	vec2 plan = vec2(at.x, -at.z);
 	float t = (dot(plan, along.xy) - along.z) / along.w;
 	float s = dot(plan, vec2(-along.y, along.x)) - deep.x;
-	// (what stands beside the building is not let with it: its yard and its trees)
+	// (what stands beside the building is not let with it, its yard and its trees, nor is its roof)
 	float room = 1.3;
-	float top = ground + storey * (rows - 1.0);     // (its roof is not let either)
 	if (at.y > (lying ? top - 0.8 : top + 0.05) || at.y < (lying ? 1.2 : 0.04) || s < -room || s > deep.y + room
 			|| t * along.w < -room || (t - 1.0) * along.w > room) discard;
 	float up = max(0.0, at.y - 0.05);
-	float f = min(up < ground ? up / ground : 1.0 + (up - ground) / storey, rows - 0.001);
+	float floors = up < ground ? up / ground : 1.0 + (up - ground) / storey;
+	float f = min(floors, rows - 0.001);
 	vec2 uv = vec2(clamp(t, 0.0, 0.9999), (floor(f) + 0.5) / rows);
 	vec4 what = textureLod(pieces, uv, 0.0);
 	int kind = int(what.r * 255.0 + 0.5);
@@ -77,16 +78,18 @@ void fragment() {
 	else if (kind == 6) { c = pale; a = 0.74; }
 	// the building's own light and shade stays: windows, ribs and shadows read through the colour
 	float light = dot(textureLod(seen, SCREEN_UV, 0.0).rgb, vec3(0.2126, 0.7152, 0.0722));
-	c *= mix(kind == 1 ? 0.42 : 0.10, 1.12, smoothstep(0.0, kind == 1 ? 0.62 : 0.56, sqrt(max(light, 0.0))));
+	float shade = smoothstep(0.0, kind == 1 ? 0.62 : 0.56, sqrt(max(light, 0.0)));
+	// (a pale colour is so much brighter before the camera's tone curve that it takes far more to darken it)
+	c *= kind == 1 ? mix(0.42, 1.12, shade) : pow(mix(0.15, 1.0, shade), 2.5);
 	if (lying) a *= 0.7;
 	else {
 		// the floors, ruled on the walls (not along the pavement or the parapet, and not where they would run together)
 		float high = f < 1.0 ? ground : storey;
-		float e = fract(f);
+		float e = fract(floors);
 		float gap = min(e, 1.0 - e) * high;
 		float wide = length(vec2(dFdx(at.y), dFdy(at.y)));
 		float rule = (1.0 - smoothstep(0.05, 0.05 + max(0.11, wide), gap)) * (1.0 - smoothstep(0.12, 0.3, wide / storey));
-		if (f < 0.5 || f > rows - 0.5) rule = 0.0;
+		if (f < 0.5 || at.y > top - 0.5 * storey) rule = 0.0;
 		c *= 1.0 - 0.5 * rule;
 	}
 	if (lit) { c = mix(c, vec3(1.0), kind == 1 ? 0.10 : 0.0); a = min(0.97, a + (kind != 1 ? 0.06 : chosen ? 0.16 : 0.12)); }
@@ -101,10 +104,12 @@ var all := false                 # every lease shows, not only the lit ones
 var rows := 0
 var ground := 3.55
 var storey := 3.55
+var top := 3.55
 var along := Vector4(1, 0, 0, 1)
 var _key := ""
 var _count := 0
 var _high := 3.55
+var _eaves := 0.0
 var _pieces: Image
 var _from: Array = []            # the meshes the pointer can land on ...
 var _solid: Array = []           # ... as [TriangleMesh, the way into it], made when it first asks
@@ -123,11 +128,13 @@ func _init() -> void:
 	hide()
 
 # The building it is laid on: its design ("" for an older wall), how many floors and metres it goes up to its roof, its
-# outlines on the ground (city metres), and the meshes the pointer can land on.
-func stand(key: String, floors: int, high: float, rings: Array, parts: Array) -> void:
+# outlines on the ground (city metres), the meshes the pointer can land on, and the roof over a design's top floor where it
+# climbs higher than its count of floors says (Garden steps): those above the count go with the last one.
+func stand(key: String, floors: int, high: float, rings: Array, parts: Array, eaves := 0.0) -> void:
 	_key = key
 	_count = floors
 	_high = high
+	_eaves = eaves
 	_from = parts
 	_solid.clear()
 	var long := Vector2.RIGHT
@@ -157,11 +164,14 @@ func _floors() -> void:
 		storey = own[1]
 		ground = own[0]
 		if _key == "precast": ground += clampf(_high - ground - storey * (rows - 1), 0.0, 4.0)     # (a tall lobby, a floor left open)
+		top = maxf(_eaves, ground + storey * (rows - 1))
 	else:      # an older wall, or a table with another number of floors: its height shared out evenly
 		storey = _high / rows
 		ground = storey
+		top = _high
 	paint.set_shader_parameter("ground", ground)
 	paint.set_shader_parameter("storey", storey)
+	paint.set_shader_parameter("top", top)
 
 # The page's table. Without one the walls are bare.
 func lay(table) -> void:
@@ -210,7 +220,7 @@ func under(camera: Camera3D, spot: Vector2, size: Vector2) -> int:
 
 # The piece a place on the building belongs to.
 func piece(p: Vector3) -> int:
-	if not p.is_finite() or p.y > ground + storey * (rows - 1) + 0.4 or p.y < 0.04: return 0
+	if not p.is_finite() or p.y > top + 0.4 or p.y < 0.04: return 0
 	var row := 0 if p.y - 0.05 < ground else 1 + int((p.y - 0.05 - ground) / storey)
 	var t := (p.x * along.x - p.z * along.y - along.z) / along.w
 	var c := _pieces.get_pixel(clampi(int(t * WIDE), 0, WIDE - 1), clampi(row, 0, rows - 1))

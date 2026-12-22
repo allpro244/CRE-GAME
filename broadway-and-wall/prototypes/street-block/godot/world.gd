@@ -91,7 +91,7 @@ func _make_materials() -> void:
 	roof_mat = _std("concrete_floor_02", 4.0, Color(0.85, 0.84, 0.82))
 	site_mat = _flat(Color(0.62, 0.62, 0.6), 0.9)
 	crane_mat = _flat(Color(0.95, 0.72, 0.12), 0.5, 0.3)
-	_building_materials()
+	await _building_materials()
 
 
 # ------------------------------------------------------------------ mesh helpers
@@ -398,6 +398,7 @@ func _building_materials() -> void:
 	wall_mat = B["mat"]
 	fam_id = B["id"]
 	style_info = B["info"]
+	await breathe("materials")
 	# landmarks.gd lofts skins with a wall material and no per-vertex family: one fixed copy a family
 	for name in fam_id:
 		var m: ShaderMaterial = wall_mat.duplicate()
@@ -4701,7 +4702,9 @@ func _plan_buildings() -> void:
 		cell_of_bbl[str(p["bbl"])] = _cell_key(_centroid(r))
 	for b in P["buildings"]:
 		top_of_bbl[str(b["bbl"])] = max(float(top_of_bbl.get(str(b["bbl"]), 0.0)), float(b["height"]))
+	await breathe("lots")
 	_plan_block_families()
+	await breathe("block families")
 	for b in P["buildings"]:
 		var r := _ring2(b["ring"])
 		b["r2"] = r
@@ -7268,6 +7271,7 @@ func _props_merged(kind: String, part: Array) -> void:
 			groups[g] = []
 		groups[g].append(cell)
 	for g in groups:
+		await breathe("prop " + kind)
 		var cells: Array = groups[g]
 		var n := 0
 		var c := Vector3.ZERO
@@ -7404,7 +7408,7 @@ func _build_props() -> void:
 			if _tris(part[0]) > PROP_LIGHT:
 				heavy.append(part)
 			else:
-				_props_merged(kind, part)
+				await _props_merged(kind, part)
 		await breathe("prop " + kind)
 		for cell in prop_xf[kind]:
 			var xs: Array = prop_xf[kind][cell]
@@ -7616,7 +7620,7 @@ func build(payload: Dictionary) -> void:
 	var ph := {}
 	var tp := _clock()
 	P = payload
-	_make_materials()
+	await _make_materials()
 	await breathe("materials")
 	ph["materials"] = _since(tp); tp = _clock()
 	await _build_ground()

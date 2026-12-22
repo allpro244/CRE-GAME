@@ -1,6 +1,7 @@
 # One fingerprint of everything a built city holds: every cell's mesh, materials, brackets, kit parts and occluder,
 # every prop, and the reflection field, whatever order they were put up in. Two builds with the same lines are the same city.
-#   xvfb-run -a godot --path <dev project> --rendering-driver opengl3 --script <absolute path to this file> -- <payload.json> [slice=ms] [msgs=page_messages.json] [each]
+#   xvfb-run -a godot --path <dev project> --rendering-driver opengl3 --script <absolute path to this file> -- <payload.json> [slice=ms] [msgs=page_messages.json] [each] [loose]
+# loose: the order of a mesh's triangles and of a node's children does not count (vacant lots are dressed nearest the camera first).
 # slice=ms: built that many milliseconds a frame, as the game does behind its start screen; without it, in one call.
 # msgs=: the page's messages about the buildings (dyn, vacancy, finishes), given once the city stands; msgs-early=: given to it first.
 # (a real driver: the headless one keeps no mesh or MultiMesh to read back)
@@ -51,8 +52,28 @@ func mesh_parts(m: Mesh) -> Array:
 	var out := []
 	if m == null: return out
 	for i in m.get_surface_count():
-		out.append([mat_name(m.surface_get_material(i)), sum(m.surface_get_arrays(i))])
+		var arrays := m.surface_get_arrays(i)
+		out.append([mat_name(m.surface_get_material(i)), triangles(arrays) if OS.get_cmdline_user_args().has("loose") else sum(arrays)])
 	return out
+
+
+# a mesh's triangles, whatever order they stand in
+func triangles(arrays: Array) -> String:
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx = arrays[Mesh.ARRAY_INDEX]
+	if idx == null: idx = PackedInt32Array(range(at.size()))
+	var corners := PackedInt64Array()
+	for v in at.size():
+		var c := []
+		for a in Mesh.ARRAY_INDEX:
+			if arrays[a] == null: continue
+			var w: int = arrays[a].size() / at.size()
+			c.append(arrays[a].slice(v * w, v * w + w))
+		corners.append(hash(c))
+	var out := PackedInt64Array()
+	for k in range(0, idx.size(), 3): out.append(hash([corners[idx[k]], corners[idx[k + 1]], corners[idx[k + 2]]]))
+	out.sort()
+	return sum(out)
 
 
 # a MultiMesh's instances, whatever order they stand in
@@ -77,7 +98,13 @@ func node_parts(n: Node, out: Array) -> void:
 		out.append(["occ", n.transform, n.occluder.get_vertices(), n.occluder.get_indices()])
 	elif n is Node3D:
 		out.append([n.get_class(), n.transform, n.visible])
-	for c in n.get_children(): node_parts(c, out)
+	var own := []
+	for c in n.get_children():
+		var of := []
+		node_parts(c, of)
+		own.append([sum(of), of])
+	if OS.get_cmdline_user_args().has("loose"): own.sort_custom(func(a, b): return a[0] < b[0])
+	for o in own: out.append_array(o[1])
 
 
 func tell(world, file: String) -> void:
@@ -119,8 +146,6 @@ func report(world, tag: String) -> void:
 		var out := []
 		node_parts(world.chunks[key], out)
 		cells.append([key, sum(out)])
-		if OS.get_cmdline_user_args().has("cell=" + key):
-			for o in out: print("PART ", key, " ", o)
 	print("HASH %s cells %d %s" % [tag, cells.size(), sum(cells)])
 	if OS.get_cmdline_user_args().has("each"):
 		for c in cells: print("CELL ", c[0], " ", c[1])
@@ -131,7 +156,7 @@ func report(world, tag: String) -> void:
 		if seen.has(c): continue
 		var out := []
 		node_parts(c, out)
-		rest.append(c.get_class() + " " + sum(out) + (" " + str(out[0]).left(400) if OS.get_cmdline_user_args().has("each") else ""))
+		rest.append(c.get_class() + " " + sum(out))
 	rest.sort()
 	print("HASH %s rest %d %s" % [tag, rest.size(), sum(rest)])
 	if OS.get_cmdline_user_args().has("each"):

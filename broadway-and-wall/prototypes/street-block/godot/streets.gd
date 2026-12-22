@@ -336,9 +336,11 @@ func build_ground(world) -> void:
 	W._ground(mb, "beach", M["sand"], 0.02)
 	W._ground(mb, "marsh", M["marsh"], 0.02)
 	W._ground(mb, "rock", M["rock"], 0.03)
+	await W.breathe("ground_polys")
 	W._ground(mb, "pavement", M["asphalt"], 0.04)
 	W._ground(mb, "alley", M["alley"], 0.05)
 	W._ground(mb, "block", M["forecourt"], 0.0, KERB_H - 0.01, M["kerb"])
+	await W.breathe("ground_polys")
 	W._ground(mb, "paveland", M["sidewalk"], 0.01)
 	W._ground(mb, "esplanade", M["esplanade"], 0.012)
 	W._ground(mb, "apron", M["asphalt"], 0.035)
@@ -355,6 +357,7 @@ func build_ground(world) -> void:
 		_ground_mat("stone_pavers", 2.6, Color(0.8, 0.8, 0.8), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.85}),
 		flags_warm]
 	for poly in P["ground"].get("sidewalk", []):
+		await W.breathe("ground_polys")
 		var di := int(poly.get("d", 0)) % 5
 		_ground_poly(mb, poly, walk_mats[di], 0.0, KERB_H, M["kerb"], di == 0 or di == 4)
 	# Keep the aerial meadow treatment off residential and office yards.
@@ -1822,6 +1825,7 @@ func build_furniture(world) -> void:
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
 		var sp: String = "tree_plane" if hsh(q[0], q[1], 78) < 0.6 else "tree_locust"
 		_put(sp, g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 0.95 + 0.35 * hsh(q[0], q[1], 76))
+	await W.breathe("trees")
 	for st in street_trees:
 		var q: Vector2 = st[0]
 		# one planting a face: the face's leaf tint, each tree a shade off it
@@ -1850,7 +1854,7 @@ func build_furniture(world) -> void:
 	await _faces()
 	_lap("faces")
 	await W.breathe("faces")
-	_stations()
+	await _stations()
 	_lap("stations")
 	await W.breathe("stations")
 	_corner_posts()
@@ -1921,7 +1925,7 @@ func build_furniture(world) -> void:
 	set_process(true)
 	_lap("yard_items")
 	await W.breathe("yard_items")
-	_flush_yards()
+	await _flush_yards()
 	_lap("yards")
 	await W.breathe("yards")
 	print(timing())
@@ -2120,6 +2124,7 @@ func _faces() -> void:
 # different blocks, laid along the face, a step back from the kerb.
 func _stations() -> void:
 	for q in P["points"].get("station", []):
+		await W.breathe("stations")
 		var st := Vector2(q[0], q[1])
 		var cands := []
 		var fi := 0
@@ -3817,6 +3822,7 @@ func _flush_yards() -> void:
 				add_child(mmi)
 				nodes.append(mmi)
 		yard_nodes[cell] = nodes
+		await W.breathe("yards")
 	yard_dirty.clear()
 
 

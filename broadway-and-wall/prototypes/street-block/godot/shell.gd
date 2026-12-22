@@ -784,7 +784,7 @@ func _nearby_roof(eye: Vector3) -> float:
 
 
 # WHAT A TOWN READS FROM DISK, asked for on Godot's own loader threads while the start menu shows, so the town does not
-# stop for it (about a second in all). Asked and not collected, each file stays loaded until the town is up. A file
+# stop for it. Asked and not collected, each file stays loaded until the town is up. A file
 # missing here is only read later, as it was before.
 const AHEAD_TEX := [
 	"asphalt_02", "bark_brown_02", "bark_platanus", "brick_floor_02", "brown_mud_leaves_01", "coast_sand_01",
@@ -802,6 +802,9 @@ func _load_ahead() -> void:
 	for f in AHEAD_PROPS: ahead.append("res://props/%s/%s.gltf" % [f, f])
 	for f in AHEAD_TEX:
 		for part in ["diff", "nor", "arm"]: ahead.append("res://tex/%s_%s.jpg" % [f, part])
+	# and the two big sets an earlier start kept in user://: the walls' texture arrays, the people and their clothes
+	for part in ["diff", "nor", "arm"]: ahead.append("%s_%s.res" % [preload("res://facades.gd").tex_kept()[0], part])
+	ahead.append_array(preload("res://people.gd").kept())
 	ahead = ahead.filter(func(f): return ResourceLoader.exists(f) and ResourceLoader.load_threaded_request(f) == OK)
 
 

@@ -60,13 +60,18 @@ fn build_rent_roll(s: &mut GameState, rec: &ParcelRecord, vessel: &Holding, dist
         out.res_rent_psf = Some(holding::flats_mark_psf(rec, &s.econ, &HoldView::of(&v)));
     }
     if !lots::is_commercial(rec) { return out; }
-    if let Some(street) = s.econ.streetRolls.as_ref().and_then(|r| r.get(&rec.bbl)) {
-        out.tenants = street.t.clone();
-    }
-    // assignTenantFloors, then blocksOf (which assigns again)
-    ld::assign_tenant_floors(rec, &mut out.tenants);
-    ld::assign_tenant_floors(rec, &mut out.tenants);
+    if let Some(t) = current_roll(s, rec) { out.tenants = t; }
     out
+}
+
+/// Who leases space in a building the player does not own, today, on their floors; None where the street keeps no roll of it.
+pub fn current_roll(s: &GameState, rec: &ParcelRecord) -> Option<Vec<Tenant>> {
+    if !lots::is_commercial(rec) { return None; }
+    let mut t = s.econ.streetRolls.as_ref()?.get(&rec.bbl)?.t.clone();
+    // assignTenantFloors, then blocksOf (which assigns again)
+    ld::assign_tenant_floors(rec, &mut t);
+    ld::assign_tenant_floors(rec, &mut t);
+    Some(t)
 }
 
 /// leasing.ts stampApproach

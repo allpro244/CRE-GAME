@@ -133,6 +133,7 @@
     "node test/housebroker.mjs",
     "node test/keep-value.mjs",
     "node test/land-appraisal-check.mjs",
+    "node test/sold-roll.mjs",
     "node test/land-scatter-recent.mjs",
     "node test/leaseup-mark.mjs",
     "node test/let-edge.mjs",

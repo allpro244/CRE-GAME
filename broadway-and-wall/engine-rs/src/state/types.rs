@@ -6115,6 +6115,7 @@ pub struct Rival {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub capexYr: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub dumped: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub taxPaid: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub taxYr: Option<RivalTaxYr>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub distributed: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub failedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub endReason: Option<RivalEndReason>,
@@ -6628,6 +6629,13 @@ pub struct RivalHeritageItem {
     pub m: JsNum,
     pub ev: JsNum,
     pub size: JsNum,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct RivalTaxYr {
+    pub income: JsNum,
+    pub paid: JsNum,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -142,7 +142,7 @@ Why this order:
 |---|---|---|
 | cash, line, committed, callable, debt, maturing, teamRoom, clock | as today | firmCard.ts:41-75: `lineRoom` 4976, `contractedEquity` 7042, `dealCallable` 6919, `rowsOf` |
 | noi12 | markRival `noiYr` | 2251 |
-| uses12 | 12 × `monthlyService` (rivalDebt.ts:714) + 12 × the month's G&A as tickRivals charges it + next January's tax + equity still owed on its own jobs + Σ over rows maturing within 12 months of max(0, balance − `streetRefiProceeds`(v, noi, ltvMax).principal) | debt.ts:1204 |
+| uses12 | 12 × `monthlyService` (rivalDebt.ts:714) + 12 × the month's G&A as tickRivals charges it + a year's income tax (four instalments, `firmend.rs`) + equity still owed on its own jobs + Σ over rows maturing within 12 months of max(0, balance − `streetRefiProceeds`(v, noi, ltvMax).principal) | debt.ts:1204 |
 | **reserve** | max(0, uses12 − noi12) [D; cross-check S~: rating agencies' 12-month liquidity sources and uses] | — |
 | **deployable** | max(0, cash + line + callable − committed − reserve) [D] | — |
 | lev, ltvTarget, ltvMax | debt / aum; `mindOf().ltvTarget` / `.ltvMax` (the CAPITAL rows [S]) | firmMind.ts |

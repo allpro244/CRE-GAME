@@ -4295,6 +4295,11 @@ export interface Rival {
     capexYr?: number;
     dumped?: number;
     taxPaid?: number;
+    /** The calendar year so far: taxable income earned, and income tax paid on it in instalments. January settles it and starts it again; a save without it is read at the month's rate. */
+    taxYr?: {
+        income: number;
+        paid: number;
+    };
     distributed?: number;
     failedM?: number;
     /** WHY they stopped existing (2026-10-14). `failedM` is set by five different

@@ -1894,8 +1894,8 @@ export declare function rivalMoneyMonth(s: GameState, parcels: ParcelTable, r: R
 export declare function rivalPayoutMonth(s: GameState, parcels: ParcelTable, r: Rival, aum: number): number;
 /**
  * THE FIRM IN ARREARS (tickRivals, the end of a firm's month): an overdrawn
- * account drawn on the line, the month's payments marked, the arrears clock,
- * a capital call, a sale or a short sale to raise cash, the keys handed back,
+ * account drawn on the line, a capital call, the month's payments marked, the
+ * arrears clock, a sale or a short sale to raise cash, the keys handed back,
  * the failure; and an empty book's clock and its wind-up. Pulled out of
  * tickRivals as it was, for the Rust port's replay (RUST_PORT_PLAN.md). `m` is
  * the firm's money month (rivalMoneyMonth). Mutates `s`.
@@ -2238,7 +2238,7 @@ export interface FirmPosition {
     };
     /** Its book's income for a year, as last marked (markRival). */
     noi12: number;
-    /** What it must pay in the next twelve months: debt service, the office, January's tax, equity owed its own jobs, and balloons a refinance would not cover. */
+    /** What it must pay in the next twelve months: debt service, the office, a year's income tax, equity owed its own jobs, and balloons a refinance would not cover. */
     uses12: number;
     /** What it keeps back: what the year's bills need beyond the year's income [D; cross-check S~: rating agencies' twelve-month liquidity sources and uses]. */
     reserve: number;
@@ -2257,13 +2257,13 @@ export interface FirmPosition {
 }
 /**
  * THE YEAR'S BILLS AND THE RESERVE THEY CALL FOR (positionOf; step 6.20). The
- * debt at the rates the month set, the office, January's tax, the equity its
+ * debt at the rates the month set, the office, a year's income tax, the equity its
  * own jobs still need, and what a refinance at the mandate's ceiling would
  * leave to pay on the balloons inside REFI_LEAD_M (the lender's fresh
  * appraisal); less the year's income: reserve = max(0, uses12 - noi12) [D;
  * S~: a rating agency's twelve-month liquidity sources and uses]. `gapOf` is
  * each balloon's shortfall, by row. `taxable` is the year's taxable income
- * at this month's rates (rivalTaxable, January's base), `incomeMo` its cash
+ * at this month's rates (rivalTaxable, the income tax's base), `incomeMo` its cash
  * income after interest and the office.
  */
 export declare function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival): {

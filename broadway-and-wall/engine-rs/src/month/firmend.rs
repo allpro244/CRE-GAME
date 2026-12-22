@@ -2,8 +2,9 @@
 //! (rivals.ts tickRivals after the money block): the overhead and the dev
 //! team's payroll, an empty office that cannot pay its rent wound up
 //! (returnCapital: its record closed, its principals out to raise on it,
-//! its cash and commitments back to its partners), and January's race-chart
-//! point, high-water mark and income tax. With the helpers they read:
+//! its cash and commitments back to its partners), the income tax's four
+//! instalments, and January's race-chart point and high-water mark. With the
+//! helpers they read:
 //! types.ts deedIrr, fundSize.ts recordReturn / streetReturn, firmRecord.ts
 //! closeRecord, firmLog.ts logFirm / milestone, rivals.ts spinOnEnd / pushLeaver.
 use std::collections::HashMap;
@@ -198,8 +199,40 @@ fn street_return_with(s: &mut GameState, r: &Rival, a: f64, memo: &mut StreetMem
     if let (Some(i), Some(x)) = (i, saved) { s.rivals[i] = x; }
     v
 }
-/// rivals.ts returnCapital: a closing partnership's cash and commitments go back to its partners.
+/// The instalments of a year's income tax: the months of the year closed when each falls due (in April, June and
+/// September, and the January after) and the share of the year's tax paid in by then, a quarter at each date (26 U.S.C.
+/// 6654(c)(2) and (d)(1)(A); 6655 asks the same of a company, with December for January).
+const TAX_INSTALMENTS: [(f64, f64); 4] = [(3.0, 0.25), (5.0, 0.50), (8.0, 0.75), (12.0, 1.0)];
+
+/// Tax of `due` leaves the firm's account; a negative `due` is an overpayment coming back.
+fn pay_income_tax(r: &mut Rival, due: f64) {
+    if due == 0.0 { return; }
+    r.cash = JsNum(r.cash.0 - due);
+    r.taxPaid = Some(JsNum(r.taxPaid.map_or(0.0, |v| v.0) + due));
+}
+/// A month of the firm's income tax. An instalment is reckoned on the year so far at an annual rate, less what the
+/// year has already paid (26 U.S.C. 6654(d)(2)); one that comes out overpaid waits for January, which settles the whole
+/// year and gives back what a later loss left overpaid. `taxable` is a year's income at this month's rate.
+fn income_tax_month(r: &mut Rival, m: f64, taxable: f64) {
+    let closed = if m % 12.0 == 0.0 { 12.0 } else { m % 12.0 };
+    // no count yet (an older save, a firm's first month): the months of the year it has been open, at this month's rate
+    let open_for = max(0.0, min(closed, m - r.bornM.0));
+    let mut y = r.taxYr.take().unwrap_or(RivalTaxYr { income: JsNum(taxable / 12.0 * open_for), paid: JsNum(0.0) });
+    if let Some((_, share)) = TAX_INSTALMENTS.iter().find(|(n, _)| *n == closed) {
+        let due = round(max(0.0, y.income.0) * 12.0 / closed * share * T::INCOME_TAX_RATE) - y.paid.0;
+        if due > 0.0 || closed == 12.0 { pay_income_tax(r, due); y.paid = JsNum(y.paid.0 + due); }
+    }
+    if closed == 12.0 { y = RivalTaxYr { income: JsNum(0.0), paid: JsNum(0.0) }; }
+    y.income = JsNum(y.income.0 + taxable / 12.0);
+    r.taxYr = Some(y);
+}
+/// rivals.ts returnCapital: a closing partnership's cash and commitments go back to its partners, once the tax on
+/// its last, short year is settled out of that cash.
 pub fn return_capital(s: &mut GameState, r: &mut Rival, memo: &mut StreetMemo) {
+    if let Some(y) = r.taxYr.take() {
+        let due = round(max(0.0, y.income.0) * T::INCOME_TAX_RATE) - y.paid.0;
+        pay_income_tax(r, min(due, max(0.0, r.cash.0)));
+    }
     close_record(s, r, max(0.0, r.cash.0), RecordEnd::WoundUp);
     spin_on_end(s, r, memo);
     if r.cash.0 > 0.0 {
@@ -217,7 +250,7 @@ pub struct Month {
 }
 
 /// tickRivals after the money block: the office (an empty one that cannot pay
-/// closes), and in January the race chart, the high-water mark and the tax.
+/// closes), in January the race chart and the high-water mark, and the income tax.
 /// False when the firm wound up (the loop's `continue`).
 pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut StreetMemo) -> bool {
     let c = s.rivals[i].clone();
@@ -250,12 +283,10 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
         let h = r.eqHist.as_mut().unwrap();
         if h.len() > 150 { h.remove(0); }
         r.rateYr = Some(s.econ.indexRate);
+    }
+    if m > 0.0 {
         let taxable = firmbills::rival_taxable(&r, mo.aum, mo.noi, mo.interest, mo.on_deposit, ga_mo);
-        if taxable > 0.0 {
-            let tax = round(taxable * T::INCOME_TAX_RATE);
-            r.cash = JsNum(r.cash.0 - tax);
-            r.taxPaid = Some(JsNum(r.taxPaid.map_or(0.0, |v| v.0) + tax));
-        }
+        income_tax_month(&mut r, m, taxable);
     }
     s.rivals[i] = r;
     true

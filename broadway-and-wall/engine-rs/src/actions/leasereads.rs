@@ -142,6 +142,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (h, k, m)
         "marketedAgeM" => { let (k, m) = (text(args, 1), num(args, 2)); or_null(s.holdings.get(&b).map(|h| n(leasereads::marketed_age_m(h, &k, m)))) }
         // (loi, rentPsf, tiPsf, freeM?, bumpPct?)
+        "ownerEffectivePsf" => or_null(loi(args, 0).map(|l| n(leasedesk::owner_effective_psf(&l, num(args, 1), num(args, 2), opt(args, 3), opt(args, 4))))),
         "netEffectivePsf" => or_null(loi(args, 0).map(|l| n(leasedesk::net_effective_psf(&l, num(args, 1), num(args, 2), opt(args, 3), opt(args, 4))))),
         // (h, month, use?)
         "notReadySf" => { let (m, u) = (num(args, 1), opt_text(args, 2)); or_null(s.holdings.get(&b).map(|h| n(leasereads::not_ready_sf(h, m, u.as_deref())))) }

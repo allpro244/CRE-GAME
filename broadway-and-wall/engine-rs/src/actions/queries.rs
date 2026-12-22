@@ -122,6 +122,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "minLettableSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(crate::month::street::min_lettable_sf(rec, &u)))) }
         // (loi, feeRate): the letter itself is the argument
         "loiSigningCost" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cost(&l, opt(args, 1))))),
+        "loiSigningBill" => or_null(loi(args, 0).map(|l| json(&signing::signing_bill(s, &l)))),
         "loiSigningCash" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cash(&l)))),
         // (t): a letter or a lease, read for its bumpPct alone
         "bumpOf" => ans(n(crate::month::leasedesk::bump_of(arg(args, 0).get("bumpPct").and_then(Value::as_f64).map(JsNum)))),

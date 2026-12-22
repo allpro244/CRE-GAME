@@ -45,6 +45,56 @@ pub fn loi_signing_cash(l: &LOI) -> f64 {
     if kind(l) == "prelease" { return 0.0; }
     max(0.0, round(lease_costs(l, None).0) + max(0.0, round(l.demiseCost.map_or(0.0, |v| v.0))) - deposit_at_signing(l))
 }
+/// What signing a letter takes from the player's cash, line by line, as `sign_loi` charges it (a read for the
+/// letter screens; the tests below sign the same letters and compare the cash).
+#[derive(serde::Serialize, Debug, Clone, Copy, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SigningBill {
+    /// fit-out the owner pays for
+    pub fit_out: f64,
+    /// the wall that divides the space off
+    pub wall: f64,
+    pub commission: f64,
+    /// the deposit that comes in with it (less what the tenant has posted already)
+    pub deposit: f64,
+    /// paid by the construction lender's lease-up reserve, the deed's partner, or the fund: not the player's cash
+    pub others: f64,
+    /// the commission, when cash cannot cover it: owed and paid later
+    pub later: f64,
+    /// what leaves the player's cash on the day; below 0, cash comes in
+    pub now: f64,
+    /// the deed is the fund's, and its purse pays
+    pub fund: bool,
+}
+pub fn signing_bill(s: &GameState, l: &LOI) -> SigningBill {
+    let h = s.holdings.get(&l.bbl);
+    let (fit_out, commission) = lease_costs(l, exclusive_fee_rate(h, Some(l)));
+    let mut b = SigningBill { fit_out, commission, wall: max(0.0, round(l.demiseCost.map_or(0.0, |v| v.0))), ..Default::default() };
+    // a building still going up signs now and pays at delivery
+    if kind(l) == "prelease" { b.deposit = deposit_at_signing(l); return b; }
+    let tenant = l.tenantIdx.and_then(|i| h.and_then(|h| h.tenants.get(i.0 as usize)));
+    let held = tenant.map_or(0.0, |t| t.deposit.map_or(0.0, |v| v.0));
+    b.deposit = match (kind(l), tenant) {
+        ("expansion", Some(t)) => {
+            let sf = t.sf.0 + l.sf.0;
+            lr::deposit_for(fixed((t.rentPsf.0 * t.sf.0 + l.rentPsf.0 * l.sf.0) / sf, 2), sf, t.credit.0) - held
+        }
+        ("renewal", Some(t)) => lr::deposit_for(l.rentPsf.0, l.sf.0, t.credit.0) - held,
+        _ => lr::deposit_for(l.rentPsf.0, l.sf.0, l.credit.0),
+    };
+    b.fund = vehicle_signs(s, h);
+    let work = fit_out + b.wall;
+    let deposit_in = if kind(l) == "new" { deposit_at_signing(l) } else { 0.0 };
+    let reserve = min(lease_up_room(h), work + commission);
+    // `sign_loi` draws the reserve before it asks whether cash covers the commission
+    if !b.fund && commission > 0.0 && s.cash.0 + reserve - work + deposit_in < commission { b.later = commission; }
+    if b.fund { b.others = work + commission; return b; }
+    let paid = work + commission - b.later;
+    let share = h.and_then(|h| h.jv.as_ref()).map_or(0.0, |j| j.share.0);
+    b.others = reserve + if share > 0.0 { round(max(0.0, paid - reserve) * share) } else { 0.0 };
+    b.now = paid - b.deposit - b.others;
+    b
+}
 /// exclusiveFeeRate
 pub fn exclusive_fee_rate(h: Option<&Holding>, l: Option<&LOI>) -> Option<f64> {
     if h.is_none_or(|h| h.broker != Some(true)) { return None; }

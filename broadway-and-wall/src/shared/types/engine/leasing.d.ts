@@ -979,6 +979,11 @@ export declare function termIndifferenceShift(loi: LOI, askTermM: number): numbe
  */
 export declare function netEffectivePsf(loi: LOI, rentPsf: number, tiPsf: number, freeM?: number, bumpPct?: number): number;
 /**
+ * The same letter's rent as the owner keeps it: after free months AND the fit-out paid for it. This is the figure to
+ * hold against the effective market rent, which is after both. `netEffectivePsf` is the tenant's own scale.
+ */
+export declare function ownerEffectivePsf(loi: LOI, rentPsf: number, tiPsf: number, freeM?: number, bumpPct?: number): number;
+/**
  * THE FIT-OUT A SUITE NEEDS, $/sf over the term: the middle of the market's
  * allowance band for this use (tiBandPsfYr, per year of term, at today's
  * construction cost), for the fit-out the tenant shops for (`qualityTi`,
@@ -1142,6 +1147,26 @@ export declare function depositAtSigning(loi: LOI): number;
  * nothing to sign, as it does in life.
  */
 export declare function loiSigningCash(loi: LOI, _feeRate?: number): number;
+/** What signing a letter takes from the player's cash, line by line, as signing charges it. */
+export interface SigningBill {
+    /** Fit-out the owner pays for, $. */
+    fitOut: number;
+    /** The wall that divides the space off, $. */
+    wall: number;
+    commission: number;
+    /** The deposit that comes in with it, less what the tenant has posted already. */
+    deposit: number;
+    /** Paid by the lender's lease-up reserve, the deed's partner or the fund: not the player's cash. */
+    others: number;
+    /** The commission, when cash cannot cover it: owed and paid later. */
+    later: number;
+    /** What leaves the player's cash on the day; below 0, cash comes in. A prelease reads 0: it is paid at delivery. */
+    now: number;
+    /** The deed is the fund's, and its purse pays. */
+    fund: boolean;
+}
+/** The letter's own terms, or a counter's (pass the letter with the counter's terms on it). */
+export declare function loiSigningBill(s: GameState, loi: LOI): SigningBill;
 /** Commissions the firm still owes its brokers, $. */
 export declare function leasingPayablesOwed(s: GameState): number;
 /**

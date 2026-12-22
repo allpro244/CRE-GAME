@@ -5,8 +5,8 @@
  * wrapper itself, which answers on the page's typed engine if one is installed, else leaves the state as it was
  * (iface/runtime.ts noAnswer). `?native-actions=0` or localStorage `bw-native-actions` = "0" skips the native path.
  *
- * One action at a time: a second click while one waits is refused (runAction answers null), so the store never
- * replaces `game` with the answer to a stale state.
+ * One action at a time: a second one while one waits is refused (runAction answers null), so the store never
+ * replaces `game` with the answer to a stale state. The store makes them wait for each other (store.ts landed).
  */
 import { nativeAnswer, type NativeLane } from "@/iface/runtime";
 import { nativeHeld, nativeLaneTown } from "@/state/nativeMonth";
@@ -47,8 +47,8 @@ async function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: Parce
     const r = await nativeAnswer(fn, args, parcels, adjacency, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
     if ("v" in r) return r.v as R;
     engineLog({ t: "native-action-fell", why: r.why });
-    // there is no other engine: say why the native one did not answer (the store shows err as a refusal)
-    const s = args[0];
-    return { s, err: `engine: ${r.why}`, msg: `The engine did not answer (${r.why}).` } as R;
+    // there is no other engine: the store shows err as a refusal, and the reason stays in the log above
+    const err = "That did not go through. Press it again.";
+    return { s: args[0], err, msg: err } as R;
   } finally { busy = false; }
 }

@@ -625,7 +625,8 @@ export declare function forgetRivalViews(s: GameState): void;
  * year and a half after) has committed to the new building: it will not
  * renew, and the notice will say where it is going — if its own renewal read
  * (leasing.ts renewalIntent: its space with you against what the street has to
- * let) says it is likelier to go than to stay. That was a
+ * let) says it is likelier to go than to stay, or it has no room to grow
+ * where it is and the new building has. That was a
  * hashed coin, half the time, whoever the tenant and whatever its building.
  * A tenant already leaving or already committed is skipped.
  */

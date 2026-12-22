@@ -362,8 +362,8 @@ pub fn renewal_case(e: &mut Econ, rec: &ParcelRecord, h: &Holding, t: &Tenant, q
     }
 }
 
-/// The odds the tenant renews as things stand today, and why
-pub struct RenewalRead { pub p: f64, pub why: Vec<String> }
+/// The odds the tenant renews as things stand today, and why; whether the building has no room for the space it needs
+pub struct RenewalRead { pub p: f64, pub why: Vec<String>, pub outgrown: bool }
 /// leasing.ts renewalIntent: the comparison the tenant will make (`streetmonth::renewal_for_player`), read in expectation
 pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding, ti: usize) -> RenewalRead {
     let t = h.tenants[ti].clone();
@@ -375,5 +375,5 @@ pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord,
         Some(sm::Goes::Better(at)) => format!("they would be better off at {at}"),
         Some(g) => g.line(),
     };
-    RenewalRead { p: o.p, why: vec![why] }
+    RenewalRead { p: o.p, why: vec![why], outgrown: case.outgrown }
 }

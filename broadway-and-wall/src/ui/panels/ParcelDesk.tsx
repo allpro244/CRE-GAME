@@ -753,7 +753,7 @@ function ParcelPanelInner({
                       {sf(t.sf)} · ${t.rentPsf.toFixed(0)} {recoveryOf(t) === "gross" ? "G" : recoveryOf(t).toUpperCase()} · exp {monthLabel(t.endM)}
                       {" "}· {termLeft(t.endM, game.month)}
                       {outgrown && (noRoom
-                        ? <> · <span className="warn">growing · needs {staff.toFixed(1)}× space · no room, likely to relocate</span></>
+                        ? <> · <span className="warn">growing · needs {staff.toFixed(1)}× space · no room here</span></>
                         : <> · growing · needs {staff.toFixed(1)}× space</>)}
                       {shrinking && <> · shrinking · using {staff.toFixed(1)}× leased space</>}
                       {strained && <> · <span className="warn">strained</span></>}

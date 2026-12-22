@@ -797,7 +797,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
         ["Free rent", x.free ? `running to ${monthLabel(t.freeUntilM!)}` : "none running", { warn: x.free }],
         ["Fit-out", `last fitted out ${monthLabel(t.fitM ?? t.startM)}`, { title: "When the suite was last fitted out: the start of the lease, or a renewal that carried an allowance." }],
         (t.deposit ?? 0) > 0 && ["Deposit held", usd(t.deposit!)],
-        staff > 1.3 && ["Headcount", `grown to ${staff.toFixed(1)}× what the space was sized for${noRoom ? " · no room here" : ""}`, { warn: true, title: noRoom ? "They have outgrown the suite and the building has no space to give them: likely to relocate." : "They have outgrown the suite: they expand here or look elsewhere." }],
+        staff > 1.3 && ["Headcount", `grown to ${staff.toFixed(1)}× what the space was sized for${noRoom ? " · no room here" : ""}`, { warn: true, title: noRoom ? "They have outgrown the suite and the building has no space to give them: they look elsewhere at the lease's end." : "They have outgrown the suite: they expand here or look elsewhere." }],
         staff < 0.78 && ["Headcount", `down to ${staff.toFixed(1)}× what the space was sized for`, { warn: true, title: "They are paying for space they do not use." }],
         t.strainedM !== undefined && month - t.strainedM < 24 && ["Relations", "strained: you turned them down", { warn: true }],
         (t.nonRenewM !== undefined || t.leavingFor) && ["Notice", t.leavingFor ? `leaving for ${t.leavingFor}` : `will not renew${t.nonRenewWhy ? `: ${t.nonRenewWhy}` : ""}`, { warn: true }],

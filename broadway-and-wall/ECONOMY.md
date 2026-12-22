@@ -3607,7 +3607,9 @@ Seed 550991, ten years: office index / CPI 0.86 -> 0.95 at ~10% vacancy;
 shop remnant 6.5% -> ~1% of stock. The player's tenants make the same
 comparison at their lease's end (month/streetmonth.rs `renewal_for_player`,
 2026-12-22): they stay when staying is best and pays, and a tenant that goes
-names the building that beat yours, the rent, or the room it needed. The
+names the building that beat yours, or the rent. One your building has no room
+for takes the best space it is shown, and stays where it is when it finds none,
+as a street firm does at the end of its search. The
 service it has been getting counts in what the space is worth to it, at what
 that service costs to give (`service_worth_psf`); condition was already in the
 space's rent and score. The desk's renewal read (`renewalIntent`) is that

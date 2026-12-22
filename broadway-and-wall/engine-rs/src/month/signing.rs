@@ -144,6 +144,8 @@ fn use_up_shell(h: &mut Holding, use_: &str, sf: f64) {
     if rest > 0.0 { sh.set(use_, JsNum(rest)); } else { sh.remove(use_); }
     if sh.is_empty() { h.shellSf = None; }
 }
+/// The feet a worker takes at today's rent, as a lease keeps it (none at the opening's).
+fn spw_now(s: &mut GameState, use_: &str) -> Option<JsNum> { let x = super::street::rent_spw(&mut s.econ, use_); if x != 1.0 { Some(JsNum(x)) } else { None } }
 /// setSuiteFit
 pub(super) fn set_suite_fit(t: &mut Tenant, fit: f64) {
     // its people need the feet they needed before the lease was rewritten
@@ -431,8 +433,9 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         t.expPsf = Some(JsNum(exp));
         if let Some(c) = carried.as_ref() {
             t.fid = c.fid; t.quality = c.quality; t.staff = c.staff; t.empRef = c.empRef; t.fin = c.fin.clone();
-            // the feet its people need come with it, as on the street (streetmonth.rs sign_at): `staffSign` is set to today's staff below
-            if c.hcRef.is_some() { t.hcRef = Some(JsNum(super::street::firm_hc(c))); }
+            // the feet its people need come with it, and the feet a worker takes at today's rent, as on the street
+            // (streetmonth.rs sign_at): `staffSign` is set to today's staff below
+            if c.hcRef.is_some() { t.hcRef = Some(JsNum(super::street::firm_hc(c))); t.spw = spw_now(s, &use_); }
         }
         if l.quality.is_some() { t.quality = l.quality; }
         t.freeUntilM = if l.freeM.0 != 0.0 && !l.freeM.0.is_nan() { Some(JsNum(month + l.freeM.0)) } else { None };

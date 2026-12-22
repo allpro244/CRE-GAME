@@ -159,7 +159,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
 }
 
 /// rivals.ts poachForBuildToSuit: a design-build shop's new job takes the player's largest tenant in that use
-/// whose lease ends around delivery, if its renewal read says it would rather go.
+/// whose lease ends around delivery, if its renewal read says it would rather go or it has no room to grow where it is.
 pub fn poach_for_build_to_suit(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, use_: &str, sf: f64, deliver_m: f64) {
     let m = mind::mind_of(s, &s.rivals[i]);
     if m.build == BuildMode::None || !(m.edge.buildCost.0 < 1.0) { return; }
@@ -174,7 +174,9 @@ pub fn poach_for_build_to_suit(s: &mut GameState, p: &crate::state::JsMap<Parcel
             if tu != use_ || t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { continue; }
             if t.endM.0 < deliver_m - 6.0 || t.endM.0 > deliver_m + 18.0 || t.sf.0 < 4000.0 || t.sf.0 > sf * 1.1 { continue; }
             if let Some(pk) = &pick { if t.sf.0 <= pk.2 { continue; } }
-            if super::leasedesk::renewal_intent(s, &mut dv, hr, &h, ti).p >= 0.5 { continue; }
+            // the read is of the space the street has to let; one with no room to grow where it is, the new building has the room for
+            let read = super::leasedesk::renewal_intent(s, &mut dv, hr, &h, ti);
+            if read.p >= 0.5 && !read.outgrown { continue; }
             pick = Some((k.clone(), ti, t.sf.0, hr.address.clone()));
         }
     }

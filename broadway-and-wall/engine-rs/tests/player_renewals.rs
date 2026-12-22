@@ -1,6 +1,6 @@
 //! A tenant in the player's building decides on its renewal as the town's other firms do (month/streetmonth.rs
-//! renewal_for_player): it stays when staying is its best deal and pays, and a tenant that goes says truly why. The
-//! landlord's read of its odds (leasedesk.rs renewal_intent) forecasts that same comparison.
+//! renewal_for_player): it stays when staying is its best deal and pays, or when it has nowhere else to go, and a tenant
+//! that goes says truly why. The landlord's read of its odds (leasedesk.rs renewal_intent) forecasts that comparison.
 #![cfg(feature = "typed-state")]
 
 use engine_rs::month::{holding, leasedesk, leasingmonth, lots, streetmonth, with_held};
@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::io::Read;
 
 type P = JsMap<ParcelRecord>;
-const OUTGROWN: &str = "they have outgrown the space and there is nothing to give them";
+const NEEDS_ROOM: (&str, &str) = ("they need more room than the building has, and ", " has it");
 const RENT: &str = "the rent is more than the space is worth to them";
 const BETTER: &str = " offered them a better deal";
 
@@ -71,30 +71,38 @@ fn reads(s: &mut GameState, p: &P, bbls: &[String]) -> Vec<f64> {
     out
 }
 
-#[cfg_attr(test, test)]
-fn a_players_tenant_renews_where_staying_is_best() {
-    let table = inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"));
-    assert!(engine_rs::parcels_load(&table).parse::<usize>().unwrap() > 0);
-    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
-    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
+/// One saved town: how many of its leavers named a better building, and how many a building with the room they need.
+fn town(state: &[u8]) -> (usize, usize) {
+    assert_eq!(engine_rs::state_hold(&inflate(state)), "");
     with_held(|s| lots::with_parcels(|p| {
         let was = s.clone();
         let m = was.month.0;
-        let bbls = picked(&was, p, 12);
+        let bbls = picked(&was, p, 6);
         let mine: HashSet<String> = bbls.iter().cloned().collect();
         let streets: HashSet<String> = was.econ.streetRolls.as_ref().unwrap().keys().filter_map(|b| rec_of(&was, p, b)).map(|r| r.address).collect();
 
-        // what each firm does at its lease's end with the landlord it has
-        let mut fids: Vec<f64> = Vec::new();
+        // with nothing else to let in town, only the rent can send a tenant away
+        hand_over(s, p, &bbls, 0.0, 0.55);
+        for (_, r) in s.econ.streetRolls.as_mut().unwrap().0.iter_mut() {
+            r.ready = Some([BuiltClass::Office, BuiltClass::Retail].map(|u| StreetRollReadyItem { r#use: u, sf: JsNum(1e9), readyM: JsNum(m + 24.0) }).to_vec());
+        }
+        let alone = answers(s, p, &bbls);
+        let nowhere: Vec<&String> = alone.iter().filter_map(|x| x.2.as_ref()).filter(|w| *w != RENT).collect();
+        assert!(nowhere.is_empty(), "there is nothing else to let in town, and {} of {} tenants leave, the first because \"{}\"", nowhere.len(), alone.len(), nowhere[0]);
+
+        // where each firm is once its lease with the landlord it has is over: its last month in the building, the search
+        // it may make from there, and the answer that ends it (a firm that fails in those months answers nobody)
+        *s = was.clone();
+        let mut fids: Vec<(String, f64)> = Vec::new();
         for (b, r) in s.econ.streetRolls.as_mut().unwrap().0.iter_mut() {
             if !mine.contains(b) { continue; }
-            for t in r.t.iter_mut() { t.endM = JsNum(m); if t.startM.0 > m - 12.0 { t.startM = JsNum(m - 12.0); } fids.push(t.fid.unwrap().0); }
+            for t in r.t.iter_mut() { t.endM = JsNum(m); if t.startM.0 > m - 12.0 { t.startM = JsNum(m - 12.0); } fids.push((b.clone(), t.fid.unwrap().0)); }
         }
-        s.econ.seekers.as_mut().unwrap().retain(|k| !fids.contains(&k.fid.0));
-        streetmonth::tick_street_rolls(s, p);
-        let goes: HashSet<u64> = s.econ.seekers.as_ref().unwrap().iter().map(|k| k.fid.0.to_bits()).collect();
-        let on: HashSet<u64> = s.econ.streetRolls.as_ref().unwrap().0.iter().flat_map(|(_, r)| r.t.iter()).filter_map(|t| t.fid).map(|f| f.0.to_bits()).collect();
-        let stays_there: HashSet<u64> = fids.iter().map(|f| f.to_bits()).filter(|f| on.contains(f) && !goes.contains(f)).collect();
+        s.econ.seekers.as_mut().unwrap().retain(|k| !fids.iter().any(|f| f.1 == k.fid.0));
+        for i in 0..=6 { s.month = JsNum(m + i as f64); streetmonth::tick_street_rolls(s, p); }
+        let failed: HashSet<u64> = s.econ.streetFailed.iter().flatten().filter(|f| f.why == Some(EconStreetFailedItemWhy::Dark)).filter_map(|f| f.fid).map(|f| f.0.to_bits()).collect();
+        let rolls = s.econ.streetRolls.as_ref().unwrap();
+        let stays_there: HashSet<u64> = fids.iter().filter(|(b, f)| rolls.get(b).is_some_and(|r| r.t.iter().any(|t| t.fid.is_some_and(|x| x.0 == *f)))).map(|f| f.1.to_bits()).collect();
 
         // and with the player, at the market's rent
         *s = was.clone();
@@ -104,28 +112,23 @@ fn a_players_tenant_renews_where_staying_is_best() {
         let got = answers(s, p, &bbls);
         let n = got.len();
         let stayed = got.iter().filter(|x| x.2.is_none()).count();
-        assert!(n == fids.len() && stays_there.len() >= 20 && n - stays_there.len() >= 20, "too few to judge: {} of {n} would stay on the street", stays_there.len());
-        let alike = got.iter().filter(|(b, i, w)| w.is_none() == stays_there.contains(&firm_of(s, b, *i))).count();
-        assert!(alike as f64 >= 0.85 * n as f64, "only {alike} of {n} tenants answer the player as they answer a landlord on the street ({stayed} stay, {} there)", stays_there.len());
+        let (mut better, mut room) = (0, 0);
         for (b, i, w) in &got {
             let Some(w) = w else { continue };
-            let known = w == OUTGROWN || w == RENT || w.strip_suffix(BETTER).is_some_and(|at| streets.contains(at));
-            assert!(known, "tenant {i} at {b} goes because \"{w}\"");
+            let known = |at: Option<&str>| at.is_some_and(|at| streets.contains(at));
+            if known(w.strip_suffix(BETTER)) { better += 1; }
+            else if known(w.strip_prefix(NEEDS_ROOM.0).and_then(|x| x.strip_suffix(NEEDS_ROOM.1))) { room += 1; }
+            else { assert!(w == RENT, "tenant {i} at {b} goes because \"{w}\""); }
         }
+        // which suites its broker shows a firm is chance, so the two are judged by how many stay and not one by one
+        let both: Vec<(bool, bool)> = got.iter().map(|(b, i, w)| (firm_of(s, b, *i), w.is_none())).filter(|x| !failed.contains(&x.0)).map(|(f, w)| (w, stays_there.contains(&f))).collect();
+        let (here, there) = (both.iter().filter(|x| x.0).count(), both.iter().filter(|x| x.1).count());
+        assert!(both.len() >= 120 && there + 10 <= both.len(), "too few to judge: {there} of {} stay on the street", both.len());
+        assert!((here as f64 - there as f64).abs() <= 0.1 * both.len() as f64, "of {} tenants {here} stay with the player and {there} with a landlord on the street", both.len());
         // the read the desk shows forecasts those answers
-        let read = ps.iter().sum::<f64>() / n as f64;
+        let read = ps.iter().sum::<f64>() / ps.len() as f64;
         let share = stayed as f64 / n as f64;
         assert!((read - share).abs() < 0.08, "the desk's read says {read:.2} renew and {share:.2} did");
-
-        // with every other landlord asking the earth, only the rent and the room can send a tenant away
-        *s = was.clone();
-        hand_over(s, p, &bbls, 0.0, 0.55);
-        for (_, r) in s.econ.streetRolls.as_mut().unwrap().0.iter_mut() {
-            if let Some(a) = r.ask.as_mut() { for (_, l) in a.0.iter_mut() { l.a = JsNum(1e5); } }
-        }
-        for (b, i, w) in answers(s, p, &bbls) {
-            if let Some(w) = w { assert!(w == OUTGROWN || w == RENT, "nobody else has space it can pay for, and tenant {i} at {b} goes because \"{w}\""); }
-        }
 
         // better service makes the space worth more to the firm in it, and nobody likes it less for it
         let mut by_service = Vec::new();
@@ -138,10 +141,21 @@ fn a_players_tenant_renews_where_staying_is_best() {
             assert!(w[0].iter().zip(&w[1]).all(|(a, b)| b >= a), "a tenant is likelier to go for better service");
             assert!(w[0].iter().zip(&w[1]).any(|(a, b)| b > a), "service is worth nothing to anyone");
         }
-        println!("{alike} of {n} answer as they do on the street; {stayed} stayed, read {read:.3}; read by service {:?}", by_service.iter().map(|v| v.iter().sum::<f64>() / n as f64).collect::<Vec<_>>());
-        Ok(())
+        println!("month {m}: of {} tenants {here} stay with the player and {there} on the street; {stayed} of {n} stayed, read {read:.3}; {better} go to a better building, {room} for room; read by service {:?}",
+            both.len(), by_service.iter().map(|v| v.iter().sum::<f64>() / n as f64).collect::<Vec<_>>());
+        Ok((better, room))
     }))
-    .unwrap();
+    .unwrap()
+}
+
+#[cfg_attr(test, test)]
+fn a_players_tenant_renews_where_staying_is_best() {
+    let table = inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"));
+    assert!(engine_rs::parcels_load(&table).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    let a = town(include_bytes!("../regress/conserve-550991-m012.state.json.gz"));
+    let b = town(include_bytes!("../regress/conserve-550991-m120.state.json.gz"));
+    assert!(a.0 + b.0 >= 3 && a.1 + b.1 >= 10, "too few leave to judge why: {} for a better building, {} for room", a.0 + b.0, a.1 + b.1);
 }
 
 #[cfg(not(test))]

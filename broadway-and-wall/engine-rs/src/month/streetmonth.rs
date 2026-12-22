@@ -1583,8 +1583,8 @@ impl<'p> DeskViews<'p> {
 /// Why a firm in one of the player's buildings goes at its lease's end.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Goes {
-    /// it needs more floor than the building has to give it
-    Outgrown,
+    /// it needs more floor than the building has to give it, and another, by its address, has it
+    Outgrown(String),
     /// the space is worth less to it than the least its landlord would take
     Rent,
     /// another landlord's building, by its address, is the better deal
@@ -1593,7 +1593,7 @@ pub enum Goes {
 impl Goes {
     pub fn line(&self) -> String {
         match self {
-            Goes::Outgrown => "they have outgrown the space and there is nothing to give them".into(),
+            Goes::Outgrown(at) => format!("they need more room than the building has, and {at} has it"),
             Goes::Rent => "the rent is more than the space is worth to them".into(),
             Goes::Better(at) => format!("{at} offered them a better deal"),
         }
@@ -1680,26 +1680,36 @@ pub fn offer_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tenant
     players_offer(s, firm, ks, post_eff, r_max, res_l, sitting, c.bbl)
 }
 
+/// How many shortlists a firm is shown before its lease is over. One that must move is shown one in every month of a
+/// street firm's search, from `SEARCH_M` to the end of its holdover, and one that day (`tick_firms`, `firm_month`).
+fn looks(k: usize, must_move: bool) -> usize { if must_move { (HOLDOVER_M - SEARCH_M[k]) as usize + 2 } else { 1 } }
+
 /// A TENANT OF THE PLAYER'S AT ITS LEASE'S END, which decides as every firm on the street does (`firm_month`): its space at
 /// what the player posts for it, against the best its broker can show it. It stays, on the offer returned, when staying is
-/// best and pays; otherwise why it goes. The street's month has run by now, so each building is read as the month left it.
-/// (The player's other buildings are not among the options, as in the desk's other offers.)
+/// best and pays; otherwise why it goes. One the building has no room for looks as long as a street firm does, takes the
+/// best it is shown, and with nowhere to go stays in the room it has, as a street firm does when its search finds nothing.
+/// The street's month has run by now, so each building is read as the month left it. (The player's other buildings are
+/// not among the options, as in the desk's other offers.)
 pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tenant, rec: &ParcelRecord, c: &RenewalCase) -> Result<Offer, Goes> {
-    if c.outgrown { return Err(Goes::Outgrown); }
     let Some(k) = comm_ix(&c.use_).filter(|_| c.post > 0.0 && c.mkt > 0.0) else { return Ok(Offer { bid: 1.0, ..Default::default() }) };
     let ks = COMM[k];
     let v = dv.desk(s);
-    let best = shop(s, v, firm, k, round(c.need), Some(rec.bbl.as_str()), None, true, true).into_iter().next();
+    let mut best = None;
+    for _ in 0..looks(k, c.outgrown) {
+        best = shop(s, v, firm, k, round(c.need), Some(rec.bbl.as_str()), None, true, true).into_iter().next();
+        if best.is_some() { break; }
+    }
+    let at = |v: &View, o: &Opt| v.seen(o.ri).map_or_else(|| o.bbl.clone(), |b| b.rec.address.clone());
+    if let Some(o) = best.as_ref().filter(|_| c.outgrown) { return Err(Goes::Outgrown(at(v, o))); }
     let suite = players_suite(s, v, firm, k, rec, c.sf, c.score, c.mkt, c.term_m, true);
     let u = players_taste(s, firm, true);
     let worth = suite + tm::taste(ks) * tm::going_rent(ks, c.mkt, v.going(s, k)) * u;
     let res_l = players_res(s, v, k, &rec.bbl, c.post, c.term_m, true);
-    let at = |v: &View, o: &Opt| Goes::Better(v.seen(o.ri).map_or_else(|| o.bbl.clone(), |b| b.rec.address.clone()));
-    if let Some(o) = best.as_ref().filter(|o| o.joint > worth - c.post) { return Err(at(v, o)); }
+    if let Some(o) = best.as_ref().filter(|o| o.joint > worth - c.post) { return Err(Goes::Better(at(v, o))); }
     if worth < res_l { return Err(Goes::Rent); }
     // nowhere else to go: the rent posted, or what the space is worth to it if that is less
     let Some(o) = best else { let r = min(c.post, worth); return Ok(Offer { bid: r / c.post, res: Some(r), ..Default::default() }) };
-    let goes = at(v, &o);
+    let goes = Goes::Better(at(v, &o));
     let offer = players_offer(s, firm, ks, c.post, worth - o.joint - (o.post - o.res), res_l, true, o.bbl);
     if offer.bid > 0.0 { Ok(offer) } else { Err(goes) }
 }
@@ -1708,11 +1718,10 @@ pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tena
 /// buildings it would be shown (each by its weight in `shop`) and the firm's taste for them. Its taste for the space it is
 /// in is its own where it has one. Draws nothing, opens no landlord's book.
 pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &ParcelRecord, c: &RenewalCase) -> StayOdds {
-    if c.outgrown { return StayOdds { p: 0.0, goes: Some(Goes::Outgrown) }; }
     let Some(k) = comm_ix(&c.use_).filter(|_| c.post > 0.0 && c.mkt > 0.0 && s.econ.streetRolls.is_some()) else { return StayOdds { p: 1.0, ..Default::default() } };
     let ks = COMM[k];
     let who = match firm.fid { Some(f) => number_to_string(f.0), None => firm.name.clone() };
-    let key = format!("{}|{}|{}|{}|{}|{}", rec.bbl, who, ks, number_to_string(round(c.need)), to_fixed(c.post, 2), firm.tasteU.map_or(String::new(), |u| to_fixed(u.0, 4)));
+    let key = format!("{}|{}|{}|{}|{}|{}|{}", rec.bbl, who, ks, number_to_string(round(c.need)), c.outgrown, to_fixed(c.post, 2), firm.tasteU.map_or(String::new(), |u| to_fixed(u.0, 4)));
     if let Some(was) = dv.memo.get(&key) { return was.clone(); }
     let v = dv.stay(s);
     let m = v.m;
@@ -1745,7 +1754,10 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
         if avail < max(floor, min(req_fit, avail + 1.0)) { continue; }
         let mkt = b.mkt(k);
         if !(mkt > 0.0) { continue; }
-        let post = match r.ask.as_ref().and_then(|a| a.get(ks)) { Some(L) if L.a.0 > 0.0 => tm::posted_eff(L), _ => tm::comps_face(&s.econ, mkt, ks) * (1.0 - tm::comps_package(&s.econ, ks)) };
+        // the landlord's book as it stands, or as the first firm to look would open it
+        let mut book = r.ask.clone().unwrap_or_else(JsMap::new);
+        let L = tm::ask_of(&mut book, ks, &s.econ, mkt, m).clone();
+        let post = tm::posted_eff(&L);
         let keen = if tm::keen_pow(ks) != 0.0 { min(4.0, pow(mkt / max(0.01, post), tm::keen_pow(ks))) } else { 1.0 };
         let let_share = 1.0 - avail / b.cap(k);
         let reach = lr::reach_of(r.vac.as_ref().and_then(|x| x.get(ks)).map_or(0.0, |at| m - at.0), r.broker == Some(true));
@@ -1761,10 +1773,15 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
         let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks);
         let worth = tm::worth_of(firm, ks, mkt, b.sc(k), take, pc.0, fr, cap);
         let load = v.load_of(s, &b, k);
-        let gap = worth + typ - post - exp_of(&s.econ, ks, load, c.term_m) - mv - v_stay;
-        // the odds the firm likes it enough to go, once it has been shown it
+        let there = worth + typ - exp_of(&s.econ, ks, load, c.term_m) - mv;
+        // the odds the firm likes it enough to go, once it has been shown it: enough to pay the least its landlord takes,
+        // and, where its own space would still do, enough to beat that
         let theirs = max(1e-6, tm::taste(ks) * tm::going_rent(ks, mkt, going));
-        let beats = match firm.tasteU { Some(u) => clears((sigma * u.0 - gap) / theirs), None => 1.0 / (1.0 + exp(max(-50.0, min(50.0, -gap / sigma)))) };
+        let least = tm::reservation(&L, ks, post, c.term_m, false, b.stressed, v.months_to_let(s, k), &s.econ);
+        let pays_there = clears((least - there) / theirs);
+        let gap = there - post - v_stay;
+        let beats = if c.outgrown { pays_there } else { min(pays_there, match firm.tasteU {
+            Some(u) => clears((sigma * u.0 - gap) / theirs), None => 1.0 / (1.0 + exp(max(-50.0, min(50.0, -gap / sigma)))) }) };
         cands.push((w, beats, ri));
     }
     let (mut best_stays, mut likeliest, mut most) = (1.0, None::<usize>, 0.0);
@@ -1773,9 +1790,10 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
         best_stays *= 1.0 - goes;
         if goes > most { most = goes; likeliest = Some(*ri); }
     }
+    let best_stays = pow(best_stays, looks(k, c.outgrown) as f64);
     let p = pays * best_stays;
     let goes = if p >= 0.5 { None } else if pays < best_stays { Some(Goes::Rent) }
-        else { likeliest.and_then(|ri| v.seen(ri)).map(|b| Goes::Better(b.rec.address.clone())) };
+        else { likeliest.and_then(|ri| v.seen(ri)).map(|b| b.rec.address.clone()).map(if c.outgrown { Goes::Outgrown } else { Goes::Better }) };
     let out = StayOdds { p, goes };
     dv.memo.insert(key, out.clone());
     out

@@ -3391,7 +3391,7 @@ useStore.subscribe((st, prev) => {
     aheadTimer = null;
     const now = useStore.getState();
     if (!now.game || !now.parcels || now.game.gameOver || simBusy()) return;
-    primeAhead(now.game, now.parcels, now.bbls, now.adjacency);
+    primeAhead(now.game, now.parcels, now.bbls, now.adjacency, now.cardSeen, !now.autoplay);
   }, 300);
 });
 

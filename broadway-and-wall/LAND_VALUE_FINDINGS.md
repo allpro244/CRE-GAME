@@ -152,3 +152,39 @@ Opening land rose 1% to 46% when height was priced by its sources and builders c
 
 - The builders' part is real: the old search offered 1, 2, 4, 8, 14 floors and the tallest, and most lots pay best in between.
 - The other part is the known fault: the generator's price times a survey of at most 24 lots. It fades as lots sell; over years 5 to 15 the largest city's land is within 1.5% of before.
+
+## Land priced from past sales: tried, not in the game (2026-12-22)
+
+The owner asked for a price read off comparable sales, adjusted for demand and size. This branch does it, and it misses one condition: building must go on at a similar rate. In the largest city it does not.
+
+Each town was played five years, today's pricing first, then prices from sales. Two seeds of each.
+
+| Town | Land's typical monthly move | Largest monthly moves | Starts by other builders | New floor space, m sq ft | Firms failed |
+|---|---|---|---|---|---|
+| Village 1 (777) | 13.8% to 1.1% | -78%, +93% to -4%, 0% | 23 to 21 | 0.42 to 0.22 | 17 to 35 |
+| Village 1 (4242) | 9.8% to 1.1% | -45%, +52% to -11%, +2% | 26 to 17 | 0.30 to 0.18 | 15 to 14 |
+| Harbour 3 (777) | 8.3% to 0.6% | -32%, +38% to -4%, +4% | 57 to 30 | 0.93 to 0.58 | 23 to 17 |
+| Harbour 3 (4242) | 7.0% to 0.7% | -22%, +38% to -12%, +3% | 15 to 16 | 0.23 to 0.25 | 14 to 30 |
+| Metropolis 4 (777) | 8.2% to 0.5% | -53%, +47% to -4%, +1% | 61 to 60 | 1.42 to 1.55 | 59 to 65 |
+| Metropolis 4 (4242) | 5.1% to 0.5% | -52%, +52% to -2%, +6% | 56 to 47 | 1.36 to 1.44 | 59 to 53 |
+| Largest city (777) | 7.8% to 0.7% | -18%, +43% to -13%, +5% | 158 to 68 | 7.36 to 4.72 | 22 to 42 |
+| Largest city (4242) | 12.3% to 0.9% | -37%, +41% to -8%, +8% | 166 to 42 | 8.73 to 1.60 | 24 to 41 |
+
+What was asked about, on the first version and on this one:
+
+- **Land falls in the first year.** No lot has sold when a game opens, so the first price is what builders could pay that day. The first sales come in lower, and so do the builders' own sums. The fall was 27% in Village 1 and Metropolis 4 and 13% in Harbour 3. It is now 17%, 11% and 5%.
+- **Demand 60 in Metropolis 4 at year 5, $960 against a builder's sum of $343.** The first version set what a better street is worth with a formula, and it did not follow the town. The price now follows a curve read off the town's own building sums: $763 against $585.
+- **Demand 80 in Metropolis 4 at the opening, $3,800.** With today's pricing it is $1,075 with the height limits on and $1,765 with them off, so the limits are $690 of it. The rest was the formula. It is now $3,205 against a builder's sum of $2,640.
+
+A tenth of an acre, price per sq ft and what a builder could pay (seed 777):
+
+| Demand | Village 1, opening | Village 1, year 5 | Harbour 3, opening | Harbour 3, year 5 | Metropolis 4, opening | Metropolis 4, year 5 |
+|---|---|---|---|---|---|---|
+| 20 | 13, 19 | 18, 28 | 16, 19 | 28, 26 | 134, 82 | 217, 125 |
+| 40 | 17, 22 | 18, 30 | 22, 20 | 36, 27 | 155, 87 | 246, 113 |
+| 60 | 95, 77 | 29, 43 | 54, 43 | 84, 65 | 958, 764 | 763, 585 |
+| 80 | 408, 413 | 171, 73 | 204, 170 | 221, 197 | 3,205, 2,640 | 2,382, 1,977 |
+
+**Likely cause, not proven.** Under today's pricing, the best land in the largest city is asked at about 60% of what a builder could pay on it, so a builder keeps the difference. From sales it is asked at close to all of it. The town also opens with 8 buildings planned by firms and not 61, because the opening's own builders face the higher price. The next step is to read the opening's builders and the sellers' asks on the new price before trying it again.
+
+**Playing years before the game starts.** Two years of play before the opening cut the largest later monthly move to between 2% and 5% in small towns, but 17 to 25 of about 155 firms had failed by the opening. It also needs a start year that can move, which about 180 places in the code read as fixed.

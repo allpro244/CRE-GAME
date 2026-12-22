@@ -1964,7 +1964,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(answerAsk, [game, parcels, id, action]);
     if (r.err) { toast(r.err, "err"); if (r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
-    if (r.msg) toast(r.msg);
+    if (r.msg) toast(r.msg + moneyMoved(game, r.s, game.asks?.find((a) => a.id === id)?.bbl));
     void persist(r.s);
   },
 
@@ -2331,7 +2331,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     const o = r.s.holdings[bbl]?.sale?.offer;
     if (o?.contract) toast(`Sale to ${o.from} signed at ${usdShort(o.price)}. It closes ${monthLabel(o.expiresM)}.`);
-    else if (o?.retrade) toast(`${o.from} cut its bid to ${usdShort(o.price)}: ${o.retrade}. Accept, counter or decline.`, "err");
+    else if (o?.retrade) toast(`${o.from} cut its bid to ${usdShort(o.price)}: ${o.retrade}. Accept or decline.`, "err");
     else toast(`${name ?? "The buyer"} withdrew. No sale. ${bidsLeft(r.s, bbl)}`, "err");
     void persist(r.s);
     return !!o?.contract;
@@ -2798,7 +2798,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const cash = r.s.cash - game.cash + paydown;
     if (sold && cardsOpen()) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : cash } });
     const opened = (r.s.exchanges?.length ?? 0) > (game.exchanges?.length ?? 0);
-    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : ` ${usdShort(cash)} added to cash.`}${
+    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : cash < 0 ? ` You paid ${usdShort(-cash)}.` : ` ${usdShort(cash)} added to cash.`}${
       opened ? " The tax is put off if you buy in time: see Portfolio." : ""}`);
     void persist(r.s);
   },

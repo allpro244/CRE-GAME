@@ -7,6 +7,8 @@
 #     --month=9 --time=16 --weather=fair [--graphics=ultra] [--warm=40] [--settle=14] [--move=0]
 # --move=N also saves N frames of a sideways camera move for "off" and "on", from the same start.
 # Then: python3 tools/compare-settings.py /abs/new/dir
+# --looks=ultra,ultrahalf,maxfsr2 draws whole settings side by side in place of --change (LOOKS), with --move=N frames
+# of a sideways move each. --screen=2560 makes the window the middle piece of a picture that wide, at its real size.
 extends SceneTree
 
 # eye x, north, height, then the point looked at (payload metres, as shell.gd's --eye)
@@ -17,6 +19,11 @@ const VIEWS := {
 	"water": [-400, -790, 60, 10, -570, 24],
 	"facade": [-166, -34, 60, -100, -90, 55],
 	"high": [-300, 300, 618, 0, 0, 0],
+}
+# a graphics setting with its overrides, as Settings sends them, and whether the bounced light is gathered at half size
+const LOOKS := {
+	"ultra": ["ultra", {}, false], "ultrahalf": ["ultra", {}, true],
+	"max": ["max", {}, false], "maxfsr2": ["max", {"aa": "fsr2", "scale": 100}, false],
 }
 var scene
 
@@ -35,6 +42,11 @@ func change(which: String, on: bool) -> void:
 			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if on else Viewport.SCALING_3D_MODE_BILINEAR
 		_:
 			push_error("unknown change " + which); quit(1)
+
+func look(which: String) -> void:
+	var l: Array = LOOKS[which]
+	scene.apply_graphics(l[0], l[1])
+	RenderingServer.gi_set_use_half_resolution(l[2])
 
 func frames(n: int) -> void:
 	for i in n: await RenderingServer.frame_post_draw
@@ -69,6 +81,10 @@ func run() -> void:
 		var eye := Vector3(e[0], e[2], -e[1])
 		var aim := Vector3(e[3], e[5], -e[4])
 		var cam: Camera3D = scene.cam
+		if a.has("--screen"):
+			cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(36.0)) * root.size.x / float(a["--screen"])))
+		# about two pixels a frame at the point looked at: a slow pan, where shimmer shows most
+		var step_m := 2.0 * 2.0 * eye.distance_to(aim) * tan(deg_to_rad(cam.fov * 0.5)) / root.size.x
 		cam.look_at_from_position(eye, aim, Vector3.UP)
 		scene._set_map_lighting_range(eye.distance_to(aim))
 		var home := cam.global_transform
@@ -77,6 +93,19 @@ func run() -> void:
 		root.scaling_3d_scale = 0.25
 		await frames(warm)
 		root.scaling_3d_scale = full
+		if a.has("--looks"):
+			for l in a["--looks"].split(","):
+				look(l)
+				cam.global_transform = home
+				await frames(settle)
+				save(out.path_join("%s-%s.png" % [v, l]))
+				print("COMPARE ", v, " ", l, " scale ", root.scaling_3d_scale, " mode ", root.scaling_3d_mode, " taa ", root.use_taa)
+				for i in move:
+					cam.global_position = home.origin + home.basis.x * step_m * (i + 1)
+					await frames(1)
+					save(out.path_join("%s-move-%s-%02d.png" % [v, l, i]))
+			look("ultra")
+			continue
 		for step in [["off", false], ["on", true], ["off2", false]]:
 			change(what, step[1])
 			await frames(settle)
@@ -88,7 +117,7 @@ func run() -> void:
 				cam.global_transform = home
 				await frames(settle)
 				for i in move:
-					cam.global_position = home.origin + home.basis.x * 0.35 * (i + 1)
+					cam.global_position = home.origin + home.basis.x * step_m * (i + 1)
 					await frames(1)
 					save(out.path_join("%s-move-%s-%02d.png" % [v, step[0], i]))
 			change(what, false)

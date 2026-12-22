@@ -175,10 +175,11 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         let bbl = walk.lots[walk.at].clone();
         walk.at += 1;
         if s.holdings.get(&bbl).is_some() || s.developments.get(&bbl).is_some() || s.merged.as_ref().and_then(|m| m.get(&bbl)).is_some_and(|v| !v.is_empty()) || job_at.contains(&bbl) { continue; }
-        if s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| *x == bbl))) { continue; }
-        if crate::month::listings::is_civic_land(s, &bbl) || s.rivals.iter().any(|r| r.bbls.iter().any(|b| *b == bbl)) { continue; }
+        // the lot itself first: most of a canvass is built, and the two scans below walk every firm's lots
         let Some(rec) = rec_of(s, p, &bbl) else { continue };
         if rec.class != AssetClass::Land || rec.lotArea.0 < 1500.0 { continue; }
+        if s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| *x == bbl))) { continue; }
+        if crate::month::listings::is_civic_land(s, &bbl) || s.rivals.iter().any(|r| r.bbls.iter().any(|b| *b == bbl)) { continue; }
         let key = format!("{}|{}|{bbl}", s.rivals[fi].id, s.rivals[fi].capital.as_ref().map_or("undefined", |c| c.as_str()));
         let ds0 = match schemes.get(&key) {
             Some(x) => *x,

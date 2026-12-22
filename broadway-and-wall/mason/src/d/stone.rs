@@ -7,6 +7,8 @@ use crate::{Board, Info, Lot, Tray};
 use std::f64::consts::PI;
 
 const FL: f64 = 3.55;
+/// above this nobody in the street makes out the underside of a sill
+const HIGH: f64 = 18.0;
 /// the stone of the street floors
 const B0: &str = "Base";
 type Cell = (i32, i32);
@@ -45,30 +47,41 @@ impl Run {
     fn n(&self, u: f64, w: f64, nu: f64, nw: f64) -> P4 { let p = self.p(u, w, 0.0); [p[0], p[1], self.d[0] * nu + self.o[0] * nw, self.d[1] * nu + self.o[1] * nw] }
 }
 
-/// floors f0 to f1 in groups of two and three, so the fronts read in big pieces
-fn groups(f0: i32, f1: i32) -> Vec<(i32, i32)> {
+/// floors f0 to f1 in groups of two and three, so the fronts read in big pieces; on a tower of n floors larger ones
+fn groups(f0: i32, f1: i32, n: i32) -> Vec<(i32, i32)> {
     let k = f1 - f0;
+    let t = if n < 38 { 3 } else if n < 60 { 4 } else { 5 };
+    if t > 3 && k > 3 { let mut v = split(f0, f1, t as f64); v.push(f1); return v.windows(2).map(|q| (q[0], q[1])).collect() }
     let g: Vec<i32> = match k { 1 => vec![1], 2 => vec![2], 3 => vec![3], 4 => vec![2, 2], 5 => vec![3, 2], 6 => vec![3, 3], 7 => vec![2, 3, 2], 8 => vec![2, 3, 3], _ => { let mut v = vec![3; (k / 3) as usize]; match k % 3 { 1 => { v[0] = 2; v.push(2) } 2 => v.insert(0, 2), _ => {} } v } };
     let mut f = f0;
     g.into_iter().map(|q| { f += q; (f - q, f) }).collect()
 }
-/// what stands in each bay of a front: C corner, B bow window, P window in a big frame
-fn kinds(n: i32, bows: bool) -> Vec<char> {
-    let mut k = vec!['P'; n as usize];
+/// what stands in each bay of a front: C corner, B bow window, D part of a wide bow over two or three bays, P window in a big frame.
+/// Counted from the round corner: a bow every third bay from the far end, so that pairs of windows stand between them.
+/// `turrets`: a turret at both ends, plain wall beside it, and wide bows in the middle
+fn kinds(n: i32, turrets: bool) -> Vec<char> {
     let l = n as usize;
+    let mut k = vec!['P'; l];
     k[0] = 'C'; k[l - 1] = 'C';
-    if n >= 6 || (n == 4 && bows) { k[1] = 'B'; k[l - 2] = 'B' } else if n != 4 { k[l / 2] = 'B' }
-    // the block of bow windows has one every third bay, the same from both ends
-    if bows && n >= 9 { for i in (1..=(l - 1) / 2).step_by(3) { k[i] = 'B'; k[l - 1 - i] = 'B' } return k }
-    if n >= 8 && n % 2 == 1 { k[l / 2] = 'B' }
-    if n >= 10 && n % 2 == 0 { k[l / 2] = 'B'; k[l / 2 - 1] = 'B' }
+    if !turrets { let mut i = l - 2; while i > 1 || (l == 3 && i == 1) { k[i] = 'B'; if i < 4 { break } i -= 3 } return k }
+    if l == 5 { k[2] = 'B' }
+    for (a, b) in fronts(n) { for i in a..b { k[i as usize] = 'D' } }
     k
+}
+/// the wide bows between two turrets: first bay, and the one after the last
+fn fronts(n: i32) -> Vec<(i32, i32)> {
+    match n { 4 | 6 | 8 => vec![(n / 2 - 1, n / 2 + 1)], 7 | 9 => vec![(n / 2 - 1, n / 2 + 2)], 10.. => vec![(2, 4), (n - 4, n - 2)], _ => vec![] }
 }
 fn split(a: i32, b: i32, t: f64) -> Vec<i32> {
     if b <= a { return vec![] }
     let k = rnd((b - a) as f64 / t).max(1);
     (0..k).map(|q| a + rnd((b - a) as f64 * q as f64 / k as f64)).collect()
 }
+
+/// how many bays the bow that starts in bay q takes
+fn wide(r: &Run, q: i32) -> i32 { r.kind[q as usize..].iter().take_while(|k| **k == 'D').count().max(1) as i32 - (r.r1 && *r.kind.last().unwrap() == 'D') as i32 }
+/// half the width of a bow over so many bays, how far it stands out, and its sides at a coarser level
+fn bowsize(b: f64, bays: i32) -> (f64, f64, usize) { if bays > 1 { (bays as f64 * b / 2.0 - 0.3, 1.0, 2 * bays as usize) } else { ((b / 2.0 - 0.2).min(1.56), 0.88, 3) } }
 
 struct S {
     m: Mesh, info: Info, n: i32, sh: u8, gr: u8, front: f64,
@@ -127,7 +140,7 @@ impl S {
         let mut s = S {
             m, info: Info::default(), n, sh, gr, front, lx0, lx1, ly0, ly1, x0, x1, y0, nx, ny, bx, by, bm: bx.min(by), bf, hb: bf as f64 * FL, st,
             h: vec![vec![0; ny as usize]; nx as usize], tray: [0; 5], hips: vec![], round: vec![], tur: false, court: None, chim: vec![],
-            log: -1, lg: 0, l0: bf, tt: n, lines: vec![], joins: vec![], tiers: vec![], kx: kinds(nx, sh == 3), ky: kinds(ny, sh == 3), big: if load > 1700 { 2 } else if load > 1000 { 1 } else { 0 },
+            log: -1, lg: 0, l0: bf, tt: n, lines: vec![], joins: vec![], tiers: vec![], kx: or(sh == 3, kinds(nx, true), kinds(nx, false).into_iter().rev().collect()), ky: kinds(ny, sh == 3), big: if load > 1700 { 2 } else if load > 1000 { 1 } else { 0 },
         };
         let lv = |k: i32| (bf + 1).max(n - k * st);
         let (e, q) = (nx - 1, ny - 1);
@@ -184,8 +197,11 @@ impl S {
                     s.put(0, 0, nx, ny, or(two, lv(2), lv(1))); s.put(1, 1, e, q, or(two, lv(1), lv(0))); s.tray = [1, 1, e, q, lv(0)];
                     if two { s.tt = lv(1); s.put(2, 2, e - 1, q - 1, lv(0)); s.tray = [2, 2, e - 1, q - 1, lv(0)] }
                     let up = or(two, lv(1), n);
-                    if nx >= 8 && nx % 2 == 1 && n > bf + 2 { for j in [0, q] { s.put(nx / 2, j, nx / 2 + 1, j + 1, up); s.hips.push([nx / 2, j, nx / 2 + 1, j + 1, up]) } }
-                    if ny >= 8 && ny % 2 == 1 && n > bf + 2 { for i in [0, e] { s.put(i, ny / 2, i + 1, ny / 2 + 1, up); s.hips.push([i, ny / 2, i + 1, ny / 2 + 1, up]) } }
+                    // the wide bows rise through the terrace between the turrets and end under copper roofs of their own
+                    if n > bf + 2 {
+                        if nx > 5 { for (a, c) in fronts(nx) { for j in [0, q] { s.put(a, j, c, j + 1, up); s.hips.push([a, j, c, j + 1, up]) } } }
+                        if ny > 5 { for (b, d) in fronts(ny) { for i in [0, e] { s.put(i, b, i + 1, d, up); s.hips.push([i, b, i + 1, d, up]) } } }
+                    }
                 }
                 s.round = vec![((0, 0), "SW"), ((e, 0), "SE"), ((e, q), "NE"), ((0, q), "NW")];
                 // four on the smallest lot would leave no house between them: two to the street
@@ -198,13 +214,21 @@ impl S {
         s.lg = s.log - st.min(3);
         let mut lv: Vec<i32> = s.h.iter().flatten().copied().chain([bf]).chain(or(s.log > 0 && s.lg > bf, Some(s.lg), None)).collect();
         lv.sort(); lv.dedup();
-        // the wall is ruled into tiers of whole window groups, longer ones on the shaft of a tall house; from far off only the steps count
-        let shaft = if n >= 34 { cl(n as f64 / 9.0, 4.0, 7.0).max(n as f64 / 7.0 * or(n > 63, 1.0, 0.0)) } else { or(sh != 3, 4.0, 5.0) };
+        // the wall is ruled into tiers of whole window groups: a first one over the base, a long calm shaft, one below the
+        // cornice, and short ones between the steps; from far off only the steps count
+        let foot = rnd(n as f64 / 11.0).clamp(3, 6);
         for v in lv.windows(2) {
-            let mut q = split(v[0], v[1], or(v[1] <= s.l0, shaft, 4.0));
+            let long = v[1] - v[0];
+            let mut q = if v[1] > s.l0 { split(v[0], v[1], or(long > 7, 9.0, 4.0)) } else if long < foot + 5 { vec![v[0]] } else {
+                let last = or(sh == 3 && long > 2 * foot + 5, v[1] - foot, v[1]);
+                let mut q = vec![v[0]];
+                q.extend(split(v[0] + foot, last, or(n > 40, 13.0, 11.0)));
+                if last < v[1] { q.push(last) }
+                q
+            };
             q.push(v[1]);
             if s.m.l == 2 {
-                for t in q.windows(2) { s.joins.extend(groups(t[0], t[1])[1..].iter().map(|g| g.0)) }
+                for t in q.windows(2) { s.joins.extend(groups(t[0], t[1], n)[1..].iter().map(|g| g.0)) }
                 s.lines.extend(&q[1..]);
                 q = vec![v[0], v[1]];
             } s.tiers.extend(q.windows(2).map(|t| (t[0], t[1])));
@@ -359,12 +383,12 @@ impl S {
         self.strip(k.sill, p, -gi, 0.0, z0, f0 as f64 * FL + low, "b");
         // (close up a ledge has its top: one looks down on it)
         let far = k.plain && self.m.l > 0;
-        let lean = or(far, "tb", or(k.plain, "b", ""));
-        let g = groups(f0, f1);
+        let up = |z: f64| or(z > HIGH, "b", "");
+        let g = groups(f0, f1, self.n);
         for f in f0 + 1..f1 {
             let zf = f as f64 * FL;
-            if !k.pair.is_empty() && !g.iter().any(|q| q.0 == f) { self.strip(k.pair, p, -gi, -0.10, zf - 0.42, zf + low - 0.04, lean) }
-            else { self.strip(k.sill, p, -gi, 0.0, zf - 0.38, zf + low, or(far && k.pair.is_empty(), "tb", or(k.plain, "b", ""))) }
+            if !k.pair.is_empty() && !g.iter().any(|q| q.0 == f) { self.strip(k.pair, p, -gi, -0.16, zf - 0.42, zf + low - 0.04, or(zf > HIGH, "tb", "t")) }
+            else { self.strip(k.sill, p, -gi, 0.0, zf - 0.38, zf + low, or(far && k.pair.is_empty(), "tb", or(k.plain, "b", up(zf)))) }
         }
         self.strip(k.sill, p, -gi, 0.0, z1 - 0.47, z1, "t");
         // (the posts at the ends close the bay against the wall; a turret, eight posts, is seen from the side all round)
@@ -600,7 +624,7 @@ impl S {
             for f in fl { let (p, q) = panel(f); self.f(r, "Panel", ha, hb, g + 0.12, p, q) }
             return;
         }
-        if sill { self.bar(r, "Trim", ha - 0.12, hb + 0.12, g, w + 0.12, za - 0.16, za, "k") }
+        if sill { self.bar(r, "Trim", ha - 0.12, hb + 0.12, or(za > HIGH, w, g), w + 0.12, za - 0.16, za, or(za > HIGH, "bk", "k")); if za > HIGH { self.q(r, "Trim", [ha, w, za], [hb, w, za], [hb, g, za], [ha, g, za]) } }
         else { self.q(r, "Trim", [ha, w, za], [hb, w, za], [hb, g, za], [ha, g, za]) }
         let mut z: Vec<f64> = vec![za];
         for f in fl { let (p, q) = panel(f); self.bar(r, "Panel", ha, hb, g, g + 0.22, p, q, "ek"); z.extend([p, q]) }
@@ -619,7 +643,7 @@ impl S {
     /// terrace; plain: 1 without what shows only close up, 2 with the openings of a column run together behind its spandrels
     #[allow(clippy::too_many_arguments)]
     fn windows(&mut self, r: &Run, m: &str, a: f64, b: f64, at: &[V2], w: f64, f0: i32, f1: i32, z0: f64, z1: f64, floor: bool, dep: f64, lights: i32, plain: u8) {
-        let g = groups(f0, f1);
+        let g = groups(f0, f1, self.n);
         let o: Vec<(f64, f64)> = g.iter().map(|(fa, fb)| (*fa as f64 * FL + or(floor && *fa == f0, 0.12, 0.66), *fb as f64 * FL - or(*fb < f1, 0.42, 0.86))).collect();
         let mut u = a;
         for &[ha, hb] in at {
@@ -689,13 +713,15 @@ impl S {
         let (z0, z1) = (f0 as f64 * FL, f1 as f64 * FL);
         let (mut a, l1) = (or(r.r0, self.bm, 0.0), r.l - or(r.r1, self.bm, 0.0));
         for q in 0..r.k {
-            if r.kind[q as usize] != 'B' || (r.r0 && q == 0) || (r.r1 && q == r.k - 1) { continue }
-            let c = (q as f64 + 0.5) * r.b;
-            let hw = (r.b / 2.0 - 0.2).min(1.56);
+            if !matches!(r.kind[q as usize], 'B' | 'D') || (r.r0 && q == 0) || (r.r1 && q == r.k - 1) { continue }
+            if q > 0 && r.kind[q as usize] == 'D' && r.kind[q as usize - 1] == 'D' { continue }
+            let bays = wide(r, q);
+            let c = (q as f64 + bays as f64 / 2.0) * r.b;
+            let (hw, pr, ks) = bowsize(r.b, bays);
             self.far_wall(r, "Wall", a, c - hw, z0, z1);
-            let p = self.bowp(r, c, hw, 0.88, 3);
+            let p = self.bowp(r, c, hw, pr, ks);
             self.far_courses(&p, f0, f1, false);
-            self.far_bay(&p, &[0, 1, 2, 3], 0.26, "Trim", (z0, z1), f0, f1);
+            self.far_bay(&p, &(0..=ks).collect::<Vec<_>>(), 0.26, "Trim", (z0, z1), f0, f1);
             if self.hh(r.cells[q as usize]) == f1 { let t: Vec<V3> = p.iter().map(|p| off(*p, 0.1, z1)).collect(); self.m.poly("Roof", &t) }
             if f0 == self.bf { let t: Vec<V3> = p.iter().rev().map(|p| off(*p, 0.0, z0)).collect(); self.m.poly("Trim", &t) }
             a = c + hw;
@@ -721,13 +747,14 @@ impl S {
     }
     /// stone and window strips side by side, a pair a bay
     fn far_wall(&mut self, r: &Run, m: &str, a: f64, b: f64, z0: f64, z1: f64) {
-        let mut u = a;
+        // (a tower's longer window groups show more glass)
+        let (mut u, w) = (a, or(self.n < 38, 1.0, 1.09));
         for q in 0..r.k {
             let c = (q as f64 + 0.5) * r.b;
             if c < a || c > b { continue }
-            self.f(r, m, u, c - 1.0, 0.0, z0, z1); self.f(r, or(self.n <= LOW, "FarPane", "FarWin"), c - 1.0, c + 1.0, 0.0, z0, z1);
-            if self.n <= LOW { for f in rnd(z0 / FL) + 1..rnd(z1 / FL + 0.4) { let f = f as f64 * FL; self.f(r, "Panel", c - 1.0, c + 1.0, 0.03, f - 0.42, f + 0.58) } }
-            u = c + 1.0;
+            self.f(r, m, u, c - w, 0.0, z0, z1); self.f(r, or(self.n <= LOW, "FarPane", "FarWin"), c - w, c + w, 0.0, z0, z1);
+            if self.n <= LOW { for f in rnd(z0 / FL) + 1..rnd(z1 / FL + 0.4) { let f = f as f64 * FL; self.f(r, "Panel", c - w, c + w, 0.03, f - 0.42, f + 0.58) } }
+            u = c + w;
         }
         self.f(r, m, u, b, 0.0, z0, z1);
     }
@@ -749,7 +776,7 @@ impl S {
                 if (r.r0 && q == 0) || (r.r1 && q == r.k - 1) { self.f(&r, "Wall", or(q == 0, self.bm, a), or(q == 0, b, r.l - self.bm), 0.0, z0, z1); q += 1; continue }
                 match r.kind[q as usize] {
                     'C' => { let e = (r.b - 1.5).min(1.9) / 2.0; self.windows(&r, "Wall", a, b, &[[c - e, c + e]], 0.0, f0, f1, z0, z1, terr, 0.42, 2, plain); q += 1 }
-                    'B' => { self.bow(&r, q, f0, f1, plain); q += 1 }
+                    'B' | 'D' => { let k = wide(&r, q); self.bow(&r, q, k, f0, f1, plain); q += k }
                     _ => {
                         // neighbours share one big frame
                         let mut e = q;
@@ -767,7 +794,7 @@ impl S {
                             [c - e, c + e]
                         }).collect();
                         self.windows(&r, "Wall", l, h, &at, -rc, f0, f1, za, zb, terr || (up && k > 1), 0.36, 2, plain);
-                        if matches!(r.side, 'S' | 'E') && !terr && (f0 == self.bf || (up && r.side == 'S' && f1 == self.l0 + self.st)) && k > 1 { self.balcony(&r, a + 0.1, bb - 0.1, z0, 0.95) }
+                        if matches!(r.side, 'S' | 'E') && !terr && ((f0 == self.bf && r.side == 'S') || (up && r.side == 'S' && f1 == self.l0 + self.st)) && k > 1 { self.balcony(&r, a + 0.1, bb - 0.1, z0, 0.95) }
                         q = e;
                     }
                 }
@@ -792,20 +819,21 @@ impl S {
         }
     }
     /// a stack of bow windows in bay q
-    fn bow(&mut self, r: &Run, q: i32, f0: i32, f1: i32, plain: u8) {
+    fn bow(&mut self, r: &Run, q: i32, bays: i32, f0: i32, f1: i32, plain: u8) {
         let (z0, z1) = (f0 as f64 * FL, f1 as f64 * FL);
-        let (a, b) = (q as f64 * r.b, (q + 1) as f64 * r.b);
+        let (a, b, two) = (q as f64 * r.b, (q + bays) as f64 * r.b, bays > 1);
         let c = (a + b) / 2.0;
         let cell = r.cells[q as usize];
         let end = self.hh(cell) == f1;
-        let (hw, pr) = ((r.b / 2.0 - 0.2).min(1.56), 0.88);
+        let (hw, pr, ks) = bowsize(r.b, bays);
         // a tall stack that goes on ends a floor early, with a balcony on its head
         let fb = or(f1 - f0 >= 4 && !end, f1 - 1, f1);
         let zc = fb as f64 * FL;
-        let kk = or(plain > 0, 3, 4);
+        let kk = or(plain > 0, ks, or(two, 2 * ks, 4));
+        let posts: Vec<usize> = if plain > 0 { (0..=kk).collect() } else if two { (0..=kk).step_by(2).collect() } else { vec![1, 2, 3] };
         let p = self.bowp(r, c, hw, pr, kk);
         self.f(r, "Wall", a, c - hw, 0.0, z0, z1); self.f(r, "Wall", c + hw, b, 0.0, z0, z1);
-        self.stack(&p, or(plain > 0, &[0, 1, 2, 3][..], &[1, 2, 3][..]), f0, fb, (z0, zc - or(fb < f1, 0.30, 0.0)), &Stack { sill: "Bay", post: "Trim", pw: or(plain > 0, 0.26, 0.2), gi: 0.16, pair: "", plain: plain > 0 });
+        self.stack(&p, &posts, f0, fb, (z0, zc - or(fb < f1, 0.30, 0.0)), &Stack { sill: "Bay", post: "Trim", pw: or(plain > 0, 0.26, 0.2), gi: 0.16, pair: "", plain: plain > 0 });
         for u in [c - hw, c + hw] { self.bar(r, "Bay", u - 0.13, u + 0.13, 0.0, 0.14, z0, z1, or(plain > 0, "tebk", "bk")) }
         let fan = |p: &[P4], w: f64, z: f64| -> Vec<V3> { p.iter().map(|p| off(*p, w, z)).collect() };
         if fb < f1 {
@@ -814,7 +842,9 @@ impl S {
             self.m.poly("Pave", &t);
             let e: Vec<P4> = p.iter().map(|p| [p[0] + p[2] * 0.08, p[1] + p[3] * 0.08, p[2], p[3]]).collect();
             self.rail(&e, zc + 0.03, 1.02, 0.34);
-            self.windows(r, "Wall", c - hw, c + hw, &[[c - hw + 0.35, c + hw - 0.35]], 0.0, fb, f1, zc, z1, true, 0.42, 3, plain);
+            let w = 2.0 * hw / bays as f64;
+            let at: Vec<V2> = (0..bays).map(|i| { let u = c - hw + i as f64 * w; [u + 0.35, u + w - 0.35] }).collect();
+            self.windows(r, "Wall", c - hw, c + hw, &at, 0.0, fb, f1, zc, z1, true, 0.42, 3, plain);
         } else if end {
             // a copper lid that leans back to the wall
             self.strip("Trim", &p, -0.3, 0.18, z1 - 0.18, z1 + 0.06, "");
@@ -911,13 +941,12 @@ impl S {
             let (x, y, r) = self.turret(c, kind);
             let f = self.hh(c);
             let mut z = f as f64 * FL;
-            let k = self.m.pick(20, 10, 10);
+            let k = self.m.pick(16, 10, 10);
             let p = arc(x, y, r, 0.0, 360.0, k);
-            if self.m.l == 0 { self.strip("Trim", &p, 0.0, 0.30, z - 0.43, z - 0.10, "") }
-            self.strip("Trim", &p, -r + 0.1, 0.48, z - or(self.m.l == 0, 0.10, 0.35), z + 0.12, "");
+            self.strip("Trim", &p, -r + 0.1, 0.42, z - 0.35, z + 0.12, "");
             if f < self.tt {
                 let zt = self.tt as f64 * FL + 0.45;
-                let po: Vec<usize> = (0..k).step_by(or(k == 20, 2, 1)).collect();
+                let po: Vec<usize> = (0..k).step_by(or(k == 16, 2, 1)).collect();
                 if self.m.l == 2 { self.strip("FarBow", &p, 0.0, 0.0, z, zt, "tb") } else { self.stack(&p, &po, f, self.tt, (z + 0.10, zt), &Stack { sill: "Trim", post: "Wall", pw: 0.42, gi: 0.26, pair: "Panel", plain: self.m.l == 1 }) }
                 if self.m.l == 0 { self.strip("Trim", &p, 0.0, 0.30, zt - 0.45, zt - 0.12, "") } self.strip("Trim", &p, -r + 0.1, 0.46, zt - 0.12, zt + 0.10, "");
                 z = zt;
@@ -960,11 +989,11 @@ impl S {
     fn rust(&mut self, r: &Run, a: f64, b: f64, z0: f64, z1: f64, ea: bool, eb: bool) {
         // beside the round corner bay: smooth stone, its post covers most of it
         if (r.r1 && (b - (r.k - 1) as f64 * r.b).abs() < 0.01) || (r.r0 && (a - r.b).abs() < 0.01) { self.f(r, B0, a, b, 0.0, z0, z1); return }
-        let k = rnd((z1 - z0) / or(self.big > 0, 1.1, 0.72)).max(1);
+        let k = rnd((z1 - z0) / 1.1).max(1);
         let h = (z1 - z0) / k as f64;
         let w1 = 0.10;
         let (u0, u1) = (|q: f64| a - or(ea, q, 0.0), |q: f64| b + or(eb, q, 0.0));
-        if self.m.l > 0 {
+        if self.m.l > 0 || matches!(r.side, 'N' | 'W') {
             self.f(r, B0, u0(w1), u1(w1), w1, z0, z1);
             if !ea { self.q(r, B0, [a, -0.05, z0], [a, w1, z0], [a, w1, z1], [a, -0.05, z1]) }
             if !eb { self.q(r, B0, [b, w1, z0], [b, -0.05, z0], [b, -0.05, z1], [b, w1, z1]) }

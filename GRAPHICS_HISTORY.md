@@ -686,3 +686,42 @@ Same views as the round above, September fair daylight at 15:15, Godot 4.8 Forwa
 Checks: `cargo test` in `mason/` (`odd_lots_are_filled`: every design on wedges, trapezoids, Ls and long lots covers its plot, stays inside its lot and never overlaps its yards), `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls, neighbours and older roofs, and the desk played on a wedge and a long lot from the empty lot to breaking ground. Not measured: frame time on a graphics card.
 
 Still weak: Deep precast is a quarter of all designs in the largest city, and the plain dark boxes of the older glass and loft walls are what stands out among the new ones. Next: the eight designs for middling and tall buildings.
+
+## 2026-12-22 · Eight designs for middling and tall buildings
+
+Eight more whole designs from rules (`mason/src/d/`), sixteen in all. Each has three shapes, three street levels and three finishes, on any lot of its size:
+
+| Design | After | Takes the place of | Floors | Side |
+| --- | --- | --- | --- | --- |
+| Stepped Art Deco | Empire State Building, 1931 | Art Deco | 9 to 90 | 13 to 49 m |
+| Gothic office block | American Radiator Building, 1924 | Gothic Revival | 9 to 60 | 13 to 45 m |
+| Bronze frame | Seagram Building, 1958 | Madison, Avenue and Exchange walls | 7 to 90 | 13 to 49 m |
+| Granite stairs | One Eleven Congress, Austin, 1987 | Postmodern, and some 1976 to 2003 glass and fluted offices | 6 to 90 | 13 to 49 m |
+| Limestone house | 15 Central Park West, 2008 | Parkstone, and some Sutton and River Court homes | 7 to 90 | 13 to 49 m |
+| Offset frames | One South First, Brooklyn, 2019 | Recessed Grid, Terraces | 5 to 30 | 13 to 45 m |
+| Rod screens | The New York Times Building, 2007 | Ceramic Screen, Clinic | 6 to 90 | 13 to 45 m |
+| Tall arches | 130 William, 2022 | William Street Arches | 5 to 90 | 13 to 45 m |
+
+None is taller than twelve times its least side (Offset frames four and a half). `facades.gd RETIRED` names the wall that takes over from each of the thirteen styles where no design fits. A town has more of the quiet finishes than of the bold ones (`mason.gd COMMON`).
+
+A wall the player picks by name stands as picked: `mason.gd built` used to swap it for a new design. The gold line round a player's building keeps whole on walls that end in pinnacles (`mason/src/crest.rs`).
+
+| Buildings with a whole design | Before | Now |
+| --- | ---: | ---: |
+| Hamlet (307 lots) | 118 | 120 |
+| Largest city (3,865 buildings) | 1,656 | 2,074 |
+
+Same views as the round above, September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, yaw 40°.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Town 65,-147 · 150 m | 2,870 → 2,862 | 11.05M → 11.02M |
+| Town 65,-147 · 300 m | 2,875 → 2,861 | 10.33M → 10.30M |
+| Town 65,-147 · 600 m | 3,723 → 3,719 | 7.34M → 7.28M |
+| Largest city, tall quarter -60,-330 · 300 m | 4,650 → 4,016 | 25.05M → 21.30M |
+| Largest city, dense quarter -360,240 · 300 m | 4,048 → 3,711 | 18.66M → 15.63M |
+| Largest city, middle 0,600 · 600 m | 6,132 → 5,641 | 21.19M → 15.98M |
+
+Checks: `cargo test` in `mason/` (every design on 60 lots over its whole range at three levels, on wedges, Ls and long lots, and its gold line), 120 more random lots each, `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls and neighbours, and the desk played at nine floors from the empty lot to breaking ground. Not measured: frame time on a graphics card.
+
+Still weak: the older walls that stay (Sutton, River Court, the brick and loft walls, Lincoln Colonnade) are now what looks plain beside the new ones, and have not been improved. Next: the signature towers.

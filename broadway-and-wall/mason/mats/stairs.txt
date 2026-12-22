@@ -5,17 +5,17 @@ Leaf 5f7d40 0.95 0 leaf
 Leaf2 557038 0.95 0 leaf
 Bark 7c6046 0.9 0
 Glow f0cb86 0.5 0 lamp
-Frame d3cabd 0.5 0.1
-Stone a07d6e 0.7 0 block
-Trim c4aa9a 0.7 0
-Plinth 725a51 0.5 0
+Frame a39a8e 0.5 0.1
+Stone 967465 0.7 0 block
+Trim b59d8d 0.7 0
+Plinth 66514a 0.5 0
 Metal 4d4a4b 0.45 0.3
-Pave b0a092 0.9 0
-Roof 7f8b90 0.75 0.1 gravel
-Awning 74403c 0.85 0
-Sign 44545a 0.6 0
-Grid 8c766c 0.8 0
-GridTop 625754 0.8 0
+Pave a3968a 0.9 0
+Roof 5d6a70 0.75 0.1 gravel
+Awning 6e3d39 0.85 0
+Sign 3f4548 0.6 0
+Grid 6d5a53 0.8 0
+GridTop 554d4a 0.8 0
 Glass wall harbor 343b44
 Lobby wall exchange 3a3a3a
 finish
@@ -24,17 +24,17 @@ Leaf 5f7d40 0.95 0 leaf
 Leaf2 557038 0.95 0 leaf
 Bark 7c6046 0.9 0
 Glow f0cb86 0.5 0 lamp
-Frame c3ccc5 0.5 0.1
-Stone 909593 0.7 0 block
-Trim b1b6b2 0.7 0
-Plinth 747c7b 0.5 0
+Frame 9fa9a2 0.5 0.1
+Stone 858b8a 0.7 0 block
+Trim a6aca9 0.7 0
+Plinth 666e6e 0.5 0
 Metal 4c6b5e 0.5 0.2
-Pave 999a95 0.9 0
-Roof 7c988b 0.75 0.1 gravel
+Pave 92948f 0.9 0
+Roof 5f8073 0.75 0.1 gravel
 Awning 3f665a 0.85 0
-Sign 8a6a45 0.6 0
-Grid 7e8382 0.8 0
-GridTop 5b6965 0.8 0
+Sign 3c4a46 0.6 0
+Grid 626868 0.8 0
+GridTop 4f5e5b 0.8 0
 Glass wall harbor 343b44
 Lobby wall exchange 3a3a3a
 finish
@@ -43,16 +43,16 @@ Leaf 5f7d40 0.95 0 leaf
 Leaf2 557038 0.95 0 leaf
 Bark 7c6046 0.9 0
 Glow f0cb86 0.5 0 lamp
-Frame d6ccb6 0.5 0.1
-Stone b3977a 0.8 0 block
-Trim c4b196 0.8 0
-Plinth 927b5e 0.6 0
-Metal 94593a 0.45 0.3
+Frame ab9c83 0.5 0.1
+Stone a98f72 0.8 0 block
+Trim bfab8f 0.8 0
+Plinth 84705a 0.6 0
+Metal 7d4c33 0.45 0.3
 Pave a99d8a 0.9 0
-Roof b17c5a 0.5 0.1 gravel
+Roof 91583a 0.5 0.1 gravel
 Awning 3f5a63 0.85 0
-Sign 7a4531 0.6 0
-Grid 94826e 0.8 0
-GridTop 7f6250 0.8 0
+Sign 4a3a30 0.6 0
+Grid 786959 0.8 0
+GridTop 6b5446 0.8 0
 Glass wall harbor 343b44
 Lobby wall exchange 3a3a3a

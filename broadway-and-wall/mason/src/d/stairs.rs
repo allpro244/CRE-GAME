@@ -13,7 +13,8 @@ use std::f64::consts::PI;
 const FL: f64 = 3.55;
 const EDGE: f64 = 0.66; // pier line to lot line: plinths and belts stay on the lot
 const INS: f64 = 0.35; // how deep the glass sits behind the pier line
-const PW: f64 = 0.88; // pier
+const PW: f64 = 0.76; // pier
+const BACK: f64 = 0.16; // how far the piers of the ground floors stand behind the corner ones
 const ZP: f64 = 0.12; // top of the paving
 const X3: V3 = [1.0, 0.0, 0.0];
 const Y3: V3 = [0.0, 1.0, 0.0];
@@ -77,6 +78,8 @@ struct S<'a> {
     top: Option<[i32; 4]>, cp: HashMap<(i32, i32), f64>,
     // the portico tower: cells left of the gable, where the tower starts, the low block
     c0: i32, j0: i32, hb: i32,
+    /// on a wide, shallow lot its rooftop lies west of the tower instead of in front: so many cells wide (else 0)
+    beside: i32,
 }
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
@@ -113,7 +116,7 @@ impl<'a> S<'a> {
         let (gw, gd) = if gr == 3 { (if bx >= 9 { 6 } else { 4 }, if by >= 12 { 8 } else if by >= 6 { 6 } else if by > 3 { 4 } else { 2 }) } else { (0, 0) };
         let mut s = S {
             m, r: Rand::new(7), info: Info::default(), ways: vec![], w, d, n, sh, gr, rr, b, ht: n as f64 * FL, zb: b as f64 * FL,
-            nx, ny, gx, gy, px, py, gw, gd, h: vec![0; (nx * ny) as usize], levels: vec![], belts: vec![], top: None, cp: HashMap::new(), c0: 0, j0: 0, hb: 0,
+            nx, ny, gx, gy, px, py, gw, gd, h: vec![0; (nx * ny) as usize], levels: vec![], belts: vec![], top: None, cp: HashMap::new(), c0: 0, j0: 0, hb: 0, beside: 0,
         };
         let cell: Box<dyn Fn(i32, i32) -> i32> = match sh {
             1 => {
@@ -124,9 +127,8 @@ impl<'a> S<'a> {
                 let mut ns = if g >= 18 { 5 } else if tall { 4 } else { 3 }.min((by - r) / 2).min(g);
                 let (mut lev, mut edge) = (vec![n], vec![(ny - 2 * r) / 2]);
                 if ns > 0 {
-                    // whole groups each step goes down: even, adding up to about this share of the shaft
-                    let t = ns.max(g.min(rnd(g as f64 * if tall { 0.55 } else { 0.43 })));
-                    let q = (t / ns).max(1);
+                    // whole groups each step goes down: even, and together most of the shaft, so that the stair is the building
+                    let q = rnd(g as f64 * if ns == 1 { 0.45 } else if ns == 2 { 0.55 } else { 0.68 } / ns as f64).max(1);
                     for t in split((by - r) / 2, ns) { lev.push(lev[lev.len() - 1] - q * rr); edge.push(edge[edge.len() - 1] - 2 * t) }
                 }
                 if by == 4 && g > 1 { ns = 1; lev = vec![n, n - rnd(g as f64 * 0.35).max(1) * rr]; edge = vec![1, 0] } // a shallow lot: one step of half a bay
@@ -179,6 +181,8 @@ impl<'a> S<'a> {
                 let (s1, s2) = (rnd(g as f64 * 0.28).max(1), rnd(g as f64 * 0.57).max(2));
                 let (ha, hbb) = (hb.max(n - s1 * rr), hb.max(n - s2 * rr));
                 (s.c0, s.j0, s.hb) = (c0, j0, hb);
+                let free = c0 - sa - 1;
+                if (j0 - 1) as f64 * py < 3.95 && free as f64 * px > 4.2 { s.beside = free }
                 s.gd = s.gd.min(j0); // the garden stays clear of the tower
                 Box::new(move |i, j| {
                     let (e, a) = (i.min(nx - 1 - i), (j - j0).min(ny - 1 - j));
@@ -205,7 +209,10 @@ impl<'a> S<'a> {
     fn x(&self, i: i32) -> f64 { self.gx[i as usize] }
     fn y(&self, j: i32) -> f64 { self.gy[j as usize] }
     /// a side of the low block that the portico tower's rooftop touches (that has hedges of its own)
-    fn by_roof(&self, r: &Run) -> bool { !r.x && r.a.min(r.b) < self.j0 - 1 && (r.side == 3 || self.gw == 0 || r.l == self.nx - self.gw) }
+    fn by_roof(&self, r: &Run) -> bool {
+        if self.beside > 0 { return r.side == 3 }
+        !r.x && r.a.min(r.b) < self.j0 - 1 && (r.side == 3 || self.gw == 0 || r.l == self.nx - self.gw)
+    }
     fn in_tray(&self, c: (i32, i32)) -> bool { self.top.is_some_and(|t| c.0 >= t[0] && c.0 < t[2] && c.1 >= t[1] && c.1 < t[3]) }
 
     // ---------------------------------------------------------------- pieces
@@ -290,12 +297,19 @@ impl<'a> S<'a> {
         let slot = n == 1 && (ta == Turn::In || tb == Turn::In);
         let far = self.m.l == 2;
         let (b, rr) = (self.b, self.rr);
-        if far && !slot { // one flat face in the average colour of glass, sills and courses; the piers stay
+        let st = r.stops();
+        // half a bay left over at a corner is solid granite: a broad corner pier, never a slit of a window
+        if !slot { for w in st.windows(2) {
+            if (w[1] - w[0]).abs() == 1 && n > 1 { let u = (w[0] - r.a).abs() as f64 * p; self.s("Stone", fr, u, u + p, INS - 0.02, 0.2, z0, z1, "lrkbt") }
+        } }
+        if far && !slot { // one flat face in the average colour of glass and sills, with the piers and the courses of the groups as flat strips
             let (a0, a1) = (fr.at(-ea, 0.12, 0.0), fr.at(l + eb, 0.12, 0.0));
             let zt = if f1 == self.n { (f1 - rr) as f64 * FL + 0.4 } else { z1 };
             for (mat, z0, z1) in [("Grid", z0, zt), ("GridTop", zt, z1)] {
-                if z1 > z0 { self.m.quad_uv(mat, [a0[0], a0[1], z0], [a1[0], a1[1], z0], [a1[0], a1[1], z1], [a0[0], a0[1], z1], [[0.0, z0], [l, z0], [l, z1], [0.0, z1]], [0.0; 2]) }
+                if z1 - z0 > 0.1 { self.m.quad_uv(mat, [a0[0], a0[1], z0], [a1[0], a1[1], z0], [a1[0], a1[1], z1], [a0[0], a0[1], z1], [[0.0, z0], [l, z0], [l, z1], [0.0, z1]], [0.0; 2]) }
             }
+            for k in &st[1..st.len() - 1] { let u = (k - r.a).abs() as f64 * p; self.s("Stone", fr, u - PW / 2.0, u + PW / 2.0, 0.0, 0.30, z0, z1, "lrkbt") }
+            for f in f0..f1 { if (f - b).rem_euclid(rr) == 0 { let z = f as f64 * FL; self.s("Stone", fr, 0.0, l, 0.0, 0.24, z - 0.56, z + 0.46, if self.n > 40 { "lrkbt" } else { "lrkb" }) } }
             return;
         }
         let u = if r.sg > 0 { r.a as f64 * p } else { (100 - r.a) as f64 * p } - ea;
@@ -310,7 +324,6 @@ impl<'a> S<'a> {
             }
             return;
         }
-        let st = r.stops();
         // a slim jamb where the wall dies into the step behind it
         if ta == Turn::In { self.s("Stone", fr, -INS, 0.5, INS - 0.02, 0.12, z0, z1, "bt") }
         if tb == Turn::In { self.s("Stone", fr, l - 0.5, l + INS, INS - 0.02, 0.12, z0, z1, "bt") }
@@ -333,20 +346,13 @@ impl<'a> S<'a> {
                     self.s("Stone", fr, u0, u1, INS - 0.02, 0.30, z - 0.62, z + 0.85, "kt");
                     let c0 = if first > 0 { u0 - 0.02 } else if ta == Turn::Out { -e } else { 0.3 };
                     let c1 = if q < n { u1 + 0.02 } else if tb == Turn::Out { l + e } else { l - 0.3 };
-                    self.s("Trim", fr, c0, c1, INS - 0.02, e, z + 0.80 + dz, z + 1.08 + dz, &format!("k{k}"));
+                    self.s("Trim", fr, c0, c1, INS - 0.02, e, z + 0.80 + dz, z + 1.12 + dz, &format!("k{k}"));
                 } else if group(f) {
-                    self.s("Stone", fr, u0, u1, INS - 0.02, 0.30, z - 0.62, z + 0.22, "lrkt");
-                    self.s("Trim", fr, u0, u1, INS - 0.02, 0.38, z + 0.22, z + 0.46, &format!("lrk{k}"));
-                    if self.m.near() && f > b { // a square boss where each pier crosses the pale courses
-                        for k0 in &st[1..st.len() - 1] {
-                            let j = (k0 - r.a).abs();
-                            if j > first && j < q { let u = j as f64 * p; self.s("Trim", fr, u - 0.25, u + 0.25, -PW / 2.0 + 0.02, PW / 2.0 + 0.055, z - 0.02, z + 0.48, "k") }
-                        }
-                    }
+                    self.s("Stone", fr, u0, u1, INS - 0.02, 0.24, z - 0.56, z + 0.16, "lrkt");
+                    self.s("Trim", fr, u0, u1, INS - 0.02, 0.30, z + 0.16, z + 0.46, &format!("lrk{k}"));
                 } else if f1 == self.n && f > self.n - rr { self.s("Metal", fr, u0, u1, INS - 0.02, -0.14, z - 0.34, z + 0.3, &format!("lrk{k}")) }
                 else {
-                    self.s("Stone", fr, u0, u1, INS - 0.02, 0.08, z - 0.48, z + 0.10, &format!("lrkt{k}"));
-                    self.s("Trim", fr, u0, u1, INS - 0.02, 0.13, z + 0.10, z + 0.40, &format!("lrk{k}"));
+                    self.s("Stone", fr, u0, u1, INS - 0.02, 0.10, z - 0.42, z + 0.36, &format!("lrk{k}")); // one plain member: a square grid, not stripes
                 }
             }
         }
@@ -357,16 +363,16 @@ impl<'a> S<'a> {
 
     // ---------------------------------------------------------------- the crown
     /// Height of the parapet above the tray over the wall of a cell. It goes on climbing in the same steps: two sided
-    /// stair, crow stepped gables at both ends of the ridge; corner stair, up both ways round the tray to the back corner.
+    /// stair, one or two broad steps at both ends of the ridge; corner stair, up both ways round the tray to the back corner.
     fn crown(&self, c: (i32, i32), side: usize) -> f64 {
-        let rs = if self.n > 12 { 1.2 } else if self.n > 5 { 0.75 } else { 0.45 };
+        let rs = if self.n > 12 { 1.5 } else if self.n > 8 { 1.1 } else if self.n > 5 { 0.8 } else { 0.5 };
         let [ia, ja, ib, jb] = self.top.unwrap_or_default();
         let (i, j) = c;
-        if self.sh == 1 && side % 2 == 1 { return 0.86 + rs * 3.min(j - ja).min(jb - 1 - j) as f64 }
+        if self.sh == 1 && side % 2 == 1 { return 0.86 + rs * 2.min((j - ja) / 2).min((jb - 1 - j) / 2) as f64 }
         if self.sh == 2 {
             let (m, n) = ((ib - ia) / 2, (jb - ja) / 2);
             let (e, f) = ((ib - 1 - i).div_euclid(2), (j - ja).div_euclid(2)); // bays from the front corner
-            return 0.86 + rs * 0.62 * [e, f, n + e, m + f][side] as f64;
+            return 0.86 + rs * (4 * [e, f, n + e, m + f][side] / (m + n)) as f64; // three broad steps from corner to corner
         }
         0.86
     }
@@ -375,7 +381,7 @@ impl<'a> S<'a> {
         let (p, fr) = (self.pitch(r), r.f);
         let ks: Vec<i32> = (0..(r.b - r.a).abs()).map(|q| r.a + q * r.sg).collect();
         let hc: Vec<f64> = ks.iter().map(|k| self.crown(r.cell(*k), r.side)).collect();
-        self.s("Trim", fr, 0.0, ks.len() as f64 * p, 0.2, 0.40 + dz, z - 0.62, z - 0.22, "k");
+        self.s("Trim", fr, 0.0, ks.len() as f64 * p, 0.2, 0.44 + dz, z - 0.62, z - 0.22, "k");
         let simple = self.m.l == 2;
         let mut q = 0;
         while q < ks.len() {
@@ -392,14 +398,14 @@ impl<'a> S<'a> {
             else {
                 let m = 0.42f64.min(p * 0.26);
                 let first = k % 2 == if r.sg > 0 { 0 } else { 1 };
-                let a0 = u0 + if first || self.sh == 1 { m } else { 0.0 };
-                let a1 = u1 - if !first || self.sh == 1 { m } else { 0.0 };
+                let a0 = u0 + if first { m } else { 0.0 };
+                let a1 = u1 - if !first { m } else { 0.0 };
                 self.s("Stone", fr, u0, u1, 0.32, 0.30, z - 1.0, z + 1.0, &sk);
                 if a0 > u0 { self.s("Stone", fr, u0, a0, 0.32, 0.30, z + 1.0, t - 0.6, "bt") }
                 if a1 < u1 { self.s("Stone", fr, a1, u1, 0.32, 0.30, z + 1.0, t - 0.6, "bt") }
                 self.s("Stone", fr, u0, u1, 0.32, 0.30, t - 0.6, t, &format!("t{sk}"));
             }
-            self.s("Trim", fr, u0 - if lo < c { 0.12 } else { 0.0 }, u1 + if hi < c { 0.12 } else { 0.0 }, 0.40, 0.42, t, t + 0.22, self.m.pick("", "b", "b"));
+            self.s("Trim", fr, u0 - if lo < c { 0.12 } else { 0.0 }, u1 + if hi < c { 0.12 } else { 0.0 }, 0.40, 0.52 + dz, t - 0.02, t + 0.30, self.m.pick("", "b", "b"));
         }
     }
     // ---------------------------------------------------------------- parapets and copings, hedges behind them
@@ -415,12 +421,12 @@ impl<'a> S<'a> {
                 let tray = self.in_tray(r.cell(r.a)) || (sh == 3 && hh == self.hb && self.by_roof(&r));
                 if tray && sh != 3 { self.crown_wall(&r, z, dz); continue }
                 if sh == 3 && hh == n {
-                    self.s("Trim", fr, -ea, l + eb, 0.2, 0.40 + dz, z - 0.62, z - 0.22, "k");
+                    self.s("Trim", fr, -ea, l + eb, 0.2, 0.44 + dz, z - 0.62, z - 0.22, "k");
                     if r.x { continue } // the gables stand here
                 }
                 let lid = self.m.pick("", "b", "blrk");
                 self.s("Stone", fr, -ea, l + eb, 0.32, 0.30, z - if sh != 3 || hh < n { 0.62 } else { 1.0 }, z + 0.86 + dz, "t");
-                self.s("Trim", fr, -ea, l + eb, 0.40, 0.42, z + 0.86 + dz, z + 1.08 + dz, lid);
+                self.s("Trim", fr, if ta == Turn::Out { -0.52 - dz } else { -ea }, l + if tb == Turn::Out { 0.52 + dz } else { eb }, 0.40, 0.52 + dz, z + 0.84 + dz, z + 1.16 + dz, lid);
                 if tray || (sh == 3 && hh == n) || k == 1 { continue }
                 self.beds(&r, hh, ta, tb);
             }
@@ -448,7 +454,7 @@ impl<'a> S<'a> {
             self.ball("Leaf", c, e.min((i1 - 0.3) * 0.6), e * 0.9);
         }
     }
-    // ---------------------------------------------------------------- piers: from the terrace or the base to a cap above the coping
+    // ---------------------------------------------------------------- piers: from the terrace or the base up to the underside of the coping
     fn piers(&mut self) {
         let (n, b) = (self.n, self.b);
         for i in 0..=self.nx {
@@ -462,23 +468,20 @@ impl<'a> S<'a> {
                     if t == Turn::Out || (t == Turn::Flat && ((on == (c4[3] > f0) && i % 2 == 0) || (on == (c4[1] > f0) && j % 2 == 0))) { s = Some(f0); break }
                 }
                 let hi = *c4.iter().max().unwrap();
+                if self.m.l == 2 && s.is_some_and(|f| self.turn((i, j), f) == Turn::Flat) && self.turn((i, j), hi - 1) != Turn::Out { continue } // from afar the piers along a wall are flat strips on it
                 let s = match s { Some(s) => s, None if hi == b && self.turn((i, j), 0) == Turn::Out => b, _ => continue };
                 let z0 = s as f64 * FL - if s == b { 0.3 } else { 0.0 };
-                let z1 = hi as f64 * FL + 1.02 + if hi == n { (self.cp.get(&(i, j)).unwrap_or(&0.86) - 0.86).max(0.0) } else { 0.0 };
+                let z1 = hi as f64 * FL + 0.85 + if hi == n { (self.cp.get(&(i, j)).unwrap_or(&0.86) - 0.86).max(0.0) } else { 0.0 };
                 let (x, y) = (self.x(i), self.y(j));
                 // no face where the building stands behind it to the top
                 let mut hide = String::from("bt");
                 for (k, a, b) in [("l", 0, 3), ("f", 0, 1), ("r", 1, 2), ("k", 2, 3)] { if c4[a].min(c4[b]) == hi { hide += k } }
                 if self.sh == 3 && hi == n && self.c0 < i && i < self.nx - self.c0 { self.post("Stone", x, y, z0, self.ht - 1.0, PW, &hide); continue } // under the gables the gable's own piers take over
                 if self.m.l == 2 { // shaft and cap in one
-                    hide += "b";
-                    self.post("Stone", x, y, z0, z1 + 0.32, PW, &hide);
-                    let e = PW / 2.0;
-                    self.m.quad("Trim", [x - e, y - e, z1 + 0.32], [x + e, y - e, z1 + 0.32], [x + e, y + e, z1 + 0.32], [x - e, y + e, z1 + 0.32]);
+                    self.post("Stone", x, y, z0, z1, PW, &hide);
                     continue;
                 }
                 self.post("Stone", x, y, z0, z1, PW, "bt");
-                self.post("Trim", x, y, z1, z1 + 0.32, PW + 0.12, if self.m.near() { "" } else { "b" });
             }
         }
     }
@@ -508,15 +511,24 @@ impl<'a> S<'a> {
         // wide steps: a tree at every other bay along their edges
         for i in (1..nx - 1).step_by(2) { for j in (1..ny - 1).step_by(2) {
             let q = self.hh(i, j);
-            if q < self.b || q == self.n || (self.sh == 3 && i < nx - self.gw && j < self.j0) || (-1..=1).any(|a| (-1..=1).any(|b| self.hh(i + a, j + b) != q)) { continue }
+            if q < self.b || q == self.n || (self.sh == 3 && i < nx - self.gw && j < self.j0) || i <= self.beside || (-1..=1).any(|a| (-1..=1).any(|b| self.hh(i + a, j + b) != q)) { continue }
             let (x, y, z) = (self.x(i) + self.px * 0.5, self.y(j) + self.py * 0.5, q as f64 * FL);
             let same = |a: i32, b: i32| (0..2).all(|c| (0..2).all(|d| self.hh(i + 2 * a + c, j + 2 * b + d) == q));
             if same(1, 0) && same(-1, 0) && same(0, 1) && same(0, -1) { // the middle of a wide deck: lawns with paths between them
-                self.m.bx("Green", x - self.px + 0.45, y - self.py + 0.45, z + 0.02, x + self.px - 0.45, y + self.py - 0.45, z + 0.24, "b");
+                // long lawns: they join along the deck, with a path across at every fourth bay
+                let run = |a: i32, b: i32| (1..40).take_while(|k| same(a * k, b * k)).count();
+                let (kx, ky) = (run(1, 0) + run(-1, 0), run(0, 1) + run(0, -1));
+                let along = kx >= ky;
+                if kx.min(ky) > 6 { continue } // where two decks meet, an open square
+                let (ex, ey) = if along { (if i / 2 % 4 == 0 { 0.6 } else { 0.0 }, 0.45) } else { (0.45, if j / 2 % 4 == 0 { 0.6 } else { 0.0 }) };
+                self.m.bx("Green", x - self.px + ex, y - self.py + ey, z + 0.02, x + self.px, y + self.py - if along { ey } else { 0.0 }, z + 0.24, "b");
                 continue;
             }
+            // on a deck with lawns every other tree stands back
+            let wide = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|d| (1..3).all(|k| same(d.0 * k, d.1 * k)) && same(-d.0, -d.1) == false) && [(1, 1), (-1, 1), (1, -1), (-1, -1)].iter().any(|d| same(d.0, d.1) && same(2 * d.0, 2 * d.1));
+            if wide && (i / 2 + j / 2) % 2 == 1 { continue }
             if self.m.near() { self.m.bx("Trim", x - 0.8, y - 0.8, z + 0.02, x + 0.8, y + 0.8, z + 0.5, "b") }
-            self.m.bx("Green", x - 0.68, y - 0.68, z + self.m.pick(0.5, 0.02, 0.02), x + 0.68, y + 0.68, z + 0.8, "b");
+            if self.m.mid() { self.m.bx("Green", x - 0.68, y - 0.68, z + self.m.pick(0.5, 0.02, 0.02), x + 0.68, y + 0.68, z + 0.8, "b") }
             let (a, c) = (self.r.uniform(2.3, 3.0), self.r.uniform(1.15, 1.5));
             self.tree(x, y, z + 0.6, a, c);
         } }
@@ -550,7 +562,7 @@ impl<'a> S<'a> {
                 let (u0, u1, ctr) = (q as f64 * px, (q + 1) as f64 * px, q.min(m - 1 - q));
                 let lo = 2 * q < m;
                 self.s("Stone", f, u0, u1, 0.5, 0.30, h - 1.0, z, "bt");
-                self.s("Trim", f, u0 - if lo { 0.12 } else { 0.0 }, u1 + if lo { 0.0 } else { 0.12 }, 0.6, 0.42, z, z + 0.24, "");
+                self.s("Trim", f, u0 - if lo { 0.12 } else { 0.0 }, u1 + if lo { 0.0 } else { 0.12 }, 0.6, 0.52, z, z + 0.28, "");
                 if ctr >= 1 && self.m.mid() { // a window that climbs with the steps
                     let mut v0 = u0 + if q != m / 2 || m % 2 == 1 { 0.3 } else { 0.08 };
                     let mut v1 = u1 - if q != m / 2 - 1 || m % 2 == 1 { 0.3 } else { 0.08 };
@@ -562,7 +574,7 @@ impl<'a> S<'a> {
             }
             for q in (2..m).step_by(2) { // the piers run up the gable to the step above them
                 let u = q as f64 * px;
-                self.s("Stone", f, u - PW / 2.0, u + PW / 2.0, -0.2, PW / 2.0, h - 1.0, zt(q - 1).min(zt(q)), "bkt");
+                self.s("Stone", f, u - PW / 2.0, u + PW / 2.0, -0.2, 0.46, h - 1.0, zt(q - 1).min(zt(q)), "bkt");
             }
         }
         let xm = (xa + xb) / 2.0;
@@ -583,9 +595,9 @@ impl<'a> S<'a> {
                 m.obox("Roof", [x, y, za], cross(up, u), up, u, 0.12, 0.26, ln, "bt");
             }
         }
-        m.bx("Trim", xm - 0.22, y0, zr - 0.1, xm + 0.22, y1, zr + 0.3, "b");
+        m.bx("Trim", xm - 0.22, y0 + 0.03, zr - 0.1, xm + 0.22, y1 - 0.03, zr + 0.3, "b");
         let t = Tray { x0: self.x(0) + 0.5, y0: self.y(1) + 0.3, x1: self.x(self.nx - self.gw) - 0.5, y1: self.y(self.j0) - 0.6, z: self.hb as f64 * FL + 0.03 };
-        self.info.trays = vec![t];
+        self.info.trays = vec![if self.beside == 0 { t } else { Tray { x1: self.x(self.beside) - 0.6, y1: self.y(self.ny) - 1.9, ..t } }];
     }
 
     // ---------------------------------------------------------------- street pieces
@@ -688,6 +700,9 @@ impl<'a> S<'a> {
                 self.post("Trim", x, y, zt - 0.3, zt, 1.32, "");
             } else {
                 let hide = if *m == r.a || *m == r.b { "b" } else { ["bk", "bl", "bf", "br"][side] }; // no back behind the glass
+                // between the corners they stand back a little, so that the windows show from the side
+                let e = if *m == r.a || *m == r.b { 0.0 } else { BACK };
+                let (x, y) = (x - f.o[0] * e, y - f.o[1] * e);
                 self.post("Plinth", x, y, ZP, 0.95, 1.24, hide);
                 self.post("Stone", x, y, 0.95, zt + 0.02, 1.06, hide);
             }
@@ -718,8 +733,8 @@ impl<'a> S<'a> {
             } else if side < 2 && !inner && q as i32 == k / 2 {
                 self.doors(f, uc, 0.42, ZP, 2.2f64.min(2.0 * p - 1.2), 2.7, true, false, side as u8 * 2);
                 self.base_window(f, u0, u1, ZP + 3.1, zt, uc, false);
-                self.lamp(f, s0, 0.53, 2.9);
-                self.lamp(f, s1, 0.53, 2.9);
+                self.lamp(f, s0, 0.53 - BACK, 2.9);
+                self.lamp(f, s1, 0.53 - BACK, 2.9);
             } else { self.base_window(f, u0, u1, ZP, zt, uc, true) }
         }
     }
@@ -794,7 +809,7 @@ impl<'a> S<'a> {
                 for q in 1..n { let v = s0 + (s1 - s0) * q as f64 / n as f64; self.s("Metal", f, v - 0.05, v + 0.05, 0.42, -0.25, 0.72, zg, "bkt") }
             } }
             u += wide;
-            if c + 1 < ln.len() { self.lamp(f, u, 0.53, 2.9) }
+            if c + 1 < ln.len() { self.lamp(f, u, 0.53 - BACK, 2.9) }
         }
     }
     /// The way in to the floors above, between the shops: a pale stone frame as tall as the shopfronts, doors under a canopy.
@@ -805,7 +820,7 @@ impl<'a> S<'a> {
         let w = (b - a - 0.9).min(2.0);
         self.doors(f, um, 0.42, ZP, w, 2.5, true, false, 0);
         self.s("Metal", f, um - 0.06, um + 0.06, 0.43, -0.2, 3.2, zs - 0.75, "bkt");
-        for u in [u0, u1] { self.lamp(f, u, 0.53, 2.9) }
+        for u in [u0, u1] { self.lamp(f, u, if u < 0.1 { 0.53 } else { 0.53 - BACK }, 2.9) }
     }
     /// a sloping cloth with a valance and closed ends
     fn awning(&mut self, f: Fr, u0: f64, u1: f64, zg: f64) {
@@ -853,9 +868,9 @@ impl<'a> S<'a> {
                         self.m.quad("Frame", [x, a, ze + 0.15], [x, b, ze + 0.15], [xm, b, zr + 0.15], [xm, a, zr + 0.15]);
                     }
                 }
-                for w in 0..=4 {
-                    let yy = ya + 0.1 + (y - 0.2) * w as f64 / 4.0;
-                    self.m.obox("Frame", [x, yy, ze], cross(up, u), up, u, if w > 0 && w < 4 { 0.12 } else { 0.2 }, 0.26, l, "");
+                for w in 0..=3 {
+                    let yy = ya + 0.15 + (y - 0.3) * w as f64 / 3.0;
+                    self.m.obox("Frame", [x, yy, ze], cross(up, u), up, u, if w > 0 && w < 3 { 0.10 } else { 0.22 }, 0.24, l, "");
                 }
                 self.m.bx("Frame", x - 0.14, ya, ze - 0.28, x + 0.14, yb, ze + 0.04, "");
             }

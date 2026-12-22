@@ -31,7 +31,7 @@ void vertex() {
 	vc = COLOR;
 	mp = VERTEX;
 	mn = NORMAL;
-	Car c = car_now(INSTANCE_ID, INSTANCE_CUSTOM, TIME);
+	Car c = car_now(INSTANCE_CUSTOM, TIME);
 	paint = c.paint;
 	brake = c.brake;
 	vec3 v = pedal(VERTEX, UV, c.s) * c.size;

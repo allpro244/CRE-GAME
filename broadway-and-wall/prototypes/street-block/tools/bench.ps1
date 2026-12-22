@@ -6,6 +6,7 @@
 param(
   [string]$Exe = "",
   [string]$Town = "somewhere",                # the map: "somewhere" is the island every new game is cut from
+  [string]$Second = "",                       # a second town after the first, in its own game: "id,size,build-out" ("" for none)
   [string]$Parts = "graphics,months,clicks"   # developers: only some of them
 )
 $ErrorActionPreference = "Stop"
@@ -15,10 +16,11 @@ if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) "GodotPanelsTest.ex
 $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
 $home0 = Split-Path $Exe
 
-$titles = @{ start = "opening the city"; months = "three years of months"; graphics = "graphics, Low to Ultra"; clicks = "click delay" }
+$titles = @{ start = "opening the city"; months = "three years of months"; graphics = "graphics, Low to Ultra"; clicks = "click delay"; tour = "a second, bigger town" }
 $order = @("start", "graphics", "months", "clicks")
+if ($Second) { $order += "tour" }
 # minutes before a part counts as hung; the page stops itself a little earlier (bench.ts ONE). 28.5 for all of them.
-$limits = @{ start = 5; graphics = 14.5; months = 8.5; clicks = 7 }
+$limits = @{ start = 5; graphics = 14.5; months = 8.5; clicks = 11; tour = 5.5 }
 $deadline = (Get-Date).AddMinutes(28.5)
 $results = [ordered]@{}    # part -> "ok", or why not
 $retried = [ordered]@{}    # part -> why its first try failed, when the second was ok
@@ -140,13 +142,13 @@ function Read-Json([string]$path) {
 }
 
 # One game, playing these parts. Returns the part it was in when it ended ("done" when it finished) and why it was stopped.
-function Run-Game([string]$name, [string[]]$parts) {
+function Run-Game([string]$name, [string[]]$parts, [string[]]$map = @($Town, "giant", "metropolis")) {
   $json = Join-Path $dir "$name.json"; $log = Join-Path $dir "$name.log"
   $samples = Join-Path $dir "$name.samples.csv"; $csv = Join-Path $dir "$name.clicks.csv"
   "unix_ms,game_ws_mb,game_private_mb,game_cpu_pct,webview_ws_mb,webview_private_mb,webview_cpu_pct,webview_procs,gpu_util_pct,gpu_mem_mb,gpu_clock_mhz,gpu_power_w,sys_cpu_pct,part" | Set-Content -LiteralPath $samples
   "id,down_ms,up_ms,status" | Set-Content -LiteralPath $csv
   $launched = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $gameArgs = @("--gpu-profile", "--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-town=$Town", "--pcbench-size=giant", "--pcbench-dev=metropolis",
+  $gameArgs = @("--gpu-profile", "--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-town=$($map[0])", "--pcbench-size=$($map[1])", "--pcbench-dev=$($map[2])", "--pcbench-of=$($order.Count)",
     "--pcbench-seed=20261216", "--pcbench-runseed=777", "--pcbench-years=0", "--pcbench-launched=$launched", "--pcbench-out=`"$json`"")
   $p = Start-Process -FilePath $Exe -WorkingDirectory $home0 -ArgumentList $gameArgs -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
   $null = $p.Handle   # (kept, so its exit code can be read)
@@ -259,7 +261,7 @@ function Run-Game([string]$name, [string[]]$parts) {
   foreach ($x in "part", "part.tmp", "click", "click.tmp", "tmp") { Remove-Item -LiteralPath "$json.$x" -Force -ErrorAction SilentlyContinue }
   $code = $null; try { $code = $p.ExitCode } catch { }
   if (-not $why -and $at -ne "done") { $why = "the game closed or crashed (exit code $code)" }
-  $null = $runs.Add([ordered]@{ name = $name; parts = $parts; launched_unix_ms = $launched; ended_in = $at; exit_code = $code; page_memory_setting = $setting; why = $why })
+  $null = $runs.Add([ordered]@{ name = $name; parts = $parts; launched_unix_ms = $launched; town = $map[0]; ended_in = $at; exit_code = $code; page_memory_setting = $setting; why = $why })
   return @{ at = $at; why = $why; json = $json }
 }
 
@@ -334,6 +336,18 @@ try {
     $again = @((Read-Json $r.json).page.parts | Where-Object { $_.name -eq $x -and $null -ne $_.secs })[0]
     if ($again -and -not $again.error) { $results[$x] = "ok"; $retried[$x] = $first }
     else { $results[$x] = "$first; again in a fresh game: $(if ($again) { $again.error } else { $r.why })" }
+  }
+  # The second town, last and in a game of its own, so nothing it does can touch what is already measured
+  if ($Second) {
+    if ((Get-Date).AddMinutes(8) -gt $deadline) { $results["tour"] = "left out: under 8 minutes were left" }
+    else {
+      Say "  Now $($titles["tour"]) ($($Second.Split(',')[0]))."
+      $r = Run-Game "run$($runs.Count + 1)-second-town" @("tour") ($Second -split ",")
+      $page = (Read-Json $r.json).page
+      $did = @($page.parts | Where-Object { $_ -and $_.name -eq "tour" -and $null -ne $_.secs })[0]
+      $opened = @($page.parts | Where-Object { $_ -and $_.name -eq "start" -and $_.error })[0]
+      $results["tour"] = $(if ($did) { if ($did.error) { "$($did.error)" } else { "ok" } } elseif ($opened) { "$($opened.error)" } elseif ($r.why) { $r.why } else { "it left no results" })
+    }
   }
 } catch {
   $results["launcher"] = "$_"

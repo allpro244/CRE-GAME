@@ -53,6 +53,7 @@ import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, se
 import { cityList, cityName, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
 import { siteGeometry, applySplitFeatures } from "@/shared/lotsplitGeom";
 import { cutTownOffThread } from "@/state/townClient";
+import { cityUp, offerCity, riseNow, setRise } from "@/state/cityRise";
 import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
@@ -202,7 +203,6 @@ interface AppState {
   resume: Resume | null;
   /** The town being generated right now, so the screen can say what it is doing. */
   building: string | null;
-  setData: (d: { parcels: ParcelTable; adjacency: Adjacency; manifest: DataManifest; city?: GeneratedCity }) => void;
   /** Select it; from anywhere but the map itself the camera goes there too (owner). */
   select: (bbl: string | null) => void;
   hover: (bbl: string | null) => void;
@@ -389,6 +389,8 @@ interface AppState {
   openBiz: (fid: number | null) => void;
   /** The industry the Markets → Industries view is showing its supply chain for. */
   industryFocus: string | null;
+  /** Counts the picks, so the view brings an industry to hand even when it was the last one picked. */
+  industryPicks: number;
   openIndustry: (id: string | null) => void;
   /**
    * MARK THE OLDEST INTERRUPTION READ.
@@ -619,7 +621,7 @@ function queueYearReview(prev: GameState, next: GameState, set: (partial: Partia
   // a line inside one year flashed on every crossing.
   const flashed = tierFlashed.get(next.seed) ?? -1;
   if (t1.tier > t0.tier && t1.tier > bestMarked && t1.tier > flashed) {
-    got.push(`Reputation: ${t1.label}`);
+    got.push(`Firm's standing: ${t1.label}`);
     tierFlashed.set(next.seed, t1.tier);
   }
   if (got.length) set({ milestoneFlash: got });
@@ -661,7 +663,7 @@ function queueDeliveryCeremony(
     if (own && oh && parcels) {
       const v = ownedHoldingValue(next, parcels, oh);
       const addr = resolveRec(parcels, next, own)?.address ?? own;
-      toast(`${addr} is finished. Worth ${usdShort(v)}, total cost ${usdShort(oh.costBasis)}.`);
+      sayAfter(`${addr} is finished. Worth ${usdShort(v)}, total cost ${usdShort(oh.costBasis)}.`);
     }
     return;
   }
@@ -691,7 +693,7 @@ function queueDeliveryCeremony(
     },
   });
   if (player.includes(bbl)) {
-    toast(`${rec?.address ?? "Your building"} is finished.`);
+    sayAfter(`${rec?.address ?? "Your building"} is finished.`);
   }
 }
 
@@ -802,6 +804,9 @@ function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: s
   useStore.setState({ toast: { text: text.replace(/ [\u2013\u2014] /g, ", "), kind, at: Date.now(), attnKey } });
 }
 
+/** Said after this tick: the month's own line comes in the same one, and the page draws only the last. */
+const sayAfter = (text: string) => { setTimeout(() => toast(text), 30); };
+
 // WHAT AN ORDER DID, IN ONE LINE: read from the game before it (a) and after it (b), never from the engine's words.
 const addressOf = (bbl: string) => useStore.getState().parcels?.[bbl]?.address ?? "the building";
 /** Your cash across an order. The engine pays the line of credit down out of idle cash in the same step: added back. */
@@ -821,7 +826,7 @@ function ownerShut(s: GameState, bbl: string): string | null {
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
-  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` You paid a ${usdShort(d.deposit)} deposit.` : ""} Choose a loan and close${d.closeByM ? ` by ${monthLabel(d.closeByM)}` : ""}.`;
+  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` You paid a ${usdShort(d.deposit)} deposit.` : ""} Choose a loan and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
 /** What an owner you rang said to your price. */
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
@@ -855,7 +860,7 @@ function recapBit(a: GameState, b: GameState): string {
   if (r.months <= 1) return "";
   const bits: string[] = [];
   bits.push(`Net worth ${usdSigned(r.nw1 - r.nw0)}`);
-  if (r.leases) bits.push(`${r.leases} lease${r.leases === 1 ? "" : "s"} signed`);
+  if (r.leases) bits.push(`${r.leases} new lease${r.leases === 1 ? "" : "s"}`);
   if (r.bought) bits.push(`${r.bought} bought`);
   if (r.sold) bits.push(`${r.sold} sold`);
   if (r.delivered) bits.push(`${r.delivered} delivered`);
@@ -871,7 +876,8 @@ async function writeNamed(slot: string, game: GameState): Promise<boolean> {
     return false;
   }
   await useStore.getState().refreshSlots();
-  toast(`Saved as ${slot}, ${monthLabel(game.month)}.`);
+  const date = monthLabel(game.month);
+  toast(`Saved as ${slot}${slot.includes(date) ? "" : `, ${date}`}.`);
   return true;
 }
 
@@ -938,11 +944,28 @@ async function buildTown(island: string, seed: number, size: string, dev: string
   // the desktop's native engine (state/nativeNewGame.ts), the only engine there is
   const { built } = await cutTownOffThread(req);
   const parcels = built.parcels as ParcelTable;
+  setRise({ cut: true });
   if (!deal) return { built, parcels, game: undefined };
   if (!nativeNewGameOn()) throw new Error("no engine: a new game is dealt by the desktop app's native engine");
-  const game = await nativeNewGame(parcels, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
+  // the engine deals the opening while Godot puts the town up: neither needs the other until both are done
+  const dealing = nativeNewGame(parcels, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
+  offerCity(built);
+  const game = await dealing;
   if (!game) throw new Error("the native engine could not deal the game");
   return { built, parcels, game };
+}
+/** The game goes on the page behind the start screen, so whoever draws the town hears of its empty shops and its sites
+ *  before it stands; then play begins, on a town that is up. */
+async function enterTown(game: GameState, built: GeneratedCity): Promise<void> {
+  if (riseNow().dealt !== undefined) setRise({ dealt: 1 });
+  const parcels = built.parcels as ParcelTable;
+  // one change, not two: a save's split lots are drawn into the city before anyone is sent it
+  useStore.setState({
+    parcels, bbls: Object.keys(parcels), adjacency: built.adjacency as Adjacency, manifest: built.manifest as DataManifest, city: built,
+    game, yearReviewY: null,
+  });
+  await cityUp();
+  useStore.setState({ phase: "playing", building: null });
 }
 /**
  * AUTOSAVE WITHOUT PUTTING INDEXEDDB BACK ON THE CLICK PATH.
@@ -1432,7 +1455,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   building: null,
   slots: [],
   autoSave: null,
-  setData: (d) => set({ ...d, bbls: Object.keys(d.parcels) }),
   select: (bbl0) => {
     // Keep the map click snappy: close overlays immediately, paint the heavy
     // parcel desk as a transition so React can yield to the pointer first.
@@ -1808,7 +1830,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     const loi = game.lois.find((l) => l.id === id);
     if (action === "decline" && loi) toast(`Turned down ${loi.name} at ${addressOf(loi.bbl)}.`);
-    else if (r.msg) toast(r.msg);
+    else if (r.msg) toast(r.msg + moneyMoved(game, r.s, loi?.bbl));
     void persist(r.s);
     return { ok: true, msg: r.msg };
   },
@@ -1888,8 +1910,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   bizFocus: null,
   openBiz: (fid) => set({ bizFocus: fid }),
   industryFocus: null,
+  industryPicks: 0,
   openIndustry: (id) => {
-    set({ industryFocus: id, bizFocus: null });
+    set({ industryFocus: id, industryPicks: get().industryPicks + 1, bizFocus: null });
     if (id) get().setPage("industries");
   },
 
@@ -1961,7 +1984,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(answerAsk, [game, parcels, id, action]);
     if (r.err) { toast(r.err, "err"); if (r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
-    if (r.msg) toast(r.msg);
+    if (r.msg) toast(r.msg + moneyMoved(game, r.s, game.asks?.find((a) => a.id === id)?.bbl));
     void persist(r.s);
   },
 
@@ -2175,7 +2198,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const deal = r.s.talks?.[bbl];
     if (deal?.agreed) toast(agreedLine(deal));
     else if (!deal) toast(`The seller of ${addressOf(bbl)} refused, and the talks are over.`, "err");
-    else if (r.msg) toast(r.msg);
+    // (the one answer without a price in it: a last month's refusal)
+    else if (r.msg) toast(/\d/.test(r.msg) ? r.msg : `The seller turned down ${usdShort(price)} and wants ${usdShort(deal.theirPrice)}.`);
   },
 
   closeDeal: async (bbl, product, lev) => {
@@ -2468,7 +2492,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = await runNow(modifyNote, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s }); toast(r.msg ?? "Loan terms changed."); void persist(r.s);
+    set({ game: r.s }); const n = r.s.notes?.find((x) => x.id === id);
+    toast(`Loan restructured.${moneyMoved(game, r.s)}${n ? ` Its rate is now ${n.ratePct.toFixed(2)}%, due ${monthLabel(n.maturityM)}.` : ""}`); void persist(r.s);
   },
   fileNote: async (id) => {
     const { game, parcels } = get();
@@ -2522,7 +2547,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(buyPortfolio, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
-    toast(r.msg ?? "Package bought.");
+    toast(`Package bought.${moneyMoved(game, r.s)}`);
     void persist(r.s);
   },
   offerStreetBook: async (id, price) => {
@@ -2530,12 +2555,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game || !parcels) return;
     const r = await runNow(offerStreetBook, [game, parcels, id, price]);
     if (r.err) { toast(r.err, "err"); return; }
-    if ((r.s.portfolios ?? []).some((x) => x.id === id)) {
+    const book = (r.s.portfolios ?? []).find((x) => x.id === id);
+    if (book) {
       set({ game: r.s });
-      toast(r.msg ?? "The seller came back with a price.");
+      toast(book.talks ? `The seller wants ${usdShort(book.talks.theirPrice)}${book.talks.final ? ", their last price" : ""}.` : r.msg ?? "The seller did not take your offer.");
     } else {
       set({ game: r.s, page: "portfolio" });
-      toast(r.msg ?? "Package bought.");
+      toast(`Package bought.${moneyMoved(game, r.s)}`);
     }
     void persist(r.s);
   },
@@ -2554,7 +2580,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(acceptStreetBook, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
-    toast(r.msg ?? "Package bought.");
+    toast(`Package bought.${moneyMoved(game, r.s)}`);
     void persist(r.s);
   },
   payOffAtDiscount: async (bbl) => {
@@ -2628,8 +2654,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const next: GameState = { ...game, noAutoCure: !on };
     set({ game: next });
     toast(on
-      ? "On. When a loan breaks its terms, your firm pays it down from cash by itself."
-      : "Off. When a loan breaks its terms, the lender keeps that building's spare cash until you pay the loan down. After two years it treats the loan as in default.");
+      ? "On. When a loan breaks a covenant, your firm pays it down from cash by itself."
+      : "Off. When a loan breaks a covenant, the lender keeps that building's spare cash until you pay the loan down. After two years it treats the loan as in default.");
     void persist(next);
   },
 
@@ -2754,7 +2780,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(offerGroundLease, [game, parcels, bbl, years, review]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(r.msg ?? "Land offered for lease.");
+    toast(`${addressOf(bbl)} is offered on a ${Math.round(years)}-year ground lease. It waits for a tenant.`);
     void persist(r.s);
   },
 
@@ -2795,7 +2821,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const cash = r.s.cash - game.cash + paydown;
     if (sold && cardsOpen()) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : cash } });
     const opened = (r.s.exchanges?.length ?? 0) > (game.exchanges?.length ?? 0);
-    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : ` ${usdShort(cash)} added to cash.`}${
+    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : cash < 0 ? ` You paid ${usdShort(-cash)} to clear its loan and costs.` : ` ${usdShort(cash)} added to cash.`}${
       opened ? " The tax is put off if you buy in time: see Portfolio." : ""}`);
     void persist(r.s);
   },
@@ -3134,6 +3160,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // turned off in a past campaign, or a kind muted there, does not follow
     // the player into the next town.
     try { localStorage.setItem("bw:alerts", "on"); localStorage.setItem("bw:alerts-muted", "[]"); } catch { /* private mode */ }
+    setRise(null);
+    setRise({ dealt: 0 });
     set({ phase: "generating", building: islandName(island, seedIn), loadError: null, alertsOff: false, mutedAlerts: [] });
     await painted();
     try {
@@ -3171,18 +3199,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // every new town is Natural (owner, 2026-11-12); a written or fixed island ignores it
       const streets = setupIn?.streets === "classic" ? undefined : "natural" as const;
       const { built, parcels, game: dealt } = await buildTown(island, seed, size, dev, undefined, { runSeed, money, setup }, parks, streets);
-      get().setData({
-        parcels,
-        adjacency: built.adjacency as Adjacency,
-        manifest: built.manifest as DataManifest,
-        city: built,
-      });
       const opening = openingState(dealt!, {
         cityIsland: island, citySeed: seed, citySize: size, cityDev: dev, cityPlan: CITY_PLAN,
         cityParks: parks ?? "medium", cityStreets: streets ?? "classic", cityLots: Object.keys(parcels).length,
       });
       const g = pendingGoal.id ? { ...opening, goal: newGoal(pendingGoal.id, opening.month, opening) } : opening;
-      set({ game: g, phase: "playing", building: null, resume: null, yearReviewY: null });
+      await enterTown(g, built);
+      set({ resume: null });
       persist(g);
     } catch (e) {
       set({ phase: "menu", building: null });
@@ -3205,6 +3228,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   continueRun: async (requested) => {
     const r = requested ?? get().resume;
     if (!r) return;
+    setRise(null);
     set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null });
     await painted();
     try {
@@ -3246,13 +3270,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       setSeed(r.seed, r.island);
       setSize(r.size, r.island);
       setDev(r.dev, r.island);
-      get().setData({
-        parcels,
-        adjacency: built.adjacency as Adjacency,
-        manifest: built.manifest as DataManifest,
-        city: built,
-      });
-      set({ game: saved, phase: "playing", building: null, yearReviewY: null });
+      await enterTown(saved, built);
       if (r.state) persist(saved);
     } catch (e) {
       set({ phase: "menu", building: null });
@@ -3378,7 +3396,7 @@ useStore.subscribe((st, prev) => {
     aheadTimer = null;
     const now = useStore.getState();
     if (!now.game || !now.parcels || now.game.gameOver || simBusy()) return;
-    primeAhead(now.game, now.parcels, now.bbls, now.adjacency);
+    primeAhead(now.game, now.parcels, now.bbls, now.adjacency, now.cardSeen, !now.autoplay);
   }, 300);
 });
 

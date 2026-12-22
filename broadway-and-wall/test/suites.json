@@ -23,6 +23,7 @@
     "node test/mezz-coupon.mjs",
     "node test/rival-assembly.mjs",
     "node test/free-listing.mjs",
+    "node test/ask-steps.mjs",
     "node test/autolease-size-limit.mjs",
     "node test/fund.mjs",
     "node test/fund-builds.mjs",

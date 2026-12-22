@@ -11,7 +11,8 @@ extends RefCounted
 
 const ASK_S := 2.0
 const QUIET_S := 5.0
-const SOON_S := 60.0      # dead again this soon after it was opened again...
+const UP_S := 30.0        # a page opened again that has not begun to load by then never will
+const SOON_S := 180.0     # dead again this soon after it was opened again (its loading counts)...
 const SOON_MAX := 2       # ...more than this many times running: it is left closed
 
 var web: Control
@@ -70,10 +71,14 @@ func _lockfile() -> bool:
 
 
 func poll(delta: float) -> void:
-	if web == null or closing or quiet < 0.0:
+	if web == null or closing:
 		return
 	var d := minf(delta, 0.1)
 	age += d
+	if quiet < 0.0:
+		if opened_again and age > UP_S:     # (the browser still held its folder, and the add-on made no page)
+			_dead("it never came up")
+		return
 	quiet += d
 	asked += d
 	if asked >= ASK_S:

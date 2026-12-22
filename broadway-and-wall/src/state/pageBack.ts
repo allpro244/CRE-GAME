@@ -58,6 +58,8 @@ function noteGame(): void {
     const { game } = useStore.getState();
     out++;
     if (call === "state_release" || call === "state_pass") { base = null; lane = {}; }
+    // (left for it by the other lane: the screen's own game, or months already played on from it)
+    else if (call === "state_take") { base = game; lane = { good: true, ahead: true }; }
     // (a state is put there, whole or as what changed: the engine keeps nothing of one it refuses)
     else if (call.startsWith("state_")) { base = game; lane = { good: true, only: game?.month }; }
     else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };   // (it moves on)
@@ -70,6 +72,7 @@ function noteGame(): void {
   });
   // the page opened again by itself (another town's save) is not a death, and has no game until it says so
   addEventListener("pagehide", () => engineLog({ t: "game" }));
+  if (useStore.getState().game) at = Date.now();   // (put back from the engine: newer than any save there is)
   tell();
 }
 

@@ -13,7 +13,6 @@ class Shell extends "res://shell.gd":
 	var built := 0
 	func _ready() -> void:
 		set_process(false)
-		transit.free()
 	func set_walking(on: bool) -> void:
 		walking = on
 	func _open_page(layer: Node, back := false) -> void:
@@ -57,6 +56,7 @@ func run() -> void:
 	first.page_load_started.emit("http://res.ui/index.html")
 	ok("nor is one without a mark", not w.closing)
 	# dead: the mark loads it afresh
+	s.lens_mode = "demand"; s.transit.enabled = true; s.sel_i = 3; s.held = [["old", {}]]
 	s.eng.pending = {5: 1}; s.typing = true; s.walking = true; s.world = Node3D.new(); s.add_child(s.world)
 	s.C = {"parcels": [{"bbl": "1", "ring": [[1.5, 2]]}], "buildings": [{"b": 1}], "lines": {"curb": []}}
 	for i in 60: w.poll(0.1)
@@ -67,6 +67,7 @@ func run() -> void:
 	for i in 6: await process_frame
 	ok("opened again, with its game asked for", s.opened == [false, true] and s.web != first and not is_instance_valid(first))
 	ok("the dead one's calls are forgotten", s.eng.pending.is_empty() and not s.typing and not s.walking)
+	ok("so are its map lens and the lot it had picked", s.lens_mode == "none" and not s.transit.enabled and s.sel_i == -1 and s.held.is_empty())
 	var r: Dictionary = s._engine_ready()
 	ok("its mark comes back as it was", r.back == '{"t":"game","month":3,"seed":123456789,"at":1766373000123,"whole":true,"good":true}')
 	var stood = s.world
@@ -81,4 +82,17 @@ func run() -> void:
 		s.web.page_load_started.emit("http://res.ui/index.html?back=1#alive-%d" % w.marks)
 		for i in 6: await process_frame
 	ok("the third death within a minute of an opening closes it for good", s.opened.size() == 4 and s.web == null and s.status.text.contains("stay closed"))
+	# a page opened again that never comes up at all: tried again, then closed; the first one of a run is waited for
+	w = load("res://page_watch.gd").new(func(keep): s.opened.append(keep))
+	s.opened = []; s.web = Page.new(); layer.add_child(s.web)
+	w.watch(s.web, "user://none")
+	for i in 6000: w.poll(0.1)
+	await process_frame
+	ok("the first page may take its time", s.opened.is_empty())
+	w.opened_again = true
+	for k in 3:
+		w.watch(Page.new(), "user://none")
+		for i in 400: w.poll(0.1)
+		await process_frame
+	ok("one that never comes up is tried again, then left closed", s.opened == [true, true, false])
 	quit(1 if bad else 0)

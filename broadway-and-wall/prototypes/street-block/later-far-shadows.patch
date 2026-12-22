@@ -1,0 +1,391 @@
+diff --git a/broadway-and-wall/prototypes/street-block/godot/bench.gd b/broadway-and-wall/prototypes/street-block/godot/bench.gd
+index 00a9224..434abec 100644
+--- a/broadway-and-wall/prototypes/street-block/godot/bench.gd
++++ b/broadway-and-wall/prototypes/street-block/godot/bench.gd
+@@ -499,6 +499,11 @@ func _switch_off(names: Array) -> void:
+ 			"thinshadows":   # small mouldings cast into every shadow layer again
+ 				s.world.thin_cut = false
+ 				s._shadow_step()
++			"smallcuts":   # what is too small to see is drawn again: mouldings under half a pixel, facade parts' far shadows; hydrants throw theirs whole
++				s.world.fine_cut = false
++				s.world.relief_cut = false
++				if s.world.streets: s.world.streets.set_light_shadows(false)
++				s._shadow_step()
+ 			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
+ 			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
+ 			"scale100", "scale150", "fsr2native", "taa":
+@@ -548,6 +553,7 @@ func _every_leaf(on: bool) -> void:
+ func _absent(name: String) -> bool:
+ 	match name:
+ 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
++		"smallcuts": return not s.world or not ("fine_cut" in s.world)
+ 		"leaves":
+ 			if not s.world or not s.world.streets: return true
+ 			for n in LEAF_MATS:
+@@ -571,6 +577,11 @@ func _switch_on() -> void:
+ 	if s.world and "thin_cut" in s.world and not s.world.thin_cut:
+ 		s.world.thin_cut = true
+ 		s._shadow_step()
++	if not _absent("smallcuts") and not s.world.fine_cut:
++		s.world.fine_cut = true
++		s.world.relief_cut = true
++		if s.world.streets: s.world.streets.set_light_shadows(true)
++		s._shadow_step()
+ 	if not _absent("leaves"): _every_leaf(false)
+ 	lighting_was.clear()
+ 	RenderingServer.gi_set_use_half_resolution(false)
+diff --git a/broadway-and-wall/prototypes/street-block/godot/city.gd b/broadway-and-wall/prototypes/street-block/godot/city.gd
+index c02c83b..d6e8c18 100644
+--- a/broadway-and-wall/prototypes/street-block/godot/city.gd
++++ b/broadway-and-wall/prototypes/street-block/godot/city.gd
+@@ -677,7 +677,7 @@ func _nearby_roof(_eye: Vector3) -> float:
+ var shadow_atlas := 4096
+ func _shadow_step() -> void:
+ 	var w = get("world")
+-	if w != null and w.has_method("step_thin_shadows") and sun.shadow_enabled:
++	if w != null and w.has_method("step_thin_shadows"):
+ 		w.step_thin_shadows(cam, sun, float(shadow_atlas))
+ 
+ 
+diff --git a/broadway-and-wall/prototypes/street-block/godot/streets.gd b/broadway-and-wall/prototypes/street-block/godot/streets.gd
+index d748538..13afbf0 100644
+--- a/broadway-and-wall/prototypes/street-block/godot/streets.gd
++++ b/broadway-and-wall/prototypes/street-block/godot/streets.gd
+@@ -24,6 +24,7 @@ const SMALL_RANGE := 260.0       # small furniture fades out past this (metres t
+ var W                            # world.gd (helpers: g3, MB, _std, _flat, _load_prop)
+ var P: Dictionary
+ var near_props: Array = []       # small furniture: fixed draw distance
++var light_shadows: Array = []   # [the whole piece, the simplified copy that throws its shadow]
+ var ground_mis: Array = []      # the ground, kerbs and markings, a mesh a GROUND_TILE square
+ var wear_mis: Array = []        # the wheel tracks and oil down the lanes (see-through), a mesh a square
+ var tree_mmis: Array = []        # the street trees, near and far meshes (the PC benchmark times them apart: bench.gd)
+@@ -2495,6 +2496,14 @@ func _commit(kit: Dictionary) -> void:
+ 		for cell in xf[kind]:
+ 			for mmi in _batch(kind, xf[kind][cell]):
+ 				add_child(mmi)
++	set_light_shadows(true)
++
++
++# false: every small piece throws its shadow whole, as before (the benchmark's and the pictures' switch)
++func set_light_shadows(on: bool) -> void:
++	for pair in light_shadows:
++		pair[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
++		pair[1].visible = on
+ 
+ 
+ var _far_trees := {}
+@@ -2698,6 +2707,19 @@ func _batch(kind: String, xs: Array) -> Array:
+ 				fmi.cast_shadow = mmi.cast_shadow
+ 				near_props.append(fmi)
+ 				out.append(fmi)
++				# a small piece (a hydrant: 10,191 triangles, drawn again into every shadow layer) throws its shadow
++				# from the simplified copy, to within 4 cm; it is itself drawn whole as before
++				var span := ffar.get_aabb().size
++				if mmi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and maxf(maxf(span.x, span.y), span.z) <= 1.3:
++					var smi := MultiMeshInstance3D.new()
++					smi.multimesh = fmm
++					smi.position = c
++					smi.visibility_range_end = FURN_NEAR
++					smi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
++					smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
++					near_props.append(smi)
++					out.append(smi)
++					light_shadows.append([mmi, smi])
+ 		out.append(mmi)
+ 		if kind == "chainlink":
+ 			# the blended mesh casts no shadow: a cut-out copy throws the fence's dappled
+diff --git a/broadway-and-wall/prototypes/street-block/godot/world.gd b/broadway-and-wall/prototypes/street-block/godot/world.gd
+index 275480b..9791e89 100644
+--- a/broadway-and-wall/prototypes/street-block/godot/world.gd
++++ b/broadway-and-wall/prototypes/street-block/godot/world.gd
+@@ -112,12 +112,17 @@ class MB:
+ 	# MultiMesh instances of one shared unit shape (world.gd _boxes): 64 bytes a box in place of ~900, same pixels.
+ 	enum {BOX, COURSE, BAR}
+ 	var batch := false
+-	# (each kind twice: the boxes that stick out less than THIN, then the deeper ones; see world.gd step_thin_shadows)
++	# (each kind three times: the boxes that stick out less than THIN, the deeper ones, and of the thin ones those whose
++	# face is narrower than FINE; see world.gd step_thin_shadows)
+ 	const THIN := 0.28
+-	var boxes := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
++	const FINE := 0.06
++	var boxes := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(),
++		PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+ 
+ 	func box(kind: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, col: Color) -> void:
+-		var b: PackedFloat32Array = boxes[kind if z.length_squared() < THIN*THIN else kind+3]
++		# (a bar is as wide as twice its half width; a box's face is its length by its height)
++		var narrow := 4.0*maxf(x.length_squared(),z.length_squared()) if kind == BAR else minf(x.length_squared(),y.length_squared())
++		var b: PackedFloat32Array = boxes[kind+3 if z.length_squared() >= THIN*THIN else (kind+6 if narrow <= FINE*FINE else kind)]
+ 		b.push_back(x.x); b.push_back(y.x); b.push_back(z.x); b.push_back(o.x)
+ 		b.push_back(x.y); b.push_back(y.y); b.push_back(z.y); b.push_back(o.y)
+ 		b.push_back(x.z); b.push_back(y.z); b.push_back(z.z); b.push_back(o.z)
+@@ -1092,26 +1097,41 @@ func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
+ 		node.multimesh = mm
+ 		node.set_meta("boxes",kind%3)
+ 		chunk.add_child(node)
+-		if kind < 3:
+-			if thin_boxes.size() >= 8192:   # a town nobody steps (the Build desk's own): drop the rebuilt ones here
+-				thin_boxes = thin_boxes.filter(func(box): return is_instance_valid(box[0]))
+-			thin_boxes.append([node, Vector3.ZERO, -1.0])
++		if kind < 3 or kind >= 6:
++			_step_shadow(node, kind >= 6, MB.THIN)
++
++func _step_shadow(node: GeometryInstance3D, fine: bool, depth: float) -> void:
++	if thin_boxes.size() >= 8192:   # a town nobody steps (the Build desk's own): drop the rebuilt ones here
++		thin_boxes = thin_boxes.filter(func(box): return is_instance_valid(box[0]))
++	thin_boxes.append([node, Vector3.ZERO, -1.0, fine, depth])
+ 
+ # THIN BOXES CAST NO SHADOW WHERE IT COULD NOT SHOW. The sun's shadow map has four layers, coarser with distance, and
+ # Godot moves the point it shades away from the wall by shadow_normal_bias shadow pixels before looking it up. Where
+ # that is more than a box sticks out, the point is past the box and its shadow is lost, but the box was still drawn:
+ # 23% of the shadow triangles of a small town from the air. Deeper boxes, and every box near, cast as before.
+-var thin_boxes: Array = []      # [node, its middle, half its size (-1: not measured yet)]
++var thin_boxes: Array = []      # [node, its middle, half its size (-1: not measured yet), fine, how far it sticks out]
+ var thin_reach := INF           # metres from the eye: a cell's thin boxes cast inside
+ var _thin_key := []
+ var _thin_at := -1              # the box a pass over them is at (-1: none under way)
+ var _thin_from := []            # that pass's own _thin_key
+ var _thin_wait := false
+ const THIN_A_FRAME := 250       # (all of a big town's took 1 to 3 ms of every frame the camera moved)
++# FINE BOXES ARE NOT DRAWN WHERE THEY ARE A FRACTION OF A PIXEL. 40% of the mouldings and bars show a face under 6 cm;
++# past the distance where that is FINE_PIXEL of a drawn pixel they only cost triangles.
++const FINE_PIXEL := 0.4
++var fine_cut := true            # false: drawn at any distance, as before (the benchmark's and the pictures' switch)
+ var thin_cut := true            # false: every box casts at any distance, as before (the benchmark's and the pictures' switch)
+ 
+-# eye, lens and shadow settings of this frame -> how far thin boxes can still show a shadow
+-static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> float:
++# The same for the modelled parts that lie flat on a wall, each by how far it sticks out: one style's 8,375 panels were
++# 4.3 M triangles of far shadow in the Great City. (Not crests, rails and hoods: those throw a shadow past the wall.)
++const WALL_RELIEF := ["ORNBayardPanel","ORNBayardTracery","ORNBayardPier","ORNIronArch","ORNIronBelt","ORNIronShaft",
++	"PW1","PW3","PW4","PW5","PW8","PWSash2","PWFlute1","PWStile1","BKSpandrel","ParkCase","GridReveal","VaultLiner","VaultLegs",
++	"PetalSill","FacetFin","BronzeCap","KentNickel","KentNickelSingle","KentSteel","KentSteelSingle","LoftPanel","IND1","IND2","IND3",
++	"IND4","MillColumn","Sash","Carving","DiagridNode","FoldEdge","LobbyPair","DistrictPier","ArcadePier","CurtainPost","CourtPier","WafflePier"]
++var relief_cut := true          # false: every part casts at any distance, as before (the benchmark's and the pictures' switch)
++
++# eye, lens and shadow settings of this frame -> the four layers: [metres from the eye it starts at, relief it loses]
++static func shadow_layers(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> Array:
+ 	var far := minf(sun.directional_shadow_max_distance, cam.far)
+ 	var wide := tan(deg_to_rad(cam.fov)*0.5)
+ 	var tall := wide*size.y/maxf(1.0,size.x)
+@@ -1120,24 +1140,47 @@ static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vect
+ 		wide = tall*size.x/maxf(1.0,size.y)
+ 	var corner := Vector2(wide,tall).length()
+ 	var ends := [0.0, sun.directional_shadow_split_1*far, sun.directional_shadow_split_2*far, sun.directional_shadow_split_3*far, far]
+-	if sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: return INF
++	var out := []
++	if sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: return out
+ 	for i in 4:
+ 		# the layer's slice of the view as Godot measures it: its corners from their middle (it starts a layer early, to blend)
+ 		var a: float = ends[maxi(0,i-1)] if sun.directional_shadow_blend_splits else ends[i]
+ 		var b: float = ends[i+1]
+ 		var radius := maxf(Vector2(corner*b,(b-a)*0.5).length(), Vector2(corner*a,(b-a)*0.5).length())
+-		if sun.shadow_normal_bias*radius*2.0/(atlas*0.5) >= MB.THIN:
+-			return ends[i]*Vector2(1.0,corner).length()   # the layers are cut by depth, this is a distance: the widest it can be
++		# (the layers are cut by depth, this is a distance: the widest it can be)
++		out.append([ends[i]*Vector2(1.0,corner).length(), sun.shadow_normal_bias*radius*2.0/(atlas*0.5)])
++	return out
++
++# how far from the eye what sticks out `depth` metres can still show a shadow
++static func relief_reach(layers: Array, depth: float) -> float:
++	for layer in layers:
++		if layer[1] >= depth: return layer[0]
+ 	return INF
+ 
++static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> float:
++	return relief_reach(shadow_layers(cam, sun, size, atlas), MB.THIN)
++
++# how far a face of MB.FINE metres still covers FINE_PIXEL of a drawn pixel
++static func fine_reach(cam: Camera3D, size: Vector2, scale_3d: float) -> float:
++	var across := size.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else size.y
++	return MB.FINE*across*maxf(scale_3d,0.25)/(2.0*tan(deg_to_rad(cam.fov)*0.5)*FINE_PIXEL)
++
++static func _alike(a: float, b: float) -> bool:
++	return a == b or absf(a-b) < 0.02*b
++
+ func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) -> void:
+ 	var eye := cam.global_position
+-	var reach := thin_shadow_reach(cam, sun, get_viewport().get_visible_rect().size, atlas) if thin_cut else INF
++	var vp := get_viewport()
++	var seen := fine_reach(cam, vp.get_visible_rect().size, vp.scaling_3d_scale) if fine_cut else INF
++	var layers := shadow_layers(cam, sun, vp.get_visible_rect().size, atlas)
++	var reach := relief_reach(layers, MB.THIN) if thin_cut else INF
+ 	if _thin_at < 0:
+-		if not _thin_key.is_empty() and thin_boxes.size() == _thin_key[2] and eye.distance_to(_thin_key[0]) < 4.0 \
+-				and (reach == _thin_key[1] or absf(reach-_thin_key[1]) < 0.02*_thin_key[1]):
++		# (the last layer's start tells whether any of them moved)
++		var key := [eye, thin_boxes.size(), reach, seen, layers[3][0] if relief_cut and not layers.is_empty() else INF]
++		if not _thin_key.is_empty() and key[1] == _thin_key[1] and eye.distance_to(_thin_key[0]) < 4.0 \
++				and _alike(reach, _thin_key[2]) and _alike(seen, _thin_key[3]) and _alike(key[4], _thin_key[4]):
+ 			return
+-		_thin_from = [eye, reach]
++		_thin_from = key
+ 		_thin_wait = false
+ 		_thin_at = thin_boxes.size()-1
+ 	thin_reach = reach
+@@ -1158,12 +1201,17 @@ func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) ->
+ 			var room: AABB = node.global_transform*node.get_aabb()
+ 			box[1] = room.get_center()
+ 			box[2] = room.size.length()*0.5
+-		var casts: bool = eye.distance_to(box[1])-box[2]-8.0 < reach
++		var near: float = eye.distance_to(box[1])-box[2]-8.0   # to the nearest of the cell's boxes, and a step to spare
++		if box[3]:
++			var show: bool = near < seen
++			if node.visible != show: node.visible = show
++		var casts: bool = near < (reach if box[4] == MB.THIN else (relief_reach(layers, box[4]) if relief_cut else INF))
+ 		var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ 		if node.cast_shadow != want: node.cast_shadow = want
+ 	_thin_at = last
+ 	if _thin_at < 0:
+-		_thin_key = [] if _thin_wait else [_thin_from[0], _thin_from[1], thin_boxes.size()]
++		_thin_from[1] = thin_boxes.size()
++		_thin_key = [] if _thin_wait else _thin_from
+ 
+ # Godot keeps three copies of a MultiMesh's buffer in RAM for physics interpolation, which this game does not use
+ # (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's boxes alone. Turning it on and off makes
+@@ -1726,6 +1774,8 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
+ 	node.set_meta("italianate",part)
+ 	_finish_range(node)
+ 	chunk.add_child(node)
++	if part in WALL_RELIEF:   # (a part's z points out of the wall, in metres: _finish)
++		_step_shadow(node,false,maxf(MB.THIN,mm.mesh.get_aabb().end.z))
+ 
+ # Place the opening and the four-riser stoop on the same bay center.
+ func _door_fraction(length: float, fam: String, seed: float, p: Vector2, t: Vector2) -> float:
+diff --git a/broadway-and-wall/prototypes/street-block/tools/check-thin-shadows.gd b/broadway-and-wall/prototypes/street-block/tools/check-thin-shadows.gd
+index ab3945c..95c37e1 100644
+--- a/broadway-and-wall/prototypes/street-block/tools/check-thin-shadows.gd
++++ b/broadway-and-wall/prototypes/street-block/tools/check-thin-shadows.gd
+@@ -45,7 +45,16 @@ func run() -> void:
+ 	mb.box(0,Vector3.RIGHT,Vector3.UP,Vector3(0,0,0.1),Vector3.ZERO,Color.WHITE)
+ 	mb.box(0,Vector3.RIGHT,Vector3.UP,Vector3(0,0,0.5),Vector3.ZERO,Color.WHITE)
+ 	mb.box(2,Vector3(0.02,0,0),Vector3.UP,Vector3(0,0,0.02),Vector3.ZERO,Color.WHITE)
+-	expect(mb.boxes[0].size()==16 and mb.boxes[3].size()==16 and mb.boxes[2].size()==16 and mb.boxes[5].is_empty(),"thin and deep boxes in their own lists")
++	expect(mb.boxes[0].size()==16 and mb.boxes[3].size()==16 and mb.boxes[8].size()==16 and mb.boxes[2].is_empty(),"thin, deep and fine boxes in their own lists")
++	mb.box(0,Vector3(3,0,0),Vector3(0,0.05,0),Vector3(0,0,0.1),Vector3.ZERO,Color.WHITE)
++	mb.box(0,Vector3(3,0,0),Vector3(0,0.05,0),Vector3(0,0,0.5),Vector3.ZERO,Color.WHITE)
++	expect(mb.boxes[6].size()==16 and mb.boxes[3].size()==32,"a low course is fine, a deep one never is")
++	var ultra := World.fine_reach(cam,size,2.0)
++	expect(ultra>450.0 and ultra<600.0,"at Ultra fine boxes are drawn to about 530 m")
++	expect(is_equal_approx(World.fine_reach(cam,size,1.0)*2.0,ultra),"half as far when half as many pixels are drawn")
++	cam.fov = 20.0
++	expect(World.fine_reach(cam,size,2.0)>3.0*ultra,"and much farther through the long lens")
++	cam.fov = 72.0
+ 	# near ones cast, far ones do not, and the switch puts all of them back
+ 	var world := World.new()
+ 	root.add_child(world)
+@@ -57,7 +66,7 @@ func run() -> void:
+ 		world.add_child(node)
+ 		node.position.z = z
+ 		nodes.append(node)
+-		world.thin_boxes.append([node,Vector3.ZERO,-1.0])
++		world.thin_boxes.append([node,Vector3.ZERO,-1.0,false,World.MB.THIN])
+ 	sun.directional_shadow_max_distance = 1125.0
+ 	world.step_thin_shadows(cam,sun,8192.0)
+ 	expect(nodes[0].cast_shadow==1 and nodes[1].cast_shadow==0,"near casts, far does not")
+@@ -68,6 +77,29 @@ func run() -> void:
+ 	cam.position.z = -880.0
+ 	world.step_thin_shadows(cam,sun,8192.0)
+ 	expect(nodes[0].cast_shadow==0 and nodes[1].cast_shadow==1,"and it follows the camera")
++	world.thin_boxes[0][3] = true
++	cam.position.z = 9000.0
++	world.step_thin_shadows(cam,sun,8192.0)
++	expect(not nodes[0].visible and nodes[1].visible,"a fine box far away is not drawn, any other is")
++	world.fine_cut = false
++	world.step_thin_shadows(cam,sun,8192.0)
++	expect(nodes[0].visible,"the switch draws them all again")
++	world.fine_cut = true
++	# deeper relief on a wall stops casting later, by its own depth
++	cam.position.z = 0.0
++	world.thin_boxes[1][4] = 0.32
++	world.step_thin_shadows(cam,sun,8192.0)
++	expect(nodes[1].cast_shadow==0,"a wall panel 32 cm deep casts no shadow at 900 m")
++	world.relief_cut = false
++	world.step_thin_shadows(cam,sun,8192.0)
++	expect(nodes[1].cast_shadow==1,"and the switch puts it back")
++	world.relief_cut = true
++	var layers: Array = World.shadow_layers(cam,sun,size,8192.0)
++	expect(World.relief_reach(layers,0.28)<=World.relief_reach(layers,0.5) and World.relief_reach(layers,2.0)==INF,"the deeper, the farther")
++	world.thin_boxes[1][4] = World.MB.THIN
++	world._load_finish_meshes()
++	for part in World.WALL_RELIEF: expect(world.finish_meshes.has(part) and world.finish_meshes[part].get_aabb().position.z>-0.07,part+" is a part that lies on a wall")
++	print("LAYERS orbit ",layers)
+ 	nodes[0].free()
+ 	cam.position.z = 0.0
+ 	world.step_thin_shadows(cam,sun,8192.0)
+diff --git a/broadway-and-wall/prototypes/street-block/tools/compare-settings.gd b/broadway-and-wall/prototypes/street-block/tools/compare-settings.gd
+index 7a5309b..d1a606f 100644
+--- a/broadway-and-wall/prototypes/street-block/tools/compare-settings.gd
++++ b/broadway-and-wall/prototypes/street-block/tools/compare-settings.gd
+@@ -23,6 +23,9 @@ const VIEWS := {
+ 	"high": [-300, 300, 618, 0, 0, 0],
+ 	"orbit": [140, -170, 393, 0, 0, 0],   # the benchmark's orbit: its height and distance
+ 	"low": [-236, 131, 16, -200, 100, 10],
++	"hydrant": [204.3, -203.4, 1.2, 206.3, -201.0, 0.55],   # one fire hydrant, three metres away
++	"kerb": [197.0, -212.0, 2.4, 206.3, -201.0, 0.6],
++	"giant": [47.8, -215.4, 393, -93.4, -47.7, 0],   # the orbit over the Great City (its own --city)
+ }
+ # a graphics setting with its overrides, as Settings sends them, and whether the bounced light is gathered at half size
+ const LOOKS := {
+@@ -41,9 +44,16 @@ func change(which: String, on: bool) -> void:
+ 		"none": pass
+ 		"gihalf": RenderingServer.gi_set_use_half_resolution(on)
+ 		"nosdfgi": scene.env.sdfgi_enabled = not on
++		"relief":   # flat wall parts out of the shadow layers that lose them (world.gd WALL_RELIEF)
++			scene.world.relief_cut = on
++			shadow_pass()
++		"fineboxes":   # mouldings under half a drawn pixel wide not drawn (world.gd fine_reach)
++			scene.world.fine_cut = on
++			shadow_pass()
+ 		"thinshadows":   # thin mouldings out of the far shadow layers (world.gd step_thin_shadows)
+ 			scene.world.thin_cut = on
+-			scene._shadow_step()
++			shadow_pass()
++		"lightshadows": scene.world.streets.set_light_shadows(on)   # hydrants throw the simplified copy's shadow (streets.gd)
+ 		"fsr2native":
+ 			vp.use_taa = not on
+ 			vp.scaling_3d_scale = 1.0 if on else 2.0
+@@ -56,6 +66,11 @@ func look(which: String) -> void:
+ 	scene.apply_graphics(l[0], l[1])
+ 	RenderingServer.gi_set_use_half_resolution(l[2])
+ 
++# the whole pass over the town's small casters, which the game spreads over some frames
++func shadow_pass() -> void:
++	scene._shadow_step()
++	while scene.world._thin_at >= 0: scene._shadow_step()
++
+ func frames(n: int) -> void:
+ 	for i in n: await RenderingServer.frame_post_draw
+ 
+@@ -82,6 +97,10 @@ func run() -> void:
+ 	scene.apply_graphics(a.get("--graphics", "ultra"))
+ 	for l in scene.district_labels + scene.near_labels + scene.badges + scene.place_labels + scene.civic_labels: l.visible = false
+ 	scene.world.rebuild_due_cells(false)
++	# the game dresses the vacant lots a few a frame: all of them before the first picture, or the lots change under it
++	var lots: Node = scene.world.streets
++	while not lots._vac_queue.is_empty(): lots._dress_vacant_some()
++	lots.settle()
+ 	Engine.time_scale = 0.0
+ 	print("COMPARE scale ", root.scaling_3d_scale, " taa ", root.use_taa, " sdfgi ", scene.env.sdfgi_enabled, " on ", RenderingServer.get_video_adapter_name())
+ 	for v in a.get("--views", "skyline").split(","):
+@@ -95,6 +114,7 @@ func run() -> void:
+ 		var step_m := 2.0 * 2.0 * eye.distance_to(aim) * tan(deg_to_rad(cam.fov * 0.5)) / root.size.x
+ 		cam.look_at_from_position(eye, aim, Vector3.UP)
+ 		scene._set_map_lighting_range(eye.distance_to(aim))
++		shadow_pass()
+ 		var home := cam.global_transform
+ 		# the bounced light settles just as well in a small picture, and far sooner
+ 		var full := root.scaling_3d_scale
+diff --git a/broadway-and-wall/src/godot/bench.ts b/broadway-and-wall/src/godot/bench.ts
+index f6fdce6..be33a74 100644
+--- a/broadway-and-wall/src/godot/bench.ts
++++ b/broadway-and-wall/src/godot/bench.ts
+@@ -379,7 +379,7 @@ async function script(send: (m: object) => void): Promise<void> {
+         (q === "low" || q === "medium" ? ["orbit"] : PASSES).map((pass): [string, string, number, string[], boolean] => [pass, q, secs[pass], [], false]));
+       // (the screen effects need no switch: Godot times each render pass by itself, bench.gd _passes)
+       const off = ["", "fsr2native", "scale150", "scale100", "shadows", "shadowdraw", "", "reflection", "sdfgi", "taa", "buildings", "streets", "",
+-        "ground", "trees", "furniture", "leaves", "thinshadows", "", "props", "life", "flow", ""];
++        "ground", "trees", "furniture", "leaves", "thinshadows", "smallcuts", "", "props", "life", "flow", ""];
+       for (const pass of ["flylow", "orbit"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
+       for (const x of ["", "sdfgi"]) plan.push(["pan", "ultra", 8, x ? [x] : [], true]);   // the bounced light from 600 m up
+       for (const [pass, q, s, without, cost] of plan) {

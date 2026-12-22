@@ -677,7 +677,7 @@ func _nearby_roof(_eye: Vector3) -> float:
 var shadow_atlas := 4096
 func _shadow_step() -> void:
 	var w = get("world")
-	if w != null and w.has_method("step_thin_shadows") and sun.shadow_enabled:
+	if w != null and w.has_method("step_thin_shadows"):
 		w.step_thin_shadows(cam, sun, float(shadow_atlas))
 
 

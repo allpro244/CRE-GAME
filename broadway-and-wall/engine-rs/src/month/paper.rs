@@ -129,6 +129,15 @@ pub fn best_paper_buyer(s: &GameState, town: &Town, rec: &ParcelRecord, bbl: &st
     best
 }
 
+/// An offer comes down with what it sells: the loan paid off, foreclosed on, sold or moved to another lender, and a
+/// defaulted loan whose borrower has caught up.
+pub fn pull_dead_offers(s: &mut GameState) {
+    let Some(mut offers) = s.noteOffers.take() else { return };
+    offers.retain(|o| s.cityLoans.as_ref().and_then(|c| c.get(&o.bbl))
+        .is_some_and(|x| x.lender == o.lender && x.obligorId == o.obligorId && x.heldBy.is_none() && (o.perf == NotePerf::Performing || in_default(x))));
+    s.noteOffers = Some(offers);
+}
+
 /// notes.ts loanToOwnBids: a firm that hunts distress buys an open defaulted loan when the paper is worth the
 /// ask to it (paperWorth), the one that values it most, on its line, and files on the deed.
 pub fn loan_to_own_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
@@ -236,10 +245,14 @@ pub fn bring_paper_to_market(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             return;
         }
         let pr = super::firmops::lender_pressure(Some(l));
-        // a bank sells what it holds: a defaulted loan is one of its own, to a firm still in business, that has stopped paying
+        // a bank sells what it holds: a defaulted loan is one of its own, to a firm still in business, that has stopped paying,
+        // and one somebody could buy (a lot, a small balance or a loan already on offer leaves the month to the next)
         let bad: Vec<(usize, String)> = if l.delinquent.0 > 0.028 {
+            let town = Town::new(s, p);
             s.cityLoans.as_ref().map_or(Vec::new(), |c| c.0.iter().map(|(_, x)| x)
-                .filter(|x| x.lender == l.name && x.heldBy.is_none() && in_default(x))
+                .filter(|x| x.lender == l.name && x.heldBy.is_none() && in_default(x) && x.balance.0 >= 750_000.0
+                    && s.holdings.get(&x.bbl).is_none() && !notes_has(s, &x.bbl) && !offers_has(s, &x.bbl) && !rn_has(s, &x.bbl)
+                    && town.rec(s, &x.bbl).is_some_and(|r| r.class != AssetClass::Land))
                 .filter_map(|x| obligor_ix(s, &x.obligorId).filter(|&i| s.rivals[i].failedM.is_none() && s.rivals[i].bbls.contains(&x.bbl)).map(|i| (i, x.bbl.clone()))).collect())
         } else { Vec::new() };
         let performing = bad.is_empty();
@@ -270,7 +283,7 @@ pub fn bring_paper_to_market(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
             super::value::asset_value(&lp, &rec, &s.econ, mark::asset_grade(&r, &rec), None)
         };
-        if clean < 500_000.0 { return; }
+        if clean < 500_000.0 { continue; }
         let face = row.balance.0;
         if face < 750_000.0 { return; }
         let id = s.nextNoteId.map_or(1.0, |v| v.0) + 1.0;

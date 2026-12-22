@@ -178,7 +178,8 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
             }
         }
         let go = b_ >= max(w, s_) && {
-            let land = match &c { Some(c) if kids.is_empty() => Some(c.price.0), _ => land_ov };
+            // the ground is paid for at the figure the start was tested on, a tear-down's less what it costs to clear
+            let land = match &c { Some(c) if kids.is_empty() => Some(c.price.0), _ => ov };
             let o = CityGround { spec: Some(spec), ltc: Some(ltc), firm_id: pl.firmId.as_deref(), land_basis: land, deposit: c.as_ref().map(|c| c.deposit.0), folded: &folded, quiet: false, product: None };
             break_city_ground(s, p, adj, &pl.bbl, &rec, &use_, fl, plate, &o, &mut memo)
         };

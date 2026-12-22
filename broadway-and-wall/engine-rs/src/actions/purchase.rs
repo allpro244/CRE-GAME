@@ -19,7 +19,7 @@ fn arg_obj(a: &[Value], i: usize) -> &Value { a.get(i).unwrap_or(&Value::Null) }
 
 fn money(x: f64) -> String { crate::month::demand::money(x) }
 fn pct(x: f64) -> String { crate::fmt::number_to_string(round(x * 100.0)) }
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn cond_grade(idx: f64) -> &'static str { for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } } "obsolete" }
 pub(super) fn fundable(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let mut dv = DeskViews::new(p);

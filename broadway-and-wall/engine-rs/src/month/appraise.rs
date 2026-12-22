@@ -5,7 +5,7 @@
 //! land floor, a tax abatement's value and, on a leasehold, the ground rent's
 //! (leaseholdGroundPv). And what a deed conveys (leasing.ts conveyedDeed): the
 //! paper a buyer would close on, valued the same way.
-use crate::fmath::pow;
+use super::pows::pow;
 use crate::jsnum::{imul, max, min, round, to_uint32};
 use crate::state::types::{AssetClass, Econ, GameState, HoldingGroundRentOut, ParcelRecord, Tenant};
 use crate::state::JsNum;

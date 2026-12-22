@@ -133,7 +133,7 @@ pub fn review_tape(s: &mut GameState, p: &P) {
         let grade = super::flats::grade_of(s, &rec);
         let appr = super::planning::market_appraisal(s, p, &rec, &bbl, Some(grade));
         if building && s.listings[i].reserve.is_some_and(|r| r.0 > 0.0) {
-            let firm = s.rivals.iter().position(|r| r.bbls.iter().any(|b| *b == bbl));
+            let firm = crate::state::firm_of(&s.rivals, &bbl);
             let floor = firm.and_then(|fi| super::seller::short_sale_floor(s, &s.rivals[fi], &rec, &bbl, appr, Some(super::value::noi_yr(&rec, &s.econ, grade, false, None))));
             if let Some(fl) = floor { if fl < s.listings[i].reserve.unwrap().0 { s.listings[i].reserve = Some(JsNum(round(fl / 1000.0) * 1000.0)); } }
         }

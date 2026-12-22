@@ -246,8 +246,9 @@ fn competitor_year(s: &GameState, m0: f64, m1: f64) -> StreetYear {
 #[allow(non_snake_case)]
 pub struct PeriodRecap { pub months: f64, pub dCash: f64, pub nw0: f64, pub nw1: f64, pub leases: f64, pub bought: f64, pub sold: f64, pub delivered: f64 }
 /// standing.ts periodRecap: what the months between two states of one campaign did.
-pub fn period_recap(a: &GameState, b: &GameState) -> PeriodRecap {
-    let lo = a.month.0 + 1.0;
+/// Of the earlier state: its month, its cash, its last net worth and its delivered count.
+pub fn period_recap(a_month: f64, a_cash: f64, a_nw: f64, a_delivered: f64, b: &GameState) -> PeriodRecap {
+    let lo = a_month + 1.0;
     let hi = b.month.0;
     let inside = |m: f64| m >= lo && m <= hi;
     let mut leases = 0.0;
@@ -255,11 +256,11 @@ pub fn period_recap(a: &GameState, b: &GameState) -> PeriodRecap {
     let bought = (b.holdings.0.iter().map(|(_, h)| h).filter(|h| inside(h.boughtM.0)).count() + b.exits.iter().filter(|e| inside(e.boughtM.0)).count()) as f64;
     let sold = b.exits.iter().filter(|e| inside(e.soldM.0)).count() as f64;
     PeriodRecap {
-        months: max(0.0, hi - a.month.0),
-        dCash: b.cash.0 - a.cash.0,
-        nw0: a.nwHistory.last().map_or(0.0, |v| v.0),
+        months: max(0.0, hi - a_month),
+        dCash: b.cash.0 - a_cash,
+        nw0: a_nw,
         nw1: b.nwHistory.last().map_or(0.0, |v| v.0),
         leases, bought, sold,
-        delivered: max(0.0, b.delivered.map_or(0.0, |v| v.0) - a.delivered.map_or(0.0, |v| v.0)),
+        delivered: max(0.0, b.delivered.map_or(0.0, |v| v.0) - a_delivered),
     }
 }

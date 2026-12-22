@@ -269,7 +269,7 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
     if s.rivals[t].cash.0 < price + restart_equity(&j) { return; }
     if !owns {
         // sellerKey: a firm, the player, a receiver; a private owner is settled with (ownerSells)
-        let held = s.rivals.iter().any(|r| r.bbls.iter().any(|b| *b == j.bbl));
+        let held = crate::state::firm_of(&s.rivals, &j.bbl).is_some();
         if !held && s.holdings.get(&j.bbl).is_none() && !s.listings.iter().any(|l| l.bbl == j.bbl && l.receiverFor.is_some()) {
             super::transfer::owner_sells(s, p, &j.bbl, price);
         }

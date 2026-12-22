@@ -132,7 +132,7 @@ fn owner_index(s: &GameState, p: &JsMap<ParcelRecord>) -> Books {
 }
 fn owner_index_build(s: &GameState, p: &JsMap<ParcelRecord>) -> Vec<(String, Vec<String>)> {
     let mut books: Vec<(String, Vec<String>)> = Vec::new();
-    for r in &s.rivals { if !r.bbls.is_empty() { books.push((r.id.clone(), r.bbls.clone())); } }
+    for r in &s.rivals { if !r.bbls.is_empty() { books.push((r.id.clone(), r.bbls.to_vec())); } }
     let mut snap = lots::TownSnap::new(s, p);
     for (bbl, _) in &p.0 {
         if s.holdings.get(bbl).is_some() { continue; }
@@ -152,7 +152,7 @@ fn owner_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Value {
     let town = Town::new(s, p);
     if let Some(ri) = crate::month::deskcalls::owner_of(s, bbl) {
         let r = &s.rivals[ri];
-        return view_of_rival(s, &town, r, &book_of(&r.id).unwrap_or_else(|| r.bbls.clone()));
+        return view_of_rival(s, &town, r, &book_of(&r.id).unwrap_or_else(|| r.bbls.to_vec()));
     }
     let h = { let mut snap = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut snap, bbl) };
     if let Some(h) = h { return view_of_holder(s, p, &town, &h, &book_of(&h.id).unwrap_or_else(|| vec![bbl.to_string()])); }
@@ -174,7 +174,7 @@ fn owner_by_id(s: &GameState, p: &JsMap<ParcelRecord>, id: &str) -> Value {
     let idx = owner_index(s, p);
     let town = Town::new(s, p);
     let book = idx.iter().find(|(x, _)| x == id).map(|x| x.1.clone());
-    if let Some(r) = s.rivals.iter().find(|r| r.id == id) { return view_of_rival(s, &town, r, &book.unwrap_or_else(|| r.bbls.clone())); }
+    if let Some(r) = s.rivals.iter().find(|r| r.id == id) { return view_of_rival(s, &town, r, &book.unwrap_or_else(|| r.bbls.to_vec())); }
     let Some(book) = book.filter(|b| !b.is_empty()) else { return Value::Null };
     let h = { let mut snap = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut snap, &book[0]) };
     match h { Some(h) if h.id == id => view_of_holder(s, p, &town, &h, &book), _ => Value::Null }

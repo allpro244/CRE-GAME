@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use serde_json::json;
 use crate::fmt::to_locale_string;
-use crate::fmath::pow;
+use super::pows::pow;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -209,7 +209,7 @@ pub fn owner_closes(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     s.holderCash.get_or_insert_with(JsMap::new);
     let px = max(0.0, round(price));
     let costs = firmplans::street_sale_cost(px, s);
-    let tax = match owners::register(s, p).into_iter().find(|c| c.id == seller_id) {
+    let tax = match owners::holder_by_id(s, p, seller_id) {
         Some(h) => match lots::resolve_rec(p, s, snap, bbl) { Some(rec) => hf::holder_sale_tax(s, p, snap, lp, &h, &rec, bbl, px).tax, None => 0.0 },
         None => 0.0,
     };
@@ -458,7 +458,7 @@ pub fn foreclose(s: &mut GameState, lp: &LandPx, mut x: StreetLoan, addr: &str, 
 /// then the calendar: balloons, then the court. (The money audit's legs write nothing to the state.)
 pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.streetLoans.is_none() { return; }
-    let econ = s.econ.clone();
+    let econ = land::econ_for_land(s);
     let m = land::market_of(&econ);
     let lp = LandPx::new(&econ, m.as_ref());
     let mut snap = lots::TownSnap::new(s, p);
@@ -692,7 +692,10 @@ pub fn cash_out_at_renewal(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
 /// streetLoans.ts retireFoldedLoans: a lot folded into a site was sold into it; its owner's note is paid off at its last mark.
 pub fn retire_folded_loans(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.streetLoans.is_none() || s.merged.is_none() { return; }
-    let econ = s.econ.clone();
+    // no lot with a note is folded into a site: nothing to retire
+    let folded = |s: &GameState, bbl: &str| s.merged.as_ref().unwrap().get(bbl).is_some_and(|v| !v.is_empty());
+    if !s.streetLoans.as_ref().unwrap().keys().any(|b| folded(s, b)) { return; }
+    let econ = land::econ_for_land(s);
     let m = land::market_of(&econ);
     let lp = LandPx::new(&econ, m.as_ref());
     let mut snap = lots::TownSnap::new(s, p);

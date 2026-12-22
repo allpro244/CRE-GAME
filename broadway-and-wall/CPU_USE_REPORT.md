@@ -348,3 +348,21 @@ Proof: the 28 Great City months and five saved games of section 13 on one, three
 plays them; a new Great City, every byte; `tests/listing_reads.rs` holds one core against 2, 4 and 8 in fresh
 processes. A test build with debug assertions works many of the shared answers out the old way too and stops on a
 difference.
+
+## 15. After the engine: the month's state on its way to the page (2026-12-22)
+
+The engine answers a month with the whole state, about 35 MB of text. The web view add-on hands the page each message
+as a script with the message in it, and `post_message` writes it there as a string inside a string: the browser reads
+one string that long at worse than linear cost, and the page then parses the message around it. The page now says it
+can join parts (`parts` in its calls), the engine's own thread writes a long answer as messages of a megabyte
+(`engine-gd/src/answer.rs`), and `shell.gd` posts each as the object it is (`eval`).
+
+A 37 MB state in real Chrome on the cloud host, from script to text in hand:
+
+| | whole (main) | in parts |
+|---|---|---|
+| time on the page's thread | 655 to 790 ms | 157 to 209 ms |
+| the longest single pause | the whole of it | 32 to 38 ms |
+
+The text is the same (`answer.rs` tests; `test/engine-batches.mjs`; a 9 MB saved game through headless Godot with the
+real `engine_link.gd` and engine, on both engine threads at once). An older page or engine keeps the whole message.

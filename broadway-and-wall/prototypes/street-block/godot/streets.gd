@@ -1310,7 +1310,9 @@ func _clear_around(p: Vector2, r: float) -> void:
 	for kind in SMALL:
 		if not xf.has(kind):
 			continue
-		for cell in xf[kind]:
+		for cell: Vector2i in xf[kind]:
+			if p.x + r < cell.x * CELL or p.x - r > (cell.x + 1) * CELL or -p.y + r < cell.y * CELL or -p.y - r > (cell.y + 1) * CELL:
+				continue   # (nothing in it is that near)
 			var keep := []
 			for it in xf[kind][cell]:
 				var o: Vector3 = it[0].origin

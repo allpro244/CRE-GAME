@@ -40,7 +40,7 @@ const bbl = mine[0].bbl;
     check(!listed.err && x.callM > g.month + 1, `${x.address}: marketed listing sets a call date more than a month out`);
     g = listed.s;
   }
-  const calledEarly = (x) => g.news.some((n) => n.q === g.month && n.text.includes(`· ${x.address} ·`) && /called offers early/.test(n.text));
+  const calledEarly = (x) => g.news.some((n) => n.q === g.month && n.text.includes(`· ${x.address} ·`) && /called for offers early/.test(n.text));
   // Quiet offers must not land while a book is out. A bidder who will pay the
   // guidance ends it: the broker calls offers early, the call date goes and
   // the bids are on the desk.

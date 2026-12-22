@@ -195,6 +195,7 @@ pub fn state_hold(text: &str) -> String {
 /// One ported step on the held state: "\u{1}" and what it returned, "" when it returns nothing, or "error: ...".
 #[wasm_bindgen]
 pub fn state_step_held(name: &str) -> String {
+    actions::drop_copy();
     match month::step_held(name) { Ok(Some(r)) => format!("\u{1}{r}"), Ok(None) => String::new(), Err(e) => format!("error: {e}") }
 }
 

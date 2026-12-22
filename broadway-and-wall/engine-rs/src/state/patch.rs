@@ -6,16 +6,25 @@
 //! `apply` puts such a patch into a state Rust holds; `delta` writes one from a state's JSON before and after an action.
 //! Either way the state ends as it would by crossing whole (tests/state_patch.rs).
 use serde::{de::{DeserializeSeed, Deserializer, Error, MapAccess, Visitor}, Serialize};
+use std::marker::PhantomData;
 use super::types::GameState;
 
+/// An optional field's new value, refused where it is null, as a whole state's is (mod.rs opt_strict).
+struct Strict<T>(PhantomData<T>);
+impl<'de, T: serde::Deserialize<'de>> DeserializeSeed<'de> for Strict<T> {
+    type Value = Option<T>;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Option<T>, D::Error> { super::opt_strict(d) }
+}
+
 macro_rules! fields {
-    (optional: $($o:ident,)* ; always: $($r:ident,)*) => {
+    (optional: $($o:ident,)* ; nullable: $($n:ident,)* ; always: $($r:ident,)*) => {
         /// Never called: it names every field of the state, so one added to the struct and not below does not compile.
         #[allow(dead_code)]
-        fn every_field_is_here(s: GameState) { let GameState { $($o: _,)* $($r: _,)* } = s; }
+        fn every_field_is_here(s: GameState) { let GameState { $($o: _,)* $($n: _,)* $($r: _,)* } = s; }
         fn set<'de, A: MapAccess<'de>>(s: &mut GameState, key: &str, from: &mut A) -> Result<(), A::Error> {
             match key {
-                $(stringify!($o) => s.$o = Some(from.next_value()?),)*
+                $(stringify!($o) => s.$o = from.next_value_seed(Strict(PhantomData))?,)*
+                $(stringify!($n) => s.$n = Some(from.next_value()?),)*
                 $(stringify!($r) => s.$r = from.next_value()?,)*
                 _ => return Err(A::Error::custom(format!("no field {key}"))),
             }
@@ -24,6 +33,7 @@ macro_rules! fields {
         /// The optional fields `keys` does not name, gone; an error where it leaves out one a state always has.
         fn drop_unnamed(s: &mut GameState, keys: &std::collections::HashSet<&str>) -> Result<(), String> {
             $(if s.$o.is_some() && !keys.contains(stringify!($o)) { s.$o = None; })*
+            $(if s.$n.is_some() && !keys.contains(stringify!($n)) { s.$n = None; })*
             $(if !keys.contains(stringify!($r)) { return Err(format!("no {}", stringify!($r))); })*
             Ok(())
         }
@@ -33,7 +43,7 @@ fields! {
     optional:
     bankId, cashMgmt, debtPolicy, depositCover, receivership, seizures, demolished, portfolios, nextPortfolioId,
     citySeed, cityIsland, citySize, cityLots, cityDev, cityPlan, cityParks, cityStreets, streams, households, economy,
-    leasingPayables, asks, nextAskId, leaseReplies, nextTourId, fund, trustNote, syndications, synClosed, ffNetwork,
+    leasingPayables, asks, nextAskId, leaseReplies, nextTourId, syndications, synClosed, ffNetwork,
     feeIncomeYr, investorPool, fundHistory, recaps, poolEntry, rivalReputation, rivalDealTerms, builderFirms,
     poolBindMs, entryProgress, raises, reputation, fundPay, fundSplit, fundConflicts, platformSales, takePrivate,
     fundFailedM, founderBids, retiredHolders, holderIds, deedHolder, quietMs, opsPolicy, minLeaseDefault, lastTradeM,
@@ -53,6 +63,9 @@ fields! {
     prevGav, deedCf, propertyLog, builtRecords, comps, capTape, apprCheck, apprLag, landTape, compsTotal, compsVolume,
     salesTape, salesTapeFrom, why, watch, alerts, nextAlertId, swanLog, bankFails, tenantMoves, yearMarks,
     underwaterMs, locOverMs,
+    ;
+    nullable:
+    fund, trustNote,
     ;
     always:
     v, seed, rng, month, cash, econ, holdings, listings, lois, nextLoiId, approaches, developments, built, cityBuilt,

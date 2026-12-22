@@ -166,8 +166,27 @@ const pastMemo = new WeakMap<GameState, Map<string, string>>();
 function setHeld(s: GameState | null): void {
   // a state held again keeps what it answered (the month's own answers land on the page a moment before the store
   // moves to it: a read in between goes back to the month on screen)
-  if (s !== heldObj) { readMemo = (s && pastMemo.get(s)) || new Map(); if (s) pastMemo.set(s, readMemo); }
+  if (s !== heldObj) { readMemo = (s && (pastMemo.get(s) ?? stillGood(heldObj, s))) || new Map(); if (s) pastMemo.set(s, readMemo); }
   heldObj = s;
+}
+/**
+ * THE PLAYER'S OWN MARKS: the starred buildings and the standing buy box. No figure in the game comes from them; the
+ * only reads that look at them are named here (engine-rs/tests/state_patch.rs keeps the list whole), so after a star
+ * every other answer on screen still stands and is not asked again: the largest city's City desk read 6,300 answers
+ * over for one star.
+ */
+const MARKS: Record<string, readonly string[]> = {
+  watch: ["attentionItems", "stopRuleData", "stopAt"],
+  buyBox: ["attentionItems", "stopRuleData", "stopAt", "inBuyBox"],
+};
+/** What `was` answered that `now` would answer the same, where only marks differ between them; else null. */
+function stillGood(was: GameState | null, now: GameState): Map<string, string> | null {
+  if (!was) return null;
+  const a = was as unknown as Record<string, unknown>, b = now as unknown as Record<string, unknown>;
+  const moved = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
+  if (!moved.length || moved.some((k) => !Object.hasOwn(MARKS, k))) return null;
+  const reads = new Set(moved.flatMap((k) => MARKS[k]));
+  return new Map([...readMemo].filter(([k]) => !reads.has(k.slice(0, k.indexOf("\u0001")))));
 }
 /** The game's current state, for a call that is handed only a piece of it (a record, a holding). */
 let current: GameState | null = null;

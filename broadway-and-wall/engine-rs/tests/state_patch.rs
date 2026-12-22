@@ -47,12 +47,48 @@ fn a_patch_is_the_whole_state() {
     assert!(moved.len() > 100, "the saves differ in only {} fields", moved.len());
 }
 
+/// The page keeps its answers when only a star or the buy box changed (src/iface/runtime.ts MARKS), all but the reads
+/// that look at those two fields. A new file that reads one of them must have its reads named there first.
+#[cfg_attr(test, test)]
+fn the_players_marks_are_read_where_the_page_knows() {
+    fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(d).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "rs") { out.push(p) }
+        }
+    }
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    walk(&src, &mut files);
+    let reads = |field: &str| -> Vec<String> {
+        let mut v: Vec<String> = files.iter().filter(|f| {
+            let t = std::fs::read_to_string(f).unwrap();
+            t.match_indices(field).any(|(i, _)| !t[i + field.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+        }).map(|f| f.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/")).collect();
+        v.sort();
+        v
+    };
+    // (month/lenders.rs: a lender's own total of the loans it watches)
+    assert_eq!(reads(".watch"), ["actions/attention.rs", "attention.rs", "month/lenders.rs"]);
+    assert_eq!(reads(".buyBox"), ["actions/attention.rs", "actions/buybox.rs", "attention.rs"]);
+}
+
 #[cfg_attr(test, test)]
 fn a_bad_patch_is_refused() {
     hold(&save("m012"));
     for p in ["", "{}", r#"{"keys":[],"set":{}}"#, r#"{"keys":["v"],"set":{"noSuchField":1}}"#, r#"{"keys":["v"],"set":{"cash":"x"}}"#] {
         assert!(engine_rs::state_patch(p).starts_with("error: "), "{p} was taken");
     }
+    // a null where a whole state may not have one, and where it may (no fund: null)
+    let all = |k: &str| {
+        hold(&save("m060"));
+        let s: serde_json::Value = serde_json::from_str(&engine_rs::state_held()).unwrap();
+        let mut keys: Vec<&str> = s.as_object().unwrap().keys().map(String::as_str).filter(|x| *x != k).collect();
+        keys.push(k);
+        engine_rs::state_patch(&serde_json::json!({ "keys": keys, "set": { k: null } }).to_string())
+    };
+    for k in ["prevGav", "fundSplit", "watch"] { assert!(all(k).starts_with("error: "), "{k}: null was taken"); }
+    assert_eq!(all("fund"), "");
 }
 
 #[cfg_attr(test, test)]

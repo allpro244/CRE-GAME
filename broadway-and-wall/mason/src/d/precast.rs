@@ -15,6 +15,8 @@ const RIDGE: f64 = 0.30;
 const PIER: f64 = 1.10;
 const PAR: f64 = 1.15;
 const SL: f64 = 0.60;
+/// How much higher than a floor the open storey is: its shadow has to read from the player's camera.
+const OPEN: f64 = 1.5;
 
 type C = (i32, i32);
 /// Chance for one piece, by where it stands: a piece that a level of detail leaves out never moves another.
@@ -72,20 +74,24 @@ impl Run {
 }
 /// The leg lines of a wall: every two or three bays.
 fn spans(r: &Run) -> Vec<i32> { let k = rnd(r.n as f64 / 2.5).max(1); (0..=k).map(|q| rnd((q * r.n) as f64 / k as f64)).collect() }
-/// Window groups in floors, growing as they climb.
+/// Window groups in floors, growing as they climb: never a squat single row where two floors can share a box.
 fn part(n: i32) -> Vec<i32> {
     match n {
         i32::MIN..=0 => vec![],
-        1 => vec![1], 2 => vec![2], 3 => vec![1, 2], 4 => vec![1, 3], 5 => vec![2, 3], 6 => vec![1, 2, 3], 7 => vec![2, 2, 3],
+        1..=3 => vec![n], 4 => vec![2, 2], 5 => vec![2, 3], 6 => vec![3, 3], 7 => vec![2, 2, 3],
         _ => { let mut p = part(n - 3); p.push(3); p }
     }
+}
+/// The raised block has the giant order: boxes up to four floors high.
+fn giant(n: i32) -> Vec<i32> {
+    match n { i32::MIN..=0 => vec![], 1..=4 => vec![n], 5 => vec![2, 3], 6 => vec![3, 3], 7 => vec![3, 4], _ => { let mut p = giant(n - 4); p.push(4); p } }
 }
 #[derive(Clone, Copy)]
 enum Ends { Mitre, Trim(f64, f64), Lap, Far([bool; 2]) }
 /// One window box: how deep, how its cheeks and sill lean.
 #[derive(Clone, Copy)]
 struct Cell { ridge: f64, lean: f64, rim: f64, bot: f64, top: f64, dep: f64, wide: f64, slim: f64, sill: f64, head: f64, attic: bool, mull: bool }
-const CELL: Cell = Cell { ridge: RIDGE, lean: 0.0, rim: 0.42, bot: 0.35, top: 0.35, dep: 0.95, wide: 0.72, slim: 0.16, sill: 0.8, head: 0.12, attic: false, mull: true };
+const CELL: Cell = Cell { ridge: RIDGE, lean: 0.0, rim: 0.36, bot: 0.30, top: 0.28, dep: 0.85, wide: 0.55, slim: 0.14, sill: 0.5, head: 0.10, attic: false, mull: true };
 /// A row of window boxes: its cells, floors from and to, its number from the bottom, the crown or not, the base or not.
 #[derive(Clone, Copy)]
 struct Row { c: Set, f0: i32, f1: i32, idx: i32, attic: bool, base: bool }
@@ -93,12 +99,15 @@ impl Row {
     /// The window box of this row in a full bay, or in a squeezed one; t how high up the row is (0 to 1).
     fn cell(&self, big: bool, t: f64) -> Cell {
         let of = |a: f64, b: f64| if big { a } else { b };
-        if self.attic { Cell { ridge: 0.5, lean: 0.45, rim: of(0.52, 0.3), bot: 0.55, top: 1.5, dep: 0.75, wide: of(0.42, 0.2), sill: 0.9, head: 0.25, attic: true, ..CELL } }
-        else { Cell { dep: of(0.85 + 0.2 * t, 0.7), wide: of(0.72, 0.4), bot: 0.35 + 0.15 * (1.0 - t), sill: if self.f1 - self.f0 > 1 { 0.8 } else { 0.6 }, ..CELL } }
+        if self.attic { Cell { ridge: 0.5, lean: 0.45, rim: of(0.44, 0.3), bot: 0.42, top: 1.45, dep: 0.50, wide: of(0.34, 0.18), sill: 0.32, head: 0.10, attic: true, ..CELL } }
+        else { if self.f1 - self.f0 == 1 { Cell { dep: 0.55, wide: of(0.45, 0.30), sill: 0.32, ..CELL } } // one floor: shallow, or its glass hides behind its sill
+        else { Cell { dep: of(0.75 + 0.15 * t, 0.65), wide: of(0.55, 0.34), ..CELL } } }
     }
 }
 /// The box between two legs in the floors over the street.
-const WIDE: Cell = Cell { rim: 0.62, bot: 0.55, top: 0.45, dep: 1.0, wide: 0.42, slim: 0.42, sill: 0.55, mull: false, ..CELL };
+const WIDE: Cell = Cell { rim: 0.52, bot: 0.50, top: 0.35, dep: 0.9, wide: 0.42, slim: 0.42, sill: 0.55, mull: false, ..CELL };
+/// The same in a single floor: shallower, so that its glass is seen from above.
+const WIDE1: Cell = Cell { bot: 0.42, dep: 0.60, sill: 0.32, ..WIDE };
 /// The entrance: which wall, where along it, the leg it takes out, the legs left and right of it, half its canopy.
 #[derive(Clone, Copy)]
 struct Ent { r: usize, c: f64, skip: Option<(C, usize, i32)>, l0: f64, l1: f64, hood: f64 }
@@ -124,7 +133,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         nx, ny, px: 2.0 * x / nx as f64, py: 2.0 * y / ny as f64, x, y,
         g, att: if n < 15 { 1 } else { 2 }, bel: if g == 2 { 0.80 } else { 0.5 }, ex: if g == 1 { 1.95 } else { 0.0 },
         tow: NONE, occ: vec![NONE; n as usize + 8], rows: vec![], gaps: vec![], piers: vec![], area: 0.0, doors: vec![], boards: vec![],
-        vast: 2 * (nx + ny) * n > 900,
+        vast: 2 * (nx + ny) * n > 900 || lot.w * lot.d > 2600.0,
     };
     b.all()
 }
@@ -133,7 +142,7 @@ impl B<'_> {
     fn gx(&self, i: i32) -> f64 { -self.x + i as f64 * self.px }
     fn gy(&self, j: i32) -> f64 { -self.y + j as f64 * self.py }
     /// height of a floor
-    fn fz(&self, f: i32) -> f64 { f as f64 * FL + if f > 0 { self.ex } else { 0.0 } }
+    fn fz(&self, f: i32) -> f64 { f as f64 * FL + if f > 0 { self.ex } else { 0.0 } + if self.gaps.iter().any(|g| f > g.1) { OPEN } else { 0.0 } }
     fn zg(&self) -> f64 { self.fz(self.g) }
     /// underside of the lifted mass over the street
     fn zs(&self) -> f64 { self.zg() - self.bel }
@@ -171,15 +180,15 @@ impl B<'_> {
         let (ts, te) = (r.ts as f64, r.te as f64);
         let s = |w: f64| match ends {
             Ends::Mitre => -ts * w,
-            Ends::Far(tw) => if tw[0] { 0.0 } else { -ts * w },
+            Ends::Far(tw) => if tw[0] { SL } else { -ts * w },
             Ends::Trim(t, _) => if r.ts >= 0 { -ts * w } else { t },
-            Ends::Lap => if r.ts > 0 { -w } else if r.ts < 0 { w.min(0.0) } else { 0.0 },
+            Ends::Lap => if r.tw[0] { w.min(0.0) - 0.35 } else if r.ts > 0 { -w } else if r.ts < 0 { w.min(0.0) } else { 0.0 },
         };
         let e = |w: f64| match ends {
             Ends::Mitre => r.l + te * w,
-            Ends::Far(tw) => if tw[1] { r.l } else { r.l + te * w },
+            Ends::Far(tw) => if tw[1] { r.l - SL } else { r.l + te * w },
             Ends::Trim(_, t) => if r.te >= 0 { r.l + te * w } else { r.l - t },
-            Ends::Lap => if r.te > 0 { r.l + w } else if r.te < 0 { r.l - w.min(0.0) } else { r.l },
+            Ends::Lap => if r.tw[1] { r.l - w.min(0.0) + 0.35 } else if r.te > 0 { r.l + w } else if r.te < 0 { r.l - w.min(0.0) } else { r.l },
         };
         for q in prof.windows(2) {
             let ((w0, z0, _), (w1, z1, m)) = (q[0], q[1]);
@@ -244,12 +253,13 @@ impl B<'_> {
         for q in 1..k {
             // a sloped sill panel at each floor inside a tall box, as wide as the splay leaves it
             let zf = z0 + (z1 - z0) * q as f64 / k as f64;
-            let w1 = -s.dep + 0.42;
-            let (ea, fa) = (e - al * (0.42 / s.dep), f + ar * (0.42 / s.dep));
-            if self.m.l > 0 || self.vast { self.on(r, "Cast", [ea, fa, f, e], w1, zf - 0.30, -s.dep + 0.02, zf + 0.62); continue }
-            self.on(r, "Cast", [ea, fa, fa, ea], w1, zf - 0.42, w1, zf + 0.18);
-            self.on(r, "Cast", [ea, fa, f, e], w1, zf + 0.18, -s.dep + 0.02, zf + 0.62);
-            self.on(r, "Cast", [e, f, fa, ea], -s.dep, zf - 0.42, w1, zf - 0.42);
+            let out = if self.sh == 1 { 0.24 } else { 0.36 }; // the raised block's fins run past its panels
+            let w1 = -s.dep + out;
+            let (ea, fa) = (e - al * (out / s.dep), f + ar * (out / s.dep));
+            if self.m.l > 0 || self.vast { self.on(r, "Cast", [ea, fa, f, e], w1, zf - 0.30, -s.dep + 0.02, zf + 0.45); continue }
+            self.on(r, "Cast", [ea, fa, fa, ea], w1, zf - 0.38, w1, zf + 0.2);
+            self.on(r, "Cast", [ea, fa, f, e], w1, zf + 0.2, -s.dep + 0.02, zf + 0.45);
+            self.on(r, "Cast", [e, f, fa, ea], -s.dep, zf - 0.38, w1, zf - 0.38);
         }
     }
     /// A square pier that fills an inside corner (two walls ask for it, one gets it).
@@ -291,19 +301,21 @@ impl B<'_> {
     /// One box as wide as the span between two legs, with slim blades on the bay lines inside it.
     #[allow(clippy::too_many_arguments)]
     fn widecell(&mut self, r: &Run, q0: i32, q1: i32, tl: f64, tr: f64, z0: f64, z1: f64, k: i32, u0: f64, u1: f64) {
-        self.boxcell(r, u0, u1, tl, tr, z0, z1, k, false, WIDE);
-        let (a0, a1) = (z0 + 0.62, z1 - 0.45);
+        let c = if k == 1 { WIDE1 } else { WIDE };
+        let e = c.dep;
+        self.boxcell(r, u0, u1, tl, tr, z0, z1, k, false, c);
+        let (a0, a1) = (z0 + 0.56, z1 - 0.35);
         for q in q0..q1 {
             if q < q1 - 1 {
                 let u = (q + 1) as f64 * r.b;
                 let (a, b, c, d) = (u - 0.21, u + 0.21, u - 0.12, u + 0.12);
-                if self.m.l > 0 { self.on(r, "Cast", [c, d, d, c], -0.12, a0, -0.12, a1); self.m.quad("Splay", r.p(d, -0.12, a0), r.p(b, -1.0, a0), r.p(b, -1.0, a1), r.p(d, -0.12, a1)); self.m.quad("Splay", r.p(a, -1.0, a0), r.p(c, -0.12, a0), r.p(c, -0.12, a1), r.p(a, -1.0, a1)); continue }
+                if self.m.l > 0 { self.on(r, "Cast", [c, d, d, c], -0.12, a0, -0.12, a1); self.m.quad("Splay", r.p(d, -0.12, a0), r.p(b, -e, a0), r.p(b, -e, a1), r.p(d, -0.12, a1)); self.m.quad("Splay", r.p(a, -e, a0), r.p(c, -0.12, a0), r.p(c, -0.12, a1), r.p(a, -e, a1)); continue }
                 self.on(r, "Cast", [c, d, d, c], -0.12, a0, -0.12, a1);
-                self.m.quad("Splay", r.p(a, -1.0, a0), r.p(c, -0.12, a0), r.p(c, -0.12, a1), r.p(a, -1.0, a1));
-                self.m.quad("Splay", r.p(d, -0.12, a0), r.p(b, -1.0, a0), r.p(b, -1.0, a1), r.p(d, -0.12, a1));
+                self.m.quad("Splay", r.p(a, -e, a0), r.p(c, -0.12, a0), r.p(c, -0.12, a1), r.p(a, -e, a1));
+                self.m.quad("Splay", r.p(d, -0.12, a0), r.p(b, -e, a0), r.p(b, -e, a1), r.p(d, -0.12, a1));
             }
             let m = (q as f64 + 0.5) * r.b;
-            self.slab(r, "Frame", m - 0.05, m + 0.05, -1.0, -0.86, z0 + 1.1, z1 - 0.57, "");
+            self.slab(r, "Frame", m - 0.05, m + 0.05, -e, 0.14 - e, z0 + c.bot + c.sill, z1 - 0.47, "");
         }
     }
     /// A row of window boxes round the cells of `w`; `s` is everything standing at this height, t how high up it is (0 to 1).
@@ -348,7 +360,7 @@ impl B<'_> {
             // a stronger pier on every leg line: it starts over the leg and dies under the coping
             for q in &at[1..at.len() - 1] {
                 let (u, h) = (*q as f64 * r.b, 0.24);
-                let a = if !w.attic { [(0.42, z0), (0.60, z0 + 0.45), (0.60, z1), (0.0, z1)] } else { [(0.60, z0 - 0.02), (0.80, z0 + 0.5), (1.0, z1 - 0.05), (1.0, z1 + 0.01)] };
+                let a = if !w.attic { [(0.29, z0), (0.60, z0 + 0.7), (0.60, z1), (0.0, z1)] } else { [(0.60, z0 - 0.02), (0.80, z0 + 0.5), (1.0, z1 - 0.05), (1.0, z1 + 0.01)] };
                 let a = &a[..if w.attic { 4 } else { 3 }];
                 for p in if self.m.l > 0 { &a[1..] } else { a }.windows(2) { self.on(&r, "Cast", [u - h, u + h, u + h, u - h], p[0].0, p[0].1, p[1].0, p[1].1) }
                 if self.m.l > 0 { let (p, q) = (a[1], a[a.len() - 2]); for (u, h) in [(u - h, -1.0), (u + h, 1.0)] { let mut p = [r.p(u, 0.0, z0), r.p(u, p.0, z0), r.p(u, q.0.max(p.0), z1), r.p(u, if w.attic { 0.45 } else { 0.0 }, z1)]; if h > 0.0 { p.reverse() } self.m.poly("Cast", &p) } continue }
@@ -359,7 +371,7 @@ impl B<'_> {
                 self.m.poly("Cast", &side);
                 let side: Vec<V3> = b.iter().map(|p| r.p(u - h, p.0, p.1)).collect();
                 self.m.poly("Cast", &side);
-                if foot { self.on(&r, "Cast", [u - h, u + h, u + h, u - h], 0.0, z0, 0.42, z0) }
+                if foot { self.on(&r, "Cast", [u - h, u + h, u + h, u - h], 0.0, z0, 0.29, z0) }
             }
             if w.attic {
                 self.strip(&r, &[(0.05, z0, ""), (0.5, z0, "Cast")], [false; 2], Ends::Trim(e0, e1));
@@ -379,12 +391,20 @@ impl B<'_> {
             // the crown opens outward: its ridge at the foot and what it gains to the top
             let (o0, o1) = if w.attic { (0.42, 0.88) } else { (0.17, 0.17) };
             if w.attic { self.strip(&r, &[(0.90, z1, ""), (1.06, z1 + 0.22, "Cast"), (0.30, z1 + 0.22, "Cast"), (0.30, zt, "Cast")], [false; 2], ends) }
-            let c = if wide { WIDE } else { w.cell(r.b > 2.3, t) };
+            let c = if wide { if w.f1 - w.f0 == 1 { WIDE1 } else { WIDE } } else { w.cell(r.b > 2.3, t) };
+            for (end, u, q) in [(false, SL, 0.0), (true, r.l - SL, r.l)] { // the slot beside the shaft, or a cheek against it
+                if [r.ts, r.te][end as usize] == 0 && self.tow.has(r.cell(if end { r.n } else { -1 })) { self.endcheek(&r, q, end, z0, z1, zt, w.attic, 0.17, -c.dep); self.on(&r, "Groove", if end { [q, q + 0.26, q + 0.26, q] } else { [q - 0.26, q, q, q - 0.26] }, -0.28, z0, -0.28, z1) }
+                if r.tw[end as usize] { self.endcheek(&r, u, end, z0, z1, zt, w.attic, 0.17, -c.dep); let (a, b) = (u.min(q), u.max(q)); self.on(&r, "Groove", [a, b, b, a], -0.6, z0, -0.6, if w.attic { zt } else { z1 });
+                    let mut p = [r.p(q, -0.6, z0), r.p(q, 0.0, z0), r.p(q, 0.0, z1), r.p(q, -0.6, z1)];
+                    if !end { p.reverse() }
+                    self.m.poly("Groove", &p);
+                }
+            }
             let at = if wide { spans(&r) } else { (0..=r.n).collect() };
-            self.strip(&r, &[(o0, z0, ""), (-c.dep, z0 + if wide { 0.62 } else { 0.84 }, "Cast")], [false; 2], ends);
+            self.strip(&r, &[(o0, z0, ""), (-c.dep, z0 + c.bot + if wide { 0.12 } else { c.sill * 0.85 }, "Cast")], [false; 2], ends);
             if wide { self.strip(&r, &[(0.17, z1 - 0.45, ""), (0.17, z1, "Cast")], [false; 2], ends) }
             // the sill panels inside a tall box, one run through behind the cheeks
-            if tall { for f in w.f0 + 1..w.f1 { let z = self.fz(f); self.strip(&r, &[(-c.dep + 0.42, z - 0.30, ""), (-c.dep + 0.02, z + 0.62, "Cast")], [false; 2], ends) } }
+            if tall { for f in w.f0 + 1..w.f1 { let z = self.fz(f); self.strip(&r, &[(-c.dep + 0.30, z - 0.34, ""), (-c.dep + 0.02, z + 0.45, "Cast")], [false; 2], ends) } }
             for q in at.windows(2) {
                 let (q0, q1) = (q[0], q[1]);
                 for i in q0 + 1..q1 { // the fins between the bays, folded to an edge
@@ -394,10 +414,10 @@ impl B<'_> {
                 }
                 let flip = !w.attic && !wide && (w.idx + r.k as i32 % 2) % 2 == 1;
                 // where the ridges stand: on the bay lines, at a corner on the corner itself, beside the shaft on its face
-                let edge = |q: i32, w: f64| if q == 0 { if r.tw[0] { 0.0 } else { -r.ts as f64 * w } } else if q == r.n { if r.tw[1] { r.l } else { r.l + r.te as f64 * w } } else { q as f64 * r.b };
+                let edge = |q: i32, w: f64| if q == 0 { if r.tw[0] { SL } else { -r.ts as f64 * w } } else if q == r.n { if r.tw[1] { r.l - SL } else { r.l + r.te as f64 * w } } else { q as f64 * r.b };
                 let (tl, tr) = ((q0 == 0 && r.ts > 0) as i32 as f64, (q1 == r.n && r.te > 0) as i32 as f64);
                 let ([e, f, _, _], _) = Self::opening(q0 as f64 * r.b, q1 as f64 * r.b, tl, tr, z0, z1, flip, &c);
-                let (e, f, d0) = (e + 0.12, f - 0.12, -c.dep);
+                let (e, f, d0) = (if q0 == 0 && r.tw[0] { e.max(SL + 0.2) } else { e + 0.12 }, if q1 == r.n && r.tw[1] { f.min(r.l - SL - 0.2) } else { f - 0.12 }, -c.dep);
                 let d1 = if w.attic { d0 + (0.33 - d0) * (z1 - z0) / (zt - z0) } else { d0 }; // clear of the inside of the parapet
                 let (a0, a1, b0, b1) = (edge(q0, o0), edge(q0, o1), edge(q1, o0), edge(q1, o1));
                 self.m.quad(if tl > 0.0 { "Cast" } else if flip { "Splay~" } else { "Slim~" }, r.p(a0, o0, z0), r.p(e, d0, z0), r.p(e, d1, z1), r.p(a1, o1, z1));
@@ -430,6 +450,14 @@ impl B<'_> {
     fn belly(&mut self, s: &Set, own: &Set, f: i32) {
         let (z, bel) = (self.fz(f), self.bel);
         if self.m.l == 2 { for r in self.runs(s, own) { self.strip(&r, &[(-0.75, z - bel, ""), (0.16, z, "Cast")], [false; 2], Ends::Lap) } self.plate(s, z - bel, "Soffit", -0.75, false, own); return }
+        for r in self.runs(s, own) { // and closed behind the shaft
+            for (end, u) in [(false, -0.25), (true, r.l + 0.25)] {
+                if !r.tw[end as usize] { continue }
+                let (p, q) = (r.p2(u, -0.8), r.p2(u, 0.0));
+                let v = if end { Run::wall(p, q) } else { Run::wall(q, p) };
+                self.on(&v, "Cast", [0.0, v.l, v.l, 0.0], 0.0, z - bel, 0.0, z);
+            }
+        }
         for r in self.runs(s, own) { self.strip(&r, &[(-0.75, z - bel, ""), (0.12, z - 0.16, "Cast"), (RIDGE, z, "Cast")], [false; 2], Ends::Lap) }
         self.plate(s, z - bel, "Soffit", -0.75, false, own);
         if self.gr == 2 && f == self.g || self.m.l > 0 { return }
@@ -515,12 +543,12 @@ impl B<'_> {
     /// A bed of leaves as one low box: planting from afar.
     fn hedge(&mut self, b: [f64; 4], z: f64, h: f64) {
         if self.m.l < 2 { return self.m.bx("Leaf", b[0], b[1], z, b[2], b[3], z + h, "b") }
-        self.flat("Leaf", b, z + h * 0.6);
+        self.flat("Leaf~", b, z + h * 0.6);
     }
     fn roomy(&self, a: f64, b: f64) -> f64 { if self.vast { b * 1.25 } else if self.w * self.d < 2500.0 { a } else { b } }
     /// A planted precast trough on a terrace edge, leaning out like the attic.
     fn trough(&mut self, r: &Run, z: f64) {
-        if self.m.l == 2 { return self.strip(r, &[(0.44, z, ""), (0.62, z + 1.0, "Cast"), (0.42, z + 1.05, "Cast"), (0.0, z + 1.5, "Leaf"), (-0.5, z + 1.0, "Leaf")], [false; 2], Ends::Far([false; 2])) }
+        if self.m.l == 2 { return self.strip(r, &[(0.44, z, ""), (0.62, z + 1.0, "Cast"), (0.42, z + 1.05, "Cast"), (0.0, z + 1.5, "Leaf~"), (-0.5, z + 1.0, "Leaf~"), (-0.5, z, "Cast")], [false; 2], Ends::Far([false; 2])) }
         self.strip(r, &[(RIDGE, z, ""), (0.62, z + 0.35, "Cast"), (0.62, z + 1.0, "Cast"), (0.40, z + 1.0, "Cast"), (0.40, z + 0.80, "Cast"), (-0.42, z + 0.80, "Soil"), (-0.42, z + 1.0, "Cast"), (-0.62, z + 1.0, "Cast"), (-0.62, z, "Cast")], [r.ts == 0, r.te == 0], Ends::Mitre);
         let m = rnd(r.l / self.roomy(1.05, 1.3)).max(2);
         for q in 0..m {
@@ -538,18 +566,20 @@ fn legring(c: V2, d: V2, o: V2, hd: f64, ho: f64, ch: f64) -> Vec<V2> {
     [(-hd + ch * hd, -ho), (hd - ch * hd, -ho), (hd, -ho + ch * ho), (hd, ho - ch * ho), (hd - ch * hd, ho), (-hd + ch * hd, ho), (-hd, ho - ch * ho), (-hd, -ho + ch * ho)]
         .iter().map(|(a, b)| [c[0] + d[0] * a - o[0] * b, c[1] + d[1] * a - o[1] * b]).collect()
 }
-/// The legs' own shape: height, half width, inner and outer face, cut: foot, waist, open hand, then the fold that runs up into the wall.
-fn legrings(g: i32, z0: f64, zs: f64, zg: f64, gap: bool) -> Vec<[f64; 5]> {
+/// The legs' own shape: height, half width, inner and outer face, cut. One clean trumpet: a foot, a waist, then a flare that
+/// ends square and flush under the edge of the wall it carries.
+fn legrings(g: i32, z0: f64, zs: f64, zg: f64, gap: bool) -> [[f64; 5]; 6] {
     let h = zs - z0;
-    if gap { return vec![[z0, 0.60, -0.92, -0.08, 0.3], [z0 + 0.42 * h, 0.40, -0.86, -0.14, 0.3], [zs, 0.86, -1.0, -0.02, 0.3], [zs + 0.25, 0.95, -1.0, 0.14, 0.3], [zg, 0.85, -0.5, 0.46, 0.25], [zg + 0.40, 0.42, -0.2, 0.62, 0.15], [zg + 0.95, 0.24, -0.2, 0.61, 0.05]] }
-    if g == 1 { return vec![[z0, 0.52, -0.98, -0.02, 0.3], [z0 + 0.33 * h, 0.40, -0.88, -0.12, 0.3], [z0 + 0.72 * h, 0.56, -0.92, -0.08, 0.3], [zs, 0.90, -1.05, 0.02, 0.3], [zs + 0.22, 0.96, -1.05, 0.14, 0.3], [zg, 0.86, -0.6, 0.46, 0.25], [zg + 0.50, 0.55, -0.2, 0.63, 0.15], [zg + 1.1, 0.24, -0.2, 0.61, 0.05]] }
-    vec![[z0, 0.72, -1.02, 0.02, 0.3], [z0 + 0.42 * h, 0.44, -0.92, -0.08, 0.3], [z0 + 0.78 * h, 0.80, -1.0, 0.0, 0.3], [zs, 1.36, -1.1, 0.08, 0.3], [zs + 0.3, 1.55, -1.1, 0.14, 0.3], [zg, 1.25, -0.6, 0.46, 0.25], [zg + 0.55, 0.58, -0.2, 0.63, 0.15], [zg + 1.4, 0.24, -0.2, 0.61, 0.05]]
+    let (foot, waist, top) = if gap { (0.46, 0.38, 1.10) } else if g == 1 { (0.52, 0.42, 1.10) } else { (0.66, 0.50, 1.50) };
+    let y = |t: f64| waist + (top - waist) * t;
+    [[z0, foot, -1.0, -0.02, 0.3], [z0 + 0.38 * h, waist, -0.92, -0.10, 0.3], [z0 + 0.66 * h, y(0.16), -0.94, -0.06, 0.3], [z0 + 0.86 * h, y(0.46), -1.0, 0.02, 0.26], [zs + 0.1, y(0.80), -1.06, 0.12, 0.18], [zg - 0.01, top, -0.9, 0.29, 0.04]]
 }
-fn cornerrings(g: i32, z0: f64, zs: f64, zg: f64, gap: bool) -> Vec<[f64; 4]> {
+/// A corner leg flares along both its walls: height, how far in its middle stands, half width, cut.
+fn cornerrings(g: i32, z0: f64, zs: f64, zg: f64, gap: bool) -> [[f64; 4]; 6] {
     let h = zs - z0;
-    if gap { return vec![[z0, -0.5, 0.52, 0.3], [z0 + 0.42 * h, -0.5, 0.40, 0.3], [zs, -0.5, 0.70, 0.3], [zs + 0.25, -0.46, 0.80, 0.3], [zg, -0.35, 0.80, 0.2], [zg + 0.45, -0.05, 0.42, 0.1], [zg + 0.9, 0.02, 0.29, 0.02]] }
-    if g == 1 { return vec![[z0, -0.5, 0.52, 0.3], [z0 + 0.33 * h, -0.5, 0.41, 0.3], [z0 + 0.72 * h, -0.5, 0.56, 0.3], [zs, -0.48, 0.76, 0.3], [zs + 0.22, -0.42, 0.84, 0.3], [zg, -0.35, 0.81, 0.2], [zg + 0.6, -0.08, 0.46, 0.1], [zg + 1.1, 0.02, 0.29, 0.02]] }
-    vec![[z0, -0.5, 0.65, 0.3], [z0 + 0.42 * h, -0.5, 0.46, 0.3], [z0 + 0.78 * h, -0.5, 0.60, 0.3], [zs, -0.5, 0.80, 0.3], [zs + 0.3, -0.48, 0.84, 0.3], [zg, -0.38, 0.78, 0.2], [zg + 0.7, -0.14, 0.50, 0.1], [zg + 1.5, 0.0, 0.30, 0.02]]
+    let (foot, waist, top) = if gap { (0.46, 0.38, 0.80) } else if g == 1 { (0.52, 0.42, 0.82) } else { (0.62, 0.48, 1.05) };
+    let q = |z: f64, t: f64, out: f64, c: f64| { let v = waist + (top - waist) * t; [z, out - v, v, c] };
+    [[z0, -0.5, foot, 0.3], [z0 + 0.38 * h, -0.5, waist, 0.3], q(z0 + 0.66 * h, 0.16, 0.0, 0.3), q(z0 + 0.86 * h, 0.46, 0.06, 0.26), q(zs + 0.1, 0.80, 0.15, 0.18), q(zg - 0.01, 1.0, 0.29, 0.04)]
 }
 impl B<'_> {
     #[allow(clippy::too_many_arguments)]
@@ -557,9 +587,9 @@ impl B<'_> {
         let (lr, cr) = (legrings(self.g, z0, zs, zg, gap), cornerrings(self.g, z0, zs, zg, gap));
         if self.m.l > 0 { // square, with fewer steps
             let far = self.m.l == 2;
-            let keep: &[usize] = if far { if gap { &[1, 2] } else { &[1, 3] } } else if gap { &[1, 2, 4, 6] } else { &[1, 3, 5, 7] };
+            let keep: &[usize] = if far { &[1, 5] } else { &[1, 3, 5] };
             let k = 0.92;
-            let ring: Vec<(f64, Vec<V2>)> = keep.iter().map(|i| if corner { let q = cr[(*i).min(cr.len() - 1)]; (q[0], r.p2(-q[1], q[1]), q[2] * k, q[2] * k) } else { let q = lr[(*i).min(lr.len() - 1)]; (q[0], r.p2(u, (q[2] + q[3]) / 2.0), q[1] * k, (q[3] - q[2]) / 2.0) })
+            let ring: Vec<(f64, Vec<V2>)> = keep.iter().map(|i| if corner { let q = cr[*i]; (q[0], r.p2(-q[1], q[1]), q[2] * k, q[2] * k) } else { let q = lr[*i]; (q[0], r.p2(u, (q[2] + q[3]) / 2.0), q[1] * k, (q[3] - q[2]) / 2.0) })
                 .enumerate().map(|(i, (z, c, a, b))| (if i == 0 { z0 } else { z }, [(-a, -b), (a, -b), (a, b), (-a, b)].iter().map(|(a, b)| [c[0] + r.d[0] * a - r.o[0] * b, c[1] + r.d[1] * a - r.o[1] * b]).collect())).collect();
             for q in ring.windows(2) { self.m.loft("Cast", &q[0].1, &q[1].1, q[0].0, q[1].0) }
             { let e = &ring[ring.len() - 1]; let p: Vec<V3> = e.1.iter().map(|q| at(*q, e.0)).collect(); self.m.poly("Cast", &p) }
@@ -572,7 +602,7 @@ impl B<'_> {
             let p = if corner { legring(r.p2(0.5, -0.5), r.d, r.o, h + 0.13, h + 0.13, 0.3) } else { legring(r.p2(u, (q[2] + q[3]) / 2.0), r.d, r.o, q[1] + 0.13, (q[3] - q[2]) / 2.0 + 0.13, 0.3) };
             self.m.prism("Cast", &p, z0, z0 + 0.18, Some("Cast"), None);
         }
-        let l: Vec<_> = if self.vast && l.len() == 8 { [0, 1, 3, 5, 7].map(|i| l[i].clone()).to_vec() } else { l };
+        let l: Vec<_> = if self.vast { [0, 1, 3, 5].map(|i| l[i].clone()).to_vec() } else { l };
         for q in l.windows(2) { self.m.loft("Cast", &q[0].1, &q[1].1, q[0].0, q[1].0) }
         let e = &l[l.len() - 1];
         let p: Vec<V3> = e.1.iter().map(|q| at(*q, e.0)).collect();
@@ -605,10 +635,11 @@ impl B<'_> {
     fn tower(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, z1: f64, slitside: usize, rise: f64, joints: &[f64]) {
         let ring = rect(x0, y0, x1, y1);
         let zt = |y: f64| z1 + rise * (y - y0) / (y1 - y0);
+        let up = if self.m.l == 2 { 0.3 } else { -0.02 };
         let (g, gw) = (0.35, 0.18);
         for i in 0..4 {
             let w = Run::wall(ring[i], ring[(i + 1) % 4]);
-            let top = |z: Option<f64>, u: f64| z.unwrap_or_else(|| zt(w.p(u, 0.0, 0.0)[1]) - 0.02);
+            let top = |z: Option<f64>, u: f64| z.unwrap_or_else(|| zt(w.p(u, 0.0, 0.0)[1]) + up);
             let low = top(None, 0.0).min(top(None, w.l));
             let (sl, c0, hs, dh, dz0, tz) = (i == slitside, w.l / 2.0, 0.40, ((w.l - 1.3) / 2.0).min(1.0), 3.05, 3.45);
             // one upright strip from (ua, wa) to (ub, wb), up to a height or (None) the sloped top
@@ -691,8 +722,8 @@ impl B<'_> {
             self.plinth(&w, dr, w.l, 0.0, 1.0);
         }
         // a coping that leans out; inside it the boards run up the slope
-        let e = 0.26;
-        let (out, inn, wall) = (rect(x0 - e, y0 - e, x1 + e, y1 + e), rect(x0 + 0.42, y0 + 0.42, x1 - 0.42, y1 - 0.42), rect(x0 + g + 0.02, y0 + g + 0.02, x1 - g - 0.02, y1 - g - 0.02));
+        let (e, lip) = if (x1 - x0).min(y1 - y0) < 3.8 { (0.18, 0.28) } else { (0.26, 0.42) };
+        let (out, inn, wall) = (rect(x0 - e, y0 - e, x1 + e, y1 + e), rect(x0 + lip, y0 + lip, x1 - lip, y1 - lip), rect(x0 + g + 0.02, y0 + g + 0.02, x1 - g - 0.02, y1 - g - 0.02));
         let z = |q: V2, h: f64| at(q, zt(q[1]) + h);
         for i in 0..4 {
             let j = (i + 1) % 4;
@@ -702,12 +733,12 @@ impl B<'_> {
         let p: Vec<V3> = inn.iter().map(|q| z(*q, [0.12, 0.12, 0.60][l as usize])).collect();
         self.m.poly(["Board", "Groove", "Board~"][l as usize], &p);
         if l == 2 { return }
-        let k = rnd((x1 - x0 - 0.84) / 1.0).max(2);
-        let b = (x1 - x0 - 0.84) / k as f64;
+        let k = rnd((x1 - x0 - 2.0 * lip) / 1.0).max(2);
+        let b = (x1 - x0 - 2.0 * lip) / k as f64;
         for q in 0..k {
             let e = if self.m.l == 0 { 0.2 } else { 0.08 };
-            let (a, b) = (x0 + 0.42 + q as f64 * b + e, x0 + 0.42 + (q + 1) as f64 * b - e);
-            let (ya, yb) = (y0 + 0.42, y1 - 0.42);
+            let (a, b) = (x0 + lip + q as f64 * b + e, x0 + lip + (q + 1) as f64 * b - e);
+            let (ya, yb) = (y0 + lip, y1 - lip);
             let (l, t) = (rect(a, ya, b, yb), rect(a + 0.08, ya + 0.1, b - 0.08, yb - 0.02));
             if self.m.l == 0 { for i in 0..4 { let j = (i + 1) % 4; self.m.quad("Board", z(l[i], 0.12), z(l[j], 0.12), z(t[j], 0.42), z(t[i], 0.42)) } }
             let p: Vec<V3> = t.iter().map(|q| z(*q, 0.42)).collect();
@@ -748,7 +779,7 @@ impl B<'_> {
             let bs = all.less(&self.tow);
             let mut f = g;
             if base > 0 { f = self.mass(bs, g, &part(base), 0, 0, true); self.gaps.push((main, f)); f += 1 }
-            self.mass(main, f, &part(n - att - f), att, 1, false);
+            self.mass(main, f, &giant(n - att - f), att, 1, false);
             low = if base > 0 { bs } else { main };
         } else if self.sh == 2 {
             if ny >= nx {
@@ -868,8 +899,6 @@ fn first_max<T: Copy>(v: &[T], key: impl Fn(&T) -> f64) -> Option<T> { v.iter().
 // ---------------------------------------------------------------------- the ground storey
 const GOODS: [&str; 6] = ["Awn", "Sign", "Green", "Splay", "Soffit", "Lit"];
 impl B<'_> {
-    /// Where the glass of a wall begins and ends when it stands q behind the legs.
-    fn inset(r: &Run, q: f64) -> (f64, f64) { (match r.ts { 1 => q, -1 => -2.6, _ => 0.0 }, match r.te { 1 => r.l - q, -1 => r.l + 2.6, _ => r.l }) }
     #[allow(clippy::too_many_arguments)]
     fn planter(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, h: f64, tall: f64) {
         if (x1 - x0).min(y1 - y0) < 0.5 { return } // no room beside the shaft
@@ -970,7 +999,7 @@ impl B<'_> {
         if n >= 4 { let q = n / 2; return Some(Ent { r: i, c: u(q), skip: Some((r.c, r.k, at[q])), l0: u(q - 1), l1: u(q + 1), hood: 0.0 }) }
         // never through the glass of the next side
         let q = (n - 1) / 2;
-        let least = rs.iter().filter(|v| v.n > 1).map(|v| v.l).fold(f64::INFINITY, f64::min);
+        let least = rs.iter().filter(|v| v.n > 1 || v.ts == 1 && v.te == 1).map(|v| v.l).fold(f64::INFINITY, f64::min);
         let e = if least.is_finite() { 2.9f64.min(least * 0.30) + 0.15 } else { 1.0 };
         let lo = (u(q) + 0.95).max(if q == 0 && r.ts == 1 { e } else { 0.0 });
         let hi = (u(q + 1) - 0.95).min(if q == n - 1 && r.te == 1 { r.l - e } else { r.l });
@@ -982,10 +1011,20 @@ impl B<'_> {
         if self.m.l == 2 { for r in rs { self.strip(r, &[(1.04, 0.05, ""), (1.04, 0.15, "Cast"), (0.24, 0.45, "Cast"), (0.0, 0.45, "Cast")], [false; 2], Ends::Mitre) } }
         else { for (w, z) in [(0.28, 0.45), (0.66, 0.30), (1.04, 0.15)] { for r in rs { self.strip(r, &[(w, 0.0, ""), (w, z, "Cast"), ((w - 0.42).max(0.0), z, "Cast")], [false; 2], Ends::Mitre) } } }
         self.plate(&own.with(&self.tow), flr, "Pave", 0.0, true, own);
-        let least = rs.iter().filter(|r| r.n > 1).map(|r| r.l).fold(f64::INFINITY, f64::min);
+        // a wing one bay wide has glass on both its sides too
+        let least = rs.iter().filter(|r| r.n > 1 || r.ts == 1 && r.te == 1).map(|r| r.l).fold(f64::INFINITY, f64::min);
         let rec = 2.9f64.min(least * 0.30);
         for (i, r) in rs.iter().enumerate() {
-            let (a, b) = Self::inset(r, rec);
+            let (a, b) = (if r.tw[0] { -0.25 } else { rec * r.ts as f64 }, if r.tw[1] { r.l + 0.25 } else { r.l - rec * r.te as f64 }); // it meets the next side's glass
+            for (end, u) in [(false, a), (true, b)] { // beside the shaft it turns in to the shaft's flank
+                if !r.tw[end as usize] { continue }
+                let (p, q) = (r.p2(u, -rec), r.p2(u, 0.0));
+                let v = if end { Run::wall(p, q) } else { Run::wall(q, p) };
+                self.pane(&v, "Shop", 0.0, v.l, 0.0, flr, zs);
+                self.slab(&v, "Frame", 0.0, v.l, 0.0, 0.10, flr, flr + 0.3, "n");
+                self.slab(&v, "Frame", 0.0, v.l, 0.0, 0.18, flr + 3.1, flr + 3.3, "nu");
+                self.slab(&v, "Frame", v.l / 2.0 - 0.055, v.l / 2.0 + 0.055, -0.02, 0.14, flr, zs, "");
+            }
             let mut parts = vec![(a, b)];
             let mine = ent.filter(|e| e.r == i);
             if let Some(mut e) = mine {
@@ -1069,9 +1108,10 @@ impl B<'_> {
         let rd = 0.9f64.min(dep - 0.03);
         self.litroom(r, a, b, w, dep, z, hd, "Soffit", Some((a_, b_)));
         if big {
-            for u in [dc - 0.56, dc + 0.56] { self.slab(r, "Frame", u - 0.06, u + 0.06, w - rd, w + 0.10, z, 2.56, "") }
+            for u in [dc - 0.56, dc + 0.56] { self.slab(r, "Splay", u - 0.05, u + 0.05, w - rd, w, z, 2.5, ""); self.slab(r, "Frame", u - 0.06, u + 0.06, w, w + 0.10, z, 2.56, "k") }
             self.slab(r, "Frame", dc - 0.62, dc + 0.62, w - rd, w + 0.10, 2.44, 2.60, "u");
-            self.pane(r, "Shop", dc - 0.5, dc + 0.5, w - rd + 0.02, z, 2.44);
+            self.on(r, "Lit", [dc - 0.5, dc + 0.5, dc + 0.5, dc - 0.5], w - rd + 0.02, 0.85, w - rd + 0.02, 2.44);
+            self.slab(r, "Soffit", dc - 0.5, dc + 0.5, w - rd + 0.02, w - rd + 0.07, z, 0.85, "n");
             self.slab(r, "Glow", dc + 0.28, dc + 0.35, w - rd + 0.04, w - rd + 0.12, 0.95, 1.7, "u");
             self.slab(r, "Cast", dc - 0.5, dc + 0.5, w - rd + 0.02, w + 0.12, z, 0.13, "n");
             for u in [dc - 0.44, dc + 0.44] { self.slab(r, "Frame", u - 0.06, u + 0.06, w - rd + 0.02, w - rd + 0.1, z, 2.44, "") }
@@ -1160,6 +1200,12 @@ impl B<'_> {
             }
             let e = if r.te == 1 { r.l - 0.75 } else if r.te == 0 { r.l } else { r.l + if r.tw[1] { 1.6 } else { 0.76 } };
             self.on(r, "Cast", [prev, e, e, prev], -0.75, 0.0, -0.75, zs);
+            for (end, u) in [(false, -0.25), (true, r.l + 0.25)] { // the slot behind the shaft is closed
+                if !r.tw[end as usize] { continue }
+                let (p, q) = (r.p2(u, -0.75), r.p2(u, 0.0));
+                let v = if end { Run::wall(p, q) } else { Run::wall(q, p) };
+                self.on(&v, "Cast", [0.0, v.l, v.l, 0.0], 0.0, 0.0, 0.0, zs);
+            }
         }
         self.area += (own.len() as f64 * self.px * self.py - rs.iter().map(|r| r.l).sum::<f64>() * 0.75) * self.g as f64;
     }
@@ -1320,7 +1366,7 @@ impl B<'_> {
         if self.m.l > 0 { self.flat("Dim~", [a, b + if self.m.l == 1 { 0.6 } else { -0.6 }, c + 0.4, d + 0.5], z + 0.08) } // in its own shade
         if self.m.l == 2 { for q in 0..3 { let y = b + (d - b) * q as f64 / 3.0; self.flat("Cast", [a, y, c, y + (d - b) * 0.12], z + h + 0.38) } return }
         if self.m.l == 1 { let k = rnd((c - a) / 0.8).max(3); for q in 0..k { let x = a + 0.12 + (c - a - 0.24) * q as f64 / (k - 1) as f64; self.flat("Cast", [x - 0.09, b - 0.3, x + 0.09, d + 0.3], z + h + 0.38) }
-            for y in [b + 0.12, d - 0.12] { self.flat("Cast", [a - 0.25, y - 0.1, c + 0.25, y + 0.1], z + h + 0.2); for x in [a + 0.12, c - 0.12] { self.m.quad("Cast", [x - 0.12, y - 0.1, z], [x + 0.12, y + 0.1, z], [x + 0.12, y + 0.1, z + h], [x - 0.12, y - 0.1, z + h]) } }
+            for y in [b + 0.12, d - 0.12] { self.flat("Cast", [a - 0.25, y - 0.1, c + 0.25, y + 0.1], z + h + 0.2); for x in [a + 0.12, c - 0.12] { for e in [0.12, -0.12] { self.m.quad("Cast", [x - e, y - e, z], [x + e, y + e, z], [x + e, y + e, z + h], [x - e, y - e, z + h]) } } }
             return }
         for x in [a + 0.12, c - 0.12] { for y in [b + 0.12, d - 0.12] { self.m.bx("Cast", x - 0.11, y - 0.11, z, x + 0.11, y + 0.11, z + h, "b") } }
         for y in [b + 0.12, d - 0.12] { self.m.bx("Cast", a - 0.25, y - 0.09, z + h, c + 0.25, y + 0.09, z + h + 0.2, "") }
@@ -1458,7 +1504,8 @@ impl B<'_> {
             }
         }
         let (a, b, c, f) = (x0 + ew, y0 + es, x1 - ee, y1 - en);
-        let (mut u, mut v) = (rnd((c - a) / 11.5).max(1), rnd((f - b) / 11.5).max(1));
+        let size = if self.w * self.d > 1800.0 { 15.0 } else { 11.5 }; // a big roof has larger rooms, not more of them
+        let (mut u, mut v) = (rnd((c - a) / size).max(1), rnd((f - b) / size).max(1));
         if u * v == 1 && (c - a).max(f - b) > 10.0 { (u, v) = if c - a >= f - b { (2, 1) } else { (1, 2) } }
         let (rw, rh) = ((c - a - 1.5 * (u - 1) as f64) / u as f64, (f - b - 1.5 * (v - 1) as f64) / v as f64);
         for i in 0..u { for j in 0..v {

@@ -4,6 +4,7 @@
 //!   mason dump OUT.txt KEY W D FLOORS SHAPE GROUND [level=0]
 //!   mason stats KEY W D FLOORS SHAPE GROUND [roof=garden]
 //!   mason far KEY W D FLOORS SHAPE GROUND [roof=none]     are the middle and far levels the same building, where the player meets them?
+//!   mason lot OUT.png KEY "x,y x,y x,y ..." FLOORS SHAPE GROUND [most=60] and the options of `look`     a lot of any outline (metres), as the city fits a design to it
 //!   mason fuzz KEY W0 W1 F0 F1 [n=300]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole
 mod look;
 use mason::*;
@@ -114,11 +115,23 @@ fn main() {
             println!("{} {key} {}x{}x{} shape {} ground {}: triangles {} / {} / {}{line}", if bad == 0 { "GOOD" } else { "OFF " }, lot.w, lot.d, lot.floors, lot.shape, lot.ground, n[0], n[1], n[2]);
             std::process::exit((bad > 0) as i32);
         }
-        "look" => {
-            let (m, _) = made(level);
-            let mut o = out::Out::default();
+        "look" | "lot" => {
             let finish = opt("finish", "1").parse().unwrap_or(1);
-            o.put(&m, key, finish, out::Place::default());
+            let mut o = out::Out::default();
+            if cmd == "look" { o.put(&made(level).0, key, finish, out::Place::default()) } else {
+                let ring: Vec<mesh::V2> = get(1).split_whitespace().filter_map(|p| { let (x, y) = p.split_once(',')?; Some([x.parse().ok()?, y.parse().ok()?]) }).collect();
+                let n = ring.len() as f64;
+                let c = ring.iter().fold([0.0; 2], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n]);
+                let ring: Vec<mesh::V2> = ring.iter().map(|p| [p[0] - c[0], p[1] - c[1]]).collect();
+                let mut lots = fit::Lots::default();
+                lots.add("a", &ring);
+                let Some(s) = fit::seat(&ring, &lots.fronts("a"), 0.15) else { eprintln!("no room"); std::process::exit(1) };
+                let yards = fit::rest(&ring, &s.quad, 16.0, 2.6);
+                let parts = parts(s.w, s.d, opt("most", "60").parse().unwrap_or(60.0));
+                println!("{:.1} x {:.1} m, fills {:.0}%, parts {parts:?}, yards {:.0?}", s.w, s.d, s.fill * 100.0, yards.iter().map(|y| fit::area(y)).collect::<Vec<_>>());
+                let lot = Lot { w: s.w, d: s.d, floors: num(2) as u32, shape: num(3).max(1.0) as u8, ground: num(4).max(1.0) as u8 };
+                o = draw(&[Spec { key: key.into(), lot, finish: finish as u8, roof: roof.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, parts, mixed: opt("mixed", "") == "1", yards }], level);
+            }
             for n in &o.missing { eprintln!("no material: {n}") }
             let f = |k: &str, d: f64| opt(k, "").parse::<f64>().unwrap_or(d);
             let dist = f("dist", 300.0);

@@ -1,7 +1,7 @@
 # precast: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
 Cast bda685 0.85 0
-Splay ab9270 0.85 0
+Splay 9f8261 0.85 0
 Board 7b6149 0.92 0
 Groove 56432f 0.92 0
 Soffit a8845c 0.75 0
@@ -13,6 +13,7 @@ Gravel 978b7b 0.98 0 gravel
 Green 4a6336 0.95 0 leaf
 Green2 6d7a42 0.95 0 leaf
 Leaf 4f5a3b 0.95 0 leaf
+Leaf~ 4f5a3b 0.95 0 leaf
 Lawn 5f7a40 0.95 0 leaf
 Soil 54463a 1 0
 Water 35606a 0.12 0
@@ -20,12 +21,12 @@ Awn 87503d 0.85 0
 Sign c8b996 0.8 0
 Glow ffdc9e 0.5 0 lamp
 Lit f6dfb4 0.8 0 lamp
-Splay~ bca378 0.85 0
-Slim~ bb9f73 0.85 0
-Tall~ 75776f 0.85 0
-Shade~ 3e464f 0.85 0
+Splay~ ab9278 0.85 0
+Slim~ ab8976 0.85 0
+Tall~ 4a4c3d 0.85 0
+Shade~ 68795a 0.85 0
 Slit~ 7d6d54 0.85 0
-Wide~ 34383a 0.85 0
+Wide~ 5f5a55 0.85 0
 Dim~ 86694a 0.9 0
 Board~ 705842 0.9 0
 Deck~ a8875f 0.9 0
@@ -33,7 +34,7 @@ Lit~ c4b190 0.9 0
 Shop~ 8f8168 0.9 0
 finish
 Cast cfc4ae 0.85 0
-Splay c2b59c 0.85 0
+Splay b9a88b 0.85 0
 Board 8c5341 0.92 0
 Groove 623629 0.92 0
 Soffit b89a70 0.75 0
@@ -45,6 +46,7 @@ Gravel 958e84 0.98 0 gravel
 Green 4a6336 0.95 0 leaf
 Green2 6d7a42 0.95 0 leaf
 Leaf 4f5a3b 0.95 0 leaf
+Leaf~ 4f5a3b 0.95 0 leaf
 Lawn 5f7a40 0.95 0 leaf
 Soil 54463a 1 0
 Water 35606a 0.12 0
@@ -52,12 +54,12 @@ Awn 3c5a66 0.85 0
 Sign c4b48f 0.8 0
 Glow ffdc9e 0.5 0 lamp
 Lit f6dfb4 0.8 0 lamp
-Splay~ d6caaf 0.85 0
-Slim~ cfc4a7 0.85 0
-Tall~ 818385 0.85 0
-Shade~ 434b52 0.85 0
+Splay~ bfb59c 0.85 0
+Slim~ b7b39e 0.85 0
+Tall~ 535150 0.85 0
+Shade~ 77716f 0.85 0
 Slit~ 878378 0.85 0
-Wide~ 3a3b3b 0.85 0
+Wide~ 5f615f 0.85 0
 Dim~ 91795a 0.9 0
 Board~ 7f4b3a 0.9 0
 Deck~ b79b74 0.9 0
@@ -77,6 +79,7 @@ Gravel 8a8a86 0.98 0 gravel
 Green 4a6336 0.95 0 leaf
 Green2 6d7a42 0.95 0 leaf
 Leaf 4f5a3b 0.95 0 leaf
+Leaf~ 4f5a3b 0.95 0 leaf
 Lawn 5f7a40 0.95 0 leaf
 Soil 54463a 1 0
 Water 35606a 0.12 0
@@ -84,12 +87,12 @@ Awn 4a6470 0.85 0
 Sign bdb7a4 0.8 0
 Glow ffdc9e 0.5 0 lamp
 Lit f6dfb4 0.8 0 lamp
-Splay~ a89877 0.85 0
-Slim~ b3a38c 0.85 0
-Tall~ 40505c 0.85 0
-Shade~ 6c7e8b 0.85 0
+Splay~ a79782 0.85 0
+Slim~ a19784 0.85 0
+Tall~ 4c5750 0.85 0
+Shade~ 616e80 0.85 0
 Slit~ 8c7f66 0.85 0
-Wide~ 595956 0.85 0
+Wide~ 596365 0.85 0
 Dim~ a4845a 0.9 0
 Board~ 4e5458 0.9 0
 Deck~ b18b53 0.9 0

@@ -147,6 +147,7 @@ fn paint(o: &Out, c: &Cam, same: Option<Frame>) -> (usize, usize, Vec<F3>, Vec<f
     let mut own = vec![0u8; w * h];
     let street = all.len() - 1;
     let sc = ss as f32;
+    let to_eye = if own_eye.is_some() { 0.0 } else { c.dist as f32 };
     for (which, (s, glass)) in all.iter().enumerate() { for t in s.i.chunks(3) {
         let i = [t[0] as usize, t[1] as usize, t[2] as usize];
         for part in ahead(i.map(|k| s.v[k]), own_eye.map(|e| (e.0, back))) {
@@ -154,9 +155,11 @@ fn paint(o: &Out, c: &Cam, same: Option<Frame>) -> (usize, usize, Vec<F3>, Vec<f
         // back faces are not drawn, as in the game: a hole shows as a hole
         if (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]) < 0.0 { continue }
         let col = s.c[i[0]];
-        raster(w, h, [p[0], p[1], p[2]], |x, y, z, k| {
-            // (through a lens, what lies further off fills less of the picture)
-            let (k, z) = if own_eye.is_some() { let q = [k[0] / p[0][2], k[1] / p[1][2], k[2] / p[2][2]]; let n = q[0] + q[1] + q[2]; (q.map(|v| v / n), 1.0 / n) } else { (k, z) };
+        raster(w, h, [p[0], p[1], p[2]], |x, y, _, k| {
+            // (through a lens, what lies further off fills less of the picture: `z` is counted from the eye or, for the player's camera, from the middle)
+            let q = [0, 1, 2].map(|j| k[j] / (to_eye + p[j][2]));
+            let n = q[0] + q[1] + q[2];
+            let (k, z) = (q.map(|v| v / n), 1.0 / n);
             if z >= zb[y * w + x] { return }
             let k = [0, 1, 2].map(|j| k[0] * part[0][j] + k[1] * part[1][j] + k[2] * part[2][j]);
             zb[y * w + x] = z;

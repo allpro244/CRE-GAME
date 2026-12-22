@@ -250,6 +250,81 @@ pub fn seats(ring: &[V2], fronts: &[Front], inset: f64, most: usize, least: f64)
     out
 }
 
+/// What a plot leaves free of its ring, in pieces of `least` m2 and more, each `slim` metres wide or more. The first side
+/// of a piece lies along the plot.
+pub fn rest(ring: &[V2], q: &[V2; 4], least: f64, slim: f64) -> Vec<Vec<V2>> {
+    let mut ring = ring.to_vec();
+    if ring.len() < 3 { return vec![] }
+    if area(&ring) < 0.0 { ring.reverse() }
+    let side = |i: usize| { let (a, b) = (q[i], q[(i + 1) % 4]); let l = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9); let n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; (n, a[0] * n[0] + a[1] * n[1]) };
+    let mut out = vec![];
+    for i in 0..4 {
+        // past side i, and not past the sides before it
+        let (n, c) = side(i);
+        let mut p = half(&ring, [-n[0], -n[1]], -c);
+        for j in 0..i { let (n, c) = side(j); p = half(&p, n, c) }
+        for mut p in bulging(p, 3) {
+            let off = |k: usize| { let (a, b) = (p[k], p[(k + 1) % p.len()]); ((a[0] + b[0]) / 2.0 * n[0] + (a[1] + b[1]) / 2.0 * n[1] - c).abs() };
+            if let Some(k) = (0..p.len()).min_by(|a, b| off(*a).total_cmp(&off(*b))) { p.rotate_left(k) }
+            if p.len() > 2 && area(&p) >= least && width(&p) >= slim { out.push(p) }
+        }
+    }
+    out
+}
+/// The part of an outline on the near side of a line: where p . n <= c.
+fn half(p: &[V2], n: V2, c: f64) -> Vec<V2> {
+    let at = |q: V2| q[0] * n[0] + q[1] * n[1] - c;
+    let mut out: Vec<V2> = vec![];
+    for i in 0..p.len() {
+        let (a, b) = (p[i], p[(i + 1) % p.len()]);
+        let (u, v) = (at(a), at(b));
+        if u <= 0.0 { out.push(a) }
+        if (u < 0.0 && v > 0.0) || (u > 0.0 && v < 0.0) { let t = u / (u - v); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]) }
+    }
+    out
+}
+/// An outline in pieces that bulge everywhere: cut at the corner that reaches in most, along the line of one of its two
+/// sides (the one that leaves the largest piece), and each half again.
+fn bulging(p: Vec<V2>, deep: u8) -> Vec<Vec<V2>> {
+    let p = tidy(p);
+    if p.len() < 3 { return vec![] }
+    let k = p.len();
+    let dent = |i: usize| { let (a, b, c) = (p[(i + k - 1) % k], p[i], p[(i + 1) % k]); ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / (c[0] - a[0]).hypot(c[1] - a[1]).max(1e-9) };
+    let i = (0..k).max_by(|a, b| dent(*a).total_cmp(&dent(*b))).unwrap();
+    if dent(i) < 0.3 { return vec![p] }
+    if deep == 0 { return vec![] }
+    let cut = |a: V2, b: V2| {
+        let l = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9);
+        let n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
+        let c = p[i][0] * n[0] + p[i][1] * n[1];
+        let mut out = bulging(half(&p, n, c), deep - 1);
+        out.extend(bulging(half(&p, [-n[0], -n[1]], -c), deep - 1));
+        out
+    };
+    let most = |v: &Vec<Vec<V2>>| v.iter().map(|q| area(q)).fold(0.0, f64::max);
+    let (a, b) = (cut(p[(i + k - 1) % k], p[i]), cut(p[i], p[(i + 1) % k]));
+    if most(&a) >= most(&b) { a } else { b }
+}
+/// Without the points that lie on top of the next one or along its sides.
+fn tidy(mut p: Vec<V2>) -> Vec<V2> {
+    let mut i = 0;
+    while p.len() > 3 && i < p.len() {
+        let (a, b, c) = (p[(i + p.len() - 1) % p.len()], p[i], p[(i + 1) % p.len()]);
+        let l = (c[0] - a[0]).hypot(c[1] - a[1]).max(1e-9);
+        if (b[0] - a[0]).hypot(b[1] - a[1]) < 0.15 || ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])).abs() / l < 0.05 { p.remove(i); i = 0 } else { i += 1 }
+    }
+    p
+}
+/// The least distance between two parallels that hold an outline.
+fn width(p: &[V2]) -> f64 {
+    (0..p.len()).map(|i| {
+        let (a, b) = (p[i], p[(i + 1) % p.len()]);
+        let l = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9);
+        let n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+        let d = p.iter().map(|q| (q[0] - a[0]) * n[0] + (q[1] - a[1]) * n[1]);
+        d.clone().fold(f64::MIN, f64::max) - d.fold(f64::MAX, f64::min)
+    }).fold(f64::MAX, f64::min)
+}
 /// A plot's seat: which way round a design stands on it.
 fn face(g: [V2; 4], fronts: &[Front], inset: f64, fill: f64) -> Option<Seat> {
     let a = (g[1][1] - g[0][1]).atan2(g[1][0] - g[0][0]);

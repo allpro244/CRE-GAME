@@ -1439,6 +1439,8 @@ export interface Development {
     mode?: "ground" | "reuse";
     reuseFrom?: UseMix;
     reuseOldSf?: number;
+    /** A conversion: the building it is in, for the map (see BuiltOverride.shell). */
+    shell?: BuiltOverride | null;
     events: number;
     /**
      * Each of those, dated, as it happened: what it cost, how much of that the
@@ -1541,6 +1543,11 @@ export interface BuiltOverride {
     anchors?: string[];
     /** A detached house: drawn as a house, not a block. */
     house?: boolean;
+    /**
+     * THE BUILDING THAT WAS CONVERTED INTO THIS ONE, as it stood; null where it is one of the town's own, which had no
+     * entry here. A conversion works inside, so the map goes on drawing that. Looks only: no figure reads it.
+     */
+    shell?: BuiltOverride | null;
 }
 export interface Listing {
     bbl: string;
@@ -5130,6 +5137,8 @@ export interface GameState {
         /** A product type (products.ts) and its anchor's trade-area demand, when the firm built one. */
         product?: string;
         draw?: number;
+        /** A conversion: the building it is in, for the map (see BuiltOverride.shell). */
+        shell?: BuiltOverride | null;
         /** The spec the developer built to (0..1, 0.5 = market) — see `developerLook`. */
         spec?: number;
         /** The yield on cost its own pro forma showed the day it broke ground, % (dev.ts breakCityGround): what the Markets card reads as "starts at". */

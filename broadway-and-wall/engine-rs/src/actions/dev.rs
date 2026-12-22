@@ -280,7 +280,7 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     if total < cost { return Outcome::err(format!("Demolition costs {}; available {} ({} cash, {} on the line).", money(cost), money(total), money(cash), money(line))); }
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
     s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
-        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None });
+        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None, shell: None });
     let dep = crate::month::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
     crate::month::signing::move_deposit(s, bbl, -dep);
     let m = s.month;
@@ -574,6 +574,9 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     d.mix = plan.mix.clone();
     d.reuseFrom = Some({ let mut m = JsMap::new(); for (k, v) in &old_mix { m.set(k, JsNum(*v)); } m });
     d.said = Some(said);
+    // the building it works in, design and all: looks only, the plan is not priced from them
+    d.shell = Some(crate::month::devmonth::standing_shell(s, bbl));
+    d.design = crate::month::devmonth::design_of(&d.shell);
     s.developments.set(bbl, d);
     crate::month::takeover::sign_contract_player(s, bbl, plan.bid.as_ref());
     let party = crate::month::privatecredit::firm_short(s);

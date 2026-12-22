@@ -4,7 +4,7 @@
 # Natural payload (the game's default town), the full scene (trees, traffic, people), tier 1 by
 # default. ~2-3 min a picture on lavapipe. Needs the full bootstrap (street, people, life kits).
 # Deterministic crowds and traffic: --life-seed=7 (same placement every run) and --life-clear=8
-# (no car or person within 8 m of the camera); life.gd honours them.
+# (no person within 8 m of the camera); life.gd honours them. The cars drive the same laps every run.
 # Writes <out>/beauty_<view>_<time>.png and <out>/beauty_board.png (5 across, midday over golden).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"

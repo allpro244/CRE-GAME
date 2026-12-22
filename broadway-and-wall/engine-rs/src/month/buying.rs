@@ -145,7 +145,8 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
             let held = held_of(s, ci, None);
             let fin = draw_for(s, &town, ci, held, held > 0.0);
             let deployable = super::position::position_of(s, Some(&town), &s.rivals[ci]).deployable;
-            if fin.equity + fin.closing > deployable { continue; }
+            // the restart's equity too: a frame bought with the last of the money stands
+            if fin.equity + fin.closing + super::orphans::restart_equity(&job) > deployable { continue; }
             // rivals.ts frameBid (dev/city's orphans.rs)
             let surplus = match &town.m { Some(mk) => super::orphans::frame_bid(s, &s.rivals[ci], &job, rec, mk), None => 0.0 } - price;
             if !(surplus >= 0.0) { continue; }

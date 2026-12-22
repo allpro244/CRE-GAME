@@ -142,12 +142,17 @@ func _flag(name: String) -> bool:
 	return OS.get_cmdline_user_args().has(name) or OS.get_cmdline_args().has(name)
 
 
-# A message already written as JSON (the engine thread's {t:"eng-r"} answers): posted as it is.
+# A message already written as JSON (the engine thread's {t:"eng-r"} answers): posted as it is. A part of a long
+# answer (engine-gd answer.rs, ASCII alone) goes in the page's own script as the object it is: `post_message` would
+# write the whole text again as a string inside a string here, and the page would parse it twice.
 func _send_raw(s: String) -> void:
 	if pcb:
 		pcb.note_out("eng-r", s.length())
 	if web:
-		web.call("post_message", s)
+		if s.begins_with('{"t":"eng-part"') and web.has_method("eval"):
+			web.call("eval", "document.dispatchEvent(new CustomEvent('message',{detail:" + s + "}))")
+		else:
+			web.call("post_message", s)
 		if _flag("--ipc-log"):
 			print("GODOT> ", s.left(160))
 	# DEV BRIDGE
@@ -322,7 +327,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			var tc := Time.get_ticks_usec()
 			_apply_city(m["city"])
 			if pcb: pcb.city_built((Time.get_ticks_usec() - tc) / 1000.0)
-		"bench-seg", "bench-cam", "bench-save", "bench-click", "bench-spots", "bench-view":
+		"bench-seg", "bench-cam", "bench-save", "bench-click", "bench-spots", "bench-view", "bench-part":
 			if pcb: pcb.handle(m)
 		"sky":
 			# the game's month and weather (step 4, light): atmosphere.gd

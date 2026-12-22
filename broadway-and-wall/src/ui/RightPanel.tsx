@@ -1,7 +1,7 @@
 // The game's chrome: a glance card on the map, and firm desks as big rooms.
 // Detail pages are parchment sheets sized for underwriting — not a narrow
 // right-hand column that crams a rent roll into six hundred pixels.
-import { Activity, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useStore } from "@/state/store";
 import type { Page } from "@/state/store";
 import FirmStanding from "@/ui/FirmStanding";
@@ -51,7 +51,10 @@ export default function GamePanels() {
   const propOwned = useStore((s) => (s.page === "property" && s.selectedBBL ? !!s.game?.holdings[s.selectedBBL] : false));
   const pageRef = useRef<HTMLDivElement>(null);
   useHintFolds(pageRef, page);
+  usePageScroll(pageRef, page);
   useEffect(() => { rememberTab(page); }, [page]);
+  // The end of the game is a page of its own, under whichever page was open.
+  useEffect(() => { if (gameOver) setPage("none"); }, [gameOver, setPage]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // The palette toggle fires even from inside an input — that is how every
@@ -117,7 +120,7 @@ export default function GamePanels() {
         e.preventDefault();
         if (st.autoplay) { st.setAutoplay(0); return; }
         if (onScreen(".modal-backdrop")) {
-          useStore.setState({ toast: { text: "Resolve the open card first.", kind: "err", at: Date.now() } });
+          useStore.setState({ toast: { text: "Answer the open card first.", kind: "err", at: Date.now() } });
           return;
         }
         if (!st.game?.gameOver) st.setAutoplay(1);
@@ -128,7 +131,7 @@ export default function GamePanels() {
       if (wantsTime && onScreen(".modal-backdrop")) {
         e.preventDefault();
         useStore.setState({
-          toast: { text: "Resolve the open card first.", kind: "err", at: Date.now() },
+          toast: { text: "Answer the open card first.", kind: "err", at: Date.now() },
         });
         return;
       }
@@ -209,16 +212,16 @@ export default function GamePanels() {
           stacked with their backdrops' blur compounding. Now the FIRST card in
           this order is the only one drawn (hud.css: `.app > .modal-backdrop ~
           .modal-backdrop`), and the rest wait their turn behind it with a
-          count on screen (CardQueue). So: what happened, then what it does to
-          your own deed, then what wants an answer, then the auction. */}
+          count on screen (CardQueue). So: a building of yours being taken,
+          then what happened, then what wants an answer. */}
       {/* a business's books, over whatever page named it (BizLink) */}
       <BizSheet />
-      <AlertModal />
       <DefaultNoticeModal />
+      <AlertModal />
       <DecisionModal />
-      {/* yield to the saves page — this used to paint over it at the same
-          z-index, leaving every control on it visible and dead */}
-      {gameOver && page !== "saves" && <GameOverPage />}
+      {/* yield to every page: this used to paint over them at the same
+          z-index, so the rail lit up and nothing opened */}
+      {gameOver && page === "none" && <GameOverPage />}
     </>
   );
 }
@@ -283,6 +286,31 @@ function useKeptDesks(page: Page, hasGame: boolean): Page[] {
   return drawn.current;
 }
 
+/**
+ * EVERY PAGE OPENS AT ITS TOP. The scroll box (`.page-backdrop`) is shared, so
+ * a page opened from a link started as far down as the last one was read. Back
+ * is the exception: it returns to where the page was left. A page that scrolls
+ * to a firm or a section on arrival does so in an effect, after this.
+ */
+function usePageScroll(ref: React.RefObject<HTMLDivElement | null>, page: Page) {
+  const place = useStore((s) => (s.page === "property" ? `property ${s.selectedBBL}` : s.page));
+  const depth = useStore((s) => s.navBack.length);
+  const last = useRef(depth);
+  const left = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const back = depth < last.current;
+    last.current = depth;
+    const box = ref.current?.parentElement;
+    if (!box || page === "none") return;
+    box.scrollTop = back ? left.current.get(place) ?? 0 : 0;
+    const keep = () => { left.current.set(place, box.scrollTop); };
+    box.addEventListener("scroll", keep, { passive: true });
+    return () => box.removeEventListener("scroll", keep);
+    // `depth` moves only with the place, and must not reset a page by itself
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place, page, ref]);
+}
+
 /** The card the player is looking at: the visible one highest in the stack.
  *  A confirm inside a desk page sits in that page's layer (z 50). */
 export function topCard(): HTMLElement | null {
@@ -334,7 +362,7 @@ function DeskTabs({ desk, page }: { desk: Desk; page: Page }) {
           >
             {t.label}
             {n > 0 ? <span className="desk-tab-badge">{n}</span>
-              : warn ? <span className="desk-tab-badge desk-tab-warn">{counts.debtWarn === "swept" ? "⚠" : "!"}</span> : null}
+              : warn ? <span className="desk-tab-badge desk-tab-warn">{counts.debtWarn === "now" ? "⚠" : "!"}</span> : null}
           </button>
         );
       })}
@@ -377,7 +405,7 @@ function secLabel(el: HTMLElement): string | null {
   // so the Primer's three lessons had no chips.
   const parts = raw.split(" · ");
   const head = /^\d+$/.test(parts[0].trim()) && parts.length > 1 ? `${parts[0].trim()} · ${parts[1]}` : parts[0];
-  const label = head.split(" — ")[0].trim();
+  const label = head.split(/ — |: /)[0].trim();
   if (!label || label.length < 3) return null;
   return label.length > 30 ? label.slice(0, 29).trimEnd() + "…" : label;
 }
@@ -412,7 +440,8 @@ function SectionNav({ page, pageRef }: { page: Page; pageRef: React.RefObject<HT
         // Nothing nested inside an expanded row (a refinance desk opened under
         // a loan) and nothing hidden earns a chip.
         if (el.closest(".panel-embed, .refi, .modal, .page-nav")) continue;
-        if (!el.offsetParent) continue;
+        // (offsetParent is set even inside a closed fold; this is not fooled)
+        if (!el.checkVisibility()) continue;
         const label = secLabel(el);
         if (!label || seen.has(label)) continue;
         seen.add(label);
@@ -437,7 +466,9 @@ function SectionNav({ page, pageRef }: { page: Page; pageRef: React.RefObject<HT
       }
     });
     mo.observe(root, { childList: true, subtree: true });
-    return () => { mo.disconnect(); if (timer) clearTimeout(timer); };
+    // a fold opening or closing shows or hides its headings ("toggle" does not bubble)
+    root.addEventListener("toggle", scan, true);
+    return () => { mo.disconnect(); root.removeEventListener("toggle", scan, true); if (timer) clearTimeout(timer); };
   }, [page, pageRef]);
 
   // Which chip is lit: the last heading above the rail's own line.

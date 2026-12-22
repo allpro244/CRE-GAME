@@ -39,6 +39,9 @@ export default function Slider({
   };
   const [draft, setDraft] = useState<string | null>(null);
   const priceShown = draft ?? formatUsdExact(value);
+  // a typed price past either end is pulled back to it, so say so
+  const typed = draft === null ? NaN : parsePriceInput(draft);
+  const outside = typed < lo ? `Lowest here: ${formatUsdExact(lo)}` : typed > hi ? `Highest here: ${formatUsdExact(hi)}` : null;
   return (
     <div className={"slider" + (disabled ? " slider-off" : "")}>
       <div className="slider-head">
@@ -54,8 +57,12 @@ export default function Slider({
             step={editable === "price" ? undefined : step}
             disabled={disabled}
             aria-labelledby={labelId}
-            onFocus={() => {
-              if (editable === "price") setDraft(formatUsdExact(value));
+            onFocus={(e) => {
+              if (editable !== "price") return;
+              setDraft(formatUsdExact(value));
+              // select it, so typing replaces the old price
+              const el = e.target;
+              requestAnimationFrame(() => el.select());
             }}
             onChange={(e) => {
               if (editable === "price") {
@@ -116,6 +123,7 @@ export default function Slider({
           })}
         </div>
       )}
+      {outside && <div className="slider-hint neg" role="alert">{outside}</div>}
       {hint && <div className="slider-hint">{hint}</div>}
     </div>
   );

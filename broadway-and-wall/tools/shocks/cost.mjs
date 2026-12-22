@@ -19,7 +19,7 @@
 // is drawn (every mutation is plain arithmetic on state).
 const CLASSES = ["office", "retail", "industrial", "multifamily"];
 const LABEL = { office: "office", retail: "retail", industrial: "industrial", multifamily: "apartments" };
-const AT = 120;   // the snapshot month (shocks.mjs SETTLE_M)
+const AT = Number(process.env.SETTLE_M ?? 120);   // the snapshot month (shocks.mjs SETTLE_M)
 const near = (g, list) => list.includes(g.month - AT);
 const fx = (x, d = 3) => (Number.isFinite(x) ? x.toFixed(d) : "—");
 const ratio = (c, t, row, p) => t[row]?.probe?.[p] / c[row]?.probe?.[p];
@@ -112,8 +112,8 @@ const insEnergy = {
   probes: {
     insRate: (g) => (near(g, [0, 1, 12, 60]) ? Math.exp(g.econ.opexIdx?.ins ?? NaN) : NaN),
     energy: (g) => (near(g, [0, 1, 12, 60]) ? g.econ.opexIdx?.energy : NaN),
-    fixedIdx: (g, city, E) => (near(g, [0, 1, 60]) ? E.opexFixedIdx(g.econ) : NaN),
-    ctrlOffice: (g, city, E) => (near(g, [0, 1, 60]) ? E.opexCtrlIdx("office", g.econ) : NaN),
+    fixedIdx: (g, city, E) => (near(g, [0, 1, 60]) ? E.opexIndexes(g).fixed : NaN),
+    ctrlOffice: (g, city, E) => (near(g, [0, 1, 60]) ? E.opexIndexes(g).ctrl.office : NaN),
   },
   land(c, t) {
     const p = "cost-insurance-energy-x2.";
@@ -191,10 +191,12 @@ const taxUp = {
   },
   hold(c, t) {
     const p = "cost-proptax-x2.rate", want = 2 * c[0].probe[p];
-    let off = 0, worst = 1;
-    for (let i = 1; i <= Math.min(60, t.length - 1); i++) { const r = t[i].probe[p] / want; if (Math.abs(r - 1) > 0.001) off++; worst = Math.min(worst, r); }
-    const r60 = t[60]?.probe[p] / want;
-    return { ok: r60 >= 0.999, msg: `rate ×${fx(2 * r60)} of snapshot at +5 years; end-of-month rate off the mandate in ${off}/60 months (lowest ${fx(2 * worst)}×), restored each next month; control at +5y ×${fx(c[60]?.probe[p] / c[0].probe[p])}` };
+    // City Hall moves the rate twice over: the council each July, and a revaluation every fifth January (citygov.rs
+    // REVAL_YEARS, which falls on +60 itself). The mandate holds if every move is undone the next month.
+    const at = (i) => t[i].probe[p] / want, isOff = (i) => Math.abs(at(i) - 1) > 0.001;
+    let off = 0, stayed = 0, worst = 1;
+    for (let i = 1; i <= Math.min(60, t.length - 2); i++) { if (isOff(i)) { off++; if (isOff(i + 1)) stayed++; } worst = Math.min(worst, at(i)); }
+    return { ok: stayed === 0, msg: `end-of-month rate off the mandate in ${off}/60 months (lowest ${fx(2 * worst)}×), ${stayed ? `${stayed} of them not restored the next month` : "each restored the next month"}; control at +5y ×${fx(c[60]?.probe[p] / c[0].probe[p])}` };
   },
   expect: [
     // THE TAX CAPITALISES on the income channel (`inc`, cap read held) in the

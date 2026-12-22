@@ -48,20 +48,34 @@ pub fn job_load(s: &GameState) -> f64 {
     load
 }
 
-/// dev.ts tickCrews.
-pub fn tick_crews(s: &mut GameState, n_lots: usize) {
-    let owed = match &s.econ.startOwed { Some(m) => m.0.iter().fold(0.0, |a, (_, v)| a + max(0.0, v.0)), None => 0.0 };
-    let live = job_load(s);
-    let e = &mut s.econ;
+/// The town's building workforce and the repair and fit-out work it always has, in crew-loads: what a contractor's bid is
+/// struck on. The month counts it as the city grows; the first month's bids come before that, and count it themselves
+/// (econ.rs build_cost).
+pub fn count_crews(e: &mut Econ, n_lots: usize) -> (f64, f64, f64) {
     let capacity = crew_capacity(n_lots, e);
     let ci = e.crewIdx.map(|v| v.0).unwrap_or(1.0);
     let base_new = capacity / max(1e-6, ci);
     let steady_load = base_new * (MAINTENANCE_SHARE / (1.0 - MAINTENANCE_SHARE));
     let workforce = max(1.0, capacity + steady_load * ci);
-    let util = (live + owed / TYPICAL_SF + steady_load) / workforce;
     e.crewWorkforce = Some(JsNum(workforce));
     e.crewSteady = Some(JsNum(steady_load * ci));
-    e.crewOwed = Some(JsNum(owed / TYPICAL_SF));
+    (base_new, steady_load, workforce)
+}
+
+/// dev.ts tickCrews.
+///
+/// ONLY WORK UNDER CONTRACT USES CREWS (2026-12-22). A contractor's backlog is signed construction contracts (Associated
+/// Builders and Contractors, Construction Backlog Indicator, method note: work under contract, not yet done) [S]. The
+/// schemes on file (`startOwed`) were counted as booked crews too: 72% of 453 such schemes never started, and they filled
+/// 26-33% of the town's crews on paper, which put up every bid and drew in crews for work nobody had ordered
+/// (CONSTRUCTION_COST_FINDINGS.md). They still count in `buildDemand`, which reads who is after land.
+pub fn tick_crews(s: &mut GameState, n_lots: usize) {
+    let owed = match &s.econ.startOwed { Some(m) => m.0.iter().fold(0.0, |a, (_, v)| a + max(0.0, v.0)), None => 0.0 };
+    let live = job_load(s);
+    let e = &mut s.econ;
+    let ci = e.crewIdx.map(|v| v.0).unwrap_or(1.0);
+    let (base_new, steady_load, workforce) = count_crews(e, n_lots);
+    let util = (live + steady_load) / workforce;
     let cu0 = e.crewUtil.map(|v| v.0).unwrap_or(util);
     let cu = cu0 + 0.08 * (util - cu0);
     e.crewUtil = Some(JsNum(cu));

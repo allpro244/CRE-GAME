@@ -920,6 +920,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     }
     if let Some((pct, years)) = crate::month::takeover::abatement_at_start(&s.econ) { j["taxAbate"] = serde_json::json!({ "pct": pct, "years": years }); }
     let mut d: Development = serde_json::from_value(j).expect("startDevelopment: a development");
+    if contract == "costplus" { d.inputsAt = s.econ.costInputIdx; }
     // the maps as written, in their order (a `json!` object sorts its keys)
     d.mix = plan.mix.clone();
     d.grades = plan.grades.clone();

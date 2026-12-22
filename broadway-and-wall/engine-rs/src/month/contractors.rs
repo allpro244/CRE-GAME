@@ -71,7 +71,7 @@ pub(super) fn crew_month_value(s: &GameState) -> f64 {
     tb::GC_JOB_SF * get(tb::HARD_COST_PSF, "office").unwrap() * e.costInputIdx.map_or(e.costIdx.0, |v| v.0) / tb::JOB_MONTHS
 }
 pub(super) fn workforce(s: &GameState) -> f64 { max(1.0, s.econ.crewWorkforce.map_or(10.0, |v| v.0)) }
-fn steady(s: &GameState) -> f64 { max(0.0, s.econ.crewSteady.map_or(0.0, |v| v.0) + s.econ.crewOwed.map_or(0.0, |v| v.0)) }
+fn steady(s: &GameState) -> f64 { max(0.0, s.econ.crewSteady.map_or(0.0, |v| v.0)) }
 
 /// book (contractors.ts): the contractors' book, opened with N_GC firms if there is none.
 fn book(s: &mut GameState) {

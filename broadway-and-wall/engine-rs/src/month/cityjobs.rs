@@ -38,12 +38,15 @@ pub fn stall_supply_project(s: &mut GameState, bbl: &str) {
     super::supply::sync_supply_views(&mut s.econ, false);
 }
 
-/// dev.ts siteRisk: a change order, a delay or a failed sub, on stream `ch`; (frac, lateM).
+/// dev.ts siteRisk: a change order, a delay or a failed sub, on stream `ch`; (frac, lateM). Under a fixed price the
+/// contractor pays for most change orders (`shield`), and that is all it changes: one it pays for costs the owner neither
+/// money nor time. They were turned into delays, so a fixed price job ran later than the same job on cost plus.
 pub fn site_risk(s: &mut GameState, progress: f64, gmp: bool, ch: &str) -> Option<(f64, f64)> {
     if !(progress > 0.04 && progress < 0.97) { return None; }
     let roll = draw(s, ch);
     let shield = if gmp { 0.35 } else { 1.0 };
     if roll < 0.028 * shield { let f = 0.015 + (0.07 - 0.015) * draw(s, ch); return Some((f, 0.0)); }
+    if roll < 0.028 { return None; }
     if roll < 0.055 { return Some((0.0, 1.0 + round(draw(s, ch)))); }
     if roll < 0.062 {
         let frac = 0.03 + (0.09 - 0.03) * draw(s, ch);
@@ -52,11 +55,16 @@ pub fn site_risk(s: &mut GameState, progress: f64, gmp: bool, ch: &str) -> Optio
     None
 }
 
+/// What a job costs its owner as it stands: the budget, less the contingency nothing has called on. A developer's
+/// contingency is spent only on what goes wrong, and what is left at the end was never drawn (a player's comes back at
+/// delivery, devmonth.rs). Competitors spent theirs on every job, about 5% more for the same building
+/// (CONSTRUCTION_COST_FINDINGS.md).
+pub fn job_cost_now(j: &GameStateCityJobsItem) -> f64 { max(o(j.spent, 0.0), o(j.cost, 0.0) - max(0.0, o(j.contingency, 0.0))) }
 /// rivals.ts monthJobSpend: the gap to the S-curve's target this month.
 fn month_job_spend(j: &GameStateCityJobsItem, month: f64) -> f64 {
     let span = max(1.0, j.deliverM.0 - j.startM.0);
     let t1 = min(1.0, (month - j.startM.0 + 1.0) / span);
-    let target = round(o(j.cost, 0.0) * (t1 * t1 * (3.0 - 2.0 * t1)));
+    let target = round(job_cost_now(j) * (t1 * t1 * (3.0 - 2.0 * t1)));
     max(0.0, target - o(j.spent, 0.0))
 }
 
@@ -257,7 +265,8 @@ pub fn fund_jobs(s: &mut GameState) {
         if cost > 0.0 && deliver > month {
             let span = max(1.0, deliver - start);
             let t1 = min(1.0, (month - start + 1.0) / span);
-            let ev = site_risk(s, t1 * t1 * (3.0 - 2.0 * t1), false, "rivals");
+            // competitors sign at a fixed price (their plans pay CONTRACT_PREMIUM_GMP), so they run a fixed price's risks
+            let ev = site_risk(s, t1 * t1 * (3.0 - 2.0 * t1), true, "rivals");
             if let Some((frac, late)) = ev {
                 let j = job(s, ji);
                 if frac > 0.0 {

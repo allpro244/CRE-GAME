@@ -1452,7 +1452,7 @@ function LoanLever({ st, index }: { st: Studio;
     <>
       <div className="pf-choices pf-two">
         <Choice on={d.contract === "gmp"} now={false} label="Guaranteed max price" blurb="The builder pays for most overruns" onPick={() => st.set({ contract: "gmp" })} />
-        <Choice on={d.contract === "costplus"} now={false} label="Cost-plus" blurb="Costs less. You pay for every overrun" onPick={() => st.set({ contract: "costplus" })} />
+        <Choice on={d.contract === "costplus"} now={false} label="Cost-plus" blurb="Costs less. You pay for overruns and rising prices" onPick={() => st.set({ contract: "costplus" })} />
       </div>
       {/* THE BUILDER AND ITS BID (contractors.ts tenderQuote): the job is priced on the lowest bid it draws today, and signs at it */}
       {plan?.bid && (
@@ -1688,7 +1688,8 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
         <JobRow k="Builder" v={j.gc ?? "being chosen"} sub={j.gc && j.gcBid !== null ? `bid ${bidWord(j.gcBid)} what the work costs it` : undefined}
           title="A builder short of work bids low, and below its own cost when it must." />
         <JobRow k="Contract" v={d.contract === "gmp" ? "Guaranteed max price" : "Cost-plus"}
-          sub={d.contract === "gmp" ? "The builder pays for rising costs and most changes. If a subcontractor fails, you pay." : "You pay for rising costs and every change."} />
+          sub={d.contract === "gmp" ? "The builder pays for rising costs and most changes. If a subcontractor fails, you pay."
+            : `You pay for every change, and for labor and materials as they move${d.pricesMoved ? `: ${signed(d.pricesMoved)} so far` : ""}.`} />
         {j.loan && <JobRow k="Lender" v={j.loan.lender ?? "construction lender"} bad={j.stalled} sub={j.stalled ? `failed in ${monthLabel(d.repudiatedM!)}` : undefined} />}
         {j.loan && <JobRow k="Rate once it opens" v={!tk ? "floating" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `capped at ${tk.strike.toFixed(2)}%`}
           sub={!tk ? "The takeout loan, which replaces this one when the building opens, moves with the market." : tk.kind === "fixed" ? "The takeout loan, which replaces this one when the building opens, is fixed at this rate." : `The base rate behind the takeout loan is capped at this until ${monthLabel(tk.expiresM)}.`} />}

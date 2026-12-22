@@ -6,7 +6,7 @@
 //! on the S-curve is paid from the prefunded equity, the equity budget, the
 //! loan and, past those, a capital call; the loan's interest is paid in cash
 //! to a receiver or drawn on the reserve (topped up when it runs dry); a
-//! cost-plus job carries the cost index's drift; the site's risk (dev.ts
+//! cost-plus job carries labor and material prices as they move; the site's risk (dev.ts
 //! `siteRisk`, on the "dev" stream); a seized lender's job is refinanced at
 //! another desk once one sizes enough; a job due delivers (`deliver`): the
 //! building on the map, its tenants (a build-to-suit, the anchors, the
@@ -218,13 +218,21 @@ pub fn tick_developments(s: &mut GameState) {
         }
 
         let d = s.developments.get(&key).unwrap();
-        if d.contract.as_str() == "costplus" && month > d.startM.0 {
-            let remaining = max(0.0, d.hardCost.0 * (1.0 - curve(t1)));
-            let prev = s.econ.history.last().and_then(|h| h.costIdx).map(|v| v.0);
-            let base = match prev { Some(p) if p != 0.0 && !p.is_nan() => s.econ.costIdx.0 / p - 1.0, _ => 0.0 };
-            let drift = base + (-0.0008 + (0.0008 - -0.0008) * draw(s, "dev"));
-            let escal = round(remaining * drift);
-            if escal > 0.0 { let d = s.developments.get_mut(&key).unwrap(); d.costTotal.0 += escal; d.hardCost.0 += escal; d.equityBudget.0 += escal; }
+        // COST-PLUS: the owner pays what labor and materials cost on the day, up or down; the contractor's fee was agreed when
+        // the ground broke (`gcBid`), so the work left moves with the input index and not with how busy builders are now.
+        // It was read against the month's own index, so it never moved, and it could only ever have added: market costs rose
+        // 11% over 40 such jobs and their owner paid 0.2% (CONSTRUCTION_COST_FINDINGS.md).
+        if d.contract.as_str() == "costplus" {
+            if let Some(now) = s.econ.costInputIdx.filter(|v| v.0 > 0.0) {
+                let remaining = max(0.0, d.hardCost.0 * (1.0 - curve(t1)));
+                let moved = d.inputsAt.filter(|v| v.0 > 0.0).map_or(0.0, |was| round(remaining * (now.0 / was.0 - 1.0)));
+                let d = s.developments.get_mut(&key).unwrap();
+                d.inputsAt = Some(now);
+                if moved != 0.0 {
+                    d.costTotal.0 += moved; d.hardCost.0 += moved; d.equityBudget.0 += moved;
+                    d.pricesMoved = Some(JsNum(o(d.pricesMoved, 0.0) + moved));
+                }
+            }
         }
 
         let gmp = s.developments.get(&key).unwrap().contract.as_str() == "gmp";

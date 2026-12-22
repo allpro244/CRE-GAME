@@ -18,6 +18,7 @@ Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
 FarWin 5f5951 0.8 0
 FarBow 827867 0.8 0
+FarSill 696259 0.8 0
 FarPane 68655f 0.8 0
 FarLight 878071 0.8 0
 FarBase 928874 0.8 0
@@ -41,6 +42,7 @@ Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
 FarWin 544f4d 0.8 0
 FarBow 8d7f6d 0.8 0
+FarSill 7f786a 0.8 0
 FarPane 605654 0.8 0
 FarLight 817063 0.8 0
 FarBase 978b75 0.8 0
@@ -64,6 +66,7 @@ Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
 FarWin 4d5755 0.8 0
 FarBow 69716a 0.8 0
+FarSill 51605c 0.8 0
 FarPane 5c605f 0.8 0
 FarLight 777772 0.8 0
 FarBase 828279 0.8 0

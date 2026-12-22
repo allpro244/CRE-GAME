@@ -20,8 +20,24 @@ export interface MasonItem { key: string; shape?: Pick3; ground?: Pick3; finish?
 
 /** What a scheme stands as on its lot (desk_preview.gd _stands, with the desk's pictures): a design with its options and
  *  its largest open roof in metres (none where it finishes every roof itself), a wall style, or a landmark; and the designs
- *  the lot takes at this height. */
-export interface Stands { key?: string; shape?: Pick3; ground?: Pick3; finish?: Pick3; tray?: [number, number]; wall?: string; sig?: boolean; fits: string[] }
+ *  the lot takes at this height, with what is in the way of the others. */
+export interface Stands { key?: string; shape?: Pick3; ground?: Pick3; finish?: Pick3; tray?: [number, number]; wall?: string; sig?: boolean; fits: string[]; bars?: Record<string, Bar> }
+/** Why a design has no room on a lot (mason.gd _room; an older landmark: deskShapes.ts landmarkBar), with the floors or
+ *  metres it would take: "here" where the lot sets the number and not the design (`own`, its least and most floors). */
+export type Bar = ["from" | "to" | "width" | "large" | "shape" | "long" | "short" | "steps", number];
+export function barWhy([rule, n]: Bar, own: [number?, number?] = []): string {
+  const ft = Math.round(n * 3.281), count = `${n} ${n === 1 ? "floor" : "floors"}`;
+  switch (rule) {
+    case "from": return `From ${count}${n === own[0] ? "" : " here"}`;
+    case "to": return n < 1 ? "The lot is too narrow for it" : `Up to ${count}${n === own[1] ? "" : " here"}`;
+    case "width": return `Needs a building ${ft} ft wide`;
+    case "large": return `Up to ${ft} ft on a side`;
+    case "long": return "Needs a squarer lot";
+    case "short": return "Needs a longer lot";
+    case "steps": return "It cannot take your steps on this lot";
+    default: return "The lot's shape leaves too little room";
+  }
+}
 
 /** The rooftops a player can choose, with the least roof (metres) each needs, and the plans of each in the order of
  *  mason/src/roofs.rs (PLANS). The colours, paving and planting come from the lot, so two alike never look alike. */
@@ -41,17 +57,19 @@ export const ROOFS: { key: string; name: string; blurb: string; side: number; ar
 ];
 
 /** The designs a player can choose. `standIn` is the wall style of facades.gd they took the place of, which saves carry for
- *  whatever draws only walls; `floors` is the least, the range it looks best in, and the most (mason.gd FITS); `streets` is
- *  the street level it starts with, without shops and with them; `paints` the wall and second colour of each finish. Every
- *  shape, street level and finish goes with every other: they were drawn that way. */
-export type Names = [string, string, string];
+ *  whatever draws only walls; `floors` is the least, the range it looks best in, and the most (mason.gd FITS, TOWERS);
+ *  `streets` is the street level it starts with, without shops and with them; `paints` the wall and second colour of each
+ *  finish. Every shape, street level and finish goes with every other: they were drawn that way. A landmark (a signature
+ *  tower) has one shape and one street level of its own, so it names none, and one or two finishes. */
 export interface WholeDesign {
   key: string; name: string; after: string; blurb: string; standIn: string;
-  kind: "modern" | "historic";
+  kind: "modern" | "historic" | "landmark";
   uses: string[]; floors: [least: number, from: number, to: number, most: number];
-  shapes: Names; grounds: Names; streets: [bare: Pick3, shops: Pick3]; finishes: Names; paints: Names;
+  shapes: string[]; grounds: string[]; streets: [bare: Pick3, shops: Pick3]; finishes: string[]; paints: string[];
 }
 const HOMES = ["multifamily", "mixed"], WORK = ["office", "mixed"];
+/** what every signature tower shares */
+const TOWER = { kind: "landmark", uses: ["office", "hotel", ...HOMES], shapes: [], grounds: [], streets: [1, 1] } satisfies Partial<WholeDesign>;
 export const WHOLES: WholeDesign[] = [
   { key: "mainst", name: "Main Street shops", after: "Brick shop rows, 1880 to 1930", blurb: "Brick fronts, slate roofs and awnings", standIn: "strip",
     kind: "historic", uses: ["retail", ...HOMES, "office"], floors: [1, 1, 3, 4],
@@ -96,14 +114,14 @@ export const WHOLES: WholeDesign[] = [
   { key: "bronze", name: "Bronze frame", after: "Seagram Building, New York, 1958", blurb: "Tall bronze bays between pale stone ends", standIn: "madison",
     kind: "modern", uses: [...WORK, "hotel", "multifamily"], floors: [7, 12, 70, 90],
     shapes: ["Slab and tower", "Stepped slabs", "Raised blocks"], grounds: ["Plaza", "Shops", "Garden pavilion"], streets: [1, 2],
-    finishes: ["Warm bronze", "Green bronze", "Pale bronze"], paints: ["#957a58/#cabfab", "#7e8f82/#a7a7a5", "#c0b294/#4a5f52"] },
+    finishes: ["Warm bronze", "Green bronze", "Pale bronze"], paints: ["#86694a/#cabfab", "#7e8f82/#a7a7a5", "#c0b294/#4a5f52"] },
   { key: "stairs", name: "Granite stairs", after: "One Eleven Congress, Austin, 1987", blurb: "A granite stair of terraces, the whole height", standIn: "postmodern",
     kind: "modern", uses: [...WORK, "hotel"], floors: [6, 10, 50, 90],
     shapes: ["Two-sided stair", "Corner stair", "Gabled tower"], grounds: ["Portico", "Shops", "Winter garden"], streets: [1, 2],
     finishes: ["Rose granite", "Grey granite", "Sandstone and copper"], paints: ["#967465/#b59d8d", "#858b8a/#4c6b5e", "#a98f72/#7d4c33"] },
   { key: "stone", name: "Limestone house", after: "15 Central Park West, New York, 2008", blurb: "Bay windows, loggias and a top like a hill town", standIn: "parkstone",
     kind: "modern", uses: [...HOMES, "hotel"], floors: [7, 9, 45, 90],
-    shapes: ["Stepped terraces", "House and tower", "Corner turrets"], grounds: ["Quiet lobby", "Shops", "Front gardens"], streets: [1, 2],
+    shapes: ["Stepped terraces", "House and tower", "Turrets and bows"], grounds: ["Quiet lobby", "Shops", "Front gardens"], streets: [1, 2],
     finishes: ["Warm limestone", "Red brick", "Cool grey"], paints: ["#bfb092/#6b8577", "#a05e49/#c3b292", "#9b978c/#5d7b6d"] },
   { key: "frames", name: "Offset frames", after: "One South First, Brooklyn, 2019", blurb: "Big frames, three floors tall, that slide past each other", standIn: "recessed",
     kind: "modern", uses: [...HOMES, "office", "hotel"], floors: [5, 6, 24, 30],
@@ -116,7 +134,20 @@ export const WHOLES: WholeDesign[] = [
   { key: "arches", name: "Tall arches", after: "130 William, New York, 2022", blurb: "Deep arches, two floors tall, up to open loggias", standIn: "vault",
     kind: "modern", uses: [...HOMES, "office", "hotel"], floors: [5, 8, 60, 90],
     shapes: ["Two volumes", "Shoulders", "Twin towers"], grounds: ["Grand arch", "Arched shops", "Arcade"], streets: [1, 2],
-    finishes: ["Sand", "Brick red", "Charcoal"], paints: ["#c4a985/#dac7a6", "#8a5c45/#cfbda0", "#737371/#b08d45"] },
+    finishes: ["Sand", "Brick red", "Charcoal"], paints: ["#bda588/#d3c3a8", "#8a5c45/#cfbda0", "#78746d/#b08d45"] },
+  // THE SIGNATURE TOWERS
+  { ...TOWER, key: "t_spire", name: "Limestone Spire", after: "Empire State Building, New York, 1931", blurb: "Stone stacked to a point, with a lantern and a mast", standIn: "fluted",
+    floors: [20, 32, 90, 100], finishes: ["Limestone and steel", "Tan brick and copper"], paints: ["#c4bbaa/#cdd2d4", "#a9794f/#7fa695"] },
+  { ...TOWER, key: "t_gilt", name: "Gilded Crown", after: "American Radiator Building, New York, 1924", blurb: "Dark brick piers that rise to a gold lantern", standIn: "brooklyntower",
+    floors: [18, 28, 80, 100], finishes: ["Charcoal and gold", "Green and copper"], paints: ["#66523f/#b8914a", "#44524a/#72a08e"] },
+  { ...TOWER, key: "t_lattice", name: "Folding Lattice", after: "", blurb: "A folding frame round glass, with planted ledges and an open crown", standIn: "outrigger",
+    floors: [22, 28, 80, 90], finishes: ["White", "Bronze"], paints: ["#d9d5c9/#5f7a45", "#a57c55/#5d7547"] },
+  { ...TOWER, key: "t_bronze", name: "Bronze Steps", after: "270 Park Avenue, New York, 2025", blurb: "Bronze slabs that climb in steps, on fans of columns", standIn: "outrigger",
+    floors: [30, 40, 90, 100], finishes: ["Bronze"], paints: ["#c09f78/#d3cabb"] },
+  { ...TOWER, key: "t_split", name: "Night Split", after: "Pennzoil Place, Houston, 1975", blurb: "Four dark glass shafts split apart, bronze inside", standIn: "harbor",
+    floors: [22, 28, 80, 90], finishes: ["Dark glass and bronze"], paints: ["#2f3d48/#c08f5c"] },
+  { ...TOWER, key: "t_granite", name: "Granite Steps", after: "Norwest Center, Minneapolis, 1988", blurb: "Stone blades of every height, under three fluted drums", standIn: "fluted",
+    floors: [22, 30, 80, 90], finishes: ["Warm granite"], paints: ["#b08a5f/#dacfb8"] },
 ];
 export const wholeOf = (key: string | undefined) => (key ? WHOLES.find((w) => w.key === key) : undefined);
 /** The wall style that stands in for each design. */

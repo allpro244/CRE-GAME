@@ -16,6 +16,12 @@ mod sheds;
 mod stairs;
 mod steps;
 mod stone;
+mod t_bronze;
+mod t_gilt;
+mod t_granite;
+mod t_lattice;
+mod t_spire;
+mod t_split;
 mod vaults;
 
 pub static DESIGNS: &[Design] = &[
@@ -34,5 +40,11 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "stairs", mats: include_str!("../../mats/stairs.txt"), build: stairs::build },
     Design { key: "steps", mats: include_str!("../../mats/steps.txt"), build: steps::build },
     Design { key: "stone", mats: include_str!("../../mats/stone.txt"), build: stone::build },
+    Design { key: "t_bronze", mats: include_str!("../../mats/t_bronze.txt"), build: t_bronze::build },
+    Design { key: "t_gilt", mats: include_str!("../../mats/t_gilt.txt"), build: t_gilt::build },
+    Design { key: "t_granite", mats: include_str!("../../mats/t_granite.txt"), build: t_granite::build },
+    Design { key: "t_lattice", mats: include_str!("../../mats/t_lattice.txt"), build: t_lattice::build },
+    Design { key: "t_spire", mats: include_str!("../../mats/t_spire.txt"), build: t_spire::build },
+    Design { key: "t_split", mats: include_str!("../../mats/t_split.txt"), build: t_split::build },
     Design { key: "vaults", mats: include_str!("../../mats/vaults.txt"), build: vaults::build },
 ];

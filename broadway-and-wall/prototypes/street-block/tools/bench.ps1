@@ -1,163 +1,43 @@
-# THE PC BENCHMARK, the whole set in one go (owner, 2026-12-16). Run it from the folder you unzipped the Windows
-# build into (where GodotPanelsTest.exe is), in PowerShell:
-#
-#   powershell -ExecutionPolicy Bypass -File .\bench.ps1                 the full set (about 2-3 hours)
-#   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Quick          a short check (about 30-40 minutes)
-#
-#   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Speed          months, years, skips and panels only (or double-click Speed.cmd)
-#   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Short          a few minutes each of graphics and months (or double-click Short.cmd)
-#   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Clicks         how long real mouse clicks take; it moves the mouse itself (or double-click Clicks.cmd)
-#
-# Leave the PC alone while it runs (no mouse over the game, nothing else heavy). It plays these games itself:
-#   1. Great City / Metropolis, Rust on:   start-up, camera passes at every graphics quality, each system switched
-#      off in turn, hero mode, then months, years, skips and panels in years 1, 10 and 20
-#   2. Great City / Metropolis, Rust off (--ts-engine --ts-page): start-up, months and panels in years 1, 10 and 20
-#   3. City / Young town (the baseline), Rust on: start-up, a short camera set, months and panels in year 1
-# Meanwhile it records, every 2 seconds, the memory and CPU of the game and of its web view (msedgewebview2), and the
-# graphics card's load (nvidia-smi, which comes with the NVIDIA driver). Nothing is installed.
-# Everything lands in a folder bench-<date>, zipped as bench-<date>.zip: send that file back.
+# THE PC BENCHMARK (owner, 2026-12-21: "only 1 bench mark I can click on and walk away from"). Benchmark.cmd runs this;
+# BENCH.md says what it measures. One game plays every part (src/godot/bench.ts, --pcbench-cam=one). This starts it,
+# samples Windows, makes the clicks, keeps the PC awake and the game in front, and stops a part that hangs. After a hang
+# or a crash the game is started again for the parts that are left. The zip is written whatever happened.
+# Always Great City / Metropolis, map seed 20261216, economy seed 777: other settings do not compare.
 param(
-  [switch]$Quick,
-  [switch]$Graphics,
-  [switch]$Speed,             # no camera passes: Graphics measures those
-  [switch]$Short,             # stops each game once it has the first numbers
-  [switch]$Clicks,            # real clicks on the panels, timed from the mouse to the picture
-  [int]$Seed = 20261216,
-  [string]$Exe = ".\GodotPanelsTest.exe",
-  [string]$Only = ""          # run just one of: rust, ts, baseline
+  [string]$Exe = "",
+  [string]$Parts = "months,graphics,clicks"   # developers: only some of them
 )
 $ErrorActionPreference = "Stop"
 # numbers written with a dot, whatever the PC's language (the samples are a CSV)
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
-if (-not (Test-Path $Exe)) { Write-Host "GodotPanelsTest.exe is not here: run this from the game's folder." -ForegroundColor Red; exit 1 }
+if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) "GodotPanelsTest.exe" }
+$Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
+$home0 = Split-Path $Exe
+
+$titles = @{ start = "opening the city"; months = "three years of months"; graphics = "graphics, Low to Ultra"; clicks = "click delay" }
+$order = @("start", "months", "graphics", "clicks")
+# minutes before a part counts as hung; the page stops itself a little earlier (bench.ts ONE). 28.5 in all.
+$limits = @{ start = 5; months = 8.5; graphics = 8; clicks = 7 }
+$deadline = (Get-Date).AddMinutes(28.5)
+$results = [ordered]@{}    # part -> "ok", or why not
+$runs = New-Object System.Collections.ArrayList
+
 $stamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
-$script:failed = $false
-$dir = Join-Path (Get-Location) "bench-$stamp"
-New-Item -ItemType Directory -Force -Path $dir | Out-Null
-
-# ---------------------------------------------------------------- this PC
-$sys = [ordered]@{}
-try {
-  $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-  $sys.cpu = $cpu.Name; $sys.cores = $cpu.NumberOfCores; $sys.threads = $cpu.NumberOfLogicalProcessors; $sys.cpu_max_mhz = $cpu.MaxClockSpeed
-  $cs = Get-CimInstance Win32_ComputerSystem
-  $sys.ram_gb = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
-  $sys.ram_sticks = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { "{0} GB {1} MT/s" -f [math]::Round($_.Capacity / 1GB), $_.Speed })
-  $sys.gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { [ordered]@{ name = $_.Name; driver = $_.DriverVersion; mode = "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution) @ $($_.CurrentRefreshRate) Hz" } })
-  $os = Get-CimInstance Win32_OperatingSystem
-  $sys.os = "$($os.Caption) $($os.Version) build $($os.BuildNumber)"
-  $sys.power_plan = (powercfg /getactivescheme) -join " "
-  $sys.disk = @(Get-PhysicalDisk | ForEach-Object { "$($_.FriendlyName) $($_.MediaType) $([math]::Round($_.Size / 1GB)) GB" })
-  $wv = Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -ErrorAction SilentlyContinue
-  $sys.webview2 = $wv.pv
-} catch { $sys.error = "$_" }
-$smi = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
-if (-not $smi -and (Test-Path "C:\Windows\System32\nvidia-smi.exe")) { $smi = "C:\Windows\System32\nvidia-smi.exe" }
-if ($smi) { $sys.nvidia = (& $smi --query-gpu=name,driver_version,memory.total,pcie.link.gen.current,pcie.link.width.current,power.limit --format=csv,noheader) -join " " }
-$sys | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dir "pc.json") -Encoding UTF8
-Write-Host "This PC:" ($sys | ConvertTo-Json -Depth 4)
-
-# ---------------------------------------------------------------- one run, sampled
-# $enough (optional) reads the results saved so far and says when a short run can stop
-function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin, [scriptblock]$enough = $null) {
-  $gotEnough = $false; $readAt = $null
-  $log = Join-Path $dir "$name.log"
-  $json = Join-Path $dir "$name.json"
-  $samples = Join-Path $dir "$name.samples.csv"
-  $all = @("--", "--pcbench", "--pcbench-out=`"$json`"") + $gameArgs
-  Write-Host ""
-  Write-Host "== $name : $Exe $($all -join ' ')" -ForegroundColor Cyan
-  Write-Host "   (leave the mouse off the game window; the run ends by itself, at most $limitMin min)"
-  $p = Start-Process -FilePath $Exe -ArgumentList $all -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
-  "unix_ms,game_ws_mb,game_private_mb,game_cpu_pct,webview_ws_mb,webview_private_mb,webview_cpu_pct,webview_procs,gpu_util_pct,gpu_mem_mb,gpu_clock_mhz,gpu_power_w,sys_cpu_pct" | Set-Content $samples
-  $ncpu = [Environment]::ProcessorCount
-  $last = @{}; $lastT = [DateTime]::UtcNow
-  $t0 = Get-Date
-  while (-not $p.HasExited) {
-    Start-Sleep -Seconds 2
-    $now = [DateTime]::UtcNow; $dt = ($now - $lastT).TotalSeconds; $lastT = $now
-    $g = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
-    # the game's own web view: msedgewebview2 processes whose user data folder is Godot's (app_userdata\...\webview),
-    # not another app's WebView2
-    $wvs = @()
-    try { $wvs = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "app_userdata" }) } catch { }
-    $cpuOf = {
-      param($id, $total)
-      $prev = $last[$id]; $last[$id] = $total
-      if ($prev -ne $null -and $dt -gt 0) { return ($total - $prev) / $dt / $ncpu * 100 } else { return 0 }
-    }
-    $gws = 0; $gpriv = 0; $gcpu = 0
-    if ($g) { $gws = $g.WorkingSet64 / 1MB; $gpriv = $g.PrivateMemorySize64 / 1MB; $gcpu = & $cpuOf $g.Id $g.TotalProcessorTime.TotalSeconds }
-    $wws = 0; $wpriv = 0; $wcpu = 0; $wn = 0
-    foreach ($w in $wvs) {
-      $wp = Get-Process -Id $w.ProcessId -ErrorAction SilentlyContinue
-      if (-not $wp) { continue }
-      $wn++; $wws += $wp.WorkingSet64 / 1MB; $wpriv += $wp.PrivateMemorySize64 / 1MB
-      $wcpu += & $cpuOf $wp.Id $wp.TotalProcessorTime.TotalSeconds
-    }
-    $gu = ""; $gm = ""; $gc = ""; $gp = ""
-    if ($smi) {
-      $q = @()
-      try { $q = (& $smi --query-gpu=utilization.gpu,memory.used,clocks.gr,power.draw --format=csv,noheader,nounits) -split "," } catch { }
-      if ($q.Count -ge 4) { $gu = $q[0].Trim(); $gm = $q[1].Trim(); $gc = $q[2].Trim(); $gp = $q[3].Trim() }
-    }
-    $sc = ""
-    try { $sc = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average } catch { }
-    $ms = [long]([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
-    $row = @($ms, [math]::Round($gws), [math]::Round($gpriv), [math]::Round($gcpu, 1), [math]::Round($wws), [math]::Round($wpriv), [math]::Round($wcpu, 1), $wn, $gu, $gm, $gc, $gp, $sc) -join ","
-    $row | Add-Content $samples
-    if ($enough -and (Test-Path -LiteralPath $json)) {
-      $wrote = (Get-Item -LiteralPath $json).LastWriteTimeUtc
-      if ($wrote -ne $readAt) {
-        # a file caught half written fails to parse: it is read again on the next round
-        try {
-          $soFar = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json
-          if ($soFar) { $readAt = $wrote; $gotEnough = [bool](& $enough $soFar.page) }
-        } catch { }
-      }
-      if ($gotEnough) {
-        Write-Host "   enough measured: closing the game"
-        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; break
-      }
-    }
-    if (((Get-Date) - $t0).TotalMinutes -gt $limitMin) {
-      Write-Host "   $name ran past $limitMin min: stopping it (its numbers so far are in the log)" -ForegroundColor Yellow
-      Stop-Process -Id $p.Id -Force; break
-    }
-    $tail = Get-Content $log -Tail 1 -ErrorAction SilentlyContinue
-    if ($tail) { Write-Host ("   {0,5:N0} s  {1}" -f ((Get-Date) - $t0).TotalSeconds, ($tail.Substring(0, [Math]::Min(110, $tail.Length)))) }
-  }
-  try {
-    $result = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($result.page.error) { throw $result.page.error }
-    if ((-not $result.finished -and -not $gotEnough) -or -not $result.page.startup -or $result.page.startup.load_error) {
-      throw "Incomplete startup or interrupted run. See $log"
-    }
-    if ($result.cfg.cam -ne "none" -and -not $result.page.camera.Count) { throw "No camera passes were recorded." }
-    if ($Speed -and @($result.page.checkpoints).Count -lt 2) { throw "Only $(@($result.page.checkpoints).Count) of 2 checkpoints completed." }
-    if ($Graphics) {
-      if ($result.page.camera.Count -lt 24) { throw "Only $($result.page.camera.Count) camera passes completed." }
-      Write-Host "   $($result.page.camera.Count) of 36 camera passes saved."
-    }
-    Write-Host "   saved $json" -ForegroundColor Green
-  } catch {
-    $script:failed = $true
-    Write-Warning "Benchmark failed: $_"
-  }
+$dir = $null
+foreach ($place in @($home0, [Environment]::GetFolderPath("Desktop"), $env:TEMP)) {
+  try { $dir = Join-Path $place "bench-$stamp"; New-Item -ItemType Directory -Path $dir | Out-Null; break } catch { $dir = $null }
 }
+if (-not $dir) { Write-Host "Windows would not let the benchmark write anywhere." -ForegroundColor Red; exit 1 }
 
-# ---------------------------------------------------------------- the click test
-# The page asks for a click by a file (benchClicks.ts, bench.gd); this moves the mouse there, presses it and notes when.
-# It presses only while the game is the window in front AND the window under that spot, so nothing else is ever clicked.
-function Run-Clicks([string]$name, [string[]]$gameArgs, [int]$limitMin) {
-  $log = Join-Path $dir "$name.log"
-  $json = Join-Path $dir "$name.json"
-  if (-not ("BwMouse" -as [type])) {
-    try { Add-Type -TypeDefinition @"
+function Note([string]$text) { try { Add-Content -LiteralPath (Join-Path $dir "launcher.log") -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $text) -Encoding UTF8 } catch { } }
+function Say([string]$text, [string]$color = "Gray") { Write-Host $text -ForegroundColor $color; Note $text }
+
+$source = @"
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
-public static class BwMouse {
+public static class BwPc {
   [StructLayout(LayoutKind.Sequential)] public struct P { public int X; public int Y; }
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
@@ -165,7 +45,7 @@ public static class BwMouse {
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
   [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint f, UIntPtr e);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -173,34 +53,51 @@ public static class BwMouse {
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("kernel32.dll")] static extern void GetSystemTimePreciseAsFileTime(out long t);
+  [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+  [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
+  [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint m);
+  [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int n);
+  [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr h, out uint m);
+  [DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr h, uint m);
   static double Now() { long t; GetSystemTimePreciseAsFileTime(out t); return (t - 116444736000000000L) / 10000.0; }
   static bool Ours(IntPtr h, uint game) { uint pid; GetWindowThreadProcessId(h, out pid); return pid == game; }
   static string Title(IntPtr h) {
-    var s = new System.Text.StringBuilder(80); GetWindowText(h, s, 80);
+    var s = new StringBuilder(80); GetWindowText(h, s, 80);
     return s.ToString().Replace(",", " ").Replace("\r", " ").Replace("\n", " ");
   }
-  // Pixels of the real screen, whatever Windows' scaling: this process, and (where Windows has it) this very call,
-  // since PowerShell may already have settled the process on scaled ones.
-  static void RealPixels() { SetProcessDPIAware(); try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { } }
+  // Once, at the start. Pixels of the real screen, whatever Windows' scaling. No "has stopped working" box: a game that
+  // crashed would sit behind it. No text selection in the launcher's window: a stray click there would stop it.
+  public static void Setup() {
+    SetProcessDPIAware();
+    SetErrorMode(0x0001 | 0x0002);
+    uint m; IntPtr h = GetStdHandle(-10);
+    if (GetConsoleMode(h, out m)) SetConsoleMode(h, (m & ~0x0040u) | 0x0080u);
+  }
+  // Awake with the display on; the empty mouse move holds off a screen saver, which the first call does not.
+  public static void Awake() { SetThreadExecutionState(0x80000000u | 1u | 2u); mouse_event(1, 0, 0, 0, UIntPtr.Zero); }
+  public static void Rest() { SetThreadExecutionState(0x80000000u); }
+  public static bool InFront(uint game) { return Ours(GetForegroundWindow(), game); }
+  public static string FrontTitle() { return Title(GetForegroundWindow()); }
   // The game's window in front. Windows lets a program do this only after a key press of its own, hence the Ctrl.
-  static bool Front(uint game, IntPtr win) {
-    for (int i = 0; i < 4; i++) {
-      if (Ours(GetForegroundWindow(), game)) return true;
+  public static bool Front(uint game, IntPtr win) {
+    for (int i = 0; i < 10; i++) {
+      if (InFront(game)) return true;
       if (win == IntPtr.Zero) return false;
       if (IsIconic(win)) ShowWindow(win, 9);
       if (!SetForegroundWindow(win)) { keybd_event(0x11, 0, 0, UIntPtr.Zero); keybd_event(0x11, 0, 2, UIntPtr.Zero); SetForegroundWindow(win); }
-      Thread.Sleep(120);
+      Thread.Sleep(200);
     }
-    return Ours(GetForegroundWindow(), game);
+    return InFront(game);
   }
-  // "down,up,ok" in unix ms, or ",,why not"
+  // "down,up,ok" in unix ms, or ",,why not". It presses only while the game is the window in front AND the window under
+  // that spot, so nothing else is ever clicked.
   public static string Click(uint game, IntPtr win, int x, int y, int wait) {
-    RealPixels();
-    if (!Front(game, win)) return ",,the game is not in front (" + Title(GetForegroundWindow()) + " is)";
+    try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
+    if (!Front(game, win)) return ",,the game is not in front (" + FrontTitle() + " is)";
     SetCursorPos(x, y);
     Thread.Sleep(80 + wait);
     P p; p.X = x; p.Y = y;
-    if (!Ours(GetForegroundWindow(), game)) return ",,the game is not in front (" + Title(GetForegroundWindow()) + " is)";
+    if (!InFront(game)) return ",,the game is not in front (" + FrontTitle() + " is)";
     IntPtr over = GetAncestor(WindowFromPoint(p), 2);
     if (!Ours(over, game)) return ",,another window is there (" + Title(over) + ")";
     SetCursorPos(x, y);
@@ -210,91 +107,207 @@ public static class BwMouse {
     var c = System.Globalization.CultureInfo.InvariantCulture;
     return down.ToString("F1", c) + "," + up.ToString("F1", c) + ",ok";
   }
+  // The whole PC's processor use since the last call, percent
+  static long idle0, all0;
+  public static double Cpu() {
+    long i, k, u; if (!GetSystemTimes(out i, out k, out u)) return 0;
+    double all = k + u - all0, idle = i - idle0; all0 = k + u; idle0 = i;
+    return all > 0 ? Math.Max(0, 100 * (1 - idle / all)) : 0;
+  }
 }
 "@
-    } catch {
-      # (some PCs forbid it by policy: the zip then says so)
-      "This PC would not let the test use the mouse: $_" | Set-Content $log
-      Write-Warning "This PC would not let the test use the mouse: $_"
-      $script:failed = $true
-      return
-    }
+
+function Read-Json([string]$path) {
+  # (caught between two saves: once more)
+  foreach ($try in 1..5) {
+    try { return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { Start-Sleep -Milliseconds 200 }
   }
-  $ask = "$json.click"
-  $csv = Join-Path $dir "$name.clicks.csv"
-  "id,down_ms,up_ms,status" | Set-Content $csv
-  $all = @("--", "--pcbench", "--pcbench-out=`"$json`"") + $gameArgs
-  Write-Host ""
-  Write-Host "== $name : it moves and clicks the mouse itself. HANDS OFF the mouse and keyboard until DONE (at most $limitMin min)" -ForegroundColor Cyan
-  $p = Start-Process -FilePath $Exe -ArgumentList $all -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
-  $t0 = Get-Date; $done = 0
-  while (-not $p.HasExited) {
-    Start-Sleep -Milliseconds 15
-    if (((Get-Date) - $t0).TotalMinutes -gt $limitMin) {
-      Write-Host "   $name ran past $limitMin min: stopping it" -ForegroundColor Yellow
-      Stop-Process -Id $p.Id -Force; break
-    }
-    if (-not (Test-Path -LiteralPath $ask)) { continue }
-    try {
-      $want = (Get-Content -LiteralPath $ask -Raw).Trim() -split " "
-      Remove-Item -LiteralPath $ask -Force
-    } catch { continue }   # still held by the game: read on the next round
-    if ($want.Count -lt 4) { continue }   # (id, x, y, wait, then the same spot as parts of the window)
-    $p.Refresh()                          # the game's window, which is not there yet when the game starts
-    try { $did = [BwMouse]::Click([uint32]$p.Id, $p.MainWindowHandle, [int]$want[1], [int]$want[2], [int]$want[3]) } catch { $did = ",,$($_.Exception.Message -replace '[,\r\n]', ' ')" }
-    "$($want[0]),$did" | Add-Content $csv
-    $done++
-    if ($done % 10 -eq 0) { Write-Host "   $done clicks" }
-  }
+  return $null
+}
+
+# One game, playing these parts. Returns the part it was in when it ended ("done" when it finished) and why it was stopped.
+function Run-Game([string]$name, [string[]]$parts) {
+  $json = Join-Path $dir "$name.json"; $log = Join-Path $dir "$name.log"
+  $samples = Join-Path $dir "$name.samples.csv"; $csv = Join-Path $dir "$name.clicks.csv"
+  "unix_ms,game_ws_mb,game_private_mb,game_cpu_pct,webview_ws_mb,webview_private_mb,webview_cpu_pct,webview_procs,gpu_util_pct,gpu_mem_mb,gpu_clock_mhz,gpu_power_w,sys_cpu_pct,part" | Set-Content -LiteralPath $samples
+  "id,down_ms,up_ms,status" | Set-Content -LiteralPath $csv
+  $launched = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  $gameArgs = @("--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-size=giant", "--pcbench-dev=metropolis",
+    "--pcbench-seed=20261216", "--pcbench-runseed=777", "--pcbench-years=0", "--pcbench-launched=$launched", "--pcbench-out=`"$json`"")
+  $p = Start-Process -FilePath $Exe -WorkingDirectory $home0 -ArgumentList $gameArgs -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
+  $null = $p.Handle   # (kept, so its exit code can be read)
+  $at = "launch"; $since = Get-Date; $why = ""; $win = [IntPtr]::Zero
+  $second = Get-Date; $sampleAt = Get-Date; $findAt = Get-Date; $lostAt = $null
+  $wvIds = @(); $last = @{}; $lastT = [DateTime]::UtcNow; $ncpu = [Environment]::ProcessorCount
   try {
-    $result = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($result.page.error) { throw $result.page.error }
-    $rows = @($result.page.clicks)
-    $ok = @($rows | Where-Object { $_.done }).Count
-    $not = @($rows | Where-Object { -not $_.done })
-    if ($not.Count) {
-      Write-Host "   $($not.Count) did not finish:" -ForegroundColor Yellow
-      $not | ForEach-Object { Write-Host "     $($_.state): $($_.kind) $($_.name): $($_.note)" }
+    while (-not $p.HasExited) {
+      Start-Sleep -Milliseconds 15
+      $now = Get-Date
+      # which part it is in
+      if (Test-Path -LiteralPath "$json.part") {
+        $new = $at
+        try { $new = (Get-Content -LiteralPath "$json.part" -Raw).Trim(); Remove-Item -LiteralPath "$json.part" -Force } catch { }
+        if ($new -and $new -ne $at) {
+          # ("start" goes on from the launch: one limit for both)
+          if ($new -ne "start") { $since = $now }
+          $at = $new
+          if ($titles[$at]) { Show-Part $at }
+        }
+      }
+      $limit = if ($at -eq "done") { 0.5 } elseif ($at -eq "launch") { $limits.start } else { $limits[$at] }
+      if (($now - $since).TotalMinutes -gt $limit) { if ($at -ne "done") { $why = "stopped after $limit minutes: it hung, or was too slow" }; break }
+      if ($now -gt $deadline -and $at -ne "done") { $why = "stopped: the benchmark's 28.5 minutes were up"; break }
+      # a click the page asks for (id, x, y, wait, then the same spot as parts of the window)
+      $ask = "$json.click"
+      if ($pc -and (Test-Path -LiteralPath $ask)) {
+        $want = @()
+        try { $want = (Get-Content -LiteralPath $ask -Raw).Trim() -split " "; Remove-Item -LiteralPath $ask -Force } catch { continue }   # (still held by the game: on the next round)
+        if ($want.Count -ge 4) {
+          $p.Refresh()
+          try { $did = [BwPc]::Click([uint32]$p.Id, $p.MainWindowHandle, [int]$want[1], [int]$want[2], [int]$want[3]) } catch { $did = ",,$($_.Exception.Message -replace '[,\r\n]', ' ')" }
+          "$($want[0]),$did" | Add-Content -LiteralPath $csv
+        }
+        continue
+      }
+      # in front: a second or two for whatever took its place, then back
+      if ($pc -and ($now - $second).TotalSeconds -ge 1) {
+        $second = $now
+        if ($win -eq [IntPtr]::Zero) { $p.Refresh(); $win = $p.MainWindowHandle }
+        if ($win -ne [IntPtr]::Zero) {
+          if ([BwPc]::InFront([uint32]$p.Id)) { $lostAt = $null }
+          elseif (-not $lostAt) { $lostAt = $now; Note "not in front: '$([BwPc]::FrontTitle())' is" }
+          elseif (($now - $lostAt).TotalSeconds -ge 2) { Note "bringing the game to the front: $([BwPc]::Front([uint32]$p.Id, $win))"; $lostAt = $null }
+        }
+      }
+      if ($now -lt $sampleAt) { continue }
+      $sampleAt = $now.AddSeconds(4)
+      try {
+        if ($pc) { [BwPc]::Awake() }
+        # the game's own web view: msedgewebview2 processes whose data folder is Godot's, not another app's. Looking for
+        # them is slow, reading them is not
+        if ($now -ge $findAt) {
+          $findAt = $now.AddSeconds($(if ($wvIds.Count) { 40 } else { 8 }))
+          $wvIds = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "app_userdata" } | ForEach-Object { $_.ProcessId })
+        }
+        $t = [DateTime]::UtcNow; $dt = ($t - $lastT).TotalSeconds; $lastT = $t
+        $sum = @(0, 0, 0, 0, 0, 0); $wn = 0
+        foreach ($id in @($p.Id) + $wvIds) {
+          $x = Get-Process -Id $id -ErrorAction SilentlyContinue
+          if (-not $x) { continue }
+          $k = 3; if ($id -eq $p.Id) { $k = 0 } else { $wn++ }
+          $cpu = $x.TotalProcessorTime.TotalSeconds
+          $sum[$k] += $x.WorkingSet64 / 1MB; $sum[$k + 1] += $x.PrivateMemorySize64 / 1MB
+          if ($last.ContainsKey($id) -and $dt -gt 0) { $sum[$k + 2] += ($cpu - $last[$id]) / $dt / $ncpu * 100 }
+          $last[$id] = $cpu
+        }
+        $gpu = @("", "", "", "")
+        if ($smi) { $q = @((& $smi --query-gpu=utilization.gpu,memory.used,clocks.gr,power.draw --format=csv,noheader,nounits | Select-Object -First 1) -split "," | ForEach-Object { $_.Trim() }); if ($q.Count -ge 4) { $gpu = $q[0..3] } }
+        $sc = ""; if ($pc) { $sc = [math]::Round([BwPc]::Cpu(), 1) }
+        $row = @([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) + @($sum[0..2] | ForEach-Object { [math]::Round($_, 1) }) + @($sum[3..5] | ForEach-Object { [math]::Round($_, 1) }) + @($wn) + $gpu + @($sc, $at)
+        ($row -join ",") | Add-Content -LiteralPath $samples
+      } catch { Note "a reading was missed: $_" }
     }
-    if (-not $result.finished -or $ok -lt 20) { throw "Interrupted, or too few clicks answered ($ok). See $log" }
-    Write-Host "   $ok clicks answered. Saved $json" -ForegroundColor Green
-  } catch {
-    $script:failed = $true
-    Write-Warning "Benchmark failed: $_"
+  } finally {
+    if (-not $p.HasExited) {
+      # with its web view
+      try { & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null } catch { }
+      try { if (-not $p.HasExited) { $p.Kill() } } catch { }
+      try { $null = $p.WaitForExit(10000) } catch { }
+    }
   }
+  # (it may have ended between two looks)
+  if (Test-Path -LiteralPath "$json.part") { try { $at = (Get-Content -LiteralPath "$json.part" -Raw).Trim() } catch { } }
+  foreach ($x in "part", "part.tmp", "click", "click.tmp", "tmp") { Remove-Item -LiteralPath "$json.$x" -Force -ErrorAction SilentlyContinue }
+  $code = $null; try { $code = $p.ExitCode } catch { }
+  if (-not $why -and $at -ne "done") { $why = "the game closed or crashed (exit code $code)" }
+  $null = $runs.Add([ordered]@{ name = $name; parts = $parts; launched_unix_ms = $launched; ended_in = $at; exit_code = $code; why = $why })
+  return @{ at = $at; why = $why; json = $json }
 }
 
-$size = "--pcbench-seed=$Seed"
-if ($Graphics) {
-  Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=graphics", "--pcbench-secs=13", "--pcbench-years=0") 15
-} elseif ($Clicks) {
-  Run-Clicks "clicks" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=clicks", "--pcbench-years=0") 20
-} elseif ($Short) {
-  # Four camera passes at High and at Ultra, then three single months and a year. No panels, skip or later years.
-  Run-Bench "short-graphics" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=quick", "--pcbench-q=high,ultra", "--pcbench-secs=15", "--pcbench-years=0") 8 {
-    param($page) @($page.camera | Where-Object { $_.godot }).Count -ge 8
-  }
-  Run-Bench "short-speed" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1") 8 {
-    param($page) @($page.checkpoints | ForEach-Object { $_.months } | Where-Object { $_.kind -eq "1yr" }).Count -ge 1
-  }
-} elseif ($Speed) {
-  # The year 1 checkpoint plays up to 51 months, so year 5 follows with little or no filler between them
-  Run-Bench "great-metropolis-speed" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1,5") 30
-} elseif ($Quick) {
-  if (-not $Only -or $Only -eq "rust") { Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=quick", "--pcbench-years=1,10") 120 }
-  if (-not $Only -or $Only -eq "ts") { Run-Bench "great-metropolis-ts" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1,10", "--ts-engine", "--ts-page") 120 }
-  if (-not $Only -or $Only -eq "baseline") { Run-Bench "city-young-rust" @($size, "--pcbench-size=city", "--pcbench-dev=village", "--pcbench-cam=quick", "--pcbench-years=1") 40 }
-} else {
-  if (-not $Only -or $Only -eq "rust") { Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=full", "--pcbench-years=1,10,20") 240 }
-  if (-not $Only -or $Only -eq "ts") { Run-Bench "great-metropolis-ts" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1,10,20", "--ts-engine", "--ts-page") 240 }
-  if (-not $Only -or $Only -eq "baseline") { Run-Bench "city-young-rust" @($size, "--pcbench-size=city", "--pcbench-dev=village", "--pcbench-cam=quick", "--pcbench-years=1") 60 }
+function Show-Part([string]$part) {
+  $n = [array]::IndexOf($order, $part) + 1; $after = $order.Count - $n
+  $rest = if ($after) { "$after left after this" } else { "the last one" }
+  Say "Part $n of $($order.Count): $($titles[$part]), $rest. You can walk away." "Cyan"
 }
 
-$zip = "$dir.zip"
-Compress-Archive -Path "$dir\*" -DestinationPath $zip -Force
-Write-Host ""
-if ($script:failed) {
-  Write-Host "INCOMPLETE. Send this diagnostic zip back: $zip" -ForegroundColor Yellow
-  exit 1
+$pc = $false; $smi = $null
+try {
+  try { Add-Type -TypeDefinition $source; [BwPc]::Setup(); [BwPc]::Awake(); $null = [BwPc]::Cpu(); $pc = $true } catch { Note "No mouse, wake or window control on this PC: $_" }
+  Say "Broadway & Wall benchmark: 4 parts, 30 minutes at most. You can walk away; leave the mouse and keyboard alone."
+
+  # ---------------------------------------------------------------- this PC, and the build
+  $sys = [ordered]@{ build = "unknown" }
+  $look = [ordered]@{
+    build = { (Get-Content -LiteralPath (Join-Path $PSScriptRoot "build.txt") -Raw).Trim() }
+    cpu = { $c = Get-CimInstance Win32_Processor | Select-Object -First 1; "$($c.Name.Trim()), $($c.NumberOfCores) cores, $($c.NumberOfLogicalProcessors) threads, $($c.MaxClockSpeed) MHz" }
+    ram_gb = { [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) }
+    ram_sticks = { @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { "{0} GB {1} MT/s" -f [math]::Round($_.Capacity / 1GB), $_.Speed }) }
+    gpus = { @(Get-CimInstance Win32_VideoController | ForEach-Object { "$($_.Name), driver $($_.DriverVersion), $($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution) @ $($_.CurrentRefreshRate) Hz" }) }
+    os = { $o = Get-CimInstance Win32_OperatingSystem; "$($o.Caption) $($o.Version)" }
+    power_plan = { (powercfg /getactivescheme) -join " " }
+    disk = { @(Get-PhysicalDisk | ForEach-Object { "$($_.FriendlyName) $($_.MediaType) $([math]::Round($_.Size / 1GB)) GB" }) }
+    webview2 = { (Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}").pv }
+    nvidia = {
+      $script:smi = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
+      if ($script:smi) { (& $script:smi --query-gpu=name,driver_version,memory.total,pcie.link.gen.current,pcie.link.width.current,power.limit --format=csv,noheader) -join " " }
+    }
+    game_already_open = { @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue).Count }
+  }
+  foreach ($k in $look.Keys) { try { $sys[$k] = & $look[$k] } catch { Note "$k not read: $_" } }
+  $sys | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $dir "pc.json") -Encoding UTF8
+
+  # ---------------------------------------------------------------- the parts
+  $left = @($Parts -split ",")
+  if (-not $pc) { $left = @($left | Where-Object { $_ -ne "clicks" }); $results["clicks"] = "this PC does not let the benchmark use the mouse" }
+  $results["start"] = "never opened"
+  $misses = 0
+  Show-Part "start"
+  while ($left.Count) {
+    if ((Get-Date).AddMinutes(2) -gt $deadline) { foreach ($x in $left) { $results[$x] = "no time left for it" }; break }
+    $r = Run-Game "run$($runs.Count + 1)" $left
+    $page = (Read-Json $r.json).page
+    $before = $left.Count
+    foreach ($x in @($page.parts)) {
+      if (-not $x -or $null -eq $x.secs) { continue }
+      $said = if ($x.error) { "$($x.error)" } else { "ok" }
+      # (the city opened again after a failure does not hide the first answer)
+      if ($x.name -ne "start" -or $results["start"] -ne "ok") { $results[$x.name] = $said }
+    }
+    if ($r.why -and $left -contains $r.at -and -not $results[$r.at]) { $results[$r.at] = $r.why }
+    $left = @($left | Where-Object { -not $results[$_] })
+    if ($r.why) { Say "  $($titles[$(if ($r.at -eq 'launch') { 'start' } else { $r.at })]): $($r.why)" "Yellow" }
+    if ($left.Count -eq $before) {
+      $misses++
+      if ($results["start"] -ne "ok") { $results["start"] = $(if ($r.why) { $r.why } elseif ($page.error) { "$($page.error)" } else { $results["start"] }) }
+      if ($misses -ge 2) { foreach ($x in $left) { $results[$x] = "not reached: the game failed twice before it" }; break }
+    }
+    if ($left.Count) { Say "  Starting the game again for what is left: $(($left | ForEach-Object { $titles[$_] }) -join ', ')." }
+  }
+} catch {
+  $results["launcher"] = "$_"
+  Note "$_ $($_.ScriptStackTrace)"
+} finally {
+  # ---------------------------------------------------------------- the zip, always
+  if ($pc) { try { [BwPc]::Rest() } catch { } }
+  $bad = @($results.Keys | Where-Object { $results[$_] -ne "ok" })
+  try { [ordered]@{ parts = $results; runs = $runs } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $dir "launcher.json") -Encoding UTF8 } catch { }
+  foreach ($k in $bad) { Say "  Not complete: $(if ($titles[$k]) { $titles[$k] } else { $k }): $($results[$k])" "Yellow" }
+  $zip = "$dir.zip"; $made = $false
+  foreach ($try in 1..4) {
+    try {
+      $from = $dir
+      # (a file something still holds open: from a copy of what can be read)
+      if ($try -ge 3) { $from = "$dir-copy"; Copy-Item -LiteralPath $dir -Destination $from -Recurse -Force -ErrorAction SilentlyContinue }
+      if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      [IO.Compression.ZipFile]::CreateFromDirectory($from, $zip)
+      $made = $true; break
+    } catch { Note "zip: $_"; Start-Sleep -Seconds 2 }
+  }
+  Remove-Item -LiteralPath "$dir-copy" -Recurse -Force -ErrorAction SilentlyContinue
+  Write-Host ""
+  if ($made) { Write-Host "DONE. Send this file back: $zip" -ForegroundColor Green }
+  else { Write-Host "DONE, but Windows would not make the zip. Send this folder back: $dir" -ForegroundColor Yellow }
 }
-Write-Host "DONE. Send this file back: $zip" -ForegroundColor Green
+if ($bad.Count) { exit 1 }
+exit 0

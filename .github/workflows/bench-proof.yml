@@ -1,0 +1,151 @@
+# TEMPORARY: Benchmark.cmd on real Windows, removed before the merge.
+name: bench-proof
+on:
+  push:
+    branches: [claude/one-benchmark]
+concurrency:
+  group: bench-proof
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  standin:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, hang, crash]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Benchmark.cmd with a stand-in game
+        shell: powershell
+        env:
+          BW_STANDIN: ${{ matrix.mode == 'hang' && 'hang:months' || matrix.mode == 'crash' && 'crash:graphics' || 'normal' }}
+        run: |
+          $g = "$env:RUNNER_TEMP\Broadway & Wall (1)"; New-Item -ItemType Directory "$g\support" | Out-Null
+          $t = "broadway-and-wall\prototypes\street-block\tools"
+          (Get-Content "$t\Benchmark.cmd") | Set-Content "$g\Benchmark.cmd"
+          Copy-Item "$t\bench.ps1" "$g\support"; "proof" | Set-Content "$g\support\build.txt"
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$g\GodotPanelsTest.exe" .github\bench-proof\StandIn.cs
+          $out = "$env:RUNNER_TEMP\window.txt"
+          $t0 = Get-Date
+          $p = Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -PassThru -Wait
+          "took $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1)) min"; Get-Content $out
+          .\.github\bench-proof\check.ps1 -Folder $g -Mode ${{ matrix.mode }} -Out $out
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: standin-${{ matrix.mode }}
+          path: ${{ runner.temp }}/Broadway & Wall (1)/bench-*.zip
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - name: system packages (mingw for the Windows DLL, a virtual screen and the web view's Linux library for the smoke test)
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q gcc-mingw-w64-x86-64 xvfb mesa-vulkan-drivers \
+            libgl1 libxi6 libxkbcommon0 libsm6 libwebkit2gtk-4.1-0 python3-pil python3-numpy
+      # Godot 4.8 and Blender 5.3.1 (bootstrap.sh's versions) and the two export templates release.sh uses, kept
+      # between runs: the templates' archive is ~1.3 GB
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/tools
+            ~/.local/share/godot/export_templates
+          key: godot-4.8-blender-5.3.1-v1
+      - name: Godot 4.8 and Blender 5.3.1
+        run: |
+          mkdir -p ~/tools && cd ~/tools
+          [ -x Godot_v4.8-stable_linux.x86_64 ] || { curl -sfLO https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip && unzip -qo Godot_v4.8-stable_linux.x86_64.zip && rm Godot_v4.8-stable_linux.x86_64.zip; }
+          [ -x blender-5.3.1-linux-x64/blender ] || curl -sfL https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz | tar xJ
+          sudo ln -sfn ~/tools/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          sudo ln -sfn ~/tools/blender-5.3.1-linux-x64/blender /usr/local/bin/blender
+          godot --version; blender --version | head -1
+      # the Rust toolchains (rust-toolchain.toml in engine-rs and engine-gd: rustc, the wasm and mingw targets),
+      # wasm-bindgen and the two crates' builds, kept between runs
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+            broadway-and-wall/engine-rs/target
+            broadway-and-wall/engine-gd/target
+            broadway-and-wall/engine-gd/Cargo.lock
+          key: winbuild-rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-gd/Cargo.lock', 'broadway-and-wall/engine-*/rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            winbuild-rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-gd/Cargo.lock', 'broadway-and-wall/engine-*/rust-toolchain.toml') }}-
+            winbuild-rust-
+      - name: Rust toolchains and wasm-bindgen
+        run: |
+          (cd broadway-and-wall/engine-rs && (rustup show active-toolchain || rustup toolchain install))
+          (cd broadway-and-wall/engine-gd && (rustup show active-toolchain || rustup toolchain install))
+          (cd broadway-and-wall/engine-rs && (wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force))
+      # the last build's outputs (owner, 2026-12-16: builds too slow): release.sh skips each step whose inputs
+      # are unchanged (its .stamp-* files), and Godot's import cache in out/proj reimports only what changed
+      # The building kit comes from this checkout. Never restore an older GLB over it.
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            broadway-and-wall/prototypes/street-block/assets
+            !broadway-and-wall/prototypes/street-block/assets/kit/**
+            broadway-and-wall/prototypes/street-block/.stamp-*
+            broadway-and-wall/public/engine-rs-typed
+            broadway-and-wall/dist
+            ${{ runner.temp }}/out/proj
+          key: winbuild-out-${{ github.sha }}
+          restore-keys: winbuild-out-
+      - name: the release build (tools/release.sh)
+        # QUICK: the Windows build only (no Linux library, export or smoke test: the owner plays on Windows);
+        # the export is still checked for script errors
+        env:
+          QUICK: "1"
+        run: bash broadway-and-wall/prototypes/street-block/tools/release.sh "$RUNNER_TEMP/out"
+      - name: what the ZIP holds
+        run: |
+          unzip -l "$RUNNER_TEMP/out/GodotPanelsTest-windows.zip"
+          test "$(unzip -Z1 "$RUNNER_TEMP/out/GodotPanelsTest-windows.zip" | grep -v / | grep -ciE '\.(cmd|bat|ps1)$')" = 1
+      - name: the logs, when it fails
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP"/out/release.log "$RUNNER_TEMP"/out/export-*.log 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game
+          path: ${{ runner.temp }}/out/GodotPanelsTest-windows.zip
+          compression-level: 0
+  game:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: game
+          path: dl
+      - name: Benchmark.cmd with the packaged game
+        shell: powershell
+        run: |
+          $g = "$env:RUNNER_TEMP\game"; Expand-Archive dl\GodotPanelsTest-windows.zip $g
+          $out = "$env:RUNNER_TEMP\window.txt"
+          Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -Wait
+          Get-Content $out
+          Get-ChildItem $g\bench-*\ | Format-Table Name, Length | Out-String
+          Get-Content $g\bench-*\launcher.log, $g\bench-*\launcher.json, $g\bench-*\pc.json
+          Get-ChildItem $g\bench-*\*.log, $g\bench-*\*.err | ForEach-Object { "== $($_.Name)"; Get-Content $_ -Tail 40 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: packaged-game
+          path: ${{ runner.temp }}/game/bench-*.zip

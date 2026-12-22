@@ -322,7 +322,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			var tc := Time.get_ticks_usec()
 			_apply_city(m["city"])
 			if pcb: pcb.city_built((Time.get_ticks_usec() - tc) / 1000.0)
-		"bench-seg", "bench-cam", "bench-save", "bench-click", "bench-spots", "bench-view":
+		"bench-seg", "bench-cam", "bench-save", "bench-click", "bench-spots", "bench-view", "bench-part":
 			if pcb: pcb.handle(m)
 		"sky":
 			# the game's month and weather (step 4, light): atmosphere.gd

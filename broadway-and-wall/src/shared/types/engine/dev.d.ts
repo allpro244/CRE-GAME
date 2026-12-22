@@ -1206,8 +1206,9 @@ export declare function tickSurplusExit(s: GameState, parcels: ParcelTable, bbls
 /**
  * THE STOCK NOBODY CAN POINT AT LEAVES TOO (2026-10-15).
  *
- * The market's inventory is the island's buildings plus, for a class the map
- * shows thinly, a regional floor (`stockFromParcels`: 7.8% of the town) — the
+ * The market's inventory is the island's buildings plus, in a town that opened
+ * with a class under 7.8% of its floor space before 2026-12-22 (`stockFromParcels`
+ * counts only what stands since), a regional floor: the
  * mainland sheds and strip retail the island's tenants also take. The two exit
  * valves above demolish MAPPED buildings, so the floor's share of a glut had no
  * door: measured on one seed, a town whose logistics and apparel base emptied

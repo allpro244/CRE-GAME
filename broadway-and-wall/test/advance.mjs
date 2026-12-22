@@ -88,7 +88,7 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
 // --- 3. the acquisition card reports the desk's own advance -----------------
 {
   let g = base; let done = false;
-  for (const L of g.listings) {
+  E.reading(g, () => { for (const L of g.listings) {
     const rec = E.resolveRec(parcels, g, L.bbl);
     if (!rec || rec.class === "land" || !rec.bldgArea) continue;
     const q = E.buyQuote(g, parcels, L.bbl, L.ask, "harbor", 1);
@@ -96,7 +96,7 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
     const sheet = E.statedLtv(g, E.productById("harbor"), rec.class, E.conveyedGrade(g, rec, L.bbl)).ltv;
     ok(near(q.ltvCap, sheet) && typeof q.sheetWhy === "string" && /risk model/.test(q.sheetWhy), `buyQuote.ltvCap ${pc(q.ltvCap)} is the desk's advance today ${pc(sheet)} (${q.sheetWhy})`);
     done = true; break;
-  }
+  } });
   ok(done, "found a financeable listing at the opening bell");
 }
 
@@ -126,9 +126,7 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
 
 // --- 6. the desks' minimum cheques are written for this town --------------
 {
-  const g = E.firstListings(E.newGame(550991, parcels), parcels, bbls);
-  const built = g.listings.filter((li) => { const r = E.resolveRec(parcels, g, li.bbl); return r && r.class !== "land" && r.bldgArea > 0 && !li.halfBuilt; });
-  const quotes = (id) => built.filter((li) => E.buyQuote(g, parcels, li.bbl, li.ask, id, 1).principal > 0).length / Math.max(1, built.length);
+  const g = base;
   ok(g.loanScale !== undefined && g.loanScale > 0.2 && g.loanScale < 1, `this town's loan scale is ${g.loanScale} (median built value over a $4M reference)`);
   const sv = E.productById("savings"), cd = E.productById("conduit"), pl = E.productById("pelican");
   ok(E.loanMin(g, sv) < sv.minLoan && E.loanMin(g, sv) >= 500_000, `the regional's minimum cheque here is $${(E.loanMin(g, sv) / 1e6).toFixed(2)}M, not $2.5M`);
@@ -144,17 +142,18 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // -> 21% on it, while eight towns pooled moved 33.2% -> 34.8% and single
   // towns ran 21-49%. Four islands by three game seeds (the same twelve
   // markets' worth of draws) reads 49.5% at plan 10 and 51.0% at plan 11.
+  // One market a town: an opening tape carries over a hundred buildings, so four hold more than those twelve did.
   let qn = 0, qk = 0;
   for (const town of [1, 20261, 550991, 12007]) {
     const tc = makeCity("somewhere", town, {});
     E.normalizeParcels(tc.parcels);
     const tp = tc.parcels, tb = Object.keys(tp);
-    for (const sd of [550991, 12007, 11]) {
-      const gs = E.firstListings(E.newGame(sd, tp), tp, tb);
+    const gs = E.firstListings(E.newGame(550991, tp), tp, tb);
+    E.reading(gs, () => {
       const b = gs.listings.filter((li) => { const r = E.resolveRec(tp, gs, li.bbl); return r && r.class !== "land" && r.bldgArea > 0 && !li.halfBuilt; });
       qn += b.length;
       qk += b.filter((li) => E.buyQuote(gs, tp, li.bbl, li.ask, "savings", 1).principal > 0).length;
-    }
+    });
   }
   // FLOOR 25%, NOT 30% (2026-10-13, BANKING.md "The playtest"). The opening
   // month is a recovery with the credit index near 0.93, and standards are now
@@ -163,15 +162,12 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // coming out of a recession, and a few more of the smallest listings fall
   // under the regional's minimum cheque. Measured 29% of 133 on the one
   // reference town (main: 31%); 51% of 96 on the four-town pool.
-  ok(qk / Math.max(1, qn) >= 0.25, `the regional quotes ${(qk / Math.max(1, qn) * 100).toFixed(0)}% of the opening tape across four towns by three markets (${qk} of ${qn}; was 9%)`);
+  ok(qn >= 133 && qk / Math.max(1, qn) >= 0.25, `the regional quotes ${(qk / Math.max(1, qn) * 100).toFixed(0)}% of the opening tape across four towns (${qk} of ${qn}; was 9%)`);
   // the life company across three towns and two dates — it is the desk most sensitive to the window and the grade
   let pn = 0, pq = 0;
-  // TEN TOWNS, NOT THREE. Three towns' tape at two dates is ~110 listings, and
-  // which buildings happen to be listed moved the share across this floor on
-  // a re-roll alone: 8% of 114 against 12% of 142, same desk, same sheet.
-  // Measured either side of the change that tripped it, ten towns read 8.7%
-  // and 9.8% — the floor and the quantity are unchanged; the sample is not.
-  for (const seed of [12007, 11, 4242, 22, 33, 55, 77, 99, 7777, 91117]) {
+  // The sample is what steadies this share (three towns' tape at two dates was ~110 listings and swung 8% to 12% on a
+  // re-roll; ten towns' was 288): three towns' tape now carries over 300.
+  for (const seed of [12007, 11, 4242]) {
     let g2 = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
     // Two dates, as the comment above says: one snapshot of three towns' tape
     // was 25-31 built listings, and a sample-size guard of 25 then failed on
@@ -180,7 +176,7 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
     // 35% and 28%). Both dates together: 62 listings, 19%.
     for (const at of [20, 36]) {
       while (g2.month < at) g2 = E.advanceQuarter(g2, parcels, bbls, adjacency);
-      for (const li of g2.listings) { const r = E.resolveRec(parcels, g2, li.bbl); if (!r || r.class === "land" || !r.bldgArea || li.halfBuilt) continue; pn++; if (E.buyQuote(g2, parcels, li.bbl, li.ask, "pelican", 1).principal > 0) pq++; }
+      E.reading(g2, () => { for (const li of g2.listings) { const r = E.resolveRec(parcels, g2, li.bbl); if (!r || r.class === "land" || !r.bldgArea || li.halfBuilt) continue; pn++; if (E.buyQuote(g2, parcels, li.bbl, li.ask, "pelican", 1).principal > 0) pq++; } });
     }
   }
   // FLOOR 5%, NOT 8% (2026-10-13). The claim is that the pickiest desk quotes
@@ -193,7 +189,7 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // these dates, and its $1M-plus minimum cheque bites on the margin —
   // measured 4.2% of 288 (main: 6.7%). The claim stays the same claim: the
   // pickiest desk quotes a few per cent of a small town's tape, not none.
-  ok(pn > 25 && pq / pn >= 0.04, `the life company quotes ${(pq / pn * 100).toFixed(1)}% of ${pn} listings at months 20 and 36, ten towns — standard buildings at a quarter point more (was 0%)`);
+  ok(pn >= 288 && pq / pn >= 0.04, `the life company quotes ${(pq / pn * 100).toFixed(1)}% of ${pn} listings at months 20 and 36, three towns — standard buildings at a quarter point more (was 0%)`);
   const qGood = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "good"), qStd = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "standard"), qWorn = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "worn");
   // ...a quarter point at the SAME advance (2026-11-18): each loan is priced on
   // the advance it writes, and the dearer coupon lets coverage carry a little

@@ -50,24 +50,10 @@ pub fn neg_mut<'a>(s: &'a mut GameState, id: &str) -> Option<&'a mut Negotiation
 /// rivals' place by id (firmDeals.ts rivalById).
 pub fn rival_ix(s: &GameState, id: &str) -> Option<usize> { s.rivals.iter().position(|r| r.id == id) }
 
-fn current_firm_bid(n: &Negotiation, t: f64) -> bool {
+/// An open firm talk on a listing with a standing offer made in month `t`.
+pub(super) fn current_firm_bid(n: &Negotiation, t: f64) -> bool {
     n.via == NegotiationVia::Listing && party_k(&n.buyer) == "firm" && n.state == NegotiationState::Open
         && standing(n, by_buyer()).is_some_and(|b| b.m.0 == t)
-}
-
-/// Initial seller answers all see the same standing offers. The index is
-/// never used to order deeds or to answer again after a closing.
-pub(super) fn standing_by_deed(s: &GameState) -> crate::fxhash::FxMap<String, Vec<String>> {
-    let mut by: crate::fxhash::FxMap<String, Vec<String>> = Default::default();
-    if let Some(negs) = &s.negs {
-        for (_, n) in &negs.0 {
-            if current_firm_bid(n, s.month.0) {
-                by.entry(n.bbl.clone()).or_default().push(n.id.clone());
-            }
-        }
-    }
-    for ids in by.values_mut() { ids.sort(); }
-    by
 }
 
 /// firmDeals.ts firmTalksOn: the open firm talks on a listing with a standing offer made this month, by id.
@@ -352,11 +338,18 @@ pub(super) fn note_failed_round(s: &mut GameState, rec: &ParcelRecord, li: &List
 
 /// propmarket.ts noteLandRoundFailed: a land round that did not close, the best bid and the ask met halfway.
 pub fn note_land_round_failed(s: &mut GameState, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid]) {
-    let Some(top) = bids.first() else { return };
-    if li.distress == Some(true) || forced(li) { return; }
-    if let Some(l) = super::tape::implied_land_level(s, rec, (top.bid + li.ask.0) / 2.0) {
-        super::tape::push_land_print(s, GameStateLandTapeItem { m: s.month, L: JsNum(l), w: JsNum(0.5), kind: CapPrintKind::from_js("b").unwrap(), x: Some(super::tape::land_x(rec)) });
-    }
+    if let Some(l) = failed_land_level(s, rec, li, bids) { note_failed_land(s, rec, l); }
+}
+/// What noteLandRoundFailed reads before it writes: the land level the round implies (None: no print). Nothing a failed
+/// round writes is read here.
+pub(super) fn failed_land_level(s: &GameState, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid]) -> Option<f64> {
+    let top = bids.first()?;
+    if li.distress == Some(true) || forced(li) { return None; }
+    super::tape::implied_land_level(s, rec, (top.bid + li.ask.0) / 2.0)
+}
+/// note_land_round_failed's write, on the level already read (failed_land_level).
+pub(super) fn note_failed_land(s: &mut GameState, rec: &ParcelRecord, level: f64) {
+    super::tape::push_land_print(s, GameStateLandTapeItem { m: s.month, L: JsNum(level), w: JsNum(0.5), kind: CapPrintKind::from_js("b").unwrap(), x: Some(super::tape::land_x(rec)) });
 }
 
 // The firms session's (offtape.rs): one copy of each, called from here.

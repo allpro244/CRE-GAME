@@ -163,7 +163,7 @@ export const POSTINGS=[
  ["streetloans","(Some(o), _) => owner_closes(s, p, &mut snap, &lp, o, x.clone(), bbl, px),",[],"inline",
   `(Some(o), _) => { let qa_new=format!("holder:{}",h.id); let qa_old=format!("holder:{o}"); crate::journal::begin_close(qa_new.clone(),bbl);
      owner_closes(s, p, &mut snap, &lp, o, x.clone(), bbl, px); ${post(["&qa_new","cash","purchase","&qa_old","-max(0.0,round(px))","bbl"])} crate::journal::end_close(); }`],
- ["streetloans","let ltv = buyer_advance(s, &h, dirt);",[],"before",
+ ["streetloans","let ltv = buyer_advance(s, h, dirt);",[],"before",
   `if old.is_none() { ${post([holder("h.id"),"cash","purchase","x:market","-max(0.0,round(px))","bbl"])} }
    ${post([holder("h.id"),"cash","equity","x:proprietors","max(0.0,round(px))","bbl"])}`],
  ["streetloans","let term = loan.maturityM.0 - loan.originM.0;\n            s.streetLoans.as_mut().unwrap().set(&d.bbl, loan);\n            rivaldebt::note_loan_closed(s, None, term);\n        }\n    }\n    // what each",[],"before",

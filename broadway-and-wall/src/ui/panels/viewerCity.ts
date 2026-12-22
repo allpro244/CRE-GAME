@@ -16,7 +16,9 @@ import type { PlayerItem } from "@/map/real/ctx";
 import type { BuildingVolume } from "@/map/volume";
 
 let layer: RealCityLayer | null = null;
-let builtFor: unknown = null, builtSeed = -1, itemsFor: unknown = null;
+let builtFor: unknown = null, builtSeed = -1;
+/** The state the models were last set from: only compared, so held weakly (a month of the game is about 28 MB). */
+let itemsFor: WeakRef<GameState> | null = null;
 
 /** The game's finished buildings, as MapView hands them to the layer (setPlayerBuildings). */
 function itemsOf(game: GameState): PlayerItem[] {
@@ -60,8 +62,8 @@ export function viewerCity(): RealCityLayer | null {
     builtFor = s.city; builtSeed = seed; itemsFor = null;
   }
   layer.setMonth(s.game.month);
-  if (itemsFor !== s.game) {
-    itemsFor = s.game;
+  if (itemsFor?.deref() !== s.game) {
+    itemsFor = new WeakRef(s.game);
     layer.setSites(s.game.merged ?? {});
     layer.setModelItems(itemsOf(s.game));
   }

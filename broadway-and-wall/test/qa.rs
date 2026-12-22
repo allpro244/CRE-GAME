@@ -46,7 +46,7 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
             "beliefAlpha"=>json!(tables::BELIEF_ALPHA),
             // each firm's kind of money and the weight it puts on its own forecast, by class
             "firmMinds"=>Value::Object(s.rivals.iter().map(|r|(r.id.clone(),json!({"capital":mind::mind_of(s,r).capital,
-                "lambda":r.fc.iter().flat_map(|f|f.e.iter()).map(|(k,_)|(k.to_string(),workout::forecast_lambda(r,k))).collect::<std::collections::HashMap<_,_>>()}))).collect()),
+                "lambda":r.fc.iter().flat_map(|f|f.e.keys()).map(|k|(k.to_string(),workout::forecast_lambda(r,k))).collect::<std::collections::HashMap<_,_>>()}))).collect()),
             // The player action deliberately supplies cost_mult=None. The
             // residual identity requires the desk's ground-only quote.
             "residualPlan"=>lots::with_parcels(|p| {

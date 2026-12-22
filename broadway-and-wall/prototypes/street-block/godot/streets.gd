@@ -3758,14 +3758,16 @@ static func _verge(poly: PackedVector2Array) -> Array:
 
 func _flush_yards() -> void:
 	_flush_queued = false
+	var dirty := yard_dirty          # (a lot dressed between two slices of this is the next flush's)
+	yard_dirty = {}
 	var in_cell := {}       # cell -> the dressed lots in it (one pass, not a pass a cell)
 	for bbl in yards:
 		var c = yard_cell.get(bbl)
-		if c != null and yard_dirty.has(c):
+		if c != null and dirty.has(c):
 			if not in_cell.has(c):
 				in_cell[c] = []
 			in_cell[c].append(bbl)
-	for cell in yard_dirty:
+	for cell in dirty:
 		for n in yard_nodes.get(cell, []):
 			if is_instance_valid(n):
 				n.queue_free()
@@ -3823,7 +3825,6 @@ func _flush_yards() -> void:
 				nodes.append(mmi)
 		yard_nodes[cell] = nodes
 		await W.breathe("yards")
-	yard_dirty.clear()
 
 
 func _yard_items(bbl: String) -> Array:

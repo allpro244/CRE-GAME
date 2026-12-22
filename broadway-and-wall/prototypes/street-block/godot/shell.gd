@@ -831,10 +831,9 @@ var opening_shot := Vector3.INF   # where the camera flies once the player sees 
 
 func _hold(msg: String, m: Dictionary) -> void:
 	if m.t == "city": held = held.filter(func(x): return x[1].t != "city")   # (only the last is wanted)
-	# what stands on the lots, its colours and its empty shops: known before the blocks go up, they go up as they are
-	# (_as_they_are), not as they were cut and then again
+	# finishes and empty shops: known before the blocks go up, they go up with them (_as_they_are), not again after.
+	# (Not the lots the game has changed: what the old building there hangs on the block is dealt as the block goes up.)
 	match m.t:
-		"dyn": dyn_items = m.get("items", [])
 		"finishes": finish_items = m.get("items", [])
 		"vacancy":
 			vacancy_items = m.get("items", [])
@@ -843,8 +842,6 @@ func _hold(msg: String, m: Dictionary) -> void:
 
 
 func _as_they_are(w) -> void:
-	if not dyn_items.is_empty():
-		w.set_dyn(dyn_items)
 	if not finish_items.is_empty():
 		w.set_finishes(finish_items)
 	if not vacancy_items.is_empty():
@@ -930,6 +927,8 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	await rising.build(payload)
 	world = rising
 	prop_mm = world.props
+	if not dyn_items.is_empty():
+		world.set_dyn(dyn_items)
 	_as_they_are(world)   # (what came since; nothing is built again that has not changed)
 	await _attach_life(payload)
 	transit.set_network(C.get("transit", {}), life.traffic)

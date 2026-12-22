@@ -2,6 +2,14 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
+- [ ] Next PC benchmark: read the memory split against the "Now" column (High, Ultra, menu) and the frame rate at High.
+- [ ] Owner's decision: our own Windows build of Godot with the shader copy off (about 1.4 GB, faster town build).
+- [ ] Owner's decision: apply the saved Graphics setting at start. The game runs the Max look until Settings is touched.
+- [ ] A month or save with a cut or split lot asks the engine for `parcelsDump`, which always answers an error (`piece()`, engine-rs/src/creation/mod.rs).
+- [ ] `traffic._read_parked` finds none of the parked cars (their material now sits on the merged mesh), so traffic does not know where they stand.
+- [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
+
 ## Architectural review follow-up
 
 - [ ] Repeat the [tower glass study](GRAPHICS.md#daylight-through-tower-glass-and-compact-roof-profiles-december-20-2026) on hardware Forward+ with temporal AA and screen-space reflections. Measure frame time through the overcast avenue at 140 m and across the park. Check room shimmer, reflective glass transitions, green park reflections and the silhouette of adjacent matching towers.

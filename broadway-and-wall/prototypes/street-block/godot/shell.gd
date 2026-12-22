@@ -43,6 +43,7 @@ var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (
 var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
+var crash = null                 # the report when the game ends badly (crash_report.gd)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): gold site rim and white hover
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
 var page_watch = null            # whether the page is alive (page_watch.gd)
@@ -56,6 +57,9 @@ var drag_acc := 0.0
 
 
 func _ready() -> void:
+	crash = preload("res://crash_report.gd").new()     # (first: a game that dies while it opens is reported too)
+	add_child(crash)
+	crash.begin(self)
 	game_names = true   # the old map's label rules (city.gd _place_names), not the prototype's
 	super._ready()
 	# Until the start screen covers it the window is bare sky, and these cannot change a pixel of that: they wait for
@@ -161,6 +165,7 @@ func _open_page(layer: Node, back := false) -> void:
 # The page died (page_watch.gd): the city stands, the engine holds the game, and a new page goes on with it. What the
 # dead one had asked the engine is still done, and its answers go nowhere (the new page counts its calls from 1 again).
 func _page_died(keep: bool) -> void:
+	if crash: crash.page_died("it is opened again" if keep else "it dies every time, so it stays closed")
 	var layer := web.get_parent()
 	web.queue_free()
 	web = null
@@ -260,6 +265,7 @@ func _on_ipc(msg: String) -> void:
 	if page_watch and page_watch.hear(msg):
 		return
 	var t0 := Time.get_ticks_usec()
+	if crash: crash.heard(msg)
 	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
 	if msg.begins_with('{"t":"eng","id":') and eng.handle_raw(msg):
 		LongFrames.add("page eng", t0)

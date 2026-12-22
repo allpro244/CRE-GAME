@@ -24,6 +24,7 @@ import "@/ui/going";
 import { GODOT, godotSend, godotWalk, startGodotBridge } from "@/godot/bridge";
 import { GodotHoverCard } from "@/godot/HoverCard";
 import { GodotBadges, GodotEventPops } from "@/godot/Overlays";
+import { useCrashReport } from "@/godot/crashReport";
 import "@/godot/godot.css";
 
 export default function App() {
@@ -164,9 +165,11 @@ function Toast() {
     setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), ms);
   }, [toast]);
   const playing = useStore((s) => s.phase === "playing" && !s.photoFrame);
-  if (!items.length && !playing) return null;
+  const report = useCrashReport();
+  if (!items.length && !playing && !report) return null;
   return (
     <div className="toast-stack">
+      {report}
       {playing && <AtRiskBanner />}
       {items.map((t) => (
         <div

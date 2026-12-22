@@ -6018,6 +6018,25 @@ func _wall_kit(b: Dictionary) -> void:
 const DESK_TRIM := ["d6cebe", "5a7156", "403e3d", "d2885f", "aba598"]
 
 func _dyn_building(mb: MB, it: Dictionary) -> void:
+	# A save can jump straight from construction to a completed assembly,
+	# bypassing the final fit-out frame that normally retires the crane.
+	var bbl := str(it["bbl"])
+	if (it.has("site") or it.has("foldedInto")) and not it.get("cons", false):
+		site_pit.erase(bbl)
+		if crane_at.has(bbl) or site_parked.has(bbl): _crane_queue()
+	# Folded deeds suppress the old stock and yard. Only the root emits geometry.
+	if it.has("foldedInto"):
+		if streets != null and streets.has_method("clear_lot"): streets.clear_lot(bbl)
+		return
+	# Frontage, construction and yard helpers all consult lot_ring. Scope the
+	# override to this draw so a later save can restore the original deeds.
+	var original: PackedVector2Array = lot_ring.get(bbl, PackedVector2Array())
+	if it.has("site"):
+		lot_ring[bbl] = _ccw(_ring2(it.site))
+		if float(it.h) <= 0.0:
+			if streets != null and streets.has_method("dress_lot"): streets.dress_lot(bbl)
+			lot_ring[bbl] = original
+			return
 	var design = it.get("design")
 	var paint = design.get("trim") if design is Dictionary else null
 	if (paint is int or paint is float) and paint>=0 and paint<DESK_TRIM.size() and paint==floorf(paint):
@@ -6027,6 +6046,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 		mb.custom_depth = design.get("depth","")!="" or (design.get("depthAdd") is Array and not design.depthAdd.is_empty()) or (design.get("second") is Dictionary and design.second.get("at")!="top")
 	mb.desk_finish = it.get("finish",{})
 	_draw_dyn_building(mb,it)
+	if it.has("site"): lot_ring[bbl] = original
 	mb.custom_depth = false
 	mb.desk_finish = {}
 	mb.desk_trim = Color.TRANSPARENT

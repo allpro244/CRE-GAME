@@ -10,12 +10,11 @@
 //     only by what the room could not cover
 //   - a taller plan never costs less per foot, and one more floor never moves
 //     hard cost per foot by more than a few per cent (heightPremium is a curve)
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;

@@ -6,12 +6,11 @@
 // month's record (econ.filed, by lead class; filedAt by lot) with planRho, the
 // share of resolved plans that started over the trailing lead window, and
 // market.ts forwardVacancy counts them, the asker's own lot left out.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 let fails = 0;

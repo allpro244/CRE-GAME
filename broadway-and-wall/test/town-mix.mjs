@@ -19,9 +19,8 @@
 //     not depend on the order deeds come in.
 //
 //   pnpm engine && node test/town-mix.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
-const E = await import("./.engine.mjs");
+import { fixtureEngine } from "./fixture-engine.mjs";
+const E = await fixtureEngine();
 const { loadCity } = await import("./city.mjs");
 
 let fail = 0;

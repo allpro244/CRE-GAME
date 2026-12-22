@@ -8,10 +8,11 @@
 //   2. a 2,000 sf letter on a big empty floor plate barely shortens it;
 //   3. a letter for all the empty space shortens it exactly as before
 //      ((market + dark) / 2 at the year's rate).
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 let fail = 0;

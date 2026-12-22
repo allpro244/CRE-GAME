@@ -9,12 +9,11 @@
 //   2. over a short town, every firm listing placed carries its term: a
 //      voluntary one LISTING_TERM_M, a sale against a deadline at least the
 //      months a sale takes (execSellM), a receiver's frame LISTING_TERM_M.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

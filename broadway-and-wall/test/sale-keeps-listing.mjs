@@ -13,12 +13,11 @@
 // player's make-ready and showable the month the street took them. Checks, on
 // the real paths: a purchase copies the street's book, clock and make-ready
 // onto the holding; a sale to a firm puts the player's on the street's roll.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(1, E.normalizeParcels);
 let fails = 0;

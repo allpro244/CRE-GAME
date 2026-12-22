@@ -4,6 +4,8 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
 - [ ] Next PC benchmark: read the memory split against the "Now" column (High, Ultra, menu) and the frame rate at High.
+- [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
+- [ ] Every purchase or setting brings the whole state back (about 35 MB at a Great City). Auto-lease for all buildings on the Leasing page does it once per building (store.ts `autoLease`): one engine call for the list would send it once.
 - [ ] Our own Windows build of Godot with the shader copy off: not now (owner, 2026-12-22), decided by the PC result. From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy (about 1.4 GB) is there, near 1 GB means it is not.
 - [ ] Owner's decision: apply the saved Graphics setting at start. The game runs the Max look until Settings is touched.
 - [ ] A month or save with a cut or split lot asks the engine for `parcelsDump`, which always answers an error (`piece()`, engine-rs/src/creation/mod.rs).
@@ -182,9 +184,11 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Not checked: an assemblage of several deeds in 3D.
 
 ## Checks still open (2026-12-21)
-- [ ] 71 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
+- [ ] 67 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
 - [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.
 - [ ] A foreclosed lot that its owner had already listed keeps the owner's listing, so its sale pays nobody and the bank never books it (`foreclose`, `streetloans.rs`). Found by the money audit: `SEEDS=33 HZ=49 node test/money-audit.mjs`, 727 Ropewalk, month 48, $11,000; seed 44, months 41 and 50. Once fixed, run seeds 33 and 44 nightly too.
+- [ ] A bank's seized building sold over its book gives the bank the whole recovery, but one sold under it costs only `BANK_CRE_SHARE` (27%) of the loss (`settle_reo_sale`, `portfolios.rs`; `deadfirm.rs` scales both). Found by `test/reo-package-payee.mjs`: one deed gives First Harbor Bank back $2,000,000 of a $2,000,000 loss, and another costs it $766,497. The old engine did the same.
+- [ ] Office tenants renew far more often than most towns' do: 87-91% of the space reaching a lease end over three seeds, against the studies' 55% and this check's 90% limit (`node test/tenantmarket.mjs`; 89% on 2026-12-22, so a small engine change can turn it red). Offices there are only 1-9% empty, so a firm has little to move to.
 - [ ] The hundred-year sign-off on the rival firms passes 7 of its 10 items (`tools/selection-signoff.mjs`, four towns, 2026-12-22). Missed: the spread of ten-year returns is no wider than chance; the best quarter of firms raises less often than the second (22% against 38%); firms born in the last decade and still open have done worse than those that closed.
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [ ] `mechanism-audit` has no Rust baseline. Its limits were counted on the deleted TypeScript engine (draws 140, unsourced numbers 202); the Rust source counts 181 and 1,005. A new starting count needs the owner's yes.

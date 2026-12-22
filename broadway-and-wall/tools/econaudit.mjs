@@ -269,6 +269,7 @@ if (wanted(3)) {
     for (const bb of Object.keys(r.cP)) {
       const cr = r.cP[bb], tr = r.tP[bb];
       if (!cr || !tr || cr.class !== "office" || !cr.bldgArea || tr._shocked) continue;
+      if (!controlOcc.has(bb) || !shockOcc.has(bb)) continue;   // torn down or rebuilt as something else in one twin
       const bucket = cr.yearBuilt < 1940 ? oldOcc : cr.yearBuilt > 1985 ? newOcc : null;
       if (!bucket) continue;
       bucket.c += controlOcc.get(bb); bucket.t += shockOcc.get(bb); bucket.n++;
@@ -486,7 +487,7 @@ if (wanted(7)) {
 // 8. CONTRADICTION SCAN
 // ===========================================================================
 if (wanted(8)) {
-  const counts = { vacUpRentUp: 0, negAbsRentUp: 0, buildIntoGlut: 0, landUpDemandDown: 0, total: 0 };
+  const counts = { vacUpRentUp: 0, negAbsRentUp: 0, negAbsRealUp: 0, negAbsVacUp: 0, buildIntoGlut: 0, landUpDemandDown: 0, total: 0 };
   for (const ms of MARKET_SEEDS) {
     const c = control(ms);
     for (let i = 13; i < c.series.length; i++) {
@@ -498,6 +499,8 @@ if (wanted(8)) {
         if (vacUp && a.vac[u] > 0.16 && rentUp) counts.vacUpRentUp++;
         const abs12 = a.occupied[u] - b.occupied[u];
         if (abs12 < 0 && rentUp) counts.negAbsRentUp++;
+        if (abs12 < 0 && rentUp && a.effRent[u] / a.cpi > b.effRent[u] / b.cpi * 1.02) counts.negAbsRealUp++;
+        if (abs12 < 0 && rentUp && vacUp) counts.negAbsVacUp++;
         if (a.starts[u] > 0 && a.vac[u] > 0.18) counts.buildIntoGlut++;
       }
       if (a.landIdx > b.landIdx * 1.02 && a.employIdx < b.employIdx && a.starts.office === 0) counts.landUpDemandDown++;
@@ -508,6 +511,8 @@ if (wanted(8)) {
     `use-months examined: ${counts.total} across ${MARKET_SEEDS.length} unshocked ${MONTHS}-month runs`,
     `vacancy >16% AND rising AND effective rent rising yoy : ${rate(counts.vacUpRentUp)}`,
     `negative 12-month absorption AND effective rent rising: ${rate(counts.negAbsRentUp)}`,
+    `  of those, rising more than 2% faster than prices     : ${rate(counts.negAbsRealUp)}`,
+    `  of those, with vacancy up more than 2 points too     : ${rate(counts.negAbsVacUp)}`,
     `construction starting into >18% local-use vacancy    : ${rate(counts.buildIntoGlut)}`,
     `land index rising while employment falls and nothing starts: ${counts.landUpDemandDown}`,
   ];

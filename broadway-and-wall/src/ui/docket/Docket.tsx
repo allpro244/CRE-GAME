@@ -8,17 +8,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNativeReads } from "@/state/nativeReads";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { buildDocket, SNOOZE_MONTHS, type DocketCat, type DocketItem } from "@/ui/docket/build";
+import { buildDocket, snoozeUntil, type DocketCat, type DocketItem } from "@/ui/docket/build";
 import "./docket.css";
 
-// Two-to-four letters, never color alone: the tag text is the category.
+// Never color alone: the tag text is the category.
 const CAT_TAG: Record<DocketCat, string> = {
-  capital: "CAP", deals: "DEAL", assets: "AST", world: "CITY",
+  capital: "Money", deals: "Deals", assets: "Buildings", world: "City",
 };
 const CAT_TITLE: Record<DocketCat, string> = {
-  capital: "Capital — debt, cash and the line",
-  deals: "Deals — letters, offers and paper",
-  assets: "Assets — the buildings you run",
+  capital: "Loans, cash and the line of credit",
+  deals: "Tenants' letters, offers and purchases",
+  assets: "The buildings you own",
   world: "The city",
 };
 
@@ -64,9 +64,8 @@ export default function Docket() {
   const know = items.filter((it) => !answer.includes(it));
   const knowN = know.reduce((n, it) => n + (it.more ?? 1), 0);
   const counts = [answer.length ? `${answer.length} to answer` : "", knowN ? `${knowN} to know` : ""].filter(Boolean).join(" · ");
-  const yearOne = game.month < 12;
   // folded, the rail is one line that still says what is waiting
-  const kicker = !open ? counts : yearOne ? `Year one · ${12 - game.month} mo left` : `On your desk · ${answer.length + knowN}`;
+  const kicker = !open ? counts : `On your desk · ${answer.length + knowN}`;
 
   const toggle = () => {
     const v = !open;
@@ -81,12 +80,12 @@ export default function Docket() {
     if (it.bbl) { st.focus(it.bbl, true); return; }
     if (it.page) st.setPage(page === it.page ? "none" : it.page);
   };
-  const later = (it: DocketItem) => {
-    useStore.getState().snoozeDocket(it.key, game.month + SNOOZE_MONTHS);
-  };
+  const later = (it: DocketItem, until: number) => useStore.getState().snoozeDocket(it.key, until);
+  // the whole row on hover, sentence and figures
+  const whole = (it: DocketItem) => (it.sub ? `${it.title}\n${it.sub}` : it.title);
 
   return (
-    <div className="year-rail docket" role="status" aria-label="Month-close docket">
+    <div className="year-rail docket" role="status" aria-label="On your desk">
       <div
         className={"docket-head" + (pulseM === game.month ? " docket-head-pulse" : "")}
         onAnimationEnd={() => setPulseM(null)}
@@ -95,7 +94,7 @@ export default function Docket() {
         <button
           type="button"
           className="docket-chev"
-          aria-label={open ? "Collapse the docket" : "Expand the docket"}
+          aria-label={open ? "Hide the list" : "Show the list"}
           aria-expanded={open}
           onClick={toggle}
         >
@@ -113,10 +112,11 @@ export default function Docket() {
               <button key={it.key} type="button" className="docket-row docket-more docket-more-btn" onClick={() => setShowAll(true)}>{it.title}</button>
             ) : (
               <div key={it.key} className={"docket-row" + (it.urgent ? " docket-urgent" : "") + (it.nudge ? " docket-nudge" : "")}>
-                {answer.length > 0 && (answer.includes(it) ? <DueChip due={it.due} month={game.month} /> : <span />)}
-                <span className={"docket-tag docket-tag-" + (it.nudge ? "next" : it.cat)} title={it.nudge ? "Your next step" : CAT_TITLE[it.cat]}>
-                  {/* the triangle carries urgency alongside the red, never instead of it */}
-                  {it.urgent ? "▲ " : ""}{it.nudge ? "NEXT" : CAT_TAG[it.cat]}
+                <span className="docket-side">
+                  {answer.includes(it) && <DueChip due={it.due} month={game.month} />}
+                  <span className={"docket-tag docket-tag-" + (it.nudge ? "next" : it.cat)} title={it.nudge ? "Your next step" : CAT_TITLE[it.cat]}>
+                    {it.nudge ? "Next" : CAT_TAG[it.cat]}
+                  </span>
                 </span>
                 {/* The words are the link. Every row used to carry an Open button
                     as well — two buttons a row, twelve on a busy month, every one
@@ -127,17 +127,16 @@ export default function Docket() {
                   <button
                     type="button"
                     className="docket-title docket-title-link"
-                    title={it.sub ? `${it.title} — ${it.sub}` : it.title}
+                    title={whole(it)}
                     onClick={() => openItem(it)}
                   >
-                    <span className="docket-line">{said(it)}</span>
+                    <span className="docket-line">{said(it)}<span className="docket-go" aria-hidden="true"> →</span></span>
                     {it.sub && <span className="docket-sub mono">{it.sub}</span>}
-                    <span className="docket-go" aria-hidden="true"> →</span>
                   </button>
                 ) : (
                   <span
                     className="docket-title"
-                    title={it.sub ? `${it.title} — ${it.sub}` : it.title}
+                    title={whole(it)}
                   >
                     <span className="docket-line">{said(it)}</span>
                     {it.sub && <span className="docket-sub mono">{it.sub}</span>}
@@ -145,32 +144,35 @@ export default function Docket() {
                 )}
                 {it.leaseId !== undefined ? (
                   <span className="docket-lease-actions">
-                    <button type="button" className="year-rail-go" title="Sign the letter as written"
-                      onClick={() => useStore.getState().respondLoi(it.leaseId!, "accept")}>Sign</button>
-                    <button type="button" className="year-rail-go" title="Open a counter on Deals"
+                    <button type="button" className="year-rail-go" disabled={!!it.signOff}
+                      title={it.signOff ?? (it.prelease ? "Accept the letter as written. The lease signs, and you pay, when the building opens."
+                        : it.signCost ? `Sign the letter as written. ${it.signCost} leaves your account today.` : "Sign the letter as written. The fund pays.")}
+                      onClick={() => useStore.getState().respondLoi(it.leaseId!, "accept")}>{it.prelease ? "Accept" : `Sign${it.signCost ? ` · ${it.signCost}` : ""}`}</button>
+                    {!it.final && <button type="button" className="year-rail-go" title="Ask for other terms, on Deals"
                       onClick={() => {
                         useStore.getState().setLoiFocus(it.leaseId!);
                         if (it.bbl) useStore.getState().focus(it.bbl);
                         useStore.getState().setPage("deals");
-                      }}>Counter</button>
-                    <button type="button" className="year-rail-go" title="Turn the letter away"
+                      }}>Counter</button>}
+                    <button type="button" className="year-rail-go" title="Say no: the tenant will look elsewhere"
                       onClick={() => useStore.getState().respondLoi(it.leaseId!, "decline")}>Decline</button>
+                    {it.signOff && <span className="docket-off">{it.signOff}</span>}
                   </span>
                 ) : it.askFix !== undefined ? (
                   <span className="docket-lease-actions">
-                    <button type="button" className="year-rail-go" title="A letter this far under market follows the building's ask: open the ask"
+                    <button type="button" className="year-rail-go" title="Tenants offer what the building asks. Open its asking rent."
                       onClick={() => useStore.getState().openProperty(it.askFix!, "ask")}>Set the ask</button>
-                    <button type="button" className="year-rail-go" title="Read it, counter or sign on Deals"
+                    <button type="button" className="year-rail-go" title="Read the letter, counter it or sign it on Deals"
                       onClick={() => {
-                        if (it.attnKey?.startsWith("loi:")) useStore.getState().setLoiFocus(Number(it.attnKey.slice(4)));
+                        if (!it.final && it.attnKey?.startsWith("loi:")) useStore.getState().setLoiFocus(Number(it.attnKey.slice(4)));
                         useStore.getState().setPage("deals");
                       }}>Deals</button>
                   </span>
                 ) : it.askId !== undefined ? (
                   <span className="docket-lease-actions">
-                    <button type="button" className="year-rail-go" title="Grant what the tenant asks"
+                    <button type="button" className="year-rail-go" title="Agree to it as written. You pay the legal fee today."
                       onClick={() => useStore.getState().answerAsk(it.askId!, "grant")}>Grant</button>
-                    <button type="button" className="year-rail-go" title="Say no; the lease stands as written"
+                    <button type="button" className="year-rail-go" title="The lease stays as it is, but this tenant is about three times as likely to stop paying"
                       onClick={() => useStore.getState().answerAsk(it.askId!, "decline")}>Decline</button>
                   </span>
                 ) : it.apply ? (
@@ -190,18 +192,18 @@ export default function Docket() {
                   <button
                     type="button"
                     className="year-rail-go docket-later docket-dismiss"
-                    onClick={() => later(it)}
-                    title="Dismiss — it is on the News desk either way"
+                    onClick={() => later(it, game.month + 1)}
+                    title="Dismiss"
                     aria-label="Dismiss"
                   >
                     ×
                   </button>
-                ) : (
+                ) : snoozeUntil(it, game.month) === undefined ? <span /> : (
                   <button
                     type="button"
                     className="year-rail-go docket-later"
-                    onClick={() => later(it)}
-                    title={`Back on the docket in ${SNOOZE_MONTHS} months`}
+                    onClick={() => later(it, snoozeUntil(it, game.month)!)}
+                    title={`Decide later: back on your desk in ${monthLabel(snoozeUntil(it, game.month)!)}`}
                   >
                     Later
                   </button>
@@ -219,13 +221,13 @@ export default function Docket() {
 
 /** Months left to answer. Red only at a month or less (rule 6: red means act now). */
 function DueChip({ due, month }: { due?: number; month: number }) {
-  if (due === undefined) return <span className="docket-due docket-due-now" title="Now: this is already costing money">now</span>;
+  if (due === undefined) return <span className="docket-due docket-due-now" title="This is already costing you money">now</span>;
   const left = due - month;
   const word = left <= 0 ? "now" : `${left} mo`;
   return <span className={"docket-due mono" + (left <= 1 ? " docket-due-now" : "")} title={`Answer by ${monthLabel(due)}`}>{word}</span>;
 }
 
-/** The engine's sentence, less the "— answer by Oct 2000" the chip beside it already says. */
+/** The engine's sentence, less the "answer by Oct 2000" the chip beside it already says. */
 function said(it: DocketItem): string {
-  return it.due !== undefined ? it.title.replace(/\s*[—-]\s*(answer|reply) by [A-Z][a-z]{2} \d{4}$/, "") : it.title;
+  return it.due !== undefined ? it.title.replace(/[\s,.—-]*\b(answer|reply) by [A-Z][a-z]{2} \d{4}\.?$/i, "") : it.title;
 }

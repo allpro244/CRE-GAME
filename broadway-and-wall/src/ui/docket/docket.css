@@ -152,20 +152,26 @@
 .docket-group + .docket-group { margin-top: 6px; }
 .docket-group { display: flex; flex-direction: column; gap: 5px; }
 .docket-group-h { font-size: 9.5px; text-transform: uppercase; letter-spacing: 1.1px; color: var(--ink-dim); margin-top: 2px; }
-/* the sentence gets the width; its verbs sit on the line under it */
-.docket-row { grid-template-columns: auto minmax(0, 1fr) auto; }
-.docket-list:has(.docket-due) .docket-row { grid-template-columns: 40px auto minmax(0, 1fr) auto; }
+/* When and what in one column (the months left over the tag), then the
+   sentence, with its verbs on the line under it. */
+.app .docket .docket-row { grid-template-columns: 62px minmax(0, 1fr) auto; }
+.docket-side { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.app .docket .docket-side .docket-tag { justify-self: auto; margin-top: 0; padding: 1px 3px; letter-spacing: 0; font-size: 10.5px; }
 .docket-row > span:empty { display: none; }
-.docket-row > .docket-lease-actions, .docket-row > .docket-apply { grid-column: -3 / -2; grid-row: 2; justify-self: start; }
-.docket-list:has(.docket-due) .docket-row > .docket-lease-actions, .docket-list:has(.docket-due) .docket-row > .docket-apply { grid-column: 3 / 4; }
+.app .docket .docket-row > .docket-lease-actions, .app .docket .docket-row > .docket-apply { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
 .docket-row > .docket-later { grid-row: 1; grid-column: -2 / -1; }
+.docket-off { font-size: 11px; color: var(--danger); }
+/* room for more of the list on a screen that has it (the rail around it scrolls) */
+@media (min-height: 900px) {
+  .app .map-rail .docket .docket-list { max-height: min(50vh, 640px); }
+}
 .docket-due { font-size: 10px; text-align: center; padding: 1px 0; border-radius: var(--r-sm); border: 1px solid var(--card-line); color: var(--ink); white-space: nowrap; }
 .docket-due-now { color: var(--danger); border-color: rgba(168, 64, 46, 0.45); font-weight: 700; }
 .docket-sub { display: block; }
-/* the sentence is clamped to two lines (whole on hover); the figures are their own line under it */
+/* the sentence is clamped to three lines (whole on hover); the figures are their own line under it */
 .app .docket .docket-title { display: block; -webkit-line-clamp: unset; overflow: visible; }
-.app .docket-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.app .docket-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .app .docket-sub { margin-top: 2px; line-height: 1.4; }
 .app .docket-row .docket-lease-actions .year-rail-go { min-height: 22px; padding: 1px 8px; }
-.app .docket .docket-lease-actions { flex-wrap: nowrap; }
+.app .docket .docket-lease-actions { flex-wrap: wrap; }
 .app .docket .docket-row { row-gap: 2px; align-items: start; }

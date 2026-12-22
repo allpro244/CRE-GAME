@@ -12,3 +12,9 @@
 .app :is(.tbl:not(.tbl-static) tbody tr, tr:is(.nx-click, .cap-row, .ind-row, .br-row)):active:not(:has(:is(button, a, input, select, label):active)) td {
   background-image: linear-gradient(rgb(20 26 34 / 0.07), rgb(20 26 34 / 0.07));
 }
+/* A decision the engine has not answered yet, or one waiting for the month to close (ui/going.ts): the control stays
+   pressed until its answer is on screen. */
+.app [data-going] {
+  background-image: linear-gradient(rgb(20 26 34 / 0.09), rgb(20 26 34 / 0.09));
+  cursor: progress;
+}

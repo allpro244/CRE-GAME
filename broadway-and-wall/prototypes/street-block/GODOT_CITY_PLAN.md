@@ -125,7 +125,7 @@ is replaced.
 | 2 Buildings | `walls.gdshader`, `world.gd`: `_family`, `_tint`, `_volume`, `_proc_props`, the finished-building branch of `_dyn_building`; new `blender/build_kit.py`, `assets/kit/` | `_build_buildings` (roof props) |
 | 3 Streets | `world.gd`: `_ground`, `_strip`, `_build_ground`, street furniture in `_build_props`; `src/godot/cityPayload.ts` (more ground data) | new prop files under `assets/` |
 | 4 Light | `city.gd`: `_lights_and_sky`, `apply_tier`; new `godot/atmosphere.gd`; water material | `world.set_night` |
-| 5 Life | new `godot/traffic.gd`, `godot/people.gd`, signage; the job-site branch of `_dyn_building` (`if cons`) | `shell.gd` messages (add, don't change) |
+| 5 Life | `godot/traffic.gd` (the street network), `loops.gd` (where the cars drive), `flow.gd` (the cars), `city_clock.gd`, `people.gd`, signage; the job-site branch of `_dyn_building` (`if cons`) | `shell.gd` messages (add, don't change) |
 
 New work goes in NEW files where it can; when editing a shared file, change
 only your functions so merges stay clean.

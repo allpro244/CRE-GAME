@@ -166,6 +166,13 @@ fn minimum_ask(value: f64) -> f64 {
     if floor < 10000.0 { floor.ceil() } else { round(floor / 1000.0) * 1000.0 }
 }
 
+/// The month's price cut on a listing that has not sold, 1.5%, quoted to the thousand. Under $33,334 the thousand
+/// swallows the cut whole (a lot asked $33,000 for ten years), so there it is quoted to the dollar.
+fn cut_ask(ask: f64) -> f64 {
+    let cut = round(ask * 0.985 / 1000.0) * 1000.0;
+    if cut < ask { cut } else { round(ask * 0.985) }
+}
+
 /// A project can finish while the deed is on the market. Deliver it before
 /// striking asks and reserves so the buyer sees this month's building.
 fn deliver_holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
@@ -214,8 +221,8 @@ fn relist_reo(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownS
     if li.mark.is_some() { li.mark = Some(JsNum(round(v))); }
 }
 
-/// refreshListings' reprice: a lot under a live job comes off the tape; each roll ages (an unstamped listing is
-/// stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
+/// refreshListings' reprice: a lot under a live job comes off the tape, and so does one bought into a neighbour's
+/// site; each roll ages (an unstamped listing is stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
 /// its holder's reserve; a desk's REO that ran out is renewed; a listing that ran out lapses into a lead.
 pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let month = s.month.0;
@@ -223,6 +230,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if !live.is_empty() && s.listings.iter().any(|l| live.contains(&l.bbl) && l.halfBuilt.is_none()) {
         s.listings.retain(|l| !live.contains(&l.bbl) || l.halfBuilt.is_some());
     }
+    if let Some(m) = &s.merged { s.listings.retain(|l| m.get(&l.bbl).is_none()); }
     let mut snap = lots::TownSnap::new(s, p);
     deliver_holder_works(s, p, &mut snap);
     for i in 0..s.listings.len() {
@@ -262,7 +270,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let floor = minimum_ask(v);
             let mut ask = li.ask.0;
             if truthy(li.askFactor) && li.listedM.0 == month && v > 0.0 { ask = round((v * li.askFactor.unwrap().0) / 1000.0) * 1000.0; }
-            if month - li.listedM.0 >= 4.0 { ask = round(ask * 0.985 / 1000.0) * 1000.0; }
+            if month - li.listedM.0 >= 4.0 { ask = cut_ask(ask); }
             let talking = st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some());
             if v > 0.0 && !distress && ask < v * WITHDRAW_AT && !talking { (ask, true, li.reserve) } else {
                 if floor > 0.0 && ask < floor { ask = floor; }

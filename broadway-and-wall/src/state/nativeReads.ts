@@ -16,6 +16,7 @@ const LANE: NativeLane = {
   town: (parcels, adjacency, cuts) => nativeLaneTown(parcels, adjacency, cuts, (c, a, b, n) => nativeEngine.call(c, a, b, n)),
   held: () => nativeHeld.get(),
   setHeld: (s) => nativeHeld.set(s),
+  revision: () => nativeHeld.revision(),
 };
 
 let running: Promise<number> | null = null;

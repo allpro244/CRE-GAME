@@ -234,7 +234,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
         }
         case "tenant": {
           let where = null;
-          for (const [b, h] of Object.entries(s?.holdings ?? {})) { const k = h.tenants.indexOf(v); if (k >= 0) { where = [b, k]; break; } }
+          for (const [b, h] of Object.entries((s ?? cur())?.holdings ?? {})) { const k = h.tenants.indexOf(v); if (k >= 0) { where = [b, k]; break; } }
           if (!where) fail(name, "a tenant not the state's");
           out.push(where[0], where[1]); lastRef = null; break;
         }

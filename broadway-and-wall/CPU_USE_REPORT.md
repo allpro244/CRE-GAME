@@ -155,7 +155,7 @@ near instant when the player reads, and to ~6 s when they do not), then 6 and 7,
 
 ## 7. For the owner
 
-One PC benchmark run would fill in the frame side: `bench.ps1 -Quick` (30-40 min, BENCH.md), then send the zip.
+One PC benchmark run would fill in the frame side: Benchmark.cmd (30 min, BENCH.md), then send the zip.
 It gives the cost of traffic, people and every other part of the frame on the real machine, and the new start-up
 fields answer whether the WebAssembly loads twice there.
 
@@ -405,8 +405,27 @@ cut there. Ultra still gains what the city gained: about 9.8 GB, down from 11.4 
 | [#1761](https://github.com/allpro244/CRE-GAME/pull/1761) | no city-sized screen buffers before a city | about 950 at the menu |
 | [#1753](https://github.com/allpro244/CRE-GAME/pull/1753) | reflection atlas sized for the probes the city has | 450 on the card |
 | [#1769](https://github.com/allpro244/CRE-GAME/pull/1769), [#1773](https://github.com/allpro244/CRE-GAME/pull/1773), [#1778](https://github.com/allpro244/CRE-GAME/pull/1778) | state text at one byte a letter; the panels let go of old months | about 400 in the page |
+| [#1789](https://github.com/allpro244/CRE-GAME/pull/1789) | an owned building's 3D view lets go of its month | 26 to 28 for each month it is opened, without limit before |
 | [#1759](https://github.com/allpro244/CRE-GAME/pull/1759) | the engine's second lane lets go of a played month | 48, more in a long game |
 | [#1755](https://github.com/allpro244/CRE-GAME/pull/1755) | the breakdown itself: `--mem`, and the PC benchmark's memory table | |
+
+**The panels in a long session.** The page held no old months (75 to 120 MB in use at any month), yet its process grew to
+4 GB and died on Windows. Godot hands it each 1 MB part of a state as a script, and Chrome keeps the scripts it compiled,
+text and all, for several collections: two copies of every part. Each month and each purchase left about 70 MB behind.
+`shell.gd` now turns that cache off for the web view (`test/page-parts.mjs`).
+
+| Great City, MB | Cache on | Off | From |
+|---|---|---|---|
+| 1,000 parts of 1 MB, highest heap | 2,001 | 87 | Windows, the real add-on |
+| The same, web view process | 2,188 | 104 | Windows, the real add-on |
+| 50 purchases, page process at its highest | 3,988 | 1,080 | cloud |
+| 50 purchases, seconds | 205 | 144 | cloud |
+| 10 months back to back, page process at its highest | 1,603 | 1,009 | cloud |
+| 10 months, seconds for the whole run | 65.6 | 65.0 | cloud |
+
+The setting is a browser argument (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, `--js-flags=--no-compilation-cache`). Microsoft
+does not promise to keep such arguments, and WebView2 ignores them when the game is run as an administrator. In both cases
+the page is as it was before, no worse.
 
 **The shader copy.** Godot's Vulkan driver keeps an unpacked copy of every shader variant (re-spirv, used to fix a variant's
 settings before the graphics driver sees it) for as long as the game runs. The city has 48 surface shaders with 28 variants
@@ -421,8 +440,9 @@ memory, so it is a test and not a fix):
 | Street, evening and skyline pictures | | 0 pixels differ |
 
 Merging twin shaders was looked at: only three pairs of plain materials are close, and their meshes carry colours that would
-start to show. Removing the copy needs one line changed in Godot and our own Windows build of it. That is the owner's
-decision.
+start to show. Removing the copy needs one line changed in Godot and our own Windows build of it. Not now (owner,
+2026-12-22): the PC result decides. From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy is
+there, near 1 GB means it is not.
 
 **Not taken, because the picture would change:** compressing the clothes and wall textures (about 460 on the card and 460
 in RAM), half-size bounce light at Ultra (170).

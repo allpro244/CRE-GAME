@@ -2901,7 +2901,7 @@ export declare function registerRolloverReader(fn: (s: GameState, rec: ParcelRec
  * the anchor, this building's cap and the appraiser's read, which always
  * show. [M: a display threshold, not a quantity.]
  */
-export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "vacancyFloor" | "freeRent" | "landFloor" | "taxAbatement" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "appraiser" | "other";
+export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "vacancyFloor" | "freeRent" | "landFloor" | "taxAbatement" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "appraiser" | "other";
 export interface ValueBridge {
     steps: {
         key: BridgeKey;

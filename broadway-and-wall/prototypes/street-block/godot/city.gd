@@ -548,6 +548,7 @@ func apply_graphics(q: String, overrides: Dictionary = {}) -> void:
 	graphics_overrides = overrides
 	var g: Array = GRAPHICS[q]
 	apply_tier(int(g[0]))
+	print("GRAPHICS ", q)
 	var vp := get_viewport()
 	# Preserve oblique masonry and road markings at native resolution too.
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if tier==2 else (

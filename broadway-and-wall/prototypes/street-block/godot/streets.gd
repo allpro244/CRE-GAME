@@ -2731,7 +2731,7 @@ func _spill() -> Material:
 # folded to half a turn, so crossing streets are always in different groups.
 static func signal_state(heading: float, t := -1.0) -> int:
 	if t < 0.0:
-		t = Time.get_ticks_msec() / 1000.0
+		t = preload("res://city_clock.gd").now()
 	var g := 1.0 if fposmod(heading + PI * 0.25, PI) >= PI * 0.5 else 0.0
 	var ph := fposmod(t - g * 30.0, 60.0)
 	return 0 if ph < 24.0 else (1 if ph < 27.0 else 2)

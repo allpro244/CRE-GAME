@@ -43,27 +43,29 @@ export function purchaseOffers(read: (id: string, lev: number) => Quote) {
 
 // buyQuote already nets transferred tenant deposits. The earnest deposit is
 // credited to the sponsor before the fund and sponsor meet their own shares.
-export function purchaseFunding(quote: Quote, posted: number, split: number, ownPurse: number, fundPurse: number) {
+export function purchaseFunding(quote: Quote, posted: number, split: number, ownPurse: number, fundPurse: number, cash = 0) {
   const { principal, equity } = quote;
   const fundPart = split >= 1 ? equity : Math.round(equity * split);
   const sponsorDue = Math.max(0, equity - fundPart - posted);
   const fundShort = fundPart > 0 ? Math.max(0, fundPart - fundPurse) : 0;
-  const short = fundShort + Math.max(0, sponsorDue - ownPurse);
+  // cash under zero has to be raised first, before a dollar of it can close anything
+  const ownShort = sponsorDue > ownPurse ? sponsorDue - ownPurse + Math.max(0, -cash) : 0;
+  const short = fundShort + ownShort;
   const remaining = Math.max(0, equity - posted);
   const total = principal + remaining + posted;
   return { remaining, total, short, sponsorDue, fundShort };
 }
 
-/** The dollars that leave your hands the day a price is agreed. */
 /** A figure to so many places, with the same minus sign usd writes. */
 export const fixed = (x: number, digits: number): string => x.toFixed(digits).replace("-", "−");
 
+/** The dollars that leave your hands the day a price is agreed. */
 export const depositAt = (price: number) => Math.round(price * DEPOSIT_PCT);
 
 /** Why a price cannot be agreed today: the deposit is paid from cash and the line of credit on the spot. */
-export function depositShortLine(price: number, purse: number): string | null {
+export function depositShortLine(price: number, purse: number, cash = 0): string | null {
   const due = depositAt(price);
-  return due > purse ? `The deposit on ${usd(price)} is ${usd(due)}. You have ${usd(Math.max(0, purse))}.` : null;
+  return due > purse ? `The deposit on ${usd(price)} is ${usd(due)}. ${cash < 0 ? `Your cash is ${usd(-cash)} below zero` : `You have ${usd(Math.max(0, purse))}`}.` : null;
 }
 
 // ---------------------------------------------------------------- a loan in plain words
@@ -93,7 +95,7 @@ export function quoteWords(q: Quote, price: number): string {
 /** What to know before you sign, on hover: the test it keeps running, who is liable, the short life. */
 export function loanFacts(p: Product): string {
   return [
-    `${loanWordsLong(p)}.`,
+    `${loanWordsLong(p)}. After ${plural(yearsOf(p.termM), "year")} you repay what is left, or take a new loan.`,
     p.ltvMaintenance ? `The loan must stay under ${Math.round(p.maxLTV * 100)}% of the building's value for its whole life.` : "The loan is measured against the building's value only on the day you close.",
     p.recourse ? "If you default, the lender can come after your firm's other money." : "If you default, the lender can take the building but not your firm's other money.",
     p.bridge ? "Short money for a building that is not full yet. Plan how you will repay it." : "",
@@ -182,6 +184,20 @@ export function buyerPlanWords(plan: string | undefined): string {
     .replace(/^move /, "to move ");
   const wants = target?.match(/^([\d.]+)% (levered|unlevered)$/);
   return `Plans ${words}.${wants ? ` Wants ${wants[1]}% a year${wants[2] === "unlevered" ? " before any loan" : ""}.` : ""}`;
+}
+
+/**
+ * WHO ELSE IS AFTER IT. Two dozen firms can be in talks over one building: past
+ * eight, the count and the first six, and `rest` holds the others for the hover.
+ */
+export function otherFirmsLine<F extends { name: string; state: string; offer: unknown; why?: string | null }>(live: F[], also: (f: F) => string = () => "") {
+  const words = live.map((f) => `${f.name} (${f.offer ? "offer in" : f.state === "walked"
+    ? `gone${f.why === "pursuit" ? ", busy with other deals" : f.why === "past-limit" ? ", the price is over its limit" : ""}`
+    : "no offer this month"}${also(f)})`);
+  if (live.length <= 8) return { line: `Other firms in talks: ${words.join(" · ")}.`, rest: undefined };
+  const now = live.filter((f) => f.offer).length;
+  const head = now === 0 ? "No other firm has an offer in" : now === 1 ? "1 other firm has an offer in" : `${now} other firms have an offer in`;
+  return { line: `${head}, of ${live.length} that came to talk. The first: ${words.slice(0, 6).join(" · ")}. Point here to see the other ${live.length - 6}.`, rest: words.slice(6).join("\n") };
 }
 
 /** Why a bid is gone. The last round leaves the bid's old note on it (actions/sell.rs best_and_final), so only a walk or a withdrawal is quoted. */

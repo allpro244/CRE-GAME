@@ -819,7 +819,7 @@ function ownerShut(s: GameState, bbl: string): string | null {
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
-  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` You paid a ${usdShort(d.deposit)} deposit.` : ""} Choose a loan and close${d.closeByM ? ` by ${monthLabel(d.closeByM)}` : ""}.`;
+  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` You paid a ${usdShort(d.deposit)} deposit.` : ""} Choose a loan and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
 /** What an owner you rang said to your price. */
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;

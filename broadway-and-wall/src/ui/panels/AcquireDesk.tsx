@@ -33,7 +33,7 @@ import { uses as usesOf } from "@/iface/gen/mix";
 import { gradeOf } from "@/iface/gen/rivals";
 import { spendable } from "@/iface/gen/credit";
 import {
-  buyerPlanWords, cheapestLoanLine, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanWords, loanWordsLong, noLoanLine, lostBidWords,
+  buyerPlanWords, cheapestLoanLine, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanWords, loanWordsLong, noLoanLine, lostBidWords, otherFirmsLine,
   purchaseFunding, purchaseOffers, quoteWords, refusalReason,
 } from "@/ui/panels/purchaseTerms";
 import { fundSplitOf } from "@/iface/gen/fund";
@@ -207,7 +207,7 @@ export function DisclosedRoll({ bbl }: { bbl: string }) {
       <div className="hint">
         {li ? "From the seller's sales papers." : "From the owner."} The leases come with the building. Tenants may not renew.
       </div>
-      {roll.length > 0 && (
+      {(roll.length > 0 || resSf > 0 || vacant > 400) && (
         <div className="roll">
           {roll.map((t, i) => {
             const moLeft = t.endM - game.month;
@@ -217,7 +217,7 @@ export function DisclosedRoll({ bbl }: { bbl: string }) {
                   <BizLink t={t} /> <span className="roll-credit mono">{CREDIT_LABEL[t.credit]}</span>
                 </span>
                 <span className="roll-meta mono">
-                  {sf(t.sf)} · ${t.rentPsf.toFixed(0)} {recoveryOf(t).toUpperCase()} · ends {monthLabel(t.endM)}
+                  {sf(t.sf)} · ${t.rentPsf.toFixed(0)}/sf{recoveryOf(t) === "nnn" ? ", pays running costs too" : ""} · ends {monthLabel(t.endM)}
                   {(t.freeUntilM ?? 0) > game.month && <> · rent starts {monthLabel(t.freeUntilM!)}</>}
                   {moLeft < 24 && <> · <span className="warn">{termLeft(t.endM, game.month)}</span></>}
                 </span>
@@ -320,6 +320,11 @@ export function describeInstructions(ins: SaleInstructions | undefined): string 
   if (ins.declineBelow !== undefined) parts.push(`decline under ${usd(ins.declineBelow)}`);
   return parts.length ? parts.join(" · ") : null;
 }
+
+/** A broker campaign you pulled keeps the brokers away for three months (actions/sell.rs list_for_sale). */
+const campaignFromM = (h: Holding): number => (h.lastCampaignM !== undefined ? h.lastCampaignM + 3 : 0);
+const campaignRestLine = (h: Holding): string =>
+  `You took it off the market in ${monthLabel(h.lastCampaignM!)}. A broker can market it again in ${monthLabel(campaignFromM(h))}.`;
 
 export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   useNativeReads();
@@ -634,6 +639,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
       </div>
     );
   }
+  const resting = game.month < campaignFromM(holding);
   const mid = apMid(bbl, value);
   const askNum = parseFloat(ask);
   const price = Number.isFinite(askNum) ? askNum : mid;
@@ -725,7 +731,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
           dollars, and the ask is on both of them. */}
       <InstructionFields accept={insAccept} decline={insDecline} setAccept={setInsAccept} setDecline={setInsDecline} />
       <div className="btn-row">
-        <button className="btn btn-buy" disabled={instructionsFrom(insAccept, insDecline).bad}
+        <button className="btn btn-buy" disabled={instructionsFrom(insAccept, insDecline).bad || resting}
           title="A broker brings in all the buyers at once. Bids arrive in 2 months. The sale closes 2 months after you accept one."
           onClick={() => listSale(bbl, price, "marketed", instructionsFrom(insAccept, insDecline).ins ?? undefined)}>
           Marketed sale · {usd(price)} less {usd(Math.round(price * 0.025))} fee
@@ -737,6 +743,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
           {quietFeeRate(game) <= 0.0001 ? " · no fee" : ` less ${usd(Math.round(price * quietFeeRate(game)))} fee`}
         </button>
       </div>
+      {resting && <div className="hint">{campaignRestLine(holding)}</div>}
     </div>
   );
 }
@@ -764,7 +771,7 @@ export function OffMarketCounter({ bbl, ask }: { bbl: string; ask: number }) {
         onChange={setFrac}
         format={() => `${usd(px)} · ${fixed((frac - 1) * 100, 0)}% on their price`}
         marks={[{ at: 0.88, label: "−12%" }, { at: 0.95, label: "−5%" }]}
-        hint="You can counter once. Close to the price, they may meet you halfway. Too low, and talks end for a year or more."
+        hint="You can counter once. Close to the price, they may meet you halfway. Too low, and talks can end for 6 months or more."
       />
       <div className="btn-row">
         <button className="btn" onClick={() => useStore.getState().counterOff(bbl, px)}>
@@ -813,7 +820,9 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
   // bid the player sees is the bid the engine books.
   const bid = Math.max(1000, Math.round((ap * mult) / 1000) * 1000);
   const probes = live.probes ?? 0;
-  const noDeposit = depositShortLine(bid, spendable(game, useStore.getState().parcels!).total);
+  const noDeposit = depositShortLine(bid, spendable(game, useStore.getState().parcels!).total, game.cash);
+  // a bid no higher than the one they refused can only fail again
+  const refused = live.lastBid && bid <= live.lastBid ? `They turned down ${usd(live.lastBid)}. Your next bid must be higher.` : null;
   // buyOffMarket kills a blind conversation at approachLastM with "that has gone cold";
   // approachOwner reopens the phone at q+6 as well, so the two meet exactly.
   // the number holds for the contract's window from when it was named (engine/acquire.ts approachLive)
@@ -869,7 +878,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
           order they are checked, and deliberately without odds attached: the
           player is not entitled to the shape of the distribution either. */}
       <div className="hint">
-        The owner has a lowest price in mind. Reach it and your bid is accepted. Just under it, they may name a price. Far below it, talks end.
+        The owner has a lowest price in mind. Reach it and your bid is accepted. Just under it, they may name a price. Far below it, talks end.{probes < 2 && " So does a third bid that falls short."}
       </div>
       {probes >= 2 && (
         <div className="hint">
@@ -882,12 +891,13 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
       <div className="btn-row">
         <button
           className="btn btn-buy"
-          disabled={!!noDeposit}
+          disabled={!!noDeposit || !!refused}
           onClick={() => useStore.getState().bidBlind(bbl, bid)}
         >
           Bid {usd(bid)}
         </button>
       </div>
+      {refused && <div className="hint neg" role="alert">{refused}</div>}
       {(() => {
         const c = closeShort(game, useStore.getState().parcels!, bbl, bid);
         return c.short > 0 ? <div className="hint neg" role="alert">{noDeposit ?? closeShortLine(c, bid)}</div> : null;
@@ -932,7 +942,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   // and it is only credible while the street still believes your finals.
   const [isFinal, setIsFinal] = useState(false);
   const purse = spendable(game, parcels).total;
-  const noDeposit = (x: number) => depositShortLine(x, purse);
+  const noDeposit = (x: number) => depositShortLine(x, purse, game.cash);
   // THE SLIDER FOLLOWS THE CONVERSATION. It kept the opening default after you
   // had offered, so paying ask and hearing a counter left a "Counter at" button
   // BELOW your own last number. Each time a round lands, it starts from what
@@ -971,6 +981,9 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   const ladder = talks && !talks.agreed && neg ? neg.offers : [];
   const offeredThisMonth = ladder.some((o) => o.by === "buyer" && o.m === game.month);
   const monthsLeft = talks ? Math.max(0, talks.maxRounds - talks.round) : 0;
+  // the engine marks a counter "final" only when the seller makes one; a refusal in the last month leaves the same two moves
+  const lastMonth = !!talks && !talks.agreed && (!!talks.final || monthsLeft === 0);
+  const done = !!talks && (!!talks.final || (lastMonth && offeredThisMonth));
   // THE RESOLVED RECORD. `parcels[bbl]` is the lot as GENERATED — a delivered
   // tower reads as the dirt it used to be, which is the same fault buyQuote
   // fixed on the lender's side and left standing here.
@@ -989,6 +1002,8 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   // date, the listing's term. Its floor, keep and cash are its own.
   const holder = rec && !early?.sellerId ? holderOf(game, parcels, bbl) : null;
   const card = holder && rec && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
+  // a lender sells it: the register still names the borrower who lost it, and that name is not the seller's
+  const lost = !!early?.receiverFor && !early.sellerId;
   const earlyLeft = early && early.earlyUntilM !== undefined && game.month < early.earlyUntilM
     ? early.earlyUntilM - game.month : 0;
   const askWord = offerPriceRounded === Math.round(price) ? "At the asking price." : `${pctSigned(offerPriceRounded / Math.max(1, price) - 1)} against the asking price of ${usd(price)}.`;
@@ -1003,8 +1018,8 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       )}
       {card && (
         <div className="hint dim" style={{ marginTop: 6 }}>
-          {card.name} · {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "a listed property company (REIT)" : card.status === "estate" ? "an estate" : card.status === "corporate" ? "a corporation" : card.status === "partnership" ? "a fund partnership" : "private individuals"}
-          {card.yearsHeld > 0 ? ` · has owned it ${card.yearsHeld} year${card.yearsHeld === 1 ? "" : "s"}` : ""}
+          {lost ? "Taken back by its lender" : <>{card.name} · {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "a listed property company (REIT)" : card.status === "estate" ? "an estate" : card.status === "corporate" ? "a corporation" : card.status === "partnership" ? "a fund partnership" : "a private owner"}</>}
+          {!lost && card.yearsHeld > 0 ? ` · has owned it ${card.yearsHeld} year${card.yearsHeld === 1 ? "" : "s"}` : ""}
           {card.lastSale ? ` · last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
           {card.estate ? ` · estate tax due ${monthLabel(card.estate.dueM)} (can be put off to ${monthLabel(card.estate.extensionUpToM)})` : ""}
           {card.listing ? ` · for sale since ${monthLabel(card.listing.listedM)}, until ${monthLabel(card.listing.expiresM - 1)}` : ""}
@@ -1024,8 +1039,8 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         marks={[{ at: Math.round(price * 0.85), label: "−15%" }, { at: Math.round(price * 0.95), label: "−5%" }, { at: price, label: "ask" }]}
         hint={talks
           ? (offerPriceRounded >= talks.theirPrice
-            ? `At or above their ${usd(talks.theirPrice)}: they accept.`
-            : `They ask ${usd(talks.theirPrice)}, ${usd(talks.theirPrice - offerPriceRounded)} more${talks.final ? ". It is their last price." : `. ${monthsLeft} month${monthsLeft === 1 ? "" : "s"} left on the market.`}`)
+            ? `At or above their ${usd(talks.theirPrice)}. They accept unless another firm offers more.`
+            : `They ask ${usd(talks.theirPrice)}, ${usd(talks.theirPrice - offerPriceRounded)} more${talks.final ? ". It is their last price." : lastMonth ? ". It is the last month on the market." : `. ${monthsLeft} month${monthsLeft === 1 ? "" : "s"} left on the market.`}`)
           : distress
             ? `${askWord}${loanBasis ? ` The lender selling it is owed ${usd(loanBasis)}.` : " Motivated seller."}${tapeLeft}`
             : `${askWord}${tapeLeft}`}
@@ -1069,7 +1084,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           {(() => {
             const c = closeShort(game, parcels, bbl, offerPriceRounded);
             return (
-              <Row k="Cash to close" v={`${usd(c.cash)} all cash · ${c.loan !== null ? `${usd(c.loan)} with a loan from ${c.lender}` : "no lender will lend"} · you have ${usd(c.purse)}`} bad={c.short > 0} />
+              <Row k="Cash to close" v={`${usd(c.cash)} all cash · ${c.loan !== null ? `${usd(c.loan)} with a loan from ${c.lender}` : "no lender will lend"} · ${c.below > 0 ? `your cash is ${usd(c.below)} below zero` : `you have ${usd(c.purse)}`}`} bad={c.short > 0} />
             );
           })()}
           {/* WHETHER TENANTS WILL COME — the leasing desk's own pace, read on
@@ -1098,7 +1113,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       <div className="hint" style={{ marginTop: 6 }}>
         Seller: <strong>{seller.name}</strong>{seller.name.endsWith(".") ? "" : "."} {sellerText(seller.kind).blurb}
         {(() => {
-          const o = ownerAt(game, parcels, bbl);
+          const o = lost ? null : ownerAt(game, parcels, bbl);
           if (!o || o.publicOwner) return null;
           return (
             <div className="dim mono" style={{ marginTop: 3 }}>
@@ -1117,7 +1132,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
             <Row k="Gap" v={usd(Math.max(0, talks.theirPrice - talks.yourPrice))}
               bad={talks.theirPrice - talks.yourPrice > talks.yourPrice * 0.08} />
             {!talks.agreed && (
-              <Row k="Left on the market" v={talks.final ? "Its last month" : `${monthsLeft} month${monthsLeft === 1 ? "" : "s"}`} bad={talks.final} />
+              <Row k="Left on the market" v={lastMonth ? "Its last month" : `${monthsLeft} month${monthsLeft === 1 ? "" : "s"}`} bad={lastMonth} />
             )}
             <Row
               k="Status"
@@ -1128,6 +1143,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
                   const left = talks.closeByM - 1 - game.month;
                   return `Close by ${monthLabel(talks.closeByM - 1)} · ${left <= 0 ? "this month" : `${left} month${left === 1 ? "" : "s"} left`}`;
                 }
+                if (offeredThisMonth && lastMonth) return "Your offer is in. Accept their price, or it leaves the market after this month";
                 if (offeredThisMonth) return `Your offer is in · next one in ${monthLabel(game.month + 1)}`;
                 return idleM <= 0 ? "Your move" : `Your move · in talks for ${idleM} month${idleM === 1 ? "" : "s"}`;
               })()}
@@ -1155,10 +1171,12 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       {(() => {
         const st = streetView(game, bbl);
         const live = st.firms.filter((f) => f.state === "open" || f.state === "walked");
-        if (!live.length) return null;
+        // once your price is agreed no other offer can win it
+        if (!live.length || talks?.agreed) return null;
+        const said = otherFirmsLine(live);
         return (
-          <div className="hint dim">
-            Other firms in talks: {live.map((f) => `${f.name} (${f.offer ? "offer in" : f.state === "walked" ? `gone${f.why === "pursuit" ? ", busy with other deals" : f.why === "past-limit" ? ", the price is over its limit" : ""}` : "no offer this month"})`).join(" · ")}.
+          <div className="hint dim" title={said.rest}>
+            {said.line}
             {talks && " Your last offer stands until you change it. The seller can accept it at the end of any month."}
           </div>
         );
@@ -1177,16 +1195,16 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           can only be at or above their number, which is "Take" spelt longer;
           the greyed button and the best-and-final box beside it read as moves
           you still had. */}
-      {!talks?.final && (
+      {!done && (
         <label className="hint" style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
           <input type="checkbox" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
           Best and final (if they refuse, the talks end)
         </label>
       )}
       <div className="btn-row">
-        {!talks?.final && <button
+        {!done && <button
           className="btn btn-buy"
-          disabled={offeredThisMonth || !!noDeposit(offerPriceRounded) || (!!talks && talks.final && offerPriceRounded < talks.theirPrice)}
+          disabled={offeredThisMonth || !!noDeposit(offerPriceRounded)}
           title={offeredThisMonth ? `One offer a month. You can make the next one in ${monthLabel(game.month + 1)}.` : undefined}
           onClick={() => { useStore.getState().offer(bbl, offerPriceRounded, isFinal); setIsFinal(false); }}
         >
@@ -1310,7 +1328,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   const postedDeposit = !off && game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
   const fundPurse = (game.fund?.cash ?? 0) + (game.fund?.uncalled ?? 0);
   const { remaining, short, sponsorDue, fundShort } =
-    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse);
+    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse, game.cash);
   const noi = ip?.noi ?? 0;
   const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? gradeOf(game, rec), offerPrice) : 0;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
@@ -1627,13 +1645,18 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
   );
 }
 
-export function ListSection({ bbl, appraisal, onDone }: { bbl: string; appraisal: number; onDone: () => void }) {
+export function ListSection({ bbl, appraisal: january, onDone }: { bbl: string; appraisal: number; onDone: () => void }) {
   useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const listSale = useStore((s) => s.listSale);
-  const [ask, setAsk] = useState(Math.round(appraisal * 1.02));
+  const [picked, setAsk] = useState<number | null>(null);
   const h = game.holdings[bbl];
+  // today's appraisal, the one the file's Sell page measures an asking price against; the book's own value is January's
+  const rec = resolveRec(parcels, game, bbl);
+  const today = h && rec ? apMid(bbl, marketAppraisal(game, rec, bbl, h.condition, parcels)) : 0;
+  const appraisal = today > 0 ? today : january;
+  const ask = picked ?? Math.round(appraisal * 1.02);
   const quiet = quietFeeRate(game);
   const over = appraisal > 0 ? ask / appraisal - 1 : 0;
   const leasedFee = !!game.groundLeases?.[bbl];
@@ -1641,9 +1664,7 @@ export function ListSection({ bbl, appraisal, onDone }: { bbl: string; appraisal
   const [insDecline, setInsDecline] = useState("");
   const instr = instructionsFrom(insAccept, insDecline);
   if (!h) return null;
-  // a broker campaign you pulled keeps the brokers away for three months (actions/sell.rs list_for_sale)
-  const campaignFrom = h.lastCampaignM !== undefined ? h.lastCampaignM + 3 : 0;
-  const resting = game.month < campaignFrom;
+  const resting = game.month < campaignFromM(h);
   const mode = resting ? "quiet" : "marketed";
   const asListed: Holding = { ...h, sale: { ...(h.sale ?? { ask: 0, listedM: 0 }), mode } };
   const p = saleProceedsToSeller(game, parcels, asListed, ask);
@@ -1654,6 +1675,8 @@ export function ListSection({ bbl, appraisal, onDone }: { bbl: string; appraisal
     mode === "marketed" ? "the broker's fee" : "the off-market fee", "other selling costs",
     ...(p.loanPayoff > 0 ? [`the ${usd(p.loanPayoff)} loan`] : []),
     ...(p.breakFee > 0 ? [`its ${usd(p.breakFee)} prepayment penalty`] : []),
+    ...(p.deposits >= 1 ? [`${usd(p.deposits)} of tenants' deposits`] : []),
+    ...(p.bills >= 1 ? [`${usd(p.bills)} of unpaid bills`] : []),
     ...(p.partner + p.investors > 0 ? ["your partners' share"] : []),
     ...(p.tax > 0 && !later ? [`${usd(p.tax)} of tax`] : []),
   ];
@@ -1672,7 +1695,7 @@ export function ListSection({ bbl, appraisal, onDone }: { bbl: string; appraisal
         max={Math.round(appraisal * 1.6)}
         step={Math.max(1000, Math.round(appraisal / 400 / 1000) * 1000)}
         onChange={setAsk}
-        format={(v) => `${usd(v)} · ${Math.abs(over) < 0.005 ? "at appraisal" : `${Math.abs(over * 100).toFixed(0)}% ${over > 0 ? "over" : "under"} appraisal`}`}
+        format={(v) => `${usd(v)} · ${Math.abs(over) < 0.005 ? "at today's appraisal" : `${Math.abs(over * 100).toFixed(0)}% ${over > 0 ? "over" : "under"} today's appraisal`}`}
         hint={over > 0.12
           ? "Above market. Expect a slow sale, and a building that sits unsold gets lower offers."
           : over < -0.06
@@ -1694,7 +1717,7 @@ export function ListSection({ bbl, appraisal, onDone }: { bbl: string; appraisal
           List at {usd(ask)} · off-market, {quiet <= 0.0001 ? "no" : usd(Math.round(ask * quiet))} fee
         </button>
       </div>
-      {resting && <div className="hint">You took it off the market in {monthLabel(h.lastCampaignM!)}. A broker can market it again in {monthLabel(campaignFrom)}.</div>}
+      {resting && <div className="hint">{campaignRestLine(h)}</div>}
       {instr.bad && <div className="hint neg">The price you decline under must be lower than the price you accept.</div>}
     </div>
   );

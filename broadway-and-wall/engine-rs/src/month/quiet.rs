@@ -105,8 +105,8 @@ pub(super) fn seller_event(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize
     let grade = super::mark::asset_grade(r, rec);
     let cidx = super::mark::deed_cond_idx(s, r, rec);
     let appr = super::planning::market_appraisal(s, p, rec, bbl, Some(grade));
-    let mk = super::land::market_of(&s.econ);
-    let lp = LandPx::new(&s.econ, mk.as_ref());
+    let mk = super::land::market_kept(&s.econ);
+    let lp = LandPx::new(&s.econ, mk.as_deref());
     // read for its letting gap only: no desk is asked (dealView noLoan)
     match super::dealview::deal_view(s, &lp, rec, bbl, max(1.0, appr), Some(grade), Some(cidx), false, false, true, false) {
         Some(v) => !(v.vac_gap.unwrap_or(0.0) > 0.0),

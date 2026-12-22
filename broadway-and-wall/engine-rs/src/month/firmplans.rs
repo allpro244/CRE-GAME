@@ -460,28 +460,38 @@ pub(super) fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &P
 
 /// What every firm pricing one lot reads the same (plans.ts Room): the lot as the land kernel reads it,
 /// its market scheme (landRead's) with its upkeep, and the residual's picks (a rent sensitivity's programmes).
+/// Each is worked out when a firm first asks (most lots are priced by firms that would neither build nor bank them),
+/// and is a function of the lot's record, the market and the econ, none written while a lot is in hand.
 pub struct Lot<'a> {
     pub mk: &'a crate::land::market::Market, pub kr: crate::land::market::Rec,
-    pub sc: Option<crate::land::ResidualScheme>, pub up: Option<Upkeep>, pub picks: Vec<crate::land::Scheme>,
-    /// the shell's conversion (plans.ts reuseScheme), worked out when a firm first asks
+    read: std::sync::OnceLock<LotRead>, up: std::sync::OnceLock<Option<Upkeep>>,
+    /// the shell's conversion (plans.ts reuseScheme)
     pub reuse: std::sync::OnceLock<Option<Reuse>>,
+}
+/// residual_full's read of a lot: `lot.sc` and `lot.picks`.
+pub struct LotRead { pub sc: Option<crate::land::ResidualScheme>, pub picks: Vec<crate::land::Scheme> }
+impl std::ops::Deref for Lot<'_> {
+    type Target = LotRead;
+    fn deref(&self) -> &LotRead {
+        self.read.get_or_init(|| { let (sc, picks) = crate::land::residual_full(&self.kr, &crate::land::Ctx::new(self.mk)); LotRead { sc, picks } })
+    }
 }
 /// The lot's shared read: None where the land kernel will not take the lot.
 pub fn lot_of<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market) -> Option<Lot<'a>> {
-    let kr = super::land::rec_of(rec, &s.econ)?;
-    let (sc, picks) = crate::land::residual_full(&kr, &crate::land::Ctx::new(mk));
-    Some(finish_lot(s, rec, mk, kr, sc, picks))
+    Some(Lot { mk, kr: super::land::rec_of(rec, &s.econ)?, read: Default::default(), up: Default::default(), reuse: Default::default() })
+}
+/// The upkeep of the lot's scheme (schemeUpkeep): the leasing's share of its income, its capital load, its growth.
+fn lot_upkeep<'l>(s: &GameState, rec: &ParcelRecord, lot: &'l Lot) -> Option<&'l Upkeep> {
+    lot.up.get_or_init(|| lot.sc.as_ref().map(|sc| {
+        let u = super::land::scheme_upkeep_of(&s.econ, super::land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
+        Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 }
+    })).as_ref()
 }
 
-// Keep the state-backed upkeep and each site's lazy conversion on the
-// simulation thread. Only residual_full needs to cross the worker boundary.
-pub(super) fn finish_lot<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market,
+/// A lot whose residual_full has been read already.
+pub(super) fn finish_lot<'a>(_: &GameState, _: &ParcelRecord, mk: &'a crate::land::market::Market,
     kr: crate::land::market::Rec, sc: Option<crate::land::ResidualScheme>, picks: Vec<crate::land::Scheme>) -> Lot<'a> {
-    let up = sc.as_ref().map(|sc| {
-        let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
-        Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 }
-    });
-    Lot { mk, kr, sc, up, picks, reuse: std::sync::OnceLock::new() }
+    Lot { mk, kr, read: LotRead { sc, picks }.into(), up: Default::default(), reuse: Default::default() }
 }
 
 // ── converting a shell ──────────────────────────────────────────────────
@@ -651,7 +661,7 @@ fn scheme_on_site(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelR
     let use_ = super::land::class_of(sc.use_);
     if let Nullable::Val(c) = &m.r#box.classes { if !c.iter().any(|x| x.as_str() == use_) { return None; } }
     if m.build == BuildMode::OwnUse && use_ != "office" && use_ != "industrial" { return None; }
-    scheme_at(s, r, m, ra, rec, use_, sc.usable, sc.cost_psf, &sc.work, ls.up.as_ref()?)
+    scheme_at(s, r, m, ra, rec, use_, sc.usable, sc.cost_psf, &sc.work, lot_upkeep(s, rec, ls)?)
 }
 
 /// clearedSite: what a site under a let building is worth to a firm that would clear it.
@@ -920,22 +930,34 @@ pub struct Limit { pub max: f64, pub uw: Underwriting, pub plan: PlanValue }
 /// equity in hand after the closing (buildEquityOf against equityRoom); an owner weighing its own deed is not buying.
 #[allow(clippy::too_many_arguments)]
 pub fn fundable_plan(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
+    let mut p = fundable(s, lp, recs, r, rec, v, o, lot)?;
+    p.label = label(p.plan, s, &p.inputs);
+    Some(p)
+}
+/// fundable_plan before its label is written: what reads the plan's numbers alone.
+#[allow(clippy::too_many_arguments)]
+pub fn fundable(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
     let pv = plans_priced(s, r, rec, v, o, o.income, lot);
     let mut room: Option<f64> = None;
-    let mut p = pv.into_iter().find(|p| {
+    pv.into_iter().find(|p| {
         let build = p.inputs.build.unwrap_or(0.0);
         if o.owner || !(build > 0.0) { return true; }
         let rm = *room.get_or_insert_with(|| super::room::equity_room(s, lp, recs, r, Some(&rec.bbl)));
         rm >= super::room::build_equity_of(s, r, build)
-    })?;
-    p.label = label(p.plan, s, &p.inputs);
-    Some(p)
+    })
 }
 
 /// plans.ts firmLimit: its best fundable plan's value, with the loan it would put on the deed and its rates.
 #[allow(clippy::too_many_arguments)]
 pub fn firm_limit(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<Limit> {
-    let p = fundable_plan(s, lp, recs, r, rec, v, o, lot)?;
+    let mut l = limit_of(s, lp, recs, r, rec, v, o, lot)?;
+    l.plan.label = label(l.plan.plan, s, &l.plan.inputs);
+    Some(l)
+}
+/// firm_limit before its plan's label is written: what reads the limit's numbers alone.
+#[allow(clippy::too_many_arguments)]
+pub fn limit_of(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<Limit> {
+    let p = fundable(s, lp, recs, r, rec, v, o, lot)?;
     if !(p.value > 0.0) { return None; }
     let inp = &p.inputs;
     let g = inp.growth / 100.0;
@@ -956,10 +978,12 @@ pub fn firm_limit(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r:
 /// plans.ts streetReader: a reader who is not a firm (a private holder, the player's counterparty): the street's
 /// survey and growth view, no outlook, no edge, through the house shop its id hashes to.
 pub fn street_reader(id: &str, name: Option<&str>) -> Rival {
-    let j = format!(
-        r#"{{"id":{},"name":{},"cash":0,"debt":0,"bbls":[],"targetLtv":0,"bornM":0,"quirks":[],"mind":{{"v":1,"capital":"family_office","basis":"unlevered","premiumPp":0,"ltvTarget":0,"ltvMax":0,"holdYears":null,"horizon":{{"kind":"indefinite"}},"build":"none","box":{{"classes":null,"land":"never","plans":["hold"],"worn":true}},"edge":{{"buildCost":1,"leaseMonths":1,"leaseRent":1}},"outlook":{{"optimism":0,"extrapolation":0}},"people":[],"foundedM":0}}}}"#,
-        serde_json::to_string(id).unwrap(), serde_json::to_string(name.unwrap_or(id)).unwrap());
-    serde_json::from_str(&j).expect("streetReader: the reader's own record")
+    // every reader is this one, but for its id and its name
+    static READER: std::sync::OnceLock<Rival> = std::sync::OnceLock::new();
+    let one = READER.get_or_init(|| serde_json::from_str(
+        r#"{"id":"","name":"","cash":0,"debt":0,"bbls":[],"targetLtv":0,"bornM":0,"quirks":[],"mind":{"v":1,"capital":"family_office","basis":"unlevered","premiumPp":0,"ltvTarget":0,"ltvMax":0,"holdYears":null,"horizon":{"kind":"indefinite"},"build":"none","box":{"classes":null,"land":"never","plans":["hold"],"worn":true},"edge":{"buildCost":1,"leaseMonths":1,"leaseRent":1},"outlook":{"optimism":0,"extrapolation":0},"people":[],"foundedM":0}}"#,
+    ).expect("streetReader: the reader's own record"));
+    Rival { id: id.to_string(), name: name.unwrap_or(id).to_string(), ..one.clone() }
 }
 
 /// plans.ts underwrittenNoi1: the first year's income a buyer underwrites at the price it pays (0 for a lot,

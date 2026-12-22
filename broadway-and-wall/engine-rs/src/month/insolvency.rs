@@ -47,7 +47,7 @@ pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec:
             for &i in &able {
                 let k = town.read(s, |lp, recs, lot_for| {
                     let lot = lot_for(rec);
-                    super::firmplans::firm_limit(s, lp, recs, &s.rivals[i], rec, None, &super::firmplans::PlanOpts::default(), lot.as_ref()).map_or(0.0, |l| l.max)
+                    super::firmplans::limit_of(s, lp, recs, &s.rivals[i], rec, None, &super::firmplans::PlanOpts::default(), lot.as_ref()).map_or(0.0, |l| l.max)
                 }) - px;
                 keen.insert(i, k);
             }

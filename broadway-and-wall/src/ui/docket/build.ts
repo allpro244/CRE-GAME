@@ -23,6 +23,7 @@ import { ASK_GAP_BAD } from "@/ui/panels/file/read";
 import { equityCureNeed, dscr } from "@/iface/gen/debt";
 import { nextCovenantTestMonth } from "@/shared/debt";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
+import { fundableNow } from "@/iface/gen/credit";
 import { usd } from "@/ui/format";
 import type { Page } from "@/state/store";
 
@@ -56,6 +57,8 @@ export interface DocketItem {
   due?: number;
   /** A tenant's relief or give-back letter: Grant / Decline on the row (store answerAsk). */
   askId?: number;
+  /** Why Grant cannot be pressed today. */
+  askOff?: string;
   /**
    * A letter far under market because the building's own ask is (playtest
    * M5): no one-click Sign; the row opens the ask instead.
@@ -78,6 +81,8 @@ export function snoozeUntil(it: DocketItem, month: number): number | undefined {
   if (it.due <= month) return undefined;
   return Math.max(month + 1, Math.min(month + SNOOZE_MONTHS, it.due - 1));
 }
+/** The least a tenant's request costs to grant (month/autolease.rs answer_ask): 1% of the year's rent affected, never under this. */
+const ASK_FEE_MIN = 8_000;
 const USE_WORD: Record<string, string> = { office: "office", retail: "retail", industrial: "industrial", multifamily: "apartments", mixed: "mixed use" };
 
 const CAT_ORDER: Record<DocketCat, number> = { capital: 0, deals: 1, assets: 2, world: 3 };
@@ -154,8 +159,7 @@ export function buildDocket(
     ].filter(Boolean).join(" · ");
   };
 
-  // A TENANT'S REQUEST, IN FULL: Grant answers it in one click, so the row says what it gives away. The fee is the
-  // engine's (month/autolease.rs answer_ask: 1% of the year's rent affected, never under $8,000).
+  // A TENANT'S REQUEST, IN FULL: Grant answers it in one click, so the row says what it gives away.
   const askTerms = (a: NonNullable<typeof game.asks>[number]) => {
     const n = (x: number) => Math.round(x).toLocaleString();
     const lost = a.kind === "giveback" ? a.currentPsf * (a.giveSf ?? 0) : (a.currentPsf - a.askPsf) * a.sf;
@@ -164,7 +168,7 @@ export function buildDocket(
       a.kind === "giveback" ? `gives back ${n(a.giveSf ?? 0)} of ${n(a.sf)} sf` : `rent $${a.currentPsf.toFixed(2)} to $${a.askPsf.toFixed(2)}/sf on ${n(a.sf)} sf`,
       `about ${usd(lost)} less rent a year`,
       a.kind !== "giveback" && a.addM > 0 ? `lease ${+(a.addM / 12).toFixed(1)} yrs longer` : "",
-      "legal fee $8K or more",
+      `legal fee ${usd(ASK_FEE_MIN)} or more`,
     ].filter(Boolean).join(" · ");
   };
 
@@ -181,6 +185,7 @@ export function buildDocket(
   const sweeps: { bbl: string; label: string; key: string }[] = [];
   const rolls: { bbl: string; label: string; key: string }[] = [];
   const attn = attentionItems(game, parcels);
+  const have = () => fundableNow(game, parcels!);
   // LETTERS FOLD BY BUILDING AND USE (playtest F4). Nine letters for the same
   // shed, every one the same tenant pool answering the same ask, were nine
   // rows with nine Sign buttons. Three or more for one building's use fold
@@ -240,6 +245,8 @@ export function buildDocket(
       askFix: farUnder ? letter!.bbl : undefined,
       due: a.lastM,
       askId: ask?.id,
+      askOff: ask && parcels && have() < ASK_FEE_MIN
+        ? `The legal fee is at least ${usd(ASK_FEE_MIN)}. Your cash and line of credit come to ${usd(Math.max(0, have()))}.` : undefined,
       bbl: letter?.bbl,
       page: letter ? "deals" : undefined,
     });

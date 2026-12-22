@@ -163,7 +163,7 @@
 .docket-off { font-size: 11px; color: var(--danger); }
 /* room for more of the list on a screen that has it (the rail around it scrolls) */
 @media (min-height: 900px) {
-  .app .map-rail .docket .docket-list { max-height: min(50vh, 640px); }
+  .app .map-rail .docket .docket-list { max-height: max(45vh, calc(100vh - 540px)); }
 }
 .docket-due { font-size: 10px; text-align: center; padding: 1px 0; border-radius: var(--r-sm); border: 1px solid var(--card-line); color: var(--ink); white-space: nowrap; }
 .docket-due-now { color: var(--danger); border-color: rgba(168, 64, 46, 0.45); font-weight: 700; }

@@ -82,7 +82,7 @@ export default function Docket() {
   };
   const later = (it: DocketItem, until: number) => useStore.getState().snoozeDocket(it.key, until);
   // the whole row on hover, sentence and figures
-  const whole = (it: DocketItem) => (it.sub ? `${it.title}\n${it.sub}` : it.title);
+  const whole = (it: DocketItem) => (it.sub ? `${said(it)}\n${it.sub}` : said(it));
 
   return (
     <div className="year-rail docket" role="status" aria-label="On your desk">
@@ -170,10 +170,12 @@ export default function Docket() {
                   </span>
                 ) : it.askId !== undefined ? (
                   <span className="docket-lease-actions">
-                    <button type="button" className="year-rail-go" title="Agree to it as written. You pay the legal fee today."
+                    <button type="button" className="year-rail-go" disabled={!!it.askOff}
+                      title={it.askOff ?? "Agree to it as written. You pay the legal fee today."}
                       onClick={() => useStore.getState().answerAsk(it.askId!, "grant")}>Grant</button>
                     <button type="button" className="year-rail-go" title="The lease stays as it is, but this tenant is about three times as likely to stop paying"
                       onClick={() => useStore.getState().answerAsk(it.askId!, "decline")}>Decline</button>
+                    {it.askOff && <span className="docket-off">{it.askOff}</span>}
                   </span>
                 ) : it.apply ? (
                   <button type="button" className="year-rail-go docket-apply" title={it.sub}
@@ -227,7 +229,8 @@ function DueChip({ due, month }: { due?: number; month: number }) {
   return <span className={"docket-due mono" + (left <= 1 ? " docket-due-now" : "")} title={`Answer by ${monthLabel(due)}`}>{word}</span>;
 }
 
-/** The engine's sentence, less the "answer by Oct 2000" the chip beside it already says. */
+/** The engine's sentence, less the "answer by Oct 2000" the chip beside it already says, in the page's own words. */
 function said(it: DocketItem): string {
-  return it.due !== undefined ? it.title.replace(/[\s,.—-]*\b(answer|reply) by [A-Z][a-z]{2} \d{4}\.?$/i, "") : it.title;
+  const s = it.due !== undefined ? it.title.replace(/[\s,.—-]*\b(answer|reply) by [A-Z][a-z]{2} \d{4}\.?$/i, "") : it.title;
+  return s.replace(/^LOI from /, "Letter from ").replace(/\s+[—–]\s+/g, ", ");
 }

@@ -54,7 +54,7 @@ export function vsMarketWords(vs: number): string {
 export function signingWords(loi: LOI, bill: ReturnType<typeof loiSigningBill>): string {
   if (loi.kind === "prelease") return `${usd(bill.fitOut + bill.commission)} when it opens${loi.deliverM !== undefined ? `, ${monthLabel(loi.deliverM)}` : ""}`;
   if (bill.fund) return "the fund pays to sign";
-  return `${usd(Math.max(0, bill.now))} to sign${bill.later > 0 ? `, ${usd(bill.later)} commission later` : ""}`;
+  return `${bill.now <= -0.5 ? `you receive ${usd(-bill.now)} at signing` : `${usd(Math.max(0, bill.now))} to sign`}${bill.later > 0 ? `, ${usd(bill.later)} commission later` : ""}`;
 }
 
 /** The lines that add up to what signing takes today, name and amount; money that comes in is below zero. */

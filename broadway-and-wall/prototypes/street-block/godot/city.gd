@@ -527,6 +527,7 @@ func apply_tier(t: int) -> void:
 	atmo.set_post(finish and "grade" not in disabled, strength if finish and not temporal and scale_3d>=1.0 else 0.0)
 	var atlas := int(GRAPHICS[graphics][2]) if selected else int([2048, 4096, 8192][t])
 	RenderingServer.directional_shadow_atlas_set_size(atlas, true)
+	shadow_atlas = atlas
 	# Meter only the 3D camera. Constrain adaptation so snow stays bright
 	# and a turn into a shaded street cannot wash out the sky.
 	if forward and t == 2 and "exposure" not in disabled and not OS.get_cmdline_user_args().has("--fixed-exposure"):
@@ -672,6 +673,14 @@ func _nearby_roof(_eye: Vector3) -> float:
 
 
 # A fixed review camera and an orbit camera must share shadow and fog ranges.
+# Which small mouldings still cast into the sun's shadow map (world.gd step_thin_shadows).
+var shadow_atlas := 4096
+func _shadow_step() -> void:
+	var w = get("world")
+	if w != null and w.has_method("step_thin_shadows") and sun.shadow_enabled:
+		w.step_thin_shadows(cam, sun, float(shadow_atlas))
+
+
 func _set_map_lighting_range(distance_m: float) -> void:
 	if not walking and RenderingServer.get_current_rendering_method()=="gl_compatibility":
 		var eye := cam.global_position
@@ -1304,6 +1313,7 @@ func _process(delta: float) -> void:
 			hover_i = _pick(_mouse_pos())
 	_hold_camera()
 	camera_by = CAMERA_ELSEWHERE
+	_shadow_step()
 
 	if game_names:
 		_place_names()

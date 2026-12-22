@@ -16,7 +16,8 @@
  * action. Nothing here forecasts: an ask shows what the empty feet pay AT the
  * ask, never when they let.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { withReadStatus } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, BuiltClass } from "@/shared/engineTypes";
 import { autoLeaseOnClose, planSpec } from "@/iface/gen/types";
@@ -24,8 +25,8 @@ import { monthLabel } from "@/shared/types";
 import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { askPctOfStance, askStanceOfPct, stanceOf, flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, renovationCost, renovationFunding, condScore100, landValue, physicalOcc, useRentableSf, propertyTaxYr, grossTaxYr, rentableSf } from "@/iface/gen/value";
-import { ASK_MIN_PCT, RENO_MONTHS, BUYOUT_PREMIUM, PART_LABEL } from "@/shared/value";
+import { flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, renovationCost, renovationFunding, condScore100, landValue, physicalOcc, useRentableSf, propertyTaxYr, grossTaxYr, rentableSf } from "@/iface/gen/value";
+import { ASK_MIN_PCT, askPctOfStance, askStanceOfPct, stanceOf, RENO_MONTHS, BUYOUT_PREMIUM, PART_LABEL } from "@/shared/value";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { currentAskPsfYr, currentPackage } from "@/iface/gen/absorption";
 import { isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt, marketedAgeM, exclusiveGainM } from "@/iface/gen/leasing";
@@ -201,11 +202,18 @@ function AskLever({ f, game, parcels }: P) {
   const dirty = d.some((p, i) => p !== saved[i]);
   const withAsk = (pcts: number[]): Holding => ({ ...h, stanceBy: Object.fromEntries(uses.map((u, i) => [u, askStanceOfPct(pcts[i])])) });
   const askOf = (x: Holding, u: BuiltClass) => (u === "multifamily" ? flatsAskPsf(rec, game.econ, x) : currentAskPsfYr(rec, game.econ, x, u));
+  // a new ask is priced by the engine a moment later on the desktop: the last price stands until then, not $0.00
+  const priced = useRef<Record<string, number>>({});
+  const askNow = (u: BuiltClass) => {
+    const r = withReadStatus(() => askOf(h2, u));
+    if (!r.placeholder) priced.current[`${bbl}:${u}`] = r.value;
+    return r.placeholder ? priced.current[`${bbl}:${u}`] ?? askOf(h, u) : r.value;
+  };
   const h2 = withAsk(d);
   const rows: Fx[] = [];
   uses.forEach((u, i) => {
     if (d[i] === saved[i]) return;
-    const a = askOf(h, u), b = askOf(h2, u);
+    const a = askOf(h, u), b = askNow(u);
     const name = uses.length > 1 ? `${useName(u)} ask` : "Ask";
     if (u === "multifamily" && f.flats) {
       rows.push({ k: uses.length > 1 ? "A new flat letting" : "A new letting", a: `${usd(a * f.flats.unitSf / 12)}/mo`, b: `${usd(b * f.flats.unitSf / 12)}/mo`, title: "What the next household to move in would pay." });
@@ -237,7 +245,7 @@ function AskLever({ f, game, parcels }: P) {
         <div className="pf-ask-row" key={u} data-k={u === "multifamily" ? "flats" : `v:${u}`}>
           <div className="pf-ask-top">
             <span>{uses.length > 1 ? useName(u) : u === "multifamily" ? "Flats, as they come free" : "New leases"}</span>
-            <b>{psf2(askOf(h2, u))}/sf <em className={d[i] > 0 ? "pf-over" : d[i] < 0 ? "pf-under" : ""}>{pctWord(d[i])}</em></b>
+            <b>{psf2(askNow(u))}/sf <em className={d[i] > 0 ? "pf-over" : d[i] < 0 ? "pf-under" : ""}>{pctWord(d[i])}</em></b>
           </div>
           {u !== "multifamily" && (() => {
             // THE ASK IS NOT THE MARKET RENT (2026-12-12). Landlords post an ask and
@@ -245,7 +253,7 @@ function AskLever({ f, game, parcels }: P) {
             // town's posts run 5-25% over it (tools/market-vs-ceiling.mjs), so asking
             // what others ask is not a warning, whatever the gap.
             const mk = marketRentFor(game.econ, rec, h, u, "effective");
-            const eff = askOf(h2, u) * (1 - currentPackage(game.econ, h2, u));
+            const eff = askNow(u) * (1 - currentPackage(game.econ, h2, u));
             if (!(mk > 0) || !(eff > 0)) return null;
             const gap = Math.round((eff / mk - 1) * 100);
             return (

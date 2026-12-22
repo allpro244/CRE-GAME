@@ -2,6 +2,9 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Construction cost (2026-12-22, CONSTRUCTION_COST_FINDINGS.md)
+- [ ] Waiting for the owner's picks from the ranked fixes in section 9. Nothing is built. Fix 1 was tested for 5 years only: play 30 before merging it.
+
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
 - [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.
 - [ ] Crash report and page recovery (#1869, #1872): not yet seen on the owner's PC, in a large city, or after a real graphics driver failure. When a page reloads itself, keys no longer reach Godot.

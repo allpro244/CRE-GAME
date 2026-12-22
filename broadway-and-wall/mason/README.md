@@ -61,8 +61,8 @@ A skyline is known by its tall buildings, so from 12 floors up no two look the s
   What the player picks stands as picked.
 * Every other design comes in nine looks (three shapes, three finishes). A tower takes the look whose nearest twin is the
   farthest away, and a design with no twin in sight goes before one that has one. In sight is 25 m for each floor.
-* The towers of our own time draw from `OF_NOW`: every design that suits a tall building of their use, those the fewest
-  around them have first. A new tall design belongs on that list.
+* The towers of our own time draw from `OF_NOW`: every design that suits a tall building of their use, those the town has the
+  fewest of first, the near ones counting most. A new tall design belongs on that list.
 * A building saved with a style the designs took over has the design named for that style (`pick`).
 * A look is given once. The save knows nothing of it, so Godot keeps each campaign's looks in `user://looks/`.
 

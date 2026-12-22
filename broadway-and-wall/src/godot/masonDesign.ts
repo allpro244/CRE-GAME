@@ -176,6 +176,10 @@ export const WHOLES: WholeDesign[] = [
     kind: "modern", uses: [...WORK, "hotel", "multifamily"], floors: [12, 18, 65, 80],
     shapes: ["Folded crown", "Sails", "Crystal cluster"], grounds: ["Glass hall", "Shops", "Corner court"], streets: [1, 2],
     finishes: ["Silver blue", "Green bronze", "Smoke grey"], paints: ["#8fb3c2/#d5dadb", "#6f8f7e/#94714d", "#6b7277/#e0e0da"] },
+  { key: "ripple", name: "Rippled balconies", after: "Aqua, Chicago, 2009", blurb: "Balconies in long soft waves, no two floors the same", standIn: "sculpted",
+    kind: "modern", uses: [...HOMES, "hotel"], floors: [12, 18, 60, 80],
+    shapes: ["Hills", "Stems", "Soft terraces"], grounds: ["Porch", "Shops", "Garden pavilion"], streets: [1, 2],
+    finishes: ["White concrete", "Warm sand", "Pale terracotta"], paints: ["#d1ccc0/#3a4148", "#cbb693/#75583f", "#c49a7e/#3a4148"] },
   // THE SIGNATURE TOWERS
   { ...TOWER, key: "t_spire", name: "Limestone Spire", after: "Empire State Building, New York, 1931", blurb: "Stone stacked to a point, with a lantern and a mast", standIn: "fluted",
     floors: [20, 32, 90, 100], finishes: ["Limestone and steel", "Tan brick and copper"], paints: ["#c4bbaa/#cdd2d4", "#a9794f/#7fa695"] },
@@ -197,6 +201,8 @@ export const WHOLES: WholeDesign[] = [
     floors: [28, 35, 75, 90], finishes: ["Concrete and glass"], paints: ["#c3bfb4/#3f5260"] },
   { ...TOWER, key: "t_feather", name: "Feathered Terracotta", after: "111 West 57th Street, New York, 2021", blurb: "Terracotta ribs that fall away in feathers, thinner to the top", standIn: "fluted",
     floors: [45, 60, 100, 110], finishes: ["Terracotta and bronze"], paints: ["#d8cbb2/#a97b4a"] },
+  { ...TOWER, key: "t_petals", name: "Concrete Petals", after: "Marina City, Chicago, 1968", blurb: "Round towers of petal balconies over a spiral of parked cars", standIn: "petal", uses: [...HOMES, "hotel"],
+    floors: [22, 35, 80, 90], finishes: ["White concrete"], paints: ["#d6cbb6/#3a4148"] },
 ];
 export const wholeOf = (key: string | undefined) => (key ? WHOLES.find((w) => w.key === key) : undefined);
 /** The wall style that stands in for each design. */

@@ -88,11 +88,11 @@ pub fn review_tape(s: &mut GameState, p: &P) {
     let t = s.month.0;
     honour_legacy_finals(s, p);
     super::orphans::tag_frames(s, p);
-    // talks on a listing that has gone end with it
+    // talks on a listing that has gone end with it, also where the building has been listed again since
     {
-        let listed: HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+        let listed: HashMap<String, f64> = s.listings.iter().map(|l| (l.bbl.clone(), l.listedM.0)).collect();
         let ids: Vec<String> = s.negs.as_ref().map_or_else(Vec::new, |m| m.0.iter()
-            .filter(|(_, n)| party_k(&n.buyer) == "firm" && n.via == NegotiationVia::Listing && n.state == NegotiationState::Open && !listed.contains(&n.bbl))
+            .filter(|(_, n)| party_k(&n.buyer) == "firm" && n.via == NegotiationVia::Listing && n.state == NegotiationState::Open && !listed.get(&n.bbl).is_some_and(|m| *m <= n.t0.0))
             .map(|(k, _)| k.clone()).collect());
         for id in ids { TT::end_talk(s, &id, NegotiationState::Expired, Some(NegotiationWhy::Situation), false); }
     }

@@ -24,7 +24,7 @@ export default function AutoPlay() {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const pause = (why: string, attnKey?: string, critical?: boolean) => {
-      useStore.setState({ autoplay: 0, toast: { text: `Paused — ${why}`, kind: critical ? "critical" : "ok", at: Date.now(), attnKey } });
+      useStore.setState({ autoplay: 0, toast: { text: `Paused: ${why}`, kind: critical ? "critical" : "ok", at: Date.now(), attnKey } });
     };
     const step = () => {
       if (cancelled) return;

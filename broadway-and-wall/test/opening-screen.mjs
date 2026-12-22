@@ -90,7 +90,7 @@ ok("the tape is on the page", iTape >= 0);
 ok("the tape is the page's first section", iTape >= 0 && market.lastIndexOf('class="page-section"', iTape) === iFirst);
 if ((g.portfolios ?? []).length === 0) {
   // an empty books desk is no section at all: a zero drops out of the summary line (cleanup plan §3)
-  ok("an empty books desk takes no room", !market.includes("Books for sale ·") && !market.includes("books for sale"));
+  ok("an empty books desk takes no room", !/(books|packages) for sale ·/i.test(market));
 }
 
 // 4. A REFINANCE QUOTE SAYS WHY. Buy on the tape until a desk's cheque carries

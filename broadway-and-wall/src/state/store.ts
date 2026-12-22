@@ -1105,7 +1105,10 @@ const deciding = new Set<Promise<unknown>>();
 const waiting: { again: () => unknown; done: (r: unknown) => void; fail: (e: unknown) => void }[] = [];
 /** The waiting ones going in, one after another. */
 let letting: Promise<void> | null = null;
-let dispatched = 0;
+/** Counts every decision sent to the engine or stopped to wait: an action that moves it is one. */
+let decisions = 0;
+/** Stop the action here: it waits its turn (holdWhileTicking `held`). */
+function stop(): never { decisions++; throw HELD; }
 /** The decisions clicked and not yet answered, by what was clicked. */
 const asked = new Map<string, unknown>();
 const clickKey = (k: string, args: unknown[]): string => {
@@ -1176,8 +1179,8 @@ const OPENING_MSG = "A save is opening. Try again when it is on screen.";
 // the decision, and a second decision would be made on a state about to go.
 // (A decision's own second question, asked after a wait, is not a new click.)
 const runAction: typeof dispatchAction = (fn, args, parcels, adjacency) => {
-  if (opening || useStore.getState().advancing || ticks > 0 || (actionDepth > 0 && deciding.size > 0)) throw HELD;
-  dispatched++;
+  if (opening || useStore.getState().advancing || ticks > 0 || (actionDepth > 0 && deciding.size > 0)) stop();
+  decisions++;
   return dispatchAction(fn, args, parcels, adjacency);
 };
 
@@ -1198,11 +1201,11 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
         // a click that changes the campaign on screen, not one that brings another (a load, a new game)
         const click = actionDepth > 0 && !!was && next.game?.econ === was.econ;
         if (ticks > 0 && (!click || get().advancing)) {
-          if (actionDepth > 0) throw HELD;
+          if (actionDepth > 0) stop();
           notice();
           return;
         }
-        if (click && (opening || deciding.size > 0)) throw HELD;
+        if (click && (opening || deciding.size > 0)) stop();
       }
       raw(next, replace);
     }) as typeof set;
@@ -1220,7 +1223,7 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
             void letIn();
           });
         };
-        const before = dispatched, outer = actionDepth === 0;
+        const before = decisions, outer = actionDepth === 0;
         let r: unknown;
         actionDepth++;
         try {
@@ -1233,12 +1236,12 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
           actionDepth--;
         }
         if (!(r instanceof Promise)) return r;
-        if (outer && dispatched !== before) {
+        if (outer && decisions !== before) {
           const mine = r.then(() => {}, () => {}).then(() => { deciding.delete(mine); if (waiting.length) void letIn(); });
           deciding.add(mine);
         }
         const p = r.catch((e: unknown) => { if (e === GONE) return HELD_RETURN[k]; if (e !== HELD) throw e; return held(); });
-        return outer && !turn && dispatched !== before ? taken(k, args, p) : p;
+        return outer && !turn && decisions !== before ? taken(k, args, p) : p;
       };
       (state as unknown as Record<string, unknown>)[k] = (...given: unknown[]) => {
         const game = get().game, args = game ? AT_CLICK[k]?.(game, given) ?? given : given;

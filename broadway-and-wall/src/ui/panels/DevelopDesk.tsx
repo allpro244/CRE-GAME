@@ -38,49 +38,51 @@ export function ReuseSection({ bbl }: { bbl: string }) {
   const reuseBar = eligibility.ok ? reuseZoneBar(game, parcels, bbl, target, mixed) : null;
   const plan = eligibility.ok && !reuseBar ? planAdaptiveReuse(game, parcels, bbl, target, mixed) : null;
   const equity = (plan?.equity ?? 0) + (plan?.pointsCost ?? 0);
+  const need = plan ? devFundingNeed(plan) : null, later = plan ? plan.equity - plan.equityAtClose : 0;
   // the engine's own test: equity, points and the change-order margin
   // ...from the purse that owns the deed, less cash held for other open raises.
   const reusePurse = groundbreakPurse(game, parcels, bbl);
   const reuseHave = reusePurse.closed ? 0 : Math.max(0, reusePurse.total - (reusePurse.fund ? 0 : heldByRaises(game, bbl)));
-  const short = plan ? Math.max(0, devFundingNeed(plan).whole - reuseHave) : 0;
+  const short = need ? Math.max(0, need.whole - reuseHave) : 0;
   return (
     <div className="deal">
-      <div className="deal-head">Adaptive reuse</div>
+      <div className="deal-head">Convert it</div>
       <div className="hint">
-        Keep the shell and convert the interior. The old building comes out of its space market when work starts;
-        the new housing arrives only at delivery. Opportunity cost includes the income building you give up.
+        Keep the outside and rebuild the inside. The building earns nothing until the work is done.
       </div>
       <div className="btn-row">
         <button className={"btn" + (target === "multifamily" ? " btn-on" : "")}
           onClick={() => pick("multifamily")}>Apartments</button>
         <button className={"btn" + (target === "mixed" ? " btn-on" : "")}
-          onClick={() => pick("mixed")}>Mixed · 70% housing</button>
+          onClick={() => pick("mixed")}>Mixed use</button>
       </div>
       {!eligibility.ok ? (
         <div className="hint alarm">{eligibility.why}</div>
       ) : reuseBar ? (
-        <div className="hint alarm">{reuseBar} A conversion is a change of use, and the new use has to be one the district hosts.</div>
+        <div className="hint alarm">{reuseBar} The new use has to be one the zoning allows.</div>
       ) : plan ? (
         <>
           <div className="grid">
-            <Row k="Existing shell" v={`${sf(rec.bldgArea)} · ${rec.floors} floors · ${useLabel(rec)}`} />
-            <Row k="After conversion" v={`${sf(plan.sf)} · ${target}`} strong />
-            <Row k="Conversion budget" v={usd(plan.costTotal)} />
-            <Row k="Opportunity cost in basis" v={usd(plan.landBasis)} />
-            <Row k="Equity required" v={usd(equity)} strong bad={short > 0} title={plan ? `Plus a ${usd(devFundingNeed(plan).margin)} overrun cushion (6% of cost) you must be able to fund` : undefined} />
-            <Row k="Delivery" v={`${plan.months} months`} />
+            <Row k="Today" v={`${sf(rec.bldgArea)} · ${rec.floors} floors · ${useLabel(rec)}`} />
+            <Row k="After conversion" v={`${sf(plan.sf)} · ${target === "mixed" ? "70% apartments, 20% offices, 10% shops" : "Apartments"}`} strong />
+            <Row k="Conversion cost" v={usd(plan.costTotal)} />
+            <Row k="The building today, counted as a cost" v={usd(plan.landBasis)} />
+            {plan.commitment > 0 && <Row k={`Loan, ${plan.lender}`} v={`${usd(plan.commitment)} at ${plan.ratePct.toFixed(2)}%`} />}
+            <Row k="Your cash" v={usd(equity)} strong bad={short > 0} title={`You also need ${usd(need!.margin)} (6% of the cost) in hand for overruns`} />
+            <Row k="Time to convert" v={`${plan.months} months`} />
           </div>
           {/* No verdict: what the homes let for is your market study, written in the property file's Build tab. */}
-          <div className="hint">What it earns is your market study: open the property file's Build tab to write it.</div>
+          <div className="hint">What it earns depends on your market study. Write it on the building's Build tab.</div>
+          <div className="hint">{usd(need!.dayOne)} today{later >= 500 ? `, ${usd(later)} more as the work goes on` : ""}, and {usd(need!.margin)} kept back for overruns.</div>
           <LocSplitHint need={equity} game={game} parcels={parcels} />
           <button className="btn btn-buy"
             disabled={short > 0}
             onClick={() => useStore.getState().convertUse(bbl, target, mixed)}>
-            Convert to {target === "multifamily" ? "apartments" : "mixed use"} · {usd(equity)}
+            {short > 0 ? `Short ${usd(short)}` : `Convert · ${usd(need!.dayOne)} today`}
           </button>
         </>
       ) : (
-        <div className="hint">This shell cannot carry the target programme.</div>
+        <div className="hint">This building cannot be converted to {target === "multifamily" ? "apartments" : "mixed use"}.</div>
       )}
     </div>
   );
@@ -117,20 +119,20 @@ export function DevelopGlance({ bbl }: { bbl: string }) {
     <div className="deal">
       <div className="deal-head">
         Develop this lot
-        {game.holdings[bbl]?.devDraft && <span className="dim"> · scheme held</span>}
+        {game.holdings[bbl]?.devDraft && <span className="dim"> · plan saved</span>}
       </div>
       {plan ? (
         <Verdict
           label={`Total cost · ${schemeName(d)} · ${sf(plan.sf)}`}
           value={usd(plan.basisTotal)}
           tone="flat"
-          note={`${usd(closeCheque)} at groundbreak, ${usd(plan.equity + plan.pointsCost + d.siteDebt)} all in, ${plan.months} months. What it earns is your market study: open the build studio to write it.`}
+          note={`Your cash: ${usd(closeCheque)} the day you start, ${usd(plan.equity + plan.pointsCost + d.hedge + d.siteDebt)} in all. ${plan.months} months to build. Open the Build desk to work out what it earns.`}
         />
       ) : (
-        <div className="hint">{d.bar ?? `No scheme prices on this lot — ${sf(d.rec.lotArea)} of land.`}</div>
+        <div className="hint">{d.bar ?? `Nothing can be built on this lot today. It is ${sf(d.rec.lotArea)} of land.`}</div>
       )}
       <div className="btn-row">
-        <button className="btn btn-sm" onClick={open}>Open the Build desk →</button>
+        <button className="btn btn-sm" onClick={open}>Open Build desk</button>
       </div>
     </div>
   );

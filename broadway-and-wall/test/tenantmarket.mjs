@@ -4,9 +4,9 @@
 //   YEARS=30 SEED=12007 node test/tenantmarket.mjs
 //
 // Asserts what step 4 promises and prints what it measures:
-//   - the office, shop and shed rent indices ARE the comps read back (the
-//     index equals the square-foot-weighted mean of the last six months'
-//     signed leases);
+//   - the office, shop and shed rent indices ARE the comps read back (last
+//     month's index moved by this month's signed leases, as far as their
+//     number and spread are evidence, and by nothing else);
 //   - landlords hold their own asks, and the asks spread (a market, not one
 //     number);
 //   - firms at the end of a lease renew or go to market from a comparison,
@@ -36,7 +36,7 @@ const exp = Object.fromEntries(COMM.map((k) => [k, { sf: 0, renew: 0, market: 0,
 const toMarket = new Map();   // fid -> { bbl, sf, use, m }
 const t0 = Date.now();
 const rows = [];
-let idxChecked = 0, idxOff = 0;
+let idxChecked = 0, idxOff = 0, pulled = 0, pulledWrong = 0;
 for (let m = 0; m < YEARS * 12; m++) {
   // the leases that end this month, before the month runs
   const ending = new Map();
@@ -46,6 +46,7 @@ for (let m = 0; m < YEARS * 12; m++) {
     if ((g.econ.seekers ?? []).some((k) => k.fid === t.fid)) continue;     // already holding over
     ending.set(t.fid, { bbl, sf: t.sf, use: t.use ?? "office" });
   }
+  const open = structuredClone({ rentIdx: g.econ.rentIdx, effRentIdx: g.econ.effRentIdx, rentFilt: g.econ.rentFilt });
   g = E.advanceMonth(g, parcels, bbls, adjacency);
   if (g.gameOver) g = { ...g, gameOver: null, cash: 1e9 };
   const where = new Map();
@@ -66,29 +67,37 @@ for (let m = 0; m < YEARS * 12; m++) {
     if (now && now.bbl === x.bbl) exp[x.use].later += x.sf;
     toMarket.delete(fid);
   }
-  // the index is the comps read back
+  // the index is the comps read back; a month nothing signed leaves it standing
   for (const k of COMM) {
-    const ro = E.readOut ? E.readOut(g.econ, k, g.month) : null;
-    if (!ro) continue;
+    const ro = E.filteredReadOut({ ...open, comps: g.econ.comps }, k, g.month);
+    const face = ro?.face ?? open.rentIdx[k], eff = ro?.eff ?? open.effRentIdx[k];
     idxChecked++;
-    if (Math.abs(ro.face / g.econ.rentIdx[k] - 1) > 1e-3) idxOff++;
+    if (Math.abs(face / g.econ.rentIdx[k] - 1) > 1e-3 || Math.abs(eff / g.econ.effRentIdx[k] - 1) > 1e-3) idxOff++;
+    // and read off the leases by hand: it moves toward the month's new leases (renewals, if none), never past them
+    const signed = (g.econ.comps?.[k] ?? []).filter((c) => c.m === g.month);
+    const obs = signed.some((c) => !c.r) ? signed.filter((c) => !c.r) : signed;
+    if (!obs.length) continue;
+    const was = Math.log(open.rentIdx[k]), move = Math.log(g.econ.rentIdx[k]) - was;
+    const gap = obs.reduce((a, c) => a + Math.log(c.f), 0) / obs.length - was;
+    pulled++;
+    if (gap >= 0 ? move < -1e-4 || move > gap + 1e-4 : move > 1e-4 || move < gap - 1e-4) pulledWrong++;
   }
   if ((m + 1) % 12 === 0) {
     const e = g.econ;
     const asks = {};
-    for (const k of COMM) {
+    E.reading(g, () => { for (const k of COMM) {
       const rel = [];
       for (const [bbl, r] of Object.entries(e.streetRolls ?? {})) {
         const L = r.ask?.[k];
         if (!L || !(L.a > 0)) continue;
         const rec = E.resolveRec(parcels, g, bbl);
         if (!rec) continue;
-        const mkt = E.useRentPsfYr(rec, e, "average", k);
+        const mkt = E.useRentPsfYr(rec, e, "standard", k);
         if (mkt > 0) rel.push(L.a / (mkt * e.rentIdx[k] / e.effRentIdx[k]));
       }
       rel.sort((a, b) => a - b);
       asks[k] = rel.length ? [rel[Math.floor(rel.length * 0.1)], rel[Math.floor(rel.length * 0.5)], rel[Math.floor(rel.length * 0.9)]] : [NaN, NaN, NaN];
-    }
+    } });
     rows.push({ y: (m + 1) / 12, e: structuredClone({ rent: e.rentIdx, eff: e.effRentIdx, conc: e.concIdx, vac: e.cityVac, cpi: e.cpi }), asks });
   }
 }
@@ -118,12 +127,13 @@ for (const ev of moved.slice(-6)) console.log("   ", ev.t);
 for (const ev of W.filter((ev) => ev.k === "tenant.downsized" || ev.k === "tenant.leftTown").slice(-3)) console.log("   ", ev.t);
 
 ok("the rent indices are the comps read back", idxChecked > 0 && idxOff === 0, `${idxChecked - idxOff} of ${idxChecked} class-months`);
+ok("they move toward the month's leases, never past them", pulled > 0 && pulledWrong === 0, `${pulled - pulledWrong} of ${pulled} class-months with a signing`);
 const last = rows[rows.length - 1];
 ok("landlords' asks spread (a market, not one number)", COMM.some((k) => last.asks[k][2] - last.asks[k][0] > 0.05), COMM.map((k) => `${k} ${last.asks[k][0].toFixed(2)}-${last.asks[k][2].toFixed(2)}`).join(", "));
 ok("firms that move write why", moved.length > 10 && moved.every((ev) => ev.t.includes("moved to")), `${moved.length} moves written`);
 for (const k of COMM) {
   const x = exp[k];
-  if (x.sf < 2e5) continue;
+  if (x.sf < 2e5) { ok(`${k}: enough space reached a lease end to judge renewals`, false, `${x.sf} sf`); continue; }
   const r = (x.renew + x.later) / x.sf;
   ok(`${k}: renewals at lease end in the studies' range`, r > 0.35 && r < 0.9, `${(r * 100).toFixed(0)}% of ${(x.sf / 1e6).toFixed(2)}M sf`);
 }

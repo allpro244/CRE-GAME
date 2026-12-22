@@ -41,7 +41,7 @@ const handOver = (b) => {
   const basis = Math.round(E.landValue(parcels[b], g.econ) * 0.5);
   g.holdings[b] = {
     bbl: b, boughtM: 0, costBasis: basis, assessed: basis, loan: null,
-    condition: "average", condIdx: 0.55, svcIdx: 0.55,
+    condition: "standard", condIdx: 0.55, svcIdx: 0.55,
     service: 0, stance: 0, plan: 1, tenants: [], cfHistory: [],
   };
 };
@@ -153,7 +153,8 @@ check(!g.holdings[bbl].btsOffer, "the listing comes off the book when an anchor 
 check(bts.credit >= 1 && bts.termM >= 180, "bankable tenant signs long paper before groundbreak");
 check(bts.rentPsf > 0, "commitment carries fixed rent");
 check(bts.use === use && bts.floors === floors, "the anchor signs for the programme that was listed");
-check(bts.startByM === bts.signedM + E.BTS_START_WINDOW_M, `the lease carries an outside date for groundbreak (${E.BTS_START_WINDOW_M} months)`);
+const START_WINDOW_M = 12;
+check(bts.startByM === bts.signedM + START_WINDOW_M, `the lease carries an outside date for groundbreak (${START_WINDOW_M} months)`);
 
 const anchored = E.planDevelopment(g, parcels, bbl, use, floors, 0.62, "gmp",
   undefined, { bts });

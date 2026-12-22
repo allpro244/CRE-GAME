@@ -42,7 +42,7 @@ function seedGame(seed, staff) {
   const sfT = Math.round(rec0.bldgArea * 0.5);
   g.holdings[site] = {
     bbl: site, boughtM: g.month, costBasis: 20_000_000, assessed: 20_000_000,
-    condition: "average", condIdx: 0.7, svcIdx: 0.7,
+    condition: "standard", condIdx: 0.7, svcIdx: 0.7,
     tenants: [{
       name: "Meridian Underwriting", sector: "insurance", credit: 1,
       sf: sfT, rentPsf: 38, net: true, recovery: "nnn",
@@ -77,10 +77,10 @@ const advance = (g, n) => {
       (g.news ?? []).some((n) => n.bbl === site && /grown into their space/.test(n.text)));
     const h = g.holdings[site];
     const before = h.tenants[0].sf;
-    const rec = E.resolveRec(parcels, g, site);
-    E.signLoi(g, rec, h, offer);
-    ok("accepting grows the suite", h.tenants[0].sf > before,
-      `${(before / 1000).toFixed(1)}k -> ${(h.tenants[0].sf / 1000).toFixed(1)}k sf`);
+    const signed = E.respondLOI(g, parcels, offer.id, "accept");
+    const after = signed.s.holdings[site].tenants[0].sf;
+    ok("accepting grows the suite", !signed.err && after > before,
+      signed.err ?? `${(before / 1000).toFixed(1)}k -> ${(after / 1000).toFixed(1)}k sf`);
   }
 }
 

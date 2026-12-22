@@ -603,8 +603,11 @@ var whole := false   # the finished file is written: nothing saved "so far" goes
 func _save(page, partial := false) -> void:
 	if partial and whole: return
 	whole = not partial
-	if not partial and not cur.is_empty():
-		segs.append(_end())
+	if not partial:
+		if not cam_job.is_empty():   # the page gave up on a pass still flying
+			cam_job = {}
+			_switch_on()
+		if not cur.is_empty(): segs.append(_end())
 	if not partial:
 		_mem_report("end")
 	var ii := {}

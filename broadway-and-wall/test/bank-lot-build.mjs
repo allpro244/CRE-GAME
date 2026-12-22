@@ -1,5 +1,5 @@
 // A lot a builder means to start on, after the owner's lender has taken it back. A contract dies with the owner's title
-// and its deposit comes home; a firm that starts there buys the lot from the lender. The firm paid the old owner for a
+// and its deposit comes home; a firm that still wants the site buys it from the lender when its three months are up. The firm paid the old owner for a
 // deed it had lost, or nobody at all, and the lender's lot stayed up for sale under the building.
 //
 //   node test/bank-lot-build.mjs
@@ -15,12 +15,13 @@ E.loadTown(parcels, adjacency);
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 
-// each plan due to start, its lot taken back by a lender the month before
+// each plan whose land is due to close, its lot taken back by a lender the month before
+const WINDOW = 3;
 let due = 0, twice = 0, noBooks = 0, free = 0, kept = 0, contracts = 0, bought = 0;
 let s = E.firstListings(E.newGame(5, parcels), parcels, bbls);
 for (let m = 0; m < 130; m++) {
   s = E.advanceMonth(s, parcels, bbls, adjacency);
-  const plans = (s.cityPlans ?? []).filter((p) => p.breakM === s.month + 1 && !p.redev && p.firmId && !s.rivals.some((r) => r.bbls.includes(p.bbl)));
+  const plans = (s.cityPlans ?? []).filter((p) => p.decidedM + WINDOW === s.month + 1 && !p.redev && p.firmId && !s.rivals.some((r) => r.bbls.includes(p.bbl)));
   if (!plans.length) continue;
   E.checkpoint(s);
   const text = E.heldText();
@@ -32,7 +33,7 @@ for (let m = 0; m < 130; m++) {
     if (g.streetDeedHolder) delete g.streetDeedHolder[p.bbl];
     // (the lender carries the lot at $1M, so whatever it sells for moves its books)
     g.listings = g.listings.filter((l) => l.bbl !== p.bbl).concat({ bbl: p.bbl, ask: 20000, listedM: g.month, expiresM: g.month + 12, distress: true, receiverFor: bank.name, reason: "receiver", loanBasis: 20000, reoBook: 1e6, reoLoss: 0, reoShare: 1 });
-    g.cityPlans = [{ ...p, breakM: g.month }];
+    g.cityPlans = [{ ...p, decidedM: g.month - WINDOW }];
     const cash = firm(g).cash;
     E.touched(g); E.checkpoint(g);
     const r = E.rs.state_step_held("breakCommittedPlans");
@@ -45,7 +46,7 @@ for (let m = 0; m < 130; m++) {
     if (p.contract?.holder && p.contract.deposit > 0) { contracts++; if (!owned && firm(a).cash < cash + p.contract.deposit - 1) kept++; }
   }
 }
-assert.ok(due >= 10 && contracts >= 5 && bought >= 2, `starts on a lender's lot (${due}, ${contracts} under contract, ${bought} go ahead)`);
+assert.ok(due >= 10 && contracts >= 5 && bought >= 2, `closings on a lender's lot (${due}, ${contracts} under contract, ${bought} go ahead)`);
 check(!twice, `no lot is both sold and for sale (${twice} of ${due})`);
 check(!free, `a firm that takes the lot pays for it (${free} of ${bought} pay nothing)`);
 check(!noBooks, `the sale is on the lender's books (${noBooks} of ${bought} are not)`);

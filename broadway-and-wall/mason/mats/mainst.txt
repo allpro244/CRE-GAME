@@ -1,0 +1,100 @@
+# mainst: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Glass wall harbor 3a4148
+BrickA a4533f 0.9 0 brick
+BrickB b56f52 0.9 0 brick
+BrickC 86483c 0.9 0 brick
+Trim ddd0b4 0.85 0
+Cornice d3c4a2 0.8 0
+Frame 35493f 0.6 0.1
+Canvas 4a7a60 0.9 0
+Roof 858077 0.9 0 gravel
+Paving b3a998 0.95 0 gravel
+Timber a87642 0.85 0 board
+Copper 7a9f8c 0.6 0.2
+Green 5f7d3b 0.95 0 leaf
+Light f6dfa4 0.6 0 lamp
+Accent 44607a 0.9 0
+Warm e6b974 0.9 0
+Paint 7d9486 0.9 0
+Seam 6d6860 0.9 0
+DarkA 86402f 0.9 0
+DarkB 965a41 0.9 0
+DarkC 6c392f 0.9 0
+RoofB 7c746b 0.9 0 gravel
+Canvas~ 839688 0.9 0
+Accent~ 838d95 0.9 0
+Shop~ 969863 0.9 0
+ShopF 92926d 0.9 0
+Roof~ 8a857c 0.9 0
+RoofB~ 827b72 0.9 0
+Green~ 867f4c 0.9 0
+Timber~ 9c7249 0.9 0
+Pane~ 6f7273 0.9 0
+Paint~ 96a398 0.9 0
+finish
+Glass wall harbor 3a4148
+BrickA c9ab7c 0.9 0 brick
+BrickB 8c6349 0.9 0 brick
+BrickC b18d62 0.9 0 brick
+Trim dbd2bc 0.85 0
+Cornice 3f6149 0.7 0
+Frame 2f4a39 0.6 0.1
+Canvas b0603a 0.9 0
+Roof 88857c 0.9 0 gravel
+Paving aba493 0.95 0 gravel
+Timber 96683c 0.85 0 board
+Copper 5d7468 0.6 0.2
+Green 66803c 0.95 0 leaf
+Light f6dfa4 0.6 0 lamp
+Accent 4f7355 0.9 0
+Warm e6b974 0.9 0
+Paint 6f8a76 0.9 0
+Seam 706b62 0.9 0
+DarkA a78a5e 0.9 0
+DarkB 714e39 0.9 0
+DarkC 92724e 0.9 0
+RoofB 7e786f 0.9 0 gravel
+Canvas~ b48b7e 0.9 0
+Accent~ 879489 0.9 0
+Shop~ 969862 0.9 0
+ShopF 92926e 0.9 0
+Roof~ 8c8a82 0.9 0
+RoofB~ 837e76 0.9 0
+Green~ 817c4c 0.9 0
+Timber~ 8d6746 0.9 0
+Pane~ 6f7276 0.9 0
+Paint~ 8f9d92 0.9 0
+finish
+Glass wall harbor 3a4148
+BrickA dba793 0.9 0 brick
+BrickB 9dbbbd 0.9 0 brick
+BrickC e2cd92 0.9 0 brick
+Trim e6e2d6 0.85 0
+Cornice e6e2d6 0.8 0
+Frame 4d6170 0.6 0.1
+Canvas c76c5a 0.9 0
+Roof 8b887f 0.9 0 gravel
+Paving b8b0a1 0.95 0 gravel
+Timber b58a57 0.85 0 board
+Copper 8496a0 0.6 0.2
+Green 6a8a45 0.95 0 leaf
+Light f8e4b0 0.6 0 lamp
+Accent 5b8794 0.9 0
+Warm ecc88c 0.9 0
+Paint 7f98a3 0.9 0
+Seam 74716a 0.9 0
+DarkA bb8876 0.9 0
+DarkB 7f9c9e 0.9 0
+DarkC c2ad74 0.9 0
+RoofB 807a71 0.9 0 gravel
+Canvas~ ba9088 0.9 0
+Accent~ 8b9ea5 0.9 0
+Shop~ 9a9e82 0.9 0
+ShopF 92927a 0.9 0
+Roof~ 8f8c84 0.9 0
+RoofB~ 858078 0.9 0
+Green~ 918d58 0.9 0
+Timber~ a88359 0.9 0
+Pane~ 6f7276 0.9 0
+Paint~ 97a5ac 0.9 0

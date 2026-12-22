@@ -5,6 +5,7 @@
 // <design> is "-" for the older walls with a rooftop of their own. <rooftop> is one of ROOFS and the number of its plan
 // ("pool", "pool3"), "none" for a bare roof, or "" for what a building like it has. Anything else in `kit` is no design.
 import type { BuildingDesign } from "@/shared/engineTypes";
+import { RETIRED } from "./facades.gen";
 
 export type Pick3 = 1 | 2 | 3;
 export interface Whole {
@@ -16,6 +17,11 @@ export interface Whole {
 }
 /** How Godot has it (mason.gd built and crown). */
 export interface MasonItem { key: string; shape?: Pick3; ground?: Pick3; finish?: Pick3; roof?: string }
+
+/** What a scheme stands as on its lot (desk_preview.gd _stands, with the desk's pictures): a design with its options and
+ *  its largest open roof in metres (none where it finishes every roof itself), a wall style, or a landmark; and the designs
+ *  the lot takes at this height. */
+export interface Stands { key?: string; shape?: Pick3; ground?: Pick3; finish?: Pick3; tray?: [number, number]; wall?: string; sig?: boolean; fits: string[] }
 
 /** The rooftops a player can choose, with the least roof (metres) each needs, and the plans of each in the order of
  *  mason/src/roofs.rs (PLANS). The colours, paving and planting come from the lot, so two alike never look alike. */
@@ -34,12 +40,60 @@ export const ROOFS: { key: string; name: string; blurb: string; side: number; ar
     plans: ["Rows", "Canopy", "In a meadow", "Arcs", "Checkerboard", "Low tents", "Round a garden"] },
 ];
 
-/** The wall style that stands in for a design where only facades.gd's walls can be drawn. Each is in the Build desk's book. */
-export const STAND_INS: Record<string, string> = {
-  mainst: "strip", fold: "strip", vaults: "strip", liner: "streamline", saw: "flex", sheds: "garden", steps: "podium",
-  precast: "waffle", bronze: "madison", stone: "parkstone", frames: "recessed", deco: "artdeco", stairs: "postmodern",
-  rods: "screen", arches: "vault", gothic: "gothic",
-};
+/** The designs a player can choose. `standIn` is the wall style of facades.gd they took the place of, which saves carry for
+ *  whatever draws only walls; `floors` is the least, the range it looks best in, and the most (mason.gd FITS); `streets` is
+ *  the street level it starts with, without shops and with them; `paints` the wall and second colour of each finish. Every
+ *  shape, street level and finish goes with every other: they were drawn that way. */
+export type Names = [string, string, string];
+export interface WholeDesign {
+  key: string; name: string; after: string; blurb: string; standIn: string;
+  kind: "modern" | "historic";
+  uses: string[]; floors: [least: number, from: number, to: number, most: number];
+  shapes: Names; grounds: Names; streets: [bare: Pick3, shops: Pick3]; finishes: Names; paints: Names;
+}
+const HOMES = ["multifamily", "mixed"], WORK = ["office", "mixed"];
+export const WHOLES: WholeDesign[] = [
+  { key: "mainst", name: "Main Street shops", after: "Brick shop rows, 1880 to 1930", blurb: "Brick fronts, tall cornices and awnings", standIn: "strip",
+    kind: "historic", uses: ["retail", ...HOMES, "office"], floors: [1, 1, 3, 3],
+    shapes: ["Row of fronts", "Corner turret", "Glass arcade"], grounds: ["Shopfronts", "Café corner", "Porch"], streets: [1, 1],
+    finishes: ["Red brick", "Buff and brown", "Painted fronts"], paints: ["#a4533f/#ddd0b4", "#c9ab7c/#4f7355", "#dba793/#9dbbbd"] },
+  { key: "vaults", name: "Vaulted shops", after: "Kimbell Art Museum, Fort Worth, 1972", blurb: "Long shallow vaults with planting between", standIn: "strip",
+    kind: "modern", uses: ["retail", "office"], floors: [1, 1, 2, 2],
+    shapes: ["Long vaults", "Big and small", "Stepped vaults"], grounds: ["Shops", "Market hall", "Arcade"], streets: [1, 1],
+    finishes: ["Pale concrete", "Terracotta brick", "Zinc and timber"], paints: ["#d7d2c7/#a99c87", "#ab765c/#a0604a", "#a59d8d/#85888a"] },
+  { key: "fold", name: "Folded roof shops", after: "Norms, Los Angeles, 1957", blurb: "Thin folded roofs over glass and stone", standIn: "strip",
+    kind: "modern", uses: ["retail"], floors: [1, 1, 2, 2],
+    shapes: ["Folded roof", "Butterfly wings", "Umbrella roof"], grounds: ["Shop row", "Diner", "Market"], streets: [1, 1],
+    finishes: ["Cream and teal", "Mustard and brick", "Coral"], paints: ["#bcb5a5/#368583", "#c0b496/#a07d43", "#a56c5c/#b89786"] },
+  { key: "liner", name: "Ocean liner", after: "Aquatic Park Bathhouse, San Francisco, 1939", blurb: "Round corners, long decks and a funnel", standIn: "streamline",
+    kind: "historic", uses: ["hotel", "retail", ...HOMES, "office"], floors: [1, 3, 8, 14],
+    shapes: ["Liner", "Corner tower", "Two funnels"], grounds: ["Hotel lobby", "Shops", "Terrace café"], streets: [1, 2],
+    finishes: ["White and sea green", "Coral pink", "Butter yellow"], paints: ["#d6cfbf/#4d9184", "#e5ab99/#c8705c", "#e6d79f/#2f4f78"] },
+  { key: "saw", name: "Sawtooth works", after: "Ford plant, Richmond, 1931", blurb: "A daylight factory whose roof is the design", standIn: "flex",
+    kind: "historic", uses: ["industrial", "retail"], floors: [1, 1, 3, 4],
+    shapes: ["Sawtooth", "Bow roofs", "Lantern"], grounds: ["Works", "Makers' market", "Office front"], streets: [1, 2],
+    finishes: ["Red brick", "Cream brick", "Ribbed metal"], paints: ["#9a5743/#cbcdc7", "#c9b793/#94a797", "#b3b9ba/#d28b33"] },
+  { key: "sheds", name: "Garden homes", after: "The Sea Ranch, California, 1965", blurb: "Tall narrow houses round a garden", standIn: "garden",
+    kind: "modern", uses: HOMES, floors: [1, 2, 4, 4],
+    shapes: ["Court", "Row", "Village"], grounds: ["Front gardens", "Corner café", "Stoops"], streets: [1, 2],
+    finishes: ["Weathered boards", "White and red", "Brick and green"], paints: ["#938470/#6b7272", "#d0cbbd/#8d4235", "#995745/#3f5e54"] },
+  { key: "steps", name: "Garden steps", after: "Via Verde, the Bronx, 2012", blurb: "Homes that climb in a stair of roof gardens", standIn: "podium",
+    kind: "modern", uses: [...HOMES, "hotel"], floors: [4, 5, 9, 10],
+    shapes: ["Spiral climb", "Garden court", "Garden stair"], grounds: ["Small shops", "Market corner", "Front doors"], streets: [3, 1],
+    finishes: ["White and timber", "Red brick", "Straw and green"], paints: ["#c3c2bb/#a9774a", "#94513e/#c6c0b1", "#dcc998/#7a9b83"] },
+  { key: "precast", name: "Deep precast", after: "Weaver Building, Washington, 1968", blurb: "Folded window boxes, lifted on sculpted legs", standIn: "waffle",
+    kind: "modern", uses: [...WORK, "multifamily", "hotel"], floors: [4, 5, 24, 30],
+    shapes: ["Lifted block", "Two wings", "Terraces"], grounds: ["Lobby", "Shops", "Open plaza"], streets: [1, 2],
+    finishes: ["Warm buff", "Cream and brick", "Grey and ochre"], paints: ["#cfbea2/#84705a", "#d9d1bf/#8c5341", "#b6bbba/#b9965f"] },
+];
+export const wholeOf = (key: string | undefined) => (key ? WHOLES.find((w) => w.key === key) : undefined);
+/** The wall style that stands in for each design. */
+export const STAND_INS: Record<string, string> = Object.fromEntries(WHOLES.map((w) => [w.key, w.standIn]));
+/** Why a design cannot stand at this height; undefined where it can. */
+export function wholeWhy(w: WholeDesign, floors: number): string | undefined {
+  const [least, , , most] = w.floors;
+  return floors < least ? `From ${least} floors` : floors > most ? `Up to ${most} ${most === 1 ? "floor" : "floors"}` : undefined;
+}
 
 const WORD = /^mason1:([a-z][a-z_]*|-):([1-3]):([1-3]):([1-3]):([a-z]*[0-9]?)$/;
 
@@ -82,10 +136,20 @@ export const roofFits = (key: string, w: number, d: number) => {
   return !!r && Math.min(w, d) >= r.side && w * d >= r.area;
 };
 
-/** For Godot. */
-export function masonItem(d: BuildingDesign | undefined): MasonItem | undefined {
+/** For Godot: nothing of a design that does not go to this height (the street's choice stands there, and the design comes
+ *  back with the floors), and only the rooftop where steps of the player's own are drawn on older walls. */
+export function masonItem(d: BuildingDesign | undefined, floors: number): MasonItem | undefined {
   const w = readWhole(d);
   if (!w || d?.signature) return undefined;
-  if (d?.form && w.key) return undefined;   // (steps of the player's own are drawn on the stand-in's walls)
-  return w.key ? { key: w.key, shape: w.shape, ground: w.ground, finish: w.finish, ...(w.roof && { roof: w.roof }) } : { key: "", roof: w.roof };
+  if (!w.key || d?.form || wholeWhy(wholeOf(w.key)!, floors)) return w.roof ? { key: "", roof: w.roof } : undefined;
+  return { key: w.key, shape: w.shape, ground: w.ground, finish: w.finish, ...(w.roof && { roof: w.roof }) };
+}
+/** The wall style that takes over from a design where the player's own steps need one. */
+export const wallAfter = (key: string) => RETIRED[STAND_INS[key]] ?? STAND_INS[key];
+/** The street level that goes with shops, or with none, where the design has one made for each. */
+export function withShops(d: BuildingDesign, shops: "auto" | "on" | "off"): BuildingDesign {
+  const w = readWhole(d), book = wholeOf(w?.key);
+  if (!w || !book || shops === "auto") return d;
+  const [bare, trading] = book.streets, ground = shops === "on" ? trading : w.ground === trading ? bare : w.ground;
+  return ground === w.ground ? d : writeWhole(d, { ...w, ground });
 }

@@ -129,13 +129,25 @@ impl BwMason {
             vdict! { "from" => *a as i64, "to" => *b as i64, "ring" => &PackedVector2Array::from(c) }.to_variant()
         }).collect()
     }
-    /// What a building measures: its floor area (m2), its height and its free roofs [x0, y0, x1, y1, z] in its own metres.
+    /// Its upper edge, in runs of points as Godot has them (east, up, south): where the gold line of a player's own lies.
+    #[func]
+    fn crest(building: VarDictionary) -> VarArray {
+        let s = spec(&building);
+        let Some((m, _)) = mason::building(&s.key, s.lot, "", 2) else { return VarArray::new() };
+        mason::crest::crest(&m, s.lot.w, s.lot.d).iter().map(|run| {
+            PackedVector3Array::from(run.iter().map(|p| { let q = s.at.stand(*p); Vector3::new(q[0] as f32, q[2] as f32, -q[1] as f32) }).collect::<Vec<_>>()).to_variant()
+        }).collect()
+    }
+    /// What a building measures: its floor area (m2), its height, how high its own paving lies, and in its own metres its
+    /// free roofs [x0, y0, x1, y1, z], its doors, the main one first, and its boards [x, y, z, the way it looks, w, h].
     #[func]
     fn measure(building: VarDictionary) -> VarDictionary {
         let s = spec(&building);
         let Some((m, info)) = mason::building(&s.key, s.lot, "", 2) else { return VarDictionary::new() };
         let top = m.pts.iter().fold(0.0f64, |a, p| a.max(p[2]));
         let roofs: VarArray = info.trays.iter().map(|t| PackedFloat32Array::from([t.x0 as f32, t.y0 as f32, t.x1 as f32, t.y1 as f32, t.z as f32]).to_variant()).collect();
-        vdict! { "area" => info.area, "top" => top, "roofs" => &roofs }
+        let doors: Vec<Vector2> = info.doors.iter().map(|p| Vector2::new(p[0] as f32, p[1] as f32)).collect();
+        let boards: VarArray = info.boards.iter().map(|b| PackedFloat32Array::from([b.x as f32, b.y as f32, b.z as f32, b.face as f32, b.w as f32, b.h as f32]).to_variant()).collect();
+        vdict! { "area" => info.area, "top" => top, "pave" => info.pave, "roofs" => &roofs, "doors" => &PackedVector2Array::from(doors), "boards" => &boards }
     }
 }

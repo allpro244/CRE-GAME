@@ -25,11 +25,17 @@ var fly_t := 1.0
 var fly_dur := 0.9
 var status: Label
 var desk_view: SubViewport
+var desk_cards: SubViewport     # the pictures on its cards
 
 func _close_desk() -> void:
-	if desk_view:
-		desk_view.queue_free()
-		desk_view = null
+	if desk_view: desk_view.queue_free()
+	desk_view = null
+	_close_cards()
+
+# (on their own: the large view comes and goes while the cards are still being drawn)
+func _close_cards() -> void:
+	if desk_cards: desk_cards.queue_free()
+	desk_cards = null
 
 var world: Node3D
 var dyn_items: Array = []
@@ -298,7 +304,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		return
 	match str(m.get("t", "")):
 		"deskClose":
-			_close_desk()
+			if desk_view: desk_view.queue_free()
+			desk_view = null
+		"deskCardsClose":
+			_close_cards()
 		"deskPreview":
 			if not world:
 				_send({"t":"deskFrame","id":m.id})
@@ -308,6 +317,13 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				add_child(desk_view)
 				desk_view.setup(world,env)
 			desk_view.capture(m,world,sun,_send)
+		"deskCards":
+			if not world: return
+			if not desk_cards:
+				desk_cards = preload("res://desk_preview.gd").new()
+				add_child(desk_cards)
+				desk_cards.setup(world,env)
+			desk_cards.deal(m.cards,world,sun,_send)
 		"ui":
 			ui_over = bool(m["over"])
 		"ptr":
@@ -790,6 +806,7 @@ func _build_owned(bbls: Array) -> void:
 	var entries := []
 	for b in bbls:
 		var vols := []
+		var edges := []
 		if building.get(str(b), true):
 			var m: Dictionary = world.mason.stands(str(b)) if world else {}
 			for t in m.get("trays", []):
@@ -799,12 +816,13 @@ func _build_owned(bbls: Array) -> void:
 					var q: Vector2 = world.mason.spot(m, c)
 					r.append(Vector2(q.x, -q.y))
 				vols.append([r, float(t[4]) + float(m.z), false])
+			if vols.is_empty() and not m.is_empty(): edges = world.mason.edge(m, str(b))     # (it finishes its own roof)
 			if m.is_empty():
 				for j in by_bbl.get(str(b), []):
 					var top := float(B[j]["b"]["height"])
 					vols.append([B[j]["ring"], top, not (world and world.mason.has_top(str(b), top))])
 		var st: Dictionary = owned_status.get(str(b), {})
-		entries.append({"bbl": str(b), "vols": vols, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
+		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
 	marks.set_owned(entries)
 # --- end buildings
 
@@ -1259,15 +1277,18 @@ func _designed(bbl: String, m: Dictionary) -> Dictionary:
 
 # The rebuilt blocks stand: a changed lot is clicked and marked as the building it now has.
 var _tops := 0
+var _stood := {}            # a lot that was empty when the town was made -> the design it has now
 func _blocks_stand() -> void:
 	var tops: int = world.mason.tops_now()
 	var fresh: bool = tops != _tops            # (no gold lid over a rooftop that has just come)
 	_tops = tops
 	for bbl in world.mason.mine:
 		var m: Dictionary = world.mason.stands(bbl)
-		if m.is_empty() or by_bbl.get(bbl, []).is_empty() or bool(world.dyn.get(bbl, {}).get("cons", false)): continue
-		if B[by_bbl[bbl][0]].get("m") == m: continue
-		_put_volumes(bbl, [_designed(bbl, m)])
+		if m.is_empty() or bool(world.dyn.get(bbl, {}).get("cons", false)): continue
+		var bare: bool = by_bbl.get(bbl, []).is_empty()
+		if (_stood.get(bbl) if bare else B[by_bbl[bbl][0]].get("m")) == m: continue
+		if bare: _stood[bbl] = m
+		else: _put_volumes(bbl, [_designed(bbl, m)])
 		if life: life.signs.again(bbl)
 		fresh = true
 	if fresh:

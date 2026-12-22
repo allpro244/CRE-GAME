@@ -5,7 +5,11 @@ import { START_YEAR } from "@/shared/types";
 import { useStore, type DesignPreview } from "@/state/store";
 
 const PREVIEW_MAX_FPS = 240;
-const framed = { el: 0.42, az: -0.9, zoom: 1, pan: 0 };
+/** ms without a first picture before the older drawing takes its place, and without a later one before it is asked for
+ *  again: a slow moment in the city must not put the older drawing up for good. */
+const FIRST_WAIT = 30000, WAIT = 15000;
+// (Godot turns the building so that az 0 faces its street front: desk_preview.gd _face)
+const framed = { el: 0.42, az: 0, zoom: 1, pan: 0 };
 type Camera = typeof framed & { spin: boolean };
 type Move = (change: Partial<Camera>) => void;
 
@@ -33,7 +37,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   const tier = useStore((s) => s.designTier);
   const box = useRef<HTMLDivElement>(null);
   const move = useRef<Move>(() => {});
-  const [spin, setSpin] = useState(true);
+  const [spin, setSpin] = useState(!p?.stands);      // (a scheme turns; the building that stands is looked at)
   const image = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
   const inputs = useRef({ p, tier, hold, onFailure });
@@ -49,8 +53,8 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
 
   useEffect(() => {
     const host = box.current!;
-    const camera = { ...framed, spin: true };
-    let pending = false, dirty = true, stopped = false;
+    const camera = { ...framed, spin: !inputs.current.p?.stands };
+    let pending = false, dirty = true, stopped = false, first = true;
     let last = -Infinity, next = 0, timeout = 0;
     let cancel: (() => void) | undefined;
     const fail = () => {
@@ -80,7 +84,12 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       last = now;
       dirty = false;
       pending = true;
-      timeout = window.setTimeout(fail, 8000);
+      timeout = window.setTimeout(() => {
+        if (first) return fail();
+        cancel?.();
+        pending = false;
+        go({});
+      }, first ? FIRST_WAIT : WAIT);
       try {
         cancel = requestDeskPreview(p, {
           az: camera.az, el: camera.el, zoom: camera.zoom, pan: camera.pan,
@@ -89,7 +98,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
         }, (jpeg) => {
           if (stopped) return;
           window.clearTimeout(timeout);
-          pending = false;
+          pending = first = false;
           if (!jpeg) return fail();
           // Stream into the image directly. A camera frame shouldn't rerender
           // the controls or serialize the scheme again in React.
@@ -149,7 +158,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
         {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>Raising the building…</div>}
       </div>
       <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none" }}>
-        {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55 * 3.281)} ft tall · opens ${year}` : "Choose a use and floors to see the building"}
+        {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55 * 3.281)} ft tall · ${p.stands ? "built" : "opens"} ${year}` : "Choose a use and floors to see the building"}
       </div>
       <SchemeControls spin={spin} go={(change) => move.current(change)} />
     </div>

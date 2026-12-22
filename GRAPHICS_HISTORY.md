@@ -617,3 +617,41 @@ Compared with 8d54199, September fair daylight at 15:15, Godot 4.8 Forward+ High
 Checks: `cargo test` in `mason/` (every rooftop on 90 sizes of roof at three levels), `test/godot-mason.mjs` (the Build desk's names against the library's plans), and a town with lots cleared, built on, owned and given back. Not measured: frame time on a graphics card.
 
 Still weak: large slab roofs keep the older service boxes of towers with a skyline top, and a base with its tower in the middle keeps the older deck. Next: whole buildings from the same library in place of the weakest walls.
+
+## 2026-12-22 · Whole designs in place of the weakest walls, and a Build desk of pictures
+
+Eight designs now stand where twelve of the weakest wall styles stood. Each is a whole building drawn by rules in `broadway-and-wall/mason` (`src/d/KEY.rs`, `mats/KEY.txt`): three shapes, three street levels and three finishes that were drawn to go together, for a lot of any size it is offered on, at three levels of detail.
+
+| Design | After | Takes the place of | Floors | Lots |
+| --- | --- | --- | ---: | --- |
+| Main Street shops | brick shop rows, 1880 to 1930 | Retail Parade, before 1946 and some later | 1 to 3 | 8.5 to 70 m |
+| Vaulted shops | Kimbell Art Museum, 1972 | Retail Parade, from 1982 | 1 to 2 | 8.5 to 70 m |
+| Folded roof shops | Norms, Los Angeles, 1957 | Retail Parade, 1946 to 1981 | 1 to 2 | 8.5 to 70 m |
+| Sawtooth works | Ford plant, Richmond, 1931 | Trade Court, Distribution Hall, Bush Terminal, Navy Yard Workshop, Hunts Point Depot | 1 to 4 | 8.5 to 80 m |
+| Garden homes | The Sea Ranch, 1965 | Garden Apartments | 1 to 4 | 8.5 to 60 m |
+| Garden steps | Via Verde, the Bronx, 2012 | Main Street Podium | 4 to 10 | 8.5 to 60 m |
+| Deep precast | Weaver Building, 1968 | Sculpted Precast, Board-Form Concrete | 4 to 30 | 8.5 to 60 m |
+| Ocean liner | Aquatic Park Bathhouse, 1939 | the older Ocean Liner, Motor Inn | 1 to 14 | 8.5 to 60 m |
+
+`mason.gd pick` says who gets one and `FITS` where each goes; `facades.gd RETIRED` names the wall that takes over where none fits, so a saved building keeps a building that suits it. A design is looks only: it is a word in `BuildingDesign.kit`, which nothing prices, and its form is priced as the plain block.
+
+The Build desk asks for a design in five steps, each a row of pictures of the player's own building on its own lot: design, shape, street level, materials, rooftop. Godot draws the pictures (`desk_preview.gd deal`), in the same light at any hour. The property file's "Building" view is now the building the city draws.
+
+Compared with 8d54199 (before the rooftops), September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, the gameplay camera's own pitch, yaw 40°. Whole-frame counters.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Town 65,-147 · 150 m | 3,560 → 2,904 | 10.77M → 11.11M |
+| Town 65,-147 · 300 m | 3,612 → 2,942 | 9.95M → 10.25M |
+| Town 65,-147 · 600 m | 4,308 → 3,813 | 6.45M → 7.36M |
+| Largest city, tall quarter -60,-330 · 300 m | 5,464 → 4,704 | 30.82M → 25.33M |
+| Largest city, dense quarter -360,240 · 300 m | 5,094 → 4,076 | 22.42M → 18.71M |
+| Largest city, middle 0,600 · 600 m | 7,341 → 6,187 | 25.90M → 21.33M |
+
+Draw calls fall 11 to 20% everywhere. Triangles fall 17 to 18% in the largest city and rise 3% (14% at 600 m) in the small town, where these designs stand on more than half of the lots.
+
+The rest of the game knows a design's own shape: the gold line of a player's building runs along its roof edge (`mason/src/crest.rs`), a renovation's scaffold stands against its walls, tenants' names go on its sign boards, and a finished job changes from site to building without a gap.
+
+Checks: `cargo test` in `mason/` (`tests/designs.rs`: every design on 60 lots over its whole range at three levels: drawn, inside its lot, tall enough, nothing to see through, light enough far off), `test/godot-mason.mjs`, `tools/check-preview*.gd`, `check-desk.gd`, `check-city-facades.gd`, and the desk played from an empty lot to breaking ground, at the same price before and after the choices. Not measured: frame time on a graphics card.
+
+Still weak: the brick works that stay (dark pitched roofs on plain boxes) are now the plainest things in a low street. Next: eight designs for middling and tall buildings.

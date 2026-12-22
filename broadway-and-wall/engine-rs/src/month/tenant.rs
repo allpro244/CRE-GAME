@@ -153,6 +153,10 @@ pub fn tenant_fin<'a>(e: &mut Econ, t: &'a mut Tenant) -> &'a mut TenantFin {
 /// tickTenantFin (tenantBooks.ts): a month of the tenant's books.
 pub fn tick_tenant_fin(e: &mut Econ, t: &mut Tenant, rent_due_yr: f64, credit_open: f64) {
     tenant_fin(e, t);
+    tick_open_books(e, t, rent_due_yr, credit_open);
+}
+/// tick_tenant_fin for a tenant whose books are open: it reads the economy and writes the tenant alone.
+pub(super) fn tick_open_books(e: &Econ, t: &mut Tenant, rent_due_yr: f64, credit_open: f64) {
     let sector = t.sector.as_str();
     let prod = trade_prod(e, sector);
     let short = e.nat.as_ref().map_or(4.0, |n| n.policy.0) / 100.0;

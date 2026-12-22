@@ -468,3 +468,29 @@ back 4 to 23 ms. Reading the same state from text takes the engine 270 to 390 ms
 and posting of it. Eleven Great City months (1 to 4, 61 to 64, 120 to 122) are byte for byte main's.
 
 The price is memory: one state waits in the engine from the end of the month ahead until it is used or replaced.
+
+## 18. Round 7 (2026-12-22): work done twice inside a month
+
+A profile of round 6 at year 5 still had half the month on one core, most of it the same answer worked out again.
+
+- **By firm.** Every bidder's room walked the whole city's loans, plans and jobs to find one firm's. While a batch of
+  bids is priced nothing writes those lists, so they are indexed by firm once (`room.rs` `room_memo_scope`).
+- **A desk's sheet and its quotes.** The month asks the same desks the same quote in every round of bids. A sheet is kept
+  on every number it reads of the books, bit for bit, and a quote on its sheet, price and income (`quote.rs`).
+- **The land market**, made again for each lot, is kept on the numbers it is made of and lent to the lanes (`land.rs`).
+- **Records copied to read one field** are read in place (`lots.rs` `uses_in`, `use_share`); a lot's scheme and the label of
+  a bid's limit are worked out only where one is used.
+- **More on the lanes:** the household register's passes, the review of the tape in batches, street firms' own months.
+
+Great City, 4-core cloud host, each build played in turn (mean month, relative numbers only):
+
+| months | main on 2026-12-21 | round 6 | round 7 |
+|---|---|---|---|
+| 1 to 4, four cores | 4.03 s | | 1.02 s |
+| 61 to 65, four cores | | 1.66 and 1.76 s | 1.16 and 1.23 s |
+| 61 to 63, one core | | 2.16 and 2.44 s | 1.60 and 1.68 s |
+| 120 to 122, four cores | 5.41 s | | 1.43 s |
+
+Proof: 28 Great City months (0 to 12, 60 to 70, 119 to 125) and the five saved games on one, three and four cores, byte for
+byte as main played them on 2026-12-21; every engine test with debug assertions on, where kept answers are worked out again
+and compared; the money check.

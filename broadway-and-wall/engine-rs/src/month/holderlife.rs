@@ -444,6 +444,10 @@ fn owed(n: &crate::state::types::DatedNeed, month: f64) -> f64 { n.usd.0 * (1.0 
 pub fn estate_tax_owed(st: &crate::state::types::HolderLifeState, month: f64) -> f64 {
     st.needs.iter().flatten().filter(|n| n.what == crate::state::types::DatedNeedWhat::EstateTax).fold(0.0, |a, n| a + owed(n, month))
 }
+/// The month the last of an estate's assessed bill falls due.
+pub fn estate_tax_due_m(st: &crate::state::types::HolderLifeState) -> Option<f64> {
+    st.needs.iter().flatten().filter(|n| n.what == crate::state::types::DatedNeedWhat::EstateTax).map(|n| n.dueM.0).reduce(f64::max)
+}
 
 /// holderLife.ts datedNeeds: what the holder owes on a date inside `horizon_m`, and the gap its balloons leave.
 pub fn dated_needs(s: &GameState, h: &Holder, horizon_m: f64, maturing: Option<&[Maturing]>) -> f64 {

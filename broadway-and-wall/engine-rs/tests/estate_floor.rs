@@ -30,7 +30,8 @@ fn private_deeds(s: &GameState, p: &JsMap<ParcelRecord>, want: impl Fn(&ParcelRe
 const ESTATE: &str = "testEstate";
 
 /// An estate holding `deeds` with nothing in the bank: a tax bill of `owed` left to pay out of twice that, due in `due_in` months.
-fn estate_on(s: &mut GameState, p: &JsMap<ParcelRecord>, deeds: &[String], owed: f64, due_in: f64) -> Holder {
+/// `settled`: the executors distributed ten months after the death and the bill is still owed.
+fn estate_on(s: &mut GameState, p: &JsMap<ParcelRecord>, deeds: &[String], owed: f64, due_in: f64, settled: bool) -> Holder {
     let mut h = owners::register(s, p).into_iter().find(|h| h.kind == SellerKind::Estate).expect("an estate on the register");
     h.id = ESTATE.into();
     s.retiredHolders.get_or_insert_with(Vec::new).push(h.clone());
@@ -38,12 +39,16 @@ fn estate_on(s: &mut GameState, p: &JsMap<ParcelRecord>, deeds: &[String], owed:
     for b in deeds {
         s.deedHolder.get_or_insert_with(JsMap::new).set(b, serde_json::from_value(serde_json::json!({ "id": ESTATE, "m": s.month.0 })).unwrap());
     }
-    let life: HolderLifeState = serde_json::from_value(serde_json::json!({
+    let mut life: HolderLifeState = serde_json::from_value(serde_json::json!({
         "gen": 0,
         "estate": { "diedM": died, "lettersM": died + 3.0, "taxDueM": died + 9.0, "distM": due + 60.0, "reason": "estate" },
         "levy": { "m": died, "taxUsd": 2.0 * owed, "nyUsd": 0, "commissionUsd": 0, "borrowed": 0, "sold": 0, "extendedM": due },
         "needs": [{ "dueM": due, "usd": owed, "ratePct": 0, "sinceM": due, "what": "estateTax", "to": "the treasury" }],
     })).unwrap();
+    if settled {
+        life.estate.as_mut().unwrap().doneM = Some(JsNum(died + 10.0));
+        s.holderExit.get_or_insert_with(JsMap::new).set(ESTATE, JsNum(died + 10.0));
+    }
     s.holderLife.get_or_insert_with(JsMap::new).set(ESTATE, life);
     s.holderCash.get_or_insert_with(JsMap::new).set(ESTATE, JsNum(0.0));
     h
@@ -72,11 +77,11 @@ fn a_building_is_charged_only_the_interest_its_own_sale_stops() {
         one.m = JsNum(month);
         comps.extend([one.clone(), one.clone(), one]);
 
-        let h = estate_on(s, p, &deeds, 1.0, 10.0);
+        let h = estate_on(s, p, &deeds, 1.0, 10.0, false);
         let worth: f64 = deeds.iter().map(|b| floor_of(s, p, &h, b).k).sum();
         let owed = 0.5 * worth;
-        for due_in in [10.0, -6.0] {
-            let h = estate_on(s, p, &deeds, owed, due_in);
+        for (due_in, settled) in [(10.0, false), (-6.0, false), (10.0, true), (-6.0, true)] {
+            let h = estate_on(s, p, &deeds, owed, due_in, settled);
             for b in &deeds {
                 let f = floor_of(s, p, &h, b);
                 let e = f.estate.unwrap();
@@ -86,7 +91,7 @@ fn a_building_is_charged_only_the_interest_its_own_sale_stops() {
                 let stops = owed.min(f.k - note) * e.rate_pct / 100.0 * months / 12.0;
                 // the bill's charge against this building: what the floor nets under the keep value
                 let charged = f.k + f.prepay - f.f * (1.0 - f.c);
-                assert!(stops > 0.0 && stops < f.k && (charged - stops).abs() < 1.0, "{b}, worth {:.0}, due in {due_in} months: charged {charged:.0} where its sale would stop {stops:.0} of interest", f.k);
+                assert!(stops > 0.0 && stops < f.k && (charged - stops).abs() < 1.0, "{b}, worth {:.0}, due in {due_in} months, settled {settled}: charged {charged:.0} where its sale would stop {stops:.0} of interest", f.k);
                 assert_eq!(e.tax.round(), owed.round(), "{b}: the floor reads a bill of {:.0} where {owed:.0} is left to pay", e.tax);
             }
         }

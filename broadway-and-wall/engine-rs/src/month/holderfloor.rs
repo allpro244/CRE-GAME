@@ -259,7 +259,8 @@ pub fn holder_floor(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
         let taxable = max(0.0, sheet.assets - sheet.debt + sheet.cash);
         let st = s.holderLife.as_ref().and_then(|m| m.get(&h.id));
         // once the executors have assessed the bill, what is left of it to pay
-        let tax = match st.filter(|x| x.levy.is_some()) {
+        let levied = st.filter(|x| x.levy.is_some());
+        let tax = match levied {
             Some(x) => hl::estate_tax_owed(x, s.month.0),
             None => ht::estate_tax_on(taxable, exit_m, s, st.and_then(|x| x.dsue).map_or(0.0, |v| v.0), 0.0).total,
         };
@@ -272,9 +273,11 @@ pub fn holder_floor(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
         let rate_pct = ht::underpayment_rate_pct(s);
         // Interest runs once on the unpaid bill (IRC §6601), so waiting on this building costs only the interest its own
         // sale would stop. At the floor a sale nets the keep value, less the note, and while the due date lies ahead the
-        // wait ends there: the bill is paid then, whether or not the building has sold.
+        // wait ends there: the bill is to be paid then, whether or not the building has sold. An assessed bill carries its
+        // own date, which stays put when the executors distribute and `exit_m` moves on to that month.
         let pays = min(shortfall, max(0.0, k - note.map_or(0.0, |x| x.balance.0)));
-        let wait = if due_m > s.month.0 { min(months_to_sell, due_m - s.month.0) } else { months_to_sell };
+        let bill_m = levied.and_then(hl::estate_tax_due_m).unwrap_or(due_m);
+        let wait = if bill_m > s.month.0 { min(months_to_sell, bill_m - s.month.0) } else { months_to_sell };
         let carry = pays * rate_pct / 100.0 * wait / 12.0;
         let f = (max(0.0, k - carry) + pen) / (1.0 - c);
         return Some(Floor {

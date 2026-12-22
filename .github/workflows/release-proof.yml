@@ -14,16 +14,17 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           $ErrorActionPreference = "Continue"; $ProgressPreference = "SilentlyContinue"
-          gh release download windows-latest --repo ${{ github.repository }} --pattern "GodotPanelsTest-windows.zip" --dir C:\proof
-          Expand-Archive C:\proof\GodotPanelsTest-windows.zip C:\proof\game; Get-Content C:\proof\game\support\build.txt
+          gh release download windows-latest --repo ${{ github.repository }} --pattern "BroadwayAndWall-windows.zip" --dir C:\proof
+          Expand-Archive C:\proof\BroadwayAndWall-windows.zip C:\proof\game; Get-Content C:\proof\game\support\build.txt
+          Get-ChildItem C:\proof\game | ForEach-Object { "FILE $($_.Name)" }; $exe = (Get-ChildItem C:\proof\game -Filter *.exe)[0].FullName
           $pw = ConvertTo-SecureString ("Pr00f-" + [guid]::NewGuid().ToString("N").Substring(0, 12)) -AsPlainText -Force
           New-LocalUser player -Password $pw | Out-Null; Add-LocalGroupMember Users player -ErrorAction SilentlyContinue
           $cred = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\player", $pw)
           icacls C:\proof /grant "player:(OI)(CI)F" /T /Q | Out-Null
-          $p = Start-Process -FilePath C:\proof\game\GodotPanelsTest.exe -ArgumentList "--rendering-method", "dummy" -WorkingDirectory C:\proof\game -Credential $cred -LoadUserProfile -PassThru
+          $p = Start-Process -FilePath $exe -ArgumentList "--rendering-method", "dummy" -WorkingDirectory C:\proof\game -Credential $cred -LoadUserProfile -PassThru
           Start-Sleep 40
           $w = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"
           "game running: $(-not $p.HasExited); web view processes: $(@($w).Count)"
           $w | ForEach-Object { "CMD $($_.CommandLine)" }
-          Get-Process GodotPanelsTest -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Process ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue | Stop-Process -Force
           exit 0

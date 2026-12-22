@@ -157,9 +157,10 @@ async function script(send: (m: object) => void): Promise<void> {
   const overBudget = () => (performance.now() - T) / 60000 > cfg.maxMin;
   // SAVED AS IT GOES (the owner's first PC run stopped in year 1 and left no file): at most every 20 s, between
   // two measured stretches, so the writing never lands in one
-  let lastSave = performance.now();
+  let lastSave = performance.now(), whole = false;
   const saveSoFar = () => {
-    if (performance.now() - lastSave < 20000) return;
+    // (one queued as the last stretch ended would land after the whole file and mark it unfinished)
+    if (whole || performance.now() - lastSave < 20000) return;
     lastSave = performance.now();
     out.total_min = Math.round((performance.now() - T) / 6000) / 10;
     send({ t: "bench-save", page: out, partial: true });
@@ -396,6 +397,7 @@ async function script(send: (m: object) => void): Promise<void> {
   out.total_min = Math.round((performance.now() - T) / 6000) / 10;
   say("done");
   const saved = waitFor((m) => m.t === "bench-saved", 60000);
+  whole = true;
   send({ t: "bench-save", page: out });
   await saved;
 }

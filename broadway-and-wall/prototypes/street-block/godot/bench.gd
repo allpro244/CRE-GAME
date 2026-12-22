@@ -472,7 +472,10 @@ func _system() -> Dictionary:
 	}
 
 
+var whole := false   # the finished file is written: nothing saved "so far" goes over it
 func _save(page, partial := false) -> void:
+	if partial and whole: return
+	whole = not partial
 	if not partial and not cur.is_empty():
 		segs.append(_end())
 	if not partial:

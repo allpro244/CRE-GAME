@@ -1,12 +1,11 @@
 // PORTFOLIO SALE — who can bid, and when silence is a lie.
 //
 //   pnpm engine && pnpm exec node test/portfolio-sale.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 
 let bad = 0;
 const check = (ok, msg) => {

@@ -12,7 +12,7 @@
  * site's outline (siteRing.ts), centred on its area centroid.
  */
 import { formsFor, formTiers, formMetrics, applyStack, floorSpans, schemeFootprint, CUSTOM_FORM, type StackTier } from "@/citygen/forms.mjs";
-import { siteOutline, ringCentroid } from "@/map/real/siteRing";
+import { siteOutline, ringCentroid } from "@/map/siteRing";
 import { SIGNATURE_BY_KEY, type SignatureKey } from "@/godot/signature/signature";
 import { signaturePlan, type SigPlan } from "@/godot/signature/plan";
 import { SIGNATURE_FORMS, formFits } from "@/godot/signature/signature";

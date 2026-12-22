@@ -1,5 +1,6 @@
 // Keep operation boundaries explicit. An action's journal must not be attached
 // to the following month. Save the raw posting identity for defect tests.
+const WRITTEN={lineBal:"line"};   // the engine's field name -> the audit's
 export function observe(E,id,fn) {
   E.rs.journal_begin();
   let value, rows;
@@ -8,7 +9,9 @@ export function observe(E,id,fn) {
     if(!a || !f || !cat || !cp || !Number.isFinite(d)) throw Error("invalid journal "+id);
     return {a,f,cat,cp,d,bbl,line,seq,tx:close==null?undefined:id+"#"+close,id:id+"/"+seq};
   });
-  return {value,legs};
+  // each write came after the first `at` legs of the operation
+  const writes=JSON.parse(E.rs.journal_writes()).map(([a,f,d,site,at])=>({id:`${a}|${WRITTEN[f]??f}`,d,site,seq:at-0.5}));
+  return {value,legs,writes};
 }
 export function distributionChecks(legs) {
   const byOperation=new Map();

@@ -29,12 +29,11 @@
 // when the anchor goes; a delivered centre carries its anchors as tenants and
 // the money moves through the ledger. (The industrial park — a farm bought,
 // rezoned and platted — went with the region map, removed 2026-12-08.)
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { makeCity, PROCEDURAL } = await import(pathToFileURL(join(HERE, "..", "src", "citygen", "index.mjs")).href);
 
 const seed = Number(process.env.BW_SEED ?? 1);

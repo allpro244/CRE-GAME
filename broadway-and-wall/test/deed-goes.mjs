@@ -10,12 +10,11 @@
 // book. Two closes, two checks: an anonymous bid re-draws the register (a
 // different, stable name, one comp); a living firm's bid puts the deed on
 // that firm's balance sheet under its own name, one comp in its name.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let fails = 0;

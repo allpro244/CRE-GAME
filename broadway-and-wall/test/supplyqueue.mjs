@@ -4,8 +4,6 @@
 //
 // Guards the seam that used to let the market absorb an anonymous cohort even
 // when the corresponding frame stalled or disappeared from the map.
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));

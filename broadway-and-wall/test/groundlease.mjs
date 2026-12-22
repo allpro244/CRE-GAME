@@ -1,6 +1,6 @@
 // GROUND LEASES ARE ABSOLUTELY NET, AND THE LEASED FEE SURVIVES A SALE.
 //
-//   pnpm engine && pnpm exec node test/groundlease.mjs
+//   node test/groundlease.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,13 +9,13 @@ const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
-let g = E.newGame(72109, parcels);
+let g = E.firstListings(E.newGame(72109, parcels), parcels, bbls);
 const bbl = bbls.find((x) => parcels[x]?.class === "land" && parcels[x]?.lotArea > 2_000);
 if (!bbl) throw new Error("No land parcel for ground-lease harness.");
 const raw = parcels[bbl];
 const price = Math.round(E.landValue(raw, g.econ));
 g.holdings[bbl] = {
-  bbl, boughtM: 0, costBasis: price, condition: "average",
+  bbl, boughtM: 0, costBasis: price, condition: "standard",
   tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55,
   service: 0, stance: 0, plan: 1, cfHistory: [], groundLeased: true,
 };
@@ -105,7 +105,7 @@ console.log("\nLAND LOAN BLOCKS THE OFFER\n");
   const landPx = Math.round(E.landValue(parcels[landBbl], g.econ));
   let g2 = structuredClone(g);
   g2.holdings[landBbl] = {
-    bbl: landBbl, boughtM: 0, costBasis: landPx, condition: "average",
+    bbl: landBbl, boughtM: 0, costBasis: landPx, condition: "standard",
     tenants: [], loan: {
       product: "land", principal: Math.round(landPx * 0.5),
       balance: Math.round(landPx * 0.5), ratePct: 8, margin: 0,
@@ -195,14 +195,16 @@ console.log("\nLESSEE RESPECTS LEGAL FAR\n");
   if (!gFar.holdings[landBbl]) {
     const landPx = Math.round(E.landValue(parcels[landBbl], gFar.econ));
     gFar.holdings[landBbl] = {
-      bbl: landBbl, boughtM: 0, costBasis: landPx, condition: "average",
+      bbl: landBbl, boughtM: 0, costBasis: landPx, condition: "standard",
       tenants: [], loan: null, assessed: landPx, condIdx: 0.55, svcIdx: 0.55,
       service: 0, stance: 0, plan: 1, cfHistory: [],
     };
   }
+  let programmes = 0, clamps = 0;
   for (const use of ["office", "retail", "industrial", "multifamily"]) {
     const prog = E.groundLesseeBuildableSf(gFar, parcels, landBbl, use);
     if (!prog) continue;
+    programmes++;
     const realized = prog.sf / Math.max(1, E.bareLandRec(parcels, gFar, landBbl).lotArea);
     check(realized <= prog.far + 0.02,
       `${use} lessee FAR ${realized.toFixed(2)} ≤ legal ${prog.far.toFixed(2)} (sf ${prog.sf}, envelope ${Math.round(prog.envelope)})`);
@@ -213,10 +215,12 @@ console.log("\nLESSEE RESPECTS LEGAL FAR\n");
       Math.ceil(prog.far / cov));
     const uncapped = bare.lotArea * cov * fl;
     if (uncapped > prog.envelope * 1.02) {
+      clamps++;
       check(prog.sf <= prog.envelope + 50,
         `${use} clamp bites when uncapped plate (${Math.round(uncapped)}) exceeds envelope`);
     }
   }
+  check(programmes > 0 && clamps > 0, `the lot takes ${programmes} programmes and the envelope binds on ${clamps}`);
 }
 
 console.log("\nSHORT PAPER DOES NOT GIFT THE TOWER\n");
@@ -310,12 +314,12 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
   let g6 = structuredClone(g);
   g6.holdings[bbl].broker = true;
   g6.lois = [{
-    id: 1, bbl, name: "Fake Tenant LLC", kind: "new", use: "office",
+    id: 1, bbl, name: "Fake Tenant LLC", kind: "new", use: "office", sector: "finance", net: false,
     sf: 10_000, rentPsf: 40, tiPsf: 60, freeM: 3, termM: 120,
     expiresM: g6.month + 3, credit: 1, stage: "open",
   }];
   g6.asks = [{
-    id: 1, bbl, name: "Nobody", tenantStartM: 0, askPsf: 30, currentPsf: 40,
+    id: 1, bbl, name: "Nobody", tenantStartM: 0, sf: 10_000, askPsf: 30, currentPsf: 40, arrivedM: g6.month,
     addM: 36, expiresM: g6.month + 3,
   }];
   const cashBefore = g6.cash;

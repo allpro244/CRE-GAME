@@ -14,7 +14,7 @@ function ownVacant(g, bbl) {
   const next = structuredClone(g);
   next.cash -= price;
   next.holdings[bbl] = {
-    bbl, boughtM: 0, costBasis: price, condition: "average",
+    bbl, boughtM: 0, costBasis: price, condition: "standard",
     tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55,
     service: 0, stance: 0, plan: 1, cfHistory: [],
   };

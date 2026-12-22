@@ -306,11 +306,11 @@ export function startGodotBridge() {
       if (nk !== namesKey) { namesKey = nk; send(nm); }
     }
     // step 4 (light): the Graphics setting picks Godot's look (city.gd apply_graphics)
-    if (!p || s.graphics !== p.graphics || s.graphicsOverrides !== p.graphicsOverrides) {
+    if (p && (s.graphics !== p.graphics || s.graphicsOverrides !== p.graphicsOverrides)) {
       send({ t: "graphics", q: s.graphics, overrides: BENCH ? {} : s.graphicsOverrides });
     }
     // the Display setting: windowed or fullscreen (shell.gd set_display)
-    if (!p || s.display !== p.display) send({ t: "display", mode: s.display });
+    if (p && s.display !== p.display) send({ t: "display", mode: s.display });
     // the active lens's colours, lot by lot (lensItems.ts), only when they change
     if (!p || s.lens !== p.lens || s.game !== p.game || s.parcels !== p.parcels || lensVer !== nativeReadsVersion()) {
       lensVer = nativeReadsVersion();
@@ -377,6 +377,13 @@ export function startGodotBridge() {
   };
   useStore.subscribe((s) => quiet(s));
   quiet(useStore.getState());
+  // THE SAVED GRAPHICS AND DISPLAY, once as the page opens and so before any town: `sync` only hears of changes, and
+  // Godot would keep its own look (Max) whatever the menu shows. The benchmark sets its own levels.
+  if (!BENCH) {
+    const s = useStore.getState();
+    send({ t: "graphics", q: s.graphics, overrides: s.graphicsOverrides });
+    send({ t: "display", mode: s.display });
+  }
   useStore.subscribe((s, p) => benchTime("sync(all)", () => sync(s, p)));
   // the engine's answers land after the lens was painted at its empty values: paint it again
   nativeReadsSubscribe(() => { const s = useStore.getState(); sync(s, s); });

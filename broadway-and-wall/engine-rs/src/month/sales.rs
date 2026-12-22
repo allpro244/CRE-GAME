@@ -42,14 +42,14 @@ pub fn assemblage_gain(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut To
         if pr.bldgArea.0 > 0.0 { demo += super::value::wreck_cost(pr.bldgArea.0, st.econ.costIdx.0); }
         let o = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(st, r, b)), end_m: super::team::deed_end_m(st, r, b), exit_px: None, income: false };
         let lt = m.as_ref().and_then(|mk| super::firmplans::lot_of(st, pr, mk));
-        held += super::firmplans::firm_limit(st, &lp, &recs, r, pr, v.as_ref(), &o, lt.as_ref()).map_or(0.0, |l| l.max);
+        held += super::firmplans::limit_of(st, &lp, &recs, r, pr, v.as_ref(), &o, lt.as_ref()).map_or(0.0, |l| l.max);
     }
     let mut block = rec.clone();
     block.class = AssetClass::Land;
     block.bldgArea = crate::state::JsNum(0.0);
     block.lotArea = crate::state::JsNum(lot);
     let lt = m.as_ref().and_then(|mk| super::firmplans::lot_of(st, &block, mk));
-    let whole = super::firmplans::firm_limit(st, &lp, &recs, r, &block, None, &super::firmplans::PlanOpts::default(), lt.as_ref()).map_or(0.0, |l| l.max);
+    let whole = super::firmplans::limit_of(st, &lp, &recs, r, &block, None, &super::firmplans::PlanOpts::default(), lt.as_ref()).map_or(0.0, |l| l.max);
     whole - demo - held
 }
 
@@ -258,7 +258,7 @@ pub fn unsolicited_bidder(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
             let town = Town::new(s, p);
             town.read(s, |lp, recs, lot_for| {
                 let lot = lot_for(rec);
-                super::firmplans::firm_limit(s, lp, recs, &s.rivals[ri], rec, view.as_ref(), &super::firmplans::PlanOpts::default(), lot.as_ref()).map_or(0.0, |l| l.max)
+                super::firmplans::limit_of(s, lp, recs, &s.rivals[ri], rec, view.as_ref(), &super::firmplans::PlanOpts::default(), lot.as_ref()).map_or(0.0, |l| l.max)
             })
         });
         if mx >= value { return Some(Caller { ri, why: format!("They own {n} similar buildings."), mult: None }); }
@@ -371,9 +371,9 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
     }
     let top = merged[0].price.0;
     let title = format!("{} bid{} in at {addr}", merged.len(), if merged.len() == 1 { "" } else { "s" });
-    let body = format!("Best is {} from {}{}. {} The list is on Deals and on the property — it will not wait forever.", money(top), merged[0].name,
-        if merged.len() > 1 { format!(", against {} second", money(merged[1].price.0)) } else { String::new() },
-        if top >= sale.ask.0 { "Over the whisper.".to_string() } else { format!("{}% under the whisper.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) });
+    let body = format!("Best bid {} from {}{}. {} Answer under Deals. Bids do not wait forever.", money(top), merged[0].name,
+        if merged.len() > 1 { format!(", then {}", money(merged[1].price.0)) } else { String::new() },
+        if top >= sale.ask.0 { "It is at or above your asking price.".to_string() } else { format!("It is {}% below your asking price.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) });
     sale_alert(s, title, body, money(top));
 }
 fn bid_defaults() -> Bid {

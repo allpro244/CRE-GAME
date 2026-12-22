@@ -23,27 +23,27 @@ export function nextDue(g: GameState, parcels: ParcelTable | null): NextDue | nu
   const out: NextDue[] = [];
   for (const t of Object.values(g.talks ?? {})) {
     if (t.agreed && t.closeByM !== undefined) {
-      out.push({ m: t.closeByM - 1, what: "Fund", title: `Fund the purchase of ${addr(t.bbl)} by ${monthLabel(t.closeByM - 1)} — the deposit is lost the month after`, key: `contract:${t.bbl}`, bbl: t.bbl });
+      out.push({ m: t.closeByM - 1, what: "Purchase", title: `Close the purchase of ${addr(t.bbl)} by ${monthLabel(t.closeByM - 1)}. After that the deposit is lost.`, key: `contract:${t.bbl}`, bbl: t.bbl });
     }
   }
   for (const l of g.lois) {
     if (!loiNeedsPrincipal(g, l)) continue;
-    out.push({ m: l.expiresM - 1, what: "Letter", title: `Answer ${l.name} on ${addr(l.bbl)} by ${monthLabel(l.expiresM - 1)}`, key: `loi:${l.id}`, bbl: l.bbl });
+    out.push({ m: l.expiresM - 1, what: "Letter", title: `Answer the letter from ${l.name} at ${addr(l.bbl)} by ${monthLabel(l.expiresM - 1)}.`, key: `loi:${l.id}`, bbl: l.bbl });
   }
   for (const h of Object.values(g.holdings)) {
     const o = h.sale?.offer;
     if (o && !(o.contract && !o.held)) {
-      out.push({ m: o.expiresM, what: "Offer", title: `Offer on ${addr(h.bbl)} lapses ${monthLabel(o.expiresM)}`, key: `offer:${h.bbl}:${o.price}`, bbl: h.bbl });
+      out.push({ m: o.expiresM, what: "Offer", title: `The offer for ${addr(h.bbl)} lapses in ${monthLabel(o.expiresM)}.`, key: `offer:${h.bbl}:${o.price}`, bbl: h.bbl });
     }
     if (h.loan && h.loan.maturityM - g.month <= 12) {
-      out.push({ m: h.loan.maturityM, what: "Balloon", title: `Loan on ${addr(h.bbl)} balloons ${monthLabel(h.loan.maturityM)}`, bbl: h.bbl });
+      out.push({ m: h.loan.maturityM, what: "Loan", title: `The loan on ${addr(h.bbl)} is due in ${monthLabel(h.loan.maturityM)}.`, bbl: h.bbl });
     }
   }
   if (g.facility && g.facility.maturityM - g.month <= 12) {
-    out.push({ m: g.facility.maturityM, what: "Balloon", title: `The ${g.facility.lender} facility balloons ${monthLabel(g.facility.maturityM)}` });
+    out.push({ m: g.facility.maturityM, what: "Loan", title: `The portfolio facility from ${g.facility.lender} is due in ${monthLabel(g.facility.maturityM)}.` });
   }
   for (const w of Object.values(g.workouts ?? {})) {
-    out.push({ m: w.decideM, what: w.stage === "foreclosure" ? "Auction" : "Lender", title: `${w.lender} ${w.stage === "foreclosure" ? "sells" : "decides on"} ${addr(w.bbl)} ${monthLabel(w.decideM)}`, bbl: w.bbl });
+    out.push({ m: w.decideM, what: w.stage === "foreclosure" ? "Auction" : "Lender", title: `${w.lender} ${w.stage === "foreclosure" ? "sells" : "decides what happens to"} ${addr(w.bbl)} in ${monthLabel(w.decideM)}.`, bbl: w.bbl });
   }
   const live = out.filter((d) => d.m >= g.month).sort((a, b) => a.m - b.m);
   return live[0] ?? null;

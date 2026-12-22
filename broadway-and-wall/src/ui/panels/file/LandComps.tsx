@@ -29,7 +29,7 @@ export function LandComps({ game, parcels, bbl }: { game: GameState; parcels: Pa
               <td className="mono">{usd(c.price)}{c.forced ? <em>forced sale</em> : c.offMarket ? <em>off-market</em> : null}</td>
               <td className="mono">${c.psf.toFixed(0)}</td>
               <td className="mono">{sf(Math.round(c.lotSf))}</td>
-              <td>{c.zone} · FAR {c.far.toFixed(1)}</td>
+              <td title={`Zoned ${c.zone}: ${c.far.toFixed(1)} sf of floor allowed for each sf of land (FAR, the floor area ratio)`}>{c.zone} · FAR {c.far.toFixed(1)}</td>
               <td>{monthLabel(c.soldM)}</td>
               <td className="mono">{c.demand}/100</td>
               <td className="mono">{c.km < 1 ? `${Math.round(c.km * 1000)} m` : `${c.km.toFixed(1)} km`}</td>

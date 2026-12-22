@@ -22,9 +22,11 @@ import { landingPoint, coastBearingAt } from "./natural.mjs";
 import { buildCityData } from "./build.mjs";
 import { SIZES, DEFAULT_SIZE, scaleCity } from "./cities.mjs";
 import { islandConfig, islandName } from "./island.mjs";
+import { ISLAND, ISLAND_NAME, manhattanIslandConfig } from "./manhattanIsland.mjs";
 import { MANHATTAN, manhattanConfig, manhattanName, EXTENTS, DEFAULT_EXTENT, extentList, loadManhattanPlat, setManhattanPlat } from "./manhattan.mjs";
 
 export { SIZES, DEFAULT_SIZE };
+export { ISLAND };
 export { MANHATTAN, EXTENTS, DEFAULT_EXTENT, extentList };
 // for the town worker, which cannot fetch the plat itself from the single-file build
 export { loadManhattanPlat, setManhattanPlat };
@@ -64,8 +66,8 @@ export const DEVELOPMENT = [
   { id: "provincial", name: "Provincial",  note: "A busier downtown with taller buildings on suitable sites." },
   { id: "harbour",    name: "Established", note: "An established centre with fewer sites left for new construction." },
   { id: "spiky",      name: "Boomtown",    note: "Low-rise blocks with scattered sites for towers." },
-  { id: "capital",    name: "Capital",     note: "A dense centre where redevelopment plays a larger role." },
-  { id: "metropolis", name: "Metropolis",  note: "The most built-up setting. Few open lots. Tower heights vary by site." },
+  { id: "capital",    name: "Dense",     note: "A dense centre where redevelopment plays a larger role." },
+  { id: "metropolis", name: "Fully built",  note: "The most built-up setting. Few open lots. Tower heights vary by site." },
 ];
 export const DEFAULT_DEVELOPMENT = "village";
 
@@ -116,6 +118,7 @@ export function cityList() {
  */
 export function cityName(cityId, seed, opts) {
   if (cityId === PROCEDURAL) return islandName(seed);
+  if (cityId === ISLAND) return ISLAND_NAME;
   if (cityId === MANHATTAN) return manhattanName(opts?.size);
   return cityId;
 }
@@ -316,7 +319,7 @@ export function makeCity(cityId, seed, opts) {
   if (LEGACY_DRAWN.has(cityId)) {
     throw new Error(`removed city: ${cityId} — all islands are generated from a seed now`);
   }
-  if (cityId !== PROCEDURAL && cityId !== MANHATTAN) throw new Error(`unknown city: ${cityId}`);
+  if (cityId !== PROCEDURAL && cityId !== MANHATTAN && cityId !== ISLAND) throw new Error(`unknown city: ${cityId}`);
   // A WRITTEN-DOWN CITY DOES NOT TAKE A SIZE, it takes an extent. `scaleCity`
   // multiplies every position and extent, and doing that to a traced Manhattan
   // gives a fictional island shaped like a shrunken one with real-sized blocks
@@ -324,17 +327,19 @@ export function makeCity(cityId, seed, opts) {
   // the extent id for this city, which is what the picker writes into it, and
   // the same field still identifies the town in a save.
   const manhattan = cityId === MANHATTAN;
-  const sizeId = manhattan
+  // the handmade island has one size: the one it is drawn at (manhattanIsland.mjs)
+  const drawn = cityId === ISLAND;
+  const sizeId = drawn ? "island" : manhattan
     ? (opts?.size && EXTENTS[opts.size] ? opts.size : DEFAULT_EXTENT)
     : (opts?.size && SIZES[opts.size] ? opts.size : DEFAULT_SIZE);
-  const cfg0 = manhattan
+  const cfg0 = drawn ? manhattanIslandConfig(seed) : manhattan
     ? manhattanConfig(seed, { extent: sizeId, planV: opts?.planV ?? CITY_PLAN })
     : scaleCity(islandConfig(seed, { planV: opts?.planV ?? CITY_PLAN, parks: opts?.parks }), SIZES[sizeId].k);
   // NATURAL STREETS (beta): the same island, coast, parks, boulevards and
   // names, with one street network grown over it instead of a template per
   // district (natural.mjs). The survey SEAMS go — they are the hard lines the
   // natural network exists to remove; the boulevards stay.
-  const cfg = !manhattan && opts?.streets === "natural" ? naturalConfig(cfg0, SIZES[sizeId].k) : cfg0;
+  const cfg = !manhattan && !drawn && opts?.streets === "natural" ? naturalConfig(cfg0, SIZES[sizeId].k) : cfg0;
   // The street plan: the current one unless a save asks for the plan its
   // town was cut with (see CITY_PLAN and GameState.cityPlan).
   const city = generateCity({ ...cfg, seed: seed >>> 0, density: opts?.density, planV: opts?.planV ?? CITY_PLAN });
@@ -351,7 +356,7 @@ export function makeCity(cityId, seed, opts) {
     id: cityId,
     seed: seed >>> 0,
     size: sizeId,
-    sizeK: manhattan ? 0 : SIZES[sizeId].k,
+    sizeK: manhattan || drawn ? 0 : SIZES[sizeId].k,
     name: cfg.name,
     parcels: data.parcels,
     adjacency: data.adjacency,
@@ -361,6 +366,6 @@ export function makeCity(cityId, seed, opts) {
     buildingFeatures: data.tileBuildings,
     context: city.context,
     buildings3d: data.buildings3d,
-    stats: { ...data.stats, blocks: city.stats?.blocks ?? 0, coverage: city.stats?.coverage?.pct ?? 0 },
+    stats: { ...data.stats, blocks: city.stats?.blocks ?? 0, coverage: city.stats?.coverage?.pct ?? 0, ...(drawn ? { handHeld: city.stats.handHeld } : {}) },
   };
 }

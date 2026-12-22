@@ -269,7 +269,8 @@ fn land_read_json(s: &GameState, rec: &ParcelRecord) -> Option<Value> {
 fn value_bridge(s: &mut GameState, rec: &ParcelRecord, h: &Holding) -> Option<Value> {
     let o = lots::with_parcels(|p| { let mut dv = crate::month::streetmonth::DeskViews::new(p); crate::month::credit::owned_value_parts(s, &mut dv, rec, h) });
     let parts = o.parts?;
-    build_bridge(rec, &s.econ, &crate::month::holding::HoldView::of(h), s.month.0, &h.bbl, &parts, o.leaving_adj, o.roll_adj, o.value)
+    let sales = if h.groundLeased == Some(true) { 1.0 } else { crate::month::mark::market_adj(s, rec) };
+    build_bridge(rec, &s.econ, &crate::month::holding::HoldView::of(h), s.month.0, &h.bbl, &parts, o.leaving_adj, o.roll_adj, o.value, sales)
 }
 /// value.ts marketValueBridge: yours through valueBridge; a disclosed building's on the vessel marketAppraisal marks.
 fn market_value_bridge(s: &mut GameState, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> Option<Value> {
@@ -286,11 +287,12 @@ fn market_value_bridge(s: &mut GameState, rec: &ParcelRecord, bbl: &str, grade: 
     vessel.cost_basis = 0.0;
     vessel.assessed = Some(value::asset_value(&lp, rec, &s.econ, cond, Some(idx)));
     let p = appraise::holding_value_parts(&lp, rec, &s.econ, &vessel, Some(s.month.0));
-    build_bridge(rec, &s.econ, &vessel, s.month.0, bbl, &p, 0.0, 0.0, p.value)
+    build_bridge(rec, &s.econ, &vessel, s.month.0, bbl, &p, 0.0, 0.0, p.value, crate::month::mark::market_adj(s, rec))
 }
-/// value.ts buildBridge: the appraisal's steps, small ones folded into "other", and the facts the lines quote.
+/// value.ts buildBridge: the appraisal's steps, small ones folded into "other", and the facts the lines quote. `sales`:
+/// what recent buyers paid against the appraisers' read (mark::market_adj), which every other appraisal is times.
 #[allow(clippy::too_many_arguments)]
-fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldView, month: f64, bbl: &str, p: &appraise::ValueParts, leaving_adj: f64, roll_adj: f64, mark: f64) -> Option<Value> {
+fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldView, month: f64, bbl: &str, p: &appraise::ValueParts, leaving_adj: f64, roll_adj: f64, raw_mark: f64, sales: f64) -> Option<Value> {
     use crate::month::holding;
     if !p.building { return None; }
     let mut raw: Vec<(&str, f64)> = Vec::new();
@@ -321,6 +323,8 @@ fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldVie
     raw.push(("groundRent", p.value - freehold));
     raw.push(("leaving", leaving_adj));
     raw.push(("rollover", roll_adj));
+    let mark = raw_mark * sales;
+    raw.push(("sales", mark - raw_mark));
     let (lo, mid, hi) = screens::appraise(bbl, mark);
     raw.push(("appraiser", mid - mark));
     let small = max(1000.0, mark.abs() * 0.005);

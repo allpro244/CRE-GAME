@@ -3059,6 +3059,32 @@ pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
     heldviews::new_hold();
     Ok(format!("{{\"at\":{},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
 }
+/// A STATE ON ITS WAY FROM ONE ENGINE THREAD TO THE OTHER, under the key the page gave it (state/nativeMonth.ts): the
+/// month ahead starts on a copy of the state the first thread holds, and hands the state it ends on back. It never
+/// becomes text on the way, so the page posts no 34 MB state twice a month. One waits at a time: another replaces it.
+static PASSED: std::sync::Mutex<Option<(String, GameState)>> = std::sync::Mutex::new(None);
+/// The held state's JSON; the state itself waits under `key` for the other thread, and is held no longer.
+pub fn pass_json(key: &str) -> Result<String, String> {
+    let s = HELD.with(|h| h.borrow_mut().take()).ok_or("no state held")?;
+    let text = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    *PASSED.lock().unwrap() = Some((key.to_string(), s));
+    Ok(text)
+}
+/// A copy of the held state waits under `key` for the other thread.
+pub fn lend(key: &str) -> Result<(), String> {
+    let s = with_held(|s| Ok(s.clone()))?;
+    *PASSED.lock().unwrap() = Some((key.to_string(), s));
+    Ok(())
+}
+/// The state waiting under `key`, held here from now on. Only that one: an error where it is gone or another's.
+pub fn take_passed(key: &str) -> Result<(), String> {
+    let mut p = PASSED.lock().unwrap();
+    if !p.as_ref().is_some_and(|(k, _)| k == key) { return Err("no such state passed".into()); }
+    let (_, s) = p.take().unwrap();
+    drop(p);
+    hold_state(s);
+    Ok(())
+}
 /// The held state's JSON, and it is no longer held.
 pub fn release_json() -> Result<String, String> {
     let s = HELD.with(|h| h.borrow_mut().take()).ok_or("no state held")?;

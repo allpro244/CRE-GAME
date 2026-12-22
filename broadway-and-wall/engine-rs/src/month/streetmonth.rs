@@ -22,6 +22,7 @@ use std::rc::Rc;
 use crate::fmath::{exp, log};
 use super::pows::pow;
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
+use crate::fxhash::FxMap;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::{JsMap, JsNum};
 use crate::state::types::*;
@@ -139,7 +140,7 @@ fn firm_need_now(s: &mut GameState, t: &mut Tenant, ind: &HashMap<u64, f64>) -> 
 }
 
 /// staffMonth: one month of a firm's headcount
-pub(super) fn staff_month(s: &mut GameState, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &HashMap<u64, f64>) -> f64 {
+pub(super) fn staff_month(s: &GameState, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &HashMap<u64, f64>) -> f64 {
     let e = &s.econ;
     let ind = t.ind.map(|v| v.0).or_else(|| t.fid.and_then(|f| ind_of.get(&key(f.0)).copied()));
     let i_emp = idx(ind).and_then(|i| e.eco.as_ref().and_then(|x| x.emp.as_ref()).and_then(|v| v.get(i)).map(|v| v.0));
@@ -268,6 +269,8 @@ struct Bld {
     min: [f64; 3],
     /// expenseLoadPsf by use, worked out at its first read
     load: [Cell<Option<f64>>; 3],
+    /// the value it is assessed at (one number, whichever use's load asks), with its roll's change count when read
+    assessed: Cell<(u32, f64)>,
 }
 impl Bld {
     fn mkt(&self, k: usize) -> f64 { self.mkt[k].unwrap_or(0.0) }
@@ -293,15 +296,15 @@ struct View<'p> {
     snap: lots::TownSnap,
     market: Option<crate::land::market::Market>,
     m: f64,
-    /// each street bbl's owner, the last firm listing it
-    owners: HashMap<String, usize>,
+    /// each street bbl's owner, the last firm listing it (read by key only)
+    owners: FxMap<String, usize>,
     rolls: Vec<String>,
     /// each roll's building by its place (the rolls keep theirs while a view lives), read once
     at: Vec<Option<Option<Rc<Bld>>>>,
     /// each roll's catchment, where the town's are known (no catchment moves while a view lives)
     catches: Vec<Option<f64>>,
     foot_tot: f64,
-    loc_of: HashMap<String, f64>,
+    loc_of: FxMap<String, f64>,
     catch_mean: f64, loc_mean: f64,
     ctx: LocCtx,
     mtl: [Cell<Option<f64>>; 3],
@@ -309,20 +312,45 @@ struct View<'p> {
     going: [Cell<Option<f64>>; 3],
     asking: [Cell<Option<Option<f64>>>; 3],
     by_use: [Option<Rc<Vec<usize>>>; 3],
-    /// the space to let by use, kept only while the search's pass runs (`tick_firms`, step 3)
-    shelf: Option<[Option<Rc<Vec<Suite>>>; 3]>,
+    /// shop's reading of each roll's building by use, by the roll's place (see Look)
+    look: [Vec<Look>; 3],
+    /// the month's own view (tick_firms): every change to a roll goes through roll_mut while it lives, so a Look may stand
+    keep: bool,
     player: [Vec<PCand>; 3],
 }
-/// One building's space to let as a broker weighs it: all that does not turn on the firm looking
-struct Suite { ri: usize, b: Rc<Bld>, avail: f64, root: f64, reach: f64, held: f64, keen: Cell<Option<f64>> }
+/// One building's space of one use as a broker weighs it, whichever firm is looking: `v` the roll's change count it was
+/// read at (0: never). Every number is a function of the roll, the building and the month, so while the count stands it
+/// is the number shop would work out again (checked in debug builds).
+#[derive(Clone, Copy)]
+struct Look { v: u32, avail: f64, floor: f64, sc: f64, care: f64, root: f64, let_w: f64, keen: f64, reach: f64 }
+const UNREAD: Look = Look { v: 0, avail: 0.0, floor: 0.0, sc: 0.0, care: 0.0, root: 0.0, let_w: 0.0, keen: f64::NAN, reach: 0.0 };
+impl Look {
+    fn read(b: &Bld, r: &StreetRoll, k: usize, m: f64) -> Look {
+        let avail = avail_of(b, r, k, m);
+        let let_share = 1.0 - avail / b.cap(k);
+        Look { v: 0, avail, floor: b.min[k], sc: b.sc(k), care: b.care, root: avail.sqrt(), let_w: 0.85 + 0.15 * let_share, keen: f64::NAN, reach: 0.0 }
+    }
+    #[cfg(debug_assertions)]
+    fn bits(&self) -> [u64; 8] { [self.avail, self.floor, self.sc, self.care, self.root, self.let_w, self.keen, self.reach].map(f64::to_bits) }
+}
+/// shop's (keen, reach): the building's price against its market rent, and how far its listing carries
+fn keen_reach(s: &mut GameState, b: &Bld, ri: usize, k: usize, kp: f64, m: f64) -> (f64, f64) {
+    let mkt = b.mkt(k);
+    let keen = if mkt > 0.0 && kp != 0.0 { min(4.0, pow(mkt / max(0.01, tm::posted_eff(&book_of(s, ri, k, mkt, m))), kp)) } else { 1.0 };
+    let r = roll(s, ri);
+    (keen, lr::reach_of(r.vac.as_ref().and_then(|x| x.get(COMM[k])).map_or(0.0, |at| m - at.0), r.broker == Some(true)))
+}
+thread_local! {
+    /// How often each roll has been handed out to be changed this month (roll_mut), by its place; set to 1 as the month begins.
+    static TOUCHED: RefCell<Vec<Cell<u32>>> = const { RefCell::new(Vec::new()) };
+}
 
 fn roll<'a>(s: &'a GameState, ri: usize) -> &'a StreetRoll { &s.econ.streetRolls.as_ref().unwrap().0[ri].1 }
-fn roll_mut(s: &mut GameState, ri: usize) -> &mut StreetRoll { &mut s.econ.streetRolls.as_mut().unwrap().0[ri].1 }
-fn roll_ix(s: &GameState, bbl: &str) -> Option<usize> {
-    let r = s.econ.streetRolls.as_ref()?;
-    if r.get(bbl).is_none() { return None; }
-    r.0.iter().position(|(b, _)| b == bbl)
+fn roll_mut(s: &mut GameState, ri: usize) -> &mut StreetRoll {
+    TOUCHED.with(|t| if let Some(n) = t.borrow().get(ri) { n.set(n.get() + 1) });
+    &mut s.econ.streetRolls.as_mut().unwrap().0[ri].1
 }
+fn roll_ix(s: &GameState, bbl: &str) -> Option<usize> { s.econ.streetRolls.as_ref()?.position(bbl) }
 fn let_of(r: &StreetRoll, k: &str) -> f64 { r.t.iter().fold(0.0, |a, t| a + if street::use_of(t) == k { t.sf.0 } else { 0.0 }) }
 fn not_ready(r: &StreetRoll, k: &str, m: f64) -> f64 {
     r.ready.as_ref().map_or(0.0, |rs| rs.iter().fold(0.0, |a, x| a + if x.r#use.as_str() == k && x.readyM.0 > m { x.sf.0 } else { 0.0 }))
@@ -332,7 +360,7 @@ fn avail_of(b: &Bld, r: &StreetRoll, k: usize, m: f64) -> f64 { max(0.0, round(b
 fn exp_of(e: &Econ, k: &str, load: f64, term_m: f64) -> f64 { street::tenant_expense_psf_yr(street::lease_basis(k), load, term_m, e) }
 
 /// A street building as the month reads it, from its lot
-fn bld_of(s: &GameState, m: f64, owners: &HashMap<String, usize>, bbl: &str, rec: std::sync::Arc<ParcelRecord>) -> Bld {
+fn bld_of(s: &GameState, m: f64, owners: &FxMap<String, usize>, bbl: &str, rec: std::sync::Arc<ParcelRecord>) -> Bld {
     let cond = flats::grade_of(s, &rec);
     let owner = owners.get(bbl).copied();
     let cond_idx = if owner.is_some() { rent::initial_cond_idx(&rec, m, Some(cond)) } else { holding::cond_idx_for_grade(s, &rec, Some(cond)) };
@@ -340,7 +368,7 @@ fn bld_of(s: &GameState, m: f64, owners: &HashMap<String, usize>, bbl: &str, rec
     let loan = s.streetLoans.as_ref().and_then(|l| l.get(bbl));
     let stressed = owner.is_some_and(|o| truthy(s.rivals[o].stressMs)) || loan.is_some_and(|l| l.status != StreetLoanStatus::Current);
     let mut b = Bld { bbl: bbl.to_string(), pos: tm::pos_of(&rec), cond, cond_idx, care, stressed, mkt: [None; 3], sc: [None; 3], cap: [None; 3],
-        min: [0.0; 3], load: Default::default(), rec };
+        min: [0.0; 3], load: Default::default(), assessed: Cell::new((0, 0.0)), rec };
     for k in 0..3 {
         let c = lots::use_rentable_sf(&b.rec, COMM[k]);
         if c > 0.0 {
@@ -365,15 +393,15 @@ impl<'p> View<'p> {
     /// marketView with the month's location context when one is already built (tenantMarket.ts locCtx's memo)
     fn new_with(s: &mut GameState, p: &'p P, ctx0: Option<LocCtx>) -> View<'p> {
         let m = s.month.0;
-        let mut owners = HashMap::new();
+        let mut owners = FxMap::default();
         for (i, r) in s.rivals.iter().enumerate() { for b in &r.bbls { owners.insert(b.clone(), i); } }
         let rolls: Vec<String> = s.econ.streetRolls.as_ref().map_or(Vec::new(), |r| r.keys().map(|k| k.to_string()).collect());
         let snap = lots::TownSnap::new(s, p);
         let market = crate::month::land::market_of(&s.econ);
         let ctx = match ctx0 { Some(c) => c, None => locctx::loc_ctx(s, p) };
-        let mut v = View { p, snap, market, m, owners, at: vec![None; rolls.len()], catches: Vec::new(), rolls, foot_tot: 0.0, loc_of: HashMap::new(), catch_mean: 0.0, loc_mean: 0.0,
+        let mut v = View { p, snap, market, m, owners, at: vec![None; rolls.len()], catches: Vec::new(), rolls, foot_tot: 0.0, loc_of: FxMap::default(), catch_mean: 0.0, loc_mean: 0.0,
             ctx, mtl: Default::default(), typ: Default::default(), going: Default::default(), asking: Default::default(),
-            by_use: [None, None, None], shelf: None, player: [Vec::new(), Vec::new(), Vec::new()] };
+            by_use: [None, None, None], look: Default::default(), keep: false, player: [Vec::new(), Vec::new(), Vec::new()] };
         if let Some(foot) = s.blockFoot.as_ref() { for (_, x) in foot.0.iter() { v.foot_tot += x.0; } }
         if s.blockFoot.is_some() {
             // every roll's building and catchment is read here, on the state as it stands: shared out, then told in the rolls' order
@@ -443,10 +471,23 @@ impl<'p> View<'p> {
         let l = *self.loc_of.get(bbl)?;
         if self.catch_mean > 0.0 && self.loc_mean > 0.0 && l > 0.0 { Some((c / self.catch_mean) / (l / self.loc_mean)) } else { None }
     }
-    fn load_of(&self, s: &GameState, b: &Bld, k: usize) -> f64 {
+    /// The roll's change count this month, 0 where nothing read of it may be kept (not the month's own view).
+    fn count(&self, ri: usize) -> u32 { if self.keep { TOUCHED.with(|t| t.borrow()[ri].get()) } else { 0 } }
+    fn load_of(&self, s: &GameState, ri: usize, b: &Bld, k: usize) -> f64 {
         if let Some(v) = b.load[k].get() { return v; }
-        let lp = value::LandPx::new(&s.econ, self.market.as_ref());
-        let v = lr::expense_load_psf(&lp, &b.rec, &s.econ, b.cond, COMM[k], None);
+        self.load_on(&value::LandPx::new(&s.econ, self.market.as_ref()), s, ri, b, k)
+    }
+    /// load_of on a land market already set up
+    fn load_on(&self, lp: &value::LandPx, s: &GameState, ri: usize, b: &Bld, k: usize) -> f64 {
+        if let Some(v) = b.load[k].get() { return v; }
+        // the assessed value reads the building, its own roll and the month's market, so it stands while the roll does
+        let (n, was) = b.assessed.get();
+        let now = self.count(ri);
+        let a = if n != 0 && n == now { was } else { lr::assessed_at(lp, &b.rec, &s.econ, b.cond) };
+        #[cfg(debug_assertions)]
+        assert_eq!(a.to_bits(), lr::assessed_at(lp, &b.rec, &s.econ, b.cond).to_bits(), "the assessed value of {} moved in the month", b.bbl);
+        b.assessed.set((now, a));
+        let v = lr::expense_load_psf(lp, &b.rec, &s.econ, b.cond, COMM[k], Some(a));
         b.load[k].set(Some(v));
         v
     }
@@ -459,11 +500,13 @@ impl<'p> View<'p> {
     fn typ_load(&mut self, s: &GameState, k: usize) -> f64 {
         if let Some(v) = self.typ[k].get() { return v; }
         let (mut w, mut v) = (0.0, 0.0);
-        for i in 0..self.rolls.len() {
-            let Some(b) = self.bld(s, i) else { continue };
+        for ri in 0..self.rolls.len() { self.bld(s, ri); }
+        let lp = value::LandPx::new(&s.econ, self.market.as_ref());
+        for (ri, b) in self.at.iter().enumerate() {
+            let Some(Some(b)) = b else { continue };
             let c = b.cap(k);
             if !(c > 0.0) { continue; }
-            w += c; v += c * self.load_of(s, &b, k);
+            w += c; v += c * self.load_on(&lp, s, ri, b, k);
         }
         let out = if w > 0.0 { v / w } else { 0.0 };
         self.typ[k].set(Some(out));
@@ -515,31 +558,14 @@ impl<'p> View<'p> {
         self.by_use[k] = Some(list.clone());
         list
     }
-    /// The street's space to let on `k`, in the rolls' order, that a firm needing at least `fit` feet would look at.
-    fn suites(&mut self, s: &GameState, k: usize, fit: f64) -> Vec<Suite> {
-        let mut out = Vec::new();
-        for &ri in self.street_of(s, k).iter() {
-            let Some(Some(b)) = &self.at[ri] else { continue };
-            let r = roll(s, ri);
-            let avail = avail_of(b, r, k, self.m);
-            if avail < max(b.min[k], min(fit, avail + 1.0)) { continue; }
-            let reach = lr::reach_of(r.vac.as_ref().and_then(|x| x.get(COMM[k])).map_or(0.0, |at| self.m - at.0), r.broker == Some(true));
-            out.push(Suite { ri, b: b.clone(), avail, root: avail.sqrt(), reach, held: 0.85 + 0.15 * (1.0 - avail / b.cap(k)), keen: Cell::new(None) });
-        }
-        out
-    }
-    /// The same while the search's pass runs, for any need: nothing in that pass writes a roll's firms, the space it is
-    /// making ready, how long it has stood empty or its broker, and a landlord's book, once open, keeps its ask.
-    fn shelf(&mut self, s: &GameState, k: usize) -> Option<Rc<Vec<Suite>>> {
-        if let Some(l) = &self.shelf.as_ref()?[k] { return Some(l.clone()); }
-        let l = Rc::new(self.suites(s, k, f64::NEG_INFINITY));
-        self.shelf.as_mut()?[k] = Some(l.clone());
-        Some(l)
-    }
 }
 
 /// bookOf: the landlord's book on this kind of space, opened at the comps when it has none
 fn book_of(s: &mut GameState, ri: usize, k: usize, mkt: f64, m: f64) -> LandlordAsk {
+    // a book already open and sound is only read (tm::ask_of writes when there is none, or one with no number in it)
+    if let Some(l) = roll(s, ri).ask.as_ref().and_then(|a| a.get(COMM[k])) {
+        if l.a.0 > 0.0 && l.a.0.is_finite() && l.c.0.is_finite() { return l.clone(); }
+    }
     let mut book = roll_mut(s, ri).ask.take().unwrap_or_else(JsMap::new);
     let L = tm::ask_of(&mut book, COMM[k], &s.econ, mkt, m).clone();
     roll_mut(s, ri).ask = Some(book);
@@ -570,7 +596,7 @@ fn value_of(s: &mut GameState, v: &mut View, firm: &mut Tenant, k: usize, b: &Bl
     let u = match firm.tasteU { Some(t) if stay => t.0, _ => tm::gumbel(draws::rng(s)) };
     if stay && firm.tasteU.is_none() { firm.tasteU = Some(JsNum(fixed(u, 4))); }
     let typ = v.typ_load(s, k);
-    let load = v.load_of(s, b, k);
+    let load = v.load_of(s, ri, b, k);
     let going = v.going(s, k);
     let joint = worth + exp_of(&s.econ, ks, typ, term_m) - post - exp_of(&s.econ, ks, load, term_m) - mv + tm::taste(ks) * tm::going_rent(ks, mkt, going) * u;
     let ff = tm::foot_factor(ks, fr);
@@ -595,23 +621,37 @@ fn shop(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, want: f64, fro
         if w > 0.0 { cands.push((C::P(pi), pc.avail, w)); tot += w; }
     } }
     let req_fit = want * REQ_FIT[k];
-    let shelf = if req_fit.is_nan() { None } else { v.shelf(s, k) };
-    let suites = shelf.unwrap_or_else(|| Rc::new(v.suites(s, k, req_fit)));
-    for (j, x) in suites.iter().enumerate() {
-        let (b, avail) = (&x.b, x.avail);
-        if avail < max(b.min[k], min(req_fit, avail + 1.0)) || Some(b.bbl.as_str()) == from { continue; }
-        debug_assert!(avail.to_bits() == avail_of(b, roll(s, x.ri), k, m).to_bits());
-        // the landlord's book is opened by the first firm that looks
-        let keen = x.keen.get().unwrap_or_else(|| {
-            let mkt = b.mkt(k);
-            let q = if mkt > 0.0 && kp != 0.0 { min(4.0, pow(mkt / max(0.01, tm::posted_eff(&book_of(s, x.ri, k, mkt, m))), kp)) } else { 1.0 };
-            x.keen.set(Some(q));
-            q
-        });
-        let w = x.root * exp(-(b.sc(k) - q).abs() / FIT_W) * keen * b.care * x.reach * x.held;
-        if !(w > 0.0) { continue; }
-        cands.push((C::S(j), avail, w)); tot += w;
-    }
+    let on_street = v.street_of(s, k);
+    let from_ri = from.and_then(|f| roll_ix(s, f));
+    let mut looks = std::mem::take(&mut v.look[k]);
+    looks.resize(v.rolls.len(), UNREAD);
+    TOUCHED.with(|t| {
+        let touched = t.borrow();
+        // the roll's change count, 0 where a reading may not stand
+        let count = |ri: usize| if v.keep { touched[ri].get() } else { 0 };
+        for &ri in on_street.iter() {
+            if Some(ri) == from_ri { continue; }
+            let Some(Some(b)) = &v.at[ri] else { continue };
+            let l = &mut looks[ri];
+            if l.v == 0 || l.v != count(ri) { *l = Look::read(b, roll(s, ri), k, m); l.v = count(ri); }
+            if l.avail < max(l.floor, min(req_fit, l.avail + 1.0)) { continue; }
+            if l.keen.is_nan() {
+                (l.keen, l.reach) = keen_reach(s, b, ri, k, kp, m);
+                // a book opened there touches the roll, and moves nothing read above
+                l.v = count(ri);
+            }
+            #[cfg(debug_assertions)]
+            {
+                let mut now = Look::read(b, roll(s, ri), k, m);
+                (now.keen, now.reach) = keen_reach(s, b, ri, k, kp, m);
+                assert_eq!(l.bits(), now.bits(), "a kept look at {} moved in the month", b.bbl);
+            }
+            let w = l.root * exp(-(l.sc - q).abs() / FIT_W) * l.keen * l.care * l.reach * l.let_w;
+            if !(w > 0.0) { continue; }
+            cands.push((C::S(ri), l.avail, w)); tot += w;
+        }
+    });
+    v.look[k] = looks;
     let mut out: Vec<Opt> = stay.into_iter().collect();
     let mut n = 0;
     while n < SHORTLIST && tot > 1e-12 && !cands.is_empty() {
@@ -641,14 +681,14 @@ fn shop(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, want: f64, fro
                 out.push(Opt { ri: usize::MAX, bbl: pbbl, take, mkt: pmkt, ff: tm::foot_factor(ks, fr), ask: ppost, post: ppost, res, worth, mv, joint, u, d_link: pc.1, d_work: pc.2,
                     stay: false, player: true, parts: Some([cap, fit, pc.0 / max(1.0, take), ex, taste]) });
             }
-            C::S(j) => {
-                let (ri, b) = (suites[j].ri, &suites[j].b);
+            C::S(ri) => {
+                let Some(b) = v.seen(ri) else { continue };
                 let floor = b.min[k];
                 let mut take = min(want, avail);
                 if avail - take < floor { take = if avail <= want * 1.4 { avail } else { max(floor, avail - floor) }; }
                 if take < floor { continue; }
                 let mut f = firm.clone();
-                let o = value_of(s, v, &mut f, k, b, ri, take, term_m, false, moving);
+                let o = value_of(s, v, &mut f, k, &b, ri, take, term_m, false, moving);
                 if o.joint + o.post - o.res < 0.0 { continue; }
                 out.push(o);
             }
@@ -860,30 +900,52 @@ pub fn tick_street_rolls(s: &mut GameState, p: &P) {
     flats::privately(s, &key, |s| tick_firms(s, p));
 }
 
-/// Step 1 for one firm on a roll: its month, and whether it stays on the roll
-#[allow(clippy::too_many_arguments)]
-fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usize, b: &Rc<Bld>, bbl: &str, dz_acc: &mut Vec<(String, [f64; 2])>) -> bool {
-    let m = s.month.0;
-    let mut t = roll(s, ri).t[i].clone();
-    let put = |s: &mut GameState, t: &Tenant| { roll_mut(s, ri).t[i] = t.clone(); };
-    let ks = street::use_of(&t);
-    street::ensure_firm_in(s, &mut t, Some(&mo.ind_of));
-    let sec = t.sector.as_str().to_string();
-    let zi = match dz_acc.iter().position(|x| x.0 == sec) { Some(z) => z, None => { dz_acc.push((sec, [0.0, 0.0])); dz_acc.len() - 1 } };
-    let hw = street::firm_hc(&t);
-    let c = if ks == "retail" { v.catches.get(ri).copied().flatten() } else { None };
-    let dz = staff_month(s, &mut t, ks, c, &mo.ind_of);
-    dz_acc[zi].1[0] += hw * exp(0.7 * dz); dz_acc[zi].1[1] += hw;
+/// A firm's month on its own accounts: its staff, its rent's yearly step, its books. It writes the firm alone; the heads
+/// it weighs in its trade's mean, and how far its books moved. For a firm on the roll in full, its books open. (`grows`:
+/// `opening()`, which only the month's own thread knows.)
+fn own_month(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &HashMap<u64, f64>, grows: bool) -> (f64, f64) {
+    let (hw, dz, due) = staff_and_rent(s, t, catch, ind_of, grows);
+    tenant::tick_open_books(&s.econ, t, due, s.econ.creditIdx.0);
+    (hw, dz)
+}
+/// own_month before the firm's books: its staff and its rent's yearly step; the rent due comes last.
+fn staff_and_rent(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &HashMap<u64, f64>, grows: bool) -> (f64, f64, f64) {
+    let (m, ks) = (s.month.0, street::use_of(t));
+    let hw = street::firm_hc(t);
+    let dz = staff_month(s, t, ks, if ks == "retail" { catch } else { None }, ind_of);
     let age = m - t.startM.0;
-    if !opening() && age > 0.0 && age % 12.0 == 0.0 {
+    if !grows && age > 0.0 && age % 12.0 == 0.0 {
         let bump = match t.bumpPct { Some(b) if b.0.is_finite() => b.0, _ => T::DEFAULT_BUMP_PCT };
         t.rentPsf = JsNum(fixed(t.rentPsf.0 * (1.0 + bump / 100.0), 2));
     }
     let due = if m < t.freeUntilM.map_or(f64::NEG_INFINITY, |f| f.0) { 0.0 } else { t.rentPsf.0 * t.sf.0 };
-    let open = s.econ.creditIdx.0;
-    tenant::tick_tenant_fin(&mut s.econ, &mut t, due, open);
+    (hw, dz, due)
+}
+/// Step 1 for one firm on a roll: its month (`lived`: worked out already), and whether it stays on the roll
+#[allow(clippy::too_many_arguments)]
+fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usize, b: &Rc<Bld>, bbl: &str, dz_acc: &mut Vec<(&'static str, [f64; 2])>, lived: Option<(Tenant, f64, f64)>) -> bool {
+    let m = s.month.0;
+    let put = |s: &mut GameState, t: &Tenant| { roll_mut(s, ri).t[i] = t.clone(); };
+    let live = |s: &mut GameState, v: &View, mo: &Month| {
+        let mut t = roll(s, ri).t[i].clone();
+        street::ensure_firm_in(s, &mut t, Some(&mo.ind_of));
+        // a firm without books opens them after its staff and its rent have moved, not before
+        let (hw, dz, due) = staff_and_rent(s, &mut t, v.catches.get(ri).copied().flatten(), &mo.ind_of, opening());
+        let open = s.econ.creditIdx.0;
+        tenant::tick_tenant_fin(&mut s.econ, &mut t, due, open);
+        (t, hw, dz)
+    };
+    debug_assert!(lived.as_ref().is_none_or(|x| format!("{x:?}") == format!("{:?}", live(s, v, mo))));
+    let (t, hw, dz) = match lived { Some(x) => x, None => live(s, v, mo) };
+    let (ks, sec, credit) = (street::use_of(&t), t.sector.as_str(), t.credit.0);
+    let zi = match dz_acc.iter().position(|x| x.0 == sec) { Some(z) => z, None => { dz_acc.push((sec, [0.0, 0.0])); dz_acc.len() - 1 } };
+    dz_acc[zi].1[0] += hw * exp(0.7 * dz); dz_acc[zi].1[1] += hw;
     let insolvent = tenant::tenant_insolvent(t.fin.as_ref().unwrap());
-    if insolvent || draws::rng(s) < mo.fail_of(t.credit.0) {
+    let (hc, spw, sf, over) = (street::firm_hc(&t), t.spw, t.sf.0, t.endM.0 <= m);
+    let fid = t.fid.unwrap().0;
+    roll_mut(s, ri).t[i] = t;
+    if insolvent || draws::rng(s) < mo.fail_of(credit) {
+        let t = roll(s, ri).t[i].clone();
         if let Some(k) = comm_ix(ks) { mo.lost[k] += street::firm_hc(&t); }
         let why_id = if t.sf.0 >= 8000.0 { Some(why_firm_dark(s, &t, bbl)) } else { None };
         s.econ.streetFailed.get_or_insert_with(Vec::new).push(EconStreetFailedItem { m: JsNum(m), bbl: bbl.into(), name: t.name.clone(), fid: t.fid, sf: t.sf,
@@ -891,16 +953,17 @@ fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usi
         let fs = s.econ.failedSf.get_or_insert_with(|| nums(&[("office", 0.0), ("retail", 0.0), ("multifamily", 0.0), ("industrial", 0.0)]));
         let was = fs.get(ks).map_or(f64::NAN, |x| x.0);
         fs.set(ks, JsNum(was + t.sf.0));
-        mo.seeking.remove(&key(t.fid.unwrap().0));
-        put(s, &t);
+        mo.seeking.remove(&key(fid));
         vacate(s, mo, ri, ks, t.sf.0);
         return false;
     }
-    let Some(k) = comm_ix(ks) else { put(s, &t); return true };
-    let fid = t.fid.unwrap().0;
+    let Some(k) = comm_ix(ks) else { return true };
     let mine = mo.seeking.get(&key(fid)).copied();
-    let need = if mine.is_some() || t.endM.0 <= m { firm_need_now(s, &mut t, &mo.ind_of) } else { firm_need(s, &mut t, &mo.ind_of) };
-    put(s, &t);
+    // firm_need_now, firm_need: the firm is on the roll in full already
+    let need = hc * street::lvl_now(&mut s.econ, ks) * if mine.is_some() || over { street::rent_spw(&mut s.econ, ks) } else { ord(spw, 1.0) };
+    // most firms, most months: a lease still running and room enough
+    if mine.is_none() && !over && !(need > sf * 1.5) { return true; }
+    let mut t = roll(s, ri).t[i].clone();
     if let Some(si) = mine {
         s.econ.seekers.as_mut().unwrap()[si].want = JsNum(round(need));
         if t.endM.0 <= m {
@@ -1026,12 +1089,28 @@ fn tick_firms(s: &mut GameState, p: &P) {
     let m = s.month.0;
     if s.econ.seekers.is_none() { s.econ.seekers = Some(Vec::new()); }
     let mut v = View::new(s, p);
+    // from here on every change to a roll goes through roll_mut, which counts it: a Look stands until its roll's count moves
+    v.keep = true;
+    TOUCHED.with(|t| { let mut t = t.borrow_mut(); t.clear(); t.resize(v.rolls.len(), Cell::new(1)); });
     let mut mo = Month { handed: [0.0; 3], lost: [0.0; 3], seeking: HashMap::new(), ind_of: industry_map(s), shed_off: None, names: OPENING_NAMES.with(|n| n.borrow_mut().take()).unwrap_or_default(), fail: Vec::new() };
     for (i, k) in s.econ.seekers.as_ref().unwrap().iter().enumerate() { mo.seeking.insert(key(k.fid.0), i); }
-    let mut dz_acc: Vec<(String, [f64; 2])> = Vec::new();
+    let mut dz_acc: Vec<(&'static str, [f64; 2])> = Vec::new();
     let n_ind = T::INDUSTRY_IDS.len();
 
     // ---- 1. the firms in the street's buildings: books, failures, expiries
+    // Each firm's month on its own accounts is worked out first, shared out: it reads only itself and what this step
+    // leaves alone (its trade's sales, the rates, its links, the catchments). It goes on the roll in the firm's turn, as
+    // a building's worth is read off the rents on its roll. A firm not on its roll in full, or that signs into one during
+    // the step, lives its month in its turn.
+    let mut lived: Vec<Vec<Option<(Tenant, f64, f64)>>> = {
+        let (st, ind_of, catches, grows): (&GameState, _, _, _) = (s, &mo.ind_of, &v.catches, opening());
+        lanes::each(v.rolls.len(), 8, |ri| roll(st, ri).t.iter().map(|t| {
+            if t.fid.is_none() || t.staffSign.is_none() || t.hcRef.is_none() || t.fin.is_none() || (t.ind.is_none() && street::use_of(t) != "multifamily") { return None; }
+            let mut t = t.clone();
+            let (hw, dz) = own_month(st, &mut t, catches.get(ri).copied().flatten(), ind_of, grows);
+            Some((t, hw, dz))
+        }).collect())
+    };
     for ri in 0..v.rolls.len() {
         let Some(b) = v.bld(s, ri) else { continue };
         {
@@ -1040,7 +1119,9 @@ fn tick_firms(s: &mut GameState, p: &P) {
         }
         let n = roll(s, ri).t.len();
         let mut keep = vec![true; n];
-        for (i, kp) in keep.iter_mut().enumerate() { *kp = firm_month(s, &mut v, &mut mo, ri, i, &b, &b.bbl, &mut dz_acc); }
+        let mut lived = std::mem::take(&mut lived[ri]).into_iter();
+        for (i, kp) in keep.iter_mut().enumerate() { *kp = firm_month(s, &mut v, &mut mo, ri, i, &b, &b.bbl, &mut dz_acc, lived.next().flatten()); }
+        if !keep.contains(&false) { continue; }
         let r = roll_mut(s, ri);
         let ts = std::mem::take(&mut r.t);
         // the leases signed into this roll while its own firms were read stay with it
@@ -1314,7 +1395,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
             signed.insert(key(sk.fid.0));
         }
     } }
-    if !opening() { v.shelf = Some([None, None, None]); for &si in &pool {
+    if !opening() { for &si in &pool {
         let sk = s.econ.seekers.as_ref().unwrap()[si].clone();
         if sk.tourM.is_some_and(|t| m - t.0 < 3.0) { continue; }
         let k = ki(sk.r#use.as_str());
@@ -1330,7 +1411,6 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let opts = to_player(s, si, opts);
         if !opts.is_empty() { live.push(Bidder { si, firm, k, opts, at: 0 }); }
     } }
-    v.shelf = None;
     let room_for = |s: &GameState, v: &View, o: &Opt, k: usize| -> f64 {
         match v.at.get(o.ri) { Some(Some(Some(b))) => avail_of(b, roll(s, o.ri), k, m), _ => 0.0 }
     };
@@ -1689,7 +1769,7 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, use_: &st
         let fr = if k == 1 { v.foot_rel(s, &b.bbl) } else { None };
         let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks);
         let worth = tm::worth_of(firm, ks, mkt, b.sc(k), take, pc.0, fr, cap);
-        let load = v.load_of(s, &b, k);
+        let load = v.load_of(s, ri, &b, k);
         cands.push((w, worth + typ - post - exp_of(&s.econ, ks, load, term_m) - mv, ri));
         tot += w;
     }

@@ -111,8 +111,14 @@ fn run(j: &Job) -> String {
         "adjacency_load" => engine_rs::adjacency_load(&j.a),
         "state_hold" => engine_rs::state_hold(&j.a),
         "state_held" => engine_rs::state_held(),
+        "state_patch" => engine_rs::state_patch(&j.a),
         "state_release" => engine_rs::state_release(),
+        // the two threads' states pass between them without the page (month/mod.rs PASSED)
+        "state_pass" => engine_rs::month::pass_json(&j.a).unwrap_or_else(|e| format!("error: {e}")),
+        "state_lend" => engine_rs::month::lend(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default(),
+        "state_take" => { engine_rs::actions::drop_copy(); engine_rs::month::take_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
         "iface_call" => engine_rs::iface_call(&j.a, &j.b, j.read),
+        "iface_act" => engine_rs::iface_act(&j.a, &j.b),
         "month_run_held" => engine_rs::month_run_held(&j.a, j.n),
         "month_run" => engine_rs::month_run(&j.a, &j.b, j.n),
         "month_table" => engine_rs::month_table(),
@@ -175,6 +181,10 @@ impl BwEngine {
         let lane = lane_of(&s);
         send_on(lane, Job { id: next_id(), call: String::new(), a: s, b: String::new(), n: 0, read: false, raw: true })
     }
+    /// How much of a new game's opening is dealt, in thousandths; -1 when none is being dealt (the start screen).
+    #[func]
+    fn opening_dealt() -> i64 { engine_rs::creation::dealt::now() as i64 }
+
     /// The jobs finished since the last poll, as [id, answer, raw, more] in the order they finished: `raw`, the answer
     /// is the page's message as it is to be posted (`submit_raw`); else the call's answer string. `more`: a part of a
     /// long answer, the rest of it still to come under the same id.

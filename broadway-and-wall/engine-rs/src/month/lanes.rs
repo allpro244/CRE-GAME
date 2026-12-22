@@ -169,20 +169,20 @@ pub(crate) fn each<R: Send>(n: usize, least: usize, f: impl Fn(usize) -> R + Syn
 struct Lent {
     adjacency: Option<Arc<JsMap<Vec<String>>>>,
     views: super::heldviews::Lent, lots: super::lots::Lent, owners: super::owners::Lent,
-    demand: Option<Arc<super::demand::DemandModel>>, lives: super::holderlife::LivesMemo, rooms: Option<super::room::SharedMemo>, outside: u32,
+    markets: super::land::Lent, demand: Option<Arc<super::demand::DemandModel>>, lives: super::holderlife::LivesMemo, rooms: Option<super::room::SharedMemo>, outside: u32,
 }
 impl Lent {
     fn of(s: &GameState) -> Lent {
         Lent {
             adjacency: ADJACENCY.with(|a| a.borrow().clone()),
             views: super::heldviews::lend(s), lots: super::lots::lend(), owners: super::owners::lend(),
-            demand: super::demand::lend(), lives: super::holderlife::lend(), rooms: super::room::lend(), outside: super::dealview::lend(),
+            markets: super::land::lend(), demand: super::demand::lend(), lives: super::holderlife::lend(), rooms: super::room::lend(), outside: super::dealview::lend(),
         }
     }
     fn take(self, table: &JsMap<ParcelRecord>) -> Taken {
         ADJACENCY.with(|a| *a.borrow_mut() = self.adjacency);
         super::heldviews::borrow(self.views); super::lots::borrow(self.lots, Some(table)); super::owners::borrow(self.owners);
-        super::demand::borrow(self.demand); super::holderlife::borrow(self.lives); super::room::borrow(self.rooms); super::dealview::borrow(self.outside);
+        super::land::borrow(self.markets); super::demand::borrow(self.demand); super::holderlife::borrow(self.lives); super::room::borrow(self.rooms); super::dealview::borrow(self.outside);
         Taken
     }
 }

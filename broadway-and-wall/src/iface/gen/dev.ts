@@ -4,7 +4,7 @@ export type * from "@/shared/types/engine/dev";
 import type * as T from "@/shared/types/engine/dev";
 import { via } from "../runtime";
 
-export const adaptiveReuseEligibility: typeof T.adaptiveReuseEligibility = via("adaptiveReuseEligibility", {"ret":"read","args":["state","parcels","bbl"],"none":{"ok":false}});
+export const adaptiveReuseEligibility: typeof T.adaptiveReuseEligibility = via("adaptiveReuseEligibility", {"ret":"read","args":["state","parcels","bbl"],"none":{"ok":false,"whys":[]}});
 export const btsTermY: typeof T.btsTermY = via("btsTermY", {"ret":"read","args":["json"],"none":0});
 export const classBuildCostPsf: typeof T.classBuildCostPsf = via("classBuildCostPsf", {"ret":"read","args":["part:costIdx","json"],"none":0});
 export const clearBuildToSuit: typeof T.clearBuildToSuit = via("clearBuildToSuit", {"ret":"state","args":["state","bbl"]});

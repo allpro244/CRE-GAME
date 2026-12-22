@@ -156,6 +156,14 @@ pub fn net_effective_psf(loi: &LOI, rent: f64, ti: f64, free_m: Option<f64>, bum
     rent * paid + (TI_VALUE * (open_ti - ti)) / years + bump_premium_psf(rent, bump, term)
 }
 
+/// The same letter's rent as the owner keeps it: after free months AND the fit-out paid for it. The market it is
+/// compared with (`effective`) is after both. `net_effective_psf` is the tenant's own scale and stays as it is.
+pub fn owner_effective_psf(loi: &LOI, rent: f64, ti: f64, free_m: Option<f64>, bump: Option<f64>) -> f64 {
+    let years = max(1.0, loi.termM.0 / 12.0);
+    let bump = bump.unwrap_or_else(|| bump_of(loi.bumpPct));
+    rent * tm::paid_share(loi.termM.0, max(0.0, free_m.unwrap_or(loi.freeM.0))) - ti / years + bump_premium_psf(rent, bump, loi.termM.0)
+}
+
 /// stampReservation: what the letter's firm holds back, and its clock
 pub fn stamp_reservation(loi: &mut LOI, offer_eff: f64, res: Option<f64>, patience_m: Option<f64>, alt_bbl: Option<&str>) {
     let open = net_effective_psf(loi, loi.rentPsf.0, loi.tiPsf.0, Some(loi.freeM.0), Some(bump_of(loi.bumpPct)));

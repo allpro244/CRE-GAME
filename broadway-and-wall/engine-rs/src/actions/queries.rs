@@ -122,6 +122,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "minLettableSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(crate::month::street::min_lettable_sf(rec, &u)))) }
         // (loi, feeRate): the letter itself is the argument
         "loiSigningCost" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cost(&l, opt(args, 1))))),
+        "loiSigningBill" => or_null(loi(args, 0).map(|l| json(&signing::signing_bill(s, &l)))),
         "loiSigningCash" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cash(&l)))),
         // (t): a letter or a lease, read for its bumpPct alone
         "bumpOf" => ans(n(crate::month::leasedesk::bump_of(arg(args, 0).get("bumpPct").and_then(Value::as_f64).map(JsNum)))),
@@ -232,11 +233,13 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // ---- batch 3 (month/screens.rs and the existing ports)
         // value.ts (rec, s, bbl, price)
         "inPlace" => { let px = num(args, 1); or_null(with_rec(s, &b, |rec, _| screens::in_place(s, rec, &b, px))) }
-        "demandNow" => or_null(with_rec(s, &b, |rec, _| n(lots::live_demand(s, rec.demandScore.0, &rec.block)))),
+        // the record already carries its block's drift (lots::resolve_rec): adding it again counted the drift twice
+        "demandNow" => or_null(with_rec(s, &b, |rec, _| n(rec.demandScore.0))),
         "ownedHoldingNoiYr" | "ownedContractNoiYr" => {
             let Some(h) = s.holdings.get(&b) else { return Some(ans(Value::Null)) };
             ans(n(with_rec(s, &b, |rec, _| {
-                if name == "ownedContractNoiYr" && h.groundLeased != Some(true) { holding::contract_noi_yr(rec, &s.econ, &holding::HoldView::of(h), s.month.0) }
+                // a lot reads as it does everywhere else (a job on it has shut the car park)
+                if name == "ownedContractNoiYr" && h.groundLeased != Some(true) && rec.class != AssetClass::Land { holding::contract_noi_yr(rec, &s.econ, &holding::HoldView::of(h), s.month.0) }
                 else { crate::month::credit::owned_holding_noi_yr_from_rec(s, rec, h) }
             }).unwrap_or(0.0)))
         }
@@ -296,10 +299,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         },
         // (s, parcels): the marks read the desks' views, on a copy of the state
         "returnsToDate" => ans(lots::with_parcels(|p| {
-            let mut c = s.clone();
-            let mut snap = lots::TownSnap::new(&c, p);
-            let mut dv = crate::month::streetmonth::DeskViews::new(p);
-            let rows = crate::month::reputation::returns_to_date(&mut c, p, &mut snap, &mut dv);
+            let rows = super::on_copy(s, |c| {
+                let mut snap = lots::TownSnap::new(c, p);
+                let mut dv = crate::month::streetmonth::DeskViews::new(p);
+                crate::month::reputation::returns_to_date(c, p, &mut snap, &mut dv)
+            });
             Value::Array(rows.iter().map(|r| serde_json::json!({ "bbl": r.bbl, "equityIn": n(r.equity_in), "cashBack": n(r.cash_back), "equityNow": n(r.equity_now),
                 "multiple": n(r.multiple), "irr": r.irr.map_or(Value::Null, n), "years": n(r.years) })).collect())
         })),
@@ -307,8 +311,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "buyQuote" => {
             let (px, prod, lev) = (num(args, 1), text(args, 2), opt(args, 3).unwrap_or(1.0));
             ans(lots::with_parcels(|p| {
-                let mut c = s.clone();
-                let q = crate::month::buy::buy_quote(&mut c, p, &b, px, &prod, lev);
+                let q = super::on_copy(s, |c| crate::month::buy::buy_quote(c, p, &b, px, &prod, lev));
                 let mut o = serde_json::json!({
                     "principal": n(q.principal), "ratePct": n(q.rate_pct), "equity": n(q.equity), "deposits": n(q.deposits), "capPremium": n(q.cap_premium),
                     "pointsFee": n(q.points_fee), "bind": q.bind, "ltvCap": n(q.ltv_cap), "uwDscr": n(q.uw_dscr), "appraised": n(q.appraised), "uwBasis": n(q.uw_basis),
@@ -385,7 +388,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // dominantOf is answered by actions/dev.rs
         "capReadLine" => ans(screens::cap_read_line(&s.econ, &b).map_or(Value::Null, Value::String)),
         // sim.ts (s, parcels): on a copy of the state (the mark it may take)
-        "firmOverheadMonthly" => ans(n(lots::with_parcels(|p| { let mut c = s.clone(); crate::month::monthclose::firm_overhead_monthly(&mut c, p) }))),
+        "firmOverheadMonthly" => ans(n(lots::with_parcels(|p| super::on_copy(s, |c| crate::month::monthclose::firm_overhead_monthly(c, p))))),
         // types.ts (v?)
         "planSpec" => ans(screens::plan_spec(opt(args, 0))),
         // value.ts (s, base, block), (spec = 0.5), (rec, econ, condition, price), (s, bbl, price, d, rec), (rec, econ, h, month)

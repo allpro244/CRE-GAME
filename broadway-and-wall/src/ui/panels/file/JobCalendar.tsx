@@ -20,10 +20,10 @@ interface Mark { m: number; label: string; detail: string; tone: "work" | "debt"
 
 export function jobMarks(j: JobRead): Mark[] {
   const out: Mark[] = [{ m: j.startM, label: "Ground broke", detail: `Ground broke ${monthLabel(j.startM)}.`, tone: "work" }];
-  if (j.slipM > 0) out.push({ m: j.promisedM, label: "First promised", detail: `Delivery was promised for ${monthLabel(j.promisedM)} when ground broke. It has slipped ${j.slipM} month${j.slipM === 1 ? "" : "s"}.`, tone: "late" });
-  out.push({ m: j.deliverM, label: "Delivers", tone: "work",
-    detail: `The building delivers ${monthLabel(j.deliverM)}.${j.loan ? " That day the construction loan becomes a five-year loan on the building, interest-only until " + monthLabel(j.ioEndsM!) + "." : ""}` });
-  if (j.loan && j.dueM !== null) out.push({ m: j.dueM, label: "Loan due", detail: `The loan that takes the construction loan out falls due ${monthLabel(j.dueM)}: by then the building has to be let well enough to refinance, or the balance is repaid.`, tone: "debt" });
+  if (j.slipM > 0) out.push({ m: j.promisedM, label: "First promised", detail: `When ground broke the building was due to open in ${monthLabel(j.promisedM)}. It is now ${j.slipM} month${j.slipM === 1 ? "" : "s"} late.`, tone: "late" });
+  out.push({ m: j.deliverM, label: "Opens", tone: "work",
+    detail: `The building opens in ${monthLabel(j.deliverM)}.${j.loan ? " That day a takeout loan replaces the construction loan. It runs five years, and you pay only interest until " + monthLabel(j.ioEndsM!) + "." : ""}` });
+  if (j.loan && j.dueM !== null) out.push({ m: j.dueM, label: "Loan due", detail: `The takeout loan is due in ${monthLabel(j.dueM)}. By then you need a new loan, which takes a well-let building, or the cash to repay it.`, tone: "debt" });
   return out;
 }
 
@@ -57,9 +57,9 @@ export function JobCalendar({ j, month }: { j: JobRead; month: number }) {
       <div className="pf-cal-head">
         <div className="pf-h">The job's calendar</div>
         <div className="pf-cal-read">
-          {left > 0 ? <><b>{left} month{left === 1 ? "" : "s"}</b> to delivery</> : <b>Delivering</b>}
+          {left > 0 ? <><b>{left} month{left === 1 ? "" : "s"}</b> until it opens</> : <b>Opening now</b>}
           {j.slipM > 0 && <> · <b className="pf-warn">{j.slipM} month{j.slipM === 1 ? "" : "s"} late</b></>}
-          {j.loan && j.dueM !== null && <> · the loan falls due {j.dueM - j.deliverM} months after it opens</>}
+          {j.loan && j.dueM !== null && <> · the loan is due {j.dueM - j.deliverM} months after it opens</>}
         </div>
       </div>
       <div className="pf-cal-grid">

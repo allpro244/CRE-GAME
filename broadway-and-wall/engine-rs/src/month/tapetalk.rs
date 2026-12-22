@@ -32,7 +32,11 @@ pub fn party_key_of(v: &Value) -> String { N::party_key(party_k(v), party_id(v))
 /// firmDeals.ts firmParty.
 pub fn firm_party(id: &str) -> Value { serde_json::json!({ "k": "firm", "id": id }) }
 /// negId of a firm's talk on a deed.
-pub fn firm_neg_id(bbl: &str, firm: &str) -> String { N::neg_id(bbl, &N::party_key("firm", Some(firm))) }
+pub fn firm_neg_id(bbl: &str, firm: &str) -> String {
+    let id = format!("{bbl}|firm:{firm}");
+    debug_assert_eq!(id, N::neg_id(bbl, &N::party_key("firm", Some(firm))));
+    id
+}
 /// negId of the player's talk on a deed.
 pub fn player_neg_id(bbl: &str) -> String { N::neg_id(bbl, "player") }
 
@@ -314,8 +318,8 @@ fn failed_top(bids: &[TapeBid]) -> Option<&TapeBid> { bids.iter().find(|b| b.kin
 pub(super) fn failed_round_caps(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid], view: Option<&super::dealview::DealView>) -> Option<(f64, f64)> {
     if !matches!(rec.class.as_str(), "office" | "retail" | "multifamily" | "industrial") { return None; }
     let (v, top) = (view?, failed_top(bids)?);
-    let cap = |px: f64| super::tape::implied_cap(s, lp, rec, &li.bbl, px, v.cond, Some(v.cond_idx), None);
-    cap(top.bid).zip(cap(li.ask.0))
+    let at = super::tape::cap_reader(s, lp, rec, &li.bbl, v.cond, Some(v.cond_idx), None)?;
+    at.at(top.bid).zip(at.at(li.ask.0))
 }
 /// propmarket.ts noteRoundFailed: the best income bid and the ask met halfway, at half weight, on the cap tape.
 #[allow(clippy::too_many_arguments)]

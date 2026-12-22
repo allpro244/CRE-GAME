@@ -13,7 +13,7 @@ use super::maturities::Town;
 use super::tables as T;
 use super::{comps, firmops, firmplans, holding, mark, mind, rent, rivaldebt, room, transfer, workout};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) }
 fn rk(r: &Rival) -> String { format!("rival:{}", r.id) }
 fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }

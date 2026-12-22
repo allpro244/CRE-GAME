@@ -108,7 +108,7 @@ pub(super) fn retire_stock(e: &mut Econ, rec: &ParcelRecord) {
         if sf > 0.0 { super::devmonth::add_stock(e, k, -sf); }
     }
 }
-fn owned_by_firm(s: &GameState, bbl: &str) -> bool { s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owned_by_firm(s: &GameState, bbl: &str) -> bool { crate::state::firm_of(&s.rivals, bbl).is_some() }
 /// dev.ts yourDistrict.
 fn your_district(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, district: &str) -> bool {
     !district.is_empty() && s.holdings.0.iter().any(|(b, _)| super::lots::resolve_rec_only(p, s, b).is_some_and(|r| r.district == district))

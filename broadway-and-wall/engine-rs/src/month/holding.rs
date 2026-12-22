@@ -5,7 +5,7 @@
 //! rent still to run (remainingAbatement), and the disclosed roll shaped like
 //! a holding (asIfOwned). One view, `HoldView`, reads a holding and a
 //! disclosure alike.
-use crate::fmath::pow;
+use super::pows::pow;
 use crate::jsnum::{max, min};
 use crate::state::types::{AssetClass, Econ, GameState, Holding, ParcelRecord, Tenant};
 use super::{lots, rent, stamps, value};

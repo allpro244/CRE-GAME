@@ -288,3 +288,37 @@ Proofs: rs-step tickStreetFlats, refreshListings, tickOffTape, reviewTape (936 r
 
 Left: `desk_sums` / `rows_of` and `holder_of`'s `firm_owned` scan every firm or loan per call (~5%); a shared
 index needs to know when the loans or deeds change, which nothing tracks yet.
+
+## 13. Round 5 (2026-12-22): who owns a deed, looked up
+
+Great City x Metropolis, map seed 20261216, economy seed 777, 4-core cloud host, before and after played in turn
+(relative numbers only):
+
+| months | before | after |
+|---|---|---|
+| 13 to 15 | 3.91 s | 2.90 s |
+| 120 to 121 | 5.45 s | 4.45 s |
+
+- "Which firm owns this deed" walked every firm's list of deeds, in about 60 places. `state::firm_of` reads one
+  index of the street's deeds, built again only when some firm's list (`Rival.bbls`, a `Deeds`) has changed.
+- `JsMap`'s key index is one flat table of hashes and places, not a map of copied keys: cheaper to build, to copy
+  with the state and to ask. A test holds it against a plain walk through 18,000 random edits.
+- Remembered: a building's rent bands by score (`rent.rs`), `Math.pow` by its two numbers' bits (`month/pows.rs`), a
+  holder by id, the land market's reading of the economy.
+- The household register's commute sums no longer look a firm up for every block.
+
+**Measuring and proving a month** (the older `tools/native-bench`, rs-step and rs-drive are gone):
+
+```
+node tools/month-bench.mjs /tmp/town
+cd engine-rs
+cargo run --release --features typed-state --bin month-bench -- new /tmp/town
+cargo run --release --features typed-state --bin month-bench -- play /tmp/town /tmp/town/m000.json 12 --fp after.txt
+```
+
+`--fp` writes each month's fingerprint of the whole state's text; the same command on the main you branched from
+writes the "before" to compare. `--save <dir> --at 60,120` keeps the states of an aged game to start from, `--steps`
+times each step of the month.
+
+Proof of this round: 28 months of the Great City (12 from the start, 10 from month 60, 6 from month 119) and the five
+saved games of `regress`, every byte as main plays them.

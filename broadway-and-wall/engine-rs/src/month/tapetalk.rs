@@ -157,7 +157,7 @@ pub fn seller_of(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bb
 }
 /// acquire.ts sellerOf, whole: (kind, name, the register's holder id where a named holder holds it).
 pub fn seller_of_full(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> (SellerKind, String, Option<String>) {
-    if let Some(ri) = s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) {
+    if let Some(ri) = crate::state::firm_of(&s.rivals, bbl) {
         let r = &s.rivals[ri];
         if r.failedM.is_some() { return (SellerKind::Lender, format!("the receiver for {}", r.name), None); }
         let li0 = s.listings.iter().find(|l| l.bbl == bbl);

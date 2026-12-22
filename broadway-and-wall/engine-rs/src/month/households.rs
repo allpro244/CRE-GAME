@@ -20,7 +20,8 @@
 // here can depend on their order, and the faster hash cannot change a result (CPU_USE_REPORT.md).
 type HashMap<K, V> = std::collections::HashMap<K, V, crate::fxhash::FxBuild>;
 type HashSet<K> = std::collections::HashSet<K, crate::fxhash::FxBuild>;
-use crate::fmath::{cos, exp, log, pow};
+use crate::fmath::{cos, exp, log};
+use super::pows::pow;
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::{JsMap, JsNum, TypedArray};
@@ -510,11 +511,15 @@ fn job_geo(s: &GameState, parcels: &P, r: &Reg, a: &Cols, x: &X, list: &[Block],
         }
     }
     let mut rel = vec![0.0; n_b];
-    if hh > 0.0 { for &(k, _) in &flats {
-        let mut c = 0.0;
-        for &(f, t) in &trips { let p = fpos[&f]; c += t * (km_apart(bx[k], by[k], p.0, p.1) - p.2); }
-        rel[k] = c / hh;
-    } }
+    if hh > 0.0 {
+        // each trip with its firm's place beside it: a lookup a firm for every block was most of this
+        let trips: Vec<(f64, (f64, f64, f64))> = trips.iter().map(|&(f, t)| (t, fpos[&f])).collect();
+        for &(k, _) in &flats {
+            let mut c = 0.0;
+            for &(t, p) in &trips { c += t * (km_apart(bx[k], by[k], p.0, p.1) - p.2); }
+            rel[k] = c / hh;
+        }
+    }
     Some(JobGeo { fpos, bx, by, rel })
 }
 /// households.ts `needOf`

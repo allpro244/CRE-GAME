@@ -18,7 +18,7 @@ use super::{dealview, firmplans, holderfloor, holding, mind, negotiation, positi
 type P = JsMap<ParcelRecord>;
 
 /// rivals.ts ownerOf: the first firm whose book lists the deed (its index in the roster).
-pub fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+pub fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) }
 fn stressed(r: &Rival) -> bool { r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) }
 fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
@@ -191,7 +191,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         let mut room_left = room::deal_room(s, &s.rivals[i], None, None);
         if !(room_left > 0.0) { continue; }
         let l = max(1.0, position::staff_of(s, &s.rivals[i]).L.0.floor());
-        let own: Vec<String> = s.rivals[i].bbls.clone();
+        let own: Vec<String> = s.rivals[i].bbls.to_vec();
         let mut present: Vec<(String, f64)> = Vec::new();
         let mut dirt = Vec::new();
         for b in &own {

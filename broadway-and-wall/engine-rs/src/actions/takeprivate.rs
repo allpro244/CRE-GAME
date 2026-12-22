@@ -130,7 +130,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
     if let Some(e) = err { return (Err(e), terms); }
     // the firm retired from the street: its deeds yours, its paper repaid at par, its shell cleared
     let ri = cur.rivals.iter().position(|x| x.id == firm_id).unwrap();
-    cur.rivals[ri].bbls = Vec::new();
+    cur.rivals[ri].bbls = Default::default();
     if let Some(cl) = cur.cityLoans.take() { cur.cityLoans = Some(JsMap::of(cl.0.into_iter().filter(|(_, x)| x.obligorId != firm_id).collect())); }
     cur.rivals[ri].lineBal = Some(JsNum(0.0));
     cur.rivals[ri].debt = JsNum(0.0);

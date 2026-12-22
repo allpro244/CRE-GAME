@@ -442,6 +442,9 @@ export function nativeStateText(state: GameState): string {
   return snapshot.get(state) ?? JSON.stringify(state, replacer);
 }
 
+/** Every engine holds this state: nobody reads its text again (an engine that comes later has it written anew). */
+export function dropStateText(state: GameState): void { snapshot.delete(state); }
+
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
 function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count): unknown {
   const r = parseEngineJson(ret) as unknown;
@@ -600,8 +603,12 @@ function nativeReadsAsked(): boolean {
   return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_NATIVE_READS === "1";
 }
 const NATIVE_READS = nativeReadsAsked();
-/** Bound both outstanding reads and previous answers, independently. */
-const WANT_MAX = 4000;
+/**
+ * Bound both outstanding reads and previous answers, independently. The outstanding ones hold a read of every lot in
+ * the biggest town (4,404) and to spare: under that, a list of all buildings dropped its first rows' reads each
+ * round and asked for them again the next.
+ */
+const WANT_MAX = 12000, LAST_MAX = 4000;
 const nr = {
   /** the state the cache answers for */
   s: null as GameState | null,
@@ -712,7 +719,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       nr.answers.set(key, v);
       nr.last.delete(key);
       nr.last.set(key, v);
-      if (nr.last.size > WANT_MAX) nr.last.delete(nr.last.keys().next().value as string);
+      if (nr.last.size > LAST_MAX) nr.last.delete(nr.last.keys().next().value as string);
       n++;
     });
   } catch { lane.setHeld(null); }

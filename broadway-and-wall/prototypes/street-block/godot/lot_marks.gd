@@ -20,6 +20,8 @@ var owned_mi: MeshInstance3D
 var owned_line_mi: MeshInstance3D
 var site: Array = []
 var hovered := ""
+var roots: Dictionary = {}  # folded deed -> surviving deed
+var outlines: Dictionary = {}  # surviving deed -> shared pick ring
 
 const GILT := Color(0.95, 0.66, 0.12)
 const RUST := Color(0.55, 0.24, 0.09)
@@ -55,6 +57,7 @@ func _layer(col: Color, px: float, prio: int) -> MeshInstance3D:
 # the city's lots (cityPayload parcels: ring in local metres, x east, y north)
 func set_parcels(parcels: Array) -> void:
 	rings.clear()
+	roots.clear(); outlines.clear()
 	for p in parcels:
 		var r := PackedVector2Array()
 		for q in p["ring"]:
@@ -66,6 +69,12 @@ func set_parcels(parcels: Array) -> void:
 	site = []; hovered = ""
 	sel_mi.mesh = null; hov_mi.mesh = null
 	owned_mi.mesh = null; owned_line_mi.mesh = null
+
+
+func set_assemblies(parents: Dictionary, boundaries: Dictionary) -> void:
+	roots = parents
+	outlines = boundaries
+	_refresh_hover()
 
 
 func set_selection(sel_site: Array) -> void:
@@ -82,8 +91,8 @@ func set_hover(bbl: String) -> void:
 
 
 func _refresh_hover() -> void:
-	var bbl := hovered
-	hov_mi.mesh = _lines([rings[bbl]]) if bbl != "" and rings.has(bbl) and not site.has(bbl) else null
+	var bbl: String = roots.get(hovered, hovered)
+	hov_mi.mesh = _lines([outlines.get(bbl, rings[bbl])]) if bbl != "" and rings.has(bbl) and not site.has(bbl) else null
 
 
 # entries: [{bbl, vols: [[ring (x, z), top]], listed: bool, distress: 0 none, 1 sweep, 2 workout}]

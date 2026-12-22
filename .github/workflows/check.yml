@@ -95,6 +95,9 @@ jobs:
       - name: every interface wrapper still has its Rust arm (~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/rs-iface-gen.mjs --check
+      - name: the code lookup agents use gives answers that match the files (~5 s)
+        working-directory: broadway-and-wall
+        run: node test/code-tool.mjs
       - name: every nightly test can start (~0.1 s)
         working-directory: broadway-and-wall
         run: node test/suites-start.mjs

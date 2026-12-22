@@ -23,7 +23,7 @@ and the best corners pay little more than the rest.
 | 2 | The best corner barely beats the average shop | The address can lift a shop's rent 3.1 times at most, a fixed cap | An address is worth the people who walk past it. No cap | Cause proven, not tested |
 | 3 | Sheds always full, with a queue | New shed firms open with no work in town | They open only where jobs are short. Sheds take less space when rent is dear | Played 20 years in three towns |
 | 4 | Every office trade pays the same and sits anywhere | A better building is worth the same to all | Law firms and funds pay up for better buildings, back offices take the cheap ones | On paper |
-| 5 | Insurers everywhere, no head offices or staffing firms, doctors in every shop, every name with an "&" | The town deals trades out evenly, then keeps that mix for ever | A trade's space follows its jobs in town. Eight missing trades switched on. New names | On paper |
+| 5 | One trade fills half a town's offices by luck, doctors in every shop, every name with an "&" | The town deals trades out evenly, then keeps that mix for ever | A trade's space follows its jobs in town, among the trades the game already has. New names | On paper |
 | 6 | No big tenants to build for | Big firms are cut to fit an empty suite | Real sizes from the Census. One list of big firms looking, which anyone can sign before building | On paper |
 | 7 | Your tenants leave by a roll | One roll six months before the lease ends | They compare your space with real ones and say why they go | Built, unfinished |
 | 8 | Every tenant bargains the same way | One number decides, whatever the business | Fit-out money, free rent and lease length are worth what they are to that business | Not tested |
@@ -56,7 +56,8 @@ of rents on all leases ([offices](https://fred.stlouisfed.org/series/PCU53112053
 | | |
 |---|---|
 | Chains (one company, several leases) | A new mechanic. See the end of step 6 |
-| Medical buildings, labs, data centres, coworking, self storage | Each needs a new kind of building or lease |
+| More industries (the list in step 5) | **On hold.** Owner, 2026-12-22: "Lets hold off on adding additional industries for now" |
+| Medical buildings, labs, data centres, coworking, self storage | Each needs a new kind of building or lease. On hold with the above |
 | Government leases, rights to renew or expand, rent as a share of sales, "no rival shop next door" terms, suites under 2,000 sf | New mechanics |
 | Rents, empty space and building values that move | Shown before each merge |
 
@@ -303,19 +304,33 @@ register: 5.0%).
 `1000`, `1739`). Clinics count as office staff but can only rent shops (`tables.rs:19`, `113`, `167`). Every pair of 48 surnames makes
 its own name, so one name pattern makes 2,256 of the list (`draws.rs:88-99`).
 
-**Fix.** A trade's floor follows its jobs in town times feet a worker, at the opening and after. Names are picked by trade, pattern
-first. Clinics: 0.24 of their staff in offices, 0.08 in shops
-([JLL 2025](https://jll.com/content/dam/legacy/jll-com/documents/pdf/research/jll-2025-medical-outpatient-building-perspective.pdf),
-one year of movers); the rest sit in medical buildings the game does not have. A used name is never given again. An unfinished
-version exists outside the repo (26 files); it still applies to today's code but was never compiled.
+**Fix.** A trade's floor follows its jobs in town times feet a worker, at the opening and after, among the trades the game already has.
+Names are picked by trade, pattern first. A used name is never given again. An unfinished version exists outside the repo (26 files);
+it still applies to today's code but was never compiled, and it switches on trades that are on hold.
+
+**What that gives with no new industries** (share of floor, average of eight towns):
+
+| | Now | After | If the missing trades were in |
+|---|---|---|---|
+| Insurance, offices | 25.9% (2 to 53% by town) | about 23% | 13.5% |
+| Consultants, accountants, offices | 7.1% | about 14% | 8.3% |
+| Banks, offices | 11.8% | about 12% | 6.9% |
+| Doctors, shops | 37.0% | about 2% | 1.7% |
+| Clothing and home, shops | 16.7% | about 26% | 24.4% |
+| Department and discount stores, shops | 6.6% | about 17% | 15.7% |
+| Grocers, shops | 4.8% | about 12% | 11.6% |
+
+So shops come right without them. Offices get the right spread between towns, but the space of the missing trades is shared out among
+those present, so insurers stay near a quarter.
 
 **Old saves** keep their tenants. When a firm of an overfull trade leaves, its feet go to a trade that is short. Never recount an old
 save at once: doctors' space would be cut 40% a month.
 
-**Pass when:** no trade with a real need stays at zero, insurers near 13.5% and doctors near 2% on average, names with "&" near 1 in 10
-or under, no two firms share a name.
+**Pass when:** each trade's share of floor is within a third of the table's middle column on average, doctors near 2% of shops, names
+with "&" near 1 in 10 or under, no two firms share a name.
 
-**More industries (the owner asked, 2026-12-22).** None has to be invented: the town already has jobs in all 68 US industries
+**More industries: on hold** (owner, 2026-12-22: "Lets hold off on adding additional industries for now"). The list, for when it comes
+back. None has to be invented: the town already has jobs in all 68 US industries
 (`tables.rs:17`). But 42% of the office space those jobs call for belongs to trades that hold no space at all in any of the eight towns:
 
 | Trade | Share of office space its jobs call for | Now |
@@ -331,7 +346,9 @@ or under, no two firms share a name.
 
 In shops the same goes for bank branches (2.3%), childcare (2.2%) and schools (0.8%), in sheds for repair firms (1.8%).
 
-1. Switch these on with this step, so the town is dealt once and rents are judged once.
+1. Switch these on together, so the town is dealt once and rents are judged once. Clinics: 0.24 of their staff in offices, 0.08 in shops
+   ([JLL 2025](https://jll.com/content/dam/legacy/jll-com/documents/pdf/research/jll-2025-medical-outpatient-building-perspective.pdf),
+   one year of movers); the rest sit in medical buildings the game does not have.
 2. Then split the three broad shop trades into ones a player knows by sight: clothing, pharmacy, home goods; café, bar, fast food;
    salon, laundry, repair. Only where the Census and the IRS give sales, size and rent of its own.
 3. Not here: medical buildings, labs, data centres, coworking, self storage. Each needs a new kind of building or lease, so each is

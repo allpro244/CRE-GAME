@@ -155,7 +155,7 @@ near instant when the player reads, and to ~6 s when they do not), then 6 and 7,
 
 ## 7. For the owner
 
-One PC benchmark run would fill in the frame side: `bench.ps1 -Quick` (30-40 min, BENCH.md), then send the zip.
+One PC benchmark run would fill in the frame side: Benchmark.cmd (30 min, BENCH.md), then send the zip.
 It gives the cost of traffic, people and every other part of the frame on the real machine, and the new start-up
 fields answer whether the WebAssembly loads twice there.
 
@@ -405,6 +405,7 @@ cut there. Ultra still gains what the city gained: about 9.8 GB, down from 11.4 
 | [#1761](https://github.com/allpro244/CRE-GAME/pull/1761) | no city-sized screen buffers before a city | about 950 at the menu |
 | [#1753](https://github.com/allpro244/CRE-GAME/pull/1753) | reflection atlas sized for the probes the city has | 450 on the card |
 | [#1769](https://github.com/allpro244/CRE-GAME/pull/1769), [#1773](https://github.com/allpro244/CRE-GAME/pull/1773), [#1778](https://github.com/allpro244/CRE-GAME/pull/1778) | state text at one byte a letter; the panels let go of old months | about 400 in the page |
+| [#1789](https://github.com/allpro244/CRE-GAME/pull/1789) | an owned building's 3D view lets go of its month | 26 to 28 for each month it is opened, without limit before |
 | [#1759](https://github.com/allpro244/CRE-GAME/pull/1759) | the engine's second lane lets go of a played month | 48, more in a long game |
 | [#1755](https://github.com/allpro244/CRE-GAME/pull/1755) | the breakdown itself: `--mem`, and the PC benchmark's memory table | |
 
@@ -421,8 +422,9 @@ memory, so it is a test and not a fix):
 | Street, evening and skyline pictures | | 0 pixels differ |
 
 Merging twin shaders was looked at: only three pairs of plain materials are close, and their meshes carry colours that would
-start to show. Removing the copy needs one line changed in Godot and our own Windows build of it. That is the owner's
-decision.
+start to show. Removing the copy needs one line changed in Godot and our own Windows build of it. Not now (owner,
+2026-12-22): the PC result decides. From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy is
+there, near 1 GB means it is not.
 
 **Not taken, because the picture would change:** compressing the clothes and wall textures (about 460 on the card and 460
 in RAM), half-size bounce light at Ultra (170).
@@ -448,3 +450,29 @@ back 4 to 23 ms. Reading the same state from text takes the engine 270 to 390 ms
 and posting of it. Eleven Great City months (1 to 4, 61 to 64, 120 to 122) are byte for byte main's.
 
 The price is memory: one state waits in the engine from the end of the month ahead until it is used or replaced.
+
+## 18. Round 7 (2026-12-22): work done twice inside a month
+
+A profile of round 6 at year 5 still had half the month on one core, most of it the same answer worked out again.
+
+- **By firm.** Every bidder's room walked the whole city's loans, plans and jobs to find one firm's. While a batch of
+  bids is priced nothing writes those lists, so they are indexed by firm once (`room.rs` `room_memo_scope`).
+- **A desk's sheet and its quotes.** The month asks the same desks the same quote in every round of bids. A sheet is kept
+  on every number it reads of the books, bit for bit, and a quote on its sheet, price and income (`quote.rs`).
+- **The land market**, made again for each lot, is kept on the numbers it is made of and lent to the lanes (`land.rs`).
+- **Records copied to read one field** are read in place (`lots.rs` `uses_in`, `use_share`); a lot's scheme and the label of
+  a bid's limit are worked out only where one is used.
+- **More on the lanes:** the household register's passes, the review of the tape in batches, street firms' own months.
+
+Great City, 4-core cloud host, each build played in turn (mean month, relative numbers only):
+
+| months | main on 2026-12-21 | round 6 | round 7 |
+|---|---|---|---|
+| 1 to 4, four cores | 4.03 s | | 1.02 s |
+| 61 to 65, four cores | | 1.66 and 1.76 s | 1.16 and 1.23 s |
+| 61 to 63, one core | | 2.16 and 2.44 s | 1.60 and 1.68 s |
+| 120 to 122, four cores | 5.41 s | | 1.43 s |
+
+Proof: 28 Great City months (0 to 12, 60 to 70, 119 to 125) and the five saved games on one, three and four cores, byte for
+byte as main played them on 2026-12-21; every engine test with debug assertions on, where kept answers are worked out again
+and compared; the money check.

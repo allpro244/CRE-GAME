@@ -262,9 +262,9 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
             let m = if v.is_none() && !(rec.lotArea.0 > 0.0) { 0.0 } else if v.is_none() && built(rec) && owned.contains_key(&rec.bbl) {
                 // planValues with no view on your deed: the deal at its owned appraisal, or no plan
                 let read = dealview::deal_view(s, &lp, rec, &rec.bbl, owned[&rec.bbl], None, None, false, false, false, outside);
-                match read.as_ref() { None => 0.0, Some(rv) => firmplans::firm_limit(s, &lp, &rs, r, rec, Some(rv), &PlanOpts::default(), lots_[k].as_ref()).map_or(0.0, |l| l.max) }
+                match read.as_ref() { None => 0.0, Some(rv) => firmplans::limit_of(s, &lp, &rs, r, rec, Some(rv), &PlanOpts::default(), lots_[k].as_ref()).map_or(0.0, |l| l.max) }
             } else {
-                firmplans::firm_limit(s, &lp, &rs, r, rec, v, &PlanOpts::default(), lots_[k].as_ref()).map_or(0.0, |l| l.max)
+                firmplans::limit_of(s, &lp, &rs, r, rec, v, &PlanOpts::default(), lots_[k].as_ref()).map_or(0.0, |l| l.max)
             };
             if !(m > 0.0) { ok = false; break; }
             mx += m;

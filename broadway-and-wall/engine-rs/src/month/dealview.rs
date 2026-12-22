@@ -7,6 +7,7 @@
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, Econ, GameState, ParcelRecord};
 use super::quote::{self, Product};
+use super::room::same_id;
 use super::{econ as mkt, holding, lots, pricing, rent, stamps, value};
 use super::tables as T;
 
@@ -24,18 +25,18 @@ pub fn spec_wear_mult(spec: Option<f64>) -> f64 { let s = spec.unwrap_or(0.5); m
 pub fn upkeep_of(rec: &ParcelRecord, e: &Econ, c: &str, q: Option<f64>, month: f64, standing: bool) -> (f64, f64) {
     let k = rec.class.as_str();
     let mut lease_cap = 0.0;
-    for u in lots::uses(rec) {
-        let Some(p) = tab(T::RENEW_P, &u) else { continue };
-        let sf = lots::use_rentable_sf(rec, &u);
+    for u in lots::uses_in(rec) {
+        let Some(p) = tab(T::RENEW_P, u) else { continue };
+        let sf = lots::use_rentable_sf(rec, u);
         if !(sf > 0.0) { continue; }
-        let rent_ = if standing { rent::appr_rent_psf_yr(rec, e, c, &u, q) } else { rent::use_rent_psf_yr(rec, e, c, &u, q) };
+        let rent_ = if standing { rent::appr_rent_psf_yr(rec, e, c, u, q) } else { rent::use_rent_psf_yr(rec, e, c, u, q) };
         let (lo, hi) = T::TI_ASK.iter().find(|r| r.0 == u).or_else(|| T::TI_ASK.iter().find(|r| r.0 == "office")).map(|r| (r.1, r.2)).unwrap();
         let ci = e.costIdx.0;
-        let base = tab(T::RENT_BASE, &u).unwrap_or(f64::NAN);
+        let base = tab(T::RENT_BASE, u).unwrap_or(f64::NAN);
         let ti = if rent_ > 0.0 { (min(lo * ci, (lo / base) * rent_) + min(hi * ci, (hi / base) * rent_)) / 2.0 } else { ((lo + hi) / 2.0) * ci };
         let refresh = max(0.0, min(1.0, min(0.5, 0.15 + 0.035 * max(0.0, 5.0))));
         let per_sf = (1.0 - p) * (ti + T::LC_NEW * rent_) + p * (refresh * ti + T::LC_RENEW * rent_);
-        lease_cap += per_sf * sf * rent::use_occupancy(rec, e, &u, true);
+        lease_cap += per_sf * sf * rent::use_occupancy(rec, e, u, true);
     }
     let yb = if truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { T::START_YEAR };
     let age = max(0.0, T::START_YEAR + (month / 12.0).floor() - yb);
@@ -187,7 +188,7 @@ pub struct DealView {
 
 /// value.ts disclosureFor is not null: a listing or an open conversation that sent the roll over.
 pub fn disclosed(s: &GameState, bbl: &str) -> bool {
-    if let Some(li) = s.listings.iter().find(|l| l.bbl == bbl) { if li.roll.is_some() || li.occ.is_some() { return true; } }
+    if let Some(li) = s.listings.iter().find(|l| same_id(&l.bbl, bbl)) { if li.roll.is_some() || li.occ.is_some() { return true; } }
     s.approaches.get(bbl).is_some_and(|a| !a.refused && (a.roll.is_some() || a.occ.is_some()))
 }
 /// Whether this port reads the deed: a building the street reads off the market (not the player's, nothing disclosed).
@@ -196,7 +197,9 @@ pub fn street_read(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_no
 const BANK_DESKS: [&str; 2] = ["savings", "harbor"];
 const BRIDGE_DESKS: [&str; 1] = ["cordage"];
 fn street_loan(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: f64, price: f64, noi: f64, desks: &[&str]) -> StreetLoan {
-    let stab = stab_view_for(rec, &s.econ, cond, price, Some(cond_idx));
+    // the plan's value is a bridge sheet's alone (quote.rs quote_on), and a lot with no income goes to the land desk
+    let bridge = noi > 0.0 && desks.iter().any(|d| quote::product_by_id(d).is_some_and(|p| p.bridge));
+    let stab = if bridge { stab_view_for(rec, &s.econ, cond, price, Some(cond_idx)) } else { None };
     street_refi_proceeds(s, price, noi, 0.95, stab, Some(desks))
 }
 
@@ -234,7 +237,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     steps: bool, stabilised: bool, own_paper: Option<holding::Disclosure<'a>>, no_loan: bool, outside: bool) -> Option<DealView> {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(p_ref > 0.0) { return None; }
     let e = &s.econ;
-    let li = s.listings.iter().find(|l| l.bbl == bbl);
+    let li = s.listings.iter().find(|l| same_id(&l.bbl, bbl));
     let hidden = hidden_from_street(s, bbl, outside);
     let own = if hidden { None } else { s.holdings.get(bbl) };
     let q_street = stamps::street_cond_idx_at(s, rec);
@@ -307,11 +310,11 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let abate = match &hv { Some(h) if !stabilised && !h.ground_leased => holding::remaining_abatement(h, month), _ => 0.0 };
     let mut clearing = 0.0;
     if let Some(h) = &hv { clearing = holding::vacant_possession_cost(rec, e, h, month); } else {
-        for u in lots::uses(rec) {
-            let sf_u = lots::use_rentable_sf(rec, &u);
+        for u in lots::uses_in(rec) {
+            let sf_u = lots::use_rentable_sf(rec, u);
             if !(sf_u > 0.0) { continue; }
-            let occ_u = match in_occ { Some(o) => o, None => rent::use_occupancy(rec, e, &u, true) };
-            clearing += sf_u * occ_u * rent::appr_rent_psf_yr(rec, e, c, &u, Some(q)) * (tab(T::LEASE_TERM_M, &u).unwrap_or(f64::NAN) / 2.0 / 12.0) * T::BUYOUT_PREMIUM;
+            let occ_u = match in_occ { Some(o) => o, None => rent::use_occupancy(rec, e, u, true) };
+            clearing += sf_u * occ_u * rent::appr_rent_psf_yr(rec, e, c, u, Some(q)) * (tab(T::LEASE_TERM_M, u).unwrap_or(f64::NAN) / 2.0 / 12.0) * T::BUYOUT_PREMIUM;
         }
     }
     Some(DealView {

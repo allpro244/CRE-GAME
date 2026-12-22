@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use serde_json::json;
 use crate::fmt::to_locale_string;
+use crate::fxhash::FxMap;
 use super::pows::pow;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
@@ -257,6 +258,7 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     s.streetDeedHolder.get_or_insert_with(JsMap::new);
     s.streetDeedValue.get_or_insert_with(JsMap::new);
     let mut books: Vec<(String, Holder, Vec<Deed>)> = Vec::new();
+    let mut book_at: FxMap<String, usize> = Default::default();
     let mut here: HashSet<String> = HashSet::new();
     // a change of hands to the register: the deed, its leverage, and the price
     let mut fresh: Vec<(Deed, f64, f64)> = Vec::new();
@@ -292,7 +294,7 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let (h, v, noi, dirt) = (d.h.clone(), d.v, d.noi, d.dirt);
         s.streetDeedValue.as_mut().unwrap().set(bbl, JsNum(round(v)));
         here.insert(bbl.clone());
-        match books.iter_mut().find(|b| b.0 == h.id) { Some(b) => b.2.push(d.clone()), None => books.push((h.id.clone(), h.clone(), vec![d.clone()])) };
+        match book_at.get(&h.id) { Some(&i) => books[i].2.push(d.clone()), None => { book_at.insert(h.id.clone(), books.len()); books.push((h.id.clone(), h.clone(), vec![d.clone()])); } };
         let x = s.streetLoans.as_ref().unwrap().get(bbl).cloned();
         let old = s.streetDeedHolder.as_ref().unwrap().get(bbl).cloned();
         if seeding {
@@ -356,22 +358,22 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
     }
     // what each holder's buildings pay before debt service, a year, and its reserve
-    let mut svc_yr: Vec<(String, f64)> = Vec::new();
-    let mut maturing: Vec<(String, Vec<hl::Maturing>)> = Vec::new();
+    let mut svc_yr: FxMap<&str, f64> = Default::default();
+    let mut maturing: FxMap<&str, Vec<hl::Maturing>> = Default::default();
     for (_, x) in s.streetLoans.as_ref().unwrap().0.iter() {
         let (i, a) = street_debt_service(s, x);
-        match svc_yr.iter_mut().find(|e| e.0 == x.holderId) { Some(e) => e.1 += 12.0 * (i + a), None => svc_yr.push((x.holderId.clone(), 12.0 * (i + a))) }
+        match svc_yr.get_mut(x.holderId.as_str()) { Some(e) => *e += 12.0 * (i + a), None => { svc_yr.insert(&x.holderId, 12.0 * (i + a)); } }
         if x.maturityM.0 - s.month.0 <= 12.0 {
             let row = hl::Maturing { balance: x.balance.0, value: x.value.0, maturity_m: x.maturityM.0, gap: x.gap.map(|g| g.0) };
-            match maturing.iter_mut().find(|e| e.0 == x.holderId) { Some(e) => e.1.push(row), None => maturing.push((x.holderId.clone(), vec![row])) }
+            maturing.entry(&x.holderId).or_default().push(row);
         }
     }
     let mut cf: JsMap<GameStateHolderCfadsEntry> = JsMap::new();
     s.holderCash.get_or_insert_with(JsMap::new);
     for (id, h, deeds) in &books {
         let cd: Vec<hb::CfadsDeed> = deeds.iter().map(|d| hb::CfadsDeed { v: d.v, noi: d.noi, dirt: d.dirt, up: d.up }).collect();
-        let svc = svc_yr.iter().find(|e| &e.0 == id).map_or(0.0, |e| e.1);
-        let needs = hl::dated_needs(s, h, 12.0, maturing.iter().find(|e| &e.0 == id).map(|e| e.1.as_slice()));
+        let svc = svc_yr.get(id.as_str()).copied().unwrap_or(0.0);
+        let needs = hl::dated_needs(s, h, 12.0, maturing.get(id.as_str()).map(|e| e.as_slice()));
         let (cfads, _, cap) = hb::holder_cfads(s, &cd, svc, needs);
         cf.set(id, GameStateHolderCfadsEntry { cfads: JsNum(cfads), cap: JsNum(cap) });
         let cash = s.holderCash.as_mut().unwrap();
@@ -475,14 +477,16 @@ pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let lp = LandPx::new(&econ, m.as_ref());
     let mut snap = lots::TownSnap::new(s, p);
     let mut by: Vec<(String, Vec<String>)> = Vec::new();
+    // (each holder's place in `by`: looked up, never walked)
+    let mut at: FxMap<String, usize> = Default::default();
     for (k, x) in s.streetLoans.as_ref().unwrap().0.iter() {
-        match by.iter_mut().find(|e| e.0 == x.holderId) { Some(e) => e.1.push(k.clone()), None => by.push((x.holderId.clone(), vec![k.clone()])) }
+        match at.get(&x.holderId) { Some(&i) => by[i].1.push(k.clone()), None => { at.insert(x.holderId.clone(), by.len()); by.push((x.holderId.clone(), vec![k.clone()])); } }
     }
     s.holderCash.get_or_insert_with(JsMap::new);
     let idx = pricing::short_index_of(&s.econ);
     // every holder with a book runs its account
     let ids: Vec<String> = s.holderCfads.as_ref().map_or(Vec::new(), |c| c.keys().map(String::from).collect());
-    for id in ids { if !by.iter().any(|e| e.0 == id) { by.push((id, Vec::new())); } }
+    for id in ids { if !at.contains_key(&id) { by.push((id, Vec::new())); } }
     for (id, keys) in &by {
         let mut loans: Vec<StreetLoan> = keys.iter().map(|k| s.streetLoans.as_ref().unwrap().get(k).unwrap().clone()).collect();
         // floating paper floats

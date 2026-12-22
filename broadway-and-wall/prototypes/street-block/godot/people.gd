@@ -376,16 +376,23 @@ func _wait_at_stop(i: int) -> bool:
 static func _walk_on(dir: Vector2) -> bool:
 	var hd := atan2(dir.y, dir.x)
 	var g := 1.0 if fposmod(hd + PI * 0.25, PI) >= PI * 0.5 else 0.0
-	return fposmod(Time.get_ticks_msec() / 1000.0 - g * 30.0, 60.0) < 20.0
+	return fposmod(preload("res://city_clock.gd").now() - g * 30.0, 60.0) < 20.0
 
 
 # over the road from here, the way dir points, to the nearest other kerb straight across
+var held_back := false               # the last _start_crossing found a car in the way
 func _start_crossing(i: int, here: Vector2, dir: Vector2, from_path: int) -> bool:
 	var k := 5.0
 	while k < 34.0:
 		var q := here + dir * k
 		var near := _nearest_path(q)
 		if not near.is_empty() and near[0] != from_path and near[2] < 1.0:
+			# nobody steps off in front of a car: where each will be is known (flow.gd), so the
+			# whole way over is looked at first
+			var lf := get_parent()
+			held_back = lf != null and "flow" in lf and lf.flow != null and not lf.flow.clear_to_cross(here, q + dir, p_v[i])
+			if held_back:
+				return false
 			p_x0[i] = here
 			p_x1[i] = q + dir * 1.0
 			p_t[i] = 0.0
@@ -778,7 +785,10 @@ func _step(delta: float) -> void:
 					var nn := Vector2(-tt.y, tt.x) * float(path[2])
 					var here := pts[g] + tt * (s - cum[g]) + nn * p_off[i]
 					if _walk_on(-nn):
-						if _start_crossing(i, here, -nn, p_path[i]):
+						# (a car coming: he looks again each second)
+						if floorf(p_t[i]) == floorf(p_t[i] + delta):
+							continue
+						if _start_crossing(i, here, -nn, p_path[i]) or held_back:
 							continue
 						p_mode[i] = WALK
 						_standing(i, false)

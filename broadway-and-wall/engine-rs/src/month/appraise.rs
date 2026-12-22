@@ -340,7 +340,7 @@ pub fn conveyed_vessel<'a>(s: &'a GameState, rec: &ParcelRecord, distress: bool,
     };
     if rec.class != AssetClass::Land && truthy(rec.bldgArea.0) {
         // buildRentRoll
-        if lots::mix_of(rec).iter().any(|(k, sh)| k == "multifamily" && *sh > 0.0) {
+        if lots::use_share(rec, "multifamily") > 0.0 {
             let flats = e.flatRolls.as_ref().is_some_and(|f| f.get(&rec.bbl).is_some());
             let occ_mkt = rent::use_occupancy(rec, e, "multifamily", false);
             v.occ = Some(if flats { occ_mkt } else {

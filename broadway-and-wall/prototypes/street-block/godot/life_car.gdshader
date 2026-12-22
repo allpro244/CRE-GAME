@@ -1,4 +1,4 @@
-// Cars (traffic.gd): one material for every model. The mesh's vertex colour says what
+// The parked cars (streets.gd) and the line-up (car_lineup.gd): one material for every model (the moving ones: life_flow.gdshader). The mesh's vertex colour says what
 // each part is (blender/life_kit.py): alpha 1 paint, 0.75 glass, 0.5 headlamp, 0.25 tail lamp,
 // 0 matte. INSTANCE_CUSTOM.rgb = this car's paint, .a = 1 while it is braking.
 shader_type spatial;

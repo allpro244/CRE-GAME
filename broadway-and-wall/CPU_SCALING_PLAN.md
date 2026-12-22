@@ -39,7 +39,8 @@ Graphics may scale freely: they are pictures, not the game.
 | Round 4: city loans indexed by obligor (`holder_of`, `desk_sums`, `rows_of`), `bills_of`, `pow`/`exp`/`log` | done (report section 12) |
 | Round 5: owner of a deed looked up, not searched for; leaner key index; remembered bands and powers | done, about a quarter off an early month and a sixth off a late one (report section 13) |
 | Round 6: the worker pool (`month/lanes.rs`), bids, reviews, desks, marks and the household sums shared out over it, 1 core = N by test | done, an early month 60% shorter than round 4's on 4 cores (report section 14) |
-| Round 7: what still runs on one core (about half the month's work after round 6) | next |
+| Round 7: work done twice inside a month: loans, plans and jobs by firm; a desk's sheet and its quotes; the land market; the household register, the tape's review and small firms' months on the lanes | done, a month at year 5 about 30% shorter than round 6's on 4 cores (report section 18) |
+| Round 8: what still runs on one core, spread thin: no step over 5% of the month | next |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | needs the owner's approval: changes behaviour |

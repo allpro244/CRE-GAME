@@ -229,6 +229,12 @@ export function PortfolioPage() {
     const bySector = new Map<string, number>();
     let roll = 0, floatDebt = 0, wamNum = 0, debtTot = 0, rollNext24 = 0, leasedSf = 0;
     let matWall = 0;   // debt maturing within 36 months
+    const owe = (bal: number, dueM: number, floats: boolean) => {
+      debtTot += bal;
+      if (floats) floatDebt += bal;
+      wamNum += bal * Math.max(0, (dueM - game.month) / 12);
+      if (dueM - game.month <= 36) matWall += bal;
+    };
     for (const { h, rec } of rows) {
       if (!rec) continue;
       for (const t of h.tenants) {
@@ -245,12 +251,10 @@ export function PortfolioPage() {
       const flatsLet = useRentableSf(rec, "multifamily") * (h.occ ?? 0);
       if (flatsLet > 0) roll += flatsLet * flatsRollPsf(rec, game.econ, h);
       const l = h.loan;
-      if (!l) continue;
-      debtTot += l.balance;
-      if (l.floating ?? l.product === "float") floatDebt += l.balance;
-      wamNum += l.balance * Math.max(0, (l.maturityM - game.month) / 12);
-      if (l.maturityM - game.month <= 36) matWall += l.balance;
+      if (l) owe(l.balance, l.maturityM, l.floating ?? l.product === "float");
+      if ((h.mezz?.balance ?? 0) > 0) owe(h.mezz!.balance, h.mezz!.maturityM, false);
     }
+    if (game.facility) owe(game.facility.balance, game.facility.maturityM, !!game.facility.floating);
     const topTenant = [...byTenant.entries()].sort((a, b) => b[1] - a[1])[0];
     const topSector = [...bySector.entries()].sort((a, b) => b[1] - a[1])[0];
     return {
@@ -425,7 +429,7 @@ export function PortfolioPage() {
               desk that acts on it: two links, not a hint line. */}
           <div className="book-exposure-links">
             <button type="button" className="linkish" title="The rent on leases that end, year by year" onClick={() => setPage("leasing")}>leases ending by year →</button>
-            <button type="button" className="linkish" title="The loans due, year by year" onClick={() => setPage("debt", "The maturity wall")}>loans due by year →</button>
+            <button type="button" className="linkish" title="The loans due, year by year" onClick={() => setPage("debt", "Loans due")}>loans due by year →</button>
           </div>
         </>
       )}
@@ -862,7 +866,7 @@ export function PortfolioPage() {
       {assessmentWatch.length > 0 && (
         <div className="hint" style={{ marginTop: 12 }}>
           You could appeal the property tax on {assessmentWatch.length} building{assessmentWatch.length === 1 ? "" : "s"} and save up to {usd(assessmentWatch.reduce((a, w) => a + w.annualSavings, 0))} a year.{" "}
-          <button type="button" className="linkish" onClick={() => setPage("books", "Property-tax desk")}>See the appeals →</button>
+          <button type="button" className="linkish" onClick={() => setPage("books", "Property tax appeals")}>See the appeals →</button>
         </div>
       )}
       <ReturnsToDate />

@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { Approach, GameState } from "@/shared/engineTypes";
-import { initialCondition, resolveRec, inPlace, proFormaNOIYr } from "@/iface/gen/value";
+import { resolveRec, inPlace, proFormaNOIYr } from "@/iface/gen/value";
+import { gradeOf } from "@/iface/gen/rivals";
 import { approachLastM } from "@/iface/gen/acquire";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row } from "@/ui/panels/shared";
@@ -119,7 +120,7 @@ export function BrokerCalls() {
       {calls.map(({ bbl, a, lapseM }) => {
         const rec = resolveRec(parcels, game, bbl);
         if (!rec || !a.ask) return null;
-        const cond = initialCondition(rec);
+        const cond = gradeOf(game, rec);
         const v = marketAppraisal(game, rec, bbl, cond, parcels);
         // A broker with a file has the file — the roll came over when the call
         // did (Approach.roll). So this is in-place income off the actual

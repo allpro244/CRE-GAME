@@ -726,8 +726,9 @@ export default function TopBar() {
               `${d.label} (${d.key}): ${tabs.length > 1 ? tabs.map((t) => t.label).join(", ") : d.note}.`,
               d.id === "market" && (counts.brokers ?? 0) > 0 && counts.bcallSoon !== undefined
                 ? `${counts.brokers} off-market offer${counts.brokers === 1 ? "" : "s"} from brokers; the next one lapses in ${counts.bcallSoon} month${counts.bcallSoon === 1 ? "" : "s"}.` : "",
+              warn === "now" ? "Your loans or cash need you: open Debt." : "",
               d.id === "capital" && debtBal > 0
-                ? `${usd(debtBal)} of loans on buildings${warn ? `, ${((debtWall / debtBal) * 100).toFixed(0)}% due within 3 years` : ""}.` : "",
+                ? `${usd(debtBal)} of loans on buildings${warn === "wall" && debtWall > 0 ? `, ${((debtWall / debtBal) * 100).toFixed(0)}% due within 3 years` : ""}.` : "",
             ].filter(Boolean).join(" ");
             const owed = n;
             return (
@@ -742,7 +743,7 @@ export default function TopBar() {
                 <span className="rail-ico" aria-hidden="true">{d.icon}</span>
                 <span className="rail-label">{d.label}</span>
                 {owed > 0 ? <span className="rail-badge" aria-label={`${owed} waiting`}>{owed}</span>
-                  : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "swept" ? "cash sweep on" : "loans due soon"}>{warn === "swept" ? "⚠" : "!"}</span>
+                  : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "now" ? "a loan or your cash needs you" : "loans due soon"}>{warn === "now" ? "⚠" : "!"}</span>
                   : null}
               </button>
             );

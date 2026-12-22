@@ -11,7 +11,7 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import type { Approach, BuiltClass, GroundReview, Holding, SaleInstructions } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
-import { assetValue, marketAppraisal, initialCondition, resolveRec, useRentPsfYr, operatingStatement, recoveryOf, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
+import { assetValue, marketAppraisal, resolveRec, useRentPsfYr, operatingStatement, recoveryOf, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
 import { demolitionCost } from "@/iface/gen/dev";
 import { bestPlan } from "@/iface/gen/plans";
 import { buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleClosesIntoExchange, saleProceedsToSeller, groundLeaseQuote, counterFrom } from "@/iface/gen/actions";
@@ -29,7 +29,7 @@ import { stayingPower, lenderByName } from "@/iface/gen/lenders";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { coldOnDeed, coldRefuseMsg, holderOf } from "@/iface/gen/owners";
-import { uses as usesOf, useSf } from "@/iface/gen/mix";
+import { uses as usesOf } from "@/iface/gen/mix";
 import { gradeOf } from "@/iface/gen/rivals";
 import { spendable } from "@/iface/gen/credit";
 import {
@@ -47,6 +47,7 @@ import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, exchangeLine } f
 import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
+import { whyNoRaze } from "@/ui/panels/file/read";
 
 /**
  * EMPTYING A BUILDING. Lifted out of the leasing desk so the three moves sit
@@ -66,14 +67,14 @@ export function VacantPossession({ bbl, onRaze }: { bbl: string; onRaze: () => v
 
   const bq = buyoutQuote(game, bbl);
   const occupied = (bq?.tenants ?? 0) > 0 || (h.occ ?? 0) > 0.02;
-  const resSf = useSf(rec as never, "multifamily") * (h.occ ?? 0);
-  const resCost = Math.round(resSf * useRentPsfYr(rec, game.econ, h.condition, "multifamily", h.condIdx) * BUYOUT_PREMIUM);
-  const clearCost = (bq?.cost ?? 0) + resCost;
+  const resSf = bq?.flatsSf ?? 0;
+  // leases, flats and the deposits handed back: what the buyout takes (leasing.rs buy_out_leases)
+  const clearCost = bq?.total ?? 0, deposits = bq?.deposits ?? 0;
   const demoCost = demolitionCost(rec, game);
   // The engine's own bar for a wrecking permit. Named on the button rather
   // than discovered by clicking it — see raze in actions.ts.
   const occNow = physicalOcc(rec as never, h);
-  const canRaze = occNow < 0.20;
+  const noRaze = whyNoRaze(game, bbl, h, occNow);
   // the engine pays both from cash and then the line (buyOutTenants, demolish)
   const purse = spendable(game, parcels).total;
 
@@ -87,7 +88,8 @@ export function VacantPossession({ bbl, onRaze }: { bbl: string; onRaze: () => v
         {occupied && h.tenants.length > 0 && (
           <Row k="Last lease ends" v={monthLabel(Math.max(...h.tenants.map((t) => t.endM)))} />
         )}
-        {occupied && <Row k="Cost to buy out the leases" v={usd(clearCost)} strong />}
+        {occupied && <Row k="Cost to buy out the leases" v={usd(clearCost - deposits)} strong />}
+        {deposits > 0 && <Row k="Deposits returned" v={usd(deposits)} />}
         <Row k="Demolition" v={usd(demoCost)} />
         {occupied && <Row k="In all, to an empty lot" v={usd(clearCost + demoCost)} strong bad={clearCost + demoCost > purse} />}
       </div>
@@ -108,10 +110,8 @@ export function VacantPossession({ bbl, onRaze }: { bbl: string; onRaze: () => v
         )}
         <button
           className="btn btn-sell"
-          disabled={!canRaze}
-          title={canRaze
-            ? "Take the building down and keep the empty lot."
-            : `${(occNow * 100).toFixed(0)}% occupied; must be under 20% to demolish.`}
+          disabled={!!noRaze}
+          title={noRaze ?? "Take the building down and keep the empty lot."}
           onClick={onRaze}
         >
           Demolish · {usd(demoCost)}
@@ -978,7 +978,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   const ip = rec ? inPlace(rec, game, bbl, offerPriceRounded) : null;
   const noi = ip?.noi ?? 0;
   const goingInPct = offerPriceRounded > 0 && noi > 0 ? (noi / offerPriceRounded) * 100 : null;
-  const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? initialCondition(rec), offerPriceRounded) : 0;
+  const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? gradeOf(game, rec), offerPriceRounded) : 0;
   const early = game.listings.find((l) => l.bbl === bbl);
   // ITS CLOCK, NOT A BAND (step 10.24b): a seller's asks fall to its floor by
   // its last month on the tape (negotiation.ts askAt), so what you are told is
@@ -1312,7 +1312,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   const { remaining, short, sponsorDue, fundShort } =
     purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse);
   const noi = ip?.noi ?? 0;
-  const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? initialCondition(rec), offerPrice) : 0;
+  const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? gradeOf(game, rec), offerPrice) : 0;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
   const dscrAm = annualDsAm > 0 ? noi / annualDsAm : null;
   const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon ? dscrNow : null;

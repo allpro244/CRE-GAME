@@ -256,11 +256,11 @@ export function Big({ label, value, bad, warn, title, why }: { label: string; va
 // which one moves it most, so the copy says exactly that — a marginal claim,
 // not an assertion about what the block does or doesn't have.
 export const WANTS_LABEL: Record<string, string> = {
-  office: "Best use for block: Office",
-  industrial: "Best use for block: Industrial",
-  multifamily: "Best use for block: Housing",
-  retail: "Best use for block: Retail",
-  mixed: "Best use for block: Mixed use",
+  office: "This block would gain most from offices",
+  industrial: "This block would gain most from industrial space",
+  multifamily: "This block would gain most from apartments",
+  retail: "This block would gain most from shops",
+  mixed: "This block would gain most from a mix of uses",
 };
 export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
   useNativeReads();
@@ -279,7 +279,7 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
       <div className="grid">
         <Row k="Jobs" v={n(r.jobs)} />
         <Row k="Residents" v={n(r.residents)} />
-        <Row k="Storefront" v={sf(r.amenitySf)} />
+        <Row k="Shops nearby" v={sf(r.amenitySf)} />
         <Row
           k="Since 2000"
           v={moved ? `${r.drift > 0 ? "+" : ""}${r.drift.toFixed(0)} demand` : "unchanged"}
@@ -315,7 +315,7 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
       </div>
       <div className="deal-note">
         {r.balanced
-          ? "Balanced block"
+          ? "No one use would lift this block more than the others"
           : WANTS_LABEL[r.wants]}
       </div>
     </div>

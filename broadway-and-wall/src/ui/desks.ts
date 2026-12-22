@@ -137,7 +137,8 @@ export function deskLanding(d: Desk, counts?: TabCounts, g?: GameState | null): 
  * and the tab badge inside the desk count the same thing.
  */
 export type TabCounts = Partial<Record<Page, number>> & {
-  debtWarn?: "swept" | "wall" | null; bcallSoon?: number; debtBal?: number; debtWall?: number;
+  /** "now": something about the firm's borrowing needs an answer; "wall": much of it falls due within three years, or a private lender has offered */
+  debtWarn?: "now" | "wall" | null; bcallSoon?: number; debtBal?: number; debtWall?: number;
 };
 
 export function tabCounts(g: GameState): TabCounts {
@@ -163,7 +164,11 @@ export function tabCounts(g: GameState): TabCounts {
   const book = debtBook(g);
   const debtBal = book.secured, debtWall = book.wall;
   const privateBorrowLive = g.privateBorrowQuotes?.length ?? 0;
-  const debtWarn = g.facility?.breachedSince ? "swept"
+  // the alarms the Debt page lists first (DebtPage debtAlarms)
+  const f = g.facility;
+  const debtWarn = g.cash < 0 || Object.keys(g.workouts ?? {}).length > 0
+    || f?.breachedSince !== undefined || f?.noticedM !== undefined || f?.accelM !== undefined
+    || Object.values(g.holdings).some((h) => h.loan?.sweep) ? "now"
     : privateBorrowLive > 0 || (debtBal > 0 && debtWall / debtBal > 0.35) ? "wall" : null;
   return {
     market: booksLive,

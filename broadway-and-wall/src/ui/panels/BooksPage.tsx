@@ -63,7 +63,8 @@ export function BooksPage() {
   // $2.15M on the owner's screen, after a levered purchase). Live, one
   // function, one answer.
   const nw = nwOf(game, parcels);
-  const realized = game.exits.reduce((a, e) => a + e.gain, 0);
+  // e.gain is the taxable gain, on the depreciated cost; the tile says price less cost.
+  const realized = game.exits.reduce((a, e) => a + e.price - e.basis, 0);
   const exits = game.exits ?? [];
   const achieved = MILESTONES.filter((m) => game.milestones?.[m.id] !== undefined);
   const holdings = Object.values(game.holdings).filter((h) => !game.merged?.[h.bbl]);

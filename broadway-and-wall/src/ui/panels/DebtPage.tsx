@@ -256,6 +256,7 @@ export function DebtPage() {
       if (f.maturityM - game.month <= 36) wall36 += f.balance;
       if (game.month < f.ioUntilM) ioBal += f.balance;
       if (f.recourse) recourseBal += f.balance;
+      if (f.floating) flo += f.balance;
       ds += f.monthlyPmt * 12;
     }
     // Construction facilities are debt too, and they are the debt most likely

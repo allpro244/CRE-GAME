@@ -106,9 +106,9 @@ export function ValueBridgeFold({ br, summary, rentVs }: { br: Bridge | null; su
 }
 
 /** The bridge as one tooltip, for a tile that has no room for a fold. */
-export function bridgeTitle(br: Bridge | null): string | undefined {
+export function bridgeTitle(br: Bridge | null, rentVs?: number | null): string | undefined {
   if (!br) return undefined;
-  return br.steps.map((st, n) => `${n === 0 ? usd(st.v) : usdSigned(st.v)}  ${bridgeLine(st.key, br).label}`).join("\n")
+  return br.steps.map((st, n) => `${n === 0 ? usd(st.v) : usdSigned(st.v)}  ${bridgeLine(st.key, br, rentVs).label}`).join("\n")
     + `\n= ${usd(br.total)}, the middle of the range`;
 }
 

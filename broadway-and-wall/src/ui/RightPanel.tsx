@@ -362,7 +362,7 @@ function DeskTabs({ desk, page }: { desk: Desk; page: Page }) {
           >
             {t.label}
             {n > 0 ? <span className="desk-tab-badge">{n}</span>
-              : warn ? <span className="desk-tab-badge desk-tab-warn">{counts.debtWarn === "swept" ? "⚠" : "!"}</span> : null}
+              : warn ? <span className="desk-tab-badge desk-tab-warn">{counts.debtWarn === "now" ? "⚠" : "!"}</span> : null}
           </button>
         );
       })}

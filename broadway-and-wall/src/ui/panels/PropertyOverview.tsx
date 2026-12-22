@@ -41,7 +41,7 @@ import { uses as usesOf, isMixedUse, mixName, dominantUse, districtLabel } from 
 import { USE_WORD } from "@/shared/mix";
 import { stacksOf } from "@/iface/gen/plates";
 import { usd, sf, pctSigned } from "@/ui/format";
-import { bridgeTitle } from "@/ui/panels/ValueBridge";
+import { bridgeTitle, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { WhyButton } from "@/ui/WhyChain";
 import { capWhy, valueLead, rentWhy, rentLead, taxWhy } from "@/ui/whyLinks";
 import { BizLink } from "@/ui/BizSheet";
@@ -180,7 +180,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
         title={`Appraised value: ${usd(m.value)}, $${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()} for each sf that can be let. An appraiser could say ${band(bbl, m.value)}. Lenders and the tax office go by it, and it follows real sales about six months late.`
           + (reads.read > 0 ? `\nYour own figure: ${usd(reads.read)}, from its rents, how fast the market lets space, and the prices you have seen paid.` : "")
           + (reads.best > 0 ? `\nBest bid: ${usd(reads.best)}, the most any competitor would pay today.` : "\nNo competitor would bid for it today.")
-          + `\n${bridgeTitle(marketValueBridge(game, rec, bbl, m.cond, parcels))}`}
+          + `\n${bridgeTitle(marketValueBridge(game, rec, bbl, m.cond, parcels), m.roll ? leaseRentVsMarket(game.econ, rec, m.roll) : null)}`}
         why={<WhyButton id={capWhy(game, use)} lead={valueLead(game, use, m.value, m.noi)} />} />
       <KeyFig label="NOI / yr" value={usd(m.noi)} bad={m.noi < 0} est={m.estimate}
         sub={<>{pc1(cap)} cap rate on {capBasis}</>}

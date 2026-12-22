@@ -28,7 +28,7 @@ import { usd, cover } from "@/ui/format";
 import { facilityMetrics, releaseCost } from "@/iface/gen/facility";
 import { RELEASE_PREMIUM } from "@/shared/facility";
 import { longFor, type LeverKey } from "./read";
-import { Effect, Lever, Acts, Choice, type Fx, type P } from "./Bench";
+import { Effect, Lever, Acts, Choice, Short, type Fx, type P } from "./Bench";
 import { OnStage } from "./Stage";
 import { LineChart } from "@/ui/Chart";
 import { useNativeReads } from "@/state/nativeReads";
@@ -236,6 +236,7 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
 /** Refinance, or borrow against a building owned free and clear: the lenders, the amount, the stack after. */
 function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | null) => void }) {
   useNativeReads();
+  const room = fundableNow(game, parcels);
   const { h, bbl } = f;
   const { quotes, value, payoff } = useMemo(() => refiQuotes(game, parcels, bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const [all, setAll] = useState(false);
@@ -319,9 +320,9 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
               ] as [string, ReactNode][]).map(([k, v]) => <div key={k} className="pf-kv-row"><span className="pf-kv-k">{k}</span><span className="pf-kv-v">{v}</span></div>)}
             </div>
           )}
-          {jv && <div className="pf-lever-text pf-bad">{jv}</div>}
+          {jv ? <div className="pf-lever-text pf-bad">{jv}</div> : proceeds < 100_000 ? <div className="pf-lever-text pf-bad">The smallest loan is $100K.</div> : <Short need={-toYou} have={room} />}
           <Acts>
-            <button type="button" className="btn btn-sm btn-buy" disabled={proceeds < 100_000 || !q.available || !!jv}
+            <button type="button" className="btn btn-sm btn-buy" disabled={proceeds < 100_000 || !q.available || !!jv || -toYou > room}
               onClick={() => useStore.getState().refi(bbl, q.id, lev)}>
               {h.loan ? "Refinance" : "Borrow"} · {toYou >= 0 ? `take ${usd(toYou)}` : `pay in ${usd(-toYou)}`}
             </button>

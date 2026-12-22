@@ -208,7 +208,7 @@ export interface Move {
     | { kind: "workout"; label: string }
     | { kind: "bench"; mode: BenchMode; lever?: LeverKey; label: string }
     | { kind: "pick"; pick: Pick; label: string }
-    | { kind: "extend"; idx: number; label: string; title: string }
+    | { kind: "extend"; idx: number; label: string; title: string; cost: number }
     | { kind: "loi"; id: number; label: string }
     | { kind: "appeal"; label: string; fee: number }
     | { kind: "lens"; lens: Lens; label: string };
@@ -606,7 +606,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       line: `${x.t.name} ${gone ? "is leaving" : "ends"} ${monthLabel(x.t.endM)} · ${sf(x.t.sf)} · ${Math.round(x.rentShare * 100)}% of ${f.flats ? "the rent, flats aside" : "rent"}`,
       why: gone ? (x.t.leavingFor ? `Committed to ${x.t.leavingFor}` : x.t.nonRenewWhy ?? "Notice given") : x.extend ? `They would take $${x.extend.newRent.toFixed(2)}/sf for ${longFor(x.extend.addM)} more` : undefined,
       act: !gone && x.extend
-        ? { kind: "extend", idx: x.idx, label: `Extend · ${usd(x.extend.cost)}`, title: `$${x.extend.newRent.toFixed(2)}/sf to ${monthLabel(x.extend.newEndM)}. ${extendRead(x.extend)} The ${usd(x.extend.cost)} is the broker's commission, paid now.` }
+        ? { kind: "extend", idx: x.idx, cost: x.extend.cost, label: `Extend · ${usd(x.extend.cost)}`, title: `$${x.extend.newRent.toFixed(2)}/sf to ${monthLabel(x.extend.newEndM)}. ${extendRead(x.extend)} The ${usd(x.extend.cost)} is the broker's commission, paid now.` }
         : { kind: "pick", pick: { kind: "tenant", idx: x.idx }, label: "See the lease" },
     });
   }

@@ -8,6 +8,7 @@
 //! back, and reports every value that did not come back (a field types.ts does
 //! not declare, a type that does not hold what the game puts in it).
 pub mod types;
+pub mod patch;
 
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeMap, Serializer};
@@ -71,6 +72,14 @@ thread_local! { static STRICT: std::cell::Cell<bool> = const { std::cell::Cell::
 pub fn crossing<T: serde::de::DeserializeOwned>(text: &str) -> serde_json::Result<T> {
     STRICT.with(|f| f.set(true));
     let r = serde_json::from_str(text);
+    STRICT.with(|f| f.set(false));
+    r
+}
+/// `crossing` into something already there (patch.rs: a state's changed fields).
+pub fn crossing_into<'de, S: serde::de::DeserializeSeed<'de>>(into: S, text: &'de str) -> serde_json::Result<S::Value> {
+    let mut d = serde_json::Deserializer::from_str(text);
+    STRICT.with(|f| f.set(true));
+    let r = into.deserialize(&mut d).and_then(|v| d.end().map(|_| v));
     STRICT.with(|f| f.set(false));
     r
 }
@@ -209,7 +218,7 @@ impl<V> JsMap<V> {
     pub fn len(&self) -> usize { self.0.len() }
     pub fn is_empty(&self) -> bool { self.0.is_empty() }
     /// The position of `k`, if present: by the index on a map of `INDEX_MIN` entries or more.
-    fn position(&self, k: &str) -> Option<usize> { self.place(k).0 }
+    pub(crate) fn position(&self, k: &str) -> Option<usize> { self.place(k).0 }
     /// `position`, and the index's slot that gave it.
     fn place(&self, k: &str) -> (Option<usize>, Option<usize>) {
         let n = self.0.len();

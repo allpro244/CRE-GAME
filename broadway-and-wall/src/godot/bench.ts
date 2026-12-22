@@ -9,8 +9,9 @@
 //      Leasing, Capital, City and a property file opened twice each, timed to the last change on screen;
 //   4. everything to Godot ({t:"bench-save"}), which writes one JSON file next to the game.
 // THE ONE THE PLAYER GETS (Benchmark.cmd, owner 2026-12-21: "only 1 bench mark I can click on and walk away from") is
-// --pcbench-cam=one: start-up, three years of months, the camera at every quality, then the clicks, in one game. Each
-// part has its own time limit and its own error, and what is measured is saved as it goes. The rest is for developers.
+// --pcbench-cam=one: start-up, the camera at every quality and what each system costs at Ultra, three years of months,
+// then the clicks, in one game. The camera flies first: month 0, its hour, weather and window pinned (bench.gd _part), so
+// runs compare. Each part has its own time limit and error, and is saved as it goes. The rest is for developers.
 // Page→Godot messages are counted by type and size, and the bridge's own work on each store change is timed by
 // part (benchTime in bridge.ts), so a slow click can be traced to the message rebuilt on it.
 // Nothing here changes a rule or a number: it only presses the game's own buttons.
@@ -137,8 +138,8 @@ function banner(text: string): void {
 }
 /** the one benchmark's parts in order: what each is called, and the minutes after which it stops itself (bench.ps1 stops the game a little later) */
 const ONE: Record<string, { title: string; min: number }> = {
-  start: { title: "opening the city", min: 5 }, months: { title: "three years of months", min: 8 },
-  graphics: { title: "graphics, Low to Ultra", min: 7.5 }, clicks: { title: "click delay", min: 6.5 },
+  start: { title: "opening the city", min: 5 }, graphics: { title: "graphics, Low to Ultra", min: 14 },
+  months: { title: "three years of months", min: 8 }, clicks: { title: "click delay", min: 6.5 },
 };
 
 // (a dismissed card makes the next month hand the whole state to the engine again: not while months are being timed)
@@ -170,7 +171,7 @@ export function runBench(send: (m: object) => void): void {
 
 async function script(send: (m: object) => void): Promise<void> {
   const cfg = {
-    size: P.get("bsize") ?? "giant", dev: P.get("bdev") ?? "metropolis", seed: num("bseed", 20261216) >>> 0,
+    town: P.get("btown") || "somewhere", size: P.get("bsize") ?? "giant", dev: P.get("bdev") ?? "metropolis", seed: num("bseed", 20261216) >>> 0,
     cam: P.get("bcam") ?? "full", secs: num("bsecs", 30), years: (P.get("byears") ?? "1,10,20").split(",").map(Number).filter((y) => y > 0),
     runSeed: benchRunSeed(), maxMin: num("bmax", 240), rust: P.get("rust") !== "off",
     qs: (P.get("bq") ?? "").split(",").filter(Boolean),   // only these qualities (the last one for the parts and the hero)
@@ -208,13 +209,13 @@ async function script(send: (m: object) => void): Promise<void> {
     setTimeout(saveSoFar, 0);
     return res;
   };
-  const cam = async (pass: string, q: string, secs: number, off: string[] = []) => {
+  const cam = async (pass: string, q: string, secs: number, off: string[] = [], cost = false) => {
     calm();
     await sleep(300);
     const id = ++segId;
     const w = open();
     const done = waitFor((m) => m.t === "bench-done" && m.id === id, (secs + 60) * 1000);
-    send({ t: "bench-cam", id, pass, q, secs, off });
+    send({ t: "bench-cam", id, pass, q, secs, off, cost });
     const g = await done;
     const res = { pass, q, secs, off, page: close(w), godot: g?.stats ?? null };
     setTimeout(saveSoFar, 0);
@@ -250,7 +251,7 @@ async function script(send: (m: object) => void): Promise<void> {
     await until(() => st().phase !== "boot", 60000, 10);
     out.menu = { page_opened_unix: Math.round(performance.timeOrigin), menu_unix: Math.round(performance.timeOrigin + performance.now()) };
     await sleep(1500);
-    say(`start: ${cfg.size} / ${cfg.dev}, seed ${cfg.seed}, run seed ${cfg.runSeed}, rust ${cfg.rust}`);
+    say(`start: ${cfg.town} / ${cfg.size} / ${cfg.dev}, seed ${cfg.seed}, run seed ${cfg.runSeed}, rust ${cfg.rust}`);
     const startup = await seg("startup", async () => {
       const t0 = performance.now();
       const built = waitFor((m) => m.t === "bench-built", 30 * 60000);
@@ -258,8 +259,11 @@ async function script(send: (m: object) => void): Promise<void> {
       const unsub = useStore.subscribe((s) => { if (!tCity && s.city) tCity = performance.now() - t0; });
       // (the click test buys fifty buildings: a sandbox firm with the cash for them, in the same town and economy)
       const rich = one || cfg.cam === "clicks";
-      await st().startRun("somewhere", cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
+      await st().startRun(cfg.town, cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
       const tPlaying = performance.now() - t0;
+      // (a town the game does not have opens as the usual one: the results must not carry the other's name)
+      const opened = st().game?.cityIsland;
+      if (opened !== undefined && opened !== cfg.town) throw Error(`asked for the town "${cfg.town}" and got "${opened}"`);
       if (!st().game) return { load_error: st().loadError, break_ground_to_playable_ms: null };   // it never opened: nothing to wait for
       const b = await built;
       const tBuilt = performance.now() - t0;
@@ -288,7 +292,7 @@ async function script(send: (m: object) => void): Promise<void> {
     await sleep(4000);
     if (!one) out.idle = await seg("idle-city", async () => { await sleep(10000); return {}; });
   });
-  if (!st().game) { whole = true; send({ t: "bench-save", page: out }); return; }
+  if (!st().game || parts[0]?.error) { whole = true; send({ t: "bench-save", page: out }); return; }
 
   const monthsSince = (n: number) => engLines.slice(n);
   const span = async (kind: "year" | "skip") => {
@@ -353,18 +357,27 @@ async function script(send: (m: object) => void): Promise<void> {
   const cams: unknown[] = [];
   out.camera = cams;
   if (one) {
-    const wanted = (P.get("bparts") ?? "months,graphics,clicks").split(",");
-    if (wanted.includes("months")) await part("months", playMonths);
-    // one whole camera move of each kind at each quality, the low flight half its loop: 58 s a quality
+    const wanted = (P.get("bparts") ?? "graphics,months,clicks").split(",");
+    // one whole camera move of each kind at each quality, the low flight half its loop: 58 s a quality, and one move at the
+    // two lightest. Then what each system costs at Ultra, at street level and from above: the same 8 seconds with one thing
+    // switched off at a time, the full picture before, between and after them for the noise.
     if (wanted.includes("graphics")) await part("graphics", async (until) => {
       const secs: Record<string, number> = { pan: 16, zoom: 12, orbit: 15, flylow: 15 };
-      for (const q of QS) for (const pass of PASSES) {
-        if (performance.now() + (secs[pass] + 2) * 1000 > until) throw Error(`time ran out after ${cams.length} of ${QS.length * PASSES.length} camera passes`);
-        const r = await cam(pass, q, secs[pass]);
-        if (!r.godot) throw Error(`no frames came back for ${pass} at ${q}`);
-        cams.push(r);
+      const plan: [string, string, number, string[], boolean][] = QS.flatMap((q) =>
+        (q === "low" || q === "medium" ? ["orbit"] : PASSES).map((pass): [string, string, number, string[], boolean] => [pass, q, secs[pass], [], false]));
+      // (the screen effects need no switch: Godot times each render pass by itself, bench.gd _passes)
+      const off = ["", "gihalf", "scale100", "scale150", "fsr2native", "taa", "", "sdfgi", "district", "shadows", "carshadows", "cloudvolume", "webview", "",
+        "buildings", "streets", "props", "life", "flow", "traffic", "people", ""];
+      for (const pass of ["flylow", "orbit"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
+      for (const x of ["", "sdfgi"]) plan.push(["pan", "ultra", 8, x ? [x] : [], true]);   // the bounced light from 600 m up
+      for (const [pass, q, s, without, cost] of plan) {
+        if (performance.now() + (s + 2) * 1000 > until) throw Error(`time ran out after ${cams.length} of ${plan.length} camera passes`);
+        const r = await cam(pass, q, s, without, cost);
+        if (!r.godot) throw Error(`no frames came back for ${pass} at ${q}${without.length ? ` without ${without[0]}` : ""}`);
+        cams.push({ ...r, cost });
       }
     });
+    if (wanted.includes("months")) await part("months", playMonths);
     if (wanted.includes("clicks")) await part("clicks", async (until) => {
       await runClicks({ send, seg, calm, say, only: ["50 owned", "a month running", "a year running"], until, save: saveSoFar });
     });

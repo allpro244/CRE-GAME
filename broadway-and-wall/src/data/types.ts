@@ -143,9 +143,9 @@ export interface DataManifest {
 export const CLASS_LABEL: Record<AssetClass, string> = {
   office: "Office",
   retail: "Retail",
-  multifamily: "Multifamily",
+  multifamily: "Apartments",
   industrial: "Industrial",
-  land: "Vacant Land",
+  land: "Vacant land",
   house: "House",
 };
 

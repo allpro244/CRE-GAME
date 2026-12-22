@@ -39,8 +39,8 @@ export const CASH_MAX = 20_000_000;
  * the firm's kind of money (firmMind.ts sourceOf).
  */
 export const FIELDS: { id: FieldChoice; label: string; note: string; drop: CapitalSource[] }[] = [
-  { id: "standard", label: "Today's street", note: "The whole roster: families, institutions, builders, funds on an IRR clock and the distressed specialists.", drop: [] },
-  { id: "prefunds", label: "Before the opportunity funds", note: "The street before the RTC sales of 1989-95 created the opportunity fund: no PE, no opportunistic or vulture capital at the start.", drop: ["value_add_fund", "opportunity_fund"] },
+  { id: "standard", label: "All kinds", note: "The whole roster: families, institutions, builders, funds on an IRR clock and the distressed specialists.", drop: [] },
+  { id: "prefunds", label: "No private funds", note: "The street before the RTC sales of 1989-95 created the opportunity fund: no PE, no opportunistic or vulture capital at the start.", drop: ["value_add_fund", "opportunity_fund"] },
 ];
 
 export const HOME_OPTIONS: { id: HomeChoice; label: string; note: string }[] = [
@@ -61,9 +61,9 @@ export function describeSetup(s: GameSetup | undefined): string {
   if (!s) return "";
   const bits: string[] = [];
   if (s.field !== "standard") bits.push(FIELDS.find((f) => f.id === s.field)?.label.toLowerCase() ?? s.field);
-  if (s.inherit) bits.push(`${s.inherit} family buildings`);
+  if (s.inherit) bits.push(`${s.inherit} inherited buildings`);
   if (s.rivalCapital) bits.push(`competitors' money ${RIVAL_CAPITAL.find((c) => c.id === s.rivalCapital)?.label.toLowerCase()}`);
-  if (s.sandbox) bits.push("SANDBOX");
+  if (s.sandbox) bits.push("sandbox");
   if (s.ironman) bits.push("ironman");
   return bits.join(" · ");
 }

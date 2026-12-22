@@ -16,8 +16,8 @@
  * ACT ON THIS. Each line holds only while its condition does, and each
  * condition switches at a natural zero:
  *   building pays .... Spread > 0 (Today's own figure, land in the cost); the
- *                      count of listed vacant lots whose ask pencils for a
- *                      builder of the class (buybox.ts landPencils)
+ *                      count of lots for sale worth building on, the Land
+ *                      tab's own (Land.tsx pencilRead)
  *   debt adds ........ cap rate > the median rate the open desks quote
  *                      (positive leverage: income yield over the loan's rate)
  *   supply meets roll  space delivering in the next 12 months in a class
@@ -35,12 +35,12 @@ import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
 import { availability, deliverySchedule } from "@/iface/gen/space";
-import { resolveRec, landRead, marketRentPsfYr } from "@/iface/gen/value";
-import { landPencils } from "@/iface/gen/buybox";
+import { resolveRec, marketRentPsfYr } from "@/iface/gen/value";
 import { leaseUpMonthsOf } from "@/iface/gen/proforma";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
+import { pencilRead } from "./Land";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const SEEN_KEY = (seed: number) => `bw.markets.seen.${seed}`;
@@ -52,12 +52,12 @@ type Series = { id: string; label: string; get: (h: EconHistoryPoint) => number 
 const sgn = (d: number) => (d >= 0 ? "+" : "−"); // only moves of a standard deviation or more are shown, never a zero
 const SERIES: Series[] = [
   ...CLASSES.flatMap((k): Series[] => [
-    { id: `avail.${k}`, label: `${SECTOR_LABEL[k]} availability`, get: (h) => (h.avail?.[k] ?? h.vac?.[k]), fmt: (d) => `${sgn(d)}${Math.abs(Math.round(d * 1e4))} bp`, open: { kind: "class", k } },
+    { id: `avail.${k}`, label: `${SECTOR_LABEL[k]} vacant space`, get: (h) => (h.avail?.[k] ?? h.vac?.[k]), fmt: (d) => `${sgn(d)}${Math.abs(d * 100).toFixed(1)} pts`, open: { kind: "class", k } },
     { id: `rent.${k}`, label: `${SECTOR_LABEL[k]} asking rent`, get: (h) => h.rent?.[k], fmt: (d) => `${sgn(d)}${Math.abs(d * 100).toFixed(1)}%`, open: { kind: "class", k } },
-    { id: `cap.${k}`, label: `${SECTOR_LABEL[k]} cap rate`, get: (h) => h.cap?.[k], fmt: (d) => `${sgn(d)}${Math.abs(Math.round(d * 100))} bp`, open: { kind: "class", k } },
+    { id: `cap.${k}`, label: `${SECTOR_LABEL[k]} cap rate`, get: (h) => h.cap?.[k], fmt: (d) => `${sgn(d)}${Math.abs(d).toFixed(2)} pts`, open: { kind: "class", k } },
   ]),
-  { id: "rate", label: "Base rate", get: (h) => h.indexRate, fmt: (d) => `${sgn(d)}${Math.abs(Math.round(d * 100))} bp`, open: { kind: "rates" } },
-  { id: "jobs", label: "Employment", get: (h) => h.jobs, fmt: (d) => `${sgn(d)}${Math.abs(d * 100).toFixed(1)}%`, open: { kind: "city" } },
+  { id: "rate", label: "Base rate", get: (h) => h.indexRate, fmt: (d) => `${sgn(d)}${Math.abs(d).toFixed(2)} pts`, open: { kind: "rates" } },
+  { id: "jobs", label: "Jobs", get: (h) => h.jobs, fmt: (d) => `${sgn(d)}${Math.abs(d * 100).toFixed(1)}%`, open: { kind: "city" } },
 ];
 /** Rents and jobs move in proportion; rates and shares in points. */
 const RATIO = (id: string) => id.startsWith("rent.") || id === "jobs";
@@ -107,19 +107,19 @@ export function SinceLooked({ game, openClass, openRates, openCity }: {
   const open = (m: Move) => (m.s.open.kind === "class" ? openClass(m.s.open.k) : m.s.open.kind === "rates" ? openRates() : openCity());
   return (
     <div className="mt-since">
-      <div className="mt-k" title="Largest moves since your last visit, in standard deviations of each series' own change over the same period. Default: 12 months.">
-        Changes since {seen !== null && seen < game.month ? "last visit" : "prior year"} · {monthLabel(since)}
+      <div className="mt-k" title="The biggest moves since you last opened this page, or over the last 12 months. Each is set against how much the same figure usually moves in that time.">
+        Changes since {seen !== null && seen < game.month ? "your last visit" : "a year ago"}{h.length > back + 12 && ` · ${monthLabel(since)}`}
       </div>
-      {h.length <= back + 12 ? <div className="mt-empty">Insufficient history.</div>
-        : moves.length === 0 ? <div className="mt-empty">No moves beyond 1σ over {back} month{back === 1 ? "" : "s"}.</div>
+      {h.length <= back + 12 ? <div className="mt-empty">Nothing to compare with yet.</div>
+        : moves.length === 0 ? <div className="mt-empty">Nothing moved more than usual in {back === 1 ? "the last month" : `the last ${back} months`}.</div>
           : (
             <ul className="mt-list">
               {moves.map((m) => (
                 <li key={m.s.id}>
                   <button type="button" className="mt-link" onClick={() => open(m)}
-                    title={`${m.s.label} ${m.s.fmt(m.d)} since ${monthLabel(since)} (${Math.abs(m.z).toFixed(1)}σ over ${back} months).`}>
+                    title={`${m.s.label}: ${m.s.fmt(m.d)} since ${monthLabel(since)}. That is ${Math.abs(m.z).toFixed(1)} times how much it usually moves in ${back === 1 ? "a month" : `${back} months`}. Click to open.`}>
                     <span>{m.s.label}</span> <b className="mono">{m.s.fmt(m.d)}</b>
-                    <span className="mt-ch mono"> {Math.abs(m.z).toFixed(1)}σ</span>
+                    <span className="mt-ch"> {Math.abs(m.z).toFixed(1)} times its usual move</span>
                   </button>
                 </li>
               ))}
@@ -134,21 +134,6 @@ function useStoreMonth(): number { return useStore.getState().game?.month ?? 0; 
 // ---- act on this ---------------------------------------------------------------
 
 type Act = { key: string; text: string; size: number; go: () => void; title: string };
-
-/** Listed vacant lots whose ask plus closing sits inside a builder's residual, by the class of that builder's scheme. */
-function pencilsByClass(game: GameState, parcels: ParcelTable): Record<string, number> {
-  return derive(game, "mt-pencils", () => {
-    const out: Record<string, number> = {};
-    for (const li of game.listings ?? []) {
-      const rec = resolveRec(parcels, game, li.bbl);
-      if (!rec || rec.class !== "land" || game.holdings[li.bbl]) continue;
-      if (!landPencils(rec, game.econ, li.ask).pencils) continue;
-      const use = landRead(rec, game.econ).scheme?.use;
-      if (use) out[use] = (out[use] ?? 0) + 1;
-    }
-    return out;
-  }, [parcels]);
-}
 
 /** Your leases ending in the next 12 months, by class: count, feet, and those whose rent is worth resetting. */
 function rollAhead(game: GameState, parcels: ParcelTable) {
@@ -182,31 +167,31 @@ export function ActOn({ game, parcels, spreads, quotedRate, openMarket, openLeas
 }) {
   useNativeReads();
   const e = game.econ;
-  const pencils = pencilsByClass(game, parcels);
+  const lots = pencilRead(game, parcels, useStore((s) => s.bbls)).by;
   const roll = rollAhead(game, parcels);
   const sched = deliverySchedule(e, game.month, 1);
   const acts: Act[] = [];
   for (const k of CLASSES) {
     const sp = spreads[k];
     if (sp !== null && sp !== undefined && sp > 0) {
-      const n = pencils[k] ?? 0;
+      const n = lots[k].listed;
       acts.push({ key: `build.${k}`, size: sp, go: openLand,
-        text: `${SECTOR_LABEL[k]}: development spread +${Math.round(sp * 100)} bp · ${n === 0 ? "no listed site feasible" : `${n} listed site${n === 1 ? "" : "s"} feasible`}`,
-        title: `${SECTOR_LABEL[k]} YOC exceeds the market cap rate. Listed sites priced at or below ${SECTOR_LABEL[k].toLowerCase()} residual land value: ${n}.` });
+        text: `${SECTOR_LABEL[k]}: a new building earns ${sp.toFixed(1)} points over the cap rate · ${n === 0 ? "no lot for sale is worth building on" : `${n} lot${n === 1 ? "" : "s"} for sale worth building on`}`,
+        title: `A new building would be worth more than the middle lot and the work cost together. Opens the lots for sale; ${n === 0 ? "none" : n} of them ${n === 1 ? "is" : "are"} cheap enough for ${SECTOR_LABEL[k].toLowerCase()}.` });
     }
     const r = roll[k];
     const due = sched[k][0];
     if (r && r.n > 0 && due > 0) {
       const stock = e.stock?.[k] ?? 0;
       acts.push({ key: `roll.${k}`, size: stock > 0 ? due / stock * 100 : 0, go: openLeasing,
-        text: `${SECTOR_LABEL[k]}: ${sfShort(due)} sf of deliveries against ${r.n} of your lease expiration${r.n === 1 ? "" : "s"}, 12 mo`,
-        title: `${Math.round(due).toLocaleString()} sf of ${SECTOR_LABEL[k].toLowerCase()} deliveries scheduled within 12 months; ${r.n} of your leases (${Math.round(r.sf).toLocaleString()} sf) expire in the same period.` });
+        text: `${SECTOR_LABEL[k]}: ${sfShort(due)} sf of new space opens within 12 months, while ${r.n} of your leases end${r.n === 1 ? "s" : ""}`,
+        title: `${Math.round(due).toLocaleString()} sf of new ${SECTOR_LABEL[k].toLowerCase()} space will compete for your tenants. ${r.n} of your leases (${Math.round(r.sf).toLocaleString()} sf) end${r.n === 1 ? "s" : ""} in the same 12 months. Opens Leasing.` });
     }
     if (r && r.reset > 0) {
       const gap = r.gapSum / r.gapSf;
       acts.push({ key: `reset.${k}`, size: gap * 100, go: openLeasing,
-        text: `${SECTOR_LABEL[k]}: ${r.reset} expiring lease${r.reset === 1 ? "" : "s"} ${(gap * 100).toFixed(0)}% below market`,
-        title: `${r.reset} lease${r.reset === 1 ? "" : "s"} expiring within 12 months with in-place rent below market by more than the downtime cost of re-leasing.` });
+        text: `${SECTOR_LABEL[k]}: ${r.reset} lease${r.reset === 1 ? "" : "s"} ending soon pay${r.reset === 1 ? "s" : ""} ${(gap * 100).toFixed(0)}% under market rent`,
+        title: `${r.reset} of your leases end${r.reset === 1 ? "s" : ""} within 12 months at a rent far enough under the market to pay for the empty months while you find a new tenant. Opens Leasing.` });
     }
   }
   // POSITIVE LEVERAGE, one line for every class where it holds: the cap rate
@@ -215,15 +200,15 @@ export function ActOn({ game, parcels, spreads, quotedRate, openMarket, openLeas
     const lev = CLASSES.map((k) => ({ k, m: e.capRate[k] - quotedRate })).filter((x) => x.m > 0).sort((a, b) => b.m - a.m);
     if (lev.length) {
       acts.push({ key: "debt", size: lev[0].m, go: () => openMarket(lev[0].k, true),
-        text: `Positive leverage: ${lev.map((x) => SECTOR_LABEL[x.k]).join(", ")} · loan rate ${quotedRate.toFixed(2)}%`,
-        title: `Cap rate above the median quoted loan rate (${quotedRate.toFixed(2)}%). `
-          + lev.map((x) => `${SECTOR_LABEL[x.k]} cap rate ${e.capRate[x.k].toFixed(2)}% (+${Math.round(x.m * 100)} bp)`).join(", ") + "." });
+        text: `${lev.map((x) => SECTOR_LABEL[x.k]).join(", ")}: buildings earn more than a loan costs (${quotedRate.toFixed(2)}%)`,
+        title: `Where the cap rate is above the middle rate lenders offer, borrowing lifts the return on your own money. `
+          + lev.map((x) => `${SECTOR_LABEL[x.k]}: cap rate ${e.capRate[x.k].toFixed(2)}%, ${x.m.toFixed(2)} points above the loan rate`).join(". ") + ". Opens the buildings for sale that a lender will lend on." });
     }
   }
   const shown = acts.sort((a, b) => b.size - a.size).slice(0, 4);
   return (
     <div className="mt-act">
-      <div className="mt-k" title="Conditions currently met. Each opens the relevant page.">Act on this</div>
+      <div className="mt-k" title="Things true this month that you could act on. Each line opens the page where you do it.">Act on this</div>
       {shown.length === 0 ? <div className="mt-empty">None this month.</div> : (
         <ul className="mt-list">
           {shown.map((a) => (

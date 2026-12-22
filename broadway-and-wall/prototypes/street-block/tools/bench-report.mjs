@@ -104,7 +104,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say(table(["step", "ms"], [
       ...(m && from ? [["Launch → Godot running", f0(t0 - from)], ["Launch → page opened", f0(m.page_opened_unix - from)], ["Launch → menu", f0(m.menu_unix - from)]] : []),
       ["Break ground → town cut", f0(s.break_ground_to_town_ms)], ["Break ground → playing (page)", f0(s.break_ground_to_playing_ms)],
-      ["Break ground → Godot built the city", f0(s.break_ground_to_city_built_ms)], ["  of which Godot's city build (one frame)", f0(s.godot_city_build_ms)],
+      ["Break ground → Godot built the city", f0(s.break_ground_to_city_built_ms)], ["  of which Godot's city build (with the frames between)", f0(s.godot_city_build_ms)],
       ["Break ground → playable (60 page frames after)", f0(s.break_ground_to_playable_ms)],
     ]));
     say(); say(`${s.lots} lots. Worst Godot frame during start-up: ${f0(s.godot?.max_ms)} ms.`);

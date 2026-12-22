@@ -54,9 +54,21 @@ func _layer(col: Color, px: float, prio: int) -> MeshInstance3D:
 	return mi
 
 
+# the lot whose ring holds this point ("": none), the first of them in the payload's order. (Asking every lot in turn
+# took 1.3 ms in the Great City and 7 in a 15,000 lot town, ten times a second.)
+const LOT_CELL := 60.0
+var _cells := {}                # Vector2i -> [the lots that reach into it]
+func lot_at(q: Vector2) -> String:
+	for bbl in _cells.get(Vector2i(floori(q.x / LOT_CELL), floori(q.y / LOT_CELL)), []):
+		if Geometry2D.is_point_in_polygon(q, rings[bbl]):
+			return bbl
+	return ""
+
+
 # the city's lots (cityPayload parcels: ring in local metres, x east, y north)
 func set_parcels(parcels: Array) -> void:
 	rings.clear()
+	_cells = {}
 	roots.clear(); outlines.clear()
 	for p in parcels:
 		var r := PackedVector2Array()
@@ -65,7 +77,15 @@ func set_parcels(parcels: Array) -> void:
 		if r.size() >= 3:
 			if Geometry2D.is_polygon_clockwise(r):
 				r.reverse()
-			rings[str(p["bbl"])] = r
+			var bbl := str(p["bbl"])
+			rings[bbl] = r
+			var lo := r[0]; var hi := r[0]
+			for v in r: lo = lo.min(v); hi = hi.max(v)
+			for x in range(floori(lo.x / LOT_CELL), floori(hi.x / LOT_CELL) + 1):
+				for z in range(floori(lo.y / LOT_CELL), floori(hi.y / LOT_CELL) + 1):
+					var k := Vector2i(x, z)
+					if not _cells.has(k): _cells[k] = []
+					_cells[k].append(bbl)
 	site = []; hovered = ""
 	sel_mi.mesh = null; hov_mi.mesh = null
 	owned_mi.mesh = null; owned_line_mi.mesh = null

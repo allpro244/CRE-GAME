@@ -152,14 +152,14 @@ impl Town {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{lane_tx, pool, send_on, Job};
     use serde_json::{json, Value};
 
     /// The lanes, their answers and the notes are one a process: the tests that use them take turns.
     static TURN: Mutex<()> = Mutex::new(());
-    fn turn() -> MutexGuard<'static, ()> {
+    pub(crate) fn turn() -> MutexGuard<'static, ()> {
         let t = TURN.lock().unwrap_or_else(|e| e.into_inner());
         watch(|t| eprintln!("{t}"));
         while !take().is_empty() {}

@@ -162,12 +162,13 @@ pub fn opening_news(s: &mut GameState, cash0: f64, parcels: Option<&JsMap<Parcel
         Some(p) => format!("Only {}% of it is still empty lots", number_to_string(p)),
     };
     let size = s.citySize.as_deref();
-    let size_label = match size { Some("hamlet") => "a Hamlet", Some("town") => "a Town", Some("metro") => "a Metropolis", Some("giant") => "a Great City", _ => "the City" };
+    let size_label = match size { Some("hamlet") => "a Hamlet", Some("town") => "a Town", Some("metro") => "a Metropolis", Some("giant") => "a Great City", Some("island") => "Manhattan", _ => "the City" };
     let cash = to_fixed(cash0 / 1e6, 2);
     let cash = cash.strip_suffix(".00").unwrap_or(&cash).to_string();
     let tail = match size {
         Some("hamlet" | "town") => "This pond is small enough that one firm can matter.",
         Some("metro" | "giant") => "Same cheque, deeper pond: competitors and banks are sized to the map.",
+        Some("island") => "Banks and competitors are sized to what stands here.",
         _ => "The standard island: banks and competitors sized to what stands here.",
     };
     let text = format!("{}. You arrive with ${cash}M and a hundred years in {size_label}. {how_empty}. The city will fill in around you, with or without your name on it. {tail}",

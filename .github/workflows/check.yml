@@ -86,6 +86,9 @@ jobs:
       - name: every nightly test can start (~0.1 s)
         working-directory: broadway-and-wall
         run: node test/suites-start.mjs
+      - name: the money audit still finds every engine line it writes beside (~0.1 s)
+        working-directory: broadway-and-wall
+        run: node tools/qa-observer.mjs
       - name: no action the interface calls is answered by two Rust action modules (RUNS takes the first; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/rs-arms.mjs

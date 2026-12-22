@@ -10,7 +10,9 @@
 //! held one and reads as before.
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use crate::state::types::GameState;
+use std::rc::Rc;
+use std::sync::Arc;
+use crate::state::types::{GameState, ParcelRecord};
 
 thread_local! {
     /// Bumped by every hold: views from an earlier hold are not this state's.
@@ -19,9 +21,87 @@ thread_local! {
     static HELD_AT: Cell<usize> = const { Cell::new(0) };
     /// The lots' records as resolveRec gives them (the interface's reads, actions/queries.rs with_rec): hold
     /// generation, month, and the record by bbl (None: no such lot).
-    static RECS: RefCell<Option<(u64, f64, HashMap<String, Option<std::rc::Rc<crate::state::types::ParcelRecord>>>)>> = RefCell::new(None);
+    static RECS: RefCell<Option<(u64, f64, HashMap<String, Option<Rc<ParcelRecord>>>)>> = RefCell::new(None);
     /// The blocks' skyline (value.ts corniceDatum): hold generation, month, and the datum by block.
-    static CORNICE: RefCell<Option<(u64, f64, HashMap<String, f64>)>> = RefCell::new(None);
+    static CORNICE: RefCell<Option<Cornice>> = const { RefCell::new(None) };
+}
+type Cornice = (u64, f64, std::sync::Arc<std::sync::Mutex<crate::fxhash::FxMap<String, f64>>>);
+/// What a lane reads and adds to (month::lanes): which state is held, and its skylines, one map for every lane, so a
+/// block first read on a lane is this hold's as it would be read here.
+#[derive(Clone)]
+pub(super) struct Lent { gen: u64, held_at: usize, cornice: Option<Cornice> }
+pub(super) fn lend(s: &GameState) -> Lent {
+    let cornice = if is_held(s) { Some(cornices(s)) } else { None };
+    Lent { gen: GEN.get(), held_at: HELD_AT.get(), cornice }
+}
+pub(super) fn borrow(l: Lent) { GEN.set(l.gen); HELD_AT.set(l.held_at); CORNICE.with(|c| *c.borrow_mut() = l.cornice); }
+pub(super) fn give_back() { HELD_AT.set(0); CORNICE.with(|c| *c.borrow_mut() = None); RECS.with(|c| *c.borrow_mut() = None); }
+/// The held state's skylines as read so far this month.
+fn cornices(s: &GameState) -> Cornice {
+    let (g, m) = (GEN.get(), s.month.0);
+    CORNICE.with(|c| {
+        let mut c = c.borrow_mut();
+        if !matches!(&*c, Some((cg, cm, _)) if *cg == g && *cm == m) { *c = Some((g, m, Default::default())); }
+        c.clone().unwrap()
+    })
+}
+
+/// What `standing` keeps of the town while no building changes.
+#[derive(Default)]
+struct Standing {
+    /// each block's skyline
+    cornice: crate::fxhash::FxMap<String, f64>,
+    /// each lot's record as resolveRec gives it (None: no such lot)
+    recs: crate::fxhash::FxMap<String, Option<Arc<ParcelRecord>>>,
+    /// the town's floor area and demand (lots.rs TownSnap)
+    town: Option<super::lots::TownSnap>,
+}
+thread_local! {
+    /// The town while `standing` runs (None: not running).
+    static STANDING: RefCell<Option<Standing>> = const { RefCell::new(None) };
+}
+/// Run `f`, in which no building rises, falls or changes its lot, and no block's demand drifts (the opening street's
+/// twelve years: only tenants move), reading each block's skyline and each lot's record once. Without it every lot's
+/// record was put together again each month of the twelve years, most of a new game's wait on a big town (owner's PC,
+/// 2026-12-21: 50 s). A debug build reads every record afresh beside the kept one and stops on a difference.
+pub fn standing<R>(f: impl FnOnce() -> R) -> R {
+    STANDING.with(|c| *c.borrow_mut() = Some(Default::default()));
+    let r = f();
+    STANDING.with(|c| *c.borrow_mut() = None);
+    r
+}
+/// The town snapshot `standing` keeps (`build` at its first read), or None where it is not running.
+pub fn standing_town(build: impl FnOnce() -> super::lots::TownSnap) -> Option<super::lots::TownSnap> {
+    let was = STANDING.with(|c| c.borrow().as_ref().map(|x| x.town.clone()))?;
+    Some(was.unwrap_or_else(|| {
+        let t = build();
+        STANDING.with(|c| if let Some(x) = c.borrow_mut().as_mut() { x.town = Some(t.clone()); });
+        t
+    }))
+}
+/// A lot's record while `standing` runs, resolved at its first read and only re-dated after (the month and the town's
+/// age are all of it that moves); resolved afresh where it is not running, and for the player's own deeds, whose
+/// tenants decide an anchor's draw.
+pub fn standing_rec(s: &GameState, bbl: &str, resolve: impl Fn() -> Option<ParcelRecord>) -> Option<Arc<ParcelRecord>> {
+    if s.holdings.get(bbl).is_some() || STANDING.with(|c| c.borrow().is_none()) { return resolve().map(Arc::new); }
+    let kept = STANDING.with(|c| c.borrow_mut().as_mut().and_then(|x| x.recs.get_mut(bbl)).map(|r| {
+        if let Some(r) = r {
+            if r.siteAt.as_ref().map(|a| a.m) != Some(s.month) {
+                let r = Arc::make_mut(r);
+                if let Some(a) = r.siteAt.as_mut() { a.m = s.month; }
+                r.maturity = Some(crate::state::JsNum(super::lots::town_maturity(s)));
+            }
+        }
+        r.clone()
+    }));
+    if let Some(r) = kept {
+        #[cfg(debug_assertions)]
+        assert_eq!(serde_json::to_string(&r.as_deref()).unwrap(), serde_json::to_string(&resolve()).unwrap(), "standing: the record of {bbl} moved");
+        return r;
+    }
+    let r = resolve().map(Arc::new);
+    STANDING.with(|c| if let Some(x) = c.borrow_mut().as_mut() { x.recs.insert(bbl.to_string(), r.clone()); });
+    r
 }
 
 /// A new state is held: its views start empty.
@@ -35,13 +115,13 @@ pub fn new_hold() {
 /// dozen reads of each deed it draws), and TypeScript's screen resolves it once and passes the record; resolving it
 /// in every Rust read cost ~165 µs a call (RUST_PORT_PLAN.md phase 6, finding 1). Nothing between two holds or two
 /// actions changes a record: an action that changes the state starts a new generation (actions/mod.rs call_held).
-pub fn rec(s: &GameState, bbl: &str, compute: impl FnOnce() -> Option<crate::state::types::ParcelRecord>) -> Option<std::rc::Rc<crate::state::types::ParcelRecord>> {
-    if !is_held(s) { return compute().map(std::rc::Rc::new); }
+pub fn rec(s: &GameState, bbl: &str, compute: impl FnOnce() -> Option<ParcelRecord>) -> Option<Rc<ParcelRecord>> {
+    if !is_held(s) { return compute().map(Rc::new); }
     let (g, m) = (GEN.with(|g| g.get()), s.month.0);
     if let Some(v) = RECS.with(|c| c.borrow().as_ref().filter(|(cg, cm, _)| *cg == g && *cm == m).and_then(|(_, _, x)| x.get(bbl).cloned())) {
         return v;
     }
-    let v = compute().map(std::rc::Rc::new);
+    let v = compute().map(Rc::new);
     RECS.with(|c| {
         let mut c = c.borrow_mut();
         if !matches!(&*c, Some((cg, cm, _)) if *cg == g && *cm == m) { *c = Some((g, m, HashMap::new())); }
@@ -65,16 +145,17 @@ fn is_held(s: &GameState) -> bool {
 /// value.ts corniceDatum's memo: the block's datum as this held state first read it this month (`compute` where it
 /// has not), or `compute` itself for any state that is not the held one.
 pub fn cornice(s: &GameState, block: &str, compute: impl FnOnce() -> f64) -> f64 {
-    if !is_held(s) { return compute(); }
-    let (g, m) = (GEN.with(|g| g.get()), s.month.0);
-    if let Some(v) = CORNICE.with(|c| c.borrow().as_ref().filter(|(cg, cm, _)| *cg == g && *cm == m).and_then(|(_, _, x)| x.get(block).copied())) {
-        return v;
+    if let Some(v) = STANDING.with(|c| c.borrow().as_ref().map(|x| x.cornice.get(block).copied())) {
+        return v.unwrap_or_else(|| {
+            let v = compute();
+            STANDING.with(|c| { if let Some(x) = c.borrow_mut().as_mut() { x.cornice.insert(block.to_string(), v); } });
+            v
+        });
     }
+    if !is_held(s) { return compute(); }
+    let (_, _, known) = cornices(s);
+    if let Some(v) = known.lock().unwrap().get(block).copied() { return v; }
     let v = compute();
-    CORNICE.with(|c| {
-        let mut c = c.borrow_mut();
-        if !matches!(&*c, Some((cg, cm, _)) if *cg == g && *cm == m) { *c = Some((g, m, HashMap::new())); }
-        c.as_mut().unwrap().2.insert(block.to_string(), v);
-    });
+    known.lock().unwrap().insert(block.to_string(), v);
     v
 }

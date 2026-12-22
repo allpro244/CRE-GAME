@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { typedDir } from "./rs-engine.mjs";
 
 const bundle = buildSync({
-  stdin: { contents: 'export * from "./src/state/nativeMonth"; export {landed, reviver, nativeStateText, replacer} from "./src/iface/runtime";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "./src/state/nativeMonth"; export {landed, reviver, nativeStateText, replacer, decodeNativeState, sendState} from "./src/iface/runtime";', resolveDir: process.cwd() },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
 });
-const { nativeSpan, nativeMonthAhead, nativeHeld, forgetLaneTown, landed, reviver, nativeStateText, replacer } =
+const { nativeSpan, nativeMonthAhead, finishNativeMonth, nativeHeld, forgetLaneTown, landed, reviver, nativeStateText, replacer, decodeNativeState, sendState } =
   await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 
 async function scenario({ cap = 3, over = false, seen, split = false, interrupt, fail, fresh } = {}) {
@@ -90,12 +90,46 @@ for (const cancelAt of ["parcels_load", "adjacency_load", "state_hold", "month_r
     if (name === cancelAt) forgetLaneTown(1);
     if (name === "month_table") return "[]";
     if (name === "month_run_held") return '{"at":null}';
-    if (name === "state_held") return '{"month":1}';
+    if (name === "state_pass") return '{"month":1}';
     return "";
   });
-  assert.equal(calls.at(-1), cancelAt ?? "state_held");
+  assert.equal(calls.at(-1), cancelAt ?? "state_pass");
   assert.equal(preview, cancelAt ? null : '{"month":1}');
 }
+
+// The month ahead starts from the state lane 0 holds and leaves its own there, with no whole state on the way. An
+// engine without the calls, or a lane 0 whose state moved on meanwhile, is sent the text as before.
+for (const how of ["passed", "old engine", "moved on"]) {
+  forgetLaneTown(0); forgetLaneTown(1);
+  const sent = [[], []];
+  let slot = null, held = null;
+  const lane = no => async (name, a) => {
+    sent[no].push(name);
+    if (how === "old engine" && ["state_lend", "state_take", "state_pass"].includes(name)) return `error: no call ${name}`;
+    if (name === "state_hold") { if (no === 0) held = JSON.parse(a).month; return ""; }
+    if (name === "state_lend") { slot = a; if (how === "moved on") nativeHeld.set({ month: 9 }); return ""; }
+    if (name === "state_take") { const ok = slot === a; slot = null; if (ok && no === 0) held = "taken"; return ok ? "" : "error: no such state passed"; }
+    if (name === "state_pass" || name === "state_release") { if (name === "state_pass") slot = a; return '{"month":1}'; }
+    return name === "month_run_held" ? '{"at":null}' : "";
+  };
+  const now = decodeNativeState('{"month":0}'), parcels = {};
+  nativeHeld.set(now);
+  const text = await nativeMonthAhead(now, parcels, null, lane(1), lane(0));
+  assert.equal(text, '{"month":1}');
+  assert.deepEqual([sent[0], sent[1].filter(c => c.startsWith("state_"))], how === "passed" ? [["state_lend"], ["state_take", "state_pass"]]
+    : how === "moved on" ? [["state_lend"], ["state_hold", "state_pass"]] : [["state_lend"], ["state_hold", "state_pass", "state_release"]]);
+  const next = await finishNativeMonth(text, now, parcels, [], lane(1), 1);
+  assert.equal(await sendState(next, lane(0)), "");
+  assert.equal(held, how === "old engine" ? 1 : "taken");
+  // once taken it is gone: the next hand-over is the text again
+  assert.equal(await sendState(next, lane(0)), "");
+  assert.equal(held, 1);
+  // an edited copy is another state: never the one waiting
+  assert.equal(await sendState({ ...next, month: 5 }, lane(0)), "");
+  assert.equal(held, 5);
+}
+nativeHeld.set(null);
+console.log("The month ahead's state passes between the engine's threads");
 
 const rs = createRequire(import.meta.url)(join(typedDir(), "engine_rs.js"));
 const load = name => gunzipSync(readFileSync("engine-rs/regress/" + name)).toString();

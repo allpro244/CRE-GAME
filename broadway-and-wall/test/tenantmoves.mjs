@@ -7,12 +7,11 @@
 // the space next door (an expansion letter you can sign), and a genuinely
 // shrunk one writes to hand space back (a surrender you can take or refuse).
 // Both are decisions with both answers priced, not flavour.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);

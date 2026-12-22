@@ -65,7 +65,7 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 	var bbl := str(next.get("bbl",""))
 	if not city.lot_ring.has(bbl) or float(next.get("h",0))<=0: return false
 	item = next
-	model.lot_ring = {bbl:city.lot_ring[bbl]}
+	model.lot_ring = {bbl:World._ring2(next.site) if next.has("site") else city.lot_ring[bbl]}
 	model.cell_of_bbl = {bbl:CELL_KEY}
 	model.dyn = {bbl:item}
 	model.dyn_props.clear()
@@ -81,6 +81,9 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 			# Include the actual crown in framing even before rendering has
 			# computed the MultiMesh's aggregate bounds.
 			var mm: MultiMesh = part.multimesh
+			if part.has_meta("boxes"):   # set in one go (world.gd _boxes), so its bounds are known
+				bounds = bounds.merge(mm.get_aabb())
+				continue
 			var box := mm.mesh.get_aabb()
 			for i in mm.instance_count:
 				bounds = bounds.merge(mm.get_instance_transform(i)*box)
@@ -89,7 +92,7 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 	stage.mesh.size = Vector2.ONE * maxf(600.0,bounds.size.length()*60.0)
 	var plate := World.MB.new()
 	var paving := model._flat(Color(0.54,0.53,0.50),0.9)
-	var ring: PackedVector2Array = city.lot_ring[bbl]
+	var ring: PackedVector2Array = model.lot_ring[bbl]
 	var tris := Geometry2D.triangulate_polygon(ring)
 	for i in range(0,tris.size(),3):
 		var a := ring[tris[i]]

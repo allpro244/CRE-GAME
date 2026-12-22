@@ -80,3 +80,43 @@ for (const c of SKYLINE) {
   }
 }
 console.log("PASS facade-specific tops, automatic fronts, top bands and deck preservation");
+
+import { assembledSites } from "@/godot/dynItems";
+import { ringArea } from "@/map/siteRing";
+{
+  // Two small lots meet a long lot halfway along its side. One child
+  // is naturally vacant and the other has a teardown record.
+  const deeds = new Map([
+    ["a", [[0,0],[20,0],[20,30],[0,30]]],
+    ["b", [[20,0],[40,0],[40,15],[20,15]]],
+    ["c", [[20,15],[40,15],[40,30],[20,30]]],
+  ]);
+  const merged = { b:"a", c:"a" };
+  const site = assembledSites(merged, deeds).get("a");
+  assert.equal(ringArea(site), 1200);
+  assert.equal(ringArea(assembledSites({b:"a"}, deeds).get("a")), 900);
+  const base = { month:5, holdings:{}, merged, built:{ b:{class:"land",bldgArea:0,floors:0} } };
+  const empty = dynItems(base, deeds);
+  assert.deepEqual(empty.find(it=>it.bbl==="a").site, site);
+  assert.equal(empty.filter(it=>it.foldedInto==="a" && it.h===0).length, 2);
+  for (const design of [undefined, {facade:"kent"}, {form:"custom",stack:[{floors:4,insetFt:0},{floors:8,insetFt:8}]}]) {
+    const spec = { bbl:"a",use:"office",floors:12,design };
+    const preview = deskItem({...spec,cov:0.81},deeds,1,5,site);
+    const job = {...spec,coverage:0.81,startM:0,deliverM:12};
+    const built = {...base.built,a:{...spec,class:"office",bldgArea:100000,cov:0.81}};
+    const live = dynItems({...base,developments:{a:job}},deeds);
+    const saved = JSON.parse(JSON.stringify({...base,built}));
+    const delivered = dynItems(saved,deeds);
+    for (const items of [live, delivered]) {
+      const root = items.find(it=>it.bbl==="a");
+      assert.equal(items.filter(it=>it.h>0).length,1);
+      assert.deepEqual(root.fp,preview.fp);
+      assert.deepEqual(root.tiers,preview.tiers);
+      assert(Math.abs(ringArea(root.fp)-972)<0.01);
+      if (design?.form) assert.equal(root.tiers.length,2);
+    }
+    assert.equal(dynItems({...saved,merged:{}},deeds).find(it=>it.bbl==="a").site,undefined);
+  }
+  assert.equal(ringArea(deeds.get("a")),600);
+  console.log("PASS assembled site, T-junctions, vacant, preview, construction, delivery and reload");
+}

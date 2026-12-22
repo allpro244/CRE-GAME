@@ -6,4 +6,4 @@ import { via } from "../runtime";
 
 export const autoLeaseOnClose: typeof T.autoLeaseOnClose = via("autoLeaseOnClose", {"ret":"read","args":["state"],"none":false});
 export const planSpec: typeof T.planSpec = via("planSpec", {"ret":"read","args":["json"],"none":{"key":0,"label":"","mult":0,"blurb":""}});
-export const sweepApy: typeof T.sweepApy = via("sweepApy", {"ret":"read","args":["json"],"none":0});
+export const sweepApy: typeof T.sweepApy = via("sweepApy", {"ret":"read","args":["part:nat.policy"],"none":0});

@@ -168,7 +168,7 @@ pub fn maybe_land_fund(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
         for (bbl, _) in p.0.iter() {
             if s.listings.iter().any(|l| &l.bbl == bbl) || s.cityJobs.as_ref().is_some_and(|js| js.iter().any(|j| &j.bbl == bbl)) || s.holdings.get(bbl).is_some()
-                || s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl)) || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some())
+                || crate::state::firm_of(&s.rivals, bbl).is_some() || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some())
                 || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { continue; }
             let Some(rec) = recs(bbl) else { continue };
             if rec.class.as_str() != "land" || !(rec.lotArea.0 > 0.0) { continue; }

@@ -107,18 +107,20 @@ assert(bank&&other);
 const share=E.qaRead("bankShare");
 firm.cash=500_000;firm.lineBal=100_000;firm.failedM=estate.month;
 firm.estate={[bank.name]:600_000,[other.name]:200_000};
+// The step edits the state in place, so keep what each side had before it.
+const claims={...firm.estate}, had=[bank,other].map(l=>l.capital);
 const creditors=observe(E,"estate/1",()=>E.settleEstate(estate,firm.id));
 const closed=estate.rivals.find(r=>r.id===firm.id);
 equal(closed.cash,0,"no cash for equity");
 equal(closed.lineBal,0,"senior line cleared");
-for(const [l,paid,weight] of [[bank,300_000,share],[other,100_000,1]]){
+for(const [l,paid,weight,before] of [[bank,300_000,share,had[0]],[other,100_000,1,had[1]]]){
   const id="bank:"+l.name;
   const cap=estate.lenders.find(x=>x.name===l.name).capital;
   const verify=entries=>{
     equal(-sum(entries,x=>x.a==="rival:"+firm.id&&x.cp===id&&x.cat==="estate"),paid,"estate payment");
-    equal(closed.estate[l.name],firm.estate[l.name]-paid,"remaining estate claim");
-    equal(cap,Math.round(l.capital+weight*paid),"creditor capital");
-    reconciled(id,"capital",l.capital,cap,entries);
+    equal(closed.estate[l.name],claims[l.name]-paid,"remaining estate claim");
+    equal(cap,Math.round(before+weight*paid),"creditor capital");
+    reconciled(id,"capital",before,cap,entries);
   };
   verify(creditors.legs);
   assert.throws(()=>verify(creditors.legs.filter(x=>x.cp!==id)),/estate payment/);

@@ -157,7 +157,7 @@ pub fn seller_of(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bb
 }
 /// acquire.ts sellerOf, whole: (kind, name, the register's holder id where a named holder holds it).
 pub fn seller_of_full(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> (SellerKind, String, Option<String>) {
-    if let Some(ri) = s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) {
+    if let Some(ri) = crate::state::firm_of(&s.rivals, bbl) {
         let r = &s.rivals[ri];
         if r.failedM.is_some() { return (SellerKind::Lender, format!("the receiver for {}", r.name), None); }
         let li0 = s.listings.iter().find(|l| l.bbl == bbl);
@@ -308,9 +308,26 @@ pub fn note_round_closed(s: &mut GameState, bbl: &str, bids: &[TapeBid], n: f64,
 /// The listing's reason is forced (not voluntary).
 fn forced(li: &Listing) -> bool { li.reason.is_some_and(|r| r.as_str() != "voluntary") }
 
+/// The best income bid of a failed round, whose price prints with the ask's.
+fn failed_top(bids: &[TapeBid]) -> Option<&TapeBid> { bids.iter().find(|b| b.kind.is_empty() || super::tape::income_plan(b.kind)) }
+/// What noteRoundFailed reads before it writes: the caps the best income bid and the ask imply (None: no print). Nothing
+/// a failed round writes (the cap tape, its index, the bids that never came) is read here.
+pub(super) fn failed_round_caps(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid], view: Option<&super::dealview::DealView>) -> Option<(f64, f64)> {
+    if !matches!(rec.class.as_str(), "office" | "retail" | "multifamily" | "industrial") { return None; }
+    let (v, top) = (view?, failed_top(bids)?);
+    let cap = |px: f64| super::tape::implied_cap(s, lp, rec, &li.bbl, px, v.cond, Some(v.cond_idx), None);
+    cap(top.bid).zip(cap(li.ask.0))
+}
 /// propmarket.ts noteRoundFailed: the best income bid and the ask met halfway, at half weight, on the cap tape.
 #[allow(clippy::too_many_arguments)]
 pub fn note_round_failed(s: &mut GameState, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid], n: f64, view: Option<&super::dealview::DealView>) {
+    let mk = super::land::market_of(&s.econ);
+    let caps = failed_round_caps(s, &super::value::LandPx::new(&s.econ, mk.as_ref()), rec, li, bids, view);
+    note_failed_round(s, rec, li, bids, n, view, caps);
+}
+/// note_round_failed's writes, on the caps already read (failed_round_caps).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn note_failed_round(s: &mut GameState, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid], n: f64, view: Option<&super::dealview::DealView>, caps: Option<(f64, f64)>) {
     let k = rec.class.as_str();
     if !matches!(k, "office" | "retail" | "multifamily" | "industrial") { return; }
     let Some(v) = view else { return };
@@ -318,12 +335,7 @@ pub fn note_round_failed(s: &mut GameState, rec: &ParcelRecord, li: &Listing, bi
         if let Some(rd) = s.econ.capRead.as_mut().and_then(|c| c.get_mut(k)) { rd.noBid = JsNum(rd.noBid.0 + 1.0); }
         return;
     }
-    let Some(top) = bids.iter().find(|b| b.kind.is_empty() || super::tape::income_plan(b.kind)) else { return };
-    let mk = super::land::market_of(&s.econ);
-    let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
-    let cb = super::tape::implied_cap(s, &lp, rec, &li.bbl, top.bid, v.cond, Some(v.cond_idx), None);
-    let ca = super::tape::implied_cap(s, &lp, rec, &li.bbl, li.ask.0, v.cond, Some(v.cond_idx), None);
-    let (Some(cb), Some(ca)) = (cb, ca) else { return };
+    let (Some(top), Some((cb, ca))) = (failed_top(bids), caps) else { return };
     let c = fixed((cb + ca) / 2.0, 3);
     let x = super::tape::features(s, rec, v.cond, Some(v.cond_idx));
     super::tape::push_print(s, CapPrint {

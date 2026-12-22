@@ -7,12 +7,11 @@
 // the holder at signing. At breakM the firm closes iff max(B, W, S) >= price -
 // deposit, and starts iff B >= max(W, S). Reports contracts signed, starts,
 // walks, lots closed and held, and the share of plans that start.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 const MONTHS = Number(process.argv[2] ?? 48);

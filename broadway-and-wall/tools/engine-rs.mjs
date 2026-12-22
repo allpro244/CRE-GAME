@@ -31,9 +31,9 @@ const argv = process.argv.slice(2);
  * src/actions, ...) is never compiled into the pkg, and neither are the
  * binaries (src/bin), so they are left out: a port of a month step or an
  * action does not touch the stamp, and parallel ports stop conflicting on it
- * (2026-12-15). Read off lib.rs, so a new gated module is left out too.
+ * (2026-12-15). The examples (timing tools) are left out for the same reason. Read off lib.rs, so a new gated module is left out too.
  */
-const GATED = new Set(["src/bin", "tests"]);   // never in the shipped build (tests/: cargo test alone)
+const GATED = new Set(["src/bin", "tests", "examples"]);   // never in the shipped build (tests/: cargo test alone)
 for (const m of readFileSync(join(CRATE, "src", "lib.rs"), "utf8").matchAll(/#\[cfg\(feature = "typed-state"\)\]\s*pub mod (\w+);/g)) GATED.add(`src/${m[1]}`);
 function sources(dir = CRATE) {
   const out = [];
@@ -93,10 +93,10 @@ if (TYPED >= 0 || TYPED_WEB >= 0) {
   else {
     // Use Cargo's exact artifacts, including the host-side proc macros. Do not
     // guess hashes from a target directory containing several Rust versions.
-    mkdirSync(targetRoot,{recursive:true});
-    const root=mkdtempSync(join(targetRoot,"source-"));
+    // one fixed copy, updated in place: a second QA build with the engine unchanged only links test/qa.rs again
+    const root=join(targetRoot,"source");
+    mkdirSync(root,{recursive:true});
     const {prepareQA}=await import("./qa-observer.mjs");
-    process.on("exit",()=>rmSync(root,{recursive:true,force:true}));
     const cwd=prepareQA(APP,root);
     const output = execFileSync("cargo", [...build,"--target-dir",targetRoot,"--message-format=json-render-diagnostics"],
       {cwd,env,encoding:"utf8",maxBuffer:16*1024*1024});

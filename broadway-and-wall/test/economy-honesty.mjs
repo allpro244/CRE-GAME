@@ -9,14 +9,13 @@
 //   6. Pro forma exit yield is tax-loaded like assetValue (one valuation).
 //
 // Run: node test/economy-honesty.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { permittedUse } from "./permitted-use.mjs";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels: baseParcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 const clone = () => structuredClone(baseParcels);

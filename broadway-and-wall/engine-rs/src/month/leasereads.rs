@@ -7,7 +7,8 @@
 //! except `rentCapacity`, which opens the anchor's entries on first read as
 //! the TypeScript does.
 
-use crate::fmath::{exp, log, pow};
+use crate::fmath::{exp, log};
+use super::pows::pow;
 use crate::jsnum::{max, min, round};
 use crate::state::{JsMap, JsNum};
 use crate::state::types::*;

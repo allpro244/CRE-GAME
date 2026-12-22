@@ -54,6 +54,23 @@ pub fn note_record_plan(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, u
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: Some(bbl.to_string()), why: None, lease: None });
 }
 
+/// The standing building's tenants paid to give up their leases, by the firm that clears it: its deal's investors put in
+/// their share, and the rest is its own cheque on the deed. The tenants have no account here to pay it into, as when
+/// you buy yours out (actions/leasing.rs buy_out); they look for space once the street's rolls find the building gone.
+pub(super) fn buy_tenants_out(s: &mut GameState, ri: usize, bbl: &str, rec: &ParcelRecord, buyout: f64) {
+    if !(buyout > 0.0) { return; }
+    let month = s.month.0;
+    let cash0 = s.rivals[ri].cash.0;
+    super::cityjobs::jv_fund(s, ri, bbl, buyout);
+    let r = &mut s.rivals[ri];
+    r.cash = JsNum(r.cash.0 - buyout);
+    let own = cash0 - r.cash.0;
+    super::cityjobs::note_deployed(r, own);
+    super::firmops::tag_rival_deed(month, r, "dev", buyout, Some(bbl));
+    let id = r.id.clone();
+    super::firmops::log_firm(s, &id, FirmMove::Build, format!("Paid the tenants of {} {} to give up their leases", rec.address, super::demand::money(buyout)), Some(bbl), Some(buyout));
+}
+
 /// rivals.ts breakGround. `deal`: the investors as the firm read them deciding (dealPartners when absent).
 #[allow(clippy::too_many_arguments)]
 pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: &str, rec: &ParcelRecord, use_: &str, plan: &super::devplan::Plan,
@@ -62,7 +79,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     let what = if reuse { " (a conversion)" } else if redev { " (a teardown)" } else { "" };
     let rid = s.rivals[ri].id.clone();
     super::firmops::log_firm(s, &rid, FirmMove::Build, format!("Broke ground at {}: {} floors of {use_}{what}", rec.address, crate::fmt::number_to_string(floors)), Some(bbl), Some(cost));
-    let day_one = round(plan.equity * 0.40);
+    let day_one = round(plan.day_one_works());
     let lead = super::devmonth::dominant_of(&dev_mix(use_));
     let month = s.month.0;
     let deliver_m = month + plan.months;
@@ -88,10 +105,11 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
         r.cash = JsNum(r.cash.0 - day_one);
         super::firmops::tag_rival_deed(month, r, "dev", day_one, Some(bbl));
     }
+    buy_tenants_out(s, ri, bbl, rec, plan.buyout);
     let mut job = serde_json::json!({
         "bbl": bbl, "use": use_, "sf": sf, "floors": floors, "startM": month, "deliverM": deliver_m, "mix": plan.mix,
-        "firmId": rid, "cost": cost, "spent": day_one, "contingency": round(plan.contingency),
-        "equityLeft": max(0.0, round(plan.equity) - day_one), "debt": 0, "commitment": round(cost * max(0.0, plan.ltc) * 1.12),
+        "firmId": rid, "cost": cost, "spent": day_one + plan.buyout, "contingency": round(plan.contingency),
+        "equityLeft": max(0.0, round(plan.equity) - day_one - plan.buyout), "debt": 0, "commitment": round((cost - plan.buyout) * max(0.0, plan.ltc) * 1.12),
         "ratePct": plan.rate_pct, "lender": plan.lender,
     });
     if let Some((i, draw)) = plan.product {
@@ -122,8 +140,9 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
 
 /// dev.ts replacementSearch: the best replacement the site takes (each use the firm builds, each rung of the ladder adding
 /// 8% to what stands), against what the standing building is worth as a building (`oc`), on the owner's own hurdle
-/// (rivals.ts firmHurdle): the best clearing scheme, and the best hurdle seen.
-fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, site: &ParcelRecord, cls: &str, old_all: f64, oc: f64, ri: usize)
+/// (rivals.ts firmHurdle): the best clearing scheme, and the best hurdle seen. `buyout`: what its tenants are paid to go.
+#[allow(clippy::too_many_arguments)]
+fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, site: &ParcelRecord, cls: &str, old_all: f64, oc: f64, buyout: f64, ri: usize)
     -> (Option<(super::devplan::Plan, &'static str, f64)>, f64) {
     let ltc = super::mind::mind_of(s, &s.rivals[ri]).ltvMax.0;
     let mut best: Option<(super::devplan::Plan, &'static str, f64)> = None;
@@ -139,21 +158,23 @@ fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, sit
             if site.lotArea.0 * plate * fl < old_all * 1.08 { continue; }
             let Some(u) = super::devplan::underwrite_development(s, p, bbl, k, fl, plate, Some(oc), 0.0, None, 0.5, Some(ltc)) else { continue };
             if !u.financeable && !super::streetread::builds_without_bank(s, &s.rivals[ri]) { continue; }
-            let h = super::streetread::firm_hurdle(s, ri, &super::devfeas::start_plan(&u.plan), k, true, None);
+            let plan = u.plan.with_buyout(buyout);
+            let h = super::streetread::firm_hurdle(s, ri, &super::devfeas::start_plan(&plan), k, true, None);
             max_h = max(max_h, h);
             if h < 1.0 { continue; }
-            if best.as_ref().map_or(true, |b| h > b.2) { best = Some((u.plan, k, h)); }
+            if best.as_ref().map_or(true, |b| h > b.2) { best = Some((plan, k, h)); }
         }
     }
     let _ = cls;
     (best, max_h)
 }
 
-/// dev.ts ownerRedevelopment: an owner weighing its own building against the best building its site now pays for.
-pub fn owner_redevelopment(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: &str, rec: &ParcelRecord) -> Option<(&'static str, super::devplan::Plan, f64)> {
+/// dev.ts ownerRedevelopment: an owner weighing its own building against the best building its site now pays for, with
+/// its tenants paid `buyout` to go.
+pub fn owner_redevelopment(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: &str, rec: &ParcelRecord, buyout: f64) -> Option<(&'static str, super::devplan::Plan, f64)> {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
     let mk = super::land::market_of(&s.econ)?;
-    let oc = super::devfeas::redevelopment_basis(s, rec, &mk);
-    let (best, _) = replacement_search(s, p, bbl, rec, rec.class.as_str(), rec.bldgArea.0, oc, ri);
+    let oc = super::devfeas::let_site_basis(s, rec, &mk, buyout);
+    let (best, _) = replacement_search(s, p, bbl, rec, rec.class.as_str(), rec.bldgArea.0, oc, buyout, ri);
     best.map(|(plan, k, h)| (k, plan, h))
 }

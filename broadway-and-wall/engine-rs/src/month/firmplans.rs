@@ -45,6 +45,8 @@ pub struct PlanInputs {
     pub growth: f64, pub let_months: f64, pub capex: f64, pub noi: f64, pub exit_cap: Option<f64>,
     /// a scheme it would build: use and size, the margin its money needs, and its cost past the price
     pub scheme: Option<String>, pub margin: Option<f64>, pub build: Option<f64>,
+    /// the tenants in the way of that scheme (None: no building to clear)
+    pub cleared: Option<Cleared>,
 }
 /// PlanValue.
 #[derive(Clone, Debug)]
@@ -654,13 +656,19 @@ fn scheme_on_site(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelR
     scheme_at(s, r, m, ra, rec, use_, sc.usable, sc.cost_psf, &sc.work, ls.up.as_ref()?)
 }
 
+/// A site under a let building, to a firm that would clear it: its worth, what paying every tenant to go costs (0 where
+/// so little is let that it may come down as it is), and whether the firm does better to let the leases end first.
+#[derive(Clone, Copy, Debug)]
+pub struct Cleared { pub value: f64, pub buyout: f64, pub waits: bool }
+/// What paying the tenants of a building to go costs whoever clears it (0 where so little is let that it may come down as it is).
+pub(super) fn buyout_of(v: &DealView) -> f64 { if v.occ > CLEAR_LET_MAX { v.clearing } else { 0.0 } }
 /// clearedSite: what a site under a let building is worth to a firm that would clear it.
-fn cleared_site(v: &DealView, ra: f64, site: f64) -> f64 {
-    if !(v.occ > CLEAR_LET_MAX) { return site; }
-    let buyout = site - v.clearing;
-    let Some(ls) = v.roll.as_ref().map(|r| &r.leases).filter(|l| !l.is_empty()) else { return buyout };
+pub(super) fn cleared_site(v: &DealView, ra: f64, site: f64) -> Cleared {
+    if !(v.occ > CLEAR_LET_MAX) { return Cleared { value: site, buyout: 0.0, waits: false }; }
+    let paid = Cleared { value: site - v.clearing, buyout: buyout_of(v), waits: false };
+    let Some(ls) = v.roll.as_ref().map(|r| &r.leases).filter(|l| !l.is_empty()) else { return paid };
     let w_sum = ls.iter().fold(0.0, |a, l| a + l.0);
-    if !(w_sum > 0.0) { return buyout; }
+    if !(w_sum > 0.0) { return paid; }
     let left_at = |t: f64| v.occ * ls.iter().fold(0.0, |a, l| a + if l.1 > t { l.0 } else { 0.0 }) / w_sum;
     let mut yrs: Vec<f64> = Vec::new();
     for l in ls { if !yrs.iter().any(|y| *y == l.1 || (y.is_nan() && l.1.is_nan())) { yrs.push(l.1); } }
@@ -674,14 +682,28 @@ fn cleared_site(v: &DealView, ra: f64, site: f64) -> f64 {
         income += v.noi_pre * share / pow(1.0 + ra, t);
         t += 1.0;
     }
-    max(buyout, income + site / pow(1.0 + ra, tw))
+    let wait = income + site / pow(1.0 + ra, tw);
+    if wait > paid.value { Cleared { value: wait, waits: true, ..paid } } else { paid }
+}
+/// A standing building the street holds, read on the roll its deed conveys to a buyer (None: a lot).
+pub(super) fn conveyed_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord) -> Option<DealView> {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
+    let px = super::planning::street_appraisal(s, lp, rec, &rec.bbl, None);
+    dealview::deal_view_on_roll(s, lp, rec, &rec.bbl, px, None, None)
+}
+/// clearedSite to a buyer: `site` is what the lot is worth to this firm with the building gone.
+pub(super) fn clearing_of(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &ParcelRecord, site: f64) -> Cleared {
+    conveyed_view(s, lp, rec).map_or(Cleared { value: site, buyout: 0.0, waits: false }, |v| cleared_site(&v, firm_asset_rate(s, r), site))
 }
 
 /// buildPlan: the scheme as a plan, less clearing the building and its demolition, net of what buying costs.
 #[allow(clippy::too_many_arguments)]
 fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &Rates, v: Option<&DealView>, demo: f64, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
     let b = scheme_on_site(s, r, m, rr.r, rec, lot)?;
-    let site = match v { Some(v) => cleared_site(v, rr.r, b.site), None => b.site };
+    // the tenants in the way are the ones on its roll, where the firm has it
+    let v = v.map(|v| v.on_roll.as_deref().unwrap_or(v));
+    let cleared = v.map(|v| cleared_site(v, rr.r, b.site));
+    let site = cleared.map_or(b.site, |c| c.value);
     let value = (site - demo) / (1.0 + if o.owner { 0.0 } else { T::BUY_CLOSING });
     if !(value > 0.0) { return None; }
     let inputs = PlanInputs {
@@ -692,7 +714,7 @@ fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &R
         capex: demo + if v.is_some_and(|v| v.occ > CLEAR_LET_MAX) { b.site - site } else { 0.0 },
         noi: b.noi, exit_cap: None,
         scheme: Some(format!("{}, {}k sf", if b.use_ == "multifamily" { "flats" } else { b.use_ }, crate::fmt::number_to_string(round(b.gsf / 1000.0)))),
-        margin: Some(b.margin), build: Some(demo + b.non_land),
+        margin: Some(b.margin), build: Some(demo + b.non_land), cleared,
     };
     Some(PlanValue { plan: "redevelop", value, label: String::new(), inputs })
 }
@@ -727,7 +749,7 @@ fn building_gate(s: &GameState, m: &FirmMind, rec: &ParcelRecord, v: &DealView, 
     let core_off = !o.owner && core && !(v.occ >= CORE_LEASED_MIN);
     let holds = standing && !core_off && (has(m, o, PlanKind::Hold) || ((has(m, o, PlanKind::LeaseUpHold) || has(m, o, PlanKind::LeaseUpSell)) && empty));
     let repos = !income && standing && has(m, o, PlanKind::Reposition);
-    let converts = !income && has(m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.occ > CLEAR_LET_MAX)
+    let converts = !income && has(m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.on_roll.as_deref().unwrap_or(v).occ > CLEAR_LET_MAX)
         && match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == "multifamily"), Nullable::Null => true };
     let builds = !income && has(m, o, PlanKind::Redevelop) && !locked(s, &rec.bbl);
     let occupies = !income && standing && has(m, o, PlanKind::Occupy) && (k == "office" || k == "industrial") && empty;
@@ -776,7 +798,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                     target: rr.target * 100.0,
                     basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
                     ltv: rr.a, rate: rr.rd * 100.0, years: n, growth: 0.0, let_months: 0.0, capex: 0.0, noi: 0.0, exit_cap: None,
-                    scheme: None, margin: None, build: None,
+                    scheme: None, margin: None, build: None, cleared: None,
                 };
                 out.push(PlanValue { plan: "land_bank", value: v, label: String::new(), inputs });
             }
@@ -812,7 +834,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
         ltv: rr.a, rate: rr.rd * 100.0, years: n,
         growth: (st.g_base + st.b0) * 100.0, let_months: st.let_y * 12.0, capex: st.upfront, noi: st.stab_pre, exit_cap,
-        scheme: None, margin: None, build: None,
+        scheme: None, margin: None, build: None, cleared: None,
     };
     let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
 
@@ -874,7 +896,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                     basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
                     ltv: rr.a, rate: rr.rd * 100.0, years: if m.build == BuildMode::ToSell || sells { Some(yrs) } else { None },
                     growth: 0.0, let_months: 0.0, capex: cost - save, noi: p.stab_noi, exit_cap: None,
-                    scheme: Some("flats".to_string()), margin: Some(margin), build: None,
+                    scheme: Some("flats".to_string()), margin: Some(margin), build: None, cleared: None,
                 };
                 out.push(PlanValue { plan: "convert", value, label: String::new(), inputs });
             }

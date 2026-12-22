@@ -49,14 +49,16 @@ pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let probe = founder_probe(s, "merchant_builder", &bbl);
         let Some(ds) = super::citygrowth::dev_scheme(s, &probe, &rec, &mk, None) else { continue };
         let demo = if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 };
-        if !(ds.on.start - demo >= ask) { continue; }
+        let gone = super::firmplans::clearing_of(s, &super::value::LandPx::new(&s.econ, Some(&mk)), &probe, &rec, ds.on.start);
+        if gone.waits || !(gone.value - demo >= ask) { continue; }
         let use_: &str = if ds.on.use_ == "retail" && fr::retail_wants_mixed(s, &rec) { "mixed" } else { ds.on.use_ };
         let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
         let ltv_max = super::mind::mind_of(s, &probe).ltvMax.0;
         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
         let Some(u) = super::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::get(T::PLAN_LEAD_M, lead).unwrap(), product, 0.5, Some(ltv_max)) else { continue };
         if !u.financeable { continue; }
-        fr::note_opening(s, &bbl, u.plan.basis_total, u.plan.ltc, Some(ask));
+        let plan = u.plan.with_buyout(round(gone.buyout));
+        fr::note_opening(s, &bbl, plan.basis_total, plan.ltc_all_in(), Some(ask));
     }
 }
 
@@ -94,15 +96,17 @@ pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate:
     let rec = rec_of(s, p, &o.bbl)?;
     if !(rec.lotArea.0 > 0.0) { return None; }
     let standing = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
+    let lp = super::value::LandPx::new(&s.econ, Some(mk));
     let land = match o.land { Some(l) => l.0, None => if standing { super::devfeas::redevelopment_basis(s, &rec, mk) } else {
-        let lp = super::value::LandPx::new(&s.econ, Some(mk));
         super::listings::owner_ask_psf(&lp, &rec, s) * rec.lotArea.0
     } };
     let mut best: Option<(&'static str, f64, Rival)> = None;
     for row in FOUNDER_ROWS {
         let probe = founder_probe(s, row, &o.bbl);
         let Some(ds) = super::citygrowth::dev_scheme(s, &probe, &rec, mk, None) else { continue };
-        let surplus = ds.on.start - if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 } - land;
+        let gone = super::firmplans::clearing_of(s, &lp, &probe, &rec, ds.on.start);
+        if gone.waits { continue; }
+        let surplus = gone.value - if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 } - land;
         if surplus >= 0.0 && best.as_ref().is_none_or(|b| surplus > b.1) { best = Some((row, surplus, probe)); }
     }
     best

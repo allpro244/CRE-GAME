@@ -44,7 +44,7 @@ fn demolish_for(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &Par
 
 /// breakCityGround's options (the monthly path: a firm's committed scheme; the opening's backdated frames are not
 /// the month's).
-pub struct CityGround<'a> { pub quiet: bool, pub spec: Option<f64>, pub ltc: Option<f64>, pub firm_id: Option<&'a str>, pub land_basis: Option<f64>, pub product: Option<&'a str>, pub deposit: Option<f64>, pub folded: &'a fr::Folded }
+pub struct CityGround<'a> { pub quiet: bool, pub spec: Option<f64>, pub ltc: Option<f64>, pub firm_id: Option<&'a str>, pub land_basis: Option<f64>, pub product: Option<&'a str>, pub deposit: Option<f64>, pub folded: &'a fr::Folded, pub buyout: f64 }
 
 /// dev.ts breakCityGround (no backdate): the job on the city's list and in the pipeline, claimed by the firm that
 /// decided it if its balance sheet carries it (rivals.ts claimJob), else unwound; its contract signed at the plan's
@@ -55,7 +55,7 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     if s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || !(rec.lotArea.0 > 0.0) { return false; }
     let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
     let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, floors, plate, o.land_basis, 0.0, o.product, o.spec.unwrap_or(0.5), o.ltc) else { return false };
-    let plan = u.plan;
+    let plan = u.plan.with_buyout(o.buyout);
     let (sf, floors, prog, months) = (plan.sf, plan.floors, plan.mix.clone(), plan.months);
     let start_m = s.month.0;
     let deliver_m = start_m + months;
@@ -78,7 +78,7 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     let Some(claimed) = claimed else {
         if let Some(js) = s.cityJobs.as_mut() { js.retain(|j| !(j.bbl == bbl && j.startM.0 == start_m)); }
         super::devmonth::cancel_supply_project(s, bbl);
-        if held { super::ownsites::pool_held(s); fr::note_opening(s, bbl, plan.basis_total, plan.ltc, Some(plan.land_basis)); }
+        if held { super::ownsites::pool_held(s); fr::note_opening(s, bbl, plan.basis_total, plan.ltc_all_in(), Some(plan.land_basis)); }
         return false;
     };
     let share = prog.get(lead).map_or(1.0, |v| v.0);
@@ -138,7 +138,10 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let use_ = pl.r#use.clone();
         let (fl, plate, spec, ltc) = (pl.floors.0, pl.plate.0, pl.spec.0, pl.ltc.0);
         let uw = |s: &GameState, land: Option<f64>| super::devplan::underwrite_development(s, p, &pl.bbl, &use_, fl, plate, land, 0.0, None, spec, Some(ltc));
-        let ov = if standing { Some(super::devfeas::redevelopment_basis(s, &rec, &mk)) } else { land_ov };
+        // the roll the deed conveys, read again on the day: who is still in the building, and what they are owed to go
+        let view = if standing { super::firmplans::conveyed_view(s, &super::value::LandPx::new(&s.econ, Some(&mk)), &rec) } else { None };
+        let buyout = round(view.as_ref().map_or(0.0, super::firmplans::buyout_of));
+        let ov = if standing { Some(super::devfeas::let_site_basis(s, &rec, &mk, buyout)) } else { land_ov };
         let Some(u_now) = uw(s, ov) else { fail(s, before); continue };
         let s_ = u_now.plan.land_basis;
         let u = match &c { Some(c) if kids.is_empty() => uw(s, Some(c.price.0)).unwrap_or(u_now), _ => u_now };
@@ -151,6 +154,13 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
                 None => { let town = super::maturities::Town::new(s, p); super::streetread::street_read(s, &town, &sp, &use_, u.financeable, true, None).0 }
             };
             if h.is_finite() { b_ = u.plan.land_basis + u.plan.basis_total * (h - 1.0); }
+        }
+        // the tenants come out of what the scheme is worth; where their leases are worth more left to end, it does not start
+        let mut waits = false;
+        if let (Some(v), Some(fi), true) = (&view, firm, b_.is_finite()) {
+            let wreck = super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0);
+            let c = super::firmplans::cleared_site(v, super::firmplans::firm_asset_rate(s, &s.rivals[fi]), b_ + wreck);
+            (b_, waits) = (c.value - wreck, c.waits);
         }
         let w = if standing {
             let lp = super::value::LandPx::new(&s.econ, Some(&mk));
@@ -168,9 +178,9 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
                 fail(s, before); continue;
             }
         }
-        let go = b_ >= max(w, s_) && {
+        let go = !waits && b_ >= max(w, s_) && {
             let land = match &c { Some(c) if kids.is_empty() => Some(c.price.0), _ => land_ov };
-            let o = CityGround { spec: Some(spec), ltc: Some(ltc), firm_id: pl.firmId.as_deref(), land_basis: land, deposit: c.as_ref().map(|c| c.deposit.0), folded: &folded, quiet: false, product: None };
+            let o = CityGround { spec: Some(spec), ltc: Some(ltc), firm_id: pl.firmId.as_deref(), land_basis: land, deposit: c.as_ref().map(|c| c.deposit.0), folded: &folded, quiet: false, product: None, buyout };
             break_city_ground(s, p, adj, &pl.bbl, &rec, &use_, fl, plate, &o, &mut memo)
         };
         if go {

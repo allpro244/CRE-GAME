@@ -50,15 +50,30 @@ pub struct Plan {
     pub site: Option<crate::land::products::Site>,
     /// the opening condition index the plan's rents are read at (DevPlan.useLines' street)
     pub open_idx: f64,
+    /// what a firm pays the standing building's tenants to go (`with_buyout`), in its costs and its equity
+    pub buyout: f64,
 }
 /// A plan of zeros at the market spec, the construction lender's: a base for a caller (or a replay) that fills
 /// only the fields it reads, so a new field does not break it (`Plan { ltc: .., ..Plan::default() }`).
 impl Default for Plan {
     fn default() -> Plan {
-        Plan { sf: 0.0, rentable: 0.0, floors: 0.0, coverage: 0.0, mix: JsMap::new(), far: 0.0, far_max: 0.0, hard_cost: 0.0, soft_cost: 0.0, contingency: 0.0, demo: 0.0, lease_up: 0.0, lease_up_forgone: 0.0, lease_up_tau_m: 0.0, market_share: 0.0, lease_up_covered: 0.0, cost_total: 0.0, land_basis: 0.0, land_carry: 0.0, basis_total: 0.0, stab_noi: 0.0, exit_yield: 0.0, tax_yr1: 0.0, market_cap: 0.0, cap_today: 0.0, tax_load_pct: 0.0, ltc: 0.0, ltc_max: 0.0, ltc_sized_by: 0, commitment: 0.0, interest_reserve: 0.0, rate_pct: 0.0, lender: T::CONSTRUCTION_LENDER, points: 0.0, points_cost: 0.0, equity: 0.0, equity_at_close: 0.0, months: 0.0, yield_on_cost: 0.0, yield_on_cost_ex_land: 0.0, exit_cap: 0.0, required_yield: 0.0, hurdle_ratio: 0.0, spec: 0.5, bts_share: 0.0, upkeep: super::firmplans::Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 }, upkeep_cx: 0.0, product: None, grades: None, bid: None, built: None, market_noi: 0.0, bts_sf: None, anchors: Vec::new(), noi_lines: [0.0; 8], sized_value: 0.0, let_at_takeout: 0.0, abate: None, site: None, open_idx: 0.0 }
+        Plan { sf: 0.0, rentable: 0.0, floors: 0.0, coverage: 0.0, mix: JsMap::new(), far: 0.0, far_max: 0.0, hard_cost: 0.0, soft_cost: 0.0, contingency: 0.0, demo: 0.0, lease_up: 0.0, lease_up_forgone: 0.0, lease_up_tau_m: 0.0, market_share: 0.0, lease_up_covered: 0.0, cost_total: 0.0, land_basis: 0.0, land_carry: 0.0, basis_total: 0.0, stab_noi: 0.0, exit_yield: 0.0, tax_yr1: 0.0, market_cap: 0.0, cap_today: 0.0, tax_load_pct: 0.0, ltc: 0.0, ltc_max: 0.0, ltc_sized_by: 0, commitment: 0.0, interest_reserve: 0.0, rate_pct: 0.0, lender: T::CONSTRUCTION_LENDER, points: 0.0, points_cost: 0.0, equity: 0.0, equity_at_close: 0.0, months: 0.0, yield_on_cost: 0.0, yield_on_cost_ex_land: 0.0, exit_cap: 0.0, required_yield: 0.0, hurdle_ratio: 0.0, spec: 0.5, bts_share: 0.0, upkeep: super::firmplans::Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 }, upkeep_cx: 0.0, product: None, grades: None, bid: None, built: None, market_noi: 0.0, bts_sf: None, anchors: Vec::new(), noi_lines: [0.0; 8], sized_value: 0.0, let_at_takeout: 0.0, abate: None, site: None, open_idx: 0.0, buyout: 0.0 }
     }
 }
 impl Plan {
+    /// The plan with the standing building's tenants paid to go. It is the builder's own money, due the day the work
+    /// starts, so the desk's loan does not grow by it; the yield is read on the whole cost.
+    pub fn with_buyout(mut self, buyout: f64) -> Plan {
+        if !(buyout > 0.0) { return self; }
+        let on = self.basis_total + self.lease_up_forgone;
+        if on > 0.0 { self.yield_on_cost *= on / (on + buyout); self.hurdle_ratio *= on / (on + buyout); }
+        self.cost_total += buyout; self.basis_total += buyout; self.equity += buyout; self.equity_at_close += buyout; self.buyout += buyout;
+        self
+    }
+    /// The loan as a share of the whole cost, the tenants' money (which no desk lends on) included.
+    pub fn ltc_all_in(&self) -> f64 { if self.buyout > 0.0 { self.ltc * (self.basis_total - self.buyout) / self.basis_total } else { self.ltc } }
+    /// A firm's first cheque to the works on its own site: two fifths of its equity in them (the tenants are paid in full beside it).
+    pub fn day_one_works(&self) -> f64 { (self.equity - self.buyout) * 0.40 }
     /// Every number the plan carries, in DevPlan's order (the replay's reader).
     pub fn numbers(&self) -> Vec<f64> {
         vec![self.sf, self.rentable, self.floors, self.coverage, self.far, self.far_max, self.hard_cost, self.soft_cost, self.contingency, self.demo, self.lease_up,
@@ -200,7 +215,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
         market_noi: pf.market_stab_noi,
         bts_sf: pf.bts_sf,
         anchors: pf.anchors.clone(),
-        noi_lines: pf.noi_lines, sized_value: pf.sized_value, let_at_takeout: pf.let_at_takeout, abate: pf.abate, site: pf.site.clone(), open_idx: pf.open_idx,
+        noi_lines: pf.noi_lines, sized_value: pf.sized_value, let_at_takeout: pf.let_at_takeout, abate: pf.abate, site: pf.site.clone(), open_idx: pf.open_idx, buyout: 0.0,
     };
     // `for (const k in plan) if (typeof v === "number" && !Number.isFinite(v)) return null`
     if plan.numbers().iter().any(|v| !v.is_finite()) { return None; }

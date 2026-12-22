@@ -113,7 +113,10 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             let lp = super::value::LandPx::new(&s.econ, Some(&mk));
             // (planning::market_appraisal: no deed of yours is in the queue)
             let p_ref = super::planning::street_appraisal(s, &lp, &rec, &bbl, grade);
-            super::dealview::deal_view(s, &lp, &rec, &bbl, p_ref, grade, Some(super::mark::deed_cond_idx(s, r, &rec)), false, false, false, false)
+            let q = Some(super::mark::deed_cond_idx(s, r, &rec));
+            // a plan to clear it reads the roll the firm holds: who is in the building, at what rent and until when
+            let on_roll = if clears { super::dealview::deal_view_on_roll(s, &lp, &rec, &bbl, p_ref, grade, q).map(std::boxed::Box::new) } else { None };
+            super::dealview::deal_view(s, &lp, &rec, &bbl, p_ref, grade, q, false, false, false, false).map(|v| super::dealview::DealView { on_roll, ..v })
         };
         let lot = super::firmplans::lot_of(s, &rec, &mk);
         let pv = super::firmplans::plan_values(s, r, &rec, view.as_ref(), &own_o, false, lot.as_ref());
@@ -183,7 +186,11 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: "multifamily", plan, redev: true, reuse: true, rank: (best.value - max(k, sv)) / max(1.0, eq), alt: k, net: sv, ask: mark });
             continue;
         }
-        let Some((u, plan, _)) = super::groundbreak::owner_redevelopment(s, p, ri, &bbl, &rec) else { continue };
+        // the leases are worth more left to end than bought out: it waits, and looks again at its next review
+        let cleared = best.inputs.cleared;
+        if cleared.is_some_and(|c| c.waits) { continue; }
+        let buyout = round(cleared.map_or(0.0, |c| c.buyout));
+        let Some((u, plan, _)) = super::groundbreak::owner_redevelopment(s, p, ri, &bbl, &rec, buyout) else { continue };
         let eq = plan.equity * super::room::sponsor_share_of(s, &s.rivals[ri]);
         starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: u, plan, redev: true, reuse: false, rank: (best.value - max(k, sv)) / max(1.0, eq), alt: k, net: sv, ask: mark });
     }
@@ -246,11 +253,11 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             }
             back(s, &x.bbl, &was); continue;
         }
-        let need = round(plan.equity * 0.40 * share);
+        let need = round((plan.day_one_works() + plan.buyout) * share);
         let draw = super::cityjobs::line_draw_for(s, ri, need);
         if s.rivals[ri].cash.0 + draw < need {
             if deal.short {
-                let n0 = round(plan.equity * 0.40 * deal.g0);
+                let n0 = round((plan.day_one_works() + plan.buyout) * deal.g0);
                 if s.rivals[ri].cash.0 + super::cityjobs::line_draw_for(s, ri, n0) >= n0 { pool_held(s); }
             }
             back(s, &x.bbl, &was); continue;

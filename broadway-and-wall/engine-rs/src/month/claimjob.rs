@@ -28,7 +28,9 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     near_player: bool, plan: &Plan, only: usize, held: &mut bool, deposit: f64, folded: &super::firmreview::Folded, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
     let rec = Town::new(s, p).rec(s, bbl)?;
     let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
-    let (cost, land, ltc) = (plan.cost_total, plan.land_basis, plan.ltc);
+    // (the standing building's tenants are paid beside the site and the works, and no desk lends on that)
+    let (buyout, land, ltc) = (plan.buyout, plan.land_basis, plan.ltc);
+    let cost = plan.cost_total - buyout;
     let project_cost = cost + land;
     let ltc_of = |s: &GameState, r: &Rival| if financeable { min(ltc, mind::mind_of(s, r).ltvMax.0) } else { 0.0 };
     let equity_of = |s: &GameState, r: &Rival| round(project_cost * (1.0 - ltc_of(s, r)));
@@ -44,8 +46,8 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
         let r = &s.rivals[i];
         if !r.bbls.iter().any(|b| b == bbl) && room::deal_room(s, r, Some(bbl), None) <= 0.0 { break 'f false; }
         let deployable = { let town = Town::new(s, p); town.read(s, |lp, recs, _| room::deployable(s, lp, recs, &s.rivals[i])) };
-        let eq = equity_of(s, &s.rivals[i]);
-        let d1 = day_one_of(s, &s.rivals[i]);
+        let eq = equity_of(s, &s.rivals[i]) + buyout;
+        let d1 = day_one_of(s, &s.rivals[i]) + buyout;
         let fits = |s: &GameState, g: f64| {
             if eq * g > deployable { return false; }
             let need = round(d1 * g);
@@ -67,7 +69,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
 
     let day_one = day_one_of(s, &s.rivals[i]);
     let best_ltc = ltc_of(s, &s.rivals[i]);
-    let draw = cityjobs::line_draw_for(s, i, round(day_one * best_deal.g));
+    let draw = cityjobs::line_draw_for(s, i, round((day_one + buyout) * best_deal.g));
     rivaldebt::draw_line(s, i, draw);
     let site = site_owed;
     let site_from_cheque = min(site, day_one);
@@ -93,13 +95,13 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
         let (id, month) = (s.rivals[i].id.clone(), s.month);
         s.cityJobs.as_mut().unwrap()[ji].firmId = Some(id.clone());
         s.rivals[i].lastBuildM = Some(month);
-        firmops::log_firm(s, &id, FirmMove::Build, format!("Took the site at {} and broke ground: {} floors of {}", rec.address, crate::fmt::number_to_string(floors), use_), Some(bbl), Some(project_cost));
+        firmops::log_firm(s, &id, FirmMove::Build, format!("Took the site at {} and broke ground: {} floors of {}", rec.address, crate::fmt::number_to_string(floors), use_), Some(bbl), Some(project_cost + buyout));
         let equity_left = max(0.0, equity_of(s, &s.rivals[i]) - day_one);
         let j = &mut s.cityJobs.as_mut().unwrap()[ji];
-        j.cost = Some(JsNum(project_cost));
+        j.cost = Some(JsNum(project_cost + buyout));
         j.contingency = Some(JsNum(round(plan.contingency)));
         j.site = Some(JsNum(round(land)));
-        j.spent = Some(JsNum(day_one));
+        j.spent = Some(JsNum(day_one + buyout));
         j.debt = Some(JsNum(0.0));
         j.equityLeft = Some(JsNum(equity_left));
         if best_ltc < ltc {
@@ -148,6 +150,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
         for (k, px) in &folded.lots { transfer::owner_sells(s, p, k, round(*px)); }
         s.merged = merged;
     }
+    super::groundbreak::buy_tenants_out(s, i, bbl, &rec, buyout);
     poach_for_build_to_suit(s, p, i, &rec, if use_ == "mixed" { "retail" } else { use_ }, sf, deliver_m);
     if near_player {
         let text = format!("{} broke ground at {} — {}k sf of {}, {}, due {}. Adjacent to your building: new competing supply.",

@@ -37,7 +37,9 @@ pub(super) fn start_plan(p: &super::devplan::Plan) -> super::streetread::StartPl
 fn sort_num(v: &mut [f64]) { v.sort_by(|a, b| { let d = a - b; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } }); }
 
 /// dev.ts redevelopmentBasis: what the site is worth as it stands, against the dirt cleared.
-pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 {
+pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 { let_site_basis(s, rec, mk, 0.0) }
+/// redevelopmentBasis where emptying the building costs `buyout`: whoever clears it pays that before the lot is dirt.
+pub(super) fn let_site_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market, buyout: f64) -> f64 {
     let e = &s.econ;
     let lp = super::value::LandPx::new(e, Some(mk));
     let grade = super::flats::grade_of(s, rec);
@@ -45,7 +47,7 @@ pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate:
     let kr = super::land::rec_of(rec, e).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
     let (psf, winner) = crate::land::land_read(&kr, &crate::land::Ctx::new(mk));
     if winner != 0 { return max(as_building, psf * rec.lotArea.0); }
-    let cleared = psf * rec.lotArea.0 - if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0) } else { 0.0 };
+    let cleared = psf * rec.lotArea.0 - if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0) + buyout } else { 0.0 };
     max(as_building, cleared)
 }
 

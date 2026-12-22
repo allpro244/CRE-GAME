@@ -57,6 +57,7 @@ export const POSTINGS=[
  // ---- building: the site, the works and the loan drawn for them
  ["orphans","r.cash = JsNum(r.cash.0 - wreck);",[[r,"cash","demolition","x:contractors","-wreck","&j.bbl"]]],
  ["groundbreak","r.cash = JsNum(r.cash.0 - day_one);",[[r,"cash","construction","x:jobs","-day_one","bbl"]]],
+ ["groundbreak","r.cash = JsNum(r.cash.0 - buyout);",[[r,"cash","tenantBuyout","x:tenants","-buyout","bbl"]]],
  ["claimjob","s.rivals[i].cash = JsNum(cash0 - (day_one - lp));",[[R("i"),"cash","construction","x:jobs","-(day_one-site_from_cheque)","bbl"]]],
  ["claimjob","j.debt = Some(JsNum(debt0 + lent));",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","constructionDraw",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"lent","bbl"])} }`],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + from_debt));\n            super::rivaldebt::sync_debt(s, ri);",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","constructionDraw",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"from_debt","&bbl"])} }`],

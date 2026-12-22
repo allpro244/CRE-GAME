@@ -540,7 +540,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let mut snap = lots::TownSnap::new(s, p);
                     let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
                     if rec.class == crate::state::types::AssetClass::Land { continue; }
-                    match groundbreak::owner_redevelopment(s, p, ri, b, &rec) {
+                    match groundbreak::owner_redevelopment(s, p, ri, b, &rec, 0.0) {
                         None => out.push(-9.0),
                         Some((u, plan, h)) => { out.push(appr::BUILT_CLASSES.iter().position(|c| *c == u).unwrap() as f64); out.push(h); out.extend(plan.numbers()); }
                     }

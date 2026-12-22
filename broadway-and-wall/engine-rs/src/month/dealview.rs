@@ -183,6 +183,8 @@ pub struct DealView {
     pub fill: Option<f64>,
     /// the building's rent roll if it were ordinary, read with `roll` (value.ts ordinaryRollRent)
     pub ord_rent: Option<f64>,
+    /// the same building read on its own rent roll, where the rest is the class's: what a plan that clears it reads
+    pub on_roll: Option<Box<DealView>>,
 }
 
 /// value.ts disclosureFor is not null: a listing or an open conversation that sent the roll over.
@@ -226,6 +228,14 @@ pub fn hidden_from_street(s: &GameState, bbl: &str, outside: bool) -> bool {
 pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
     steps: bool, stabilised: bool, no_loan: bool, outside: bool) -> Option<DealView> {
     deal_view_own(s, lp, rec, bbl, p_ref, cond, cond_idx, steps, stabilised, None, no_loan, outside)
+}
+
+/// The deal read on the rent roll the deed conveys: what its owner holds, and what a buyer under contract is shown (no loan
+/// is quoted: whoever clears the building borrows on the next one).
+pub fn deal_view_on_roll(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>) -> Option<DealView> {
+    let vessel = super::appraise::conveyed_vessel(s, rec, false, cond);
+    let own = super::appraise::owner_disclosure(rec, &vessel, cond_idx);
+    deal_view_own(s, lp, rec, bbl, p_ref, cond, cond_idx, false, false, own, true, false)
 }
 
 /// dealView with `own`: the roll its owner holds (leasing.ts ownerDisclosure), read where nothing is disclosed.
@@ -317,7 +327,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     Some(DealView {
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd: q1.rate_pct, rd_curve, prod,
         land: lp.value(rec), loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
-        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent,
+        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, on_roll: None,
     })
 }
 

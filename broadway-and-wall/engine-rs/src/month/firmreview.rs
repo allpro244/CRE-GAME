@@ -307,7 +307,12 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
         let kids: Vec<String> = if contest.is_some() { Vec::new() } else { ds.kids.iter().map(|k| k.0.clone()).collect() };
         let before = s.merged.clone();
         let got = (|| -> Option<Cand> {
-            let land_ov = if redev { Some(super::devfeas::redevelopment_basis(s, &rec, &mk)) } else if !kids.is_empty() { Some(assembled_land_basis(s, p, &mk, bbl, &kids).0) } else { None };
+            // the tenants the deed comes with, priced as the buyer would deal with them: paid to go, or, where their
+            // leases are worth more left to end, nothing to start on this lot yet
+            let gone = if redev { Some(super::firmplans::clearing_of(s, &super::value::LandPx::new(&s.econ, Some(&mk)), &s.rivals[ri], &rec, ds.on.start)) } else { None };
+            if gone.is_some_and(|c| c.waits) { return None; }
+            let buyout = round(gone.map_or(0.0, |c| c.buyout));
+            let land_ov = if redev { Some(super::devfeas::let_site_basis(s, &rec, &mk, buyout)) } else if !kids.is_empty() { Some(assembled_land_basis(s, p, &mk, bbl, &kids).0) } else { None };
             let site = if !kids.is_empty() { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl).unwrap() } else { rec.clone() };
             let use_: &str = if ds.on.use_ == "retail" && retail_wants_mixed(s, &site) { "mixed" } else { ds.on.use_ };
             let lead = lead_of(use_);
@@ -315,7 +320,7 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
             let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let uw = |s: &GameState, sp: f64| super::devplan::underwrite_development(s, p, bbl, use_, ds.floors, plate, land_ov, plan_lead_m(lead), product, sp, Some(ltv_max));
             let mut u = uw(s, spec)?;
-            let b_ = if redev { ds.on.start - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) }
+            let b_ = if let Some(c) = gone { c.value - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) }
                 else if !kids.is_empty() || ds.kids.is_empty() { ds.on.start }
                 else { super::citygrowth::dev_scheme(s, &s.rivals[ri], &rec, &mk, None).map_or(ds.on.start, |x| x.on.start) };
             let land = u.plan.land_basis;
@@ -331,10 +336,11 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
                     if pr > best { best = pr; u = ut; tier_spec = t.1; }
                 }
             }
+            u.plan = u.plan.with_buyout(buyout);
             super::ownsites::note_pencil(s, ri, bbl);
             if !u.financeable && !lone { return None; }
             if u.plan.commitment > 0.0 && !super::rivaldebt::desk_with_room(s, &rid, u.plan.commitment, false) {
-                note_opening(s, bbl, u.plan.basis_total, u.plan.ltc, Some(u.plan.land_basis));
+                note_opening(s, bbl, u.plan.basis_total, u.plan.ltc_all_in(), Some(u.plan.land_basis));
                 return None;
             }
             let deal = super::investors::deal_partners(s, ri, u.plan.equity, super::claimjob::deal_pitch(&u.plan));
@@ -367,7 +373,7 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
         let no_money = c.eq > deployable || (lone && !(c.plan.commitment > 0.0) && c.plan.equity > deployable);
         if no_room || no_money {
             if c.deal.short && !no_room && !(c.plan.equity * c.deal.g0 > deployable) { super::ownsites::pool_held(s); }
-            note_opening(s, &c.c.bbl, c.plan.basis_total, c.plan.ltc, Some(c.c.land));
+            note_opening(s, &c.c.bbl, c.plan.basis_total, c.plan.ltc_all_in(), Some(c.c.land));
             continue;
         }
         if commit_plan(s, Some(ri), &c.c, &rid, 0.0, false, true) { deployable -= c.eq; }

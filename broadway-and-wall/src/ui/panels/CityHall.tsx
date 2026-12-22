@@ -32,11 +32,12 @@ export function CityHallBox({ open = false, record = true }: { open?: boolean; r
   const debt = cityDebt(g), notes = cityDebt(g, "note"), state = cityDebt(g, "state");
   const pol = g.policy;
   const yr = (m: number) => START_YEAR + Math.floor(m / 12);
-  const fyLabel = g.lastFy ? `year ${g.lastFy.yr}` : "this month, as a yearly figure";
+  // the city's year runs July to June (citygov.rs fiscal_year), so the first one closed holds only the game's first months
+  const fyLabel = g.lastFy ? (g.lastFy.yr > START_YEAR ? `year to June ${g.lastFy.yr}` : `first months, to June ${g.lastFy.yr}`) : "this month, as a yearly figure";
   return (
     <details className="page-section" style={{ marginTop: 14 }} open={open}>
       <summary style={{ cursor: "pointer" }}>
-        City Hall · Mayor {g.mayor.name} ({PLATFORM_LABEL[g.mayor.platform]}) · property tax {P(pol.propRate)} · {bal >= 0 ? "surplus" : "deficit"} {M(bal)}{g.control ? " · run by a state board" : ""}
+        City Hall · Mayor {g.mayor.name} ({PLATFORM_LABEL[g.mayor.platform]}) · property tax {P(pol.propRate)} · {bal >= 0 ? "surplus" : "deficit"} {M(Math.abs(bal))}{g.control ? " · run by a state board" : ""}
       </summary>
       <div className="grid">
         <Row k="Mayor" v={`${g.mayor.name} · ${PLATFORM_PARTY[g.mayor.platform]}`} strong title={`Elected with ${(g.mayor.share * 100).toFixed(0)}% of the vote. Term ${g.mayor.terms}.`} />
@@ -60,7 +61,7 @@ export function CityHallBox({ open = false, record = true }: { open?: boolean; r
         <Row k="  Pensions" v={M(fy.spend.pensions * k)} />
         <Row k="  Debt interest" v={M(fy.spend.interest * k)} />
         <Row k="  Debt principal" v={M(serial)} />
-        <Row k={bal >= 0 ? "Surplus" : "Deficit"} v={`${M(bal)} (${P(Math.abs(bal) / Math.max(1, rev), 1)} of revenue)`} bad={bal < 0} strong />
+        <Row k={bal >= 0 ? "Surplus" : "Deficit"} v={`${M(Math.abs(bal))} (${P(Math.abs(bal) / Math.max(1, rev), 1)} of revenue)`} bad={bal < 0} strong />
         <Row k="Capital spending" v={M(fy.spend.capital * k)} title="Streets, stations and parks, paid for with borrowed money" />
       </div>
       <div className="page-section" style={{ marginTop: 10 }}>Debt</div>

@@ -144,10 +144,9 @@ export function Employers() {
   const game = useStore((s) => s.game)!;
   return (
     <div>
-      <div className="page-section" title="Each industry has its own good and bad years, whatever the property market does. A building let to an industry that is cutting jobs empties sooner than the one next door.">Industries and their jobs</div>
       <table className="tbl">
         <thead>
-          <tr><th>Industry</th><th className="num" title="How fast it is adding or cutting jobs, against its own pace over the last five years.">Jobs, against its usual pace</th><th className="num" title="How much of the rent you collect comes from tenants in this industry.">Share of your rent</th><th>What it means</th></tr>
+          <tr><th>Industry</th><th className="num" title="How fast it is adding or cutting jobs, against its own pace over the last five years.">Jobs, against its usual pace</th><th className="num" title="How much of the rent you collect comes from tenants in this industry.">Share of your rent</th><th title="Each industry is judged against how much it usually swings, so the same figure can be steady for one and a cut for another.">What it means</th></tr>
         </thead>
         <tbody>
           {tradeRows(game).map((t) => (

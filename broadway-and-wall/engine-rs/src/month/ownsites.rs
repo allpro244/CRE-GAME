@@ -257,7 +257,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
                 let ask = round(max(x.ask, reserve) / 1000.0) * 1000.0;
                 let mut n = JsMap::new();
                 n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("keep", JsNum(round(keep))); n.set("need", JsNum(round(plan.equity * share))); n.set("top", JsNum(round(x.ask)));
-                let t = format!("{} lists {}: it cannot fund the scheme it bought it for, and a buyer would pay more than the {} it is worth to it without one", r.name, x.rec.address, super::demand::money(keep));
+                let t = format!("{} lists {}: it cannot pay for the building it planned there, and a buyer would pay more than the {} the site is worth to it as it stands", r.name, x.rec.address, super::demand::money(keep));
                 list_site(s, ri, &x.bbl, ask, reserve, n, t);
                 listed.push(x.bbl.clone());
                 dep = None;

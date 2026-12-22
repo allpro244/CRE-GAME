@@ -147,7 +147,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         else { ev *= size * UNREALISED_WEIGHT * concentration(d.eqIn.0 / max(1.0, managed + held_book), false); }
         ev *= T::OWN_WEIGHT;
         out.push(Ev { m: s.month.0, ev, size: if ev > 0.0 { size * UNREALISED_WEIGHT } else { 0.0 }, investor: false, misconduct: false,
-            kind: "own", label: format!("{}x held, at the mark", to_fixed(d.mult.0, 2)) });
+            kind: "own", label: format!("{}x so far on a building you hold, at its appraised value", to_fixed(d.mult.0, 2)) });
     }
     {
         let implied = |eq: f64| if eq > T::REF_EQUITY * level { min(10.0, (2.0 * log2(eq / (T::REF_EQUITY * level))).floor()) } else { 0.0 };
@@ -187,23 +187,23 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
             ev *= concentration(f.called.0 / max(1.0, managed + f.called.0), true);
             if f.gpCommit.0 / max(1.0, f.size.0) >= 0.10 { ev *= 0.85; }
         }
-        out.push(Ev { m: f.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: true, misconduct: false, kind: "investor", label: format!("Your fund, {}x to its LPs", to_fixed(multiple, 2)) });
+        out.push(Ev { m: f.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: true, misconduct: false, kind: "investor", label: format!("Your fund, {}x to its investors", to_fixed(multiple, 2)) });
     }
     for c in closed { if c.misconduct == Some(true) { out.push(Ev { m: c.closedM.0, ev: -25.0, size: 0.0, investor: false, misconduct: true, kind: "misconduct", label: format!("{}: completion guarantee broken", c.address) }); } }
     for c in s.fundConflicts.as_deref().unwrap_or(&[]) {
         let withheld = max(0.0, c.entitled.0 - c.fundShare.0);
         if withheld > 0.0 { out.push(Ev { m: c.m.0, ev: -10.0 * withheld, size: 0.0, investor: false, misconduct: false, kind: "credit",
-            label: format!("{}: fund allocation conflict \u{2014} the fund got {}% of a deal it had first call on", c.address, crate::fmt::number_to_string(round(c.fundShare.0 * 100.0))) }); }
+            label: format!("{}: fund allocation conflict. The fund got {}% of a deal it had first call on", c.address, crate::fmt::number_to_string(round(c.fundShare.0 * 100.0))) }); }
     }
     for (_, w) in s.syndications.as_ref().map_or(&[][..], |m| &m.0[..]) {
         let n = w.flags.as_ref().map_or(0, |f| f.len()) as f64;
         if n > 0.0 { out.push(Ev { m: s.month.0, ev: max(-10.0, -3.0 * n), size: 0.0, investor: false, misconduct: false, kind: "warning",
-            label: format!("Investor report flags on a live deal: {}", w.flags.as_deref().unwrap_or(&[]).join(", ")) }); }
+            label: format!("Investor report flags on a live deal: {}", w.flags.as_deref().unwrap_or(&[]).iter().map(|f| match f.as_str() { "late" => "late delivery", "over" => "over budget", "leaseup" => "income short of the pitch", "dist" => "nothing paid out in a year", x => x }).collect::<Vec<_>>().join(", ")) }); }
     }
     for c in &s.sponsor.events {
         let inside = s.exits.iter().any(|e| e.address == c.address && (e.soldM.0 - c.m.0).abs() <= 3.0 && e.irr.is_some());
         if inside { continue; }
-        let what = match c.kind { SponsorEventKind::Forced => "Forced sale", SponsorEventKind::Deficiency => "Deficiency", SponsorEventKind::Seized => "Seizure", _ => "Discounted payoff" };
+        let what = match c.kind { SponsorEventKind::Forced => "Forced sale", SponsorEventKind::Deficiency => "Loan shortfall charged to you", SponsorEventKind::Seized => "Seizure", _ => "Discounted payoff" };
         out.push(Ev { m: c.m.0, ev: -30.0, size: 0.0, investor: false, misconduct: false, kind: "credit", label: format!("{what} \u{b7} {}", c.address) });
     }
     out
@@ -379,7 +379,7 @@ pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
     if let Some((score, fnn, deals, inv, fund)) = floor {
         rows.push(row("Track-record score", f1(sc.score), format!("{}+", n(score)), sc.score >= score));
         if fnn != 0.0 { rows.push(row("Experience (deals weighted by size)", f1(sc.n), format!("{}+", n(fnn)), sc.n >= fnn)); }
-        if deals != 0.0 { rows.push(row("Good deals (sold, or held 2+ years at the mark)", n(sc.deals), format!("{}+", n(deals)), sc.deals >= deals)); }
+        if deals != 0.0 { rows.push(row("Good deals (sold, or held 2+ years, at appraised value)", n(sc.deals), format!("{}+", n(deals)), sc.deals >= deals)); }
         if inv != 0.0 {
             let long_own = sc.n >= 12.0 && sc.deals >= 6.0;
             rows.push(row("\u{2026}one with outside investors, or 6+ deals and 12+ experience on your own",
@@ -395,7 +395,7 @@ pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
         let mut r = 1.0;
         while r <= of { if band_idx(rank_band(r, of)) >= band_idx(next) { cut = r; } r += 1.0; }
         let best = min(me.rank, me.size_rank);
-        rows.push(row("Rank on the street (record or size)", format!("#{} by record \u{b7} #{} by size", n(me.rank), n(me.size_rank)), format!("#{} or better on either", n(cut)), best <= cut));
+        rows.push(row("Rank among the city's firms (record or size)", format!("#{} by record \u{b7} #{} by size", n(me.rank), n(me.size_rank)), format!("#{} or better on either", n(cut)), best <= cut));
     }
     serde_json::json!({ "next": next, "rows": rows })
 }

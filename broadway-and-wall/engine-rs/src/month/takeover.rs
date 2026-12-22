@@ -61,7 +61,7 @@ pub fn sign_contract_player(s: &mut GameState, bbl: &str, bid: Option<&(f64, Str
     b.signed.get_or_insert_with(Vec::new).push(ContractorBookSignedItem { who: "player".into(), gc: name.clone(), markup: JsNum(*markup), sf: JsNum(sf), w: JsNum(super::contractors::load_of(sf)) });
     let idx = b.idx.0;
     let trades = super::contractors::why_trades(s);
-    let mut ev = super::why::Ev::new("contractor.award", format!("{name} signed your job at {}% over direct cost · index {}% · the price in your plan",
+    let mut ev = super::why::Ev::new("contractor.award", format!("{name} signed your job at {}% over direct cost · the going rate is {}% · the price in your plan",
         to_fixed(markup * 100.0, 1), to_fixed(idx * 100.0, 1)));
     ev.a = Some(WhyEventA::Firm); ev.name = Some(name.clone()); ev.bbl = Some(bbl.into());
     let mut n = JsMap::new(); n.set("markup", JsNum(*markup)); n.set("index", JsNum(idx)); n.set("delta", JsNum(0.0));

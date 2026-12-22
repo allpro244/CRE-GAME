@@ -105,10 +105,10 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if !(s.cash.0 < 0.0 && !sandbox) { s.insolventMs = JsNum(0.0); return; }
     s.insolventMs = JsNum(s.insolventMs.0 + 1.0);
     s.underwaterMs = Some(JsNum(s.underwaterMs.map_or(0.0, |v| v.0) + 1.0));
-    if s.insolventMs.0 == 3.0 { news(s, "Cash negative for three months. Creditors begin seizing assets in three more.".into()); }
+    if s.insolventMs.0 == 3.0 { news(s, "Your cash has been below zero for three months. In three more, creditors start taking your buildings.".into()); }
     if s.underwaterMs.map_or(0.0, |v| v.0) >= 24.0 {
-        s.gameOver = Nullable::Val(GameStateGameOver { cause: "Insolvency: two years unable to pay your bills (cash below zero) \u{2014} creditors took over. Game over.".into(), complete: None });
-        news(s, "Game over: two years with cash below zero \u{2014} your creditors foreclosed, whatever the buildings are marked at.".into());
+        s.gameOver = Nullable::Val(GameStateGameOver { cause: "Insolvency: two years with cash below zero. Your creditors took over. Game over.".into(), complete: None });
+        news(s, "Game over: two years with cash below zero. Your creditors foreclosed, whatever your buildings are worth.".into());
         return;
     }
     if !(s.insolventMs.0 >= 6.0) { return; }
@@ -135,7 +135,7 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         credit::cover_cash_shortfall(s, &mut dv, p, &mut snap);
         let text = format!("Receiver took your project at {}: site and frame {}% built, valued at {}. {}{}", r.address,
             crate::fmt::number_to_string(round(100.0 * r.sunk / max(1.0, d.costTotal.0))), money(r.gross),
-            if r.surplus > 0.0 { format!("Surplus after the construction lender: {}. ", money(r.surplus)) } else { "Did not cover the construction loan. ".into() },
+            if r.surplus > 0.0 { format!("You get {} after the construction lender is paid. ", money(r.surplus)) } else { "That did not cover the construction loan. ".into() },
             if s.cash.0 < 0.0 { "Cash still negative." } else { "Cash back to positive." });
         news(s, text);
         s.insolventMs = JsNum(if s.cash.0 < 0.0 { 6.0 } else { 0.0 });
@@ -247,21 +247,22 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
     let head = if gp_out {
         format!("Your creditors took your interest in {}. Investors replaced you as manager and took the building at {} (appraisal less transfer costs; their share first). ", rec.address, money(gross))
     } else if fsale.is_some_and(|f| !f.1) {
-        format!("The creditors took {} by credit bid at {}{} \u{2014} {}; nobody in the room bid more. ", rec.address, money(gross),
+        format!("The creditors took {} by credit bid (the debt instead of cash) at {}{}: {}. Nobody in the room bid more. ", rec.address, money(gross),
             match mortgagee_named { Some(m) if lien > 0.0 => format!(" ({m} holds it)"), _ => String::new() },
-            if claim < pick_v { format!("what they were owed, {under}% under the mark") } else { format!("its value; they were owed {}", money(claim)) })
+            if claim < pick_v { format!("what they were owed, {under}% under its appraised value") } else { format!("its value, while they were owed {}", money(claim)) })
     } else {
-        format!("The creditors took {} \u{2014} sold {}at {}, {under}% under the mark. ", rec.address,
-            match &fire_buyer { Some(b) => format!("to {b} "), None => "on credit and listed for the street ".into() }, money(gross))
+        format!("The creditors took {} and {} at {}, {}. ", rec.address,
+            match &fire_buyer { Some(b) => format!("sold it to {b}"), None => "listed it for sale".into() }, money(gross),
+            if gross < pick_v { format!("{under}% under its appraised value") } else { "no less than its appraised value".into() })
     };
     let recourse_any = loan.as_ref().is_some_and(|l| l.recourse == Some(true)) || mezz.as_ref().is_some_and(|z| z.recourse == Some(true));
     let liens = if lien > 0.0 || release > 0.0 {
         if shortfall > 0.0 {
-            format!("Did not cover the {} mortgage{}. ", money(lien), if you_pay > 0.0 { format!("; recourse shortfall {} of {} charged to you", money(you_pay), money(shortfall)) }
-                else { format!("; {}, the lenders wrote off {}", if recourse_any { "your guarantee was not called (the hole sat in the note you did not sign for)" } else { "non-recourse" }, money(shortfall)) })
-        } else { format!("Liens of ${}M repaid; surplus to you {}. ", to_fixed((lien + release) / 1e6, 2), money(max(0.0, to_borrower))) }
+            format!("That did not cover the {} mortgage{}. ", money(lien), if you_pay > 0.0 { format!("; you guaranteed it, so {} of the {} shortfall is charged to you", money(you_pay), money(shortfall)) }
+                else { format!("; {}, so the lenders wrote off {}", if recourse_any { "your guarantee was not called (the loss fell on the loan you did not guarantee)" } else { "the loan was non-recourse (you did not guarantee it)" }, money(shortfall)) })
+        } else { format!("Loans of ${}M repaid; {} left over for you. ", to_fixed((lien + release) / 1e6, 2), money(max(0.0, to_borrower))) }
     } else {
-        format!("Net to you {} after sale costs{}. ", money(max(0.0, to_borrower)), if owed > 0.0 { format!(" and {} tax on the gain", money(owed)) } else { String::new() })
+        format!("You receive {} after sale costs{}. ", money(max(0.0, to_borrower)), if owed > 0.0 { format!(" and {} tax on the gain", money(owed)) } else { String::new() })
     };
     let tail = if s.cash.0 < 0.0 { "Cash still negative." } else { "Cash back to positive." };
     news(s, format!("{head}{liens}{tail}"));

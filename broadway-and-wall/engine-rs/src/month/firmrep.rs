@@ -101,7 +101,7 @@ fn claims_now(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Vec<Claim> {
     }
     if s.exits.len() >= 12 {
         let held = s.exits.iter().fold(0.0, |a, e| a + (e.soldM.0 - e.boughtM.0)) / s.exits.len() as f64 / 12.0;
-        if held < 4.0 { out.push(Claim { id: "trader".into(), text: "who trades buildings the way other people trade paper".into(), weight: 0.75 }); }
+        if held < 4.0 { out.push(Claim { id: "trader".into(), text: "who trades buildings the way other people trade shares".into(), weight: 0.75 }); }
     }
 
     // ---- concentration in one tenant industry
@@ -118,7 +118,7 @@ fn claims_now(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Vec<Claim> {
         let (sector, amt) = top(&roll).unwrap_or((String::new(), 0.0));
         if amt / roll_total > 0.42 && holds.len() >= 5 {
             let label = INDUSTRY_LABEL.iter().find(|(k, _)| *k == sector).map_or(sector.as_str(), |(_, l)| *l);
-            out.push(Claim { id: format!("sector-{sector}"), text: format!("whose rent roll is mostly {label}"), weight: 0.7 });
+            out.push(Claim { id: format!("sector-{sector}"), text: format!("whose rents lean on {} tenants", label.to_lowercase()), weight: 0.7 });
         }
     }
 
@@ -126,7 +126,7 @@ fn claims_now(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Vec<Claim> {
     if total > 0.0 && holds.len() >= 6 {
         let (cls, amt) = top(&by_class).unwrap_or((String::new(), 0.0));
         if amt / total > 0.62 && cls != "land" {
-            out.push(Claim { id: format!("class-{cls}"), text: format!("an {cls} house and nothing else"), weight: 0.55 });
+            out.push(Claim { id: format!("class-{cls}"), text: format!("who owns mostly {}", match cls.as_str() { "office" => "offices", "retail" => "shops", "multifamily" => "apartments", "house" => "houses", _ => "industrial buildings" }), weight: 0.55 });
         }
     }
 

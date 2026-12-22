@@ -76,6 +76,8 @@ var near_rows := {}                  # NEAR_CELL cell -> [slot, minute, slot, mi
 var meshes: Array = []               # a model: [full, light, far, coarse]
 var _square: PlaneMesh
 var mats: Array = []                 # a material a model, then the same again for the dark under it
+var _ranges := {}                    # "model|from|to" -> its material for cars that far from the camera
+var _tex := {}                       # the shaders' textures (_lay_out)
 var pool: Array = []                 # per model its full and its light one: {mi: MultiMeshInstance3D or null, cars: who is in it, most}
 var in_pool := {}                    # car -> metres from the camera, when last looked at
 var _repaint := false                # a car has changed its model: every row is written again
@@ -146,7 +148,9 @@ func _work(wait := false) -> void:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
 		if not _plan.loops.is_empty():
-			_group = WorkerThreadPool.add_group_task(_plan.drive_loop, _plan.loops.size(), -1, true, "the cars' laps")
+			# one thread: a line of GDScript run for the first time by two threads at once can fail in one of them (a loop
+			# of cars then went missing, about one start in twenty)
+			_group = WorkerThreadPool.add_group_task(_plan.drive_loop, _plan.loops.size(), 1, true, "the cars' laps")
 	if _group >= 0:
 		if not wait and not WorkerThreadPool.is_group_task_completed(_group):
 			return
@@ -251,10 +255,10 @@ func _lay_out() -> void:
 	cars.resize(TEX_W * (total / TEX_W + 1) * 4)
 	_car_img = Image.create_from_data(TEX_W, total / TEX_W + 1, false, Image.FORMAT_RGBAF, cars.to_byte_array())
 	_car_tex = ImageTexture.create_from_image(_car_img)
-	var tex := {"route_tex": _texture(route.duplicate(), 2), "drive_tex": _texture(drive.duplicate(), 2), "inst_tex": _texture(inst, 4), "car_tex": _car_tex}
+	_tex = {"route_tex": _texture(route.duplicate(), 2), "drive_tex": _texture(drive.duplicate(), 2), "inst_tex": _texture(inst, 4), "car_tex": _car_tex}
 	for m in mats:
-		for k in tex:
-			m.set_shader_parameter(k, tex[k])
+		for k in _tex:
+			m.set_shader_parameter(k, _tex[k])
 	_pools()
 
 
@@ -263,10 +267,25 @@ func _row(inst: PackedFloat32Array, si: int, w: int, v: int) -> void:
 	inst.append_array([float(s["drive"]), float(s["route"]), s["len"], float(s["n"]), float(s["car"]), float(w), s["t0"], float(v)])
 
 
-func _instance(mm: MultiMesh, m: int, bounds: AABB, base: int, from_m: float, to_m: float) -> MultiMeshInstance3D:
+# the material of model m for its cars from_m to to_m metres from the camera
+func _mat(m: int, from_m: float, to_m: float) -> ShaderMaterial:
+	var key := "%d|%f|%f" % [m, from_m, to_m]
+	if not _ranges.has(key):
+		var mat: ShaderMaterial = mats[m].duplicate()
+		mat.set_shader_parameter("from_m", from_m)
+		mat.set_shader_parameter("to_m", to_m)
+		for k in _tex:
+			mat.set_shader_parameter(k, _tex[k])
+		_ranges[key] = mat
+		mats.append(mat)
+	return _ranges[key]
+
+
+func _instance(mm: MultiMesh, m: int, bounds: AABB, from_m: float, to_m: float) -> MultiMeshInstance3D:
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	mi.material_override = mats[m]
+	mi.layers = Layers.SMALL
+	mi.material_override = _mat(m, from_m, to_m)
 	var c := bounds.get_center()
 	mi.position = c
 	mi.custom_aabb = AABB(bounds.position - c - Vector3(9, 2, 9), bounds.size + Vector3(18, 8, 18))
@@ -275,9 +294,6 @@ func _instance(mm: MultiMesh, m: int, bounds: AABB, base: int, from_m: float, to
 	# geometry round the camera as it moves; 14,304 shader-driven cars cost ~27 ms a frame at ultra on the PC
 	# benchmark, 2026-12-17). They are still lit by it.
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	mi.set_instance_shader_parameter("inst_base", base)
-	mi.set_instance_shader_parameter("from_m", from_m)
-	mi.set_instance_shader_parameter("to_m", to_m)
 	add_child(mi)
 	return mi
 
@@ -289,15 +305,20 @@ func _chunk(m: int, base: int, n: int, bounds: AABB) -> void:
 	for far in 2:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true             # (white: see _pools)
+		mm.use_custom_data = true
 		World._lean(mm, n)
 		mm.mesh = meshes[m][2 + far]
-		# every instance sits at the origin; the shader places it
+		# every instance sits at the origin; the shader places it by its row
 		var buf := PackedFloat32Array()
-		buf.resize(n * 12)
+		buf.resize(n * 20)
 		for i in n:
-			buf[i * 12] = 1.0; buf[i * 12 + 5] = 1.0; buf[i * 12 + 10] = 1.0
+			var o := i * 20
+			buf[o] = 1.0; buf[o + 5] = 1.0; buf[o + 10] = 1.0
+			buf[o + 12] = 1.0; buf[o + 13] = 1.0; buf[o + 14] = 1.0; buf[o + 15] = 1.0
+			buf[o + 16] = (base + i) / 1024; buf[o + 17] = (base + i) % 1024; buf[o + 18] = 1.0
 		mm.buffer = buf
-		var mi := _instance(mm, m, bounds, base, LIGHT_M, 1.0e9)
+		var mi := _instance(mm, m, bounds, LIGHT_M, 1.0e9)
 		# past FLOW_MID the chunk's cars are the coarse mesh (the same instances, shader and data)
 		if far == 0:
 			mi.visibility_range_end = FLOW_MID
@@ -306,12 +327,12 @@ func _chunk(m: int, base: int, n: int, bounds: AABB) -> void:
 			mi.visibility_range_end = FAR + bounds.size.length() * 0.5
 			continue
 		# the sun's shadow of every car but the nearest (they cast their own), from the far mesh
-		var sh := _instance(mm, m, bounds, base, DETAIL_M, 1.0e9)
+		var sh := _instance(mm, m, bounds, DETAIL_M, 1.0e9)
 		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		sh.visibility_range_end = SHADOW_M
 		# and the dark under them
 		var um := World._twin(mm, _square, buf)
-		var ui := _instance(um, m + MODELS.size(), bounds, base, 0.0, 1.0e9)
+		var ui := _instance(um, m + MODELS.size(), bounds, 0.0, 1.0e9)
 		ui.visibility_range_end = UNDER_M
 
 
@@ -444,7 +465,7 @@ func _pools() -> void:
 				mm.set_instance_transform(i, Transform3D())
 				mm.set_instance_color(i, Color.WHITE)
 				mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
-			var mi := _instance(mm, m, AABB(Vector3(-1e4, -5, -1e4), Vector3(2e4, 30, 2e4)), -1, 0.0 if k == 0 else DETAIL_M, DETAIL_M if k == 0 else LIGHT_M)
+			var mi := _instance(mm, m, AABB(Vector3(-1e4, -5, -1e4), Vector3(2e4, 30, 2e4)), 0.0 if k == 0 else DETAIL_M, DETAIL_M if k == 0 else LIGHT_M)
 			mi.position = Vector3.ZERO
 			mi.visible = false
 			if k == 0:
@@ -599,7 +620,16 @@ static func _on_screen(cam: Camera3D, g: Vector3) -> bool:
 	return false
 
 
-func _process(_delta: float) -> void:
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("cars", t)
+
+
+func _frame_work(_delta: float) -> void:
 	if _plan != null:
 		_work()
 		if _plan != null:

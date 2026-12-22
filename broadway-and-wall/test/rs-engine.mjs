@@ -55,6 +55,10 @@ const EXTRA = {
   useOccupancy: { ret: "read", args: ["rec","econ","json","json"] },
   // actions/purchase.rs run: executePurchase(s, parcels, bbl, price, product, offMarket, lev?, opts?)
   executePurchase: { ret: "act", args: ["state", "parcels", "bbl", "json", "json", "json", "json", "json"] },
+  // the asking rent's steps, which the page works out itself (src/shared/value.ts; test/ask-steps.mjs)
+  stanceOf: { ret: "read", args: ["holding", "json"] },
+  askPctOfStance: { ret: "read", args: ["json"] },
+  askStanceOfPct: { ret: "read", args: ["json"] },
   // arms whose wrappers left src/iface/gen when the page stopped calling them (#1616, #1618: a new game is dealt
   // natively), with the signatures their wrappers had
   newGame: { ret: "state", args: ["json", "parcels", "json", "json", "json"] },
@@ -234,7 +238,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
         }
         case "tenant": {
           let where = null;
-          for (const [b, h] of Object.entries(s?.holdings ?? {})) { const k = h.tenants.indexOf(v); if (k >= 0) { where = [b, k]; break; } }
+          for (const [b, h] of Object.entries((s ?? cur())?.holdings ?? {})) { const k = h.tenants.indexOf(v); if (k >= 0) { where = [b, k]; break; } }
           if (!where) fail(name, "a tenant not the state's");
           out.push(where[0], where[1]); lastRef = null; break;
         }

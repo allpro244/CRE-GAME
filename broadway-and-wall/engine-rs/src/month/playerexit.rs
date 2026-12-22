@@ -32,6 +32,6 @@ pub fn mark_sponsor(s: &mut GameState, kind: SponsorEventKind, address: &str, am
     let before = sponsor_standing(s).institutional;
     s.sponsor.events.push(SponsorEvent { m: s.month, kind, address: address.into(), amount: JsNum(round(amount)) });
     if before && !sponsor_standing(s).institutional {
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text: "Lost institutional standing: agency and life-company lenders closed to you until this ages off your record. Bridge lenders still available at bridge rates.".into(), bbl: None, why: None, lease: None });
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text: "You lost your standing with lenders: only bridge, mezzanine and land loans are open to you until this ages off your record.".into(), bbl: None, why: None, lease: None });
     }
 }

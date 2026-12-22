@@ -23,6 +23,8 @@ func build(P: Dictionary) -> void:
 			RenderingServer.global_shader_parameter_add(g, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	if OS.get_environment("LIFE_WET") != "":
 		RenderingServer.global_shader_parameter_set("city_wet", float(OS.get_environment("LIFE_WET")))   # pictures of the rain
+	var w = get_parent()
+	var rest := func(what: String): if w != null and w.has_method("breathe"): await w.breathe(what)
 	var t0 := Time.get_ticks_msec()
 	var tl := []
 	for p in P["parcels"]:
@@ -32,29 +34,34 @@ func build(P: Dictionary) -> void:
 		lot_c[str(p["bbl"])] = c / maxf(1.0, r.size())
 	if not CLOCK.running:
 		add_child(CLOCK.new())   # (a tool's own scene, without the project's autoloads)
+	tl.append("lots %d" % (Time.get_ticks_msec() - t0))
+	await rest.call("lots"); t0 = Time.get_ticks_msec()
 	if OS.get_environment("LIFE_OFF") != "":
 		visible = false   # debugging: the city without its life
 		process_mode = Node.PROCESS_MODE_DISABLED
 	traffic = preload("res://traffic.gd").new()
 	add_child(traffic)
 	traffic.build(P)
-	tl.append("streets %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	tl.append("streets %d" % (Time.get_ticks_msec() - t0))
+	await rest.call("traffic"); t0 = Time.get_ticks_msec()
 	flow = preload("res://flow.gd").new()
 	add_child(flow)
 	flow.build(P, traffic, CARS)
-	tl.append("flow %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	tl.append("flow %d" % (Time.get_ticks_msec() - t0))
+	await rest.call("flow"); t0 = Time.get_ticks_msec()
 	people = preload("res://people.gd").new()
 	add_child(people)
 	people.build(P)
 	# benches and bus shelters to sit and wait at (streets.gd's furniture, if it is built)
-	var w = get_parent()
 	if w != null and "streets" in w and w.streets != null and "xf" in w.streets:
 		people.set_seats(w.streets.xf)
 		people.set_obstacles(w.streets)
-	tl.append("people %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	tl.append("people %d" % (Time.get_ticks_msec() - t0))
+	await rest.call("people"); t0 = Time.get_ticks_msec()
 	signs = preload("res://signs.gd").new()
 	add_child(signs)
 	signs.build(P)
+	signs.doors_changed.connect(people.change_doors)
 	tl.append("signs %d" % (Time.get_ticks_msec() - t0))
 	# measuring: LIFE_HIDE=people,flow hides those (traffic: the cars' old name)
 	for part in OS.get_environment("LIFE_HIDE").split(",", false):
@@ -65,18 +72,17 @@ func build(P: Dictionary) -> void:
 	print("LIFE built (ms): ", ", ".join(tl))
 
 
-var doors_last: Array = []
-func set_signs(items: Array, changed = null) -> void:
+# the whole town's signs at once (a town begins); the doors people go in at follow them (signs.doors_changed)
+func set_signs(items: Array) -> void:
 	var t0 := Time.get_ticks_msec()
-	signs.set_signs(items, changed)
-	var t1 := Time.get_ticks_msec()
-	# the doors follow the signs: walked again only when they moved (on the Great City this took
-	# ~285 ms every month, for doors that had not changed; PC benchmark 2026-12-17)
-	var pts: Array = signs.door_points()
-	if pts != doors_last:
-		doors_last = pts
-		people.set_doors(pts)
-	print("LIFE signs set in %d ms, doors in %d ms" % [t1 - t0, Time.get_ticks_msec() - t1])
+	signs.set_signs(items)
+	print("LIFE signs and doors set in %d ms" % [Time.get_ticks_msec() - t0])
+
+
+# a month's changes: worked through over the next frames (_process)
+const SIGNS_US := 2000
+func change_signs(items: Array, drop: Array) -> void:
+	signs.change_signs(items, drop)
 
 
 # the game's dyn items (dynItems.ts): job sites still working send mixers down their streets
@@ -114,7 +120,15 @@ var prof_us := [0, 0, 0]
 var prof_n := 0
 
 
+const LongFrames := preload("res://long_frames.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("signs and doors", t)
+
+
+func _frame_work(delta: float) -> void:
 	if prof:
 		prof_n += 1
 		print("LIFE_FRAME %d %d ms" % [prof_n, int(delta * 1000.0)])
@@ -173,6 +187,7 @@ func _process(delta: float) -> void:
 			print("LIFE_PCHECK near the eye (person-seconds): ", pst)
 			get_tree().quit()
 		warp = 0.0
+	signs.work(SIGNS_US)
 	signs.update_view(o, delta)
 	if prof:
 		prof_us[2] += Time.get_ticks_usec() - t0

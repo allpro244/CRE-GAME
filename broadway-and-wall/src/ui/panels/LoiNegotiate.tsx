@@ -91,10 +91,12 @@ export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): S
   if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
   const need = Math.max(0, loiSigningCash(loi) - Math.max(0, h?.loan?.leaseUpRoom ?? 0));
   const short = Math.max(0, need - game.cash);
+  // the line is drawn in whole thousands, as the engine draws it (month/respond.rs)
+  const draw = Math.ceil(short / 1000) * 1000;
   const line = short > 0 ? locAvailable(game, parcels) : 0;
   const canCounter = !loi.countered && loi.stage !== "countered";
-  return { short, line, ok: short <= line, belowZero: game.cash < 0,
-    counterHelps: canCounter && loi.tiPsf > 0 && short - loi.tiPsf * loi.sf <= line };
+  return { short, line, ok: draw <= line, belowZero: game.cash < 0,
+    counterHelps: canCounter && loi.tiPsf > 0 && draw - loi.tiPsf * loi.sf <= line };
 }
 /** The legal bill for granting a tenant's request (month/autolease.rs answer_ask): 1% of a year of the rent it touches, $8,000 at least. */
 export const askLegal = (a: { kind?: string; askPsf: number; currentPsf: number; sf: number; giveSf?: number }) =>

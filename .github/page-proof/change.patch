@@ -1,0 +1,494 @@
+diff --git a/broadway-and-wall/prototypes/street-block/godot/page_watch.gd b/broadway-and-wall/prototypes/street-block/godot/page_watch.gd
+new file mode 100644
+index 000000000..27285dd6c
+--- /dev/null
++++ b/broadway-and-wall/prototypes/street-block/godot/page_watch.gd
+@@ -0,0 +1,115 @@
++# A DEAD PAGE IS OPENED AGAIN (shell.gd). The panels' page runs in the browser's own process and can die alone, out of
++# memory for one: the city still stands and the native engine still holds the game, but the add-on (godot_wry) says
++# nothing. A page at work is just as silent, for 25 s at a time, and must never be taken for a dead one. So:
++#   - a page that has been quiet is asked for a sign of life (`_ask`);
++#   - quiet for QUIET_S, it is sent to its own address with a new #mark. A living page, however busy, only notes the
++#     mark in its address when it gets to it, and nothing is loaded. A dead one has nobody to note it, so the browser
++#     loads the page afresh and says so (page_load_started): that load is the death, and nothing else is;
++#   - the browser itself gone is a death too: it keeps a file called `lockfile` in its folder for as long as it runs.
++# The page is then made new, not loaded again: the add-on forwards the keys only to a page it has just made.
++extends RefCounted
++
++const ASK_S := 2.0
++const QUIET_S := 5.0
++const SOON_S := 60.0      # dead again this soon after it was opened again...
++const SOON_MAX := 2       # ...more than this many times running: it is left closed
++
++var web: Control
++var died: Callable        # (keep: bool): make the page new; keep false: it dies every time, leave it closed
++var folder := ""          # the browser's own folder
++var locked := false       # its lockfile was seen there
++var missed := 0           # ...and then was not, this many looks running
++var here := ""            # the page's own address
++var quiet := -1.0         # seconds since the page said anything, in frames (a stalled Godot hears nothing either); below 0: not up yet
++var asked := 0.0
++var marks := 0            # sent so far
++var heard := 0            # those it had been sent when it last spoke: a page that loads itself again is at one of these
++var closing := false      # it died: the page the browser loaded in its place is not listened to
++var age := 0.0            # since the page was made
++var opened_again := false
++var soon := 0
++
++
++func _init(on_died: Callable) -> void:
++	died = on_died
++
++
++func watch(page: Control, data_folder: String) -> void:
++	web = page
++	folder = data_folder.path_join("EBWebView")
++	locked = false
++	missed = 0
++	here = ""
++	asked = ASK_S
++	quiet = -1.0
++	heard = marks
++	closing = false
++	age = 0.0
++	web.connect("page_load_started", _loading)
++
++
++# Every message from the page passes here first. True: it is not for the shell (the answer to `_ask`, or a page about
++# to be closed).
++func hear(msg: String) -> bool:
++	if closing:
++		return true
++	quiet = 0.0
++	heard = marks
++	if here != "":
++		asked = 0.0
++	if not msg.begins_with('{"t":"alive"'):
++		return false
++	here = str(JSON.parse_string(msg).get("at", "")).get_slice("#", 0)
++	locked = locked or _lockfile()
++	return true
++
++
++# (looked for in the folder's list: the browser holds the file so tightly that it cannot be opened)
++func _lockfile() -> bool:
++	return DirAccess.dir_exists_absolute(folder) and DirAccess.get_files_at(folder).has("lockfile")
++
++
++func poll(delta: float) -> void:
++	if web == null or closing or quiet < 0.0:
++		return
++	var d := minf(delta, 0.1)
++	age += d
++	quiet += d
++	asked += d
++	if asked >= ASK_S:
++		_ask()
++	if quiet < QUIET_S or here == "":
++		return
++	quiet = 0.0
++	if locked and not _lockfile():
++		missed += 1
++		if missed > 1:            # (one look can fail on its own)
++			_dead("the browser is gone")
++		return
++	missed = 0
++	marks += 1
++	web.call("load_url", "%s#alive-%d" % [here, marks])
++
++
++func _ask() -> void:
++	asked = 0.0
++	web.call("eval", "window.ipc.postMessage(JSON.stringify({t:'alive',at:location.href}))")
++
++
++func _loading(url: String) -> void:
++	if int(url.get_slice("#alive-", 1)) > heard:
++		_dead("the page is gone")
++	elif here == "" and url.contains("index.html"):     # it has begun: from now on it is expected to speak
++		here = url.get_slice("#", 0)
++		quiet = 0.0
++
++
++func _dead(why: String) -> void:
++	if closing:
++		return
++	closing = true
++	soon = soon + 1 if opened_again and age < SOON_S else 0
++	opened_again = true
++	var keep := soon <= SOON_MAX
++	print("PAGE died after %.0f s (%s), %s" % [age, why, "opened again" if keep else "left closed: it dies every time"])
++	died.call_deferred(keep)     # (the add-on may be in the middle of telling us)
+diff --git a/broadway-and-wall/prototypes/street-block/godot/shell.gd b/broadway-and-wall/prototypes/street-block/godot/shell.gd
+index a815c9dba..e0da2d14e 100644
+--- a/broadway-and-wall/prototypes/street-block/godot/shell.gd
++++ b/broadway-and-wall/prototypes/street-block/godot/shell.gd
+@@ -45,6 +45,10 @@ var placed_key := ""           # the town the camera was placed for (name|seed)
+ var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
+ var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): gold site rim and white hover
+ var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
++var page_watch = null            # whether the page is alive (page_watch.gd)
++var game_mark := ""              # the page's last word on its game
++var game_back := ""              # the same, of a page that died, for the one opened after it
++var same_city := false           # the page was opened again under a standing city: it is not built twice
+ # The web view forwards clicks but its mouse-move events carry no movement, so a
+ # drag is read from the OS cursor while a button is held.
+ var last_os := Vector2i.ZERO
+@@ -118,6 +122,15 @@ func _ready() -> void:
+ 	# text and all, through several collections: the page grew to 4 GB of old states and died. Its cache is off
+ 	# (test/page-parts.mjs). WebView2 adds these to the add-on's own arguments.
+ 	OS.set_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", (OS.get_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") + " --js-flags=--no-compilation-cache").strip_edges())
++	if pcb == null:                  # (the benchmark must see a dead page as a failure)
++		page_watch = preload("res://page_watch.gd").new(_page_died)
++	_open_page(layer)
++	if OS.get_name() == "Windows":
++		get_window().focus_entered.connect(_queue_fit)
++
++
++# The panels' page. `back`: the one before it died, and this one is to put its game back (src/state/pageBack.ts).
++func _open_page(layer: Node, back := false) -> void:
+ 	web = ClassDB.instantiate("WebView")
+ 	web.set("full_window_size", true)
+ 	web.set("transparent", true)
+@@ -131,12 +144,36 @@ func _ready() -> void:
+ 	var query: Array = []
+ 	if _flag("--ts-page"): query.append("rust=off")
+ 	if pcb: query.append(pcb.page_query())
++	if back: query.append("back=1")
+ 	web.set("url", "res://ui/index.html" + ("?" + "&".join(query) if not query.is_empty() else ""))
+ 	web.connect("ipc_message", _on_ipc)
+ 	layer.add_child(web)
+ 	web.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+-	if OS.get_name() == "Windows":
+-		get_window().focus_entered.connect(_queue_fit)
++	if page_watch:
++		page_watch.watch(web, web.get("data_directory"))
++
++
++# The page died (page_watch.gd): the city stands, the engine holds the game, and a new page goes on with it. What the
++# dead one had asked the engine is still done, and its answers go nowhere (the new page counts its calls from 1 again).
++func _page_died(keep: bool) -> void:
++	var layer := web.get_parent()
++	web.queue_free()
++	web = null
++	eng.pending.clear()
++	ui_over = false; typing = false; drag_l = false; drag_r = false; page_ptr = false
++	walk_keys = []; watch = []
++	set_walking(false)
++	_close_desk()
++	status.visible = true
++	status.text = "The panels stopped. Opening them again…" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save."
++	if not keep:
++		return
++	game_back = game_mark
++	same_city = world != null
++	await get_tree().process_frame
++	await get_tree().process_frame
++	_open_page(layer, true)
++	_queue_fit()
+ 
+ 
+ # A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
+@@ -210,6 +247,8 @@ func _ws_shot(m: Dictionary) -> void:
+ 
+ 
+ func _on_ipc(msg: String) -> void:
++	if page_watch and page_watch.hear(msg):
++		return
+ 	var t0 := Time.get_ticks_usec()
+ 	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
+ 	if msg.begins_with('{"t":"eng","id":') and eng.handle_raw(msg):
+@@ -228,6 +267,13 @@ func _on_ipc(msg: String) -> void:
+ 		pcb.note_in(str(m.get("t", "")), msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
+ 
+ 
++# "eng-ready", with the dead page's last mark until the new page has one of its own
++func _engine_ready() -> Dictionary:
++	var m: Dictionary = eng.ready_message()
++	if game_back != "": m["back"] = game_back
++	return m
++
++
+ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
+ 	if OS.is_stdout_verbose() or _flag("--ipc-log"):
+ 		print("PAGE> ", msg.left(160))
+@@ -287,12 +333,16 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
+ 			proj_key = ""
+ 		"ready":
+ 			status.text = ""
+-			_send(eng.ready_message())
++			_send(_engine_ready())
+ 			if OS.get_cmdline_user_args().has("--ipc-test"):
+ 				_self_test()
+ 		"eng-hello":
+ 			# the page's engine client asks once it listens, so a missed "eng-ready" is sent again
+-			_send(eng.ready_message())
++			_send(_engine_ready())
++		"game":
++			# what the engine's state is worth, for the page after this one (src/state/pageBack.ts)
++			game_mark = msg
++			game_back = ""
+ 		"eng-reads":
+ 			eng.handle_reads(m.calls)
+ 		"eng":
+@@ -601,6 +651,7 @@ func _frame_work(delta: float) -> void:
+ 		_update_paused_city(Time.get_ticks_usec())
+ 	if ws_server: _ws_poll()     # DEV BRIDGE
+ 	eng.poll()
++	if page_watch: page_watch.poll(delta)
+ 	_project(delta)
+ 	transit.visible = not walking and not captions_off
+ 	# the frame rate for the game's FPS readout, once a second
+@@ -792,6 +843,10 @@ func _apply_city(payload: Dictionary) -> void:
+ 	# The page can restore fullscreen just before sending the first city.
+ 	_restore_webview_background()
+ 	_close_desk()
++	var stands: bool = same_city and world and C.get("parcels") == payload.get("parcels") and C.get("buildings") == payload.get("buildings")
++	same_city = false
++	if stands:
++		return
+ 	if world:
+ 		world.queue_free()
+ 	for l in district_labels + near_labels + badges + place_labels + civic_labels:
+diff --git a/broadway-and-wall/src/App.tsx b/broadway-and-wall/src/App.tsx
+index 596fa34f9..e558b4efd 100644
+--- a/broadway-and-wall/src/App.tsx
++++ b/broadway-and-wall/src/App.tsx
+@@ -13,7 +13,8 @@ import Sounds from "@/ui/Sounds";
+ import RunRecorder from "@/ui/RunRecords";
+ import DeliveryCeremony from "@/ui/DeliveryCeremony";
+ import PrimerOffer from "@/ui/PrimerOffer";
+-import { bootMenu, useStore } from "@/state/store";
++import { useStore } from "@/state/store";
++import { openPage } from "@/state/pageBack";
+ import AtRiskBanner from "@/ui/AtRiskBanner";
+ import CardQueue from "@/ui/CardQueue";
+ import ReadsBoundary from "@/ui/ReadsBoundary";
+@@ -63,7 +64,7 @@ export default function App() {
+     return Math.max(0, n - 1);
+   });
+   useEffect(() => {
+-    void bootMenu();
++    void openPage();
+     startGodotBridge();
+   }, []);
+   // RightPanel (and its keybindings) unmount in photo frame — keep P/Esc here.
+diff --git a/broadway-and-wall/src/godot/engineClient.ts b/broadway-and-wall/src/godot/engineClient.ts
+index 40b9733f8..629b0e76b 100644
+--- a/broadway-and-wall/src/godot/engineClient.ts
++++ b/broadway-and-wall/src/godot/engineClient.ts
+@@ -61,11 +61,12 @@ function flushReads() {
+ 
+ if (typeof document !== "undefined") {
+   document.addEventListener("message", (ev) => {
+-    const m: (Reply & { on?: boolean; batchReads?: boolean; replies?: Reply[] }) | null = godotMessage(ev);
++    const m: (Reply & { on?: boolean; batchReads?: boolean; replies?: Reply[]; back?: string }) | null = godotMessage(ev);
+     if (!m) return;
+     if (m.t === "eng-ready") {
+       on = !!m.on;
+       batchReads = !!m.batchReads;
++      back = m.back ?? back;
+       readySubs.forEach((f) => f());
+     } else if (m.t === "eng-results" && Array.isArray(m.replies)) {
+       for (const reply of m.replies) receive(reply);
+@@ -77,6 +78,16 @@ if (typeof document !== "undefined") {
+ // ask Godot whether the native engine is on once this listens (its answer to the page's "ready" may come first)
+ if (typeof window !== "undefined") queueMicrotask(() => godotSend({ t: "eng-hello" }));
+ 
++/** Told of every call that can change the state lane 0 holds, before it goes; what it returns runs once that is
++ *  answered (state/pageBack.ts). */
++let onWrite: ((call: string, name: string) => (failed: boolean) => void) | null = null;
++export const tellWrites = (f: typeof onWrite) => { onWrite = f; };
++const WRITES = /^(state_(?!held|lend)|month_run|iface_)/;
++
++/** The last mark of the page before this one, when that one died: in the shell's answer to this page's "eng-hello". */
++let back: string | null = null;
++export const backFromShell = () => back;
++
+ /** A line for the Godot shell's log (printed there always): where a month ran, the page's own Rust. */
+ export const engineLog = (m: Record<string, unknown>) => godotSend(m);
+ 
+@@ -93,7 +104,8 @@ export const nativeEngine = {
+     if (!on) return Promise.reject(new Error("no native engine"));
+     const id = ++next;
+     return new Promise((resolve, reject) => {
+-      waiting.set(id, (r) => ("out" in r ? resolve(r.out) : reject(new Error(r.err))));
++      const answered = lane || read || !WRITES.test(call) ? undefined : onWrite?.(call, a);
++      waiting.set(id, (r) => { if ("out" in r) resolve(r.out); else reject(new Error(r.err)); answered?.(!("out" in r) || r.out.startsWith("error")); });
+       // lane 1: the second engine thread, which plays the month ahead (state/simClient.ts). The keys' order is read by
+       // Godot: a message starting {"t":"eng","id": goes to the engine thread unparsed, and its lane is read from its
+       // head, so "lane" comes before the call's strings (engine-gd lib.rs lane_of)
+diff --git a/broadway-and-wall/src/state/pageBack.ts b/broadway-and-wall/src/state/pageBack.ts
+new file mode 100644
+index 000000000..8ba9be8e8
+--- /dev/null
++++ b/broadway-and-wall/src/state/pageBack.ts
+@@ -0,0 +1,120 @@
++/**
++ * A PAGE THAT DIED IS NOT THE END OF THE GAME. The panels run in the browser's own process and can die alone (out of
++ * memory, 2026-12-21): Godot still draws the city and the native engine still holds the game. The shell notices
++ * (page_watch.gd) and opens the page again with `?back=1`; this puts the game back.
++ *
++ * While the game is played the shell keeps a short mark of it (`Mark`): what the state on the engine's lane 0 is worth,
++ * told before anything is sent there. After a death the page takes that state, or the newest save where the save is
++ * newer, down the Continue path, and says what happened. Half of a decision made in two steps is never taken.
++ */
++import type { GameState } from "@/shared/engineTypes";
++import { monthLabel } from "@/shared/types";
++import { backFromShell, engineLog, nativeEngine, tellWrites } from "@/godot/engineClient";
++import { decodeNativeState } from "@/iface/runtime";
++import { nativeHeld } from "@/state/nativeMonth";
++import { listSaves, type SaveMeta } from "@/state/saves";
++import { bootMenu, resumeOf, useStore } from "@/state/store";
++
++/** The game on screen (nothing: none is open), and what lane 0 holds of it. */
++export interface Mark {
++  month?: number; seed?: number;
++  /** When the game on screen last changed. */
++  at?: number;
++  /** Lane 0 holds that very game, and nothing is out. */
++  whole?: boolean;
++  /** It holds a game to play on, or will once it has done what it was sent: a month or a decision was out (the engine
++   *  finishes it, page or no page), or it is a moment behind the screen. */
++  good?: boolean;
++  /** Good, and it came from the game on screen by whole months and whole decisions: nothing is newer. */
++  ahead?: boolean;
++  /** Good only if it is at this month: a state was on its way there, this game's or a save being opened. */
++  only?: number;
++}
++
++/** The first step of a decision the store makes in two (store.ts develop): alone it is half of it. */
++const FIRST_OF_TWO = new Set(["fundTakesSiteShare"]);
++
++let out = 0;
++let lane: Pick<Mark, "good" | "ahead" | "only"> = {};
++/** The game on screen that lane 0's state is, or came from. */
++let base: GameState | null = null;
++let at = 0;
++let said = "";
++function tell(): void {
++  const { game, phase } = useStore.getState(), playing = phase === "playing" && !!game;
++  const whole = playing && !out && nativeHeld.get() === game;
++  if (whole) { base = game; lane = { good: true }; }
++  const mark: Mark = playing ? { month: game.month, seed: game.seed, at, whole, ...lane } : {}, text = JSON.stringify(mark);
++  if (text !== said) engineLog({ t: "game", ...mark });
++  said = text;
++}
++/** Keep the shell told, from here on. */
++function noteGame(): void {
++  useStore.subscribe((s, p) => {
++    if (s.game !== p.game) at = Date.now();
++    if (s.game !== p.game || s.phase !== p.phase) tell();
++  });
++  tellWrites((call, name) => {
++    const { game } = useStore.getState();
++    out++;
++    if (call === "state_release" || call === "state_pass") { base = null; lane = {}; }
++    // (a state is put there, whole or as what changed: the engine keeps nothing of one it refuses)
++    else if (call.startsWith("state_")) { base = game; lane = { good: true, only: game?.month }; }
++    else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };   // (it moves on)
++    tell();
++    return (failed) => {
++      out--;
++      if (failed) { base = null; lane = {}; }
++      setTimeout(tell, 0);   // (once the page has taken the answer in)
++    };
++  });
++  // the page opened again by itself (another town's save) is not a death, and has no game until it says so
++  addEventListener("pagehide", () => engineLog({ t: "game" }));
++  tell();
++}
++
++/** Whether the state the engine holds is the one to go on with: the same game, whole, and newer than the save. */
++export function engineIsNewest(m: Mark, s: Pick<GameState, "month" | "seed">, save?: Pick<SaveMeta, "month" | "savedAt">): boolean {
++  if (!m.good || s.seed !== m.seed || (m.only !== undefined && s.month !== m.only)) return false;
++  if (m.whole || m.ahead) return s.month >= m.month!;
++  return !save || s.month > save.month || (s.month === save.month && save.savedAt <= m.at!);
++}
++
++/** The page opens (App.tsx, once): on the menu, or, when the page before it died, on the game it had. */
++export async function openPage(): Promise<void> {
++  if (new URLSearchParams(location.search).has("back")) {
++    for (let i = 0; i < 100 && !nativeEngine.ready(); i++) await new Promise((r) => setTimeout(r, 50));
++    const m = backFromShell();
++    // (none: this page opened itself again, later on)
++    if (m) {
++      const how = await gameBack(JSON.parse(m) as Mark);
++      if (!how) await bootMenu();
++      useStore.setState({ toast: { text: `The panels stopped and were opened again.${how ? ` ${how.text}` : ""}`, kind: how?.lost ? "critical" : "ok", at: Date.now() } });
++      return;
++    }
++  }
++  noteGame();
++  await bootMenu();
++}
++/** The game of `m` on screen again, and what to tell the player. Null: none was open, or it would not open. */
++async function gameBack(m: Mark): Promise<{ text: string; lost: boolean } | null> {
++  const { getState } = useStore, back = () => getState().phase === "playing";
++  if (m.month !== undefined) useStore.setState({ phase: "generating" });
++  const saves = m.month === undefined ? [] : (await listSaves().catch(() => [])).filter((x) => x.seed === m.seed);
++  const save = saves.sort((a, b) => b.savedAt - a.savedAt)[0] as SaveMeta | undefined;
++  // (the engine answers in turn: whatever was out when the page died is finished first)
++  const s = m.good ? await nativeEngine.call("state_held").then((t) => (t.startsWith("error") ? null : decodeNativeState(t))).catch(() => null) : null;
++  const run = s && engineIsNewest(m, s, save) ? resumeOf(s, "auto") : null;
++  if (s && run) {
++    await getState().continueRun({ ...run, state: s });
++    if (back()) {
++      if (getState().game === s) nativeHeld.set(s);   // (it never left lane 0)
++      noteGame();
++      return m.whole ? { text: `The game is at ${monthLabel(s.month)} and nothing was lost.`, lost: false }
++        : { text: `The game goes on from ${monthLabel(s.month)}. If your last click is not there, make it again.`, lost: true };
++    }
++  }
++  noteGame();
++  if (save) await getState().openSlot(save.slot);
++  return save && back() ? { text: `The game goes on from its save of ${monthLabel(save.month)}. Anything you did after that is not in it.`, lost: true } : null;
++}
+diff --git a/broadway-and-wall/src/state/store.ts b/broadway-and-wall/src/state/store.ts
+index e1ea5dd97..3e3988c2f 100644
+--- a/broadway-and-wall/src/state/store.ts
++++ b/broadway-and-wall/src/state/store.ts
+@@ -129,6 +129,8 @@ export interface Resume {
+   ironman?: boolean;
+   /** The game has ended: nothing to go on with, only its result to read. */
+   over?: boolean;
++  /** The game itself, as the engine held it when the page died (state/pageBack.ts): the slot is not read. */
++  state?: GameState;
+ }
+ 
+ interface AppState {
+@@ -3206,8 +3208,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
+     set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null });
+     await painted();
+     try {
+-      const raw = await loadGame(r.slot);
+-      const prepared = raw ? await prepareResume(raw) : null;
++      const raw = r.state ?? await loadGame(r.slot);
++      const prepared = r.state ? { ok: true as const, state: r.state } : raw ? await prepareResume(raw) : null;
+       if (!prepared?.ok) {
+         set({ phase: "menu", building: null });
+         toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That save is from an older version of the game and cannot be opened.", "err");
+@@ -3251,6 +3253,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
+         city: built,
+       });
+       set({ game: saved, phase: "playing", building: null, yearReviewY: null });
++      if (r.state) persist(saved);
+     } catch (e) {
+       set({ phase: "menu", building: null });
+       get().setLoadError(`The town could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);
+@@ -3295,10 +3298,12 @@ export async function fetchGzJson(url: string) {
+  */
+ async function resumeFromSlot(slot: string): Promise<Resume | null> {
+   const raw = await loadGame(slot);
+-  if (!raw) return null;
+   // a peek at its town only (the save as stored): the load itself resumes it (prepareResume)
+-  const g = raw;
+-  if (!g || typeof g !== "object" || g.citySeed === undefined) return null;
++  return raw && resumeOf(raw, slot);
++}
++/** What Continue asks for, to go on with `g`. */
++export function resumeOf(g: GameState, slot: string): Resume | null {
++  if (typeof g !== "object" || g.citySeed === undefined) return null;
+   return {
+     slot,
+     island: g.cityIsland ?? currentCity(),

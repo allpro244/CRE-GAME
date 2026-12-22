@@ -13,6 +13,7 @@ import { usd, sf, pctSigned } from "@/ui/format";
 import { WhyButton } from "@/ui/WhyChain";
 import { bizPlaces, bizRevHist, bizWhy, supplyChain } from "@/ui/econView";
 import "./biz.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** A tiny line, no axes: the shape of the last twelve months. */
 export function Spark({ pts, w = 120, h = 28 }: { pts: number[]; w?: number; h?: number }) {
@@ -36,7 +37,7 @@ export function goIndustry(id: string | null) {
 export function BizLink({ t }: { t: { name: string; fid?: number } }) {
   if (t.fid === undefined) return <>{t.name}</>;
   return (
-    <button type="button" className="biz-link" title={`${t.name}: books`}
+    <button type="button" className="biz-link" title={`See ${t.name}'s sales, costs and debts`}
       onClick={(e) => { e.stopPropagation(); useStore.getState().openBiz(t.fid!); }}>
       {t.name}
     </button>
@@ -46,6 +47,7 @@ export function BizLink({ t }: { t: { name: string; fid?: number } }) {
 const yr = (v: number) => usd(v * 12);
 
 export function BizSheet() {
+  useNativeReads();
   const fid = useStore((s) => s.bizFocus);
   const game = useStore((s) => s.game);
   const parcels = useStore((s) => s.parcels);
@@ -94,14 +96,14 @@ export function BizSheet() {
                 {addr && place.bbl
                   ? <button type="button" className="biz-link" onClick={() => { close(); useStore.getState().focus(place.bbl!, true); }}>{addr}</button>
                   : "No space yet"}
-                {!place.looking && <> · {sf(place.t.sf)} · ${place.t.rentPsf.toFixed(0)}/sf · ends {monthLabel(place.t.endM)}</>}
+                {!place.looking && <> · {sf(place.t.sf)} · pays ${place.t.rentPsf.toFixed(0)} a year per sf · lease ends {monthLabel(place.t.endM)}</>}
               </div>
             )}
           </div>
           <button className="panel-close" aria-label="Close" onClick={close}>×</button>
         </div>
 
-        {!b && <div className="hint">No books yet. They open the month after the town's households are counted.</div>}
+        {!b && <div className="hint">Its books open next month.</div>}
         {b && (
           <>
             <div className="biz-stats">
@@ -110,7 +112,7 @@ export function BizSheet() {
               <div><div className="biz-num">{(b.margin * 100).toFixed(1)}%</div><div className="biz-lab">margin before interest</div></div>
               <div>
                 <Spark pts={hist} />
-                <div className="biz-lab">{chg === null ? "sales, 12 mo" : `sales ${pctSigned(chg)} · ${hist.length} mo`}</div>
+                <div className="biz-lab">{chg === null ? "sales, last 12 mo" : `sales ${pctSigned(chg)} in ${hist.length} months`}</div>
               </div>
             </div>
 
@@ -128,7 +130,7 @@ export function BizSheet() {
                   {buyerRows.filter(([, v]) => v > 0.5).map(([k, v]) => (
                     <tr key={k} className="dim"><td className="biz-ind">{k}</td><td className="num">{yr(v)}</td><td className="num">{(v / (b.revenue || 1) * 100).toFixed(0)}</td></tr>
                   ))}
-                  {([["Wages", b.wages], ["Inputs", b.inputs], ["Rent", b.rent], ["Production tax", b.prodTax], ["Interest", b.interest], ["Income tax", b.incomeTax]] as [string, number][]).map(([k, v]) => (
+                  {([["Wages", b.wages], ["Materials and services", b.inputs], ["Rent", b.rent], ["Production tax", b.prodTax], ["Interest", b.interest], ["Income tax", b.incomeTax]] as [string, number][]).map(([k, v]) => (
                     <tr key={k}><td>{k}</td><td className="num">{yr(-v)}</td><td className="num">{(v / (b.revenue || 1) * 100).toFixed(0)}</td></tr>
                   ))}
                   <tr className="biz-strong"><td>Profit</td><td className={"num" + (profit < 0 ? " neg" : "")}>{yr(profit)}</td><td className="num">{(profit / (b.revenue || 1) * 100).toFixed(0)}</td></tr>
@@ -141,14 +143,14 @@ export function BizSheet() {
                   <tbody>
                     <tr><td>Cash</td><td className="num">{usd(b.cash)}</td></tr>
                     <tr><td>Debt</td><td className="num">{usd(b.debt)}</td></tr>
-                    <tr className="biz-strong"><td>Equity</td><td className={"num" + (b.equity < 0 ? " neg" : "")}>{usd(b.equity)}</td></tr>
-                    <tr className="dim"><td>Months of costs in cash</td><td className="num">{((b.cash) / Math.max(1, b.wages + b.inputs + b.rent)).toFixed(1)}</td></tr>
-                    <tr className="dim"><td>Debt / yearly profit before interest</td><td className="num">{b.ebitda > 0 ? (b.debt / (b.ebitda * 12)).toFixed(1) + "×" : "—"}</td></tr>
+                    <tr className="biz-strong"><td>Net worth</td><td className={"num" + (b.equity < 0 ? " neg" : "")}>{usd(b.equity)}</td></tr>
+                    <tr className="dim"><td>Months of costs its cash covers</td><td className="num">{((b.cash) / Math.max(1, b.wages + b.inputs + b.rent)).toFixed(1)}</td></tr>
+                    <tr className="dim"><td>Debt, against a year's profit before interest</td><td className="num">{b.ebitda > 0 ? (b.debt / (b.ebitda * 12)).toFixed(1) + "×" : "—"}</td></tr>
                   </tbody>
                 </table>
                 {links.customers.length > 0 && (
                   <table className="tbl biz-tbl" style={{ marginTop: 8 }}>
-                    <thead><tr><th>Top customers</th><th className="num">$ / yr</th><th className="num">% of sales</th></tr></thead>
+                    <thead><tr><th>Top customers</th><th className="num">$ a year</th><th className="num">% of sales</th></tr></thead>
                     <tbody>
                       {links.customers.slice(0, 5).map((c) => (
                         <tr key={c.fid}><td><BizLink t={{ name: c.name, fid: c.fid }} /></td><td className="num">{yr(c.flow)}</td><td className="num">{(c.share * 100).toFixed(0)}</td></tr>
@@ -158,7 +160,7 @@ export function BizSheet() {
                 )}
                 {links.suppliers.length > 0 && (
                   <table className="tbl biz-tbl" style={{ marginTop: 8 }}>
-                    <thead><tr><th>Top suppliers</th><th className="num">$ / yr</th><th>For</th></tr></thead>
+                    <thead><tr><th>Top suppliers</th><th className="num">$ a year</th><th>For</th></tr></thead>
                     <tbody>
                       {links.suppliers.slice(0, 5).map((c) => (
                         <tr key={c.fid}><td><BizLink t={{ name: c.name, fid: c.fid }} /></td><td className="num">{yr(c.flow)}</td><td className="dim">{c.industry}</td></tr>

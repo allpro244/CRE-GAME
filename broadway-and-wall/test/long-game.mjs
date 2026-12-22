@@ -82,7 +82,7 @@ async function play(run) {
   const { dangling, stuck, numbers, sizes, vitals } = await import("./long-game-checks.mjs");
   const { PLAYERS } = await import("./long-game-players.mjs");
   const { playOn } = await import("./play-on.mjs");
-  const { cashSide, diffKeys, open, plain } = await import("./long-game-save.mjs");
+  const { cashGap, cashSide, diffKeys, open, plain } = await import("./long-game-save.mjs");
   const dir = run.dir, E = await rsEngine();
   const QA = process.env.RS_QA && process.env.STATE_CHECKS !== "0" ? { E: await (await import("./qa-engine.mjs")).qaEngine(), check: (await import("./state-checks.mjs")).checkInvariants } : null;
 
@@ -125,7 +125,7 @@ async function play(run) {
     const ticked = g;
     if (!g.gameOver) g = step(g, P, OPEN);
     // the player's cash against the ledger, across the month and the player's own moves
-    const now = cashSide(g), gap = now.cash - books.cash - (now.booked - books.booked) - (now.loc - books.loc) - (now.dep - books.dep);
+    const gap = cashGap(books, cashSide(g));
     if (cashBreak(gap)) note(m, "player cash with no ledger entry", "player", `$${gap.toFixed(2)}`, { before });
     const seen = new Set();
     for (const e of audit(ticked, prev, P)) { const w = e.split(" ").pop(); note(m, `audit: ${e.slice(0, e.length - w.length).trim()}`, w, "", { before }); seen.add(e); }

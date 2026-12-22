@@ -10,7 +10,13 @@ export function cashSide(g) {
     for (const k of ["debtSvc", "leasing", "capex", "dev", "taxes", "bought", "ga", "lpDistributed"]) booked -= y[k] ?? 0;
   }
   for (const h of Object.values(g.holdings)) for (const t of h.tenants) dep += t.deposit ?? 0;
-  return { cash: g.cash + (g.fund?.cash ?? 0), booked, loc: g.loc?.balance ?? 0, dep };
+  return { cash: g.cash + (g.fund?.cash ?? 0), booked, loc: g.loc?.balance ?? 0, dep, fund: g.fund };
+}
+/** Player cash that moved from side `a` to side `b` with no ledger line for it. */
+export function cashGap(a, b) {
+  // a wound-up fund pays out whole dollars (fund.rs settle_fund): the cents left in it go when the next fund takes its place
+  const cents = a.fund?.settled && b.fund?.raisedM !== a.fund.raisedM && a.fund.cash < 1 ? a.fund.cash : 0;
+  return b.cash - a.cash + cents - (b.booked - a.booked) - (b.loc - a.loc) - (b.dep - a.dep);
 }
 /** The save's text with its numbers written one way: Rust keeps some columns' own spelling (5 and 5.0 are one number). */
 export function plain(text) { return JSON.stringify(JSON.parse(text)); }

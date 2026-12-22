@@ -12,7 +12,7 @@ import { rsEngine, reviver } from "./rs-engine.mjs";
 import { audit } from "./month-audit.mjs";
 import { cashBreak } from "./ledger.mjs";
 import { dangling, stuck } from "./long-game-checks.mjs";
-import { cashSide, diffKeys, open, plain } from "./long-game-save.mjs";
+import { cashGap, cashSide, diffKeys, open, plain } from "./long-game-save.mjs";
 import { PLAYERS } from "./long-game-players.mjs";
 import { playOn } from "./play-on.mjs";
 import { CITY_PLAN } from "../src/citygen/index.mjs";
@@ -45,7 +45,7 @@ function play(g, months, each = () => {}) {
     const prev = g, a = cashSide(prev);
     g = E.advanceMonth(g, P, B, A);
     if (g.month !== prev.month + 1) { say("the clock stopped", ""); break; }
-    const b = cashSide(g), gap = b.cash - a.cash - (b.booked - a.booked) - (b.loc - a.loc) - (b.dep - a.dep);
+    const gap = cashGap(a, cashSide(g));
     if (cashBreak(gap)) say("player cash with no ledger entry", `$${gap.toFixed(2)}`);
     for (const e of audit(g, prev, P)) say("audit", e);
     for (const x of [...dangling(g, P), ...stuck(g)]) if (!old.has(x.code + x.where)) say(x.code, `${x.where} ${x.detail}`);

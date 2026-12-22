@@ -59,7 +59,8 @@ export function dangling(g, P) {
   if (ids) {
     const alive = new Set();
     for (let i = 0; i < n; i++) alive.add(ids[i]);
-    for (const [b, h] of Object.entries(g.holdings)) for (const t of h.tenants) if (t.fid != null && !alive.has(t.fid)) bad("lease: tenant firm no longer exists", b, `${t.name} (${t.fid})`);
+    // a seller's tenant that shut in the month of the sale moves out the month after, whoever owns the building by then
+    for (const [b, h] of Object.entries(g.holdings)) for (const t of h.tenants) if (h.boughtM !== g.month && t.fid != null && !alive.has(t.fid)) bad("lease: tenant firm no longer exists", b, `${t.name} (${t.fid})`);
   }
   return out;
 }

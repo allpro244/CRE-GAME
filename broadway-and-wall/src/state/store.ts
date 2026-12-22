@@ -6,7 +6,7 @@ import type { Adjacency, DataManifest, ParcelTable } from "@/data/types";
 import type { GameState, Contract, DevUse, UseMix, BuiltClass, BtsCommitment, DevDraft, SaleInstructions, BuildingDesign } from "@/shared/engineTypes";
 import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit } from "@/iface/gen/sim";
 import { fitsTown, openingState, rebuildTown } from "@/state/townIdentity";
-import { nativeLaneTown, nativeRestoreCuts } from "@/state/nativeMonth";
+import { dropNativeMonth, nativeLaneTown, nativeRestoreCuts } from "@/state/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 import { MILESTONES } from "@/shared/sim";
 import { deliveriesThisMonth, cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
@@ -55,7 +55,7 @@ import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame
 import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
 import { benchRunSeed } from "@/godot/bench";
-import { actionWaiting, runAction as dispatchAction } from "@/state/nativeActions";
+import { actionWaiting, runAction as dispatchAction, sayUnanswered } from "@/state/nativeActions";
 import { holdReadsForMonth, pendingNativeReads } from "@/state/nativeReads";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
@@ -453,6 +453,8 @@ interface AppState {
   ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1; autoReplace?: boolean }) => void;
   opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1; stance?: number }) => void;
   brokerAll: (on: boolean) => void;
+  /** A setting kept in the campaign itself (the clock's stop rule, brokers' calls). */
+  changeGame: (patch: Partial<GameState>) => void;
   listSale: (bbl: string, ask: number, mode?: "quiet" | "marketed", instructions?: SaleInstructions) => void;
   /** Standing instructions to the listing broker; null withdraws them. */
   setSaleInstructions: (bbl: string, instructions: SaleInstructions | null) => void;
@@ -713,11 +715,12 @@ let monthInFlight: Promise<void> | null = null;
 let monthAgain: { quiet?: boolean } | null = null;
 
 /**
- * ONE MONTH: the tick in the sim worker, then the cards and the toast here.
- * While the month is out the store holds every change to the campaign
- * (holdWhileTicking), so the state it lands on is the state it was sent. The
- * loop below is the net under that: if the desk did move anyway, the month is
- * closed again from what is there, never from a state already moved past.
+ * ONE MONTH: the tick in the engine, then the cards and the toast here. A
+ * decision made while it was out belongs to the month on screen: it is let in
+ * first (letIn), and the month is closed again from the campaign with it in,
+ * never from a state already moved past. The second time is the last (`firm`):
+ * a decision made in that one waits, and goes in on the month that lands, so a
+ * player who keeps deciding does not hold the clock.
  */
 async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   const st = useStore.getState();
@@ -725,17 +728,23 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   let game = st.game;
   if (!game || !parcels || game.gameOver) return;
   let ticked: GameState;
-  for (;;) {
+  for (let last = false; ; last = true) {
     tickStart();
+    firm = last;
     try {
       const playing = monthOffThread(game, parcels, bbls, adjacency, holdReadsForMonth);
       keepLastMonth(game, parcels, !opts?.quiet);
       ticked = await playing;
     } finally {
+      firm = false;
       tickEnd();
     }
+    if (last && useStore.getState().game === game) break;
+    // (lots this month cut are whole again before a decision goes in on the month before it)
+    const uncut = (waiting.length > 0 || useStore.getState().game !== game) && dropNativeMonth(ticked);
+    await letIn();
     const now = useStore.getState().game;
-    if (now === game) break;
+    if (now === game && !uncut) break;
     // the desk moved underneath the tick: a new campaign, a load, or a decision
     if (!now || now.gameOver || useStore.getState().parcels !== parcels || now.month !== game.month) return;
     game = now;
@@ -772,6 +781,8 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
 function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: string) {
   useStore.setState({ toast: { text, kind, at: Date.now(), attnKey } });
 }
+
+sayUnanswered((why) => toast(`The engine did not answer (${why}).`, "err"));
 
 /** What a multi-month run did, as a tail for its toast. Empty when nothing did. */
 function recapBit(a: GameState, b: GameState): string {
@@ -1044,26 +1055,33 @@ if (typeof window !== "undefined") {
   window.addEventListener("pagehide", flushNow);
 }
 
-// ---- THE DESK WAITS FOR THE MONTH ------------------------------------------
+// ---- NO DECISION IS LOST TO THE CLOCK --------------------------------------
 //
-// A month closes in the sim worker (state/simClient.ts) and takes about half a
-// second on a grown City, a year five or six. The map keeps drawing and the
-// player can look at anything meanwhile. What they cannot do is CHANGE the
-// campaign: the worker is closing the month from the state it was sent, and a
-// decision taken on the page during that time is a decision on a state that
-// is about to be replaced. (The old answer re-ran the month from the decision,
-// or for a year threw the whole year away.)
+// A month closes in the engine, from the state it was sent, and takes a second
+// or more in the largest city; a decision takes the engine a moment too. One of
+// them has the campaign at a time, and a click never has to be made again:
 //
-// So the store refuses any write of `game` while a month is out, except the
-// month's own landing, which happens after the count drops. The rule is
-// applied at the store, not button by button, so a new action is covered
-// without anyone remembering to. An action that tries is stopped where it
-// writes — before its toast and its save — and the player is told why; if
-// Play is running, the clock pauses so the next click lands.
+// - A decision clicked while a MONTH is out belongs to the month on screen. It
+//   goes in as that month stands, and the month is closed again with it in,
+//   once (advanceOne). A change the page makes itself (a star, a draft on the Build
+//   desk) shows at once; one the engine answers goes in when the month is back.
+// - A decision clicked while ANOTHER DECISION is being answered waits for it,
+//   then is made on the campaign as that one left it. So does a month.
+// - A YEAR or a SKIP is many months with none of them on screen to decide in: a
+//   decision clicked in one is refused, and the player is told why.
+//
+// It is done here, in one place, so that every action keeps to it without
+// anyone remembering to. An action that has to wait is stopped where it writes
+// or asks the engine, before its toast and its save, and run again from its top
+// when its turn comes, so it reads the campaign as it then is.
 let ticks = 0;
+/** The month that is out lands as it is: a decision goes in after it (advanceOne). */
+let firm = false;
 let actionDepth = 0;
 const HELD = { held: true };
-const HOLD_MSG = "The month is still closing. Try again when it lands.";
+/** Thrown by an action whose campaign was replaced (a load, a new game) while the engine answered it. */
+const GONE = { gone: true };
+const HOLD_MSG = "The clock is still running. Try again when it stops.";
 /** What a held action returns, for the few actions that return something. */
 const HELD_RETURN: Partial<Record<keyof AppState, unknown>> = { respondLoi: { ok: false, msg: HOLD_MSG } };
 
@@ -1074,13 +1092,61 @@ function tickStart() {
 }
 function tickEnd() {
   ticks = Math.max(0, ticks - 1);
-  if (ticks === 0) useStore.setState({ ticking: false });
+  if (ticks === 0) {
+    useStore.setState({ ticking: false });
+    if (waiting.length) void letIn();
+  }
 }
 
-// Refuse a write before it can replace the span's native state. The store's
-// ordinary write guard would only see it after the reply.
+/** The decisions the engine is answering: each until its action has put the answer in the store. */
+const deciding = new Set<Promise<unknown>>();
+/** The decisions clicked meanwhile, in the order they were clicked. */
+const waiting: { again: () => unknown; none: unknown; done: (r: unknown) => void; fail: (e: unknown) => void }[] = [];
+/** The waiting ones going in, one after another. */
+let letting: Promise<void> | null = null;
+let dispatched = 0;
+let onDecision: (over: Promise<unknown>) => void = () => {};
+/** Told of each decision as it is clicked, with the promise of its end (ui/going.ts). */
+export function tellDecisions(f: (over: Promise<unknown>) => void): void { onDecision = f; }
+function letIn(): Promise<void> {
+  if (letting) return letting;
+  return letting = (async () => {
+    await null;   // (so `letting` is set before the end of this clears it)
+    while (waiting.length && !ticks && !deciding.size && !useStore.getState().advancing) {
+      const w = waiting.shift()!;
+      try { w.done(await w.again()); } catch (e) { w.fail(e); }
+      await Promise.all(deciding);
+    }
+    letting = null;
+  })();
+}
+/** Every decision clicked so far is in the campaign: the clock starts from there. */
+async function decided(): Promise<void> {
+  while ((deciding.size || waiting.length) && !ticks && !useStore.getState().advancing) {
+    await Promise.all(deciding);
+    await letIn();
+  }
+}
+/** The month that is out, and every decision clicked so far, are in the campaign (not a year or a skip: `simBusy`). */
+async function settled(): Promise<void> {
+  while (!useStore.getState().advancing && (monthInFlight || (!ticks && (deciding.size || waiting.length)))) {
+    if (monthInFlight) await monthInFlight; else await decided();
+  }
+}
+/** The campaign is the caller's until it says so (a load): what is clicked meanwhile waits, as for a decision. */
+function claim(): () => void {
+  let over!: () => void;
+  const mine = new Promise<void>((r) => { over = r; });
+  deciding.add(mine);
+  return () => { deciding.delete(mine); over(); if (waiting.length) void letIn(); };
+}
+
+// Stopped before the engine is asked: a month it is playing would be lost with
+// the decision, and a second decision would be made on a state about to go.
+// (A decision's own second question, asked after a wait, is not a new click.)
 const runAction: typeof dispatchAction = (fn, args, parcels, adjacency) => {
-  if (useStore.getState().advancing) throw HELD;
+  if (useStore.getState().advancing || ticks > 0 || (actionDepth > 0 && deciding.size > 0)) throw HELD;
+  dispatched++;
   return dispatchAction(fn, args, parcels, adjacency);
 };
 
@@ -1096,34 +1162,56 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
     };
     const guarded = ((partial: unknown, replace?: boolean) => {
       const next = typeof partial === "function" ? (partial as (s: AppState) => Partial<AppState>)(get()) : partial as Partial<AppState>;
-      if (ticks > 0 && next && typeof next === "object" && "game" in next && next.game !== get().game) {
-        // inside an action: stop it here, before whatever it does next
-        if (actionDepth > 0) throw HELD;
-        notice();
-        return;
+      const was = get().game;
+      if (next && typeof next === "object" && "game" in next && next.game !== was) {
+        // a click that changes the campaign on screen, not one that brings another (a load, a new game)
+        const click = actionDepth > 0 && !!was && next.game?.econ === was.econ;
+        if (ticks > 0 && (!click || firm || get().advancing)) {
+          if (actionDepth > 0) throw HELD;
+          notice();
+          return;
+        }
+        if (click && deciding.size > 0) throw HELD;
       }
       raw(next, replace);
     }) as typeof set;
     api.setState = guarded;
     const state = config(guarded, get, api);
-    const held = (k: keyof AppState) => { notice(); return HELD_RETURN[k]; };
     for (const k of Object.keys(state) as (keyof AppState)[]) {
       const fn = state[k];
       if (typeof fn !== "function") continue;
-      (state as unknown as Record<string, unknown>)[k] = (...args: unknown[]) => {
+      // `turn`: a decision that waited, run again. It cannot be made to wait twice.
+      const run = (args: unknown[], turn: boolean): unknown => {
+        const held = (): unknown => {
+          if (turn || get().advancing) { notice(); return HELD_RETURN[k]; }
+          const p = new Promise((done, fail) => {
+            waiting.push({ again: () => run(args, true), none: HELD_RETURN[k], done, fail });
+            void letIn();
+          });
+          onDecision(p);
+          return p;
+        };
+        const asked = dispatched, outer = actionDepth === 0;
         let r: unknown;
         actionDepth++;
         try {
           r = (fn as (...a: unknown[]) => unknown)(...args);
         } catch (e) {
           // only the outermost action answers; one called from another stops it too
-          if (e !== HELD || actionDepth > 1) throw e;
-          r = held(k);
+          if (e !== HELD || !outer) throw e;
+          return held();
         } finally {
           actionDepth--;
         }
-        return r instanceof Promise ? r.catch((e: unknown) => { if (e !== HELD) throw e; return held(k); }) : r;
+        if (!(r instanceof Promise)) return r;
+        if (outer && dispatched !== asked) {
+          const mine = r.then(() => {}, () => {}).then(() => { deciding.delete(mine); if (waiting.length) void letIn(); });
+          deciding.add(mine);
+          if (!turn) onDecision(mine);
+        }
+        return r.catch((e: unknown) => { if (e === GONE) return HELD_RETURN[k]; if (e !== HELD) throw e; return held(); });
       };
+      (state as unknown as Record<string, unknown>)[k] = (...args: unknown[]) => run(args, false);
     }
     return state;
   };
@@ -1132,10 +1220,12 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
 /** An action on the native engine (runAction), awaited: the desktop answers by message. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function runNow<R>(fn: (...a: any[]) => R, args: unknown[]): Promise<R> {
-  const { parcels, adjacency } = useStore.getState();
+  const { game, parcels, adjacency } = useStore.getState();
   const r0 = runAction(fn, args, parcels as never, adjacency as never);
   const r = r0 instanceof Promise ? await r0 : r0;
-  return (r ?? { s: args[0], err: "Another action is still running." }) as R;
+  if (useStore.getState().game !== game) throw GONE;
+  if (r === null) throw HELD;   // the engine was on another: this one is made again from its top
+  return r;
 }
 
 export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
@@ -1365,6 +1455,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: next });
     void persist(next);
   },
+  changeGame: (patch) => {
+    const { game } = get();
+    if (game) set({ game: { ...game, ...patch } });
+  },
   toggleWatch: (bbl) => {
     const { game } = get();
     if (!game) return;
@@ -1387,7 +1481,14 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       const t0 = performance.now();
       const was = new Set((get().game?.lois ?? []).map((l) => l.id));
       try {
+        await decided();
+        if (get().advancing) return;
         await advanceOne(opts);
+      } catch (error) {
+        console.error("Advance failed", error);
+        monthAgain = null;
+        set({ autoplay: 0 });
+        toast("Advance stopped. Your previous month is still open.", "err");
       } finally {
         monthInFlight = null;
         set({ lastMonthMs: Math.round(performance.now() - t0) });
@@ -1411,7 +1512,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   advanceYear: () => {
     void (async () => {
       // a single month already out lands first; the span starts from it
-      if (monthInFlight && !get().advancing) await monthInFlight;
+      await settled();
       const { game, parcels, bbls, adjacency, advancing } = get();
       if (!game || !parcels || game.gameOver || advancing) return;
       if (actionWaiting()) { toast("Wait for the current action to finish.", "err"); return; }
@@ -1455,7 +1556,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   advanceUntil: () => {
     void (async () => {
       // a single month already out lands first; the span starts from it
-      if (monthInFlight && !get().advancing) await monthInFlight;
+      await settled();
       const { game, parcels, bbls, adjacency, advancing } = get();
       if (!game || !parcels || game.gameOver || advancing) return;
       if (actionWaiting()) { toast("Wait for the current action to finish.", "err"); return; }
@@ -2830,10 +2931,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   },
 
   saveTo: async (slot) => {
+    if (!get().game) return;
+    if (isIronman(get().game)) { toast(IRONMAN_MSG, "err"); return; }
+    // A save taken while the month is out would be the month before.
+    await settled();
     const { game } = get();
     if (!game) return;
-    if (isIronman(game)) { toast(IRONMAN_MSG, "err"); return; }
-    // A save taken while the month is out would be the month before.
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
     // Save the same immutable snapshot as autosave. Re-publishing a stamped
     // copy after IndexedDB commits would also roll back any intervening action.
@@ -2846,67 +2949,74 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (isIronman(get().game)) { toast(IRONMAN_MSG, "err"); return; }
     const hasCuts = (g: GameState | null | undefined) => !!g && (!!g.cutOrder?.length
       || (g.splits ?? []).some((sp) => sp.done));
-    const { parcels } = get();
+    // a month or a decision already out lands first, in the campaign it was made in
+    await settled();
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
-    const raw = await loadGame(slot);
-    if (!raw || !parcels) { toast("That save wouldn't open.", "err"); return; }
-    const prepared = await prepareResume(raw);
-    if (!prepared.ok) {
-      toast(prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save can't be opened — ${prepared.reason}.`, "err");
-      return;
-    }
-    const saved = prepared.state;
-
-    // A SAVE CARRIES ITS OWN TOWN.
-    //
-    // Rebuild the town it was played in when the seed (or island) does not
-    // match what is live — same reload choreography as Continue.
-    const savedSeed = saved.citySeed;
-    const savedIsland = saved.cityIsland ?? currentCity();
-    const here = get().game?.citySeed ?? currentSeed();
-    const hereIsland = get().game?.cityIsland ?? currentCity();
-    if (
-      (savedSeed !== undefined && savedSeed !== here)
-      || savedIsland !== hereIsland
-      || saved.citySize !== get().game?.citySize
-      || saved.cityDev !== get().game?.cityDev
-      // A missing plan needs independent recovery, even on the same seed.
-      || saved.cityPlan === undefined || saved.cityPlan !== get().game?.cityPlan
-      // and so is the same seed with more or fewer parks
-      || (saved.cityParks ?? "medium") !== (get().game?.cityParks ?? "medium")
-      // and the same seed under the other street generator
-      || (saved.cityStreets ?? "classic") !== (get().game?.cityStreets ?? "classic")
-      // and the live table holds this game's cut lots (splits):
-      // loaded over it, a save from earlier in the run would walk lots its splits have not
-      // cut yet, and in another order. A rebuilt town has exactly the save's.
-      || hasCuts(saved) || hasCuts(get().game)
-    ) {
-      toast(`Loading "${slot}" — rebuilding the town it was played in.`);
-      try {
-        sessionStorage.setItem(RESUME_FLAG, "1");
-        sessionStorage.setItem(RESUME_SLOT, slot);
-      } catch { /* private mode: the menu, with Continue offered */ }
-      location.reload();
-      return;
-    }
-    if (!fitsTown(saved, parcels)) { toast("That save was made on a different city — it can't be loaded here.", "err"); return; }
-    // The digest snapshot belongs to the campaign that was live before the
-    // load — a waterfall diffed across two campaigns would be fiction. The
-    // docket snoozes go with it: they are absolute months, and a snooze set
-    // at month 100 would sit on a loaded month-50 save for four game years.
-    set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
-    // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
-    // belong to a run that no longer exists; the next game-over card must not
-    // offer them. The years from here on are re-stamped as this branch plays.
-    cancelPersist();
-    rewoundYears.clear();
-    void (async () => {
-      const pre = rewindPrefix(saved.seed);
-      for (const m of await listSaves()) {
-        if (m.slot.startsWith(pre) && m.month > saved.month) await deleteSave(m.slot);
+    const over = claim();
+    try {
+      const { parcels } = get();
+      const raw = await loadGame(slot);
+      if (!raw || !parcels) { toast("That save wouldn't open.", "err"); return; }
+      const prepared = await prepareResume(raw);
+      if (!prepared.ok) {
+        toast(prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save can't be opened — ${prepared.reason}.`, "err");
+        return;
       }
-    })().catch(() => {});
-    toast(`Loaded “${slot}”.`);
+      const saved = prepared.state;
+
+      // A SAVE CARRIES ITS OWN TOWN.
+      //
+      // Rebuild the town it was played in when the seed (or island) does not
+      // match what is live — same reload choreography as Continue.
+      const savedSeed = saved.citySeed;
+      const savedIsland = saved.cityIsland ?? currentCity();
+      const here = get().game?.citySeed ?? currentSeed();
+      const hereIsland = get().game?.cityIsland ?? currentCity();
+      if (
+        (savedSeed !== undefined && savedSeed !== here)
+        || savedIsland !== hereIsland
+        || saved.citySize !== get().game?.citySize
+        || saved.cityDev !== get().game?.cityDev
+        // A missing plan needs independent recovery, even on the same seed.
+        || saved.cityPlan === undefined || saved.cityPlan !== get().game?.cityPlan
+        // and so is the same seed with more or fewer parks
+        || (saved.cityParks ?? "medium") !== (get().game?.cityParks ?? "medium")
+        // and the same seed under the other street generator
+        || (saved.cityStreets ?? "classic") !== (get().game?.cityStreets ?? "classic")
+        // and the live table holds this game's cut lots (splits):
+        // loaded over it, a save from earlier in the run would walk lots its splits have not
+        // cut yet, and in another order. A rebuilt town has exactly the save's.
+        || hasCuts(saved) || hasCuts(get().game)
+      ) {
+        toast(`Loading "${slot}" — rebuilding the town it was played in.`);
+        try {
+          sessionStorage.setItem(RESUME_FLAG, "1");
+          sessionStorage.setItem(RESUME_SLOT, slot);
+        } catch { /* private mode: the menu, with Continue offered */ }
+        location.reload();
+        return;
+      }
+      if (!fitsTown(saved, parcels)) { toast("That save was made on a different city — it can't be loaded here.", "err"); return; }
+      // The digest snapshot belongs to the campaign that was live before the
+      // load — a waterfall diffed across two campaigns would be fiction. The
+      // docket snoozes go with it: they are absolute months, and a snooze set
+      // at month 100 would sit on a loaded month-50 save for four game years.
+      // what was clicked while it opened was clicked on that campaign
+      for (const w of waiting.splice(0)) w.done(w.none);
+      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
+      // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
+      // belong to a run that no longer exists; the next game-over card must not
+      // offer them. The years from here on are re-stamped as this branch plays.
+      cancelPersist();
+      rewoundYears.clear();
+      void (async () => {
+        const pre = rewindPrefix(saved.seed);
+        for (const m of await listSaves()) {
+          if (m.slot.startsWith(pre) && m.month > saved.month) await deleteSave(m.slot);
+        }
+      })().catch(() => {});
+      toast(`Loaded “${slot}”.`);
+    } finally { over(); }
   },
 
   dropSave: async (slot) => {

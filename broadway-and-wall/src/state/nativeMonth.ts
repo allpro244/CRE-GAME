@@ -34,7 +34,11 @@ let heldPage: GameState | null = null;
 // A screen fill, load or action can replace lane 0 while a span is awaiting a reply.
 let holdRevision = 0;
 let table: [string, string, string][] | null = null;
-export const nativeHeld = { get: (): GameState | null => heldPage, set: (s: GameState | null): void => { holdRevision++; heldPage = s; } };
+export const nativeHeld = {
+  get: (): GameState | null => heldPage,
+  set: (s: GameState | null): void => { holdRevision++; heldPage = s; },
+  revision: (): number => holdRevision,
+};
 /** Lane 0's town loaded as a month loads it (playText), for a call between months. */
 export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number, call: EngineCall): Promise<void> {
   const town = towns.get(0), gen = laneGen.get(0) ?? 0;
@@ -69,12 +73,23 @@ async function monthText(
   prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, call: EngineCall,
   prologue = true,
 ): Promise<{ s: GameState; text: string } | null> {
-  let text: string | null;
-  try { text = await playText(prev, parcels, adjacency, call, prologue, 0); } catch (e) { heldPage = null; throw e; }
-  if (text === null) return null;
-  const s = await finishNativeMonth(text, prev, parcels, bbls, call);
-  heldPage = s;
-  return { s, text };
+  for (let tries = 1; ; tries++) {
+    const playing = playText(prev, parcels, adjacency, call, prologue, 0);
+    const mine = holdRevision;   // (playText's own, taken before its first wait)
+    let text: string | null;
+    try { text = await playing; } catch (e) { heldPage = null; throw e; }
+    if (text === null) return null;
+    if (holdRevision !== mine) {
+      // something else put its state on the lane meanwhile (a load): the text may be that one's, not the month's
+      heldPage = null;
+      forgetLaneTown(0);
+      if (tries < 3) continue;
+      throw new Error("The native state changed during the month");
+    }
+    const s = await finishNativeMonth(text, prev, parcels, bbls, call);
+    if (holdRevision === mine) heldPage = s;
+    return { s, text };
+  }
 }
 
 /** The month played on engine lane `lane`, as the text of the state it ended on (null: the game is over). */
@@ -89,7 +104,7 @@ async function playText(
   // Stop before the next transfer, especially the full state in either direction.
   const obsolete = () => lane === 1 && (laneGen.get(lane) ?? 0) !== gen;
   let still = lane === 0 && heldPage === prev;
-  if (lane === 0) heldPage = null;
+  if (lane === 0) nativeHeld.set(null);
   if (!town || town.table !== parcels || town.adj !== adjacency || town.cuts !== cuts || town.gen !== gen) {
     towns.delete(lane);
     still = false;
@@ -153,11 +168,33 @@ export async function nativeRestoreCuts(s: GameState, parcels: ParcelTable, bbls
   return adoptCuts(s, parcels, bbls, call);
 }
 
+/** The month whose lots were last cut in the page's table, and how to make them whole again. */
+let cut: { s: GameState; back: () => void } | null = null;
+/**
+ * A MONTH THAT IS NOT TO BE (a decision goes in on the month before it: store.ts advanceOne). The lots it cut are whole
+ * again in the page's table, which the lanes then load afresh. True when it had cut any.
+ */
+export function dropNativeMonth(s: GameState): boolean {
+  if (cut?.s !== s) return false;
+  cut.back();
+  cut = null;
+  heldPage = null;
+  forgetLaneTown(0);
+  forgetLaneTown(1);
+  return true;
+}
+
 /** The page's side of a month the engine played: the state from its text, the lots it cut in the page's table. */
 export async function finishNativeMonth(text: string, prev: GameState, parcels: ParcelTable, bbls: string[], call: EngineCall, lane = 0): Promise<GameState> {
   const out = decodeNativeState(text);
+  cut = null;
   if (cutCount(out) !== cutCount(prev)) {
-    await adoptCuts(out, parcels, bbls, call);
+    const whole = (out.splits ?? []).map((sp) => [sp.parent, parcels[sp.parent]] as const);
+    const added = await adoptCuts(out, parcels, bbls, call);
+    cut = { s: out, back: () => {
+      for (const b of added) { delete parcels[b]; bbls.splice(bbls.lastIndexOf(b), 1); }
+      for (const [b, r] of whole) if (r) parcels[b] = r;
+    } };
     const town = towns.get(lane);
     if (town) town.cuts = out.cutOrder?.length ?? 0;
   }

@@ -5,10 +5,10 @@
  * wrapper itself, which answers on the page's typed engine if one is installed, else leaves the state as it was
  * (iface/runtime.ts noAnswer). `?native-actions=0` or localStorage `bw-native-actions` = "0" skips the native path.
  *
- * One action at a time: a second click while one waits is refused (runAction answers null), so the store never
- * replaces `game` with the answer to a stale state.
+ * One action at a time: a second while one waits is refused (runAction answers null), so the store never replaces
+ * `game` with the answer to a stale state. The store has the second click wait its turn (store.ts holdWhileTicking).
  */
-import { nativeAnswer, type NativeLane } from "@/iface/runtime";
+import { nativeAnswer, unanswered, type NativeLane } from "@/iface/runtime";
 import { nativeHeld, nativeLaneTown } from "@/state/nativeMonth";
 import { engineLog, nativeEngine } from "@/godot/engineClient";
 import type { ParcelTable } from "@/data/types";
@@ -25,7 +25,12 @@ const LANE: NativeLane = {
   town: (parcels, adjacency, cuts) => nativeLaneTown(parcels, adjacency, cuts, (c, a, b, n) => nativeEngine.call(c, a, b, n)),
   held: () => nativeHeld.get(),
   setHeld: (s) => nativeHeld.set(s),
+  revision: () => nativeHeld.revision(),
 };
+
+let onUnanswered: (why: string) => void = () => {};
+/** What tells the player that a setter had no answer (the store's toast). */
+export function sayUnanswered(f: (why: string) => void): void { onUnanswered = f; }
 
 let busy = false;
 /** Whether an action is waiting on the native engine. */
@@ -47,8 +52,10 @@ async function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: Parce
     const r = await nativeAnswer(fn, args, parcels, adjacency, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
     if ("v" in r) return r.v as R;
     engineLog({ t: "native-action-fell", why: r.why });
-    // there is no other engine: say why the native one did not answer (the store shows err as a refusal)
-    const s = args[0];
-    return { s, err: `engine: ${r.why}`, msg: `The engine did not answer (${r.why}).` } as R;
+    // there is no other engine: say why the native one did not answer (the store shows an action's err as a refusal;
+    // a setter hands back a bare state, with no place for one)
+    const no = unanswered(fn, args, r.why);
+    if (no.silent) onUnanswered(r.why);
+    return no.v as R;
   } finally { busy = false; }
 }

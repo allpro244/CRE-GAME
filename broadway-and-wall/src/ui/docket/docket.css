@@ -156,11 +156,12 @@
    sentence, with its verbs on the line under it. */
 .app .docket .docket-row { grid-template-columns: 62px minmax(0, 1fr) auto; }
 .docket-side { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
-.app .docket .docket-side .docket-tag { justify-self: auto; margin-top: 0; padding: 1px 3px; letter-spacing: 0; font-size: 10.5px; }
+.app .docket .docket-side .docket-tag { justify-self: auto; margin-top: 0; padding: 1px 0; letter-spacing: 0; font-size: 10.5px; }
 .docket-row > span:empty { display: none; }
 .app .docket .docket-row > .docket-lease-actions, .app .docket .docket-row > .docket-apply { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
 .docket-row > .docket-later { grid-row: 1; grid-column: -2 / -1; }
 .docket-off { font-size: 11px; color: var(--danger); }
+.app .docket .year-rail-go:disabled { opacity: 0.45; cursor: default; }
 /* room for more of the list on a screen that has it (the rail around it scrolls) */
 @media (min-height: 900px) {
   .app .map-rail .docket .docket-list { max-height: max(45vh, calc(100vh - 540px)); }

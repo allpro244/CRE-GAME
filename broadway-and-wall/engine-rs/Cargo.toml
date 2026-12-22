@@ -76,7 +76,3 @@ required-features = ["typed-state"]
 name = "months"
 path = "examples/months.rs"
 required-features = ["typed-state"]
-
-[[test]]
-name = "contracts"
-required-features = ["typed-state"]

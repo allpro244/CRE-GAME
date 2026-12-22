@@ -19,7 +19,6 @@ use super::beliefs;
 use super::bidder::record_spread;
 use super::dealview::{self, DealView};
 use super::mind;
-use super::quote::product_by_id;
 use super::rent;
 use super::tables as T;
 use super::value;
@@ -56,10 +55,8 @@ pub fn spread_adj(s: &GameState, r: &Rival) -> f64 { record_spread(s, r.creditRe
 pub fn transfer_tax_rate(s: &GameState) -> f64 { s.econ.gov.as_ref().map_or(T::TRANSFER_TAX, |g| g.policy.transferRate.0) }
 /// rivals.ts streetSaleCost.
 pub fn street_sale_cost(price: f64, s: &GameState) -> f64 { round(max(0.0, price) * (STREET_SALE_COST + transfer_tax_rate(s))) }
-/// propmarket.ts streetPermRatePct: the bank desk's permanent coupon at a leverage.
-pub fn street_perm_rate_pct(s: &GameState, ltv: f64) -> f64 {
-    dealview::street_rate_at(s, &product_by_id("savings").expect("the bank desk"), ltv, None)
-}
+/// What a long loan costs a firm at a leverage: the cheapest open lender's, on the ten-year's clock.
+pub fn street_perm_rate_pct(s: &GameState, ltv: f64) -> f64 { super::quote::going_rate_pct(s, ltv) }
 
 /// dealReview.ts lookbackAdj: what the firm's look-backs say its pro formas miss by in a class (1 = none).
 pub fn lookback_adj(r: &Rival, k: &str, month: f64) -> f64 {
@@ -115,8 +112,7 @@ fn rates_of(s: &GameState, r: &Rival, m: &FirmMind, v: Option<&DealView>) -> Rat
     let none = Rates { r: ra, rd: ra, a: 0.0, debt_cap: 0.0, target: ra };
     let Some(v) = v else { return none };
     if m.basis != TargetBasis::LeveredIrr || !(v.debt_a > 0.0) { return none; }
-    let a = min(v.debt_a, m.ltvTarget.0);
-    let rd = (dealview::rd_at(v, a) + spread_adj(s, r)) / 100.0;
+    let (a, rd) = dealview::cheapest_mix(v, m.ltvTarget.0, spread_adj(s, r), (dealview::bent_index(s.econ.indexRate.0) + m.premiumPp.0) / 100.0);
     if !(a > 0.0 && a < 1.0) || !(rd < ra) { return none; }
     let re = relever(ra, rd, a);
     Rates { r: ra, rd, a, debt_cap: v.debt_cap, target: re }

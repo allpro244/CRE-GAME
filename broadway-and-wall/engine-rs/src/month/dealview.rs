@@ -194,7 +194,6 @@ pub fn disclosed(s: &GameState, bbl: &str) -> bool {
 /// Whether this port reads the deed: a building the street reads off the market (not the player's, nothing disclosed).
 pub fn street_read(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_none() && !disclosed(s, bbl) }
 
-const BANK_DESKS: [&str; 2] = ["savings", "harbor"];
 const BRIDGE_DESKS: [&str; 1] = ["cordage"];
 fn street_loan(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: f64, price: f64, noi: f64, desks: &[&str]) -> StreetLoan {
     // the plan's value is a bridge sheet's alone (quote.rs quote_on), and a lot with no income goes to the land desk
@@ -272,25 +271,29 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let e_month = e.m.map_or(month, |v| v.0);
     let (lease_cap, cx) = upkeep_of(rec, e, c, Some(q), e_month, true);
     let catch_up = if stabilised { 0.0 } else { catch_up_capex(rec, q, e.costIdx.0, e_month) };
-    let mut desks: &[&str] = if steps { &BRIDGE_DESKS } else { &BANK_DESKS };
-    let mut q1 = if no_loan { StreetLoan::default() } else { street_loan(s, rec, c, q, p_ref, noi_at, desks) };
-    if !no_loan && !(q1.principal > 0.0) { desks = &BRIDGE_DESKS; q1 = street_loan(s, rec, c, q, p_ref, noi_at, desks); }
-    let (mut debt_a, mut debt_cap) = (0.0, 0.0);
-    if q1.principal > 0.0 {
-        debt_a = q1.principal / p_ref;
-        let q2 = street_loan(s, rec, c, q, p_ref * 1.5, noi_at - tau * p_ref * 0.5, desks);
-        debt_cap = if q2.principal >= q1.principal * 1.45 { f64::INFINITY } else { max(q1.principal, q2.principal) };
-    }
-    let desk_p = q1.product.and_then(quote::product_by_id);
-    let rd_curve = match &desk_p {
-        Some(p) if debt_a > 0.0 => {
-            let mut v = Vec::new();
-            for l in [0.2, 0.35, 0.5, 0.65] { if l < debt_a - 0.01 { v.push((l, min(q1.rate_pct, street_rate_at(s, p, l, None)))); } }
-            v.push((debt_a, q1.rate_pct));
-            Some(v)
+    // the loan a buyer bids with is the best one really on offer: every open lender with room for it, on this class and
+    // in this condition, as the closing asks them (rivaldebt::pick_desk). The debt fund lends on the plan, and where
+    // none of the others will.
+    let more = |principal: f64, dearer: f64| if dearer >= principal * 1.45 { f64::INFINITY } else { max(principal, dearer) };
+    let grade = Some(holding::initial_condition(rec));
+    let shelf = (!no_loan && !steps && noi_at > 0.0).then(|| quote::Shelf::of(s, Some(k)));
+    let mut rd_curve = shelf.as_ref().map(|x| x.curve(p_ref, noi_at, Some(k), grade, e.indexRate.0)).filter(|v| !v.is_empty());
+    let (mut debt_a, mut debt_cap, mut rd) = (0.0, 0.0, 0.0);
+    if let (Some(x), Some(&(reach, rate))) = (&shelf, rd_curve.as_ref().and_then(|v| v.last())) {
+        (debt_a, rd) = (reach, rate);
+        debt_cap = more(reach * p_ref, x.most(p_ref * 1.5, noi_at - tau * p_ref * 0.5, Some(k), grade));
+    } else if !no_loan {
+        let q1 = street_loan(s, rec, c, q, p_ref, noi_at, &BRIDGE_DESKS);
+        if let Some(p) = q1.product.and_then(quote::product_by_id).filter(|_| q1.principal > 0.0) {
+            let clock = |rate: f64| e.indexRate.0 + quote::spread_of(s, p.id, rate);
+            debt_a = q1.principal / p_ref;
+            rd = clock(q1.rate_pct);
+            debt_cap = more(q1.principal, street_loan(s, rec, c, q, p_ref * 1.5, noi_at - tau * p_ref * 0.5, &BRIDGE_DESKS).principal);
+            let mut v: Vec<(f64, f64)> = quote::REACHES.iter().filter(|l| **l < debt_a - 0.01).map(|l| (*l, min(rd, clock(street_rate_at(s, &p, *l, None))))).collect();
+            v.push((debt_a, rd));
+            rd_curve = Some(v);
         }
-        _ => None,
-    };
+    }
     let prod = rec.product.as_deref().and_then(|p| tab(T::PRODUCT_CAP_SPREAD, p)).unwrap_or(0.0);
     let (loc_prem, loc_g) = loc_risk_premium(e, rec, k);
     let roll = match &hv { Some(h) if !stabilised && !h.ground_leased => Some(holding::roll_terms(rec, e, h, month)), _ => None };
@@ -318,7 +321,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
         }
     }
     Some(DealView {
-        k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd: q1.rate_pct, rd_curve, prod,
+        k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd, rd_curve, prod,
         land: lp.value(rec), loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
         roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent,
     })
@@ -350,12 +353,25 @@ pub fn rd_at(v: &DealView, ltv: f64) -> f64 {
     c[c.len() - 1].1
 }
 
+/// How much of the price to borrow, up to `cap` of it, and at what rate (a fraction): as far as the loan goes, unless the
+/// last of it comes only from a lender so dear that the buyer's own money is cheaper.
+pub fn cheapest_mix(v: &DealView, cap: f64, file_spread: f64, equity: f64) -> (f64, f64) {
+    let top = min(v.debt_a, cap);
+    let rate = |l: f64| (rd_at(v, l) + file_spread) / 100.0;
+    let mut best = (top, rate(top));
+    let cost = |(l, r): (f64, f64)| l * r + (1.0 - l) * equity;
+    for &(l, _) in v.rd_curve.iter().flatten().filter(|p| p.0 < top) {
+        let at = (l, rate(l));
+        if cost(at) < cost(best) - 1e-12 { best = at; }
+    }
+    best
+}
+
 /// valueTo for a view with no roll read and nothing still abated (the street's read).
 pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -> (f64, f64)>) -> Underwriting {
     let i = e.indexRate.0;
     let r_e = (bent_index(i) + b.eq_prem) / 100.0;
-    let a = min(v.debt_a, b.ltv_cap);
-    let rd = if v.debt_a > 0.0 { (rd_at(v, a) + b.file_spread) / 100.0 } else { r_e };
+    let (a, rd) = if v.debt_a > 0.0 { cheapest_mix(v, b.ltv_cap, b.file_spread, r_e) } else { (min(v.debt_a, b.ltv_cap), r_e) };
     let g_base = underwritten_growth_pct(e) / 100.0;
     let mut belief = e.growthExp.as_ref().and_then(|m| m.get(v.k)).map_or(0.0, |x| x.0) + v.loc_g;
     if let Some(sig) = rent_sig {

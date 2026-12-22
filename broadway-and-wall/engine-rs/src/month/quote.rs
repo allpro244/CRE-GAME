@@ -224,6 +224,8 @@ pub(super) struct Sheet {
     id: u64,
     /// its advance on a price with no income read and nothing held back for repairs: the same whatever the price
     flat: std::sync::OnceLock<f64>,
+    /// its coupon over its own benchmark at each share of `REACHES`
+    ladder: std::sync::OnceLock<[f64; REACHES.len()]>,
     product: Product,
     base: Inputs,
     coupon: f64,
@@ -244,6 +246,20 @@ impl Sheet {
     pub(super) fn refi(s: &GameState, id: &str) -> Option<Arc<Self>> {
         let p = product_by_id(id)?;
         window_open(s, &p).then(|| Self::of(s, &p, None, 0.0))
+    }
+
+    /// The coupon over its own benchmark on a loan of `ltv` of the price.
+    fn spread_at(&self, ltv: f64) -> f64 {
+        bank_rate_pct(self.benchmark, self.spread.live(self.scale.map(|x| x * tranche_el(&self.product, self.base, max(0.05, ltv), 0.0))), 0.0, 0.0, 0.0) - self.benchmark
+    }
+    fn ladder(&self) -> &[f64; REACHES.len()] { self.ladder.get_or_init(|| REACHES.map(|l| self.spread_at(l))) }
+    /// No more than this, whatever the rest of its tests say: the policy ceiling, the coverage at its cheapest coupon
+    /// and the income over the loan.
+    fn at_most(&self, price: f64, noi_yr: f64, klass: Option<&str>) -> f64 {
+        let p = &self.product;
+        let (loose, shut) = (max(0.0, self.standards), max(0.0, -self.standards));
+        let dy = p.debt_yield * (if klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
+        min((p.max_ltv - 0.03) * price, if dy > 0.0 { max(0.0, noi_yr) / dy } else { f64::INFINITY })
     }
 
     pub(super) fn offer(&self, value: f64, noi: f64) -> (Product, f64, f64) {
@@ -286,7 +302,7 @@ impl Sheet {
             let policy = min(0.99, max(attach + 0.02, p.max_ltv - 0.03));
             let ref_v = RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl };
             let ref_el = desk_ref_el(p, ref_v, base, attach, policy, t);
-            let d = Arc::new(Self { id: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, flat: Default::default(), product: *p, base, coupon, cap, budget: (ref_el / x) * appetite,
+            let d = Arc::new(Self { id: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, flat: Default::default(), ladder: Default::default(), product: *p, base, coupon, cap, budget: (ref_el / x) * appetite,
                 spread: super::pricing::Spread::of(&px, cls), scale: loss_scale(&px, p), index, benchmark, standards, minimum, open });
             if !listed { return d; }
             // the classes' sheets of a month or two, the oldest out first
@@ -503,6 +519,106 @@ pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, 
     }
     super::firmops::js_sort_by(&mut out, |a, b| spread_of(s, a.product, a.rate_pct) - spread_of(s, b.product, b.rate_pct));
     out
+}
+
+// ── the best loan on offer ──────────────────────────────────────────────
+
+/// The shares of a price a buyer's loan is priced at, short of the most it can borrow.
+pub(super) const REACHES: [f64; 4] = [0.2, 0.35, 0.5, 0.65];
+/// The sheets that lend on a building as it stands (Cordage lends on a plan, and where none of these will).
+const STANDING_SHEETS: [&str; 11] = ["conduit", "agencyFixed", "savings", "harbor", "bowline", "ashford", "pelican", "savings25", "savingsFloat", "harborFloat", "agencyArm"];
+/// What a lender has left to lend one borrower: its capital at its target less its book, and a local bank's legal limit.
+/// The opening's books are struck before any lender's are, so month 0 asks for no room.
+fn spare_of(s: &GameState, l: &crate::state::types::Lender) -> f64 {
+    if s.month.0 == 0.0 { return f64::INFINITY; }
+    min(super::rivaldebt::name_limit(l), l.capital.0 / max(0.01, super::rivaldebt::target_capital(&l.name)) - l.book.0)
+}
+/// Every lender that would write on a building of this class today, with what it has left to lend.
+pub(super) struct Shelf(Vec<(Arc<Sheet>, f64)>);
+impl Shelf {
+    pub(super) fn of(s: &GameState, klass: Option<&str>) -> Self {
+        let ls = s.lenders.as_deref().unwrap_or(&[]);
+        Self(STANDING_SHEETS.iter().filter_map(|id| {
+            let p = product_by_id(id)?;
+            if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) { return None; }
+            if !window_open(s, &p) { return None; }
+            let l = ls.iter().find(|x| x.name == p.lender)?;
+            if l.failedM.is_some() { return None; }
+            let spare = spare_of(s, l);
+            (spare > 0.0).then(|| (Sheet::of(s, &p, klass, 0.0), spare))
+        }).collect())
+    }
+    /// The most any of them writes at a price.
+    pub(super) fn most(&self, price: f64, noi_yr: f64, klass: Option<&str>, condition: Option<&str>) -> f64 {
+        let mut best = 0.0;
+        for (d, spare) in &self.0 {
+            // (never sized where it could not beat the best so far)
+            if min(*spare, d.at_most(price, noi_yr, klass)) <= best { continue; }
+            best = max(best, min(*spare, quote_on(d, price, noi_yr, klass, None, condition).0));
+        }
+        best
+    }
+    /// The cheapest loan at each share of a price: its coupon on the ten-year's clock (`spread_of`), rising with the
+    /// share. The last is the most any of them writes. Empty where none lends.
+    pub(super) fn curve(&self, price: f64, noi_yr: f64, klass: Option<&str>, condition: Option<&str>, index: f64) -> Vec<(f64, f64)> {
+        const N: usize = STANDING_SHEETS.len();
+        if !(price > 0.0) || !(noi_yr > 0.0) { return Vec::new(); }
+        // each lender's reach, its spread there, and its sheet
+        let (mut got, mut n): ([(f64, f64, usize); N], usize) = ([(0.0, 0.0, 0); N], 0);
+        for (i, (d, spare)) in self.0.iter().enumerate() {
+            let most = min(*spare, d.at_most(price, noi_yr, klass)) / price;
+            let ladder = d.ladder();
+            // a lender no cheaper anywhere than one already read, and with no more to lend, changes nothing
+            if got[..n].iter().any(|&(reach, _, j)| reach >= most && self.0[j].0.ladder().iter().zip(ladder).all(|(a, b)| a <= b)) { continue; }
+            let (principal, rate, _) = quote_on(d, price, noi_yr, klass, None, condition);
+            if !(principal > 0.0) { continue; }
+            let short = *spare < principal;
+            let take = min(*spare, principal);
+            if short && d.product.min_loan != 0.0 && take < d.minimum { continue; }
+            let reach = take / price;
+            let quality = rate - d.benchmark;
+            got[n] = (reach, if short { min(quality, d.spread_at(reach)) } else { quality }, i);
+            n += 1;
+        }
+        let got = &mut got[..n];
+        got.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let Some(&(top, _, _)) = got.last() else { return Vec::new() };
+        // one lender's spread at a share it reaches: its ladder between the rungs, its quote at the top
+        let at = |&(reach, own, i): &(f64, f64, usize), l: f64| -> f64 {
+            if l >= reach { return own; }
+            let ladder = self.0[i].0.ladder();
+            let (mut lo, mut hi) = ((REACHES[0], min(own, ladder[0])), (reach, own));
+            for (r, x) in REACHES.iter().zip(ladder) { if *r <= l { lo = (*r, min(own, *x)); } else if *r < reach { hi = (*r, min(own, *x)); break; } }
+            if l <= lo.0 { lo.1 } else { lo.1 + (hi.1 - lo.1) * (l - lo.0) / max(1e-9, hi.0 - lo.0) }
+        };
+        let best = |l: f64| got.iter().filter(|g| g.0 >= l - 1e-9).fold(f64::INFINITY, |a, g| min(a, at(g, l)));
+        let mut out: Vec<(f64, f64)> = Vec::with_capacity(REACHES.len() + 2 * n);
+        for l in REACHES { if l < top - 0.01 { out.push((l, index + best(l))); } }
+        for (k, g) in got.iter().enumerate() {
+            let here = best(g.0);
+            // the cheapest lender's own ceiling is a step: past it the next one's price is asked
+            if k + 1 == n || at(g, g.0) <= here + 1e-9 {
+                out.push((g.0, index + here));
+                if k + 1 < n && got[k + 1].0 > g.0 + 0.002 { out.push((g.0 + 0.001, index + best(g.0 + 0.001))); }
+            }
+        }
+        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out
+    }
+    /// The cheapest spread at a share of a price, by the lenders' own ceilings (no building in hand).
+    fn least(&self, ltv: f64) -> Option<f64> {
+        let x = self.0.iter().filter(|(d, _)| d.product.max_ltv - 0.03 >= ltv).fold(f64::INFINITY, |a, (d, _)| min(a, d.spread_at(ltv)));
+        x.is_finite().then_some(x)
+    }
+}
+/// The going rate on a building loan at a leverage, on the ten-year's clock: the cheapest open lender's (the debt
+/// fund's where no other lends).
+pub fn going_rate_pct(s: &GameState, ltv: f64) -> f64 {
+    let least = Shelf::of(s, None).least(ltv).unwrap_or_else(|| {
+        let p = product_by_id("cordage").expect("the debt fund");
+        product_spread(s, &p, Some(max(0.05, ltv)), None)
+    });
+    s.econ.indexRate.0 + least
 }
 
 // ── the contest (debt.ts matchedRate, noteShutOut, noteCompetition) ─────

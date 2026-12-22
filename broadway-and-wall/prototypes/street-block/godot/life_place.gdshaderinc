@@ -1,0 +1,87 @@
+// Where a car is on its lap (loops.gd), for the car itself (life_flow.gdshader) and for the dark under it
+// (life_under.gdshader).
+// route_tex: the loops' paths, a point every 2 m (RG = payload x, y).
+// drive_tex: the laps, (metres along the path, m/s) every second.
+// inst_tex, 2 texels a row:
+//   0: the lap's first texel in drive_tex, the path's first in route_tex, the path's length m, cycles a lap
+//   1: its first car in car_tex, which minute of the lap this row draws (or -1 - n: always the
+//      lap's car n), the lap's start in the lamps' cycle s, which of the two models it is
+// car_tex, a texel a car: paint rgb, 0 off the street / 1 the first model / 2 the second.
+// A row that draws a minute of the lap stays in one part of town (so the engine can cull it): the
+// car it shows changes as the minute turns, at the very place where the next row takes it up.
+uniform sampler2D route_tex : filter_nearest;
+uniform sampler2D drive_tex : filter_nearest;
+uniform sampler2D inst_tex : filter_nearest;
+uniform sampler2D car_tex : filter_nearest;
+uniform float axle = 1.4;              // this model's: its middle to where it bears on the road
+uniform float left = 0.0;              // and how far towards the middle of the road it keeps
+uniform float clock = 0.0;             // city_clock.gd (only which cycle it is: the time itself is TIME)
+uniform vec3 eye = vec3(0.0);          // the camera (life.gd: the shadow pass has its own view)
+instance uniform int inst_base = 0;    // this chunk's first row; -1: the row is in the instance's custom data
+instance uniform float from_m = 0.0;   // drawn from this far from the camera to this far
+instance uniform float to_m = 1.0e9;
+const float FADE = 1900.0;             // from here on a car shrinks away to nothing at FAR (2 to 3 pixels long)
+const float FAR = 2600.0;
+const float CYCLE = 60.0;
+
+vec4 texel(sampler2D t, int i) {
+	int w = textureSize(t, 0).x;
+	return texelFetch(t, ivec2(i % w, i / w), 0);
+}
+
+vec2 path(int base, float len, float s) {
+	float f = mod(s, len) * 0.5;
+	int i = int(f);
+	return mix(texel(route_tex, base + i).rg, texel(route_tex, base + i + 1).rg, f - float(i));
+}
+
+struct Car { vec3 at; vec3 fwd; vec3 rt; vec3 paint; float size; float brake; float s; };
+
+// the car of this row, at this instant (time: TIME); size 0: not to be drawn
+Car car_now(int nth, vec4 custom, float time) {
+	Car o;
+	int row = inst_base >= 0 ? inst_base + nth : int(custom.x + 0.5) * 1024 + int(custom.y + 0.5);
+	bool on = inst_base >= 0 || custom.z > 0.5;
+	vec4 a = texel(inst_tex, row * 2);
+	vec4 b = texel(inst_tex, row * 2 + 1);
+	// which cycle of the lamps, and how far into it, counted from this lap's own start
+	float ph = mod(time, CYCLE);
+	int cyc = int(round((clock - ph) / CYCLE));
+	ph -= b.z;
+	if (ph < 0.0) { ph += CYCLE; cyc -= 1; }
+	int n = int(a.w + 0.5);
+	int car = 0; int minute = 0;
+	if (b.y >= 0.0) {
+		minute = int(b.y + 0.5);
+		car = (minute - cyc % n + n) % n;
+	} else {
+		car = int(-b.y - 0.5);
+		minute = (car + cyc % n + n) % n;
+	}
+	vec4 look = texel(car_tex, int(b.x + 0.5) + car);
+	o.paint = look.rgb;
+	on = on && abs(look.a - 1.0 - b.w) < 0.5;
+	// along the lap: between two seconds on a curve that meets both seconds' speeds
+	int k = int(a.x + 0.5) + minute * 60 + int(ph);
+	vec2 d0 = texel(drive_tex, k).rg;
+	vec2 d1 = texel(drive_tex, k + 1).rg;
+	float u = fract(ph);
+	float u2 = u * u; float u3 = u2 * u;
+	float s = d0.x * (2.0 * u3 - 3.0 * u2 + 1.0) + d0.y * (u3 - 2.0 * u2 + u) + d1.x * (3.0 * u2 - 2.0 * u3) + d1.y * (u3 - u2);
+	o.brake = (d1.y - d0.y < -0.7 || mix(d0.y, d1.y, u) < 0.5) ? 1.0 : 0.0;
+	// set down on the path by its two axles, so it turns as a car does
+	int base = int(a.y + 0.5);
+	vec2 q1 = path(base, a.z, s + axle);
+	vec2 q0 = path(base, a.z, s - axle);
+	vec2 p = (q0 + q1) * 0.5;
+	vec2 d = normalize(q1 - q0 + vec2(1e-6, 0.0));
+	p -= vec2(d.y, -d.x) * left;
+	float away = distance(vec3(p.x, 0.0, -p.y), eye);
+	on = on && away >= from_m && away < to_m;
+	o.size = on ? 1.0 - smoothstep(FADE, FAR, away) : 0.0;
+	o.fwd = vec3(d.x, 0.0, -d.y);
+	o.rt = vec3(d.y, 0.0, d.x);
+	o.at = vec3(p.x, 0.04, -p.y);
+	o.s = s;
+	return o;
+}

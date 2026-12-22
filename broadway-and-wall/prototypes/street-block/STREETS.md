@@ -85,7 +85,7 @@ step's (`assets/life`, `blender/life_kit.py`), so there is one car kit.
 - `eye_clear_of_cars(pt, eye_y)`: world.eye_outside calls it so a picture's eye never starts
   inside a parked car or a tree trunk ("SHOT WARNING: camera inside ...").
 - `in_shed(p)`, `near_door(p)`: world's lamps keep out of sheds and doorways.
-- `signal_state(heading, t)`, `_lane_kind(a, road)` (bus / bike / ""): life's traffic can
+- `signal_state(heading, t)` (on city_clock.gd's time, the lamps' own; loops.gd times the cars to it), `_lane_kind(a, road)` (bus / bike / ""): life's traffic can
   keep its lanes off the kerbside lanes.
 - Parked cars: 6 m clear of every crossing's stripes, off bends, wholly in the parking lane.
 - Centre lines and lane dashes stop at junctions.

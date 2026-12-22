@@ -111,6 +111,7 @@ func run() -> void:
 			await frames(settle)
 			save(out.path_join("%s-%s.png" % [v, step[0]]))
 			print("COMPARE ", v, " ", step[0])
+			print("VIDEO ", v, " ", step[0], " total ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0, " textures ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0, " buffers ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1048576.0)
 		if move > 0:
 			for step in [["off", false], ["on", true]]:
 				change(what, step[1])
@@ -121,4 +122,5 @@ func run() -> void:
 					await frames(1)
 					save(out.path_join("%s-move-%s-%02d.png" % [v, step[0], i]))
 			change(what, false)
+	print("LIMIT ", ProjectSettings.get_setting("rendering/limits/cluster_builder/max_clustered_elements"), " decals ", scene.find_children("*", "Decal", true, false).size(), " probes ", scene.find_children("*", "ReflectionProbe", true, false).size(), " lamps ", scene.find_children("*", "OmniLight3D", true, false).size() + scene.find_children("*", "SpotLight3D", true, false).size())
 	quit()

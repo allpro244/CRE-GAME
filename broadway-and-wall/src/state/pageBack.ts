@@ -35,6 +35,7 @@ export interface Mark {
 const FIRST_OF_TWO = new Set(["fundTakesSiteShare"]);
 
 let out = 0;
+let sent = 0;
 let lane: Pick<Mark, "good" | "ahead" | "only"> = {};
 /** The game on screen that lane 0's state is, or came from. */
 let base: GameState | null = null;
@@ -55,15 +56,19 @@ function noteGame(): void {
     if (s.game !== p.game || s.phase !== p.phase) tell();
   });
   tellWrites((call, name) => {
-    const { game } = useStore.getState();
+    const { game } = useStore.getState(), mine = ++sent;
+    const put = () => { base = game; lane = { good: true, only: game?.month }; };
     out++;
-    if (call === "state_release" || call === "state_pass") { base = null; lane = {}; }
-    else if (call.startsWith("state_")) { base = game; lane = { good: true, only: game?.month }; }   // (one is put there)
-    else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };                                // (it moves on)
+    // (a patch the engine refuses leaves its state part-way between two, engine-rs state/patch.rs: worth nothing till
+    // it has said yes)
+    if (call === "state_release" || call === "state_pass" || call === "state_patch") { base = null; lane = {}; }
+    else if (call.startsWith("state_")) put();                              // (a state is put there)
+    else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };    // (it moves on)
     tell();
     return (failed) => {
       out--;
       if (failed) { base = null; lane = {}; }
+      else if (call === "state_patch" && mine === sent) put();
       setTimeout(tell, 0);   // (once the page has taken the answer in)
     };
   });

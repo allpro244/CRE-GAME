@@ -52,6 +52,7 @@ async function dies(then, lane, saves = [{ slot: "auto", seed: 7, month: 38, sav
   return [w.opened, w.s.game?.month, w.s.toast.text.replace("The panels stopped and were opened again.", "").trim(), w.s.phase];
 }
 const lost = /last click/, none = /nothing was lost/, save = /from its save/;
+const edit = () => { w.set({ game: game(40, { goal: 1 }) }); };
 const is = ([opened, month, said], a, b, c) => { assert.deepEqual([opened, month], [a, b]); assert.match(said, c); };
 
 is(await dies(), "engine", 40, none);
@@ -66,10 +67,14 @@ is(await dies(() => { w.write("iface_call", "fundTakesSiteShare"); }), "auto", 3
 is(await dies(async () => { w.held = null; w.write("month_run_held", "{}")(true); await tick(); }), "auto", 38, save);
 is(await dies(() => { w.write("state_release", ""); }), "auto", 38, save);
 is(await dies(() => {}, "x"), "auto", 38, save);
+// nor one that a patch may have left part-way: the engine's yes makes it good, its no does not
+const patch = (answer) => async () => { w.held = null; edit(); const done = w.write("state_patch", "{}"); if (answer !== undefined) done(answer); await tick(); };
+is(await dies(patch()), "auto", 38, save);
+is(await dies(patch(true)), "auto", 38, save);
+is(await dies(patch(false)), "engine", 40, lost);
 // the second step done, it is a whole decision again
 is(await dies(async () => { w.held = null; w.write("iface_call", "fundTakesSiteShare")(false); await tick(); w.write("iface_call", "startDevelopment"); }), "engine", 40, lost);
 // the page's own change had not reached the engine: the save if it has it, else the engine
-const edit = () => { w.set({ game: game(40, { goal: 1 }) }); };
 is(await dies(edit, game(40), [{ slot: "auto", seed: 7, month: 40, savedAt: Date.now() + 9e5 }]), "auto", 40, save);
 is(await dies(edit, game(40), [{ slot: "auto", seed: 7, month: 40, savedAt: 1 }]), "engine", 40, lost);
 // another state was on its way in (a save being opened): only this month's is taken; and never another game's

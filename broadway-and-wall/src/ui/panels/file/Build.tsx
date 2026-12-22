@@ -854,7 +854,7 @@ const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1
  */
 function YourStudy({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studio; game: GameState; parcels: ParcelTable; bbl: string }) {
   const p = d.plan;
-  if (!p) return <div className="pf-fx-note">{d.bar ?? "Nothing can be built here as drawn"}</div>;
+  if (!p) return <div className="pf-fx-note">{d.none}</div>;
   const g: YourStudy = d.draft.study ?? {};
   return <div className="pf-yours"><StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} strip /></div>;
 }
@@ -1257,7 +1257,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
           {fig("Profit", now?.profit != null ? signed(now.profit) : "—", now?.profit != null ? "on your figures" : ask, (now?.profit ?? 0) < 0)}
           {fig("Your cash", usd(d.need.whole), d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
-      ) : <div className="pf-fx-note">{d.bar ?? "Nothing can be built here as drawn"}</div>}
+      ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying || taken} title={d.why ?? undefined} onClick={() => { take(); breakGround(d, bbl); }}>
         {d.why ? (/^Short /.test(d.why) ? `Short ${usd(d.short)}` : d.why) : taken ? "Breaking ground…" : `Break ground · ${usd(d.need.dayOne)} today`}

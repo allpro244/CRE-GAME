@@ -64,11 +64,12 @@ var roofs := {}               # bbl -> [the rooftops of the town's own building,
 var mine := {}                # bbl -> the building on a lot the game changed (built)
 var roofs_now := {}           # bbl -> [its rooftops], on a lot the game changed (crown)
 
-# What a design can stand on: its least width and depth, its most (and an eighth over), from how many floors to how many,
-# and how many times its least side it may be tall. (mason/tests/designs.rs builds each one all over its range.)
+# What a design can stand on: its least width and depth, its most, from how many floors to how many, and how many times its
+# least side it may be tall. A longer lot has several of it side by side. (mason/tests/designs.rs builds each one all over
+# its range.)
 const FITS := {
-	"mainst": [8.5, 70.0, 1, 3], "fold": [8.5, 70.0, 1, 2], "vaults": [8.5, 70.0, 1, 2], "saw": [8.5, 80.0, 1, 4], "sheds": [8.5, 60.0, 1, 4],
-	"steps": [8.5, 60.0, 4, 10, 4.0], "liner": [8.5, 60.0, 1, 14, 5.0], "precast": [8.5, 60.0, 4, 30, 6.0],
+	"mainst": [8.9, 46.0, 1, 4], "fold": [9.4, 60.0, 1, 3], "vaults": [9.0, 46.0, 1, 3], "saw": [10.4, 80.0, 1, 4], "sheds": [9.0, 54.0, 1, 4],
+	"steps": [9.0, 54.0, 4, 10, 4.0], "liner": [9.0, 56.0, 1, 14, 5.0], "precast": [9.0, 54.0, 3, 30, 6.0],
 	"frames": [13.0, 40.0, 5, 30], "rods": [13.0, 40.0, 6, 90], "arches": [13.0, 40.0, 5, 90], "gothic": [13.0, 40.0, 9, 60],
 	"deco": [13.0, 44.0, 9, 90], "stairs": [13.0, 44.0, 6, 90], "stone": [13.0, 44.0, 7, 90], "bronze": [13.0, 44.0, 7, 90],
 }
@@ -87,13 +88,15 @@ func pick(cls: String, year: int, floors: int, fam: String, bbl: String) -> Stri
 			if cls == "retail" and floors <= 3: key = "mainst" if year < 1946 or r < 0.30 or floors == 3 else ("fold" if year < 1982 and r < 0.72 else "vaults")
 			elif floors >= 3: key = "liner" if k != "strip" else ""
 		"flex", "distribution", "ind4", "ind3", "ind2": key = "saw" if cls == "industrial" and (floors <= 2 or (floors <= 4 and r < 0.5)) else ""
+		"queenanne", "roman", "bayard": key = "mainst" if cls == "retail" and floors <= 2 and r < 0.65 else ""
+		"veil": key = "vaults" if cls == "retail" and floors <= 2 else ""
 		"garden": key = "sheds"
 		"podium": key = "steps"
 		"waffle", "breuer", "concrete": key = "precast" if floors >= 4 else ""
 		"madison", "avenue", "exchange": key = "bronze" if floors >= 7 else ""
-		"parkstone", "oriel": key = "stone" if floors >= 7 else ""
+		"parkstone": key = "stone" if floors >= 7 else ""
 		"petal": key = "stone" if floors >= 7 else "frames"
-		"artdeco": key = "deco" if floors >= 9 else ""
+		"artdeco": key = "deco" if floors >= 9 else ("liner" if year >= 1926 else "")
 		"postmodern": key = "stairs" if floors >= 6 else ""
 		"recessed", "terraces": key = "frames" if floors >= 5 else ""
 		"screen", "clinic": key = "rods" if floors >= 6 else ""
@@ -190,20 +193,28 @@ func lots(rings: Dictionary) -> void:
 const PAVED := 0.155          # metres: the block's own paving lies at 0.14
 
 
-# Whether design `key` takes a building of `floors` floors on the seat `s` (lib.seat).
-func _takes(key: String, s: Dictionary, floors: int) -> bool:
-	if s.is_empty() or s.fill < 0.72 or not designs.has(key): return false
+const COVERED := 0.58         # the least share of its footprint a design covers: what is left of a wedge is planted
+const SLIM := 5.0             # the most a design is as long as it is wide
+const MOST := 6               # buildings on one lot
+
+
+# How many buildings of design `key` with `floors` floors stand on the seat `s` (lib.seat), across and deep: one, or on a
+# lot too long for one several, with planted ways between them. None where the design does not fit.
+func _share(key: String, s: Dictionary, floors: int) -> Vector2i:
+	if s.is_empty() or s.fill < COVERED or not designs.has(key): return Vector2i.ZERO
 	var fit: Array = FITS.get(key, ANY)
-	var least := minf(s.w, s.d)
-	return least >= fit[0] and maxf(s.w, s.d) <= minf(fit[1] * 1.12, least * 6.0) and floors >= int(fit[2]) and floors <= int(fit[3]) \
-			and (fit.size() < 5 or floors * 3.6 <= least * float(fit[4]))
+	if floors < int(fit[2]) or floors > int(fit[3]): return Vector2i.ZERO
+	var p: Dictionary = lib.parts(s.w, s.d, minf(fit[1], minf(s.w, s.d) * SLIM))
+	var least := minf(p.w, p.d)
+	if p.n.x * p.n.y > MOST or least < fit[0] or (fit.size() > 4 and floors * 3.6 > least * float(fit[4])): return Vector2i.ZERO
+	return p.n
 
 
 # The designs that stand on a lot at this height.
 func fitting(bbl: String, ring: PackedVector2Array, floors: int, site := PackedVector2Array()) -> Array:
 	if not on(): return []
 	var s: Dictionary = lib.seat(bbl, ring, 0.15, site)
-	return FITS.keys().filter(func(k): return _takes(k, s, floors))
+	return FITS.keys().filter(func(k): return _share(k, s, floors) != Vector2i.ZERO)
 
 
 # Design `key` on lot `bbl`, whose building may cover `ring`: its dictionary, or {} when it does not fit there.
@@ -211,8 +222,10 @@ func fitting(bbl: String, ring: PackedVector2Array, floors: int, site := PackedV
 func seat(key: String, bbl: String, ring: PackedVector2Array, floors: int, picks := {}, site := PackedVector2Array()) -> Dictionary:
 	if not on(): return {}
 	var s: Dictionary = lib.seat(bbl, ring, 0.15, site)
-	if not _takes(key, s, floors): return {}
-	var out := {"key": key, "w": s.w, "d": s.d, "x": s.x, "y": s.y, "rot": s.rot, "quad": s.quad, "corner": s.corner, "floors": floors, "tone": _tone(bbl)}
+	var parts := _share(key, s, floors)
+	if parts == Vector2i.ZERO: return {}
+	var out := {"key": key, "w": s.w, "d": s.d, "x": s.x, "y": s.y, "rot": s.rot, "quad": s.quad, "corner": s.corner, "floors": floors, "tone": _tone(bbl),
+		"parts": parts, "mixed": not picks.has("shape"), "yards": s.rest}
 	for part in ["shape", "ground", "finish"]:
 		out[part] = int(picks.get(part, 1 + int(world._h(bbl + ":" + part) * 3.0)))
 	out["roof"] = str(picks.get("roof", "")).replace("none", "")
@@ -419,7 +432,10 @@ func tiers(b: Dictionary, h: float) -> Array:
 	var all: Array = lib.plates(b, height(b) / float(b.floors))
 	for i in all.size():
 		var p: Dictionary = all[i]
-		out.append([world._ccw(p.ring), float(p.from) * storey if i > 0 else 0.0, float(p.to) * storey if i < all.size() - 1 else h])
+		# (the first plate of each building on the lot reaches the ground, its last the top)
+		var first: bool = i == 0 or int(all[i - 1].to) > int(p.from)
+		var last: bool = i == all.size() - 1 or int(all[i + 1].from) < int(p.to)
+		out.append([world._ccw(p.ring), 0.0 if first else float(p.from) * storey, h if last else float(p.to) * storey])
 	return out
 
 
@@ -519,6 +535,8 @@ func place(key: String, list: Array) -> void:
 		var s: Dictionary = list[i]
 		var r: float = Vector2(s.w, s.d).length() * 0.5 + 1.5
 		var one := AABB(Vector3(s.x - r, 0.0, -s.y - r), Vector3(2.0 * r, float(s.get("top", float(s.get("h", 0.0)) + 14.0)), 2.0 * r))
+		for y in s.get("yards", []):
+			for p in y: one = one.merge(AABB(Vector3(p.x - 2.0, 0.0, -p.y - 2.0), Vector3(4.0, 9.0, 4.0)))      # (its trees too)
 		box = one if i == 0 else box.merge(one)
 	b.box = box
 	b.mid = box.get_center()

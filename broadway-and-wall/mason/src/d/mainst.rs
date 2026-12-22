@@ -74,7 +74,7 @@ fn offset(p: &[V2], dep: f64) -> Vec<V2> {
     (0..p.len()).map(|i| { let (a, b) = (n[i.max(1) - 1], n[i.min(n.len() - 1)]); let s = [a[0] + b[0], a[1] + b[1]]; let k = 2.0 / (s[0] * s[0] + s[1] * s[1]); [p[i][0] + s[0] * k * dep, p[i][1] + s[1] * k * dep] }).collect()
 }
 
-struct B<'a> { m: &'a mut Mesh, rnd: Rand, w: f64, d: f64, n: usize, sh: u8, gr: u8, strip: f64, side: f64, x0: f64, x1: f64, y0: f64, y1: f64, area: f64, lite: bool, bare: bool, mute: bool, info: Info }
+struct B<'a> { m: &'a mut Mesh, rnd: Rand, w: f64, d: f64, n: usize, sh: u8, gr: u8, strip: f64, side: f64, x0: f64, x1: f64, y0: f64, y1: f64, area: f64, lite: bool, bare: bool, mute: bool, bay: f64, own: Mt, info: Info }
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let (w, d, sh, gr) = (lot.w, lot.d, lot.shape, lot.ground);
@@ -82,7 +82,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let strip = [0.95, 2.45, 2.15][gr as usize - 1];
     let mut side: f64 = if sh == 2 && gr > 1 { strip } else { 0.8 };
     if sh == 2 && gr > 1 { side = side.min(w * 0.13).min(if gr == 3 { 2.15 } else { 1.95 }) }
-    let mut b = B { m, rnd: Rand::new(7), w, d, n: lot.floors.max(1) as usize, sh, gr, strip, side, x0: -w / 2.0 + 0.35, x1: w / 2.0 - side, y0: -d / 2.0 + strip, y1: d / 2.0 - 0.35, area: 0.0, lite: w < 14.0, bare: false, mute: false, info: Info::default() };
+    let mut b = B { m, rnd: Rand::new(7), w, d, n: lot.floors.max(1) as usize, sh, gr, strip, side, x0: -w / 2.0 + 0.35, x1: w / 2.0 - side, y0: -d / 2.0 + strip, y1: d / 2.0 - 0.35, area: 0.0, lite: w < 14.0, bare: false, mute: false, bay: 4.3, own: "BrickB", info: Info::default() };
     // paving to the lot line, and the kerb stones
     b.m.bx("Paving", -w / 2.0, -d / 2.0, 0.0, w / 2.0, d / 2.0, PV, "b");
     for (x0, y0, x1, y1) in [(-w / 2.0, -d / 2.0, w / 2.0, -d / 2.0 + 0.28), (w / 2.0 - 0.28, -d / 2.0 + 0.28, w / 2.0, d / 2.0)] { if b.m.l == 2 { b.flat("Trim", x0, y0, x1, y1, PV + 0.08) } else { b.m.bx("Trim", x0, y0, PV - 0.02, x1, y1, PV + 0.025, "b") } }
@@ -143,9 +143,10 @@ impl B<'_> {
     fn skin(&mut self, w: Wall, mat: &str, u0: f64, u1: f64, z1: f64, gh: f64, foot: bool) {
         if self.m.l < 2 { return }
         self.bare = false;
+        let k = if w.o[1] > 0.9 || (w.o[0] < -0.9 && self.sh != 2) { 0.08 } else { 0.22 }; // (no signs and no ledges on the yard and the blind side)
         self.q(w, mat, u0, u1, 0.0, PV, z1);
-        if foot { self.q(w, "Trim", u0, u1, 0.08, PV, PV + 0.6) }
-        self.f(w, "Cornice", &[[u0, 0.32, gh - 0.1], [u1, 0.32, gh - 0.1], [u1, 0.02, gh + 0.22], [u0, 0.02, gh + 0.22]], [0.0, 1.0, 1.0]); // (it leans back, so that it catches the sun as the ledge does)
+        if foot { self.q(w, "Trim", u0, u1, 0.08, PV, PV + 0.75) }
+        self.f(w, "Cornice", &[[u0, 0.32, gh - 0.1], [u1, 0.32, gh - 0.1], [u1, 0.02, gh + k], [u0, 0.02, gh + k]], [0.0, 1.0, 1.0]); // (it leans back, so that it catches the sun as the ledge does)
         self.bare = true
     }
     /// A raised band between two outlines of equal length.
@@ -173,7 +174,7 @@ impl B<'_> {
         let c = [(a + b) / 2.0, zs + rise - r];
         let p = arc(a, b, zs, rise, k);
         let f = |e: f64| -> Vec<V2> { p.iter().map(|p| [c[0] + (p[0] - c[0]) * (1.0 + e / r), c[1] + (p[1] - c[1]) * (1.0 + e / r)]).collect() };
-        let t = if self.m.l == 1 && pr < 0.14 { t + 0.09 } else { t }; // (for its top face, left out from afar)
+        let t = if self.m.l == 1 && pr < 0.14 { t + 0.14 } else { t }; // (for its top face, left out from afar)
         let (mut i, mut o) = (f(g), f(g + t));
         if leg > 0.0 {
             let l = i.len() - 1;
@@ -190,6 +191,7 @@ impl B<'_> {
         let mull = if x.mull < 0 { if head == "thin" || (self.lite && head == "side") { 0 } else { 1 } } else { x.mull as usize };
         let (mut k, near) = (x.k, self.m.near());
         let stile = x.stile && !self.lite;
+        let rec = if !near && rec < 0.4 { rec * 0.85 } else { rec }; // (the sash bars, left out from the middle distance, hide half of the reveal)
         if self.lite { k = (if k == 0 { 5 } else { k }).min(if rise < 1.0 { 5 } else { 8 }) }
         k = if rise > 0.02 { if k > 0 { k } else if rise > 0.3 { 6 } else { 4 } } else { 1 };
         if !near && rise > 0.02 { k = if rise > 1.0 { self.m.pick(k, 6, 6) } else { if rise > 0.3 { 4 } else { 2 } } }
@@ -242,12 +244,13 @@ impl B<'_> {
                     let half = |a: f64, b: f64, zb: f64, r: f64| -> Vec<V2> { let mut p = vec![[a, zb], [b, zb]]; p.extend(arc(a, b, x.zs, r, 4).iter().rev()); p };
                     let f: Vec<V3> = half(x.a - 0.26, x.b + 0.26, x.zb - if x.sill { 0.28 } else { 0.0 }, x.rise + 0.28).iter().map(|p| [p[0], 0.05, p[1]]).collect();
                     self.f(w, "Trim", &f, [0.0, 1.0, 0.0]);
-                    self.gl(w, &half(x.a + 0.16, x.b - 0.16, x.zb + 0.12, x.rise - 0.16), 0.12);
+                    let g = half(x.a + 0.16, x.b - 0.16, x.zb + 0.12, x.rise - 0.16);
+                    if self.gr == 3 && self.n > 2 { let f: Vec<V3> = g.iter().map(|p| [p[0], 0.12, p[1]]).collect(); self.f(w, "Pane~", &f, [0.0, 1.0, 0.0]) } else { self.gl(w, &g, 0.12) } // (behind the porch it is half hidden by iron)
                     continue;
                 }
                 // one pale plate is sill, frame and head; the pane lies on it
-                let (e, t) = match x.head { "thin" | "side" => (0.05, 0.46), "none" => (0.0, 0.0), _ => (0.1, 0.5) };
-                self.q(w, "Trim", x.a - e, x.b + e, 0.05, x.zb - if x.sill { 0.22 } else { 0.0 }, z + t);
+                let (e, t) = match x.head { "thin" | "side" => (0.05, 0.46), "none" => (0.0, 0.0), _ if self.lite => (0.04, 0.42), _ => (0.1, 0.5) };
+                self.q(w, if self.sh == 2 { "Plate~" } else { "Trim" }, x.a - e, x.b + e, 0.05, x.zb - if x.sill { 0.22 } else { 0.0 }, z + t);
                 let i = if x.b - x.a > 1.6 { 0.17 } else { (0.13 * (x.b - x.a)).min(0.12) };
                 self.gl(w, &[[x.a + i, x.zb + i - 0.04], [x.b - i, x.zb + i - 0.04], [x.b - i, z - i + 0.04], [x.a + i, z - i + 0.04]], 0.12)
             }
@@ -266,9 +269,9 @@ impl B<'_> {
     }
     /// A bracketed cornice: bed mould, brackets, crown. e0, e1 carry the crown round an outer corner; it steps forward over `breaks`.
     fn cornice(&mut self, w: Wall, u0: f64, u1: f64, z: f64, c: Cornice) {
-        let (mat, Cornice { pr, h, back, step, e0, e1, breaks, lining }) = ("Cornice", c);
         let l = self.m.l;
-        self.keep(w, mat, u0 - e0 * 0.12, u1 + e1 * 0.12, back, 0.12, z, z + h * 0.62, self.m.pick("b", "bt", "btlrk"));
+        let (mat, Cornice { pr, h, back, step, e0, e1, breaks, lining }) = (if l == 2 { "Cornice~" } else { "Cornice" }, c);
+        self.keep(w, mat, u0 - e0 * 0.12, u1 + e1 * 0.12, back, 0.12, z, z + h * 0.62, self.m.pick("", "bt", "btlrk"));
         if l == 0 {
             let n = rnd0((u1 - u0) / step, 2.0);
             for k in 0..=n {
@@ -420,6 +423,7 @@ impl B<'_> {
     }
     /// A big old painted advertisement on a blind wall.
     fn wallsign(&mut self, w: Wall, mat: &str, u0: f64, u1: f64, z0: f64, z1: f64) {
+        if self.m.l < 2 { self.q(w, mat, u0 - 0.17, u1 + 0.17, 0.0, z0 - 0.12, z1) } // the wall behind it
         self.bx(w, mat, u0, u1, 0.0, 0.125, z0, z1, "k");
         let (a, b, c, d) = (u0 + 0.35, u1 - 0.35, z0 + 0.3, z1 - 0.25);
         self.q(w, "Trim", a, b, 0.15, c, d);
@@ -478,15 +482,15 @@ impl B<'_> {
         match self.m.l {
             0 => self.m.bx(mat, x0, y0, z, x1, y1, z + h, "b"),
             1 => self.m.bx(mat, x0, y0, z, x1, y1, z + h, "b"),
-            _ => if lx * ly > 0.6 && !self.mute { self.flat("Green~", x0, y0, x1, y1, z + h) }
+            _ => if lx * ly > 0.6 && !self.mute { self.flat("Green~", x0, y0, x1, y1, z + h); if z < 1.0 { self.m.bx(mat, x0, y0, z, x1, y1, z + h, "bkt") } }
         }
         let k = rnd0(lx.max(ly) / 1.35, 1.0);
         let r = lx.min(ly) * 0.6;
-        for i in 0..k { let t = (i as f64 + 0.5) / k as f64; let hh = 0.42 + 0.35 * self.rnd.random(); if self.m.l == 1 { let (x, y, q) = (x0 + lx * if lx > ly { t } else { 0.5 }, y0 + ly * if ly >= lx { t } else { 0.5 }, cl(r, 0.25, 0.42)); self.m.l = 0; self.m.bx("Green", x - q, y - q, z + h - 0.02, x + q, y + q, z + h + hh * 0.8, "b"); self.m.l = 1 } self.bush(x0 + lx * if lx > ly { t } else { 0.5 }, y0 + ly * if ly >= lx { t } else { 0.5 }, z + h - 0.04, cl(r, 0.25, 0.5), hh) }
+        for i in 0..k { let t = (i as f64 + 0.5) / k as f64; let hh = 0.42 + 0.35 * self.rnd.random(); if self.m.l == 1 { let (x, y, q) = (x0 + lx * if lx > ly { t } else { 0.5 }, y0 + ly * if ly >= lx { t } else { 0.5 }, cl(r, 0.25, 0.5) * 0.8); self.m.l = 0; self.m.bx("Green", x - q, y - q, z + h - 0.02, x + q, y + q, z + h + hh * 0.8, "b"); self.m.l = 1 } self.bush(x0 + lx * if lx > ly { t } else { 0.5 }, y0 + ly * if ly >= lx { t } else { 0.5 }, z + h - 0.04, cl(r, 0.25, 0.5), hh) }
     }
     fn pot(&mut self, x: f64, y: f64, z: f64) { if self.m.near() { self.cyl("Trim", x, y, 0.2, 0.27, z, z + 0.5, 8, true, false) } else if self.m.mid() { self.m.bx("Trim", x - 0.23, y - 0.23, z, x + 0.23, y + 0.23, z + 0.5, "bt"); self.m.bx("Green", x - 0.26, y - 0.26, z + 0.48, x + 0.26, y + 0.26, z + 1.08, "b") } self.bush(x, y, z + 0.44, 0.3, 0.7) }
     fn bench(&mut self, x: f64, y: f64, z: f64) {
-        if !self.m.near() { if self.m.mid() { self.m.bx("Timber", x - 0.9, y - 0.22, z, x + 0.9, y + 0.16, z + 0.48, "b") } return }
+        if !self.m.near() { if self.m.mid() { self.m.bx("Timber", x - 0.9, y - 0.22, z, x + 0.9, y + 0.16, z + 0.48, "b") } else { self.flat("Timber", x - 0.9, y - 0.3, x + 0.9, y + 0.24, z + 0.48) } return }
         for s in [-0.7, 0.7] { self.m.bx("Frame", x + s - 0.04, y - 0.2, z, x + s + 0.04, y + 0.22, z + 0.42, "bt"); self.m.bx("Frame", x + s - 0.04, y + 0.165, z + 0.42, x + s + 0.04, y + 0.23, z + 0.88, "b") }
         self.m.bx("Timber", x - 0.9, y - 0.22, z + 0.42, x + 0.9, y + 0.14, z + 0.48, "");
         self.m.bx("Timber", x - 0.9, y + 0.11, z + 0.58, x + 0.9, y + 0.16, z + 0.85, "")
@@ -503,7 +507,7 @@ impl B<'_> {
         }
     }
     fn parasol(&mut self, x: f64, y: f64, z: f64, r: f64, h: f64, m: &str, edge: &str, rise: f64) {
-        if !self.m.near() { self.cyl(m, x, y, if self.m.mid() { r } else { r * 1.08 }, 0.0, z + h - 0.08, z + h + rise, self.m.pick(6, 6, 4), true, false); return }
+        if !self.m.near() { self.cyl(m, x, y, if self.m.mid() { r } else { r * 1.08 }, 0.0, z + h - 0.08, z + h + rise, self.m.pick(6, 6, 4), true, false); if self.m.mid() { self.cyl(edge, x, y, r * 1.02, r * 1.02, z + h - 0.2, z + h - 0.06, 6, false, false) } return }
         self.cyl("Trim", x, y, 0.3, 0.1, z, z + 0.14, 4, false, false);
         self.m.bx("Timber", x - 0.04, y - 0.04, z + 0.1, x + 0.04, y + 0.04, z + h + rise + 0.08, "b");
         let p: Vec<V2> = (0..6).map(|k| { let t = 2.0 * PI * k as f64 / 6.0 + PI / 8.0; [x + r * t.cos(), y + r * t.sin()] }).collect();
@@ -516,11 +520,11 @@ impl B<'_> {
     }
     /// A small round table and two chairs.
     fn setting(&mut self, x: f64, y: f64, z: f64, a: f64) {
-        if self.m.l == 2 { self.flat("ShopF", x - 0.85, y - 0.6, x + 0.85, y + 0.6, z + 0.06) } // (table and chairs as one patch)
+        if self.m.l == 2 && z < 1.0 { self.flat("ShopF", x - 0.85, y - 0.6, x + 0.85, y + 0.6, z + 0.06) } // (table and chairs as one patch on the pale pavement)
         if !self.m.near() { if self.m.mid() { self.m.bx("Trim", x - 0.36, y - 0.36, z + 0.6, x + 0.36, y + 0.36, z + 0.76, "b") } return }
         self.cyl("Frame", x, y, 0.24, 0.05, z, z + 0.1, 5, false, false);
         self.m.bx("Frame", x - 0.04, y - 0.04, z + 0.05, x + 0.04, y + 0.04, z + 0.72, "bt");
-        self.cyl("Trim", x, y, 0.4, 0.4, z + 0.7, z + 0.76, 6, true, false);
+        self.cyl("Trim", x, y, 0.4, 0.4, z + 0.7, z + 0.76, 6, true, true);
         for k in 0..2 { let t = a + PI * k as f64; self.chair(x + t.sin() * 0.75, y + t.cos() * 0.75, z, t) }
     }
     fn lamp(&mut self, w: Wall, u: f64, o: f64, z: f64) {
@@ -569,7 +573,7 @@ impl B<'_> {
         if !self.m.near() {
             if self.m.l == 2 { self.f(w, "Pane~", &[[a, 0.0, z + 0.06], [b, 0.0, z + 0.06], [b, out, z + 0.06], [a, out, z + 0.06]], [0.0, 0.0, 1.0]); self.q(w, "Trim", a, b, out, z - 0.16, z + 0.16); return }
             self.fu(w, "Glass", &[[a, 0.0, z + 0.06], [b, 0.0, z + 0.06], [b, out, z + 0.06], [a, out, z + 0.06]], [0.0, 0.0, 1.0], &[[0.2, 0.9], [1.2, 0.9], [1.2, 1.4], [0.2, 1.4]], [9.0, 9.0]);
-            self.q(w, "Trim", a, b, out, z - 0.1, z + 0.12);
+            self.q(w, "Trim", a, b, out, z - 0.1, z + 0.12); self.f(w, "Trim", &[[a, out - 0.12, z + 0.12], [b, out - 0.12, z + 0.12], [b, out, z + 0.12], [a, out, z + 0.12]], [0.0, 0.0, 1.0]);
             if self.m.mid() { let n = rnd0((b - a) / 1.2, 2.0); for k in 0..=n { let u = cl(a + (b - a) * k as f64 / n as f64, a + 0.06, b - 0.06); self.f(w, "Trim", &[[u - 0.06, 0.0, z + 0.1], [u + 0.06, 0.0, z + 0.1], [u + 0.06, out, z + 0.12], [u - 0.06, out, z + 0.12]], [0.0, 0.0, 1.0]) } }
             return;
         }
@@ -762,16 +766,127 @@ impl B<'_> {
         self.m.bx("Trim", x - 0.3, y0, z + 0.2, x + 0.3, y1, z + 0.72, ""); self.m.bx("Copper", x - 0.4, y1 - 0.95, z + 0.72, x + 0.4, y1 - 0.1, z + 1.0, "b");
         for k in 0..2 { let y = y0 + (y1 - y0) * (0.2 + 0.6 * k as f64); self.m.bx("Timber", x - 0.45, y - 0.1, z, x + 0.45, y + 0.1, z + 0.2, "b") }
     }
-    /// A paved patch with planters down its sides and a bench.
+    /// A raised lawn in a stone kerb, with a few shrubs along its middle.
+    fn lawn(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, z: f64) {
+        if x1 - x0 < 0.7 || y1 - y0 < 0.7 { return }
+        let l = std::mem::replace(&mut self.m.l, 0);
+        self.m.bx("Trim", x0, y0, z, x1, y1, z + 0.38, "b");
+        self.flat("Lawn", x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2, z + 0.42);
+        self.m.l = l;
+        let n = rnd0((y1 - y0) / 3.2, 1.0);
+        for k in 0..n {
+            let (x, y) = ((x0 + x1) / 2.0 + (x1 - x0) * if k % 2 == 0 { 0.16 } else { -0.16 }, y0 + (y1 - y0) * (k as f64 + 0.5) / n as f64);
+            let q = (x1 - x0).min(y1 - y0).mul_add(0.24, 0.0).min(0.75);
+            if self.m.l > 0 { self.m.bx("Green", x - q * 0.85, y - q * 0.85, z + 0.4, x + q * 0.85, y + q * 0.85, z + 0.4 + q * 1.3, "b") }
+            self.bush(x, y, z + 0.38, q, q * 1.7)
+        }
+    }
+    /// A window set on a party wall: a stone frame a hand proud of the brick, its sill at z.
+    fn sidewin(&mut self, w: Wall, z: f64) {
+        let (g, h) = (0.5, 1.65);
+        if self.m.l == 2 { self.q(w, "Pane~", -g, g, 0.05, z, z + h); return }
+        self.bx(w, "Trim", -g - 0.16, g + 0.16, 0.0, 0.14, z - 0.16, z, "k"); self.bx(w, "Trim", -g - 0.16, g + 0.16, 0.0, 0.14, z + h, z + h + 0.26, "k");
+        for s in [-1.0, 1.0] { self.bx(w, "Trim", s * (g + 0.05) - 0.05, s * (g + 0.05) + 0.05, 0.0, 0.09, z, z + h, "kbt") }
+        self.gl(w, &[[-g, z], [g, z], [g, z + h], [-g, z + h]], 0.03);
+        if self.m.near() { self.bx(w, "Frame", -0.03, 0.03, 0.03, 0.07, z, z + h, "kbt"); self.bx(w, "Frame", -g, g, 0.03, 0.08, z + h * 0.5 - 0.04, z + h * 0.5 + 0.04, "klr") }
+    }
+    /// A flat strip of metal along a ridge or a hip from a to b.
+    fn cap(&mut self, mat: &str, a: V3, b: V3, n: V3, hw: f64) {
+        let (t, u) = (norm(sub(b, a)), mul(norm(n), 0.06));
+        let s = mul(norm(cross(n, t)), hw);
+        self.face(mat, &[add(sub(a, s), u), add(add(a, s), u), add(add(b, s), u), add(sub(b, s), u)], n)
+    }
+    /// A dormer with a small gable: `w` runs along the eaves, its front stands at `o`, its foot at z, on a slope that
+    /// rises `t` metres for each metre inward.
+    fn dormer(&mut self, w: Wall, u: f64, o: f64, z: f64, hw: f64, h: f64, t: f64) {
+        let (rise, v) = (hw * 0.62, 0.17);
+        let (z1, zr, back) = (z + h, z + h + rise, o - (h + rise) / t - 0.12);
+        for s in [-1.0, 1.0] { self.f(w, "Slate", &[[u + s * hw, o, z - 0.05], [u + s * hw, back, z - 0.05], [u + s * hw, back, z1], [u + s * hw, o, z1]], [s, 0.0, 0.0]) }
+        self.f(w, "Trim", &[[u - hw, o, z - 0.1], [u + hw, o, z - 0.1], [u + hw, o, z1], [u, o, zr], [u - hw, o, z1]], [0.0, 1.0, 0.0]);
+        let (g, a, b) = (hw * 0.68, z + 0.22, z1 + 0.02);
+        if self.m.l == 2 { self.q(w, "Pane~", u - g, u + g, o + 0.05, a, b) } else {
+            self.gl(w, &[[u - g, a], [u + g, a], [u + g, b], [u - g, b]], o + 0.03);
+            if self.m.near() {
+                self.bx(w, "Trim", u - 0.05, u + 0.05, o, o + 0.08, a, b, "kbt"); self.bx(w, "Trim", u - g, u + g, o, o + 0.08, a + (b - a) * 0.55, a + (b - a) * 0.55 + 0.08, "klr");
+                for s in [-1.0, 1.0] { let c = u + s * (hw + g) / 2.0; self.bx(w, "Trim", c - (hw - g) / 2.0, c + (hw - g) / 2.0, o, o + 0.12, a, b, "kb") }
+                self.bx(w, "Trim", u - hw - 0.06, u + hw + 0.06, o - 0.05, o + 0.2, z + 0.06, a, "k")
+            } else { self.q(w, "Trim", u - 0.08, u + 0.08, o + 0.05, a, b) }
+        }
+        let (e, dz, f, th) = (hw + v, rise * (hw + v) / hw, o + 0.24, 0.16);
+        for s in [-1.0, 1.0] {
+            let p = |x: f64, o: f64, z: f64| [u + s * x, o, z];
+            self.f(w, "Copper", &[p(0.0, f, zr + th), p(0.0, back, zr + th), p(e, back, zr + th - dz), p(e, f, zr + th - dz)], [s * rise, 0.0, hw]);
+            if self.m.l == 2 { continue }
+            self.f(w, "Trim", &[p(0.0, f, zr), p(e, f, zr - dz), p(e, f, zr + th - dz), p(0.0, f, zr + th)], [0.0, 1.0, 0.0]);
+            if self.m.near() { self.f(w, "Trim", &[p(e, f, zr - dz), p(e, back, zr - dz), p(e, back, zr + th - dz), p(e, f, zr + th - dz)], [s, 0.0, 0.0]); self.f(w, "Trim", &[p(0.0, f, zr), p(0.0, back, zr), p(e, back, zr - dz), p(e, f, zr - dz)], [-s * rise, 0.0, -hw]) }
+        }
+    }
+    /// A window lying in a slope, from o0 (low) to o1 (high) inward of the eaves `w`.
+    fn rooflight(&mut self, w: Wall, u: f64, o0: f64, o1: f64, z: f64, t: f64) {
+        let n = [0.0, t, 1.0];
+        let p = |u: f64, i: f64, e: f64| [u, -i + e * t * 0.7, z + i * t + e];
+        self.f(w, "Trim", &[p(u - 0.68, o0, 0.08), p(u + 0.68, o0, 0.08), p(u + 0.68, o1, 0.08), p(u - 0.68, o1, 0.08)], n);
+        let q = [p(u - 0.5, o0 + 0.14, 0.12), p(u + 0.5, o0 + 0.14, 0.12), p(u + 0.5, o1 - 0.14, 0.12), p(u - 0.5, o1 - 0.14, 0.12)];
+        if self.m.l == 2 { self.f(w, "Pane~", &q, n) } else { self.fu(w, "Glass", &q, n, &[[0.2, 0.9], [1.2, 0.9], [1.2, 1.9], [0.2, 1.9]], [9.0, 9.0]) }
+    }
+    /// A pitched roof over a long narrow house, ridge front to back, hipped at both ends or (`gable`) with a glazed gable
+    /// towards the street. Dormers sit on the bay lines of the house: `every` bay on the east slope, or every second one.
+    fn pitched(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, gable: bool, every: bool) {
+        let (m, hw, d, t) = ((x0 + x1) / 2.0, (x1 - x0) / 2.0, y1 - y0, 0.78);
+        let (ze, zr) = (z + 0.4, z + 0.4 + hw * t);
+        let hy = (hw * 0.8).min(d * 0.32);
+        let (ya, yb) = (if gable { y0 } else { y0 + hy }, y1 - hy);
+        self.m.bx("Trim", x0, y0, z, x1, y1, ze, "bt");
+        for (x, s) in [(x0, -1.0), (x1, 1.0)] { self.face("Slate", &[[x, y0, ze], [x, y1, ze], [m, yb, zr], [m, ya, zr]], [s * t, 0.0, 1.0]) }
+        self.face("Slate", &[[x0, y1, ze], [x1, y1, ze], [m, yb, zr]], [0.0, 1.0, 1.0]);
+        if !gable { self.face("Slate", &[[x0, y0, ze], [x1, y0, ze], [m, ya, zr]], [0.0, -1.0, 1.0]) }
+        let l = std::mem::replace(&mut self.m.l, 0);
+        self.m.bx("Copper", m - 0.16, ya, zr - 0.08, m + 0.16, yb, zr + 0.1, if l == 0 { "" } else { "b" });
+        self.m.l = l;
+        for (x, s) in [(x0, -1.0), (x1, 1.0)] {
+            self.cap("Copper", [x, y1, ze], [m, yb, zr], [s, 1.0, 1.4], 0.13);
+            if !gable { self.cap("Copper", [x, y0, ze], [m, ya, zr], [s, -1.0, 1.4], 0.13) }
+        }
+        let inside = |y: f64, g: f64| y - g > ya + if gable { 0.5 } else { -0.35 * hy } && y + g < yb + 0.35 * hy;
+        if gable {
+            let (w, own) = (Wall::new([x0, y0], [1.0, 0.0]), self.own);
+            self.f(w, own, &[[0.0, 0.0, ze], [2.0 * hw, 0.0, ze], [hw, 0.0, zr]], [0.0, 1.0, 0.0]);
+            for (a, b) in [([0.0, ze], [hw, zr]), ([hw, zr], [2.0 * hw, ze])] {
+                // the raised verge
+                let p = |q: V2, o: f64, e: f64| [q[0], o, q[1] + e];
+                self.f(w, "Trim", &[p(a, 0.12, -0.12), p(b, 0.12, -0.12), p(b, 0.12, 0.2), p(a, 0.12, 0.2)], [0.0, 1.0, 0.0]);
+                self.f(w, "Trim", &[p(a, 0.12, 0.2), p(b, 0.12, 0.2), p(b, -0.25, 0.2), p(a, -0.25, 0.2)], [a[1] - b[1], 0.0, b[0] - a[0]]);
+                self.f(w, "Trim", &[p(a, -0.25, -0.1), p(b, -0.25, -0.1), p(b, -0.25, 0.2), p(a, -0.25, 0.2)], [0.0, -1.0, 0.0])
+            }
+            // tall glass doors to the terrace
+            let g = (hw * 0.42).min(1.5);
+            let top = |u: f64| (ze + (hw - u) * t - 0.5).min(z + 2.75);
+            self.f(w, "Trim", &[[hw - g - 0.16, 0.05, z], [hw + g + 0.16, 0.05, z], [hw + g + 0.16, 0.05, top(g) + 0.16], [hw, 0.05, top(0.0) + 0.3], [hw - g - 0.16, 0.05, top(g) + 0.16]], [0.0, 1.0, 0.0]);
+            if self.m.l == 2 { self.q(w, "Pane~", hw - g, hw + g, 0.1, z + 0.2, top(g)) } else {
+                self.gl(w, &[[hw - g, z + 0.15], [hw + g, z + 0.15], [hw + g, top(g)], [hw, top(0.0) + 0.12], [hw - g, top(g)]], 0.09);
+                let near = self.m.near();
+                for u in if near { vec![hw - g / 2.0, hw, hw + g / 2.0] } else { vec![hw] } { self.bx(w, "Frame", u - 0.05, u + 0.05, 0.09, 0.15, z, top((u - hw).abs()).max(top(g)), "kb") }
+            }
+        }
+        if hw < 2.0 { return }
+        let (e, w, gw) = (Wall::new([x1, y0], [0.0, 1.0]), Wall::new([x0, y1], [0.0, -1.0]), cl(hw * 0.27, 0.62, 0.95));
+        let h = (hw * t - 0.45 * t - gw * 0.62 - 0.35).min(1.35);
+        let n = (y1 - self.y0) / self.bay;
+        for j in 0..n.ceil() as usize {
+            let y = self.y0 + (j as f64 + 0.5) * self.bay;
+            if !inside(y, gw) { continue }
+            for (w, u, all) in [(e, y - y0, every), (w, y1 - y, false)] {
+                if h > 0.7 && (all || j % 2 == 1) { self.dormer(w, u, -0.45, ze + 0.45 * t, gw, h, t) } else { self.rooflight(w, u, hw * 0.3, hw * 0.3 + 1.5_f64.min(hw * 0.5), ze, t) }
+            }
+        }
+    }
+    /// A paved patch round a raised lawn, and a bench.
     fn garden(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, z: f64) {
-        let far = self.m.l == 2;
-        if far { self.flat("Paving", x0, y0, x1, y1, z + 0.09); for x in [x0 + 0.12, x1 - 0.72] { if x1 - x0 > 3.0 || x == x0 + 0.12 { self.flat("Green~", x, y0 + 0.2, x + 0.6, y1 - 0.2, z + 0.5) } } } else { self.m.bx("Paving", x0, y0, z, x1, y1, z + 0.09, "b") }
-        self.mute = far;
-        let (w, z, n) = (x1 - x0, z + 0.09, rnd0((y1 - y0) / 2.6, 1.0));
-        let s = (y1 - y0) / n as f64;
-        for k in 0..n { for x in [x0 + 0.12, x1 - 0.72] { if w > 3.0 || x == x0 + 0.12 { self.planter(x, y0 + s * k as f64 + 0.2, x + 0.6, y0 + s * (k + 1) as f64 - 0.2, z, 0.42, "Timber") } } }
-        self.mute = false;
-        self.bench((x0 + x1) / 2.0 + if w > 3.0 { 0.0 } else { 0.4 }, y1 - 0.45, z)
+        if self.m.l == 2 { self.flat("Paving", x0, y0, x1, y1, z + 0.09) } else { self.m.bx("Paving", x0, y0, z, x1, y1, z + 0.09, "b") }
+        let (w, z) = (x1 - x0, z + 0.09);
+        let e = cl(w * 0.14, 0.35, 0.9);
+        self.lawn(x0 + e, y0 + 0.5, x1 - e, y1 - if y1 - y0 > 3.0 { 1.2 } else { 0.5 }, z);
+        if y1 - y0 > 3.0 && w > 2.6 { self.bench((x0 + x1) / 2.0, y1 - 0.5, z) }
     }
     /// A skylight: a curb, sloping glass both ways, glazing bars, a ridge cap.
     fn lantern(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, h: f64) {
@@ -782,13 +897,13 @@ impl B<'_> {
         for (p, n) in [
             (vec![[a, b, zb], [a, d, zb], [m, d - hy, zt], [m, b + hy, zt]], [-1.0, 0.0, 1.0]), (vec![[c, b, zb], [c, d, zb], [m, d - hy, zt], [m, b + hy, zt]], [1.0, 0.0, 1.0]),
             (vec![[a, b, zb], [c, b, zb], [m, b + hy, zt]], [0.0, -1.0, 1.0]), (vec![[a, d, zb], [c, d, zb], [m, d - hy, zt]], [0.0, 1.0, 1.0]),
-        ] { let uv: Vec<V2> = p.iter().map(|p| [if n[0] != 0.0 { p[1] } else { p[0] } * 0.1 + 0.3, 0.8 + p[2] - zb]).collect(); if self.m.l == 2 && n[1] != 0.0 { self.face("Pane~", &p, n) } else { self.face_uv("Glass", &p, n, Some(&uv), [9.0, 9.0]) } }
+        ] { let uv: Vec<V2> = p.iter().map(|p| [if n[0] != 0.0 { p[1] } else { p[0] } * 0.1 + 0.3, 0.8 + p[2] - zb]).collect(); if self.m.l == 2 && n[1] != 0.0 { self.face("Pane~", &p, n) } else if self.m.l == 2 { self.face("PaneB~", &p, n) } else { self.face_uv("Glass", &p, n, Some(&uv), [9.0, 9.0]) } }
         if self.m.l == 2 { self.flat("Trim", m - 0.2, b + hy - 0.2, m + 0.2, d - hy + 0.2, zt + 0.1); return }
         if self.m.l == 1 {
             // the bars as flat strips just over the glass
             let n = rnd0((d - b - 2.0 * hy) / 1.6, 2.0);
             for k in 0..=n { let y = b + hy + (d - b - 2.0 * hy) * k as f64 / n as f64; for (x, g) in [(a, -1.0), (c, 1.0)] { let (e, t) = (0.05, 0.055); self.face("Trim", &[[x + g * e, y - t, zb + e], [x + g * e, y + t, zb + e], [m + g * e, y + t, zt + e], [m + g * e, y - t, zt + e]], [g, 0.0, 1.0]) } }
-            for (x, g) in [(a, -1.0), (c, 1.0)] { for (y, yy, q) in [(b, b + hy, -1.0), (d, d - hy, 1.0)] { let t = 0.07; self.face("Trim", &[[x + g * 0.03 - g * t, y, zb + 0.06], [x + g * 0.03 + g * t, y, zb + 0.06], [m + g * t, yy, zt + 0.08], [m - g * t, yy, zt + 0.08]], [g, q, 1.0]) } }
+            for (x, g) in [(a, -1.0), (c, 1.0)] { for (y, yy, q) in [(b, b + hy, -1.0), (d, d - hy, 1.0)] { let t = 0.12; self.face("Trim", &[[x + g * 0.03 - g * t, y, zb + 0.06], [x + g * 0.03 + g * t, y, zb + 0.06], [m + g * t, yy, zt + 0.08], [m - g * t, yy, zt + 0.08]], [g, q, 1.0]) } }
             self.m.bx("Trim", m - 0.1, b + hy - 0.1, zt - 0.02, m + 0.1, d - hy + 0.1, zt + 0.14, "b");
             return;
         }
@@ -842,6 +957,7 @@ impl B<'_> {
         let (leg, h, k) = (1.5, 2.0, r * 0.62);
         if !self.m.near() {
             let n = self.m.pick(10, 8, 6);
+            if self.m.l == 2 { self.m.bx("Frame", x - k * 0.7, y - k * 0.7, z, x + k * 0.7, y + k * 0.7, z + leg + 0.2, "bt") } // (its legs as one dark block)
             if self.m.mid() { for sx in [-1.0, 1.0] { for sy in [-1.0, 1.0] { self.m.bx("Frame", x + sx * k - 0.1, y + sy * k - 0.1, z, x + sx * k + 0.1, y + sy * k + 0.1, z + leg, "bt") } } }
             if self.m.mid() { self.m.bx("Frame", x - r * 0.9, y - r * 0.9, z + leg, x + r * 0.9, y + r * 0.9, z + leg + 0.16, "b") }
             self.cyl("Timber", x, y, r, r * 0.95, z + leg + 0.16, z + leg + 0.16 + h, n, false, false); self.cyl("Copper", x, y, r * 1.14, 0.0, z + leg + 0.16 + h, z + leg + 1.01 + h, n, true, false);
@@ -899,14 +1015,27 @@ impl B<'_> {
         self.rail(x0 + 0.05, y0 + 0.05, x1 - 0.05, y1 - 0.05, z1, sides);
         let c = [[x0 + 0.16, y0 + 0.16], [x1 - 0.16, y0 + 0.16], [x1 - 0.16, y1 - 0.16], [x0 + 0.16, y1 - 0.16]];
         for c in c { self.m.bx("Timber", c[0] - 0.11, c[1] - 0.11, z1, c[0] + 0.11, c[1] + 0.11, z1 + 2.6, "b") }
-        self.lights(c[0], c[2], z1 + 2.55, 0.45);
-        if !self.lite { self.lights(c[1], c[3], z1 + 2.55, 0.45) }
-        self.lights(c[0], c[1], z1 + 2.55, 0.3);
-        self.mute = self.m.l == 2; self.planter(x0 + 0.25, y1 - 0.75, x1 - 0.25, y1 - 0.22, z1, 0.45, "Trim");
-        if self.mute { self.flat("Trim", x0 + 0.25, y1 - 0.8, x1 - 0.25, y1 - 0.2, z1 + 0.4) }
-        self.mute = false;
+        let wide = w > 8.5;
+        if wide {
+            // lamps along both edges, on posts every six metres or so
+            let k = rnd0(w / 6.0, 2.0);
+            let x = |i: usize| c[0][0] + (c[1][0] - c[0][0]) * i as f64 / k as f64;
+            for y in [c[0][1], c[2][1]] { for i in 0..k { if i > 0 { self.m.bx("Timber", x(i) - 0.11, y - 0.11, z1, x(i) + 0.11, y + 0.11, z1 + 2.6, "b") } self.lights([x(i), y], [x(i + 1), y], z1 + 2.55, 0.3) } }
+        } else {
+            self.lights(c[0], c[2], z1 + 2.55, 0.45);
+            if !self.lite { self.lights(c[1], c[3], z1 + 2.55, 0.45) }
+            self.lights(c[0], c[1], z1 + 2.55, 0.3)
+        }
+        // planters along the back, parted for a door ('d')
+        let g = (w * 0.23).min(1.7);
+        for (p, q) in if sides.contains('d') { vec![(x0 + 0.25, x0 + w / 2.0 - g), (x0 + w / 2.0 + g, x1 - 0.25)] } else { vec![(x0 + 0.25, x1 - 0.25)] } {
+            self.mute = self.m.l == 2;
+            self.planter(p, y1 - 0.75, q, y1 - 0.22, z1, 0.45, "Trim");
+            if self.mute { self.flat("Trim", p, y1 - 0.8, q, y1 - 0.2, z1 + 0.4) }
+            self.mute = false
+        }
         let k = cl(((d - 1.4) / 2.5).trunc(), 1.0, 2.0) as usize;
-        let m = if self.lite || self.sh == 2 { 1 } else { cl(((w - 0.6) / 2.5).trunc(), 1.0, 2.0) as usize };
+        let m = if wide { rnd0(w / 3.4, 2.0) } else if self.lite || self.sh == 2 { 1 } else { cl(((w - 0.6) / 2.5).trunc(), 1.0, 2.0) as usize };
         for i in 0..k { for j in 0..m {
             let (x, y) = (x0 + w * (j as f64 + 0.5) / m as f64, y0 + 0.3 + (d - 1.2) * (i as f64 + 0.5) / k as f64);
             self.setting(x, y, z1, 0.5 + 1.1 * ((i + j) % 3) as f64);
@@ -924,8 +1053,8 @@ impl B<'_> {
     fn dress(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, kind: &str) {
         let (w, d, m) = (x1 - x0, y1 - y0, (x0 + x1) / 2.0);
         if w < 1.6 || d < 1.8 { return }
-        if kind != "deck" && w >= 2.4 { self.roofing(x0, y0, x1, y1, z) }
-        let (lw, off) = (cl(w - 1.9, 0.9, 2.9) / 2.0, (w / 2.0 - 0.95).min(1.6));
+        if !["deck", "pitch", "street", "attic"].contains(&kind) && w >= 2.4 { self.roofing(x0, y0, x1, y1, z) }
+        let (lw, off) = (cl(w - 1.9, 0.9, (w * 0.5).max(2.9)) / 2.0, (w / 2.0 - 0.95).min(1.6));
         match if w < 2.4 { "plain" } else { kind } {
             "lanterns" => {
                 let k = rnd0(d / 11.0, 1.0);
@@ -935,15 +1064,27 @@ impl B<'_> {
                 for i in 1..k { let q = y0 + c * i as f64; if i % 2 == 1 { self.hatch(m - off * 0.5, q, z); self.cowl(m + off, q - 0.3, z, 0.75); self.cowl(m + off, q + 0.5, z, 0.55) } else { self.duct(m, q - 0.9, q + 0.9, z) } }
                 if k == 1 && d > 5.5 { self.cowl(m - off, y1 - 0.8, z, 0.75); self.cowl(m - off + 0.75, y1 - 0.8, z, 0.55) }
             }
-            "terrace" => {
+            "pitch" => self.pitched(x0, y0 - 0.1, x1, y1 + 0.06, z, false, false),
+            "street" => self.pitched(x0, y0 - 0.1, x1, y1 + 0.06, z, false, true),
+            "attic" if d > 9.0 => {
+                let l = (d * 0.36).min(6.4);
+                self.terrace(x0 + 0.1, y0 + 0.1, x1 - 0.1, y0 + l, z, "Sd");
+                self.pitched(x0, y0 + l + 0.3, x1, y1 + 0.06, z, true, true)
+            }
+            "terrace" | "court" | "attic" => {
                 let l = (d * 0.5).min(7.2);
                 self.terrace(x0 + 0.2, y0 + 0.25, x1 - 0.2, y0 + 0.25 + l, z, "SN");
                 let mut r = y0 + 0.25 + l;
                 let hw = (w / 2.0 - 0.5).min(1.2);
-                if y1 - r > 3.9 { self.gablehut(m - hw, r + 0.25, m + hw, r + 3.1, z); r += 3.1 }
-                if y1 - r > 16.0 { self.cowl(m - off, r + 0.9, z, 0.75); self.cowl(m - off + 0.75, r + 0.9, z, 0.55); self.lanterns(m, lw, r + 1.2, y1, z) }
-                else if y1 - r > 5.0 { let (l, c) = (cl(y1 - r - 4.0, 1.6, 4.6) / 2.0, (r + y1) / 2.0 + 0.5); self.lantern(m - lw, c - l, m + lw, c + l, z, lw * 0.75); self.cowl(m - off, r + 0.9, z, 0.75); self.cowl(m - off + 0.75, r + 0.9, z, 0.55) }
-                else if y1 - r > 2.0 { self.cowl(m - 0.4, (r + y1) / 2.0, z, 0.75); self.cowl(m + 0.4, (r + y1) / 2.0, z, 0.55) }
+                if y1 - r > 3.9 { if kind == "court" { self.tank(m, r + 1.75, z, (w * 0.25).min(1.15)) } else { self.gablehut(m - hw, r + 0.25, m + hw, r + 3.1, z) } r += 3.1 }
+                if kind == "terrace" && self.sh == 1 && y1 - r > 5.5 { self.tank(m, r + 2.4, z, (w * 0.25).min(1.25)); r += 4.2 }
+                // what is left: a planted court at the back, and skylights evenly spaced before it
+                let g = if y1 - r > 8.5 { 5.2 } else { 0.0 };
+                if g > 0.0 { self.garden(x0 + 0.4, y1 - 0.4 - g, x1 - 0.4, y1 - 0.4, z) }
+                let e = y1 - g;
+                if e - r > 14.0 { self.lanterns(m, lw, r, e, z) }
+                else if e - r > 3.2 { let l = cl(e - r - 1.8, 1.6, 5.6) / 2.0; self.lantern(m - lw, (r + e) / 2.0 - l, m + lw, (r + e) / 2.0 + l, z, lw * 0.75) }
+                else if e - r > 1.6 { self.lawn(x0 + 0.4, r + 0.35, x1 - 0.4, e - 0.35, z) }
             }
             "tank" => {
                 let l = cl(d * 0.3, 1.8, 5.0);
@@ -958,14 +1099,18 @@ impl B<'_> {
                 }
             }
             "deck" => self.terrace(x0 + 0.15, y0 + 0.2, x1 - 0.15, y1 - 0.2, z, ""),
-            "beds" => { let g = (d - 0.3).min(5.5); self.garden(x0 + 0.45, y0 + 0.15, x1 - 0.45, y0 + 0.15 + g, z) }
+            "beds" => { let g = (d - 0.3).min(5.5); self.garden(x0 + 0.45, y0 + 0.15, x1 - 0.45, y0 + 0.15 + g, z); let r = y1 - y0 - g; if r > 3.6 { let (c, l) = (y0 + g + r / 2.0 + 0.1, cl(r - 1.8, 1.5, 5.6) / 2.0); self.lantern(m - lw, c - l, m + lw, c + l, z, lw * 0.75) } }
             "small" => {
                 let l = cl(d - 2.4, 1.2, 4.2) / 2.0;
                 let c = y0 + 0.8 + l;
                 self.lantern(m - lw, c - l, m + lw, c + l, z, lw * 0.75);
                 if y1 - c - l > 1.0 { self.cowl(m - off, c + l + 0.6, z, 0.6); self.cowl(m - off + 0.7, c + l + 0.6, z, 0.45) }
             }
-            _ => { self.cowl(m, y0 + d * 0.3, z, 0.75); self.cowl(m - 0.3, y0 + d * 0.7, z, 0.75) }
+            _ => {
+                // too narrow for people: planted beds with a gap between them
+                let k = rnd0(d / 5.0, 1.0);
+                for i in 0..k { self.lawn(x0 + 0.2, y0 + d * i as f64 / k as f64 + 0.35, x1 - 0.2, y0 + d * (i + 1) as f64 / k as f64 - 0.35, z) }
+            }
         }
     }
     fn finial(&mut self, w: Wall, u: f64, z: f64, o: f64, s: f64) { let p = w.at(u, o, 0.0); self.spike(p[0], p[1], z, s, 0.46 * s) }
@@ -1023,7 +1168,7 @@ impl B<'_> {
                     let ww = (c * 0.66).min(1.9);
                     for k in 0..n { let (d, u) = (door && k == 0, a + c * (k as f64 + 0.5)); ops.push(Win { head: "cap", sill: !d, ..win(u - ww / 2.0, u + ww / 2.0, sill(d, 0.85), top - 0.35, 0.0) }) }
                     self.wall(w, mat, a, b, z0, z1, &ops);
-                    if f < nf - 1 { self.bx(w, "Trim", a, b, 0.0, 0.08, z1 - 0.1, z1 + 0.08, "k") }
+                    if f < nf - 1 { self.band(w, "Trim", a, b, 0.0, 0.08, z1 - 0.1, z1 + 0.08, "k") }
                 }
             }
         }
@@ -1033,7 +1178,7 @@ impl B<'_> {
         let pt = rr + [0.95, 1.05, 0.8, 0.75][t] + e * 0.75; // height of the parapet at the party walls
         if self.m.mid() { self.q(w, mat, a, b, 0.0, if one { GH + 0.1 } else { rr }, rr + 0.12) }
         for (p, q, cc) in [(0.0, a, corner[0]), (b, l, corner[1])] {
-            self.keep(w, mat, p, q, -0.4, 0.1, if one { GH } else { gh } + 0.1, pt + 0.12, self.m.pick("b", "bt", "bt"));
+            self.keep(w, mat, p, q, -0.4, 0.1, if one { GH } else { gh } + 0.1, pt + 0.12, self.m.pick("", "bt", "bt"));
             if !cc { self.coping(w, p - 0.06, q + 0.06, pt + 0.12, -0.46, 0.17, 0.16); self.finial(w, (p + q) / 2.0, pt + 0.28, -0.15, 1.0) }
         }
         let zz = rr + 0.12;
@@ -1054,7 +1199,7 @@ impl B<'_> {
                 let ka = self.m.pick(8, 6, 4);
                 let y = arc(m - c, m + c, pt + 0.6, ri, ka);
                 let mut p = vec![[m - c - 0.5, pt + 0.6], [m - c - 0.01, pt + 0.6]];
-                p.extend(&y[1..ka]);
+                p.extend(&y[1..y.len() - 1]);
                 p.extend([[m + c + 0.01, pt + 0.6], [m + c + 0.5, pt + 0.6]]);
                 self.curved(w, mat, &p, pt + 0.34, -0.4, 0.2);
                 self.disc(w, "Canvas", m, pt + 0.62 + ri * 0.42, 0.3, 0.05, 12, "Trim")
@@ -1141,7 +1286,8 @@ impl B<'_> {
             }
             let (fi, fm) = (i as f64, nm as f64);
             let pt = (rr + 0.55).max(if !main { h.rp } else if i == 0 { h.pt + 0.02 } else { rr + if fi < (fm * 0.3).max(1.0) { 1.25 } else if fi < fm * 0.65 { 0.95 } else { 0.65 } });
-            for (q0, q1, j) in [(u0, a, "l"), (b, u1, "r")] { self.pier(w, mat, q0, q1, 0.1, gh, rr + 0.02, &format!("kbt{j}")) }
+            let step = |k: usize| k == if rich { nm } else { nb - nm }; // (where the main block ends over the wing, and at the corners, the end of the pier shows)
+            for (q0, q1, j) in [(u0, a, if k == 0 || step(k) { "" } else { "l" }), (b, u1, if k + 1 == nb || step(k + 1) { "" } else { "r" })] { self.pier(w, mat, q0, q1, 0.1, gh, rr + 0.02, &format!("kbt{j}")) }
             self.q(w, mat, a, b, 0.0, if nf == 1 { gh } else { rr }, rr + 0.02);
             if rich { self.corbels(w, mat, a, b, rr - 0.02, if self.lite { 1.15 } else { 0.95 }, 0.13, 0.26) }
             else if nf > 1 { for z in [gh + 0.5, rr - 0.4] { if (z > gh + 0.5 || !self.lite) && u0 > 0.5 && sg.map(|s| s + 1) != Some(k) { self.star(w, u0, z) } } }
@@ -1151,7 +1297,7 @@ impl B<'_> {
         for (u0, u1, rr, pt) in run {
             // at the street it meets the corner post
             let (s, e) = (rich && u0 == 0.0, !rich && u1 > l - 0.01);
-            self.keep(w, mat, u0 + if s { 0.41 } else { 0.0 }, u1 - if e { 0.41 } else { 0.0 }, -0.36, 0.1, rr + 0.02, pt, "bt");
+            self.keep(w, mat, u0 + if s { 0.41 } else { 0.0 }, u1 - if e { 0.41 } else { 0.0 }, -0.36, 0.1, rr + 0.02, pt, self.m.pick("t", "bt", "bt"));
             self.coping(w, u0 + if s { 0.45 } else { 0.0 }, u1 - if e { 0.45 } else { 0.0 }, pt, -0.42, 0.18, 0.16)
         }
         if let Some(s) = sg { let z = floors_z(gh, h.rr, h.nf); self.wallsign(w, mat, s as f64 * p + 0.46, (s + 2) as f64 * p - 0.46, z[h.nf - 1] + if h.nf == 2 { 0.1 } else { 0.02 }, h.rr + 0.42) }
@@ -1184,8 +1330,8 @@ impl B<'_> {
         }
         if zs.len() > 1 { self.q(w, mat, a, b, 0.0, z1, z1 + 0.02) }
         self.bare = false;
-        self.keep(w, mat, 0.0, l, -0.36, 0.08, z1 + 0.02, pt, "bt");
-        self.coping(w, -corner[0] * 0.1, l + corner[1] * 0.1, pt, -0.42, 0.16, 0.15);
+        self.keep(w, mat, 0.0, l, -0.36, 0.08, z1 + 0.02, pt, self.m.pick("t", "bt", "bt"));
+        self.coping(w, -corner[0] * 0.13, l + corner[1] * 0.13, pt, -0.42, 0.16, 0.15);
         if !low { self.pipe(w, b + 0.1, z1, 0.06) }
     }
     /// The glass roof of the passage.
@@ -1244,7 +1390,14 @@ impl B<'_> {
             // from afar: the door, one mullion each side, the transom
             self.leafdoor(w, m - dw / 2.0, m + dw / 2.0, o + 0.1, PV, zs, true);
             self.q(w, "Trim", a, b, o + 0.24, zs - 0.16, zs + 0.16);
-            { let t = 0.09; for u in [m - dw / 2.0, m + dw / 2.0] { self.q(w, "Trim", u - t, u + t, o + 0.1, PV + 2.15, zs) } }
+            { let t = self.m.pick(0.09, 0.09, 0.18); for u in [m - dw / 2.0, m + dw / 2.0] { self.q(w, "Trim", u - t, u + t, o + 0.1, PV + 2.15, zs) } }
+            if self.m.mid() {
+                // the bars of the fan, the glazing bars beside the doors and the rail over them, as strips
+                for k in 1..6 { let t = PI * k as f64 / 6.0; let (c, s, h, e) = (t.cos(), t.sin(), 0.09, r - 0.05); self.f(w, "Trim", &[[m + s * h, o + 0.12, zs - c * h], [m + c * e + s * h, o + 0.12, zs + s * e - c * h], [m + c * e - s * h, o + 0.12, zs + s * e + c * h], [m - s * h, o + 0.12, zs + c * h]], [0.0, 1.0, 0.0]) }
+                for (u0, u1) in [(a, m - dw / 2.0), (m + dw / 2.0, b)] { let c = (u0 + u1) / 2.0; self.q(w, "Trim", c - 0.07, c + 0.07, o + 0.1, 0.8, zs) }
+                let zm = PV + 2.6 + (zs - PV - 2.6) * 0.55;
+                if zs - zm > 1.0 { self.q(w, "Trim", a, b, o + 0.16, zm - 0.1, zm + 0.1) }
+            }
             if self.m.l == 2 { for s in arc(a, b, zs, r, ka).windows(2) { let (p, q) = (s[0], s[1]); self.f(w, mat, &[[p[0], 0.0, p[1]], [q[0], 0.0, q[1]], [q[0], o, q[1]], [p[0], o, p[1]]], [m - (p[0] + q[0]) / 2.0, 0.0, zs - 0.1 - (p[1] + q[1]) / 2.0]) } }
             self.f(w, "Timber", &[[a, 0.0, PV + 0.03], [b, 0.0, PV + 0.03], [b, o, PV + 0.03], [a, o, PV + 0.03]], [0.0, 0.0, 1.0]);
             self.gatehead(w, l, rr, vs, rise, mat, [a, b, zo, zt, pw]);
@@ -1358,7 +1511,7 @@ impl B<'_> {
     fn archcanopy(&mut self, a: f64, b: f64, y0: f64, y1: f64, z: f64, rise: f64) {
         let (k, w, l, fm, d) = (self.m.pick(8, 8, 4), Wall::new([a, y0], [1.0, 0.0]), b - a, "Cornice", y1 - y0);
         let p = arc(0.0, l, z, rise, k);
-        for c in p.windows(2) { let ([u, za], [v, zb]) = (c[0], c[1]); for (q, e) in [(1.0, 0.0), (-1.0, -0.03)] { self.face_uv("Glass", &[[a + u, y0, za + e], [a + v, y0, zb + e], [a + v, y1, zb + e], [a + u, y1, za + e]], [(za - zb) * q, 0.0, (v - u) * q], Some(&[[0.2, 0.9], [1.2, 0.9], [1.2, 1.4], [0.2, 1.4]]), [9.0, 9.0]) } }
+        for c in p.windows(2) { let ([u, za], [v, zb]) = (c[0], c[1]); for (q, e) in [(1.0, 0.0), (-1.0, -0.03)] { self.face_uv(if self.m.l == 2 { "Pane~" } else { "Glass" }, &[[a + u, y0, za + e], [a + v, y0, zb + e], [a + v, y1, zb + e], [a + u, y1, za + e]], [(za - zb) * q, 0.0, (v - u) * q], Some(&[[0.2, 0.9], [1.2, 0.9], [1.2, 1.4], [0.2, 1.4]]), [9.0, 9.0]) } }
         if !self.m.near() {
             // ribs and purlins as flat strips just over the glass
             let up = 0.07;
@@ -1394,8 +1547,8 @@ impl B<'_> {
             seq = split(x0, a, &ones).into_iter().chain(split(b, x1, &ones)).enumerate().map(|(i, q)| (q, 1 - mirror(i))).collect();
             mt = (0..2 * k).map(|i| if k > 1 { mirror(i) } else { 0 }).collect();
             dl = mt.iter().map(|i| [0.0, 0.5][*i]).collect();
-            wg = vec![1, 2];
-            kinds = if k == 1 { vec![["terrace", "small"], ["tank", "small"]] } else { vec![["lanterns", "beds"], ["terrace", "small"], ["tank", "small"], ["lanterns", "beds"]] };
+            wg = vec![1];
+            kinds = if k == 1 { vec![["terrace", "beds"], ["court", "beds"]] } else { (0..2 * k).map(|i| if i == 0 || i == 2 * k - 1 { ["pitch", "beds"] } else if i + 1 == k { ["terrace", "small"] } else if i == k { ["court", "small"] } else { ["lanterns", "beds"] }).collect() };
             ps = Some([a, b])
         } else {
             let mut k = rnd0(wx / 7.3, 1.0);
@@ -1405,8 +1558,8 @@ impl B<'_> {
             seq = split(x0, x1, &ws).into_iter().enumerate().map(|(i, q)| (q, ty[i % ty.len()])).collect();
             mt = if k > 2 { (0..k).map(|i| i % 3).collect() } else { vec![1, 0] };
             dl = if k > 2 { vec![0.75, -0.2, 1.35, 0.2] } else { vec![-0.1, 1.2] };
-            wg = if nb > 5 { if k > 2 { vec![2, 1, 1, 2] } else { vec![2, 1] } } else { vec![2, 1, 2, 1] };
-            kinds = if k > 2 { vec![["lanterns", "deck"], ["terrace", "small"], ["tank", "beds"], ["lanterns", "small"]] } else { vec![["terrace", "small"], ["tank", "beds"]] };
+            wg = if nb > 5 { if k > 2 { vec![2, 3, 1, 2] } else { vec![2, 1] } } else { vec![2, 1, 2, 1] };
+            kinds = if k > 2 { vec![["pitch", "deck"], ["terrace", "beds"], ["pitch", "beds"], ["lanterns", "small"]] } else if k == 2 { vec![["terrace", "small"], ["pitch", "beds"]] } else { vec![["attic", "small"]] };
             ps = None
         }
         let mut hs: Vec<House> = vec![];
@@ -1434,7 +1587,8 @@ impl B<'_> {
             let (a, b, ye) = (h.x0 + if i == 0 { 0.36 } else { 0.18 }, h.x1 - if i == last { 0.36 } else { 0.18 }, if h.g > 0 { h.ym } else { y1 });
             let tone = if self.m.l == 2 { ["Roof~", "RoofB~"] } else { ["Roof", "RoofB"] }[if arcade { 0 } else { i % 2 }];
             self.flat(tone, h.x0, y0 + 0.02, h.x1, ye, h.rr);
-            self.dress(a, y0 + 0.5, b, ye - 0.42, h.rr, h.k[0]);
+            (self.bay, self.own) = (p, h.mat);
+            self.dress(a, y0 + 0.5, b, ye - 0.42, h.rr, if i == last && h.k[0] == "pitch" { "street" } else { h.k[0] });
             let c = |i: bool| if i { 1.0 } else { 0.0 };
             self.rear(Wall::new([h.x1, y1], [-1.0, 0.0]), l, h.mat, PV, h.r, h.gh, h.nw, false, h.rp - 0.05, [c(i == last), c(i == 0)]);
             if h.g > 0 {
@@ -1458,7 +1612,7 @@ impl B<'_> {
                 let own = if both.len() > 1 && z(&both[1]) > z(&both[0]) { both[1] } else { both[0] };
                 let (hi, low, m) = (z(&own), both.iter().map(&z).fold(f64::MAX, f64::min), (nb - own.g) as f64);
                 let mut tp = hi + if j < nb - own.g { if (j as f64) < m * 0.3 { 1.2 } else if (j as f64) < m * 0.65 { 0.9 } else { 0.6 } } else { 0.5 };
-                if both.len() == 1 { tp = tp.max(both[0].rr + 0.62) }
+                if both.len() == 1 { tp = tp.max(hs.iter().fold(0.0, |s: f64, h| s.max(h.rr)) + 0.62) } // (up to the foot of the glass, whichever side is the higher)
                 let (a, b) = (y0 + j as f64 * p + if j == 0 { 0.41 } else { 0.0 }, y0 + (j + 1) as f64 * p - if j + 1 < nb { 0.0 } else { 0.42 });
                 match run.last_mut() { Some(q) if (q.2, q.3, q.4) == (low, tp, own.mat) => q.1 = b, _ => run.push((a, b, low, tp, own.mat)) }
             }
@@ -1468,12 +1622,23 @@ impl B<'_> {
                 self.m.bx(mat, x - 0.18, a, low, x + 0.18, b, tp, l); self.m.bx("Trim", x - 0.27, a, tp, x + 0.27, b, tp + 0.15, ["", "b", "bf"][q as usize]);
                 self.m.l = q
             }
+            // windows where a side stands a storey over the lower roof beside it
+            for j in 0..nb {
+                let z = |h: Option<House>| h.map(|h| if j < nb - h.g { h.rr } else { h.r });
+                let tall = hs.iter().fold(0.0, |s: f64, h| s.max(h.rr));
+                let (zl, zr) = (z(l).unwrap_or(tall), z(r).unwrap_or(tall));
+                let back = both.iter().map(|h| nb - h.g).min().unwrap_or(nb);
+                if (zl - zr).abs() < 2.7 || (both.len() > 1 && ((j == 1 && p < 4.3) || j + 1 == back)) { continue }
+                let y = y0 + (j as f64 + 0.5) * p;
+                let (w, zb) = if zl > zr { (Wall::new([x + 0.18, y], [0.0, 1.0]), zr) } else { (Wall::new([x - 0.18, y], [0.0, -1.0]), zl) };
+                self.sidewin(w, zb + 1.0)
+            }
             if let (Some(l), Some(r)) = (l, r) {
                 // the last stretch of the taller back wall, seen over the lower neighbour
                 let z = |h: &House| if h.g > 0 { h.r } else { h.rr };
                 let (o, n, low) = if z(&l) > z(&r) { (l, 1.0, z(&r)) } else { (r, -1.0, z(&l)) };
                 if z(&o) - low > 0.05 { let zt = o.rp - 0.05; self.face(o.mat, &[[x + 0.02 * n, y1 - 0.42, low], [x + 0.02 * n, y1, low], [x + 0.02 * n, y1, zt], [x + 0.02 * n, y1 - 0.42, zt]], [n, 0.0, 0.0]) }
-                let o = if l.rr >= r.rr { l } else { r }; self.chimney(x, y0 + p + 0.9, o.rr + 0.72, 1.75, o.mat); self.chimney(x, y0 + (nb - l.g.max(r.g)) as f64 * p - 1.6, o.rr + 0.5, 1.5, o.mat) }
+                let o = if l.rr >= r.rr { l } else { r }; self.chimney(x, y0 + p + 0.9, o.rr + 0.72, 2.6, o.mat); self.chimney(x, y0 + (nb - l.g.max(r.g)) as f64 * p - 1.6, o.rr + 0.5, 2.4, o.mat) }
         }
         if let Some([a, b]) = ps {
             let rr = hs.iter().fold(0.0, |s: f64, h| s.max(h.rr));
@@ -1539,7 +1704,7 @@ impl B<'_> {
         let tone = if self.m.l == 2 { "Roof~" } else { "Roof" };
         let ke = ne.min((ne / 2).max(2)); // the porch covers this many bays of the side street
         let (ws, we) = (Wall::new([x0, y0], [1.0, 0.0]), Wall::new([x1, c[1] + st / 2.0 + pj], [0.0, 1.0]));
-        let pl = Block { n, rr, r, ns, ne, ms, me, ke };
+        let pl = Block { n, rr, r, ns, ne, ms, me, ke, nm: ne - g };
         for k in 0..ns { let a = k as f64 * ps; self.bay(&pl, ws, a, a + ps + if k == ns - 1 { 0.02 } else { 0.0 }, k, true, k % 2 == (ns - 1) % 2 && ns > 1, true) }
         for k in 0..ne { let a = k as f64 * pe; self.bay(&pl, we, a, a + pe, k, k < ne - g, k % 2 == 1, false) }
         let zc = rr + 0.1;
@@ -1553,7 +1718,7 @@ impl B<'_> {
             self.cornice(w, 0.0, gp, r, Cornice { h: 0.6, pr: 0.35, step: pe / 4.0, breaks: &[0.6, gp - 0.6], ..CORNICE });
             self.keep(w, mat, 0.0, gp - 0.37, -0.36, 0.0, r + 0.6, r + 0.95, "bt"); self.coping(w, 0.0, gp - 0.3, r + 0.95, -0.42, 0.1, 0.14);
             self.flat(tone, x0, ym, x1, y1, r);
-            let k = rnd0(wx / 8.0, 1.0);
+            let k = rnd0(wx / 8.0, 1.0); // (the wing behind)
             for (i, (a, b)) in split(x0 + 0.45, x1 - 0.45, &vec![1.0; k]).into_iter().enumerate() { self.dress(a + 0.1, ym + 0.2, b - 0.1, y1 - 0.5, r, if i == k - 1 { "beds" } else { ["small", "plain"][(k - i) % 2] }) }
         } else { self.rear(Wall::new([x1, y1], [-1.0, 0.0]), wx, mat, PV, rr, GH, n, false, rr + 1.06, [1.0; 2]) }
         self.post(x0, y0, -1.0, -1.0, mat, rr + 0.12, 0.13, 0.28, false, false, true);
@@ -1580,17 +1745,25 @@ impl B<'_> {
         if self.m.near() { for i in 0..3 { let w = Wall::from(p8[i], p8[i + 1]).0; for k in 0..4 { let u = st * (k as f64 + 0.5) / 4.0; self.bx(w, "Cornice", u - 0.1, u + 0.1, 0.12, 0.48, zc + 0.2, zc + 0.62, "kt") } } }
         let zd = zc + 1.03;
         let rd = (rf * 0.86 - 0.1).min(small / 6.0 - 0.42).max(1.2);
-        let hd = if n > 1 { 3.3 } else { 2.95 } * cl(rd / 1.9, 0.8, 1.0);
+        // the attic roof rises from behind the parapet, and the drum stands clear of it
+        let (zm, hm) = (rr + 1.45, if n > 1 { 2.55 } else { 2.35 });
+        let hd = zm + hm + 1.75 * cl(rd / 1.9, 0.75, 1.1) - zd;
         slab(self, mat, rf - 0.02, zd, zd + 0.34); if self.m.l == 2 { slab(self, "Trim", rf + 0.06, zd + 0.24, zd + 0.46) } else { slab(self, "Trim", rf + 0.05, zd + 0.34, zd + 0.46) }
         let (d8, sd) = (ring(rd), 2.0 * rd * t8);
         for i in 0..8 {
             let w = Wall::from(d8[i], d8[(i + 1) % 8]).0;
             let (ww, z0, z1) = (sd * 0.5, zd + 0.46, zd + hd);
-            if i % 2 == 1 {
-                self.q(w, mat, 0.0, sd, 0.0, z0, z1);
-                if i == 1 { let r = (sd * 0.36).min(0.78); self.clock(w, sd / 2.0, z1 - 0.35 - r * 1.22, r) } else { self.disc(w, "Trim", sd / 2.0, (z0 + z1) / 2.0 + 0.2, (sd * 0.3).min(0.5), 0.05, 10, "") }
-            } else { self.wall(w, mat, 0.0, sd, z0, z1, &[Win { head: "thin", k: 4, stile: false, ..win(sd / 2.0 - ww / 2.0, sd / 2.0 + ww / 2.0, z0 + 0.6, z1 - 0.42 - ww / 2.0, ww / 2.0) }]) }
-            if self.m.l == 2 { self.q(w, "Trim", 0.0, 0.3, 0.08, z0, z1); self.q(w, "Trim", sd - 0.3, sd, 0.08, z0, z1) }
+            let r = (sd * 0.4).min(0.95);
+            let win = |zb: f64, zt: f64| Win { head: "thin", k: 4, stile: false, ..win(sd / 2.0 - ww / 2.0, sd / 2.0 + ww / 2.0, zb, zt - ww / 2.0, ww / 2.0) };
+            if i == 1 {
+                // the clock over a tall window, or alone where there is no height for one
+                let h = z1 - z0 - 0.7 - r * 2.5 - 0.45;
+                if h > 2.0 * ww { self.wall(w, mat, 0.0, sd, z0, z1, &[win(z0 + 0.45, z0 + 0.45 + h)]) } else { self.q(w, mat, 0.0, sd, 0.0, z0, z1); if h > 0.5 { self.panel(w, sd * 0.24, sd * 0.76, z0 + 0.45, z0 + 0.4 + h, "Copper") } }
+                self.clock(w, sd / 2.0, z1 - 0.35 - r * 1.22, r)
+            }
+            else if i < 3 { self.wall(w, mat, 0.0, sd, z0, z1, &[win(z0 + 0.45, z1 - 0.45)]) }
+            else { self.q(w, mat, 0.0, sd, 0.0, z0, z1); self.disc(w, "Trim", sd / 2.0, z1 - 0.75, (sd * 0.3).min(0.5), 0.05, 10, "") }
+            if self.m.l == 2 { self.q(w, "Trim", 0.0, 0.3, 0.03, z0, z1); self.q(w, "Trim", sd - 0.3, sd, 0.03, z0, z1) }
             self.bx(w, "Trim", -0.1, 0.1, -0.1, 0.08, z0, z1, "kbt"); self.bx(w, "Trim", sd - 0.1, sd + 0.1, -0.1, 0.075, z0, z1, "kbt");
             if self.m.near() { for k in 0..2 { let u = sd * (0.28 + 0.44 * k as f64); self.bx(w, "Cornice", u - 0.09, u + 0.09, 0.0, 0.34, z1 - 0.2, z1 + 0.24, "kt") } }
         }
@@ -1640,25 +1813,8 @@ impl B<'_> {
         z += 0.12 + 0.6 * k;
         self.cyl("Trim", cx, cy, 0.1, 0.19, z, z + 0.18, 6, true, false); self.cyl("Trim", cx, cy, 0.19, 0.02, z + 0.18, z + 0.18 + k, 6, true, false)
         }
-        // the roof: divided by low walls on the bay lines, each strip with a use
-        let deep = ne > 1;
         self.flat(tone, x0, y0, c[0] - rf * 0.5, ym, rr); self.flat(tone, c[0] - rf * 0.5, c[1] + rf * 0.5, x1, ym, rr);
-        let k = rnd0(wx / 7.6, 1.0);
-        let cuts: Vec<f64> = (1..k).map(|i| x0 + ps * round_even(ns as f64 * i as f64 / k as f64)).filter(|q| x0 + 3.0 < *q && *q < c[0] - rf + if deep { 1.2 } else { -2.5 }).collect();
-        for &q in &cuts {
-            self.m.bx(mat, q - 0.18, y0 + 0.42, rr, q + 0.18, ym - 0.38, rr + 0.72, "b"); if self.m.l == 2 { self.flat("Trim", q - 0.3, y0 + 0.46, q + 0.3, ym - 0.42, rr + 0.87) } else { self.m.bx("Trim", q - 0.27, y0 + 0.46, rr + 0.72, q + 0.27, ym - 0.42, rr + 0.87, "") }
-            if deep { self.chimney(q, y0 + (ym - y0) * 0.36, rr + 0.6, 2.1, mat) }
-            self.chimney(q, y0 + (ym - y0) * 0.8, rr + 0.6, 1.9, mat)
-        }
-        let mut xs = vec![x0 + 0.42];
-        xs.extend(&cuts);
-        xs.push(if deep { x1 - 0.42 } else { c[0] - rf - 0.5 });
-        for i in 0..xs.len() - 1 {
-            let last = i == xs.len() - 2;
-            let use_ = if last { "terrace" } else if deep { ["lanterns", "tank"][i % 2] } else { ["small", "beds", "lanterns"][i % 3] };
-            self.dress(xs[i] + 0.2, if last && deep { c[1] + rf + 0.5 } else { y0 + 0.55 }, xs[i + 1] - 0.2, ym - 0.5, rr, use_)
-        }
-        if xs.len() == 2 && deep && c[0] - rf - 1.0 - x0 > 3.0 { self.tank(x0 + 1.9, y0 + 2.2, rr, 1.0) }
+        self.mansard(&pl, [ws, we], ym, c, rd, [ps, pe], zm, hm);
         // porch and tables round the corner
         if gr == 3 {
             let (dep, t) = (self.strip.min(self.side) - 0.42, ring(rt));
@@ -1687,6 +1843,65 @@ impl B<'_> {
             for k in 0..ns.saturating_sub(2) { let x = x0 + ps * k as f64; self.planter(x + 0.9, -d / 2.0 + 0.4, x + 2.4, -d / 2.0 + 0.9, PV, 0.5, "Timber"); if ps > 5.0 { self.bench(x + ps * 0.68, -d / 2.0 + 0.75, PV) } }
             for k in (3..ne).step_by(2) { let q = we.a[1] + (k as f64 + 0.5) * pe; self.planter(w / 2.0 - 0.85, q - 0.8, w / 2.0 - 0.4, q + 0.8, PV, 0.5, "Timber") }
         } else { for (a, b) in [(x1 - 0.5, -d / 2.0 + 0.55), (w / 2.0 - 0.5, y0 + 0.4)] { self.pot(a, b, PV) } }
+    }
+    /// The attic of the corner block: one slate roof all round it, steep to the streets, dormers over the bays, and on its
+    /// flat top a deck, a great skylight, lawns. It gives way to the turret at the corner.
+    #[allow(clippy::too_many_arguments)]
+    fn mansard(&mut self, pl: &Block, [ws, we]: [Wall; 2], ym: f64, c: V2, rd: f64, [ps, pe]: [f64; 2], z: f64, h: f64) {
+        let (x0, x1, y0, i0, t) = (self.x0, self.x1, self.y0, 0.38, 1.9);
+        let cut = |s: f64| c[0] - c[1] + rd * 0.6 - (s - i0) * std::f64::consts::SQRT_2;
+        let ring = |s: f64| -> Vec<V2> { vec![[x0 + s, y0 + s], [cut(s) + y0 + s, y0 + s], [x1 - s, x1 - s - cut(s)], [x1 - s, ym - s], [x0 + s, ym - s]] };
+        let (s1, zt) = (i0 + h / t, z + h);
+        let (a, b) = (ring(i0), ring(s1));
+        self.m.loft("Slate", &a, &a, pl.rr, z); self.m.loft("Slate", &a, &b, z, zt);
+        let top: Vec<V3> = b.iter().map(|p| at(*p, zt)).collect();
+        self.m.poly(if self.m.l == 2 { "Roof~" } else { "Roof" }, &top);
+        // the edge of the flat top
+        let (o, i) = (ring(s1 - 0.14), ring(s1 + 0.3));
+        self.m.loft("Trim", &o, &o, zt - 0.14, zt + 0.24);
+        for k in 0..5 { let j = (k + 1) % 5; self.m.quad("Trim", at(o[k], zt + 0.24), at(o[j], zt + 0.24), at(i[j], zt + 0.24), at(i[k], zt + 0.24)); if self.m.mid() { self.m.quad("Trim", at(i[j], zt), at(i[k], zt), at(i[k], zt + 0.24), at(i[j], zt + 0.24)) } }
+        // dormers over the middle of each bay (the pediments have none), and over the yard
+        let (f, hw) = (0.27, cl(ps.min(pe) * 0.19, 0.55, 0.95));
+        let hh = h - f * t - hw * 0.62 - 0.3;
+        for k in 0..pl.ns { if pl.n == 1 || k != pl.ms { self.dormer(ws, (k as f64 + 0.5) * ps, -i0 - f, z + f * t, hw, hh, t) } }
+        for k in 0..pl.nm { if pl.n == 1 || k != pl.me { self.dormer(we, (k as f64 + 0.5) * pe, -i0 - f, z + f * t, hw, hh, t) } }
+        let (l, w) = (x1 - x0, Wall::new([x1, ym], [-1.0, 0.0]));
+        let k = rnd0(l / 5.2, 1.0);
+        for i in 0..k { self.dormer(w, l * (i as f64 + 0.5) / k as f64, -i0 - f, z + f * t, hw, hh, t) }
+        // the flat top
+        let e = s1 + 0.45;
+        let (xa, xb, ya, yb) = (x0 + e, x1 - e, y0 + e, ym - e);
+        let (xt, yt) = (c[0] - rd * 1.09 - 0.5, c[1] + rd * 1.09 + 0.5);
+        if yb - yt < 4.5 && xt - xa > 9.0 && yb - ya > 2.4 {
+            // a long shallow top: decks, skylights and lawns side by side
+            let k = rnd0((xt - xa) / 6.4, 2.0);
+            let q = (xt - xa) / k as f64;
+            for i in 0..k {
+                let (a, b) = (xa + q * i as f64 + 0.1, xa + q * (i + 1) as f64 - 0.3);
+                match i % 3 { 0 => self.terrace(a, ya, b, yb, zt, "SEW"), 1 => { let g = ((yb - ya) * 0.36).min(1.7); let m = (ya + yb) / 2.0; self.lantern((a + b) / 2.0 - g, m - (m - ya - 0.2).min(3.0), (a + b) / 2.0 + g, m + (m - ya - 0.2).min(3.0), zt, g * 0.7) } _ => self.lawn(a + 0.2, ya + 0.1, b - 0.2, yb - 0.1, zt) }
+            }
+            return
+        }
+        if yb - yt < 4.5 { if xt - xa > 2.4 && yb - ya > 1.8 { self.dress(xa, ya, xt, yb, zt, if xt - xa > yb - ya + 2.0 { "small" } else { "beds" }) } else if yb - yt > 1.8 { self.dress(xa, yt, xb, yb, zt, "beds") } return }
+        let yd = yt.max(ya + ((yb - ya) * 0.24).min(6.0));
+        if xt - xa > 2.6 { self.terrace(xa, ya, xt, yd - 0.2, zt, "SW") }
+        let (yd, nx) = (yd + 0.5, rnd0((xb - xa) / 17.0, 1.0));
+        let ny = rnd0((yb - yd) / 17.0, 1.0);
+        let (cw, cd) = ((xb - xa) / nx as f64, (yb - yd) / ny as f64);
+        for i in 0..nx { for j in 0..ny {
+            let (a, b, p, q) = (xa + cw * i as f64, xa + cw * (i + 1) as f64, yd + cd * j as f64, yd + cd * (j + 1) as f64);
+            if cw < 6.5 { self.dress(a, p, b, q, zt, "beds"); continue }
+            let (m, g, hut, tank) = ((a + b) / 2.0, cl(cw * 0.2, 1.3, 3.0), i + j == 0 && cd > 7.0, i + 1 == nx && j + 1 == ny && cd > 11.0);
+            self.lantern(m - g, p + 0.5, m + g, q - 0.5, zt, g * 0.62);
+            let s = m - g - 1.0; // the left hand bed ends here, between the stair and the tank
+            let (y, bw) = (p + if hut { 3.9 } else { 0.5 }, s - a - 0.3);
+            if hut { let r = bw.min(2.5); self.gablehut(a + 0.3, p + 0.4, a + 0.3 + r, p + 3.2, zt) }
+            let ye = if tank && nx == 1 { q - 3.6 } else { q - 0.5 };
+            self.lawn(a + 0.3, y, s, ye, zt);
+            if tank && nx == 1 { self.tank((a + 0.3 + s) / 2.0, q - 1.8, zt, (bw * 0.42).min(1.3)) }
+            self.lawn(m + g + 1.0, p + 0.5, b - 0.3, if tank && nx > 1 { q - 3.6 } else { q - 0.5 }, zt);
+            if tank && nx > 1 { self.tank((m + g + b + 0.7) / 2.0, q - 1.8, zt, (bw * 0.42).min(1.3)) }
+        } }
     }
     /// One bay of the corner block, from a to b along a street; `south` is the front, k counts along it.
     fn bay(&mut self, pl: &Block, w: Wall, a: f64, b: f64, k: usize, main: bool, door: bool, south: bool) {
@@ -1733,7 +1948,7 @@ impl B<'_> {
             self.wall(w, mat, a + pw, b - pw, z0, z1, &ops);
             self.impost(w, a + pw, b - pw, &ops, 0.06, 0.09, top - ww / 2.0)
         }
-        for (u0, u1, j) in [(a, a + pw, if ce[0] { "" } else { "l" }), (b - pw, b, if ce[1] { "" } else { "r" })] {
+        for (u0, u1, j) in [(a, a + pw, if ce[0] { "" } else { "l" }), (b - pw, b, if ce[1] || (!south && (k + 1 == pl.nm || k + 1 == n)) { "" } else { "r" })] { // (the last pier of the block, and of the wing, shows its end to the yard)
             self.pier(w, mat, u0, u1, po, GH, zt, &format!("kbt{j}"));
             if nf > 1 && self.m.mid() { self.bx(w, "Trim", u0, u1, po, po + 0.07, rr - 0.35, rr - 0.1, &format!("k{j}")) }
         }
@@ -1801,12 +2016,12 @@ impl B<'_> {
             }
             self.bare = false;
             if let Some(s) = sg { self.wallsign(w, mat, a0 + s as f64 * p + 0.46, a0 + (s + 2) as f64 * p - 0.46, z[nf - 1] + if nf == 2 { 0.1 } else { 0.02 }, rr + 0.1) }
-            if end { let e = l - 0.41; self.keep(w, mat, a0, e, -0.36, 0.1, rr + 0.1, pt, "bt"); self.corbels(w, mat, a0, e, rr + 0.55, 1.6, 0.24, 0.3); self.coping(w, a0, e, pt, -0.42, 0.18, 0.16) }
-            else { self.keep(w, mat, a0 + 0.4, a0 + ll, -0.36, 0.1, rr + 0.1, pt, "bt"); self.coping(w, a0 + 0.35, a0 + ll, pt, -0.42, 0.18, 0.16) }
+            if end { let e = l - 0.41; if a0 > 0.0 && self.m.l < 2 { self.f(w, mat, &[[a0, 0.0, r], [a0, 0.1, r], [a0, 0.1, rr + 0.1], [a0, 0.0, rr + 0.1]], [-1.0, 0.0, 0.0]) } self.keep(w, mat, a0, e, -0.36, 0.1, rr + 0.1, pt, self.m.pick("t", "bt", "bt")); self.corbels(w, mat, a0, e, rr + 0.55, 1.6, 0.24, 0.3); self.coping(w, a0, e, pt, -0.42, 0.18, 0.16) }
+            else { self.keep(w, mat, a0 + 0.4, a0 + ll, -0.36, 0.1, rr + 0.1, pt, self.m.pick("t", "bt", "bt")); self.coping(w, a0 + 0.35, a0 + ll, pt, -0.42, 0.18, 0.16) }
         }
         if wing > 0.0 { self.pipe(w, wing + 0.5, rr, 0.0) }
     }
 }
 /// What the bays of the corner block share: floors, roof heights of the block and its rear wing, bays on each street,
 /// the bay that stands forward on each, and how many bays of the side street the porch covers.
-struct Block { n: usize, rr: f64, r: f64, ns: usize, ne: usize, ms: usize, me: usize, ke: usize }
+struct Block { n: usize, rr: f64, r: f64, ns: usize, ne: usize, ms: usize, me: usize, ke: usize, nm: usize }

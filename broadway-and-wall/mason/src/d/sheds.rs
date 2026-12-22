@@ -28,11 +28,11 @@ impl Fr {
     fn ay(&self) -> V3 { [-self.s, self.c, 0.0] }
 }
 /// Roof: n s e w = one slope rising that way; p q u v = two offset single slopes with a clerestory between (the tall
-/// part p west, q east, u south, v north); f = flat.
+/// part p west, q east, u south, v north), or with `gab` a plain gable whose two equal slopes meet; f = flat.
 #[derive(Clone)]
 struct House {
     f: Fr, x0: f64, y0: f64, x1: f64, y1: f64, lev: i64, roof: char, rise: f64, mat: &'static str, zb: f64, eave: f64,
-    dm: f64, pi: f64, m: f64, taken: [Vec<[f64; 4]>; 4], shop: bool, fit: &'static str, cap: Option<(&'static str, usize)>,
+    dm: f64, pi: f64, m: f64, gab: bool, taken: [Vec<[f64; 4]>; 4], shop: bool, fit: &'static str, cap: Option<(&'static str, usize)>,
 }
 impl House {
     fn two(&self) -> bool { "pquv".contains(self.roof) }
@@ -57,15 +57,18 @@ impl House {
     fn ht(&self, e: usize, u: f64) -> f64 { let (a, b) = self.ends(e); let l = self.len(e); self.hi(a[0] + (b[0] - a[0]) * u / l, a[1] + (b[1] - a[1]) * u / l) }
     /// where the two slopes part on wall e: how far along, and whether the tall part comes first
     fn brk(&self, e: usize) -> Option<(f64, bool)> {
-        if !self.two() || "pq".contains(self.roof) != (e % 2 == 0) { return None }
+        if self.gab || !self.two() || "pq".contains(self.roof) != (e % 2 == 0) { return None }
         let left = "pu".contains(self.roof);
         let (t, l) = (if left { self.m } else { 1.0 - self.m }, self.len(e));
         Some(if e < 2 { (t * l, left) } else { ((1.0 - t) * l, !left) })
     }
+    /// the middle of a gable end
+    fn peak(&self, e: usize) -> Option<f64> { if self.gab && self.two() && "pq".contains(self.roof) == (e % 2 == 0) { Some(self.len(e) / 2.0) } else { None } }
     fn prof(&self, e: usize) -> Vec<V2> {
         let l = self.len(e);
         let mut p = vec![[0.0, self.ht(e, 0.0)]];
         if let Some((k, _)) = self.brk(e) { p.push([k, self.ht(e, k - 1e-4)]); p.push([k, self.ht(e, k + 1e-4)]) }
+        if let Some(k) = self.peak(e) { p.push([k, self.ht(e, k)]) }
         p.push([l, self.ht(e, l)]);
         p
     }
@@ -103,7 +106,7 @@ fn offset(p: &[V2], t: f64) -> Vec<V2> {
 
 struct B<'a> {
     m: &'a mut Mesh, r: Rand, w: f64, d: f64, n: i64, gr: u8, zb: f64, big: bool,
-    hs: Vec<House>, cnt: usize, gates: [Vec<V2>; 2], steps: Vec<V2>, bare: bool, vast: bool, /** seen from nearer, so the levels keep more */ small: bool, /** a large lot has larger houses and gardens rather than ever more of them */ wide: f64, area: f64, doors: Vec<V2>, boards: Vec<Board>,
+    hs: Vec<House>, cnt: usize, gates: [Vec<V2>; 2], steps: Vec<V2>, bare: bool, vast: bool, /** seen from nearer, so the levels keep more */ small: bool, /** the next houses have gables */ gab: bool, /** one storey: the brick base is a good part of the wall, so it stays far off */ low: bool, /** a large lot has larger houses and gardens rather than ever more of them */ wide: f64, area: f64, doors: Vec<V2>, boards: Vec<Board>,
 }
 type Plan = Vec<(usize, Vec<Op>)>;
 
@@ -116,11 +119,12 @@ impl B<'_> {
     #[allow(clippy::too_many_arguments)]
     fn house(&mut self, f: Fr, b: [f64; 4], lev: i64, roof: char, rise: f64, mat: &'static str, eave: Option<f64>) -> usize {
         let mat = if self.m.l < 2 { mat } else if mat == "Wall2" { "WallF2" } else { "WallF" }; // far off the shadows of the battens are in the colour
-        let mut h = House { f, x0: b[0], y0: b[1], x1: b[2], y1: b[3], lev, roof, rise, mat, zb: self.zb, eave: self.zb + (lev - 1) as f64 * FL + eave.unwrap_or(2.75), dm: 0.0, pi: 0.0, m: 0.0, taken: Default::default(), shop: false, fit: "light", cap: None };
+        let mut h = House { f, x0: b[0], y0: b[1], x1: b[2], y1: b[3], lev, roof, rise, mat, zb: self.zb, eave: self.zb + (lev - 1) as f64 * FL + eave.unwrap_or(2.75), dm: 0.0, pi: 0.0, m: 0.0, gab: self.gab, taken: Default::default(), shop: false, fit: "light", cap: None };
         if h.two() {
             h.dm = if "pq".contains(roof) { b[2] - b[0] } else { b[3] - b[1] };
             h.pi = if h.dm < 6.0 { 0.8 } else if h.dm < 8.0 { 0.68 } else { 0.55 };
             h.m = (0.5 + 0.5 * CL / (h.pi * h.dm)).min(0.68);
+            if h.gab { h.pi = if h.dm < 6.0 { 0.95 } else if h.dm < 8.0 { 0.82 } else { 0.68 }; h.m = 0.5 }
             h.rise = h.pi * h.m * h.dm;
         }
         self.hs.push(h);
@@ -145,8 +149,9 @@ impl B<'_> {
         }
         let l = self.m.l;
         if self.bare || (l == 1 && r < if self.small { 0.2 } else { 0.36 }) || (l == 2 && r < if self.small { 0.42 } else { 0.7 }) { return }
-        let (n, h) = (if l == 0 { if self.vast { k.min(5) } else { k } } else if l == 1 && r > 0.7 { 6 } else { 4 }, if l == 0 || r > 0.7 { h } else { h * 0.9 });
-        if l == 2 || (l == 1 && r < 0.7) || (self.vast && r < 0.7) { rs.pop(); }
+        let full = self.small && r > 0.9; // a tree is large on a small lot: it keeps its roundness
+        let (n, h) = (if l == 0 { if self.vast && r < 1.2 { k.min(5) } else { k } } else if (l == 1 && r > 0.7) || full { 6 } else { 4 }, if l == 0 || r > 0.7 { h } else { h * 0.9 });
+        if (l == 2 && !full) || (l == 1 && r < 0.7) || (self.vast && r < 0.7) { rs.pop(); }
         if n < k { for q in &mut rs { *q = (0..n).map(|i| q[i * k / n]).collect() } }
         for w in rs.windows(2) { for i in 0..n { let j = (i + 1) % n; self.m.quad(mat, w[0][i], w[0][j], w[1][j], w[1][i]) } }
         let top = &rs[rs.len() - 1];
@@ -180,6 +185,14 @@ impl B<'_> {
         self.blob(x, y, h * 0.36, r, h * 0.62, mat, 8);
         let a = self.r.random() * 6.0;
         self.blob(x + a.cos() * r * 0.5, y + a.sin() * r * 0.5, h * 0.33, r * 0.62, h * 0.4, mat, 7);
+        true
+    }
+    /// a street tree in its kerbed bed
+    fn pit(&mut self, p: V2, r: f64, h: f64) -> bool {
+        if !self.tree(p, r, h, "Leaf") { return false }
+        let k = 0.62;
+        self.m.bx("Step", p[0] - k, p[1] - k, 0.1, p[0] + k, p[1] + k, 0.42, "b");
+        if self.m.l < 2 { self.m.bx("Hedge", p[0] - k + 0.12, p[1] - k + 0.12, 0.42, p[0] + k - 0.12, p[1] + k - 0.12, 0.62, "b") } else { let k = k - 0.1; self.m.quad("Hedge", [p[0] - k, p[1] - k, 0.6], [p[0] + k, p[1] - k, 0.6], [p[0] + k, p[1] + k, 0.6], [p[0] - k, p[1] + k, 0.6]) }
         true
     }
     fn planter(&mut self, f: Fr, x: f64, y: f64, w: f64, d: f64, z: f64) {
@@ -271,6 +284,13 @@ impl B<'_> {
     fn gate(&mut self, a: V2, b: V2) {
         let l = (b[0] - a[0]).hypot(b[1] - a[1]);
         let r = Fr::new(a[0], a[1], (b[1] - a[1]).atan2(b[0] - a[0]));
+        if self.m.l == 2 { // each pier a little stouter, or it is too thin to be drawn there, and its cap a flat top
+            for u in [0.0, l] {
+                self.bx(r, "Brick", u - 0.28, -0.03, 0.08, u + 0.28, 0.54, 1.3, "bt");
+                self.m.quad("Edge", r.p(u - 0.28, -0.03, 1.3), r.p(u + 0.28, -0.03, 1.3), r.p(u + 0.28, 0.54, 1.3), r.p(u - 0.28, 0.54, 1.3));
+            }
+            return
+        }
         for u in [0.0, l] { self.bx(r, "Brick", u - 0.17, 0.02, 0.08, u + 0.17, 0.36, 1.25, if self.m.near() { "b" } else { "bt" }); self.bx(r, "Edge", u - 0.22, -0.03, 1.25, u + 0.22, 0.41, 1.36, self.m.pick("", "blrk", "bflrk")) }
         if self.m.mid() { self.bx(r, "Accent", 0.22, 0.34, 0.2, 0.28, l * 0.9, 1.05, "") }
     }
@@ -311,7 +331,7 @@ impl B<'_> {
                     self.m.poly(fm, &g);
                 }
             }
-            let (up, side, mid) = (0.9 * deep.min((z1 - z0) * 0.2), if self.small { 0.5 } else { 0.35 } * deep.min((u1 - u0) * 0.4), (u0 + u1) / 2.0);
+            let (up, side, mid) = (0.9 * deep.min((z1 - z0) * 0.2), if self.small { 0.4 } else { 0.35 } * deep.min((u1 - u0) * 0.4), (u0 + u1) / 2.0);
             let (side, up) = (side.min((u1 - u0) * 0.3), up.min((z1 - z0) * 0.25));
             let pane: Vec<V2> = p.iter().map(|a| [if a[0] < mid { a[0] + side } else { a[0] - side }, if a[1] < z0 + 1e-6 { z0 + up } else { a[1] - up }]).collect();
             let g: Vec<V3> = pane.iter().map(|a| lean(*a, 0.1)).collect();
@@ -448,9 +468,9 @@ impl B<'_> {
                 let (w, o) = if i == 0 || i == n { (0.115, 0.085) } else { (0.045, 0.05) };
                 self.bx(r, h.mat, u - w, -o, b, u + w, 0.0, t - 0.02, "bkt");
             }
-            if z0 == 0.0 && free < 1.0 && (self.m.mid() || self.small) { self.bx(r, "Brick", -0.1, -0.12, 0.0, l + 0.1, 0.0, h.zb - 0.1, "bkt"); self.bx(r, "Edge", -0.12, -0.14, h.zb - 0.1, l + 0.12, 0.0, h.zb - 0.05, "bk") }
+            if z0 == 0.0 && free < 1.0 && (self.m.mid() || self.small || self.low) { self.bx(r, "Brick", -0.1, -0.12, 0.0, l + 0.1, 0.0, h.zb - 0.1, if self.m.l == 2 { "bk" } else { "bkt" }); self.bx(r, "Edge", -0.12, -0.14, h.zb - 0.1, l + 0.12, 0.0, h.zb - 0.05, "bk") }
         }
-        if h.two() { // the clerestory between the two slopes
+        if h.two() && !h.gab { // the clerestory between the two slopes
             let (w, d) = (h.x1 - h.x0, h.y1 - h.y0);
             let (r, l) = match h.roof { 'p' => (h.f.sub(h.x0 + h.m * w, h.y0, PI / 2.0), d), 'q' => (h.f.sub(h.x1 - h.m * w, h.y1, 3.0 * PI / 2.0), d), 'u' => (h.f.sub(h.x1, h.y0 + h.m * d, PI), w), _ => (h.f.sub(h.x0, h.y1 - h.m * d, 0.0), w) };
             let (a, b) = (h.eave + h.pi * h.dm * (1.0 - h.m), h.top());
@@ -474,6 +494,7 @@ impl B<'_> {
     #[allow(clippy::too_many_arguments)]
     fn plane(&mut self, hi: usize, s: V2, lo: V2, run: f64, span: f64, rise: f64, ridge: bool) -> Slope {
         let h = &self.hs[hi];
+        let gab = h.gab && h.two();
         let (a, l) = ([s[1], -s[0]], run.hypot(rise));
         let f = h.f;
         let w3 = |d: V3| [f.c * d[0] - f.s * d[1], f.s * d[0] + f.c * d[1], d[2]];
@@ -493,11 +514,12 @@ impl B<'_> {
         let far = self.m.l == 2;
         let touch = |at: &dyn Fn(f64) -> V2, len: f64| if far { vec![] } else { touch(at, len) };
         let low = touch(&|c| p.pt(c, -0.15), span);
-        let high = if ridge { touch(&|c| p.pt(c, l + 0.15), span) } else { vec![[0.0, span]] };
+        let high = if gab { vec![] } else if ridge { touch(&|c| p.pt(c, l + 0.15), span) } else { vec![[0.0, span]] };
         let (left, right) = (touch(&|c| p.pt(-0.15, c), l), touch(&|c| p.pt(span + 0.15, c), l));
-        let whole = ridge || self.small;
+        let whole = ridge || self.small || gab;
         let (ov, m) = (0.24, &mut *self.m);
-        let v1 = l + if ridge { ov } else { 0.0 };
+        let v1 = l + if gab { t * rise / run } else if ridge { ov } else { 0.0 }; // the tops of two equal slopes meet over the ridge
+        let ridge = ridge && !gab;
         if m.l > 0 { // the verges as a border round one flat sheet
             p.bx(m, "Edge", -ov, -ov, 0.0, span + ov, v1, t + 0.05, if self.small { "" } else if ridge { "b" } else { "bk" });
             p.bx(m, "Roof2", -ov + 0.2, -ov + 0.12, t, span + ov - 0.2, v1 - if ridge { 0.2 } else { 0.0 }, t + if far { 0.12 } else { 0.08 }, if whole { "bflr" } else { "bflrk" });
@@ -554,6 +576,15 @@ impl B<'_> {
         let (s, lo) = way(b);
         let p = self.plane(hi, s, lo, (1.0 - m) * dm, sp, pi * (1.0 - m) * dm, false);
         self.fitout(hi, p, "light", false);
+        if self.hs[hi].gab { // the capping on the ridge
+            let (r, z) = (if sp == d { self.hs[hi].f.sub((x0 + x1) / 2.0, y0, PI / 2.0) } else { self.hs[hi].f.sub(x0, (y0 + y1) / 2.0, 0.0) }, self.hs[hi].top() + 0.24 * (1.0 + pi * pi).sqrt());
+            let (k, b) = if self.m.l == 2 && !self.small { (0.3, 0.3) } else { (0.17, 0.17 * pi + 0.03) };
+            if self.m.l == 2 && self.small { // a box this thin leaves by itself: two strips along the ridge instead
+                let (q, zr, zl) = (0.2, z + 0.21, z + 0.21 - 0.2 * pi);
+                self.m.quad("Edge", r.p(-0.25, -q, zl), r.p(sp + 0.25, -q, zl), r.p(sp + 0.25, 0.0, zr), r.p(-0.25, 0.0, zr));
+                self.m.quad("Edge", r.p(-0.25, 0.0, zr), r.p(sp + 0.25, 0.0, zr), r.p(sp + 0.25, q, zl), r.p(-0.25, q, zl));
+            } else { self.bx(r, "Edge", -0.25, -k, z - b, sp + 0.25, k, z + 0.1, if self.m.l == 2 { "b" } else { "" }) }
+        }
     }
     /// is this piece of a slope free: half a metre from every wall, verge and other piece
     fn vacant(&self, hi: usize, p: &Slope, used: &[[f64; 4]], b: [f64; 4]) -> bool {
@@ -718,8 +749,10 @@ impl B<'_> {
         u0 = u0.max(0.56); u1 = u1.min(l - 0.56);
         if u1 - u0 < 0.8 { return false }
         let (a, b) = ((z0 + mx).min(cap(u0)), (z0 + mx).min(cap(u1)));
-        let p = match z1 { Some(z) => rc(u0, z0, u1, z.min(a).min(b)), None => vec![[u0, z0], [u1, z0], [u1, b], [u0, a]] };
-        let (zz, zx) = (p[2][1].min(p[3][1]), p[2][1].max(p[3][1]));
+        let peak = h.peak(e).filter(|k| z1.is_none() && u0 + 0.3 < *k && *k < u1 - 0.3).map(|k| [k, (z0 + mx).min(cap(k) - 0.1)]).filter(|q| q[1] > a.max(b) + 0.15);
+        let mut p = match z1 { Some(z) => rc(u0, z0, u1, z.min(a).min(b)), None => vec![[u0, z0], [u1, z0], [u1, b], [u0, a]] };
+        let (zz, mut zx) = (p[2][1].min(p[3][1]), p[2][1].max(p[3][1]));
+        if let Some(q) = peak { p.insert(3, q); zx = q[1] }
         if zz - z0 < 0.75 || !self.clear(hi, r, u0, u1, z0, zz, far) { return false }
         let w = u1 - u0;
         let bars = if 1.5 < w && w < 2.7 { vec![u0 + w * 0.36] } else if w >= 2.7 { vec![u0 + w / 3.0, u0 + 2.0 * w / 3.0] } else { vec![] };
@@ -748,6 +781,20 @@ impl B<'_> {
         }
         let _ = main;
         let bars = |a: i64| -> Vec<f64> { (a..n).map(|q| z(q) - 0.1).collect() };
+        if let Some(k) = h.peak(e).filter(|_| n > 1) { // a gable: one great window under the ridge, the others in line below it
+            let near = |s: &Self, flip: bool| { let q = r.q(s.lines(hi, e, flip).3, -0.9); s.steps.iter().any(|t| (t[0] - q[0]).hypot(t[1] - q[1]) < 3.3) };
+            if door && near(self, flip) { if near(self, !flip) { door = false } else { flip = !flip } }
+            let (a, wa, _, bd, _) = self.lines(hi, e, flip);
+            let w = (l * 0.44).clamp(1.5, 3.3).min(l - 2.0) / 2.0;
+            if door && self.clear(hi, r, bd - 0.7, bd + 0.7, f0 + 0.2, f0 + 2.3, 1.6) {
+                self.hs[hi].taken[e].push([bd - 0.6, bd + 0.6, f0 - 0.5, f0 + 2.35]); self.entry(hi, r, bd, side);
+                self.put(hi, e, a - wa / 2.0, a + wa / 2.0, f0 + 0.65, Some(f0 + 2.5), 9.0, 1.1, &[]);
+            } else if !shop { self.put(hi, e, k - w, k + w, f0 + 0.65, Some(f0 + 2.5), 9.0, 1.1, &[]); }
+            let f = if v == 0 && n > 2 { n - 2 } else { n - 1 };
+            for q in 1..f { self.put(hi, e, k - w, k + w, z(q) + 0.65, Some(z(q) + 2.5), 9.0, 1.1, &[]); }
+            if !self.put(hi, e, k - w, k + w, z(f) + 0.65, None, FL * (n - f) as f64 + 1.2, 1.1, &bars(f + 1)) { self.put(hi, e, k - 0.7, k + 0.7, z(n - 1) + 0.65, None, 3.4, 0.6, &[]); }
+            return;
+        }
         if l > 7.6 && !door { // a long end wall: even bays, one of them a tall stair window
             let cs = self.gridbays(hi, e);
             let ti = (if shop { 2 } else { 1 }).min(cs.len() - 1);
@@ -851,7 +898,8 @@ impl B<'_> {
             self.bx(r, "Edge", if south { -0.03 } else { 0.0 }, -0.3, 4.0, l + if south { 0.3 } else { 0.03 }, 0.0, h.zb + FL + 0.05, "k");
             let (s0, s1) = if south { (0.45, l - SC + 0.35) } else { (SC - 0.35, (l - 0.45).min(SC + 3.6)) };
             self.bx(r, "Accent", s0, -0.2, 3.4, s1, -0.12, 3.97, "k");
-            self.bx(r, "Cream", s0 + 0.09, -0.24, 3.47, s1 - 0.09, -0.2, 3.9, "k");
+            if self.m.l == 2 { self.m.quad("Cream", r.p(s0 + 0.09, -0.24, 3.47), r.p(s1 - 0.09, -0.24, 3.47), r.p(s1 - 0.09, -0.24, 3.9), r.p(s0 + 0.09, -0.24, 3.9)) }
+            else { self.bx(r, "Cream", s0 + 0.09, -0.24, 3.47, s1 - 0.09, -0.2, 3.9, "k") }
             let q = r.q((s0 + s1) / 2.0, -0.24);
             self.boards.push(Board { x: q[0], y: q[1], z: 3.685, face: r.a - PI / 2.0, w: s1 - s0 - 0.18, h: 0.43 });
             let (a0, a1) = if south { (0.55, l - SC + 0.05) } else { (SC - 0.05, l - 0.55) };
@@ -940,10 +988,12 @@ impl B<'_> {
     /// skip = gaps on the east side
     fn street(&mut self, shop: Option<V2>, open: &[V2], skip: &[V2]) {
         let (w2, d2) = (self.w / 2.0, self.d / 2.0);
+        let corner = self.gr == 3 && (self.pit([w2 - 1.25, -d2 + 1.25], 1.35, 6.2) || self.pit([w2 - 1.0, -d2 + 1.0], 1.0, 5.0));
         for side in 0..2 {
             let south = side == 0;
             let (mut a0, mut a1) = if south { (-w2, w2) } else { (-d2, d2) };
             if let Some(s) = shop { if south { a1 = s[0] } else { a0 = s[1] } }
+            if corner && south { a1 -= 2.0 } // the tree on the corner stands free
             let gaps: Vec<V2> = self.gates[side].iter().map(|g| [g[0].min(g[1]), g[0].max(g[1])]).collect();
             let mut all: Vec<V2> = gaps.iter().map(|g| [g[0] - 0.15, g[1] + 0.15]).chain(if south { open } else { skip }.iter().copied()).collect();
             all.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -968,7 +1018,7 @@ impl B<'_> {
                             self.bx(f, "Frame", u - 0.75, 1.0, 0.1, u - 0.69, 1.06, 0.85, "b"); self.bx(f, "Frame", u + 0.98, 1.0, 0.1, u + 1.04, 1.06, 0.85, "b");
                             self.bx(f, "Frame", u - 0.75, 0.99, 0.85, u + 1.04, 1.07, 0.92, "");
                         } else if c == 0 { self.bench(f, u, 1.3, (s - 0.5).min(1.7), true) }
-                        else { self.planter(f, u, 1.35, (s - 0.6).min(2.0), 0.6, 0.1) }
+                        else { let q = f.q(u, 1.2); if !self.pit(q, 1.0, 5.0) { self.planter(f, u, 1.35, (s - 0.6).min(2.0), 0.6, 0.1) } }
                     }
                     continue;
                 }
@@ -987,7 +1037,7 @@ impl B<'_> {
     fn ground(&mut self, lawns: &[[f64; 4]]) {
         let lawns = lawns.iter().filter(|r| r[2] - r[0] > 0.6 && r[3] - r[1] > 0.6);
         self.m.bx("Pave", -self.w / 2.0, -self.d / 2.0, 0.0, self.w / 2.0, self.d / 2.0, 0.1, "b");
-        if !self.m.near() { let z = self.m.pick(0.0, 0.18, 0.2); for r in lawns.clone() { self.m.quad(if self.m.l == 2 && !self.small { "Lawn2" } else { "Lawn" }, [r[0], r[1], z], [r[2], r[1], z], [r[2], r[3], z], [r[0], r[3], z]) } return }
+        if !self.m.near() { let z = self.m.pick(0.0, 0.18, 0.2); for r in lawns.clone() { self.m.quad(/* a narrow bed is full of plants, a wide lawn is not */ if self.m.l == 2 && !self.small && (r[2] - r[0]).min(r[3] - r[1]) < 4.2 { "Lawn2" } else { "Lawn" }, [r[0], r[1], z], [r[2], r[1], z], [r[2], r[3], z], [r[0], r[3], z]) } return }
         for r in lawns { self.m.bx("Pave", r[0] - 0.14, r[1] - 0.14, 0.05, r[2] + 0.14, r[3] + 0.14, 0.13, "b"); self.m.bx("Lawn", r[0], r[1], 0.1, r[2], r[3], 0.16, "b") }
     }
     fn finish(&mut self, plan: &Plan) {
@@ -1013,7 +1063,7 @@ impl B<'_> {
         self.m.bx("Edge", x0 - 0.16, y0, zt - 0.02, x1 + 0.16, y1, zt + 0.2, self.m.pick("", "fk", "bfk"));
         self.m.bx("Wood", x0 - 0.02, y0, zt + 0.2, x1 + 0.02, y1, zt + 0.27, self.m.pick("b", "bfk", "bfklr"));
         let zd = zt + 0.27;
-        for e in 0..2 { if self.m.l == 2 { break } let x = [x0 - 0.12, x1 + 0.12]; let r = Fr::new(x[e], if e == 1 { y0 } else { y1 }, if e == 1 { PI / 2.0 } else { -PI / 2.0 }); self.bx(r, "Brick", 0.0, 0.0, 0.0, l, 0.12, zb - 0.1, "bkt"); self.bx(r, "Edge", 0.0, -0.02, zb - 0.1, l, 0.12, zb - 0.05, "bk") }
+        for e in 0..2 { if self.m.l == 2 && !self.low { break } let x = [x0 - 0.12, x1 + 0.12]; let r = Fr::new(x[e], if e == 1 { y0 } else { y1 }, if e == 1 { PI / 2.0 } else { -PI / 2.0 }); self.bx(r, "Brick", 0.0, 0.0, 0.0, l, 0.12, zb - 0.1, if self.m.l == 2 { "bk" } else { "bkt" }); self.bx(r, "Edge", 0.0, -0.02, zb - 0.1, l, 0.12, zb - 0.05, "bk") }
         let (yard, back, stair) = (if east { x1 + 0.04 } else { x0 - 0.04 }, if east { x0 - 0.04 } else { x1 + 0.04 }, l > 4.6);
         self.rail([back, y0], [back, y1], zd);
         let (r, r2) = (self.hs[h].wall(if east { 1 } else { 3 }), self.hs[h].wall(if east { 3 } else { 1 }));
@@ -1178,7 +1228,7 @@ impl B<'_> {
                 lawns.push([cx - hw, p, cx - pw / 2.0, q]); lawns.push([cx + pw / 2.0, p, cx + hw, q]);
                 for sx in [-1.0, 1.0] {
                     let c = cx + sx * (pw / 2.0 + hw) / 2.0;
-                    if (j + (sx > 0.0) as i64) % 2 == 0 { self.tree([c, (p + q) / 2.0], (hw * 0.62).min(2.0), if n > 2 { 6.0 } else { 5.0 }, if sx < 0.0 { "Leaf" } else { "Leaf2" }); }
+                    if (j + (sx > 0.0) as i64) % 2 == 0 { self.tree([c, (p + q) / 2.0], (hw * 0.62).min(2.6), (hw * 1.9).clamp(if n > 2 { 6.0 } else { 5.0 }, 8.0), if sx < 0.0 { "Leaf" } else { "Leaf2" }); }
                     else { for t in 0..5 { let x = c + (self.r.random() - 0.5) * hw * 0.6; let r = 0.42 + 0.2 * self.r.random(); self.shrub([x, p + 0.8 + (q - p - 1.6) * t as f64 / 4.0], r, 0.12, None) } }
                     for t in [0.12, 0.5, 0.88] { self.flowers([cx + sx * (pw / 2.0 + 0.45), p + (q - p) * t]); self.shrub([cx + sx * (hw - 0.45), p + (q - p) * t], 0.4, 0.12, None) }
                 }
@@ -1194,7 +1244,7 @@ impl B<'_> {
         if let Some(h) = &shop_h { lawns.retain(|r| r[2] <= w2 - SET + 0.5); lawns.push([w2 - SET - 0.8, h.y1 + 0.3, w2 - 0.35, d2 - 0.35]) }
         self.ground(&lawns);
         if let (Some(i), Some(h)) = (shop, &shop_h) { self.shopfront(i); self.street(Some([h.x0 - 0.2, h.y1 + 0.2]), &gaps, &[]) } else { self.street(None, &gaps, &[]) }
-        if gr != 3 { for x in gaps.iter().flatten() { self.m.bx("Brick", x - 0.2, -d2 + 0.02, 0.08, x + 0.2, -d2 + 0.4, 1.7, "b"); self.m.bx("Edge", x - 0.27, -d2 - 0.03, 1.7, x + 0.27, -d2 + 0.47, 1.84, "") } }
+        if gr != 3 { for x in gaps.iter().flatten() { let t = if self.m.l == 2 { 0.28 } else { 0.2 }; self.m.bx("Brick", x - t, -d2 + 0.02, 0.08, x + t, -d2 + 0.02 + (t - 0.2) * 2.2 + 0.38, 1.7, "b"); self.m.bx("Edge", x - 0.27, -d2 - 0.03, 1.7, x + 0.27, -d2 + 0.47, 1.84, "") } }
     }
     /// shape 2: a terrace along the streets, its roofs rising and falling like a saw, gardens behind; on a wide lot a
     /// second row behind a mews
@@ -1332,7 +1382,7 @@ impl B<'_> {
         let amp = if gw > 17.0 { 0.75 } else { 0.3 };
         const ANG: [f64; 8] = [5.0, -7.0, -4.0, 6.0, -6.0, 4.0, 7.0, -5.0];
         let path = |y: f64, cx: f64| cx + amp * ((y - y_f) / rp * PI * 0.8 + 0.6).sin();
-        let (mut cols, mut mids, mut green, mut shop) = (vec![], vec![], None, None);
+        let (mut cols, mut mids, mut green, mut shop, mut commons) = (vec![], vec![], None, None, Vec::<[f64; 4]>::new());
         for g in 0..ng {
             let (last, gx) = (g == ng - 1, -w2 + g as f64 * gw);
             let (gx0, gx1) = (gx + 0.45, gx + gw - if last { SET } else { 0.45 });
@@ -1342,12 +1392,13 @@ impl B<'_> {
                 let west = c == 0;
                 let east = !west && last && nr > 2; // a green of its own opens to the east street
                 let mr = if east { nr - 1 } else { nr };
-                let gn = if east { 5.2 } else { 0.0 };
+                let gn = if east { (d2 - 0.45 - y_f - 7.5 * self.wide * mr as f64).clamp(5.2, 9.0) } else { 0.0 };
                 let rq = (d2 - 0.45 - y_f - gn) / mr as f64;
                 let at = mr / 2;
                 let mut col = vec![];
                 for r in 0..mr {
                     let i = r * 2 + c + g * 3;
+                    if !west && !last && nr > 2 && r == 1 + g % (nr - 2) { commons.push([cx + pw / 2.0 + 0.3, y_f + r as f64 * rq - 0.4, gx1, y_f + (r + 1) as f64 * rq]); continue } // left open
                     let up = if r >= at { gn } else { 0.0 };
                     let (ya, yb) = (y_f + r as f64 * rq + if r > 0 { 0.35 } else { 0.0 } + up, y_f + (r + 1) as f64 * rq - 0.75 + up);
                     let yc = (ya + yb) / 2.0;
@@ -1367,6 +1418,7 @@ impl B<'_> {
                     if r == mr - 1 { lev = n }
                     let ro = if corner { 'p' } else { ['v', 'p', 'q', 'u'][(r * 3 + c + g) % 4] };
                     let shp = corner && gr == 2;
+                    self.gab = true;
                     let h = self.house(f, [-hw / 2.0, -hd / 2.0, hw / 2.0, hd / 2.0], lev, ro, 0.0, ["Wall", "Wall2", "Wall"][i % 3], Some(if shp && lev == 1 { 3.75 } else if lev == n && n > 1 { 2.35 } else { 2.75 }));
                     self.hs[h].fit = ["two", "sun", "light", "sun"][i % 4];
                     if shp { shop = Some(h); self.hs[h].shop = true }
@@ -1391,7 +1443,8 @@ impl B<'_> {
         for (c, l) in &cols { for r in 1..l.len() { self.leanto(l[r - 1], l[r], *c == 0, (r - 1 + c) % 2 == 0) } }
         let shop_h = shop.map(|h| self.hs[h].clone());
         let mut lawns = vec![[-w2 + 0.35, -d2 + 0.35, shop_h.as_ref().map_or(w2 - 0.35, |h| h.f.x + h.x0 - 0.5), d2 - 0.35]];
-        if let Some(h) = &shop_h { lawns.push([w2 - SET - 3.0, h.f.y + h.y1 + 0.9, w2 - 0.35, d2 - 0.35]) }
+        if let Some(h) = &shop_h { lawns.push([lawns[0][2] + 0.01, h.f.y + h.y1 + 0.9, w2 - 0.35, d2 - 0.35]) }
+        if gr == 3 { lawns[0][1] = y_f + 1.0; lawns[0][2] = w2 - SET - 0.8 } // the paving of the steps lies beside the lawn, not over it
         self.ground(&lawns);
         if gr == 3 { let z = self.m.pick(0.18, 0.26, 0.3); self.m.bx("Pave", -w2 + 0.2, -d2 + 0.2, 0.1, w2 - 0.2, y_f + 1.2, z, "b"); self.m.bx("Pave", w2 - SET - 1.0, y_f + 1.2, 0.1, w2 - 0.2, d2 - 0.2, z, "b") }
         let mut sk: Vec<V2> = vec![];
@@ -1400,7 +1453,8 @@ impl B<'_> {
             let x0 = path(ym, mids[ng - 1]) + 0.42;
             sk.push([ym - 1.1, ym + 1.1]);
             let k = self.m.pick(8usize, 6, 3);
-            let f: Vec<V2> = (0..=k).map(|t| { let t = t as f64 / k as f64; [x0 + 0.6 + (w2 - 0.05 - x0 - 0.6) * t, ym + 0.55 * (t * PI * 2.0).sin()] }).collect();
+            let x9 = if gr == 3 { (w2 - SET - 0.9).max(x0 + 1.2) } else { w2 - 0.05 }; // it ends at the paving of the steps
+            let f: Vec<V2> = (0..=k).map(|t| { let t = t as f64 / k as f64; [x0 + 0.6 + (x9 - x0 - 0.6) * t, ym + 0.55 * (t * PI * 2.0).sin()] }).collect();
             for s in f.windows(2) {
                 let ([ax, ay], [bx, by]) = (s[0], s[1]);
                 self.m.quad("Pave", [ax, ay - 0.75, 0.25], [bx, by - 0.75, 0.25], [bx, by + 0.75, 0.25], [ax, ay + 0.75, 0.25]);
@@ -1410,13 +1464,23 @@ impl B<'_> {
             }
             let [ex, ey] = f[k];
             if self.m.near() { self.m.quad("Brick", [ex, ey - 0.75, 0.1], [ex, ey + 0.75, 0.1], [ex, ey + 0.75, 0.25], [ex, ey - 0.75, 0.25]) }
-            self.tree([w2 - 3.4, ym + 1.95], 1.7, 6.4, "Leaf2"); self.tree([w2 - 7.2, ym - 1.7], 1.2, 4.6, "Leaf");
+            let gd = gn[1] - gn[0];
+            let big = (gd * 0.3).min(2.7);
+            if !self.tree([w2 - 4.0, ym + gd * 0.24], big, 3.4 * big, "Leaf2") { self.tree([w2 - 3.4, ym + 1.95], 1.7, 6.4, "Leaf2"); }
+            self.tree([w2 - 7.2, ym - 1.9], 1.2, 4.6, "Leaf");
             self.bench(Fr::new(w2 - 5.6, ym + 1.6, 0.0), 0.0, 0.0, 1.8, true);
             for t in if gr != 3 { 1 } else { 2 }..5 {
                 let x = w2 - 1.2 - t as f64 * 1.7;
                 if t % 2 == 1 { self.flowers([x, ym - 1.75]); self.shrub([x - 0.8, ym + 2.6], 0.45, 0.12, None) } else { self.shrub([x, ym - 1.75], 0.45, 0.12, None); self.flowers([x - 0.8, ym + 2.6]) }
             }
             if gr != 3 { for y in sk[0] { self.m.bx("Brick", w2 - 0.4, y - 0.2, 0.08, w2 - 0.02, y + 0.2, 1.5, "b"); self.m.bx("Edge", w2 - 0.47, y - 0.27, 1.5, w2 + 0.03, y + 0.27, 1.64, "") } }
+        }
+        for (i, c) in commons.iter().enumerate() { // a green between the houses: one great tree, a table, flowers round it
+            let (x, y, s) = ((c[0] + c[2]) / 2.0, (c[1] + c[3]) / 2.0, (c[2] - c[0]).min(c[3] - c[1]));
+            let big = (s * 0.32).min(2.9);
+            self.tree([x + 0.8, y + 0.6], big, 3.2 * big, if i % 2 == 0 { "Leaf" } else { "Leaf2" });
+            self.table(Fr::new(0.0, 0.0, 0.0), x - s * 0.28, y - s * 0.3, 0.12); self.bench(Fr::new(x + s * 0.2, y - s * 0.34, 0.0), 0.0, 0.0, 1.6, true);
+            for t in 0..5 { let q = [c[0] + (c[2] - c[0]) * (0.1 + 0.2 * t as f64), c[3] - 0.7]; if !self.solid(q, 0.0, None, 0.4) { if t % 2 == 0 { self.shrub(q, 0.55, 0.12, None) } else { self.flowers(q) } } }
         }
         for (g, &cx) in mids.iter().enumerate() {
             let k = self.m.pick(14, 10, 5);
@@ -1450,7 +1514,7 @@ impl B<'_> {
         }
         let gaps: Vec<V2> = mids.iter().map(|cx| { let x = path(-d2, *cx); [x - 1.1, x + 1.1] }).collect();
         if let (Some(i), Some(h)) = (shop, &shop_h) { self.shopfront(i); self.street(Some([h.f.x + h.x0 - 0.3, h.f.y + h.y1 + 0.3]), &gaps, &sk) } else { self.street(None, &gaps, &sk) }
-        if gr != 3 { for x in gaps.iter().flatten() { self.m.bx("Brick", x - 0.2, -d2 + 0.02, 0.08, x + 0.2, -d2 + 0.4, 1.5, "b"); self.m.bx("Edge", x - 0.27, -d2 - 0.03, 1.5, x + 0.27, -d2 + 0.47, 1.64, "") } }
+        if gr != 3 { for x in gaps.iter().flatten() { let t = if self.m.l == 2 { 0.28 } else { 0.2 }; self.m.bx("Brick", x - t, -d2 + 0.02, 0.08, x + t, -d2 + 0.02 + (t - 0.2) * 2.2 + 0.38, 1.5, "b"); self.m.bx("Edge", x - 0.27, -d2 - 0.03, 1.5, x + 0.27, -d2 + 0.47, 1.64, "") } }
         self.fence([-w2 + 0.12, d2 - 0.2], [-w2 + 0.12, y_f], 1.3); self.fence([w2 - 0.4, d2 - 0.12], [-w2 + 0.2, d2 - 0.12], 1.3)
     }
 }
@@ -1459,7 +1523,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     for s in ["Leaf", "Leaf2"] { m.soft.push(s.into()) }
     let mut b = B {
         m, r: Rand::new(7), w: lot.w, d: lot.d, n: lot.floors.max(1) as i64, gr: lot.ground, zb: if lot.ground == 3 { 1.0 } else { 0.55 }, big: lot.w * lot.d > 1300.0,
-        hs: vec![], cnt: 0, gates: Default::default(), steps: vec![], bare: false, vast: lot.w * lot.d > 2200.0, small: lot.w * lot.d < 640.0, wide: 1.0 + ((lot.w * lot.d - 1300.0) / 1700.0).clamp(0.0, 1.0) * 0.3, area: 0.0, doors: vec![], boards: vec![],
+        hs: vec![], cnt: 0, gates: Default::default(), steps: vec![], bare: false, vast: lot.w * lot.d > 2200.0, small: lot.w * lot.d < 640.0, gab: false, low: lot.floors == 1, wide: 1.0 + ((lot.w * lot.d - 1300.0) / 1700.0).clamp(0.0, 1.0) * 0.3, area: 0.0, doors: vec![], boards: vec![],
     };
     match lot.shape { 1 => b.court(), 2 => b.row(), _ => b.village() }
     Info { area: b.area, trays: vec![], pave: 0.1, doors: b.doors, boards: b.boards }

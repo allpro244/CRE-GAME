@@ -5,93 +5,99 @@ Dark 3b4347 0.5 0.2
 Smoke 747c7f 0.7 0
 Water 43a9b4 0.15 0
 Leaf 5d7f45 0.95 0 leaf
+Hedge 56763f 0.95 0 leaf
+Lawn 7f9a58 0.95 0 leaf
 Glow ffe0a6 0.5 0 lamp
 Lit e3bd84 0.8 0 lamp
 Pave a8a296 0.9 0
 FunD 454d52 0.55 0.1
-White e1dbcd 0.62 0
-Wall d6cfbf 0.65 0
+White d9d3c5 0.62 0
+Wall ccc5b4 0.65 0
 Strip 6c978b 0.55 0
 Accent 4d9184 0.5 0
 Fabric d17a5c 0.8 0
 Trim cfc6b2 0.8 0
-Deck bf9a6e 0.8 0 board
-Deck2 a67f56 0.8 0 board
+Deck b59c7a 0.8 0 board
+Deck2 a38a69 0.8 0 board
 Block a9c8be 0.3 0
 Fun 4d9184 0.45 0
-FunW e1dbcd 0.45 0
+FunW d9d3c5 0.45 0
 Glass wall harbor 3a4148
-WallR d6cfbf 0.65 0
+WallR ccc5b4 0.65 0
 AccentR 4d9184 0.5 0
-WhiteR e1dbcd 0.62 0
-BlockF b8cdc2 0.4 0
-Rib a8b6a9 0.6 0
-ClothF d69d88 0.8 0
-ClothA 749f92 0.8 0
-DeckF b3926d 0.8 0
-ShopF 96927d 0.6 0
-WhiteF dad4c4 0.62 0
+WhiteR d9d3c5 0.62 0
+BlockF b6cbc0 0.4 0
+Rib a3b2a5 0.6 0
+ClothF d39a85 0.8 0
+ClothA 729d90 0.8 0
+DeckF ad9473 0.8 0
+ShopF 94907b 0.6 0
+WhiteF c9c2b2 0.62 0
 finish
 Metal b2b7b9 0.35 0.6
 Dark 3b4347 0.5 0.2
 Smoke 747c7f 0.7 0
 Water 43a9b4 0.15 0
 Leaf 5d7f45 0.95 0 leaf
+Hedge 56763f 0.95 0 leaf
+Lawn 7f9a58 0.95 0 leaf
 Glow ffe0a6 0.5 0 lamp
 Lit e3bd84 0.8 0 lamp
 Pave a8a296 0.9 0
 FunD 454d52 0.55 0.1
-White e6ddcc 0.62 0
-Wall e5ab99 0.65 0
+White dad2c2 0.62 0
+Wall daa292 0.65 0
 Strip bd7a69 0.55 0
 Accent c8705c 0.5 0
 Fabric 4f9a94 0.8 0
 Trim d9ccb4 0.8 0
-Deck cbb08a 0.8 0 board
-Deck2 b79b76 0.8 0 board
+Deck c2ad8c 0.8 0 board
+Deck2 b09b7b 0.8 0 board
 Block b9d0c8 0.3 0
 Fun c8705c 0.45 0
-FunW e6ddcc 0.45 0
+FunW dad2c2 0.45 0
 Glass wall harbor 3a4148
-WallR e5ab99 0.65 0
+WallR daa292 0.65 0
 AccentR c8705c 0.5 0
-WhiteR e6ddcc 0.62 0
-BlockF c5d3c9 0.4 0
-Rib cfab9b 0.6 0
-ClothF 90b0a6 0.8 0
-ClothA cd8876 0.8 0
-DeckF bfa684 0.8 0
-ShopF ac8d75 0.6 0
-WhiteF e5c0af 0.62 0
+WhiteR dad2c2 0.62 0
+BlockF c1d0c7 0.4 0
+Rib c9a595 0.6 0
+ClothF 8aaca3 0.8 0
+ClothA cb8573 0.8 0
+DeckF baa584 0.8 0
+ShopF aa8a72 0.6 0
+WhiteF d5a596 0.62 0
 finish
 Metal b2b7b9 0.35 0.6
 Dark 3b4347 0.5 0.2
 Smoke 747c7f 0.7 0
 Water 43a9b4 0.15 0
 Leaf 5d7f45 0.95 0 leaf
+Hedge 56763f 0.95 0 leaf
+Lawn 7f9a58 0.95 0 leaf
 Glow ffe0a6 0.5 0 lamp
 Lit e3bd84 0.8 0 lamp
 Pave a8a296 0.9 0
 FunD 454d52 0.55 0.1
-White e4decd 0.62 0
-Wall e6d79f 0.65 0
+White d9d3c3 0.62 0
+Wall d9cb96 0.65 0
 Strip 3f5c82 0.55 0
 Accent 2f4f78 0.5 0
 Fabric d3943a 0.8 0
 Trim d8ceb6 0.8 0
-Deck c49c66 0.8 0 board
-Deck2 ab8350 0.8 0 board
+Deck b99e76 0.8 0 board
+Deck2 a68b64 0.8 0 board
 Block b4c8cc 0.3 0
 Fun 2f4f78 0.45 0
-FunW e4decd 0.45 0
+FunW d9d3c3 0.45 0
 Glass wall harbor 3a4148
-WallR e6d79f 0.65 0
+WallR d9cb96 0.65 0
 AccentR 2f4f78 0.5 0
-WhiteR e4decd 0.62 0
-BlockF c0cdcc 0.4 0
-Rib 9ea1a5 0.6 0
-ClothF d8ad7c 0.8 0
-ClothA 697489 0.8 0
-DeckF b79467 0.8 0
-ShopF 95897a 0.6 0
-WhiteF e5dab2 0.62 0
+WhiteR d9d3c3 0.62 0
+BlockF bdcbca 0.4 0
+Rib 979aa0 0.6 0
+ClothF d5a977 0.8 0
+ClothA 647187 0.8 0
+DeckF b0966e 0.8 0
+ShopF 928677 0.6 0
+WhiteF d4c799 0.62 0

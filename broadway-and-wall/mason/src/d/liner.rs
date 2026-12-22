@@ -21,7 +21,7 @@ const HEAD: f64 = 2.98;
 const INF: i64 = 999;
 /// height of the far level's strip that stands for the piers and bars of a ribbon
 const RIB: f64 = 0.2;
-const PIER: f64 = 0.36;
+const PIER: f64 = 0.33;
 type M4 = &'static str;
 
 fn cnt(x: f64) -> i64 { round_even(x) as i64 }
@@ -227,12 +227,14 @@ struct G<'a> {
     fine: f64,
     /// a very big building: thinner planting, flat glazing bars, fewer posts
     big: bool,
+    /// it has its pool
+    wet: bool,
     /// floor area so far; solid volumes, for dropping what nobody can see
     keep: f64, hide: Vec<(Vec<V2>, f64, f64)>,
     info: Info,
     /// awnings of the far level: wall, from, to, height, depth, cloth
     cloth: Vec<(Wall, f64, f64, f64, f64, M4)>,
-    /// coarser levels: plain solids inside the walls, so that no small opening looks through the house
+    /// coarser levels and slim houses: plain solids inside the walls, so that no small opening looks through the house
     core: Vec<(Vec<V2>, f64, f64)>,
 }
 const BOARD: [M4; 5] = ["Accent", "Fabric", "White", "Accent", "Strip"];
@@ -312,10 +314,10 @@ impl G<'_> {
         for i in 0..p.len() { let j = (i + 1) % p.len(); self.m.quad(edge, p[i], p[j], q[j], q[i]) }
     }
     fn porthole(&mut self, w: &Wall, u: f64, z: f64, r: f64, rim: &str, o: f64) {
-        let n = self.m.pick(if z < 9.0 { 16 } else { 12 }, 8, 6);
+        let n = self.m.pick(if z < 6.0 { 16 } else { 12 }, 8, 6);
         let p = |k: f64, e: f64| -> Vec<V3> { (0..n).map(|i| { let t = 2.0 * PI * (i as f64 + 0.5) / n as f64; w.p(u + k * t.cos(), o + e, z + k * t.sin()) }).collect() };
         let g = |s: &mut Self, p: &[V3]| { let uv: Vec<V2> = p.iter().map(|q| [q[0], q[2]]).collect(); s.m.poly_uv("Glass", p, &uv, [0.0; 2]) };
-        if self.m.l > 0 { self.m.poly(rim, &p(r + 0.15, 0.1)); g(self, &p(r, 0.13)); return }
+        if self.m.l > 0 { let e = if self.m.l == 1 { 0.1 } else { 0.02 }; self.m.poly(rim, &p(r + 0.15, e)); g(self, &p(r, e + 0.03)); return }
         let r4 = [p(r + 0.17, -0.14), p(r + 0.13, 0.13), p(r, 0.13), p(r, 0.03)];
         for k in 0..3 { for i in 0..n { let j = (i + 1) % n; self.m.quad(rim, r4[k][i], r4[k][j], r4[k + 1][j], r4[k + 1][i]) } }
         g(self, &r4[3])
@@ -384,10 +386,10 @@ impl G<'_> {
         if self.vol > 26000.0 { self.m.obox("White", o(-0.2, 0.0), ax, ay, UP, 0.5, 1.0, 0.2, "bt") } else { for a in [-0.8, 0.35] { self.m.obox("White", o(a, 0.0), ax, ay, UP, 0.6, 0.07, 0.2, "bt") } }
     }
     fn parasol(&mut self, x: f64, y: f64, z: f64, r: f64, h: f64, a: &str) {
-        let n = self.m.pick(8, 8, 6);
+        let n = 8;
         let near = self.m.near();
         self.lathe(&["White"], x, y, z, &[[0.3, 0.0], [0.3, 0.1], [0.05, 0.14], [0.045, h]], 5, false);
-        let p = round(x, y, if self.m.l == 2 { r * 1.05 } else { r }, n);
+        let p = round(x, y, r, n);
         for i in 0..n {
             let (p, q, m) = (p[i], p[(i + 1) % n], if i % 2 == 1 { a } else { "White" });
             self.m.poly(m, &[at(p, z + h - if near { 0.35 } else { 0.45 }), at(q, z + h - if near { 0.35 } else { 0.45 }), [x, y, z + h + 0.2]]);
@@ -423,10 +425,11 @@ impl G<'_> {
         let p = [[x, y, z], [x, y, z + 1.15 * k], [x + c * 0.1 * k, y + s * 0.1 * k, z + 1.55 * k], [x + c * 0.42 * k, y + s * 0.42 * k, z + 1.78 * k], [x + c * 0.66 * k, y + s * 0.66 * k, z + 1.8 * k]];
         let sn = self.m.pick(10, 6, 6);
         let sect: Vec<V2> = (0..sn).map(|i| { let t = 2.0 * PI * i as f64 / sn as f64; [t.cos(), t.sin()] }).collect();
-        self.m.sweep("White", &p, &sect, &[[-c, -s, 0.0], [-c, -s, 0.0], [-c * 0.7, -s * 0.7, 0.7], [-c * 0.2, -s * 0.2, 1.0], UP], false, Some(&[0.3 * k, 0.3 * k, 0.38 * k, 0.52 * k, 0.62 * k]));
+        self.m.sweep("White", &p, &sect, &[[-c, -s, 0.0], [-c, -s, 0.0], [-c * 0.7, -s * 0.7, 0.7], [-c * 0.2, -s * 0.2, 1.0], UP], false, Some(&[0.3 * k, 0.3 * k, 0.36 * k, 0.45 * k, 0.5 * k]));
         let e = p[4];
-        let q: Vec<V3> = sect.iter().map(|v| { let (a, b) = (0.61 * k * v[0], 0.61 * k * v[1]); [e[0] - c * 0.005 - s * a, e[1] - s * 0.005 + c * a, e[2] + b] }).collect();
-        self.m.poly("Fabric", &q);
+        let mouth = |e_: f64, o: f64| -> Vec<V3> { sect.iter().map(|v| { let (a, b) = (e_ * k * v[0], e_ * k * v[1]); [e[0] + c * o - s * a, e[1] + s * o + c * a, e[2] + b] }).collect() };
+        self.m.poly("White", &mouth(0.5, 0.0));
+        self.m.poly("FunD", &mouth(0.4, 0.02));
     }
     /// raked oval funnel on a low louvred house: this is where the lift gear and fans are. t = which way is aft
     fn funnel(&mut self, x: f64, y: f64, z: f64, t: f64, k: f64) {
@@ -468,10 +471,10 @@ impl G<'_> {
         let (c, s) = (0.35f64.cos(), 0.35f64.sin());
         self.m.obox("White", [x, y, z + h * 0.55], [c, s, 0.0], [-s, c, 0.0], UP, 2.2, 0.09, 0.09, "");
         if self.m.l > 0 { let p = |i: usize, r: f64| { let t = 2.0 * PI * i as f64 / 3.0; [x + r * t.cos(), y + r * t.sin()] }; for i in 0..3 { self.m.quad("White", at(p(i, 0.17), z), at(p(i + 1, 0.17), z), at(p(i + 1, 0.09), z + h), at(p(i, 0.09), z + h)) } }
-        if self.m.l == 2 { self.both("Fabric", &[[x + 0.1, y, z + h - 1.6], [x + 1.3, y + 0.4, z + h - 1.6], [x + 1.3, y + 0.4, z + h - 0.1], [x + 0.1, y, z + h - 0.1]], 0.03); return }
+        if self.m.l == 1 { self.m.obox("Fabric", [x + 0.92 * c, y + 0.92 * s, z + h - 1.38], [c, s, 0.0], [-s, c, 0.0], UP, 1.65, 0.08, 1.18, "b"); return }
+        if self.m.l == 2 { self.m.obox("Fabric", [x + 0.7 * c, y + 0.7 * s, z + h - 1.6], [c, s, 0.0], [-s, c, 0.0], UP, 1.2, 0.08, 1.45, "b"); return }
         let p = |i: usize| { let f = 0.1 + 0.55 * i as f64; let g = 0.14 * (i as f64 * 1.5).sin(); [x + c * f - s * g, y + s * f + c * g] };
-        let st = self.m.pick(1, 3, 3);
-        for i in (0..3).step_by(st) { let (a, b) = (p(i), p(i + st)); self.both("Fabric", &[at(a, z + h - 1.35), at(b, z + h - 1.4), at(b, z + h - 0.25), at(a, z + h - 0.15)], 0.03) }
+        for i in 0..3 { let (a, b) = (p(i), p(i + 1)); self.both("Fabric", &[at(a, z + h - 1.35), at(b, z + h - 1.4), at(b, z + h - 0.25), at(a, z + h - 0.15)], 0.03) }
     }
     fn post(&mut self, w: &Wall, u: f64, off: f64, z0: f64, z1: f64) {
         let mut p = [w.q(u - 0.05, off - 0.03), w.q(u, off + 0.055), w.q(u + 0.05, off - 0.03)];
@@ -515,8 +518,13 @@ impl G<'_> {
         for i in 0..n { let q = clip(p, ax, lo + i as f64 * w, lo + (i + 1) as f64 * w); if q.len() > 2 { self.flat(if i % 3 == 1 { "Deck2" } else { "Deck" }, &q, z) } }
     }
     // ------------------------------------------------ the wall: one storey of ribbon window, one narrow band with its eyebrow
+    /// a flat glazing bar; on slim houses, where it stands out against the sky past a round corner, with a back
+    fn gbar(&mut self, w: &Wall, u: f64, h: f64, o: f64, a: f64, b: f64) {
+        self.face(w, "White", u - h, u + h, o, a, b);
+        if self.vol < 2000.0 { self.m.quad("White", w.p(u + h, o, a), w.p(u - h, o, a), w.p(u - h, o, b), w.p(u + h, o, b)) }
+    }
     fn mull(&mut self, w: &Wall, u: f64, a: f64, b: f64) {
-        if self.m.l > 0 || self.big || a > 9.0 { self.face(w, "White", u - 0.055, u + 0.055, -REC + 0.1, a, b); return }
+        if self.m.l > 0 || self.big || a > 5.5 { let h = if self.m.near() { 0.055 } else { 0.045 }; self.gbar(w, u, h, -REC + 0.06, a, b); return }
         self.m.quad("White", w.p(u - 0.055, -REC, a), w.p(u, -REC + 0.13, a), w.p(u, -REC + 0.13, b), w.p(u - 0.055, -REC, b));
         self.m.quad("White", w.p(u, -REC + 0.13, a), w.p(u + 0.055, -REC, a), w.p(u + 0.055, -REC, b), w.p(u, -REC + 0.13, b));
     }
@@ -524,25 +532,26 @@ impl G<'_> {
     fn windows(&mut self, rg: &Ring, z: f64, solid: &[(usize, i64)], ok: &dyn Fn(Part) -> bool) {
         let (a, b) = (z + SILL, z + HEAD);
         let m = a + 1.62;
-        let bars = !self.big && self.m.near();
+        let bars = !self.big && (self.m.near() || self.vol < 3000.0);
         if self.m.l == 2 { // only the sill: glass and piers stand behind it from top to bottom
             for (t, s) in rg.els.iter().filter(|e| ok(e.0)) { self.belt(s, &[if matches!(t, A(_)) { "Rib" } else { "Strip" }], &[[0.02, a], [-0.2, a + RIB]]) }
             return
         }
+        let o = if self.m.near() { -0.1 } else { -REC }; // a blind corner; flush with the glass where the piers have no sides
         for (t, s) in &rg.els {
             if !ok(*t) { continue }
             match *t {
                 A(i) => {
                     let c = &rg.arcs[i];
-                    if c.r < 1.0 { self.belt(s, &["Strip"], &[[-0.1, a], [-0.1, b]]); continue }
+                    if c.r < 1.0 { self.belt(s, &["Strip"], &[[o, a], [o, b]]); continue }
                     self.gbelt(s, rg.len, -REC, a, -REC, b);
                     if bars { self.belt(s, &["White"], &[[-REC + 0.06, m], [-REC + 0.06, m + 0.08]]) }
                     let k = rg.f().arcs[i].k;
-                    let st = if c.r * PI / 2.0 / (k as f64) < 0.8 || self.vol > 20000.0 { 2 } else { 1 };
+                    let st = if c.r * PI / 2.0 / (k as f64) < 1.0 || self.vol > 20000.0 { 2 } else { 1 };
                     for q in (st..k).step_by(st) { let w = rg.arcwall(i, q as f64 / k as f64); self.mull(&w, 0.0, a, b) }
                 }
                 W(i) => {
-                    let Some(w) = rg.walls[i].filter(|w| !w.tight) else { self.belt(s, &["Strip"], &[[-0.1, a], [-0.1, b]]); continue };
+                    let Some(w) = rg.walls[i].filter(|w| !w.tight) else { self.belt(s, &["Strip"], &[[o, a], [o, b]]); continue };
                     self.gbelt(s, rg.len, -REC, a, -REC, b);
                     if bars { self.belt(s, &["White"], &[[-REC + 0.06, m], [-REC + 0.06, m + 0.08]]) }
                     let h = 0.34;
@@ -569,7 +578,7 @@ impl G<'_> {
             if f >= f1 { continue }
             let (a, b) = (f as f64 * FL + SILL, (f1 - 1) as f64 * FL + HEAD);
             let blind = match *t { A(i) => rg.arcs[i].r < 1.0, W(i) => rg.walls[i].is_none_or(|w| w.tight) };
-            if blind { self.belt(s, &["Strip"], &[[-0.1, a], [-0.1, b]]); continue }
+            if blind { self.belt(s, &["Strip"], &[[-0.2, a], [-0.2, b]]); continue }
             self.gbelt(s, rg.len, -0.2, a, -0.2, b);
             match *t {
                 W(i) => if let Some(w) = rg.walls[i] {
@@ -587,7 +596,11 @@ impl G<'_> {
                         }
                     }
                 },
-                A(_) => {}
+                A(i) => if self.vol < 3000.0 { // on small houses the round corners are half the wall: their bars too
+                    let k = rg.f().arcs[i].k;
+                    let st = if rg.arcs[i].r * PI / 2.0 / (k as f64) < 0.8 { 2 } else { 1 };
+                    for q in (st..k).step_by(st) { let w = rg.arcwall(i, q as f64 / k as f64); self.gbar(&w, 0.0, 0.045, -0.15, a, b) }
+                }
             }
         }
     }
@@ -601,10 +614,11 @@ impl G<'_> {
     fn band(&mut self, s: &[Seg], z0: f64, z1: f64, back: f64) {
         let e = EY;
         match self.m.l { // the lip under the sill is only seen from the pavement
+            0 if z0 > 9.0 && self.vol > 26000.0 => self.belt(s, &["White", "White", "Wall", "Strip"], &[[-back, z0], [e, z0 + 0.06], [0.0, z0 + 0.24], [0.02, z1], [-back.min(REC), z1 + 0.02]]),
             0 if z0 > 9.0 => self.belt(s, &["White", "White", "White", "Wall", "Strip"], &[[-back, z0], [e, z0], [e + 0.02, z0 + 0.15], [0.0, z0 + 0.24], [0.02, z1], [-back.min(REC), z1 + 0.02]]),
             0 => self.belt(s, &["White", "White", "White", "Wall", "White", "Strip"], &[[-back, z0], [e, z0], [e + 0.02, z0 + 0.15], [0.0, z0 + 0.24], [0.0, z1 - 0.1], [0.05, z1], [-back.min(REC), z1 + 0.02]]),
             1 => self.belt(s, &["White", "White", "Wall", "Strip"], &[[e, z0], [e + 0.02, z0 + 0.15], [0.0, z0 + 0.24], [0.02, z1], [-REC, z1 + 0.02]]),
-            _ => self.belt(s, &["White", "WhiteF"], &[[0.2, z0], [0.02, z0 + 0.28], [0.02, z1]]),
+            _ => self.belt(s, &["White", if self.vol < 400.0 { "White" } else { "WhiteF" }], &[[0.2, z0], [0.02, z0 + 0.28], [0.02, z1]]),
         }
     }
     /// window head at z0, deck at zd, a solid bulwark with a coloured line and a rounded coping
@@ -612,7 +626,7 @@ impl G<'_> {
         let (e, h) = (EYD, 0.62);
         let s: Vec<Seg> = rg.els.iter().filter(|e| ok(e.0)).flat_map(|e| e.1.iter().copied()).collect();
         if self.m.l == 1 { self.belt(&s, &["White", "White", "Wall", "Accent", "White"], &[[e, z0], [e + 0.03, z0 + 0.18], [0.0, z0 + 0.3], [0.02, zd - 0.14], [0.02, zd + 0.3], [0.05, zd + h + 0.05], [-0.27, zd + h + 0.05], [-0.27, zd - 0.02]]) }
-        if self.m.l == 2 { self.belt(&s, &["White", "WhiteF", "Accent", "White"], &[[e * 0.85, z0], [0.02, z0 + 0.35], [0.02, zd - 0.14], [0.02, zd + 0.3], [0.05, zd + h + 0.15], [-0.3, zd + h + 0.15], [-0.3, zd - 0.02]]) }
+        if self.m.l == 2 { self.belt(&s, &["White", if self.vol < 400.0 { "White" } else { "WhiteF" }, "Accent", "White"], &[[e * 0.85, z0], [0.02, z0 + 0.35], [0.02, zd - 0.14], [0.02, zd + 0.3], [0.05, zd + h + 0.15], [-0.3, zd + h + 0.15], [-0.3, zd - 0.02]]) }
         let pr = [[-REC, z0], [e, z0], [e + 0.03, z0 + 0.18], [0.0, z0 + 0.3], [0.0, zd + h - 0.1], [0.08, zd + h + 0.05], [-0.27, zd + h + 0.05], [-0.27, zd - 0.02]];
         if self.m.l == 2 { return }
         if self.m.near() { self.belt(&s, &["White", "White", "White", "Wall", "White"], &pr); self.belt(&s, &["Accent"], &[[0.035, zd - 0.14], [0.035, zd + 0.3]]) }
@@ -650,7 +664,8 @@ impl G<'_> {
     }
     fn solid(&mut self, rg: &Ring, d: f64, a: f64, b: f64) {
         let c = bbox(&rg.poly(0.0));
-        if self.m.near() || b - a < 0.5 || (c[2] - c[0]).min(c[3] - c[1]) < 2.0 * d + 1.0 { return }
+        let least = (c[2] - c[0]).min(c[3] - c[1]);
+        if (self.m.near() && least > 9.0) || b - a < 0.5 || least < 2.0 * d + 1.0 { return } // near: only the slimmest, where the stair cuts into a round corner
         self.core.push((rg.inner(d), a, b));
     }
     /// the wheelhouse: glass leaning out under a thin round roof
@@ -697,7 +712,7 @@ impl G<'_> {
     }
     /// half round balcony: a solid round front with the ship's coloured line, a pipe rail, a glazed door
     fn balcony(&mut self, w: &Wall, u: f64, z: f64) {
-        let (n, rx, ry) = (self.m.pick(10, 6, 4), 1.35, 1.05);
+        let (n, rx, ry) = (self.m.pick(if self.vol > 26000.0 { 6 } else { 8 }, 6, 4), 1.35, 1.05);
         let p = |e: f64, zz: f64| -> Vec<V3> { (0..=n).map(|i| { let t = PI * i as f64 / n as f64; w.p(u + (rx + e) * t.cos(), 0.02 + (ry + e) * t.sin(), zz) }).collect() };
         let skirt = |g: &mut Self, m: &str, a: Vec<V3>, b: Vec<V3>| for i in 0..n { g.m.quad(m, a[i + 1], a[i], b[i], b[i + 1]) };
         skirt(self, "WhiteR", p(0.0, z - 0.12), p(0.0, z + 0.72));
@@ -759,8 +774,8 @@ impl G<'_> {
             let (x0, x1) = (a + wd * q as f64 / lv as f64, a + wd * (q + 1) as f64 / lv as f64);
             for x in [x0 + 0.035, x1 - 0.035] { self.slab(w, m, x - 0.035, x + 0.035, off, off + 0.06, 0.28, h, "e") }
             let c = (x0 + x1) / 2.0 + if lv == 1 { 0.0 } else if q % 2 == 0 { 0.1 } else { -0.1 };
-            self.ringface(m, w, c, 1.4, off + 0.07, 0.2, 0.29, 10, 0.0, 2.0 * PI);
-            self.ringface("Block", w, c, 1.4, off + 0.05, 0.0, 0.21, 8, 0.0, 2.0 * PI);
+            self.ringface(m, w, c, 1.4, off + 0.07, 0.2, 0.29, if self.big { 10 } else { 16 }, 0.0, 2.0 * PI);
+            self.ringface("Block", w, c, 1.4, off + 0.05, 0.0, 0.21, if self.big { 8 } else { 12 }, 0.0, 2.0 * PI);
         }
     }
     /// rounded canvas awning in broad stripes, or plain with a white hem
@@ -791,7 +806,7 @@ impl G<'_> {
             p.push(w.p(u, -0.02, z - 0.5));
             let mut r = p.clone();
             r.reverse();
-            if s > 0.0 { std::mem::swap(&mut p, &mut r) }
+            if s < 0.0 { std::mem::swap(&mut p, &mut r) }
             self.m.poly(m, &p);
             let r: Vec<V3> = r.iter().map(|q| add(*q, [-s * w.d[0] * 0.05, -s * w.d[1] * 0.05, 0.0])).collect();
             self.m.poly(m, &r);
@@ -868,10 +883,15 @@ impl G<'_> {
         if self.m.l > 0 { return }
         let [x, y] = w.q(u, o);
         let m = ["Fabric", "White", "Accent", "Deck"][(k + i) % 4];
+        let m = if matches!(k % 5, 2 | 4) && m == "White" { "Strip" } else { m };
         let m2 = ["White", "Accent", "Fabric", "White"][(k + i) % 4];
         let (ax, ay) = (up3(w.d), [-w.o[0], -w.o[1], 0.0]);
         match k % 5 {
-            2 | 4 => { self.lathe(&[m], x, y, z, &[[0.14, 0.0], [0.26, 0.55], [0.1, 1.2]], 5, false); self.lathe(&[m2], x, y, z + 1.18, &[[0.15, 0.0], [0.1, 0.24]], 5, true) }
+            2 | 4 => { // a dress on a stand
+                self.lathe(&["White"], x, y, z, &[[0.04, 0.0], [0.04, 0.42]], 3, false);
+                self.lathe(&[m, m, "White"], x, y, z + 0.4, &[[0.27, 0.0], [0.12, 0.5], [0.2, 0.84], [0.06, 0.94]], if self.big { 5 } else { 7 }, false);
+                self.lathe(&["White"], x, y, z + 1.3, &[[0.05, 0.0], [0.1, 0.12], [0.06, 0.28]], 5, true)
+            }
             0 => { self.lathe(&["White"], x, y, z, &[[0.05, 0.0], [0.05, 0.42]], 4, false); self.lathe(&[if m != "White" { m } else { "Fabric" }], x, y, z + 0.42, &[[0.34, 0.0], [0.2, 0.26]], 7, true) }
             1 => {
                 self.m.obox("Deck", [x, y, z], ax, ay, UP, 0.62, 0.45, 0.4, "");
@@ -891,19 +911,22 @@ impl G<'_> {
         self.slab(w, "Accent", a, b, -1.7, -0.04, 0.0, self.gh, "e");
         if self.m.near() { self.slab(w, "Pave", a - 0.05, b + 0.05, -1.6, 0.02, 0.0, 0.28, "te") }
     }
-    /// a white trough along a wall with round bushes; from afar one clipped hedge
+    /// a white trough along a wall with a clipped hedge in it
     #[allow(clippy::too_many_arguments)]
     fn hedge(&mut self, w: &Wall, u0: f64, u1: f64, w0: f64, w1: f64, z: f64, h: f64) {
         self.slab(w, "White", u0, u1, w0, w1, z, z + h, "teb");
-        let n = cnt((u1 - u0) / 0.9).max(1);
-        let far = self.m.l > 0;
-        if self.m.l == 2 { self.face(w, "White", u0, u1, w1, z, z + h); self.face(w, "Leaf", u0, u1, w1, z + h, z + h + 0.45); self.m.quad("Leaf", w.p(u0, w1, z + h + 0.45), w.p(u1, w1, z + h + 0.45), w.p(u1, w0, z + h + 0.45), w.p(u0, w0, z + h + 0.45)) }
-        else if far { self.slab(w, "Leaf", u0 + 0.12, u1 - 0.12, w0 + 0.02, w1 - 0.02, z + h, z + h + 0.42, "te") }
-        for i in 0..n {
-            if far { self.r.random(); continue }
-            let q = w.q(u0 + (u1 - u0) * (i as f64 + 0.5) / n as f64, (w0 + w1) / 2.0);
-            self.bush(q[0], q[1], z + h - 0.08, 0.46 * ((w1 - w0) / 0.6).min(1.25), 0.62)
-        }
+        if self.m.l == 2 { self.face(w, "White", u0, u1, w1, z, z + h) }
+        let (a, b) = (w.q(u0 + 0.09, w0 + 0.05), w.q(u1 - 0.09, w1 - 0.05));
+        let r = rect(a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1]));
+        self.clipped(&r, z + h, 0.46);
+    }
+    /// clipped green on a plan: upright sides, a soft shoulder, a flat top
+    fn clipped(&mut self, p: &[V2], z: f64, h: f64) {
+        if self.m.l == 2 { self.m.loft("Hedge", p, p, z - 0.1, z + h); self.flat("Hedge", p, z + h); return }
+        let t = grow(p, -0.1);
+        self.m.loft("Hedge", p, p, z, z + h - 0.09);
+        self.m.loft("Hedge", p, &t, z + h - 0.09, z + h);
+        self.flat("Hedge", &t, z + h);
     }
     /// a shop between two piers: open lit windows with goods on show, their sills curving in to a set back door
     fn shop(&mut self, w: &Wall, u0: f64, u1: f64, k: usize) {
@@ -939,7 +962,7 @@ impl G<'_> {
                 if d < 0.02 { continue }
                 let n = [(p0[1] - p1[1]) / d, (p1[0] - p0[0]) / d];
                 let g = |p: V2, o: f64| [p[0] + n[0] * o, p[1] + n[1] * o];
-                for (m, z0, z1, o) in [(base, 0.05, 0.5, 0.0), ("White", 0.5, 0.58, 0.05), ("Metal", hz, hz + 0.08, 0.04), ("Glass", hz + 0.08, gh - 0.58, 0.0)] {
+                for (m, z0, z1, o) in [(base, 0.05, 0.5, 0.0), ("White", 0.5, 0.58, 0.05), ("Metal", hz, hz + 0.08, 0.0), ("Glass", hz + 0.08, gh, 0.0)] {
                     self.m.quad_uv(m, x(g(p0, o), z0), x(g(p1, o), z0), x(g(p1, o), z1), x(g(p0, o), z1), [[p0[0], z0], [p0[0] + d, z0], [p0[0] + d, z1], [p0[0], z1]], [w.l, self.h])
                 }
                 self.m.quad("White", x(g(p0, 0.05), 0.58), x(g(p1, 0.05), 0.58), x(g(p1, -0.03), 0.58), x(g(p0, -0.03), 0.58));
@@ -1095,7 +1118,7 @@ impl G<'_> {
                 }
                 g => {
                     let w = match *k { W(i) => rg.walls[i].filter(|w| !w.tight), _ => None };
-                    let Some(w) = w else { self.belt(s, &["Accent"], &[[-0.1, 0.0], [-0.1, 0.5]]); self.gbelt(s, rg.len, -0.6, 0.5, -0.6, gh);
+                    let Some(w) = w else { self.belt(s, &["Accent"], &[[-0.1, 0.0], [-0.1, 0.45], [-0.6, 0.5]]); self.gbelt(s, rg.len, -0.6, 0.5, -0.6, gh);
                         if let (1, A(i)) = (g, *k) { if rg.arcs[i].big { for (a, b) in [(0.0, 0.25), (0.75, 1.0)] { let e = rg.arcsegs(i, a, b); self.belt(&e, &["BlockF"], &[[-0.3, 0.4], [-0.3, gh]]) } } }
                         continue
                     };
@@ -1256,9 +1279,12 @@ impl G<'_> {
     #[allow(clippy::too_many_arguments)]
     fn stairtower(&mut self, w: &Wall, u: f64, wd: f64, dp: f64, z1: f64, face: f64, side: f64, mode: u8) -> Vec<V2> {
         let (a, b, q) = (u - wd / 2.0, u + wd / 2.0, 0.55);
-        let mut c = vec![];
-        for cu in [a + q, b - q] { for co in [face - q, -dp + q] { let n = self.m.pick(16, 8, 4); for i in 0..n { let t = 2.0 * PI * i as f64 / n as f64; c.push(w.q(cu + q * t.cos(), co + q * t.sin())) } } }
-        let p = hull(&c);
+        let plan = |n: i32| {
+            let mut c = vec![];
+            for cu in [a + q, b - q] { for co in [face - q, -dp + q] { for i in 0..n { let t = 2.0 * PI * i as f64 / n as f64; c.push(w.q(cu + q * t.cos(), co + q * t.sin())) } } }
+            hull(&c)
+        };
+        let (p, whole) = (plan(self.m.pick(16, 8, 4)), plan(16)); // `whole`: the same at every level, for the furniture to keep clear of
         self.hide.push((grow(&p, -0.02), 0.0, z1 - 0.03));
         self.m.prism("Wall", &p, 0.0, z1, Some("Trim"), None);
         let (x, y) = (grow(&p, 0.12), grow(&p, -0.2));
@@ -1283,6 +1309,8 @@ impl G<'_> {
         }
         let f = ((z1 / FL) as i64).max(1);
         let mut uc = u - side * if mode == 0 { 0.42 } else { wd * 0.24 };
+        let room = (wd / 2.0 - 0.85).max(0.0); // door and portholes keep inside the round edges of a slim tower
+        uc = cl(uc, u - room, u + room);
         let bw = (wd * 0.42).min(1.9);
         let ub = if mode == 2 { u } else { u + side * wd * 0.17 };
         if mode != 2 { for i in 1..=f { let z = i as f64 * FL + (SILL + HEAD) / 2.0; if z < z1 - 1.6 { self.porthole(w, uc, z, 0.62, "Accent", face) } } }
@@ -1298,11 +1326,11 @@ impl G<'_> {
         }
         // the stair's own street door under a half round hood
         if mode == 2 { uc = u } else { self.info.doors.push(w.q(uc, face)) }
-        if self.m.l == 2 { return p }
+        if self.m.l == 2 { return whole }
         self.door(w, uc, face + 0.05, 1.15, 2.3, 2.42, 1);
         let hood: Vec<V3> = (0..=10).map(|i| { let t = PI * i as f64 / 10.0; w.p(uc + 1.15 * t.cos(), face - 0.02 + if mode != 2 { 0.72 } else { 0.6 } * t.sin(), 2.62) }).collect();
         self.plate("White", &hood, [0.0, 0.0, 0.2], "Accent");
-        p
+        whole
     }
     /// a tall blade: o0 (inside) to o1 (outside), quarter round at the top, swept in at the foot
     #[allow(clippy::too_many_arguments)]
@@ -1334,6 +1362,7 @@ impl G<'_> {
     // ------------------------------------------------ deck life
     /// a pool with round ends in a white kerb
     fn pool(&mut self, x: f64, y: f64, z: f64, l: f64, wd: f64, t: f64) {
+        self.wet = true;
         let (c, s, r) = (t.cos(), t.sin(), wd / 2.0);
         let sh = |g: f64| -> Vec<V2> {
             let n = self.m.pick(10, 6, 3);
@@ -1351,10 +1380,10 @@ impl G<'_> {
     /// round deck bar under its own small disc
     fn bar(&mut self, x: f64, y: f64, z: f64) {
         let n = 10;
-        if self.m.l == 2 { let p = round(x, y, 2.1, 8); self.m.loft("Fabric", &p, &p, z + 2.5, z + 3.0); self.flat("White", &p, z + 3.05); self.disc("Accent", x, y, z + 3.15, 1.4, 6); return }
+        if self.m.l == 2 { let p = round(x, y, 2.1, 8); self.m.loft("Fabric", &p, &p, z + 2.5, z + 3.0); self.flat("White", &p, z + 3.05); self.disc("Accent", x, y, z + 3.15, 1.65, 8); self.disc("White", x, y, z + 3.25, 1.1, 6); return }
         if self.m.l == 1 { // the counter's edge and the roof
             self.lathe(&["Accent"], x, y, z, &[[1.42, 0.0], [1.42, 1.08]], 8, true);
-            self.lathe(&["Fabric", "White", "Accent"], x, y, z + 2.7, &[[2.1, 0.0], [2.1, 0.3], [1.6, 0.42], [0.5, 0.56]], 12, true);
+            self.lathe(&["Fabric", "White", "Accent", "White"], x, y, z + 2.7, &[[2.1, 0.0], [2.1, 0.3], [1.6, 0.42], [1.1, 0.5], [0.5, 0.56]], 12, true);
             return
         }
         self.lathe(&["Accent", "White"], x, y, z, &[[1.25, 0.0], [1.25, 0.95], [1.42, 0.98], [1.42, 1.08], [0.95, 1.08]], n, false);
@@ -1372,19 +1401,46 @@ impl G<'_> {
         let p = round(x, y, r, n);
         self.m.loft("White", &p, &p, z, z + 0.09);
     }
-    /// a garden in the deck: a round white bed with a coloured line, palms in low green, a seat all round
-    fn island(&mut self, x: f64, y: f64, z: f64, r: f64) {
-        let n = self.m.pick(24, 12, 8);
-        let p = |k: f64| round(x, y, k, n);
-        if self.m.l == 2 { self.m.loft("White", &p(r), &p(r - 0.2), z, z + 0.45); self.flat("Leaf", &p(r - 0.2), z + 0.5) }
+    /// a long white trough of clipped green beside the rail, which lies towards t
+    fn planter(&mut self, x: f64, y: f64, z: f64, t: f64) {
+        let (c, s) = (t.cos(), t.sin());
+        let p = |a: f64, b: f64| -> Vec<V2> { [[-b, -a], [b, -a], [b, a], [-b, a]].iter().map(|q| [x + c * q[0] - s * q[1], y + s * q[0] + c * q[1]]).collect() };
+        let (a, b) = (p(1.25, 0.42), p(1.13, 0.3));
+        self.m.loft("White", &a, &a, z, z + 0.5);
+        if self.m.l < 2 { self.m.loft("White", &a, &b, z + 0.5, z + 0.5) }
+        self.clipped(&b, z + 0.48, 0.5);
+    }
+    /// A garden in the deck: a lawn in a clipped hedge and a white kerb with round ends, palms down the middle of it.
+    fn garden(&mut self, x: f64, y: f64, z: f64, hx: f64, hy: f64) {
+        let (n, r) = (self.m.pick(if self.big { 4 } else { 6 }, 3, 1), hx.min(hy).min(2.4));
+        let p: Vec<V2> = [(1.0, -1.0, -0.5), (1.0, 1.0, 0.0), (-1.0, 1.0, 0.5), (-1.0, -1.0, 1.0)].iter().flat_map(|&(a, b, t0)| (0..=n).map(move |i| { let t = PI * (t0 + 0.5 * i as f64 / n as f64); [x + a * (hx - r) + r * t.cos(), y + b * (hy - r) + r * t.sin()] })).collect();
+        // where the ends are full half circles two points fall together
+        let p: Vec<V2> = (0..p.len()).filter(|&i| hyp(p[i], p[(i + 1) % p.len()]) > 0.02).map(|i| p[i]).collect();
+        let k = grow(&p, -0.3);
+        if self.m.l == 2 { self.m.loft("White", &p, &k, z, z + 0.45) }
         else {
-            if self.m.near() { self.lathe(&["Deck"], x, y, z, &[[r, 0.3], [r, 0.42], [r - 0.42, 0.42]], n, false); self.lathe(&["Accent"], x, y, z, &[[r - 0.16, 0.0], [r - 0.16, 0.3]], n, false); self.down("White", &p(r), z + 0.3) } else { self.lathe(&["Deck"], x, y, z, &[[r, 0.0], [r, 0.42], [r - 0.42, 0.42]], n, false) }
-            self.lathe(&["White"], x, y, z, &[[r - 0.42, 0.42], [r - 0.42, 0.62], [r - 0.56, 0.62], [r - 0.56, 0.5]], n, false);
-            self.flat("Leaf", &p(r - 0.56), z + 0.52);
+            self.m.loft("White", &p, &p, z, z + 0.45);
+            self.m.loft("White", &p, &k, z + 0.45, z + 0.45);
         }
-        let k = cnt(2.0 * PI * (r - 1.0) / if self.big { 1.5 } else { 1.1 }).max(3);
-        for i in 0..k { let t = 2.0 * PI * i as f64 / k as f64; if self.m.l < 2 { self.bush(x + (r - 1.0) * t.cos(), y + (r - 1.0) * t.sin(), z + 0.45, 0.55, 0.65) } else { self.r.random(); } }
-        if r > 2.3 { for i in 0..3 { let t = 2.0 * PI * i as f64 / 3.0 + 0.5; self.palm(x + (r - 1.75) * t.cos(), y + (r - 1.75) * t.sin(), z + 0.2, 3.6 + 0.5 * i as f64, 0.95) } } else { self.palm(x, y, z + 0.2, 3.6, 1.0) }
+        if hx.min(hy) < 1.7 { self.clipped(&k, z + 0.43, 0.42) }
+        else {
+            let g = grow(&k, -0.55);
+            if self.m.l == 2 { self.m.loft("Hedge", &k, &g, z + 0.45, z + 0.95) }
+            else {
+                self.m.loft("Hedge", &k, &k, z + 0.45, z + 0.95);
+                self.m.loft("Hedge", &k, &g, z + 0.95, z + 0.95);
+            }
+            if self.m.near() { self.m.loft("Hedge", &g, &g, z + 0.95, z + 0.5) }
+            self.flat("Lawn", &g, z + self.m.pick(0.5, 0.5, 0.95));
+        }
+        let (l, along) = (hx.max(hy) - 1.7, hx >= hy);
+        let m = if l < 1.2 { 1 } else { cnt(2.0 * l / 5.4).max(1) + 1 };
+        for i in 0..m {
+            let a = if m == 1 { 0.0 } else { l * (2.0 * i as f64 / (m - 1) as f64 - 1.0) };
+            let b = if hx.min(hy) > 2.4 { if i % 2 == 0 { 0.6 } else { -0.6 } } else { 0.0 };
+            let (px, py) = if along { (x + a, y + b) } else { (x + b, y + a) };
+            self.palm(px, py, z + 0.1, 3.4 + 0.4 * (i % 3) as f64, 1.0);
+        }
     }
     /// a round roof light over the ballroom: glass block in a white kerb
     fn dome(&mut self, x: f64, y: f64, z: f64, r: f64) {
@@ -1393,34 +1449,58 @@ impl G<'_> {
         self.lathe(&["BlockF"], x, y, z, &[[r - 0.22, 0.46], [r * 0.6, 0.78], [r * 0.2, 0.92]], n, true);
         if self.m.near() { for i in 0..8 { let t = PI * i as f64 / 4.0; let (c, s) = (t.cos(), t.sin()); let p = |a: f64, b: f64, h: f64| [x + c * a - s * b, y + s * a + c * b, z + h]; self.m.quad("White", p(r * 0.6, -0.05, 0.82), p(r - 0.22, -0.05, 0.5), p(r - 0.22, 0.05, 0.5), p(r * 0.6, 0.05, 0.82)) } }
     }
-    /// What a big deck still has room for: again and again the middle of its largest free spot gets a round thing of a
-    /// size to match: a garden, a bar, a dance floor, a roof light. `twin`: the line about which the deck is symmetrical.
+    /// What a big deck still has room for: again and again its largest free rectangle becomes a garden along the deck's
+    /// own lines, with a walk all round, and the second big one a pool if the ship has none yet.
+    /// `twin`: the line about which the deck is symmetrical.
     fn fill(&mut self, dk: &mut Deck, most: usize, twin: Option<f64>) {
         let b = bbox(&dk.p);
-        let step = ((b[2] - b[0]).max(b[3] - b[1]) / 34.0).max(0.9);
+        let step = ((b[2] - b[0]).max(b[3] - b[1]) / 60.0).max(0.45);
         let far = |p: &[V2], x: f64, y: f64| (0..p.len()).map(|i| { let (a, b) = (p[i], p[(i + 1) % p.len()]); let (dx, dy) = (b[0] - a[0], b[1] - a[1]); let t = (((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0); hyp([x, y], [a[0] + dx * t, a[1] + dy * t]) }).fold(f64::MAX, f64::min);
-        // points half a step off the middle line, so that a mirrored pair is one pair
         let (mx, my) = (twin.unwrap_or((b[0] + b[2]) / 2.0), (b[1] + b[3]) / 2.0);
         let (nx, ny) = (((b[2] - b[0]) / 2.0 / step) as i64, ((b[3] - b[1]) / 2.0 / step) as i64);
-        let mut g: Vec<[f64; 3]> = vec![];
-        for j in -ny..=ny { for i in -nx..=nx {
-            let (x, y) = (mx + i as f64 * step, my + j as f64 * step);
-            if !inside(&dk.p, x, y) || dk.u.iter().any(|u| inside(u, x, y)) { continue }
-            let c = dk.u.iter().map(|u| far(u, x, y)).fold(far(&dk.p, x, y), f64::min);
-            g.push([x, y, c]);
-        } }
-        let gap = |t: &[f64; 3], x: f64, y: f64| hyp([x, y], [t[0], t[1]]) - t[2];
-        for q in g.iter_mut() { for t in &dk.t { q[2] = q[2].min(gap(t, q[0], q[1])) } }
-        for k in 0..most {
-            let Some(q) = g.iter().copied().reduce(|a, b| if b[2] > a[2] + 1e-6 { b } else { a }).filter(|q| q[2] > 2.5) else { return };
-            let pair = twin.is_some_and(|m| (q[0] - m).abs() > q[2].min(3.4));
-            let r = (q[2] - 0.9).min(match k % 4 { 0 => 3.2, 1 => 2.1, 2 => 2.6, _ => 1.7 });
-            for x in [q[0], 2.0 * mx - q[0]].into_iter().take(1 + pair as usize) {
-                match k % 4 { 0 => self.island(x, q[1], dk.z, r), 1 if r > 2.05 => self.bar(x, q[1], dk.z), 1 | 3 => self.dome(x, q[1], dk.z, r.min(1.7)), _ => self.dance(x, q[1], dk.z, r) }
-                let t = [x, q[1], r + 0.5];
-                dk.t.push(t);
-                for p in g.iter_mut() { p[2] = p[2].min(gap(&t, p[0], p[1])) }
+        let (w, h) = ((2 * nx + 1) as usize, (2 * ny + 1) as usize);
+        let at_ = |i: usize, j: usize| [mx + (i as i64 - nx) as f64 * step, my + (j as i64 - ny) as f64 * step];
+        let mut free: Vec<bool> = (0..w * h).map(|q| {
+            let [x, y] = at_(q % w, q / w);
+            inside(&dk.p, x, y) && far(&dk.p, x, y) > 1.3 && dk.u.iter().all(|u| !inside(u, x, y) && far(u, x, y) > 0.9) && dk.t.iter().all(|t| hyp([x, y], [t[0], t[1]]) - t[2] > 0.35)
+        }).collect();
+        if twin.is_some() { for j in 0..h { for i in 0..w / 2 { let (a, b) = (j * w + i, j * w + w - 1 - i); let f = free[a] && free[b]; free[a] = f; free[b] = f } } }
+        for _ in 0..most {
+            // the largest free rectangle: for every row the free height above it, for every start the widest run
+            let (mut up, mut best) = (vec![0usize; w], (0.0, 0, 0, 0, 0));
+            for j in 0..h {
+                for i in 0..w { up[i] = if free[j * w + i] { up[i] + 1 } else { 0 } }
+                for i in 0..w {
+                    let mut low = usize::MAX;
+                    for e in i..w {
+                        low = low.min(up[e]);
+                        if low == 0 { break }
+                        let (lx, ly) = ((e - i) as f64 * step, (low - 1) as f64 * step);
+                        let v = lx.min(ly).min(9.0) * lx.max(ly);
+                        if lx.min(ly) >= 2.2 && lx.max(ly) >= 3.0 && v > best.0 + 1e-6 { best = (v, i, e, j + 1 - low, j) }
+                    }
+                }
             }
+            let (v, i0, i1, j0, j1) = best;
+            if v == 0.0 { return }
+            let (p, q) = (at_(i0, j0), at_(i1, j1));
+            let (c, mut hx, mut hy) = ([(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0], (q[0] - p[0]) / 2.0, (q[1] - p[1]) / 2.0);
+            let along = hx >= hy;
+            if along { hy = hy.min(4.8) } else { hx = hx.min(4.8) }
+            let wet = !self.wet && hx.max(hy) > 5.0 && hx.min(hy) > 2.5 && (twin.is_none() || (c[0] - mx).abs() < 0.1);
+            let k = if wet { 1 } else { ((2.0 * hx.max(hy)) / 24.0).ceil().max(1.0) as usize };
+            let l = (2.0 * hx.max(hy) - 2.4 * (k - 1) as f64) / k as f64;
+            let pair = twin.is_some_and(|m| (c[0] - m).abs() > 0.1);
+            for x in [c[0], 2.0 * mx - c[0]].into_iter().take(1 + pair as usize) {
+                dk.u.push(rect(x - hx - 0.2, c[1] - hy - 0.2, x + hx + 0.2, c[1] + hy + 0.2));
+                if wet { self.pool(x, c[1], dk.z, (hx.max(hy) * 2.0 - 1.2).min(12.0), (hx.min(hy) * 2.0 - 1.2).min(4.6), if along { 0.0 } else { PI / 2.0 }); continue }
+                for i in 0..k {
+                    let a = (i as f64 - (k - 1) as f64 / 2.0) * (l + 2.4);
+                    if along { self.garden(x + a, c[1], dk.z, l / 2.0, hy) } else { self.garden(x, c[1] + a, dk.z, hx, l / 2.0) }
+                }
+                for j in 0..h { for i in 0..w { let [gx, gy] = at_(i, j); if (gx - x).abs() < hx + 2.2 && (gy - c[1]).abs() < hy + 2.2 { free[j * w + i] = false } } }
+            }
+            if wet { for j in 0..h { for i in 0..w { let [gx, gy] = at_(i, j); if (gx - c[0]).abs() < hx + 2.2 && (gy - c[1]).abs() < hy + 2.2 { free[j * w + i] = false } } } }
         }
     }
     /// deck tennis court: painted field, white lines, a low net
@@ -1462,8 +1542,9 @@ impl G<'_> {
                 let put = match pat[k % pat.len()] {
                     b'L' => { let r = dk.put(x, y, 0.88); if r { self.lounger(x, y, z, t + PI) } r }
                     b'P' => { let r = dk.put(x, y, 0.95); if r { self.parasol(x, y, z, 1.3, 2.5, "Fabric") } r }
+                    b'H' => { let r = dk.ok(x - t.sin() * 0.8, y + t.cos() * 0.8, 0.8) && dk.ok(x + t.sin() * 0.8, y - t.cos() * 0.8, 0.8) && dk.put(x, y, 1.0); if r { self.planter(x + n[0] * 0.45, y + n[1] * 0.45, z, t) } r }
                     b'B' => { let r = dk.put(x, y, 0.75); if r { self.palm(x, y, z, 2.9, 0.8) } r }
-                    _ => { let r = dk.put(x, y, 1.25); if r { self.table(x, y, z, 3, t); self.parasol(x, y, z, 1.35, 2.55, if k % 2 == 1 { "Fabric" } else { "Accent" }) } r }
+                    _ => { let r = dk.put(x, y, 1.25); if r { self.table(x, y, z, 3, t); self.parasol(x, y, z, 1.35, 2.55, "Fabric") } r }
                 };
                 if put { k += 1; go = here + if k % 3 == 0 && sp > 2.2 { sp } else { 0.0 } * 2.0 }
             }
@@ -1481,7 +1562,7 @@ impl G<'_> {
     #[allow(clippy::too_many_arguments)]
     fn lounge(&mut self, dk: &mut Deck, at: &dyn Fn(f64, f64) -> V2, l: f64, wd: f64, n: i64, ax: usize, aft: f64, reach: f64, sides: &[f64]) {
         let z = dk.z;
-        let (wl, lw) = (cl(l * 0.36, 8.0, 13.0), (wd * 0.4).min(8.8));
+        let (wl, lw) = (cl(l * 0.36, 8.0, 18.0), (wd * 0.4).min(15.0));
         let kf = ((l / 2.0 - wl / 2.0 - 1.4) / (2.0 * reach)).clamp(0.6, 1.4);
         let (a, kp) = (wl / 2.0 + 0.9 + reach * kf, self.keep);
         let (p, q) = (at(-wl / 2.0, -lw / 2.0), at(wl / 2.0, lw / 2.0));
@@ -1492,7 +1573,8 @@ impl G<'_> {
         let mut dl = Deck::new(&lg, zl, vec![]);
         let o = at(0.0, 0.0);
         if dl.put(o[0], o[1], 1.5) { self.dome(o[0], o[1], zl, 1.3) }
-        self.furnish(&mut dl, &lg, -1.5, "LLP", 9);
+        self.furnish(&mut dl, &lg, -1.5, "LLP", if lw > 10.0 { 18 } else { 9 });
+        if lw > 10.0 { self.fill(&mut dl, 2, None) }
         for e in [a, -a] { let q = at(e, 0.0); self.topdeck(z, q[0], q[1], aft, kf, false); dk.t.push([q[0] + aft.cos() * 0.5 * kf, q[1] + aft.sin() * 0.5 * kf, 3.8 * kf]) }
         let cw = (wd / 2.0 - lw / 2.0 - 2.6).min(5.6);
         if cw > 3.3 { for s in sides {
@@ -1555,8 +1637,8 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     };
     let mut g = G {
         m, r: Rand::new(4), w: wd, d: dp, h: n as f64 * FL, vol, ground, gh: 3.4,
-        mul: if vol < 9000.0 { 1.05 } else if vol < 20000.0 { 1.5 } else { 2.1 },
-        fine: if vol < 14000.0 { 1.0 } else if vol < 26000.0 { 0.8 } else { 0.7 } * if shape == 2 { 0.9 } else { 1.0 }, big: vol > 14000.0, keep: 0.0, hide: vec![], info: Info { pave: 0.045, ..Info::default() }, cloth: vec![], core: vec![],
+        mul: if vol < 9000.0 { if shape == 2 { 1.25 } else { 1.05 } } else if vol < 20000.0 { 1.5 } else { 2.1 },
+        fine: if vol < 14000.0 { 1.0 } else if vol < 26000.0 { 0.8 } else { 0.7 } * if shape == 2 { 0.9 } else { 1.0 }, big: vol > 14000.0, wet: false, keep: 0.0, hide: vec![], info: Info { pave: 0.045, ..Info::default() }, cloth: vec![], core: vec![],
     };
     let way = match shape { 1 => g.liner(&mut s), 2 => g.corner(&mut s), _ => g.twins(&mut s) };
     g.pavement(&s, way);
@@ -1579,7 +1661,7 @@ impl G<'_> {
         if s.mn < 9.0 && st == 3 { st = 2 }
         let l = if ax { s.bd } else { s.bw };
         let long = l > 40.0;
-        if st > 0 { s.rr = s.rr.max(1.05 + st as f64 * 0.7); s.ins = s.ins.min((s.rr - 1.02) / st as f64) }
+        if st > 0 { s.rr = s.rr.max(1.05 + st as f64 * 0.7).min((s.mn - 0.7) / 2.0); s.ins = s.ins.min((s.rr - 1.02) / st as f64) }
         s.r1 = s.r1.min(s.mn - s.rr - 0.7);
         let (r1, rr, ins) = (s.r1, s.rr, s.ins);
         let n = cnt((l - r1 - rr) / 3.8).max(2);
@@ -1638,7 +1720,7 @@ impl G<'_> {
         let (lounge, two, cs) = (lb > 25.0 && wb_ > 14.0, lb > 17.0, if ax { -1.0 } else { 1.0 });
         if lounge {
             self.lounge(&mut d3, &at_, lb, wb_, n_, s.ax, aft, 3.41, &[cs]);
-            for e in [9.0, -9.0, 6.0, 12.0] { let q = at_(e, -cs * ((wb_ * 0.4).min(8.8) / 2.0 + 3.3)); if d3.put(q[0], q[1], 2.4) { self.bar(q[0], q[1], top); break } }
+            for e in [9.0, -9.0, 6.0, 12.0] { let q = at_(e, -cs * ((wb_ * 0.4).min(15.0) / 2.0 + 3.3)); if d3.put(q[0], q[1], 2.4) { self.bar(q[0], q[1], top); break } }
         } else {
             // two funnels in line where the deck is long, side by side where it is broad and short
             let line = two && st > 0;
@@ -1686,7 +1768,7 @@ impl G<'_> {
                 self.dance(mid[0], mid[1], z, r);
                 dk.t.push([mid[0], mid[1], r + 0.2]);
             }
-            self.furnish(&mut dk, &rings[i], -1.75, if i != 1 { "LLPLLB" } else { "TTB" }, 99);
+            self.furnish(&mut dk, &rings[i], -1.75, if i != 1 { "HLLPHLLB" } else { "HTBT" }, 99);
             self.fill(&mut dk, 6, None);
             if i + 1 < sti {
                 let q = &rings[i + 1];
@@ -1696,7 +1778,7 @@ impl G<'_> {
                 }
             }
         }
-        self.furnish(&mut d3, &rings[sti], -1.5, "LLLLP", 99);
+        self.furnish(&mut d3, &rings[sti], -1.5, "HLLPLL", 99);
         if two { self.furnish(&mut d3, &rings[sti], -4.4, "TBT", 10) }
         self.fill(&mut d3, 8, None);
         Some(Way { v: rings[0].arcwall(1, 0.5) })
@@ -1754,8 +1836,8 @@ impl G<'_> {
         let (yn, xw) = if ell { (ys + dw, xe - dw) } else { (y1, x0) };
         // the stepped ends: ring, floors, its street wall, plan area, its end wall
         let mut ends: Vec<(Ring, i64, usize, f64, usize)> = vec![];
-        if ja > 0 { ends.push((self.ring(&rect(x0, ys, xa + ra, yn), &[ra, 0.01, 0.01, ra], RingOpt { pitch: &[b0, 3.8, b0, 3.8], lo: vec![(A(1), INF), (A(2), INF), (W(1), INF), (W(2), ct)], ..Default::default() }), lea, 0, ja as f64 * b0 * (yn - ys), 3)) }
-        if jb > 0 { ends.push((self.ring(&rect(xw, yb - ra, xe, y1), &[0.01, 0.01, ra, ra], RingOpt { pitch: &[3.8, b1, 3.8, b1], lo: vec![(A(0), INF), (A(1), INF), (W(0), INF), (W(3), ct)], ..Default::default() }), leb, 1, jb as f64 * b1 * (xe - xw), 2)) }
+        if ja > 0 { ends.push((self.ring(&rect(x0, ys, xa + ra + 0.01, yn), &[ra, 0.01, 0.01, ra], RingOpt { pitch: &[b0, 3.8, b0, 3.8], lo: vec![(A(1), INF), (A(2), INF), (W(1), INF), (W(2), ct)], ..Default::default() }), lea, 0, ja as f64 * b0 * (yn - ys), 3)) }
+        if jb > 0 { ends.push((self.ring(&rect(xw, yb - ra - 0.01, xe, y1), &[0.01, 0.01, ra, ra], RingOpt { pitch: &[3.8, b1, 3.8, b1], lo: vec![(A(0), INF), (A(1), INF), (W(0), INF), (W(3), ct)], ..Default::default() }), leb, 1, jb as f64 * b1 * (xe - xw), 2)) }
         // the drum
         let sq = |r: f64| rect(c[0] - r, c[1] - r, c[0] + r, c[1] + r);
         let all = RingOpt { big: &[0, 1, 2, 3], ..Default::default() };
@@ -1774,7 +1856,7 @@ impl G<'_> {
         self.floor0(&dr, &[], &[1], None, &[], true);
         // crown: a railed disc with a ring of round skylights, two smaller drums under thin discs, then the mast
         let mut z = top;
-        let spoke = |g: &mut Self, t: f64, r0: f64, r1: f64, z: f64, w: f64, h: f64| { let (cs, sn) = (t.cos(), t.sin()); g.m.obox("White", [c[0] + cs * (r0 + r1) / 2.0, c[1] + sn * (r0 + r1) / 2.0, z], [-sn, cs, 0.0], [-cs, -sn, 0.0], UP, w, r1 - r0, h, "") };
+        let spoke = |g: &mut Self, t: f64, r0: f64, r1: f64, z: f64, w: f64, h: f64| { let (cs, sn) = (t.cos(), t.sin()); g.m.obox("White", [c[0] + cs * (r0 + r1) / 2.0, c[1] + sn * (r0 + r1) / 2.0, z], [-sn, cs, 0.0], [-cs, -sn, 0.0], UP, w, r1 - r0, h, "b") };
         if up {
             let rr = rb + 0.62;
             self.roundrail(c[0], c[1], z + 0.05, rr, 0.9);
@@ -1784,8 +1866,8 @@ impl G<'_> {
                 let t = 2.0 * PI * (i as f64 + 0.5) / 12.0;
                 let e = ((rr - rs) * 0.3).min(0.42);
                 let (x, y) = (c[0] + t.cos() * rq, c[1] + t.sin() * rq);
-                self.lathe(&["Metal"], x, y, z, &[[e + 0.08, 0.0], [e + 0.08, 0.12], [e, 0.14]], 10, false);
-                self.disc("Block", x, y, z + 0.13, e, 10);
+                self.lathe(&["Metal"], x, y, z, &[[e + 0.08, 0.0], [e + 0.08, 0.12], [e, 0.14]], 8, false);
+                self.disc("Block", x, y, z + 0.13, e, self.m.pick(8, 8, 4));
                 spoke(self, 2.0 * PI * i as f64 / 12.0, rs + 0.1, rr - 0.1, z - 0.02, 0.1, 0.1);
             }
         }
@@ -1807,7 +1889,7 @@ impl G<'_> {
             self.tier(e, 0, *le, true, s.ax, &[], Some(ar * *le as f64), None);
             self.floor0(e, &[*street], &[], None, &[], !ell);
             let mut d = Deck::new(e, *le as f64 * FL, vec![rg.f().poly(0.75)]);
-            self.furnish(&mut d, e, -1.75, "LPLBLP", 6);
+            self.furnish(&mut d, e, -1.75, "HLPLBH", 6);
             self.fill(&mut d, 3, None);
             if let Some(q) = e.walls[*nw].filter(|q| q.l > 2.3 && *le > 1) { for f in 1..*le { self.balcony(&q, q.l / 2.0, f as f64 * FL) } }
             let i = if *nw == 2 { 2 } else if ell { 5 } else { 3 };
@@ -1854,7 +1936,7 @@ impl G<'_> {
                 for e in [-1.0, -0.33, 0.33, 1.0] { d2.t.push([qx + t.cos() * e * l * 0.36, qy + t.sin() * e * l * 0.36, bw / 2.0 + 0.6]) }
             }
             for i in [3, 4] { if let Some(q) = rg.walls[i].filter(|_| lt > ct) { for j in (0..q.n).step_by(2) { self.deckdoor(&q, (j as f64 + 0.5) * q.b, cz, 1.7) } } } // doors from the wings out to the pool
-            self.furnish(&mut d2, &cr, -1.75, "LLPLBL", 8.max((cr.f().len / 7.0) as usize));
+            self.furnish(&mut d2, &cr, -1.75, "HLLPLB", 8.max((cr.f().len / 7.0) as usize));
             self.fill(&mut d2, 9, None);
             kf = kf.min(((yb - c[1] - rd) / 9.5).max(0.5));
             fx = xe - dw / 2.0;
@@ -1872,7 +1954,7 @@ impl G<'_> {
             self.topdeck(lt as f64 * FL, fx, fy, if along { PI / 2.0 } else { PI }, kf, true);
             dk.t.push(if along { [fx, fy - 0.8 * kf, 4.4 * kf] } else { [fx + 0.8 * kf, fy, 4.4 * kf] });
         }
-        self.furnish(&mut dk, &rg, -1.75, if ell { "TBLLPL" } else { "LLPLLB" }, 12.max((rg.f().len / 9.0) as usize));
+        self.furnish(&mut dk, &rg, -1.75, if ell { "HTBLLPL" } else { "HLLPLLB" }, 12.max((rg.f().len / 9.0) as usize));
         self.fill(&mut dk, 6, None);
         Some(Way { v: dr.arcwall(1, 0.5) })
     }
@@ -1913,7 +1995,7 @@ impl G<'_> {
         // to a rounded stepped cap
         let (u0, u1) = (j0 as f64 * w.b, (j0 + nc) as f64 * w.b);
         let (uc, f0, zt, dp, l) = ((u0 + u1) / 2.0, 0.6, n_ as f64 * FL + 1.7, e + 1.7, u1 - u0);
-        let cw = (l * 0.2).min(1.5);
+        let cw = (l * 0.18).min(1.5);
         self.hide.push((vec![w.q(u1 - 0.03, f0 - 0.03), w.q(u1 - 0.03, -dp + 0.03), w.q(u0 + 0.03, -dp + 0.03), w.q(u0 + 0.03, f0 - 0.03)], gh + 0.05, zt - 0.03));
         self.slab(&w, "Wall", u0, u1, -dp, f0, gh, zt, "eub");
         let k = (l / 7.0).min(1.0);
@@ -1932,7 +2014,7 @@ impl G<'_> {
             self.foldfin(&w, uc + t * (cw + 0.2), 0.4, f0, f0 + 0.62, gh + 0.9, zt, 1.75, -dp + 0.75, 0.9);
             let end = if t > 0.0 { u1 } else { u0 };
             let q = (uc + t * (cw + 0.4) + end) / 2.0;
-            let ro = ((end - uc - t * (cw + 0.4)).abs() / 2.0 - 0.25).min(0.62);
+            let ro = ((end - uc - t * (cw + 0.4)).abs() / 2.0 - 0.34).min(0.62);
             if ro > 0.3 { for f in 1..n_ { self.porthole(&w, q, f as f64 * FL + (SILL + HEAD) / 2.0, ro, "Accent", f0) } }
         }
         self.foldfin(&w, uc, 0.44, f0, f0 + 0.4, zt - 1.35, zt, 2.9, -dp + 0.75, 0.3);
@@ -1974,16 +2056,26 @@ impl G<'_> {
             if ax && lb > 16.0 { for t in [-2.3, 2.3] { let (x, y) = (xc + t * kf, ym - lb * 0.12 - 4.4 * kf); self.cowl(x, y, top, -PI / 2.0, kf); d3.t.push([x, y, 0.8]) } }
             if wb > 20.0 && d3.put(xc, ym, 2.6) { self.bar(xc, ym, top) }
         }
-        self.furnish(&mut d3, sp, if n_ > b1 { -1.5 } else { -1.75 }, "LLLLP", 22);
+        self.furnish(&mut d3, sp, if n_ > b1 { -1.5 } else { -1.75 }, "HLLPLL", 26);
         if wb > 20.0 { self.furnish(&mut d3, sp, -4.6, "TBT", 8) }
         self.fill(&mut d3, 8, Some(xc));
         if n_ > b1 {
             let mut u = vec![sp.f().poly(0.75)];
-            u.extend(py);
+            u.extend(py.clone());
             let mut dk = Deck::new(&rg, b1 as f64 * FL, u);
-            self.furnish(&mut dk, &rg, -1.75, if r1 > 4.5 { "LLPLLB" } else { "LLB" }, 99);
-            self.fill(&mut dk, 4, Some(xc));
-            for i in [1, 3] { if let Some(v) = sp.walls[i] { self.deckdoor(&v, v.b * ((v.n / 2) as f64 + 0.5), b1 as f64 * FL, 1.7) } }
+            self.fill(&mut dk, 2, Some(xc)); // the long side decks are gardens first
+            self.furnish(&mut dk, &rg, -1.75, if r1 > 4.5 { "HLLPLLB" } else { "HLLB" }, 99);
+            for i in [1, 3] { if let Some(v) = sp.walls[i] {
+                let (c, z) = (v.b * ((v.n / 2) as f64 + 0.5), b1 as f64 * FL);
+                self.deckdoor(&v, c, z, 1.7);
+                // a clipped hedge at the foot of the wall, two bays at a time, clear of the door and of the stair behind
+                for j in (0..v.n).step_by(2) {
+                    let (a, b) = (j as f64 * v.b + 0.15, ((j + 2).min(v.n)) as f64 * v.b - 0.15);
+                    for (a, b) in if a < c && c < b { [(a, c - 1.2), (c + 1.2, b)] } else { [(a, b), (b, b)] } {
+                        if b - a > 1.2 && !py.iter().any(|q| [a, b].iter().any(|u| { let t = v.q(*u, 1.0); inside(q, t[0], t[1]) })) { self.hedge(&v, a, b, 0.1, 0.95, z + 0.01, 0.3) }
+                    }
+                }
+            } }
         }
         if s.ground == 1 { let r = (nc as f64 * w.b / 2.0 + 0.5).min(3.1); self.canopy(xc, -s.dp / 2.0 - 0.5 + r, r, gh - 0.1, false) }
         None
@@ -2024,8 +2116,11 @@ impl G<'_> {
                 for q in 0..m { self.hedge(&f, a + (b - a) * q as f64 / m as f64 + 0.12, a + (b - a) * (q + 1) as f64 / m as f64 - 0.12, -0.75, -0.2, zt + 0.02, 0.42) }
             }
         }
-        let l = s.x1 - s.x0 - 1.6;
-        let (m, yy) = (cnt(l / 2.75).max(2), (ya + s.y0) / 2.0 + 0.07);
-        for q in 0..m { let x = s.x0 + 0.8 + l * (q as f64 + 0.5) / m as f64; self.table(x, yy, zt + 0.02, 4, 0.785); self.parasol(x, yy, zt + 0.02, 1.18, 2.5, if q % 2 == 1 { "Fabric" } else { "Accent" }) }
+        // tables either side of the steps
+        let (l, xc, yy) = (s.x1 - s.x0 - 1.6, (s.x0 + s.x1) / 2.0, (ya + s.y0) / 2.0 + 0.07);
+        let gap = if l > 7.0 { 1.7 } else { 0.0 };
+        let half = l / 2.0 - gap;
+        let m = cnt(half / 2.75).max(1);
+        for e in [-1.0, 1.0] { for q in 0..m { let x = xc + e * (gap + half * (q as f64 + 0.5) / m as f64); self.table(x, yy, zt + 0.02, 4, 0.785); self.parasol(x, yy, zt + 0.02, 1.18, 2.5, "Fabric") } }
     }
 }

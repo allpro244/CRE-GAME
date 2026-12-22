@@ -3279,9 +3279,11 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			street.append(false); open.append(false); party.append(true); hid.append(true)
 			continue
 		var cv := 0.0 if slab else _cover(p, q, base, vid)
-		# a lot-line wall: blank where a neighbour stands against it, judged on the whole building's height
+		# a lot-line wall: blank where a neighbour stands against most of it, judged on the whole building's height. Over a
+		# lower neighbour it has the front's windows; only the older walls keep a bare side, with its painted sign or the
+		# outline of what stood there.
 		var htop: float = max(top, float(top_of_bbl.get(bbl, top)))
-		party.append(cv > 0.0 and (htop < 45.0 or cv > htop * 0.6))
+		party.append(cv > 0.0 and (cv > htop * 0.6 or (htop < 45.0 and year < 1946)))
 		var h_ := _hidden(p, q, base, top, bbl, vid)
 		hid.append(h_)
 		street.append(cv < top - 1.0 and not h_)
@@ -5440,8 +5442,8 @@ func _works_roof(b: Dictionary, fam: String) -> String:
 	var draw := _h(str(b["bbl"])+":roof-shape")
 	if key=="ind3" and draw<0.55 or key=="ind2" and draw<0.24:
 		return "sawtooth"
-	if key=="ind3" and draw<0.88 or key=="ind1" and draw<0.4:
-		return "factory_gable"
+	if mason.lib==null and (key=="ind3" and draw<0.88 or key=="ind1" and draw<0.4):
+		return "factory_gable"       # (with the library: a flat roof of north lights, tanks and stairs, mason/src/roofs)
 	return ""
 
 # One architectural plant enclosure per selected lot. Cache the actual top
@@ -6742,6 +6744,29 @@ func _ring_at(tiers: Array, y: float, ring: PackedVector2Array) -> PackedVector2
 	return tiers[tiers.size() - 1][0] if not tiers.is_empty() and y >= float(tiers[tiers.size() - 1][1]) else ring
 
 
+# every plate at this height: a lot with several buildings has one for each
+func _rings_at(tiers: Array, y: float, ring: PackedVector2Array) -> Array:
+	var out := []
+	for t in tiers:
+		if y < float(t[1]) - 0.01 or y >= float(t[2]) - 0.01: continue
+		var c := _centroid(t[0])
+		if not out.any(func(r): return Geometry2D.is_point_in_polygon(c, r)): out.append(t[0])
+	return out if not out.is_empty() else [_ring_at(tiers, y, ring)]
+
+
+# the middle of a ring, or of its largest part where the middle is a court
+static func _within(r: PackedVector2Array) -> Vector2:
+	var c := _centroid(r)
+	if Geometry2D.is_point_in_polygon(c, r): return c
+	var tri := Geometry2D.triangulate_polygon(r)
+	var most := 0.0
+	for k in range(0, tri.size() - 2, 3):
+		var a := absf((r[tri[k + 1]] - r[tri[k]]).cross(r[tri[k + 2]] - r[tri[k]]))
+		if a > most:
+			most = a; c = (r[tri[k]] + r[tri[k + 1]] + r[tri[k + 2]]) / 3.0
+	return c
+
+
 # payload points [[x, y], ...] as a ring (payload metres: x east, y north)
 func _pts(a: Array) -> PackedVector2Array:
 	var r := PackedVector2Array()
@@ -7098,9 +7123,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var lr: PackedVector2Array = _ccw(lo[0]) if lo.size() > 0 else _ccw(lot)
 	_prism(mb, _site_mat("hoard%d" % (int(hs * 6.0) % 6)), lr, 0.0, 2.45, false, Vector2(hs, 0))
 	_prism(mb, _site_mat("dirt"), lr, 0.0, KERB_H + 0.03, true)
-	var area := _area(ring)
 	var c := _centroid(ring)
-	var core := clampf(sqrt(area) * 0.22, 3.0, 9.0)
 	var up := h*clampf((prog-0.14)/0.60,0,1)
 	site_pit.erase(bbl)
 	if prog < 0.1:
@@ -7163,16 +7186,16 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 		if y > up + 0.01:
 			break
 		# each floor on its own tier's plate (the design's steps), else the footprint
-		var fr := _ring_at(tiers, y - 0.05, ring) if not tiers.is_empty() and f > 0 else ring
-		if steel and f > 0:
-			if f <= deck_to:
-				_prism(mb, _site_mat("deck"), fr, y - 0.15, y + 0.02)
-			for i in fr.size():   # the perimeter beams, every floor erected
-				var p := fr[i]; var q := fr[(i + 1) % fr.size()]
-				var d := (_centroid(fr) - (p + q) * 0.5).normalized() * 0.35
-				_bar3(mb, _site_mat("steel"), g3(p.x + d.x, p.y + d.y, y - 0.25), g3(q.x + d.x, q.y + d.y, y - 0.25), Vector2(0.25, 0.45))
-		else:
-			_prism(mb, _site_mat("form" if f == n_up and f > 0 and f<floors and not stopped else "slab"), fr, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
+		for fr: PackedVector2Array in (_rings_at(tiers, y - 0.05, ring) if not tiers.is_empty() and f > 0 else [ring]):
+			if steel and f > 0:
+				if f <= deck_to:
+					_prism(mb, _site_mat("deck"), fr, y - 0.15, y + 0.02)
+				for i in fr.size():   # the perimeter beams, every floor erected
+					var p := fr[i]; var q := fr[(i + 1) % fr.size()]
+					var d := (_centroid(fr) - (p + q) * 0.5).normalized() * 0.35
+					_bar3(mb, _site_mat("steel"), g3(p.x + d.x, p.y + d.y, y - 0.25), g3(q.x + d.x, q.y + d.y, y - 0.25), Vector2(0.25, 0.45))
+			else:
+				_prism(mb, _site_mat("form" if f == n_up and f > 0 and f<floors and not stopped else "slab"), fr, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
 	var top_y := n_up * FLOOR_M
 	# columns round the edge (concrete every ~6 m with starter bars above the top slab; steel every
 	# ~9 m, spliced a storey up)
@@ -7196,9 +7219,26 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 				var v := p.lerp(q, float(j) / k)
 				var d := (tc - v).normalized() * 0.45
 				_box(mb, _site_mat("steel" if steel else "column"), Vector3(v.x + d.x, z0, v.y + d.y), Vector2(0.4, 0.4) if steel else Vector2(0.5, 0.5), z1 - z0)
-	# the core runs a floor ahead of the slabs
+	# the core runs a floor ahead of the slabs, square to its building: one for each that stands on the lot
 	var core_h: float = min(h, top_y + FLOOR_M) if not stopped else top_y
-	_box(mb, _site_mat("column"), Vector3(c.x, 0, c.y), Vector2(core, core), core_h)
+	var core := 0.0
+	for t in spans:
+		if float(t[1]) > 0.5: continue
+		var foot: PackedVector2Array = t[0]
+		var side := clampf(sqrt(_area(foot)) * 0.22, 3.0, 9.0)
+		var at := _within(foot)
+		var along := Vector2.ZERO
+		for i in foot.size():
+			var e := foot[(i + 1) % foot.size()] - foot[i]
+			if e.length_squared() > along.length_squared(): along = e
+		along = along.normalized() * side * 0.5
+		var over := 0.0        # (no higher than what stands on it: a low wing's core stops at its roof)
+		for u in spans:
+			if Geometry2D.is_point_in_polygon(_centroid(u[0]), foot): over = maxf(over, float(u[2]))
+		_prism(mb, _site_mat("column"), _ccw(PackedVector2Array([at - along - along.orthogonal(), at + along - along.orthogonal(), at + along + along.orthogonal(), at - along + along.orthogonal()])),
+			0.0, minf(core_h, over) if over > 0.5 else core_h)
+		if side > core:
+			core = side; c = at
 	var clad := minf(h,levels.z*FLOOR_M)
 	if not own.is_empty() and clad > 0.5: whole.append(mason.rising(own, clad, h))
 	var gk := _ground_kind(cls,floors,year,bbl)

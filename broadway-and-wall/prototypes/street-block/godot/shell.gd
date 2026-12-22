@@ -114,6 +114,10 @@ func _ready() -> void:
 	if not ClassDB.class_exists("WebView"):
 		status.text = "The web view add-on did not load (godot_wry). The city still works on its own."
 		return
+	# Each part of a long answer reaches the page as a script (_send_raw), and Chrome keeps the scripts it compiled,
+	# text and all, through several collections: the page grew to 4 GB of old states and died. Its cache is off
+	# (test/page-parts.mjs). WebView2 adds these to the add-on's own arguments.
+	OS.set_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", (OS.get_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") + " --js-flags=--no-compilation-cache").strip_edges())
 	web = ClassDB.instantiate("WebView")
 	web.set("full_window_size", true)
 	web.set("transparent", true)
@@ -327,7 +331,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			var tc := Time.get_ticks_usec()
 			_apply_city(m["city"])
 			if pcb: pcb.city_built((Time.get_ticks_usec() - tc) / 1000.0)
-		"bench-seg", "bench-cam", "bench-save", "bench-click", "bench-spots", "bench-view":
+		"bench-seg", "bench-cam", "bench-save", "bench-click", "bench-spots", "bench-view", "bench-part":
 			if pcb: pcb.handle(m)
 		"sky":
 			# the game's month and weather (step 4, light): atmosphere.gd

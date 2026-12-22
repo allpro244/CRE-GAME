@@ -19,6 +19,10 @@ if (existsSync(join(dir, "pc.json"))) {
   const pc = JSON.parse(readFileSync(join(dir, "pc.json"), "utf8").replace(/^﻿/, ""));
   say("## This PC"); say("```"); say(JSON.stringify(pc, null, 2)); say("```"); say();
 }
+if (existsSync(join(dir, "launcher.json"))) {
+  const l = JSON.parse(readFileSync(join(dir, "launcher.json"), "utf8").replace(/^\uFEFF/, ""));
+  say("## Parts"); say(); say(table(["part", "result"], Object.entries(l.parts).map(([k, v]) => [k, l.first_try_failed?.[k] ? `${v}, on the second try (first: ${l.first_try_failed[k]})` : v]))); say();
+}
 
 const csv = (p) => {
   if (!existsSync(p)) return [];
@@ -36,7 +40,7 @@ const over = (S, a, b) => {
     gameMb: max("game_private_mb"), webMb: max("webview_private_mb"), gpuMb: max("gpu_mem_mb") };
 };
 
-for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc.json").sort()) {
+for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc.json" && f !== "launcher.json").sort()) {
   const name = fn.replace(/\.json$/, "");
   const R = JSON.parse(readFileSync(join(dir, fn), "utf8"));
   const S = csv(join(dir, `${name}.samples.csv`));
@@ -87,7 +91,9 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
   if (P.startup) {
     const s = P.startup;
     say("## Start-up"); say();
+    const m = P.menu, from = Number(R.cfg?.launched) || null;
     say(table(["step", "ms"], [
+      ...(m && from ? [["Launch → Godot running", f0(t0 - from)], ["Launch → page opened", f0(m.page_opened_unix - from)], ["Launch → menu", f0(m.menu_unix - from)]] : []),
       ["Break ground → town cut", f0(s.break_ground_to_town_ms)], ["Break ground → playing (page)", f0(s.break_ground_to_playing_ms)],
       ["Break ground → Godot built the city", f0(s.break_ground_to_city_built_ms)], ["  of which Godot's city build (one frame)", f0(s.godot_city_build_ms)],
       ["Break ground → playable (60 page frames after)", f0(s.break_ground_to_playable_ms)],
@@ -100,13 +106,25 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say();
   }
 
+  // the one benchmark's months
+  if (P.months?.length) {
+    const M = P.months, q = (xs, p) => [...xs].sort((a, b) => a - b)[Math.max(0, Math.ceil(xs.length * p) - 1)];
+    const page0 = t0 && P.menu ? P.menu.page_opened_unix : null;
+    say("## Months, one after another (ms)"); say();
+    const line = (label, R) => { const w = page0 ? over(S, page0 + R[0].t0, page0 + R[R.length - 1].t1) : null; return [label, R.length, ...["wall_ms", "engine_ms", "rest_ms"].flatMap((k) => [f0(q(R.map((r) => r[k]), 0.5)), f0(q(R.map((r) => r[k]), 1))]), f0(w?.gameMb), f0(w?.webMb)]; };
+    say(table(["", "months", "month, median", "worst", "engine, median", "worst", "everything else, median", "worst", "game MB, peak", "web view MB, peak"],
+      [...[1, 2, 3].map((y) => [y, M.filter((r) => r.year === y)]).filter(([, r]) => r.length).map(([y, r]) => line(`year ${y}`, r)), line("all", M)])); say();
+    if (P.skip) { say(`One Skip: ${P.skip.months} months in ${f0(P.skip.wall_ms)} ms, ${f0(P.skip.engine_ms)} ms of it the engine.`); say(); }
+    say(table(["month", "all", "engine", "everything else", "page busy", "page's longest gap", "JS heap MB"], M.map((r) => [`${r.month}${r.ahead ? " (played ahead)" : ""}`, f0(r.wall_ms), f0(r.engine_ms), f0(r.rest_ms), f0(r.page_busy_ms), f0(r.page_gap_ms), f0(r.js_heap_mb)]))); say();
+  }
+
   // camera
   const cams = (P.camera ?? []).filter((c) => c.godot);
   if (cams.length) {
     say("## Camera passes"); say();
     const plain = cams.filter((c) => !c.off?.length && c.pass !== "hero");
-    say(table(["pass", "quality", "fps", "p95 ms", "p99 ms", "worst ms", ">33 ms", ">100 ms", "GPU ms", "CPU render ms", "TIME_PROCESS ms", "draw calls", "tris M", "GPU %", "game CPU %", "web CPU %"],
-      plain.map((c) => { const g = c.godot, w = win(g); return [c.pass, c.q, f1(g.fps), f1(g.p95_ms), f1(g.p99_ms), f1(g.max_ms), g.over_33ms, g.over_100ms, f1(g.gpu_avg_ms), f1(g.cpu_render_avg_ms), f1(g.process_avg_ms), f0(g.draw_calls_avg), f1(g.triangles_avg_m), f0(w?.gpu), f0(w?.game), f0(w?.web)]; })));
+    say(table(["pass", "quality", "fps", "1% low fps", "video MB", "p95 ms", "p99 ms", "worst ms", ">33 ms", ">100 ms", "GPU ms", "CPU render ms", "TIME_PROCESS ms", "draw calls", "tris M", "GPU %", "game CPU %", "web CPU %"],
+      plain.map((c) => { const g = c.godot, w = win(g); return [c.pass, c.q, f1(g.fps), f1(g.low1_fps), f0(g.mem?.video_mb), f1(g.p95_ms), f1(g.p99_ms), f1(g.max_ms), g.over_33ms, g.over_100ms, f1(g.gpu_avg_ms), f1(g.cpu_render_avg_ms), f1(g.process_avg_ms), f0(g.draw_calls_avg), f1(g.triangles_avg_m), f0(w?.gpu), f0(w?.game), f0(w?.web)]; })));
     say();
     // ablations: each part off against the full picture around it
     const groups = {};

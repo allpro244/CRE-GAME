@@ -12,7 +12,7 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { AttentionItem, StopRuleData } from "@/shared/types/engine/sim";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { decodeNativeState, dropStateText, nativeStateText, parseEngineJson, replacer } from "@/iface/runtime";
+import { decodeNativeState, dropStateText, parseEngineJson, passedAs, replacer, sendState } from "@/iface/runtime";
 
 /** One call on an engine lane (the lane bound by the caller: godot/engineClient.ts nativeEngine.call). */
 export type EngineCall = (call: string, a?: string, b?: string, n?: number, read?: boolean) => Promise<string>;
@@ -34,7 +34,11 @@ let heldPage: GameState | null = null;
 // A screen fill, load or action can replace lane 0 while a span is awaiting a reply.
 let holdRevision = 0;
 let table: [string, string, string][] | null = null;
-export const nativeHeld = { get: (): GameState | null => heldPage, set: (s: GameState | null): void => { holdRevision++; heldPage = s; } };
+export const nativeHeld = {
+  get: (): GameState | null => heldPage,
+  set: (s: GameState | null): void => { holdRevision++; heldPage = s; },
+  revision: (): number => holdRevision,
+};
 /** Lane 0's town loaded as a month loads it (playText), for a call between months. */
 export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number, call: EngineCall): Promise<void> {
   const town = towns.get(0), gen = laneGen.get(0) ?? 0;
@@ -44,6 +48,22 @@ export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<str
   await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
   await ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load");
   towns.set(0, { table: parcels, adj: adjacency, cuts, gen });
+}
+
+/**
+ * THE MONTH AHEAD STARTS AND ENDS INSIDE THE ENGINE: lane 1 plays from a copy of the state lane 0 holds, and the state
+ * it ends on waits there for lane 0 (engine-rs month/mod.rs PASSED), so the page posts no whole state for either.
+ * Where lane 0 holds another state, or the engine has no such call, the state goes as text (`sendState`).
+ */
+let keys = 0;
+/** The last month played ahead: its text, and the key its state waits under. */
+let aheadLeft: { text: string; key: string } | null = null;
+async function lendToAhead(prev: GameState, lane0: EngineCall): Promise<void> {
+  if (heldPage !== prev) return;
+  const key = `s${++keys}`;
+  const r = await lane0("state_lend", key);
+  // an action answered meanwhile left another state on the lane
+  if (r === "" && heldPage === prev) passedAs(prev, key);
 }
 
 async function ok(p: Promise<string>, what: string): Promise<string> {
@@ -69,18 +89,29 @@ async function monthText(
   prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, call: EngineCall,
   prologue = true,
 ): Promise<{ s: GameState; text: string } | null> {
-  let text: string | null;
-  try { text = await playText(prev, parcels, adjacency, call, prologue, 0); } catch (e) { heldPage = null; throw e; }
-  if (text === null) return null;
-  const s = await finishNativeMonth(text, prev, parcels, bbls, call);
-  heldPage = s;
-  return { s, text };
+  for (let tries = 1; ; tries++) {
+    const playing = playText(prev, parcels, adjacency, call, prologue, 0);
+    const mine = holdRevision;   // (playText's own, taken before its first wait)
+    let text: string | null;
+    try { text = await playing; } catch (e) { heldPage = null; throw e; }
+    if (text === null) return null;
+    if (holdRevision !== mine) {
+      // something else put its state on the lane meanwhile (a load): the text may be that one's, not the month's
+      heldPage = null;
+      forgetLaneTown(0);
+      if (tries < 3) continue;
+      throw new Error("The native state changed during the month");
+    }
+    const s = await finishNativeMonth(text, prev, parcels, bbls, call);
+    if (holdRevision === mine) heldPage = s;
+    return { s, text };
+  }
 }
 
 /** The month played on engine lane `lane`, as the text of the state it ended on (null: the game is over). */
 async function playText(
   prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall, prologue: boolean,
-  lane: number,
+  lane: number, lend?: EngineCall,
 ): Promise<string | null> {
   if (prev.gameOver) return null;
   const cuts = prev.cutOrder?.length ?? 0;
@@ -89,7 +120,7 @@ async function playText(
   // Stop before the next transfer, especially the full state in either direction.
   const obsolete = () => lane === 1 && (laneGen.get(lane) ?? 0) !== gen;
   let still = lane === 0 && heldPage === prev;
-  if (lane === 0) heldPage = null;
+  if (lane === 0) nativeHeld.set(null);
   if (!town || town.table !== parcels || town.adj !== adjacency || town.cuts !== cuts || town.gen !== gen) {
     towns.delete(lane);
     still = false;
@@ -102,16 +133,23 @@ async function playText(
   table ??= JSON.parse(await ok(call("month_table"), "month_table")) as [string, string, string][];
   if (obsolete()) return null;
   if (!still) {
-    const held = await call("state_hold", nativeStateText(prev));
+    if (lend) await lendToAhead(prev, lend);
+    if (obsolete()) return null;
+    const held = await sendState(prev, call);
     if (obsolete()) return null;
     if (held) throw new Error(`native state_hold: ${held.slice(0, 200)}`);
   }
-  if (lane === 1 && heldPage === prev) dropStateText(prev);
+  if (lane === 1 && heldPage === prev) dropStateText();
   const r = JSON.parse(await ok(call("month_run_held", JSON.stringify(prologue ? { prologue: true } : {})), "month_run_held")) as { at: number | null };
   if (obsolete()) return null;
   if (r.at !== null) throw new Error(`native month: the runner stops at ${table[r.at][0]}, a step Rust does not play`);
-  // Lane 1 is sent its state afresh every month (`still` above): it lets go of this one (~48 MB, and it grows).
-  return lane === 0 ? ok(call("state_held", ""), "state_held") : ok(call("state_release", ""), "state_release");
+  if (lane === 0) return ok(call("state_held", ""), "state_held");
+  // Lane 1 is sent its state afresh every month (`still` above): it lets go of this one, which waits for lane 0.
+  const key = `s${++keys}`;
+  const text = await call("state_pass", key);
+  if (text.startsWith("error")) return ok(call("state_release", ""), "state_release");
+  aheadLeft = { text, key };
+  return text;
 }
 
 /** How many lots the state has cut (its recorded cuts and splits): a month that moved it cut lots. */
@@ -153,11 +191,35 @@ export async function nativeRestoreCuts(s: GameState, parcels: ParcelTable, bbls
   return adoptCuts(s, parcels, bbls, call);
 }
 
+/** The month whose lots were last cut in the page's table, and how to make them whole again. */
+let cut: { s: GameState; back: () => void } | null = null;
+/**
+ * A MONTH THAT IS NOT TO BE (a decision goes in on the month before it: store.ts advanceOne). The lots it cut are whole
+ * again in the page's table, which the lanes then load afresh. True when it had cut any.
+ */
+export function dropNativeMonth(s: GameState): boolean {
+  if (cut?.s !== s) return false;
+  cut.back();
+  cut = null;
+  heldPage = null;
+  forgetLaneTown(0);
+  forgetLaneTown(1);
+  return true;
+}
+
 /** The page's side of a month the engine played: the state from its text, the lots it cut in the page's table. */
 export async function finishNativeMonth(text: string, prev: GameState, parcels: ParcelTable, bbls: string[], call: EngineCall, lane = 0): Promise<GameState> {
   const out = decodeNativeState(text);
+  cut = null;
+  if (lane === 1 && aheadLeft?.text === text) passedAs(out, aheadLeft.key);
+  if (lane === 1) aheadLeft = null;
   if (cutCount(out) !== cutCount(prev)) {
-    await adoptCuts(out, parcels, bbls, call);
+    const whole = (out.splits ?? []).map((sp) => [sp.parent, parcels[sp.parent]] as const);
+    const added = await adoptCuts(out, parcels, bbls, call);
+    cut = { s: out, back: () => {
+      for (const b of added) { delete parcels[b]; bbls.splice(bbls.lastIndexOf(b), 1); }
+      for (const [b, r] of whole) if (r) parcels[b] = r;
+    } };
     const town = towns.get(lane);
     if (town) town.cuts = out.cutOrder?.length ?? 0;
   }
@@ -169,9 +231,9 @@ export async function finishNativeMonth(text: string, prev: GameState, parcels: 
  * player reads, kept as text. Nothing on the page changes until it is used (`finishNativeMonth`).
  */
 export function nativeMonthAhead(
-  prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall,
+  prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall, lane0: EngineCall,
 ): Promise<string | null> {
-  return playText(prev, parcels, adjacency, call, true, 1);
+  return playText(prev, parcels, adjacency, call, true, 1, lane0);
 }
 
 /** One read on the state lane 0 holds (iface_call): its answer, or null. */
@@ -193,7 +255,7 @@ export async function nativeSpan(
   await nativeLaneTown(parcels, adjacency, s.cutOrder?.length ?? 0, call);
   if (heldPage !== s) {
     heldPage = null;
-    await ok(call("state_hold", nativeStateText(s)), "state_hold");
+    await ok(sendState(s, call), "state_hold");
     heldPage = s;
   }
   const town = towns.get(0);

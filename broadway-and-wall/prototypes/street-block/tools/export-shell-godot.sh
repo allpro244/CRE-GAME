@@ -62,7 +62,10 @@ godot --headless --editor --path . --quit >/dev/null 2>&1 || true
 godot --headless --path . --export-release "Windows" ../windows/GodotPanelsTest.exe > ../export-win.log 2>&1 || true
 [ -n "${QUICK:-}" ] || godot --headless --path . --export-release "Linux" ../linux/GodotPanelsTest.x86_64 > ../export-linux.log 2>&1 || true
 cp "$G/export/READ_ME_SHELL.txt" ../windows/READ_ME.txt
-cp "$HERE/tools/bench.ps1" ../windows/bench.ps1   # the PC benchmark (BENCH.md), run beside the exe
-for c in Benchmark Speed Short Clicks; do sed 's/\r$//;s/$/\r/' "$HERE/tools/$c.cmd" > "../windows/$c.cmd"; done
-cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -1 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt bench.ps1 Benchmark.cmd Speed.cmd Short.cmd Clicks.cmd
+# the PC benchmark (BENCH.md): one file to click, and what it needs out of the way in support/
+mkdir -p ../windows/support
+sed 's/\r$//;s/$/\r/' "$HERE/tools/Benchmark.cmd" > ../windows/Benchmark.cmd
+cp "$HERE/tools/bench.ps1" ../windows/support/bench.ps1
+git -C "$HERE" show -s --format='%H %cI' HEAD > ../windows/support/build.txt
+cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -r -1 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt Benchmark.cmd support
 ls -la "$OUT"/*.zip

@@ -377,17 +377,20 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     if !quotes {
         s.approaches.set(bbl, a);
         crate::month::leasingmonth::stamp_approach(s, &rec, bbl);
-        news(s, NewsItemKind::Info, format!("{}: {who} will take offers; no asking price. {}Open for six months.", rec.address, if age_m > 120.0 { "No appraisal in over ten years. " } else { "" }));
+        news(s, NewsItemKind::Info, format!("{}: {who} will take offers and names no price. {}Open until {}.", rec.address, if age_m > 120.0 { "No appraisal in over ten years. " } else { "" }, good_until(s)));
         return Outcome { ret: Some(serde_json::json!({ "blind": true })), ..Outcome::default() };
     }
     let asked = round(number * (1.0 + owner_room(unadvised)) / 1000.0) * 1000.0;
     a.ask = Some(JsNum(asked));
     s.approaches.set(bbl, a);
     crate::month::leasingmonth::stamp_approach(s, &rec, bbl);
-    news(s, NewsItemKind::Info, format!("{}: {who} asks {}{} Good for six months.", rec.address, money(asked),
-        if stressed { " (motivated seller)." } else if asked > value * 1.5 { " (over 1.5x value)." } else { "." }));
+    news(s, NewsItemKind::Info, format!("{}: {who} asks {}{} Good until {}.", rec.address, money(asked),
+        if stressed { " (motivated seller)." } else if asked > value * 1.5 { " (more than 1.5 times its value)." } else { "." }, good_until(s)));
     Outcome { ret: Some(serde_json::json!({ "ask": asked })), ..Outcome::default() }
 }
+
+/// The last month an owner's answer given this month is good, as the building's file prints it.
+fn good_until(s: &GameState) -> String { crate::month::econ::month_label(s.month.0 + T::CLOSE_WINDOW_M - 1.0) }
 
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     let bbl = text(a, 0);

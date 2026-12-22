@@ -232,15 +232,7 @@ export function AlertModal() {
   });
   useEffect(() => {
     if (!stray) return;
-    const st = useStore.getState();
-    const g = st.game;
-    if (!g?.alerts) return;
-    const pass = g.alerts.filter((a) => !cardStays(g, a, st.alertsOff, st.mutedAlerts));
-    const keep = g.alerts.filter((a) => cardStays(g, a, st.alertsOff, st.mutedAlerts));
-    useStore.setState({
-      game: { ...g, alerts: keep },
-      toast: { text: pass.map((a) => a.title).join(" · "), kind: "ok", at: Date.now() },
-    });
+    useStore.getState().passAlerts((a) => { const st = useStore.getState(); return cardStays(st.game!, a, st.alertsOff, st.mutedAlerts); });
   }, [stray]);
   if (!awake || stray) return null;
   return <AlertBody />;
@@ -442,7 +434,7 @@ function AlertBody() {
               Mute {MUTE_LABEL[a.kind] ?? "these"}
             </button>
           )}
-          <button className={"btn" + (!goBooks && !goOwnBook && !goSale && !goBuilt && !bad ? " btn-buy" : "")} data-esc onClick={dismissAlert}>
+          <button className={"btn" + (!goBooks && !goOwnBook && !goSale && !goBuilt && !bad ? " btn-buy" : "")} data-esc onClick={() => dismissAlert()}>
             {(bad && !goBooks) || ground ? "OK" : goBooks || goOwnBook || goSale || goBuilt ? "Later" : "OK"}
           </button>
         </div>
@@ -881,6 +873,7 @@ function DecisionBody({
           {proceeds.breakFee > 0 && <Row k="Break fee" v={usd(proceeds.breakFee)} bad />}
           {proceeds.kick > 0 && <Row k="Lender kicker" v={usd(proceeds.kick)} bad />}
           {proceeds.release > 0 && <Row k="Facility release" v={usd(proceeds.release)} bad />}
+          {proceeds.deposits + proceeds.bills >= 1 && <Row k={proceeds.bills > 0 ? "Deposits and bills" : "Tenants' deposits"} v={usd(proceeds.deposits + proceeds.bills)} bad title="The tenants' deposits go to the buyer, and any broker's bill on this building is paid at the closing" />}
           {proceeds.partner > 0 && <Row k={`To ${h.jv?.partner ?? "your partner"} (${Math.round((h.jv?.share ?? 0) * 100)}%)`} v={usd(proceeds.partner)} bad />}
           {proceeds.investors > 0 && <Row k="To investors (waterfall)" v={usd(proceeds.investors)} bad title="Capital, 12% pref and promote split · paid at month-end" />}
           <Row k="Gain over basis" v={usd(proceeds.gain)} bad={proceeds.gain < 0} />

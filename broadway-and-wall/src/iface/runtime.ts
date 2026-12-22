@@ -455,8 +455,24 @@ export function nativeStateText(state: GameState): string {
   return snapshot.get(state) ?? JSON.stringify(state, replacer);
 }
 
-/** Every engine holds this state: nobody reads its text again (an engine that comes later has it written anew). */
-export function dropStateText(state: GameState): void { snapshot.delete(state); }
+/** Every engine holds the latest state: nobody reads its text again (an engine that comes later has it written anew).
+ *  The whole map goes, not one key: a copy of that state (its alerts put away as toasts) would leave the original's text. */
+export function dropStateText(): void { snapshot = new WeakMap(); }
+/**
+ * The states one engine thread left waiting for the other (state/nativeMonth.ts), and the key each waits under: only
+ * one the page holds just as the engine wrote it (its snapshot), so taking it is the same as sending its text.
+ */
+const passed = new WeakMap<GameState, string>();
+export function passedAs(state: GameState, key: string): void { if (snapshot.has(state)) passed.set(state, key); }
+/** `state` onto an engine thread: taken from where the other thread left it, else sent as its text. "" or why not. */
+export async function sendState(state: GameState, call: NativeCall): Promise<string> {
+  const key = passed.get(state);
+  if (key) {
+    passed.delete(state);
+    if (await call("state_take", key) === "") return "";
+  }
+  return call("state_hold", nativeStateText(state));
+}
 
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
 function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count): unknown {
@@ -559,6 +575,8 @@ export interface NativeLane {
   town(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number): Promise<void>;
   held(): GameState | null;
   setHeld(s: GameState | null): void;
+  /** Moves every time another state is put on the lane, or taken for a month. */
+  revision(): number;
 }
 /**
  * AN ACTION ANSWERED BY THE NATIVE ENGINE (TS_RETIRE_PLAN.md step 2b): the async counterpart of rustAnswer for the
@@ -582,7 +600,7 @@ export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTa
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
     if (lane.held() !== s) {
       lane.setHeld(null);
-      const r = await call("state_hold", nativeStateText(s));
+      const r = await sendState(s, call);
       if (r) return { why: `hold: ${r.slice(0, 60)}` };
       lane.setHeld(s);
     }
@@ -714,7 +732,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
     if (lane.held() !== s) {
       lane.setHeld(null);
-      const r = await call("state_hold", nativeStateText(s));
+      const r = await sendState(s, call);
       if (r) return 0;
       lane.setHeld(s);
     }
@@ -759,6 +777,9 @@ function noAnswer(name: string, spec: Spec, a: unknown[], why: string): unknown 
   throw new Error(`${name}: no engine answer (${why})`);
 }
 
+/** Whether `fn` hands back a bare state (a setter), with no place to say it was not answered. */
+export function isSetter(fn: unknown): boolean { return SPECS.get(fn as never)?.spec.ret === "state"; }
+
 /**
  * THE WRAPPER (src/iface/gen): the call answered by the installed engine (the typed WebAssembly build, synchronous),
  * else by the native engine's read cache, else no answer (`noAnswer`).
@@ -801,9 +822,14 @@ if (typeof window !== "undefined")
 export async function nativeResume(raw: GameState, call: NativeCall, lane: NativeLane):
   Promise<{ v: { ok: true; state: GameState } | { ok: false; reason: string } } | { why: string }> {
   try {
-    lane.setHeld(null);
-    const h = await call("state_hold", JSON.stringify(raw, replacer));
-    if (h) return { why: `hold: ${h.slice(0, 60)}` };
+    // (a month begun meanwhile puts its own state on the lane, and the read below would hand that campaign back)
+    let mine: number;
+    do {
+      lane.setHeld(null);
+      mine = lane.revision();
+      const h = await call("state_hold", JSON.stringify(raw, replacer));
+      if (h) return { why: `hold: ${h.slice(0, 60)}` };
+    } while (lane.revision() !== mine);
     const got = await call("iface_call", "prepareSaveForResume", "[]", 0, true);
     if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
     const r = parseEngineJson(got.split("\u0001")[1]) as { ok: true; state: GameState } | { ok: false; reason: string };

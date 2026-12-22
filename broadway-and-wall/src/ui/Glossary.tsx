@@ -149,6 +149,10 @@ const TERMS: Record<string, string> = {
     "Selling a building and buying another within a set time, so the tax on the gain is put off. Buy for less than you sold and part of the tax is due now.",
   "preferred return":
     "The yearly return a fund's investors are owed before you share in the profit.",
+  "interest-only":
+    "You pay interest and nothing off the loan itself. When this period ends, the monthly payment goes up.",
+  "floating rate":
+    "An interest rate that moves with the market, so your payment can rise or fall. A fixed rate stays the same.",
   promote:
     "Your extra share of a fund's profit, paid once the investors have had their money back and their preferred return.",
   NAV:

@@ -100,11 +100,7 @@ pub(super) fn walk_on_cheque(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, 
         Some((debt_a, debt_cap)) => {
             // propmarket.ts affordable, on the cheque's view
             let avail = super::room::equity_room(s, lp, recs, r, Some(bbl)) - lim.1;
-            if !(avail > 0.0) { 0.0 } else {
-                let a = min(debt_a, super::room::deal_ltv_cap(s, r));
-                let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
-                if a * p1 <= debt_cap { p1 } else { (avail + debt_cap) / (1.0 + T::BUY_CLOSING) }
-            }
+            if !(avail > 0.0) { 0.0 } else { super::room::price_on(avail, min(debt_a, super::room::deal_ltv_cap(s, r)), debt_cap) }
         }
     };
     firm_w(lim.0, Some(afford))

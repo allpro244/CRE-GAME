@@ -10,16 +10,20 @@ use crate::state::{JsMap, JsNum};
 use super::firmend::{self, StreetMemo};
 use super::maturities::Town;
 use super::tables as T;
-use super::{appraise, firmops, holderbooks, holding, mark, rivalbook, rivaldebt, value, workout};
+use super::{appraise, firmops, holderbooks, mark, rivalbook, rivaldebt, workout};
 
 const RECORD_WINDOW_M: f64 = 60.0;
 
-/// lenders.ts creditLenderRecovery: a recovery to a desk's capital; what it took.
-fn credit_lender_recovery(s: &mut GameState, lender: &str, amt: f64) -> f64 {
+/// lenders.ts creditLenderRecovery: a recovery on a loss of class `cls` already charged, back into the desk's capital
+/// at the share the loss left it; what it took. The month's statement carries it as a loss in reverse (`lossM`, under
+/// zero when the loss was an earlier month's), so it pays back the tax the loss saved.
+pub fn credit_lender_recovery(s: &mut GameState, lender: &str, amt: f64, cls: LossClass) -> f64 {
     let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|l| l.name == lender)) else { return 0.0 };
     if !(amt > 0.0) { return 0.0; }
     l.capital = JsNum(round(l.capital.0 + if l.kind == LenderKind::Bank { amt * T::BANK_CRE_SHARE } else { amt }));
-    if let Some(lm) = l.lossM.as_mut() { if let Some(v) = lm.get_mut("income") { *v = JsNum(max(0.0, v.0 - amt)); } }
+    let lm = l.lossM.get_or_insert_with(JsMap::new);
+    let was = lm.get(cls.as_str()).map_or(0.0, |v| v.0);
+    lm.set(cls.as_str(), JsNum(was - amt));
     round(amt)
 }
 
@@ -40,7 +44,7 @@ pub fn settle_estate(s: &mut GameState, i: usize, memo: &mut StreetMemo) {
         for (name, v) in &owed {
             let amt = round(pay * v / total);
             if !(amt > 0.0) { continue; }
-            credit_lender_recovery(s, name, amt);
+            credit_lender_recovery(s, name, amt, LossClass::Income);
             let r = &mut s.rivals[i];
             r.estate.as_mut().unwrap().set(name, JsNum(v - amt));
             r.cash = JsNum(r.cash.0 - amt);
@@ -83,9 +87,6 @@ pub fn dead_firm_month(s: &mut GameState, town: &Town, i: usize, memo: &mut Stre
     let month = s.month.0;
     let order: Vec<String> = town.read(s, |lp, recs, _| {
         let r = &s.rivals[i];
-        let mut book = 0.0;
-        for b in &r.bbls { if let Some(rr) = recs(b) { book += value::asset_value(lp, &rr, &s.econ, holding::initial_condition(&rr), None); } }
-        let _ = book;
         let on_tape: std::collections::HashSet<&str> = s.listings.iter().map(|l| l.bbl.as_str()).collect();
         let in_pkg = |b: &str| s.portfolios.as_deref().unwrap_or(&[]).iter().any(|pf| pf.bbls.iter().any(|x| x == b));
         let mut by_desk: Vec<(String, f64, Vec<(String, f64)>)> = Vec::new();
@@ -115,10 +116,10 @@ pub fn dead_firm_month(s: &mut GameState, town: &Town, i: usize, memo: &mut Stre
         let (v, desk, basis, reserve, ask) = town.read(s, |lp, recs, _| {
             let r = &s.rivals[i];
             let mut book = 0.0;
-            for b in &r.bbls { if let Some(rr) = recs(b) { book += value::asset_value(lp, &rr, &s.econ, holding::initial_condition(&rr), None); } }
+            for b in &r.bbls { if let Some(rr) = recs(b) { book += mark::mark_value(s, lp, r, &rr, false); } }
             let v = appraise::conveyed_value(s, lp, &rec, true, None);
             let desk = workout::desk_for(s, r, &bbl);
-            let basis = if book > 0.0 { round(r.debt.0 * (value::asset_value(lp, &rec, &s.econ, holding::initial_condition(&rec), None) / book)) } else { r.debt.0 };
+            let basis = if book > 0.0 { round(r.debt.0 * (mark::mark_value(s, lp, r, &rec, false) / book)) } else { r.debt.0 };
             let ask = super::streetloans::reo_ask(v);
             (v, desk.clone(), basis, holderbooks::reo_reserve(s, lp, &rec, &bbl, &desk, basis, v, ask), ask)
         });

@@ -47,7 +47,7 @@ import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
 import { usd, sf } from "@/ui/format";
-import { outlookLine, outlookWhy, askGap, askGapWord, atMarketAsk, extendRead, longFor, whyNoRaze, ASK_GAP_WARN, ASK_GAP_BAD, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
+import { outlookLine, outlookWhy, askGap, askGapWord, atMarketAsk, extendRead, longFor, whyNoRaze, whyNoSale, ASK_GAP_WARN, ASK_GAP_BAD, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
 import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
 import { IncomeStage } from "./Income";
@@ -781,6 +781,8 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
 }) {
   useNativeReads();
   if (mode === "debt") return <DebtBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
+  const noSale = mode === "sale" && !f.h.sale ? whyNoSale(game, f.bbl, f.h) : null;
+  if (noSale) return <div className="pf-bench"><div className="pf-lever-text">{noSale}</div></div>;
   if (mode === "sale") return <SaleBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
   const { rec, h, bbl } = f;
   const p: P = { f, game, parcels };

@@ -657,6 +657,14 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
 }
 
+/** Why it cannot be put up for sale today, or null: the engine's own refusals (sell.rs list_for_sale), said before the click. */
+export function whyNoSale(game: GameState, bbl: string, h: Holding): string | null {
+  const dev = game.developments[bbl];
+  if (dev) return `Cannot be sold while being built. Ready ${monthLabel(dev.deliverM)}.`;
+  if (h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM) return `Cannot be sold during the renovation. Done ${monthLabel(h.renovatingUntilM)}.`;
+  return null;
+}
+
 /** Why the city lets nobody demolish this building today, or null. The engine's own refusals (dev.rs demolish), said before the click. */
 export function whyNoRaze(game: GameState, bbl: string, h: Holding, occ: number): string | null {
   if (h.groundRentOut) return "You sold the land under this building. Buy it back first.";

@@ -56,7 +56,7 @@ import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { WorkoutDesk, WORKOUT_ID } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, } from "@/ui/panels/shared";
-import { readFile, samePick, outlookLine, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, extendRead, longFor, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
+import { readFile, samePick, outlookLine, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
@@ -272,7 +272,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   };
 
   // a bench that draws its own picture has the stage (Stage.tsx)
-  const staged = STAGED.has(bench) && !pick;
+  const staged = STAGED.has(bench) && !pick && !(bench === "sale" && f && !f.h.sale && whyNoSale(game, bbl, f.h));
   // with the early-renewal lever open the calendar sketches each lease out to where it would run
   const showGhosts = bench === "rent" && lever === "renew" && !pick;
   const ghosts = useMemo(() => {
@@ -557,10 +557,11 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const basis = atCost ? "at what it cost" : "valued in January";
   const equityWord = h.fundOwned ? "the fund's equity" : "your equity";
   const landNow = landValue(rec, game.econ);
+  const noSale = whyNoSale(game, bbl, h);
   return (
     <div className="pf-vitals">
-      <Vital q="Value" door={h.sale ? "Sale" : "Sell"} on={bench === "sale"} onClick={door("sale")} k={inJob > 0 ? `${m ? "building" : "land"} ${usd(value)} + ${usd(inJob)} in the job` : m ? `${basis} · $${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap rate` : "no income"}` : `in net worth · ${basis}`}
-        v={usd(value + inJob)} title={`Appraised value: what net worth and a sale read. ${atCost ? "Bought this year, so it stands at what it cost, closing costs included, until January's appraisal" : "Done each January and kept all year"}. An appraiser could say ${band(bbl, value)}.${inJob > 0 ? " Money spent on the job counts at what it cost until the building opens." : ""}${m && m.noi > 0 && !inJob ? " The cap rate is a year's NOI over the value." : ""}`}
+      <Vital q="Value" door={h.sale ? "Sale" : noSale ? undefined : "Sell"} on={bench === "sale"} onClick={noSale && !h.sale ? undefined : door("sale")} k={inJob > 0 ? `${m ? "building" : "land"} ${usd(value)} + ${usd(inJob)} in the job` : m ? `${basis} · $${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap rate` : "no income"}` : `in net worth · ${basis}`}
+        v={usd(value + inJob)} title={`Appraised value: what net worth and a sale read. ${atCost ? "Bought this year, so it stands at what it cost, closing costs included, until January's appraisal" : "Done each January and kept all year"}. An appraiser could say ${band(bbl, value)}.${inJob > 0 ? " Money spent on the job counts at what it cost until the building opens." : ""}${m && m.noi > 0 && !inJob ? " The cap rate is a year's NOI over the value." : ""}${noSale ? ` ${noSale}` : ""}`}
         sub={gain !== null ? <>{signed(gain)} on {usd(cost)} cost · {equityWord} {usd(equity)}</> : <>{equityWord} {usd(equity)}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, on today's leases" : f.leasedFee ? "ground rent a year" : onSite ? "a year, as a building site" : "a year, as a car park"}
         v={usd(noi)} bad={noi < 0}

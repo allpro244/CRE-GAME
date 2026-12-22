@@ -153,6 +153,8 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
     for (i, reserve) in reserves { note_reserve(s, i, reserve); }
     let mut memo = StreetMemo::new();
     let mut land = Land::new(s, p);
+    // the deeds in quiet talks, read when first asked for: of all the firms' month only sell_one opens talks
+    let mut quiet: Option<Vec<String>> = None;
     // for (const r of s.rivals): a firm added in the loop is reached too
     let mut i = 0;
     while i < s.rivals.len() {
@@ -179,9 +181,9 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         let mut to_sell: Vec<String> = Vec::new();
         if !stressed(&s.rivals[i]) {
             leverage_cut(s, &mut land, i, lev, mo.aum, &wound, &mut to_sell);
-            own_review(s, p, &mut land, i, &wound, &mut to_sell);
+            own_review(s, p, &mut land, &mut quiet, i, &wound, &mut to_sell);
         }
-        for bbl in to_sell { sell_one(s, p, &mut land, i, &bbl); }
+        for bbl in to_sell { sell_one(s, p, &mut land, &mut quiet, i, &bbl); }
         { let town = land.town(s); stress::rival_stress_month(s, town, i, &mo, land_v, &mut memo); }
     }
     if s.month.0 > 0.0 && s.month.0 % 12.0 == 0.0 { year_on_record(s); }
@@ -245,12 +247,12 @@ fn leverage_cut(s: &mut GameState, land: &mut Land<'_>, i: usize, lev: f64, aum:
 
 /// tickRivals' own-book review: a twelfth of the held buildings a month, longest unread first (a stamped review and a
 /// seller's event ahead), each sold when the market's read beats what it is worth to the firm to keep.
-fn own_review(s: &mut GameState, p: &P, land: &mut Land<'_>, i: usize, wound: &[String], to_sell: &mut Vec<String>) {
+fn own_review(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Vec<String>>, i: usize, wound: &[String], to_sell: &mut Vec<String>) {
     let build = mind::mind_of(s, &s.rivals[i]).build;
     struct Due { b: String, rec: ParcelRecord, last: f64, ev: bool, stamped: bool }
     let mut due: Vec<Due> = Vec::new();
     let mut n = 0.0;
-    let mut quiet: Option<Vec<String>> = None;
+    debug_assert!(quiet.as_ref().is_none_or(|q| *q == quiet_talk_bbls(s)));
     // one town for the whole review: it writes only the dates of its reviews
     let town = land.town(s);
     let month = s.month.0;
@@ -298,7 +300,7 @@ fn own_review(s: &mut GameState, p: &P, land: &mut Land<'_>, i: usize, wound: &[
 
 /// tickRivals' listing of one deed it means to sell: offered first to you where you lost it to this firm, sold quietly
 /// to a named buyer where the firm's capital deals that way, else listed.
-fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, i: usize, bbl: &str) {
+fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Vec<String>>, i: usize, bbl: &str) {
     let town = land.town(s);
     let Some(rec) = town.rec(s, bbl) else { return };
     if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| l.bbl == bbl) { return; }
@@ -336,7 +338,7 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, i: usize, bbl: &str) 
                 let mut memo = super::firmend::StreetMemo::new();
                 match super::quiet::open_quiet(s, p, i, &rec, bbl, f, ask, s.month.0 + T::LISTING_TERM_M - 1.0, (t.r, t.max, Some(t.afford)), "voluntary", Some(why_id), &mut memo) {
                     super::quiet::Quiet::Sold { buyer, .. } => { quiet_sold_news(s, p, i, &rec, buyer); return; }
-                    super::quiet::Quiet::Open => return,
+                    super::quiet::Quiet::Open => { *quiet = None; return; }
                     super::quiet::Quiet::Fell => {}
                 }
             }

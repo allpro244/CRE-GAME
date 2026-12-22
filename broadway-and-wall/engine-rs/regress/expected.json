@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ba90cc18abdae489",
+  "fnv": "843cd04e6676b5a0",
   "month": 1,
   "cash": 2505701,
-  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c831bed13e88484b",
+  "fnv": "f225d4822363cefe",
   "month": 13,
   "cash": 1856821.045688703,
-  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "739228f8378be9eb",
+  "fnv": "9276b6ff53873261",
   "month": 61,
   "cash": 1976206.1874691604,
-  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6d02e725a0dfb9f9",
+  "fnv": "7d61fad7890443ec",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ca7acb1e65089def",
+  "fnv": "4b28bdfe59a420e4",
   "month": 240,
-  "cash": 137765.96632767236,
-  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
+  "cash": 137765.21712741666,
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  }
 }

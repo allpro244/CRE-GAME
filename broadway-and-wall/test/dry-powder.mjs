@@ -46,7 +46,7 @@ for (let y = 0; y < years; y++) {
 ok("appetite moves (not a constant)", q(0.9) - q(0.1) > 0.01, `p10 ${q(0.1).toFixed(3)} p90 ${q(0.9).toFixed(3)}`);
 
 // The record rides in the save, so a resumed game reads against the same normal.
-const saved = JSON.parse(E.exportSaveText(g)).state;
+const saved = JSON.parse(E.checkpoint(g));
 ok("the save keeps the record", Array.isArray(saved.dryHist) && saved.dryHist.length === g.dryHist.length
   && saved.dryHist.every((v, i) => v === g.dryHist[i]), `${saved.dryHist?.length} of ${g.dryHist.length}`);
 

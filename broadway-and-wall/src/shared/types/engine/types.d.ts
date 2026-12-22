@@ -1206,12 +1206,14 @@ export interface BuildingDesign {
     /** a landmark form for a tower (a key of src/godot/signature/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
     signature?: string;
     /**
-     * LEGACY, READ BY NOTHING: a facade kit, its colour, street edge, top and
-     * window rhythm, from a 3D renderer the game no longer has. Kept optional so
-     * old saves still load; nothing writes them, and the Build desk drops them
-     * when a facade is picked.
+     * A WHOLE DESIGN and the rooftop, as the Build desk writes them
+     * (src/godot/masonDesign.ts): "mason1:<design or ->:<shape>:<street>:<finish>:<rooftop>".
+     * Looks only; the engine carries the text and reads nothing in it. In old
+     * saves it may hold the name of a facade kit the game no longer has, which
+     * nothing reads.
      */
     kit?: string;
+    /** LEGACY, READ BY NOTHING: from a 3D renderer the game no longer has. Kept so old saves still load. */
     kitColour?: number;
     ground?: "shops" | "entrance" | "plain";
     top?: "cornice" | "plain";
@@ -1335,6 +1337,8 @@ export interface Development {
     mix: UseMix;
     sf: number;
     floors: number;
+    /** the share of it that can be let, kept from its plan */
+    net?: number;
     /** Share of the lot the floorplate covers. Carried from the plan to delivery
      *  and on to the built record, because the MAP draws the building from it —
      *  see BuiltOverride.cov. */
@@ -1512,6 +1516,8 @@ export interface BuiltOverride {
     mix?: UseMix;
     bldgArea: number;
     floors: number;
+    /** the share of it that can be let, kept from its plan */
+    net?: number;
     /** what the developer built it to (0..1, 0.5 = market); resolveRec reads it */
     buildSpec?: number;
     yearBuilt: number;
@@ -5122,6 +5128,8 @@ export interface GameState {
         use: string;
         sf: number;
         floors: number;
+        /** the share of it that can be let, kept from its plan */
+        net?: number;
         startM: number;
         deliverM: number;
         /** A product type (products.ts) and its anchor's trade-area demand, when the firm built one. */

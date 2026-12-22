@@ -63,6 +63,13 @@ console.log("\nDEEP BUG FIX — facility DS, buy quote, street package, seizure 
   const listed = E.listStreetPortfolio(g, parcels, pool);
   check(!!listed.err && /facility|pledged/i.test(listed.err), `listStreetPortfolio blocks pledged deeds: ${listed.err ?? "no err"}`);
 
+  // saleProceedsToSeller includes facility release.
+  const pledged = g.holdings[g.facility.bbls[0]];
+  const px = E.saleProceedsToSeller(g, parcels, pledged, Math.round(E.ownedHoldingValue(g, parcels, pledged)));
+  const due = E.releaseCost(g, parcels, pledged.bbl);
+  check(due > 0 && px.release === due && Math.abs(px.net - px.loanPayoff - px.kick - px.breakFee - due - px.toSeller) <= 1,
+    `a sale's proceeds are net of the pledged deed's release price (${px.release} of ${due}; ${px.toSeller} to the seller)`);
+
   // Seizure of a pledged deed must reduce the facility balance.
   // Max the revolver so tickLoc cannot paper over the hole, and leave cash
   // deep enough that a month of NOI cannot float it before the bailiff.
@@ -116,11 +123,6 @@ console.log("\nDEEP BUG FIX — facility DS, buy quote, street package, seizure 
       }
     }
   }
-}
-
-{
-  // saleProceedsToSeller includes facility release.
-  check(typeof E.saleProceedsToSeller === "function", "saleProceedsToSeller exported");
 }
 
 console.log("");

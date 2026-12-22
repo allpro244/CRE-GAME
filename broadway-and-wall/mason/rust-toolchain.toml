@@ -1,0 +1,4 @@
+# The toolchain engine-rs and mason/gd pin, so the tests run on the compiler the release is built with.
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"

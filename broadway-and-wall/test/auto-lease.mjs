@@ -80,11 +80,11 @@ const atAsk = (g, id, share = 1, over = {}) => {
 // 1. A LETTER AT THE OWNER'S ASK IS ALWAYS SIGNED
 {
   let n = 0, ok = 0;
-  for (const stance of [-0.3, -0.15, 0, 0.1, 0.25]) {
-    const g = run((g) => { g.holdings[bbl].stance = stance; }, (g) => atAsk(g, 100 + n), 1 + n);
+  for (const pct of [-30, -15, 0, 10, 25]) {
+    const g = run((g) => { g.holdings[bbl].stance = E.askStanceOfPct(pct); }, (g) => atAsk(g, 100 + n), 1 + n);
     n++;
     if (signed(g)) ok++;
-    else console.log(`  ..    stance ${stance}: ${passed(g)?.text ?? "no answer"}`);
+    else console.log(`  ..    ask ${pct}%: ${passed(g)?.text ?? "no answer"}`);
   }
   check(ok === n, `a letter at the owner's ask, with the street's package, is signed at every posture (${ok} of ${n})`);
 }
@@ -97,7 +97,7 @@ const atAsk = (g, id, share = 1, over = {}) => {
     const own = E.currentAskPsfYr(rec, g.econ, g.holdings[bbl], use);
     return atAsk(g, 200, (mkt * 0.86) / own);
   };
-  const cut = run((g) => { g.holdings[bbl].stance = -0.15; }, at86, 5);
+  const cut = run((g) => { g.holdings[bbl].stance = E.askStanceOfPct(-15); }, at86, 5);
   check(!!signed(cut), `ask cut 15%: a tenant at 86% of market is signed${signed(cut) ? "" : ` (${passed(cut)?.text ?? "no answer"})`}`);
 }
 
@@ -121,7 +121,7 @@ const atAsk = (g, id, share = 1, over = {}) => {
 {
   let n = 0, s = 0, under = 0, open = 0, why = 0;
   for (let i = 0; i < 80; i++) {
-    const g = run((g) => { g.holdings[bbl].stance = (i % 3 - 1) * 0.1; g.holdings[bbl].darkMs = (i % 4) * 8; },
+    const g = run((g) => { g.holdings[bbl].stance = E.askStanceOfPct((i % 3 - 1) * 10); g.holdings[bbl].darkMs = (i % 4) * 8; },
       (g) => atAsk(g, 400 + i, 0.5 + 0.01 * i, { tiPsf: (i % 5) * 5, freeM: i % 4 }), 40 + i);
     n++;
     if (g.lois.length) open++;
@@ -171,7 +171,7 @@ const atAsk = (g, id, share = 1, over = {}) => {
   const workout = (g) => ({ bbl, lender: "test", startM: g.month, stage: "notice", cause: "arrears" });
   for (const [name, setup] of [
     ["ask at market", (g) => { g.holdings[bbl].stance = 0; }],
-    ["ask cut 15%", (g) => { g.holdings[bbl].stance = -0.15; }],
+    ["ask cut 15%", (g) => { g.holdings[bbl].stance = E.askStanceOfPct(-15); }],
     ["owner in default", (g) => { g.holdings[bbl].stance = 0; g.workouts = { ...(g.workouts ?? {}), [bbl]: workout(g) }; }],
   ]) {
     let g = structuredClone(g0);

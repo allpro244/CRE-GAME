@@ -1,0 +1,51 @@
+# t_gilt: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Brick 66523f 0.8 0 brick
+Edge 826a53 0.75 0
+Reveal 8e765e 0.8 0
+Spandrel 543f2b 0.5 0.2
+Gold b8914a 0.42 0.15
+Bronze 735332 0.4 0.35
+Stone bfb096 0.8 0 block
+Pave b0a289 0.9 0
+Green 56703f 0.9 0 leaf
+Glass wall exchange 3a4148
+Lobby wall exchange 3a4148
+Band ab997c 0.8 0
+Black 4d453d 0.45 0
+Leaf 67834a 0.9 0 leaf
+Glow e3b368 0.35 0 lamp
+Old 8f7042 0.5 0.15
+Lamp f0cf92 0.6 0 lamp
+Arcade 675c4e 0.8 0
+Pier 65513e 0.8 0
+Crest a88447 0.42 0.15
+Crest2 927444 0.42 0.15
+Crest3 9f7e46 0.42 0.15
+Lamp2 cfb07b 0.6 0 lamp
+Lamp3 947448 0.6 0 lamp
+finish
+Brick 44524a 0.8 0 brick
+Edge 5d6e63 0.75 0
+Reveal 66776b 0.8 0
+Spandrel 3b4a42 0.5 0.2
+Gold 72a08e 0.7 0
+Bronze 5c4c3a 0.4 0.35
+Stone b9b7a6 0.8 0 block
+Pave a9a693 0.9 0
+Green 66743c 0.9 0 leaf
+Glass wall harbor 3a4148
+Lobby wall harbor 3a4148
+Band a3a898 0.8 0
+Black 3a423e 0.45 0
+Leaf 7a8a48 0.9 0 leaf
+Glow e3b56e 0.35 0 lamp
+Old 587f70 0.7 0
+Lamp f0d29a 0.6 0 lamp
+Arcade 595c54 0.8 0
+Pier 45534b 0.8 0
+Crest 689181 0.7 0
+Crest2 5c7d6f 0.7 0
+Crest3 64897a 0.7 0
+Lamp2 ccb282 0.6 0 lamp
+Lamp3 7a765e 0.6 0 lamp

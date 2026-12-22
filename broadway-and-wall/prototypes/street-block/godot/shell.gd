@@ -25,11 +25,17 @@ var fly_t := 1.0
 var fly_dur := 0.9
 var status: Label
 var desk_view: SubViewport
+var desk_cards: SubViewport     # the pictures on its cards
 
 func _close_desk() -> void:
-	if desk_view:
-		desk_view.queue_free()
-		desk_view = null
+	if desk_view: desk_view.queue_free()
+	desk_view = null
+	_close_cards()
+
+# (on their own: the large view comes and goes while the cards are still being drawn)
+func _close_cards() -> void:
+	if desk_cards: desk_cards.queue_free()
+	desk_cards = null
 
 var world: Node3D
 var dyn_items: Array = []
@@ -43,8 +49,13 @@ var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (
 var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
+var crash = null                 # the report when the game ends badly (crash_report.gd)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): gold site rim and white hover
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
+var page_watch = null            # whether the page is alive (page_watch.gd)
+var game_mark := ""              # the page's last word on its game
+var game_back := ""              # the same, of a page that died, for the one opened after it
+var same_city := false           # the page was opened again under a standing city: it is not built twice
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
 var last_os := Vector2i.ZERO
@@ -52,6 +63,9 @@ var drag_acc := 0.0
 
 
 func _ready() -> void:
+	crash = preload("res://crash_report.gd").new()     # (first: a game that dies while it opens is reported too)
+	add_child(crash)
+	crash.begin(self)
 	game_names = true   # the old map's label rules (city.gd _place_names), not the prototype's
 	super._ready()
 	# Until the start screen covers it the window is bare sky, and these cannot change a pixel of that: they wait for
@@ -123,6 +137,15 @@ func _ready() -> void:
 	# text and all, through several collections: the page grew to 4 GB of old states and died. Its cache is off
 	# (test/page-parts.mjs). WebView2 adds these to the add-on's own arguments.
 	OS.set_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", (OS.get_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") + " --js-flags=--no-compilation-cache").strip_edges())
+	if pcb == null:                  # (the benchmark must see a dead page as a failure)
+		page_watch = preload("res://page_watch.gd").new(_page_died)
+	_open_page(layer)
+	if OS.get_name() == "Windows":
+		get_window().focus_entered.connect(_queue_fit)
+
+
+# The panels' page. `back`: the one before it died, and this one is to put its game back (src/state/pageBack.ts).
+func _open_page(layer: Node, back := false) -> void:
 	web = ClassDB.instantiate("WebView")
 	web.set("full_window_size", true)
 	web.set("transparent", true)
@@ -136,12 +159,42 @@ func _ready() -> void:
 	var query: Array = []
 	if _flag("--ts-page"): query.append("rust=off")
 	if pcb: query.append(pcb.page_query())
+	if back: query.append("back=1")
 	web.set("url", "res://ui/index.html" + ("?" + "&".join(query) if not query.is_empty() else ""))
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)
 	web.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if OS.get_name() == "Windows":
-		get_window().focus_entered.connect(_queue_fit)
+	if page_watch:
+		page_watch.watch(web, web.get("data_directory"))
+
+
+# The page died (page_watch.gd): the city stands, the engine holds the game, and a new page goes on with it. What the
+# dead one had asked the engine is still done, and its answers go nowhere (the new page counts its calls from 1 again).
+func _page_died(keep: bool) -> void:
+	if crash: crash.page_died("it is opened again" if keep else "it dies every time, so it stays closed")
+	var layer := web.get_parent()
+	web.queue_free()
+	web = null
+	eng.pending.clear()
+	ui_over = false; typing = false; drag_l = false; drag_r = false; page_ptr = false
+	walk_keys = []; watch = []
+	set_walking(false)
+	_close_desk()
+	# what the new page starts without, and so never says: a map lens, a lot picked
+	lens_mode = "none"; transit.enabled = false
+	sel_i = -1
+	if marks: marks.set_selection([])
+	status.visible = true
+	status.text = "The panels stopped. Opening them again…" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save."
+	if not keep:
+		return
+	game_back = game_mark
+	held = []
+	same_city = world != null or raising
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_open_page(layer, true)
+	_queue_fit()
 
 
 # A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
@@ -215,7 +268,10 @@ func _ws_shot(m: Dictionary) -> void:
 
 
 func _on_ipc(msg: String) -> void:
+	if page_watch and page_watch.hear(msg):
+		return
 	var t0 := Time.get_ticks_usec()
+	if crash: crash.heard(msg)
 	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
 	if msg.begins_with('{"t":"eng","id":') and eng.handle_raw(msg):
 		LongFrames.add("page eng", t0)
@@ -233,6 +289,13 @@ func _on_ipc(msg: String) -> void:
 		pcb.note_in(str(m.get("t", "")), msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
 
 
+# "eng-ready", with the dead page's last mark until the new page has one of its own
+func _engine_ready() -> Dictionary:
+	var m: Dictionary = eng.ready_message()
+	if game_back != "": m["back"] = game_back
+	return m
+
+
 func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 	if OS.is_stdout_verbose() or _flag("--ipc-log"):
 		print("PAGE> ", msg.left(160))
@@ -241,7 +304,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		return
 	match str(m.get("t", "")):
 		"deskClose":
-			_close_desk()
+			if desk_view: desk_view.queue_free()
+			desk_view = null
+		"deskCardsClose":
+			_close_cards()
 		"deskPreview":
 			if not world:
 				_send({"t":"deskFrame","id":m.id})
@@ -251,6 +317,13 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				add_child(desk_view)
 				desk_view.setup(world,env)
 			desk_view.capture(m,world,sun,_send)
+		"deskCards":
+			if not world: return
+			if not desk_cards:
+				desk_cards = preload("res://desk_preview.gd").new()
+				add_child(desk_cards)
+				desk_cards.setup(world,env)
+			desk_cards.deal(m.cards,world,sun,_send)
 		"ui":
 			ui_over = bool(m["over"])
 		"ptr":
@@ -300,12 +373,16 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			proj_key = ""
 		"ready":
 			status.text = ""
-			_send(eng.ready_message())
+			_send(_engine_ready())
 			if OS.get_cmdline_user_args().has("--ipc-test"):
 				_self_test()
 		"eng-hello":
 			# the page's engine client asks once it listens, so a missed "eng-ready" is sent again
-			_send(eng.ready_message())
+			_send(_engine_ready())
+		"game":
+			# what the engine's state is worth, for the page after this one (src/state/pageBack.ts)
+			game_mark = msg
+			game_back = ""
 		"eng-reads":
 			eng.handle_reads(m.calls)
 		"eng":
@@ -614,7 +691,9 @@ func _frame_work(delta: float) -> void:
 		_update_paused_city(Time.get_ticks_usec())
 	if ws_server: _ws_poll()     # DEV BRIDGE
 	eng.poll()
+	if page_watch: page_watch.poll(delta)
 	if raising or page_phase == "generating": _say_how_far()
+	if not ahead_next.is_empty(): _ask_ahead()
 	_project(delta)
 	transit.visible = not walking and not captions_off
 	# the frame rate for the game's FPS readout, once a second
@@ -727,11 +806,23 @@ func _build_owned(bbls: Array) -> void:
 	var entries := []
 	for b in bbls:
 		var vols := []
+		var edges := []
 		if building.get(str(b), true):
-			for j in by_bbl.get(str(b), []):
-				vols.append([B[j]["ring"], float(B[j]["b"]["height"])])
+			var m: Dictionary = world.mason.stands(str(b)) if world else {}
+			for t in m.get("trays", []):
+				# a designed building: a rail round each free roof, and no lid over what stands on it
+				var r := PackedVector2Array()
+				for c in [Vector2(t[0], t[1]), Vector2(t[2], t[1]), Vector2(t[2], t[3]), Vector2(t[0], t[3])]:
+					var q: Vector2 = world.mason.spot(m, c)
+					r.append(Vector2(q.x, -q.y))
+				vols.append([r, float(t[4]) + float(m.z), false])
+			if vols.is_empty() and not m.is_empty(): edges = world.mason.edge(m, str(b))     # (it finishes its own roof)
+			if m.is_empty():
+				for j in by_bbl.get(str(b), []):
+					var top := float(B[j]["b"]["height"])
+					vols.append([B[j]["ring"], top, not (world and world.mason.has_top(str(b), top))])
 		var st: Dictionary = owned_status.get(str(b), {})
-		entries.append({"bbl": str(b), "vols": vols, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
+		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
 	marks.set_owned(entries)
 # --- end buildings
 
@@ -812,25 +903,41 @@ const AHEAD_TEX := [
 	"red_brick_03", "seaside_rock", "seaworn_stone_tiles", "square_concrete_pavers", "stone_pavers",
 	"weathered_planks"]
 const AHEAD_PROPS := ["exterior_aircon_unit", "fire_hydrant", "metal_trash_can", "street_lamp_01", "water_manhole_cover"]
-var ahead: Array = []
+var ahead: Array = []             # asked for, not collected yet
+var ahead_next: Array = []        # not asked for yet
 
 func _load_ahead() -> void:
 	for dir in ["res://kit", "res://props/street_kit"]:
 		for f in DirAccess.get_files_at(dir):
-			if f.ends_with(".glb.import"): ahead.append(dir.path_join(f.trim_suffix(".import")))
-	for f in ["crane_mast", "crane_top", "car_mixer", "car_truck"]: ahead.append("res://life/%s.glb" % f)
-	for f in AHEAD_PROPS: ahead.append("res://props/%s/%s.gltf" % [f, f])
+			if f.ends_with(".glb.import"): ahead_next.append(dir.path_join(f.trim_suffix(".import")))
+	for f in ["crane_mast", "crane_top", "car_mixer", "car_truck"]: ahead_next.append("res://life/%s.glb" % f)
+	for f in AHEAD_PROPS: ahead_next.append("res://props/%s/%s.gltf" % [f, f])
 	for f in AHEAD_TEX:
-		for part in ["diff", "nor", "arm"]: ahead.append("res://tex/%s_%s.jpg" % [f, part])
+		for part in ["diff", "nor", "arm"]: ahead_next.append("res://tex/%s_%s.jpg" % [f, part])
 	# and the two big sets an earlier start kept in user://: the walls' texture arrays, the people and their clothes
-	for part in ["diff", "nor", "arm"]: ahead.append("%s_%s.res" % [preload("res://facades.gd").tex_kept()[0], part])
-	ahead.append_array(preload("res://people.gd").kept())
-	ahead = ahead.filter(func(f): return ResourceLoader.exists(f) and ResourceLoader.load_threaded_request(f) == OK)
+	for part in ["diff", "nor", "arm"]: ahead_next.append("%s_%s.res" % [preload("res://facades.gd").tex_kept()[0], part])
+	ahead_next.append_array(preload("res://people.gd").kept())
+
+
+# At most half as many at once as Godot's pool has threads (one a processor), the next ones as they come in, every frame.
+# On a PC with an empty shader cache (its first start, or the first with a new graphics driver) each scene waits for the
+# same shader, and it is compiled on that same pool: with every thread waiting for it the game stopped for good.
+# (tools/check-first-start.gd)
+func _ask_ahead(most := OS.get_processor_count() / 2) -> void:
+	var busy := 0
+	for f in ahead:
+		if ResourceLoader.load_threaded_get_status(f) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: busy += 1
+	while busy < most and not ahead_next.is_empty():
+		var f: String = ahead_next.pop_front()
+		if ResourceLoader.exists(f) and ResourceLoader.load_threaded_request(f) == OK:
+			ahead.append(f)
+			busy += 1
 
 
 func _ahead_done() -> void:
 	for f in ahead: ResourceLoader.load_threaded_get(f)
 	ahead = []
+	ahead_next = []
 
 
 # A NEW GAME'S TOWN GOES UP BEHIND THE START SCREEN, a slice a frame (world.gd breathe), so the window answers, the
@@ -838,7 +945,7 @@ func _ahead_done() -> void:
 # the page says of the town meanwhile is kept, and heard in its order once it does. (A town sent again in play, a lot
 # split, is built in one call beside the old one, as it always was: two half-built towns would share the shaders' globals.)
 const SLICE_MS := 40.0
-const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "ready", "phase", "ui", "typing", "toggleFullscreen", "display", "ptr"]
+const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "display", "ptr"]
 var raising := false
 var rising: Node3D = null         # the world going up
 var held: Array = []              # [message, parsed]
@@ -912,6 +1019,10 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	# The page can restore fullscreen just before sending the first city.
 	_restore_webview_background()
 	_close_desk()
+	var stands: bool = same_city and world and C.get("parcels") == payload.get("parcels") and C.get("buildings") == payload.get("buildings")
+	same_city = false
+	if stands:
+		return
 	if world:
 		world.queue_free()
 		world = null
@@ -936,6 +1047,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	rising.before_cells = func(): rising.set_shop_vacancy(vacancy_items)
 	await rising.build(payload)
 	world = rising
+	world.cells_stand.connect(_blocks_stand)
 	prop_mm = world.props
 	if not dyn_items.is_empty():
 		world.set_dyn(dyn_items)
@@ -1106,6 +1218,9 @@ func _rebuild_pick() -> void:
 				if not by_bbl.has(bbl):
 					by_bbl[bbl] = []
 				by_bbl[bbl].append(i)
+		if world:
+			for bbl in world.mason.of:
+				if by_bbl.has(bbl): _put_volumes(bbl, [_designed(bbl, world.mason.of[bbl])])
 	var parents := {}
 	var boundaries := {}
 	var changed := {}
@@ -1143,7 +1258,42 @@ func _rebuild_pick() -> void:
 			hi.x = max(hi.x, v.x); hi.z = max(hi.z, v.y)
 		_put_volumes(bbl, [{"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
 			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}}])
+		var m: Dictionary = world.mason.stands(bbl) if world and not it.get("cons", false) else {}
+		if not m.is_empty(): _put_volumes(bbl, [_designed(bbl, m)])      # (until the blocks stand again it is the one there was)
 	marks.set_assemblies(parents, boundaries)
+
+
+# A designed building (mason.gd) as clicks, marks, the lens and walkers know it: its plan, up to its highest point.
+func _designed(bbl: String, m: Dictionary) -> Dictionary:
+	var was: Dictionary = B[by_bbl[bbl][0]]["b"]
+	var r := PackedVector2Array()
+	for q in m.quad: r.append(Vector2(q.x, -q.y))
+	var box := Rect2(r[0], Vector2.ZERO)
+	for q in r: box = box.expand(q)
+	return {"ring": r, "y0": 0.0, "y1": float(m.h), "m": m, "p": parcel_of.get(bbl, {}),
+		"aabb": AABB(Vector3(box.position.x, 0.0, box.position.y), Vector3(box.size.x, float(m.h), box.size.y)),
+		"b": {"bbl": bbl, "cls": was.cls, "floors": was.floors, "year": was.year, "height": float(m.h)}}
+
+
+# The rebuilt blocks stand: a changed lot is clicked and marked as the building it now has.
+var _tops := 0
+var _stood := {}            # a lot that was empty when the town was made -> the design it has now
+func _blocks_stand() -> void:
+	var tops: int = world.mason.tops_now()
+	var fresh: bool = tops != _tops            # (no gold lid over a rooftop that has just come)
+	_tops = tops
+	for bbl in world.mason.mine:
+		var m: Dictionary = world.mason.stands(bbl)
+		if m.is_empty() or bool(world.dyn.get(bbl, {}).get("cons", false)): continue
+		var bare: bool = by_bbl.get(bbl, []).is_empty()
+		if (_stood.get(bbl) if bare else B[by_bbl[bbl][0]].get("m")) == m: continue
+		if bare: _stood[bbl] = m
+		else: _put_volumes(bbl, [_designed(bbl, m)])
+		if life: life.signs.again(bbl)
+		fresh = true
+	if fresh:
+		_build_owned(owned_list)
+		_build_marks()
 
 
 # --shot=out.png [--msgs=page_messages.jsonl] [--hover=bbl] [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
@@ -1227,6 +1377,7 @@ func _one_shot(out: String) -> void:
 	if life: life.signs.work(0)
 	if world:
 		world.rebuild_due_cells(false)
+		world.mason.settle(cam)
 		if world.streets: world.streets.settle()
 	for i in frames:
 		await get_tree().process_frame
@@ -1372,11 +1523,11 @@ func _build_marks() -> void:
 		for e in marks_msg.get("sale", []):
 			var at := _anchor(str(e[0]))
 			if at != Vector3.INF:
-				pin_list.append([at + Vector3(0, 1.5, 0), SALE_COL.get(str(e[1]), SALE_COL["built"]), "sale"])
+				pin_list.append([at + Vector3(0, 4.5 if world and world.mason.topped(str(e[0])) else 1.5, 0), SALE_COL.get(str(e[1]), SALE_COL["built"]), "sale"])
 		for e in marks_msg.get("firm", []):
 			var at := _anchor(str(e[0]))
 			if at != Vector3.INF:
-				pin_list.append([at + Vector3(0, 1.8, 0), Color("#f07a12"), str(e[1])])
+				pin_list.append([at + Vector3(0, 4.5 if world and world.mason.topped(str(e[0])) else 1.8, 0), Color("#f07a12"), str(e[1])])
 	pin_zoom = -99.0
 	_size_pins()
 	# the filter: kept lots stay, the rest go dim; one firm lit orange, your book gold

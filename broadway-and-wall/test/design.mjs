@@ -30,7 +30,7 @@ const { l, rec } = lots[0];
 g = E.executePurchase(g, parcels, l.bbl, l.ask, "cash", false, 1).s;
 const use = permittedUse(E, E.resolveRec(parcels, g, l.bbl), g.econ, ["office", "multifamily"]);
 let fl = Math.max(2, Math.round(E.maxFloorsFor(rec, 0.6, use) * 0.8));
-const design = { facade: "decobrick#3", trim: 3, roof: "mansard", crown: "spire" };
+const design = { facade: "decobrick#3", trim: 3, roof: "mansard", crown: "spire", kit: "mason1:liner:2:3:1:pool3" };
 
 // The current build checks completion liquidity as well as the deposit.
 // Find the tallest affordable fixture up to the original target. Never

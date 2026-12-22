@@ -1,0 +1,78 @@
+# mason: whole buildings from rules
+
+A small Rust library that draws a whole building at once: its body for a lot of any size and any number of floors, in
+one of three shapes, with one of three street levels, in one of three finishes (materials), with a rooftop on it. It
+draws the same building at three levels of detail, so a city of thousands stays light. Looks only: nothing here knows
+about money, floor area rules or the save.
+
+| Where | What |
+|---|---|
+| `src/mesh.rs` | the drawing board: boxes, prisms, glass, sweeps; the levels of detail |
+| `src/d/KEY.rs` + `mats/KEY.txt` | one design: its rules, and its three finishes |
+| `src/roofs.rs` + `mats/roof.txt` | the rooftops people use: garden, pool, court, farm, solar, cafe |
+| `src/roofs/plain.rs` + `mats/roofplain.txt` | a city's ordinary roofs: old, mid, late (by the building's age), works, home |
+| `src/fit.rs` | which way a design faces on a lot, the four corners it is bent to, and what it leaves free |
+| `src/roofs/yard.rs` | a small planted place at street level of any outline, in the colours of the rooftops |
+| `src/out.rs`, `src/mats.rs` | from faces to what Godot draws |
+| `src/main.rs`, `src/look.rs` | the tool `mason`: a quick picture, a count of triangles, a list of faces |
+| `gd/` | the same as a Godot class, `BwMason`. A library of its own, so a change of looks never rebuilds the engine's |
+| `../prototypes/street-block/godot/mason.gd`, `mason.gdshader` | who gets which building, streaming near, middle and far; the material |
+
+    cargo test
+    cargo run --release -- look out.png vaults 23.4 33.4 2 1 1            # KEY width depth floors shape street
+    cargo run --release -- look out.png vaults 23.4 33.4 2 1 1 level=1 dist=600 finish=2 roof=pool
+    cargo run --release -- look out.png vaults 23.4 33.4 2 1 1 eye=6,-30,1.7 to=0,-16,3      # as somebody standing there
+    cargo run --release -- stats vaults 23.4 33.4 2 1 1
+    cargo run --release -- lot out.png vaults "0,0 38,2 9,33" 2 1 1            # on a lot of any outline (metres east, north)
+
+## A design
+
+`pub fn build(m: &mut Mesh, lot: Lot) -> Info` in `src/d/KEY.rs`. The lot is centred on 0,0: x across the front (`w`), y
+back (`d`), z up, metres. **South (-y) and east (+x) are the fronts the players see**; `fit.rs` turns them to the streets.
+Stay inside the lot, except what a real building hangs over its pavement (a cornice, a canopy: up to 1.7 m).
+
+`Info` says what was built: the floor area in m2; the flat roofs that are free (`Tray`, the main one first), where the
+rooftop goes, so a design leaves those bare: parapet and paving, no plant; how high its own paving lies; its doors on the
+streets, the main one first; and the blank boards over its shops, where the game writes the tenants' names.
+
+The same lot must always give the same building: chance comes only from `pyrand::Rand` with a fixed seed.
+
+## Lots of any shape
+
+A design is drawn for a rectangle and then bent to four corners: the largest plot in the lot with none sharper than 62
+degrees (`fit::seat`). Two things make the rest of the lot good:
+
+* **A wedge, an L or a notch**: what the plot leaves free is cut into outlines that bulge everywhere (`fit::rest`) and
+  each is paved and planted (`roofs/yard.rs`). A design is used where it covers 58% of the lot and more (`mason.gd COVERED`).
+* **A long lot**: one longer than the design's most (`mason.gd FITS`), or than five times its own depth, has two or more
+  buildings of the design with planted ways between them (`parts`, `cells`, `group`). Each is a little wider or narrower
+  than the next, so its small chances fall differently and none is a copy.
+
+## Rooftops
+
+A rooftop is a word and a number: `garden:48213`. The number, the lot's own, sets the plan, the paving, the planting and
+the colours, so no two roofs are alike and one roof is always the same. `garden:48213:2` is plan 2 (from 0) whatever the
+number says: a player's choice (`PLANS`, whose names are in `src/godot/masonDesign.ts`; `test/godot-mason.mjs` holds the
+two together). `mason.gd rooftop()` says which building of the town gets what: ordinary roofs nearly everywhere, one
+people use on a few of the taller homes, hotels and offices, never the same kind on neighbours.
+
+## Levels of detail
+
+`m.l` is 0 near, 1 middle (from some 330 m on High, 520 on Ultra), 2 far (900, 1,400). At those distances a pixel is
+about 0.2 and 0.6 m. So:
+
+* Boxes and prisms leave by themselves once their second-largest side is under 0.20 m (level 1) or 0.55 m (level 2).
+* Everything else is the design's to thin out: curves with fewer segments (`m.pick(24, 10, 6)`), balusters and slats
+  as one solid panel, planting as one low box of leaves, no door handles, no furniture at level 1, no planting under a
+  metre at level 2.
+* **Nothing may open a hole or change the outline or the average colour.** Where thin parts together make a tone (a
+  screen of rods, a brick pier's joints), level 2 gets one flat face in their average colour, not nothing.
+* Budgets for a middling building, triangles: near up to about 20,000, middle a quarter of near, **far 300 to 1,200**.
+  A city shows a few dozen near, a few hundred middle, thousands far.
+* `m.close_up(|m| ..)` is for the smallest pieces: only the closest view has them, and they cast no shadow.
+
+## Finishes
+
+`mats/KEY.txt` holds three blocks, each starting `finish`; a line is `Name colour roughness metalness [grain]` or
+`Name wall FAMILY tint` for glass (a family of `facades.gd`: `harbor` clear, `exchange` dark). A grain (`brick`,
+`block`, `board`, `leaf`, `gravel`) is what the shader draws close up; `lamp` shines after dark.

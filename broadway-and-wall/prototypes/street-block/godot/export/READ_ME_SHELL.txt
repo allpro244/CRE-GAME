@@ -21,3 +21,7 @@ It needs Microsoft Edge WebView2, which Windows 10/11 already have.
 
 Benchmark: use Extract All first, then double-click Benchmark.cmd and walk away (30 minutes
 at most). If Windows warns, choose Run. When it says DONE, send the bench-<date>.zip it names.
+
+If the game closes by itself: start it again. It puts one file on your Desktop, "Broadway & Wall
+crash <date>.zip", and says so. The game sends it nowhere; send it by hand. It holds the game's
+log, a memory reading a minute, what the graphics driver and Windows noted, and not your name.

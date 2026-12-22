@@ -1,0 +1,70 @@
+# deco: name, screen colour, roughness, metalness, grain (src/mats.rs). StripF, HeadF, CrestF, ShopF, GateF are averages for the far levels
+finish
+Stone beb29c 0.85 0 block
+Trim cbc1ac 0.8 0
+Base b2a58e 0.85 0 block
+Crest a3a39d 0.4 0.3
+Spandrel 656c70 0.5 0.3
+Metal 8f9698 0.4 0.35
+Black 45444a 0.3 0
+Bronze 7f633f 0.45 0.3
+Canopy 77716a 0.5 0.2
+Awning 613f3a 0.7 0
+Pave a59c8c 0.9 0 block
+Sign 6b3f39 0.6 0
+Lamp f0dcae 0.5 0 lamp
+Green 5b7143 0.95 0 leaf
+Leaf 62794a 0.95 0 leaf
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+StripF 7a8184 0.5 0.2
+HeadF a19c91 0.7 0
+CrestF 9e9b92 0.5 0.1
+ShopF 636569 0.4 0
+GateF af9c78 0.5 0
+finish
+Stone ab7550 0.85 0 brick
+Trim cfc3a4 0.7 0
+Base c2b494 0.8 0 block
+Crest 6d917d 0.45 0
+Spandrel 557363 0.45 0
+Metal b8ad8e 0.6 0
+Black 4a3f39 0.3 0
+Bronze 7f633f 0.45 0.3
+Canopy 6e675b 0.5 0.2
+Awning 587767 0.7 0
+Pave aa9d88 0.9 0 block
+Sign 47695d 0.6 0
+Lamp f0dcae 0.5 0 lamp
+Green 5b7143 0.95 0 leaf
+Leaf 62794a 0.95 0 leaf
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+StripF 8d9179 0.5 0.2
+HeadF 7f7c65 0.7 0
+CrestF 77816b 0.5 0.1
+ShopF 796f5d 0.4 0
+GateF af9c78 0.5 0
+finish
+Stone 769a92 0.5 0 block
+Trim a08b5a 0.5 0.1
+Base 628780 0.5 0 block
+Crest a58e58 0.45 0.15
+Spandrel 435f69 0.45 0.05
+Metal 59808a 0.45 0.05
+Black 32454a 0.3 0
+Bronze 917442 0.45 0.25
+Canopy 4f696a 0.5 0.1
+Awning 8f7b4c 0.6 0.05
+Pave aaa392 0.9 0 block
+Sign 8c7440 0.6 0
+Lamp f0dcae 0.5 0 lamp
+Green 5b7143 0.95 0 leaf
+Leaf 62794a 0.95 0 leaf
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+StripF 4e6f79 0.5 0.2
+HeadF 87886b 0.7 0
+CrestF 8f8763 0.5 0.1
+ShopF 415c63 0.4 0
+GateF b4a079 0.5 0

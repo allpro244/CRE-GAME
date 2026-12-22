@@ -21,10 +21,11 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 function buyCommercial(seed, cash = 80_000_000) {
   for (let s = seed; s < seed + 300; s++) {
     let g = E.firstListings(E.newGame(s, parcels, cash), parcels, bbls);
-    for (const L of g.listings ?? []) {
+    const picks = E.reading(g, () => (g.listings ?? []).filter((L) => {
       const rec = E.resolveRec(parcels, g, L.bbl);
-      if (!rec || rec.class === "land" || rec.class === "multifamily" || !rec.bldgArea) continue;
-      if (L.ask < 4_000_000 || L.ask > cash * 0.75) continue;
+      return rec && rec.class !== "land" && rec.class !== "multifamily" && rec.bldgArea && L.ask >= 4_000_000 && L.ask <= cash * 0.75;
+    }));
+    for (const L of picks) {
       const r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1);
       if (!r.err) return { g: r.s, bbl: L.bbl };
     }
@@ -125,9 +126,9 @@ function buyCommercial(seed, cash = 80_000_000) {
 {
   const { g, bbl } = buyCommercial(124);
   g.facility = {
-    lender: "Test Facility", product: "facility",
-    balance: 1_000_000, ratePct: 7, spread: 3, maturityM: g.month + 60,
-    bbls: [bbl], originatedM: g.month, minDSCR: 1.2, maxLTV: 0.65,
+    lender: "Test Facility", productId: "savings", recourse: false,
+    balance: 1_000_000, drawn: 1_000_000, ratePct: 7, spread: 3, amortYears: 30, monthlyPmt: 5_834,
+    bbls: [bbl], originM: g.month, ioUntilM: g.month + 60, maturityM: g.month + 60, minDSCR: 1.2, maxLTV: 0.65,
   };
   const rel = E.refiFacilityRelease(g, parcels, bbl);
   const { quotes } = E.refiQuotes(g, parcels, bbl);
@@ -156,9 +157,8 @@ function buyCommercial(seed, cash = 80_000_000) {
   g.holdings[bbl].loan = null;
   const { quotes } = E.refiQuotes(g, parcels, bbl);
   const floatDesk = quotes.find((q) => q.floating && q.available && q.maxProceeds > 500_000);
-  if (!floatDesk) {
-    check(true, "skip cap-premium check — no floating desk quoting today");
-  } else {
+  check(!!floatDesk, `a floating desk quotes the building (${floatDesk?.id ?? "none"})`);
+  if (floatDesk) {
     const cash0 = g.cash;
     const r = E.refinance(g, parcels, bbl, floatDesk.id, 1);
     check(!r.err, `floating close succeeds (${r.err ?? "ok"})`);

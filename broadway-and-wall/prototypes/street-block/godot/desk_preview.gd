@@ -3,6 +3,10 @@
 extends SubViewport
 const World = preload("res://world.gd")
 const CELL_KEY = "desk"
+const BACKDROP := Color("bcd9ea")     # a pale sky, so that a pale building still stands out
+# The cards are lit alike whatever the hour and the weather over the city, so that designs can be told by themselves and a
+# picture can be kept: a fair September afternoon (atmosphere.gd at 15:15).
+const FAIR := {"sun":Color("ffe9ca"),"energy":1.68,"height":0.726,"fill":Color("8b9cb4"),"fill_energy":1.85,"sky":0.25}
 var model := World.new()
 var camera := Camera3D.new()
 var light := DirectionalLight3D.new()
@@ -13,6 +17,10 @@ var bounds := AABB()
 var item := {}
 var serial := 0
 var city_light: Environment
+
+var facing := 0.0       # where the camera stands to look at the lot's street front and the side beside it (radians)
+var door := Vector3.ZERO # the middle of that front, on the pavement
+var front := Vector3.ZERO # the length of it, towards the end the camera sees round
 
 func setup(city: Node3D, environment: Environment) -> void:
 	own_world_3d = true
@@ -26,12 +34,15 @@ func setup(city: Node3D, environment: Environment) -> void:
 		model.set(key,city.get(key))
 	model.finish_meshes = city.finish_meshes.duplicate()
 	if not city.bidx.is_empty(): model.bidx = city.bidx
+	model.mason.begin(model,city.mason)
 	add_child(camera)
 	camera.fov = 32
+	camera.cull_mask = preload("res://layers.gd").CAMERA
 	city_light = environment
 	camera.environment = environment.duplicate()
 	camera.environment.background_mode = Environment.BG_COLOR
-	camera.environment.background_color = Color("a5b5c3")
+	camera.environment.background_color = BACKDROP
+	camera.environment.background_energy_multiplier = 1.3
 	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	camera.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	camera.environment.fog_enabled = false
@@ -42,20 +53,25 @@ func setup(city: Node3D, environment: Environment) -> void:
 	add_child(selection)
 	selection.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var floor_mesh := PlaneMesh.new()
-	# Subtle five-metre grid for scale. Fade the lines before they alias.
+	# A pale floor with a faint five-metre grid for scale (its lines fade before they alias). Away from the building it
+	# melts into the backdrop, so there is no horizon and nothing to look at but the building.
 	var material := ShaderMaterial.new()
 	material.shader = Shader.new()
 	material.shader.code = """
 shader_type spatial;
+render_mode depth_draw_always;
 varying vec2 metres;
+instance uniform float reach = 200.0;
 void vertex() { metres = VERTEX.xz; }
 void fragment() {
 	vec2 p = metres / 5.0;
 	vec2 w = max(fwidth(p), vec2(0.0001));
 	vec2 d = abs(fract(p + 0.5) - 0.5) / w;
 	float line = (1.0 - smoothstep(0.0, 1.15, min(d.x,d.y))) * (1.0 - smoothstep(0.03,0.14,max(w.x,w.y)));
-	ALBEDO = vec3(0.40,0.45,0.50)*(1.0-0.14*line);
+	ALBEDO = vec3(0.70,0.70,0.68)*(1.0-0.10*line);
+	ALPHA = 1.0 - smoothstep(0.45, 1.0, length(metres) / reach);
 	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
 }
 """
 	floor_mesh.material = material
@@ -63,20 +79,30 @@ void fragment() {
 
 func rebuild(city: Node3D, next: Dictionary) -> bool:
 	var bbl := str(next.get("bbl",""))
+	if not city.lot_ring.has(bbl): return false
+	model.vols_by_cell.clear()
+	for part in kit: part.queue_free()
+	kit.clear()
+	model.cell_of_bbl = {bbl:CELL_KEY}
+	if next.get("stands",false): next = _standing(city,bbl)
 	var tall := _number(next.get("h",0))
-	if not city.lot_ring.has(bbl) or not is_finite(tall) or tall<=0: return false
+	if not is_finite(tall) or tall<=0: return false
 	item = next
 	model.lot_ring = {bbl:World._ring2(next.site) if next.has("site") else city.lot_ring[bbl]}
-	model.cell_of_bbl = {bbl:CELL_KEY}
-	model.dyn = {bbl:item}
+	model.dyn = {} if model.vols_by_cell.has(CELL_KEY) else {bbl:item}
 	model.dyn_props.clear()
 	model._dyn_props_queue()
 	if model.chunks.has(CELL_KEY):
 		model.chunks[CELL_KEY].hide()
 	model._build_cell(CELL_KEY)
 	var chunk: MeshInstance3D = model.chunks[CELL_KEY]
-	if not chunk.mesh or chunk.mesh.get_surface_count()==0: return false
-	bounds = chunk.get_aabb()
+	model.mason.settle()
+	var whole: AABB = model.mason.bounds(CELL_KEY)     # a building drawn from rules (mason.gd) is not in the chunk
+	var walls: bool = chunk.mesh and chunk.mesh.get_surface_count()>0
+	if not walls and whole.size.y<=0.0: return false
+	bounds = chunk.get_aabb() if walls else whole
+	if walls and whole.size.y>0.0: bounds = bounds.merge(whole)
+	if model.vols_by_cell.has(CELL_KEY): _hang(city,bbl)
 	for part in chunk.get_children():
 		if part is MultiMeshInstance3D:
 			# Include the actual crown in framing even before rendering has
@@ -88,9 +114,12 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 			var box := mm.mesh.get_aabb()
 			for i in mm.instance_count:
 				bounds = bounds.merge(mm.get_instance_transform(i)*box)
+	_face(bbl)
 	var center := bounds.get_center()
 	stage.position = Vector3(center.x,-0.04,center.z)
-	stage.mesh.size = Vector2.ONE * maxf(600.0,bounds.size.length()*60.0)
+	var reach := maxf(120.0,bounds.size.length()*2.6)
+	stage.mesh.size = Vector2.ONE*reach*2.0
+	stage.set_instance_shader_parameter("reach",reach)
 	var plate := World.MB.new()
 	var paving := model._flat(Color(0.54,0.53,0.50),0.9)
 	var ring: PackedVector2Array = model.lot_ring[bbl]
@@ -103,6 +132,98 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 	parcel.mesh = plate.commit()
 	return true
 
+# What a building of the town has on its walls and roof: balconies, front steps, fire escapes, tanks. The city keeps them in
+# batches of its own.
+var kit: Array[Node] = []
+func _hang(city: Node3D, bbl: String) -> void:
+	var stand := {}
+	for key in city.prop_cells_of.get(bbl,{}):
+		var kind := str(key).get_slice("|",0)
+		var cell := str(key).get_slice("|",1)
+		var own: Array = city.prop_own[kind][cell]
+		for i in own.size():
+			if own[i]==bbl: stand.get_or_add(kind,[]).append(city.prop_xf[kind][cell][i])
+	for kind in stand:
+		for part in city.prop_meshes.get(kind,[]):
+			var node := MultiMeshInstance3D.new()
+			node.multimesh = MultiMesh.new()
+			node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			node.multimesh.mesh = part[0]
+			node.multimesh.instance_count = stand[kind].size()
+			if part.size()>2 and part[2]!=null: node.material_override = part[2]
+			for i in stand[kind].size():
+				var at: Transform3D = stand[kind][i]*part[1]
+				node.multimesh.set_instance_transform(i,at)
+				bounds = bounds.merge(at*part[0].get_aabb())
+			model.add_child(node)
+			kit.append(node)
+
+# The building that stands on a lot now, as the city draws it: what the game built there, a landmark, or the town's own
+# volumes in the walls, design and rooftop they have there. {} on an empty lot.
+func _standing(city: Node3D, bbl: String) -> Dictionary:
+	for part in ["_block_families","skyline_roofs","top_of_bbl","finishes","lobby_walls","vols_of_bbl","rust_by_bbl","roof_clearance",
+			"shop_vac","shop_trades"]: model.set(part,city.get(part))
+	model.props_baked = true
+	for part in ["of","roofs"]: model.mason.set(part,city.mason.get(part))
+	if city.dyn.has(bbl): return city.dyn[bbl]
+	var own: Array = city.vols_by_cell.get(city.cell_of_bbl.get(bbl,""),[]).filter(func(b): return str(b.bbl)==bbl)
+	if own.is_empty(): return {}
+	var first: Dictionary = own[0]
+	var out := {"bbl":bbl,"cls":first.cls,"year":first.year,"floors":first.floors,"h":own.reduce(func(h,b): return maxf(h,float(b.height)),0.0)}
+	for form in city.P.get("landmarks",[]):
+		if str(form.bbl)==bbl:
+			out["sig"] = form
+			return out
+	model.vols_by_cell[CELL_KEY] = own
+	return out
+
+# The building's street front: a design's own, else the side of its ground the library would seat one by, or without the
+# library the longest side.
+const TURNED := 0.62     # radians round the corner, so a second side shows
+func _face(bbl: String) -> void:
+	var ring: PackedVector2Array = World._ccw(model._footing(item,model.lot_ring[bbl]))
+	var a := ring[0]
+	var b := ring[1]
+	var corner := true
+	var seat: Dictionary = model.mason.stands(bbl)
+	if seat.is_empty() and model.mason.on():
+		seat = model.mason.lib.seat(bbl,ring,0.15,model.lot_ring[bbl] if item.has("site") else PackedVector2Array())
+	if seat.is_empty():
+		for i in ring.size():
+			if ring[i].distance_squared_to(ring[i-1])>a.distance_squared_to(b): a = ring[i-1]; b = ring[i]
+	else:
+		a = seat.quad[0]; b = seat.quad[1]; corner = seat.corner
+	var along := (b-a).normalized()
+	var out := Vector2(along.y,-along.x)
+	var at := out*cos(TURNED)+along*sin(TURNED)*(1.0 if corner else -1.0)
+	facing = atan2(at.x,-at.y)
+	door = Vector3((a.x+b.x)*0.5,0.0,-(a.y+b.y)*0.5)
+	front = Vector3(b.x-a.x,0.0,a.y-b.y)*(1.0 if corner else -1.0)
+
+# What the scheme stands as (mason.gd shown), and the designs its lot takes at this height.
+func _stands() -> Dictionary:
+	var bbl := str(item.bbl)
+	var lot: PackedVector2Array = model.lot_ring[bbl]
+	var fam: String = model._family(str(item.cls),int(item.get("year",2000)),int(item.get("floors",1)),0,bbl,"",float(item.h))
+	var out := {"sig":true} if item.get("sig") is Dictionary else model.mason.shown(bbl,model.mason.wall(model._design_fam(item,fam)))
+	out.merge(model.mason.fitting(bbl,model._footing(item,lot),int(item.get("floors",1)),lot if item.has("site") else PackedVector2Array()))
+	return out
+
+# What a card is about: the whole building, or its street front, a piece of its wall, or its top.
+func _about(part: String) -> AABB:
+	var tall := bounds.size.y
+	match part:
+		"street":
+			var room := clampf(minf(bounds.size.x,bounds.size.z)*0.5,7.0,13.0)
+			return AABB(door-Vector3(room,0.0,room),Vector3(room*2.0,minf(tall,11.0),room*2.0))
+		"wall":
+			var room := clampf(tall*0.5,9.0,26.0)
+			return AABB(Vector3(bounds.position.x,maxf(0.0,tall*0.62-room*0.5),bounds.position.z),Vector3(bounds.size.x,minf(room,tall),bounds.size.z))
+		"top":
+			var room := minf(tall,clampf(tall*0.22,9.0,22.0))
+			return AABB(Vector3(bounds.position.x,bounds.end.y-room,bounds.position.z),Vector3(bounds.size.x,room,bounds.size.z))
+	return bounds
+
 # Keep the selected storeys visible on the actual setbacks.
 func highlight(tier: Array) -> void:
 	selection.mesh = null
@@ -114,7 +235,8 @@ func highlight(tier: Array) -> void:
 	paint.no_depth_test = true
 	paint.render_priority = 1
 	marker.surface_begin(Mesh.PRIMITIVE_LINES,paint)
-	var spans := model._tiers_of(item)
+	var own: Dictionary = model.mason.mine.get(str(item.bbl),{})
+	var spans: Array = model._tiers_of(item) if own.is_empty() else model.mason.tiers(own,float(item.h))
 	if spans.is_empty():
 		spans.append([World._ring2(item.fp) if item.has("fp") else model.lot_ring[item.bbl],0.0,item.h])
 	for t in tier:
@@ -139,16 +261,23 @@ var refused := 0
 func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	var asked := [_number(view.get("az")),_number(view.get("el")),_number(view.get("zoom")),_number(view.get("pan",0.0)),
 		_number(view.get("width")),_number(view.get("height"))]
-	var sound := bounds.is_finite() and is_finite(bounds.size.length()) and is_finite(camera.fov) and camera.fov>0.0
+	var box := _about(str(view.get("part","")))
+	var sound := box.is_finite() and is_finite(box.size.length()) and is_finite(facing) and is_finite(camera.fov) and camera.fov>0.0
 	for v in asked: sound = sound and is_finite(v)
-	var aim := _aim(asked[0],asked[1],asked[2],asked[3],asked[4],asked[5]) if sound else {}
+	var aim := {}
+	if sound and snug: aim = _fill(_outline(box,str(view.get("part",""))),asked[0]+facing,asked[1],asked[4],asked[5],view.get("part","")=="street")
+	elif sound: aim = _aim(box,asked[0]+facing,asked[1],asked[2],asked[3],asked[4],asked[5])
 	if not sound or not aim.at.is_finite() or not aim.center.is_finite() or not is_finite(aim.distance) or not is_finite(aim.far):
 		refused += 1
 		if refused==1:
 			printerr("CAMERA refused in the building preview: az, el, zoom, pan, width, height %s, building %s, lens %s; picture skipped" % [asked,bounds,camera.fov])
 		return false
 	size = Vector2i(clampi(int(view.width),64,960),clampi(int(view.height),64,960))
-	light.basis = sun.basis
+	# a small picture of a large building is drawn at twice its size and scaled down, or its fine lines break up
+	scaling_3d_scale = clampf(1200.0/maxi(size.x,size.y),1.0,2.0)
+	if not snug: _say_size()
+	# the city's sun, turned so that it falls on the street front whichever way the lot looks
+	light.basis = Basis(Vector3.UP,facing-SUN_LEFT-atan2(sun.basis.z.x,sun.basis.z.z))*sun.basis
 	light.light_color = sun.light_color
 	light.light_energy = sun.light_energy
 	light.shadow_enabled = sun.shadow_enabled
@@ -162,6 +291,18 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	camera.environment.ambient_light_color = city_light.ambient_light_color
 	camera.environment.ambient_light_energy = city_light.ambient_light_energy
 	camera.environment.ambient_light_sky_contribution = city_light.ambient_light_sky_contribution
+	if snug:
+		light.basis = Basis(Vector3.UP,facing-SUN_LEFT)*Basis(Vector3.RIGHT,-FAIR.height)
+		light.light_color = FAIR.sun
+		light.light_energy = FAIR.energy
+		light.light_angular_distance = 0.0
+		light.shadow_opacity = 1.0
+		light.shadow_blur = 1.0
+		camera.environment.ambient_light_color = FAIR.fill
+		camera.environment.ambient_light_energy = FAIR.fill_energy
+		camera.environment.ambient_light_sky_contribution = FAIR.sky
+		camera.environment.tonemap_exposure = 1.0
+		camera.environment.adjustment_saturation = 1.0
 	camera.far = aim.far
 	camera.near = maxf(0.05,aim.distance*0.0005)
 	camera.look_at_from_position(aim.at,aim.center)
@@ -170,21 +311,87 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	return true
 
 
-func _aim(az: float, tilt: float, zoom: float, pan: float, width: float, height: float) -> Dictionary:
+# The studio is a second whole 3D view on the same card: the log says when it opens, changes size and closes (a line a
+# second at most: a pane being dragged changes every frame).
+var said := Vector2i.ZERO
+var said_at := 0
+func _say_size() -> void:
+	var now := Time.get_ticks_msec()
+	if size==said or (said!=Vector2i.ZERO and now-said_at<1000): return
+	print("DESK VIEW %s %d x %d" % ["opened" if said==Vector2i.ZERO else "now", size.x, size.y])
+	said = size
+	said_at = now
+
+
+func _exit_tree() -> void:
+	if said!=Vector2i.ZERO: print("DESK VIEW closed")
+
+
+const SUN_LEFT := 0.75   # radians to the left of the camera as it first stands
+
+func _aim(box: AABB, az: float, tilt: float, zoom: float, pan: float, width: float, height: float) -> Dictionary:
 	var el := clampf(tilt,0.03,1.55)
 	var axis := Vector3(sin(az)*cos(el),sin(el),cos(az)*cos(el))
-	var center := bounds.get_center()
+	var center := box.get_center()
 	var basis_view := Basis.looking_at(-axis)
 	var tan_y := tan(deg_to_rad(camera.fov)*0.5)
 	var tan_x := tan_y*float(clampi(int(width),64,960))/float(clampi(int(height),64,960))
 	var distance := 1.0
 	for i in 8:
-		var p := basis_view.inverse()*(bounds.get_endpoint(i)-center)
+		var p := basis_view.inverse()*(box.get_endpoint(i)-center)
 		distance = maxf(distance,p.z+1.2*maxf(absf(p.x)/tan_x,absf(p.y)/tan_y))
 	distance /= clampf(zoom,0.55,3.5)
 	# Frame the original bounds first so panning never changes the zoom.
-	center.y += bounds.size.y * clampf(pan,-0.5,0.5)
+	center.y += box.size.y * clampf(pan,-0.5,0.5)
 	return {"at":center+axis*distance,"center":center,"distance":distance,"far":distance+bounds.size.length()*25.0+100.0}
+
+# A CARD IS FILLED with what it is about: aimed at the middle of its corners as the camera sees them, as near as they allow.
+# With `ground` the pavement lies low in the picture, for a street front.
+var snug := false
+func _outline(box: AABB, part: String) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if part=="street":
+		# a stretch of the front, up to the corner that shows, and a strip of pavement before it
+		var along := front.normalized()
+		var room := clampf(front.length()*0.5,4.5,9.0)
+		var from := door+front*0.5-along*room
+		var before := Vector3(sin(facing),0.0,cos(facing))
+		before = (before-along*before.dot(along)).normalized()
+		for s in [-1.0,1.0]:
+			for y in [0.0,clampf(bounds.size.y,4.0,8.0)]: out.append(from+along*room*s+Vector3(0.0,y,0.0))
+			out.append(from+along*room*s+before*2.0)
+		return out
+	for p in model._footing(item,model.lot_ring[str(item.bbl)]):
+		out.append(Vector3(p.x,box.position.y,-p.y))
+		out.append(Vector3(p.x,box.end.y,-p.y))
+	return out
+
+
+func _fill(corners: PackedVector3Array, az: float, tilt: float, width: float, height: float, ground: bool) -> Dictionary:
+	var el := clampf(tilt,0.03,1.55)
+	var axis := Vector3(sin(az)*cos(el),sin(el),cos(az)*cos(el))
+	var view := Basis.looking_at(-axis)
+	var half := Vector2(width/height,1.0)*tan(deg_to_rad(camera.fov)*0.5)
+	var center := Vector3.ZERO
+	for p in corners: center += p/corners.size()
+	var distance := 1.0
+	for turn in 5:
+		var lo := Vector2.INF
+		var hi := -Vector2.INF
+		distance = 1.0
+		for p in corners:
+			var q := (p-center)*view         # (right, up and towards the camera)
+			distance = maxf(distance,q.z+1.08*maxf(absf(q.x)/half.x,absf(q.y)/half.y))
+		for p in corners:
+			var q := (p-center)*view
+			var at := Vector2(q.x,q.y)/(half*(distance-q.z))
+			lo = lo.min(at)
+			hi = hi.max(at)
+		var off := (lo+hi)*0.5
+		if turn==4: off = Vector2(0.0,lo.y+0.8) if ground else Vector2.ZERO
+		center += (view.x*off.x*half.x+view.y*off.y*half.y)*distance
+	return {"at":center+axis*distance,"center":center,"distance":distance,"far":distance+bounds.size.length()*25.0+100.0}
+
 
 func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: Callable) -> void:
 	serial += 1
@@ -198,6 +405,7 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 	if not frame(request.view,sun):
 		reply.call(response)   # no picture this time; the page must not wait for one
 		return
+	model.mason.settle(camera)     # (drawn for this distance before the picture is taken)
 	# Only a new mesh needs to wait for deferred balcony batches. Orbit
 	# and zoom can use the upcoming draw with the existing geometry.
 	if request.has("item"):
@@ -210,3 +418,35 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 	if image and not image.is_empty():
 		response.jpeg = Marshalls.raw_to_base64(image.save_jpg_to_buffer(0.94))
 	reply.call(response)
+
+
+# PICTURES FOR THE DESK'S CARDS (src/ui/kit/cardPictures.ts): the player's building on its own lot in each design it could
+# have, small, one after another. A new hand takes the place of what is left of the last one.
+var hand: Array = []
+var dealing := false
+func deal(cards: Array, city: Node3D, sun: DirectionalLight3D, reply: Callable) -> void:
+	hand = cards
+	if dealing: return
+	dealing = true
+	msaa_3d = Viewport.MSAA_4X
+	while not hand.is_empty():
+		var card: Dictionary = hand.pop_front()
+		var response := {"t":"deskCard","id":card.id}
+		var drawn := rebuild(city,card.item)
+		if drawn: response["as"] = _stands()
+		snug = true
+		if drawn and frame(card.view,sun):
+			model.mason.grain = float(size.x)/1920.0
+			model.mason.settle(camera)
+			await get_tree().process_frame     # (what the building hangs on itself later in the frame: balconies)
+			if is_queued_for_deletion(): return
+			render_target_update_mode = SubViewport.UPDATE_ONCE
+			await RenderingServer.frame_post_draw
+			if is_queued_for_deletion(): return
+			var image := get_texture().get_image()
+			if image and not image.is_empty():
+				response.jpeg = Marshalls.raw_to_base64(image.save_jpg_to_buffer(0.9))
+		reply.call(response)
+		await get_tree().process_frame
+		if is_queued_for_deletion(): return
+	dealing = false

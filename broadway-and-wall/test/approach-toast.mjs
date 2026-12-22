@@ -5,6 +5,7 @@ import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
+process.env.BW_SIZE = "town";
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
@@ -31,11 +32,11 @@ let refused = 0;
 
 for (let seed = 1; seed <= 12; seed++) {
   let g = E.firstListings(E.newGame(91000 + seed, parcels, 80_000_000), parcels, bbls);
-  const candidates = bbls.filter((b) => {
+  const candidates = E.reading(g, () => bbls.filter((b) => {
     const r = E.resolveRec(parcels, g, b);
     return r && r.class !== "land" && r.bldgArea > 0 && !g.holdings[b]
       && !(g.listings ?? []).some((l) => l.bbl === b);
-  }).slice(0, 60);
+  })).slice(0, 60);
 
   for (const bbl of candidates) {
     if (g.approaches[bbl]) continue;

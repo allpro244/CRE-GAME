@@ -66,6 +66,20 @@ if (!own("walkie") || own("bullet")) fail("a saved flared top lost over its own 
 // a lot the plan used to run on for ever on (the rays of the warp)
 if (!saved([[0, 0], [28.5, 6], [25, 26.5]], 110, "bullet")) fail("a bullet should stand on a three-cornered lot");
 
+// WHAT THE DESK SAYS OF A LOT (deskShapes.ts landmarkBar): every form has the lots it suits, a form is offered from the
+// very floor it starts at, and "to" is the last floor its own plan stands at
+const suits = Object.keys(S.SUITS).sort().join(), offered = [...known].sort().join();
+if (suits !== offered) fail("signature.ts SUITS and the forms on offer differ", suits, offered);
+const D = await import("data:text/javascript;base64," + Buffer.from(buildSync({ entryPoints: [join(HERE, "../src/map/deskShapes.ts")], bundle: true, format: "esm", write: false, platform: "node", alias: { "@": join(HERE, "../src") }, define: { "import.meta.env": "{}" }, logLevel: "silent" }).outputFiles[0].text).toString("base64"));
+const [lon, lat] = [-74, 40.7], kx = 111320 * Math.cos(lat * Math.PI / 180);
+const box = (w, d) => [[0, 0], [w, 0], [w, d], [0, d]].map(([x, y]) => [lon + x / kx, lat + y / 111320]);
+const desk = D.lotsFrom([lon, lat], { square: box(24, 24), thin: box(12, 36), long: box(60, 24) }, {}, 1);
+const says = (bbl, floors) => D.previewFits(desk, { bbl, cls: "office", heightM: floors * 3.55, floors, cov: 1, year: 2010 });
+if (!says("square", 40).includes("helix") || !says("square", 39).includes("no:helix:from:40")) fail("a helix goes from 40 floors", says("square", 40).filter((x) => /helix/.test(x)));
+const top = +says("square", 90).find((x) => x.startsWith("no:shard:to:"))?.split(":")[3];
+if (!(top > 45) || !says("square", top).includes("shard") || says("square", top + 1).includes("shard")) fail("the most floors a shard takes", top);
+if (!says("thin", 40).includes("no:shard:long") || !says("square", 40).includes("no:petronas:short") || !says("long", 40).includes("petronas")) fail("the lots that are too long or too short", says("thin", 40));
+
 for (const key of ["wave", "vertforest"]) {
   const t0 = Date.now();
   let r;

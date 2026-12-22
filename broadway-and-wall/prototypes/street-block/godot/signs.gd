@@ -235,6 +235,13 @@ func work(limit_us: int) -> void:
 		dirty = true
 
 
+# the lot's building became another one after its signs were made (shell.gd): work them out again
+func again(bbl: String) -> void:
+	if by_bbl.has(bbl) and not todo.has(bbl):
+		todo[bbl] = by_bbl[bbl][0]
+		by_bbl[bbl][0] = null
+
+
 func _change(bbl: String, it) -> void:
 	var was: Array = by_bbl.get(bbl, [null, [], []])
 	if it != null and was[0] == it:
@@ -278,9 +285,12 @@ signal doors_changed(off: Array, on: Array)
 func _signs_of(it: Dictionary, xs: Array) -> void:
 		var bbl := str(it.get("bbl", ""))
 		var names: Array = it.get("names", [])
-		if not vols.has(bbl) or names.is_empty():
+		var W := _world()
+		# a whole building from rules (mason.gd) has shop fronts of its own; else the walls that stand on the lot now
+		var m: Dictionary = W.mason.stands(bbl) if W != null else {}
+		var vs := _walls_now(bbl, W)
+		if names.is_empty() or (vs.is_empty() and m.is_empty()):
 			return
-		var vs: Array = vols[bbl]
 		var ground = null
 		var tall = null
 		for v in vs:
@@ -288,21 +298,24 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 				ground = v
 			if tall == null or v["top"] > tall["top"]:
 				tall = v
-		if ground == null:
+		if ground == null and m.is_empty():
 			return
 		var shops := int(it.get("shops", 0))
-		var cls := str(ground["cls"])
+		var cls := str(W.dyn[bbl].get("cls", "")) if W != null and W.dyn.has(bbl) else str(ground["cls"])
 		if shops == 0 and cls in ["retail", "mixed", "hotel"]:
 			shops = 1
 		var hs := _h(bbl + "sign")
 		var shop_names := names.slice(0, shops)
-		var W := _world()
+		if not m.is_empty():
+			_on_boards(bbl, W, m, shops, shop_names)
+			return
 		if not shop_names.is_empty() and ground["top"] >= 3.0 and W != null:
 			# the building's own ground floor: its family's height, which walls are shopfronts
 			var deco: String = ground["deco"]
-			var fam: String = W._stock_family(cls, int(ground["year"]), int(ground["floors"]), int(ground["tone"]), bbl, deco, float(tall["top"]))
+			var fam: String = ground["fam"] if ground.has("fam") else W._stock_family(cls, int(ground["year"]), int(ground["floors"]), int(ground["tone"]), bbl, deco, float(tall["top"]))
 			var fh: float = float(W.style_info.get(fam, {}).get("fh", 3.55))
 			var gk: int = W._ground_kind(cls, int(ground["floors"]), int(ground["year"]), bbl) if deco == "" else 0
+			if W.dyn.has(bbl): gk = G_SHOP | (G_SHOP << 4)       # (world.gd _draw_dyn_building: shops on every street)
 			var fr := _frontage(ground["ring"], 2)
 			var longest := -1.0
 			for f in fr:
@@ -312,7 +325,7 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 				var p: Vector2 = f[0]; var q: Vector2 = f[1]; var nrm: Vector2 = f[2]
 				var L := p.distance_to(q)
 				var g := (gk & 15) if L >= longest - 0.01 else (gk >> 4)
-				if W.lobby_points.has(bbl):
+				if W.lobby_points.has(bbl) and not W.dyn.has(bbl):
 					g = gk >> 4
 					for point in W.lobby_points[bbl]:
 						if point.distance_squared_to((p+q)*0.5)<0.01:
@@ -377,6 +390,40 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 				var mid := (p + q) * 0.5 + nrm * 0.08
 				var w := minf(p.distance_to(q) * 0.75, 2.0 + str(office[0]).length() * 0.9)
 				cur_signs.append({"pos": g3(mid.x, mid.y, tall["top"] - 2.6), "basis": _basis_out(nrm), "w": w, "h": 1.5, "text": str(office[0]).to_upper(), "ink": Color(0.95, 0.95, 0.92), "crown": true})
+
+
+# The walls on a lot, as its signs need them: the town's own volumes, or since the game changed it the building it has now.
+func _walls_now(bbl: String, W: Node) -> Array:
+	if W == null or not W.dyn.has(bbl): return vols.get(bbl, [])
+	var d: Dictionary = W.dyn[bbl]
+	if float(d.get("h", 0.0)) <= 0.0 or bool(d.get("cons", false)) or not W.lot_ring.has(bbl): return []
+	var h := float(d.h)
+	var of := {"cls": str(d.cls), "year": int(d.get("year", 2000)), "floors": int(d.get("floors", 1)), "tone": 0, "deco": ""}
+	of["fam"] = W.mason.wall(W._design_fam(d, W._family(of.cls, of.year, of.floors, 0, bbl, "", h)))
+	var tiers: Array = W._tiers_of(d)
+	if tiers.is_empty(): tiers = [[W._ccw(W._footing(d, W.lot_ring[bbl])), 0.0, h]]
+	return tiers.map(func(t): return of.merged({"ring": t[0], "base": t[1], "top": t[2]}))
+
+
+# A designed building (mason.gd) has shop fronts of its own, with blank boards over them: a tenant's name goes on the
+# middle one of the boards it takes, and people go in at the building's doors.
+func _on_boards(bbl: String, W: Node, m: Dictionary, shops: int, names: Array) -> void:
+	if shops <= 0: return
+	for d in W.mason.doors(m):
+		var n := Vector2(d[1].y, -d[1].x)
+		var p: Vector2 = d[0] - n * 0.5
+		cur_signs.append({"pos": g3(p.x, p.y, 2.0), "basis": _basis_out(n), "w": 1.0, "h": 0.1, "text": "", "ink": Color.WHITE, "door": true})
+	var all: Array = W.mason.boards(m)
+	var let := range(all.size()).filter(func(i): return not unit_vacant(bbl, i))
+	var nt := mini(let.size(), names.size())
+	for i in nt:
+		var run := let.slice(i * let.size() / nt, (i + 1) * let.size() / nt)
+		var o: Array = all[run[run.size() / 2]]
+		var text := str(names[i])
+		var th := _h(text)
+		var at: Vector2 = o[0] + o[2] * 0.03
+		cur_signs.append({"pos": g3(at.x, at.y, o[1]), "basis": _basis_out(o[2]), "w": o[3] * 0.86, "h": minf(o[4] * 0.62, 0.62), "text": text,
+			"ink": INK_SETS[int(th * 97.0) % INK_SETS.size()], "font": int(th * 13.0) % fonts.size(), "raised": th > 0.35})
 
 
 func _sign_views() -> void:
@@ -466,6 +513,7 @@ func update_view(cam_pos: Vector3, delta: float) -> void:
 		for x in range(k0.x, k1.x + 1):
 			for z in range(k0.y, k1.y + 1):
 				for s in sign_cells.get(Vector2i(x, z), []):
+					if s.has("door"): continue
 					var d := cam_pos.distance_squared_to(s["pos"])
 					if d < TEXT_R * TEXT_R * (9.0 if s.get("crown", false) else 1.0) and (cam_pos - s["pos"]).dot(s["basis"].z) > 0.0:
 						near.append([d, s])

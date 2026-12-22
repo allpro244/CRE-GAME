@@ -95,6 +95,8 @@ export interface DesignPreview {
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
   /** what the engine will record at delivery: the class the mix makes it, ground-floor trade, the year it completes */
   cls?: string; shops?: boolean; year?: number;
+  /** the building that stands there now, as the city draws it: the rest of the scheme is not read */
+  stands?: boolean;
 }
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
 export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask";
@@ -130,6 +132,8 @@ export interface Resume {
   ironman?: boolean;
   /** The game has ended: nothing to go on with, only its result to read. */
   over?: boolean;
+  /** The game itself, as the engine held it when the page died (state/pageBack.ts): the slot is not read. */
+  state?: GameState;
 }
 
 interface AppState {
@@ -765,7 +769,7 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
     const now = useStore.getState().game;
     if (now === game && !uncut) break;
     // the desk moved underneath the tick: a new campaign, a load, or a decision
-    if (!now || now.gameOver || useStore.getState().parcels !== parcels || now.month !== game.month) return;
+    if (!now || now.gameOver || useStore.getState().parcels !== parcels || now.month !== game.month) { dropNativeGuess(); return; }
     game = now;
   }
   const set = (partial: Partial<AppState>) => useStore.setState(partial);
@@ -3230,8 +3234,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null });
     await painted();
     try {
-      const raw = await loadGame(r.slot);
-      const prepared = raw ? await prepareResume(raw) : null;
+      const raw = r.state ?? await loadGame(r.slot);
+      const prepared = r.state ? { ok: true as const, state: r.state } : raw ? await prepareResume(raw) : null;
       if (!prepared?.ok) {
         set({ phase: "menu", building: null });
         toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That save is from an older version of the game and cannot be opened.", "err");
@@ -3269,6 +3273,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       setSize(r.size, r.island);
       setDev(r.dev, r.island);
       await enterTown(saved, built);
+      if (r.state) persist(saved);
     } catch (e) {
       set({ phase: "menu", building: null });
       get().setLoadError(`The town could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);
@@ -3313,10 +3318,12 @@ export async function fetchGzJson(url: string) {
  */
 async function resumeFromSlot(slot: string): Promise<Resume | null> {
   const raw = await loadGame(slot);
-  if (!raw) return null;
   // a peek at its town only (the save as stored): the load itself resumes it (prepareResume)
-  const g = raw;
-  if (!g || typeof g !== "object" || g.citySeed === undefined) return null;
+  return raw && resumeOf(raw, slot);
+}
+/** What Continue asks for, to go on with `g`. */
+export function resumeOf(g: GameState, slot: string): Resume | null {
+  if (typeof g !== "object" || g.citySeed === undefined) return null;
   return {
     slot,
     island: g.cityIsland ?? currentCity(),
@@ -3385,13 +3392,13 @@ useStore.subscribe((st, prev) => {
 let aheadTimer: ReturnType<typeof setTimeout> | null = null;
 useStore.subscribe((st, prev) => {
   if (st.game === prev.game && st.parcels === prev.parcels) return;
-  dropNativeGuess();
+  dropNativeGuess(st.game, st.parcels);   // (a Month click lands on a state the engine is playing on from already)
   if (aheadTimer !== null) clearTimeout(aheadTimer);
   aheadTimer = setTimeout(() => {
     aheadTimer = null;
     const now = useStore.getState();
     if (!now.game || !now.parcels || now.game.gameOver || simBusy()) return;
-    primeAhead(now.game, now.parcels, now.bbls, now.adjacency, now.cardSeen, !now.autoplay);
+    primeAhead(now.game, now.parcels, now.adjacency, now.cardSeen);
   }, 300);
 });
 

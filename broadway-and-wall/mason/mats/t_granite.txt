@@ -1,0 +1,14 @@
+# t_granite: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Stone b08a5f 0.75 0 block
+Pale ccb48f 0.6 0
+Tip dacfb8 0.45 0.1
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+Pave cdc4b2 0.9 0
+Green 6f7d57 1 0 leaf
+# far paints: Pave with the backs of its parapets; copings with the tips; glass with its bars, on the roof and in walls
+RoofF b3a68e 0.9 0
+CrestF cfc0a4 0.5 0.1
+BarsF 6a7074 0.5 0
+WallF 848a8c 0.6 0

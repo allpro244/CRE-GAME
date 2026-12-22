@@ -2,7 +2,7 @@
 // `read(name,key,...args)` asks about the held state (call sync(g) first); `step(g,name,key,...args)` runs one engine step on `g` in place.
 export default (E,{read,sync,step})=>{
   const on=(g,...a)=>{sync(g);return read(...a);};
-  const {liveSpread,landValue,bareLandRec}=E;
+  const {landValue,bareLandRec}=E;
   // Rust reads a lot's own record by its number, and a bare lot is not that record: price it on the one handed over
   const bare=new WeakSet();
   return {
@@ -18,7 +18,6 @@ export default (E,{read,sync,step})=>{
     leaseholdGroundPv:(h,econ,land,month,sf=0)=>read("land.leaseholdPv","",h.groundRentOut,econ,land,month,sf),
     leasedFeeValue:(gl,lot,econ,month,sf=0)=>read("land.feeValue","",lot,econ,gl,month,sf),
     groundLesseeBuildableSf:(g,_parcels,bbl,use)=>{const [sf,floors,far,envelope]=on(g,"land.lesseeProgram",bbl,use);return sf===undefined?null:{sf,floors,far,envelope};},
-    stackPayoff:(h,month,econ)=>{const [balance,penalty]=read("land.payoff","",h,month,econ);return {balance,penalty};},
     portfolioPropertyMonthlyCF:g=>on(g,"land.propertyCf"),
     tickLeaseholds:g=>{step(g,"land.tickLeaseholds");},
     tickTaxAppeals:g=>{step(g,"land.tickTaxAppeals");},
@@ -34,16 +33,9 @@ export default (E,{read,sync,step})=>{
 
     deskPricing:(g,l)=>on(g,"bank.pricing","",l),
     priceDesks:g=>{step(g,"bank.priceDesks");},
-    /** `px`: a desk's own prices, or its name */
-    liveSpread:(px,cls,el)=>typeof px==="string"?liveSpread(px,cls):read("bank.liveSpread",cls,px,el),
     economicCost:(px,cls,el)=>read("bank.economicCost",cls,px,el),
     loanEl:(g,p,ltv,klass,attach=0)=>on(g,"bank.loanEl",p.id,ltv,klass,attach)[0]??undefined,
     minDscr:p=>read("bank.minDscr",p.id),
-    /** a sheet's quote to a borrower off the street; the player's own is E.buyQuote and E.refiQuotes */
-    quote:(g,p,price,noiYr,klass,street,stab,condition)=>{
-      if(!street||stab) throw Error("test/qa/ground.mjs quotes the street, on the income in place");
-      return on(g,"bank.streetQuote",p.id,price,noiYr,klass,condition);
-    },
     deskQuotes:(g,value,noiYr,o={})=>on(g,"bank.deskQuotes","",value,noiYr,o.klass,o.condition),
     matchedRate:(g,won,offers,amount,value,klass)=>on(g,"bank.matchedRate","",won,offers,amount,value,klass),
     noteShutOut:(g,won,offers,amount)=>{step(g,"bank.noteShutOut","",won,offers,amount);},

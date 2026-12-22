@@ -131,7 +131,7 @@ fn clear_lot(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, rec: &Par
     let bbl = rec.bbl.clone();
     let old_sf = rec.bldgArea.0;
     s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
-        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
+        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None });
     retire_stock(&mut s.econ, rec);
     let house = super::econ::housable_stock(&s.econ, use_);
     if gm(&s.econ.occupied, use_).unwrap_or(0.0) > house { s.econ.occupied.set(use_, JsNum(house)); }
@@ -391,7 +391,7 @@ pub fn tick_dev_teams(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) 
 /// committed schemes coming due, and every firm's development review.
 pub fn tick_city_growth(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, adj: Option<&crate::state::JsMap<Vec<String>>>) {
     if s.cityJobs.is_none() { s.cityJobs = Some(Vec::new()); }
-    let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
+    let keys = super::lots::town_lots(p);
     tick_crews(s, keys.len());
     tick_industrial_exit(s, p, &keys);
     tick_surplus_exit(s, p, &keys);

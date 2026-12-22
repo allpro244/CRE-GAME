@@ -209,7 +209,7 @@ impl<V> JsMap<V> {
     pub fn len(&self) -> usize { self.0.len() }
     pub fn is_empty(&self) -> bool { self.0.is_empty() }
     /// The position of `k`, if present: by the index on a map of `INDEX_MIN` entries or more.
-    fn position(&self, k: &str) -> Option<usize> { self.place(k).0 }
+    pub(crate) fn position(&self, k: &str) -> Option<usize> { self.place(k).0 }
     /// `position`, and the index's slot that gave it.
     fn place(&self, k: &str) -> (Option<usize>, Option<usize>) {
         let n = self.0.len();

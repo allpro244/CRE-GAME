@@ -1,7 +1,7 @@
 //! tenantBooks.ts: a tenant firm's own accounts — revenue, costs, cash, debt,
 //! its bank line — the same books for the player's tenants, the street's and
 //! the representative cohorts. They read; the lease decisions are elsewhere.
-use crate::fmath::{cos, exp, log, pow};
+use crate::fmath::{cos, exp, log};
 use crate::fmt::number_to_string;
 use crate::jsnum::{imul, max, min, round};
 use crate::state::types::{Econ, EconRevAnchor, StreetCohort, Tenant, TenantFin};
@@ -9,15 +9,39 @@ use crate::state::{JsMap, JsNum};
 use super::tables::{self as tb, get};
 
 /// hashNormal (value.ts): one standard normal off a key (FNV and djb2, murmur3-mixed, Box-Muller).
-pub fn hash_normal(key: &str) -> f64 {
-    let (mut h1, mut h2): (i32, i32) = (2166136261u32 as i32, 5381);
-    for c in key.encode_utf16() {
-        h1 ^= c as i32; h1 = imul(h1, 16777619);
-        h2 = imul(h2, 33) ^ c as i32;
+pub fn hash_normal(key: &str) -> f64 { KeyHash::new().put(key).normal() }
+/// hashNormal's two running hashes. They take a key one UTF-16 unit at a time and no `str` ends inside a character, so
+/// a key's parts put one after another hash as the whole key does.
+struct KeyHash(i32, i32);
+impl KeyHash {
+    fn new() -> KeyHash { KeyHash(2166136261u32 as i32, 5381) }
+    fn put(self, part: &str) -> KeyHash {
+        let KeyHash(mut h1, mut h2) = self;
+        for c in part.encode_utf16() {
+            h1 ^= c as i32; h1 = imul(h1, 16777619);
+            h2 = imul(h2, 33) ^ c as i32;
+        }
+        KeyHash(h1, h2)
     }
-    let u1 = ((fmix32(h1 as u32) % 1_000_000) as f64 + 0.5) / 1_000_000.0;
-    let u2 = ((fmix32((h2 ^ h1) as u32) % 1_000_000) as f64 + 0.5) / 1_000_000.0;
-    (-2.0 * log(u1)).sqrt() * cos(2.0 * std::f64::consts::PI * u2)
+    fn num(self, x: f64) -> KeyHash { with_num(x, |t| self.put(t)) }
+    fn normal(self) -> f64 {
+        let KeyHash(h1, h2) = self;
+        let u1 = ((fmix32(h1 as u32) % 1_000_000) as f64 + 0.5) / 1_000_000.0;
+        let u2 = ((fmix32((h2 ^ h1) as u32) % 1_000_000) as f64 + 0.5) / 1_000_000.0;
+        (-2.0 * log(u1)).sqrt() * cos(2.0 * std::f64::consts::PI * u2)
+    }
+}
+/// number_to_string(x) lent to `f`. A whole number below 2^53 is its plain decimal digits in JavaScript (0 and -0 both
+/// "0"), written here on the stack; any other goes through number_to_string itself.
+fn with_num<R>(x: f64, f: impl FnOnce(&str) -> R) -> R {
+    if !(x.abs() < 9007199254740992.0) || x.trunc() != x { return f(&number_to_string(x)); }
+    // 16 digits and a sign
+    let (mut buf, mut at, mut n) = ([0u8; 17], 17, x.abs() as u64);
+    loop { at -= 1; buf[at] = b'0' + (n % 10) as u8; n /= 10; if n == 0 { break; } }
+    if x < 0.0 { at -= 1; buf[at] = b'-'; }
+    let t = std::str::from_utf8(&buf[at..]).expect("digits");
+    debug_assert_eq!(t, number_to_string(x));
+    f(t)
 }
 /// murmur3's 32-bit finaliser.
 fn fmix32(mut h: u32) -> u32 {
@@ -27,7 +51,10 @@ fn fmix32(mut h: u32) -> u32 {
     h
 }
 
-fn credit_key(c: f64) -> String { number_to_string(c) }
+/// number_to_string of a credit grade: the three there are as they stand.
+fn credit_key(c: f64) -> std::borrow::Cow<'static, str> {
+    if c == 0.0 { "0".into() } else if c == 1.0 { "1".into() } else if c == 2.0 { "2".into() } else { number_to_string(c).into() }
+}
 fn grade(c: f64, f: &str) -> f64 { get(get(tb::GRADE, &credit_key(c)).expect("a credit grade"), f).unwrap() }
 fn profile(sector: &str, f: &str) -> f64 { get(get(tb::FIRM_PROFILE, sector).expect("a trade"), f).unwrap() }
 
@@ -132,21 +159,25 @@ pub fn tick_tenant_fin(e: &mut Econ, t: &mut Tenant, rent_due_yr: f64, credit_op
     let long = e.indexRate.0 / 100.0;
     let cpi = e.cpi.map_or(1.0, |v| v.0);
     let mth = e.m.map_or(0.0, |v| v.0);
-    let link = match t.fid { Some(fid) => e.eco.as_ref().and_then(|x| x.linkDz.as_ref()).and_then(|l| l.get(&number_to_string(fid.0))).map_or(0.0, |v| v.0), None => 0.0 };
-    let (name, credit, staff, deposit) = (t.name.clone(), t.credit.0, t.staff.map_or(1.0, |v| v.0), t.deposit.map_or(0.0, |v| v.0));
+    // (no link struck yet, no key to write)
+    let links = e.eco.as_ref().and_then(|x| x.linkDz.as_ref()).filter(|l| !l.is_empty());
+    let link = match (t.fid, links) { (Some(fid), Some(l)) => with_num(fid.0, |k| l.get(k).map_or(0.0, |v| v.0)), _ => 0.0 };
+    let (name, credit, staff, deposit) = (t.name.as_str(), t.credit.0, t.staff.map_or(1.0, |v| v.0), t.deposit.map_or(0.0, |v| v.0));
     let f = t.fin.as_mut().unwrap();
     if f.cpi0.is_none() { f.cpi0 = Some(JsNum(cpi)); }
     let price_level = cpi / max(1e-6, f.cpi0.unwrap().0);
     let zg = get(tb::Z_GRADE, &credit_key(credit)).unwrap();
     if f.zM.map(|v| v.0) != Some(mth) {
-        let key = format!("{name}|{sector}|{}|z|{}", number_to_string(round(f.rev0.0)), number_to_string(mth));
-        f.z = Some(JsNum(tb::Z_RHO * f.z.map_or(0.0, |v| v.0) + tb::Z_SIG * zg * hash_normal(&key) + link));
+        // hashNormal(`${name}|${sector}|${round(rev0)}|z|${month}`), the key hashed as its parts
+        let draw = KeyHash::new().put(name).put("|").put(sector).put("|").num(round(f.rev0.0)).put("|z|").num(mth).normal();
+        debug_assert_eq!(draw.to_bits(), hash_normal(&format!("{name}|{sector}|{}|z|{}", number_to_string(round(f.rev0.0)), number_to_string(mth))).to_bits());
+        f.z = Some(JsNum(tb::Z_RHO * f.z.map_or(0.0, |v| v.0) + tb::Z_SIG * zg * draw + link));
         f.zM = Some(JsNum(mth));
         if let Some(n) = f.zN.as_mut() { n.0 += 1.0; }
     }
     let sig = tb::Z_SIG * zg;
     let zn = f.zN.map_or(f64::INFINITY, |v| v.0);
-    let own = exp(f.z.map_or(0.0, |v| v.0) - 0.5 * sig * sig * (1.0 - pow(tb::Z_RHO, 2.0 * zn)) / (1.0 - tb::Z_RHO * tb::Z_RHO));
+    let own = exp(f.z.map_or(0.0, |v| v.0) - 0.5 * sig * sig * (1.0 - super::pows::pow(tb::Z_RHO, 2.0 * zn)) / (1.0 - tb::Z_RHO * tb::Z_RHO));
     let rev = f.rev0.0 * staff / max(1e-6, f.staffZ.map_or(1.0, |v| v.0)) * (prod / max(1e-6, f.prod0.0)) * price_level * own;
     let rr = f.revRef.map_or(rev, |v| v.0);
     f.revRef = Some(JsNum(rr + (rev - rr) / 12.0));

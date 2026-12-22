@@ -75,6 +75,7 @@ var _probe_hours := -100.0
 var _probe_at := Vector3(INF, 0, INF)
 
 var probe: ReflectionProbe
+var hold_reflection := false    # the benchmark: no new captures, to time what they cost (bench.gd)
 # wet streets: a small box-projected probe at eye height that follows the camera, so wet
 # asphalt and puddles mirror the facades, lamps and people around them, not the sky
 var street_probe: ReflectionProbe
@@ -703,6 +704,7 @@ func _grade(gold: float, dull: float, contrast: float) -> void:
 # script path contains it, e.g. --hide=life drops traffic and crowds.
 var _hid := false
 const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
 
 func _process(delta: float) -> void:
 	var t := Time.get_ticks_usec()
@@ -727,7 +729,7 @@ func _frame_work(delta: float) -> void:
 	_cloud_shadow_step(delta)
 	_measure()
 	# the reflection probe follows the camera across the city
-	if probe and tier >= 1:
+	if probe and tier >= 1 and not hold_reflection:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
 			var f := Vector3(cam.global_position.x, 0, cam.global_position.z)
@@ -776,7 +778,7 @@ func _street_probe_step(f: Vector3) -> void:
 		street_probe.blend_distance = 30.0
 		street_probe.max_distance = 400.0
 		street_probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
-		street_probe.cull_mask = 0xFFFFF
+		street_probe.cull_mask = Layers.CAMERA
 		street_probe.mesh_lod_threshold = 2.0
 		add_child(street_probe)
 	street_probe.visible = true
@@ -826,7 +828,7 @@ func _ensure_city_probe() -> void:
 		probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 		probe.mesh_lod_threshold = 8.0
 		probe.update_mode = ReflectionProbe.UPDATE_ONCE
-		probe.cull_mask = 1
+		probe.cull_mask = 1 | Layers.REFLECTION_ONLY   # (the large shapes: layers.gd)
 		add_child(probe)
 		probe.visible = tier >= 1
 
@@ -934,7 +936,7 @@ func _make_cloud_shadows() -> void:
 	clouds.upper_fade = 0.0
 	clouds.lower_fade = 0.0
 	clouds.distance_fade_enabled = false
-	clouds.cull_mask = 1
+	clouds.cull_mask = 1 | Layers.SMALL | Layers.REFLECTION_ONLY
 	add_child(clouds)
 	clouds.position = Vector3(0, 300.0, 0)
 	_cloud_shadow_look(0.0)

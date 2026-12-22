@@ -3018,8 +3018,11 @@ thread_local! {
     /// and a crossing ~0.15-0.3 s each way, so a month crossing at every step spent 25 s in copies.
     static HELD: std::cell::RefCell<Option<GameState>> = const { std::cell::RefCell::new(None) };
 }
-/// Read a state into Rust and keep it (replacing any held one).
+/// Read a state into Rust and keep it (replacing any held one). The old one goes first: the page's WebAssembly never
+/// gives memory back, so two states side by side for a moment cost their size for good. A text that cannot be read
+/// leaves nothing held.
 pub fn hold_json(text: &str) -> Result<(), String> {
+    HELD.with(|h| *h.borrow_mut() = None);
     let s: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     HELD.with(|h| *h.borrow_mut() = Some(s));
     heldviews::new_hold();

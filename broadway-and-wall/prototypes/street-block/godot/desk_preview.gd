@@ -81,6 +81,9 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 			# Include the actual crown in framing even before rendering has
 			# computed the MultiMesh's aggregate bounds.
 			var mm: MultiMesh = part.multimesh
+			if part.has_meta("boxes"):   # set in one go (world.gd _boxes), so its bounds are known
+				bounds = bounds.merge(mm.get_aabb())
+				continue
 			var box := mm.mesh.get_aabb()
 			for i in mm.instance_count:
 				bounds = bounds.merge(mm.get_instance_transform(i)*box)

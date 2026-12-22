@@ -940,3 +940,107 @@ Drawing cost: the four standing views of the town are unchanged (2,503, 2,519, 2
 | Concrete Petals | 38,035 | 18,843 | 4,555 |
 
 Checks: `cargo test` in `mason/`, `check-looks` in both towns, leases on both designs, the 15 scene checks, the page built and opened, both designs picked in the Build desk of a real game at an unchanged price, and the pictures above looked at. Not measured: frame time on a graphics card.
+
+
+## 2026-12-22 · Ordinary New York: twice the designs, one block each
+
+After playing the build, the owner asked for twice the designs, "more typical normal buildings, less crazy modern buildings", in New York colours, and "Make all the dual buildings into one block". They liked four best: Lincoln Colonnade, Bronze frame, Beaux-Arts and Sullivan Terracotta: one solid block, an even rhythm of windows, a clear base and top, in stone, brick or bronze. That is the recipe for everything below.
+
+| Whole designs at the Build desk | Before | Now |
+| --- | ---: | ---: |
+| Modern | 17 | 34 |
+| Historic | 10 | 20 |
+| Signature towers | 11 | 11 |
+
+| New, modern | After | Floors | Three shapes | Three finishes |
+| --- | --- | --- | --- | --- |
+| Brick infill | Fourth Avenue, Brooklyn, 2010s | 3 to 20 | even block, metal penthouse, glazed corner | red-brown brick, grey brick, black brick |
+| Grey brick apartments | 40 East End Avenue, New York, 2019 | 5 to 55 | framed top, loggia terrace, stone corner | charcoal and limestone, grey and black, brown and buff |
+| Stone and brick apartments | Rector Place, Battery Park City, New York, 1987 | 6 to 45 | gabled crown, copper roof, corner bays | orange red brick, buff brick, brown brick |
+| White brick apartments | Imperial House, East 69th Street, New York, 1961 | 5 to 40 | full block, stepped penthouses, balcony ends | white glaze, grey-blue glaze, tan glaze |
+| Broadway corner | The Laureate, Broadway, New York, 2008 | 5 to 40 | round corner, metal roof, bay windows | limestone and bronze, stone and green, buff and black |
+| Green terracotta | The Fitzroy, West 24th Street, New York, 2019 | 4 to 35 | fluted parapet, small setbacks, stepped middle | green and copper, oxblood and bronze, cream and green |
+| New townhouses | State Street Townhouses, Brooklyn, 2006 | 2 to 6 | flat fronts, zinc top, metal bays | red and plum, buff and grey, limestone and dark |
+| Steel window hotel | The Ludlow Hotel, New York, 2014 | 4 to 40 | brick parapet, roof glasshouse, brick corners | red-brown brick, charcoal brick, washed brick |
+| Concrete grid | Kips Bay Towers, New York, 1963 | 4 to 40 | pure grid, set-back top, solid ends | grey concrete, cream concrete, brown-pink concrete |
+| Corner market | Brick corner stores of Brooklyn and Queens, New York, 1920s | 1 to 4 | long band, stepped gables, glazed lantern | red brick, cream and green, brown and copper |
+| Market row | Rebuilt market houses of Gansevoort Street, New York, 2010s | 1 to 7 | brick block, glass top, steel corner | red brown brick, whitewashed brick, dark brown brick |
+| Glass bank | 510 Fifth Avenue, New York, 1954 | 1 to 6 | set-back top, thin roof, stone corner | aluminium and granite, bronze and travertine, dark steel and marble |
+| Brick warehouse | Brick warehouses of Long Island City, New York, 1930s to 1950s | 1 to 5 | stepped parapet, skylights, office corner | red brick, blond and green, grey and black |
+| Pinstripe tower | 1251 Avenue of the Americas, New York, 1971 | 6 to 90 | sheer block, set-back top, glass corners | limestone, rose granite, grey granite |
+| Black granite piers | CBS Building, New York, 1965 | 6 to 90 | sheer block, two set-backs, cut corners | black granite, brown granite, grey granite |
+| Steel panels | Socony-Mobil Building, New York, 1956 | 4 to 60 | steel slab, set-back top, round corners | brushed steel, champagne metal, dark pewter |
+| Green glass office | Corning Glass Building, 717 Fifth Avenue, New York, 1959 | 4 to 60 | sheer box, set-back top, marble end | sea green, smoke black, slate blue |
+| Banded granite | Equitable Center, Seventh Avenue, New York, 1986 | 6 to 80 | arched crown, set-back arch, glazed bay | limestone and red granite, buff and green granite, pale grey and black |
+| Brick office block | 375 Hudson Street, New York, 1987 | 2 to 35 | stone top, stepped top, round corner | buff and cream, red and grey, grey and white |
+| Folded window hotel | New York Hilton, Avenue of the Americas, New York, 1963 | 5 to 60 | sheer slab, stepped top, stone frame | limestone and blue, travertine and bronze, white and black |
+
+| New, historic | After | Floors | Three shapes | Three finishes |
+| --- | --- | --- | --- | --- |
+| Pre-war apartments | West End Avenue, New York, 1925 | 4 to 30 | full block, terraces under the roof, stone corner | red brick, buff brick, grey brick |
+| Tenement | Walk-ups of the Lower East Side, New York, 1890s | 3 to 8 | one front, pediments, bay windows | red brick, buff brick, dark brick |
+| Palazzo office | The Cunard Building, 25 Broadway, New York, 1921 | 5 to 50 | great cornice, columned tier, end pavilions | pale limestone, grey granite, warm buff stone |
+| White loft building | Loft buildings of lower Fifth Avenue, New York, 1905 | 4 to 32 | copper cornice, set-back colonnade, round corner | white and copper, cream and bronze, grey-pink and iron |
+| Georgian hotel | The Barclay Hotel, East 48th Street, New York, 1926 | 3 to 36 | white balustrade, setback top, slate roof | red brick, rose brown brick, tan brick |
+| Ridgewood flats | Mathews Model Flats, Ridgewood, Queens, 1910 | 2 to 7 | paired bows, stepped gables, round corner | yellow brick, tan and red, red and buff |
+| Concourse flats | Art Deco apartment houses of the Grand Concourse, the Bronx, 1937 | 3 to 16 | banded block, stepped top, round corner | buff and brown, orange and cream, grey brick |
+| Corner bank | Greenwich Savings Bank, New York, 1924 | 1 to 4 | columned hall, temple front, domed corner | limestone, grey granite, brown sandstone |
+| Department store | B. Altman and Company, Fifth Avenue, New York, 1906 | 2 to 16 | full block, clock corner, arched hall | limestone, buff brick and stone, red brick and stone |
+| Daylight factory | Bush Terminal, Brooklyn, 1911 | 1 to 14 | plain block, roof lantern, stair tower | grey concrete, red brick, cream concrete, buff brick, whitewash and green |
+
+| Drawn again as one block | After | Three shapes | Three finishes |
+| --- | --- | --- | --- |
+| Postwar apartments | Manhattan House, East 66th Street, New York, 1951 | plain slab, setback top, terraced front | grey and white, red and cream, buff and bronze |
+| Brick balcony house | Butterfield House, 37 West 12th Street, New York, 1962 | plain block, set-back top, corner balconies | red brick and cream, grey brick, buff brick and bronze |
+| Bronze frame | Seagram Building, New York, 1958 | slab and spine, stepped top, tall crown | warm bronze, green bronze, pale bronze |
+| Garden steps | Via Verde, the Bronx, New York, 2012 | long steps, full block, stepped ends | red and bronze, grey and walnut, buff and green |
+| Stone frames | One South First, Brooklyn, 2019, drawn as a solid New York loft block | plain block, set-back top, clock corner | limestone, brownstone, grey granite |
+| Tall arches | 130 William, New York, 2022 | solid block, stepped back, round corner | limestone, red brick, dark stone |
+| Deep precast | Weaver Building, Washington, 1968 | raised block, deep crown, set-back front | warm sand, cream, cool grey |
+| Copper block | American Copper Buildings, New York, 2017 | straight block, folded top, sloping roof | brown copper, pale metal, green top, dark zinc |
+| Rippled balconies | Aqua, Chicago, 2009 | broad waves, soft block, set-back top | white concrete, warm sand, grey concrete |
+| Glass crown | One Bryant Park, New York, 2009 | folded crown, slanted crown, cut corners | silver, bronze, smoke grey |
+| Brick flats | Astral Apartments, Brooklyn, 1886 | arched recesses, corner tower, set-back top | red brick, buff brick, plum brick |
+| Grand mansard | The Ansonia and the Dorilton, New York, 1904 | corner turrets, full roof, high pavilion | pale limestone, red brick, buff brick |
+| Gothic office block | Trinity Building, 111 Broadway, New York, 1905 | corner cupola, set-back top, great gable | limestone, red brick, grey granite |
+| Warehouse lofts | Empire Stores, Brooklyn, 1885 | stepped gable, carriage arch, corner tower | red brick, brown brick, plum brick |
+| Streamline block | the Starrett-Lehigh Building, New York, 1931 | straight block, set-back top, stair tower | red-brown brick, buff and black, grey brick |
+| Wooden row houses | the frame row houses of Greenpoint and Bushwick, Brooklyn, about 1895 | cornice row, corner turret, slate mansard | muted paint, deep paint, grey paint |
+
+**One lot, one block.** No design stands as two towers, boxes pushed apart or a slim tower beside a low hall any more, in any shape. Sixteen designs are drawn again, and single shapes of Garden spiral, Stepped Art Deco, Limestone house, Rod screens and Granite stairs. What is left of steps is a top set back on the same block. A lot of any length holds one building (before, a long lot was cut into two or three), and a lot of the generated town that had wings or a pair of towers gets one block over the ground between them (`mason.gd _ground`). The signature towers are as they were.
+
+**Three designs left the game**: Vaulted shops, Folded roof shops and Garden homes. A building saved with one shows Corner market or New townhouses, with the same shape, street level, colour and rooftop number (`masonDesign.ts GONE`). Prices are untouched: every design costs what the plain block costs.
+
+**The ordinary ones are the common ones.** The town no longer deals designs by floors alone. `mason.gd USUAL` says for each use from which year to which, from how many floors to how many and how often a design comes up. A design after its time is ten times rarer, at an unusual height five times.
+
+| What stands in the generated towns | Before | Now |
+| --- | ---: | ---: |
+| Town, 435 buildings: with a whole design | 359 (83%) | 394 (91%) |
+| Town: different designs | 19 | 33 |
+| Town: the most common one | Sawtooth works, 16% | Corner market, 11% |
+| Largest city, 3,861 buildings: with a whole design | 3,299 (85%) | 3,299 (85%) |
+| Largest city: different designs | 20 | 42 |
+| Largest city: the most common one | Main Street shops, 11% | Corner market, 7% |
+
+Homes in the largest city are now pre-war apartments (234), white brick apartments (196), brick balcony houses (166), postwar apartments (165) and Concourse flats (151) before anything else. Before, they were Patchwork terraces (290), Garden balconies (259), Courtyard flats (206) and Garden steps (133).
+
+**Shared parts.** The new designs are recipes of 60 to 250 lines over `mason/src/kit.rs`: walls with windows in every pattern, piers, courses, street levels with shops and awnings, balconies, fire escapes, bay windows. Each part draws its own three levels of detail.
+
+**Black patches on walls in the Build desk at Ultra** came from bounced light that never settles in single pictures. The studio now goes without it and gets the same amount as fill.
+
+**Lighter than before.** The town at High, 1920 by 1080:
+
+| View of the town | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| 65, -147 from 300 m | 2,503 | 2,239 | 10.93M | 8.96M |
+| 65, -147 from 150 m | 2,519 | 2,429 | 11.64M | 9.90M |
+| 65, -147 from 600 m | 3,369 | 2,819 | 7.99M | 5.53M |
+| -150, -60 from 220 m | 2,665 | 2,558 | 12.52M | 10.48M |
+
+Very large lots are heavy from close by (Grey brick apartments up to 216,000 triangles, Green terracotta 177,000, Broadway corner 168,000, Gothic office block 121,000), and far lighter from 330 m on.
+
+Checks: `cargo test` in `mason/` (each design on 60 lots over its whole range at three levels, and on odd lots), 20 more random lots a design, three lots a design compared near, middle and far (three of 162 a hair over the limit: Stone frames, Folded window hotel, Rippled balconies), `check-looks` (120 new towers in a town: 2 pairs of twins within sight, none with 30 floors or more), leases on the redrawn designs, the Build desk's own checks, the 15 scene checks, the page built and opened, each design's picture at the Build desk at Ultra, and the town from the player's camera, looked at.
+
+Not measured: frame time on a graphics card.
+
+Known: Garden steps looks striped above about 16 floors. Wooden row houses form an L with gardens behind on a deep corner lot, as real rows do.

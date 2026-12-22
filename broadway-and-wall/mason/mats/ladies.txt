@@ -1,157 +1,172 @@
-# ladies: name, screen colour, roughness, metalness, grain (src/mats.rs). Written by mk.py
+# ladies: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-WallA cdbf9a .85 0 board
-ShinA b89d62 .85 0 board
-WallB 9db4bd .85 0 board
-ShinB 7293a4 .85 0 board
-WallC 9fae8b .85 0 board
-ShinC 789063 .85 0 board
-WallD c89f96 .85 0 board
-ShinD b2766c .85 0 board
-Trim d2ccbd .85 0 
-Accent a65a4c .85 0 
-Door 8a4038 .85 0 
-Door2 3f5e5a .85 0 
-Roof 6b7076 .85 0 board
-Roof2 807064 .85 0 board
-Zinc 747e80 .6 .1 
-Ridge 4d5054 .85 0 
-Awn 9c5248 .85 0 
-Awn2 4f7468 .85 0 
-PatA 73777b .85 0 
-PatB 87776a .85 0 
-WinF a4a096 .85 0 
-ZincD 697274 .6 .1 
-Rail b7b6a4 .85 0 
-Brick 8c5a48 .85 0 brick
-Stone b0a794 .85 0 block
-Pot a5654a .85 0 
-Pave a39c90 .85 0 block
-Path b3a994 .85 0 gravel
-Step a89c88 .85 0 board
-Soil 5c4a3a .85 0 
-Fence 9a8468 .85 0 board
-Wood 95714e .85 0 board
-Metal 5a5f61 .5 .4 
-Green 4f6d38 .85 0 leaf
-Green2 5f7b46 .85 0 leaf
-Leaf 65803f .85 0 leaf
-Bloom a5606c .85 0 leaf
-Lawn 6c8148 .85 0 leaf
+WallA c0b392 .85 0 board
+ShinA a3946f .85 0 board
+WallB a09b90 .85 0 board
+ShinB 7f7a70 .85 0 board
+WallC 8f9880 .85 0 board
+ShinC 6f7862 .85 0 board
+WallD 8a5246 .85 0 board
+ShinD 6b3d33 .85 0 board
+WallE 68747c .85 0 board
+ShinE 4f5a61 .85 0 board
+Rear 8b8272 .85 0 board
+Trim c9c0a9 .85 0
+Trim2 4a4438 .85 0
+Door 6e2f28 .85 0
+Door2 3a4a3e .85 0
+PaintA 2f4438 .85 0
+PaintB 5e2b27 .85 0
+PaintC 2c3036 .85 0
+AwnA 2f4a3b .85 0
+AwnB 6b2a2a .85 0
+AwnC 2c3a4a .85 0
+Slate 565d66 .85 0 board
+Slate2 666c73 .85 0 board
+Tin 8b8a84 .7 0
+Tar 6a655c .85 0
+Cope 776d62 .85 0
+PaneF 5a5e5f .85 0
+SkyF 3b444d .5 0
+AreaF 7f7a70 .85 0
+Iron 2f3234 .5 .3
+RailF a49c89 .85 0
+Ceil b4b3a6 .85 0
+WinF 8f8b80 .85 0
+WinF2 4d4d49 .85 0
+Brick 86493a .85 0 brick
+Stone 7b5a49 .85 0 block
+Step 7f5f4e .85 0
+Pot 9a5a43 .85 0
+Pave 98948c .85 0 block
+Path a79d8a .85 0 gravel
+Soil 5c4a3a .85 0
+Fence 86765f .85 0 board
+Wood 6b5140 .85 0 board
+Green 4a6238 .85 0 leaf
+Green2 566f43 .85 0 leaf
+Leaf 5e7540 .85 0 leaf
+Bloom 8a4a4f .85 0 leaf
+Lawn 5f6f45 .85 0 leaf
+BedF 54653f .85 0
 Glow f0cb86 .85 0 lamp
-Sign e0d5bc .85 0 
-Blind c9bfa8 .85 0 
-Lead 7f8a86 .6 .1 
-Flat 74716a .85 0 
-LeadD 6b7673 .85 0 
-Cloth cfc3a6 .85 0 
-Goods b57a44 .85 0 
-BedF 74734d .85 0 
-AwnF b89882 .85 0 
-Awn2F 9fa18b .85 0 
+Sign 33413a .85 0
+Blind bdb39d .85 0
+Cloth c9bd9f .85 0
+Goods a8703f .85 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
 finish
-WallA 8f4436 .85 0 board
-ShinA 74342a .85 0 board
-WallB 44604c .85 0 board
-ShinB 344c3c .85 0 board
-WallC b78f3f .85 0 board
-ShinC 9a7430 .85 0 board
-WallD 3f5566 .85 0 board
-ShinD 324554 .85 0 board
-Trim ccc0a2 .85 0 
-Accent c39a48 .85 0 
-Door 4a2e26 .85 0 
-Door2 7c3327 .85 0 
-Roof 585b62 .85 0 board
-Roof2 6d564e .85 0 board
-Zinc 68786f .6 .1 
-Ridge 453f3b .85 0 
-Awn 8a4034 .85 0 
-Awn2 3f5e4a .85 0 
-PatA 626469 .85 0 
-PatB 765f56 .85 0 
-WinF 99927d .85 0 
-ZincD 5f6d66 .6 .1 
-Rail b3ad91 .85 0 
-Brick 8c5a48 .85 0 brick
-Stone b0a794 .85 0 block
-Pot a5654a .85 0 
-Pave a39c90 .85 0 block
-Path b3a994 .85 0 gravel
-Step a89c88 .85 0 board
-Soil 5c4a3a .85 0 
-Fence 9a8468 .85 0 board
-Wood 95714e .85 0 board
-Metal 5a5f61 .5 .4 
-Green 4f6d38 .85 0 leaf
-Green2 5f7b46 .85 0 leaf
-Leaf 65803f .85 0 leaf
-Bloom a5606c .85 0 leaf
-Lawn 6c8148 .85 0 leaf
+WallA 6b332c .85 0 board
+ShinA 52251f .85 0 board
+WallB 3d5244 .85 0 board
+ShinB 2d3e33 .85 0 board
+WallC 3c4b5a .85 0 board
+ShinC 2c3844 .85 0 board
+WallD 6a4c39 .85 0 board
+ShinD 50382a .85 0 board
+WallE 7f6b4e .85 0 board
+ShinE 63533b .85 0 board
+Rear 74685a .85 0 board
+Trim c4b897 .85 0
+Trim2 c4b897 .85 0
+Door 3a2a22 .85 0
+Door2 6e2f28 .85 0
+PaintA 2b2d2c .85 0
+PaintB 2f4438 .85 0
+PaintC 52261f .85 0
+AwnA 6b2a2a .85 0
+AwnB 2c3a4a .85 0
+AwnC 2f4a3b .85 0
+Slate 4a4f57 .85 0 board
+Slate2 5a5f66 .85 0 board
+Tin 85847e .7 0
+Tar 655f57 .85 0
+Cope 6d6359 .85 0
+PaneF 666763 .85 0
+SkyF 3b444d .5 0
+AreaF 7a746b .85 0
+Iron 2b2d2f .5 .3
+RailF 9d9279 .85 0
+Ceil b0a88f .85 0
+WinF 8a8272 .85 0
+WinF2 857d6c .85 0
+Brick 7a4335 .85 0 brick
+Stone 6b4c3f .85 0 block
+Step 70523f .85 0
+Pot 9a5a43 .85 0
+Pave 98948c .85 0 block
+Path a79d8a .85 0 gravel
+Soil 5c4a3a .85 0
+Fence 7d6b54 .85 0 board
+Wood 5e4738 .85 0 board
+Green 465d36 .85 0 leaf
+Green2 526a40 .85 0 leaf
+Leaf 5a703e .85 0 leaf
+Bloom 8a4a4f .85 0 leaf
+Lawn 5c6c43 .85 0 leaf
+BedF 50603c .85 0
 Glow f0cb86 .85 0 lamp
-Sign e0d5bc .85 0 
-Blind c9bfa8 .85 0 
-Lead 7f8a86 .6 .1 
-Flat 74716a .85 0 
-LeadD 6b7673 .85 0 
-Cloth cfc3a6 .85 0 
-Goods b57a44 .85 0 
-BedF 74734d .85 0 
-AwnF b1947d .85 0 
-Awn2F 9c9b82 .85 0 
+Sign 4a2b28 .85 0
+Blind b5a98f .85 0
+Cloth c3b592 .85 0
+Goods a8703f .85 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
 finish
-WallA 8d9aa3 .85 0 board
-ShinA 74828c .85 0 board
-WallB 6b8296 .85 0 board
-ShinB 566c80 .85 0 board
-WallC b3b8b6 .85 0 board
-ShinC 979e9d .85 0 board
-WallD 56646f .85 0 board
-ShinD 46535d .85 0 board
-Trim d2d1ca .85 0 
-Accent 9a3a34 .85 0 
-Door 9a3a34 .85 0 
-Door2 9a3a34 .85 0 
-Roof 5e646c .85 0 board
-Roof2 76716e .85 0 board
-Zinc 6e777d .6 .1 
-Ridge 484d52 .85 0 
-Awn 9a3a34 .85 0 
-Awn2 4d667c .85 0 
-PatA 676c72 .85 0 
-PatB 7e7873 .85 0 
-WinF bcbcb6 .85 0 
-ZincD 646d72 .6 .1 
-Rail b7baae .85 0 
-Brick 8c5a48 .85 0 brick
-Stone b0a794 .85 0 block
-Pot a5654a .85 0 
-Pave a39c90 .85 0 block
-Path b3a994 .85 0 gravel
-Step a89c88 .85 0 board
-Soil 5c4a3a .85 0 
-Fence 9a8468 .85 0 board
-Wood 95714e .85 0 board
-Metal 5a5f61 .5 .4 
-Green 4f6d38 .85 0 leaf
-Green2 5f7b46 .85 0 leaf
-Leaf 65803f .85 0 leaf
-Bloom a5606c .85 0 leaf
-Lawn 6c8148 .85 0 leaf
+WallA aeada6 .85 0 board
+ShinA 8f8e88 .85 0 board
+WallB 8a8d8c .85 0 board
+ShinB 6c6f6f .85 0 board
+WallC 6f7678 .85 0 board
+ShinC 555b5d .85 0 board
+WallD 596166 .85 0 board
+ShinD 434a4e .85 0 board
+WallE 9c968a .85 0 board
+ShinE 7b766b .85 0 board
+Rear 807f7b .85 0 board
+Trim cfcdc4 .85 0
+Trim2 44494b .85 0
+Door 6e2f28 .85 0
+Door2 34393b .85 0
+PaintA 2f3335 .85 0
+PaintB 4a2f2b .85 0
+PaintC 2f4438 .85 0
+AwnA 3a4148 .85 0
+AwnB 2f4a3b .85 0
+AwnC 6b2a2a .85 0
+Slate 54585c .85 0 board
+Slate2 666a6d .85 0 board
+Tin 8b8b87 .7 0
+Tar 65645f .85 0
+Cope 7b7871 .85 0
+PaneF 61686c .85 0
+SkyF 3b444d .5 0
+AreaF 7d7a74 .85 0
+Iron 2c2f31 .5 .3
+RailF a3a29b .85 0
+Ceil b4b6b4 .85 0
+WinF 8f8f8b .85 0
+WinF2 4b5053 .85 0
+Brick 8a5545 .85 0 brick
+Stone 8e8a85 .85 0 block
+Step 938f89 .85 0
+Pot 9a5a43 .85 0
+Pave 98948c .85 0 block
+Path a79d8a .85 0 gravel
+Soil 5c4a3a .85 0
+Fence 86806f .85 0 board
+Wood 6b5a4a .85 0 board
+Green 4a6238 .85 0 leaf
+Green2 566f43 .85 0 leaf
+Leaf 5e7540 .85 0 leaf
+Bloom 9a948a .85 0 leaf
+Lawn 5f6f45 .85 0 leaf
+BedF 54653f .85 0
 Glow f0cb86 .85 0 lamp
-Sign e0d5bc .85 0 
-Blind c9bfa8 .85 0 
-Lead 7f8a86 .6 .1 
-Flat 74716a .85 0 
-LeadD 6b7673 .85 0 
-Cloth cfc3a6 .85 0 
-Goods b57a44 .85 0 
-BedF 74734d .85 0 
-AwnF b7937d .85 0 
-Awn2F 9f9d93 .85 0 
+Sign 2d3644 .85 0
+Blind bcbab2 .85 0
+Cloth c9c6bc .85 0
+Goods a8703f .85 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148

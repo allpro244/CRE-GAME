@@ -9,6 +9,7 @@ about money, floor area rules or the save.
 |---|---|
 | `src/mesh.rs` | the drawing board: boxes, prisms, glass, sweeps; the levels of detail |
 | `src/d/KEY.rs` + `mats/KEY.txt` | one design: its rules, and its three finishes |
+| `src/kit.rs` | the parts ordinary buildings are put together from |
 | `src/roofs.rs` + `mats/roof.txt` | the rooftops people use: garden, pool, court, farm, solar, cafe |
 | `src/roofs/plain.rs` + `mats/roofplain.txt` | a city's ordinary roofs: old, mid, late (by the building's age), works, home |
 | `src/fit.rs` | which way a design faces on a lot, the four corners it is bent to, and what it leaves free |
@@ -19,13 +20,22 @@ about money, floor area rules or the save.
 | `../prototypes/street-block/godot/mason.gd`, `mason.gdshader` | who gets which building, streaming near, middle and far; the material |
 
     cargo test
-    cargo run --release -- look out.png vaults 23.4 33.4 2 1 1            # KEY width depth floors shape street
-    cargo run --release -- look out.png vaults 23.4 33.4 2 1 1 level=1 dist=600 finish=2 roof=pool
-    cargo run --release -- look out.png vaults 23.4 33.4 2 1 1 eye=6,-30,1.7 to=0,-16,3      # as somebody standing there
-    cargo run --release -- stats vaults 23.4 33.4 2 1 1
-    cargo run --release -- lot out.png vaults "0,0 38,2 9,33" 2 1 1            # on a lot of any outline (metres east, north)
+    cargo run --release -- look out.png infill 23.4 33.4 9 1 1            # KEY width depth floors shape street
+    cargo run --release -- look out.png infill 23.4 33.4 9 1 1 level=1 dist=600 finish=2 roof=pool
+    cargo run --release -- look out.png infill 23.4 33.4 9 1 1 eye=6,-30,1.7 to=0,-16,3      # as somebody standing there
+    cargo run --release -- stats infill 23.4 33.4 9 1 1
+    cargo run --release -- lot out.png infill "0,0 38,2 9,33" 9 1 1            # on a lot of any outline (metres east, north)
 
 ## A design
+
+**What the owner likes** (2026-12-22): the ordinary buildings a city like New York is full of. One solid block, an even
+rhythm of windows, a clear base and a clear top, in brick, stone, terracotta, steel or bronze. No design reads as two
+buildings, on any lot; the bold ones are the exception (`mason.gd USUAL`).
+
+Most of those are put together from `src/kit.rs`: walls with windows of every pattern, piers, courses and cornices that turn
+corners, whole street levels, balconies, fire escapes, bay windows, parapets and roofs. Each part draws its own three levels
+of detail, so a design made of them is a recipe of 60 to 180 lines (`src/d/infill.rs` is a plain one, `prewar.rs` and
+`tenement.rs` have more to them).
 
 `pub fn build(m: &mut Mesh, lot: Lot) -> Info` in `src/d/KEY.rs`. The lot is centred on 0,0: x across the front (`w`), y
 back (`d`), z up, metres. **South (-y) and east (+x) are the fronts the players see**; `fit.rs` turns them to the streets.
@@ -44,12 +54,10 @@ degrees (`fit::seat`). Two things make the rest of the lot good:
 
 * **A wedge, an L or a notch**: what the plot leaves free is cut into outlines that bulge everywhere (`fit::rest`) and
   each is paved and planted (`roofs/yard.rs`). A design is used where it covers 58% of the lot and more (`mason.gd COVERED`).
-* **A long lot**: one longer than the design's most (`mason.gd FITS`), or than five times its own depth, has two or more
-  buildings of the design with planted ways between them (`parts`, `cells`, `group`). Each is a little wider or narrower
-  than the next, so its small chances fall differently and none is a copy.
-
+* **A long lot**: one building fills it, however long (`mason.gd LONGEST`): more bays of the same rhythm, never a second
+  building beside the first. `cargo test` draws every fourth lot long, up to 190 m.
 * **A narrow or shallow lot**: competitors build 40 floors and more on lots 12 m wide, which leaves a building of 9 m. Each
-  design has its own least side, and one with a court or a slab behind another its least depth (`FITS`). Before you lower
+  design has its own least side, and one with steps toward the street its least depth (`FITS`). Before you lower
   either, run `mason fuzz KEY W0 W1 F0 F1 [deep=13]`: it draws hundreds of lots and names every fault.
 
 ## No two alike
@@ -61,9 +69,11 @@ A skyline is known by its tall buildings, so from 12 floors up no two look the s
   What the player picks stands as picked.
 * Every other design comes in nine looks (three shapes, three finishes). A tower takes the look whose nearest twin is the
   farthest away, and a design with no twin in sight goes before one that has one. In sight is 25 m for each floor.
-* The towers of our own time draw from `OF_NOW`: every design that suits a tall building of their use, those the town has the
-  fewest of first, the near ones counting most. A new tall design belongs on that list.
-* A building saved with a style the designs took over has the design named for that style (`pick`).
+* What a building nobody designed becomes is chosen by `USUAL` (`_kinds`): for each use, the designs that suit its year and
+  height, the ordinary ones often and the bold ones rarely; of the tall ones those the town has the fewest of first, the
+  near ones counting most. **A new design belongs on that table**, or no building of the city ever wears it.
+* A building saved with a style the designs took over has the design named for that style (`HEIRS`); one saved in a design
+  that left the game stands in another (`src/godot/masonDesign.ts GONE`).
 * A look is given once. The save knows nothing of it, so Godot keeps each campaign's looks in `user://looks/`.
 
 `godot --headless --path godot --script $PWD/tools/check-looks.gd -- PAYLOAD.json [LISTS.json]` plays the building of a whole

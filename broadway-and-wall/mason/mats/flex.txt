@@ -1,0 +1,64 @@
+# flex: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 8a4d3b 0.9 0 brick
+Rear 834939 0.9 0 brick
+Base 8d877c 0.85 0 block
+Stone b7ad98 0.78 0
+Metal 454b4e 0.5 0.4
+Deck 676c6e 0.5 0.4
+Seam 54595b 0.5 0.4
+Frame 33383a 0.6 0
+Steel 9f9a8c 0.6 0
+Iron 2b2e30 0.5 0.4
+Door 8a8a84 0.7 0.1
+Slat 6d6d68 0.7 0.1
+Rubber 242526 0.7 0
+Foot 5b5750 0.8 0
+Board 22303f 0.6 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall ae9872 0.9 0 brick
+Rear a28d6a 0.9 0 brick
+Base 8d877c 0.85 0 block
+Stone c3b8a2 0.78 0
+Metal 2f4a3c 0.5 0.4
+Deck 5d645f 0.5 0.4
+Seam 4b524d 0.5 0.4
+Frame 2f4a3c 0.6 0
+Steel 4d6d5b 0.6 0
+Iron 26332c 0.5 0.4
+Door 3d5a4b 0.7 0.1
+Slat 2f473b 0.7 0.1
+Rubber 242526 0.7 0
+Foot 5b5750 0.8 0
+Board 263d31 0.6 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 8f8c86 0.85 0 block
+Rear 85827c 0.85 0 block
+Base 5b5955 0.85 0 block
+Stone 3f4143 0.78 0
+Metal 26282a 0.5 0.4
+Deck 5a5d5e 0.5 0.4
+Seam 474a4b 0.5 0.4
+Frame 26282a 0.6 0
+Steel 26282a 0.6 0
+Iron 26282a 0.5 0.4
+Door 3a3d3f 0.7 0.1
+Slat 2a2c2e 0.7 0.1
+Rubber 1f2021 0.7 0
+Foot 4b4a47 0.8 0
+Board 1f2123 0.6 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

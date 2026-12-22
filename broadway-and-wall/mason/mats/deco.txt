@@ -34,7 +34,7 @@ Bronze 7f633f 0.45 0.3
 Canopy 6e675b 0.5 0.2
 Awning 587767 0.7 0
 Pave aa9d88 0.9 0 block
-Sign 47695d 0.6 0
+Sign 3b2b27 0.6 0
 Lamp f0dcae 0.5 0 lamp
 Green 5b7143 0.95 0 leaf
 Leaf 62794a 0.95 0 leaf
@@ -46,25 +46,25 @@ CrestF 77816b 0.5 0.1
 ShopF 796f5d 0.4 0
 GateF af9c78 0.5 0
 finish
-Stone 769a92 0.5 0 block
-Trim a08b5a 0.5 0.1
-Base 628780 0.5 0 block
-Crest a58e58 0.45 0.15
-Spandrel 435f69 0.45 0.05
-Metal 59808a 0.45 0.05
-Black 32454a 0.3 0
+Stone 8e8b84 0.5 0 block
+Trim aba69b 0.5 0.1
+Base 7c7973 0.5 0 block
+Crest b1935a 0.45 0.15
+Spandrel 4a4f53 0.45 0.05
+Metal 7f8487 0.45 0.05
+Black 33363a 0.3 0
 Bronze 917442 0.45 0.25
-Canopy 4f696a 0.5 0.1
-Awning 8f7b4c 0.6 0.05
+Canopy 5c5a57 0.5 0.1
+Awning 2a3a4e 0.6 0.05
 Pave aaa392 0.9 0 block
-Sign 8c7440 0.6 0
+Sign 4a3a2c 0.6 0
 Lamp f0dcae 0.5 0 lamp
 Green 5b7143 0.95 0 leaf
 Leaf 62794a 0.95 0 leaf
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
-StripF 4e6f79 0.5 0.2
-HeadF 87886b 0.7 0
-CrestF 8f8763 0.5 0.1
-ShopF 415c63 0.4 0
+StripF 646a6d 0.5 0.2
+HeadF 86806f 0.7 0
+CrestF 96845f 0.5 0.1
+ShopF 505151 0.4 0
 GateF b4a079 0.5 0

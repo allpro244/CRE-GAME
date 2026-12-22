@@ -1,10 +1,10 @@
 //! GARDEN SPIRAL, after The Spiral, 66 Hudson Boulevard (New York, BIG, 2023): a calm glass tower that a ribbon of planted
-//! terraces climbs. SHAPE 1 the ribbon winds round it, 2 a green valley down the south east corner, 3 two bodies gripped
-//! into each other with tall open gardens between. GROUND 1 tall lobby, 2 shops, 3 garden steps.
+//! terraces climbs. SHAPE 1 the ribbon winds round it, 2 a green valley down the south east corner, 3 one block that
+//! steps back to gardens half way up, twice when it is tall. GROUND 1 tall lobby, 2 shops, 3 garden steps.
 //! ONE GRID: the body is made of cells, one bay by one bay by one floor, solid or open. A shape only says which cells are
 //! solid; walls, floor edges, fins, corner posts, terraces and undersides follow from that, so no step can cut a bay.
-//! TWO WALLS: upright (deep fins, quiet floors) on shape 1 and the high body of 3, layered (broad floor edges round dark
-//! corners) on shape 2 and the low body of 3; in the valley of 2 the floor edges are ledges with hedges.
+//! TWO WALLS: upright (deep fins, quiet floors) on shape 1 and above the step of 3, layered (broad floor edges round dark
+//! corners) on shape 2 and below the step of 3; in the valley of 2 the floor edges are ledges with hedges.
 use crate::mesh::*;
 use crate::{Board, Info, Lot, Tray};
 use std::f64::consts::PI;
@@ -237,39 +237,18 @@ impl S<'_> {
             self.put([self.nx - a, self.nx], [0, b], [self.snap(rise as f64 * q as f64 / k as f64), self.n], false);
         }
     }
-    /// Two bodies gripped into each other. (u, v): u from the far left to the right, v from the street back; on a wide
-    /// shallow lot the low body stands to the east instead of the south.
-    fn interlock(&mut self) {
-        let turn = self.ny < 5 && self.nx > self.ny;
-        let (nu, nv) = if turn { (self.ny, self.nx) } else { (self.nx, self.ny) };
-        let (n, fb, st) = (self.n, self.fb, self.st);
+    /// One block that steps back once, half way up: layers below, upright fins above, and a garden round the step. A tall one
+    /// steps once more under its top. A narrow plan steps to the streets only, the narrowest to one of them.
+    fn setback(&mut self) {
+        let (n, fb, nx, ny) = (self.n, self.fb, self.nx, self.ny);
         let mut dice = Dice::at(self.w, self.d, n as f64);
-        let low = self.snap((n - fb) as f64 * (0.45 + 0.1 * dice.random())).max(fb + 2);
-        // the high body is all upright fins, the low one all layers: so one sees which is which where they grip
-        let m = ro(nv as f64 * 0.46).clamp(1, nv - 2); // the low body's rows
-        let arm = ro(nu as f64 * (0.34 + 0.12 * dice.random())).max(1); // what of the high body reaches forward over the low one
-        let back = ro(nu as f64 * 0.24).max(1); // what of the low one reaches back along the high one
-        for f in 0..n { for j in 0..self.ny { for i in 0..self.nx {
-            let (u, v) = if turn { (nu - 1 - j, nv - 1 - i) } else { (i, j) };
-            self.tall[((f * self.ny + j) * self.nx + i) as usize] = if v < m { f >= low } else { u < nu - back };
-        } } }
-        let mut cut = |u: [i64; 2], v: [i64; 2], f: [i64; 2], on: bool| if turn { self.put([nv - v[1], nv - v[0]], [nu - u[1], nu - u[0]], f, on) } else { self.put(u, v, f, on) };
-        let sg = if n < 20 { 3 } else if n < 56 { 4 } else { 5 };
-        let head = (n - (n - fb) / 7).min(n - 1);
-        cut([0, nu], [0, m], [low, n], false);
-        if head - low - sg >= 2 { cut([0, arm], [(m >= 3) as i64, m], [low + sg, head], true) }
-        let heel = low + ro((n - low) as f64 * 0.42 / st as f64) * st;
-        cut([nu - back, nu], [m, nv], [heel, n], false);
-        // the open garden in the joint, on the low body's side
-        let q = fb + ro((low - fb) as f64 * 0.46 / st as f64) * st;
-        if low - q > sg + 1 && nu > 3 {
-            let deep = 1 + (nv > 5) as i64 + (nv > 9) as i64;
-            cut([nu - (back + 1).min(nu - 2), nu], [(m - 1).max(0), m - 1 + deep], [q, q + sg], false);
-            // and one round the far corner on a tall one, a group lower
-            if low - fb > 14 && m > 1 { let q = fb + ro((q - fb) as f64 * 0.5 / st as f64) * st; cut([0, arm.max(2)], [0, 1 + (m > 4) as i64], [q, q + sg], false) }
-        }
-        // and the low body's own corner steps down once
-        if m > 2 && low - fb > 7 { cut([nu - arm.max(2), nu], [0, 1], [low - st, n], false) }
+        let low = self.snap((n - fb) as f64 * (0.50 + 0.1 * dice.random())).max(fb + 2);
+        for f in low..n { for q in 0..nx * ny { self.tall[(f * nx * ny + q) as usize] = true } }
+        // (west, east, south, north: so many bays in)
+        let step = |t: i64| [t * (nx >= 6 + 2 * t) as i64, t * (nx >= 3 + t) as i64, t * (ny >= 3 + t) as i64, t * (ny >= 6 + 2 * t) as i64];
+        let mut cut = |[w, e, s, b]: [i64; 4], f: i64| for (i, j) in [([0, w], [0, ny]), ([nx - e, nx], [0, ny]), ([0, nx], [0, s]), ([0, nx], [ny - b, ny])] { if i[0] < i[1] && j[0] < j[1] { self.put(i, j, [f, n], false) } };
+        cut(step(if nx.min(ny) >= 14 { 2 } else { 1 }), low);
+        if n > 34 && nx.min(ny) >= 6 { cut(step(if nx.min(ny) >= 14 { 3 } else { 2 }), (low + ro((n - low) as f64 * 0.62)).max(low + 3)) }
     }
 }
 
@@ -990,7 +969,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         m, w, d, n, shape: lot.shape, ground: lot.ground, nx, ny, r, bx: (r[2] - r[0]) / nx as f64, by: (r[3] - r[1]) / ny as f64,
         fb, hz: if n < 36 { 2 } else { 3 }, pz: 0.15, st: if n < 45 { 2 } else { 3 }, cells: vec![true; (nx * ny * n) as usize], tall: vec![lot.shape == 1; (nx * ny * n) as usize], tech: vec![], big: w * d > 1500.0, info: Info::default(),
     };
-    match lot.shape { 1 => s.spiral(), 2 => s.cascade(), _ => s.interlock() }
+    match lot.shape { 1 => s.spiral(), 2 => s.cascade(), _ => s.setback() }
     // the louvred floors, one group of the wall high: in the middle, on a very tall tower at two thirds as well
     if n >= 20 { let t = s.snap((n - fb) as f64 * if n > 55 { 0.36 } else { 0.46 }); s.tech.extend(t..t + s.st); }
     if n > 55 { let t = s.snap((n - fb) as f64 * 0.74); s.tech.extend(t..t + s.st); }

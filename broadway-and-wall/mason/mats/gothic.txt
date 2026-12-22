@@ -1,70 +1,100 @@
 # gothic: name, screen colour, roughness, metalness, grain (src/mats.rs). The names ending in F and M are averages for the further levels.
 finish
-Pier cbbd9f .85 0 block
-Reveal b3a487 .85 0 block
-Trim d2c6aa .85 0
-Base beb092 .85 0 block
-Spandrel 4d5f57 .5 .2
-Copper 648577 .55 .15
-Seam 7a9a8b .5 .15
-Bronze 5b4630 .4 .35
-Brass b08f52 .35 .4
-Pave b7ab96 .85 0
-Green 5f7a42 .9 0 leaf
+Pier bdb19a .85 0 block
+Reveal aba08a .85 0 block
+Panel a1977f .85 0
+PanelM 938a73 .85 0
+Carve 7f7562 .85 0
+Sunk 877d69 .85 0
+BlindM 988d77 .85 0
+Trim c8bda6 .85 0
+Base b3a78f .85 0 block
+Spandrel 4a4c48 .5 .2
+Louvre 4b4a44 .8 0
+Copper 55756a .55 .15
+Seam 66877b .5 .15
+Bronze 4e4033 .4 .35
+Brass a88a50 .35 .4
+Pave a39c8f .85 0
+Roof 8b867c .9 0 gravel
+Green 5a7143 .9 0 leaf
 Glow e3bd78 .4 0 lamp
-Canvas 41675a .85 0
-Sign 33463f .7 0
-BayF 606258 .85 0
-TraceM 9a927e .85 0
-GroundF 8e866e .85 0
-ShopF 857b67 .85 0
-WalkF 998f77 .85 0
-DoorF 95866b .85 0
+Canvas 2f4a3c .85 0
+Sign 2b3a33 .7 0
+BandF a99e86 .85 0
+BayF 6e6e68 .85 0
+TallF 555755 .85 0
+CrownF 505555 .85 0
+TraceM 8f8776 .85 0
+GroundF 868271 .85 0
+ShopF 7a7465 .85 0
+WalkF a79f90 .85 0
+DoorF 837d70 .85 0
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
 finish
-Pier a05f48 .85 0 brick
-Reveal 8a4f3c .85 0 brick
-Trim d6c8aa .85 0
-Base c9b999 .85 0 block
-Spandrel 54473e .5 .2
-Copper 8a8f86 .55 .15
-Seam a2a69c .5 .15
-Bronze 4d3a2a .4 .35
-Brass b08f52 .35 .4
-Pave b5a690 .85 0
-Green 5a7540 .9 0 leaf
+Pier 8a4f3e .85 0 brick
+Reveal 7c4637 .85 0 brick
+Panel bcaf94 .85 0
+PanelM a99c80 .85 0
+Carve 8f8268 .85 0
+Sunk 877c67 .85 0
+BlindM a0937a .85 0
+Trim c6baa0 .85 0
+Base b7aa90 .85 0 block
+Spandrel 4a4c48 .5 .2
+Louvre 4b4a44 .8 0
+Copper 55756a .55 .15
+Seam 66877b .5 .15
+Bronze 4e4033 .4 .35
+Brass a88a50 .35 .4
+Pave a39c8f .85 0
+Roof 8b867c .9 0 gravel
+Green 5a7143 .9 0 leaf
 Glow e3bd78 .4 0 lamp
-Canvas 7c3a30 .85 0
-Sign 3f332b .7 0
-BayF 635c51 .85 0
-TraceM 9d937e .85 0
-GroundF 958c73 .85 0
-ShopF 8b806b .85 0
-WalkF a2967d .85 0
-DoorF 9b8b6f .85 0
+Canvas 5e2f2b .85 0
+Sign 3a2623 .7 0
+BandF ac967d .85 0
+BayF 645a55 .85 0
+TallF 4b4545 .85 0
+CrownF 505454 .85 0
+TraceM 8f8776 .85 0
+GroundF 888472 .85 0
+ShopF 7e7162 .85 0
+WalkF a8a08f .85 0
+DoorF 847d6f .85 0
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
 finish
-Pier 9a958b .85 0 block
-Reveal 807b72 .85 0 block
-Trim bab4a6 .85 0
-Base 8d887e .85 0 block
-Spandrel 63503f .5 .25
-Copper 545c63 .6 .1
-Seam 666f77 .55 .1
-Bronze 463a30 .4 .35
-Brass ab8f58 .35 .4
-Pave a19c92 .85 0
-Green 5c7844 .9 0 leaf
-Glow e6c284 .4 0 lamp
-Canvas 66503f .85 0
-Sign 39424a .7 0
-BayF 5e5851 .85 0
-TraceM 837f77 .85 0
-GroundF 6d6b63 .85 0
-ShopF 64625d .85 0
-WalkF 74716b .85 0
-DoorF 7a7061 .85 0
+Pier 8f8b84 .85 0 block
+Reveal 817d76 .85 0 block
+Panel 78746d .85 0
+PanelM 6b6761 .85 0
+Carve 5b5852 .85 0
+Sunk 615e58 .85 0
+BlindM 75716b .85 0
+Trim a5a097 .85 0
+Base 85817a .85 0 block
+Spandrel 4a4c48 .5 .2
+Louvre 4b4a44 .8 0
+Copper 565d66 .6 .1
+Seam 676e77 .55 .1
+Bronze 4e4033 .4 .35
+Brass a88a50 .35 .4
+Pave 969189 .85 0
+Roof 8b867c .9 0 gravel
+Green 5a7143 .9 0 leaf
+Glow e3bd78 .4 0 lamp
+Canvas 2a3442 .85 0
+Sign 262c34 .7 0
+BandF 7f7b73 .85 0
+BayF 5d5f61 .85 0
+TallF 4c4f51 .85 0
+CrownF 4a4f52 .85 0
+TraceM 8f8776 .85 0
+GroundF 696b64 .85 0
+ShopF 67625d .85 0
+WalkF 8a8783 .85 0
+DoorF 726e67 .85 0
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148

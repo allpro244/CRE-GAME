@@ -2,16 +2,17 @@
 finish
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
-Wall 96523f .88 0 brick
-Trim b9ae97 .8 0
-Head a96b52 .88 0 brick
-Bay b8ab8d .8 0 block
-BayD 9b9076 .8 0
-Base a59b86 .85 0 block
-BayF bdb196 .8 0
-Quoin af947e .85 0
-Corb a47762 .85 0
-Balus aaa08b .85 0
+Wall 8a4b3a .88 0 brick
+Trim b8ab92 .8 0
+Head 9b614b .88 0 brick
+Bay b6a98b .8 0 block
+BayD 998e75 .8 0
+Base a29780 .85 0 block
+BayF baae92 .8 0
+BayS 8e8979 .8 0
+Quoin ab9079 .85 0
+Corb 9c715d .85 0
+Balus a99d86 .85 0
 Roof 4a6656 .6 .05
 Roof2 53705f .6 .05
 Door 3c5a4a .5 0
@@ -29,41 +30,39 @@ Lawn 6b8448 .95 0 leaf
 Green 4f6d38 .95 0 leaf
 Green2 6d8440 .95 0 leaf
 Bloom 965f6a .95 0 leaf
-Soil 5d4c3c .95 0 gravel
 Glow f0cb86 .6 0 lamp
 Room c9a56c .8 0 lamp
 Goods b5713f .8 0
-Sign d0c5ab .7 0
+Sign 2f3d35 .7 0
 Pot a5674a .8 0
-BalF 919078 .8 0
-TrimF aa846e .8 0
-WinF a5907e .8 0
+BalF 908e74 .8 0
+TrimF a37f6a .8 0
+WinF a08c7a .8 0
 Terr 90836f .9 0 block
 ClothF 7d917c .85 0
 RoomF 645a48 .7 0
-IronF 806658 .8 0
-Shade 979080 .9 0
-Water 4d7482 .2 .1
-Tank 8a6f55 .85 0 board
+IronF 7a6256 .8 0
+Shade 958b76 .9 0
 finish
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
-Wall b89f73 .88 0 brick
-Trim 8f6247 .8 0
-Head a4835a .88 0 brick
-Bay 8a5a42 .8 0 block
-BayD 744c37 .8 0
-Base 9c7a5c .85 0 block
-BayF 956b52 .8 0
-Quoin 9a7353 .85 0
-Corb a88761 .85 0
-Balus 845a41 .85 0
-Roof 7f4a3b .6 .05
-Roof2 8a5342 .6 .05
+Wall b09468 .88 0 brick
+Trim 805a44 .8 0
+Head 9a774e .88 0 brick
+Bay 7b523f .8 0 block
+BayD 674535 .8 0
+Base 8d6d55 .85 0 block
+BayF 8a6652 .8 0
+BayS 736156 .8 0
+Quoin 8e6b4e .85 0
+Corb 9d7d5a .85 0
+Balus 76533f .85 0
+Roof 54463b .6 .05
+Roof2 605044 .6 .05
 Door 5c3a2a .5 0
 Frame d2c8b0 .6 0
 Blind c2b89e .9 0
-Cloth 7f4a3b .85 0
+Cloth 6a3a38 .85 0
 Cloth2 d0c4a4 .85 0
 Deck 8d857a .95 0 gravel
 Pave a39c90 .9 0 block
@@ -75,35 +74,33 @@ Lawn 6b8448 .95 0 leaf
 Green 4f6d38 .95 0 leaf
 Green2 6d8440 .95 0 leaf
 Bloom 7d6a86 .95 0 leaf
-Soil 5d4c3c .95 0 gravel
 Glow f0cb86 .6 0 lamp
 Room c9a56c .8 0 lamp
 Goods b5713f .8 0
-Sign d0c5ab .7 0
+Sign 3b2b27 .7 0
 Pot a5674a .8 0
-BalF 786449 .8 0
-TrimF a17d5a .8 0
-WinF a28e75 .8 0
+BalF 6e5e47 .8 0
+TrimF 967454 .8 0
+WinF 9a8770 .8 0
 Terr 90836f .9 0 block
-ClothF b17e63 .85 0
+ClothF 9c8070 .85 0
 RoomF 645a48 .7 0
-IronF 826f57 .8 0
-Shade 947f69 .9 0
-Water 4d7482 .2 .1
-Tank 8a6f55 .85 0 board
+IronF 7e6a52 .8 0
+Shade 82644e .9 0
 finish
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
-Wall 64423b .88 0 brick
-Trim bfb397 .8 0
-Head 7a5247 .88 0 brick
-Bay bfb396 .8 0 block
-BayD a99e82 .8 0
-Base a89d88 .85 0 block
-BayF c0b69b .8 0
-Quoin ab987f .85 0
-Corb 8b7261 .85 0
-Balus b6aa8d .85 0
+Wall 5f4039 .88 0 brick
+Trim bcb096 .8 0
+Head 755046 .88 0 brick
+Bay bcb093 .8 0 block
+BayD 9e947b .8 0
+Base a3988a .85 0 block
+BayF bfb498 .8 0
+BayS 918c7d .8 0
+Quoin a1907b .85 0
+Corb 846d5e .85 0
+Balus ada28a .85 0
 Roof 525c66 .6 .05
 Roof2 5c6771 .6 .05
 Door 6e3530 .5 0
@@ -121,19 +118,16 @@ Lawn 6b8448 .95 0 leaf
 Green 4f6d38 .95 0 leaf
 Green2 6d8440 .95 0 leaf
 Bloom a5905c .95 0 leaf
-Soil 5d4c3c .95 0 gravel
 Glow f0cb86 .6 0 lamp
 Room c9a56c .8 0 lamp
 Goods b5713f .8 0
-Sign d0c5ab .7 0
+Sign 2c3440 .7 0
 Pot a5674a .8 0
-BalF 989679 .8 0
-TrimF 957d6b .8 0
-WinF 9a8b7c .8 0
+BalF 969478 .8 0
+TrimF 927d6c .8 0
+WinF 97897b .8 0
 Terr 90836f .9 0 block
 ClothF 996f62 .85 0
 RoomF 645a48 .7 0
-IronF 716357 .8 0
-Shade 999182 .9 0
-Water 4d7482 .2 .1
-Tank 8a6f55 .85 0 board
+IronF 6e6256 .8 0
+Shade 968c7f .9 0

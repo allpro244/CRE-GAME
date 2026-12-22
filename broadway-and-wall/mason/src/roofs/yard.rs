@@ -9,13 +9,13 @@ const SEAT: f64 = 0.42; // the kerb's height
 
 /// `p` runs counter-clockwise, in metres from its own middle, and its first side lies along the building; `two`: so does
 /// the side across from it. z = 0 is the top of the pavement round it.
-pub fn yard(p: &[V2], two: bool, number: u64, level: u8) -> Mesh {
+pub fn yard(p: &[V2], number: u64, level: u8) -> Mesh {
     let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
     for q in p { for k in 0..2 { lo[k] = lo[k].min(q[k]); hi[k] = hi[k].max(q[k]) } }
     let (mut r, pal) = begin(hi[0] - lo[0], hi[1] - lo[1], number, None, level);
     r.flat("Paver", p, -0.045);
     let long = (0..p.len()).map(|i| along(p[i], p[(i + 1) % p.len()])).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
-    let bed = inward(p, |i| if i == 0 || (two && i == 2) { WALK } else { RIM });
+    let bed = inward(p, |i| if i == 0 { WALK } else { RIM });
     let (a, b) = reach(&bed, long);
     let n = if bed.len() > 2 { count(b - a, 12.0) } else { 0 };
     for i in 0..n {

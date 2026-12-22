@@ -1,112 +1,81 @@
-# shades: name, screen colour, roughness, metalness, grain (written by mats.py)
+# shades: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Wall a0978a 0.86 0 plain
-Rail d6d1c6 0.7 0
-Infill 7d756b 0.85 0
-PanA a8483a 0.6 0
-PanB c08e3e 0.6 0
-Screen 97714c 0.75 0
-Shaft 5e5a55 0.7 0
-Deck 978e82 0.9 0
-Roof 928a7e 0.92 0 gravel
-Floor a09689 0.9 0 block
+Brick 8a4b3a 0.9 0 brick
+Panel 7a4032 0.9 0 brick
+Lintel 703a2d 0.9 0 brick
+Attic c4b698 0.85 0 block
+Trim c4b698 0.8 0
+Stone b8ab92 0.85 0 block
+Front c4b698 0.8 0
+Edge c4b698 0.8 0
+Ceiling a99d86 0.85 0
+Deck 8f8574 0.9 0
+Slats 7a4233 0.75 0 board
+Slats~ 6b392c 0.8 0
+Frame c9bd9f 0.6 0
+Metal 2f3234 0.5 0.4
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Glass~ 717370 0.8 0
+Deep~ 5e4f46 0.8 0
+Dark~ 454648 0.8 0
+Roof 8a8378 0.9 0 gravel
 Pave a39c90 0.9 0 block
-Pave2 8f887d 0.9 0 block
-Tile 9a7f63 0.85 0 board
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
-Wood 95714e 0.75 0 board
-Metal 4a4d4f 0.5 0.4
-Soil 5a4a3c 0.95 0
-Lawn 66793f 0.95 0 leaf
-Green 4a6336 0.95 0 leaf
 Leaf 5d763d 0.95 0 leaf
-Bloom a8707c 0.95 0 leaf
-Glow f0cb86 0.6 0 lamp
-Sign dccfb4 0.7 0
-FarC 757370 0.8 0
-FarT 67625c 0.8 0
-FarGs 626669 0.8 0
-FarG 8e8e8a 0.8 0
-FarP 7d756b 0.8 0
-FarPA a4473b 0.8 0
-FarPB bc8b3f 0.8 0
-FarScreen 8a694b 0.8 0
-FarRail d6d1c6 0.8 0
-FarDeck 85827c 0.8 0
-FarCrate a4a097 0.8 0
-FarPerg 917a63 0.8 0
+Plinth 6f6c68 0.8 0
+Bronze 4a3d33 0.5 0.3
+Canvas 2f4a38 0.9 0
+Sign 22332a 0.6 0
+Glow e8c98a 0.6 0 lamp
+Copper 5f7f73 0.8 0
+Front~ c4b698 0.8 0
+Grille 5c544c 0.8 0
+Panel~ 875544 0.9 0 brick
 finish
-Wall 85837f 0.86 0 plain
-Rail cfccc4 0.7 0
-Infill 676462 0.85 0
-PanA 3d7c7e 0.6 0
-PanB c9a044 0.6 0
-Screen c3baa8 0.75 0
-Shaft 4d4b49 0.7 0
-Deck 86827c 0.9 0
-Roof 84817b 0.92 0 gravel
-Floor 96928b 0.9 0 block
-Pave 9c958a 0.9 0 block
-Pave2 88827a 0.9 0 block
-Tile 8d8070 0.85 0 board
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
-Wood 95714e 0.75 0 board
-Metal 4a4d4f 0.5 0.4
-Soil 5a4a3c 0.95 0
-Lawn 66793f 0.95 0 leaf
-Green 4a6336 0.95 0 leaf
-Leaf 5d763d 0.95 0 leaf
-Bloom a8707c 0.95 0 leaf
-Glow f0cb86 0.6 0 lamp
-Sign dccfb4 0.7 0
-FarC 67696c 0.8 0
-FarT 555350 0.8 0
-FarGs 5f6468 0.8 0
-FarG 898a89 0.8 0
-FarP 676462 0.8 0
-FarPA 3c7a7c 0.8 0
-FarPB c59d44 0.8 0
-FarScreen b1aa9b 0.8 0
-FarRail cfccc4 0.8 0
-FarDeck 7b7b79 0.8 0
-FarCrate 9d9a94 0.8 0
-FarPerg a59d8f 0.8 0
+Brick 86837d 0.9 0 brick
+Panel 74716c 0.9 0 brick
+Lintel 6b6863 0.9 0 brick
+Attic aba69b 0.85 0 block
+Trim aba69b 0.8 0
+Stone a09b90 0.85 0 block
+Front a8a398 0.8 0
+Edge aba69b 0.8 0
+Ceiling 9b968c 0.85 0
+Deck 86827a 0.9 0
+Slats 767370 0.75 0 board
+Slats~ 676460 0.8 0
+Frame 3b3834 0.6 0
+Plinth 5f5d5a 0.8 0
+Bronze 34363a 0.5 0.3
+Canvas 2b3650 0.9 0
+Sign 222a3b 0.6 0
+Copper 565d66 0.8 0
+Front~ a9a499 0.8 0
+Grille 55524d 0.8 0
+Glass~ 5a5d60 0.8 0
+Deep~ 40403f 0.8 0
+Panel~ 7e7b74 0.9 0 brick
 finish
-Wall ab946f 0.86 0 plain
-Rail d5cab0 0.7 0
-Infill 7f6b53 0.85 0
-PanA 44614c 0.6 0
-PanB 6f7f4e 0.6 0
-Screen 8a4f35 0.75 0
-Shaft 5a4c40 0.7 0
-Deck 94836a 0.9 0
-Roof 94866d 0.92 0 gravel
-Floor a69678 0.9 0 block
-Pave a59880 0.9 0 block
-Pave2 90836c 0.9 0 block
-Tile 906549 0.85 0 board
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
-Wood 95714e 0.75 0 board
-Metal 4a4d4f 0.5 0.4
-Soil 5a4a3c 0.95 0
-Lawn 66793f 0.95 0 leaf
-Green 4a6336 0.95 0 leaf
-Leaf 5d763d 0.95 0 leaf
-Bloom a8707c 0.95 0 leaf
-Glow f0cb86 0.6 0 lamp
-Sign dccfb4 0.7 0
-FarC 7a7162 0.8 0
-FarT 665746 0.8 0
-FarGs 616362 0.8 0
-FarG 8d897d 0.8 0
-FarP 7f6b53 0.8 0
-FarPA 435f4c 0.8 0
-FarPB 6d7d4e 0.8 0
-FarScreen 7e4b3a 0.8 0
-FarRail d5cab0 0.8 0
-FarDeck 837b6c 0.8 0
-FarCrate a59a85 0.8 0
-FarPerg 896651 0.8 0
+Brick ab9270 0.9 0 brick
+Panel 9b8362 0.9 0 brick
+Lintel 8f7857 0.9 0 brick
+Attic bcaf93 0.85 0 block
+Trim bcaf93 0.8 0
+Stone b0a488 0.85 0 block
+Front 5d4a3a 0.5 0.3
+Edge bcaf93 0.8 0
+Ceiling a3977d 0.85 0
+Deck 8f8574 0.9 0
+Slats 94795a 0.5 0.3
+Slats~ 836b4f 0.8 0
+Frame 3b332b 0.6 0
+Plinth 6b655d 0.8 0
+Bronze 4a3d33 0.5 0.3
+Canvas 5b2a2c 0.9 0
+Sign 3b2225 0.6 0
+Copper 5f7f73 0.8 0
+Front~ 74624f 0.8 0
+Grille 5a4d40 0.8 0
+Glass~ 5e5e5b 0.8 0
+Deep~ 46423c 0.8 0
+Panel~ a18b6b 0.9 0 brick

@@ -47,9 +47,8 @@ fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<Market>, i: usize
         let mut reserve = 0.0;
         for b in take {
             let Some(rec) = town.rec(s, b) else { continue };
-            let grade = super::flats::grade_of(s, &rec);
             reserve += town.read(s, |lp, recs, lot_for| {
-                let v = max(1.0, super::value::asset_value(lp, &rec, &s.econ, grade, None));
+                let v = max(1.0, mark::mark_value(s, lp, &s.rivals[i], &rec, false));
                 let lot = lot_for(&rec);
                 seller::seller_terms(s, lp, recs, &s.rivals[i], &rec, b, v, SaleWhy::Forced, None, lot.as_ref()).reserve
             });

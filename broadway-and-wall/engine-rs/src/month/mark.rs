@@ -133,6 +133,15 @@ pub fn mark_value(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
     debug_assert_eq!(v.to_bits(), mark_asset(s, lp, r, rec, fresh).v.to_bits());
     v
 }
+/// What a deed is worth on its own, whoever holds it: yours at the year's appraisal, a firm's on its own book, any
+/// other at what it conveys on its roll and recorded condition (the book's appraisal, with no firm's care to grade it).
+/// A package and a failed firm's buildings are read here, so a building has one value sold alone or with others.
+pub fn deed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord) -> f64 {
+    if let Some(h) = s.holdings.get(&rec.bbl) { return super::room::owned_holding_value(s, rec, h); }
+    if let Some(i) = crate::state::firm_of(&s.rivals, &rec.bbl) { return mark_value(s, lp, &s.rivals[i], rec, false); }
+    if !built(rec) { return value::asset_value(lp, rec, &s.econ, holding::initial_condition(rec), None); }
+    appraise::conveyed_value(s, lp, rec, false, None) * market_adj(s, rec)
+}
 /// wipOf: work in place on the firm's jobs, at cost.
 pub fn wip_of(s: &GameState, r: &Rival) -> f64 {
     let mut w = 0.0;

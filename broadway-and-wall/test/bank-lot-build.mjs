@@ -1,6 +1,6 @@
-// A firm with a lot under contract to build on, when the owner's lender takes the lot back before the start: the
-// contract dies with the owner's title and the deposit comes home; a firm that starts there buys it from the lender.
-// The firm paid the old owner for a deed it had lost, and the lender's lot stayed up for sale under the building.
+// A lot a builder means to start on, after the owner's lender has taken it back. A contract dies with the owner's title
+// and its deposit comes home; a firm that starts there buys the lot from the lender. The firm paid the old owner for a
+// deed it had lost, or nobody at all, and the lender's lot stayed up for sale under the building.
 //
 //   node test/bank-lot-build.mjs
 import assert from "node:assert/strict";
@@ -16,15 +16,16 @@ let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 
 // each plan due to start, its lot taken back by a lender the month before
-let due = 0, twice = 0, noBooks = 0, kept = 0, contracts = 0, bought = 0;
-let s = E.firstListings(E.newGame(777, parcels), parcels, bbls);
+let due = 0, twice = 0, noBooks = 0, free = 0, kept = 0, contracts = 0, bought = 0;
+let s = E.firstListings(E.newGame(11, parcels), parcels, bbls);
 for (let m = 0; m < 130; m++) {
   s = E.advanceMonth(s, parcels, bbls, adjacency);
-  const plans = (s.cityPlans ?? []).filter((p) => p.breakM === s.month + 1 && !p.assemble?.length && !p.redev && p.firmId && !s.rivals.some((r) => r.bbls.includes(p.bbl)));
+  const plans = (s.cityPlans ?? []).filter((p) => p.breakM === s.month + 1 && !p.redev && p.firmId && !s.rivals.some((r) => r.bbls.includes(p.bbl)));
   if (!plans.length) continue;
   E.checkpoint(s);
   const text = E.heldText();
-  for (const p of plans) {
+  for (const p of plans.flatMap((p) => (p.contract ? [p, { ...p, contract: undefined }] : [p]))) {
+    if (!p.contract) delete p.contract;
     const g = JSON.parse(text, reviver), bank = g.lenders.find((l) => l.failedM == null), firm = (x) => x.rivals.find((r) => r.id === p.firmId);
     if (firm(g).failedM != null) continue;
     if (g.streetLoans) delete g.streetLoans[p.bbl];
@@ -38,15 +39,16 @@ for (let m = 0; m < 130; m++) {
     assert.ok(!String(r).startsWith("error"), r);
     const a = JSON.parse(E.heldText(), reviver), owned = a.rivals.some((q) => q.bbls.includes(p.bbl)), listed = a.listings.some((l) => l.bbl === p.bbl);
     due++;
-    if (owned) bought++;
+    if (owned) { bought++; if (!(firm(a).cash < cash)) free++; }
     if (owned && listed) twice++;
     if (owned && a.lenders.find((l) => l.name === bank.name).capital === bank.capital) noBooks++;
     if (p.contract?.holder && p.contract.deposit > 0) { contracts++; if (!owned && firm(a).cash < cash + p.contract.deposit - 1) kept++; }
   }
 }
-assert.ok(due >= 10 && contracts >= 5, `starts on a lender's lot (${due}, ${contracts} under contract)`);
+assert.ok(due >= 10 && contracts >= 5 && bought >= 2, `starts on a lender's lot (${due}, ${contracts} under contract, ${bought} go ahead)`);
 check(!twice, `no lot is both sold and for sale (${twice} of ${due})`);
-check(!noBooks, `a lender whose lot is bought is paid for it (${noBooks} of ${bought} are not)`);
+check(!free, `a firm that takes the lot pays for it (${free} of ${bought} pay nothing)`);
+check(!noBooks, `the sale is on the lender's books (${noBooks} of ${bought} are not)`);
 check(!kept, `the deposit comes back when the seller has lost the lot (${kept} of ${contracts} do not)`);
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");
 process.exit(bad ? 1 : 0);

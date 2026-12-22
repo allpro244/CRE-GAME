@@ -1,0 +1,57 @@
+# TEMPORARY: the page's heap on real Windows with V8's compiled-script cache on and off, removed before the merge.
+name: memory-proof
+on:
+  push:
+    branches: [claude/memory-months]
+    paths: [".github/workflows/memory-proof.yml"]
+concurrency:
+  group: memory-proof
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: cache-off, args: "--js-flags=--no-compilation-cache" }
+          - { name: cache-on, args: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: game
+          path: dl
+          run-id: 50944674567
+          github-token: ${{ github.token }}
+      - name: Benchmark.cmd with the packaged game, no drawing
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          if ("${{ matrix.args }}") { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "${{ matrix.args }}" }
+          $g = "$env:RUNNER_TEMP\game"; Expand-Archive dl\GodotPanelsTest-windows.zip $g
+          Copy-Item broadway-and-wall\prototypes\street-block\tools\bench.ps1 $g\support\bench.ps1
+          $b1 = Get-Content "$g\support\bench.ps1" -Raw
+          $b1.Replace('$gameArgs = @("--",', '$gameArgs = @("--rendering-method", "dummy", "--",') | Set-Content "$g\support\bench.ps1"
+          $out = "$env:RUNNER_TEMP\window.txt"; $t0 = Get-Date
+          $p = Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -PassThru
+          $null = $p.Handle; $n = 0
+          while (-not $p.WaitForExit(30000) -and $n -lt 60) {
+            $n++
+            $w = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -OperationTimeoutSec 10
+            if ($n -eq 2 -or $n -eq 20) { $w | ForEach-Object { "CMD $($_.CommandLine)" } }
+            "$([int]((Get-Date) - $t0).TotalSeconds) s, web view MB $(($w | ForEach-Object { [int]($_.PrivatePageCount/1MB) } | Sort-Object -Descending | Select-Object -First 4) -join ' ')"
+          }
+          Get-Process GodotPanelsTest -ErrorAction SilentlyContinue | Stop-Process -Force
+          "ended by itself: $($p.HasExited), took $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1)) min"; Get-Content $out
+          New-Item -ItemType Directory got | Out-Null; Copy-Item $g\bench-* got -Recurse
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: memory-${{ matrix.name }}
+          path: got

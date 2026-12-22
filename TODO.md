@@ -13,9 +13,9 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 
 ## Architectural review follow-up
 
-- [ ] Repeat the [tower glass study](GRAPHICS.md#daylight-through-tower-glass-and-compact-roof-profiles-december-20-2026) on hardware Forward+ with temporal AA and screen-space reflections. Measure frame time through the overcast avenue at 140 m and across the park. Check room shimmer, reflective glass transitions, green park reflections and the silhouette of adjacent matching towers.
+- [ ] Repeat the [tower glass study](GRAPHICS_HISTORY.md#daylight-through-tower-glass-and-compact-roof-profiles-december-20-2026) on hardware Forward+ with temporal AA and screen-space reflections. Measure frame time through the overcast avenue at 140 m and across the park. Check room shimmer, reflective glass transitions, green park reflections and the silhouette of adjacent matching towers.
 
-- [ ] Verify the new glass screen edges, roof contact shade and Build Desk weather changes on hardware Forward+ in motion. Recheck the high-angle park view on hardware. Its draw count rose by 162 in the [mid-rise comparison](GRAPHICS.md#mid-rise-neighborhood-review-december-20-2026). Compare the darker clinic glass, distant curtain walls and window transitions in motion.
+- [ ] Verify the new glass screen edges, roof contact shade and Build Desk weather changes on hardware Forward+ in motion. Recheck the high-angle park view on hardware. Its draw count rose by 162 in the [mid-rise comparison](GRAPHICS_HISTORY.md#mid-rise-neighborhood-review-december-20-2026). Compare the darker clinic glass, distant curtain walls and window transitions in motion.
 
 - [ ] Use [the execution register](broadway-and-wall/ARCHITECTURE_PLAN.md) for the remaining neighborhood and family studies. Verify manual saved projects in the installed desktop build.
 - [ ] Compare low sun, rain and moving approach views on integrated and discrete GPUs. Confirm the measured reduction in geometry at 150 m and check balcony and loading dock transitions before accepting the rendering budget.

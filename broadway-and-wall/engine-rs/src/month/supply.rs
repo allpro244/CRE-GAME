@@ -158,18 +158,26 @@ pub fn reconcile_supply_queue(s: &mut GameState) {
     sync_supply_views(&mut s.econ, true);
 }
 
-/// clawbackSlippedDeliveries (supply.ts): a player's job settled this month and slipped after, put back on the queue and out of stock.
+/// clawbackSlippedDeliveries (supply.ts): a job settled this month and slipped after, put back on the queue and out of
+/// stock: the player's, and a city job that did not open (its sponsor stopped or failed in the month it was due).
 pub fn clawback_slipped_deliveries(s: &mut GameState) {
     let settled = s.econ.settledBbls.take().unwrap_or_default();
     if settled.is_empty() { return; }
     let month = s.month.0;
     let mut changed = false;
     for bbl in &settled {
-        let Some(d) = s.developments.get(bbl) else { continue };
-        if d.deliverM.0 <= month { continue; }
-        let sf_by_use = programme_sf(rentable_from_spec(d.sf.0, d.floors.0), &d.mix);
-        let source = if d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse") { "reuse" } else { "player" };
-        let (start_m, deliver_m) = (d.startM.0, d.deliverM.0);
+        let slipped = match s.developments.get(bbl) {
+            Some(d) => if d.deliverM.0 <= month { None } else {
+                let source = if d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse") { "reuse" } else { "player" };
+                Some((programme_sf(rentable_from_spec(d.sf.0, d.floors.0), &d.mix), SupplySource::from_js(source).unwrap(), d.startM.0, d.deliverM.0, false))
+            },
+            // a city job that opened has left the list (deliveries.rs)
+            None => s.cityJobs.iter().flatten().rev().find(|j| j.bbl == *bbl).and_then(|j| {
+                let source = if j.groundLease == Some(true) { SupplySource::GroundLease } else { SupplySource::City };
+                Some((programme_sf(rentable_from_spec(j.sf.0, j.floors.0), j.mix.as_ref()?), source, j.startM.0, j.deliverM.0, j.orphaned == Some(true)))
+            }),
+        };
+        let Some((sf_by_use, source, start_m, deliver_m, stalled)) = slipped else { continue };
         for k in BUILT_CLASSES {
             let sf = max(0.0, round(sf_by_use.get(k).map_or(0.0, |v| v.0)));
             if sf == 0.0 || sf.is_nan() { continue; }
@@ -180,7 +188,8 @@ pub fn clawback_slipped_deliveries(s: &mut GameState) {
                 c.set(k, JsNum(max(0.0, cur - sf)));
             }
         }
-        queue_supply_project(s, bbl, SupplySource::from_js(source).unwrap(), Some(start_m), deliver_m, sf_by_use);
+        queue_supply_project(s, bbl, source, Some(start_m), deliver_m, sf_by_use);
+        if stalled { super::cityjobs::stall_supply_project(s, bbl); }
         changed = true;
     }
     if changed { sync_supply_views(&mut s.econ, true); }

@@ -91,7 +91,9 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
   const x: [string, string] = tail.length ? [monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)] : ["", ""];
   const at = (i: number) => monthLabel(tail[i]?.q ?? 0);
   const kFmt = (v: number) => `${+v.toFixed(2)}k`;
-  const idxFmt = (v: number) => v.toFixed(2);
+  // one more decimal where a tick falls between two printed figures: a young town's index moves by thousandths
+  const fine = (v: number, d: number) => { const s = v.toFixed(d); return Math.abs(Number(s) - v) < 1e-6 ? s : v.toFixed(d + 1); };
+  const idxFmt = (v: number) => fine(v, 2);
   return (
     <>
       <div className="mq-figs mn-figs">
@@ -116,7 +118,7 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
           </div>
           <div className="chart-cell">
             <div className="chart-title">Unemployment</div>
-            <LineChart height={120} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={x} xAt={at} />
+            <LineChart height={120} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${fine(v, 1)}%`} xLabels={x} xAt={at} />
             <div className="chart-note">Share of people who want work and have none</div>
           </div>
         </div>

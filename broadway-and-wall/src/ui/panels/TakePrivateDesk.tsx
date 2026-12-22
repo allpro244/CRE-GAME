@@ -37,6 +37,9 @@ const overWord = (premium: number, digits = 0) => {
   return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}%`;
 };
 
+/** How many of the firm's buildings the terms count with no loan. */
+const asCash = (t: TakePrivateTerms) => t.legs.filter((l) => l.product === "cash").length;
+
 export function TakePrivateDesk({ firmId }: { firmId: string }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -140,7 +143,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                     {price < q.ask ? `Offer ${usd(price)} for ${q.name}` : `Buy ${q.name} for ${usd(price)}`}
                   </button>
                   {t.short > 0
-                    ? <span className="neg">Short {usd(t.short)}: you need {usd(t.need)}{financing === "debt" ? ", counting cash for the buildings you cannot close," : ""} and can raise {usd(t.purse)}.</span>
+                    ? <span className="neg">Short {usd(t.short)}: you need {usd(t.need)}{financing === "debt" && asCash(t) > 0 ? `, with ${asCash(t)} of its ${t.legs.length} building${t.legs.length === 1 ? "" : "s"} counted as all cash,` : ""} and can raise {usd(t.purse)}.</span>
                     : price < q.ask ? <span className="neg">Below their price: they will refuse.</span> : null}
                 </div>
               )}
@@ -155,6 +158,8 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
 function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTerms; asksLoans: boolean }) {
   useNativeReads();
   const desks = new Map<string, number>();
+  // short, the engine counts the first deed the money does not reach with its loan, and the ones after it as cash
+  const withLoan = t.legs.length - asCash(t);
   // what the closing draws beyond the price, the costs and the tax, net of the loans; short, the engine only estimates the need
   const fees = t.short > 0 || t.loans <= 0 ? 0 : Math.round(t.need - (t.realEstatePrice + t.closingCosts + t.transferTax - t.loans));
   for (const l of t.legs) if (l.principal > 0) desks.set(l.product, (desks.get(l.product) ?? 0) + l.principal);
@@ -165,8 +170,8 @@ function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTer
       <Row k="Closing costs (2%)" v={usd(t.closingCosts)} />
       <Row k="Transfer tax" v={usd(t.transferTax)}
         title="The seller pays it when a building is sold. When a whole firm is sold, the buyer does." />
-      <Row k="New mortgages" v={t.loans > 0 ? usd(t.loans) : asksLoans && t.short > 0 ? "not counted while you are short" : "none, all cash"}
-        title={asksLoans && t.short > 0 ? "The buildings close one at a time, each with its loan. From the first one you cannot pay for, the rest are counted as cash." : undefined} />
+      <Row k="New mortgages" v={t.loans > 0 ? usd(t.loans) : asksLoans && t.short > 0 ? (withLoan > 0 ? `counted on ${withLoan} of ${t.legs.length} building${t.legs.length === 1 ? "" : "s"}` : "none counted while you are short") : "none, all cash"}
+        title={asksLoans && t.short > 0 ? "The buildings close one at a time, each with its loan. The first one you cannot pay for is counted with its loan too, and the ones after it as all cash." : undefined} />
       {[...desks.entries()].map(([id, amt]) => (
         <Row key={id} k={`Loan from ${productById(id).lender}`} v={usd(amt)} />
       ))}

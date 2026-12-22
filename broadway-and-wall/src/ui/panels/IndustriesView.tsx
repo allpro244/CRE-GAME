@@ -25,21 +25,22 @@ import { useNativeReads } from "@/state/nativeReads";
 
 const k = (v: number) => (v >= 1e4 ? `${Math.round(v / 1000)}k` : Math.round(v).toLocaleString());
 
-/** The industry last brought into view, so coming back to the page stays at its top. */
-let lastPicked: string | null = null;
+/** The last pick brought into view, so coming back to the page stays where it was. */
+let lastPick = 0;
 
 export function Industries() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const focus = useStore((s) => s.industryFocus) as IndustryId | null;
+  const picks = useStore((s) => s.industryPicks);
   const open = goIndustry;
   const [shown, setShown] = useState<Record<string, boolean>>({});
   // the industry opens below a table two screens tall: bring it into view when one is picked
   const chain = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (focus && focus !== lastPicked) chain.current?.scrollIntoView({ block: "start" });
-    lastPicked = focus;
-  }, [focus]);
+    if (focus && picks !== lastPick) chain.current?.scrollIntoView({ block: "start" });
+    lastPick = picks;
+  }, [focus, picks]);
   const rows = economyByIndustry(game);
   if (!rows) {
     return <div className="hint">The list of firms opens next month.</div>;

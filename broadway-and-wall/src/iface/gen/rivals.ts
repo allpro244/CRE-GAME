@@ -7,7 +7,6 @@ import { via } from "../runtime";
 export const assetGrade: typeof T.assetGrade = via("assetGrade", {"ret":"read","args":["rival","rec"],"none":"obsolete"});
 export const firmEntryPitch: typeof T.firmEntryPitch = via("firmEntryPitch", {"ret":"read","args":["state"],"none":{"leverage":0,"product":0,"thin":0,"pitch":0,"traded":0,"firms":0,"slots":0,"distress":false}});
 export const gradeOf: typeof T.gradeOf = via("gradeOf", {"ret":"read","args":["state","rec"],"none":"obsolete"});
-export const livingRivals: typeof T.livingRivals = via("livingRivals", {"ret":"read","args":["state"],"none":[]});
 export const markRival: typeof T.markRival = via("markRival", {"ret":"read","args":["state","parcels","rival"],"none":{"aum":0,"noiYr":0,"cashYr":0,"ltv":0,"landV":0,"byBbl":{}}});
 export const marketAppetite: typeof T.marketAppetite = via("marketAppetite", {"ret":"read","args":["state"],"none":0});
 export const ownerOf: typeof T.ownerOf = via("ownerOf", {"ret":"read","args":["state","bbl"],"none":null});

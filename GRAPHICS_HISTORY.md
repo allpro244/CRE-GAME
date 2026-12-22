@@ -823,3 +823,35 @@ Same views as the rounds above, September fair daylight at 15:15, Godot 4.8 Forw
 The figures were taken with the town as it starts, before the towers' new roofs and the new share of designs, which only touch what goes up during a game.
 
 Checks: `cargo test` in `mason/` (each design on 60 lots over its whole range at three levels, and on odd lots), `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls, neighbours and skyline, sixteen older walls side by side before and after their new colours, a town with 46 new towers before and after, and the desk played from the first card to opening day with the view held in place, light and dark, at 2560 × 1440, 1920 × 1080, 1600 × 900 and 1366 × 768. Not measured: frame time on a graphics card.
+
+## 2026-12-22 · Courtyard flats, a grand mansard, patchwork terraces, and the leases on the real building
+
+Three more whole designs from rules (`mason/src/d/`), twenty-two in all, for the homes that still had older walls:
+
+| Design | After | Takes the place of | Floors | Side |
+| --- | --- | --- | --- | --- |
+| Courtyard flats | the Astral Apartments, Brooklyn, 1886 | most brick, Romanesque and Italianate homes of 3 to 14 floors | 3 to 14 | 9 to 46 m |
+| Grand mansard | the Ansonia, New York, 1904 | most Beaux-Arts homes and hotels | 4 to 24 | 9 to 46 m |
+| Patchwork terraces | Peabody Terrace, Cambridge, 1964 | most of the concrete, colonnade and terrace homes of the 1950s to 1970s | 4 to 40 | 9 to 45 m |
+
+| Buildings with a whole design | Before | Now |
+| --- | ---: | ---: |
+| Town, 435 buildings | 341 (78%) | 351 (81%) |
+| Largest city, 3,861 buildings | 2,728 (71%) | 3,225 (84%) |
+
+**The property file shows who holds each floor on the building itself.** Its Leases view drew a plain box in the stand-in wall for every building with a whole design, a signature tower or a rooftop, while the Building view beside it had the real one. The city's own renderer draws both now: `lease_skin.gd` lays each lease's colour over the finished picture (one full-screen pass that finds each pixel's floor and its place along the building from the depth texture), so windows, bays, balconies and terraces read through, floors are as high as the design has them, and the roof stays its own. Pointing, picking, the four lenses, the "as of" date, the roster and the calendar work as they did. The page's own renderer stays for the plain case where the app's gives no picture. Months no longer rebuild that building: only its leases bring a new picture.
+
+- `src/ui/panels/file/leaseTable.ts` says what holds each piece of each floor, for both renderers.
+- `tools/check-leases.gd` checks eleven kinds of building: every floor has its piece, the pointer finds what lies under it, nothing is laid beside the building, and the page's colours come back as they were sent. With a renderer and `-- --pictures=DIR` it saves them.
+- `mason/tests/designs.rs` holds the floor heights that view uses to the designs' own.
+
+**Room for more designs.** Surfaces share one table of 128 kinds in `mason.gdshader`, and 125 were taken. Roughness is rounded to twentieths and metalness to tenths, which no picture shows: 89 are in use with all twenty-eight designs, and a test guards the limit.
+
+| View of the town (High, 1920 by 1080) | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| 65, -147 from 300 m | 2,628 | 2,526 | 10.91M | 10.98M |
+| 65, -147 from 150 m | 2,674 | 2,534 | 11.68M | 11.69M |
+| 65, -147 from 600 m | 3,526 | 3,414 | 8.01M | 8.06M |
+| -150, -60 from 220 m | 2,721 | 2,672 | 12.46M | 12.51M |
+
+Checks: the core library's tests, `check-leases` with pictures of all eleven kinds, the desk preview, roof, wall, skyline and shader checks, the page built and opened, and a joined run of the app on two small homes and an office (buy, point, click, drag, wheel, lenses, months). Not measured: frame time on a graphics card.

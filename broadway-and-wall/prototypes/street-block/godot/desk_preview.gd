@@ -2,6 +2,7 @@
 # never its mesh batches, construction jobs, camera, or parcel visibility.
 extends SubViewport
 const World = preload("res://world.gd")
+const Leases := preload("res://lease_skin.gd")
 const CELL_KEY = "desk"
 const BACKDROP := Color("bcd9ea")     # a pale sky, so that a pale building still stands out
 # The cards are lit alike whatever the hour and the weather over the city, so that designs can be told by themselves and a
@@ -13,6 +14,7 @@ var light := DirectionalLight3D.new()
 var stage := MeshInstance3D.new()
 var parcel := MeshInstance3D.new()
 var selection := MeshInstance3D.new()
+var leases := Leases.new()            # who holds what, on the walls of a building that stands
 var bounds := AABB()
 var item := {}
 var serial := 0
@@ -51,6 +53,7 @@ func setup(city: Node3D, environment: Environment) -> void:
 	add_child(stage)
 	add_child(parcel)
 	add_child(selection)
+	add_child(leases)
 	selection.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var floor_mesh := PlaneMesh.new()
 	# A pale floor with a faint five-metre grid for scale (its lines fade before they alias). Away from the building it
@@ -130,7 +133,19 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 		var c := ring[tris[i+2]]
 		plate.tri(paving,Vector3(a.x,0,-a.y),Vector3(b.x,0,-b.y),Vector3(c.x,0,-c.y),Vector3.UP)
 	parcel.mesh = plate.commit()
+	_let(bbl,tall)
+	shown = []
 	return true
+
+# What the leases are laid on (lease_skin.gd): a design with its own floors, or the walls of the lot's volumes.
+func _let(bbl: String, tall: float) -> void:
+	var own: Dictionary = model.mason.stands(bbl)
+	var rings: Array = [model.mason._ring(own)] if own.has("w") else []
+	if rings.is_empty(): rings = model.vols_by_cell.get(CELL_KEY,[]).map(func(b): return World._ring2(b.ring))
+	if rings.is_empty(): rings = [model._footing(item,model.lot_ring[bbl])]
+	var parts: Array = [model.chunks[CELL_KEY]]
+	if model.mason.blocks.has(CELL_KEY): parts.append(model.mason.blocks[CELL_KEY].m[model.mason.FAR])
+	leases.stand(str(own.get("key","")),int(own.get("floors",0)),model.mason.height(own) if own.has("trays") else tall,rings,parts)
 
 # What a building of the town has on its walls and roof: balconies, front steps, fire escapes, tanks. The city keeps them in
 # batches of its own.
@@ -291,7 +306,9 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	camera.environment.ambient_light_color = city_light.ambient_light_color
 	camera.environment.ambient_light_energy = city_light.ambient_light_energy
 	camera.environment.ambient_light_sky_contribution = city_light.ambient_light_sky_contribution
-	if snug:
+	camera.environment.tonemap_exposure = city_light.tonemap_exposure
+	camera.environment.adjustment_saturation = city_light.adjustment_saturation
+	if snug or (leases.visible and leases.all):     # (the leases' colours are read against a legend, at any hour)
 		light.basis = Basis(Vector3.UP,facing-SUN_LEFT)*Basis(Vector3.RIGHT,-FAIR.height)
 		light.light_color = FAIR.sun
 		light.light_energy = FAIR.energy
@@ -393,6 +410,7 @@ func _fill(corners: PackedVector3Array, az: float, tilt: float, width: float, he
 	return {"at":center+axis*distance,"center":center,"distance":distance,"far":distance+bounds.size.length()*25.0+100.0}
 
 
+var shown: Array = []     # the picture the page has: [the view, what is lit under the pointer, what is picked]
 func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: Callable) -> void:
 	serial += 1
 	var current := serial
@@ -402,9 +420,27 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 	if item.is_empty():
 		reply.call(response)
 		return
-	if not frame(request.view,sun):
+	if request.has("skin"):
+		leases.lay(request.skin)
+		shown = []
+	var view: Dictionary = request.view
+	var aim := [view.get("az"),view.get("el"),view.get("zoom"),view.get("pan"),view.get("width"),view.get("height"),view.get("tier")]
+	var still: bool = not shown.is_empty() and shown[0]==aim
+	if not still and not frame(view,sun):
 		reply.call(response)   # no picture this time; the page must not wait for one
 		return
+	# The pointer is on the building: what it lies on is lit in this very picture, and named to the page. Over the same
+	# piece in the same view the page has the picture already.
+	var hot := int(view.get("hot",0))
+	if leases.visible and view.get("at") is Array:
+		hot = leases.under(camera,Vector2(view.at[0],view.at[1]),Vector2(size))
+		response.k = hot
+	var now := [aim,hot,int(view.get("pick",0))]
+	if still and shown==now:
+		response.same = true
+		reply.call(response)
+		return
+	leases.light(hot,now[2],Vector2(float(view.get("across",view.width)),float(view.get("down",view.height))))
 	model.mason.settle(camera)     # (drawn for this distance before the picture is taken)
 	# Only a new mesh needs to wait for deferred balcony batches. Orbit
 	# and zoom can use the upcoming draw with the existing geometry.
@@ -417,6 +453,7 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 	var image := get_texture().get_image()
 	if image and not image.is_empty():
 		response.jpeg = Marshalls.raw_to_base64(image.save_jpg_to_buffer(0.94))
+		shown = now
 	reply.call(response)
 
 

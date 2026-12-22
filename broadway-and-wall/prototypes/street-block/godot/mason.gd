@@ -72,6 +72,7 @@ const FITS := {
 	"steps": [9.0, 54.0, 4, 10, 4.0], "liner": [9.0, 56.0, 1, 14, 5.0], "precast": [9.0, 54.0, 3, 30, 6.0],
 	"frames": [13.0, 45.0, 5, 30, 4.5], "rods": [13.0, 45.0, 6, 90, 12.0], "arches": [13.0, 45.0, 5, 90, 12.0], "gothic": [13.0, 45.0, 9, 60, 12.0],
 	"lofts": [8.9, 46.0, 1, 7], "ladies": [8.9, 45.0, 2, 5], "manor": [9.0, 45.0, 3, 22, 6.0],
+	"flats": [9.0, 46.0, 3, 14, 4.5], "mansard": [9.0, 46.0, 4, 24, 5.0], "shades": [9.0, 45.0, 4, 40, 6.0],
 	"deco": [13.0, 49.0, 9, 90, 12.0], "stairs": [13.0, 49.0, 6, 90, 12.0], "stone": [13.0, 49.0, 7, 90, 12.0], "bronze": [13.0, 49.0, 7, 90, 12.0],
 }
 const ANY := [8.5, 60.0, 1, 90]
@@ -86,10 +87,11 @@ const TOWERS := {
 }
 # The street levels of a design that have shops (1 to 3), where some have none; the other designs trade on every one.
 const SHOPS := {"saw": [2], "sheds": [2], "steps": [1, 2], "liner": [2, 3], "precast": [2], "frames": [2], "rods": [2], "arches": [2], "gothic": [2],
-	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2], "lofts": [2], "ladies": [2], "manor": [2]}
+	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2], "lofts": [2], "ladies": [2], "manor": [2], "flats": [2], "mansard": [2], "shades": [2]}
 
 # How often the town has each finish of a design, where not all three alike: the bold ones stay a surprise.
 const COMMON := {"mainst": [5, 3, 2], "vaults": [3, 3, 2], "fold": [3, 3, 2], "liner": [5, 2, 3], "deco": [6, 3, 1], "frames": [4, 3, 2], "rods": [4, 3, 2], "bronze": [4, 2, 3], "lofts": [5, 3, 3], "ladies": [4, 2, 3],
+	"flats": [5, 3, 3], "mansard": [4, 3, 2], "shades": [4, 3, 2],
 	"t_gilt": [3, 2, 0], "t_spire": [3, 1, 0], "t_lattice": [3, 1, 0], "t_split": [1, 0, 0], "t_granite": [1, 0, 0], "t_bronze": [1, 0, 0]}
 
 
@@ -115,28 +117,38 @@ func pick(cls: String, year: int, floors: int, fam: String, bbl: String) -> Stri
 		"queenanne", "roman", "bayard", "brick", "italianate", "federal":
 			if cls == "retail" and floors <= 2: key = "mainst" if r < 0.6 else "ladies"
 			elif homes and floors <= 4 and year >= 1950: key = "sheds" if r < 0.45 else ("mainst" if r < 0.8 or floors > 3 else "vaults")
-			elif homes and floors <= 5 and year < 1926 and (k == "queenanne" or r < 0.6): key = "ladies"
+			elif homes and floors <= 5 and year < 1926 and (k == "queenanne" or r < (0.6 if floors <= 3 else 0.2)): key = "ladies"
+			elif homes and floors >= 5 and year < 1934 and r > (0.7 if k == "bayard" else 0.84): key = "mansard"
+			elif homes and floors >= 4 and floors <= 14 and year < 1950 and r > 0.2: key = "flats"
 		"veil":
 			if floors <= 2 and cls == "retail": key = "vaults"
 			elif floors <= 3 and cls != "retail": key = "sheds" if r < 0.3 else ("vaults" if r < 0.55 else "")
 			elif floors < 12 and cls == "retail": key = "liner" if r < 0.36 else (["frames", "arches"][int(r * 50.0) % 2] if r < 0.66 and floors >= 5 else "")
 		"garden": key = "sheds"
 		"podium": key = "steps"
+		"beaux":
+			if cls != "office" and floors >= 4 and r < 0.6: key = "mansard"
+		"lincoln", "parksouth":
+			if homes and floors <= 24 and r < 0.5: key = "shades"
 		"waffle", "breuer", "concrete":
 			if floors < 4: key = ""
+			elif homes and year < 1990 and floors <= 24 and r < 0.4: key = "shades"
 			elif not homes or year < 1978 or r < 0.42: key = "precast"
 			elif floors >= 7 and r > 0.80: key = "stone"
 			elif floors >= 5 and r < 0.72: key = "frames"
 			else: key = "steps" if floors <= 10 else "precast"
 		"madison", "avenue", "exchange":
 			if floors >= 7: key = "stairs" if year >= 1976 and r < 0.5 else "bronze"
-		"harbor", "fluted", "facet": key = "stairs" if cls in ["office", "hotel"] and year >= 1976 and year < 2004 and floors >= 6 and r < 0.4 else ""
+		"harbor", "fluted", "facet":
+			if cls in ["office", "hotel"] and year >= 1976 and year < 2004 and floors >= 6 and r < 0.4: key = "stairs"
+			elif homes and year < 1990 and floors <= 24 and r < 0.35: key = "shades"
 		"sutton", "rivercourt":
 			if year >= 1978 and floors >= 7 and r < 0.35: key = "stone"
 			elif floors <= 22 and r > 0.4: key = "manor"
+			elif homes and year >= 1958 and r > 0.25: key = "shades"
 		"parkstone": key = "stone" if floors >= 7 else "frames"
 		"petal": key = "stone" if floors >= 7 else "frames"
-		"artdeco": key = "deco" if floors >= 9 else ("liner" if year >= 1926 else "")
+		"artdeco": key = "deco" if floors >= 9 else ("liner" if year >= 1926 else ("mansard" if cls != "office" else ""))
 		"postmodern": key = "stairs"
 		"recessed", "terraces": key = "frames"
 		"screen", "clinic": key = "rods"

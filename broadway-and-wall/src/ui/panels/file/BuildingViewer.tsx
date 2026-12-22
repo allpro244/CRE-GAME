@@ -19,18 +19,13 @@ import { viewerCity, viewerCityPossible } from "@/ui/panels/viewerCity";
 import { afterPaint } from "@/ui/afterPaint";
 import { renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
 import { clearWorld } from "@/ui/panels/SchemeViewer";
-import { CLASS_COLOR } from "@/data/types";
-import { FLAT_LET, tenantFill } from "./colors";
-import type { FileRead, Lens, Pick, Seg } from "./read";
+import { COLS, leaseRows } from "./leaseTable";
+import type { FileRead, Lens, Pick } from "./read";
 import { pickKey } from "./Cutaway";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** Can this page draw the real building? (Only once the map's 3D city is up.) */
 export const canShowBuilding = viewerCityPossible;
-
-const COLS = 256;
-// what a piece of a floor is, as the shader reads it
-const K_NONE = 0, K_LET = 1, K_VACANT = 2, K_TURNING = 3, K_DEAD = 4, K_GONE = 5, K_FLAT_EMPTY = 6;
 
 interface View { az: number; el: number; dist: number; spin: boolean }
 interface Rig {
@@ -146,8 +141,8 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
     }
     const col = r.col.image.data as Uint8Array, kind = r.kind!.image.data as Uint8Array;
     const pk = pickKey(pick), hk = hot.current;
-    const byIdx = new Map(f.tenants.map((x) => [x.idx, x]));
-    const put = (row: number, c0: number, c1: number, rgb: [number, number, number], k: number, key: string | null) => {
+    leaseRows(f, lens, asOf, (row, c0, c1, color, k, key) => {
+      const rgb = hex(color);
       const lit = key !== null && key === pk ? 255 : key !== null && key === hk ? 128 : 0;
       for (let c = c0; c < c1; c++) {
         const o = (row * COLS + c) * 4;
@@ -155,38 +150,6 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
         kind[o] = k; kind[o + 1] = lit; kind[o + 3] = 255;
         r.keys[row * COLS + c] = key;
       }
-    };
-    f.floors.forEach((fl, row) => {
-      let x = 0;
-      fl.segs.forEach((s: Seg, j) => {
-        const c0 = Math.round(x * COLS);
-        x += s.w;
-        const c1 = j === fl.segs.length - 1 ? COLS : Math.round(x * COLS);
-        if (c1 <= c0) return;
-        if (s.kind === "tenant") {
-          const t = byIdx.get(s.idx!);
-          if (!t) return put(row, c0, c1, [0, 0, 0], K_NONE, null);
-          const gone = asOf !== null && t.t.endM <= asOf;
-          put(row, c0, c1, hex(tenantFill(lens, t)), gone ? K_GONE : K_LET, `t${s.idx}`);
-        } else if (s.kind === "flats") {
-          const cells = s.cells && s.cells.length ? s.cells : null;
-          const flat = hex(FLAT_LET);
-          if (cells) {
-            for (let c = c0; c < c1; c++) {
-              const i = Math.min(cells.length - 1, Math.floor(((c - c0) / (c1 - c0)) * cells.length));
-              put(row, c, c + 1, flat, cells[i] ? K_LET : K_FLAT_EMPTY, "flats");
-            }
-          } else {
-            const cut = c0 + Math.round((c1 - c0) * Math.max(0, Math.min(1, s.let ?? 1)));
-            put(row, c0, cut, flat, K_LET, "flats");
-            put(row, cut, c1, flat, K_FLAT_EMPTY, "flats");
-          }
-        } else {
-          const rgb = hex(CLASS_COLOR[s.use as "office"] ?? CLASS_COLOR.office);
-          put(row, c0, c1, rgb, s.kind === "vacant" ? K_VACANT : s.kind === "turning" ? K_TURNING : K_DEAD, `v:${s.use}`);
-        }
-      });
-      if (!fl.segs.length) put(row, 0, COLS, [0, 0, 0], K_NONE, null);
     });
     r.col.needsUpdate = true; r.kind!.needsUpdate = true;
     const u = r.skin.uniforms;

@@ -65,31 +65,46 @@ export const godotSend = send;
 
 let lotRings: LotRings | undefined;
 let deskId = 0;
-let cachedScheme = "";
-const deskReplies = new Map<number, (jpeg: string | null) => void>();
+let cachedScheme = "", cachedSkin = "";
+/** `k`: the piece of the leases under the pointer (0 none). `same`: the picture the page has still holds, and none came. */
+interface DeskReply { jpeg?: string; k?: number; same?: boolean }
+const deskReplies = new Map<number, (r: DeskReply) => void>();
 export function closeDeskPreview() {
-  cachedScheme = "";
+  cachedScheme = cachedSkin = "";
   deskReplies.clear();
   send({ t: "deskClose" });
 }
+/** Who holds what on the walls of a building that stands (Godot lease_skin.gd): the page's table (ui/panels/file/leaseTable.ts),
+ *  whether all of it shows or only what is lit, and the hatches' two colours. */
+export interface DeskSkin { n: number; segs: unknown[]; all: boolean; line: string; pale: string }
+export interface DeskView {
+  az: number; el: number; zoom: number; pan: number; width: number; height: number; tier?: [number, number];
+  /** the view's own size on the page, which the hatches are drawn to */
+  across?: number; down?: number;
+  /** the pointer's place on the picture (0 to 1), or what is lit from elsewhere; and what is picked */
+  at?: [number, number]; hot?: number; pick?: number;
+}
 
-export function requestDeskPreview(p: DesignPreview,
-  view: { az: number; el: number; zoom: number; pan: number; width: number; height: number; tier?: [number, number] },
-  callback: (jpeg: string | null) => void): () => void {
+export function requestDeskPreview(p: DesignPreview, view: DeskView,
+  callback: (jpeg: string | null, r: DeskReply) => void, skin?: DeskSkin): () => void {
   const id = ++deskId;
   const game = useStore.getState().game;
   const site = assembledSites(game?.merged, lotRings).get(p.bbl);
-  const key = JSON.stringify([p, game?.citySeed, game?.month, site]);
+  // (a building that stands looks the same from month to month: it is not drawn anew for each)
+  const key = JSON.stringify([p, game?.citySeed, p.stands && game ? Math.floor(game.month / 12) : game?.month, site]);
   if (!lotRings?.has(p.bbl) || !game) {
-    queueMicrotask(() => callback(null));
+    queueMicrotask(() => callback(null, {}));
     return () => {};
   }
   const item = key === cachedScheme ? undefined : deskItem(p, lotRings, game.citySeed ?? 1, game.month, site);
-  deskReplies.set(id, jpeg => {
-    cachedScheme = jpeg ? key : "";
-    callback(jpeg);
+  const skinKey = skin ? JSON.stringify(skin) : "";
+  deskReplies.set(id, (r) => {
+    const drawn = !!(r.jpeg || r.same);
+    cachedScheme = drawn ? key : "";
+    cachedSkin = drawn ? skinKey : "";
+    callback(r.jpeg || null, r);
   });
-  send({ t: "deskPreview", id, item, view });
+  send({ t: "deskPreview", id, item, view, skin: skinKey === cachedSkin ? undefined : skin ?? null });
   return () => { deskReplies.delete(id); };
 }
 
@@ -273,10 +288,10 @@ export function startGodotBridge() {
       return;
     }
     if (m.t === "deskFrame") {
-      const { id, jpeg } = m as { id: number; jpeg?: string };
+      const { id, ...r } = m as DeskReply & { id: number };
       const reply = deskReplies.get(id);
       deskReplies.delete(id);
-      reply?.(jpeg || null);
+      reply?.(r);
       return;
     }
     if (m.t === "deskCard") {

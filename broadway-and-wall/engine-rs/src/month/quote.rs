@@ -5,31 +5,36 @@
 //! loss curve, `deskAdvance` and its reference loss), `statedLtv`, `loanEl`,
 //! `productSpread`, `requiredDscr`, `loanMin`, `sizeRest`, `windowOpen`,
 //! amortize.ts `monthlyPayment` — and rivalDebt.ts `deskQuotes`, every open
-//! sheet's quote on a building, cheapest first. The TypeScript remembers
-//! `deskAdvance`, its reference loss and the land tape's read on their full
-//! inputs; they are worked out each time here.
+//! sheet's quote on a building, cheapest first. A sheet as the books stand and
+//! its answers are remembered on their full inputs, bit for bit (`Sheet::of`,
+//! `quote_on`), as the TypeScript remembers `deskAdvance`.
 use crate::fmath::{exp, log};
 use super::pows::pow;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::GameState;
+use std::sync::Arc;
 use super::lenders::{lender_appetite, nat_win, underwriting_standards};
 use super::pricing::{bank_rate_pct, cost_floor, desk_px_of, live_spread, short_index_of};
 use super::tables as T;
 
 /// One loan product (debt.ts PRODUCTS).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Product {
+    /// its place in PRODUCT_ROWS
+    at: usize,
     pub id: &'static str, pub lender: &'static str, pub floating: bool, pub term_m: f64, pub io_m: f64, pub amort_years: f64,
     pub max_ltv: f64, pub min_dscr: f64, pub debt_yield: f64, pub min_loan: f64, pub max_loan: f64,
     pub window: bool, pub bridge: bool, pub mezz: bool, pub min_condition: &'static str, pub classes: &'static str,
 }
-pub fn products() -> impl Iterator<Item = Product> {
-    T::PRODUCT_ROWS.iter().map(|r| Product {
-        id: r.0, lender: r.1, floating: r.2, term_m: r.3, io_m: r.4, amort_years: r.5, max_ltv: r.6, min_dscr: r.7, debt_yield: r.8,
+pub fn products() -> impl Iterator<Item = Product> { (0..T::PRODUCT_ROWS.len()).map(product_at) }
+fn product_at(at: usize) -> Product {
+    let r = &T::PRODUCT_ROWS[at];
+    Product {
+        at, id: r.0, lender: r.1, floating: r.2, term_m: r.3, io_m: r.4, amort_years: r.5, max_ltv: r.6, min_dscr: r.7, debt_yield: r.8,
         min_loan: r.9, max_loan: r.10, window: r.11, bridge: r.12, mezz: r.13, min_condition: r.14, classes: r.15,
-    })
+    }
 }
-pub fn product_by_id(id: &str) -> Option<Product> { products().find(|p| p.id == id) }
+pub fn product_by_id(id: &str) -> Option<Product> { T::PRODUCT_ROWS.iter().position(|r| r.0 == id).map(product_at) }
 
 /// pricing.ts lossClassOf: land sheets lend on dirt; the fund's bridge and mezz are transitional paper.
 pub fn loss_class_of(p: &Product) -> &'static str {
@@ -75,8 +80,8 @@ fn land_risk_read(s: &GameState, infl: f64) -> RiskV {
     RiskV { sigma: asset_vol((w * sd * sd + (1.0 - w) * T::NATIONAL_LAND_VOL * T::NATIONAL_LAND_VOL).sqrt()), mu: min(m, infl) }
 }
 /// deskRiskView: a class's value process, the local tape weighted against the national record.
-pub fn desk_risk_view(s: &GameState, klass: Option<&str>) -> RiskV {
-    let infl = infl_of(s);
+pub fn desk_risk_view(s: &GameState, klass: Option<&str>) -> RiskV { risk_view(s, klass, infl_of(s)) }
+fn risk_view(s: &GameState, klass: Option<&str>, infl: f64) -> RiskV {
     if klass == Some("land") { return land_risk_read(s, infl); }
     let e = &s.econ;
     let pick = |m: &Option<crate::state::JsMap<crate::state::JsNum>>| klass.filter(|k| !k.is_empty()).and_then(|k| m.as_ref().and_then(|m| m.get(k)).map(|v| v.0));
@@ -130,7 +135,8 @@ fn loss_curve(p: &Product, v: RiskV, k_over_y: f64, left: f64) -> impl Fn(f64) -
         let bar = l * kk;
         let hit = if bar > 0.0 && bar < 1.0 {
             let log_bar = log(bar);
-            min(1.0, norm_cdf((log_bar - nu_t) / sd) + pow(bar, pw) * norm_cdf((log_bar + nu_t) / sd))
+            // (not pows::pow: each trial advance is a new number, and would only push out the ones asked for again)
+            min(1.0, norm_cdf((log_bar - nu_t) / sd) + crate::fmath::pow(bar, pw) * norm_cdf((log_bar + nu_t) / sd))
         } else if bar >= 1.0 { 1.0 } else { 0.0 };
         let owed_mid = l * owed_k / 2.0;
         let term_loss = max(0.0, owed_mid - T::RECOVERY * bar);
@@ -173,20 +179,20 @@ fn tranche_el(p: &Product, inputs: Inputs, l: f64, attach: f64) -> f64 {
     if l > 0.0 { loss_at(p, v, k_over_y, left, l) / (l * t) } else { 0.0 }
 }
 fn prior_el(c: &str) -> f64 { T::get(T::PRIOR_EL, c).unwrap() }
+/// Whether a sheet prices the loan's own expected loss (loanEl is not null).
+fn scaled(p: &Product) -> bool { let cls = loss_class_of(p); !(cls == "land" || (cls == "junior" && !p.mezz)) }
 fn loss_scale(px: &crate::state::types::DeskPx, p: &Product) -> Option<f64> {
+    if !scaled(p) { return None; }
     let cls = loss_class_of(p);
-    if cls == "land" || (cls == "junior" && !p.mezz) { return None; }
     let e = px.el.get(if cls == "junior" { "income" } else { cls }).map(|v| v.0).unwrap_or(prior_el("income"));
     Some(100.0 * max(0.25, e / prior_el("income")))
 }
 
 /// loanEl: this loan's expected loss a year, in points, scaled by the desk's own experience.
 pub fn loan_el(s: &GameState, p: &Product, ltv: f64, klass: Option<&str>, attach: f64) -> Option<f64> {
-    let px = desk_px_of(s, p.lender);
-    let scale = loss_scale(&px, p)?;
-    let coupon = s.econ.indexRate.0 + cost_floor(&px, "income", None);
-    let cap = cap_of(s, klass).unwrap_or_else(|| cap_avg(s));
-    Some(scale * tranche_el(p, loss_inputs(p, desk_risk_view(s, klass), coupon, cap), ltv, attach))
+    if !scaled(p) { return None; }
+    let d = Sheet::of(s, p, klass, 0.0);
+    d.scale.map(|x| x * tranche_el(p, d.base, ltv, attach))
 }
 
 fn desk_ref_el(p: &Product, ref_v: RiskV, r: Inputs, attach: f64, policy: f64, t: f64) -> f64 {
@@ -197,6 +203,10 @@ fn desk_ref_el(p: &Product, ref_v: RiskV, r: Inputs, attach: f64, policy: f64, t
 // All reads of the live book happen here. One sheet can price many
 // buildings in a single immutable batch. It never retains borrower data.
 pub(super) struct Sheet {
+    /// one number a set of reads (never used again), for `quote_on`'s answers
+    id: u64,
+    /// its advance on a price with no income read and nothing held back for repairs: the same whatever the price
+    flat: std::sync::OnceLock<f64>,
     product: Product,
     base: Inputs,
     coupon: f64,
@@ -214,9 +224,9 @@ pub(super) struct Sheet {
 impl Sheet {
     // The batch only handles ordinary whole-loan refinancing. All other
     // callers construct a fresh sheet with their specific class and attachment.
-    pub(super) fn refi(s: &GameState, id: &str) -> Option<Self> {
+    pub(super) fn refi(s: &GameState, id: &str) -> Option<Arc<Self>> {
         let p = product_by_id(id)?;
-        window_open(s, &p).then(|| Self::new(s, &p, None, 0.0))
+        window_open(s, &p).then(|| Self::of(s, &p, None, 0.0))
     }
 
     pub(super) fn offer(&self, value: f64, noi: f64) -> (Product, f64, f64) {
@@ -224,31 +234,55 @@ impl Sheet {
         (self.product, principal, rate)
     }
 
-    fn new(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Self {
+    /// The sheet as the books stand. All it takes of the state is in `key`, by its bits, and the rest is worked out of
+    /// those numbers, so the sheet kept for the same ones is this sheet whatever was written since it was made.
+    fn of(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Arc<Self> {
+        // a NaN no sum gives: the desk's price has no such class
+        const NONE: u64 = 0x7ff8_dead_0000_0001;
+        type Key = [u64; 16];
+        thread_local! { static KEPT: std::cell::RefCell<Vec<Vec<(Key, Arc<Sheet>)>>> = const { std::cell::RefCell::new(Vec::new()) }; }
+        static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let cls = loss_class_of(p);
         let px = desk_px_of(s, p.lender);
-        let own = px.el.get(cls).map(|v| v.0).unwrap_or(prior_el(cls));
-        let x = max(0.25, own / prior_el(cls));
-        let appetite = max(0.2, lender_appetite(s, p.lender));
-        let v = desk_risk_view(s, if cls == "land" { Some("land") } else { klass });
-        let index = s.econ.indexRate.0;
-        let coupon = index + cost_floor(&px, "income", None);
+        let (appetite, infl, index) = (lender_appetite(s, p.lender), infl_of(s), s.econ.indexRate.0);
+        let v = risk_view(s, if cls == "land" { Some("land") } else { klass }, infl);
         let cap = cap_of(s, klass).unwrap_or_else(|| cap_avg(s));
-        let base = loss_inputs(p, v, coupon, cap);
-        let t = max(1.0, p.term_m / 12.0);
-        let policy = min(0.99, max(attach + 0.02, p.max_ltv - 0.03));
-        let ref_v = RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl_of(s) };
-        let ref_el = desk_ref_el(p, ref_v, base, attach, policy, t);
-        Self { product: *p, base, coupon, cap, budget: (ref_el / x) * appetite,
-            spread: super::pricing::Spread::of(&px, cls), scale: loss_scale(&px, p),
-            index, benchmark: if p.floating { short_index_of(&s.econ) } else { index },
-            standards: underwriting_standards(s), minimum: loan_min(s, p), open: window_open(s, p) }
+        let benchmark = if p.floating { short_index_of(&s.econ) } else { index };
+        let (standards, minimum, open) = (underwriting_standards(s), loan_min(s, p), window_open(s, p));
+        let raw = |m: &crate::state::JsMap<crate::state::JsNum>, k: &str| m.get(k).map_or(NONE, |v| v.0.to_bits());
+        let n = f64::to_bits;
+        let key: Key = [open as u64, n(attach), n(px.fund.0), n(px.opex.0), raw(&px.el, cls), raw(&px.el, "income"), raw(&px.cap, cls), n(appetite),
+            n(infl), n(v.sigma), n(v.mu), n(index), n(cap), n(benchmark), n(standards), n(minimum)];
+        KEPT.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.is_empty() { c.resize_with(T::PRODUCT_ROWS.len(), Vec::new); }
+            let kept = &mut c[p.at];
+            // (the table's own rows only: a caller may alter its copy of a product)
+            let listed = *p == product_at(p.at);
+            if let Some((_, d)) = kept.iter().rev().find(|(k, _)| listed && *k == key) { return d.clone(); }
+            let own = px.el.get(cls).map(|v| v.0).unwrap_or(prior_el(cls));
+            let x = max(0.25, own / prior_el(cls));
+            let appetite = max(0.2, appetite);
+            let coupon = index + cost_floor(&px, "income", None);
+            let base = loss_inputs(p, v, coupon, cap);
+            let t = max(1.0, p.term_m / 12.0);
+            let policy = min(0.99, max(attach + 0.02, p.max_ltv - 0.03));
+            let ref_v = RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl };
+            let ref_el = desk_ref_el(p, ref_v, base, attach, policy, t);
+            let d = Arc::new(Self { id: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, flat: Default::default(), product: *p, base, coupon, cap, budget: (ref_el / x) * appetite,
+                spread: super::pricing::Spread::of(&px, cls), scale: loss_scale(&px, p), index, benchmark, standards, minimum, open });
+            if !listed { return d; }
+            // the classes' sheets of a month or two, the oldest out first
+            if kept.len() >= 16 { kept.remove(0); }
+            kept.push((key, d.clone()));
+            d
+        })
     }
 }
 
 /// deskAdvance: the advance at which the loan's expected loss meets the desk's loss budget.
 pub fn desk_advance(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, at: LossAt, enough: Option<&dyn Fn(f64) -> bool>) -> f64 {
-    advance_until(&Sheet::new(s, p, klass, attach), attach, at, |lo, _| enough.is_some_and(|f| f(lo)))
+    advance_until(&Sheet::of(s, p, klass, attach), attach, at, |lo, _| enough.is_some_and(|f| f(lo)))
 }
 
 // The full search can only return a value inside [lo, hi]. A caller that
@@ -278,7 +312,7 @@ fn advance_until(d: &Sheet, attach: f64, at: LossAt, done: impl Fn(f64, f64) -> 
 
 /// statedLtv: the sheet's advance — the risk model, the repairs holdback, the policy ceiling (a borrower off the street: no file).
 pub fn stated_ltv(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>, attach: f64, at: LossAt, over: f64, ltv_only: bool) -> f64 {
-    sheet_ltv(&Sheet::new(s, p, klass, attach), condition, attach, at, over, ltv_only)
+    sheet_ltv(&Sheet::of(s, p, klass, attach), condition, attach, at, over, ltv_only)
 }
 fn sheet_ltv(d: &Sheet, condition: Option<&str>, attach: f64, at: LossAt, over: f64, ltv_only: bool) -> f64 {
     let p = &d.product;
@@ -298,7 +332,9 @@ fn sheet_ltv(d: &Sheet, condition: Option<&str>, attach: f64, at: LossAt, over: 
 /// productSpread: the desk's live spread with this loan's own expected loss; `ltv` defaults to the sheet's.
 pub fn product_spread(s: &GameState, p: &Product, ltv: Option<f64>, klass: Option<&str>) -> f64 {
     let ltv = ltv.unwrap_or_else(|| stated_ltv(s, p, klass, None, 0.0, LossAt::default(), 1.0, false));
-    live_spread(&desk_px_of(s, p.lender), loss_class_of(p), loan_el(s, p, ltv, klass, 0.0))
+    if !scaled(p) { return live_spread(&desk_px_of(s, p.lender), loss_class_of(p), None); }
+    let d = Sheet::of(s, p, klass, 0.0);
+    d.spread.live(d.scale.map(|x| x * tranche_el(p, d.base, ltv, 0.0)))
 }
 /// requiredDscr: the sheet's coverage, tightened in a shut market, loosened in a loose one, more for a tired building.
 pub fn required_dscr(s: &GameState, p: &Product, condition: Option<&str>) -> f64 {
@@ -319,7 +355,7 @@ pub fn loan_min(s: &GameState, p: &Product) -> f64 {
 
 /// sizeRest: the loan sized by coverage, the desk's own model, the debt yield and (a bridge) the plan's value.
 pub fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, &'static str) {
-    size_on(&Sheet::new(s, p, klass, 0.0), by_ltv, price, noi_yr, rate_pct, stab, klass, condition)
+    size_on(&Sheet::of(s, p, klass, 0.0), by_ltv, price, noi_yr, rate_pct, stab, klass, condition)
 }
 fn size_on(d: &Sheet, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, &'static str) {
     let p = &d.product;
@@ -366,23 +402,51 @@ pub fn street_quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: 
 }
 /// street_quote with the test that sized it ("advance rate" where none of the others bound).
 pub fn street_quote_why(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> (f64, f64, &'static str) {
-    quote_on(&Sheet::new(s, p, klass, 0.0), price, noi_yr, klass, stab, condition)
+    quote_on(&Sheet::of(s, p, klass, 0.0), price, noi_yr, klass, stab, condition)
 }
+/// The quote a sheet gives, remembered on all it takes: the sheet, the price and income, the plan's value where the
+/// sheet reads one, and what it asks of the class and the condition. The month asks the desks the same quote again and
+/// again (a balloon's gap and a firm's line in every round of bids).
 fn quote_on(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> (f64, f64, &'static str) {
+    const N: usize = 2048;
+    #[derive(Clone, Copy)]
+    struct Told { key: [u64; 4], principal: f64, rate: f64, why: &'static str }
+    thread_local! { static KEPT: std::cell::RefCell<Vec<Told>> = const { std::cell::RefCell::new(Vec::new()) }; }
+    let p = &d.product;
+    let stab = if p.bridge { stab } else { None };
+    let writes = p.classes.is_empty() || klass.is_some_and(|k| p.classes.split(',').any(|c| c == k));
+    let asked = [writes, klass == Some("multifamily"), matches!(condition, Some("worn") | Some("obsolete")), condition == Some("standard"), stab.is_some()];
+    let key = [asked.iter().fold(d.id, |k, b| k << 1 | *b as u64), price.to_bits(), noi_yr.to_bits(), stab.map_or(0, f64::to_bits)];
+    let at = (key.iter().fold(0u64, |h, k| (h.rotate_left(29) ^ k).wrapping_mul(0x9e37_79b9_7f4a_7c15)) >> 53) as usize;
+    let kept = KEPT.with(|c| c.borrow().get(at).filter(|x| x.key == key).copied());
+    if let Some(x) = kept {
+        debug_assert!({ let q = quote_fresh(d, price, noi_yr, klass, stab, condition, writes); (q.0.to_bits(), q.1.to_bits(), q.2) == (x.principal.to_bits(), x.rate.to_bits(), x.why) });
+        return (x.principal, x.rate, x.why);
+    }
+    let (principal, rate, why) = quote_fresh(d, price, noi_yr, klass, stab, condition, writes);
+    KEPT.with(|c| {
+        let mut c = c.borrow_mut();
+        // (a sheet's number is never nought, so an empty place answers nothing)
+        if c.is_empty() { c.resize(N, Told { key: [0; 4], principal: 0.0, rate: 0.0, why: "" }); }
+        c[at] = Told { key, principal, rate, why };
+    });
+    (principal, rate, why)
+}
+fn quote_fresh(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>, writes: bool) -> (f64, f64, &'static str) {
     let p = &d.product;
     let worth = max(price, 0.0);
     let over = if price > 0.0 { worth / price } else { 1.0 };
     let quality_add = if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 };
     let bench = d.benchmark;
     let own_yield = if on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
-    let sheet = sheet_ltv(d, condition, 0.0, own_yield, over, true);
+    let ltv = || sheet_ltv(d, condition, 0.0, own_yield, over, true);
+    let sheet = if own_yield.yield_pct.is_none() && over == 1.0 && !matches!(condition, Some("worn") | Some("obsolete")) { *d.flat.get_or_init(ltv) } else { ltv() };
     let price_at = |ltv: f64| bank_rate_pct(bench, d.spread.live(d.scale.map(|x| x * tranche_el(p, d.base, ltv, 0.0))), 0.0, 0.0, quality_add - 0.0);
     let rate_pct = price_at(sheet);
     let by_ltv = min(f64::INFINITY, sheet * 1.0 * (1.0 - 0.0) * 1.0 * price);
     if !d.open { return (0.0, rate_pct, "advance rate"); }
-    if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) { return (0.0, rate_pct, "advance rate"); }
+    if !writes { return (0.0, rate_pct, "advance rate"); }
     if !on_income(p) { return (max(0.0, round(by_ltv)), rate_pct, "advance rate"); }
-    let stab = if p.bridge { stab } else { None };
     let mut sized = size_on(d, by_ltv, worth, noi_yr, rate_pct, stab, klass, condition);
     let mut pass = 0;
     while pass < 2 && price > 0.0 {

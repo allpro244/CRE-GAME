@@ -4,12 +4,14 @@ import type { GameState, Holding, Tenant } from "@/shared/engineTypes";
 import { BizLink } from "@/ui/BizSheet";
 import type { ParcelRecord } from "@/data/types";
 import { blocksOf, stacksOf } from "@/iface/gen/plates";
+import { marketedAgeM } from "@/iface/gen/leasing";
+import { longFor } from "@/ui/panels/file/read";
 import { assignTenantFloors } from "@/ui/panels/plates";
 import { sf } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 
 export function StackingList({
-  rec, holding, vacantOnly,
+  rec, holding, vacantOnly, game,
 }: {
   /** Only the empty floors: the rent roll below carries each tenant's floors. */
   vacantOnly?: boolean;
@@ -40,21 +42,21 @@ export function StackingList({
     if (floorLo == null || floorHi == null) continue;
     rows.push({
       key: `t:${t.name}:${t.startM}`,
-      floors: floorLo === floorHi ? `Fl ${floorLo}` : `Fl ${floorLo}–${floorHi}`,
+      floors: floorLo === floorHi ? `Floor ${floorLo}` : `Floors ${floorLo} to ${floorHi}`,
       who: t.name,
       t,
-      meta: `${sf(t.sf)} · $${t.rentPsf.toFixed(0)}/sf · exp ${monthLabel(t.endM)}`,
+      meta: `${sf(t.sf)} · $${t.rentPsf.toFixed(0)}/sf · ends ${monthLabel(t.endM)}`,
       floorLo,
       floorHi,
     });
   }
   for (const b of blocks) {
-    const dark = holding.darkMs ?? 0;
+    const empty = Math.round(marketedAgeM(holding, b.use, game.month));
     rows.push({
       key: `v:${b.id}`,
-      floors: b.floorLo === b.floorHi ? `Fl ${b.floorLo}` : `Fl ${b.floorLo}–${b.floorHi}`,
-      who: `Vacant · ${b.kind}`,
-      meta: `${sf(b.sf)}${dark ? ` · ${dark} mo dark` : ""}`,
+      floors: b.floorLo === b.floorHi ? `Floor ${b.floorLo}` : `Floors ${b.floorLo} to ${b.floorHi}`,
+      who: `Empty, ${b.kind === "floors" ? "whole floors" : b.kind === "remnant" ? "a leftover" : "part of a floor"}`,
+      meta: `${sf(b.sf)}${empty > 0 ? ` · empty ${longFor(empty)}` : ""}`,
       vacant: true,
       floorLo: b.floorLo,
       floorHi: b.floorHi,
@@ -64,7 +66,7 @@ export function StackingList({
   if (vacantOnly && !rows.length) return null;
   return (
     <div className="page-section">
-      <div className="page-section-head">{vacantOnly ? "Vacant floors" : "Stacking · plates, not suites"}</div>
+      <div className="page-section-head">{vacantOnly ? "Empty floors" : "Who is on which floor"}</div>
       <table className="tbl">
         <thead>
           <tr>
@@ -80,7 +82,7 @@ export function StackingList({
             </tr>
           ))}
           {!rows.length && (
-            <tr><td colSpan={3} className="dim">No commercial plates on this deed.</td></tr>
+            <tr><td colSpan={3} className="dim">No floors let to businesses here.</td></tr>
           )}
         </tbody>
       </table>

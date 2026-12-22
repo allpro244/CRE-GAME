@@ -32,10 +32,26 @@ pub fn opening_deal(s: &GameState, parcels: &JsMap<ParcelRecord>) -> Deal {
     let target = C::town_target(deeds, pop, dollar, !drop.contains(&"value_add_fund"));
     let builders0 = if s.builderFirms == Some(true) { C::opening_builders(&s.econ) } else { 0.0 };
     let w: Vec<f64> = (0..NF).map(|k| if drop.contains(&T::FIRM_KINDS[k]) { 0.0 } else { target.deeds[k] }).collect();
-    let seats = C::apportion(C::cbp_firms(pop, builders0), &w);
-    let party = C::deal_deeds(&target.rows, &seats);
+    let (seats, party) = seat_and_deal(&target.rows, C::cbp_firms(pop, builders0), w);
     Deal { target, seats, party, builders0 }
 }
+/// The firm seats of each kind of money and each deed's party. A listed or non-traded REIT or a private operator is named
+/// for the kind of building it owns (init_rivals), so it needs one. Seats go by how many deeds a kind should hold and
+/// deeds by value, so in a town with few big buildings such a kind can be given a seat and no building. It is then not in
+/// this town, like a kind the setup leaves out: its seats and its share go to the others. (At most once a kind. A town
+/// where every one of them holds something is dealt once.)
+fn seat_and_deal(rows: &[C::Row], n: f64, mut w: Vec<f64>) -> (Vec<f64>, Vec<(String, usize)>) {
+    loop {
+        let seats = C::apportion(n, &w);
+        let party = C::deal_deeds(rows, &seats);
+        match (0..NF).find(|&k| seats[k] > 0.0 && OF_A_CLASS.contains(&T::FIRM_KINDS[k]) && !party.iter().any(|x| x.1 == k)) {
+            Some(none) => w[none] = 0.0,
+            None => return (seats, party),
+        }
+    }
+}
+/// The kinds of firm that keep to a class of building (init_rivals gives each firm one it holds).
+const OF_A_CLASS: [&str; 3] = ["reit_listed", "reit_nontraded", "private_operator"];
 
 fn shares_value(s: &C::Shares) -> Value {
     let mut m = Map::new();
@@ -151,7 +167,7 @@ pub fn init_rivals(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
             let text = format!(r#"{{"id":{},"name":{},"capital":{},"cash":0,"bbls":[],"debt":0,"targetLtv":0,"bornM":0,"basis":0}}"#,
                 Value::from(id.clone()), Value::from(names[i].clone()), Value::from(kind));
             let mut r: Rival = serde_json::from_str(&text).expect("rival");
-            if kind == "reit_listed" || kind == "reit_nontraded" || kind == "private_operator" {
+            if OF_A_CLASS.contains(&kind) {
                 r.classes = Some(serde_json::from_str(&format!("[{}]", Value::from(sectors[i]))).expect("classes"));
             }
             r.targetLtv = JsNum(crate::month::firmentry::founded_ltv(s, &id, kind));
@@ -285,5 +301,34 @@ pub fn restrike_opening_books(s: &mut GameState, parcels: &JsMap<ParcelRecord>) 
         s.rivals[i].basis = Some(JsNum(round(basis)));
         let dry = crate::month::mind::founding(s, &id, "dry");
         s.rivals[i].cash = JsNum(round(equity * dry * T::SUCCESSOR_DRY_SHARE * mult));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Four thousand small towns: a firm named for a class of building always has a building to be named for (a new game
+    /// stopped here on a town with a seat for a listed REIT and no building of its: natural streets, map seed 9).
+    #[test]
+    fn a_firm_of_a_class_holds_a_building() {
+        let mut x = 9u64;
+        let mut rnd = || { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (x >> 33) as f64 / (1u64 << 31) as f64 };
+        let mut again = 0;
+        for _ in 0..4000 {
+            let deeds = (0..1 + (rnd() * 60.0) as usize).map(|i| {
+                let sf = 1500.0 * (rnd() * 6.0).exp();
+                (format!("{i}"), crate::month::appr::BUILT_CLASSES[(rnd() * 4.0) as usize], sf, sf * (60.0 + 500.0 * rnd()))
+            }).collect();
+            let t = C::town_target(deeds, 2000.0 + 60000.0 * rnd(), 1.0, true);
+            let n = 1.0 + (rnd() * 30.0).floor();
+            let w = t.deeds[..NF].to_vec();
+            let first = C::apportion(n, &w);
+            let (seats, party) = seat_and_deal(&t.rows, n, w);
+            if seats != first { again += 1; }
+            for k in 0..NF {
+                assert!(seats[k] == 0.0 || !OF_A_CLASS.contains(&T::FIRM_KINDS[k]) || party.iter().any(|p| p.1 == k));
+            }
+        }
+        assert!(again > 0, "no town here tried it");
     }
 }

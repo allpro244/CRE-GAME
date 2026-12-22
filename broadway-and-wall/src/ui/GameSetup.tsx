@@ -6,11 +6,12 @@ import { DEFAULT_SETUP, FIELDS, HOME_OPTIONS, RIVAL_CAPITAL, CLOCK_OPTIONS, CASH
 import { nativeEngine } from "@/godot/engineClient";
 import { setupRead } from "@/state/nativeNewGame";
 import { setupCity, currentSize, currentDev, currentCash0, defaultSize, defaultDev, sizeName, DEFAULT_CITY } from "@/state/city";
-import { cityList, cityName, sizeList, developmentList, extentList, randomSeed, PARK_AMOUNTS } from "@/citygen/index.mjs";
+import { cityList, cityName, sizeList, developmentList, ISLAND, randomSeed, PARK_AMOUNTS } from "@/citygen/index.mjs";
 import { drawPlatOffThread } from "@/state/platClient";
 import type { PlatReply } from "@/state/platWorker";
 import { usd } from "./format";
 import { useLeaveGame } from "./LeaveGame";
+import { VideoSettingsButton } from "./VideoSettings";
 
 /**
  * THE GAME SETUP PAGE — which world you play in (revamped 2026-12-10).
@@ -40,7 +41,7 @@ const CASH_NOTE: Record<number, string> = {
 
 const MAP_LINE: Record<string, string> = {
   somewhere: "A new island drawn from your seed.",
-  manhattan: "The real island, lot for lot.",
+  [ISLAND]: "The real shape, streets and density.",
 };
 
 const SIZE_LINE: Record<string, string> = {
@@ -125,11 +126,14 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const sizes = sizeList();
   const devs = developmentList();
 
+  // Manhattan has one size and one build-out: the one it is drawn at.
+  const townSetting = (id: string, standard = false) => standard || id === ISLAND
+    ? { size: defaultSize(id), dev: defaultDev(id) } : { size: currentSize(id), dev: currentDev(id) };
   // The page opens on the town you last played; "Standard game" is the same for everyone.
   const draft = (standard: boolean): Draft => {
     const island = standard ? DEFAULT_CITY : setupCity();
     return {
-      island, size: standard ? defaultSize(island) : currentSize(island), dev: standard ? defaultDev(island) : currentDev(island),
+      island, ...townSetting(island, standard),
       cash0: standard ? DEFAULT_START_CASH : currentCash0(),
       field: DEFAULT_SETUP.field, inherit: 0, home: "any", rivalCapital: "medium", parks: "medium",
       firmName: "", sandbox: false, ironman: false, clock: "decisions", seed: randomSeed(),
@@ -138,8 +142,8 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const [d, setD] = useState<Draft>(() => draft(false));
   const [leave, leaveCard] = useLeaveGame();
   const up = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
-  const isWritten = !!cities.find((c) => c.id === d.island)?.extents;
-  const pickIsland = (id: string) => up({ island: id, size: currentSize(id), dev: currentDev(id) });
+  const drawn = d.island === ISLAND;
+  const pickIsland = (id: string) => up({ island: id, ...townSetting(id) });
 
   const [cashText, setCashText] = useState<string | null>(null);
   const [seedText, setSeedText] = useState(String(d.seed));
@@ -151,7 +155,6 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const [plat, setPlat] = useState<{ key: string; svg?: string; lots?: number; err?: string; prices?: PlatReply["prices"] } | null>(null);
   const platKey = `${d.island}|${d.size}|${d.dev}|${d.parks}|${d.seed}`;
   useEffect(() => {
-    if (isWritten) return;
     let gone = false;
     const t = setTimeout(() => {
       void drawPlatOffThread({ island: d.island, seed: d.seed, size: d.size, dev: d.dev, parks: d.parks === "medium" ? undefined : d.parks, streets: "natural" },
@@ -159,7 +162,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
         .then((r) => { if (!gone) setPlat((x) => ({ key: platKey, svg: r.svg, lots: r.lots, err: r.err, prices: x?.key === platKey ? x.prices : undefined })); });
     }, 250);
     return () => { gone = true; clearTimeout(t); };
-  }, [platKey, isWritten]);
+  }, [platKey]);
   const platFresh = plat?.key === platKey;
   const customCash = !START_CASH_CHOICES.includes(d.cash0 as never);
 
@@ -170,8 +173,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
     setD({
       ...d,
-      size: isWritten ? pick(extentList()).id : pick(sizes).id,
-      dev: pick(devs).id,
+      ...(drawn ? {} : { size: pick(sizes).id, dev: pick(devs).id }),
       cash0: pick(START_CASH_CHOICES),
       field: pick(FIELDS).id,
       rivalCapital: pick(RIVAL_CAPITAL).id,
@@ -186,7 +188,6 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
 
   const islandWord = cityName(d.island, d.seed) || cities.find((c) => c.id === d.island)?.name || "the island";
   const firmPlaceholder = useSetupRead<{ name: string }>("generateFirmName", [d.seed])?.name ?? "";
-  const extents = extentList();
   const size = sizeName(d.island, d.size);
   const devIdx = Math.max(0, devs.findIndex((x) => x.id === d.dev));
   const devName = devs[devIdx]?.name;
@@ -195,7 +196,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
     d.field !== "standard" ? "no private funds" : null,
     d.inherit ? `${d.inherit} inherited buildings` : null,
     d.rivalCapital !== "medium" ? `competitors' cash ${RIVAL_CAPITAL.find((c) => c.id === d.rivalCapital)?.label.toLowerCase()}` : null,
-    d.parks !== "medium" && !isWritten ? `${PARK_AMOUNTS.find((x) => x.id === d.parks)?.name.toLowerCase()} parks` : null,
+    d.parks !== "medium" && !drawn ? `${PARK_AMOUNTS.find((x) => x.id === d.parks)?.name.toLowerCase()} parks` : null,
   ].filter(Boolean).join(" · ");
 
   const breakGround = () => {
@@ -204,8 +205,8 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
     const setup: Partial<GameSetup> = {
       field: d.field, inherit: d.inherit, home: d.home,
       rivalCapital: d.rivalCapital === "medium" ? undefined : d.rivalCapital,
-      // a written-down city's parks are real: the choice only applies to a generated island
-      parks: d.parks === "medium" || isWritten ? undefined : d.parks,
+      // Manhattan's parks are the real ones: the choice only applies to a generated island
+      parks: d.parks === "medium" || drawn ? undefined : d.parks,
       firmName: d.firmName.trim() || firmPlaceholder || undefined, sandbox: d.sandbox, clock: d.clock,
       ironman: d.ironman && !d.sandbox ? true : undefined,
     };
@@ -227,7 +228,6 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
       <div>{body}{note ? <div className="hs-note">{note}</div> : null}</div>
     </div>
   );
-  const extentLots = (note: string) => note.match(/about ([\d,]+)/i)?.[1];
 
   return (
     <div className="start setup hs">
@@ -236,7 +236,10 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <div className="hs-kicker">New game</div>
           <div className="start-title">Setup</div>
         </div>
-        {onBack && <button type="button" className="setup-back" onClick={onBack}>◂ Back</button>}
+        <div className="hs-head-act">
+          <VideoSettingsButton />
+          {onBack && <button type="button" className="setup-back" onClick={onBack}>◂ Back</button>}
+        </div>
       </div>
 
       <div className="hs-frame">
@@ -254,20 +257,20 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
               ))}
             </div>
           </div>
-          {isWritten
-            ? row("Uptown to", seg(extents.map((e) => ({ id: e.id, label: e.name.replace(/^below /, "") })), d.size, (v) => up({ size: v }), "How far uptown"),
-                (() => { const e = extents.find((x) => x.id === d.size); const n = e && extentLots(e.note); return `${size}${n ? ` · about ${n} lots` : ""}`; })())
+          {drawn
+            ? row("Size", <span>{size}</span>,
+                <>{platFresh && plat?.lots ? `${plat.lots.toLocaleString()} lots` : "counting lots…"} · About three times the biggest town. For now a new game takes minutes to start and each month is slow.</>)
             : row("Size", seg(sizes.map((s) => ({ id: s.id, label: s.name })), d.size, (v) => up({ size: v }), "How big"),
                 // one lot count (playtest P10): the drawn map's own
                 <>{platFresh && plat?.lots ? `${plat.lots.toLocaleString()} lots` : "counting lots…"} · {SIZE_LINE[d.size] ?? ""}</>)}
-          {row("Build-out", (
+          {!drawn && row("Build-out", (
             <div className="hs-slider">
               <input type="range" min={0} max={devs.length - 1} step={1} value={devIdx} aria-label="How built up"
                 aria-valuetext={devName} onChange={(e) => up({ dev: devs[Number(e.target.value)].id })} />
               <span className="hs-slider-val">{devName}</span>
             </div>
           ), devs[devIdx]?.note)}
-          {!isWritten && row("Parks", seg(PARK_AMOUNTS.map((x) => ({ id: x.id, label: x.name })), d.parks, (v) => up({ parks: v }), "How many parks"), PARK_LINE[d.parks])}
+          {!drawn && row("Parks", seg(PARK_AMOUNTS.map((x) => ({ id: x.id, label: x.name })), d.parks, (v) => up({ parks: v }), "How many parks"), PARK_LINE[d.parks])}
 
           {/* ------------------------------------------------------- your firm */}
           <div className="hs-sec">Your firm</div>
@@ -291,7 +294,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
             </div>
           ), <>
             {badCash ? `Enter an amount from $${CASH_MIN / 1e6}M to $${CASH_MAX / 1e6}M.` : d.sandbox ? `A sandbox game starts with ${shortUsd(SANDBOX_CASH)}.` : CASH_NOTE[d.cash0] ?? `You start with ${shortUsd(d.cash0)}.`}
-            {!isWritten && platFresh && plat?.prices ? <> A typical building here costs about <b>{usd(plat.prices.mid.building)}</b>.</> : null}
+            {!drawn && platFresh && plat?.prices ? <> A typical building here costs about <b>{usd(plat.prices.mid.building)}</b>.</> : null}
           </>)}
           {row("Inherited buildings", (
             <div className="hs-inline">
@@ -315,15 +318,12 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
 
         {/* --------------------------------------------------------- the town */}
         <aside className="hs-town">
-          {isWritten ? (
-            <div className="hs-town-written">Manhattan's streets and lots are the real ones. The seed below decides the buildings on them.</div>
-          ) : (
-            <>
+          <>
               <div
                 className="hs-plat"
                 aria-label={`Map of ${islandWord}`}
                 role="img"
-                style={{ opacity: platFresh ? 1 : 0.45 }}
+                style={{ opacity: platFresh ? 1 : 0.45, ...(drawn ? { aspectRatio: "3 / 4" } : {}) }}
                 dangerouslySetInnerHTML={plat?.svg ? { __html: plat.svg.replace("<svg ", '<svg width="100%" height="100%" ') } : undefined}
               />
               <div className="hs-town-cap">
@@ -331,8 +331,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 <span className="mono hs-note">{!platFresh ? "drawing…" : plat?.err ? "map unavailable" : `${plat?.lots?.toLocaleString()} lots`}</span>
                 <button type="button" className="hs-btn" onClick={() => up({ seed: randomSeed() })}>New map</button>
               </div>
-            </>
-          )}
+          </>
               <div className="hs-card">
                 <div className="hs-card-k">Mode</div>
                 {seg([
@@ -362,7 +361,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 </div>
                 {/* playtest P9: the seed draws the map only; the market is dealt fresh each game
                     (owner, Oct 2026: "the economy random every single time"; store.ts startRun) */}
-                <div className="hs-card-note">{badSeed ? "Enter a whole number from 1 to 4294967295." : isWritten ? "The same seed, size and build-out give the same buildings. The economy is new each game." : "The same seed, size, build-out and parks draw the same town. The economy is new each game."}</div>
+                <div className="hs-card-note">{badSeed ? "Enter a whole number from 1 to 4294967295." : drawn ? "Streets, parks and shoreline are always the same. The seed draws the lots, buildings and owners. The economy is new each game." : "The same seed, size, build-out and parks draw the same town. The economy is new each game."}</div>
               </div>
         </aside>
       </div>
@@ -372,7 +371,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <span className="start-foot-town">
             {d.sandbox && <span className="setup-badge">SANDBOX</span>}
             {d.ironman && !d.sandbox && <span className="setup-badge">IRONMAN</span>}
-            {`${cities.find((c) => c.id === d.island)?.name} · ${size}`} · {devName} · {shortUsd(opening)}
+            {`${cities.find((c) => c.id === d.island)?.name} · ${size}`}{drawn ? "" : ` · ${devName}`} · {shortUsd(opening)}
           </span>
           <span className="start-foot-note">
             {summary ? summary + " · " : ""}seed <span className="mono">{d.seed}</span>

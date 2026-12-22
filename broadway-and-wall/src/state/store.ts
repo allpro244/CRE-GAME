@@ -53,6 +53,7 @@ import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, se
 import { cityList, cityName, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
 import { siteGeometry, applySplitFeatures } from "@/shared/lotsplitGeom";
 import { cutTownOffThread } from "@/state/townClient";
+import { cityUp, offerCity, riseNow, setRise } from "@/state/cityRise";
 import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
@@ -200,7 +201,6 @@ interface AppState {
   resume: Resume | null;
   /** The town being generated right now, so the screen can say what it is doing. */
   building: string | null;
-  setData: (d: { parcels: ParcelTable; adjacency: Adjacency; manifest: DataManifest; city?: GeneratedCity }) => void;
   /** Select it; from anywhere but the map itself the camera goes there too (owner). */
   select: (bbl: string | null) => void;
   hover: (bbl: string | null) => void;
@@ -942,11 +942,28 @@ async function buildTown(island: string, seed: number, size: string, dev: string
   // the desktop's native engine (state/nativeNewGame.ts), the only engine there is
   const { built } = await cutTownOffThread(req);
   const parcels = built.parcels as ParcelTable;
+  setRise({ cut: true });
   if (!deal) return { built, parcels, game: undefined };
   if (!nativeNewGameOn()) throw new Error("no engine: a new game is dealt by the desktop app's native engine");
-  const game = await nativeNewGame(parcels, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
+  // the engine deals the opening while Godot puts the town up: neither needs the other until both are done
+  const dealing = nativeNewGame(parcels, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
+  offerCity(built);
+  const game = await dealing;
   if (!game) throw new Error("the native engine could not deal the game");
   return { built, parcels, game };
+}
+/** The game goes on the page behind the start screen, so whoever draws the town hears of its empty shops and its sites
+ *  before it stands; then play begins, on a town that is up. */
+async function enterTown(game: GameState, built: GeneratedCity): Promise<void> {
+  if (riseNow().dealt !== undefined) setRise({ dealt: 1 });
+  const parcels = built.parcels as ParcelTable;
+  // one change, not two: a save's split lots are drawn into the city before anyone is sent it
+  useStore.setState({
+    parcels, bbls: Object.keys(parcels), adjacency: built.adjacency as Adjacency, manifest: built.manifest as DataManifest, city: built,
+    game, yearReviewY: null,
+  });
+  await cityUp();
+  useStore.setState({ phase: "playing", building: null });
 }
 /**
  * AUTOSAVE WITHOUT PUTTING INDEXEDDB BACK ON THE CLICK PATH.
@@ -1436,7 +1453,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   building: null,
   slots: [],
   autoSave: null,
-  setData: (d) => set({ ...d, bbls: Object.keys(d.parcels) }),
   select: (bbl0) => {
     // Keep the map click snappy: close overlays immediately, paint the heavy
     // parcel desk as a transition so React can yield to the pointer first.
@@ -3142,6 +3158,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // turned off in a past campaign, or a kind muted there, does not follow
     // the player into the next town.
     try { localStorage.setItem("bw:alerts", "on"); localStorage.setItem("bw:alerts-muted", "[]"); } catch { /* private mode */ }
+    setRise(null);
+    setRise({ dealt: 0 });
     set({ phase: "generating", building: islandName(island, seedIn), loadError: null, alertsOff: false, mutedAlerts: [] });
     await painted();
     try {
@@ -3179,18 +3197,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // every new town is Natural (owner, 2026-11-12); a written or fixed island ignores it
       const streets = setupIn?.streets === "classic" ? undefined : "natural" as const;
       const { built, parcels, game: dealt } = await buildTown(island, seed, size, dev, undefined, { runSeed, money, setup }, parks, streets);
-      get().setData({
-        parcels,
-        adjacency: built.adjacency as Adjacency,
-        manifest: built.manifest as DataManifest,
-        city: built,
-      });
       const opening = openingState(dealt!, {
         cityIsland: island, citySeed: seed, citySize: size, cityDev: dev, cityPlan: CITY_PLAN,
         cityParks: parks ?? "medium", cityStreets: streets ?? "classic", cityLots: Object.keys(parcels).length,
       });
       const g = pendingGoal.id ? { ...opening, goal: newGoal(pendingGoal.id, opening.month, opening) } : opening;
-      set({ game: g, phase: "playing", building: null, resume: null, yearReviewY: null });
+      await enterTown(g, built);
+      set({ resume: null });
       persist(g);
     } catch (e) {
       set({ phase: "menu", building: null });
@@ -3213,6 +3226,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   continueRun: async (requested) => {
     const r = requested ?? get().resume;
     if (!r) return;
+    setRise(null);
     set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null });
     await painted();
     try {
@@ -3254,13 +3268,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       setSeed(r.seed, r.island);
       setSize(r.size, r.island);
       setDev(r.dev, r.island);
-      get().setData({
-        parcels,
-        adjacency: built.adjacency as Adjacency,
-        manifest: built.manifest as DataManifest,
-        city: built,
-      });
-      set({ game: saved, phase: "playing", building: null, yearReviewY: null });
+      await enterTown(saved, built);
     } catch (e) {
       set({ phase: "menu", building: null });
       get().setLoadError(`The town could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);
@@ -3383,7 +3391,7 @@ useStore.subscribe((st, prev) => {
     aheadTimer = null;
     const now = useStore.getState();
     if (!now.game || !now.parcels || now.game.gameOver || simBusy()) return;
-    primeAhead(now.game, now.parcels, now.bbls, now.adjacency);
+    primeAhead(now.game, now.parcels, now.bbls, now.adjacency, now.cardSeen, !now.autoplay);
   }, 300);
 });
 

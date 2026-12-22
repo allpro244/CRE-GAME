@@ -12,60 +12,28 @@
  *   Lots worth building the lots Market › Land lists (SiteFinder): for sale
  *                       at an ask a builder can pay, and not for sale
  *                       (buybox.ts sitesThatPencil), each under its best
- *                       building; $/buildable sf from Today's landByClass
+ *                       building; all from vacantLots.ts
  *   Chart               history.landIdx, nominal and deflated by cpi, both
  *                       100 at the start; the first stamp (month 0, the
  *                       generator's opening) is dropped, so it starts at
  *                       month 1
  */
 import { useStore } from "@/state/store";
-import type { BuiltClass, GameState } from "@/shared/engineTypes";
+import type { BuiltClass } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
-import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
-import { resolveRec, landRead } from "@/iface/gen/value";
-import { sitesThatPencil, isOpenSite } from "@/iface/gen/buybox";
 import { salesYear } from "@/iface/gen/comps";
 import { LineChart } from "@/ui/Chart";
-import { derive } from "@/ui/derive";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
 import { boardClimate } from "@/ui/panels/CityStances";
-import { landByClass } from "@/ui/panels/markets/Today";
+import { useVacantLots } from "@/ui/panels/markets/vacantLots";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const money = (v: number) => (Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}K`);
 const signedPct = (r: number, dp = 1) => { const v = Number((r * 100).toFixed(dp)); return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(dp)}%`; };
-
-type Sites = { lots: number; listed: number; off: number };
-/**
- * One count for the City pages (this tab and Today's "Act on this").
- * Per class: vacant lots the class could go on, and the lots worth building on,
- * each under its best building. The lots are Market › Land's own (SiteFinder):
- * for sale, a builder can pay the ask; not for sale, the engine's sitesThatPencil.
- */
-export function pencilRead(game: GameState, parcels: ParcelTable, bbls: readonly string[]) {
-  return derive(game, "ml-pencil", () => {
-    const by = Object.fromEntries(CLASSES.map((k) => [k, { lots: 0, listed: 0, off: 0 }])) as Record<BuiltClass, Sites>;
-    const asks = new Map(game.listings.map((l) => [l.bbl, l.ask] as const));
-    let vacant = 0;
-    for (const b of bbls) {
-      const raw = parcels[b];
-      if (!raw || raw.class !== "land" || raw.bldgArea > 0 || !isOpenSite(game, parcels, b)) continue;
-      const rec = resolveRec(parcels, game, b);
-      if (!rec || rec.class !== "land" || !(rec.lotArea > 0)) continue;
-      vacant++;
-      const read = landRead(rec, game.econ);
-      for (const u of read.scheme?.all ?? []) if (by[u.use] && (u.scheme?.usable ?? 0) > 0) by[u.use].lots++;
-      const ask = asks.get(b), best = read.scheme ? by[read.scheme.use] : undefined;
-      if (best && ask !== undefined && ask > 0 && read.builder * rec.lotArea >= ask) best.listed++;
-    }
-    for (const x of sitesThatPencil(game, parcels, 999)) if (by[x.use]) by[x.use].off++;
-    return { vacant, by, worth: CLASSES.reduce((a, k) => a + by[k].listed + by[k].off, 0) };
-  }, [parcels, bbls]);
-}
 
 /** Opens Market › Land, the desk tab for lots for sale and not. */
 function openLandListings() {
@@ -90,8 +58,8 @@ export function MarketsLand() {
   const sales = salesYear(game, "land");
   const partial = sales.since > game.month - 12;
   const board = boardClimate(game);
-  const pen = pencilRead(game, parcels, bbls);
-  const land = landByClass(game, parcels, bbls);
+  const { lots, late, title: lateTitle } = useVacantLots(game, parcels, bbls);
+  const old = late ? " mt-late" : "", none = lots ? "—" : "…";
 
   return (
     <div className="mn">
@@ -116,10 +84,10 @@ export function MarketsLand() {
           <span className="mq-v">{board.up + board.down}</span>
           {board.up + board.down > 0 && <span className="mq-sub">{board.up} may build more · {board.down} less</span>}
         </div>
-        <div className="mq-fig" title="Lots with no building and no work under way that could change hands. Yours and the city's are not counted.">
+        <div className={"mq-fig" + old} title={lateTitle ?? "Lots with no building and no work under way that could change hands. Yours and the city's are not counted."}>
           <span className="mt-k">Vacant lots</span>
-          <span className="mq-v">{pen.vacant.toLocaleString()}</span>
-          <span className="mq-sub">{pen.worth.toLocaleString()} worth building on</span>
+          <span className="mq-v">{lots ? lots.vacant.toLocaleString() : none}</span>
+          <span className="mq-sub">{lots ? lots.worth.toLocaleString() : none} worth building on</span>
         </div>
       </div>
 
@@ -130,14 +98,14 @@ export function MarketsLand() {
         </thead>
         <tbody>
           {CLASSES.map((k) => {
-            const p = pen.by[k], l = land[k];
+            const p = lots?.by[k], l = lots?.psf[k];
             return (
-              <tr key={k}>
+              <tr key={k} title={lateTitle}>
                 <th scope="row" className="mt-cls"><span className="mt-dot" style={{ background: `var(--cls-${k})`, marginRight: 6 }} />{SECTOR_LABEL[k]}</th>
-                <td className="num">{p.lots.toLocaleString()}</td>
-                <td className={"num" + (p.listed + p.off > 0 ? " mt-good" : "")}>{(p.listed + p.off).toLocaleString()}</td>
-                <td className="num">{p.listed.toLocaleString()}</td>
-                <td className="num">{l ? `$${l.psf.toFixed(0)}` : "—"}</td>
+                <td className={"num" + old}>{p ? p.lots.toLocaleString() : none}</td>
+                <td className={"num" + (p && p.listed + p.off > 0 ? " mt-good" : "") + old}>{p ? (p.listed + p.off).toLocaleString() : none}</td>
+                <td className={"num" + old}>{p ? p.listed.toLocaleString() : none}</td>
+                <td className={"num" + old}>{l ? `$${l.psf.toFixed(0)}` : none}</td>
                 <td><a className="lnk" onClick={openLandListings}>See the lots →</a></td>
               </tr>
             );

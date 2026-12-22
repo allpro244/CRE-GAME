@@ -46,7 +46,7 @@ pub fn tick_rival_assembly(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         match kids.iter_mut().find(|x| x.0 == par) { Some(x) => x.1.push(c), None => kids.push((par, vec![c])) }
     }
     let kids_of = |kids: &Vec<(String, Vec<String>)>, b: &str| kids.iter().find(|x| x.0 == b).map(|x| x.1.clone()).unwrap_or_default();
-    let busy: Vec<String> = s.cityJobs.as_deref().unwrap_or(&[]).iter().map(|j| j.bbl.clone()).collect();
+    let busy: Vec<String> = s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).chain(s.cityPlans.iter().flatten().map(|pl| pl.bbl.clone())).collect();
     let listed: Vec<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
     for i in 0..s.rivals.len() {
         let r = &s.rivals[i];

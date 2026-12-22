@@ -66,7 +66,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         // the firm's own scheme on a lot, assembling its vacant neighbours when `a[1]`
         "scheme"=>lots::with_parcels(|p|engine_rs::state::ADJACENCY.with(|adj|{
             let adj=adj.borrow();
-            let map=citygrowth::Map{p,adj:adj.as_ref()};
+            let map=citygrowth::Map{p,adj:adj.as_deref()};
             let d=citygrowth::dev_scheme(s,firm(s,text(a,0)),&rec_of(s,p,key),&land::market_of(&s.econ).expect("a land market"),Some(&map).filter(|_|a[1]==true));
             json!([d.map(|d|json!({"use":d.on.use_,"site":d.on.site,"floors":d.floors,"winner":d.winner.map(land::class_of),
                 "kids":d.kids.iter().map(|(b,price,surplus)|json!({"bbl":b,"price":price,"surplus":surplus})).collect::<Vec<_>>()}))])

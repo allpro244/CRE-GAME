@@ -235,6 +235,13 @@ func work(limit_us: int) -> void:
 		dirty = true
 
 
+# the lot's building became another one after its signs were made (shell.gd): work them out again
+func again(bbl: String) -> void:
+	if by_bbl.has(bbl) and not todo.has(bbl):
+		todo[bbl] = by_bbl[bbl][0]
+		by_bbl[bbl][0] = null
+
+
 func _change(bbl: String, it) -> void:
 	var was: Array = by_bbl.get(bbl, [null, [], []])
 	if it != null and was[0] == it:
@@ -297,6 +304,18 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 		var hs := _h(bbl + "sign")
 		var shop_names := names.slice(0, shops)
 		var W := _world()
+		if W != null:
+			var m: Dictionary = W.mason.stands(bbl)
+			if m.is_empty(): m = W.mason.of.get(bbl, {})   # (replaced since: its old walls never stood either)
+			if not m.is_empty():
+				# a designed building has shop fronts and boards of its own: only the door people go in at
+				if shops > 0:
+					var r: PackedVector2Array = m.quad
+					var t := (r[1] - r[0]).normalized()
+					var n := Vector2(t.y, -t.x)
+					var at := (r[0] + r[1]) * 0.5 - n * 0.5
+					cur_signs.append({"pos": g3(at.x, at.y, 2.0), "basis": _basis_out(n), "w": 1.0, "h": 0.1, "text": "", "ink": Color.WHITE, "door": true})
+				return
 		if not shop_names.is_empty() and ground["top"] >= 3.0 and W != null:
 			# the building's own ground floor: its family's height, which walls are shopfronts
 			var deco: String = ground["deco"]
@@ -466,6 +485,7 @@ func update_view(cam_pos: Vector3, delta: float) -> void:
 		for x in range(k0.x, k1.x + 1):
 			for z in range(k0.y, k1.y + 1):
 				for s in sign_cells.get(Vector2i(x, z), []):
+					if s.has("door"): continue
 					var d := cam_pos.distance_squared_to(s["pos"])
 					if d < TEXT_R * TEXT_R * (9.0 if s.get("crown", false) else 1.0) and (cam_pos - s["pos"]).dot(s["basis"].z) > 0.0:
 						near.append([d, s])

@@ -52,10 +52,17 @@ pub fn firm_w(max_: f64, afford: Option<f64>) -> f64 {
 /// state mutably (the player's own deed is its year's appraisal, ownedHoldingValueFromRec).
 pub fn default_view(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, outside: bool) -> Option<super::dealview::DealView> {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
-    let mark = super::planning::market_appraisal(s, p, rec, &rec.bbl, None);
+    // (only the player's own deed is appraised by a write, so only it needs the market made again after)
+    let own = if s.holdings.get(&rec.bbl).is_some() { Some(super::planning::market_appraisal(s, p, rec, &rec.bbl, None)) } else { None };
     let m = super::land::market_of(&s.econ);
     let lp = LandPx::new(&s.econ, m.as_ref());
-    super::dealview::deal_view(s, &lp, rec, &rec.bbl, mark, None, None, false, false, false, outside)
+    match own { None => street_view(s, &lp, rec, outside), Some(mark) => super::dealview::deal_view(s, &lp, rec, &rec.bbl, mark, None, None, false, false, false, outside) }
+}
+/// default_view of a deed that is not the player's, on a land price already made of the state's econ.
+pub(super) fn street_view(s: &GameState, lp: &LandPx, rec: &ParcelRecord, outside: bool) -> Option<super::dealview::DealView> {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
+    let mark = super::planning::street_appraisal(s, lp, rec, &rec.bbl, None);
+    super::dealview::deal_view(s, lp, rec, &rec.bbl, mark, None, None, false, false, false, outside)
 }
 
 /// firmDeals.ts limitToday: (its limit on the deed, the scheme's equity it keeps past the closing). `view` is
@@ -73,14 +80,21 @@ pub fn limit_today(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, rec: &Parc
 /// `outside`: read as a firm on the street (value.ts asOutsider).
 #[allow(clippy::too_many_arguments)]
 pub fn walk_today(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, lim: (f64, f64), reference: f64, outside: bool) -> f64 {
-    // chequeView: the building's deal view, or for dirt the land desk's advance
-    let cheque: Option<(f64, f64)> = if !(reference > 0.0) { None }
+    walk_on_cheque(s, lp, recs, r, bbl, lim, cheque_view(s, lp, rec, bbl, reference, outside))
+}
+/// chequeView: what a desk advances on the deed at `reference` (a share of the price, and its cap), whoever buys it.
+pub(super) fn cheque_view(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, reference: f64, outside: bool) -> Option<(f64, f64)> {
+    // the building's deal view, or for dirt the land desk's advance
+    if !(reference > 0.0) { None }
         else if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
             super::dealview::deal_view(s, lp, rec, bbl, reference, None, None, false, false, false, outside).map(|v| (v.debt_a, v.debt_cap))
         } else {
             let land = super::dealview::street_refi_proceeds(s, reference, 0.0, 0.95, None, None);
             Some((land.principal / reference, f64::INFINITY))
-        };
+        }
+}
+/// walk_today on the deed's cheque view, already read.
+pub(super) fn walk_on_cheque(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, bbl: &str, lim: (f64, f64), cheque: Option<(f64, f64)>) -> f64 {
     let afford = match cheque {
         None => 0.0,
         Some((debt_a, debt_cap)) => {

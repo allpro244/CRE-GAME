@@ -2,6 +2,14 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
+- [ ] Next PC benchmark: read the memory split against the "Now" column (High, Ultra, menu) and the frame rate at High.
+- [ ] Owner's decision: our own Windows build of Godot with the shader copy off (about 1.4 GB, faster town build).
+- [ ] Owner's decision: apply the saved Graphics setting at start. The game runs the Max look until Settings is touched.
+- [ ] A month or save with a cut or split lot asks the engine for `parcelsDump`, which always answers an error (`piece()`, engine-rs/src/creation/mod.rs).
+- [ ] `traffic._read_parked` finds none of the parked cars (their material now sits on the merged mesh), so traffic does not know where they stand.
+- [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
+
 ## Architectural review follow-up
 
 - [ ] Repeat the [tower glass study](GRAPHICS.md#daylight-through-tower-glass-and-compact-roof-profiles-december-20-2026) on hardware Forward+ with temporal AA and screen-space reflections. Measure frame time through the overcast avenue at 140 m and across the park. Check room shimmer, reflective glass transitions, green park reflections and the silhouette of adjacent matching towers.
@@ -177,7 +185,7 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 ## Checks still open (2026-12-21)
 - [ ] 71 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
 - [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.
+- [ ] A foreclosed lot that its owner had already listed keeps the owner's listing, so its sale pays nobody and the bank never books it (`foreclose`, `streetloans.rs`). Found by the money audit: `SEEDS=33 HZ=49 node test/money-audit.mjs`, 727 Ropewalk, month 48, $11,000; seed 44, months 41 and 50. Once fixed, run seeds 33 and 44 nightly too.
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
-- [ ] `money-audit` counts moves with no journal entry as if money went missing. Split the two.
 - [ ] `mechanism-audit` has no Rust baseline. Its limits were counted on the deleted TypeScript engine (draws 140, unsourced numbers 202); the Rust source counts 181 and 1,005. A new starting count needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.

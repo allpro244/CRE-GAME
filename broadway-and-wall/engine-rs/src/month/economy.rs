@@ -401,15 +401,16 @@ fn link_flows(E: &mut EconomyState) {
     if lk.s.is_empty() { return; }
     let mut slot: HashMap<u64, usize> = HashMap::new();
     for n in 0..nf { if F.id.get(n) >= 0.0 { slot.insert(num_key(F.id.get(n)), n); } }
-    let mut per: HashMap<(u64, u64), f64> = HashMap::new();
-    for l in 0..lk.s.len() { *per.entry((num_key(lk.c.get(l)), num_key(lk.j.get(l)))).or_insert(0.0) += 1.0; }
+    // how many suppliers of an industry each customer names, by the customer's slot (its place in the columns)
+    let ends: Vec<(Option<usize>, usize)> = (0..lk.s.len()).map(|l| (slot.get(&num_key(lk.c.get(l))).copied(), ix(lk.j.get(l)))).collect();
+    let mut per = vec![0.0; nf * N];
+    for &(nc, j) in &ends { if let Some(nc) = nc.filter(|_| j < N) { per[nc * N + j] += 1.0; } }
     for l in 0..lk.s.len() {
-        let (ns, nc) = (slot.get(&num_key(lk.s.get(l))).copied(), slot.get(&num_key(lk.c.get(l))).copied());
-        let (Some(ns), Some(nc)) = (ns, nc) else { lk.f.set(l, 0.0); continue };
-        let j = ix(lk.j.get(l));
+        let (nc, j) = ends[l];
+        let (Some(ns), Some(nc)) = (slot.get(&num_key(lk.s.get(l))).copied(), nc) else { lk.f.set(l, 0.0); continue };
         let a = tb::IO_A_FLAT.get(ix(F.ind.get(nc)) * N + j).copied().filter(|_| j < N).unwrap_or(f64::NAN);
         let buy = F.rev.get(nc) * a * E.rpc.get(j).map_or(0.0, |x| x.0);
-        let p = per.get(&(num_key(lk.c.get(l)), num_key(lk.j.get(l)))).copied().unwrap_or(1.0);
+        let p = if j < N { per[nc * N + j] } else { 1.0 };
         lk.f.set(l, min(tb::CUSTOMER_CAP * F.rev.get(ns), tb::LINK_SHARE / p * buy));
     }
 }
@@ -1481,8 +1482,9 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
     }
     // ---- 2. firms short of named suppliers sign one a month
     let mut have: HashMap<u64, f64> = HashMap::new();
-    let mut pair: std::collections::HashSet<(u64, u64)> = std::collections::HashSet::new();
-    for l in 0..ls.len() { *have.entry(num_key(lc[l])).or_insert(0.0) += 1.0; pair.insert((num_key(ls[l]), num_key(lc[l]))); }
+    // each customer's suppliers (a few)
+    let mut sup_of: HashMap<u64, Vec<u64>> = HashMap::new();
+    for l in 0..ls.len() { *have.entry(num_key(lc[l])).or_insert(0.0) += 1.0; sup_of.entry(num_key(lc[l])).or_default().push(num_key(ls[l])); }
     let mut by_ind: Vec<Vec<usize>> = vec![Vec::new(); N];
     for (_, n) in &slot_order { by_ind[ix(F.ind.get(*n))].push(*n); }
     let rpc = fv(&E.rpc);
@@ -1493,6 +1495,9 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
         for &n in &by_ind[j] { if F.price.get(n) > 0.0 { h += F.hc.get(n); p += F.hc.get(n) * F.price.get(n); } }
         if h > 0.0 { p_bar[j] = p / h; }
     }
+    // what draws a buyer to each supplier of an industry: its size, its cash, its quality and its price, none of which a
+    // signing moves, so each industry's are worked out at its first buyer
+    let mut pulls: Vec<Option<Vec<(u64, f64)>>> = vec![None; N];
     for &(fid, nc) in &slot_order {
         if have.get(&num_key(fid)).copied().unwrap_or(0.0) >= tb::LINKS_PER_FIRM { continue; }
         let (u1, u2) = (R.u(), R.u());
@@ -1506,12 +1511,15 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
         while j < N - 1 { x -= wj[j]; if x < 0.0 { break; } j += 1; }
         let cand = &by_ind[j];
         let mut ct = 0.0;
-        let wt: Vec<f64> = cand.iter().map(|&n| {
-            if n == nc || pair.contains(&(num_key(F.id.get(n)), num_key(fid))) { return 0.0; }
+        let pull = pulls[j].get_or_insert_with(|| cand.iter().map(|&n| {
             let cash_m = cash_of(&E.L, Slot(n)) / cost_m(n);
             let pr = F.price.get(n);
-            let w = F.hc.get(n) * (0.25 + min(1.0, cash_m / 3.0)) * exp(F.q.get(n)) * pow((if pr > 0.0 { pr } else { 1.0 }) / p_bar[j], -tb::INDUSTRY_SUBST_ELAST[j]);
-            ct += w; w
+            (num_key(F.id.get(n)), F.hc.get(n) * (0.25 + min(1.0, cash_m / 3.0)) * exp(F.q.get(n)) * pow((if pr > 0.0 { pr } else { 1.0 }) / p_bar[j], -tb::INDUSTRY_SUBST_ELAST[j]))
+        }).collect());
+        let mine = sup_of.get(&num_key(fid)).map_or(&[][..], |l| &l[..]);
+        let wt: Vec<f64> = cand.iter().zip(pull.iter()).map(|(&n, (id, w))| {
+            if n == nc || mine.contains(id) { return 0.0; }
+            ct += w; *w
         }).collect();
         if !(ct > 0.0) { continue; }
         let mut y = u2 * ct;
@@ -1524,7 +1532,7 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
         let hv = have.get(&num_key(fid)).copied().unwrap_or(0.0);
         let flow = min(tb::CUSTOMER_CAP * F.rev.get(ns), tb::LINK_SHARE / (hv + 1.0) * F.rev.get(nc) * row[j] * rpc.get(j).copied().unwrap_or(0.0));
         lfl.push(flow);
-        have.insert(num_key(fid), hv + 1.0); pair.insert((num_key(sf), num_key(fid)));
+        have.insert(num_key(fid), hv + 1.0); sup_of.entry(num_key(fid)).or_default().push(num_key(sf));
         if !quiet && F.rev.get(ns) > 0.0 {
             let key = number_to_string(sf);
             let v = dz.get(&key).map_or(0.0, |x| x.0);

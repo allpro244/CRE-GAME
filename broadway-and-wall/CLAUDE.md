@@ -103,8 +103,10 @@ deposits show in `s.loc.balance` or `tenants[].deposit`. `pnpm conserve` asserts
            + Dloc.balance + Ddeposits
 
 Money disappearing = a payment nobody booked. Money appearing = a liability
-released without booking the gain. Every other balance write calls `mleg`
-(types.ts) with its purpose and counterparty, or `money-audit` fails naming the line.
+released without booking the gain. A new line of Rust that moves anyone else's balance
+(firm, bank, owner, builder, contractor, City Hall, fund) needs a row in
+`tools/qa-postings.mjs`: what for, and who is on the other side. Without one `money-audit`
+fails naming the line.
 
 ## A test that cannot fail is a fake
 

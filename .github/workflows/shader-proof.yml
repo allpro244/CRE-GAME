@@ -46,11 +46,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: plain-1, args: "--rendering-driver vulkan" }
-          - { name: plain-2, args: "--rendering-driver vulkan" }
-          - { name: flag-1, args: "--rendering-driver vulkan --generate-spirv-debug-info" }
-          - { name: flag-2, args: "--rendering-driver vulkan --generate-spirv-debug-info" }
-          - { name: d3d12, args: "--rendering-driver d3d12" }
+          - { name: short-vulkan, args: "--rendering-driver vulkan", frames: 1, menu: 90, one: 660, two: 0 }
+          - { name: short-none, args: "--rendering-method dummy", frames: 100000, menu: 32, one: 70, two: 0 }
+          - { name: short-d3d12-a, args: "--rendering-driver d3d12", frames: 1, menu: 90, one: 420, two: 240 }
+          - { name: short-d3d12-b, args: "--rendering-driver d3d12", frames: 1, menu: 90, one: 420, two: 240 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -105,9 +104,9 @@ jobs:
             if (-not $p.HasExited) { "STOPPED at the limit"; Stop-Process -Id $p.Id -Force; Start-Sleep 2 } else { "ended, code $($p.ExitCode), $([int]((Get-Date) - $t0).TotalSeconds) s" }
             Get-Content "$o\$name.log" -ErrorAction SilentlyContinue | Select-String 'Vulkan|D3D12|MEM |SHOT|ERROR|WARN' | Select-Object -First 40 | ForEach-Object { "$_".Substring(0, [math]::Min(400, "$_".Length)) }
           }
-          Play "menu" "--frames=40" 150
-          Play "town-1" "--payload-file=C:\proof\town.json --view=150,-150,600,60,-0.2 --frames=25 --motion=pan" 480
-          Play "town-2" "--payload-file=C:\proof\town.json --view=150,-150,600,60,-0.2 --frames=25 --motion=pan" 390
+          Play "menu" "--frames=$([math]::Max(40, ${{ matrix.frames }}))" ${{ matrix.menu }}
+          Play "town-1" "--payload-file=C:\proof\town.json --view=150,-150,600,60,-0.2 --frames=${{ matrix.frames }}" ${{ matrix.one }}
+          if (${{ matrix.two }}) { Play "town-2" "--payload-file=C:\proof\town.json --view=150,-150,600,60,-0.2 --frames=${{ matrix.frames }}" ${{ matrix.two }} }
           Remove-Item $o\*-0?.png, $o\*-1?.png -ErrorAction SilentlyContinue
           exit 0
       - uses: actions/upload-artifact@v4

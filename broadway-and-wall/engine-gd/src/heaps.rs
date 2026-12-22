@@ -9,6 +9,7 @@ extern "system" {
     fn HeapLock(h: isize) -> i32;
     fn HeapUnlock(h: isize) -> i32;
     fn HeapWalk(h: isize, e: *mut Entry) -> i32;
+    fn GetProcessHeaps(n: u32, heaps: *mut isize) -> u32;
 }
 
 #[derive(Default, Clone, Copy)]
@@ -54,15 +55,17 @@ pub fn walk(h: isize, limit: std::time::Duration) -> Census {
 }
 
 /// Every heap: its totals and its census, as JSON (MB).
-pub fn all(heaps: &[(isize, usize, usize)]) -> serde_json::Value {
+pub fn all() -> serde_json::Value {
+    let mut hs = [0isize; 256];
+    let n = (unsafe { GetProcessHeaps(256, hs.as_mut_ptr()) } as usize).min(256);
     let mb = |n: usize| ((n as f64) / 104857.6).round() / 10.0;
     let pair = |p: (usize, usize)| serde_json::json!([p.0, mb(p.1)]);
-    heaps.iter().enumerate().filter(|(i, h)| *i == 0 || h.2 > 4 << 20).map(|(i, h)| {
+    hs[..n].iter().enumerate().map(|(i, h)| {
         let t = std::time::Instant::now();
-        let c = walk(h.0, std::time::Duration::from_secs(8));
+        let c = walk(*h, std::time::Duration::from_secs(8));
         // re-spirv: the words, 8 bytes an instruction, four more arrays of 4, a result an id, the list nodes
         let respv = if c.instr.0 > 0 { c.words.1 + c.instr.1 * 3 + c.bound * 4 + c.lists.1 } else { 0 };
-        serde_json::json!({ "heap": i, "used": mb(h.1), "held": mb(h.2), "walk_ms": t.elapsed().as_millis() as u64, "whole": c.ended, "blocks": c.blocks, "bytes": mb(c.bytes),
+        serde_json::json!({ "heap": i, "used": mb(c.bytes), "walk_ms": t.elapsed().as_millis() as u64, "whole": c.ended, "blocks": c.blocks,
             "respv": mb(respv), "words": pair(c.words), "bound4": mb(c.bound * 4), "instr": pair(c.instr), "lists": pair(c.lists),
             "hist": c.hist.iter().map(|p| pair(*p)).collect::<Vec<_>>(),
             "spirv_at": c.magic[0].iter().map(|p| pair(*p)).collect::<Vec<_>>(), "dxbc_at": c.magic[1].iter().map(|p| pair(*p)).collect::<Vec<_>>(),
@@ -79,8 +82,11 @@ pub fn log_thread() {
         loop {
             std::thread::sleep(std::time::Duration::from_secs(10));
             let at = t0.elapsed().as_secs();
+            let t = std::time::Instant::now();
             let s = crate::memory::split();
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) { let _ = writeln!(f, "{{\"t\":{at},\"split\":{s}}}"); }
+            let ms = t.elapsed().as_millis();
+            let heaps = all();
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) { let _ = writeln!(f, "{{\"t\":{at},\"split_ms\":{ms},\"split\":{s},\"heaps\":{heaps}}}"); }
         }
     });
 }

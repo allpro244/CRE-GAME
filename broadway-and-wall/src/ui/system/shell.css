@@ -357,6 +357,8 @@
   color: var(--text);
   font-size: var(--fs-base);
 }
+/* a property's file takes a big window's width: its 3D view and its block map are worth the room */
+.app .page-property { --page-room: min(clamp(1180px, 100vw - 340px, 1560px), 100%); }
 .app .page-head {
   position: relative;
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;

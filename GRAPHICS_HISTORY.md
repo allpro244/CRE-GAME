@@ -725,3 +725,61 @@ Same views as the round above, September fair daylight at 15:15, Godot 4.8 Forwa
 Checks: `cargo test` in `mason/` (every design on 60 lots over its whole range at three levels, on wedges, Ls and long lots, and its gold line), 120 more random lots each, `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls and neighbours, and the desk played at nine floors from the empty lot to breaking ground. Not measured: frame time on a graphics card.
 
 Still weak: the older walls that stay (Sutton, River Court, the brick and loft walls, Lincoln Colonnade) are now what looks plain beside the new ones, and have not been improved. Next: the signature towers.
+
+## 2026-12-22 · Warehouse lofts, painted houses, garden balconies, and finished roofs on new towers
+
+Three more whole designs from rules (`mason/src/d/`), nineteen in all, for the places where most of the older walls still stood:
+
+| Design | After | Takes the place of | Floors | Side |
+| --- | --- | --- | --- | --- |
+| Warehouse lofts | Empire Stores, Brooklyn, 1885, and the Puck Building, New York, 1886 | the warehouse and trade walls of 3 to 7 floors | 1 to 7 | 9 to 46 m |
+| Painted houses | the Painted Ladies, San Francisco, 1895 | Queen Anne, and some small shops and homes built before 1926 | 2 to 5 | 9 to 45 m |
+| Garden balconies | Manhattan House, New York, 1951 | six in ten of the Sutton and River Court homes | 3 to 22 | 9 to 45 m |
+
+**Lighter glass and slate.** The near-black slabs in the skyline were one second colour of the Rounded Curtain Wall: its glass came in graphite, smoke or black. Seven second colours are now a stone or steel tone lighter (`facades.gd`: harbor#smoke, facet#pewter, prism#ink, outrigger#titanium, fluted#steel, parksouth#slate, sutton#slate, and a little lincoln#pewter), and the three darkest glass coatings give back more of the sky. No wall changed its shape or its number of triangles.
+
+**Towers that go up during a game have a finished roof.** A new tower in an older glass style (20 floors and up, or 9 and up in the postwar ones) ended in the same beige rim round a black lid, which is what the game's camera sees most of it. It takes a rooftop from the library now, as the town's own buildings do: garden, pool, court, farm, terrace or its plant behind a screen. Only the tall Fluted Piers keep their stepped crown, with a roof on it in place of the black plate.
+
+**More than half of the new tall buildings are whole designs.** Rivals' buildings and the desk's "Street's choice" from 1996 on took an older wall most of the time above 15 floors (offices of 26 floors and up: 9 in 10; homes of 41 floors and up: all, and 85% of them the same Brooklyn terracotta). `mason.gd` `OF_NOW` shares them out among Rod screens, Bronze frame, Offset frames, Tall arches and Limestone house. Low new buildings: homes over a shop of 1 to 4 floors no longer come out as 1870s Romanesque, shops of 3 to 11 floors no longer all as Metal Screens.
+
+| New buildings of 2001 to 2030 with a whole design | Before | Now |
+| --- | ---: | ---: |
+| Offices, 16 to 25 floors | 36% | 72% |
+| Offices, 26 to 40 floors | 10% | 50% |
+| Offices, 41 to 70 floors | 1% | 45% |
+| Homes, 16 to 25 floors | 46% | 77% |
+| Homes, 26 to 40 floors | 15% | 55% |
+| Homes, 41 to 70 floors | 0% | 40% |
+| Hotels, 26 to 40 floors | 17% | 60% |
+| Homes over shops, 26 to 40 floors | 0% | 47% |
+| Shops, 4 to 8 floors | 0% | 60% |
+
+(600 lots a row, before the signature towers take their share.)
+
+**The Build desk keeps the building in sight, and large.** The drawing and the 3D view stay at the top while the pictures of the designs scroll by, and the price and Break ground stay beside them. On a low window (under 780 pixels) they scroll away as before. The property file was 1,180 pixels wide on every screen, so on a 2560 × 1440 one the building had 300 × 340 pixels: the file now widens with the window up to 1,560, and the 3D view takes the larger share.
+
+| 3D view of the building, pixels | Before | Now |
+| --- | ---: | ---: |
+| 2560 × 1440 | 297 × 336 | 571 × 560 |
+| 1920 × 1080 | 297 × 336 | 571 × 413 |
+| 1600 × 900 | 297 × 336 | 320 × 361 |
+
+`mason row` draws two rows of a design back to back, as a block of narrow lots.
+
+| Buildings with a whole design | Before | Now |
+| --- | ---: | ---: |
+| Town, 435 buildings | 262 (60%) | 341 (78%) |
+| Largest city, 3,861 buildings | 2,074 (54%) | 2,728 (71%) |
+
+Same views as the rounds above, September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, yaw 40°.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Town 65,-147 · 300 m | 2,861 → 2,628 | 10.30M → 10.91M |
+| Town 65,-147 · 150 m | 2,862 → 2,674 | 11.02M → 11.68M |
+| Town 65,-147 · 600 m | 3,719 → 3,526 | 7.28M → 8.01M |
+| Town -150,-60 · 220 m | 2,904 → 2,721 | 11.24M → 12.46M |
+
+The figures were taken with the town as it starts, before the towers' new roofs and the new share of designs, which only touch what goes up during a game.
+
+Checks: `cargo test` in `mason/` (each design on 60 lots over its whole range at three levels, and on odd lots), `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls, neighbours and skyline, sixteen older walls side by side before and after their new colours, a town with 46 new towers before and after, and the desk played from the first card to opening day with the view held in place, light and dark, at 2560 × 1440, 1920 × 1080, 1600 × 900 and 1366 × 768. Not measured: frame time on a graphics card.

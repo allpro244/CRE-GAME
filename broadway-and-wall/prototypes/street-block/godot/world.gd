@@ -2631,6 +2631,7 @@ func _tower_top(mb: MB, ring: PackedVector2Array, h: float, fam: String) -> void
 	var width := sqrt(_area(ring))
 	var trim: Color = style_info[fam].trim
 	var metal := _lin("30353b" if "#" in fam else "726f65")
+	var lid := _lin("8b8f90" if "#" in fam else "96907f")
 	if key=="parksouth":
 		trim = _lin("574b40" if fam=="parksouth" else "374550")
 		metal = trim
@@ -2666,7 +2667,7 @@ func _tower_top(mb: MB, ring: PackedVector2Array, h: float, fam: String) -> void
 			var a := r[triangles[i]]
 			var b := r[triangles[i+1]]
 			var c := r[triangles[i+2]]
-			mb.tri(pier_metal,g3(a.x,a.y,z),g3(b.x,b.y,z),g3(c.x,c.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,metal)
+			mb.tri(pier_metal,g3(a.x,a.y,z),g3(b.x,b.y,z),g3(c.x,c.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,lid)
 
 
 # Keep the central pair of spines aligned on concentric setbacks.
@@ -6407,8 +6408,9 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			var plate := _cornered(top_ring,corner)
 			pitched = plate.size()==4 and absf(_area(plate))>120.0
 		var crown := str(d.get("crown", ""))
-		# a flat roof nobody shaped gets a rooftop people use, or the one the player picked
-		var plain: bool = crown=="" and roof=="" and not fam.begins_with("beaux") and not (floors>=20 and fam.get_slice("#",0) in TOWERS) and not (floors>=9 and fam.get_slice("#",0) in POSTWAR)
+		# a flat roof nobody shaped gets a rooftop people use, or the one the player picked (the piers of
+		# a tall fluted tower end in a stepped crown of their own: _tower_top)
+		var plain: bool = crown=="" and roof=="" and not fam.begins_with("beaux") and not (floors>=20 and fam.begins_with("fluted"))
 		var open := _cornered(top_ring,corner)
 		if corner == "tower":
 			# (beside the tower that rises a storey over the roof)

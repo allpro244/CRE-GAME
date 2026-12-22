@@ -21,6 +21,7 @@ import { usd, sf, pct } from "@/ui/format";
 import { appraisedAt, BrokerCalls, BrokerSwitch, liveBrokerCalls } from "@/ui/panels/broker";
 import { bankSale, useLabel, purseText, Row } from "@/ui/panels/shared";
 import { cashToClose } from "@/ui/afford";
+import { lateTitle, useReadInTurns } from "@/ui/readInTurns";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { buyQuote } from "@/iface/gen/actions";
 import { SiteFinder } from "@/ui/panels/SiteFinder";
@@ -775,6 +776,21 @@ export function BrokersPage() {
  * jobs and jobs are downstream of whether anybody wants to live here, and none
  * of that was visible either.
  */
+interface LandPrices { quarter: number; middle: number; dearest: number; best: number | null; outskirts: number | null }
+/** Today's land price per foot across the city, and at the best ground in it: the spread between them is what "location"
+ *  is worth in dollars. */
+function* readLandPrices(game: GameState, parcels: ParcelTable): Generator<void, LandPrices> {
+  const psf: { psf: number; d: number }[] = [];
+  for (const b of Object.keys(parcels)) {
+    yield;
+    const rec = resolveRec(parcels, game, b);
+    if (rec && rec.lotArea > 0) psf.push({ psf: landPsfNow(rec, game.econ), d: rec.demandScore });
+  }
+  psf.sort((a, b) => a.psf - b.psf);
+  const q = (f: number) => psf.length ? psf[Math.min(psf.length - 1, Math.floor(psf.length * f))].psf : 0;
+  const mean = (of: typeof psf) => of.length ? of.reduce((a, x) => a + x.psf, 0) / of.length : null;
+  return { quarter: q(0.25), middle: q(0.5), dearest: q(0.9), best: mean(psf.filter((x) => x.d >= 80)), outskirts: mean(psf.filter((x) => x.d <= 25)) };
+}
 export function LandValueChart() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -782,20 +798,11 @@ export function LandValueChart() {
   const h = game.econ.history ?? [];
   const e = game.econ;
 
-  // Today's land price per foot across the city, and at the best ground in it —
-  // the spread between them is what "location" is worth in dollars.
-  const psf = Object.keys(parcels).map((b) => {
-    const rec = resolveRec(parcels, game, b);
-    return rec && rec.lotArea > 0 ? { psf: landPsfNow(rec, e), d: rec.demandScore } : null;
-  }).filter(Boolean) as { psf: number; d: number }[];
-  psf.sort((a, b) => a.psf - b.psf);
-  const q = (f: number) => psf.length ? psf[Math.min(psf.length - 1, Math.floor(psf.length * f))].psf : 0;
-  const prime = psf.filter((x) => x.d >= 80);
-  const primeAvg = prime.length ? prime.reduce((a, x) => a + x.psf, 0) / prime.length : 0;
-  const fringe = psf.filter((x) => x.d <= 25);
-  const fringeAvg = fringe.length ? fringe.reduce((a, x) => a + x.psf, 0) / fringe.length : 0;
-
+  const land = useReadInTurns("landPrices", game, () => readLandPrices(game, parcels), [game, parcels]);
   const perSf = (v: number) => `${v < 1 ? "under $1" : `$${v.toFixed(0)}`} per sf of lot`;
+  const late = lateTitle(land, "land prices");
+  const psfRow = (k: string, v: (l: LandPrices) => string, more?: { strong?: boolean; title?: string }) =>
+    <Row k={k} v={land.got ? v(land.got) : "…"} {...more} late={land.late} title={late ?? more?.title} />;
 
   // both charts of land (here and City, Land) start at 100 on the first month
   const from = h[0]?.landIdx || e.landIdx || 1;
@@ -846,11 +853,11 @@ export function LandValueChart() {
         {yrsRow("Past year", 12)}
         {yrsRow("Past 5 years", 60)}
         {yrsRow("Past 20 years", 240)}
-        <Row k="Cheapest quarter" v={`up to ${perSf(q(0.25))}`} />
-        <Row k="Middle lot" v={perSf(q(0.5))} strong />
-        <Row k="Dearest tenth" v={`from ${perSf(q(0.9))}`} />
-        <Row k="Best areas" v={prime.length ? perSf(primeAvg) : "—"} title="Average where demand is 80 or more out of 100" />
-        <Row k="Outskirts" v={fringe.length ? perSf(fringeAvg) : "—"} title="Average where demand is 25 or less out of 100" />
+        {psfRow("Cheapest quarter", (l) => `up to ${perSf(l.quarter)}`)}
+        {psfRow("Middle lot", (l) => perSf(l.middle), { strong: true })}
+        {psfRow("Dearest tenth", (l) => `from ${perSf(l.dearest)}`)}
+        {psfRow("Best areas", (l) => l.best !== null ? perSf(l.best) : "—", { title: "Average where demand is 80 or more out of 100" })}
+        {psfRow("Outskirts", (l) => l.outskirts !== null ? perSf(l.outskirts) : "—", { title: "Average where demand is 25 or less out of 100" })}
       </div>
 
       {/* THE CITY'S OWN SERIES USED TO BE PRINTED HERE TOO — population, jobs,

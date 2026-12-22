@@ -38,7 +38,7 @@ import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } f
 import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/iface/gen/fund";
 import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
-import { nwOf } from "@/ui/derive";
+import { lastReadings, nwOf } from "@/ui/derive";
 import { usd as usdShort, usdSigned } from "@/ui/format";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
 import { newGoal, goalVerdict } from "@/iface/gen/goals";
@@ -3077,6 +3077,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // load — a waterfall diffed across two campaigns would be fiction. The
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
+      lastReadings.clear();
       set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
       // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
       // belong to a run that no longer exists; the next game-over card must not

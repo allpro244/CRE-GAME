@@ -4,7 +4,7 @@ import type { GameState } from "@/shared/engineTypes";
 import { START_YEAR } from "@/shared/types";
 import { cityList, cityName } from "@/citygen/index.mjs";
 import { goalDef } from "@/iface/gen/goals";
-import { describeSetup } from "@/shared/setup";
+import { describeGame } from "@/state/city";
 
 /**
  * YOUR RUNS, KEPT ACROSS RUNS. A hundred-year town has no win screen and a
@@ -28,7 +28,7 @@ export interface RunRecord {
   /** The goal chosen at the start, and how it went. */
   goal?: string;
   goalResult?: "met" | "missed" | "open";
-  /** Which world it was played in (setup.ts describeSetup). */
+  /** Which world it was played in (city.ts describeGame). */
   setup?: string;
   /** Played under ironman save rules (setup.ts). */
   ironman?: boolean;
@@ -67,7 +67,7 @@ export function recordRun(g: GameState) {
     bestYear: best ? START_YEAR + best.y : null,
     over: !!g.gameOver,
     updatedAt: Date.now(),
-    ...(g.setup ? { setup: describeSetup(g.setup) } : {}),
+    setup: describeGame(g),
     ...(g.setup?.ironman ? { ironman: true } : {}),
     ...(g.goal ? { goal: goalDef(g.goal.id).label, goalResult: g.goal.doneM !== undefined ? "met" as const : g.goal.failedM !== undefined ? "missed" as const : "open" as const } : {}),
   };
@@ -83,7 +83,8 @@ export default function RunRecorder() {
     if (!s.game) return;
     const yearClosed = s.yearReviewY !== null && s.yearReviewY !== p.yearReviewY;
     const ended = !!s.game.gameOver && !p.game?.gameOver;
-    const goalDecided = s.goalCard !== null && s.goalCard !== p.goalCard;
+    const decided = (g: GameState | null) => g?.goal?.doneM ?? g?.goal?.failedM;
+    const goalDecided = s.game.seed === p.game?.seed && decided(s.game) !== undefined && decided(p.game) === undefined;
     if (yearClosed || ended || goalDecided) recordRun(s.game);
   }), []);
   return null;

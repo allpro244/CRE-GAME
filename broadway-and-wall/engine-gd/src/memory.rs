@@ -88,7 +88,8 @@ pub fn split() -> String {
 
 /// re-spirv's copy of the shaders, by the first words of its lists: a shader's words start with SPIR-V's own number, its
 /// list of instructions starts {5, none}, {n, none}; the others take four times its size, and four bytes an id.
-/// Walks the whole heap with it locked: see the time in CPU_USE_REPORT.md, never made during play.
+/// Within 1% of a full count of the lists (Windows runner, 1,391 MB in a small town). Locks the heap while it walks it:
+/// 0.07 to 0.25 s for 1.3 million blocks there, so never made during play.
 #[cfg(windows)]
 pub fn shader_copy(heap: isize) -> usize {
     #[repr(C)]

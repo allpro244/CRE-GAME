@@ -43,7 +43,7 @@ for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 {
   const heavy = E.leaseholdQuote(g, parcels, bbl);
   const land = heavy.price, owed = heavy.payoff;
-  if (owed > land) check(!heavy.ok && /mortgage/.test(heavy.why ?? ""), `a ${K(owed)} mortgage over ${K(land)} of land is refused, and says why`);
+  check(owed > land && !heavy.ok && /mortgage/.test(heavy.why ?? ""), `a ${K(owed)} mortgage over ${K(land)} of land is refused, and says why`);
   // pay it down to half the land's value so the sale can retire it
   const target = Math.round(land * 0.5);
   const bal = g.holdings[bbl].loan.balance;

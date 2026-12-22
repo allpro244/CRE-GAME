@@ -100,6 +100,7 @@ if (pack2.length >= 4) {
     // At or above the ask they take the ask — even if you overbid.
     E.openReoPortfolio(g, parcels, "First Harbor", pack2.filter((b) => !g.holdings[b]).slice(0, 4), rival.name, 6_000_000);
     const p3 = (g.portfolios ?? []).find((x) => x.reo && x.id !== p2.id);
+    check(!!p3, "third REO package lists");
     if (p3) {
       g.cash = Math.max(g.cash, p3.ask * 1.1);
       const pay = E.offerStreetBook(g, parcels, p3.id, Math.round(p3.ask * 1.05));

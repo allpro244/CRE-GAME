@@ -45,7 +45,7 @@ var _t0 := 0
 var _times: Array = []
 
 func _lap(what: String) -> void:
-	var t := Time.get_ticks_usec()
+	var t: int = W._clock()
 	if what != "":
 		_times.append("%s %.0f" % [what, (t - _t0) / 1000.0])
 	_t0 = t
@@ -287,6 +287,7 @@ func build_ground(world) -> void:
 	_index_ground()
 	_clean_faces()
 	_lap("index")
+	await W.breathe("index")
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.76, 0.75, 0.73), 0.25, {"desat": 0.95}),
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.85, 0.84, 0.82), 0.25, {"desat": 0.95}),
@@ -320,6 +321,7 @@ func build_ground(world) -> void:
 	# the water look is step 4's (water.gdshader + atmosphere.gd shore foam): one material set, driven by the atmosphere
 	_M = M
 	_lap("materials")
+	await W.breathe("materials")
 	water_mat = W._water_mat(0.0)
 	var shallow_mat: ShaderMaterial = W._water_mat(1.0)
 	var sea = W.get_script().MB.new()
@@ -375,16 +377,19 @@ func build_ground(world) -> void:
 	W._ground(mb, "seawall", M["coping"], -0.7, 0.5, M["seawall"])
 	W._ground(mb, "pier", M["deck"], 0.0, 0.6, M["seawall"])
 	_lap("ground_polys")
+	await W.breathe("ground_polys")
 	M["snowbank"] = _shader("res://snowbank.gdshader", {"noise": _noise_tex(0.08, 61)})
-	_kerbs(mb, M)
+	await _kerbs(mb, M)
 	set_process(true)     # the snowbanks are built the first time snow lies (_process)
 	_lap("kerbs")
-	_markings(mb, M)
+	await W.breathe("kerbs")
+	await _markings(mb, M)
 	_lap("markings")
+	await W.breathe("markings")
 	# the wheel tracks and oil are see-through layers over every lane: their own squares, drawn to WEAR_RANGE
 	var wmb = W.get_script().MB.new()
 	wmb.tile = GROUND_TILE
-	_wear(wmb)
+	await _wear(wmb)
 	for mc in wmb.commit_tiles_centred():
 		var wmi := MeshInstance3D.new()
 		wmi.mesh = mc[0]
@@ -394,10 +399,12 @@ func build_ground(world) -> void:
 		wmi.visibility_range_end = WEAR_RANGE
 		add_child(wmi)
 		wear_mis.append(wmi)
-	_lanes(mb, M)
+	await _lanes(mb, M)
 	_lap("wear")
-	_plan_trees()
+	await W.breathe("wear")
+	await _plan_trees()
 	_lap("plan_trees")
+	await W.breathe("plan_trees")
 	# park paths: gravel between steel edging strips, and the lawn worn thin and muddy
 	# along both edges where people step off
 	var worn := _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.24, 0.14), "amount": 0.75, "rough": 0.9})
@@ -414,10 +421,13 @@ func build_ground(world) -> void:
 			_dashes(mb, M["edging"], l, 0.07, KERB_H + 0.055, 1.0, 0.0, side * 1.22)
 	_tree_pits(mb, M)
 	_lap("tree_pits")
+	await W.breathe("tree_pits")
 	_piers(mb, M)
 	_lap("piers")
+	await W.breathe("piers")
 	_shoreline(mb, M["sand"], M["kerb"], _ground_mat("coast_sand_01", 4.0, Color(0.78, 0.7, 0.58), 0.2))
 	_lap("shore_parks_paths")
+	await W.breathe("shore_parks_paths")
 	# the ground in squares (GROUND_TILE): one mesh for the whole city was drawn whole every frame, on and
 	# off screen. The PC benchmark (2026-12-17, Great City, ultra, fly-low): streets off 40.4 -> 59.4 fps,
 	# of which trees and furniture ~2 ms; the ground, kerbs, markings and wear the rest.
@@ -430,6 +440,7 @@ func build_ground(world) -> void:
 		add_child(mi)
 		ground_mis.append(mi)
 	_lap("ground_mesh")
+	await W.breathe("ground_mesh")
 
 
 # The park paths, less the fan the generator lays into a hub (a fountain, a square's middle):
@@ -623,6 +634,7 @@ func _build_banks() -> void:
 # the kerb face (_ground draws them).
 func _kerbs(mb, M: Dictionary) -> void:
 	for line in P["lines"].get("curb", []):
+		await W.breathe("kerbs")
 		var l := _line(line)
 		if l.size() < 2:
 			continue
@@ -669,6 +681,7 @@ func _markings(mb, M: Dictionary) -> void:
 		var mk := int(key.substr(10))
 		var seen := {}
 		for i in lines.size():
+			await W.breathe("markings")
 			var l := _line(lines[i])
 			if l.size() < 2:
 				continue
@@ -1049,6 +1062,7 @@ func _lanes(mb, M: Dictionary) -> void:
 	var trench := _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
 	var pot = W._flat(Color(0.05, 0.05, 0.05), 0.9)
 	for f in P.get("faces", []):
+		await W.breathe("lanes")
 		var pts := _line(f["p"])
 		var hw: Array = f["hw"]; var sw: Array = f["sw"]
 		for i in pts.size() - 1:
@@ -1175,6 +1189,7 @@ func _wear(mb) -> void:
 		var lines: Array = P["lines"].get(key, [])
 		var ws: Array = P.get("linew", {}).get(key, [])
 		for i in lines.size():
+			await W.breathe("wear")
 			var l := _line(lines[i])
 			if l.size() < 2:
 				continue
@@ -1214,6 +1229,7 @@ func _strip_uv(mb, mat, a: Vector2, b: Vector2, off: float, w: float, z: float) 
 # bigger tree. Clear of the corners, the hydrant spots and the bus stop.
 func _plan_trees() -> void:
 	for f in P.get("faces", []):
+		await W.breathe("plan_trees")
 		var pts := _line(f["p"])
 		var hw: Array = f["hw"]; var sw: Array = f["sw"]
 		for i in pts.size() - 1:
@@ -1759,8 +1775,10 @@ func build_furniture(world) -> void:
 	var kit := {}
 	for k in KIT_PARTS:
 		kit[k] = _kit_part("res://props/street_kit/%s.glb" % k)
+		await W.breathe("kit " + k)
 	for kind in ["entry_garden","weedbrush","receiver","genset"]:
 		kit[kind] = _kit_part("res://kit/%s.glb" % kind)
+		await W.breathe("kit " + kind)
 	kit["lamp"] = _kit_part("res://props/street_lamp_01/street_lamp_01.gltf")
 	# parked cars: life's own meshes from cars.bin (life_meshes.gd, no resource loader: the
 	# glb's materials compiled a shader variant at load, ~230 ms), the glb if it is missing
@@ -1780,6 +1798,7 @@ func build_furniture(world) -> void:
 	for sp in TREES:
 		kit[sp] = _kit_part("res://props/street_kit/%s.glb" % sp)
 		kit[sp + "_lod"] = _kit_part("res://props/street_kit/%s_lod.glb" % sp)
+		await W.breathe("kit " + sp)
 	_kit = kit            # the parking reads the cars' lengths from it
 	# sidewalk sheds first: the street trees along their runs are not planted
 	_plan_sheds()
@@ -1827,19 +1846,26 @@ func build_furniture(world) -> void:
 		var q2: Vector2 = st[0]
 		_put("litter", g3(q2.x, q2.y, KERB_H + 0.02), hsh(q2.x, q2.y, 80) * TAU, Color.WHITE, 0.7)
 	_lap("load_kit_trees")
-	_faces()
+	await W.breathe("load_kit_trees")
+	await _faces()
 	_lap("faces")
+	await W.breathe("faces")
 	_stations()
 	_lap("stations")
+	await W.breathe("stations")
 	_corner_posts()
 	_tactiles()
 	_lap("posts")
+	await W.breathe("posts")
 	_waterfront()
 	_lap("waterfront")
+	await W.breathe("waterfront")
 	_harbour()
 	_lap("harbour")
+	await W.breathe("harbour")
 	_parks()
 	_lap("parks")
+	await W.breathe("parks")
 	for q in P["points"].get("bench", []):
 		if _in_garden(Vector2(q[0],q[1])):
 			continue
@@ -1860,12 +1886,15 @@ func build_furniture(world) -> void:
 					_put("manhole", g3(p.x, p.y, 0.05), hsh(p.x, p.y) * TAU)
 					s += 35.0 + 30.0 * hsh(p.x, p.y, 7)
 	_lap("benches_manholes")
+	await W.breathe("benches_manholes")
 	_place_sheds()
 	for v in vendors:
 		_put(v[0], g3(v[1].x, v[1].y, KERB_H), v[2])
 	_lap("sheds_vendors")
-	_commit(kit)
+	await W.breathe("sheds_vendors")
+	await _commit(kit)
 	_lap("commit_multimeshes")
+	await W.breathe("commit_multimeshes")
 	_index_lots()
 	# vacant lots are many and far between: dressed nearest the camera first over the
 	# next frames (all at once for a picture)
@@ -1876,7 +1905,10 @@ func build_furniture(world) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--lazy-yards":      # measure the game's path in a picture run
 			one_shot = false
+	_flush_queued = true       # one flush of them all below, none between the slices
+	W.going_up("yards", P["parcels"].size())
 	for p in P["parcels"]:
+		W.raised[0] += 1
 		var bbl := str(p["bbl"])
 		if not one_shot and _lot_cls.get(bbl, "") == "land" and _lot_footprints(bbl).is_empty() and not W.dyn.has(bbl):
 			_vac_queue.append(bbl)
@@ -1885,10 +1917,13 @@ func build_furniture(world) -> void:
 		if not y.is_empty():
 			yards[bbl] = y
 			_mark(bbl)
+		await W.breathe("yards")
 	set_process(true)
 	_lap("yard_items")
+	await W.breathe("yard_items")
 	_flush_yards()
 	_lap("yards")
+	await W.breathe("yards")
 	print(timing())
 
 
@@ -1896,6 +1931,7 @@ func build_furniture(world) -> void:
 # corners, a bus shelter on the wide streets, a sign now and then.
 func _faces() -> void:
 	for f in P.get("faces", []):
+		await W.breathe("faces")
 		var pts := _line(f["p"])
 		var hw: Array = f["hw"]; var sw: Array = f["sw"]
 		var n := pts.size()
@@ -2412,6 +2448,7 @@ func _commit(kit: Dictionary) -> void:
 	_car_mat = ShaderMaterial.new()
 	_car_mat.shader = load("res://life_car.gdshader")
 	for kind in xf:
+		await W.breathe("street props " + kind)
 		for cell in xf[kind]:
 			for mmi in _batch(kind, xf[kind][cell]):
 				add_child(mmi)

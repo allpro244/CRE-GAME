@@ -347,7 +347,7 @@ func _build_ground() -> void:
 	# streets.gd (step 3) draws the ground, kerbs, markings, water and waterfront
 	streets = preload("res://streets.gd").new()
 	add_child(streets)
-	streets.build_ground(self)
+	await streets.build_ground(self)
 
 
 # ------------------------------------------------------------------ buildings
@@ -4686,14 +4686,15 @@ func _build_cell(key: String) -> void:
 
 var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
 
-func _build_buildings() -> void:
+# The town's lots and volumes, and every kit part that hangs on them: what the street furniture and the cells read.
+func _plan_buildings() -> void:
 	_start_field()
 	lobby_walls.clear()
 	lobby_points.clear()
 	approach_points.clear()
 	skyline_roofs.clear()
 	roof_clearance.clear()
-	var t := Time.get_ticks_usec()
+	var t := _clock()
 	for p in P["parcels"]:
 		var r := _ring2(p["ring"])
 		lot_ring[str(p["bbl"])] = r
@@ -4712,19 +4713,33 @@ func _build_buildings() -> void:
 			prop_owner = str(b["bbl"])
 			_roof_kit(b, r)
 			prop_owner = ""
-	bt["roofkit"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
+			await breathe("roof kits")
+	bt["roofkit"] = _since(t); t = _clock()
 	if bidx.is_empty():
 		_bidx_build()
-	bt["bidx"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
+	bt["bidx"] = _since(t); t = _clock()
 	for b in P["buildings"]:
 		prop_owner = str(b["bbl"])
 		_wall_kit(b)
 		prop_owner = ""
-	bt["wallkit"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
+		await breathe("wall kits")
+	bt["wallkit"] = _since(t)
+
+
+func _build_buildings() -> void:
+	await _plan_buildings()
+	await _build_cells()
+
+
+func _build_cells() -> void:
+	var t := _clock()
+	going_up("buildings", vols_by_cell.size())
 	for key in vols_by_cell:
 		_build_cell(key)
+		raised[0] += 1
+		await breathe("cell " + key)
 	_bind_field()
-	bt["cells"] = (Time.get_ticks_usec() - t) / 1000
+	bt["cells"] = _since(t)
 
 
 # ARCADES. A freestanding post-war office or apartment tower often stands on columns: the ground
@@ -7329,11 +7344,11 @@ func _far_prop(m: Mesh) -> Mesh:
 	_far_cache[m] = out
 	return out
 
-func _build_props() -> void:
-	props_baked = true
-	var tk := Time.get_ticks_usec()
+func _plan_props() -> void:
+	var tk := _clock()
 	_proc_props()
-	bt["kitload"] = (Time.get_ticks_usec() - tk) / 1000
+	bt["kitload"] = _since(tk)
+	await breathe("kit")
 	prop_meshes["lamp"] = _load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
 	prop_meshes["ac"] = _load_prop("res://props/exterior_aircon_unit/exterior_aircon_unit.gltf")
 	# the payload's trees (parks, squares) are placed by streets.gd with the game-weight kit tree
@@ -7374,6 +7389,11 @@ func _build_props() -> void:
 					_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
 				s += 24.0
 			acc = s - L
+		await breathe("lamps")
+
+
+func _build_props() -> void:
+	props_baked = true
 	for kind in prop_xf:
 		var parts: Array = prop_meshes.get(kind, [])
 		# a light part (a few dozen triangles: rooftop vents, small kit pieces) is drawn a MultiMesh per
@@ -7385,6 +7405,7 @@ func _build_props() -> void:
 				heavy.append(part)
 			else:
 				_props_merged(kind, part)
+		await breathe("prop " + kind)
 		for cell in prop_xf[kind]:
 			var xs: Array = prop_xf[kind][cell]
 			var c := Vector3.ZERO
@@ -7431,7 +7452,7 @@ func _build_props() -> void:
 				add_child(fmi)
 				props.append(fmi)
 				prop_mmis[pk].append([fmm, c, part[1]])
-	streets.build_furniture(self)
+			await breathe("prop " + kind)
 	if reflection_field and reflection_field.ground_texture:
 		var crowns := reflection_field.canopy_image(streets.xf)
 		var texture := ImageTexture.create_from_image(crowns)
@@ -7554,28 +7575,76 @@ func _eye_boxes_near(pt: Vector2, ey: float) -> Array:
 
 # ------------------------------------------------------------------ entry points
 
+# THE TOWN GOES UP A SLICE A FRAME while the start screen shows (shell.gd _raise_city): a pause falls only between two
+# pieces of work, so it is the same town, and the window answers all the while. `slice_ms` 0 builds it in one call, as
+# the tools and pictures do.
+var slice_ms := 0.0
+var slice_from := 0
+var idle_us := 0               # the time it was not building: the frames between the slices
+var worst := [0.0, ""]         # the longest slice, ms, and what was being built when it ended
+var at := "ground"             # what is going up: ground, streets, yards, buildings, last
+var raised := [0, 1]           # how much of it, of how much
+var before_cells := Callable() # called just before the buildings: what the game already knows of them (the shell's)
+
+func going_up(what: String, of: int) -> void:
+	at = what
+	raised = [0, maxi(1, of)]
+
+func breathe(what: String) -> void:
+	if slice_ms <= 0.0: return
+	var now := Time.get_ticks_usec()
+	var ms := (now - slice_from) / 1000.0
+	if ms < slice_ms: return
+	if ms > worst[0]: worst = [ms, what]
+	await get_tree().process_frame
+	slice_from = Time.get_ticks_usec()
+	idle_us += slice_from - now
+
+
+# microseconds spent building so far, and the milliseconds since an earlier reading
+func _clock() -> int:
+	return Time.get_ticks_usec() - idle_us
+
+func _since(t: int) -> int:
+	return (_clock() - t) / 1000
+
+
 func build(payload: Dictionary) -> void:
-	var t0 := Time.get_ticks_msec()
+	var from := Time.get_ticks_usec()
+	slice_from = from
+	var t0 := _clock()
 	var ph := {}
-	var tp := Time.get_ticks_msec()
+	var tp := _clock()
 	P = payload
 	_make_materials()
-	ph["materials"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
-	_build_ground()
-	ph["ground"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
+	await breathe("materials")
+	ph["materials"] = _since(tp); tp = _clock()
+	await _build_ground()
+	ph["ground"] = _since(tp); tp = _clock()
 	for lm in P.get("landmarks", []):
 		landmark_bbls[str(lm["bbl"])] = true
-	_build_buildings()
-	ph["buildings"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
+	await _plan_buildings()
+	ph["plan"] = _since(tp); tp = _clock()
+	going_up("streets", 1)
+	await _plan_props()
+	await streets.build_furniture(self)
+	ph["furniture"] = _since(tp); tp = _clock()
+	if before_cells.is_valid(): before_cells.call()
+	await _build_cells()
+	ph["buildings"] = _since(tp); tp = _clock()
+	going_up("last", 1)
 	if not landmark_bbls.is_empty():
 		var lmn := preload("res://landmarks.gd").new()
 		add_child(lmn)
 		lmn.build(self, P["landmarks"])
-	ph["landmarks"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
-	_build_props()
-	ph["props"] = Time.get_ticks_msec() - tp
+		await breathe("landmarks")
+	ph["landmarks"] = _since(tp); tp = _clock()
+	await _build_props()
+	ph["props"] = _since(tp)
 	print("WORLD built %s: %d lots, %d volumes, %d chunks, %d prop groups in %d ms %s buildings %s" % [
-		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), Time.get_ticks_msec() - t0, ph, bt])
+		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), _since(t0), ph, bt])
+	if slice_ms > 0.0:
+		print("WORLD went up in %d ms with the frames between, longest slice %.0f ms (%s)" % [(Time.get_ticks_usec() - from) / 1000, worst[0], worst[1]])
 
 
 # items: [{bbl, cls, h, floors, year, cons, prog, stopped, cov}] -- every lot the game has changed
@@ -7601,10 +7670,23 @@ func set_dyn(items: Array) -> void:
 	for bbl in dyn:
 		if not old.has(bbl):
 			touched[cell_of_bbl.get(bbl, "")] = true
+	for bbl in moved: _cells_against(bbl, touched)
 	if not touched.is_empty(): reflection_revision += 1
 	for key in touched:
 		if reflection_field and key != "": reflection_field.changed[key] = true
 		_queue_cell(key)
+
+
+# The cells with a wall against this lot: what stands there decides whether that wall is a blank party wall or has
+# windows (_cover, 1.2 m out), so they are drawn again when it goes or comes back.
+func _cells_against(bbl: String, into: Dictionary) -> void:
+	if bidx.is_empty(): _bidx_build()
+	for v in vols_of_bbl.get(bbl, []):
+		var near: Rect2 = v[4].grow(1.2)
+		for cx in range(floori(near.position.x / 30.0), floori(near.end.x / 30.0) + 1):
+			for cy in range(floori(near.position.y / 30.0), floori(near.end.y / 30.0) + 1):
+				for it in bidx.get(Vector2i(cx, cy), []):
+					if near.intersects(it[4]): into[cell_of_bbl.get(it[3], _cell_key(_centroid(it[0])))] = true
 
 
 # CELLS REBUILT A FEW A FRAME. A month's empty shops and the player's buildings each touch many cells, and
@@ -7628,7 +7710,14 @@ func _process(_delta: float) -> void:
 	rebuild_due_cells(true)
 
 
-func rebuild_due_cells(budgeted: bool) -> void:
+# the cells due now, `ms` of them a frame
+func settle(ms: float) -> void:
+	while not cells_due.is_empty():
+		rebuild_due_cells(true, ms)
+		await get_tree().process_frame
+
+
+func rebuild_due_cells(budgeted: bool, budget := CELL_BUDGET_MS) -> void:
 	if cells_due.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
@@ -7637,7 +7726,7 @@ func rebuild_due_cells(budgeted: bool) -> void:
 		cells_due_set.erase(key)
 		_build_cell(key)
 		cells_run[0] += 1
-		if budgeted and (Time.get_ticks_usec() - t0) / 1000.0 >= CELL_BUDGET_MS:
+		if budgeted and (Time.get_ticks_usec() - t0) / 1000.0 >= budget:
 			break
 	cells_run[1] += 1
 	cells_run[2] = maxf(cells_run[2], (Time.get_ticks_usec() - t0) / 1000.0)

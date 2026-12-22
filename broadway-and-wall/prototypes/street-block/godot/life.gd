@@ -23,6 +23,8 @@ func build(P: Dictionary) -> void:
 			RenderingServer.global_shader_parameter_add(g, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	if OS.get_environment("LIFE_WET") != "":
 		RenderingServer.global_shader_parameter_set("city_wet", float(OS.get_environment("LIFE_WET")))   # pictures of the rain
+	var w = get_parent()
+	var rest := func(what: String): if w != null and w.has_method("breathe"): await w.breathe(what)
 	var t0 := Time.get_ticks_msec()
 	var tl := []
 	for p in P["parcels"]:
@@ -32,26 +34,30 @@ func build(P: Dictionary) -> void:
 		lot_c[str(p["bbl"])] = c / maxf(1.0, r.size())
 	if not CLOCK.running:
 		add_child(CLOCK.new())   # (a tool's own scene, without the project's autoloads)
+	tl.append("lots %d" % (Time.get_ticks_msec() - t0))
+	await rest.call("lots"); t0 = Time.get_ticks_msec()
 	if OS.get_environment("LIFE_OFF") != "":
 		visible = false   # debugging: the city without its life
 		process_mode = Node.PROCESS_MODE_DISABLED
 	traffic = preload("res://traffic.gd").new()
 	add_child(traffic)
 	traffic.build(P)
-	tl.append("streets %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	tl.append("streets %d" % (Time.get_ticks_msec() - t0))
+	await rest.call("traffic"); t0 = Time.get_ticks_msec()
 	flow = preload("res://flow.gd").new()
 	add_child(flow)
 	flow.build(P, traffic, CARS)
-	tl.append("flow %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	tl.append("flow %d" % (Time.get_ticks_msec() - t0))
+	await rest.call("flow"); t0 = Time.get_ticks_msec()
 	people = preload("res://people.gd").new()
 	add_child(people)
 	people.build(P)
 	# benches and bus shelters to sit and wait at (streets.gd's furniture, if it is built)
-	var w = get_parent()
 	if w != null and "streets" in w and w.streets != null and "xf" in w.streets:
 		people.set_seats(w.streets.xf)
 		people.set_obstacles(w.streets)
-	tl.append("people %d" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	tl.append("people %d" % (Time.get_ticks_msec() - t0))
+	await rest.call("people"); t0 = Time.get_ticks_msec()
 	signs = preload("res://signs.gd").new()
 	add_child(signs)
 	signs.build(P)

@@ -16,6 +16,7 @@
 // Nothing here changes a rule or a number: it only presses the game's own buttons.
 import { godotMessage } from "./message";
 import { useStore } from "@/state/store";
+import { riseNow, riseSubscribe } from "@/state/cityRise";
 import { runClicks } from "./benchClicks";
 import { ifaceTotals } from "@/iface/runtime";
 
@@ -255,7 +256,7 @@ async function script(send: (m: object) => void): Promise<void> {
       const t0 = performance.now();
       const built = waitFor((m) => m.t === "bench-built", 30 * 60000);
       let tCity = 0;
-      const unsub = useStore.subscribe((s) => { if (!tCity && s.city) tCity = performance.now() - t0; });
+      const unsub = riseSubscribe(() => { if (!tCity && riseNow().cut) tCity = performance.now() - t0; });
       // (the click test buys fifty buildings: a sandbox firm with the cash for them, in the same town and economy)
       const rich = one || cfg.cam === "clicks";
       await st().startRun("somewhere", cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);

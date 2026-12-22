@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "188821f15152c686",
+  "fnv": "843cd04e6676b5a0",
   "month": 1,
   "cash": 2505701,
-  "why": "#1843, #1844, #1845: a bank loss stays lost, firms keep to the smallest loan, a package reads the owner books"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "69b2b6d08ce370bd",
+  "fnv": "f225d4822363cefe",
   "month": 13,
   "cash": 1856821.045688703,
-  "why": "#1843, #1844, #1845: a bank loss stays lost, firms keep to the smallest loan, a package reads the owner books"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e00b8db72aae2a07",
+  "fnv": "9276b6ff53873261",
   "month": 61,
   "cash": 1976206.1874691604,
-  "why": "#1843, #1844, #1845: a bank loss stays lost, firms keep to the smallest loan, a package reads the owner books"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "07dd5cdf219c3795",
+  "fnv": "7d61fad7890443ec",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1843, #1844, #1845: a bank loss stays lost, firms keep to the smallest loan, a package reads the owner books"
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "708f3b5e0ced95ee",
+  "fnv": "4b28bdfe59a420e4",
   "month": 240,
-  "cash": 137765.96632767236,
-  "why": "#1843, #1844, #1845: a bank loss stays lost, firms keep to the smallest loan, a package reads the owner books"
+  "cash": 137765.21712741666,
+  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
  }
 }

@@ -10,7 +10,8 @@ use crate::fmath::{log, pow};
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::{JsMap, JsNum};
 use crate::state::types::*;
-use super::{land, lots, rent, value};
+use super::room::Recs;
+use super::{land, lanes, lots, rent, value};
 use super::tables as T;
 
 const COMM: [&str; 3] = ["office", "retail", "industrial"];
@@ -167,29 +168,39 @@ fn move_preleased_in(s: &GameState, m: Option<&crate::land::market::Market>, rec
     out
 }
 
-/// The street's resolved record of a lot, if it is not the player's (eligible / flatsEligible share the read).
-fn street_rec(s: &GameState, parcels: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<ParcelRecord> {
-    if s.holdings.get(bbl).is_some() { return None; }
-    let r = lots::resolve_rec(parcels, s, snap, bbl)?;
-    if r.class == AssetClass::Land || r.class == AssetClass::House || !(r.bldgArea.0 > 0.0) { return None; }
-    Some(r)
+/// A lot as the street's registers read it, on the state before either moves: whether its building is one the street lets
+/// (`firms` to firms, `homes` as flats), whether it is on that register already, and its record where it joins one.
+struct LotRead { firms: bool, on_firms: bool, homes: bool, on_homes: bool, rec: Option<ParcelRecord> }
+fn read_lot(s: &GameState, recs: Recs, bbl: &str) -> LotRead {
+    let on_firms = s.econ.streetRolls.as_ref().is_some_and(|r| r.get(bbl).is_some());
+    let on_homes = s.econ.flatRolls.as_ref().is_some_and(|r| r.get(bbl).is_some());
+    // the player's own is not the street's (eligible / flatsEligible share the read)
+    let rec = if s.holdings.get(bbl).is_some() { None } else { recs(bbl) }
+        .filter(|r| r.class != AssetClass::Land && r.class != AssetClass::House && r.bldgArea.0 > 0.0);
+    let firms = rec.as_ref().is_some_and(lots::is_commercial);
+    let homes = rec.as_ref().is_some_and(|r| lots::use_rentable_sf(r, "multifamily") > 0.0);
+    LotRead { firms, on_firms, homes, on_homes, rec: rec.filter(|_| (firms && !on_firms) || (homes && !on_homes)) }
 }
 
 /// syncStreetRolls (streetRolls.ts) over `bbls`
 pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls: &[String]) {
     let opening = s.econ.streetRolls.is_none();
     if s.econ.streetRolls.is_none() { s.econ.streetRolls = Some(JsMap::new()); }
-    let mut snap = lots::TownSnap::new(s, parcels);
-    let recs: Vec<Option<ParcelRecord>> = bbls.iter().map(|b| street_rec(s, parcels, &mut snap, b)).collect();
+    // each lot is read first, shared out: what the loops below write (the registers, the firms looking, the pre-lets) moves
+    // no record, and no lot but its own on a register
+    let read: Vec<LotRead> = {
+        let st: &GameState = s;
+        let (lp, snap) = (value::LandPx::new(&st.econ, None), std::cell::RefCell::new(lots::TownSnap::new(st, parcels)));
+        lanes::read(st, &lp, &|b: &str| lots::resolve_rec(parcels, st, &mut snap.borrow_mut(), b), bbls.len(), 64, |_, recs, i| read_lot(st, recs, &bbls[i]))
+    };
     let market = land::market_of(&s.econ);
     let month = s.month.0;
-    for (bbl, base) in bbls.iter().zip(&recs) {
-        let rec = base.as_ref().filter(|r| lots::is_commercial(r));
-        let has = s.econ.streetRolls.as_ref().unwrap().get(bbl).is_some();
-        if rec.is_none() || has {
+    for (bbl, lot) in bbls.iter().zip(&read) {
+        let has = lot.on_firms;
+        if !lot.firms || has {
             if let Some(p) = s.econ.preleased.as_mut() { if p.get(bbl).is_some() { p.remove(bbl); } }
         }
-        let Some(rec) = rec else {
+        if !lot.firms {
             if has {
                 let mut gone = s.econ.streetRolls.as_mut().unwrap().remove(bbl).unwrap();
                 if s.holdings.get(bbl).is_none() {
@@ -197,8 +208,8 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
                 }
             }
             continue;
-        };
-        if has { continue; }
+        }
+        let Some(rec) = lot.rec.as_ref().filter(|_| !has) else { continue };
         if let Some(sold) = s.econ.heldTenants.as_ref().and_then(|m| m.get(bbl)).cloned() {
             let book = s.econ.heldBooks.as_ref().and_then(|m| m.get(bbl)).cloned();
             let mut roll = StreetRoll { t: sold.into_iter().filter(|t| t.r#use != Some(TenantUse::Multifamily)).collect(), vac: None, vsf: None, ready: None, ask: None, broker: None };
@@ -224,7 +235,7 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
         let rolls = s.econ.streetRolls.as_ref().unwrap();
         s.econ.seekers = Some(sk.into_iter().filter(|k| k.from.as_deref().is_none_or(|f| f.is_empty() || rolls.get(f).is_some())).collect());
     }
-    sync_flats(s, bbls, &recs, opening);
+    sync_flats(s, bbls, &read, opening);
     // what the player holds today, so a sale next month can carry it to the street
     let mut held = JsMap::new();
     let mut books = JsMap::new();
@@ -243,14 +254,12 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
 }
 
 /// syncFlats: blocks of flats join and leave the street (after the town's founding)
-fn sync_flats(s: &mut GameState, bbls: &[String], recs: &[Option<ParcelRecord>], opening: bool) {
+fn sync_flats(s: &mut GameState, bbls: &[String], read: &[LotRead], opening: bool) {
     if s.econ.flatRolls.is_none() { s.econ.flatRolls = Some(JsMap::new()); }
     let year = T::START_YEAR + (s.month.0 / 12.0).floor();
-    for (bbl, base) in bbls.iter().zip(recs) {
-        let rec = base.as_ref().filter(|r| lots::use_rentable_sf(r, "multifamily") > 0.0);
-        let has = s.econ.flatRolls.as_ref().unwrap().get(bbl).is_some();
-        let Some(rec) = rec else { if has { s.econ.flatRolls.as_mut().unwrap().remove(bbl); } continue };
-        if has { continue; }
+    for (bbl, lot) in bbls.iter().zip(read) {
+        if !lot.homes { if lot.on_homes { s.econ.flatRolls.as_mut().unwrap().remove(bbl); } continue; }
+        let Some(rec) = lot.rec.as_ref().filter(|_| !lot.on_homes) else { continue };
         let cap = lots::use_rentable_sf(rec, "multifamily");
         let occ = if let Some(sold) = s.econ.heldFlats.as_ref().and_then(|m| m.get(bbl)) {
             round(cap * sold.0)

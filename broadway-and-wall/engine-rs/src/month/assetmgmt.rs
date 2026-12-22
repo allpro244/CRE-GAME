@@ -29,6 +29,9 @@ fn cond_grade(idx: f64) -> &'static str {
 }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() }
 
+/// leasing.ts reachOf without an exclusive. After five years the share still unreached, 0.49^61, is far less than half the
+/// last bit of one, so the reach is the listed one exactly.
+fn desk_reach(age_m: f64) -> f64 { if age_m >= 60.0 { LISTED_REACH } else { super::leasereads::reach_of(age_m, false) } }
 /// leasing.ts exclusiveGainM: the months of letting an exclusive's reach buys.
 pub fn exclusive_gain_m(age_m: f64, months_to_let: f64) -> f64 {
     let lam = 1.0 / max(1.0, months_to_let);
@@ -36,7 +39,7 @@ pub fn exclusive_gain_m(age_m: f64, months_to_let: f64) -> f64 {
     let mut t = 0.0;
     while t < 600.0 && s_in > 1e-6 {
         e_in += s_in; e_ex += s_ex;
-        s_in *= 1.0 - lam * super::leasereads::reach_of(age_m + t, false) / LISTED_REACH;
+        s_in *= 1.0 - lam * desk_reach(age_m + t) / LISTED_REACH;
         s_ex *= 1.0 - lam;
         t += 1.0;
     }
@@ -103,7 +106,8 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
         let failed = s.econ.streetFailed.as_deref().unwrap_or(&[]);
         for f in failed.iter().rev() {
             if f.m.0 < s.month.0 { break; }
-            if !bbls.contains(&f.bbl) { continue; }
+            // (the floor of the test below, before the deed is looked for)
+            if f.sf.0 < 8000.0 || !bbls.contains(&f.bbl) { continue; }
             let Some(rec) = town.rec(s, &f.bbl) else { continue };
             let area = if rec.bldgArea.0.is_nan() { 0.0 } else { rec.bldgArea.0 };
             if f.sf.0 < max(8000.0, 0.2 * area) { continue; }
@@ -177,10 +181,13 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
     }
     // each repositioned deed's grade as its plant stands
     if let Some(cond) = s.rivals[i].cond.clone() {
+        // (nothing above moves what a record is read from: a deed of its own is the one read at the start)
+        let own_recs: crate::fxhash::FxMap<&str, &ParcelRecord> = bbls.iter().zip(&read).filter_map(|(b, x)| Some((b.as_str(), &x.as_ref()?.0))).collect();
         for (bbl, own) in cond.0.iter() {
-            let Some(rec) = town.rec(s, bbl) else { s.rivals[i].cond.as_mut().unwrap().remove(bbl); continue };
+            let ceiling = match own_recs.get(bbl.as_str()) { Some(rec) => Some(rent::cond_ceiling(rec, s.month.0)), None => town.rec(s, bbl).map(|rec| rent::cond_ceiling(&rec, s.month.0)) };
+            let Some(ceiling) = ceiling else { s.rivals[i].cond.as_mut().unwrap().remove(bbl); continue };
             let r = &s.rivals[i];
-            let q = max(0.20, min(rent::cond_ceiling(&rec, s.month.0), own.q.0 + r.condIdx.map_or(own.c0.0, |v| v.0) - own.c0.0));
+            let q = max(0.20, min(ceiling, own.q.0 + r.condIdx.map_or(own.c0.0, |v| v.0) - own.c0.0));
             let g = cond_grade(q);
             s.rivals[i].cond.as_mut().unwrap().get_mut(bbl).unwrap().grade = Condition::from_js(if g == "obsolete" { "worn" } else { g }).unwrap();
         }

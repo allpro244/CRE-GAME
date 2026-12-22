@@ -309,6 +309,7 @@ fn answer(s: &GameState, approaches: &Approaches, bbl: &str, out: &HashSet<Strin
 fn accept_of(s: &GameState, p: &P, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> { Town::new(s, p).read(s, |lp, recs, _| accept_on(s, lp, recs, approaches, bbl, out)) }
 /// accept_of on a town being read.
 fn accept_on(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> {
+    if super::firmreview::under_contract(s, bbl).is_some() { return None; }
     let moves = answer(s, approaches, bbl, out);
     let m = moves.iter().find(|x| x.kind == "accept")?;
     let n = neg(s, &m.id)?;
@@ -453,12 +454,14 @@ fn close_quiet(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmend::
 pub fn prune_firm_negs(s: &mut GameState) {
     let Some(negs) = s.negs.as_mut() else { return };
     let month = s.month.0;
+    // (a deed's first listing)
+    let mut listed: crate::fxhash::FxMap<&str, &Listing> = Default::default();
+    for l in &s.listings { listed.entry(&l.bbl).or_insert(l); }
     // Retain in record order. JsMap rebuilds its index on a length change.
     negs.retain(|_, n| {
         if party_k(&n.buyer) != "firm" || n.state == NegotiationState::Open { return true; }
         n.state == NegotiationState::Walked && n.via == NegotiationVia::Listing
-            && s.listings.iter().find(|l| l.bbl == n.bbl)
-                .is_some_and(|li| li.listedM.0 <= n.t0.0 && li.expiresM.0 > month)
+            && listed.get(n.bbl.as_str()).is_some_and(|li| li.listedM.0 <= n.t0.0 && li.expiresM.0 > month)
     });
     if negs.0.is_empty() { s.negs = None; }
 }

@@ -95,6 +95,8 @@ export interface DesignPreview {
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
   /** what the engine will record at delivery: the class the mix makes it, ground-floor trade, the year it completes */
   cls?: string; shops?: boolean; year?: number;
+  /** the building that stands there now, as the city draws it: the rest of the scheme is not read */
+  stands?: boolean;
 }
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
 export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask";
@@ -767,7 +769,7 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
     const now = useStore.getState().game;
     if (now === game && !uncut) break;
     // the desk moved underneath the tick: a new campaign, a load, or a decision
-    if (!now || now.gameOver || useStore.getState().parcels !== parcels || now.month !== game.month) return;
+    if (!now || now.gameOver || useStore.getState().parcels !== parcels || now.month !== game.month) { dropNativeGuess(); return; }
     game = now;
   }
   const set = (partial: Partial<AppState>) => useStore.setState(partial);
@@ -3390,13 +3392,13 @@ useStore.subscribe((st, prev) => {
 let aheadTimer: ReturnType<typeof setTimeout> | null = null;
 useStore.subscribe((st, prev) => {
   if (st.game === prev.game && st.parcels === prev.parcels) return;
-  dropNativeGuess();
+  dropNativeGuess(st.game, st.parcels);   // (a Month click lands on a state the engine is playing on from already)
   if (aheadTimer !== null) clearTimeout(aheadTimer);
   aheadTimer = setTimeout(() => {
     aheadTimer = null;
     const now = useStore.getState();
     if (!now.game || !now.parcels || now.game.gameOver || simBusy()) return;
-    primeAhead(now.game, now.parcels, now.bbls, now.adjacency, now.cardSeen, !now.autoplay);
+    primeAhead(now.game, now.parcels, now.adjacency, now.cardSeen);
   }, 300);
 });
 

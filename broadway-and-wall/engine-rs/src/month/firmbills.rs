@@ -66,9 +66,11 @@ fn line_rate(s: &GameState, r: &Rival, rows: Option<&[&CityLoan]>) -> f64 {
     pricing::bank_rate_pct(pricing::short_index_of(&s.econ), pricing::live_spread(&pricing::desk_px_of(s, name), "junior", None), 0.0, 0.0, 0.0)
 }
 /// monthlyService with no repricing: interest and principal by row, the line's interest.
-pub fn monthly_service(s: &GameState, r: &Rival) -> (f64, f64, Vec<(String, f64)>) {
+pub fn monthly_service(s: &GameState, r: &Rival) -> (f64, f64, Vec<(String, f64)>) { monthly_service_on(s, r, &rows_of(s, &r.id)) }
+/// monthly_service of a firm whose rows are found already (`rows_of`).
+pub(super) fn monthly_service_on(s: &GameState, r: &Rival, rows: &[&CityLoan]) -> (f64, f64, Vec<(String, f64)>) {
     let mut by = Vec::new();
-    let (interest, amort) = service(s, r, &rows_of(s, &r.id), Some(&mut by));
+    let (interest, amort) = service(s, r, rows, Some(&mut by));
     (interest, amort, by)
 }
 

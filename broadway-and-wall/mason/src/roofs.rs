@@ -12,6 +12,8 @@
 //! stands: a piece one level of detail leaves out never moves another. Leaves seen from afar wear their "~" tone.
 //! What an ordinary roof has is in roofs/plain.rs.
 mod plain;
+mod yard;
+pub use yard::yard;
 use crate::mesh::*;
 use crate::pyrand::Rand;
 use std::f64::consts::PI;
@@ -44,11 +46,16 @@ impl Dice {
 }
 
 pub fn layout(w: f64, d: f64, recipe: &str, level: u8) -> Mesh {
-    let mg = 0.3;
     let (recipe, seed) = recipe.split_once(':').unwrap_or((recipe, "0"));
     // "pool:4711:2" asks for plan 2 whatever the number says
     let (seed, plan) = seed.split_once(':').map_or((seed, None), |(s, p)| (s, p.parse::<usize>().ok()));
-    let seed: u64 = seed.parse().unwrap_or(0);
+    let (mut r, pal) = begin(w, d, seed.parse().unwrap_or(0), plan, level);
+    if r.w > 1.2 && r.d > 1.2 { r.build(recipe) }
+    done(r, pal, level)
+}
+/// An empty board w by d for number `seed`, and the number of its palette.
+fn begin(w: f64, d: f64, seed: u64, plan: Option<usize>, level: u8) -> (R, usize) {
+    let mg = 0.3;
     let mut q = Dice(mix(seed ^ 0x5eed));
     let pal = q.n(crate::mats::roof().len());
     let look = Look {
@@ -62,7 +69,9 @@ pub fn layout(w: f64, d: f64, recipe: &str, level: u8) -> Mesh {
     r.s = r.w.min(r.d);
     r.small = r.s < 6.6 || r.w * r.d < 62.0;
     r.core = [r.x0, r.y1, r.x0, r.y1];
-    if r.w > 1.2 && r.d > 1.2 { r.build(recipe) }
+    (r, pal)
+}
+fn done(mut r: R, pal: usize, level: u8) -> Mesh {
     // Layers a finger apart could flicker from afar: there the lowest hand's breadth is drawn three times as high, and
     // what stands above it a little shorter, so that the order of everything stays as it is and the tops stay in place.
     if level == 2 { for p in r.m.pts.iter_mut() { p[2] = stretch(p[2]) } }

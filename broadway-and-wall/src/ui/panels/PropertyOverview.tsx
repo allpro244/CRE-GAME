@@ -306,7 +306,7 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
     <Section title="The building">
       <KV rows={[
         ["Use", isMixedUse(rec) ? `${useLabel(rec)} · ${mixName(rec)}` : useLabel(rec)],
-        ["Space to let", rem > 0 ? `${sf(m.rentable)} · ${sf(rem)} too small to let` : `${sf(m.rentable)} · ${pc0(rentableRatio(plateOf(rec), rec.floors))} of the building`,
+        ["Space to let", rem > 0 ? `${sf(m.rentable)} · ${sf(rem)} too small to let` : `${sf(m.rentable)} · ${pc0(rec.net ?? rentableRatio(plateOf(rec), rec.floors))} of the building`,
           { strong: true, title: isMixedUse(rec) ? usesOf(rec).map((u) => `${sf(Math.round(useRentableSf(rec, u)))} ${USE_WORD[u]}`).join(" · ") : "The floors less lifts, stairs and shafts. Rents are quoted on it." }],
         ["Floor area", sf(rec.bldgArea), { title: "All of it, lifts and stairs included. Zoning and building costs go by it." }],
         ["Floors", stacks.length

@@ -324,15 +324,18 @@ fn pool_stock(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     if let Some(v) = s.investorPool.as_ref().and_then(|x| x.stock) { return v.0; }
     let v = {
         let s: &GameState = s;
-        let mut snap = lots::TownSnap::new(s, p);
-        let mk = super::land::market_of(&s.econ);
-        let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
+        let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+        let mk = super::land::market_kept(&s.econ);
+        let lp = super::value::LandPx::new(&s.econ, mk.as_deref());
+        let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+        // the whole town on one state: shared out, and added up in the table's order
+        let worth = super::lanes::read(s, &lp, &recs, p.0.len(), 16, |lp, recs, i| {
+            let rec = recs(&p.0[i].0)?;
+            if rec.class.as_str() == "land" || !(rec.bldgArea.0 > 0.0) { return None; }
+            Some(max(0.0, super::appraise::conveyed_value(s, lp, &rec, false, None)))
+        });
         let mut v = 0.0;
-        for (bbl, _) in p.0.iter() {
-            let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { continue };
-            if rec.class.as_str() == "land" || !(rec.bldgArea.0 > 0.0) { continue; }
-            v += max(0.0, super::appraise::conveyed_value(s, &lp, &rec, false, None));
-        }
+        for x in worth.into_iter().flatten() { v += x; }
         v
     };
     let st = round(v);

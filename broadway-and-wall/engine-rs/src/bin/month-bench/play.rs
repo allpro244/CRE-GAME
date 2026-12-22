@@ -108,9 +108,9 @@ fn play(a: &[String]) {
 }
 
 /// Each month as the app plays one ahead (state/nativeMonth.ts): the first thread lends its state, the second plays the
-/// month and passes on the state it ends on, and the first takes it and holds just what the second's text says.
+/// month and leaves the state it ends on, and the first takes it and holds just what the second's text says.
 fn ahead(a: &[String]) {
-    use engine_rs::month::{lend, pass_json, take_passed};
+    use engine_rs::month::{lend, let_go, passed_with_cuts, take_passed};
     use std::sync::mpsc::channel;
     let (dir, n) = (a[0].clone(), a[2].parse::<usize>().expect("months"));
     let (ask, asked) = channel::<String>();
@@ -125,7 +125,9 @@ fn ahead(a: &[String]) {
             ok(engine_rs::month_run_held(r#"{"prologue":true}"#, 0), "month_run_held");
             let ran = ms(t);
             let t = Instant::now();
-            let text = pass_json("back", false).unwrap();
+            lend("back").unwrap();
+            let_go();
+            let text = passed_with_cuts("back").unwrap().split_once('\u{1}').expect("its cuts").1.to_string();
             tell.send((text, [took, ran, ms(t)])).unwrap();
         }
     }).unwrap() };

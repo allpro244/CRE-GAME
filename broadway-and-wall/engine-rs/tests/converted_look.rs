@@ -28,7 +28,7 @@ const LOT: &str = "1001590005";
 
 /// The same shops as the player might have built them: in a design that is offered for shops alone, on most of the lot.
 fn designed() -> Value {
-    json!({ "class": "retail", "design": { "facade": "strip", "kit": "mason1:fold:1:2:3:", "trim": 2.0 }, "mix": { "retail": 1.0 },
+    json!({ "class": "retail", "design": { "facade": "flex", "kit": "mason1:saw:1:2:3:", "trim": 2.0 }, "mix": { "retail": 1.0 },
         "bldgArea": 6494.0, "floors": 2.0, "yearBuilt": 1998.0, "cov": 0.83 })
 }
 /// The save, with `built` on the lot (null: the town's own building).

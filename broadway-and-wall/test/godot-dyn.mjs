@@ -72,12 +72,12 @@ if (!mine?.cons || mine.cls !== "multifamily" || mine.shops !== true) fail("a mi
 if (!theirs?.cons || theirs.cls !== "multifamily" || theirs.shops !== false) fail("a rival's job goes as its main use, without shops", theirs);
 // a conversion works inside a building that stands: during the works and after them Godot gets the item it had before, in
 // a design that is not offered for homes too, and none for one of the town's own (shell: null), which it draws itself
-const shop = { ...g.built[D], net: 9000, product: "strip", design: { facade: "strip", kit: "mason1:fold:1:2:3:" } }, land = { class: "land", bldgArea: 0, floors: 0, yearBuilt: 0 };
+const shop = { ...g.built[D], net: 9000, product: "strip", design: { facade: "flex", kit: "mason1:saw:1:2:3:" } }, land = { class: "land", bldgArea: 0, floors: 0, yearBuilt: 0 };
 const homes = { class: "multifamily", bldgArea: 9000, floors: 1, yearBuilt: 2040, cov: 0.5, mix: { multifamily: 1 } };
 const works = { ...job, bbl: D, use: "multifamily", mix: { multifamily: 1 }, mode: "reuse", coverage: 0.5, spec: 1 };
 const drawn = (more) => DI.dynItems({ ...g, holdings: {}, developments: {}, cityJobs: [], built: {}, ...more }, lots).filter((i) => i.bbl === D);
 const stood = JSON.stringify(drawn({ built: { [D]: shop } }));
-if (JSON.parse(stood)[0]?.mason?.key !== "fold") fail("the shops stand in their design before the conversion", stood);
+if (JSON.parse(stood)[0]?.mason?.key !== "saw") fail("the shops stand in their design before the conversion", stood);
 for (const [when, own, none] of [
   ["during the player's works", { built: { [D]: shop }, developments: { [D]: { ...works, shell: shop } } }, { developments: { [D]: { ...works, shell: null } } }],
   ["during a firm's works", { built: { [D]: land }, cityJobs: [{ ...works, shell: shop }] }, { built: { [D]: land }, cityJobs: [{ ...works, shell: null }] }],

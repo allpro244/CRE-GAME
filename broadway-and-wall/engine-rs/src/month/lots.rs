@@ -205,10 +205,7 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     let b = s.built.get(bbl);
     let adj = or(s.landAdj.get(bbl), 0.0);
     let dd = or(s.blockD.get(&rec.block), 0.0);
-    let zx = or(s.zoneAdj.as_ref().and_then(|z| z.get(&rec.district)), 1.0);
-    let vr = or(s.variance.as_ref().and_then(|v| v.get(bbl)), 0.0);
     let marked = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some());
-    let zu = s.zoneUse.as_ref().and_then(|z| z.get(bbl)).filter(|z| !z.is_empty());
     // specOf[bbl] ?? b.buildSpec: a null in specOf falls through, a null buildSpec is kept (null)
     // gradesOf[bbl] (phase 5): the grades' cost-weighted mean (value.ts specOfGrades) before specOf and built
     let grades = s.gradesOf.as_ref().and_then(|x| x.get(bbl));
@@ -219,18 +216,13 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
             _ => b.and_then(|b| b.buildSpec).map(|v| v.0),
         },
     };
-    if b.is_none() && !truthy(adj) && !truthy(dd) && zx == 1.0 && !truthy(vr) && !marked && zu.is_none() && spec.is_none() { return rec.clone(); }
+    if b.is_none() && !truthy(adj) && !truthy(dd) && !marked && spec.is_none() { return rec.clone(); }
     let mut out = rec.clone();
     if let Some(sp) = spec { out.buildSpec = Some(JsNum(sp)); }
     if let Some(g) = grades { out.grades = Some(g.clone()); }
-    if let Some(z) = zu { out.zoneDist = z.clone(); }
     if marked {
         let built_far = if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 };
-        out.farMaxComm = JsNum(min(rec.farMaxComm.0, built_far));
-        out.farMaxRes = JsNum(min(rec.farMaxRes.0, built_far));
-    } else if zx != 1.0 || truthy(vr) {
-        out.farMaxComm = JsNum(fixed(rec.farMaxComm.0 * zx + vr, 2));
-        out.farMaxRes = JsNum(fixed(rec.farMaxRes.0 * zx + vr, 2));
+        out.frozenFar = Some(JsNum(built_far));
     }
     if truthy(adj) { out.landPsf = JsNum(rec.landPsf.0 * adj); }
     if truthy(dd) {
@@ -278,6 +270,8 @@ pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str)
             }
             if area > rec.lotArea.0 {
                 let mut site = rec.clone();
+                // (joined along the street: as deep as the lead lot, and as wide as that leaves)
+                if let Some(d) = rec.lotDepth.filter(|d| d.0 > 0.0) { site.lotFront = Some(JsNum(area / d.0)); }
                 site.lotArea = JsNum(area); site.landPsf = JsNum(psf / max(1.0, area)); site.demandScore = JsNum(dm);
                 site.farMaxComm = JsNum(comm / max(1.0, area)); site.farMaxRes = JsNum(res / max(1.0, area));
                 return Some(resolve_base(s, &site));

@@ -92,9 +92,9 @@ pub const TAKEOUT_LEASE_M: f64 = 24.0;
 pub const DSCR_TAKEOUT: f64 = 1.25;
 pub const LAND_ADVANCE: f64 = 0.5;
 /// structure.ts
-pub const MAX_SLENDERNESS: f64 = 12.0;
+pub const MAX_SLENDERNESS: f64 = 24.0;
 pub const FLOOR_HEIGHT_FT: f64 = 12.5;
-pub const ABS_MAX_FLOORS_V: f64 = 90.0;
+pub const ABS_MAX_FLOORS_V: f64 = 163.0;
 /// The construction lender's desk (proforma.ts constructionDesks, CONSTRUCTION_LENDER)
 pub const DESK_SPREAD: f64 = 2.4;
 pub const DESK_POINTS: f64 = 0.010;
@@ -183,11 +183,12 @@ pub fn plate_narrow_ft(plate_sf: f64, front: f64, depth: f64) -> f64 {
     (max(0.0, plate_sf) / aspect).sqrt()
 }
 
+/// THE EDGE OF WHAT HAS BEEN BUILT, not a rule: 24 times as tall as wide (111 West 57th Street) and 163 floors (Burj Khalifa).
+/// What stops a building before that is its cost (height_cost, slender_steel_psf), its core (new_net_share), its months
+/// (build_months) and the time its own space takes to let.
 pub fn physical_max_floors(plate_sf: f64, front: f64, depth: f64) -> f64 {
     if plate_sf < 400.0 { return 1.0; }
-    let slender = (MAX_SLENDERNESS / FLOOR_HEIGHT_FT) * plate_narrow_ft(plate_sf, front, depth);
-    let core = 1.0 + (plate_sf - 400.0) / 135.0;
-    max(1.0, min(ABS_MAX_FLOORS_V, min(slender, core).floor()))
+    max(1.0, min(ABS_MAX_FLOORS_V, ((MAX_SLENDERNESS / FLOOR_HEIGHT_FT) * plate_narrow_ft(plate_sf, front, depth)).floor()))
 }
 
 // ---------------------------------------------------------------- value.ts
@@ -275,12 +276,19 @@ pub fn plate_rent_mult(b: &Built, u: usize) -> f64 {
     up * clamp(1.0 + beta * (log(p / REF_PLATE_SF) / std::f64::consts::LN_2), 0.85, 1.10)
 }
 
+/// The floor area a lot may hold to its own size, where something stops it: a landmark keeps what stands. Nothing else does.
+pub fn far_limit(r: &Rec) -> f64 { r.frozen_far.unwrap_or(f64::INFINITY) }
+
+/// The opening price stamp's share of the lot's old zoning a building could fill, on the limits the stamp was drawn with
+/// (it fades out over the first years of sales).
 pub fn envelope_realisation(r: &Rec) -> f64 {
     let far = max(r.far_comm, r.far_res);
     if or(r.lot_area, 0.0) == 0.0 || far <= 0.0 { return 1.0; }
     let mut best = 0.0;
     for cov in COVERAGE_LADDER {
-        let fl = min((far / cov).floor(), physical_max_floors(r.lot_area * cov, r.lot_front, r.lot_depth));
+        let plate = r.lot_area * cov;
+        let stood = if plate < 400.0 { 1.0 } else { max(1.0, min(90.0, min((12.0 / FLOOR_HEIGHT_FT) * plate_narrow_ft(plate, r.lot_front, r.lot_depth), 1.0 + (plate - 400.0) / 135.0).floor())) };
+        let fl = min((far / cov).floor(), stood);
         best = max(best, cov * max(1.0, fl));
     }
     clamp(best / far, 0.30, 1.0)

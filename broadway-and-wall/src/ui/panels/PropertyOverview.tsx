@@ -26,7 +26,6 @@ import { CLASS_LABEL } from "@/data/types";
 import { initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, recoveryOf } from "@/iface/gen/value";
 import { DEV_MARGIN } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
-import { farMaxFor } from "@/iface/gen/proforma";
 import { ownReadOf, streetReader } from "@/iface/gen/plans";
 import { streetBestBid } from "@/iface/gen/propmarket";
 import { dscr, ltv, ltvTested, loanLender } from "@/iface/gen/debt";
@@ -295,7 +294,6 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
   // are facts about the building, not about the market.
   const b = sp.building ?? buildingScore(rec, { condIdx: m.condIdx }, game);
   const far = rec.bldgArea / Math.max(1, rec.lotArea);
-  const farMax = farMaxFor(rec);
   const mb = maxBuildable(rec);
   const rem = h ? unlettableRemainderSf(rec, h) : 0;
   const stacks = stacksOf(rec);
@@ -308,15 +306,15 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
         ["Use", isMixedUse(rec) ? `${useLabel(rec)} · ${mixName(rec)}` : useLabel(rec)],
         ["Space to let", rem > 0 ? `${sf(m.rentable)} · ${sf(rem)} too small to let` : `${sf(m.rentable)} · ${pc0(rec.net ?? rentableRatio(plateOf(rec), rec.floors))} of the building`,
           { strong: true, title: isMixedUse(rec) ? usesOf(rec).map((u) => `${sf(Math.round(useRentableSf(rec, u)))} ${USE_WORD[u]}`).join(" · ") : "The floors less lifts, stairs and shafts. Rents are quoted on it." }],
-        ["Floor area", sf(rec.bldgArea), { title: "All of it, lifts and stairs included. Zoning and building costs go by it." }],
+        ["Floor area", sf(rec.bldgArea), { title: "All of it, lifts and stairs included. Building costs go by it." }],
         ["Floors", stacks.length
           ? `${rec.floors} · ${stacks.map((p) => `${p.floors} × ${sf(Math.round(p.plateSf))} ${USE_WORD[p.use]}`).join(" · ")}`
             + (flatFloors > 0 ? ` · ${flatFloors} of flats` : "")
           : String(rec.floors)],
         ["Built", `${rec.yearBuilt} · ${age} year${age === 1 ? "" : "s"} old`],
-        ["Lot", `${sf(rec.lotArea)} · ${rec.zoneDist}`],
-        ["FAR used / allowed", `${far.toFixed(1)} / ${farMax.toFixed(1)}`, {
-          title: `Floor area against the size of the lot: what stands, and what zoning allows. At most ${sf(mb.gsf)} on ${mb.floors} floor${mb.floors === 1 ? "" : "s"} could be built on this lot.`,
+        ["Lot", sf(rec.lotArea)],
+        ["Floor space to lot", `${far.toFixed(1)} times`, {
+          title: `Floor area against the size of the lot.${mb.gsf > 0 ? ` What would pay best on this lot today: ${sf(mb.gsf)} on ${mb.floors} floor${mb.floors === 1 ? "" : "s"}.` : ""}`,
         }],
         ["Grade · score", b ? `Class ${b.grade} · ${sp.score}/100` : `${sp.score}/100`, {
           strong: true,

@@ -29,7 +29,7 @@ import { fundPrivateAsk, declinePrivateAsk, acceptPrivateBorrowQuote, declinePri
 import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio } from "@/iface/gen/portfolio";
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/iface/gen/portfoliosale";
 import { offerTakePrivate } from "@/iface/gen/takeprivate";
-import { fileVariance, contestLandmark } from "@/iface/gen/zoning";
+import { contestLandmark } from "@/iface/gen/zoning";
 import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/iface/gen/debt";
 import { sellLandLeaseBack, buyLandBack } from "@/iface/gen/leasehold";
 import { buyOutPartner, fundTakesSiteShare } from "@/iface/gen/jv";
@@ -474,7 +474,6 @@ interface AppState {
   /** `name`: the bidder the screen showed — taken even if the list re-ranked under the click. */
   /** True when the sale is under contract; a buyer can still withdraw or cut its price as you accept. */
   takeBid: (bbl: string, index: number, name?: string) => Promise<boolean>;
-  applyVariance: (bbl: string, targetFar?: number) => void;
   /** Contest the landmarking of a calendared building of yours on hardship (zoning.ts contestLandmark). */
   contestLandmark: (bbl: string) => void;
   appealTax: (bbl: string) => void;
@@ -2716,16 +2715,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`Objection filed against the landmark listing.${moneyMoved(game, r.s, bbl)}`);
-    void persist(r.s);
-  },
-
-  applyVariance: async (bbl, targetFar) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const r = await runNow(fileVariance, [game, parcels, bbl, targetFar]);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(`Application to build more filed.${moneyMoved(game, r.s, bbl)} The city decides in the coming months.`);
     void persist(r.s);
   },
 

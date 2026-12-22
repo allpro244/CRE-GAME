@@ -1,9 +1,9 @@
 /**
- * THE BUILD STUDIO. What opens from the Zoning tile on a lot (and "Build" on the
+ * THE BUILD STUDIO. What opens from the What pays best tile on a lot (and "Build" on the
  * file): the old Build desk, on the page, with the building as the control.
  *
- * The stage shows the lot in section. The dashed outline is what the zoning
- * lets this use stand: tall and slim, or wide and low (maxFloorsFor at every
+ * The stage shows the lot in section. The dashed outline is the edge of
+ * what has been built: tall and slim, or wide and low (maxFloorsFor at every
  * footprint the use may cover). Inside it stands the scheme, floor by floor in
  * its uses' map colours. Drag its roof to go taller, its side to go wider; it
  * stays inside the outline. The studio does not price the heights you have
@@ -41,7 +41,7 @@ import { leaseComps, saleComps, newBuildings } from "./comps";
 import { jobLets, jobRead } from "./job";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
-import { maxFloorsFor, maxCoverageFor, dominantOf, zoningEnvelope } from "@/iface/gen/proforma";
+import { bestFloors, maxFloorsFor, maxCoverageFor, dominantOf, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
 import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
@@ -212,7 +212,7 @@ export function UseKey({ mix, drawn }: { mix: Partial<Record<BuiltClass, number>
 }
 
 /**
- * The zoning outline of a use: the union of every building the zoning allows,
+ * The outline of a use: the union of every building that could stand,
  * all centred on the lot. At a given half-width it is as tall as the tallest
  * allowed scheme at least that wide. `env` is widest first (zoningEnvelope).
  */
@@ -226,44 +226,42 @@ function outlineOf(env: { c: number; f: number }[], cx: number, half: (c: number
   return { d: [...left, ...right].map(([x, yy], i) => `${i ? "L" : "M"}${x.toFixed(1)},${yy.toFixed(1)}`).join(" "), top: tall[tall.length - 1] };
 }
 
-/** The scheme a use starts from once it is picked: six tenths of its tallest, on the widest plate that carries it. */
+/** The scheme a use starts from once it is picked: the height that pays best, on the widest plate that carries it. */
 function startOf(rec: DeskScheme["rec"], use: DevUse): Draft {
-  const top = Math.max(1, ...zoningEnvelope(rec, use).map((e) => e.f));
-  const floors = Math.max(1, Math.round(top * 0.6));
+  const floors = bestFloors(rec, use) ?? 1;
   return { use, product: undefined, floors, cov: coverFor(rec, use, floors) };
 }
 
 /**
  * NOTHING IS DRAWN YET. The lot, and for every use the district hosts the
- * outline the zoning lets it fill, to one scale. The studio does not pick one
+ * building it would start from, to one scale. The studio does not pick one
  * (owner, 2026-12-08: no use picked, no hand-holding): the first move is yours.
  */
 function UsePicker({ st }: { st: Studio }) {
   useNativeReads();
   const { rec, legal } = st.d;
-  const envs = legal.map((u) => ({ u, env: zoningEnvelope(rec, u) }));
-  const tallest = Math.max(4, ...envs.flatMap((x) => x.env.map((e) => e.f)));
+  const starts = legal.map((u) => ({ u, s: startOf(rec, u) }));
+  const tallest = Math.max(4, ...starts.map((x) => x.s.floors ?? 1));
   const w = 150, h = 190, g = 168, per = (g - 14) / tallest;
   return (
     <div className="pf-studio pf-usepick">
       <div className="pf-usepick-h">What will stand here?</div>
       <div className="pf-usepick-row">
-        {envs.map(({ u, env }) => {
-          const o = outlineOf(env, w / 2, (c) => 52 * c, (f) => g - f * per, g);
-          const wide = Math.round((env[0]?.c ?? 0) * 100);
+        {starts.map(({ u, s }) => {
+          const f = s.floors ?? 1, half = 52 * (s.cov ?? 1);
           return (
-            <button key={u} type="button" className="pf-usepick-card" onClick={() => st.set(startOf(rec, u))}>
-              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={env.length ? `${devUseLabel(u)}: up to ${o.top} floors` : devUseLabel(u)}>
+            <button key={u} type="button" className="pf-usepick-card" onClick={() => st.set(s)}>
+              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: starts at ${f} floors`}>
                 <rect x={w / 2 - 62} y={g} width={124} height={6} className="pf-lot-dirt" />
-                <path d={o.d} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
+                <rect x={w / 2 - half} y={g - f * per} width={2 * half} height={f * per} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
               </svg>
               <b>{devUseLabel(u)}</b>
-              <span>{env.length ? <>up to {o.top} floor{o.top === 1 ? "" : "s"}<br />on {wide}% of the lot at most</> : <>…<br />{"\u00a0"}</>}</span>
+              <span>starts at {f} floor{f === 1 ? "" : "s"}<br />on {Math.round((s.cov ?? 1) * 100)}% of the lot</span>
             </button>
           );
         })}
       </div>
-      <div className="pf-studio-read">{sf(rec.lotArea)} lot · {rec.zoneDist}. Each outline is what the zoning lets that use be here. Pick one to start drawing.</div>
+      <div className="pf-studio-read">{sf(rec.lotArea)} lot. Nothing limits the height but what it costs and what it lets for. Pick a use to start drawing.</div>
     </div>
   );
 }
@@ -314,7 +312,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 /**
  * THE SECTION: the building as the map will draw it, floor by floor (the 3D
  * city's own measure of the form, the landmark and the player's steps), inside
- * the outline the zoning allows. Everything about its shape is changed here:
+ * the outline. Everything about its shape is changed here:
  * the roof, the footprint, every step line and every tier's side drag, and
  * each takes the arrow keys when it has the focus (BUILD_DESK_PLAN Phase 2).
  */
@@ -360,7 +358,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   // the envelope: the tallest this use stands at each footprint it may cover
   const env = zoningEnvelope(rec, use);
   // THE DRAWING FITS THE BUILDING (DESIGN_PANEL_PLAN D2). It was scaled to
-  // the zoning envelope, so a 7-floor scheme on a lot zoned for 37 was a
+  // the tallest that could stand, so a 7-floor scheme where 37 could was a
   // sliver at the foot of an empty frame. Now it is scaled to the scheme with
   // room to grow by half again; the envelope runs off the top where it is
   // taller, and says how tall it goes. The scale holds while a handle is in
@@ -518,7 +516,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
       <div className={"pf-studio-pair" + (model ? "" : " solo")}>
       {prodSite ? (
         <SitePlan site={prodSite} lotSf={rec.lotArea} short={d.product!.short} color={CLASS_COLOR[d.product!.use]} viewBox={`${VX} 0 ${VW} ${H}`}
-          caption={`${sf(rec.lotArea)} lot · ${rec.zoneDist} · FAR ${d.plan ? d.plan.farMax.toFixed(1) : "—"}`} />
+          caption={`${sf(rec.lotArea)} lot`} />
       ) : (
       <svg ref={svg} viewBox={`${VX} 0 ${VW} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
         aria-label={`Scheme: ${d.floors} floors on ${Math.round(cov * 100)}% of the lot${stepped ? `, in ${stack.length} tiers` : ""}`}
@@ -526,10 +524,10 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         {/* the lot */}
         <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
         <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />
-        <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist} · FAR {d.plan ? d.plan.farMax.toFixed(1) : "—"}</text>
-        {/* the zoning outline (how tall it lets the use stand is in the legend under the drawing) */}
+        <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot</text>
+        {/* the outline: how tall the use could stand (in the legend under the drawing) */}
         {!prod && <path d={zone.d} className="pf-st-env" />}
-        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap pf-st-halo" textAnchor="end">zoning goes on to {zone.top} floors ↑</text>}
+        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap pf-st-halo" textAnchor="end">could stand to {zone.top} floors ↑</text>}
         {/* the scheme, storey by storey, each as wide as the building is there */}
         {fl.map((u, i) => {
           const s = spans[i];
@@ -602,7 +600,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         </div>
         <div className="pf-legend">
           <UseKey mix={d.plan?.mix} drawn={fl} />
-          {!prod && <span><i className="pf-lg-env" />zoning allows up to {zone.top} floors</span>}
+          {!prod && <span><i className="pf-lg-env" />the tallest that could stand: {zone.top} floors</span>}
         </div>
       </div>
       <DesignPanel st={st} bbl={bbl} month={month} shape={!prod && site && d.floors >= 2 ? (
@@ -1819,7 +1817,7 @@ function FirstUse({ st }: { st: Studio }) {
   const { rec, legal } = st.d;
   return (
     <>
-      <div className="pf-lever-text">Nothing is drawn yet. The zoning allows {legal.length === 1 ? "one use" : `${legal.length} uses`} on this lot. The drawing shows how big each one can be.</div>
+      <div className="pf-lever-text">Nothing is drawn yet. The drawing shows the building each use would start from.</div>
       <div className="pf-amt-marks">
         {legal.map((u) => <button key={u} type="button" className="pf-amt-mark" onClick={() => st.set(startOf(rec, u))}>{devUseLabel(u)}</button>)}
       </div>

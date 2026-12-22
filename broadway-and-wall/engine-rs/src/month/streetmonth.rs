@@ -332,10 +332,10 @@ fn avail_of(b: &Bld, r: &StreetRoll, k: usize, m: f64) -> f64 { max(0.0, round(b
 fn exp_of(e: &Econ, k: &str, load: f64, term_m: f64) -> f64 { street::tenant_expense_psf_yr(street::lease_basis(k), load, term_m, e) }
 
 /// A street building as the month reads it, from its lot
-fn bld_of(s: &GameState, m: f64, owners: &HashMap<String, usize>, bbl: &str, rec: std::sync::Arc<ParcelRecord>) -> Bld {
+fn bld_of(s: &GameState, owners: &HashMap<String, usize>, bbl: &str, rec: std::sync::Arc<ParcelRecord>) -> Bld {
     let cond = flats::grade_of(s, &rec);
     let owner = owners.get(bbl).copied();
-    let cond_idx = if owner.is_some() { rent::initial_cond_idx(&rec, m, Some(cond)) } else { holding::cond_idx_for_grade(s, &rec, Some(cond)) };
+    let cond_idx = holding::cond_idx_for_grade(s, &rec, Some(cond));
     let care = owner.map_or(1.0, |o| ord(s.rivals[o].leaseW, 1.0));
     let loan = s.streetLoans.as_ref().and_then(|l| l.get(bbl));
     let stressed = owner.is_some_and(|o| truthy(s.rivals[o].stressMs)) || loan.is_some_and(|l| l.status != StreetLoanStatus::Current);
@@ -383,7 +383,7 @@ impl<'p> View<'p> {
                 let (lp, snap) = (value::LandPx::new(&st.econ, v.market.as_ref()), RefCell::new(v.snap.clone()));
                 lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut snap.borrow_mut(), b), rolls.len(), 12, |_, recs, i| {
                     let c = catch_in(&dm, st, tot, &rolls[i]);
-                    let b = heldviews::standing_rec(st, &rolls[i], || recs(&rolls[i])).map(|rec| bld_of(st, m, owners, &rolls[i], rec));
+                    let b = heldviews::standing_rec(st, &rolls[i], || recs(&rolls[i])).map(|rec| bld_of(st, owners, &rolls[i], rec));
                     let cap = b.as_ref().and_then(|b| b.cap[1]).unwrap_or(0.0);
                     let l = b.as_ref().filter(|_| c.is_some() && cap > 0.0).map(|b| rent::location_rent_mult(&b.rec, &st.econ, Some("retail")));
                     (c, b, cap, l)
@@ -431,7 +431,7 @@ impl<'p> View<'p> {
     fn bld(&mut self, s: &GameState, ri: usize) -> Option<Rc<Bld>> {
         if let Some(b) = &self.at[ri] { return b.clone(); }
         let bbl = &self.rolls[ri];
-        let b = lots::resolve_rec_shared(self.p, s, &self.snap, bbl).map(|rec| Rc::new(bld_of(s, self.m, &self.owners, bbl, rec)));
+        let b = lots::resolve_rec_shared(self.p, s, &self.snap, bbl).map(|rec| Rc::new(bld_of(s, &self.owners, bbl, rec)));
         self.at[ri] = Some(b.clone());
         b
     }

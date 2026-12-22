@@ -108,7 +108,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         if let Some(k) = &it.key { s.rivals[ri].siteScheme.get_or_insert_with(JsMap::new).set(&bbl, k.clone()); }
         let r = &s.rivals[ri];
         let own_o = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(s, r, &bbl)), end_m: super::team::deed_end_m(s, r, &bbl), ..Default::default() };
-        let grade = if it.land { None } else { Some(super::mark::asset_grade(r, &rec)) };
+        let grade = if it.land { None } else { Some(super::mark::asset_grade(s, r, &rec)) };
         let view = if it.land { None } else {
             let lp = super::value::LandPx::new(&s.econ, Some(&mk));
             // (planning::market_appraisal: no deed of yours is in the queue)

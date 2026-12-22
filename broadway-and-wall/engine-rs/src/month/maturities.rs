@@ -96,7 +96,7 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
     let sell_rec = town.rec(s, bbl).unwrap_or_else(|| rec.clone());
     let (floor, vessel) = town.read(s, |lp, _, _| {
         let r = &s.rivals[i];
-        let v = appraise::conveyed_vessel(s, &sell_rec, true, Some(mark::asset_grade(r, &sell_rec)));
+        let v = appraise::conveyed_vessel(s, &sell_rec, true, Some(mark::asset_grade(s, r, &sell_rec)));
         // genRentRoll's copies of the street's tenants, placed on the stack (plates.ts assignTenantFloors)
         let mut roll = v.tenants.to_vec();
         if !roll.is_empty() { super::leasedesk::assign_tenant_floors(&sell_rec, &mut roll); }
@@ -255,7 +255,8 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
         s.rivals[i] = r;
     }
     s.listings.retain(|l| l.bbl != bbl);
-    let deed_v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, true, Some(mark::asset_grade(&s.rivals[i], &rec))));
+    // the lender's building now, in the condition its listing will state: the firm's record went to the street's
+    let deed_v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, true, None));
     let ask = super::streetloans::reo_ask(deed_v);
     let loan_basis = min(deed_v, max(0.0, owed));
     if surplus != 0.0 {
@@ -319,7 +320,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         let (v, noi) = (mk.v, mk.noi);
         let due = x.balance.0;
         if due <= 0.0 { continue; }
-        let grade = mark::asset_grade(&s.rivals[i], &rec);
+        let grade = mark::asset_grade(s, &s.rivals[i], &rec);
         let refi = street_refi(s, v, noi, mind::mind_of(s, &s.rivals[i]).ltvMax.0);
         let gap = due - refi.principal;
         let renew = |s: &mut GameState| {

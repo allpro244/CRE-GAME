@@ -74,7 +74,7 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
         let mut out = Vec::new();
         for bbl in &r.bbls {
             let Some(rec) = recs(bbl) else { continue };
-            let mark = value::asset_value(lp, &rec, &s.econ, super::mark::asset_grade(r, &rec), None);
+            let mark = value::asset_value(lp, &rec, &s.econ, super::mark::asset_grade(s, r, &rec), None);
             let lot = lot_for(&rec);
             out.push((bbl.clone(), super::bidround::forced_sale_price(s, lp, recs, &rec, bbl, mark, lot.as_ref())));
         }

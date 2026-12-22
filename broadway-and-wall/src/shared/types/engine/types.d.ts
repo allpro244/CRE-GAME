@@ -1621,9 +1621,9 @@ export interface Listing {
     /**
      * The condition the roll was written against, and the condition the deed
      * conveys. Without this the panel priced the disclosed roll at "good" while
-     * the closing graded the building and knocked a distressed one down a
-     * notch — so occupancy matched across the closing and NOI did not, on 17 of
-     * 40 measured purchases, by as much as 62%. One quantity, one answer.
+     * the closing graded the building again by itself, so occupancy matched
+     * across the closing and NOI did not, on 17 of 40 measured purchases, by as
+     * much as 62%. One quantity, one answer.
      */
     cond?: Condition;
     /** The condition index the deed conveys — `cond` is a reading of it. */
@@ -4083,9 +4083,11 @@ export interface Rival {
      * A BUILDING IT REPOSITIONED, by BBL (rivals.ts repositionDeed, step 6.19):
      * the condition the work left it in (`q`, condIdx at completion `m`) and the
      * book's condition then (`c0`), so the deed wears and is kept up with the
-     * book from there (q + condIdx - c0); `grade` is that read, refreshed each
-     * month (tickAssetManagement). assetGrade reads it before the firm-wide
-     * notch; a save without it uses the notch.
+     * book from there (q + condIdx - c0); `grade` is that read's word, refreshed
+     * each month (tickAssetManagement). assetGrade is the word of the index as
+     * it stands today; a building with no entry uses the firm-wide notch. The
+     * entry is this building's: it goes when the building comes down or a new
+     * one opens on the lot.
      */
     cond?: Record<string, {
         grade: Condition;
@@ -5528,7 +5530,8 @@ export interface GameState {
      * A STREET DEED'S CONDITION WHERE WORK SET ONE (step 8 8.20, value.ts
      * streetCondIdx): the index left (`q`) and the month (`m`). Written by a
      * holder's repositioning and by a firm's sale of a building it repositioned
-     * (step 6.19); read by gradeOf for any deed no live firm holds.
+     * (step 6.19); read by gradeOf for any deed no firm holds. It goes when the
+     * building comes down or a new one opens on the lot.
      */
     deedCond?: Record<string, {
         q: number;

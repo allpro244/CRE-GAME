@@ -30,6 +30,7 @@ fn demolish_for(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &Par
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return; }
     s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
         yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
+    super::firmops::drop_cond(s, bbl);
     let cls = rec.class.as_str();
     if T::get(T::CITY_STOCK, cls).is_some() { super::citygrowth::retire_stock(&mut s.econ, rec); }
     s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0));

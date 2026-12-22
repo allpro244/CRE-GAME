@@ -1345,10 +1345,11 @@ export declare function streetCondIdx(s: {
  */
 export declare function unrecordedCondIdx(rec: ParcelRecord, month: number): number;
 /**
- * THE INDEX A STREET BUILDING IS PRICED AT, given the grade a caller holds:
- * the street's own (streetCondIdxAt) where the grade is the street's, else the
- * curve under that grade's notch (a disclosed or a firm's grade). A street
- * grade is now a reading of the index, so its notch must not be added again.
+ * THE INDEX A BUILDING IS PRICED AT, given the grade a caller holds: its own,
+ * the firm's that holds it (deedCondIdx) or the street's (streetCondIdxAt),
+ * where the grade is that index's, else the curve under the grade's notch (a
+ * disclosed grade). The grade is a reading of the index, so its notch must not
+ * be added again.
  */
 export declare function condIdxForGrade(s: {
     month: number;

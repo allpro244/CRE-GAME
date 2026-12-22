@@ -455,9 +455,10 @@ export declare function rivalCondition(r: Rival): Condition;
  */
 export declare function assetGrade(r: Rival, rec: ParcelRecord): Condition;
 /**
- * THE CONDITION INDEX OF ONE OF ITS BUILDINGS, as its owner reads it (step
- * 6.19): a repositioned building's own (r.cond: what the work left, moved
- * since with the book's wear and upkeep), else the building's age read at the
+ * THE CONDITION INDEX OF ONE OF ITS BUILDINGS, as its owner and everyone else
+ * reads it (step 6.19): the building's own record where the firm bought or
+ * reworked it (r.cond: the index then, moved since with the book's wear and
+ * upkeep; assetGrade is its word), else the building's age read at the
  * grade the firm's care gives it (initialCondIdx, as dealView reads a
  * building whose grade is known) [D].
  */
@@ -475,8 +476,8 @@ export declare function deedCondIdx(s: GameState, r: Rival, rec: ParcelRecord): 
  * and arrived as, exactly what its birth year said. One grade is worth about a
  * third of the value of a building. That is not a detail to leave on the floor.
  *
- * A dead firm's book is the receiver's problem and reverts to the building's
- * own age — nobody has been running it at all.
+ * A failed firm's record stands until the deed leaves it: the building did not
+ * change the month its owner failed.
  */
 /**
  * THE CONDITION A DEED CONVEYS AT ITS SALE, as an index: what was disclosed to

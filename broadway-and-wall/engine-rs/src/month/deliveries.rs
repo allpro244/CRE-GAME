@@ -179,6 +179,8 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let product = j.product.as_deref().filter(|k| crate::land::products::PRODUCTS.iter().any(|x| x.key == *k));
         s.built.set(&j.bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: None, mix: Some(cmix.clone()), bldgArea: j.sf, floors: j.floors, buildSpec: j.spec,
             yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: None, product: product.map(String::from), draw: if product.is_some() { j.draw } else { None }, anchors: None, house: None });
+        // it opens with no record: a save made mid-construction, or a lot sold bare, can still hold the old building's
+        super::firmops::drop_cond(s, &j.bbl);
         let block = { let dm = super::demand::demand_model(p); dm.of_bbl_ix.get(&j.bbl).map(|&i| dm.of_bbl[i].1.clone()) };
         if let Some(b) = block { super::devmonth::nudge_block_demand(s, &b, min(3.0, 0.8 + j.sf.0 / 180_000.0)); }
         let party = if gl {

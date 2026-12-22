@@ -125,8 +125,7 @@ pub fn land_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 pub fn stamp_li(s: &mut GameState, rec: &ParcelRecord, li: &mut Listing, grade: Option<&'static str>) {
     if rec.class == AssetClass::Land || !truthy(Some(rec.bldgArea)) || li.roll.is_some() { return; }
     let distress = li.distress.unwrap_or(false);
-    let idx = max(0.30, (match grade { Some(g) => super::rent::initial_cond_idx(rec, s.month.0, Some(g)), None => super::stamps::street_cond_idx_at(s, rec) }) - if distress { 0.10 } else { 0.0 });
-    let cond: &'static str = match grade { Some(g) if !distress => g, _ => cond_grade(idx) };
+    let (cond, idx) = super::mark::offer_cond(s, rec, distress, grade);
     let assessed = { let mk = land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); value::asset_value(&lp, rec, &s.econ, cond, None) };
     let vessel: crate::state::types::Holding = serde_json::from_value(serde_json::json!({
         "bbl": li.bbl, "boughtM": s.month.0, "costBasis": li.ask, "assessed": JsNum(assessed), "loan": null,
@@ -180,11 +179,10 @@ fn deliver_holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
             let q = crate::jsnum::min(super::rent::cond_ceiling(&rec, month), w.q.0);
             s.deedCond.get_or_insert_with(JsMap::new).set(&bbl, serde_json::from_value(serde_json::json!({ "q": JsNum(q), "m": month })).expect("deed cond"));
             // Keep the advertised leases and negotiated terms. Only the physical
-            // condition changed. Apply the same distress haircut as stamp_li.
+            // condition changed, and the work just recorded it (mark.rs offer_cond).
             for li in s.listings.iter_mut().filter(|li| li.bbl == bbl && li.roll.is_some()) {
-                let idx = max(0.30, q - if li.distress.unwrap_or(false) { 0.10 } else { 0.0 });
-                li.condIdx = Some(JsNum(idx));
-                li.cond = Some(serde_json::from_value(serde_json::Value::String(cond_grade(idx).into())).expect("cond"));
+                li.condIdx = Some(JsNum(q));
+                li.cond = Some(serde_json::from_value(serde_json::Value::String(cond_grade(q).into())).expect("cond"));
             }
         }
     }

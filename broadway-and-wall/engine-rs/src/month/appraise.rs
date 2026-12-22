@@ -11,16 +11,12 @@ use crate::state::types::{AssetClass, Econ, GameState, HoldingGroundRentOut, Par
 use crate::state::JsNum;
 use super::holding::{self, HoldView};
 use super::value::{self, LandPx};
-use super::{dealview, econ as mkt, lots, rent, stamps};
+use super::{dealview, econ as mkt, lots, rent};
 use super::tables as T;
 
 fn clamp(v: f64, a: f64, b: f64) -> f64 { max(a, min(b, v)) }
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { t.iter().find(|r| r.0 == k).map(|r| r.1) }
-fn cond_grade(idx: f64) -> &'static str {
-    for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
-    "obsolete"
-}
 /// The lot under a building, bare (value.ts `{ ...rec, class: "land", bldgArea: 0, floors: 0, unitsRes: 0, mix: undefined }`).
 pub fn bare_lot(rec: &ParcelRecord) -> ParcelRecord {
     let mut b = rec.clone();
@@ -328,10 +324,7 @@ pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, dist
 /// the occupancy and the flats' rent do not read it).
 pub fn conveyed_vessel<'a>(s: &'a GameState, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> HoldView<'a> {
     let e = &s.econ;
-    let month = s.month.0;
-    let base = grade.unwrap_or_else(|| cond_grade(stamps::street_cond_idx_at(s, rec)));
-    let idx = max(0.30, (match grade { Some(g) => rent::initial_cond_idx(rec, month, Some(g)), None => stamps::street_cond_idx_at(s, rec) }) - if distress { 0.10 } else { 0.0 });
-    let cond = if distress { cond_grade(idx) } else { base };
+    let (cond, idx) = super::mark::offer_cond(s, rec, distress, grade);
     const NONE: &[Tenant] = &[];
     let mut v = HoldView {
         tenants: NONE, condition: cond, cond_idx: Some(idx), occ: None, res_rent_psf: None, service: None, stance: None, stance_by: None,

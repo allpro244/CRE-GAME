@@ -261,7 +261,7 @@ pub fn restrike_opening_books(s: &mut GameState, parcels: &JsMap<ParcelRecord>) 
             let v = {
                 let mk = crate::month::land::market_of(&s.econ);
                 let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
-                book_appraisal(s, &lp, rec, crate::month::mark::asset_grade(&s.rivals[i], rec))
+                book_appraisal(s, &lp, rec, crate::month::mark::asset_grade(s, &s.rivals[i], rec))
             };
             let (debt, noi) = opening_loan(s, rec, v, ltv);
             let mine = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).is_some_and(|x| x.obligorId == id);

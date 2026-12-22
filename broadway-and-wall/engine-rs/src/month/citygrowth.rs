@@ -132,6 +132,7 @@ fn clear_lot(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, rec: &Par
     let old_sf = rec.bldgArea.0;
     s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
         yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
+    super::firmops::drop_cond(s, &bbl);
     retire_stock(&mut s.econ, rec);
     let house = super::econ::housable_stock(&s.econ, use_);
     if gm(&s.econ.occupied, use_).unwrap_or(0.0) > house { s.econ.occupied.set(use_, JsNum(house)); }

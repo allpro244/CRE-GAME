@@ -200,5 +200,6 @@ pub fn load_save(s: &mut GameState) -> Result<(), String> {
     s.monthReserve = None;
     s.rivalOpex = None;
     if s.salesTape.is_none() && s.salesTapeFrom.is_none() && s.month.0 > 0.0 { s.salesTapeFrom = Some(s.month); }
+    crate::month::firmops::drop_outlived_conds(s);
     Ok(())
 }

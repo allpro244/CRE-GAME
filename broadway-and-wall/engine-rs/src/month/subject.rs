@@ -5,7 +5,7 @@ use crate::fmath::{log, pow};
 use crate::jsnum::{fixed, max, round};
 use crate::state::types::{Econ, GameState, ParcelRecord, SubjectRead};
 use crate::state::{JsMap, JsNum};
-use super::{flats, lots, rent, stamps};
+use super::{flats, lots, rent};
 use super::tables as T;
 
 fn terms(k: &str) -> Option<(f64, f64, f64)> {
@@ -38,13 +38,8 @@ pub fn note_subject_rent(e: &mut Econ, rec: &ParcelRecord, k: &str, m: f64, eff:
     by.set(k, SubjectRead { y: JsNum(fixed(y, 5)), P: JsNum(fixed((1.0 - kk) * cp, 6)), m: JsNum(m), yb: rec.yearBuilt, a: JsNum(round(rec.bldgArea.0)) });
 }
 
-fn cond_grade(idx: f64) -> &'static str {
-    for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
-    "obsolete"
-}
-
 /// noteStreetSubjectRents with sim.ts's market: the street desk's own view of the building
-/// (its owner's grade; a firm's deed at the age curve, a street deed at its own index).
+/// (its owner's grade and index, a firm's or the street's).
 pub fn note_street_subject_rents(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     let Some(rolls) = s.econ.streetRolls.as_ref() else { return };
     let m = s.month.0;
@@ -65,11 +60,7 @@ pub fn note_street_subject_rents(s: &mut GameState, parcels: &JsMap<ParcelRecord
                 let term_m = max(1.0, t.endM.0 - t.startM.0 - max(0.0, free_until - t.startM.0));
                 let free_m = max(0.0, free_until - t.startM.0);
                 let cond = flats::grade_of(st, r);
-                let owned = crate::state::firm_of(&st.rivals, bbl).is_some();
-                let ci = if owned { rent::initial_cond_idx(r, m, Some(cond)) } else {
-                    let at = stamps::street_cond_idx_at(st, r);
-                    if cond == cond_grade(at) { at } else { rent::initial_cond_idx(r, m, Some(cond)) }
-                };
+                let ci = super::holding::cond_idx_for_grade(st, r, Some(cond));
                 let mkt = rent::use_rent_psf_yr(r, &st.econ, cond, kk, Some(ci));
                 notes.push((r.clone(), kk, t.rentPsf.0 * paid_share(term_m, free_m), mkt));
             }

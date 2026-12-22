@@ -20,7 +20,6 @@ fn arg_obj(a: &[Value], i: usize) -> &Value { a.get(i).unwrap_or(&Value::Null) }
 fn money(x: f64) -> String { crate::month::demand::money(x) }
 fn pct(x: f64) -> String { crate::fmt::number_to_string(round(x * 100.0)) }
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
-fn cond_grade(idx: f64) -> &'static str { for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } } "obsolete" }
 pub(super) fn fundable(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let mut dv = DeskViews::new(p);
     let mut snap = TownSnap::new(s, p);
@@ -132,8 +131,10 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if let Some(i) = owner_of(s, bbl) { let id = s.rivals[i].id.clone(); takeover::tie(n, &id).deals.0 += 1.0; }
     if let Some(d) = n.deedCond.as_mut() { d.remove(bbl); }
     if let Some(d) = n.deedWorks.as_mut() { d.remove(bbl); }
-    let grade0 = crate::month::flats::grade_of(s, &rec);
-    let cond_idx0 = if owner_of(s, bbl).is_some() { crate::month::rent::initial_cond_idx(&rec, n.month.0, Some(grade0)) } else { crate::month::stamps::street_cond_idx_at(s, &rec) };
+    let was_listing = s.listings.iter().find(|l| l.bbl == bbl).cloned();
+    let was_distress = was_listing.as_ref().is_some_and(|l| l.distress == Some(true));
+    // with no paper to say, the condition it would be offered in (mark.rs offer_cond)
+    let (grade0, cond_idx0) = crate::month::mark::offer_cond(s, &rec, was_distress && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0, None);
     let ops = s.opsPolicy.as_ref();
     let mut hj = serde_json::json!({
         "bbl": bbl, "boughtM": n.month.0, "costBasis": price + round(price * T::BUY_CLOSING), "assessed": price, "loan": null,
@@ -174,13 +175,6 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         let mut h2 = holding.clone();
         apply_exchange_with(n, &mut h2, px, &rec.address);
         holding = h2;
-    }
-    let was_listing = s.listings.iter().find(|l| l.bbl == bbl).cloned();
-    let was_distress = was_listing.as_ref().is_some_and(|l| l.distress == Some(true));
-    if was_distress && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
-        let ci = max(0.30, holding.condIdx.map_or(0.7, |v| v.0) - 0.10);
-        holding.condIdx = Some(JsNum(ci));
-        holding.condition = serde_json::from_value(serde_json::json!(cond_grade(ci))).expect("a grade");
     }
     {
         let held = { let mut snap = TownSnap::new(n, p); crate::month::owners::holder_of(n, p, &mut snap, bbl) };

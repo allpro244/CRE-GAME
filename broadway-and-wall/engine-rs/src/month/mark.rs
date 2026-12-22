@@ -9,16 +9,17 @@ use crate::jsnum::{max, min};
 use crate::state::types::{AssetClass, GameState, ParcelRecord, Rival, RivalCondEntry};
 use super::holding::{self, HoldView};
 use super::value::{self, LandPx};
-use super::{appraise, appr, dealview, land, lots, rent};
+use super::{appraise, appr, dealview, land, lots, rent, stamps};
 
 const GRADES: [&str; 3] = ["worn", "standard", "good"];
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && truthy(rec.bldgArea.0) }
 fn own<'a>(r: &'a Rival, bbl: &str) -> Option<&'a RivalCondEntry> { r.cond.as_ref().and_then(|c| c.get(bbl)) }
 
-/// assetGrade: a repositioned building's own grade, else its age's notched by the firm's care.
-pub fn asset_grade(r: &Rival, rec: &ParcelRecord) -> &'static str {
-    if let Some(o) = own(r, &rec.bbl) { return o.grade.as_str(); }
+/// assetGrade: a building with a record of its own is graded on that record as it stands today (deedCondIdx), so the
+/// word and the index are one condition; with none, its age's grade notched by the firm's care.
+pub fn asset_grade(s: &GameState, r: &Rival, rec: &ParcelRecord) -> &'static str {
+    if own(r, &rec.bbl).is_some() { return holding::cond_grade(deed_cond_idx(s, r, rec)); }
     let base = holding::initial_condition(rec);
     let c = r.condIdx.map_or(0.8, |v| v.0);
     let notch = if c > 0.88 { 1.0 } else if c > 0.70 { 0.0 } else { -1.0 };
@@ -30,7 +31,29 @@ pub fn deed_cond_idx(s: &GameState, r: &Rival, rec: &ParcelRecord) -> f64 {
     if let Some(o) = own(r, &rec.bbl) {
         return max(0.20, min(rent::cond_ceiling(rec, s.month.0), o.q.0 + r.condIdx.map_or(o.c0.0, |v| v.0) - o.c0.0));
     }
-    rent::initial_cond_idx(rec, s.month.0, Some(asset_grade(r, rec)))
+    rent::initial_cond_idx(rec, s.month.0, Some(asset_grade(s, r, rec)))
+}
+/// deedCondIdx of the firm that holds the deed (None: no firm does). A failed firm's stands until the deed leaves it.
+pub fn firm_cond_idx(s: &GameState, rec: &ParcelRecord) -> Option<f64> {
+    Some(deed_cond_idx(s, &s.rivals[crate::state::firm_of(&s.rivals, &rec.bbl)?], rec))
+}
+/// The condition a building is offered and sold in: its grade and its index. One with a record, its firm's or the
+/// street's, goes as the record stands. One with none is read from its age, and a distressed owner's is worse than its
+/// age says by the repairs it put off. That tenth is real damage and the buyer takes it over, so it is not taken off a
+/// record: a firm's falls by the upkeep it does not pay for (assetmgmt.rs), and would lose a tenth more at each forced sale.
+pub fn offer_cond(s: &GameState, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> (&'static str, f64) {
+    let firm = crate::state::firm_of(&s.rivals, &rec.bbl).map(|i| &s.rivals[i]);
+    let (word, q, recorded) = match (firm, grade) {
+        (Some(r), _) => (asset_grade(s, r, rec), deed_cond_idx(s, r, rec), own(r, &rec.bbl).is_some()),
+        (None, Some(g)) => (g, rent::initial_cond_idx(rec, s.month.0, Some(g)), false),
+        (None, None) => {
+            let q = stamps::street_cond_idx_at(s, rec);
+            (holding::cond_grade(q), q, s.deedCond.as_ref().is_some_and(|c| c.get(&rec.bbl).is_some()))
+        }
+    };
+    if recorded || !distress { return (word, q); }
+    let q = min(q, max(0.30, q - 0.10));
+    (holding::cond_grade(q), q)
 }
 /// marketAdj: the appraisers' trailing read of the sales, by class (1 for dirt).
 pub fn market_adj(s: &GameState, rec: &ParcelRecord) -> f64 {
@@ -88,7 +111,7 @@ pub struct MarkOut { pub v: f64, pub noi: f64, pub cash: Option<f64>, pub occ: O
 /// markAsset (markAssetNow; the window's memo gives the same answer)
 pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fresh: bool) -> MarkOut {
     let e = &s.econ;
-    let cond = asset_grade(r, rec);
+    let cond = asset_grade(s, r, rec);
     let (v, struck) = book_value(s, lp, r, rec, cond, fresh);
     if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) {
         let noi = if site_at_work(s, &rec.bbl) { value::lot_statement_noi_at(&s.econ, lp, rec, true) } else { value::lot_statement_noi_at(&s.econ, lp, rec, false) };
@@ -127,7 +150,7 @@ fn off_roll(s: &GameState, r: &Rival, rec: &ParcelRecord) -> (f64, f64) {
 /// mark_asset(..).v alone, for a reader that takes no income: no assessment or statement is struck for it.
 pub fn mark_value(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fresh: bool) -> f64 {
     let e = &s.econ;
-    let v = book_value(s, lp, r, rec, asset_grade(r, rec), fresh).0;
+    let v = book_value(s, lp, r, rec, asset_grade(s, r, rec), fresh).0;
     let on_roll = e.streetRolls.as_ref().is_some_and(|m| m.get(&rec.bbl).is_some()) || e.flatRolls.as_ref().is_some_and(|m| m.get(&rec.bbl).is_some());
     let v = if !built(rec) || (on_roll && rec.bldgArea.0 > 0.0) { v } else { v * (0.42 + 0.58 * off_roll(s, r, rec).1) };
     debug_assert_eq!(v.to_bits(), mark_asset(s, lp, r, rec, fresh).v.to_bits());
@@ -179,7 +202,7 @@ pub fn appraise_books(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRec
         let mut marks = super::lanes::read(st, &lp, &recs, deeds.len(), 8, |lp, recs, i| {
             let (r, bbl) = deeds[i];
             let rec = recs(bbl)?;
-            let cond = asset_grade(r, &rec);
+            let cond = asset_grade(st, r, &rec);
             let was = r.marks.as_ref().and_then(|m| m.get(bbl)).filter(|w| !jan && has_key(&w.k, &rec, cond)).cloned();
             Some(was.unwrap_or_else(|| RivalMarksEntry { v: JsNum(book_appraisal(st, lp, &rec, cond).0), m: st.month, k: mark_key(&rec, cond) }))
         }).into_iter();

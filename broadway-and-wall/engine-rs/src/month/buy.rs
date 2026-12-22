@@ -9,8 +9,6 @@ use crate::state::types::*;
 use crate::state::JsNum;
 use crate::jsnum::{max, min, round};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
-fn cond_grade(idx: f64) -> &'static str { for &(g, lo) in super::tables::COND_BANDS { if idx >= lo { return g; } } "obsolete" }
 
 /// The paper a deed conveys with: the listing's disclosed roll, else an approach the owner did not refuse.
 enum Paper<'a> { Listing(&'a Listing), Approach(&'a Approach) }
@@ -30,17 +28,12 @@ pub fn incoming_deposits(s: &GameState, bbl: &str) -> f64 {
     match p.roll() { Some(r) if !r.is_empty() => r.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |d| d.0)), _ => 0.0 }
 }
 
-/// actions.ts conveyedGrade: the grade the deed conveys at, the paper's when a roll was disclosed, a distressed
-/// building's a step down when it was not.
+/// actions.ts conveyedGrade: the grade the deed conveys at, the paper's when a roll was disclosed, else the one the
+/// building would be offered at (mark.rs offer_cond).
 pub fn conveyed_grade(s: &GameState, rec: &ParcelRecord, bbl: &str) -> &'static str {
     if let Some(c) = paper_of(s, bbl).and_then(|p| p.cond()) { return c.as_str(); }
-    let g = super::flats::grade_of(s, rec);
     let distress = s.listings.iter().find(|l| l.bbl == bbl).is_some_and(|l| l.distress == Some(true));
-    if distress && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
-        let idx = if owner_of(s, &rec.bbl).is_some() { super::rent::initial_cond_idx(rec, s.month.0, Some(g)) } else { super::holding::cond_idx_for_grade(s, rec, Some(g)) };
-        return cond_grade(max(0.30, idx - 0.10));
-    }
-    g
+    super::mark::offer_cond(s, rec, distress && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0, None).0
 }
 
 fn live_fund(s: &GameState) -> Option<&PlayerFund> {

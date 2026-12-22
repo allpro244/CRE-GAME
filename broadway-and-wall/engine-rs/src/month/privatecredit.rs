@@ -134,7 +134,7 @@ pub fn tick_private_credit(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
             let as_is = round(if ca != 0.0 && !ca.is_nan() { ca } else {
                 let m = land::market_of(&s.econ);
                 let lp = LandPx::new(&s.econ, m.as_ref());
-                val::asset_value(&lp, &rec, &s.econ, mark::asset_grade(r, &rec), None)
+                val::asset_value(&lp, &rec, &s.econ, mark::asset_grade(s, r, &rec), None)
             });
             if as_is < 400_000.0 { continue; }
             let Some((face, why)) = rival_needs_private(s, r, as_is) else { continue };

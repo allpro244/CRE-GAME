@@ -215,7 +215,7 @@ fn leverage_cut(s: &mut GameState, p: &P, land: &mut Land, i: usize, lev: f64, a
             let Some(rec_b) = town.rec(s, &b) else { continue };
             if is_land(&rec_b) { continue; }
             let r = &s.rivals[i];
-            let grade = mark::asset_grade(r, &rec_b);
+            let grade = mark::asset_grade(s, r, &rec_b);
             let (v_b, keep) = town.read(s, |lp, recs, lot_for| {
                 let v = appraise::conveyed_value(s, lp, &rec_b, false, Some(grade));
                 let lot = lot_for(&rec_b);
@@ -275,7 +275,7 @@ fn own_review(s: &mut GameState, p: &P, land: &mut Land, i: usize, wound: &[Stri
         s.rivals[i].lastReviewM.get_or_insert_with(JsMap::new).set(&d.b, s.month);
         let rec_b = town.rec(s, &d.b).unwrap();
         let r = &s.rivals[i];
-        let grade = mark::asset_grade(r, &rec_b);
+        let grade = mark::asset_grade(s, r, &rec_b);
         let (v_b, keep) = town.read(s, |lp, recs, lot_for| {
             let v = appraise::conveyed_value(s, lp, &rec_b, false, Some(grade));
             let lot = lot_for(&rec_b);
@@ -294,7 +294,7 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land, i: usize, bbl: &str) {
     if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| l.bbl == bbl) { return; }
     if super::orphans::under_way(s, bbl) { return; }
     let r = &s.rivals[i];
-    let grade = mark::asset_grade(r, &rec);
+    let grade = mark::asset_grade(s, r, &rec);
     let (v, (reserve, ask)) = town.read(s, |lp, recs, lot_for| {
         let v = appraise::conveyed_value(s, lp, &rec, false, Some(grade));
         let lot = lot_for(&rec);

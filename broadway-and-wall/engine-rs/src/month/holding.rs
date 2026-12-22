@@ -84,9 +84,10 @@ pub(super) fn disclosure_on<'a>(s: &'a GameState, li: Option<&'a crate::state::t
     None
 }
 
-/// value.ts condIdxForGrade
+/// value.ts condIdxForGrade: the deed's own index (its firm's, else the street's) at the grade that index gives, or with
+/// none asked; at any other grade, the building's age read at that grade.
 pub fn cond_idx_for_grade(s: &GameState, rec: &ParcelRecord, grade: Option<&str>) -> f64 {
-    let at = stamps::street_cond_idx_at(s, rec);
+    let at = super::mark::firm_cond_idx(s, rec).unwrap_or_else(|| stamps::street_cond_idx_at(s, rec));
     match grade { None => at, Some(g) if g == cond_grade(at) => at, Some(g) => rent::initial_cond_idx(rec, s.month.0, Some(g)) }
 }
 /// value.ts initialCondition

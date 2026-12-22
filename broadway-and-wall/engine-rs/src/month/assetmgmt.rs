@@ -176,7 +176,7 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
             let r = &s.rivals[i];
             let q = max(0.20, min(rent::cond_ceiling(&rec, s.month.0), own.q.0 + r.condIdx.map_or(own.c0.0, |v| v.0) - own.c0.0));
             let g = cond_grade(q);
-            s.rivals[i].cond.as_mut().unwrap().get_mut(bbl).unwrap().grade = Condition::from_js(if g == "obsolete" { "worn" } else { g }).unwrap();
+            s.rivals[i].cond.as_mut().unwrap().get_mut(bbl).unwrap().grade = Condition::from_js(g).unwrap();
         }
     }
 }

@@ -137,6 +137,29 @@ pub fn forget_deed(s: Option<&mut GameState>, r: &mut Rival, bbl: &str) {
     macro_rules! del { ($($f:ident),*) => { $( if let Some(x) = r.$f.as_mut() { x.remove(bbl); } )* } }
     del!(jvs, heldSince, extendedTo, deliveredM, deedFundM, deedCf, lastReviewM, siteScheme, cond, works);
 }
+/// The building on the lot comes down, or a new one opens: every record of the old one's condition goes, the firms' and the
+/// street's, with any works on it, whose end would write one.
+pub fn drop_cond(s: &mut GameState, bbl: &str) {
+    if let Some(c) = s.deedCond.as_mut() { c.remove(bbl); }
+    if let Some(w) = s.deedWorks.as_mut() { w.remove(bbl); }
+    for r in s.rivals.iter_mut() {
+        if let Some(c) = r.cond.as_mut() { c.remove(bbl); }
+        if let Some(w) = r.works.as_mut() { w.remove(bbl); }
+    }
+}
+/// A save made before a demolition took the old building's record (drop_cond) still holds it: every record older than the
+/// opening of the building now on its lot goes. The opening is the lot's last delivery on its log, or the January of the
+/// year it was built where the log no longer reaches it.
+pub fn drop_outlived_conds(s: &mut GameState) {
+    let mut opened: JsMap<f64> = JsMap::new();
+    for (bbl, b) in s.built.0.iter().filter(|(_, b)| b.bldgArea.0 > 0.0) {
+        let log = s.propertyLog.as_ref().and_then(|l| l.get(bbl)).and_then(|l| l.iter().rev().find(|e| e.kind == PropertyEventKind::Delivered)).map(|e| e.m.0);
+        opened.set(bbl, log.unwrap_or((b.yearBuilt.0 - T::START_YEAR) * 12.0));
+    }
+    let old = |bbl: &str, m: f64| opened.get(bbl).is_some_and(|o| m < *o);
+    if let Some(c) = s.deedCond.as_mut() { c.retain(|bbl, x| !old(bbl, x.m.0)); }
+    for r in s.rivals.iter_mut() { if let Some(c) = r.cond.as_mut() { c.retain(|bbl, x| !old(bbl, x.m.0)); } }
+}
 /// rivals.ts setExtended / clearExtended.
 pub fn set_extended(r: &mut Rival, bbl: &str, m: f64) { r.extendedTo.get_or_insert_with(JsMap::new).set(bbl, JsNum(m)); }
 pub fn clear_extended(r: &mut Rival, bbl: &str) {

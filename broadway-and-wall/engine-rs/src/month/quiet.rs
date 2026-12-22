@@ -102,7 +102,7 @@ pub(super) fn seller_event(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize
     }
     let Some(del) = r.deliveredM.as_ref().and_then(|x| x.get(bbl)).map(|v| v.0) else { return false };
     if last >= del { return false; }
-    let grade = super::mark::asset_grade(r, rec);
+    let grade = super::mark::asset_grade(s, r, rec);
     let cidx = super::mark::deed_cond_idx(s, r, rec);
     let appr = super::planning::market_appraisal(s, p, rec, bbl, Some(grade));
     let mk = super::land::market_of(&s.econ);

@@ -88,7 +88,7 @@ export default function App() {
       {playing && !photoFrame && <ReadsBoundary><TopBar /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><MapRail /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><MapControls orbit={orbit} setOrbit={setOrbit} /></ReadsBoundary>}
-      {!photoFrame && <ReadsBoundary><RightPanel /></ReadsBoundary>}
+      {playing && !photoFrame && <ReadsBoundary><RightPanel /></ReadsBoundary>}
       {!photoFrame && (card === "delivery" || !playing) && <ReadsBoundary><DeliveryCeremony /></ReadsBoundary>}
       {playing && !photoFrame && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}
       {playing && !photoFrame && <MilestoneFlash />}

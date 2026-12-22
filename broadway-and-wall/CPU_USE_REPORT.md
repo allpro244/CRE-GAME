@@ -515,3 +515,32 @@ A month already played ahead, Great City months 2 to 5, the real page on the rea
 
 Proof: the marked text without its marks is the state's text to the byte on every saved game (`tests/state_text.rs`); a state
 read either way is the same object, copies, saves and texts included (`test/native-span.mjs`), in Node and in Chrome.
+
+## 20. A year is played while the player reads (2026-12-22)
+
+The engine's second thread played one month ahead and stopped. A Year or Skip click threw that month away and played all of
+its own. Now, 0.7 s after the month ahead has landed, the second thread plays on as a Year click would, to the month
+that stops the clock or the twelfth (`src/state/nativeMonth.ts` `nativeTurnAhead`). The month it stops on is sent to the page as text, as the
+month ahead is. A click before then takes the furthest month reached: that state goes to the first thread inside the
+engine, which plays the rest.
+
+| Great City, a Year click of 12 months (real page and engine, 4-core cloud host, relative only) | before | after |
+|---|---|---|
+| the player has read for half a minute (the turn is played) | 26.8 to 28.4 s | 0.18 to 0.26 s |
+| clicked a month before the turn is played | 26.8 to 28.4 s | 2.5 s |
+| a month played ahead, told to stop 40 ms in | runs to its end, 2.8 s (unoptimised build) | stops after 0.12 s |
+
+The engine holds one state more while it plays on (its peak 446 MB before, 589 MB after), and the page one text more.
+
+- **The stop is asked again on the click.** The stop rule is read from the state on screen, as before, and has to be the
+  one the months ahead were played under. Cards seen since only take stops away, so those months stand, and the month
+  reached is asked again under the rule of now. Any other difference: only the first month is used.
+- **A decision, or another click, stops the second thread within a step** (`month/runner.rs` `drop_guesses`, called at
+  once and not queued behind the month). It used to play the unwanted month out, and the next one waited behind it.
+- **The picture comes first.** The months after the first use three cores at most, at the lowest priority. None is played
+  ahead of Play, which takes each month as it lands.
+- **Lots cut by a month ahead** are in the second thread's own table. The turn ahead ends before such a month, and the
+  first thread plays it.
+
+A turn that starts so ends on the same bytes, stops and stop reason as one that plays every month (`test/native-span.mjs`,
+on the real engine: the whole turn, part of one, cards seen since, a rule that moved).

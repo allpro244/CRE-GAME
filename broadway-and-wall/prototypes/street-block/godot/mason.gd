@@ -361,6 +361,7 @@ static func _ring(b: Dictionary) -> PackedVector2Array:
 func plan(vols: Dictionary) -> void:
 	if lib == null or designs.is_empty(): return
 	for bbl in vols:
+		await world.breathe("designs")
 		var g: Dictionary = vols[bbl][0]
 		# (separate buildings side by side on one lot stay as they are)
 		if vols[bbl].any(func(v): return float(v.base) < 0.5 and not Geometry2D.is_point_in_polygon(world._centroid(v.r2), g.r2)): continue
@@ -380,6 +381,7 @@ func decks(vols: Dictionary) -> void:
 	if lib == null: return
 	for bbl in vols:
 		if vols[bbl].size() < 2 or of.has(bbl): continue
+		await world.breathe("lower roofs")
 		for v in vols[bbl]:
 			if int(v.roof) == 1: continue
 			var open := [v.r2]

@@ -617,3 +617,72 @@ Compared with 8d54199, September fair daylight at 15:15, Godot 4.8 Forward+ High
 Checks: `cargo test` in `mason/` (every rooftop on 90 sizes of roof at three levels), `test/godot-mason.mjs` (the Build desk's names against the library's plans), and a town with lots cleared, built on, owned and given back. Not measured: frame time on a graphics card.
 
 Still weak: large slab roofs keep the older service boxes of towers with a skyline top, and a base with its tower in the middle keeps the older deck. Next: whole buildings from the same library in place of the weakest walls.
+
+## 2026-12-22 · Whole designs in place of the weakest walls, and a Build desk of pictures
+
+Eight designs now stand where twelve of the weakest wall styles stood. Each is a whole building drawn by rules in `broadway-and-wall/mason` (`src/d/KEY.rs`, `mats/KEY.txt`): three shapes, three street levels and three finishes that were drawn to go together, for a lot of any size it is offered on, at three levels of detail.
+
+| Design | After | Takes the place of | Floors | Lots |
+| --- | --- | --- | ---: | --- |
+| Main Street shops | brick shop rows, 1880 to 1930 | Retail Parade, before 1946 and some later | 1 to 3 | 8.5 to 70 m |
+| Vaulted shops | Kimbell Art Museum, 1972 | Retail Parade, from 1982 | 1 to 2 | 8.5 to 70 m |
+| Folded roof shops | Norms, Los Angeles, 1957 | Retail Parade, 1946 to 1981 | 1 to 2 | 8.5 to 70 m |
+| Sawtooth works | Ford plant, Richmond, 1931 | Trade Court, Distribution Hall, Bush Terminal, Navy Yard Workshop, Hunts Point Depot | 1 to 4 | 8.5 to 80 m |
+| Garden homes | The Sea Ranch, 1965 | Garden Apartments | 1 to 4 | 8.5 to 60 m |
+| Garden steps | Via Verde, the Bronx, 2012 | Main Street Podium | 4 to 10 | 8.5 to 60 m |
+| Deep precast | Weaver Building, 1968 | Sculpted Precast, Board-Form Concrete | 4 to 30 | 8.5 to 60 m |
+| Ocean liner | Aquatic Park Bathhouse, 1939 | the older Ocean Liner, Motor Inn | 1 to 14 | 8.5 to 60 m |
+
+`mason.gd pick` says who gets one and `FITS` where each goes; `facades.gd RETIRED` names the wall that takes over where none fits, so a saved building keeps a building that suits it. A design is looks only: it is a word in `BuildingDesign.kit`, which nothing prices, and its form is priced as the plain block.
+
+The Build desk asks for a design in five steps, each a row of pictures of the player's own building on its own lot: design, shape, street level, materials, rooftop. Godot draws the pictures (`desk_preview.gd deal`), in the same light at any hour. The property file's "Building" view is now the building the city draws.
+
+Compared with 8d54199 (before the rooftops), September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, the gameplay camera's own pitch, yaw 40°. Whole-frame counters.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Town 65,-147 · 150 m | 3,560 → 2,904 | 10.77M → 11.11M |
+| Town 65,-147 · 300 m | 3,612 → 2,942 | 9.95M → 10.25M |
+| Town 65,-147 · 600 m | 4,308 → 3,813 | 6.45M → 7.36M |
+| Largest city, tall quarter -60,-330 · 300 m | 5,464 → 4,704 | 30.82M → 25.33M |
+| Largest city, dense quarter -360,240 · 300 m | 5,094 → 4,076 | 22.42M → 18.71M |
+| Largest city, middle 0,600 · 600 m | 7,341 → 6,187 | 25.90M → 21.33M |
+
+Draw calls fall 11 to 20% everywhere. Triangles fall 17 to 18% in the largest city and rise 3% (14% at 600 m) in the small town, where these designs stand on more than half of the lots.
+
+The rest of the game knows a design's own shape: the gold line of a player's building runs along its roof edge (`mason/src/crest.rs`), a renovation's scaffold stands against its walls, tenants' names go on its sign boards, and a finished job changes from site to building without a gap.
+
+Checks: `cargo test` in `mason/` (`tests/designs.rs`: every design on 60 lots over its whole range at three levels: drawn, inside its lot, tall enough, nothing to see through, light enough far off), `test/godot-mason.mjs`, `tools/check-preview*.gd`, `check-desk.gd`, `check-city-facades.gd`, and the desk played from an empty lot to breaking ground, at the same price before and after the choices. Not measured: frame time on a graphics card.
+
+Still weak: the brick works that stay (dark pitched roofs on plain boxes) are now the plainest things in a low street. Next: eight designs for middling and tall buildings.
+
+## 2026-12-22 · Lots of any shape, and five of the new designs redrawn
+
+A whole design used to stand only on a lot close to a rectangle. Now it takes the largest plot in the lot with no corner sharper than 62 degrees (`mason/src/fit.rs`), and what a wedge, an L or a notch leaves free is paved and planted in the colours of the rooftops (`src/roofs/yard.rs`). A lot longer than the design's most, or than five times its own depth, has two to six buildings of the design with planted ways between them (`src/lib.rs` `parts`, `each`, `group`): in different shapes where the town chose, in the shape the player picked on theirs. A building site follows: every building of a long lot rises, each round its own lift core.
+
+| Buildings with a whole design | Lots | On two or more buildings | With planted corners |
+| --- | ---: | ---: | ---: |
+| Hamlet (307 lots) | 118 | 6 | 26 |
+| Town (620 lots) | 258 | 17 | 54 |
+| Largest city | 1,656 | 82 | 104 |
+
+Main Street shops, Ocean liner, Sawtooth works, Garden homes and Deep precast were redrawn after a second blind review by an AI architect (each up by 0.7 to 1.5 of 10): deeper shop windows and roofs that are never blank, a farther view that keeps its colour, and three shapes that differ at the player's distance. The shop rows of Queen Anne, Romanesque and Bayard stock now go to Main Street shops where they are one or two floors of trade, and low Art Deco from 1926 on to Ocean liner.
+
+The older walls: a side wall over a lower neighbour has the front's windows (`world.gd _volume`); only buildings before 1946 keep a bare side, with its painted sign. The dark factory gables of the brick works are flat roofs with north lights, tanks and stairs.
+
+The Build desk says why a scheme has no price and what to do about it ("Too small to build: it needs 2,000 sf to rent. Add a floor."), and says it is working one out while the engine answers.
+
+Same views as the round above, September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, yaw 40°.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Town 65,-147 · 150 m | 2,904 → 2,870 | 11.11M → 11.05M |
+| Town 65,-147 · 300 m | 2,942 → 2,875 | 10.25M → 10.33M |
+| Town 65,-147 · 600 m | 3,813 → 3,723 | 7.36M → 7.34M |
+| Largest city, tall quarter -60,-330 · 300 m | 4,704 → 4,650 | 25.33M → 25.05M |
+| Largest city, dense quarter -360,240 · 300 m | 4,076 → 4,048 | 18.71M → 18.66M |
+| Largest city, middle 0,600 · 600 m | 6,187 → 6,132 | 21.33M → 21.19M |
+
+Checks: `cargo test` in `mason/` (`odd_lots_are_filled`: every design on wedges, trapezoids, Ls and long lots covers its plot, stays inside its lot and never overlaps its yards), `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls, neighbours and older roofs, and the desk played on a wedge and a long lot from the empty lot to breaking ground. Not measured: frame time on a graphics card.
+
+Still weak: Deep precast is a quarter of all designs in the largest city, and the plain dark boxes of the older glass and loft walls are what stands out among the new ones. Next: the eight designs for middling and tall buildings.

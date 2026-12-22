@@ -526,6 +526,21 @@ fn accept_from(c: &mut Ctx, bbl: &str, talks: Vec<String>) -> Option<Accept> {
     Some(Accept { firm_id: r.id.clone(), key: bbl.to_string(), price: m.price, surplus: n.r#priv.as_ref().and_then(|p| p.W).map_or(m.price, |w| w.0) - m.price, equity })
 }
 
+/// Signs your standing offer where the seller's last answer on the deed took it. Where your deposit will not post, the
+/// deed is answered again without you, and the firm the seller then takes is returned.
+fn sign_yours(c: &mut Ctx, bbl: &str) -> Option<Accept> {
+    let took = c.answers.get(bbl)?.moves.iter().find(|m| m.kind == "accept")?;
+    if !neg(c.s, &took.id).is_some_and(|n| party_k(&n.buyer) == "player") { return None; }
+    let (px, rooms) = (took.price, c.rooms);
+    if sign_player(c.s, c.p, &rooms.all[rooms.get(bbl)?], px) { c.signed.insert(bbl.to_string()); return None; }
+    c.out.insert(format!("player|{bbl}"));
+    accept_of(c, bbl)
+}
+
+/// The deed answered again once the firm the seller took has fallen out. The next in line is another firm, returned, or
+/// you, signed as when no firm was over you.
+fn answer_again(c: &mut Ctx, bbl: &str) -> Option<Accept> { accept_of(c, bbl).or_else(|| sign_yours(c, bbl)) }
+
 /// firmDeals.ts standingRoom: each firm in the room at its standing offer this month, best first.
 fn standing_room(s: &GameState, rm: &Room) -> Vec<TapeBid> {
     let mut out: Vec<TapeBid> = Vec::new();
@@ -635,12 +650,7 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
 
     // ---- D (the player's): a standing offer of yours the seller took is a contract
     for bbl in &keys {
-        let px = c.answers.get(bbl).and_then(|a| a.moves.iter().find(|m| m.kind == "accept")).filter(|m| neg(c.s, &m.id).is_some_and(|n| party_k(&n.buyer) == "player")).map(|m| m.price);
-        let Some(px) = px else { continue };
-        if sign_player(c.s, p, &rooms.all[rooms.get(bbl).unwrap()], px) { c.signed.insert(bbl.clone()); continue; }
-        c.out.insert(format!("player|{bbl}"));
-        pending.retain(|a| a.key != *bbl);
-        if let Some(again) = accept_of(&mut c, bbl) { pending.push(again); }
+        if let Some(again) = sign_yours(&mut c, bbl) { pending.push(again); }
     }
 
     // ---- C and D: settle the firms' accepts, then close them in deed order
@@ -666,14 +676,14 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
             let mut c = cell.borrow_mut();
             for x in o { c.out.insert(x.clone()); }
             if c.signed.contains(key) { return None; }
-            accept_of(&mut c, key)
+            answer_again(&mut c, key)
         });
         walked.extend(dropped);
         for a in kept {
             let rm = &rooms.all[rooms.get(&a.key).unwrap()];
             if close_on_tape(c.s, p, rm, &a) { sold.insert(a.key.clone(), a.price); continue; }
             c.out.insert(format!("{}|{}", a.firm_id, a.key));
-            if let Some(again) = accept_of(&mut c, &a.key) { pending.push(again); }
+            if let Some(again) = answer_again(&mut c, &a.key) { pending.push(again); }
         }
     }
     let Ctx { s, answers, signed, .. } = c;

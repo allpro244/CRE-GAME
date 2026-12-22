@@ -272,7 +272,9 @@ export declare function streetView(s: GameState, bbl: string): {
  *     and equity carry, by surplus; the rest are walks for a pursuit with more
  *     surplus, and those sellers answer again without it (settle).
  *  D. the deals close in deed order (rivals.ts rivalBuys; the player's by a
- *     contract with earnest money, acquire.ts strikeDeal).
+ *     contract with earnest money, acquire.ts strikeDeal). Where a firm falls
+ *     out, here or in C, the seller answers again and takes the next in line,
+ *     the player among them.
  *  E. every counter is posted; an unsold listing's offers go on the cap tape
  *     as evidence of what the street pays.
  * There is no sealed round, no shade lift, no best-and-final call and no ask

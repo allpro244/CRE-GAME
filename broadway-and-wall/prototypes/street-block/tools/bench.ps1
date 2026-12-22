@@ -197,11 +197,14 @@ function Run-Game([string]$name, [string[]]$parts) {
       $sampleAt = $now.AddSeconds(4)
       try {
         if ($pc) { [BwPc]::Awake() }
-        # the game's own web view: msedgewebview2 processes whose data folder is Godot's, not another app's. Looking for
-        # them is slow, reading them is not
+        # the game's own web view: the msedgewebview2 processes it started, and those they started, not another app's.
+        # Looking for them is slow, reading them is not
         if ($now -ge $findAt) {
           $findAt = $now.AddSeconds($(if ($wvIds.Count) { 40 } else { 8 }))
-          $wvIds = @(Get-CimInstance -OperationTimeoutSec 10 Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "app_userdata" } | ForEach-Object { $_.ProcessId })
+          $all = @(Get-CimInstance -OperationTimeoutSec 10 Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object ProcessId, ParentProcessId)
+          $found = @($p.Id)
+          foreach ($deep in 1..3) { $found += @($all | Where-Object { $found -contains $_.ParentProcessId -and $found -notcontains $_.ProcessId } | ForEach-Object { $_.ProcessId }) }
+          $wvIds = @($found | Select-Object -Skip 1)
         }
         $t = [DateTime]::UtcNow; $dt = ($t - $lastT).TotalSeconds; $lastT = $t
         $sum = @(0, 0, 0, 0, 0, 0); $wn = 0

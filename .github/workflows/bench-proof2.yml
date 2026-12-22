@@ -9,11 +9,14 @@ permissions:
 jobs:
   look:
     runs-on: windows-latest
-    timeout-minutes: 14
+    timeout-minutes: 42
     strategy:
       fail-fast: false
       matrix:
-        town: [giant, city]
+        include:
+          - { town: city, draw: "no", mins: 28 }
+          - { town: giant, draw: "no", mins: 32 }
+          - { town: giant, draw: software, mins: 34 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -29,12 +32,17 @@ jobs:
           $g = "$env:RUNNER_TEMP\game"; Expand-Archive dl\GodotPanelsTest-windows.zip $g
           Copy-Item broadway-and-wall\prototypes\street-block\tools\bench.ps1 $g\support\bench.ps1
           if ("${{ matrix.town }}" -eq "city") { (Get-Content "$g\support\bench.ps1" -Raw).Replace("size=giant", "size=city").Replace("dev=metropolis", "dev=village") | Set-Content "$g\support\bench.ps1" }
+          # no drawing, or software drawing kept off one processor: this machine has no graphics card, and drawing takes all of it
+          $b1 = Get-Content "$g\support\bench.ps1" -Raw
+          if ("${{ matrix.draw }}" -eq "no") { $b1 = $b1.Replace('$gameArgs = @("--",', '$gameArgs = @("--rendering-method", "dummy", "--",') }
+          else { $b1 = $b1.Replace('$null = $p.Handle', '$p.ProcessorAffinity = 7; $null = $p.Handle') }
+          $b1 | Set-Content "$g\support\bench.ps1"
           $out = "$env:RUNNER_TEMP\window.txt"; $t0 = Get-Date
           $p = Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -PassThru
           $null = $p.Handle
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          New-Item -ItemType Directory shots | Out-Null; $n = 0
-          while (-not $p.WaitForExit(60000) -and $n -lt 6) {
+          New-Item -ItemType Directory shots -Force | Out-Null; $n = 0
+          while (-not $p.WaitForExit(60000) -and $n -lt ${{ matrix.mins }}) {
             $n++
             try { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $d = [Drawing.Graphics]::FromImage($i); $d.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\shots\$n.png") } catch { "$_" }
             $m = Get-CimInstance Win32_OperatingSystem -OperationTimeoutSec 10
@@ -46,10 +54,13 @@ jobs:
           Get-ChildItem $g, $g\bench-*\ | Format-Table Name, Length | Out-String
           Get-Content $g\bench-*\launcher.log, $g\bench-*\launcher.json, $g\bench-*\pc.json
           Get-ChildItem $g\bench-*\*.log, $g\bench-*\*.err | ForEach-Object { "== $($_.Name)"; Get-Content $_ -Tail 60 }
-          Copy-Item $g\bench-* shots -Recurse
+          New-Item -ItemType Directory got | Out-Null; Copy-Item $g\bench-* got -Recurse
           exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: look-${{ matrix.town }}
-          path: shots
+          name: look-${{ matrix.town }}-${{ matrix.draw }}
+          path: |
+            shots/?.png
+            shots/??.png
+            got

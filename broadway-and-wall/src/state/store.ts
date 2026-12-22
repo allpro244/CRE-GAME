@@ -617,7 +617,7 @@ function queueYearReview(prev: GameState, next: GameState, set: (partial: Partia
   // a line inside one year flashed on every crossing.
   const flashed = tierFlashed.get(next.seed) ?? -1;
   if (t1.tier > t0.tier && t1.tier > bestMarked && t1.tier > flashed) {
-    got.push(`Reputation: ${t1.label}`);
+    got.push(`Firm's standing: ${t1.label}`);
     tierFlashed.set(next.seed, t1.tier);
   }
   if (got.length) set({ milestoneFlash: got });

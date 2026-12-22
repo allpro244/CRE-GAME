@@ -7,6 +7,7 @@
 // in a town of up to six thousand lots — is built on the frame the palette
 // opens and thrown away when it closes, never kept warm behind a surface
 // that is almost always shut.
+import { urgentKey } from "@/ui/docket/build";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { DESKS as DESK_TABLE } from "@/ui/desks";
@@ -40,9 +41,6 @@ interface Entry {
   needsIdleClock?: boolean;
   run: () => void;
 }
-
-/** What costs money today, as the desk list has it (docket/build.ts urgentKey). */
-const NOW = /^(sweep|facility-sweep|workout|cash|cash-runway|line-over)(:|$)|^balloon:.*:near.*:gap$|^facility-balloon:.*:near$/;
 
 /** Ties break toward the things you can act on over the raw city. */
 const KIND_ORDER: Record<Kind, number> = {
@@ -171,11 +169,11 @@ function buildIndex(game: GameState, parcels: ParcelTable): Entry[] {
   // opens it exactly as the docket row would. What puts a building at risk
   // comes first, then what the desk list marks "now", then the nearest date.
   const waiting = [...attentionItems(game, parcels)].sort((a, b) =>
-    Number(!!b.critical) - Number(!!a.critical) || Number(NOW.test(b.key)) - Number(NOW.test(a.key)) || Number(!!a.soft) - Number(!!b.soft)
+    Number(!!b.critical) - Number(!!a.critical) || Number(urgentKey(b.key)) - Number(urgentKey(a.key)) || Number(!!a.soft) - Number(!!b.soft)
     || (a.lastM ?? Infinity) - (b.lastM ?? Infinity) || 0);
   for (const a of waiting) {
     out.push(mk({
-      id: `a:${a.key}`, kind: "todo", label: a.label, tag: a.critical ? "at risk" : NOW.test(a.key) ? "now" : a.lastM !== undefined ? `by ${monthLabel(a.lastM)}` : "waiting",
+      id: `a:${a.key}`, kind: "todo", label: a.label, tag: a.critical ? "at risk" : urgentKey(a.key) ? "now" : a.lastM !== undefined ? `by ${monthLabel(a.lastM)}` : "waiting",
       run: () => st().openAttention(a.key),
     }));
   }

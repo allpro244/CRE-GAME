@@ -213,7 +213,7 @@ function ParcelPanelInner({
                   title={`${m.inPlaceRent !== null ? "What the tenants pay" : "What space here lets for: the leases are not shown"}, $${rent.toFixed(2)}/sf a year. Worth $${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()} for each sf of floor area, $${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()} for each sf that can be let.`}>
                   {/* ...and its size, first (owner, 2026-12-02: "the sqftage of any building should be right here") */}
                   <div><b>{Math.round(rec.bldgArea).toLocaleString()}</b> sf</div>
-                  <div><b>${rent.toFixed(2)}</b>/sf avg rent</div>
+                  <div><b>${rent.toFixed(2)}</b>/sf {m.inPlaceRent !== null ? "avg rent" : "market rent"}</div>
                   {/* PER GROSS SF, the area printed two lines up and the basis of the card's own
                       "Value / sf" (GlanceCard). It divided by rentable here, so one card showed
                       $119/sf and $96/sf for the same value (playtest 2026-12-09). Rentable is in the title. */}

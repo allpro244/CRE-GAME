@@ -18,7 +18,7 @@ export default function FirmStanding() {
   return (
     <div className="page-section">
       <div className="page-section-head" title="How far the firm has come: its record with lenders, buildings sold well, its fund, and its size. It changes no price and no loan. What investors think of you is on Investors.">
-        Reputation · {fc.label}
+        Firm's standing · {fc.label}
         <span className="dim mono" style={{ marginLeft: 8 }}>level {fc.tier} of 5 · {pct}% of the way to the top</span>
       </div>
       <div className="grid" style={{ margin: "8px 0" }}>

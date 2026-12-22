@@ -49,7 +49,7 @@ export default function YearReview() {
             {moved !== 0 && <>{nth(r.rank0)} → </>}<strong>{nth(r.rank1)}</strong> of {r.of}
             {moved !== 0 && <span className={moved > 0 ? "pos" : "neg"}> {moved > 0 ? "▲" : "▼"}{Math.abs(moved)}</span>}
           </span>
-          {r.tier1 && (<><span title="How investors and lenders see your firm">Reputation</span><span>{r.tier0 && r.tier0 !== r.tier1 ? <>{r.tier0} → <strong>{r.tier1}</strong></> : r.tier1}</span></>)}
+          {r.tier1 && (<><span title="How well known your firm is. Your reputation with investors is on Capital, Investors">Firm's standing</span><span>{r.tier0 && r.tier0 !== r.tier1 ? <>{r.tier0} → <strong>{r.tier1}</strong></> : r.tier1}</span></>)}
           {r.street.deal && (<><span>Competitors&rsquo; deal of the year</span><span>{r.street.deal.buyer} · {r.street.deal.address} · {usd(r.street.deal.price)}</span></>)}
           {r.street.failed.length > 0 && (<><span>Went bankrupt</span><span className="neg">{r.street.failed.join(", ")}</span></>)}
           {r.street.raised.length > 0 && (<><span>New competitors</span><span>{r.street.raised.join(", ")}</span></>)}

@@ -118,7 +118,7 @@ function catForKey(key: string): DocketCat {
  * a sweep, an open workout file and a cash or line problem are already
  * costing money today.
  */
-function urgentKey(key: string): boolean {
+export function urgentKey(key: string): boolean {
   const head = key.split(":")[0];
   if (head === "sweep" || head === "facility-sweep" || head === "workout") return true;
   if (head === "cash" || head === "cash-runway" || head === "line-over") return true;

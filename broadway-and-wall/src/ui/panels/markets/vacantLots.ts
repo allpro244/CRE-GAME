@@ -1,6 +1,6 @@
 /**
- * WHAT THE CITY'S VACANT LOTS SAY, BY CLASS: land's price per foot of building, and how much of it pencils. Every lot
- * in the city is asked for its record and every vacant one for its price, ~500 ms at once in the largest city (cloud
+ * WHAT THE CITY'S VACANT LOTS SAY, BY CLASS: land's price per foot of building, and the lots worth building on. Every
+ * lot in the city is asked for its record and every vacant one for its price, ~500 ms at once in the largest city (cloud
  * machine, 2026-12-22), and the City desk did it before it drew each month that landed on it: a click waited behind it.
  *
  * So the lots are read once the desk is painted, a few ms at a time, and a click is answered between two turns. Until
@@ -11,20 +11,24 @@ import { useEffect, useState } from "react";
 import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { BUY_CLOSING } from "@/shared/propmarket";
 import { landRead, resolveRec } from "@/iface/gen/value";
+import { sitesThatPencil, isOpenSite } from "@/iface/gen/buybox";
 import { ifaceAhead, nativeReadsVersion } from "@/iface/runtime";
 import { afterPaint } from "@/ui/afterPaint";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
-/** $ per buildable sf of the class's best scheme: the median over the lots that have one, and the middle half. */
+/** What land costs per foot of building: a vacant lot's own price over the floor area the class's best scheme reaches on
+ *  it, the median over the lots where it has one, and the middle half. */
 export type LandByClass = Record<BuiltClass, { psf: number; n: number; lo: number; hi: number } | null>;
 export interface VacantLots {
   psf: LandByClass;
-  /** Per class: vacant lots the class has a scheme on, and those whose residual covers the price plus closing. */
-  pencil: Record<BuiltClass, { lots: number; pencil: number }>;
+  /** One count for the City pages (Land, and Today's "Act on this"). Per class: vacant lots it could go on, and the lots
+   *  worth building on, each under its best building. The lots are Market › Land's own (SiteFinder): for sale, a builder
+   *  can pay the ask; not for sale, the engine's sitesThatPencil. */
+  by: Record<BuiltClass, { lots: number; listed: number; off: number }>;
   vacant: number;
+  worth: number;
 }
 
 /** [K] One turn's work, ms: well inside a frame at 60 a second. */
@@ -32,31 +36,32 @@ const TURN_MS = 8;
 
 function* read(game: GameState, parcels: ParcelTable, bbls: readonly string[]): Generator<void, VacantLots> {
   const acc: Record<string, number[]> = {};
-  const pencil = Object.fromEntries(CLASSES.map((k) => [k, { lots: 0, pencil: 0 }])) as VacantLots["pencil"];
+  const by = Object.fromEntries(CLASSES.map((k) => [k, { lots: 0, listed: 0, off: 0 }])) as VacantLots["by"];
+  const asks = new Map(game.listings.map((l) => [l.bbl, l.ask] as const));
   let vacant = 0;
   for (const b of bbls) {
     yield;
     const rec = resolveRec(parcels, game, b);
     if (!rec || rec.class !== "land" || !(rec.lotArea > 0)) continue;
     const lot = landRead(rec, game.econ);
-    if (!(lot.psf > 0)) continue;
+    const fits = (lot.scheme?.all ?? []).filter((u) => (u.scheme?.usable ?? 0) > 0);
+    if (lot.psf > 0) for (const u of fits) (acc[u.use] ??= []).push(lot.psf / u.scheme!.usable);
+    const raw = parcels[b];
+    if (!raw || raw.class !== "land" || raw.bldgArea > 0 || !isOpenSite(game, parcels, b)) continue;
     vacant++;
-    for (const u of lot.scheme?.all ?? []) {
-      const far = u.scheme?.usable ?? 0;
-      if (far > 0) (acc[u.use] ??= []).push(lot.psf / far);
-      const o = pencil[u.use as BuiltClass];
-      if (!o || !far) continue;
-      o.lots++;
-      if (u.psf > 0 && lot.psf * (1 + BUY_CLOSING) <= u.psf) o.pencil++;
-    }
+    for (const u of fits) if (by[u.use]) by[u.use].lots++;
+    const ask = asks.get(b), best = lot.scheme ? by[lot.scheme.use] : undefined;
+    if (best && ask !== undefined && ask > 0 && lot.builder * rec.lotArea >= ask) best.listed++;
   }
+  yield;
+  for (const x of sitesThatPencil(game, parcels, 999)) if (by[x.use]) by[x.use].off++;
   const psf = {} as LandByClass;
   for (const k of CLASSES) {
     const a = (acc[k] ?? []).sort((x, y) => x - y);
     const q = (p: number) => a[Math.min(a.length - 1, Math.floor((a.length - 1) * p))];
     psf[k] = a.length ? { psf: a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2, n: a.length, lo: q(0.25), hi: q(0.75) } : null;
   }
-  return { psf, pencil, vacant };
+  return { psf, by, vacant, worth: CLASSES.reduce((a, k) => a + by[k].listed + by[k].off, 0) };
 }
 
 type Kept = { parcels: ParcelTable; bbls: readonly string[]; version: number; lots: VacantLots };

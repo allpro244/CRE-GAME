@@ -1,14 +1,12 @@
 // LATER LANDMARK FORMS, A: the pre-1990 skyline. More shapes a city's
-// skyline is read from, from the Flatiron's wedge to Glass Gothic, each described in the FormKit RealCity.signatureTower hands it
+// skyline is read from, from the Gothic crown to Glass Gothic, each described in the FormKit RealCity.signatureTower hands it
 // (u along the lot's long side, v across, metres, z up from the street).
+// A row without a build is a retired form (signature.ts RETIRED_FORMS).
 
 import type { MoreForm, FormKit } from "./signature";
 import { ellipse, rect, chamfered, turn, type P2 } from "./signature-plans";
 
 // ---- plan helpers of this file ----
-
-/** Mirror a plan across v (u -> -u), keeping it counter-clockwise. */
-const flipU = (r: P2[]): P2[] => r.map(([u, v]) => [-u, v] as P2).reverse();
 
 /** Scale a plan about its own centroid (not the lot's centre). */
 function shrink(r: P2[], f: number): P2[] {
@@ -62,24 +60,7 @@ function colonnade(k: FormKit, s: number, z0: number, z1: number, round = false,
 }
 
 export const MORE_FORMS_A: MoreForm[] = [
-  {
-    // THE WEDGE. A triangle filling the lot to a rounded prow, the same plan
-    // floor after floor, a rusticated base and a deep cornice: the 1902
-    // Fuller Building, the Flatiron, where two avenues cross at an angle.
-    form: { key: "flatiron", name: "Flatiron wedge", blurb: "A limestone wedge to a rounded prow where two avenues meet, a deep cornice", from: 1902, until: 1930, minFloors: 18, fams: ["terracotta", "stone", "buff"] },
-    build(k) {
-      const a = k.A * 0.98, b = Math.min(k.B, k.A * 0.6) * 0.98;
-      const rc = Math.max(1.2, b * 0.09), al = Math.atan2(b, 2 * a), x0 = a - rc / Math.sin(al);
-      let plan: P2[] = [[-a, -b]];
-      for (let i = 0; i <= 6; i++) { const t = -(Math.PI / 2 - al) + (i / 6) * (Math.PI - 2 * al); plan.push([x0 + Math.cos(t) * rc, Math.sin(t) * rc]); }
-      plan.push([-a, b]);
-      if (k.turnDir < 0) plan = flipU(plan);
-      const zB = Math.min(k.fh * 4, k.H * 0.12), zC = k.H * 0.93;
-      k.vol(plan, 0, zB, true);
-      k.vol(plan, zB, zC, true);
-      k.vol(shrink(plan, 0.95), zC, k.H, true, true);
-    },
-  },
+  { form: { key: "flatiron", name: "Flatiron wedge", blurb: "A limestone wedge to a rounded prow where two avenues meet, a deep cornice", from: 1902, until: 1930, minFloors: 18, fams: ["terracotta", "stone", "buff"] } },
   {
     // THE GOTHIC CROWN. A plain shaft, and on it an octagonal lantern held by
     // flying buttresses sprung from piers at the corners, every pier a
@@ -161,26 +142,7 @@ export const MORE_FORMS_A: MoreForm[] = [
       k.mast(H, Math.max(16, H * 0.14), 0.55);
     },
   },
-  {
-    // THE SETBACK SLAB. A thin limestone blade, its narrow ends stepping back
-    // as it rises so the long faces stand sheer: the 1933 RCA Building at
-    // Rockefeller Center, low wings at its foot.
-    form: { key: "slabsetback", name: "Setback slab", blurb: "A thin limestone blade, sheer on its long faces, its narrow ends stepping back", from: 1932, until: 1950, minFloors: 40, fams: ["deco", "stone", "decobrick"] },
-    build(k) {
-      const { H } = k;
-      const a = Math.min(k.A * 0.97, Math.max(H * 0.2, 18)), b = Math.min(k.B * 0.95, Math.max(a * 0.3, 8));
-      k.vol(rect(a, Math.min(k.B * 0.95, b * 2.1)), 0, Math.max(k.fh * 5, H * 0.06), true, true);
-      // the steps: the two ends step back at their own pace (chirality per deed)
-      const L = [1, 0.9, 0.78, 0.68, 0.58], Rr = [1, 0.95, 0.88, 0.8, 0.72], zs = [0, 0.44, 0.58, 0.7, 0.82, 1];
-      const [fl, fr] = k.turnDir > 0 ? [L, Rr] : [Rr, L];
-      for (let i = 0; i < 5; i++) {
-        const u0 = -a * fl[i], u1 = a * fr[i];
-        k.vol(rect((u1 - u0) / 2, b, (u0 + u1) / 2, 0), zs[i] * H, zs[i + 1] * H, true, i === 4);
-      }
-      // a lower shoulder on one long face, the way the slab grows wider at its foot
-      k.vol(rect(a * 0.8, b * 0.35, 0, -b * 1.3), 0, H * 0.22, true);
-    },
-  },
+  { form: { key: "slabsetback", name: "Setback slab", blurb: "A thin limestone blade, sheer on its long faces, its narrow ends stepping back", from: 1932, until: 1950, minFloors: 40, fams: ["deco", "stone", "decobrick"] } },
   {
     // THE CHÂTEAU. A stone tower under a steep copper hipped roof, round
     // turrets with conical caps at its corners, a flèche on the ridge: the
@@ -210,63 +172,8 @@ export const MORE_FORMS_A: MoreForm[] = [
       k.spire(H - 0.5, H + rh * 0.4, Math.max(0.8, b * 0.06), 6, k.COPPER);
     },
   },
-  {
-    // TWIN SQUARES. Two identical square shafts of close-set mullions, side
-    // by side on a plaza, flat-topped, one carrying the antenna: Yamasaki's
-    // 1973 World Trade Center, the skyline's tallest pair.
-    form: { key: "twinslabs", name: "Twin squares", blurb: "Two identical square shafts on a windswept plaza, an antenna on one", from: 1968, until: 1980, minFloors: 60, long: 1.6, fams: ["fins", "silverglass", "precast"] },
-    build(k) {
-      const { H } = k;
-      const s = Math.min(k.B * 0.92, k.A / 2.5, Math.max(H / 12, 12));
-      const cu = k.A * 0.98 - s, dv = Math.max(0, k.B * 0.97 - s) * 0.8;
-      const zb = [0.36, 0.72], bh = k.fh * 1.6;
-      const ant = k.h(0x7c3) < 0.5 ? -1 : 1;
-      for (const sg of [-1, 1]) {
-        const u = sg * cu, v = sg * dv * k.turnDir;
-        // the arcaded lobby, recessed under the shaft
-        k.vol(rect(s * 0.9, s * 0.9, u, v), 0, k.zL * 1.3, false);
-        k.bridge(rect(s, s, u, v), k.zL * 1.3, k.zL * 1.3 + 0.6);
-        let z = k.zL * 1.3 + 0.6;
-        // the shaft, banded by two mechanical floors
-        for (const f of zb) {
-          k.vol(rect(s, s, u, v), z, H * f, false);
-          k.vol(rect(s * 0.985, s * 0.985, u, v), H * f, H * f + bh, false, false, "blackglass");
-          z = H * f + bh;
-        }
-        k.vol(rect(s, s, u, v), z, H, true, true);
-        if (sg === ant) k.mast(H, H * 0.2, 0.9, u, v);
-      }
-    },
-  },
-  {
-    // THE X-BRACED TAPER. A dark obelisk of a tower whose faces lean in all
-    // the way up, braced by great diagonal Xs across every face, twin masts on
-    // the roof: SOM's 1969 John Hancock Center in Chicago.
-    form: { key: "xbraced", name: "Tapering X-braced tower", blurb: "A dark tapering shaft crossed by giant X-braces, twin masts on the roof", from: 1965, until: 1985, minFloors: 60, fams: ["blackglass", "bronze", "metalpanel"] },
-    build(k) {
-      const { H } = k;
-      const a0 = Math.min(k.A * 0.94, k.B * 1.5, Math.max(H / 6.5, 16)), b0 = Math.min(k.B * 0.94, a0 * 0.66), tp = 0.62;
-      const zL = k.zL, aZ = (z: number) => a0 * (1 - (1 - tp) * (z / H)), bZ = (z: number) => b0 * (1 - (1 - tp) * (z / H));
-      k.loft([{ r: rect(a0, b0), z: 0 }, { r: rect(aZ(H), bZ(H)), z: H }], true);
-      // the Xs: n stacked on every face, each a pair of steel diagonals and a tie
-      const n = 5, z0 = zL * 1.2, dz = (H - z0) / n, w = Math.max(0.8, a0 * 0.035), col = k.fam === "metalpanel" ? k.BRONZE : k.STEEL;
-      const bar = (face: number, t0: number, t1: number, za: number, zb: number) => {
-        const secs: { r: P2[]; z: number }[] = [];
-        for (let j = 0; j <= 4; j++) {
-          const z = za + ((zb - za) * j) / 4, t = t0 + ((t1 - t0) * j) / 4, A = aZ(z) + 0.25, B = bZ(z) + 0.25;
-          const r = face === 0 ? rect(w, 0.25, t * aZ(z), -B) : face === 1 ? rect(0.25, w, A, t * bZ(z)) : face === 2 ? rect(w, 0.25, t * aZ(z), B) : rect(0.25, w, -A, t * bZ(z));
-          secs.push({ r, z });
-        }
-        k.loft(secs, false, k.fam, col);
-      };
-      for (let i = 0; i < n; i++) {
-        const za = z0 + i * dz, zb = za + dz;
-        for (let f = 0; f < 4; f++) { bar(f, -0.97, 0.97, za, zb); bar(f, 0.97, -0.97, za, zb); }
-        k.loft([{ r: rect(aZ(za) + 0.3, bZ(za) + 0.3), z: za }, { r: rect(aZ(za + 1) + 0.3, bZ(za + 1) + 0.3), z: za + 1 }], false, k.fam, col);
-      }
-      for (const su of [-1, 1]) k.mast(H, H * 0.17, 0.75, su * aZ(H) * 0.4, 0);
-    },
-  },
+  { form: { key: "twinslabs", name: "Twin squares", blurb: "Two identical square shafts on a windswept plaza, an antenna on one", from: 1968, until: 1980, minFloors: 60, long: 1.6, fams: ["fins", "silverglass", "precast"] } },
+  { form: { key: "xbraced", name: "Tapering X-braced tower", blurb: "A dark tapering shaft crossed by giant X-braces, twin masts on the roof", from: 1965, until: 1985, minFloors: 60, fams: ["blackglass", "bronze", "metalpanel"] } },
   {
     // BUNDLED TUBES. Nine square tubes bundled three by three, dropping away
     // one or two at a time so the tower steps in plan as it rises, dark

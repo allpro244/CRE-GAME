@@ -6,14 +6,13 @@
 // breaks, quote/close mismatches, and action-contract lies.
 //
 //   pnpm engine && BW_SIZE=hamlet node test/playthrough.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { permittedUse } from "./permitted-use.mjs";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const MONTHS = Number(process.env.HORIZON ?? 48);

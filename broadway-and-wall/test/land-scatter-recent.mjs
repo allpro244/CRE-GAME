@@ -10,12 +10,11 @@
 // Here: a tape most of which strays x30 either way, as the survey does late
 // in a town. The scatter the index weighs a print by follows it; the opening
 // years' scatter does not, and a run of high sales then barely moves the level.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 let bad = 0;

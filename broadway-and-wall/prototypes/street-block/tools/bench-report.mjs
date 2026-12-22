@@ -55,24 +55,32 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     const L = Object.fromEntries((existsSync(cp) ? readFileSync(cp, "utf8").replace(/^\uFEFF/, "").trim().split(/\r?\n/).slice(1) : [])
       .map((l) => l.split(",")).map(([id, down, up, status]) => [id, { down: down ? Number(down) : null, up: up ? Number(up) : null, status }]));
     const q = (xs, p) => { const a = xs.filter((x) => x != null).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.ceil(a.length * p) - 1)] : null; };
-    const C = P.clicks.map((c) => {
-      const up = L[c.id]?.up ?? null;
-      const from = (k) => (up == null || c[k] == null ? null : c[k] - up);
-      return { ...c, status: L[c.id]?.status, heard: from("click"), saw: from("first"), full: from("done") };
+    // From letting go of the button, which is what a click acts on. A control that answers the press itself has shown
+    // something before that: 0. Without a launcher's time the web view's own is used.
+    const every = P.clicks.map((c) => {
+      const up = L[c.id]?.up ?? c.up ?? null;
+      const from = (k) => (up == null || c[k] == null ? null : Math.max(0, c[k] - up));
+      return { ...c, status: L[c.id]?.status, heard: from("click"), saw: from("first"), up_: from("shown"), full: from("done") };
     });
+    // (one pressed again, its reason in its note, is listed below and counted once, as the second press)
+    const C = every.filter((c) => !c.retried || c.full != null), ok = C.filter((c) => c.full != null), bad = every.filter((c) => c.full == null);
     say("## Clicks (ms from letting go of the mouse button)"); say();
+    say(`${C.length} clicks, ${ok.length} finished, ${C.length - ok.length} did not${bad.length > C.length - ok.length ? `, ${bad.length - C.length + ok.length} pressed again (below)` : ""}. Showed something within 100 ms: ${ok.filter((c) => c.saw != null && c.saw <= 100).length} of ${ok.length}. Finished within 300 ms: ${ok.filter((c) => c.full <= 300).length} of ${ok.length}.`); say();
+    if (P.screens) { say(`Screens' reads answered by ${P.screens.by === "page" ? "the page's own engine" : "the engine in Godot, by message"}: ${P.screens.calls} asked, the whole state handed over ${P.screens.state_crossings} times.`); say(); }
     const groups = [...new Set(C.map((c) => `${c.state}|${c.kind}`))];
-    say(table(["when", "click", "n", "reaches the page, median", "p95", "first change, median", "p95", "finished, median", "p95", "worst"], groups.map((g) => {
+    say(table(["when", "click", "n", "failed", "page got it, median", "worst", "first change, median", "worst", "finished, median", "worst"], groups.map((g) => {
       const [state, kind] = g.split("|");
-      const G = C.filter((c) => c.state === state && c.kind === kind && c.full != null);
+      const all = C.filter((c) => c.state === state && c.kind === kind), G = all.filter((c) => c.full != null);
       const m = (k, p) => f0(q(G.map((c) => c[k]), p));
-      return [state, kind, G.length, m("heard", 0.5), m("heard", 0.95), m("saw", 0.5), m("saw", 0.95), m("full", 0.5), m("full", 0.95), m("full", 1)];
+      return [state, kind, all.length, all.length - G.length, m("heard", 0.5), m("heard", 1), m("saw", 0.5), m("saw", 1), m("full", 0.5), m("full", 1)];
     }))); say();
     say("Slowest"); say();
-    say(table(["when", "click", "reaches the page", "first change", "finished"], C.filter((c) => c.full != null).sort((a, b) => b.full - a.full).slice(0, 12)
-      .map((c) => [c.state, `${c.kind}: ${c.name}`, f0(c.heard), f0(c.saw), f0(c.full)]))); say();
-    const bad = C.filter((c) => c.full == null);
-    if (bad.length) { say(`Not timed: ${bad.map((c) => `${c.state} ${c.kind} ${c.name} (${c.note ?? c.status ?? "no mouse time"}${c.status && c.status !== "ok" ? `, ${c.status}` : ""})`).join(" · ")}`); say(); }
+    say(table(["when", "click", "page got it", "first change", "panel up", "finished", "page busy", "longest", "engine rounds", "answers"], [...ok].sort((a, b) => b.full - a.full).slice(0, 15)
+      .map((c) => [c.state, `${c.kind}: ${c.name}${c.again ? " (again)" : ""}`, f0(c.heard), f0(c.saw), f0(c.up_), f0(c.full), f0(c.busy), f0(c.longest), f0(c.waves), f0(c.answers)]))); say();
+    if (bad.length) {
+      say("Did not finish, or pressed again"); say();
+      say(table(["when", "click", "why", "mouse"], bad.map((c) => [c.state, `${c.kind}: ${c.name}`, c.note ?? "no reason recorded", c.status ?? "no answer from the launcher"]))); say();
+    }
   }
 
   // start-up
@@ -133,6 +141,27 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say(table(["ms", "pass", "GPU", "CPU render", "scripts", "page msgs ms", "messages that frame", "camera (x,y,z)", "draw calls"],
       worst.map((w) => [f1(w.ms), w.seg, f1(w.gpu), f1(w.cpu_render), f1(w.process), f1(w.ipc_ms), (w.ipc ?? []).join(" "), w.cam?.join(","), f0(w.draw_calls)])));
     say();
+  }
+
+  // where the memory is (godot/mem.gd): one column a moment
+  if (R.memory?.length) {
+    const M = R.memory;
+    const mb = (get) => M.map((m) => f0(get(m)));
+    const near = M.map((m) => over(S, t0 + m.at - 2500, t0 + m.at + 2500));
+    say("## Where the memory is (MB)"); say();
+    const sys = [["private, all of it", "private_mb"], ["code's heaps, in use", "heap_used_mb"], ["code's heaps, held", "heap_held_mb"], ["buffers shared with the card", "combined_mb"],
+      ["other blocks over 64 MB", "big_mb"], ["1 to 64 MB", "mid_mb"], ["under 1 MB", "small_mb"], ["charged but not in the address space (video)", "unseen_mb"]];
+    const groups = [...new Set(M.flatMap((m) => Object.keys(m.scene ?? {})))]
+      .sort((a, b) => Math.max(...M.map((m) => (m.scene?.[b]?.mesh_mb ?? 0) + (m.scene?.[b]?.inst_mb ?? 0))) - Math.max(...M.map((m) => (m.scene?.[a]?.mesh_mb ?? 0) + (m.scene?.[a]?.inst_mb ?? 0))));
+    say(table(["", ...M.map((m) => m.label)], [
+      ["**Windows: game private**", ...near.map((w) => f0(w?.gameMb))], ["**Windows: web view private**", ...near.map((w) => f0(w?.webMb))], ["**Whole card in use**", ...near.map((w) => f0(w?.gpuMb))],
+      ["**Godot on the card**", ...mb((m) => m.video?.video_mb)], ["textures", ...mb((m) => m.video?.texture_mb)], ["buffers", ...mb((m) => m.video?.buffer_mb)],
+      ...(M.some((m) => m.system?.private_mb != null) ? [["**The game's process**", ...M.map(() => "")], ...sys.map(([label, k]) => [label, ...mb((m) => m.system?.[k])])] : []),
+      ["**Meshes and instances**", ...M.map(() => "")],
+      ...groups.map((g) => [g, ...mb((m) => (m.scene?.[g] ? m.scene[g].mesh_mb + m.scene[g].inst_mb : null))]),
+      ["nodes", ...mb((m) => m.nodes)],
+    ]));
+    say(); say("The heaps' held memory is inside the blocks listed under it, so the lines do not add up to private."); say();
   }
 
   // months and panels

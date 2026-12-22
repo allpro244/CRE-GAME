@@ -219,16 +219,15 @@ func _fronts(w) -> void:
 					var width := tr.basis.x.length()*(6.0 if part=="RetailTray" else 1.0)
 					assert(width<step and tr.origin.y<2.75)
 			assert(occupied.size()==World.unit_count(length))
-	# The stepped crest is self-contained. No full-height piers or
-	# attachment beams across the center windows of the office tower.
+	# Keep the office parapet continuous. The facade must add neither
+	# a crest per exposed wall nor full-height piers over the windows.
 	for floors in [6,16,19,35]:
 		w.finish_batch.clear()
 		var mb := World.MB.new()
 		var top: float = floors*World.FLOOR_M
 		w._neighborhood(mb,"postmodern",Vector2.ZERO,Vector2(32,0),0,top,16,World.G_LOBBY,true,Color.WHITE,0.4,Color.WHITE,3.7,0)
 		assert(mb.surf.is_empty())
-		assert(w.finish_batch.StepCrest.size()==1)
-		assert(is_equal_approx(w.finish_batch.StepCrest[0][0].origin.y,top))
+		assert(not w.finish_batch.has("StepCrest"))
 	# A short tail cannot fit an entry, a roll-up and a clear end bay.
 	for bays in range(1,22):
 		w.finish_batch.clear()

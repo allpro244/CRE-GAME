@@ -7,12 +7,11 @@
 // BOMA office range. A panel that computed its own haircut would be a
 // second answer. This file is the cheap proof that the engine's number
 // is the real ratio and that NOI is struck on it.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 
 const fail = (msg) => { console.error(`FAIL  ${msg}`); process.exit(1); };
 const ok = (cond, msg) => { if (!cond) fail(msg); console.log(`  ok  ${msg}`); };

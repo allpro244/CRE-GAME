@@ -36,6 +36,7 @@ var ipc_frame_types: Array = []
 var ipc_in := {}           # type -> [count, bytes, handle ms total, handle ms max]
 var ipc_out := {}          # type -> [count, bytes]
 var built: Array = []      # the city builds: [{ms, at}]
+var mem_reports: Array = []   # where the memory is (mem.gd), at the menu, the city, each quality and the end
 var restore_q := ""
 var restore_vsync := 0
 var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")   # one file name for the run
@@ -70,14 +71,39 @@ func uncapped() -> bool:
 func _ask_click(m: Dictionary) -> void:
 	if str(cfg["out"]) == "":
 		return
-	var at := Vector2(DisplayServer.window_get_position()) + Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5))) * Vector2(DisplayServer.window_get_size())
+	var part := Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5)))
+	var at := Vector2(DisplayServer.window_get_position()) + part * Vector2(DisplayServer.window_get_size())
 	var path := str(cfg["out"]) + ".click"
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string("%d %d %d %d" % [int(m.get("id", 0)), int(at.x), int(at.y), int(m.get("wait", 0))])
+	# (and as parts of the window, for a launcher whose window is not on a screen: tools/clicks-web.mjs)
+	f.store_string("%d %d %d %d %.6f %.6f" % [int(m.get("id", 0)), int(at.x), int(at.y), int(m.get("wait", 0)), part.x, part.y])
 	f.close()
 	DirAccess.rename_absolute(path + ".tmp", path)
+
+
+# Places on the map where a press finds a building, as parts of the window: the click test presses these. The game's
+# own picking answers each, so a spot that opens nothing is a fault and not a bad guess at where the building stands.
+var view0 := {}
+func _spots() -> void:
+	view0 = {"focus": s.focus, "dist": s.dist, "yaw": s.yaw, "pitch_off": s.pitch_off}
+	var size: Vector2 = s.get_viewport().get_visible_rect().size
+	var out: Array = []
+	for fy in [0.5, 0.6, 0.4, 0.7, 0.3]:
+		for fx in [0.5, 0.6, 0.4, 0.7, 0.55, 0.65, 0.45]:
+			var i: int = s._pick(Vector2(fx, fy) * size)
+			if i >= 0:
+				out.append({"bbl": str(s.B[i]["b"]["bbl"]), "x": fx, "y": fy})
+	s._send({"t": "bench-spots", "spots": out})
+
+
+# The camera back where the spots were taken (selecting a building flies it away).
+func _view_back() -> void:
+	if view0.is_empty():
+		return
+	s.fly_t = 1.0
+	s.focus = view0["focus"]; s.dist = view0["dist"]; s.yaw = view0["yaw"]; s.pitch_off = view0["pitch_off"]
 
 
 func _ready() -> void:
@@ -120,6 +146,7 @@ func handle(m: Dictionary) -> void:
 	match str(m.get("t", "")):
 		"bench-seg":
 			if bool(m.get("on", true)):
+				if mem_reports.is_empty(): _mem_report("menu")
 				_begin(str(m.get("name", "?")))
 			elif not cur.is_empty():
 				var st := _end()
@@ -130,12 +157,17 @@ func handle(m: Dictionary) -> void:
 			_start_cam(m)
 		"bench-click":
 			_ask_click(m)
+		"bench-spots":
+			_spots()
+		"bench-view":
+			_view_back()
 		"bench-save":
 			_save(m.get("page", {}), bool(m.get("partial", false)))
 
 
 func city_built(ms: float) -> void:
 	built.append({"ms": ms, "at": now_ms(), "static_mb": OS.get_static_memory_usage() / 1048576.0})
+	_mem_report("city built")
 	s._send({"t": "bench-built", "ms": ms, "at": now_ms()})
 
 
@@ -210,6 +242,13 @@ func _mem() -> Dictionary:
 		"texture_mb": snappedf(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, 0.1),
 		"buffer_mb": snappedf(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, 0.1),
 		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)), "nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))}
+
+
+# Never during a stretch being timed: the count walks every node of the city.
+func _mem_report(label: String) -> void:
+	var r: Dictionary = preload("res://mem.gd").report(s, label)
+	r["at"] = now_ms()
+	mem_reports.append(r)
 
 
 func _process(delta: float) -> void:
@@ -400,6 +439,10 @@ func _cam_step(dt_s: float) -> bool:
 		var st := _end()
 		st["pass"] = j["pass"]; st["q"] = j["q"]; st["off"] = j["off"]
 		segs.append(st)
+		var seen_q: String = "drawn, " + str(s.graphics)   # the first pass at each quality, nothing switched off
+		if j["off"].is_empty() and not mem_reports.any(func(r): return r["label"] == seen_q):
+			_mem_report(seen_q)
+			last_us = 0
 		if j["pass"] == "hero":
 			if s.hero: s.hero.held = {}
 			s.set_walking(false)
@@ -429,9 +472,14 @@ func _system() -> Dictionary:
 	}
 
 
+var whole := false   # the finished file is written: nothing saved "so far" goes over it
 func _save(page, partial := false) -> void:
+	if partial and whole: return
+	whole = not partial
 	if not partial and not cur.is_empty():
 		segs.append(_end())
+	if not partial:
+		_mem_report("end")
 	var ii := {}
 	for k in ipc_in:
 		var r: Array = ipc_in[k]
@@ -440,7 +488,7 @@ func _save(page, partial := false) -> void:
 	for k in ipc_out:
 		oo[k] = {"n": ipc_out[k][0], "kb": snappedf(ipc_out[k][1] / 1024.0, 0.1)}
 	var out := {"bench": 1, "started_unix": t0_unix, "cfg": cfg, "system": _system(), "city_builds": built,
-		"segments": segs, "ipc_in": ii, "ipc_out": oo, "mem_end": _mem(), "page": page}
+		"segments": segs, "ipc_in": ii, "ipc_out": oo, "mem_end": _mem(), "memory": mem_reports, "page": page}
 	out["finished"] = not partial
 	var path := str(cfg["out"])
 	if path == "":

@@ -154,7 +154,7 @@ pub fn tick_broker_calls(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut 
     }
     let Some(best) = best else { return };
     let bbl = best.bbl.clone();
-    let owner = s.rivals.iter().position(|r| r.bbls.iter().any(|b| *b == bbl));
+    let owner = crate::state::firm_of(&s.rivals, &bbl);
     let held = if owner.is_some() { None } else { super::owners::holder_of_rec(s, p, &bbl, &best) };
     let value = {
         let mk = super::land::market_of(&s.econ);

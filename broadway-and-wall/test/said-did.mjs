@@ -19,13 +19,12 @@
 //   - IT MOVES NOTHING: the two runs end on the same cash, the same loan and
 //     the same opening month to the dollar. A record that changed the economy
 //     would be a fake.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { permittedUse } from "./permitted-use.mjs";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

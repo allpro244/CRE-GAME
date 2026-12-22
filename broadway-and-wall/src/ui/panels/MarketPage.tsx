@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import { walt } from "@/iface/gen/leasing";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { derive, ownerName } from "@/ui/derive";
+import { coldOwner, derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf } from "@/iface/gen/value";
@@ -13,7 +13,6 @@ import { buyBoxSet, inBuyBox, landPencils } from "@/iface/gen/buybox";
 import type { BuyBox } from "@/shared/types/engine/buybox";
 import { spendable } from "@/iface/gen/credit";
 import { streetBookStats } from "@/iface/gen/portfoliosale";
-import { ownerAt } from "@/iface/gen/ownership";
 import { LineChart } from "@/ui/Chart";
 import { marketAppetite, gradeOf } from "@/iface/gen/rivals";
 import { houseBrokerName, brokerScore } from "@/iface/gen/broker";
@@ -24,15 +23,15 @@ import { useLabel, Row } from "@/ui/panels/shared";
 import { cashToClose } from "@/ui/afford";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { buyQuote } from "@/iface/gen/actions";
-import { districtLabel } from "@/iface/gen/mix";
 import { SiteFinder } from "@/ui/panels/SiteFinder";
 import "@/ui/cleanup-market.css";
 import { useNativeReads } from "@/state/nativeReads";
+import { withReadStatus } from "@/iface/runtime";
 import { nativeReadsVersion } from "@/iface/runtime";
 
-type DbBase = { bbl: string; addr: string; cls: string; sf: number; fl: number; yr: number; owner: string; dmd: number };
+type DbBase = { bbl: string; addr: string; cls: string; sf: number; fl: number; yr: number; dmd: number };
 type DbFull = { occ: number; known: boolean; rent: number; noi: number; val: number; psf: number };
-type DbRow = DbBase & DbFull;
+type DbRow = DbBase & DbFull & { owner: string };
 /** The columns that need an appraisal; sorting on one of them appraises every row. */
 const DB_COSTLY = new Set(["occ", "rent", "noi", "val", "psf"]);
 
@@ -43,17 +42,9 @@ function dbBase(game: GameState, parcels: ParcelTable): DbBase[] {
     for (const bbl in parcels) {
       const rec = resolveRec(parcels, game, bbl);
       if (!rec || rec.class === "land" || !rec.bldgArea) continue;
-      const h = game.holdings[bbl];
-      // NOBODY IS CALLED "PRIVATE". Rival firms have names and so does every
-      // private holder in the register — which is the whole point of it: a
-      // list of the fifty biggest buildings in town used to be fifty rows of
-      // the same word. The fallback is gone rather than merely unlikely:
-      // `ownerAt` answers for every deed in the city, so a row that cannot
-      // name an owner is a bug to be seen and not a word to be printed.
-      const own = h ? "You" : (ownerName(game, parcels, bbl) ?? "—");
       out.push({
         bbl, addr: rec.address, cls: rec.class, sf: rec.bldgArea, fl: rec.floors,
-        yr: rec.yearBuilt, owner: own,
+        yr: rec.yearBuilt,
         // resolveRec has already applied the block's drift
         dmd: Math.round(rec.demandScore),
       });
@@ -61,6 +52,15 @@ function dbBase(game: GameState, parcels: ParcelTable): DbBase[] {
     return out;
   }, [parcels]);
 }
+
+// NOBODY IS CALLED "PRIVATE". Rival firms have names and so does every
+// private holder in the register — which is the whole point of it: a
+// list of the fifty biggest buildings in town used to be fifty rows of
+// the same word. The fallback is gone rather than merely unlikely:
+// `ownerAt` answers for every deed in the city, so a row that cannot
+// name an owner is a bug to be seen and not a word to be printed.
+// Asked for the rows drawn, and for the town only to sort by owner or search one.
+const dbOwner = (game: GameState, parcels: ParcelTable, bbl: string): string => game.holdings[bbl] ? "You" : (ownerName(game, parcels, bbl) ?? "—");
 
 /**
  * One building's appraised columns, once per game state and only when a row
@@ -101,6 +101,7 @@ function dbFull(game: GameState, parcels: ParcelTable, bbl: string): DbFull {
 }
 
 export function BuildingDatabase() {
+  useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
   const focus = useStore((s) => s.focus);
@@ -115,13 +116,16 @@ export function BuildingDatabase() {
   const shown = useMemo(() => {
     let r = rows;
     if (cls !== "all") r = r.filter((x) => x.cls === cls);
-    if (q.trim()) { const t = q.trim().toLowerCase(); r = r.filter((x) => x.addr.toLowerCase().includes(t) || x.owner.toLowerCase().includes(t)); }
+    if (q.trim()) { const t = q.trim().toLowerCase(); r = r.filter((x) => x.addr.toLowerCase().includes(t) || dbOwner(game, parcels, x.bbl).toLowerCase().includes(t)); }
     // An appraised column sorts on the appraisal, which then has to be
     // worked out for every row the filter left in.
     if (DB_COSTLY.has(sortK)) {
       const k = sortK as keyof DbFull;
       return r.map((x) => ({ x, v: dbFull(game, parcels, x.bbl)[k] as number }))
         .sort((a, b) => (a.v - b.v) * dir).map((e) => e.x);
+    }
+    if (sortK === "owner") {
+      return r.map((x) => ({ x, v: dbOwner(game, parcels, x.bbl) })).sort((a, b) => a.v.localeCompare(b.v) * dir).map((e) => e.x);
     }
     const k = sortK as keyof DbBase;
     return [...r].sort((a, b) => {
@@ -184,7 +188,7 @@ export function BuildingDatabase() {
           </tr>
         </thead>
         <tbody>
-          {shown.slice(at * PER, (at + 1) * PER).map((b): DbRow => ({ ...b, ...dbFull(game, parcels, b.bbl) })).map((r) => (
+          {shown.slice(at * PER, (at + 1) * PER).map((b): DbRow => ({ ...b, ...dbFull(game, parcels, b.bbl), owner: dbOwner(game, parcels, b.bbl) })).map((r) => (
             <tr key={r.bbl} onClick={() => open(r.bbl)} onKeyDown={(e) => { if (e.key === "Enter") open(r.bbl); }}
               tabIndex={0} title={`Open the property file for ${r.addr}`} style={{ cursor: "pointer" }}>
               <td>{r.addr} <span className="dim row-open">· Open →</span></td>
@@ -969,35 +973,63 @@ function MoneyBox({ v, set, place, label }: { v: number | null; set: (n: number 
   );
 }
 
+/** Worked out the first time it is asked for, then kept. */
+function once<T>(f: () => T): () => T { let got = false, v: T; return () => { if (!got) { v = f(); got = true; } return v; }; }
+
+/**
+ * THE TAPE'S ROWS. The record and the roll in place are read for every listing (the tape is ordered by the income on
+ * the ask); the rest of a row only when it is drawn, sorted by or filtered on, because each is a question to the
+ * engine: read for all of them at once, a big town's 630 listings asked 7,300 to draw thirty rows.
+ */
 function readTape(game: GameState, parcels: ParcelTable, mine: Mine[]) {
-  return [...game.listings, ...mine as Li[]].map((li) => {
-    const rec = resolveRec(parcels, game, li.bbl);
-    if (!rec) return null;
+  let waiting = false;
+  const rows = [...game.listings, ...mine as Li[]].map((li) => {
+    const { value: rec, placeholder: noRec } = withReadStatus(() => resolveRec(parcels, game, li.bbl));
+    if (!rec) { waiting ||= noRec; return null; }
     const built = rec.class !== "land" && rec.bldgArea > 0;
-    const ip = built ? inPlace(rec, game, li.bbl, li.ask) : null;
+    // (each keeps whether the engine had answered: a figure still on its way is drawn as "…", not as a zero)
+    const { value: ip, placeholder: noRoll } = withReadStatus(() => (built ? inPlace(rec, game, li.bbl, li.ask) : null));
     const noi = ip?.noi ?? 0;
     const goingIn = built && li.ask > 0 ? (noi / li.ask) * 100 : 0;
     const cap = built && li.ask > 0 ? noi / li.ask : -1;
     const psf = li.ask / Math.max(1, built ? rec.bldgArea : rec.lotArea);
-    const rr = built ? rollRead(ip, game.month, rec, game.econ) : null;
-    const dmd = demandNow(game, rec);
-    const sp = built ? listingScore(game, rec, li) : null;
     const yours = "mine" in li;
-    const v: Record<string, number | string> = {
-      addr: rec.address, cls: useLabel(rec), yr: built ? rec.yearBuilt : 0,
-      area: built ? rec.bldgArea : rec.lotArea, ask: li.ask, psf,
-      noi: built ? noi : -1, cap: built ? cap * 100 : -1, occ: built ? (ip?.occ ?? 0) : -1,
-      rent: rr?.rent ?? -1, walt: rr?.walt ?? -1, dmd, score: sp ? sp.score : -1,
+    const rr = once(() => withReadStatus(() => (built ? rollRead(ip, game.month, rec, game.econ) : null)));
+    const dmd = once(() => withReadStatus(() => demandNow(game, rec)));
+    const sp = once(() => withReadStatus(() => (built ? listingScore(game, rec, li) : null)));
+    const cold = once(() => (yours ? null : coldOwner(game, parcels, li.bbl)));
+    const land = once(() => (!built && !yours && rec.lotArea > 0 ? { lr: landRead(rec, game.econ), ...landPencils(rec, game.econ, li.ask) } : null));
+    const boxed = once(() => !yours && buyBoxSet(game.buyBox) && inBuyBox(game, parcels, li.bbl, li.ask));
+    /** the row's value under a column's key, for the sort */
+    const v = (key: string): number | string => {
+      switch (key) {
+        case "addr": return rec.address;
+        case "cls": return useLabel(rec);
+        case "yr": return built ? rec.yearBuilt : 0;
+        case "area": return built ? rec.bldgArea : rec.lotArea;
+        case "ask": return li.ask;
+        case "psf": return psf;
+        case "noi": return built ? noi : -1;
+        case "cap": return built ? cap * 100 : -1;
+        case "occ": return built ? (ip?.occ ?? 0) : -1;
+        case "rent": return rr().value?.rent ?? -1;
+        case "walt": return rr().value?.walt ?? -1;
+        case "dmd": return dmd().value;
+        default: return sp().value?.score ?? -1;
+      }
     };
-    // who holds it costs ~2 ms a parcel, so it is read here, once a month, not per draw
-    const held = yours ? null : ownerAt(game, parcels, li.bbl);
-    // the lot's residual and the buy box are read here too, once a month: in
-    // the row they re-ran every time a filter brought the row into view
-    const land = !built && !yours && rec.lotArea > 0 ? { lr: landRead(rec, game.econ), ...landPencils(rec, game.econ, li.ask) } : null;
-    const boxed = !yours && buyBoxSet(game.buyBox) && inBuyBox(game, parcels, li.bbl, li.ask);
-    return { li, rec, built, ip, noi, goingIn, cap, psf, rr, dmd, sp, yours, held, land, boxed, hood: districtLabel(rec), v };
+    return {
+      li, rec, built, ip, noi, goingIn, cap, psf, yours, v,
+      get rr() { return rr().value; }, get dmd() { return dmd().value; }, get sp() { return sp().value; },
+      noRoll, get noRent() { return noRoll || rr().placeholder; }, get noDmd() { return dmd().placeholder; }, get noScore() { return sp().placeholder; },
+      get cold() { return cold(); }, get land() { return land(); }, get boxed() { return boxed(); },
+      hood: rec.districtName ?? rec.district,
+    };
   }).filter((x): x is NonNullable<typeof x> => !!x);
+  return { rows, waiting };
 }
+/** Everything a drawn row shows, asked for now. */
+function askRow(r: TapeRead): void { void r.rr; void r.dmd; void r.sp; void r.cold; void r.land; void r.boxed; }
 
 /**
  * MARKET › FOR SALE AS A SEARCH (UI_IMPROVEMENTS_PLAN §1). The tape was one
@@ -1012,7 +1044,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [F, setF0] = useState<Filters>(loadFilters);
   const setF = (patch: Partial<Filters>) => setF0((f) => { const n = { ...f, ...patch }; saveFilters(n); return n; });
-  const rows = useMemo(() => readTape(game, parcels, mine), [nativeReadsVersion(), game, parcels, mine]);
+  const { rows, waiting } = useMemo(() => readTape(game, parcels, mine), [nativeReadsVersion(), game, parcels, mine]);
   // ONLY THE ROWS IN VIEW ARE DRAWN (rule 8): every row is ROW_H tall, so the
   // scroll offset says which ones show; padding rows keep the scrollbar honest.
   const [top, setTop] = useState(0);
@@ -1061,7 +1093,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
     && (!F.forced || r.li.distress || (!!r.li.reason && FORCED_REASONS.has(r.li.reason))),
   ).sort((a, b) => {
     if (sort) {
-      const x = a.v[sort.key], y = b.v[sort.key];
+      const x = a.v(sort.key), y = b.v(sort.key);
       const c = typeof x === "string" || typeof y === "string" ? String(x).localeCompare(String(y)) : (x as number) - (y as number);
       if (c !== 0) return c * sort.dir;
     }
@@ -1071,6 +1103,18 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
   });
   const from = Math.max(0, Math.floor(top / ROW_H) - 4);
   const to = Math.min(shown.length, from + Math.ceil(viewH / ROW_H) + 8);
+  // the rows about to scroll in are asked for ahead of time, once the ones in view are drawn
+  // (in the page's spare moments: with the page's own engine each question is answered on the spot, on this thread)
+  useEffect(() => {
+    const near = shown.slice(Math.max(0, from - 30), to + 30);
+    let i = 0, id = 0;
+    const some = (d: IdleDeadline) => {
+      while (i < near.length && d.timeRemaining() > 4) askRow(near[i++]);
+      if (i < near.length) id = requestIdleCallback(some);
+    };
+    id = requestIdleCallback(some);
+    return () => cancelIdleCallback(id);
+  });
   const pad = from * ROW_H, padEnd = (shown.length - to) * ROW_H;
   const watchedOn = rows.filter((r) => !r.yours && game.watch?.includes(r.li.bbl));
   // CLICK A DOT, FIND ITS ROW: scroll the tape to it and light it
@@ -1131,7 +1175,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
         <button type="button" className={"mkt-chip" + (F.forced ? " on" : "")} aria-pressed={F.forced} onClick={() => setF({ forced: !F.forced })}
           title="Motivated sellers and sales nobody chose: bank-owned, over covenant, balloon due, fund clock">Hot &amp; forced only</button>
         <span className="mkt-fcount">
-          {filtered ? <><b className="mono">{shown.length}</b> of {rows.length}</> : <><b className="mono">{rows.length}</b> listed</>}
+          {filtered ? <><b className="mono">{shown.length}</b> of {waiting ? "…" : rows.length}</> : <><b className="mono">{waiting ? "…" : rows.length}</b> listed</>}
           {reach && <span className="dim"> · you can close {usd(reach.purse)}</span>}
           {filtered && <button type="button" className="pf-link mkt-clear" onClick={() => { setF0(NO_FILTERS); saveFilters(NO_FILTERS); }}>Clear</button>}
         </span>
@@ -1159,7 +1203,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
             {pad > 0 && <tr className="mkt-pad" aria-hidden style={{ height: pad }} />}
             {shown.slice(from, to).map((r) => <TapeRow key={r.li.bbl} r={r} game={game} go={go} onHover={setHover} lit={hover === r.li.bbl} />)}
             {padEnd > 0 && <tr className="mkt-pad" aria-hidden style={{ height: padEnd }} />}
-            {shown.length === 0 && <tr><td colSpan={MARKET_COLS.length} className="dim mkt-none">None match{filtered ? " · " : ""}{filtered && <button type="button" className="pf-link" onClick={() => { setF0(NO_FILTERS); saveFilters(NO_FILTERS); }}>clear the filters</button>}</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={MARKET_COLS.length} className="dim mkt-none">{waiting ? "…" : "None match"}{filtered ? " · " : ""}{filtered && <button type="button" className="pf-link" onClick={() => { setF0(NO_FILTERS); saveFilters(NO_FILTERS); }}>clear the filters</button>}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1168,22 +1212,22 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
 }
 
 
-type TapeRead = ReturnType<typeof readTape>[number];
+type TapeRead = ReturnType<typeof readTape>["rows"][number];
 /** One line of the tape. Memoised on its read and the month, so a filter that
  *  keeps a row on screen does not draw it again. */
 const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRead; game: GameState; go: (bbl: string) => void; onHover: (bbl: string | null) => void; lit: boolean }) {
         useNativeReads();
         const { li, rec, built, ip, noi, goingIn, yours } = r;
         const h = yours ? game.holdings[li.bbl] : null;
-        const held = r.held;
-        const notToYou = !!held && held.cold;
+        const cold = r.cold;   // the owner who will not sell to you, by name
+        const notToYou = !!cold;
         return (
           <tr key={li.bbl} onClick={() => go(li.bbl)} data-bbl={li.bbl}
               onMouseEnter={() => onHover(li.bbl)} onMouseLeave={() => onHover(null)}
               onKeyDown={(e) => { if (e.key === "Enter") go(li.bbl); }}
               tabIndex={0}
               title={notToYou
-                ? `${rec.address} · ${held!.name} will not sell to you`
+                ? `${rec.address} · ${cold} will not sell to you`
                 : `${rec.address}${li.reason && !FORCED_REASONS.has(li.reason) ? ` · ${reasonText(li.reason)}` : ""} · open the property file`}
               className={(yours ? "row-mine" : notToYou ? "row-cold" : "") + (lit ? " mkt-lit" : "") || undefined}>
               <td>
@@ -1231,7 +1275,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   <span className="chip chip-pencils" style={{ marginRight: 6 }} title="Matches your buy box">IN YOUR BOX</span>
                 )}
                 {notToYou && (
-                  <span className="chip chip-cold" style={{ marginRight: 6 }} title={held!.name}>
+                  <span className="chip chip-cold" style={{ marginRight: 6 }} title={cold}>
                     NOT TO YOU
                   </span>
                 )}
@@ -1295,12 +1339,12 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
               <td className="num">{built ? sf(rec.bldgArea) : sf(rec.lotArea) + " lot"}</td>
               <td className="num">{usd(li.ask)}</td>
               <td className="num">{built ? "$" + Math.round(li.ask / Math.max(1, rec.bldgArea)) : "$" + Math.round(li.ask / Math.max(1, rec.lotArea))}</td>
-              <td className="num">{built ? usd(noi) : "—"}</td>
+              <td className="num">{r.noRoll ? "…" : built ? usd(noi) : "—"}</td>
               {/* A YIELD NEEDS INCOME. An empty building with a tax bill
                   printed "-14.80%" on the tape, which is not a cap rate
                   anybody quotes: there is nothing to capitalise. */}
-              <td className="num" title={built && noi <= 0 ? "NOI ≤ 0 · no cap rate" : undefined}>
-                {built ? (noi > 0 ? goingIn.toFixed(2) + "%" : "— vacant") : "—"}
+              <td className="num" title={built && !r.noRoll && noi <= 0 ? "NOI ≤ 0 · no cap rate" : undefined}>
+                {r.noRoll ? "…" : built ? (noi > 0 ? goingIn.toFixed(2) + "%" : "— vacant") : "—"}
               </td>
               {/* THE BUILDING'S OCCUPANCY, AND IT IS A FACT.
                   This column used to be the CITY'S — occupancy(rec, econ),
@@ -1317,7 +1361,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
               <td className={"num" + (ip?.disclosed ? "" : " dim")}
                   title={ip?.disclosed ? "From the disclosed rent roll"
                     : "Class average · no rent roll"}>
-                {built ? (ip?.disclosed ? "" : "~") + ((ip?.occ ?? 0) * 100).toFixed(0) + "%" : "—"}
+                {r.noRoll ? "…" : built ? (ip?.disclosed ? "" : "~") + ((ip?.occ ?? 0) * 100).toFixed(0) + "%" : "—"}
               </td>
               {/* DEMAND, WHERE "vs appraisal" USED TO BE. The appraisal
                   gap was a derived opinion about price sitting on a page
@@ -1330,13 +1374,14 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   worth reading separately (owner, 2026-11-18). */}
               {(() => {
                 const rr = r.rr;
+                if (r.noRent) return <><td className="num">…</td><td className="num">…</td></>;
                 return (<>
                   <td className="num" title={rr ? "Average contract rent of the leases in place (flats at the rent they pay), $/sf a year" : "No leases on the roll"}>{rr ? "$" + rr.rent.toFixed(2) : "—"}</td>
                   <td className="num" title={rr?.walt != null ? "Weighted average lease term remaining, years" : rr ? "Apartment leases run a year at a time" : "No leases on the roll"}>{rr?.walt != null ? rr.walt.toFixed(1) + " y" : "—"}</td>
                 </>);
               })()}
               <td className="num" title="Block demand score, 0-100">
-                {Math.round(r.dmd)}
+                {r.noDmd ? "…" : Math.round(r.dmd)}
               </td>
               {(() => {
                 // THE ONE NUMBER (owner, 2026-11-18): what a tenant
@@ -1344,7 +1389,8 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                 // (value.ts overallScore) — with the building's letter
                 // beside it and the parts on hover.
                 if (!built) return <td className="num dim" title="A lot has no building to score · its location is the Demand column">—</td>;
-                const sp = r.sp!;
+                const sp = r.sp;
+                if (!sp || r.noScore) return <td className="num">…</td>;
                 return (
                   <td className="num" title={scoreTitle(sp)}>
                     {sp.score}{sp.building && <span className="dim" style={{ marginLeft: 4 }}>{sp.building.grade}</span>}

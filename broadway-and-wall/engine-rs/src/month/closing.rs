@@ -11,7 +11,7 @@ use super::maturities::Town;
 use super::tables as T;
 use super::{dealview, firmplans, holding, mark, rivaldebt, room, workout};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) }
 
 /// rivals.ts acquisitionLoan(s, parcels, rec, price): the underwriting a desk writes a buyer's loan on, the

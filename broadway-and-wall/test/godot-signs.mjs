@@ -2,15 +2,14 @@
 // then only the buildings whose signs changed ({t:"signs-d"}: set, drop, and the order when it moved). This plays
 // real months, applies every message the way shell.gd _signs_delta does, and checks that what Godot holds is
 // exactly the page's whole list, item for item and in order; then that resetLife (a new city) sends it whole.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { buildSync } from "esbuild";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { makeCity, PROCEDURAL, REFERENCE_SEED } = await import(join(HERE, "../src/citygen/index.mjs"));
 const L = await (async () => {
   const out = buildSync({ entryPoints: [join(HERE, "../src/godot/lifeItems.ts")], bundle: true, format: "esm", write: false, platform: "node", alias: { "@": join(HERE, "../src") }, logLevel: "error" });

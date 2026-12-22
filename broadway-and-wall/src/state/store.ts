@@ -18,7 +18,7 @@ import { openViewOn } from "@/ui/deskView";
 import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation, setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid } from "@/iface/gen/actions";
 import type { BuyProduct } from "@/shared/types/engine/actions";
 import { negotiate, acceptCounter, walkAway, closeDeal } from "@/iface/gen/acquire";
-import { respondLOI, answerAsk, loiNeedsPrincipal, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps } from "@/iface/gen/leasing";
+import { respondLOI, answerAsk, loiNeedsPrincipal, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps, depositsHeld } from "@/iface/gen/leasing";
 import type { LOIAction } from "@/shared/types/engine/leasing";
 import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/iface/gen/workout";
 import { fileTaxAppeal } from "@/iface/gen/tax";
@@ -31,11 +31,12 @@ import { fileVariance, contestLandmark } from "@/iface/gen/zoning";
 import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/iface/gen/debt";
 import { sellLandLeaseBack, buyLandBack } from "@/iface/gen/leasehold";
 import { buyOutPartner, fundTakesSiteShare } from "@/iface/gen/jv";
-import { drawLoc, repayLoc } from "@/iface/gen/credit";
+import { drawLoc, locLimit, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
 import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/iface/gen/fund";
 import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
+import { nwOf } from "@/ui/derive";
 import { usd as usdShort, usdSigned } from "@/ui/format";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
 import { newGoal, goalVerdict } from "@/iface/gen/goals";
@@ -55,7 +56,7 @@ import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
 import { benchRunSeed } from "@/godot/bench";
 import { actionWaiting, runAction as dispatchAction } from "@/state/nativeActions";
-import { pendingNativeReads } from "@/state/nativeReads";
+import { holdReadsForMonth, pendingNativeReads } from "@/state/nativeReads";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
 export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
@@ -696,6 +697,18 @@ function pushNav(
   return { navBack };
 }
 
+/**
+ * WHAT "SINCE LAST MONTH" COMPARES WITH, asked while the month being left is still the one the engine holds (while
+ * the next is being played, so nothing waits on it). The engine holds one state: asked later, these reads are
+ * refused and come back as zero, which the net worth card and the credit line then printed as this month's change.
+ */
+function keepLastMonth(game: GameState, parcels: ParcelTable, attention: boolean): void {
+  if (game.spectator) return;
+  nwOf(game, parcels); locLimit(game, parcels); depositsHeld(game); firmTier(game);
+  for (const h of Object.values(game.holdings)) ownedHoldingValue(game, parcels, h);
+  if (attention) attentionItems(game, parcels);
+}
+
 let monthInFlight: Promise<void> | null = null;
 let monthAgain: { quiet?: boolean } | null = null;
 
@@ -715,7 +728,9 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   for (;;) {
     tickStart();
     try {
-      ticked = await monthOffThread(game, parcels, bbls, adjacency);
+      const playing = monthOffThread(game, parcels, bbls, adjacency, holdReadsForMonth);
+      keepLastMonth(game, parcels, !opts?.quiet);
+      ticked = await playing;
     } finally {
       tickEnd();
     }
@@ -1406,7 +1421,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         let r: Awaited<ReturnType<typeof spanOffThread>>;
         try {
           await pendingNativeReads();
-          r = await spanOffThread(game, parcels, bbls, adjacency, 12, get().cardSeen);
+          const playing = spanOffThread(game, parcels, bbls, adjacency, 12, get().cardSeen);
+          keepLastMonth(game, parcels, false);
+          r = await playing;
         } catch (error) {
           console.error("Advance failed", error);
           toast("Advance stopped. Your previous month is still open.", "err");
@@ -1448,7 +1465,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         let r: Awaited<ReturnType<typeof spanOffThread>>;
         try {
           await pendingNativeReads();
-          r = await spanOffThread(game, parcels, bbls, adjacency, 36, get().cardSeen);
+          const playing = spanOffThread(game, parcels, bbls, adjacency, 36, get().cardSeen);
+          keepLastMonth(game, parcels, false);
+          r = await playing;
         } catch (error) {
           console.error("Advance failed", error);
           toast("Advance stopped. Your previous month is still open.", "err");

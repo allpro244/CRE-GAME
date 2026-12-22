@@ -17,12 +17,11 @@
 // Read at month 0 on a constructed load; no draw.
 //
 //   pnpm engine && node test/deal-room.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 let bad = 0;

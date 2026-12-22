@@ -15,12 +15,11 @@
 // a pool year — not pro rata to the equity of the claimant firms alone.
 //
 //   pnpm engine && node test/own-pools.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

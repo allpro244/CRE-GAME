@@ -142,12 +142,17 @@ func _flag(name: String) -> bool:
 	return OS.get_cmdline_user_args().has(name) or OS.get_cmdline_args().has(name)
 
 
-# A message already written as JSON (the engine thread's {t:"eng-r"} answers): posted as it is.
+# A message already written as JSON (the engine thread's {t:"eng-r"} answers): posted as it is. A part of a long
+# answer (engine-gd answer.rs, ASCII alone) goes in the page's own script as the object it is: `post_message` would
+# write the whole text again as a string inside a string here, and the page would parse it twice.
 func _send_raw(s: String) -> void:
 	if pcb:
 		pcb.note_out("eng-r", s.length())
 	if web:
-		web.call("post_message", s)
+		if s.begins_with('{"t":"eng-part"') and web.has_method("eval"):
+			web.call("eval", "document.dispatchEvent(new CustomEvent('message',{detail:" + s + "}))")
+		else:
+			web.call("post_message", s)
 		if _flag("--ipc-log"):
 			print("GODOT> ", s.left(160))
 	# DEV BRIDGE
@@ -244,10 +249,13 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				walk_keys.clear()
 		"phase":
 			# the game's own start flow: the status text goes once play starts
-			if str(m.get("phase", "")) == "playing":
+			var phase := str(m.get("phase", ""))
+			if phase == "playing":
 				status.text = ""
+			_rest_view(phase != "playing" and world == null)
 		"clear":
 			_clear_city()
+			_rest_view(true)
 		"pause":
 			paused = bool(m.get("on", false))
 			_apply_pause()
@@ -319,7 +327,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			var tc := Time.get_ticks_usec()
 			_apply_city(m["city"])
 			if pcb: pcb.city_built((Time.get_ticks_usec() - tc) / 1000.0)
-		"bench-seg", "bench-cam", "bench-save", "bench-click":
+		"bench-seg", "bench-cam", "bench-save", "bench-click", "bench-spots", "bench-view":
 			if pcb: pcb.handle(m)
 		"sky":
 			# the game's month and weather (step 4, light): atmosphere.gd
@@ -328,6 +336,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"graphics":
 			# the game's Graphics setting (step 4, light): city.gd apply_graphics
 			apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
+			if resting: _rest_view(true)
 		"toggleFullscreen":
 			toggle_fullscreen()
 		"display":
@@ -388,7 +397,7 @@ func _lot_under(at: Vector2) -> String:
 	var rings: Dictionary = marks.get("rings")
 	for bbl in rings:
 		if Geometry2D.is_point_in_polygon(q, rings[bbl]):
-			return str(bbl)
+			return marks.roots.get(bbl, str(bbl))
 	return ""
 
 
@@ -775,6 +784,12 @@ func _apply_city(payload: Dictionary) -> void:
 	C = payload
 	parcel_mid = {}
 	proj_key = ""
+	resting = false   # (apply_tier below gives the view its screen buffers back)
+	get_viewport().disable_3d = false
+	# While TAA or FSR2 is on, Godot keeps every instance buffer it is given twice, for things that move. A town
+	# stands still, so its buffers are filled with both off. apply_tier below turns them back on, before any frame.
+	get_viewport().use_taa = false
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	world = preload("res://world.gd").new()
 	add_child(world)
 	world.build(payload)
@@ -787,6 +802,7 @@ func _apply_city(payload: Dictionary) -> void:
 		world.set_shop_vacancy(vacancy_items)
 	_attach_life(payload)
 	transit.set_network(C.get("transit", {}), life.traffic)
+	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
 	_rebuild_pick()
 	_make_labels()
 	# Match the station names to the street markers without moving the economic locations.
@@ -815,7 +831,6 @@ func _apply_city(payload: Dictionary) -> void:
 			dist = clampf(maxf(float(ext[2]) - float(ext[0]), float(ext[3]) - float(ext[1])) * 1.4, 1200.0, 6000.0)
 			_fly_to(Vector3(c.x, 0, -c.y), 700.0, 0.0, 5.5)
 	_select(-1)
-	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
 	_lot_cache = {}
 	_demand_insets.clear()
 	if overlay_mode > 0 or not lens_data.is_empty():
@@ -823,6 +838,14 @@ func _apply_city(payload: Dictionary) -> void:
 	_build_owned(owned_list)
 	_build_marks()
 	print("NAMES %d place, %d seams" % [place_labels.size(), C.get("seams", []).size()])
+	# The town stands: the ground's outlines and lines were read to build it and nothing reads them again, but for
+	# the kerbs (world.gd _site_trucks). streets.gd keeps a copy of its own with the same lists in it.
+	for plan in [C, world.streets.P if world.streets else {}]:
+		for k in ["ground", "linew", "points", "faces"]: plan.erase(k)
+	C["lines"] = {"curb": C.get("lines", {}).get("curb", [])}
+	if world.streets: world.streets.P.erase("lines")
+	if _flag("--mem"):   # where the memory is, once the city has been drawn
+		get_tree().create_timer(3.0).timeout.connect(func(): preload("res://mem.gd").report(self, "city"))
 
 
 # {t:"signs-d"}: set the changed buildings' items, drop the gone ones, take the page's order when it moved
@@ -850,6 +873,31 @@ func _signs_delta(m: Dictionary) -> void:
 			if by.has(b): kept.append(by[b])
 		sign_items = kept
 	if life: life.set_signs(sign_items, changed)
+
+
+# The page's start screen covers the whole window until a town stands. The 3D view behind it draws nothing then and
+# keeps none of a city's screen buffers, light volumes and shadow map (~900 MB at 2560x1440 with the highest look);
+# the chosen look takes them back before the town's first frame.
+var resting := false
+func _rest_view(on: bool) -> void:
+	var was := resting
+	resting = on
+	var vp := get_viewport()
+	if not on:
+		if was:
+			vp.disable_3d = false
+			apply_tier(tier)
+		return
+	var chosen := tier
+	vp.disable_3d = false
+	apply_tier(0)
+	tier = chosen
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	vp.scaling_3d_scale = 0.25
+	RenderingServer.directional_shadow_atlas_set_size(256, true)
+	# (an effect's buffers go with the next frame drawn without it)
+	await RenderingServer.frame_post_draw
+	if resting: vp.disable_3d = true
 
 
 # back to the game's menu: the town goes (the next run sends its own, even the same one)
@@ -895,6 +943,9 @@ func _attach_life(payload: Dictionary) -> void:
 
 # Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now.
 func _rebuild_pick() -> void:
+	hover_i = -1  # indices from the previous pick list are no longer valid
+	var parents := {}
+	var boundaries := {}
 	B = []
 	parcel_of = {}
 	_build_pick_data()
@@ -907,16 +958,21 @@ func _rebuild_pick() -> void:
 		if p.is_empty():
 			continue
 		var it: Dictionary = changed[bbl]
+		if it.has("foldedInto"):
+			parents[bbl] = str(it.foldedInto)
+			continue
 		var r := PackedVector2Array()
 		var lo := Vector3(INF, 0, INF)
 		var hi := Vector3(-INF, float(it["h"]), -INF)
-		for q in p["ring"]:
+		for q in it.get("site", p["ring"]):
 			var v := Vector2(q[0], -q[1])
 			r.append(v)
 			lo.x = min(lo.x, v.x); lo.z = min(lo.z, v.y)
 			hi.x = max(hi.x, v.x); hi.z = max(hi.z, v.y)
+		if it.has("site"): boundaries[bbl] = r
 		B.append({"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
 			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}})
+	marks.set_assemblies(parents, boundaries)
 	by_bbl = {}
 	for i in B.size():
 		var bbl := str(B[i]["b"]["bbl"])

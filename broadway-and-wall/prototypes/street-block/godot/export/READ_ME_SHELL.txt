@@ -25,7 +25,7 @@ To play the months in the page's TypeScript instead, start it from a command pro
 Add --ipc-log to print the messages.
 
 Graphics benchmark (about 10-15 minutes)
-Click delay: Clicks.cmd moves and clicks the mouse itself. Hands off until DONE (about 5 minutes).
+Click delay: Clicks.cmd moves and clicks the mouse itself. Hands off until DONE (20 minutes at most).
 Use Extract All first. For a first look double-click Short.cmd (a few minutes each of graphics and months).
 In the extracted folder double-click Benchmark.cmd for graphics (10-15 minutes)
 and Speed.cmd for months, years and panels (about 15 minutes).

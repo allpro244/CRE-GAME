@@ -24,6 +24,7 @@
 # Frame: payload metres (x east, y north); Godot (x, up, -y).
 extends Node3D
 const LM := preload("res://life_meshes.gd")   # cars.bin (a const, not a class_name)
+const World = preload("res://world.gd")
 
 const STEP := 2.0
 const ROUTE_W := 4096
@@ -338,8 +339,8 @@ func _deal() -> void:
 		var c := box.get_center()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		World._lean(mm, run[2])
 		mm.mesh = meshes[key.z]
-		mm.instance_count = run[2]
 		# every instance sits at the origin; the shader places it
 		var buf := PackedFloat32Array()
 		buf.resize(run[2] * 12)
@@ -366,8 +367,7 @@ func _deal() -> void:
 			continue
 		# past FLOW_MID the chunk's cars are the coarse mesh (the same instances, shader and data)
 		mi.visibility_range_end = FLOW_MID
-		var cmm: MultiMesh = mm.duplicate()
-		cmm.mesh = cm
+		var cmm: MultiMesh = World._twin(mm, cm, buf)
 		var ci := MultiMeshInstance3D.new()
 		ci.multimesh = cmm
 		ci.material_override = mi.material_override
@@ -515,6 +515,35 @@ func set_density(v: float) -> void:
 func set_eye(o: Vector3) -> void:
 	for m in mats:
 		m.set_shader_parameter("eye", o)
+
+
+# every car drawn now, for tools/check-cars.gd: the vertex shader's placing (life_flow.gdshader)
+# done again on the CPU: [id, place (payload), how much of it shows 0-1, model]
+func cars_drawn(cam: Camera3D, t: float) -> Array:
+	var out := []
+	if not is_visible_in_tree() or mats.is_empty():
+		return out
+	var tex := inst_tex.get_image().get_data().to_float32_array()
+	var pts := route_img.get_data().to_float32_array()
+	var hv = mats[0].get_shader_parameter("hole")
+	var hole: Vector3 = hv if hv != null else Vector3.ZERO
+	for i in total:
+		var k := i * 12
+		if tex[k + 6] > density:
+			continue
+		var L := tex[k + 1]
+		var s := fposmod(t * tex[k + 2] + tex[k + 3], L)
+		var f := (s if tex[k + 5] > 0.0 else L - s) / STEP
+		var b := (int(tex[k]) + int(f)) * 2
+		var p := Vector2(pts[b], pts[b + 1]).lerp(Vector2(pts[b + 2], pts[b + 3]), fposmod(f, 1.0))
+		var d := (Vector2(pts[b + 2], pts[b + 3]) - Vector2(pts[b], pts[b + 1])).normalized() * tex[k + 5]
+		p += Vector2(d.y, -d.x) * tex[k + 4]
+		var show := smoothstep(0.0, 6.0, minf(s, L - s))
+		if p.distance_to(Vector2(hole.x, hole.y)) < hole.z or Vector3(p.x, 0.0, -p.y).distance_to(cam.global_position) > FAR:
+			show = 0.0
+		if show > 0.0:
+			out.append(["far%d" % i, p, show, ""])
+	return out
 
 
 # the circle traffic.gd drives itself (payload frame), hidden here

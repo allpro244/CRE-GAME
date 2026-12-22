@@ -52,7 +52,7 @@ fn claims_now(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Vec<Claim> {
 
     // the largest landlord in a district, against the street's register
     let mut rival_district: Vec<(String, Vec<(String, f64)>)> = Vec::new();
-    let rivals: Vec<(String, Vec<String>)> = s.rivals.iter().filter(|r| r.failedM.is_none()).map(|r| (r.name.clone(), r.bbls.clone())).collect();
+    let rivals: Vec<(String, Vec<String>)> = s.rivals.iter().filter(|r| r.failedM.is_none()).map(|r| (r.name.clone(), r.bbls.to_vec())).collect();
     for (name, bbls) in &rivals {
         for b in bbls {
             let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };

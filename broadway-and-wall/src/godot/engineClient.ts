@@ -17,6 +17,22 @@ const waiting = new Map<number, (a: Answer) => void>();
 const readySubs = new Set<() => void>();
 
 type Reply = { t: string; id?: number; out?: string; err?: string };
+/**
+ * A LONG ANSWER IN PARTS (engine-gd answer.rs): the month's whole state is ~34 MB, and the page reads one string that
+ * long far slower than the same text in megabyte pieces. They are joined here under the engine's own job number (page
+ * ids start again when the page reloads, the engine's do not), and answered once every part is in.
+ */
+type Part = { t: string; id?: number; job: number; k: number; of: number; s: string };
+const partial = new Map<number, { got: number; s: string[] }>();
+function receivePart(m: Part) {
+  let p = partial.get(m.job);
+  if (!p) partial.set(m.job, p = { got: 0, s: new Array<string>(m.of) });
+  if (p.s[m.k] === undefined) p.got++;
+  p.s[m.k] = m.s;
+  if (p.got < m.of) return;
+  partial.delete(m.job);
+  receive({ t: "eng-r", id: m.id, out: p.s.join("") });
+}
 function receive(m: Reply) {
   if (m.t !== "eng-r" || typeof m.id !== "number") return;
   const done = waiting.get(m.id);
@@ -53,7 +69,8 @@ if (typeof document !== "undefined") {
       readySubs.forEach((f) => f());
     } else if (m.t === "eng-results" && Array.isArray(m.replies)) {
       for (const reply of m.replies) receive(reply);
-    } else receive(m);
+    } else if (m.t === "eng-part") receivePart(m as unknown as Part);
+    else receive(m);
   });
 }
 
@@ -87,7 +104,7 @@ export const nativeEngine = {
         if (reads.length >= 64 || chars >= 32768) flushReads();
       } else {
         flushReads();
-        godotSend(lane ? { t: "eng", id, lane, call, a, b, n, read } : { t: "eng", id, call, a, b, n, read });
+        godotSend(lane ? { t: "eng", id, lane, call, a, b, n, read, parts: true } : { t: "eng", id, call, a, b, n, read, parts: true });
       }
     });
   },

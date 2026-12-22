@@ -47,9 +47,11 @@ export function audit(g, prev, parcels) {
     owe(j.firmId,j.debt??0,b);
   }
   for (const r of g.rivals) if (r.failedM==null && r.debt!==Math.round((debt.get(r.id)??0)+(r.lineBal??0))) bad("debt reconciliation",r.id);
-  const built = new Set();
-  for (const b of g.cityBuilt??[]) {
-    if (built.has(b)) bad("duplicate building",b);
+  // cityBuilt is a log: one entry a building delivered. A lot torn down and built again is on it twice, honestly, so a
+  // repeat is a fault only within one month, or where no project stood on the lot the month before.
+  const built = new Set(), all = g.cityBuilt??[], old = prev?.cityBuilt?.length ?? 0;
+  for (const [i,b] of all.entries()) {
+    if (i>=old && (all.indexOf(b,old)<i || (built.has(b) && !prev?.cityJobs?.some(x=>x.bbl===b)))) bad("duplicate building",b);
     built.add(b);
     if (!g.built?.[b] && !parcels[b]) bad("missing building",b);
   }

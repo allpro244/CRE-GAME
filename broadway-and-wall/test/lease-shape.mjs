@@ -14,13 +14,12 @@
 //   (iii) a deep deal gets the ceiling's free months and a face under the post
 //   (iv)  the street (signAt, renewInPlace) and the letter desk (letterTerms)
 //         are one rule: same inputs, same face and free months
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 
 let bad = 0;
 const fail = (msg) => { bad++; console.log(`  FAIL  ${msg}`); };

@@ -2,8 +2,8 @@
 
 The owner asked for one plan to get tenants, rents, land and building cost working well. The study behind it is
 [`TENANT_STUDY.md`](TENANT_STUDY.md). "Today" means eight City towns played 20 years each on `main` at `fcba69780` plus the two office
-fixes on branch `claude/realestate-game-claude-code-32bppd`. **Nothing here is merged.** Every step that moves rents, empty space or
-building values is shown to the owner first.
+fixes on branch `claude/realestate-game-claude-code-32bppd`. The owner said "Execute the plan" on 2026-12-22. Every step that moves rents,
+empty space or building values is still shown to them before it merges.
 
 **How sure.** Every cause was found in the code, and all but step 8's were measured on saved towns. Still running on 2026-12-22: the last
 shed games, then two reviewers who try to prove these causes wrong. Changes from that go in here.
@@ -18,7 +18,7 @@ and the best corners pay little more than the rest.
 
 | # | What the player notices today | Main cause | Fix | How far |
 |---|---|---|---|---|
-| 0 | Office rents ran away as a town grew | A firm's liking for a building was a share of the going rent, so every rise fed the next one | Liking is a share of what the space is worth to that firm, and it stays the same | Built and played by the owner. Waits for a yes |
+| 0 | Office rents ran away as a town grew | A firm's liking for a building was a share of the going rent, so every rise fed the next one | Liking is a share of what the space is worth to that firm, and it stays the same | Built, played by the owner, [PR 1908](https://github.com/allpro244/CRE-GAME/pull/1908) |
 | 1 | Full shops, flat rents. A theatre and a discount store pay the same | One top rent for everyone | Each company pays from its own sales. Shop landlords follow new leases up as well as down | Played 20 years in four towns |
 | 2 | The best corner barely beats the average shop | The address can lift a shop's rent 3.1 times at most, a fixed cap | An address is worth the people who walk past it. No cap | Cause proven, not tested |
 | 3 | Sheds always full, with a queue | New shed firms open with no work in town | They open only where jobs are short. Sheds take less space when rent is dear | Played 20 years in three towns |
@@ -70,23 +70,22 @@ re-records them.
 
 ## Step 0. Land the two office fixes
 
-Built on branch `claude/realestate-game-claude-code-32bppd` (`fa8d7395b`, `eca67b319`), played by the owner on 2026-12-22, not merged.
-Average office rent after inflation against the opening, seven City towns, 20 years. "Before" is `main` of the same afternoon, when the
-rare shocks (wars, pandemics) were still on; they are off since. A clean pair on one `main` is being played for the merge:
+[PR 1908](https://github.com/allpro244/CRE-GAME/pull/1908). Played by the owner on 2026-12-22 ("Thats progress"), then "Execute the
+plan". Nine towns, 20 years each, the same openings on the same `main` (`208a3936f`). Average office rent after inflation, against the
+opening:
 
 | | Years 1 to 5 | 6 to 10 | 11 to 15 | 16 to 20 | Last month | Highest, average town |
 |---|---|---|---|---|---|---|
-| Before | 1.03 | 1.17 | 1.03 | 0.91 | 0.94 | 1.34 |
-| After | 0.88 | 0.92 | 0.88 | 0.84 | 0.88 | 1.07 |
-| Empty before | 6.2% | 7.2% | 10.1% | 8.5% | | |
-| Empty after | 8.4% | 7.1% | 8.4% | 7.1% | | |
+| Before | 1.02 | 1.23 | 1.10 | 0.87 | 0.93 | 1.39 |
+| After | 0.87 | 0.95 | 0.92 | 0.86 | 0.88 | 1.08 |
+| Empty before | 6.2% | 6.2% | 11.2% | 9.7% | | |
+| Empty after | 8.3% | 6.7% | 8.7% | 7.5% | | |
 
-- **Offices stop overshooting.** The towns no longer climb by a third and fall back. A big town that climbed two thirds now ends
-  about a tenth up.
-- Shops and sheds move by 2% or less. Land ends at 1.15 times its opening after inflation, where it was 1.28.
-- **Side effect:** offices drift 12% down in 20 years where they drifted 6% down. Real US offices drifted 7% down (below).
-- **Still to do before the merge:** the latest `main`, `pnpm gate`, `pnpm conserve`, the typed engine tests, the month's time before and
-  after, the recorded results.
+- **Offices stop overshooting.** The towns no longer climb by 39% and fall back. A big town that climbed 61% now peaks 16% up.
+- Shop, shed and flat rents and values move by 4% or less. Land ends at 1.23 times its opening after inflation, where it was 1.32.
+  Office buildings are worth 20% less than at the opening after five years and 5% less after twenty; before, 9% more, then 2% less.
+- **Side effect:** offices end 12% down in 20 years where they ended 7% down. Real US offices drifted 7% down (below).
+- One tower at year 10: 12 office tenants at $83 a foot before, 20 tenants at $64 after.
 
 ## Step 1. Shop rents follow the market, and who the tenant is counts
 
@@ -468,8 +467,8 @@ the 20 year rise would be about ×1.4.
 **Pass when:** the opening tax rate is within 0.05 points of what the budget needs; the made up number is gone; month 1 prices are
 within 10% of the opening; a town that opened without a wage tax has none at year 20.
 
-**The owner decides:** the opening and later building values move, and sale prices are on hold. Another session works on land value: agree
-with it who builds this.
+**Go ahead.** Owner, 2026-12-22: "Your plan for step 9 sounds fine". Opening and later building values move, so the numbers are shown
+before it merges.
 
 ## Step 10. Building cost stops jumping
 

@@ -28,6 +28,7 @@ const VIEWS := {
 const LOOKS := {
 	"ultra": ["ultra", {}, false], "ultrahalf": ["ultra", {}, true],
 	"max": ["max", {}, false], "maxfsr2": ["max", {"aa": "fsr2", "scale": 100}, false],
+	"ultrafsr2d": ["ultra", {"aa": "fsr2", "scale": 100}, false],   # (named apart to compare with pictures from before pixel_share)
 	"ultra15": ["ultra", {"scale": 150}, false], "ultrafsr2": ["ultra", {"aa": "fsr2", "scale": 100}, false],
 }
 var scene
@@ -82,6 +83,10 @@ func run() -> void:
 	scene.apply_graphics(a.get("--graphics", "ultra"))
 	for l in scene.district_labels + scene.near_labels + scene.badges + scene.place_labels + scene.civic_labels: l.visible = false
 	scene.world.rebuild_due_cells(false)
+	# the game dresses the vacant lots a few a frame: all of them before the first picture, or the lots change under it
+	var lots: Node = scene.world.streets
+	while not lots._vac_queue.is_empty(): lots._dress_vacant_some()
+	lots.settle()
 	Engine.time_scale = 0.0
 	print("COMPARE scale ", root.scaling_3d_scale, " taa ", root.use_taa, " sdfgi ", scene.env.sdfgi_enabled, " on ", RenderingServer.get_video_adapter_name())
 	for v in a.get("--views", "skyline").split(","):

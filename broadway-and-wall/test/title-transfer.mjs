@@ -8,8 +8,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
-const { parcels } = loadCity(0, E.normalizeParcels);
-let g = E.newGame(4053, parcels, 100_000_000);
+const { parcels, bbls } = loadCity(0, E.normalizeParcels);
+let g = E.firstListings(E.newGame(4053, parcels, 100_000_000), parcels, bbls);
 const seller = g.rivals.find((r) => r.bbls.length);
 const duplicate = g.rivals.find((r) => r !== seller);
 if (!seller || !duplicate) throw new Error("Need two rival firms with one deed.");

@@ -57,7 +57,7 @@ check(E.dealRoom(g, r) === slots, `an idle team has its quarter's room (${E.deal
 // a plan for stands in for one, asked at nine-tenths of the firm's own number
 // on it (the room is the test, not the tape or the price).
 const firmDeeds = new Set(E.livingRivals(g).flatMap((x) => x.bbls));
-const deeds = [
+const deeds = E.reading(g, () => [
   ...g.listings,
   ...C.bbls.filter((b) => !firmDeeds.has(b) && !g.holdings[b] && !g.listings.some((l) => l.bbl === b)).map((bbl) => {
     const rec = E.resolveRec(parcels, g, bbl);
@@ -66,13 +66,15 @@ const deeds = [
     const max = E.firmLimit(g, parcels, r, rec, E.dealView(g, rec, bbl, Math.max(1, v)))?.max ?? 0;
     return { bbl, ask: Math.floor(0.9 * max / 1000) * 1000 };
   }),
-];
+]);
 const pick = [];
-for (const li of deeds) {
-  const rec = E.resolveRec(parcels, g, li.bbl);
-  if (rec && rec.class !== "land" && rec.bldgArea > 0 && li.ask > 0 && E.rivalCanClose(g, parcels, r, rec, li.ask)) pick.push({ li, rec });
-  if (pick.length >= 2) break;
-}
+E.reading(g, () => {
+  for (const li of deeds) {
+    const rec = E.resolveRec(parcels, g, li.bbl);
+    if (rec && rec.class !== "land" && rec.bldgArea > 0 && li.ask > 0 && E.rivalCanClose(g, parcels, r, rec, li.ask)) pick.push({ li, rec });
+    if (pick.length >= 2) break;
+  }
+});
 if (pick.length < 2) throw new Error(`FAIL  need two deeds ${r.name} can close on at month 0 (found ${pick.length})`);
 const [A, B] = pick;
 
@@ -86,7 +88,7 @@ console.log("\nA SIGNED CONTRACT HOLDS ITS PLACE FROM THE SIGNATURE\n");
 };
 check(E.dealRoom(g, r) === slots, `a standing offer on a listing takes no place (room ${E.dealRoom(g, r)})`);
 delete g.negs;
-const contract = { bbl: "__contract", sale: { ask: 1, listedM: 0, offer: { price: 1, expiresM: 2, firmId: r.id, contract: true } } };
+const contract = { bbl: "__contract", boughtM: 0, costBasis: 1, loan: null, condition: "standard", tenants: [], cfHistory: [], occ: 0, programsDone: {}, sale: { ask: 1, listedM: 0, offer: { price: 1, expiresM: 2, firmId: r.id, contract: true } } };
 g.holdings.__contract = contract;
 check(E.dealRoom(g, r) === slots - 1, `your building under contract to it takes a place (room ${slots} -> ${E.dealRoom(g, r)})`);
 check(E.dealRoom(g, r, "__contract") === slots, "...but not against its own closing");

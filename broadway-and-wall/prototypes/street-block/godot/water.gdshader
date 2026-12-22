@@ -3,6 +3,7 @@
 // space, so the sky, the sun's glitter and (tier 2) the city in SSR ride on them.
 shader_type spatial;
 render_mode cull_back;
+global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
 uniform vec3 deep_col : source_color = vec3(0.105, 0.205, 0.245);
 uniform vec3 shallow_col : source_color = vec3(0.175, 0.285, 0.295);
@@ -81,12 +82,12 @@ void vertex() {
 
 void fragment() {
 	vec2 p = wpos.xz / wave_m;
-	vec2 dx = dFdx(p);
-	vec2 dy = dFdy(p);
+	vec2 dx = pixel_share*dFdx(p);
+	vec2 dy = pixel_share*dFdy(p);
 	float dist = length(wpos - CAMERA_POSITION_WORLD);
 	// Use the longest projected edge of a pixel. The near capillary
 	// waves fade first, while broader wind ripples still break up swell.
-	vec2 footprint = fwidth(wpos.xz);
+	vec2 footprint = pixel_share*fwidth(wpos.xz);
 	float span = max(length(dx),length(dy));
 	float far_w = smoothstep(180.0, 1100.0, dist);
 	// Beyond the small waves, groups of wind ripples break up the reflection.
@@ -95,7 +96,7 @@ void fragment() {
 	float gust = vnoise(wpos.xz*0.005 - TIME*vec2(0.023,-0.009));
 	gust = mix(gust,0.5,smoothstep(45.0,145.0,length(footprint)));
 	float wave = vnoise(q + gust * 2.0) - 0.5;
-	float detail = 1.0 - smoothstep(0.45, 2.8, length(fwidth(q)));
+	float detail = 1.0 - smoothstep(0.45, 2.8, length(pixel_share*fwidth(q)));
 	float wind_strength = 0.72+0.56*gust;
 	vec2 slope = swell(wpos.xz,footprint)*chop*wind_strength*mix(1.23,0.84,far_w);
 	vec2 ripple = ripple_slope(p*11.7+vec2(0.45,-0.38)*TIME,span*11.7)*0.18;

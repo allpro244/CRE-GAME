@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { riseNow, riseSubscribe } from "@/state/cityRise";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { cityList, cityName, ISLAND } from "@/citygen/index.mjs";
@@ -8,6 +9,37 @@ import { nth, usd } from "./format";
 import { loadRuns } from "./RunRecords";
 import { useLeaveGame } from "./LeaveGame";
 import GameSetup from "./GameSetup";
+import { VideoSettingsButton } from "./VideoSettings";
+
+// What each part of putting the town up takes of the whole, by the clock (Great City, 2026-12-22: world.gd's WORLD line).
+const UP: Record<string, [number, number, string]> = {
+  ground: [0, 0.13, "laying the ground"], streets: [0.13, 0.14, "furnishing the streets"], yards: [0.27, 0.17, "lots dressed"],
+  buildings: [0.44, 0.5, "blocks up"], last: [0.94, 0.05, "the last touches"],
+  changes: [0.99, 0.01, "changed blocks up"],
+};
+/** THE WAIT, AS IT GOES: each line is what one part of the game has done of its work, told by that part (state/cityRise.ts).
+ *  A part that cannot say how far it is sweeps instead of filling. */
+function Rising() {
+  const r = useSyncExternalStore(riseSubscribe, riseNow);
+  const t = r.town && UP[r.town.at];
+  const built = r.up ? 1 : t ? t[0] + t[1] * Math.min(1, r.town!.done / r.town!.of) : undefined;
+  const count = r.town && r.town.of > 1 ? `${r.town.done.toLocaleString("en-US")} of ${r.town.of.toLocaleString("en-US")} ` : "";
+  const rows: [string, string, number | undefined][] = [
+    ["The lots", r.cut ? "cut" : "cutting the blocks", r.cut ? 1 : undefined],
+    ...(r.dealt === undefined ? [] : [["The market", r.dealt === 1 ? "open" : r.cut ? "the twelve years before you" : "", r.dealt || undefined] as [string, string, number | undefined]]),
+    ["The city", r.up ? "up" : t ? count + t[2] : "", built],
+  ];
+  return (
+    <div className="start-rise">
+      {rows.map(([name, note, done], i) => (
+        <div key={name} className="start-rise-row">
+          <span>{name}</span><i>{note}</i>
+          <div className="start-bar">{(done !== undefined || i === 0 || r.cut) && <span className={done === undefined ? "" : "start-bar-done"} style={done === undefined ? undefined : { transform: `scaleX(${done})` }} />}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /**
  * THE START SCREEN (revamped 2026-10-22, owner: "the home screen could use a
@@ -39,10 +71,9 @@ export default function StartMenu() {
       <div className="start" aria-busy="true">
         <div className="start-wait">
           <div className="start-title">{building ?? "Your town"}</div>
-          <div className="start-wait-line">{building === cityName(ISLAND, 1)
-            ? "Drawing the island and filling its buildings. This takes minutes on a town this big; the game has not stopped."
-            : "Drawing the streets and the lots."}</div>
-          <div className="start-bar"><span /></div>
+          <Rising />
+          {building === cityName(ISLAND, 1) &&
+            <div className="start-wait-line">This takes minutes on a town this big; the game has not stopped.</div>}
         </div>
       </div>
     );
@@ -58,8 +89,11 @@ export default function StartMenu() {
     <div className="start hm">
       <div className="hm-wrap">
         <header className="hm-brand">
-          <div className="start-title">Broadway &amp; Wall</div>
-          <div className="hm-tag">Build a real estate firm. You have a hundred years.</div>
+          <div>
+            <div className="start-title">Broadway &amp; Wall</div>
+            <div className="hm-tag">Build a real estate firm. You have a hundred years.</div>
+          </div>
+          {phase === "menu" && <VideoSettingsButton />}
         </header>
 
         {phase === "boot" ? (

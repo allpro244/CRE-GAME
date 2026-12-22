@@ -264,6 +264,7 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
     if h.sale.is_some() { return Outcome::err("It is listed for sale. Withdraw the listing first."); }
     if h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) > 0.0 { return Outcome::err("Pay off the mortgage before demolishing."); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Release this building from the portfolio facility first."); }
     let leased = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0) + lots::use_rentable_sf(&rec, "multifamily") * h.occ.map_or(0.0, |v| v.0);
     if leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)) > 0.2 {
         return Outcome::err(format!("The building is {}% let. It must be 20% or less to demolish. Halt leasing and let leases expire, or buy them out (Leasing).", crate::fmt::to_fixed(100.0 * leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)), 1)));
@@ -274,7 +275,7 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     if total < cost { return Outcome::err(format!("Demolition costs {}; available {} ({} cash, {} on the line).", money(cost), money(total), money(cash), money(line))); }
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
     s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
-        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
+        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None });
     let dep = crate::month::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
     crate::month::signing::move_deposit(s, bbl, -dep);
     let m = s.month;
@@ -552,9 +553,9 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     { let nh = s.holdings.get_mut(bbl).unwrap(); nh.tenants.clear(); nh.occ = Some(JsNum(0.0)); }
     let m = s.month.0;
     crate::month::supply::queue_supply_project(s, bbl, SupplySource::Reuse, None, m + plan.months,
-        crate::month::supply::programme_sf(crate::month::supply::rentable_from_spec(plan.sf, plan.floors), &plan.mix));
+        crate::month::supply::programme_sf(crate::month::supply::job_rentable(plan.sf, plan.floors, Some(JsNum(plan.net))), &plan.mix));
     let mut j = serde_json::json!({
-        "bbl": bbl, "use": target, "mix": plan.mix, "sf": plan.sf, "floors": plan.floors, "coverage": plan.coverage,
+        "bbl": bbl, "use": target, "mix": plan.mix, "sf": plan.sf, "net": plan.net, "floors": plan.floors, "coverage": plan.coverage,
         "costTotal": plan.cost_total, "hardCost": plan.hard_cost, "contract": "gmp", "landBasis": plan.land_basis,
         "contingency": plan.contingency, "contingencyUsed": 0, "lender": plan.lender, "commitment": plan.commitment, "drawn": 0, "loanBalance": 0,
         "interestReserve": plan.interest_reserve, "reserveUsed": 0, "leaseUpReserve": plan.lease_up, "equityBudget": plan.equity,
@@ -893,10 +894,10 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     crate::month::groundbreak::note_record_plan(s, p, bbl, crate::month::devmonth::dominant_of(&plan.mix), plan.sf, plan.floors, &who);
     let m = s.month.0;
     crate::month::supply::queue_supply_project(s, bbl, SupplySource::Player, None, m + plan.months,
-        crate::month::supply::programme_sf(crate::month::supply::rentable_from_spec(plan.sf, plan.floors), &plan.mix));
+        crate::month::supply::programme_sf(crate::month::supply::job_rentable(plan.sf, plan.floors, Some(JsNum(plan.net))), &plan.mix));
     let idx = s.econ.indexRate.0;
     let mut j = serde_json::json!({
-        "landMark": land_mark, "spec": plan.spec, "bbl": bbl, "use": use_, "sf": plan.sf, "floors": plan.floors, "coverage": plan.coverage,
+        "landMark": land_mark, "spec": plan.spec, "bbl": bbl, "use": use_, "sf": plan.sf, "net": plan.net, "floors": plan.floors, "coverage": plan.coverage,
         "costTotal": plan.cost_total, "hardCost": plan.hard_cost, "contract": contract, "landBasis": plan.land_basis,
         "contingency": plan.contingency, "contingencyUsed": 0, "lender": plan.lender, "commitment": plan.commitment, "drawn": 0, "loanBalance": 0,
         "interestReserve": plan.interest_reserve, "reserveUsed": 0, "leaseUpReserve": plan.lease_up, "equityBudget": plan.equity,

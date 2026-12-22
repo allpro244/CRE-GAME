@@ -15,39 +15,54 @@ fn gz(name: &str) -> String {
 }
 
 /// A month played ahead is the month, whatever its number and however few cores it is given. Dropped, it leaves nothing
-/// held, and what waits for the other thread as it was. Two states wait at most: a new month ahead takes both places.
+/// held, and what waits for the other thread as it was. States wait until they are taken, another comes in their
+/// place, or a new month ahead takes every place, and never more than a Year click's months.
 #[cfg_attr(test, test)]
 fn a_month_ahead_is_the_month_or_nothing() {
     use engine_rs::month as m;
     let run = |how: &str| engine_rs::month_run_held(how, 0);
     assert!(!engine_rs::parcels_load(&gz("town0.parcels-6a0d2a4c.json.gz")).starts_with("error"));
     assert!(!engine_rs::adjacency_load(&gz("town0.adjacency.json.gz")).starts_with("error"));
-    assert_eq!(engine_rs::state_hold(&gz("conserve-550991-m060.state.json.gz")), "");
+    let start = || assert_eq!(engine_rs::state_hold(&gz("conserve-550991-m060.state.json.gz")), "");
+    start();
     m::lend("start").unwrap();
     let r = run(r#"{"prologue":true}"#);
     assert!(r.starts_with(r#"{"at":null,"cut":"#), "{r}");
     let month = engine_rs::state_held();
     for how in [r#"{"prologue":true,"guess":7}"#, r#"{"prologue":true,"guess":7,"lanes":1}"#, r#"{"prologue":true,"guess":7,"lanes":3}"#] {
-        m::copy_passed("start").unwrap();
+        start();
         // the page asks what would stop a turn from here before it has the month played: that reads, and moves nothing
         assert!(engine_rs::iface_call("stopRuleData", "[null]", true).contains("swansBefore"));
         let r = run(how);
-        assert!(r.starts_with(r#"{"at":null"#), "{r}");
+        assert!(r.starts_with(r#"{"at":null"#) && r.contains(r#","over":false,"#), "{r}");
         assert!(engine_rs::state_held() == month, "{how}: another month");
     }
-    m::lend_on("next").unwrap();
+    m::lend_beside("next", "").unwrap();
     m::runner::drop_guesses(7);
     let r = run(r#"{"guess":7}"#);
     assert!(r.starts_with("error: dropped"), "{r}");
     assert!(m::held_json().is_err(), "a dropped month is held");
-    m::copy_passed("start").unwrap();
     m::take_passed("next").unwrap();
     assert!(engine_rs::state_held() == month, "the state that waited moved");
     assert!(m::take_passed("next").is_err(), "a state is taken once");
     assert!(run(r#"{"guess":8}"#).starts_with(r#"{"at":null"#), "a later month is not dropped");
-    m::lend_on("further").unwrap();
+    let waits = |keys: &[&str]| keys.iter().filter(|k| m::passed_with_cuts(k).is_ok()).count();
+    m::lend_beside("second", "").unwrap();
+    m::lend_beside("third", "none such").unwrap();
+    assert_eq!(waits(&["start", "second", "third"]), 3);
+    m::lend_beside("further", "third").unwrap();
+    assert_eq!((waits(&["start", "second", "further"]), waits(&["third"])), (3, 0));
+    for i in 0..11 { m::lend_beside(&format!("more {i}"), "").unwrap(); }
+    assert_eq!((waits(&["second", "further", "more 0", "more 10"]), waits(&["start"])), (4, 0));
     m::lend("another").unwrap();
-    assert!(m::take_passed("further").is_err() && m::take_passed("start").is_err() && m::take_passed("another").is_ok());
+    assert_eq!(waits(&["second", "further", "more 0", "more 10"]), 0);
+    // another thread writes it out while this one plays on: the text of the state that was left
+    let said = m::held_with_cuts().unwrap();
+    let text = std::thread::spawn(|| m::passed_with_cuts("another"));
+    assert!(run("{}").starts_with(r#"{"at":null"#));
+    assert!(text.join().unwrap().unwrap() == said, "another thread wrote another text");
+    assert!(m::passed_with_cuts("none such").is_err());
+    assert!(m::take_passed("another").is_ok() && m::held_with_cuts().unwrap() == said);
 }
 
 #[cfg_attr(test, test)]

@@ -15,7 +15,7 @@ use super::tables as T;
 /// The plan's numbers (DevPlan), with what sized the advance and whose desk it is.
 #[derive(Clone, Debug)]
 pub struct Plan {
-    pub sf: f64, pub rentable: f64, pub floors: f64, pub coverage: f64, pub mix: JsMap<JsNum>, pub far: f64, pub far_max: f64,
+    pub sf: f64, pub net: f64, pub rentable: f64, pub floors: f64, pub coverage: f64, pub mix: JsMap<JsNum>, pub far: f64, pub far_max: f64,
     pub hard_cost: f64, pub soft_cost: f64, pub contingency: f64, pub demo: f64, pub lease_up: f64, pub lease_up_forgone: f64, pub lease_up_tau_m: f64,
     pub market_share: f64, pub lease_up_covered: f64, pub cost_total: f64, pub land_basis: f64, pub land_carry: f64, pub basis_total: f64,
     pub stab_noi: f64, pub exit_yield: f64, pub tax_yr1: f64, pub market_cap: f64, pub cap_today: f64, pub tax_load_pct: f64,
@@ -55,7 +55,7 @@ pub struct Plan {
 /// only the fields it reads, so a new field does not break it (`Plan { ltc: .., ..Plan::default() }`).
 impl Default for Plan {
     fn default() -> Plan {
-        Plan { sf: 0.0, rentable: 0.0, floors: 0.0, coverage: 0.0, mix: JsMap::new(), far: 0.0, far_max: 0.0, hard_cost: 0.0, soft_cost: 0.0, contingency: 0.0, demo: 0.0, lease_up: 0.0, lease_up_forgone: 0.0, lease_up_tau_m: 0.0, market_share: 0.0, lease_up_covered: 0.0, cost_total: 0.0, land_basis: 0.0, land_carry: 0.0, basis_total: 0.0, stab_noi: 0.0, exit_yield: 0.0, tax_yr1: 0.0, market_cap: 0.0, cap_today: 0.0, tax_load_pct: 0.0, ltc: 0.0, ltc_max: 0.0, ltc_sized_by: 0, commitment: 0.0, interest_reserve: 0.0, rate_pct: 0.0, lender: T::CONSTRUCTION_LENDER, points: 0.0, points_cost: 0.0, equity: 0.0, equity_at_close: 0.0, months: 0.0, yield_on_cost: 0.0, yield_on_cost_ex_land: 0.0, exit_cap: 0.0, required_yield: 0.0, hurdle_ratio: 0.0, spec: 0.5, bts_share: 0.0, upkeep: super::firmplans::Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 }, upkeep_cx: 0.0, product: None, grades: None, bid: None, built: None, market_noi: 0.0, bts_sf: None, anchors: Vec::new(), noi_lines: [0.0; 8], sized_value: 0.0, let_at_takeout: 0.0, abate: None, site: None, open_idx: 0.0 }
+        Plan { sf: 0.0, net: 0.0, rentable: 0.0, floors: 0.0, coverage: 0.0, mix: JsMap::new(), far: 0.0, far_max: 0.0, hard_cost: 0.0, soft_cost: 0.0, contingency: 0.0, demo: 0.0, lease_up: 0.0, lease_up_forgone: 0.0, lease_up_tau_m: 0.0, market_share: 0.0, lease_up_covered: 0.0, cost_total: 0.0, land_basis: 0.0, land_carry: 0.0, basis_total: 0.0, stab_noi: 0.0, exit_yield: 0.0, tax_yr1: 0.0, market_cap: 0.0, cap_today: 0.0, tax_load_pct: 0.0, ltc: 0.0, ltc_max: 0.0, ltc_sized_by: 0, commitment: 0.0, interest_reserve: 0.0, rate_pct: 0.0, lender: T::CONSTRUCTION_LENDER, points: 0.0, points_cost: 0.0, equity: 0.0, equity_at_close: 0.0, months: 0.0, yield_on_cost: 0.0, yield_on_cost_ex_land: 0.0, exit_cap: 0.0, required_yield: 0.0, hurdle_ratio: 0.0, spec: 0.5, bts_share: 0.0, upkeep: super::firmplans::Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 }, upkeep_cx: 0.0, product: None, grades: None, bid: None, built: None, market_noi: 0.0, bts_sf: None, anchors: Vec::new(), noi_lines: [0.0; 8], sized_value: 0.0, let_at_takeout: 0.0, abate: None, site: None, open_idx: 0.0 }
     }
 }
 impl Plan {
@@ -71,7 +71,9 @@ impl Plan {
 
 /// value.ts siteCostMult: one draw per site and season (dev.ts projectCostMult).
 pub fn site_cost_mult(s: &GameState, bbl: &str, ground: f64) -> f64 {
-    let epoch = super::contractors::site_season(bbl, s.month.0);
+    // a signed site keeps the cost it was signed on: the builder studies the ground and takes its prices before it signs
+    let at = s.cityPlans.iter().flatten().find(|pl| pl.bbl == bbl).map_or(s.month.0, |pl| pl.decidedM.0);
+    let epoch = super::contractors::site_season(bbl, at);
     let key = format!("{bbl}|{}|{}", crate::fmt::number_to_string(epoch), crate::fmt::number_to_string(s.seed.0));
     ground * exp(T::SITE_COST_SIGMA * super::tenant::hash_normal(&key))
 }
@@ -188,7 +190,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
     let mut mix = JsMap::new();
     for (k, v) in pf.built.mix.iter() { mix.set(super::land::class_of(k), JsNum(v)); }
     let plan = Plan {
-        sf: pf.gsf, rentable: pf.rentable, floors: pf.floors, coverage: pf.coverage, mix, far: fixed(pf.gsf / rec.lotArea.0, 1), far_max,
+        sf: pf.gsf, net: pf.built.net, rentable: pf.rentable, floors: pf.floors, coverage: pf.coverage, mix, far: fixed(pf.gsf / rec.lotArea.0, 1), far_max,
         hard_cost: pf.hard_cost, soft_cost: pf.soft_cost, contingency: pf.contingency, demo: pf.demo, lease_up: pf.lease_up, lease_up_forgone: pf.lease_up_forgone,
         lease_up_tau_m: pf.lease_up_tau_m, market_share: pf.market_share, lease_up_covered: pf.lease_up_covered, cost_total: pf.cost_total, land_basis, land_carry, basis_total,
         stab_noi: pf.stab_noi, exit_yield: pf.exit_yield_pct, tax_yr1: pf.tax_yr1, market_cap: pf.exit_cap, cap_today: pf.exit_cap, tax_load_pct: pf.exit_yield_pct - pf.exit_cap,
@@ -319,7 +321,9 @@ pub fn tick_build_to_suit(s: &mut GameState) {
             let use_ = offer.r#use.as_str();
             let ask = Ask { use_: use_.into(), floors: offer.floors.0, coverage: offer.coverage.0, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
             let Some(plan) = plan_development(s, p, &bbl, &ask) else { s.holdings.get_mut(&key).unwrap().btsOffer = None; continue };
-            let demand = super::lots::live_demand(s, rec.demandScore.0, &rec.block) / 100.0;
+            // the resolved record's score already carries its block's drift (lots.rs resolve_rec): moving it again counted a
+            // rising corner's gain, or a falling one's loss, twice
+            let demand = rec.demandScore.0 / 100.0;
             let size_hard = max(0.55, crate::jsnum::min(2.4, plan.sf / 90_000.0));
             let phase_hit = max(0.45, crate::jsnum::min(1.1, exp(30.0 * super::market::payroll_growth12(&s.econ))));
             let pr = crate::jsnum::min(0.09, (0.004 + 0.045 * demand) * phase_hit / size_hard);

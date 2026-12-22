@@ -220,9 +220,26 @@ pub fn commit_plan(s: &mut GameState, firm: Option<usize>, b: &Commit, owner: &s
         assemble: if b.kids.is_empty() { None } else { Some(b.kids.clone()) }, redev: if b.redev { Some(true) } else { None }, contract,
         lead: TenantUse::from_js(lead), sf: Some(JsNum(round(b.sf))), builderId: None,
     });
+    // signed, so the owner takes it off the market (a lender's or a court's sale goes on)
+    let off: Vec<&String> = std::iter::once(&b.bbl).chain(&b.kids).filter(|x| under_contract(s, x).is_some()).collect();
+    s.listings.retain(|l| !off.contains(&&l.bbl) || l.distress == Some(true) || l.receiverFor.is_some() || l.loanBasis.is_some());
     let dm = s.econ.decidedMonth.get_or_insert_with(|| { let mut m = JsMap::new(); for k in ["office", "retail", "multifamily", "industrial"] { m.set(k, JsNum(0.0)); } m });
     if booked { let was = dm.get(lead).map_or(0.0, |v| v.0); dm.set(lead, JsNum(was + round(b.sf))); }
     true
+}
+
+/// THE CONTRACT ON A SITE, if a builder has signed for it, alone or as one of several lots it is putting together. It binds the
+/// owner until the builder closes, walks or fails: the lot is off the market, and only a sale the owner does not choose (its
+/// lender's, a court's) ends it. Owners used to go on listing and selling sites they had signed away, and 3 signed schemes in
+/// 10 died of it. (A builder's own lot is nobody else's promise.)
+pub fn under_contract<'a>(s: &'a GameState, bbl: &str) -> Option<&'a GameStateCityPlansItem> {
+    s.cityPlans.iter().flatten().find(|pl| (pl.bbl == bbl || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| x == bbl)))
+        && pl.firmId.as_deref().is_some_and(|f| !f.is_empty() && crate::state::firm_of(&s.rivals, bbl).is_none_or(|i| s.rivals[i].id != f)))
+}
+/// What the owner of a signed site answers a buyer.
+pub fn contract_answer(s: &GameState, pl: &GameStateCityPlansItem) -> String {
+    let who = pl.firmId.as_deref().and_then(|id| s.rivals.iter().find(|r| r.id == id)).map_or("Another builder", |r| r.name.as_str());
+    format!("{who} has this site under contract until {}. It is not for sale unless they walk away.", super::econ::month_label(pl.breakM.0))
 }
 
 struct Cand { c: Commit, plan: super::devplan::Plan, deal: super::investors::JvDeal, eq: f64, surplus: f64 }
@@ -274,6 +291,8 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
     let mut open = |s: &GameState, bbl: &str| -> bool {
         if !seen.insert(bbl.to_string()) { return false; }
         if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() { return false; }
+        // its owner has already agreed to sell it
+        if s.negs.as_ref().is_some_and(|n| n.0.iter().any(|(_, x)| x.bbl == bbl && x.state == NegotiationState::Psa)) || s.talks.as_ref().and_then(|t| t.get(bbl)).is_some_and(|t| t.agreed == Some(true)) { return false; }
         if job_at.contains(bbl) || promised.contains(bbl) || s.merged.as_ref().and_then(|x| x.get(bbl)).is_some_and(|v| !v.is_empty()) { return false; }
         if let Some(f) = plan_at.get(bbl) {
             let open = f.firmId.as_deref().is_some_and(|x| !x.is_empty() && x != rid) && f.decidedM.0 == month && f.contract.is_some();
@@ -298,6 +317,7 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
     let contests: Vec<Option<GameStateCityPlansItem>> = sites.iter().map(|b| plan_at.get(b.as_str()).filter(|f| f.firmId.as_deref() != Some(rid.as_str())).map(|f| (*f).clone())).collect();
     let spec = 0.5;
     let lone = super::streetread::builds_without_bank(s, &s.rivals[ri]);
+    let stretch = super::streetread::equity_stretch(s);
     let mut cands: Vec<Cand> = Vec::new();
     for (bbl, contest) in sites.iter().zip(contests) {
         let rec = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl).unwrap() };
@@ -315,9 +335,8 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
             let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let uw = |s: &GameState, sp: f64| super::devplan::underwrite_development(s, p, bbl, use_, ds.floors, plate, land_ov, plan_lead_m(lead), product, sp, Some(ltv_max));
             let mut u = uw(s, spec)?;
-            let b_ = if redev { ds.on.start - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) }
-                else if !kids.is_empty() || ds.kids.is_empty() { ds.on.start }
-                else { super::citygrowth::dev_scheme(s, &s.rivals[ri], &rec, &mk, None).map_or(ds.on.start, |x| x.on.start) };
+            // the sum its start will be held to (breakplans.rs), on the same plan
+            let mut b_ = super::streetread::site_worth(s, &s.rivals[ri], &u.plan, use_, &mk, stretch);
             let land = u.plan.land_basis;
             if !(b_ - land >= 0.0) { return None; }
             let mut tier_spec = spec;
@@ -330,6 +349,10 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
                     let pr = tier_profit(&ut.plan);
                     if pr > best { best = pr; u = ut; tier_spec = t.1; }
                 }
+            }
+            if tier_spec != spec {
+                b_ = super::streetread::site_worth(s, &s.rivals[ri], &u.plan, use_, &mk, stretch);
+                if !(b_ - land >= 0.0) { return None; }
             }
             super::ownsites::note_pencil(s, ri, bbl);
             if !u.financeable && !lone { return None; }

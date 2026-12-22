@@ -29,7 +29,7 @@ fn assembly_free(s: &GameState, p: &JsMap<ParcelRecord>, lead: &str, bbl: &str) 
 fn demolish_for(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord, firm: &str, use_: &str) {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return; }
     s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
-        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
+        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None });
     let cls = rec.class.as_str();
     if T::get(T::CITY_STOCK, cls).is_some() { super::citygrowth::retire_stock(&mut s.econ, rec); }
     s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0));
@@ -68,10 +68,11 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     // THE PROGRAMME IN ITS OWN ORDER: through serde_json's Map it came back sorted, and a job's mix is walked (at
     // delivery it is the building's mix, dev.ts: its class is the first largest share, and every read sums over it)
     job.mix = Some(prog.clone());
+    job.net = Some(JsNum(plan.net));
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     let name = s.rivals[own].name.clone();
     super::groundbreak::note_record_plan(s, p, bbl, lead, sf, floors, &name);
-    let by_use = super::supply::programme_sf(super::supply::rentable_from_spec(sf, floors), &prog);
+    let by_use = super::supply::programme_sf(super::supply::job_rentable(sf, floors, Some(JsNum(plan.net))), &prog);
     super::supply::queue_supply_project(s, bbl, SupplySource::City, None, deliver_m, by_use);
     let near = adj.and_then(|a| a.get(bbl)).is_some_and(|ns| ns.iter().any(|a| s.holdings.get(a).is_some()));
     let mut held = false;
@@ -146,12 +147,15 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let fundable = u.financeable || match firm { Some(fi) => super::streetread::builds_without_bank(s, &s.rivals[fi]), None => own_money };
         let mut b_ = f64::NEG_INFINITY;
         if fundable {
-            let sp = super::devfeas::start_plan(&u.plan);
-            let h = match firm {
-                Some(fi) => super::streetread::firm_hurdle(s, fi, &sp, &use_, true, None),
-                None => { let town = super::maturities::Town::new(s, p); super::streetread::street_read(s, &town, &sp, &use_, u.financeable, true, None).0 }
-            };
-            if h.is_finite() { b_ = u.plan.land_basis + u.plan.basis_total * (h - 1.0); }
+            match firm {
+                Some(fi) => { let k = super::streetread::equity_stretch(s); b_ = super::streetread::site_worth(s, &s.rivals[fi], &u.plan, &use_, &mk, k); }
+                None => {
+                    let sp = super::devfeas::start_plan(&u.plan);
+                    let town = super::maturities::Town::new(s, p);
+                    let h = super::streetread::street_read(s, &town, &sp, &use_, u.financeable, true, None).0;
+                    if h.is_finite() { b_ = u.plan.land_basis + u.plan.basis_total * (h - 1.0); }
+                }
+            }
         }
         let w = if standing {
             let lp = super::value::LandPx::new(&s.econ, Some(&mk));

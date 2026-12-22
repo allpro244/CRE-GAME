@@ -3,8 +3,15 @@
 use engine_rs::{month::*, state::types::Holding};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
-use engine_rs::state::types::GameState;
+use engine_rs::state::types::{Econ,GameState,ParcelRecord};
 
+#[path="qa/shared.rs"] mod qa_shared;
+use qa_shared::*;
+
+type Read=fn(&str,&str,&Value,&GameState)->Option<Result<Value,String>>;
+type Step=fn(&str,&str,&Value,&mut GameState)->Option<Result<Value,String>>;
+// One module a subject, beside its adapters (test/qa/<subject>.mjs). "talks.negId" is the negId of qa/talks.rs, so no
+// module can answer for another.
 #[path="qa/talks.rs"] mod qa_talks;
 #[path="qa/selling.rs"] mod qa_selling;
 #[path="qa/firms.rs"] mod qa_firms;
@@ -20,11 +27,11 @@ use engine_rs::state::types::GameState;
 #[path="qa/market.rs"] mod qa_market;
 #[path="qa/economy.rs"] mod qa_economy;
 #[path="qa/shocks.rs"] mod qa_shocks;
-
-type Read=fn(&str,&str,&Value,&GameState)->Option<Result<Value,String>>;
-type Step=fn(&str,&str,&Value,&mut GameState)->Option<Result<Value,String>>;
-const READS:&[Read]=&[qa_talks::read,qa_selling::read,qa_firms::read,qa_funds::read,qa_holders::read,qa_loans::read,qa_credit::read,qa_ground::read,qa_leasing::read,qa_tenants::read,qa_town::read,qa_dev::read,qa_market::read,qa_economy::read,qa_shocks::read];
-const STEPS:&[Step]=&[qa_talks::step,qa_selling::step,qa_firms::step,qa_funds::step,qa_holders::step,qa_loans::step,qa_credit::step,qa_ground::step,qa_leasing::step,qa_tenants::step,qa_town::step,qa_dev::step,qa_market::step,qa_economy::step,qa_shocks::step];
+const SUBJECTS:&[(&str,Read,Step)]=&[("talks",qa_talks::read,qa_talks::step),("selling",qa_selling::read,qa_selling::step),("firms",qa_firms::read,qa_firms::step),("funds",qa_funds::read,qa_funds::step),("holders",qa_holders::read,qa_holders::step),("loans",qa_loans::read,qa_loans::step),("credit",qa_credit::read,qa_credit::step),("ground",qa_ground::read,qa_ground::step),("leasing",qa_leasing::read,qa_leasing::step),("tenants",qa_tenants::read,qa_tenants::step),("town",qa_town::read,qa_town::step),("dev",qa_dev::read,qa_dev::step),("market",qa_market::read,qa_market::step),("economy",qa_economy::read,qa_economy::step),("shocks",qa_shocks::read,qa_shocks::step)];
+fn subject(name:&str)->Option<(&'static (&'static str,Read,Step),&str)> {
+    let (subject,name)=name.split_once('.')?;
+    SUBJECTS.iter().find(|x|x.0==subject).map(|x|(x,name))
+}
 
 #[wasm_bindgen]
 pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
@@ -272,8 +279,13 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 loan.holder=Some(text().to_string());
                 json!(privatecredit::is_private_paper(&loan))
             }
+            // one draw on a random stream, of the held state or of the seed and streams handed over ([seed, rng, streams]):
+            // the value, and the streams after it
             "draw"=>{
                 let mut copy=s.clone();
+                if let Some(seed)=a[0].as_f64() {
+                    (copy.seed.0,copy.rng.0,copy.streams)=(seed,a[1].as_f64().expect("rng"),serde_json::from_value(a[2].clone()).map_err(|e|e.to_string())?);
+                }
                 let u=nation::draw(&mut copy,key);
                 json!([u,copy.rng,copy.streams])
             }
@@ -291,13 +303,14 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 let (net,gain,tax,_,_)=sale::sale_tax_quote(&deed,n(),s);
                 json!({"net":net,"gain":gain,"tax":tax})
             }
-            "value"|"conveyed"=>{
-                let mk=land::market_of(&s.econ);
-                let lp=value::LandPx::new(&s.econ,mk.as_ref());
-                if name=="value" {
-                    json!(appraise::holding_value(&lp,&rec(),&s.econ,&holding::HoldView::of(h()),Some(s.month.0)))
-                } else { json!(appraise::conveyed_value(s,&lp,&rec(),a[0]==true,None)) }
+            // the player's deed as the state holds it, or a lot, a market and a holding as handed over: [rec, econ, holding, month]
+            "value"=>{
+                let given=(!a[0].is_null()).then(||serde_json::from_value::<(ParcelRecord,Econ,Holding,Option<f64>)>(a.clone())).transpose().map_err(|e|e.to_string())?;
+                let on=|rec:&ParcelRecord,e:&Econ,h:&Holding,m:Option<f64>|on_land(e,|lp|json!(appraise::holding_value(lp,rec,e,&holding::HoldView::of(h),m)));
+                match &given { Some((r,e,h,m))=>on(r,e,h,*m), None=>on(&rec(),&s.econ,h(),Some(s.month.0)) }
             }
+            // (distress, grade): at the grade of the firm that sells it, if one does
+            "conveyed"=>on_land(&s.econ,|lp|json!(appraise::conveyed_value(s,lp,&rec(),a[0]==true,grade(&a[1])))),
             "noi"=>json!(value::noi_yr(&rec(),&s.econ,text(),false,None)),
             "after"=>json!(dealview::noi_after_tax_yr(&rec(),&s.econ,text(),a[1].as_f64().unwrap())),
             "roll"=>{
@@ -307,20 +320,23 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                     .map_err(|e|e.to_string())?;
                 json!(leasingmonth::gen_rent_roll_unsettled(s,&r,&vessel,false).tenants)
             }
-            "vac"=>{
-                let e=&s.econ;
-                let stock=e.stock.get(key).map_or(0.,|x|x.0).max(1.);
-                json!((econ::dark_sf_of(e,key)+econ::between_tenants_sf(e.occupied.get(key).map_or(0.,|x|x.0),key,e))/stock)
+            // the held market with the fields handed over in place of its own
+            "vac"=>json!(citygrowth::residence_vac(&econ_with(s,&a[0]),key)),
+            // (a desk's name or its own prices, expected loss)
+            "spread"=>{
+                let given=(!a[0].is_string()).then(||serde_json::from_value(a[0].clone())).transpose().map_err(|e|e.to_string())?;
+                let px=given.as_ref().or_else(||s.econ.deskPx.as_ref()?.get(a[0].as_str()?)).ok_or("missing desk")?;
+                json!(pricing::live_spread(px,key,a[1].as_f64()))
             }
-            "spread"=>json!(pricing::live_spread(s.econ.deskPx.as_ref().and_then(|m|m.get(key)).ok_or("missing desk")?,text(),None)),
-            "products"=>json!(quote::products().map(|p|json!({"id":p.id,"lender":p.lender,"floating":p.floating,"bridge":p.bridge,"mezz":p.mezz})).collect::<Vec<_>>()),
+            // the sheets a borrower can ask for, whole
+            "products"=>json!(tables::PRODUCTS_JSON.iter().filter(|r|quote::product_by_id(r[0]).is_some()).map(|r|serde_json::from_str(r[1]).unwrap()).collect::<Vec<Value>>()),
             "sectors"=>json!(tables::SECTORS),
             "stock"=>{
                 let mut e=s.econ.clone();
                 devmonth::add_stock(&mut e,key,n());
                 json!([e.stock,e.darkSf])
             }
-            _=>READS.iter().find_map(|f|f(name,key,&a,s)).unwrap_or_else(||Err(format!("unknown QA read {name}")))?
+            _=>subject(name).and_then(|(x,own)|(x.1)(own,key,&a,s)).unwrap_or_else(||Err(format!("unknown QA read {name}")))?
         };
         Ok(out.to_string())
     })
@@ -355,7 +371,7 @@ pub fn qa_step(name:&str, key:&str, args:&str) -> Result<String,String> {
                 if name=="tickFacility" {json!(facility::tick_facility(&mut g,&mut dv,p,&mut snap))}
                 else {json!(winddown::wind_down_fund(&mut g,&mut dv,p,&mut snap))}
             }),
-            _=>STEPS.iter().find_map(|f|f(name,key,&a,&mut g)).unwrap_or_else(||Err(format!("unknown fixture step {name}")))?
+            _=>subject(name).and_then(|(x,own)|(x.2)(own,key,&a,&mut g)).unwrap_or_else(||Err(format!("unknown fixture step {name}")))?
         };
         serde_json::to_string(&(g,v)).map_err(|e|e.to_string())
     })

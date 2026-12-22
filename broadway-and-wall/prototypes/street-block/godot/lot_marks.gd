@@ -54,9 +54,21 @@ func _layer(col: Color, px: float, prio: int) -> MeshInstance3D:
 	return mi
 
 
+# the lot whose ring holds this point ("": none), the first of them in the payload's order. (Asking every lot in turn
+# took 1.3 ms in the Great City and 7 in a 15,000 lot town, ten times a second.)
+const LOT_CELL := 60.0
+var _cells := {}                # Vector2i -> [the lots that reach into it]
+func lot_at(q: Vector2) -> String:
+	for bbl in _cells.get(Vector2i(floori(q.x / LOT_CELL), floori(q.y / LOT_CELL)), []):
+		if Geometry2D.is_point_in_polygon(q, rings[bbl]):
+			return bbl
+	return ""
+
+
 # the city's lots (cityPayload parcels: ring in local metres, x east, y north)
 func set_parcels(parcels: Array) -> void:
 	rings.clear()
+	_cells = {}
 	roots.clear(); outlines.clear()
 	for p in parcels:
 		var r := PackedVector2Array()
@@ -65,7 +77,15 @@ func set_parcels(parcels: Array) -> void:
 		if r.size() >= 3:
 			if Geometry2D.is_polygon_clockwise(r):
 				r.reverse()
-			rings[str(p["bbl"])] = r
+			var bbl := str(p["bbl"])
+			rings[bbl] = r
+			var lo := r[0]; var hi := r[0]
+			for v in r: lo = lo.min(v); hi = hi.max(v)
+			for x in range(floori(lo.x / LOT_CELL), floori(hi.x / LOT_CELL) + 1):
+				for z in range(floori(lo.y / LOT_CELL), floori(hi.y / LOT_CELL) + 1):
+					var k := Vector2i(x, z)
+					if not _cells.has(k): _cells[k] = []
+					_cells[k].append(bbl)
 	site = []; hovered = ""
 	sel_mi.mesh = null; hov_mi.mesh = null
 	owned_mi.mesh = null; owned_line_mi.mesh = null
@@ -95,7 +115,7 @@ func _refresh_hover() -> void:
 	hov_mi.mesh = _lines([outlines.get(bbl, rings[bbl])]) if bbl != "" and rings.has(bbl) and not site.has(bbl) else null
 
 
-# entries: [{bbl, vols: [[ring (x, z), top]], listed: bool, distress: 0 none, 1 sweep, 2 workout}]
+# entries: [{bbl, vols: [[ring (x, z), top, a lid over the roof: bool]], listed: bool, distress: 0 none, 1 sweep, 2 workout}]
 # (shell.gd builds them from the game's volumes; a lot under construction has no volume to gild)
 func set_owned(entries: Array) -> void:
 	if entries.is_empty():
@@ -121,14 +141,15 @@ func set_owned(entries: Array) -> void:
 			var top := float(v[1])
 			any = true
 			# the lid: the roof's own outline, just over the deck (the roof's membrane and slab stand
-			# ~0.1-0.25 m over the walls' top; the rooftop kit stands through it)
-			st.set_color(Color(GILT.r, GILT.g, GILT.b, 0.0))
-			var tri := Geometry2D.triangulate_polygon(r)
-			for k in range(0, tri.size(), 3):
-				for j in [0, 2, 1]:
-					var p: Vector2 = r[tri[k + j]]
-					st.set_normal(Vector3.UP)
-					st.add_vertex(Vector3(p.x, top + 0.3, p.y))
+			# ~0.1-0.25 m over the walls' top; the rooftop kit stands through it). A rooftop people use (v[2] false) stays open
+			if v.size() < 3 or bool(v[2]):
+				st.set_color(Color(GILT.r, GILT.g, GILT.b, 0.0))
+				var tri := Geometry2D.triangulate_polygon(r)
+				for k in range(0, tri.size(), 3):
+					for j in [0, 2, 1]:
+						var p: Vector2 = r[tri[k + j]]
+						st.set_normal(Vector3.UP)
+						st.add_vertex(Vector3(p.x, top + 0.3, p.y))
 			# the band: a rail just inside the roof's edge, inside the parapet and above it (a cornice
 			# standing 1 m proud would hide a band on the wall), seen from the map's camera
 			var off := Geometry2D.offset_polygon(r, -0.2)

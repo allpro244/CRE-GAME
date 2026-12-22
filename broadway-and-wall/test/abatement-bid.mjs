@@ -79,10 +79,11 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
 
   const firms = (g0.rivals ?? []).filter((r) => r.failedM === undefined);
   // 2. each firm's limit
+  const limits = (s, v) => E.reading(s, () => E.asOutsider(() => firms.map((r) => E.firmLimit(s, parcels, r, rec, v))));
+  const max0 = limits(g0, v0), max1 = limits(g1, v1);
   let firmsRead = 0, firmsOk = 0;
-  for (const r of firms) {
-    const l0 = E.asOutsider(() => E.firmLimit(g0, parcels, r, rec, v0));
-    const l1 = E.asOutsider(() => E.firmLimit(g1, parcels, r, rec, v1));
+  for (const [i, r] of firms.entries()) {
+    const l0 = max0[i], l1 = max1[i];
     if (!l0 || !l1) continue;
     firmsRead++;
     const drop = l0.max - l1.max;
@@ -97,9 +98,9 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
   check(firmsRead > 0 && firmsOk === firmsRead, `${firmsOk}/${firmsRead} firms' limits fall by the abatement (net of closing), never by more`);
 
   // 3. the appraisal (the yardstick)
-  const a0 = E.holdingValue(rec, g0.econ, g0.holdings[bbl], g0.month);
-  const a1 = E.holdingValue(rec, g1.econ, g1.holdings[bbl], g1.month);
-  check(Math.abs((a0 - a1) - owed) < Math.max(1000, owed * 0.02) || a1 <= a0, `appraisal ${usd(a0)} -> ${usd(a1)} (falls by ${usd(a0 - a1)})`);
+  const appraisal = (s) => { E.sync(s); return E.holdingValue(rec); };
+  const a0 = appraisal(g0), a1 = appraisal(g1);
+  check(Math.abs((a0 - a1) - owed) < Math.max(1000, owed * 0.02), `appraisal ${usd(a0)} -> ${usd(a1)} (falls by ${usd(a0 - a1)})`);
 }
 check(tested >= 2, `${tested} seeds gave a let building to list`);
 if (bad) { console.log(`\nabatement-bid: ${bad} FAIL`); process.exit(1); }

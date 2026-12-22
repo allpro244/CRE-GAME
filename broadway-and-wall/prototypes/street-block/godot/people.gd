@@ -964,6 +964,22 @@ func _flush() -> void:
 # ------------------------------------------------------------------ the figures
 # assets/life/people.bin (blender/people_kit.py): meshes with their bones and weights, and
 # each build's clips as bone matrices. Six MultiMeshes: two builds x three levels of detail.
+# The files _load_crowd below keeps in user:// for people.bin as it is now, for the shell to load ahead: the meshes by
+# its date, and the clothes last written (their name needs a read of the whole file; a wrong guess is only not used).
+static func kept() -> Array:
+	var out := []
+	if not DirAccess.dir_exists_absolute("user://people_cache"): return out      # (nothing kept before a first start)
+	var stamp := "%d_" % FileAccess.get_modified_time("res://life/people.bin")
+	var cloth := ""
+	for f in DirAccess.get_files_at("user://people_cache"):
+		var p := "user://people_cache/" + f
+		if f.ends_with("_textures.res"):
+			if cloth == "" or FileAccess.get_modified_time(p) > FileAccess.get_modified_time(cloth): cloth = p
+		elif f.begins_with(stamp): out.append(p)
+	if cloth != "": out.append(cloth)
+	return out
+
+
 func _load_crowd(path: String) -> bool:
 	if not FileAccess.file_exists(path):
 		return false

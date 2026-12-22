@@ -300,4 +300,5 @@ const wave = {
   ],
 };
 
-export const SHOCKS = [ratesUp, ratesZero, ratesEasy, crunch, wave];
+// `wave` is left out while the swans are off (blackswans.rs BLACK_SWANS_OFF): the month winds a wave down as soon as it is set.
+export const SHOCKS = [ratesUp, ratesZero, ratesEasy, crunch];

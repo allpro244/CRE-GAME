@@ -335,7 +335,8 @@ pub fn fund_jobs(s: &mut GameState) {
             let cash_need = from_equity + capital_call;
             let partners_in = jv_call(&s.rivals[ri], &bbl, cash_need);
             if s.rivals[ri].cash.0 + partners_in < cash_need { draw_for(s, ri, cash_need - partners_in); }
-            if s.rivals[ri].cash.0 + partners_in < cash_need {
+            // a month the construction loan pays for whole asks its sponsor for nothing, however short it is elsewhere
+            if cash_need > 0.0 && s.rivals[ri].cash.0 + partners_in < cash_need {
                 let cash = s.rivals[ri].cash.0;
                 let j = job(s, ji);
                 if o(j.spent, 0.0) > o(j.cost, 0.0) * 0.15 && cure_or_stop(j, cash, month) {
@@ -374,12 +375,13 @@ pub fn fund_jobs(s: &mut GameState) {
             let cash_interest = cap - capitalised;
             if cash_interest > s.rivals[ri].cash.0 { draw_for(s, ri, cash_interest); }
             let cash = s.rivals[ri].cash.0;
-            if cash_interest > cash && !cure_or_stop(job(s, ji), cash, month) {
+            let short = cash_interest > 0.0 && cash_interest > cash;
+            if short && !cure_or_stop(job(s, ji), cash, month) {
                 orphan_city_job(s, ji);
                 news(s, format!("{name} has stopped work: it could not carry the construction loan's interest, and its lender has called the loan."));
                 continue;
             }
-            if cash_interest > cash {
+            if short {
                 let j = job(s, ji);
                 j.debt = Some(JsNum(o(j.debt, 0.0) + cap));
                 super::rivaldebt::sync_debt(s, ri);

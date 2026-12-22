@@ -28,6 +28,11 @@ const { loadCity } = await import(join(HERE, "city.mjs"));
 let bad = 0;
 const ok = (c, msg) => { console.log(`  ${c ? "OK  " : "FAIL"} ${msg}`); if (!c) bad++; };
 
+const { parcels, bbls, seed } = loadCity(0, E.normalizeParcels);
+let g = E.newGame(seed, parcels);
+g = E.firstListings(g, parcels, bbls);
+g.cash = 5e8;
+
 // 1. the law
 const ex0 = E.reachOf(0, true), in0 = E.reachOf(0, false), in3 = E.reachOf(3, false), in24 = E.reachOf(24, false);
 ok(ex0 === E.LISTED_REACH, `an exclusive reaches ${E.LISTED_REACH} the month it lists (${ex0})`);
@@ -43,10 +48,6 @@ ok(g0 > 0.5 && g0 < 1.2 && g8 < 0.05, `fresh space lets ${g0.toFixed(2)} months 
 ok(E.exclusivePays(0, 12, 36) && !E.exclusivePays(0, 12, 96) && !E.exclusivePays(8, 12, 36), "it pays on fresh space let for three years, not for eight, and not on space that has sat");
 
 // 2-4 on a real building
-const { parcels, bbls, seed } = loadCity(0, E.normalizeParcels);
-let g = E.newGame(seed, parcels);
-g = E.firstListings(g, parcels, bbls);
-g.cash = 5e8;
 let bbl = null;
 for (const l of g.listings) {
   const r = E.resolveRec(parcels, g, l.bbl);
@@ -68,7 +69,7 @@ ok(E.marketedAgeM(h, "office", g.month + 2) === 2, `and is two months old two mo
 const r1 = E.setBroker(g, parcels, bbl, true);
 ok(!r1.err && r1.s.holdings[bbl].broker === true, `setBroker signs an exclusive${r1.err ? ": " + r1.err : ""}`);
 const hb = r1.s.holdings[bbl];
-const loi = { kind: "new", rentPsf: 40, sf: 10_000, termM: 60, tiPsf: 0, freeM: 0 };
+const loi = { id: 1, bbl, name: "Acme", sector: "tech", credit: 1, net: false, expiresM: g.month + 3, kind: "new", rentPsf: 40, sf: 10_000, termM: 60, tiPsf: 0, freeM: 0 };
 const ren = { ...loi, kind: "renewal" };
 const base = 40 * 10_000 * 5;
 ok(E.exclusiveFeeRate(hb, loi) === 0.06 && E.loiSigningCost(loi, E.exclusiveFeeRate(hb, loi)) === Math.round(base * 0.06), `a new lease under the exclusive pays 6% (${E.loiSigningCost(loi, E.exclusiveFeeRate(hb, loi))})`);

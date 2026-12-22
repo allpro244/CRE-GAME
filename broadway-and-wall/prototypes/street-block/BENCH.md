@@ -4,19 +4,23 @@ Choose **Extract All** on the Windows ZIP, double-click **Benchmark.cmd**, and w
 minutes at most. It ends with **DONE** and the path of one `bench-<date>.zip`: send that back.
 
 Always Great City / Metropolis, map seed 20261216, economy seed 777, or results stop being comparable. One game plays
-four parts, each with its own limit:
+four parts, about 18 minutes in all, each with its own limit:
 
 | part | what it measures | stopped after |
 |---|---|---|
 | 1. start | launch to the menu, then starting the city, by step | 5 min |
-| 2. months | 36 months one after another with no pause, each split into the engine and everything else; then one Skip | 8.5 min |
-| 3. graphics | pan, zoom, orbit and low flight at each quality, Low to Ultra: frame rate, 1% lows, video memory | 8 min |
+| 2. graphics | pan, zoom, orbit and low flight at High to Ultra, one orbit at Low and Medium: frame rate, 1% lows, video memory; then what each system costs at Ultra, one switched off at a time | 14.5 min |
+| 3. months | 36 months one after another with no pause, each split into the engine and everything else; then one Skip | 8.5 min |
 | 4. clicks | real mouse clicks owning 50 buildings: every desk, tab, file and the Build desk; again while a month and a year run | 7 min |
 
 - **A part that fails, hangs or crashes** is written down with its reason and the next one runs, in a new game if the old
-  one is gone. What was measured is saved as it goes. The zip is written whatever happened.
+  one is gone. If time is left, the failed one gets a second try in a fresh game. What was measured is saved as it goes. The zip is written whatever happened.
 - The launcher (`tools/bench.ps1`, `support/` in the download) keeps the PC awake with the display on, brings the game
   back when another window takes its place, and every 4 s reads the memory, CPU and GPU of the game and its web view.
+- Graphics flies at month 0 under a pinned sky (clear, January, 15:30) in fullscreen: a run that flew at
+  another month had other weather and does not compare.
+- Godot times every render pass on the card (`--gpu-profile`). The report lists them at Ultra, and what the 10 slowest
+  frames of each stretch spent more on than the rest.
 - Months and clicks run at the player's own frame rate and High; graphics runs with v-sync off.
 - A month is timed from asking for it to the page's frame with it in. The engine's share is from the page's call to its
   answer, so it includes Godot passing the two messages on.
@@ -26,7 +30,8 @@ four parts, each with its own limit:
 ## In the zip
 
 `pc.json` (the PC and the build's commit), `launcher.json` (each part: ok, or why not), `launcher.log`, and for each game
-`run1.json`, `.log`, `.samples.csv` (Windows) and `.clicks.csv` (the mouse). As tables:
+`run1.json`, `.log`, `.samples.csv` (Windows) and `.clicks.csv` (the mouse). A file that should be there and is not is named in
+`launcher.log` and in the window. As tables:
 
 ```
 node tools/bench-report.mjs <unzipped bench folder>

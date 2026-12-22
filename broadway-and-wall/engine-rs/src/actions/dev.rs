@@ -67,10 +67,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ret(serde_json::json!({ "total": jnum(total), "fund": fund, "closed": closed }))
         }
         "adaptiveReuseEligibility" => {
-            let (why, occ) = lots::with_parcels(|p| reuse_eligibility(s, p, &super::text(args, 0)));
+            let (whys, occ) = lots::with_parcels(|p| reuse_whys(s, p, &super::text(args, 0)));
             let mut o = serde_json::Map::new();
-            o.insert("ok".into(), Value::Bool(why.is_none()));
-            if let Some(w) = why { o.insert("why".into(), Value::String(w)); }
+            o.insert("ok".into(), Value::Bool(whys.is_empty()));
+            if let Some(w) = whys.first() { o.insert("why".into(), Value::String(w.1.clone())); }
+            o.insert("whys".into(), Value::Array(whys.iter().map(|(k, t)| serde_json::json!({ "key": k, "text": t })).collect()));
             if let Some(x) = occ { o.insert("occupancy".into(), jnum(x)); }
             ret(Value::Object(o))
         }
@@ -189,7 +190,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 let mut snap = lots::TownSnap::new(s, p);
                 let mut dv = streetmonth::DeskViews::new(p);
                 let opp = credit::owned_holding_value(s, &mut dv, p, &mut snap, &h);
-                crate::month::devplan::plan_reuse_at(s, p, &bbl, opp, target, mix.as_ref()).map_or(Value::Null, |x| plan_json(&x))
+                // the whole plan, as planDevelopment answers it: the study beside it reads its rents, costs and cap rate
+                let of = [Value::String(bbl.clone()), Value::String("mixed".into())];
+                crate::month::devplan::plan_reuse_at(s, p, &bbl, opp, target, mix.as_ref()).map_or(Value::Null, |x| plan_whole_json(s, &of, &x))
             }))
         }
         // read only: the desk's plan (the fields Rust's plan carries, under DevPlan's names)
@@ -477,27 +480,34 @@ fn said_at(m: f64, plan: &crate::month::devplan::Plan, lines: &[(&'static str, f
 fn reuse_refusal(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<String> { reuse_eligibility(s, p, bbl).0 }
 /// dev.ts adaptiveReuseEligibility: (why not, the occupancy where it was read).
 fn reuse_eligibility(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> (Option<String>, Option<f64>) {
-    match reuse_why(s, p, bbl) { Ok(occ) => (None, Some(occ)), Err((why, occ)) => (Some(why), occ) }
+    let (whys, occ) = reuse_whys(s, p, bbl);
+    (whys.into_iter().next().map(|x| x.1), occ)
 }
-fn reuse_why(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Result<f64, (String, Option<f64>)> {
-    let no = |w: &str| Err((w.to_string(), None));
-    let Some(h) = s.holdings.get(bbl) else { return no("You do not own that building.") };
-    let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl) else { return no("You do not own that building.") };
-    if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return no("There is no shell to convert."); }
+/// Every reason the building cannot be converted, as (key, sentence), and its occupancy where it was read. What the
+/// owner can clear ("sale", "loan", "let") is listed whole, so nobody pays off a loan to find the next bar; anything
+/// else ("never") stands alone.
+fn reuse_whys(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> (Vec<(&'static str, String)>, Option<f64>) {
+    let never = |w: &str| (vec![("never", w.to_string())], None);
+    let Some(h) = s.holdings.get(bbl) else { return never("You do not own this building.") };
+    let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl) else { return never("You do not own this building.") };
+    if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return never("There is no building here to convert."); }
     let mf = lots::mix_of(&rec).iter().find(|x| x.0 == "multifamily").map_or(0.0, |x| x.1);
-    if rec.class == AssetClass::Multifamily || mf > 0.5 { return no("This is already predominantly housing."); }
-    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return no("Landmark controls do not permit this conversion."); }
-    if s.developments.get(bbl).is_some() { return no("A project is already under way."); }
-    if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return no("The ground lessee controls the improvement."); }
-    if h.sale.is_some() { return no("Pull the sale process before starting a conversion."); }
-    if h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) > 0.0
-        || s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
-        return no("Existing secured debt must be paid off or released before a conversion loan closes.");
+    if rec.class == AssetClass::Multifamily || mf > 0.5 { return never("This building is already mostly apartments."); }
+    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return never("This building is a landmark, so it cannot be converted."); }
+    if s.developments.get(bbl).is_some() { return never("Work is already under way here."); }
+    if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return never("The tenant who leases your land controls this building."); }
+    let mut out = Vec::new();
+    if h.sale.is_some() { out.push(("sale", "Take it off the market first.".to_string())); }
+    if h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) > 0.0 {
+        out.push(("loan", "Pay off the loan on this building first.".to_string()));
+    }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
+        out.push(("facility", "Release this building from the portfolio facility first.".to_string()));
     }
     let occupied = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0) + h.occ.map_or(0.0, |v| v.0) * lots::use_rentable_sf(&rec, "multifamily");
     let occupancy = occupied / crate::jsnum::max(1.0, lots::rentable_sf(&rec));
-    if occupancy > 0.20 { return Err((format!("The building is {}% occupied. Stop leasing and obtain vacant possession first.", crate::fmt::to_fixed(occupancy * 100.0, 0)), Some(occupancy))); }
-    Ok(occupancy)
+    if occupancy > 0.20 { out.push(("let", format!("Empty the building first. It is {}% let and can be converted at 20% or less.", crate::fmt::to_fixed(occupancy * 100.0, 0)))); }
+    (out, Some(occupancy))
 }
 
 /// dev.ts startAdaptiveReuse (withinAdvanceCap over startAdaptiveReuseUncapped): the shell converted to housing (or a

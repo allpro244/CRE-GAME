@@ -244,8 +244,10 @@ export function DebtPage() {
   // Capital is a maturity wall or a swept facility; the desk opened on six
   // tiles and the stack, with the reason four sections down.
   const counts = tabCounts(game);
-  const warnLine = counts.debtWarn === "swept"
-    ? "Facility in covenant breach · cash flow swept."
+  const warnLine = counts.debtWarn === "now"
+    ? (game.facility?.breachedSince !== undefined ? "Facility in covenant breach · cash flow swept."
+      : game.cash < 0 ? "Your cash is below zero."
+        : "A loan is in default or in breach of its covenants.")
     : counts.debtWarn === "wall"
       ? (game.privateBorrowQuotes?.length
         ? "Private lender quote available · banks declined refinance."

@@ -53,7 +53,7 @@ const run = (g, months, each) => E.playMonths(g, parcels, bbls, adjacency, month
 
 // ---- 1 · injection: treated vs control ------------------------------------
 let g0 = E.firstListings(E.newGame(7777, parcels), parcels, bbls);
-const blocks = [...E.demandModel(g0, parcels, adjacency).blocks.values()];
+const blocks = [...E.demandModel(parcels).blocks.values()];
 // a mid-demand host, the kind the scheduler itself would pick
 const host = blocks.filter((b) => b.baseD < 55).sort((a, b) => b.baseD - a.baseD)[Math.floor(blocks.filter((b) => b.baseD < 55).length / 2)];
 const SIGMA = 380, PTS = 20;

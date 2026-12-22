@@ -209,12 +209,13 @@ if (firm) {
     for (const b of pick("individual").concat(pick("corporate"))) {
       const s = clone(g);
       const rec = E.resolveRec(parcels, s, b), h = holderOfDeed(s, b);
-      if (!h) continue;
+      const hv = E.holderView(s, rec, b, h?.id);
+      if (!hv) continue;
       s.listings = [{ bbl: deeds.find((x) => x !== b), ask: 1e12, listedM: s.month, expiresM: s.month + 6 }];
-      const f = E.holderFloor(s, h, b);
+      const f = E.holderFloor(s, parcels, h, rec, b, hv.view, hv.value);
       if (f?.route !== "exchange") continue;
       const bare = { ...s, listings: [] };
-      const P = Math.round(f.value * 1.5);
+      const P = Math.round(hv.value * 1.5);
       if (!(E.holderSaleTax(bare, parcels, h, rec, b, P).tax > 0)) continue;
       found = { s, b, h, P, untaxed: E.holderSaleTax(bare, parcels, h, rec, b, P).tax, t: E.holderSaleTax(s, parcels, h, rec, b, P) };
       break;

@@ -1,16 +1,13 @@
 // QA readers and steps: jobs, households and what the player is told. Linked only into the QA build (test/qa.rs).
 use super::*;
-use engine_rs::{creation::load, land, rng, state::{types::{GameState,Ledger}, JsNum}};
+use engine_rs::{creation::load, rng, state::{types::{GameState,Ledger}, JsNum}};
 
-fn table(rows:&[(&str,&[f64])])->Value { Value::Object(rows.iter().map(|(k,v)|(k.to_string(),json!(v))).collect()) }
 
 /// A read of the held state, or None when this module has no reader of that name.
 pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,String>> {
     let num=|i:usize|a[i].as_f64().expect("a number");
     Some(Ok(match name {
         "industryTable"=>json!({"ids":tables::INDUSTRY_IDS,"sfPerWorker":tables::INDUSTRY_SF_PER_WORKER}),
-        "capitalTable"=>json!({"ltv":table(tables::CAPITAL_LTV),"hold":table(tables::CAPITAL_HOLD)}),
-        "coverageTable"=>Value::Object(appr::BUILT_CLASSES.iter().zip(land::value::MAX_COVERAGE).map(|(k,v)|(k.to_string(),json!(v))).collect()),
         // `n` draws of a register's own stream from state `from`, beside the engine's generator from the same state
         "streamDraws"=>{
             let mut g=s.clone();
@@ -44,14 +41,6 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let phases=path.iter().map(|&(m,jobs)|{g.month=JsNum(m); g.econ.jobs=Some(JsNum(jobs)); market::derive_phase(&mut g); g.econ.phase}).collect::<Vec<_>>();
             json!({"phases":phases,"news":g.news})
         },
-        "demandBlocks"=>lots::with_parcels(|p|{
-            let m=demand::demand_model(p);
-            json!({"ofBbl":m.of_bbl,"blocks":m.blocks.iter().map(|b|(&b.id,b.neighbours.iter().map(|&(o,w)|(&m.blocks[o].id,w)).collect::<Vec<_>>())).collect::<Vec<_>>()})
-        }),
-        "conveyedGrade"=>lots::with_parcels(|p|{
-            let rec=lots::resolve_rec(p,s,&mut lots::TownSnap::new(s,p),key).expect("a lot");
-            json!(buy::conveyed_grade(s,&rec,key))
-        }),
         _=>return None
     }))
 }

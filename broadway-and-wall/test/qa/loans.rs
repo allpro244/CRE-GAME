@@ -7,27 +7,19 @@ fn sheet(id:&str)->Product { quote::product_by_id(id).unwrap_or_else(||panic!("n
 /// argument `i` as the engine's own type
 macro_rules! at { ($a:expr,$i:expr)=>{ serde_json::from_value($a[$i].clone()).unwrap_or_else(|e|panic!("argument {}: {e}",$i)) }; ($a:expr,$i:expr,$t:ty)=>{ serde_json::from_value::<$t>($a[$i].clone()).unwrap_or_else(|e|panic!("argument {}: {e}",$i)) } }
 fn num(a:&Value,i:usize)->f64 { a[i].as_f64().unwrap_or_else(||panic!("argument {i} is not a number: {}",a[i])) }
-/// `rec` as the state holds it, not as the test holds it
-fn rec_of(s:&GameState,bbl:&str)->ParcelRecord {
-    lots::with_parcels(|p|lots::resolve_rec(p,s,&mut lots::TownSnap::new(s,p),bbl)).expect("missing parcel").clone()
-}
-fn grade(v:&Value)->Option<&'static str> { v.as_str().map(|g|tables::COND_BANDS.iter().find(|b|b.0==g).map_or("obsolete",|b|b.0)) }
 fn stab(v:&Value)->Option<playerquote::StabView> { v.is_object().then(||playerquote::StabView{noi_yr:v["noiYr"].as_f64().unwrap(),value:v["value"].as_f64().unwrap()}) }
-fn on_land<R>(e:&Econ,f:impl FnOnce(&value::LandPx)->R)->R { let mk=land::market_of(e); f(&value::LandPx::new(e,mk.as_ref())) }
 fn collateral(v:f64,cost_cap:Option<f64>)->balloon::Collateral {
     balloon::Collateral{value:v,noi:0.0,vacant_dirt:false,quote_class:String::new(),hair:1.0,stab:None,cost_cap}
 }
 
 /// A read of the held state, or None when this module has no reader of that name.
 pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,String>> {
-    Some(Ok(match name.strip_prefix("loans.")? {
-        // the sheet, whole
-        "product"=>serde_json::from_str(tables::PRODUCTS_JSON.iter().find(|r|r[0]==key).unwrap_or_else(||panic!("no loan product {key}"))[1]).unwrap(),
+    Some(Ok(match name {
         // (price, noiYr, klass, stab, condition, guarantor's net worth, appraisal): a desk's quote to the player, or to a
         // borrower off the street with the legs its own coupon and proceeds come from
         "quote"|"streetQuote"=>{
             let (p,price,noi,klass,plan,cond)=(sheet(key),num(a,0),num(a,1),a[2].as_str(),stab(&a[3]),a[4].as_str());
-            let q=if name=="loans.quote" { playerquote::quote(s,&p,price,noi,klass,plan,cond,a[5].as_f64(),a[6].as_f64()) } else {
+            let q=if name=="quote" { playerquote::quote(s,&p,price,noi,klass,plan,cond,a[5].as_f64(),a[6].as_f64()) } else {
                 let (principal,rate,_)=quote::street_quote_why(s,&p,price,noi,klass,plan.map(|v|v.value),cond);
                 let own=quote::LossAt{yield_pct:Some(100.0*noi/price),rate_pct:None};
                 let size=|by:f64|playerquote::size_rest_full(s,&p,by,price,noi,rate,plan,klass,cond);
@@ -64,7 +56,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let mut g=s.clone();
             let mut dv=streetmonth::DeskViews::new(p);
             let mut snap=lots::TownSnap::new(&g,p);
-            let rec=lots::resolve_rec(p,&g,&mut snap,key).expect("missing parcel");
+            let rec=rec_of(p,&g,key);
             let h=at!(a,0,Holding);
             let c=balloon::debt_collateral(&mut g,&mut dv,p,&mut snap,&h,&rec);
             let (mult,why)=balloon::collateral_haircut_why(&h,g.month.0,&g.econ,&rec);
@@ -87,17 +79,9 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let mut snap=lots::TownSnap::new(&g,p);
             json!(playerworkout::coupon_fundable(&mut g,&mut dv,p,&mut snap,num(a,0)))
         }),
-        "condGrade"=>json!(holding::cond_grade(num(a,0))),
-        "conveyedGrade"=>json!(buy::conveyed_grade(s,&rec_of(s,key),key)),
-        "rawMarketAppraisal"=>on_land(&s.econ,|lp|json!(tape::raw_market_appraisal_as(s,lp,&rec_of(s,key),key,grade(&a[0])))),
-        // (distress, grade): at the grade of the firm that sells it, if one does
-        "conveyedValue"=>on_land(&s.econ,|lp|json!(appraise::conveyed_value(s,lp,&rec_of(s,key),a[0]==true,grade(&a[1])))),
-        "marketAdj"=>json!(mark::market_adj(s,&rec_of(s,key))),
-        // the lot and the market as the test hands them over: (rec, econ, holding, month)
-        "holdingValue"=>{
-            let (rec,e,h):(ParcelRecord,Econ,Holding)=(at!(a,0),at!(a,1),at!(a,2));
-            on_land(&e,|lp|json!(appraise::holding_value(lp,&rec,&e,&holding::HoldView::of(&h),a[3].as_f64())))
-        }
+        "conveyedGrade"=>json!(buy::conveyed_grade(s,&rec_at(s,key),key)),
+        "rawMarketAppraisal"=>on_land(&s.econ,|lp|json!(tape::raw_market_appraisal_as(s,lp,&rec_at(s,key),key,grade(&a[0])))),
+        "marketAdj"=>json!(mark::market_adj(s,&rec_at(s,key))),
         // a lot as the test hands it over, in the held market: (rec, condition, condIdx)
         "assetValueOf"=>on_land(&s.econ,|lp|json!(value::asset_value(lp,&at!(a,0,ParcelRecord),&s.econ,grade(&a[1]).expect("a grade"),a[2].as_f64()))),
         "stabilisedOccupancy"=>json!(value::stabilised_occupancy(&at!(a,0),&at!(a,1))),
@@ -110,7 +94,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let mut g=s.clone();
             let mut dv=streetmonth::DeskViews::new(p);
             let mut snap=lots::TownSnap::new(&g,p);
-            json!(refi::release(&mut g,&mut dv,p,&mut snap,key).map(|(price,unwind)|json!({"price":price,"unwind":unwind})))
+            json!([refi::release(&mut g,&mut dv,p,&mut snap,key).map(|(price,unwind)|json!({"price":price,"unwind":unwind}))])
         }),
         _=>return None
     }))
@@ -122,7 +106,7 @@ pub fn step(name:&str,key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,S
         lots::with_parcels(|p|{ let mut dv=streetmonth::DeskViews::new(p); let mut snap=lots::TownSnap::new(g,p); run(g,&mut dv,p,&mut snap) });
         Value::Null
     };
-    Some(Ok(match name.strip_prefix("loans.")? {
+    Some(Ok(match name {
         "tickWorkouts"=>desks(g,playerworkout::tick_workouts),
         "reinstateFundedForeclosures"=>desks(g,playerworkout::reinstate_funded_foreclosures),
         "settleForeclosures"=>{ lots::with_parcels(|p|auction::settle_foreclosures(g,p)); Value::Null }

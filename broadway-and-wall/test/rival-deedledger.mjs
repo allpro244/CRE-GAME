@@ -38,7 +38,7 @@ console.log("\nB. the same deal, the same evidence");
     const s = { ...g0, month: 36, exits: [{ bbl: "x", address: "x", boughtM: 0, soldM: 36, price: 1, basis: 1, gain: 0, equityIn: 1e6, equityOut: mult * 1e6, irr: 0.1, ...(forced ? { forced: true } : {}) }], synClosed: [], reputation: { band: "Unknown", score: 0, rank: 1, of: 1, m: 36, ...g0.reputation, held: [] } };
     const r = { ...r0, bornM: 1, heritage: [], stressMs: 0, realised: [{ m: 36, eq: 123, ...(forced ? { forced: true } : {}), deedCf: { in: 1e6, out: mult * 1e6, irr: 0.1, trusted: 1 } }] };
     const pe = E.playerEvidence(s).find((e) => e.m === 36 && e.kind === "own");
-    const re = E.rivalEvidence(s, r).find((e) => e.m === 36 && !e.investor);
+    const re = E.rivalEvidence(s, r).find((e) => e.m === 36 && e.kind !== "investor");
     ok(pe && re && Math.abs(pe.ev - re.ev) < 1e-9 && pe.size === re.size, `${mult}x${forced ? " in trouble" : ""}: player ${pe?.ev.toFixed(3)}, firm ${re?.ev.toFixed(3)}`);
   }
   // A row with no trusted ledger keeps the street's view (the transition).

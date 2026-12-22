@@ -9,6 +9,7 @@ import {join} from "node:path";
 import {qaDir,qaEngine} from "../qa-engine.mjs";
 import {loadCity} from "../city.mjs";
 import market from "./market.mjs";
+import {readerOf} from "./shared.mjs";
 
 const BOOK=fileURLToPath(new URL("../../engine-rs/target/null-town/",import.meta.url));
 const CLASSES=["office","retail","multifamily","industrial"];
@@ -40,7 +41,7 @@ export async function nullTown(seed,months,run=0){
   const parcels=structuredClone(P0), bbls=[...B0];
   let g=E.firstListings(E.newGame(seed,parcels),parcels,bbls);
   E.hold(g);
-  tables??=market(E,{read:E.qaRead}).marketTables();
+  tables??=market(E,{read:readerOf(E,"market")}).marketTables();
   const rows=[row(g)];
   for(let m=0;m<months;m++){
     if(g.gameOver) g={...g,gameOver:null,cash:6e6};

@@ -1,6 +1,6 @@
 // QA readers and steps: the opening, the town's lots and floors. Linked only into the QA build (test/qa.rs).
 use super::*;
-use engine_rs::{attention,creation::{self,composition as owners_mix,econ as open_econ,first,rivals_open},land::value as kernel,month::tables as T,
+use engine_rs::{creation::{self,composition as owners_mix,econ as open_econ,first,rivals_open},land::value as kernel,month::tables as T,
     state::types::{Econ,ParcelRecord}};
 use std::collections::BTreeMap;
 
@@ -19,7 +19,6 @@ fn table(rows:&[&[f64]],names:&[&str])->Value {
 
 /// A read of the held state, or None when this module has no reader of that name.
 pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,String>> {
-    let Some(name)=name.strip_prefix("town.") else {return None};
     Some(Ok(match name {
         // ---- who owns the town (creation/composition.rs)
         "ownerTables"=>json!({
@@ -67,21 +66,14 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
                 rivals_open::deal_value(&rivals_open::opening_deal(&g,p))
             })
         }
-        "sourceOf"=>json!(mind::source_of(&row!(a[0]))),
         "rivalCapitalMult"=>json!(a[0].as_str().and_then(|c|T::get(T::RIVAL_CAPITAL_MULT,c)).unwrap_or(1.0)),
         "normalizeSetup"=>creation::normalize_setup(&a[0]),
 
         // ---- the clock (attention.rs)
         "look"=>json!({"month":s.month,"over":!json!(s.gameOver).is_null(),"jobs":s.econ.jobs,"officeVac":s.econ.cityVac.get("office"),"lines":s.lines,"news":s.news}),
-        "stopRule"=>lots::with_parcels(|p|json!(attention::stop_rule(&mut s.clone(),Some(p),row!(a[0])))),
-        "stopAt"=>lots::with_parcels(|p|json!([attention::stop_at(&row!(a[0]),&mut s.clone(),Some(p))])),
-
         // ---- the land (land/value.rs) and what a new building pencils to (creation/econ.rs)
         "envelopeRealisation"=>json!(kernel::envelope_realisation(&land::rec_of(&row!(a[0]),&s.econ).expect("a lot the land kernel takes"))),
         "maxCoverage"=>json!(appr::BUILT_CLASSES.iter().enumerate().map(|(i,k)|(*k,kernel::MAX_COVERAGE[i])).collect::<BTreeMap<_,_>>()),
-        "dbgSchemes"=>lots::with_parcels(|p|{let r=lots::resolve_rec(p,s,&mut lots::TownSnap::new(s,p),key).unwrap();let k=land::rec_of(&r,&s.econ).unwrap();let m=market(&s.econ);
-            let cx=engine_rs::land::Ctx::new(&m);let mut out=Vec::new();
-            engine_rs::land::residual_core_with(&k,&cx,&mut |sc,pf|out.push(json!({"u":sc.use_,"fl":sc.floors,"cov":sc.coverage,"lead":sc.lead_m,"cm":sc.cost_mult,"prod":sc.product.map(|x|x.0),"pf":pf.map(|x|json!({"noi":x.stab_noi,"exit":x.exit_yield_pct,"nl":x.non_land_basis,"forg":x.lease_up_forgone,"carry":x.land_carry_rate,"fl":x.floors,"cov":x.coverage,"gsf":x.gsf,"open":x.open_idx,"hard":x.hard_cost,"lu":x.lease_up,"cap":x.exit_cap,"tau":x.lease_up_tau_m,"mo":x.months,"ltc":x.ltc,"rate":x.rate_pct}))}))) ;json!(out)}),
         "landCarryFactor"=>json!(kernel::land_carry_factor(num(&a[0]),&market(&s.econ))),
         // the most floors a builder's search looks at on this lot (devfeas.rs, groundbreak.rs, ownsites.rs)
         "cityInfillCap"=>{
@@ -89,7 +81,6 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let k=land::rec_of(&r,&s.econ).expect("a lot the land kernel takes");
             json!(kernel::physical_max_floors(r.lotArea.0*0.62,k.lot_front,k.lot_depth))
         }
-        "forwardVacancy"=>json!(open_econ::forward_vacancy(&s.econ,key,num(&a[0]),num(&a[1]))),
         "devPencils"=>json!(open_econ::dev_pencils_ordinary(&s.econ,key)),
         "landPrintScatter"=>{
             let mut g=s.clone();
@@ -99,7 +90,12 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         }
 
         // ---- the blocks (demand.rs)
-        "demandBlocks"=>lots::with_parcels(|p|json!(demand::demand_model(p).blocks.iter().map(|b|json!({"id":b.id,"cx":b.cx,"cy":b.cy,"baseD":b.base_d,"bbls":b.bbls})).collect::<Vec<_>>())),
+        // [the block of each lot, the blocks], in the engine's own order; a neighbour is [its block, how near]
+        "demandModel"=>lots::with_parcels(|p|{
+            let m=demand::demand_model(p);
+            json!([m.of_bbl,m.blocks.iter().map(|b|json!({"id":b.id,"cx":b.cx,"cy":b.cy,"baseD":b.base_d,"bbls":b.bbls,
+                "neighbours":b.neighbours.iter().map(|&(o,w)|json!({"id":m.blocks[o].id,"w":w})).collect::<Vec<_>>()})).collect::<Vec<_>>()])
+        }),
 
         // ---- a building's floors (lots.rs, leasedesk.rs): the lot's record and the holding as handed over
         "stackForUse"=>json!([lots::stack_for_use(&row!(a[0]),key)]),
@@ -118,13 +114,12 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
                 json!({"use":u,"tenantSf":let_,"blockSf":dark,"useSf":area,"ok":(let_+dark-area).abs()<1.0})
             }).collect::<Vec<_>>())
         }
-        _=>return Some(Err(format!("unknown town read {name}")))
+        _=>return None
     }))
 }
 
 /// One engine step on the caller's copy of the state.
 pub fn step(name:&str,_key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,String>> {
-    let Some(name)=name.strip_prefix("town.") else {return None};
     Some(Ok(match name {
         // the opening's firms dealt on this state
         "initRivals"=>{lots::with_parcels(|p|rivals_open::init_rivals(g,p));Value::Null},
@@ -134,12 +129,12 @@ pub fn step(name:&str,_key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,
         "printLandTrades"=>{
             let sales:Vec<(String,f64,f64)>=row!(a[0]);
             lots::with_parcels(|p|{
-                let recs=sales.iter().map(|x|lots::resolve_rec(p,g,&mut lots::TownSnap::new(g,p),&x.0).expect("a lot")).collect::<Vec<_>>();
+                let recs=sales.iter().map(|x|rec_of(p,g,&x.0)).collect::<Vec<_>>();
                 for (x,r) in sales.iter().zip(&recs) {tape::print_land_trade(g,r,x.1,x.2);}
             });
             Value::Null
         }
         "tickLandRead"=>{propmarket::tick_land_read(g);Value::Null},
-        _=>return Some(Err(format!("unknown town step {name}")))
+        _=>return None
     }))
 }

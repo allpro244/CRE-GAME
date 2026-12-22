@@ -30,7 +30,7 @@ const ok = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`); if
 // deep glut is well under half of a tight market.
 {
   const g = E.firstListings(E.newGame(550991, parcels), parcels, bbls);
-  const at = (vac) => { const s = structuredClone(g); s.econ.cityVac.office = vac; return { p: E.devPencils(s, "office"), f: E.forwardVacancy(s, "office") }; };
+  const at = (vac) => { const s = structuredClone(g); s.econ.cityVac.office = vac; return { p: E.devPencils(s, "office"), f: E.forwardVacancy(s.econ, "office") }; };
   const pts = [0.03, 0.06, 0.09, 0.12, 0.16, 0.20, 0.25, 0.30, 0.35].map(at);
   let mono = true;
   for (let i = 1; i < pts.length; i++) if (!(pts[i].f >= pts[i - 1].f && pts[i].p < pts[i - 1].p)) mono = false;

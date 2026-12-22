@@ -54,9 +54,7 @@ fn answer(name:&str,key:&str,a:&Value,s:&GameState)->Result<Option<Value>,String
         "seasonPlan"=>json!([balloon::season_plan(playerquote::StabView{noi_yr:num(a,0),value:num(a,1)},num(a,2)).map(|p|json!({"noiYr":p.noi_yr,"value":p.value}))]),
         "planStart"=>json!(balloon::plan_start_m(&serde_json::from_value(json!({"bbl":"","boughtM":a[0],"deliveredM":a[1],"renovatingUntilM":a[2],
             "costBasis":0,"loan":null,"condition":"standard","tenants":[],"cfHistory":[]})).map_err(|e|e.to_string())?)),
-        "score"=>json!(rent::overall_score(&arg!(a,1,ParcelRecord)?,&arg!(a,0,Econ)?,a[2].as_str(),a[3].as_f64())),
         "scoreVac"=>json!(rent::score_vac_of(&arg!(a,0,Econ)?,key,num(a,1))),
-        "suiteSf"=>json!(lots::typical_suite_sf(&arg!(a,0,ParcelRecord)?,key)),
         // auto-lease on a building: (record, holding, ...)
         "autoWait"=>json!(autolease::auto_wait_months(s,&arg!(a,0,ParcelRecord)?,&arg!(a,1,Holding)?,key)),
         "autoAccept"=>{
@@ -83,23 +81,10 @@ fn answer(name:&str,key:&str,a:&Value,s:&GameState)->Result<Option<Value>,String
         },
         // how long each leg's empty space has been on the market, after a look at month a[2]
         "marketedSpace"=>{let mut h:Holding=arg!(a,1)?;leasingmonth::age_marketed_space(&arg!(a,0,ParcelRecord)?,&mut h,num(a,2));json!(h)},
-        // the underwriting of a scheme on a site: its plan, and whether a desk funds it
-        "underwrite"=>lots::with_parcels(|p|{
-            let ltc=a[3].as_f64();
-            let u=devplan::underwrite_development(s,p,key,a[0].as_str().unwrap(),num(a,1),num(a,2),None,0.0,None,0.5,ltc);
-            json!([u.map(|u|json!({"plan":engine_rs::actions::dev::plan_json(&u.plan),"clears":u.clears,"financeable":u.financeable,"appetite":u.appetite}))])
-        }),
         // what a letter on the holding is written against: the face, and the package off it
         "letterPost"=>{let (rec,h):(ParcelRecord,Holding)=(arg!(a,0)?,arg!(a,1)?);let (face,pkg)=leasedesk::letter_post(&s.econ,&rec,&h,key,a[2]==true);json!({"face":face,"pkg":pkg})},
         // the fit-out the street puts in a renewed suite, a foot, before a letter rounds it
         "renewalFit"=>{let (rec,h):(ParcelRecord,Holding)=(arg!(a,0)?,arg!(a,1)?);json!(leasedesk::fit_out_psf(&s.econ,&rec,&h,key,num(a,2),0.0,1.0)*num(a,3))},
-        // one draw from a random stream, on the seed and streams a test hands over: the value and the streams after it
-        "rngDraw"=>{
-            let mut g=s.clone();
-            (g.seed.0,g.rng.0,g.streams)=(num(a,0),num(a,1),arg!(a,2)?);
-            let u=nation::draw(&mut g,key);
-            json!([u,g.rng,g.streams])
-        },
         // a touring firm's patience and the share it holds back
         "holdBack"=>{
             let i=s.econ.seekers.iter().flatten().position(|k|k.fid.0==num(a,0)).ok_or("no such firm looking")?;
@@ -145,8 +130,6 @@ fn run(name:&str,key:&str,a:&Value,g:&mut GameState)->Result<Option<Value>,Strin
             }
             Value::Null
         }),
-        // every firm's book let go of a deed that left it
-        "clearRivalClaims"=>{playernotes::clear_rival_claims(g,key);Value::Null},
         _=>return Ok(None)
     }))
 }

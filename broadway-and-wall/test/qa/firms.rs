@@ -1,27 +1,11 @@
 // QA readers and steps: firms: minds, money, tax, people and reputation. Linked only into the QA build (test/qa.rs).
 use super::*;
-use engine_rs::state::types::{Holder,ParcelRecord,Person,Rival};
+use engine_rs::state::types::{DeedResult,Holder,ParcelRecord,Person,RivalJvsEntry};
 use tables as T;
 
 fn num(a:&Value)->f64 { a.as_f64().unwrap_or(f64::NAN) }
 fn text(a:&Value)->&str { a.as_str().expect("text") }
 macro_rules! from { ($t:ty,$v:expr)=>{ serde_json::from_value::<$t>($v.clone()).unwrap_or_else(|e|panic!("{e}: {}",$v)) } }
-fn at(s:&GameState,id:&str)->usize { s.rivals.iter().position(|r|r.id==id).unwrap_or_else(||panic!("no firm {id}")) }
-/// A firm written by hand: a mind that names only its kind of money gets the rest of that kind's mind.
-fn firm(s:&GameState,v:&Value)->Rival {
-    let mut v=v.clone();
-    if v["mind"].is_object() && v["mind"]["people"].is_null() {
-        let part=v["mind"].take();
-        let mut bare=v.clone(); bare.as_object_mut().unwrap().remove("mind"); bare["capital"]=part["capital"].clone();
-        let mut full=json!(mind::found_mind(s,&from!(Rival,bare)));
-        for (k,x) in part.as_object().unwrap() { full[k]=x.clone(); }
-        v["mind"]=full;
-    }
-    from!(Rival,v)
-}
-fn rec_of(p:&engine_rs::state::JsMap<ParcelRecord>,s:&GameState,bbl:&str)->ParcelRecord {
-    lots::resolve_rec(p,s,&mut lots::TownSnap::new(s,p),bbl).expect("missing parcel")
-}
 fn holder(s:&GameState,p:&engine_rs::state::JsMap<ParcelRecord>,id:&str)->Holder {
     owners::register(s,p).into_iter().find(|h|h.id==id).expect("missing holder")
 }
@@ -30,7 +14,7 @@ fn offer(o:&seller::DuressOffer)->Value {
 }
 fn duress(s:&GameState,p:&engine_rs::state::JsMap<ParcelRecord>,id:&str,bbl:&str,opinion:bool)->seller::DuressOffer {
     let rec=rec_of(p,s,bbl);
-    maturities::Town::new(s,p).read(s,|lp,recs,lot|seller::duress_offer(s,lp,recs,&s.rivals[at(s,id)],bbl,&rec,opinion,lot))
+    maturities::Town::new(s,p).read(s,|lp,recs,lot|seller::duress_offer(s,lp,recs,&s.rivals[firm_at(s,id)],bbl,&rec,opinion,lot))
 }
 
 /// What each firm would raise from its investors as its month opens: the cash the fund-raising alone puts in its
@@ -84,80 +68,53 @@ fn watched_month(g:&mut GameState)->Result<Value,String> {
 pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,String>> {
     Some(Ok(match name {
         // ---- the mind
-        "sourceOf"=>json!(mind::source_of(&firm(s,&a[0]))),
-        "foundMind"=>json!(mind::found_mind(s,&firm(s,&a[0]))),
+        "sourceOf"=>json!(mind::source_of(&firm_row(s,&a[0]))),
+        "foundMind"=>json!(mind::found_mind(s,&firm_row(s,&a[0]))),
         "founding"=>json!(mind::founding(s,key,text(&a[0]))),
         "foundingAges"=>json!(a[0].as_array().unwrap().iter().map(|u|mind::founding_age(num(u))).collect::<Vec<_>>()),
-        "capitalRow"=>match T::get(T::CAPITAL_LTV,key) {
-            None=>json!([]),
-            Some(ltv)=>json!([{"ltv":ltv,"premium":T::get(T::CAPITAL_PREMIUM,key),"hold":T::get(T::CAPITAL_HOLD,key),"plans":T::get(T::CAPITAL_PLANS,key)}])
-        },
-        "ownPools"=>Value::Object(T::OWN_POOLS.iter().map(|(k,v)|(k.to_string(),json!(v))).collect()),
         "institutionSource"=>json!(corporate::institution_source(key)),
-        "ltvCeiling"=>json!(takeprivate::ltv_ceiling(s,&firm(s,&a[0]))),
-        "rivalPeriodOpen"=>json!(firmentry::rival_period_open(s,&s.rivals[at(s,key)])),
+        "ltvCeiling"=>json!(takeprivate::ltv_ceiling(s,&firm_row(s,&a[0]))),
+        "rivalPeriodOpen"=>json!(firmentry::rival_period_open(s,&s.rivals[firm_at(s,key)])),
         "firmPlanLine"=>lots::with_parcels(|p| {
             let snap=std::cell::RefCell::new(lots::TownSnap::new(s,p));
-            json!([engine_rs::actions::storyline::firm_plan_line(s,p,&snap,&s.rivals[at(s,key)])])
+            json!([engine_rs::actions::storyline::firm_plan_line(s,p,&snap,&s.rivals[firm_at(s,key)])])
         }),
         // ---- the tax
         "capitalTaxStatus"=>json!(holdertax::capital_tax_status(key)),
-        "firmTaxStatus"=>json!(seller::firm_tax_status(&firm(s,&a[0]))),
-        "gainRates"=>{let g=holdertax::gain_rates(key,num(&a[0])); json!({"a1":g.a1,"a2":g.a2})},
-        "streetSaleCost"=>json!(firmplans::street_sale_cost(num(&a[0]),s)),
-        "lastSale"=>json!([holdertax::last_sale(s,key).map(|(price,m)|json!({"price":price,"m":m}))]),
+        "firmTaxStatus"=>json!(seller::firm_tax_status(&firm_row(s,&a[0]))),
+        "gainsTaxOn"=>with_firm(s,&a[0],|s,i|on_town(s,key,|_,lp,_,_,rec|json!(seller::gains_tax_on(s,lp,&s.rivals[i],key,Some(rec),num(&a[1]))))),
         "deprLifeYrs"=>json!(holdertax::depr_life_yrs(key)),
         "yearOfMonth"=>json!(holdertax::year_of_month(num(&a[0]))),
-        "depreciableBasis"|"gainsTaxOn"|"holderBasis"|"holderSaleTax"|"holderFloor"|"dealWorth"=>lots::with_parcels(|p| {
+        "depreciableBasis"|"holderSaleTax"|"dealWorth"=>lots::with_parcels(|p| {
             let mk=land::market_of(&s.econ);
             let lp=value::LandPx::new(&s.econ,mk.as_ref());
             let rec=rec_of(p,s,key);
             let mut snap=lots::TownSnap::new(s,p);
             match name {
                 "depreciableBasis"=>json!(holdertax::depreciable_basis(&rec,&lp,num(&a[0]),num(&a[1]))),
-                "gainsTaxOn"=>json!(seller::gains_tax_on(s,&lp,&s.rivals[at(s,text(&a[0]))],key,Some(&rec),num(&a[1]))),
-                "holderBasis"=>{
-                    let h=holder(s,p,text(&a[0]));
-                    let x=holdertax::holder_basis(s,&lp,&rec,key,h.since.0,Some(&h.id),num(&a[1]));
-                    json!({"B":x.b,"D":x.d,"AB":x.ab})
-                },
                 "holderSaleTax"=>{
                     let x=holderfloor::holder_sale_tax(s,p,&mut snap,&lp,&holder(s,p,text(&a[0])),&rec,key,num(&a[1]));
                     json!({"tax":x.tax,"status":x.status,"route":x.route,"G":x.gain,"D":x.d,"AB":x.ab})
-                },
-                "holderFloor"=>{
-                    let h=holder(s,p,text(&a[0]));
-                    json!([holderfloor::holder_view(s,&lp,&rec,key,Some(&h.id)).and_then(|(view,v)|
-                        holderfloor::holder_floor(s,p,&mut snap,&lp,&h,&rec,key,&view,v,None).map(|f|json!({"value":v,"route":f.route,"F":f.f})))])
                 },
                 // what a firm would pay for a building, at its own best plan (plans.ts firmLimit)
                 _=>maturities::Town::new(s,p).read(s,|lp,recs,lot| {
                     let view=dealview::deal_view(s,lp,&rec,key,num(&a[1]),None,None,false,false,false,false);
                     let lot=lot(&rec);
-                    json!(firmplans::firm_limit(s,lp,recs,&s.rivals[at(s,text(&a[0]))],&rec,view.as_ref(),&firmplans::PlanOpts::default(),lot.as_ref()).map_or(0.0,|l|l.max))
+                    json!(firmplans::firm_limit(s,lp,recs,&s.rivals[firm_at(s,text(&a[0]))],&rec,view.as_ref(),&firmplans::PlanOpts::default(),lot.as_ref()).map_or(0.0,|l|l.max))
                 })
             }
         }),
-        "taxStatusOf"=>json!(holderlife::tax_status_of(&from!(Holder,a[0]))),
         // ---- the people
-        // a new game has no register mix until its first month opens, so the read sets it as the month does
-        "register"=>lots::with_parcels(|p|{
-            let mut g=s.clone();
-            if g.registerMix.is_none() { g.registerMix=Some(engine_rs::creation::first::register_mix(s,p)); }
-            json!(owners::register(&g,p))
-        }),
         "principalDiesM"=>{
-            let r=&s.rivals[at(s,key)];
+            let r=&s.rivals[firm_at(s,key)];
             json!(a[0].as_array().unwrap().iter().map(|p|corporate::principal_dies_m(s,r,&mut from!(Person,p))).collect::<Vec<_>>())
         },
-        "survival"=>json!(life::survival(if key=="m"{life::Sex::M}else{life::Sex::F},num(&a[0]),false)),
-        "eqOf"=>json!(corporate::eq_of(&s.rivals[at(s,key)])),
-        "foundersGone"=>json!(corporate::founders_gone(&mut s.clone(),at(s,key))),
-        "nextTeamWeight"=>json!(corporate::next_team_weight(&mut s.clone(),at(s,key))),
-        "gainFromTrade"=>lots::with_parcels(|p|{let i=at(s,key); json!(corporate::gain_from_trade(s,p,i,&corporate::institution_for(s,i).2))}),
-        "dealRoom"=>json!([room::deal_room(s,&s.rivals[at(s,key)],None,None)]),
-        "heirsSellByM"=>json!(corporate::heirs_sell_by_m(s,&s.rivals[at(s,key)])),
-        "canRetireInKind"=>json!(corporate::retire_in_kind(&mut s.clone(),at(s,key))),
+        "eqOf"=>json!(corporate::eq_of(&s.rivals[firm_at(s,key)])),
+        "foundersGone"=>json!(corporate::founders_gone(&mut s.clone(),firm_at(s,key))),
+        "nextTeamWeight"=>json!(corporate::next_team_weight(&mut s.clone(),firm_at(s,key))),
+        "gainFromTrade"=>lots::with_parcels(|p|{let i=firm_at(s,key); json!(corporate::gain_from_trade(s,p,i,&corporate::institution_for(s,i).2))}),
+        "heirsSellByM"=>json!(corporate::heirs_sell_by_m(s,&s.rivals[firm_at(s,key)])),
+        "canRetireInKind"=>json!(corporate::retire_in_kind(&mut s.clone(),firm_at(s,key))),
         // ---- the record and the name
         "outcomeEvidence"=>json!(room::outcome_evidence(a[0].as_f64(),a[1].as_f64(),num(&a[2]))),
         "sizeWeight"=>json!(room::size_weight(num(&a[0]),num(&a[1]))),
@@ -171,11 +128,12 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "rankBand"=>json!(reputation::rank_band(num(&a[0]),num(&a[1]))),
         "bandTerms"=>Value::Object(T::BAND_PER_OWN.iter().map(|(b,own)|(b.to_string(),json!({"perOwn":own,"hurdles":T::get(T::BAND_HURDLES,b),"promotes":T::get(T::BAND_PROMOTES,b),
             "devFee":T::get(T::BAND_DEV_FEE,b),"amFee":T::get(T::BAND_AM_FEE,b),"investor":T::get(T::BAND_INVESTOR,b),"guarantee":T::get(T::BAND_GUARANTEE,b)}))).collect()),
-        "rivalEvidence"=>json!(room::rival_evidence(s,&firm(s,&a[0])).iter().map(|e|json!({"m":e.m,"ev":e.ev,"size":e.size,"kind":if e.investor{"investor"}else{"deal"}})).collect::<Vec<_>>()),
+        "rivalEvidence"=>with_firm(s,&a[0],|s,i|json!(room::rival_evidence(s,&s.rivals[i]).iter().map(|e|json!({"m":e.m,"ev":e.ev,"size":e.size,"kind":if e.investor{"investor"}else{"deal"}})).collect::<Vec<_>>())),
+        // the firm's row after the engine has written a deal's end on it: (firm, partners, price, their share, lost, the deed's result)
         "noteRealised"=>{
-            let mut r=firm(s,&a[0]);
-            let jv:Option<engine_rs::state::types::RivalJvsEntry>=(!a[1].is_null()).then(||from!(engine_rs::state::types::RivalJvsEntry,a[1]));
-            firmops::note_realised(s.month.0,&mut r,jv.as_ref(),num(&a[2]),num(&a[3]),a[4]==true,None);
+            let mut r=firm_row(s,&a[0]);
+            let (jv,deed)=(from!(Option<RivalJvsEntry>,a[1]),from!(Option<DeedResult>,a[5]));
+            firmops::note_realised(s.month.0,&mut r,jv.as_ref(),num(&a[2]),num(&a[3]),a[4]==true,deed);
             json!(r)
         },
         // ---- credibility
@@ -184,6 +142,11 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let c=beliefs::credibility_k(&groups);
             json!({"v":c.v,"k":[c.k],"Z":groups.iter().map(|(_,w)|beliefs::cred_weight(w.iter().sum(),c.k)).collect::<Vec<_>>()})
         },
+        // the same, from each group's count, sum and sum of squares
+        "credibilityFromSums"=>{
+            let c=beliefs::credibility_from_sums(&a[0].as_array().unwrap().iter().map(|g|beliefs::CredSums{n:num(&g["n"]),sx:num(&g["sx"]),sxx:num(&g["sxx"])}).collect::<Vec<_>>());
+            json!({"k":[c.k],"Z":c.z})
+        },
         "varianceRatioK"=>json!([beliefs::variance_ratio_k(num(&a[0]),num(&a[1]))]),
         "credWeight"=>json!(beliefs::cred_weight(num(&a[0]),a[1].as_f64().unwrap_or(f64::INFINITY))),
         "peerPop"=>json!(engine_rs::actions::peers::peer_pop(&a[0],num(&a[1]))),
@@ -191,21 +154,13 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "pFail"=>json!(seller::p_fail(s,key)),
         "closeOdds"=>json!(brokercalls::close_odds(s,key)),
         "psaFailRate"=>json!(seller::psa_fail_rate(s)),
-        "sellerAnswer"=>{
-            let b=&a[0];
-            let book=negotiation::SellerBook{a0:num(&b["A0"]),t0:num(&b["t0"]),t_end:num(&b["T"]),f:num(&b["F"]),rho:num(&b["rho"])};
-            let bids:Vec<_>=a[2].as_array().unwrap().iter().map(|x|negotiation::StandingBid{id:text(&x["id"]).into(),price:num(&x["price"]),p_fail:x["pFail"].as_f64(),deposit:x["deposit"].as_f64(),..Default::default()}).collect();
-            let (moves,expired)=negotiation::seller_answer(&book,num(&a[1]),&bids);
-            json!({"moves":moves.iter().map(|m|json!({"kind":m.kind,"id":m.id,"price":m.price,"final":m.fin})).collect::<Vec<_>>(),"expired":expired})
-        },
         "paperAsk"=>json!(sellyourloan::paper_ask(num(&a[0]),num(&a[1]),num(&a[2]))),
         // ---- a forced sale
-        "duressOffer"=>lots::with_parcels(|p|offer(&duress(s,p,key,text(&a[0]),a[1]==true))),
         // what a sale at each price puts in the firm's account
         "disposalNets"=>lots::with_parcels(|p|{
             let bbl=text(&a[0]);
             let rec=rec_of(p,s,bbl);
-            maturities::Town::new(s,p).read(s,|lp,_,_|json!(a[1].as_array().unwrap().iter().map(|px|seller::disposal_net(s,lp,&s.rivals[at(s,key)],bbl,Some(&rec),num(px))).collect::<Vec<_>>()))
+            maturities::Town::new(s,p).read(s,|lp,_,_|json!(a[1].as_array().unwrap().iter().map(|px|seller::disposal_net(s,lp,&s.rivals[firm_at(s,key)],bbl,Some(&rec),num(px))).collect::<Vec<_>>()))
         }),
         // every firm short of cash raises it, each on its own copy of this month: the building it listed, the listing and
         // the offer it weighed
@@ -213,15 +168,10 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let town=maturities::Town::new(s,p);
             json!(s.rivals.iter().filter(|r|r.failedM.is_none() && r.builderProf.is_none() && r.cash.0<0.0).filter_map(|r|{
                 let mut g=s.clone();
-                if !stress::market_asset_to_raise(&mut g,&town,at(s,&r.id),-r.cash.0) { return None; }
+                if !stress::market_asset_to_raise(&mut g,&town,firm_at(s,&r.id),-r.cash.0) { return None; }
                 let li=g.listings.last().unwrap();
                 Some(json!({"firm":r.name,"id":r.id,"li":li,"o":offer(&duress(s,p,&r.id,&li.bbl,false))}))
             }).collect::<Vec<_>>())
-        }),
-        // a deed valued on a holding written by hand (value.ts holdingValue)
-        "vesselValue"=>lots::with_parcels(|p|{
-            let mk=land::market_of(&s.econ);
-            json!(appraise::holding_value(&value::LandPx::new(&s.econ,mk.as_ref()),&rec_of(p,s,key),&s.econ,&holding::HoldView::of(&from!(Holding,a[0])),Some(s.month.0)))
         }),
         // what the month left: its news, the firms with an empty book and no scheme (builders aside), and in December
         // the street's median equity
@@ -241,7 +191,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "wouldBuy"=>lots::with_parcels(|p|{
             let rec=rec_of(p,s,key);
             json!(a[1].as_array().unwrap().iter().map(text).filter(|id|{
-                let mut g=s.clone(); let i=at(&g,id);
+                let mut g=s.clone(); let i=firm_at(&g,id);
                 buying::rival_buys(&mut g,p,&rec,num(&a[0]),Some(i),None,false,None,false,&mut Default::default()).is_some()
             }).collect::<Vec<_>>())
         }),
@@ -254,9 +204,9 @@ pub fn step(name:&str,key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,S
     if name=="watchedMonth" { return Some(watched_month(g)); }
     Some(Ok(lots::with_parcels(|p| Some(match name {
         "tickRivalTakeovers"=>{takeovers::tick_rival_takeovers(g,p); Value::Null},
-        "retireInKind"=>{let i=at(g,key); json!(corporate::retire_in_kind(g,i))},
+        "retireInKind"=>{let i=firm_at(g,key); json!(corporate::retire_in_kind(g,i))},
         "poachForBuildToSuit"=>{
-            let (i,rec)=(at(g,key),rec_of(p,g,text(&a[0])));
+            let (i,rec)=(firm_at(g,key),rec_of(p,g,text(&a[0])));
             claimjob::poach_for_build_to_suit(g,p,i,&rec,text(&a[1]),num(&a[2]),num(&a[3])); Value::Null
         },
         "maybeSellYourLoan"=>{
@@ -265,26 +215,20 @@ pub fn step(name:&str,key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,S
         },
         "listUnderDuress"=>{
             let bbl=text(&a[0]);
-            let (i,rec,o)=(at(g,key),rec_of(p,g,bbl),duress(g,p,key,bbl,false));
+            let (i,rec,o)=(firm_at(g,key),rec_of(p,g,bbl),duress(g,p,key,bbl,false));
             maturities::list_under_duress(g,&maturities::Town::new(&g.clone(),p),i,bbl,&rec,&o); offer(&o)
         },
-        "tickListings"=>{earlylooks::tick_early_looks(g); reviewtape::review_tape(g,p); Value::Null},
         "firmSells"=>{
-            let (i,bbl)=(at(g,key),text(&a[0]));
+            let (i,bbl)=(firm_at(g,key),text(&a[0]));
             let rec=rec_of(p,g,bbl);
             json!(transfer::firm_sells(g,&maturities::Town::new(&g.clone(),p),i,bbl,num(&a[1]),text(&a[2]).starts_with("x:"),Some(&rec),&mut Default::default()))
         },
         "ownerSells"=>json!(transfer::owner_sells(g,p,key,num(&a[0]))),
         "ensureMinds"=>{team::ensure_minds(g); Value::Null},
         "tickCorporate"=>{corporate::tick_corporate(g,p); Value::Null},
-        "succession"=>{let i=at(g,key); corporate::succession(g,p,i); Value::Null},
-        "callCapital"=>{let i=at(g,key); json!(workout::call_capital(g,i,num(&a[0])))},
+        "succession"=>{let i=firm_at(g,key); corporate::succession(g,p,i); Value::Null},
+        "callCapital"=>{let i=firm_at(g,key); json!(workout::call_capital(g,i,num(&a[0])))},
         "notePsa"=>{talks::note_psa(g,key,a[0]==true); Value::Null},
-        "rivalBuys"=>{
-            let rec=rec_of(p,g,key);
-            let prefer=a[1].as_str().map(|id|at(g,id));
-            json!([buying::rival_buys(g,p,&rec,num(&a[0]),prefer,None,false,None,false,&mut Default::default()).map(|i|g.rivals[i].id.clone())])
-        },
         _=>return None
     }))?))
 }

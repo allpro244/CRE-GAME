@@ -1,5 +1,4 @@
 // QA readers and steps: credit lines, pools of loans, private and mezzanine debt. Linked only into the QA build (test/qa.rs).
-// Names carry the "credit." prefix, so no other module's name can answer for one of these.
 use super::*;
 use engine_rs::state::types::{BooksYear,DeedLedger,Econ,Loan,Note,ParcelRecord,Rival};
 use engine_rs::state::{JsMap,JsNum};
@@ -51,11 +50,10 @@ fn one_dollar(g:&mut GameState,bbl:&str) {
 }
 
 /// A read of the held state, or None when this module has no reader of that name.
-pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,String>> {
-    Some(Ok(match name.strip_prefix("credit.")? {
+pub fn read(name:&str,_key:&str,a:&Value,s:&GameState)->Option<Result<Value,String>> {
+    Some(Ok(match name {
         "monthlyDebtService"=>json!(loc::monthly_debt_service(s)),
         "parkedOnLine"=>json!(engine_rs::attention::parked_on_line(s)),
-        "couponFundable"=>json!(desks(&mut s.clone(),|g,dv,p,snap|playerworkout::coupon_fundable(g,dv,p,snap,num(&a[0])))),
         "creditBookFace"=>json!(privatecredit::credit_book_face(s)),
         // [senior balance, senior penalty, mezz balance, mezz penalty, stack balance, stack penalty] of a holding as handed over
         "stackPayoff"=>{
@@ -72,21 +70,19 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         }
         "deedMark"=>deed_mark(s),
         "deedIrr"=>json!([firmend::deed_irr(&serde_json::from_value::<Vec<f64>>(a[0].clone()).expect("dated flows"))]),
-        _=>return Some(Err(format!("no reader {name} {key}")))
+        _=>return None
     }))
 }
 
 /// One engine step on the caller's copy of the state.
 pub fn step(name:&str,_key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,String>> {
-    Some(Ok(match name.strip_prefix("credit.")? {
+    Some(Ok(match name {
         "sweepLocIdleCash"=>json!(loc::sweep_loc_idle_cash(g,a[0]==true)),
-        "reinstateFundedForeclosures"=>{desks(g,playerworkout::reinstate_funded_foreclosures);Value::Null}
         "clearPrivateOrigination"=>{
             let n:Note=serde_json::from_value(a[0].clone()).expect("a note");
             playernotes::clear_private_origination(g,&n);
             Value::Null
         }
-        "settleForeclosures"=>{lots::with_parcels(|p|auction::settle_foreclosures(g,p));Value::Null}
         "settleLeasingPayables"=>{desks(g,|g,_,p,snap|leasingmonth::settle_leasing_payables(g,p,snap));Value::Null}
         // The whole month, stopped either side of the ledger's own tick. That tick moves a firm's line or mortgages
         // only to book a debt no loan accounts for, so what it moved is the drift: how many firms, and how much.
@@ -134,6 +130,6 @@ pub fn step(name:&str,_key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,
             if let Err(why)=played {return Some(Err(why));}
             json!([first,rows])
         }
-        _=>return Some(Err(format!("no step {name}")))
+        _=>return None
     }))
 }

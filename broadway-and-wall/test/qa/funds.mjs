@@ -1,28 +1,24 @@
 // Engine functions the page never calls, answered for tests by test/qa/funds.rs: funds, pools, partners and firms' deeds.
 // `read(name,key,...args)` asks about the held state (call sync(g) first); `step(g,name,key,...args)` runs one engine step on `g` in place.
-// A firm crosses by its id when it is the state's own row, else as the row the test edited or made up.
 import {patch} from "../credit-engine.mjs";
+import {firm,once} from "./shared.mjs";
 
-const firm=(g,r)=>g.rivals.includes(r)?r.id:r;
 const num=x=>typeof x==="string"?Number(x):x;
-export default (E,{read:ask,sync,step:run})=>{
-  const read=(name,...a)=>ask("funds:"+name,...a), step=(g,name,...a)=>run(g,"funds:"+name,...a);
+export default (E,{read,sync,step})=>{
   const on=(name,row=x=>x)=>(g,r,...a)=>{sync(g);return row(read(name,"",firm(g,r),...a));};
-  // the engine's tables, read when a test asks for one
-  const tables={OWN_POOLS:"ownPools",BAND_TERMS:"bandTerms"}, kept={};
-  for(const [k,name] of Object.entries(tables)) Object.defineProperty(E,k,{get:()=>kept[k]??=read(name),configurable:true});
+  const pools=once(()=>read("ownPools")), rows={};
   return {
+    /** whose money each kind of firm draws on beside the town's pool */
+    get OWN_POOLS(){return pools();},
     // `life` and `hold` are null for money with no end and no planned exit
-    capitalRow:c=>kept["row:"+c]??=read("capitalRow",c),
-    sourceOf:r=>read("sourceOf","",r),
+    capitalRow:c=>rows[c]??=read("capitalRow",c)[0]??undefined,
     /** the firm's mortgages: the state's own rows, so a test can edit one */
     rowsOf:(g,r)=>{sync(g);return read("rows","",firm(g,r)).map(b=>g.cityLoans[b]);},
     rowOn:(g,r,bbl)=>{sync(g);return read("hasRow",bbl,firm(g,r))?g.cityLoans[bbl]:undefined;},
     syncDebt:(g,r)=>{step(g,"syncDebt",r.id);},
-    horizonOf:(g,r,capital=r.mind?.capital??read("sourceOf","",r))=>{sync(g);return read("horizon",capital,firm(g,r));},
+    horizonOf:(g,r,capital=r.mind?.capital??E.sourceOf(r))=>{sync(g);return read("horizon",capital,firm(g,r));},
     fundVintageM:on("fundVintage"),
     deedEndM:(g,r,bbl)=>{sync(g);return read("deedEnd",bbl,firm(g,r))[0]??undefined;},
-    execSellM:()=>read("execSell"),
     startFundClock:(g,r)=>{step(g,"startFundClock",r.id);},
     dealLtvCap:on("dealLtvCap"),
     tickRivals:g=>{step(g,"tickRivals");},
@@ -36,26 +32,13 @@ export default (E,{read:ask,sync,step:run})=>{
     dealPartners:on("dealPartners"),
 
     lpNetIrr:(...a)=>num(read("lpNetIrr","",...a)),
-    outcomeEvidence:(...a)=>num(read("outcomeEvidence","",...a)),
-    noteRealised:(g,r,jv,price,lpOut,lost=false,deed=null)=>{sync(g);patch(r,read("noteRealised","",r,jv??null,price,lpOut,lost,deed));},
-    /** rows of {m, ev, size, investor} */
-    rivalEvidence:on("rivalEvidence"),
     inheritRecord:on("inheritRecord"),
-    /** a firm's score (no firm's evidence is misconduct) */
-    scoreOf:(ev,now)=>read("scoreOf","",ev,now),
     ledgerResult:(l,boughtM)=>read("ledgerResult","",l,boughtM)[0],
     forgetDeed:(r,bbl)=>{patch(r,read("forgetDeed",bbl,r));},
-    credibilityK:groups=>{const c=read("credibilityK","",groups);return {k:num(c.k),v:num(c.v),Z:c.Z.map(num)};},
-    credibilityFromSums:groups=>{const c=read("credibilityFromSums","",groups);return {k:num(c.k),Z:c.Z.map(num)};},
 
     conveyedDeed:(g,rec,bbl,distress=false,grade=null)=>{sync(g);return read("conveyed",bbl,distress,grade);},
-    conveyedValue:(g,rec,bbl,distress=false,grade=null)=>{sync(g);return read("conveyedValue",bbl,distress,grade);},
-    /** a deed's view as {bbl, p, cond}, for firmLimit to strike again in Rust; null where there is none */
-    dealView:(g,rec,bbl,p,cond=null)=>{sync(g);const v={bbl,p,cond};return read("hasView",bbl,v)?v:null;},
-    firmLimit:(g,parcels,r,rec,view=null,opts={})=>{sync(g);return read("firmLimit",rec.bbl,firm(g,r),view,opts,!!parcels)[0];},
     sellerTerms:(g,_parcels,r,rec,bbl,mark,why,grade=null)=>{sync(g);return read("sellerTerms",bbl,firm(g,r),mark,why,grade);},
     voluntaryTerms:(g,_parcels,r,rec,bbl,bov)=>{sync(g);return read("voluntaryTerms",bbl,firm(g,r),bov);},
-    gainsTaxOn:(g,r,bbl,rec,price)=>{sync(g);return read("gainsTax",bbl,firm(g,r),price);},
     reviewSince:(g,r,bbl)=>{sync(g);return read("reviewSince",bbl,firm(g,r));},
     /** `mind`: the firm's mind for this read */
     sellerEvent:(g,_parcels,r,mind,rec,bbl)=>{sync(g);return read("sellerEvent",bbl,{...r,mind});},

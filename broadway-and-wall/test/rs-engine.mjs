@@ -153,7 +153,8 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
   let lastSeen = null;    // the last state a call was handed or answered with (a call handed only a record reads it)
   const stats = { calls: 0, crossings: 0, months: 0 };
 
-  const loadTown = (parcels, adjacency) => {
+  // no adjacency named: the one loaded with this table
+  const loadTown = (parcels, adjacency = town?.parcels === parcels ? town.adjacency : null) => {
     if (town && town.parcels === parcels && town.adjacency === (adjacency ?? null)) return;
     const p = rs.parcels_load(JSON.stringify(parcels));
     if (String(p).startsWith("error")) fail("parcels_load", p);
@@ -351,7 +352,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
     },
     /** sim.ts newGame(seed, parcels, money?, setup?, where?): the opening state, held */
     newGame(seed, parcels, money, setup, where) {
-      loadTown(parcels, town?.parcels === parcels ? town.adjacency : null);
+      loadTown(parcels);
       return call("newGame", specs.newGame, [seed, parcels, money, setup, where], cur);
     },
     /**
@@ -389,6 +390,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
     heldText: () => rs.state_held(),
   };
   E.advanceQuarter = E.advanceMonth;
+  E.adoptCuts = adoptCuts;
   /** the table Rust holds after a cut, into the harness's own (new lots added, changed records replaced) */
   function adoptCuts(parcels, bbls) {
     const got = rs.creation_json("parcelsDump", "[]", "null");

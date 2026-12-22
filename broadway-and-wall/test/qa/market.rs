@@ -1,17 +1,13 @@
 // QA readers and steps: rents, cap rates, comps and land prices. Linked only into the QA build (test/qa.rs).
 use super::*;
-use engine_rs::state::types::{CapPrint,Econ,FirmMind,ParcelRecord,Rival};
+use engine_rs::state::types::{CapPrint,Econ,FirmMind,Rival};
 
 fn num(v:&Value)->f64 { v.as_f64().expect("a number") }
 /// A row of the state handed over whole.
 macro_rules! row { ($t:ty,$v:expr)=>{ serde_json::from_value::<$t>($v.clone()).unwrap_or_else(|e|panic!("{}: {e}",stringify!($t))) } }
-fn firm<'a>(s:&'a GameState,id:&Value)->&'a Rival { s.rivals.iter().find(|r|Some(r.id.as_str())==id.as_str()).expect("a firm in the state") }
-fn grade(v:&Value)->Option<&'static str> { v.as_str().map(|g|tables::COND_BANDS.iter().map(|b|b.0).find(|x|*x==g).expect("a grade")) }
-fn lot(s:&GameState,key:&str)->ParcelRecord { lots::with_parcels(|p|lots::resolve_rec(p,s,&mut lots::TownSnap::new(s,p),key)).expect("a lot in the town") }
 
 /// A read of the held state, or None when this module has no reader of that name.
 pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,String>> {
-    let name=name.strip_prefix("market:")?;
     Some(Ok(match name {
         "tables"=>json!({"CAP_BASE":tables::CAP_BASE,"OPENING_VAC":tables::OPENING_VAC,"RENT_BASE":tables::RENT_BASE,
             "COMPLETION_SHARE":tables::COMPLETION_SHARE,"BUILD_MONTHS":tables::BUILD_MONTHS}),
@@ -19,7 +15,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "bidderPays"=>lots::with_parcels(|p|{
             let town=maturities::Town::new(s,p);
             let rec=town.rec(s,key).expect("a lot in the town");
-            let r=firm(s,&a[0]);
+            let r=&s.rivals[firm_at(s,a[0].as_str().expect("a firm"))];
             town.read(s,|lp,recs,lot_for|{
                 let v=dealview::deal_view(s,lp,&rec,key,num(&a[1]),None,None,false,false,false,false).expect("a building to underwrite");
                 let u=dealview::value_to(&s.econ,&v,&bidder::bidder_of(s,r),Some(&|k|beliefs::belief_of(s,Some(&r.id),k)));
@@ -27,15 +23,6 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
                 let limit=firmplans::firm_limit(s,lp,recs,r,&rec,Some(&v),&Default::default(),lot.as_ref());
                 json!({"max":u.v/(1.0+tables::BUY_CLOSING+tables::LOAN_POINTS*u.w),"rE":u.r_e,"advance":v.debt_a,"ratePct":v.rd,
                     "limit":limit.map(|l|l.max)})
-            })
-        }),
-        "saleTerms"=>lots::with_parcels(|p|{
-            let town=maturities::Town::new(s,p);
-            let rec=town.rec(s,key).expect("a lot in the town");
-            let why=match a[2].as_str() {Some("duress")=>seller::SaleWhy::Duress,Some("forced")=>seller::SaleWhy::Forced,Some("voluntary")=>seller::SaleWhy::Voluntary,x=>panic!("no such sale {x:?}")};
-            town.read(s,|lp,recs,lot_for|{
-                let t=seller::seller_terms(s,lp,recs,firm(s,&a[0]),&rec,key,num(&a[1]),why,grade(&a[3]),lot_for(&rec).as_ref());
-                json!({"reserve":t.reserve,"ask":t.ask,"inUse":t.in_use,"read":t.read})
             })
         }),
         "firmLoan"=>json!([workout::row_on(s,a[0].as_str().expect("a firm"),key)]),
@@ -46,8 +33,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             json!(capread::to_ref(&p,&grid.iter().map(|x|x.0).collect::<Vec<_>>()))
         },
         "forecastLambda"=>json!(workout::forecast_lambda(&row!(Rival,a[0]),key)),
-        "growthBelief"=>json!(workout::growth_belief(s,firm(s,&a[0]),&row!(FirmMind,a[1]),key,num(&a[2]))),
-        "envelopeRealisation"=>json!(planning::envelope_realisation(&lot(s,key),&s.econ)),
+        "growthBelief"=>json!(workout::growth_belief(s,&s.rivals[firm_at(s,a[0].as_str().expect("a firm"))],&row!(FirmMind,a[1]),key,num(&a[2]))),
         "refPipeShare"=>json!(citygrowth::ref_pipe_share(&row!(Econ,a[0]))),
         _=>return None
     }))
@@ -55,10 +41,9 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
 
 /// One engine step on the caller's copy of the state.
 pub fn step(name:&str,key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,String>> {
-    let name=name.strip_prefix("market:")?;
     Some(Ok(match name {
         "recordComp"=>{
-            let rec=lot(g,key);
+            let rec=rec_at(g,key);
             comps::record_comp(g,&rec,num(&a[0]),a[1].as_str().expect("a buyer"),a[2].as_str().expect("a seller"),false,None,false,None);
             Value::Null
         },

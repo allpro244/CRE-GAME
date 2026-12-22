@@ -1,6 +1,6 @@
 // QA readers and steps: offers, bids, off-market talks and owners' answers. Linked only into the QA build (test/qa.rs).
 use super::*;
-use engine_rs::{actions, attention, state::types::*};
+use engine_rs::{actions, state::types::*};
 use engine_rs::month::negotiation::{self as N, BuyerBook, Finalist, Line, SellerBook, StandingBid};
 
 // JSON has no Infinity: an open-ended deadline crosses as null
@@ -107,38 +107,14 @@ fn rule(name:&str,a:&Value)->Option<Value> {
         },
         "negId"=>json!(N::neg_id(a[0].as_str().expect("deed"),&N::party_key(a[1]["k"].as_str().expect("party"),a[1]["id"].as_str()))),
         "firmW"=>json!(firmdeals::firm_w(num(&a[0]),a[1].as_f64())),
-        "listingReserve"=>json!(tapetalk::listing_reserve(&row!(a[0]))),
         _=>return None
     })
-}
-
-/// `f` on the state and the firm handed over: an id names the state's own, a whole record stands in for it (or joins the street).
-fn with_firm<R>(s:&GameState,v:&Value,f:impl FnOnce(&GameState,usize)->R)->R {
-    if let Some(id)=v.as_str() {return f(s,s.rivals.iter().position(|r|r.id==id).expect("no such firm"));}
-    let mut g=s.clone();
-    let r:Rival=row!(v);
-    let i=match g.rivals.iter().position(|x|x.id==r.id) {Some(i)=>{g.rivals[i]=r;i},None=>{g.rivals.push(r);g.rivals.len()-1}};
-    f(&g,i)
-}
-fn grade(v:&Value)->Option<&'static str> {v.as_str().map(|x|tables::COND_BANDS.iter().map(|b|b.0).find(|g|*g==x).expect("a grade"))}
-/// `ask`: [price, grade, condition index, read as an outsider]
-fn view(s:&GameState,lp:&value::LandPx,rec:&ParcelRecord,bbl:&str,ask:&Value)->Option<dealview::DealView> {
-    let v=||dealview::deal_view(s,lp,rec,bbl,num(&ask[0]),grade(&ask[1]),ask[2].as_f64(),false,false,false,false);
-    if ask[3]==true {dealview::as_outsider(v)} else {v()}
-}
-fn view_json(v:&dealview::DealView)->Value {
-    let mut out=json!({"k":v.k,"cond":v.cond,"condIdx":v.cond_idx,"noiPre":v.noi_pre,"stabPre":v.stab_pre,"tau":v.tau,"leaseCap":v.lease_cap,"cx":v.cx,
-        "catchUp":v.catch_up,"debtA":v.debt_a,"occ":v.occ,"land":v.land});
-    if let Some(x)=v.abate {out["abate"]=json!(x);}
-    out
 }
 
 /// A read of the held state, or None when this module has no reader of that name.
 pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,String>> {
     if name=="rulebook" {return rule(key,a).map(Ok);}
     Some(Ok(match name {
-        // a draw on `key`, and where it leaves the streams
-        "talkDraw"=>{let mut g=s.clone();let u=nation::draw(&mut g,key);json!([u,g.rng,g.streams])},
         // the Talks the screens read, written from a negotiation
         "mirrorTalk"=>{
             let mut g=s.clone();
@@ -161,57 +137,20 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         }),
         "forgoneOf"=>with_firm(s,&a[0],|s,i|json!([firmdeals::forgone_of(s,&s.rivals[i])])),
         "talkRoom"=>with_firm(s,&a[0],|s,i|json!([tapetalk::talk_room(s,&s.rivals[i])])),
-        "dealRoom"=>with_firm(s,&a[0],|s,i|json!([room::deal_room(s,&s.rivals[i],None,None)])),
+        // (firm, the listing whose own talks and contract do not count)
+        "dealRoom"=>with_firm(s,&a[0],|s,i|json!([room::deal_room(s,&s.rivals[i],a[1].as_str(),None)])),
         "counterTakeOdds"=>json!(actions::deskreads::counter_take_odds(&a[0],num(&a[1]))),
-        "dealView"=>lots::with_parcels(|p|{
-            let t=maturities::Town::new(s,p);
-            let rec=t.rec(s,key).expect("no lot");
-            t.read(s,|lp,_,_|json!([view(s,lp,&rec,key,a).as_ref().map(view_json)]))
-        }),
-        // a firm's limit: a[1] the deal view's question (null: the engine's own), a[2] whether it prices the lot's schemes, a[3] as an outsider
-        "firmLimit"=>with_firm(s,&a[0],|s,i|lots::with_parcels(|p|{
-            let t=maturities::Town::new(s,p);
-            let rec=t.rec(s,key).expect("no lot");
-            let own=if a[1].is_null() {firmdeals::default_view(&mut s.clone(),p,&rec,a[3]==true)} else {None};
-            t.read(s,|lp,recs,lot|{
-                let v=if a[1].is_null() {own} else {view(s,lp,&rec,key,&a[1])};
-                let lot=if a[2]==true {lot(&rec)} else {None};
-                let run=||firmplans::firm_limit(s,lp,recs,&s.rivals[i],&rec,v.as_ref(),&Default::default(),lot.as_ref());
-                let l=if a[3]==true {dealview::as_outsider(run)} else {run()};
-                json!([l.map(|l|json!({"max":l.max,"plan":{"plan":l.plan.plan,"value":l.plan.value,"label":l.plan.label}}))])
-            })
+        "dealView"=>on_town(s,key,|_,lp,_,_,rec|json!([view_of(s,lp,rec,&a[0]).map(|(v,_)|view_json(&v))])),
+        // a firm's limit: (firm, the view (true: the engine's own of the deed, null: none), the owner's options, whether it
+        // prices the lot's schemes, read as an outsider)
+        "firmLimit"=>with_firm(s,&a[0],|s,i|on_town(s,key,|t,lp,recs,lot_for,rec|{
+            let v=if a[1]==true {firmdeals::default_view(&mut s.clone(),t.p,rec,a[4]==true)} else if a[1].is_null() {None} else {view_of(s,lp,rec,&a[1]).map(|x|x.0)};
+            let o=&a[2];
+            let opts=firmplans::PlanOpts{owner:o["owner"]==true,income:o["income"]==true,held_m:o["heldM"].as_f64(),end_m:o["endM"].as_f64(),exit_px:o["exitPx"].as_f64()};
+            let lot=if a[3]==true {lot_for(rec)} else {None};
+            let run=||firmplans::firm_limit(s,lp,recs,&s.rivals[i],rec,v.as_ref(),&opts,lot.as_ref());
+            json!([(if a[4]==true {dealview::as_outsider(run)} else {run()}).map(|l|json!({"max":l.max,"plan":{"plan":l.plan.plan,"value":l.plan.value,"label":l.plan.label}}))])
         })),
-        // a private holder's read of its building, and the floor it puts under it
-        "holderView"|"holderFloor"=>lots::with_parcels(|p|{
-            let t=maturities::Town::new(s,p);
-            let rec=t.rec(s,key).expect("no lot");
-            t.read(s,|lp,_,_|{
-                let got=holderfloor::holder_view(s,lp,&rec,key,a[0].as_str());
-                if name=="holderView" {return json!([got.map(|(v,x)|json!({"view":view_json(&v),"value":x}))]);}
-                let (v,x)=got.expect("no view");
-                let h:Holder=row!(a[1]);
-                json!([holderfloor::holder_floor(s,p,&mut lots::TownSnap::new(s,p),lp,&h,&rec,key,&v,x,None)
-                    .map(|f|json!({"F":f.f,"route":f.route,"status":f.status}))])
-            })
-        }),
-        "sellerTerms"=>with_firm(s,&a[0],|s,i|lots::with_parcels(|p|{
-            let t=maturities::Town::new(s,p);
-            let rec=t.rec(s,key).expect("no lot");
-            let why=match a[2].as_str().expect("why") {"duress"=>seller::SaleWhy::Duress,"forced"=>seller::SaleWhy::Forced,"voluntary"=>seller::SaleWhy::Voluntary,x=>panic!("no such sale: {x}")};
-            t.read(s,|lp,recs,lot|{
-                let x=seller::seller_terms(s,lp,recs,&s.rivals[i],&rec,key,num(&a[1]),why,grade(&a[3]),lot(&rec).as_ref());
-                json!({"reserve":x.reserve,"ask":x.ask,"inUse":x.in_use,"read":x.read})
-            })
-        })),
-        "bidRound"=>lots::with_parcels(|p|{
-            let t=maturities::Town::new(s,p);
-            let rec=t.rec(s,key).expect("no lot");
-            let li=bidround::RoundListing{bbl:key.into(),ask:num(&a[0]),reserve:a[1].as_f64(),..Default::default()};
-            t.read(s,|lp,recs,lot|{
-                let (xs,n,_)=bidround::bid_round(s,lp,recs,&rec,&li,lot(&rec).as_ref(),None);
-                json!({"n":n,"bids":xs.iter().map(|b|json!({"firm":s.rivals[b.r].id,"max":b.max,"bid":b.bid,"afford":b.afford,"plan":b.plan})).collect::<Vec<_>>()})
-            })
-        }),
         // an approach as the owner's paper goes out with it
         "stampApproach"=>lots::with_parcels(|p|{
             let mut g=s.clone();
@@ -220,16 +159,6 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             leasingmonth::stamp_approach(&mut g,&rec,key);
             json!(g.approaches.get(key))
         }),
-        // an owner's answer to a firm's call, and where its one draw leaves the streams
-        "ownerAnswersCall"=>with_firm(s,&a[1],|s,i|lots::with_parcels(|p|{
-            let mut g=s.clone();
-            let rec=maturities::Town::new(s,p).rec(s,key).expect("no lot");
-            let held:Option<Holder>=row!(a[0]);
-            let x=deskcalls::owner_answers_call(&mut g,p,&rec,held.as_ref(),i,a[2].as_str().expect("channel"));
-            json!([x.map(|x|json!({"reserve":x.reserve,"quotes":x.quotes,"ask":x.ask,"value":x.value,"unadvised":x.unadvised})),g.rng,g.streams])
-        })),
-        "stopRule"=>lots::with_parcels(|p|json!(attention::stop_rule(&mut s.clone(),Some(p),row!(a[0])))),
-        "stopAt"=>lots::with_parcels(|p|json!([attention::stop_at(&row!(a[0]),&mut s.clone(),Some(p))])),
         _=>return None
     }))
 }
@@ -245,8 +174,8 @@ pub fn step(name:&str,key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,S
             .map(|c|json!({"firm":g.rivals[c.r].id,"rec":c.rec,"held":c.held,"max":c.max,"keep":c.keep})).collect::<Vec<_>>())),
         // a forced seller (a[0]) rings the bidder a[4] = {firm, max, afford} privately: floor, ask, deadline
         "openQuiet"=>lots::with_parcels(|p|{
-            let at=|g:&GameState,id:&Value|g.rivals.iter().position(|r|r.id==id.as_str().expect("firm")).expect("no such firm");
-            let (seller,top)=(at(g,&a[0]),at(g,&a[4]["firm"]));
+            let at=|id:&Value|firm_at(g,id.as_str().expect("firm"));
+            let (seller,top)=(at(&a[0]),at(&a[4]["firm"]));
             let rec=maturities::Town::new(g,p).rec(g,key).expect("no lot");
             match quiet::open_quiet(g,p,seller,&rec,key,num(&a[1]),num(&a[2]),num(&a[3]),(top,num(&a[4]["max"]),a[4]["afford"].as_f64()),
                 a[5].as_str().expect("reason"),None,&mut Default::default()) {

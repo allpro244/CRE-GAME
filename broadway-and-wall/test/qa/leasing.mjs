@@ -1,14 +1,15 @@
 // Engine functions the page never calls, answered for tests by test/qa/leasing.rs: letters of intent, brokers, tours and auto-lease.
 // `read(name,key,...args)` asks about the held state (call sync(g) first); `step(g,name,key,...args)` runs one engine step on `g` in place.
 import {patch} from "../credit-engine.mjs";
+import {once} from "./shared.mjs";
 
 export default (E,{read,sync,step})=>{
-  let freeMax;
-  // the free months a lease year may carry, by use
-  Object.defineProperty(E,"FREE_MAX_YR",{get:()=>freeMax??=read("freeMaxYr")});
   const at=(g,name,key,...args)=>{sync(g);return read(name,key,...args);};
   const set=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!=null));
+  const freeMax=once(()=>read("freeMaxYr"));
   return {
+    /** the free months a lease year may carry, by use */
+    get FREE_MAX_YR(){return freeMax();},
     // rules on numbers alone: the state is not read, but one must be held
     reachOf:(ageM,exclusive)=>read("reach","",ageM,exclusive),
     exclusivePays:(ageM,monthsToLet,termM)=>read("exclusivePays","",ageM,monthsToLet,termM),
@@ -28,8 +29,6 @@ export default (E,{read,sync,step})=>{
     seasonPlan:(plan,ageM)=>read("seasonPlan","",plan.noiYr,plan.value,ageM)[0]??undefined,
     planStartM:h=>read("planStart","",h.boughtM,h.deliveredM??null,h.renovatingUntilM??null),
     autoCapLimits:(caps,loi)=>{const l=read("capLimits","",caps,loi.termM,loi.rentPsf);return {freeM:l.freeM??Infinity,tiPsf:l.tiPsf??Infinity};},
-    typicalSuiteSf:(rec,use)=>read("suiteSf",use,rec),
-    overallScore:(rec,econ,use,condIdx)=>read("score","",econ,rec,use,condIdx),
     scoreVacOf:(econ,use,score)=>read("scoreVac",use,econ,score),
 
     autoWaitMonths:(g,rec,h,use)=>at(g,"autoWait",use,rec,h),
@@ -43,8 +42,6 @@ export default (E,{read,sync,step})=>{
     /** `sitting`: the tenant already in the suite */
     offerForPlayer:(g,rec,firm,use,postEff,termM,sitting=false)=>at(g,"offerForPlayer",use,rec,firm,postEff,termM,sitting),
     renewalFit:(g,rec,h,use,termM,share)=>at(g,"renewalFit",use,rec,h,termM,share),
-    /** `ltc`: the share of cost to borrow (the most the desk lends when left out) */
-    underwriteDevelopment:(g,_parcels,bbl,use,floors,coverage=0.62,ltc=null)=>at(g,"underwrite",bbl,use,floors,coverage,ltc)[0],
     ageMarketedSpace:(rec,h,m)=>{patch(h,read("marketedSpace","",rec,h,m));},
 
     /** signs on `g`, whose book holds `h`; the reason when the letter is refused, else null */
@@ -57,12 +54,5 @@ export default (E,{read,sync,step})=>{
     tickLeasing:g=>step(g,"tickLeasing"),
     autoLeaseDesk:g=>step(g,"autoLeaseDesk"),
     withdrawDeadLetters:(g,_parcels,q,onlyBbl=null)=>step(g,"withdrawDeadLetters","",q,onlyBbl),
-    clearRivalClaims:(g,bbl)=>step(g,"clearRivalClaims",bbl),
-    /** one draw from a named random stream of `g` */
-    rng:(g,channel="econ")=>{
-      const [u,r,streams]=read("rngDraw",channel,g.seed,g.rng,g.streams);
-      g.rng=r; if(streams) g.streams=streams;
-      return u;
-    },
   };
 };

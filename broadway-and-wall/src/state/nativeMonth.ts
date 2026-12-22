@@ -150,7 +150,7 @@ async function run(call: EngineCall, how: object): Promise<Played> {
 /** The town and the state `prev` on engine lane `lane`. False once `wanted` says no: nothing more is sent, a whole state least of all. */
 async function putOn(
   prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall, lane: number,
-  wanted: () => boolean, lend?: EngineCall,
+  wanted: () => boolean, lend?: EngineCall, settled?: () => Promise<void>,
 ): Promise<boolean> {
   const cuts = prev.cutOrder?.length ?? 0;
   const town = towns.get(lane), gen = laneGen.get(lane) ?? 0;
@@ -170,7 +170,15 @@ async function putOn(
   if (!wanted()) return false;
   if (lane === 0 && holdRevision !== at) was = null;   // something else was put there while the town loaded
   if (was !== prev) {
-    if (lend) await lendToAhead(prev, lend);
+    if (lend) {
+      // A decision being answered holds lane 0, which can lend nothing meanwhile. Written out instead, the state is
+      // 35 MB of text, half a second of the page, for months the decision is about to throw away: wait for it, be it
+      // made before the state is lent or meanwhile.
+      await settled?.();
+      if (!wanted()) return false;
+      await lendToAhead(prev, lend);
+      await settled?.();
+    }
     if (!wanted()) return false;
     const held = await sendState(prev, call, was);
     if (!wanted()) return false;
@@ -292,10 +300,10 @@ export class MonthsAhead {
   private ruleAt = new Map<number, StopRuleData>(); private stopped = new Map<number, number>();
   private wake = () => {};
 
-  /** `clerk`: the third engine thread. `before`: the line before it has let go of the lane. */
+  /** `clerk`: the third engine thread. `settled`: no decision is being answered. `before`: the line before it has let go of the lane. */
   constructor(
     public on: GameState, readonly parcels: ParcelTable, readonly adjacency: Record<string, string[]> | null, readonly seen: readonly string[] | undefined,
-    private readonly call: EngineCall, private readonly lane0: EngineCall, private readonly clerk: EngineCall, before?: Promise<void>,
+    private readonly call: EngineCall, private readonly lane0: EngineCall, private readonly clerk: EngineCall, private readonly settled?: () => Promise<void>, before?: Promise<void>,
   ) {
     this.ended = Promise.resolve(before).then(() => this.play()).catch(() => { forgetLaneTown(1); });
   }
@@ -377,7 +385,7 @@ export class MonthsAhead {
   private async play(): Promise<void> {
     const { call } = this;
     try {
-      if (!this.alive || this.on.gameOver || !await putOn(this.on, this.parcels, this.adjacency, call, 1, () => this.alive, this.lane0)) return;
+      if (!this.alive || this.on.gameOver || !await putOn(this.on, this.parcels, this.adjacency, call, 1, () => this.alive, this.lane0, this.settled)) return;
       if (heldPage === this.on) dropStateText();
       // (what a month is asked goes to the lane before the month after it, and the answers come in that order)
       let looking = this.look(0), quiet = false;

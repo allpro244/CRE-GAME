@@ -33,8 +33,13 @@ let onUnanswered: (why: string) => void = () => {};
 export function sayUnanswered(f: (why: string) => void): void { onUnanswered = f; }
 
 let busy = false;
+let answered: () => void = () => {}, answer: Promise<void> | null = null;
 /** Whether an action is waiting on the native engine. */
 export function actionWaiting(): boolean { return busy; }
+/** When none is, and the store has had its turn to show what the last one left (at once where none waits). */
+export async function actionsSettled(): Promise<void> {
+  while (busy) { await answer; await new Promise((r) => setTimeout(r)); }
+}
 
 /**
  * `fn(...args)`, answered by the native engine when it is there, else by the wrapper itself. Null: no answer, and
@@ -48,6 +53,7 @@ export function runAction<R>(fn: (...a: any[]) => R, args: unknown[], parcels: P
 }
 async function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: ParcelTable, adjacency: Record<string, string[]> | null): Promise<R | null> {
   busy = true;
+  answer = new Promise((r) => { answered = r; });
   try {
     const r = await nativeAnswer(fn, args, parcels, adjacency, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
     if ("v" in r) return r.v as R;
@@ -57,5 +63,5 @@ async function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: Parce
     if (isSetter(fn)) { onUnanswered(r.why); return null; }
     const err = "That did not go through. Press it again.";
     return { s: args[0], err, msg: err } as R;
-  } finally { busy = false; }
+  } finally { busy = false; answered(); }
 }

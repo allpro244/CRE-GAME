@@ -17,7 +17,7 @@ export default (E,{read,sync,step})=>{
     groundLeasePv:(terms,land,econ)=>read("land.leasePv","",terms,land,econ),
     leaseholdGroundPv:(h,econ,land,month,sf=0)=>read("land.leaseholdPv","",h.groundRentOut,econ,land,month,sf),
     leasedFeeValue:(gl,lot,econ,month,sf=0)=>read("land.feeValue","",lot,econ,gl,month,sf),
-    groundLesseeBuildableSf:(g,_parcels,bbl,use)=>{const [sf,floors,far,envelope]=on(g,"land.lesseeProgram",bbl,use);return sf===undefined?null:{sf,floors,far,envelope};},
+    groundLesseeBuildableSf:(g,_parcels,bbl,use)=>{const [sf,floors]=on(g,"land.lesseeProgram",bbl,use);return sf===undefined?null:{sf,floors};},
     portfolioPropertyMonthlyCF:g=>on(g,"land.propertyCf"),
     tickLeaseholds:g=>{step(g,"land.tickLeaseholds");},
     tickTaxAppeals:g=>{step(g,"land.tickTaxAppeals");},

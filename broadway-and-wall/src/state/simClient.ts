@@ -11,6 +11,7 @@
  */
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
+import { actionsSettled } from "@/state/nativeActions";
 import { finishNativeMonth, forgetLaneTown, MonthsAhead, nativeHeld, nativeMonth, nativeSpan, sameMonthAhead, type EngineCall } from "@/state/nativeMonth";
 import { engineLog, nativeEngine } from "@/godot/engineClient";
 import { dropStateText, ifaceAdopt } from "@/iface/runtime";
@@ -62,7 +63,7 @@ export function primeAhead(from: GameState, parcels: ParcelTable, adjacency: Adj
   }
   dropNativeGuess();
   if (from.gameOver || flagOff("simahead")) return;
-  ahead = new MonthsAhead(from, parcels, adjacency, seen, lane1, lane0, lane2, last?.ended);
+  ahead = new MonthsAhead(from, parcels, adjacency, seen, lane1, lane0, lane2, actionsSettled, last?.ended);
   last = { seen, ended: ahead.ended };
 }
 

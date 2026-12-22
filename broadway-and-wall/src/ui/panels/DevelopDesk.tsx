@@ -59,7 +59,7 @@ export function ReuseSection({ bbl }: { bbl: string }) {
       {!eligibility.ok ? (
         <div className="hint alarm">{eligibility.why}</div>
       ) : reuseBar ? (
-        <div className="hint alarm">{reuseBar} The new use has to be one the zoning allows.</div>
+        <div className="hint alarm">{reuseBar}</div>
       ) : plan ? (
         <>
           <div className="grid">

@@ -1526,5 +1526,5 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         hs: vec![], cnt: 0, gates: Default::default(), steps: vec![], bare: false, vast: lot.w * lot.d > 2200.0, small: lot.w * lot.d < 640.0, gab: false, low: lot.floors == 1, wide: 1.0 + ((lot.w * lot.d - 1300.0) / 1700.0).clamp(0.0, 1.0) * 0.3, area: 0.0, doors: vec![], boards: vec![],
     };
     match lot.shape { 1 => b.court(), 2 => b.row(), _ => b.village() }
-    Info { area: b.area, trays: vec![], pave: 0.1, doors: b.doors, boards: b.boards }
+    Info { area: b.area, trays: vec![], pave: 0.1, doors: b.doors, boards: b.boards, eaves: 0.0 }
 }

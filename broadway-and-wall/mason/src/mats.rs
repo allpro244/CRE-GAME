@@ -10,10 +10,12 @@ use std::sync::{Mutex, OnceLock};
 /// What mason.gdshader draws on a painted face, by number: nothing; brick courses; cut stone blocks; boards; leaves;
 /// gravel; and `lamp`, which shines after dark.
 pub const GRAINS: [&str; 7] = ["plain", "brick", "block", "board", "leaf", "gravel", "lamp"];
-/// Every (roughness, metalness, grain) in use. A painted corner carries its row number in its colour's alpha.
+/// Every (roughness, metalness, grain) in use, at most `MOST_KINDS`: the shader's table. A painted corner carries its row
+/// number in its colour's alpha. Roughness goes by twentieths and metalness by tenths, finer than anyone sees.
+pub const MOST_KINDS: usize = 128;
 static KINDS: Mutex<Vec<[f32; 3]>> = Mutex::new(vec![]);
 fn kind(rough: f64, metal: f64, grain: usize) -> u8 {
-    let k = [(rough * 100.0).round() as f32 / 100.0, (metal * 100.0).round() as f32 / 100.0, grain as f32];
+    let k = [(rough * 20.0).round() as f32 / 20.0, (metal * 10.0).round() as f32 / 10.0, grain as f32];
     let mut t = KINDS.lock().unwrap();
     (match t.iter().position(|x| *x == k) { Some(i) => i, None => { t.push(k); t.len() - 1 } }) as u8
 }

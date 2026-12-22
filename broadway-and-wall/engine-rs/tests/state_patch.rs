@@ -227,3 +227,13 @@ fn reads_on_one_copy() {
     }
     assert!(engine_rs::state_held() == start, "a read moved the state");
 }
+
+/// The page asks for the town's table after a month that cut lots, and after opening a save that holds cut lots, with no
+/// state in the call (nativeMonth.ts adoptCuts).
+#[cfg_attr(test, test)]
+fn the_page_gets_the_town_with_its_cut_lots() {
+    town();
+    let said = engine_rs::creation_json("parcelsDump", "[]", "null");
+    let table: String = serde_json::from_str(said.strip_prefix("null\u{1}").unwrap_or_else(|| panic!("{said}"))).unwrap();
+    assert!(table.len() > 1000 && serde_json::from_str::<serde_json::Value>(&table).unwrap().is_object());
+}

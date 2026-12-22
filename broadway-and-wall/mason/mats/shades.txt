@@ -1,0 +1,112 @@
+# shades: name, screen colour, roughness, metalness, grain (written by mats.py)
+finish
+Wall a0978a 0.86 0 plain
+Rail d6d1c6 0.7 0
+Infill 7d756b 0.85 0
+PanA a8483a 0.6 0
+PanB c08e3e 0.6 0
+Screen 97714c 0.75 0
+Shaft 5e5a55 0.7 0
+Deck 978e82 0.9 0
+Roof 928a7e 0.92 0 gravel
+Floor a09689 0.9 0 block
+Pave a39c90 0.9 0 block
+Pave2 8f887d 0.9 0 block
+Tile 9a7f63 0.85 0 board
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Wood 95714e 0.75 0 board
+Metal 4a4d4f 0.5 0.4
+Soil 5a4a3c 0.95 0
+Lawn 66793f 0.95 0 leaf
+Green 4a6336 0.95 0 leaf
+Leaf 5d763d 0.95 0 leaf
+Bloom a8707c 0.95 0 leaf
+Glow f0cb86 0.6 0 lamp
+Sign dccfb4 0.7 0
+FarC 757370 0.8 0
+FarT 67625c 0.8 0
+FarGs 626669 0.8 0
+FarG 8e8e8a 0.8 0
+FarP 7d756b 0.8 0
+FarPA a4473b 0.8 0
+FarPB bc8b3f 0.8 0
+FarScreen 8a694b 0.8 0
+FarRail d6d1c6 0.8 0
+FarDeck 85827c 0.8 0
+FarCrate a4a097 0.8 0
+FarPerg 917a63 0.8 0
+finish
+Wall 85837f 0.86 0 plain
+Rail cfccc4 0.7 0
+Infill 676462 0.85 0
+PanA 3d7c7e 0.6 0
+PanB c9a044 0.6 0
+Screen c3baa8 0.75 0
+Shaft 4d4b49 0.7 0
+Deck 86827c 0.9 0
+Roof 84817b 0.92 0 gravel
+Floor 96928b 0.9 0 block
+Pave 9c958a 0.9 0 block
+Pave2 88827a 0.9 0 block
+Tile 8d8070 0.85 0 board
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Wood 95714e 0.75 0 board
+Metal 4a4d4f 0.5 0.4
+Soil 5a4a3c 0.95 0
+Lawn 66793f 0.95 0 leaf
+Green 4a6336 0.95 0 leaf
+Leaf 5d763d 0.95 0 leaf
+Bloom a8707c 0.95 0 leaf
+Glow f0cb86 0.6 0 lamp
+Sign dccfb4 0.7 0
+FarC 67696c 0.8 0
+FarT 555350 0.8 0
+FarGs 5f6468 0.8 0
+FarG 898a89 0.8 0
+FarP 676462 0.8 0
+FarPA 3c7a7c 0.8 0
+FarPB c59d44 0.8 0
+FarScreen b1aa9b 0.8 0
+FarRail cfccc4 0.8 0
+FarDeck 7b7b79 0.8 0
+FarCrate 9d9a94 0.8 0
+FarPerg a59d8f 0.8 0
+finish
+Wall ab946f 0.86 0 plain
+Rail d5cab0 0.7 0
+Infill 7f6b53 0.85 0
+PanA 44614c 0.6 0
+PanB 6f7f4e 0.6 0
+Screen 8a4f35 0.75 0
+Shaft 5a4c40 0.7 0
+Deck 94836a 0.9 0
+Roof 94866d 0.92 0 gravel
+Floor a69678 0.9 0 block
+Pave a59880 0.9 0 block
+Pave2 90836c 0.9 0 block
+Tile 906549 0.85 0 board
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Wood 95714e 0.75 0 board
+Metal 4a4d4f 0.5 0.4
+Soil 5a4a3c 0.95 0
+Lawn 66793f 0.95 0 leaf
+Green 4a6336 0.95 0 leaf
+Leaf 5d763d 0.95 0 leaf
+Bloom a8707c 0.95 0 leaf
+Glow f0cb86 0.6 0 lamp
+Sign dccfb4 0.7 0
+FarC 7a7162 0.8 0
+FarT 665746 0.8 0
+FarGs 616362 0.8 0
+FarG 8d897d 0.8 0
+FarP 7f6b53 0.8 0
+FarPA 435f4c 0.8 0
+FarPB 6d7d4e 0.8 0
+FarScreen 7e4b3a 0.8 0
+FarRail d5cab0 0.8 0
+FarDeck 837b6c 0.8 0
+FarCrate a59a85 0.8 0
+FarPerg 896651 0.8 0

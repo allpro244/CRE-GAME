@@ -69,7 +69,7 @@ async function until(f: () => boolean, maxMs: number, step = 100): Promise<boole
 }
 
 // Godot's answers
-type Msg = { t?: string; id?: number; name?: string; stats?: unknown; ms?: number; at?: number; path?: string };
+type Msg = { t?: string; id?: number; name?: string; stats?: unknown; ms?: number; at?: number; path?: string; absent?: boolean };
 const waiters: { f: (m: Msg) => boolean; r: (m: Msg | null) => void }[] = [];
 function onGodot(ev: Event): void {
   const m: Msg | null = godotMessage(ev);
@@ -149,6 +149,7 @@ function banner(text: string): void {
 const ONE: Record<string, { title: string; min: number }> = {
   start: { title: "opening the city", min: 5 }, graphics: { title: "graphics, Low to Ultra", min: 14 },
   months: { title: "three years of months", min: 8 }, clicks: { title: "click delay", min: 9 },
+  tour: { title: "a second, bigger town", min: 5 },   // in a game of its own, after everything else (bench.ps1)
 };
 
 // (a dismissed card makes the next month hand the whole state to the engine again: not while months are being timed)
@@ -226,7 +227,7 @@ async function script(send: (m: object) => void): Promise<void> {
     const done = waitFor((m) => m.t === "bench-done" && m.id === id, (secs + 60) * 1000);
     send({ t: "bench-cam", id, pass, q, secs, off, cost });
     const g = await done;
-    const res = { pass, q, secs, off, page: close(w), godot: g?.stats ?? null };
+    const res = { pass, q, secs, off, page: close(w), godot: g?.stats ?? null, ...(g?.absent ? { absent: true } : {}) };
     setTimeout(saveSoFar, 0);
     return res;
   };
@@ -243,7 +244,7 @@ async function script(send: (m: object) => void): Promise<void> {
   if (one) out.parts = parts;
   const part = async (name: string, body: (until: number) => Promise<void>) => {
     if (!one) return body(Infinity);
-    const names = Object.keys(ONE), left = names.length - names.indexOf(name) - 1;
+    const names = Object.keys(ONE).slice(0, num("bof", 4)), left = names.length - names.indexOf(name) - 1;
     send({ t: "bench-part", name });
     banner(`Benchmark, part ${names.length - left} of ${names.length}: ${ONE[name].title}. ${left ? `${left} left after this.` : "The last one."} You can walk away.`);
     const t0 = performance.now(), rec: Record<string, unknown> = { name, at_ms: Math.round(t0 - T) };
@@ -317,7 +318,7 @@ async function script(send: (m: object) => void): Promise<void> {
   // ---------------------------------------------------------------- the one benchmark's months
   // Three years a month at a time with no pause between, as the Play button closes them, then one Skip. Each month is
   // from asking for it to the page's frame with it in: the engine's share is from the page's call to its answer.
-  const playMonths = async (until: number) => {
+  const playMonths = async (until: number, count = 36, skip = true) => {
     type Row = Record<string, number | null> & { t0: number; t1: number };
     const rows: Row[] = [], years: unknown[] = [];
     Object.assign(out, { months: rows, month_years: years });
@@ -325,11 +326,11 @@ async function script(send: (m: object) => void): Promise<void> {
     send({ t: "graphics", q: "high" });
     calm(); await sleep(3000);
     let stop = "";
-    for (let y = 1; y <= 3 && !stop; y++) {
+    for (let y = 1; y <= Math.ceil(count / 12) && !stop; y++) {
       dismissCards(); keepCards = true;
       years.push(await seg(`months:year ${y}`, async () => {
-        for (let i = 0; i < 12 && !stop; i++) {
-          if (performance.now() > until) { stop = `time ran out after ${rows.length} of 36 months`; break; }
+        for (let i = 0; i < 12 && rows.length < count && !stop; i++) {
+          if (performance.now() > until) { stop = `time ran out after ${rows.length} of ${count} months`; break; }
           const was = st().game!.month, t0 = performance.now();
           rafMax = 0;
           await st().advance({ quiet: true });
@@ -348,6 +349,7 @@ async function script(send: (m: object) => void): Promise<void> {
       for (const r of rows) r.page_busy_ms ??= Math.round(longTasks.reduce((t, x) => t + Math.max(0, Math.min(r.t1, x.s + x.d) - Math.max(r.t0, x.s)), 0));
     }
     if (stop) throw Error(stop);
+    if (!skip) return;
     // a Skip plays up to 36 months and cannot be stopped: only with the time for them
     const month = rows.reduce((t, r) => t + r.wall_ms!, 0) / rows.length;
     if (performance.now() + month * 36 > until) throw Error("no time left for the Skip");
@@ -376,18 +378,28 @@ async function script(send: (m: object) => void): Promise<void> {
       const plan: [string, string, number, string[], boolean][] = QS.flatMap((q) =>
         (q === "low" || q === "medium" ? ["orbit"] : PASSES).map((pass): [string, string, number, string[], boolean] => [pass, q, secs[pass], [], false]));
       // (the screen effects need no switch: Godot times each render pass by itself, bench.gd _passes)
-      const off = ["", "reflection", "gihalf", "scale100", "scale150", "fsr2native", "taa", "", "sdfgi", "district", "shadows", "",
-        "buildings", "streets", "props", "life", "flow", ""];
+      const off = ["", "fsr2native", "scale150", "scale100", "shadows", "shadowdraw", "", "reflection", "sdfgi", "taa", "buildings", "streets", "",
+        "ground", "trees", "furniture", "leaves", "thinshadows", "", "props", "life", "flow", ""];
       for (const pass of ["flylow", "orbit"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
       for (const x of ["", "sdfgi"]) plan.push(["pan", "ultra", 8, x ? [x] : [], true]);   // the bounced light from 600 m up
       for (const [pass, q, s, without, cost] of plan) {
         if (performance.now() + (s + 2) * 1000 > until) throw Error(`time ran out after ${cams.length} of ${plan.length} camera passes`);
         const r = await cam(pass, q, s, without, cost);
+        if (r.absent) { out.absent = [...new Set([...((out.absent as string[]) ?? []), ...without])]; continue; }   // not in this build
         if (!r.godot) throw Error(`no frames came back for ${pass} at ${q}${without.length ? ` without ${without[0]}` : ""}`);
         cams.push({ ...r, cost });
       }
     });
     if (wanted.includes("months")) await part("months", playMonths);
+    // the second town: one orbit at High and at Ultra, then six months
+    if (wanted.includes("tour")) await part("tour", async (until) => {
+      for (const q of ["high", "ultra"]) {
+        const r = await cam("orbit", q, 15);
+        if (!r.godot) throw Error(`no frames came back for orbit at ${q}`);
+        cams.push(r); saveSoFar(true);
+      }
+      await playMonths(until, 6, false);
+    });
     if (wanted.includes("clicks")) await part("clicks", async (until) => {
       await runClicks({ send, seg, calm, say, only: ["10 owned", DECIDE, "50 owned", "a month running", "a year running"], until, save: saveSoFar });
     });

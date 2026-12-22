@@ -24,7 +24,7 @@
 extends Node
 
 var s                      # shell.gd
-var cfg := {"town": "", "size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "graphics,months,clicks", "launched": ""}
+var cfg := {"town": "", "size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "graphics,months,clicks", "of": "4", "launched": ""}
 var part := ""             # the part of the one benchmark that is running
 var t0_unix := 0.0
 var segs: Array = []       # finished stretches
@@ -59,14 +59,14 @@ func _init(shell) -> void:
 
 func page_query() -> String:
 	var q := "bench=1"
-	for k in ["town", "size", "dev", "seed", "cam", "years", "secs", "runseed", "q", "parts"]:
+	for k in ["town", "size", "dev", "seed", "cam", "years", "secs", "runseed", "q", "parts", "of"]:
 		q += "&b%s=%s" % [k, str(cfg[k]).uri_encode()]
 	return q
 
 
 # Months and clicks run at the player's own frame rate: how long a click waits depends on it.
 func uncapped() -> bool:
-	return part == "graphics" if str(cfg["cam"]) == "one" else str(cfg["cam"]) != "clicks"
+	return part == "graphics" or part == "tour" if str(cfg["cam"]) == "one" else str(cfg["cam"]) != "clicks"
 
 
 # What the graphics part flies under, whatever the player last pressed: month 0's own sky on the benchmark's map seed, the
@@ -76,13 +76,13 @@ const PIN_HOUR := 15.5
 var sky_was := {}
 
 func _part(name: String) -> void:
-	if name == "graphics":
+	if name == "graphics" or name == "tour":
 		sky_was = s.atmo.game_sky
 		if str(sky_was.get("weather", "")) != "clear" or int(sky_was.get("month", 0)) != 1: print("BENCH sky pinned; it was ", s.atmo.game_sky)
 		s.atmo.set_sky(PIN_SKY)
 		s.atmo.set_time_of_day(PIN_HOUR)
 		s.set_display("fullscreen")
-	elif part == "graphics":
+	elif part == "graphics" or part == "tour":
 		if not sky_was.is_empty(): s.atmo.set_sky(sky_was)
 		if s.graphics != "": s.apply_graphics(s.graphics, s.graphics_overrides)   # the game's own settings, all of them
 	part = name
@@ -404,11 +404,12 @@ func _process(delta: float) -> void:
 	if past.has(tick - 1): past[tick - 1] = [ms, scripts]
 	past.erase(tick - 12)
 	var counting := true
+	if shadow_near and s.sun: s.sun.directional_shadow_max_distance = 1.0   # (the camera sets its own every frame, before this)
 	if not cam_job.is_empty():
 		counting = _cam_step(ms / 1000.0)
 	if counting and not cur.is_empty():
 		if not cur.has("from"): cur["from"] = tick
-		if not cam_job.is_empty(): _passes()
+		if not cam_job.is_empty() or part in ["months", "tour"]: _passes()
 		cur["scripts"].append(scripts)
 		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
 		var cpu := RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu()
@@ -493,6 +494,11 @@ func _switch_off(names: Array) -> void:
 			"exposure":
 				lighting_was.meter = s.cam.attributes
 				s.cam.attributes = null
+			"shadowdraw": shadow_near = true   # the shaders still read the shadow map, but almost nothing is drawn into it
+			"thinshadows":   # small mouldings cast into every shadow layer again
+				s.world.thin_cut = false
+				s._shadow_step()
+			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
 			"reflection":   # the city captured again for the glass as the camera moves (atmosphere.gd _refresh_probe)
 				lighting_was.probe_ms = s.atmo._probe_refresh_ms
 				s.atmo._probe_refresh_ms = 1 << 60
@@ -535,6 +541,22 @@ func _switch_off(names: Array) -> void:
 					nd.process_mode = Node.PROCESS_MODE_DISABLED
 
 
+var shadow_near := false
+const LEAF_MATS := ["leaves_plane", "leaves_locust", "leaves_pear"]
+func _every_leaf(on: bool) -> void:
+	for n in LEAF_MATS: s.world.streets._mats[n].set_shader_parameter("every_leaf", on)
+
+# a switch for something this build does not have: skipped at once, and named in the results
+func _absent(name: String) -> bool:
+	match name:
+		"thinshadows": return not s.world or not ("thin_cut" in s.world)
+		"leaves":
+			if not s.world or not s.world.streets: return true
+			for n in LEAF_MATS:
+				var m = s.world.streets._mats.get(n)
+				if not (m is ShaderMaterial) or not ("every_leaf" in m.shader.code): return true
+	return false
+
 var view_was := {}         # the viewport's own settings, before a switch changed them
 var district_was: Array = []
 var env_was: Array = []    # [[Environment property, value]] switched off for a pass
@@ -547,6 +569,11 @@ func _switch_on() -> void:
 		var vp: Viewport = s.get_viewport()
 		vp.use_taa = lighting_was.taa
 		vp.scaling_3d_mode = lighting_was.mode
+	shadow_near = false
+	if s.world and "thin_cut" in s.world and not s.world.thin_cut:
+		s.world.thin_cut = true
+		s._shadow_step()
+	if not _absent("leaves"): _every_leaf(false)
 	if lighting_was.has("probe_ms"): s.atmo._probe_refresh_ms = lighting_was.probe_ms
 	lighting_was.clear()
 	RenderingServer.gi_set_use_half_resolution(false)
@@ -569,6 +596,10 @@ func _switch_on() -> void:
 
 func _start_cam(m: Dictionary) -> void:
 	if restore_q == "": restore_q = s.graphics
+	for x in m.get("off", []):
+		if _absent(str(x)):
+			s._send({"t": "bench-done", "id": m.get("id"), "absent": true})
+			return
 	var q := str(m.get("q", ""))
 	if q != "": s.apply_graphics(q)
 	# the passes that say what a system costs all light the city in full, but the one that asks for half, whatever Ultra's

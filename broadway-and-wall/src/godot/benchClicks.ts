@@ -149,7 +149,17 @@ async function clickOn(t: Target, state: string, tools: Tools): Promise<Click> {
   // what the press changed: seen as it changes, timed when it is painted
   let first: Promise<number> | null = null, lastChange = 0;
   const change = () => { first ??= painted(); };
-  const seen = new MutationObserver((ms) => { if (ms.some(mine)) { change(); lastChange = performance.now(); } });
+  // what is still changing long after the press, by element, for a click that never comes to rest
+  const restless = new Map<string, number>();
+  const seen = new MutationObserver((ms) => {
+    const own = ms.filter(mine);
+    if (!own.length) return;
+    change(); lastChange = performance.now();
+    if (rec.shown !== null && lastChange + performance.timeOrigin > Number(rec.shown) + 3000) for (const m of own) {
+      const k = called(m.target.nodeType === 1 ? m.target as Element : m.target.parentElement);
+      restless.set(k, (restless.get(k) ?? 0) + 1);
+    }
+  });
   let landed: Element | null = null;
   const on = (e: Event) => {
     if (!e.isTrusted) return;
@@ -192,7 +202,7 @@ async function clickOn(t: Target, state: string, tools: Tools): Promise<Click> {
       if (at - t0 > DONE_MS) {
         const n = nativeReadsStats().wanted;
         rec.note = !up ? (first ? "arrived, but what it should open never came up" : "arrived, but nothing changed")
-          : reading() ? `up, but still waiting for ${n} engine answer${n === 1 ? "" : "s"}` : "up, but never stopped changing";
+          : reading() ? `up, but still waiting for ${n} engine answer${n === 1 ? "" : "s"}` : `up, but never stopped changing: ${[...restless].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${k}, ${Math.round(v / (DONE_MS / 1000 - 3))} times a second`).join("; ")}`;
         if (st().advancing) rec.note += " (a year is running)";
         break;
       }

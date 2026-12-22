@@ -114,6 +114,7 @@ jobs:
           $g = "C:\proof\game"; New-Item -ItemType Directory C:\proof | Out-Null; Expand-Archive dl\GodotPanelsTest-windows.zip $g
           $b1 = (Get-Content broadway-and-wall\prototypes\street-block\tools\bench.ps1 -Raw)
           $b1 = $b1.Replace('$gameArgs = @("--gpu-profile", "--",', '$gameArgs = @("--rendering-method", "dummy", "--",')
+          $b1 = $b1.Replace('$Second = ""', '$Second = "somewhere,city,village"')
           $b1 | Set-Content "$g\support\bench.ps1"
           "" | Set-Content C:\proof\nothing.txt; $t0 = Get-Date
           "@echo off`r`ncd /d C:\proof`r`ncall C:\proof\game\Benchmark.cmd < C:\proof\nothing.txt > C:\proof\window.txt 2>&1" | Set-Content C:\proof\go.cmd

@@ -61,6 +61,14 @@ pub fn ask_elasticity(k: &str, post: f64, liking: f64) -> f64 {
 pub fn liking(k: &str, mkt: f64, going: f64, cap: f64) -> f64 {
     if k == "office" { taste(k) * mkt * cap } else { taste(k) * going_rent(k, mkt, going) }
 }
+/// WHAT LIKING THE BUILDING IT CHOSE IS WORTH TO AN OFFICE FIRM, as a share of all its space is worth: the best of a
+/// shortlist of draws. Rents at the opening are paid by firms that had already chosen, so the space itself is worth that
+/// much less than the rent. Counted on top of a space worth the whole opening rent, it left rents 45% of room to climb.
+pub fn chosen_liking(k: &str) -> f64 { if k == "office" { taste(k) * (EULER_GAMMA + chosen_edge(k)) } else { 0.0 } }
+/// How far the best of a shortlist of draws stands above one draw: the liking of a firm that had chosen its building
+/// before the game began.
+pub fn chosen_edge(k: &str) -> f64 { if k == "office" { log(SHORTLIST) } else { 0.0 } }
+const EULER_GAMMA: f64 = 0.5772156649015329;
 /// A FIRM'S LUCK WITH A BUILDING. An office firm feels the same about a building each month it looks at it: its own draw for
 /// that building. Drawn anew at every look, a long search signed on the best of many draws. `draw` for the rest.
 pub fn luck(k: &str, fid: Option<f64>, bbl: &str, draw: impl FnOnce() -> f64) -> f64 {
@@ -252,7 +260,7 @@ pub fn foot_factor(k: &str, foot_rel: Option<f64>) -> f64 {
 #[allow(clippy::too_many_arguments)]
 pub fn worth_of(t: &Tenant, k: &str, mkt: f64, sc: f64, take: f64, dist_cost_yr: f64, foot_rel: Option<f64>, capacity: f64) -> f64 {
     let fit = tenant_quality_terms(ord(t.quality, sc), sc).0;
-    mkt * capacity * fit * foot_factor(k, foot_rel) - dist_cost_yr / max(1.0, take)
+    mkt * capacity * (1.0 - chosen_liking(k)) * fit * foot_factor(k, foot_rel) - dist_cost_yr / max(1.0, take)
 }
 /// moveCostPsfYr
 pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {

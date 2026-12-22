@@ -698,7 +698,7 @@ fn value_of(s: &mut GameState, v: &View, firm: &Tenant, k: usize, b: &Bld, ri: u
     let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks);
     let worth = tm::worth_of(firm, ks, mkt, b.sc(k), take, pc.0, fr, cap);
     let mv = if !stay && moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
-    let u = match firm.tasteU { Some(t) if stay => t.0, _ => tm::luck(ks, firm.fid.map(|f| f.0), &v.rolls[ri], || draws::rng(s)) };
+    let u = match firm.tasteU { Some(t) if stay => t.0, _ => tm::luck(ks, firm.fid.map(|f| f.0), &v.rolls[ri], || draws::rng(s)) + if stay { tm::chosen_edge(ks) } else { 0.0 } };
     let typ = v.typ_load(s, k);
     let load = v.load_of(s, ri, b, k);
     let going = v.going(s, k);
@@ -1835,7 +1835,7 @@ pub fn offer_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tenant
     let fr = if k == 1 { v.foot_rel(s, &rec.bbl) } else { None };
     let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks);
     let worth = tm::worth_of(firm, ks, mkt_here, score, sf, pc.0, fr, cap);
-    let u = match firm.tasteU { Some(t) if sitting => t.0, _ => tm::luck(ks, firm.fid.map(|f| f.0), &rec.bbl, || draws::rng(s)) };
+    let u = match firm.tasteU { Some(t) if sitting => t.0, _ => tm::luck(ks, firm.fid.map(|f| f.0), &rec.bbl, || draws::rng(s)) + if sitting { tm::chosen_edge(ks) } else { 0.0 } };
     if sitting && firm.tasteU.is_none() { firm.tasteU = Some(JsNum(fixed(u, 4))); }
     let going = v.going(s, k);
     let taste = tm::liking(ks, mkt_here, going, cap) * u;

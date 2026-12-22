@@ -1,23 +1,24 @@
 import { useEffect, useState } from "react";
 import { useStore, pendingGoal } from "@/state/store";
-import { START_CASH_CHOICES } from "@/shared/types";
+import { START_CASH_CHOICES, DEFAULT_START_CASH } from "@/shared/types";
 import type { competitorOpeningTable } from "@/iface/gen/rivals";
 import { openingRank } from "@/shared/rivals";
 import type { GameSetup, FieldChoice, HomeChoice, RivalCapital } from "@/shared/types/engine/setup";
 import { DEFAULT_SETUP, FIELDS, HOME_OPTIONS, RIVAL_CAPITAL, CLOCK_OPTIONS, CASH_MIN, CASH_MAX, SANDBOX_CASH } from "@/shared/setup";
 import { nativeEngine } from "@/godot/engineClient";
 import { setupRead } from "@/state/nativeNewGame";
-import { setupCity, currentSize, currentDev, currentCash0 } from "@/state/city";
+import { setupCity, currentSize, currentDev, currentCash0, defaultSize, defaultDev, sizeName, DEFAULT_CITY } from "@/state/city";
 import { cityList, cityName, sizeList, developmentList, extentList, randomSeed, PARK_AMOUNTS } from "@/citygen/index.mjs";
 import { drawPlatOffThread } from "@/state/platClient";
 import type { PlatReply } from "@/state/platWorker";
-import { usd } from "./format";
+import { nth, usd } from "./format";
+import { useLeaveGame } from "./LeaveGame";
 
 /**
  * THE GAME SETUP PAGE — which world you play in (revamped 2026-12-10).
  *
  * Four short sections: the town (map, size, build-out, parks), your firm
- * (name, capital, family book), the street (who owns the town and their
+ * (name, starting cash, inherited buildings), the street (who owns the town and their
  * cash), and the rules (clock, seed, sandbox or ironman). Each choice carries
  * one plain line, no more (owner, 2026-12-10: no long descriptions). Goals,
  * the market-rule switches and the interruption toggles left this page that
@@ -33,10 +34,10 @@ import { usd } from "./format";
 
 const CASH_NOTE: Record<number, string> = {
   1_000_000: "One small building, and little reserve.",
-  2_500_000: "The standard opening: a couple of buildings and a reserve.",
-  5_000_000: "Room to be wrong once.",
-  10_000_000: "A diversified first book.",
-  20_000_000: "A serious book from month one.",
+  2_500_000: "The standard start: a couple of buildings and a reserve.",
+  5_000_000: "Several buildings, and room for one mistake.",
+  10_000_000: "Buildings of several kinds from the start.",
+  20_000_000: "One of the larger firms from the first month.",
 };
 
 const MAP_LINE: Record<string, string> = {
@@ -45,24 +46,24 @@ const MAP_LINE: Record<string, string> = {
 };
 
 const SIZE_LINE: Record<string, string> = {
-  hamlet: "Small enough to own a real slice of it.",
-  town: "Tight. Every mistake shows.",
+  hamlet: "Small enough to own a good part of it.",
+  town: "Few buildings to choose from, so each one matters.",
   city: "The standard island, two miles end to end.",
-  metro: "Twice the land, and more rivals.",
-  giant: "Four times the land. You start as a minnow.",
+  metro: "Twice the land, and more competitors.",
+  giant: "Four times the land. You start very small in it.",
 };
 
-const PARK_LINE: Record<string, string> = { low: "One or two greens, sometimes none.", medium: "As the seed draws them.", high: "A leafy town." };
+const PARK_LINE: Record<string, string> = { low: "One or two, sometimes none.", medium: "The usual number.", high: "Many, so fewer lots to build on." };
 
-const CLOCK_LINE: Record<string, string> = {
-  decisions: "Stops for what you own: loans, leases, capital calls.",
+export const CLOCK_LINE: Record<string, string> = {
+  decisions: "Stops when something you own needs an answer: a loan, a lease, a bill.",
   opportunities: "Also stops for deals offered to you.",
   everything: "Also stops for notices with nothing to decide.",
 };
 
 const FIELD_LINE: Record<string, string> = {
   standard: "Families, institutions, builders and funds.",
-  prefunds: "No private-equity or opportunity funds at the start.",
+  prefunds: "No private investment funds at the start.",
 };
 
 const BOOK = [
@@ -119,15 +120,18 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const sizes = sizeList();
   const devs = developmentList();
 
-  const fresh = (): Draft => {
-    const island = setupCity();
+  // The page opens on the town you last played; "Standard game" is the same for everyone.
+  const draft = (standard: boolean): Draft => {
+    const island = standard ? DEFAULT_CITY : setupCity();
     return {
-      island, size: currentSize(island), dev: currentDev(island), cash0: currentCash0(),
+      island, size: standard ? defaultSize(island) : currentSize(island), dev: standard ? defaultDev(island) : currentDev(island),
+      cash0: standard ? DEFAULT_START_CASH : currentCash0(),
       field: DEFAULT_SETUP.field, inherit: 0, home: "any", rivalCapital: "medium", parks: "medium",
       firmName: "", sandbox: false, ironman: false, clock: "decisions", seed: randomSeed(),
     };
   };
-  const [d, setD] = useState<Draft>(fresh);
+  const [d, setD] = useState<Draft>(() => draft(false));
+  const [leave, leaveCard] = useLeaveGame();
   const up = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const isWritten = !!cities.find((c) => c.id === d.island)?.extents;
   const pickIsland = (id: string) => up({ island: id, size: currentSize(id), dev: currentDev(id) });
@@ -178,7 +182,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const islandWord = cityName(d.island, d.seed) || cities.find((c) => c.id === d.island)?.name || "the island";
   const firmPlaceholder = useSetupRead<{ name: string }>("generateFirmName", [d.seed])?.name ?? "";
   const extents = extentList();
-  const sizeName = isWritten ? extents.find((e) => e.id === d.size)?.name : sizes.find((s) => s.id === d.size)?.name;
+  const size = sizeName(d.island, d.size);
   const devIdx = Math.max(0, devs.findIndex((x) => x.id === d.dev));
   const devName = devs[devIdx]?.name;
   const opening = d.sandbox ? SANDBOX_CASH : d.cash0;
@@ -188,8 +192,8 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
 
   const summary = [
     d.field !== "standard" ? "before the opportunity funds" : null,
-    d.inherit ? `${d.inherit} family buildings` : null,
-    d.rivalCapital !== "medium" ? `rivals' cash ${RIVAL_CAPITAL.find((c) => c.id === d.rivalCapital)?.label.toLowerCase()}` : null,
+    d.inherit ? `${d.inherit} inherited buildings` : null,
+    d.rivalCapital !== "medium" ? `competitors' cash ${RIVAL_CAPITAL.find((c) => c.id === d.rivalCapital)?.label.toLowerCase()}` : null,
     d.parks !== "medium" && !isWritten ? `${PARK_AMOUNTS.find((x) => x.id === d.parks)?.name.toLowerCase()} parks` : null,
   ].filter(Boolean).join(" · ");
 
@@ -222,7 +226,6 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
       <div>{body}{note ? <div className="hs-note">{note}</div> : null}</div>
     </div>
   );
-  const nth = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th"}`;
   const extentLots = (note: string) => note.match(/about ([\d,]+)/i)?.[1];
 
   return (
@@ -252,10 +255,10 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           </div>
           {isWritten
             ? row("Uptown to", seg(extents.map((e) => ({ id: e.id, label: e.name.replace(/^below /, "") })), d.size, (v) => up({ size: v }), "How far uptown"),
-                (() => { const e = extents.find((x) => x.id === d.size); const n = e && extentLots(e.note); return `${e?.name ?? ""}${n ? ` · about ${n} lots` : ""}`; })())
+                (() => { const e = extents.find((x) => x.id === d.size); const n = e && extentLots(e.note); return `${size}${n ? ` · about ${n} lots` : ""}`; })())
             : row("Size", seg(sizes.map((s) => ({ id: s.id, label: s.name })), d.size, (v) => up({ size: v }), "How big"),
-                // one lot count (playtest P10): the drawn map's own once it is drawn, the size's estimate until then
-                <>{platFresh && plat?.lots ? `${plat.lots.toLocaleString()} lots` : lotsAt(sizes.find((s) => s.id === d.size)?.k ?? 1)} · {SIZE_LINE[d.size] ?? ""}</>)}
+                // one lot count (playtest P10): the drawn map's own
+                <>{platFresh && plat?.lots ? `${plat.lots.toLocaleString()} lots` : "counting lots…"} · {SIZE_LINE[d.size] ?? ""}</>)}
           {row("Build-out", (
             <div className="hs-slider">
               <input type="range" min={0} max={devs.length - 1} step={1} value={devIdx} aria-label="How built up"
@@ -271,53 +274,53 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
             <input className="hs-input hs-input-wide" placeholder={firmPlaceholder} value={d.firmName} maxLength={48}
               aria-label="Firm name" onChange={(e) => up({ firmName: e.target.value })} />
           ))}
-          {row("Capital", (
+          {row("Starting cash", (
             <div className="hs-inline">
-              {seg(START_CASH_CHOICES.map((v) => ({ id: v, label: shortUsd(v), disabled: d.sandbox })), customCash || d.sandbox ? -1 : d.cash0, (v) => { up({ cash0: v }); setCashText(null); }, "Opening capital")}
+              {seg(START_CASH_CHOICES.map((v) => ({ id: v, label: shortUsd(v), disabled: d.sandbox })), customCash || d.sandbox ? -1 : d.cash0, (v) => { up({ cash0: v }); setCashText(null); }, "Starting cash")}
               <input id="setup-cash" className={"hs-input mono" + (customCash ? " on" : "")} inputMode="decimal" disabled={d.sandbox}
-                placeholder={`$${CASH_MIN / 1e6}–${CASH_MAX / 1e6}M`} aria-label="Custom capital in $M"
+                placeholder={`$${CASH_MIN / 1e6}M to $${CASH_MAX / 1e6}M`} aria-label="Another amount, in millions of dollars"
                 aria-invalid={badCash} value={cashText ?? ""} onChange={(e) => {
                   setCashText(e.target.value);
                   const cash0 = capitalFromText(e.target.value);
                   if (cash0 !== null) up({ cash0 });
                 }}
                 onBlur={() => {
-                  if (cashText !== null && !badCash) setCashText(String(d.cash0 / 1e6));
+                  if (cashText !== null && !badCash) setCashText(`$${d.cash0 / 1e6}M`);
                 }} />
             </div>
           ), <>
-            {badCash ? `Enter ${CASH_MIN / 1e6}–${CASH_MAX / 1e6} million or choose a preset.` : d.sandbox ? `Sandbox: ${usd(SANDBOX_CASH)}.` : CASH_NOTE[d.cash0] ?? `${usd(d.cash0)}.`}
-            {!isWritten && platFresh && plat?.prices ? <> A typical building here is about <b>{usd(plat.prices.mid.building)}</b>.</> : null}
+            {badCash ? `Enter an amount from $${CASH_MIN / 1e6}M to $${CASH_MAX / 1e6}M.` : d.sandbox ? `A sandbox game starts with ${shortUsd(SANDBOX_CASH)}.` : CASH_NOTE[d.cash0] ?? `You start with ${shortUsd(d.cash0)}.`}
+            {!isWritten && platFresh && plat?.prices ? <> A typical building here costs about <b>{usd(plat.prices.mid.building)}</b>.</> : null}
           </>)}
-          {row("Family book", (
+          {row("Inherited buildings", (
             <div className="hs-inline">
               {seg(BOOK.map((b) => ({ id: b.n, label: b.label })), d.inherit, (v) => up({ inherit: v }), "Inherited buildings")}
               {d.inherit > 0 && <span className="hs-note hs-in">in</span>}
-              {d.inherit > 0 && seg(HOME_OPTIONS.map((h) => ({ id: h.id, label: HOME_LABEL[h.id] })), d.home, (v) => up({ home: v }), "Where the family's buildings are")}
+              {d.inherit > 0 && seg(HOME_OPTIONS.map((h) => ({ id: h.id, label: HOME_LABEL[h.id] })), d.home, (v) => up({ home: v }), "Where the inherited buildings are")}
             </div>
-          ), d.inherit ? "Inherited buildings, carrying 35% debt from the hometown bank." : "Start with cash only.")}
+          ), d.inherit ? "Free, on top of your cash. Each has a loan for about 35% of its value." : "You start with cash only.")}
 
           {/* ------------------------------------------------------ the street */}
-          <div className="hs-sec">The street</div>
-          {row("Rivals", seg(FIELDS.map((f) => ({ id: f.id, label: f.label })), d.field, (v) => up({ field: v }), "The incumbents"), FIELD_LINE[d.field])}
+          <div className="hs-sec">Competitors</div>
+          {row("Who they are", seg(FIELDS.map((f) => ({ id: f.id, label: f.label })), d.field, (v) => up({ field: v }), "Who the competitors are"), FIELD_LINE[d.field])}
           {row("Their cash", seg(RIVAL_CAPITAL.map((c) => ({ id: c.id, label: c.label })), d.rivalCapital, (v) => up({ rivalCapital: v }), "Their cash"),
-            cr ? <span id="setup-mix">{cr.firms} property firms in town. A typical one brings {usd(cr.typical)}; you open <b>{nth(rank)} of {cr.firms + 1} firms</b>. In play, Size rank counts every owner on the street: the firms, and the families, funds and institutions besides.</span> : "Waiting for the opening market…")}
+            cr ? <span id="setup-mix">About {cr.firms} other firms in town. A typical one has {usd(cr.typical)}; you start about <b>{nth(rank)} by size</b>.</span> : "Working out the town…")}
 
           {/* ------------------------------------------------------- the rules */}
           <div className="hs-sec">Rules</div>
-          {row("Clock stops", seg(CLOCK_OPTIONS.map((c) => ({ id: c.id, label: c.label })), d.clock, (v) => up({ clock: v }), "What stops the clock"), CLOCK_LINE[d.clock])}
+          {row("The clock stops for", seg(CLOCK_OPTIONS.map((c) => ({ id: c.id, label: c.label })), d.clock, (v) => up({ clock: v }), "What stops the clock"), CLOCK_LINE[d.clock])}
           {loadError && <div className="start-err">{loadError}</div>}
         </div>
 
         {/* --------------------------------------------------------- the town */}
         <aside className="hs-town">
           {isWritten ? (
-            <div className="hs-town-written">Manhattan's streets and lots are the real ones. The seed deals the buildings, not the map.</div>
+            <div className="hs-town-written">Manhattan's streets and lots are the real ones. The seed below decides the buildings on them.</div>
           ) : (
             <>
               <div
                 className="hs-plat"
-                aria-label={`Plat map of ${islandWord}`}
+                aria-label={`Map of ${islandWord}`}
                 role="img"
                 style={{ opacity: platFresh ? 1 : 0.45 }}
                 dangerouslySetInnerHTML={plat?.svg ? { __html: plat.svg.replace("<svg ", '<svg width="100%" height="100%" ') } : undefined}
@@ -336,13 +339,13 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                   { id: "ironman", label: "Ironman" },
                   { id: "sandbox", label: "Sandbox" },
                 ], d.sandbox ? "sandbox" : d.ironman ? "ironman" : "normal", (v) => up({ sandbox: v === "sandbox", ironman: v === "ironman" }), "Mode")}
-                <div className="hs-card-note">{d.sandbox ? `${usd(SANDBOX_CASH)}, no bankruptcy, not scored.` : d.ironman ? "One save, kept by the game. Every decision stands." : "Save and load whenever you like."}</div>
+                <div className="hs-card-note">{d.sandbox ? `${shortUsd(SANDBOX_CASH)} to spend, you cannot go bankrupt, and the game is not scored.` : d.ironman ? "The game keeps one save. You cannot go back on a decision." : "Save and load whenever you like."}</div>
                 <div className="hs-card-rule" />
                 <dl className="hs-card-facts">
                   <dt>Firm</dt><dd>{d.firmName.trim() || firmPlaceholder}</dd>
-                  <dt>Capital</dt><dd className="mono">{shortUsd(opening)}</dd>
-                  <dt>Family book</dt><dd>{d.inherit ? `${d.inherit} buildings · ${HOME_LABEL[d.home].toLowerCase()}` : "none"}</dd>
-                  <dt>Rivals</dt><dd>{cr ? <>{cr.firms} firms · you open {nth(rank)}</> : "—"}</dd>
+                  <dt>Starting cash</dt><dd className="mono">{shortUsd(opening)}</dd>
+                  <dt>Inherited</dt><dd>{d.inherit ? `${d.inherit} buildings · ${HOME_LABEL[d.home].toLowerCase()}` : "none"}</dd>
+                  <dt>Competitors</dt><dd>{cr ? <>about {cr.firms} · you start about {nth(rank)}</> : "—"}</dd>
                 </dl>
                 <div className="hs-card-rule" />
                 <div className="hs-card-k">Seed</div>
@@ -358,7 +361,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 </div>
                 {/* playtest P9: the seed draws the map only; the market is dealt fresh each game
                     (owner, Oct 2026: "the economy random every single time"; store.ts startRun) */}
-                <div className="hs-card-note">{badSeed ? "Enter a whole number from 1 to 4294967295." : "The same seed draws the same town. The market in it is new each game."}</div>
+                <div className="hs-card-note">{badSeed ? "Enter a whole number from 1 to 4294967295." : isWritten ? "The same seed, size and build-out give the same buildings. The economy is new each game." : "The same seed, size, build-out and parks draw the same town. The economy is new each game."}</div>
               </div>
         </aside>
       </div>
@@ -368,18 +371,20 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <span className="start-foot-town">
             {d.sandbox && <span className="setup-badge">SANDBOX</span>}
             {d.ironman && !d.sandbox && <span className="setup-badge">IRONMAN</span>}
-            {`${cities.find((c) => c.id === d.island)?.name} · ${sizeName}`} · {devName} · {shortUsd(opening)}
+            {`${cities.find((c) => c.id === d.island)?.name} · ${size}`} · {devName} · {shortUsd(opening)}
           </span>
           <span className="start-foot-note">
             {summary ? summary + " · " : ""}seed <span className="mono">{d.seed}</span>
           </span>
         </div>
         <div className="setup-foot-act">
-          <button type="button" className="setup-btn" onClick={() => { setD(fresh()); setCashText(null); }}>Standard game</button>
+          <button type="button" className="setup-btn" title={`A new island, ${sizeName(DEFAULT_CITY, defaultSize(DEFAULT_CITY))} size, with ${shortUsd(DEFAULT_START_CASH)}`} onClick={() => { setD(draft(true)); setCashText(null); }}>Standard game</button>
           <button type="button" className="setup-btn" onClick={randomiseAll}>Randomise</button>
-          <button className="start-go" disabled={phase !== "menu" || badSeed || badCash} onClick={breakGround}>Break ground ▸</button>
+          <button className="start-go" disabled={phase !== "menu" || badSeed || badCash}
+            title={badSeed ? "Fix the seed first" : badCash ? "Fix the starting cash first" : undefined} onClick={() => leave(breakGround)}>Break ground ▸</button>
         </div>
       </div>
+      {leaveCard}
     </div>
   );
 }
@@ -387,11 +392,4 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
 /** $2.5M, $20M, $1B: the setup page's money, without trailing zeros. */
 function shortUsd(v: number) {
   return v >= 1e9 ? `$${+(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${+(v / 1e6).toFixed(2)}M` : usd(v);
-}
-
-// Lot count goes as the square of the scale. The standard island is about
-// 1,420 lots measured — a preview of a decision, not a promise.
-function lotsAt(k: number) {
-  const n = 1420 * k * k;
-  return n >= 1000 ? `${(n / 1000).toFixed(n < 3000 ? 1 : 0)}k lots` : `${Math.round(n / 50) * 50} lots`;
 }

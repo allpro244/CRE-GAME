@@ -361,9 +361,10 @@ pub fn act_held(name: &str, args: &str) -> Result<String, String> {
         let (before, out) = (patch::marked(&was), answer_from(name, s, args, &was));
         #[cfg(not(target_arch = "wasm32"))]
         let (before, out) = std::thread::scope(|t| {
-            let before = t.spawn(|| patch::marked(&was));
+            // (a PC that refuses the thread writes it out here)
+            let before = std::thread::Builder::new().spawn_scoped(t, || patch::marked(&was)).ok();
             let out = answer_from(name, s, args, &was);
-            (before.join().unwrap_or_else(|_| Err("write: the state before".into())), out)
+            (before.map_or_else(|| patch::marked(&was), |b| b.join().unwrap_or_else(|_| Err("write: the state before".into()))), out)
         });
         let (before, out) = (before?, out?);
         let changed = patch::delta(&before, &patch::marked(s)?);

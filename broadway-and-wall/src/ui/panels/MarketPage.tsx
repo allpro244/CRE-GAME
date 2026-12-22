@@ -7,8 +7,8 @@ import { CLASS_LABEL, type ParcelRecord, type ParcelTable } from "@/data/types";
 import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf } from "@/iface/gen/value";
-import type { ScoreParts } from "@/shared/types/engine/value";
+import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf, marketValueBridge } from "@/iface/gen/value";
+import type { ScoreParts, ValueBridge } from "@/shared/types/engine/value";
 import { buyBoxSet, inBuyBox, landPencils } from "@/iface/gen/buybox";
 import type { BuyBox } from "@/shared/types/engine/buybox";
 import { spendable } from "@/iface/gen/credit";
@@ -19,7 +19,7 @@ import { marketAppetite, gradeOf } from "@/iface/gen/rivals";
 import { houseBrokerName, brokerScore } from "@/iface/gen/broker";
 import { EARLY_FEES, EARLY_WINDOW_M } from "@/shared/broker";
 import { usd, sf, pct } from "@/ui/format";
-import { BrokerCalls, liveBrokerCalls } from "@/ui/panels/broker";
+import { BrokerCalls, BrokerSwitch, liveBrokerCalls } from "@/ui/panels/broker";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { cashToClose } from "@/ui/afford";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -263,7 +263,7 @@ export function NewsText({ text }: { text: string }) {
       <button
         key={`${mt.index}-${bbl}`}
         className="news-link"
-        title="Go to it"
+        title="Show on map"
         onClick={(ev) => { ev.stopPropagation(); focus(bbl, true); }}
       >{label}</button>,
     );
@@ -314,10 +314,23 @@ function listingScore(game: GameState, rec: ParcelRecord, li: { bbl: string; con
 function scoreTitle(sp: ScoreParts): string {
   const b = sp.building;
   if (!b) return `Score ${sp.score}/100 · location ${sp.location}/100`;
-  return `Score ${sp.score}/100 — what a tenant shops on\n`
+  return `Score ${sp.score}/100: how a tenant ranks it\n`
     + `Location ${sp.location}/100 (${Math.round(sp.locWeight * 100)}% of the score)\n`
     + `Building ${b.score}/100, Class ${b.grade} (${Math.round((1 - sp.locWeight) * 100)}%):\n`
     + `  build quality ${b.structure}/40 · condition ${b.condition}/35 · newness ${b.competitiveness}/25`;
+}
+
+/** Lease years as a row prints them: "0.0" read as no leases at all. */
+const leaseYears = (y: number) => (y < 0.05 ? "under 0.1" : y.toFixed(1));
+
+/** Why today's cap rate will not last: the repairs the building needs, and the income above market that ends with its
+ *  leases, when together they pass a fifth of the ask. The amounts are the steps of the appraisal its own page shows. */
+function capNote(br: ValueBridge | null, ask: number): string | undefined {
+  if (!br) return undefined;
+  const cost = (k: string) => Math.max(0, -(br.steps.find((s) => s.key === k)?.v ?? 0));
+  const repairs = cost("catchUp"), leases = br.info.leases > 0 ? cost("leaseRoll") : 0;
+  if (repairs + leases <= 0.2 * ask) return undefined;
+  return [repairs > 0.02 * ask && `Before ${usd(repairs)} of repairs.`, leases > 0.02 * ask && "Income falls when leases end."].filter(Boolean).join(" ");
 }
 
 /** A listing's disclosed roll in two numbers: the average contract rent, $/sf a year by feet let, and the weighted average lease term left, years (leasing.ts `walt`). Null where there is no roll of named leases to read (dirt, flats, an undisclosed building). */
@@ -336,6 +349,35 @@ function rollRead(ip: { h: Holding | null; disclosed: boolean } | null, month: n
   }
   if (!ip?.h || !(sf > 0)) return null;
   return { rent: rent / sf, walt: comSf > 0 ? walt(ip.h, month) : null };
+}
+
+/** One of the trouble-loan lists: five rows, the rest behind a button. */
+function TroubleList<T>({ title, items, row }: { title: string; items: T[]; row: (x: T) => { key: string; bbl: string; meta: string; until?: number } }) {
+  const parcels = useStore((s) => s.parcels)!;
+  const game = useStore((s) => s.game)!;
+  const [all, setAll] = useState(false);
+  if (!items.length) return null;
+  return (
+    <div>
+      <div className="page-section" style={{ marginTop: 4 }}>{title} · {items.length}</div>
+      <div className="mini-list">
+        {(all ? items : items.slice(0, 5)).map((x) => {
+          const r = row(x);
+          return (
+            <button key={r.key} className="neighbor" title={r.until ? `Open building. For sale until ${monthLabel(r.until)}` : "Open building"} onClick={() => { useStore.getState().focus(r.bbl); useStore.getState().setPage("property"); }}>
+              <span className="neighbor-addr">{resolveRec(parcels, game, r.bbl)?.address ?? r.bbl}</span>
+              <span className="neighbor-meta mono">{r.meta}</span>
+            </button>
+          );
+        })}
+      </div>
+      {items.length > 5 && (
+        <button type="button" className="btn btn-sm" style={{ marginTop: 4 }} onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function MarketPage() {
@@ -360,7 +402,7 @@ export function MarketPage() {
     .filter((h) => h.sale)
     .map((h) => ({ bbl: h.bbl, ask: h.sale!.ask, mine: true as const, distress: false, reason: undefined, sale: h.sale! })), [nativeReadsVersion(), game.holdings]);
   const live = game.listings.length + mine.length;
-  const distress = game.listings.filter((l) => l.distress).length;
+  const pressed = game.listings.filter(underPressure).length;
   const frames = game.listings.filter((l) => l.halfBuilt).length;
   // Street / REO packages — not the player's own portfolioSale. These are the
   // books banks put out after a seizure; they used to raise an alert with no desk.
@@ -380,12 +422,14 @@ export function MarketPage() {
   const cityLoans = Object.values(game.cityLoans ?? {});
   const inWorkout = cityLoans.filter((l) => l.status === "workout");
   const onWatch = cityLoans.filter((l) => l.status === "watch");
+  const loanRow = (l: (typeof cityLoans)[number]) => ({ key: l.bbl, bbl: l.bbl, meta: `owes ${l.lender} ${usd(l.balance)} · worth ${usd(l.origValue)} when lent` });
   // COLLAPSIBLE, AND OPEN WHEN IT MATTERS. Opens when banks have noticed
   // sales, or when a receiver book is upstairs —
   // otherwise eleven months of watchlist stays tucked away.
   const distressShown = distressOpen ?? !!(bankFcls.length || streetBooks.length || reo.length);
-  const distressLabel = ["Distress", reo.length ? `${reo.length} REO` : "", bankFcls.length ? `${bankFcls.length} noticed` : "",
-    inWorkout.length ? `${inWorkout.length} workout` : "", onWatch.length ? `${onWatch.length} watch` : ""].filter(Boolean).join(" · ");
+  const distressLabel = ["Trouble loans", reo.length ? `${reo.length} bank-owned` : "", bankFcls.length ? `${bankFcls.length} foreclosure sale${bankFcls.length === 1 ? "" : "s"}` : "",
+    inWorkout.length ? `${inWorkout.length} in default` : "", onWatch.length ? `${onWatch.length} at risk` : "",
+    reo.length + bankFcls.length + inWorkout.length + onWatch.length ? "" : "none"].filter(Boolean).join(" · ");
   return (
     <div>
       {/* ONE LINE, NOT A STRIP OF TILES (cleanup plan §3). Five tiles, a
@@ -394,15 +438,15 @@ export function MarketPage() {
           distress pipeline is the toggle at the end of the line. */}
       <div className="mkt-line">
         <span className="mkt-fig"><b className="mono">{live}</b> on the market</span>
-        {distress > 0 && <span className="mkt-fig neg" title="Motivated sellers · ask under appraisal"><b className="mono">{distress}</b> motivated</span>}
-        {streetBooks.length > 0 && <span className="mkt-fig neg" title="Receiver packages and fund wind-downs · one price"><b className="mono">{streetBooks.length}</b> book{streetBooks.length === 1 ? "" : "s"} for sale</span>}
-        {frames > 0 && <span className="mkt-fig" title="Half-built frames on the tape"><b className="mono">{frames}</b> half-built</span>}
-        <span className="mkt-fig" title="How many funded buyers the tape has this month">buyers <b>{
-          marketAppetite(game) < 0.6 ? "none" : marketAppetite(game) < 0.9 ? "thin"
-            : marketAppetite(game) > 1.15 ? "strong" : "normal"}</b></span>
+        {pressed > 0 && <span className="mkt-fig" title="These owners are under pressure to sell. Some still ask more than the appraisal."><b className="mono">{pressed}</b> motivated or forced</span>}
+        {streetBooks.length > 0 && <span className="mkt-fig" title="Buildings sold together at one price"><b className="mono">{streetBooks.length}</b> package{streetBooks.length === 1 ? "" : "s"} for sale</span>}
+        {frames > 0 && <span className="mkt-fig" title="Buildings whose builder failed before finishing"><b className="mono">{frames}</b> half-built</span>}
+        <span className="mkt-fig" title="How much cash competitors have to buy with this month, against their usual. Fewer buyers means less competition for you, and lower prices when you sell">buyers: <b>{
+          marketAppetite(game) < 0.6 ? "almost none" : marketAppetite(game) < 0.9 ? "few"
+            : marketAppetite(game) > 1.15 ? "many" : "normal"}</b></span>
         <button type="button" className={"mkt-toggle" + (distressShown ? " mkt-toggle-on" : "")}
           aria-expanded={distressShown}
-          title={distressShown ? "Collapse" : "Foreclosure pipeline · REO, noticed sales, workouts, watchlist"}
+          title={distressShown ? "Hide the lists" : "Show buildings that banks took back, and loans that may end the same way"}
           onClick={() => setDistressOpen(!distressShown)}>
           {distressShown ? "▾ " : "▸ "}{distressLabel}
         </button>
@@ -414,13 +458,7 @@ export function MarketPage() {
           >
             {lens === "listings" ? "Map highlight on" : "Highlight on map"}
           </button>
-          <button
-            className="btn btn-sm"
-            title={`Brokers ${game.brokersOff ? "off" : "on"} · change in Settings`}
-            onClick={() => useStore.getState().setPage("settings")}
-          >
-            {game.brokersOff ? "Brokers off" : "Brokers on"} →
-          </button>
+          <BrokerSwitch />
         </span>
       </div>
 
@@ -434,61 +472,52 @@ export function MarketPage() {
       {streetBooks.length > 0 && (
         <>
           <div className="page-section" style={{ marginTop: 10 }}
-            title="Lender packages from failed firms (4+ deeds) · price cut quarterly · all cash, no financing · rivals bid too">
-            Books for sale · {streetBooks.length}
+            title="Buildings sold together at one price, by a bank or a closing fund. Cash only, no loan. The price is cut each quarter until someone buys, and competitors can buy too.">
+            Packages for sale · {streetBooks.length}
           </div>
         <div style={{ marginBottom: 12 }}>
           {streetBooks.map((p) => {
             const disc = p.gross > 0 ? (1 - p.ask / p.gross) * 100 : 0;
-            const closing = Math.round(p.ask * 0.02);
-            const need = p.ask + closing;
+            const withClosing = (px: number) => px + Math.round(px * 0.02);
+            const need = withClosing(p.ask);
             // cash and the undrawn line — the engine's own purse (buyPortfolio)
             const purse = spendable(game, parcels).total;
-            const short = Math.max(0, need - purse);
+            const offer = bookOffers[p.id] ?? Math.round(p.ask);
             const open = expandedBook === p.id;
             const seller = p.sellerLender
-              ?? (p.sellerId ? (game.rivals?.find((r) => r.id === p.sellerId)?.name ?? "A fund") : "A seller");
+              ?? (p.sellerId ? (game.rivals?.find((r) => r.id === p.sellerId)?.name ?? "a fund") : "one seller");
             // Income, occupancy, yield — the numbers a buyer underwrites before
             // the discount means anything. See streetBookStats.
             const st = streetBookStats(game, parcels, p);
             const mix = st.byClass
               .filter((c) => c.cls !== "land")
               .slice(0, 4)
-              .map((c) => `${c.n} ${c.cls === "multifamily" ? "apt" : c.cls.slice(0, 3)}`)
-              .join(" · ");
-            const basisHint = st.basis === "receiver"
-              ? "NOI and occupancy: receiver basis (borrower's occupancy)"
+              .map((c) => `${c.n} ${CLASS_LABEL[c.cls as keyof typeof CLASS_LABEL].toLowerCase()}`)
+              .join(", ");
+            const basisHint = "Income and occupancy: " + (st.basis === "receiver"
+              ? "estimated from how full the last owner kept these buildings"
               : st.basis === "disclosed"
-                ? "NOI and occupancy: disclosed rent rolls"
+                ? "from the leases in place"
                 : st.basis === "mixed"
-                  ? "NOI and occupancy: mix of rent rolls and estimates"
-                  : "NOI and occupancy: market estimate, no rent rolls";
+                  ? "from the leases where they are shown, estimated for the rest"
+                  : "a market estimate, no leases shown");
             const monthsOut = Math.max(0, game.month - p.listedM);
             return (
               <div key={p.id} className="deal" style={{ marginBottom: 8 }}>
                 <div className="deal-head" style={{ cursor: "pointer" }} title={p.reason}
                   onClick={() => setExpandedBook(open ? null : p.id)}>
                   <span className="dim" style={{ marginRight: 6 }}>{open ? "▾" : "▸"}</span>
-                  {p.reo ? "REO · " : ""}{p.bbls.length} buildings
-                  {p.reoBorrower ? ` off ${p.reoBorrower}` : ""} · {seller}
-                  {st.occ !== null && (
-                    <span className={"mono" + (st.occ < 0.7 ? " neg" : "")} style={{ marginLeft: 10 }}>
-                      {(st.occ * 100).toFixed(0)}% occ
-                    </span>
-                  )}
-                  {st.yieldOnAsk !== null && (
-                    <span className="mono dim" style={{ marginLeft: 8 }}>
-                      {pct(st.yieldOnAsk * 100)} on ask
-                    </span>
-                  )}
+                  {p.bbls.length} buildings from {seller}{p.reoBorrower ? `, taken back from ${p.reoBorrower}` : p.reo ? ", bank-owned" : ""}
                 </div>
                 <div className="grid">
                   <Row k="Ask" v={usd(p.ask)} strong />
-                  <Row k="Sum of appraisals" v={usd(p.gross)} />
-                  <Row k="Discount" v={`${disc.toFixed(0)}%`} bad={disc > 8} />
+                  <Row k="Appraised value" v={usd(p.gross)} title="Each building's appraisal, added up" />
+                  <div className="k">{disc >= 0 ? "Below appraisal" : "Above appraisal"}</div>
+                  <div className="v mono" style={{ color: disc >= 1 ? "var(--pos)" : disc <= -1 ? "var(--neg)" : undefined }}>{Math.abs(disc).toFixed(0)}%</div>
                   <Row
                     k="Occupancy"
                     v={st.occ !== null ? `${(st.occ * 100).toFixed(0)}% · ${sf(st.leasedSf)} of ${sf(st.totSf)}` : "—"}
+                    title={basisHint}
                     warn={st.occ !== null && st.occ < 0.7}
                   />
                   <Row
@@ -498,37 +527,37 @@ export function MarketPage() {
                     title={basisHint}
                   />
                   <Row
-                    k="Going-in on ask"
+                    k="Cap at ask"
                     v={st.yieldOnAsk !== null ? pct(st.yieldOnAsk * 100) : "—"}
                     strong={st.yieldOnAsk !== null && st.yieldOnAsk > 0.08}
-                    title="In-place NOI ÷ ask"
+                    title="Cap rate: this year's income (NOI) divided by the ask"
                   />
                   <Row
-                    k="Cap on appraisal"
+                    k="Cap at appraisal"
                     v={st.yieldOnGross !== null ? pct(st.yieldOnGross * 100) : "—"}
-                    title="In-place NOI ÷ sum of appraisals"
+                    title="Cap rate: this year's income (NOI) divided by the appraised value"
                   />
-                  <Row k="Building area" v={st.totSf ? sf(st.totSf) : "sites only"} />
-                  {st.askPsf !== null && <Row k="Ask / sf" v={`$${st.askPsf.toFixed(0)}`} />}
-                  {mix && <Row k="Mix" v={mix} />}
+                  <Row k="Building area" v={st.totSf ? sf(st.totSf) : "vacant land only"} />
+                  {st.askPsf !== null && <Row k="Ask per sf" v={`$${st.askPsf.toFixed(0)}`} />}
+                  {mix && <Row k="Types" v={mix} />}
                   <Row
                     k="On the market"
-                    v={monthsOut === 0 ? monthLabel(p.listedM) : `${monthsOut} mo · since ${monthLabel(p.listedM)}`}
+                    v={monthsOut === 0 ? monthLabel(p.listedM) : `${monthsOut} month${monthsOut === 1 ? "" : "s"}, since ${monthLabel(p.listedM)}`}
                   />
-                  {p.cuts > 0 && <Row k="Price cuts" v={`${p.cuts} · quarterly`} bad />}
+                  {p.cuts > 0 && <Row k="Price cuts" v={`${p.cuts}, one each quarter`} />}
                 </div>
                 {open && (
                   <table className="tbl" style={{ marginTop: 8 }}>
                     <thead>
                       <tr>
                         <th>Property</th>
-                        <th>Class</th>
-                        <th className="num">Area</th>
-                        <th className="num">Occ</th>
-                        <th className="num">NOI / yr</th>
+                        <th>Type</th>
+                        <th className="num">Size</th>
+                        <th className="num">Occupancy</th>
+                        <th className="num" title={TIP.noi}>NOI / yr</th>
                         <th className="num">Appraised value</th>
-                        <th className="num">Share of ask</th>
-                        <th className="num">Cap on share</th>
+                        <th className="num" title="Its part of the package price, split by appraised value">Part of ask</th>
+                        <th className="num" title="Its income divided by its part of the ask">Cap at ask</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -537,7 +566,7 @@ export function MarketPage() {
                         return (
                           <tr key={a.bbl} style={{ cursor: "pointer" }} onClick={() => go(a.bbl)}>
                             <td>{a.address}</td>
-                            <td className="dim">{a.land ? "land" : a.cls}{a.floors ? ` · ${a.floors}fl` : ""}</td>
+                            <td className="dim">{a.land ? CLASS_LABEL.land : CLASS_LABEL[a.cls as keyof typeof CLASS_LABEL] ?? a.cls}{a.floors ? `, ${a.floors} floor${a.floors === 1 ? "" : "s"}` : ""}</td>
                             <td className="num">{a.land ? "—" : sf(a.sf)}</td>
                             <td className={"num" + (!a.land && a.occ < 0.7 ? " neg" : "")}>
                               {a.land ? "—" : `${(a.occ * 100).toFixed(0)}%`}
@@ -556,8 +585,7 @@ export function MarketPage() {
                 )}
                 {p.talks && (
                   <div className="hint" style={{ marginTop: 6 }}>
-                    Seller counter: {usd(p.talks.theirPrice)}
-                    {p.talks.final ? " · final" : ""}
+                    The seller wants {usd(p.talks.theirPrice)}{p.talks.final ? ". That is their last price." : "."}
                   </div>
                 )}
                 <div className="btn-row" style={{ marginTop: 8, flexWrap: "wrap", gap: 8 }}>
@@ -567,45 +595,37 @@ export function MarketPage() {
                       type="number"
                       min={0}
                       step={10000}
-                      value={bookOffers[p.id] ?? Math.round(p.ask)}
+                      value={offer}
                       onChange={(e) => setBookOffers((m) => ({ ...m, [p.id]: Number(e.target.value) }))}
                       style={{ width: 140 }}
                     />
                   </label>
                   <button
                     className="btn"
-                    onClick={() => offerStreetBook(p.id, bookOffers[p.id] ?? Math.round(p.ask))}
+                    disabled={!(offer > 0) || purse < withClosing(offer)}
+                    onClick={() => offerStreetBook(p.id, offer)}
                   >
-                    Offer {usd(bookOffers[p.id] ?? Math.round(p.ask))}
+                    Offer {usd(offer)} · {usd(withClosing(offer))} with closing costs
                   </button>
                   {p.talks && (
                     <button
                       className="btn btn-buy"
-                      disabled={purse < p.talks.theirPrice + Math.round(p.talks.theirPrice * 0.02)}
-                      title={purse < p.talks.theirPrice + Math.round(p.talks.theirPrice * 0.02) ? `Need ${usd(p.talks.theirPrice + Math.round(p.talks.theirPrice * 0.02))} incl. 2% closing · have ${usd(purse)} cash + line` : undefined}
+                      disabled={purse < withClosing(p.talks.theirPrice)}
                       onClick={() => acceptStreetBook(p.id)}
                     >
-                      Take {usd(p.talks.theirPrice)}
+                      Accept {usd(p.talks.theirPrice)} · {usd(withClosing(p.talks.theirPrice))} with closing costs
                     </button>
                   )}
-                  <button
-                    className="btn btn-buy"
-                    disabled={short > 0}
-                    title={short > 0
-                      ? `Need ${usd(need)} incl. 2% closing · short ${usd(short)}`
-                      : `${usd(p.ask)} + ~${usd(closing)} closing${need > game.cash ? ` · ${usd(need - Math.max(0, game.cash))} from the line` : ""}`
-                        + (st.yieldOnAsk !== null ? ` · ${pct(st.yieldOnAsk * 100)} going-in` : "")}
-                    onClick={() => buyStreetBook(p.id)}
-                  >
-                    Pay ask · {usd(p.ask)}
-                    {st.yieldOnAsk !== null ? ` · ${pct(st.yieldOnAsk * 100)}` : ""}
+                  <button className="btn btn-buy" disabled={purse < need} onClick={() => buyStreetBook(p.id)}>
+                    Pay ask · {usd(need)} with closing costs
                   </button>
                   <button className="btn" onClick={() => setExpandedBook(open ? null : p.id)}>
                     {open ? "Hide buildings" : "Show buildings"}
                   </button>
-                  {short > 0 && (
-                    <span className="dim">Short {usd(short)}</span>
-                  )}
+                </div>
+                <div className="hint" style={{ marginTop: 6 }}>
+                  Cash only. If the seller takes your offer you pay at once and own all {p.bbls.length} buildings. You have {usd(purse)} in cash and line of credit
+                  {purse < need ? `, ${usd(need - purse)} short of the ask with closing costs.` : "."}
                 </div>
               </div>
             );
@@ -613,10 +633,6 @@ export function MarketPage() {
         </div>
         </>
       )}
-      {/* THE DOCKET, WHEREVER THE CARD SETTING STANDS. Foreclosure lots are the
-          one thing on the tape nobody chose to sell, and they are gone in a
-          month — so they live at the TOP of the page while they are live, and
-          the button opens the same bidding sheet the card shows. */}
       {/* FORECLOSURES NEED A PLACE THAT IS ALWAYS THERE.
           The docket is published in July and the hammer falls the month after,
           so this block existed for ONE MONTH IN TWELVE and was invisible the
@@ -627,78 +643,25 @@ export function MarketPage() {
           watching the pipeline. So the section is permanent. It shows the
           docket when there is one and what is heading toward it when there is
           not, and it always says when the next one is called. */}
-      {(() => {
-        const open = distressShown;
-        if (!open) return null;
-        const reoList = reo.length > 0 && (
-          <>
-            <div className="page-section" style={{ marginTop: 4 }}>Bank-owned (REO) · {reo.length}</div>
-            <div className="hint" style={{ marginTop: 0 }}>Ask set off the loan balance</div>
-            <div className="mini-list">
-              {reo.slice(0, 15).map(({ l, off }) => {
-                const rec = resolveRec(parcels, game, l.bbl);
-                return (
-                  <button key={`${l.bbl}:${l.listedM}`} className="neighbor" onClick={() => go(l.bbl)}>
-                    <span className="neighbor-addr">{rec?.address ?? l.bbl}</span>
-                    <span className="neighbor-meta mono">
-                      {l.receiverFor ?? "a receiver"} · ask {usd(l.ask)}{off >= 0.03 ? ` · ${Math.round(off * 100)}% under mark` : ""} · until {monthLabel(l.expiresM)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        );
-        return (
-          <div className="deal" style={{ marginBottom: 10 }}>
-            {(
-              <>
-                {reoList}
-                <div className="hint">A noticed sale settles the August after its July: the lender takes the deed on its credit bid and sells it from REO</div>
-                {bankFcls.length > 0 && (
-                  <>
-                    <div className="page-section" style={{ marginTop: 8 }}>Noticed for sale · {bankFcls.length}</div>
-                    <div className="mini-list">
-                      {bankFcls.slice(0, 12).map((f) => {
-                        const rec = resolveRec(parcels, game, f.bbl);
-                        return (
-                          <button key={`${f.bbl}:${f.noticedM}`} className="neighbor" onClick={() => go(f.bbl)}>
-                            <span className="neighbor-addr">{rec?.address ?? f.bbl}</span>
-                            <span className="neighbor-meta mono">
-                              {f.lender} · {f.firm} · {usd(f.debt)} debt · sale {monthLabel(f.saleM)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-                {inWorkout.length > 0 && (
-                  <>
-                    <div className="page-section" style={{ marginTop: 8 }}>In workout · {inWorkout.length}</div>
-                    <div className="mini-list">
-                      {inWorkout.slice(0, 8).map((l) => {
-                        const rec = resolveRec(parcels, game, l.bbl);
-                        return (
-                          <button key={l.bbl} className="neighbor" onClick={() => go(l.bbl)}>
-                            <span className="neighbor-addr">{rec?.address ?? l.bbl}</span>
-                            <span className="neighbor-meta mono">
-                              {l.lender} · {usd(l.balance)} debt · {usd(l.origValue)} value at origination
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-                {bankFcls.length === 0 && inWorkout.length === 0 && onWatch.length === 0 && (
-                  <div className="hint dim">No loans on watch.</div>
-                )}
-              </>
-            )}
-          </div>
-        );
-      })()}
+      {distressShown && (
+        <div className="deal mkt-trouble" style={{ marginBottom: 10 }}>
+          <TroubleList title="Bank-owned (REO)" items={reo} row={({ l, off }) => ({
+            key: `${l.bbl}:${l.listedM}`, bbl: l.bbl, until: l.expiresM,
+            meta: `${l.receiverFor ?? "a bank"} · ask ${usd(l.ask)}${off >= 0.03 ? ` · ${Math.round(off * 100)}% below appraisal` : ""}`,
+          })} />
+          <TroubleList title="Foreclosure sales" items={bankFcls} row={(f) => ({
+            key: `${f.bbl}:${f.noticedM}`, bbl: f.bbl, meta: `owes ${f.lender} ${usd(f.debt)} · sale ${monthLabel(f.saleM)}`,
+          })} />
+          <TroubleList title="Loans in default" items={inWorkout} row={loanRow} />
+          <TroubleList title="Loans at risk" items={onWatch} row={loanRow} />
+          {bankFcls.length > 0 && (
+            <div className="hint mkt-wide">Foreclosure sales are announced in July and close in August. If nobody outbids the bank, it takes the building and lists it here.</div>
+          )}
+          {bankFcls.length === 0 && inWorkout.length === 0 && onWatch.length === 0 && (
+            <div className="hint dim mkt-wide">No {reo.length ? "other " : ""}loans in trouble.</div>
+          )}
+        </div>
+      )}
       {/* THE PHONE, ABOVE THE TAPE. An off-market file is the one thing on this
           page that nobody else can bid on and the one thing that disappears on
           a schedule; the listings will still be there next month.
@@ -708,7 +671,7 @@ export function MarketPage() {
           tape started a screen and a half down. */}
       {/* THE PHONE IS ITS OWN TAB NOW (Brokers); a live call still says so here, since it lapses */}
       {phoneLive && <button type="button" className="mkt-callout" onClick={() => useStore.getState().setPage("brokers")}>
-        {liveBrokerCalls(game).length} off-market call{liveBrokerCalls(game).length === 1 ? "" : "s"} on the phone · open Brokers →
+        {liveBrokerCalls(game).length === 1 ? "A broker is offering you a building" : `Brokers are offering you ${liveBrokerCalls(game).length} buildings`} not listed here. Open Brokers →
       </button>}
       <div className="deals-grid">
         <section style={{ gridColumn: "1 / -1" }}>
@@ -943,6 +906,7 @@ function BuyBoxEditor() {
 
 /** Sales nobody chose to make: the only reasons that earn a chip on the tape. */
 const FORCED_REASONS = new Set(["deleverage", "receiver", "fund-life", "maturity"]);
+const underPressure = (l: { distress?: boolean; reason?: string }) => !!l.distress || (!!l.reason && FORCED_REASONS.has(l.reason));
 function reasonText(r: string): string {
   return r === "merchant" ? "A builder selling what it just finished"
     : r === "fund-life" ? "A fund that must close and sell its buildings"
@@ -953,6 +917,8 @@ function reasonText(r: string): string {
               : r === "maturity" ? "The loan is due and the owner cannot repay it, so it must sell"
                 : "The owner chose to sell";
 }
+/** The tag of a sale nobody chose to make. */
+const REASON_TAG: Record<string, string> = { deleverage: "LOAN IN BREACH", receiver: "BANK-OWNED", "fund-life": "FUND CLOSING", maturity: "LOAN DUE" };
 
 // ---------------------------------------------------------------- the tape, as a search
 
@@ -966,7 +932,13 @@ const ROW_H = 30;
 // KEPT ACROSS SESSIONS (owner's decision, UI_IMPROVEMENTS_PLAN): a per-player
 // convenience in this browser only; a blocked store reads as no filters.
 function loadFilters(): Filters {
-  try { const x = JSON.parse(localStorage.getItem(FILTER_KEY) ?? "null"); return x ? { ...NO_FILTERS, ...x } : NO_FILTERS; } catch { return NO_FILTERS; }
+  try {
+    const x = JSON.parse(localStorage.getItem(FILTER_KEY) ?? "null");
+    if (!x) return NO_FILTERS;
+    const f: Filters = { ...NO_FILTERS, ...x };
+    // a type saved under an older name would show an empty list
+    return f.only === "all" || TYPES.includes(f.only) || f.only === CLASS_LABEL.land ? f : { ...f, only: "all" };
+  } catch { return NO_FILTERS; }
 }
 function saveFilters(f: Filters) { try { localStorage.setItem(FILTER_KEY, JSON.stringify(f)); } catch { /* private mode */ } }
 /** "2.5M", "750k", "$1,200,000" → dollars; blank → null. */
@@ -1003,7 +975,7 @@ function readTape(game: GameState, parcels: ParcelTable, mine: Mine[]) {
     const sp = built ? listingScore(game, rec, li) : null;
     const yours = "mine" in li;
     const v: Record<string, number | string> = {
-      addr: rec.address, cls: useLabel(rec), yr: built ? rec.yearBuilt : 0,
+      addr: rec.address, cls: typeName(rec), yr: built ? rec.yearBuilt : 0,
       area: built ? rec.bldgArea : rec.lotArea, ask: li.ask, psf,
       noi: built ? noi : -1, cap: built ? cap * 100 : -1, occ: built ? (ip?.occ ?? 0) : -1,
       rent: rr?.rent ?? -1, walt: rr?.walt ?? -1, dmd, score: sp ? sp.score : -1,
@@ -1060,7 +1032,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
       const cash = buyQuote(game, parcels, r.li.bbl, r.li.ask, "cash").equity;
       if (cash <= purse || F.reach === "cash") { m.set(r.li.bbl, cash <= purse); continue; }
       // "With a loan" is the cheque the buy file's close button asks for (the
-      // cheapest money); "Bridge too" lets the least any desk takes count (playtest M1)
+      // cheapest money); "With any loan" lets the least any desk takes count (playtest M1)
       const c = cashToClose(game, parcels, r.li.bbl, r.li.ask);
       m.set(r.li.bbl, ((F.reach === "bridge" ? c.loan : c.usual ?? c.loan) ?? Infinity) <= purse);
     }
@@ -1068,16 +1040,16 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
   }, [nativeReadsVersion(), F.reach, rows, game, parcels]);
   const hoods = useMemo(() => [...new Set(rows.map((r) => r.hood))].sort(), [nativeReadsVersion(), rows]);
   const counts: Record<string, number> = {};
-  for (const r of rows) counts[r.rec.class] = (counts[r.rec.class] ?? 0) + 1;
+  for (const r of rows) counts[r.v.cls] = (counts[r.v.cls] ?? 0) + 1;
   const shown = rows.filter((r) =>
     (!F.watched || !!game.watch?.includes(r.li.bbl))
-    && (F.only === "all" || r.rec.class === F.only)
+    && (F.only === "all" || r.v.cls === F.only)
     && (!reach || reach.m.get(r.li.bbl) === true)
     && (F.lo === null || r.li.ask >= F.lo) && (F.hi === null || r.li.ask <= F.hi)
     && (F.cap <= 0 || (r.built && r.cap * 100 >= F.cap))
     && (!F.hood || r.hood === F.hood)
     && (F.sfMin <= 0 || (r.built ? r.rec.bldgArea : 0) >= F.sfMin)
-    && (!F.forced || r.li.distress || (!!r.li.reason && FORCED_REASONS.has(r.li.reason))),
+    && (!F.forced || underPressure(r.li)),
   ).sort((a, b) => {
     if (sort) {
       const x = a.v[sort.key], y = b.v[sort.key];
@@ -1099,7 +1071,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
     setHover(bbl);
   };
   const filtered = F.watched || F.only !== "all" || F.reach !== "any" || F.lo !== null || F.hi !== null || F.cap > 0 || !!F.hood || F.sfMin > 0 || F.forced;
-  const opts: [string, string][] = [["all", "All"], ["office", "Office"], ["retail", "Retail"], ["multifamily", "Multifamily"], ["industrial", "Industrial"], ["mixed", "Mixed-Use"], ["land", "Vacant Land"]];
+  const opts = ["all", ...TYPES, CLASS_LABEL.land];
   return (
     <>
       <div className="mkt-head">
@@ -1113,22 +1085,23 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
           )}
         </div>
         <div className="mkt-chips" role="group" aria-label="Type">
-          {opts.filter(([k]) => k === "all" || counts[k] || F.only === k).map(([k, label]) => (
+          {opts.filter((k) => k === "all" || counts[k] || F.only === k).map((k) => (
             <button key={k} type="button" className={"mkt-chip" + (F.only === k ? " on" : "")} aria-pressed={F.only === k} onClick={() => setF({ only: k })}>
-              {label} <span className="mono">{k === "all" ? live : counts[k]}</span>
+              {k === "all" ? "All" : k} <span className="mono">{k === "all" ? live : counts[k] ?? 0}</span>
             </button>
           ))}
         </div>
         <div className="mkt-chips" role="group" aria-label="Within reach"
-          title="What you can close with: cash plus your undrawn line, against the cheque the buy file's close asks for with the cheapest loan. Bridge too counts the least any lender takes (short, floating money with a balloon).">
+          title="What you can afford: your cash plus your line of credit, against the cash each purchase needs from you">
           <span className="mkt-flabel">Within reach</span>
-          {([["any", "Any"], ["loan", "With a loan"], ["bridge", "Bridge too"], ["cash", "All cash"]] as [Reach, string][]).map(([k, label]) => (
-            <button key={k} type="button" className={"mkt-chip" + (F.reach === k ? " on" : "")} aria-pressed={F.reach === k} onClick={() => setF({ reach: k })}>{label}</button>
+          {([["any", "Any", "Every building, whatever it costs"], ["loan", "With a loan", "You can pay what the cheapest loan does not cover"],
+            ["bridge", "With any loan", "Counts short loans at higher rates too"], ["cash", "All cash", "You can pay the whole price and the closing costs"]] as [Reach, string, string][]).map(([k, label, tip]) => (
+            <button key={k} type="button" title={tip} className={"mkt-chip" + (F.reach === k ? " on" : "")} aria-pressed={F.reach === k} onClick={() => setF({ reach: k })}>{label}</button>
           ))}
         </div>
         <label className="mkt-field"><span className="mkt-flabel">Price</span>
           <MoneyBox v={F.lo} set={(n) => setF({ lo: n })} place="min" label="Lowest ask" />
-          <span className="dim">–</span>
+          <span className="dim">to</span>
           <MoneyBox v={F.hi} set={(n) => setF({ hi: n })} place="max" label="Highest ask" />
         </label>
         <label className="mkt-field"><span className="mkt-flabel">Cap at least</span>
@@ -1148,10 +1121,11 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
           </select>
         </label>
         <button type="button" className={"mkt-chip" + (F.forced ? " on" : "")} aria-pressed={F.forced} onClick={() => setF({ forced: !F.forced })}
-          title="Motivated sellers and sales nobody chose: bank-owned, over covenant, balloon due, fund clock">Hot &amp; forced only</button>
+          title="Owners under pressure to sell: a loan due or in breach, a fund closing, or a bank selling what it took back">Motivated or forced</button>
+        {F.only !== CLASS_LABEL.land && <span className="dim mkt-legend" title="The building needs repairs, or its leases are about to end, so the cap rate shown will drop. Point at the star for the reason"><span className="mkt-note">*</span> cap will not last</span>}
         <span className="mkt-fcount">
           {filtered ? <><b className="mono">{shown.length}</b> of {rows.length}</> : <><b className="mono">{rows.length}</b> listed</>}
-          {reach && <span className="dim"> · you can close {usd(reach.purse)}</span>}
+          {reach && <span className="dim"> · with {usd(reach.purse)} of cash and line of credit</span>}
           {filtered && <button type="button" className="pf-link mkt-clear" onClick={() => { setF0(NO_FILTERS); saveFilters(NO_FILTERS); }}>Clear</button>}
         </span>
       </div>
@@ -1160,13 +1134,13 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
       {cmp && watchedOn.length >= 2 && <Compare game={game} parcels={parcels} rows={watchedOn.slice(0, 3)} go={go} close={() => setCmp(false)} />}
       <div className="mkt-scroll" ref={scrollRef}
         onScroll={(e) => setTop((e.target as HTMLElement).scrollTop)}>
-        <table className="tbl mkt-tape">
+        <table className={"tbl mkt-tape" + (F.only === CLASS_LABEL.land ? " mkt-lots" : "")}>
           <thead>
             <tr>
               {MARKET_COLS.map((c) => {
                 const on = sort?.key === c.key;
                 return (
-                  <th key={c.key} className={(c.num ? "num" : "") + " th-sort" + (on ? " th-sort-on" : "")} title={`Sort by ${c.label}`}
+                  <th key={c.key} className={(c.num ? "num" : "") + " th-sort" + (on ? " th-sort-on" : "")} title={`${c.tip}. Click to sort.`}
                     onClick={() => setSort(on ? { key: c.key, dir: sort!.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.desc ? -1 : 1 })}>
                     {c.label}{on ? (sort!.dir === 1 ? " ▲" : " ▼") : ""}
                   </th>
@@ -1192,10 +1166,15 @@ type TapeRead = ReturnType<typeof readTape>[number];
  *  keeps a row on screen does not draw it again. */
 const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRead; game: GameState; go: (bbl: string) => void; onHover: (bbl: string | null) => void; lit: boolean }) {
         useNativeReads();
+        const parcels = useStore((s) => s.parcels)!;
         const { li, rec, built, ip, noi, goingIn, yours } = r;
         const h = yours ? game.holdings[li.bbl] : null;
         const held = r.held;
         const notToYou = !!held && held.cold;
+        const listing = "mine" in li ? undefined : li;
+        const early = listing?.earlyUntilM !== undefined ? Math.max(0, listing.earlyUntilM - game.month) : 0;
+        const half = listing?.halfBuilt;
+        const why = built && noi > 0 && !yours ? capNote(marketValueBridge(game, rec, li.bbl, gradeOf(game, rec), parcels), li.ask) : undefined;
         return (
           <tr key={li.bbl} onClick={() => go(li.bbl)} data-bbl={li.bbl}
               onMouseEnter={() => onHover(li.bbl)} onMouseLeave={() => onHover(null)}
@@ -1203,7 +1182,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
               tabIndex={0}
               title={notToYou
                 ? `${rec.address} · ${held!.name} will not sell to you`
-                : `${rec.address}${li.reason && !FORCED_REASONS.has(li.reason) ? ` · ${reasonText(li.reason)}` : ""} · open the property file`}
+                : `${rec.address}${li.reason ? ` · ${reasonText(li.reason)}` : li.distress ? " · The owner is under pressure to sell" : ""}${r.land && r.land.lr.builder <= 0 ? " · Not worth building at today's rents" : ""} · Open building`}
               className={(yours ? "row-mine" : notToYou ? "row-cold" : "") + (lit ? " mkt-lit" : "") || undefined}>
               <td>
                 {!yours && (() => {
@@ -1215,51 +1194,24 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                       onKeyDown={(e) => e.stopPropagation()}>{on ? "★" : "☆"}</button>
                   );
                 })()}
-                {"earlyUntilM" in li && li.earlyUntilM !== undefined && game.month < li.earlyUntilM && (
-                  <span className="chip chip-distress" style={{ marginRight: 6 }}
-                    title={`Off-market from ${li.quietFrom ?? game.brokerRel?.[li.via ?? ""]?.name ?? "a house broker"} · exclusive ${li.earlyUntilM - game.month} more month${li.earlyUntilM - game.month === 1 ? "" : "s"}`}>
+                {rec.address}
+                {/* THE ADDRESS, THEN THE TAGS: ahead of it, one tag alone pushed it out of the cell */}
+                {yours && <span className="chip">YOURS</span>}
+                {early > 0 && (
+                  <span className="chip chip-distress"
+                    title={`Shown to you first by ${listing?.quietFrom ?? game.brokerRel?.[listing?.via ?? ""]?.name ?? "a broker"}. Nobody else can buy it for ${early} more month${early === 1 ? "" : "s"}.`}>
                     FIRST LOOK
                   </span>
                 )}
-                {li.distress && <span className="chip chip-distress" style={{ marginRight: 6 }} title="Motivated seller · ask under appraisal">HOT</span>}
-                {/* WHY IT IS FOR SALE — a chip only when the sale is not
-                    ordinary (cleanup plan §3: "VOLUNTARY" sat on 50 of 55
-                    rows). An ordinary reason rides in the row's tooltip. */}
-                {li.reason && FORCED_REASONS.has(li.reason) && (
-                  <span className="chip" style={{ marginRight: 6 }}
-                    title={li.reason === "merchant" ? "Merchant builder selling on completion"
-                      : li.reason === "fund-life" ? "Closed-end fund at end of life · must sell"
-                        : li.reason === "estate" ? "Estate sale"
-                          : li.reason === "non-core" ? "Large firm selling a non-core asset"
-                          : li.reason === "deleverage" ? "Firm over its loan covenant · must sell"
-                          : li.reason === "receiver" ? "Lender-owned · receiver sale"
-                          : li.reason === "maturity" ? "Loan maturing that the firm cannot refinance or pay · must sell"
-                            : "Voluntary sale"}>
-                    {li.reason === "merchant" ? "MERCHANT EXIT"
-                      : li.reason === "fund-life" ? "FUND CLOCK"
-                        : li.reason === "estate" ? "ESTATE"
-                          : li.reason === "non-core" ? "NON-CORE"
-                          : li.reason === "deleverage" ? "OVER COVENANT"
-                          : li.reason === "receiver" ? "BANK-OWNED"
-                          : li.reason === "maturity" ? "BALLOON DUE" : "VOLUNTARY"}
-                  </span>
-                )}
-                {yours && <span className="chip" style={{ marginRight: 6 }}>YOURS</span>}
-                
-                {r.boxed && (
-                  <span className="chip chip-pencils" style={{ marginRight: 6 }} title="Matches your buy box">IN YOUR BOX</span>
-                )}
-                {notToYou && (
-                  <span className="chip chip-cold" style={{ marginRight: 6 }} title={held!.name}>
-                    NOT TO YOU
-                  </span>
-                )}
-                {/* DOES THE DIRT PENCIL — the trade's own residual (landRead: what a
+                {notToYou && <span className="chip chip-cold" title={`${held!.name} is refusing to deal with you`}>WON'T SELL TO YOU</span>}
+                {half && <span className="chip" title={`A building left unfinished, ${Math.round(half.progress * 100)}% done. Finishing it costs ${usd(half.costToComplete)}.`}>HALF-BUILT</span>}
+                {/* IS IT WORTH BUILDING ON — the trade's own residual (landRead: what a
                     builder can pay for this lot after cost and margin at today's rents),
                     set against the ask. Most lots have no builder bid at all, and
                     saying so here saves opening forty lots to find the two that work. */}
-                {r.land && (() => {
+                {r.land && !half && (() => {
                   const { lr } = r.land;
+                  const ask$ = `$${(li.ask / Math.max(1, rec.lotArea)).toFixed(0)}`;
                   // ...AND SAY SO WHEN THERE IS NONE. On three small lots
                   // in four the ask is the street's comparable-sales floor
                   // or a holder's option, not anything a building can pay
@@ -1267,9 +1219,9 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   // yet looked at" rather than "nothing covers its cost".
                   if (lr.builder <= 0) {
                     return (
-                      <span className="chip" style={{ marginRight: 6, opacity: 0.7 }}
-                        title={`No feasible scheme at current rents · ask $${(li.ask / Math.max(1, rec.lotArea)).toFixed(0)}/sf set by ${lr.winner === "holder" ? "holder" : "land comps"}`}>
-                        NO BUILDER BID
+                      <span className="chip" style={{ opacity: 0.7 }}
+                        title={`No new building here would make money at today's rents. The ask, ${ask$} per sf of lot, comes from ${lr.winner === "holder" ? "what the owner is holding out for" : "sales of land nearby"}.`}>
+                        NOT WORTH BUILDING
                       </span>
                     );
                   }
@@ -1277,49 +1229,48 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   // the basis; the same test the buy box applies.
                   const { pencils: works, askPsf } = r.land;
                   return (
-                    <span className={"chip" + (works ? " chip-pencils" : "")} style={{ marginRight: 6 }}
-                      title={`Residual land value $${lr.builder.toFixed(0)}/sf (${lr.scheme ? `${lr.scheme.floors} fl ${lr.scheme.use}` : "best scheme"}) · ask $${askPsf.toFixed(0)}/sf, $${(askPsf * 1.02).toFixed(0)} with closing`}>
-                      {works ? "FEASIBLE" : `BUILDER $${lr.builder.toFixed(0)}/SF`}
+                    <span className={"chip" + (works ? " chip-pencils" : "")}
+                      title={`A builder could pay $${lr.builder.toFixed(0)} per sf of lot${lr.scheme ? ` for ${lr.scheme.floors} floor${lr.scheme.floors === 1 ? "" : "s"} of ${CLASS_LABEL[lr.scheme.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? lr.scheme.use}` : ""} and still make its profit. The ask is $${askPsf.toFixed(0)}, or $${(askPsf * 1.02).toFixed(0)} with closing costs.`}>
+                      {works ? "WORTH BUILDING" : `BUILDER PAYS $${lr.builder.toFixed(0)}/SF`}
                     </span>
                   );
                 })()}
+                {/* WHY IT IS FOR SALE — a tag only when the sale is not
+                    ordinary (cleanup plan §3: "VOLUNTARY" sat on 50 of 55
+                    rows). An ordinary reason rides in the row's tooltip. */}
+                {li.reason && FORCED_REASONS.has(li.reason) ? <span className="chip" title={reasonText(li.reason)}>{REASON_TAG[li.reason]}</span>
+                  : li.distress && <span className="chip chip-distress" title="This owner is under pressure to sell">MOTIVATED</span>}
                 {/* a landmark is flagged on the listing, not first found at the demolish button (owner, 2026-12-12) */}
-                {game.landmarks?.[li.bbl] !== undefined && <span className="chip chip-landmark" style={{ marginRight: 6 }} title="Landmarked: it can never be torn down or enlarged">LANDMARK</span>}
-                {game.landmarks?.[li.bbl] === undefined && game.landmarkCalendar?.[li.bbl] && <span className="chip chip-landmark" style={{ marginRight: 6 }} title="The landmarks commission votes on it soon; designated, it can never be torn down">UP FOR LANDMARKING</span>}
-                {rec.address}
-                {"earlyUntilM" in li && li.earlyUntilM !== undefined && game.month < li.earlyUntilM && (
-                  <span className="dim">
-                    {" "}· {li.quietFrom ?? game.brokerRel?.[li.via ?? ""]?.name ?? "house"} · exclusive {li.earlyUntilM - game.month} more mo
-                  </span>
-                )}
-                <span className="dim row-open"> · Open →</span>
+                {game.landmarks?.[li.bbl] !== undefined && <span className="chip chip-landmark" title="Landmarked: it can never be torn down or enlarged">LANDMARK</span>}
+                {game.landmarks?.[li.bbl] === undefined && game.landmarkCalendar?.[li.bbl] && <span className="chip chip-landmark" title="The landmarks commission votes on it soon. If it says yes, the building can never be torn down">UP FOR LANDMARKING</span>}
+                {r.boxed && <span className="chip chip-pencils" title="Fits what you told brokers you want, on the Brokers tab">A MATCH</span>}
                 {yours && h?.sale?.bids && h.sale.bids.length > 0 && (
-                  <span className="dim mono"> · {h.sale.bids.length} bid{h.sale.bids.length === 1 ? "" : "s"} · best {usd(h.sale.bids[0].price)}</span>
+                  <span className="dim"> {h.sale.bids.length} bid{h.sale.bids.length === 1 ? "" : "s"}, best {usd(h.sale.bids[0].price)}</span>
                 )}
                 {yours && h?.sale?.offer && !(h.sale.bids && h.sale.bids.length) && (
-                  <span className="dim mono"> · {usd(h.sale.offer.price)} offered</span>
+                  <span className="dim"> {usd(h.sale.offer.price)} offered</span>
                 )}
                 {yours && h?.sale && !h.sale.offer && !(h.sale.bids && h.sale.bids.length) && (
                   <span className="dim">
-                    {h.sale.callM !== undefined ? " · OM out" : " · no offers"}
+                    {h.sale.callM !== undefined ? ` Offers due ${monthLabel(h.sale.callM)}` : " No offers yet"}
                   </span>
                 )}
               </td>
-              <td>{useLabel(rec)}</td>
+              <td>{r.v.cls}</td>
               {/* Same dash as the city register: a lot with nothing on
                   it has no year, and neither has one that was razed —
                   `built` is read off the resolved record, which carries
                   the delivery year of anything finished since. */}
               <td className="num">{built && rec.yearBuilt ? rec.yearBuilt : "—"}</td>
-              <td className="num">{built ? sf(rec.bldgArea) : sf(rec.lotArea) + " lot"}</td>
+              <td className="num">{sf(built ? rec.bldgArea : rec.lotArea)}</td>
               <td className="num">{usd(li.ask)}</td>
               <td className="num">{built ? "$" + Math.round(li.ask / Math.max(1, rec.bldgArea)) : "$" + Math.round(li.ask / Math.max(1, rec.lotArea))}</td>
               <td className="num">{built ? usd(noi) : "—"}</td>
               {/* A YIELD NEEDS INCOME. An empty building with a tax bill
                   printed "-14.80%" on the tape, which is not a cap rate
                   anybody quotes: there is nothing to capitalise. */}
-              <td className="num" title={built && noi <= 0 ? "NOI ≤ 0 · no cap rate" : undefined}>
-                {built ? (noi > 0 ? goingIn.toFixed(2) + "%" : "— vacant") : "—"}
+              <td className="num" title={built && noi <= 0 ? "Running costs and tax take all the rent, so there is no cap rate" : why}>
+                {built ? (noi > 0 ? goingIn.toFixed(2) + "%" : "no income") : "—"}{why && <span className="mkt-note">*</span>}
               </td>
               {/* THE BUILDING'S OCCUPANCY, AND IT IS A FACT.
                   This column used to be the CITY'S — occupancy(rec, econ),
@@ -1334,8 +1285,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   listing object this cell was ignoring. Measured, the
                   model read 89% where the rolls ran 69%. */}
               <td className={"num" + (ip?.disclosed ? "" : " dim")}
-                  title={ip?.disclosed ? "From the disclosed rent roll"
-                    : "Class average · no rent roll"}>
+                  title={ip?.disclosed ? "From its leases" : "Estimate: typical for this type of building"}>
                 {built ? (ip?.disclosed ? "" : "~") + ((ip?.occ ?? 0) * 100).toFixed(0) + "%" : "—"}
               </td>
               {/* DEMAND, WHERE "vs appraisal" USED TO BE. The appraisal
@@ -1350,11 +1300,11 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
               {(() => {
                 const rr = r.rr;
                 return (<>
-                  <td className="num" title={rr ? "Average contract rent of the leases in place (flats at the rent they pay), $/sf a year" : "No leases on the roll"}>{rr ? "$" + rr.rent.toFixed(2) : "—"}</td>
-                  <td className="num" title={rr?.walt != null ? "Weighted average lease term remaining, years" : rr ? "Apartment leases run a year at a time" : "No leases on the roll"}>{rr?.walt != null ? rr.walt.toFixed(1) + " y" : "—"}</td>
+                  <td className="num" title={rr ? "Average rent the tenants pay, $ per square foot a year" : "No leases"}>{rr ? "$" + rr.rent.toFixed(2) : "—"}</td>
+                  <td className="num" title={rr?.walt != null ? "Years left on the leases, on average" : rr ? "Apartments are let a year at a time" : "No leases"}>{rr?.walt != null ? <span className={rr.walt < 0.05 ? "mkt-under" : undefined}>{leaseYears(rr.walt)}</span> : "—"}</td>
                 </>);
               })()}
-              <td className="num" title="Block demand score, 0-100">
+              <td className="num" title={TIP.dmd}>
                 {Math.round(r.dmd)}
               </td>
               {(() => {
@@ -1362,7 +1312,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                 // shops on — the address and the building blended
                 // (value.ts overallScore) — with the building's letter
                 // beside it and the parts on hover.
-                if (!built) return <td className="num dim" title="A lot has no building to score · its location is the Demand column">—</td>;
+                if (!built) return <td className="num dim" title="No building to score. The Demand column rates the area">—</td>;
                 const sp = r.sp!;
                 return (
                   <td className="num" title={scoreTitle(sp)}>
@@ -1446,7 +1396,7 @@ function MiniMap({ parcels, shown, hover, onHover, onPick }: {
   return (
     <canvas ref={ref} className="mkt-map" style={{ width: MAP_W, height: MAP_H }} role="img"
       aria-label={`Map of the ${shown.length} listings shown`}
-      title="Where they are · click a dot to find its row"
+      title="Where they are. Click a dot to find its row"
       onMouseMove={(e) => onHover(near(e))} onMouseLeave={() => onHover(null)}
       onClick={(e) => { const b = near(e); if (b) onPick(b); }} />
   );
@@ -1454,26 +1404,31 @@ function MiniMap({ parcels, shown, hover, onHover, onPick }: {
 
 /**
  * SIDE BY SIDE (§1c). Two or three starred buildings in columns, the better
- * figure in each row marked. Every number is the memo's own (readMemo) or the
- * lenders' (cashToClose), the same ones the buy file shows.
+ * figure in each row marked. Income, cap, occupancy and lease years are the
+ * list's own read of the row, so the two cannot disagree; the rent against the
+ * market is the memo's (readMemo) and the cash to close the lenders'
+ * (cashToClose), as the buy file shows them.
  */
 function Compare({ game, parcels, rows, go, close }: { game: GameState; parcels: ParcelTable; rows: TapeRead[]; go: (b: string) => void; close: () => void }) {
   useNativeReads();
   const cols = useMemo(() => rows.map((r) => {
     const m = readMemo(game, parcels, r.rec, r.li.bbl);
     const c = cashToClose(game, parcels, r.li.bbl, r.li.ask);
-    return { r, m, c };
+    const note = r.built ? capNote(marketValueBridge(game, r.rec, r.li.bbl, gradeOf(game, r.rec), parcels), r.li.ask) : undefined;
+    return { r, m, c, note };
   }), [nativeReadsVersion(), rows, game, parcels]);
-  type Line = { k: string; v: (x: typeof cols[number]) => number | null; f: (n: number) => string; best: 1 | -1 | 0; title?: string };
+  type Line = { k: string; v: (x: typeof cols[number]) => number | null; f: (n: number) => string; best: 1 | -1 | 0; title?: string; note?: (x: typeof cols[number]) => string | undefined };
   const lines: Line[] = [
-    { k: "Ask", v: (x) => x.r.li.ask, f: usd, best: -1 },
-    { k: "Cap at ask", v: (x) => (x.r.built && x.r.li.ask > 0 ? x.m.noi / x.r.li.ask : null), f: (n) => `${(n * 100).toFixed(2)}%`, best: 1, title: "In-place NOI over the ask" },
-    { k: "NOI / yr", v: (x) => (x.r.built ? x.m.noi : null), f: usd, best: 1 },
-    { k: "Occupancy", v: (x) => (x.r.built ? x.m.occ : null), f: (n) => `${Math.round(n * 100)}%`, best: 1 },
-    { k: "WALT", v: (x) => x.m.waltYrs, f: (n) => `${n.toFixed(1)} y`, best: 1, title: "Weighted average lease term left" },
-    { k: "Rent vs market", v: (x) => (x.m.inPlaceRent !== null && x.m.marketOnLet ? x.m.inPlaceRent / x.m.marketOnLet - 1 : null), f: (n) => `${n >= 0 ? "+" : "−"}${Math.abs(Math.round(n * 100))}%`, best: 0, title: "In-place rent against the market on the same feet: below market is room to grow, above is rent at risk" },
-    { k: "Cash to close", v: (x) => x.c.usual ?? x.c.loan ?? x.c.cash, f: usd, best: -1, title: "The equity with the cheapest loan, the one the buy file's close opens on; all cash when no lender quotes" },
-    { k: "Location", v: (x) => (x.r.sp ? x.r.sp.score : null), f: (n) => `${Math.round(n)}`, best: 1, title: "The location score on the tape" },
+    { k: "Ask", v: (x) => x.r.li.ask, f: usd, best: -1, title: "The price the seller wants" },
+    { k: "Cap at ask", v: (x) => (x.r.built && x.r.noi > 0 ? x.r.goingIn : null), f: (n) => `${n.toFixed(2)}%`, best: 1, note: (x) => x.note,
+      title: "Cap rate: this year's income (NOI) divided by the ask, before repairs" },
+    { k: "NOI / yr", v: (x) => (x.r.built ? x.r.noi : null), f: usd, best: 1, title: TIP.noi },
+    { k: "Occupancy", v: (x) => (x.r.built && x.r.ip ? x.r.ip.occ : null), f: (n) => `${Math.round(n * 100)}%`, best: 1, title: "Share of the space that is rented today" },
+    { k: "Lease years", v: (x) => x.r.rr?.walt ?? null, f: leaseYears, best: 1, title: "Years left on the leases, on average (WALT)" },
+    { k: "Rent vs market", v: (x) => (x.m.inPlaceRent !== null && x.m.marketOnLet ? x.m.inPlaceRent / x.m.marketOnLet - 1 : null), f: (n) => `${n >= 0 ? "+" : "−"}${Math.abs(Math.round(n * 100))}%`, best: 0, title: "What the tenants pay against today's market rent. Below market, rents can rise when leases end; above it, they are likely to fall" },
+    { k: "Cash to close", v: (x) => x.c.usual ?? x.c.loan ?? x.c.cash, f: usd, best: -1, title: "The cash you need to buy it with the cheapest loan, or the whole price when no lender offers one" },
+    { k: "Score", v: (x) => (x.r.sp ? x.r.sp.score : null), f: (n) => `${Math.round(n)}`, best: 1, title: "Area and building together, 0 to 100" },
+    { k: "Location", v: (x) => (x.r.sp ? x.r.sp.location : null), f: (n) => `${Math.round(n)}`, best: 1, title: "The area alone, 0 to 100" },
   ];
   return (
     <section className="mkt-cmp" aria-label="Compare the shortlist">
@@ -1482,7 +1437,7 @@ function Compare({ game, parcels, rows, go, close }: { game: GameState; parcels:
         {cols.map((x) => (
           <div key={x.r.li.bbl} className="mkt-cmp-h">
             <b title={x.r.rec.address}>{x.r.rec.address}</b>
-            <span className="dim">{useLabel(x.r.rec)} · {x.r.hood}</span>
+            <span className="dim">{x.r.v.cls} · {x.r.hood}</span>
           </div>
         ))}
         {lines.map((l) => {
@@ -1493,9 +1448,10 @@ function Compare({ game, parcels, rows, go, close }: { game: GameState; parcels:
           const best = b0 !== null && ok.some((v) => l.f(v) !== l.f(b0)) && ok.filter((v) => l.f(v) === l.f(b0)).length === 1 ? b0 : null;
           return [
             <div key={l.k} className="mkt-cmp-k" title={l.title}>{l.k}</div>,
-            ...vals.map((v, i) => (
-              <div key={l.k + i} className={"mkt-cmp-v mono" + (best !== null && v === best ? " best" : "")}>{v === null ? "—" : l.f(v)}</div>
-            )),
+            ...vals.map((v, i) => {
+              const note = v === null ? undefined : l.note?.(cols[i]);
+              return <div key={l.k + i} title={note} className={"mkt-cmp-v mono" + (best !== null && v === best ? " best" : "")}>{v === null ? "—" : l.f(v)}{note && <span className="mkt-note">*</span>}</div>;
+            }),
           ];
         })}
         <div />

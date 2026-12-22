@@ -330,7 +330,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
             </>
           ) : studio && bench === "build" ? (
             <>
-              <div className="pf-stage-bar"><span className="pf-stage-t">The scheme</span></div>
+              <div className="pf-stage-bar"><span className="pf-stage-t">Your building</span></div>
               <BuildStage game={game} parcels={parcels} bbl={bbl} model={GODOT || can3d ? <SchemeViewer height="100%" hold={studio.trying} /> : undefined} />
             </>
           ) : f.built ? (
@@ -744,7 +744,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
         {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
           : bench === "site" ? <SiteBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} />
           : bench === "build"
-          ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} onSite={() => onBench("site", "assemble")} />
+          ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} onSite={() => onBench("site", "assemble")} onBench={onBench} />
           : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} onBench={onBench} />}
       </div>
     );

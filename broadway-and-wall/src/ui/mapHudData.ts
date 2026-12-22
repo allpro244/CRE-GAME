@@ -29,7 +29,7 @@ export function mapHudSnapshot(game: GameState, parcels: ParcelTable | null): Ma
       bbl: d.bbl,
       address,
       deliverM: d.deliverM,
-      label: `${address} · delivers ${monthLabel(d.deliverM)}`,
+      label: `${address} · opens ${monthLabel(d.deliverM)}`,
     });
   }
   deliveries.sort((a, b) => a.deliverM - b.deliverM);

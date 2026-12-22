@@ -56,7 +56,8 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
     rows.push({
       bbl: x.bbl, borrower: r?.name ?? "—", yours: false, dev: false,
       klass: x.klass, district: districtLabel(rec),
-      balance: x.balance, rate: x.ratePct, matM: x.maturityM,
+      // the share this lender keeps; the rest of a big loan was sold to banks out of town
+      balance: x.balance * (x.share ?? 1), rate: x.ratePct, matM: x.maturityM,
       // the loan's own first balance is not kept: today's over the first value read below today's own figure
       origLtv: null,
       curLtv: v > 0 ? x.balance / v : null,
@@ -72,7 +73,8 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
     rows.push({
       bbl: x.bbl, borrower: x.holder, yours: false, dev: false,
       klass: x.klass, district: districtLabel(rec),
-      balance: x.balance, rate: x.ratePct, matM: x.maturityM,
+      // the share this lender keeps; the rest of a big loan was sold to banks out of town
+      balance: x.balance * (x.share ?? 1), rate: x.ratePct, matM: x.maturityM,
       origLtv: null, curLtv: x.value > 0 ? x.balance / x.value : null,
       status: x.status === "default" ? `${x.arrearsMs} month${x.arrearsMs === 1 ? "" : "s"} behind` : x.status, bad: x.status !== "current",
     });

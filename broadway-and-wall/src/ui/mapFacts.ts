@@ -72,8 +72,8 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
           bbl: h.bbl, glyph: "⚖", cls: "danger", route: "debt", rank: RANK_COVENANT,
           // a breach is not a sweep yet: the cash is kept only once `sweep` is on
           label: h.loan.sweep
-            ? "Loan terms broken · the lender keeps this building's cash · click for Debt"
-            : "Loan terms broken · the lender may start keeping this building's cash · click for Debt",
+            ? "Loan covenant broken · the lender keeps this building's cash · click for Debt"
+            : "Loan covenant broken · the lender may start keeping this building's cash · click for Debt",
         });
       }
       const mo = h.loan.maturityM - m;
@@ -127,7 +127,7 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
   for (const d of Object.values(g.developments ?? {})) {
     put({
       bbl: d.bbl, glyph: "▲", cls: "neutral", route: "focus", rank: RANK_DELIVERY,
-      label: `Your building under construction · delivers ${monthLabel(d.deliverM)}`,
+      label: `Your building under construction · opens ${monthLabel(d.deliverM)}`,
     });
   }
 

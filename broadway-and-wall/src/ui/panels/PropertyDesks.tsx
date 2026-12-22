@@ -613,6 +613,8 @@ export function AssembleSection({
   if (!children.length && !eligible.length && !blocked.length) return null;
 
   // what can stand on the lot: height and floorplate limits too, not the lot times its FAR
+  // the engine draws the largest building on a lot as it stands, never on one that might be: a joined site is read by its zoning
+  const zonedSf = (r: typeof rec) => r.lotArea * Math.max(r.farMaxComm, r.farMaxRes);
   const canBuild = (r: typeof rec) => { const b = maxBuildable(r); return `${sf(b.gsf)} buildable, ${b.floors} floor${b.floors === 1 ? "" : "s"}`; };
   const livePicked = picked.filter((n) => eligible.some((x) => x.bbl === n));
   const pickedDeeds = livePicked.reduce((a, n) => a + siteDeeds(game, n).length, 0);
@@ -687,8 +689,8 @@ export function AssembleSection({
           {livePicked.length > 0 && !selfBlocked && (
             <>
               <div className="grid">
-                <Row k="Joined site" v={`${sf(after.lotArea)} · ${canBuild(after)}`} strong />
-                <Row k="Today" v={`${sf(rec.lotArea)} · ${canBuild(rec)}`} />
+                <Row k="Joined site" v={`${sf(after.lotArea)} · zoning allows ${sf(zonedSf(after))} of floor space`} strong />
+                <Row k="Today" v={`${sf(rec.lotArea)} · zoning allows ${sf(zonedSf(rec))} · ${canBuild(rec)}`} />
                 {(() => {
                   const before = plateEfficiency(rec.lotArea * 0.62);
                   const after = plateEfficiency((rec.lotArea + addedArea) * 0.62);
@@ -926,7 +928,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
             max={vq.maxFar / vq.currentFar}
             step={0.05}
             onChange={setFarMultiple}
-            format={() => `${vq.targetFar.toFixed(1)} FAR · ${farMultiple.toFixed(2)}× today's · ${sf(maxBuildable({ ...rec, farMaxComm: vq.targetFar, farMaxRes: vq.targetFar }).gsf)} buildable`}
+            format={() => `${vq.targetFar.toFixed(1)} FAR · ${farMultiple.toFixed(2)}× today's · ${sf(vq.targetFar * rec.lotArea)} of floor space`}
             marks={[{ at: 1.34, label: "ordinary" }, { at: 2, label: "2×" }, { at: 3, label: "3×" }]}
             hint={`You can ask for up to ${vq.maxFar.toFixed(1)} FAR here. A bigger request costs more and takes longer, and the board grants only what the best building needs.`}
           />

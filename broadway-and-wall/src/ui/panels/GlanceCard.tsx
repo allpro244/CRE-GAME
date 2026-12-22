@@ -39,8 +39,8 @@ function Fig({ k, v, bad, warn, title }: { k: string; v: string; bad?: boolean; 
 function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: string; tab: "leasing" | "money" | "build" } | null {
   const m = game.month;
   const dev = game.developments[h.bbl];
-  if (dev) return { text: `Under construction · delivers ${monthLabel(dev.deliverM)}`, tab: "build" };
-  if (h.loan?.sweep) return { text: "Loan terms broken · the lender keeps the cash", tab: "money" };
+  if (dev) return { text: `Under construction · opens ${monthLabel(dev.deliverM)}`, tab: "build" };
+  if (h.loan?.sweep) return { text: "Loan covenant broken · the lender keeps the cash", tab: "money" };
   if (h.loan && h.loan.maturityM - m <= 12) return { text: `Loan due ${monthLabel(h.loan.maturityM)} · ${usd(h.loan.balance)}`, tab: "money" };
   const soon = h.tenants.filter((t) => t.endM - m <= 12).sort((a, b) => a.endM - b.endM);
   if (soon.length) {

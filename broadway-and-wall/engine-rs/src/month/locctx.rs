@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 use crate::state::JsMap;
 use crate::state::types::*;
-use super::{lots, tenantmkt as tm};
+use super::tenantmkt as tm;
 use super::tables as T;
 
 /// A JavaScript Map keyed by a number: insertion order, a set on a key keeps its place.
@@ -57,21 +57,23 @@ impl LocCtx {
 }
 
 /// tenantMarket.ts locCtx (built afresh: the caller keeps it for the month)
-pub fn loc_ctx(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> LocCtx {
+pub fn loc_ctx(s: &GameState, p: &JsMap<ParcelRecord>) -> LocCtx {
+    // a lot's place is its centroid, which nothing built on it moves: read off the parcel table, not a resolved record
+    let place = |bbl: &str| p.get(bbl).and_then(tm::pos_of);
     let mut at: OrdMap<[f64; 2]> = OrdMap::new();
     let mut heads: HashMap<u64, f64> = HashMap::new();
-    let mut place_all = |ts: &[Tenant], bbl: &str, snap: &mut lots::TownSnap| {
+    let mut place_all = |ts: &[Tenant], bbl: &str| {
         let mut pl: Option<Option<[f64; 2]>> = None;
         for t in ts {
             let Some(fid) = t.fid.map(|v| v.0) else { continue };
             if t.r#use == Some(TenantUse::Multifamily) { continue; }
-            if pl.is_none() { pl = Some(lots::resolve_rec(p, s, snap, bbl).and_then(|r| tm::pos_of(&r))); }
+            if pl.is_none() { pl = Some(place(bbl)); }
             if let Some(Some(q)) = pl { at.set(fid, q); }
             heads.insert(key_bits(fid), tm::tenant_heads(t));
         }
     };
-    if let Some(r) = s.econ.streetRolls.as_ref() { for (bbl, roll) in r.0.iter() { place_all(&roll.t, bbl, snap); } }
-    for (bbl, h) in s.holdings.0.iter() { place_all(&h.tenants, bbl, snap); }
+    if let Some(r) = s.econ.streetRolls.as_ref() { for (bbl, roll) in r.0.iter() { place_all(&roll.t, bbl); } }
+    for (bbl, h) in s.holdings.0.iter() { place_all(&h.tenants, bbl); }
     let mut pts: HashMap<u64, Vec<f64>> = HashMap::new();
     let add = |pts: &mut HashMap<u64, Vec<f64>>, fid: f64, q: [f64; 2], h: f64, kind: f64| { pts.entry(key_bits(fid)).or_default().extend([q[0], q[1], h, kind]); };
     let mut ind: OrdMap<f64> = OrdMap::new();
@@ -108,7 +110,7 @@ pub fn loc_ctx(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap
                 }
             }
             for (fid, m) in acc.iter() { for (b, w) in m.iter() {
-                let q = *home.entry(key_bits(b)).or_insert_with(|| R.blocks.get(b as usize).and_then(|bb| lots::resolve_rec(p, s, snap, bb)).and_then(|r| tm::pos_of(&r)));
+                let q = *home.entry(key_bits(b)).or_insert_with(|| R.blocks.get(b as usize).and_then(|bb| place(bb)));
                 if let Some(q) = q { add(&mut pts, fid, q, commute_h * w, 1.0); }
             } }
         } }

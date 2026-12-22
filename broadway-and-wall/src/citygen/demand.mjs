@@ -338,3 +338,21 @@ export function balanceUses(lots, { seed, density, districts, planV = 18, finish
     mixBefore: pct(before), mixTarget: pct(target), mix: pct(stock, delivered),
   };
 }
+
+/**
+ * A town whose uses are already a fact (the handmade Manhattan: each building's
+ * use comes off the tax roll with it). Nothing changes use; the region record
+ * the engine opens on is the census's own.
+ */
+export function recordUses(lots, { metro, people, regionPeople }) {
+  const stock = { office: 0, retail: 0, industrial: 0, multifamily: 0 };
+  for (const b of lots) {
+    const pp = b.pf.properties;
+    if (pp.bldgclass === "RM" && pp.unitsres > 0) pp.upper = "homes";
+    const legs = legsOf(pp, rentableArea(pp.bldgarea, pp.numfloors), 23);
+    if (legs) for (const k of CLASSES) stock[k] += legs[k];
+  }
+  const F = CLASSES.reduce((a, k) => a + stock[k], 0);
+  return { metro, regionShare: +(people / regionPeople).toFixed(5), moved: 0,
+    mix: Object.fromEntries(CLASSES.map((k) => [k, +(stock[k] / F).toFixed(4)])) };
+}

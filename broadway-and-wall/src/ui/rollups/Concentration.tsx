@@ -5,7 +5,7 @@ import { useStore } from "@/state/store";
 import { CLASS_COLOR } from "@/data/types";
 import { useLabel } from "@/ui/panels/shared";
 import type { AssetClass } from "@/data/types";
-import { resolveRec, ownedHoldingValue } from "@/iface/gen/value";
+import { resolveRec, ownedHoldingValue, useRentableSf, flatsRollPsf } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 import "./rollups.css";
 
@@ -21,7 +21,8 @@ import "./rollups.css";
  * Use and district weigh by appraised value (`ownedHoldingValue`, the same
  * mark the book table prints), because a building is exposure whether or not
  * it is currently earning. The trade bar weighs by contract rent, because a
- * sector you are exposed to THROUGH TENANTS hits the income first.
+ * industry you are exposed to THROUGH TENANTS hits the income first. The flats'
+ * rent is in that bar as one share: it is income no industry can take with it.
  */
 
 // The class bar keeps the map's own class colors. District and trade have no
@@ -32,6 +33,7 @@ const CYCLE = [
   CLASS_COLOR.office, CLASS_COLOR.retail, CLASS_COLOR.multifamily, CLASS_COLOR.industrial, CLASS_COLOR.land,
 ];
 const OTHER = "var(--ink-dim)";
+const FLATS = "Flats";
 
 interface Share { name: string; amt: number; color: string; }
 
@@ -40,7 +42,7 @@ function shares(m: Map<string, number>, color: (name: string, i: number) => stri
   const all = [...m.entries()].sort((a, b) => b[1] - a[1]);
   const head = all.slice(0, 6).map(([name, amt], i) => ({ name, amt, color: color(name, i) }));
   const tail = all.slice(6).reduce((a, [, v]) => a + v, 0);
-  if (tail > 0) head.push({ name: "everything else", amt: tail, color: OTHER });
+  if (tail > 0) head.push({ name: "Everything else", amt: tail, color: OTHER });
   return head;
 }
 
@@ -100,6 +102,12 @@ export function Concentration() {
         const name = t.sector.charAt(0).toUpperCase() + t.sector.slice(1);
         bySector.set(name, (bySector.get(name) ?? 0) + rent);
       }
+      const flats = useRentableSf(rec, "multifamily") * (h.occ ?? 0);
+      if (flats > 0) {
+        const rent = flats * flatsRollPsf(rec, game.econ, h);
+        totRent += rent;
+        bySector.set(FLATS, (bySector.get(FLATS) ?? 0) + rent);
+      }
     }
     return {
       totV, totRent,
@@ -117,12 +125,12 @@ export function Concentration() {
     <div className="page-section">
       {/* The explanation is the heading's tooltip, not a paragraph under the bars. */}
       <div className="page-section-head"
-        title="A diversified book is the one where the biggest bar can have a bad decade without taking the firm with it. Use and district weigh appraised value; the trade bar weighs the rent the leases actually pay.">
+        title="How much of the portfolio depends on one thing. If the biggest share had a bad ten years, could the rest carry the firm? Use and district go by appraised value; industry goes by rent.">
         Concentration
       </div>
       <Bar label="By use" note={`largest ${top(conc.cls, conc.totV)}`} list={conc.cls} total={conc.totV} />
       <Bar label="By district" note={`largest ${top(conc.dist, conc.totV)}`} list={conc.dist} total={conc.totV} />
-      <Bar label="By tenant trade" note={conc.totRent > 0 ? `of rent · largest ${top(conc.sect, conc.totRent)}` : ""} list={conc.sect} total={conc.totRent} />
+      <Bar label="By tenant industry" note={conc.totRent > 0 ? `share of rent · largest ${top(conc.sect, conc.totRent)}` : ""} list={conc.sect} total={conc.totRent} />
     </div>
   );
 }

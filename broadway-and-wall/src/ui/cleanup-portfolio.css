@@ -1,26 +1,30 @@
-/* Portfolio clean-up (ui-revamp/CLEANUP_PLAN.md §3, PR 8): one line per
+/* Portfolio clean-up (ui-revamp/CLEANUP_PLAN.md §3, PR 8): one row per
    holding, the row's verbs behind one "⋯" menu. */
 
 .tbl.tbl-book-one td { vertical-align: middle; white-space: nowrap; }
 /* the desk opened under a row (List, Refi, Ground lease, Assemble) wraps as before */
 .tbl.tbl-book-one td[colspan] { white-space: normal; vertical-align: top; }
 /* The address takes what the figures leave (max-width 0 lets the column
-   shrink below its text): a long street name ends in "…" with the full name
-   on hover, the Needs-you chips stay whole, and the book never runs past its
-   card, which used to clip Demand and Score at 1440 px. */
+   shrink below its text) and the book never runs past its card, which used to
+   clip Demand and Score at 1440 px. What is going on there and the Needs-you
+   chips sit on a second line, so they never cut the street name short. */
 .app .tbl.tbl-book-one td.book-prop {
   width: 100%; min-width: 150px; max-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
-.book-prop-in { display: flex; align-items: center; min-width: 0; }
-.book-addr { min-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.book-prop-in .book-needs { flex: none; }
+.book-prop-in { min-width: 0; }
+.book-addr { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; font-size: 12px; }
+.book-bits { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-prop-in .book-under .book-needs { flex: none; margin-left: 0; }
 .tbl.tbl-book-one td.book-occ { white-space: nowrap; line-height: inherit; }
-.tbl-book-one td:last-child { width: 1%; text-align: right; }
+/* (the ⋯ menu's cell; not the panel opened under a row, which spans the table) */
+.tbl-book-one td:last-child:not([colspan]) { width: 1%; text-align: right; }
+.app .tbl-book-one td[colspan] .btn-row { justify-content: flex-start; }   /* the panel under a row reads from the left */
 
 .row-menu { position: relative; display: inline-block; }
 .row-menu-btn { min-width: 30px; padding-left: 8px; padding-right: 8px; line-height: 1; }
 .row-menu-list {
-  position: absolute; right: 0; top: calc(100% + 3px); z-index: 30;
+  position: fixed; z-index: 95;
   display: flex; flex-direction: column; min-width: 150px;
   background: var(--paper); border: 1px solid var(--card-line);
   border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(43, 37, 26, 0.18);
@@ -34,6 +38,7 @@
 .row-menu-item:hover:not(:disabled), .row-menu-item:focus-visible { background: var(--gold-soft); }
 .row-menu-item:disabled { color: var(--ink-dim); opacity: 0.6; cursor: default; }
 .row-menu-item.row-menu-on { font-weight: 600; }
+.row-menu-why { display: block; font-size: 11.5px; }
 
 .book-exposure-links { display: flex; justify-content: flex-end; gap: 14px; margin-top: 4px; font-size: 12px; }
 .app .book-wrap { max-width: 100%; overflow-x: auto; }

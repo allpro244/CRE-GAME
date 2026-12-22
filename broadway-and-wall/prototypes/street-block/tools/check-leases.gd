@@ -62,6 +62,7 @@ func run() -> void:
 	var cases := [["brick", 24.0, 34.0, 6, ""], ["harbor", 34.0, 30.0, 22, ""], ["ind1", 24.0, 34.0, 5, "lofts"], ["brick", 24.0, 34.0, 7, "flats"], ["lincoln", 24.0, 34.0, 14, "shades"],
 			["parkstone", 26.0, 36.0, 24, "stone"], ["artdeco", 26.0, 40.0, 30, "deco"], ["fluted", 38.0, 44.0, 52, "t_spire"], ["bayard", 10.0, 22.0, 3, "ladies"], ["breuer", 24.0, 34.0, 8, "precast"], ["beaux", 24.0, 34.0, 9, "mansard"]]
 	for c in cases: city.lot_ring[c[4] if c[4] != "" else c[0]] = World._ring2([[0, 0], [c[1], 0], [c[1], c[2]], [0, c[2]]])
+	city.lot_ring["mark"] = World._ring2([[0, 0], [50, 0], [50, 50], [0, 50]])
 	city.mason.lots(city.lot_ring)
 	for c in cases:
 		var name: String = c[4] if c[4] != "" else c[0]
@@ -107,6 +108,16 @@ func run() -> void:
 			_save(name + "_lit")
 			await ask({"id": 61, "view": {"width": 800, "height": 700, "az": 0.0, "el": 0.30, "zoom": 1.0, "pan": 0.0, "hot": 1}, "skin": table(n, false)})
 			_save(name + "_bare")
+	# A landmark of the town has the ground of the volumes it took over, which may be nearly all of its lot.
+	var ground := [[0.5, 0.5], [49.5, 0.5], [49.5, 49.5], [0.5, 49.5]]
+	city.cell_of_bbl["mark"] = "town"
+	city.vols_by_cell["town"] = [{"bbl": "mark", "cls": "office", "year": 1974, "floors": 50, "tone": 0, "roof": 0, "base": 0.0, "height": 177.5, "ring": ground}]
+	city.P["landmarks"] = [{"bbl": "mark", "key": "tubes", "fam": "harbor", "parts": [{"t": "vol", "r": [0.5, 0.5, 49.5, 0.5, 49.5, 49.5, 0.5, 49.5], "z0": 0.0, "z1": 177.5}]}]
+	await ask({"id": 70, "view": {"width": 800, "height": 700, "az": 0.0, "el": 0.30, "zoom": 1.0, "pan": 0.0}, "item": {"bbl": "mark", "stands": true}, "skin": table(50)})
+	_save("landmark")
+	var across: float = desk.leases.paint.get_shader_parameter("deep").y
+	if absf(desk.leases.along.w - 49.0) > 0.2 or absf(across - 49.0) > 0.2: bad += 1; print("FAIL the landmark's leases lie on %.1f by %.1f m" % [desk.leases.along.w, across])
+	print("LEASES landmark   50 floors, %.1f by %.1f m" % [desk.leases.along.w, across])
 	# Taken off again, nothing is laid on the walls.
 	desk.leases.lay(null)
 	if desk.leases.visible: bad += 1; print("FAIL the leases stay on")

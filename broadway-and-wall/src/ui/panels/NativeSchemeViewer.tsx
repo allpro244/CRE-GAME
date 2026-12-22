@@ -1,6 +1,6 @@
 import { schemeDrag, schemeHint } from "./schemeDrag";
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
-import { closeDeskPreview, requestDeskPreview } from "@/godot/bridge";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MutableRefObject } from "react";
+import { closeDeskPreview, onWorn, requestDeskPreview, wornBy } from "@/godot/bridge";
 import { START_YEAR } from "@/shared/types";
 import { useStore, type DesignPreview } from "@/state/store";
 
@@ -58,8 +58,9 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   const [loaded, setLoaded] = useState(false);
   const inputs = useRef({ p, tier, hold, leases, onFailure });
   // A job record can reconstruct the same scheme on every parent render. A building that stands looks the same from month
-  // to month: only its leases bring a new picture.
-  const signature = JSON.stringify([p, tier, p?.stands ? Math.floor(month / 12) : month, leases?.n, leases?.segs, leases?.all, leases?.pick]);
+  // to month: only its leases and what it wears (works, empty shops) bring a new picture.
+  const look = useSyncExternalStore(onWorn, () => (p?.stands ? wornBy(p.bbl) : ""));
+  const signature = JSON.stringify([p, tier, p?.stands ? look : month, leases?.n, leases?.segs, leases?.all, leases?.pick]);
   useLayoutEffect(() => {
     inputs.current = { p, tier, hold, leases, onFailure };
   });
@@ -178,7 +179,8 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       if (!inputs.current.leases) return;
       if (e.type === "pointerdown") { pressed = { x: e.clientX, y: e.clientY }; far = 0; held = true; return; }
       if (e.type === "pointerup" || e.type === "pointercancel") { pressed = null; return; }
-      if (e.type === "pointerleave") { over = tapped = null; held = !!pressed; name(null); return; }
+      if (e.type === "pointerleave") { over = tapped = null; held = !!pressed; name(null); go({}); return; }
+      if (!e.buttons) pressed = null;      // (let go of outside the view)
       if (pressed) {
         far += Math.abs(e.clientX - pressed.x) + Math.abs(e.clientY - pressed.y);
         pressed = { x: e.clientX, y: e.clientY };
@@ -189,6 +191,8 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       over = { x: e.clientX, y: e.clientY };
       go({});
     };
+    // (the page moved under a pointer that did not)
+    const scrolled = () => { if (over) { known = null; go({}); } };
     // (a drag is no click)
     const click = (e: MouseEvent) => {
       if (!inputs.current.leases || !e.isTrusted) return;
@@ -201,6 +205,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
     const points = ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave"] as const;
     for (const k of points) host.addEventListener(k, point);
     host.addEventListener("click", click);
+    window.addEventListener("scroll", scrolled, { capture: true, passive: true });
     const sink = inputs.current.leases?.hotSink;
     if (sink) sink.current = (k) => {
       if (k === hot) return;
@@ -228,6 +233,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       if (sink) sink.current = null;
       for (const k of points) host.removeEventListener(k, point);
       host.removeEventListener("click", click);
+      window.removeEventListener("scroll", scrolled, { capture: true });
       document.removeEventListener("visibilitychange", refresh);
       host.removeEventListener("wheel", wheel);
     };

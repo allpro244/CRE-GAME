@@ -59,7 +59,27 @@ const send = (m: object) => {
   const s = JSON.stringify(m);
   if (BENCH) benchTap(m as { t?: string }, s.length);   // the PC benchmark counts every message (bench.ts)
   ipc()?.postMessage(s);
+  const { t, items } = m as { t: string; items?: Item[] };
+  if (items && t in worn) { worn[t] = items; wornSubs.forEach((f) => f()); }
 };
+
+// WHAT A BUILDING THAT STANDS WEARS: its works, wear and grade, empty shops, opening bunting, a job in it. The desk copies
+// them from the city (desk_preview.gd _standing), so its picture is as old as the lists the city was last sent.
+type Item = { bbl: string };
+const worn: Record<string, Item[] | undefined> = { finishes: undefined, vacancy: undefined, dyn: undefined };
+const wornSubs = new Set<() => void>();
+export const onWorn = (f: () => void) => { wornSubs.add(f); return () => { wornSubs.delete(f); }; };
+let wornOf = "", wornFrom: unknown[] = [], wornText = "";
+/** All of it in one string, which changes when the building's picture does. */
+export function wornBy(bbl: string): string {
+  const lists = Object.values(worn);
+  if (bbl !== wornOf || lists.some((l, i) => l !== wornFrom[i])) {
+    wornOf = bbl;
+    wornFrom = lists;
+    wornText = JSON.stringify(lists.map((l) => l?.find((it) => it.bbl === bbl) ?? 0));
+  }
+  return wornText;
+}
 /** A message to Godot (src/godot/engineClient.ts sends the native engine's calls through it). */
 export const godotSend = send;
 
@@ -90,8 +110,8 @@ export function requestDeskPreview(p: DesignPreview, view: DeskView,
   const id = ++deskId;
   const game = useStore.getState().game;
   const site = assembledSites(game?.merged, lotRings).get(p.bbl);
-  // (a building that stands looks the same from month to month: it is not drawn anew for each)
-  const key = JSON.stringify([p, game?.citySeed, p.stands && game ? Math.floor(game.month / 12) : game?.month, site]);
+  // (a building that stands is drawn anew when what it wears changes, not for each month)
+  const key = JSON.stringify([p, game?.citySeed, p.stands ? wornBy(p.bbl) : game?.month, site]);
   if (!lotRings?.has(p.bbl) || !game) {
     queueMicrotask(() => callback(null, {}));
     return () => {};
@@ -340,7 +360,7 @@ export function startGodotBridge() {
     const t0 = performance.now();
     const city = benchTime("city", () => cityPayload(c));
     origin = city.source.origin;
-    cachedScheme = "";
+    cachedScheme = cachedSkin = "";
     lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
     try {
       (city as unknown as { landmarks: unknown }).landmarks = landmarks(c.buildings3d as BuildingVolume[], city.source.origin, c.seed);

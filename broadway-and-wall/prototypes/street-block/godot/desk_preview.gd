@@ -87,6 +87,7 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 	for part in kit: part.queue_free()
 	kit.clear()
 	model.cell_of_bbl = {bbl:CELL_KEY}
+	town = []
 	if next.get("stands",false): next = _standing(city,bbl)
 	var tall := _number(next.get("h",0))
 	if not is_finite(tall) or tall<=0: return false
@@ -137,11 +138,12 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 	shown = []
 	return true
 
-# What the leases are laid on (lease_skin.gd): a design with its own floors, or the walls of the lot's volumes.
+# What the leases are laid on (lease_skin.gd): a design with its own floors, or the ground of the town's own volumes (which
+# a landmark took over), or that of a building the game put up.
 func _let(bbl: String, tall: float) -> void:
 	var own: Dictionary = model.mason.stands(bbl)
 	var rings: Array = [model.mason._ring(own)] if own.has("w") else []
-	if rings.is_empty(): rings = model.vols_by_cell.get(CELL_KEY,[]).map(func(b): return World._ring2(b.ring))
+	if rings.is_empty(): rings = town.map(func(b): return World._ring2(b.ring))
 	if rings.is_empty(): rings = [model._footing(item,model.lot_ring[bbl])]
 	var parts: Array = [model.chunks[CELL_KEY]]
 	if model.mason.blocks.has(CELL_KEY): parts.append(model.mason.blocks[CELL_KEY].m[model.mason.FAR])
@@ -175,6 +177,7 @@ func _hang(city: Node3D, bbl: String) -> void:
 
 # The building that stands on a lot now, as the city draws it: what the game built there, a landmark, or the town's own
 # volumes in the walls, design and rooftop they have there. {} on an empty lot.
+var town: Array = []      # those volumes
 func _standing(city: Node3D, bbl: String) -> Dictionary:
 	for part in ["_block_families","skyline_roofs","top_of_bbl","finishes","lobby_walls","vols_of_bbl","rust_by_bbl","roof_clearance",
 			"shop_vac","shop_trades"]: model.set(part,city.get(part))
@@ -183,6 +186,7 @@ func _standing(city: Node3D, bbl: String) -> Dictionary:
 	if city.dyn.has(bbl): return city.dyn[bbl]
 	var own: Array = city.vols_by_cell.get(city.cell_of_bbl.get(bbl,""),[]).filter(func(b): return str(b.bbl)==bbl)
 	if own.is_empty(): return {}
+	town = own
 	var first: Dictionary = own[0]
 	var out := {"bbl":bbl,"cls":first.cls,"year":first.year,"floors":first.floors,"h":own.reduce(func(h,b): return maxf(h,float(b.height)),0.0)}
 	for form in city.P.get("landmarks",[]):

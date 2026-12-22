@@ -24,7 +24,7 @@
 extends Node
 
 var s                      # shell.gd
-var cfg := {"town": "", "size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "graphics,months,clicks", "launched": ""}
+var cfg := {"town": "", "size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "graphics,months,clicks", "of": "4", "launched": ""}
 var part := ""             # the part of the one benchmark that is running
 var t0_unix := 0.0
 var segs: Array = []       # finished stretches
@@ -59,14 +59,14 @@ func _init(shell) -> void:
 
 func page_query() -> String:
 	var q := "bench=1"
-	for k in ["town", "size", "dev", "seed", "cam", "years", "secs", "runseed", "q", "parts"]:
+	for k in ["town", "size", "dev", "seed", "cam", "years", "secs", "runseed", "q", "parts", "of"]:
 		q += "&b%s=%s" % [k, str(cfg[k]).uri_encode()]
 	return q
 
 
 # Months and clicks run at the player's own frame rate: how long a click waits depends on it.
 func uncapped() -> bool:
-	return part == "graphics" if str(cfg["cam"]) == "one" else str(cfg["cam"]) != "clicks"
+	return part == "graphics" or part == "tour" if str(cfg["cam"]) == "one" else str(cfg["cam"]) != "clicks"
 
 
 # What the graphics part flies under, whatever the player last pressed: month 0's own sky on the benchmark's map seed, the
@@ -76,13 +76,13 @@ const PIN_HOUR := 15.5
 var sky_was := {}
 
 func _part(name: String) -> void:
-	if name == "graphics":
+	if name == "graphics" or name == "tour":
 		sky_was = s.atmo.game_sky
 		if str(sky_was.get("weather", "")) != "clear" or int(sky_was.get("month", 0)) != 1: print("BENCH sky pinned; it was ", s.atmo.game_sky)
 		s.atmo.set_sky(PIN_SKY)
 		s.atmo.set_time_of_day(PIN_HOUR)
 		s.set_display("fullscreen")
-	elif part == "graphics":
+	elif part == "graphics" or part == "tour":
 		if not sky_was.is_empty(): s.atmo.set_sky(sky_was)
 		if s.graphics != "": s.apply_graphics(s.graphics, s.graphics_overrides)   # the game's own settings, all of them
 	part = name
@@ -147,7 +147,7 @@ class Stamp extends Node:
 
 var stamp0 := Stamp.new()
 var tick := 0              # _process calls so far
-var past := {}             # the last few: tick -> [ms the frame drawn after it took, script ms in it]
+var past := {}             # the last few: tick -> [ms from it to the next, the script ms in that]
 var seen_frame := -1
 
 func _passes() -> void:
@@ -169,10 +169,14 @@ func _passes() -> void:
 			by[nm] = by.get(nm, 0.0) + ms
 			sum += ms
 		at0 = at1
-	var all: Dictionary = cur["passes"]
+	var all: Dictionary = cur["passes"]   # one figure a frame for every pass, 0 where the frame had none
 	for nm in by:
-		if not all.has(nm): all[nm] = PackedFloat32Array()
-		all[nm].append(by[nm])
+		if not all.has(nm):
+			var none := PackedFloat32Array()
+			none.resize(cur["pass_frames"]); none.fill(0.0)
+			all[nm] = none
+	for nm in all: all[nm].append(by.get(nm, 0.0))
+	cur["pass_ms"].append(past[k][0]); cur["pass_scripts"].append(past[k][1])
 	cur["pass_frames"] += 1
 	for by_gpu in [true, false]:
 		var keep: Array = cur["slow_gpu" if by_gpu else "slow_ms"]
@@ -262,7 +266,7 @@ func _begin(name: String) -> void:
 	cur = {"name": name, "start": now_ms(), "ms": PackedFloat32Array(), "gpu": PackedFloat32Array(), "cpu": PackedFloat32Array(),
 		"proc": PackedFloat32Array(), "calls": PackedFloat32Array(), "prims": PackedFloat32Array(), "objs": PackedFloat32Array(),
 		"ipcms": PackedFloat32Array(), "worst": [], "ipc": {}, "paused_frames": 0,
-		"scripts": PackedFloat32Array(), "passes": {}, "pass_frames": 0, "slow_gpu": [], "slow_ms": []}
+		"scripts": PackedFloat32Array(), "passes": {}, "pass_frames": 0, "slow_gpu": [], "slow_ms": [], "pass_ms": PackedFloat32Array(), "pass_scripts": PackedFloat32Array()}
 	last_us = 0
 
 
@@ -286,6 +290,53 @@ func _max(a: PackedFloat32Array) -> float:
 	return m
 
 
+# LONG FRAMES AT A STEADY RHYTHM (a stall every 1.6 s hid in the averages, owner's run of 2026-12-22): the frames over 1.5
+# times the median, how far apart they come (a run of them counts once), and what they spent more on than the others.
+func _stalls(c: Dictionary) -> Dictionary:
+	var ms: PackedFloat32Array = c["ms"]
+	var mid := _pct(ms, 0.5)
+	if ms.size() < 20 or mid <= 0.0: return {}
+	var at := 0.0
+	var n := 0; var was := -1.0e9
+	var starts := PackedFloat32Array()
+	for v in ms:
+		if v > mid * 1.5:
+			n += 1
+			if at - was > 250.0: starts.append(at)
+			was = at
+		at += v
+	var out := {"long_frames": n, "median_ms": snappedf(mid, 0.01), "times": starts.size()}
+	if starts.size() >= 3:
+		var gaps := PackedFloat32Array()
+		for i in starts.size() - 1: gaps.append(starts[i + 1] - starts[i])
+		var usual := _pct(gaps, 0.5)
+		var near := 0
+		for g in gaps:
+			if absf(g - usual) <= usual * 0.2: near += 1
+		out["every_s"] = snappedf(usual / 1000.0, 0.01)
+		out["steady"] = near >= gaps.size() * 0.6
+	# (the timed frames only: Godot hands the card's times over later, and not for every frame)
+	var pm: PackedFloat32Array = c["pass_ms"]
+	var long_n := 0
+	for v in pm:
+		if v > mid * 1.5: long_n += 1
+	if long_n > 0 and long_n < pm.size():
+		var grew := []
+		var more := func(a: PackedFloat32Array) -> float:
+			var l := 0.0; var o := 0.0
+			for i in pm.size():
+				if pm[i] > mid * 1.5: l += a[i]
+				else: o += a[i]
+			return l / long_n - o / (pm.size() - long_n)
+		for k in c["passes"]:
+			var d: float = more.call(c["passes"][k])
+			if d >= 0.3: grew.append([k, snappedf(d, 0.1)])
+		grew.sort_custom(func(a, b): return a[1] > b[1])
+		out["grew"] = grew.slice(0, 5)
+		out["scripts_grew_ms"] = snappedf(more.call(c["pass_scripts"]), 0.1)
+	return out
+
+
 func _end() -> Dictionary:
 	var c := cur
 	cur = {}
@@ -303,7 +354,6 @@ func _end() -> Dictionary:
 	var passes := {}   # render pass -> [average, 95th percentile] ms on the card; one absent from a frame took none
 	for k in c["passes"]:
 		var a: PackedFloat32Array = c["passes"][k]
-		while a.size() < c["pass_frames"]: a.append(0.0)
 		var avg_k := _avg(a)
 		if avg_k >= 0.005: passes[k] = [snappedf(avg_k, 0.001), snappedf(_pct(a, 0.95), 0.001)]
 	var w: Array = c["worst"]
@@ -322,7 +372,7 @@ func _end() -> Dictionary:
 		"triangles_avg_m": snappedf(_avg(c["prims"]) / 1e6, 0.01), "objects_avg": int(_avg(c["objs"])),
 		"paused_frames": c["paused_frames"], "ipc_in": ipc, "worst": w,
 		"scripts_avg_ms": snappedf(_avg(c["scripts"]), 0.01), "scripts_p95_ms": snappedf(_pct(c["scripts"], 0.95), 0.01), "scripts_max_ms": snappedf(_max(c["scripts"]), 0.01),
-		"passes": passes, "pass_frames": c["pass_frames"], "slow_gpu": c["slow_gpu"], "slow_ms": c["slow_ms"],
+		"stalls": _stalls(c), "passes": passes, "pass_frames": c["pass_frames"], "slow_gpu": c["slow_gpu"], "slow_ms": c["slow_ms"],
 		"mem": _mem(), "window": [int(get_viewport().get_visible_rect().size.x), int(get_viewport().get_visible_rect().size.y)],
 	}
 
@@ -348,16 +398,18 @@ func _process(delta: float) -> void:
 	var ms := (now - last_us) / 1000.0 if last_us > 0 else delta * 1000.0
 	last_us = now
 	tick += 1
-	past[tick] = [0.0, (now - stamp0.at) / 1000.0]
-	if past.has(tick - 1): past[tick - 1][0] = ms
+	# (`ms` runs from the end of the last frame's scripts to the end of this one's: that frame's drawing, then these scripts)
+	var scripts := (now - stamp0.at) / 1000.0
+	past[tick] = [0.0, 0.0]
+	if past.has(tick - 1): past[tick - 1] = [ms, scripts]
 	past.erase(tick - 12)
 	var counting := true
+	if shadow_near and s.sun: s.sun.directional_shadow_max_distance = 1.0   # (the camera sets its own every frame, before this)
 	if not cam_job.is_empty():
 		counting = _cam_step(ms / 1000.0)
 	if counting and not cur.is_empty():
 		if not cur.has("from"): cur["from"] = tick
-		if not cam_job.is_empty(): _passes()
-		var scripts: float = past[tick - 1][1] if past.has(tick - 1) else 0.0   # (`ms` is the frame before this one, too)
+		if not cam_job.is_empty() or part in ["months", "tour"]: _passes()
 		cur["scripts"].append(scripts)
 		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
 		var cpu := RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu()
@@ -443,6 +495,11 @@ func _switch_off(names: Array) -> void:
 			"exposure":
 				lighting_was.meter = s.cam.attributes
 				s.cam.attributes = null
+			"shadowdraw": shadow_near = true   # the shaders still read the shadow map, but almost nothing is drawn into it
+			"thinshadows":   # small mouldings cast into every shadow layer again
+				s.world.thin_cut = false
+				s._shadow_step()
+			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
 			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
 			"scale100", "scale150", "fsr2native", "taa":
 				var v: Viewport = s.get_viewport()
@@ -482,6 +539,22 @@ func _switch_off(names: Array) -> void:
 					nd.process_mode = Node.PROCESS_MODE_DISABLED
 
 
+var shadow_near := false
+const LEAF_MATS := ["leaves_plane", "leaves_locust", "leaves_pear"]
+func _every_leaf(on: bool) -> void:
+	for n in LEAF_MATS: s.world.streets._mats[n].set_shader_parameter("every_leaf", on)
+
+# a switch for something this build does not have: skipped at once, and named in the results
+func _absent(name: String) -> bool:
+	match name:
+		"thinshadows": return not s.world or not ("thin_cut" in s.world)
+		"leaves":
+			if not s.world or not s.world.streets: return true
+			for n in LEAF_MATS:
+				var m = s.world.streets._mats.get(n)
+				if not (m is ShaderMaterial) or not ("every_leaf" in m.shader.code): return true
+	return false
+
 var view_was := {}         # the viewport's own settings, before a switch changed them
 var district_was: Array = []
 var env_was: Array = []    # [[Environment property, value]] switched off for a pass
@@ -494,6 +567,11 @@ func _switch_on() -> void:
 		var vp: Viewport = s.get_viewport()
 		vp.use_taa = lighting_was.taa
 		vp.scaling_3d_mode = lighting_was.mode
+	shadow_near = false
+	if s.world and "thin_cut" in s.world and not s.world.thin_cut:
+		s.world.thin_cut = true
+		s._shadow_step()
+	if not _absent("leaves"): _every_leaf(false)
 	lighting_was.clear()
 	RenderingServer.gi_set_use_half_resolution(false)
 	for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]:   # (the mode first: it decides what the rest mean)
@@ -516,6 +594,10 @@ func _switch_on() -> void:
 
 func _start_cam(m: Dictionary) -> void:
 	if restore_q == "": restore_q = s.graphics
+	for x in m.get("off", []):
+		if _absent(str(x)):
+			s._send({"t": "bench-done", "id": m.get("id"), "absent": true})
+			return
 	var q := str(m.get("q", ""))
 	if q != "": s.apply_graphics(q)
 	# the passes that say what a system costs all light the city in full, but the one that asks for half, whatever Ultra's

@@ -455,7 +455,7 @@ fn sell_to_institution(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize) -> 
     if !pool_covers(s, nav) { return false; }
     let (buyer, capital, inst) = institution_for(s, i);
     if !gain_from_trade(s, p, i, &inst) { return false; }
-    let text = format!("{}'s founders have retired and sold the firm to {buyer}, on a decade's record that beat the street. Name retained; expect a more conservative strategy.", s.rivals[i].name);
+    let text = format!("{}'s founders have retired and sold the firm to {buyer}, on a decade's record that beat the city's other firms. Name retained; expect a more conservative strategy.", s.rivals[i].name);
     complete_platform_sale(s, i, &buyer, capital, &inst, nav, text);
     true
 }
@@ -526,7 +526,7 @@ fn hand_over(s: &mut GameState, i: usize, path: Path) {
     if path == Path::Institution { return; }
     let name = s.rivals[i].name.clone();
     news(s, "info", if path == Path::Heirs { format!("{name} passed to the next generation; the family keeps the buildings.") }
-        else { format!("{name}'s founders have retired. The next partners carry the firm on, raising on the record they inherit.") });
+        else { format!("{name}'s founders have retired. The next partners carry the firm on, raising money on the record they inherit.") });
 }
 /// corporate.ts runOff: no new deals, no raise; the book goes out against a deadline.
 fn run_off(s: &mut GameState, i: usize, until_m: f64) {
@@ -620,7 +620,8 @@ fn succession(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize) {
         let by = heirs_sell_by_m(s, &s.rivals[i]);
         run_off(s, i, by);
         career(s, i, format!("The heirs decided to sell, in {}", crate::fmt::number_to_string(year(s))));
-        let t = format!("{} heirs are exiting: {} buildings to be sold over the next few years.", s.rivals[i].name, s.rivals[i].bbls.len());
+        let n = s.rivals[i].bbls.len();
+        let t = format!("The heirs of {} are selling: {n} building{} over the next few years.", s.rivals[i].name, if n == 1 { "" } else { "s" });
         news(s, "deal", t);
         return;
     }
@@ -633,9 +634,9 @@ fn succession(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize) {
     let closed_end = h.get("kind").and_then(|k| k.as_str()) == Some("closed_end");
     let end_m = h.get("endM").and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
     run_off(s, i, if closed_end && end_m > s.month.0 { min(end_m, by_hold) } else { by_hold });
-    career(s, i, format!("The founders retired in {} with nobody to raise on their record; the firm is running off its book", crate::fmt::number_to_string(year(s))));
+    career(s, i, format!("The founders retired in {} with nobody to take over; the firm makes no new deals and is selling its buildings", crate::fmt::number_to_string(year(s))));
     let n = s.rivals[i].bbls.len();
-    let t = format!("{}'s founders have retired and nobody has taken the firm on. It is running off: no new deals, and its {n} building{} will be sold as their holds end.", s.rivals[i].name, if n == 1 { "" } else { "s" });
+    let t = format!("{}'s founders have retired and nobody has taken the firm on. It makes no new deals, and its {n} building{} will be sold when their planned holding periods end.", s.rivals[i].name, if n == 1 { "" } else { "s" });
     news(s, "deal", t);
 }
 

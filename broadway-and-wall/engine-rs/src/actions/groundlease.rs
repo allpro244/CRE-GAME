@@ -21,7 +21,7 @@ fn expense_breakdown(rent_yr: f64) -> Value {
 }
 
 /// actions.ts GROUND_REVIEW_LABEL.
-fn review_label(r: &str) -> &'static str { match r { "fixed" => "Fixed bumps", "cpi" => "CPI indexed", "fmv" => "FMV reappraisal", _ => "undefined" } }
+fn review_label(r: &str) -> &'static str { match r { "fixed" => "Fixed rise", "cpi" => "Inflation-linked", "fmv" => "Market reset", _ => "undefined" } }
 
 /// actions.ts groundLeaseQuote: what a ground tenant would sign for this lot, for this term and review, or null.
 fn quote(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, years: f64, review: &str) -> Value {
@@ -35,12 +35,12 @@ fn quote(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, years: f64, review: 
         "stepPct": q.step_pct, "stepEveryM": q.step_every_m, "takeMult": q.take_mult, "fmvCapPct": q.fmv_cap_pct,
         "padOnly": pad, "cashFlow": expense_breakdown(q.rent_yr),
         "reviewNote": match review {
-            "fixed" => format!("+{}% every ten years (preferred by leasehold lenders)", n(q.step_pct)),
-            "cpi" => "Annual CPI (2% floor, 4% cap); tracks inflation, not land value".to_string(),
-            _ => "FMV reset every 20 years, capped at 3.5%/yr compounded; shares land appreciation".to_string(),
+            "fixed" => format!("+{}% every ten years (lenders prefer it)", n(q.step_pct)),
+            "cpi" => "Rises with inflation each year, 2% to 4%. Does not follow land value".to_string(),
+            _ => "Reset to market value every 20 years, capped at 3.5% a year. You share in the land's rise".to_string(),
         },
-        "termNote": if pad { format!("Under {tower} years: pad sites only (shops, storage, dealerships). Towers need a longer term; improvements do not revert free.") }
-            else { format!("{tower}+ years: towers allowed; improvements revert with the land.") },
+        "termNote": if pad { format!("Under {tower} years: small buildings only (shops, storage, car dealers). Towers need a longer term. At the end you pay for the building or it is removed.") }
+            else { format!("{tower} years or more: towers allowed. The building comes to you with the land at the end.") },
     })
 }
 
@@ -48,7 +48,7 @@ fn quote(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, years: f64, review: 
 fn offer(s: &mut GameState, bbl: &str, years: f64, review: &str) -> Outcome {
     let Some(h) = s.holdings.get(bbl) else { return Outcome::err("You don't own that.") };
     if let Some(why) = super::consent_for(s, Some(h), Consent::GroundLease) { return Outcome::err(why); }
-    if h.groundRentOut.is_some() { return Outcome::err("You are the ground lessee; you do not own the land."); }
+    if h.groundRentOut.is_some() { return Outcome::err("You rent this land; you do not own it."); }
     if s.groundLeases.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("It is already ground-leased."); }
     if h.groundOffer.is_some() { return Outcome::err("Already offered for ground lease."); }
     if h.btsOffer.is_some() || s.btsProspects.as_ref().is_some_and(|m| m.get(bbl).is_some()) {
@@ -61,10 +61,10 @@ fn offer(s: &mut GameState, bbl: &str, years: f64, review: &str) -> Outcome {
     let mezz = h.mezz.as_ref().and_then(|m| m.val()).map(|m| m.balance.0);
     if loan.is_some() || mezz.unwrap_or(0.0) > 0.0 {
         let bal = round(loan.unwrap_or(0.0) + mezz.unwrap_or(0.0));
-        return Outcome::err(format!("Pay off the mortgage first (${} left, Debt → Pay off). A lender will not sit under a ground lease.", crate::fmt::to_locale_string(bal)));
+        return Outcome::err(format!("Pay off the mortgage first (${} left, Debt → Pay off). No lender allows a ground lease on mortgaged land.", crate::fmt::to_locale_string(bal)));
     }
     if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
-        return Outcome::err("Release it from the facility first. The facility does not lend against a leased fee.");
+        return Outcome::err("Release it from the portfolio facility first. The facility does not lend on ground-leased land.");
     }
     let term = round(years);
     if term < T::GROUND_TERM_MIN { return Outcome::err(format!("A ground lease must run at least {} years.", n(T::GROUND_TERM_MIN))); }
@@ -74,8 +74,8 @@ fn offer(s: &mut GameState, bbl: &str, years: f64, review: &str) -> Outcome {
     s.holdings.get_mut(bbl).unwrap().groundOffer = Some(HoldingGroundOffer {
         years: crate::state::JsNum(term), sinceM: s.month, review: HoldingGroundOfferReview::from_js(review), takeAcc: None,
     });
-    msg(format!("Offered a {}-year ground lease ({}){} Awaiting a ground tenant.", n(term), review_label(review),
-        if pad { format!(". Pad sites only until year {}; improvements do not revert free.", n(T::GROUND_TOWER_TERM_MIN)) } else { ". Long enough for a tower; improvements revert with the land.".to_string() }))
+    msg(format!("Offered {} {}-year ground lease ({}){} Awaiting a ground tenant.", if (80.0..90.0).contains(&term) { "an" } else { "a" }, n(term), review_label(review),
+        if pad { format!(". A term under {} years allows small buildings only, and at the end you pay for the building or it is removed.", n(T::GROUND_TOWER_TERM_MIN)) } else { ". Long enough for a tower, and the building comes to you with the land at the end.".to_string() }))
 }
 
 /// The review asked for, TypeScript's default where none is named.

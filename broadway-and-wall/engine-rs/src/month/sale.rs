@@ -291,10 +291,10 @@ pub fn apply_exchange_replacement(s: &mut GameState, deeds: &[(String, f64)], wh
         ex.rolled = Some(JsNum(ex.rolled.map_or(0.0, |v| v.0) + d));
         let sale = match ex.what.as_deref() { Some(w) if !w.is_empty() => format!(" for {w}"), _ => String::new() };
         if q0 + qi >= p {
-            news(s, "deal", format!("1031 completed{sale} · {what} · {} gain rolled · {} tax deferred.", money(ex.rolled.unwrap().0), money(ex.deferredTax.0)));
+            news(s, "deal", format!("1031 completed{sale} · {what} · {} of gain carried over · {} tax deferred.", money(ex.rolled.unwrap().0), money(ex.deferredTax.0)));
             continue;
         }
-        let text = format!("1031{sale} · {what}: {} of replacement applied, {} of gain rolled. Buy {} more by {} or {} of tax falls due on the shortfall (boot).",
+        let text = format!("1031{sale} · {what}: {} of it counts as replacement, {} of gain carried over. Buy {} more by {} or {} of tax falls due on the shortfall.",
             money(qi), money(d), money(p - (q0 + qi)), super::econ::month_label(ex.deadlineM.0), money(exchange_tax_at_risk(&ex)));
         keep.push(ex);
         news(s, "deal", text);
@@ -352,8 +352,8 @@ pub fn sweep_loc_idle_cash(s: &mut GameState, announce: bool) -> f64 {
     super::credit::loc_memo_clear();
     if announce && sweep >= 25_000.0 {
         let bal = s.loc.balance.0;
-        let tail = if bal > 0.0 { format!(". Balance {}.", super::credit::loc_money(bal)) } else { " — clear.".into() };
-        news(s, "info", format!("Idle cash paid {} down on the line{tail}", super::credit::loc_money(sweep)));
+        let tail = if bal > 0.0 { format!(". Balance {}.", super::credit::loc_money(bal)) } else { ". It is paid off.".into() };
+        news(s, "info", format!("Idle cash paid {} down on the line of credit{tail}", super::credit::loc_money(sweep)));
     }
     sweep
 }

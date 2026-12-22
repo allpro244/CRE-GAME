@@ -455,8 +455,9 @@ export function nativeStateText(state: GameState): string {
   return snapshot.get(state) ?? JSON.stringify(state, replacer);
 }
 
-/** Every engine holds this state: nobody reads its text again (an engine that comes later has it written anew). */
-export function dropStateText(state: GameState): void { snapshot.delete(state); }
+/** Every engine holds the latest state: nobody reads its text again (an engine that comes later has it written anew).
+ *  The whole map goes, not one key: a copy of that state (its alerts put away as toasts) would leave the original's text. */
+export function dropStateText(): void { snapshot = new WeakMap(); }
 /**
  * The states one engine thread left waiting for the other (state/nativeMonth.ts), and the key each waits under: only
  * one the page holds just as the engine wrote it (its snapshot), so taking it is the same as sending its text.

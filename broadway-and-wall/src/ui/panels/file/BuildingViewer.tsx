@@ -397,6 +397,8 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
       renderer.forceContextLoss();
       el.remove();
       rig.current = null;
+      // the closed viewer outlives its panel (its canvas, the map's shared materials): it must not hold the panel's game
+      fail.current = () => {};
     };
   };
 

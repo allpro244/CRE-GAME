@@ -139,7 +139,7 @@ async function playText(
     if (obsolete()) return null;
     if (held) throw new Error(`native state_hold: ${held.slice(0, 200)}`);
   }
-  if (lane === 1 && heldPage === prev) dropStateText(prev);
+  if (lane === 1 && heldPage === prev) dropStateText();
   const r = JSON.parse(await ok(call("month_run_held", JSON.stringify(prologue ? { prologue: true } : {})), "month_run_held")) as { at: number | null };
   if (obsolete()) return null;
   if (r.at !== null) throw new Error(`native month: the runner stops at ${table[r.at][0]}, a step Rust does not play`);

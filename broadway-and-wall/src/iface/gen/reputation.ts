@@ -9,5 +9,3 @@ export const nextBandNeeds: typeof T.nextBandNeeds = via("nextBandNeeds", {"ret"
 export const playerTerms: typeof T.playerTerms = via("playerTerms", {"ret":"read","args":["state"]});
 export const rankStreet: typeof T.rankStreet = via("rankStreet", {"ret":"read","args":["state"],"none":[]});
 export const reputationNow: typeof T.reputationNow = via("reputationNow", {"ret":"read","args":["state"],"none":{"score":0,"n":0,"deals":0,"rank":0,"of":0,"percentile":0,"bandNow":"Toxic","band":"Toxic","evidence":[]}});
-export const scaleMult: typeof T.scaleMult = via("scaleMult", {"ret":"read","args":["state"],"none":0});
-export const termsLine: typeof T.termsLine = via("termsLine", {"ret":"read","args":["json"],"none":""});

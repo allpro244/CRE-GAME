@@ -71,7 +71,7 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   ok(near(E.statedLtv(g, E.productById("cordage")).ltv, E.statedLtv(tight, E.productById("cordage")).ltv)
     && near(E.statedLtv(g, E.productById("conduit")).ltv, E.statedLtv(tight, E.productById("conduit")).ltv), `the debt fund and the conduit have no file to reward`);
   const why = E.statedLtv(g, h, "multifamily", "worn").why.join(", ");
-  ok(/own risk model/.test(why) && /−3 held back/.test(why) && /\+4 for your file/.test(why), `the advance says how it was worked out: "${why}"`);
+  ok(/lends up to \d+% of value/.test(why) && /3 points less for repairs/.test(why) && /4 points more for your history/.test(why), `the advance says how it was worked out: "${why}"`);
   const before = JSON.stringify(mid); E.statedLtv(mid, sv, "office", "worn"); E.underwritingStandards(mid);
   ok(JSON.stringify(mid) === before, `reading the advance mutates nothing`);
 }
@@ -230,7 +230,7 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
     { id: "savings", label: "Alden", lender: "Alden Savings & Trust", maxProceeds: 6_000_000, allInPct: 6.11, available: true },
     { id: "cordage", label: "Cordage", lender: "Cordage Debt Partners", maxProceeds: 7_500_000, allInPct: 10.08, bridge: true, available: true },
   ], 5_000_000, true);
-  ok(/Cheapest money that clears the payoff: Alden Savings & Trust at 6.11%/.test(adv ?? "") && /bridge money on a building that is already let/.test(adv ?? "") && /3.97 points a year more/.test(adv ?? ""), `the desk's advice: "${adv}"`);
+  ok(/Cheapest loan that repays the old one: Alden Savings & Trust at 6.11%/.test(adv ?? "") && /it is a bridge loan/.test(adv ?? "") && /3.97 points a year more/.test(adv ?? ""), `the desk's advice: "${adv}"`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

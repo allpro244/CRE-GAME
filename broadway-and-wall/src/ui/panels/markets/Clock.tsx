@@ -41,7 +41,7 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
     return (
       <div className="mt-clock">
         <div className="mt-k">Market cycle</div>
-        <div className="mt-empty">Requires 12 months of history (from {monthLabel(12)}).</div>
+        <div className="mt-empty">Starts in {monthLabel(12)}, when there is a year to compare.</div>
       </div>
     );
   }
@@ -65,16 +65,16 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
 
   return (
     <div className="mt-clock">
-      <div className="mt-k" title="Y/Y change in availability (x) vs. Y/Y real effective rent growth (y). Click for 36-month path; click again to open the market.">
-        Market cycle · Y/Y
+      <div className="mt-k" title="Each dot is a market. Up: rents rose over the last year, after inflation. Left: less space is to let than a year ago. Click a dot for its last 36 months, and again to open that market.">
+        Market cycle · change in a year
       </div>
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Y/Y change in availability vs. Y/Y real effective rent growth">
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Change in vacant space against change in rent, over a year">
         <line className="mt-axis" x1={PAD} x2={W - PAD} y1={H / 2} y2={H / 2} />
         <line className="mt-axis" x1={W / 2} x2={W / 2} y1={PAD} y2={H - PAD} />
-        <text className="mt-ax-t" x={W / 2 + 4} y={PAD + 2}>rent growth</text>
-        <text className="mt-ax-t" x={W / 2 + 4} y={H - PAD + 9}>rent decline</text>
-        <text className="mt-ax-t" x={PAD} y={H / 2 - 4}>tightening</text>
-        <text className="mt-ax-t" x={W - PAD} y={H / 2 - 4} textAnchor="end">softening</text>
+        <text className="mt-ax-t" x={W / 2 + 4} y={PAD + 2}>rents up</text>
+        <text className="mt-ax-t" x={W / 2 + 4} y={H - PAD + 9}>rents down</text>
+        <text className="mt-ax-t" x={PAD} y={H / 2 - 4}>less vacant</text>
+        <text className="mt-ax-t" x={W - PAD} y={H / 2 - 4} textAnchor="end">more vacant</text>
         {sel && trail.length > 1 && (
           <>
             <polyline className="mt-trail" points={trail.map((t) => `${px(t.c.x)},${py(t.c.y)}`).join(" ")} style={{ stroke: `var(--cls-${sel})` }} />
@@ -87,16 +87,16 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
               </circle>) : null; })}
             {seized.map((m, i) => { const c = at(m); return c ? (
               <rect key={`z${i}`} x={px(c.x) - 3.2} y={py(c.y) - 3.2} width={6.4} height={6.4} className="mt-seized">
-                <title>{`${monthLabel(m)}: lender failure`}</title>
+                <title>{`${monthLabel(m)}: a lender failed`}</title>
               </rect>) : null; })}
           </>
         )}
         {now.map((d) => {
           const b = marketBalance(e, d.k);
           const phase = e.sectorPhase?.[d.k];
-          const title = `${SECTOR_LABEL[d.k]}: availability ${d.x >= 0 ? "+" : "−"}${Math.abs(Math.round(d.x * 100))} bp Y/Y, real effective rent ${d.y >= 0 ? "+" : "−"}${Math.abs(d.y).toFixed(1)}% Y/Y · ${b.state}`
-            + (phase && phase !== "steady" ? ` · tenants ${phase === "boom" ? "expanding" : "contracting"}` : "")
-            + (sel === d.k ? "\nClick to open." : "\nClick for 36-month path.");
+          const title = `${SECTOR_LABEL[d.k]}: space to let ${d.x >= 0 ? "+" : "−"}${Math.abs(d.x).toFixed(1)} points in a year, rent ${d.y >= 0 ? "+" : "−"}${Math.abs(d.y).toFixed(1)}% after inflation. The market: ${b.state}.`
+            + (phase && phase !== "steady" ? ` Its tenants are ${phase === "boom" ? "taking more space" : "giving up space"}.` : "")
+            + (sel === d.k ? "\nClick to open this market." : "\nClick for its last 36 months.");
           return (
             <g key={d.k} className={"mt-clock-dot" + (sel === d.k ? " on" : "")} style={{ cursor: "pointer" }}
               onClick={() => (sel === d.k ? openClass(d.k) : setSel(d.k))}>
@@ -108,7 +108,7 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
         })}
       </svg>
       <div className="mt-ch mt-clock-cap">
-        {sel ? `${SECTOR_LABEL[sel]} from ${monthLabel(from)} · ● ○ shock · □ lender failure` : "Click a market for its 36-month path"}
+        {sel ? `${SECTOR_LABEL[sel]} since ${monthLabel(from)}. ● bad shock · ○ good shock · □ lender failed` : "Click a dot for its last 36 months"}
       </div>
     </div>
   );

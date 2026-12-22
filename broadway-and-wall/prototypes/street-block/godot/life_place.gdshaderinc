@@ -17,9 +17,10 @@ uniform float axle = 1.4;              // this model's: its middle to where it b
 uniform float left = 0.0;              // and how far towards the middle of the road it keeps
 uniform float clock = 0.0;             // city_clock.gd (only which cycle it is: the time itself is TIME)
 uniform vec3 eye = vec3(0.0);          // the camera (life.gd: the shadow pass has its own view)
-instance uniform int inst_base = 0;    // this chunk's first row; -1: the row is in the instance's custom data
-instance uniform float from_m = 0.0;   // drawn from this far from the camera to this far
-instance uniform float to_m = 1.0e9;
+uniform float from_m = 0.0;            // drawn from this far from the camera to this far
+uniform float to_m = 1.0e9;
+// The instance's custom data: its row (/ 1024, % 1024) and whether it is in use. (Not `instance uniform`s: Godot keeps
+// room for about 4,000 meshes with those in all, and the cars of a 15,000 lot town are more.)
 const float FADE = 1900.0;             // from here on a car shrinks away to nothing at FAR (2 to 3 pixels long)
 const float FAR = 2600.0;
 const float CYCLE = 60.0;
@@ -38,10 +39,10 @@ vec2 path(int base, float len, float s) {
 struct Car { vec3 at; vec3 fwd; vec3 rt; vec3 paint; float size; float brake; float s; };
 
 // the car of this row, at this instant (time: TIME); size 0: not to be drawn
-Car car_now(int nth, vec4 custom, float time) {
+Car car_now(vec4 custom, float time) {
 	Car o;
-	int row = inst_base >= 0 ? inst_base + nth : int(custom.x + 0.5) * 1024 + int(custom.y + 0.5);
-	bool on = inst_base >= 0 || custom.z > 0.5;
+	int row = int(custom.x + 0.5) * 1024 + int(custom.y + 0.5);
+	bool on = custom.z > 0.5;
 	vec4 a = texel(inst_tex, row * 2);
 	vec4 b = texel(inst_tex, row * 2 + 1);
 	// which cycle of the lamps, and how far into it, counted from this lap's own start

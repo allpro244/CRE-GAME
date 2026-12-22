@@ -41,7 +41,7 @@ export interface SignatureForm {
   until?: number;
   /** below this many floors the form does not read as itself */
   minFloors: number;
-  /** needs a long footprint (twin towers, a gateway): long side at least this many times the short */
+  /** needs a long footprint (twin towers): long side at least this many times the short */
   long?: number;
   /** the facade families it is clad in, by preference; the building's own family wins if it is one of them */
   fams: string[];
@@ -91,18 +91,17 @@ export interface FormKit {
   vol: (r: P2[], z0: number, z1: number, crown?: boolean, plant?: boolean, fam?: string) => void;
   /** a skin through sections (every ring the same point count, counter-clockwise); cap: roof on the last; col: plain metal instead of cladding */
   loft: (secs: { r: P2[]; z: number }[], cap?: boolean, fam?: string, col?: number[]) => void;
-  /** a skybridge or soffit slab: a skin through two rings with a ceiling under the first */
-  bridge: (r: P2[], z0: number, z1: number) => void;
   /** a prop from the instance kit: "pinnacle", "fin" (sz = height/scale), "mast", "crownpier", "column", "helipad", "dish", "spire" */
   inst: (kind: string, u: number, v: number, z: number, s: number, r?: number, sz?: number, col?: number[]) => void;
   /** a mast of len metres */
   mast: (z: number, len: number, s?: number, u?: number, v?: number) => void;
   /** a tapering n-sided spire from radius r0 at z0 to a point at z1 */
   spire: (z0: number, z1: number, r0: number, n?: number, col?: number[], u?: number, v?: number) => void;
-  /** metal colours for loft/spire col: stainless, verdigris copper, gilt, bronze, white-painted steel */
-  STEEL: number[]; COPPER: number[]; GOLD: number[]; BRONZE: number[]; WHITE: number[];
+  /** metal colours for loft/spire col: stainless, verdigris copper, gilt, white-painted steel */
+  STEEL: number[]; COPPER: number[]; GOLD: number[]; WHITE: number[];
 }
-export interface MoreForm { form: SignatureForm; build: (k: FormKit) => void }
+/** build: none on a retired form, whose row only keeps its place in the shuffle */
+export interface MoreForm { form: SignatureForm; build?: (k: FormKit) => void }
 
 /** The later forms, by key, for RealCity.signatureTower. */
 export const MORE_FORMS = new Map<string, MoreForm>();
@@ -114,7 +113,20 @@ for (const m of [...MORE_FORMS_A, ...MORE_FORMS_B]) {
 
 export const SIGNATURE_BY_KEY = new Map(SIGNATURE_SLOTS.map((f) => [f.key, f]));
 
-export const SIGNATURE_FORMS = SIGNATURE_SLOTS.filter(f => f.key !== "halo");
+/**
+ * RETIRED FORMS (owner, Dec 2026) and the tower that stands for each. The desk no longer offers
+ * them and the city no longer hands them out; a saved building that has one keeps its key and is
+ * drawn as its stand-in (plan.ts).
+ */
+export const RETIRED_FORMS: Record<string, SignatureKey> = {
+  gate: "petronas", walkie: "bullet", jenga: "torso", pencil: "exo",
+  flatiron: "chateautower", slabsetback: "notched", twinslabs: "petronas", xbraced: "exo",
+  aperture: "crystal", crescent: "sail", slit: "prisms", roundobelisk: "bullet",
+};
+/** The form a saved key is drawn as. */
+export const standsAs = (key: SignatureKey): SignatureKey => RETIRED_FORMS[key] ?? key;
+
+export const SIGNATURE_FORMS = SIGNATURE_SLOTS.filter(f => f.key !== "halo" && !RETIRED_FORMS[f.key]);
 
 /** Below this many floors the Build desk offers no signature forms at all. */
 export const SIGNATURE_MIN_FLOORS = Math.min(...SIGNATURE_FORMS.map((f) => f.minFloors));

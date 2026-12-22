@@ -128,9 +128,9 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
         li.reserve = Some(JsNum(min(ask, floor)));
         on_seller_clock(s, &mut li);
         s.listings.push(li);
-        log_firm(s, &id, FirmMove::Event, format!("Under pressure — offered {} to you privately", sell_rec.address), Some(bbl), Some(ask));
+        log_firm(s, &id, FirmMove::Event, format!("Under pressure, offered {} to you privately", sell_rec.address), Some(bbl), Some(ask));
         news(s, NewsItemKind::Deal, Some(bbl), format!("Off-market offer · {} · {} · {}, {}% under appraisal. Exclusive for two months. {}",
-            sell_rec.address, name, money(ask), under(ask), if o.desperate > 0.6 { "Seller is distressed." } else { "Seller needs liquidity." }));
+            sell_rec.address, name, money(ask), under(ask), if o.desperate > 0.6 { "The seller is in trouble." } else { "The seller needs cash." }));
         return;
     }
     let px = o.price;
@@ -138,11 +138,11 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
     li.reserve = Some(JsNum(floor));
     on_seller_clock(s, &mut li);
     s.listings.push(li);
-    log_firm(s, &id, FirmMove::Event, format!("Short of cash — listed {} under appraisal", sell_rec.address), Some(bbl), Some(px));
+    log_firm(s, &id, FirmMove::Event, format!("Short of cash, listed {} under appraisal", sell_rec.address), Some(bbl), Some(px));
     let your_street = s.holdings.0.iter().any(|(b, _)| town.p.get(b).is_some_and(|x| x.block == sell_rec.block));
     let known = s.street.as_ref().and_then(|m| m.get(&id)).is_some_and(|t| truthy(t.deals.0));
     let text = if dumped <= 1.0 {
-        format!("Listed · {} · {} · {}, {}% under appraisal. Seller short of cash.", sell_rec.address, name, money(px), under(px))
+        format!("Listed · {} · {} · {}, {}% under appraisal. The seller is short of cash.", sell_rec.address, name, money(px), under(px))
     } else {
         let nth = if dumped == 2.0 { "second".to_string() } else if dumped == 3.0 { "third".to_string() } else { format!("{}th", n2s(dumped)) };
         format!("Listed · {} · {} · {}. Their {} forced listing this cycle.", sell_rec.address, name, money(px), nth)
@@ -182,7 +182,7 @@ pub fn list_short_sale(s: &mut GameState, town: &Town, i: usize, only: Option<&s
     li.distress = Some(true);
     on_seller_clock(s, &mut li);
     s.listings.push(li);
-    let text = format!("{} lists {} as a short sale — the loan is more than the building is worth, and its lender will take {} rather than foreclose.",
+    let text = format!("{} lists {} as a short sale: the loan is more than the building is worth, and its lender will take {} rather than foreclose.",
         s.rivals[i].name, rec.address, money(rnd(floor)));
     news(s, NewsItemKind::Deal, Some(&bbl), text);
     true
@@ -289,12 +289,12 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let off = max(0.0, 1.0 - ask / max(1.0, deed_v));
     let n = s.rivals[i].bbls.len();
     let mut text = if surplus > 0.0 {
-        format!("{desk} foreclosed on {name}'s {}. {why} Debt repaid from the foreclosure sale; {} surplus to the borrower. ", rec.address, money(surplus))
+        format!("{desk} foreclosed on {name}'s {}. {why} The foreclosure sale repaid the loan and left the borrower {}. ", rec.address, money(surplus))
     } else {
         format!("{name} handed {} back to {desk}. {why} Non-recourse: the {} shortfall is the lender's loss. ", rec.address, money(max(0.0, owed - ask)))
     };
-    if off > 0.06 { text += &format!("{desk} listed it at {}, {}% under the mark (priced to the loan). ", money(ask), crate::fmt::to_fixed(off * 100.0, 0)); }
-    else { text += &format!("{desk} listed it at {}, near value. ", money(ask)); }
+    if off > 0.06 { text += &format!("{desk} listed it at {}, {}% under its appraised value. ", money(ask), crate::fmt::to_fixed(off * 100.0, 0)); }
+    else { text += &format!("{desk} listed it at {}, near its appraised value. ", money(ask)); }
     text += &format!("{name} still owns {} building{}.", n, if n == 1 { "" } else { "s" });
     news(s, NewsItemKind::Warn, None, text);
     let outcome = if surplus > 0.0 { format!("foreclosed; {desk} took title, surplus to the borrower") } else { format!("deed in lieu; {desk} took title") };
@@ -393,7 +393,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
             rivaldebt::sync_debt(s, i);
             set_extended(&mut s.rivals[i], &bbl, until);
             if econ::news_chance(s, &format!("refi:{id}"), 0.25) {
-                let text = format!("Refinance short · {} · {}: {desk} sized {} vs {} outstanding ({} binding). Extended to {} with a cash sweep. {} gap remains.",
+                let text = format!("New loan too small · {} · {}: {desk} will lend {} against {} owed (limited by {}). The old loan is extended to {} with a cash sweep. {} is still to be found.",
                     rec.address, s.rivals[i].name, money(refi.principal), money(due), refi.binding, econ::month_label(until), money(gap));
                 news(s, NewsItemKind::Event, None, text);
             }
@@ -409,7 +409,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
                 rivaldebt::sync_debt(s, i);
                 renew(s);
                 if econ::news_chance(s, &format!("balloon:{bbl}"), 0.4) {
-                    let text = format!("Capital call · {} · {} from partners to repay the balloon on {}.", s.rivals[i].name, money(got), rec.address);
+                    let text = format!("Capital call · {} · {} from its investors to repay the loan due on {}.", s.rivals[i].name, money(got), rec.address);
                     news(s, NewsItemKind::Event, None, text);
                 }
                 continue;
@@ -443,7 +443,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         }
         // 6. hand it back
         clear_extended(&mut s.rivals[i], &bbl);
-        let why = format!("Balloon due, no full refinance: {} available vs {} outstanding.", money(refi.principal), money(due));
+        let why = format!("Its loan came due and no lender would refinance all of it: {} on offer against {} owed.", money(refi.principal), money(due));
         deed_in_lieu(s, town, i, &why, Some(&bbl));
         return;
     }

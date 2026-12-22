@@ -75,6 +75,7 @@
 }
 .mt-table .num { text-align: right; font-family: var(--mono); }
 .mt-table thead th.num { font-family: inherit; }
+.mt-table thead th .gloss { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
 .mt-table tbody tr { cursor: pointer; }
 .mt-table tbody tr:hover td, .mt-table tbody tr:hover th { background: var(--gold-soft); }
 .mt-cls { font-weight: 600; color: var(--ink); text-align: left; }

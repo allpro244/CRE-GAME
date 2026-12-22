@@ -1,4 +1,4 @@
-# Who is doing what (coordination board, 2026-12-21)
+# Who is doing what (coordination board, 2026-12-22)
 
 The owner appointed the session "Game polish and optimization plan" (session_01BSvUYSDcNPQAZVVUhdGhCC) to coordinate.
 It writes no game code and does not merge other sessions' PRs. This file lives only on its branch,
@@ -17,6 +17,8 @@ It writes no game code and does not merge other sessions' PRs. This file lives o
 | Long games | session_01BSvUYURWJe5waXvHt4B7VF | claude/long-game-harness | qa:campaign, qa:journal-parity, qa:save, conserve:full, bugs over decades | may change |
 | Rival lot combining | session_01BSvUYRafcxMwrzuSkd8aBo | merged as PR 1743 (0b58d46d9) | nothing now | CHANGES |
 | Cars | session_01BSvUYTkfSndcKCnoUAmnHU | claude/cars-steady | life.gd, traffic.gd, flow.gd, life_flow/life_car shaders, blender/car_*.py, life_kit.py | none |
+| One benchmark | session_01BSvUYTKEzBgCivPc4LCrMN | claude/one-benchmark | bench*.ts, bench.gd, bench.ps1, *.cmd in the package: one file to click, one results zip | none |
+| Facade review | session_01BSvUYTgrVdkyh8GENFm6SV | none (scratch copy) | findings and pictures only, no game files, no PR. Codex keeps the facade files until the owner picks from its plan | none |
 | Codex | (outside Claude) | codex/* | facades and visuals only: facade functions in world.gd, shaders, materials | none |
 
 ## Landing order
@@ -31,7 +33,9 @@ merge main right before editing and stay out of those functions.
 ## Rules between jobs
 - FAR and height limits: the owner wants them out, with height decided by physics and cost only. The coordinating session
   is studying how; nobody builds on or fixes FAR limits, variances or the height cost curve until the plan is out.
-- PRs 1756, 1757 and 1758 (Long games) change results and wait for Months' first batch and Load time's PR.
+  How land is priced (land_read, residual schemes, envelope_realisation) is held with it.
+- 1756, 1757, 1758, 1774 and 1775 (Long games) change results and land next, in one row after one conserve and gate. Then
+  Checks re-records the fingerprints once, then Economy's fixes. Months' batch 2 is in (1782, 1784).
 - Each session merges its own PR once `smoke` is green. GitHub enforces that on main since 2026-12-21. Use the exact merge
   command in AGENTS.md (merge main in to get it): that form needs no permission prompt. Small PRs, one cause each.
 - A PR that changes what a month computes says "CHANGES RESULTS" in its title and re-records regress in the same PR.

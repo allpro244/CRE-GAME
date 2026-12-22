@@ -30,7 +30,7 @@ const CITIES = Number(process.env.CITIES ?? 4);
 const SIZES = (process.env.SIZES ?? "town").split(",");
 const OUT = process.env.OUT ?? join(ROOT, "tools", "out", "selection.md");
 const FLAT = process.env.MIND_FLAT === "1";
-const A = E.qaRead("beliefAlpha");
+const A = E.BELIEF_ALPHA;
 E.rs.mind_flat(FLAT);
 const SPREADS = [], SELS = [], LEARN = [], NETS = [];
 const VERDICT = process.env.VERDICT ?? "";

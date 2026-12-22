@@ -3,11 +3,14 @@
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
-- [ ] Next PC benchmark: read the memory split against the "Now" column (High, Ultra, menu) and the frame rate at High.
+- [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.
+- [ ] Crash report and page recovery (#1869, #1872): not yet seen on the owner's PC, in a large city, or after a real graphics driver failure. When a page reloads itself, keys no longer reach Godot.
+- [ ] Buying quickly at a Great City sends the whole state as text now and then (branch `claude/ahead-waits-for-decision`, ready, not merged): page peak 861 to 625 MB, slowest clicks 4.4 to 1.0 s, cloud.
+- [ ] `blur_0`, a screen buffer Godot makes and this game's look never reads: 150 MB at Ultra, 37 at High. Leaving it out needs a change in Godot's source. Not tried.
+- [ ] The household register is saved and sent at its whole room, twice what it holds after it doubles (`ensure_cap`, engine-rs/src/month/households.rs): up to 73 million letters of nothing in a long Great City game.
 - [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
 - [ ] Every purchase or setting brings the whole state back (about 35 MB at a Great City). Auto-lease for all buildings on the Leasing page does it once per building (store.ts `autoLease`): one engine call for the list would send it once.
-- [ ] Our own Windows build of Godot with the shader copy off: not now (owner, 2026-12-22), decided by the PC result. From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy (about 1.4 GB) is there, near 1 GB means it is not.
-- [ ] Owner's decision: apply the saved Graphics setting at start. The game runs the Max look until Settings is touched.
+- [ ] Our own Windows build of Godot with the shader copy off (about 1.4 GB of RAM; the PC benchmark shows the copy is there): not now, 2026-12-22. It is one changed line and an engine build to keep up with every Godot release.
 - [ ] A month or save with a cut or split lot asks the engine for `parcelsDump`, which always answers an error (`piece()`, engine-rs/src/creation/mod.rs).
 - [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
 

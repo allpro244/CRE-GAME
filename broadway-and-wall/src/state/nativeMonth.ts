@@ -109,7 +109,8 @@ async function playText(
   const r = JSON.parse(await ok(call("month_run_held", JSON.stringify(prologue ? { prologue: true } : {})), "month_run_held")) as { at: number | null };
   if (obsolete()) return null;
   if (r.at !== null) throw new Error(`native month: the runner stops at ${table[r.at][0]}, a step Rust does not play`);
-  return ok(call("state_held", ""), "state_held");
+  // Lane 1 is sent its state afresh every month (`still` above): it lets go of this one (~48 MB, and it grows).
+  return lane === 0 ? ok(call("state_held", ""), "state_held") : ok(call("state_release", ""), "state_release");
 }
 
 /** How many lots the state has cut (its recorded cuts and splits): a month that moved it cut lots. */

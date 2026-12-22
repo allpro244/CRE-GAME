@@ -107,6 +107,21 @@ class MB:
 	# streets' ground was one mesh for the whole city, drawn whole every frame)
 	var tile := 0.0
 	var _cur := {}
+	# A city cell's mouldings and bars (_relief, _bar) are plain boxes: a million of them at the Great City, which as
+	# corners of their own were 1.1 GB of the 1.3 GB of building meshes. While `batch` is on they are kept here as
+	# MultiMesh instances of one shared unit shape (world.gd _boxes): 64 bytes a box in place of ~900, same pixels.
+	enum {BOX, COURSE, BAR}
+	var batch := false
+	var boxes := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+
+	func box(kind: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, col: Color) -> void:
+		var b: PackedFloat32Array = boxes[kind]
+		b.push_back(x.x); b.push_back(y.x); b.push_back(z.x); b.push_back(o.x)
+		b.push_back(x.y); b.push_back(y.y); b.push_back(z.y); b.push_back(o.y)
+		b.push_back(x.z); b.push_back(y.z); b.push_back(z.z); b.push_back(o.z)
+		# a mesh keeps its colours in 8 bits, cut down and held to 1: the same shades here
+		b.push_back(floorf(clampf(col.r*255.0,0.0,255.0))/255.0); b.push_back(floorf(clampf(col.g*255.0,0.0,255.0))/255.0)
+		b.push_back(floorf(clampf(col.b*255.0,0.0,255.0))/255.0); b.push_back(floorf(clampf(col.a*255.0,0.0,255.0))/255.0)
 
 	func _s(mat) -> Dictionary:
 		if not surf.has(mat):
@@ -242,8 +257,10 @@ class MB:
 			arr[Mesh.ARRAY_INDEX] = s["idx"]
 			arr[Mesh.ARRAY_VERTEX] = s["v"]
 			arr[Mesh.ARRAY_NORMAL] = s["n"]
-			arr[Mesh.ARRAY_TEX_UV] = s["uv"]
-			arr[Mesh.ARRAY_TEX_UV2] = s["uv2"]
+			# "uv": how many texture coordinates the material reads (0, 1 or, unsaid, both). Eight bytes a corner each.
+			var uvs: int = mat.get_meta("uv", 2) if mat is Material else 2
+			if uvs > 0: arr[Mesh.ARRAY_TEX_UV] = s["uv"]
+			if uvs > 1 or s.has("keep_uv2"): arr[Mesh.ARRAY_TEX_UV2] = s["uv2"]
 			arr[Mesh.ARRAY_COLOR] = s["c"]
 			var fmt := 0
 			if s["c0"].size() == s["v"].size() * 4:
@@ -403,6 +420,9 @@ func _building_materials() -> void:
 	lamp_mat.emission_energy_multiplier = 2.5
 	awning_mat = ShaderMaterial.new()
 	awning_mat.shader = load("res://awning.gdshader")
+	# world triplanar and plain colours read no texture coordinates; carved trim and canvas read one (MB.commit)
+	for m in [band_mat, ceramic, pier_metal, lamp_mat]: m.set_meta("uv", 0)
+	for m in [cornice_mat, awning_mat]: m.set_meta("uv", 1)
 	print("WALLS %d families, materials in %d ms" % [fam_id.size(), Time.get_ticks_msec() - t0])
 
 
@@ -1003,6 +1023,9 @@ func _bar(mb: MB, a: Vector3, b: Vector3, w: float, col: Color) -> void:
 		u = ax.cross(Vector3.RIGHT)
 	u = u.normalized() * w * 0.5
 	var v := ax.cross(u).normalized() * w * 0.5
+	if mb.batch:
+		mb.box(MB.BAR, v, b - a, u, a, col)
+		return
 	var sides := [[u, v], [v, -u], [-u, -v], [-v, u]]
 	for sd in sides:
 		var e0: Vector3 = sd[0] + sd[1]
@@ -1016,7 +1039,68 @@ const ORNATE := ["roman", "beaux", "gothic", "artdeco"]
 func _relief(mb: MB, origin: Vector2, t: Vector2, x: float, width: float, low: float, high: float, depth: float, color: Color, profile := 0) -> void:
 	if high <= low: return
 	var at := origin + t*x
-	_band(mb, PackedVector2Array([at-t*width*0.5,at+t*width*0.5]), [true,false], low, high, depth, color, profile)
+	var p := at-t*width*0.5
+	var q := at+t*width*0.5
+	if mb.batch and depth > 0.0:
+		# _band's box for this one edge: along it, up, and out from the wall
+		if p.distance_to(q) < 0.05: return
+		var e := q-p
+		var n := Vector2(e.y,-e.x).normalized()*depth
+		if profile > 0: color.a = profile/255.0
+		mb.box(MB.COURSE if profile > 0 else MB.BOX, Vector3(e.x,0,-e.y), Vector3(0,high-low,0), Vector3(n.x,0,-n.y), Vector3(p.x,low,-p.y), color)
+		return
+	_band(mb, PackedVector2Array([p,q]), [true,false], low, high, depth, color, profile)
+
+# The unit shapes of MB.boxes, by kind: _band's five faces along x, y up and z out, and _bar's four sides along y.
+var box_meshes: Array[ArrayMesh] = []
+
+func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
+	if box_meshes.is_empty():
+		for profile in [0,1]:
+			var unit := MB.new()
+			_band(unit,PackedVector2Array([Vector2.ZERO,Vector2.RIGHT]),[true,false],0.0,1.0,1.0,Color.WHITE,profile)
+			if profile > 0:
+				# trim.gdshader measures a course in metres: UV2 names the face, the instance gives its size
+				var s: Dictionary = unit.surf[cornice_mat]
+				var n: PackedVector3Array = s["n"]
+				for i in n.size():
+					s["c"][i] = Color.WHITE
+					s["uv2"][i] = Vector2(1.0 if n[i].z>0.5 else (2.0 if n[i].y<-0.5 else 0.0),0.0)
+				s["keep_uv2"] = true
+			box_meshes.append(unit.commit())
+		var rod := MB.new()
+		var u := Vector3.BACK
+		var v := Vector3.RIGHT
+		for sd in [[u,v],[v,-u],[-u,-v],[-v,u]]:
+			var e0: Vector3 = sd[0]+sd[1]
+			var e1: Vector3 = sd[0]-sd[1]
+			rod.quad(awning_mat,e1,Vector3.UP+e1,Vector3.UP+e0,e0,sd[0],ZUV,Vector2.ZERO,Color.WHITE)
+		box_meshes.append(rod.commit())
+	for kind in mb.boxes.size():
+		var buffer: PackedFloat32Array = mb.boxes[kind]
+		if buffer.is_empty(): continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		_lean(mm, buffer.size()/16)
+		mm.mesh = box_meshes[kind]
+		mm.buffer = buffer
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.set_meta("boxes",kind)
+		chunk.add_child(node)
+
+# Room for n instances, to be filled with one buffer. Godot keeps three copies of a MultiMesh's buffer in RAM for physics
+# interpolation, which this game does not use (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's
+# boxes. Turning it on and off makes the three share one array, and the real allocation, of the same size, leaves them so.
+# The first is made as indirect only to differ from it, and is given one transform so the card is never read back.
+static func _lean(mm: MultiMesh, n: int) -> void:
+	var r := mm.get_rid()
+	RenderingServer.multimesh_allocate_data(r, n, RenderingServer.MULTIMESH_TRANSFORM_3D, mm.use_colors, mm.use_custom_data, true)
+	RenderingServer.multimesh_instance_set_transform(r, 0, Transform3D())
+	RenderingServer.multimesh_set_physics_interpolated(r, true)
+	RenderingServer.multimesh_set_physics_interpolated(r, false)
+	mm.instance_count = n
 
 # Extruded voussoirs. The pointed arch uses the same two centres as in_shape.
 func _arch(mb: MB, at: Vector2, t: Vector2, spring: float, radius: float, pointed: bool, trim: Color) -> void:
@@ -1340,7 +1424,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost","ServiceSpine","SpineRiser","SpineHead","IntakeCap","CourtPier","CourtGable","SlabPier","SlabCoping","PairedBlade","StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
+	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost","ServiceSpine","SpineRiser","SpineHead","IntakeCap","CourtPier","CourtGable","SlabPier","SlabCoping","PairedBlade","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
@@ -1965,11 +2049,13 @@ func _freight_front(mb: MB, key: String, p: Vector2, t: Vector2, length: float, 
 			var at := p+t*door
 			_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
 		if loading:
-			for j in range(0,count-1,3):
+			# Each entry needs a drive-in bay beside it and a clear end bay.
+			# Keep the same three-bay rhythm as ground_floor in walls.gdshader.
+			for j in range(0,count-2,3):
 				var at := p+t*((j+0.5)*step)
 				_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
 				_relief(mb,p,t,(j+0.5)*step,4.38,3.16,minf(top,4.24),0.19,color)
-		for j in range(0,count,3):
+		for j in range(0,count-2 if loading else count,3):
 			var x := j*step+0.22
 			_relief(mb,p,t,x,0.42,maxf(base,3.2 if loading or door>=0 else 0.0),top,0.25,body)
 		_relief(mb,p,t,length*0.5,length,top-0.45,top,0.31,color)
@@ -2010,24 +2096,15 @@ func _neighborhood(mb: MB, key: String, p: Vector2, e: Vector2, base: float, top
 			# Match both the shop shader and the physical storefront mullions.
 			var shops := unit_count(length)
 			var unit := length/shops
-			var anchor := 0 if seed<0.5 else shops-1
 			for j in shops:
-				var x := unit*(j+0.5)
-				var at := p+t*x
-				var run := posmod(j+floori(seed*17),5)
-				if run!=1 or j==anchor:
-					var cloth := color if run!=3 else wall.linear_to_srgb()
-					_finish("ShopHood",g3(at.x,at.y,2.68),t,unit-0.38,1,cloth)
-				if mb.custom_depth: continue
-				if j>0:
-					_relief(mb,p,t,j*unit,0.42,3.48,top,0.24,wall.linear_to_srgb())
-				if j==anchor and roof and shops>1:
-					var cap := top+1.04
-					for side in [-1,1]:
-						_relief(mb,p,t,x+float(side)*(unit*0.5-0.28),0.50,3.48,cap,0.38,wall.linear_to_srgb())
-					_relief(mb,p,t,x,unit-0.06,top-0.29,cap,0.34,wall.linear_to_srgb())
-					_relief(mb,p,t,x,unit,cap-0.12,cap,0.50,color)
-					_relief(mb,p,-t,-x,unit-0.06,top,cap,0.12,wall.linear_to_srgb())
+				var at := p+t*(unit*(j+0.5))
+				# Keep the fascia below the sign band. Use the shallow hood
+				# between painted trays and leave a joint at every lease line.
+				if (j+floori(seed*5))%3==1:
+					_finish("ShopHood",g3(at.x,at.y,2.60),t,unit-0.22,1,color)
+				else:
+					var sign := Color("e0bd89") if j%3==0 and mb.desk_trim.a==0 else color
+					_finish("RetailTray",g3(at.x,at.y,2.61),t,(unit-0.22)/6.0,0.46,sign)
 		"garden":
 			var porch := door>=2.1 and length-door>=2.1 and top>=3.55
 			if porch: _finish("GardenPorch",g3(entrance.x,entrance.y,0),t,1,1,color)
@@ -2080,25 +2157,6 @@ func _neighborhood(mb: MB, key: String, p: Vector2, e: Vector2, base: float, top
 			if key=="streamline" and door>0 and top>4:
 				var end := p+t*0.5
 				_finish("Blade",g3(end.x,end.y,2.6),t,1,top-2,color)
-		"postmodern":
-			var bays := maxi(1,floori(length/bay))
-			var step := length/bays
-			var shoulder := maxi(1,floori((bays-2)*0.5))
-			var shaft := maxf(base,2*FLOOR_M if ground==G_LOBBY and top>4*FLOOR_M else FLOOR_M)
-			var stone := wall.lerp(paint,0.48).linear_to_srgb()
-			if bays>=4 and top>shaft+1 and not mb.custom_depth:
-				# Frame the central two or three bays from the lobby to the crest.
-				for side in [-1,1]:
-					var x := length*0.5+float(side)*(length*0.5-shoulder*step)
-					_relief(mb,p,t,x,0.98,shaft,top,0.46,stone)
-					_relief(mb,p,t,x,0.53,shaft,top,0.58,wall.linear_to_srgb())
-					if ground==G_LOBBY and absf(x-door)>3.0:
-						_relief(mb,p,t,x,1.12,0,shaft,0.68,stone)
-				var width := length-2*shoulder*step+1.1
-				_relief(mb,p,t,length*0.5,width,shaft-0.21,shaft+0.20,0.79,stone)
-				_relief(mb,p,t,length*0.5,width,top-0.68,top,0.72,stone)
-			if roof and length>8.2:
-				_finish("StepCrest",g3(center.x,center.y,top),t,1,1,color)
 		"clinic":
 			if door>=3.6 and length-door>=3.6 and top>=3.55:
 				_finish("DropOff",g3(entrance.x,entrance.y,0),t,1,1,color)
@@ -3059,10 +3117,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	# chosen swatch at the warm end and vary the stone mix by building.
 	if fam=="postmodern":
 		wc=wc.lerp(_lin("757674"),0.45+0.35*tint.a)
-	elif fam=="garden" or fam=="strip":
+	elif fam=="garden":
 		wc=wc.lerp(_lin("877865"),0.16+0.20*tint.a)
 	var tc: Color = si["trim"]
-	if fam in ["strip","flex"]:
+	if fam=="flex":
 		tc=tc.lerp(_lin("44494a"),0.42+0.36*tint.b)
 	var bc := mb.desk_trim if mb.desk_trim.a>0 else Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
@@ -4506,6 +4564,7 @@ func _build_cell(key: String) -> void:
 		chunks[key].queue_free()
 		chunks.erase(key)
 	var mb := MB.new()
+	mb.batch = true
 	cur_corbels = {}
 	finish_batch.clear()
 	for b in vols_by_cell.get(key, []):
@@ -4578,6 +4637,7 @@ func _build_cell(key: String) -> void:
 	cell_boxes[key] = eye_boxes
 	chunks[key] = mi
 	_finish_cell(mi)
+	_boxes(mb, mi)
 	_cell_occluder(key, mi)
 	# the cell's cornice brackets and modillions (_corbels): one MultiMesh a shape, children of the
 	# chunk so a rebuild drops them with it

@@ -159,14 +159,15 @@ fn sale_alert(s: &mut GameState, title: String, body: String, detail: String) {
     if alerts.len() > 8 { let k = alerts.len() - 8; alerts.drain(..k); }
 }
 
-/// What a firm would pay for your listed deed today, in the thousands its bids are named in: its number on the market's
+/// What a firm would pay for your listed deed today, in the thousands its bids are named in: its number on today's
 /// appraisal. Struck on the price it names, the number comes out a hair under the bid it has just made and it refuses its
-/// own offer; struck on your ask, it would rise with whatever you asked.
+/// own offer; struck on your ask, it would rise with whatever you asked. The mark you carry the deed at will not do
+/// either: until its first January that is what you paid, which is nothing to a buyer.
 fn number_on_yours(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, rec: &ParcelRecord) -> f64 {
-    let mark = super::planning::market_appraisal(s, p, rec, &rec.bbl, None);
+    let Some(h) = s.holdings.get(&rec.bbl).filter(|h| h.sale.is_some()).cloned() else { return 0.0 };
+    let mark = { let mut dv = super::streetmonth::DeskViews::new(p); crate::jsnum::max(1.0, super::credit::live_holding_value(s, &mut dv, rec, &h)) };
     let town = Town::new(s, p);
     let mx = town.read(s, |lp, recs, lot_for| {
-        let h = s.holdings.get(&rec.bbl).filter(|h| h.sale.is_some())?;
         let view = if is_built(rec) { Some(super::dealview::deal_view(s, lp, rec, &rec.bbl, mark, Some(h.condition.as_str()), h.condIdx.map(|v| v.0), false, false, false, false)?) } else { None };
         let lot = lot_for(rec);
         super::firmplans::firm_limit(s, lp, recs, &s.rivals[ri], rec, view.as_ref(), &super::firmplans::PlanOpts::default(), lot.as_ref())
@@ -197,12 +198,16 @@ pub fn room_for_your_sale(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &Parc
     for (r, l) in s.rivals.iter_mut().zip(looks) { r.looks = l; }
     let mut out = Vec::new();
     for b in bids {
+        // its bid was made on your ask: where that is more than the deed is worth to it, a firm bids its number and stays in
         let number = number_on_yours(s, p, b.r, rec);
-        if !super::closing::rival_can_close(s, p, b.r, rec, b.bid, b.bid <= number) { continue; }
+        let bid = crate::jsnum::min(b.bid, number);
+        if !(bid > 0.0) || !super::closing::rival_can_close(s, p, b.r, rec, bid, true) { continue; }
         let afford = b.afford;
-        out.push(StreetBid { ri: b.r, bid: b.bid, walk: crate::jsnum::max(b.bid, crate::jsnum::min(number, crate::jsnum::round(crate::jsnum::min(b.max, afford) / 1000.0) * 1000.0)), w: b.uw.w, afford,
+        out.push(StreetBid { ri: b.r, bid, walk: crate::jsnum::max(bid, crate::jsnum::min(number, crate::jsnum::round(crate::jsnum::min(b.max, afford) / 1000.0) * 1000.0)), w: b.uw.w, afford,
             plan: if b.plan.is_empty() { None } else { Some(b.plan) } });
     }
+    // best first again, as the round left them
+    out.sort_by(|x, y| y.bid.partial_cmp(&x.bid).unwrap());
     Some(out)
 }
 

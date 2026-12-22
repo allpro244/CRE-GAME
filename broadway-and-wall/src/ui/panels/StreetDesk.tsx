@@ -251,9 +251,9 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
         <Row k="Can new firms start" v={streetOpen ? "yes" : "not now"} title={entryWhy} />
         {bids.map((b) => (
           <Row
-            key={`${b.fromFirmId}:${b.readyM}`}
+            key={`${b.fromFirmId}:${b.readyM}:${b.person?.name ?? ""}`}
             k="Starting up"
-            v={`People from ${b.fromFirmName}`
+            v={(b.person?.name ? `${b.person.name}, from ${b.fromFirmName}` : `People from ${b.fromFirmName}`)
               + (b.readyM > game.month
                 ? ` · from ${monthLabel(b.readyM)}`
                 : ` · ${Math.max(0, FOUNDER_WINDOW_M - (b.openMs ?? 0))} month${FOUNDER_WINDOW_M - (b.openMs ?? 0) === 1 ? "" : "s"} left to raise the money`)}

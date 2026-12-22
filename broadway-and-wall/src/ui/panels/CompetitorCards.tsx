@@ -61,6 +61,21 @@ const SAID: [RegExp, string][] = [
   [/ with (\d+ buildings?) on the book/, " while it owned $1"],
   [/went out to raise on the record/, "went out to raise money for a firm of their own"],
   [/\bmultifamily\b/g, "apartments"],
+  [/One of the biggest books in town/, "One of the biggest firms in town"],
+  [/^assembled (\d+ lots)/, "Joined $1"],
+  [/nothing on the book, no scheme under way, and not enough in the account/, "no buildings left, nothing being built, and not enough cash"],
+  [/^Repositioning /, "Started fixing up "],
+  [/^Finished repositioning /, "Finished fixing up "],
+  // a firm's plan for one building (firmplans.rs label)
+  [/hold and sell in/, "keep and sell in"],
+  [/ of work\), hold\b/, " of work), then keep"],
+  [/let the empty space in (\d+) months and hold/, "fill the empty space in $1 months and keep"],
+  [/\bin 1 months\b/, "in 1 month"],
+  [/bank the land for a builder/, "keep the land to sell to a builder"],
+  [/(sell in \d+) at ([\d.]+%)/, "$1 at a $2 cap rate"],
+  [/ · ([\d.]+)% unlevered$/, " · wants $1% a year before debt"],
+  [/ · ([\d.]+)% levered$/, " · wants $1% a year after debt"],
+  [/ · ([\d.]+)% cost of space$/, " · for its own use, at $1% a year"],
 ];
 const said = (t: string) => SAID.reduce((x, [from, to]) => x.replace(from, to), plain(t));
 /** The outlook line: its rent and price view against the published survey, then how it treats a trend. */
@@ -75,10 +90,13 @@ function saidOutlook(t: string): string {
 }
 
 /** A firm's mandate in three numbers, for the strip: its leverage, its hold and what it runs (engine/firmMind.ts). */
-function mindGlance(game: GameState, r: Rival): { k: string; v: string }[] {
+function mindGlance(game: GameState, id: string): { k: string; v: string }[] {
+  // the state's own firm: the headliners' `r` is a copy, and the engine answers only for a firm of this state
+  const r = game.rivals.find((x) => x.id === id);
+  if (!r) return [];
   const m = mindOf(game, r);
   return [
-    { k: "Borrows", v: `${Math.round(m.ltvTarget * 100)}% of value, ${Math.round(m.ltvMax * 100)}% at most` },
+    { k: "Borrows", v: `aims for ${Math.round(m.ltvTarget * 100)}% of value, ${Math.round(m.ltvMax * 100)}% at most` },
     { k: "Sells", v: m.holdYears === null ? "no planned sale" : `after ${m.holdYears} years` },
     { k: "Plans", v: m.box.plans.slice(0, 2).map((p) => said(planWord(p))).join(", ") + (m.box.plans.length > 2 ? " and more" : "") },
   ];
@@ -92,7 +110,6 @@ export function HeadlinerStrip({ onOpen }: { onOpen: (id: string) => void }) {
   if (!cast.length) return null;
   return (
     <div className="page-section">
-      <div className="page-section-head">The ones to watch</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 8, marginTop: 6 }}>
         {cast.map((h) => (
           <div key={h.r.id} className="deal" style={{ cursor: "pointer", margin: 0 }} onClick={() => onOpen(h.r.id)}
@@ -106,7 +123,7 @@ export function HeadlinerStrip({ onOpen }: { onOpen: (id: string) => void }) {
             </div>
             {h.why && <div className="hint" style={{ margin: "4px 0" }}>{said(h.why)}</div>}
             <div className="grid" style={{ margin: "4px 0" }}>
-              {mindGlance(game, h.r).map((x) => (
+              {mindGlance(game, h.r.id).map((x) => (
                 <div key={x.k} style={{ display: "contents" }}>
                   <div className="k">{x.k}</div><div className="v mono">{x.v}</div>
                 </div>
@@ -373,11 +390,13 @@ export function FirmMindCard({ r }: { r: Rival }) {
       <div className="dim">Buys: {said(lines.box)}</div>
       <div className="dim">What it does with a building: {said(lines.plans)}</div>
       <div className="dim">Good at: {said(lines.edge)}</div>
-      <div className="dim">Outlook: {saidOutlook(lines.outlook)}</div>
+      {r.failedM === undefined && <div className="dim">Outlook: {saidOutlook(lines.outlook)}</div>}
       {latest && <div className="dim">Its plan for its latest purchase, {latest.address}: {said(latest.plan)}</div>}
+      {/* a firm that failed or was bought has no money, team or plans of its own any more */}
+      {r.failedM === undefined && <>
       <div className="dim" style={head}>Where it stands</div>
       <div>
-        Cash {usd(pos.cash)} · credit line left {usd(pos.line)}
+        Cash {usd(pos.cash)} · line of credit left {usd(pos.line)}
         {pos.uncalled > 0 ? ` · ${usd(pos.uncalled)} its investors have promised and not yet paid in` : ""}
         {pos.committed > 0 ? ` · ${usd(pos.committed)} promised to deals it has signed` : ""}
       </div>
@@ -407,7 +426,8 @@ export function FirmMindCard({ r }: { r: Rival }) {
           ))}
         </>
       )}
-      <div className="dim" style={head}>Who runs it</div>
+      </>}
+      <div className="dim" style={head}>{r.failedM === undefined ? "Who runs it" : "Who ran it"}</div>
       {lines.people.map((p, i) => <div key={i}>{said(p)}</div>)}
       {(r.career?.length ?? 0) > 0 && (
         <>

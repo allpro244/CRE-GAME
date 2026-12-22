@@ -7980,11 +7980,12 @@ func build(payload: Dictionary) -> void:
 # items: [{bbl, cls, h, floors, year, cons, prog, stopped, cov}] -- every lot the game has changed
 var reflection_revision := 0
 
-func set_dyn(items: Array) -> void:
+func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they are of)
 	var old := dyn
 	dyn = {}
 	for it in items:
 		dyn[str(it["bbl"])] = it
+	mason.hand_out(book)
 	var touched := {}
 	var moved := []
 	for bbl in old:

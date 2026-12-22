@@ -455,8 +455,9 @@ export function nativeStateText(state: GameState): string {
   return snapshot.get(state) ?? JSON.stringify(state, replacer);
 }
 
-/** Every engine holds this state: nobody reads its text again (an engine that comes later has it written anew). */
-export function dropStateText(state: GameState): void { snapshot.delete(state); }
+/** Every engine holds the latest state: nobody reads its text again (an engine that comes later has it written anew).
+ *  The whole map goes, not one key: a copy of that state (its alerts put away as toasts) would leave the original's text. */
+export function dropStateText(): void { snapshot = new WeakMap(); }
 
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
 function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count): unknown {

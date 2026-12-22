@@ -4,43 +4,32 @@ import { goalProgress, goalDef } from "@/iface/gen/goals";
 import { useStore } from "@/state/store";
 import { mapHudSnapshot } from "@/ui/mapHudData";
 import { developableSites } from "@/ui/developable";
+import { resolveRec } from "@/iface/gen/value";
 import { sf } from "@/ui/format";
 import { FIRM_TINT, HOLDER_TINT } from "@/ui/ownerTints";
 import "./mapHudLegend.css";
 
 /**
- * THE COLOURS UNDER THE OWNERS LENS, REPRODUCED OFF-MAP. The mesh paints a
- * facade by multiplying its stone base by a tint triple (MapView's mesh-tint
- * effect), so the legend runs the same arithmetic on one neutral base and a
- * swatch here lands near the colour the roofline actually shows. The base is
- * an approximation of the generator's mid facade tone — parchment-stone —
- * because the real buildings each carry their own; close is the job, the
- * TRIPLES being the very ones the mesh uses is the guarantee.
+ * THE COLOURS UNDER THE OWNERS LENS, REPRODUCED OFF-MAP. The map paints a
+ * building with a tint triple times one grey (godot/lensItems.ts, OWNER_BASE),
+ * so the legend runs the same arithmetic and a swatch is the map's colour.
  */
-const FACADE_BASE: [number, number, number] = [168, 164, 155];
-const tintCss = (t: [number, number, number]): string => {
-  const c = FACADE_BASE.map((v, i) => Math.max(0, Math.min(255, Math.round(v * t[i]))));
-  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
-};
-// Your book's gold on the mesh — the holdings triple from MapView's tint
-// effect. Copied because MapView exports only the firm palette; if the gold
-// there moves, this swatch is a month behind until it moves too.
+const OWNER_BASE = 0.72;
+const tintCss = (t: [number, number, number]): string =>
+  `rgb(${t.map((x) => Math.round(Math.min(1, x * OWNER_BASE) * 255)).join(", ")})`;
+// The gold mark on your own buildings.
 const HOLDINGS_TINT: [number, number, number] = [1.28, 1.1, 0.72];
 
 // What each private tint means, in the order a reader wants them: the ones
-// with a clock on them first. Words rather than the engine's `SellerKind`
-// values, because "an estate" is what a broker says and "estate" is a type.
+// with a clock on them first, in words rather than the engine's `SellerKind`.
 const HOLDER_KEY: [string, string][] = [
-  ["estate", "an estate — heirs and a clock"],
-  ["institution", "a fund or insurer"],
-  ["partnership", "a partnership"],
-  ["local", "an old local family"],
-  ["developer", "an original builder, holding what it built"],
+  ["estate", "Heirs of a past owner"],
+  ["lender", "A lender that took it back"],
+  ["institution", "A fund or insurer"],
+  ["partnership", "A partnership"],
+  ["local", "A local family"],
+  ["developer", "The builder who built it"],
 ];
-// Lots on the market read teal off the LOT, not the massing — the listed
-// case in gameLayers (src/map/style.ts) — and at legend zoom the lot is
-// what carries. Same copy caveat as the gold.
-const LISTED_TEAL = "#3f8f87";
 
 /**
  * Persistent map overlay: next deliveries, balloon cliffs, desk count.
@@ -51,7 +40,6 @@ export default function MapHud() {
   const parcels = useStore((s) => s.parcels);
   const focus = useStore((s) => s.focus);
   const lens = useStore((s) => s.lens);
-  const setLens = useStore((s) => s.setLens);
 
   const snap = useMemo(() => {
     if (!game || game.gameOver) return null;
@@ -60,7 +48,8 @@ export default function MapHud() {
 
   const ready = useMemo(() => {
     if (!game || !parcels || game.gameOver) return [];
-    return developableSites(game, parcels).filter((s) => s.pencils).slice(0, 2);
+    return developableSites(game, parcels).filter((s) => s.pencils).slice(0, 2)
+      .map((s) => ({ ...s, vacant: !resolveRec(parcels, game, s.bbl)?.bldgArea }));
   }, [nativeReadsVersion(), game, parcels]);
   // BEFORE THE FIRST DEED, BUILDINGS — NOT DIRT. "Sites ready · pencils" from
   // month 0 pointed a newcomer at development, the hardest path in the game,
@@ -118,8 +107,8 @@ export default function MapHud() {
           CITY: cranes, sites, the lens key, and the emphasis filters. */}
 
       {legendRows && (
-        <div className="map-hud-block" role="group" aria-label="Owners lens key">
-          <div className="map-hud-label">Owners · who holds what</div>
+        <div className="map-hud-block" role="group" aria-label="Who owns what">
+          <div className="map-hud-label">Who owns what</div>
           <div className="map-hud-legend-row">
             <span
               className="map-hud-swatch"
@@ -134,7 +123,7 @@ export default function MapHud() {
               type="button"
               className="map-hud-legend-row"
               onClick={() => { if (r.bbl) focus(r.bbl, false); }}
-              title={`${r.name} · fly to their book`}
+              title={`Show one of ${r.name}'s buildings on the map`}
             >
               <span
                 className="map-hud-swatch"
@@ -143,13 +132,11 @@ export default function MapHud() {
               />
               <span className="map-hud-legend-name">
                 {r.name}
-                {r.dead && <span className="dim"> · receivership</span>}
+                {r.dead && <span className="dim"> · failed</span>}
               </span>
               {r.extra > 0 && (
                 <span className="map-hud-legend-extra">
-                  {r.extra === 1
-                    ? "+ 1 firm shares this tint"
-                    : `+ ${r.extra} firms share this tint`}
+                  {`+ ${r.extra} more in this colour`}
                 </span>
               )}
             </button>
@@ -160,7 +147,7 @@ export default function MapHud() {
               a block is in — which is the question a city-wide ownership
               picture is actually read for. Where the estates are is a map
               worth having. */}
-          <div className="map-hud-label" style={{ marginTop: 6 }}>Private holders</div>
+          <div className="map-hud-label" style={{ marginTop: 6 }}>Private owners</div>
           {HOLDER_KEY.map(([kind, label]) => (
             <div className="map-hud-legend-row" key={kind}>
               <span
@@ -174,27 +161,11 @@ export default function MapHud() {
           {/* The two story colours (COMPETITORS_PLAN.md §5a, §7). */}
           <div className="map-hud-legend-row">
             <span className="map-hud-swatch" style={{ background: tintCss([1.42, 1.22, 0.55]) }} aria-hidden="true" />
-            <span className="map-hud-legend-name">a holder likely to sell soon</span>
+            <span className="map-hud-legend-name">Likely to sell soon</span>
           </div>
           <div className="map-hud-legend-row">
             <span className="map-hud-swatch" style={{ background: tintCss([1.38, 0.66, 0.62]) }} aria-hidden="true" />
-            <span className="map-hud-legend-name">a competitor in crisis</span>
-          </div>
-          <div className="map-hud-legend-row">
-            <span
-              className="map-hud-swatch"
-              style={{ background: LISTED_TEAL }}
-              aria-hidden="true"
-            />
-            <span className="map-hud-legend-name">On the market</span>
-          </div>
-          <div className="map-hud-legend-row">
-            <span
-              className="map-hud-swatch"
-              style={{ background: tintCss([1, 1, 1]) }}
-              aria-hidden="true"
-            />
-            <span className="map-hud-legend-name">Private holders</span>
+            <span className="map-hud-legend-name">A competitor in trouble</span>
           </div>
         </div>
       )}
@@ -225,9 +196,9 @@ export default function MapHud() {
           <div className="map-hud-block">
             <div className="map-hud-label">Goal · {goalDef(g.id).label}</div>
             {g.doneM !== undefined || g.failedM !== undefined ? (
-              <button type="button" className="map-hud-row" title="Pick the next goal"
+              <button type="button" className="map-hud-row" title="See how it ended and pick a new goal"
                 onClick={() => useStore.setState({ goalCard: g.doneM !== undefined ? "done" : "failed" })}>
-                {g.doneM !== undefined ? "✓ met" : "missed"} · set the next ▸
+                {g.doneM !== undefined ? "✓ Met" : "Missed"} · pick a new goal ▸
               </button>
             ) : (
               <div className="map-hud-row" style={{ cursor: "default" }}>{`${p.text} · ${left} yr left`}</div>
@@ -242,28 +213,39 @@ export default function MapHud() {
           list of what wants you — so the city card no longer repeats it. */}
       {!firstDeed && ready.length > 0 && (
         <div className="map-hud-block">
-          <div className="map-hud-label">Sites ready</div>
-          {ready.map((s) => (
-            <button
-              key={s.bbl}
-              type="button"
-              className="map-hud-row"
-              onClick={() => { setLens(lens === "demand" || lens === "demandSites" ? "demandSites" : "sites"); focus(s.bbl, true); }}
-              title={`${s.address} · residual $${s.residualPsf.toFixed(0)}/sf`}
-            >
-              {s.address} · pencils
-            </button>
-          ))}
+          {/* A lot with a building on it is a rebuild; the row opens its Build
+              tab, where the study behind the claim is. */}
+          {[true, false].map((vacant) => {
+            const rows = ready.filter((s) => s.vacant === vacant);
+            return rows.length > 0 && (
+              <div key={String(vacant)}>
+                <div className="map-hud-label">{vacant ? "Worth building" : "Worth rebuilding"}</div>
+                {rows.map((s) => (
+                  <button
+                    key={s.bbl}
+                    type="button"
+                    className="map-hud-row"
+                    onClick={() => useStore.getState().openProperty(s.bbl, "build")}
+                    title={vacant
+                      ? `A builder could pay $${s.residualPsf.toFixed(0)} per sf for this lot and still make money. Opens its Build tab.`
+                      : `Cleared, this land is worth more to a builder than the building is today: $${s.residualPsf.toFixed(0)} per sf of land. Opens its Build tab.`}
+                  >
+                    {s.address}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
         </div>
       )}
 
       {snap.deliveredSf > 0 && (
         <div className="map-hud-meta mono">
-          Your deliveries · {sf(snap.deliveredSf)} built
+          You have built {sf(snap.deliveredSf)}
         </div>
       )}
 
-      {/* The City / Book / Cranes emphasis and the lens buttons moved
+      {/* The City / Your buildings / Under construction emphasis and the lens buttons moved
           to the map's own control strip (MapControls), with the other lenses. */}
     </aside>
   );

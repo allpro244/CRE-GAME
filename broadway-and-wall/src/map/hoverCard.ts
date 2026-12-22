@@ -10,7 +10,8 @@ import { jobTrouble } from "@/iface/gen/jobTrouble";
 import type { GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
-import { initialCondition, marketAppraisal, resolveRec } from "@/iface/gen/value";
+import { marketAppraisal, resolveRec } from "@/iface/gen/value";
+import { gradeOf } from "@/iface/gen/rivals";
 import { demandNow } from "@/iface/gen/demand";
 import { mixOf } from "@/iface/gen/mix";
 import { productOf } from "@/shared/products";
@@ -32,8 +33,8 @@ export function hoverBasics(g: GameState, parcels: Record<string, ParcelRecord>,
   const bbl = rec0.bbl;
   const rec = resolveRec(parcels, g, bbl) ?? rec0;
   const own = g.holdings?.[bbl];
-  const cond = own?.condition ?? initialCondition(rec);
-  const appraised = marketAppraisal(g, rec, bbl, cond, parcels);
+  // the grade it stands at today, as the property page reads it, not the one its age suggests
+  const appraised = marketAppraisal(g, rec, bbl, own?.condition ?? gradeOf(g, rec), parcels);
   const building = rec.class !== "land" && rec.bldgArea > 0 && !g.developments?.[bbl];
   let occ: number | null = null;
   if (building) {

@@ -59,10 +59,13 @@ check(
 check(h.lastCapM === g.month, "capital plan stamped this month");
 check((monthBooks?.capex ?? 0) > 0, "reserve cheque landed on the capex line");
 
-// Truly short of cash: the plan must still cut and stop the clock.
+// Truly short, the account empty and the line drawn to its limit (the bill is paid out of both): the plan must
+// still cut and stop the clock.
 {
   let thin = structuredClone(g);
   thin.cash = 100; // far below any real monthly reserve
+  const line = E.locLimit(thin, parcels);
+  thin.loc = { ...thin.loc, balance: line, drawnTotal: line };
   delete thin.holdings[bbl].planCutM;
   thin.holdings[bbl].plan = 1;
   thin.holdings[bbl].loan = { ...thin.holdings[bbl].loan, sweep: false };

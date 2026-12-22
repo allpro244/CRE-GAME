@@ -813,6 +813,7 @@ func _load_ahead() -> void:
 	for dir in ["res://kit", "res://props/street_kit"]:
 		for f in DirAccess.get_files_at(dir):
 			if f.ends_with(".glb.import"): ahead.append(dir.path_join(f.trim_suffix(".import")))
+	for f in ["crane_mast", "crane_top", "car_mixer", "car_truck"]: ahead.append("res://life/%s.glb" % f)
 	for f in AHEAD_PROPS: ahead.append("res://props/%s/%s.gltf" % [f, f])
 	for f in AHEAD_TEX:
 		for part in ["diff", "nor", "arm"]: ahead.append("res://tex/%s_%s.jpg" % [f, part])

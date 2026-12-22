@@ -309,6 +309,7 @@ fn answer(s: &GameState, approaches: &Approaches, bbl: &str, out: &HashSet<Strin
 fn accept_of(s: &GameState, p: &P, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> { Town::new(s, p).read(s, |lp, recs, _| accept_on(s, lp, recs, approaches, bbl, out)) }
 /// accept_of on a town being read.
 fn accept_on(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> {
+    if super::firmreview::under_contract(s, bbl).is_some() { return None; }
     let moves = answer(s, approaches, bbl, out);
     let m = moves.iter().find(|x| x.kind == "accept")?;
     let n = neg(s, &m.id)?;

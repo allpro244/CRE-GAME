@@ -1272,7 +1272,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
           ["Five minutes' walk", `${n(br.jobs)} jobs · ${n(br.residents)} residents · ${sf(br.amenitySf)} of shops`, { title: legs.includes("retail") ? "A shop's trade walks in from here." : undefined }],
           br.line && ["Transit", `${br.line.name}${br.line.monthsOut > 0 ? `, opens in ${longFor(br.line.monthsOut)}` : ", open"} · demand up ${br.line.pts}`, { strong: true }],
           f.built && legs.includes("industrial") && [rec.bldgClass === "F9" ? "Workshop and yard" : "Shed and yard", `${sf(Math.round(plate))} a floor on a ${sf(rec.lotArea)} lot · ${sf(Math.max(0, Math.round(rec.lotArea - plate)))} of yard`],
-          f.built && ["Each floor", `${sf(Math.round(plate))} · ${pc0(rentableRatio(plate, rec.floors))} of it can be let`],
+          f.built && ["Each floor", `${sf(Math.round(plate))} · ${pc0(rec.net ?? rentableRatio(plate, rec.floors))} of it can be let`],
           !f.built && ["Zoning", `${rec.zoneDist} · FAR ${farMaxFor(rec).toFixed(1)}`],
         ]} />
       )}

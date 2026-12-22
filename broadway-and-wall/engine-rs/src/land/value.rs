@@ -21,7 +21,22 @@ pub const REF_SHOP_DEPTH_FT: f64 = 38.0;
 /// PLATE_RENT_BETA (multifamily 0)
 pub const PLATE_RENT_BETA: [f64; 4] = [0.07, 0.05, 0.0, 0.08];
 pub const COVERAGE_LADDER: [f64; 6] = [0.6, 0.65, 0.7, 0.75, 0.8, 0.85];
-pub const HEIGHT_PREMIUM_PTS: [(f64, f64); 5] = [(4.0, 1.0), (13.0, 1.16), (24.5, 1.48), (40.0, 1.85), (60.0, 2.0)];
+/// WHAT HEIGHT COSTS, how much dearer a gross foot gets for each 1% more floors (LAND_VALUE_SOURCES.md 1 and 2).
+/// Up to 9 floors 0.10, above it 0.26 for offices, shops and sheds (Ahlfeldt & Barr 2022, worldwide Emporis sample; like for like
+/// 0.14 to 0.20, raw US 0.45), climbing from 60 floors to 1.64 at 100 (Ahlfeldt & McMillen 2018, 9 engineering estimates;
+/// the climb between is a straight line).
+pub const HEIGHT_COST_LOW: f64 = 0.10;
+pub const HEIGHT_COST: f64 = 0.26;
+pub const HEIGHT_COST_100: f64 = 1.64;
+/// Flats, over the change from wood to concrete (construction_type_mult): the consultants who price one flat at each height.
+/// Seattle 2024 (BAE) 1.38 from 7 to 30 floors, 1.37 here; Altus 2026 1.11 from 12 floors to 40-60, 1.15 here; Portland 2023
+/// 1.19 from 6 to 30. (Finished buildings compared raw give 0.42, with better fitting out mixed in.) They stop at 60 floors:
+/// above it the climb to HEIGHT_COST_100 is offices' too.
+pub const HEIGHT_COST_FLATS: f64 = 0.10;
+/// Rent rises 0.03% for each 1% more floors in a building with a lift (Danton & Himbert's Swiss rents, as Ahlfeldt & Barr
+/// quote them; their New York and Chicago offices 0.022 to 0.029 a building).
+pub const RENT_BY_FLOOR: f64 = 0.03;
+pub const LIFT_FLOORS: f64 = 5.0;
 pub const MAX_COVERAGE: [f64; 4] = [0.80, 0.85, 0.70, 0.85];
 pub const RETAIL_FLOORS_MAX: f64 = 2.0;
 pub const INDUSTRIAL_FLOORS_MAX: f64 = 2.0;
@@ -151,6 +166,8 @@ pub struct Built {
     pub year_built: f64,
     pub lot_front: f64,
     pub lot_depth: f64,
+    /// the share of it that can be let (new_net_share; a standing shell's own)
+    pub net: f64,
 }
 
 /// The two fields locationRentMult reads, from a lot or a building on it.
@@ -190,6 +207,30 @@ pub fn rentable_ratio(plate_sf: f64, floors: f64) -> f64 {
     clamp(1.0 - core_loss, 0.72, 0.92)
 }
 
+/// The share of an office floor that lifts, risers and structure take with height, beyond the 7% and the stairs: Davis Langdon's
+/// net to gross midpoints to 45 floors, supertall averages above (LAND_VALUE_SOURCES.md, real-world costs).
+const TALL_SHARE: [(f64, f64); 10] = [(1.0, 0.0), (3.0, 0.0016), (7.0, 0.037), (15.0, 0.087), (25.0, 0.107), (35.0, 0.132), (45.0, 0.152), (60.0, 0.177), (80.0, 0.197), (100.0, 0.217)];
+fn tall_share(fl: f64) -> f64 {
+    let p = &TALL_SHARE;
+    let last = p[p.len() - 1];
+    if fl >= last.0 { return last.1 + (last.1 - p[p.len() - 2].1) / 20.0 * (fl - last.0); }
+    let mut i = 1;
+    while fl > p[i].0 { i += 1; }
+    p[i - 1].1 + (p[i].1 - p[i - 1].1) * (max(fl, 1.0) - p[i - 1].0) / (p[i].0 - p[i - 1].0)
+}
+/// THE SHARE OF A NEW BUILDING THAT CAN BE LET. It falls with height, with no floor under it: `rentable_ratio` took the same
+/// core at 5 floors and at 90. Standing buildings keep the share they were measured at (ParcelRecord.net absent). Flats with a lift
+/// let 83% at 8 floors, falling 0.05% for each 1% more.
+pub fn new_net_share(plate_sf: f64, floors: f64, flats: f64) -> f64 {
+    let fl = round(floors);
+    let r = rentable_ratio(plate_sf, fl);
+    if !(fl >= LIFT_FLOORS) { return r; }
+    if flats > 0.5 { return min(1.0 - 0.07 - (CORE_STAIRS_SF + CORE_LIFT_SF) / max(400.0, plate_sf), 0.83 * pow(max(fl, 8.0) / 8.0, -0.05)); }
+    let p = max(400.0, plate_sf);
+    clamp(1.0 - 0.07 - CORE_STAIRS_SF / p - max(CORE_LIFT_SF / p, tall_share(fl)), 0.0, 0.92)
+}
+pub fn flats_share(mix: &Mix) -> f64 { let t: f64 = mix.iter().map(|x| x.1).sum(); if t > 0.0 { mix.get(MULTIFAMILY).unwrap_or(0.0) / t } else { 0.0 } }
+
 /// `rec.bldgArea || 0`, `rec.floors || 1`: 0 and NaN are falsy.
 #[inline]
 fn or(x: f64, d: f64) -> f64 { if x == 0.0 || x.is_nan() { d } else { x } }
@@ -201,7 +242,7 @@ pub fn plate_of(b: &Built) -> f64 {
 
 pub fn use_rentable_sf(b: &Built, u: usize) -> f64 {
     let use_sf = or(b.bldg_area, 0.0) * b.mix.get(u).unwrap_or(0.0);
-    use_sf * rentable_ratio(plate_of(b), max(1.0, or(b.floors, 1.0)))
+    use_sf * b.net
 }
 
 fn zoned_per_sf(depth_ft: f64) -> f64 {
@@ -226,11 +267,12 @@ pub fn plate_rent_mult(b: &Built, u: usize) -> f64 {
     if u == RETAIL { if let Some(pd) = pd { if pd != 0.0 { return clamp(zoned_per_sf(pd) / zoned_per_sf(REF_SHOP_DEPTH_FT), 0.3, 1.6); } } }
     if u == INDUSTRIAL && prod.is_some() { return 1.0; }
     if u == RETAIL { if let Some(f) = shop_front_mult(b) { return f; } }
+    let up = floor_rent_mult(u, max(1.0, or(b.floors, 1.0)));
     let beta = PLATE_RENT_BETA[u];
-    if beta == 0.0 { return 1.0; }
+    if beta == 0.0 { return up; }
     let p = plate_of(b);
-    if p <= 0.0 { return 1.0; }
-    clamp(1.0 + beta * (log(p / REF_PLATE_SF) / std::f64::consts::LN_2), 0.85, 1.10)
+    if p <= 0.0 { return up; }
+    up * clamp(1.0 + beta * (log(p / REF_PLATE_SF) / std::f64::consts::LN_2), 0.85, 1.10)
 }
 
 pub fn envelope_realisation(r: &Rec) -> f64 {
@@ -244,15 +286,47 @@ pub fn envelope_realisation(r: &Rec) -> f64 {
     clamp(best / far, 0.30, 1.0)
 }
 
-pub fn height_premium(floors: f64) -> f64 {
+/// What a gross foot costs at this height against 4 floors (flats: against their frame at 8). Every added floor costs more
+/// than the last, so cost stops a building where the market does not (tests/height.rs).
+pub fn height_cost(u: usize, floors: f64) -> f64 {
     let fl = max(1.0, or(floors, 1.0));
-    let pts = HEIGHT_PREMIUM_PTS;
-    if fl <= pts[0].0 { return pts[0].1; }
-    for i in 1..pts.len() {
-        let (x1, y1) = pts[i];
-        if fl <= x1 { let (x0, y0) = pts[i - 1]; return y0 + ((y1 - y0) * (fl - x0)) / (x1 - x0); }
+    let flats = u == MULTIFAMILY;
+    let e = if flats { HEIGHT_COST_FLATS } else { HEIGHT_COST };
+    let from = if flats { 8.0 } else { 9.0 };
+    let mut l = if flats { 0.0 } else { HEIGHT_COST_LOW * log(clamp(fl, 4.0, 9.0) / 4.0) };
+    if fl > from { l += e * log(min(fl, 60.0) / from); }
+    if fl > 60.0 {
+        // the elasticity itself climbs in a line from e at 60 floors to HEIGHT_COST_100 at 100
+        let slope = (HEIGHT_COST_100 - e) / 40.0;
+        let top = min(fl, 100.0);
+        l += (e - 60.0 * slope) * log(top / 60.0) + slope * (top - 60.0);
     }
-    pts[pts.len() - 1].1
+    if fl > 100.0 { l += HEIGHT_COST_100 * log(fl / 100.0); }
+    exp(l)
+}
+
+/// THE STEEL A SLENDER TOWER ADDS, $ a gross foot at the base index: a cantilever at 40 psf of wind held to height/500 needs
+/// 0.0147 x (height/width) cubed pounds a foot; what an ordinary 7 to 1 frame carries is already in height_cost.
+/// (Derived, and the $2.00 a pound in place is thinly sourced: LAND_VALUE_SOURCES.md.)
+pub fn slender_steel_psf(plate_sf: f64, floors: f64, front: f64, depth: f64) -> f64 {
+    let b = plate_narrow_ft(plate_sf, front, depth);
+    if !(b > 0.0) { return 0.0; }
+    let r = max(0.0, or(floors, 1.0)) * FLOOR_HEIGHT_FT / b;
+    2.0 * 0.0147 * max(0.0, r * r * r - 343.0)
+}
+
+/// A building's average rent for its height, against a walk-up's.
+pub fn floor_rent_mult(u: usize, floors: f64) -> f64 {
+    if (u != OFFICE && u != MULTIFAMILY) || !(floors > LIFT_FLOORS) { return 1.0; }
+    pow_memo(floors / LIFT_FLOORS, RENT_BY_FLOOR)
+}
+
+/// Months to build: the use's own range by height up to 8 floors, then 18 and 0.38 a floor (25 US towers of 33 to 110
+/// floors; a Korean regression on 1,159 buildings and a Toronto consultant's rule agree within 5 months from 8 floors).
+pub fn build_months(u: usize, floors: f64) -> f64 {
+    if floors >= 8.0 && (u == OFFICE || u == MULTIFAMILY) { return 18.0 + 0.38 * floors; }
+    let b = BUILD_MONTHS[u];
+    b[0] + (b[1] - b[0]) * max(0.0, min(1.0, (floors - 1.0) / 20.0))
 }
 
 pub fn construction_type_mult(u: usize, floors: f64) -> f64 {
@@ -282,29 +356,55 @@ pub fn option_value(v: f64, k: f64, beta: f64) -> OptionValue {
     OptionValue { f: pow_memo(v / v_star, beta) * (v_star - k), v_star, exercise: false }
 }
 
-/// residualFloorChoices with schemeFloorLadder: (floors, coverage) pairs.
-pub fn residual_floor_choices(u: usize, far: f64) -> Vec<(f64, f64)> {
-    let cov_max = MAX_COVERAGE[u];
-    let envelope_fl = max(1.0, round(far / cov_max));
-    let mut ladder: Vec<f64> = Vec::with_capacity(6);
-    let cap = if u == RETAIL { Some(RETAIL_FLOORS_MAX) } else if u == INDUSTRIAL { Some(INDUSTRIAL_FLOORS_MAX) } else { None };
-    if let Some(cap) = cap {
-        let mut i = 0.0;
-        while i < cap { ladder.push(i + 1.0); i += 1.0; }
-    } else {
-        // [...new Set([1, 2, 4, 8, 14].map((f) => Math.min(f, envelopeFl)).concat(envelopeFl))]
-        for f in [1.0, 2.0, 4.0, 8.0, 14.0].map(|f| min(f, envelope_fl)).into_iter().chain([envelope_fl]) {
-            // Set membership is SameValueZero: NaN equals NaN, +0 equals -0.
-            if !ladder.iter().any(|&x| x == f || (x.is_nan() && f.is_nan())) { ladder.push(f); }
-        }
+/// The most floors a use's envelope takes at its own coverage, and what each height covers of the lot.
+pub fn floors_top(u: usize, far: f64) -> f64 {
+    let top = max(1.0, round(far / MAX_COVERAGE[u]));
+    if u == RETAIL { min(top.max(RETAIL_FLOORS_MAX), RETAIL_FLOORS_MAX) } else if u == INDUSTRIAL { INDUSTRIAL_FLOORS_MAX } else { top }
+}
+pub fn coverage_at(u: usize, far: f64, fl: f64) -> f64 { min(far, fl * MAX_COVERAGE[u]) / fl }
+
+/// THE HEIGHT A BUILDER WOULD FIND BY TRYING EVERY FLOOR, in a dozen tries. The ladder it replaces (1, 2, 4, 8, 14 and the top)
+/// missed the height that pays on most lots. Within one frame each added floor costs more than the last, so profit climbs to one
+/// top and falls: a golden section finds it. What is built changes at 4 and 8 floors for flats (construction_type_mult) and at 5
+/// and 8 for offices (a lift, then a tower's programme), so each stretch is searched for itself. `at` tells what a height earns (minus infinity where nothing can be built).
+pub fn each_likely_height(u: usize, top: f64, at: &mut dyn FnMut(f64) -> f64) {
+    let top = max(1.0, top.floor()) as i64;
+    let frames: &[(i64, i64)] = if u == MULTIFAMILY { &[(1, 3), (4, 7), (8, i64::MAX)] } else { &[(1, 4), (5, 7), (8, i64::MAX)] };
+    for &(a, b) in frames {
+        if a > top { break; }
+        climb(a, min(b as f64, top as f64) as i64, at);
     }
-    let mut out = Vec::with_capacity(ladder.len());
-    for fl in ladder {
-        let usable = min(far, fl * cov_max);
-        let coverage = usable / fl;
-        if coverage > 0.0 { out.push((fl, coverage)); }
+}
+fn climb(lo: i64, hi: i64, at: &mut dyn FnMut(f64) -> f64) {
+    let mut seen: [(i64, f64); 40] = [(0, 0.0); 40];
+    let mut n = 0;
+    let mut f = |x: i64| -> f64 {
+        if let Some(s) = seen[..n].iter().find(|s| s.0 == x) { return s.1; }
+        let v = at(x as f64);
+        if n < seen.len() { seen[n] = (x, v); n += 1; }
+        v
+    };
+    // up in widening steps until it has fallen twice (one fall can be a rounded month or a rounded foot), then in
+    let (mut a, mut b, mut top, mut x, mut step, mut falls) = (lo, hi, f64::NEG_INFINITY, lo, 1, 0);
+    let mut last = lo;
+    loop {
+        let v = f(x);
+        if v > top || top == f64::NEG_INFINITY { a = if x == lo { lo } else { last }; top = v; falls = 0; b = hi; } else { falls += 1; if falls == 1 { b = x; } }
+        if falls == 2 { b = x; break; }
+        if x >= hi { break; }
+        last = if falls == 0 { x } else { last };
+        x = min((x + step) as f64, hi as f64) as i64;
+        step *= 2;
     }
-    out
+    if falls == 0 { b = hi; }
+    while b - a > 3 {
+        let d = (((b - a) as f64) * 0.381966).round().max(1.0) as i64;
+        let (x, y) = (a + d, b - d);
+        let (x, y) = if x < y { (x, y) } else { (x, x + 1) };
+        // (level means the lot's own tallest building was passed: look lower)
+        if f(x) >= f(y) && f(x) > f64::NEG_INFINITY { b = y; } else { a = x; }
+    }
+    for x in a..=b { f(x); }
 }
 
 pub fn queue_factor(m: &Market, u: usize, psf: f64) -> f64 {

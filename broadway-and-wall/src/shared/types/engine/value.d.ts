@@ -248,6 +248,7 @@ export declare function siteQualityMult(rec: {
  *                already right, which is exactly why it broke everything else.
  */
 export declare const HARD_COST_PSF: Record<BuiltClass, number>;
+/** What a gross foot of an office costs at this height against 4 floors (land/value.rs height_cost). */
 export declare function heightPremium(floors: number): number;
 /**
  * WHAT A LOW-RISE APARTMENT IS BUILT OF (MDGA phase 2).

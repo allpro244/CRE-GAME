@@ -159,9 +159,9 @@ fn ground_lessee_buildable_sf(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut
 fn lessee_program(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, u: &str, lead: &str, years: f64) -> Option<(f64, f64, f64)> {
     if years < T::GROUND_TOWER_TERM_MIN && is_tower_ground_use(u) { return None; }
     let (sf, floors) = ground_lessee_buildable_sf(s, p, snap, bbl, u)?;
-    let bm = T::get(T::BUILD_MONTHS, u).unwrap();
+    let ui = super::appr::BUILT_CLASSES.iter().position(|c| *c == u).unwrap();
     let stretch = match lead { "slow" => 1.2, "mid" => 1.05, _ => 1.0 };
-    Some((sf, floors, round(((bm[0] + bm[1]) / 2.0) * stretch)))
+    Some((sf, floors, round(crate::land::value::build_months(ui, floors) * stretch)))
 }
 
 /// actions.ts startLesseeJob
@@ -169,12 +169,14 @@ fn start_lessee_job(s: &mut GameState, bbl: &str, u: &str, sf: f64, floors: f64,
     let deliver_m = s.month.0 + months;
     let mut mix = JsMap::new();
     mix.set(u, JsNum(1.0));
+    // (let at the share a new building of its height lets)
+    let net = crate::land::value::new_net_share(sf / max(1.0, floors), floors, if u == "multifamily" { 1.0 } else { 0.0 });
     let job: GameStateCityJobsItem = serde_json::from_value(serde_json::json!({
-        "bbl": bbl, "use": u, "sf": sf, "floors": floors, "startM": s.month.0, "deliverM": deliver_m, "groundLease": true, "mix": mix,
+        "bbl": bbl, "use": u, "sf": sf, "floors": floors, "startM": s.month.0, "deliverM": deliver_m, "groundLease": true, "mix": mix, "net": net,
     })).unwrap();
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     let mut by = JsMap::new();
-    by.set(u, JsNum(supply::rentable_from_spec(sf, floors)));
+    by.set(u, JsNum(sf * net));
     supply::queue_supply_project(s, bbl, SupplySource::GroundLease, None, deliver_m, by);
 }
 

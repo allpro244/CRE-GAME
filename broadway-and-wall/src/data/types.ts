@@ -17,6 +17,8 @@ export interface ParcelRecord {
   zoneDist: string;
   farMaxComm: number;
   farMaxRes: number;
+  /** the share of a new building that can be let, kept from its plan; absent on standing stock (rentableRatio) */
+  net?: number;
   bldgClass: string;
   district: string;     // the neighbourhood — the unit of a submarket (a KEY: `thechange`)
   districtName?: string;  // what it is called on the map (`The Change`); absent on old saves

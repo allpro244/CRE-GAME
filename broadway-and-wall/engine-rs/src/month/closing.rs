@@ -41,16 +41,18 @@ pub struct Fin { pub debt: f64, pub equity: f64, pub reserve: f64, pub closing: 
 /// rivals.ts closingFinance: the cheque (equity, costs, the fee and the reserve kept back), and what a capital
 /// call and the line raise toward it beyond the cash not already held for a signed closing.
 pub fn closing_finance(s: &GameState, town: &Town, r: &Rival, price: f64, debt: f64, held: f64, fee: f64) -> Fin {
+    town.read(s, |lp, recs, _| closing_finance_on(s, lp, recs, r, price, debt, held, fee))
+}
+/// closing_finance on a town being read.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn closing_finance_on(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, r: &Rival, price: f64, debt: f64, held: f64, fee: f64) -> Fin {
     let closing = round(price * T::BUY_CLOSING);
     let equity = price - debt;
-    let (reserve, aum, noi, land) = town.read(s, |lp, recs, _| {
-        let reserve = room::reserve_of(s, lp, recs, r);
-        let (aum, noi, land) = match (r.aum, r.markNoi, r.markLand) {
-            (Some(a), Some(n), Some(l)) => (a.0, n.0, l.0),
-            _ => { let m = mark::mark_rival(s, lp, recs, r); (m.aum, m.noi, m.land_v) }
-        };
-        (reserve, aum, noi, land)
-    });
+    let reserve = room::reserve_of(s, lp, recs, r);
+    let (aum, noi, land) = match (r.aum, r.markNoi, r.markLand) {
+        (Some(a), Some(n), Some(l)) => (a.0, n.0, l.0),
+        _ => { let m = mark::mark_rival(s, lp, recs, r); (m.aum, m.noi, m.land_v) }
+    };
     let room_ = max(0.0, workout::line_room(s, r, aum, noi, land));
     let need = closing_cheque(price, debt) + fee + reserve;
     let free = r.cash.0 - held;

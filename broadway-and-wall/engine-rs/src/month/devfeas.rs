@@ -160,16 +160,25 @@ const LAND_QUEUE_SAMPLE: usize = 400;
 pub fn refresh_parking(s: &mut GameState) {
     let mut districts = std::collections::BTreeMap::<String, (f64, f64)>::new();
     super::lots::with_parcels(|parcels| {
-        for (id, _) in &parcels.0 {
-            let Some(r) = super::lots::resolve_rec_only(parcels, s, id) else { continue };
-            let (office, stalls) = districts.entry(r.district.clone()).or_default();
+        // each lot's office feet or its stalls by itself, shared out, and summed in the table's order
+        let st: &GameState = s;
+        let lots = super::lanes::each(parcels.len(), 64, |i| {
+            let id = &parcels.0[i].0;
+            let r = super::lots::resolve_rec_only(parcels, st, id)?;
+            let (mut office, mut stalls) = (None, None);
             if r.class == AssetClass::Land || r.bldgArea.0 <= 0.0 {
-                if !super::mark::site_at_work(s, id) && !s.groundLeases.as_ref().is_some_and(|g| g.get(id).is_some()) {
-                    *stalls += crate::land::value::parking_stalls(r.lotArea.0, r.lotFront.map_or(0.0, |v| v.0), r.lotDepth.map_or(0.0, |v| v.0));
+                if !super::mark::site_at_work(st, id) && !st.groundLeases.as_ref().is_some_and(|g| g.get(id).is_some()) {
+                    stalls = Some(crate::land::value::parking_stalls(r.lotArea.0, r.lotFront.map_or(0.0, |v| v.0), r.lotDepth.map_or(0.0, |v| v.0)));
                 }
             } else {
-                *office += super::lots::use_rentable_sf(&r, "office");
+                office = Some(super::lots::use_rentable_sf(&r, "office"));
             }
+            Some((r.district, office, stalls))
+        });
+        for (district, office, stalls) in lots.into_iter().flatten() {
+            let sums = districts.entry(district).or_default();
+            if let Some(x) = office { sums.0 += x; }
+            if let Some(x) = stalls { sums.1 += x; }
         }
     });
     let total: f64 = districts.values().map(|v| v.0).sum();

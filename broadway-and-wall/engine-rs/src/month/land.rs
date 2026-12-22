@@ -13,7 +13,10 @@ use crate::jsnum::min;
 use crate::land::market::{Market, Rec, REC_STRIDE};
 use crate::land::{land_psf, market_ok, Ctx};
 use crate::state::types::{Econ, ParcelRecord};
+use crate::state::{JsMap, JsNum};
 use super::tables as T;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::Arc;
 
 const CLASSES: [&str; 4] = ["office", "retail", "multifamily", "industrial"];
 /** types.ts CONSTRUCTION_LENDER */
@@ -96,25 +99,15 @@ fn market_value(e: &Value) -> R<Value> {
 /// A field of the economy as its JSON writes it: absent when an optional field is unset.
 trait Field {
     fn field(&self) -> Option<serde_json::Result<Value>>;
-    /// The field's fingerprint (crate::fingerprint: its serialisation's events, numbers by their bits) after its name into `out`: None where the field is absent (as `field`), Some(false) where it
-    /// would not serialise.
-    fn bytes_into(&self, out: &mut Vec<u8>, name: &str) -> Option<bool>;
-}
-fn put_bytes<T: serde::Serialize + ?Sized>(v: &T, out: &mut Vec<u8>, name: &str) -> bool {
-    out.extend_from_slice(&(name.len() as u64).to_le_bytes()); out.extend_from_slice(name.as_bytes());
-    crate::fingerprint::write(v, out)
 }
 impl<T: serde::Serialize> Field for Option<T> {
     fn field(&self) -> Option<serde_json::Result<Value>> { self.as_ref().map(serde_json::to_value) }
-    fn bytes_into(&self, out: &mut Vec<u8>, name: &str) -> Option<bool> { self.as_ref().map(|v| put_bytes(v, out, name)) }
 }
 impl Field for crate::state::JsNum {
     fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) }
-    fn bytes_into(&self, out: &mut Vec<u8>, name: &str) -> Option<bool> { Some(put_bytes(self, out, name)) }
 }
 impl<V: serde::Serialize> Field for crate::state::JsMap<V> {
     fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) }
-    fn bytes_into(&self, out: &mut Vec<u8>, name: &str) -> Option<bool> { Some(put_bytes(self, out, name)) }
 }
 /// The economy's JSON, only the fields `market_value` reads: each written as the
 /// whole economy's JSON writes it (the whole was written for every call before,
@@ -129,61 +122,87 @@ fn econ_fields(e: &Econ) -> Option<Value> {
     Some(Value::Object(m))
 }
 
-/// The economy as the land under a deed is priced on it (LandPx, market_of): all but the street's leases, which no
-/// land price reads and which are nine tenths of it. For a step that prices a deed while it writes the state.
+/// The economy as the land under a deed is priced on it: for LandPx and market_of alone, which read none of the big
+/// records left out of the copy (the street's leases, nine tenths of it, each building's rent read, the comps, the
+/// searches, the history and so on). For a step that prices a deed while it writes the state.
 pub fn econ_for_land(s: &mut crate::state::types::GameState) -> Econ {
-    let (street, flats) = (s.econ.streetRolls.take(), s.econ.flatRolls.take());
-    let e = s.econ.clone();
-    (s.econ.streetRolls, s.econ.flatRolls) = (street, flats);
+    let x = &mut s.econ;
+    let big = (x.streetRolls.take(), x.flatRolls.take(), x.subjRent.take(), x.eco.take(), x.comps.take(), x.assessRoll.take(), x.streetFailed.take(), x.seekers.take(), std::mem::take(&mut x.history));
+    let e = x.clone();
+    (x.streetRolls, x.flatRolls, x.subjRent, x.eco, x.comps, x.assessRoll, x.streetFailed, x.seekers, x.history) = big;
     e
 }
 
 /// The market as the land kernel reads it (landRs.ts landMarketRs), or None
 /// where it cannot cross or the kernel would not take it.
 ///
-/// A pure function of the econ's fields: the last few sets of fields read and the markets made of them are kept, and
-/// a call on the same fields (equal value for value, numbers bit for bit) gets that market again rather than making it
-/// anew (it was ~14% of a held month's Rust time, called for every LandPx; the opening's builders read each site on
-/// today's market and on a past one by turns, so one market kept was never the one asked for).
-pub fn market_of(e: &Econ) -> Option<Market> {
-    // the fields' fingerprint (`econ_bytes`: what their serialisation emits, numbers by their bits; crate::fingerprint),
-    // held against the kept ones: the same fingerprint writes the same JSON (0 and -0, an integer and a float, told
-    // apart; a map's keys in their order, so a reordered map only misses), so the market made of them is the same.
+/// A pure function of the econ's fields: the last few sets of numbers read and the markets made of them are kept, and
+/// a call on the same numbers, bit for bit, gets that market again rather than making it anew (it was ~14% of a held
+/// month's Rust time, called for every LandPx; the opening's builders read each site on today's market and on a past one
+/// by turns, so one market kept was never the one asked for).
+pub fn market_of(e: &Econ) -> Option<Market> { market_kept(e).map(|m| (*m).clone()) }
+/// market_of, the kept market itself: for a reader that only prices on it.
+pub fn market_kept(e: &Econ) -> Option<Arc<Market>> {
+    // the numbers `market_value` reads (`market_key`), held against the kept ones: the same numbers make the same market.
     // The fields' JSON value is built on a miss.
     MARKETS.with(|c| {
         let (now, kept) = &mut *c.borrow_mut();
         now.clear();
-        let read = econ_bytes(e, now) && !now.is_empty();
-        if read { if let Some((_, m)) = kept.iter().rev().find(|(k, _)| k == now) { return m.clone(); } }
-        let v = econ_fields(e)?;
-        let m = market_value(&v).ok().and_then(|mv| serde_json::from_value::<Market>(mv).ok()).filter(market_ok)
-            .map(|mut m| { m.gen = MARKET_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1; m });
-        if read {
-            // 32 kept, for today's market and the past months' the opening's builders decided on; the oldest goes, its
-            // buffer used again
-            let mut b = if kept.len() >= 32 { kept.remove(0).0 } else { Vec::new() };
-            std::mem::swap(&mut b, now);
-            kept.push((b, m.clone()));
+        market_key(e, now);
+        if let Some((_, m)) = kept.iter().rev().find(|(k, _)| k == now) {
+            if cfg!(debug_assertions) && MARKET_CHECK.fetch_add(1, Relaxed) % 16 == 0 {
+                assert_eq!(m.as_deref().map(|m| format!("{:?}", Market { gen: 0, ..m.clone() })), market_made(e).map(|m| format!("{m:?}")), "market_key leaves out what the land market reads");
+            }
+            return m.clone();
         }
+        let m = market_made(e).map(|m| Arc::new(Market { gen: MARKET_GEN.fetch_add(1, Relaxed) + 1, ..m }));
+        // 32 kept, for today's market and the past months' the opening's builders decided on; the oldest goes, its
+        // buffer used again
+        let mut b = if kept.len() >= 32 { kept.remove(0).0 } else { Vec::new() };
+        std::mem::swap(&mut b, now);
+        kept.push((b, m.clone()));
         m
     })
 }
-/// econ_fields' fields as fingerprints, each after its name, into `out` (false: a field would not serialise, as
-/// econ_fields' None). No value is built: this is the memo's key, compared whole against the kept markets'.
-fn econ_bytes(e: &Econ, out: &mut Vec<u8>) -> bool {
-    macro_rules! put { ($($f:ident),*) => { $( if let Some(v) = e.$f.bytes_into(out, stringify!($f)) { if !v { return false; } } )* } }
-    put!(locIdxMean, landIdx, cpi, infillShare, costIdx, costInputIdx, indexRate, landSeedW, locIdxDevP90, creditIdx,
-        constructionAppetite, taxMult, priceLevel, tenderExp, locIdxMeanBy, cityVac, streetVac, sublet, stock, pipeline,
-        classDrvTrend, rentIdx, effRentIdx, rentExp, capRate, occupied, absorb12, turnMeas, pool, darkSf, landSigma, filed,
-        planRho, capFit, locRisk, landQueue, bands, locBands, tierCtx, opexIdx, deskPx, gov);
-    true
+/// The market of the econ's fields, made anew.
+fn market_made(e: &Econ) -> Option<Market> { market_value(&econ_fields(e)?).ok().and_then(|mv| serde_json::from_value::<Market>(mv).ok()).filter(market_ok) }
+/// Every number `market_value` picks of the econ, by its bits, in one order: an absent one told apart from any number,
+/// a list by its length first, a use's row by its place. A field `market_value` picks goes here too (a debug build makes
+/// the market again now and then beside the kept one). The rest of a field it picks from is left out: the city's accounts
+/// and the other desks' prices are most of the econ's bytes here, and no land price reads them.
+fn market_key(e: &Econ, out: &mut Vec<u64>) {
+    type Out = Vec<u64>;
+    fn n(o: &mut Out, x: &JsNum) { o.push(x.0.to_bits()); }
+    fn ns(o: &mut Out, x: &[JsNum]) { o.push(x.len() as u64); o.extend(x.iter().map(|v| v.0.to_bits())); }
+    fn opt<T>(o: &mut Out, x: Option<T>, f: impl FnOnce(&mut Out, T)) { match x { Some(x) => { o.push(1); f(o, x); } None => o.push(0) } }
+    fn by<V>(o: &mut Out, m: &JsMap<V>, f: impl Fn(&mut Out, &V)) { for u in CLASSES { opt(o, m.get(u), &f); } }
+    let o = out;
+    for x in [&e.landIdx, &e.costIdx, &e.indexRate, &e.creditIdx] { n(o, x); }
+    for x in [&e.locIdxMean, &e.cpi, &e.infillShare, &e.costInputIdx, &e.landSeedW, &e.locIdxDevP90, &e.constructionAppetite, &e.taxMult, &e.priceLevel] { opt(o, x.as_ref(), n); }
+    opt(o, e.tenderExp.as_ref(), |o, t| { ns(o, &t.loads); ns(o, &t.markup); });
+    for m in [&e.cityVac, &e.stock, &e.pipeline, &e.rentIdx, &e.capRate, &e.occupied, &e.absorb12] { by(o, m, n); }
+    for m in [&e.locIdxMeanBy, &e.streetVac, &e.sublet, &e.classDrvTrend, &e.effRentIdx, &e.rentExp, &e.turnMeas, &e.pool, &e.darkSf, &e.landSigma, &e.filed, &e.planRho] { opt(o, m.as_ref(), |o, m| by(o, m, n)); }
+    opt(o, e.capFit.as_ref(), |o, m| by(o, m, |o, f| { n(o, &f.0); n(o, &f.1); n(o, &f.2); }));
+    opt(o, e.locRisk.as_ref(), |o, m| by(o, m, |o, r| ns(o, &r.prem)));
+    opt(o, e.landQueue.as_ref(), |o, m| by(o, m, |o, q| { ns(o, &q.psf); ns(o, &q.ahead); n(o, &q.total); n(o, &q.absYr); n(o, &q.r); }));
+    opt(o, e.bands.as_ref(), |o, m| by(o, m, |o, b| { ns(o, &b.stock); ns(o, &b.occ); ns(o, &b.rent); opt(o, b.read.as_deref(), ns); }));
+    opt(o, e.locBands.as_ref(), |o, m| by(o, m, |o, b| { ns(o, &b.w); ns(o, &b.rent); opt(o, b.read.as_deref(), ns); }));
+    opt(o, e.tierCtx.as_ref(), |o, t| { n(o, &t.month); by(o, &t.vintage, n); });
+    opt(o, e.opexIdx.as_ref(), |o, x| { n(o, &x.labour); n(o, &x.energy); n(o, &x.ins); });
+    opt(o, e.deskPx.as_ref().and_then(|d| d.get(CONSTRUCTION_LENDER)), |o, p| {
+        n(o, &p.fund); n(o, &p.opex);
+        for d in [&p.el, &p.cap] { for k in ["construction", "land"] { opt(o, d.get(k), n); } }
+    });
+    opt(o, e.gov.as_ref().and_then(|g| g.policy.abate.val()), |o, a| { n(o, &a.pct); n(o, &a.years); });
 }
 /// The markets market_of has made on any thread (Market.gen): the land prices struck on one are kept by its number.
-static MARKET_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static MARKET_GEN: AtomicU64 = AtomicU64::new(0);
+static MARKET_CHECK: AtomicU64 = AtomicU64::new(0);
+type Kept = Vec<(Vec<u64>, Option<Arc<Market>>)>;
 thread_local! {
-    /// market_of's fields as bytes (this call's, built in place, the buffer kept), and the last few calls' fields with
-    /// what was made of them, the newest last (None: refused).
-    static MARKETS: std::cell::RefCell<(Vec<u8>, Vec<(Vec<u8>, Option<Market>)>)> = const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+    /// market_kept's numbers (this call's, built in place, the buffer kept), and the last few calls' numbers with what
+    /// was made of them, the newest last (None: refused).
+    static MARKETS: std::cell::RefCell<(Vec<u64>, Kept)> = const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
 }
 /// A finite number, or refused (landRs.ts fin).
 fn fin(x: f64) -> R<f64> { if x.is_finite() { Ok(x) } else { Err(Refused) } }
@@ -257,7 +276,6 @@ pub fn residual_scheme_at(r: &ParcelRecord, e: &Econ, m: &Market, rent_mult: f64
 
 /// proforma.ts asBuiltRec over the lot's record, as the kernel built it (and a product's key and draw).
 pub fn as_built(rec: &ParcelRecord, b: &crate::land::value::Built) -> ParcelRecord {
-    use crate::state::{JsMap, JsNum};
     let mut out = rec.clone();
     out.class = crate::state::types::AssetClass::from_js(CLASSES[b.class]).expect("a built class");
     let mut mix: JsMap<JsNum> = JsMap::new();
@@ -273,8 +291,9 @@ pub fn as_built(rec: &ParcelRecord, b: &crate::land::value::Built) -> ParcelReco
 }
 
 /// propmarket.ts schemeUpkeep: (leaseShare, load, locG, cx).
-pub fn scheme_upkeep(e: &Econ, as_built: &ParcelRecord, stab_noi: f64, month: f64) -> (f64, f64, f64, f64) {
-    let mut rec = as_built.clone();
+pub fn scheme_upkeep(e: &Econ, as_built: &ParcelRecord, stab_noi: f64, month: f64) -> (f64, f64, f64, f64) { scheme_upkeep_of(e, as_built.clone(), stab_noi, month) }
+/// scheme_upkeep of a building made for it alone (`as_built`), which it dates.
+pub(super) fn scheme_upkeep_of(e: &Econ, mut rec: ParcelRecord, stab_noi: f64, month: f64) -> (f64, f64, f64, f64) {
     rec.yearBuilt = crate::state::JsNum(T::START_YEAR + (month / 12.0).floor());
     let k = rec.class.as_str();
     let (lease_cap, cx) = super::dealview::upkeep_of(&rec, e, "good", None, month, false);

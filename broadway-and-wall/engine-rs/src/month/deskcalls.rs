@@ -112,40 +112,52 @@ pub struct OwnerAnswer { pub reserve: f64, pub quotes: bool, pub ask: Option<f64
 /// the caller's hold on the block, how long since the owner last had it valued (a draw on `ch`), and whether it names
 /// a number. None where the owner will not deal (a lender, no floor).
 pub fn owner_answers_call(s: &mut GameState, p: &P, rec: &ParcelRecord, held: Option<&Holder>, caller: usize, ch: &str) -> Option<OwnerAnswer> {
-    let held = held?;
-    if held.kind == SellerKind::Lender { return None; }
-    let bbl = rec.bbl.clone();
-    let m = super::land::market_of(&s.econ);
-    let val = { let lp = value::LandPx::new(&s.econ, m.as_ref()); value::asset_value(&lp, rec, &s.econ, holding::initial_condition(rec), None) };
-    let base = if rec.class == AssetClass::Land && !(rec.bldgArea.0 > 0.0) && owner_of(s, &bbl).is_none() && !is_civic_land(s, &bbl) {
-        let lp = value::LandPx::new(&s.econ, m.as_ref());
-        owner_ask_psf(&lp, rec, &s.econ) * rec.lotArea.0
-    } else if !is_land(rec) && owner_of(s, &bbl).is_none() {
-        let prior = s.approaches.get(&bbl).cloned();
-        let own = prior.as_ref().is_some_and(|a| a.roll.is_some() || a.occ.is_some());
-        if !own {
-            s.approaches.set(&bbl, serde_json::from_value(serde_json::json!({ "q": s.month.0, "refused": false })).expect("an approach"));
-            super::leasingmonth::stamp_approach(s, rec, &bbl);
-        }
-        let f = {
-            let lp = value::LandPx::new(&s.econ, m.as_ref());
-            match holderfloor::holder_view(s, &lp, rec, &bbl, Some(&held.id)) {
-                Some((view, v)) => { let mut snap = super::lots::TownSnap::new(s, p); holderfloor::holder_floor(s, p, &mut snap, &lp, held, rec, &bbl, &view, v, None).map(|x| x.f) }
-                None => None,
-            }
-        };
-        if !own { match prior { Some(a) => s.approaches.set(&bbl, a), None => { s.approaches.remove(&bbl); } } }
-        match f { Some(f) if f > 0.0 => f, _ => return None }
-    } else { return None };
-    let pr = assemblage_pressure(s, &bbl, Some(caller));
-    let holdout = 0.22 * pr + 0.55 * pow(pr, 3.0);
-    let age_m = -T::PRIVATE_VALUATION_AGE_M * log(max(1e-9, super::nation::draw(s, ch)));
-    // actions.ts ownerNumber
-    let reserve = round(base * (1.0 + holdout) / 1000.0) * 1000.0;
-    let unadvised = 1.0 - 1.0 / (1.0 + age_m / 24.0);
-    let quotes = age_m < T::QUOTE_HALF_M;
-    let ask = if quotes { Some(round(reserve * (1.0 + T::OWNER_ROOM * (1.0 + max(0.0, min(1.0, unadvised)))) / 1000.0) * 1000.0) } else { None };
-    Some(OwnerAnswer { reserve, quotes, ask, value: val, unadvised })
+    owners_answer(s, p, &[(rec, held, caller)], ch).pop().unwrap()
+}
+/// owner_answers_call for each of these calls (a deed, its holder, the caller), in their order. An owner's value and floor
+/// read its own deed's approach and no other's, and nothing they read is written between two answers: all are read first,
+/// shared out over the cores, each building on the roll it would show its caller (an approach stamped for the read
+/// alone, then put back as it was), then the draws are made in the calls' order.
+pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&Holder>, usize)], ch: &str) -> Vec<Option<OwnerAnswer>> {
+    // what is asked of each: a building's floor (true), a lot's ask (false), nothing
+    let asks: Vec<Option<(&Holder, bool)>> = calls.iter().map(|&(rec, held, _)| {
+        let held = held.filter(|h| h.kind != SellerKind::Lender)?;
+        if owner_of(s, &rec.bbl).is_some() { return None; }
+        if rec.class == AssetClass::Land && !(rec.bldgArea.0 > 0.0) && !is_civic_land(s, &rec.bbl) { Some((held, false)) } else if !is_land(rec) { Some((held, true)) } else { None }
+    }).collect();
+    let mut lent: Vec<(&str, Option<Approach>)> = Vec::new();
+    for (&(rec, _, _), ask) in calls.iter().zip(&asks) {
+        let bbl = rec.bbl.as_str();
+        if !matches!(ask, Some((_, true))) || s.approaches.get(bbl).is_some_and(|a| a.roll.is_some() || a.occ.is_some()) || lent.iter().any(|x| x.0 == bbl) { continue; }
+        lent.push((bbl, s.approaches.get(bbl).cloned()));
+        s.approaches.set(bbl, serde_json::from_value(serde_json::json!({ "q": s.month.0, "refused": false })).expect("an approach"));
+        super::leasingmonth::stamp_approach(s, rec, bbl);
+    }
+    // the deed's value, and what its owner takes before the caller's hold on the block
+    let bases: Vec<Option<(f64, f64)>> = {
+        let (s, town) = (&*s, super::maturities::Town::new(s, p));
+        town.read(s, |lp, recs, _| lanes::read(s, lp, recs, calls.len(), 2, |lp, _, k| {
+            let ((rec, ..), (held, building)) = (calls[k], asks[k]?);
+            let val = value::asset_value(lp, rec, &s.econ, holding::initial_condition(rec), None);
+            if !building { return Some((val, owner_ask_psf(lp, rec, &s.econ) * rec.lotArea.0)); }
+            let (view, v) = holderfloor::holder_view(s, lp, rec, &rec.bbl, Some(&held.id))?;
+            let f = holderfloor::holder_floor(s, p, &mut super::lots::TownSnap::new(s, p), lp, held, rec, &rec.bbl, &view, v, None)?.f;
+            if f > 0.0 { Some((val, f)) } else { None }
+        }))
+    };
+    for (bbl, prior) in lent { match prior { Some(a) => s.approaches.set(bbl, a), None => { s.approaches.remove(bbl); } } }
+    calls.iter().zip(bases).map(|(&(rec, _, caller), base)| {
+        let (val, base) = base?;
+        let pr = assemblage_pressure(s, &rec.bbl, Some(caller));
+        let holdout = 0.22 * pr + 0.55 * pow(pr, 3.0);
+        let age_m = -T::PRIVATE_VALUATION_AGE_M * log(max(1e-9, super::nation::draw(s, ch)));
+        // actions.ts ownerNumber
+        let reserve = round(base * (1.0 + holdout) / 1000.0) * 1000.0;
+        let unadvised = 1.0 - 1.0 / (1.0 + age_m / 24.0);
+        let quotes = age_m < T::QUOTE_HALF_M;
+        let ask = if quotes { Some(round(reserve * (1.0 + T::OWNER_ROOM * (1.0 + max(0.0, min(1.0, unadvised)))) / 1000.0) * 1000.0) } else { None };
+        Some(OwnerAnswer { reserve, quotes, ask, value: val, unadvised })
+    }).collect()
 }
 
 /// offmarket.ts DeskCall: a firm calls an owner about a deed it values at `max` (and needs `keep` for the build).

@@ -85,6 +85,8 @@ fn leave_line(s: &GameState, i: usize, before: Option<&str>, left: &[String], le
 }
 /// corporate.ts deathsAndLog: this month's deaths at one firm, to its log and the street's news. True when somebody died.
 fn deaths_and_log(s: &mut GameState, i: usize) -> bool {
+    // every seat's month already drawn and still to come: nothing below would write a thing
+    if s.rivals[i].mind.as_ref().is_some_and(|m| m.people.iter().all(|p| p.diesM.is_some_and(|d| !(d.0 <= s.month.0)))) { return false; }
     let before = mind_at(s, i).people.first().map(|p| p.name.clone());
     // firmMind.ts principalDeaths (each principal's month drawn once, kept on the person)
     let mut m = s.rivals[i].mind.clone().unwrap();

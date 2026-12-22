@@ -9,9 +9,11 @@ use crate::state::{JsMap, JsNum};
 use super::tables::{self as tb, get};
 
 /// hashNormal (value.ts): one standard normal off a key (FNV and djb2, murmur3-mixed, Box-Muller).
-pub fn hash_normal(key: &str) -> f64 {
+pub fn hash_normal(key: &str) -> f64 { hash_normal_of(&[key]) }
+/// hash_normal of the key these pieces make, one after another (a month asks one of every firm: the key is not written out).
+fn hash_normal_of(key: &[&str]) -> f64 {
     let (mut h1, mut h2): (i32, i32) = (2166136261u32 as i32, 5381);
-    for c in key.encode_utf16() {
+    for c in key.iter().flat_map(|k| k.encode_utf16()) {
         h1 ^= c as i32; h1 = imul(h1, 16777619);
         h2 = imul(h2, 33) ^ c as i32;
     }
@@ -27,7 +29,11 @@ fn fmix32(mut h: u32) -> u32 {
     h
 }
 
-fn credit_key(c: f64) -> String { number_to_string(c) }
+fn credit_key(c: f64) -> std::borrow::Cow<'static, str> {
+    match c { 0.0 => "0".into(), 1.0 => "1".into(), 2.0 => "2".into(), _ => number_to_string(c).into() }
+}
+/// number_to_string of a number that is most often a whole one: such a one is its digits
+fn whole(x: f64) -> String { if x.abs() < 1e15 && x.fract() == 0.0 { (x as i64).to_string() } else { number_to_string(x) } }
 fn grade(c: f64, f: &str) -> f64 { get(get(tb::GRADE, &credit_key(c)).expect("a credit grade"), f).unwrap() }
 fn profile(sector: &str, f: &str) -> f64 { get(get(tb::FIRM_PROFILE, sector).expect("a trade"), f).unwrap() }
 
@@ -126,21 +132,25 @@ pub fn tenant_fin<'a>(e: &mut Econ, t: &'a mut Tenant) -> &'a mut TenantFin {
 /// tickTenantFin (tenantBooks.ts): a month of the tenant's books.
 pub fn tick_tenant_fin(e: &mut Econ, t: &mut Tenant, rent_due_yr: f64, credit_open: f64) {
     tenant_fin(e, t);
+    tick_open_books(e, t, rent_due_yr, credit_open);
+}
+/// tick_tenant_fin for a tenant whose books are open: it reads the economy and writes the tenant alone.
+pub(super) fn tick_open_books(e: &Econ, t: &mut Tenant, rent_due_yr: f64, credit_open: f64) {
     let sector = t.sector.as_str();
     let prod = trade_prod(e, sector);
     let short = e.nat.as_ref().map_or(4.0, |n| n.policy.0) / 100.0;
     let long = e.indexRate.0 / 100.0;
     let cpi = e.cpi.map_or(1.0, |v| v.0);
     let mth = e.m.map_or(0.0, |v| v.0);
-    let link = match t.fid { Some(fid) => e.eco.as_ref().and_then(|x| x.linkDz.as_ref()).and_then(|l| l.get(&number_to_string(fid.0))).map_or(0.0, |v| v.0), None => 0.0 };
-    let (name, credit, staff, deposit) = (t.name.clone(), t.credit.0, t.staff.map_or(1.0, |v| v.0), t.deposit.map_or(0.0, |v| v.0));
+    let link = match t.fid { Some(fid) => e.eco.as_ref().and_then(|x| x.linkDz.as_ref()).and_then(|l| l.get(&whole(fid.0))).map_or(0.0, |v| v.0), None => 0.0 };
+    let (name, credit, staff, deposit) = (t.name.as_str(), t.credit.0, t.staff.map_or(1.0, |v| v.0), t.deposit.map_or(0.0, |v| v.0));
     let f = t.fin.as_mut().unwrap();
     if f.cpi0.is_none() { f.cpi0 = Some(JsNum(cpi)); }
     let price_level = cpi / max(1e-6, f.cpi0.unwrap().0);
     let zg = get(tb::Z_GRADE, &credit_key(credit)).unwrap();
     if f.zM.map(|v| v.0) != Some(mth) {
-        let key = format!("{name}|{sector}|{}|z|{}", number_to_string(round(f.rev0.0)), number_to_string(mth));
-        f.z = Some(JsNum(tb::Z_RHO * f.z.map_or(0.0, |v| v.0) + tb::Z_SIG * zg * hash_normal(&key) + link));
+        let (rev0, at) = (whole(round(f.rev0.0)), whole(mth));
+        f.z = Some(JsNum(tb::Z_RHO * f.z.map_or(0.0, |v| v.0) + tb::Z_SIG * zg * hash_normal_of(&[name, "|", sector, "|", &rev0, "|z|", &at]) + link));
         f.zM = Some(JsNum(mth));
         if let Some(n) = f.zN.as_mut() { n.0 += 1.0; }
     }

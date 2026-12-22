@@ -73,22 +73,24 @@ pub(super) fn taken(s: &GameState, bbls: &[String]) -> Vec<bool> {
 
 /// The land market the firms' month prices on, kept from one step to the next. Of all it reads (land::econ_fields) a
 /// firm's month moves only the standing stock, when one breaks ground (a job more on the city's list), and the pipeline,
-/// if the delivery queue is first drawn up: it is made again after either, and each town on it is made of the state then.
-struct Land { m: Option<Market>, at: (usize, bool) }
-impl Land {
+/// if the delivery queue is first drawn up: it is made again after either. The town on it is kept with it: the held
+/// state's snapshot of the town is the month's one whoever asks; any other state's is made of the state as it stands.
+struct Land<'p> { town: Town<'p>, at: (usize, bool) }
+impl<'p> Land<'p> {
     fn at(s: &GameState) -> (usize, bool) { (s.cityJobs.as_ref().map_or(0, Vec::len), s.econ.deliveryQueue.is_some()) }
-    fn new(s: &GameState) -> Land { Land { m: land::market_of(&s.econ), at: Land::at(s) } }
-    fn market(&mut self, s: &GameState) -> Option<Market> {
-        if self.at != Land::at(s) { *self = Land::new(s); }
+    fn new(s: &GameState, p: &'p P) -> Land<'p> { Land { town: Town::new(s, p), at: Land::at(s) } }
+    fn town(&mut self, s: &GameState) -> &Town<'p> {
+        if self.at != Land::at(s) { *self = Land::new(s, self.town.p); }
+        else if super::heldviews::held_key(s).is_none() { self.town = Town::with_market(s, self.town.p, self.town.m.take()); }
         if cfg!(debug_assertions) {
             // the same but for its number, which counts the markets made
             let bare = |m: &Option<Market>| m.clone().map(|mut m| { m.gen = 0; format!("{m:?}") });
             let now = land::market_of(&s.econ);
-            assert!(now.as_ref().map(|m| m.gen) == self.m.as_ref().map(|m| m.gen) || bare(&now) == bare(&self.m), "a firm's month moved the land market");
+            assert!(now.as_ref().map(|m| m.gen) == self.town.m.as_ref().map(|m| m.gen) || bare(&now) == bare(&self.town.m), "a firm's month moved the land market");
         }
-        self.m.clone()
+        &self.town
     }
-    fn town<'p>(&mut self, s: &GameState, p: &'p P) -> Town<'p> { let m = self.market(s); Town::with_market(s, p, m) }
+    fn market(&mut self, s: &GameState) -> Option<Market> { self.town(s).m.clone() }
 }
 
 /// rivals.ts reviewSince: when the firm last looked at a deed (its review, its purchase, its loan, its founding).
@@ -150,7 +152,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
     };
     for (i, reserve) in reserves { note_reserve(s, i, reserve); }
     let mut memo = StreetMemo::new();
-    let mut land = Land::new(s);
+    let mut land = Land::new(s, p);
     // for (const r of s.rivals): a firm added in the loop is reached too
     let mut i = 0;
     while i < s.rivals.len() {
@@ -158,41 +160,49 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         i += 1;
         let i = this;
         if s.rivals[i].failedM.is_some() {
-            let town = land.town(s, p);
-            deadfirm::dead_firm_month(s, &town, i, &mut memo);
+            let town = land.town(s);
+            deadfirm::dead_firm_month(s, town, i, &mut memo);
             continue;
         }
-        { let town = land.town(s, p); assetmgmt::tick_asset_management(s, &town, i); }
+        { let town = land.town(s); assetmgmt::tick_asset_management(s, town, i); }
         { let m = land.market(s); super::ownsites::review_own_sites_on(s, p, i, m); }
-        let mo = { let town = land.town(s, p); rivalbook::rival_money_in(s, &town, i) };
+        let mo = { let town = land.town(s); rivalbook::rival_money_in(s, town, i) };
         if !firmend::office_and_tax(s, i, &mo, &mut memo) { continue; }
         let land_v = s.rivals[i].markLand.map_or(0.0, |v| v.0);
-        { let town = land.town(s, p); maturities::tick_maturities(s, &town, i, mo.aum, mo.noi, land_v); }
+        { let town = land.town(s); maturities::tick_maturities(s, town, i, mo.aum, mo.noi, land_v); }
         rivalbook::prune_extensions(&mut s.rivals[i]);
-        let lev = { let town = land.town(s, p); payout::rival_payout_month(s, &town, i, mo.aum) };
+        let lev = { let town = land.town(s); payout::rival_payout_month(s, town, i, mo.aum) };
         let m = mind::mind_of(s, &s.rivals[i]);
         let winds_down = m.horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end") || exiting(&s.rivals[i]);
         let mut wound: Vec<String> = if winds_down && !stressed(&s.rivals[i]) { let m = land.market(s); super::firmwinddown::wind_down_on(s, p, i, m) } else { Vec::new() };
-        if !stressed(&s.rivals[i]) { let town = land.town(s, p); super::firmdebt::maturity_window(s, &town, i, &mut wound); }
+        if !stressed(&s.rivals[i]) { let town = land.town(s); super::firmdebt::maturity_window(s, town, i, &mut wound); }
         let mut to_sell: Vec<String> = Vec::new();
         if !stressed(&s.rivals[i]) {
-            leverage_cut(s, p, &mut land, i, lev, mo.aum, &wound, &mut to_sell);
+            leverage_cut(s, &mut land, i, lev, mo.aum, &wound, &mut to_sell);
             own_review(s, p, &mut land, i, &wound, &mut to_sell);
         }
         for bbl in to_sell { sell_one(s, p, &mut land, i, &bbl); }
-        { let town = land.town(s, p); stress::rival_stress_month(s, &town, i, &mo, land_v, &mut memo); }
+        { let town = land.town(s); stress::rival_stress_month(s, town, i, &mo, land_v, &mut memo); }
     }
     if s.month.0 > 0.0 && s.month.0 % 12.0 == 0.0 { year_on_record(s); }
+}
+
+/// A deed's price as it conveys, and the terms its firm would part with it on.
+fn keep_or_sell(s: &GameState, lp: &super::value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, mk: Option<&Market>) -> (f64, seller::Terms) {
+    let grade = mark::asset_grade(r, rec);
+    let v = appraise::conveyed_value(s, lp, rec, false, Some(grade));
+    let lot = mk.and_then(|m| super::firmplans::lot_of(s, rec, m));
+    (v, seller::seller_terms(s, lp, recs, r, rec, bbl, v, SaleWhy::Voluntary, Some(grade), lot.as_ref()))
 }
 
 /// tickRivals' leverage cut (a quarter's end, over the mandate's ceiling): free cash pays the debt down, then the
 /// deeds cheapest to give up go, until what is left is under the firm's aim.
 #[allow(clippy::too_many_arguments)]
-fn leverage_cut(s: &mut GameState, p: &P, land: &mut Land, i: usize, lev: f64, aum: f64, wound: &[String], to_sell: &mut Vec<String>) {
+fn leverage_cut(s: &mut GameState, land: &mut Land<'_>, i: usize, lev: f64, aum: f64, wound: &[String], to_sell: &mut Vec<String>) {
     let ceiling = mind::mind_of(s, &s.rivals[i]).ltvMax.0;
     let aim = ltv_aim(s, &s.rivals[i]);
     if !(s.month.0 % 3.0 == 2.0 && lev > ceiling && aum > 0.0) { return; }
-    let surplus = { let town = land.town(s, p); (s.rivals[i].cash.0 - town.read(s, |lp, recs, _| firmbills::bills_shared(s, lp, recs, &s.rivals[i]).reserve)).floor() };
+    let surplus = { let town = land.town(s); (s.rivals[i].cash.0 - town.read(s, |lp, recs, _| firmbills::bills_shared(s, lp, recs, &s.rivals[i]).reserve)).floor() };
     if surplus > 0.0 && s.rivals[i].debt.0 > 0.0 {
         let amt = crate::jsnum::min(surplus, s.rivals[i].debt.0);
         let paid = rivaldebt::pay_down(s, i, amt);
@@ -207,24 +217,22 @@ fn leverage_cut(s: &mut GameState, p: &P, land: &mut Land, i: usize, lev: f64, a
     }
     let mut cands: Vec<(String, f64, f64)> = Vec::new();
     if aum_after > 0.0 && debt_after / aum_after > aim {
-        let town = land.town(s, p);
-        let bbls = s.rivals[i].bbls.clone();
-        for b in bbls {
-            if wound.contains(&b) || s.holdings.get(&b).is_some() || s.listings.iter().any(|l| l.bbl == b) { continue; }
-            if s.developments.get(&b).is_some() || s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == b) { continue; }
-            let Some(rec_b) = town.rec(s, &b) else { continue };
-            if is_land(&rec_b) { continue; }
-            let r = &s.rivals[i];
-            let grade = mark::asset_grade(r, &rec_b);
-            let (v_b, keep) = town.read(s, |lp, recs, lot_for| {
-                let v = appraise::conveyed_value(s, lp, &rec_b, false, Some(grade));
-                let lot = lot_for(&rec_b);
-                (v, seller::seller_terms(s, lp, recs, r, &rec_b, &b, v, SaleWhy::Voluntary, Some(grade), lot.as_ref()))
-            });
-            if !(v_b > 0.0) { continue; }
-            let proceeds = v_b - super::firmplans::street_sale_cost(v_b, s) - workout::row_on(s, &id, &b).map_or(0.0, |x| x.balance.0);
-            cands.push((b, v_b, (keep.reserve - v_b) / max(1.0, proceeds)));
-        }
+        let town = land.town(s);
+        let (st, mk): (&GameState, _) = (s, town.m.as_ref());
+        let r = &st.rivals[i];
+        // each deed's price and what giving it up costs, shared out: nothing is written here
+        let read = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, r.bbls.len(), 1, |lp, recs, k| {
+            let b = &r.bbls[k];
+            if wound.contains(b) || st.holdings.get(b).is_some() || st.listings.iter().any(|l| l.bbl == *b) { return None; }
+            if st.developments.get(b).is_some() || st.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == *b) { return None; }
+            let rec_b = recs(b)?;
+            if is_land(&rec_b) { return None; }
+            let (v_b, keep) = keep_or_sell(st, lp, recs, r, &rec_b, b, mk);
+            if !(v_b > 0.0) { return None; }
+            let proceeds = v_b - super::firmplans::street_sale_cost(v_b, st) - workout::row_on(st, &id, b).map_or(0.0, |x| x.balance.0);
+            Some((b.clone(), v_b, (keep.reserve - v_b) / max(1.0, proceeds)))
+        }));
+        cands.extend(read.into_iter().flatten());
         super::firmops::js_sort_by(&mut cands, |x, y| { let d = x.2 - y.2; if d != 0.0 && !d.is_nan() { d } else if x.0 < y.0 { -1.0 } else if x.0 > y.0 { 1.0 } else { 0.0 } });
     }
     for (b, v, _) in cands {
@@ -237,14 +245,14 @@ fn leverage_cut(s: &mut GameState, p: &P, land: &mut Land, i: usize, lev: f64, a
 
 /// tickRivals' own-book review: a twelfth of the held buildings a month, longest unread first (a stamped review and a
 /// seller's event ahead), each sold when the market's read beats what it is worth to the firm to keep.
-fn own_review(s: &mut GameState, p: &P, land: &mut Land, i: usize, wound: &[String], to_sell: &mut Vec<String>) {
+fn own_review(s: &mut GameState, p: &P, land: &mut Land<'_>, i: usize, wound: &[String], to_sell: &mut Vec<String>) {
     let build = mind::mind_of(s, &s.rivals[i]).build;
-    struct Due { b: String, last: f64, ev: bool, stamped: bool }
+    struct Due { b: String, rec: ParcelRecord, last: f64, ev: bool, stamped: bool }
     let mut due: Vec<Due> = Vec::new();
     let mut n = 0.0;
     let mut quiet: Option<Vec<String>> = None;
     // one town for the whole review: it writes only the dates of its reviews
-    let town = land.town(s, p);
+    let town = land.town(s);
     let month = s.month.0;
     let bbls = s.rivals[i].bbls.to_vec();
     let taken = taken(s, &bbls);
@@ -260,7 +268,7 @@ fn own_review(s: &mut GameState, p: &P, land: &mut Land, i: usize, wound: &[Stri
         let last = if stamped { month } else { review_since(s, r, &b) };
         let ev = !stamped && build == BuildMode::ToSell && seller_event(s, p, i, &rec_b, &b);
         if !stamped && !ev && month - last < T::OWN_REVIEW_M { continue; }
-        due.push(Due { b, last, ev, stamped });
+        due.push(Due { b, rec: rec_b, last, ev, stamped });
     }
     super::firmops::js_sort_by(&mut due, |x, y| {
         if x.stamped != y.stamped { return if x.stamped { -1.0 } else { 1.0 }; }
@@ -269,27 +277,29 @@ fn own_review(s: &mut GameState, p: &P, land: &mut Land, i: usize, wound: &[Stri
         if d != 0.0 && !d.is_nan() { d } else if x.b < y.b { -1.0 } else if x.b > y.b { 1.0 } else { 0.0 }
     });
     let mut room = (n / T::OWN_REVIEW_M).ceil();
-    for d in due {
+    let mut picked = 0;
+    for d in &due {
         if !d.stamped && !d.ev && room <= 0.0 { break; }
         if !d.ev { room -= 1.0; }
         s.rivals[i].lastReviewM.get_or_insert_with(JsMap::new).set(&d.b, s.month);
-        let rec_b = town.rec(s, &d.b).unwrap();
-        let r = &s.rivals[i];
-        let grade = mark::asset_grade(r, &rec_b);
-        let (v_b, keep) = town.read(s, |lp, recs, lot_for| {
-            let v = appraise::conveyed_value(s, lp, &rec_b, false, Some(grade));
-            let lot = lot_for(&rec_b);
-            (v, seller::seller_terms(s, lp, recs, r, &rec_b, &d.b, v, SaleWhy::Voluntary, Some(grade), lot.as_ref()))
-        });
-        let mkt = if v_b > 0.0 { keep.read } else { 0.0 };
-        if mkt > 0.0 && keep.reserve <= mkt { to_sell.push(d.b); }
+        picked += 1;
     }
+    due.truncate(picked);
+    // each deed's price and its keep, shared out: the dates just written are all the review writes, and no price reads them
+    let (st, mk): (&GameState, _) = (s, town.m.as_ref());
+    let r = &st.rivals[i];
+    let sells = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, due.len(), 1, |lp, recs, k| {
+        let (v, keep) = keep_or_sell(st, lp, recs, r, &due[k].rec, &due[k].b, mk);
+        let mkt = if v > 0.0 { keep.read } else { 0.0 };
+        mkt > 0.0 && keep.reserve <= mkt
+    }));
+    for (d, sell) in due.into_iter().zip(sells) { if sell { to_sell.push(d.b); } }
 }
 
 /// tickRivals' listing of one deed it means to sell: offered first to you where you lost it to this firm, sold quietly
 /// to a named buyer where the firm's capital deals that way, else listed.
-fn sell_one(s: &mut GameState, p: &P, land: &mut Land, i: usize, bbl: &str) {
-    let town = land.town(s, p);
+fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, i: usize, bbl: &str) {
+    let town = land.town(s);
     let Some(rec) = town.rec(s, bbl) else { return };
     if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| l.bbl == bbl) { return; }
     if super::orphans::under_way(s, bbl) { return; }

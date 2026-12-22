@@ -14,7 +14,7 @@ use super::tables as T;
 
 /// rowsOf: the firm's loans on the city's book, in the record's order.
 pub fn rows_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a CityLoan> {
-    s.cityLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().filter(|(_, x)| x.obligorId == id).map(|(_, x)| x).collect())
+    super::room::loans_of(s, id).into_iter().map(|(_, x)| x).collect()
 }
 /// rowPrincipal: a month's principal on a row, nothing while interest-only.
 pub fn row_principal(x: &CityLoan, month: f64, rate_pct: f64) -> f64 {
@@ -39,16 +39,16 @@ pub(super) fn line_bank<'a>(s: &'a GameState, r: &Rival, rows: Option<&[&CityLoa
     }
     let mut live: Vec<&Lender> = banks.filter(|l| l.failedM.is_none()).collect();
     if live.is_empty() { return None; }
-    let mut by: Vec<(String, f64)> = Vec::new();
+    let mut by: Vec<(&str, f64)> = Vec::new();
     let fallback;
     let rows = match rows {
         Some(rows) => rows,
         None => { fallback = rows_of(s, &r.id); &fallback }
     };
     for x in rows {
-        match by.iter_mut().find(|(n, _)| *n == x.lender) { Some(e) => e.1 += x.balance.0, None => by.push((x.lender.clone(), x.balance.0)) }
+        match by.iter_mut().find(|(n, _)| *n == x.lender) { Some(e) => e.1 += x.balance.0, None => by.push((&x.lender, x.balance.0)) }
     }
-    let held = |n: &str| by.iter().find(|(m, _)| m == n).map_or(0.0, |e| e.1);
+    let held = |n: &str| by.iter().find(|(m, _)| *m == n).map_or(0.0, |e| e.1);
     // V8's order (firmops::js_sort_by), `x || y` as JavaScript reads it: a NaN or zero first key falls to the book
     super::firmops::js_sort_by(&mut live, |a, b| {
         let d = held(&b.name) - held(&a.name);
@@ -135,8 +135,8 @@ pub fn rival_taxable(r: &Rival, aum: f64, noi_yr: f64, interest: f64, on_deposit
 /// committedEquity: what it has promised its live jobs.
 pub fn committed_equity(s: &GameState, r: &Rival) -> f64 {
     let mut owed = 0.0;
-    for j in s.cityJobs.as_deref().unwrap_or(&[]) {
-        if j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true) { owed += max(0.0, j.equityLeft.map_or(0.0, |v| v.0)); }
+    for j in super::room::jobs_of(s, &r.id) {
+        if j.orphaned != Some(true) { owed += max(0.0, j.equityLeft.map_or(0.0, |v| v.0)); }
     }
     owed
 }
@@ -197,8 +197,9 @@ pub fn opening_reserves(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Optio
 
 /// Whether a row's gap is on the firm's bills: money owed on a deed it holds, inside the refinancing lead.
 fn falls_due(s: &GameState, r: &Rival, x: &CityLoan) -> bool {
-    x.balance.0 > 0.0 && r.bbls.contains(&x.bbl)
-        && r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0) - s.month.0 <= T::REFI_LEAD_M
+    // (the dates first: they turn most rows away, and the deeds are a list to walk)
+    x.balance.0 > 0.0 && r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0) - s.month.0 <= T::REFI_LEAD_M
+        && r.bbls.contains(&x.bbl)
 }
 /// The balance on a row over what the street's desks would lend on the building today (None: no such lot).
 fn gap_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, x: &CityLoan, limit: f64) -> Option<f64> {

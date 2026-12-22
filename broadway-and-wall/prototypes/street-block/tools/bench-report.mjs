@@ -49,6 +49,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
   const P = R.page ?? {};
   say(`# ${name}`); say();
   say(`Godot ${R.system?.godot}, ${R.system?.gpu} (${R.system?.gpu_api}), ${R.system?.cpu}, window ${R.system?.window?.join("x")} on ${R.system?.screen?.join("x")} @ ${f0(R.system?.refresh_hz)} Hz, native engine ${R.system?.native_engine ? "ON" : "off"}, page Rust ${P.cfg?.rust ? "on" : "off"}. Run took ${P.total_min} min.`);
+  if (P.cfg) say(`\nTown: ${P.cfg.town ?? "somewhere"}, ${P.cfg.size}, ${P.cfg.dev}, map seed ${P.cfg.seed}, economy seed ${P.cfg.runSeed}${P.startup?.lots ? `, ${P.startup.lots} lots` : ""}.`);
   if (P.error) say(`\n**The page's script failed:** \`${P.error.split("\n")[0]}\``);
   if (P.errors?.length) say(`\nPage errors: ${P.errors.slice(0, 5).join(" · ")}`);
   say();

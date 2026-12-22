@@ -5,6 +5,7 @@
 # Always Great City / Metropolis, map seed 20261216, economy seed 777: other settings do not compare.
 param(
   [string]$Exe = "",
+  [string]$Town = "somewhere",                # the map: "somewhere" is the island every new game is cut from
   [string]$Parts = "graphics,months,clicks"   # developers: only some of them
 )
 $ErrorActionPreference = "Stop"
@@ -145,7 +146,7 @@ function Run-Game([string]$name, [string[]]$parts) {
   "unix_ms,game_ws_mb,game_private_mb,game_cpu_pct,webview_ws_mb,webview_private_mb,webview_cpu_pct,webview_procs,gpu_util_pct,gpu_mem_mb,gpu_clock_mhz,gpu_power_w,sys_cpu_pct,part" | Set-Content -LiteralPath $samples
   "id,down_ms,up_ms,status" | Set-Content -LiteralPath $csv
   $launched = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $gameArgs = @("--gpu-profile", "--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-size=giant", "--pcbench-dev=metropolis",
+  $gameArgs = @("--gpu-profile", "--", "--pcbench", "--pcbench-cam=one", "--pcbench-parts=$($parts -join ',')", "--pcbench-town=$Town", "--pcbench-size=giant", "--pcbench-dev=metropolis",
     "--pcbench-seed=20261216", "--pcbench-runseed=777", "--pcbench-years=0", "--pcbench-launched=$launched", "--pcbench-out=`"$json`"")
   $p = Start-Process -FilePath $Exe -WorkingDirectory $home0 -ArgumentList $gameArgs -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
   $null = $p.Handle   # (kept, so its exit code can be read)
@@ -282,6 +283,8 @@ try {
       $script:smi = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
       if (-not $script:smi) { "none" } else { (& $script:smi --query-gpu=name,driver_version,memory.total,pcie.link.gen.current,pcie.link.width.current,power.limit --format=csv,noheader) -join " " }
     }
+    # (WebView2 ignores the game's own browser settings then, the one that keeps its memory down among them)
+    run_as_administrator = { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
     game_already_open = { @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue).Count }
   }
   foreach ($k in $look.Keys) { try { $sys[$k] = & $look[$k] } catch { Note "$k not read: $_" } }

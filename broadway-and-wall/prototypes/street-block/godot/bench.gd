@@ -1,6 +1,6 @@
 # THE PC BENCHMARK (owner, 2026-12-16): the whole lag check, played by the game itself, one results file.
 #
-#   GodotPanelsTest.exe -- --pcbench [--pcbench-size=giant] [--pcbench-dev=metropolis] [--pcbench-seed=20261216]
+#   GodotPanelsTest.exe -- --pcbench [--pcbench-town=somewhere] [--pcbench-size=giant] [--pcbench-dev=metropolis] [--pcbench-seed=20261216]
 #                               [--pcbench-secs=30] [--pcbench-cam=one|full|quick|none|clicks] [--pcbench-years=1,10,20]
 #                               [--pcbench-out=<file.json>] [--ts-engine --ts-page]
 #   (tools/bench.ps1 runs the usual set and also records memory, CPU and GPU use from Windows)
@@ -24,7 +24,7 @@
 extends Node
 
 var s                      # shell.gd
-var cfg := {"size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "graphics,months,clicks", "launched": ""}
+var cfg := {"town": "", "size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "graphics,months,clicks", "launched": ""}
 var part := ""             # the part of the one benchmark that is running
 var t0_unix := 0.0
 var segs: Array = []       # finished stretches
@@ -59,7 +59,7 @@ func _init(shell) -> void:
 
 func page_query() -> String:
 	var q := "bench=1"
-	for k in ["size", "dev", "seed", "cam", "years", "secs", "runseed", "q", "parts"]:
+	for k in ["town", "size", "dev", "seed", "cam", "years", "secs", "runseed", "q", "parts"]:
 		q += "&b%s=%s" % [k, str(cfg[k]).uri_encode()]
 	return q
 

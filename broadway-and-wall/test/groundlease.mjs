@@ -185,12 +185,12 @@ console.log("\nONE LEASED-FEE FUNCTION · SIGNING IS VALUE-NEUTRAL\n");
     "a leasehold's liability is the same function on its own terms");
 }
 
-console.log("\nLESSEE RESPECTS LEGAL FAR\n");
+console.log("\nA LESSEE'S BUILDING FITS ITS LOT\n");
 {
   const landBbl = bbls.find((x) =>
     parcels[x]?.class === "land" && (parcels[x]?.lotArea ?? 0) > 2_000
     && !g.built?.[x]);
-  if (!landBbl) throw new Error("No land parcel for FAR check.");
+  if (!landBbl) throw new Error("No land parcel for the lessee's building.");
   let gFar = structuredClone(g);
   if (!gFar.holdings[landBbl]) {
     const landPx = Math.round(E.landValue(parcels[landBbl], gFar.econ));
@@ -200,27 +200,20 @@ console.log("\nLESSEE RESPECTS LEGAL FAR\n");
       service: 0, stance: 0, plan: 1, cfHistory: [],
     };
   }
-  let programmes = 0, clamps = 0;
+  // No height or floor area limit: the height is what its use pays best at, on a footprint that leaves
+  // the lot its light, never past 24 times as tall as wide or 163 floors (land/value.rs).
+  const COVER = { office: 0.8, retail: 0.85, industrial: 0.85, multifamily: 0.7 };
+  const lot = E.bareLandRec(parcels, gFar, landBbl).lotArea;
+  let programmes = 0;
   for (const use of ["office", "retail", "industrial", "multifamily"]) {
     const prog = E.groundLesseeBuildableSf(gFar, parcels, landBbl, use);
     if (!prog) continue;
     programmes++;
-    const realized = prog.sf / Math.max(1, E.bareLandRec(parcels, gFar, landBbl).lotArea);
-    check(realized <= prog.far + 0.02,
-      `${use} lessee FAR ${realized.toFixed(2)} ≤ legal ${prog.far.toFixed(2)} (sf ${prog.sf}, envelope ${Math.round(prog.envelope)})`);
-    // The bug shape: coverage × ceil(FAR/cov) floors without the clamp.
-    const bare = E.bareLandRec(parcels, gFar, landBbl);
-    const cov = use === "industrial" ? 0.72 : use === "retail" ? 0.55 : 0.62;
-    const fl = Math.min(use === "retail" ? 2 : use === "industrial" ? 4 : 18,
-      Math.ceil(prog.far / cov));
-    const uncapped = bare.lotArea * cov * fl;
-    if (uncapped > prog.envelope * 1.02) {
-      clamps++;
-      check(prog.sf <= prog.envelope + 50,
-        `${use} clamp bites when uncapped plate (${Math.round(uncapped)}) exceeds envelope`);
-    }
+    const plate = prog.sf / prog.floors;
+    check(plate <= lot * COVER[use] * 1.02 && Number.isInteger(prog.floors) && prog.floors >= 1 && prog.floors <= 163,
+      `${use}: ${prog.floors} floors of ${Math.round(plate)} sf on a lot of ${Math.round(lot)} sf`);
   }
-  check(programmes > 0 && clamps > 0, `the lot takes ${programmes} programmes and the envelope binds on ${clamps}`);
+  check(programmes > 0, `the lot takes ${programmes} programmes`);
 }
 
 console.log("\nSHORT PAPER DOES NOT GIFT THE TOWER\n");

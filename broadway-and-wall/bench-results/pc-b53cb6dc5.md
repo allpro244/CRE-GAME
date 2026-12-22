@@ -13,29 +13,6 @@ Great City, Metropolis, map seed 20261216, economy seed 777. Parts 1 to 3 finish
 
 GPU ms, orbit: High 10.7 to 14.0, Ultra 27.0 to 32.2. Frames per second above.
 
-## This PC
-```
-{
-  "build": "b53cb6dc503fa6f67f1947922927c6116dd337d5 2026-12-22T02:19:43Z",
-  "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor, 8 cores, 16 threads, 4700 MHz",
-  "ram_gb": 30.8,
-  "ram_sticks": [
-    "16 GB 6000 MT/s",
-    "16 GB 6000 MT/s"
-  ],
-  "gpus": [
-    "NVIDIA GeForce RTX 5070 Ti, driver 32.0.16.2101, 2560x1440 @ 239 Hz",
-    "AMD Radeon(TM) Graphics, driver 32.0.11034.2, x @  Hz"
-  ],
-  "os": "Microsoft Windows 11 Home 10.0.26300",
-  "power_plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
-  "disk": "TEAM TM8FGM002T SSD 1863 GB",
-  "webview2": "159.0.4402.72",
-  "nvidia": "NVIDIA GeForce RTX 5070 Ti, 621.01, 16303 MiB, 5, 16, 300.00 W",
-  "game_already_open": 0
-}
-```
-
 ## Parts
 
 | part | result |
@@ -47,7 +24,7 @@ GPU ms, orbit: High 10.7 to 14.0, Ultra 27.0 to 32.2. Frames per second above.
 
 # run1
 
-Godot 4.8-stable (official), NVIDIA GeForce RTX 5070 Ti (1.4.357), AMD Ryzen 7 9800X3D 8-Core Processor, window 2560x1440 on 2560x1440 @ 240 Hz, native engine ON, page Rust on. Run took 8.3 min.
+Godot 4.8-stable (official), window 2560x1440 on 2560x1440 @ 240 Hz, native engine ON, page Rust on. Run took 8.3 min.
 
 ## Start-up
 

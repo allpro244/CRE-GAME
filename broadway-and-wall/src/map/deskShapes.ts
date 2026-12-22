@@ -265,7 +265,9 @@ export function facadeRuns(lots: DeskLots | null, bbl: string, cov: number, floo
   });
   const plates = tiers?.length ? tiers.map(t => t.ring as P2[]) : [footprint];
   const ground = lengths(plates[0]);
-  return { longest: Math.max(...ground), row: ground.some(n => n >= 6 && n <= 10),
+  const top = plates[plates.length - 1];
+  const roof = Math.abs(top.reduce((sum, [x, y], i) => { const [u, v] = top[(i + 1) % top.length]; return sum + x * v - u * y; }, 0)) / 2;
+  return { roof: { area: roof, side: roof / Math.max(1, ...lengths(top)) }, longest: Math.max(...ground), row: ground.some(n => n >= 6 && n <= 10),
     narrowestPlate: Math.min(...plates.map(r => Math.max(...lengths(r)))) };
 }
 

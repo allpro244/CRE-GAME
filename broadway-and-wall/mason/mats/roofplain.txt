@@ -1,0 +1,276 @@
+# ordinary roofs (src/roofs/plain.rs): name, screen colour, roughness, metalness, grain
+# A roofing has eight tones: 0 1 2 its sheets, S seams, P Q patches, W stains, E the band along the parapet.
+finish
+Tar0 54504c .95 0 gravel
+Tar1 5c5853 .95 0 gravel
+Tar2 4b4744 .95 0 gravel
+TarS 3b3836 .95 0 gravel
+TarP 34322f .8 0
+TarQ 8a8b87 .6 0
+TarW 625d56 .95 0 gravel
+TarE 7e7f7b .6 0
+TarM 534f4b .95 0 gravel
+TarF 514d49 .95 0 gravel
+Sil0 94958f .6 0
+Sil1 9d9e98 .6 0
+Sil2 898a85 .6 0
+SilS 71716d .6 0
+SilP 53504d .95 0 gravel
+SilQ abaca6 .6 0
+SilW 858279 .8 0
+SilE 5a5753 .95 0 gravel
+SilM 92938d .6 0
+SilF 8f908a .6 0
+Bro0 85755f .95 0 gravel
+Bro1 8b7b65 .95 0 gravel
+Bro2 7e6f5a .95 0 gravel
+BroS 6b5d4c .95 0 gravel
+BroP 5a5148 .95 0 gravel
+BroQ a09079 .95 0 gravel
+BroW 776855 .95 0 gravel
+BroE 5f5b55 .8 0
+BroM 85755f .95 0 gravel
+BroF 82735d .95 0 gravel
+Pal0 a0978a .95 0 gravel
+Pal1 a69d8f .95 0 gravel
+Pal2 999083 .95 0 gravel
+PalS 877e71 .95 0 gravel
+PalP 7a7267 .95 0 gravel
+PalQ b3aa9c .95 0 gravel
+PalW 8f8679 .95 0 gravel
+PalE 77736c .8 0
+PalM a0978a .95 0 gravel
+PalF 9d9487 .95 0 gravel
+Sla0 767878 .95 0 gravel
+Sla1 7c7e7e .95 0 gravel
+Sla2 707272 .95 0 gravel
+SlaS 5d5f5f .95 0 gravel
+SlaP 565655 .95 0 gravel
+SlaQ 8f8f8c .95 0 gravel
+SlaW 6b6c6b .95 0 gravel
+SlaE 9a9891 .8 0
+SlaM 767878 .95 0 gravel
+SlaF 737575 .95 0 gravel
+Whi0 b3b2ab .6 0
+Whi1 bab9b2 .6 0
+Whi2 aba9a2 .6 0
+WhiS 97958e .6 0
+WhiP c4c4be .6 0
+WhiQ 9f9d95 .6 0
+WhiW a5a196 .8 0
+WhiE a19f98 .6 0
+WhiM b2b1aa .6 0
+WhiF aeada7 .6 0
+Coo0 9da4a6 .6 0
+Coo1 a5acae .6 0
+Coo2 949b9d .6 0
+CooS 7f8688 .6 0
+CooP b2b8b9 .6 0
+CooQ 878d8e .6 0
+CooW 919693 .8 0
+CooE 757b7d .6 0
+CooM 9ca3a5 .6 0
+CooF 99a0a2 .6 0
+Tan0 a89c86 .6 0
+Tan1 b0a48e .6 0
+Tan2 9f937d .6 0
+TanS 8c816d .6 0
+TanP bdb29d .6 0
+TanQ 958a75 .6 0
+TanW 998e7a .8 0
+TanE 7d7566 .6 0
+TanM a79b85 .6 0
+TanF a49882 .6 0
+Red0 78574b .95 0 gravel
+Red1 805f53 .95 0 gravel
+Red2 705044 .95 0 gravel
+RedS 5c3f36 .95 0 gravel
+RedP 4d433e .8 0
+RedQ 8c6b5e .95 0 gravel
+RedW 735143 .95 0 gravel
+RedE 5b5550 .8 0
+RedM 76564a .95 0 gravel
+RedF 735448 .95 0 gravel
+Gre0 626d5b .95 0 gravel
+Gre1 6a7563 .95 0 gravel
+Gre2 5a6553 .95 0 gravel
+GreS 495243 .95 0 gravel
+GreP 454a43 .8 0
+GreQ 7d8773 .95 0 gravel
+GreW 5b6554 .95 0 gravel
+GreE 8c8a80 .8 0
+GreM 616c5a .95 0 gravel
+GreF 5f6a58 .95 0 gravel
+Rub0 5f6264 .6 0
+Rub1 66696b .6 0
+Rub2 585b5d .6 0
+RubS 777a7b .6 0
+RubP 484b4d .6 0
+RubQ 838583 .6 0
+RubW 686a67 .8 0
+RubE 8b8d8b .6 0
+RubM 606365 .6 0
+RubF 5e6163 .6 0
+Pav0 9c9384 .95 0 gravel
+Pav1 a59c8d .95 0 gravel
+Pav2 928979 .95 0 gravel
+PavS 746c5f .95 0 gravel
+PavP 87796a .95 0 gravel
+PavQ b0a798 .95 0 gravel
+PavW 857c6d .95 0 gravel
+PavE 6b665c .8 0
+PavM 999081 .95 0 gravel
+PavF 968d7e .95 0 gravel
+Zin0 858b8d .5 .4
+Zin1 8c9294 .5 .4
+Zin2 7d8385 .5 .4
+ZinS 9ea4a5 .5 .4
+ZinP 747a7c .5 .4
+ZinQ 959a9b .5 .4
+ZinW 7d776d .8 0
+ZinE 6a7072 .5 .4
+ZinM 888e90 .5 .4
+ZinF 858b8d .5 .4
+Cop0 6d8a7e .8 0
+Cop1 749185 .8 0
+Cop2 668276 .8 0
+CopS 87a297 .8 0
+CopP 5d766c .8 0
+CopQ 7d978c .8 0
+CopW 6b7a6d .8 0
+CopE 586a62 .8 0
+CopM 708d81 .8 0
+CopF 6e8a7e .8 0
+Bar0 7a4a3e .6 0
+Bar1 845549 .6 0
+Bar2 7b4336 .6 0
+BarS 9a6050 .6 0
+BarP 6e3d32 .6 0
+BarQ 97604f .6 0
+BarW 6f4a3e .8 0
+BarE 5a4640 .6 0
+BarM 804e41 .6 0
+BarF 7d4c3f .6 0
+# walls of roof houses, chimneys, party walls
+BrickRed 7d5145 .9 0 brick
+BrickBrown 6d5445 .9 0 brick
+BrickBuff 9b8a70 .9 0 brick
+BrickPaint a39f94 .9 0 brick
+Block8 8b877e .9 0 brick
+Render a5977f .8 0
+RenderG 8f938f .8 0
+Clad 7b8386 .5 .4
+CladD 545a5d .5 .4
+CladW a9aaa5 .6 0
+Clay 91654e .8 0
+Stone a19a8c .8 0
+Lead 8a9092 .5 .4
+LeadD 5d6365 .5 .4
+Door 4a5a58 .6 0
+DoorR 7d3f33 .6 0
+Pit 24262a .95 0 gravel
+Pitw 5b4a40 .9 0 brick
+Pane 3f4b52 .3 .1
+# steel, ducts, machines
+Steel 4f504e .6 0
+SteelR 6f4535 .8 0
+Wire 8b8f8c .5 .4
+Duct 9aa0a1 .5 .4
+DuctJ 7f8587 .5 .4
+Wrap aba99f .6 0
+UnitA a9a699 .6 0
+UnitB 949a9b .6 0
+UnitC b4b4ae .6 0
+UnitD 857f6e .6 0
+UnitAF 9d9a8e .6 0
+UnitAG 7f7d74 .6 0
+UnitBF 8a8f90 .6 0
+UnitBG 6f7475 .6 0
+UnitCF a7a7a2 .6 0
+UnitCG 868783 .6 0
+UnitDF 7c7667 .6 0
+UnitDG 656156 .6 0
+Coil 5a6165 .6 0
+Fan 2b2e30 .6 0
+FanM 6a6e6f .5 .4
+Grille 5f6668 .6 0
+Louv0 8d9495 .5 .4
+LouvG 50565a .6 0
+LouvM 757c7e .5 .4
+Lout0 9d9078 .6 0
+LoutG 5d564a .6 0
+LoutM 83796a .6 0
+Louw0 a9aaa5 .6 0
+LouwG 666764 .6 0
+LouwM 8f908c .6 0
+Orange b5643a .6 0
+Yellow b09a5c .6 0
+Pipe 8a5a48 .6 0
+PipeG 7d8a80 .6 0
+# tanks
+TankA 7b634a .8 0 board
+TankB 8d7457 .8 0 board
+TankC 5f5144 .8 0 board
+TankHoop 47413a .6 0
+TankLid 6a655d .8 0
+TankLidR 77503f .8 0
+TankSteel 7d8a86 .6 0
+# glass over rooms; Glo is lit from below after dark
+GlaBar 4c5452 .6 0
+GlaBarW a4a59e .6 0
+GlaBarG 55695d .6 0
+GlaA0 7c8d8b .3 .1
+GlaA1 8a9b98 .3 .1
+GlaA2 6d7d7c .3 .1
+GlaAM 778785 .3 .1
+GlaB0 6f8898 .3 .1
+GlaB1 829aa8 .3 .1
+GlaB2 5f7787 .3 .1
+GlaBM 798d99 .3 .1
+GlaC0 a5aeac .3 .1
+GlaC1 b0b8b6 .3 .1
+GlaC2 9aa3a1 .3 .1
+GlaCM a5adaa .3 .1
+Glo0 9aa292 .6 0 lamp
+Glo1 a6ac9a .6 0 lamp
+Glo2 8d968a .6 0 lamp
+GloM 939a8c .6 0 lamp
+# people
+Board0 8e7354 .8 0 board
+Board1 977c5d .8 0 board
+Board2 826a4d .8 0 board
+BoardS 6b543c .8 0 board
+Grey0 857c70 .8 0 board
+Grey1 8f867a .8 0 board
+Grey2 7a7166 .8 0 board
+GreyS 5f584f .8 0 board
+CoopG 56705f .8 0 board
+CoopB 5f7788 .8 0 board
+CoopY 9c8a5e .8 0 board
+Rug 7f8a5c .95 0 leaf
+RugB 5f7d86 .8 0
+Cloth0 c4c0b4 .8 0
+Cloth1 7090aa .8 0
+Cloth2 b0705c .8 0
+Cloth3 c2a66a .8 0
+Cloth4 7d9a78 .8 0
+Pot 9a6045 .8 0
+PotG 74716a .8 0
+Box 7f7567 .8 0
+Earth 4b3b2c .95 0 gravel
+Sed0 6b7646 .95 0 leaf
+Sed1 7a7f4c .95 0 leaf
+Sed2 5b6a40 .95 0 leaf
+Sed3 7d6048 .95 0 leaf
+SedE 8f887b .95 0 gravel
+Cell 26354a .3 .1
+CellF 33425a .3 .1
+Skyl 9fa79a .6 0
+Vent 868885 .6 0
+VentD 6a6c69 .6 0
+RigRail 55585a .5 .4
+RigPad 8b877d .8 0
+Sed4 9a9a62 .95 0 leaf
+PitF 332d29 .95 0 gravel
+CageF 6e6a60 .8 0
+ClayM 6e5244 .8 0

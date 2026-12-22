@@ -95,7 +95,7 @@ func _refresh_hover() -> void:
 	hov_mi.mesh = _lines([outlines.get(bbl, rings[bbl])]) if bbl != "" and rings.has(bbl) and not site.has(bbl) else null
 
 
-# entries: [{bbl, vols: [[ring (x, z), top]], listed: bool, distress: 0 none, 1 sweep, 2 workout}]
+# entries: [{bbl, vols: [[ring (x, z), top, a lid over the roof: bool]], listed: bool, distress: 0 none, 1 sweep, 2 workout}]
 # (shell.gd builds them from the game's volumes; a lot under construction has no volume to gild)
 func set_owned(entries: Array) -> void:
 	if entries.is_empty():
@@ -121,14 +121,15 @@ func set_owned(entries: Array) -> void:
 			var top := float(v[1])
 			any = true
 			# the lid: the roof's own outline, just over the deck (the roof's membrane and slab stand
-			# ~0.1-0.25 m over the walls' top; the rooftop kit stands through it)
-			st.set_color(Color(GILT.r, GILT.g, GILT.b, 0.0))
-			var tri := Geometry2D.triangulate_polygon(r)
-			for k in range(0, tri.size(), 3):
-				for j in [0, 2, 1]:
-					var p: Vector2 = r[tri[k + j]]
-					st.set_normal(Vector3.UP)
-					st.add_vertex(Vector3(p.x, top + 0.3, p.y))
+			# ~0.1-0.25 m over the walls' top; the rooftop kit stands through it). A rooftop people use (v[2] false) stays open
+			if v.size() < 3 or bool(v[2]):
+				st.set_color(Color(GILT.r, GILT.g, GILT.b, 0.0))
+				var tri := Geometry2D.triangulate_polygon(r)
+				for k in range(0, tri.size(), 3):
+					for j in [0, 2, 1]:
+						var p: Vector2 = r[tri[k + j]]
+						st.set_normal(Vector3.UP)
+						st.add_vertex(Vector3(p.x, top + 0.3, p.y))
 			# the band: a rail just inside the roof's edge, inside the parapet and above it (a cornice
 			# standing 1 m proud would hide a band on the wall), seen from the map's camera
 			var off := Geometry2D.offset_polygon(r, -0.2)

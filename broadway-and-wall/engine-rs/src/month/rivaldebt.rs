@@ -165,10 +165,27 @@ pub fn rel_discount_at(s: &GameState, p: &Product, rec: Option<&CreditRecord>) -
 
 /// What a firm asks the desks for.
 #[derive(Clone, Copy, Default)]
-pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<f64>, pub condition: Option<&'a str>, pub opening: bool, pub record: bool }
+pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<f64>, pub condition: Option<&'a str>, pub opening: bool, pub record: bool,
+    /// the years it means to keep the building from here (none given: HOLD_YR)
+    pub hold_yr: Option<f64> }
 /// The desk that writes a loan, its coupon, term and sheet.
 #[derive(Clone, Debug)]
 pub struct Origination { pub lender: String, pub rate_pct: f64, pub term_m: f64, pub product: String }
+
+/// The years a firm means to keep a building from here: its fund's plan less what is gone of it, HOLD_YR where it has none.
+pub fn hold_left_yr(s: &GameState, r: &Rival, bbl: &str) -> f64 {
+    let gone = r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(0.0, |m| max(0.0, s.month.0 - m.0) / 12.0);
+    match super::mind::mind_of(s, r).holdYears { crate::state::Nullable::Val(y) => max(1.0, y.0 - gone), _ => T::HOLD_YR }
+}
+/// What a firm pays to pay off the loan on a building before its time, on the loan's own terms: as you and the private
+/// owners do (holderfloor::prepay_penalty).
+pub fn exit_penalty(s: &GameState, r: &Rival, bbl: &str) -> f64 {
+    let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == r.id && x.balance.0 > 0.0) else { return 0.0 };
+    let Some(p) = x.product.as_deref().and_then(quote::product_by_id) else { return 0.0 };
+    let (kind, lock) = (T::get(T::PRODUCT_PREPAY, p.id).unwrap_or("open"), T::get(T::PRODUCT_PREPAY_M, p.id).unwrap_or(0.0));
+    if kind == "open" || !(lock > 0.0) { return 0.0; }
+    super::holderfloor::prepay_penalty(kind, min(x.originM.0 + lock, x.maturityM.0 - T::OPEN_BEFORE_MATURITY_M), x.balance.0, x.ratePct.0, x.spread.is_some() || p.floating, s.month.0, &s.econ)
+}
 
 /// rivalDebt.ts pickDesk (on shopLoan): the cheapest desk that writes the whole amount with room for it,
 /// held to the runner-up's term sheet; else the one quoting most with room; else the roomiest.
@@ -178,25 +195,25 @@ pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_
 }
 /// pick_desk where each desk's room for the borrower is known (`desk_rooms`).
 fn pick_desk_in(s: &mut GameState, rooms: &[f64], amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Origination {
-    struct C { lender: &'static str, product: &'static str, rate_pct: f64, term_m: f64, principal: f64, room: f64, writes: bool }
+    struct C { lender: &'static str, product: &'static str, rate_pct: f64, term_m: f64, principal: f64, room: f64, writes: bool, over: f64 }
     let lenders: Vec<String> = s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| l.name.clone()).collect();
     let room_by = |name: &str| lenders.iter().position(|n| n == name).map_or(f64::NAN, |i| rooms[i]);
     let file_off = |s: &GameState, product: &str| quote::product_by_id(product).map_or(0.0, |p| rel_discount_at(s, &p, credit));
     let st: &GameState = s;
-    let offers: Vec<C> = quote::desk_quotes(st, value, noi_yr, o.klass, o.stab, o.condition).into_iter().map(|c| {
+    let offers: Vec<C> = quote::desk_quotes_for(st, value, noi_yr, o.klass, o.stab, o.condition, o.hold_yr.unwrap_or(T::HOLD_YR)).into_iter().map(|c| {
         let take = min(amount, c.principal);
         let base = if value > 0.0 && take < c.principal * 0.995 {
             min(c.rate_pct, super::dealview::street_rate_at(st, &quote::product_by_id(c.product).unwrap(), take / value, o.klass))
         } else { c.rate_pct };
         let rate_pct = max(0.05, base - file_off(st, c.product));
         let room = room_by(c.lender);
-        C { lender: c.lender, product: c.product, rate_pct, term_m: c.term_m, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount }
+        C { lender: c.lender, product: c.product, rate_pct, term_m: c.term_m, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount, over: c.over }
     }).collect();
     let mut writers: Vec<&C> = offers.iter().filter(|c| c.writes).collect();
     // V8's own order (firmops::js_sort_by): a NaN coupon or room off a NaN in the book is ordered as the TypeScript orders it
-    super::firmops::js_sort_by(&mut writers, |a, b| quote::spread_of(st, a.product, a.rate_pct) - quote::spread_of(st, b.product, b.rate_pct));
+    super::firmops::js_sort_by(&mut writers, |a, b| (quote::spread_of(st, a.product, a.rate_pct) + a.over) - (quote::spread_of(st, b.product, b.rate_pct) + b.over));
     if let Some(best) = writers.first() {
-        let contest = |c: &C| quote::Contest { lender: c.lender, product: c.product, rate_pct: c.rate_pct, principal: c.principal, room: Some(c.room) };
+        let contest = |c: &C| quote::Contest { lender: c.lender, product: c.product, rate_pct: c.rate_pct, principal: c.principal, room: Some(c.room), over: c.over };
         let ws: Vec<quote::Contest> = writers.iter().map(|c| contest(c)).collect();
         let won = quote::Contest { rate_pct: quote::matched_rate(st, &contest(best), &ws, amount, value, o.klass), ..contest(best) };
         let out = Origination { lender: won.lender.to_string(), rate_pct: won.rate_pct, term_m: best.term_m, product: won.product.to_string() };
@@ -247,7 +264,8 @@ pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value:
     let total = prior + amount;
     let credit = s.rivals[i].creditRec.clone();
     let rooms = desk_rooms(s, &id, o.opening);
-    let d = pick_desk_in(s, &rooms, total, max(value, total), noi_yr, Ask { record: !o.opening && !backdate, ..o }, credit.as_ref());
+    let hold_yr = o.hold_yr.or_else(|| Some(hold_left_yr(s, &s.rivals[i], bbl)));
+    let d = pick_desk_in(s, &rooms, total, max(value, total), noi_yr, Ask { record: !o.opening && !backdate, hold_yr, ..o }, credit.as_ref());
     let origin_m = if backdate { s.month.0 - round(hash01(&format!("{bbl}:{id}")) * max(1.0, d.term_m - 6.0)) } else { s.month.0 };
     let mut row = CityLoan {
         modM: None, dflt: None, bbl: bbl.to_string(), lender: d.lender.clone(), obligorId: id.clone(), balance: JsNum(total),
@@ -287,7 +305,8 @@ pub fn origination_cost(s: &mut GameState, i: usize, bbl: &str, borrowed: f64, v
     let credit = r.creditRec.clone();
     let prior = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).map_or(0.0, |x| x.balance.0);
     let total = prior + amount;
-    let d = pick_desk(s, &id, total, max(value, total), noi_yr, Ask { record: false, opening: false, ..o }, credit.as_ref());
+    let hold_yr = o.hold_yr.or_else(|| Some(hold_left_yr(s, &s.rivals[i], bbl)));
+    let d = pick_desk(s, &id, total, max(value, total), noi_yr, Ask { record: false, opening: false, hold_yr, ..o }, credit.as_ref());
     product_cost(Some(&d.product), borrowed, 0.0)
 }
 
@@ -297,7 +316,7 @@ pub fn renew_row(s: &mut GameState, i: usize, bbl: &str, value: f64, noi_yr: f64
     let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).cloned() else { return 0.0 };
     let bal = x.balance.0;
     s.cityLoans.as_mut().unwrap().remove(bbl);
-    if !originate_row(s, i, bbl, bal, value, noi_yr, Ask { klass: Some(&x.klass), stab, condition, opening: false, record: false }, false) { return 0.0; }
+    if !originate_row(s, i, bbl, bal, value, noi_yr, Ask { klass: Some(&x.klass), stab, condition, opening: false, record: false, hold_yr: None }, false) { return 0.0; }
     let row = s.cityLoans.as_mut().unwrap().get_mut(bbl).unwrap();
     row.arrearsMs = x.arrearsMs;
     let p = quote::product_by_id(row.product.as_deref().unwrap_or("harbor"));

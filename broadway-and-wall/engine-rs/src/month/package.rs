@@ -10,7 +10,7 @@ pub fn finance_package(s: &mut GameState, i: usize, total: f64, items: &[(&str, 
     let tv: f64 = items.iter().fold(0.0, |a, x| a + max(1.0, x.1));
     if !(total > 0.0) || !(tv > 0.0) { return; }
     for &(bbl, v, noi, klass, condition) in items {
-        let ask = rivaldebt::Ask { klass, stab: None, condition, opening: false, record: false };
+        let ask = rivaldebt::Ask { klass, stab: None, condition, opening: false, record: false, hold_yr: None };
         rivaldebt::originate_row(s, i, bbl, round(total * max(1.0, v) / tv), v, noi, ask, false);
     }
 }

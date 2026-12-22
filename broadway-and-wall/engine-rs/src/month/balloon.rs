@@ -192,7 +192,7 @@ pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, c
         if !pq::product_open(s, &pr) || !qt::window_open(s, &pr) || !pq::condition_ok(&pr, condition, spec) { continue; }
         let q = pq::quote(s, &pr, price, noi_yr, klass, if pr.bridge { stab } else { None }, condition, guarantor, appraisal);
         let (pp, r) = (q.principal, q.rate_pct);
-        if pp > 0.0 { out.push(Contest { lender: pr.lender, product: pr.id, rate_pct: r, principal: pp, room: None }); }
+        if pp > 0.0 { out.push(Contest { lender: pr.lender, product: pr.id, rate_pct: r, principal: pp, room: None, over: qt::over_of(s, &pr, r, T::HOLD_YR) }); }
     }
     out
 }
@@ -205,7 +205,7 @@ pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, 
     let principal = round(full_p * max(0.0, min(1.0, lev)));
     if principal < 100_000.0 { return None; }
     let offers = player_offers(s, product, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal);
-    let won = Contest { lender: product.lender, product: product.id, rate_pct: full_r, principal, room: None };
+    let won = Contest { lender: product.lender, product: product.id, rate_pct: full_r, principal, room: None, over: qt::over_of(s, &product, full_r, T::HOLD_YR) };
     let rate = qt::matched_rate(s, &won, &offers, principal, price, klass);
     let pmt = scheduled_payment(principal, rate, product.io_m > 0.0, product.amort_years);
     let month = s.month.0;
@@ -227,7 +227,7 @@ pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, 
         holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None,
         cap: cap_strike.map(|k| LoanCap { strike: JsNum(k), expiresM: JsNum(month + min(product.term_m, CAP_TERM_M)) }),
     };
-    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None }, &offers, principal, price, klass);
+    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, &product, rate, T::HOLD_YR) }, &offers, principal, price, klass);
     playerloans::bump_lender_rel(s, product.lender, 2.0);
     let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), product.term_m);
     s.creditRec = Some(r);

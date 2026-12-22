@@ -118,7 +118,7 @@ pub fn held_by_raises(s: &GameState, except: Option<&str>) -> f64 {
 pub fn player_rate(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>,
     stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> (f64, f64) {
     let offers = super::balloon::player_offers(s, p, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal);
-    let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None };
+    let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None, over: super::quote::over_of(s, &p, sheet_pct, super::tables::HOLD_YR) };
     (super::quote::matched_rate(s, &won, &offers, amount, price, klass), sheet_pct)
 }
 

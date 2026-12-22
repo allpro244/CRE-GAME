@@ -520,6 +520,11 @@ pub const ESTATE_EXTENSION_M: f64 = 12.0;
 pub const PRODUCT_PREPAY: &'static [(&'static str, &'static str)] = &[("harbor", "stepdown"), ("savings", "stepdown"), ("savings25", "stepdown"), ("pelican", "yieldmaint"), ("conduit", "yieldmaint"), ("harborFloat", "open"), ("savingsFloat", "open"), ("agencyArm", "stepdown"), ("agencyFixed", "yieldmaint"), ("ashford", "yieldmaint"), ("bowline", "stepdown"), ("cordage", "open"), ("mezz", "stepdown"), ("land", "open"), ("tideLand", "open")];
 pub const PRODUCT_PREPAY_M: &'static [(&'static str, f64)] = &[("harbor", 36.0), ("savings", 48.0), ("savings25", 48.0), ("pelican", 144.0), ("conduit", 108.0), ("harborFloat", 0.0), ("savingsFloat", 0.0), ("agencyArm", 12.0), ("agencyFixed", 114.0), ("ashford", 108.0), ("bowline", 36.0), ("cordage", 0.0), ("mezz", 48.0), ("land", 0.0), ("tideLand", 0.0)];
 pub const OPEN_BEFORE_MATURITY_M: f64 = 3.0;
+// How long an owner with no date to sell by keeps a building, when it weighs one loan against another: ten years
+// (institutions; Fisher and Young's median for the NCREIF record is about 11). A private owner's is DIRECT_HOLD_Y and a
+// fund's its own plan.
+// https://repec.som.yale.edu/icfpub/publications/2537.pdf
+pub const HOLD_YR: f64 = 10.0;
 pub const YM_FLOOR: f64 = 0.01;
 pub const LAND_SHARE_MIN: f64 = 0.1;
 pub const LAND_SHARE_MAX: f64 = 0.8;

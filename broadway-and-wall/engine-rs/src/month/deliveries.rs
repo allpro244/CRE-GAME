@@ -49,7 +49,7 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
             }
             None => (cost, 0.0, None, None),
         };
-        let ask = super::rivaldebt::Ask { klass: klass.as_deref(), stab: None, condition: cond, opening: false, record: false };
+        let ask = super::rivaldebt::Ask { klass: klass.as_deref(), stab: None, condition: cond, opening: false, record: false, hold_yr: None };
         super::rivaldebt::originate_row(s, ri, bbl, cdebt, max(v0, cost), noi0, ask, false);
     }
     let month = s.month;

@@ -558,7 +558,7 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
         let x = s.streetLoans.as_ref().unwrap().get(&d.0).cloned();
         if let Some(x) = &x { if x.status.as_str() == "default" || x.balloonM.is_some() || x.holderId != holder_id || x.share.is_some() { continue; } }
         let bal = x.as_ref().map_or(0.0, |x| x.balance.0);
-        let qs: Vec<super::quote::DeskQuote> = super::quote::desk_quotes(s, d.1, d.2, Some(d.3), None, Some(d.4)).into_iter().filter(|q| s.econ.indexRate.0 + super::quote::spread_of(s, q.product, q.rate_pct) < max_rate_pct).collect();
+        let qs: Vec<super::quote::DeskQuote> = super::quote::desk_quotes_for(s, d.1, d.2, Some(d.3), None, Some(d.4), super::tables::DIRECT_HOLD_Y).into_iter().filter(|q| s.econ.indexRate.0 + super::quote::spread_of(s, q.product, q.rate_pct) < max_rate_pct).collect();
         for q in qs {
             let head = crate::jsnum::min(q.principal, ltv_cap * d.1) - bal;
             if !(head > 0.0) { continue; }

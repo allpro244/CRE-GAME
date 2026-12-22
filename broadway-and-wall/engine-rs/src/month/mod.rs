@@ -1040,7 +1040,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let noi = r.markNoi.map_or(0.0, |x| x.0) / crate::jsnum::max(1.0, n as f64);
                 let klass = ["office", "retail", "multifamily", "industrial", "land"][k % 5];
                 let cond = ["standard", "good", "worn"][k % 3];
-                let ask = D::Ask { klass: Some(klass), stab: if k % 2 == 0 { Some(noi * 1.2) } else { None }, condition: Some(cond), opening: k % 4 == 1, record: false };
+                let ask = D::Ask { klass: Some(klass), stab: if k % 2 == 0 { Some(noi * 1.2) } else { None }, condition: Some(cond), opening: k % 4 == 1, record: false, hold_yr: None };
                 if let Some(b) = b0.as_deref() {
                     out.push(D::origination_cost(s, i, b, v * 0.3, v, noi, ask));
                     out.push(if D::originate_row(s, i, b, v * 0.3, v, noi, ask, k % 4 == 1) { 1.0 } else { 0.0 });
@@ -2906,11 +2906,11 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 if let Some(first) = qs.first() {
                     let amount = first.principal * 0.9;
                     let cs: Vec<quote::Contest> = qs.iter().enumerate().map(|(i, q)| quote::Contest { lender: q.lender, product: q.product, rate_pct: q.rate_pct, principal: q.principal,
-                        room: if i % 3 == 1 { Some(q.principal * 0.5) } else if i % 3 == 2 { None } else { Some(q.principal * 2.0) } }).collect();
+                        room: if i % 3 == 1 { Some(q.principal * 0.5) } else if i % 3 == 2 { None } else { Some(q.principal * 2.0) }, over: q.over }).collect();
                     let won = &cs[0];
                     let rate = quote::matched_rate(s, won, &cs, amount, value, *k);
                     v.push(rate);
-                    quote::note_competition(s, &quote::Contest { lender: won.lender, product: won.product, rate_pct: rate, principal: won.principal, room: won.room }, &cs, amount, value, *k);
+                    quote::note_competition(s, &quote::Contest { lender: won.lender, product: won.product, rate_pct: rate, principal: won.principal, room: won.room, over: won.over }, &cs, amount, value, *k);
                 }
             } } } }
             for p in quote::products() {

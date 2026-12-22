@@ -225,7 +225,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     if fin.debt > 0.0 {
         let cond = holding::initial_condition(rec);
         let stab = super::dealview::stab_view_for(rec, &s.econ, cond, price, None);
-        let ok = rivaldebt::originate_row(s, bi, &bbl, fin.debt, price, going_in_noi, rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(cond), opening: false, record: false }, false);
+        let ok = rivaldebt::originate_row(s, bi, &bbl, fin.debt, price, going_in_noi, rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(cond), opening: false, record: false, hold_yr: None }, false);
         if ok {
             let row = s.cityLoans.as_ref().unwrap().get(&bbl).unwrap().clone();
             let cost = street_loan_cost(&row, fin.debt);

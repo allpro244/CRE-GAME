@@ -68,7 +68,7 @@ pub fn closing_fee(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, 
     let noi = room::in_place_noi(s, rec, &rec.bbl, price);
     let stab = dealview::stab_view_for(rec, &s.econ, cond, price, None);
     let klass = rec.class.as_str();
-    rivaldebt::origination_cost(s, i, &rec.bbl, debt, price, noi, rivaldebt::Ask { klass: Some(klass), stab, condition: Some(cond), opening: false, record: false })
+    rivaldebt::origination_cost(s, i, &rec.bbl, debt, price, noi, rivaldebt::Ask { klass: Some(klass), stab, condition: Some(cond), opening: false, record: false, hold_yr: None })
 }
 
 /// rivals.ts hasPlanAt: the firm's best plan for the deed, on the deal as offered, is worth at least `price`.

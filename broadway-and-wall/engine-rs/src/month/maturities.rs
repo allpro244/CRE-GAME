@@ -349,7 +349,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
                 let spread = noi / v + workout::held_growth(s, &s.rivals[i], &rec, noi / v) - now.as_ref().map_or(f64::INFINITY, |n| n.ratePct.0) / 100.0;
                 if let Some(now) = &now {
                     if take > 0.0 && spread > 0.0 && spread * take * term_y > rivaldebt::product_cost(now.product.as_deref(), take, take) && rivaldebt::desk_with_room(s, &id, take, false) {
-                        let ask = rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: None, condition: Some(grade), opening: false, record: true };
+                        let ask = rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: None, condition: Some(grade), opening: false, record: true, hold_yr: None };
                         if rivaldebt::originate_row(s, i, &bbl, take, v, noi, ask, false) {
                             let row = row(s).unwrap();
                             let cost = rivaldebt::product_cost(row.product.as_deref(), take, take);

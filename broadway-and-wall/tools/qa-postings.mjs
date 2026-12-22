@@ -117,8 +117,8 @@ export const POSTINGS=[
  // ---- buildings taken back, sold as packages, and what is left over
  ["portfolios","r.cash = JsNum(r.cash.0 + amt);",[[r,"cash","foreclosureSurplus","x:receiver","amt","bbl"]]],
  ["portfolios","cash.set(id, JsNum(was + amt));",[[holder("id"),"cash","foreclosureSurplus","x:receiver","amt","bbl"]]],
- ["portfolios","s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost));",[
-   [R("pv"),"cash","sale",R("w"),"share","b"],[R("pv"),"cash","notePayoff","x:credit","-relief","b"],[R("pv"),"cash","closing",FEES,"-cost","b"],[R("w"),"cash","purchase",R("pv"),"-share","b"]]],
+ ["portfolios","s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost - penalty));",[
+   [R("pv"),"cash","sale",R("w"),"share","b"],[R("pv"),"cash","notePayoff","x:credit","-relief","b"],[R("pv"),"cash","closing",FEES,"-cost","b"],[R("pv"),"cash","prepay","x:credit","-penalty","b"],[R("w"),"cash","purchase",R("pv"),"-share","b"]]],
  ["../actions/portfolio","s.rivals[wi].cash = JsNum(s.rivals[wi].cash.0 - (fin_equity + closing));",[
    [R("wi"),"cash","purchase","player","-price"],[R("wi"),"cash","draw","x:acquisitionLoan","fin_debt"],[R("wi"),"cash","closing",FEES,"-closing"]]],
  // ---- closings: the buyer named to the seller's side (journal.rs begin_close), and its own payment booked beside it
@@ -140,7 +140,7 @@ export const POSTINGS=[
      ${post(["&qa_buyer","cash","purchase","&qa_payee","-round(*px)","k"])} crate::journal::end_close(); }`],
  // a package: each firm in it is paid its deed's share; a receiver, a desk or you are paid the rest
  ["portfolios","let share_of = |b: &str| shares.iter().find(|x| x.0 == b).map_or(0.0, |x| x.1);",[],"after","let mut qa_firms=0.0;"],
- ["portfolios","let relief = super::rivaldebt::settle_sale(s, pv, b, share, cost);",[],"before","qa_firms+=share;"],
+ ["portfolios","let relief = super::rivaldebt::settle_sale(s, pv, b, share, cost + early);",[],"before","qa_firms+=share;"],
  ["portfolios","s.rivals[w].cash = JsNum(s.rivals[w].cash.0 - win_eq);",[],"before",
   `{ let to=if pf.player==Some(true) {"player"} else {"x:receiver"}; ${post([R("w"),"cash","purchase","&to","-(ask-qa_firms)"])} ${post([R("w"),"cash","draw","x:acquisitionLoan","win_debt"])}
      ${post([R("w"),"cash","closing",FEES,"-(win_eq-(ask-win_debt))"])} }`],

@@ -273,8 +273,10 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                     if s.rivals[pv].failedM.is_none() {
                         let share = share_of(b);
                         let cost = super::firmplans::street_sale_cost(share, s);
-                        let relief = super::rivaldebt::settle_sale(s, pv, b, share, cost);
-                        s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost));
+                        let early = super::rivaldebt::exit_penalty(s, &s.rivals[pv], b);
+                        let relief = super::rivaldebt::settle_sale(s, pv, b, share, cost + early);
+                        let penalty = crate::jsnum::min(early, crate::jsnum::max(0.0, share - relief - cost));
+                        s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost - penalty));
                     }
                 }
                 if let Some(bk) = pf.reoBooks.as_ref().and_then(|m| m.get(b)).cloned() {

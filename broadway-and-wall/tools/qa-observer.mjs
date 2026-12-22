@@ -192,7 +192,7 @@ export function prepareQA(app,root,write=true){
  edit("buying","r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price + closing)));","crate::journal::end_close();");
  edit("transfer","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (net - partners_out));",`
    for (cat,cp,d) in [("sale","x:unverifiedBuyer",price),("closing","x:fees",-costs),
-      ("tax","x:tax",-tax),("notePayoff","x:credit",-relief),("jvShare","x:partners",-partners_out)] {
+      ("tax","x:tax",-tax),("notePayoff","x:credit",-relief),("prepay","x:credit",-penalty),("jvShare","x:partners",-partners_out)] {
      crate::journal::post(&format!("rival:{}",id),"cash",cat,cp,d,bbl);
    }
    crate::journal::post(&format!("rival:{}",id),"debt","saleDeficiency","x:credit",price.min(row_debt)-row_debt,bbl);`);

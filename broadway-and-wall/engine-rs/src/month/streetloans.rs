@@ -45,7 +45,7 @@ pub struct OpenDeed<'a> { pub bbl: &'a str, pub v: f64, pub noi: f64, pub dirt: 
 pub fn opening_note(s: &GameState, h: &Holder, d: &OpenDeed) -> Option<(f64, f64)> {
     let aim = buyer_advance(s, h, d.dirt);
     if !(aim > 0.0) || !(d.v > 0.0) { return None; }
-    let q = quote::desk_quotes(s, d.v, d.noi, Some(d.klass), None, d.condition).into_iter().next()?;
+    let q = quote::desk_quotes_for(s, d.v, d.noi, Some(d.klass), None, d.condition, T::DIRECT_HOLD_Y).into_iter().next()?;
     let p = quote::product_by_id(q.product);
     let n = max(12.0, p.map_or(25.0, |p| p.amort_years) * 12.0);
     let term_m = max(1.0, q.term_m);
@@ -124,16 +124,16 @@ pub fn desk_has_room(s: &GameState, lender: &str, holder_id: &str, amount: f64, 
 
 /// rivalDebt.ts shopLoan's Offer: one desk's quote, the room it has for this borrower, and whether it writes the whole amount.
 #[derive(Clone, Copy, Debug)]
-pub struct Offer { pub lender: &'static str, pub rate_pct: f64, pub term_m: f64, pub product: &'static str, pub principal: f64, pub room: f64, pub writes: bool }
+pub struct Offer { pub lender: &'static str, pub rate_pct: f64, pub term_m: f64, pub product: &'static str, pub principal: f64, pub room: f64, pub writes: bool, pub over: f64 }
 impl Offer {
-    fn contest(&self) -> quote::Contest { quote::Contest { lender: self.lender, product: self.product, rate_pct: self.rate_pct, principal: self.principal, room: Some(self.room) } }
+    fn contest(&self) -> quote::Contest { quote::Contest { lender: self.lender, product: self.product, rate_pct: self.rate_pct, principal: self.principal, room: Some(self.room), over: self.over } }
 }
 
 /// rivalDebt.ts shopLoan for a borrower that takes the sheets' coupons (no `price`): every open sheet's offer, in deskQuotes' order.
 pub fn shop_offers(s: &GameState, value: f64, noi_yr: f64, amount: f64, klass: Option<&str>, condition: Option<&str>, room: Option<&dyn Fn(&str) -> f64>) -> Vec<Offer> {
-    quote::desk_quotes(s, value, noi_yr, klass, None, condition).into_iter().map(|c| {
+    quote::desk_quotes_for(s, value, noi_yr, klass, None, condition, T::DIRECT_HOLD_Y).into_iter().map(|c| {
         let room = room.map_or(f64::INFINITY, |f| f(c.lender));
-        Offer { lender: c.lender, rate_pct: c.rate_pct, term_m: c.term_m, product: c.product, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount }
+        Offer { lender: c.lender, rate_pct: c.rate_pct, term_m: c.term_m, product: c.product, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount, over: c.over }
     }).collect()
 }
 

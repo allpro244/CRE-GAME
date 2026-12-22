@@ -323,6 +323,7 @@ for (const seed of SEEDS) {
     // the fund has its legs too (the player's own cash is conserve's).
     const start=snapshot(g), owed=debts(g);
     const actions=observe(E,seed+"/"+g.month+"/bot",()=>bot.step(g,parcels,m));
+    for(const [id,d] of Object.entries(bot.gave)) start.set(id,(start.get(id)??0)+d);   // written by hand by the test, not moved
     reconcile(seed,m,"moves",start,snapshot(actions.value),actions.legs,actions.writes);
     loansMatch(seed,m,"moves",owed,debts(actions.value),actions.legs);
     postedActions+=actions.legs.length;

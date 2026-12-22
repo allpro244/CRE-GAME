@@ -50,6 +50,7 @@ export interface LossEntry {
 export interface LenderIncome {
     interest: number;
     funding: number;
+    /** Charge-offs less recoveries, at the share this capital bears (a bank's: BANK_CRE_SHARE of each); the whole of them is chargeOffsYr and lossLog. */
     losses: number;
     opex: number;
     tax: number;
@@ -391,9 +392,10 @@ export declare function chargeLenderLoss(s: GameState, lender: string, loss: num
  * A RECOVERY ON A LOSS ALREADY CHARGED (2026-11-30): money a failed
  * borrower's estate pays a desk after the desk charged the loan off. It comes
  * back into capital the way the loss went out of it (a bank's CRE slice is
- * BANK_CRE_SHARE of the whole bank, as in chargeLenderLoss), and the desk's
- * loss experience is net of it: net charge-offs are what the FDIC reports and
- * what a desk prices against. Returns what the desk took.
+ * BANK_CRE_SHARE of the whole bank, as in chargeLenderLoss), and through the
+ * month's statement as a loss in reverse, so it pays back the tax the loss
+ * saved. The desk's loss experience is net of a recovery in the month of the
+ * loss. Returns what the desk took.
  */
 export declare function creditLenderRecovery(s: GameState, lender: string, amt: number, from: string, cls?: LossClass): number;
 export declare function settleReoSale(s: GameState, li: {

@@ -14,12 +14,16 @@ use super::{appraise, firmops, holderbooks, holding, mark, rivalbook, rivaldebt,
 
 const RECORD_WINDOW_M: f64 = 60.0;
 
-/// lenders.ts creditLenderRecovery: a recovery to a desk's capital; what it took.
-fn credit_lender_recovery(s: &mut GameState, lender: &str, amt: f64) -> f64 {
+/// lenders.ts creditLenderRecovery: a recovery on a loss of class `cls` already charged, back into the desk's capital
+/// at the share the loss left it; what it took. The month's statement carries it as a loss in reverse (`lossM`, under
+/// zero when the loss was an earlier month's), so it pays back the tax the loss saved.
+pub fn credit_lender_recovery(s: &mut GameState, lender: &str, amt: f64, cls: LossClass) -> f64 {
     let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|l| l.name == lender)) else { return 0.0 };
     if !(amt > 0.0) { return 0.0; }
     l.capital = JsNum(round(l.capital.0 + if l.kind == LenderKind::Bank { amt * T::BANK_CRE_SHARE } else { amt }));
-    if let Some(lm) = l.lossM.as_mut() { if let Some(v) = lm.get_mut("income") { *v = JsNum(max(0.0, v.0 - amt)); } }
+    let lm = l.lossM.get_or_insert_with(JsMap::new);
+    let was = lm.get(cls.as_str()).map_or(0.0, |v| v.0);
+    lm.set(cls.as_str(), JsNum(was - amt));
     round(amt)
 }
 
@@ -40,7 +44,7 @@ pub fn settle_estate(s: &mut GameState, i: usize, memo: &mut StreetMemo) {
         for (name, v) in &owed {
             let amt = round(pay * v / total);
             if !(amt > 0.0) { continue; }
-            credit_lender_recovery(s, name, amt);
+            credit_lender_recovery(s, name, amt, LossClass::Income);
             let r = &mut s.rivals[i];
             r.estate.as_mut().unwrap().set(name, JsNum(v - amt));
             r.cash = JsNum(r.cash.0 - amt);

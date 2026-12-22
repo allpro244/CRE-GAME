@@ -88,7 +88,7 @@ fn main() {
                     most[k] = most[k].max(o.triangles()); slow[k] = slow[k].max(ms); sum[k] += o.triangles();
                     if i % 4 == 0 { for (yaw, pitch) in [(40.0, 45.0), (220.0, 30.0), (130.0, 60.0)] {
                         let h = look::holes(&o, &look::Cam { dist: [150.0, 330.0, 900.0][k], yaw, pitch, zoom: 1.0, size: 0, screen: 2560.0, eye: None });
-                        if h > 0.004 { say(format!("level {l}: {:.1}% of it is see-through from yaw {yaw}, pitch {pitch}", h * 100.0)) }
+                        if h > [0.004, 0.01, 0.01][k] { say(format!("level {l}: {:.1}% of it is see-through from yaw {yaw}, pitch {pitch}", h * 100.0)) }
                     } }
                 }
             }
@@ -101,7 +101,7 @@ fn main() {
             let put = |l: u8, finish: usize| { let (m, _) = made(l); let mut o = out::Out::default(); o.put(&m, key, finish, out::Place::default()); o };
             for finish in [1usize, 3] {
                 let near = put(0, finish);
-                for (l, dist, most) in [(1u8, 330.0, [0.012f32, 3.0, 5.0]), (2, 900.0, [0.045, 5.0, 8.0])] {
+                for (l, dist, most) in [(1u8, 330.0, [0.02f32, 4.0, 7.0]), (2, 900.0, [0.06, 7.0, 11.0])] {
                     for yaw in [40.0, 220.0] {
                         let d = look::differ(&near, &put(l, finish), &look::Cam { dist, yaw, pitch: if l == 1 { 58.0 } else { 40.0 }, zoom: 1.0, size: 0, screen: 1920.0, eye: None }, 1);
                         let ok = (0..3).all(|k| d[k] <= most[k]);

@@ -1,5 +1,6 @@
 //! WHOLE BUILDINGS FROM RULES. One call builds a building: its body for a lot of any size and any number of floors, in
 //! one of three shapes, with one of three street levels, one of three sets of materials, and a rooftop. See README.md.
+pub mod crest;
 pub mod fit;
 pub mod mats;
 pub mod mesh;

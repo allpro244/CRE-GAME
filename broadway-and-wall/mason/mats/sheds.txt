@@ -1,0 +1,85 @@
+# sheds: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Glass wall harbor 3a4148
+Pave aea392 0.85 0
+Lawn 7f9150 0.85 0 leaf
+Leaf 4f6e35 0.85 0 leaf
+Leaf2 7f9147 0.85 0 leaf
+Solar 243040 0.25 0.2
+Lamp ffe2a6 0.85 0 lamp
+Wall 938470 0.85 0
+Wall2 b7a992 0.85 0
+Roof 6b7272 0.6 0.1
+Gut 54595a 0.6 0.1
+Edge 6d6052 0.85 0
+Frame 6d5d4c 0.85 0
+Fence 8a7a65 0.85 0
+Cream ded3bd 0.85 0
+Accent a8452d 0.85 0
+Brick 7d6355 0.85 0 brick
+Wood 8d6d4d 0.85 0 board
+Awn c38c75 0.85 0
+Lawn2 647943 0.85 0 leaf
+Roof2 676d6d 0.6 0.1
+Bloom c9704f 0.85 0
+Frame2 54483b 0.85 0
+Step 8f8172 0.85 0
+WallF 897b6b 0.85 0
+WallF2 aa9d87 0.85 0
+Hedge 577537 0.85 0 leaf
+finish
+Glass wall harbor 3a4148
+Pave aea392 0.85 0
+Lawn 7f9150 0.85 0 leaf
+Leaf 4f6e35 0.85 0 leaf
+Leaf2 7f9147 0.85 0 leaf
+Solar 243040 0.25 0.2
+Lamp ffe2a6 0.85 0 lamp
+Wall d0cbbd 0.85 0
+Wall2 bfb39b 0.85 0
+Roof 8d4235 0.6 0.1
+Gut 66312a 0.6 0.1
+Edge dcd6c8 0.85 0
+Frame 4c5f69 0.85 0
+Fence d6d0c1 0.85 0
+Cream ece6d6 0.85 0
+Accent bf8a3a 0.85 0
+Brick 965f4a 0.85 0 brick
+Wood a98256 0.85 0 board
+Awn d6b888 0.85 0
+Lawn2 647943 0.85 0 leaf
+Roof2 853e32 0.6 0.1
+Bloom d2a04a 0.85 0
+Frame2 465862 0.85 0
+Step 9f8d7e 0.85 0
+WallF cbc6b9 0.85 0
+WallF2 bab097 0.85 0
+Hedge 577537 0.85 0 leaf
+finish
+Glass wall harbor 3a4148
+Pave aea392 0.85 0
+Lawn 7f9150 0.85 0 leaf
+Leaf 4f6e35 0.85 0 leaf
+Leaf2 7f9147 0.85 0 leaf
+Solar 243040 0.25 0.2
+Lamp ffe2a6 0.85 0 lamp
+Wall 995745 0.85 0
+Wall2 ab7059 0.85 0
+Roof 3f5e54 0.6 0.1
+Gut 2f4a44 0.6 0.1
+Edge c4b89f 0.85 0
+Frame c9bda3 0.85 0
+Fence c4b89f 0.85 0
+Cream ece3cf 0.85 0
+Accent 2f5f6e 0.85 0
+Brick 8a5342 0.85 0 brick
+Wood a07a50 0.85 0 board
+Awn 8ea19f 0.85 0
+Lawn2 647943 0.85 0 leaf
+Roof2 3d5b51 0.6 0.1
+Bloom d6b061 0.85 0
+Frame2 cfc3aa 0.85 0
+Step 998976 0.85 0
+WallF 985e4d 0.85 0
+WallF2 a7715d 0.85 0
+Hedge 577537 0.85 0 leaf

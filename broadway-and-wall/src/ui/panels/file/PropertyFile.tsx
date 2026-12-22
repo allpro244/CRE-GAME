@@ -31,7 +31,7 @@ import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useStore } from "@/state/store";
+import { useStore, type DesignPreview } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
@@ -67,6 +67,7 @@ import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import { GODOT } from "@/godot/bridge";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
+import NativeSchemeViewer from "@/ui/panels/NativeSchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
 import { Calendar } from "./Calendar";
@@ -99,7 +100,7 @@ const DESK_TITLE: Record<DeskTab, string> = { summary: "Facts, position and tax"
 type Show = "leases" | "skin" | "diagram";
 const SHOWS: { key: Show; label: string; hint: string }[] = [
   { key: "leases", label: "Leases", hint: "The building, with every lease on its walls" },
-  { key: "skin", label: "Building", hint: "The building as it stands. Point at a floor to see who holds it" },
+  { key: "skin", label: "Building", hint: GODOT ? "The building as it stands in the city" : "The building as it stands. Point at a floor to see who holds it" },
   { key: "diagram", label: "Diagram", hint: "A plain drawing of the floors" },
 ];
 const SHOW_KEY = "bw:fileview";
@@ -153,10 +154,11 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const histSel = useHistSel();
   const siteSel = useSiteSel();
   // THE 3D MODEL STANDS BESIDE THE SECTION and is the KEPT scheme: it follows a
-  // drag when the hand lets go, not on every move (BUILD_DESK_PLAN 2.4)
+  // drag when the hand lets go, not on every move (BUILD_DESK_PLAN 2.4). A design
+  // or a form pointed at is shown at once where Godot draws the model.
   const keptPreview = useRef<ReturnType<typeof previewOf>>(null);
   if (!studio || studio.fresh) keptPreview.current = null;
-  else if (!studio.trying) keptPreview.current = previewOf(studio.d, bbl, game.month);
+  else if (!studio.trying || (GODOT && studio.peeking)) keptPreview.current = previewOf(studio.d, bbl, game.month);
   const preview = keptPreview.current;
   const previewKey = JSON.stringify(preview);
   useEffect(() => {
@@ -168,6 +170,9 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
   // the real building needs the page's own 3D city, and not for a lot the city cannot stand up
   const [no3d, setNo3d] = useState<string | null>(null);
+  // "Building" is the one the city shows, drawn by the city's own renderer
+  const [noCity, setNoCity] = useState<string | null>(null);
+  const asCity = GODOT && show === "skin" && noCity !== bbl;
   // (the map's city comes up a moment after a game starts: watch for it)
   const [cityUp, setCityUp] = useState(canShowBuilding);
   useEffect(() => {
@@ -331,15 +336,16 @@ export function PropertyFile({ bbl }: { bbl: string }) {
           ) : studio && bench === "build" ? (
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">Your building</span></div>
-              <BuildStage game={game} parcels={parcels} bbl={bbl} model={GODOT || can3d ? <SchemeViewer height="100%" hold={studio.trying} /> : undefined} />
+              <BuildStage game={game} parcels={parcels} bbl={bbl} model={GODOT || can3d ? <SchemeViewer height="100%" hold={studio.trying && !studio.peeking} /> : undefined} />
             </>
           ) : f.built ? (
             <div className={"pf-stage-keep" + (staged ? " pf-stage-hid" : "")} aria-hidden={staged || undefined}>
               <div className="pf-stage-bar">
                 <div className="pf-seg-ctl" role="tablist" aria-label="Colour the building by">
                   {LENSES.map((l) => (
-                    <button key={l.key} type="button" role="tab" aria-selected={lens === l.key} title={l.hint}
-                      className={"pf-seg-btn" + (lens === l.key ? " on" : "")} onClick={(e) => { e.stopPropagation(); setLens(l.key); }}>{l.label}</button>
+                    <button key={l.key} type="button" role="tab" aria-selected={lens === l.key && !asCity} title={l.hint}
+                      className={"pf-seg-btn" + (lens === l.key && !asCity ? " on" : "")}
+                      onClick={(e) => { e.stopPropagation(); setLens(l.key); if (asCity) setShow("leases"); }}>{l.label}</button>
                   ))}
                 </div>
                 {asOf !== null && <span className="pf-asof">as of {monthLabel(asOf)}</span>}
@@ -352,17 +358,20 @@ export function PropertyFile({ bbl }: { bbl: string }) {
                   </div>
                 )}
               </div>
-              {can3d && show !== "diagram"
+              {can3d && asCity
+                ? <NativeSchemeViewer height="100%" onFailure={() => setNoCity(bbl)}
+                    scheme={{ bbl, use: rec!.class as DesignPreview["use"], floors: f.floors.length, cov: 0.78, design: {}, year: rec!.yearBuilt, stands: true }} />
+                : can3d && show !== "diagram"
                 ? <BuildingViewer f={f} lens={lens} asOf={asOf} pick={pick} leases={show === "leases"} hotSink={hotSink} onFail={() => setNo3d(bbl)} />
                 : <Cutaway f={f} lens={lens} asOf={asOf} pick={pick} />}
-              <div className="pf-legend">
+              {!(can3d && asCity) && <div className="pf-legend">
                 {legendFor(lens, uses).map((l) => <span key={l.label}><i style={{ background: l.color }} />{l.label}</span>)}
                 {f.vac.some((v) => v.vacant > 0.5) && <span><i className="pf-lg-vacant" />empty</span>}
                 {f.vac.some((v) => v.turning > 0.5) && <span><i className="pf-lg-turning" />being made ready</span>}
                 {f.vac.some((v) => v.dead > 0.5) && <span title="A remainder smaller than any tenant in this market takes"><i className="pf-lg-dead" />too small to let</span>}
                 {f.flats && f.flats.leased < f.flats.total && <span><i className="pf-lg-flat" />empty flat</span>}
                 {asOf !== null && <span><i className="pf-lg-gone" />lease ended by then</span>}
-              </div>
+              </div>}
             </div>
           ) : dev ? (
             <>

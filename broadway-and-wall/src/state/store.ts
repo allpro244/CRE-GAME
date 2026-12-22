@@ -95,6 +95,8 @@ export interface DesignPreview {
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
   /** what the engine will record at delivery: the class the mix makes it, ground-floor trade, the year it completes */
   cls?: string; shops?: boolean; year?: number;
+  /** the building that stands there now, as the city draws it: the rest of the scheme is not read */
+  stands?: boolean;
 }
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
 export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask";

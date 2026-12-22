@@ -226,6 +226,14 @@ const FIT := {
 	"deck": [2, 3, 6, 10, 1940, 9999, ["parking"]]
 }
 
+# Styles whose place whole designs have taken (mason.gd pick): off the Build desk, and on the lots a design does not fit
+# the wall beside them is drawn, in the town and for a building saved with one. They keep their rows for a build without
+# the designs' library. A shop on an odd lot keeps its own front: no other wall has one that low.
+const RETIRED := {
+	"strip": "strip", "streamline": "bayard", "motel": "sutton", "flex": "ind1", "distribution": "ind1", "ind2": "ind1",
+	"ind3": "ind1", "ind4": "ind1", "garden": "sutton", "podium": "kent", "waffle": "civic", "breuer": "civic"
+}
+
 # Default for generated buildings and retired facade keys.
 const DEFAULT_FAMILY := "brick"
 

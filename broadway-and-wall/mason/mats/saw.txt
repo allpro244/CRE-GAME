@@ -1,0 +1,73 @@
+# saw: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 9a5743 .88 0 brick
+Rib a86450 .88 0 brick
+Trim cfc5b2 0.85 0
+Roof b1b5b1 .55 .1
+Frame dcdcd4 0.5 0.1
+Door 2f7d86 0.55 0.05
+Wood a07a50 0.85 0 board
+Cloth e2d9c4 0.85 0
+Glass wall harbor 3a4148
+Dark 454a4d 0.7 0.2
+Pave a39c90 .95 0 block
+Solar 26364d 0.3 0.3
+Leaf 5a7440 0.95 0 leaf
+Pier a8634d .88 0 brick
+Canopy 2f7d86 0.55 0.05
+RoofGlass wall harbor 3a4148
+Glow f0d6a0 0.85 0 lamp
+Goods c98545 0.85 0
+Leafy 76904e 0.85 0 leaf
+Roof2 a0a5a2 .55 .1
+Sign eadfc6 .8 0
+Bower 8d7b66 .85 0
+Room b09a6c .85 0 lamp
+finish
+Wall bda67c .88 0 brick
+Rib cdb88e .88 0 brick
+Trim e0d8c6 0.85 0
+Roof 94a797 .6 .05
+Frame e6e1d0 0.5 0.1
+Door a4543c 0.55 0.05
+Wood 9a7048 0.85 0 board
+Cloth e6dcc6 0.85 0
+Glass wall harbor 3a4148
+Dark 454a4d 0.7 0.2
+Pave a39c90 .95 0 block
+Solar 26364d 0.3 0.3
+Leaf 5a7440 0.95 0 leaf
+Pier c7b286 .88 0 brick
+Canopy 7f9c88 0.6 0.05
+RoofGlass 5d7682 .2 .1
+Glow f0d6a0 0.85 0 lamp
+Goods c98545 0.85 0
+Leafy 76904e 0.85 0 leaf
+Roof2 87998a .6 .05
+Sign efe6d2 .8 0
+Bower 8d7b66 .85 0
+Room b09a6c .85 0 lamp
+finish
+Wall 767f84 .85 0 brick
+Rib b3b9ba .6 .15
+Trim 5c666b .7 .1
+Roof b5b9b6 .55 .1
+Frame c8ccca 0.5 0.1
+Door d28b33 0.55 0.05
+Wood b08a5c 0.85 0 board
+Cloth e4e0d4 0.85 0
+Glass wall harbor 3a4148
+Dark 454a4d 0.7 0.2
+Pave a39c90 .95 0 block
+Solar 26364d 0.3 0.3
+Leaf 5a7440 0.95 0 leaf
+Pier 878f93 .85 0 brick
+Canopy 474f54 0.55 0.2
+RoofGlass wall harbor 3a4148
+Glow f0d6a0 0.85 0 lamp
+Goods c98545 0.85 0
+Leafy 76904e 0.85 0 leaf
+Roof2 a4a9a7 .55 .1
+Sign ebe6d8 .8 0
+Bower 8d7b66 .85 0
+Room b09a6c .85 0 lamp

@@ -216,7 +216,7 @@ pub fn turnover_yr(e: &Econ, k: &str) -> f64 { match om(&e.turnMeas, k) { Some(m
 /// darkSfOf (market.ts)
 pub fn dark_sf_of(e: &Econ, k: &str) -> f64 { max(0.0, om(&e.darkSf, k).unwrap_or(0.0)) }
 /// housableStock (market.ts)
-pub fn housable_stock(e: &Econ, k: &str) -> f64 { max(0.0, gm(&e.stock, k).unwrap_or(0.0) - dark_sf_of(e, k)) }
+pub fn housable_stock(e: &Econ, k: &str) -> f64 { max(0.0, gm(&e.stock, k).unwrap_or(0.0)) }
 /// reletLag (market.ts)
 pub fn relet_lag(e: &Econ, k: &str) -> f64 {
     let stk = max(1.0, gm(&e.stock, k).unwrap_or(0.0));

@@ -922,7 +922,7 @@ pub fn tick_leaseholds(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lo
         let land = { let mk = super::land::market_of(&s.econ); value::LandPx::new(&s.econ, mk.as_ref()).value(&bare) };
         let market = round(land * super::appraise::ground_rent_rate(&s.econ, g.stepPct.0, 1.0, min(every / 12.0, yrs_left)));
         let old = g.rentYr.0;
-        g.rentYr = JsNum(max(old, market));
+        g.rentYr = JsNum(market);
         g.lastResetM = Some(JsNum(m));
         g.lastStepM = JsNum(m);
         let (holder, now) = (g.holder.clone(), g.rentYr.0);

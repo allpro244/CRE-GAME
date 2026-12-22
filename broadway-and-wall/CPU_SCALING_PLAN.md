@@ -43,6 +43,7 @@ Graphics may scale freely: they are pictures, not the game.
 | Round 7: work done twice inside a month: loans, plans and jobs by firm; a desk's sheet and its quotes; the land market; the household register, the tape's review and small firms' months on the lanes | done, a month at year 5 about 30% shorter than round 6's on 4 cores (report section 18) |
 | The page's side of a month: big fields of the state parsed when first read, the street's signs sent after the paint | done, a month played ahead lands in 55 to 82 ms instead of 185 to 251 (report section 19) |
 | A Year or Skip click starts from the months the engine played while the player read (up to its stop, 12 at most) | done (report section 20) |
+| No month ahead is played twice: each waits in the engine until it is on screen, and a third thread writes the texts | done (report section 21) |
 | Round 8: what still runs on one core, spread thin: no step over 5% of the month | next |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |

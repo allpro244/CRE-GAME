@@ -50,18 +50,19 @@ fn run_raw(msg: &str, job: i64, send: &mut dyn FnMut(String, bool) -> bool) -> b
 /// the message's head is read.
 fn lane_of(msg: &str) -> i64 {
     let head = &msg.as_bytes()[..msg.len().min(80)];
-    if head.windows(8).any(|w| w == b"\"lane\":1") { 1 } else { 0 }
+    head.windows(8).find_map(|w| match w { b"\"lane\":1" => Some(1), b"\"lane\":2" => Some(2), _ => None }).unwrap_or(0)
 }
 
 /// A finished job's id, its answer (or one part of it), whether it is the page's whole message, and whether more of the
 /// same answer follows.
 type Done = (i64, String, bool, bool);
 /// The engine threads' mailboxes, one a lane, and the finished jobs, shared by every BwEngine. Lane 0 plays
-/// the months and answers the page; lane 1 plays the next month ahead while the player reads (CPU_USE_REPORT.md fix 2).
+/// the months and answers the page; lane 1 plays the next months ahead while the player reads (CPU_USE_REPORT.md fix 2);
+/// lane 2 plays nothing: it writes out the states lane 1 leaves waiting, while lane 1 plays on (section 21).
 /// Each lane is its own OS thread with its own thread_local engine (its own town and held state): two lanes play the
 /// same month byte for byte (tools/native-bench, THREADS).
 struct Pool { tx: Vec<Sender<Job>>, dtx: Sender<Done>, done: Receiver<Done> }
-const LANES: usize = 2;
+const LANES: usize = 3;
 fn pool() -> &'static Mutex<Pool> {
     static T: OnceLock<Mutex<Pool>> = OnceLock::new();
     T.get_or_init(|| {
@@ -84,7 +85,7 @@ fn start_lane(lane_no: usize, rx: Receiver<Job>, dtx: Sender<Done>, town: Option
     std::thread::Builder::new().name(name).spawn(move || {
         lane_thread(lane_no);
         // the threads a month shares its reads out over yield as this one does
-        engine_rs::month::lanes::start_lanes_with(if lane_no == 0 { || lane_thread(0) } else { || lane_thread(1) });
+        engine_rs::month::lanes::start_lanes_with([|| lane_thread(0), || lane_thread(1), || lane_thread(2)][lane_no]);
         if let Some(t) = town { t.settle(); }
         let mut stopped = None;
         for j in &rx {
@@ -99,7 +100,7 @@ fn start_lane(lane_no: usize, rx: Receiver<Job>, dtx: Sender<Done>, town: Option
     }).expect("an engine thread");
 }
 /// What a thread of lane `lane` does first.
-fn lane_thread(lane: usize) { panics::on_lane(lane); lower_priority(lane); }
+fn lane_thread(lane: usize) { panics::on_lane(lane); lower_priority(lane % 2); }
 /// The engine yields to Godot (CPU_SCALING_PLAN.md: a core is kept for Godot and one for the panels): when the
 /// PC is busy, the frame is drawn first and the month waits. The month played ahead (lane 1) is a guess and
 /// yields to everything. Only the scheduler's order changes, never what a month computes.
@@ -127,14 +128,14 @@ fn run(j: &Job) -> String {
         "parcels_load" => engine_rs::parcels_load(&j.a),
         "adjacency_load" => engine_rs::adjacency_load(&j.a),
         "state_hold" => engine_rs::state_hold(&j.a),
+        "state_held" if !j.b.is_empty() => engine_rs::month::passed_with_cuts(&j.b).unwrap_or_else(|e| format!("error: {e}")),   // (one that waits: month/mod.rs PASSED)
         "state_held" if j.a == "cuts" => engine_rs::month::held_with_cuts().unwrap_or_else(|e| format!("error: {e}")),
         "state_held" => engine_rs::state_held(),
         "state_patch" => engine_rs::state_patch(&j.a),
         "state_release" => engine_rs::state_release(),
         // the two threads' states pass between them without the page (month/mod.rs PASSED)
-        "state_pass" => engine_rs::month::pass_json(&j.a, j.b == "cuts").unwrap_or_else(|e| format!("error: {e}")),
-        "state_lend" => (if j.b == "on" { engine_rs::month::lend_on(&j.a) } else { engine_rs::month::lend(&j.a) }).err().map(|e| format!("error: {e}")).unwrap_or_default(),
-        "state_copy" => { engine_rs::actions::drop_copy(); engine_rs::month::copy_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
+        "state_lend" => (match j.b.strip_prefix('+') { Some(old) => engine_rs::month::lend_beside(&j.a, old), None => engine_rs::month::lend(&j.a) }).err().map(|e| format!("error: {e}")).unwrap_or_default(),
+        "pc_free_mb" => vitals::free_mb().map(|mb| mb.to_string()).unwrap_or_default(),
         "state_drop" => { engine_rs::month::let_go(); String::new() }
         "state_take" => { engine_rs::actions::drop_copy(); engine_rs::month::take_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
         "iface_call" => engine_rs::iface_call(&j.a, &j.b, j.read),

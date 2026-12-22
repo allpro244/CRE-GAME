@@ -520,7 +520,7 @@ read either way is the same object, copies, saves and texts included (`test/nati
 
 The engine's second thread played one month ahead and stopped. A Year or Skip click threw that month away and played all of
 its own. Now, 0.7 s after the month ahead has landed, the second thread plays on as a Year click would, to the month
-that stops the clock or the twelfth (`src/state/nativeMonth.ts` `nativeTurnAhead`). The month it stops on is sent to the page as text, as the
+that stops the clock or the twelfth (section 21 has how it is done now). The month it stops on is sent to the page as text, as the
 month ahead is. A click before then takes the furthest month reached: that state goes to the first thread inside the
 engine, which plays the rest.
 
@@ -544,3 +544,33 @@ The engine holds one state more while it plays on (its peak 446 MB before, 589 M
 
 A turn that starts so ends on the same bytes, stops and stop reason as one that plays every month (`test/native-span.mjs`,
 on the real engine: the whole turn, part of one, cards seen since, a rule that moved).
+
+## 21. No month ahead is played twice (2026-12-22)
+
+The second thread stopped at every month: it waited for the month's text to reach the page and for the page's next question.
+A Month click threw away all it had played beyond the month that landed. A run of clicks went at the engine's pace with that
+wait on top, and each click while the player read cost up to twelve months of work again.
+
+Now it plays a line of months, one after the other, and waits for nothing (`src/state/nativeMonth.ts` `MonthsAhead`):
+
+- **Each month's state waits in the engine** (`month/mod.rs` `PASSED`) until it is on screen, up to a Year click's twelve.
+  A Month click moves the line on by one, and the thread plays one month more at the far end. One waiting Great City state
+  takes 27 MB, less than its text. They may take a quarter of the PC's free memory, and there are never fewer than three. The
+  engine's peak goes from 589 to 907 MB.
+- **A third thread writes the texts** the page needs: of the next two months, and once all is quiet of the month a Year
+  click would end on. It reads the waiting state while the second thread plays on.
+- **A Year click right after a Month click** finds its months played too: every month is asked whether it stops a turn from
+  each of the months before it.
+- **Anything else drops the line** as before: a decision, a load, another town. It ends with a month that cuts lots.
+
+| Great City, one month, click to done (real page and engine, 4-core cloud host, relative only) | before | after |
+|---|---|---|
+| 13 clicks, each as soon as the last has landed | 2.8 s | 0.91 s |
+| 0.7 s between them | 2.6 s | 0.46 s |
+| 2.5 s between them | 0.42 s | 0.08 s |
+
+What a run of clicks waits for now is the 33 MB text on its way to the page, and after a dozen clicks the engine again.
+
+The states and the lots are those one thread plays, whatever the order of clicks, turns, decisions, loads and failures:
+`test/months-ahead.mjs` (thousands of clicks on an engine of a few lines, whose threads answer late and fail) and
+`test/month-chain.mjs` (two real engines, byte for byte).

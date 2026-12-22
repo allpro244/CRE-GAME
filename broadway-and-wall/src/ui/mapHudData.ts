@@ -46,7 +46,7 @@ export function mapHudSnapshot(game: GameState, parcels: ParcelTable | null): Ma
       address,
       maturityM: h.loan.maturityM,
       months,
-      label: `${address} · balloon ${monthLabel(h.loan.maturityM)} (${months} mo)`,
+      label: `${address} · loan due ${monthLabel(h.loan.maturityM)} (${months} mo)`,
     });
   }
   balloons.sort((a, b) => a.months - b.months);

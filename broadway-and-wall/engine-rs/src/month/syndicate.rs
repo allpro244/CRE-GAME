@@ -115,8 +115,8 @@ pub(crate) fn close_syndication(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     let ff_share = match &w.sources { Some(src) => src.get("ff").map_or(0.0, |v| v.0) / max(1.0, w.lpCommit.0), None => 1.0 };
     net.cap = JsNum(if lp_out >= lp_in { net.cap.0 + round(ff_share * (lp_out - lp_in)) } else { max(0.0, net.cap.0 - round(0.7 * ff_share * lp_in)) });
     let multiple = if lp_in > 0.0 { lp_out / lp_in } else { 1.0 };
-    let text = format!("The syndicate on {address} is {}. Your {} put in ${} and took back ${} ({}x){}",
-        if recap { "bought out — the building is yours alone" } else { "wound up" }, w.investor.to_lowercase(), to_locale_string(round(lp_in)), to_locale_string(round(lp_out)), to_fixed(multiple, 2),
+    let text = format!("The investor deal on {address} is {}. Your {} put in ${} and took back ${} ({}x){}",
+        if recap { "bought out: the building is yours alone" } else { "wound up" }, w.investor.to_lowercase(), to_locale_string(round(lp_in)), to_locale_string(round(lp_out)), to_fixed(multiple, 2),
         if lp_out >= lp_in { "." } else { ". Loss recorded on your track record." });
     news(s, if lp_out >= lp_in { NewsItemKind::Deal } else { NewsItemKind::Warn }, text);
     s.syndications.as_mut().unwrap().remove(bbl);
@@ -217,12 +217,12 @@ pub fn max_outside(s: &mut GameState, cash_need: f64, land_equity: f64) -> f64 {
 /// syndicate.ts syndicateBar: why this deed cannot be syndicated, or None.
 pub fn syndicate_bar(s: &GameState, bbl: &str) -> Option<&'static str> {
     let Some(h) = s.holdings.get(bbl) else { return Some("You don't own that.") };
-    if h.fundOwned == Some(true) { return Some("It is a fund deed — the fund's LPs are its investors."); }
-    if h.fundShare.is_some_and(|v| truthy(v.0)) { return Some("Your fund owns part of it — its LPs are investors in it already."); }
+    if h.fundOwned == Some(true) { return Some("Your fund owns this building, so the fund's investors are its investors."); }
+    if h.fundShare.is_some_and(|v| truthy(v.0)) { return Some("Your fund owns part of it, so the fund's investors are in it already."); }
     if h.jv.is_some() { return Some("There is a partner in it already."); }
-    if s.syndications.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Some("It is syndicated already."); }
-    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Some("Pledged to your facility — release it there first."); }
-    if !(player_per_own(s).1 > 0.0) { return Some("Nobody will put money in a deal with you — your record with investors is toxic."); }
+    if s.syndications.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Some("It already has outside investors."); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Some("This building is pledged to your portfolio facility. Release it there first."); }
+    if !(player_per_own(s).1 > 0.0) { return Some("Nobody will put money in a deal with you: your record with investors is toxic."); }
     None
 }
 /// syndicate.ts formSyndication: the deal formed on the deed, the sponsor's site its first capital, the investors'

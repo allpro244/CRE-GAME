@@ -23,7 +23,7 @@ const VIEWS: readonly PlayersView[] = ["street", "private", "owners"];
  *
  * People went into the drawers: a rival's principal is on that firm's row, and
  * your own principal and staff are on Firm → Staff. The search box finds a firm
- * by its name or by its principal's.
+ * by its name.
  */
 export function PlayersPage() {
   useNativeReads();
@@ -41,14 +41,14 @@ export function PlayersPage() {
           on={view}
           set={setView}
           views={[
-            { id: "street", label: "Competing firms", n: live, title: "The operators that bid against you" },
-            { id: "private", label: "Private holders", title: "Families and trusts — they own most of the town and rarely trade" },
-            { id: "owners", label: "Everyone", title: "Every owner in town, firms and holders on one scale" },
+            { id: "street", label: "Competing firms", n: live, title: "The firms that bid against you" },
+            { id: "private", label: "Private owners", title: "Families and trusts. They own most of the town and rarely sell." },
+            { id: "owners", label: "Everyone", title: "Every owner in town, firms and private owners together" },
           ]}
         />
         <input
           className="input players-search"
-          placeholder={view === "street" ? "Firm or principal…" : "Owner…"}
+          placeholder={view === "street" ? "Firm name…" : "Owner name…"}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />

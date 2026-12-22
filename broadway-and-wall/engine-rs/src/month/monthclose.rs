@@ -34,7 +34,7 @@ pub fn close_exchanges(s: &mut GameState) {
         let sale = match &ex.what { Some(w) if !w.is_empty() => format!(" ({w})"), _ => String::new() };
         let replaced = or0(ex.replaced);
         let text = if replaced > 0.0 {
-            format!("1031 window closed{sale} · {} replaced of {} · {} of gain recognised as boot · {} tax due.",
+            format!("1031 window closed{sale} · {} replaced of {} · {} of the gain is now taxable · {} tax due.",
                 money(replaced), money(ex.minPrice.0), money(recognised), money(tax))
         } else {
             format!("1031 window expired{sale} · nothing bought · {} deferred capital-gains tax now due.", money(tax))
@@ -72,7 +72,7 @@ pub fn charge_firm_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let m = s.month.0;
         let cut = s.holdings.0.iter().map(|(_, h)| h).filter(|h| h.planCutM.is_some_and(|c| m - c.0 <= 12.0)).count();
         if cut > 0 {
-            let text = format!("Capital plan unfunded on {cut} building{} this year. Deferred maintenance: those buildings age faster.", if cut > 1 { "s" } else { "" });
+            let text = format!("Planned upkeep was skipped on {cut} building{} this year for lack of cash. {} faster.", if cut > 1 { "s" } else { "" }, if cut > 1 { "Those buildings age" } else { "That building ages" });
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
         }
     }
@@ -196,15 +196,15 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.taxesPaid = JsNum(s.taxesPaid.0 + yr.tax);
         log_books(s, "taxes", yr.tax);
         let shel = if yr.sheltered > 1000.0 {
-            format!(" {} of carried-forward loss went against it{}", mm(yr.sheltered),
-                if yr.carry > 1000.0 { format!(", {} still banked.", mm(yr.carry)) } else { ", and the bank is now empty.".to_string() })
+            format!(" {} of earlier losses was taken off that income{}", mm(yr.sheltered),
+                if yr.carry > 1000.0 { format!(", and {} is still left.", mm(yr.carry)) } else { ", and none is left.".to_string() })
         } else if yr.carry > 1000.0 {
-            format!(" {} of loss stays banked — a carryforward reaches only 80% of a year's income.", mm(yr.carry))
+            format!(" {} of earlier losses is still left: they can cover only 80% of a year's income.", mm(yr.carry))
         } else { String::new() };
         let text = format!("Tax season: {} due on last year's income (after interest, overhead and depreciation).{shel}", mm(yr.tax));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     } else if yr.carry > prior_carry + 100_000.0 {
-        let text = format!("Tax season: no income tax due — depreciation and interest produced a taxable loss. {} banked against future income; {} carried forward in all.",
+        let text = format!("Tax season: no income tax due. Depreciation and interest made the year a loss for tax. {} is saved against future income; {} saved in all.",
             mm(yr.carry - prior_carry), mm(yr.carry));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     }
@@ -412,11 +412,12 @@ pub fn close_deeds_month(s: &mut GameState) {
 /// rivals.ts recordDryPowder: Σ deployable / Σ (deployable + invested equity) over the living firms that bid, to four places.
 pub fn record_dry_powder(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let town = Town::new(s, p);
+    let firms: Vec<usize> = s.rivals.iter().enumerate().filter(|(_, r)| r.failedM.is_none() && r.builderProf.is_none()).map(|(i, _)| i).collect();
+    let ready = town.read(s, |lp, recs, _| super::room::deployables_of(s, lp, recs, &firms));
     let (mut dry, mut held) = (0.0, 0.0);
-    for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
-        if r.builderProf.is_some() { continue; }
-        dry += town.read(s, |lp, recs, _| super::room::deployable(s, lp, recs, r));
-        held += max(0.0, r.aum.map_or(0.0, |v| v.0) - r.debt.0);
+    for (&i, d) in firms.iter().zip(ready) {
+        dry += d;
+        held += max(0.0, s.rivals[i].aum.map_or(0.0, |v| v.0) - s.rivals[i].debt.0);
     }
     let v = if dry + held > 0.0 { round((dry / (dry + held)) * 1e4) / 1e4 } else { 0.0 };
     s.dryHist.get_or_insert_with(Vec::new).push(JsNum(v));
@@ -434,18 +435,18 @@ pub fn check_milestones(s: &mut GameState, nw: f64) {
         ("deed1", "First deed recorded", n_hold + s.exits.len() as f64 >= 1.0),
         ("lease1", "First lease signed", s.holdings.0.iter().any(|(_, h)| h.tenants.iter().any(|t| t.startM.0 > h.boughtM.0))),
         ("tower1", "First development delivered", delivered >= 1.0),
-        ("exit1", "First profitable exit", s.exits.iter().any(|e| e.forced != Some(true) && e.gain.0 > 0.0)),
-        ("irr20", "An exit at a 20% IRR", s.exits.iter().any(|e| e.forced != Some(true) && e.irr.as_ref().and_then(|x| x.val()).map_or(-1.0, |v| v.0) >= 0.2)),
+        ("exit1", "First profitable sale", s.exits.iter().any(|e| e.forced != Some(true) && e.gain.0 > 0.0)),
+        ("irr20", "A sale at a 20% IRR", s.exits.iter().any(|e| e.forced != Some(true) && e.irr.as_ref().and_then(|x| x.val()).map_or(-1.0, |v| v.0) >= 0.2)),
         ("nw25", "Net worth $25M", nw >= 25e6),
         ("nw100", "Net worth $100M", nw >= 100e6),
         ("fund1", "A fund raised and returned", fund1),
         ("nw500", "Net worth $500M", nw >= 500e6),
         ("street1", "Top of the league", s.yearMarks.as_deref().unwrap_or(&[]).iter().any(|x| x.y.0 >= 0.0 && x.rank.0 == 1.0)),
-        ("nw1b", "The billion-dollar book", nw >= 1e9),
+        ("nw1b", "Net worth $1B", nw >= 1e9),
         ("ten", "Ten buildings under management", n_hold >= 10.0),
-        ("twentyfive", "A quarter-hundred holdings", n_hold >= 25.0),
+        ("twentyfive", "Twenty-five buildings under management", n_hold >= 25.0),
         ("half", "Fifty years in town", m >= 600.0),
-        ("nw5b", "Five billion under management", nw >= 5e9),
+        ("nw5b", "Net worth $5B", nw >= 5e9),
         ("fifty", "Fifty buildings under management", n_hold >= 50.0),
         ("hundred", "A hundred deeds recorded", n_hold + s.exits.len() as f64 >= 100.0),
         ("builder", "Twenty-five buildings of your own making", delivered >= 25.0),
@@ -651,7 +652,7 @@ pub fn liquidity_notice(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
     if empty_sf > 8000.0 && liquid < max(400_000.0, empty_sf * 0.35) && s.month.0 % 6.0 == 0.0 {
         let l = if liquid >= 1e6 { money(liquid) } else { format!("${}k", crate::fmt::to_fixed(liquid / 1000.0, 0)) };
-        let text = format!("{}k sf vacant vs {l} of cash and line. TI and commissions are due at signing.", crate::fmt::to_fixed(empty_sf / 1000.0, 0));
+        let text = format!("{}k sf is vacant, and you have {l} between cash and your line of credit. Fit-out and commissions are due at signing.", crate::fmt::to_fixed(empty_sf / 1000.0, 0));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
     }
 }

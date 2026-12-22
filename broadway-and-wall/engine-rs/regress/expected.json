@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ac44a26757efc066",
+  "fnv": "ba90cc18abdae489",
   "month": 1,
   "cash": 2505701,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "850abdd059615b4e",
+  "fnv": "c831bed13e88484b",
   "month": 13,
   "cash": 1856821.045688703,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4e8408a3357840e4",
+  "fnv": "739228f8378be9eb",
   "month": 61,
   "cash": 1976206.1874691604,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "8f0ca566e32f3a87",
+  "fnv": "6d02e725a0dfb9f9",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7e2351e13f742a27",
+  "fnv": "ca7acb1e65089def",
   "month": 240,
   "cash": 137765.96632767236,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
  }
 }

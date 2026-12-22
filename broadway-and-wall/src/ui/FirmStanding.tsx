@@ -3,8 +3,8 @@ import { firmCapital, firmMilestonesHit, nextFirmMilestone } from "@/iface/gen/f
 import { useNativeReads } from "@/state/nativeReads";
 
 /**
- * The firm's standing — institutional record, not XP. Pillars are quantities
- * already earned (lender file, clean exits, vehicle, book). A readout only:
+ * The firm's reputation — institutional record, not XP. Pillars are quantities
+ * already earned (lender file, sales, fund, size). A readout only:
  * nothing in the economy reads it.
  */
 export default function FirmStanding() {
@@ -17,9 +17,9 @@ export default function FirmStanding() {
   const pct = Math.round(fc.score * 100);
   return (
     <div className="page-section">
-      <div className="page-section-head" title="What the firm has earned as an institution: lender file, clean exits, vehicle, and book size.">
-        Standing · {fc.label}
-        <span className="dim mono" style={{ marginLeft: 8 }}>tier {fc.tier}/5 · {pct}%</span>
+      <div className="page-section-head" title="How far the firm has come: its record with lenders, buildings sold well, its fund, and its size. It changes no price and no loan.">
+        Reputation · {fc.label}
+        <span className="dim mono" style={{ marginLeft: 8 }}>level {fc.tier} of 5 · {pct}% of the way to the top</span>
       </div>
       <div className="grid" style={{ margin: "8px 0" }}>
         {fc.pillars.map((p) => (
@@ -44,9 +44,9 @@ export default function FirmStanding() {
         ))}
       </div>
       <div className="hint">
-        Milestones {fc.milestonesHit}/{fc.milestonesTotal}
+        {fc.milestonesHit} of {fc.milestonesTotal} milestones reached
         {hit.length > 0 ? ` · last: ${hit[hit.length - 1]!.label}` : ""}
-        {next ? ` · next open: ${next.label}` : " · every chapter marked"}
+        {next ? ` · next: ${next.label}` : " · all reached"}
       </div>
     </div>
   );

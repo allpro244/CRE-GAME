@@ -23,7 +23,7 @@ import { VerbButton } from "./Drawer";
 
 const YEARS = 10;
 const cond = (idx: number) => Math.round(idx * 100);
-const GRADE: Record<string, string> = { good: "good", standard: "std", worn: "worn", obsolete: "obs" };
+const GRADE: Record<string, string> = { good: "good", standard: "standard", worn: "worn", obsolete: "outdated" };
 
 function Cond({ r, was }: { r: { condIdx: number; grade: string }; was?: number }) {
   const d = was === undefined ? 0 : cond(r.condIdx) - cond(was);
@@ -93,8 +93,8 @@ export function CapitalDesk({ game, parcels, bbl, h }: { game: GameState; parcel
       </div>
       <table className="nx-table nx-pickable nx-cap-plans">
         <thead><tr>
-          <th>In {YEARS}y</th><th className="num">$ / yr</th><th className="num">{YEARS}y spend</th>
-          <th className="num">Condition</th><th className="num">Rent $/sf</th>{pull && <th className="num" title="Draw vs class">Pull</th>}<th className="num" title="Stabilised value change">Δ value</th>
+          <th>In {YEARS} years</th><th className="num">Cost a year</th><th className="num">{YEARS}-year cost</th>
+          <th className="num">Condition</th><th className="num">Rent $/sf</th>{pull && <th className="num" title="How well it draws tenants, against others of its type. 1× is average">Tenant appeal</th>}<th className="num" title="Change in the building's value once it is leased at market rent">Value change</th>
         </tr></thead>
         <tbody>
           <tr className="nx-cap-now">
@@ -123,15 +123,15 @@ export function CapitalDesk({ game, parcels, bbl, h }: { game: GameState; parcel
       </table>
       <table className="nx-table nx-cap-progs">
         <thead><tr>
-          <th>Programme</th><th className="num">Cost</th><th className="num">Months</th><th className="num">Lift</th>
-          <th className="num">Condition</th><th className="num">Rent $/sf</th>{pull && <th className="num" title="Draw vs class">Pull</th>}<th className="num" title="Stabilised value change">Δ value</th><th />
+          <th>Repair job</th><th className="num">Cost</th><th className="num">Months</th><th className="num" title="Points added to the building's condition, out of 100">Improves by</th>
+          <th className="num">Condition</th><th className="num">Rent $/sf</th>{pull && <th className="num" title="How well it draws tenants, against others of its type. 1× is average">Tenant appeal</th>}<th className="num" title="Change in the building's value once it is leased at market rent">Value change</th><th />
         </tr></thead>
         <tbody>
           {progs.map((p) => {
             const due = p.dueM !== null && p.dueM > game.month;
             const busy = !!h.program;
-            const v = { label: p.running ? "Running" : due ? `Due ${monthLabel(p.dueM!)}` : "Start", primary: false,
-              disabled: p.running ? "Underway" : due ? "Done recently" : busy ? "Another is running" : h.renovatingUntilM !== undefined ? "Renovating" : undefined,
+            const v = { label: p.running ? "Running" : due ? `From ${monthLabel(p.dueM!)}` : "Start", primary: false,
+              disabled: p.running ? "Under way" : due ? "Done recently" : busy ? "Another is running" : h.renovatingUntilM !== undefined ? "Renovating" : undefined,
               run: () => useStore.getState().program(bbl, p.id) };
             return (
               <tr key={p.id}>
@@ -149,7 +149,7 @@ export function CapitalDesk({ game, parcels, bbl, h }: { game: GameState; parcel
           })}
         </tbody>
       </table>
-      <div className="nx-cap-foot nx-dim mono">{`${YEARS}y · market today · plan on ${usd(gav)}`}</div>
+      <div className="nx-cap-foot nx-dim mono">{`After ${YEARS} years at today's rents, on a building worth ${usd(gav)}`}</div>
     </div>
   );
 }

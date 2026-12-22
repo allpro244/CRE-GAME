@@ -49,7 +49,7 @@ export function usablePrev(game: GameState, prev: GameState | null): GameState |
 const CASH_SPECS: {
   key: keyof Omit<BooksMonth, "m">; label: string; sign: 1 | -1; note?: string;
 }[] = [
-  { key: "noi", label: "Property NOI", sign: 1, note: "rent collected less running costs and property tax" },
+  { key: "noi", label: "Building income (NOI)", sign: 1, note: "rent collected less running costs and property tax" },
   { key: "interest", label: "Interest on cash", sign: 1 },
   { key: "sold", label: "Buildings sold", sign: 1, note: "cash from sales after their loans were repaid" },
   { key: "borrowed", label: "New loans less early payoffs", sign: 1, note: "borrowed cash, owed back: it does not change net worth" },
@@ -123,7 +123,7 @@ export function buildModel(game: GameState, prevRaw: GameState | null, parcels: 
     const dLoc = (game.loc?.balance ?? 0) - (prev.loc?.balance ?? 0);
     if (dLoc !== 0) {
       cashNet += dLoc;
-      cashRows.push({ key: "loc", label: "Credit line", amount: dLoc, note: "drawn or repaid: borrowed cash, owed back" });
+      cashRows.push({ key: "loc", label: "Line of credit", amount: dLoc, note: "drawn or repaid: borrowed cash, owed back" });
     }
     const dDep = depositsHeld(game) - depositsHeld(prev);
     if (dDep !== 0) {

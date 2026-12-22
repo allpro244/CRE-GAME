@@ -42,14 +42,14 @@ check(!!p, "openReoPortfolio puts a package on game.portfolios");
 check(!!p?.reo && p.sellerLender === "First Harbor", "package is marked REO with the desk");
 check(pack.every((b) => !g.listings.some((l) => l.bbl === b)),
   "packaged BBLs are pulled off the single-asset tape");
-check((g.news ?? []).some((n) => /Marketplace|Books for sale/i.test(n.text)),
-  "news points the player at Marketplace · Books for sale");
+check((g.news ?? []).some((n) => /Packages for sale/i.test(n.text)),
+  "news points the player at Market, Packages for sale");
 
 const attn = E.attentionItems(g);
 check(attn.some((a) => a.key === `street-book:${p.id}`),
   "attentionItems stops Skip for a buyable street book");
-check(/Marketplace/i.test(attn.find((a) => a.key === `street-book:${p.id}`)?.label ?? ""),
-  "attention label names Marketplace");
+check(/bank-owned buildings together for \$/.test(attn.find((a) => a.key === `street-book:${p.id}`)?.label ?? ""),
+  "the desk line says what is for sale and for how much");
 
 // Rich enough to close — buyPortfolio is one cash cheque + 2% closing.
 g.cash = Math.max(g.cash, p.ask + Math.round(p.ask * 0.02) + 1_000_000);

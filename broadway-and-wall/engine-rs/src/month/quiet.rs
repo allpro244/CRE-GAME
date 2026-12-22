@@ -87,7 +87,7 @@ pub(super) fn stake_in(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
 /// rivals.ts quietSoldNews: a quiet sale near you is news whenever it happens.
 pub(super) fn quiet_sold_news(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, seller: usize, rec: &ParcelRecord, buyer: usize) {
     if !stake_in(s, p, snap, rec, Some(&s.rivals[seller].id.clone())) { return; }
-    let (q, text) = (s.month, format!("{} sold {} quietly to {} — never listed.", s.rivals[seller].name, rec.address, s.rivals[buyer].name));
+    let (q, text) = (s.month, format!("{} sold {} quietly to {}. It was never listed.", s.rivals[seller].name, rec.address, s.rivals[buyer].name));
     s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("deal").unwrap(), text, bbl: None, why: None, lease: None });
 }
 
@@ -105,8 +105,8 @@ pub(super) fn seller_event(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize
     let grade = super::mark::asset_grade(r, rec);
     let cidx = super::mark::deed_cond_idx(s, r, rec);
     let appr = super::planning::market_appraisal(s, p, rec, bbl, Some(grade));
-    let mk = super::land::market_of(&s.econ);
-    let lp = LandPx::new(&s.econ, mk.as_ref());
+    let mk = super::land::market_kept(&s.econ);
+    let lp = LandPx::new(&s.econ, mk.as_deref());
     // read for its letting gap only: no desk is asked (dealView noLoan)
     match super::dealview::deal_view(s, &lp, rec, bbl, max(1.0, appr), Some(grade), Some(cidx), false, false, true, false) {
         Some(v) => !(v.vac_gap.unwrap_or(0.0) > 0.0),

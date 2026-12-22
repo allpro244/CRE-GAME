@@ -22,6 +22,7 @@ use std::rc::Rc;
 use crate::fmath::{exp, log};
 use super::pows::pow;
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
+use crate::fxhash::FxMap;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::{JsMap, JsNum};
 use crate::state::types::*;
@@ -75,7 +76,7 @@ const TENANT_REP_FEE: f64 = 0.04;
 const N_BANDS: f64 = T::N_BANDS;
 const DEMAND_NOTE_MOVE: f64 = 0.02;
 const DEMAND_NOTE_YEAR: f64 = 0.005;
-fn class_name(k: &str) -> &'static str { match k { "office" => "Office", "retail" => "Shop", _ => "Shed" } }
+fn class_name(k: &str) -> &'static str { match k { "office" => "Office", "retail" => "Shop", _ => "Industrial" } }
 
 fn ord(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
 /// JavaScript truthiness of a number
@@ -139,7 +140,7 @@ fn firm_need_now(s: &mut GameState, t: &mut Tenant, ind: &HashMap<u64, f64>) -> 
 }
 
 /// staffMonth: one month of a firm's headcount
-pub(super) fn staff_month(s: &mut GameState, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &HashMap<u64, f64>) -> f64 {
+pub(super) fn staff_month(s: &GameState, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &HashMap<u64, f64>) -> f64 {
     let e = &s.econ;
     let ind = t.ind.map(|v| v.0).or_else(|| t.fid.and_then(|f| ind_of.get(&key(f.0)).copied()));
     let i_emp = idx(ind).and_then(|i| e.eco.as_ref().and_then(|x| x.emp.as_ref()).and_then(|v| v.get(i)).map(|v| v.0));
@@ -212,7 +213,9 @@ pub(super) fn why_tenant_books(s: &mut GameState, t: &Tenant) -> f64 {
     let f = t.fin.as_ref().expect("a firm's books");
     let sales = if truthy(f.revRef) && f.rev0.0 > 0.0 { f.revRef.unwrap().0 / f.rev0.0 - 1.0 } else { 0.0 };
     let (cover, liq) = (f.cover.0, f.liqM.0);
-    let mut ev = Ev::new("tenant.books", format!("{} · sales {} since signing · cover {}x · {} months of cash", t.name, pct(sales), to_fixed(cover, 1), to_fixed(liq, 1)));
+    // cover is 99 for a tenant with no interest to pay (tenant.rs tick_tenant_fin)
+    let paid = if cover == 99.0 { "no interest to pay".to_string() } else if cover < 0.0 { "an operating loss".to_string() } else { format!("operating profit {}x its interest", to_fixed(cover, 1)) };
+    let mut ev = Ev::new("tenant.books", format!("{} · sales {} since signing · {paid} · {} months of cash", t.name, pct(sales), to_fixed(liq, 1)));
     ev.a = Some(WhyEventA::Tenant); ev.name = Some(t.name.clone());
     ev.n = Some(nums(&[("sales", sales), ("cover", cover), ("cashMonths", liq)]));
     let c = first_cause_of(s, t.sector.as_str(), t.fid.map(|v| v.0), t.ind.map(|v| v.0));
@@ -220,7 +223,7 @@ pub(super) fn why_tenant_books(s: &mut GameState, t: &Tenant) -> f64 {
 }
 /// economy.ts whyFirmDark
 fn why_firm_dark(s: &mut GameState, t: &Tenant, bbl: &str) -> f64 {
-    let mut ev = Ev::new("tenant.dark", format!("{} went dark · {}k sf", t.name, to_fixed(t.sf.0 / 1000.0, 1)));
+    let mut ev = Ev::new("tenant.dark", format!("{} closed its doors · {}k sf", t.name, to_fixed(t.sf.0 / 1000.0, 1)));
     ev.a = Some(WhyEventA::Firm); ev.name = Some(t.name.clone()); ev.bbl = Some(bbl.into());
     ev.n = Some(nums(&[("sf", t.sf.0), ("rentYr", round(t.rentPsf.0 * t.sf.0))]));
     let c = why_tenant_books(s, t);
@@ -247,12 +250,12 @@ fn note_demand(s: &mut GameState, k: &str, sf: f64, heads: &[f64], mover: Option
     let sg = |x: f64| format!("{}{}", if x >= 0.0 { "+" } else { "−" }, to_locale_string(round(x).abs()));
     let d_sf = sf - note.sf.0;
     let mut parts: Vec<String> = Vec::new();
-    if let Some((name, d)) = mover { if d.abs() >= 1.0 { parts.push(format!("{name} {} heads", sg(*d))); } }
+    if let Some((name, d)) = mover { if d.abs() >= 1.0 { parts.push(format!("{name} {} staff", sg(*d))); } }
     if !d_ind.is_empty() { parts.push(d_ind.iter().map(|(i, d)| format!("{} {}", T::INDUSTRY_LABELS[*i].to_lowercase(), sg(*d))).collect::<Vec<_>>().join(", ")); }
     let mut n = nums(&[("sf", round(sf)), ("dSf", round(d_sf)), ("pct", fixed(ch * 100.0, 2)), ("months", m - note.m.0)]);
     if let Some((_, d)) = mover { n.set("moverHeads", JsNum(round(*d))); }
-    let text = format!("{} demand {}k sf ({}{}%) in {} months{}", class_name(k), sg(d_sf / 1000.0), if ch >= 0.0 { "+" } else { "−" }, to_fixed((ch * 100.0).abs(), 1),
-        number_to_string(m - note.m.0), if parts.is_empty() { String::new() } else { format!(": {}", parts.join(" · ")) });
+    let text = format!("{} demand {}k sf ({}{}%) in {} month{}{}", class_name(k), sg(d_sf / 1000.0), if ch >= 0.0 { "+" } else { "−" }, to_fixed((ch * 100.0).abs(), 1),
+        number_to_string(m - note.m.0), if m - note.m.0 == 1.0 { "" } else { "s" }, if parts.is_empty() { String::new() } else { format!(": {}", parts.join(" · ")) });
     let mut ev = Ev::new("demand.class", text);
     ev.a = Some(WhyEventA::City); ev.aid = Some(k.into()); ev.name = Some(format!("{} demand", class_name(k))); ev.n = Some(n);
     let causes: Vec<Option<f64>> = d_ind.iter().take(2).map(|(i, _)| why_econ::why_industry(s, *i)).collect();
@@ -295,15 +298,15 @@ struct View<'p> {
     snap: lots::TownSnap,
     market: Option<crate::land::market::Market>,
     m: f64,
-    /// each street bbl's owner, the last firm listing it
-    owners: HashMap<String, usize>,
+    /// each street bbl's owner, the last firm listing it (read by key only)
+    owners: FxMap<String, usize>,
     rolls: Vec<String>,
     /// each roll's building by its place (the rolls keep theirs while a view lives), read once
     at: Vec<Option<Option<Rc<Bld>>>>,
     /// each roll's catchment, where the town's are known (no catchment moves while a view lives)
     catches: Vec<Option<f64>>,
     foot_tot: f64,
-    loc_of: HashMap<String, f64>,
+    loc_of: FxMap<String, f64>,
     catch_mean: f64, loc_mean: f64,
     ctx: LocCtx,
     mtl: [Cell<Option<f64>>; 3],
@@ -359,7 +362,7 @@ fn avail_of(b: &Bld, r: &StreetRoll, k: usize, m: f64) -> f64 { max(0.0, round(b
 fn exp_of(e: &Econ, k: &str, load: f64, term_m: f64) -> f64 { street::tenant_expense_psf_yr(street::lease_basis(k), load, term_m, e) }
 
 /// A street building as the month reads it, from its lot
-fn bld_of(s: &GameState, m: f64, owners: &HashMap<String, usize>, bbl: &str, rec: std::sync::Arc<ParcelRecord>) -> Bld {
+fn bld_of(s: &GameState, m: f64, owners: &FxMap<String, usize>, bbl: &str, rec: std::sync::Arc<ParcelRecord>) -> Bld {
     let cond = flats::grade_of(s, &rec);
     let owner = owners.get(bbl).copied();
     let cond_idx = if owner.is_some() { rent::initial_cond_idx(&rec, m, Some(cond)) } else { holding::cond_idx_for_grade(s, &rec, Some(cond)) };
@@ -392,13 +395,13 @@ impl<'p> View<'p> {
     /// marketView with the month's location context when one is already built (tenantMarket.ts locCtx's memo)
     fn new_with(s: &mut GameState, p: &'p P, ctx0: Option<LocCtx>) -> View<'p> {
         let m = s.month.0;
-        let mut owners = HashMap::new();
+        let mut owners = FxMap::default();
         for (i, r) in s.rivals.iter().enumerate() { for b in &r.bbls { owners.insert(b.clone(), i); } }
         let rolls: Vec<String> = s.econ.streetRolls.as_ref().map_or(Vec::new(), |r| r.keys().map(|k| k.to_string()).collect());
         let snap = lots::TownSnap::new(s, p);
         let market = crate::month::land::market_of(&s.econ);
         let ctx = match ctx0 { Some(c) => c, None => locctx::loc_ctx(s, p) };
-        let mut v = View { p, snap, market, m, owners, at: vec![None; rolls.len()], catches: Vec::new(), rolls, foot_tot: 0.0, loc_of: HashMap::new(), catch_mean: 0.0, loc_mean: 0.0,
+        let mut v = View { p, snap, market, m, owners, at: vec![None; rolls.len()], catches: Vec::new(), rolls, foot_tot: 0.0, loc_of: FxMap::default(), catch_mean: 0.0, loc_mean: 0.0,
             ctx, mtl: Default::default(), typ: Default::default(), going: Default::default(), asking: Default::default(),
             by_use: [None, None, None], look: Default::default(), keep: false, player: [Vec::new(), Vec::new(), Vec::new()] };
         if let Some(foot) = s.blockFoot.as_ref() { for (_, x) in foot.0.iter() { v.foot_tot += x.0; } }
@@ -862,7 +865,7 @@ fn sign_at(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, pick: &Opt,
             let owner = v.owners.get(&b.bbl).map(|&o| s.rivals[o].name.clone());
             let text = format!("{}, who left your building at {}, has signed for {}k sf at {}{} · rent {} against what it paid you.", firm.name,
                 old_rec.as_ref().map_or("one of your buildings".to_string(), |r| r.address.clone()), to_fixed(pick.take / 1000.0, 1), to,
-                owner.map_or(String::new(), |o| format!(" — {o}'s building")), if rent_ch.is_finite() { fmt_pct(rent_ch) } else { "—".into() });
+                owner.map_or(String::new(), |o| format!(" ({o}'s building)")), if rent_ch.is_finite() { fmt_pct(rent_ch) } else { "—".into() });
             s.news.insert(0, NewsItem { q: JsNum(m), kind: NewsItemKind::Info, text, bbl: None, why: Some(JsNum(why_id)), lease: None });
         }
     }
@@ -899,30 +902,52 @@ pub fn tick_street_rolls(s: &mut GameState, p: &P) {
     flats::privately(s, &key, |s| tick_firms(s, p));
 }
 
-/// Step 1 for one firm on a roll: its month, and whether it stays on the roll
-#[allow(clippy::too_many_arguments)]
-fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usize, b: &Rc<Bld>, bbl: &str, dz_acc: &mut Vec<(String, [f64; 2])>) -> bool {
-    let m = s.month.0;
-    let mut t = roll(s, ri).t[i].clone();
-    let put = |s: &mut GameState, t: &Tenant| { roll_mut(s, ri).t[i] = t.clone(); };
-    let ks = street::use_of(&t);
-    street::ensure_firm_in(s, &mut t, Some(&mo.ind_of));
-    let sec = t.sector.as_str().to_string();
-    let zi = match dz_acc.iter().position(|x| x.0 == sec) { Some(z) => z, None => { dz_acc.push((sec, [0.0, 0.0])); dz_acc.len() - 1 } };
-    let hw = street::firm_hc(&t);
-    let c = if ks == "retail" { v.catches.get(ri).copied().flatten() } else { None };
-    let dz = staff_month(s, &mut t, ks, c, &mo.ind_of);
-    dz_acc[zi].1[0] += hw * exp(0.7 * dz); dz_acc[zi].1[1] += hw;
+/// A firm's month on its own accounts: its staff, its rent's yearly step, its books. It writes the firm alone; the heads
+/// it weighs in its trade's mean, and how far its books moved. For a firm on the roll in full, its books open. (`grows`:
+/// `opening()`, which only the month's own thread knows.)
+fn own_month(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &HashMap<u64, f64>, grows: bool) -> (f64, f64) {
+    let (hw, dz, due) = staff_and_rent(s, t, catch, ind_of, grows);
+    tenant::tick_open_books(&s.econ, t, due, s.econ.creditIdx.0);
+    (hw, dz)
+}
+/// own_month before the firm's books: its staff and its rent's yearly step; the rent due comes last.
+fn staff_and_rent(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &HashMap<u64, f64>, grows: bool) -> (f64, f64, f64) {
+    let (m, ks) = (s.month.0, street::use_of(t));
+    let hw = street::firm_hc(t);
+    let dz = staff_month(s, t, ks, if ks == "retail" { catch } else { None }, ind_of);
     let age = m - t.startM.0;
-    if !opening() && age > 0.0 && age % 12.0 == 0.0 {
+    if !grows && age > 0.0 && age % 12.0 == 0.0 {
         let bump = match t.bumpPct { Some(b) if b.0.is_finite() => b.0, _ => T::DEFAULT_BUMP_PCT };
         t.rentPsf = JsNum(fixed(t.rentPsf.0 * (1.0 + bump / 100.0), 2));
     }
     let due = if m < t.freeUntilM.map_or(f64::NEG_INFINITY, |f| f.0) { 0.0 } else { t.rentPsf.0 * t.sf.0 };
-    let open = s.econ.creditIdx.0;
-    tenant::tick_tenant_fin(&mut s.econ, &mut t, due, open);
+    (hw, dz, due)
+}
+/// Step 1 for one firm on a roll: its month (`lived`: worked out already), and whether it stays on the roll
+#[allow(clippy::too_many_arguments)]
+fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usize, b: &Rc<Bld>, bbl: &str, dz_acc: &mut Vec<(&'static str, [f64; 2])>, lived: Option<(Tenant, f64, f64)>) -> bool {
+    let m = s.month.0;
+    let put = |s: &mut GameState, t: &Tenant| { roll_mut(s, ri).t[i] = t.clone(); };
+    let live = |s: &mut GameState, v: &View, mo: &Month| {
+        let mut t = roll(s, ri).t[i].clone();
+        street::ensure_firm_in(s, &mut t, Some(&mo.ind_of));
+        // a firm without books opens them after its staff and its rent have moved, not before
+        let (hw, dz, due) = staff_and_rent(s, &mut t, v.catches.get(ri).copied().flatten(), &mo.ind_of, opening());
+        let open = s.econ.creditIdx.0;
+        tenant::tick_tenant_fin(&mut s.econ, &mut t, due, open);
+        (t, hw, dz)
+    };
+    debug_assert!(lived.as_ref().is_none_or(|x| format!("{x:?}") == format!("{:?}", live(s, v, mo))));
+    let (t, hw, dz) = match lived { Some(x) => x, None => live(s, v, mo) };
+    let (ks, sec, credit) = (street::use_of(&t), t.sector.as_str(), t.credit.0);
+    let zi = match dz_acc.iter().position(|x| x.0 == sec) { Some(z) => z, None => { dz_acc.push((sec, [0.0, 0.0])); dz_acc.len() - 1 } };
+    dz_acc[zi].1[0] += hw * exp(0.7 * dz); dz_acc[zi].1[1] += hw;
     let insolvent = tenant::tenant_insolvent(t.fin.as_ref().unwrap());
-    if insolvent || draws::rng(s) < mo.fail_of(t.credit.0) {
+    let (hc, spw, sf, over) = (street::firm_hc(&t), t.spw, t.sf.0, t.endM.0 <= m);
+    let fid = t.fid.unwrap().0;
+    roll_mut(s, ri).t[i] = t;
+    if insolvent || draws::rng(s) < mo.fail_of(credit) {
+        let t = roll(s, ri).t[i].clone();
         if let Some(k) = comm_ix(ks) { mo.lost[k] += street::firm_hc(&t); }
         let why_id = if t.sf.0 >= 8000.0 { Some(why_firm_dark(s, &t, bbl)) } else { None };
         s.econ.streetFailed.get_or_insert_with(Vec::new).push(EconStreetFailedItem { m: JsNum(m), bbl: bbl.into(), name: t.name.clone(), fid: t.fid, sf: t.sf,
@@ -930,16 +955,17 @@ fn firm_month(s: &mut GameState, v: &mut View, mo: &mut Month, ri: usize, i: usi
         let fs = s.econ.failedSf.get_or_insert_with(|| nums(&[("office", 0.0), ("retail", 0.0), ("multifamily", 0.0), ("industrial", 0.0)]));
         let was = fs.get(ks).map_or(f64::NAN, |x| x.0);
         fs.set(ks, JsNum(was + t.sf.0));
-        mo.seeking.remove(&key(t.fid.unwrap().0));
-        put(s, &t);
+        mo.seeking.remove(&key(fid));
         vacate(s, mo, ri, ks, t.sf.0);
         return false;
     }
-    let Some(k) = comm_ix(ks) else { put(s, &t); return true };
-    let fid = t.fid.unwrap().0;
+    let Some(k) = comm_ix(ks) else { return true };
     let mine = mo.seeking.get(&key(fid)).copied();
-    let need = if mine.is_some() || t.endM.0 <= m { firm_need_now(s, &mut t, &mo.ind_of) } else { firm_need(s, &mut t, &mo.ind_of) };
-    put(s, &t);
+    // firm_need_now, firm_need: the firm is on the roll in full already
+    let need = hc * street::lvl_now(&mut s.econ, ks) * if mine.is_some() || over { street::rent_spw(&mut s.econ, ks) } else { ord(spw, 1.0) };
+    // most firms, most months: a lease still running and room enough
+    if mine.is_none() && !over && !(need > sf * 1.5) { return true; }
+    let mut t = roll(s, ri).t[i].clone();
     if let Some(si) = mine {
         s.econ.seekers.as_mut().unwrap()[si].want = JsNum(round(need));
         if t.endM.0 <= m {
@@ -1070,10 +1096,23 @@ fn tick_firms(s: &mut GameState, p: &P) {
     TOUCHED.with(|t| { let mut t = t.borrow_mut(); t.clear(); t.resize(v.rolls.len(), Cell::new(1)); });
     let mut mo = Month { handed: [0.0; 3], lost: [0.0; 3], seeking: HashMap::new(), ind_of: industry_map(s), shed_off: None, names: OPENING_NAMES.with(|n| n.borrow_mut().take()).unwrap_or_default(), fail: Vec::new() };
     for (i, k) in s.econ.seekers.as_ref().unwrap().iter().enumerate() { mo.seeking.insert(key(k.fid.0), i); }
-    let mut dz_acc: Vec<(String, [f64; 2])> = Vec::new();
+    let mut dz_acc: Vec<(&'static str, [f64; 2])> = Vec::new();
     let n_ind = T::INDUSTRY_IDS.len();
 
     // ---- 1. the firms in the street's buildings: books, failures, expiries
+    // Each firm's month on its own accounts is worked out first, shared out: it reads only itself and what this step
+    // leaves alone (its trade's sales, the rates, its links, the catchments). It goes on the roll in the firm's turn, as
+    // a building's worth is read off the rents on its roll. A firm not on its roll in full, or that signs into one during
+    // the step, lives its month in its turn.
+    let mut lived: Vec<Vec<Option<(Tenant, f64, f64)>>> = {
+        let (st, ind_of, catches, grows): (&GameState, _, _, _) = (s, &mo.ind_of, &v.catches, opening());
+        lanes::each(v.rolls.len(), 8, |ri| roll(st, ri).t.iter().map(|t| {
+            if t.fid.is_none() || t.staffSign.is_none() || t.hcRef.is_none() || t.fin.is_none() || (t.ind.is_none() && street::use_of(t) != "multifamily") { return None; }
+            let mut t = t.clone();
+            let (hw, dz) = own_month(st, &mut t, catches.get(ri).copied().flatten(), ind_of, grows);
+            Some((t, hw, dz))
+        }).collect())
+    };
     for ri in 0..v.rolls.len() {
         let Some(b) = v.bld(s, ri) else { continue };
         {
@@ -1082,7 +1121,9 @@ fn tick_firms(s: &mut GameState, p: &P) {
         }
         let n = roll(s, ri).t.len();
         let mut keep = vec![true; n];
-        for (i, kp) in keep.iter_mut().enumerate() { *kp = firm_month(s, &mut v, &mut mo, ri, i, &b, &b.bbl, &mut dz_acc); }
+        let mut lived = std::mem::take(&mut lived[ri]).into_iter();
+        for (i, kp) in keep.iter_mut().enumerate() { *kp = firm_month(s, &mut v, &mut mo, ri, i, &b, &b.bbl, &mut dz_acc, lived.next().flatten()); }
+        if !keep.contains(&false) { continue; }
         let r = roll_mut(s, ri);
         let ts = std::mem::take(&mut r.t);
         // the leases signed into this roll while its own firms were read stay with it

@@ -392,6 +392,7 @@ func build_ground(world) -> void:
 		wmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wmi.visibility_range_end = WEAR_RANGE
+		wmi.layers = Layers.SMALL
 		add_child(wmi)
 		wear_mis.append(wmi)
 	_lanes(mb, M)
@@ -518,7 +519,16 @@ func _snowbank(_stone: PackedVector2Array, gut: PackedVector2Array, s: float) ->
 	_banks.append([gut, s])
 
 
-func _process(dt: float) -> void:
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("streets", t)
+
+
+func _frame_work(dt: float) -> void:
 	if not _vac_queue.is_empty():
 		_dress_vacant_some()
 	_snow_poll -= dt
@@ -2640,6 +2650,17 @@ func _batch(kind: String, xs: Array) -> Array:
 			sh.visibility_range_end = SMALL_RANGE
 			near_props.append(sh)
 			out.append(sh)
+	for mi in out: mi.layers = Layers.SMALL
+	if kind in TREES:
+		# the city's reflection has the far shape of every tree, near ones too (layers.gd)
+		var ri := MultiMeshInstance3D.new()
+		ri.multimesh = tree_mmis[-1].multimesh
+		ri.position = c
+		ri.layers = Layers.REFLECTION_ONLY
+		ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ri.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		ri.visibility_range_end = 1500.0
+		out.append(ri)
 	return out
 
 
@@ -3433,7 +3454,7 @@ func _dress_vacant_some() -> void:
 			var cp := Vector2(cam.global_position.x, -cam.global_position.z)
 			_vac_queue.sort_custom(func(a, b): return _lot_dist(a, cp) > _lot_dist(b, cp))
 	var t0 := Time.get_ticks_usec()
-	while not _vac_queue.is_empty() and Time.get_ticks_usec() - t0 < 6000:
+	while not _vac_queue.is_empty() and Time.get_ticks_usec() - t0 < 2000:
 		var bbl: String = _vac_queue.pop_back()
 		if yards.has(bbl):
 			continue

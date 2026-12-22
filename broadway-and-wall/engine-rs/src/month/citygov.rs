@@ -310,7 +310,7 @@ fn ev(k: &str, name: Option<String>, n: &[(&str, f64)], t: String) -> super::why
 fn raise_alert(s: &mut GameState, title: String, body: String, detail: String) {
     let id = o(s.nextAlertId, 1.0);
     s.nextAlertId = Some(JsNum(id + 1.0));
-    let text = format!("{title} — {body}");
+    let text = format!("{title}. {body}");
     let q = s.month;
     s.alerts.get_or_insert_with(Vec::new).push(Alert { id: JsNum(id), q, kind: AlertKind::from_js("swan").unwrap(), tone: AlertTone::from_js("bad").unwrap(), title, body, detail: Some(detail), bbl: None, why: None, stops: None });
     s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("warn").unwrap(), text, bbl: None, why: None, lease: None });
@@ -668,19 +668,19 @@ fn start_crisis(s: &mut GameState, need: f64) {
         (spread_at, shut, cut, surcharge, prop)
     };
     publish(&mut s.econ);
-    let t = format!("${}M of city paper could not be rolled · spread {} pts · services −{}%, property tax +{}%", to_fixed(need / 1e6, 1), to_fixed(spread_at, 2), ns(round(cut * 100.0)), ns(round(surcharge * 100.0)));
+    let t = format!("${}M of city debt could not be refinanced · spread {} pts · services −{}%, property tax +{}%", to_fixed(need / 1e6, 1), to_fixed(spread_at, 2), ns(round(cut * 100.0)), ns(round(surcharge * 100.0)));
     let e = ev("city.crisis", None, &[("due", need), ("spread", spread_at), ("cut", cut), ("surcharge", surcharge), ("propRate", prop)], t);
     let c1 = super::why_econ::why_town(s);
     let c2 = super::why::why_nation(s);
     let id = super::why::why(s, e, &[c1, Some(c2)]);
     let id = super::econ::why_mark(s, "city:mayor", Some(id));
     super::econ::why_mark(s, "tax", id);
-    let text = format!("${}M came due and could not be rolled (spread {}{}); the state took the budget: services −{}%, property tax +{}%.", to_fixed(need / 1e6, 1), to_fixed(spread_at, 2),
+    let text = format!("${}M of city debt came due and could not be refinanced (spread {}{}); the state took the budget: services −{}%, property tax +{}%.", to_fixed(need / 1e6, 1), to_fixed(spread_at, 2),
         if shut { ", credit shut" } else { "" }, ns(round(cut * 100.0)), ns(round(surcharge * 100.0)));
     gov(s).log.push(CityGovLogItem { m: JsNum(m), kind: CityGovLogItemKind::from_js("crisis").unwrap(), text });
     s.econ.blackSwans.get_or_insert_with(Vec::new).push(EconBlackSwansItem { m: JsNum(m), kind: EconBlackSwansItemKind::from_js("fiscal").unwrap(), size: JsNum(round(cut * 100.0)), sf: JsNum(0.0), title: Some("the city could not pay its bills".into()), bbls: None });
-    let body = format!("${}M of the city's paper came due and {}. The state has taken the budget: {}% of city services cut and {}% on every property-tax bill, now {}%.", to_fixed(need / 1e6, 1),
-        if shut { "the credit markets are shut".to_string() } else { format!("nobody would roll it at a {}-point spread", to_fixed(spread_at, 1)) }, ns(round(cut * 100.0)), ns(round(surcharge * 100.0)), to_fixed(prop * 100.0, 2));
+    let body = format!("${}M of the city's debt came due and {}. The state has taken the budget: {}% of city services cut and {}% on every property-tax bill, now {}%.", to_fixed(need / 1e6, 1),
+        if shut { "the credit markets are shut".to_string() } else { format!("nobody would refinance it at a spread of {} points", to_fixed(spread_at, 1)) }, ns(round(cut * 100.0)), ns(round(surcharge * 100.0)), to_fixed(prop * 100.0, 2));
     let detail = format!("Every building's tax bill just went up, and the board pays the bondholders first. The layoffs are jobs, and the households they support follow them out of town. The board stays until three balanced budgets and a market that will lend to the city again. ({})", ns(yr));
     raise_alert(s, "The city cannot pay its bills".into(), body, detail);
 }
@@ -724,9 +724,9 @@ fn election(s: &mut GameState) {
     };
     let new_name = mayor.name.clone();
     gov(s).mayor = mayor;
-    let why = [format!("unemployment {}%", to_fixed(u * 100.0, 1)), format!("taxes {}{}% of pay vs the opening", if xtax >= 0.0 { "+" } else { "" }, to_fixed(xtax, 0)),
-        format!("rents {}{}% of income", if xrent >= 0.0 { "+" } else { "" }, to_fixed(xrent, 0)),
-        if ctrl { "the city under a control board".to_string() } else { format!("a {}% deficit", to_fixed(def_share * 100.0, 1)) }].join(", ");
+    let why = [format!("unemployment {}%", to_fixed(u * 100.0, 1)), format!("taxes {}{}% against pay since the start", if xtax >= 0.0 { "+" } else { "" }, to_fixed(xtax, 0)),
+        format!("rents {}{}% against incomes", if xrent >= 0.0 { "+" } else { "" }, to_fixed(xrent, 0)),
+        if ctrl { "the city under a control board".to_string() } else { format!("a deficit of {}%", to_fixed(def_share * 100.0, 1)) }].join(", ");
     let pct = to_fixed(share * 100.0, 0);
     let t = format!("{new_name} ({}) {} with {pct}% · {why}", label(win), if reelect { "re-elected" } else { "elected" });
     let e = ev("city.election", Some(new_name.clone()), &[("share", share), ("unemp", u), ("tax", xtax), ("rent", xrent), ("deficit", def_share)], t);
@@ -735,9 +735,9 @@ fn election(s: &mut GameState) {
     let id = super::why::why(s, e, &[c1, Some(c2)]);
     let el_why = super::econ::why_mark(s, "city:mayor", Some(id));
     let text = if reelect {
-        format!("Election: Mayor {} ({}) re-elected with {pct}% — {why}.", prev.name, label(win))
+        format!("Election: Mayor {} ({}) re-elected with {pct}%. The issues: {why}.", prev.name, label(win))
     } else {
-        format!("Election: {new_name} ({}, {}) wins City Hall with {pct}%, over Mayor {} — {why}. {}", party(win), label(win), prev.name,
+        format!("Election: {new_name} ({}, {}) wins City Hall with {pct}%, over Mayor {}. The issues: {why}. {}", party(win), label(win), prev.name,
             if win == "growth" { "Promises lower taxes and abatements for new building." } else if win == "populist" { "Promises rent stabilisation and a bigger tax bill for landlords." } else { "Promises to balance the books, by cuts first." })
     };
     note(s, "election", text, "event", el_why);

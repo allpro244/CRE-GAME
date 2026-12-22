@@ -1,13 +1,12 @@
 // CAPITAL-MARKET SHOCKS (SHOCK_TESTS_PLAN.md group 3): the price of money and
 // how much of it a lender will advance. Entered through the nation (the
 // central bank's policy rate, market.ts tickNation), the lenders' own product
-// terms (debt.ts PRODUCTS / INTERNAL_PRODUCTS, proforma.ts constructionDesks)
+// terms (the loan sheets and the construction desks, through a test-only switch)
 // and the capital-wave swan's state (blackswans.ts capWave, which rivals.ts
 // tickForeignMoney raises as named foreign funds). No rent, vacancy, cap rate
 // or value is written; no RNG is drawn by an injector.
 const CLASSES = ["office", "retail", "industrial", "multifamily"];
 const LABEL = { office: "office", retail: "retail", industrial: "industrial", multifamily: "apartments" };
-const near = (g, list) => list.includes(g.month - 120);
 
 // The probes every capital shock records (in every run, the control included).
 // Rates and caps are stored by the engine in percent; these read them as
@@ -196,49 +195,30 @@ const ratesZero = {
 // ------------------------------------------------------------------ 3c
 const CRUNCH = "capital-credit-crunch";
 const CRUNCH_M = 36;
-// MODULE-LEVEL CONSTANTS. PRODUCTS, INTERNAL_PRODUCTS and the construction
-// desks are shared by every run in a process; each twin runs in its own
-// process (tools/shocks.mjs spawns one per run), so mutating them here touches
-// only the shocked run. Applied at i === 0, restored at i === CRUNCH_M.
-let saved = null;
-function crunchApply(E) {
-  saved = { prod: [], desk: [] };
-  for (const p of [...E.PRODUCTS, ...E.INTERNAL_PRODUCTS]) {
-    saved.prod.push([p, { maxLTV: p.maxLTV, debtYield: p.debtYield }]);
-    p.maxLTV = p.maxLTV / 2;                    // the ceiling every desk's own advance is clamped under (debt.ts statedLtv): about half
-    if (p.debtYield > 0) p.debtYield = p.debtYield * 2;  // debt-yield sizing: NOI / floor — exactly half
-  }
-  for (const d of E.constructionDesks()) {
-    saved.desk.push([d, { scale: d.scale, cap: d.cap }]);
-    d.scale = d.scale / 2; d.cap = d.cap / 2;   // construction LTC = min(cap, base x scale): half
-  }
-  return { products: saved.prod.length, desks: saved.desk.length };
-}
-function crunchRestore() {
-  if (!saved) return;
-  for (const [p, v] of saved.prod) Object.assign(p, v);
-  for (const [d, v] of saved.desk) Object.assign(d, v);
-  saved = null;
-}
+// THE LENDERS' SHEETS ARE CONSTANTS in the engine, so the test build carries one switch over them (test/journal.rs
+// `lending_share`, set into the lending code by tools/qa-observer.mjs; the shipped engine has none): every product's
+// advance ceiling at a share of itself, its debt-yield floor over that share, every construction desk's advance at the
+// share. Each twin runs in its own process (tools/shocks.mjs), so it touches only the shocked run.
+const CRUNCH_SHARE = 0.5;
 // What the street can borrow today on a fixed reference building (a $10M
-// building earning a 7% NOI): debt.ts streetRefiProceeds, the best of the
+// building earning a 7% NOI): dealview.rs street_refi_proceeds, the best of the
 // desks a non-player refinances or buys with, through the same `quote` every
 // borrower is sized on. Read-only: it draws nothing and writes nothing.
 const REF = { value: 10_000_000, noi: 700_000 };
 function refAdvance(g, E) {
-  return (E.streetRefiProceeds(g, REF.value, REF.noi, 0.95).principal ?? 0) / REF.value;
+  return E.streetAdvance(g, REF.value, REF.noi, 0.95) / REF.value;
 }
 const crunch = {
   id: CRUNCH, group: "capital", title: "Credit crunch: max LTV and loan sizing halved for 3 years",
-  what: `For ${CRUNCH_M} months every lender's product terms are cut through the sheets themselves: each permanent, bridge, land and mezzanine sheet's advance ceiling (debt.ts PRODUCTS and INTERNAL_PRODUCTS \`maxLTV\`, the clamp every desk's own advance sits under: statedLtv) halved and its debt-yield floor (\`debtYield\`) doubled, so the value and debt-yield sizing tests in \`quote\` write about half the loan (coverage is the desk's own loss model since b3b97bf0, not a sheet term, and is not touched); and every construction desk's advance (proforma.ts constructionDesks \`scale\` and \`cap\`) halved. Every loan in town is sized through these: the player's quotes, the street's refinancings and acquisition loans (streetRefiProceeds, rivalDebt deskQuotes), the bidders' debt in a sale (propmarket dealView), facilities (facility.ts statedLtv) and construction loans (deskQuote). Covenants on loans already written (\`maxLTV\`, \`minDSCR\`, copied onto each loan at origination) are not touched. Restored at +${CRUNCH_M} months.`,
+  what: `For ${CRUNCH_M} months every lender's product terms are cut through the sheets themselves: each permanent, bridge, land and mezzanine sheet's advance ceiling (tables.rs PRODUCT_ROWS, the clamp every desk's own advance sits under: quote.rs stated_ltv) halved and its debt-yield floor doubled, so the value and debt-yield sizing tests write about half the loan (coverage is the desk's own loss model, not a sheet term, and is not touched); and every construction desk's advance (devdesk.rs DESKS, room.rs open_construction_desks, land/value.rs construction_quote) halved. Every loan in town is sized through these: the player's quotes, the street's refinancings and acquisition loans, the bidders' debt in a sale, facilities, construction loans and the land residual a builder pays from. Covenants on loans already written are not touched. Restored at +${CRUNCH_M} months.`,
   sources: "2008-10: CMBS issuance stopped, bank advance rates fell from 75-80% to 50-60% and coverage tests rose (Fed SLOOS); US commercial deal volume fell about 70-80% 2007-09 (RCA); distressed and forced sales rose as balloons could not refinance; prices fell more than rents (Moody's/RCA CPPI −35-40%); equity-rich buyers bought cheap.",
   inject(g, city, i, ctx, E) {
     if (i === 0) {
       const before = refAdvance(g, E);
-      const n = crunchApply(E);
-      ctx.notes.push(`${n.products} loan sheets and ${n.desks} construction desks halved for ${CRUNCH_M} months; the street's best advance on a reference building ${(100 * before).toFixed(0)}% → ${(100 * refAdvance(g, E)).toFixed(0)}% of value`);
+      E.lendingShare(CRUNCH_SHARE);
+      ctx.notes.push(`every loan sheet and construction desk halved for ${CRUNCH_M} months; the street's best advance on a reference building ${(100 * before).toFixed(0)}% → ${(100 * refAdvance(g, E)).toFixed(0)}% of value`);
     }
-    if (i === CRUNCH_M) crunchRestore();
+    if (i === CRUNCH_M) E.lendingShare(1);
   },
   probes: { ...probesFor(), adv: (g, city, E) => refAdvance(g, E) },
   land(c, t) {

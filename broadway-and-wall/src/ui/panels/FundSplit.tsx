@@ -18,8 +18,10 @@ export function splitOffered(game: GameState): boolean {
   return !!f && !f.settled && game.month <= f.investEndM;
 }
 
-export function FundSplit({ game, parcels, equity, posted = 0, what = "deal" }: { game: GameState; parcels: ParcelTable; equity: number; posted?: number; what?: string }) {
+export function FundSplit({ game: shown, parcels, equity, posted = 0, what = "deal" }: { game: GameState; parcels: ParcelTable; equity: number; posted?: number; what?: string }) {
   useNativeReads();
+  // the buy page redraws only when its building changes, so the split listens for itself or the slider looks dead
+  const game = useStore((s) => s.game) ?? shown;
   if (!splitOffered(game) || !(equity > 0)) return null;
   const split = fundSplitOf(game);
   const pct = Math.round(split * 100);
@@ -39,22 +41,22 @@ export function FundSplit({ game, parcels, equity, posted = 0, what = "deal" }: 
       {pending || placeholder ? <div className="hint">Updating split…</div> : <div className="hint" style={{ margin: "2px 0" }}>
         {sq.fundPart > 0 && (
           <span style={sq.fundShort ? { color: "var(--bad, #c33)" } : undefined}>
-            Fund {usd(sq.fundPart)}: {usd(sq.fromFundCash)} cash{sq.fundCall > 0 ? ` + ${usd(sq.fundCall)} called from LPs` : ""}
-            {sq.fundShort ? " — more than it has" : ""}
+            Fund {usd(sq.fundPart)}: {usd(sq.fromFundCash)} cash{sq.fundCall > 0 ? ` and ${usd(sq.fundCall)} called from investors` : ""}
+            {sq.fundShort ? ", more than it has" : ""}
           </span>
         )}
         {sq.fundPart > 0 && sq.sponsorPart > 0 && " · "}
         {sq.sponsorPart > 0 && (
           <span style={sq.sponsorShort ? { color: "var(--bad, #c33)" } : undefined}>
-            You {usd(Math.max(0, sq.sponsorPart - posted))} from cash and line{posted > 0 ? " after deposit" : ""}{sq.sponsorShort ? " — more than you can raise" : ""}
+            You {usd(Math.max(0, sq.sponsorPart - posted))} from cash and line{posted > 0 ? ", after your deposit" : ""}{sq.sponsorShort ? ", more than you have" : ""}
           </span>
         )}
         {posted > sq.sponsorPart && <span> · {usd(posted - sq.sponsorPart)} deposit returned to you</span>}
       </div>}
       {!pending && !placeholder && conflict && (
         <div className="hint" style={{ margin: "2px 0", color: "var(--warn, #b80)" }}>
-          ⚠ Allocation conflict: this {what} is inside your fund's mandate and it can fund {Math.round(sq.entitled * 100)}% of it.
-          Taking it at {pct}% is a GP keeping a fund deal for itself — LPs see it, and your standing with investors falls.
+          Your fund was raised to buy deals like this one and can pay for {Math.round(sq.entitled * 100)}% of this {what}.
+          If it pays only {pct}%, investors see that you kept the deal for yourself, and your record with them falls.
         </div>
       )}
     </div>

@@ -74,14 +74,12 @@ pub fn grid_add(ix: &mut ApprIndex, yr: f64, z: &[f64], y: f64, w: f64) {
 
 /// propmarket.ts capSee: a print reaches the appraisers, net of its location risk, restated through the grid.
 fn cap_see(s: &mut GameState, p: &CapPrint) {
-    let tape = s.capTape.clone().unwrap_or_default();
-    let k = p.k.as_str();
-    let ix0 = capread::cap_index(&mut s.econ, &tape, k).clone();
+    // the tape is read where it stands (it is thousands of prints), and the index's own numbers are read before the first write to it
+    let ix = capread::cap_index(&mut s.econ, s.capTape.as_deref().unwrap_or(&[]), p.k.as_str());
     let z = capread::z_cap(p);
     let y = log(capread::net_cap(p));
-    let beta = capread::grid_beta(&ix0);
-    let s2 = capread::grid_s2(&ix0, &beta);
-    let ix = capread::cap_index(&mut s.econ, &tape, k);
+    let beta = capread::grid_beta(ix);
+    let s2 = capread::grid_s2(ix, &beta);
     appr_see(ix, y - capread::dot(&beta, &z), p.w.0, s2);
     grid_add(ix, yr_of(p.m.0), &z, y, p.w.0);
 }
@@ -142,6 +140,21 @@ pub fn market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: 
 #[allow(clippy::too_many_arguments)]
 pub fn implied_cap(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, price: f64, cond: &'static str, cond_idx: Option<f64>, own_mv: Option<f64>) -> Option<f64> {
     if !(price > 0.0) || !built(rec) { return None; }
+    cap_reader(s, lp, rec, bbl, cond, cond_idx, own_mv)?.at(price)
+}
+/// The appraisers' read of a building, on which a price implies a cap: the same whatever the price.
+#[derive(Clone, Copy)]
+pub(super) struct CapReader { cap: f64, tau: f64, mv: f64 }
+impl CapReader {
+    pub(super) fn at(&self, price: f64) -> Option<f64> {
+        if !(price > 0.0) { return None; }
+        let c = ((self.cap + self.tau) * self.mv / price - self.tau) * 100.0;
+        if c > 0.5 && c < 40.0 { Some(fixed(c, 3)) } else { None }
+    }
+}
+/// implied_cap's read of the building (None: its price says nothing of a cap).
+pub(super) fn cap_reader(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, cond: &'static str, cond_idx: Option<f64>, own_mv: Option<f64>) -> Option<CapReader> {
+    if !built(rec) { return None; }
     let e = &s.econ;
     let idx = cond_idx.or_else(|| s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0)).unwrap_or_else(|| deed_idx(s, rec, cond));
     let income = value::income_value_as_is(lp, rec, e, cond, Some(idx));
@@ -150,8 +163,7 @@ pub fn implied_cap(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, pr
     if !(mv > 0.0) { return None; }
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
     let cap = value::cap_rate_for(rec, e, cond, Some(idx)) / 100.0;
-    let c = ((cap + tau) * mv / price - tau) * 100.0;
-    if c > 0.5 && c < 40.0 { Some(fixed(c, 3)) } else { None }
+    Some(CapReader { cap, tau, mv })
 }
 
 /// value.ts noteApprCheck: what a buyer paid against the appraisal, kept a year by class.
@@ -190,8 +202,11 @@ pub fn print_trade_read(s: &GameState, lp: &LandPx, rec: &ParcelRecord, price: f
     let li_why = li.and_then(|l| l.whyId).map(|v| v.0);
     let forced = li.and_then(|l| l.reason).is_some_and(|r| r.as_str() != "voluntary");
     let cond_idx = li.and_then(|l| l.condIdx).or_else(|| s.holdings.get(&rec.bbl).and_then(|h| h.condIdx)).map(|v| v.0);
-    let c = implied_cap(s, lp, rec, &rec.bbl, price, cond, cond_idx, own_mv)?;
-    let raw = if !distress && !off_market && !forced { Some(own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, &rec.bbl, cond))) } else { None };
+    if !(price > 0.0) { return None; }
+    let at = cap_reader(s, lp, rec, &rec.bbl, cond, cond_idx, own_mv)?;
+    let c = at.at(price)?;
+    // the appraisal the cap was read on
+    let raw = if !distress && !off_market && !forced { Some(at.mv) } else { None };
     Some(TradeRead { c, raw, li_why, forced, cond_idx })
 }
 /// print_trade's writes, from its reads.
@@ -221,7 +236,7 @@ pub fn print_trade_write(s: &mut GameState, r: &TradeRead, rec: &ParcelRecord, p
 
 /// value.ts landRead(rec, econ): (income, texture) a foot of lot; None where the kernel will not price the lot.
 pub fn land_read_parts(e: &Econ, rec: &ParcelRecord) -> Option<(f64, f64)> {
-    let m = super::land::market_of(e)?;
+    let m = super::land::market_kept(e)?;
     let r = super::land::rec_of(rec, e)?;
     let cx = crate::land::Ctx::new(&m);
     let (_, _, income, texture) = crate::land::land_read_full(&r, &cx);
@@ -248,11 +263,12 @@ pub fn implied_land_level(s: &GameState, rec: &ParcelRecord, price: f64) -> Opti
 /// propmarket.ts pushLandPrint: a print on the land tape, seen by the land index, the tape kept to its window.
 pub fn push_land_print(s: &mut GameState, p: GameStateLandTapeItem) {
     s.landTape.get_or_insert_with(Vec::new).push(p.clone());
-    let ix0 = propmarket::land_index(s).clone();
+    propmarket::land_index(s);
     let z = propmarket::z_land(&p);
     let y = log(p.L.0);
-    let beta = propmarket::grid_beta(&ix0);
-    let s2 = propmarket::land_s2(s, &ix0, &beta);
+    let ix = s.econ.landIx.as_ref().unwrap();
+    let beta = propmarket::grid_beta(ix);
+    let s2 = propmarket::land_s2(s, ix, &beta);
     let ix = propmarket::land_index(s);
     appr_see(ix, y - propmarket::dot(&beta, &z), p.w.0, s2);
     grid_add(ix, yr_of(p.m.0), &z, y, p.w.0);

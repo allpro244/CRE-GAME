@@ -112,10 +112,12 @@ class MB:
 	# MultiMesh instances of one shared unit shape (world.gd _boxes): 64 bytes a box in place of ~900, same pixels.
 	enum {BOX, COURSE, BAR}
 	var batch := false
-	var boxes := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	# (each kind twice: the boxes that stick out less than THIN, then the deeper ones; see world.gd step_thin_shadows)
+	const THIN := 0.28
+	var boxes := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
 
 	func box(kind: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, col: Color) -> void:
-		var b: PackedFloat32Array = boxes[kind]
+		var b: PackedFloat32Array = boxes[kind if z.length_squared() < THIN*THIN else kind+3]
 		b.push_back(x.x); b.push_back(y.x); b.push_back(z.x); b.push_back(o.x)
 		b.push_back(x.y); b.push_back(y.y); b.push_back(z.y); b.push_back(o.y)
 		b.push_back(x.z); b.push_back(y.z); b.push_back(z.z); b.push_back(o.z)
@@ -1083,12 +1085,71 @@ func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
 		_lean(mm, buffer.size()/16)
-		mm.mesh = box_meshes[kind]
+		mm.mesh = box_meshes[kind%3]
 		mm.buffer = buffer
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
-		node.set_meta("boxes",kind)
+		node.set_meta("boxes",kind%3)
 		chunk.add_child(node)
+		if kind < 3:
+			if thin_boxes.size() >= 8192:   # a town nobody steps (the Build desk's own): drop the rebuilt ones here
+				thin_boxes = thin_boxes.filter(func(box): return is_instance_valid(box[0]))
+			thin_boxes.append([node, Vector3.ZERO, -1.0])
+
+# THIN BOXES CAST NO SHADOW WHERE IT COULD NOT SHOW. The sun's shadow map has four layers, coarser with distance, and
+# Godot moves the point it shades away from the wall by shadow_normal_bias shadow pixels before looking it up. Where
+# that is more than a box sticks out, the point is past the box and its shadow is lost, but the box was still drawn:
+# 23% of the shadow triangles of a small town from the air. Deeper boxes, and every box near, cast as before.
+var thin_boxes: Array = []      # [node, its middle, half its size (-1: not measured yet)]
+var thin_reach := INF           # metres from the eye: a cell's thin boxes cast inside
+var _thin_key := []
+var thin_cut := true            # false: every box casts at any distance, as before (the benchmark's and the pictures' switch)
+
+# eye, lens and shadow settings of this frame -> how far thin boxes can still show a shadow
+static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> float:
+	var far := minf(sun.directional_shadow_max_distance, cam.far)
+	var wide := tan(deg_to_rad(cam.fov)*0.5)
+	var tall := wide*size.y/maxf(1.0,size.x)
+	if cam.keep_aspect == Camera3D.KEEP_HEIGHT:
+		tall = wide
+		wide = tall*size.x/maxf(1.0,size.y)
+	var corner := Vector2(wide,tall).length()
+	var ends := [0.0, sun.directional_shadow_split_1*far, sun.directional_shadow_split_2*far, sun.directional_shadow_split_3*far, far]
+	if sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: return INF
+	for i in 4:
+		# the layer's slice of the view as Godot measures it: its corners from their middle (it starts a layer early, to blend)
+		var a: float = ends[maxi(0,i-1)] if sun.directional_shadow_blend_splits else ends[i]
+		var b: float = ends[i+1]
+		var radius := maxf(Vector2(corner*b,(b-a)*0.5).length(), Vector2(corner*a,(b-a)*0.5).length())
+		if sun.shadow_normal_bias*radius*2.0/(atlas*0.5) >= MB.THIN:
+			return ends[i]*Vector2(1.0,corner).length()   # the layers are cut by depth, this is a distance: the widest it can be
+	return INF
+
+func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) -> void:
+	var eye := cam.global_position
+	var reach := thin_shadow_reach(cam, sun, get_viewport().get_visible_rect().size, atlas) if thin_cut else INF
+	if not _thin_key.is_empty() and thin_boxes.size() == _thin_key[2] and eye.distance_to(_thin_key[0]) < 4.0 \
+			and (reach == _thin_key[1] or absf(reach-_thin_key[1]) < 0.02*_thin_key[1]):
+		return
+	thin_reach = reach
+	var waiting := false
+	for i in range(thin_boxes.size()-1,-1,-1):
+		var box: Array = thin_boxes[i]
+		var node = box[0]
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			thin_boxes.remove_at(i)
+			continue
+		if not node.is_inside_tree():   # its building is still going up: next time
+			waiting = true
+			continue
+		if box[2] < 0.0:
+			var room: AABB = node.global_transform*node.get_aabb()
+			box[1] = room.get_center()
+			box[2] = room.size.length()*0.5
+		var casts: bool = eye.distance_to(box[1])-box[2]-8.0 < reach
+		var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if node.cast_shadow != want: node.cast_shadow = want
+	_thin_key = [] if waiting else [eye, reach, thin_boxes.size()]
 
 # Godot keeps three copies of a MultiMesh's buffer in RAM for physics interpolation, which this game does not use
 # (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's boxes alone. Turning it on and off makes
@@ -3789,7 +3850,7 @@ func set_shop_trades(bbl: String, walls: Dictionary) -> void:
 	if shop_trades.get(bbl,{})==walls: return
 	if walls.is_empty(): shop_trades.erase(bbl)
 	else: shop_trades[bbl]=walls
-	_queue_cell(cell_of_bbl.get(bbl,""))
+	_queue_shops(cell_of_bbl.get(bbl,""))
 
 
 var shop_vac: Dictionary = {}   # bbl -> share of its shop units standing empty (set_shop_vacancy)
@@ -3846,7 +3907,7 @@ func set_shop_vacancy(items: Array) -> void:
 	shop_vac = nv
 	if not touched.is_empty(): reflection_revision += 1
 	for key in touched:
-		_queue_cell(key)
+		_queue_shops(key)
 
 func _top_of(b: Dictionary) -> float:
 	return float(top_of_bbl.get(str(b["bbl"]), b["height"]))
@@ -4028,6 +4089,7 @@ func _dyn_props_refresh() -> void:
 				mmi.multimesh.mesh = part[0]
 				if part.size() > 2 and part[2] != null:
 					mmi.material_override = part[2]
+				mmi.layers = Layers.SMALL
 				add_child(mmi)
 				dyn_prop_mmis[kind].append(mmi)
 		var list: Array = xs[kind]
@@ -4416,7 +4478,14 @@ class ReflectionField:
 
 	func flush() -> void:
 		if dirty.is_empty() and texture != null: return
-		for tile in dirty:
+		paint_dirty(0)
+		upload()
+
+	# The changed tiles, until limit_us have gone (0: all of them); true when none is left. Nothing shows until upload().
+	func paint_dirty(limit_us: int) -> bool:
+		var t0 := Time.get_ticks_usec()
+		for tile in dirty.keys():
+			dirty.erase(tile)
 			var clip := Rect2i(tile*TILE,Vector2i(TILE,TILE)).intersection(Rect2i(Vector2i.ZERO,image.get_size()))
 			image.fill_rect(clip,Color(0,0,0,0))
 			grid.fill_rect(clip,Color.TRANSPARENT)
@@ -4427,7 +4496,10 @@ class ReflectionField:
 			tile_tops[tile] = 0.0 if layers.is_empty() else layers[-1][1]
 			for layer in layers:
 				paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4],boxes,layer[5],layer[6])
-		dirty.clear()
+			if limit_us > 0 and Time.get_ticks_usec()-t0 >= limit_us: break
+		return dirty.is_empty()
+
+	func upload() -> void:
 		if texture == null:
 			texture = ImageTexture.create_from_image(image)
 			grid_texture = ImageTexture.create_from_image(grid)
@@ -4572,86 +4644,169 @@ func _civic_roof(mb: MB, b: Dictionary) -> void:
 		previous = section
 
 
+# A cell is built in steps, a building a step, so that a month's rebuilds can stop when their share of the frame is spent
+# (rebuild_due_cells): a dense cell is 100 ms in one go. What is being built is kept apart in `_job`; the cell that
+# stands stays up, whole, until the new one takes its place in the last step.
+var _job := {}                       # {key, mb, vols, mine, i, mesh, and the members below as this cell has them}
+const JOB_OWN := ["eye_boxes", "cur_corbels", "finish_batch", "_field_plates", "_capture_field"]
+
+
+# A job site is a piece of its own, not part of its cell. Every one of them moves on a little each month: some 80
+# sites had 55 of the Great City's cells rebuilt a month, each with twenty buildings nothing had happened to.
+const SITE := "site:"
+var sites_up := {}                   # bbl -> its cell: the sites that stand as pieces of their own
+
+static func _apart(it) -> bool:
+	return it is Dictionary and bool(it.get("cons", false))
+
+
 func _build_cell(key: String) -> void:
-	# Replace guards with the geometry so renovations cannot leave stale obstacles.
-	eye_boxes = []
-	_capture_field = reflection_field != null and (reflection_field.texture == null or reflection_field.changed.erase(key))
+	if _job.get("key", "") == key:
+		_job_drop()
 	if cells_due_set.has(key):
 		cells_due_set.erase(key)
 		cells_due.erase(key)
-	if chunks.has(key):
-		chunks[key].queue_free()
-		chunks.erase(key)
+	var job := _job_start(key)
+	while not _job_step(job):
+		pass
+
+
+func _job_start(key: String) -> Dictionary:
 	var mb := MB.new()
 	mb.batch = true
-	cur_corbels = {}
-	finish_batch.clear()
-	for b in vols_by_cell.get(key, []):
-		var bbl := str(b["bbl"])
-		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
-			continue
-		var key2 := bbl if bbl != "" else str(b["ring"][0])
-		var fam := _stock_family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
-		if bbl=="" and b.deco=="civicroof":
-			_civic_roof(mb,b)
-			continue
-		if bbl=="" and b.deco=="civic":
-			fam = _civic_family(float(b.height))
-		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
-		var profile: Dictionary = skyline_roofs.get(bbl, {})
-		var crowned := is_same(profile.get("volume"), b)
-		var office := str(b["cls"]) == "office"
-		var cp := {} if crowned else _crown_plan(b, fam)
-		if crowned and profile.part in ["ServiceSpine","OffsetPlant","AvenueLantern"]:
-			cp=_office_terrace(b,fam,profile)
-		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
-		var b0 := float(b["base"])
-		var ar := _arcade_plan(b, fam)
-		if not ar.is_empty():
-			# the colonnade: the ground floor set back behind columns, the tower carried over it
-			cover_skip = key2
-			_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2, -1, true, false, false, office)
-			cover_skip = ""
-			_arcade(mb, b["r2"], ar, _tint(key2), fam)
-			b0 = ar["h"] - 0.4
-			gk = G_NONE
-		var bt_: float = float(b["height"]) if cp.is_empty() else float(cp["cut"])
-		var pitch := _works_roof(b,fam) if cp.is_empty() else ""
-		if pitch!="":
-			roofed=false
-			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
-		# The hall has its own copper roof. Keep its Blender guards but
-		# suppress the residential dormers that would pierce the hips.
-		var final_tier: bool = not cp.has("deck_ring") and (not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty())
-		if bbl=="" and b.deco=="civic": final_tier=false
-		var upper: PackedVector2Array = cp.tiers[0][0] if cp.has("terrace_id") else PackedVector2Array()
-		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam,cp,not ar.is_empty()), 4 if cp.has("deck_ring") else (1 if not upper.is_empty() else -1), false, upper)
-		if crowned and not cp.is_empty(): _crown(mb,cp,fam,_tint(key2),int(b.year),office)
-		if crowned and profile.part=="TwinServices":
-			for pod in profile.pods:
-				_finish("OffsetPlant",pod[0],pod[1]*pod[2],1.0,pod[2])
-		elif crowned and profile.part!="RakedGlass":
-			# Fit the footprint without stretching the service floor vertically.
-			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
-		elif not cp.is_empty():
-			_crown(mb, cp, fam, _tint(key2), int(b["year"]), office)
-		for rq in rust_by_bbl.get(bbl, []):
-			if rust_mat == null:
-				rust_mat = ShaderMaterial.new()
-				rust_mat.shader = load("res://rust.gdshader")
-			var hh: float = rq[5]
-			mb.quad(rust_mat, rq[0], rq[1], rq[2], rq[3], rq[4], [Vector2(0, 0), Vector2(5.6, 0), Vector2(5.6, hh), Vector2(0, hh)], Vector2(rq[6], 5.6))
-		if b0 < 0.5 and cp.is_empty() and _renovating(b, fam):
-			_reno_scaffold(mb, b["r2"], float(b["height"]), key2)
-	for bbl in dyn:
-		if cell_of_bbl.get(bbl, "") == key:
-			_dyn_building(mb, dyn[bbl])
+	var mine := []
+	if key.begins_with(SITE):
+		if _apart(dyn.get(key.trim_prefix(SITE))):
+			mine.append(key.trim_prefix(SITE))
+	else:
+		for bbl in dyn:
+			# (the Build desk's model is one lot, no cell of a town: its site is drawn in place)
+			if cell_of_bbl.get(bbl, "") == key and not (_apart(dyn[bbl]) and key.contains(",")):
+				mine.append(bbl)
+	return {"key": key, "mb": mb, "vols": vols_by_cell.get(key, []), "mine": mine, "i": 0, "mesh": null,
+		"eye_boxes": [], "cur_corbels": {}, "finish_batch": {}, "_field_plates": [],
+		"_capture_field": reflection_field != null and (reflection_field.texture == null or reflection_field.changed.erase(key))}
+
+
+# given up: something in the cell changed while it was being built (it is still due, and starts again)
+func _job_drop() -> void:
+	if _job.get("_capture_field", false):
+		reflection_field.changed[_job["key"]] = true
+	_job = {}
+
+
+# the next building, or the last steps; true when the cell stands
+func _job_step(job: Dictionary) -> bool:
+	# (the building code writes to these members: this cell's own while it runs, the others' put back after)
+	var theirs := []
+	for p in JOB_OWN:
+		theirs.append(get(p))
+		set(p, job[p])
+	var mb: MB = job["mb"]
+	var i: int = job["i"]
+	job["i"] = i + 1
+	var vols: Array = job["vols"]
+	var mine: Array = job["mine"]
+	var done := false
+	if i < vols.size():
+		_cell_volume(mb, vols[i])
+	elif i < vols.size() + mine.size():
+		_dyn_building(mb, dyn[mine[i - vols.size()]])
+	elif job["mesh"] == null:
+		job["mesh"] = mb.commit()
+	else:
+		_cell_stands(job["key"], mb, job["mesh"])
+		done = true
+	for k in JOB_OWN.size():
+		job[JOB_OWN[k]] = get(JOB_OWN[k])
+		set(JOB_OWN[k], theirs[k])
+	return done
+
+
+# one of the cell's own buildings, unless the game has changed its lot
+func _cell_volume(mb: MB, b: Dictionary) -> void:
+	var bbl := str(b["bbl"])
+	if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
+		return
+	var key2 := bbl if bbl != "" else str(b["ring"][0])
+	var fam := _stock_family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
+	if bbl=="" and b.deco=="civicroof":
+		_civic_roof(mb,b)
+		return
+	if bbl=="" and b.deco=="civic":
+		fam = _civic_family(float(b.height))
+	var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
+	var profile: Dictionary = skyline_roofs.get(bbl, {})
+	var crowned := is_same(profile.get("volume"), b)
+	var office := str(b["cls"]) == "office"
+	var cp := {} if crowned else _crown_plan(b, fam)
+	if crowned and profile.part in ["ServiceSpine","OffsetPlant","AvenueLantern"]:
+		cp=_office_terrace(b,fam,profile)
+	var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
+	var b0 := float(b["base"])
+	var ar := _arcade_plan(b, fam)
+	if not ar.is_empty():
+		# the colonnade: the ground floor set back behind columns, the tower carried over it
+		cover_skip = key2
+		_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2, -1, true, false, false, office)
+		cover_skip = ""
+		_arcade(mb, b["r2"], ar, _tint(key2), fam)
+		b0 = ar["h"] - 0.4
+		gk = G_NONE
+	var bt_: float = float(b["height"]) if cp.is_empty() else float(cp["cut"])
+	var pitch := _works_roof(b,fam) if cp.is_empty() else ""
+	if pitch!="":
+		roofed=false
+		_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
+	# The hall has its own copper roof. Keep its Blender guards but
+	# suppress the residential dormers that would pierce the hips.
+	var final_tier: bool = not cp.has("deck_ring") and (not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty())
+	if bbl=="" and b.deco=="civic": final_tier=false
+	var upper: PackedVector2Array = cp.tiers[0][0] if cp.has("terrace_id") else PackedVector2Array()
+	_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam,cp,not ar.is_empty()), 4 if cp.has("deck_ring") else (1 if not upper.is_empty() else -1), false, upper)
+	if crowned and not cp.is_empty(): _crown(mb,cp,fam,_tint(key2),int(b.year),office)
+	if crowned and profile.part=="TwinServices":
+		for pod in profile.pods:
+			_finish("OffsetPlant",pod[0],pod[1]*pod[2],1.0,pod[2])
+	elif crowned and profile.part!="RakedGlass":
+		# Fit the footprint without stretching the service floor vertically.
+		_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
+	elif not cp.is_empty():
+		_crown(mb, cp, fam, _tint(key2), int(b["year"]), office)
+	for rq in rust_by_bbl.get(bbl, []):
+		if rust_mat == null:
+			rust_mat = ShaderMaterial.new()
+			rust_mat.shader = load("res://rust.gdshader")
+		var hh: float = rq[5]
+		mb.quad(rust_mat, rq[0], rq[1], rq[2], rq[3], rq[4], [Vector2(0, 0), Vector2(5.6, 0), Vector2(5.6, hh), Vector2(0, hh)], Vector2(rq[6], 5.6))
+	if b0 < 0.5 and cp.is_empty() and _renovating(b, fam):
+		_reno_scaffold(mb, b["r2"], float(b["height"]), key2)
+
+
+# the finished cell takes the place of the one that stands
+func _cell_stands(key: String, mb: MB, mesh: Mesh) -> void:
 	if _capture_field:
 		reflection_field.replace(key,_field_plates)
 		_field_plates = []
 		_capture_field = false
+	if chunks.has(key):
+		chunks[key].queue_free()
+		chunks.erase(key)
+	if key.begins_with(SITE):
+		sites_up[key.trim_prefix(SITE)] = cell_of_bbl.get(key.trim_prefix(SITE), "")
+	else:
+		# a site that is finished or given up goes as its cell comes up without it
+		for bbl in sites_up.keys():
+			if sites_up[bbl] == key and not _apart(dyn.get(bbl)):
+				sites_up.erase(bbl)
+				if chunks.has(SITE + bbl):
+					chunks[SITE + bbl].queue_free()
+					chunks.erase(SITE + bbl)
+				cell_boxes.erase(SITE + bbl)
+				if reflection_field:
+					reflection_field.replace(SITE + bbl, [])
 	var mi := MeshInstance3D.new()
-	mi.mesh = mb.commit()
+	mi.mesh = mesh
 	add_child(mi)
 	cell_boxes[key] = eye_boxes
 	chunks[key] = mi
@@ -4682,6 +4837,8 @@ func _build_cell(key: String) -> void:
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mi.add_child(mmi)
 	cur_corbels = {}
+	for part in mi.get_children():
+		if part is GeometryInstance3D: part.layers = Layers.SMALL
 
 
 var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
@@ -6651,6 +6808,35 @@ const MAST_M := 3.0
 const SITE_KIT := ["site_digger", "site_trailer", "site_dumpster"]
 
 
+# the cranes, trucks, site kit and site materials: with the town, or the first job drawn stops a frame for 30 to 40 ms
+func _load_sites() -> void:
+	if curb_cells.is_empty():
+		for line in P["lines"].get("curb", []):
+			for i in line.size() - 1:
+				var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
+				var key := Vector2i(floori((a.x + b.x) * 0.5 / 40.0), floori((a.y + b.y) * 0.5 / 40.0))
+				if not curb_cells.has(key):
+					curb_cells[key] = []
+				curb_cells[key].append([a, b])
+	if not crane_parts.is_empty():
+		return
+	crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
+	var cm := StandardMaterial3D.new()
+	cm.vertex_color_use_as_albedo = true
+	cm.roughness = 0.55
+	cm.metallic = 0.25
+	crane_parts["mat"] = cm
+	crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
+	crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
+	for k in SITE_KIT:   # the buildings step's site kit (blender/site_kit.py), vertex-coloured like the cranes
+		crane_parts[k] = _load_prop("res://kit/%s.glb" % k)
+	_load_finish_meshes()
+	for key in ["scaffold", "slab", "column", "form", "dirt", "pit", "shed", "steel", "deck"]:
+		_site_mat(key)
+	for i in 6:
+		_site_mat("hoard%d" % i)
+
+
 func _site_mat(key: String) -> Material:
 	if site_mats.has(key):
 		return site_mats[key]
@@ -6932,14 +7118,7 @@ func _site_trucks(bbl: String, lot: PackedVector2Array, prog: float, stopped: bo
 	if stopped or prog >= 0.97:
 		_site_extras(bbl, lot, prog, stopped)
 		return
-	if curb_cells.is_empty():
-		for line in P["lines"].get("curb", []):
-			for i in line.size() - 1:
-				var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
-				var key := Vector2i(floori((a.x + b.x) * 0.5 / 40.0), floori((a.y + b.y) * 0.5 / 40.0))
-				if not curb_cells.has(key):
-					curb_cells[key] = []
-				curb_cells[key].append([a, b])
+	_load_sites()
 	# the lot edge closest to a kerb, and the kerb point in front of its middle
 	var best := INF
 	var at := Vector2.ZERO; var along := Vector2.RIGHT; var out := Vector2.UP
@@ -7038,17 +7217,7 @@ func _cranes_refresh() -> void:
 		var it = dyn.get(bbl)
 		if it == null or not bool(it.get("cons", false)):
 			site_parked.erase(bbl)
-	if crane_parts.is_empty():
-		crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
-		var cm := StandardMaterial3D.new()
-		cm.vertex_color_use_as_albedo = true
-		cm.roughness = 0.55
-		cm.metallic = 0.25
-		crane_parts["mat"] = cm
-		crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
-		crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
-		for k in SITE_KIT:   # the buildings step's site kit (blender/site_kit.py), vertex-coloured like the cranes
-			crane_parts[k] = _load_prop("res://kit/%s.glb" % k)
+	_load_sites()
 	var xs := {"mast": [], "top": [], "car_mixer": [], "car_truck": [], "site_digger": [], "site_trailer": [], "site_dumpster": []}
 	for bbl in site_parked:
 		for pr in site_parked[bbl]:
@@ -7295,6 +7464,7 @@ func _props_merged(kind: String, part: Array) -> void:
 			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mmi.set_meta("end_cap", THIN_END + mm.get_aabb().size.length() * 0.5)
 			mmi.visibility_range_end = mmi.get_meta("end_cap")
+		mmi.layers = Layers.SMALL
 		add_child(mmi)
 		props.append(mmi)
 
@@ -7406,6 +7576,7 @@ func _build_props() -> void:
 				mmi.position = c
 				if part.size() > 2 and part[2] != null:
 					mmi.material_override = part[2]   # the kit's shared material (_proc_props)
+				mmi.layers = Layers.SMALL
 				add_child(mmi)
 				var pk: String = kind + "|" + cell
 				if not prop_mmis.has(pk):
@@ -7424,6 +7595,7 @@ func _build_props() -> void:
 				fmm.mesh = far
 				var fmi := MultiMeshInstance3D.new()
 				fmi.multimesh = fmm
+				fmi.layers = Layers.SMALL
 				fmi.position = c
 				fmi.material_override = mmi.material_override
 				fmi.visibility_range_begin = PROP_NEAR
@@ -7573,6 +7745,7 @@ func build(payload: Dictionary) -> void:
 		lmn.build(self, P["landmarks"])
 	ph["landmarks"] = Time.get_ticks_msec() - tp; tp = Time.get_ticks_msec()
 	_build_props()
+	_load_sites()
 	ph["props"] = Time.get_ticks_msec() - tp
 	print("WORLD built %s: %d lots, %d volumes, %d chunks, %d prop groups in %d ms %s buildings %s" % [
 		P["source"]["name"], P["parcels"].size(), P["buildings"].size(), chunks.size(), props.size(), Time.get_ticks_msec() - t0, ph, bt])
@@ -7595,8 +7768,11 @@ func set_dyn(items: Array) -> void:
 		if not old.has(bbl):
 			moved.append(bbl)
 	_props_follow_dyn(moved)
+	for bbl in dyn:
+		if _apart(dyn[bbl]) and (not old.has(bbl) or old[bbl] != dyn[bbl]):
+			touched[SITE + bbl] = true   # (before its cell: the site is up when the old building goes)
 	for bbl in old:
-		if not dyn.has(bbl) or JSON.stringify(old[bbl]) != JSON.stringify(dyn[bbl]):
+		if not dyn.has(bbl) or (old[bbl] != dyn[bbl] and not (_apart(old[bbl]) and _apart(dyn[bbl]))):
 			touched[cell_of_bbl.get(bbl, "")] = true
 	for bbl in dyn:
 		if not old.has(bbl):
@@ -7609,7 +7785,7 @@ func set_dyn(items: Array) -> void:
 
 # CELLS REBUILT A FEW A FRAME. A month's empty shops and the player's buildings each touch many cells, and
 # rebuilding them all in one frame froze the city up to 1.2 s a month (PC benchmark 2026-12-17: vacancy 1,241 ms,
-# dyn 784 ms worst). They are queued and built in order, within CELL_BUDGET_MS a frame (at least one), so the city
+# dyn 784 ms worst). They are queued and built in order, building by building, within CELL_BUDGET_MS a frame (at least one), so the city
 # looks the same a few frames later, with no freeze.
 const CELL_BUDGET_MS := 4.0
 var cells_due: Array = []
@@ -7618,31 +7794,112 @@ var cells_run := [0, 0, 0.0]   # this run of queued cells: built, frames, worst 
 
 
 func _queue_cell(key: String) -> void:
+	if _job.get("key", "") == key:
+		_job_drop()                      # (half built from what was there before: from the start again)
+	cells_later.erase(key)
 	if key == "" or cells_due_set.has(key):
 		return
 	cells_due_set[key] = true
 	cells_due.append(key)
 
 
-func _process(_delta: float) -> void:
-	rebuild_due_cells(true)
+# Only its shopfronts changed (a tenant, an empty unit). A month changes shops in 60 to 100 of a Great City's 386
+# cells: rebuilding them all never caught up with fast months. So a cell past SHOPS_NEAR waits, however many
+# months change it, until no month has for SHOPS_QUIET_MS; and one past SHOPS_M, where a shop window is a
+# few pixels, until the camera comes near.
+const SHOPS_NEAR := 250.0
+const SHOPS_M := 700.0
+const SHOPS_QUIET_MS := 1500
+var cells_later := {}
+var _field_due := false
+var _field_painted := false
+var _later_eye := Vector3.INF
+var _later_reach := 0.0
+var _shops_ms := -100000             # when a shop last changed
+
+func _queue_shops(key: String) -> void:
+	_shops_ms = Time.get_ticks_msec()
+	_later_eye = Vector3.INF
+	if key == "" or cells_due_set.has(key):
+		_queue_cell(key)
+	else:
+		cells_later[key] = true
+
+
+# those near enough, looked at again when the camera has moved or the months have stopped
+func _near_shops() -> void:
+	if cells_later.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var reach := SHOPS_M if Time.get_ticks_msec() - _shops_ms > SHOPS_QUIET_MS else SHOPS_NEAR
+	if reach == _later_reach and cam.global_position.distance_to(_later_eye) < 25.0:
+		return
+	_later_reach = reach
+	_later_eye = cam.global_position
+	for key in cells_later.keys():
+		if _cell_away(key, _later_eye) <= reach:
+			_queue_cell(key)
+
+
+# metres from a point to the nearest ground of a cell
+func _cell_away(key: String, eye: Vector3) -> float:
+	var k := key.split(",")
+	var lo := Vector2(float(k[0]), float(k[1])) * CHUNK
+	var p := Vector2(eye.x, -eye.z)
+	return Vector3(p.x - clampf(p.x, lo.x, lo.x + CHUNK), eye.y, p.y - clampf(p.y, lo.y, lo.y + CHUNK)).length()
+
+
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("changed blocks", t)
+
+
+func _frame_work(_delta: float) -> void:
+	_near_shops()
+	if not cells_due.is_empty():
+		rebuild_due_cells(true)
+	elif _field_due:
+		# the reflections' map of the town follows once the cells stand: painted some a frame, then sent whole
+		if _field_painted:
+			reflection_field.upload()
+			_field_due = false
+			_field_painted = false
+		else:
+			_field_painted = reflection_field.paint_dirty(3000)
 
 
 func rebuild_due_cells(budgeted: bool) -> void:
+	if not budgeted:
+		for key in cells_later.keys():   # (pictures and checks: everything, now)
+			_queue_cell(key)
 	if cells_due.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
 	while not cells_due.is_empty():
-		var key: String = cells_due.pop_front()
-		cells_due_set.erase(key)
-		_build_cell(key)
-		cells_run[0] += 1
+		var key: String = cells_due[0]
+		if _job.get("key", "") != key:
+			_job_drop()
+			_job = _job_start(key)
+		if _job_step(_job):
+			_job = {}
+			cells_due.pop_front()        # (due until it stands: atmosphere.gd waits for the last one)
+			cells_due_set.erase(key)
+			cells_run[0] += 1
 		if budgeted and (Time.get_ticks_usec() - t0) / 1000.0 >= CELL_BUDGET_MS:
 			break
+	_field_painted = false               # (a cell may have changed its part of the map again)
 	cells_run[1] += 1
 	cells_run[2] = maxf(cells_run[2], (Time.get_ticks_usec() - t0) / 1000.0)
 	if cells_due.is_empty():
-		if reflection_field: reflection_field.flush()
+		if reflection_field:
+			if budgeted: _field_due = true
+			else: reflection_field.flush()
 		print("CELLS rebuilt %d over %d frames, worst frame %.1f ms" % cells_run)
 		cells_run = [0, 0, 0.0]
 

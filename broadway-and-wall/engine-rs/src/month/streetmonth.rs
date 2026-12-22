@@ -261,7 +261,7 @@ fn note_demand(s: &mut GameState, k: &str, sf: f64, heads: &[f64], mover: Option
 
 // ------------------------------------------------------------------ the street as a firm shopping it sees it (marketView)
 struct Bld {
-    bbl: String, rec: ParcelRecord, cond: &'static str, cond_idx: f64, care: f64, stressed: bool, pos: Option<[f64; 2]>,
+    bbl: String, rec: Rc<ParcelRecord>, cond: &'static str, cond_idx: f64, care: f64, stressed: bool, pos: Option<[f64; 2]>,
     mkt: [Option<f64>; 3], sc: [Option<f64>; 3], cap: [Option<f64>; 3],
     /// minLettableSf by use, worked out once
     min: [f64; 3],
@@ -329,9 +329,9 @@ impl<'p> View<'p> {
         let mut owners = HashMap::new();
         for (i, r) in s.rivals.iter().enumerate() { for b in &r.bbls { owners.insert(b.clone(), i); } }
         let rolls: Vec<String> = s.econ.streetRolls.as_ref().map_or(Vec::new(), |r| r.keys().map(|k| k.to_string()).collect());
-        let mut snap = lots::TownSnap::new(s, p);
+        let snap = lots::TownSnap::new(s, p);
         let market = crate::month::land::market_of(&s.econ);
-        let ctx = match ctx0 { Some(c) => c, None => locctx::loc_ctx(s, p, &mut snap) };
+        let ctx = match ctx0 { Some(c) => c, None => locctx::loc_ctx(s, p) };
         let mut v = View { p, snap, market, m, owners, blds: HashMap::new(), rolls, foot_tot: 0.0, loc_of: HashMap::new(), catch_mean: 0.0, loc_mean: 0.0,
             ctx, mtl: Default::default(), typ: Default::default(), going: Default::default(), asking: Default::default(),
             by_use: [None, None, None], player: [Vec::new(), Vec::new(), Vec::new()] };
@@ -382,7 +382,7 @@ impl<'p> View<'p> {
     /// bld: a street building as the month reads it (resolved once)
     fn bld(&mut self, s: &GameState, bbl: &str) -> Option<Rc<Bld>> {
         if let Some(b) = self.blds.get(bbl) { return b.clone(); }
-        let b = lots::resolve_rec(self.p, s, &mut self.snap, bbl).map(|rec| {
+        let b = lots::resolve_rec_shared(self.p, s, &self.snap, bbl).map(|rec| {
             let m = self.m;
             let cond = flats::grade_of(s, &rec);
             let owner = self.owners.get(bbl).copied();

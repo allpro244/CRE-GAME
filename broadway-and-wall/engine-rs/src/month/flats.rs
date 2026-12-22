@@ -255,9 +255,9 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
     let mut first: crate::fxhash::FxMap<String, usize> = Default::default();
     for (ri, r) in s.rivals.iter().enumerate() { for b in &r.bbls { owners.insert(b.clone(), ri); first.entry(b.clone()).or_insert(ri); } }
     let owner = |b: &str| owners.get(b).copied();
-    let mut snap = lots::TownSnap::new(s, parcels);
+    let snap = lots::TownSnap::new(s, parcels);
     let keys: Vec<String> = s.econ.flatRolls.as_ref().unwrap().keys().map(String::from).collect();
-    let recs: Vec<Option<ParcelRecord>> = keys.iter().map(|b| lots::resolve_rec(parcels, s, &mut snap, b)).collect();
+    let recs: Vec<Option<std::rc::Rc<ParcelRecord>>> = keys.iter().map(|b| lots::resolve_rec_shared(parcels, s, &snap, b)).collect();
     let mut fs: Vec<F> = Vec::new();
     let (mut after, mut flat_out) = (0.0, 0.0);
     for (bbl, rec) in keys.iter().zip(recs.iter()) {

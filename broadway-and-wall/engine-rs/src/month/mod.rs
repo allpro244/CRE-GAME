@@ -1611,8 +1611,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         // tenantMarket.ts locCtx: each firm's places that matter, and what its distance costs it
         "locCtxAll" => return lots::with_parcels(|p| {
-            let mut snap = lots::TownSnap::new(s, p);
-            let c = locctx::loc_ctx(s, p, &mut snap);
+            let c = locctx::loc_ctx(s, p);
             let mut nums: Vec<f64> = vec![c.m, c.at.len() as f64, c.ind.len() as f64, c.pts.values().map(|v| v.len()).sum::<usize>() as f64];
             for (i, (fid, q)) in c.at.iter().enumerate() {
                 if i % 5 != 0 { continue; }

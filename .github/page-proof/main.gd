@@ -1,7 +1,10 @@
 extends Node
 var web: Control
-var n := 0
 var case := ""
+var watch
+var t_act := 0
+var dir := ""
+var query := "a=1"
 
 func log_line(s: String) -> void:
 	print("[%6.1f] %s" % [Time.get_ticks_msec() / 1000.0, s])
@@ -9,96 +12,84 @@ func make() -> void:
 	web = ClassDB.instantiate("WebView")
 	web.set("full_window_size", true); web.set("transparent", true); web.set("forward_input_events", true)
 	web.set("devtools", true); web.set("autoplay", true)
-	web.set("data_directory", ProjectSettings.globalize_path("user://webview"))
-	web.set("url", "res://ui/index.html?a=1")
-	web.connect("ipc_message", func(m): log_line("IPC " + str(m).left(260)))
+	web.set("data_directory", dir)
+	web.set("url", "res://ui/index.html?" + query)
+	web.connect("ipc_message", _on_ipc)
 	web.connect("page_load_started", func(u): log_line("LOAD STARTED " + str(u)))
 	web.connect("page_load_finished", func(u): log_line("LOAD FINISHED " + str(u)))
 	var t := Time.get_ticks_msec()
 	add_child(web)
 	web.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	log_line("WebView made in %d ms" % (Time.get_ticks_msec() - t))
+	watch.watch(web, dir)
+func _on_ipc(m: String) -> void:
+	if watch.hear(m):
+		return
+	log_line("IPC " + m.left(300))
+	if m == '{"t":"crash"}': web.call_deferred("load_url", "edge://crash")
+func died(keep: bool) -> void:
+	log_line("DIED: known %.1f s after the last act, keep %s" % [(Time.get_ticks_msec() - t_act) / 1000.0, keep])
+	web.queue_free(); web = null
+	if not keep: return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	query = query.replace("a=1", "a=2") if case != "loop" else "a=2&dies"
+	make()
+func _process(d: float) -> void:
+	watch.poll(d)
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey: log_line("GODOT KEY " + e.as_text())
 func _ready() -> void:
 	OS.set_environment("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--js-flags=--no-compilation-cache")
+	dir = ProjectSettings.globalize_path("user://webview")
+	watch = preload("res://page_watch.gd").new(died)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--case="): case = a.split("=")[1]
 	log_line("CASE " + case)
 	make()
-	ask()
 	run()
-func ask() -> void:
 	while true:
-		await get_tree().create_timer(1.0).timeout
-		if not web: continue
-		n += 1
-		log_line("ask %d" % n)
-		web.call("eval", "window.chrome.webview.postMessage(JSON.stringify({pong:%d,ipc:typeof window.ipc,game:!!window.__game,href:location.href,text:document.body?document.body.innerText.slice(0,120):null}))" % n)
+		await get_tree().create_timer(5.0).timeout
+		log_line("  quiet %.1f here %s lockfile listed %s, opens %s" % [watch.quiet, watch.here, DirAccess.get_files_at(dir + "/EBWebView").has("lockfile"), FileAccess.file_exists(dir + "/EBWebView/lockfile")])
 func wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
 func act(s: String) -> void:
+	t_act = Time.get_ticks_msec()
 	log_line("ACT " + s)
+func js(s: String) -> void:
+	act(s); web.call("eval", s)
 func kill(kind: String) -> void:
 	act("kill the " + kind + " process")
-	var match_ := "$_.CommandLine -match '--type=renderer'" if kind == "renderer" else "$_.CommandLine -notmatch '--type='"
-	OS.create_process("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { %s } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" % match_])
+	log_line("pid %d" % OS.create_process("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\proof\\p\\kill.ps1", kind]))
 func run() -> void:
 	await wait(6)
-	act("a key in the page"); web.call("eval", "window.key()")
+	print("folder: ", DirAccess.get_files_at(dir + "/EBWebView"))
+	js("window.key()")
 	await wait(1)
 	match case:
+		"alive":
+			js("document.getElementById('i').focus(); document.getElementById('i').value = 'typed'")
+			js("window.busy(25)"); await wait(35)
+			js("window.busy(8)"); await wait(12)
+			js("window.busy(45)"); await wait(52)
+			js("window.busy(12); location.reload()"); await wait(24)     # (the page's own reload, with marks waiting)
+			js("window.key()"); await wait(2)
 		"oom":
-			act("fill the heap"); web.call("eval", "window.fill()")
-			await wait(45)
-			act("reload()"); web.call("reload")
-			await wait(6)
-			act("a key in the page"); web.call("eval", "window.key()")
-			await wait(2)
-			act("fill the heap again"); web.call("eval", "window.fill()")
-			await wait(45)
-			act("free the node and make it again"); web.queue_free(); web = null
-			await get_tree().process_frame
-			await get_tree().process_frame
-			make()
-			await wait(8)
-			act("a key in the page"); web.call("eval", "window.key()")
-			await wait(3)
+			js("window.fill()"); await wait(120)
+			js("window.key()"); await wait(2)
+		"crash":
+			act("edge://crash"); web.call("load_url", "edge://crash"); await wait(15)
+			js("window.key()"); await wait(2)
 		"kill":
-			kill("renderer")
-			await wait(12)
-			act("load_url(game)"); web.call("load_url", "res://ui/index.html?a=2")
-			await wait(6)
-			act("a key in the page"); web.call("eval", "window.key()")
-			await wait(2)
-			act("load edge://crash"); web.call("load_url", "edge://crash")
-			await wait(12)
-			act("reload()"); web.call("reload")
-			await wait(8)
-			act("load_url(game)"); web.call("load_url", "res://ui/index.html?a=3")
-			await wait(6)
-			act("load chrome://crash"); web.call("load_url", "chrome://crash")
-			await wait(10)
-			act("reload with nothing wrong: load_url(game) then reload()"); web.call("load_url", "res://ui/index.html?a=4")
-			await wait(5)
-			web.call("reload")
-			await wait(5)
-		"busy":
-			act("busy 25 s"); web.call("eval", "window.busy(25)")
-			await wait(32)
-			act("busy 60 s"); web.call("eval", "window.busy(60)")
-			await wait(66)
+			kill("renderer"); await wait(25)
+			js("window.key()"); await wait(2)
+			kill("gpu-process"); await wait(15)
+			js("window.busy(3)"); await wait(6)
 		"browser":
-			kill("browser")
-			await wait(12)
-			act("reload()"); web.call("reload")
-			await wait(5)
-			act("load_url(game)"); web.call("load_url", "res://ui/index.html?a=2")
-			await wait(5)
-			act("free the node and make it again"); web.queue_free(); web = null
-			await get_tree().process_frame
-			await get_tree().process_frame
-			make()
-			await wait(8)
-	act("done")
+			kill("browser"); await wait(30)
+			if web: js("window.key()")
+			await wait(3)
+		"loop":
+			act("edge://crash"); web.call("load_url", "edge://crash"); await wait(60)
+	act("done, web is %s" % web)
 	get_tree().quit()

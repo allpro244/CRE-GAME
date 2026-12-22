@@ -1,9 +1,10 @@
-<!doctype html><body style="background:#246"><h1>THE GAME'S PAGE</h1><script>
-window.__game = 1;
+<!doctype html><body style="background:#246"><h1>THE GAME'S PAGE</h1><input id="i"><script>
+window.__game = Math.random().toString(36).slice(2, 7); let ticks = 0; setInterval(() => ticks++, 200);
 const say = (o) => window.ipc.postMessage(JSON.stringify(o));
-const started = performance.now();
-say({ note: "page starts", href: location.href, agent: String(navigator.userAgent.match(/Edg\/\S+/)), limit: Math.round(performance.memory.jsHeapSizeLimit / 1048576) });
-window.fill = () => { const a = []; let n = 0; const go = () => { for (let i = 0; i < 25; i++) a.push(Array.from({ length: 125000 }, (_, k) => ({ k }))); n++; if (n % 4 === 0) say({ note: "filling", heap: Math.round(performance.memory.usedJSHeapSize / 1048576) }); setTimeout(go, 0); }; go(); };
-window.busy = (s) => { say({ note: "busy starts" }); const t = performance.now(); while (performance.now() - t < s * 1000); say({ note: "busy ends" }); };
+say({ t: "note", starts: window.__game, href: location.href, limit: Math.round(performance.memory.jsHeapSizeLimit / 1048576) });
+window.addEventListener("hashchange", () => say({ t: "note", hash: location.hash, me: window.__game, ticks, field: document.activeElement && document.activeElement.id + "=" + document.activeElement.value, hist: history.length }));
+window.fill = () => { const a = []; let n = 0; const go = () => { for (let i = 0; i < 25; i++) a.push(Array.from({ length: 125000 }, (_, k) => ({ k }))); n++; if (n % 8 === 0) say({ t: "note", heap: Math.round(performance.memory.usedJSHeapSize / 1048576) }); setTimeout(go, 0); }; go(); };
+window.busy = (s) => { say({ t: "note", busy: s, me: window.__game }); const t = performance.now(); while (performance.now() - t < s * 1000); say({ t: "note", busyEnds: s, me: window.__game, ticks }); };
 window.key = () => { document.hasFocus = () => true; document.dispatchEvent(new KeyboardEvent("keydown", { key: "w", code: "KeyW" })); };
+if (location.search.includes("dies") ) setTimeout(() => { say({ t: "note", dies: 1 }); location.href = "edge://crash"; window.wantCrash = 1; say({ t: "crash" }); }, 1500);
 </script></body>

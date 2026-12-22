@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: ["oom", "kill", "busy", "browser"]
+        case: ["alive", "oom", "crash", "kill", "browser", "loop"]
     steps:
       - uses: actions/checkout@v4
       - name: a small project with the real add-on
@@ -37,9 +37,11 @@ jobs:
           $sw = [Diagnostics.Stopwatch]::StartNew(); $procs = @()
           for ($i = 0; $i -lt 130 -and -not $q.WaitForExit(2000); $i++) {
             $w = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"
+            if (-not $line) { $line = ($w | Where-Object { $_.CommandLine -match '--type=renderer' } | Select-Object -First 1).CommandLine }
             $procs += "{0,6:n1} {1}" -f $sw.Elapsed.TotalSeconds, (($w | ForEach-Object { $t = if ($_.CommandLine -match '--type=(\S+)') { $Matches[1] } else { "browser" }; if ($t -in "browser", "renderer") { "$t $($_.ProcessId) $([int]($_.PrivatePageCount/1MB))MB" } }) -join ", ")
           }
           "ended: $($q.HasExited) code $($q.ExitCode)"
+          "---- a page process' command line"; $line
           "---- processes (seconds since the start of Godot's process)"; $procs
           "---- Godot"; Get-Content out.txt; "---- errors"; Get-Content err.txt | Select-Object -Last 30
           Get-Process Godot* -ErrorAction SilentlyContinue | Stop-Process -Force

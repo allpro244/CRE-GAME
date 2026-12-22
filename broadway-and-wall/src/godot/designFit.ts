@@ -1,3 +1,4 @@
+import { isSkyKit, fitsRoofFeature, packSky, unpackSky } from "./streetSky";
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { styleOf, secondaryFacade, facadeAllowed } from "./facades";
 
@@ -119,7 +120,7 @@ export function fitFinishes(input: BuildingDesign, use: string, floors: number, 
   const style = styleOf(d.facade);
   if (!facadeAllowed(d.facade, use) || (style && floors > style.maxFloors)) {
     delete d.facade;
-    delete d.kit;
+    if (!isSkyKit(d.kit)) delete d.kit;
     delete d.kitColour;
     delete d.ground;
     delete d.top;
@@ -146,7 +147,8 @@ export function fitFinishes(input: BuildingDesign, use: string, floors: number, 
   }
   if (!crownFits(d.crown, floors)) delete d.crown;
   if (d.corner === "tower" && floors < 3) delete d.corner;
-  if (d.base && floors < (d.base === "plain" ? 1 : d.base === "arcade" ? 2 : 3)) delete d.base;
+  if (d.base && floors < (d.base === "plain" ? 1 : d.base === "arcade" ? 2 : d.base === "columns" ? 5 : 3)) delete d.base;
+  if (use === "industrial" && (d.base === "columns" || d.base === "arcade")) delete d.base;
   if (d.second) {
     const facade = secondaryFacade(d.second.facade);
     const front = styleOf(d.facade);
@@ -172,9 +174,19 @@ export function fitPlate(input: BuildingDesign, fits: string[]): BuildingDesign 
   const d = { ...input };
   if (d.roof && !isDeck(d.roof) && d.roof !== "flat" &&
       (d.roof === "mansard" ? d.second?.at !== "top" && !fits.includes("front:masonry") : !fits.includes("roof:" + d.roof))) delete d.roof;
+  if ((d.base === "columns" || d.base === "arcade") && fits.includes("base:narrow")) delete d.base;
+  if (isSkyKit(d.kit)) {
+    const sky = unpackSky(d.kit);
+    if (sky.roofFeature && !fitsRoofFeature(sky.roofFeature, fits)) {
+      delete sky.roofFeature;
+      const kit = packSky(sky);
+      if (kit) d.kit = kit;
+      else delete d.kit;
+    }
+  }
   if (d.corner === "tower" && !fits.includes("corner:tower")) delete d.corner;
   if (d.second && (fits.includes("front:glass") ||
       (d.second.at !== "top" && !fits.includes("second:bays")))) delete d.second;
   fitTop(d, fits.find(f => f.startsWith("fam:"))?.slice(4));
-  return d.crown === input.crown && d.roof === input.roof && d.corner === input.corner && d.second === input.second ? input : d;
+  return d.kit === input.kit && d.base === input.base && d.crown === input.crown && d.roof === input.roof && d.corner === input.corner && d.second === input.second ? input : d;
 }

@@ -7,7 +7,7 @@
 //   COLOR   = the building's wall colour (linear); a = flags: bit 6 party wall (no windows),
 //             bit 5 the wall looks onto the street, bit 4 a corner building
 //   CUSTOM0 = (family id, ground floor kind, door position along the wall in m or -1, seed 0..1 plus 2 for Blender surrounds and 4 for offices)
-//   CUSTOM1 = (trim colour rgb, wear 0..1 + 2 per upkeep band)
+//   CUSTOM1 = (trim colour rgb, wear 0..1 + 2 per upkeep band + 8 per frame finish)
 // and the family's numbers sit in the uniform tables fam_* (world.gd FAMS fills them), so a new
 // family is a row in world.gd, not a new material.
 //
@@ -2877,6 +2877,16 @@ void fragment() {
 	c.seed = wall_seed - (c.fitted ? 2.0 : 0.0);
 	float grade_band = floor(v_c1.a*0.5);
 	c.wear = v_c1.a-2.0*grade_band;
+	// The high bands are only set on custom Build Desk elevations.
+	if (grade_band >= 4.0) {
+		int coating = int(grade_band) / 4;
+		grade_band -= 4.0 * float(coating);
+		if (coating == 1) FE.rgb = vec3(0.0252,0.0296,0.0343);
+		else if (coating == 2) FE.rgb = vec3(0.1746,0.0865,0.0382);
+		else if (coating == 3) FE.rgb = vec3(0.3372,0.3712,0.3813);
+		else if (coating == 4) FE.rgb = vec3(0.5271,0.4020,0.2232);
+		else FE.rgb = vec3(0.7157,0.6867,0.6172);
+	}
 	vec3 trim_in = v_c1.rgb;
 	if (fam_fixed >= 0) { c.gk = 0; c.door_at = -1.0; c.seed = fract(top * 0.137); c.wear = 0.3; trim_in = vec3(0.75, 0.72, 0.66); }
 	// One coating per building. Keep the family palette, with a small

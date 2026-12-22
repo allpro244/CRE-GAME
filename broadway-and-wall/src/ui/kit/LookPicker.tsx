@@ -14,6 +14,7 @@
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { fitsRoofFeature, frontages, frontageNames, fitSky, isSkyKit, packSky, paints, roofFeatures, skyOptions, unpackSky, type StreetSky } from "@/godot/streetSky";
 import { roofFacade, topMatches } from "@/godot/designFit";
 import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, SKYLINE, DECKS, isDeck } from "@/map/real/RealCity";
 import { facadeRuns } from "@/map/deskShapes";
@@ -31,8 +32,8 @@ import "./desks.css";
 export const BASES: { key: NonNullable<BuildingDesign["base"]>; name: string; blurb: string; minFloors: number; shops: boolean }[] = [
   { key: "lobby", name: "Glass lobby", blurb: "Double-height glass lobby", minFloors: 3, shops: false },
   { key: "stone", name: "Stone base", blurb: "Rusticated stone ground storey, round-headed openings", minFloors: 3, shops: false },
-  { key: "columns", name: "Columns", blurb: "Building on columns, lobby set back", minFloors: 3, shops: false },
-  { key: "arcade", name: "Arcade", blurb: "Round arches along the street", minFloors: 2, shops: true },
+  { key: "columns", name: "Columns", blurb: "Building on columns, lobby set back 3 m on each side", minFloors: 5, shops: false },
+  { key: "arcade", name: "Arcade", blurb: "Round arches with a 3 m inset on every side", minFloors: 2, shops: true },
   { key: "plain", name: "Same as facade", blurb: "Facade runs to the pavement", minFloors: 1, shops: false },
 ];
 
@@ -191,15 +192,17 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   groundTop?: ReactNode;
 }) {
   const show = (k: LookPart) => !part || part === k;
+  const fitted = (d: BuildingDesign) => fitSky(d, projectUse, shops, floors, product);
   const setDesign = (patch: Partial<BuildingDesign>) => {
     const nd = { ...design, ...patch } as BuildingDesign;
     for (const k of Object.keys(nd) as (keyof BuildingDesign)[]) if (nd[k] === undefined) delete nd[k];
-    onDesign(nd);
+    onDesign(fitted(nd));
   };
   // a new facade drops the kit and its parts, which belong to the old one
   const pickFacade = (facade: string | undefined) => {
-    const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design;
-    onDesign(facade ? { ...rest, facade } : rest);
+    const { facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design;
+    if (!isSkyKit(rest.kit)) delete rest.kit;
+    onDesign(fitted(facade ? { ...rest, facade } : rest));
   };
   const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
 
@@ -219,7 +222,13 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   // THE CATALOGUE OPENS ON ASKING (owner, 2026-12-02): "Fits the street" keeps it shut
   const [picking, setPicking] = useState(() => !!design.facade);
   const showCatalogue = picking || !!design.facade;
-  const baseWhy = (b: (typeof BASES)[number]) => floors < b.minFloors ? `Needs ${b.minFloors}+ floors` : shops && !b.shops ? "Shops at grade keep their shopfronts: only the arcade goes over them" : undefined;
+  const bases = BASES.filter(b => (!shops || b.shops) && !(projectUse === "industrial" && ["columns", "arcade"].includes(b.key)));
+  const sky = unpackSky(fitted(design).kit);
+  const setSky = (patch: StreetSky) => setDesign({ kit: packSky({ ...sky, ...patch }) });
+  const fronts = frontages(design, projectUse, shops, floors);
+  const frontNames = projectUse === "industrial" && !shops
+    ? { ...frontageNames, steel: "Dock jambs", metal: "Dock canopy" } : frontageNames;
+  const visible = skyOptions(design, sky);
   // WHAT THE LOT AS DRAWN CAN TAKE (RealCity onPreviewFits): the landmarks
   // that fit its footprint, and whether its top is four-sided enough for a
   // pitched roof. Null while no preview is drawn; then nothing is greyed on it.
@@ -229,6 +238,8 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   // form keeps that form and its top; a row of houses or a block round a
   // court has no one top to crown; a mansard is slate over masonry.
   const streetLandmark = !!design.signature || !!fits?.includes("street:landmark");
+  const amenities = (Object.keys(roofFeatures) as (keyof typeof roofFeatures)[]).filter(k => k !== "pool" || floors >= 5);
+  const available = amenities.filter(k => fitsRoofFeature(k, fits));
   const layout = fits?.includes("layout:court") ? "court" : fits?.includes("layout:row") ? "row" : null;
   const roofFront = roofFacade(design, fits?.find(f => f.startsWith("fam:"))?.slice(4));
   const matches = ({ key }: { key: string }) => topMatches(key, roofFront);
@@ -274,8 +285,24 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   const currentSecond = design.second && secondaryFacade(design.second.facade);
   const secondMat = currentSecond && secondMats.includes(currentSecond) ? currentSecond : secondMats[0];
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
+  const summits = tops.filter(o => !o.why && SKYLINE.some(c => o.id === `crown:${c.key}`));
+  const crowns = tops.filter(o => !o.why && o.id.startsWith("crown:") && !summits.includes(o));
+  const nextCrown = Math.min(...CROWN_CHOICES.filter(c => matches(c) && c.minFloors > floors).map(c => c.minFloors));
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const topNote = [isDeck(design.roof) ? DECKS[design.roof] : null, tops.find(o => o.id === topNow)?.name].filter(Boolean).join(" · ");
+  const colors = (field: keyof typeof paints, label: string) => visible[field] && (
+    <div className="bd-pair" role="group" aria-label={label}>
+      <span className="bd-pair-k">{label}</span>
+      <div className="bd-opts">
+        <Chip on={!sky[field]} onClick={() => setSky({ [field]: undefined })}>Match</Chip>
+        {Object.entries(paints[field]).map(([key, color]) =>
+          <Chip key={key} on={sky[field] === key} onClick={() => setSky({ [field]: key })}>
+            <span className="bd-finish" aria-hidden style={{ backgroundColor: "#" + color }} />
+            {key[0].toUpperCase() + key.slice(1)}
+          </Chip>)}
+      </div>
+    </div>
+  );
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
   const runs = useMemo(() => showCatalogue && (!part || part === "facade")
     ? facadeRuns(lotsNow(), bbl, cov, floors, cls, year, design) : undefined,
@@ -344,16 +371,41 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
       </Sec>}
       {!product && <>
         {streetLandmark && (show("sky") || show("details")) && <div className="bd-sub">{landmarkWhy}</div>}
-        {show("sky") && <Sec title="Ground floor" note={design.base ? BASES.find((b) => b.key === design.base)?.blurb : shops ? "Shopfronts along the street" : "What the street does at this height"}>
-          {groundTop}
+        {show("sky") && <div className="bd-street">
+          {groundTop && <Sec title="Ground floor">{groundTop}</Sec>}
           {!streetLandmark && <>
-          {groundTop && <div className="bd-sub-h">Its look</div>}
-          <div className="bd-opts">
-            <Chip on={!design.base} title={shops ? "Shopfronts along the street" : undefined} onClick={() => setDesign({ base: undefined })}>{STREETS}</Chip>
-            {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>; })}
-          </div>
+            <Sec title={shops ? "Shopfronts" : "Street entrance"} note={
+              (design.base || design.roof || design.crown || isSkyKit(design.kit)) &&
+              <button type="button" className="bd-sky-reset" title="Reset the street and roof finishes. Keep the shops decision and the upper facade."
+                onClick={() => setDesign({ base: undefined, crown: undefined, roof: undefined, kit: isSkyKit(design.kit) ? undefined : design.kit })}>Reset looks</button>}>
+              <div className="bd-pair">
+                <span className="bd-pair-k">Base</span>
+                <div className="bd-opts">
+                  <Chip on={!design.base} onClick={() => setDesign({ base: undefined })}>{STREETS}</Chip>
+                  {bases.map(b => {
+                    const why = floors < b.minFloors ? `Needs ${b.minFloors}+ floors`
+                      : (b.key === "arcade" || b.key === "columns") && fits?.includes("base:narrow")
+                        ? "Needs 10 m across and room for a usable core after a 3 m inset" : undefined;
+                    return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ?? b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>;
+                  })}
+                </div>
+              </div>
+              {fronts.length > 0 && <div className="bd-pair">
+                <span className="bd-pair-k">{shops ? "Storefront" : "Entrance"}</span>
+                <div className="bd-opts">
+                  <Chip on={!sky.frontage} onClick={() => setSky({ frontage: undefined })}>{STREETS}</Chip>
+                  {fronts.map(k => <Chip key={k} on={sky.frontage === k} onClick={() => setSky({ frontage: k })}>{frontNames[k]}</Chip>)}
+                </div>
+              </div>}
+            </Sec>
+            {(visible.awningColor || visible.metalFinish || visible.frameFinish) && <Sec title="Finishes">
+              {colors("awningColor", "Canvas")}
+              {colors("metalFinish", "Metal")}
+              {colors("baseStone", "Masonry")}
+              {colors("frameFinish", "Windows")}
+            </Sec>}
           </>}
-        </Sec>}
+        </div>}
         {!streetLandmark && show("details") && <Sec title="Depth" note={depthNote}>
           <div className="bd-sub-h">The wall</div>
           <div className="bd-opts">
@@ -401,34 +453,46 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
               return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}</Chip>; })}
           </div>
         </Sec>}
-        {show("sky") && <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : topNote || (design.signature ? "Set by the landmark" : undefined)}>
-          <div className="bd-pair">
-            <span className="bd-pair-k">Roof</span>
-            <div className="bd-opts">
-              <Chip on={topNow === "auto"} disabled={streetLandmark} title={streetLandmark ? landmarkWhy : undefined} onClick={() => setDesign({ roof: undefined, crown: undefined })}>{STREETS}</Chip>
-              {tops.filter((o) => o.id.startsWith("roof:")).map((o) => <Chip key={o.id} on={o.id === "roof:flat" ? flat : topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+        {show("sky") && !streetLandmark && <div className="bd-street">
+          <Sec title="Roof" note={topNote || "Matches the upper facade"}>
+            <div className="bd-pair">
+              <span className="bd-pair-k">Shape</span>
+              <div className="bd-opts">
+                <Chip on={topNow === "auto"} onClick={() => setDesign({ roof: undefined, crown: undefined })}>{STREETS}</Chip>
+                {tops.filter(o => o.id.startsWith("roof:")).map(o =>
+                  <Chip key={o.id} on={o.id === "roof:flat" ? flat : topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+              </div>
             </div>
-          </div>
-          <div className="bd-pair">
-            <span className="bd-pair-k">Flat finish</span>
-            <div className="bd-opts">
-              {(Object.keys(DECKS) as (keyof typeof DECKS)[]).map(roof =>
-                <Chip key={roof} on={design.roof === roof} disabled={streetLandmark} title={streetLandmark ? landmarkWhy : undefined}
-                  onClick={() => setDesign({ roof })}>{DECKS[roof]}</Chip>)}
-            </div>
-          </div>
-          {(SKYLINE.some(matches) ? ["Skyline", "Crown"] : ["Crown"]).map(group => <div key={group} className="bd-pair">
-            <span className="bd-pair-k">{group}</span>
-            <div className="bd-opts">
-              {tops.filter(o => o.id.startsWith("crown:") &&
-                SKYLINE.some(c => o.id === `crown:${c.key}`) === (group === "Skyline")).map(o =>
-                <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>
-                  {o.name}{o.why?.startsWith("From ") && <span className="bd-sub"> · {o.why}</span>}
-                </Chip>)}
-            </div>
-          </div>)}
-          <div className="bd-sub">Choices follow {styleOf(roofFront)?.name ?? "the upper facade"}..</div>
-        </Sec>}
+            {visible.roofMetal ? colors("roofMetal", "Metal") : <>
+              <div className="bd-pair">
+                <span className="bd-pair-k">Flat finish</span>
+                <div className="bd-opts">
+                  {(Object.keys(DECKS) as (keyof typeof DECKS)[]).map(roof =>
+                    <Chip key={roof} on={design.roof === roof} onClick={() => setDesign({ roof })}>{DECKS[roof]}</Chip>)}
+                </div>
+              </div>
+              {visible.roofFeature && !layout && <div className="bd-pair">
+                <span className="bd-pair-k">Rooftop</span>
+                <div className="bd-opts">
+                  <Chip on={!sky.roofFeature || !available.includes(sky.roofFeature)} onClick={() => setSky({ roofFeature: undefined })}>{STREETS}</Chip>
+                  {available.map(k =>
+                    <Chip key={k} on={sky.roofFeature === k} onClick={() => setSky({ roofFeature: k })}>{roofFeatures[k]}</Chip>)}
+                  {available.length < amenities.length && <span className="bd-pair-k" title="Only features with space on the highest roof are available">Limited roof space</span>}
+                </div>
+              </div>}
+            </>}
+          </Sec>
+          {!layout && <Sec title="Skyline" note={Number.isFinite(nextCrown) ? `More from ${nextCrown} floors` : styleOf(roofFront)?.name}>
+            {[summits, crowns].map((options, i) => options.length > 0 && <div key={i} className="bd-pair">
+              <span className="bd-pair-k">{i ? "Crown" : "Summit"}</span>
+              <div className="bd-opts">
+                {options.map(o =>
+                  <Chip key={o.id} on={topNow === o.id} title={visible.roofMetal || sky.roofFeature ? "Replaces the current roof shape or rooftop feature" : undefined}
+                    onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+              </div>
+            </div>)}
+          </Sec>}
+        </div>}
         {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
           {floors >= SIGNATURE_MIN_FLOORS ? (
             <div className="bd-opts">

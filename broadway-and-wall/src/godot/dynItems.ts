@@ -7,6 +7,7 @@
 // here, with the Build desk's own measure (citygen/forms.mjs schemeFootprint + formTiers, the
 // player's custom stack included), so Godot draws the tiers the pro forma priced; `fp` is the
 // footprint it stands on. A building delivered in the last three months flies opening bunting.
+import { fitSky, unpackSky, type StreetSky } from "./streetSky";
 import { siteOutline, ringCentroid } from "@/map/siteRing";
 import { finish } from "./finishes";
 import { siteDetails } from "./siteDetails";
@@ -21,7 +22,7 @@ import { signatureParts, type Landmark } from "./landmarks";
 const FLOOR_M = 3.55;   // MapView: one storey, the city's
 type LL = [number, number];
 /** The design fields Godot reads (world.gd _dyn_building). */
-export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown" | "base" | "depth" | "depthAdd" | "second" | "corner" | "trim">;
+export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown" | "base" | "depth" | "depthAdd" | "second" | "corner" | "trim"> & StreetSky;
 export interface DynItem {
   product?: string; stalls?: number;
   finish?: ReturnType<typeof finish>;
@@ -69,7 +70,10 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
   const coverage = Math.min(1, Math.max(0.3, cov ?? 0.78));
   if (it.site && it.h > 0) it.fp = schemeFootprint(it.site, coverage, ringCentroid(it.site)) as LL[];
   if (!d) return it;
-  const pick: DynDesign = {};
+  // Programme changes can bypass the picker. Filter only the rendered
+  // finishes, leaving the stored scheme and its underwriting untouched.
+  const sky = fitSky(d, klass, it.shops ?? klass === "retail", it.floors, !!it.product);
+  const pick: DynDesign = unpackSky(sky.kit);
   if (d.facade) pick.facade = d.facade;
   if (d.roof) pick.roof = d.roof;
   if (d.crown) pick.crown = d.crown;

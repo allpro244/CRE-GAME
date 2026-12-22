@@ -437,3 +437,386 @@ static func build_material() -> Dictionary:
 	if ResourceLoader.exists("res://kit/ghost_words.png"):
 		m.set_shader_parameter("ghost_atlas", load("res://kit/ghost_words.png"))
 	return {"mat": m, "id": ids, "info": info}
+
+
+# Street and Sky. All the fittings share the building's mesh, in metres.
+const UV0 := [Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
+
+static func piece(mb, mat, at: Vector3, right: Vector3, size: Vector3, color: Color) -> void:
+	var x := right*size.x*0.5
+	var z := right.cross(Vector3.UP)*size.z*0.5
+	var h := Vector3.UP*size.y
+	var corners := [at-x-z,at+x-z,at+x+z,at-x+z]
+	for i in 4:
+		var a: Vector3 = corners[i]
+		var b: Vector3 = corners[(i+1)%4]
+		mb.quad(mat,a,b,b+h,a+h,Vector3.UP.cross(b-a).normalized(),UV0,Vector2.ZERO,color)
+	mb.quad(mat,corners[0]+h,corners[1]+h,corners[2]+h,corners[3]+h,Vector3.UP,UV0,Vector2.ZERO,color)
+	mb.quad(mat,corners[0],corners[1],corners[2],corners[3],Vector3.DOWN,UV0,Vector2.ZERO,color)
+
+
+# The player arcade has shallow segmental arches in the spandrel. Preserve
+# a clear 2.2 m path at the spring line even on a short ground storey.
+static func arcade_span(mb, mat, a: Vector2, b: Vector2, height: float, col: Color) -> void:
+	var dir := (b-a).normalized()
+	var out := Vector3(dir.y,0,dir.x)
+	var start := Vector3(a.x,height-0.4,-a.y)+0.34*out
+	var span := Vector3(b.x-a.x,0,a.y-b.y)
+	var rise := clampf(height-2.65,0.18,1.05)
+	for j in 8:
+		var l := j/8.0
+		var r := (j+1)/8.0
+		var p := start+span*l
+		var q := start+span*r
+		var x := p-Vector3.UP*(0.16+rise*pow(2*l-1,2))
+		var y := q-Vector3.UP*(0.16+rise*pow(2*r-1,2))
+		mb.quad(mat,p,q,y,x,out,UV0,Vector2.ZERO,col)
+		var d := out*0.66
+		mb.quad(mat,x,y,y-d,x-d,(y-x).cross(out).normalized(),UV0,Vector2.ZERO,col*0.75)
+		mb.quad(mat,p-d,q-d,y-d,x-d,-out,UV0,Vector2.ZERO,col*0.8)
+
+
+# A clipped roof follows even chamfered plates. A single plane across
+# the short axis avoids collapsing long narrow footprints to an empty inset.
+static func slope(mb, mat, ring: PackedVector2Array, top: float, fh: float, tint: Color) -> void:
+	var indices := Geometry2D.triangulate_polygon(ring)
+	if indices.is_empty(): return
+	var edge := Vector2.ZERO
+	for i in ring.size():
+		var e := ring[(i+1)%ring.size()]-ring[i]
+		if e.length_squared()>edge.length_squared(): edge=e
+	var axis := edge.normalized().orthogonal()
+	var lo := INF
+	var hi := -INF
+	for p in ring:
+		lo=minf(lo,p.dot(axis))
+		hi=maxf(hi,p.dot(axis))
+	var pitch := minf(0.42,fh*1.75/maxf(0.1,hi-lo))
+	var n := Vector3(-axis.x*pitch,1,axis.y*pitch).normalized()
+	var rim := PackedVector3Array()
+	for p in ring:
+		rim.append(Vector3(p.x,top+1.1+(p.dot(axis)-lo)*pitch,-p.y))
+	for i in ring.size():
+		var a := rim[i]
+		var b := rim[(i+1)%ring.size()]
+		var out := (b-a).cross(Vector3.UP).normalized()
+		var count := clampi(roundi(a.distance_to(b)/2.1),1,40)
+		for j in count:
+			var p := a.lerp(b,float(j)/count)
+			var q := a.lerp(b,float(j+1)/count)
+			var r := q.lerp(p,0.05)
+			var low := Vector3(p.x,top,p.z)
+			var foot := Vector3(r.x,top,r.z)
+			mb.quad(mat,p,r,foot,low,out,UV0,Vector2.ZERO,tint*(0.92 if j%3==0 else 1.0))
+			mb.quad(mat,r,q,Vector3(q.x,top,q.z),foot,out,UV0,Vector2.ZERO,tint*0.38)
+		mb.quad(mat,a,b,b+Vector3.UP*0.18,a+Vector3.UP*0.18,out,UV0,Vector2.ZERO,tint*1.45)
+	for j in range(0,indices.size(),3):
+		mb.tri(mat,rim[indices[j]],rim[indices[j+1]],rim[indices[j+2]],n,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,tint*0.58)
+
+
+static func helipad(mb, mat, at: Vector3, radius: float) -> void:
+	var paint := lin("f6f1ce")
+	piece(mb,mat,at,Vector3.RIGHT,Vector3(2*radius,0.32,2*radius),lin("465053"))
+	at.y+=0.35
+	for i in 32:
+		var a := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/32)*radius
+		var b := Vector3.RIGHT.rotated(Vector3.UP,TAU*(i+1)/32)*radius
+		mb.quad(mat,at+a*0.8,at+b*0.8,at+b*0.89,at+a*0.89,Vector3.UP,UV0,Vector2.ZERO,paint)
+	for sign_x in [-1.0,1.0]:
+		piece(mb,mat,at+Vector3.RIGHT*radius*0.24*sign_x,Vector3.RIGHT,Vector3(0.12*radius,0.03,0.85*radius),paint)
+	piece(mb,mat,at,Vector3.RIGHT,Vector3(0.36*radius,0.03,0.12*radius),paint)
+
+
+const METALS := {"bronze":"78553c","black":"292c30","brass":"b29457","aluminum":"a6afb2","graphite":"4b5054"}
+const STONES := {"limestone":"d5c7ac","sandstone":"bf9770","granite":"656564","travertine":"e5d6c1","brick":"874e3c"}
+const CANVAS := {"forest":"2b5547","navy":"253e58","wine":"813b46","cream":"e1cda4","ochre":"bb873d","black":"303337"}
+
+static func metal(style: Dictionary) -> Color:
+	var fallback := "bronze" if style.get("frontage","") in ["bronze","stone","portico"] else "graphite"
+	return Color.html(METALS.get(style.get("metalFinish",""),METALS[fallback]))
+
+
+# Model just the surround. The wall shader still owns the door, shop
+# partitions and glass, so a finish can't create a second entrance.
+static func entry(world, mb, at: Vector3, t: Vector2, clearance: float, height: float) -> void:
+	var style: Dictionary = mb.desk_style
+	var kind: String = style.frontage
+	var mat = world.band_mat
+	var frame := metal(style)
+	var stone := Color.html(STONES.get(style.get("baseStone",""),STONES.limestone))
+	var x := Vector3(t.x,0,-t.y)
+	var n := x.cross(Vector3.UP)
+	var up := Vector3.UP
+	var w := minf(clearance-0.14,3.8 if kind=="portico" else (1.95 if kind in ["stone","stoop"] else 3.25))
+	if w<1.05: return
+	var head := minf(height-0.36,3.05 if kind in ["stone","stoop"] else 3.38)
+	var masonry := kind in ["stone","stoop","portico"]
+	var face := stone if masonry else frame
+	if kind in ["glass","portico","metal","steel"]:
+		world._finish("LobbyPair",at,t,minf(1.0,w/3.15))
+	for side in [-1,1]:
+		var jamb: Vector3 = at+x*side*(w-0.20)
+		piece(mb,mat,jamb+n*0.14,x,Vector3(0.38 if masonry else 0.16,head,0.44),face)
+		piece(mb,mat,jamb+n*0.36,x,Vector3(0.09,head,0.06),frame)
+		if masonry:
+			piece(mb,mat,jamb+n*0.17,x,Vector3(0.46,0.54,0.54),stone*0.76)
+			piece(mb,mat,jamb+n*0.17+up*(head-0.22),x,Vector3(0.50,0.22,0.6),stone)
+		if kind=="portico":
+			piece(mb,mat,jamb+n*1.64,x,Vector3(0.37,head,0.37),stone)
+			piece(mb,mat,jamb+n*1.64,x,Vector3(0.52,0.44,0.52),frame)
+		if kind=="stoop":
+			for z in [0.48,1.5]:
+				piece(mb,mat,jamb+n*z,x,Vector3(0.07,1.14,0.07),frame)
+			piece(mb,mat,jamb+n+up*1.14,x,Vector3(0.09,0.08,1.18),frame)
+	if kind=="stoop":
+		for i in 3:
+			var reach := 1.67-0.34*i
+			piece(mb,mat,at+n*reach*0.5+up*(i*0.14),x,Vector3(w*2-0.24,0.14,reach),stone*(0.8+0.09*i))
+	var depth := 1.98 if kind=="portico" else (0.74 if masonry else 1.75)
+	var cap := at+up*head+n*(depth*0.5)
+	piece(mb,mat,cap,x,Vector3(2*w+0.2,0.18,depth),face)
+	piece(mb,mat,cap+up*0.18,x,Vector3(2*w+0.30,0.08,depth+0.1),frame)
+	if kind=="glass":
+		piece(mb,mat,cap+up*0.27,x,Vector3(2*w-0.06,0.05,depth-0.12),Color("83a7ad"))
+		for rail in [-0.84,-0.42,0.0,0.42,0.84]:
+			piece(mb,mat,cap+up*0.27+x*w*rail,x,Vector3(0.055,0.07,depth),frame)
+
+
+const ROOF_METAL := {"zinc":"828e95","slate":"444e5b","copper":"578c80","bronze":"79614b","charcoal":"35393b"}
+const FRAME_CODE := {"black":1,"bronze":2,"aluminum":3,"champagne":4,"white":5}
+
+static func dock_finish(mb, mat, p: Vector2, e: Vector2, height: float) -> void:
+	var x := Vector3(e.x,0,-e.y).normalized()
+	var n := x.cross(Vector3.UP)
+	var at := Vector3(p.x,0,-p.y)
+	var length := e.length()
+	var head := minf(4.5,height-0.36)
+	var frame := metal(mb.desk_style)
+	var count := maxi(1,floori(length/4.6))
+	if count<3: return
+	var step := length/count
+	if mb.desk_style.frontage=="metal":
+		var mid := at+x*length*0.5+Vector3.UP*head
+		piece(mb,mat,mid+n*0.93,x,Vector3(length-step,0.21,1.86),frame)
+		piece(mb,mat,mid+n*1.85,x,Vector3(length-step,0.34,0.09),frame*0.78)
+	else:
+		for j in range(1,count-1):
+			if j%3==0: continue
+			var center := at+x*(j+0.5)*step
+			for side in [-1,1]:
+				piece(mb,mat,center+x*side*1.91+n*0.18,x,Vector3(0.19,head,0.38),frame)
+			piece(mb,mat,center+Vector3.UP*head+n*0.18,x,Vector3(4,0.22,0.38),frame)
+
+
+const FRAMES := {"black":"2c3034","bronze":"745337","aluminum":"9da4a6","champagne":"c0aa82","white":"dcd8ce"}
+const KIT_COLORS := {"steel":"41494f","chair":"343f46","canvas":"d7bf94","timber":"957151","foliage":"567445","coping":"b8b7b0"}
+
+# Insert only the selected Blender parts into the existing concrete/trim
+# surface. These rare player roofs need no persistent prop list or new batches.
+static func kit(world, mb, name: String, at: Vector3, x: Vector3) -> void:
+	var transform := Transform3D(Basis(x,Vector3.UP,x.cross(Vector3.UP)),at)
+	var surf: Dictionary = mb._sp(world.band_mat,at)
+	for part in world.prop_meshes.get(name,[]):
+		var mesh: Mesh = part[0]
+		var xf: Transform3D = transform*part[1]
+		var arrays := mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var first: int = surf.v.size()
+		var paint := Color.html(KIT_COLORS.get(mesh.resource_name.trim_prefix(name+"_"),"888987"))
+		surf.v.append_array(xf * verts)
+		for i in verts.size():
+			surf.n.append((xf.basis*normals[i]).normalized())
+			surf.uv.append(Vector2.ZERO)
+			surf.uv2.append(Vector2.ZERO)
+			surf.c.append(paint)
+		for i in indices: surf.idx.append(first+i)
+
+
+const ROOF_SPACE := {"tank":Vector2(2.2,2.2),"screen":Vector2(4.5,2.6),"solar":Vector2(3.5,2.4),
+	"terrace":Vector2(5.5,3.7),"pool":Vector2(7.8,4.3),"garden":Vector2(5.0,3.5)}
+
+static func rooftop(world, mb, ring: PackedVector2Array, h: float, kind: String) -> bool:
+	if not ROOF_SPACE.has(kind): return false
+	# Align everything with the long edge. Reject clipped wings, corners
+	# and light courts with the same clearance test as the city plant.
+	var edge := Vector2.ZERO
+	for i in ring.size():
+		var e := ring[(i+1)%ring.size()]-ring[i]
+		if e.length_squared()>edge.length_squared(): edge=e
+	var u := edge.normalized()
+	var frame := Transform2D(u,-u.orthogonal(),world._centroid(ring))
+	var plate := frame.affine_inverse()*ring
+	var pos := Vector2.ZERO
+	var space: Vector2 = ROOF_SPACE[kind]
+	if not world._roof_slot(pos,space,plate,[]):
+		var fits := false
+		for corner in plate:
+			pos=corner*0.52
+			if world._roof_slot(pos,space,plate,[]):
+				fits=true
+				break
+		if not fits: return false
+	var center := frame*pos
+	var at := Vector3(center.x,h+0.05,-center.y)
+	var x := Vector3(u.x,0,-u.y)
+	var z := x.cross(Vector3.UP)
+	var up := Vector3.UP
+	var mat = world.band_mat
+	# Keep roof access clear of the equipment. Contents are in the
+	# building's local axes, so a rotated lot never turns the furniture.
+	var taken := [Rect2(pos-space,space*2).grow(0.18)]
+	if kind in ["terrace","garden","pool","tank"]:
+		for gap in [Vector2(-space.x-3.25,0),Vector2(space.x+3.25,0),Vector2(0,space.y+2.85),Vector2(0,-space.y-2.85)]:
+			if not world._roof_slot(pos+gap,Vector2(2.1,1.55),plate,taken): continue
+			var landing: Vector3 = at+x*gap.x-z*gap.y
+			piece(mb,mat,landing,x,Vector3(3.9,2.9,2.8),Color("8a8b84"))
+			piece(mb,mat,landing+up*2.9,x,Vector3(4.15,0.18,3.06),Color("485052"))
+			piece(mb,mat,landing+z*1.41,x,Vector3(1.22,2.22,0.1),Color("364348"))
+			piece(mb,mat,landing+z*1.53+up*2.28,x,Vector3(1.62,0.13,0.57),Color("c2c0b8"))
+			break
+	if kind in ["terrace","garden","pool"]:
+		# Group objects on a paved island, leaving a perimeter for access.
+		piece(mb,mat,at,x,Vector3(2*space.x,0.1,2*space.y),Color("a99b89"))
+		at+=up*0.1
+		for i in [-1,1]:
+			var strip: Vector3 = at+z*i*(space.y-0.1)
+			piece(mb,mat,strip,x,Vector3(space.x*2,0.12,0.2),Color("594e46"))
+		for i in [-1,1]:
+			var delta := Vector2(0,(space.y+2.7)*i)
+			if not world._roof_slot(pos+delta,Vector2(4.38,1.55),plate,taken): continue
+			var row: Vector3 = at-z*delta.y-up*0.1
+			kit(world,mb,"deck_planter",row+x*3.06,x)
+			kit(world,mb,"deck_planter",row-x*3.06,x)
+			kit(world,mb,"deck_planter" if kind=="garden" else "deck_umbrella",row,x)
+	match kind:
+		"tank":
+			kit(world,mb,"tank",at,x)
+		"screen":
+			piece(mb,mat,at,x,Vector3(8.2,2.65,4.3),Color("454f55"))
+			for j in 8:
+				piece(mb,mat,at+up*(0.32+j*0.31),x,Vector3(8.48,0.15,4.58),Color("798387"))
+			for i in range(-2,3):
+				piece(mb,mat,at+x*i*2.1,x,Vector3(0.12,2.82,4.68),Color("adb5b6"))
+			piece(mb,mat,at+up*2.82,x,Vector3(8.62,0.15,4.69),Color("858d90"))
+		"solar":
+			for j in range(-2,3):
+				for k in range(-1,2):
+					var delta := Vector2(k*7.55,j*5.42)
+					if not world._roof_slot(pos+delta,space,plate,[]): continue
+					var anchor := at+x*delta.x-z*delta.y
+					for row in [-1,1]:
+						var rack: Vector3 = anchor+z*row*1.21
+						piece(mb,mat,rack-z*0.83,x,Vector3(6.3,0.69,0.16),Color("858c8a"))
+						piece(mb,mat,rack+z*0.83,x,Vector3(6.3,0.21,0.16),Color("858c8a"))
+						for col in 6:
+							var a := rack+x*(col-3)*1.12+z+up*0.18
+							var b := a+x*1.08
+							var tilt := up*0.57-z*2
+							mb.quad(mat,a,b,b+tilt,a+tilt,(up+z*0.285).normalized(),UV0,Vector2.ZERO,Color("2b4562"))
+		"pool":
+			piece(mb,mat,at,x,Vector3(12.3,0.64,6.2),Color("968f7b"))
+			piece(mb,mat,at+up*0.64,x,Vector3(12.5,0.13,6.4),Color("e4dbc8"))
+			piece(mb,mat,at+up*0.77,x,Vector3(11.7,0.04,5.6),Color("4f9caf"))
+			for rail in [-1,1]:
+				piece(mb,mat,at+x*5.75+z*0.43*rail+up*0.81,x,Vector3(0.06,0.62,0.06),Color("e8ebed"))
+			for i in 3:
+				piece(mb,mat,at-x*(6.37+i*0.18),x,Vector3(0.18,0.6-i*0.2,2.16),Color("cabda4"))
+			for side in [-1,1]:
+				kit(world,mb,"deck_planter",at+x*7*side+z*1.72,z)
+				kit(world,mb,"bal_chairs",at+z*3.8*side,x*side)
+		"terrace","garden":
+			kit(world,mb,"deck_pergola",at-x*2.45,x)
+			kit(world,mb,"bal_chairs",at-x*2.45,x)
+			kit(world,mb,"deck_umbrella" if kind=="terrace" else "deck_planter",at+x*2.25,x)
+			for side in [-1,1]:
+				for j in ([-1,0,1] if kind=="garden" else [-1,1]):
+					kit(world,mb,"deck_planter",at+x*j*3.04+z*side*2.94,x)
+	return true
+
+
+# A low, louvred mechanical penthouse spans the shaft below the antenna.
+# Use parallel offsets so all sides follow the upper facade, including cuts.
+static func crown_base(world, mb, ring: PackedVector2Array, top: float, side: float, wall: Color, stepped: bool) -> float:
+	var level := 0.0
+	var center: Vector2 = world._centroid(ring)
+	var radius := INF
+	for i in ring.size():
+		var nearest := Geometry2D.get_closest_point_to_segment(center,ring[i],ring[(i+1)%ring.size()])
+		radius=minf(radius,center.distance_to(nearest))
+	if radius<2.0: return 0.0
+	var finish := wall.linear_to_srgb().lerp(Color("737678"),0.28)
+	for j in (2 if stepped else 1):
+		var off := Geometry2D.offset_polygon(ring,-radius*(0.51+j*0.19))
+		if off.size()!=1 or not Geometry2D.is_point_in_polygon(center,off[0]): break
+		var plate: PackedVector2Array = world._ccw(off[0])
+		var y := top+level
+		var rise := clampf(minf(top*0.075,side*0.122),1.65,3.7)*(1.0-0.23*j)
+		var all := []
+		for point in plate: all.append(true)
+		var indices := Geometry2D.triangulate_polygon(plate)
+		for i in range(0,indices.size(),3):
+			var a := plate[indices[i]]
+			var b := plate[indices[i+1]]
+			var c := plate[indices[i+2]]
+			mb.tri(world.band_mat,Vector3(a.x,y+rise,-a.y),Vector3(b.x,y+rise,-b.y),Vector3(c.x,y+rise,-c.y),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Color("505759"))
+		world._band(mb,plate,all,y,y+rise,0.07,finish*0.54)
+		for k in 4:
+			var h := y+rise*(0.19+0.18*k)
+			world._band(mb,plate,all,h,h+0.10,0.15,finish)
+		world._band(mb,plate,all,y+rise-0.18,y+rise+0.06,0.21,finish)
+		level+=rise
+	return level
+
+
+static func shop_canopies(world, mb, p: Vector2, t: Vector2, n: Vector2, nb: int, b: float, yi: float, front: String, material: Color) -> void:
+	var width := b-0.24
+	var depth := 1.68 if front=="metal" else (0.8 if front=="bronze" else 1.12)
+	for j in nb:
+		var mid := p+t*((j+0.5)*b)
+		var at: Vector3 = world.g3(mid.x,mid.y,yi)
+		var axis := Vector3(t.x,0,-t.y)
+		var out := Vector3(n.x,0,-n.y)
+		piece(mb,world.band_mat,at+out*depth*0.5,axis,Vector3(width,0.12,depth),material)
+		piece(mb,world.band_mat,at+out*depth-Vector3.UP*0.1,axis,Vector3(width,0.23,0.08),material*1.16)
+		if front=="steel":
+			for side in [-1,1]:
+				var x: float = (j+0.5)*b+side*width*0.23
+				world._relief(mb,p,t,x,0.085,0.0,yi,0.19,material)
+			world._relief(mb,p,t,(j+0.5)*b,width,0.74*yi,0.74*yi+0.095,0.22,material)
+		elif front=="bronze":
+			world._relief(mb,p,t,(j+0.5)*b,width,0.14,0.46,0.14,material*0.85)
+
+
+static func gable(world, mb, A: Vector3, B: Vector3, C: Vector3, E: Vector3, R0: Vector3, R1: Vector3, kind: String, col: Color, seed: float) -> void:
+	var w := B.distance_to(C)
+	# Vertical gable ends need outward normals. An up normal left one
+	# triangle facing into the building when viewed from the street.
+	var front := (B-A).normalized()
+	if kind=="gambrel":
+		var break_h := Vector3.UP*minf(3.1,w*0.24)
+		var P := A.lerp(E,0.17)+break_h
+		var Q := B.lerp(C,0.17)+break_h
+		var S := E.lerp(A,0.17)+break_h
+		var T := C.lerp(B,0.17)+break_h
+		R0.y=A.y+break_h.y+minf(2.1,w*0.13)
+		R1.y=R0.y
+		world._metal_pitch(mb,A,B,Q,P,col,seed)
+		world._metal_pitch(mb,C,E,S,T,col,seed)
+		mb.quad(world.band_mat,A,E,S,P,-front,UV0,Vector2.ZERO,col*0.85)
+		mb.quad(world.band_mat,B,C,T,Q,front,UV0,Vector2.ZERO,col*0.85)
+		A=P
+		B=Q
+		C=T
+		E=S
+	world._metal_pitch(mb,A,B,R1,R0,col,seed)
+	world._metal_pitch(mb,C,E,R0,R1,col,seed)
+	if kind=="hip":
+		world._metal_pitch(mb,B,C,R1,R1,col,seed)
+		world._metal_pitch(mb,E,A,R0,R0,col,seed)
+		return
+	var right := (C-B).cross(R1-B).normalized()
+	var left := (A-E).cross(R0-E).normalized()
+	mb.tri(world.band_mat,B,C,R1,right if right.dot(front)>0 else -right,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,col)
+	mb.tri(world.band_mat,E,A,R0,left if left.dot(front)<0 else -left,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,col)

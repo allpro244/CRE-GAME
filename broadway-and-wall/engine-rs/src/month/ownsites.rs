@@ -192,12 +192,10 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
                 continue;
             }
             if !(b > 0.0) || b < max(w, sv) { continue; }
-            let Some((kr, hbu)) = lot.as_ref().and_then(|l| Some((&l.kr, l.sc.as_ref()?))) else { continue };
+            let Some(hbu) = lot.as_ref().and_then(|l| l.sc.as_ref()) else { continue };
             if !(hbu.psf > 0.0) { continue; }
             let use_ = super::land::class_of(hbu.use_);
             let mut floors = hbu.floors;
-            let infill = crate::land::value::physical_max_floors(rec.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
-            if floors > infill { floors = infill; }
             let cap = match use_ { "retail" => Some(crate::land::value::RETAIL_FLOORS_MAX), "industrial" => Some(crate::land::value::INDUSTRIAL_FLOORS_MAX), _ => None };
             if let Some(c) = cap { if floors > c { floors = c; } }
             let product = hbu.product.map(|i| crate::land::products::PRODUCTS[i].key);

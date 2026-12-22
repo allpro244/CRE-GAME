@@ -7,8 +7,11 @@ mod deco;
 mod fold;
 mod frames;
 mod gothic;
+mod ladies;
 mod liner;
+mod lofts;
 mod mainst;
+mod manor;
 mod precast;
 mod rods;
 mod saw;
@@ -31,8 +34,11 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "fold", mats: include_str!("../../mats/fold.txt"), build: fold::build },
     Design { key: "frames", mats: include_str!("../../mats/frames.txt"), build: frames::build },
     Design { key: "gothic", mats: include_str!("../../mats/gothic.txt"), build: gothic::build },
+    Design { key: "ladies", mats: include_str!("../../mats/ladies.txt"), build: ladies::build },
     Design { key: "liner", mats: include_str!("../../mats/liner.txt"), build: liner::build },
+    Design { key: "lofts", mats: include_str!("../../mats/lofts.txt"), build: lofts::build },
     Design { key: "mainst", mats: include_str!("../../mats/mainst.txt"), build: mainst::build },
+    Design { key: "manor", mats: include_str!("../../mats/manor.txt"), build: manor::build },
     Design { key: "precast", mats: include_str!("../../mats/precast.txt"), build: precast::build },
     Design { key: "rods", mats: include_str!("../../mats/rods.txt"), build: rods::build },
     Design { key: "saw", mats: include_str!("../../mats/saw.txt"), build: saw::build },

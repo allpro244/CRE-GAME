@@ -47,13 +47,11 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             if name=="land.lotValue" {json!(lp.value(&bare))}
             else {json!(credit::leased_fee_value(&get!(GroundLease,a[2]),&lp,&bare,&e,num(a,3),num(a,4)))}
         }
-        // [what the lessee may build, its floors, the lot's legal FAR, the envelope], or [] when it builds nothing
+        // [what the lessee may build, its floors], or [] when it builds nothing
         "land.lesseeProgram"=>lots::with_parcels(|p|{
             let mut snap=lots::TownSnap::new(s,p);
             let Some((sf,floors))=groundlease::ground_lessee_buildable_sf(s,p,&mut snap,key,klass(0).expect("use")) else {return json!([])};
-            let bare=groundlease::bare_land_rec(p,s,&mut snap,key).expect("the lot");
-            let far=groundlease::far_max_for(&bare);
-            json!([sf,floors,far,bare.lotArea.0*far])
+            json!([sf,floors])
         }),
         "land.propertyCf"=>lots::with_parcels(|p|json!(summary::portfolio_property_monthly_cf(s,p,&mut lots::TownSnap::new(s,p)))),
         "reo.reservation"=>json!(engine_rs::actions::portfolio::book_reservation(&get!(PortfolioListing,a[0]))),

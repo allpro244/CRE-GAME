@@ -71,6 +71,7 @@ const FITS := {
 	"mainst": [8.9, 46.0, 1, 4], "fold": [9.4, 60.0, 1, 3], "vaults": [9.0, 46.0, 1, 3], "saw": [10.4, 80.0, 1, 4], "sheds": [9.0, 54.0, 1, 4],
 	"steps": [9.0, 54.0, 4, 10, 4.0], "liner": [9.0, 56.0, 1, 14, 5.0], "precast": [9.0, 54.0, 3, 30, 6.0],
 	"frames": [13.0, 45.0, 5, 30, 4.5], "rods": [13.0, 45.0, 6, 90, 12.0], "arches": [13.0, 45.0, 5, 90, 12.0], "gothic": [13.0, 45.0, 9, 60, 12.0],
+	"lofts": [8.9, 46.0, 1, 7], "ladies": [8.9, 45.0, 2, 5], "manor": [9.0, 45.0, 3, 22, 6.0],
 	"deco": [13.0, 49.0, 9, 90, 12.0], "stairs": [13.0, 49.0, 6, 90, 12.0], "stone": [13.0, 49.0, 7, 90, 12.0], "bronze": [13.0, 49.0, 7, 90, 12.0],
 }
 const ANY := [8.5, 60.0, 1, 90]
@@ -85,10 +86,10 @@ const TOWERS := {
 }
 # The street levels of a design that have shops (1 to 3), where some have none; the other designs trade on every one.
 const SHOPS := {"saw": [2], "sheds": [2], "steps": [1, 2], "liner": [2, 3], "precast": [2], "frames": [2], "rods": [2], "arches": [2], "gothic": [2],
-	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2]}
+	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2], "lofts": [2], "ladies": [2], "manor": [2]}
 
 # How often the town has each finish of a design, where not all three alike: the bold ones stay a surprise.
-const COMMON := {"mainst": [5, 3, 2], "vaults": [3, 3, 2], "fold": [3, 3, 2], "liner": [5, 2, 3], "deco": [6, 3, 1], "frames": [4, 3, 2], "rods": [4, 3, 2], "bronze": [4, 2, 3],
+const COMMON := {"mainst": [5, 3, 2], "vaults": [3, 3, 2], "fold": [3, 3, 2], "liner": [5, 2, 3], "deco": [6, 3, 1], "frames": [4, 3, 2], "rods": [4, 3, 2], "bronze": [4, 2, 3], "lofts": [5, 3, 3], "ladies": [4, 2, 3],
 	"t_gilt": [3, 2, 0], "t_spire": [3, 1, 0], "t_lattice": [3, 1, 0], "t_split": [1, 0, 0], "t_granite": [1, 0, 0], "t_bronze": [1, 0, 0]}
 
 
@@ -109,9 +110,16 @@ func pick(cls: String, year: int, floors: int, fam: String, bbl: String) -> Stri
 		"strip", "streamline", "motel":
 			if cls == "retail" and floors <= 3: key = "mainst" if year < 1946 or r < 0.30 or floors == 3 else ("fold" if year < 1982 and r < 0.72 else "vaults")
 			elif k != "strip": key = "liner"
-		"flex", "distribution", "ind4", "ind3", "ind2": key = "saw" if cls == "industrial" and (floors <= 2 or (floors <= 4 and r < 0.5)) else ""
-		"queenanne", "roman", "bayard": key = "mainst" if cls == "retail" and floors <= 2 and r < 0.65 else ""
-		"veil": key = "vaults" if cls == "retail" and floors <= 2 else ""
+		"flex", "distribution", "ind4", "ind3", "ind2", "ind1":
+			if cls == "industrial": key = "saw" if floors <= 2 or (floors <= 4 and r < (0.3 if year < 1946 else 0.6)) else "lofts"
+		"queenanne", "roman", "bayard", "brick", "italianate", "federal":
+			if cls == "retail" and floors <= 2: key = "mainst" if r < 0.6 else "ladies"
+			elif homes and floors <= 4 and year >= 1950: key = "sheds" if r < 0.45 else ("mainst" if r < 0.8 or floors > 3 else "vaults")
+			elif homes and floors <= 5 and year < 1926 and (k == "queenanne" or r < 0.6): key = "ladies"
+		"veil":
+			if floors <= 2 and cls == "retail": key = "vaults"
+			elif floors <= 3 and cls != "retail": key = "sheds" if r < 0.3 else ("vaults" if r < 0.55 else "")
+			elif floors < 12 and cls == "retail": key = "liner" if r < 0.36 else (["frames", "arches"][int(r * 50.0) % 2] if r < 0.66 and floors >= 5 else "")
 		"garden": key = "sheds"
 		"podium": key = "steps"
 		"waffle", "breuer", "concrete":
@@ -123,7 +131,9 @@ func pick(cls: String, year: int, floors: int, fam: String, bbl: String) -> Stri
 		"madison", "avenue", "exchange":
 			if floors >= 7: key = "stairs" if year >= 1976 and r < 0.5 else "bronze"
 		"harbor", "fluted", "facet": key = "stairs" if cls in ["office", "hotel"] and year >= 1976 and year < 2004 and floors >= 6 and r < 0.4 else ""
-		"sutton", "rivercourt": key = "stone" if year >= 1978 and floors >= 7 and r < 0.35 else ""
+		"sutton", "rivercourt":
+			if year >= 1978 and floors >= 7 and r < 0.35: key = "stone"
+			elif floors <= 22 and r > 0.4: key = "manor"
 		"parkstone": key = "stone" if floors >= 7 else "frames"
 		"petal": key = "stone" if floors >= 7 else "frames"
 		"artdeco": key = "deco" if floors >= 9 else ("liner" if year >= 1926 else "")
@@ -132,7 +142,24 @@ func pick(cls: String, year: int, floors: int, fam: String, bbl: String) -> Stri
 		"screen", "clinic": key = "rods"
 		"vault": key = "arches"
 		"gothic": key = "gothic"
+	if key == "" and floors >= 12 and year >= 1996 and k in GLASSY: key = _of_now(cls, floors, world._h(bbl + ":now"))
 	return key if designs.has(key) else ""
+
+
+# Tall buildings of our own time: more than half are a whole design, so the towers that go up in a game do not add glass box to
+# glass box. [design, share, most floors]
+const GLASSY := ["harbor", "facet", "prism", "outrigger", "fluted", "veil", "kent", "sculpted", "brooklyntower"]
+const OF_NOW := {
+	"office": [["rods", 0.26, 90], ["bronze", 0.18, 90], ["frames", 0.12, 24]],
+	"hotel": [["arches", 0.18, 90], ["rods", 0.16, 90], ["bronze", 0.12, 90], ["frames", 0.12, 30]],
+	"": [["arches", 0.20, 90], ["stone", 0.20, 90], ["frames", 0.16, 30]],
+}
+static func _of_now(cls: String, floors: int, r: float) -> String:
+	for d in OF_NOW.get(cls, OF_NOW[""]):
+		if floors > d[2]: continue
+		if r < d[1]: return d[0]
+		r -= d[1]
+	return ""
 
 
 # The signature tower of a tall building nobody designed, or "": the taller it is the likelier. Which one goes by the quarter

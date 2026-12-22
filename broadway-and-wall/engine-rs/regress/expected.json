@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "843cd04e6676b5a0",
+  "fnv": "90320d865c1ba4bd",
   "month": 1,
   "cash": 2505701,
-  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
+  "why": "#1877: no height or floor area limits, only cost and what has really been built"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f225d4822363cefe",
+  "fnv": "70850ce692b8af06",
   "month": 13,
   "cash": 1856821.045688703,
-  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
+  "why": "#1877: no height or floor area limits, only cost and what has really been built"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9276b6ff53873261",
+  "fnv": "ff8701414bb8e471",
   "month": 61,
   "cash": 1976206.1874691604,
-  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
+  "why": "#1877: no height or floor area limits, only cost and what has really been built"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7d61fad7890443ec",
+  "fnv": "cc6d30e71e780e34",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
+  "why": "#1877: no height or floor area limits, only cost and what has really been built"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4b28bdfe59a420e4",
+  "fnv": "bd1b3f60b66cacc2",
   "month": 240,
   "cash": 137765.21712741666,
-  "why": "#1870: height costs what its sources say, builders find the height that pays, a site under contract is off the market"
+  "why": "#1877: no height or floor area limits, only cost and what has really been built"
  }
 }

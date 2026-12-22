@@ -206,7 +206,6 @@ fn record_split(s: &mut GameState, i: usize, added: &mut Vec<String>) -> Result<
     for r in &recs {
         if r.bbl == parent { continue; }
         if let Some(a) = s.landAdj.get(&parent).copied() { s.landAdj.set(&r.bbl, a); }
-        if let Some(z) = s.zoneUse.as_ref().and_then(|m| m.get(&parent)).cloned() { s.zoneUse.as_mut().unwrap().set(&r.bbl, z); }
     }
     let month = s.month.0;
     let cost = sp(s, i).cost.0;

@@ -127,6 +127,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "leaseUpMonthsOf" => ret(jn(crate::month::econ::lease_up_months_of(&s.econ, &super::text(args, 1), num(args, 2), num(args, 3), num(args, 4), arg(args, 5).as_bool().unwrap_or(true)))),
         "maxCoverageFor" => ret(jn(max_coverage_for(&super::text(args, 0), super::ordered_mix(1, &[]).as_ref()))),
         "maxFloorsFor" => { let (c, u) = (num(args, 1), arg(args, 2).as_str().map(String::from)); ret(rec_arg(s, args, 0).map_or(Value::Null, |r| jn(max_floors_for(&r, c, u.as_deref())))) }
+        // the height each use pays best at on the lot, None where it cannot be built (a mixed building's: its flats')
+        "bestFloors" => { let u = arg(args, 1).as_str().map_or(crate::land::MIXED, |u| class_ix(u).unwrap_or(crate::land::market::MULTIFAMILY)); ret(rec_arg(s, args, 0).and_then(|r| {
+            let (kr, mk) = crate::month::land::rec_of(&r, &s.econ).zip(crate::month::land::market_kept(&s.econ))?;
+            crate::land::best_heights(&kr, &crate::land::Ctx::new(&mk)).get(u.min(3)).copied().flatten()
+        }).map_or(Value::Null, jn)) }
         "zoningEnvelope" => {
             let u = super::text(args, 1);
             ret(rec_arg(s, args, 0).map_or(Value::Null, |r| {
@@ -1159,8 +1164,8 @@ fn dominant_of_arg() -> String {
     for (k, v) in &pairs { if best.is_none() || *v > bv { best = Some(k); bv = *v; } }
     best.unwrap_or("office").to_string()
 }
-/// proforma.ts farMaxFor
-fn far_max_for(r: &ParcelRecord) -> f64 { crate::jsnum::max(crate::jsnum::max(r.farMaxComm.0, r.farMaxRes.0), 2.0) }
+/// The most floor area to a lot's own size that could stand on it (a landmark keeps what it has).
+fn far_max_for(r: &ParcelRecord) -> f64 { let c = crate::land::value::MAX_COVERAGE[0]; r.frozenFar.map_or_else(|| c * max_floors_for(r, c, None), |f| f.0) }
 /// proforma.ts maxCoverageFor: a use's own limit; a mixed programme's, the tightest of its uses' (devMix's stack when
 /// none is given).
 fn max_coverage_for(u: &str, mix: Option<&JsMap<JsNum>>) -> f64 {
@@ -1174,11 +1179,10 @@ fn max_coverage_for(u: &str, mix: Option<&JsMap<JsNum>>) -> f64 {
 /// use's own limit (shops and sheds two).
 fn max_floors_for(r: &ParcelRecord, coverage: f64, u: Option<&str>) -> f64 {
     use crate::jsnum::{max, min};
-    let zoning = max(1.0, (far_max_for(r) / max(0.08, coverage)).ceil());
-    let lot = r.lotArea.0;
-    let plate = lot * max(0.08, coverage);
+    let c = max(0.08, coverage);
     let f = |x: Option<JsNum>| x.map_or(0.0, |v| v.0);
-    let physical = if lot != 0.0 && !lot.is_nan() { max(1.0, min(zoning, crate::land::value::physical_max_floors(plate, f(r.lotFront), f(r.lotDepth)))) } else { zoning };
+    let kept = max(1.0, r.frozenFar.map_or(f64::INFINITY, |v| (v.0 / c).ceil()));
+    let physical = min(kept, crate::land::value::physical_max_floors(r.lotArea.0 * c, f(r.lotFront), f(r.lotDepth)));
     match u { Some("retail") => min(physical, 2.0), Some("industrial") => min(physical, 2.0), _ => physical }
 }
 

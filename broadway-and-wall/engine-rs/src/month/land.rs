@@ -61,7 +61,7 @@ fn and(x: Option<&Value>, f: &dyn Fn(&Value) -> R<Value>) -> R<Option<Value>> {
 fn market_value(e: &Value) -> R<Value> {
     let mut m = Map::new();
     let mut put = |k: &str, v: Option<Value>| { if let Some(v) = v { m.insert(k.into(), v); } };
-    for k in ["locIdxMean", "landIdx", "cpi", "infillShare", "costIdx", "costInputIdx", "indexRate", "landSeedW",
+    for k in ["locIdxMean", "landIdx", "cpi", "costIdx", "costInputIdx", "indexRate", "landSeedW",
         "locIdxDevP90", "creditIdx", "constructionAppetite", "taxMult", "priceLevel"] {
         put(k, get(e, k).cloned());
     }
@@ -115,7 +115,7 @@ impl<V: serde::Serialize> Field for crate::state::JsMap<V> {
 fn econ_fields(e: &Econ) -> Option<Value> {
     let mut m = Map::new();
     macro_rules! put { ($($f:ident),*) => { $( if let Some(v) = e.$f.field() { m.insert(stringify!($f).into(), v.ok()?); } )* } }
-    put!(locIdxMean, landIdx, cpi, infillShare, costIdx, costInputIdx, indexRate, landSeedW, locIdxDevP90, creditIdx,
+    put!(locIdxMean, landIdx, cpi, costIdx, costInputIdx, indexRate, landSeedW, locIdxDevP90, creditIdx,
         constructionAppetite, taxMult, priceLevel, tenderExp, locIdxMeanBy, cityVac, streetVac, sublet, stock, pipeline,
         classDrvTrend, rentIdx, effRentIdx, rentExp, capRate, occupied, absorb12, turnMeas, pool, darkSf, landSigma, filed,
         planRho, capFit, locRisk, landQueue, bands, locBands, tierCtx, opexIdx, deskPx, gov);
@@ -190,7 +190,7 @@ fn market_key(e: &Econ, out: &mut Vec<u64>) {
     fn by<V>(o: &mut Out, m: &JsMap<V>, f: impl Fn(&mut Out, &V)) { for u in CLASSES { opt(o, m.get(u), &f); } }
     let o = out;
     for x in [&e.landIdx, &e.costIdx, &e.indexRate, &e.creditIdx] { n(o, x); }
-    for x in [&e.locIdxMean, &e.cpi, &e.infillShare, &e.costInputIdx, &e.landSeedW, &e.locIdxDevP90, &e.constructionAppetite, &e.taxMult, &e.priceLevel] { opt(o, x.as_ref(), n); }
+    for x in [&e.locIdxMean, &e.cpi, &e.costInputIdx, &e.landSeedW, &e.locIdxDevP90, &e.constructionAppetite, &e.taxMult, &e.priceLevel] { opt(o, x.as_ref(), n); }
     opt(o, e.tenderExp.as_ref(), |o, t| { ns(o, &t.loads); ns(o, &t.markup); });
     for m in [&e.cityVac, &e.stock, &e.pipeline, &e.rentIdx, &e.capRate, &e.occupied, &e.absorb12] { by(o, m, n); }
     for m in [&e.locIdxMeanBy, &e.streetVac, &e.sublet, &e.classDrvTrend, &e.effRentIdx, &e.rentExp, &e.turnMeas, &e.pool, &e.darkSf, &e.landSigma, &e.filed, &e.planRho] { opt(o, m.as_ref(), |o, m| by(o, m, n)); }
@@ -225,12 +225,13 @@ fn opt(x: Option<f64>, absent: f64) -> R<f64> { match x { None => Ok(absent), So
 pub fn rec_of(r: &ParcelRecord, e: &Econ) -> Option<Rec> { rec_buf(r, e).map(|b| Rec::read(&b)) }
 
 // Internal prices include district utilization in their memo key. External packed lots keep their ABI.
-pub const PRICE_STRIDE: usize = REC_STRIDE + 1;
+pub const PRICE_STRIDE: usize = REC_STRIDE + 2;
 /// The numbers `rec_of` reads the lot from: everything the land kernel knows of it.
 pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; PRICE_STRIDE]> {
     let mut b = [0.0; PRICE_STRIDE];
     let go = |b: &mut [f64; PRICE_STRIDE]| -> R<()> {
         b[REC_STRIDE] = e.parkingFill.as_ref().map_or(f64::NAN, |d| d.get(&r.district).map_or(0.0, |v| v.0));
+        b[REC_STRIDE + 1] = r.frozenFar.map_or(f64::NAN, |v| v.0);
         b[0] = fin(r.lotArea.0)?;
         b[1] = fin(r.farMaxComm.0)?;
         b[2] = fin(r.farMaxRes.0)?;

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { typedDir } from "./rs-engine.mjs";
 
 const bundle = await build({
-  stdin: { contents: 'export * from "@/state/simClient"; export {nativeHeld, nativeLaneTown} from "@/state/nativeMonth"; export {sendState, nativeStateText, decodeNativeState} from "@/iface/runtime";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "@/state/simClient"; export {nativeHeld, nativeLaneTown, nativeRestoreCuts} from "@/state/nativeMonth"; export {sendState, nativeStateText, decodeNativeState} from "@/iface/runtime";', resolveDir: process.cwd() },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
   plugins: [{ name: "engine", setup(b) { b.onLoad({ filter: /godot.engineClient\.ts$/ }, () => ({ contents: "export const nativeEngine = globalThis.testEngine, engineLog = () => {};" })); } }],
 });
@@ -42,6 +42,7 @@ const run = (lane, name, a, b, n, read) => {
     waiting.delete(a);
     return E.state_hold(text);
   }
+  if (name === "creation_json") return E.creation_json(...a.split("\u0001"), b);
   if (name === "state_hold" && lane) texts++;
   return name === "iface_call" ? E.iface_call(a, b, read) : E[name](a, n);
 };
@@ -56,7 +57,7 @@ globalThis.testEngine = {
     return said;
   },
 };
-const { primeAhead, dropNativeGuess, monthOffThread, spanOffThread, nativeHeld, nativeLaneTown, sendState, nativeStateText, decodeNativeState } =
+const { primeAhead, dropNativeGuess, monthOffThread, spanOffThread, nativeHeld, nativeLaneTown, nativeRestoreCuts, sendState, nativeStateText, decodeNativeState } =
   await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 
 // (a decision goes to the engine as what changed, or as the page's whole text, which writes 186.0 as 186)
@@ -123,6 +124,18 @@ for (let i = 0; i < 26; i++) {
   } else if (what < 0.95) await show({ ...game, cash: game.cash + 1 });
 }
 assert.ok(most <= 13, "a turn's months and the one on screen wait at most");
+// a month that cuts a lot: the page's table takes the new lot, and so does the save opened again on the town as it was
+{
+  const town = JSON.parse(load("town0.parcels-6a0d2a4c.json.gz")), held = new Set([...game.listings.map(l => l.bbl), ...Object.keys(game.cityLoans ?? {}), ...Object.keys(game.developments)]);
+  const firm = game.rivals.find(r => r.bbls.some(b => town[b] && !held.has(b))), parent = firm.bbls.find(b => town[b] && !held.has(b)), p = town[parent];
+  const piece = bbl => ({ bbl, a: p.lotArea / 2, f: p.lotFront / 2, d: p.lotDepth, c: p.centroid });
+  await show({ ...game, splits: [{ id: 1, parent, cuts: [[[0, 0], [0, 1]]], pieces: [piece(parent), piece(`${parent}-b`)], kind: "minor", filedM: game.month, doneM: game.month, cost: 0, odds: 1, by: firm.id }] });
+  await click();
+  assert.deepEqual([game.cutOrder, parcels[`${parent}-b`]?.lotArea, parcels[parent].lotArea, bbls.at(-1)], [["s:1"], p.lotArea / 2, p.lotArea / 2, `${parent}-b`]);
+  const lots = Object.keys(town);
+  assert.deepEqual([await nativeRestoreCuts(game, town, lots, lane0), lots.at(-1), town[parent]], [[`${parent}-b`], `${parent}-b`, parcels[parent]]);
+  console.log("A month that cuts a lot, and its save opened again: the page has both lots");
+}
 clearTimeout(timer);
 dropNativeGuess();
 console.log(`${clicks} clicks, years and decisions in any order: the same bytes; months played on lane 0: ${lanes[0].runs}, on lane 1: ${lanes[1].runs}, states sent to lane 1 as text: ${texts}`);

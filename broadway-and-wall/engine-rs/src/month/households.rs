@@ -761,10 +761,6 @@ struct Mo {
     mine: HashSet<String>,
     outs: Option<(Vec<String>, HashMap<String, Vec<OutNote>>)>,
     doors: Option<(Vec<usize>, HashMap<usize, Door>)>,
-    /// THE COLUMNS THE MONTH HOLDS: the TypeScript takes `a = r.a` once before the households' loop and
-    /// writes through it until the register is compacted; were the columns reallocated in between
-    /// (`ensureCap`), its writes would go to the old ones. Set while that holds: a reallocation then stops.
-    guard: bool,
     own_move_yr: [f64; 6],
     /// The rows whose own columns (their weight aside) another household's turn has written in the households' loop:
     /// what was worked out ahead for one (`money_month`) no longer holds.
@@ -800,18 +796,25 @@ fn nv(pairs: &[(&str, f64)]) -> Vec<(String, f64)> { pairs.iter().map(|(k, v)| (
 fn fmt0(x: f64) -> String { to_locale_string(round(x)) }
 
 // ---------------------------------------------------------------- the register grows
-fn ensure_cap(mo: &Mo, r: &mut Reg, a: &mut Cols, need: usize) {
+/// Room for `need` rows: the columns double, also in the middle of a month whose town grows by more than the room it set
+/// aside (one row in sixteen and 64).
+fn ensure_cap(r: &mut Reg, a: &mut Cols, need: usize) {
     let cap0 = r.cap.0 as usize;
     if need <= cap0 { return; }
-    if mo.guard { panic!("households: the register outgrew its columns inside the month's loop (households.ts writes on through the old columns there)"); }
     let mut cap = cap0.max(64);
     while cap < need { cap *= 2; }
     let n = n_of(r);
     for c in cols!(a) { each!(c, v => { v.truncate(n); v.resize(cap, Default::default()); }) }
     r.cap = JsNum(cap as f64);
 }
-fn add_agent(mo: &Mo, r: &mut Reg, a: &mut Cols) -> usize {
-    ensure_cap(mo, r, a, n_of(r) + 1);
+/// The room a month of `n` households sets aside for the ones it adds.
+fn room_for(n: usize) -> usize {
+    #[cfg(test)]
+    if tests::NO_ROOM.get() { return n; }
+    n + 64 + (n >> 4)
+}
+fn add_agent(r: &mut Reg, a: &mut Cols) -> usize {
+    ensure_cap(r, a, n_of(r) + 1);
     let i = n_of(r);
     r.n = JsNum(r.n.0 + 1.0);
     zero_row(a, i);
@@ -822,8 +825,8 @@ fn add_agent(mo: &Mo, r: &mut Reg, a: &mut Cols) -> usize {
     i
 }
 /// A row copied whole into a new agent (`for (const k of FIELD_NAMES) a[k][i] = a[k][j]`), with its own id.
-fn clone_agent(mo: &Mo, r: &mut Reg, a: &mut Cols, from: usize) -> usize {
-    let c = add_agent(mo, r, a);
+fn clone_agent(r: &mut Reg, a: &mut Cols, from: usize) -> usize {
+    let c = add_agent(r, a);
     copy_row(a, c, from);
     a.id.set(c, r.nextId.0); r.nextId = JsNum(r.nextId.0 + 1.0);
     c
@@ -1312,7 +1315,7 @@ fn move_in(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, pool: &[us
         if inc > 0.0 && (12.0 * b.let_) / inc <= SCREEN { j = c as i64; } else if inc > best_inc { best_inc = inc; best_c = c as i64; }
     }
     if j < 0 { j = best_c; }
-    let i = add_agent(mo, r, a);
+    let i = add_agent(r, a);
     if j >= 0 {
         let j = j as usize;
         copy_row(a, i, j);
@@ -1352,7 +1355,7 @@ fn let_to(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, want: &[usi
             if donor < 0 { donor = any; }
             if donor < 0 { continue; }
         }
-        let i = clone_agent(mo, r, a, c);
+        let i = clone_agent(r, a, c);
         if donor >= 0 { let d = donor as usize; let x = w - a.wt.get(c); a.wt.add(d, -x); a.wt.set(c, w); }
         a.wt.add(c, -w);
         if a.wt.get(c) < 1e-6 { gone.set(c, 1); }
@@ -1489,7 +1492,7 @@ fn form_from_child(mo: &mut Mo, r: &mut Reg, a: &mut Cols, i: usize, pool: &[usi
         if !(others_of(a, i) > 1.0) { return false; }
         let (un0, ind0) = (a.un3.get(i), a.ind3.get(i));
         leave_home(mo, r, a, i);
-        let n = add_agent(mo, r, a);
+        let n = add_agent(r, a);
         a.wt.set(n, w); a.age.set(n, age); a.adults.set(n, 1.0); a.kids.set(n, 0.0);
         a.emp1.set(n, emp); a.wage1.set(n, wage); a.un1.set(n, un0); a.ind1.set(n, ind0);
         fill_money(&mut mo.R, a, n, wage, false, &mo.x);
@@ -1498,7 +1501,7 @@ fn form_from_child(mo: &mut Mo, r: &mut Reg, a: &mut Cols, i: usize, pool: &[usi
     }
     let mm = if j >= 0 { min(w, a.wt.get(j as usize)) } else if k >= 0 { min(w, a.wt.get(k as usize)) } else { w };
     if w > mm + 1e-6 {
-        let c = clone_agent(mo, r, a, i);
+        let c = clone_agent(r, a, i);
         a.wt.set(c, w - mm); a.wt.set(i, mm); w = mm;
     }
     let (un, ind) = (a.un3.get(i), a.ind3.get(i));
@@ -1511,7 +1514,7 @@ fn form_from_child(mo: &mut Mo, r: &mut Reg, a: &mut Cols, i: usize, pool: &[usi
         let (emp2, wage2, un2, ind2, age2) = (a.emp3.get(k), a.wage3.get(k), a.un3.get(k), a.ind3.get(k), max(18.0, a.oAge.get(k)));
         mo.stirred.set(k, 1);
         leave_home(mo, r, a, k);
-        let n = add_agent(mo, r, a);
+        let n = add_agent(r, a);
         a.wt.set(n, w); a.age.set(n, age); a.adults.set(n, 2.0); a.kids.set(n, 0.0);
         a.emp1.set(n, emp); a.wage1.set(n, wage); a.un1.set(n, un); a.ind1.set(n, ind);
         if couple {
@@ -1537,7 +1540,7 @@ fn form_from_child(mo: &mut Mo, r: &mut Reg, a: &mut Cols, i: usize, pool: &[usi
             return true;
         }
     }
-    let n = add_agent(mo, r, a);
+    let n = add_agent(r, a);
     a.wt.set(n, w); a.age.set(n, age); a.adults.set(n, 1.0); a.kids.set(n, 0.0);
     a.emp1.set(n, emp); a.wage1.set(n, wage); a.un1.set(n, un); a.ind1.set(n, ind);
     fill_money(&mut mo.R, a, n, wage, false, &mo.x);
@@ -1571,7 +1574,7 @@ fn find_home_mate(mo: &mut Mo, r: &mut Reg, a: &mut Cols, list: &[usize], gone: 
         if k == i || gone.get(k) || others_of(a, k) <= 0.0 || (max(18.0, a.oAge.get(k)) - age).abs() > 5.0 { continue; }
         if cheap > SCREEN * (pay + if is_working(a.emp3.get(k)) { a.wage3.get(k) } else { 0.0 }) { continue; }
         if a.wt.get(k) > w + 1e-6 {
-            let c = clone_agent(mo, r, a, k);
+            let c = clone_agent(r, a, k);
             let x = a.wt.get(k) - w;
             a.wt.set(c, x); a.wt.set(k, w);
         }
@@ -1582,7 +1585,7 @@ fn find_home_mate(mo: &mut Mo, r: &mut Reg, a: &mut Cols, list: &[usize], gone: 
 #[allow(clippy::too_many_arguments)]
 fn move_in_with(mo: &mut Mo, r: &mut Reg, a: &mut Cols, j: usize, couple: bool, w: f64, age: f64, emp: f64, wage: f64, un: f64, ind: f64, sav: f64) {
     let wj = a.wt.get(j);
-    if wj > w + 1e-6 { let c = clone_agent(mo, r, a, j); a.wt.set(c, wj - w); }
+    if wj > w + 1e-6 { let c = clone_agent(r, a, j); a.wt.set(c, wj - w); }
     mo.stirred.set(j, 1);
     a.wt.set(j, w); a.adults.set(j, 2.0);
     if couple {
@@ -1612,7 +1615,7 @@ fn unite(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, i0: usize, l
         let m = min(wi, wj);
         let mut rest: i64 = -1;
         if wi > m + 1e-6 {
-            let c = clone_agent(mo, r, a, i);
+            let c = clone_agent(r, a, i);
             a.wt.set(c, wi - m);
             rest = c as i64;
         }
@@ -1675,7 +1678,7 @@ fn part(mo: &mut Mo, r: &mut Reg, a: &mut Cols, i: usize, pool: &[usize], gone: 
             return;
         }
     }
-    let j = add_agent(mo, r, a);
+    let j = add_agent(r, a);
     let age = a.age.get(i);
     a.wt.set(j, w); a.age.set(j, age); a.adults.set(j, 1.0); a.kids.set(j, 0.0);
     a.emp1.set(j, emp); a.wage1.set(j, wage); a.un1.set(j, un); a.ind1.set(j, ind);
@@ -2804,7 +2807,7 @@ pub fn seed_household_register(s: &mut GameState, parcels: &P) -> Reg {
     let mut a: Cols = crate::creation::load::household_arrays(0);
     let mut mo = Mo {
         R: Rand::of(s), x: X::of(s), settling: false, ctx: None, qby: Vec::new(), held: None,
-        mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::default())), doors: None, guard: false,
+        mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::default())), doors: None,
         own_move_yr: own_move_yr(), stirred: Marks::new(0), freed: HashMap::default(),
     };
     let u0 = mo.x.unemployment.unwrap_or(0.05);
@@ -2815,7 +2818,7 @@ pub fn seed_household_register(s: &mut GameState, parcels: &P) -> Reg {
     for b in &B.list {
         let mut k = 0.0;
         while k < b.target {
-            let i = add_agent(&mo, &mut r, &mut a);
+            let i = add_agent(&mut r, &mut a);
             a.wt.set(i, r.wIsland.0); a.ten.set(i, TEN_RENT); a.blk.set(i, b.idx as f64);
             let z = mo.R.n();
             a.rent.set(i, b.let_ * exp(0.06 * z));
@@ -2853,7 +2856,7 @@ pub fn seed_household_register(s: &mut GameState, parcels: &P) -> Reg {
     let (mut score, mut inc) = (Vec::with_capacity(REGION_N), Vec::with_capacity(REGION_N));
     let mut sample_lf = 0.0;
     for _ in 0..REGION_N {
-        let i = add_agent(&mo, &mut r, &mut a);
+        let i = add_agent(&mut r, &mut a);
         let income = median_income(&mo.x) * exp(T::INCOME_SIGMA * mo.R.n());
         inc.push(income);
         fill_people(&mut mo.R, &mut a, i, &AGE_ALL, income, u0, SS_REPLACE);
@@ -2924,7 +2927,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     let m = s.month.0;
     let mut mo = Mo {
         R: Rand::of(s), x, settling: false, ctx: None, qby: Vec::new(), held: None,
-        mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::default())), doors: None, guard: false,
+        mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::default())), doors: None,
         own_move_yr: own_move_yr(), stirred: Marks::new(0), freed: HashMap::default(),
     };
     let D = read_demand(s);
@@ -2990,10 +2993,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             if out || x == EMP_UNEMP { un += w; }
         }
     }
-    let need = n_of(&r) + 64 + (n_of(&r) >> 4);
-    ensure_cap(&mo, &mut r, &mut a, need);
-    // households.ts holds the columns from here to the compaction (`const a = r.a!`)
-    mo.guard = true;
+    ensure_cap(&mut r, &mut a, room_for(n0));
     let n1 = n0;
     let mut gone = Marks::new(n1);
     if D.is_none() {
@@ -3550,7 +3550,6 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         while k < -extra { move_in(&mut mo, &mut r, &mut a, b, m, &pool, &want, &mut gone); k += 1.0; }
     }
     compact(&mut r, &mut a, &gone);
-    mo.guard = false;
     let region = (0..n_of(&r)).filter(|&i| a.ten.get(i) != TEN_RENT).count() as f64;
     if region > MERGE_AT * MAX_AGENTS { consolidate(&mut mo.R, &mut r, &mut a); }
     if D.is_none() {
@@ -3588,7 +3587,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         age_p.push(0.0);
         let mut k = 0.0;
         while k < agents {
-            let i = add_agent(&mo, &mut r, &mut a);
+            let i = add_agent(&mut r, &mut a);
             let income = r.renterInc.0 * median_income(&mo.x) * exp(T::INCOME_SIGMA * mo.R.n());
             fill_people(&mut mo.R, &mut a, i, &age_p, income, 1.0, 1.0);
             if a.emp1.get(i) == EMP_UNEMP { a.un1.set(i, UI_MONTHS + 1.0); }
@@ -3672,7 +3671,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
 fn mo_outside(s: &GameState) -> Mo {
     Mo {
         R: Rand::of(s), x: X::of(s), settling: false, ctx: None, qby: Vec::new(), held: None,
-        mine: HashSet::default(), outs: None, doors: None, guard: false, own_move_yr: own_move_yr(), stirred: Marks::new(0), freed: HashMap::default(),
+        mine: HashSet::default(), outs: None, doors: None, own_move_yr: own_move_yr(), stirred: Marks::new(0), freed: HashMap::default(),
     }
 }
 /// households.ts goalOf: what a household keeps back (its buffer of permanent income, and its deposit if it plans to buy).
@@ -3817,4 +3816,44 @@ pub(crate) fn mainland_stats(s: &GameState) -> Option<serde_json::Value> {
     let or0 = |x: Option<JsNum>| x.map_or(0.0, |v| v.0);
     put("flow", json!({ "arrived": or0(fl.arrived), "left": or0(fl.left), "formed": or0(fl.formed), "bought": or0(fl.bought), "evictions": fl.evictions.0, "foreclosures": fl.foreclosures.0 }));
     Some(Value::Object(o))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+    thread_local! { pub(super) static NO_ROOM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    fn gz(name: &str) -> String {
+        let f = std::fs::File::open(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("regress").join(name)).unwrap();
+        let mut s = String::new();
+        flate2::read::GzDecoder::new(f).read_to_string(&mut s).unwrap();
+        s
+    }
+    /// The state with its register's columns as long as its households are many; and how much longer they were.
+    fn trimmed(text: &str) -> (String, usize) {
+        let mut s: GameState = serde_json::from_str(text).unwrap();
+        let r = s.households.as_mut().unwrap();
+        let (n, cap) = (n_of(r), r.cap.0 as usize);
+        let a = r.a.as_mut().unwrap();
+        for c in cols!(a) { each!(c, v => { assert_eq!(v.len(), cap); v.truncate(n); }) }
+        r.cap = JsNum(n as f64);
+        (serde_json::to_string(&s).unwrap(), cap - n)
+    }
+    /// A town that adds more households in a month than the room set aside: the columns grow under it, and the month is
+    /// the one it would have been with room to spare.
+    #[test]
+    fn a_register_grows_in_the_middle_of_a_month() {
+        assert!(!crate::parcels_load(&gz("town0.parcels-6a0d2a4c.json.gz")).starts_with("error"));
+        assert!(!crate::adjacency_load(&gz("town0.adjacency.json.gz")).starts_with("error"));
+        let from = trimmed(&gz("conserve-550991-m012.state.json.gz")).0;
+        let month = |no_room: bool| {
+            NO_ROOM.set(no_room);
+            assert_eq!(crate::state_hold(&from), "");
+            assert!(!crate::month_run_held(r#"{"prologue":true}"#, 0).starts_with("error"));
+            trimmed(&crate::state_held())
+        };
+        let (want, got) = (month(false), month(true));
+        assert!(got.1 > 0, "the register was to grow");
+        assert!(got.0 == want.0, "the month went another way");
+    }
 }

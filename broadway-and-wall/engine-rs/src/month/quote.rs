@@ -8,7 +8,8 @@
 //! sheet's quote on a building, cheapest first. The TypeScript remembers
 //! `deskAdvance`, its reference loss and the land tape's read on their full
 //! inputs; they are worked out each time here.
-use crate::fmath::{exp, log, pow};
+use crate::fmath::{exp, log};
+use super::pows::pow;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::GameState;
 use super::lenders::{lender_appetite, nat_win, underwriting_standards};

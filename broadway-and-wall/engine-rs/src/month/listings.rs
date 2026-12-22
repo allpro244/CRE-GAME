@@ -30,7 +30,7 @@ fn put_nums(li: &mut Listing, ask: f64, listed_m: f64, expires_m: f64, reserve: 
     if let Some(r) = reserve { li.reserve = Some(JsNum(r)); }
 }
 fn mod12(x: f64) -> f64 { ((x % 12.0) + 12.0) % 12.0 }
-fn owned_by_firm(s: &GameState, bbl: &str) -> bool { s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl)) }
+fn owned_by_firm(s: &GameState, bbl: &str) -> bool { crate::state::firm_of(&s.rivals, bbl).is_some() }
 /// demand.ts isCivicLand
 pub fn is_civic_land(s: &GameState, bbl: &str) -> bool { s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) }
 
@@ -439,7 +439,7 @@ const REFI_LEAD_M: f64 = 12.0;
 pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, holder_id: &str, bbls: &[String], want: f64, max_rate_pct: f64, ltv_cap: f64) -> (f64, f64) {
     if s.streetLoans.is_none() { s.streetLoans = Some(JsMap::new()); }
     if s.holderCash.is_none() { s.holderCash = Some(JsMap::new()); }
-    let Some(h) = owners::register(s, p).into_iter().find(|c| c.id == holder_id) else { return (0.0, 0.0) };
+    let Some(h) = owners::holder_by_id(s, p, holder_id) else { return (0.0, 0.0) };
     if !(want > 0.0) { return (0.0, 0.0); }
     let mut extra: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
     // (bbl, value, noi, class, grade)
@@ -561,7 +561,7 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
         let net = s.holderCfads.as_ref().and_then(|c| c.get(&x.holderId)).map_or(0.0, |c| c.cfads.0) / 12.0 - sv.get(&x.holderId).copied().unwrap_or(0.0);
         let mut fund = max(0.0, s.holderCash.as_ref().and_then(|c| c.get(&x.holderId)).map_or(0.0, |v| v.0)) + left * max(0.0, net);
         if fund < gap {
-            let h = owners::register(s, p).into_iter().find(|c| c.id == x.holderId);
+            let h = owners::holder_by_id(s, p, &x.holderId);
             if let Some(h) = h.filter(|h| h.kind != crate::state::types::SellerKind::Lender && holderlife::estate_death_m(s, h).is_none()) {
                 let dm = deeds_of.get_or_insert_with(|| {
                     let mut m: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();

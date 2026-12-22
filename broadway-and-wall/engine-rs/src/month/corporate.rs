@@ -278,7 +278,7 @@ fn absorb(s: &mut GameState, p: &JsMap<ParcelRecord>, from: usize, into: usize) 
     rivaldebt::sync_debt(s, into);
     let m = s.month;
     let r = &mut s.rivals[from];
-    r.bbls = Vec::new(); r.debt = JsNum(0.0); r.cash = JsNum(0.0); r.uncalled = Some(JsNum(0.0)); r.aum = Some(JsNum(0.0)); r.stressMs = Some(JsNum(0.0));
+    r.bbls = Default::default(); r.debt = JsNum(0.0); r.cash = JsNum(0.0); r.uncalled = Some(JsNum(0.0)); r.aum = Some(JsNum(0.0)); r.stressMs = Some(JsNum(0.0));
     r.heldSince = Some(JsMap::new());
     r.extendedTo = None; r.balloonSale = None; r.deliveredM = None; r.fundRaise = None;
     r.failedM = Some(m);
@@ -581,7 +581,7 @@ fn retire_in_kind(s: &mut GameState, i: usize) -> bool {
     x.cash = JsNum(x.cash.0 - x.debt.0);
     x.distributed = Some(JsNum(x.distributed.map_or(0.0, |v| v.0) + max(0.0, x.cash.0)));
     x.lineBal = Some(JsNum(0.0));
-    x.debt = JsNum(0.0); x.cash = JsNum(0.0); x.bbls = Vec::new(); x.uncalled = Some(JsNum(0.0)); x.aum = Some(JsNum(0.0));
+    x.debt = JsNum(0.0); x.cash = JsNum(0.0); x.bbls = Default::default(); x.uncalled = Some(JsNum(0.0)); x.aum = Some(JsNum(0.0));
     x.heldSince = Some(JsMap::new());
     x.failedM = Some(m);
     x.endReason = Some(RivalEndReason::Retired);

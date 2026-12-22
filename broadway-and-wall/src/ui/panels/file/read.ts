@@ -565,7 +565,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       const ahead = game.noAutoCure
         ? ` Automatic pay-downs are off, so the ${monthLabel(testM)} test will fail and the cash sweep starts.`
         : debt.dscr <= 0
-          ? ` With no income no payment passes the ${monthLabel(testM)} test, and the lender keeps the building's spare cash.`
+          ? ` With nothing left after costs, no pay-down passes the ${monthLabel(testM)} test, and the lender keeps the building's spare cash.`
           : next > 0 ? ` If nothing changes, the ${monthLabel(testM)} test takes about ${usd(next)} of your cash to pay down the loan.` : "";
       out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `Coverage over the last 12 months is ${debt.dscr.toFixed(2)}×; the loan requires ${debt.minDscr.toFixed(2)}× at each quarter end.${record}${ahead}`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
     }
@@ -592,7 +592,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({
       key: "balloon", tone: debt.monthsToMaturity <= 3 ? "urgent" : "watch", verb: "Refinance",
       line: `${usd(debt.balance)} falls due ${monthLabel(debt.maturityM!)} (${debt.monthsToMaturity} mo)`,
-      why: debt.ltv !== null ? `Today: ${Math.round(debt.ltv * 100)}% of the lender's ${usd(debt.lenderV ?? 0)} appraisal${debt.dscr === null ? "" : debt.dscr > 0 ? ` · ${debt.dscr.toFixed(2)}× coverage` : " · no income in the last 12 months"}` : undefined,
+      why: debt.ltv !== null ? `Today: ${Math.round(debt.ltv * 100)}% of the lender's ${usd(debt.lenderV ?? 0)} appraisal${debt.dscr === null ? "" : debt.dscr > 0 ? ` · ${debt.dscr.toFixed(2)}× coverage` : " · it lost money over the last 12 months"}` : undefined,
       act: { kind: "bench", mode: "debt", lever: "refi", label: "See the lenders" },
     });
   }
@@ -603,7 +603,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({
       key: `end:${x.idx}`, tone: x.monthsLeft <= 1 ? "urgent" : "watch",
       verb: gone ? "Find a new tenant" : "Renew",
-      line: `${x.t.name} ${gone ? "is leaving" : "ends"} ${monthLabel(x.t.endM)} · ${sf(x.t.sf)} · ${Math.round(x.rentShare * 100)}% of rent`,
+      line: `${x.t.name} ${gone ? "is leaving" : "ends"} ${monthLabel(x.t.endM)} · ${sf(x.t.sf)} · ${Math.round(x.rentShare * 100)}% of ${f.flats ? "the rent, flats aside" : "rent"}`,
       why: gone ? (x.t.leavingFor ? `Committed to ${x.t.leavingFor}` : x.t.nonRenewWhy ?? "Notice given") : x.extend ? `They would take $${x.extend.newRent.toFixed(2)}/sf for ${longFor(x.extend.addM)} more` : undefined,
       act: !gone && x.extend
         ? { kind: "extend", idx: x.idx, label: `Extend · ${usd(x.extend.cost)}`, title: `$${x.extend.newRent.toFixed(2)}/sf to ${monthLabel(x.extend.newEndM)}. ${extendRead(x.extend)} The ${usd(x.extend.cost)} is the broker's commission, paid now.` }

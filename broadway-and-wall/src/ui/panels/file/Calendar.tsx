@@ -96,7 +96,7 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
             <>
               <b>By {monthLabel(asOf)}</b>
               {f.tenants.length > 0 && <> · {gone.length} of {f.tenants.length} lease{f.tenants.length === 1 ? "" : "s"} ended
-                · <b className={goneRent > f.rollRentYr * 0.35 ? "pf-warn" : ""}>{f.rollRentYr > 0 ? Math.round((goneRent / f.rollRentYr) * 100) : 0}% of the rent</b> ({usd(goneRent)} a year)</>}
+                · <b className={goneRent > f.rollRentYr * 0.35 ? "pf-warn" : ""}>{f.rollRentYr > 0 ? Math.round((goneRent / f.rollRentYr) * 100) : 0}% of the rent{f.flats ? ", flats aside" : ""}</b> ({usd(goneRent)} a year)</>}
               {loanDue !== null && <> · loan {loanDue <= asOf ? <b className="pf-bad">already due</b> : `due ${longFor(loanDue - asOf)} later`}</>}
               <button type="button" className="pf-link" onClick={() => setAsOf(null)}>Back to today</button>
             </>
@@ -108,7 +108,7 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
         {/* rent ending per year */}
         {f.tenants.length > 0 && (
           <>
-            <div className="pf-cal-k" title="How much of today's rent (flats aside) is on leases that end in each year.">Rent ending</div>
+            <div className="pf-cal-k" title={`How much of today's rent${f.flats ? ", flats aside," : ""} is on leases that end in each year.`}>Rent ending{f.flats ? ", flats aside" : ""}</div>
             <div className="pf-cal-lane pf-ladder">
               {ladder.map((l) => (
                 <div key={l.y} className="pf-ladder-col" style={{ left: pct(l.m), width: `${(((l.end - l.m) / span) * 100).toFixed(2)}%` }}

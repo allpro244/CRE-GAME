@@ -18,7 +18,7 @@ import { marketAppetite, gradeOf } from "@/iface/gen/rivals";
 import { houseBrokerName, brokerScore } from "@/iface/gen/broker";
 import { EARLY_FEES, EARLY_WINDOW_M } from "@/shared/broker";
 import { usd, sf, pct } from "@/ui/format";
-import { BrokerCalls, BrokerSwitch, liveBrokerCalls } from "@/ui/panels/broker";
+import { appraisedAt, BrokerCalls, BrokerSwitch, liveBrokerCalls } from "@/ui/panels/broker";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { cashToClose } from "@/ui/afford";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -86,13 +86,15 @@ function dbFull(game: GameState, parcels: ParcelTable, bbl: string): DbFull {
   // Your own buildings price on the condition you have actually let them
   // drift to; everyone else's on the street's grade, as before.
   const cond = h?.condition ?? gradeOf(game, rec);
-  // the same appraiser the desk and the lender read: the disclosed roll where there is one
-  const val = marketAppraisal(game, rec, bbl, cond, parcels);
+  // the value the building's own page shows
+  const val = h ? marketAppraisal(game, rec, bbl, cond, parcels) : appraisedAt(game, parcels, bbl);
   // NOI from the actual roll wherever there is one — yours, or the one the
   // seller has disclosed on a building that is for sale. For the rest of
   // the town's stock, which nobody has shown you and you cannot buy, it is
-  // the market model net of the tax a buyer would carry at this value.
-  const ip = inPlace(rec, game, bbl, val);
+  // the market model net of the tax a buyer would carry at this value; at
+  // the ask where there is one, as For sale and its own page work it out.
+  const asks = derive(game, "buildings.asks", () => new Map(game.listings.map((l) => [l.bbl, l.ask] as const)));
+  const ip = inPlace(rec, game, bbl, asks.get(bbl) ?? game.approaches[bbl]?.ask ?? val);
   // The rent the tenants pay, read as For sale reads it, wherever the leases
   // are known; the market's estimate for the rest of town.
   const roll = rollRead(ip, game.month, rec, game.econ);
@@ -142,7 +144,7 @@ export function BuildingDatabase() {
   }, [nativeReadsVersion(), rows, sortK, dir, cls, q, game, parcels]);
   const H = ({ k, label, num, title }: { k: string; label: string; num?: boolean; title?: string }) => (
     <th className={num ? "num" : undefined} style={{ cursor: "pointer", whiteSpace: "nowrap" }} title={title}
-        onClick={() => { if (sortK === k) setDir((d) => (d === 1 ? -1 : 1)); else { setSortK(k); setDir(-1); } setPg(0); }}>
+        onClick={() => { if (sortK === k) setDir((d) => (d === 1 ? -1 : 1)); else { setSortK(k); setDir(num ? -1 : 1); } setPg(0); }}>
       {label}{sortK === k ? (dir === -1 ? " ▾" : " ▴") : ""}
     </th>
   );
@@ -190,7 +192,7 @@ export function BuildingDatabase() {
             <H k="yr" label="Built" num />
             <H k="occ" label="Occupancy" num title="Share of the space that is rented. ~ marks an estimate, where nobody has shown you the leases." />
             <H k="rent" label="Rent $/sf" num title="Rent the tenants pay, $ per square foot a year. ~ marks a market estimate." />
-            <H k="noi" label="NOI / yr" num title={`${TIP.noi}. An estimate where you have not seen the leases.`} />
+            <H k="noi" label="NOI / yr" num title={`${TIP.noi}. ~ marks an estimate, where nobody has shown you the leases.`} />
             <H k="dmd" label="Demand" num title={TIP.dmd} />
             <H k="val" label="Value" num title="Appraised value" />
             <H k="psf" label="$/sf" num title="Appraised value per square foot" />
@@ -217,7 +219,9 @@ export function BuildingDatabase() {
               <td className={"num" + (r.rentKnown ? "" : " dim")} title={r.rentKnown ? "From its leases" : "Market estimate"}>
                 {r.rentKnown ? "" : "~"}${r.rent.toFixed(2)}
               </td>
-              <td className={"num" + (r.noi < 0 ? " neg" : "")}>{usd(r.noi)}</td>
+              <td className={"num" + (r.noi < 0 ? " neg" : r.known ? "" : " dim")} title={r.known ? "From its leases" : "Estimate: typical for this type of building"}>
+                {r.known ? "" : "~"}{usd(r.noi)}
+              </td>
               <td className="num">{r.dmd}</td>
               <td className="num">{usd(r.val)}</td>
               <td className="num">${r.psf.toFixed(0)}</td>

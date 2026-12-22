@@ -11,7 +11,7 @@ import { memo, useMemo, useRef, type PointerEvent as RPointerEvent } from "react
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { usd, sf } from "@/ui/format";
-import type { FileRead, Lens, Pick } from "./read";
+import { longFor, type FileRead, type Lens, type Pick } from "./read";
 import { tenantFill, inkOn } from "./colors";
 import { pickKey } from "./Cutaway";
 import { useNativeReads } from "@/state/nativeReads";
@@ -96,8 +96,8 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
             <>
               <b>By {monthLabel(asOf)}</b>
               {f.tenants.length > 0 && <> · {gone.length} of {f.tenants.length} lease{f.tenants.length === 1 ? "" : "s"} ended
-                · <b className={goneRent > f.rollRentYr * 0.35 ? "pf-warn" : ""}>{f.rollRentYr > 0 ? Math.round((goneRent / f.rollRentYr) * 100) : 0}% of rent</b> ({usd(goneRent)}/yr)</>}
-              {loanDue !== null && <> · loan {loanDue <= asOf ? <b className="pf-bad">already due</b> : `due ${loanDue - asOf} mo later`}</>}
+                · <b className={goneRent > f.rollRentYr * 0.35 ? "pf-warn" : ""}>{f.rollRentYr > 0 ? Math.round((goneRent / f.rollRentYr) * 100) : 0}% of the rent</b> ({usd(goneRent)} a year)</>}
+              {loanDue !== null && <> · loan {loanDue <= asOf ? <b className="pf-bad">already due</b> : `due ${longFor(loanDue - asOf)} later`}</>}
               <button type="button" className="pf-link" onClick={() => setAsOf(null)}>Back to today</button>
             </>
           )}
@@ -108,11 +108,11 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
         {/* rent ending per year */}
         {f.tenants.length > 0 && (
           <>
-            <div className="pf-cal-k" title="Share of the commercial roll's contract rent whose lease ends in each year.">Rent ending</div>
+            <div className="pf-cal-k" title="How much of today's rent (flats aside) is on leases that end in each year.">Rent ending</div>
             <div className="pf-cal-lane pf-ladder">
               {ladder.map((l) => (
                 <div key={l.y} className="pf-ladder-col" style={{ left: pct(l.m), width: `${(((l.end - l.m) / span) * 100).toFixed(2)}%` }}
-                  title={`${l.y}: ${usd(l.rent)}/yr of rent ends (${Math.round(l.share * 100)}% of the roll)`}>
+                  title={`${l.y}: leases worth ${usd(l.rent)} a year end, ${Math.round(l.share * 100)}% of the rent`}>
                   {l.share > 0 && <div className={"pf-ladder-bar" + (l.share > 0.25 ? " pf-ladder-hot" : "")} style={{ height: `${Math.max(8, (l.share / peak) * 100)}%` }} />}
                   {l.share >= 0.005 && <span className="pf-ladder-n">{Math.round(l.share * 100)}%</span>}
                 </div>
@@ -133,7 +133,7 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
         {/* the loan and the works */}
         {f.pins.length > 0 && (
           <>
-            <div className="pf-cal-k">Debt &amp; dates</div>
+            <div className="pf-cal-k">Other dates</div>
             <div className="pf-cal-lane pf-pins" style={{ height: 4 + pinRows.n * 18 }}>
               {f.pins.map((p, i) => {
                 const off = p.m > now + span;
@@ -185,12 +185,12 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
             <div className="pf-cal-k pf-cal-name">Flats</div>
             <div className="pf-cal-lane">
               <div className="pf-bar pf-bar-flats" style={{ width: "100%" }}>
-                <span>{f.flats.leased} of {f.flats.total} let · yearly leases, re-let through the year</span>
+                <span>{f.flats.leased} of {f.flats.total} let · yearly leases, ending all through the year</span>
               </div>
             </div>
           </div>
         )}
-        {rows.length === 0 && !f.flats && <div className="pf-dim pf-cal-none">No leases in place.</div>}
+        {rows.length === 0 && !f.flats && <div className="pf-dim pf-cal-none">No leases.</div>}
         {/* the date line runs through every row */}
         {asOf !== null && (
           <div className="pf-cal-row pf-scrub-row" aria-hidden>

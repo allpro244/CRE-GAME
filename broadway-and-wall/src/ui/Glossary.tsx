@@ -153,6 +153,10 @@ const TERMS: Record<string, string> = {
     "You pay interest and nothing off the loan itself. When this period ends, the monthly payment goes up.",
   "floating rate":
     "An interest rate that moves with the market, so your payment can rise or fall. A fixed rate stays the same.",
+  "appraised value":
+    "What an appraiser says a building is worth. Lenders and the property tax go by it, and it follows real sales about six months late.",
+  "mezzanine loan":
+    "A second loan behind the first. It costs more because it is paid back last.",
   promote:
     "Your extra share of a fund's profit, paid once the investors have had their money back and their preferred return.",
   NAV:

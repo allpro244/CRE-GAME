@@ -23,7 +23,7 @@ import type { GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { propertyTimeline, describePropertyEvent } from "@/iface/gen/history";
-import { returnsToDate } from "@/iface/gen/standing";
+import { quarters, returnsSoFar } from "@/ui/deedMarks";
 import type { PropertyEvent } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
 import type { FileRead } from "./read";
@@ -34,13 +34,13 @@ type Metric = "noi" | "occ" | "rent";
 const METRICS: { key: Metric; label: string; i: number; fmt: (v: number) => string }[] = [
   { key: "noi", label: "NOI", i: 3, fmt: (v) => usd(v) },
   { key: "occ", label: "Occupancy", i: 1, fmt: (v) => `${(v / 10).toFixed(0)}%` },
-  { key: "rent", label: "In-place rent", i: 2, fmt: (v) => `$${(v / 100).toFixed(2)}` },
+  { key: "rent", label: "Rent paid", i: 2, fmt: (v) => `$${(v / 100).toFixed(2)}` },
 ];
 const KIND: Record<string, { c: string; w: string }> = {
-  trade: { c: "pf-ev-trade", w: "Trade" }, "build-start": { c: "pf-ev-build", w: "Ground broken" }, delivered: { c: "pf-ev-build", w: "Opened" },
+  trade: { c: "pf-ev-trade", w: "Bought or sold" }, "build-start": { c: "pf-ev-build", w: "Work started" }, delivered: { c: "pf-ev-build", w: "Opened" },
   converted: { c: "pf-ev-build", w: "Conversion" }, "major-lease": { c: "pf-ev-lease", w: "Big lease" }, planning: { c: "pf-ev-plan", w: "Planning" },
   demolished: { c: "pf-ev-bad", w: "Demolished" }, default: { c: "pf-ev-bad", w: "Default" },
-  "tenant-out": { c: "pf-ev-bad", w: "Tenant out" },
+  "tenant-out": { c: "pf-ev-bad", w: "Tenant left" },
 };
 
 /** Which event is lit: shared by the stage and the card. */
@@ -54,7 +54,7 @@ export function HistoryStage({ f, game }: { f: FileRead; game: GameState }) {
   useNativeReads();
   const ctx = useContext(HistCtx);
   const { h, bbl } = f;
-  const rows = h.hist ?? [];
+  const rows = quarters(f.rec, h);
   const events = useMemo(() => propertyTimeline(game, bbl), [nativeReadsVersion(), game, bbl]);
   const [metric, setMetric] = useState<Metric>(f.built ? "noi" : "noi");
   const [at, setAt] = useState<number | null>(null);
@@ -124,7 +124,7 @@ export function HistoryStage({ f, game }: { f: FileRead; game: GameState }) {
         </div>
         <div className="pf-legend">
           {[...new Set(events.map((e) => (KIND[e.kind] ?? KIND.planning).c))].map((c) => (
-            <span key={c}><i className={"pf-ev-key " + c} />{Object.values(KIND).filter((k) => k.c === c).map((k) => k.w).join(" · ")}</span>
+            <span key={c}><i className={"pf-ev-key " + c} />{[...new Set(events.map((e) => KIND[e.kind] ?? KIND.planning).filter((k) => k.c === c).map((k) => k.w))].join(" · ")}</span>
           ))}
         </div>
       </div>
@@ -137,8 +137,8 @@ export function HistoryBench({ f, game, parcels }: { f: FileRead; game: GameStat
   const ctx = useContext(HistCtx);
   const { h, bbl } = f;
   const events = useMemo(() => propertyTimeline(game, bbl), [nativeReadsVersion(), game, bbl]);
-  const ret = useMemo(() => returnsToDate(game, parcels).find((r) => r.bbl === bbl) ?? null, [nativeReadsVersion(), game, parcels, bbl]);
-  const rows = h.hist ?? [];
+  const ret = useMemo(() => returnsSoFar(game, parcels).find((r) => r.bbl === bbl) ?? null, [nativeReadsVersion(), game, parcels, bbl]);
+  const rows = quarters(f.rec, h);
   const first = rows[0], last = rows[rows.length - 1];
   const yrs = first && last ? Math.max(0.25, (last[0] - first[0]) / 12) : 0;
   const dRent = first && last && first[2] > 0 ? last[2] / first[2] - 1 : null;
@@ -147,25 +147,25 @@ export function HistoryBench({ f, game, parcels }: { f: FileRead; game: GameStat
       {ret ? (
         <div className="pf-ret">
           <div className="pf-ret-top">
-            <div><span>Multiple</span><b className={ret.multiple < 1 ? "pf-bad" : ""}>{ret.multiple.toFixed(2)}×</b></div>
-            <div><span>IRR</span><b className={(ret.irr ?? 0) < 0 ? "pf-bad" : ""}>{ret.irr !== null ? `${(ret.irr * 100).toFixed(1)}%` : "after a year"}</b></div>
-            <div><span>Held</span><b>{ret.years.toFixed(1)} yrs</b></div>
+            <div title="Money back, plus what your share is worth today, for each dollar put in."><span>Multiple</span><b className={ret.multiple < 1 ? "pf-bad" : ""}>{ret.multiple.toFixed(2)}×</b></div>
+            <div title="The return a year (IRR), counting when each dollar went in and came out."><span>A year</span><b className={(ret.irr ?? 0) < 0 ? "pf-bad" : ""}>{ret.irr !== null ? `${(ret.irr * 100).toFixed(1)}%` : "after a year"}</b></div>
+            <div><span>Owned</span><b>{ret.years.toFixed(1)} yrs</b></div>
           </div>
           {/* what went in against what has come back and what is still in it */}
-          <div className="pf-ret-bars" title="Equity put in, against cash taken out plus today's equity at the mark (before selling costs)">
+          <div className="pf-ret-bars" title="The cash you put in, against the cash it has paid you plus what your share is worth today, before selling costs.">
             <div><span>In</span><p><i className="pf-ret-in" style={{ width: `${(ret.equityIn / Math.max(ret.equityIn, ret.cashBack + ret.equityNow, 1)) * 80}%` }} /><em>{usd(ret.equityIn)}</em></p></div>
             <div><span>Out</span><p>
               {ret.cashBack > 0 && <i className="pf-ret-back" style={{ width: `${(ret.cashBack / Math.max(ret.equityIn, ret.cashBack + ret.equityNow, 1)) * 80}%` }} />}
               <i className="pf-ret-now" style={{ width: `${(ret.equityNow / Math.max(ret.equityIn, ret.cashBack + ret.equityNow, 1)) * 80}%` }} />
               <em>{ret.cashBack > 0 ? `${usd(ret.cashBack)} + ` : ""}{usd(ret.equityNow)}</em></p></div>
           </div>
-          <div className="pf-stack-key"><span><i className="pf-ret-in" />Equity in</span><span><i className="pf-ret-back" />Cash back</span><span><i className="pf-ret-now" />Equity now, at the mark</span></div>
+          <div className="pf-stack-key"><span><i className="pf-ret-in" />Cash in</span><span><i className="pf-ret-back" />Cash back</span><span><i className="pf-ret-now" />Your equity today</span></div>
         </div>
-      ) : <div className="pf-lever-text pf-dim">Returns are read from this deed's own ledger; this one is pooled, a fund's, or older than the ledger.</div>}
+      ) : <div className="pf-lever-text pf-dim">This building has no record of its own: it was bought in a package, belongs to a fund, or was bought before records began.</div>}
       {first && last && rows.length > 1 && (
         <Effect rows={[
           { k: "Occupancy", a: `${(first[1] / 10).toFixed(0)}%`, b: `${(last[1] / 10).toFixed(0)}%`, tone: last[1] < first[1] - 50 ? "bad" : last[1] > first[1] + 20 ? "good" : undefined },
-          { k: "In-place rent", a: `$${(first[2] / 100).toFixed(2)}`, b: `$${(last[2] / 100).toFixed(2)}`, title: dRent !== null ? `${(dRent * 100).toFixed(0)}% in all, ${((Math.pow(1 + dRent, 1 / yrs) - 1) * 100).toFixed(1)}% a year` : undefined },
+          { k: "Rent paid, $/sf", a: `$${(first[2] / 100).toFixed(2)}`, b: `$${(last[2] / 100).toFixed(2)}`, title: dRent !== null ? `${(dRent * 100).toFixed(0)}% in all, ${((Math.pow(1 + dRent, 1 / yrs) - 1) * 100).toFixed(1)}% a year` : undefined },
           { k: "NOI", a: usd(first[3]), b: usd(last[3]), tone: last[3] < first[3] ? "bad" : "good" },
         ]} note={`From ${monthLabel(first[0])} to ${monthLabel(last[0])}, recorded each quarter.`} />
       )}

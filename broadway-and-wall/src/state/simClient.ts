@@ -49,7 +49,7 @@ export function primeAhead(s: GameState, parcels: ParcelTable, _bbls: string[], 
   if (nativeNext && nativeNext.from === s && nativeNext.parcels === parcels) return;
   dropNativeGuess();
   if (s.gameOver || flagOff("simahead")) return;
-  const p = nativeMonthAhead(s, parcels, adjacency, lane1).catch(() => null);
+  const p = nativeMonthAhead(s, parcels, adjacency, lane1, lane0).catch(() => null);
   nativeNext = { from: s, parcels, p };
 }
 

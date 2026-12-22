@@ -51,14 +51,16 @@ const ROW: Acc = Named("row");
 const MKT: Acc = Named("mkt");
 
 fn class_of<'a>(L: &'a Ledger, a: Acc<'a>) -> &'a str { match a { Slot(_) => &L.slot.cls, Named(k) => k } }
-/// Where a payment's giver, taker and flow stood in their maps the last time it was made: looked at first the next.
+/// Where a payment's giver, taker and flow stand in their maps, found the first time it is made. For one payment made
+/// again and again (the same named agents and key): the maps only grow.
 type Stood = [usize; 3];
 const UNSEEN: Stood = [usize::MAX; 3];
-/// `o[k] = (o[k] ?? 0) + v`; `at` is where `k` may stand, and then where it does.
+/// `o[k] = (o[k] ?? 0) + v`; `at` is where `k` stands, past the end where it is still to be found.
 fn add_in(m: &mut JsMap<JsNum>, k: &str, v: f64, at: &mut usize) {
-    if !m.0.get(*at).is_some_and(|x| x.0 == k) {
+    if *at >= m.0.len() {
         *at = m.position(k).unwrap_or_else(|| { m.set(k, JsNum(0.0)); m.position(k).unwrap() });
     }
+    debug_assert_eq!(m.0[*at].0, k);
     m.0[*at].1.0 += v;
 }
 fn add_to(L: &mut Ledger, a: Acc, v: f64, at: &mut usize) { match a { Slot(n) => L.slot.cash.add(n, v), Named(k) => add_in(&mut L.bal, k, v, at) } }
@@ -206,6 +208,11 @@ pub fn household_money(s: &GameState) -> Option<HouseholdMoney> {
         wages, pensions, ui, tax, tax_local, rent, mortgage, property_tax: owner_cost * (0.9 / 1.4), home_insurance: owner_cost * (0.5 / 1.4),
         spend: r.flow.spend.0, households: hh, persons, owner_value, spend_cat, transfers: opt(r.flow.transfers, 0.0),
     })
+}
+/// The people in `household_money`, alone.
+fn register_persons(s: &GameState) -> f64 {
+    let (Some(r), Some(a)) = (s.households.as_ref(), reg_a(s)) else { return 0.0 };
+    (0..r.n.0 as usize).fold(0.0, |t, i| t + a.wt.get(i) * (a.adults.get(i) + a.kids.get(i)))
 }
 /// isPlaced (households.ts)
 fn is_placed(x: f64) -> bool { x >= 0.0 || x < tb::EMP_OFF }
@@ -436,18 +443,19 @@ fn link_flows(E: &mut EconomyState) {
     if lk.s.is_empty() { return; }
     let mut slot = ById::default();
     for n in 0..nf { if F.id.get(n) >= 0.0 { slot.set(F.id.get(n), n); } }
-    // how many suppliers of an industry each customer names, by the customer's slot (its place in the columns)
-    let ends: Vec<(Option<usize>, usize)> = (0..lk.s.len()).map(|l| (slot.get(lk.c.get(l)), ix(lk.j.get(l)))).collect();
+    // each link's supplier and customer, by their slots (their places in the columns), and its industry
+    let ends = super::lanes::each(lk.s.len(), 2000, |l| (slot.get(lk.s.get(l)), slot.get(lk.c.get(l)), ix(lk.j.get(l))));
+    // how many suppliers of an industry each customer names
     let mut per = vec![0u32; nf * N];
-    for &(nc, j) in &ends { if let Some(nc) = nc.filter(|_| j < N) { per[nc * N + j] += 1; } }
-    for l in 0..lk.s.len() {
-        let (nc, j) = ends[l];
-        let (Some(ns), Some(nc)) = (slot.get(lk.s.get(l)), nc) else { lk.f.set(l, 0.0); continue };
+    for &(_, nc, j) in &ends { if let Some(nc) = nc.filter(|_| j < N) { per[nc * N + j] += 1; } }
+    let flows = super::lanes::each(ends.len(), 2000, |l| {
+        let (Some(ns), Some(nc), j) = ends[l] else { return 0.0 };
         let a = tb::IO_A_FLAT.get(ix(F.ind.get(nc)) * N + j).copied().filter(|_| j < N).unwrap_or(f64::NAN);
         let buy = F.rev.get(nc) * a * E.rpc.get(j).map_or(0.0, |x| x.0);
         let p = if j < N { per[nc * N + j] as f64 } else { 1.0 };
-        lk.f.set(l, min(tb::CUSTOMER_CAP * F.rev.get(ns), tb::LINK_SHARE / p * buy));
-    }
+        min(tb::CUSTOMER_CAP * F.rev.get(ns), tb::LINK_SHARE / p * buy)
+    });
+    for (l, f) in flows.into_iter().enumerate() { lk.f.set(l, f); }
 }
 
 /// unitCoster: a firm's unit cost against the nation's for its industry.
@@ -1643,7 +1651,9 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
 /// each industry staffs toward its orders, the off-map sample holds the rest, and the named links renew.
 pub fn tick_firms(s: &mut GameState) {
     if s.households.is_none() { return; }
-    let Some(hm) = household_money(s) else { return };
+    // the households' month in money opens the off-map sample; a month after that asks only for their people
+    let opens = s.economy.as_ref().is_none_or(|E| E.emp.is_none() || matches!(E.last, Nullable::Null));
+    let hm = if opens { household_money(s) } else { None };
     let mut R = ERand::of(s);
     let (seen, seen_at) = read_firms(s);
     let opening = s.economy.is_none();
@@ -1686,8 +1696,12 @@ pub fn tick_firms(s: &mut GameState) {
         }
         if keep.iter().any(|k| !k) {
             let map = compact_slots(&mut E.L, &keep);
+            let moves: Vec<(usize, usize)> = map.iter().enumerate().filter(|&(n, &j)| j >= 0 && j as usize != n).map(|(n, &j)| (n, j as usize)).collect();
             for col in cols_mut(&mut E.f) {
-                for n in 0..n0 { let j = map[n]; if j >= 0 && j as usize != n { let v = col.get(n); col.set(j as usize, v); } }
+                match col {
+                    TypedArray::F64(v) if n0 <= v.len() => for &(n, j) in &moves { v[j] = v[n]; },
+                    col => for &(n, j) in &moves { let v = col.get(n); col.set(j, v); },
+                }
             }
         }
         for (k, (fid, sn)) in seen.iter().enumerate() {
@@ -1705,14 +1719,15 @@ pub fn tick_firms(s: &mut GameState) {
 
     // ---- each industry's employment, and the off-map sample that holds what the named firms do not
     let ig = tb::IND_GOV as usize;
-    if opening || E.emp.is_none() || matches!(E.last, Nullable::Null) {
+    debug_assert_eq!(hm.is_some(), opening || E.emp.is_none() || matches!(E.last, Nullable::Null));
+    if let Some(hm) = &hm {
         let eng0 = opening_off_map(s, &named, 0.0);
-        let con_open = opening_construction(s, &E, &hm, &named, &eng0, &opw);
+        let con_open = opening_construction(s, &E, hm, &named, &eng0, &opw);
         let eng = opening_off_map(s, &named, con_open);
         E.gov0 = Some(JsNum(eng[ig]));
         let emp: Vec<f64> = (0..N).map(|i| eng[i] + named[i]).collect();
         E.emp = Some(jsv(&emp)); E.emp0 = Some(jsv(&emp)); E.empPrev = Some(jsv(&emp));
-    } else { staff(&mut E, hm.persons); }
+    } else { staff(&mut E, register_persons(s)); }
     let emp = fv(E.emp.as_ref().unwrap());
     let has_last = !matches!(E.last, Nullable::Null);
     if !opening && has_last && E.XJ0.is_none() {

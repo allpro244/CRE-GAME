@@ -37,7 +37,8 @@ is synchronous, so it cannot wait on a helper mid-month without being
 rebuilt into stages. Net: ~4% at best.
 
 **Option 2 — firms decide at the same time, from the month's opening
-state.** Real firms do: each reads the same market on the first of the month
+state.** *The owner said no (2026-12-22): it changes how games play out. Not to
+be built or proposed again; what follows is the record.* Real firms do: each reads the same market on the first of the month
 and acts; the market sorts out who gets the deal. Design:
 
 1. *Decide* (parallel): each firm's month runs against a frozen copy of the
@@ -184,8 +185,9 @@ CLAUDE.md is written against), and the better WebAssembly toolchain.
 2. **Take the layout win in TypeScript first**: the hottest indexes (the
    loan book, desk rooms, the firm window, the tape) as integer ids and typed
    arrays. The kernel says that is where the 20x lives; GC falls with it.
-3. **Option 2 (simultaneous firm decisions)** is the only change that uses the
-   9800X3D's other cores; ~1.7–1.9x on a late month, approval needed.
+3. **Option 2 (simultaneous firm decisions)**: the owner said no (2026-12-22).
+   The other cores read ahead for the one that decides, in the same order, and
+   every month stays the same (`CPU_USE_REPORT.md`).
 4. **If a rewrite is still wanted after 2 and 3**, port the engine's pure
    pricing core (underwriting, plans, land residuals) to Rust → WebAssembly
    first, behind the same-seed check, and measure the whole month before

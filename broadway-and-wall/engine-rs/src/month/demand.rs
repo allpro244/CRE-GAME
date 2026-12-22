@@ -218,8 +218,8 @@ fn build_model(parcels: &JsMap<ParcelRecord>) -> DemandModel {
 
 /// The occupied feet by class (occupiedStock) of each of the model's blocks, by its place there. A parcel's feet read the
 /// state as it stands and nothing of another's, so they are worked out on the lanes and added here in the table's order.
-fn occupied_stock(s: &GameState, parcels: &JsMap<ParcelRecord>, model: &DemandModel, stabilised: bool) -> Vec<Dict> {
-    let feet = super::lanes::each(model.of_bbl.len(), 200, |i| -> Option<(usize, Vec<(&str, f64)>)> {
+fn occupied_stock<'a>(s: &'a GameState, parcels: &'a JsMap<ParcelRecord>, model: &DemandModel, stabilised: bool) -> Vec<Dict> {
+    let read = |i: usize, out: &mut Vec<(usize, &'a str, f64)>| -> Option<()> {
         let (bbl, id) = &model.of_bbl[i];
         let base = parcels.get(bbl)?;
         let b = s.built.get(bbl).filter(|b| b.bldgArea.0 > 0.0);
@@ -247,14 +247,19 @@ fn occupied_stock(s: &GameState, parcels: &JsMap<ParcelRecord>, model: &DemandMo
         };
         // (`lots::mix_of`, its names lent)
         let mix = match b { Some(b) => b.mix.as_ref(), None => base.mix.as_ref() };
-        Some((bi, match mix {
-            Some(m) => m.0.iter().filter_map(|(k, v)| Some((k.as_str(), of(k, v.0)?))).collect(),
-            None if rec.class == AssetClass::House => Vec::new(),
-            None => { let k = rec.class.as_str(); of(k, 1.0).map(|f| (k, f)).into_iter().collect() }
-        }))
-    });
+        match mix {
+            Some(m) => out.extend(m.0.iter().filter_map(|(k, v)| Some((bi, k.as_str(), of(k, v.0)?)))),
+            None if rec.class == AssetClass::House => {}
+            None => { let k = rec.class.as_str(); out.extend(of(k, 1.0).map(|f| (bi, k, f))); }
+        }
+        Some(())
+    };
+    // (some hundreds of parcels to a list)
+    const ROWS: usize = 256;
+    let n = model.of_bbl.len();
+    let feet = super::lanes::each(n.div_ceil(ROWS), 1, |c| { let mut v = Vec::new(); for i in c * ROWS..n.min((c + 1) * ROWS) { read(i, &mut v); } v });
     let mut out: Vec<Dict> = vec![Vec::new(); model.blocks.len()];
-    for (bi, classes) in feet.into_iter().flatten() { for (cls, f) in classes { dict_add(&mut out[bi], cls, f); } }
+    for (bi, cls, f) in feet.into_iter().flatten() { dict_add(&mut out[bi], cls, f); }
     out
 }
 

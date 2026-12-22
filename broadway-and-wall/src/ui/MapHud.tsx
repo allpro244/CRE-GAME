@@ -1,4 +1,6 @@
-import { useMemo } from "react";
+import { memo, useDeferredValue, useMemo } from "react";
+import type { GameState } from "@/shared/engineTypes";
+import type { ParcelTable } from "@/data/types";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { goalProgress, goalDef } from "@/iface/gen/goals";
 import { useStore } from "@/state/store";
@@ -36,8 +38,13 @@ const HOLDER_KEY: [string, string][] = [
  * Click a row → focus the parcel (or open the inbox route).
  */
 export default function MapHud() {
-  const game = useStore((s) => s.game);
-  const parcels = useStore((s) => s.parcels);
+  // redrawn just after whatever changed the game is on screen, as the top bar is: it prices every site you own, ~20 ms
+  // with 50 buildings in the largest city (cloud machine), and each decision waited for it
+  const game = useDeferredValue(useStore((s) => s.game));
+  const parcels = useDeferredValue(useStore((s) => s.parcels));
+  return <Hud game={game} parcels={parcels} />;
+}
+const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parcels: ParcelTable | null }) {
   const focus = useStore((s) => s.focus);
   const lens = useStore((s) => s.lens);
 
@@ -249,4 +256,4 @@ export default function MapHud() {
           to the map's own control strip (MapControls), with the other lenses. */}
     </aside>
   );
-}
+});

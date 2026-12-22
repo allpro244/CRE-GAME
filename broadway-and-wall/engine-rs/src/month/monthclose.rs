@@ -120,15 +120,13 @@ fn cond_grade(idx: f64) -> &'static str {
 
 /// value.ts cityLoanScale: the median built value of every third lot over a $4M reference, 0.25 to 4.
 pub fn city_loan_scale(s: &GameState, p: &JsMap<ParcelRecord>, town: &Town) -> f64 {
-    let mut vals: Vec<f64> = Vec::new();
-    for (i, bbl) in p.keys().enumerate() {
-        if i % 3 != 0 { continue; }
-        let Some(rec) = town.rec(s, bbl) else { continue };
-        if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+    // each lot by itself, shared out
+    let read = town.read(s, |lp, recs, _| super::lanes::read(s, lp, recs, p.len().div_ceil(3), 32, |lp, recs, i| {
+        let rec = recs(&p.0[i * 3].0).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0)?;
         let idx = super::stamps::street_cond_idx_at(s, &rec);
-        let v = town.read(s, |lp, _, _| super::value::asset_value(lp, &rec, &s.econ, cond_grade(idx), Some(idx)));
-        if v > 0.0 { vals.push(v); }
-    }
+        Some(super::value::asset_value(lp, &rec, &s.econ, cond_grade(idx), Some(idx)))
+    }));
+    let mut vals: Vec<f64> = read.into_iter().flatten().filter(|v| *v > 0.0).collect();
     if vals.len() < 20 { return 1.0; }
     super::firmops::js_sort_by(&mut vals, |a, b| a - b);
     let med = vals[vals.len() / 2];

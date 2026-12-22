@@ -8,7 +8,7 @@ use crate::fmath::{exp, log};
 use super::pows::pow;
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, Econ, ParcelRecord};
-use crate::land::{land_psf, market::Market, Ctx};
+use crate::land::{land_read, market::Market, Ctx};
 use super::{land, lots, rent, econ as mkt};
 use super::tables as T;
 
@@ -26,13 +26,13 @@ pub struct LandPx<'a> {
     // function of the market (fixed for this LandPx's life: it borrows it) and the lot's numbers (`rec_buf`,
     // the whole of what the kernel reads of it), so a lot whose numbers are the same bit for bit is served
     // the price already struck. A step asks the same lot many times (every appraisal floor, every mark).
-    memo: std::cell::RefCell<std::collections::HashMap<[u64; land::PRICE_STRIDE], f64>>,
+    memo: std::cell::RefCell<crate::fxhash::FxMap<[u64; land::PRICE_STRIDE], (f64, u8)>>,
 }
 /// The land prices struck on the last few markets market_of made, by market (Market.gen, one number for each in the whole
 /// process) and the lot's numbers: every thread that prices a lot on the same market shares them. In parts, so two
 /// lanes seldom wait for each other.
 #[allow(clippy::type_complexity)]
-static LAND_PSF: [std::sync::Mutex<Vec<(u64, crate::fxhash::FxMap<[u64; land::PRICE_STRIDE], f64>)>>; 16] = [const { std::sync::Mutex::new(Vec::new()) }; 16];
+static LAND_READ: [std::sync::Mutex<Vec<(u64, crate::fxhash::FxMap<[u64; land::PRICE_STRIDE], (f64, u8)>)>>; 16] = [const { std::sync::Mutex::new(Vec::new()) }; 16];
 /// The markets kept: a step can read the land on more than one econ (a bare one, a scheme's), and a month played ahead
 /// runs beside the next.
 const MARKETS_KEPT: usize = 8;
@@ -41,22 +41,24 @@ impl<'a> LandPx<'a> {
         LandPx { e, cx: m.map(Ctx::new), memo: Default::default() }
     }
     /// landPsfNow; NaN where the market or the lot cannot be priced here.
-    pub fn psf(&self, rec: &ParcelRecord) -> f64 {
-        let Some(cx) = &self.cx else { return f64::NAN };
-        let Some(b) = land::rec_buf(rec, self.e) else { return f64::NAN };
+    pub fn psf(&self, rec: &ParcelRecord) -> f64 { self.read(rec).map_or(f64::NAN, |x| x.0) }
+    /// readLand's price and its winner (crate::land::land_read); None where the market or the lot cannot be priced here.
+    pub(super) fn read(&self, rec: &ParcelRecord) -> Option<(f64, u8)> {
+        let cx = self.cx.as_ref()?;
+        let b = land::rec_buf(rec, self.e)?;
         let key = b.map(f64::to_bits);
         // a market market_of made (gen > 0) keeps its prices for every LandPx made on it: the same market, the same
         // lot numbers, the same price (the memo's rule above), whichever LandPx asks
         let gen = cx.m.gen;
         if gen == 0 {
-            if let Some(&p) = self.memo.borrow().get(&key) { return p; }
-            let p = land_psf(&crate::land::market::Rec::read(&b), cx);
+            if let Some(&p) = self.memo.borrow().get(&key) { return Some(p); }
+            let p = land_read(&crate::land::market::Rec::read(&b), cx);
             self.memo.borrow_mut().insert(key, p);
-            return p;
+            return Some(p);
         }
-        let part = &LAND_PSF[key.iter().fold(gen, |h, x| (h.rotate_left(5) ^ x).wrapping_mul(0x517c_c1b7_2722_0a95)) as usize >> (usize::BITS - 4)];
-        if let Some(p) = part.lock().unwrap().iter().find(|(g, _)| *g == gen).and_then(|(_, m)| m.get(&key).copied()) { return p; }
-        let p = land_psf(&crate::land::market::Rec::read(&b), cx);
+        let part = &LAND_READ[key.iter().fold(gen, |h, x| (h.rotate_left(5) ^ x).wrapping_mul(0x517c_c1b7_2722_0a95)) as usize >> (usize::BITS - 4)];
+        if let Some(p) = part.lock().unwrap().iter().find(|(g, _)| *g == gen).and_then(|(_, m)| m.get(&key).copied()) { return Some(p); }
+        let p = land_read(&crate::land::market::Rec::read(&b), cx);
         let mut c = part.lock().unwrap();
         match c.iter().position(|(g, _)| *g == gen) {
             Some(i) => { c[i].1.insert(key, p); }
@@ -65,7 +67,7 @@ impl<'a> LandPx<'a> {
                 c.push((gen, [(key, p)].into_iter().collect()));
             }
         }
-        p
+        Some(p)
     }
     /// The economy and the market it prices on: a lane makes its own reader of them (month::lanes).
     pub(super) fn on(&self) -> (&'a Econ, Option<&'a crate::land::market::Market>) { (self.e, self.cx.as_ref().map(|c| c.m)) }

@@ -65,7 +65,7 @@ fn ind_of_trade(s: &GameState, t: &Tenant) -> f64 {
 /// ensureFirm: a firm identity, its industry, its heads in reference feet
 pub(crate) fn ensure_firm(s: &mut GameState, t: &mut Tenant) { ensure_firm_in(s, t, None) }
 /// ensureFirm with the month's book of firms' industries (indNow), once the month's roll has read it
-pub(super) fn ensure_firm_in(s: &mut GameState, t: &mut Tenant, ind: Option<&std::collections::HashMap<u64, f64>>) {
+pub(super) fn ensure_firm_in(s: &mut GameState, t: &mut Tenant, ind: Option<&super::locctx::NumMap<f64>>) {
     if t.fid.is_none() { let n = ord(s.econ.nextFid, 1.0) + 1.0; s.econ.nextFid = Some(JsNum(n)); t.fid = Some(JsNum(n)); }
     if t.ind.is_none() && use_of(t) != "multifamily" {
         let booked = ind.and_then(|m| m.get(&(t.fid.unwrap().0 + 0.0).to_bits()).copied());
@@ -103,6 +103,18 @@ pub(super) fn to_seekers_from(s: &mut GameState, t: &mut Tenant, why: &str, from
 pub(crate) fn min_lettable_sf(rec: &ParcelRecord, u: &str) -> f64 {
     if u == "multifamily" { return 450.0; }
     min(T::COMMERCIAL_SUITE_MIN, lots::typical_suite_sf(rec, u)).floor()
+}
+/// min_lettable_sf of each commercial use, the building's floors stacked once
+pub(super) fn min_lettable_by_use(rec: &ParcelRecord) -> [f64; 3] {
+    let stacks = lots::stacks_of(rec);
+    COMM.map(|u| {
+        let sf = lots::use_rentable_sf(rec, u);
+        let whole = || max(1.0, if sf != 0.0 && !sf.is_nan() { sf } else { lots::rentable_sf(rec) });
+        let plate = stacks.iter().find(|x| x.use_ == u).map_or_else(whole, |x| x.plate_sf);
+        let least = min(T::COMMERCIAL_SUITE_MIN, lots::market_norm_suite_sf(u, plate)).floor();
+        debug_assert_eq!(least.to_bits(), min_lettable_sf(rec, u).to_bits());
+        least
+    })
 }
 /// tenantExpensePsfYr (leasing.ts)
 pub(super) fn tenant_expense_psf_yr(basis: &str, load: f64, term_m: f64, e: &Econ) -> f64 {

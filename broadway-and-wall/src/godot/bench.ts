@@ -209,13 +209,13 @@ async function script(send: (m: object) => void): Promise<void> {
     setTimeout(saveSoFar, 0);
     return res;
   };
-  const cam = async (pass: string, q: string, secs: number, off: string[] = []) => {
+  const cam = async (pass: string, q: string, secs: number, off: string[] = [], cost = false) => {
     calm();
     await sleep(300);
     const id = ++segId;
     const w = open();
     const done = waitFor((m) => m.t === "bench-done" && m.id === id, (secs + 60) * 1000);
-    send({ t: "bench-cam", id, pass, q, secs, off });
+    send({ t: "bench-cam", id, pass, q, secs, off, cost });
     const g = await done;
     const res = { pass, q, secs, off, page: close(w), godot: g?.stats ?? null };
     setTimeout(saveSoFar, 0);
@@ -366,9 +366,10 @@ async function script(send: (m: object) => void): Promise<void> {
       const off = ["", "gihalf", "scale100", "scale150", "fsr2native", "taa", "", "sdfgi", "district", "shadows", "carshadows", "cloudvolume", "webview", "",
         "buildings", "streets", "props", "life", "flow", "traffic", "people", ""];
       for (const pass of ["flylow", "orbit"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
+      for (const x of ["", "sdfgi"]) plan.push(["pan", "ultra", 8, x ? [x] : [], true]);   // the bounced light from 600 m up
       for (const [pass, q, s, without, cost] of plan) {
         if (performance.now() + (s + 2) * 1000 > until) throw Error(`time ran out after ${cams.length} of ${plan.length} camera passes`);
-        const r = await cam(pass, q, s, without);
+        const r = await cam(pass, q, s, without, cost);
         if (!r.godot) throw Error(`no frames came back for ${pass} at ${q}${without.length ? ` without ${without[0]}` : ""}`);
         cams.push({ ...r, cost });
       }

@@ -82,8 +82,9 @@ func _part(name: String) -> void:
 		s.atmo.set_sky(PIN_SKY)
 		s.atmo.set_time_of_day(PIN_HOUR)
 		s.set_display("fullscreen")
-	elif part == "graphics" and not sky_was.is_empty():
-		s.atmo.set_sky(sky_was)
+	elif part == "graphics":
+		if not sky_was.is_empty(): s.atmo.set_sky(sky_was)
+		if s.graphics != "": s.apply_graphics(s.graphics, s.graphics_overrides)   # the game's own settings, all of them
 	part = name
 	print("BENCH part ", name)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if uncapped() else restore_vsync)
@@ -441,7 +442,7 @@ func _switch_off(names: Array) -> void:
 			"exposure":
 				lighting_was.meter = s.cam.attributes
 				s.cam.attributes = null
-			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels
+			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
 			"scale100", "scale150", "fsr2native", "taa":
 				var v: Viewport = s.get_viewport()
 				for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]: view_was[p] = v.get(p)
@@ -515,6 +516,9 @@ func _start_cam(m: Dictionary) -> void:
 	if restore_q == "": restore_q = s.graphics
 	var q := str(m.get("q", ""))
 	if q != "": s.apply_graphics(q)
+	# the passes that say what a system costs all light the city in full, but the one that asks for half, whatever Ultra's
+	# own setting is; the ordinary passes keep the game's
+	if bool(m.get("cost", false)): RenderingServer.gi_set_use_half_resolution(false)
 	var off: Array = m.get("off", [])
 	_switch_off(off)
 	var dt := _downtown()

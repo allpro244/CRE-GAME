@@ -230,10 +230,12 @@ export type LeverKey =
   | "loan" | "paydown" | "refi" | "cap" | "second"
   | "owners" | "land"
   | "use" | "tier" | "study" | "look" | "partners" | "proforma"
-  | "assemble" | "variance" | "ground" | "hood";
+  | "assemble" | "landmark" | "ground" | "hood";
 
 export interface FileRead {
   rec: ParcelRecord; bbl: string; h: Holding; month: number;
+  /** the engine has never answered some of what follows (a deed bought a moment ago) */
+  unread?: boolean;
   memo: MemoRead | null;
   built: boolean; leasedFee: boolean;
   /** grade up, floor 1 first */

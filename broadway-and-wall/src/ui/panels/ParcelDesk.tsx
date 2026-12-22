@@ -137,10 +137,9 @@ function ParcelPanelInner({
   // lot, and the sale desk below priced your listing against it.
   const value = marketAppraisal(game, rec, selectedBBL, cond, parcels);
   // The property page's header carries the appraisal, NOI, occupancy, size,
-  // FAR, demand and WALT for every building (UI clean-up, 2026-11), owned or not.
+  // demand and WALT for every building (UI clean-up, 2026-11), owned or not.
   const dupe = embedded;
   const builtFar = rec.lotArea > 0 ? rec.bldgArea / rec.lotArea : 0;
-  const farMax = Math.max(rec.farMaxComm, rec.farMaxRes);
   // A ground lessee's building stands on your deed — it is not yours to let.
   const isBuilt = rec.class !== "land" && rec.bldgArea > 0 && !holding?.groundLeased;
   const renovating = holding?.renovatingUntilM !== undefined && game.month < (holding.renovatingUntilM ?? 0);
@@ -174,7 +173,7 @@ function ParcelPanelInner({
   // Land desk: property-page Build tab always; docked card only when the lot
   // can assemble / is land / is already folded — not on every leased tower.
   // Ground-leased lots stay on this desk even after the lessee's frame rises.
-  // (owner, Oct 2026: the land desk — FAR to request, the ground lease, assembly — is the
+  // (owner, Oct 2026: the land desk — the ground lease, assembly — is the
   // property's Overview business, not the Build desk's)
   const showLandDesk = !!holding && on("summary") && (
     tab === "summary"
@@ -191,7 +190,7 @@ function ParcelPanelInner({
       {!embedded && (
         <div className="panel-head">
           <div>
-            <div className="panel-address" title={`Parcel ${rec.bbl} · ${rec.zoneDist}`}>{rec.address}
+            <div className="panel-address" title={`Parcel ${rec.bbl}`}>{rec.address}
               {holding && <span className="chip chip-owned" style={{ marginLeft: 8, verticalAlign: "middle" }}>OWNED</span>}
               {listing && !holding && <span className="chip chip-listed" style={{ marginLeft: 8, verticalAlign: "middle" }}>FOR SALE</span>}
             </div>
@@ -228,7 +227,6 @@ function ParcelPanelInner({
 
       {on("summary") && <div className="chip-row">
         {!dupe && <span className="chip" style={{ background: CLASS_COLOR[rec.class] }}>{useLabel(rec)}</span>}
-        {!dupe && <span className="chip chip-zone mono">{rec.zoneDist}</span>}
         {holding && !dupe && <span className="chip chip-owned">OWNED</span>}
         {holding?.groundLeased && game.groundLeases?.[selectedBBL] && (game.built?.[selectedBBL]?.bldgArea || game.groundLeases[selectedBBL].builtM !== undefined) && (
           <span className="chip">TENANT BUILT IT</span>
@@ -252,7 +250,8 @@ function ParcelPanelInner({
       {/* only dirt can be split: on a standing building the card said so and nothing else */}
       {on("summary") && holding && !dev && (() => {
         const read = landRead(rec, game.econ);
-        const room = farMax > 0 ? Math.max(0, 1 - builtFar / farMax) : 0;
+        const best = maxBuildable(rec).gsf;
+        const room = best > 0 ? Math.max(0, 1 - rec.bldgArea / best) : 0;
         const dirt = rec.class === "land" || !rec.bldgArea;
         const vacant = dirt || room >= 0.25;
         if (!vacant || game.landmarks?.[selectedBBL] !== undefined) return null;
@@ -283,7 +282,7 @@ function ParcelPanelInner({
         // which side is winning and by how much.
         const head = dirt
           ? (pencils ? "Worth building on" : "Vacant land · nothing pays to build today")
-          : (pencils ? "A new building would be worth more" : "Zoning allows a bigger building");
+          : (pencils ? "A new building would be worth more" : "A bigger building would pay best on bare land here");
         // On a built lot the three bids are for the DIRT, and on most of the
         // city both the builder's and the holder's are zero — a rebuild does
         // not pencil at today's rents or the next peak's, and the land reads
@@ -391,7 +390,7 @@ function ParcelPanelInner({
 
       {/* ONE FACT, ONE PLACE. Inside the property file (embedded, on your own
           building) the stat tiles and the header grid already print the
-          appraisal, occupancy, NOI, gross area, FAR and demand; this grid
+          appraisal, occupancy, NOI, gross area and demand; this grid
           printed each of them a second time underneath. `dupe` drops them
           there and only there — the map card has no tiles. */}
       {on("summary") && !memoed && <div className="grid">
@@ -506,13 +505,13 @@ function ParcelPanelInner({
           <Row
             k="Floor area"
             v={sf(rec.bldgArea) + ` · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}`}
-            title="All of it, lifts and stairs included. Zoning and building costs go by it."
+            title="All of it, lifts and stairs included. Building costs go by it."
           />
         )}
         {isBuilt && rec.bldgArea > 0 && (() => {
           const letSf = Math.round(rentableSf(rec));
           const rem = holding ? unlettableRemainderSf(rec, holding) : 0;
-          const ratio = rentableRatio(plateOf(rec), rec.floors);
+          const ratio = rec.net ?? rentableRatio(plateOf(rec), rec.floors);
           const split = isMixedUse(rec)
             ? usesOf(rec).map((u) => `${sf(Math.round(useRentableSf(rec, u)))} ${USE_WORD[u]}`).join(" · ")
             : null;
@@ -624,7 +623,7 @@ function ParcelPanelInner({
           why={<WhyButton id={taxWhy(game)} lead={`Property tax ${usd(propertyTaxYr(rec, holding))} a year at the city's ${((game.econ.gov?.policy.propRate ?? 0) * 100).toFixed(2)}% of assessed value`} />} />}
         {omFull && <Row k="Lot area" v={sf(rec.lotArea)} />}
         {omFull && isBuilt && isMixedUse(rec) && <Row k="Uses" v={mixLabel(rec)} />}
-        {!dupe && <Row k={<span><Gloss term="FAR">FAR</Gloss> built / allowed</span>} v={`${builtFar.toFixed(1)} / ${farMax.toFixed(1)}`} />}
+        {!dupe && <Row k="Floor space to lot" v={`${builtFar.toFixed(1)} times`} />}
         {!dupe && <Row k="Demand" v={String(Math.round(demandNow(game, rec))) + " of 100"} />}
       </div>}
 

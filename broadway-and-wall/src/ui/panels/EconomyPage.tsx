@@ -13,7 +13,7 @@ import { LineChart } from "@/ui/Chart";
 import { pctSigned } from "@/ui/format";
 import { TheBanks } from "@/ui/panels/BanksDesk";
 import { real, workStage, Row, useDeskView, ViewSwitch } from "@/ui/panels/shared";
-import { Employers, Districts } from "@/ui/panels/CityStances";
+import { Employers } from "@/ui/panels/CityStances";
 import { LargestTenants } from "@/ui/panels/LargestTenants";
 import { mainlandStats, payInDollars } from "@/iface/gen/households";
 import { CityHallBox, CityHallRecord } from "@/ui/panels/CityHall";
@@ -503,8 +503,7 @@ export function EconomyPage() {
           <Employers />
         </details>
         <details className="mq-fold">
-          <summary>Districts and civic works</summary>
-          <Districts />
+          <summary>Civic works</summary>
           <TownWorks />
         </details>
         <details className="mq-fold">

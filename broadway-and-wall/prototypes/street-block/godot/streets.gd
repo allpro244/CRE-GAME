@@ -2858,7 +2858,7 @@ var _dress_due: Dictionary = {}  # bbl -> true: its finish changed, its yard is 
 func _lot_footprints(bbl: String) -> Array:
 	var d: Dictionary = W.dyn.get(bbl, {})
 	var m: Dictionary = W.mason.stands(bbl)
-	if not m.is_empty() and not W._open_site(d): return [m.quad]
+	if not m.is_empty() and not W._open_site(d): return [m.quad] + m.yards
 	if not d.is_empty():
 		if W._open_site(d) or float(d.get("h", 0.0)) <= 0.0:
 			return []

@@ -32,7 +32,6 @@ export function checkInvariants(E, s, parcels, prev) {
     const { START_YEAR, PROPERTY_HISTORY_CAP, resolveRec, ownedHoldingValue, ownedHoldingNoiYr, netWorth, useRentableSf, conveyedValue, leasableUses, minLettableSf, useVacantSf, notReadySf, unitStatusByUse, isCommercial, mixOf, saleTaxQuote } = E;
     const SECTORS = E.qaRead("sectors");
     const MAX_FLOORS_BY_USE = { retail: E.RETAIL_FLOORS_MAX, industrial: E.INDUSTRIAL_FLOORS_MAX };
-    const FAR_FLOOR = 0.72, FAR_CEIL = 3.8;
     function blockIdentity(rec, h) {
         const blocks = E.blocksOf(rec, h);
         const uses = leasableUses(rec);
@@ -62,39 +61,10 @@ export function checkInvariants(E, s, parcels, prev) {
     if (!fin(nw))
         bad("nan", "firm", "net worth is not a number");
     // ----------------------------------------------------------------- planning
-    // The envelope is the land value. A multiplier that runs away, or a variance
-    // on a lot you do not own, is net worth invented out of nothing.
-    // The band is the rezoning process's own, imported rather than restated: this
-    // read `x > 3` while zoning.ts clamped to 3.8, so a densifying city could
-    // walk a district past the number its gate called impossible. A little slack
-    // either side of the clamp, because what this is for is a multiplier that
-    // has RUN AWAY — NaN, a sign flip, a compounding loop — not one sitting on a
-    // rail the process is entitled to put it on.
-    for (const [d, x] of Object.entries(s.zoneAdj ?? {})) {
-        if (!fin(x) || x < FAR_FLOOR * 0.9 || x > FAR_CEIL * 1.05) {
-            bad("zoning", `district ${d}`, `envelope multiplier ${x}`);
-        }
-    }
-    for (const [bbl, x] of Object.entries(s.variance ?? {})) {
-        if (!fin(x) || x < 0)
-            bad("zoning", `variance ${bbl}`, `granted ${x} FAR`);
-    }
-    const pendingVariance = s.varianceApps
-        ?? (s.varianceApp ? { [s.varianceApp.bbl]: s.varianceApp } : {});
-    for (const [bbl, a] of Object.entries(pendingVariance)) {
-        if (a.bbl !== bbl)
-            bad("zoning", `variance ${bbl}`, `application points at ${a.bbl}`);
-        if (a.decideM < a.filedM)
-            bad("zoning", `variance ${bbl}`, "a hearing that decided before it was filed");
-        if (!fin(a.grant) || a.grant < 0)
-            bad("zoning", `variance ${bbl}`, `asked ${a.grant} FAR`);
-        if (a.targetFar !== undefined && (!fin(a.targetFar) || a.targetFar < 0))
-            bad("zoning", `variance ${bbl}`, `target ${a.targetFar} FAR`);
-    }
     // A landmark cannot also be under construction — nobody builds on one.
     for (const bbl of Object.keys(s.landmarks ?? {})) {
         if (s.developments[bbl])
-            bad("zoning", `landmark ${bbl}`, "landmarked and under construction at once");
+            bad("landmark", `landmark ${bbl}`, "landmarked and under construction at once");
     }
     // --------------------------------------------------------------- the trades
     for (const k of SECTORS) {

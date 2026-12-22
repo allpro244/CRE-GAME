@@ -139,15 +139,10 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub merged: Option<JsMap<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub groundLeases: Option<JsMap<GroundLease>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cityGroundLeases: Option<JsMap<GroundLease>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub zoneAdj: Option<JsMap<JsNum>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub zoneUse: Option<JsMap<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub zoneLog: Option<JsMap<GameStateZoneLogEntry>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub variance: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub specOf: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub gradesOf: Option<JsMap<BuildGrades>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub stockVintage: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub distressWaveM: Option<JsNum>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub varianceLog: Option<JsMap<GameStateVarianceLogEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub varianceApps: Option<JsMap<VarianceApplication>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub splits: Option<Vec<SplitRecord>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub splitSeq: Option<JsNum>,
@@ -895,7 +890,6 @@ pub struct Econ {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landForced: Option<EconLandForced>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wage0: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub col0: Option<JsNum>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub infillShare: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub constructionAppetite: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deskPx: Option<JsMap<DeskPx>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub concIdx: Option<JsMap<JsNum>>,
@@ -5141,6 +5135,7 @@ pub struct Development {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub taxAbate: Option<DevelopmentTaxAbate>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub design: Option<BuildingDesign>,
     pub r#use: DevUse,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub net: Option<JsNum>,
     pub mix: JsMap<JsNum>,
     pub sf: JsNum,
     pub floors: JsNum,
@@ -5337,6 +5332,7 @@ pub struct BuiltOverride {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub draw: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub anchors: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub house: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub net: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -5712,6 +5708,7 @@ pub struct GameStateCityJobsItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub listedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub signed: Option<Vec<PreLet>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub preletAcc: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub net: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -5750,55 +5747,6 @@ pub struct GroundLease {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub builtM: Option<JsNum>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[allow(non_snake_case)]
-pub struct GameStateZoneLogEntry {
-    pub m: JsNum,
-    pub dir: JsNum,
-    pub adj: JsNum,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[allow(non_snake_case)]
-pub struct GameStateVarianceLogEntry {
-    pub m: JsNum,
-    pub granted: bool,
-    pub far: JsNum,
-    pub cost: JsNum,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub asked: Option<JsNum>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub why: Option<GameStateVarianceLogEntryWhy>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum GameStateVarianceLogEntryWhy {
-    #[serde(rename = "granted")] Granted,
-    #[serde(rename = "need")] Need,
-    #[serde(rename = "neighbourhood")] Neighbourhood,
-    #[serde(rename = "nil")] Nil,
-    #[serde(rename = "prior")] Prior,
-}
-impl GameStateVarianceLogEntryWhy {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            GameStateVarianceLogEntryWhy::Granted => "granted",
-            GameStateVarianceLogEntryWhy::Need => "need",
-            GameStateVarianceLogEntryWhy::Neighbourhood => "neighbourhood",
-            GameStateVarianceLogEntryWhy::Nil => "nil",
-            GameStateVarianceLogEntryWhy::Prior => "prior",
-        }
-    }
-    /// The member a JavaScript string names.
-    pub fn from_js(v: &str) -> Option<Self> {
-        match v {
-            "granted" => Some(GameStateVarianceLogEntryWhy::Granted),
-            "need" => Some(GameStateVarianceLogEntryWhy::Need),
-            "neighbourhood" => Some(GameStateVarianceLogEntryWhy::Neighbourhood),
-            "nil" => Some(GameStateVarianceLogEntryWhy::Nil),
-            "prior" => Some(GameStateVarianceLogEntryWhy::Prior),
-            _ => None,
-        }
-    }
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[allow(non_snake_case)]
@@ -8752,6 +8700,8 @@ pub struct ParcelRecord {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub maturity: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub siteAt: Option<ParcelRecordSiteAt>,
     pub floors: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub net: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub frozenFar: Option<JsNum>,
     pub yearBuilt: JsNum,
     pub unitsRes: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub regionShare: Option<JsNum>,

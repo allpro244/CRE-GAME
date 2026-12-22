@@ -968,6 +968,7 @@ func _flush() -> void:
 # its date, and the clothes last written (their name needs a read of the whole file; a wrong guess is only not used).
 static func kept() -> Array:
 	var out := []
+	if not DirAccess.dir_exists_absolute("user://people_cache"): return out      # (nothing kept before a first start)
 	var stamp := "%d_" % FileAccess.get_modified_time("res://life/people.bin")
 	var cloth := ""
 	for f in DirAccess.get_files_at("user://people_cache"):

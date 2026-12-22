@@ -1,9 +1,9 @@
 /**
- * THE BUILD STUDIO. What opens from the Zoning tile on a lot (and "Build" on the
+ * THE BUILD STUDIO. What opens from the What pays best tile on a lot (and "Build" on the
  * file): the old Build desk, on the page, with the building as the control.
  *
- * The stage shows the lot in section. The dashed outline is what the zoning
- * lets this use stand: tall and slim, or wide and low (maxFloorsFor at every
+ * The stage shows the lot in section. The dashed outline is the edge of
+ * what has been built: tall and slim, or wide and low (maxFloorsFor at every
  * footprint the use may cover). Inside it stands the scheme, floor by floor in
  * its uses' map colours. Drag its roof to go taller, its side to go wider; it
  * stays inside the outline. The studio does not price the heights you have
@@ -16,8 +16,8 @@
  * The card beside the stage holds the rest of the scheme as levers in the
  * order the work goes (use, quality, your market study, contract and loan,
  * tenant and partners, the pro forma). How the building is shaped and how it
- * looks is under the drawing, in the Design panel's tabs (Shape, Facade,
- * Street and sky, Details: ui-revamp/DESIGN_PANEL_PLAN.md). Under the levers, pinned, the result:
+ * looks is under the drawing, in five steps of pictures: design, shape, street
+ * level, materials, rooftop (ui/kit/DesignPicker.tsx). Under the levers, pinned, the result:
  * total cost, yield on cost and profit on your figures, your cheque and the
  * one button that breaks ground, with a receipt for each change
  * (ui-revamp/BUILD_DESK_PLAN.md Phase 1).
@@ -28,6 +28,7 @@
  */
 import { fitPlate, isDeck } from "@/godot/designFit";
 import { previewFits } from "@/map/deskShapes";
+import { mainUse } from "@/godot/dynItems";
 import { lotsNow } from "@/ui/deskMeasure";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
@@ -41,7 +42,7 @@ import { leaseComps, saleComps, newBuildings } from "./comps";
 import { jobLets, jobRead } from "./job";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
-import { maxFloorsFor, maxCoverageFor, dominantOf, zoningEnvelope } from "@/iface/gen/proforma";
+import { bestFloors, maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
 import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
@@ -55,13 +56,14 @@ import { gradesCostMult, specCostMult } from "@/iface/gen/proforma";
 import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/iface/gen/investors";
 import { heldByRaises } from "@/iface/gen/investors";
-import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/kit/LookPicker";
-import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS, standsAs } from "@/godot/signature/signature";
+import { plainForm, STREETS } from "@/ui/kit/LookPicker";
+import { DesignPicker } from "@/ui/kit/DesignPicker";
+import { withShops } from "@/godot/masonDesign";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
-import { deskScheme, coverFor, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
+import { deskScheme, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
 import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
@@ -212,7 +214,7 @@ export function UseKey({ mix, drawn }: { mix: Partial<Record<BuiltClass, number>
 }
 
 /**
- * The zoning outline of a use: the union of every building the zoning allows,
+ * The outline of a use: the union of every building that could stand,
  * all centred on the lot. At a given half-width it is as tall as the tallest
  * allowed scheme at least that wide. `env` is widest first (zoningEnvelope).
  */
@@ -226,44 +228,42 @@ function outlineOf(env: { c: number; f: number }[], cx: number, half: (c: number
   return { d: [...left, ...right].map(([x, yy], i) => `${i ? "L" : "M"}${x.toFixed(1)},${yy.toFixed(1)}`).join(" "), top: tall[tall.length - 1] };
 }
 
-/** The scheme a use starts from once it is picked: six tenths of its tallest, on the widest plate that carries it. */
+/** The scheme a use starts from once it is picked: the height that pays best, on the widest plate that carries it. */
 function startOf(rec: DeskScheme["rec"], use: DevUse): Draft {
-  const top = Math.max(1, ...zoningEnvelope(rec, use).map((e) => e.f));
-  const floors = Math.max(1, Math.round(top * 0.6));
+  const floors = bestFloors(rec, use) ?? 1;
   return { use, product: undefined, floors, cov: coverFor(rec, use, floors) };
 }
 
 /**
  * NOTHING IS DRAWN YET. The lot, and for every use the district hosts the
- * outline the zoning lets it fill, to one scale. The studio does not pick one
+ * building it would start from, to one scale. The studio does not pick one
  * (owner, 2026-12-08: no use picked, no hand-holding): the first move is yours.
  */
 function UsePicker({ st }: { st: Studio }) {
   useNativeReads();
   const { rec, legal } = st.d;
-  const envs = legal.map((u) => ({ u, env: zoningEnvelope(rec, u) }));
-  const tallest = Math.max(4, ...envs.flatMap((x) => x.env.map((e) => e.f)));
+  const starts = legal.map((u) => ({ u, s: startOf(rec, u) }));
+  const tallest = Math.max(4, ...starts.map((x) => x.s.floors ?? 1));
   const w = 150, h = 190, g = 168, per = (g - 14) / tallest;
   return (
     <div className="pf-studio pf-usepick">
       <div className="pf-usepick-h">What will stand here?</div>
       <div className="pf-usepick-row">
-        {envs.map(({ u, env }) => {
-          const o = outlineOf(env, w / 2, (c) => 52 * c, (f) => g - f * per, g);
-          const wide = Math.round((env[0]?.c ?? 0) * 100);
+        {starts.map(({ u, s }) => {
+          const f = s.floors ?? 1, half = 52 * (s.cov ?? 1);
           return (
-            <button key={u} type="button" className="pf-usepick-card" onClick={() => st.set(startOf(rec, u))}>
-              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={env.length ? `${devUseLabel(u)}: up to ${o.top} floors` : devUseLabel(u)}>
+            <button key={u} type="button" className="pf-usepick-card" onClick={() => st.set(s)}>
+              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: starts at ${f} floors`}>
                 <rect x={w / 2 - 62} y={g} width={124} height={6} className="pf-lot-dirt" />
-                <path d={o.d} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
+                <rect x={w / 2 - half} y={g - f * per} width={2 * half} height={f * per} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
               </svg>
               <b>{devUseLabel(u)}</b>
-              <span>{env.length ? <>up to {o.top} floor{o.top === 1 ? "" : "s"}<br />on {wide}% of the lot at most</> : <>…<br />{"\u00a0"}</>}</span>
+              <span>starts at {f} floor{f === 1 ? "" : "s"}<br />on {Math.round((s.cov ?? 1) * 100)}% of the lot</span>
             </button>
           );
         })}
       </div>
-      <div className="pf-studio-read">{sf(rec.lotArea)} lot · {rec.zoneDist}. Each outline is what the zoning lets that use be here. Pick one to start drawing.</div>
+      <div className="pf-studio-read">{sf(rec.lotArea)} lot. Nothing limits the height but what it costs and what it lets for. Pick a use to start drawing.</div>
     </div>
   );
 }
@@ -314,7 +314,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 /**
  * THE SECTION: the building as the map will draw it, floor by floor (the 3D
  * city's own measure of the form, the landmark and the player's steps), inside
- * the outline the zoning allows. Everything about its shape is changed here:
+ * the outline. Everything about its shape is changed here:
  * the roof, the footprint, every step line and every tier's side drag, and
  * each takes the arrow keys when it has the focus (BUILD_DESK_PLAN Phase 2).
  */
@@ -360,7 +360,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   // the envelope: the tallest this use stands at each footprint it may cover
   const env = zoningEnvelope(rec, use);
   // THE DRAWING FITS THE BUILDING (DESIGN_PANEL_PLAN D2). It was scaled to
-  // the zoning envelope, so a 7-floor scheme on a lot zoned for 37 was a
+  // the tallest that could stand, so a 7-floor scheme where 37 could was a
   // sliver at the foot of an empty frame. Now it is scaled to the scheme with
   // room to grow by half again; the envelope runs off the top where it is
   // taller, and says how tall it goes. The scale holds while a handle is in
@@ -518,7 +518,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
       <div className={"pf-studio-pair" + (model ? "" : " solo")}>
       {prodSite ? (
         <SitePlan site={prodSite} lotSf={rec.lotArea} short={d.product!.short} color={CLASS_COLOR[d.product!.use]} viewBox={`${VX} 0 ${VW} ${H}`}
-          caption={`${sf(rec.lotArea)} lot · ${rec.zoneDist} · FAR ${d.plan ? d.plan.farMax.toFixed(1) : "—"}`} />
+          caption={`${sf(rec.lotArea)} lot`} />
       ) : (
       <svg ref={svg} viewBox={`${VX} 0 ${VW} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
         aria-label={`Scheme: ${d.floors} floors on ${Math.round(cov * 100)}% of the lot${stepped ? `, in ${stack.length} tiers` : ""}`}
@@ -526,10 +526,10 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         {/* the lot */}
         <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
         <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />
-        <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist} · FAR {d.plan ? d.plan.farMax.toFixed(1) : "—"}</text>
-        {/* the zoning outline (how tall it lets the use stand is in the legend under the drawing) */}
+        <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot</text>
+        {/* the outline: how tall the use could stand (in the legend under the drawing) */}
         {!prod && <path d={zone.d} className="pf-st-env" />}
-        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap pf-st-halo" textAnchor="end">zoning goes on to {zone.top} floors ↑</text>}
+        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap pf-st-halo" textAnchor="end">could stand to {zone.top} floors ↑</text>}
         {/* the scheme, storey by storey, each as wide as the building is there */}
         {fl.map((u, i) => {
           const s = spans[i];
@@ -602,7 +602,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         </div>
         <div className="pf-legend">
           <UseKey mix={d.plan?.mix} drawn={fl} />
-          {!prod && <span><i className="pf-lg-env" />zoning allows up to {zone.top} floors</span>}
+          {!prod && <span><i className="pf-lg-env" />the tallest that could stand: {zone.top} floors</span>}
         </div>
       </div>
       <DesignPanel st={st} bbl={bbl} month={month} shape={!prod && site && d.floors >= 2 ? (
@@ -652,13 +652,12 @@ function Silhouette({ m, floors }: { m: StackMeasure | null; floors: number }) {
 }
 
 /** The forms by what they do (DESIGN_PANEL_PLAN D5): how the building steps as it rises, or its sculpture. Show the bays in plan so the recess is visible. */
-type FormGroup = "setbacks" | "sculpted" | "landmarks";
+type FormGroup = "setbacks" | "sculpted";
 const SCULPTED_FORMS = new Set(["twinbays", "twist", "jenga"]);
 const groupOf = (k: string): FormGroup => (SCULPTED_FORMS.has(k) ? "sculpted" : "setbacks");
 const GROUPS: { key: FormGroup; name: string; blurb: string }[] = [
   { key: "setbacks", name: "Setbacks", blurb: "The building steps in as it rises. Drawn from the side." },
   { key: "sculpted", name: "Sculpted", blurb: "Projecting bays, twisting towers and offset floors." },
-  { key: "landmarks", name: "Landmarks", blurb: "A famous kind of tower, with its own top. It costs the same as the plain block; steps you add change the price." },
 ];
 /** the group last looked at, so the Shape tab opens where the player left it */
 let groupKept: FormGroup | null = null;
@@ -689,37 +688,12 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site, cityUp], st.trying);
   // (the one that is on is the kept one, not the one pointed at)
-  const onKey = useKept(() => (design.signature ? `sig:${standsAs(design.signature)}` : block ? "" : design.form ?? ""), [design.form, design.signature], st.trying);
-  const fits = useStore((s) => s.designSigFits);
-  // (the one a saved design's retired landmark now stands as is listed whatever its year)
-  const landmarks = SIGNATURE_FORMS.filter((f) => site.year >= f.from || onKey === `sig:${f.key}`);
-  // (counted as the landmarks that can stand at this height: the rest are listed after them, greyed with the reason)
-  const lmHere = landmarks.filter((f) => site.floors >= f.minFloors && (!fits || fits.includes(f.key))).length;
-  const tall = site.floors >= SIGNATURE_MIN_FLOORS;
-  const counts: Record<FormGroup, number> = { setbacks: 0, sculpted: 0, landmarks: tall ? lmHere : 0 };
+  const onKey = useKept(() => (block ? "" : design.form ?? ""), [design.form], st.trying);
+  const counts: Record<FormGroup, number> = { setbacks: 0, sculpted: 0 };
   for (const { f } of forms) counts[groupOf(f.key)]++;
-  const [want, setWant] = useState<FormGroup>(() => groupKept ?? (design.signature ? "landmarks" : !block && design.form ? groupOf(design.form) : "setbacks"));
+  const [want, setWant] = useState<FormGroup>(() => groupKept ?? (!block && design.form ? groupOf(design.form) : "setbacks"));
   const group = counts[want] ? want : GROUPS.find((g) => counts[g.key])?.key ?? "setbacks";
-  // a landmark's picture is the landmark drawn dry on this lot: measured only once its group is open
-  const sigs = useKept(() => {
-    if (group !== "landmarks" || !cityUp || !tall) return [];
-    const { stack: _s, form: _f, formRetained: _r, formSkin: _k, ...bare } = design;
-    return landmarks.map((f) => {
-      const no = site.floors < f.minFloors ? `from ${f.minFloors} floors` : fits && !fits.includes(f.key) ? "will not fit" : undefined;
-      const lm = no ? null : measureStack(site, { ...bare, signature: f.key }, [{ floors: site.floors, insetFt: 0 }]);
-      return { f, m: lm, no: no ?? (lm ? undefined : "will not fit") };
-    }).sort((a, b) => (a.no ? 1 : 0) - (b.no ? 1 : 0));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [site, cityUp, group, tall, fits], st.trying);
-  const formed = (f: LotForm): BuildingDesign => { const { signature: _g, ...rest } = design; return { ...rest, form: f.key, formRetained: f.retained, formSkin: f.skin }; };
-  const plain = (): BuildingDesign => { const { signature: _g, ...rest } = design; return plainForm(rest); };
-  // a landmark brings its own top; the player's steps ride on it (the studio re-fits them)
-  const landmarked = (key: string): BuildingDesign => {
-    const { roof: _o, crown: _c, ...r1 } = design;
-    if (stepped) return { ...r1, signature: key };
-    const { form: _f, formRetained: _r, formSkin: _k, ...r2 } = r1;
-    return { ...r2, signature: key };
-  };
+  const formed = (f: LotForm): BuildingDesign => ({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin });
   const noRoom = design.signature ? "This landmark cannot step back on this lot." : "This building has no room to step back.";
   const put = (nd: BuildingDesign | null) => { if (nd) { setWhy(null); st.set({ design: nd }); } else setWhy(noRoom); };
   const settle = (next: StackTier[] | null) => {
@@ -728,11 +702,10 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
     const r = settleStack(site, design, next);
     if (r && !sameStack(design.stack, r.stack)) st.set({ design: tidied(site, withStack(design, r.stack, r.m)) });
   };
-  type Act = ["preset", "pyramid" | "cake" | "tower"] | ["straight"] | ["first"] | ["add"] | ["remove"] | ["floors", number] | ["inset", number] | ["form", LotForm | null] | ["sig", string];
+  type Act = ["preset", "pyramid" | "cake" | "tower"] | ["straight"] | ["first"] | ["add"] | ["remove"] | ["floors", number] | ["inset", number] | ["form", LotForm | null];
   const act = useOnKept(st, (a: Act) => {
     const at = stack[cur];
-    if (a[0] === "form") st.set({ design: a[1] ? formed(a[1]) : plain() });
-    else if (a[0] === "sig") st.set({ design: landmarked(a[1]) });
+    if (a[0] === "form") st.set({ design: a[1] ? formed(a[1]) : plainForm(design) });
     else if (a[0] === "preset") { put(presetOn(site, design, a[1], steps)); setSel(-1); }
     else if (a[0] === "straight") { setWhy(null); st.set({ design: withStack(design, [], null) }); }
     else if (a[0] === "first") {
@@ -751,21 +724,21 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const skinPct = stepped && m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
   const what = design.signature ? "the landmark without steps" : design.form && !block ? "the form without steps" : "the plain block";
   const inGroup = forms.filter(({ f }) => groupOf(f.key) === group);
-  const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string, no?: string) => (
-    <button key={key} type="button" role="radio" aria-checked={on} title={no ? `${title ?? name} · ${no === "will not fit" ? "it does not fit this lot" : `needs a building ${no}`}` : title} disabled={!!no}
+  const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string) => (
+    <button key={key} type="button" role="radio" aria-checked={on} title={title}
       className={"pf-shape-form" + (on ? " on" : "")} onPointerEnter={() => st.peek(!on && peek ? { design: peek } : null)} onClick={pick}>
-      {pic}<b>{name}</b><span>{no ?? sub}</span>
+      {pic}<b>{name}</b><span>{sub}</span>
     </button>
   );
   return (
     <div className="pf-shape">
-      <div className="pf-shape-sec">
+      {!design.signature && <div className="pf-shape-sec">
         <div className="pf-shape-head">
           <span className="pf-shape-k">Form</span>
           <div className="pf-shape-groups" role="tablist" aria-label="Kind of form">
             {GROUPS.map((g) => (
               <button key={g.key} type="button" role="tab" aria-selected={group === g.key} disabled={!counts[g.key]}
-                title={counts[g.key] ? g.blurb : g.key === "landmarks" ? `None stands here at ${site.floors} floors: from ${SIGNATURE_MIN_FLOORS}` : "None fits this lot at this height"}
+                title={counts[g.key] ? g.blurb : "None fits this lot at this height"}
                 className={"pf-shape-group" + (group === g.key ? " on" : "")} onClick={() => { groupKept = g.key; setWant(g.key); }}>
                 {g.name}<span>{counts[g.key]}</span>
               </button>
@@ -774,14 +747,12 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
         </div>
         <div className="pf-shape-blurb">{GROUPS.find((g) => g.key === group)!.blurb}</div>
         <div className="pf-shape-forms" role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
-          {card("plain", !onKey, <Silhouette m={null} floors={site.floors} />, "Plain block", "full floors", onKey ? plain() : null, () => act(["form", null]))}
-          {group === "landmarks"
-            ? sigs.map(({ f, m: lm, no }) => card(f.key, onKey === `sig:${f.key}`, <Silhouette m={lm} floors={site.floors} />, f.name, "as the block", landmarked(f.key), () => act(["sig", f.key]), f.blurb, no))
-            : inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
-              f.key === "twinbays" && f.plan?.[0] ? <BayPlan ring={f.plan[0]} /> : <Silhouette m={fm} floors={site.floors} />,
-              f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
+          {card("plain", !onKey, <Silhouette m={null} floors={site.floors} />, "Plain block", "full floors", onKey ? plainForm(design) : null, () => act(["form", null]))}
+          {inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
+            f.key === "twinbays" && f.plan?.[0] ? <BayPlan ring={f.plan[0]} /> : <Silhouette m={fm} floors={site.floors} />,
+            f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
         </div>
-      </div>
+      </div>}
       <div className="pf-shape-sec">
         <div className="pf-shape-head">
           <span className="pf-shape-k">Your own steps</span>
@@ -832,60 +803,37 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   );
 }
 
-/** The design's tabs, under the drawing (DESIGN_PANEL_PLAN D3). */
-type DesignTab = "shape" | LookPart;
-let tabKept: DesignTab = "shape";
-
 /** Shops or not at street level: priced (the ground floor's area is let as shops or to the main use). */
 function GroundShops({ st }: { st: Studio }) {
   const { d } = st;
+  const pick = useOnKept(st, (k: "auto" | "on" | "off") => st.set({ groundRetail: k, design: withShops(st.d.design, k) }));
   return (
     <div className="pf-choices pf-three">
       {(["auto", "on", "off"] as const).map((k) => (
         <Choice key={k} on={d.groundRetail === k} now={false} label={k === "auto" ? STREETS : k === "on" ? "Shops" : "No shops"}
           blurb={k === "auto" ? "Shops where enough people pass and shops are letting" : k === "on" ? "Shopfronts, whatever the street is like" : "A lobby and more space for the main use"}
-          onPick={() => st.set({ groundRetail: k })} />
+          onPick={() => pick(k)} />
       ))}
     </div>
   );
 }
 
 /**
- * THE DESIGN PANEL: everything about how the building is shaped and how it
- * looks, in one place under the drawing (DESIGN_PANEL_PLAN D3, owner
- * 2026-12-12: "it's a bit overwhelming"). Shape (priced), Facade, Street and
- * sky (the ground floor whole, shops or not and its look, and the top) and
- * Details, one tab at a time, each saying whether it moves the price.
+ * THE DESIGN PANEL, under the drawing: what the building is, in five choices of pictures (kit/DesignPicker.tsx). The
+ * priced parts, the forms and steps and the shops at street level, are the studio's own.
  */
 function DesignPanel({ st, bbl, month, shape }: { st: Studio; bbl: string; month: number; shape: ReactNode | null }) {
   const { d } = st;
-  const prod = !!d.product;
-  const tabs: [DesignTab, string][] = prod ? [["facade", "Facade"]] : [["shape", "Shape"], ["facade", "Facade"], ["sky", "Street and sky"], ["details", "Details"]];
-  const [tab, setTab] = useState<DesignTab>(tabKept);
-  const now = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
-  const pv = previewOf(d, bbl, month);
-  const cls = pv?.cls ?? (d.use === "mixed" ? "office" : d.use);
-  const shops = !prod && (d.use === "office" || d.use === "multifamily") ? <GroundShops st={st} /> : null;
-  const priced = <b className="pf-tag pf-tag-priced">priced</b>, looks = <b className="pf-tag">looks only</b>;
-  const note: Record<DesignTab, ReactNode> = {
-    shape: <>{priced} A form or a step gives up floor area and adds facade, and the cost moves with them. The height and the footprint are dragged on the drawing.</>,
-    facade: <>{looks} The facade does not change the price. The 3D model beside the drawing shows it.</>,
-    sky: shops ? <>{priced} Shops or not at street level. {looks} The ground floor's look, the roof and the crown.</> : <>{looks} The ground floor's look, the roof and the crown.</>,
-    details: <>{looks} Depth, a second material, the corners and the trim. The street chooses each until you do.</>,
-  };
+  // the cards stand at the kept scheme while another is dragged or pointed at
+  const kept = useKept(() => ({ pv: previewOf(d, bbl, month), design: d.design }), [d, bbl, month], st.trying);
+  const pick = useOnKept(st, (design: BuildingDesign) => st.set({ design }));
+  if (!kept.pv) return null;
+  const forms = shape ?? (d.product ? null : <div className="pf-shape-blurb">{d.floors < 2 ? "A one-storey building takes no steps: raise the roof on the drawing first." : "The forms load with the city."}</div>);
   return (
     <div className="pf-design">
-      <div className="pf-design-tabs" role="tablist" aria-label="Design">
-        {tabs.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={now === k} className={"pf-design-tab" + (now === k ? " on" : "")}
-            onClick={() => { tabKept = k; setTab(k); }}>{label}</button>
-        ))}
-      </div>
-      <div className="pf-design-note">{note[now]}</div>
-      {now === "shape"
-        ? shape ?? <div className="pf-shape-blurb">{d.floors < 2 ? "A one-storey building takes no form: raise the roof on the drawing first." : "The forms load with the city."}</div>
-        : <LookPicker projectUse={d.use} part={now} bbl={bbl} design={d.design} floors={d.floors} cov={pv?.cov ?? d.cov} cls={cls} shops={pv?.shops ?? d.use === "retail"}
-            year={pv?.year ?? START_YEAR + Math.floor(month / 12)} product={prod} onDesign={(design) => st.set({ design })} groundTop={now === "sky" ? shops : undefined} />}
+      <DesignPicker scheme={kept.pv} design={kept.design} projectUse={d.use} onDesign={pick} onPeek={(design) => st.peek(design && { design })}
+        hold={st.trying && !st.peeking} shapeOf={forms}
+        streetTop={!d.product && (d.use === "office" || d.use === "multifamily") ? <GroundShops st={st} /> : undefined} />
     </div>
   );
 }
@@ -904,7 +852,7 @@ const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1
  */
 function YourStudy({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studio; game: GameState; parcels: ParcelTable; bbl: string }) {
   const p = d.plan;
-  if (!p) return <div className="pf-fx-note">{d.bar ?? "Nothing can be built here as drawn"}</div>;
+  if (!p) return <div className="pf-fx-note">{d.none}</div>;
   const g: YourStudy = d.draft.study ?? {};
   return <div className="pf-yours"><StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} strip /></div>;
 }
@@ -1307,10 +1255,10 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
           {fig("Profit", now?.profit != null ? signed(now.profit) : "—", now?.profit != null ? "on your figures" : ask, (now?.profit ?? 0) < 0)}
           {fig("Your cash", usd(d.need.whole), d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
-      ) : <div className="pf-fx-note">{d.bar ?? "Nothing can be built here as drawn"}</div>}
+      ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying || taken} title={d.why ?? undefined} onClick={() => { take(); breakGround(d, bbl); }}>
-        {d.why ? (/^Short /.test(d.why) ? `Short ${usd(d.short)}` : d.why) : taken ? "Breaking ground…" : `Break ground · ${usd(d.need.dayOne)} today`}
+        {d.why ? offLabel(d, usd) : taken ? "Breaking ground…" : `Break ground · ${usd(d.need.dayOne)} today`}
       </button>
       {p && <CashLater p={p} margin={d.need.margin} what="builds" />}
     </div>
@@ -1387,7 +1335,7 @@ function UseLever({ st }: { st: Studio }) {
         </div>
       )}
       {!d.product && (d.use === "office" || d.use === "multifamily") && (
-        <div className="pf-fx-note">Shops or not on the ground floor: Design, Street and sky, under the drawing.</div>
+        <div className="pf-fx-note">Shops or not on the ground floor: Design, Street level, under the drawing.</div>
       )}
       {!d.product && d.use === "mixed" && (
         <div className="pf-mixed">
@@ -1819,7 +1767,7 @@ function FirstUse({ st }: { st: Studio }) {
   const { rec, legal } = st.d;
   return (
     <>
-      <div className="pf-lever-text">Nothing is drawn yet. The zoning allows {legal.length === 1 ? "one use" : `${legal.length} uses`} on this lot. The drawing shows how big each one can be.</div>
+      <div className="pf-lever-text">Nothing is drawn yet. The drawing shows the building each use would start from.</div>
       <div className="pf-amt-marks">
         {legal.map((u) => <button key={u} type="button" className="pf-amt-mark" onClick={() => st.set(startOf(rec, u))}>{devUseLabel(u)}</button>)}
       </div>
@@ -1930,6 +1878,6 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
 export function previewOf(d: DeskScheme, bbl: string, month: number) {
   const plan = d.plan;
   if (!plan || d.floors < 1) return null;
-  const cls = dominantOf(plan.mix);
+  const cls = mainUse(plan.mix);
   return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: plan.coverage ?? d.cov, design: d.design, cls, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + plan.months) / 12) };
 }

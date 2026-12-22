@@ -1,0 +1,386 @@
+/**
+ * THE DESIGN, IN FIVE CHOICES OF PICTURES (owner, 2026-12-22: "I just want to feel good when at the build desk"): the
+ * design, its shape, its street level, its materials and its rooftop, in that order. Every card is the player's own
+ * building on its own lot, drawn by the game (cardPictures.ts), so what is on the card is what will stand there.
+ *
+ * A design is one of
+ *   a whole design    shape, street level, materials and rooftop drawn to go together (godot/masonDesign.ts WHOLES), or
+ *                     among them a signature tower, with one shape and one street level of its own
+ *   an older wall     a facade (godot/facades.ts) on the plain block, a form or the player's own steps
+ *   a landmark        an older signature tower with its own shape and top
+ * and with none chosen the street's choice stands, which the later steps start from. Only the forms, the player's own
+ * steps and shops at street level are priced: the desk hands those controls in (`shapeOf`, `streetTop`).
+ *
+ * Used by the property file's Build tab (panels/file/Build.tsx) and the full desk (BuildDesk.tsx).
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { GODOT } from "@/godot/bridge";
+import { fitFinishes } from "@/godot/designFit";
+import { FACADE_STYLES, facadeAllowed, preferredFacade, shapeAdvice, styleOf, type FacadeStyle } from "@/godot/facades";
+import { FIT, RETIRED } from "@/godot/facades.gen";
+import { ROOFS, WHOLES, barWhy, readWhole, roofFits, roofKind, roofLook, wholeOf, wholeWhy, withoutWhole, writeWhole, type Bar, type Pick3, type Stands, type Whole, type WholeDesign } from "@/godot/masonDesign";
+import { SIGNATURE_FORMS, standsAs } from "@/godot/signature/signature";
+import { facadeRuns } from "@/map/deskShapes";
+import { lotsNow } from "@/ui/deskMeasure";
+import { useStore, type DesignPreview } from "@/state/store";
+import { CUSTOM_FORM } from "@/citygen/forms.mjs";
+import type { BuildingDesign } from "@/shared/engineTypes";
+import { useCardPictures, type CardPicture } from "./cardPictures";
+import { BASES, RoofAndCrown, STREETS, WallDetails } from "./LookPicker";
+import "./desks.css";
+
+type Step = "design" | "shape" | "street" | "wall" | "top";
+const STEPS: [Step, string][] = [["design", "Design"], ["shape", "Shape"], ["street", "Street level"], ["wall", "Materials"], ["top", "Rooftop"]];
+type Group = "best" | "modern" | "historic" | "landmarks";
+const GROUPS: [Group, string][] = [["best", "Best here"], ["modern", "Modern"], ["historic", "Historic"], ["landmarks", "Landmarks"]];
+/** Where the player left it, so the desk opens there again. */
+let stepKept: Step = "design", groupKept: Group = "best";
+/** The options last chosen for each whole design on each lot: going back to a design finds them as they were. */
+const picksKept = new Map<string, Whole>();
+
+interface Card {
+  id: string; name: string; sub?: string; title?: string;
+  design: BuildingDesign;
+  on?: boolean;
+  /** why it cannot be chosen */
+  why?: string;
+  /** its colours, while there is no picture: "#wall/#second" */
+  paint?: string;
+}
+type Part = CardPicture["view"]["part"];
+const HISTORIC = new Set(["street", "ornament", "works"]);
+const picked = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+/** a form or steps of the player's own */
+const shaped = (d: BuildingDesign) => !!d.form || (d.stack?.length ?? 0) > 1;
+
+export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hold = false, shapeOf, streetTop }: {
+  /** the scheme as the 3D view gets it: every card is this building in another design */
+  scheme: DesignPreview;
+  /** the design in hand (the scheme's own) */
+  design: BuildingDesign;
+  projectUse: string;
+  onDesign: (d: BuildingDesign) => void;
+  /** show a design in the large view while it is pointed at; null puts the chosen one back */
+  onPeek?: (d: BuildingDesign | null) => void;
+  /** a hand is on the drawing: new pictures wait for it */
+  hold?: boolean;
+  /** the forms and the player's own steps: priced */
+  shapeOf?: ReactNode;
+  /** shops or not at street level: priced */
+  streetTop?: ReactNode;
+}) {
+  const [step, setStepRaw] = useState<Step>(stepKept);
+  const setStep = (s: Step) => { stepKept = s; setStepRaw(s); };
+  const [group, setGroupRaw] = useState<Group>(groupKept);
+  const setGroup = (g: Group) => { groupKept = g; setGroupRaw(g); };
+  const [own, setOwn] = useState(false);            // the forms and steps are open under a whole design
+  const [before, setBefore] = useState<BuildingDesign | null>(null);   // the design to put back: `take` and `surprise`
+  const { bbl, floors, shops = false, product } = scheme;
+  const year = scheme.year ?? 2000, cls = scheme.cls ?? (projectUse === "mixed" ? "office" : projectUse);
+
+  const fit = (d: BuildingDesign) => fitFinishes(d, projectUse, floors, !!product);
+  const tall = floors > 8;
+  const viewOf = (part?: Part): CardPicture["view"] => part
+    ? { az: 0, el: part === "top" ? 0.8 : part === "wall" ? 0.18 : 0.1, zoom: 1, width: 400, height: 300, part }
+    : tall ? { az: 0, el: 0.3, zoom: 1, width: 330, height: 440 } : { az: 0, el: 0.42, zoom: 1, width: 440, height: 330 };
+
+  // ------------------------------------------------------------------------------------- what stands there now
+  const written = readWhole(design);
+  const chosen = wholeOf(written?.key);
+  const rooftop = written?.roof ?? "";
+  const landmark = design.signature ? standsAs(design.signature) : undefined;
+  const plain = (!design.facade || !!chosen) && !design.form && !landmark;
+  /** (an older game's draft in a style that has gone: what stands there in its place is what the cards show as chosen) */
+  const gone = !!design.facade && !chosen && !landmark && !!RETIRED[design.facade.split("#")[0]];
+  const nowCard: CardPicture = { id: "now", scheme: { ...scheme, design: fit(design) }, view: viewOf() };
+
+  // ------------------------------------------------------------------------------------- what a choice writes
+  /** the design without the look of the last one: its form, steps and rooftop stay */
+  const bare = (): BuildingDesign => {
+    const { facade: _f, kit: _k, kitColour: _c, ground: _g, top: _t, bays: _b, signature: _s, ...rest } = withoutWhole(design);
+    return rest;
+  };
+  const roofed = (d: BuildingDesign) => (rooftop ? writeWhole(d, { key: "", shape: 1, ground: 1, finish: 1, roof: rooftop }) : d);
+  const inWall = (facade?: string) => roofed(facade ? { ...bare(), facade } : bare());
+  const inWhole = (w: WholeDesign): BuildingDesign => {
+    const was = w.key === chosen?.key ? written! : picksKept.get(bbl + w.key);
+    return writeWhole(design, was ? { ...was, roof: rooftop } : { key: w.key, shape: 1, ground: w.streets[shops ? 1 : 0], finish: 1, roof: rooftop });
+  };
+  // a landmark brings its own top; the player's steps ride on it
+  const inLandmark = (key: string): BuildingDesign => {
+    const { kit: _k, roof: _r, crown: _c, ...rest } = withoutWhole(design);
+    if ((rest.stack?.length ?? 0) > 1) return { ...rest, signature: key };
+    const { form: _f, formRetained: _a, formSkin: _s, ...block } = rest;
+    return { ...block, signature: key };
+  };
+  const put = (d: BuildingDesign) => {
+    const w = readWhole(d);
+    if (w?.key) picksKept.set(bbl + w.key, w);
+    onDesign(d);
+  };
+
+  // ------------------------------------------------------------------------------------- the cards of the step in hand
+  const fits = useStore((s) => s.designSigFits);       // the landmarks this lot takes (deskMeasure.ts)
+  const runs = useMemo(() => facadeRuns(lotsNow(), bbl, scheme.cov, floors, cls, year, design),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bbl, scheme.cov, floors, cls, year, design, fits]);
+  // WHAT STANDS THERE, as Godot drew it (the first picture asked for is the building as it is): the street's own choice
+  // where none is made, the roof it leaves open, and the designs this lot can take. The last answer holds until the next.
+  const [street, setStreet] = useState<Stands>();
+  const [drew, setDrew] = useState<{ of: string; as: Stands }>();
+  const nowOf = JSON.stringify([written?.key, written?.shape, written?.ground, chosen ? "" : design]);   // (its roof and finish change neither)
+  const as = plain && !chosen ? street : drew?.of === nowOf ? drew.as : undefined;
+  const takes = drew?.as.fits;
+  const cur: Whole | null = landmark ? null
+    : chosen && !wholeWhy(chosen, floors) && (!as || as.key === chosen.key) ? written
+    : (plain || gone) && !chosen && as?.key ? { key: as.key, shape: as.shape!, ground: as.ground!, finish: as.finish!, roof: rooftop } : null;
+  const w = wholeOf(cur?.key);
+  const town = fits?.find((x) => x.startsWith("fam:"))?.slice(4);      // (what the page works out, until Godot has said)
+  const wallNow = design.facade && !chosen && !gone ? design.facade
+    : as?.wall ?? (gone ? RETIRED[design.facade!.split("#")[0]] : town && !as ? RETIRED[town] ?? town : undefined);
+  const style = w ? undefined : styleOf(wallNow);
+  const lit = landmark || (plain && !chosen) ? undefined : chosen ?? (gone ? w : undefined) ?? style;      // the design whose card is lit
+  const change = (patch: Partial<Whole>) => writeWhole(design, { ...cur!, ...patch });
+
+  /** what is in a design's way on this lot at this height */
+  const barred = (x: WholeDesign) => {
+    if (!takes || takes.includes(x.key)) return wholeWhy(x, floors);
+    const bar = drew?.as.bars?.[x.key];
+    return bar ? barWhy(bar, [x.floors[0], x.floors[3]]) : wholeWhy(x, floors) ?? "It does not fit this lot";
+  };
+  const wholes = WHOLES.filter((x) => x.uses.includes(projectUse) && x.kind !== "landmark");
+  const here = wholes.filter((x) => !barred(x));
+  const towers = WHOLES.filter((x) => x.uses.includes(projectUse) && x.kind === "landmark");
+  const inRange = ([, from, to]: WholeDesign["floors"]) => floors >= from && floors <= to;
+  const walls = FACADE_STYLES.filter((f) => !RETIRED[f.key] && facadeAllowed(f.key, projectUse));
+  const usual = (f: FacadeStyle) => { const [min, , , max, , , uses] = FIT[f.key]; return floors >= min && floors <= max && uses.includes(projectUse); };
+  const wallCard = (f: FacadeStyle): Card => ({ id: f.key, name: f.name, sub: f.era, design: inWall(f.key), on: lit === f,
+    why: floors > f.maxFloors ? `Up to ${f.maxFloors} floors` : undefined,
+    title: [f.era, shapeAdvice(f.key, runs)].filter(Boolean).join(" · "), paint: `${f.variants[0].wall}/${f.variants[0].trim}` });
+  const wholeCard = (x: WholeDesign): Card => ({ id: "w:" + x.key, name: x.name, sub: x.blurb, design: inWhole(x), on: lit === x,
+    title: [x.blurb, x.after && `After ${x.after}`].filter(Boolean).join(". "), paint: x.paints[(readWhole(inWhole(x))?.finish ?? 1) - 1] });
+  const streetName = as?.key ? wholeOf(as.key)?.name : styleOf(wallNow)?.name;
+  const streetCard: Card = { id: "street", name: STREETS, sub: plain && !chosen && streetName ? streetName : "What the town would put here", design: inWall(), on: plain && !chosen };
+
+  const forms = SIGNATURE_FORMS.filter((f) => year >= f.from || f.key === landmark);
+  const landmarkWhy = (f: (typeof forms)[number]) => {
+    if (!fits) return floors < f.minFloors ? barWhy(["from", f.minFloors], [f.minFloors]) : undefined;
+    const [, , rule, n] = fits.find((x) => x.startsWith(`no:${f.key}:`))?.split(":") ?? [];
+    return rule ? barWhy([rule as Bar[0], +n], [f.minFloors]) : undefined;
+  };
+
+  const cards: Card[] = [], others: Card[] = [];
+  let part: Part;
+  if (step === "design") {
+    const kind = (x: { kind: string }) => x.kind === group;
+    if (product) {
+      cards.push(streetCard, ...here.map(wholeCard), ...walls.filter((f) => usual(f)).map(wallCard));
+      others.push(...walls.filter((f) => !usual(f)).map(wallCard));
+    } else if (group === "best") {
+      const best = walls.filter((f) => preferredFacade(f.key, floors, projectUse, year) && !shapeAdvice(f.key, runs));
+      const first = here.filter((x) => inRange(x.floors));
+      cards.push(streetCard, ...first.map(wholeCard), ...best.map(wallCard).slice(0, Math.max(3, 9 - first.length)));
+      if (lit && !cards.some((c) => c.on)) cards.push("shapes" in lit ? wholeCard(lit) : wallCard(lit));
+    } else if (group === "landmarks") {
+      for (const x of towers) {
+        const why = barred(x);
+        (why && lit !== x ? others : cards).push({ ...wholeCard(x), why });
+      }
+      for (const f of forms) {
+        const why = landmarkWhy(f);
+        (why && landmark !== f.key ? others : cards).push({ id: "l:" + f.key, name: f.name, sub: f.blurb, title: f.blurb, design: inLandmark(f.key), on: landmark === f.key, why });
+      }
+    } else {
+      const of = walls.filter((f) => HISTORIC.has(f.group) === (group === "historic"));
+      const order = (f: FacadeStyle) => (preferredFacade(f.key, floors, projectUse, year) ? 0 : 1);
+      cards.push(...here.filter(kind).sort((a, b) => +!inRange(a.floors) - +!inRange(b.floors)).map(wholeCard), ...of.filter(usual).sort((a, b) => order(a) - order(b)).map(wallCard));
+      others.push(...of.filter((f) => !usual(f)).map(wallCard),
+        ...wholes.filter((x) => kind(x) && !here.includes(x)).map((x) => ({ ...wholeCard(x), why: barred(x) })));
+    }
+  } else if (step === "shape" && w) {
+    w.shapes.forEach((name, i) => cards.push({ id: "s" + i, name, design: change({ shape: (i + 1) as Pick3 }), on: cur!.shape === i + 1, paint: w.paints[cur!.finish - 1] }));
+  } else if (step === "street") {
+    part = "street";
+    if (w) w.grounds.forEach((name, i) => cards.push({ id: "g" + i, name, design: change({ ground: (i + 1) as Pick3 }), on: cur!.ground === i + 1, paint: w.paints[cur!.finish - 1] }));
+    else if (!landmark && !product) {
+      const { base: _b, ...rest } = design;
+      cards.push({ id: "b", name: STREETS, sub: shops ? "Shopfronts along the street" : "Same as its neighbours", design: rest, on: !design.base });
+      for (const b of BASES) cards.push({ id: "b:" + b.key, name: b.name, sub: b.blurb, design: { ...design, base: b.key }, on: design.base === b.key,
+        why: floors < b.minFloors ? `From ${b.minFloors} floors` : shops && !b.shops ? "Shops keep their shopfronts" : undefined });
+    }
+  } else if (step === "wall") {
+    part = "wall";
+    if (w) w.finishes.forEach((name, i) => cards.push({ id: "f" + i, name, design: change({ finish: (i + 1) as Pick3 }), on: cur!.finish === i + 1, paint: w.paints[i] }));
+    else if (landmark) {
+      // a landmark is clad in its own glass or stone, or in any wall made for towers
+      const { facade: _f, ...rest } = design;
+      cards.push({ id: "own", name: "As designed", design: rest, on: !design.facade });
+      for (const f of walls.filter((f) => FIT[f.key][2] >= 30)) for (const v of f.variants)
+        cards.push({ id: v.key, name: v.name, sub: f.name, design: { ...design, facade: v.key }, on: design.facade === v.key, paint: `${v.wall}/${v.trim}` });
+    } else if (style) for (const v of style.variants)
+      cards.push({ id: v.key, name: v.name, sub: style.name, design: { ...design, facade: v.key }, on: (wallNow ?? "") === v.key || (v.key === style.key && !style.variants.some((x) => x.key === wallNow)), paint: `${v.wall}/${v.trim}` });
+  } else if (step === "top" && !landmark) {
+    part = "top";
+    const { roof: _r, crown: _c, ...open } = withoutWhole(design);
+    const on = (roof: string) => (cur ? change({ roof }) : roof ? writeWhole(design, { key: "", shape: 1, ground: 1, finish: 1, roof }) : open);
+    const room = w ? (as?.key ? as.tray : undefined) : runs && ([runs.roof.side, runs.roof.area / runs.roof.side] as [number, number]);
+    if (!(w && as?.key && !as.tray)) {
+      cards.push({ id: "r", name: STREETS, sub: "What a building like it has", design: on(""), on: !rooftop && !design.roof && !design.crown },
+        { id: "r:none", name: "Bare", sub: "A plain roof", design: on("none"), on: rooftop === "none" });
+      for (const r of ROOFS) cards.push({ id: "r:" + r.key, name: r.name, sub: r.blurb, design: on(roofKind(rooftop) === r.key ? rooftop : r.key + 1), on: roofKind(rooftop) === r.key,
+        why: room && !roofFits(r.key, ...room) ? `Needs ${(Math.round(r.area * 10.764 / 100) * 100).toLocaleString("en-US")} sf of open roof, ${Math.round(r.side * 3.281)} ft wide` : undefined });
+      const now = ROOFS.find((r) => r.key === roofKind(rooftop));
+      if (now) now.plans.forEach((name, i) => others.push({ id: "p" + i, name, design: on(now.key + (i + 1)), on: roofLook(rooftop) === i + 1 }));
+    }
+  }
+
+  // ------------------------------------------------------------------------------------- their pictures
+  const plans = step === "top" ? others : [];
+  const drawn = [...cards, ...plans];
+  const picture = useCardPictures([nowCard, ...drawn.filter((c) => !c.why).map((c) => ({ id: c.id, scheme: { ...scheme, design: fit(c.design) }, view: viewOf(part) }))], hold);
+  const nowPic = picture("now");
+  const nowAs = nowPic?.fresh ? nowPic.as : undefined;
+  useEffect(() => {
+    if (!nowAs) return;
+    setDrew({ of: nowOf, as: nowAs });
+    if (plain && !chosen) setStreet(nowAs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nowAs, nowOf]);
+
+  // THE CARD POINTED AT is shown in the large view after a moment, so a sweep across the cards draws nothing
+  const wait = useRef(0);
+  const peek = (c: Card | null) => {
+    if (!onPeek) return;
+    window.clearTimeout(wait.current);
+    wait.current = window.setTimeout(() => onPeek(c && !c.on ? c.design : null), c ? 140 : 60);
+  };
+  useEffect(() => () => window.clearTimeout(wait.current), []);
+  // (a form and steps of the player's own are work: a design that takes their place can be undone until they make others)
+  const take = (c: Card) => {
+    window.clearTimeout(wait.current);
+    setBefore(shaped(design) && !shaped(c.design) ? design : (b) => (b && shaped(b) ? b : null));
+    put(c.design);
+  };
+  const form = shaped(design);
+  useEffect(() => { if (form) setBefore(null); }, [form]);
+  const byHand = (d: BuildingDesign) => { setBefore((b) => (b && shaped(b) ? b : null)); onDesign(d); };
+
+  const surprise = () => {
+    const pool = [...here.filter((x) => inRange(x.floors)).map((x) => () => {
+      const roof = Math.random() < 0.6 ? picked(ROOFS) : undefined;
+      return writeWhole(design, { key: x.key, shape: picked([1, 2, 3] as Pick3[]), finish: picked([1, 2, 3] as Pick3[]),
+        ground: shops ? x.streets[1] : picked([1, 2, 3] as Pick3[]), roof: roof ? roof.key + (1 + Math.floor(Math.random() * roof.plans.length)) : "" });
+    }), ...walls.filter((f) => preferredFacade(f.key, floors, projectUse, year) && !shapeAdvice(f.key, runs)).slice(0, 4).map((f) => () => inWall(picked(f.variants).key))];
+    if (!pool.length) return;
+    setBefore((b) => b ?? design);
+    put(picked(pool)());
+  };
+
+  // ------------------------------------------------------------------------------------- the words
+  const steps = (design.stack?.length ?? 0) > 1;
+  const formName = design.form === CUSTOM_FORM || steps ? "Your own steps" : design.form ? "A form with setbacks" : "Plain block";
+  const roofName = rooftop === "none" ? "Bare" : ROOFS.find((r) => r.key === roofKind(rooftop))?.name;
+  const said: Record<Step, string> = {
+    design: landmark ? forms.find((f) => f.key === landmark)?.name ?? "A landmark" : lit?.name ?? STREETS,
+    shape: w ? w.shapes[cur!.shape - 1] ?? "Its own" : landmark && !steps ? "Its own" : formName,
+    street: w ? w.grounds[cur!.ground - 1] ?? "Its own" : landmark ? "Its own" : BASES.find((b) => b.key === design.base)?.name ?? (shops ? "Shopfronts" : STREETS),
+    wall: w ? w.finishes[Math.min(cur!.finish, w.finishes.length) - 1] : landmark && !design.facade ? "As designed"
+      : style?.variants.find((v) => v.key === wallNow)?.name ?? style?.variants[0].name ?? STREETS,
+    top: landmark || (w?.kind === "landmark" && as?.key && !as.tray) ? "Its own" : w && as?.key && !as.tray ? "Part of the design" : roofName ?? (design.roof || design.crown ? "Your own top" : STREETS),
+  };
+  const badly = chosen && barred(chosen);
+  // a landmark has its own street level (with shops or none) and top; a design that does not go here has nothing to change
+  // until it does, and a standard product (a flex building, a warehouse) in an older wall comes in one shape with one
+  // street front
+  const tower = w?.kind === "landmark";
+  const closed = !!w && !!as?.key && !as.tray;      // (it finishes every roof itself)
+  const off = (s: Step) => (landmark ? s === "top" || (s === "street" && !streetTop) : !!badly ? s !== "design"
+    : tower ? s === "shape" || (s === "street" && !streetTop) || (s === "wall" && w!.finishes.length < 2) || (s === "top" && closed)
+    : !!product && !w && (s === "shape" ? !shapeOf : s === "street" && !streetTop));
+  const now = off(step) ? "design" : step;
+  // (the street's choice, and what fits, are Godot's to say: until the first answer the cards wait for it)
+  const waiting = GODOT && (plain && !chosen ? !street : !takes);
+  const about = now === "design" ? (w && chosen ? `${w.blurb}${w.after ? `, after ${w.after}` : ""}.` : landmark ? forms.find((f) => f.key === landmark)?.blurb + "." : undefined) : undefined;
+
+  const grid = (list: Card[], small = false) => (
+    <div className={"dp-cards" + (small ? " small" : "") + (part || !tall ? " wide" : "") + (list.length === 3 ? " three" : "")} role="radiogroup" aria-label={STEPS.find(([k]) => k === now)![1]} onPointerLeave={() => peek(null)}>
+      {list.map((c) => {
+        const pic = picture(c.id)?.url;
+        const [a, b] = (c.paint ?? "").split("/");
+        return (
+          <button key={c.id} type="button" role="radio" aria-checked={!!c.on} disabled={!!c.why} title={c.why ? `${c.title ?? c.name} · ${c.why}` : c.title} className={"dp-card" + (c.on ? " on" : "")}
+            onPointerEnter={() => peek(c)} onClick={() => take(c)}>
+            <span className={"dp-pic" + (pic ? "" : GODOT && !c.why ? " waits" : "")} style={pic ? undefined : a ? { background: `linear-gradient(${a} 0 70%, ${b || a} 70%)` } : undefined}>
+              {pic && <img src={pic} alt="" draggable={false} />}
+            </span>
+            <b>{c.name}</b>
+            {(c.why || c.sub) && <span className="dp-sub">{c.why ?? c.sub}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div className="build-desk dp">
+      <div className="dp-steps" role="tablist" aria-label="Design">
+        {STEPS.map(([k, name]) => (
+          <button key={k} type="button" role="tab" aria-selected={now === k} disabled={off(k)} className={"dp-step" + (now === k ? " on" : "")} onClick={() => { peek(null); setStep(k); }}>
+            <span>{name}</span><b title={said[k]}>{said[k]}</b>
+          </button>
+        ))}
+      </div>
+
+      <div className="dp-bar">
+        {now === "design" && !product && <div className="bd-tabs" role="tablist" aria-label="Kind of design">
+          {GROUPS.map(([k, name]) => <button key={k} type="button" role="tab" aria-selected={group === k} className={"bd-tab" + (group === k ? " on" : "")} onClick={() => setGroup(k)}>{name}</button>)}
+        </div>}
+        {now !== "design" && <span className="dp-about">{now === "shape" ? (w ? "Looks only: each shape costs the same as the plain block." : null)
+          : now === "street" && streetTop ? "Shops or not changes the price. The look does not."
+          : now === "top" && closed ? `${w!.name} finishes its own roof.` : "Looks only: the price stays the same."}</span>}
+        <span className="dp-acts">
+          {before && <button type="button" className="bd-chip" onClick={() => { const b = before; setBefore(null); put(b); }}>Put mine back</button>}
+          {now === "design" && <button type="button" className="bd-chip" title="A design, shape, materials and rooftop that suit this lot" onClick={surprise}>Surprise me</button>}
+        </span>
+      </div>
+      {badly && <div className="dp-note">{chosen!.name}: {badly.toLowerCase()}. The street's choice stands here until it fits.</div>}
+      {about && !badly && <div className="dp-about">{about}</div>}
+      {now === "design" && !product && group === "landmarks" && !cards.length && <div className="dp-about">No landmark stands on this lot at {floors} {floors === 1 ? "floor" : "floors"}. Each says what it needs.</div>}
+      {now === "design" && form && !chosen && !landmark && (group === "landmarks" ? !steps && forms.some((f) => !landmarkWhy(f)) : here.length > 0) &&
+        <div className="dp-about">A design with a shape of its own takes the place of your {steps ? "steps" : "form"}, at the plain block's price.</div>}
+
+      {now === "street" && streetTop}
+      {waiting && (now === "design" ? group === "best" : plain && !chosen && now !== "top") ? <div className={"dp-cards" + (tall ? "" : " wide")} aria-hidden>{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="dp-card"><span className="dp-pic waits" /></span>)}</div>
+        : now === "shape" && !w ? shapeOf : cards.length > 0 && grid(cards)}
+
+      {now === "design" && others.length > 0 && (
+        <div className="dp-others">
+          <span>{group === "landmarks" ? "Not here" : "For other heights and uses"}</span>
+          {others.map((c) => (
+            <button key={c.id} type="button" className={"bd-chip" + (c.on ? " on" : "")} disabled={!!c.why} title={c.title} onClick={() => take(c)}>
+              {c.name}{c.why && <span className="bd-sub"> · {c.why.toLowerCase()}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {now === "top" && plans.length > 0 && <><div className="bd-sub-h">Its plan</div>{grid(plans, true)}</>}
+
+      {now === "shape" && w && shapeOf && (
+        <details className="dp-more" open={own} onToggle={(e) => setOwn(e.currentTarget.open)}>
+          <summary>Your own steps and setbacks <b className="pf-tag pf-tag-priced">priced</b></summary>
+          {own && <><div className="dp-about">They come with a plain wall in place of {w.name}.</div>{shapeOf}</>}
+        </details>
+      )}
+      {now === "wall" && !w && !landmark && !product && (
+        <details className="dp-more"><summary>Depth, second material, corners and trim</summary>
+          <WallDetails design={design} floors={floors} onDesign={byHand} wall={wallNow} />
+        </details>
+      )}
+      {now === "top" && !w && !product && (
+        <details className="dp-more"><summary>Pitched roofs and crowns</summary>
+          <RoofAndCrown design={design} floors={floors} onDesign={byHand} />
+        </details>
+      )}
+    </div>
+  );
+}

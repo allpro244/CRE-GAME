@@ -1206,12 +1206,14 @@ export interface BuildingDesign {
     /** a landmark form for a tower (a key of src/godot/signature/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
     signature?: string;
     /**
-     * LEGACY, READ BY NOTHING: a facade kit, its colour, street edge, top and
-     * window rhythm, from a 3D renderer the game no longer has. Kept optional so
-     * old saves still load; nothing writes them, and the Build desk drops them
-     * when a facade is picked.
+     * A WHOLE DESIGN and the rooftop, as the Build desk writes them
+     * (src/godot/masonDesign.ts): "mason1:<design or ->:<shape>:<street>:<finish>:<rooftop>".
+     * Looks only; the engine carries the text and reads nothing in it. In old
+     * saves it may hold the name of a facade kit the game no longer has, which
+     * nothing reads.
      */
     kit?: string;
+    /** LEGACY, READ BY NOTHING: from a 3D renderer the game no longer has. Kept so old saves still load. */
     kitColour?: number;
     ground?: "shops" | "entrance" | "plain";
     top?: "cornice" | "plain";
@@ -1335,6 +1337,8 @@ export interface Development {
     mix: UseMix;
     sf: number;
     floors: number;
+    /** the share of it that can be let, kept from its plan */
+    net?: number;
     /** Share of the lot the floorplate covers. Carried from the plan to delivery
      *  and on to the built record, because the MAP draws the building from it —
      *  see BuiltOverride.cov. */
@@ -1512,6 +1516,8 @@ export interface BuiltOverride {
     mix?: UseMix;
     bldgArea: number;
     floors: number;
+    /** the share of it that can be let, kept from its plan */
+    net?: number;
     /** what the developer built it to (0..1, 0.5 = market); resolveRec reads it */
     buildSpec?: number;
     yearBuilt: number;
@@ -2431,13 +2437,6 @@ export interface Econ {
     wage0?: number;
     /** Opening cost of living against the nation (1 = national), same weights as the local CPI. Display only. */
     col0?: number;
-    /**
-     * Median buildable-over-legal envelope ratio, published annually by
-     * refreshDevelopmentFeasibility. The land residual reads it so dirt is
-     * priced for the building the city will permit rather than the one the
-     * zoning text allows. Absent on old saves and read as 1.
-     */
-    infillShare?: number;
     /**
      * The volume construction desk's appetite (lenders.ts, tickLenders), so the
      * land residual borrows on the terms the town's builders actually get.
@@ -5122,6 +5121,8 @@ export interface GameState {
         use: string;
         sf: number;
         floors: number;
+        /** the share of it that can be let, kept from its plan */
+        net?: number;
         startM: number;
         deliverM: number;
         /** A product type (products.ts) and its anchor's trade-area demand, when the firm built one. */
@@ -5202,21 +5203,6 @@ export interface GameState {
      * freehold inventory or get torn down under the lessee until the term ends.
      */
     cityGroundLeases?: Record<string, GroundLease>;
-    zoneAdj?: Record<string, number>;
-    /**
-     * USE REZONING, lot by lot. The plat ships zero M districts; when
-     * industrial is chronically short the board maps leftover fringe C to M
-     * so a shed is the permitted use and the residual stops pricing the dirt
-     * as housing. Absent on old saves — those lots stay C.
-     */
-    zoneUse?: Record<string, string>;
-    /** the last rezoning each district saw — month, direction, and where the envelope landed. A value event you can read, not just a news line that scrolled away. */
-    zoneLog?: Record<string, {
-        m: number;
-        dir: 1 | -1;
-        adj: number;
-    }>;
-    variance?: Record<string, number>;
     /**
      * THE SPECIFICATION A GUT RENOVATION LIFTED A BUILDING TO, by bbl. Ground-up
      * work records its spec on `built`; a gut of a building the city put up has
@@ -5242,24 +5228,7 @@ export interface GameState {
     stockVintage?: Partial<Record<BuiltClass, number>>;
     /** Month the last foreclosure-wave headline ran (sim.ts) — one a year at most. */
     distressWaveM?: number;
-    /**
-     * WHAT THE BOARD SAID, and when.
-     *
-     * A hearing is a year of your life and several hundred thousand dollars, and
-     * the answer used to arrive as one line of news that scrolled away in a
-     * quarter. It is a fact about the site now: recorded on the parcel and shown
-     * on the land panel for years afterwards, the way a refusal actually sits
-     * over a property while everybody waits for the board to change its mind.
-     */
-    varianceLog?: Record<string, {
-        m: number;
-        granted: boolean;
-        far: number;
-        cost: number;
-        asked?: number;
-        why?: import("./zoning").VarianceWhy;
-    }>;
-    /** Pending hearings keyed by property; separate sites may run concurrently. */
+    /** Zoning hearings an older save had pending: closed, fee returned, the first month played (month/planning.rs close_hearings). */
     varianceApps?: Record<string, VarianceApplication>;
     /** Every split filed, in the order filed: the recipe (the cuts and each lot's numbers) that regenerates the lots on load. */
     splits?: SplitRecord[];

@@ -1,0 +1,70 @@
+# gothic: name, screen colour, roughness, metalness, grain (src/mats.rs). The names ending in F and M are averages for the further levels.
+finish
+Pier cbbd9f .85 0 block
+Reveal b3a487 .85 0 block
+Trim d2c6aa .85 0
+Base beb092 .85 0 block
+Spandrel 4d5f57 .5 .2
+Copper 648577 .55 .15
+Seam 7a9a8b .5 .15
+Bronze 5b4630 .4 .35
+Brass b08f52 .35 .4
+Pave b7ab96 .85 0
+Green 5f7a42 .9 0 leaf
+Glow e3bd78 .4 0 lamp
+Canvas 41675a .85 0
+Sign 33463f .7 0
+BayF 606258 .85 0
+TraceM 9a927e .85 0
+GroundF 8e866e .85 0
+ShopF 857b67 .85 0
+WalkF 998f77 .85 0
+DoorF 95866b .85 0
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+finish
+Pier a05f48 .85 0 brick
+Reveal 8a4f3c .85 0 brick
+Trim d6c8aa .85 0
+Base c9b999 .85 0 block
+Spandrel 54473e .5 .2
+Copper 8a8f86 .55 .15
+Seam a2a69c .5 .15
+Bronze 4d3a2a .4 .35
+Brass b08f52 .35 .4
+Pave b5a690 .85 0
+Green 5a7540 .9 0 leaf
+Glow e3bd78 .4 0 lamp
+Canvas 7c3a30 .85 0
+Sign 3f332b .7 0
+BayF 635c51 .85 0
+TraceM 9d937e .85 0
+GroundF 958c73 .85 0
+ShopF 8b806b .85 0
+WalkF a2967d .85 0
+DoorF 9b8b6f .85 0
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+finish
+Pier 9a958b .85 0 block
+Reveal 807b72 .85 0 block
+Trim bab4a6 .85 0
+Base 8d887e .85 0 block
+Spandrel 63503f .5 .25
+Copper 545c63 .6 .1
+Seam 666f77 .55 .1
+Bronze 463a30 .4 .35
+Brass ab8f58 .35 .4
+Pave a19c92 .85 0
+Green 5c7844 .9 0 leaf
+Glow e6c284 .4 0 lamp
+Canvas 66503f .85 0
+Sign 39424a .7 0
+BayF 5e5851 .85 0
+TraceM 837f77 .85 0
+GroundF 6d6b63 .85 0
+ShopF 64625d .85 0
+WalkF 74716b .85 0
+DoorF 7a7061 .85 0
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148

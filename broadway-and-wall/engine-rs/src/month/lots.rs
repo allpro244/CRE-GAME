@@ -94,13 +94,15 @@ pub fn plate_of(rec: &ParcelRecord) -> f64 {
     if !truthy(rec.bldgArea.0) || !truthy(rec.floors.0) { return T::REF_PLATE_SF; }
     rec.bldgArea.0 / max(1.0, rec.floors.0)
 }
+/// The share of a building that can be let: what it was measured at when it was built (ParcelRecord.net), else the old rule.
+pub fn net_share(rec: &ParcelRecord) -> f64 { rec.net.map_or_else(|| rentable_ratio(plate_of(rec), Some(floors_of(rec))), |n| n.0) }
 /// rentableSf.
 pub fn rentable_sf(rec: &ParcelRecord) -> f64 {
     if !truthy(rec.bldgArea.0) { return 0.0; }
-    rec.bldgArea.0 * rentable_ratio(plate_of(rec), Some(floors_of(rec)))
+    rec.bldgArea.0 * net_share(rec)
 }
 /// useRentableSf.
-pub fn use_rentable_sf(rec: &ParcelRecord, use_: &str) -> f64 { use_sf(rec, use_) * rentable_ratio(plate_of(rec), Some(floors_of(rec))) }
+pub fn use_rentable_sf(rec: &ParcelRecord, use_: &str) -> f64 { use_sf(rec, use_) * net_share(rec) }
 
 // ── the plates (plates.ts) ──────────────────────────────────────────────
 
@@ -203,10 +205,7 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     let b = s.built.get(bbl);
     let adj = or(s.landAdj.get(bbl), 0.0);
     let dd = or(s.blockD.get(&rec.block), 0.0);
-    let zx = or(s.zoneAdj.as_ref().and_then(|z| z.get(&rec.district)), 1.0);
-    let vr = or(s.variance.as_ref().and_then(|v| v.get(bbl)), 0.0);
     let marked = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some());
-    let zu = s.zoneUse.as_ref().and_then(|z| z.get(bbl)).filter(|z| !z.is_empty());
     // specOf[bbl] ?? b.buildSpec: a null in specOf falls through, a null buildSpec is kept (null)
     // gradesOf[bbl] (phase 5): the grades' cost-weighted mean (value.ts specOfGrades) before specOf and built
     let grades = s.gradesOf.as_ref().and_then(|x| x.get(bbl));
@@ -217,18 +216,13 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
             _ => b.and_then(|b| b.buildSpec).map(|v| v.0),
         },
     };
-    if b.is_none() && !truthy(adj) && !truthy(dd) && zx == 1.0 && !truthy(vr) && !marked && zu.is_none() && spec.is_none() { return rec.clone(); }
+    if b.is_none() && !truthy(adj) && !truthy(dd) && !marked && spec.is_none() { return rec.clone(); }
     let mut out = rec.clone();
     if let Some(sp) = spec { out.buildSpec = Some(JsNum(sp)); }
     if let Some(g) = grades { out.grades = Some(g.clone()); }
-    if let Some(z) = zu { out.zoneDist = z.clone(); }
     if marked {
         let built_far = if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 };
-        out.farMaxComm = JsNum(min(rec.farMaxComm.0, built_far));
-        out.farMaxRes = JsNum(min(rec.farMaxRes.0, built_far));
-    } else if zx != 1.0 || truthy(vr) {
-        out.farMaxComm = JsNum(fixed(rec.farMaxComm.0 * zx + vr, 2));
-        out.farMaxRes = JsNum(fixed(rec.farMaxRes.0 * zx + vr, 2));
+        out.frozenFar = Some(JsNum(built_far));
     }
     if truthy(adj) { out.landPsf = JsNum(rec.landPsf.0 * adj); }
     if truthy(dd) {
@@ -241,6 +235,7 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
         out.bldgArea = b.bldgArea; out.floors = b.floors; out.yearBuilt = b.yearBuilt;
         out.mix = b.mix.clone();
         out.suites = b.suites.clone();
+        out.net = b.net;
         let res = use_rentable_sf(&out, "multifamily");
         out.unitsRes = JsNum(if res > 0.0 { max(1.0, round(res / typical_suite_sf(&out, "multifamily"))) } else { 0.0 });
         if let Some(p) = b.product.as_ref().filter(|p| !p.is_empty()) { out.product = Some(p.clone()); }
@@ -249,10 +244,14 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     out
 }
 
+/// What a resolved record's class is, without resolving it.
+pub(super) fn class_now(s: &GameState, rec: &ParcelRecord) -> AssetClass { s.built.get(&rec.bbl).map_or(rec.class, |b| asset(b.class.as_str())) }
 /// resolveRecOnly (resolveRecBare): the record without its stamps, a merged site assembled.
-pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str) -> Option<ParcelRecord> {
+pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str) -> Option<ParcelRecord> { resolve_only_on(parcels, s, s.merged.as_ref(), bbl) }
+/// resolve_rec_only with the lots merged as `merged` has them.
+fn resolve_only_on(parcels: &JsMap<ParcelRecord>, s: &GameState, merged: Option<&JsMap<String>>, bbl: &str) -> Option<ParcelRecord> {
     let rec = parcels.get(bbl)?;
-    if let Some(m) = &s.merged {
+    if let Some(m) = merged {
         if m.get(bbl).is_some_and(|p| !p.is_empty()) {
             let mut r = resolve_base(s, rec);
             r.lotArea = JsNum(0.0); r.farMaxComm = JsNum(0.0); r.farMaxRes = JsNum(0.0);
@@ -275,6 +274,8 @@ pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str)
             }
             if area > rec.lotArea.0 {
                 let mut site = rec.clone();
+                // (joined along the street: as deep as the lead lot, and as wide as that leaves)
+                if let Some(d) = rec.lotDepth.filter(|d| d.0 > 0.0) { site.lotFront = Some(JsNum(area / d.0)); }
                 site.lotArea = JsNum(area); site.landPsf = JsNum(psf / max(1.0, area)); site.demandScore = JsNum(dm);
                 site.farMaxComm = JsNum(comm / max(1.0, area)); site.farMaxRes = JsNum(res / max(1.0, area));
                 return Some(resolve_base(s, &site));
@@ -287,8 +288,10 @@ pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str)
 // ── the table's geometry (value.ts blockGeo, drawGrid, GROUND_MEAN) ─────
 
 struct Geo {
-    /// the blocks in first-seen order, each with its lots
-    by_block: Vec<(String, Vec<String>)>,
+    /// the table's lots, in its order
+    names: Arc<Vec<String>>,
+    /// the blocks in first-seen order, each with its lots by their place in the table
+    by_block: Vec<(String, Vec<u32>)>,
     block_ix: HashMap<String, usize>,
     /// each block's neighbours within COMP_RADIUS_M and their weights (itself first, at 1)
     neigh: Vec<Vec<(usize, f64)>>,
@@ -307,13 +310,13 @@ fn ground_raw(shore: Option<&JsNum>) -> f64 {
 
 fn geo(parcels: &JsMap<ParcelRecord>) -> Arc<Geo> {
     if let Some(g) = GEO.with(|g| g.borrow().clone()) { return g; }
-    let mut by_block: Vec<(String, Vec<String>)> = Vec::new();
+    let mut by_block: Vec<(String, Vec<u32>)> = Vec::new();
     let mut block_ix: HashMap<String, usize> = HashMap::new();
     let mut acc: Vec<[f64; 3]> = Vec::new();
-    for (bbl, p) in &parcels.0 {
+    for (at, (_, p)) in parcels.0.iter().enumerate() {
         if p.block.is_empty() { continue; }
         let i = *block_ix.entry(p.block.clone()).or_insert_with(|| { by_block.push((p.block.clone(), Vec::new())); acc.push([0.0; 3]); by_block.len() - 1 });
-        by_block[i].1.push(bbl.clone());
+        by_block[i].1.push(at as u32);
         let c = p.centroid;
         acc[i][0] += c.0.0; acc[i][1] += c.1.0; acc[i][2] += 1.0;
     }
@@ -341,11 +344,13 @@ fn geo(parcels: &JsMap<ParcelRecord>) -> Arc<Geo> {
         if c.0.0 < lon0 { lon0 = c.0.0; } if c.0.0 > lon1 { lon1 = c.0.0; }
         if c.1.0 < lat0 { lat0 = c.1.0; } if c.1.0 > lat1 { lat1 = c.1.0; }
     }
-    let g = Arc::new(Geo { by_block, block_ix, neigh, ground_mean: if w > 0.0 { x / w } else { 1.0 }, lon0, lon1, lat0, lat1 });
+    let g = Arc::new(Geo { names: Arc::new(parcels.keys().map(String::from).collect()), by_block, block_ix, neigh, ground_mean: if w > 0.0 { x / w } else { 1.0 }, lon0, lon1, lat0, lat1 });
     GEO.with(|c| *c.borrow_mut() = Some(g.clone()));
     g
 }
 
+/// Every lot in the table, in its order.
+pub(super) fn town_lots(parcels: &JsMap<ParcelRecord>) -> Arc<Vec<String>> { geo(parcels).names.clone() }
 /// siteGroundMult: the lot's ground against the town's typical site.
 pub fn site_ground_mult(parcels: &JsMap<ParcelRecord>, bbl: &str) -> f64 {
     let g = geo(parcels);
@@ -356,11 +361,11 @@ pub fn site_ground_mult(parcels: &JsMap<ParcelRecord>, bbl: &str) -> f64 {
 pub fn town_maturity(s: &GameState) -> f64 { min(1.0, max(0.0, s.month.0) / 780.0) }
 
 /// The tallest standing building on one block (value.ts blockTopFloors).
-fn block_top_floors(s: &GameState, parcels: &JsMap<ParcelRecord>, lots: &[String]) -> f64 {
+fn block_top_floors(s: &GameState, merged: Option<&JsMap<String>>, parcels: &JsMap<ParcelRecord>, lots: &[u32]) -> f64 {
     let mut top = 0.0;
-    for bbl in lots {
-        let Some(rec) = parcels.get(bbl) else { continue };
-        let merged = s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some_and(|p| !p.is_empty()));
+    for &at in lots {
+        let (bbl, rec) = &parcels.0[at as usize];
+        let merged = merged.is_some_and(|m| m.get(bbl).is_some_and(|p| !p.is_empty()));
         let d = if merged { None } else { s.built.get(bbl) };
         let (land, floors) = match d { Some(d) => (d.class.as_str() == "land", d.floors.0), None => (rec.class == AssetClass::Land, rec.floors.0) };
         if land || !(floors > 0.0) { continue; }
@@ -369,16 +374,17 @@ fn block_top_floors(s: &GameState, parcels: &JsMap<ParcelRecord>, lots: &[String
     top
 }
 /// blockDatumFloors / corniceDatum: the best distance-adjusted height near the block.
-pub fn cornice_datum(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
+pub fn cornice_datum(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 { cornice_datum_on(s, s.merged.as_ref(), parcels, block) }
+fn cornice_datum_on(s: &GameState, merged: Option<&JsMap<String>>, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
     // value.ts corniceDatum: memoised per state object for the month (the held state's: month/heldviews.rs)
-    super::heldviews::cornice(s, block, || cornice_datum_now(s, parcels, block))
+    super::heldviews::cornice(s, block, || cornice_datum_now(s, merged, parcels, block))
 }
-fn cornice_datum_now(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
+fn cornice_datum_now(s: &GameState, merged: Option<&JsMap<String>>, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
     let g = geo(parcels);
     let mut datum = 0.0;
     match g.block_ix.get(block) {
         Some(&i) => for &(b, w) in &g.neigh[i] {
-            let adjusted = block_top_floors(s, parcels, &g.by_block[b].1) * w;
+            let adjusted = block_top_floors(s, merged, parcels, &g.by_block[b].1) * w;
             if adjusted > datum { datum = adjusted; }
         },
         None => {}
@@ -391,7 +397,7 @@ pub fn nearby_lots(parcels: &JsMap<ParcelRecord>, block: &str) -> Vec<(String, f
     let g = geo(parcels);
     let mut out = Vec::new();
     match g.block_ix.get(block) {
-        Some(&i) => for &(b, w) in &g.neigh[i] { for bbl in &g.by_block[b].1 { out.push((bbl.clone(), w)); } },
+        Some(&i) => for &(b, w) in &g.neigh[i] { for &at in &g.by_block[b].1 { out.push((parcels.0[at as usize].0.clone(), w)); } },
         None => {}
     }
     out
@@ -474,9 +480,11 @@ pub fn trade_area_demand(snap: &mut TownSnap, parcels: &JsMap<ParcelRecord>, bbl
 
 /// resolveRec: the record stamped with the cornice datum, the town's maturity, its site's cost
 /// draw and, on a lot big enough to carry a centre, its anchor's trade-area draw.
-pub fn resolve_rec(parcels: &JsMap<ParcelRecord>, s: &GameState, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> {
-    let mut r = resolve_rec_only(parcels, s, bbl)?;
-    r.cornice = Some(JsNum(cornice_datum(s, parcels, &r.block)));
+pub fn resolve_rec(parcels: &JsMap<ParcelRecord>, s: &GameState, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> { resolve_rec_on(parcels, s, s.merged.as_ref(), snap, bbl) }
+/// resolve_rec with the lots merged as `merged` has them: a site as it would stand assembled, `s` left as it is.
+pub(super) fn resolve_rec_on(parcels: &JsMap<ParcelRecord>, s: &GameState, merged: Option<&JsMap<String>>, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> {
+    let mut r = resolve_only_on(parcels, s, merged, bbl)?;
+    r.cornice = Some(JsNum(cornice_datum_on(s, merged, parcels, &r.block)));
     r.maturity = Some(JsNum(town_maturity(s)));
     r.siteAt = Some(ParcelRecordSiteAt { m: s.month, seed: s.seed, ground: Some(JsNum(site_ground_mult(parcels, bbl))) });
     if r.class == AssetClass::Land && r.lotArea.0 >= T::ANCHORED_LOT_MIN_SF && !(r.bldgArea.0 > 0.0) {

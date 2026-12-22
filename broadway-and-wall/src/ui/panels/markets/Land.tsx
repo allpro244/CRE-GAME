@@ -7,8 +7,6 @@
  *   Land trades (TTM)   comps.ts salesYear(s, "land"): every lot that closed,
  *                       kept by age; median $/sf of lot, and the twelve
  *                       months before
- *   Rezonings (5 yr)    CityStances boardClimate: districts whose envelope
- *                       moved (zoneLog keeps each district's last move)
  *   Lots worth building the lots Market › Land lists (SiteFinder): for sale
  *                       at an ask a builder can pay, and not for sale
  *                       (buybox.ts sitesThatPencil), each under its best
@@ -26,7 +24,6 @@ import { salesYear } from "@/iface/gen/comps";
 import { LineChart } from "@/ui/Chart";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
-import { boardClimate } from "@/ui/panels/CityStances";
 import { useVacantLots } from "@/ui/panels/markets/vacantLots";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -57,7 +54,6 @@ export function MarketsLand() {
   const yr = ago ? e.landIdx / ago.landIdx - 1 : null;
   const sales = salesYear(game, "land");
   const partial = sales.since > game.month - 12;
-  const board = boardClimate(game);
   const { lots, late, title: lateTitle } = useVacantLots(game, parcels, bbls);
   const old = late ? " mt-late" : "", none = lots ? "—" : "…";
 
@@ -78,11 +74,6 @@ export function MarketsLand() {
           <span className="mt-k">Median price, per sf of lot</span>
           <span className="mq-v">{sales.medPsf > 0 ? `$${sales.medPsf.toFixed(0)}` : "—"}</span>
           {sales.medPsfPrev !== null && sales.medPsfPrev > 0 && sales.medPsf > 0 && <span className="mq-sub">{signedPct(sales.medPsf / sales.medPsfPrev - 1, 0)} on the 12 mo before</span>}
-        </div>
-        <div className="mq-fig" title="Districts where the city changed how much may be built in the last five years. Each district counts once, by its latest change.">
-          <span className="mt-k">Rezonings, last 5 yr</span>
-          <span className="mq-v">{board.up + board.down}</span>
-          {board.up + board.down > 0 && <span className="mq-sub">{board.up} may build more · {board.down} less</span>}
         </div>
         <div className={"mq-fig" + old} title={lateTitle ?? "Lots with no building and no work under way that could change hands. Yours and the city's are not counted."}>
           <span className="mt-k">Vacant lots</span>

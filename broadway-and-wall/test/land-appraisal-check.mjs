@@ -44,16 +44,15 @@ const urbanVacant = (s) => bbls.map((b) => E.resolveRec(parcels, s, b))
 {
   const s = structuredClone(g);
   s.comps = [];
-  // the district with the widest spread of income approach per buildable foot among its vacant lots
+  // the district with the widest spread of income approach per foot of land among its vacant lots
   const byD = new Map();
   E.reading(s, () => {
     for (const rec of urbanVacant(s)) {
       const inc = E.landRead(rec, s.econ).income;
-      const env = E.farMaxFor(rec) * E.envelopeRealisation(s, rec);
-      if (!(inc > 0) || !(env > 0)) continue;
+      if (!(inc > 0)) continue;
       const d = rec.district ?? "—";
       if (!byD.has(d)) byD.set(d, []);
-      byD.get(d).push({ rec, inc, perEnv: inc / env });
+      byD.get(d).push({ rec, inc, perEnv: inc });
     }
   });
   let best = null;
@@ -63,7 +62,7 @@ const urbanVacant = (s) => bbls.map((b) => E.resolveRec(parcels, s, b))
     const spread = xs[xs.length - 1].perEnv / xs[0].perEnv;
     if (!best || spread > best.spread) best = { hi: xs[xs.length - 1], lo: xs[0], spread };
   }
-  ok(!!best && best.spread > 2, `a district whose lots differ in what they can carry (best lot's income approach per buildable foot ${best?.spread.toFixed(1)}x the poorest's)`);
+  ok(!!best && best.spread > 2, `a district whose lots differ in what they can carry (best lot's income approach per foot of land ${best?.spread.toFixed(1)}x the poorest's)`);
   if (best) {
     const R = 1.1;
     for (let i = 0; i < 3; i++) E.recordComp(s, parcels, best.hi.rec, R * best.hi.inc * best.hi.rec.lotArea, "test buyer", "test seller");

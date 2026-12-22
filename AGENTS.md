@@ -14,6 +14,20 @@ This page is an index. Read only the rows your task touches.
 | Any other topic | the one line that fits in `docs/INDEX.md` |
 | Seeing a change work | the `verify` skill |
 
+## Finding code: ask, don't dig
+
+`node broadway-and-wall/tools/code.mjs` answers in about a second from the files as they stand, in Rust, TypeScript and Godot at once. Its output is already cut to size: don't pipe it through `head` or `tail`.
+
+| Want | Add |
+|---|---|
+| Who uses this, what a change or rename touches | `<name>`; three steps out: `impact <name>` |
+| A function's source with the constants and functions it uses | `<name> [<name> …]`, all in one call; `<file.ext>:<name>` picks one of several |
+| Where the engine or a panel does something, in plain words, with the source of the best three | `find <words>` |
+| A long file's outline with line ranges | `map <file>` |
+| Your work against `main`: what changed, who uses it, which tests and checks | `changed`, before you review or merge |
+
+Either spelling works (`snake_case`, `camelCase`), and the list of uses is complete: don't `grep` to check it. Go straight to `grep` for how something looks or works in the Godot city or its shaders, for a value or wording to change everywhere, and for text that isn't a name; there it is the cheaper of the two.
+
 ## Owner's standing rules, for every task
 
 - **Work from the latest `origin/main`.** Merge it in before you measure anything or open a PR. Land small PRs.

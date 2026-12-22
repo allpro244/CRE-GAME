@@ -29,7 +29,7 @@ import { fundPrivateAsk, declinePrivateAsk, acceptPrivateBorrowQuote, declinePri
 import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio } from "@/iface/gen/portfolio";
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/iface/gen/portfoliosale";
 import { offerTakePrivate } from "@/iface/gen/takeprivate";
-import { fileVariance, contestLandmark } from "@/iface/gen/zoning";
+import { contestLandmark } from "@/iface/gen/zoning";
 import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/iface/gen/debt";
 import { sellLandLeaseBack, buyLandBack } from "@/iface/gen/leasehold";
 import { buyOutPartner, fundTakesSiteShare } from "@/iface/gen/jv";
@@ -38,7 +38,7 @@ import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } f
 import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/iface/gen/fund";
 import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
-import { nwOf } from "@/ui/derive";
+import { lastReadings, nwOf } from "@/ui/derive";
 import { usd as usdShort, usdSigned } from "@/ui/format";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
 import { newGoal, goalVerdict } from "@/iface/gen/goals";
@@ -95,6 +95,8 @@ export interface DesignPreview {
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
   /** what the engine will record at delivery: the class the mix makes it, ground-floor trade, the year it completes */
   cls?: string; shops?: boolean; year?: number;
+  /** the building that stands there now, as the city draws it: the rest of the scheme is not read */
+  stands?: boolean;
 }
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
 export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask";
@@ -474,7 +476,6 @@ interface AppState {
   /** `name`: the bidder the screen showed — taken even if the list re-ranked under the click. */
   /** True when the sale is under contract; a buyer can still withdraw or cut its price as you accept. */
   takeBid: (bbl: string, index: number, name?: string) => Promise<boolean>;
-  applyVariance: (bbl: string, targetFar?: number) => void;
   /** Contest the landmarking of a calendared building of yours on hardship (zoning.ts contestLandmark). */
   contestLandmark: (bbl: string) => void;
   appealTax: (bbl: string) => void;
@@ -485,8 +486,9 @@ interface AppState {
   serviceWorkout: (bbl: string, on: boolean) => void;
   sellPortfolio: (bbls: string[], ask: number) => void;
   repricePortfolioSale: (ask: number) => void;
-  counterPortfolioBid: (price: number) => void;
-  acceptPortfolio: () => void;
+  /** `who` is the bidder, by name: a place in the list may be someone else's by the time it is answered. */
+  counterPortfolioBid: (price: number, who: string) => void;
+  acceptPortfolio: (who: string) => void;
   pullPortfolio: () => void;
   askForbearance: (bbl: string) => void;
   takeNote: (id: string) => void;
@@ -767,7 +769,7 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
     const now = useStore.getState().game;
     if (now === game && !uncut) break;
     // the desk moved underneath the tick: a new campaign, a load, or a decision
-    if (!now || now.gameOver || useStore.getState().parcels !== parcels || now.month !== game.month) return;
+    if (!now || now.gameOver || useStore.getState().parcels !== parcels || now.month !== game.month) { dropNativeGuess(); return; }
     game = now;
   }
   const set = (partial: Partial<AppState>) => useStore.setState(partial);
@@ -2406,24 +2408,24 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  counterPortfolioBid: async (price) => {
+  counterPortfolioBid: async (price, who) => {
     const { game } = get();
     if (!game) return;
-    const r = await runNow(counterPortfolio, [game, price]);
+    const r = await runNow(counterPortfolio, [game, price, who]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const was = game.portfolioSale?.bids ?? [], now = r.s.portfolioSale?.bids ?? [];
-    const raised = now.find((b) => (was.find((x) => x.name === b.name)?.price ?? b.price) < b.price);
-    if (raised) toast(`${raised.name} came up to ${usdShort(raised.price)}. That is its last price.`);
-    else if (now.length < was.length) toast("The buyer walked away. The package is still for sale.", "err");
-    else toast("The buyer will not go higher. Its bid stands.");
+    const of = (g: GameState) => g.portfolioSale?.bids?.find((b) => b.name === who);
+    const was = of(game), now = of(r.s);
+    if (!now) toast(`${who} walked away. The package is still for sale.`, "err");
+    else if (was && now.price > was.price) toast(`${who} came up to ${usdShort(now.price)}. That is its last price.`);
+    else toast(`${who} will not go higher. Its bid of ${usdShort(now.price)} stands.`);
     void persist(r.s);
   },
 
-  acceptPortfolio: async () => {
+  acceptPortfolio: async (who) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(acceptPortfolioBid, [game, parcels]);
+    const r = await runNow(acceptPortfolioBid, [game, parcels, who]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`Package sold.${moneyMoved(game, r.s)}`);
@@ -2716,16 +2718,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`Objection filed against the landmark listing.${moneyMoved(game, r.s, bbl)}`);
-    void persist(r.s);
-  },
-
-  applyVariance: async (bbl, targetFar) => {
-    const { game, parcels } = get();
-    if (!game || !parcels) return;
-    const r = await runNow(fileVariance, [game, parcels, bbl, targetFar]);
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(`Application to build more filed.${moneyMoved(game, r.s, bbl)} The city decides in the coming months.`);
     void persist(r.s);
   },
 
@@ -3086,6 +3078,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // load — a waterfall diffed across two campaigns would be fiction. The
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
+      lastReadings.clear();
       set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
       // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
       // belong to a run that no longer exists; the next game-over card must not
@@ -3390,13 +3383,13 @@ useStore.subscribe((st, prev) => {
 let aheadTimer: ReturnType<typeof setTimeout> | null = null;
 useStore.subscribe((st, prev) => {
   if (st.game === prev.game && st.parcels === prev.parcels) return;
-  dropNativeGuess();
+  dropNativeGuess(st.game, st.parcels);   // (a Month click lands on a state the engine is playing on from already)
   if (aheadTimer !== null) clearTimeout(aheadTimer);
   aheadTimer = setTimeout(() => {
     aheadTimer = null;
     const now = useStore.getState();
     if (!now.game || !now.parcels || now.game.gameOver || simBusy()) return;
-    primeAhead(now.game, now.parcels, now.bbls, now.adjacency, now.cardSeen, !now.autoplay);
+    primeAhead(now.game, now.parcels, now.adjacency, now.cardSeen);
   }, 300);
 });
 

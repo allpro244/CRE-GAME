@@ -16,6 +16,16 @@ use super::tables as T;
 pub fn rows_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a CityLoan> {
     super::room::loans_of(s, id).into_iter().map(|(_, x)| x).collect()
 }
+/// rows_of on the deeds the firm holds, found by the deeds: the book keeps a loan under its deed.
+pub(super) fn held_rows<'a>(s: &'a GameState, r: &Rival) -> Vec<&'a CityLoan> {
+    let Some(l) = s.cityLoans.as_ref() else { return Vec::new() };
+    let mut at: Vec<usize> = r.bbls.iter().filter_map(|b| l.position(b)).filter(|&k| l.0[k].1.obligorId == r.id).collect();
+    at.sort_unstable();
+    at.dedup();
+    let rows: Vec<&CityLoan> = at.into_iter().map(|k| &l.0[k].1).collect();
+    debug_assert!({ let w: Vec<&CityLoan> = rows_of(s, &r.id).into_iter().filter(|x| r.bbls.contains(&x.bbl)).collect(); w.len() == rows.len() && w.iter().zip(&rows).all(|(a, b)| std::ptr::eq(*a, *b)) });
+    rows
+}
 /// rowPrincipal: a month's principal on a row, nothing while interest-only.
 pub fn row_principal(x: &CityLoan, month: f64, rate_pct: f64) -> f64 {
     if !(x.balance.0 > 0.0) { return 0.0; }
@@ -66,9 +76,11 @@ fn line_rate(s: &GameState, r: &Rival, rows: Option<&[&CityLoan]>) -> f64 {
     pricing::bank_rate_pct(pricing::short_index_of(&s.econ), pricing::live_spread(&pricing::desk_px_of(s, name), "junior", None), 0.0, 0.0, 0.0)
 }
 /// monthlyService with no repricing: interest and principal by row, the line's interest.
-pub fn monthly_service(s: &GameState, r: &Rival) -> (f64, f64, Vec<(String, f64)>) {
+pub fn monthly_service(s: &GameState, r: &Rival) -> (f64, f64, Vec<(String, f64)>) { monthly_service_on(s, r, &rows_of(s, &r.id)) }
+/// monthly_service of a firm whose rows are found already (`rows_of`).
+pub(super) fn monthly_service_on(s: &GameState, r: &Rival, rows: &[&CityLoan]) -> (f64, f64, Vec<(String, f64)>) {
     let mut by = Vec::new();
-    let (interest, amort) = service(s, r, &rows_of(s, &r.id), Some(&mut by));
+    let (interest, amort) = service(s, r, rows, Some(&mut by));
     (interest, amort, by)
 }
 
@@ -148,18 +160,26 @@ pub fn bills_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<Parcel
 
 // The caller can reuse this immutable selection for deadlines and borrowing capacity.
 pub(super) fn bills_for_rows(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rows: &[&CityLoan]) -> Bills {
+    Owing::of(s, r, rows).with(gaps_of(s, lp, recs, r, rows))
+}
+/// The gap on each of the rows that falls due (none where the deed is no lot of the table), in their order.
+pub(super) fn gaps_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rows: &[&CityLoan]) -> Vec<f64> {
     let limit = mind::mind_of(s, r).ltvMax.0;
-    let gap_rows = rows.iter().filter(|x| falls_due(s, r, x)).filter_map(|x| gap_of(s, lp, recs, r, x, limit)).collect();
-    finish_bills(s, r, rows, gap_rows)
+    rows.iter().filter(|x| falls_due(s, r, x)).filter_map(|x| gap_of(s, lp, recs, r, x, limit)).collect()
 }
-/// bills_of with the balloons' gaps shared out over the cores, for a caller whose `recs` is the town's own (a lane reads
-/// the lots for itself).
-pub(super) fn bills_shared(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> Bills {
-    let (rows, limit) = (rows_of(s, &r.id), mind::mind_of(s, r).ltvMax.0);
+/// gaps_of shared out over the cores, for a caller whose `recs` is the town's own (a lane reads the lots for itself).
+pub(super) fn gaps_shared(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rows: &[&CityLoan]) -> Vec<f64> {
+    let limit = mind::mind_of(s, r).ltvMax.0;
     let due: Vec<&CityLoan> = rows.iter().copied().filter(|x| falls_due(s, r, x)).collect();
-    let gaps = super::lanes::read(s, lp, recs, due.len(), 1, |lp, recs, k| gap_of(s, lp, recs, r, due[k], limit));
-    finish_bills(s, r, &rows, gaps.into_iter().flatten().collect())
+    super::lanes::read(s, lp, recs, due.len(), GAPS_A_LANE, |lp, recs, k| gap_of(s, lp, recs, r, due[k], limit)).into_iter().flatten().collect()
 }
+/// bills_of with the balloons' gaps shared out over the cores, for a caller whose `recs` is the town's own.
+pub(super) fn bills_shared(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> Bills {
+    let rows = rows_of(s, &r.id);
+    Owing::of(s, r, &rows).with(gaps_shared(s, lp, recs, r, &rows))
+}
+/// The fewest balloons whose gaps are worth a lane.
+pub(super) const GAPS_A_LANE: usize = 3;
 
 // Opening reserves all read the same book. Each row's appraisal is its own read of
 // it (shared out); the rows go to the desks in firm and ledger order.
@@ -191,12 +211,12 @@ pub fn opening_reserves(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Optio
     let proceeds = dealview::refi_batch(s, &requests);
     firms.into_iter().map(|(i, rows, range)| {
         let gaps = range.map(|k| max(0.0, balances[k] - proceeds[k])).collect();
-        (i, finish_bills(s, &s.rivals[i], rows, gaps).reserve)
+        (i, Owing::of(s, &s.rivals[i], rows).with(gaps).reserve)
     }).collect()
 }
 
 /// Whether a row's gap is on the firm's bills: money owed on a deed it holds, inside the refinancing lead.
-fn falls_due(s: &GameState, r: &Rival, x: &CityLoan) -> bool {
+pub(super) fn falls_due(s: &GameState, r: &Rival, x: &CityLoan) -> bool {
     // (the dates first: they turn most rows away, and the deeds are a list to walk)
     x.balance.0 > 0.0 && r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0) - s.month.0 <= T::REFI_LEAD_M
         && r.bbls.contains(&x.bbl)
@@ -207,13 +227,23 @@ fn gap_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord
     Some(max(0.0, x.balance.0 - dealview::street_refi_proceeds(s, a.v, a.noi, limit, None, None).principal))
 }
 
-fn finish_bills(s: &GameState, r: &Rival, rows: &[&CityLoan], gap_rows: Vec<f64>) -> Bills {
-    let aum = r.aum.map_or(0.0, |v| v.0);
-    let noi12 = r.markNoi.map_or(0.0, |v| v.0);
-    let gaps = gap_rows.iter().fold(0.0, |sum, gap| sum + gap);
-    let (interest, amort) = service(s, r, rows, None);
-    let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
-    let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
-    let uses12 = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r) + gaps;
-    Bills { noi12, uses12, reserve: max(0.0, uses12 - noi12), taxable, income_mo: noi12 / 12.0 - interest - ga_mo, gaps: gap_rows }
+/// A firm's bills with its balloons' gaps still to add: they come last in the year's uses.
+pub(super) struct Owing { pub noi12: f64, pub taxable: f64, pub income_mo: f64, uses: f64 }
+impl Owing {
+    pub fn of(s: &GameState, r: &Rival, rows: &[&CityLoan]) -> Owing {
+        let aum = r.aum.map_or(0.0, |v| v.0);
+        let noi12 = r.markNoi.map_or(0.0, |v| v.0);
+        let (interest, amort) = service(s, r, rows, None);
+        let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
+        let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
+        let uses = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r);
+        Owing { noi12, taxable, income_mo: noi12 / 12.0 - interest - ga_mo, uses }
+    }
+    /// What the firm keeps back with its balloons' gaps coming to `gaps`.
+    pub fn reserve(&self, gaps: f64) -> f64 { max(0.0, self.uses + gaps - self.noi12) }
+    pub fn with(self, gap_rows: Vec<f64>) -> Bills {
+        let gaps = total(&gap_rows);
+        Bills { noi12: self.noi12, uses12: self.uses + gaps, reserve: self.reserve(gaps), taxable: self.taxable, income_mo: self.income_mo, gaps: gap_rows }
+    }
 }
+pub(super) fn total(gaps: &[f64]) -> f64 { gaps.iter().fold(0.0, |sum, gap| sum + gap) }

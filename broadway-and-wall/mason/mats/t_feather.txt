@@ -1,0 +1,9 @@
+# t_feather: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Terra dcbf92 0.38 0
+Bronze 6e4d30 0.42 0.7
+Glass wall exchange 3a4148
+Lobby wall exchange 3a4148
+Roof a9a296 0.9 0 gravel
+Rail 9fb0b4 0.1 0.2
+Dark 34373a 0.5 0.4

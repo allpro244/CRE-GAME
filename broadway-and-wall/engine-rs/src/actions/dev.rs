@@ -127,6 +127,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "leaseUpMonthsOf" => ret(jn(crate::month::econ::lease_up_months_of(&s.econ, &super::text(args, 1), num(args, 2), num(args, 3), num(args, 4), arg(args, 5).as_bool().unwrap_or(true)))),
         "maxCoverageFor" => ret(jn(max_coverage_for(&super::text(args, 0), super::ordered_mix(1, &[]).as_ref()))),
         "maxFloorsFor" => { let (c, u) = (num(args, 1), arg(args, 2).as_str().map(String::from)); ret(rec_arg(s, args, 0).map_or(Value::Null, |r| jn(max_floors_for(&r, c, u.as_deref())))) }
+        // the height each use pays best at on the lot, None where it cannot be built (a mixed building's: its flats')
+        "bestFloors" => { let u = arg(args, 1).as_str().map_or(crate::land::MIXED, |u| class_ix(u).unwrap_or(crate::land::market::MULTIFAMILY)); ret(rec_arg(s, args, 0).and_then(|r| {
+            let (kr, mk) = crate::month::land::rec_of(&r, &s.econ).zip(crate::month::land::market_kept(&s.econ))?;
+            crate::land::best_heights(&kr, &crate::land::Ctx::new(&mk)).get(u.min(3)).copied().flatten()
+        }).map_or(Value::Null, jn)) }
         "zoningEnvelope" => {
             let u = super::text(args, 1);
             ret(rec_arg(s, args, 0).map_or(Value::Null, |r| {
@@ -275,7 +280,7 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     if total < cost { return Outcome::err(format!("Demolition costs {}; available {} ({} cash, {} on the line).", money(cost), money(total), money(cash), money(line))); }
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
     s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
-        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None });
+        yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None, shell: None });
     let dep = crate::month::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
     crate::month::signing::move_deposit(s, bbl, -dep);
     let m = s.month;
@@ -553,9 +558,9 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     { let nh = s.holdings.get_mut(bbl).unwrap(); nh.tenants.clear(); nh.occ = Some(JsNum(0.0)); }
     let m = s.month.0;
     crate::month::supply::queue_supply_project(s, bbl, SupplySource::Reuse, None, m + plan.months,
-        crate::month::supply::programme_sf(crate::month::supply::rentable_from_spec(plan.sf, plan.floors), &plan.mix));
+        crate::month::supply::programme_sf(crate::month::supply::job_rentable(plan.sf, plan.floors, Some(JsNum(plan.net))), &plan.mix));
     let mut j = serde_json::json!({
-        "bbl": bbl, "use": target, "mix": plan.mix, "sf": plan.sf, "floors": plan.floors, "coverage": plan.coverage,
+        "bbl": bbl, "use": target, "mix": plan.mix, "sf": plan.sf, "net": plan.net, "floors": plan.floors, "coverage": plan.coverage,
         "costTotal": plan.cost_total, "hardCost": plan.hard_cost, "contract": "gmp", "landBasis": plan.land_basis,
         "contingency": plan.contingency, "contingencyUsed": 0, "lender": plan.lender, "commitment": plan.commitment, "drawn": 0, "loanBalance": 0,
         "interestReserve": plan.interest_reserve, "reserveUsed": 0, "leaseUpReserve": plan.lease_up, "equityBudget": plan.equity,
@@ -569,6 +574,9 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     d.mix = plan.mix.clone();
     d.reuseFrom = Some({ let mut m = JsMap::new(); for (k, v) in &old_mix { m.set(k, JsNum(*v)); } m });
     d.said = Some(said);
+    // the building it works in, design and all: looks only, the plan is not priced from them
+    d.shell = Some(crate::month::devmonth::standing_shell(s, bbl));
+    d.design = crate::month::devmonth::design_of(&d.shell);
     s.developments.set(bbl, d);
     crate::month::takeover::sign_contract_player(s, bbl, plan.bid.as_ref());
     let party = crate::month::privatecredit::firm_short(s);
@@ -639,13 +647,14 @@ fn plan_whole_json(s: &GameState, args: &[Value], x: &crate::month::devplan::Pla
     if let Some(b) = &x.built {
         let mk = crate::month::land::market_of(&s.econ).unwrap_or_else(|| panic!("planDevelopment: the land market cannot be read here"));
         let own = crate::land::market::Rents::of(&mk);
+        let on = crate::land::lot::LotReads::new(&mk, b.loc(), [0.0; 4], b.build_spec);
         let mut ul = serde_json::Map::new();
         for (k, v) in x.mix.0.iter() {
             if !(v.0 > 0.0) { continue; }
             let u = crate::month::devplan::class_ix(k);
             let sf = lv::use_rentable_sf(b, u);
-            ul.insert(k.clone(), json!({ "sf": jn(sf), "opex": jn(sf * lv::opex_psf(u, &mk) * lv::loc_opex_mult(b.loc(), &mk, u)),
-                "recovery": jn(lv::RECOVERY_RATE[u]), "street": jn(lv::use_rent_psf_yr(b, &mk, &own, u, x.open_idx)) }));
+            ul.insert(k.clone(), json!({ "sf": jn(sf), "opex": jn(sf * on.opex(u) * on.loc_opex(u)),
+                "recovery": jn(lv::RECOVERY_RATE[u]), "street": jn(on.use_rent(b, &own, u)) }));
         }
         o.insert("useLines".into(), Value::Object(ul));
     }
@@ -894,10 +903,10 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     crate::month::groundbreak::note_record_plan(s, p, bbl, crate::month::devmonth::dominant_of(&plan.mix), plan.sf, plan.floors, &who);
     let m = s.month.0;
     crate::month::supply::queue_supply_project(s, bbl, SupplySource::Player, None, m + plan.months,
-        crate::month::supply::programme_sf(crate::month::supply::rentable_from_spec(plan.sf, plan.floors), &plan.mix));
+        crate::month::supply::programme_sf(crate::month::supply::job_rentable(plan.sf, plan.floors, Some(JsNum(plan.net))), &plan.mix));
     let idx = s.econ.indexRate.0;
     let mut j = serde_json::json!({
-        "landMark": land_mark, "spec": plan.spec, "bbl": bbl, "use": use_, "sf": plan.sf, "floors": plan.floors, "coverage": plan.coverage,
+        "landMark": land_mark, "spec": plan.spec, "bbl": bbl, "use": use_, "sf": plan.sf, "net": plan.net, "floors": plan.floors, "coverage": plan.coverage,
         "costTotal": plan.cost_total, "hardCost": plan.hard_cost, "contract": contract, "landBasis": plan.land_basis,
         "contingency": plan.contingency, "contingencyUsed": 0, "lender": plan.lender, "commitment": plan.commitment, "drawn": 0, "loanBalance": 0,
         "interestReserve": plan.interest_reserve, "reserveUsed": 0, "leaseUpReserve": plan.lease_up, "equityBudget": plan.equity,
@@ -1158,8 +1167,8 @@ fn dominant_of_arg() -> String {
     for (k, v) in &pairs { if best.is_none() || *v > bv { best = Some(k); bv = *v; } }
     best.unwrap_or("office").to_string()
 }
-/// proforma.ts farMaxFor
-fn far_max_for(r: &ParcelRecord) -> f64 { crate::jsnum::max(crate::jsnum::max(r.farMaxComm.0, r.farMaxRes.0), 2.0) }
+/// The most floor area to a lot's own size that could stand on it (a landmark keeps what it has).
+fn far_max_for(r: &ParcelRecord) -> f64 { let c = crate::land::value::MAX_COVERAGE[0]; r.frozenFar.map_or_else(|| c * max_floors_for(r, c, None), |f| f.0) }
 /// proforma.ts maxCoverageFor: a use's own limit; a mixed programme's, the tightest of its uses' (devMix's stack when
 /// none is given).
 fn max_coverage_for(u: &str, mix: Option<&JsMap<JsNum>>) -> f64 {
@@ -1173,11 +1182,10 @@ fn max_coverage_for(u: &str, mix: Option<&JsMap<JsNum>>) -> f64 {
 /// use's own limit (shops and sheds two).
 fn max_floors_for(r: &ParcelRecord, coverage: f64, u: Option<&str>) -> f64 {
     use crate::jsnum::{max, min};
-    let zoning = max(1.0, (far_max_for(r) / max(0.08, coverage)).ceil());
-    let lot = r.lotArea.0;
-    let plate = lot * max(0.08, coverage);
+    let c = max(0.08, coverage);
     let f = |x: Option<JsNum>| x.map_or(0.0, |v| v.0);
-    let physical = if lot != 0.0 && !lot.is_nan() { max(1.0, min(zoning, crate::land::value::physical_max_floors(plate, f(r.lotFront), f(r.lotDepth)))) } else { zoning };
+    let kept = max(1.0, r.frozenFar.map_or(f64::INFINITY, |v| (v.0 / c).ceil()));
+    let physical = min(kept, crate::land::value::physical_max_floors(r.lotArea.0 * c, f(r.lotFront), f(r.lotDepth)));
     match u { Some("retail") => min(physical, 2.0), Some("industrial") => min(physical, 2.0), _ => physical }
 }
 

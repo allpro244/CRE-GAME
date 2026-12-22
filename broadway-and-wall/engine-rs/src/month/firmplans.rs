@@ -268,8 +268,12 @@ fn grid_adj(b: Option<&(crate::state::JsNum, crate::state::JsNum, crate::state::
     b.0 .0 * (x[0] - T::CAP_REF_X[0]) + b.1 .0 * (x[1] - T::CAP_REF_X[1]) + b.2 .0 * (x[2] - T::CAP_REF_X[2])
 }
 
-/// compsCapRead: (effective prints, mean, variance of the mean), None under two prints.
+/// compsCapRead: (effective prints, mean, variance of the mean), None under two prints. A party is asked it of every
+/// building it prices: remembered in a scope (room.rs comps_seen).
 pub fn comps_cap_read(s: &GameState, id: &str, name: Option<&str>, k: &str) -> Option<(f64, f64, f64)> {
+    super::room::comps_seen(s, id, BuiltClass::from_js(k)?, || comps_cap_fresh(s, id, name, k))
+}
+fn comps_cap_fresh(s: &GameState, id: &str, name: Option<&str>, k: &str) -> Option<(f64, f64, f64)> {
     let tape = s.capTape.as_deref().unwrap_or(&[]);
     let month = s.month.0;
     let shop = beliefs::shop_of(s, id);
@@ -531,8 +535,7 @@ pub fn reuse_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market:
     mix.set(crate::land::market::RETAIL, 0.05);
     let bid = |gsf: f64| super::contractors::tender_ratio(s, &rec.bbl, gsf);
     let desk = Desk { mix: Some(mix), shell: true, demo: value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0), bid_of: Some(&bid), ..Default::default() };
-    let far = max(max(kr.far_comm, kr.far_res), 2.0);
-    let sc = Scheme { use_: MIXED, floors: rec.floors.0, coverage, envelope_far: far, product: None, cost_mult, lead_m: 0.0 };
+    let sc = Scheme { use_: MIXED, floors: rec.floors.0, coverage, envelope_far: f64::INFINITY, product: None, cost_mult, lead_m: 0.0 };
     let pf = crate::land::pro_forma_desk(kr, &Ctx::new(mk), &sc, &desk)?;
     // the plan's numbers (the land basis is the opportunity, 0); a plan with one that is not a number is none
     let basis_total = pf.non_land_basis;

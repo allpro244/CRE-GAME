@@ -307,7 +307,8 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
 pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_yr: f64, land_v: f64) {
     if aum <= 0.0 || s.rivals[i].bbls.is_empty() { return; }
     let id = s.rivals[i].id.clone();
-    let rows: Vec<String> = super::firmbills::rows_of(s, &id).iter().map(|x| x.bbl.clone()).collect();
+    // (a loan on a deed the firm does not hold is passed over below)
+    let rows: Vec<String> = super::firmbills::held_rows(s, &s.rivals[i]).iter().map(|x| x.bbl.clone()).collect();
     for bbl in rows {
         let month = s.month.0;
         let row = |s: &GameState| workout::row_on(s, &id, &bbl).cloned();

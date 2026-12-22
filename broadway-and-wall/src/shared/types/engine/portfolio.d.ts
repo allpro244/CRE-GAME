@@ -108,8 +108,10 @@ export declare function repricePortfolio(s: GameState, ask: number): {
  *
  * And the limit is per-bidder now (see `bidderLimit`), so the question is what
  * THIS buyer will bear rather than what the rule says.
+ *
+ * `who` is the bidder answered, by name; the best bid where it is left out.
  */
-export declare function counterPortfolio(s: GameState, price: number): {
+export declare function counterPortfolio(s: GameState, price: number, who?: string): {
     s: GameState;
     err?: string;
     msg?: string;
@@ -132,6 +134,10 @@ export interface PortfolioLeg {
     release: number;
     loanPayoff: number;
     toSeller: number;
+    /** Paid out of `toSeller`: the building's investors, its tenants' deposits (to the buyer), brokers' bills still owed. */
+    investors: number;
+    deposits: number;
+    bills: number;
 }
 /**
  * WHAT EVERY DEED IN A BUNDLE ACTUALLY SETTLES AT — one function, three readers.
@@ -174,7 +180,11 @@ export interface PortfolioSettlement {
      * hiding, and it is charged rather than hidden — see `listPortfolio`.
      */
     facilityDue: number;
-    /** Cash that reaches you: proceeds less tax less any facility payoff. */
+    /** Paid out of `toSeller`: investors in the buildings, tenants' deposits (to the buyer), brokers' bills still owed. */
+    investors: number;
+    deposits: number;
+    bills: number;
+    /** Cash that reaches you once all of that, and any facility payoff, is paid. The tax is not in it: yours goes into a 1031, and on a fund's sale your share is paid from your own account. */
     netToYou: number;
     /** The bundle is the fund's book: `netToYou` is what reaches the vehicle, not the sponsor. */
     toFund: boolean;
@@ -186,8 +196,10 @@ export declare function portfolioSettlement(s: GameState, parcels: ParcelTable, 
  * deeds pro rata to value, and then nine separate loan payoffs, nine separate
  * gain calculations and nine separate tax bills — `portfolioSettlement`, the
  * same schedule the card and the desk print before you sign.
+ *
+ * `who` is the bidder accepted, by name; the best bid where it is left out.
  */
-export declare function acceptPortfolioBid(s: GameState, parcels: ParcelTable): {
+export declare function acceptPortfolioBid(s: GameState, parcels: ParcelTable, who?: string): {
     s: GameState;
     err?: string;
     msg?: string;

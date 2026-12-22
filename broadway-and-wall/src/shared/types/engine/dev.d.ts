@@ -410,13 +410,7 @@ export declare function classBuildCostPsfRentable(e: GameState["econ"], k: Built
  */
 export declare function cityValueToReplacement(s: GameState): number;
 export declare function buildClimate(s: GameState): number;
-/**
- * THE LARGEST BUILDING THE PLANNER WILL DRAW ON A LOT — the same
- * `min(plate x floors, envelope)` `planDevelopment` strikes, taken over the
- * footprints the Build desk offers (MIN_COVERAGE to each use's MAX_COVERAGE). Zoning alone
- * (lot x FAR) overstates a small lot several times over, because slenderness
- * and the core stop it going up long before the FAR runs out.
- */
+/** The building that pays best on a lot at today's rents and costs, `gsf` 0 where nothing does (month/screens.rs max_buildable). */
 export declare function maxBuildable(rec: {
     farMaxComm: number;
     farMaxRes: number;
@@ -1206,8 +1200,9 @@ export declare function tickSurplusExit(s: GameState, parcels: ParcelTable, bbls
 /**
  * THE STOCK NOBODY CAN POINT AT LEAVES TOO (2026-10-15).
  *
- * The market's inventory is the island's buildings plus, for a class the map
- * shows thinly, a regional floor (`stockFromParcels`: 7.8% of the town) — the
+ * The market's inventory is the island's buildings plus, in a town that opened
+ * with a class under 7.8% of its floor space before 2026-12-22 (`stockFromParcels`
+ * counts only what stands since), a regional floor: the
  * mainland sheds and strip retail the island's tenants also take. The two exit
  * valves above demolish MAPPED buildings, so the floor's share of a glut had no
  * door: measured on one seed, a town whose logistics and apparel base emptied

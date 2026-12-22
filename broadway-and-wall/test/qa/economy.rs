@@ -32,7 +32,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "letFlats"=>lots::with_parcels(|p|{
             assert!(s.holdings.0.is_empty(),"the player's own flats are not counted here");
             json!(s.econ.flatRolls.iter().flat_map(|m|m.0.iter()).filter(|(_,r)|r.occ.0>0.0)
-                .map(|(bbl,r)|(r.occ.0,households::block_unit_sf(s,p,bbl,None))).filter(|x|x.1>0.0).map(|(occ,unit)|occ/unit).sum::<f64>())
+                .map(|(bbl,r)|(r.occ.0,households::block_unit_sf(s,p,bbl,&mut Default::default()).0)).filter(|x|x.1>0.0).map(|(occ,unit)|occ/unit).sum::<f64>())
         }),
         // the dating of the cycle alone, over a path of [month, jobs]
         "datePayrolls"=>{

@@ -1,0 +1,73 @@
+# rods: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Rod b1afa5 0.45 0
+Steel bcc1c1 0.45 0.05
+Stone b9b6ab 0.8 0 block
+Pave aea99c 0.9 0
+Soffit cfcbc0 0.7 0
+Warm b85a3a 0.6 0
+Deep 844029 0.6 0
+Dark 434a4e 0.5 0.3
+Light f3dfb0 0.5 0 lamp
+Green 4d6635 0.95 0 leaf
+Leaf 65803f 0.95 0 leaf
+Lawn 5e7640 0.95 0 leaf
+Fern 4f6844 0.7 0
+Birch d9d3c4 0.8 0
+Glass wall harbor 3a4148
+Post 59646a 0.5 0.2
+Plant 8b9294 0.55 0.1
+PlantFar 747c7f 0.6 0.1
+LidFar 6b7377 0.6 0.1
+Pane a9bcbd 0.2 0
+AwnA b98872 0.8 0
+AwnB 898d8a 0.8 0
+AwnC 848f77 0.8 0
+finish
+Rod 9a6048 0.45 0
+Steel c6beb0 0.45 0.05
+Stone c2b69f 0.8 0 block
+Pave b0a48f 0.9 0
+Soffit cfcbc0 0.7 0
+Warm 3f6468 0.6 0
+Deep 2d484a 0.6 0
+Dark 434a4e 0.5 0.3
+Light f3dfb0 0.5 0 lamp
+Green 4d6635 0.95 0 leaf
+Leaf 65803f 0.95 0 leaf
+Lawn 5e7640 0.95 0 leaf
+Fern 4f6844 0.7 0
+Birch d9d3c4 0.8 0
+Glass wall exchange 3a4148
+Post 59646a 0.5 0.2
+Plant 8b9294 0.55 0.1
+PlantFar 747c7f 0.6 0.1
+LidFar 6b7377 0.6 0.1
+Pane a9bcbd 0.2 0
+AwnA 808d83 0.8 0
+AwnB 8d8d84 0.8 0
+AwnC 888f71 0.8 0
+finish
+Rod 7d9886 0.45 0
+Steel c2c5ba 0.45 0.05
+Stone bcb9a8 0.8 0 block
+Pave aba795 0.9 0
+Soffit cfcbc0 0.7 0
+Warm a8743a 0.6 0
+Deep 785329 0.6 0
+Dark 434a4e 0.5 0.3
+Light f3dfb0 0.5 0 lamp
+Green 4d6635 0.95 0 leaf
+Leaf 65803f 0.95 0 leaf
+Lawn 5e7640 0.95 0 leaf
+Fern 4f6844 0.7 0
+Birch d9d3c4 0.8 0
+Glass wall harbor 3a4148
+Post 59646a 0.5 0.2
+Plant 8b9294 0.55 0.1
+PlantFar 747c7f 0.6 0.1
+LidFar 6b7377 0.6 0.1
+Pane a9bcbd 0.2 0
+AwnA b29671 0.8 0
+AwnB 8a8e89 0.8 0
+AwnC 859076 0.8 0

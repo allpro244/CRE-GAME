@@ -14,7 +14,6 @@ import { memo, useMemo, type ReactNode } from "react";
 import { monthLabel } from "@/shared/types";
 import type { BuiltClass } from "@/shared/engineTypes";
 import { maxBuildable } from "@/iface/gen/dev";
-import { farMaxFor } from "@/iface/gen/proforma";
 import { sf } from "@/ui/format";
 import type { FileRead, Lens, Pick, Seg, TenantRead } from "./read";
 import { tenantFill, inkOn, FLAT_LET } from "./colors";
@@ -246,8 +245,7 @@ function Defs() {
 }
 
 /**
- * DIRT. The lot, and over it what the zoning would let stand there (the
- * planner's own arithmetic, dev.ts maxBuildable) or the ground lessee's
+ * DIRT. The lot, and over it what would pay best there (maxBuildable) or the ground lessee's
  * building. (A job under way has its own stage: file/JobStage.tsx.)
  */
 export const LotView = memo(function LotView({ f, lessee }: {
@@ -274,7 +272,6 @@ export const LotView = memo(function LotView({ f, lessee }: {
     <polygon key={key + "r"} className={cls} points={pts([B(0, 0, z0), B(1, 0, z0), B(1, 0, z1), B(0, 0, z1)])} />,
     <polygon key={key + "t"} className={cls + " pf-top"} points={pts([B(0, 0, z1), B(1, 0, z1), B(1, 1, z1), B(0, 1, z1)])} />,
   ];
-  const far = farMaxFor(rec);
   return (
     <svg className="pf-svg" viewBox={`0 0 ${VW} ${VH}`} role="img" aria-label={`${rec.address}: ${sf(rec.lotArea)} lot`}>
       <Defs />
@@ -292,7 +289,7 @@ export const LotView = memo(function LotView({ f, lessee }: {
       </g>
       <text className="pf-lot-note" x={VW / 2} y={VH - 12} textAnchor="middle">
         {lessee ? `The building on your land: ${lessee.floors} floor${lessee.floors === 1 ? "" : "s"} · ${sf(lessee.sf)}`
-            : `Zoning ${rec.zoneDist} · FAR ${far.toFixed(1)} · up to ${sf(mb.gsf)} on ${mb.floors} floor${mb.floors === 1 ? "" : "s"}`}
+            : mb.gsf > 0 ? `What would pay best today: ${sf(mb.gsf)} on ${mb.floors} floor${mb.floors === 1 ? "" : "s"}` : `${sf(rec.lotArea)} lot`}
       </text>
     </svg>
   );

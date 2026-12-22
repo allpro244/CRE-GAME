@@ -1,0 +1,41 @@
+# t_woven: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Frame d8d2c4 0.5 0.05
+Cast ccc5b6 0.6 0.05
+Panel 78828a 0.35 0.35
+Louvre 6f7578 0.6 0.3
+Blade a9adad 0.45 0.3
+Vent 999c9c 0.5 0.3
+Metal 596168 0.4 0.4
+Liner c3beb1 0.7 0
+Soffit c9c3b5 0.7 0
+Core d8c8a8 0.6 0
+Light f6e6be 0.5 0 lamp
+Bronze 8c6a45 0.4 0.4
+Stone bdb7aa 0.85 0 block
+Hedge 5f7a42 0.95 0 leaf
+Leaf 6d8a48 0.95 0 leaf
+Lawn 7c9552 0.95 0 leaf
+Trunk 6b5a48 0.9 0
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+finish
+Frame b58a62 0.42 0.3
+Cast a67d58 0.5 0.3
+Panel 5d544c 0.4 0.35
+Louvre 5f5349 0.6 0.3
+Blade 9c7c5e 0.45 0.3
+Vent 896e56 0.5 0.3
+Metal 4b4138 0.4 0.4
+Liner b9a184 0.7 0
+Soffit b79c7c 0.7 0
+Core dccbab 0.6 0
+Light f6e6be 0.5 0 lamp
+Bronze 6e5138 0.4 0.4
+Stone c3b7a3 0.85 0 block
+Hedge 5f7a42 0.95 0 leaf
+Leaf 6d8a48 0.95 0 leaf
+Lawn 7c9552 0.95 0 leaf
+Trunk 6b5a48 0.9 0
+Glass wall exchange 3a4148
+Lobby wall exchange 3a4148

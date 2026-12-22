@@ -3,7 +3,7 @@
 // opening bunting for three months, and the form solved with the Build desk's own measure
 // (citygen/forms.mjs schemeFootprint + formTiers): the tiers must be the desk's, stand from the
 // ground to the building's full height, and the custom stack's steps must step in. A building with
-// no design and a rival's job go as before.
+// no design and a rival's job go as before. A converted building goes as it was before its conversion.
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
@@ -26,8 +26,8 @@ let fails = 0;
 const fail = (...a) => { fails++; console.error("FAIL", ...a); };
 
 const sq = (x, y, s) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
-const [A, B, C] = bbls.filter((b) => parcels[b].lotArea > 8000).slice(0, 3);
-const lots = new Map([[A, sq(0, 0, 40)], [B, sq(100, 0, 36)], [C, sq(200, 0, 30)]]);
+const [A, B, C, D, F1, J, R] = bbls.filter((b) => parcels[b].lotArea > 8000).slice(0, 7);
+const lots = new Map([[A, sq(0, 0, 40)], [B, sq(100, 0, 36)], [C, sq(200, 0, 30)], [D, sq(300, 0, 30)], [F1, sq(400, 0, 30)]]);
 let g = E.firstListings(E.newGame(7, parcels), parcels, bbls);
 g = structuredClone(g);
 const stack = [{ floors: 8, insetFt: 0 }, { floors: 6, insetFt: 8 }, { floors: 4, insetFt: 8 }];
@@ -35,7 +35,14 @@ g.built = { ...(g.built ?? {}),
   [A]: { class: "office", bldgArea: 200000, floors: 18, yearBuilt: 2026, cov: 0.8, mix: { office: 1, retail: 0, multifamily: 0 }, design: { facade: "blueglass", crown: "spire", form: "custom", stack, trim: 2 } },
   [B]: { class: "mixed", bldgArea: 90000, floors: 10, yearBuilt: 2026, cov: 0.85, mix: { office: 0, retail: 0.15, multifamily: 0.85 }, design: { facade: "brick#key", crown: "none" } },
   [C]: { class: "multifamily", bldgArea: 30000, floors: 5, yearBuilt: 2026 },
+  // a whole design (godot/masonDesign.ts), and one that does not go to its building's height
+  [D]: { class: "retail", bldgArea: 12000, floors: 2, yearBuilt: 2026, cov: 0.8, design: { facade: "strip", kit: "mason1:mainst:2:1:3:pool2" } },
+  [F1]: { class: "office", bldgArea: 90000, floors: 12, yearBuilt: 2026, cov: 0.8, design: { facade: "strip", kit: "mason1:mainst:2:1:3:" } },
 };
+// a job of the player's and one of a rival's, each with homes over shops
+const mix = { office: 0, multifamily: 0.8, retail: 0.2 }, job = { use: "mixed", mix, floors: 5, startM: g.month - 1, deliverM: g.month + 9 };
+g.developments = { [J]: { ...job, bbl: J, coverage: 0.8, spec: 1 } };
+g.cityJobs = [{ ...job, bbl: R, use: "multifamily", mix: { multifamily: 1 } }];
 g.holdings[A] = { bbl: A, deliveredM: g.month - 1 };
 g.holdings[B] = { bbl: B, deliveredM: g.month - 9 };
 
@@ -56,5 +63,28 @@ else {
 }
 if (b.tiers) fail("B names no form: no tiers", b.tiers);
 if (c.design || c.tiers || c.fresh || "shops" in c) fail("a building with no design and no mix goes as before", c);
+const w = items.find((i) => i.bbl === D), tall = items.find((i) => i.bbl === F1);
+if (JSON.stringify(w?.mason) !== JSON.stringify({ key: "mainst", shape: 2, ground: 1, finish: 3, roof: "pool2" }) || w.design?.facade !== "strip" || !w.fp) fail("a whole design goes as it was chosen, with its footprint", w);
+if (tall?.mason || tall?.design?.facade) fail("a design that does not go to this height leaves the street's choice", tall);
+// a site goes up as the building it opens as (devmonth.rs dominant_of; deliveries.rs builds from the same mix)
+const mine = items.find((i) => i.bbl === J), theirs = items.find((i) => i.bbl === R);
+if (!mine?.cons || mine.cls !== "multifamily" || mine.shops !== true) fail("a mixed job goes as its main use, with its shops", mine);
+if (!theirs?.cons || theirs.cls !== "multifamily" || theirs.shops !== false) fail("a rival's job goes as its main use, without shops", theirs);
+// a conversion works inside a building that stands: during the works and after them Godot gets the item it had before, in
+// a design that is not offered for homes too, and none for one of the town's own (shell: null), which it draws itself
+const shop = { ...g.built[D], net: 9000, product: "strip", design: { facade: "flex", kit: "mason1:saw:1:2:3:" } }, land = { class: "land", bldgArea: 0, floors: 0, yearBuilt: 0 };
+const homes = { class: "multifamily", bldgArea: 9000, floors: 1, yearBuilt: 2040, cov: 0.5, mix: { multifamily: 1 } };
+const works = { ...job, bbl: D, use: "multifamily", mix: { multifamily: 1 }, mode: "reuse", coverage: 0.5, spec: 1 };
+const drawn = (more) => DI.dynItems({ ...g, holdings: {}, developments: {}, cityJobs: [], built: {}, ...more }, lots).filter((i) => i.bbl === D);
+const stood = JSON.stringify(drawn({ built: { [D]: shop } }));
+if (JSON.parse(stood)[0]?.mason?.key !== "saw") fail("the shops stand in their design before the conversion", stood);
+for (const [when, own, none] of [
+  ["during the player's works", { built: { [D]: shop }, developments: { [D]: { ...works, shell: shop } } }, { developments: { [D]: { ...works, shell: null } } }],
+  ["during a firm's works", { built: { [D]: land }, cityJobs: [{ ...works, shell: shop }] }, { built: { [D]: land }, cityJobs: [{ ...works, shell: null }] }],
+  ["after them", { built: { [D]: { ...homes, shell: shop } } }, { built: { [D]: { ...homes, shell: null } } }],
+]) {
+  if (JSON.stringify(drawn(own)) !== stood) fail(`a converted building is drawn as it was, ${when}`, drawn(own), stood);
+  if (drawn(none).length) fail(`one of the town's own is left to Godot, ${when}`, drawn(none));
+}
 if (fails) process.exit(1);
-console.log(`godot-dyn: the design goes with the delivered building (facade, crown, shops, bunting); a custom stack of ${a.tiers.length} tiers solved as the desk solves it; an undesigned building unchanged`);
+console.log(`godot-dyn: the design goes with the delivered building (facade, crown, shops, bunting); a custom stack of ${a.tiers.length} tiers solved as the desk solves it; an undesigned building unchanged; a converted building stands as it was`);

@@ -11,7 +11,7 @@
   --pf-inv: var(--surface-1, #fff);
   --pf-line: color-mix(in srgb, var(--ink) 15%, transparent);
   --pf-soft: color-mix(in srgb, var(--ink) 6%, transparent);
-  --pf-stage: linear-gradient(to bottom, #f4f7f8, #fbfaf6 58%, #f3efe4);
+  --pf-stage: linear-gradient(to bottom, #f4f7f8, #fbfaf6 58%, #f3efe4); --pf-stage-top: #f5f8f8;
   --pf-gap: #ffffff; --pf-edge: #5b5340; --pf-street: #e1e3e2;
   --pf-lot: #ece7d8; --pf-lot-line: #d6cfba; --pf-dirt: #e3dcc6;
   --pf-vac-bg: #fbf9f2; --pf-vac-ln: #b9b09a; --pf-turn-bg: #fbf3df; --pf-turn-ln: #c99a3a;
@@ -22,7 +22,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .pf, :root:not([data-theme="light"]) .pf-drawer-back {
-    --pf-stage: linear-gradient(to bottom, #1d2229, #1a1d22 58%, #1f1e1b);
+    --pf-stage: linear-gradient(to bottom, #1d2229, #1a1d22 58%, #1f1e1b); --pf-stage-top: #1c2127;
     --pf-gap: #14161a; --pf-edge: #a8a396; --pf-street: #2a2e35;
     --pf-lot: #33312b; --pf-lot-line: #4a463c; --pf-dirt: #3a372f;
     --pf-vac-bg: #24272d; --pf-vac-ln: #6f6a5e; --pf-turn-bg: #2e2a1f; --pf-turn-ln: #b98a35;
@@ -33,7 +33,7 @@
   }
 }
 :root[data-theme="dark"] .pf, :root[data-theme="dark"] .pf-drawer-back {
-  --pf-stage: linear-gradient(to bottom, #1d2229, #1a1d22 58%, #1f1e1b);
+  --pf-stage: linear-gradient(to bottom, #1d2229, #1a1d22 58%, #1f1e1b); --pf-stage-top: #1c2127;
   --pf-gap: #14161a; --pf-edge: #a8a396; --pf-street: #2a2e35;
   --pf-lot: #33312b; --pf-lot-line: #4a463c; --pf-dirt: #3a372f;
   --pf-vac-bg: #24272d; --pf-vac-ln: #6f6a5e; --pf-turn-bg: #2e2a1f; --pf-turn-ln: #b98a35;
@@ -103,7 +103,7 @@
 .pf-seg-btn:hover { color: var(--ink); }
 .pf-seg-btn.on { background: var(--ink); color: var(--pf-inv); }
 .pf-svg { width: 100%; height: 0; min-height: 380px; max-height: 560px; display: block; flex: 1 1 400px; }
-/* the building itself (BuildingViewer) */
+/* the building itself (NativeSchemeViewer, or BuildingViewer in its place) */
 .pf-stage-bar { flex-wrap: wrap; }
 .pf-show { margin-left: auto; }
 .pf-3d { position: relative; width: 100%; height: 0; min-height: 380px; max-height: 760px; flex: 1 1 420px; margin: 8px 0 6px; border-radius: 8px; overflow: hidden; background: var(--pf-sky); }
@@ -277,6 +277,12 @@
 .pf-part span { color: var(--ink-dim); }
 .pf-part b { font-family: var(--mono); font-size: 12px; text-align: right; }
 .pf-part em { font-style: normal; font-weight: 400; color: var(--ink-dim); }
+/* nothing known of the property yet (PropertyFile.tsx figures): a bar where each figure goes */
+.pf-waits :is(.pf-vital-v, .pf-vital-k, .pf-vital-sub, .pf-kv-v, .pf-free, .pf-fall-v, .pf-part b),
+.pf-waits :is(.pf-vital-v, .pf-vital-k, .pf-vital-sub, .pf-kv-v, .pf-free, .pf-fall-v, .pf-part b) * { color: transparent; border-color: transparent; }
+.pf-waits :is(.pf-vital-v, .pf-kv-v, .pf-free, .pf-part b) { background: var(--pf-soft); border-radius: 4px; min-width: 52px; }
+.pf-waits :is(.pf-vital-v, .pf-free) { width: fit-content; min-width: 96px; }
+.pf-waits :is(.pf-meter-fill, .pf-score > div, .pf-ring-fg, .pf-spark, .pf-bullet-dot) { visibility: hidden; }
 .pf-mkt { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
 .pf-mkt th { font-weight: 500; color: var(--ink-dim); font-size: 11px; text-align: right; padding: 3px 0 3px 8px; border-bottom: 1px solid var(--pf-line); }
 .pf-mkt td { font-family: var(--mono); text-align: right; padding: 4px 0 4px 8px; border-bottom: 1px solid var(--pf-soft); }
@@ -542,6 +548,27 @@
   .pf-studio-pair:not(.solo) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
   .pf-studio-pair:not(.solo) .pf-studio-svg { max-width: none; }
   .pf-studio-pair:not(.solo) .pf-studio-model { height: auto; min-height: 280px; }
+}
+/* on a big window the building gets the room: the 3D view is the wider of the two, and tall where the window is */
+@container pf (min-width: 1360px) {
+  .pf-main.pf-main-studio { grid-template-columns: minmax(0, 1fr) 420px; }
+  .pf-studio-pair:not(.solo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  @media (min-height: 1200px) {
+    .pf-studio-pair:not(.solo) .pf-studio-model { min-height: 560px; }
+    .pf-studio-pair:not(.solo) .pf-studio-svg { align-self: end; }
+  }
+}
+/* the picture fills the view and never sets its size (it has the shape of the view it was drawn for) */
+.pf-studio-model .scheme-viewer-canvas, .pf-3d .scheme-viewer-canvas { position: relative; }
+.pf-studio-model .scheme-viewer-canvas > img, .pf-3d .scheme-viewer-canvas > img { position: absolute; inset: 0; }
+/* the drawing and the large view stay in sight while the pictures of the designs under them scroll by, and so do the price
+   and Break ground beside them (a low window needs its height for the pictures). `top` counts from the 20px the page leaves
+   under the bar (.page-backdrop), so these stand 2px and 14px under it. */
+@container pf (min-width: 1000px) {
+  @media (min-height: 780px) {
+    .pf-studio:not(.pf-usepick, .pf-jobstage) > .pf-studio-pair { position: sticky; top: -18px; z-index: 3; margin: 0 -4px; padding: 6px 4px; background: var(--pf-stage-top); }
+    .pf-main-studio .pf-build-shell { position: sticky; top: -6px; }
+  }
 }
 /* a side reading (the other qualities, the other lenders) standing at the last kept scheme while a drag is in hand */
 .pf-waits { opacity: 0.5; transition: opacity 0.12s; }

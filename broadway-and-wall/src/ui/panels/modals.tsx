@@ -16,11 +16,12 @@ import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProc
 import { opportunitiesStop } from "@/iface/gen/sim";
 import { MILESTONES } from "@/shared/sim";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
-import { portfolioQuote, portfolioSettlement } from "@/iface/gen/portfolio";
+import { portfolioQuote } from "@/iface/gen/portfolio";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
 import { usd } from "@/ui/format";
-import { PortfolioCap, PortfolioLegList, PortfolioProceeds, PortfolioBidActions } from "@/ui/panels/PortfolioPage";
+import { PortfolioCap, PortfolioLegList, PortfolioProceeds } from "@/ui/panels/PortfolioPage";
+import { PackageBids } from "@/ui/panels/PackageBids";
 import { apMid, devUseLabel, NWChart, Big, Row } from "@/ui/panels/shared";
 import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
@@ -588,19 +589,13 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   // Cards off: only the letters (which always take the screen) are drawn.
   const cardsOff = useStore.getState().popupsOff;
   const pb = cardsOff ? undefined : game.portfolioSale?.bids?.[0];
-  /* KEYED ON THE NUMBER, NOT ON THE CARD. "Decide later" has to hold until
-     something changes, and a buyer moving their number IS something changing —
-     a countered bid that comes back up is new information and belongs back in
-     front of the player. A flat "this card is muted" would delete that fuse. */
-  const pKey = pb ? `portfolio:${pb.name}:${pb.price}` : "";
+  /* KEYED ON THE NUMBERS, NOT ON THE CARD, as a single building's bids are: "Decide later" holds until a bidder joins,
+     leaves or moves its price, and then the list is back in front of the player. */
+  const pKey = pb ? `portfolio:${game.portfolioSale!.bids.map((b) => `${b.name}=${b.price}`).join(",")}` : "";
   if (pb && !seen.includes(pKey)) {
     const live = game.portfolioSale!;
     const q = portfolioQuote(game, parcels, live.bbls);
     const inbound = !!live.unsolicited;
-    // The schedule the close runs, deed by deed — payoffs, mezzanine, kick,
-    // break fee, facility release, tax. Not a second copy of it: the accept
-    // button below is spending this exact object.
-    const book = portfolioSettlement(game, parcels, live.bbls, pb.price);
     return (
       <div className="modal-backdrop modal-layer-decision">
         <div className="modal" role="dialog" aria-modal="true">
@@ -611,32 +606,25 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           </div>
           <div className="modal-title">{usd(pb.price)} from <FirmLink name={pb.name} id={pb.firmId} /></div>
           <div className="modal-sub">
-            {inbound
-              ? `Expires ${monthLabel(pb.expiresM)}`
-              : `Expires ${monthLabel(pb.expiresM)} · your asking price ${usd(live.ask)}`}
+            {inbound ? `Expires ${monthLabel(pb.expiresM)}`
+              : `${live.bids.length === 1 ? "The only bid" : `The best of ${live.bids.length} bids`} · you asked ${usd(live.ask)}`}
           </div>
-          <div className="grid">
-            <Row k="Bid" v={usd(pb.price)} strong />
-            {!inbound && <Row k="Against your ask" v={overUnder(pb.price, live.ask)} />}
-            <Row k="Appraised total" v={usd(q.sumOfParts)} title="The buildings' appraised values, added up." />
-            <Row k="Against appraisal" v={overUnder(pb.price, q.sumOfParts)} bad={pb.price < q.sumOfParts * 0.9} />
-            <PortfolioProceeds book={book} />
-            <PortfolioCap q={q} ask={pb.price} bbls={live.bbls} />
-            {pb.countered && <Row k="Counters" v="you have countered once" />}
-          </div>
-          {/* WHICH BUILDINGS. The card carried a count and nothing else, so on
-              an approach — where the buyer picked the deeds — there was no way
-              to learn what was being sold without dismissing it. */}
-          <PortfolioLegList book={book} />
-          <PortfolioBidActions
-            key={pKey}
-            bid={pb} sumOfParts={q.sumOfParts} book={book} rowClass="modal-actions"
-            trailing={
-              <button className="btn" data-esc onClick={() => markCardSeen(pKey)}>
-                Decide later
-              </button>
-            }
-          />
+          <PackageBids live={live} q={q}
+            trailing={<button className="btn btn-sm" data-esc onClick={() => markCardSeen(pKey)}>Decide later</button>}>
+            {({ price, name, book }) => (
+              <>
+                <div className="pkg-at">At {name}</div>
+                <div className="grid">
+                  <Row k="Appraised total" v={usd(q.sumOfParts)} title="The buildings' appraised values, added up." />
+                  <Row k="Against appraisal" v={overUnder(price, q.sumOfParts)} bad={price < q.sumOfParts * 0.9} />
+                  <PortfolioProceeds book={book} />
+                  <PortfolioCap q={q} ask={price} bbls={live.bbls} />
+                </div>
+                {/* WHICH BUILDINGS: on an approach the buyer picked the deeds */}
+                <PortfolioLegList book={book} />
+              </>
+            )}
+          </PackageBids>
         </div>
       </div>
     );
@@ -765,6 +753,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     // so a letter 40% under market is usually the ask's doing. Sign stops
     // being the default; the first button opens the ask.
     const farUnder = market > 0 && loi.rentPsf < market * (1 - ASK_GAP_BAD);
+    const signLabel = loi.kind === "prelease" ? "Sign · nothing to pay today"
+      : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${farUnder ? "Sign anyway" : "Sign"} · ${bill.fund ? "the fund pays" : usd(cost)}`;
+    const signTitle = short > 0 && funds.ok ? `Borrows ${usd(short)} on your line of credit` : undefined;
     const askLow = farUnder && currentAskPsfYr(rec, game.econ, h, loi.use ?? dominantUse(rec)) < market * (1 - ASK_GAP_BAD);
     return (
       <div className="modal-backdrop modal-layer-decision" data-queue={live.length}>
@@ -813,11 +804,10 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
               <button
                 className={farUnder ? "btn" : "btn btn-buy"}
                 disabled={!funds.ok}
-                title={short > 0 && funds.ok ? `Borrows ${usd(short)} on your line of credit` : undefined}
+                title={signTitle}
                 onClick={() => act("accept")}
               >
-                {loi.kind === "prelease" ? "Sign · nothing to pay today"
-                  : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${farUnder ? "Sign anyway" : "Sign"} · ${bill.fund ? "the fund pays" : usd(cost)}`}
+                {signLabel}
               </button>
               {!isFinal && !loi.countered && (
                 <button className="btn" title="Change the rent, fit-out, free months, length or yearly rise" onClick={() => setModalCounter(true)}>
@@ -840,8 +830,11 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           )}
           {modalCounter && !isFinal && !loi.countered && (
             <LoiCounterDraft
+              key={loi.id}
               loi={loi}
               market={market}
+              // (closed first: the next letter must open on its own card, not on these sliders)
+              sign={{ label: signLabel, title: signTitle, go: () => { setModalCounter(false); void act("accept"); } }}
               onSend={async (c) => {
                 const r = await respondLoi(loi.id, "counter", short > 0, c);
                 if (r.msg) setOutcome({ text: r.msg, ok: r.ok });

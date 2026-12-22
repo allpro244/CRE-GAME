@@ -387,7 +387,7 @@ thread_local! {
 
 /// capReversionLn.
 pub fn cap_reversion_ln(s: &GameState, k: &str, cap_now: f64, years: f64) -> f64 {
-    let Some((mean_ln, rho)) = cap_cycle(s, k) else { return 0.0 };
     if !(cap_now > 0.0) || !(years > 0.0) { return 0.0; }
+    let Some((mean_ln, rho)) = cap_cycle(s, k) else { return 0.0 };
     (1.0 - fmath::pow(rho, 4.0 * years)) * (mean_ln - fmath::log(cap_now))
 }

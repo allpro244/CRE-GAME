@@ -57,7 +57,7 @@ function noteGame(): void {
   tellWrites((call, name) => {
     const { game } = useStore.getState();
     out++;
-    if (call === "state_release" || call === "state_pass") { base = null; lane = {}; }
+    if (call === "state_release") { base = null; lane = {}; }
     // (left for it by the other lane: the screen's own game, or months already played on from it)
     else if (call === "state_take") { base = game; lane = { good: true, ahead: true }; }
     // (a state is put there, whole or as what changed: the engine keeps nothing of one it refuses)

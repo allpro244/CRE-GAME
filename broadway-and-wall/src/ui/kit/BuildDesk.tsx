@@ -21,7 +21,7 @@ import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import Slider from "@/ui/Slider";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
-import { dominantOf } from "@/iface/gen/proforma";
+import { mainUse } from "@/godot/dynItems";
 import { planDevelopment, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import { maxRetailShare, MIN_COVERAGE } from "@/shared/proforma";
@@ -32,10 +32,13 @@ import { BUILD_TIERS, COMMERCIAL_EFFECTIVE, RECOVERY_RATE } from "@/shared/value
 import type { DevDraft, DevUse } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import { styleOf } from "@/godot/facades";
-import { Chip, FormChips, StepsRow, LookPicker, useLotForms } from "./LookPicker";
+import { SIGNATURE_FORMS, standsAs } from "@/godot/signature/signature";
+import { Chip, FormChips, StepsRow, useLotForms } from "./LookPicker";
+import { DesignPicker } from "./DesignPicker";
+import { readWhole, wholeOf, withShops } from "@/godot/masonDesign";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
-import { deskScheme, bestStarts, coverFor, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
+import { deskScheme, bestStarts, coverFor, offLabel, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
 import "./desks.css";
 import { FundSplit } from "@/ui/panels/FundSplit";
 import { fundShareOf } from "@/iface/gen/vehicles";
@@ -100,7 +103,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
 
   // THE MODEL: what the engine will record at delivery
   const year = START_YEAR + Math.floor(((game.month ?? 0) + (plan?.months ?? 0)) / 12);
-  const cls = plan ? dominantOf(plan.mix) : use === "mixed" ? "office" : use;
+  const cls = plan ? mainUse(plan.mix) : use === "mixed" ? "office" : use;
   const shops = plan ? (plan.mix.retail ?? 0) > 0.001 : use === "retail";
   const cov = plan?.coverage ?? d.cov;
   const previewKey = JSON.stringify([bbl, use, floors, cov, design, cls, shops, year, d.spec, d.grades, d.product?.key, !!plan]);
@@ -113,7 +116,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   // THE FORMS THIS LOT TAKES at this height (the 3D city solves them on the lot's ring)
   const forms = useLotForms(bbl, floors, cov, cls, year, !!d.product, design, (nd) => set({ design: nd }));
   const tier = buildTier(d.spec);
-  const lookName = styleOf(design.facade)?.name;
+  const lookName = (wholeOf(readWhole(design)?.key) ?? SIGNATURE_FORMS.find((f) => design.signature && f.key === standsAs(design.signature)) ?? styleOf(design.facade))?.name;
   // the widest footprint that still carries these floors; narrower is a slimmer building
   const covMax = Math.max(MIN_COVERAGE, coverFor(rec, use, floors));
   const legalNow = [...new Set([...d.legal, use])];
@@ -170,7 +173,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
           </Step>
 
           {!d.product && (
-            <Step n={2} title="Size and shape" sum={plan ? `${floors} floors · ${sf(plan.sf)} · ${Math.round(cov * 100)}% of lot` : `${floors} floors`}>
+            <Step n={2} title="Size" sum={plan ? `${floors} floors · ${sf(plan.sf)} · ${Math.round(cov * 100)}% of lot` : `${floors} floors`}>
               <Row k="Floors">
                 <Slider label="Floors" value={floors} min={1} max={Math.max(1, d.top)} step={1} onChange={setSize}
                   format={() => `${floors} of ${d.top} floors${plan ? ` · ${sf(plan.sf)}` : ""}`} />
@@ -180,24 +183,16 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
                   disabled={covMax <= MIN_COVERAGE + 0.005} onChange={(v) => set({ cov: Math.min(covMax, v / 100) })}
                   format={(v) => `${v}% of lot${v >= Math.round(covMax * 100) ? " · widest at this height" : " · slimmer"}`} />
               </Row>
-              {/* THE ENVELOPE IS FULL (owner: "the sqft stops growing"): past the
-                  district's FAR more floors only slim the floorplate; the way out is a FAR filing */}
-              {plan && plan.far >= plan.farMax - 0.05 && <div className="bd-terms">
-                {`At the zoning limit (FAR ${plan.farMax.toFixed(1)}). More floors only make each one smaller. `}
-                <button type="button" className="bd-link" onClick={() => {
-                  useStore.getState().openProperty(bbl, "summary");
-                  window.setTimeout(() => useStore.setState({ pageJump: "Zoning variance" }), 120);
-                }}>Ask for more</button>
-              </div>}
-              <Row k="Form">
-                <FormChips design={design} forms={forms} floors={floors} setDesign={(nd) => set({ design: nd })} />
-              </Row>
-              <StepsRow site={{ bbl, floors, cov, year, cls }} design={design} setDesign={(nd) => set({ design: nd })} product={!!d.product} />
             </Step>
           )}
 
-          <Step n={3} title="Look" sum={lookName ?? "Fits the street"}>
-            <LookPicker projectUse={d.use} bbl={bbl} design={design} floors={floors} cov={cov} cls={cls} shops={shops} year={year} product={!!d.product} onDesign={(nd) => set({ design: nd })} />
+          <Step n={3} title="Design" sum={lookName ?? "Fits the street"}>
+            {plan && <DesignPicker scheme={{ bbl, use, floors, cov, design, cls, shops, year, product: d.product?.key, spec: d.spec, grades: d.grades }} design={design} projectUse={d.use}
+              onDesign={(nd) => set({ design: nd })}
+              shapeOf={!d.product && <>
+                {!design.signature && <Row k="Form"><FormChips design={design} forms={forms} floors={floors} setDesign={(nd) => set({ design: nd })} /></Row>}
+                <StepsRow site={{ bbl, floors, cov, year, cls }} design={design} setDesign={(nd) => set({ design: nd })} product={!!d.product} />
+              </>} />}
           </Step>
 
           <Step n={4} title="Contract and loan" sum={plan ? (plan.commitment > 0 ? `${plan.lender} · ${Math.round(plan.ltc * 100)}% of cost at ${pct2(plan.ratePct)}` : "No loan") : "—"}>
@@ -287,7 +282,7 @@ function Programme({ d, set }: { d: DeskScheme; set: (p: Partial<DevDraft>) => v
     return <Row k="Shops">
       {(["auto", "on", "off"] as const).map((k) => (
         <Chip key={k} on={d.groundRetail === k} title={k === "auto" ? "Shops where enough people walk past" : k === "on" ? "Shops on the ground floor in any street" : "A lobby, and more space for the main use"}
-          onClick={() => set({ groundRetail: k })}>{k === "auto" ? "Street decides" : k === "on" ? "Ground-floor shops" : "No shops"}</Chip>))}
+          onClick={() => set({ groundRetail: k, design: withShops(d.design, k) })}>{k === "auto" ? "Street decides" : k === "on" ? "Ground-floor shops" : "No shops"}</Chip>))}
     </Row>;
   }
   if (use !== "mixed") return null;
@@ -368,7 +363,7 @@ export function ProForma({ plan, hedge = 0, fixed }: { plan: DevPlan; hedge?: nu
 
 function Verdict({ d }: { d: DeskScheme }) {
   const p = d.plan;
-  if (!p) return <div className="bd-verdict bad"><div className="bd-big">—</div><div className="bd-note">{d.bar ?? "Nothing can be built here as drawn"}</div></div>;
+  if (!p) return <div className="bd-verdict bad"><div className="bd-big">—</div><div className="bd-note">{d.none}</div></div>;
   // amber when the town would build what the merchant's margin would not (scheme.ts verdictNote)
   const tone = verdictTone(p.hurdleRatio, d.street);
   const profit = d.profit - d.hedge;
@@ -449,7 +444,7 @@ function Details({ d }: { d: DeskScheme }) {
     + `Property tax is ${pct2(COMMERCIAL_EFFECTIVE * 100 * levy)} of value; the owner pays all of it on apartments, ${officeShare}% on offices, and none on shops and industrial, where the tenants pay`
     + (ab ? `. A tax break takes ${Math.round(ab.pct * 100)}% off for ${ab.years} years` : "") + ".";
   const rows: [string, string, string?][] = [
-    ["Building", `${sf(p.sf)} · ${p.floors} floors · FAR ${p.far} of ${p.farMax.toFixed(1)}`],
+    ["Building", `${sf(p.sf)} · ${p.floors} floors · ${p.far} times the lot`],
     ["Building cost", `${usd(p.costTotal)} · $${Math.round(p.costTotal / Math.max(1, p.sf))}/sf`],
     ["Land", usd(p.landBasis)],
     ...(d.hedge > 0 ? [[d.takeout === "fixed" ? "Rate lock" : "Rate cap", usd(d.hedge)] as [string, string]] : []),
@@ -501,7 +496,7 @@ export function breakGround(d: DeskScheme, bbl: string) {
 function CommitButton({ d, bbl }: { d: DeskScheme; bbl: string }) {
   return (
     <button type="button" className="btn btn-buy bd-commit" disabled={!!d.why} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
-      {d.why ? (/^Short /.test(d.why) ? `Short ${usd(d.short)}` : d.why) : `Break ground · ${usd(d.need.dayOne)} today`}
+      {d.why ? offLabel(d, usd) : `Break ground · ${usd(d.need.dayOne)} today`}
     </button>
   );
 }

@@ -1,6 +1,6 @@
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { styleOf, secondaryFacade, facadeAllowed } from "./facades";
-import { readWhole, withoutWhole, writeWhole } from "./masonDesign";
+import { readWhole, wallAfter, wholeOf, withoutWhole, writeWhole } from "./masonDesign";
 
 // THE HEIGHTS A TOP IS OFFERED AT (owner, 2026-12-08: "a lot of these don't
 // work really any time"). They used to be gable and hip to 4 floors, mansard to
@@ -117,10 +117,18 @@ function fitTop(d: BuildingDesign, family?: string) {
 // nothing changed because the studio persists refitted designs by reference.
 export function fitFinishes(input: BuildingDesign, use: string, floors: number, product: boolean): BuildingDesign {
   const whole = readWhole(input);
-  // steps of the player's own, a landmark and a product stand in place of a whole design; its rooftop stays with the steps
-  if (whole && (product || input.signature)) return fitFinishes(withoutWhole(input), use, floors, product);
-  if (whole?.key && input.form) return fitFinishes(whole.roof ? writeWhole(withoutWhole(input), { ...whole, key: "" }) : withoutWhole(input), use, floors, product);
-  if (whole?.key) return input;
+  // a landmark stands in place of a whole design. A form or steps of the player's own do too, on the wall it left, and
+  // its rooftop stays with them.
+  if (whole && input.signature) return fitFinishes(withoutWhole(input), use, floors, product);
+  if (whole?.key && input.form) {
+    const d = { ...withoutWhole(input), facade: wallAfter(whole.key) };
+    return fitFinishes(whole.roof ? writeWhole(d, { ...whole, key: "" }) : d, use, floors, product);
+  }
+  if (whole?.key) {
+    // (one made for other uses goes, as a wall does; its rooftop stays)
+    if (wholeOf(whole.key)!.uses.includes(use)) return input;
+    return whole.roof ? writeWhole(withoutWhole(input), { ...whole, key: "" }) : withoutWhole(input);
+  }
   const d = { ...input };
   const style = styleOf(d.facade);
   if (!facadeAllowed(d.facade, use) || (style && floors > style.maxFloors)) {

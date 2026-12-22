@@ -11,7 +11,8 @@ about money, floor area rules or the save.
 | `src/d/KEY.rs` + `mats/KEY.txt` | one design: its rules, and its three finishes |
 | `src/roofs.rs` + `mats/roof.txt` | the rooftops people use: garden, pool, court, farm, solar, cafe |
 | `src/roofs/plain.rs` + `mats/roofplain.txt` | a city's ordinary roofs: old, mid, late (by the building's age), works, home |
-| `src/fit.rs` | which way a design faces on a lot, and the four corners it is bent to |
+| `src/fit.rs` | which way a design faces on a lot, the four corners it is bent to, and what it leaves free |
+| `src/roofs/yard.rs` | a small planted place at street level of any outline, in the colours of the rooftops |
 | `src/out.rs`, `src/mats.rs` | from faces to what Godot draws |
 | `src/main.rs`, `src/look.rs` | the tool `mason`: a quick picture, a count of triangles, a list of faces |
 | `gd/` | the same as a Godot class, `BwMason`. A library of its own, so a change of looks never rebuilds the engine's |
@@ -22,6 +23,7 @@ about money, floor area rules or the save.
     cargo run --release -- look out.png vaults 23.4 33.4 2 1 1 level=1 dist=600 finish=2 roof=pool
     cargo run --release -- look out.png vaults 23.4 33.4 2 1 1 eye=6,-30,1.7 to=0,-16,3      # as somebody standing there
     cargo run --release -- stats vaults 23.4 33.4 2 1 1
+    cargo run --release -- lot out.png vaults "0,0 38,2 9,33" 2 1 1            # on a lot of any outline (metres east, north)
 
 ## A design
 
@@ -34,6 +36,39 @@ rooftop goes, so a design leaves those bare: parapet and paving, no plant; how h
 streets, the main one first; and the blank boards over its shops, where the game writes the tenants' names.
 
 The same lot must always give the same building: chance comes only from `pyrand::Rand` with a fixed seed.
+
+## Lots of any shape
+
+A design is drawn for a rectangle and then bent to four corners: the largest plot in the lot with none sharper than 62
+degrees (`fit::seat`). Two things make the rest of the lot good:
+
+* **A wedge, an L or a notch**: what the plot leaves free is cut into outlines that bulge everywhere (`fit::rest`) and
+  each is paved and planted (`roofs/yard.rs`). A design is used where it covers 58% of the lot and more (`mason.gd COVERED`).
+* **A long lot**: one longer than the design's most (`mason.gd FITS`), or than five times its own depth, has two or more
+  buildings of the design with planted ways between them (`parts`, `cells`, `group`). Each is a little wider or narrower
+  than the next, so its small chances fall differently and none is a copy.
+
+* **A narrow or shallow lot**: competitors build 40 floors and more on lots 12 m wide, which leaves a building of 9 m. Each
+  design has its own least side, and one with a court or a slab behind another its least depth (`FITS`). Before you lower
+  either, run `mason fuzz KEY W0 W1 F0 F1 [deep=13]`: it draws hundreds of lots and names every fault.
+
+## No two alike
+
+A skyline is known by its tall buildings, so from 12 floors up no two look the same while another look is free
+(`mason.gd`, "no two alike"). It settles looks only: what a competitor builds, where and how high is the engine's business.
+
+* Nobody but the player ever gets a signature tower whose kind already stands, the town's own and the player's counted.
+  What the player picks stands as picked.
+* Every other design comes in nine looks (three shapes, three finishes). A tower takes the look whose nearest twin is the
+  farthest away, and a design with no twin in sight goes before one that has one. In sight is 25 m for each floor.
+* The towers of our own time draw from `OF_NOW`: every design that suits a tall building of their use, those the town has the
+  fewest of first, the near ones counting most. A new tall design belongs on that list.
+* A building saved with a style the designs took over has the design named for that style (`pick`).
+* A look is given once. The save knows nothing of it, so Godot keeps each campaign's looks in `user://looks/`.
+
+`godot --headless --path godot --script $PWD/tools/check-looks.gd -- PAYLOAD.json [LISTS.json]` plays the building of a whole
+game: a look that changes while the building stands, a signature tower that stands twice or a loaded game that looks
+different is a fault, and it lists the nearest twins and how many towers kept older walls.
 
 ## Rooftops
 

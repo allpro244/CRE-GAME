@@ -57,6 +57,10 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl && j.orphaned != Some(true)) {
         return Err("Crane on site: another owner is building. Not for sale until it completes or goes to a receiver.".into());
     }
+    // (a sale the owner does not choose, its lender's or a court's, ends the contract)
+    if !s.listings.iter().any(|l| l.bbl == bbl && (l.distress == Some(true) || l.receiverFor.is_some())) && o.receiver_for.is_none() {
+        if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Err(crate::month::firmreview::contract_answer(s, pl)); }
+    }
     let bq = buy::buy_quote(s, p, bbl, price, product, lev);
     let split = if entity { 0.0 } else { buy::fund_split_of(s) };
     let from_fund = split >= 1.0;
@@ -198,7 +202,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
             Paper::L(l) => (l.roll.clone(), l.occ, l.resRentPsf, l.cond, l.condIdx),
             Paper::A(a) => (a.roll.clone(), a.occ, a.resRentPsf, a.cond, a.condIdx),
         };
-        holding.tenants = roll.unwrap_or_default();
+        // (whoever is there on the day of the closing, not on the day the roll was handed over)
+        holding.tenants = crate::month::leasingmonth::current_roll(n, &rec).map(|mut t| { t.retain(|t| t.endM.0 >= n.month.0); t }).or(roll).unwrap_or_default();
         if let Some(o) = occ { holding.occ = Some(o); }
         if let Some(r) = res { holding.resRentPsf = Some(r); }
         if let Some(c) = cond {

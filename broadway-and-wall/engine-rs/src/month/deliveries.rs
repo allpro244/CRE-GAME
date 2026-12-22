@@ -177,8 +177,8 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         } };
         let dom = super::devmonth::dominant_of(&cmix);
         let product = j.product.as_deref().filter(|k| crate::land::products::PRODUCTS.iter().any(|x| x.key == *k));
-        s.built.set(&j.bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: None, mix: Some(cmix.clone()), bldgArea: j.sf, floors: j.floors, buildSpec: j.spec,
-            yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: None, product: product.map(String::from), draw: if product.is_some() { j.draw } else { None }, anchors: None, house: None });
+        s.built.set(&j.bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: super::devmonth::design_of(&j.shell), mix: Some(cmix.clone()), bldgArea: j.sf, floors: j.floors, buildSpec: j.spec,
+            yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: None, product: product.map(String::from), draw: if product.is_some() { j.draw } else { None }, anchors: None, house: None, net: j.net, shell: j.shell.clone() });
         let block = { let dm = super::demand::demand_model(p); dm.of_bbl_ix.get(&j.bbl).map(|&i| dm.of_bbl[i].1.clone()) };
         if let Some(b) = block { super::devmonth::nudge_block_demand(s, &b, min(3.0, 0.8 + j.sf.0 / 180_000.0)); }
         let party = if gl {

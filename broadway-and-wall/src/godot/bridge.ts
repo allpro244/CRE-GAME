@@ -26,6 +26,7 @@ import { setCityBuildSource, type CityBuildState } from "@/ui/cityBuild";
 import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
+import type { Stands } from "./masonDesign";
 import { BENCH, benchTap, benchTime, runBench } from "./bench";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -58,38 +59,100 @@ const send = (m: object) => {
   const s = JSON.stringify(m);
   if (BENCH) benchTap(m as { t?: string }, s.length);   // the PC benchmark counts every message (bench.ts)
   ipc()?.postMessage(s);
+  const { t, items } = m as { t: string; items?: Item[] };
+  if (items && t in worn) { worn[t] = items; wornSubs.forEach((f) => f()); }
 };
+
+// WHAT A BUILDING THAT STANDS WEARS: its works, wear and grade, empty shops, opening bunting, a job in it. The desk copies
+// them from the city (desk_preview.gd _standing), so its picture is as old as the lists the city was last sent.
+type Item = { bbl: string };
+const worn: Record<string, Item[] | undefined> = { finishes: undefined, vacancy: undefined, dyn: undefined };
+const wornSubs = new Set<() => void>();
+export const onWorn = (f: () => void) => { wornSubs.add(f); return () => { wornSubs.delete(f); }; };
+let wornOf = "", wornFrom: unknown[] = [], wornText = "";
+/** All of it in one string, which changes when the building's picture does. */
+export function wornBy(bbl: string): string {
+  const lists = Object.values(worn);
+  if (bbl !== wornOf || lists.some((l, i) => l !== wornFrom[i])) {
+    wornOf = bbl;
+    wornFrom = lists;
+    wornText = JSON.stringify(lists.map((l) => l?.find((it) => it.bbl === bbl) ?? 0));
+  }
+  return wornText;
+}
 /** A message to Godot (src/godot/engineClient.ts sends the native engine's calls through it). */
 export const godotSend = send;
 
 let lotRings: LotRings | undefined;
 let deskId = 0;
-let cachedScheme = "";
-const deskReplies = new Map<number, (jpeg: string | null) => void>();
+let cachedScheme = "", cachedSkin = "";
+/** `k`: the piece of the leases under the pointer (0 none). `same`: the picture the page has still holds, and none came. */
+interface DeskReply { jpeg?: string; k?: number; same?: boolean }
+const deskReplies = new Map<number, (r: DeskReply) => void>();
 export function closeDeskPreview() {
-  cachedScheme = "";
+  cachedScheme = cachedSkin = "";
   deskReplies.clear();
   send({ t: "deskClose" });
 }
+/** Who holds what on the walls of a building that stands (Godot lease_skin.gd): the page's table (ui/panels/file/leaseTable.ts),
+ *  whether all of it shows or only what is lit, and the hatches' two colours. */
+export interface DeskSkin { n: number; segs: unknown[]; all: boolean; line: string; pale: string }
+export interface DeskView {
+  az: number; el: number; zoom: number; pan: number; width: number; height: number; tier?: [number, number];
+  /** the view's own size on the page, which the hatches are drawn to */
+  across?: number; down?: number;
+  /** the pointer's place on the picture (0 to 1), or what is lit from elsewhere; and what is picked */
+  at?: [number, number]; hot?: number; pick?: number;
+}
 
-export function requestDeskPreview(p: DesignPreview,
-  view: { az: number; el: number; zoom: number; pan: number; width: number; height: number; tier?: [number, number] },
-  callback: (jpeg: string | null) => void): () => void {
+export function requestDeskPreview(p: DesignPreview, view: DeskView,
+  callback: (jpeg: string | null, r: DeskReply) => void, skin?: DeskSkin): () => void {
   const id = ++deskId;
   const game = useStore.getState().game;
   const site = assembledSites(game?.merged, lotRings).get(p.bbl);
-  const key = JSON.stringify([p, game?.citySeed, game?.month, site]);
+  // (a building that stands is drawn anew when what it wears changes, not for each month)
+  const key = JSON.stringify([p, game?.citySeed, p.stands ? wornBy(p.bbl) : game?.month, site]);
   if (!lotRings?.has(p.bbl) || !game) {
-    queueMicrotask(() => callback(null));
+    queueMicrotask(() => callback(null, {}));
     return () => {};
   }
   const item = key === cachedScheme ? undefined : deskItem(p, lotRings, game.citySeed ?? 1, game.month, site);
-  deskReplies.set(id, jpeg => {
-    cachedScheme = jpeg ? key : "";
-    callback(jpeg);
+  const skinKey = skin ? JSON.stringify(skin) : "";
+  deskReplies.set(id, (r) => {
+    const drawn = !!(r.jpeg || r.same);
+    cachedScheme = drawn ? key : "";
+    cachedSkin = drawn ? skinKey : "";
+    callback(r.jpeg || null, r);
   });
-  send({ t: "deskPreview", id, item, view });
+  send({ t: "deskPreview", id, item, view, skin: skinKey === cachedSkin ? undefined : skin ?? null });
   return () => { deskReplies.delete(id); };
+}
+
+/** One picture on the Build desk's cards (ui/kit/cardPictures.ts): the scheme on its own lot, and what of it to show. */
+export interface DeskCard {
+  scheme: DesignPreview;
+  view: { az: number; el: number; zoom: number; width: number; height: number; part?: "street" | "wall" | "top" };
+  /** the picture, null for none, and what the scheme stands as (a design that does not fit its lot leaves the walls) */
+  done: (jpeg: string | null, as: Stands | undefined) => void;
+}
+let cardId = 0;
+const cardReplies = new Map<number, DeskCard["done"]>();
+export function closeDeskCards() {
+  cardReplies.clear();
+  send({ t: "deskCardsClose" });
+}
+/** Godot draws them one after another (desk_preview.gd deal). A new hand takes the place of what is left of the last one. */
+export function requestDeskCards(cards: DeskCard[]) {
+  const game = useStore.getState().game;
+  cardReplies.clear();
+  const sites = assembledSites(game?.merged, lotRings);
+  const hand = cards.flatMap(({ scheme, view, done }) => {
+    if (!game || !lotRings?.has(scheme.bbl)) { queueMicrotask(() => done(null, undefined)); return []; }
+    const id = ++cardId;
+    cardReplies.set(id, done);
+    return [{ id, item: deskItem(scheme, lotRings, game.citySeed ?? 1, game.month, sites.get(scheme.bbl)), view }];
+  });
+  send({ t: "deskCards", cards: hand });
 }
 
 // HERO: walk mode (the third-person hero, godot/hero.gd). Godot owns the state and reports
@@ -201,7 +264,7 @@ export function startGodotBridge() {
   // Typing in a field must not drive the camera.
   const focusMsg = () => {
     const a = document.activeElement as HTMLElement | null;
-    const typing = !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+    const typing = !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable));   // (a drawing's handle has no isContentEditable)
     if (typing) releaseWalkKeys();
     send({ t: "typing", on: typing });
   };
@@ -245,10 +308,17 @@ export function startGodotBridge() {
       return;
     }
     if (m.t === "deskFrame") {
-      const { id, jpeg } = m as { id: number; jpeg?: string };
+      const { id, ...r } = m as DeskReply & { id: number };
       const reply = deskReplies.get(id);
       deskReplies.delete(id);
-      reply?.(jpeg || null);
+      reply?.(r);
+      return;
+    }
+    if (m.t === "deskCard") {
+      const { id, jpeg, as } = m as { id: number; jpeg?: string; as?: Stands };
+      const done = cardReplies.get(id);
+      cardReplies.delete(id);
+      done?.(jpeg || null, as);
       return;
     }
     if (m.t === "walk") { setWalkState(!!m.on); return; }   // HERO: hotkey bench above, Walk button
@@ -290,7 +360,7 @@ export function startGodotBridge() {
     const t0 = performance.now();
     const city = benchTime("city", () => cityPayload(c));
     origin = city.source.origin;
-    cachedScheme = "";
+    cachedScheme = cachedSkin = "";
     lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
     try {
       (city as unknown as { landmarks: unknown }).landmarks = landmarks(c.buildings3d as BuildingVolume[], city.source.origin, c.seed);
@@ -372,7 +442,7 @@ export function startGodotBridge() {
     if (s.game && (!p || s.game !== p.game || s.city !== p.city || s.ownedMark !== p.ownedMark)) {
       const items = benchTime("dyn", () => dynItems(s.game!, lotRings));
       const dk = benchTime("dyn", () => JSON.stringify(items));
-      if (dk !== dynKey) { dynKey = dk; send({ t: "dyn", items }); }
+      if (dk !== dynKey) { dynKey = dk; send({ t: "dyn", items, of: `${s.game.citySeed ?? 0}-${s.game.seed}` }); }   // (of: the campaign, whose towers' looks Godot remembers)
       // your buildings, gilded (the map bar's Mine), each deed's state on its parapet
       const om = benchTime("owned", () => ownedMessage(s.game!, s.ownedMark));
       const k = benchTime("owned", () => JSON.stringify(om));

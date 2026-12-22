@@ -4,8 +4,8 @@ export type * from "@/shared/types/engine/proforma";
 import type * as T from "@/shared/types/engine/proforma";
 import { via } from "../runtime";
 
+export const bestFloors: typeof T.bestFloors = via("bestFloors", {"ret":"read","args":["rec","json"],"none":null});
 export const dominantOf: typeof T.dominantOf = via("dominantOf", {"ret":"read","args":["json"],"none":"office"});
-export const farMaxFor: typeof T.farMaxFor = via("farMaxFor", {"ret":"read","args":["rec"],"none":0});
 export const gradesCostMult: typeof T.gradesCostMult = via("gradesCostMult", {"ret":"read","args":["json"],"none":0});
 export const leaseUpMonthsOf: typeof T.leaseUpMonthsOf = via("leaseUpMonthsOf", {"ret":"read","args":["econslot","json","json","json","json","json"],"none":0});
 export const maxCoverageFor: typeof T.maxCoverageFor = via("maxCoverageFor", {"ret":"read","args":["json","json"],"none":0});

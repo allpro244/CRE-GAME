@@ -322,8 +322,10 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
   );
 }
 
-export function Row({ k, v, strong, bad, warn, title, why }: {
+export function Row({ k, v, strong, bad, warn, title, why, late }: {
   k: ReactNode; v: string; strong?: boolean; bad?: boolean; warn?: boolean; title?: string;
+  /** an earlier month's figure, this month's being read (ui/readInTurns.ts): `title` says which */
+  late?: boolean;
   /** a WhyButton: the chain behind the number, beside its label */
   why?: ReactNode;
 }) {
@@ -337,7 +339,7 @@ export function Row({ k, v, strong, bad, warn, title, why }: {
   return (
     <>
       <div className={"k" + (title || gloss ? " has-gloss" : "")} title={title ?? gloss}>{k}{why && <> {why}</>}</div>
-      <div className={"v mono" + (strong ? " v-strong" : "") + (bad ? " v-bad" : warn ? " v-warn" : "") + (long ? " v-long" : "")} title={title}>{v}</div>
+      <div className={"v mono" + (strong ? " v-strong" : "") + (bad ? " v-bad" : warn ? " v-warn" : "") + (long ? " v-long" : "") + (late ? " mt-late" : "")} title={title}>{v}</div>
     </>
   );
 }

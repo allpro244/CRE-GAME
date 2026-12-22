@@ -125,11 +125,16 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
   const winnerId = bids[0].firmId;
   const live = h.portfolioSale.bbls.filter((b) => h.holdings[b]);
   const cashBefore = firmOf(h, winnerId).cash;
-  const r = E.acceptPortfolioBid(h, parcels, false);
+  check(!!E.acceptPortfolioBid(h, parcels, "Nobody & Co").err, "a bid is accepted from the bidder named, or not at all");
+  const card = E.portfolioSettlement(h, parcels, live, bids[0].price);
+  const r = E.acceptPortfolioBid(h, parcels, bids[0].name);
   check(!r.err, `accepting the portfolio bid closes${r.err ? ` — ${r.err}` : ""}`);
   if (!r.err) {
     const w = firmOf(r.s, winnerId);
     check(live.every((b) => !r.s.holdings[b]), "every deed left your book");
+    // idle cash pays the credit line down at the closing, so the two are read together; investors are paid at the month's end
+    const got = (r.s.cash - r.s.loc.balance) - (h.cash - h.loc.balance) - card.investors;
+    check(Math.abs(got - card.netToYou) < 2, `the card's net is the cash that came in (${M(card.netToYou)} against ${M(got)})`);
     check(live.every((b) => w.bbls.includes(b)), `every deed is in ${w.name}'s book`);
     check(cashBefore - w.cash > 0, `${w.name} paid out of its own account (${M(cashBefore - w.cash)} of equity)`);
     check(live.every((b) => E.ownerOf(r.s, b)?.id === winnerId), `the register names ${w.name} as the owner of all ${live.length}`);

@@ -28,20 +28,18 @@
  * another screen.
  */
 import { demandNow } from "@/iface/gen/demand";
-import { nativeReadsVersion } from "@/iface/runtime";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
+import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useStore } from "@/state/store";
+import { useStore, type DesignPreview } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
-import { CREDIT_LABEL, START_YEAR, BUILT_CLASSES } from "@/shared/types";
+import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import { resolveRec, marketAppraisal, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr, ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
-import { farMaxFor, maxFloorsFor } from "@/iface/gen/proforma";
-import { MIN_COVERAGE } from "@/shared/proforma";
 import { loanLender } from "@/iface/gen/debt";
 import { blockReport } from "@/iface/gen/demand";
 import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/iface/gen/leasing";
@@ -67,8 +65,10 @@ import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import { GODOT } from "@/godot/bridge";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
-import { Cutaway, LotView } from "./Cutaway";
+import NativeSchemeViewer from "@/ui/panels/NativeSchemeViewer";
+import { Cutaway, LotView, pickKey } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
+import { leaseSkin, type LeaseSkin } from "./leaseTable";
 import { Calendar } from "./Calendar";
 import { JobCalendar } from "./JobCalendar";
 import { JobStage, jobScheme } from "./JobStage";
@@ -126,7 +126,10 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const rec = useMemo(() => resolveRec(parcels, game, bbl), [nativeReadsVersion(), parcels, game, bbl]);
   // THE WHOLE READ, ONCE PER CHANGE TO THIS DEED. `game` here is the held game:
   // it only changes when this building's picture (or the month) does.
-  const f = useMemo(() => (rec ? readFile(game, parcels, rec, bbl) : null), [nativeReadsVersion(), game, parcels, rec, bbl]);
+  const f = useMemo(() => {
+    const { value, placeholder } = withReadStatus(() => (rec ? readFile(game, parcels, rec, bbl) : null));
+    return value && placeholder ? { ...value, unread: true } : value;
+  }, [nativeReadsVersion(), game, parcels, rec, bbl]);
   const [lens, setLens] = useState<Lens>("use");
   const [pick, setPick] = useState<Pick | null>(null);
   const [asOf, setAsOf] = useState<number | null>(null);
@@ -153,10 +156,11 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const histSel = useHistSel();
   const siteSel = useSiteSel();
   // THE 3D MODEL STANDS BESIDE THE SECTION and is the KEPT scheme: it follows a
-  // drag when the hand lets go, not on every move (BUILD_DESK_PLAN 2.4)
+  // drag when the hand lets go, not on every move (BUILD_DESK_PLAN 2.4). A design
+  // or a form pointed at is shown at once where Godot draws the model.
   const keptPreview = useRef<ReturnType<typeof previewOf>>(null);
   if (!studio || studio.fresh) keptPreview.current = null;
-  else if (!studio.trying) keptPreview.current = previewOf(studio.d, bbl, game.month);
+  else if (!studio.trying || (GODOT && studio.peeking)) keptPreview.current = previewOf(studio.d, bbl, game.month);
   const preview = keptPreview.current;
   const previewKey = JSON.stringify(preview);
   useEffect(() => {
@@ -168,6 +172,20 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
   // the real building needs the page's own 3D city, and not for a lot the city cannot stand up
   const [no3d, setNo3d] = useState<string | null>(null);
+  // both views show the building the city has, drawn by the city's own renderer, and BuildingViewer stands in for it
+  const [noCity, setNoCity] = useState<string | null>(null);
+  const asCity = GODOT && show !== "diagram" && noCity !== bbl;
+  const bare = asCity && show === "skin";
+  // (nothing is laid on it until the engine has said who holds what; while it reads that anew the last answer stays on)
+  const lastLaid = useRef<{ bbl: string; skin: LeaseSkin } | null>(null);
+  const laid = useMemo(() => {
+    if (!asCity || !f?.built) return null;
+    const was = lastLaid.current;
+    if (f.unread) return was?.bbl === bbl && was.skin.n === Math.max(1, f.floors.length) ? was.skin : { n: f.floors.length, segs: [], keys: [] };
+    const skin = leaseSkin(f, lens, asOf);
+    lastLaid.current = { bbl, skin };
+    return skin;
+  }, [nativeReadsVersion(), asCity, f, bbl, lens, asOf]);
   // (the map's city comes up a moment after a game starts: watch for it)
   const [cityUp, setCityUp] = useState(canShowBuilding);
   useEffect(() => {
@@ -331,15 +349,16 @@ export function PropertyFile({ bbl }: { bbl: string }) {
           ) : studio && bench === "build" ? (
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">Your building</span></div>
-              <BuildStage game={game} parcels={parcels} bbl={bbl} model={GODOT || can3d ? <SchemeViewer height="100%" hold={studio.trying} /> : undefined} />
+              <BuildStage game={game} parcels={parcels} bbl={bbl} model={GODOT || can3d ? <SchemeViewer height="100%" hold={studio.trying && !studio.peeking} /> : undefined} />
             </>
           ) : f.built ? (
             <div className={"pf-stage-keep" + (staged ? " pf-stage-hid" : "")} aria-hidden={staged || undefined}>
               <div className="pf-stage-bar">
                 <div className="pf-seg-ctl" role="tablist" aria-label="Colour the building by">
                   {LENSES.map((l) => (
-                    <button key={l.key} type="button" role="tab" aria-selected={lens === l.key} title={l.hint}
-                      className={"pf-seg-btn" + (lens === l.key ? " on" : "")} onClick={(e) => { e.stopPropagation(); setLens(l.key); }}>{l.label}</button>
+                    <button key={l.key} type="button" role="tab" aria-selected={lens === l.key && !bare} title={l.hint}
+                      className={"pf-seg-btn" + (lens === l.key && !bare ? " on" : "")}
+                      onClick={(e) => { e.stopPropagation(); setLens(l.key); if (bare) setShow("leases"); }}>{l.label}</button>
                   ))}
                 </div>
                 {asOf !== null && <span className="pf-asof">as of {monthLabel(asOf)}</span>}
@@ -352,17 +371,21 @@ export function PropertyFile({ bbl }: { bbl: string }) {
                   </div>
                 )}
               </div>
-              {can3d && show !== "diagram"
+              {can3d && laid
+                ? <div className="pf-3d"><NativeSchemeViewer height="100%" onFailure={() => setNoCity(bbl)}
+                    scheme={{ bbl, use: rec!.class as DesignPreview["use"], floors: f.floors.length, cov: 0.78, design: {}, year: rec!.yearBuilt, stands: true }}
+                    leases={{ ...laid, all: !bare, pick: pickKey(pick), hotSink }} /></div>
+                : can3d && show !== "diagram"
                 ? <BuildingViewer f={f} lens={lens} asOf={asOf} pick={pick} leases={show === "leases"} hotSink={hotSink} onFail={() => setNo3d(bbl)} />
                 : <Cutaway f={f} lens={lens} asOf={asOf} pick={pick} />}
-              <div className="pf-legend">
+              {!(can3d && bare) && <div className="pf-legend">
                 {legendFor(lens, uses).map((l) => <span key={l.label}><i style={{ background: l.color }} />{l.label}</span>)}
                 {f.vac.some((v) => v.vacant > 0.5) && <span><i className="pf-lg-vacant" />empty</span>}
                 {f.vac.some((v) => v.turning > 0.5) && <span><i className="pf-lg-turning" />being made ready</span>}
                 {f.vac.some((v) => v.dead > 0.5) && <span title="A remainder smaller than any tenant in this market takes"><i className="pf-lg-dead" />too small to let</span>}
                 {f.flats && f.flats.leased < f.flats.total && <span><i className="pf-lg-flat" />empty flat</span>}
                 {asOf !== null && <span><i className="pf-lg-gone" />lease ended by then</span>}
-              </div>
+              </div>}
             </div>
           ) : dev ? (
             <>
@@ -448,7 +471,7 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
     // a lot with a job on it is a building site, not vacant land (BUILD_DESK_PLAN 0.2)
     facts.push(f.leasedFee ? "Land leased out" : game.developments[bbl] ? "Building site" : "Vacant land", `${sf(rec.lotArea)} lot`);
   }
-  facts.push(`${districtLabel(rec)} · ${rec.zoneDist}`, `held since ${monthLabel(h.boughtM)}`);
+  facts.push(districtLabel(rec), `held since ${monthLabel(h.boughtM)}`);
   return (
     <div className="pf-id">
       <div className="pf-id-facts">
@@ -528,6 +551,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // a second click on the open answer puts the card back to the list of things to do
   const door = (m: BenchMode) => () => onBench(bench === m ? "todo" : m);
   const { rec, h, bbl, memo: m, debt } = f;
+  const best = maxBuildable(rec);
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
   const br = blockReport(game, parcels, rec.block);
   const drift = br?.drift ?? 0;
@@ -577,14 +601,9 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           <Ring v={m.occ} bad={m.occ < 0.75} />
         </Vital>
       ) : (
-        <Vital q="Zoning" door={f.leasedFee ? undefined : "Build"} on={bench === "build"} onClick={f.leasedFee ? undefined : door("build")} k={<><Gloss term="FAR">FAR</Gloss> {farMaxFor(rec).toFixed(1)} · {rec.zoneDist}</>} v={sf(maxBuildable(rec).gsf)}
-          title="The largest building the zoning and the lot allow, and the floors it has. A building on a smaller footprint can stand taller within the same floor area."
-          sub={(() => {
-            // the biggest building is not the tallest: a slimmer plate stands higher on the same FAR
-            const big = maxBuildable(rec).floors;
-            const tall = Math.max(big, ...BUILT_CLASSES.map((u) => maxFloorsFor(rec, MIN_COVERAGE, u)));
-            return `at ${big} floor${big === 1 ? "" : "s"}${tall > big ? ` · up to ${tall} if slimmer` : ""}`;
-          })()} />
+        <Vital q="What pays best here" door={f.leasedFee ? undefined : "Build"} on={bench === "build"} onClick={f.leasedFee ? undefined : door("build")} k="at today's rents and costs" v={best.gsf > 0 ? sf(best.gsf) : "none pays"}
+          title="The building a builder would put up on this lot at today's rents and costs. You may build taller or lower: only the cost, and what the space lets for, will stop you."
+          sub={best.gsf > 0 ? `${best.floors} floor${best.floors === 1 ? "" : "s"}` : undefined} />
       )}
       {m ? (
         <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `/sf paid today · market rent ${psf2(m.marketOnLet ?? m.marketRent)}` : "/sf market rent · nothing let"}
@@ -1255,7 +1274,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
   );
   return (
     <div className="pf-card">
-      <div className="pf-h">{f.built ? "Building and place" : "The place"}<span className="pf-h-note">{districtLabel(rec)}{tags.length ? ` · ${tags.join(" · ")}` : ""}</span></div>
+      <div className="pf-h">{f.built ? "Building and place" : "The place"}<span className="pf-h-note">{[districtLabel(rec), ...tags].filter(Boolean).join(" · ")}</span></div>
       <div className="pf-parts">
         {b && card.building && <>
           <Bar k="Structure" v={card.building.bones} of={100} />
@@ -1272,8 +1291,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
           ["Five minutes' walk", `${n(br.jobs)} jobs · ${n(br.residents)} residents · ${sf(br.amenitySf)} of shops`, { title: legs.includes("retail") ? "A shop's trade walks in from here." : undefined }],
           br.line && ["Transit", `${br.line.name}${br.line.monthsOut > 0 ? `, opens in ${longFor(br.line.monthsOut)}` : ", open"} · demand up ${br.line.pts}`, { strong: true }],
           f.built && legs.includes("industrial") && [rec.bldgClass === "F9" ? "Workshop and yard" : "Shed and yard", `${sf(Math.round(plate))} a floor on a ${sf(rec.lotArea)} lot · ${sf(Math.max(0, Math.round(rec.lotArea - plate)))} of yard`],
-          f.built && ["Each floor", `${sf(Math.round(plate))} · ${pc0(rentableRatio(plate, rec.floors))} of it can be let`],
-          !f.built && ["Zoning", `${rec.zoneDist} · FAR ${farMaxFor(rec).toFixed(1)}`],
+          f.built && ["Each floor", `${sf(Math.round(plate))} · ${pc0(rec.net ?? rentableRatio(plate, rec.floors))} of it can be let`],
         ]} />
       )}
       {legs.length > 0 && (
@@ -1335,8 +1353,27 @@ function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose
 
 // THE STILL PARTS. Switching the lens, picking a block or dragging the calendar
 // re-renders the file; these read only the deed's month and so sit that out.
+/**
+ * THE CARDS OF A DEED BOUGHT A MOMENT AGO: a bar where each figure goes until the engine has answered, not zeros. Only
+ * the first time: a figure asked anew each month leaves its card as it is, and one never answered does not hold it.
+ */
+const figures = <P extends { f: FileRead }>(Card: (p: P) => ReactElement<{ className: string }>) => memo(function Figures(p: P) {
+  const { bbl, unread } = p.f;
+  const known = useRef("");
+  const [late, setLate] = useState("");
+  const { value: card, placeholder } = withReadStatus(() => Card(p));
+  if (!unread && !placeholder) known.current = bbl;
+  const waits = known.current !== bbl && late !== bbl;
+  useEffect(() => {
+    if (!waits) return;
+    const t = setTimeout(() => setLate(bbl), 8000);
+    return () => clearTimeout(t);
+  }, [waits, bbl]);
+  return waits ? cloneElement(card, { className: `${card.props.className} pf-waits` }) : card;
+});
+
 const IdentityM = memo(IdentityRaw);
-const VitalsM = memo(VitalsRaw);
-const IncomeCardM = memo(IncomeCardRaw);
-const DebtCardM = memo(DebtCardRaw);
-const PlaceCardM = memo(PlaceCardRaw);
+const VitalsM = figures(VitalsRaw);
+const IncomeCardM = figures(IncomeCardRaw);
+const DebtCardM = figures(DebtCardRaw);
+const PlaceCardM = figures(PlaceCardRaw);

@@ -5,7 +5,7 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { landRead, resolveRec, marketAppraisal, initialCondition } from "@/iface/gen/value";
-import { farMaxFor } from "@/iface/gen/proforma";
+import { maxBuildable } from "@/iface/gen/dev";
 
 export type DevelopableSite = {
   bbl: string;
@@ -24,10 +24,9 @@ export function developableSites(game: GameState, parcels: ParcelTable): Develop
     if (h.groundLeased) continue;
     const rec = resolveRec(parcels, game, bbl);
     if (!rec || !rec.lotArea) continue;
-    const farMax = farMaxFor(rec);
-    const used = rec.lotArea > 0 ? rec.bldgArea / rec.lotArea : 0;
-    const room = farMax > 0 ? Math.max(0, 1 - used / farMax) : 0;
-    // Vacant or substantial unused envelope.
+    // how much smaller what stands is than what would pay best
+    const best = maxBuildable(rec).gsf;
+    const room = best > 0 ? Math.max(0, 1 - rec.bldgArea / best) : 0;
     if (rec.class !== "land" && room < 0.25) continue;
     const read = landRead(rec, game.econ);
     // THE PARCEL CARD'S TEST, NOT A LOOSER ONE. On a built lot a rebuild has

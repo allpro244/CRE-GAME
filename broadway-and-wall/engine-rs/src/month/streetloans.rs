@@ -208,12 +208,19 @@ fn loss_who(x: &StreetLoan, how: &str, why: Option<f64>) -> rivaldebt::Who {
 /// (The money audit's legs, `mleg`, write nothing to the state.)
 pub fn owner_closes(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, lp: &LandPx, seller_id: &str, x: Option<StreetLoan>, bbl: &str, price: f64) {
     s.holderCash.get_or_insert_with(JsMap::new);
+    let tax = owner_tax(s, p, snap, lp, seller_id, bbl, price);
+    owner_paid(s, seller_id, x, bbl, price, tax);
+}
+/// owner_closes' read: the tax the seller pays, the only thing that asks the land's price.
+pub(super) fn owner_tax(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, lp: &LandPx, seller_id: &str, bbl: &str, price: f64) -> f64 {
+    let Some(h) = owners::holder_by_id(s, p, seller_id) else { return 0.0 };
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return 0.0 };
+    hf::holder_sale_tax(s, p, snap, lp, &h, &rec, bbl, max(0.0, round(price))).tax
+}
+/// owner_closes' writes, on the tax already read.
+pub(super) fn owner_paid(s: &mut GameState, seller_id: &str, x: Option<StreetLoan>, bbl: &str, price: f64, tax: f64) {
     let px = max(0.0, round(price));
     let costs = firmplans::street_sale_cost(px, s);
-    let tax = match owners::holder_by_id(s, p, seller_id) {
-        Some(h) => match lots::resolve_rec(p, s, snap, bbl) { Some(rec) => hf::holder_sale_tax(s, p, snap, lp, &h, &rec, bbl, px).tax, None => 0.0 },
-        None => 0.0,
-    };
     let (mut payoff, mut penalty) = (0.0, 0.0);
     if let Some(mut x) = x {
         let sh = share(&x);
@@ -257,9 +264,8 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mut snap = lots::TownSnap::new(s, p);
     s.streetDeedHolder.get_or_insert_with(JsMap::new);
     s.streetDeedValue.get_or_insert_with(JsMap::new);
-    let mut books: Vec<(String, Holder, Vec<Deed>)> = Vec::new();
+    let mut books: Vec<(Holder, Vec<hb::CfadsDeed>)> = Vec::new();
     let mut book_at: FxMap<String, usize> = Default::default();
-    let mut here: HashSet<String> = HashSet::new();
     // a change of hands to the register: the deed, its leverage, and the price
     let mut fresh: Vec<(Deed, f64, f64)> = Vec::new();
     // the opening book's notes: the deed, its leverage, and how far into its term
@@ -269,9 +275,11 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for pf in s.portfolios.iter().flatten() { if pf.reo == Some(true) && pf.sellerLender.is_some() { for b in &pf.bbls { receiver.insert(b.clone()); } } }
     s.registerBuys.get_or_insert_with(JsMap::new);
     let keys: Vec<String> = p.keys().map(|k| k.to_string()).collect();
+    let mut here: HashSet<&str> = HashSet::new();
     // Each private deed as its holder reads it, on the state as it stands. The loop writes the notes, the holders' cash and
     // premiums, the desks' losses and each deed's own value and holder; no other deed's holder, value, income or upkeep reads them.
-    let rows: Vec<Option<(ParcelRecord, Deed)>> = {
+    // Its record is kept where it changed hands.
+    let rows: Vec<Option<(Option<ParcelRecord>, Deed)>> = {
         let st: &GameState = s;
         let (lp, sn) = (LandPx::new(&st.econ, m.as_ref()), std::cell::RefCell::new(snap.clone()));
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), keys.len(), 32, |lp, recs, i| {
@@ -286,21 +294,24 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let noi = dealview::lot_noi_after_tax_yr(st, lp, &rec, grade, v);
             let klass = if dirt { "land".into() } else { rec.class.as_str().into() };
             let up = Some(hb::deed_upkeep(st, &rec, v, dirt, grade));
-            Some((rec, Deed { bbl: bbl.clone(), h, v, noi, dirt, klass, condition: if dirt { None } else { Some(grade) }, up }))
+            let sold = !seeding && st.streetDeedHolder.as_ref().unwrap().get(bbl) != Some(&h.id);
+            Some((sold.then_some(rec), Deed { bbl: bbl.clone(), h, v, noi, dirt, klass, condition: if dirt { None } else { Some(grade) }, up }))
         })
     };
     for (bbl, row) in keys.iter().zip(rows) {
-        let Some((rec, d)) = row else { continue };
-        let (h, v, noi, dirt) = (d.h.clone(), d.v, d.noi, d.dirt);
+        let Some((sold, d)) = row else { continue };
+        let (h, v, noi, dirt) = (&d.h, d.v, d.noi, d.dirt);
         s.streetDeedValue.as_mut().unwrap().set(bbl, JsNum(round(v)));
-        here.insert(bbl.clone());
-        match book_at.get(&h.id) { Some(&i) => books[i].2.push(d.clone()), None => { book_at.insert(h.id.clone(), books.len()); books.push((h.id.clone(), h.clone(), vec![d.clone()])); } };
-        let x = s.streetLoans.as_ref().unwrap().get(bbl).cloned();
-        let old = s.streetDeedHolder.as_ref().unwrap().get(bbl).cloned();
+        here.insert(bbl);
+        let deed = hb::CfadsDeed { v, noi, dirt, up: d.up };
+        match book_at.get(&h.id) { Some(&i) => books[i].1.push(deed), None => { book_at.insert(h.id.clone(), books.len()); books.push((h.clone(), vec![deed])); } };
         if seeding {
-            let t = if v > 0.0 { opening_note(s, &h, &OpenDeed { bbl, v, noi, dirt, klass: &d.klass, condition: d.condition }) } else { None };
+            let t = if v > 0.0 { opening_note(s, h, &OpenDeed { bbl, v, noi, dirt, klass: &d.klass, condition: d.condition }) } else { None };
+            s.streetDeedHolder.as_mut().unwrap().set(bbl, h.id.clone());
             if let Some((amount, into)) = t { opening.push((d, amount / v, into)); }
-        } else if old.as_deref() != Some(h.id.as_str()) {
+        } else if let Some(rec) = sold {
+            let x = s.streetLoans.as_ref().unwrap().get(bbl).cloned();
+            let old = s.streetDeedHolder.as_ref().unwrap().get(bbl).cloned();
             // the new holder pays the price a sale to the market put on it, else its appraisal
             let px = s.registerBuys.as_ref().unwrap().get(bbl).map_or(round(v), |b| b.px.0);
             match (&old, &x) {
@@ -311,22 +322,20 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             s.registerBuys.as_mut().unwrap().remove(bbl);
             // what the price reveals: the new holder's required return on this deed
             if !dirt && h.kind != SellerKind::Lender {
-                if let Some((view, _)) = hf::holder_view(s, &lp, &rec, bbl, Some(&h.id)) { hf::reveal_premium(s, &h, &rec, bbl, &view, px); }
+                if let Some((view, _)) = hf::holder_view(s, &lp, &rec, bbl, Some(&h.id)) { hf::reveal_premium(s, h, &rec, bbl, &view, px); }
             }
-            let ltv = buyer_advance(s, &h, dirt);
+            let ltv = buyer_advance(s, h, dirt);
+            s.streetDeedHolder.as_mut().unwrap().set(bbl, h.id.clone());
             fresh.push((d, if v > 0.0 { ltv } else { 0.0 }, px));
-        } else if x.is_some() {
-            let l = s.streetLoans.as_mut().unwrap().get_mut(bbl).unwrap();
+        } else if let Some(l) = s.streetLoans.as_mut().unwrap().get_mut(bbl) {
             l.value = JsNum(round(v));
             l.noiYr = JsNum(round(noi));
         }
-        s.streetDeedHolder.as_mut().unwrap().set(bbl, h.id.clone());
     }
     // a deed that left the register paid its mortgage off at the closing (who took it names only the money
     // audit's leg, which writes nothing to the state)
-    let seen: Vec<(String, String)> = s.streetDeedHolder.as_ref().unwrap().0.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    for (bbl, id) in seen {
-        if here.contains(&bbl) { continue; }
+    let left: Vec<(String, String)> = s.streetDeedHolder.as_ref().unwrap().0.iter().filter(|(k, _)| !here.contains(k.as_str())).cloned().collect();
+    for (bbl, id) in left {
         if !receiver.contains(&bbl) {
             let x = s.streetLoans.as_ref().unwrap().get(&bbl).cloned();
             let px = s.streetDeedValue.as_ref().unwrap().get(&bbl).map(|v| v.0).or(x.as_ref().map(|x| x.value.0)).unwrap_or(0.0);
@@ -334,7 +343,7 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
         s.streetDeedHolder.as_mut().unwrap().remove(&bbl);
     }
-    let gone: Vec<StreetLoan> = s.streetLoans.as_ref().unwrap().0.iter().filter(|(k, _)| !here.contains(k)).map(|(_, x)| x.clone()).collect();
+    let gone: Vec<StreetLoan> = s.streetLoans.as_ref().unwrap().0.iter().filter(|(k, _)| !here.contains(k.as_str())).map(|(_, x)| x.clone()).collect();
     for x in gone { let v = x.value.0; retire(s, &x, v); }
     let drop: Vec<String> = s.registerBuys.as_ref().unwrap().keys().filter(|k| !here.contains(*k)).map(String::from).collect();
     for k in drop { s.registerBuys.as_mut().unwrap().remove(&k); }
@@ -370,11 +379,11 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
     let mut cf: JsMap<GameStateHolderCfadsEntry> = JsMap::new();
     s.holderCash.get_or_insert_with(JsMap::new);
-    for (id, h, deeds) in &books {
-        let cd: Vec<hb::CfadsDeed> = deeds.iter().map(|d| hb::CfadsDeed { v: d.v, noi: d.noi, dirt: d.dirt, up: d.up }).collect();
+    for (h, deeds) in &books {
+        let id = &h.id;
         let svc = svc_yr.get(id.as_str()).copied().unwrap_or(0.0);
         let needs = hl::dated_needs(s, h, 12.0, maturing.get(id.as_str()).map(|e| e.as_slice()));
-        let (cfads, _, cap) = hb::holder_cfads(s, &cd, svc, needs);
+        let (cfads, _, cap) = hb::holder_cfads(s, deeds, svc, needs);
         cf.set(id, GameStateHolderCfadsEntry { cfads: JsNum(cfads), cap: JsNum(cap) });
         let cash = s.holderCash.as_mut().unwrap();
         if cash.get(id).is_none() { cash.set(id, JsNum(round(cap))); }
@@ -433,10 +442,11 @@ fn usd_k(n: f64) -> String { format!("${}k", to_locale_string(round(n / 1000.0))
 fn put(s: &mut GameState, x: &StreetLoan) { s.streetLoans.as_mut().unwrap().set(&x.bbl, x.clone()); }
 
 /// lenders.ts reoAsk: what a desk lists a building it took back at, its mark to the thousand.
-/// (To the nearest thousand; a sliver worth less than that is asked at its value, never listed at nothing.)
+/// (To the nearest thousand; a sliver worth less than that is asked at its value, in whole dollars and never at
+/// nothing: a mark under fifty cents rounded to a listing at $0.)
 pub fn reo_ask(mark: f64) -> f64 {
     let ask = max(0.0, round(mark / 1000.0) * 1000.0);
-    if ask > 0.0 || mark.is_nan() { ask } else { max(0.0, round(mark)) }
+    if ask > 0.0 || mark.is_nan() { ask } else { max(1.0, round(mark)) }
 }
 
 /// streetLoans.ts foreclose: the desk takes the building and sells it; what it will not fetch is its charge-off.
@@ -478,30 +488,32 @@ pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let m = land::market_of(&econ);
     let lp = LandPx::new(&econ, m.as_ref());
     let mut snap = lots::TownSnap::new(s, p);
-    let mut by: Vec<(String, Vec<String>)> = Vec::new();
+    // the notes are held out of the state while their holders pay: no payment writes or reads another's
+    let mut notes = s.streetLoans.take().unwrap();
+    // each holder's notes by their places, the holders as first met
+    let mut by: Vec<(String, Vec<usize>)> = Vec::new();
     // (each holder's place in `by`: looked up, never walked)
     let mut at: FxMap<String, usize> = Default::default();
-    for (k, x) in s.streetLoans.as_ref().unwrap().0.iter() {
-        match at.get(&x.holderId) { Some(&i) => by[i].1.push(k.clone()), None => { at.insert(x.holderId.clone(), by.len()); by.push((x.holderId.clone(), vec![k.clone()])); } }
+    for (i, (_, x)) in notes.0.iter().enumerate() {
+        match at.get(&x.holderId) { Some(&j) => by[j].1.push(i), None => { at.insert(x.holderId.clone(), by.len()); by.push((x.holderId.clone(), vec![i])); } }
     }
     s.holderCash.get_or_insert_with(JsMap::new);
     let idx = pricing::short_index_of(&s.econ);
     // every holder with a book runs its account
     let ids: Vec<String> = s.holderCfads.as_ref().map_or(Vec::new(), |c| c.keys().map(String::from).collect());
     for id in ids { if !at.contains_key(&id) { by.push((id, Vec::new())); } }
-    for (id, keys) in &by {
-        let mut loans: Vec<StreetLoan> = keys.iter().map(|k| s.streetLoans.as_ref().unwrap().get(k).unwrap().clone()).collect();
+    for (id, mine) in &by {
         // floating paper floats
-        for x in loans.iter_mut() { if let Some(sp) = x.spread { x.ratePct = JsNum(fixed(max(0.05, idx + sp.0), 2)); } }
-        let svc: Vec<(f64, f64)> = loans.iter().map(|x| street_debt_service(s, x)).collect();
+        for &i in mine { let x = &mut notes.0[i].1; if let Some(sp) = x.spread { x.ratePct = JsNum(fixed(max(0.05, idx + sp.0), 2)); } }
+        let svc: Vec<(f64, f64)> = mine.iter().map(|&i| street_debt_service(s, &notes.0[i].1)).collect();
         let due = svc.iter().fold(0.0, |a, d| a + d.0 + d.1);
         let flow = s.holderCfads.as_ref().and_then(|c| c.get(id)).map(|f| (f.cfads.0, f.cap.0));
         let mut c = s.holderCash.as_ref().unwrap().get(id).map_or(0.0, |v| v.0) + flow.map_or(0.0, |f| f.0 / 12.0) - due;
-        let mut missed = vec![false; loans.len()];
+        let mut missed = vec![false; mine.len()];
         if c < 0.0 {
             // stop feeding the buildings that carry themselves least, until what is not paid covers the hole
-            let cover = |j: usize| loans[j].noiYr.0 / 12.0 / max(1.0, svc[j].0 + svc[j].1);
-            let mut order: Vec<usize> = (0..loans.len()).collect();
+            let cover = |j: usize| notes.0[mine[j]].1.noiYr.0 / 12.0 / max(1.0, svc[j].0 + svc[j].1);
+            let mut order: Vec<usize> = (0..mine.len()).collect();
             order.sort_by(|&a, &b| { let d = cover(a) - cover(b); if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
             for j in order {
                 if c >= 0.0 { break; }
@@ -509,7 +521,8 @@ pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 c += svc[j].0 + svc[j].1;
             }
         }
-        for (j, x) in loans.iter_mut().enumerate() {
+        for (j, &i) in mine.iter().enumerate() {
+            let x = &mut notes.0[i].1;
             let (interest, amort) = svc[j];
             // a balloon not repaid is a default every month it stays unpaid
             if x.balloonM.is_some() && !missed[j] {
@@ -545,22 +558,25 @@ pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 else if x.extensions.map_or(0.0, |v| v.0) > 0.0 || (x.klass != "land" && !rivaldebt::bridge_desk(&x.lender) && own < 1.0) { StreetLoanStatus::Watch }
                 else { StreetLoanStatus::Current };
         }
-        for x in &loans { put(s, x); }
         let cap = max(flow.map_or(0.0, |f| f.1), 0.0);
         s.holderCash.as_mut().unwrap().set(id, JsNum(round(max(0.0, min(c, cap)))));
     }
+    s.streetLoans = Some(notes);
     // the calendar: balloons, then the court
     let keys: Vec<String> = s.streetLoans.as_ref().unwrap().keys().map(String::from).collect();
     for k in keys {
-        let Some(x) = s.streetLoans.as_ref().unwrap().get(&k).cloned() else { continue };
+        let Some(x) = s.streetLoans.as_ref().unwrap().get(&k) else { continue };
         if x.balance.0 <= 0.0 { s.streetLoans.as_mut().unwrap().remove(&k); continue; }
-        if x.arrearsMs.0 >= T::NOTICE_M + T::FORECLOSE_M {
+        let (court, balloon) = (x.arrearsMs.0 >= T::NOTICE_M + T::FORECLOSE_M, s.month.0 >= x.maturityM.0);
+        if !court && !balloon { continue; }
+        let x = x.clone();
+        if court {
             let rec = lots::resolve_rec(p, s, &mut snap, &x.bbl);
             let addr = rec.as_ref().map_or(x.bbl.clone(), |r| r.address.clone());
             foreclose(s, &lp, x, &addr, rec.as_ref());
             continue;
         }
-        if s.month.0 >= x.maturityM.0 { roll_balloon(s, p, &mut snap, &lp, x); }
+        roll_balloon(s, p, &mut snap, &lp, x);
     }
 }
 

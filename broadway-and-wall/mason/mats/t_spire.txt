@@ -1,0 +1,44 @@
+# t_spire: name, screen colour, roughness, metalness, grain (src/mats.rs)
+# only on the far level: Back = the sides of a window strip, seven parts Spandrel to three of Stone, mixed in linear light;
+# Bar = the metal fins of the attic windows with the dark between them; Crest = the metal crest with the stone behind it;
+# Fan = the metal fan over the portals with the shaded stone between its flutes; Bays = the bronze of the shop fronts
+finish
+Stone c4bbaa 0.85 0 block
+Trim d2cabb 0.8 0
+Metal cdd2d4 0.35 0.35
+Dome cdd2d4 0.3 0.35
+Copper c6ccce 0.35 0.35
+Spandrel 5b6266 0.5 0.3
+Bronze 7d6240 0.45 0.5
+Lamp f0dcae 0.5 0 lamp
+Pave b9b1a2 0.9 0
+Green 5f7444 0.95 0 leaf
+Leaf 4f6a3c 0.95 0 leaf
+Granite 857e74 0.6 0 block
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+Back 85847f 0.6 0.2
+Bar a3a5a4 0.45 0.3
+Crest c8c6bf 0.7 0.1
+Fan babcbb 0.5 0.2
+Bays 7d6240 0.45 0.5
+finish
+Stone a9794f 0.88 0 block
+Trim cdbf9f 0.8 0
+Metal cfc6ae 0.55 0.1
+Dome 7fa695 0.6 0.1
+Copper 7fa695 0.6 0.1
+Spandrel 4f4a43 0.5 0.2
+Bronze 6f5535 0.45 0.5
+Lamp f0dcae 0.5 0 lamp
+Pave bdb29c 0.9 0
+Green 5d6f40 0.95 0 leaf
+Leaf 4f6a3c 0.95 0 leaf
+Granite 7c7266 0.6 0 block
+Glass wall exchange 3a4148
+Lobby wall exchange 3a4148
+Back 735a47 0.6 0.15
+Bar 9c8d79 0.45 0.3
+Crest bca285 0.7 0.1
+Fan b7a991 0.6 0.1
+Bays 6f5535 0.45 0.5

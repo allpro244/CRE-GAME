@@ -16,7 +16,7 @@ import type { Development } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
-import { dominantOf } from "@/iface/gen/proforma";
+import { mainUse } from "@/godot/dynItems";
 import { fitStack } from "@/citygen/forms.mjs";
 import { measureStack } from "@/ui/kit/StackEditor";
 import { devUseLabel } from "@/ui/panels/shared";
@@ -34,8 +34,10 @@ export function jobScheme(dev: Development, rec: ParcelRecord): DesignPreview {
   return {
     bbl: dev.bbl, product: dev.product, use: dev.use, floors: dev.floors, spec: dev.spec, grades: dev.grades,
     cov: dev.coverage ?? Math.max(0.05, Math.min(1, dev.sf / Math.max(1, dev.floors) / Math.max(1, rec.lotArea))),
-    design: dev.design ?? {}, cls: dominantOf(dev.mix), shops: (dev.mix.retail ?? 0) > 0.001,
+    design: dev.design ?? {}, cls: mainUse(dev.mix), shops: (dev.mix.retail ?? 0) > 0.001,
     year: START_YEAR + Math.floor(dev.deliverM / 12),
+    // (a firm's stalled conversion, taken over: the building it is in is what will stand)
+    ...(dev.shell !== undefined && { stands: true }),
   };
 }
 
@@ -75,7 +77,7 @@ export function JobStage({ dev, rec, done, model }: {
           <defs><clipPath id="pf-job-up"><rect x={VX} y={cut} width={VW} height={Math.max(0, G - cut)} /></clipPath></defs>
           <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
           <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />
-          <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist}</text>
+          <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot</text>
           {/* still to rise: the designed building in outline */}
           {spans.map((s, i) => s && (
             <rect key={"o" + i} x={s[0]} y={y(i + 1)} width={Math.max(0.6, s[1] - s[0])} height={Math.max(0.6, per - (per > 5 ? 1 : 0))} className="pf-job-ghost" />

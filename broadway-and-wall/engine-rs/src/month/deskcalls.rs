@@ -324,7 +324,8 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         let (s, desks) = (&*s, &desks);
         town.read(s, |lp, recs, _| lanes::read(s, lp, recs, desks.len(), 1, |lp, recs, i| {
             let (d, r) = (&desks[i], &s.rivals[desks[i].r]);
-            let purse = Purse { deployable: room::deployable(s, lp, recs, r), lev: room::deal_ltv_cap(s, r), ticket: room::ticket_of(s, lp, recs, r), rate: firmplans::firm_asset_rate(s, r),
+            let deployable = room::deployable(s, lp, recs, r);
+            let purse = Purse { deployable, lev: room::deal_ltv_cap(s, r), ticket: room::ticket_with(s, r, deployable), rate: firmplans::firm_asset_rate(s, r),
                 let_up: mind::mind_of(s, r).r#box.plans.iter().any(|x| matches!(x, PlanKind::LeaseUpHold | PlanKind::LeaseUpSell)) };
             let (mut seen, mut asked) = (vec![false; p.len()], Vec::new());
             for &x in &d.own { seen[x] = true; }

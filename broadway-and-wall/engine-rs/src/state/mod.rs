@@ -162,6 +162,8 @@ pub fn opt_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Res
 /// nothing once the index is built, so several threads may read one map.
 #[derive(Clone, Debug, Default)]
 pub struct JsMap<V>(pub Vec<(String, V)>, pub KeyIndex);
+/// (the index is worked out from the entries)
+impl<V: PartialEq> PartialEq for JsMap<V> { fn eq(&self, o: &Self) -> bool { self.0 == o.0 } }
 /// The key index of a JsMap (see there): positions by key, and the entries' count it was built on.
 #[derive(Clone, Debug, Default)]
 pub struct KeyIndex(std::sync::OnceLock<KeyTable>);
@@ -352,7 +354,7 @@ impl<V> JsMap<V> {
 /// JavaScript's typed array store converts it (a Float32Array rounds to f32,
 /// the integer arrays wrap as ToInt32 does, a Uint8ClampedArray clamps and
 /// rounds half to even).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum TypedArray {
     F64(Vec<f64>),
     F32(Vec<f32>),
@@ -366,6 +368,25 @@ pub enum TypedArray {
     /// A constructor this does not know, or bytes that are not a whole number
     /// of elements: kept as they came, never read.
     Raw(String, Vec<u8>),
+}
+
+/// The same bytes, as they cross: a 0 is not a -0, and a NaN is itself.
+impl PartialEq for TypedArray {
+    fn eq(&self, o: &Self) -> bool {
+        use TypedArray::*;
+        match (self, o) {
+            (F64(a), F64(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()),
+            (F32(a), F32(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()),
+            (I32(a), I32(b)) => a == b,
+            (U32(a), U32(b)) => a == b,
+            (I16(a), I16(b)) => a == b,
+            (U16(a), U16(b)) => a == b,
+            (I8(a), I8(b)) => a == b,
+            (U8(a), U8(b)) | (U8C(a), U8C(b)) => a == b,
+            (Raw(n, a), Raw(m, b)) => n == m && a == b,
+            _ => false,
+        }
+    }
 }
 
 impl TypedArray {
@@ -703,6 +724,8 @@ fn deeds_number() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
+/// (the number names the contents of a list and what was copied from it: two lists made apart can hold the same)
+impl PartialEq for Deeds { fn eq(&self, o: &Self) -> bool { self.1 == o.1 || self.0 == o.0 } }
 impl From<Vec<String>> for Deeds { fn from(v: Vec<String>) -> Self { Deeds(v, deeds_number()) } }
 impl Default for Deeds { fn default() -> Self { Vec::new().into() } }
 impl std::ops::Deref for Deeds { type Target = Vec<String>; fn deref(&self) -> &Vec<String> { &self.0 } }

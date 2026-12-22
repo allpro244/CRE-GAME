@@ -28,7 +28,7 @@ fn rule(name:&str,a:&Value,s:&GameState)->Option<Value> {
         "unrecordedCondIdx"=>json!(rent::unrecorded_cond_idx(&lot(&a[0]),num(&a[1]))),
         "overallScore"=>json!(rent::overall_score(&lot(&a[0]),&econ_with(s,&a[1]),a[2].as_str(),a[3].as_f64())),
         "specRentMult"=>json!(rent::spec_rent_mult(row!(a[0]),a[1].as_str().expect("a use"))),
-        "heightPremium"=>json!(V::height_premium(num(&a[0]))),
+        "heightPremium"=>json!(V::height_cost(engine_rs::land::market::OFFICE,num(&a[0]))),
         "openingCondIdx"=>json!(V::opening_cond_idx(num(&a[0]))),
         "condWear"=>json!(leasedesk::cond_wear(&lot(&a[0]),num(&a[1]))),
         // (rec, month): all its parts; or one of them (a[2])

@@ -5,7 +5,7 @@
 //! million of those characters (the street's rent rolls), and buying a building changes one short index in it: it
 //! crosses as a patch of its own, `"in": {"econ": {"keys": [...], "set": {...}}}`.
 //!
-//! `apply` puts such a patch into a state Rust holds; `delta` writes one from a state's JSON before and after an action.
+//! `apply` puts such a patch into a state Rust holds; `between` writes one from a state before an action and after it.
 //! Either way the state ends as it would by crossing whole (tests/state_patch.rs).
 use serde::{de::{DeserializeSeed, Deserializer, Error, MapAccess, Visitor}, Serialize};
 use std::marker::PhantomData;
@@ -23,6 +23,8 @@ trait Fields: Sized {
     fn set<'de, A: MapAccess<'de>>(&mut self, key: &str, from: &mut A) -> Result<(), A::Error>;
     /// The optional fields `keys` does not name, gone; an error where it leaves out one that is always there.
     fn drop_unnamed(&mut self, keys: &std::collections::HashSet<&str>) -> Result<(), String>;
+    /// The fields that are not as `was` has them.
+    fn differing(&self, was: &Self) -> Vec<&'static str>;
     /// A field patched in its turn ("in"): the state's `econ` alone.
     fn inner<'de, A: MapAccess<'de>>(&mut self, key: &str, _: &mut A) -> Result<(), A::Error> { Err(A::Error::custom(format!("no patch of {key}"))) }
 }
@@ -47,6 +49,13 @@ macro_rules! fields {
                 $(if !keys.contains(stringify!($r)) { return Err(format!("no {}", stringify!($r))); })*
                 Ok(())
             }
+            fn differing(&self, was: &Self) -> Vec<&'static str> {
+                let mut v = Vec::new();
+                $(if self.$o != was.$o { v.push(stringify!($o)); })*
+                $(if self.$n != was.$n { v.push(stringify!($n)); })*
+                $(if self.$r != was.$r { v.push(stringify!($r)); })*
+                v
+            }
             $($more)*
         }
     };
@@ -58,11 +67,11 @@ fields! { GameState;
     leasingPayables, asks, nextAskId, leaseReplies, nextTourId, syndications, synClosed, ffNetwork,
     feeIncomeYr, investorPool, fundHistory, recaps, poolEntry, rivalReputation, rivalDealTerms, builderFirms,
     poolBindMs, entryProgress, raises, reputation, fundPay, fundSplit, fundConflicts, platformSales, takePrivate,
-    fundFailedM, founderBids, retiredHolders, holderIds, deedHolder, quietMs, opsPolicy, minLeaseDefault, lastTradeM,
+    fundFailedM, founderBids, retiredHolders, holderIds, deedHolder, quietMs, opsPolicy, minLeaseDefault, lastTradeM, landKept,
     firmStock0, dryHist, firmLive0, registerMix, holderAlloc, deedSalt, openingPipelineSeeded, recordPlan, lowballMs,
     btsProspects, lastUnsolicitedM, talks, negs, builders, nextBuilderId, builderOpenings, firstCloseYr, cityPlans,
-    cityJobs, startDebt, merged, groundLeases, cityGroundLeases, zoneAdj, zoneUse, zoneLog, variance, specOf,
-    gradesOf, stockVintage, distressWaveM, varianceLog, varianceApps, splits, splitSeq, cutOrder, splitRefusedM,
+    cityJobs, startDebt, merged, groundLeases, cityGroundLeases, specOf,
+    gradesOf, stockVintage, distressWaveM, varianceApps, splits, splitSeq, cutOrder, splitRefusedM,
     varianceApp, landmarks, landmarkCalendar, blockA, blockE, blockFoot, blockJ, lines, civicLand, poles, street,
     beaten, psaTape, buyerRecord, lenders, cityLoans, streetLoans, withdrawn, leadSeen, holderCash, holderCfads,
     streetDeedHolder, registerBuys, streetDeedValue, loanTape, loanCompete, monthReserve, rivalOpex, firmLog, bankApp,
@@ -93,7 +102,7 @@ fields! { Econ;
     optional:
     assessRoll, shortIndex, population, jobs, unemployment, wageIdx, outputIdx, cpi, retExp, growthExp, rentAnchor,
     cityIntensity, cityIntensity0, builtSf0, pool, structTight, structTightPrev, districtHeat, landComps, landSeedW,
-    landSeedM, landForced, wage0, col0, infillShare, constructionAppetite, deskPx, concIdx, pkgDeepM, rentPath,
+    landSeedM, landForced, wage0, col0, constructionAppetite, deskPx, concIdx, pkgDeepM, rentPath,
     effRentIdx, locIdxMean, locIdxMeanBy, locIdxDevP90, nat, inflExp, priceRelPrev, shelter12, participation,
     natUnempPrev, indIdx, indShock, firmBooks, failedSf, streetCohorts, streetRolls, preleased, streetFailShare,
     streetFailed, heldTenants, heldBooks, seekers, playerTours, shedOffAcc, nextFid, deals, comps, rentFilt,
@@ -185,54 +194,86 @@ pub fn apply(s: &mut GameState, text: &str) -> Result<(), String> {
     super::crossing_into(Patch(s), text).map_err(|e| format!("patch: {e}"))
 }
 
-/// The marks written before each of the state's own fields, and before each of `INNER`'s: control characters, which
-/// JSON never holds unescaped.
-const MARK: char = '\u{2}';
-const MARK_IN: char = '\u{3}';
+/// What a patch is written from: the names of all the fields a state has, in its order, and the JSON of those asked for.
 #[derive(Default)]
-struct Marked { depth: usize, naming: bool, inner: bool }
-impl serde_json::ser::Formatter for Marked {
-    fn begin_object<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> { self.depth += 1; w.write_all(b"{") }
-    fn end_object<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> { self.depth -= 1; w.write_all(b"}") }
-    fn begin_object_key<W: ?Sized + std::io::Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> {
-        if self.depth == 1 { self.naming = true; w.write_all(&[MARK as u8]) }
-        else if self.depth == 2 && self.inner { w.write_all(&[MARK_IN as u8]) }
-        else if first { Ok(()) } else { w.write_all(b",") }
-    }
-    fn write_string_fragment<W: ?Sized + std::io::Write>(&mut self, w: &mut W, x: &str) -> std::io::Result<()> {
-        if self.naming { self.inner = x == INNER; self.naming = false; }
-        w.write_all(x.as_bytes())
-    }
+struct Picked { keys: Vec<&'static str>, got: Vec<(&'static str, String)>, inner: Option<Box<Picked>> }
+impl Picked {
+    fn json(&self, key: &str) -> Option<&str> { self.got.iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_str()) }
 }
-/// A state's JSON with its own fields marked, for `delta`.
-pub fn marked(s: &GameState) -> Result<String, String> {
-    let mut out = Vec::new();
-    s.serialize(&mut serde_json::Serializer::with_formatter(&mut out, Marked::default())).map_err(|e| format!("write: {e}"))?;
-    String::from_utf8(out).map_err(|e| format!("write: {e}"))
+/// Hands `s`'s fields over one at a time: only those named are written out, and `INNER` in its turn (`within`).
+fn pick<T: Serialize>(s: &T, fields: &[&'static str], within: Option<&[&'static str]>) -> Result<Picked, serde_json::Error> {
+    let mut p = Pick { fields, within, out: Picked::default() };
+    s.serialize(&mut p)?;
+    Ok(p.out)
 }
-/// Each field's name and value in a marked object. (Every value inside starts a level down, so only its own are split.)
-fn pieces(marked: &str, mark: char) -> impl Iterator<Item = (&str, &str)> {
-    let inner = marked.strip_prefix('{').and_then(|m| m.strip_suffix('}')).unwrap_or("");
-    inner.split(mark).skip(1).map(|p| p[1..].split_once("\":").unwrap_or(("", "")))
-}
-/// The patch from one marked state to another; None where they are the same.
-pub fn delta(before: &str, after: &str) -> Option<String> {
-    if before == after { None } else { Some(changes(before, after, MARK)) }
-}
-fn changes(before: &str, after: &str, mark: char) -> String {
-    let was: std::collections::HashMap<&str, &str> = pieces(before, mark).collect();
-    let (mut keys, mut set, mut inner) = (String::new(), String::new(), String::new());
-    for (k, v) in pieces(after, mark) {
-        if !keys.is_empty() { keys.push(','); }
-        keys.push('"'); keys.push_str(k); keys.push('"');
-        let old = was.get(k);
-        if old == Some(&v) { continue; }
-        if mark == MARK && k == INNER {
-            inner = format!(",\"in\":{{\"{k}\":{}}}", changes(old.unwrap_or(&""), v, MARK_IN));
-            continue;
+struct Pick<'a> { fields: &'a [&'static str], within: Option<&'a [&'static str]>, out: Picked }
+type Never = serde::ser::Impossible<(), serde_json::Error>;
+impl serde::ser::SerializeStruct for &mut Pick<'_> {
+    type Ok = ();
+    type Error = serde_json::Error;
+    fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, v: &T) -> Result<(), Self::Error> {
+        self.out.keys.push(key);
+        if !self.fields.contains(&key) { return Ok(()); }
+        match self.within {
+            Some(fields) if key == INNER => self.out.inner = Some(Box::new(pick(&v, fields, None)?)),
+            _ => self.out.got.push((key, serde_json::to_string(v)?)),
         }
+        Ok(())
+    }
+    fn end(self) -> Result<(), Self::Error> { Ok(()) }
+}
+fn no_struct() -> serde_json::Error { serde::ser::Error::custom("a patch is of a struct's fields") }
+macro_rules! none_of { ($($f:ident: $t:ty,)*) => { $(fn $f(self, _: $t) -> Result<(), serde_json::Error> { Err(no_struct()) })* } }
+impl serde::Serializer for &mut Pick<'_> {
+    type Ok = ();
+    type Error = serde_json::Error;
+    type SerializeStruct = Self;
+    type SerializeSeq = Never;
+    type SerializeTuple = Never;
+    type SerializeTupleStruct = Never;
+    type SerializeTupleVariant = Never;
+    type SerializeMap = Never;
+    type SerializeStructVariant = Never;
+    fn serialize_struct(self, _: &'static str, _: usize) -> Result<Self, Self::Error> { Ok(self) }
+    none_of! {
+        serialize_bool: bool, serialize_i8: i8, serialize_i16: i16, serialize_i32: i32, serialize_i64: i64, serialize_u8: u8, serialize_u16: u16,
+        serialize_u32: u32, serialize_u64: u64, serialize_f32: f32, serialize_f64: f64, serialize_char: char, serialize_str: &str,
+        serialize_bytes: &[u8], serialize_unit_struct: &'static str,
+    }
+    fn serialize_none(self) -> Result<(), Self::Error> { Err(no_struct()) }
+    fn serialize_unit(self) -> Result<(), Self::Error> { Err(no_struct()) }
+    fn serialize_some<T: ?Sized + Serialize>(self, _: &T) -> Result<(), Self::Error> { Err(no_struct()) }
+    fn serialize_unit_variant(self, _: &'static str, _: u32, _: &'static str) -> Result<(), Self::Error> { Err(no_struct()) }
+    fn serialize_newtype_struct<T: ?Sized + Serialize>(self, _: &'static str, _: &T) -> Result<(), Self::Error> { Err(no_struct()) }
+    fn serialize_newtype_variant<T: ?Sized + Serialize>(self, _: &'static str, _: u32, _: &'static str, _: &T) -> Result<(), Self::Error> { Err(no_struct()) }
+    fn serialize_seq(self, _: Option<usize>) -> Result<Never, Self::Error> { Err(no_struct()) }
+    fn serialize_tuple(self, _: usize) -> Result<Never, Self::Error> { Err(no_struct()) }
+    fn serialize_tuple_struct(self, _: &'static str, _: usize) -> Result<Never, Self::Error> { Err(no_struct()) }
+    fn serialize_tuple_variant(self, _: &'static str, _: u32, _: &'static str, _: usize) -> Result<Never, Self::Error> { Err(no_struct()) }
+    fn serialize_map(self, _: Option<usize>) -> Result<Never, Self::Error> { Err(no_struct()) }
+    fn serialize_struct_variant(self, _: &'static str, _: u32, _: &'static str, _: usize) -> Result<Never, Self::Error> { Err(no_struct()) }
+}
+
+/// The patch from the state `was` to `now`; None where they are the same. The two are compared as Rust holds them, and
+/// only a field that differs is written out: writing the largest city's state whole, twice, to find the few fields a
+/// decision changed was most of what the decision took.
+pub fn between(was: &GameState, now: &GameState) -> Result<Option<String>, String> {
+    let fields = now.differing(was);
+    if fields.is_empty() { return Ok(None); }
+    let within = now.econ.differing(&was.econ);
+    let of = |s| pick(s, &fields, Some(&within)).map_err(|e| format!("write: {e}"));
+    Ok(changes(&of(was)?, &of(now)?))
+}
+/// (Numbers that differ in Rust can be the same JSON: a NaN is not even equal to itself, and crosses as null.)
+fn changes(was: &Picked, now: &Picked) -> Option<String> {
+    let mut set = String::new();
+    for (k, v) in &now.got {
+        if was.json(k) == Some(v) { continue; }
         if !set.is_empty() { set.push(','); }
         set.push('"'); set.push_str(k); set.push_str("\":"); set.push_str(v);
     }
-    format!("{{\"keys\":[{keys}],\"set\":{{{set}}}{inner}}}")
+    let inner = match (&was.inner, &now.inner) { (Some(a), Some(b)) => changes(a, b).map(|p| format!(",\"in\":{{\"{INNER}\":{p}}}")), _ => None };
+    if set.is_empty() && inner.is_none() && was.keys == now.keys { return None; }
+    let keys: Vec<String> = now.keys.iter().map(|k| format!("\"{k}\"")).collect();
+    Some(format!("{{\"keys\":[{}],\"set\":{{{set}}}{}}}", keys.join(","), inner.unwrap_or_default()))
 }

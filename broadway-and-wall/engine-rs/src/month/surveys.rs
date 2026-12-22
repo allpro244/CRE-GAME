@@ -17,11 +17,18 @@ fn truthy(x: Option<JsNum>) -> bool { x.is_some_and(|v| v.0 != 0.0 && !v.0.is_na
 fn fixed(x: f64, d: u32) -> f64 { js_num(&to_fixed(x, d)) }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }
 
-/// The town's records of one class (or its lots), by demand and then by BBL, as the surveys sample them.
-fn sample(s: &GameState, p: &JsMap<ParcelRecord>, lp: &value::LandPx, recs: room::Recs, keep: impl Fn(&ParcelRecord) -> bool + Sync) -> Vec<ParcelRecord> {
-    let mut recs: Vec<ParcelRecord> = lanes::read(s, lp, recs, p.len(), 64, |_, recs, i| recs(&p.0[i].0).filter(|r| keep(r))).into_iter().flatten().collect();
-    firmops::js_sort_by(&mut recs, |a, b| { let d = a.demandScore.0 - b.demandScore.0; if d != 0.0 && !d.is_nan() { d } else if a.bbl < b.bbl { -1.0 } else { 1.0 } });
-    recs
+/// The town's lots that `stands` takes by the class and the floor area on them now, and `keep` by their record, by
+/// demand and then by BBL, as the surveys sample them: each one's place in `p`.
+fn sample(s: &GameState, p: &JsMap<ParcelRecord>, stands: impl Fn(AssetClass, f64) -> bool + Sync, keep: impl Fn(&ParcelRecord) -> bool + Sync) -> Vec<usize> {
+    let mut found: Vec<(f64, usize)> = lanes::each(p.len(), 64, |i| {
+        let (bbl, lot) = &p.0[i];
+        let (class, feet) = (lots::class_now(s, lot), s.built.get(&lot.bbl).map_or(lot.bldgArea, |b| b.bldgArea).0);
+        debug_assert!(lots::resolve_rec_only(p, s, bbl).is_some_and(|r| r.class == class && r.bldgArea.0 == feet));
+        if !stands(class, feet) { return None; }
+        lots::resolve_rec_only(p, s, bbl).filter(|r| keep(r)).map(|r| (r.demandScore.0, i))
+    }).into_iter().flatten().collect();
+    firmops::js_sort_by(&mut found, |a, b| { let d = a.0 - b.0; if d != 0.0 && !d.is_nan() { d } else if p.0[a.1].1.bbl < p.0[b.1].1.bbl { -1.0 } else { 1.0 } });
+    found.into_iter().map(|x| x.1).collect()
 }
 
 /// propmarket.ts surveyCap: the cap a price implies on a stabilised building (its stabilised income before the owner's
@@ -47,7 +54,7 @@ pub fn survey_class(s: &GameState, p: &JsMap<ParcelRecord>, k: &str, want: f64) 
     let lp = value::LandPx::new(e, mk.as_ref());
     let snap = RefCell::new(lots::TownSnap::new(s, p));
     let rs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
-    let recs = sample(s, p, &lp, &rs, |r| r.class.as_str() == k && r.bldgArea.0 > 0.0);
+    let recs = sample(s, p, |class, feet| class.as_str() == k && feet > 0.0, |_| true);
     if recs.is_empty() { return Vec::new(); }
     let step = max(1.0, (recs.len() as f64 / want).floor()) as usize;
     let mut out = Vec::new();
@@ -56,9 +63,9 @@ pub fn survey_class(s: &GameState, p: &JsMap<ParcelRecord>, k: &str, want: f64) 
     let _memo = room::room_memo_scope();
     // the buildings, then the firms' tickets (where any building was read), then each firm's number for each building it
     // could close on, shared out and told in the old order
-    let at: Vec<&ParcelRecord> = recs.iter().skip(step / 2).step_by(step).collect();
+    let at: Vec<ParcelRecord> = recs.iter().skip(step / 2).step_by(step).filter_map(|&i| rs(&p.0[i].0)).collect();
     let seen = lanes::read(s, &lp, &rs, at.len(), 1, |lp, _, i| {
-        let rec = at[i];
+        let rec = &at[i];
         let cond = holding::initial_condition(rec);
         let mark = value::asset_value(lp, rec, e, cond, None);
         let view = dealview::deal_view(s, lp, rec, &rec.bbl, mark, Some(cond), None, false, true, false, false)?;
@@ -72,11 +79,11 @@ pub fn survey_class(s: &GameState, p: &JsMap<ParcelRecord>, k: &str, want: f64) 
     let limits = lanes::read(s, &lp, &rs, asks.len(), 2, |lp, recs, n| {
         let (i, f) = asks[n];
         let x = seen[i].as_ref().unwrap();
-        firmplans::limit_of(s, lp, recs, &s.rivals[f], at[i], Some(&x.2), &o, x.3.as_ref()).map_or(0.0, |l| l.max)
+        firmplans::limit_of(s, lp, recs, &s.rivals[f], &at[i], Some(&x.2), &o, x.3.as_ref()).map_or(0.0, |l| l.max)
     });
     for (i, x) in seen.iter().enumerate() {
         let Some((cond, _, view, _)) = x else { continue };
-        let (rec, cond) = (at[i], *cond);
+        let (rec, cond) = (&at[i], *cond);
         let mut maxes: Vec<f64> = asks.iter().zip(&limits).filter(|(a, m)| a.0 == i && **m > 0.0).map(|(_, m)| *m).collect();
         firmops::js_sort_by(&mut maxes, |a, b| b - a);
         let px = maxes.get(1).or(maxes.first()).copied().unwrap_or(0.0);
@@ -124,7 +131,7 @@ pub fn land_survey_prints(s: &GameState, p: &JsMap<ParcelRecord>, slice: Option<
     let lp = value::LandPx::new(e, mk.as_ref());
     let snap = RefCell::new(lots::TownSnap::new(s, p));
     let rs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
-    let recs = sample(s, p, &lp, &rs, |r| (r.class == AssetClass::Land || !(r.bldgArea.0 > 0.0)) && r.lotArea.0 > 0.0);
+    let recs = sample(s, p, |class, feet| class == AssetClass::Land || !(feet > 0.0), |r| r.lotArea.0 > 0.0);
     if recs.is_empty() { return None; }
     let step = max(1.0, (recs.len() as f64 / LAND_SURVEY_LOTS as f64).floor()) as usize;
     let mut prints = Vec::new();
@@ -134,7 +141,7 @@ pub fn land_survey_prints(s: &GameState, p: &JsMap<ParcelRecord>, slice: Option<
         let (ii, jj) = (i, j);
         i += step; j += 1;
         if slice.is_some_and(|sl| jj % 12 != sl) { continue; }
-        let rec = &recs[ii];
+        let Some(rec) = &rs(&p.0[recs[ii]].0) else { continue };
         tried += 1.0;
         let lot = mk.as_ref().and_then(|m| firmplans::lot_of(s, rec, m));
         let mut asked: Vec<f64> = lanes::read(s, &lp, &rs, firms.len(), 2, |lp, recs, n| if !(rec.lotArea.0 > 0.0) { 0.0 } else {

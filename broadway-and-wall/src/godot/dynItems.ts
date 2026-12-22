@@ -13,11 +13,11 @@ import { siteDetails } from "./siteDetails";
 import { secondaryFacade } from "./facades";
 import type { DesignPreview } from "@/state/store";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
-import type { BuildingDesign, GameState } from "@/shared/types/engine/types";
+import type { BuildingDesign, BuiltClass, BuiltOverride, GameState } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import { formTiers, schemeFootprint } from "@/citygen/forms.mjs";
 import { signatureParts, type Landmark } from "./landmarks";
-import { masonItem, type MasonItem } from "./masonDesign";
+import { masonItem, readWhole, type MasonItem } from "./masonDesign";
 
 const FLOOR_M = 3.55;   // MapView: one storey, the city's
 type LL = [number, number];
@@ -28,6 +28,8 @@ export interface DynItem {
   finish?: ReturnType<typeof finish>;
   bbl: string; cls: string; h: number; floors: number; year: number;
   cons?: boolean; prog?: number; stopped?: boolean; cov?: number;
+  /** a picture of the building that stands there now: Godot knows it (desk_preview.gd _standing) */
+  stands?: boolean;
   /** the player's design, as drawn */
   design?: DynDesign;
   /** shops at grade (the scheme's retail share) */
@@ -73,7 +75,9 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
   if (it.site && it.h > 0) it.fp = schemeFootprint(it.site, coverage, ringCentroid(it.site)) as LL[];
   if (!d) return it;
   const pick: DynDesign = {};
-  if (d.facade) pick.facade = d.facade;
+  const whole = masonItem(d, it.floors);
+  // (a whole design that does not go to this height leaves the street's choice, not the style it stands in for)
+  if (d.facade && (whole?.key || !readWhole(d)?.key)) pick.facade = d.facade;
   if (d.roof) pick.roof = d.roof;
   if (d.crown) pick.crown = d.crown;
   if (d.base) pick.base = d.base;
@@ -87,7 +91,6 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
   if (d.corner) pick.corner = d.corner;
   if (Object.keys(pick).length) it.design = pick;
   const lot = it.site ?? lots?.get(it.bbl);
-  const whole = masonItem(d);
   if (whole) {
     it.mason = whole;
     // (measured as the desk measures it, so the plans, the price and the picture stand on the same ground)
@@ -115,9 +118,19 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
   return it;
 }
 
+/** The use with the most floor area, by the engine's rule (dominantOf): the class a building opens as. Worked out here
+ *  because the engine answers a moment later, and until then every scheme would be drawn as offices. */
+export function mainUse(mix: Partial<Record<BuiltClass, number>>): BuiltClass {
+  return (Object.entries(mix) as [BuiltClass, number][]).reduce((a, b) => (b[1] > a[1] ? b : a), ["office", -Infinity] as [BuiltClass, number])[0];
+}
+/** What a job goes up as is what it opens as: its main use, and shops or none at the street. */
+const opensAs = (j: { use: string; mix?: Partial<Record<BuiltClass, number>> }) =>
+  ({ cls: j.mix ? mainUse(j.mix) : j.use === "mixed" ? "office" : j.use, ...(j.mix && { shops: (j.mix.retail ?? 0) > 0.001 }) });
+
 /** Same shape solver and design serialization as a delivered building. */
 export function deskItem(p: DesignPreview, lots: LotRings, seed: number, month: number, site?: LL[]): DynItem {
   const cls = p.cls ?? p.use;
+  if (p.stands) return { bbl: p.bbl, stands: true, cls, h: p.floors * FLOOR_M, floors: p.floors, year: p.year ?? START_YEAR };
   return designed({ ...siteDetails(p), ...(site && { site }), bbl: p.bbl, finish: finish(p.spec, p.grades), cls, floors: p.floors, h: p.floors * FLOOR_M,
     year: p.year ?? START_YEAR + Math.floor(month / 12), cov: p.cov, shops: p.shops },
     p.design, lots, p.cov, cls, seed);
@@ -144,26 +157,10 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
     out.push({ bbl: child, foldedInto: root, h: 0, cls: "land", floors: 0, year: 0 });
     sites.add(child);
   }
-  for (const d of Object.values(game.developments ?? {})) {
-    if (sites.has(d.bbl)) continue;
-    const total = Math.max(1, d.deliverM - d.startM);
-    const prog = Math.min(1, Math.max(0, (game.month - d.startM + 1) / total));
-    add({ ...siteDetails(d), bbl: d.bbl, cls: d.use, h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage, shops: (d.mix?.retail ?? 0) > 0.001 }, d.design);
-    sites.add(d.bbl);
-  }
-  for (const j of game.cityJobs ?? []) {
-    if (sites.has(j.bbl) || (game.built?.[j.bbl]?.bldgArea ?? 0) > 0 || game.developments?.[j.bbl]) continue;
-    const total = Math.max(1, j.deliverM - j.startM);
-    const raw = (game.month - j.startM + 1) / total;
-    const prog = Math.min(1, Math.max(0, j.orphaned ? Math.min(raw, 0.5) : raw));
-    const tr = jobTrouble(game, j);
-    const stopped = !!tr && (tr.label.startsWith("Stalled") || tr.label === "Loan cut off");
-    add({ bbl: j.bbl, cls: j.use, h: j.floors * FLOOR_M, floors: j.floors, year: START_YEAR + Math.floor(j.deliverM / 12), cons: true, prog, stopped, cov: (j as { coverage?: number }).coverage });
-    sites.add(j.bbl);
-  }
-  for (const [bbl, b] of Object.entries(game.built ?? {})) {
-    // a job site stands on the cleared lot: the site is what is there (Godot keys items by bbl)
-    if (sites.has(bbl)) continue;
+  // A finished building. A conversion works inside one that stands, so what is drawn there, during the works and after
+  // them, is that building as it was (`shell`): null is the town's own, which Godot draws itself.
+  function stand(bbl: string, b: BuiltOverride | null) {
+    if (!b) return;
     // bunting for the first three months after delivery: a grand opening (MapView's rule)
     const dM = game.holdings[bbl]?.deliveredM;
     const fresh = dM !== undefined && game.month - dM <= 3;
@@ -172,6 +169,29 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
     if (fresh) it.fresh = true;
     if (b.mix) it.shops = (b.mix.retail ?? 0) > 0.001;
     add(it, b.design);
+  }
+  for (const d of Object.values(game.developments ?? {})) {
+    if (sites.has(d.bbl)) continue;
+    if (d.shell !== undefined) { stand(d.bbl, d.shell); sites.add(d.bbl); continue; }
+    const total = Math.max(1, d.deliverM - d.startM);
+    const prog = Math.min(1, Math.max(0, (game.month - d.startM + 1) / total));
+    add({ ...siteDetails(d), bbl: d.bbl, ...opensAs(d), h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage }, d.design);
+    sites.add(d.bbl);
+  }
+  for (const j of game.cityJobs ?? []) {
+    if (sites.has(j.bbl) || (game.built?.[j.bbl]?.bldgArea ?? 0) > 0 || game.developments?.[j.bbl]) continue;
+    if (j.shell !== undefined) { stand(j.bbl, j.shell); sites.add(j.bbl); continue; }
+    const total = Math.max(1, j.deliverM - j.startM);
+    const raw = (game.month - j.startM + 1) / total;
+    const prog = Math.min(1, Math.max(0, j.orphaned ? Math.min(raw, 0.5) : raw));
+    const tr = jobTrouble(game, j);
+    const stopped = !!tr && (tr.label.startsWith("Stalled") || tr.label === "Loan cut off");
+    add({ bbl: j.bbl, ...opensAs(j), h: j.floors * FLOOR_M, floors: j.floors, year: START_YEAR + Math.floor(j.deliverM / 12), cons: true, prog, stopped, cov: (j as { coverage?: number }).coverage });
+    sites.add(j.bbl);
+  }
+  for (const [bbl, b] of Object.entries(game.built ?? {})) {
+    // a job site stands on the cleared lot: the site is what is there (Godot keys items by bbl)
+    if (!sites.has(bbl)) stand(bbl, b.shell === undefined ? b : b.shell);
   }
   for (const [bbl, site] of assembled) {
     out.push({ bbl, site, h: 0, cls: "land", floors: 0, year: 0 });

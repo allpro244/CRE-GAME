@@ -32,7 +32,11 @@ const GROUND_TENANTS: [(&str, &str, &str); 8] = [
 fn money(x: f64) -> String { super::demand::money(x) }
 fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
 fn is_tower_ground_use(u: &str) -> bool { u == "office" || u == "multifamily" }
-fn far_max_for(rec: &ParcelRecord) -> f64 { max(max(rec.farMaxComm.0, rec.farMaxRes.0), 2.0) }
+/// How much a builder would put up on the bare lot, as floor area to its size (2 where nothing pays yet).
+fn worth_building(s: &GameState, rec: &ParcelRecord) -> f64 {
+    let Some((kr, mk)) = super::land::rec_of(rec, &s.econ).zip(super::land::market_kept(&s.econ)) else { return 2.0 };
+    max(2.0, crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk)).map_or(2.0, |b| b.usable))
+}
 fn review_of(r: Option<HoldingGroundOfferReview>) -> &'static str { r.map_or("fixed", |r| r.as_str()) }
 
 /// value.ts bareLandRec: the lot as dirt.
@@ -118,7 +122,7 @@ fn build_climate(s: &GameState) -> f64 {
 
 /// actions.ts pickGroundTenant
 fn pick_ground_tenant(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, years: f64) -> (&'static str, &'static str, &'static str) {
-    let far = bare_land_rec(p, s, snap, bbl).map_or(3.0, |b| far_max_for(&b));
+    let far = bare_land_rec(p, s, snap, bbl).map_or(3.0, |b| worth_building(s, &b));
     let demand = p.get(bbl).map_or(50.0, |r| r.demandScore.0);
     let pad_only = years < T::GROUND_TOWER_TERM_MIN;
     let mut total = 0.0;
@@ -145,12 +149,11 @@ fn pick_ground_tenant(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Tow
 fn ground_lessee_buildable_sf(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, u: &str) -> Option<(f64, f64)> {
     let bare = bare_land_rec(p, s, snap, bbl)?;
     if !(bare.lotArea.0 != 0.0 && !bare.lotArea.0.is_nan()) { return None; }
-    let far = far_max_for(&bare);
-    let cov = match u { "industrial" => 0.72, "retail" => 0.55, _ => 0.62 };
-    let use_cap = match u { "retail" => crate::land::value::RETAIL_FLOORS_MAX, "industrial" => crate::land::value::INDUSTRIAL_FLOORS_MAX, _ => 18.0 };
-    let floors = max(1.0, min(use_cap, (far / max(0.08, cov)).ceil()));
-    let envelope = bare.lotArea.0 * far;
-    let gsf = min(bare.lotArea.0 * cov * floors, envelope);
+    // at the height its use pays best at, on the footprint a builder would give it
+    let ui = super::appr::BUILT_CLASSES.iter().position(|c| *c == u)?;
+    let (kr, mk) = super::land::rec_of(&bare, &s.econ).zip(super::land::market_kept(&s.econ))?;
+    let floors = crate::land::best_heights(&kr, &crate::land::Ctx::new(&mk))[ui]?;
+    let gsf = min(bare.lotArea.0 * crate::land::value::MAX_COVERAGE[ui] * floors, bare.lotArea.0 * crate::land::value::far_limit(&kr));
     if gsf < 2000.0 { return None; }
     Some((round(gsf / 100.0) * 100.0, floors))
 }
@@ -159,9 +162,9 @@ fn ground_lessee_buildable_sf(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut
 fn lessee_program(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, u: &str, lead: &str, years: f64) -> Option<(f64, f64, f64)> {
     if years < T::GROUND_TOWER_TERM_MIN && is_tower_ground_use(u) { return None; }
     let (sf, floors) = ground_lessee_buildable_sf(s, p, snap, bbl, u)?;
-    let bm = T::get(T::BUILD_MONTHS, u).unwrap();
+    let ui = super::appr::BUILT_CLASSES.iter().position(|c| *c == u).unwrap();
     let stretch = match lead { "slow" => 1.2, "mid" => 1.05, _ => 1.0 };
-    Some((sf, floors, round(((bm[0] + bm[1]) / 2.0) * stretch)))
+    Some((sf, floors, round(crate::land::value::build_months(ui, floors) * stretch)))
 }
 
 /// actions.ts startLesseeJob
@@ -169,12 +172,14 @@ fn start_lessee_job(s: &mut GameState, bbl: &str, u: &str, sf: f64, floors: f64,
     let deliver_m = s.month.0 + months;
     let mut mix = JsMap::new();
     mix.set(u, JsNum(1.0));
+    // (let at the share a new building of its height lets)
+    let net = crate::land::value::new_net_share(sf / max(1.0, floors), floors, if u == "multifamily" { 1.0 } else { 0.0 });
     let job: GameStateCityJobsItem = serde_json::from_value(serde_json::json!({
-        "bbl": bbl, "use": u, "sf": sf, "floors": floors, "startM": s.month.0, "deliverM": deliver_m, "groundLease": true, "mix": mix,
+        "bbl": bbl, "use": u, "sf": sf, "floors": floors, "startM": s.month.0, "deliverM": deliver_m, "groundLease": true, "mix": mix, "net": net,
     })).unwrap();
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     let mut by = JsMap::new();
-    by.set(u, JsNum(supply::rentable_from_spec(sf, floors)));
+    by.set(u, JsNum(sf * net));
     supply::queue_supply_project(s, bbl, SupplySource::GroundLease, None, deliver_m, by);
 }
 

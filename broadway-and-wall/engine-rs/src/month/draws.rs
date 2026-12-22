@@ -13,6 +13,7 @@ use crate::fmath::{exp, log};
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use super::nation::draw;
+use super::lanes;
 use super::tables as T;
 
 pub fn rng(s: &mut GameState) -> f64 { draw(s, "leasing") }
@@ -119,8 +120,14 @@ pub struct Names { used: Option<HashSet<String, crate::fxhash::FxBuild>> }
 impl Names {
     fn used(&mut self, s: &GameState) -> &mut HashSet<String, crate::fxhash::FxBuild> {
         self.used.get_or_insert_with(|| {
-            let mut set = HashSet::default();
-            if let Some(r) = s.econ.streetRolls.as_ref() { for (_, roll) in r.0.iter() { for t in &roll.t { set.insert(t.name.clone()); } } }
+            // most of them are the street's: copied a run of rolls at a time, shared out
+            const RUN: usize = 128;
+            let rolls = s.econ.streetRolls.as_ref().map_or(&[][..], |r| &r.0);
+            let street = lanes::each(rolls.len().div_ceil(RUN), 1, |c| {
+                rolls[c * RUN..].iter().take(RUN).flat_map(|(_, r)| &r.t).map(|t| t.name.clone()).collect::<Vec<String>>()
+            });
+            let mut set = HashSet::with_capacity_and_hasher(street.iter().map(Vec::len).sum(), Default::default());
+            set.extend(street.into_iter().flatten());
             for (_, h) in s.holdings.0.iter() { for t in &h.tenants { set.insert(t.name.clone()); } }
             for k in s.econ.seekers.iter().flatten() { if let Some(t) = k.t.as_ref() { set.insert(t.name.clone()); } }
             set

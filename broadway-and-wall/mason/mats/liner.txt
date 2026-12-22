@@ -1,0 +1,103 @@
+# liner: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Metal b2b7b9 0.35 0.6
+Dark 3b4347 0.5 0.2
+Smoke 747c7f 0.7 0
+Water 43a9b4 0.15 0
+Leaf 5d7f45 0.95 0 leaf
+Hedge 56763f 0.95 0 leaf
+Lawn 7f9a58 0.95 0 leaf
+Glow ffe0a6 0.5 0 lamp
+Lit e3bd84 0.8 0 lamp
+Pave a8a296 0.9 0
+FunD 454d52 0.55 0.1
+White d9d3c5 0.62 0
+Wall ccc5b4 0.65 0
+Strip 6c978b 0.55 0
+Accent 4d9184 0.5 0
+Fabric d17a5c 0.8 0
+Trim cfc6b2 0.8 0
+Deck b59c7a 0.8 0 board
+Deck2 a38a69 0.8 0 board
+Block a9c8be 0.3 0
+Fun 4d9184 0.45 0
+FunW d9d3c5 0.45 0
+Glass wall harbor 3a4148
+WallR ccc5b4 0.65 0
+AccentR 4d9184 0.5 0
+WhiteR d9d3c5 0.62 0
+BlockF b6cbc0 0.4 0
+Rib a3b2a5 0.6 0
+ClothF d39a85 0.8 0
+ClothA 729d90 0.8 0
+DeckF ad9473 0.8 0
+ShopF 94907b 0.6 0
+WhiteF c9c2b2 0.62 0
+finish
+Metal b2b7b9 0.35 0.6
+Dark 3b4347 0.5 0.2
+Smoke 747c7f 0.7 0
+Water 43a9b4 0.15 0
+Leaf 5d7f45 0.95 0 leaf
+Hedge 56763f 0.95 0 leaf
+Lawn 7f9a58 0.95 0 leaf
+Glow ffe0a6 0.5 0 lamp
+Lit e3bd84 0.8 0 lamp
+Pave a8a296 0.9 0
+FunD 454d52 0.55 0.1
+White dad2c2 0.62 0
+Wall daa292 0.65 0
+Strip bd7a69 0.55 0
+Accent c8705c 0.5 0
+Fabric 4f9a94 0.8 0
+Trim d9ccb4 0.8 0
+Deck c2ad8c 0.8 0 board
+Deck2 b09b7b 0.8 0 board
+Block b9d0c8 0.3 0
+Fun c8705c 0.45 0
+FunW dad2c2 0.45 0
+Glass wall harbor 3a4148
+WallR daa292 0.65 0
+AccentR c8705c 0.5 0
+WhiteR dad2c2 0.62 0
+BlockF c1d0c7 0.4 0
+Rib c9a595 0.6 0
+ClothF 8aaca3 0.8 0
+ClothA cb8573 0.8 0
+DeckF baa584 0.8 0
+ShopF aa8a72 0.6 0
+WhiteF d5a596 0.62 0
+finish
+Metal b2b7b9 0.35 0.6
+Dark 3b4347 0.5 0.2
+Smoke 747c7f 0.7 0
+Water 43a9b4 0.15 0
+Leaf 5d7f45 0.95 0 leaf
+Hedge 56763f 0.95 0 leaf
+Lawn 7f9a58 0.95 0 leaf
+Glow ffe0a6 0.5 0 lamp
+Lit e3bd84 0.8 0 lamp
+Pave a8a296 0.9 0
+FunD 454d52 0.55 0.1
+White d9d3c3 0.62 0
+Wall d9cb96 0.65 0
+Strip 3f5c82 0.55 0
+Accent 2f4f78 0.5 0
+Fabric d3943a 0.8 0
+Trim d8ceb6 0.8 0
+Deck b99e76 0.8 0 board
+Deck2 a68b64 0.8 0 board
+Block b4c8cc 0.3 0
+Fun 2f4f78 0.45 0
+FunW d9d3c3 0.45 0
+Glass wall harbor 3a4148
+WallR d9cb96 0.65 0
+AccentR 2f4f78 0.5 0
+WhiteR d9d3c3 0.62 0
+BlockF bdcbca 0.4 0
+Rib 979aa0 0.6 0
+ClothF d5a977 0.8 0
+ClothA 647187 0.8 0
+DeckF b0966e 0.8 0
+ShopF 928677 0.6 0
+WhiteF d4c799 0.62 0

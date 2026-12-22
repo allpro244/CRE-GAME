@@ -120,7 +120,15 @@ pub fn transfer_deed(s: &mut GameState, town: &Town, bbl: &str, to: usize, price
 pub fn owner_sells(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64) -> String {
     let id = s.streetDeedHolder.as_ref().and_then(|h| h.get(bbl)).cloned();
     let pending = s.registerBuys.as_mut().and_then(|r| r.remove(bbl)).is_some();
-    let Some(id) = id else { return if pending { "x:market".into() } else { "x:owner".into() } };
+    let Some(id) = id else {
+        // a lot its lender took back is the lender's to sell: its books settle on the price and its listing is done
+        if let Some(k) = s.listings.iter().position(|l| l.bbl == bbl && l.receiverFor.is_some()) {
+            let li = s.listings.remove(k);
+            super::tapetalk::settle_reo(s, &li, price);
+            return "x:receiver".into();
+        }
+        return if pending { "x:market".into() } else { "x:owner".into() };
+    };
     let econ = super::land::econ_for_land(s);
     let m = super::land::market_of(&econ);
     let lp = super::value::LandPx::new(&econ, m.as_ref());

@@ -46,7 +46,7 @@ const step = {
     for (let i = 0; i < +n; i++) { const m = await js(`${S}.game.month`); await js(`${S}.advance({ quiet: true })`, 60000).catch((e) => say(String(e.message).slice(0, 200))); say("month", m, "to", await js(`${S}.game.month`), await js(`${S}.toast?.text ?? ""`)); }
   },
   async desk(p) { await js(`${S}.setPage("${p}"), 1`); await sleep(500); },
-  async act() { say("bought", await js(`(async () => { const g = ${S}.game, x = [...g.listings].sort((a, b) => a.ask - b.ask)[0]; if (!x) return "nothing listed"; await ${S}.buy(x.bbl, "cash", 0, Math.round(x.ask * 1.5)); return x.bbl + ", owned " + Object.keys(${S}.game.holdings).length; })()`)); },
+  async act() { for (let i = 0; i < 24 && !(await js(`${S}.game.listings.length`)); i++) await js(`${S}.advance({ quiet: true })`, 60000); say("month", await js(`${S}.game.month`), "bought", await js(`(async () => { const g = ${S}.game, x = [...g.listings].sort((a, b) => a.ask - b.ask)[0]; if (!x) return "nothing listed"; await ${S}.buy(x.bbl, "cash", 0, Math.round(x.ask * 1.5)); return x.bbl + ", owned " + Object.keys(${S}.game.holdings).length; })()`)); },
   // a read of the shipped engine whose arguments are wrong: its own code panics
   async panic() { await js(`window.ipc.postMessage(JSON.stringify({ t: "eng", id: 990001, call: "iface_call", a: "availability", b: "[]", n: 0, read: true })), 1`); say("sent a read with no arguments to the engine"); },
   async notice(s) { const yes = await until(`!!document.querySelector(".toast-report")`, +s * 1000); ok(yes, `the page says: ${yes ? await js(`document.querySelector(".toast-report").innerText.replace(/\\n/g, " | ")`) : "nothing"}`); },

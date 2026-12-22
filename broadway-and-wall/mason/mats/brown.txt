@@ -1,0 +1,271 @@
+# brown: name, screen colour, roughness, metalness, grain (src/mats.rs). Written by mk.py
+finish
+BaseA 503c31 .85 0 block
+WallA 64493b .85 0 block
+TrimA 77604f .8 0
+WinFA 605850 .7 0
+BaseB 674938 .85 0 block
+WallB 75533f .85 0 block
+TrimB 8f7059 .8 0
+WinFB 685d53 .7 0
+BaseC 785745 .85 0 block
+WallC 87634f .85 0 block
+TrimC 9d7c66 .8 0
+WinFC 6f6158 .7 0
+BaseD 694c3d .85 0 block
+WallD 7a5b47 .85 0 block
+TrimD 93775f .8 0
+WinFD 6a5f56 .7 0
+SideA 845442 .9 0 brick
+FlueA 7e5140 .9 0 brick
+CorA 5a3f33 .7 0
+SideB 8f6350 .9 0 brick
+FlueB 885f4d .9 0 brick
+CorB 6e4e3e .7 0
+SideC 79594b .9 0 brick
+FlueC 745648 .9 0 brick
+CorC 4a4d42 .7 0
+Slate 5f6468 .7 0 board
+Lintel a08c78 .85 0
+WinM 6d5047 .8 0
+WinR 5e5c58 .7 0
+Step 8f7d6c .85 0
+Riser 7d6c5d .85 0
+Grate 413a36 .7 0
+VeilR 836a51 .7 0
+Veil 574439 .7 0
+VeilB 677143 .7 0
+VeilF 3f3936 .7 0
+SashA c9bfa8 .7 0
+SashB 303436 .6 0
+SashC 3c5247 .6 0
+DoorA 2e4a3d .5 0
+DoorB 6b302b .5 0
+DoorC 2a2c2e .5 0
+DoorD 875a36 .6 0
+DoorE 2f4660 .5 0
+AwnA 4c6a57 .9 0
+AwnB 8e4a40 .9 0
+AwnC b9ab8c .9 0
+AwnD 3f5468 .9 0
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Iron 2f3334 .5 .3
+Brass b08d4e .4 .5
+RoofS 8c8f8c .6 0
+RoofG 968d7c .95 0 gravel
+RoofT 96614b .85 0 block
+RoofW 96785a .85 0 board
+RoofL 66754a .95 0 leaf
+Tar 6a6763 .95 0 gravel
+Coping 8f8677 .85 0
+Curb 9a9182 .9 0
+Hedge 55703a .95 0 leaf
+Zinc 868d8c .5 .2
+Lead 747c7b .6 .1
+Pot a5654a .85 0
+Pave 958f84 .9 0 block
+Path a39884 .9 0 block
+Gravel b3a994 .95 0 gravel
+Soil 5c4a3a .9 0
+Lawn 6c8148 .95 0 leaf
+BedF 5f7440 .95 0 leaf
+Green 4f6d38 .95 0 leaf
+Green2 5f7b46 .95 0 leaf
+Leaf 65803f .95 0 leaf
+Leaf2 74893f .95 0 leaf
+Bloom a5606c .95 0 leaf
+Trunk 6d5642 .9 0 board
+Wood 95714e .8 0 board
+Fence 8f7a60 .85 0 board
+Tank 8a6c4c .85 0 board
+Cloth c9c2b0 .9 0
+Cloth2 7f97a3 .9 0
+Dark 2b3034 .5 0
+Glow f0cb86 .6 0 lamp
+Sign d8ccb2 .7 0
+Blind c4b89c .85 0
+AwnMA 989c8b .9 0
+AwnMB ad9385 .9 0
+AwnMC c1b69f .9 0
+AwnMD 959590 .9 0
+finish
+BaseA 7a5f4e .85 0 block
+WallA 8d4c3a .85 0 brick
+TrimA a79d85 .8 0
+WinFA 736f63 .7 0
+BaseB a99e85 .85 0 block
+WallB 9d5a45 .85 0 brick
+TrimB aca28c .8 0
+WinFB 757066 .7 0
+BaseC 6c5344 .85 0 block
+WallC 7f4537 .85 0 brick
+TrimC 9e947d .8 0
+WinFC 6f6b60 .7 0
+BaseD 9b8f77 .85 0 block
+WallD a4644d .85 0 brick
+TrimD a99e86 .8 0
+WinFD 746f63 .7 0
+SideA 8c5644 .9 0 brick
+FlueA 865342 .9 0 brick
+CorA 65836f .7 0
+SideB 99664f .9 0 brick
+FlueB 92624c .9 0 brick
+CorB 557263 .7 0
+SideC 7e5346 .9 0 brick
+FlueC 795044 .9 0 brick
+CorC aea28a .7 0
+Slate 66695f .7 0 board
+Lintel b3a68c .85 0
+WinM 745246 .8 0
+WinR 5e5c58 .7 0
+Step 9e9684 .85 0
+Riser 8b8474 .85 0
+Grate 4f3b37 .7 0
+VeilR 836a51 .7 0
+Veil 71483c .7 0
+VeilB 727245 .7 0
+VeilF 4c3a37 .7 0
+SashA c9bfa8 .7 0
+SashB 303436 .6 0
+SashC 3c5247 .6 0
+DoorA 2e4a3d .5 0
+DoorB 6b302b .5 0
+DoorC 2a2c2e .5 0
+DoorD 875a36 .6 0
+DoorE 2f4660 .5 0
+AwnA 4c6a57 .9 0
+AwnB 8e4a40 .9 0
+AwnC b9ab8c .9 0
+AwnD 3f5468 .9 0
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Iron 2f3334 .5 .3
+Brass b08d4e .4 .5
+RoofS 8c8f8c .6 0
+RoofG 968d7c .95 0 gravel
+RoofT 96614b .85 0 block
+RoofW 96785a .85 0 board
+RoofL 66754a .95 0 leaf
+Tar 6a6763 .95 0 gravel
+Coping 8f8677 .85 0
+Curb 9a9182 .9 0
+Hedge 55703a .95 0 leaf
+Zinc 868d8c .5 .2
+Lead 747c7b .6 .1
+Pot a5654a .85 0
+Pave 958f84 .9 0 block
+Path a39884 .9 0 block
+Gravel b3a994 .95 0 gravel
+Soil 5c4a3a .9 0
+Lawn 6c8148 .95 0 leaf
+BedF 5f7440 .95 0 leaf
+Green 4f6d38 .95 0 leaf
+Green2 5f7b46 .95 0 leaf
+Leaf 65803f .95 0 leaf
+Leaf2 74893f .95 0 leaf
+Bloom a5606c .95 0 leaf
+Trunk 6d5642 .9 0 board
+Wood 95714e .8 0 board
+Fence 8f7a60 .85 0 board
+Tank 8a6c4c .85 0 board
+Cloth c9c2b0 .9 0
+Cloth2 7f97a3 .9 0
+Dark 2b3034 .5 0
+Glow f0cb86 .6 0 lamp
+Sign d8ccb2 .7 0
+Blind c4b89c .85 0
+AwnMA 989c8b .9 0
+AwnMB ad9385 .9 0
+AwnMC c1b69f .9 0
+AwnMD 959590 .9 0
+finish
+BaseA a3987e .85 0 block
+WallA b5a98d .85 0 block
+TrimA aea68f .8 0
+WinFA 767267 .7 0
+BaseB aea38b .85 0 block
+WallB a8916d .85 0 brick
+TrimB aba189 .8 0
+WinFB 747065 .7 0
+BaseC 9f9681 .85 0 block
+WallC b3aa94 .85 0 block
+TrimC b3ab98 .8 0
+WinFC 78756b .7 0
+BaseD a89d85 .85 0 block
+WallD 9c8869 .85 0 brick
+TrimD aea38a .8 0
+WinFD 767165 .7 0
+SideA a58c6b .9 0 brick
+FlueA 9d8566 .9 0 brick
+CorA b2a78f .7 0
+SideB 96755a .9 0 brick
+FlueB 8f6f56 .9 0 brick
+CorB 7d8483 .7 0
+SideC b09a7a .9 0 brick
+FlueC a79274 .9 0 brick
+CorC 484d50 .7 0
+Slate 555c63 .7 0 board
+Lintel b3a78c .85 0
+WinM 715c4d .8 0
+WinR 5e5c58 .7 0
+Step 9e9583 .85 0
+Riser 8b8373 .85 0
+Grate 534c41 .7 0
+VeilR 836a51 .7 0
+Veil 796a54 .7 0
+VeilB 757c4e .7 0
+VeilF 383937 .7 0
+SashA c9bfa8 .7 0
+SashB 303436 .6 0
+SashC 3c5247 .6 0
+DoorA 2e4a3d .5 0
+DoorB 6b302b .5 0
+DoorC 2a2c2e .5 0
+DoorD 875a36 .6 0
+DoorE 2f4660 .5 0
+AwnA 4c6a57 .9 0
+AwnB 8e4a40 .9 0
+AwnC b9ab8c .9 0
+AwnD 3f5468 .9 0
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Iron 2f3334 .5 .3
+Brass b08d4e .4 .5
+RoofS 8c8f8c .6 0
+RoofG 968d7c .95 0 gravel
+RoofT 96614b .85 0 block
+RoofW 96785a .85 0 board
+RoofL 66754a .95 0 leaf
+Tar 6a6763 .95 0 gravel
+Coping 8f8677 .85 0
+Curb 9a9182 .9 0
+Hedge 55703a .95 0 leaf
+Zinc 868d8c .5 .2
+Lead 747c7b .6 .1
+Pot a5654a .85 0
+Pave 958f84 .9 0 block
+Path a39884 .9 0 block
+Gravel b3a994 .95 0 gravel
+Soil 5c4a3a .9 0
+Lawn 6c8148 .95 0 leaf
+BedF 5f7440 .95 0 leaf
+Green 4f6d38 .95 0 leaf
+Green2 5f7b46 .95 0 leaf
+Leaf 65803f .95 0 leaf
+Leaf2 74893f .95 0 leaf
+Bloom a5606c .95 0 leaf
+Trunk 6d5642 .9 0 board
+Wood 95714e .8 0 board
+Fence 8f7a60 .85 0 board
+Tank 8a6c4c .85 0 board
+Cloth c9c2b0 .9 0
+Cloth2 7f97a3 .9 0
+Dark 2b3034 .5 0
+Glow f0cb86 .6 0 lamp
+Sign d8ccb2 .7 0
+Blind c4b89c .85 0
+AwnMA 989c8b .9 0
+AwnMB ad9385 .9 0
+AwnMC c1b69f .9 0
+AwnMD 959590 .9 0

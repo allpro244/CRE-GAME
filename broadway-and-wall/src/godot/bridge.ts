@@ -442,7 +442,7 @@ export function startGodotBridge() {
     if (s.game && (!p || s.game !== p.game || s.city !== p.city || s.ownedMark !== p.ownedMark)) {
       const items = benchTime("dyn", () => dynItems(s.game!, lotRings));
       const dk = benchTime("dyn", () => JSON.stringify(items));
-      if (dk !== dynKey) { dynKey = dk; send({ t: "dyn", items }); }
+      if (dk !== dynKey) { dynKey = dk; send({ t: "dyn", items, of: `${s.game.citySeed ?? 0}-${s.game.seed}` }); }   // (of: the campaign, whose towers' looks Godot remembers)
       // your buildings, gilded (the map bar's Mine), each deed's state on its parapet
       const om = benchTime("owned", () => ownedMessage(s.game!, s.ownedMark));
       const k = benchTime("owned", () => JSON.stringify(om));

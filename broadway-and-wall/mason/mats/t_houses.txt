@@ -1,0 +1,24 @@
+# t_houses: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Slab d8d3c7 0.7 0
+Shell dad6cc 0.45 0
+Soffit c9c4b8 0.8 0
+Paving c6c0b3 0.9 0 gravel
+Deck a89680 0.75 0 board
+Leaf 6a7753 0.95 0 leaf
+Leaf2 7f8762 0.95 0 leaf
+Bark 7d6b58 0.9 0
+Rail b9c3c3 0.2 0.1
+Metal 8f9698 0.4 0.5
+Louvre 6f7678 0.6 0.3
+Blind b9b3a6 0.9 0
+Glass wall harbor 3a4148
+Lobby wall exchange 3a4148
+# averages for further off: deck with its joints; deck with the pale edge round it; planting with its shade; a balcony's slab
+# and rail from the side; the same from above, its floor with the rails' rims and shadows; the slats over the crown's terrace with what shows between them
+SlatF aaa294 0.8 0
+DeckF a79580 0.75 0
+DeckP a99884 0.8 0
+LeafF 6e7857 0.95 0 leaf
+BalF a3adae 0.4 0
+BalT c0c0ba 0.6 0

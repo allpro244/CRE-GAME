@@ -768,7 +768,8 @@ impl S<'_> {
         let sg = self.sideset(t0);
         let z0 = G as f64 * FL;
         let zt = z0 - 0.32;
-        let ig = if gr == 2 { 1.15 } else { 1.75 }; // how far the ground floor glass stands behind the front
+        // how far the ground floor glass stands behind the front (on a narrow lot less than the cut corners do)
+        let ig = (if gr == 2 { 1.15f64 } else { 1.75 }).min(bx.min(by) - 0.12);
         let pz = if gr == 1 { 0.45 } else { 0.14 }; // floor level
         let g = Gd { pz, zt };
         self.m.bx("Pave", -w / 2.0, -d / 2.0, 0.0, w / 2.0, d / 2.0, 0.14, "b");

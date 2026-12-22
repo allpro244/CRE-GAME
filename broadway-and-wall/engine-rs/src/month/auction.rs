@@ -67,11 +67,11 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
     for li in lenders {
         let l = s.lenders.as_ref().unwrap()[li].clone();
         if l.failedM.is_some() { continue; }
-        let rows: Vec<CityLoan> = s.cityLoans.as_ref().map_or_else(Vec::new, |m| m.0.iter().map(|(_, x)| x.clone()).filter(|x| {
-            x.lender == l.name && x.heldBy.is_none() && x.arrearsMs.map_or(0.0, |v| v.0) >= 3.0
+        let rows: Vec<CityLoan> = s.cityLoans.as_ref().map_or_else(Vec::new, |m| m.0.iter().map(|(_, x)| x).filter(|x| {
+            x.arrearsMs.map_or(0.0, |v| v.0) >= 3.0 && x.lender == l.name && x.heldBy.is_none()
                 && s.holdings.get(&x.bbl).is_none() && !s.bankFcls.as_ref().unwrap().iter().any(|f| f.bbl == x.bbl)
                 && s.rivals.iter().any(|r| r.id == x.obligorId && r.failedM.is_none() && has_deed(r, &x.bbl))
-        }).collect());
+        }).cloned().collect());
         if rows.is_empty() { continue; }
         let mut row = rows[0].clone();
         for b in rows.iter().skip(1) {

@@ -686,3 +686,26 @@ The released library against this one, in Windows Godot 4.8 under Wine (4 cores,
 | most memory held by the process | 976 MB | 966 MB |
 
 The states at the end of the four months are the same bytes from both, and the same as Linux's.
+
+## 25. The same month with less work (2026-12-22)
+
+Five parts of the month read less to reach the same answers:
+
+- **Bids.** Whether a firm closes as small as a price asked needs its books, its bills and the gap on every loan that falls
+  due. A bound on its own money settles most firms, its books most of the rest, and the gaps are read for the few in between
+  (`month/room.rs` `ticket_over`). What a firm has seen of a market's prices is kept while it prices many buildings.
+- **The household register.** The way from a lot to the flats is worked out once a lot, not once a firm on it; sorted lists
+  are put in order only as far as they are read; a flat's value is kept for the round it is looked at in.
+- **The street.** Each use keeps the list of places with room, brought up to date from the rolls that moved; a firm's month
+  hands back the six numbers it moves, not the whole firm.
+- **The town.** The land market is built from the economy's own fields without writing it out as text and reading it back;
+  a land price keeps who would win the lot; lots under contract and districts are gathered once a month.
+- **The lanes** stay awake 300 microseconds after a batch, as most batches come sooner than a sleeping thread wakes.
+
+| Great City at year 5, cloud host, relative only | main | this |
+|---|---|---|
+| a month on 4 cores (mean of five runs of four months, turn about) | 1.68 s | 1.33 s |
+| the best month of them | 1.19 s | 1.09 s |
+
+The same game: 26 Great City months from months 0, 60 and 119 are byte for byte main's on one core and on four, on the main
+that prices land without zoning. The engine's tests also ran with every debug check on.

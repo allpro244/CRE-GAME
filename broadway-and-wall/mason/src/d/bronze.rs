@@ -403,7 +403,9 @@ impl B<'_> {
         let s = b.sd()[k];
         let n = b.field(k).2;
         let p = s.l / n as f64;
-        let (sw, g) = (0.44 * p, -0.75);
+        // (a narrow slot is a shallow one, or its stone sides are all that shows and the slots of two walls meet in the corner)
+        let sw = 0.44 * p;
+        let g = -(sw * 0.36).min(0.75);
         let zc = self.covers(b, k).into_iter().fold(0.0, f64::max);
         let lv: Vec<V2> = b.levels.iter().copied().filter(|q| q[1] > zc + 0.5).collect();
         if lv.is_empty() { return }
@@ -434,7 +436,7 @@ impl B<'_> {
                     self.m.quad("Stone", q[0], q[1], q[2], q[3]);
                 }
                 for t in [1.0 / 3.0, 2.0 / 3.0] { let u = u0 + sw * t; if near { self.bar(&s, "Bronze", u - 0.09, u + 0.09, g, g + 0.24, a0, a1, "bkt") } else { self.sq(&s, "Bronze", u - 0.12, u + 0.12, g + 0.22, a0, a1) } }
-                for &zr in &b.rails { if a0 + 1.0 < zr && zr < a1 - 1.0 { self.bar(&s, "Bronze", u0, u1, g, -0.4, zr - 0.24, zr + 0.24, "klr") } }
+                for &zr in &b.rails { if a0 + 1.0 < zr && zr < a1 - 1.0 { self.bar(&s, "Bronze", u0, u1, g, g + 0.35, zr - 0.24, zr + 0.24, "klr") } }
             }
             self.sq(&s, "Stone", u0, u1, 0.0, zz, zt);
         }

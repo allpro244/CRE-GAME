@@ -857,3 +857,57 @@ Three more whole designs from rules (`mason/src/d/`), twenty-two in all, for the
 | -150, -60 from 220 m | 2,721 | 2,672 | 12.46M | 12.51M |
 
 Checks: the core library's tests, `check-leases`, pictures of all twenty-two designs in all three shapes with leases on their walls, the desk preview, roof, wall, skyline and shader checks, the page built and opened, and a joined run of the app on two small homes and an office (buy, point, click, drag, wheel, scroll, lenses, works, months). Not measured: frame time on a graphics card.
+
+## 2026-12-22 · No two towers alike, brownstones, three tall modern designs and four more signature towers
+
+**The report** (first playtest): the two largest buildings of a game looked exactly the same, two Bronze Steps a few hundred metres apart. Played on for 25 years in the largest city, half of the 360 tall buildings that went up wore an older wall, so the same white grid and the same dark slab stood again and again, and nothing kept a signature tower from standing twice.
+
+**The rule** (`mason.gd`, "no two alike"; `mason/README.md` says how it works). What a competitor builds, where and how high stays its own business. Godot settles what a building of 12 floors and more looks like, once, as it is begun:
+
+- nobody but the player ever gets a signature tower whose kind already stands, the town's own and the player's counted;
+- any other design takes the one of its nine looks (three shapes, three finishes) whose nearest twin stands farthest away, and a design with no twin in sight goes before one that has one (in sight: 25 m for each floor);
+- a standing building never changes, and a loaded game shows the towers it was saved with (`user://looks/`, by campaign; the save knows nothing of looks).
+
+| 360 tall buildings of a 25 year game, largest city | Before | Now |
+| --- | ---: | ---: |
+| With older walls | 52% | 5% |
+| Kinds of signature tower standing twice | possible | none |
+| Skyline from the south, High, 1920 by 1080 | not measured | 10,573 draw calls, 26.33M triangles |
+
+For comparison, the same view of the city as it starts, without those buildings, took 12,371 draw calls and 25.70M triangles.
+
+**Why so many had older walls: narrow lots.** Competitors build 45 to 67 floors on lots 12 m wide, which leaves a building of 9 to 10 m, and most designs stopped at 13 to 18 m. Each was drawn on hundreds of narrow lots (`mason fuzz`), its faults mended (rods, stone, bronze) and its least side brought down to 8 to 10.5 m. Designs with a court or a slab behind another have a least depth now too, which the Build desk names ("Needs a building 43 ft deep").
+
+New designs (`mason/src/d/`):
+
+| Design | After | Floors | Side |
+| --- | --- | --- | --- |
+| Brownstones | the row houses of Park Slope and Harlem, 1880 to 1900 | 2 to 7 | 4.8 to 40 m |
+| Garden spiral | The Spiral, New York, 2023 | 12 to 80 | 9.5 to 60 m |
+| Glass crown | Frost Bank Tower, Austin, 2003, and One Bryant Park, New York, 2009 | 12 to 80 | 9.5 to 60 m |
+| Copper bends | the American Copper Buildings, New York, 2017 | 12 to 80 | 10 to 60 m |
+| Tapering Shards (signature) | One Vanderbilt, New York, 2020 | 28 to 100 | 14 to 60 m |
+| Gathered Columns (signature) | 175 Park Avenue, New York | 30 to 100 | 18 to 50 m |
+| Stacked Houses (signature) | 56 Leonard Street, New York, 2017 | 28 to 90 | 14 to 50 m |
+| Feathered Terracotta (signature) | 111 West 57th Street, New York, 2021 | 45 to 110 | 15 to 40 m |
+
+Brownstones stand on the old lots too narrow for any other design (under 9 m, up to 7 floors, before 1946), one house or a row.
+
+| Buildings with a whole design | Before | Now |
+| --- | ---: | ---: |
+| Town, 435 buildings | 351 (81%) | 359 (83%) |
+| Largest city, 3,861 buildings | 3,225 (84%) | 3,299 (85%) |
+| Handmade Manhattan, 14,598 buildings | 2,828 (19%), counted before courtyard flats and grand mansard | 12,011 (82%), 6,761 of them brownstones |
+
+| View of the town (High, 1920 by 1080) | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| 65, -147 from 300 m | 2,526 | 2,503 | 10.98M | 10.93M |
+| 65, -147 from 150 m | 2,534 | 2,519 | 11.69M | 11.64M |
+| 65, -147 from 600 m | 3,414 | 3,369 | 8.06M | 7.99M |
+| -150, -60 from 220 m | 2,672 | 2,665 | 12.51M | 12.52M |
+
+A brownstone is light: 426 triangles on average from far off on Manhattan's lots, and all 12,011 whole designs of the island together 14M at that distance.
+
+Checks: `cargo test` in `mason/` (each design on 60 lots over its whole range at three levels, and on odd lots), `check-looks` on a town and on the largest city with and without the buildings of a played game, `check-leases` pictures of the new designs with leases on their walls, the scene checks for walls, roofs, skyline, preview and shaders, the town and the largest city after 25 years by day, and the new designs at dusk. Not measured: frame time on a graphics card.
+
+Still weak: one older wall, Brooklyn Tower, has near-black backs on its crown (`tools/district.py`, `BKCrest...`), which show from above. Few buildings wear it now.

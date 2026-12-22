@@ -20,7 +20,7 @@
 // here can depend on their order, and the faster hash cannot change a result (CPU_USE_REPORT.md).
 type HashMap<K, V> = std::collections::HashMap<K, V, crate::fxhash::FxBuild>;
 type HashSet<K> = std::collections::HashSet<K, crate::fxhash::FxBuild>;
-use crate::fmath::{cos, exp, log};
+use crate::fmath::{cos, exp, exp_col, log};
 use super::pows::pow;
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
 use crate::jsnum::{fixed, max, min, round};
@@ -236,21 +236,32 @@ impl Marks {
 }
 
 // ---------------------------------------------------------------- the stream
-/// households.ts `stream`: mulberry32 on the register's own stream.
-pub struct Rand { st: f64 }
+/// households.ts `stream`: mulberry32 on the register's own stream (`rng::mulberry32_step`, its state kept as the
+/// whole number it is).
+pub struct Rand { st: i32 }
 impl Rand {
     fn of(s: &GameState) -> Rand {
         let st = s.streams.as_ref().and_then(|m| m.get("households")).map(|v| v.0)
             .unwrap_or_else(|| crate::rng::channel_seed(s.seed.0, "households"));
-        Rand { st: crate::jsnum::to_int32(st) as f64 }
+        Rand { st: crate::jsnum::to_int32(st) }
     }
-    fn u(&mut self) -> f64 { let (st, v) = crate::rng::mulberry32_step(self.st); self.st = st; v }
+    #[inline]
+    fn u(&mut self) -> f64 {
+        let was = self.st;
+        self.st = was.wrapping_add(0x6d2b79f5);
+        let a = self.st as u32;
+        let mut t = (a ^ (a >> 15)).wrapping_mul(1 | a);
+        t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t));
+        let v = (t ^ (t >> 14)) as f64 / 4294967296.0;
+        debug_assert_eq!((self.st as f64, v), crate::rng::mulberry32_step(was as f64));
+        v
+    }
     fn n(&mut self) -> f64 {
         let a = max(1e-12, self.u());
         let b = self.u();
         (-2.0 * log(a)).sqrt() * cos(2.0 * std::f64::consts::PI * b)
     }
-    fn done(&self, s: &mut GameState) { if let Some(m) = s.streams.as_mut() { m.set("households", JsNum(self.st)); } }
+    fn done(&self, s: &mut GameState) { if let Some(m) = s.streams.as_mut() { m.set("households", JsNum(self.st as f64)); } }
 }
 fn pick(R: &mut Rand, p: &[f64]) -> usize {
     let mut x = R.u();
@@ -355,7 +366,8 @@ fn asfr_m(age: f64) -> f64 {
 fn asfr_at(age: f64) -> f64 { if age < 15.0 || age >= 50.0 { 0.0 } else { T::ASFR[min(6.0, ((age - 15.0) / 5.0).floor()) as usize] / 1000.0 / 12.0 } }
 fn others_of(a: &Cols, i: usize) -> f64 { max(0.0, a.adults.get(i) - 1.0 - if a.partner.get(i) == 1.0 { 1.0 } else { 0.0 }) }
 fn birth_m(a: &Cols, i: usize) -> f64 {
-    (if a.partner.get(i) == 1.0 { 1.0 } else { 0.5 }) * asfr_m(a.age.get(i)) + 0.5 * others_of(a, i) * asfr_m(a.oAge.get(i))
+    let others = others_of(a, i);
+    (if a.partner.get(i) == 1.0 { 1.0 } else { 0.5 }) * asfr_m(a.age.get(i)) + if others > 0.0 { 0.5 * others * asfr_m(a.oAge.get(i)) } else { 0.0 }
 }
 fn tax_rate(gross: f64, x: &X) -> f64 {
     if !(gross > 0.0) { return 0.0; }
@@ -478,13 +490,17 @@ const MF_EPS: f64 = 1.0 + LEASE_M / MF_MONTHS_ON_MARKET;
 const MF_BEST_M: f64 = LEASE_M / (MF_EPS - 1.0);
 const MF_TASTE: f64 = (SHORTLIST as f64 / (SHORTLIST as f64 + 1.0)) / MF_EPS;
 const EULER: f64 = 0.5772156649015329;
-/// households.ts `JobGeo`: where the island's firms work (step 2b): each firm's place and its mean way to the flats, by its id
-struct JobGeo { at: ById, firms: Vec<(f64, f64, f64)>, bx: Vec<f64>, by: Vec<f64>, rel: Vec<f64> }
-impl JobGeo { fn firm(&self, code: f64) -> Option<usize> { if code >= 0.0 { self.at.get(code as i64 as f64) } else { None } } }
+/// households.ts `JobGeo`: where the island's firms work (step 2b): each firm by its id (`at`), the lot of each, and of
+/// each lot its place and its mean way to the flats (NaN: no household works there); and of each block its place and
+/// the renters' mean way from it to their work.
+struct JobGeo { at: ById, lot_of: Vec<usize>, lots: Vec<(f64, f64, f64)>, bx: Vec<f64>, by: Vec<f64>, rel: Vec<f64> }
+impl JobGeo { fn work(&self, code: f64) -> Option<(f64, f64, f64)> { firm_at(&self.at, code).map(|f| self.lots[self.lot_of[f]]) } }
+fn firm_at(at: &ById, code: f64) -> Option<usize> { if code >= 0.0 { at.get(code as i64 as f64) } else { None } }
 /// households.ts `commuteRate`
 fn commute_rate(x: &X, wage: f64) -> f64 {
     (2.0 * 1.3 * 250.0 * (x.per_km + (x.vot * (wage / 2080.0)) / x.kmh)) / 12.0
 }
+#[inline]
 fn km_apart(x0: f64, y0: f64, x1: f64, y1: f64) -> f64 { ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).sqrt() }
 /// For each of `n` places, the sum of `term` over `from`, in `from`'s order: eight places at a time, each its own running
 /// sum, shared out over the cores.
@@ -498,6 +514,20 @@ fn sums_over<F: Sync>(n: usize, from: &[F], at: impl Fn(usize) -> (f64, f64) + S
     let out: Vec<f64> = eights.into_iter().flatten().take(n).collect();
     debug_assert!(n == 0 || { let (x, y) = at(n - 1); let mut t = 0.0; for f in from { t += term(f, x, y); } t.to_bits() == out[n - 1].to_bits() });
     out
+}
+/// For each of `homes` (its weight and place), the sum over `trips` (a cost a km, and which of `works` it goes to) of the
+/// cost times how much longer the way there is than the work's mean way, in the trips' order: eight homes at a time, the
+/// way to a work found once for all the trips to it.
+fn trips_from(homes: &[(f64, f64, f64)], works: &[(f64, f64, f64)], trips: &[(f64, usize)]) -> Vec<f64> {
+    let eights = lanes::each_with(homes.len().div_ceil(8), 1 + 40_000 / (works.len() + trips.len()).max(1), Vec::new, |ways: &mut Vec<[f64; 8]>, c| {
+        let (mut x, mut y, mut t) = ([0.0; 8], [0.0; 8], [0.0; 8]);
+        for (j, h) in homes[8 * c..].iter().take(8).enumerate() { (x[j], y[j]) = (h.1, h.2); }
+        ways.clear();
+        ways.extend(works.iter().map(|w| { let mut d = [0.0; 8]; for j in 0..8 { d[j] = km_apart(x[j], y[j], w.0, w.1) - w.2; } d }));
+        for &(cost, to) in trips { let d = &ways[to]; for j in 0..8 { t[j] += cost * d[j]; } }
+        t
+    });
+    eights.into_iter().flatten().take(homes.len()).collect()
 }
 /// households.ts `jobGeo`
 fn job_geo(s: &GameState, parcels: &P, r: &Reg, a: &Cols, x: &X, list: &[Block], by_hh: bool) -> Option<JobGeo> {
@@ -522,103 +552,124 @@ fn job_geo(s: &GameState, parcels: &P, r: &Reg, a: &Cols, x: &X, list: &[Block],
             Some(j) => { let o = &mut best[j]; if sf > o.1 || (sf == o.1 && lot(k) < lot(o.2)) { (o.1, o.2) = (sf, k); } }
         }
     }
-    let (mut firm_at, mut spots): (ById, Vec<(f64, f64)>) = (ById::default(), Vec::new());
-    for (&(fid, _, _), spot) in best.iter().zip(lanes::each(best.len(), 200, |j| at(lot(best[j].2)))) {
-        if let Some(p) = spot { firm_at.set(fid as f64, spots.len()); spots.push(p); }
-    }
-    let n_b = r.blocks.len();
-    let (bx, by): (Vec<f64>, Vec<f64>) = lanes::each(n_b, 200, |k| at(&r.blocks[k]).unwrap_or((f64::NAN, f64::NAN))).into_iter().unzip();
+    // the lots they stand on, each once (a lot houses several firms), and where those and the register's blocks are
+    let (mut lots_in, mut lot_ix): (Vec<usize>, Vec<Option<usize>>) = (Vec::new(), vec![None; rolls.len() + deeds.len()]);
+    let lot_of: Vec<usize> = best.iter().map(|b| *lot_ix[b.2].get_or_insert_with(|| { lots_in.push(b.2); lots_in.len() - 1 })).collect();
+    let (n_l, n_b) = (lots_in.len(), r.blocks.len());
+    let spots = lanes::each(n_l + n_b, 200, |k| at(if k < n_l { lot(lots_in[k]) } else { &r.blocks[k - n_l] }));
+    let (bx, by): (Vec<f64>, Vec<f64>) = spots[n_l..].iter().map(|p| p.unwrap_or((f64::NAN, f64::NAN))).unzip();
+    let mut firms = ById::default();
+    for (f, b) in best.iter().enumerate() { if spots[lot_of[f]].is_some() { firms.set(b.0 as f64, f); } }
     let mut flats: Vec<(usize, f64)> = Vec::new();
     let mut w_f = 0.0;
     for b in list { let cap = b.cap_u.unwrap_or(0.0); if (b.street || b.mine) && cap > 0.0 && bx[b.idx].is_finite() { flats.push((b.idx, cap)); w_f += cap; } }
     if !(w_f > 0.0) { return None; }
     let homes: Vec<(f64, f64, f64)> = flats.iter().map(|&(k, w)| (w, bx[k], by[k])).collect();
-    let far = sums_over(spots.len(), &homes, |f| spots[f], |&(w, x, y), fx, fy| w * km_apart(x, y, fx, fy));
-    let firms: Vec<(f64, f64, f64)> = spots.iter().zip(far).map(|(&(fx, fy), d)| (fx, fy, d / w_f)).collect();
-    let mut geo = JobGeo { at: firm_at, firms, bx, by, rel: Vec::new() };
+    // some thousands of rows at a time: the renters' weights, their trips to a firm with a place, and the lots any
+    // household works on
+    const ROWS: usize = 4096;
+    let n = n_of(r);
+    let rows = lanes::each(n.div_ceil(ROWS), 1, |c| {
+        let (mut ws, mut trips, mut works): (Vec<f64>, Vec<(usize, f64)>, _) = (Vec::new(), Vec::new(), vec![false; n_l]);
+        for i in c * ROWS..n.min((c + 1) * ROWS) {
+            let (wt, rents) = (a.wt.get(i), a.ten.get(i) == TEN_RENT);
+            if rents { ws.push(wt); }
+            for (code, wage) in [(a.emp1.get(i), a.wage1.get(i)), (a.emp2.get(i), a.wage2.get(i)), (a.emp3.get(i), a.wage3.get(i))] {
+                let Some(f) = firm_at(&firms, code) else { continue };
+                works[lot_of[f]] = true;
+                if rents { trips.push((f, wt * commute_rate(x, wage))); }
+            }
+        }
+        (ws, trips, works)
+    });
+    // the mean way to the flats, of the lots somebody works on: nobody asks for another's
+    let worked: Vec<usize> = (0..n_l).filter(|&l| rows.iter().any(|p| p.2[l])).collect();
+    let far = sums_over(worked.len(), &homes, |k| spots[worked[k]].unwrap(), |&(w, x, y), fx, fy| w * km_apart(x, y, fx, fy));
+    let mut lots = vec![(f64::NAN, f64::NAN, f64::NAN); n_l];
+    for (&l, d) in worked.iter().zip(far) { let (x, y) = spots[l].unwrap(); lots[l] = (x, y, d / w_f); }
     // the renters' trips, by firm, in the order the register first names each firm
     let mut trips: Vec<(usize, f64)> = Vec::new();
-    let mut trip_of: Vec<Option<usize>> = vec![None; geo.firms.len()];
+    let mut trip_of: Vec<Option<usize>> = vec![None; best.len()];
     let mut hh = 0.0;
-    // (each renter's weight, then its trips: none to a firm with no place)
-    for (w, to) in gather(n_of(r), |i, v| if a.ten.get(i) == TEN_RENT {
-        let wt = a.wt.get(i);
-        v.push((wt, [(a.emp1.get(i), a.wage1.get(i)), (a.emp2.get(i), a.wage2.get(i)), (a.emp3.get(i), a.wage3.get(i))]
-            .map(|(f, w)| geo.firm(f).map(|f| (f, wt * commute_rate(x, w))))));
-    }) {
-        hh += w;
-        for (f, t) in to.into_iter().flatten() { match trip_of[f] { Some(k) => trips[k].1 += t, None => { trip_of[f] = Some(trips.len()); trips.push((f, t)); } } }
+    for (ws, to, _) in rows {
+        for w in ws { hh += w; }
+        for (f, t) in to { match trip_of[f] { Some(k) => trips[k].1 += t, None => { trip_of[f] = Some(trips.len()); trips.push((f, t)); } } }
     }
     let mut rel = vec![0.0; n_b];
     if hh > 0.0 {
-        // each trip with its firm's place beside it: a lookup a firm for every block was most of this
-        let trips: Vec<(f64, (f64, f64, f64))> = trips.iter().map(|&(f, t)| (t, geo.firms[f])).collect();
-        let c = sums_over(flats.len(), &trips, |b| (homes[b].1, homes[b].2), |&(t, p), x, y| t * (km_apart(x, y, p.0, p.1) - p.2));
-        for (&(k, _), c) in flats.iter().zip(c) { rel[k] = c / hh; }
+        let (mut works, mut work_ix): (Vec<(f64, f64, f64)>, Vec<Option<usize>>) = (Vec::new(), vec![None; n_l]);
+        let trips: Vec<(f64, usize)> = trips.iter().map(|&(f, t)| (t, *work_ix[lot_of[f]].get_or_insert_with(|| { works.push(lots[lot_of[f]]); works.len() - 1 }))).collect();
+        for (&(k, _), c) in flats.iter().zip(trips_from(&homes, &works, &trips)) { rel[k] = c / hh; }
     }
-    geo.rel = rel;
-    Some(geo)
+    Some(JobGeo { at: firms, lot_of, lots, bx, by, rel })
 }
 /// households.ts `needOf`
 fn need_of(a: &Cols, i: usize) -> f64 { POVERTY_1 + POVERTY_ADD * max(0.0, a.adults.get(i) + a.kids.get(i) - 1.0) }
 struct FlatValueCtx<'g> { y_ref: f64, y_bar: f64, n_bar: f64, ln_m: f64, ln_p: f64, ln_s: f64, geo: Option<&'g JobGeo> }
-fn flat_value_ctx<'g>(r: &Reg, a: &Cols, x: &X, list: &[Block], by_hh: bool, geo: Option<&'g JobGeo>) -> FlatValueCtx<'g> {
+fn flat_value_ctx<'g>(r: &Reg, a: &Cols, x: &X, list: &[Block], terms: &[FlatTerms], by_hh: bool, geo: Option<&'g JobGeo>) -> FlatValueCtx<'g> {
     let y_ref = max(1.0, median_income(x));
     let (mut ys, mut yw, mut ns) = (0.0, 0.0, 0.0);
-    for (y, n, w) in gather(n_of(r), |i, v| if a.ten.get(i) == TEN_RENT { let w = a.wt.get(i); v.push((w * pow(max(0.0, verified_pay(a, i)) / y_ref, HOUSING_INC_ELAST), w * need_of(a, i), w)); }) { ys += y; ns += n; yw += w; }
+    for (y, n, w) in gather_parts(4096, n_of(r), |i, v| if a.ten.get(i) == TEN_RENT { let w = a.wt.get(i); v.push((w * pow(max(0.0, verified_pay(a, i)) / y_ref, HOUSING_INC_ELAST), w * need_of(a, i), w)); }).into_iter().flatten() { ys += y; ns += n; yw += w; }
     let (mut w, mut mu, mut ps, mut ss) = (0.0, 0.0, 0.0, 0.0);
-    for b in list {
+    for (b, t) in list.iter().zip(terms) {
         if !(by_hh && (b.street || b.mine)) { continue; }
         let cap = b.cap_u.unwrap_or(0.0);
-        let mkt = b.let_ / b.rel.unwrap_or(1.0);
-        if !(cap > 0.0) || !(mkt > 0.0) || !(b.unit_sf > 0.0) { continue; }
-        w += cap; mu += cap * log(mkt); ps += cap * log(mkt / b.unit_sf); ss += cap * log(b.unit_sf);
+        if !(cap > 0.0) || !(t.mkt > 0.0) || !(b.unit_sf > 0.0) { continue; }
+        w += cap; mu += cap * t.ln_mkt; ps += cap * t.ln_psf; ss += cap * t.ln_sf;
     }
     FlatValueCtx { y_ref, y_bar: if yw > 0.0 && ys > 0.0 { ys / yw } else { 1.0 }, n_bar: if yw > 0.0 { ns / yw } else { POVERTY_1 },
         ln_m: if w > 0.0 { mu / w } else { 0.0 }, ln_p: if w > 0.0 { ps / w } else { 0.0 }, ln_s: if w > 0.0 { ss / w } else { 0.0 }, geo }
 }
-/// `jobs`: each job's trip cost a km and its firm's place (`JobGeo::firms`)
+/// `jobs`: each job's trip cost a km and its firm's lot (`JobGeo::lots`)
 struct HouseholdView { ln_pull: f64, kq: f64, kn: f64, sig: f64, screen: f64, jobs: Vec<(f64, (f64, f64, f64))> }
 fn household_view(r: &Reg, a: &Cols, i: usize, x: &X, v: &FlatValueCtx, mv: f64) -> HouseholdView {
     let pay = verified_pay(a, i);
     let y = pow(max(0.0, pay) / v.y_ref, HOUSING_INC_ELAST) / v.y_bar;
     let mut jobs = Vec::new();
     if let Some(g) = v.geo { for (f, w) in [(a.emp1.get(i), a.wage1.get(i)), (a.emp2.get(i), a.wage2.get(i)), (a.emp3.get(i), a.wage3.get(i))] {
-        if let Some(k) = g.firm(f) { jobs.push((commute_rate(x, w), g.firms[k])); }
+        if let Some(p) = g.work(f) { debug_assert!(!p.2.is_nan()); jobs.push((commute_rate(x, w), p)); }
     } }
     HouseholdView { ln_pull: log(max(1.0, r.mainRent.0)) + island_pull(r, a, i, x) - mv, kq: y - 1.0, kn: need_of(a, i) / v.n_bar - 1.0, sig: MF_TASTE * y, screen: (SCREEN * pay) / 12.0, jobs }
 }
 // Rents and sizes are fixed from renewal notices through tours. Keep
 // household preferences, job locations and the current vacancy count live.
-struct FlatTerms { idx: usize, mkt: f64, ln_psf: f64, ln_sf: f64, ln_rel: f64, face: f64 }
+// `at`, `rel`: the block's place and the renters' mean way from it (`JobGeo`; `at` is NaN where trips do not count).
+struct FlatTerms { mkt: f64, ln_mkt: f64, ln_psf: f64, ln_sf: f64, ln_rel: f64, face: f64, at: (f64, f64), rel: f64 }
 impl FlatTerms {
-    fn of(b: &Block) -> Self {
+    fn of(b: &Block, geo: Option<&JobGeo>) -> Self {
         let rel = b.rel.unwrap_or(1.0);
         let mkt = b.let_ / rel;
-        Self { idx: b.idx, mkt, ln_psf: log(mkt / b.unit_sf), ln_sf: log(b.unit_sf), ln_rel: log(rel), face: face_of(b) }
+        let (at, way) = geo.filter(|g| g.bx[b.idx].is_finite() && mkt > 0.0).map_or(((f64::NAN, f64::NAN), 0.0), |g| ((g.bx[b.idx], g.by[b.idx]), g.rel[b.idx]));
+        Self { mkt, ln_mkt: log(mkt), ln_psf: log(mkt / b.unit_sf), ln_sf: log(b.unit_sf), ln_rel: log(rel), face: face_of(b), at, rel: way }
     }
 }
+#[inline]
 fn flat_value(hv: &HouseholdView, terms: &FlatTerms, v: &FlatValueCtx) -> f64 {
-    let (idx, mkt) = (terms.idx, terms.mkt);
     let mut val = hv.ln_pull - v.ln_m + hv.kq * (terms.ln_psf - v.ln_p) + hv.kn * (terms.ln_sf - v.ln_s) - terms.ln_rel;
-    if let Some(g) = v.geo { if g.bx[idx].is_finite() && mkt > 0.0 {
+    if !terms.at.0.is_nan() {
         let mut c = 0.0;
-        for &(rate, p) in &hv.jobs { c += rate * (km_apart(g.bx[idx], g.by[idx], p.0, p.1) - p.2); }
-        val -= (c - g.rel[idx]) / mkt;
-    } }
+        for &(rate, p) in &hv.jobs { c += rate * (km_apart(terms.at.0, terms.at.1, p.0, p.1) - p.2); }
+        val -= (c - terms.rel) / terms.mkt;
+    }
     val
 }
 /// households.ts `reserveOf` over listings already valued (`vs`, -inf where it cannot take one) and drawn (`ws`): the value of each count of looks left, `looks` of them
-fn reserve_core(hv: &HouseholdView, vs: &[f64], ws: impl Fn(usize) -> f64, w_tot: f64, looks: usize) -> Vec<f64> {
+fn reserve_core(hv: &HouseholdView, vs: &[f64], ws: impl Fn(usize) -> f64, pull: &mut Vec<f64>, w_tot: f64, looks: usize) -> Vec<f64> {
     let mx = best_of(vs);
-    reserve_from(hv, mx, pull_of(hv, vs, ws, mx, |_| {}), w_tot, looks)
+    reserve_from(hv, mx, pull_of(hv, vs, ws, mx, pull), w_tot, looks)
 }
 fn best_of(vs: &[f64]) -> f64 { let mut mx = f64::NEG_INFINITY; for &v in vs { if v > mx { mx = v; } } mx }
-/// The listings' pull on it against the best of them (`mx`), summed; `each` is told every listing's (nought for one it cannot take).
-fn pull_of(hv: &HouseholdView, vs: &[f64], ws: impl Fn(usize) -> f64, mx: f64, mut each: impl FnMut(f64)) -> f64 {
-    let mut sum = 0.0;
-    if mx > f64::NEG_INFINITY { for k in 0..vs.len() { if vs[k] > f64::NEG_INFINITY { let p = ws(k) * exp((vs[k] - mx) / hv.sig); sum += p; each(p); } else { each(0.0); } } }
-    sum
+/// The listings' pull on it against the best of them (`mx`), summed; each one's goes in `pull` (nought for one it cannot take).
+fn pull_of(hv: &HouseholdView, vs: &[f64], ws: impl Fn(usize) -> f64, mx: f64, pull: &mut Vec<f64>) -> f64 {
+    pull.clear();
+    if !(mx > f64::NEG_INFINITY) { return 0.0; }
+    pull.extend(vs.iter().filter(|v| **v > f64::NEG_INFINITY).map(|v| (v - mx) / hv.sig));
+    exp_col(pull);
+    // each moved up to its own listing, from the last
+    let mut left = pull.len();
+    pull.resize(vs.len(), 0.0);
+    for k in (0..vs.len()).rev() { pull[k] = if vs[k] > f64::NEG_INFINITY { left -= 1; ws(k) * pull[left] } else { 0.0 }; }
+    pull.iter().fold(0.0, |t, p| t + p)
 }
 fn reserve_from(hv: &HouseholdView, mx: f64, sum: f64, w_tot: f64, looks: usize) -> Vec<f64> {
     let ln_s = if sum > 0.0 && w_tot > 0.0 { log(SHORTLIST as f64) + mx / hv.sig + log(sum / w_tot) } else { f64::NEG_INFINITY };
@@ -686,13 +737,13 @@ fn guide_of(cum: &[f64]) -> Vec<u32> {
     (0..=PARTS).map(|j| { let at = whole * (j as f64 / PARTS as f64); while k < cum.len() && cum[k] < at { k += 1; } k as u32 }).collect()
 }
 /// The first of `cum` (rising) not below `u`: looked for in the part of the `guide` it falls in, where that part's ends
-/// show it is there, else in all of it.
+/// show it is there (a few sums, so those below are just counted), else in all of it.
 fn first_at(cum: &[f64], guide: &[u32], u: f64) -> usize {
     if guide.len() > 1 {
         let j = (u / cum[cum.len() - 1] * (guide.len() - 1) as f64) as usize;
         if j + 1 < guide.len() {
             let (lo, hi) = (guide[j] as usize, guide[j + 1] as usize);
-            if (lo == 0 || cum[lo - 1] < u) && (hi == cum.len() || !(cum[hi] < u)) { return lo + cum[lo..hi].partition_point(|c| *c < u); }
+            if (lo == 0 || cum[lo - 1] < u) && (hi == cum.len() || !(cum[hi] < u)) { return lo + cum[lo..hi].iter().filter(|c| **c < u).count(); }
         }
     }
     cum.partition_point(|c| *c < u)
@@ -1036,6 +1087,32 @@ fn sort_opening(mo: &mut Mo, r: &Reg, a: &mut Cols, let_of: &dyn Fn(&Cols, usize
 /// A comparator's number as `Array.prototype.sort` reads it (NaN and 0 keep the order; the sort is stable).
 fn js_cmp(d: f64) -> std::cmp::Ordering {
     if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal }
+}
+
+/// A list of rows (rising) and a number for each (never NaN), the largest number first and ties in the list's order: put
+/// in order a part at a time as they are asked for, since who asks often stops long before the last.
+struct Largest { v: Vec<(usize, f64)>, at: usize, sorted: usize }
+impl Largest {
+    fn of(v: Vec<(usize, f64)>) -> Largest {
+        debug_assert!(v.windows(2).all(|p| p[0].0 < p[1].0) && v.iter().all(|x| !x.1.is_nan()));
+        Largest { v, at: 0, sorted: 0 }
+    }
+}
+impl Iterator for Largest {
+    type Item = (usize, f64);
+    fn next(&mut self) -> Option<(usize, f64)> {
+        if self.at == self.sorted {
+            let first = |p: &(usize, f64), q: &(usize, f64)| js_cmp(q.1 - p.1).then(p.0.cmp(&q.0));
+            let left = &mut self.v[self.at..];
+            let n = left.len().min(512 + 2 * self.at);
+            if n < left.len() { left.select_nth_unstable_by(n, first); }
+            left[..n].sort_unstable_by(first);
+            self.sorted += n;
+        }
+        let x = self.v.get(self.at).copied();
+        self.at += 1;
+        x
+    }
 }
 
 // ---------------------------------------------------------------- renting across the water
@@ -1838,9 +1915,13 @@ fn settle_labour(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &
 }
 /// What `f` pushes for each of `n` rows, in the rows' order, the rows read on the lanes some thousands at a time.
 fn gather<T: Send>(n: usize, f: impl Fn(usize, &mut Vec<T>) + Sync) -> Vec<T> { gather_by(4096, n, f) }
+/// `gather`, `rows` at a time, each lot of rows' own list.
+fn gather_parts<T: Send>(rows: usize, n: usize, f: impl Fn(usize, &mut Vec<T>) + Sync) -> Vec<Vec<T>> {
+    lanes::each(n.div_ceil(rows), 1, |c| { let mut v = Vec::new(); for i in c * rows..n.min((c + 1) * rows) { f(i, &mut v); } v })
+}
 /// `gather`, `rows` at a time.
 fn gather_by<T: Send>(rows: usize, n: usize, f: impl Fn(usize, &mut Vec<T>) + Sync) -> Vec<T> {
-    let parts = lanes::each(n.div_ceil(rows), 1, |c| { let mut v = Vec::new(); for i in c * rows..n.min((c + 1) * rows) { f(i, &mut v); } v });
+    let parts = gather_parts(rows, n, f);
     let mut out = Vec::with_capacity(parts.iter().map(Vec::len).sum());
     for p in parts { out.extend(p); }
     out
@@ -1881,11 +1962,11 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
     // (each pass over every slot below reads on the lanes and writes only what it read of its own slot, here in order)
     let in_trade = |a: &Cols, sl: usize| is_placed(emp_g(a, sl % 3, sl / 3)) && ind_g(a, sl % 3, sl / 3) != IND_NONE;
     // (each slot at work, its trade, its household's weight and what the slot is paid by it)
-    let at_work = |r: &Reg, a: &Cols| gather(n_of(r), |i, v| for k in 0..3 { if in_trade(a, 3 * i + k) {
+    let at_work = |r: &Reg, a: &Cols| gather_parts(4096, n_of(r), |i, v| for k in 0..3 { if in_trade(a, 3 * i + k) {
         let w = a.wt.get(i);
         v.push((3 * i + k, ind_g(a, k, i) as usize, w, w * wage_g(a, k, i)));
     } });
-    for (sl, ind, w, _) in at_work(r, a) { N[ind] += w; members[ind].push(sl); }
+    for (sl, ind, w, _) in at_work(r, a).into_iter().flatten() { N[ind] += w; members[ind].push(sl); }
     // last month's heads, and where each firm's are by its number: asked for at every hire
     let mut prev: Vec<(String, JsNum)> = r.firmHc.take().map_or(Vec::new(), |p| p.0);
     let mut prev_at = ById::default();
@@ -1913,11 +1994,13 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
         // the draws in the members' order first, then what each makes of its draw
         let us: Vec<f64> = members[ind].iter().map(|_| mo.R.u()).collect();
         let (sls, now) = (&members[ind], &*a);
-        let mut order = lanes::each(sls.len(), 400, |m| (sls[m], pow(us[m], 1.0 / (1.0 + 20.0 * shrink_frac(emp_g(now, sls[m] % 3, sls[m] / 3))))));
-        order.sort_by(|p, q| js_cmp(q.1 - p.1));
-        for (sl, _) in order {
+        let order = lanes::each(sls.len(), 400, |m| (sls[m], pow(us[m], 1.0 / (1.0 + 20.0 * shrink_frac(emp_g(now, sls[m] % 3, sls[m] / 3))))));
+        let lightest = sls.iter().fold(f64::INFINITY, |t, sl| t.min(now.wt.get(sl / 3)));
+        for (sl, _) in Largest::of(order) {
             let (i, k) = (sl / 3, sl % 3);
             let w = a.wt.get(i);
+            // (what is left to cut only falls: once the lightest is too heavy for it, all are)
+            if N[ind] - cut_to[ind] < lightest / 2.0 { break; }
             if N[ind] - cut_to[ind] < w / 2.0 { continue; }
             let code = emp_g(a, k, i);
             match laid.iter_mut().find(|x| x.0 == code) { Some(x) => x.1 += w, None => laid.push((code, w)) }
@@ -1954,10 +2037,14 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
     fn room(V: &[f64], F: &Option<Vec<f64>>, Fu: &Option<Vec<f64>>, ind: usize, w: f64) -> bool {
         V[ind] >= w / 2.0 && F.as_ref().map_or(true, |F| F[ind] >= w * Fu.as_ref().unwrap()[ind])
     }
-    fn pick_ind(R: &mut Rand, V: &[f64], F: &Option<Vec<f64>>, Fu: &Option<Vec<f64>>, w: f64) -> i64 {
-        let mut t = 0.0;
+    // the trades with room for `w`, and their openings summed
+    fn open_to(V: &[f64], F: &Option<Vec<f64>>, Fu: &Option<Vec<f64>>, w: f64) -> ([bool; N_IND], f64) {
         let open: [bool; N_IND] = std::array::from_fn(|i| room(V, F, Fu, i, w));
+        let mut t = 0.0;
         for i in 0..N_IND { if open[i] { t += V[i]; } }
+        (open, t)
+    }
+    fn pick_ind(R: &mut Rand, V: &[f64], (open, t): ([bool; N_IND], f64)) -> i64 {
         let mut x = R.u() * t;
         if !(t > 0.0) { return -1; }
         for i in 0..N_IND { if open[i] { x -= V[i]; if x < 0.0 { return i as i64; } } }
@@ -1978,16 +2065,23 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
         let base = if old == IND_NONE { here * standing(a, i, k) } else { wg * here / max(1e-9, firm_pay(D, old as usize, emp_g(a, k, i))) };
         if old != IND_NONE && old as usize != ind { base * SWITCH_PAY } else { base }
     };
+    // whether each of the town's firms has grown since last month, by its place in `D.hc`: asked at every draw
+    let grown: Vec<bool> = D.hc.iter().map(|x| { let (h, p) = grow(x.0 as f64); h > p }).collect();
+    let has_grown = |code: f64| {
+        let g = D.place(code).is_some_and(|k| grown[k]);
+        debug_assert_eq!(g, { let (h, p) = grow(code); h > p });
+        g
+    };
     let firm_in = |R: &mut Rand, ind: usize| -> f64 {
         let mut c = draw_firm(R, D, ind);
-        let (h, p) = grow(c);
-        if !(h > p) && D.codes[ind].len() > 1 { let c2 = draw_firm(R, D, ind); let g2 = grow(c2); if g2.0 > g2.1 { c = c2; } }
+        if !has_grown(c) && D.codes[ind].len() > 1 { let c2 = draw_firm(R, D, ind); if has_grown(c2) { c = c2; } }
         c
     };
     let best_job = |R: &mut Rand, a: &Cols, x: &X, V: &[f64], F: &Option<Vec<f64>>, Fu: &Option<Vec<f64>>, i: usize, k: usize, only: Option<usize>| -> Option<Job> {
         let mut best: Option<Job> = None;
+        let open = if only.is_none() { open_to(V, F, Fu, a.wt.get(i)) } else { ([false; N_IND], 0.0) };
         for t in 0..JOB_SHORTLIST {
-            let ind = match only { Some(o) => o as i64, None => pick_ind(R, V, F, Fu, a.wt.get(i)) };
+            let ind = match only { Some(o) => o as i64, None => pick_ind(R, V, open) };
             if ind < 0 { break; }
             let ind = ind as usize;
             let code = firm_in(R, ind);
@@ -2018,17 +2112,17 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
         s2w = max(1e-3, var_w - var_b);
     }
     let ind_for = |R: &mut Rand, V: &[f64], F: &Option<Vec<f64>>, Fu: &Option<Vec<f64>>, w: f64, W: f64| -> i64 {
-        let mut wt = vec![0.0; N_IND];
+        let mut wt = [0.0; N_IND];
         let mut t = 0.0;
         for ind in 0..N_IND {
             if !room(V, F, Fu, ind, w) || !(D.pay[ind] > 0.0) { continue; }
             let z = log(W / D.pay[ind]) + s2w / 2.0;
             wt[ind] = V[ind] * exp(-0.5 * z * z / s2w); t += wt[ind];
         }
-        if !(t > 0.0) { return pick_ind(R, V, F, Fu, w); }
+        if !(t > 0.0) { return pick_ind(R, V, open_to(V, F, Fu, w)); }
         let mut x = R.u() * t;
         for ind in 0..N_IND { if wt[ind] > 0.0 { x -= wt[ind]; if x < 0.0 { return ind as i64; } } }
-        pick_ind(R, V, F, Fu, w)
+        pick_ind(R, V, open_to(V, F, Fu, w))
     };
     shuffle(&mut mo.R, &mut seekers);
     for &sl in &seekers {
@@ -2130,9 +2224,9 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
     {
         let (mut sw, mut sn) = (vec![0.0; N_IND], vec![0.0; N_IND]);
         let placed = at_work(r, a);
-        for &(_, ind, w, pay) in &placed { sw[ind] += pay; sn[ind] += w; }
+        for &(_, ind, w, pay) in placed.iter().flatten() { sw[ind] += pay; sn[ind] += w; }
         let scale: Vec<f64> = sw.iter().enumerate().map(|(ind, v)| if *v > 0.0 { D.pay[ind] * sn[ind] / v } else { 1.0 }).collect();
-        for (sl, ind, _, _) in placed { let (i, k) = (sl / 3, sl % 3); let v = wage_g(a, k, i) * scale[ind]; wage_c(a, k).set(i, v); }
+        for (sl, ind, _, _) in placed.into_iter().flatten() { let (i, k) = (sl / 3, sl % 3); let v = wage_g(a, k, i) * scale[ind]; wage_c(a, k).set(i, v); }
     }
     if !laid.is_empty() {
         let mut top: Vec<(f64, f64)> = laid.iter().copied().filter(|&(c, w)| c >= 0.0 && w >= 1.0 && { let g = grow(c); g.0 < g.1 }).collect();
@@ -2199,49 +2293,43 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
 }
 
 // ---------------------------------------------------------------- the blocks
-fn block_unit_sf(s: &GameState, parcels: &P, bbl: &str, memo: Option<&mut JsMap<Vec<JsNum>>>) -> f64 {
+/// A block's typical flat and its feet to let, off the register's memo of them while that is under a year old.
+fn block_unit_sf(s: &GameState, parcels: &P, bbl: &str, memo: &mut JsMap<Vec<JsNum>>) -> (f64, f64) {
     let m = s.month.0;
-    let hit = memo.as_ref().and_then(|mm| mm.get(bbl)).map(|v| v.iter().map(|x| x.0).collect::<Vec<f64>>());
-    if let Some(h) = hit.as_ref() {
-        if h.get(2).copied() == Some(m - 1.0) && m - h.get(1).copied().unwrap_or(f64::NAN) < 12.0 && h.len() > 3 {
-            let memo = memo.unwrap();
-            memo.get_mut(bbl).unwrap()[2] = JsNum(m);
-            return h[0];
-        }
+    let had = memo.position(bbl);
+    if let Some(h) = had.map(|k| &mut memo.0[k].1) {
+        if h.len() > 3 && h[2].0 == m - 1.0 && m - h[1].0 < 12.0 { h[2] = JsNum(m); return (h[0].0, h[3].0); }
     }
     let rec = lots::resolve_rec_only(parcels, s, bbl);
     let cap = rec.as_ref().map_or(0.0, |r| lots::use_rentable_sf(r, "multifamily"));
     let unit_sf = match rec.as_ref() { Some(r) if cap > 0.0 => max(300.0, flats::flat_unit_sf(r, cap)), _ => 0.0 };
-    if let Some(memo) = memo {
-        let mut h: i32 = 0;
-        for c in bbl.encode_utf16() { h = h.wrapping_mul(31).wrapping_add(c as i32); }
-        let start = if hit.is_some() { m } else { m - ((h as f64).abs() % 12.0) };
-        memo.set(bbl, vec![JsNum(unit_sf), JsNum(start), JsNum(m), JsNum(cap)]);
-    }
-    unit_sf
+    let mut h: i32 = 0;
+    for c in bbl.encode_utf16() { h = h.wrapping_mul(31).wrapping_add(c as i32); }
+    let start = if had.is_some() { m } else { m - ((h as f64).abs() % 12.0) };
+    memo.set(bbl, vec![JsNum(unit_sf), JsNum(start), JsNum(m), JsNum(cap)]);
+    (unit_sf, cap)
 }
-struct RawBlock { bbl: String, units: f64, unit_sf: f64, psf: Option<f64>, street: bool, cap_u: Option<f64>, w: Option<f64>, lim_u: Option<f64>, rel: Option<f64>, fm: Option<f64>, mine: bool, cut: Option<f64>, fw: Option<f64>, ra: bool }
-fn raw_blocks(s: &GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, all: bool) -> (Vec<RawBlock>, f64) {
+struct RawBlock<'s> { bbl: &'s str, units: f64, unit_sf: f64, psf: Option<f64>, street: bool, cap_u: Option<f64>, w: Option<f64>, lim_u: Option<f64>, rel: Option<f64>, fm: Option<f64>, mine: bool, cut: Option<f64>, fw: Option<f64>, ra: bool }
+fn raw_blocks<'s>(s: &'s GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, all: bool) -> (Vec<RawBlock<'s>>, f64) {
     let mut raw = Vec::new();
     let (mut rs, mut sf) = (0.0, 0.0);
     if let Some(rolls) = s.econ.flatRolls.as_ref() {
         for (bbl, roll) in &rolls.0 {
             if !(roll.occ.0 > 0.0) && !all { continue; }
-            let unit_sf = block_unit_sf(s, parcels, bbl, Some(memo));
+            let (unit_sf, cap_sf) = block_unit_sf(s, parcels, bbl, memo);
             if !(unit_sf > 0.0) { continue; }
             let mut newest: Option<&FlatRollLItem> = None;
             for x in roll.l.as_deref().unwrap_or(&[]) { if newest.map_or(true, |n| x.endM.0 > n.endM.0) { newest = Some(x); } }
             let psf = opt(roll.ask).or(opt(roll.mkt)).or(newest.map(|n| n.rent.0));
             let fw = match psf { Some(p) => free_weeks_for(p, in_place_psf(roll.l.as_deref())), None => 0.0 };
             if let Some(p) = psf { rs += p * roll.occ.0; sf += roll.occ.0; }
-            let cap_sf = memo.get(bbl.as_str()).and_then(|v| v.get(3)).map_or(0.0, |x| x.0);
             if all && psf.is_none() { continue; }
             raw.push(if all {
                 let rel = if truthy(or(roll.ask, 0.0)) && truthy(or(roll.mkt, 0.0)) { roll.ask.unwrap().0 / roll.mkt.unwrap().0 } else { 1.0 };
-                RawBlock { bbl: bbl.clone(), units: roll.occ.0 / unit_sf, unit_sf, psf, street: true, cap_u: Some(cap_sf / unit_sf), w: Some(or(roll.w, 1.0)),
+                RawBlock { bbl, units: roll.occ.0 / unit_sf, unit_sf, psf, street: true, cap_u: Some(cap_sf / unit_sf), w: Some(or(roll.w, 1.0)),
                     lim_u: Some(or(roll.lim, 2.0 * unit_sf) / unit_sf), rel: Some(rel), fm: opt(roll.fm), mine: false, cut: None, fw: Some(fw), ra: false }
             } else {
-                RawBlock { bbl: bbl.clone(), units: roll.occ.0 / unit_sf, unit_sf, psf, street: false, cap_u: None, w: None, lim_u: None, rel: None, fm: None, mine: false, cut: None, fw: None, ra: false }
+                RawBlock { bbl, units: roll.occ.0 / unit_sf, unit_sf, psf, street: false, cap_u: None, w: None, lim_u: None, rel: None, fm: None, mine: false, cut: None, fw: None, ra: false }
             });
         }
     }
@@ -2263,7 +2351,7 @@ fn raw_blocks(s: &GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, all: boo
             let fw = match own { Some(o) => max(0.0, min(12.0, round(o))), None => if h.flatsPricing == Some(HoldingFlatsPricing::Office) { free_weeks_for(d.2, in_place_psf(h.flats.as_ref().and_then(|f| f.l.as_deref()))) } else { 0.0 } };
             let ask = if own.is_some() { d.2 * (1.0 - fw / 52.0) } else { d.2 };
             raw.push(RawBlock {
-                bbl: h.bbl.clone(), units, unit_sf, psf: Some(ask), street: false, cap_u: Some(cap_u), w: Some(d.0), lim_u: Some(d.1 / unit_sf),
+                bbl: &h.bbl, units, unit_sf, psf: Some(ask), street: false, cap_u: Some(cap_u), w: Some(d.0), lim_u: Some(d.1 / unit_sf),
                 rel: Some(if d.3 > 0.0 { ask / d.3 } else { 1.0 }), fm: h.flats.as_ref().and_then(|f| opt(f.fm)), mine: true, cut: if cut_by_owner { Some(units) } else { None },
                 fw: Some(fw), ra: h.flatsRenew == Some(HoldingFlatsRenew::Ask),
             });
@@ -2275,7 +2363,7 @@ fn raw_blocks(s: &GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, all: boo
         let cap = lots::use_rentable_sf(&rec, "multifamily");
         if !(cap > 0.0) { continue; }
         let unit_sf = max(300.0, flats::flat_unit_sf(&rec, cap));
-        raw.push(RawBlock { bbl: h.bbl.clone(), units: occ * cap / unit_sf, unit_sf, psf: None, street: false, cap_u: None, w: None, lim_u: None, rel: None, fm: None, mine: false, cut: None, fw: None, ra: false });
+        raw.push(RawBlock { bbl: &h.bbl, units: occ * cap / unit_sf, unit_sf, psf: None, street: false, cap_u: None, w: None, lim_u: None, rel: None, fm: None, mine: false, cut: None, fw: None, ra: false });
     }
     (raw, psf_avg)
 }
@@ -2304,9 +2392,9 @@ fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
     r.unitMemo = Some(memo);
     // each block's number in the register: the one it has, or the next for a block it has not met
     let known: HashMap<&str, usize> = r.blocks.iter().enumerate().map(|(i, b)| (b.as_str(), i)).collect();
-    let had: Vec<Option<usize>> = raw.iter().map(|x| known.get(x.bbl.as_str()).copied()).collect();
-    let mut met: HashMap<String, usize> = HashMap::default();
-    let mut idx_of = |r: &mut Reg, k: usize, bbl: String| had[k].unwrap_or_else(|| *met.entry(bbl).or_insert_with_key(|bbl| { r.blocks.push(bbl.clone()); r.blocks.len() - 1 }));
+    let had: Vec<Option<usize>> = raw.iter().map(|x| known.get(x.bbl).copied()).collect();
+    let mut met: HashMap<&str, usize> = HashMap::default();
+    let mut idx_of = |r: &mut Reg, k: usize, bbl| had[k].unwrap_or_else(|| *met.entry(bbl).or_insert_with(|| { r.blocks.push(bbl.to_string()); r.blocks.len() - 1 }));
     let mut list: Vec<Block> = Vec::with_capacity(raw.len());
     let (mut cum, mut done) = (0.0, 0.0);
     let wI = r.wIsland.0;
@@ -2468,13 +2556,19 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
     // the block each index is, and its renters in the register's order
     let mut at: Vec<Option<&Block>> = vec![None; r.blocks.len()];
     for b in mine.iter().chain(&street) { at[b.idx] = Some(b); }
-    let mut homes: Vec<Vec<usize>> = vec![Vec::new(); at.len()];
-    for i in 0..n_of(r) { if a.ten.get(i) == TEN_RENT { let bi = a.blk.get(i) as usize; if at.get(bi).is_some_and(|b| b.is_some()) { homes[bi].push(i); } } }
+    let mut lives: Vec<(usize, usize)> = Vec::new();
+    for i in 0..n_of(r) { if a.ten.get(i) == TEN_RENT { let bi = a.blk.get(i) as usize; if at.get(bi).is_some_and(|b| b.is_some()) { lives.push((bi, i)); } } }
+    // (block `k`'s stand in `homes` from `from[k]` to `from[k + 1]`)
+    let mut from = vec![0; at.len() + 1];
+    for (bi, _) in &lives { from[bi + 1] += 1; }
+    for k in 0..at.len() { from[k + 1] += from[k]; }
+    let (mut next, mut homes) = (from.clone(), vec![0; lives.len()]);
+    for (bi, i) in lives { homes[next[bi]] = i; next[bi] += 1; }
     // each block's leases by end and rent, in the order first met, a block's all worked out on one lane
     let mut leases: Vec<Vec<FlatRollLItem>> = lanes::each(at.len(), 64, |k| {
         let Some(b) = at[k] else { return Vec::new() };
         let (mut l, mut keys): (Vec<FlatRollLItem>, Vec<(u64, u64)>) = (Vec::new(), Vec::new());
-        for &i in &homes[k] {
+        for &i in &homes[from[k]..from[k + 1]] {
             let (sf, rent, end) = (a.wt.get(i) * b.unit_sf, fixed((12.0 * a.rent.get(i)) / b.unit_sf, 2), a.leaseEnd.get(i));
             let key = (key_bits(end), key_bits(rent));
             match keys.iter().position(|x| *x == key) { Some(j) => l[j].sf.0 += sf, None => { keys.push(key); l.push(FlatRollLItem { sf: JsNum(sf), rent: JsNum(rent), endM: JsNum(end) }); } }
@@ -2618,31 +2712,49 @@ fn kind_key(a: &Cols, i: usize) -> [i32; 8] {
 fn consolidate(R: &mut Rand, r: &mut Reg, a: &mut Cols) {
     let n = n_of(r);
     let mut rows: Vec<([i32; 8], f64, usize)> = (0..n).filter(|&i| a.ten.get(i) != TEN_RENT).map(|i| (kind_key(a, i), a.yperm.get(i), i)).collect();
-    rows.sort_by(|p, q| p.0.cmp(&q.0).then(p.1.total_cmp(&q.1)).then(p.2.cmp(&q.2)));
+    rows.sort_unstable_by(|p, q| p.0.cmp(&q.0).then(p.1.total_cmp(&q.1)).then(p.2.cmp(&q.2)));
     let wt: Vec<f64> = rows.iter().map(|x| a.wt.get(x.2)).collect();
+    let kinds: Vec<usize> = rows.chunk_by(|p, q| p.0 == q.0).map(|k| k.len()).collect();
     // the light rows of each kind, in bundles that reach the bar (what is left over joins the kind's last bundle)
     let bundles = |bar: f64| -> (Vec<Vec<usize>>, usize) {
         let (mut out, mut heavy): (Vec<Vec<usize>>, usize) = (Vec::new(), 0);
         let mut at = 0;
-        while at < rows.len() {
-            let (kind, first) = (rows[at].0, out.len());
+        for n in &kinds {
+            let first = out.len();
             let (mut open, mut sum): (Vec<usize>, f64) = (Vec::new(), 0.0);
-            while at < rows.len() && rows[at].0 == kind {
-                if wt[at] >= bar { heavy += 1; } else {
-                    open.push(at); sum += wt[at];
+            for k in at..at + n {
+                if wt[k] >= bar { heavy += 1; } else {
+                    open.push(k); sum += wt[k];
                     if sum >= bar { out.push(std::mem::take(&mut open)); sum = 0.0; }
                 }
-                at += 1;
             }
+            at += n;
             if open.is_empty() { continue; }
             if out.len() > first { out.last_mut().unwrap().append(&mut open); } else { out.push(open); }
         }
         (out, heavy)
     };
+    // the rows a bar leaves: its bundles and its heavy rows, counted
+    let left_at = |bar: f64| -> usize {
+        let (mut left, mut at) = (0, 0);
+        for n in &kinds {
+            let (mut bundled, mut open, mut sum) = (0, false, 0.0);
+            for w in &wt[at..at + n] {
+                if *w >= bar { left += 1; } else {
+                    open = true; sum += w;
+                    if sum >= bar { bundled += 1; open = false; sum = 0.0; }
+                }
+            }
+            at += n;
+            left += if open { bundled.max(1) } else { bundled };
+        }
+        debug_assert_eq!(left, { let (b, heavy) = bundles(bar); b.len() + heavy });
+        left
+    };
     let target = (MERGE_TO * MAX_AGENTS) as usize;
     // at twice the mean weight of the target's rows, half of them would do: the bar is below it
     let (mut lo, mut hi) = (0.0, 2.0 * wt.iter().sum::<f64>() / target as f64);
-    for _ in 0..24 { let mid = (lo + hi) / 2.0; let (b, heavy) = bundles(mid); if b.len() + heavy > target { lo = mid; } else { hi = mid; } }
+    for _ in 0..24 { let mid = (lo + hi) / 2.0; if left_at(mid) > target { lo = mid; } else { hi = mid; } }
     let mut gone = Marks::new(n);
     for b in bundles(hi).0 {
         let w: f64 = b.iter().map(|&k| wt[k]).sum();
@@ -2981,11 +3093,11 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             if t == TEN_OWN { let v = a.hval.get(i) * gH; a.hval.set(i, v); }
         }
         // every slot in the labour force, and whether its firm has gone
-        let slots = gather(n0, |i, v| for k in 0..3 {
+        let slots = gather_parts(4096, n0, |i, v| for k in 0..3 {
             let x = emp_g(&a, k, i);
             if x != EMP_NONE && x != EMP_RETIRED { v.push((i, k, x, D.as_ref().is_some_and(|D| is_placed(x) && D.place(x).is_none()))); }
         });
-        for (i, k, x, shut) in slots {
+        for (i, k, x, shut) in slots.into_iter().flatten() {
             let w = a.wt.get(i);
             let out = x != EMP_UNEMP && (shut || mo.R.u() < sep);
             if out { emp_c(&mut a, k).set(i, EMP_UNEMP); un_c(&mut a, k).set(i, 0.0); add(&mut r.flow.layoffs, w); }
@@ -3211,26 +3323,26 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     }
     // households.ts: what the street offers a sitting tenant as it answers its renewal (step 4)
     let GEO = job_geo(s, parcels, &r, &a, &mo.x, &B.list, by_hh);
-    let V0 = flat_value_ctx(&r, &a, &mo.x, &B.list, by_hh, GEO.as_ref());
-    let terms: Vec<_> = B.list.iter().map(FlatTerms::of).collect();
-    let mut street0: Vec<(usize, f64, f64)> = Vec::new();
+    let terms = lanes::each(B.list.len(), 400, |k| FlatTerms::of(&B.list[k], GEO.as_ref()));
+    let V0 = flat_value_ctx(&r, &a, &mo.x, &B.list, &terms, by_hh, GEO.as_ref());
+    // the street's flats to let: the block, the face a month, the room and the listing's weight
+    let mut street0: Vec<(usize, f64, f64, f64)> = Vec::new();
     if by_hh { for bk in 0..B.list.len() { let b = &B.list[bk];
         if !(b.street || b.mine) || b.lim_u == Some(0.0) { continue; }
         let room = b.cap_u.unwrap_or(0.0).floor() - at_start[b.idx].0;
-        if room > 0.0 { street0.push((bk, room, room / r.wIsland.0)); } } }
-    let street_weights: Vec<_> = street0.iter().map(|&(bk, _, free)| B.list[bk].w.unwrap_or(1.0) * max(0.0, free)).collect();
+        if room > 0.0 { street0.push((bk, terms[bk].face, room, b.w.unwrap_or(1.0) * max(0.0, room / r.wIsland.0))); } } }
     // a renter's look at the street: the value of looking on, its own flat's, and the scale of its taste (None: it cannot pay for the island)
-    let look_round = |r: &Reg, a: &Cols, x: &X, i: usize, bk: usize, values: &mut Vec<f64>| -> Option<(f64, f64, f64)> {
+    let look_round = |r: &Reg, a: &Cols, x: &X, i: usize, bk: usize, [values, ws, pull]: &mut [Vec<f64>; 3]| -> Option<(f64, f64, f64)> {
         if !budget_of(r, a, i, x, 0.0, 1.0).is_some_and(|bu| bu > 0.0) { return None; }
         let (w, hv) = (a.wt.get(i), household_view(r, a, i, x, &V0, 0.0));
-        values.clear();
+        values.clear(); ws.clear();
         let mut w_aff = 0.0;
-        for (&(bk, room, _), &lw) in street0.iter().zip(&street_weights) {
-            let affordable = terms[bk].face <= hv.screen;
-            if affordable { w_aff += lw; }
-            values.push(if affordable && room >= w && lw > 0.0 { flat_value(&hv, &terms[bk], &V0) } else { f64::NEG_INFINITY });
+        for &(bk, face, room, lw) in &street0 {
+            if !(face <= hv.screen) { continue; }
+            w_aff += lw;
+            if room >= w && lw > 0.0 { values.push(flat_value(&hv, &terms[bk], &V0)); ws.push(lw); }
         }
-        Some((reserve_core(&hv, values, |k| street_weights[k], w_aff, NOTICE_M as usize + 1)[NOTICE_M as usize], flat_value(&hv, &terms[bk], &V0), hv.sig))
+        Some((reserve_core(&hv, values, |k| ws[k], pull, w_aff, NOTICE_M as usize + 1)[NOTICE_M as usize], flat_value(&hv, &terms[bk], &V0), hv.sig))
     };
     // what buying would cost a renter against the flat it is offered (None: it cannot, or the town's buyers are not known yet)
     let buying = |mo: &Mo, r: &Reg, a: &Cols, i: usize, rent: f64| if D.is_some() && r.ownMu.is_some() { buy_check(a, i, &H, buy_rent(mo, r, a, i, rent)) } else { None };
@@ -3242,12 +3354,12 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         if a.ten.get(i) != TEN_RENT || gone.get(i) || !(a.leaseEnd.get(i) <= m + NOTICE_M && a.renew.get(i) == 0.0) || a.taste.get(i).is_nan() { return; }
         if let Some(bk) = B.at(a.blk.get(i)).filter(|bk| B.list[*bk].street || B.list[*bk].mine) { v.push((i, bk)); }
     });
-    let looks = lanes::each_with(due.len(), 1 + 2000 / street0.len().max(1), Vec::new, |values, k| {
+    let looks = lanes::each_with(due.len(), 1 + 2000 / street0.len().max(1), Default::default, |values, k| {
         let (i, bk) = due[k];
         (buying(&mo, &r, &a, i, renewal_offer(&B.list[bk])), look_round(&r, &a, &mo.x, i, bk, values))
     });
     let mut looked = due.iter().map(|d| d.0).zip(looks).peekable();
-    let mut values = Vec::new();
+    let mut values = Default::default();
     // (a block starts with room for the rows it had)
     let mut in_block: Vec<Vec<usize>> = at_start.iter().map(|x| Vec::with_capacity(x.1)).collect();
     let mut resid_movers: Vec<usize> = Vec::new();
@@ -3364,6 +3476,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     if rooms.is_empty() && by_hh { for &c in &want { unmet += (a.wt.get(c) / r.wIsland.0).floor() * r.wIsland.0; } }
     if !rooms.is_empty() {
         let list_w = |x: &RoomX| x.bw * max(0.0, x.free);
+        // full now, with a flat still to come free: no card is left there
+        let passed = |x: &RoomX| x.room == 0.0 && x.empty > 0.0;
         // the blocks' doors in order, and each room's place among them (they go to `mo` when the touring is done)
         let (mut order, mut doors, mut door_of): (Vec<usize>, Vec<Door>, Vec<usize>) = (Vec::new(), Vec::new(), Vec::new());
         let mut door_ix: HashMap<usize, usize> = HashMap::default();
@@ -3374,6 +3488,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             if k < doors.len() { doors[k] = d; } else { order.push(b.idx); doors.push(d); }
             door_of.push(k);
         }
+        // the cards left at the doors, in order: the door, and the rent over the market's
+        let mut cards: Vec<(usize, f64)> = Vec::new();
         let mut seekers: Vec<(usize, f64)> = Vec::new();
         let mut ready: Vec<usize> = Vec::new();
         for i in 0..n_of(&r) { if !gone.get(i) && ready_to_rent(&r, &a, i) { ready.push(i); } }
@@ -3387,11 +3503,12 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         }
         for &c in &resid_movers { seekers.push((c, 1.0)); }
         shuffle(&mut mo.R, &mut seekers);
-        let V = flat_value_ctx(&r, &a, &mo.x, &B.list, by_hh, GEO.as_ref());
+        let V = flat_value_ctx(&r, &a, &mo.x, &B.list, &terms, by_hh, GEO.as_ref());
         // The advertised weight includes future vacancies. Only room changes
         // on signing, so rebuild the available tour in original listing order.
         let weights: Vec<_> = rooms.iter().map(list_w).collect();
         let even = weights.iter().all(|w| *w >= 0.0);
+        let faces: Vec<_> = rooms.iter().map(|x| terms[x.bk].face).collect();
         /// A seeker's round of the rooms as they stand: those it can carry the rent of (`tour`) and their weights' running
         /// sums (and their `guide_of`), and of each what the flat is worth to it (-inf: no room for it) and its pull against the best
         /// (`mx`), with their sum. `place`: where each room stands on the tour, one more (0: not on it).
@@ -3409,8 +3526,9 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             tour.clear(); place.clear(); cum.clear(); values.clear(); pull.clear();
             place.resize(rooms.len(), 0);
             let mut w_tour = 0.0;
+            let screen = hv.as_ref().map(|hv| hv.screen);
             for (k, x) in rooms.iter().enumerate() {
-                if !hv.as_ref().map_or(true, |hv| terms[x.bk].face <= hv.screen) { continue; }
+                if screen.is_some_and(|most| !(faces[k] <= most)) { continue; }
                 tour.push(k);
                 place[k] = tour.len() as u32;
                 w_tour += weights[k];
@@ -3418,10 +3536,13 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 if let Some(hv) = hv.as_ref() { values.push(if x.room >= need && weights[k] > 0.0 { flat_value(hv, &terms[x.bk], &V) } else { f64::NEG_INFINITY }); }
             }
             let mx = best_of(&values);
-            let sum = hv.as_ref().map_or(0.0, |hv| pull_of(hv, &values, |t| weights[tour[t]], mx, |p| pull.push(p)));
+            let sum = hv.as_ref().map_or(0.0, |hv| pull_of(hv, &values, |t| weights[tour[t]], mx, &mut pull));
             Round { budget, hv, tour, place, guide: guide_of(&cum), cum, values, pull, mx, sum }
         };
         let (mut seen, mut u, mut can): (Vec<usize>, Vec<f64>, Vec<bool>) = (Vec::new(), Vec::new(), Vec::new());
+        // the rooms with a flat to let as they stand, in their order
+        let mut lets: Vec<usize> = (0..rooms.len()).filter(|&k| rooms[k].room > 0.0).collect();
+        let mut open: (Vec<usize>, Vec<f64>) = Default::default();
         // The rounds are worked out over the cores, a batch of seekers at a time. One seeker's turn changes nothing
         // another's round reads but the rooms it signs for (a lease splits a household's weight; a mover within the
         // island writes its own row): those let since the batch began (`taken`, with the room they had) are put right at its turn.
@@ -3457,19 +3578,19 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                     let top = if top_gone { best_of(values) } else { mx };
                     // the same best: every other room's pull is what it was (one that is gone: 0), and only the sum is made again
                     if top.to_bits() == mx.to_bits() { sum = 0.0; for p in pull.iter() { sum += p; } }
-                    else { mx = top; sum = pull_of(hv, values, |t| weights[tour[t]], mx, |_| {}); }
+                    else { mx = top; sum = pull_of(hv, values, |t| weights[tour[t]], mx, pull); }
                 }
                 debug_assert!({ let now = round_of(&r, &a, &mo.x, &rooms, c, Round::default()); now.tour == *tour && now.cum == *cum && now.values == *values && now.mx == mx && now.sum.to_bits() == sum.to_bits() });
                 reserve_from(hv, mx, sum, w_tour, NOTICE_M as usize)
             });
             // the listings on its tour with room now, and their running sums: made at the first look that finds none among the six
-            let with_room = |rooms: &[RoomX]| -> (Vec<usize>, Vec<f64>) {
-                let list: Vec<usize> = tour.iter().copied().filter(|&k| rooms[k].room > 0.0).collect();
+            let with_room = |rooms: &[RoomX], lets: &[usize], (list, cum): &mut (Vec<usize>, Vec<f64>)| {
+                list.clear(); list.extend(lets.iter().copied().filter(|&k| place[k] > 0));
+                debug_assert!(list.iter().copied().eq(tour.iter().copied().filter(|&k| rooms[k].room > 0.0)));
                 let mut w = 0.0;
-                let cum = list.iter().map(|&k| { w += weights[k]; w }).collect();
-                (list, cum)
+                cum.clear(); cum.extend(list.iter().map(|&k| { w += weights[k]; w }));
             };
-            let mut open: Option<(Vec<usize>, Vec<f64>)> = None;
+            let mut opened = false;
             let mut h = n;
             while h > 0.0 && !gone.get(c) {
                 let h_ts = h;
@@ -3479,7 +3600,11 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 while left >= 0 && !signed {
                     seen.clear();
                     draw_shortlist(&mut mo.R, &mut seen, tour, cum, guide, &weights, even);
-                    if !seen.iter().any(|&x| rooms[x].room > 0.0) { let (list, cum) = open.get_or_insert_with(|| with_room(&rooms)); if !list.is_empty() { draw_shortlist(&mut mo.R, &mut seen, list, cum, &[], &weights, even); } }
+                    if !seen.iter().any(|&x| rooms[x].room > 0.0) {
+                        if !opened { opened = true; with_room(&rooms, &lets, &mut open); }
+                        let (list, cum) = &open;
+                        if !list.is_empty() { draw_shortlist(&mut mo.R, &mut seen, list, cum, &[], &weights, even); }
+                    }
                     let mut pick: Option<usize> = None;
                     match hv.as_ref() {
                         None => {
@@ -3490,21 +3615,28 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                         }
                         Some(hv) => {
                             let head = taste_head(a.id.get(c), h_ts);
-                            u.clear(); u.extend(seen.iter().map(|&xk| { let x = &rooms[xk]; flat_value(hv, &terms[x.bk], &V) + hv.sig * taste_at(head, x.idx) }));
                             can.clear(); can.extend(seen.iter().map(|&xk| { let x = &rooms[xk]; x.room >= need && terms[x.bk].face <= hv.screen }));
+                            // (what the flat is worth to it is on its round where there was room for it; one it cannot
+                            // have and leaves no card at is not asked)
+                            u.clear(); u.extend(seen.iter().zip(&can).map(|(&xk, can)| {
+                                let x = &rooms[xk];
+                                if !can && passed(x) { return f64::NAN; }
+                                let known = values[place[xk] as usize - 1];
+                                debug_assert!(known == f64::NEG_INFINITY || known.to_bits() == flat_value(hv, &terms[x.bk], &V).to_bits());
+                                (if known > f64::NEG_INFINITY { known } else { flat_value(hv, &terms[x.bk], &V) }) + hv.sig * taste_at(head, x.idx)
+                            }));
                             let mut best: i64 = -1;
                             for k in 0..seen.len() { if can[k] && (best < 0 || u[k] > u[best as usize]) { best = k as i64; } }
                             let bar = res.as_ref().unwrap()[left as usize];
                             for k in 0..seen.len() {
                                 let x = &rooms[seen[k]];
-                                if x.room == 0.0 && x.empty > 0.0 { continue; }
+                                if passed(x) { continue; }
                                 let mkt_unit = x.let_ / x.rel;
                                 if !(mkt_unit > 0.0) { continue; }
                                 let mut other = bar;
                                 for j in 0..seen.len() { if j != k && can[j] && u[j] > other { other = u[j]; } }
                                 let most = min(x.let_ * exp(u[k] - other), hv.screen * x.let_ / terms[x.bk].face);
-                                let d = &mut doors[door_of[seen[k]]];
-                                if k as i64 == best && u[k] >= bar && most >= x.let_ { d.h.push(log(most / mkt_unit)); } else { d.x.push(max(1e-9, most) / mkt_unit); }
+                                if k as i64 == best && u[k] >= bar && most >= x.let_ { doors[door_of[seen[k]]].h.push(log(most / mkt_unit)); } else { cards.push((door_of[seen[k]], max(1e-9, most) / mkt_unit)); }
                             }
                             if best >= 0 && u[best as usize] >= bar { pick = Some(seen[best as usize]); }
                         }
@@ -3519,18 +3651,21 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                     flats::record_deal(s, m, pb.rel.unwrap_or(1.0), pb.unit_sf * w_sign, false);
                     if pb.mine { let b = &mut B.list[rooms[pk].bk]; b.ins = Some(b.ins.unwrap_or(0.0) + w_sign); }
                     // its later looks draw from the rooms as they stood at its first
-                    if h > 0.0 { open.get_or_insert_with(|| with_room(&rooms)); }
+                    if h > 0.0 && !opened { opened = true; with_room(&rooms, &lets, &mut open); }
                     if !taken.iter().any(|x| x.0 == pk) { taken.push((pk, rooms[pk].room)); }
                     debug_assert!(w_sign >= 0.0);
                     rooms[pk].room -= w_sign;
+                    if !(rooms[pk].room > 0.0) { lets.retain(|k| *k != pk); }
                     signed = true;
                 }
             }
             done.lock().unwrap().push(round);
         }
-        // the cards left at each door were kept as rents over the market's: their logs
-        let logs = lanes::each(doors.len(), 32, |k| doors[k].x.iter().map(|x| fixed(log(*x), 4)).collect::<Vec<f64>>());
-        for (d, x) in doors.iter_mut().zip(logs) { d.x = x; }
+        // each door's cards, in the order they were left
+        let mut left = vec![0; doors.len()];
+        for c in &cards { left[c.0] += 1; }
+        for (d, n) in doors.iter_mut().zip(left) { d.x.reserve_exact(n); }
+        for (c, x) in cards.iter().zip(gather_by(512, cards.len(), |k, v| v.push(fixed(log(cards[k].1), 4)))) { doors[c.0].x.push(x); }
         mo.doors = Some((order.clone(), order.into_iter().zip(doors).collect()));
     }
     for &i in &resid_movers { if a.ten.get(i) == TEN_RENT && a.leaseEnd.get(i) <= m { r.flow.movedOut = JsNum(r.flow.movedOut.0 - a.wt.get(i)); to_mainland(&mut mo, &mut r, &mut a, i, &pool, &mut gone, Some(true)); } }
@@ -3680,7 +3815,12 @@ fn goal_of(mo: &Mo, r: &Reg, a: &Cols, i: usize, H: &HomeMkt) -> f64 {
 }
 /// Every household's savings over its goal, those that hold some, in the register's order.
 fn surpluses(mo: &Mo, r: &Reg, a: &Cols, H: &HomeMkt) -> Vec<(usize, f64)> {
-    gather(n_of(r), |i, v| { let x = a.sav.get(i) - goal_of(mo, r, a, i, H); if x > 0.0 { v.push((i, x)); } })
+    gather(n_of(r), |i, v| {
+        // (one that holds no more than its buffer holds no more than its goal: a deposit is never below nought)
+        if !(a.sav.get(i) > buffer_of(a, i) * max(0.0, a.yperm.get(i))) { return; }
+        let x = a.sav.get(i) - goal_of(mo, r, a, i, H);
+        if x > 0.0 { v.push((i, x)); }
+    })
 }
 /// households.ts investableSurplus: the town's savings over every household's goal, and the (weighted) households
 /// that hold some. None with no register.
@@ -3705,11 +3845,8 @@ pub fn commit_savings(s: &mut GameState, amount: f64, alloc: f64) -> (f64, f64) 
     let mo = mo_outside(s);
     let H = home_market(&mo.x);
     let r = s.households.as_ref().unwrap();
-    let mut over = surpluses(&mo, r, &a, &H);
-    // Array.prototype.sort is stable; the surpluses are finite
-    over.sort_by(|p, q| q.1.partial_cmp(&p.1).unwrap_or(std::cmp::Ordering::Equal));
     let (mut rest, mut taken, mut savers) = (amount, 0.0, 0.0);
-    for (i, x) in over {
+    for (i, x) in Largest::of(surpluses(&mo, r, &a, &H)) {
         if rest <= 0.0 { break; }
         let w = a.wt.get(i);
         let each = alloc * x;

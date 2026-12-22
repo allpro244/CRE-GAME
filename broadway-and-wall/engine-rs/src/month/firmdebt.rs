@@ -41,14 +41,14 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
         let r = &s.rivals[i];
         let ltv_max = mind::mind_of(s, r).ltvMax.0;
         let mut near: Vec<(&CityLoan, f64)> = Vec::new();
-        for x in firmbills::rows_of(s, &r.id) {
-            if !(x.balance.0 > 0.0) || x.heldBy.as_deref().is_some_and(|h| !h.is_empty()) || own.contains(&x.bbl) || !r.bbls.contains(&x.bbl) { continue; }
+        for x in firmbills::held_rows(s, r) {
+            if !(x.balance.0 > 0.0) || x.heldBy.as_deref().is_some_and(|h| !h.is_empty()) || own.contains(&x.bbl) { continue; }
             let hard = r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0);
             if hard <= month || hard - month > T::REFI_LEAD_M || r.balloonSale.as_ref().is_some_and(|b| b.get(&x.bbl).is_some()) { continue; }
             near.push((x, hard));
         }
         // each balloon's gap is its own read of the same books: shared out
-        let gaps = town.read(s, |lp, recs, _| super::lanes::read(s, lp, recs, near.len(), 1, |lp, recs, k| {
+        let gaps = town.read(s, |lp, recs, _| super::lanes::read(s, lp, recs, near.len(), firmbills::GAPS_A_LANE, |lp, recs, k| {
             let x = near[k].0;
             let a = mark::mark_asset(s, lp, r, &recs(&x.bbl)?, true);
             Some(x.balance.0 - dealview::street_refi_proceeds(s, a.v, a.noi, ltv_max, None, None).principal)

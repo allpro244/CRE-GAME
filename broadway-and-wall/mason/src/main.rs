@@ -6,7 +6,7 @@
 //!   mason far KEY W D FLOORS SHAPE GROUND [roof=none]     are the middle and far levels the same building, where the player meets them?
 //!   mason lot OUT.png KEY "x,y x,y x,y ..." FLOORS SHAPE GROUND [most=60] and the options of `look`     a lot of any outline (metres), as the city fits a design to it
 //!   mason row OUT.png KEY W D FLOORS SHAPE GROUND [n=14] [seed=1] and the options of `look`     two rows of houses back to back, as a block of narrow lots; a SHAPE, a GROUND or a finish of 0 is mixed
-//!   mason fuzz KEY W0 W1 F0 F1 [n=300]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole
+//!   mason fuzz KEY W0 W1 F0 F1 [n=300] [show=25] [deep=0]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole
 mod look;
 use mason::*;
 use std::io::Write;
@@ -53,6 +53,8 @@ fn main() {
         "fuzz" => {
             let (w0, w1, f0, f1) = (num(1), num(2), num(3), num(4));
             let n: usize = opt("n", "300").parse().unwrap_or(300);
+            let show: usize = opt("show", "25").parse().unwrap_or(25);
+            let deep: f64 = opt("deep", "0").parse().unwrap_or(0.0);
             let mut r = pyrand::Rand::new(opt("seed", "1").parse().unwrap_or(1));
             let (mut bad, mut most, mut slow, mut sum) = (0, [0usize; 3], [0f64; 3], [0usize; 3]);
             std::panic::set_hook(Box::new(|_| {}));
@@ -60,11 +62,11 @@ fn main() {
                 // even in the logarithm: as many small lots as large ones; one in six at an end of the range
                 let mut side = || { let t = if r.random() < 0.16 { (r.random() * 2.0).floor() } else { r.random() }; (w0 * (w1 / w0).powf(t) * 20.0).round() / 20.0 };
                 let (w, d) = (side(), side());
-                if w / d > 6.0 || d / w > 6.0 { continue }
+                if w / d > 6.0 || d / w > 6.0 || d < deep { continue }
                 let floors = (f0 * ((f1 + 0.99) / f0).powf(r.random())).floor().max(1.0) as u32;
                 let lot = Lot { w, d, floors, shape: 1 + (i % 3) as u8, ground: 1 + (i / 3 % 3) as u8 };
                 let at = format!("{w} {d} {floors} {} {}", lot.shape, lot.ground);
-                let mut say = |t: String| { bad += 1; if bad <= 25 { println!("  BAD {key} {at}: {t}") } };
+                let mut say = |t: String| { bad += 1; if bad <= show { println!("  BAD {key} {at}: {t}") } };
                 for l in 0..3u8 {
                     let t = std::time::Instant::now();
                     let made = std::panic::catch_unwind(|| building(key, lot, &roof, l));

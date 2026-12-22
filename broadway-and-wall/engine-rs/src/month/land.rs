@@ -8,9 +8,8 @@
 //! what crosses). A market or a lot that is refused has no price here: the
 //! TypeScript prices it in its own engine, and the reader reports it.
 
-use serde_json::{Map, Value};
 use crate::jsnum::min;
-use crate::land::market::{Market, Rec, REC_STRIDE};
+use crate::land::market::{Abate, Bands, DeskPx, LandQueue, LocBands, LocRisk, LossBy, Market, OpexIdx, PerClass, Rec, TenderExp, TierCtx, REC_STRIDE};
 use crate::land::{land_psf, market_ok, Ctx};
 use crate::state::types::{Econ, ParcelRecord};
 use crate::state::{JsMap, JsNum};
@@ -25,101 +24,50 @@ const CONSTRUCTION_LENDER: &str = "Alden Savings & Trust";
 struct Refused;
 type R<T> = Result<T, Refused>;
 
-/// landRs.ts clean: a copy refusing null (JSON's NaN and infinities too).
-fn clean(v: &Value) -> R<Value> {
-    Ok(match v {
-        Value::Null => return Err(Refused),
-        Value::Array(xs) => Value::Array(xs.iter().map(clean).collect::<R<_>>()?),
-        Value::Object(o) => { let mut out = Map::new(); for (k, x) in o { out.insert(k.clone(), clean(x)?); } Value::Object(out) }
-        x => x.clone(),
-    })
+/// `x === undefined ? absent : f(x)`, a refusal anywhere refusing the whole.
+fn may<X, U>(x: Option<X>, f: impl FnOnce(X) -> R<U>) -> R<Option<U>> { x.map(f).transpose() }
+/// A number as it crosses: refused where JSON has none for it (NaN, the infinities), -0 as 0.
+fn num(x: &JsNum) -> R<f64> { fin(x.0).map(|v| if v == 0.0 { 0.0 } else { v }) }
+fn nums(xs: &[JsNum]) -> R<Vec<f64>> { xs.iter().map(num).collect() }
+/// The use's row: looked for first at the use's own place, where a map of the four uses keeps it.
+fn use_row<'a, V>(m: &'a JsMap<V>, i: usize) -> Option<&'a V> {
+    match m.0.get(i) { Some((k, v)) if k == CLASSES[i] => Some(v), _ => m.get(CLASSES[i]) }
 }
-
-/// A field as `e.k` reads it: absent is undefined, null is null.
-fn get<'a>(o: &'a Value, k: &str) -> Option<&'a Value> { o.as_object().and_then(|m| m.get(k)) }
-
 /// landRs.ts byClass: the four classes present, each picked by `f`.
-fn by_class(d: Option<&Value>, f: &dyn Fn(&Value) -> R<Value>) -> R<Option<Value>> {
-    let d = match d { None => return Ok(None), Some(Value::Null) => return Err(Refused), Some(d) => d };
-    let mut out = Map::new();
-    for u in CLASSES { if let Some(x) = get(d, u) { out.insert(u.into(), f(x)?); } }
-    Ok(Some(Value::Object(out)))
-}
-fn id(x: &Value) -> R<Value> { Ok(x.clone()) }
-/// `{ a: x.a, b: x.b, … }` of an object (a field absent stays absent; a non-object is refused, as a TypeError would be).
-fn pick(x: &Value, ks: &[&str]) -> R<Value> {
-    if !x.is_object() { return Err(Refused); }
-    let mut out = Map::new();
-    for k in ks { if let Some(v) = get(x, k) { out.insert((*k).into(), v.clone()); } }
-    Ok(Value::Object(out))
-}
-/// `x && f(x)`: undefined stays undefined, null is refused.
-fn and(x: Option<&Value>, f: &dyn Fn(&Value) -> R<Value>) -> R<Option<Value>> {
-    match x { None => Ok(None), Some(Value::Null) => Err(Refused), Some(x) => f(x).map(Some) }
+fn by_class<V, U>(m: &JsMap<V>, f: impl Fn(&V) -> R<U>) -> R<PerClass<U>> {
+    let row = |i: usize| may(use_row(m, i), &f);
+    Ok(PerClass { office: row(0)?, retail: row(1)?, multifamily: row(2)?, industrial: row(3)? })
 }
 
-fn market_value(e: &Value) -> R<Value> {
-    let mut m = Map::new();
-    let mut put = |k: &str, v: Option<Value>| { if let Some(v) = v { m.insert(k.into(), v); } };
-    for k in ["locIdxMean", "landIdx", "cpi", "costIdx", "costInputIdx", "indexRate", "landSeedW",
-        "locIdxDevP90", "creditIdx", "constructionAppetite", "taxMult", "priceLevel"] {
-        put(k, get(e, k).cloned());
-    }
-    put("tenderExp", and(get(e, "tenderExp"), &|t| pick(t, &["loads", "markup"]))?);
-    for k in ["locIdxMeanBy", "cityVac", "streetVac", "sublet", "stock", "pipeline", "classDrvTrend", "rentIdx", "effRentIdx",
-        "rentExp", "capRate", "occupied", "absorb12", "turnMeas", "pool", "darkSf", "landSigma", "filed", "planRho", "capFit"] {
-        put(k, by_class(get(e, k), &id)?);
-    }
-    put("locRisk", by_class(get(e, "locRisk"), &|t| pick(t, &["prem"]))?);
-    put("landQueue", by_class(get(e, "landQueue"), &|q| pick(q, &["psf", "ahead", "total", "absYr", "r"]))?);
-    put("bands", by_class(get(e, "bands"), &|b| pick(b, &["stock", "occ", "rent", "read"]))?);
-    put("locBands", by_class(get(e, "locBands"), &|b| pick(b, &["w", "rent", "read"]))?);
-    put("tierCtx", and(get(e, "tierCtx"), &|t| {
-        let mut o = pick(t, &["month"])?;
-        if let Some(v) = by_class(get(t, "vintage"), &id)? { o.as_object_mut().unwrap().insert("vintage".into(), v); }
-        Ok(o)
-    })?);
-    put("opexIdx", and(get(e, "opexIdx"), &|o| pick(o, &["labour", "energy", "ins"]))?);
+/// landRs.ts landMarketRs: the econ's fields the land kernel reads, picked off it.
+fn econ_fields(e: &Econ) -> R<Market> {
+    let one = |x: &Option<JsNum>| may(x.as_ref(), num);
+    let uses = |x: &Option<JsMap<JsNum>>| may(x.as_ref(), |m| by_class(m, num));
     // e.deskPx?.[CONSTRUCTION_LENDER]
-    let px = match get(e, "deskPx") { None => None, Some(Value::Null) => None, Some(d) => get(d, CONSTRUCTION_LENDER) };
-    put("desk", and(px, &|p| {
-        let loss = |d: Option<&Value>| -> R<Value> { pick(d.ok_or(Refused)?, &["construction", "land"]) };
-        let mut o = pick(p, &["fund", "opex"])?;
-        let om = o.as_object_mut().unwrap();
-        om.insert("el".into(), loss(get(p, "el"))?);
-        om.insert("cap".into(), loss(get(p, "cap"))?);
-        Ok(o)
-    })?);
-    // e.gov?.policy.abate ?? undefined
-    let abate = match get(e, "gov") { None | Some(Value::Null) => None, Some(g) => get(g, "policy").and_then(|p| get(p, "abate")).filter(|a| !a.is_null()) };
-    put("abate", and(abate, &|a| pick(a, &["pct", "years"]))?);
-    clean(&Value::Object(m))
-}
-
-/// A field of the economy as its JSON writes it: absent when an optional field is unset.
-trait Field {
-    fn field(&self) -> Option<serde_json::Result<Value>>;
-}
-impl<T: serde::Serialize> Field for Option<T> {
-    fn field(&self) -> Option<serde_json::Result<Value>> { self.as_ref().map(serde_json::to_value) }
-}
-impl Field for crate::state::JsNum {
-    fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) }
-}
-impl<V: serde::Serialize> Field for crate::state::JsMap<V> {
-    fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) }
-}
-/// The economy's JSON, only the fields `market_value` reads: each written as the
-/// whole economy's JSON writes it (the whole was written for every call before,
-/// street rolls and all, which was most of a firm's month in Rust).
-fn econ_fields(e: &Econ) -> Option<Value> {
-    let mut m = Map::new();
-    macro_rules! put { ($($f:ident),*) => { $( if let Some(v) = e.$f.field() { m.insert(stringify!($f).into(), v.ok()?); } )* } }
-    put!(locIdxMean, landIdx, cpi, costIdx, costInputIdx, indexRate, landSeedW, locIdxDevP90, creditIdx,
-        constructionAppetite, taxMult, priceLevel, tenderExp, locIdxMeanBy, cityVac, streetVac, sublet, stock, pipeline,
-        classDrvTrend, rentIdx, effRentIdx, rentExp, capRate, occupied, absorb12, turnMeas, pool, darkSf, landSigma, filed,
-        planRho, capFit, locRisk, landQueue, bands, locBands, tierCtx, opexIdx, deskPx, gov);
-    Some(Value::Object(m))
+    let desk = e.deskPx.as_ref().and_then(|d| d.get(CONSTRUCTION_LENDER));
+    let loss = |d: &JsMap<JsNum>| -> R<LossBy> { Ok(LossBy { construction: may(d.get("construction"), num)?, land: may(d.get("land"), num)? }) };
+    Ok(Market {
+        gen: 0,
+        locIdxMean: one(&e.locIdxMean)?, landIdx: num(&e.landIdx)?, cpi: one(&e.cpi)?, costIdx: num(&e.costIdx)?,
+        costInputIdx: one(&e.costInputIdx)?, indexRate: Some(num(&e.indexRate)?), landSeedW: one(&e.landSeedW)?, locIdxDevP90: one(&e.locIdxDevP90)?,
+        creditIdx: Some(num(&e.creditIdx)?), constructionAppetite: one(&e.constructionAppetite)?, taxMult: one(&e.taxMult)?, priceLevel: one(&e.priceLevel)?,
+        tenderExp: may(e.tenderExp.as_ref(), |t| Ok(TenderExp { loads: nums(&t.loads)?, markup: nums(&t.markup)? }))?,
+        locIdxMeanBy: uses(&e.locIdxMeanBy)?, cityVac: Some(by_class(&e.cityVac, num)?), streetVac: uses(&e.streetVac)?, sublet: uses(&e.sublet)?,
+        stock: Some(by_class(&e.stock, num)?), pipeline: Some(by_class(&e.pipeline, num)?), classDrvTrend: uses(&e.classDrvTrend)?,
+        rentIdx: by_class(&e.rentIdx, num)?, effRentIdx: uses(&e.effRentIdx)?, rentExp: uses(&e.rentExp)?, capRate: by_class(&e.capRate, num)?,
+        occupied: Some(by_class(&e.occupied, num)?), absorb12: Some(by_class(&e.absorb12, num)?), turnMeas: uses(&e.turnMeas)?, pool: uses(&e.pool)?,
+        darkSf: uses(&e.darkSf)?, landSigma: uses(&e.landSigma)?, filed: uses(&e.filed)?, planRho: uses(&e.planRho)?,
+        capFit: may(e.capFit.as_ref(), |m| by_class(m, |f| Ok(vec![num(&f.0)?, num(&f.1)?, num(&f.2)?])))?,
+        locRisk: may(e.locRisk.as_ref(), |m| by_class(m, |r| Ok(LocRisk { prem: nums(&r.prem)? })))?,
+        landQueue: may(e.landQueue.as_ref(), |m| by_class(m, |q| Ok(LandQueue { psf: nums(&q.psf)?, ahead: nums(&q.ahead)?, total: num(&q.total)?, absYr: num(&q.absYr)?, r: num(&q.r)? })))?,
+        bands: may(e.bands.as_ref(), |m| by_class(m, |b| Ok(Bands { stock: nums(&b.stock)?, occ: nums(&b.occ)?, rent: nums(&b.rent)?, read: may(b.read.as_deref(), nums)? })))?,
+        locBands: may(e.locBands.as_ref(), |m| by_class(m, |b| Ok(LocBands { w: nums(&b.w)?, rent: nums(&b.rent)?, read: may(b.read.as_deref(), nums)? })))?,
+        tierCtx: may(e.tierCtx.as_ref(), |t| Ok(TierCtx { month: num(&t.month)?, vintage: Some(by_class(&t.vintage, num)?) }))?,
+        opexIdx: may(e.opexIdx.as_ref(), |o| Ok(OpexIdx { labour: num(&o.labour)?, energy: num(&o.energy)?, ins: num(&o.ins)? }))?,
+        desk: may(desk, |p| Ok(DeskPx { fund: num(&p.fund)?, opex: num(&p.opex)?, el: loss(&p.el)?, cap: loss(&p.cap)? }))?,
+        // e.gov?.policy.abate ?? undefined
+        abate: may(e.gov.as_ref().and_then(|g| g.policy.abate.val()), |a| Ok(Abate { pct: num(&a.pct)?, years: num(&a.years)? }))?,
+    })
 }
 
 /// The economy as the land under a deed is priced on it: for LandPx and market_of alone, which read none of the big
@@ -143,8 +91,7 @@ pub fn econ_for_land(s: &mut crate::state::types::GameState) -> Econ {
 pub fn market_of(e: &Econ) -> Option<Market> { market_kept(e).map(|m| (*m).clone()) }
 /// market_of, the kept market itself: for a reader that only prices on it.
 pub fn market_kept(e: &Econ) -> Option<Arc<Market>> {
-    // the numbers `market_value` reads (`market_key`), held against the kept ones: the same numbers make the same market.
-    // The fields' JSON value is built on a miss.
+    // the numbers `econ_fields` reads (`market_key`), held against the kept ones: the same numbers make the same market.
     MARKETS.with(|c| {
         let (now, kept) = &mut *c.borrow_mut();
         now.clear();
@@ -177,9 +124,9 @@ pub(super) fn borrow(l: Lent) {
     });
 }
 /// The market of the econ's fields, made anew.
-fn market_made(e: &Econ) -> Option<Market> { market_value(&econ_fields(e)?).ok().and_then(|mv| serde_json::from_value::<Market>(mv).ok()).filter(market_ok) }
-/// Every number `market_value` picks of the econ, by its bits, in one order: an absent one told apart from any number,
-/// a list by its length first, a use's row by its place. A field `market_value` picks goes here too (a debug build makes
+fn market_made(e: &Econ) -> Option<Market> { econ_fields(e).ok().filter(market_ok) }
+/// Every number `econ_fields` picks of the econ, by its bits, in one order: an absent one told apart from any number,
+/// a list by its length first, a use's row by its place. A field `econ_fields` picks goes here too (a debug build makes
 /// the market again now and then beside the kept one). The rest of a field it picks from is left out: the city's accounts
 /// and the other desks' prices are most of the econ's bytes here, and no land price reads them.
 fn market_key(e: &Econ, out: &mut Vec<u64>) {
@@ -187,7 +134,7 @@ fn market_key(e: &Econ, out: &mut Vec<u64>) {
     fn n(o: &mut Out, x: &JsNum) { o.push(x.0.to_bits()); }
     fn ns(o: &mut Out, x: &[JsNum]) { o.push(x.len() as u64); o.extend(x.iter().map(|v| v.0.to_bits())); }
     fn opt<T>(o: &mut Out, x: Option<T>, f: impl FnOnce(&mut Out, T)) { match x { Some(x) => { o.push(1); f(o, x); } None => o.push(0) } }
-    fn by<V>(o: &mut Out, m: &JsMap<V>, f: impl Fn(&mut Out, &V)) { for u in CLASSES { opt(o, m.get(u), &f); } }
+    fn by<V>(o: &mut Out, m: &JsMap<V>, f: impl Fn(&mut Out, &V)) { for i in 0..CLASSES.len() { opt(o, use_row(m, i), &f); } }
     let o = out;
     for x in [&e.landIdx, &e.costIdx, &e.indexRate, &e.creditIdx] { n(o, x); }
     for x in [&e.locIdxMean, &e.cpi, &e.costInputIdx, &e.landSeedW, &e.locIdxDevP90, &e.constructionAppetite, &e.taxMult, &e.priceLevel] { opt(o, x.as_ref(), n); }

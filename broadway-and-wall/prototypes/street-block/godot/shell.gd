@@ -39,6 +39,7 @@ func _close_cards() -> void:
 
 var world: Node3D
 var dyn_items: Array = []
+var dyn_book := ""            # the campaign they are of
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
 var finish_items: Array = []
 var vacancy_items: Array = []
@@ -462,8 +463,9 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if life: life.set_market(market)
 		"dyn":
 			dyn_items = m.get("items", [])
+			dyn_book = str(m.get("of", ""))
 			if world:
-				world.set_dyn(dyn_items)
+				world.set_dyn(dyn_items, dyn_book)
 				_rebuild_pick()
 				if lens_data.get("lens") in ["sites", "demandSites"]:
 					_build_lens()
@@ -1050,7 +1052,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	world.cells_stand.connect(_blocks_stand)
 	prop_mm = world.props
 	if not dyn_items.is_empty():
-		world.set_dyn(dyn_items)
+		world.set_dyn(dyn_items, dyn_book)
 	if not finish_items.is_empty():
 		world.set_finishes(finish_items)
 	if not vacancy_items.is_empty():

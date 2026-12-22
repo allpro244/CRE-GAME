@@ -1,0 +1,51 @@
+# copper: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 8f6249 0.5 0.15
+WallB 845942 0.5 0.15
+WallC 996c51 0.5 0.15
+Reveal 6e4733 0.6 0.1
+Dark 453a34 0.5 0.2
+Edge c3baa9 0.75 0
+Pave aca294 0.9 0 block
+Roof 9a9184 0.9 0 gravel
+Wood 9a7048 0.75 0 board
+Trough 7d6a5a 0.7 0
+Trunk 6b5238 0.9 0
+Soil 4a3d30 1 0
+Green 55733c 0.95 0 leaf
+Leaf 7b9150 0.95 0 leaf
+Water 43707a 0.1 0
+Lamp ffe0a6 0.5 0 lamp
+Glass wall harbor 3a4148
+Accent 2f4a46 0.6 0
+Awn 41605a 0.8 0
+Awn2 8f7552 0.8 0
+Soffit c79a68 0.7 0 board
+Lit 8d8166 0.4 0
+Shop~ 57504a 0.7 0
+Hall~ 474b4d 0.7 0
+Lawn 6d8a48 0.95 0 leaf
+Blind 6a7072 0.5 0
+Win~ 4a4644 0.7 0
+End~ 44494d 0.7 0
+Hedge~ 63803f 0.95 0 leaf
+Skin~ 775543 0.6 0
+Joint 734b37 0.6 0
+Frame 9f6e50 0.5 0.15
+finish
+Wall 7f8f86 0.6 0.05
+WallB 75867b 0.6 0.05
+WallC 8b9b91 0.6 0.05
+Reveal 596e62 0.7 0
+Skin~ 6a7770 0.6 0
+Joint 62756a 0.6 0
+Frame 8f9f95 0.6 0.05
+finish
+Wall 989d9c 0.5 0.15
+WallB 8f9494 0.5 0.15
+WallC a1a6a4 0.5 0.15
+Reveal a9683f 0.6 0.1
+Skin~ 838888 0.6 0
+Win~ 594c46 0.7 0
+Joint 7e8484 0.6 0
+Frame a5683f 0.5 0.15

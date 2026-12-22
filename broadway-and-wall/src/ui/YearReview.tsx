@@ -25,6 +25,7 @@ export default function YearReview() {
   const r = yearReview(game, y, MILESTONES, START_YEAR);
   if (!r) return null;
   const pct = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(1)}%`;
+  const interest = game.books?.find((b) => b.yr === y)?.interest ?? 0;
   const moved = r.rank0 - r.rank1;
   const parcels = useStore.getState().parcels;
   const addr = (bbl: string) => parcels?.[bbl]?.address ?? bbl;
@@ -41,7 +42,7 @@ export default function YearReview() {
         <div className="year-review-grid mono">
           <span>Net worth</span>
           <span className={r.nwPct < 0 ? "neg" : ""}>{usd(r.nw0)} → {usd(r.nw1)} · {pct(r.nwPct)}</span>
-          <span title="Half of the other firms did better than this, half did worse">A typical competitor</span>
+          <span title="How much the net worth of the middle firm in town changed over the year">A typical competitor</span>
           <span>{pct(r.streetPct)}</span>
           <span title="Your place among the firms in town, by size">Size rank</span>
           <span>
@@ -52,14 +53,15 @@ export default function YearReview() {
           {r.street.deal && (<><span>Competitors&rsquo; deal of the year</span><span>{r.street.deal.buyer} · {r.street.deal.address} · {usd(r.street.deal.price)}</span></>)}
           {r.street.failed.length > 0 && (<><span>Went bankrupt</span><span className="neg">{r.street.failed.join(", ")}</span></>)}
           {r.street.raised.length > 0 && (<><span>New competitors</span><span>{r.street.raised.join(", ")}</span></>)}
-          <span title="Rent, less running costs, leasing, big works and loan payments. The same line as on Books">Cash from buildings</span>
+          <span title="Rent, less running costs, leasing, big works and loan payments">Cash from buildings</span>
           <span className={r.cashFromBuildings < 0 ? "neg" : ""}>{usd(r.cashFromBuildings)}</span>
           <span>Firm overhead</span>
           <span>−{usd(r.overhead)}</span>
+          {interest > 0 && (<><span title="What the bank paid you on your cash">Interest on cash</span><span>{usd(interest)}</span></>)}
           {r.taxes > 0 && (<><span>Tax</span><span>−{usd(r.taxes)}</span></>)}
           <span>Deals</span>
           <span>
-            {r.deedsIn} bought · {r.deedsOut} sold · {r.leases} lease{r.leases === 1 ? "" : "s"} signed
+            {r.deedsIn} bought · {r.deedsOut} sold · {r.leases} new lease{r.leases === 1 ? "" : "s"}
           </span>
         </div>
         {(r.star || r.worry) && (
@@ -100,7 +102,7 @@ export default function YearReview() {
           return (
             <div className="year-review-next">
               {pl.count > 0 && pl.best
-                ? <><strong>{pl.count} of {pl.of}</strong> buildings for sale earn more on their price than the cheapest loan costs. The best is <a className="lnk" onClick={() => { useStore.getState().openProperty(pl.best!.bbl, "deal"); dismiss(); }}>{addr(pl.best.bbl)}</a> at {pl.best.cap.toFixed(2)}%, against {pl.best.coupon.toFixed(2)}% for the loan.</>
+                ? <><strong>{pl.count} of {pl.of}</strong> buildings for sale earn more on their price than the cheapest loan costs. The widest gap is at <a className="lnk" onClick={() => { useStore.getState().openProperty(pl.best!.bbl, "deal"); dismiss(); }}>{addr(pl.best.bbl)}</a>: {pl.best.cap.toFixed(2)}%, against {pl.best.coupon.toFixed(2)}% for the loan.</>
                 : <>None of the {pl.of} buildings for sale earns more on its price than the cheapest loan costs, so borrowing to buy lowers your return for now.</>}
             </div>
           );

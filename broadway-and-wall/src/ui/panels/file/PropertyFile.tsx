@@ -28,8 +28,8 @@
  * another screen.
  */
 import { demandNow } from "@/iface/gen/demand";
-import { nativeReadsVersion } from "@/iface/runtime";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
+import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore, type DesignPreview } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -127,7 +127,10 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const rec = useMemo(() => resolveRec(parcels, game, bbl), [nativeReadsVersion(), parcels, game, bbl]);
   // THE WHOLE READ, ONCE PER CHANGE TO THIS DEED. `game` here is the held game:
   // it only changes when this building's picture (or the month) does.
-  const f = useMemo(() => (rec ? readFile(game, parcels, rec, bbl) : null), [nativeReadsVersion(), game, parcels, rec, bbl]);
+  const f = useMemo(() => {
+    const { value, placeholder } = withReadStatus(() => (rec ? readFile(game, parcels, rec, bbl) : null));
+    return value && placeholder ? { ...value, unread: true } : value;
+  }, [nativeReadsVersion(), game, parcels, rec, bbl]);
   const [lens, setLens] = useState<Lens>("use");
   const [pick, setPick] = useState<Pick | null>(null);
   const [asOf, setAsOf] = useState<number | null>(null);
@@ -457,7 +460,7 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
     // a lot with a job on it is a building site, not vacant land (BUILD_DESK_PLAN 0.2)
     facts.push(f.leasedFee ? "Land leased out" : game.developments[bbl] ? "Building site" : "Vacant land", `${sf(rec.lotArea)} lot`);
   }
-  facts.push(`${districtLabel(rec)} · ${rec.zoneDist}`, `held since ${monthLabel(h.boughtM)}`);
+  facts.push([districtLabel(rec), rec.zoneDist].filter(Boolean).join(" · "), `held since ${monthLabel(h.boughtM)}`);
   return (
     <div className="pf-id">
       <div className="pf-id-facts">
@@ -1264,7 +1267,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
   );
   return (
     <div className="pf-card">
-      <div className="pf-h">{f.built ? "Building and place" : "The place"}<span className="pf-h-note">{districtLabel(rec)}{tags.length ? ` · ${tags.join(" · ")}` : ""}</span></div>
+      <div className="pf-h">{f.built ? "Building and place" : "The place"}<span className="pf-h-note">{[districtLabel(rec), ...tags].filter(Boolean).join(" · ")}</span></div>
       <div className="pf-parts">
         {b && card.building && <>
           <Bar k="Structure" v={card.building.bones} of={100} />
@@ -1344,8 +1347,27 @@ function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose
 
 // THE STILL PARTS. Switching the lens, picking a block or dragging the calendar
 // re-renders the file; these read only the deed's month and so sit that out.
+/**
+ * THE CARDS OF A DEED BOUGHT A MOMENT AGO: a bar where each figure goes until the engine has answered, not zeros. Only
+ * the first time: a figure asked anew each month leaves its card as it is, and one never answered does not hold it.
+ */
+const figures = <P extends { f: FileRead }>(Card: (p: P) => ReactElement<{ className: string }>) => memo(function Figures(p: P) {
+  const { bbl, unread } = p.f;
+  const known = useRef("");
+  const [late, setLate] = useState("");
+  const { value: card, placeholder } = withReadStatus(() => Card(p));
+  if (!unread && !placeholder) known.current = bbl;
+  const waits = known.current !== bbl && late !== bbl;
+  useEffect(() => {
+    if (!waits) return;
+    const t = setTimeout(() => setLate(bbl), 8000);
+    return () => clearTimeout(t);
+  }, [waits, bbl]);
+  return waits ? cloneElement(card, { className: `${card.props.className} pf-waits` }) : card;
+});
+
 const IdentityM = memo(IdentityRaw);
-const VitalsM = memo(VitalsRaw);
-const IncomeCardM = memo(IncomeCardRaw);
-const DebtCardM = memo(DebtCardRaw);
-const PlaceCardM = memo(PlaceCardRaw);
+const VitalsM = figures(VitalsRaw);
+const IncomeCardM = figures(IncomeCardRaw);
+const DebtCardM = figures(DebtCardRaw);
+const PlaceCardM = figures(PlaceCardRaw);

@@ -53,6 +53,15 @@ fn part(f: i32, k: f64) -> Vec<i32> {
     v.extend(vec![3; n as usize]);
     v
 }
+/// The same with `s` tiers of great arches, `g` floors tall, set into the shaft at even distances: where they are.
+fn staged(f: i32, k: f64, s: usize, g: i32) -> (Vec<i32>, Vec<usize>) {
+    let s = (0..=s).rev().find(|s| *s == 0 || f - g * *s as i32 >= 6 * (*s as i32 + 1)).unwrap_or(0);
+    let mut v = part(f - g * s as i32, k);
+    let mut at: Vec<usize> = (1..=s).map(|q| v.len() * q / (s + 1)).collect();
+    for p in at.iter().rev() { v.insert(*p, g) }
+    for (q, p) in at.iter_mut().enumerate() { *p += q }
+    (v, at)
+}
 
 const EO: f64 = 0.36; // how far the foot of a tier leans out
 const GD: f64 = 0.94; // depth of the glass
@@ -71,6 +80,8 @@ struct B<'a> {
     x: f64, y: f64, nx: i32, ny: i32, px: f64, py: f64, pm: f64, ax: bool,
     bf: i32, zb: f64, hr: Vec<i32>, cum: Vec<i32>,
     c: Vec<Set>, o: Vec<Set>, open: Vec<Set>, great: i32,
+    /// tiers of great arches that part a tall shaft
+    mids: Vec<usize>,
     /// corners to a window's round head at the near level: fewer where there are very many windows
     seg: usize, many: bool, few: bool,
 }
@@ -284,9 +295,12 @@ impl B<'_> {
     }
     /// The tall tier under the crown: arches two bays wide, like the ones at the street.
     fn greatwall(&mut self, r: &Run, i: usize) {
-        let (ra, dep) = (self.pm - 0.72, 0.86);
+        // (a front with an odd number of bays has them a little closer together, not one cut in half)
+        let n = r.k.div_ceil(2);
+        let pitch = r.l / n as f64;
+        let (ra, dep) = ((pitch / 2.0 - 0.72).max(r.b / 2.0 - 0.49).min(self.pm - 0.72), 0.86);
         let (ri, z, h) = (ra - 0.36, self.zr(i), self.rh(i));
-        let cs: Vec<f64> = (0..r.k / 2).map(|q| (q as f64 + 0.5) * 2.0 * r.b).collect();
+        let cs: Vec<f64> = (0..n).map(|q| (q as f64 + 0.5) * pitch).collect();
         let (sp, sl, si, f) = (z + h - 0.95 - ra, z + 0.5, z + 0.65, -dep + 0.01);
         let seg = self.m.pick(if self.many { 8 } else { 12 }, 6, 0);
         if self.m.l == 2 { for c in cs { self.voids(r, "VoidG", c, self.dark(ra, 0.5), sl + 1.6, sp, EO / 2.0 + 0.12) } return }
@@ -400,7 +414,8 @@ impl B<'_> {
     fn under(&mut self, m: &str, x: f64, y: f64, z: f64, r: f64, n: usize) { if self.m.l > 0 { return } let p: Vec<V3> = ngon(x, y, r, n, 0.5).iter().rev().map(|q| at(*q, z)).collect(); self.m.poly(m, &p) }
     fn bush(&mut self, x: f64, y: f64, z: f64, r: f64, h: f64, n: usize) {
         let j = self.rnd.uniform(0.88, 1.12);
-        if self.m.near() && self.many { return self.lathe("Leaf", x, y, z, &[[r * 0.75, 0.0], [r * j, h * 0.45], [r * 0.4, h]], n.min(6), true) }
+        if self.m.near() && (self.many || z > 6.0) { // (rounder ones only beside the pavement)
+            return self.lathe("Leaf", x, y, z, &[[r * 0.75, 0.0], [r * j, h * 0.45], [r * 0.4, h]], n.min(6), true) }
         if self.m.near() { return self.lathe("Leaf", x, y, z, &[[r * 0.6, 0.0], [r * j, h * 0.35], [r * 0.84 * j, h * 0.7], [r * 0.3, h]], n, true) }
         if self.m.mid() { self.lathe("Leaf", x, y, z, &[[r * j, 0.0], [r * j * 0.6, h * 0.95]], 5, true) }
     }
@@ -419,8 +434,7 @@ impl B<'_> {
             self.m.bx("Trough", x0, y0, z, x1, y1, z + h, "b");
             self.m.bx("Green", x0 + 0.13, y0 + 0.13, z + h, x1 - 0.13, y1 - 0.13, z + h + g, "b");
         } else if (x1 - x0).min(y1 - y0) > 0.8 {
-            let t = z + h + g;
-            self.m.bx("Trough", x0, y0, z, x1, y1, t, "bt");
+            let t = z + h + g; // (its sides are less than a pixel)
             self.m.quad("Green", [x0, y0, t], [x1, y0, t], [x1, y1, t], [x0, y1, t]);
         }
         if step <= 0.0 { return }
@@ -501,8 +515,11 @@ impl B<'_> {
         let t = if hall { 0.06 } else { 0.09 };
         for x in if hall { &[-0.5, 0.0, 0.5][..] } else { &[-0.36, 0.36] } { let x = x * gi; self.bar(r, "Bronze", [c + x - t, c + x + t], [g, f + 0.05], [z0, spanz(gi - 0.1, x, sp)], "bt") }
         for x in if hall { &[-0.75, -0.25, 0.25, 0.75][..] } else { &[-0.68, 0.0, 0.68] } { let x = x * gi; self.bar(r, "Bronze", [c + x - 0.035, c + x + 0.035], [g, f - 0.04], [z0, spanz(gi - 0.1, x, sp)], "bt") }
-        for q in 1..if hall { 2 } else { self.bf } {
+        // (a tall hall has a band at its door height and one more every three floors)
+        for q in 1..if hall { self.bf - 2 } else { self.bf } {
+            if hall && q % 3 != 1 { continue }
             let z = q as f64 * FL + if hall { 0.9 } else { 0.0 };
+            if hall && (z - sp).abs() < 2.0 { continue }
             if z - 0.3 < z0 + 1.0 { continue }
             let hw = if z + 0.25 < sp { gi - 0.1 } else { spanz(gi - 0.1, z + 0.25 - sp, 0.0) };
             if hw > 0.8 { self.bar(r, "Bronze", [c - hw, c + hw], [g, f + 0.12], [z - 0.25, z + 0.25], "be") }
@@ -883,7 +900,7 @@ impl B<'_> {
             for (a, b) in [(x0 + 2.5, y0 + 2.5), (x1 - 2.5, y0 + 2.5), (x1 - 2.5, y1 - 2.5), (x0 + 2.5, y1 - 2.5)] { self.bed([a - 0.75, b - 0.75, a + 0.75, b + 0.75], z, 0.55, 0.2, 0.0); self.tree(a, b, z + 0.6, 1.0) }
         }
         let (s, along) = (wx.min(wy), wx >= wy);
-        let (w, l) = ((s - 7.0).min(4.4), (wx.max(wy) - 8.4).min(20.0));
+        let (w, l) = ((s - 7.0).min((s * 0.38).max(4.4)), (wx.max(wy) - 8.4).min(wx.max(wy) * 0.66));
         let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
         if w > 1.8 && l > w {
             let (a, b) = if along { (l / 2.0, w / 2.0) } else { (w / 2.0, l / 2.0) };
@@ -904,7 +921,13 @@ impl B<'_> {
                     }
                 } }
             }
-        } else if s > 6.0 { let (a, b) = ((wx * 0.18).min(1.6), (wy * 0.18).min(1.6)); self.bed([cx - a, cy - b, cx + a, cy + b], z, 0.5, 0.3, 1.1) }
+        } else if s > 9.0 { let (a, b) = ((wx * 0.18).min(1.6), (wy * 0.18).min(1.6)); self.bed([cx - a, cy - b, cx + a, cy + b], z, 0.5, 0.3, 1.1) }
+        else if s > 4.2 { // a small one is a garden room: one long bed down the middle with a tree or two
+            let (a, b) = (if along { wx / 2.0 - 2.4 } else { 0.8 }.max(0.8), if along { 0.8 } else { wy / 2.0 - 2.4 }.max(0.8));
+            self.bed([cx - a, cy - b, cx + a, cy + b], z, 0.5, 0.25, 0.0);
+            let n = if a.max(b) > 2.4 { 2 } else { 1 };
+            for q in 0..n { let t = (q as f64 + 0.5) / n as f64 * 2.0 - 1.0; self.tree(cx + if along { t * a } else { 0.0 }, cy + if along { 0.0 } else { t * b }, z + 0.6, 0.95) }
+        }
     }
     /// The stair pavilion on the free roof: arched like the wall, a low barrel vault over it. It stands over the lift house of
     /// whichever rooftop the player picks.
@@ -991,16 +1014,30 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let (an, cn) = if ax { (nx, ny) } else { (ny, nx) };
     let rc = |a0: i32, c0: i32, a1: i32, c1: i32| if ax { (nx - a1, ny - c1, nx - a0, ny - c0) } else { (c0, a0, c1, a1) };
     // ---- tiers: how many floors each one has
-    let mut bf = if sh == 3 && n >= 15 { 5 } else { 3 }.min(n);
+    // the great arches of the street grow with the tower that stands on them
+    let mut bf = match n { 0..=14 => 3, 15..=19 => if sh == 3 { 5 } else { 3 }, 20..=35 => if sh == 3 { 5 } else { 4 }, 36..=59 => if sh == 3 { 6 } else { 5 }, _ => 7 }.min(n);
     let mut f = n - bf;
     if f == 1 || (sh == 2 && f == 3) { bf += 1; f -= 1 }
     let (mut hr, mut steps, mut great, mut rb, mut rl, mut tall): (Vec<i32>, Vec<usize>, i32, usize, usize, bool) = (vec![], vec![], -1, 0, 0, false);
     let mut t: Vec<Rc> = vec![(0, 0, nx, ny)];
+    let mut mids: Vec<usize> = vec![];
+    // how tall the great tiers are: two bays wide, they must stay taller than wide
+    let gt = if n >= 60 { 6 } else if n >= 46 { 5 } else { 4 };
+    let parts = (n >= 40) as usize + (n >= 66) as usize;
     match sh {
         1 => {
             tall = f >= 8;
-            let top: &[i32] = if f >= 18 { &[4, 2] } else if f >= 11 { &[3, 2] } else if tall { &[2] } else { &[] };
+            let top: &[i32] = if n >= 60 { &[6, 3] } else if n >= 46 { &[5, 2] } else if f >= 18 { &[4, 2] } else if f >= 11 { &[3, 2] } else if tall { &[2] } else { &[] };
             hr = part(f - sum(top), threes(0.11));
+            if n >= 24 { // the lower volume ends in a tier of great arches, which runs round the tower as well
+                hr = part(f - sum(top) - gt, threes(0.11));
+                let (mut z, mut at) = (0, vec![]);
+                for (i, h) in hr.iter().enumerate() { at.push((((z + gt) as f64 - 0.56 * f as f64).abs(), i)); z += h }
+                let p = at.iter().fold(at[0], |b, a| if a.0 < b.0 { *a } else { b }).1;
+                hr.insert(p, gt);
+                mids = vec![p];
+                if n >= 60 { hr.insert(p / 2, gt); mids = vec![p / 2, p + 1] }
+            }
             hr.extend(top);
             if top.len() == 2 { great = hr.len() as i32 - 2 }
         }
@@ -1013,10 +1050,10 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
                 t.push(v);
             }
             const L: i32 = -2; // a tier of loggias, two floors tall
-            for tail in [&[L, 3, L, 3, L, 4][..], &[L, 2, L, 2, L, 3], &[L, 3, L, 4], &[L, 2, L, L, 3], &[L, L, L, 3], &[L, 2, L, 3], &[L, L, 3], &[L, L, L], &[L, 4], &[L, 3], &[L, L], &[L]] {
+            for tail in [if n >= 60 { &[L, 3, 3, 3, L, 3, 3, 3, L, 6][..] } else if n >= 40 { &[L, 3, 3, L, 3, 3, L, 5][..] } else { &[L, 3, L, 3, L, 4][..] }, &[L, 3, L, 3, L, 4], &[L, 2, L, 2, L, 3], &[L, 3, L, 4], &[L, 2, L, L, 3], &[L, L, L, 3], &[L, 2, L, 3], &[L, L, 3], &[L, L, L], &[L, 4], &[L, 3], &[L, L], &[L]] {
                 let lo = f - tail.iter().map(|v| v.abs()).sum::<i32>();
                 if tail.iter().filter(|v| **v == L).count() > t.len() - 1 || !(lo as f64 >= (0.3 * f as f64).max(2.0) || (f == 2 && lo == 0)) { continue }
-                hr = part(lo, threes(0.0));
+                (hr, mids) = staged(lo, threes(0.0), parts, gt);
                 steps = tail.iter().enumerate().filter(|q| *q.1 == L).map(|q| hr.len() + q.0).collect();
                 hr.extend(tail.iter().map(|v| v.abs()));
                 if tail[tail.len() - 1] != L { great = hr.len() as i32 - 1 }
@@ -1025,14 +1062,14 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         }
         _ => {
             let mut best: Option<(f64, i32, &[i32])> = None;
-            for mid in [&[4][..], &[3], &[]] {
+            for mid in [&[4][..], &[3], &[], &[3, 4], &[3, 3, 5], &[3, 3, 3, 5], &[3, 3, 3, 6], &[3, 3, 3, 3, 6]] {
                 let lo = f - 4 - sum(mid);
                 let off = ((bf + lo + 2) as f64 / n as f64 - 0.8).abs();
                 if lo >= 2 && best.is_none_or(|b| off < b.0) { best = Some((off, lo, mid)) }
             }
             if let Some((_, lo, mid)) = best {
                 tall = true;
-                hr = part(lo, threes(0.11));
+                (hr, mids) = staged(lo, threes(0.11), parts, gt);
                 rb = hr.len();
                 hr.push(2); hr.extend(mid); hr.push(2);
             } else { hr = part(f, 0.11); rb = hr.len().saturating_sub(1) }
@@ -1044,7 +1081,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let none = vec![Set::new(); rw];
     let mut b = B {
         m, rnd: Rand::new(3), info: Info { pave: FLR, ..Info::default() }, floors: n as f64, gr: lot.ground,
-        x, y, nx, ny, px, py, pm: px.min(py), ax, bf, zb: bf as f64 * FL, hr, cum, c: none.clone(), o: none.clone(), open: none, great, seg: 8, many: false, few: false,
+        x, y, nx, ny, px, py, pm: px.min(py), ax, bf, zb: bf as f64 * FL, hr, cum, c: none.clone(), o: none.clone(), open: none, great, mids, seg: 8, many: false, few: false,
     };
     b.m.soft.push("Leaf".into());
     let windows = b.hr.len() as f64 * 2.0 * (nx + ny) as f64;
@@ -1068,6 +1105,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
                 let off = |i: usize| (b.cum[i] as f64 - 0.58 * f as f64).abs();
                 rl = 1;
                 for i in 1..if tall { rw - 1 } else { rw } { if off(i) < off(rl) { rl = i } }
+                if let Some(p) = b.mids.last() { rl = p + 1 }
             }
             for i in 0..rw {
                 if tall && i == rw - 1 { b.o[i] = hi.clone(); b.open[i] = hi.clone(); crowns.push((h_, i)) }
@@ -1080,10 +1118,11 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
             for i in 0..rw {
                 let k = steps.iter().filter(|s| i >= **s).count();
                 b.c[i] = cells(t[k]);
-                if steps.contains(&i) { b.o[i] = &cells(t[k - 1]) - &cells(t[k]) }
+                if steps.contains(&i) && !(rw == 1 && f == 2) { b.o[i] = &cells(t[k - 1]) - &cells(t[k]) }
             }
             let top = t[steps.len()];
-            low.push((rw, cells(top), 5.35));
+            // (a low house has no stair pavilion to hide on a small roof, and would vanish under a tall crown)
+            low.push((rw, cells(top), if n < 9 && lot.w.min(lot.d) < 20.0 { 3.4 } else { 5.35 }));
             (tray, lev, inset) = (top, rw, 0.90);
         }
         _ => {
@@ -1095,7 +1134,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
                 if tall && i == rw - 1 { b.o[i].extend(&sa); b.open[i].extend(&sa); crowns.push((ar, i)) } else { b.c[i].extend(&sa) }
                 if i < rb { b.c[i].extend(&sb) } else if i == rb && tall { b.o[i].extend(&sb); b.open[i].extend(&sb) }
             }
-            if !tall { low.push((rw, sa, 3.0)); crowns.push((ar, rw)); low.push((rb, sb, 5.35)) }
+            if !tall { low.push((rw, sa, 3.0)); crowns.push((ar, rw)); low.push((rb, sb, if lot.w.min(lot.d) < 20.0 { 3.0 } else { 5.35 })) }
             if let Some(q) = (1..rb).rfind(|i| b.hr[*i] == 2 && !slip) {
                 bridges.push(q);
                 if q >= 4 { bridges.push(q - 3) }
@@ -1106,20 +1145,12 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     }
     let lows = |i: usize| -> Set { low.iter().filter(|l| l.0 == i).flat_map(|l| l.1.iter().copied()).collect() };
     // ---- shaft, loggias, string courses
+    let heft = 1.0 + 0.7 * big; // the courses grow with the tower they part
     let belt = if b.m.mid() && sh == 1 && tall && rw - 1 > rl + 1 && rl as i32 != b.great { rl as i32 } else { -1 };
-    if b.great >= 0 && b.ring(&b.c[b.great as usize]).iter().any(|r| r.k % 2 == 1) { b.great = -1 }
     let mut groups: Vec<(Set, usize, usize)> = vec![];
-    // in a tall tower a course every six tiers parts the long shaft
-    let rest = |b: &B, i: usize| {
-        if n < 40 { return false }
-        let (mut a, mut z) = (i, i);
-        while a > 0 && b.hr[a - 1] == b.hr[i] { a -= 1 }
-        while z < rw && b.hr[z] == b.hr[i] { z += 1 }
-        (i - a) % 6 == 0 && i > a && z - i >= 3
-    };
     for i in 0..rw {
         let (c, o, open) = (b.c[i].clone(), b.o[i].clone(), b.open[i].clone());
-        for r in b.ring(&c) { if i as i32 == belt { b.loggiarow(&r, i) } else if i as i32 == b.great { b.greatwall(&r, i) } else { b.shaftwall(&r, i) } }
+        for r in b.ring(&c) { if i as i32 == belt { b.loggiarow(&r, i) } else if i as i32 == b.great || b.mids.contains(&i) { b.greatwall(&r, i) } else { b.shaftwall(&r, i) } }
         let z = b.zr(i);
         if i as i32 == belt { groups.push((Set::new(), i, i + 1)); b.floors(&c, z + 0.02, false) }
         else if groups.last().is_some_and(|g| g.0 == c) { let g = groups.len() - 1; groups[g].2 = i + 1 }
@@ -1131,7 +1162,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
             if ends[0].0 { r.s0 = -1.0; r.t0 = 0.01 } // an end that meets a closed wall follows its lean
             if ends[1].0 { r.s1 = -1.0; r.t1 = 0.01 }
             let (ra, h) = (b.ro_open() + 0.03, b.rh(i));
-            let cs = b.centres(r.k, r.b, b.shift(i));
+            let cs = b.centres(r.k, r.b, b.shift(i) && open.is_empty()); // (a crown opens right beside its corners)
             b.screen(&r, z, h, &cs, ra, ra - 0.24, h - 0.75 - ra, 0.62, (EO, 0.0), if open.is_empty() { 2 } else { 1 }, i as i64);
             for (on, u) in ends { if b.m.l == 2 { break } // the loggia ends on a pier that laps the closed wall
                 if !on { continue }
@@ -1144,11 +1175,11 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         }
         // one level coping over a loggia tier, one deep course where the arches change size
         if sh == 2 && !o.is_empty() { let z = b.zr(i + 1); for r in b.ring(&co) { if b.m.l == 2 { break } b.band(&r, "Trim", [0.0, 0.42], [z - 0.40, z - 0.02], true, false) } }
-        else if i > 0 && i as i32 != belt && !b.c[i - 1].is_disjoint(&co) && (b.hr[i] > b.hr[i - 1] || i as i32 == b.great || !open.is_empty() || rest(&b, i)) && b.o[i - 1].is_subset(&b.open[i - 1]) {
+        else if i > 0 && (i as i32 != belt || b.mids.contains(&(i - 1))) && !b.c[i - 1].is_disjoint(&co) && (b.hr[i] > b.hr[i - 1] || i as i32 == b.great || !open.is_empty() || b.mids.contains(&i) || b.mids.contains(&(i - 1))) && b.o[i - 1].is_subset(&b.open[i - 1]) {
             for r in if open.is_empty() { b.ring(&co) } else { b.runs(&open, |_, n| c.contains(&n)) } {
                 if r.lab { continue }
-                if b.m.l == 2 { b.band(&r, "Trim", [0.1, 0.42], [z - 0.62, z + 0.03], true, false); continue }
-                b.band(&r, "Trim", [0.0, 0.40], [z - 0.62, z - 0.34], true, false); b.band(&r, "Trim", [0.0, 0.56], [z - 0.34, z + 0.03], true, false) }
+                if b.m.l == 2 { b.band(&r, "Trim", [0.1, 0.42 * heft], [z - 0.62 * heft, z + 0.03], true, false); continue }
+                b.band(&r, "Trim", [0.0, 0.40 * heft], [z - 0.62 * heft, z - 0.34 * heft], true, false); b.band(&r, "Trim", [0.0, 0.56 * heft], [z - 0.34 * heft, z + 0.03], true, false) }
         }
     }
     for (s, i0, i1) in groups {

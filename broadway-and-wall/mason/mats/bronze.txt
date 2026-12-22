@@ -1,7 +1,7 @@
 # bronze: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Bronze 957a58 0.4 0.35
-Louvre 5b4a38 0.55 0.25
+Bronze 86694a 0.4 0.35
+Louvre 4d3e30 0.55 0.25
 Stone cabfab 0.75 0 block
 Joint 978c7a 0.85 0
 Pave aca391 0.9 0
@@ -15,24 +15,25 @@ Leaf 7b9150 0.95 0 leaf
 Water 43707a 0.1 0
 Lamp ffe0a6 0.5 0 lamp
 Wood 96704a 0.75 0 board
-Front~ 7b6548 0.8 0
-Crown~ 786449 0.8 0
-Gap~ 78795a 0.8 0
-Shop~ ae9c80 0.8 0
-Hedge~ 7a825d 0.95 0 leaf
-Blades~ 725d44 0.8 0
-Canopy~ 9e8486 0.8 0
-Hall~ 958b7c 0.8 0
-Lift~ a29785 0.8 0
-Bay~ 464341 0.8 0
-Far~ 5d4f41 0.8 0
-Slot~ 918470 0.8 0
-Bed~ 6b7a51 0.95 0 leaf
-Rail~ 806a4e 0.8 0
-Side~ 856f56 0.8 0
-Back~ 675948 0.8 0
-Flank~ 8c724f 0.8 0
-Dusk~ 5d554b 0.8 0
+Front~ 67523b 0.8 0
+Crown~ 68533b 0.8 0
+Gap~ 767d5d 0.8 0
+Shop~ a7947c 0.8 0
+Hedge~ 7f8761 0.95 0 leaf
+Blades~ 675139 0.8 0
+Canopy~ 6b6056 0.8 0
+Hall~ 93897b 0.8 0
+Lift~ 938a7c 0.8 0
+Pier~ 735a3f 0.8 0
+Bay~ 3a3f44 0.8 0
+Far~ 4c4541 0.8 0
+Slot~ 74695c 0.8 0
+Bed~ 6d7d52 0.95 0 leaf
+Rail~ 896c4f 0.8 0
+Side~ 65564a 0.8 0
+Back~ 534942 0.8 0
+Flank~ 7d5e41 0.8 0
+Dusk~ 494746 0.8 0
 finish
 Bronze 7e8f82 0.6 0.12
 Louvre 4b5a51 0.65 0.12
@@ -49,24 +50,25 @@ Leaf 7b9150 0.95 0 leaf
 Water 43707a 0.1 0
 Lamp ffe0a6 0.5 0 lamp
 Wood 96704a 0.75 0 board
-Front~ 68786e 0.8 0
-Crown~ 65766d 0.8 0
-Gap~ 6c7c67 0.8 0
-Shop~ 9aa297 0.8 0
-Hedge~ 6f7d5d 0.95 0 leaf
-Blades~ 5f6e64 0.8 0
-Canopy~ 7d7c8c 0.8 0
-Hall~ 7e8380 0.8 0
-Lift~ 868a89 0.8 0
-Bay~ 3e4a4c 0.8 0
-Far~ 4f5c58 0.8 0
-Slot~ 7a8681 0.8 0
-Bed~ 667851 0.95 0 leaf
-Rail~ 6c7c72 0.8 0
-Side~ 728177 0.8 0
-Back~ 586762 0.8 0
-Flank~ 77897d 0.8 0
-Dusk~ 515f5e 0.8 0
+Front~ 617068 0.8 0
+Crown~ 62726a 0.8 0
+Gap~ 6f8066 0.8 0
+Shop~ 9ca499 0.8 0
+Hedge~ 748261 0.95 0 leaf
+Blades~ 616f66 0.8 0
+Canopy~ 5c6867 0.8 0
+Hall~ 7e8381 0.8 0
+Lift~ 7c8281 0.8 0
+Pier~ 6d7d73 0.8 0
+Bay~ 39444a 0.8 0
+Far~ 495554 0.8 0
+Slot~ 697371 0.8 0
+Bed~ 677a52 0.95 0 leaf
+Rail~ 809186 0.8 0
+Side~ 606e68 0.8 0
+Back~ 4f5d5a 0.8 0
+Flank~ 7a8e80 0.8 0
+Dusk~ 475354 0.8 0
 finish
 Bronze c0b294 0.4 0.3
 Louvre 70664f 0.55 0.25
@@ -83,21 +85,22 @@ Leaf 7b9150 0.95 0 leaf
 Water 43707a 0.1 0
 Lamp ffe0a6 0.5 0 lamp
 Wood 96704a 0.75 0 board
-Front~ a19780 0.8 0
-Crown~ 9c937c 0.8 0
-Gap~ 85896c 0.8 0
-Shop~ c2b59a 0.8 0
-Hedge~ 68764f 0.95 0 leaf
-Blades~ 928870 0.8 0
-Canopy~ 6b6264 0.8 0
+Front~ 958d78 0.8 0
+Crown~ 978e78 0.8 0
+Gap~ 808869 0.8 0
+Shop~ c5b79c 0.8 0
+Hedge~ 6b7a51 0.95 0 leaf
+Blades~ 948a72 0.8 0
+Canopy~ 85806f 0.8 0
 Hall~ 6e7062 0.8 0
-Lift~ 556052 0.8 0
-Bay~ 555550 0.8 0
-Far~ 767062 0.8 0
-Slot~ 918c77 0.8 0
-Bed~ 63754b 0.95 0 leaf
-Rail~ a59a82 0.8 0
-Side~ aa9e85 0.8 0
-Back~ 847e6e 0.8 0
-Flank~ baae92 0.8 0
-Dusk~ 767267 0.8 0
+Lift~ 586054 0.8 0
+Pier~ a89d85 0.8 0
+Bay~ 42484a 0.8 0
+Far~ 66635a 0.8 0
+Slot~ 7c7868 0.8 0
+Bed~ 64784b 0.95 0 leaf
+Rail~ c2b497 0.8 0
+Side~ 8c8473 0.8 0
+Back~ 736e63 0.8 0
+Flank~ cbbc9c 0.8 0
+Dusk~ 5d5d58 0.8 0

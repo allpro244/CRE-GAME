@@ -15,7 +15,7 @@ import { formsFor, formTiers, formMetrics, applyStack, floorSpans, schemeFootpri
 import { siteOutline, ringCentroid } from "@/map/siteRing";
 import { SIGNATURE_BY_KEY, type SignatureKey } from "@/godot/signature/signature";
 import { signaturePlan, type SigPlan } from "@/godot/signature/plan";
-import { SIGNATURE_FORMS, formFits } from "@/godot/signature/signature";
+import { SIGNATURE_FORMS, SUITS, type SignatureForm } from "@/godot/signature/signature";
 import { drawn, styleOf, streetFacade } from "@/godot/facades";
 import { FAMILY_SPECS, VARIANTS } from "@/design/facades";
 // the pattern book's elevations join the catalogue (FAMILY_SPECS) only once this has run
@@ -275,8 +275,36 @@ export function facadeRuns(lots: DeskLots | null, bbl: string, cov: number, floo
 export type PreviewItem = { product?: string; floors?: number; bbl: string; cls: string; heightM: number; cov?: number; year?: number; design?: BuildingDesign };
 
 /**
+ * WHY A LANDMARK FORM IS NOT OFFERED on this footprint at this height (masonDesign.ts barWhy has the words): the lot is
+ * too long or too short for it, it goes from or to so many floors here, or it has no room at all; null where it suits.
+ * `stands` is the form's dry run at a number of floors. A form that is too slim at one height is too slim at any above,
+ * so what is known of a lot is kept while its floors are dragged: the most that stood and the least that did not.
+ */
+let known: { lot: string; of: Map<string, [stood: number, fell: number]> } = { lot: "", of: new Map() };
+function landmarkBar(f: SignatureForm, ring: P2[], floors: number, lot: string, stands: (floors: number) => boolean): string | null {
+  const [tall, long] = SUITS[f.key] ?? [0, 99];
+  // the lot's long side over its short, square to its longest edge
+  let u = [1, 0], most = 0;
+  ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d > most) { most = d; u = [(q[0] - p[0]) / d, (q[1] - p[1]) / d]; } });
+  const reach = (x: number, y: number) => { const at = ring.map((p) => p[0] * x + p[1] * y); return Math.max(...at) - Math.min(...at); };
+  const w = reach(u[0], u[1]), d = reach(-u[1], u[0]);
+  if (Math.max(w, d) > long * Math.min(w, d) + 0.05) return "long";
+  const least = Math.max(f.minFloors, Math.ceil((tall * Math.sqrt(Math.abs(ringArea(ring)))) / 3.55));
+  if (known.lot !== lot) known = { lot, of: new Map() };
+  const of = known.of.get(f.key) ?? [0, Infinity];
+  known.of.set(f.key, of);
+  const takes = (n: number) => { if (n > of[0] && n < of[1]) of[stands(n) ? 0 : 1] = n; return n <= of[0]; };
+  if (!takes(least)) return f.long ? "short" : "shape";
+  if (floors < least) return `from:${least}`;
+  if (takes(Math.ceil(floors / 5) * 5) || takes(floors)) return null;      // (one dry run answers for five floors)
+  while (of[1] - of[0] > 1) takes((of[0] + of[1]) >> 1);
+  return `to:${of[0]}`;
+}
+
+/**
  * WHAT THE DESK IS TOLD THIS LOT CAN TAKE (designSigFits): the landmark forms
- * that stand on its footprint at this height with the player's steps, the
+ * that suit its footprint at this height with the player's steps (or `no:` and
+ * what is in a form's way, landmarkBar), the
  * pitched roofs (a four-sided top), the front it is drawn in (fam:), a front
  * three bays wide for a second material by the bay, a glass or masonry front,
  * a corner square enough for a tower. The layer's preview (buildItem) line
@@ -302,7 +330,13 @@ export function previewFits(L: DeskLots, it: PreviewItem, checkLandmarks = true)
     const base = d.facade.split("#")[0];
     if (drawn(base) || familyExists(base)) { fam = base; variant = drawn(d.facade) || familyExists(d.facade) ? d.facade : base; }
   }
-  const fitsNow = !checkLandmarks ? [] : SIGNATURE_FORMS.filter((f) => formFits(f, h) && !!signaturePlan(ring, h, fam, k, f.key, { seed: L.seed, variant, dry: true, stack: d?.stack })).map((f) => f.key as string);
+  const floors = it.floors && it.floors > 0 ? it.floors : levels;
+  const lotNow = JSON.stringify([ring, fam, variant, L.seed]);
+  const fitsNow = !checkLandmarks ? [] : SIGNATURE_FORMS.map((f) => {
+    const stands = (n: number, stack?: StackTier[]) => !!signaturePlan(ring, n * 3.55, fam, k, f.key, { seed: L.seed, variant, dry: true, stack });
+    const bar = landmarkBar(f, ring, floors, lotNow, stands) ?? ((d?.stack?.length ?? 0) > 1 && !stands(floors, d!.stack) ? "steps" : null);
+    return bar ? `no:${f.key}:${bar}` : (f.key as string);
+  });
   const tiers = formKey ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year, klass: it.cls, form: formKey, stack: d?.stack }) : null;
   // Match world.gd _highest_tier, including separate wings with equal heights.
   let highest = tiers?.at(-1);

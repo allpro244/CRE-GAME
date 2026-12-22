@@ -129,7 +129,7 @@ impl B<'_> {
         self.m.bx("Stone", r[0], r[1], z, r[2], r[3], z + h, "bt");
         if !self.m.near() { return self.hedge(inset(r, 0.12), z + h * 0.8, h * 0.2 + tall * 0.72) }
         self.flat("Stone", r, z + h);
-        self.flat("Soil", inset(r, 0.1), z + h + 0.03);
+        self.flat(if lx.min(ly) > 1.6 { "Leaf" } else { "Soil" }, inset(r, 0.1), z + h + 0.03); // a broad bed has ground cover between its shrubs
         let mut d = Dice::at(r[0], r[1], z);
         let k = ro(lx.max(ly) / step).max(1);
         let s = (lx.min(ly) * 0.62).min(0.8);
@@ -162,7 +162,7 @@ impl B<'_> {
     fn crown(&self, b: &Block, g: usize) -> (bool, f64) {
         let [za, zb] = b.levels[g];
         if g + 1 < b.levels.len() || zb - za < 2.5 * FL { return (false, zb) }
-        (true, zb - if self.n >= 32 && !b.rim && zb - za > 5.5 * FL { 2.0 } else { 1.0 } * FL)
+        (true, zb - if self.n >= 34 && !b.rim && zb - za > 5.5 * FL { 2.0 } else { 1.0 } * FL)
     }
     /// The same wall from far off: one flat face a group in the average colour of its frame, fins and glass, the garden
     /// floors as deep slots, the coping.
@@ -172,6 +172,7 @@ impl B<'_> {
         let (p, f, cv) = ((ub - ua) / n as f64, -q, self.covers(b, k));
         let l = |j: usize| ua + p * j as f64;
         let lap = |i: usize, j: usize| (l(i) - if i > 0 { 0.7 } else { 0.0 }, l(j) + if j < n { 0.7 } else { 0.0 }); // beside a neighbour the face runs on behind it, or a slit shows
+        let big = self.w * self.d > 1500.0; // broader panes there, so more of the dark shows
         for (g, &[za, zb]) in b.levels.iter().enumerate() {
             let last = g == b.levels.len() - 1;
             let (crown, zc) = self.crown(b, g);
@@ -179,8 +180,8 @@ impl B<'_> {
                 let (u, v) = (l(i), l(j));
                 let (cu, cv) = lap(i, j);
                 self.sq(&s, if k == 0 { "Front~" } else { "Flank~" }, cu, cv, f - 0.12, z, if last && !crown { zb + PAR } else { zc });
-                for a in i..j { // the dark of each bay between its piers
-                    let e = |a: usize| if a == 0 || a == n { 0.30 } else { PW / 2.0 };
+                for a in i..j { // the dark of each bay, as much of it as shows between its deep piers
+                    let e = |a: usize| if big { 0.2 } else if a == 0 || a == n { 0.55 } else { PW / 2.0 + 0.4 };
                     self.sq(&s, ["Far~", "Side~", "Back~", "Back~"][k], l(a) + e(a), l(a + 1) - e(a + 1), f - 0.07, z + BM, if crown { zc } else if last { zb + PAR } else { zb - BM })
                 }
                 for &zr in &b.rails { if z + 1.5 < zr && zr < zc - 1.5 { self.sq(&s, "Rail~", u, v, f - 0.04, zr - 0.3, zr + 0.55) } }
@@ -190,6 +191,12 @@ impl B<'_> {
                     self.sq(&flip(&s), "Louvre", s.l - v, s.l - u, 0.80 - f, zb, zb + PAR);
                 }
             }
+        }
+        // the piers themselves, in one from the foot to the parapet
+        let e = if big { 0.26 } else { 0.36 };
+        for a in 1..n {
+            let z = cv[a - 1].min(cv[a]).max(b.levels.first().map_or(b.z1, |g| g[0]));
+            if z < b.z1 - 0.1 { self.sq(&s, "Pier~", l(a) - e, l(a) + e, f - 0.02, z, b.z1 + PAR) }
         }
         for &[za, zb] in &b.gaps {
             for (i, j, z) in runs(&cv, za, zb).1 {
@@ -210,7 +217,7 @@ impl B<'_> {
         let rim = b.rim && k % 2 == 1;
         let lip = if q > 0.0 { 0.27 } else { 0.32 }; // how far coping and foot beam stand out, just past the ribs
         let cv = self.covers(b, k);
-        let nf = (ro(p / 1.36) - 1).max(1) as usize;
+        let nf = (ro(p / if self.w * self.d > 1500.0 { 1.8 } else { 1.36 }) - 1).max(1) as usize; // broader panes on a very big building
         let railed = |z: f64| b.rails.iter().any(|r| (z - r).abs() < 0.3);
         for (gi, &[za, zb]) in b.levels.iter().enumerate() {
             let last = gi == b.levels.len() - 1;
@@ -235,17 +242,17 @@ impl B<'_> {
                     self.bar(&s, "Louvre", u, v, f - 0.80, f - 0.40, zb - 0.2, zb + PAR, "bt");
                 }
                 if crown {
-                    if self.m.near() { self.sq(&s, "Louvre", u, v, g + 0.12, zc, zb) } else { self.sq(&s, "Crown~", u, v, f - 0.22, zc, zb + PAR) }
+                    if self.m.near() { self.sq(&s, "Louvre", u, v, g + 0.12, zc, zb) } else { self.sq(&s, "Louvre", u, v, f - 0.42, zc, zb + PAR) }
                     self.bar(&s, "Bronze", u, v, g, f - 0.16, zc - 0.28, zc + 0.16, "k");
                 }
                 for a in i..j {
                     for t in 1..=nf {
                         let (u, z1) = (l[a] + p * t as f64 / (nf + 1) as f64, if crown { zc } else if last { zb + PAR } else { zb - BM });
-                        if near { self.bar(&s, "Bronze", u - 0.10, u + 0.10, g, f - 0.40, z + BM, z1, "bkt") } else { self.sq(&s, "Bronze", u - 0.12, u + 0.12, f - 0.40, z + BM, z1) }
+                        if near { self.bar(&s, "Bronze", u - 0.08, u + 0.08, g, g + 0.22, z + BM, z1, "bkt") } else { self.sq(&s, "Bronze", u - 0.11, u + 0.11, g + 0.2, z + BM, z1) }
                     }
-                    if crown && self.m.near() {
+                    if crown {
                         let k = (nf + 1) * 2;
-                        for t in 1..k { let u = l[a] + p * t as f64 / k as f64; self.bar(&s, "Bronze", u - 0.11, u + 0.11, f - 0.42, f - 0.14, zc + 0.16, zb + PAR, "bkt") }
+                        for t in 1..k { let u = l[a] + p * t as f64 / k as f64; if near { self.bar(&s, "Bronze", u - 0.11, u + 0.11, f - 0.42, f - 0.14, zc + 0.16, zb + PAR, "bkt") } else { self.sq(&s, "Bronze", u - 0.14, u + 0.14, f - 0.14, zc + 0.16, zb + PAR) } }
                     }
                 }
             }
@@ -344,6 +351,8 @@ impl B<'_> {
             if (c.r[3] - r[1]).abs() < 0.1 { self.flat("Roof", [x0, r[1], x1, r[1] + 0.45], z) }
         }
         let q = [r[0] + TW + 0.12, r[1] + 0.90, r[2] - TW - 0.12, r[3] - 0.90];
+        // a strip too narrow for a rooftop of the player's gets the design's own planting
+        if tray && (q[2] - q[0]).min(q[3] - q[1]) < 2.9 { self.garden(q, z); return q }
         if tray { self.info.trays.push(Tray { x0: q[0], y0: q[1], x1: q[2], y1: q[3], z: b.z1 + 0.06 }) }
         q
     }
@@ -353,7 +362,8 @@ impl B<'_> {
         let [x0, y0, x1, y1] = q;
         let (w, d, e) = (x1 - x0, y1 - y0, 0.25);
         self.flat("Pave", q, z + 0.03);
-        let bw = (w.min(d) * 0.2).min(1.3);
+        let bw = (w.min(d) * if w.min(d) < 2.9 { 0.32 } else { 0.2 }).min(1.3);
+        if self.m.l == 2 && bw <= 0.95 { self.hedge([x0 + e, y0 + e, x1 - e, y0 + e + bw], z, 1.2) } // a narrow bed, too thin for `planter` from afar
         self.planter([x0 + e, y0 + e], [x1 - e, y0 + e + bw], z + 0.03, 0.45, 1.25, 1.1);
         self.planter([x0 + e, y0 + e + bw + 0.05], [x0 + e + bw, y1 - e], z + 0.03, 0.45, 1.25, 1.1);
         let a = [x0 + e + bw + 0.95, y0 + e + bw + 0.95, x1 - 0.8, y1 - 1.0];
@@ -403,7 +413,7 @@ impl B<'_> {
         let near = self.m.near();
         if self.m.l == 2 { // the same with a dark strip for every slot
             self.sq(&s, "Stone", 0.0, s.l, 0.0, z0, zt);
-            for g in &lv { for j in 0..n { let q = slot(j); self.sq(&s, "Slot~", q.0, q.1, 0.03, g[0].max(zc) + 0.55, g[1] - 0.55) } }
+            for g in &lv { for j in 0..n { let q = slot(j); let e = (q.1 - q.0) * 0.18; self.sq(&s, "Slot~", q.0 + e, q.1 - e, 0.03, g[0].max(zc) + 0.55, g[1] - 0.55) } }
             return
         }
         for j in 0..=n { self.sq(&s, "Stone", if j > 0 { slot(j - 1).1 } else { 0.0 }, if j < n { slot(j).0 } else { s.l }, 0.0, z0, zt) }
@@ -423,8 +433,8 @@ impl B<'_> {
                     let q = q.map(|c| on(&s, c.0, c.1, c.2));
                     self.m.quad("Stone", q[0], q[1], q[2], q[3]);
                 }
-                for t in [1.0 / 3.0, 2.0 / 3.0] { let u = u0 + sw * t; if near { self.bar(&s, "Bronze", u - 0.11, u + 0.11, g, -0.22, a0, a1, "bkt") } else { self.sq(&s, "Bronze", u - 0.13, u + 0.13, -0.22, a0, a1) } }
-                for &zr in &b.rails { if a0 + 1.0 < zr && zr < a1 - 1.0 { self.bar(&s, "Bronze", u0, u1, g, -0.3, zr - 0.24, zr + 0.24, "klr") } }
+                for t in [1.0 / 3.0, 2.0 / 3.0] { let u = u0 + sw * t; if near { self.bar(&s, "Bronze", u - 0.09, u + 0.09, g, g + 0.24, a0, a1, "bkt") } else { self.sq(&s, "Bronze", u - 0.12, u + 0.12, g + 0.22, a0, a1) } }
+                for &zr in &b.rails { if a0 + 1.0 < zr && zr < a1 - 1.0 { self.bar(&s, "Bronze", u0, u1, g, -0.4, zr - 0.24, zr + 0.24, "klr") } }
             }
             self.sq(&s, "Stone", u0, u1, 0.0, zz, zt);
         }
@@ -507,6 +517,12 @@ for (i, j, _) in runs(&cv, 0.0, self.bz).1 { self.bar(s, "Bronze", ua + p * i as
             self.bar(s, "Bronze", 0.0, s.l, 0.0, 0.17, z + 3.05, z + 3.25, "klr");
             if !doors.contains(&k) || (k == 0 && r[2] - clear < 1.0) { continue }
             let (mut a, mut e) = (m / 2 - 1, m / 2 + 1);
+            if k == 0 && self.br[0].nx % 2 == 0 && m > 4 { // an even number of bays has a column on the axis: the door stands in the bay to its left
+                let ((ua, ub, n, _), x0) = (self.br[0].field(0), self.br[0].r[0]);
+                let c = x0 + ua + (ub - ua) * ((n - 1) / 2) as f64 / n as f64 + (ub - ua) * 0.5 / n as f64;
+                a = (1..m - 2).min_by(|i, j| (r[0] + x(i + 1) - c).abs().total_cmp(&(r[0] + x(j + 1) - c).abs())).unwrap_or(a);
+                e = a + 2;
+            }
             if k == 0 && clear > r[0] { let i = (0..m).find(|i| r[0] + x(*i) > clear - 0.3).unwrap_or(m - 1); a = i.max((i + m) / 2 - 1); e = (a + 2).min(m) }
             if self.m.mid() { for i in a..e {
                 self.glass(s, x(i) + 0.08, x(i + 1) - 0.08, 0.05, z + 0.02, z + 3.05);
@@ -766,7 +782,7 @@ for (i, j, _) in runs(&cv, 0.0, self.bz).1 { self.bar(s, "Bronze", ua + p * i as
             self.bar(s, "Bronze", 0.0, s.l, -0.36, -0.14, z + 2.95, z + 3.1, "klr");
             if k < 2 {
                 let u = x(if k == 0 { m / 2 } else { 0 }) + q / 2.0;
-                let u = if k == 1 { u.max(1.2) } else { u };
+                let u = if k == 1 { u.max(1.62) } else { u }; // clear of the stone at the corner
                 if !far { self.glass(s, u - 0.95, u + 0.95, -0.10, z + 0.05, z + 2.8) }
                 self.bar(s, "Bronze", u - 1.07, u + 1.07, -0.3, 0.0, z + 2.8, z + 2.95, "k");
                 for t in [-1.01, 0.0, 1.01] { self.bar(s, "Bronze", u + t - 0.06, u + t + 0.06, -0.3, 0.0, z, z + 2.8, "bkt") }
@@ -938,11 +954,11 @@ for (i, j, _) in runs(&cv, 0.0, self.bz).1 { self.bar(s, "Bronze", ua + p * i as
         let g = groups(self.fb, n, gf, self.aim + 1.0, if n - self.fb >= 5 { 2 } else { 1 });
         let r = rails(&g);
         let mg = cl(dd * 0.07, 1.3, 2.6);
-        let ny = ro((dd - 2.0 * mg) / 3.9).max(2);
+        let ny = ro((dd - 2.0 * mg) / 4.9).max(2);
         let pe = (dd - 2.0 * mg) / ny as f64;
-        let st = (ny - g.len() as i64 + 1 >= 2) as i64;
+        let most = (ny - 2).max(0); // whole bays that may step back, the lowest blocks first
         for (i, &(a, c)) in g.iter().enumerate() {
-            let back = st * i as i64;
+            let back = (i as i64).min(most);
             let z = [a as f64 * FL, c as f64 * FL];
             self.br.push(Block { id: i, r: [x0, y0 + pe * back as f64, x1, y1], nx: nb, ny: ny - back, mg, z0: z[0], z1: z[1], levels: vec![z], rails: r.iter().filter(|r| a < **r && **r < c).map(|r| *r as f64 * FL).collect(), rim: i < g.len() - 1, ..Default::default() });
         }
@@ -977,7 +993,7 @@ for (i, j, _) in runs(&cv, 0.0, self.bz).1 { self.bar(s, "Bronze", ua + p * i as
                 }
             }
             for (k, s) in b.sd().iter().enumerate() { // beds along the edge, trees where the sky is open
-                let deep = k == 0 && st > 0;
+                let deep = k == 0 && br[i + 1].r[1] > b.r[1] + 1.0;
                 let pr = if k % 2 == 1 { PRO } else { 0.0 };
                 let (e0, e1) = if deep { (0.85, 0.85 + 1.5) } else { (0.85 + pr, 1.75 + pr) };
                 let (l0, l1) = if k % 2 == 0 { (TW + 0.3, s.l - TW - 0.3) } else { (2.6, s.l - 2.6) };
@@ -1011,7 +1027,7 @@ fn runs(cv: &[f64], za: f64, zb: f64) -> (Vec<f64>, Vec<(usize, usize, f64)>) {
     (zs, out)
 }
 /// how many bays an end wall of depth d has
-fn ends(d: f64, mg: f64) -> i64 { ro((d - 2.0 * mg) / 3.9).max(1) }
+fn ends(d: f64, mg: f64) -> i64 { ro((d - 2.0 * mg) / 5.2).max(1) }
 /// floors f0 to f1 in groups of about `aim` with gf open garden floors between
 fn groups(f0: i64, f1: i64, gf: i64, aim: f64, kmin: i64) -> Vec<(i64, i64)> {
     let n = f1 - f0;
@@ -1043,7 +1059,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let fs = match lot.ground { 2 => 0.0, 1 => cl(d * 0.165, 4.6, 10.0), _ => cl(d * 0.19, 5.4, 11.0) };
     let mut b = B {
         m, w, d, n, shape: lot.shape, ground: lot.ground, fb, bz, pz: if lot.ground == 2 { 0.15 } else { 0.30 }, sof: bz - 0.95,
-        bay: 4.1 + cl((w.min(d) - 24.0) * 0.04, 0.0, 0.9), aim: 9.5 + cl((n as f64 - 40.0) * 0.08, 0.0, 3.5),
+        bay: 5.2 + cl((w.min(d) - 24.0) * 0.03, 0.0, 0.8), aim: 9.5 + cl((n as f64 - 40.0) * 0.08, 0.0, 3.5),
         x: [-w / 2.0 + 0.12, w / 2.0 - 0.12], y: [-d / 2.0 + 0.34 + fs, d / 2.0 - 0.34], bl: vec![], br: vec![], sp: None, area: 0.0, info: Info::default(),
     };
     match lot.shape { 1 => b.slab_and_spine(), 2 => b.shifted_slabs(), _ => b.raised_blocks() }

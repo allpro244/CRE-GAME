@@ -277,6 +277,12 @@
 .pf-part span { color: var(--ink-dim); }
 .pf-part b { font-family: var(--mono); font-size: 12px; text-align: right; }
 .pf-part em { font-style: normal; font-weight: 400; color: var(--ink-dim); }
+/* nothing known of the property yet (PropertyFile.tsx figures): a bar where each figure goes */
+.pf-waits :is(.pf-vital-v, .pf-vital-k, .pf-vital-sub, .pf-kv-v, .pf-free, .pf-fall-v, .pf-part b),
+.pf-waits :is(.pf-vital-v, .pf-vital-k, .pf-vital-sub, .pf-kv-v, .pf-free, .pf-fall-v, .pf-part b) * { color: transparent; border-color: transparent; }
+.pf-waits :is(.pf-vital-v, .pf-kv-v, .pf-free, .pf-part b) { background: var(--pf-soft); border-radius: 4px; min-width: 52px; }
+.pf-waits :is(.pf-vital-v, .pf-free) { width: fit-content; min-width: 96px; }
+.pf-waits :is(.pf-meter-fill, .pf-score > div, .pf-ring-fg, .pf-spark, .pf-bullet-dot) { visibility: hidden; }
 .pf-mkt { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
 .pf-mkt th { font-weight: 500; color: var(--ink-dim); font-size: 11px; text-align: right; padding: 3px 0 3px 8px; border-bottom: 1px solid var(--pf-line); }
 .pf-mkt td { font-family: var(--mono); text-align: right; padding: 4px 0 4px 8px; border-bottom: 1px solid var(--pf-soft); }

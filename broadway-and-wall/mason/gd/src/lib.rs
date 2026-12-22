@@ -70,6 +70,20 @@ fn seated(s: &mason::fit::Seat) -> VarDictionary {
         "quad" => &PackedVector2Array::from(s.quad.map(|p| Vector2::new(p[0] as f32, p[1] as f32))) }
 }
 
+impl BwMason {
+    fn on(&self, id: &str, footprint: &PackedVector2Array, site: &PackedVector2Array, seat: impl Fn(&[[f64; 2]], &[mason::fit::Front]) -> Option<mason::fit::Seat>) -> VarDictionary {
+        let own = ring(footprint);
+        let r: &[[f64; 2]] = if own.len() >= 3 { &own } else { self.lots.ring(id).unwrap_or(&[]) };
+        let fronts = if site.len() >= 3 { self.lots.fronts_of(&ring(site)) } else { self.lots.fronts(id) };
+        seat(r, &fronts).map_or_else(VarDictionary::new, |s| {
+            let mut v = seated(&s);
+            let rest: VarArray = mason::fit::rest(r, &s.quad, 16.0, 2.6).iter().map(|p| PackedVector2Array::from(p.iter().map(|q| Vector2::new(q[0] as f32, q[1] as f32)).collect::<Vec<_>>()).to_variant()).collect();
+            v.set("rest", &rest);
+            v
+        })
+    }
+}
+
 #[godot_api]
 impl BwMason {
     /// The designs there are, and the rooftops.
@@ -111,16 +125,12 @@ impl BwMason {
     /// side, rest: outlines of what it leaves free of the footprint}, or {} if none fits.
     #[func]
     fn seat(&self, id: GString, footprint: PackedVector2Array, inset: f64, site: PackedVector2Array) -> VarDictionary {
-        let id = id.to_string();
-        let own = ring(&footprint);
-        let r: &[[f64; 2]] = if own.len() >= 3 { &own } else { self.lots.ring(&id).unwrap_or(&[]) };
-        let fronts = if site.len() >= 3 { self.lots.fronts_of(&ring(&site)) } else { self.lots.fronts(&id) };
-        mason::fit::seat(r, &fronts, inset).map_or_else(VarDictionary::new, |s| {
-            let mut v = seated(&s);
-            let rest: VarArray = mason::fit::rest(r, &s.quad, 16.0, 2.6).iter().map(|p| PackedVector2Array::from(p.iter().map(|q| Vector2::new(q[0] as f32, q[1] as f32)).collect::<Vec<_>>()).to_variant()).collect();
-            v.set("rest", &rest);
-            v
-        })
+        self.on(&id.to_string(), &footprint, &site, |r, fronts| mason::fit::seat(r, fronts, inset))
+    }
+    /// The same for a signature tower, which stands upright and is at most `most` metres long and `ratio` times as long as wide.
+    #[func]
+    fn tower(&self, id: GString, footprint: PackedVector2Array, inset: f64, site: PackedVector2Array, most: f64, ratio: f64) -> VarDictionary {
+        self.on(&id.to_string(), &footprint, &site, |r, fronts| mason::fit::tower(r, fronts, inset, most, ratio))
     }
     /// How many buildings of a design at most `most` metres long share a plot w by d: {n: across and deep, w, d: the
     /// smallest of them}.

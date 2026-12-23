@@ -40,7 +40,7 @@
 /* One breath of gold when an advance lands a month that brought new rows.
    A background wash, not a shadow — elevation stays on the token system. */
 @keyframes docket-arrival {
-  from { background: rgba(176, 127, 30, 0.16); }
+  from { background: var(--accent-soft); }
   to { background: transparent; }
 }
 .docket-head-pulse {
@@ -87,9 +87,8 @@
 /* The tag text is the category; color is only ever the second voice. */
 .docket-tag {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 1px;
   padding: 1px 4px;
   border: 1px solid var(--card-line);
   border-radius: var(--r-sm);
@@ -142,7 +141,7 @@
 
 .docket-more {
   display: block;
-  font-size: 11.5px;
+  font-size: 12px;
   font-style: italic;
   color: var(--ink-dim);
   padding-top: 2px;
@@ -151,12 +150,12 @@
 /* §2: two groups, a months-left chip on every row that wants an answer */
 .docket-group + .docket-group { margin-top: 6px; }
 .docket-group { display: flex; flex-direction: column; gap: 5px; }
-.docket-group-h { font-size: 9.5px; text-transform: uppercase; letter-spacing: 1.1px; color: var(--ink-dim); margin-top: 2px; }
+.docket-group-h { font-size: 11px;color: var(--ink-dim); margin-top: 2px; }
 /* When and what in one column (the months left over the tag), then the
    sentence, with its verbs on the line under it. */
 .app .docket .docket-row { grid-template-columns: 62px minmax(0, 1fr) auto; }
 .docket-side { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
-.app .docket .docket-side .docket-tag { justify-self: auto; margin-top: 0; padding: 1px 0; letter-spacing: 0; font-size: 10.5px; }
+.app .docket .docket-side .docket-tag { justify-self: auto; margin-top: 0; padding: 1px 0;font-size: 11px; }
 .docket-row > span:empty { display: none; }
 .app .docket .docket-row > .docket-lease-actions, .app .docket .docket-row > .docket-apply { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
 .docket-row > .docket-later { grid-row: 1; grid-column: -2 / -1; }
@@ -166,7 +165,7 @@
 @media (min-height: 900px) {
   .app .map-rail .docket .docket-list { max-height: max(45vh, calc(100vh - 540px)); }
 }
-.docket-due { font-size: 10px; text-align: center; padding: 1px 0; border-radius: var(--r-sm); border: 1px solid var(--card-line); color: var(--ink); white-space: nowrap; }
+.docket-due { font-size: 11px; text-align: center; padding: 1px 0; border-radius: var(--r-sm); border: 1px solid var(--card-line); color: var(--ink); white-space: nowrap; }
 .docket-due-now { color: var(--danger); border-color: rgba(168, 64, 46, 0.45); font-weight: 700; }
 .docket-sub { display: block; }
 /* the sentence is clamped to three lines (whole on hover); the figures are their own line under it */

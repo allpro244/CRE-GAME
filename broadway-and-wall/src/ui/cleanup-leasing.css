@@ -6,26 +6,26 @@
 .app .lz .nx-place { padding: 0; }
 .app .lz-none { padding: 8px 2px; }
 .app .lz-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.app .lz-pick { font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; padding: 2px 4px; }
+.app .lz-pick { font: inherit; font-size: 12px; text-transform: none;padding: 2px 4px; }
 .app .lz-num { width: 80px; }
-.app .lz-ovr { border-top: 1px solid var(--border, rgba(146, 110, 40, 0.28)); padding: 6px 0 2px; }
+.app .lz-ovr { border-top: 1px solid var(--border, var(--border)); padding: 6px 0 2px; }
 .app .lz-ovr .ops-choice { margin: 4px 0; }
 .app .lz-ovr-head { display: flex; align-items: baseline; gap: 10px; }
 .app .lz-ovr-head a { cursor: pointer; }
 .app .lz-ovr-head .btn { margin-left: auto; }
 
-.app .lz-small { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; white-space: nowrap; }
+.app .lz-small { text-transform: none;font-weight: 400; font-size: 11px; white-space: nowrap; }
 /* an extension's terms need more than the usual 220px; a tile's number stays on one line */
 .app .lz .nx-dt-table td:has(.lz-ext) { max-width: none; }
 .app .lz .stat-strip .big-value, .app .lz .stat-strip .fig-v { white-space: nowrap; }
 
 /* the counter's last line, over its buttons */
 .app .counter-actions, .app .loi-grid .loi .counter-actions { flex-wrap: wrap; }
-.app .counter-actions .counter-note { flex: 1 0 100%; font-size: 12.5px; color: var(--ink-dim); }
+.app .counter-actions .counter-note { flex: 1 0 100%; font-size: 13px; color: var(--ink-dim); }
 .app .counter-actions .counter-note.neg { color: var(--danger); }
 
 /* the letter card: labels a player can read, and a long name whole, its tags on the next line */
-.app .loi-fig-k { font-size: 11px; text-transform: none; letter-spacing: 0; }
+.app .loi-fig-k { font-size: 11px; text-transform: none;}
 .app .loi-who { flex-wrap: wrap; row-gap: 2px; }
 .app .loi-who > b { white-space: normal; max-width: 100%; line-height: 1.2; }
 .app .lz .nx-stat-label { font-size: 11px; }

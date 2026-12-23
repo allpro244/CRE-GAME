@@ -13,6 +13,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Player/competitor parity (one rulebook; firms decide freely; owner 2026-11-06): `broadway-and-wall/PARITY_PLAN.md`.
 - Economy realism queue (every number real, nothing artificial; from the 2026-11-05 audit): `broadway-and-wall/REAL_ECONOMY_PLAN.md`.
 - Economy realism audit of the Rust engine (2026-12-22): 41 unreal outcomes ranked, each with its line of code, fix and trial result: `broadway-and-wall/ECONOMY_REALISM_AUDIT.md`.
+- How easily owners sell, private owners and competitors, asked out of the blue (what they accept, real figures, three fixes; 2026-12-23, findings only): `broadway-and-wall/OWNER_SALES_FINDINGS.md`.
 - What it costs to build: how the cost is worked out, cost by height and over time against real indexes, contractors, exploits, ranked fixes (2026-12-22, findings only, waiting for the owner's picks): `broadway-and-wall/CONSTRUCTION_COST_FINDINGS.md`.
 - How land is priced, what is wrong with it, and what removing FAR needs (2026-12-22, findings only): `broadway-and-wall/LAND_VALUE_FINDINGS.md`; sources on cost by height, frames, build time and parking: `broadway-and-wall/LAND_VALUE_SOURCES.md`.
 - Post-skyline / no-playtest queue: `broadway-and-wall/NO_PLAYTEST_PLAN.md`.

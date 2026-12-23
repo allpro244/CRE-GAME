@@ -564,5 +564,6 @@
 .tb-fold:hover, .tb-link:focus-visible { background: var(--surface-2); }
 .tb-group { display: flex; flex-direction: column; gap: 16px; }
 .tb-scroll { overflow-x: auto; }
+@media (max-width: 1400px) { .pf-bench .tb-land { font-size: 12px; } .pf-bench .tb-land :is(th, td) { padding-right: 5px; } }
 .app .tb-pick input[type="radio"] { accent-color: var(--primary); }
 .tb-fold u { font-weight: 400; text-underline-offset: 2px; }

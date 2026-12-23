@@ -65,6 +65,9 @@ jobs:
       - run: pnpm install
       - name: types
         run: pnpm --dir broadway-and-wall exec tsc -b
+      - name: no dashes, emoji, banned phrases or undefined acronyms in what the player reads (ui-revamp/STYLE_GUIDE.md, ~15 s)
+        working-directory: broadway-and-wall
+        run: node test/ui-slop.mjs
       - name: the desktop app's page, built as the release builds it (vite build + build-onefile, ~10 s)
         working-directory: broadway-and-wall
         run: pnpm exec vite build --logLevel warn && node package/build-onefile.mjs

@@ -27,7 +27,6 @@ import { initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace
 import { DEV_MARGIN } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
 import { ownReadOf, streetReader } from "@/iface/gen/plans";
-import { coverageNeedWords } from "@/shared/debt";
 import { streetBestBid } from "@/iface/gen/propmarket";
 import { dscr, ltv, ltvTested, loanLender } from "@/iface/gen/debt";
 import { demandNow, blockReport } from "@/iface/gen/demand";
@@ -41,11 +40,12 @@ import { uses as usesOf, isMixedUse, mixName, dominantUse, districtLabel } from 
 import { USE_WORD } from "@/shared/mix";
 import { stacksOf } from "@/iface/gen/plates";
 import { usd, sf, pctSigned } from "@/ui/format";
-import { bridgeTitle, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
+import { ValueBridgeFold, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { WhyButton } from "@/ui/WhyChain";
+import { Gloss } from "@/ui/Glossary";
 import { capWhy, valueLead, rentWhy, rentLead, taxWhy } from "@/ui/whyLinks";
 import { BizLink } from "@/ui/BizSheet";
-import { Neighbourhood, occRead, occLabel, occTitle, useLabel, band } from "@/ui/panels/shared";
+import { Neighbourhood, occRead, occLabel, useLabel, band } from "@/ui/panels/shared";
 import "@/ui/cleanup-overview.css";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
@@ -122,12 +122,12 @@ export function readMemo(game: GameState, parcels: ParcelTable, rec: ParcelRecor
 }
 
 /** A large figure with its one-line context underneath. The Big tile, plus the sub-line. */
-function KeyFig({ label, value, sub, title, bad, warn, est, why }: {
-  label: string; value: string; sub?: ReactNode; title?: string; bad?: boolean; warn?: boolean; est?: boolean; why?: ReactNode;
+function KeyFig({ label, value, sub, bad, warn, est, why }: {
+  label: ReactNode; value: string; sub?: ReactNode; bad?: boolean; warn?: boolean; est?: boolean; why?: ReactNode;
 }) {
   return (
-    <div className="big-stat key-fig" title={title}>
-      <div className="big-label">{label}{est && <span className="key-est"> · estimate</span>}{why && <> {why}</>}</div>
+    <div className="big-stat key-fig">
+      <div className="big-label">{label}{est && <span className="key-est">, estimated</span>}{why && <> {why}</>}</div>
       <div className={"key-value mono" + (bad ? " v-bad" : warn ? " v-warn" : "")}>{value}</div>
       {sub && <div className="key-sub">{sub}</div>}
     </div>
@@ -150,7 +150,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
   const { rec, bbl } = m;
   const use = dominantUse(rec);
   const cap = m.price > 0 ? m.noi / m.price : 0;
-  const capBasis = m.ask !== null ? "the ask" : "value";
+  const capBasis = m.ask !== null ? "ask" : "appraisal";
   const r = m.roll ? occRead(rec, m.roll) : null;
   const mtm = m.inPlaceRent !== null && m.marketOnLet ? m.inPlaceRent / m.marketOnLet - 1 : null;
   const br = parcels ? blockReport(game, parcels, rec.block) : null;
@@ -176,43 +176,28 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
   return (
     <div className="stat-strip key-figs">
       <KeyFig label="Appraised value" value={usd(m.value)}
-        sub={<>{reads.read > 0 ? <>you would say {usd(reads.read)}</> : <>{psf0(m.value / Math.max(1, m.rentable))}/sf</>}{reads.best > 0 ? <> · best bid {usd(reads.best)}</> : null}{m.ask !== null ? <> · ask {usd(m.ask)}</> : null}</>}
-        title={`Appraised value: ${usd(m.value)}, $${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()} for each sf that can be let. An appraiser could say ${band(bbl, m.value)}. Lenders and the tax office go by it, and it follows real sales about six months late.`
-          + (reads.read > 0 ? `\nYour own figure: ${usd(reads.read)}, from its rents, how fast the market lets space, and the prices you have seen paid.` : "")
-          + (reads.best > 0 ? `\nBest bid: ${usd(reads.best)}, the most any competitor would pay today.` : "\nNo competitor would bid for it today.")
-          + `\n${bridgeTitle(marketValueBridge(game, rec, bbl, m.cond, parcels), m.roll ? leaseRentVsMarket(game.econ, rec, m.roll) : null)}`}
+        sub={<>{reads.read > 0 ? `Your value ${usd(reads.read)}` : `${psf0(m.value / Math.max(1, m.rentable))}/RSF`}, best bid {reads.best > 0 ? usd(reads.best) : "none"}{m.ask !== null && `, ask ${usd(m.ask)}`}</>}
         why={<WhyButton id={capWhy(game, use)} lead={valueLead(game, use, m.value, m.noi)} />} />
-      <KeyFig label="NOI / yr" value={usd(m.noi)} bad={m.noi < 0} est={m.estimate}
-        sub={<>{pc1(cap)} cap rate on {capBasis}</>}
-        title={(m.estimate ? "An estimate: the owner has not shown the leases. " : "What today's leases pay, less running costs and property tax. ")
-          + `NOI over ${capBasis} of ${usd(m.price)} is the going-in cap rate, ${pc1(cap)}.`} />
+      <KeyFig label="NOI" value={usd(m.noi)} bad={m.noi < 0} est={m.estimate}
+        sub={`${pc1(cap)} cap on ${capBasis}`} />
       <KeyFig label="Occupancy" est={m.estimate}
         value={r ? (occFull ? "100%" : pc0(r.lettableOcc)) : pc0(m.occ)}
         warn={m.occ < 0.75}
-        sub={r ? (occFull ? `fully let · ${sf(r.remainderSf)} too small to let` : `${sf(m.rentable * r.occ)} let of ${sf(m.rentable)}`) : "market estimate"}
-        title={r ? occTitle(r) : "The owner has not shown the leases: this is what buildings like it usually have."} />
-      <KeyFig label="Rent vs market" est={m.inPlaceRent === null}
-        value={m.inPlaceRent !== null ? `${psf(m.inPlaceRent)}` : `${psf(m.marketRent)}`}
+        sub={r ? (occFull ? `${sf(r.remainderSf)} unleasable remnant` : `${sf(m.rentable * r.occ)} of ${sf(m.rentable)}`) : "Market average"} />
+      <KeyFig label={m.inPlaceRent !== null ? "In-place rent/sf" : "Market rent/sf"}
+        value={psf(m.inPlaceRent ?? m.marketRent)}
         bad={mtm !== null && mtm < -0.1}
         sub={m.inPlaceRent !== null && m.marketOnLet
-          ? <>market rent {psf(m.marketOnLet)} · {Math.abs(mtm!) < 0.005 ? "at market" : `${mtm! > 0 ? "over" : "under"} by ${pctSigned(Math.abs(mtm!), 0).replace("+", "")}`}</>
-          : "market rent · the leases are not shown"}
-        title={m.inPlaceRent !== null
-          ? `Tenants pay ${psf(m.inPlaceRent)}/sf a year on average, flats included. The same space would sign at ${psf(m.marketOnLet ?? 0)} today, after free rent and fit-out.`
-            + (mtm !== null && mtm < 0 ? " Income rises as leases end." : mtm !== null && mtm > 0 ? " Income could fall as leases end." : "")
-          : `What space here signs at after free rent and fit-out: ${psf(m.marketRent)}/sf a year. What the tenants pay shows once the owner shares the leases.`} />
-      <KeyFig label="WALT"
-        value={m.waltYrs !== null ? `${m.waltYrs.toFixed(1)} yrs` : m.flatsOnly && m.roll ? "yearly" : "—"}
+          ? `Market ${psf(m.marketOnLet)}${Math.abs(mtm!) < 0.005 ? "" : `, ${pctSigned(Math.abs(mtm!), 0).replace("+", "")} ${mtm! > 0 ? "above" : "below"}`}`
+          : m.roll ? undefined : "Rent roll not disclosed"} />
+      <KeyFig label={<Gloss term="WALT" />}
+        value={m.waltYrs !== null ? `${m.waltYrs.toFixed(1)} yr` : m.flatsOnly && m.roll ? "Annual" : "None"}
         warn={m.waltYrs !== null && m.waltYrs < 3}
         sub={m.waltYrs !== null
-          ? `${m.roll!.tenants.length} lease${m.roll!.tenants.length === 1 ? "" : "s"} · ${pc0(rollShare(m.roll!, game.month, 24))} ends within 2 years`
-          : m.flatsOnly && m.roll ? "flats are let a year at a time" : m.roll ? "no leases to businesses" : "the leases are not shown"}
-        title="How long the leases have left on average, counting bigger spaces more. Flats are let a year at a time and left out." />
+          ? `${m.roll!.tenants.length} lease${m.roll!.tenants.length === 1 ? "" : "s"}, ${pc0(rollShare(m.roll!, game.month, 24))} expiring in 24 mo`
+          : m.flatsOnly && m.roll ? "Apartment leases" : m.roll ? "No commercial leases" : "Rent roll not disclosed"} />
       <KeyFig label="Demand" value={`${Math.round(m.demand)}`}
-        sub={<>{Math.abs(drift) >= 0.5 ? <span className={drift > 0 ? "pos" : "neg"}>{drift > 0 ? "up" : "down"} {Math.abs(drift).toFixed(0)} since {START_YEAR}</span> : `steady since ${START_YEAR}`} · score {sp.score}</>}
-        title={`Demand at this address today, out of 100: the jobs, residents and shops around it, and what has changed since ${START_YEAR}.`
-          + (br?.line ? ` Transit: ${br.line.name}.` : "")
-          + `\nScore ${sp.score} of 100, what tenants compare buildings by: location ${sp.location}, building ${sp.building?.score ?? "—"}.`} />
+        sub={<>{Math.abs(drift) >= 0.5 ? <span className={drift > 0 ? "pos" : "neg"}>{drift > 0 ? "+" : "−"}{Math.abs(drift).toFixed(0)} since {START_YEAR}</span> : `Unchanged since ${START_YEAR}`}, quality score {sp.score}</>} />
     </div>
   );
 }
@@ -225,14 +210,14 @@ function rollShare(h: Holding, month: number, months: number): number {
 }
 
 /** A compact two-column key/value table. */
-function KV({ rows }: { rows: ([ReactNode, ReactNode, { bad?: boolean; strong?: boolean; title?: string }?] | null | false | undefined | 0 | "")[] }) {
+function KV({ rows }: { rows: ([ReactNode, ReactNode, { bad?: boolean; strong?: boolean }?] | null | false | undefined | 0 | "")[] }) {
   return (
     <table className="tbl tbl-static memo-kv">
       <tbody>
         {rows.filter(Boolean).map((r, i) => {
-          const [k, v, o] = r as [ReactNode, ReactNode, { bad?: boolean; strong?: boolean; title?: string }?];
+          const [k, v, o] = r as [ReactNode, ReactNode, { bad?: boolean; strong?: boolean }?];
           return (
-            <tr key={i} title={o?.title}>
+            <tr key={i}>
               <td className="memo-k">{k}</td>
               <td className={"num" + (o?.bad ? " v-bad" : "") + (o?.strong ? " v-strong" : "")}>{v}</td>
             </tr>
@@ -279,7 +264,7 @@ export function PropertyMemo({ bbl }: { bbl: string }) {
         <TenantSection game={game} m={m} />
         <IncomeSection game={game} m={m} />
         {m.h && <DebtSection game={game} parcels={parcels} m={m} />}
-        <ValuationSection game={game} m={m} />
+        <ValuationSection game={game} parcels={parcels} m={m} />
         <Neighbourhood bbl={rec.bbl} block={rec.block} />
       </div>
     </div>
@@ -302,29 +287,23 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
   const age = START_YEAR + Math.floor(game.month / 12) - rec.yearBuilt;
   const renovating = h?.renovatingUntilM !== undefined && game.month < (h.renovatingUntilM ?? 0);
   return (
-    <Section title="The building">
+    <Section title="Building">
       <KV rows={[
-        ["Use", isMixedUse(rec) ? `${useLabel(rec)} · ${mixName(rec)}` : useLabel(rec)],
-        ["Space to let", rem > 0 ? `${sf(m.rentable)} · ${sf(rem)} too small to let` : `${sf(m.rentable)} · ${pc0(rec.net ?? rentableRatio(plateOf(rec), rec.floors))} of the building`,
-          { strong: true, title: isMixedUse(rec) ? usesOf(rec).map((u) => `${sf(Math.round(useRentableSf(rec, u)))} ${USE_WORD[u]}`).join(" · ") : "The floors less lifts, stairs and shafts. Rents are quoted on it." }],
-        ["Floor area", sf(rec.bldgArea), { title: "All of it, lifts and stairs included. Building costs go by it." }],
+        ["Use", isMixedUse(rec) ? `${useLabel(rec)}, ${mixName(rec)}` : useLabel(rec)],
+        [<Gloss key="rsf" term="RSF" />, rem > 0 ? `${sf(m.rentable)}, ${sf(rem)} unleasable remnant` : `${sf(m.rentable)}, ${pc0(rec.net ?? rentableRatio(plateOf(rec), rec.floors))} of GSF`, { strong: true }],
+        [<Gloss key="gsf" term="GSF" />, sf(rec.bldgArea)],
         ["Floors", stacks.length
-          ? `${rec.floors} · ${stacks.map((p) => `${p.floors} × ${sf(Math.round(p.plateSf))} ${USE_WORD[p.use]}`).join(" · ")}`
-            + (flatFloors > 0 ? ` · ${flatFloors} of flats` : "")
+          ? `${rec.floors}: ${stacks.map((p) => `${p.floors} at ${sf(Math.round(p.plateSf))} ${USE_WORD[p.use]}`).join(", ")}`
+            + (flatFloors > 0 ? `, ${flatFloors} apartments` : "")
           : String(rec.floors)],
-        ["Built", `${rec.yearBuilt} · ${age} year${age === 1 ? "" : "s"} old`],
+        ["Built", `${rec.yearBuilt}, ${age} yr`],
         ["Lot", sf(rec.lotArea)],
-        ["Floor space to lot", `${far.toFixed(1)} times`, {
-          title: `Floor area against the size of the lot.${mb.gsf > 0 ? ` What would pay best on this lot today: ${sf(mb.gsf)} on ${mb.floors} floor${mb.floors === 1 ? "" : "s"}.` : ""}`,
-        }],
-        ["Grade · score", b ? `Class ${b.grade} · ${sp.score}/100` : `${sp.score}/100`, {
-          strong: true,
-          title: `Score ${sp.score}/100, what tenants compare buildings by: location ${sp.location}/100 (${Math.round(sp.locWeight * 100)}%)`
-            + (b ? `, building ${b.score}/100 (${Math.round((1 - sp.locWeight) * 100)}%)` : ""),
-        }],
-        b && ["Building score", `${b.score}/100 · structure ${b.structure}/40 · condition ${b.condition}/35 · newness ${b.competitiveness}/25`],
-        ["Condition", COND_WORD[m.cond] + (renovating ? ` · renovating to ${monthLabel(h!.renovatingUntilM!)}` : ""), { bad: m.cond === "obsolete" || m.cond === "worn" }],
-        game.landmarks?.[m.bbl] !== undefined && ["Landmark", "it can never be demolished or enlarged"],
+        [<Gloss key="far" term="FAR" />, far.toFixed(1)],
+        mb.gsf > 0 && ["Best size", `${Math.round(mb.gsf).toLocaleString()} GSF, ${mb.floors} floor${mb.floors === 1 ? "" : "s"}`],
+        ["Class", b ? `${b.grade}, quality score ${sp.score}/100` : `Quality score ${sp.score}/100`, { strong: true }],
+        b && ["Building score", `${b.score}/100, ${Math.round((1 - sp.locWeight) * 100)}% weight: structure ${b.structure}/40, condition ${b.condition}/35, newness ${b.competitiveness}/25`],
+        ["Condition", COND_WORD[m.cond] + (renovating ? `, renovating to ${monthLabel(h!.renovatingUntilM!)}` : ""), { bad: m.cond === "obsolete" || m.cond === "worn" }],
+        game.landmarks?.[m.bbl] !== undefined && ["Landmark", "No demolition or enlargement"],
       ]} />
     </Section>
   );
@@ -338,17 +317,17 @@ function LocationSection({ game, m, sub }: { game: GameState; m: MemoRead; sub: 
   const tags: string[] = [];
   if (rec.corner) tags.push("corner");
   if ((rec.shoreM ?? 9999) < 300) tags.push("waterfront");
-  if ((rec.corridorM ?? 9999) < 90) tags.push("shopping street");
+  if ((rec.corridorM ?? 9999) < 90) tags.push("retail corridor");
   const legs = usesOf(rec);
   return (
-    <Section title="Location & demand" note={districtLabel(rec)}>
+    <Section title="Location" note={districtLabel(rec)}>
       <KV rows={[
-        ["Demand", `${Math.round(m.demand)} / 100`, { strong: true, title: "Demand at this address today: the jobs, residents and shops around it." }],
-        ["Location score", `${sp.location} / 100`, { title: `${Math.round(sp.locWeight * 100)}% of the score tenants compare buildings by.` }],
-        (tags.length > 0 || prem > 1.001) && ["Site", `${tags.join(" · ") || "—"}${prem > 1.001 ? ` · land worth ${((prem - 1) * 100).toFixed(0)}% more` : ""}`],
+        ["Demand", `${Math.round(m.demand)}/100`, { strong: true }],
+        ["Location score", `${sp.location}/100, ${Math.round(sp.locWeight * 100)}% weight`],
+        (tags.length > 0 || prem > 1.001) && ["Site", [...tags, ...(prem > 1.001 ? [`${((prem - 1) * 100).toFixed(0)}% land premium`] : [])].join(", ")],
       ]} />
       <table className="tbl tbl-static memo-tbl">
-        <thead><tr><th>Market</th><th className="num">Rent here</th><th className="num">District rent</th><th className="num">District empty</th><th className="num">City empty</th></tr></thead>
+        <thead><tr><th>Use</th><th className="num">Market rent/sf</th><th className="num">District rent/sf</th><th className="num">District vacancy</th><th className="num">City availability</th></tr></thead>
         <tbody>
           {legs.map((u) => {
             const here = useRentPsfYr(rec, game.econ, m.cond, u, m.condIdx);
@@ -359,9 +338,9 @@ function LocationSection({ game, m, sub }: { game: GameState; m: MemoRead; sub: 
               <tr key={u}>
                 <td>{CLASS_LABEL[u] ?? u} <WhyButton id={rentWhy(game, u)} lead={rentLead(game, u, here)} /></td>
                 <td className="num">{psf(here)}</td>
-                <td className="num">{leg && leg.sf > 0 ? psf(legRent(leg)) : "—"}</td>
-                <td className={"num" + (dv !== null && dv > cv + 0.03 ? " v-bad" : "")}>{dv !== null ? pc1(dv) : "—"}</td>
-                <td className="num" title="Empty space plus space offered to sublet, across the city.">{pc1(cv)}</td>
+                <td className="num">{leg && leg.sf > 0 ? psf(legRent(leg)) : ""}</td>
+                <td className={"num" + (dv !== null && dv > cv + 0.03 ? " v-bad" : "")}>{dv !== null ? pc1(dv) : ""}</td>
+                <td className="num">{pc1(cv)}</td>
               </tr>
             );
           })}
@@ -376,13 +355,13 @@ function TenantSection({ game, m }: { game: GameState; m: MemoRead }) {
   const { rec, roll } = m;
   if (!roll) {
     return (
-      <Section title="Tenants" note="not shown">
+      <Section title="Tenants" note="Not disclosed">
         <KV rows={[
-          ["Occupancy", `${pc0(m.occ)} (market estimate)`],
-          ["Space to let", sf(m.rentable)],
-          ["Market rent", `${psf(m.marketRent)}/sf a year`],
+          ["Occupancy", `${pc0(m.occ)}, market average`],
+          [<Gloss key="rsf" term="RSF" />, sf(m.rentable)],
+          ["Market rent", `${psf(m.marketRent)}/sf`],
         ]} />
-        <div className="hint">The owner has not shown the leases. Start talks, or wait until it is for sale, to see them.</div>
+        <div className="hint">Rent roll disclosed in negotiations or once listed.</div>
       </Section>
     );
   }
@@ -403,35 +382,33 @@ function TenantSection({ game, m }: { game: GameState; m: MemoRead }) {
   const flatRoll = flats ? flatsRollPsf(rec, game.econ, roll) : 0;
   const flatMark = flats ? flatsMarkPsf(rec, game.econ, roll) : 0;
   return (
-    <Section title="Tenants" note={m.h ? undefined : "as the owner shows them"} wide>
+    <Section title="Tenants" note={m.h ? undefined : "Per seller"} wide>
       <div className="memo-split">
         <KV rows={[
-          roll.tenants.length > 0 && ["Business leases", `${roll.tenants.length} · ${sf(leased)}`],
-          ["Spaces let", `${us.leased} of ${us.total}`, { bad: us.leased < us.total * 0.6 }],
+          ["Spaces leased", `${us.leased} of ${us.total}`, { bad: us.leased < us.total * 0.6 }],
           ...us.byUse.filter((u) => u.use !== "multifamily").map((u) => {
-            // OFFICES AND SHOPS LET BY THE FOOT: feet let of feet rentable, and who holds them
+            // commercial space by the foot: leased of rentable, and how many tenants
             const ts = roll.tenants.filter((t) => (t.use ?? dominantUse(rec)) === u.use);
             const let_ = ts.reduce((a, t) => a + t.sf, 0);
             const all = Math.round(useRentableSf(rec, u.use));
             const w = USE_WORD[u.use];
-            return [`${w[0].toUpperCase()}${w.slice(1)} let`, `${sf(Math.round(let_))} of ${sf(all)} · ${ts.length} tenant${ts.length === 1 ? "" : "s"}`, { bad: let_ < all * 0.6 }] as [string, string, { bad: boolean }];
+            return [`${w[0].toUpperCase()}${w.slice(1)} leased`, `${Math.round(let_).toLocaleString()} of ${sf(all)}, ${ts.length} tenant${ts.length === 1 ? "" : "s"}`, { bad: let_ < all * 0.6 }] as [string, string, { bad: boolean }];
           }),
-          ["Occupancy", occLabel(r), { title: occTitle(r), strong: true }],
-          m.waltYrs !== null && ["Average lease left (WALT)", `${m.waltYrs.toFixed(1)} yrs`, { bad: m.waltYrs < 3 }],
-          abate > 0 && ["Free rent owed", usd(-abate), { bad: true, title: "Free months promised and not used up yet. A buyer takes this off the price." }],
-          flats && ["Apartments", `${flats.leased} of ${flats.total} let · ${sf(unitSf)} each`, { bad: flats.leased < flats.total * 0.6 }],
-          flats && ["Rent per flat", `${usd(flatRoll * unitSf / 12)}/mo · new lettings ${usd(flatMark * unitSf / 12)}`, {
-            title: `${psf(flatRoll)}/sf a year paid now, ${psf(flatMark)}/sf when a flat lets again.`,
-          }],
+          ["Occupancy", occLabel(r).replace(" · ", ", "), { strong: true }],
+          m.waltYrs !== null && [<Gloss key="walt" term="WALT" />, `${m.waltYrs.toFixed(1)} yr`, { bad: m.waltYrs < 3 }],
+          abate > 0 && ["Free rent outstanding", usd(-abate), { bad: true }],
+          flats && ["Apartments", `${flats.leased} of ${flats.total} leased, ${sf(unitSf)} each`, { bad: flats.leased < flats.total * 0.6 }],
+          flats && ["In-place apartment rent", `${usd(flatRoll * unitSf / 12)}/mo, ${psf(flatRoll)}/sf`],
+          flats && ["New apartment leases", `${usd(flatMark * unitSf / 12)}/mo, ${psf(flatMark)}/sf`],
         ]} />
         {leased > 0 && (
           <table className="tbl tbl-static memo-tbl memo-expiry">
-            <thead><tr><th>Leases ending</th>{years.map((y) => <th key={y} className="num">{y}</th>)}<th className="num">Later</th></tr></thead>
+            <thead><tr><th>Lease expirations</th>{years.map((y) => <th key={y} className="num">{y}</th>)}<th className="num">Later</th></tr></thead>
             <tbody>
               <tr>
-                <td>Share of let space</td>
-                {byYear.map((x, i) => <td key={i} className={"num" + (x / leased > 0.25 ? " v-bad" : "")}>{x > 0 ? pc0(x / leased) : "—"}</td>)}
-                <td className="num">{later > 0 ? pc0(later / leased) : "—"}</td>
+                <td>Share of leased sf</td>
+                {byYear.map((x, i) => <td key={i} className={"num" + (x / leased > 0.25 ? " v-bad" : "")}>{x > 0 ? pc0(x / leased) : ""}</td>)}
+                <td className="num">{later > 0 ? pc0(later / leased) : ""}</td>
               </tr>
             </tbody>
           </table>
@@ -439,7 +416,7 @@ function TenantSection({ game, m }: { game: GameState; m: MemoRead }) {
       </div>
       {top.length > 0 && (
         <table className="tbl tbl-static memo-tbl memo-tenants">
-          <thead><tr><th>Top tenants</th><th className="num">sf</th><th className="num">Rent $/sf</th><th className="num" title="Against the market rent for the same space">vs market</th><th className="num">Ends</th><th className="num">Credit</th></tr></thead>
+          <thead><tr><th>Top tenants</th><th className="num">sf</th><th className="num">Rent/sf</th><th className="num">vs market</th><th>Type</th><th className="num">Expires</th><th className="num">Credit</th></tr></thead>
           <tbody>
             {top.map((t, i) => {
               const mk = mktFor((t.use ?? dominantUse(rec)) as BuiltClass);
@@ -447,17 +424,18 @@ function TenantSection({ game, m }: { game: GameState; m: MemoRead }) {
               const rc = recoveryOf(t);
               return (
                 <tr key={t.name + i}>
-                  <td><BizLink t={t} />{t.freeUntilM !== undefined && month < t.freeUntilM && <span className="dim"> · free to {monthLabel(t.freeUntilM)}</span>}</td>
+                  <td><BizLink t={t} />{t.freeUntilM !== undefined && month < t.freeUntilM && <span className="dim">, free rent to {monthLabel(t.freeUntilM)}</span>}</td>
                   <td className="num">{Math.round(t.sf).toLocaleString()}</td>
-                  <td className="num" title={rc === "gross" ? "A gross lease: the landlord pays the running costs" : rc === "nnn" ? "A net lease (NNN): the tenant pays running costs and tax on top" : "A base-year lease: the tenant pays what the costs rise by"}>{t.rentPsf.toFixed(2)}</td>
+                  <td className="num">${t.rentPsf.toFixed(2)}</td>
                   <td className={"num" + (d < -0.1 ? " v-bad" : "")}>{pctSigned(d, 0)}</td>
+                  <td>{rc === "gross" ? <Gloss term="gross lease">Gross</Gloss> : rc === "nnn" ? <Gloss term="NNN" /> : <Gloss term="base-year stop">Base year</Gloss>}</td>
                   <td className={"num" + (t.endM - month <= 12 ? " v-bad" : "")}>{monthLabel(t.endM)}</td>
                   <td className="num">{CREDIT_LABEL[t.credit]}</td>
                 </tr>
               );
             })}
             {roll.tenants.length > 5 && (
-              <tr><td colSpan={6} className="dim">and {roll.tenants.length - 5} more</td></tr>
+              <tr><td colSpan={7} className="dim">{roll.tenants.length - 5} more</td></tr>
             )}
           </tbody>
         </table>
@@ -470,30 +448,30 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
   useNativeReads();
   const { rec, roll } = m;
   const rsf = Math.max(1, m.rentable);
-  type L = { k: ReactNode; v: number; strong?: boolean; rule?: boolean; title?: string };
+  type L = { k: ReactNode; v: number; strong?: boolean; rule?: boolean };
   let lines: L[];
   let ratio: number, leakage: number | null = null;
   if (roll) {
     const income = propertyIncome(game, rec, roll);
     if (!income) return (
-      <Section title="Income & expenses">
-        <div className="dim" role="status">No income figures yet.</div>
+      <Section title="Income">
+        <div className="dim" role="status">No income data.</div>
       </Section>
     );
     const { os, cash, inGut } = income;
     // TODAY'S STATEMENT (owner, 2026-12-01): the rent the leases pay, not a potential
     lines = [
-      { k: "Rent", v: os.baseRent, title: os.vacantSf > 0 ? `Today's leases. ${sf(os.vacantSf)} stands empty.` : "Today's leases." },
-      ...(os.recoveredOpex + os.recoveredTax > 0 ? [{ k: "Tenants pay back", v: os.recoveredOpex + os.recoveredTax, title: "Running costs and property tax the leases make tenants pay (recoveries)." }] : []),
-      { k: "All income", v: os.egi, strong: true, rule: true },
-      { k: inGut ? "Costs while closed" : "Operating costs", v: -os.opex },
-      { k: <>Property tax <WhyButton id={taxWhy(game)} lead={`Property tax ${usd(os.tax)} a year`} /></>, v: -os.tax },
+      { k: "Base rent", v: os.baseRent },
+      ...(os.recoveredOpex + os.recoveredTax > 0 ? [{ k: "Recoveries", v: os.recoveredOpex + os.recoveredTax }] : []),
+      { k: <Gloss term="EGI" />, v: os.egi, strong: true, rule: true },
+      { k: inGut ? "OpEx while closed" : <Gloss term="OpEx" />, v: -os.opex },
+      { k: <>Real estate taxes <WhyButton id={taxWhy(game)} lead={`Real estate taxes ${usd(os.tax)}/yr`} /></>, v: -os.tax },
       { k: "Management fee", v: -os.mgmt },
       ...(os.reserve > 0 ? [{ k: "Replacement reserve", v: -os.reserve }] : []),
       ...(os.groundRent > 0 ? [{ k: "Ground rent", v: -os.groundRent }] : []),
       { k: "NOI", v: os.noi, strong: true, rule: true },
     ];
-    if (cash.freeRent > 0) lines.push({ k: "Free rent this year", v: -cash.freeRent, title: `NOI in cash while it runs: ${usd(cash.noi)} a year.` });
+    if (cash.freeRent > 0) lines.push({ k: "Free rent, this year", v: -cash.freeRent }, { k: "Cash NOI", v: cash.noi });
     ratio = os.egi > 0 ? (os.opex + os.tax + os.mgmt + os.reserve) / os.egi : 0;
     leakage = os.leakage;
   } else {
@@ -502,23 +480,23 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
     const nl = noiLines(rec, game.econ, m.cond, false, m.condIdx);
     const tax = nl.noi - m.noi;
     lines = [
-      { k: "Rent", v: nl.gpr - nl.vacancy },
-      ...(nl.recovered > 0 ? [{ k: "Tenants pay back", v: nl.recovered }] : []),
-      { k: "All income", v: nl.egi, strong: true, rule: true },
-      { k: "Operating costs", v: -nl.opex },
-      { k: "Property tax", v: -tax },
+      { k: "Base rent", v: nl.gpr - nl.vacancy },
+      ...(nl.recovered > 0 ? [{ k: "Recoveries", v: nl.recovered }] : []),
+      { k: <Gloss term="EGI" />, v: nl.egi, strong: true, rule: true },
+      { k: <Gloss term="OpEx" />, v: -nl.opex },
+      { k: "Real estate taxes", v: -tax },
       { k: "Management fee", v: -nl.mgmt },
       { k: "NOI", v: m.noi, strong: true, rule: true },
     ];
     ratio = nl.egi > 0 ? (nl.opex + tax + nl.mgmt) / nl.egi : 0;
   }
   return (
-    <Section title="Income & expenses" note={m.estimate ? "an estimate" : "on today's leases"}>
+    <Section title="Income" note={m.estimate ? "Estimated" : "In place"}>
       <table className="tbl tbl-static tbl-stmt memo-tbl memo-stmt">
-        <thead><tr><th>Per year</th><th className="num">$ / yr</th><th className="num">$ / sf</th></tr></thead>
+        <thead><tr><th>Annual</th><th className="num">Amount</th><th className="num">$/RSF</th></tr></thead>
         <tbody>
           {lines.map((l, i) => (
-            <tr key={i} className={l.rule ? "is-rule" : undefined} title={l.title}>
+            <tr key={i} className={l.rule ? "is-rule" : undefined}>
               <td className={l.strong ? "v-strong" : undefined}>{l.k}</td>
               <td className={"num" + (l.strong ? " v-strong" : "") + (l.v < 0 && l.strong ? " v-bad" : "")}>{usd(l.v)}</td>
               <td className="num dim">{psfCell(l.v / rsf)}</td>
@@ -527,9 +505,9 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
         </tbody>
       </table>
       <KV rows={[
-        ["Costs take", `${pc0(ratio)} of income`, { title: "Operating costs, tax, management and the reserve, as a share of all income." }],
-        leakage !== null && ["The owner pays", `${pc0(leakage)} of running costs and tax`, { bad: leakage > 0.45, title: "The part the leases do not make tenants pay back." }],
-        m.h && !m.h.groundLeased && ["Your tax share", usd(propertyTaxYr(rec, m.h, game.econ)) + " a year", { title: "What is left of the bill after tenants pay back their part." }],
+        ["Expense ratio", `${pc0(ratio)} of EGI`],
+        leakage !== null && ["Unrecovered", `${pc0(leakage)} of OpEx and taxes`, { bad: leakage > 0.45 }],
+        m.h && !m.h.groundLeased && ["Taxes after recoveries", `${usd(propertyTaxYr(rec, m.h, game.econ))}/yr`],
       ]} />
     </Section>
   );
@@ -549,30 +527,31 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
   const jvShare = h.jv?.share ?? 0;
   const equity = (m.value - debt) * (1 - jvShare);
   return (
-    <Section title="Debt & equity" note={`owned since ${monthLabel(h.boughtM)}`}>
+    <Section title="Debt and equity" note={`Acquired ${monthLabel(h.boughtM)}`}>
       <KV rows={[
-        loan ? ["Lender", loanLender(loan)] : ["Debt", "none"],
-        loan && ["Balance", `${usd(loan.balance)} · ${loan.ratePct.toFixed(2)}% ${(loan.floating ?? loan.product === "float") ? "floating" : "fixed"}`, { strong: true }],
-        loan && ["Loan due", monthLabel(loan.maturityM) + (game.month < loan.ioUntilM ? ` · interest-only to ${monthLabel(loan.ioUntilM)}` : ""), { bad: loan.maturityM - game.month <= 12 }],
-        h.mezz && h.mezz.balance > 0 && ["Mezzanine", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}% · due ${monthLabel(h.mezz.maturityM)}`, { bad: true }],
-        ds > 0 && ["Loan payments", `${usd(ds)} a year`],
-        d !== null && loan && ["Coverage (DSCR)", `${d.toFixed(2)}× · ${coverageNeedWords(loan)}`, { bad: d < loan.minDSCR, title: "The last 12 months' NOI over a year of loan payments." }],
-        l !== null && loan && ["LTV", ltvTested(loan) ? `${pc0(l)} · at most ${pc0(loan.maxLTV)}` : `${pc0(l)} · not tested`, { bad: ltvTested(loan) && l > loan.maxLTV }],
-        ["Cash flow", `${usd(m.noi - ds)} a year`, { bad: m.noi - ds < 0, strong: true, title: "NOI less a year of loan payments." }],
+        loan ? ["Lender", loanLender(loan)] : ["Debt", "None"],
+        loan && ["Balance", `${usd(loan.balance)} at ${loan.ratePct.toFixed(2)}% ${(loan.floating ?? loan.product === "float") ? "floating" : "fixed"}`, { strong: true }],
+        loan && ["Matures", monthLabel(loan.maturityM) + (game.month < loan.ioUntilM ? `, IO to ${monthLabel(loan.ioUntilM)}` : ""), { bad: loan.maturityM - game.month <= 12 }],
+        h.mezz && h.mezz.balance > 0 && ["Mezzanine", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}%, matures ${monthLabel(h.mezz.maturityM)}`, { bad: true }],
+        ds > 0 && ["Debt service", `${usd(ds)}/yr`],
+        d !== null && loan && [<Gloss key="dscr" term="DSCR" />, `${d.toFixed(2)}x, ${loan.minDSCR > 0 ? `min ${loan.minDSCR.toFixed(2)}x, tested ${loan.testM ? "each December" : "quarterly"}` : "not tested"}`, { bad: d < loan.minDSCR }],
+        l !== null && loan && [<Gloss key="ltv" term="LTV" />, ltvTested(loan) ? `${pc0(l)}, max ${pc0(loan.maxLTV)}` : `${pc0(l)}, not tested`, { bad: ltvTested(loan) && l > loan.maxLTV }],
+        ["Cash flow after debt", `${usd(m.noi - ds)}/yr`, { bad: m.noi - ds < 0, strong: true }],
         syn
-          ? ["Your equity", usd(syn.yours), { title: `${usd(syn.equity)} in all, of which your investors' ${usd(syn.theirs)}` }]
-          : [h.jv ? `Equity · yours ${Math.round((1 - jvShare) * 100)}%` : "Equity", usd(equity), { strong: true }],
-        ["Cost", usd(h.costBasis)],
+          ? ["Your equity", `${usd(syn.yours)} of ${usd(syn.equity)}`]
+          : [h.jv ? `Your ${Math.round((1 - jvShare) * 100)}% equity` : "Equity", usd(equity), { strong: true }],
+        ["Cost basis", usd(h.costBasis)],
         (h.deprTaken ?? 0) > 0 && ["Depreciation taken", usd(-(h.deprTaken ?? 0))],
-        ret && ["Return so far", `${ret.multiple.toFixed(2)}×${ret.irr !== null ? ` · ${pctSigned(ret.irr)} a year` : ""}`, {
-          bad: ret.multiple < 1, title: `Before tax, over ${ret.years.toFixed(1)} years: ${usd(ret.cashBack)} paid out to you plus ${usd(ret.equityNow)} of equity today, against ${usd(ret.equityIn)} put in.`,
-        }],
+        ret && [<Gloss key="em" term="equity multiple">Equity multiple</Gloss>, `${ret.multiple.toFixed(2)}x over ${ret.years.toFixed(1)} yr`, { bad: ret.multiple < 1 }],
+        ret && ret.irr !== null && [<Gloss key="irr" term="IRR" />, pctSigned(ret.irr)],
+        ret && ["Equity invested", usd(ret.equityIn)],
+        ret && ["Cash returned", usd(ret.cashBack)],
       ]} />
     </Section>
   );
 }
 
-function ValuationSection({ game, m }: { game: GameState; m: MemoRead }) {
+function ValuationSection({ game, parcels, m }: { game: GameState; parcels: ParcelTable; m: MemoRead }) {
   useNativeReads();
   const { rec, h, bbl } = m;
   const costNew = replacementCost(rec as never, game.econ) + landValue(rec, game.econ);
@@ -583,21 +562,20 @@ function ValuationSection({ game, m }: { game: GameState; m: MemoRead }) {
   return (
     <Section title="Valuation">
       <KV rows={[
-        ["Appraised value", usd(m.value), { strong: true, title: `An appraiser could say ${band(bbl, m.value)}` }],
-        ["Value / sf", `${psf0(m.value / Math.max(1, rec.bldgArea))} of floor area · ${psf0(m.value / Math.max(1, m.rentable))} of space to let`],
-        ["Cap rate on value", pc1(cap), { title: "A year's NOI over the appraised value." }],
-        m.ask !== null && ["Asking price", `${usd(m.ask)} · ${pc1(m.noi / m.ask)} going-in cap · ${Math.abs(m.ask / m.value - 1) < 0.005 ? "at its value" : `${Math.abs((m.ask / m.value - 1) * 100).toFixed(0)}% ${m.ask > m.value ? "over" : "under"} its value`}`, { strong: true }],
-        m.listing && ["For sale since", monthLabel(m.listing.listedM)],
-        ["Cost to build it new", `${usd(costNew)} · ${psf0(costNew / Math.max(1, rec.bldgArea))}/sf`, { title: "The land plus building this building new today." }],
-        vcn !== null && ["Value against cost new", `${vcn.toFixed(2)}×`, {
-          bad: vcn > 1 + DEV_MARGIN,
-          title: `Let at market rents it is worth ${usd(atMarket)}; land and a new building cost ${usd(costNew)}. Above ${(1 + DEV_MARGIN).toFixed(2)}× new ones are worth building, and competitors build them.`,
-        }],
+        ["Appraised value", usd(m.value), { strong: true }],
+        ["Appraised value/sf", `${psf0(m.value / Math.max(1, rec.bldgArea))} GSF, ${psf0(m.value / Math.max(1, m.rentable))} RSF`],
+        [<Gloss key="cap" term="cap rate">Cap rate</Gloss>, pc1(cap)],
+        m.ask !== null && ["Asking price", `${usd(m.ask)}, ${pc1(m.noi / m.ask)} going-in cap, ${Math.abs(m.ask / m.value - 1) < 0.005 ? "at appraisal" : `${Math.abs((m.ask / m.value - 1) * 100).toFixed(0)}% ${m.ask > m.value ? "above" : "below"} appraisal`}`, { strong: true }],
+        m.listing && ["Listed", monthLabel(m.listing.listedM)],
+        ["Replacement cost with land", `${usd(costNew)}, ${psf0(costNew / Math.max(1, rec.bldgArea))}/GSF`],
+        ["Value at market rents", usd(atMarket)],
+        vcn !== null && ["Value/replacement cost", `${vcn.toFixed(2)}x, new supply above ${(1 + DEV_MARGIN).toFixed(2)}x`, { bad: vcn > 1 + DEV_MARGIN }],
         lastSale
-          ? ["Last sale", `${usd(lastSale.amount!)} · ${monthLabel(lastSale.m)}${lastSale.outcome ? ` · ${lastSale.outcome}` : ""}`]
-          : ["Last sale", "none on record"],
-        h && ["Assessed value", usd(h.assessed ?? h.costBasis), { title: "What the city says it is worth. The property tax is a share of this." }],
+          ? ["Last sale", `${usd(lastSale.amount!)}, ${monthLabel(lastSale.m)}${lastSale.outcome ? `, ${lastSale.outcome}` : ""}`]
+          : ["Last sale", "None on record"],
+        h && ["Assessed value", usd(h.assessed ?? h.costBasis)],
       ]} />
+      <ValueBridgeFold br={marketValueBridge(game, rec, bbl, m.cond, parcels)} summary={band(bbl, m.value)} rentVs={m.roll ? leaseRentVsMarket(game.econ, rec, m.roll) : null} />
     </Section>
   );
 }

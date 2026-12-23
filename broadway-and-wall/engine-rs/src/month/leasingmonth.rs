@@ -804,8 +804,15 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                     let (bid, res, taste_u, read): (f64, Option<f64>, Option<f64>, Option<serde_json::Value>) = if let Some(o) = tour.opt.as_ref() {
                         let opt = ld::TourOpt { joint: o.joint.0, post: o.post.0, res: o.res.0, u: o.u.map(|v| v.0) };
                         let alt = tour.alt.as_ref().map(|a| tm::DealSide { post: a.post.0, joint: a.joint.0, res: a.res.0 });
-                        let (bid, res, tu, rp, rj) = ld::tour_open(&opt, alt.as_ref(), post_eff, hold_share);
+                        // a leasing broker has bargained by the time the letter is written: it opens halfway to the street's deal
+                        let house = on(hc.broker);
+                        let (bid, res, tu, rp, rj) = ld::tour_open(&opt, alt.as_ref(), post_eff, if house { ld::brokered_hold(hold_share) } else { hold_share });
                         let mut read = serde_json::json!({ "post": rp, "joint": rj });
+                        // what the firm would have opened at with nobody bargaining, as a share of the post
+                        if house && bid > 0.0 {
+                            read["bid"] = serde_json::json!(fixed(bid, 4));
+                            read["firstBid"] = serde_json::json!(fixed(ld::tour_open(&opt, alt.as_ref(), post_eff, hold_share).0, 4));
+                        }
                         if let Some(a) = alt.as_ref() {
                             read["altJoint"] = serde_json::json!(fixed(a.joint, 4));
                             read["altPost"] = serde_json::json!(fixed(a.post, 4));

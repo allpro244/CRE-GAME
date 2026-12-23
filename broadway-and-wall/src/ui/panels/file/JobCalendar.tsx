@@ -16,14 +16,13 @@ import { START_YEAR } from "@/shared/types";
 import type { JobRead } from "./job";
 import { useNativeReads } from "@/state/nativeReads";
 
-interface Mark { m: number; label: string; detail: string; tone: "work" | "debt" | "late" }
+interface Mark { m: number; label: string; tone: "work" | "debt" | "late" }
 
 export function jobMarks(j: JobRead): Mark[] {
-  const out: Mark[] = [{ m: j.startM, label: "Ground broke", detail: `Ground broke ${monthLabel(j.startM)}.`, tone: "work" }];
-  if (j.slipM > 0) out.push({ m: j.promisedM, label: "First promised", detail: `When ground broke the building was due to open in ${monthLabel(j.promisedM)}. It is now ${j.slipM} month${j.slipM === 1 ? "" : "s"} late.`, tone: "late" });
-  out.push({ m: j.deliverM, label: "Opens", tone: "work",
-    detail: `The building opens in ${monthLabel(j.deliverM)}.${j.loan ? " That day a takeout loan replaces the construction loan. It runs five years, and you pay only interest until " + monthLabel(j.ioEndsM!) + "." : ""}` });
-  if (j.loan && j.dueM !== null) out.push({ m: j.dueM, label: "Takeout loan due", detail: `The takeout loan is due in ${monthLabel(j.dueM)}. By then you need a new loan, which takes a well-let building, or the cash to repay it.`, tone: "debt" });
+  const out: Mark[] = [{ m: j.startM, label: "Ground broke", tone: "work" }];
+  if (j.slipM > 0) out.push({ m: j.promisedM, label: "First promised", tone: "late" });
+  out.push({ m: j.deliverM, label: "Delivers", tone: "work" });
+  if (j.loan && j.dueM !== null) out.push({ m: j.dueM, label: "Loan due", tone: "debt" });
   return out;
 }
 
@@ -55,31 +54,31 @@ export function JobCalendar({ j, month, narrow }: { j: JobRead; month: number; /
   return (
     <div className="pf-cal pf-jobcal">
       <div className="pf-cal-head">
-        <div className="pf-h">The job's calendar</div>
+        <div className="pf-h">Schedule</div>
         <div className="pf-cal-read">
-          {left > 0 ? <><b>{left} month{left === 1 ? "" : "s"}</b> until it opens</> : <b>Opening now</b>}
-          {j.slipM > 0 && <> · <b className="pf-warn">{j.slipM} month{j.slipM === 1 ? "" : "s"} late</b></>}
-          {j.loan && j.dueM !== null && <> · the takeout loan is due {j.dueM - j.deliverM} months after it opens</>}
+          {left > 0 ? <>Delivers in <b>{left} mo</b></> : <b>Delivers this month</b>}
+          {j.slipM > 0 && <>, <b className="pf-warn">{j.slipM} mo late</b></>}
+          {j.loan && j.dueM !== null && <>. Takeout loan: {(j.dueM - j.deliverM) / 12} yr, IO to {monthLabel(j.ioEndsM!)}. Refinance or repay when due.</>}
         </div>
       </div>
       <div className="pf-cal-grid">
-        <div className="pf-cal-k">Today · {monthLabel(month)}</div>
+        <div className="pf-cal-k">Today, {monthLabel(month)}</div>
         <div className="pf-cal-lane pf-axis pf-jobcal-axis">
           <div className="pf-jobcal-done" style={{ width: pct(month) }} />
           {years.map(({ y, m }, i) => (
             <div key={y} className="pf-tick" style={{ left: pct(m) }}>{i % every === 0 && <span>{y}</span>}</div>
           ))}
-          <div className="pf-jobcal-now" style={{ left: pct(month) }} title={`Today, ${monthLabel(month)}`} />
+          <div className="pf-jobcal-now" style={{ left: pct(month) }} />
         </div>
-        <div className="pf-cal-k">The job &amp; its loan</div>
+        <div className="pf-cal-k">Milestones</div>
         <div className="pf-cal-lane pf-pins" style={{ height: 4 + n * 18 }}>
           {marks.map((p, i) => {
             const right = at(p.m) > 0.72;
             return (
               <div key={p.label} className={`pf-pin pf-pin-${p.tone}` + (right ? " pf-pin-right" : "") + (p.m < month ? " pf-pin-past" : "")}
-                style={{ left: pct(p.m), top: 3 + rows[i] * 18 }} title={p.detail}>
+                style={{ left: pct(p.m), top: 3 + rows[i] * 18 }}>
                 <i />
-                <span>{p.label} · {monthLabel(p.m)}</span>
+                <span>{p.label} {monthLabel(p.m)}</span>
               </div>
             );
           })}

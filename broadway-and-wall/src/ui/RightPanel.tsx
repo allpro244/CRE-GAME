@@ -188,7 +188,7 @@ export default function GamePanels() {
           >
             <div className="page-head">
               <div className="page-heading">
-                {page === "property" && <div className="page-kicker">{ownerLine ? <span title={ownTitle}><OwnerShape kind={ownKind} /> {ownLabel}</span> : "Property file"}</div>}
+                {ownerLine && <div className="page-kicker"><span title={ownTitle}><OwnerShape kind={ownKind} /> {ownLabel}</span></div>}
                 <div className="page-title">{title}</div>
               </div>
               {/* a desk that takes the whole page puts its own bar here (file/PropertyFile.tsx, the Build desk) */}

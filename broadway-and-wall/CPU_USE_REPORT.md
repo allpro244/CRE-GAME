@@ -724,3 +724,21 @@ library that could be released, so **what it would gain was never timed**.
   there, and after 15 with that and `-hot-callsite-threshold=600`.
 - **To take it up again**, find the function that grows and keep its largest callee out of line. Time the library before
   anything else.
+
+## 27. The lenders' sheets, worked out once for as long as they stand (2026-12-23)
+
+Since each lender quotes its own terms (PR 1917), a month asks thousands of times what the open lenders charge and how much
+each has left, and nearly every time nothing has changed since the last ask. `month/lendtape.rs` keeps the open sheets, the
+shelf, each lender's limit and the going rate at each leverage until something they are worked out of moves.
+
+- **Why it can't go stale.** Every number and name the answers are worked out of is listed in one place and compared, bit
+  for bit, at every ask. A loan signed or a lender failing in the middle of a month starts afresh. With debug checks on,
+  every answer is worked out again and compared.
+- **A lender that can't beat the best offer so far isn't sized** (`Sheet::at_most`, which was already there).
+
+| Great City at year 20, three months, one core, cloud host, relative only | before | this |
+|---|---|---|
+| a month | 1,748 ms | 1,570 ms |
+
+The same game: 264 months of City and Great City are byte for byte main's on one core and on four, and the engine's
+regress, height and land tests pass with every debug check on.

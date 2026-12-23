@@ -70,6 +70,7 @@ pub mod lenders;
 pub mod creditnews;
 pub mod bestloan;
 pub mod quote;
+mod lendtape;
 pub mod subject;
 pub mod owners;
 pub mod dealview;

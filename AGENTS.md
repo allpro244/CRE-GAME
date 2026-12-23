@@ -10,6 +10,7 @@ This page is an index. Read only the rows your task touches.
 | Running tests, opening a PR, **merging** | `docs/agents/merging.md` |
 | Godot, Windows builds, the benchmark, speed, graphics settings | `docs/agents/godot.md`, then `broadway-and-wall/CPU_SCALING_PLAN.md` for speed |
 | Facades, rooftops, light, how the city looks | `docs/agents/godot.md` and `GRAPHICS.md` |
+| **Any words the player reads**, in a panel or the engine | `ui-revamp/STYLE_GUIDE.md`; `node broadway-and-wall/tools/ui-slop.mjs` checks it |
 | Panels, buttons, anything in `src/ui` | `docs/agents/panels.md`, then `ui-revamp/CLEANUP_PLAN.md` |
 | Any other topic | the one line that fits in `docs/INDEX.md` |
 | Seeing a change work | the `verify` skill |

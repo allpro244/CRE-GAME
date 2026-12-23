@@ -339,7 +339,7 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
         ? <button type="button" className="btn btn-mini" title={`Your leasing broker finds tenants here for ${pct0(EXCLUSIVE_FEE)} of the rent on each new lease. Without one it is ${pct0(TENANT_REP_FEE)}, and fewer tenants hear of the space.`}
             onClick={() => broker(r.h.bbl, false)}>Drop broker</button>
         : r.commercial && r.toLet > 0.5
-          ? <button type="button" className="btn btn-mini" title={`A leasing broker shows your empty space to every tenant's broker. ${BROKER_COST} You still answer the letters.`}
+          ? <button type="button" className="btn btn-mini" title={`A leasing broker shows your empty space to every tenant's broker and bargains before a letter reaches you. ${BROKER_COST} You still answer the letters.`}
               onClick={() => broker(r.h.bbl, true)}>Hire broker</button>
         : null)} />
   );

@@ -27,6 +27,7 @@ import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
 import type { Stands } from "./masonDesign";
+import { openLooked, setWalking, startWalk, walk } from "./walk";
 import { BENCH, benchTap, benchTime, runBench } from "./bench";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -158,21 +159,12 @@ export function requestDeskCards(cards: DeskCard[]) {
   send({ t: "deskCards", cards: hand });
 }
 
-// HERO: walk mode (the third-person hero, godot/hero.gd). Godot owns the state and reports
-// it ({t:"walk",on}) whether F2 or the map's Walk button changed it; the button asks.
-let walkOn = false;
-const walkSubs = new Set<() => void>();
+/** Walk mode (walk.ts; godot/hero.gd): Godot owns the state and reports it, whoever changed it; a button asks. */
 export const godotWalk = {
-  get: () => walkOn,
-  subscribe: (f: () => void) => { walkSubs.add(f); return () => { walkSubs.delete(f); }; },
+  get: () => walk.get().on,
+  subscribe: walk.subscribe,
   set: (on: boolean) => send({ t: "walk", on }),
 };
-function setWalkState(on: boolean) {
-  if (on === walkOn) return;
-  walkOn = on;
-  walkSubs.forEach((f) => f());
-}
-// END HERO
 
 /** The pointer is "over the UI" when the element under it is not the bare page. */
 export function overUi(el: Element | null): boolean {
@@ -211,6 +203,8 @@ export function startGodotBridge() {
   if (started || !GODOT) return;
   started = true;
   document.documentElement.classList.add("godot-shell");
+
+  startWalk(send, overUi);   // (first: while the player walks the mouse and the keys are its own)
 
   let lastOver: boolean | null = null;
   const track = (e: PointerEvent | MouseEvent) => {
@@ -254,21 +248,10 @@ export function startGodotBridge() {
   window.addEventListener("contextmenu", (e) => {
     if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) e.preventDefault();
   }, { capture: true });
-  // WebView2 can own the keyboard. Send the full set on changes only.
-  const walkKeys = new Set<string>();
-  const syncWalkKeys = () => send({ t: "walkKeys", keys: [...walkKeys] });
-  const releaseWalkKeys = () => {
-    if (!walkKeys.size) return;
-    walkKeys.clear();
-    syncWalkKeys();
-  };
-  window.addEventListener("blur", releaseWalkKeys);
-  walkSubs.add(releaseWalkKeys);
   // Typing in a field must not drive the camera.
   const focusMsg = () => {
     const a = document.activeElement as HTMLElement | null;
     const typing = !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable));   // (a drawing's handle has no isContentEditable)
-    if (typing) releaseWalkKeys();
     send({ t: "typing", on: typing });
   };
   document.addEventListener("focusin", focusMsg);
@@ -281,25 +264,6 @@ export function startGodotBridge() {
     e.stopPropagation();
     if (!e.repeat) send({ t: "toggleFullscreen" });
   }, { capture: true });
-
-  window.addEventListener("keydown", (e) => {
-    if (!walkOn || e.metaKey || e.altKey) return;
-    const a = e.target as HTMLElement | null;
-    if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) return;
-    if (/^(Key[WASDQE]|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/.test(e.code)) {
-      if (!e.repeat && !walkKeys.has(e.code)) {
-        walkKeys.add(e.code);
-        syncWalkKeys();
-      }
-    } else if (e.ctrlKey || !/^(Key[A-Z]|Digit[0-9])$/.test(e.code)) return;
-    // Keep movement out of the desk shortcuts and Space out of play/pause.
-    e.preventDefault();
-    e.stopPropagation();
-  }, { capture: true });
-  window.addEventListener("keyup", (e) => {
-    if (walkKeys.delete(e.code)) syncWalkKeys();
-  }, { capture: true });
-  // END HERO
 
   document.addEventListener("message", (ev) => {
     const m: { t?: string; mode?: string; bbl?: string | null; on?: boolean } | null = godotMessage(ev);
@@ -324,7 +288,8 @@ export function startGodotBridge() {
       done?.(jpeg || null, as);
       return;
     }
-    if (m.t === "walk") { setWalkState(!!m.on); return; }   // HERO: hotkey bench above, Walk button
+    if (m.t === "walk") { setWalking(!!m.on); return; }
+    if (m.t === "open") { openLooked(m.bbl ?? null); return; }
     if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
     // Godot's frame rate, once a second; the store only hears it while the readout is on
     // (an unconditional setFps re-rendered the top bar every second, as on the old map)

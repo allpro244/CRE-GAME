@@ -14,7 +14,7 @@ import type { BuyBox } from "@/shared/types/engine/buybox";
 import { spendable } from "@/iface/gen/credit";
 import { streetBookStats } from "@/iface/gen/portfoliosale";
 import { LineChart } from "@/ui/Chart";
-import { marketAppetite, gradeOf } from "@/iface/gen/rivals";
+import { gradeOf } from "@/iface/gen/rivals";
 import { houseBrokerName, brokerScore } from "@/iface/gen/broker";
 import { EARLY_FEES, EARLY_WINDOW_M } from "@/shared/broker";
 import { usd, sf, pct } from "@/ui/format";
@@ -294,14 +294,11 @@ const TIP = {
 };
 export const MARKET_COLS: { key: string; label: string; tip: string; num?: boolean; desc?: boolean }[] = [
   { key: "addr", label: "Property", tip: "The address, then anything unusual about the sale" },
-  { key: "cls", label: "Type", tip: "What the building is used for" },
-  // Vintage is half of what a class label means — a 1912 loft and a 1994 box
-  // are not the same building at the same $/sf. Sortable because age is a
-  // filter a buyer actually runs; dirt sorts to the bottom with no year.
-  { key: "yr", label: "Built", tip: "The year it was built", num: true, desc: true },
-  { key: "area", label: "Size", tip: "Floor area of the building, or the size of the lot for vacant land", num: true, desc: true },
+  { key: "cls", label: "Type", tip: "What the building is used for, and the year it was built" },
+  { key: "area", label: "Size sf", tip: "Floor area of the building, or the size of the lot for vacant land", num: true, desc: true },
   { key: "ask", label: "Ask", tip: "The price the seller wants", num: true, desc: true },
   { key: "psf", label: "$/sf", tip: "Ask per square foot of building, or of lot for vacant land", num: true },
+  { key: "vs", label: "Vs appraisal", tip: "The ask against today's appraised value. Below zero is cheaper than the appraisal", num: true },
   { key: "noi", label: "NOI / yr", tip: TIP.noi, num: true, desc: true },
   // the in-place NOI over the ASK, not over any offer (playtest 2026-12-07)
   { key: "cap", label: "Cap at ask", tip: "Cap rate: this year's income (NOI) divided by the ask, before repairs. A * marks one that repairs or ending leases will bring down: point at it for the reason", num: true, desc: true },
@@ -309,9 +306,8 @@ export const MARKET_COLS: { key: string; label: string; tip: string; num?: boole
   // What the tenants in place pay, and how long their leases have to run:
   // the two lines of a rent roll a buyer reads first (owner, 2026-11-13).
   { key: "rent", label: "Rent $/sf", tip: "Average rent the tenants pay, $ per square foot a year", num: true, desc: true },
-  { key: "walt", label: "Lease years", tip: "Years left on the leases, on average (WALT). Short means rents can change soon", num: true, desc: true },
-  { key: "dmd", label: "Demand", tip: TIP.dmd, num: true, desc: true },
-  { key: "score", label: "Score", tip: "Area and building together, 0 to 100. The letter is the building's class, A the best", num: true, desc: true },
+  { key: "walt", label: "WALT", tip: "Weighted average lease term: the years left on the leases, on average. Short means rents can change soon", num: true, desc: true },
+  { key: "score", label: "Score", tip: "Area and building together, 0 to 100, or the area alone for vacant land. The letter is the building's class, A the best", num: true, desc: true },
 ];
 /** The listing's one score and its parts, on the grade the deed conveys (the listing's stamped condition, or your own building's). */
 function listingScore(game: GameState, rec: ParcelRecord, li: { bbl: string; condIdx?: number }): ScoreParts {
@@ -359,47 +355,14 @@ function rollRead(ip: { h: Holding | null; disclosed: boolean } | null, month: n
   return { rent: rent / sf, walt: comSf > 0 ? walt(ip.h, month) : null };
 }
 
-/** One of the trouble-loan lists: five rows, the rest behind a button. */
-function TroubleList<T>({ title, tip, items, row }: { title: string; tip?: string; items: T[]; row: (x: T) => { key: string; bbl: string; meta: string; until?: number } }) {
-  const parcels = useStore((s) => s.parcels)!;
-  const game = useStore((s) => s.game)!;
-  const [all, setAll] = useState(false);
-  if (!items.length) return null;
-  return (
-    <div>
-      <div className="page-section" style={{ marginTop: 4 }} title={tip}>{title} · {items.length}</div>
-      <div className="mini-list">
-        {(all ? items : items.slice(0, 5)).map((x) => {
-          const r = row(x);
-          return (
-            <button key={r.key} className="neighbor" title={r.until ? `Open building. For sale until ${monthLabel(r.until)}` : "Open building"} onClick={() => { useStore.getState().focus(r.bbl); useStore.getState().setPage("property"); }}>
-              <span className="neighbor-addr">{resolveRec(parcels, game, r.bbl)?.address ?? r.bbl}</span>
-              <span className="neighbor-meta mono">{r.meta}</span>
-            </button>
-          );
-        })}
-      </div>
-      {items.length > 5 && (
-        <button type="button" className="btn btn-sm" style={{ marginTop: 4 }} onClick={() => setAll(!all)}>
-          {all ? "Show fewer" : `Show all ${items.length}`}
-        </button>
-      )}
-    </div>
-  );
-}
-
 export function MarketPage() {
   useNativeReads();
   const phoneLive = useStore((s) => (s.game ? liveBrokerCalls(s.game).length > 0 : false));
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
-  const lens = useStore((s) => s.lens);
-  const setLens = useStore((s) => s.setLens);
   const focus = useStore((s) => s.focus);
   const setPage = useStore((s) => s.setPage);
   const go = (bbl: string) => { focus(bbl); setPage("property"); };
-  // null = follow the docket (open when one is live), true/false = you decided.
-  const [distressOpen, setDistressOpen] = useState<boolean | null>(null);
   const [expandedBook, setExpandedBook] = useState<string | null>(null);
   const [bookOffers, setBookOffers] = useState<Record<string, number>>({});
   // YOUR OWN SIGN IN THE WINDOW. A building you have listed is for sale in the
@@ -409,86 +372,17 @@ export function MarketPage() {
   const mine = useMemo(() => Object.values(game.holdings)
     .filter((h) => h.sale)
     .map((h) => ({ bbl: h.bbl, ask: h.sale!.ask, mine: true as const, distress: false, reason: undefined, sale: h.sale! })), [nativeReadsVersion(), game.holdings]);
-  const live = game.listings.length + mine.length;
-  const pressed = game.listings.filter(underPressure).length;
-  const frames = game.listings.filter((l) => l.halfBuilt).length;
   // Street / REO packages — not the player's own portfolioSale. These are the
   // books banks put out after a seizure; they used to raise an alert with no desk.
   const streetBooks = (game.portfolios ?? []).filter((p) => !p.player);
-  const bankFcls = game.bankFcls ?? [];
-  // BANK-OWNED, FOR SALE NOW (owner, Oct 2026: "when players lose their
-  // properties to the bank I can't see them getting sold"). They are on the
-  // tape, but a building a bank took back is usually half empty and sorted
-  // to the bottom of a yield-ordered table; the distress section said
-  // "nothing is on the steps" while a dozen sat there. Deepest discount first.
-  const reo = game.listings
-    .filter((l) => l.reason === "receiver" && !game.holdings[l.bbl])
-    // (against today's appraisal, the one its own page shows: `mark` is the day it was listed, often years ago)
-    .map((l) => { const v = distressOpen === false ? 0 : appraisedAt(game, parcels, l.bbl); return { l, off: v > 0 ? 1 - l.ask / v : 0 }; })
-    .sort((a, b) => b.off - a.off);
-  const banked = reo.filter((x) => bankSale(x.l) === "taken"), unpaid = reo.filter((x) => bankSale(x.l) !== "taken");
-  const saleRow = ({ l, off }: (typeof reo)[number]) => ({
-    key: `${l.bbl}:${l.listedM}`, bbl: l.bbl, until: l.expiresM,
-    meta: `${l.receiverFor ?? "a bank"}${bankSale(l) === "failed" ? ", failed" : ""} · ask ${usd(l.ask)}${off >= 0.03 ? ` · ${Math.round(off * 100)}% below appraisal` : ""}`,
-  });
   const { buyStreetBook, offerStreetBook, acceptStreetBook } = useStore.getState();
-  // THE DISTRESS PIPELINE, counted once for the line and the panel under it.
-  const cityLoans = Object.values(game.cityLoans ?? {});
-  const inWorkout = cityLoans.filter((l) => l.status === "workout");
-  const onWatch = cityLoans.filter((l) => l.status === "watch");
-  const loanRow = (l: (typeof cityLoans)[number]) => ({ key: l.bbl, bbl: l.bbl, meta: `owes ${l.lender} ${usd(l.balance)} · worth ${usd(l.origValue)} when lent` });
-  // COLLAPSIBLE, AND OPEN WHEN IT MATTERS. Opens when banks have noticed
-  // sales, or when a receiver book is upstairs —
-  // otherwise eleven months of watchlist stays tucked away.
-  const distressShown = distressOpen ?? !!(bankFcls.length || streetBooks.length || reo.length);
-  const distressLabel = ["Trouble loans", banked.length ? `${banked.length} bank-owned` : "", unpaid.length ? `${unpaid.length} lender sale${unpaid.length === 1 ? "" : "s"}` : "", bankFcls.length ? `${bankFcls.length} foreclosure sale${bankFcls.length === 1 ? "" : "s"}` : "",
-    inWorkout.length ? `${inWorkout.length} in default` : "", onWatch.length ? `${onWatch.length} at risk` : "",
-    reo.length + bankFcls.length + inWorkout.length + onWatch.length ? "" : "none"].filter(Boolean).join(" · ");
   return (
     <div>
-      {/* ONE LINE, NOT A STRIP OF TILES (cleanup plan §3). Five tiles, a
-          "Books for sale · 0" line and a collapsed Distress card took ~200px
-          to say mostly that nothing was there. Zero counts drop out; the
-          distress pipeline is the toggle at the end of the line. */}
-      <div className="mkt-line">
-        <span className="mkt-fig"><b className="mono">{live}</b> on the market</span>
-        {pressed > 0 && <span className="mkt-fig" title="These owners are under pressure to sell. Some still ask more than the appraisal."><b className="mono">{pressed}</b> motivated or forced</span>}
-        {streetBooks.length > 0 && <span className="mkt-fig" title="Buildings sold together at one price"><b className="mono">{streetBooks.length}</b> package{streetBooks.length === 1 ? "" : "s"} for sale</span>}
-        {frames > 0 && <span className="mkt-fig" title="Buildings whose builder failed before finishing"><b className="mono">{frames}</b> half-built</span>}
-        <span className="mkt-fig" title="How much cash competitors have to buy with this month, against their usual. Fewer buyers means less competition for you, and lower prices when you sell">buyers: <b>{
-          marketAppetite(game) < 0.6 ? "almost none" : marketAppetite(game) < 0.9 ? "few"
-            : marketAppetite(game) > 1.15 ? "many" : "normal"}</b></span>
-        <button type="button" className={"mkt-toggle" + (distressShown ? " mkt-toggle-on" : "")}
-          aria-expanded={distressShown}
-          title={distressShown ? "Hide the lists" : "Show buildings that banks took back, and loans that may end the same way"}
-          onClick={() => setDistressOpen(!distressShown)}>
-          {distressShown ? "▾ " : "▸ "}{distressLabel}
-        </button>
-        <span className="mkt-line-tools">
-          <button
-            className={"btn btn-sm" + (lens === "listings" ? " btn-on" : "")}
-            title="Highlight listings on the map"
-            onClick={() => setLens(lens === "listings" ? "none" : "listings")}
-          >
-            {lens === "listings" ? "Map highlight on" : "Highlight on map"}
-          </button>
-          <BrokerSwitch />
-        </span>
-      </div>
-
       {/* BOOKS FOR SALE — the desk the seizure alert always pointed at and never reached.
           Packages live on game.portfolios (REO / fund wind-down). They are pulled off the
           single-asset tape on purpose; the close is one cash cheque. A receiver will talk. */}
-      {/* AN EMPTY DESK IS ONE LINE. A playtest screenshot had the four live
-          listings — the only thing a new player can act on — below three
-          empty sections and two paragraphs explaining what would be in them.
-          The explanation is still here, on hover; the space is not. */}
+      {/* One line each until opened: the sheet under them is what most visits are for. */}
       {streetBooks.length > 0 && (
-        <>
-          <div className="page-section" style={{ marginTop: 10 }}
-            title="Buildings sold together at one price, by a bank or a closing fund. Cash only, no loan. The price is cut each quarter until someone buys, and competitors can buy too.">
-            Packages for sale · {streetBooks.length}
-          </div>
         <div style={{ marginBottom: 12 }}>
           {streetBooks.map((p) => {
             const disc = p.gross > 0 ? (1 - p.ask / p.gross) * 100 : 0;
@@ -518,11 +412,16 @@ export function MarketPage() {
             const monthsOut = Math.max(0, game.month - p.listedM);
             return (
               <div key={p.id} className="deal" style={{ marginBottom: 8 }}>
-                <div className="deal-head" style={{ cursor: "pointer" }} title={p.reason}
+                <button type="button" className="mkt-pkg" aria-expanded={open}
+                  title={`${p.reason ? `${p.reason}. ` : ""}Buildings sold together at one price. Cash only, no loan. The price is cut each quarter until someone buys`}
                   onClick={() => setExpandedBook(open ? null : p.id)}>
-                  <span className="dim" style={{ marginRight: 6 }}>{open ? "▾" : "▸"}</span>
-                  {p.bbls.length} buildings from {seller}{p.reoBorrower ? `, taken back from ${p.reoBorrower}` : p.reo ? ", bank-owned" : ""}
-                </div>
+                  <span className="dim">{open ? "▾" : "▸"}</span>
+                  <span className={"chip " + (p.reo ? "chip-distress" : "chip-pressed")}>PACKAGE</span>
+                  <b>{p.bbls.length} buildings from {seller}{p.reoBorrower ? `, taken back from ${p.reoBorrower}` : p.reo ? ", bank-owned" : ""}</b>
+                  <span className="mono">{usd(p.ask)}</span>
+                  {Math.abs(disc) >= 1 && <span className="dim">{Math.abs(disc).toFixed(0)}% {disc > 0 ? "below" : "above"} appraisal</span>}
+                </button>
+                {open && <>
                 <div className="grid">
                   <Row k="Ask" v={usd(p.ask)} strong />
                   <Row k="Appraised value" v={usd(p.gross)} title="Each building's appraisal, added up" />
@@ -560,7 +459,6 @@ export function MarketPage() {
                   />
                   {p.cuts > 0 && <Row k="Price cuts" v={`${p.cuts}, one each quarter`} />}
                 </div>
-                {open && (
                   <table className="tbl" style={{ marginTop: 8 }}>
                     <thead>
                       <tr>
@@ -596,7 +494,6 @@ export function MarketPage() {
                       })}
                     </tbody>
                   </table>
-                )}
                 {p.talks && (
                   <div className="hint" style={{ marginTop: 6 }}>
                     The seller wants {usd(p.talks.theirPrice)}{p.talks.final ? ". That is their last price." : "."}
@@ -633,44 +530,14 @@ export function MarketPage() {
                   <button className="btn btn-buy" disabled={purse < need} onClick={() => buyStreetBook(p.id)}>
                     Pay ask · {usd(need)} with closing costs
                   </button>
-                  <button className="btn" onClick={() => setExpandedBook(open ? null : p.id)}>
-                    {open ? "Hide buildings" : "Show buildings"}
-                  </button>
                 </div>
                 <div className="hint" style={{ marginTop: 6 }}>
                   Cash only. If the seller takes your offer you pay at once and own all {p.bbls.length} buildings. {purseText(game.cash, purse).replace(/^y/, "Y")}{purse < need ? `, ${usd(need - purse + Math.max(0, -game.cash))} short of the ask with closing costs.` : "."}
                 </div>
+                </>}
               </div>
             );
           })}
-        </div>
-        </>
-      )}
-      {/* FORECLOSURES NEED A PLACE THAT IS ALWAYS THERE.
-          The docket is published in July and the hammer falls the month after,
-          so this block existed for ONE MONTH IN TWELVE and was invisible the
-          other eleven — which is why the answer to "where do I buy a
-          foreclosure" was that there was nowhere to look. Distress is not an
-          annual event, it is a pipeline: loans go on watch, then into workout,
-          then to the steps, and a buyer who wants the steps wants to have been
-          watching the pipeline. So the section is permanent. It shows the
-          docket when there is one and what is heading toward it when there is
-          not, and it always says when the next one is called. */}
-      {distressShown && (
-        <div className="deal mkt-trouble" style={{ marginBottom: 10 }}>
-          <TroubleList title="Bank-owned (REO)" tip="A bank took these back when a loan was not paid, and is selling them" items={banked} row={saleRow} />
-          <TroubleList title="Lender sales" tip="The owner fell behind on its loan or failed, and the building is being sold to pay the lender" items={unpaid} row={saleRow} />
-          <TroubleList title="Foreclosure sales" items={bankFcls} row={(f) => ({
-            key: `${f.bbl}:${f.noticedM}`, bbl: f.bbl, meta: `owes ${f.lender} ${usd(f.debt)} · sale ${monthLabel(f.saleM)}`,
-          })} />
-          <TroubleList title="Loans in default" items={inWorkout} row={loanRow} />
-          <TroubleList title="Loans at risk" items={onWatch} row={loanRow} />
-          {bankFcls.length > 0 && (
-            <div className="hint mkt-wide">Foreclosure sales are announced in July and close in August. If nobody outbids the bank, it takes the building and lists it here.</div>
-          )}
-          {bankFcls.length === 0 && inWorkout.length === 0 && onWatch.length === 0 && (
-            <div className="hint dim mkt-wide">No {reo.length ? "other " : ""}loans in trouble.</div>
-          )}
         </div>
       )}
       {/* THE PHONE, ABOVE THE TAPE. An off-market file is the one thing on this
@@ -684,12 +551,7 @@ export function MarketPage() {
       {phoneLive && <button type="button" className="mkt-callout" onClick={() => useStore.getState().setPage("brokers")}>
         {liveBrokerCalls(game).length === 1 ? "A broker is offering you a building" : `Brokers are offering you ${liveBrokerCalls(game).length} buildings`} not listed here. Open Brokers →
       </button>}
-      <div className="deals-grid">
-        <section style={{ gridColumn: "1 / -1" }}>
-          <div className="page-section" style={{ marginTop: 14 }}>On the market · {live}{mine.length ? ` · ${mine.length} of them yours` : ""}</div>
-          <ForSale game={game} parcels={parcels} mine={mine} live={live} go={go} />
-        </section>
-      </div>
+      <ForSale game={game} parcels={parcels} mine={mine} go={go} />
     </div>
   );
 }
@@ -943,10 +805,13 @@ const REASON_TAG: Record<string, string> = { deleverage: "LOAN IN BREACH", recei
 // ---------------------------------------------------------------- the tape, as a search
 
 type Mine = { bbl: string; ask: number; mine: true; distress: boolean; reason: undefined; sale: NonNullable<Holding["sale"]> };
-type Li = GameState["listings"][number] | Mine;
+/** A building in trouble that nobody has listed: its lender has called a foreclosure sale, or its loan is unpaid or shaky. */
+type Unlisted = { bbl: string; ask: number; distress: false; reason: undefined; trouble: "sale" | "default" | "risk"; owes: number; lender: string; saleM?: number };
+type Li = GameState["listings"][number] | Mine | Unlisted;
+type Tab = "all" | "distress" | "watch";
 type Reach = "any" | "loan" | "bridge" | "cash";
-interface Filters { watched: boolean; only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number; forced: boolean }
-const NO_FILTERS: Filters = { watched: false, only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0, forced: false };
+interface Filters { tab: Tab; only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number }
+const NO_FILTERS: Filters = { tab: "all", only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0 };
 const FILTER_KEY = "bw.market.filters";
 const ROW_H = 30;
 // KEPT ACROSS SESSIONS (owner's decision, UI_IMPROVEMENTS_PLAN): a per-player
@@ -988,11 +853,18 @@ function once<T>(f: () => T): () => T { let got = false, v: T; return () => { if
  * the ask); the rest of a row only when it is drawn, sorted by or filtered on, because each is a question to the
  * engine: read for all of them at once, a big town's 630 listings asked 7,300 to draw thirty rows.
  */
-function readTape(game: GameState, parcels: ParcelTable, mine: Mine[]) {
+function readTape(game: GameState, parcels: ParcelTable, list: Li[]) {
   let waiting = false;
-  const rows = [...game.listings, ...mine as Li[]].map((li) => {
-    const { value: rec, placeholder: noRec } = withReadStatus(() => resolveRec(parcels, game, li.bbl));
+  const rows = list.map((li0) => {
+    const { value: rec, placeholder: noRec } = withReadStatus(() => resolveRec(parcels, game, li0.bbl));
     if (!rec) { waiting ||= noRec; return null; }
+    const worth = once(() => withReadStatus(() => {
+      const h = game.holdings[li0.bbl];
+      return h ? marketAppraisal(game, rec, h.bbl, h.condition ?? gradeOf(game, rec), parcels) : appraisedAt(game, parcels, li0.bbl);
+    }));
+    // NOBODY HAS NAMED A PRICE on an unlisted one: its appraisal stands in, for the filters and its running costs
+    const off = "trouble" in li0 ? li0 : null;
+    const li: Li = off ? { ...off, ask: worth().value } : li0;
     const built = rec.class !== "land" && rec.bldgArea > 0;
     // (each keeps whether the engine had answered: a figure still on its way is drawn as "…", not as a zero)
     const { value: ip, placeholder: noRoll } = withReadStatus(() => (built ? inPlace(rec, game, li.bbl, li.ask) : null));
@@ -1003,35 +875,35 @@ function readTape(game: GameState, parcels: ParcelTable, mine: Mine[]) {
     const yours = "mine" in li;
     const cls = typeName(rec);
     const rr = once(() => withReadStatus(() => (built ? rollRead(ip, game.month, rec, game.econ) : null)));
-    const dmd = once(() => withReadStatus(() => demandNow(game, rec)));
-    const sp = once(() => withReadStatus(() => (built ? listingScore(game, rec, li) : null)));
+    const sp = once(() => withReadStatus(() => listingScore(game, rec, li)));
     const cold = once(() => (yours ? null : coldOwner(game, parcels, li.bbl)));
-    const land = once(() => (!built && !yours && rec.lotArea > 0 ? { lr: landRead(rec, game.econ), ...landPencils(rec, game.econ, li.ask) } : null));
-    const boxed = once(() => !yours && buyBoxSet(game.buyBox) && inBuyBox(game, parcels, li.bbl, li.ask));
+    const land = once(() => (!built && !yours && !off && rec.lotArea > 0 ? { lr: landRead(rec, game.econ), ...landPencils(rec, game.econ, li.ask) } : null));
+    const boxed = once(() => !yours && !off && buyBoxSet(game.buyBox) && inBuyBox(game, parcels, li.bbl, li.ask));
     /** why today's cap rate will not last, if it will not (the appraisal's own steps) */
-    const why = once(() => (built && noi > 0 && !yours ? capNote(marketValueBridge(game, rec, li.bbl, gradeOf(game, rec), parcels), li.ask) : undefined));
+    const why = once(() => (built && noi > 0 && !yours && !off ? capNote(marketValueBridge(game, rec, li.bbl, gradeOf(game, rec), parcels), li.ask) : undefined));
     /** the row's value under a column's key, for the sort */
     const v = (key: string): number | string => {
       switch (key) {
         case "addr": return rec.address;
         case "cls": return cls;
-        case "yr": return built ? rec.yearBuilt : 0;
         case "area": return built ? rec.bldgArea : rec.lotArea;
         case "ask": return li.ask;
         case "psf": return psf;
+        // an unlisted one has no ask to set against its value: the deepest in debt comes first
+        case "vs": return off ? -off.owes / Math.max(1, worth().value) : worth().value > 0 ? li.ask / worth().value - 1 : 0;
         case "noi": return built ? noi : -1;
         case "cap": return built ? cap * 100 : -1;
         case "occ": return built ? (ip?.occ ?? 0) : -1;
         case "rent": return rr().value?.rent ?? -1;
         case "walt": return rr().value?.walt ?? -1;
-        case "dmd": return dmd().value;
         default: return sp().value?.score ?? -1;
       }
     };
     return {
-      li, rec, cls, built, ip, noi, goingIn, cap, psf, yours, v,
-      get rr() { return rr().value; }, get dmd() { return dmd().value; }, get sp() { return sp().value; },
-      noRoll, get noRent() { return noRoll || rr().placeholder; }, get noDmd() { return dmd().placeholder; }, get noScore() { return sp().placeholder; },
+      li, off, rec, cls, built, ip, noi, goingIn, cap, psf, yours, v,
+      get worth() { return worth().value; }, get noWorth() { return worth().placeholder; },
+      get rr() { return rr().value; }, get sp() { return sp().value; },
+      noRoll, get noRent() { return noRoll || rr().placeholder; }, get noScore() { return sp().placeholder; },
       get cold() { return cold(); }, get land() { return land(); }, get boxed() { return boxed(); }, get why() { return why(); },
       hood: rec.districtName ?? rec.district,
     };
@@ -1039,27 +911,58 @@ function readTape(game: GameState, parcels: ParcelTable, mine: Mine[]) {
   return { rows, waiting };
 }
 /** Everything a drawn row shows, asked for now. */
-function askRow(r: TapeRead): void { void r.rr; void r.dmd; void r.sp; void r.cold; void r.land; void r.boxed; void r.why; }
+function askRow(r: TapeRead): void { void r.rr; void r.worth; void r.sp; void r.cold; void r.land; void r.boxed; void r.why; }
+
+/** The heads of the Distressed tab, in the order trouble runs: for sale, called for sale, unpaid, shaky. */
+const GROUPS = [
+  { t: "For sale now", tip: "Owners under pressure to sell, and banks and lenders selling. You can buy these today" },
+  { t: "Foreclosure sales", tip: "Announced in July, closed in August. If nobody outbids the bank, it takes the building and lists it" },
+  { t: "Loans in default, not listed", tip: "The owner has stopped paying its loan and still owns the building. It may sell to you: open it to make an offer" },
+  { t: "Loans at risk, not listed", tip: "The lender is watching these loans. The owner still pays and still owns the building" },
+];
+const groupOf = (li: Li): number => ("trouble" in li ? { sale: 1, default: 2, risk: 3 }[li.trouble] : 0);
 
 /**
- * MARKET › FOR SALE AS A SEARCH (UI_IMPROVEMENTS_PLAN §1). The tape was one
- * table 7.6 screens long with one filter. Now: a filter row (type, what you
- * can close with, price, cap, neighbourhood, size, forced sales), the table
- * in its own scroll with the header pinned, and every row read ONCE per
- * month — the old body re-ran the in-place roll five times a row on every
- * render, and twice more to sort.
+ * MARKET › FOR SALE: ONE SHEET (owner, 2026-12-23). Everything for sale is in
+ * one table, distressed or not, with a tag on each sale nobody chose. Its tabs
+ * are the whole list, the distressed part of it with the buildings heading the
+ * same way under it, and your shortlist. The filters are one row, the rest
+ * under More; the table scrolls on its own with the header pinned.
  */
-function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: ParcelTable; mine: Mine[]; live: number; go: (bbl: string) => void }) {
+function ForSale({ game, parcels, mine, go }: { game: GameState; parcels: ParcelTable; mine: Mine[]; go: (bbl: string) => void }) {
   useNativeReads();
+  const lens = useStore((s) => s.lens);
+  const setLens = useStore((s) => s.setLens);
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [F, setF0] = useState<Filters>(loadFilters);
   const setF = (patch: Partial<Filters>) => setF0((f) => { const n = { ...f, ...patch }; saveFilters(n); return n; });
-  const { rows, waiting } = useMemo(() => readTape(game, parcels, mine), [nativeReadsVersion(), game, parcels, mine]);
+  // the tabs are places, not filters: clearing keeps you where you are
+  const clear = () => setF({ ...NO_FILTERS, tab: F.tab });
+  const { rows: listed, waiting: waitListed } = useMemo(() => readTape(game, parcels, [...game.listings, ...mine]), [nativeReadsVersion(), game, parcels, mine]);
+  const distressTab = F.tab === "distress";
+  // THE ONES NOBODY HAS LISTED, read only while their tab is open: a foreclosure called, then loans unpaid, then
+  // loans the lender is watching. One building once, and none that is for sale or yours.
+  const { rows: unlisted, waiting: waitUnlisted } = useMemo(() => {
+    if (!distressTab) return { rows: [], waiting: false };
+    const seen = new Set<string>([...game.listings.map((l) => l.bbl), ...Object.keys(game.holdings)]);
+    const out: Unlisted[] = [];
+    const add = (u: Omit<Unlisted, "ask" | "distress" | "reason">) => { if (!seen.has(u.bbl)) { seen.add(u.bbl); out.push({ ...u, ask: 0, distress: false, reason: undefined }); } };
+    for (const f of game.bankFcls ?? []) add({ bbl: f.bbl, trouble: "sale", owes: f.debt, lender: f.lender, saleM: f.saleM });
+    const loans = Object.values(game.cityLoans ?? {});
+    for (const l of loans) if (l.status === "workout") add({ bbl: l.bbl, trouble: "default", owes: l.balance, lender: l.lender });
+    for (const l of loans) if (l.status === "watch") add({ bbl: l.bbl, trouble: "risk", owes: l.balance, lender: l.lender });
+    return readTape(game, parcels, out);
+  }, [nativeReadsVersion(), game, parcels, distressTab]);
+  const waiting = waitListed || waitUnlisted;
+  const forced = listed.filter((r) => underPressure(r.li));
+  const watched = listed.filter((r) => !r.yours && game.watch?.includes(r.li.bbl));
+  const rows = distressTab ? [...forced, ...unlisted] : F.tab === "watch" ? watched : listed;
   // ONLY THE ROWS IN VIEW ARE DRAWN (rule 8): every row is ROW_H tall, so the
   // scroll offset says which ones show; padding rows keep the scrollbar honest.
   const [top, setTop] = useState(0);
   const [hover, setHover] = useState<string | null>(null);
   const [cmp, setCmp] = useState(false);
+  const [more, setMore] = useState(() => F.reach !== "any" || !!F.hood || F.sfMin > 0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewH, setViewH] = useState(700);
   // The scroll box is measured by a ResizeObserver, not in a ref callback: an
@@ -1088,35 +991,46 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
       m.set(r.li.bbl, ((F.reach === "bridge" ? c.loan : c.usual ?? c.loan) ?? Infinity) <= purse);
     }
     return { m, purse };
-  }, [nativeReadsVersion(), F.reach, rows, game, parcels]);
-  const hoods = useMemo(() => [...new Set(rows.map((r) => r.hood))].sort(), [nativeReadsVersion(), rows]);
+  }, [nativeReadsVersion(), F.reach, F.tab, listed, unlisted, game, parcels]);
+  const hoods = useMemo(() => [...new Set(listed.map((r) => r.hood))].sort(), [nativeReadsVersion(), listed]);
   const counts: Record<string, number> = {};
   for (const r of rows) counts[r.cls] = (counts[r.cls] ?? 0) + 1;
-  const shown = rows.filter((r) =>
-    (!F.watched || !!game.watch?.includes(r.li.bbl))
-    && (F.only === "all" || r.cls === F.only)
+  // THE CAP FILTER LEAVES DISTRESS ALONE: an empty building has no cap rate, and most of what banks sell is half empty
+  const keep = (r: TapeRead, cap: number) =>
+    (F.only === "all" || r.cls === F.only)
     && (!reach || reach.m.get(r.li.bbl) === true)
     && (F.lo === null || r.li.ask >= F.lo) && (F.hi === null || r.li.ask <= F.hi)
-    && (F.cap <= 0 || (r.built && r.cap * 100 >= F.cap))
+    && (cap <= 0 || (r.built && r.cap * 100 >= cap))
     && (!F.hood || r.hood === F.hood)
-    && (F.sfMin <= 0 || (r.built ? r.rec.bldgArea : 0) >= F.sfMin)
-    && (!F.forced || underPressure(r.li)),
-  ).sort((a, b) => {
+    && (F.sfMin <= 0 || (r.built ? r.rec.bldgArea : 0) >= F.sfMin);
+  const shown = rows.filter((r) => keep(r, distressTab ? 0 : F.cap)).sort((a, b) => {
+    if (distressTab && groupOf(a.li) !== groupOf(b.li)) return groupOf(a.li) - groupOf(b.li);
     if (sort) {
       const x = a.v(sort.key), y = b.v(sort.key);
       const c = typeof x === "string" || typeof y === "string" ? String(x).localeCompare(String(y)) : (x as number) - (y as number);
       if (c !== 0) return c * sort.dir;
     }
+    // Distress reads deepest discount first, then deepest in debt.
+    if (distressTab) return (a.v("vs") as number) - (b.v("vs") as number);
     // THE DEFAULT IS STILL THE WAY A BUYER READS A TAPE: income first, best
     // going-in yield at the top, then the dirt by price per foot.
     return a.built === b.built ? (a.built ? b.cap - a.cap : a.psf - b.psf) : (a.built ? -1 : 1);
   });
+  /** forced sales the cap filter alone keeps off the whole list, said out loud beside the count: Distressed shows them */
+  const missed = F.tab === "all" && F.cap > 0 ? forced.filter((r) => keep(r, 0) && !keep(r, F.cap)).length : 0;
+  // The table's lines: the rows, and on Distressed a head over each group. Every line is ROW_H tall.
+  const lines: (TapeRead | { g: number; n: number })[] = [];
+  let g = -1;
+  for (const r of shown) {
+    if (distressTab && groupOf(r.li) !== g) { g = groupOf(r.li); const at = g; lines.push({ g, n: shown.filter((x) => groupOf(x.li) === at).length }); }
+    lines.push(r);
+  }
   const from = Math.max(0, Math.floor(top / ROW_H) - 4);
-  const to = Math.min(shown.length, from + Math.ceil(viewH / ROW_H) + 8);
+  const to = Math.min(lines.length, from + Math.ceil(viewH / ROW_H) + 8);
   // the rows about to scroll in are asked for ahead of time, once the ones in view are drawn
   // (in the page's spare moments: with the page's own engine each question is answered on the spot, on this thread)
   useEffect(() => {
-    const near = shown.slice(Math.max(0, from - 30), to + 30);
+    const near = lines.slice(Math.max(0, from - 30), to + 30).filter((x): x is TapeRead => "li" in x);
     let i = 0, id = 0;
     const some = (d: IdleDeadline) => {
       while (i < near.length && d.timeRemaining() > 4) askRow(near[i++]);
@@ -1125,38 +1039,75 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
     id = requestIdleCallback(some);
     return () => cancelIdleCallback(id);
   });
-  const pad = from * ROW_H, padEnd = (shown.length - to) * ROW_H;
-  const watchedOn = rows.filter((r) => !r.yours && game.watch?.includes(r.li.bbl));
+  const pad = from * ROW_H, padEnd = (lines.length - to) * ROW_H;
   // side by side in the order they were starred, three at most
-  const compared = useMemo(() => (game.watch ?? []).map((b) => rows.find((r) => !r.yours && r.li.bbl === b)).filter((r) => !!r).slice(0, 3), [rows, game.watch]);
+  const compared = useMemo(() => (game.watch ?? []).map((b) => listed.find((r) => !r.yours && r.li.bbl === b)).filter((r) => !!r).slice(0, 3), [listed, game.watch]);
   // CLICK A DOT, FIND ITS ROW: scroll the tape to it and light it
   const pick = (bbl: string) => {
-    const i = shown.findIndex((r) => r.li.bbl === bbl);
+    const i = lines.findIndex((r) => "li" in r && r.li.bbl === bbl);
     if (i >= 0 && scrollRef.current) scrollRef.current.scrollTop = Math.max(0, i * ROW_H - 3 * ROW_H);
     setHover(bbl);
   };
-  const filtered = F.watched || F.only !== "all" || F.reach !== "any" || F.lo !== null || F.hi !== null || F.cap > 0 || !!F.hood || F.sfMin > 0 || F.forced;
+  const capOn = F.cap > 0 && !distressTab;
+  const tucked = (F.reach !== "any" ? 1 : 0) + (F.hood ? 1 : 0) + (F.sfMin > 0 ? 1 : 0);
+  const filtered = F.only !== "all" || F.lo !== null || F.hi !== null || capOn || tucked > 0;
   const opts = ["all", ...TYPES, CLASS_LABEL.land];
+  const tabs: [Tab, string, number, string][] = [
+    ["all", "All", listed.length, "Everything for sale"],
+    ["distress", "Distressed", forced.length, "Banks, lenders and owners under pressure selling, then the buildings whose loans are in trouble"],
+    ["watch", "★ Shortlist", watched.length, "The buildings for sale that you have starred"],
+  ];
   return (
     <>
-      <div className="mkt-head">
-      <div className="mkt-filters">
-        <div className="mkt-chips" role="group" aria-label="Shortlist">
-          <button type="button" className={"mkt-chip" + (F.watched ? " on" : "")} aria-pressed={F.watched} onClick={() => setF({ watched: !F.watched })}
-            title="Only the buildings you have starred">★ Shortlist <span className="mono">{watchedOn.length}</span></button>
-          {watchedOn.length >= 2 && (
+      <div className="mkt-tabs">
+        <div className="mkt-chips" role="group" aria-label="List">
+          {tabs.map(([k, label, n, tip]) => (
+            <button key={k} type="button" title={tip} className={"mkt-tab" + (F.tab === k ? " on" : "")} aria-pressed={F.tab === k}
+              onClick={() => { setF({ tab: k }); setTop(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }}>
+              {label} <span className="mono">{waitListed ? "…" : n}</span></button>
+          ))}
+          {watched.length >= 2 && F.tab === "watch" && (
             <button type="button" className={"mkt-chip mkt-cmp-btn" + (cmp ? " on" : "")} aria-pressed={cmp} onClick={() => setCmp(!cmp)}
-              title={watchedOn.length > 3 ? "Put the first 3 you starred side by side. Drop a star to compare another" : "Lay the starred buildings side by side"}>
-              Compare {compared.length}{watchedOn.length > 3 ? ` of ${watchedOn.length}` : ""}</button>
+              title={watched.length > 3 ? "Put the first 3 you starred side by side. Drop a star to compare another" : "Lay the starred buildings side by side"}>
+              Compare {compared.length}{watched.length > 3 ? ` of ${watched.length}` : ""}</button>
           )}
         </div>
+        <span className="mkt-line-tools">
+          <button type="button" className={"btn btn-sm" + (lens === "listings" ? " btn-on" : "")}
+            title="Light up everything for sale in the city, and show this list on a small map"
+            onClick={() => setLens(lens === "listings" ? "none" : "listings")}>
+            {lens === "listings" ? "Map highlight on" : "Highlight on map"}
+          </button>
+          <BrokerSwitch />
+        </span>
+      </div>
+      <div className="mkt-head">
+      <div className="mkt-filters">
         <div className="mkt-chips" role="group" aria-label="Type">
           {opts.filter((k) => k === "all" || counts[k] || F.only === k).map((k) => (
             <button key={k} type="button" className={"mkt-chip" + (F.only === k ? " on" : "")} aria-pressed={F.only === k} onClick={() => setF({ only: k })}>
-              {k === "all" ? "All" : k} <span className="mono">{k === "all" ? live : counts[k] ?? 0}</span>
+              {k === "all" ? "All types" : <>{k} <span className="mono">{counts[k] ?? 0}</span></>}
             </button>
           ))}
         </div>
+        <label className="mkt-field"><span className="mkt-flabel">Price</span>
+          <MoneyBox key={`lo${F.lo}`} v={F.lo} set={(n) => setF({ lo: n })} place="min" label="Lowest ask" />
+          <span className="dim">to</span>
+          <MoneyBox key={`hi${F.hi}`} v={F.hi} set={(n) => setF({ hi: n })} place="max" label="Highest ask" />
+        </label>
+        {!distressTab && <label className="mkt-field"><span className="mkt-flabel">Cap at least</span>
+          <select value={F.cap} onChange={(e) => setF({ cap: +e.target.value })}>
+            {[0, 5, 6, 7, 8, 9, 10].map((c) => <option key={c} value={c}>{c ? `${c}%` : "any"}</option>)}
+          </select>
+        </label>}
+        <button type="button" className={"mkt-chip" + (tucked ? " on" : "")} aria-expanded={more} onClick={() => setMore(!more)}
+          title="What you can afford, neighbourhood and building size">More{tucked ? ` · ${tucked}` : ""} {more ? "▴" : "▾"}</button>
+        <span className="mkt-fcount">
+          {missed > 0 && <><button type="button" className="pf-link" title="Their cap rate is too low or they have no income. Open the Distressed tab to see them" onClick={() => setF({ tab: "distress" })}>{missed} distressed hidden</button> · </>}
+          {filtered ? <><b className="mono">{shown.length}</b> of {waiting ? "…" : rows.length}</> : <><b className="mono">{waiting ? "…" : rows.length}</b> {distressTab ? "in all" : "listed"}</>}
+          {filtered && <button type="button" className="pf-link mkt-clear" onClick={clear}>Clear</button>}
+        </span>
+        {more && <div className="mkt-more">
         <div className="mkt-chips" role="group" aria-label="Within reach"
           title="What you can afford: your cash plus your line of credit, against the cash each purchase needs from you">
           <span className="mkt-flabel">Within reach</span>
@@ -1164,17 +1115,8 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
             ["bridge", "With any loan", "Counts short loans at higher rates too"], ["cash", "All cash", "You can pay the whole price and the closing costs"]] as [Reach, string, string][]).map(([k, label, tip]) => (
             <button key={k} type="button" title={tip} className={"mkt-chip" + (F.reach === k ? " on" : "")} aria-pressed={F.reach === k} onClick={() => setF({ reach: k })}>{label}</button>
           ))}
+          {reach && <span className="dim mkt-legend">{usd(reach.purse)} of cash and credit</span>}
         </div>
-        <label className="mkt-field"><span className="mkt-flabel">Price</span>
-          <MoneyBox v={F.lo} set={(n) => setF({ lo: n })} place="min" label="Lowest ask" />
-          <span className="dim">to</span>
-          <MoneyBox v={F.hi} set={(n) => setF({ hi: n })} place="max" label="Highest ask" />
-        </label>
-        <label className="mkt-field"><span className="mkt-flabel">Cap at least</span>
-          <select value={F.cap} onChange={(e) => setF({ cap: +e.target.value })}>
-            {[0, 5, 6, 7, 8, 9, 10].map((c) => <option key={c} value={c}>{c ? `${c}%` : "any"}</option>)}
-          </select>
-        </label>
         <label className="mkt-field"><span className="mkt-flabel">Neighbourhood</span>
           <select value={F.hood} onChange={(e) => setF({ hood: e.target.value })}>
             <option value="">any</option>
@@ -1186,18 +1128,11 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
             {[0, 5000, 10000, 25000, 50000, 100000].map((v) => <option key={v} value={v}>{v ? sf(v) : "any"}</option>)}
           </select>
         </label>
-        <button type="button" className={"mkt-chip" + (F.forced ? " on" : "")} aria-pressed={F.forced} onClick={() => setF({ forced: !F.forced })}
-          title="Owners under pressure to sell: a loan due or in breach, a fund closing, or a bank selling what it took back">Motivated or forced</button>
-        {F.only !== CLASS_LABEL.land && <span className="dim mkt-legend" title="The building needs repairs, or its leases are about to end, so the cap rate shown will drop. Point at the star for the reason"><span className="mkt-note">*</span> cap will not last</span>}
-        <span className="mkt-fcount">
-          {filtered ? <><b className="mono">{shown.length}</b> of {waiting ? "…" : rows.length}</> : <><b className="mono">{waiting ? "…" : rows.length}</b> listed</>}
-          {reach && <span className="dim"> · with {usd(reach.purse)} of cash and line of credit</span>}
-          {filtered && <button type="button" className="pf-link mkt-clear" onClick={() => { setF0(NO_FILTERS); saveFilters(NO_FILTERS); }}>Clear</button>}
-        </span>
+        </div>}
       </div>
-      <MiniMap parcels={parcels} shown={shown} hover={hover} onHover={setHover} onPick={pick} />
+      {lens === "listings" && <MiniMap parcels={parcels} shown={shown} hover={hover} onHover={setHover} onPick={pick} />}
       </div>
-      {cmp && watchedOn.length >= 2 && <Compare game={game} parcels={parcels} rows={compared} go={go} close={() => setCmp(false)} />}
+      {cmp && F.tab === "watch" && watched.length >= 2 && <Compare game={game} parcels={parcels} rows={compared} go={go} close={() => setCmp(false)} />}
       <div className="mkt-scroll" ref={scrollRef}
         onScroll={(e) => setTop((e.target as HTMLElement).scrollTop)}>
         <table className={"tbl mkt-tape" + (F.only === CLASS_LABEL.land ? " mkt-lots" : "")}>
@@ -1216,9 +1151,11 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
           </thead>
           <tbody>
             {pad > 0 && <tr className="mkt-pad" aria-hidden style={{ height: pad }} />}
-            {shown.slice(from, to).map((r) => <TapeRow key={r.li.bbl} r={r} game={game} go={go} onHover={setHover} lit={hover === r.li.bbl} />)}
+            {lines.slice(from, to).map((r) => "li" in r
+              ? <TapeRow key={r.li.bbl} r={r} game={game} go={go} onHover={setHover} lit={hover === r.li.bbl} />
+              : <tr key={`g${r.g}`} className="mkt-group"><td colSpan={MARKET_COLS.length} title={GROUPS[r.g].tip}>{GROUPS[r.g].t} · {r.n}</td></tr>)}
             {padEnd > 0 && <tr className="mkt-pad" aria-hidden style={{ height: padEnd }} />}
-            {shown.length === 0 && <tr><td colSpan={MARKET_COLS.length} className="dim mkt-none">{waiting ? "…" : "None match"}{filtered ? " · " : ""}{filtered && <button type="button" className="pf-link" onClick={() => { setF0(NO_FILTERS); saveFilters(NO_FILTERS); }}>clear the filters</button>}</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={MARKET_COLS.length} className="dim mkt-none">{waiting ? "…" : filtered ? "None match" : F.tab === "watch" ? "Click a ☆ to put a building here" : "Nothing here this month"}{filtered ? " · " : ""}{filtered && <button type="button" className="pf-link" onClick={clear}>clear the filters</button>}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1232,14 +1169,16 @@ type TapeRead = ReturnType<typeof readTape>["rows"][number];
  *  keeps a row on screen does not draw it again. */
 const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRead; game: GameState; go: (bbl: string) => void; onHover: (bbl: string | null) => void; lit: boolean }) {
         useNativeReads();
-        const { li, rec, built, ip, noi, goingIn, yours } = r;
+        const { li, off, rec, built, ip, noi, goingIn, yours } = r;
         const h = yours ? game.holdings[li.bbl] : null;
         const cold = r.cold;   // the owner who will not sell to you, by name
         const notToYou = !!cold;
-        const listing = "mine" in li ? undefined : li;
+        const listing = "mine" in li || "trouble" in li ? undefined : li;
         const sale = listing?.reason === "receiver" ? bankSale(listing) : null;
         const reason = sale === "failed" ? `${listing?.receiverFor ?? "The owner"} failed, and its buildings are being sold`
           : sale === "behind" ? "The owner fell behind on its loan, and the lender is selling it" : li.reason && reasonText(li.reason);
+        // what is owed against what it is worth today: how hard the owner is pressed
+        const debt = off && `Owes ${off.lender} ${usd(off.owes)}${!r.noWorth && r.worth > 0 ? `, ${Math.round((off.owes / r.worth) * 100)}% of its ${usd(r.worth)} appraisal` : ""}`;
         const early = listing?.earlyUntilM !== undefined ? Math.max(0, listing.earlyUntilM - game.month) : 0;
         const half = listing?.halfBuilt;
         const why = r.why;
@@ -1250,6 +1189,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
               tabIndex={0}
               title={notToYou
                 ? `${rec.address} · ${cold} will not sell to you`
+                : off ? `${rec.address} · ${debt} · Open building`
                 : `${rec.address}${reason ? ` · ${reason}` : li.distress ? " · The owner is under pressure to sell" : ""}${r.land && r.land.lr.builder <= 0 ? " · Not worth building at today's rents" : ""} · Open building`}
               className={(yours ? "row-mine" : notToYou ? "row-cold" : "") + (lit ? " mkt-lit" : "") || undefined}>
               <td>
@@ -1265,8 +1205,15 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                 {rec.address}
                 {/* THE ADDRESS, THEN THE TAGS: ahead of it, one tag alone pushed it out of the cell */}
                 {yours && <span className="chip">YOURS</span>}
+                {/* WHY IT IS FOR SALE — a tag only when the sale is not
+                    ordinary (cleanup plan §3: "VOLUNTARY" sat on 50 of 55
+                    rows). An ordinary reason rides in the row's tooltip. */}
+                {/* RED, A LENDER IS SELLING; AMBER, THE OWNER IS PRESSED; GREY, NOT FOR SALE YET. No other tag here is red or amber. */}
+                {li.reason && FORCED_REASONS.has(li.reason) ? <span className={"chip " + (sale ? "chip-distress" : "chip-pressed")} title={sale === "taken" ? `${listing?.receiverFor ?? "A bank"} took it back and is selling it` : reason}>{sale === "failed" ? "OWNER FAILED" : sale === "behind" ? "LENDER SALE" : REASON_TAG[li.reason]}</span>
+                  : li.distress && <span className="chip chip-pressed" title="This owner is under pressure to sell">MOTIVATED</span>}
+                {off && <span className="chip chip-cold" title={debt!}>{off.trouble === "sale" ? `SALE ${monthLabel(off.saleM!).toUpperCase()}` : off.trouble === "default" ? "DEFAULT" : "AT RISK"}</span>}
                 {early > 0 && (
-                  <span className="chip chip-distress"
+                  <span className="chip chip-listed"
                     title={`Shown to you first by ${listing?.quietFrom ?? game.brokerRel?.[listing?.via ?? ""]?.name ?? "a broker"}. Nobody else can buy it for ${early} more month${early === 1 ? "" : "s"}.`}>
                     FIRST LOOK
                   </span>
@@ -1305,14 +1252,9 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                     </span>
                   );
                 })()}
-                {/* WHY IT IS FOR SALE — a tag only when the sale is not
-                    ordinary (cleanup plan §3: "VOLUNTARY" sat on 50 of 55
-                    rows). An ordinary reason rides in the row's tooltip. */}
-                {li.reason && FORCED_REASONS.has(li.reason) ? <span className="chip" title={reason}>{sale === "failed" ? "OWNER FAILED" : sale === "behind" ? "LENDER SALE" : REASON_TAG[li.reason]}</span>
-                  : li.distress && <span className="chip chip-distress" title="This owner is under pressure to sell">MOTIVATED</span>}
                 {/* a landmark is flagged on the listing, not first found at the demolish button (owner, 2026-12-12) */}
-                {game.landmarks?.[li.bbl] !== undefined && <span className="chip chip-landmark" title="Landmarked: it can never be torn down or enlarged">LANDMARK</span>}
-                {game.landmarks?.[li.bbl] === undefined && game.landmarkCalendar?.[li.bbl] && <span className="chip chip-landmark" title="The landmarks commission votes on it soon. If it says yes, the building can never be torn down">UP FOR LANDMARKING</span>}
+                {game.landmarks?.[li.bbl] !== undefined && <span className="chip" title="Landmarked: it can never be torn down or enlarged">LANDMARK</span>}
+                {game.landmarks?.[li.bbl] === undefined && game.landmarkCalendar?.[li.bbl] && <span className="chip" title="The landmarks commission votes on it soon. If it says yes, the building can never be torn down">UP FOR LANDMARKING</span>}
                 {r.boxed && <span className="chip chip-pencils" title="Fits what you told brokers you want, on the Brokers tab">A MATCH</span>}
                 {yours && h?.sale?.bids && h.sale.bids.length > 0 && (
                   <span className="dim"> {h.sale.bids.length} bid{h.sale.bids.length === 1 ? "" : "s"}, best {usd(h.sale.bids[0].price)}</span>
@@ -1326,21 +1268,23 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   </span>
                 )}
               </td>
-              <td>{r.cls}</td>
-              {/* Same dash as the city register: a lot with nothing on
-                  it has no year, and neither has one that was razed —
-                  `built` is read off the resolved record, which carries
-                  the delivery year of anything finished since. */}
-              <td className="num">{built && rec.yearBuilt ? rec.yearBuilt : "—"}</td>
-              <td className="num">{sf(built ? rec.bldgArea : rec.lotArea)}</td>
-              <td className="num">{usd(li.ask)}</td>
-              <td className="num">{built ? "$" + Math.round(li.ask / Math.max(1, rec.bldgArea)) : "$" + Math.round(li.ask / Math.max(1, rec.lotArea))}</td>
-              <td className="num">{r.noRoll ? "…" : built ? usd(noi) : "—"}</td>
+              <td>{r.cls}{built && rec.yearBuilt ? <span className="dim mkt-yr">{rec.yearBuilt}</span> : null}</td>
+              <td className="num">{Math.round(built ? rec.bldgArea : rec.lotArea).toLocaleString("en-US")}</td>
+              <td className="num" title={off ? "Not listed: no price has been named" : undefined}>{off ? "—" : usd(li.ask)}</td>
+              <td className="num">{off ? "—" : "$" + Math.round(r.psf)}</td>
+              {(() => {
+                if (off) return <td className="num dim" title={debt!}>{r.noWorth ? "…" : r.worth > 0 ? `owes ${Math.round((off.owes / r.worth) * 100)}%` : "—"}</td>;
+                if (r.noWorth) return <td className="num">…</td>;
+                const p = r.worth > 0 ? Math.round((li.ask / r.worth - 1) * 100) : null;
+                return <td className="num" style={{ color: p !== null && p <= -3 ? "var(--pos)" : p !== null && p >= 3 ? "var(--neg)" : undefined }}
+                  title={p === null ? "No appraisal" : `Appraised at ${usd(r.worth)} today`}>{p === null ? "—" : `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%`}</td>;
+              })()}
+              <td className="num">{r.noRoll ? "…" : built ? (off ? "~" : "") + usd(noi) : "—"}</td>
               {/* A YIELD NEEDS INCOME. An empty building with a tax bill
                   printed "-14.80%" on the tape, which is not a cap rate
                   anybody quotes: there is nothing to capitalise. */}
               <td className="num" title={built && !r.noRoll && noi <= 0 ? "Running costs and tax take all the rent, so there is no cap rate" : why}>
-                {r.noRoll ? "…" : built ? (noi > 0 ? goingIn.toFixed(2) + "%" : "no income") : "—"}{why && <span className="mkt-note">*</span>}
+                {r.noRoll ? "…" : off ? "—" : built ? (noi > 0 ? goingIn.toFixed(2) + "%" : "no income") : "—"}{why && <span className="mkt-note">*</span>}
               </td>
               {/* THE BUILDING'S OCCUPANCY, AND IT IS A FACT.
                   This column used to be the CITY'S — occupancy(rec, econ),
@@ -1358,15 +1302,6 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   title={ip?.disclosed ? "From its leases" : "Estimate: typical for this type of building"}>
                 {r.noRoll ? "…" : built ? (ip?.disclosed ? "" : "~") + ((ip?.occ ?? 0) * 100).toFixed(0) + "%" : "—"}
               </td>
-              {/* DEMAND, WHERE "vs appraisal" USED TO BE. The appraisal
-                  gap was a derived opinion about price sitting on a page
-                  whose whole job is prices — and the number a buyer
-                  actually cannot get anywhere else on this row is what
-                  the neighbourhood is doing. `demandNow` is the engine's
-                  own reader, the same one the parcel card and the
-                  building database use, so the three cannot drift.
-                  The SCORE follows it: the land's demand on its own is
-                  worth reading separately (owner, 2026-11-18). */}
               {(() => {
                 const rr = r.rr;
                 if (r.noRent) return <><td className="num">…</td><td className="num">…</td></>;
@@ -1375,15 +1310,11 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   <td className="num" title={rr?.walt != null ? (rec.class === "multifamily" || (rec.mix?.multifamily ?? 0) > 0 ? "Years left on the leases of its shops and offices, on average. The apartments are let a year at a time" : "Years left on the leases, on average") : rr ? "Apartments are let a year at a time" : "No leases"}>{rr?.walt != null ? <span className={rr.walt < 0.05 ? "mkt-under" : undefined}>{leaseYears(rr.walt)}</span> : "—"}</td>
                 </>);
               })()}
-              <td className="num" title={TIP.dmd}>
-                {r.noDmd ? "…" : Math.round(r.dmd)}
-              </td>
               {(() => {
                 // THE ONE NUMBER (owner, 2026-11-18): what a tenant
                 // shops on — the address and the building blended
                 // (value.ts overallScore) — with the building's letter
                 // beside it and the parts on hover.
-                if (!built) return <td className="num dim" title="No building to score. The Demand column rates the area">—</td>;
                 const sp = r.sp;
                 if (!sp || r.noScore) return <td className="num">…</td>;
                 return (
@@ -1476,7 +1407,7 @@ function MiniMap({ parcels, shown, hover, onHover, onPick }: {
 
 /**
  * SIDE BY SIDE (§1c). Two or three starred buildings in columns, the better
- * figure in each row marked. Income, cap, occupancy and lease years are the
+ * figure in each row marked. Income, cap, occupancy and WALT are the
  * list's own read of the row, so the two cannot disagree; the rent against the
  * market is the memo's (readMemo) and the cash to close the lenders'
  * (cashToClose), as the buy file shows them.
@@ -1496,7 +1427,7 @@ function Compare({ game, parcels, rows, go, close }: { game: GameState; parcels:
       title: "Cap rate: this year's income (NOI) divided by the ask, before repairs" },
     { k: "NOI / yr", v: (x) => (x.r.built ? x.r.noi : null), f: usd, best: 1, title: TIP.noi },
     { k: "Occupancy", v: (x) => (x.r.built && x.r.ip ? x.r.ip.occ : null), f: (n) => `${Math.round(n * 100)}%`, best: 1, title: "Share of the space that is rented today" },
-    { k: "Lease years", v: (x) => x.r.rr?.walt ?? null, f: leaseYears, best: 1, title: "Years left on the leases, on average (WALT). Apartments are let a year at a time and do not count" },
+    { k: "WALT", v: (x) => x.r.rr?.walt ?? null, f: leaseYears, best: 1, title: "Years left on the leases, on average (WALT). Apartments are let a year at a time and do not count" },
     { k: "Rent vs market", v: (x) => (x.m.inPlaceRent !== null && x.m.marketOnLet ? x.m.inPlaceRent / x.m.marketOnLet - 1 : null), f: (n) => `${n >= 0 ? "+" : "−"}${Math.abs(Math.round(n * 100))}%`, best: 0, title: "What the tenants pay against today's market rent. Below market, rents can rise when leases end; above it, they are likely to fall" },
     { k: "Cash to close", v: (x) => x.c.usual ?? x.c.loan ?? x.c.cash, f: usd, best: -1, title: "The cash you need to buy it with the cheapest loan, or the whole price when no lender offers one" },
     { k: "Score", v: (x) => (x.r.sp ? x.r.sp.score : null), f: (n) => `${Math.round(n)}`, best: 1, title: "Area and building together, 0 to 100" },

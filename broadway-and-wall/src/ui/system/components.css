@@ -529,8 +529,6 @@
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-2);
 }
-.app .gloss { border-bottom-color: var(--border-strong); }
-.app .gloss:hover { color: var(--accent); }
 
 /* ---------- keyboard caps ---------- */
 .app kbd, .app .kbd-row kbd {
@@ -556,3 +554,36 @@
 @media (prefers-reduced-motion: reduce) {
   .app .btn, .app .mkt-card, .app .prop-tab { transition: none; }
 }
+
+/* ---- the one table (ui-revamp/STYLE_GUIDE.md): figures right, hairline rows, no fills ---- */
+.tb { width: 100%; border-collapse: collapse; font: 13px/1.35 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text); }
+.tb th { padding: 4px 8px 4px 0; text-align: left; font-size: 12px; font-weight: 600; color: var(--text); border-bottom: 1px solid var(--border-strong); vertical-align: bottom; }
+.tb td { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border); vertical-align: baseline; }
+.tb td:first-child { color: var(--text-2); }
+.tb th:last-child, .tb td:last-child { padding-right: 0; }
+.tb th.n, .tb td.n { text-align: right; }
+.tb td.n { white-space: nowrap; }
+.tb td.i { padding-left: 12px; }
+.tb b { font-weight: 600; }
+.tb tbody:last-child tr:last-child td { border-bottom: 0; }
+.tb tfoot td { border-top: 1px solid var(--border-strong); border-bottom: 0; font-weight: 600; color: var(--text); }
+.tb tr.on td { font-weight: 600; color: var(--text); }
+.tb-text td:first-child { width: 120px; }
+.tb-h { font: 600 12px/1.35 var(--font-ui); }
+.tb-pick tbody tr { cursor: pointer; }
+.tb-pick tbody tr:hover td { background: var(--surface-2); }
+.tb-pick tbody tr[aria-disabled="true"] { cursor: default; color: var(--text-3); }
+.tb-pick label { display: flex; align-items: baseline; gap: 6px; cursor: inherit; }
+.tb-pick input { margin: 0; align-self: center; accent-color: var(--primary); }
+.tb-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; }
+.tb-link:hover { text-decoration-color: currentColor; }
+.tb-more { margin-top: 4px; font-size: 12px; }
+.tb-note { margin-top: -8px; font-size: 12px; color: var(--text-2); }
+.tb td.n + td:not(.n), .tb th.n + th:not(.n) { padding-left: 8px; }
+.tb .biz-link { text-decoration: underline solid var(--border-strong); text-underline-offset: 2px; border: 0; }
+.tb-fold { display: flex; text-align: left; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 0; border: 0; border-bottom: 1px solid var(--border-strong); background: none; color: var(--text); font: 600 12px/1.35 var(--font-ui); cursor: pointer; }
+.tb-fold:hover, .tb-link:focus-visible { background: var(--surface-2); }
+.tb-group { display: flex; flex-direction: column; gap: 16px; }
+.tb-scroll { overflow-x: auto; }
+.app .tb-pick input[type="radio"] { accent-color: var(--primary); }
+.tb-fold u { font-weight: 400; text-underline-offset: 2px; }

@@ -6907,6 +6907,7 @@ pub struct CityLoan {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub covTrip: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cleanQs: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub share: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub extensions: Option<JsNum>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -16,7 +16,8 @@ use super::demand::money;
 use super::firmops::{self, log_firm, on_seller_clock, set_extended, clear_extended, tag_rival_deed};
 use super::firmplans::{self, Lot};
 use super::seller::{self, DuressOffer};
-use super::{appraise, bidround, econ, holderbooks, lots, mark, mind, quote, rivaldebt, value, workout};
+use super::{appraise, bidround, econ, holderbooks, lots, mark, mind, rivaldebt, value, workout};
+use super::tables as T;
 
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }
@@ -50,19 +51,10 @@ impl<'p> Town<'p> {
 
 /// debt.ts streetRefiProceeds with its `binding` (the test that sized the best desk's loan).
 pub struct Refi { pub principal: f64, pub binding: &'static str }
-pub fn street_refi(s: &GameState, value: f64, noi_yr: f64, max_ltv: f64) -> Refi {
-    const INCOME: [&str; 3] = ["savings", "harbor", "cordage"];
-    const LAND: [&str; 1] = ["land"];
-    let desks: &[&str] = if noi_yr > 0.0 { &INCOME } else { &LAND };
-    let (mut best, mut binding) = (0.0, "advance rate");
-    for id in desks {
-        let Some(p) = quote::product_by_id(id) else { continue };
-        if !quote::window_open(s, &p) { continue; }
-        let (principal, _, why) = quote::street_quote_why(s, &p, value, noi_yr, None, None, None);
-        let pr = min(principal, round(max_ltv * value));
-        if pr > best { best = pr; binding = if pr < principal { "their own covenant" } else { why }; }
-    }
-    Refi { principal: round(max(0.0, best)), binding }
+pub fn street_refi(s: &GameState, r: &Rival, x: &CityLoan, grade: &str, value: f64, noi_yr: f64) -> Refi {
+    let ask = rivaldebt::Ask { klass: Some(&x.klass), condition: Some(grade), ..Default::default() };
+    let (principal, binding) = rivaldebt::most_lent(s, &r.id, value, noi_yr, mind::mind_of(s, r).ltvMax.0, ask, Some(x));
+    Refi { principal, binding }
 }
 
 /// propmarket.ts courthouseBid: the courthouse room's price (px), the best firm's limit (top) and who.
@@ -205,7 +197,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
             let Some(rec) = recs(bbl) else { continue };
             let mk = mark::mark_asset(s, lp, r, &rec, true);
             if mk.v <= 0.0 { continue; }
-            let ratio = street_refi(s, mk.v, mk.noi, mind::mind_of(s, r).ltvMax.0).principal / mk.v;
+            let ratio = street_refi(s, r, row, mark::asset_grade(r, &rec), mk.v, mk.noi).principal / mk.v;
             if only.is_none() {
                 let o = seller::duress_offer(s, lp, recs, r, bbl, &rec, false, lot_for);
                 if row.balance.0 < seller::route_sale_net(o.price, s) {
@@ -323,7 +315,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         let due = x.balance.0;
         if due <= 0.0 { continue; }
         let grade = mark::asset_grade(&s.rivals[i], &rec);
-        let refi = street_refi(s, v, noi, mind::mind_of(s, &s.rivals[i]).ltvMax.0);
+        let refi = street_refi(s, &s.rivals[i], &x, grade, v, noi);
         let gap = due - refi.principal;
         let renew = |s: &mut GameState| {
             let fee = rivaldebt::renew_row(s, i, &bbl, v, noi, None, Some(grade));
@@ -348,7 +340,8 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
                 let term_y = now.as_ref().map_or(0.0, |n| max(0.0, n.maturityM.0 - month) / 12.0);
                 let spread = noi / v + workout::held_growth(s, &s.rivals[i], &rec, noi / v) - now.as_ref().map_or(f64::INFINITY, |n| n.ratePct.0) / 100.0;
                 if let Some(now) = &now {
-                    if take > 0.0 && spread > 0.0 && spread * take * term_y > rivaldebt::product_cost(now.product.as_deref(), take, take) && rivaldebt::desk_with_room(s, &id, take, false) {
+                    if take > 0.0 && spread > 0.0 && spread * take * term_y > rivaldebt::product_cost(now.product.as_deref(), take, take)
+                        && rivaldebt::most_lent(s, &id, v, noi, 1.0, rivaldebt::Ask { klass: Some(rec.class.as_str()), condition: Some(grade), ..Default::default() }, Some(now)).0 >= now.balance.0 + take {
                         let ask = rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: None, condition: Some(grade), opening: false, record: true, hold_yr: None };
                         if rivaldebt::originate_row(s, i, &bbl, take, v, noi, ask, false) {
                             let row = row(s).unwrap();
@@ -386,11 +379,16 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         let desk = workout::desk_for(s, &s.rivals[i], &bbl);
         let rel = s.rivals[i].lenderRel.as_ref().and_then(|f| f.get(&desk)).map_or(20.0, |v| v.0);
         let x = row(s).unwrap();
-        if ext.is_none() && workout::desk_will_extend(s, &desk, rel, Some((noi, due * x.ratePct.0 / 100.0))) {
-            let bal = round(x.balance.0 + due * workout::extension_fee_pct(s, &desk));
-            let rate = crate::jsnum::fixed(x.ratePct.0 + workout::extension_bump_pct(s, &desk), 2);
-            let until = month + workout::extension_months(s);
-            if let Some(row) = s.cityLoans.as_mut().and_then(|l| l.get_mut(&bbl)) { row.balance = JsNum(bal); row.ratePct = JsNum(rate); row.maturityM = JsNum(until); }
+        let selling = s.rivals[i].balloonSale.as_ref().is_some_and(|b| b.get(&bbl).is_some());
+        if !selling && workout::may_extend(x.extensions) && workout::desk_will_extend(s, &desk, rel, Some((noi, due * x.ratePct.0 / 100.0))) {
+            let [fee, bump, _] = workout::ext_terms_of(s, &desk);
+            let bal = round(x.balance.0 + due * fee);
+            let until = month + T::EXTENSION_M;
+            if let Some(row) = s.cityLoans.as_mut().and_then(|l| l.get_mut(&bbl)) {
+                row.balance = JsNum(bal); row.maturityM = JsNum(until);
+                workout::dearer(&mut row.ratePct, &mut row.spread, bump);
+                row.extensions = Some(JsNum(row.extensions.map_or(0.0, |v| v.0) + 1.0));
+            }
             rivaldebt::sync_debt(s, i);
             set_extended(&mut s.rivals[i], &bbl, until);
             if econ::news_chance(s, &format!("refi:{id}"), 0.25) {

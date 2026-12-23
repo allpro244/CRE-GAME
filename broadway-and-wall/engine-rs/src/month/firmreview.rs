@@ -442,7 +442,7 @@ fn firm_dev_review<'a>(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&
         let land = u.plan.land_basis;
         super::ownsites::note_pencil(s, ri, &rec.bbl);
         if !u.financeable && !lone { continue; }
-        if u.plan.commitment > 0.0 && !super::rivaldebt::desk_with_room(s, &rid, u.plan.commitment, false) {
+        if u.plan.commitment > 0.0 && !super::rivaldebt::named_desk_has_room(s, u.plan.lender, &rid, u.plan.commitment) {
             note_opening(s, &rec.bbl, u.plan.basis_total, u.plan.ltc, Some(land));
             continue;
         }

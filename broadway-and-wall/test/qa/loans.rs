@@ -44,7 +44,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "conditionOk"=>json!(playerquote::condition_ok(&sheet(key),a[0].as_str(),a[1].as_f64())),
         // null: no limit
         "guarantorCap"=>json!([playerquote::guarantor_cap(a[0].as_f64(),&sheet(key))]),
-        "concentrationRoom"=>{ let (mult,room,why)=playerquote::concentration_room_why(s,&sheet(key),a[0].as_str()); json!({"mult":mult,"capRoom":room,"why":why}) }
+        "concentrationRoom"=>{ let (mult,room,why,_)=playerquote::concentration_room_why(s,&sheet(key),a[0].as_str(),None); json!({"mult":mult,"capRoom":room,"why":why}) }
         "allInCostPct"=>json!(buy::all_in_cost_pct(&sheet(key),num(a,0))),
         "requiredDscr"=>json!(quote::required_dscr(s,&sheet(key),a[0].as_str())),
         "monthlyPayment"=>json!(quote::monthly_payment(num(a,0),num(a,1),num(a,2))),

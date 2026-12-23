@@ -64,33 +64,35 @@ pub fn usd_m(x: f64) -> String {
 }
 /// debt.ts concentrationRoom: (the class test's cut, the single-name room)
 pub fn concentration_room(s: &GameState, p: &Product, klass: Option<&str>) -> (f64, f64) {
-    let (m, r, _) = concentration_room_why(s, p, klass);
+    let (m, r, _, _) = concentration_room_why(s, p, klass, None);
     (m, r)
 }
-/// concentrationRoom with its `why` (the class test that cut the advance, where one did)
-pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>) -> (f64, f64, Option<String>) {
-    let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == p.lender) else { return (1.0, f64::INFINITY, None) };
-    if l.book.0 <= 0.0 { return (1.0, f64::INFINITY, None); }
+/// How far this lender will go for you: (the share of its loan it still writes on this class, what it has left to lend you,
+/// what cut the first, what holds the second). The room is the one every borrower meets (rivaldebt.rs room_of): its limit
+/// on one name less what you owe it, or its spare capital, whichever is less. The loan being paid off (`old`: its lender
+/// and what is owed) comes back to that lender and counts in both.
+pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, old: Option<(&str, f64)>) -> (f64, f64, Option<String>, Option<String>) {
+    let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == p.lender) else { return (1.0, f64::INFINITY, None, None) };
+    if l.book.0 <= 0.0 { return (1.0, f64::INFINITY, None, None); }
     let mut why: Option<String> = None;
-    let cap_room = max(0.0, rivaldebt::name_limit(l) - l.yours.0);
+    let back = old.filter(|o| o.0 == l.name).map_or(0.0, |o| o.1);
+    let name_room = rivaldebt::name_limit(s, l) - l.yours.0;
+    // (before the first month the lenders' books are still being opened, as rivaldebt.rs room_of has it)
+    let spare = if s.month.0 == 0.0 { f64::INFINITY } else { l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - l.book.0 };
+    let room = max(0.0, min(name_room, spare) + back);
+    let held = if !room.is_finite() { None } else if spare < name_room { Some(if room > 0.0 { format!("{} is short of capital, and {} is all it has left to lend", p.lender, usd_m(room)) }
+            else { format!("{} is short of capital and has nothing left to lend", p.lender) }) }
+        else { Some(format!("{} lends one borrower only so much, and {} is what is left for you", p.lender, usd_m(room))) };
     let mut mult = 1.0;
-    if let (Some(k), Some(cb), LenderKind::Bank) = (klass, l.classBook.as_ref(), l.kind) {
-        if k != "land" {
-            let tot = cb.0.iter().fold(0.0, |a, (_, v)| a + v.0);
-            let stock_tot = s.econ.stock.0.iter().fold(0.0, |a, (_, v)| a + v.0);
-            let town_share = if stock_tot > 0.0 { s.econ.stock.get(k).map_or(0.0, |v| v.0) / stock_tot } else { 0.0 };
-            let kind_cap = 0.45;
-            let class_cap = min(0.95, max(kind_cap, town_share * 1.25));
-            let share = if tot > 0.0 { cb.get(k).map_or(0.0, |v| v.0) / tot } else { 0.0 };
-            if tot > 40_000_000.0 && class_cap < 1.0 && share > class_cap {
-                let over = (share - class_cap) / max(0.05, 1.0 - class_cap);
-                mult = max(0.35, 1.0 - 0.8 * over);
-                why = Some(format!("{} already has {}% of its loans on {}, over its {}% limit, so it lends less on them",
-                    p.lender, crate::fmt::to_fixed(share * 100.0, 0), kind_word(k), crate::fmt::to_fixed(class_cap * 100.0, 0)));
-            }
+    if let Some(k) = klass {
+        let (cut, over) = qt::class_cut(s, p.lender, k);
+        mult = cut;
+        if let Some((share, cap)) = over {
+            why = Some(format!("{} already has {}% of its loans on {}, over its {}% limit, so it lends less on them",
+                p.lender, crate::fmt::to_fixed(share * 100.0, 0), kind_word(k), crate::fmt::to_fixed(cap * 100.0, 0)));
         }
     }
-    (mult, cap_room, why)
+    (mult, room, why, held)
 }
 /// debt.ts guarantorCap (`nw` the guarantor's net worth)
 pub fn guarantor_cap(nw: Option<f64>, p: &Product) -> f64 {
@@ -189,11 +191,16 @@ pub fn size_rest_full(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_y
 /// Guarantor.nw); `stab` the plan a bridge may size on.
 #[allow(clippy::too_many_arguments)]
 pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, condition: Option<&str>, guarantor: Option<f64>, appraisal: Option<f64>) -> PlayerQuote {
+    quote_over(s, p, price, noi_yr, klass, stab, condition, guarantor, appraisal, None)
+}
+/// `quote` for a loan that pays off `old` (its lender and what is owed on it), whose money goes back to that lender.
+#[allow(clippy::too_many_arguments)]
+pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, condition: Option<&str>, guarantor: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> PlayerQuote {
     let worth = max(price, appraisal.unwrap_or(0.0));
     let over = if price > 0.0 { worth / price } else { 1.0 };
     let st = sponsor_standing(s);
     let rel = rivaldebt::rel_discount_at(s, p, s.creditRec.as_ref());
-    let (cmult, cap_room, conc_why) = concentration_room_why(s, p, klass);
+    let (cmult, cap_room, conc_why, room_why) = concentration_room_why(s, p, klass, old);
     let quality_add = if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 };
     let rec = recourse(p);
     let strong_name_at = |ltv: f64| if guarantor.is_some_and(|nw| rec && nw >= 3.0 * ltv * price) { 0.10 } else { 0.0 };
@@ -202,16 +209,15 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
     let (sheet, sheet_whys) = stated_ltv_why(s, p, klass, condition, own_yield, over);
     let price_at = |ltv: f64| bank_rate_pct(bench, qt::product_spread(s, p, Some(ltv), klass), st.spread_add, rel, quality_add - strong_name_at(ltv));
     let rate_pct = price_at(sheet);
-    let by_ltv = min(cap_room, sheet * 1.0 * (1.0 - st.advance_cut) * cmult * price);
+    let asked = sheet * 1.0 * (1.0 - st.advance_cut) * cmult * price;
+    let (by_ltv, no_room) = (min(cap_room, asked), cap_room < asked);
     let advance_ltv_today = if price > 0.0 { by_ltv / price } else { 0.0 };
     let sheet_why = Some(sheet_whys.join(", "));
     let advance_why = if price <= 0.0 { None } else {
         let mut parts: Vec<String> = Vec::new();
         if st.advance_cut > 0.005 { parts.push(format!("your record takes {}% off the loan", n2s(round(st.advance_cut * 100.0)))); }
         if cmult < 0.995 { if let Some(w) = &conc_why { parts.push(w.clone()); } }
-        if cap_room.is_finite() && cap_room < sheet * 1.0 * (1.0 - st.advance_cut) * cmult * price {
-            parts.push(format!("{} lends one borrower only so much, and {} is what is left for you", p.lender, usd_m(cap_room)));
-        }
+        if no_room { if let Some(w) = &room_why { parts.push(w.clone()); } }
         if parts.is_empty() { None } else { Some(parts.join("; ")) }
     };
     let none = |rate_pct: f64, conc_why: Option<String>| PlayerQuote { principal: 0.0, rate_pct, conc_why, ..Default::default() };
@@ -241,7 +247,7 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
             return with_guarantor(q);
         }
     }
-    if p.min_loan != 0.0 && by_ltv < qt::loan_min(s, p) { return none(rate_pct, conc_why); }
+    if (p.min_loan != 0.0 && by_ltv < qt::loan_min(s, p)) || (no_room && by_ltv <= 0.0) { return none(rate_pct, if no_room { room_why } else { conc_why }); }
     if !qt::on_income(p) {
         return with_guarantor(dress(PlayerQuote { principal: max(0.0, round(by_ltv)), rate_pct, ..Default::default() }));
     }

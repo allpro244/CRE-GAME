@@ -224,6 +224,8 @@ pub(super) struct Sheet {
     id: u64,
     /// its advance on a price with no income read and nothing held back for repairs: the same whatever the price
     flat: std::sync::OnceLock<f64>,
+    /// what a bank with too much on this class of building takes off its loan (`class_cut`)
+    cut: f64,
     /// what it costs over its own benchmark, all in, at each share of `REACHES`
     ladder: std::sync::OnceLock<[f64; REACHES.len()]>,
     product: Product,
@@ -241,13 +243,6 @@ pub(super) struct Sheet {
 }
 
 impl Sheet {
-    // The batch only handles ordinary whole-loan refinancing. All other
-    // callers construct a fresh sheet with their specific class and attachment.
-    pub(super) fn refi(s: &GameState, id: &str) -> Option<Arc<Self>> {
-        let p = product_by_id(id)?;
-        window_open(s, &p).then(|| Self::of(s, &p, None, 0.0))
-    }
-
     /// The coupon over its own benchmark on a loan of `ltv` of the price.
     fn spread_at(&self, ltv: f64) -> f64 {
         bank_rate_pct(self.benchmark, self.spread.live(self.scale.map(|x| x * tranche_el(&self.product, self.base, max(0.05, ltv), 0.0))), 0.0, 0.0, 0.0) - self.benchmark
@@ -261,12 +256,7 @@ impl Sheet {
         let p = &self.product;
         let (loose, shut) = (max(0.0, self.standards), max(0.0, -self.standards));
         let dy = p.debt_yield * (if klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
-        min((p.max_ltv - 0.03) * price, if dy > 0.0 { max(0.0, noi_yr) / dy } else { f64::INFINITY })
-    }
-
-    pub(super) fn offer(&self, value: f64, noi: f64) -> (Product, f64, f64) {
-        let (principal, rate, _) = quote_on(self, value, noi, None, None, None);
-        (self.product, principal, rate)
+        min((p.max_ltv - 0.03) * self.cut * price, if dy > 0.0 { max(0.0, noi_yr) / dy } else { f64::INFINITY })
     }
 
     /// The sheet as the books stand. All it takes of the state is in `key`, by its bits, and the rest is worked out of
@@ -274,7 +264,7 @@ impl Sheet {
     fn of(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Arc<Self> {
         // a NaN no sum gives: the desk's price has no such class
         const NONE: u64 = 0x7ff8_dead_0000_0001;
-        type Key = [u64; 16];
+        type Key = [u64; 17];
         thread_local! { static KEPT: std::cell::RefCell<Vec<Vec<(Key, Arc<Sheet>)>>> = const { std::cell::RefCell::new(Vec::new()) }; }
         static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let cls = loss_class_of(p);
@@ -284,10 +274,11 @@ impl Sheet {
         let cap = cap_of(s, klass).unwrap_or_else(|| cap_avg(s));
         let benchmark = if p.floating { short_index_of(&s.econ) } else { index };
         let (standards, minimum, open) = (underwriting_standards(s), loan_min(s, p), window_open(s, p));
+        let cut = klass.filter(|_| cls != "land").map_or(1.0, |k| class_cut(s, p.lender, k).0);
         let raw = |m: &crate::state::JsMap<crate::state::JsNum>, k: &str| m.get(k).map_or(NONE, |v| v.0.to_bits());
         let n = f64::to_bits;
         let key: Key = [open as u64, n(attach), n(px.fund.0), n(px.opex.0), raw(&px.el, cls), raw(&px.el, "income"), raw(&px.cap, cls), n(appetite),
-            n(infl), n(v.sigma), n(v.mu), n(index), n(cap), n(benchmark), n(standards), n(minimum)];
+            n(infl), n(v.sigma), n(v.mu), n(index), n(cap), n(benchmark), n(standards), n(minimum), n(cut)];
         KEPT.with(|c| {
             let mut c = c.borrow_mut();
             if c.is_empty() { c.resize_with(T::PRODUCT_ROWS.len(), Vec::new); }
@@ -304,7 +295,7 @@ impl Sheet {
             let policy = min(0.99, max(attach + 0.02, p.max_ltv - 0.03));
             let ref_v = RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl };
             let ref_el = desk_ref_el(p, ref_v, base, attach, policy, t);
-            let d = Arc::new(Self { id: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, flat: Default::default(), ladder: Default::default(), product: *p, base, coupon, cap, budget: (ref_el / x) * appetite,
+            let d = Arc::new(Self { id: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, flat: Default::default(), cut, ladder: Default::default(), product: *p, base, coupon, cap, budget: (ref_el / x) * appetite,
                 spread: super::pricing::Spread::of(&px, cls), scale: loss_scale(&px, p), index, benchmark, standards, minimum, open });
             if !listed { return d; }
             // the classes' sheets of a month or two, the oldest out first
@@ -313,6 +304,21 @@ impl Sheet {
             d
         })
     }
+}
+
+/// A bank with more on one class of building than it wants (45% of its loans, or a quarter over the class's share of the
+/// town) lends less on the next one, to any borrower: what is left of the loan, with the shares behind it.
+pub(super) fn class_cut(s: &GameState, lender: &str, klass: &str) -> (f64, Option<(f64, f64)>) {
+    let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == lender).filter(|l| l.kind == crate::state::types::LenderKind::Bank && l.book.0 > 0.0) else { return (1.0, None) };
+    let Some(book) = l.classBook.as_ref().filter(|_| klass != "land") else { return (1.0, None) };
+    let tot = book.0.iter().fold(0.0, |a, (_, v)| a + v.0);
+    if !(tot > 40_000_000.0) { return (1.0, None); }
+    let stock = s.econ.stock.0.iter().fold(0.0, |a, (_, v)| a + v.0);
+    let town = if stock > 0.0 { s.econ.stock.get(klass).map_or(0.0, |v| v.0) / stock } else { 0.0 };
+    let cap = min(0.95, max(0.45, town * 1.25));
+    let share = book.get(klass).map_or(0.0, |v| v.0) / tot;
+    if !(share > cap) { return (1.0, None); }
+    (max(0.35, 1.0 - 0.8 * (share - cap) / max(0.05, 1.0 - cap)), Some((share, cap)))
 }
 
 /// deskAdvance: the advance at which the loan's expected loss meets the desk's loss budget.
@@ -380,12 +386,12 @@ fn coverage(st: f64, p: &Product, condition: Option<&str>) -> f64 {
     let worn = if matches!(condition, Some("worn") | Some("obsolete")) { 0.10 } else { 0.0 };
     max(1.0, p.min_dscr * (1.0 + 0.25 * shut - 0.12 * loose) + worn)
 }
-/// loanMin: the smallest loan a sheet writes, in this town's money.
+/// loanMin: the smallest loan a sheet writes. It moves with prices in general and in steps, as lenders reset theirs, and
+/// not with what this town's buildings are worth.
 pub fn loan_min(s: &GameState, p: &Product) -> f64 {
     if p.min_loan == 0.0 { return 0.0; }
-    let scale = s.loanScale.map_or(1.0, |v| v.0);
-    let floor = if p.window { 1_000_000.0 } else if p.lender == "Pelican Life Insurance" || p.lender == "Ashford Life & Annuity" { 750_000.0 } else { 500_000.0 };
-    max(floor, round(p.min_loan * scale / 50_000.0) * 50_000.0)
+    let steps = (crate::fmath::log(max(0.01, s.econ.cpi.map_or(1.0, |v| v.0))) / crate::fmath::log(T::LOAN_MIN_STEP) + 1e-9).floor();
+    max(50_000.0, round(p.min_loan * pow(T::LOAN_MIN_STEP, steps) / 50_000.0) * 50_000.0)
 }
 
 /// sizeRest: the loan sized by coverage, the desk's own model, the debt yield and (a bridge) the plan's value.
@@ -478,7 +484,7 @@ fn quote_fresh(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Op
     let sheet = if own_yield.yield_pct.is_none() && over == 1.0 && !matches!(condition, Some("worn") | Some("obsolete")) { *d.flat.get_or_init(ltv) } else { ltv() };
     let price_at = |ltv: f64| bank_rate_pct(bench, d.spread.live(d.scale.map(|x| x * tranche_el(p, d.base, ltv, 0.0))), 0.0, 0.0, quality_add - 0.0);
     let rate_pct = price_at(sheet);
-    let by_ltv = min(f64::INFINITY, sheet * 1.0 * (1.0 - 0.0) * 1.0 * price);
+    let by_ltv = sheet * d.cut * price;
     if !d.open { return (0.0, rate_pct, "advance rate"); }
     if !writes { return (0.0, rate_pct, "advance rate"); }
     if !on_income(p) { return (max(0.0, round(by_ltv)), rate_pct, "advance rate"); }
@@ -526,6 +532,11 @@ pub(super) fn carried_cost(p: &Product, spread: f64, index: f64, hold_yr: f64) -
 }
 const INCOME_SHEETS: [&str; 12] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage", "harborFloat", "savingsFloat", "agencyArm"];
 const LAND_SHEETS: [&str; 2] = ["land", "tideLand"];
+/// Every sheet that lends on a building of this class (the debt fund's first: it goes highest), or on land with no income.
+pub(super) fn sheets_for(noi_yr: f64, klass: Option<&str>) -> impl Iterator<Item = Product> + '_ {
+    let sheets: &'static [&'static str] = if noi_yr > 0.0 { &["cordage", "savings", "harbor", "conduit", "agencyFixed", "bowline", "savings25", "ashford", "pelican", "harborFloat", "savingsFloat", "agencyArm"] } else { &LAND_SHEETS };
+    sheets.iter().filter_map(|id| product_by_id(id)).filter(move |p| p.classes.is_empty() || klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)))
+}
 /// rivalDebt.ts deskQuotes: every open sheet's quote on this building, the cheapest to a typical owner first (each over its
 /// own benchmark, `spread_of`, with its fees and exit cost, `carried_cost`).
 pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> Vec<DeskQuote> {
@@ -560,9 +571,9 @@ pub(super) const REACHES: [f64; 4] = [0.2, 0.35, 0.5, 0.65];
 const STANDING_SHEETS: [&str; 11] = ["conduit", "agencyFixed", "savings", "harbor", "bowline", "ashford", "pelican", "savings25", "savingsFloat", "harborFloat", "agencyArm"];
 /// What a lender has left to lend one borrower: its capital at its target less its book, and a local bank's legal limit.
 /// The opening's books are struck before any lender's are, so month 0 asks for no room.
-fn spare_of(s: &GameState, l: &crate::state::types::Lender) -> f64 {
+pub(super) fn spare_of(s: &GameState, l: &crate::state::types::Lender) -> f64 {
     if s.month.0 == 0.0 { return f64::INFINITY; }
-    min(super::rivaldebt::name_limit(l), l.capital.0 / max(0.01, super::rivaldebt::target_capital(&l.name)) - l.book.0)
+    min(super::rivaldebt::name_limit(s, l), l.capital.0 / max(0.01, super::rivaldebt::target_capital(&l.name)) - l.book.0)
 }
 /// Every lender that would write on a building of this class today, with what it has left to lend.
 pub(super) struct Shelf(Vec<(Arc<Sheet>, f64)>);

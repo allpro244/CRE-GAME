@@ -72,9 +72,15 @@ pub fn public_leads(s: &mut GameState) -> Vec<(String, &'static str, f64)> {
         }
         if x.maturityM.0 - t > T::REFI_LEAD_M || x.maturityM.0 < t { continue; }
         candidates.push((x, Some(requests.len())));
-        requests.push((x.value.0, x.noiYr.0, 0.95));
+        requests.push(x);
     }
-    let proceeds = dealview::refi_batch(s, &requests);
+    let ls = s.lenders.as_deref().unwrap_or(&[]);
+    let left: Vec<f64> = ls.iter().map(|l| if l.failedM.is_some() { 0.0 } else { super::quote::spare_of(s, l) }).collect();
+    let proceeds = lanes::each(requests.len(), 8, |k| {
+        let x = requests[k];
+        let rooms: Vec<f64> = left.iter().zip(ls).map(|(v, l)| v + if l.name == x.lender && l.failedM.is_none() { x.balance.0 * x.share.map_or(1.0, |v| v.0) } else { 0.0 }).collect();
+        super::rivaldebt::most_lent_in(s, &rooms, x.value.0, x.noiYr.0, 0.95, super::rivaldebt::Ask { klass: Some(&x.klass), ..Default::default() }).0
+    });
     for (x, quote) in candidates {
         match quote {
             None => set(&mut out, &x.bbl, "default"),

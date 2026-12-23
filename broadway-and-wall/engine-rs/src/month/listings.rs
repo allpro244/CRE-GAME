@@ -566,6 +566,7 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
             let add = round(crate::jsnum::min(head, (want - raised) / max(0.5, 1.0 - cost0)));
             if !(add > 0.0) { continue; }
             let replacing = match &x { Some(x) if x.lender == q.lender => bal, _ => 0.0 };
+            if bal + add < super::quote::product_by_id(q.product).map_or(0.0, |p| super::quote::loan_min(s, &p)) { continue; }
             if !super::streetloans::desk_has_room(s, q.lender, holder_id, bal + add, &extra, replacing, None) { continue; }
             let pen = x.as_ref().map_or(0.0, |x| super::holderfloor::street_prepay_penalty(x, month, &s.econ));
             let cost = super::rivaldebt::product_cost(Some(q.product), add, bal) + pen;
@@ -631,6 +632,7 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
         let mut takeout = 0.0;
         for q in super::quote::desk_quotes(s, x.value.0, x.noiYr.0, Some(&x.klass), None, None) {
             let replacing = if q.lender == x.lender { x.balance.0 } else { 0.0 };
+            if x.balance.0 < super::quote::product_by_id(q.product).map_or(0.0, |p| super::quote::loan_min(s, &p)) { continue; }
             if super::streetloans::desk_has_room(s, q.lender, &x.holderId, crate::jsnum::min(q.principal, x.balance.0), &none, replacing, Some(&held)) { takeout = max(takeout, q.principal); }
         }
         let gap = round(x.balance.0 - takeout);

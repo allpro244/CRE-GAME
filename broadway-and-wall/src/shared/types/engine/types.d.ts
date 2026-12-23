@@ -5479,11 +5479,8 @@ export interface GameState {
     /** The credit window as last written to the cause ledger (lenders.ts). */
     creditNoted?: number;
     /**
-     * THE SIZE OF A LOAN IN THIS TOWN. Every desk's minimum cheque was a number
-     * written for a city of $4M buildings; in a city whose median building is
-     * worth $1M the regional's $2.5M minimum quoted 9% of the tape and the
-     * conduit's $10M none of it. Median built value over the reference,
-     * clamped 0.25-4, recomputed yearly — see cityLoanScale.
+     * Only in saves from before minimum loans stopped following the town's
+     * building values; nothing reads it.
      */
     loanScale?: number;
     /** Loans in default and what is being done about them. See engine/workout.ts. */
@@ -6654,6 +6651,8 @@ export interface CityLoan {
      * any loss. Absent = all of it.
      */
     share?: number;
+    /** Times its lender has given it more time (T.EXTENSIONS_MAX at most). */
+    extensions?: number;
 }
 /** A private owner's mortgage (streetLoans.ts). */
 export interface StreetLoan {

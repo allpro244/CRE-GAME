@@ -153,7 +153,8 @@ for (let m = 0; m < 8; m++) g = tick(g);
   };
   // ...and over its own benchmark: a floating coupon is not cheaper than a
   // fixed one because the short rate is under the ten-year today
-  const over = (q) => toFirm(q) - (E.productById(q.product).floating ? E.shortIndexOf(g.econ) : g.econ.indexRate);
+  // (and with its fees and exit cost a year, quote.rs carried_cost)
+  const over = (q) => toFirm(q) - (E.productById(q.product).floating ? E.shortIndexOf(g.econ) : g.econ.indexRate) + q.over;
   const best = qs.filter((q) => q.principal >= amt * 0.98 && room(q)).sort((a, b) => over(a) - over(b))[0];
   const pick = E.pickDesk(g, rival.id, amt, v, noi, { klass: "office", condition: "good", credit: rival.creditRec });
   // (the winner, or a desk tied with it at the same price to this firm; and

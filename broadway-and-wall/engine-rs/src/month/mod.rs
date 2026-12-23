@@ -2103,7 +2103,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 out.push(W::call_capital(s, i, [5e4, 2e5, 3e6, 1e9][k % 4]));
                 let r = &s.rivals[i];
                 out.push(r.cash.0); out.push(r.uncalled.map_or(-1.0, |x| x.0)); out.push(r.distributed.map_or(-1.0, |x| x.0)); out.push(r.distRecent.map_or(-1.0, |x| x.0));
-                out.push(W::extension_months(s));
+                out.push(tables::EXTENSION_M);
             }
             ret(&(out.into_iter().map(JsNum).collect::<Vec<_>>(), desks))
         }),

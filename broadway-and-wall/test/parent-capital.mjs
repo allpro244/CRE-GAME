@@ -34,7 +34,13 @@ const NAT = "Bowline National Bank", LOCAL = "First Harbor Bank";
 const desk = (s, n) => s.lenders.find((l) => l.name === n);
 check(E.parentOf(NAT) === "x:parent" && E.parentOf("Meridian Street Capital") === "x:bondMarket", "the money-centre bank and the conduit have a parent");
 check(E.parentOf(LOCAL) === undefined, "a local bank does not");
-check(E.nameLimit(desk(g, NAT)) === Infinity && Number.isFinite(E.nameLimit(desk(g, LOCAL))), "a national desk's one-borrower limit is its parent's, a local bank's its own capital's");
+{
+  // three quarters of the law's 15% of the whole bank's capital, of which its property lending here is 27% (tables.rs)
+  const own = 0.75 * 0.15 * desk(g, LOCAL).capital / 0.27, half = { ...desk(g, NAT), capital: desk(g, NAT).capital / 2 };
+  check(Math.abs(E.nameLimit(g, desk(g, LOCAL)) / own - 1) < 1e-6, `a local bank's one-borrower limit follows its own capital (${M(own)})`);
+  check(E.nameLimit(g, half) === E.nameLimit(g, desk(g, NAT)) && E.nameLimit(g, half) > 0, "a national bank's is its biggest loan, whatever its capital here");
+  check(E.nameLimit(g, desk(g, "Meridian Street Capital")) === Infinity, "the conduit sells its loans on and has none");
+}
 
 // Starve the national desk of room: its capital a tenth of what its book needs.
 const amount = 15e6;

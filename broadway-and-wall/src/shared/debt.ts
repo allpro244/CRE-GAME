@@ -11,7 +11,7 @@ export const PRODUCTS: LoanProduct[] = [
     // The loose ongoing covenant is the community bank's real product: they do
     // not re-appraise you every quarter, they watch the payment arrive. The
     // sizing tests above are unchanged — this is the leash, not the cheque.
-    minDSCR: 1.15, maxLTV: 0.82, maxLoan: 6_000_000,
+    minDSCR: 1.15, maxLTV: 0.82,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },
@@ -31,13 +31,12 @@ export const PRODUCTS: LoanProduct[] = [
    *    Alden was writing $2M non-recourse at 72%, which is a product that
    *    does not exist anywhere. Now both banks sign you personally, and the
    *    way to keep your name off the paper is the way it is in life — good
-   *    product to Pelican, $10M+ to the conduit, or Cordage's spread.
+   *    product to Pelican, $2M+ to the conduit, or Cordage's spread.
    *
-   * 2. A REGIONAL'S CRE DESK HAS A MINIMUM. They will not get out of bed for
-   *    a loan under a couple of million — the underwriting costs the same and
-   *    the yield does not cover it. $1-3M minimums are standard; $2.5M is the
-   *    middle of that band. Under it, the hometown bank IS the market, which
-   *    is what "small checks" on its blurb has claimed all along.
+   * 2. A REGIONAL'S CRE DESK HAS A MINIMUM: the underwriting costs the same on
+   *    a small loan and the yield does not cover it. It is tested on the loan
+   *    asked and moves in steps with prices (month/quote.rs loan_min). Under
+   *    it, the hometown bank is the market.
    *
    * And the covenants now say what the blurb says. Alden was described as
    * "covenant-happy" while carrying the same 1.25 ongoing DSCR trigger as
@@ -52,7 +51,7 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The regional. Bigger loans, strict covenants, recourse. They tighten fast when the cycle turns.",
     floating: false, ioM: 24, amortYears: 30, termM: 84,
     debtYield: 0.085, points: 0.008, recourse: true, prepay: "stepdown", prepayM: 48,
-    minDSCR: 1.30, maxLTV: 0.85, minLoan: 2_500_000, maxLoan: 25_000_000,
+    minDSCR: 1.30, maxLTV: 0.85, minLoan: 1_000_000,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },
@@ -62,7 +61,7 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "Faster paydown buys a sharper rate. Less cash flow, more equity, and the bank sleeps better than you do.",
     floating: false, ioM: 36, amortYears: 25, termM: 84,
     debtYield: 0.085, points: 0.008, recourse: true, prepay: "stepdown", prepayM: 48,
-    minDSCR: 1.30, maxLTV: 0.85, minLoan: 2_500_000, maxLoan: 25_000_000,
+    minDSCR: 1.30, maxLTV: 0.85, minLoan: 1_000_000,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },
@@ -81,7 +80,7 @@ export const PRODUCTS: LoanProduct[] = [
     // (ACLI quarterly commercial mortgage commitment survey, 1990s-2020s
     // range), with program maximums of 65-70% on the best paper [S~]. The
     // ceiling the desk writes to is this less three points: 65%.
-    minDSCR: 1.30, maxLTV: 0.68, minLoan: 4_000_000, minCondition: "standard",
+    minDSCR: 1.30, maxLTV: 0.68, minLoan: 2_000_000, minCondition: "standard",
     // life-company mortgages carry no ongoing financial maintenance covenant; LTV is an underwriting test (ACLI commercial mortgage practice) [S~]
     ltvMaintenance: false,
   },
@@ -90,7 +89,7 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The CMBS lender. Sharp pricing on big loans and five interest-only years, but it closes the day markets wobble.",
     floating: false, ioM: 60, amortYears: 30, termM: 120,
     debtYield: 0.08, points: 0.010, recourse: false, prepay: "yieldmaint", prepayM: 108,
-    minDSCR: 1.15, maxLTV: 0.85, minLoan: 10_000_000, window: true,
+    minDSCR: 1.15, maxLTV: 0.85, minLoan: 2_000_000, window: true,
     // CMBS loan agreements test DSCR / debt yield as cash-management triggers, not an LTV maintenance covenant (Moody's / Trepp CMBS primers) [S~]
     ltvMaintenance: false,
   },
@@ -113,7 +112,7 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The hometown bank's floating loan: SOFR plus a spread, no penalty to repay early, recourse. Cheaper when rates fall, dearer when they don't.",
     floating: true, ioM: 12, amortYears: 25, termM: 60,
     debtYield: 0.09, points: 0.006, recourse: true, prepay: "open", prepayM: 0,
-    minDSCR: 1.15, maxLTV: 0.82, maxLoan: 6_000_000,
+    minDSCR: 1.15, maxLTV: 0.82,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },
@@ -122,7 +121,7 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The regional's floating loan. Bigger loans priced off SOFR, no penalty to repay early, the same tight covenant and the same rate risk.",
     floating: true, ioM: 24, amortYears: 30, termM: 60,
     debtYield: 0.085, points: 0.008, recourse: true, prepay: "open", prepayM: 0,
-    minDSCR: 1.30, maxLTV: 0.85, minLoan: 2_500_000, maxLoan: 25_000_000,
+    minDSCR: 1.30, maxLTV: 0.85, minLoan: 1_000_000,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },
@@ -161,7 +160,7 @@ export const PRODUCTS: LoanProduct[] = [
     debtYield: 0.09, points: 0.008, recourse: false, prepay: "yieldmaint", prepayM: 108,
     // A shade more leverage than Pelican, still an insurer's: a 70% ceiling,
     // the top of the life companies' program range (see Pelican) [S~].
-    minDSCR: 1.25, maxLTV: 0.73, minLoan: 3_000_000, minCondition: "standard",
+    minDSCR: 1.25, maxLTV: 0.73, minLoan: 2_000_000, minCondition: "standard",
     // life-company mortgages carry no ongoing financial maintenance covenant; LTV is an underwriting test (ACLI commercial mortgage practice) [S~]
     ltvMaintenance: false,
   },
@@ -172,7 +171,7 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The out-of-town money-centre bank: the biggest bank loan in the city, non-recourse on size, priced off its own funding, and gone the week the money markets lock.",
     floating: false, ioM: 24, amortYears: 30, termM: 60,
     debtYield: 0.085, points: 0.0075, recourse: false, prepay: "stepdown", prepayM: 36,
-    minDSCR: 1.20, maxLTV: 0.80, minLoan: 8_000_000, maxLoan: 120_000_000,
+    minDSCR: 1.20, maxLTV: 0.80, minLoan: 1_000_000, maxLoan: 120_000_000,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },

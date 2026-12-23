@@ -16,7 +16,7 @@ fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.
 
 /// rivals.ts acquisitionLoan(s, parcels, rec, price): the underwriting a desk writes a buyer's loan on, the
 /// lesser of the price and the appraisal; `of` is the loan for one firm (its own leverage cap).
-pub struct AcqLoan { pub uw: f64, pub noi: f64, pub stab: Option<f64> }
+pub struct AcqLoan { pub uw: f64, pub noi: f64, pub stab: Option<f64>, klass: AssetClass, grade: &'static str }
 impl AcqLoan {
     pub fn new(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, price: f64) -> AcqLoan {
         let grade = holding::initial_condition(rec);
@@ -24,10 +24,11 @@ impl AcqLoan {
         let uw = if appraised > 0.0 { min(price, appraised) } else { price };
         let noi = room::in_place_noi(s, rec, &rec.bbl, uw);
         let stab = dealview::stab_view_for(rec, &s.econ, grade, uw, None);
-        AcqLoan { uw, noi, stab }
+        AcqLoan { uw, noi, stab, klass: rec.class, grade }
     }
     pub fn of(&self, s: &GameState, r: &Rival) -> f64 {
-        room::purchase_loan(min(self.uw, dealview::street_refi_proceeds(s, self.uw, self.noi, room::deal_ltv_cap(s, r), self.stab, None).principal))
+        let ask = rivaldebt::Ask { klass: Some(self.klass.as_str()), stab: self.stab, condition: Some(self.grade), ..Default::default() };
+        room::purchase_loan(rivaldebt::most_lent(s, &r.id, self.uw, self.noi, min(1.0, room::deal_ltv_cap(s, r)), ask, None).0)
     }
 }
 

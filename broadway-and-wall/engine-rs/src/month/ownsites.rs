@@ -266,7 +266,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         note_pencil(s, ri, &x.bbl);
         if super::room::dev_room(s, &s.rivals[ri], month, None) <= 0.0 { back(s, &x.bbl, &was); continue; }
         let plan = &x.plan;
-        if plan.commitment > 0.0 && !super::rivaldebt::desk_with_room(s, &s.rivals[ri].id, plan.commitment, false) { back(s, &x.bbl, &was); continue; }
+        if plan.commitment > 0.0 && !super::rivaldebt::named_desk_has_room(s, plan.lender, &s.rivals[ri].id, plan.commitment) { back(s, &x.bbl, &was); continue; }
         let pitch = super::claimjob::deal_pitch(plan);
         let deal = super::investors::deal_partners(s, ri, plan.equity, pitch);
         let share = deal.g;

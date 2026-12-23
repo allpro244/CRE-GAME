@@ -192,7 +192,7 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         let fee = round(l.balance.0 * mood.fee_pct);
         let paid = cr::fund_cash_need(s, dv, p, snap, fee, true);
         fund::log_books_deed(s, "debtSvc", paid, bbl, false);
-        let ext = wo::extension_months(s);
+        let ext = super::tables::EXTENSION_M;
         let month = s.month.0;
         let (mat, rate) = {
             let ln = file_loan_mut(s, bbl, junior);
@@ -428,7 +428,7 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     let fee_paid = min(fee, paid_x);
     if fee_paid > 0.0 { fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false); }
     log_principal(s, -(paid_x - fee_paid), bbl);
-    let ext = wo::extension_months(s);
+    let ext = super::tables::EXTENSION_M;
     let month = s.month.0;
     let junior = w.junior == Some(true);
     let (mat, rate) = {

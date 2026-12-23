@@ -143,12 +143,14 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
     // the chosen desk's quote, else the construction lender's
     let want = pa.lender.clone();
     // (every desk quotes, so a desk named is the desk that lends; any other name is the construction lender's)
-    let lender: &'static str = want.as_deref().and_then(|w| super::devdesk::DESKS.iter().find(|d| d.0 == w)).map_or(T::CONSTRUCTION_LENDER, |d| d.0);
+    let named: Option<&'static str> = want.as_deref().and_then(|w| super::devdesk::DESKS.iter().find(|d| d.0 == w)).map(|d| d.0);
+    let picked = std::cell::Cell::new(named.unwrap_or(T::CONSTRUCTION_LENDER));
     let quote = |mix: &lv::Mix, pre_reserve: f64| -> lv::Quote {
         let mut m = JsMap::new();
         for (k, v) in mix.iter() { m.set(super::land::class_of(k), JsNum(v)); }
         let qs = super::devdesk::construction_quotes(s, &m, pre_reserve);
-        let q = want.as_deref().and_then(|w| qs.iter().find(|q| q.lender == w)).or_else(|| qs.iter().find(|q| q.lender == T::CONSTRUCTION_LENDER)).unwrap();
+        let q = named.and_then(|w| qs.iter().find(|q| q.lender == w)).unwrap_or_else(|| super::devdesk::pick_quote(&qs));
+        picked.set(q.lender);
         lv::Quote { rate_pct: q.rate_pct, ltc_max: q.ltc_max, points: q.points, open: q.open }
     };
     // built part by part: the spec is the grades' cost-weighted mean, and the hard cost is priced part by part
@@ -197,7 +199,7 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
         lease_up_tau_m: pf.lease_up_tau_m, market_share: pf.market_share, lease_up_covered: pf.lease_up_covered, cost_total: pf.cost_total, land_basis, land_carry, basis_total,
         stab_noi: pf.stab_noi, exit_yield: pf.exit_yield_pct, tax_yr1: pf.tax_yr1, market_cap: pf.exit_cap, cap_today: pf.exit_cap, tax_load_pct: pf.exit_yield_pct - pf.exit_cap,
         ltc: pf.ltc, ltc_max: pf.ltc_max, ltc_sized_by: pf.ltc_sized_by, commitment: pf.commitment, interest_reserve: pf.interest_reserve, rate_pct: pf.rate_pct,
-        lender, points: pf.points, points_cost: pf.points_cost, equity: project_cost - pf.commitment, equity_at_close: round((project_cost - pf.commitment) * 0.55),
+        lender: picked.get(), points: pf.points, points_cost: pf.points_cost, equity: project_cost - pf.commitment, equity_at_close: round((project_cost - pf.commitment) * 0.55),
         months: pf.months, yield_on_cost: yoc, yield_on_cost_ex_land: yoc_ex, exit_cap: pf.exit_yield_pct, required_yield: required, hurdle_ratio: hurdle, spec: crate::jsnum::max(0.0, crate::jsnum::min(1.0, spec)), bts_share: pf.bts_share, upkeep, upkeep_cx, product, grades: a.grades.clone(),
         bid: super::contractors::tender_quote(s, bbl, pf.gsf).map(|(g, n, m, _)| (g, n, m)),
         built: Some(pf.built.clone()),

@@ -137,20 +137,6 @@ fn best_proceeds(value: f64, max_ltv: f64, offers: impl Iterator<Item = (Product
     out
 }
 
-/// Standard, unstabilized refinancing offers for one unchanged market.
-/// Each applicant still brings its own collateral, NOI and borrowing cap.
-pub(super) fn refi_batch(s: &GameState, inputs: &[(f64, f64, f64)]) -> Vec<f64> {
-    if inputs.is_empty() { return Vec::new(); }
-    let prepare = |ids: &[&str]| ids.iter().filter_map(|id| quote::Sheet::refi(s, id)).collect::<Vec<_>>();
-    let income = prepare(&INCOME_DESKS);
-    let land = prepare(&LAND_DESKS);
-    super::lanes::each(inputs.len(), 8, |i| {
-        let (value, noi, limit) = inputs[i];
-        let desks = if noi > 0.0 { &income } else { &land };
-        best_proceeds(value, limit, desks.iter().map(|sheet| sheet.offer(value, noi))).principal
-    })
-}
-
 /// debt.ts stabViewFor: the stabilised value the bridge desk sizes on.
 pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<f64> {
     let stab_noi = value::pro_forma_noi_yr(rec, e, condition, basis);

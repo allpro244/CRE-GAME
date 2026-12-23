@@ -17,7 +17,7 @@ use super::value::LandPx;
 use super::holderlife as hl;
 use super::tables as T;
 use super::demand::money;
-use super::{bidround, dealview, firmplans, flats, land, lanes, lots, owners, pricing, quote, rivaldebt, value, why};
+use super::{bidround, dealview, firmplans, flats, land, lanes, lots, owners, pricing, quote, rivaldebt, value, why, workout};
 
 /// streetLoans.ts LAND_ADVANCE: the most a lender advances on a vacant lot. [S~ land loans 25-35% LTV, lender term sheets]
 const LAND_ADVANCE: f64 = 0.35;
@@ -106,7 +106,7 @@ pub fn room_of(s: &GameState, lender: &str, holder_id: &str, replacing: f64, hel
     let Some(l) = live_lender(s, lender) else { return 0.0 };
     let book = max(0.0, l.book.0) - replacing;
     let exposure = match held { Some(h) if replacing == 0.0 => h.get(lender).copied().unwrap_or(0.0), _ => holder_exposure(s, lender, holder_id, -replacing) };
-    let name_room = rivaldebt::name_limit_at(&l.name, l.kind, l.capital.0, book) - exposure;
+    let name_room = rivaldebt::name_limit_at(s, &l.name, l.kind, l.capital.0, book) - exposure;
     min(name_room, l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book)
 }
 
@@ -115,7 +115,7 @@ pub fn desk_has_room(s: &GameState, lender: &str, holder_id: &str, amount: f64, 
     let Some(l) = live_lender(s, lender) else { return false };
     let book = max(0.0, l.book.0) + extra.get(lender).copied().unwrap_or(0.0) - replacing;
     let exposure = match held { Some(h) => h.get(lender).copied().unwrap_or(0.0), None => holder_exposure(s, lender, holder_id, 0.0) } - replacing;
-    let name_room = rivaldebt::name_limit_at(&l.name, l.kind, l.capital.0, book) - exposure;
+    let name_room = rivaldebt::name_limit_at(s, &l.name, l.kind, l.capital.0, book) - exposure;
     let cap_room = l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book;
     min(name_room, cap_room) >= amount
 }
@@ -133,7 +133,8 @@ impl Offer {
 pub fn shop_offers(s: &GameState, value: f64, noi_yr: f64, amount: f64, klass: Option<&str>, condition: Option<&str>, room: Option<&dyn Fn(&str) -> f64>) -> Vec<Offer> {
     quote::desk_quotes_for(s, value, noi_yr, klass, None, condition, T::DIRECT_HOLD_Y).into_iter().map(|c| {
         let room = room.map_or(f64::INFINITY, |f| f(c.lender));
-        Offer { lender: c.lender, rate_pct: c.rate_pct, term_m: c.term_m, product: c.product, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount, over: c.over }
+        Offer { lender: c.lender, rate_pct: c.rate_pct, term_m: c.term_m, product: c.product, principal: c.principal, room,
+            writes: c.principal >= amount * 0.98 && room >= amount && amount >= quote::product_by_id(c.product).map_or(0.0, |p| quote::loan_min(s, &p)), over: c.over }
     }).collect()
 }
 
@@ -179,7 +180,7 @@ pub fn buyer_loan(s: &mut GameState, d: &Deed, want: f64, extra: &HashMap<String
     let (lender, product, amt) = {
         let st: &GameState = s;
         let offers = shop_offers(st, d.v, d.noi, want, Some(&d.klass), d.condition, None);
-        let fits = |q: &Offer| { let amt = min(want, q.principal); if amt > 0.0 && desk_has_room(st, q.lender, &d.h.id, amt, extra, 0.0, None) { amt } else { 0.0 } };
+        let fits = |q: &Offer| { let amt = min(want, q.principal); if amt > 0.0 && amt >= quote::product_by_id(q.product).map_or(0.0, |p| quote::loan_min(st, &p)) && desk_has_room(st, q.lender, &d.h.id, amt, extra, 0.0, None) { amt } else { 0.0 } };
         let q = match offers.iter().find(|q| q.principal >= want * 0.98 && fits(q) > 0.0) {
             Some(q) => Some(*q),
             None => {
@@ -414,7 +415,7 @@ fn seed_opening_book(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
     for (name, kind) in &live {
         let target = all * book_share_of(name, kind.as_str()) / share_sum;
         room.push((name.clone(), target - named_of(name)));
-        name_cap.push((name.clone(), rivaldebt::name_limit_at(name, *kind, target * rivaldebt::target_capital(name), target)));
+        name_cap.push((name.clone(), rivaldebt::name_limit_at(s, name, *kind, target * rivaldebt::target_capital(name), target)));
     }
     let dy = |f: &(Deed, f64, f64)| f.0.noi / max(1.0, f.0.v * f.1);
     fresh.sort_by(|a, b| {
@@ -593,17 +594,9 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         let held = holder_exposures(s, &x.holderId);
         let qs: Vec<usize> = (0..all.len()).filter(|&i| {
             let q = &all[i];
-            desk_has_room(s, q.lender, &x.holderId, min(q.principal, x.balance.0), &none, if q.lender == x.lender { x.balance.0 } else { 0.0 }, Some(&held))
+            x.balance.0 >= quote::product_by_id(q.product).map_or(0.0, |p| quote::loan_min(s, &p)) && desk_has_room(s, q.lender, &x.holderId, min(q.principal, x.balance.0), &none, if q.lender == x.lender { x.balance.0 } else { 0.0 }, Some(&held))
         }).collect();
-        // ...and if no desk in town can carry the whole balance, the cheapest that will write it leads a syndicate
-        let mut full = qs.iter().copied().find(|&i| all[i].principal >= x.balance.0 * 0.98);
-        let mut sh = 1.0;
-        if full.is_none() {
-            if let Some(lead) = (0..all.len()).find(|&i| all[i].principal >= x.balance.0 * 0.98) {
-                let room = room_of(s, all[lead].lender, &x.holderId, if all[lead].lender == x.lender { x.balance.0 * share(&x) } else { 0.0 }, None);
-                if room > 0.0 { full = Some(lead); sh = max(0.05, min(1.0, room / x.balance.0)); }
-            }
-        }
+        let full = qs.iter().copied().find(|&i| all[i].principal >= x.balance.0 * 0.98);
         // [...qs].sort((a, b) => b.principal - a.principal)[0]: a stable sort, the most first
         let mut by_most = qs.clone();
         by_most.sort_by(|&a, &b| { let d = all[b].principal - all[a].principal; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
@@ -637,7 +630,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             rivaldebt::note_loan_closed(s, None, take.term_m);
             x.originM = JsNum(month); x.maturityM = JsNum(month + take.term_m); x.extensions = Some(JsNum(0.0));
             x.arrearsMs = JsNum(0.0); x.balloonM = None;
-            x.share = if sh < 1.0 { Some(JsNum(fixed(sh, 4))) } else { None };
+            x.share = None;
             x.spread = if pr.is_some_and(|p| p.floating) { Some(JsNum(fixed(rate - pricing::short_index_of(&s.econ), 2))) } else { None };
             x.status = StreetLoanStatus::Current;
             put(s, &x);
@@ -645,19 +638,16 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             if full.is_some() && regular { cash_out_at_renewal(s, p, snap, &x.bbl); }
             return;
         }
-        // a desk extends paper whose building still pays its coupon, twice, a year at a time, at its own price today
+        // else its lender may give it more time, on the terms it gives anyone (workout.rs)
         let coupon = x.balance.0 * x.ratePct.0 / 100.0;
-        if x.balloonM.is_none() && x.noiYr.0 >= coupon && x.extensions.map_or(0.0, |v| v.0) < 2.0 {
+        if x.balloonM.is_none() && workout::may_extend(x.extensions) && workout::desk_will_extend(s, &x.lender, T::FILE_OPENS_AT, Some((x.noiYr.0, coupon))) {
+            let [fee_pct, bump, _] = workout::ext_terms_of(s, &x.lender);
+            let fee = round(x.balance.0 * fee_pct);
+            let cash = cash_of(s, &x.holderId);
+            if cash >= fee { s.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(round(cash - fee))); } else { x.balance = JsNum(x.balance.0 + fee); }
+            workout::dearer(&mut x.ratePct, &mut x.spread, bump);
             x.extensions = Some(JsNum(x.extensions.map_or(0.0, |v| v.0) + 1.0));
-            x.maturityM = JsNum(month + 12.0);
-            let pr = quote::product_by_id(&x.product);
-            let ltv_now = if x.value.0 != 0.0 && !x.value.0.is_nan() && x.value.0 > 0.0 { Some(x.balance.0 / x.value.0) } else { None };
-            let land_k = x.klass == "land";
-            let spr = match &pr {
-                Some(pp) => quote::product_spread(s, pp, ltv_now, if land_k { None } else { Some(x.klass.as_str()) }),
-                None => pricing::live_spread(&pricing::desk_px_of(s, &x.lender), if land_k { "land" } else { "income" }, None),
-            };
-            if pr.is_some_and(|p| p.floating) { x.spread = Some(JsNum(fixed(spr, 2))); } else { x.ratePct = JsNum(pricing::bank_rate_pct(s.econ.indexRate.0, spr, 0.0, 0.0, 0.0)); }
+            x.maturityM = JsNum(month + T::EXTENSION_M);
             x.status = StreetLoanStatus::Watch;
             put(s, &x);
             return;

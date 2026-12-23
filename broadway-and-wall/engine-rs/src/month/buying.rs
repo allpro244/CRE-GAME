@@ -114,8 +114,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
             let aum_after = fin.aum + price;
             let debt_after = r.debt.0 + fin.debt + fin.draw;
             if aum_after > 0.0 && debt_after / aum_after > ltv_ceiling(s, r) { return false; }
-            if fin.debt + fin.draw > 0.0 && fin.aum > 0.0 && r.debt.0 / fin.aum > ltv_ceiling(s, r) { return false; }
-            !(fin.debt > 0.0 && !rivaldebt::desk_with_room(s, &r.id, fin.debt, false))
+            !(fin.debt + fin.draw > 0.0 && fin.aum > 0.0 && r.debt.0 / fin.aum > ltv_ceiling(s, r))
         };
         // every firm is asked the same of the state as it stands: shared out over the cores. One with money held for a
         // signed closing asks the desks its loan's cost too (closing_fee takes the state whole): here, after.

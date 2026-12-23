@@ -86,7 +86,7 @@ export const POSTINGS=[
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (take - cost));",[[R("i"),"cash","draw",bank("row.lender"),"take","&bbl"],[R("i"),"cash","loanFee",bank("row.lender"),"-cost","&bbl"]]],
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - gap);",[[R("i"),"cash","repay",bank("x.lender"),"-gap","&bbl"]],"all"],
  ["maturities","rivaldebt::add_to_line(s, i, gap);",[[R("i"),"debt","movedToLine",bank("x.lender"),"-gap","&bbl"]]],
- ["maturities","let rate = crate::jsnum::fixed(x.ratePct.0 + workout::extension_bump_pct(s, &desk), 2);",[[R("i"),"debt","feeCapitalised",bank("desk"),"bal-x.balance.0","&bbl"]]],
+ ["maturities","let until = month + T::EXTENSION_M;",[[R("i"),"debt","feeCapitalised",bank("desk"),"bal-x.balance.0","&bbl"]]],
  ["auction","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - cure);",[[R("ri"),"cash","cure","x:lender","-cure","&f.bbl"]]],
  ["auction","if let Some(i) = ri { s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + excess); }",[],"before",`if let Some(i)=ri { ${post([R("i"),"cash","foreclosureSurplus","player","excess","&n.bbl"])} }`],
  ["auction","x.balance = JsNum(round(x.balance.0 + io_coupon / 12.0 * x.arrearsMs.map_or(0.0, |v| v.0)));",[['&format!("rival:{}",x.obligorId)',"debt","interestCapitalised",bank("x.lender"),"round(x.balance.0+io_coupon/12.0*x.arrearsMs.map_or(0.0,|v|v.0))-x.balance.0","&x.bbl"]]],
@@ -164,6 +164,10 @@ export const POSTINGS=[
   `crate::journal::name_buyer(if s.merged.as_ref().and_then(|m|m.get(&bbl)).is_some_and(|v|!v.is_empty()) {"x:assembly"} else if s.civicLand.as_ref().is_some_and(|m|m.get(&bbl).is_some()) {"x:city"}
      else if s.holdings.get(&bbl).is_some() {"x:unrecorded:player"} else if s.rivals.iter().any(|r|r.bbls.iter().any(|b|*b==bbl)) {"x:unrecorded:firm"} else {"x:unrecorded"},&bbl);`],
  ["streetloans","owner_closes(s, p, &mut snap, &lp, &id, Some(x), &bbl, px);",[],"before",'crate::journal::name_buyer("x:assembly",&bbl);'],
+ // more time from the lender: its fee, from the owner's cash or onto the loan
+ ["streetloans","if cash >= fee { s.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(round(cash - fee))); }",[],"before",
+  `{ let a=format!("holder:{}",x.holderId); let b=format!("bank:{}",x.lender);
+     if cash>=fee { ${post(["&a","cash","loanFee","&b","round(cash-fee)-cash","&x.bbl"])} } else { ${post(["&a","debt","feeCapitalised","&b","fee","&x.bbl"])} } }`],
  ["streetloans","let loss_why = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == x.lender).and_then(|l| l.lossWhy);",[[holder("x.holderId"),"debt","foreclosure",bank("x.lender"),"-x.balance.0","&x.bbl"]]],
  ["streetloans","let net = price - firmplans::street_sale_cost(price, s);\n    if net < x.balance.0 {",[[holder("x.holderId"),"debt","retiredUnpaid",bank("x.lender"),"-x.balance.0","&x.bbl"]]],
  // your fund closes: its investors' first cheque and yours, and what they still owe it

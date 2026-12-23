@@ -278,8 +278,8 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
     let noi = in_place_noi(s, rec, &rec.bbl, uw_basis);
     let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None);
-    let p = dealview::street_refi_proceeds(s, uw_basis, noi, deal_ltv_cap(s, r), stab, None).principal;
-    purchase_loan(min(uw_basis, p))
+    let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(grade), ..Default::default() };
+    purchase_loan(super::rivaldebt::most_lent(s, &r.id, uw_basis, noi, min(1.0, deal_ltv_cap(s, r)), ask, None).0)
 }
 
 /// rivals.ts contractCheque: the cheque a firm's closing on a deed of yours would write at `price`.
@@ -299,15 +299,19 @@ fn hand_price(h: &Holding, id: &str) -> f64 {
 }
 
 /// rivals.ts packageFinance(...).equity: one cheque for a whole book of yours, on its in-place income.
-fn package_equity(s: &GameState, recs: Recs, r: &Rival, bbls: &[&str], price: f64) -> f64 {
-    let mut noi = 0.0;
-    for &b in bbls {
-        let Some(rec) = recs(b) else { continue };
-        if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { continue; }
-        noi += max(0.0, in_place_noi(s, &rec, b, price / max(1.0, bbls.len() as f64)));
-    }
-    let debt = min(price, super::dealview::street_refi_proceeds(s, price, noi, deal_ltv_cap(s, r), None, None).principal);
-    price - debt
+fn package_equity(s: &GameState, recs: Recs, r: &Rival, bbls: &[&str], price: f64) -> f64 { price - package_debt(s, recs, r, bbls, price, false) }
+/// What the lenders put toward a book bought at one price: a loan on each building, at its share of the price by value.
+pub fn package_debt<B: AsRef<str>>(s: &GameState, recs: Recs, r: &Rival, bbls: &[B], price: f64, outside: bool) -> f64 {
+    let mk = super::land::market_of(&s.econ);
+    let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
+    let deeds: Vec<(ParcelRecord, f64)> = bbls.iter().filter_map(|b| recs(b.as_ref())).map(|rec| { let v = max(1.0, super::mark::deed_value(s, &lp, &rec)); (rec, v) }).collect();
+    let all: f64 = deeds.iter().fold(0.0, |a, d| a + d.1);
+    let items: Vec<(f64, f64, Option<&str>, Option<&str>)> = deeds.iter().map(|(rec, v)| {
+        let px = price * v / max(1.0, all);
+        let noi = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { 0.0 } else { in_place_noi_as(s, rec, &rec.bbl, px, outside) };
+        (px, noi, Some(rec.class.as_str()), Some(super::holding::initial_condition(rec)))
+    }).collect();
+    min(price, super::rivaldebt::package_loans(s, &r.id, deal_ltv_cap(s, r), &items).iter().sum())
 }
 
 /// rivals.ts contractedEquity: the cheques the firm's offers, bids and contracts on your deeds hold, and an

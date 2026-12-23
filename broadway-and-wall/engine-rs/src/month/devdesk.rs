@@ -17,7 +17,9 @@ pub const DESKS: [(&str, f64, f64, f64, f64, Option<f64>); 4] = [
 
 /// What a desk quotes a job (ConstructionQuote).
 #[derive(Clone, Debug)]
-pub struct Quote { pub lender: &'static str, pub rate_pct: f64, pub ltc_max: f64, pub points: f64, pub open: bool, pub why: Option<String> }
+pub struct Quote { pub lender: &'static str, pub rate_pct: f64, pub ltc_max: f64, pub points: f64, pub open: bool, pub why: Option<String>,
+    /// the lender's own money left is what holds the loan down
+    pub short: bool }
 
 /// proforma.ts specShare.
 pub fn spec_share(mix: &crate::state::JsMap<JsNum>) -> f64 {
@@ -40,10 +42,33 @@ pub fn construction_rate_pct(e: &Econ, name: &str, rel: f64) -> f64 {
     super::pricing::bank_rate_pct(e.indexRate.0, spread, 0.0, rel, 0.0)
 }
 
+/// What each construction lender has left to commit to a new job: its capital at its target, less its loans and half of
+/// what it has promised and not yet paid out. (Half is how bank rules count a promise longer than a year, 12 CFR
+/// 217.33(b); the debt fund is held to the same.)
+fn left_to_commit(s: &GameState) -> [f64; DESKS.len()] {
+    let mut promised = [0.0; DESKS.len()];
+    let mut add = |lender: Option<&str>, undrawn: f64| {
+        let name = lender.filter(|l| !l.is_empty()).unwrap_or(T::CONSTRUCTION_LENDER);
+        if let Some(i) = DESKS.iter().position(|d| d.0 == name) { promised[i] += max(0.0, undrawn); }
+    };
+    for (_, d) in &s.developments.0 { add(d.lender.as_deref(), d.commitment.0 - d.drawn.0); }
+    for j in s.cityJobs.iter().flatten().filter(|j| j.commitment.is_some()) { add(j.lender.as_deref(), j.commitment.map_or(0.0, |v| v.0) - j.debt.map_or(0.0, |v| v.0)); }
+    std::array::from_fn(|i| s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == DESKS[i].0).filter(|_| s.month.0 > 0.0)
+        .map_or(f64::INFINITY, |l| max(0.0, l.capital.0 / max(0.01, super::rivaldebt::target_capital(&l.name)) - l.book.0 - T::PROMISE_WEIGHT * promised[i])))
+}
+/// The lender of a job with none named: the town's construction lender, unless it is short of money for it and another
+/// would lend more.
+pub fn pick_quote(qs: &[Quote]) -> &Quote {
+    let home = qs.iter().find(|q| q.lender == T::CONSTRUCTION_LENDER).unwrap();
+    if !home.short { return home; }
+    qs.iter().filter(|q| q.open).fold(home, |a, q| if q.ltc_max > if a.open { a.ltc_max } else { 0.0 } { q } else { a })
+}
+
 /// dev.ts constructionQuotes: every desk's quote on a job of this mix and cost, with why a desk is shut.
 pub fn construction_quotes(s: &GameState, mix: &crate::state::JsMap<JsNum>, cost_total: f64) -> Vec<Quote> {
     let rel = { let v = super::bidder::record_spread(s, s.creditRec.as_ref()); if v == 0.0 { 0.0 } else { -v } };
-    DESKS.iter().map(|d| {
+    let left = left_to_commit(s);
+    DESKS.iter().zip(left).map(|(d, left)| {
         let app = super::lenders::lender_appetite(s, d.0);
         let bank = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == d.0);
         let max_commit = match (d.5, bank) { (Some(h), Some(b)) => Some(b.book.0 * h), _ => None };
@@ -52,16 +77,19 @@ pub fn construction_quotes(s: &GameState, mix: &crate::state::JsMap<JsNum>, cost
         let base = construction_ltc(mix, s.econ.creditIdx.0, app);
         let uncapped = min(d.4, base * d.3);
         let ltc = match mc { Some(m) if cost_total > 0.0 => min(uncapped, m / (cost_total * 1.1)), _ => uncapped };
+        let short = cost_total > 0.0 && left / (cost_total * 1.12) < ltc;
+        let ltc = if short { left / (cost_total * 1.12) } else { ltc };
         let rate = construction_rate_pct(&s.econ, d.0, rel);
         let open = app >= 0.12 && ltc > 0.02;
-        let held = mc.is_some() && ltc < uncapped - 0.005;
+        let held = mc.is_some() && !short && ltc < uncapped - 0.005;
         let ltc_max = fixed(max(0.0, ltc), 3);
         let why = if bank.is_some_and(|b| b.failedM.is_some()) { Some(format!("{} has failed.", d.0)) }
             else if app < 0.12 { Some(format!("{} has stopped new lending.", d.0)) }
             // the bank's own limit first: a small bank's limit, not the market, is what a big job runs into
             else if held && uncapped > 0.02 { Some(format!("{} lends {} at most.", d.0, super::demand::money(mc.unwrap()))) }
+            else if short && uncapped > 0.02 { Some(format!("{} has {} left to lend on new construction.", d.0, super::demand::money(left))) }
             else if ltc_max <= 0.02 { Some(format!("{} is not lending on buildings with no tenants signed right now.", d.0)) }
             else { None };
-        Quote { lender: d.0, rate_pct: rate, ltc_max, points: d.2, open, why }
+        Quote { lender: d.0, rate_pct: rate, ltc_max, points: d.2, open, why, short }
     }).collect()
 }

@@ -129,7 +129,7 @@ pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<std::sy
             let exit_px = if built { Some(bidround::forced_sale_price(s, lp, recs, &rec, &bbl, max(1.0, v), lot.as_ref())) } else { None };
             seller::seller_terms_keeping(s, lp, recs, r, &rec, &bbl, v, SaleWhy::Voluntary, Some(grade), lot.as_ref(), Some((hard_m, exit_px)))
         });
-        let proceeds = v - super::firmplans::street_sale_cost(v, s) - workout::row_on(s, &id, &bbl).map_or(0.0, |x| x.balance.0);
+        let proceeds = v - super::firmplans::street_sale_cost(v, s) - workout::row_on(s, &id, &bbl).map_or(0.0, |x| x.balance.0) - super::rivaldebt::exit_penalty(s, r, &bbl);
         let cost = (keep.reserve - v) / max(1.0, proceeds);
         kept.push(Due { bbl, rec, hard_m, v, grade, keep: Some(keep), cost, li: false });
     }

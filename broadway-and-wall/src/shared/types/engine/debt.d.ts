@@ -96,12 +96,9 @@ export declare function deskAdvice(quotes: {
  */
 export declare function conditionOk(p: LoanProduct, condition: string | undefined, spec?: number): boolean;
 /**
- * THE MINIMUM CHEQUE, IN THIS TOWN'S MONEY. A desk's minimum is a fact about
- * its cost of underwriting against the yield on the loan, and it is written
- * for the buildings the desk actually sees: a regional in a city of $1M
- * buildings writes $750K loans or writes nothing. Scaled by the town's
- * median built value over the reference (`loanScale`), floored so a desk
- * never underwrites a loan smaller than the file costs.
+ * THE MINIMUM CHEQUE. A desk's minimum is a fact about its cost of
+ * underwriting against the yield on the loan. It moves with prices in general,
+ * in steps, and not with what this town's buildings are worth.
  */
 /**
  * THE HOLD SIZE, IN THIS TOWN'S MONEY. The $6M/$25M constants were written for

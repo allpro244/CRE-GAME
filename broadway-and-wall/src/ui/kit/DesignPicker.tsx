@@ -13,7 +13,7 @@
  *
  * Used by the property file's Build tab (panels/file/Build.tsx) and the full desk (BuildDesk.tsx).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { GODOT } from "@/godot/bridge";
 import { fitFinishes } from "@/godot/designFit";
 import { FACADE_STYLES, facadeAllowed, preferredFacade, shapeAdvice, styleOf, type FacadeStyle } from "@/godot/facades";
@@ -58,6 +58,24 @@ const picked = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 /** a form or steps of the player's own */
 const shaped = (d: BuildingDesign) => !!d.form || (d.stack?.length ?? 0) > 1;
 
+/** How the cards lie: so many across, each picture this wide for its height, and whether they are large ones. */
+interface Lay { across: number; shape: number; large: boolean }
+/** (a few shapes only, so a picture drawn once serves again) */
+const SHAPES = [0.62, 0.75, 0.9, 1, 1.15, 1.33, 1.6, 1.8];
+/** The largest `n` cards that all show at once in `wide` by `high`, each with `words` px under its picture; none if they cannot. */
+function layCards(n: number, wide: number, high: number, words: number, flat: number, slim: number): Lay | null {
+  let best: Lay | null = null, most = 0;
+  for (let across = Math.min(2, n); across <= Math.min(n, 8); across++) {
+    const w = (wide - 12 * (across - 1)) / across, rows = Math.ceil(n / across), h = (high - 14 * (rows - 1)) / rows - words;
+    const shape = w >= 120 && h > 0 ? SHAPES.find((x) => x >= slim && x <= flat && w / x <= h) : undefined;
+    const seen = shape ? ((w * w) / shape) * (n / (across * rows)) : 0;      // (a last row of one card is a hole)
+    if (!shape || seen <= most * 1.02) continue;
+    most = seen;
+    best = { across, shape, large: w * Math.min(2, window.devicePixelRatio || 1) > 300 };
+  }
+  return best;
+}
+
 /** What a design is called: the whole design, the landmark or the older wall it wears; nothing where the street decides. */
 export function designName(d: BuildingDesign): string | undefined {
   const mark = d.signature ? standsAs(d.signature) : undefined;
@@ -93,9 +111,14 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
 
   const fit = (d: BuildingDesign) => fitFinishes(d, projectUse, floors, !!product);
   const tall = floors > 8 || (step === "design" && group === "landmarks" && !product);
-  const viewOf = (part?: Part): CardPicture["view"] => part
-    ? { az: 0, el: part === "top" ? 0.8 : part === "wall" ? 0.18 : 0.1, zoom: 1, width: 400, height: 300, part }
-    : tall ? { az: 0, el: 0.3, zoom: 1, width: 330, height: 440 } : { az: 0, el: 0.42, zoom: 1, width: 440, height: 330 };
+  // (as large as the cards are shown, in their shape)
+  const [lay, setLay] = useState<Lay | null>(null);
+  const viewOf = (part?: Part, by: Lay | null = lay): CardPicture["view"] => {
+    const shape = by?.shape ?? (part || !tall ? 4 / 3 : 3 / 4), feet = by?.large ? 270_000 : part ? 120_000 : 145_000;
+    const width = Math.round(Math.sqrt(feet * shape) / 10) * 10, size = { zoom: 1, width, height: Math.round(width / shape) };
+    return part ? { az: 0, el: part === "top" ? 0.8 : part === "wall" ? 0.18 : 0.1, ...size, part } : { az: 0, el: tall ? 0.3 : 0.42, ...size };
+  };
+  const whole = useRef<Lay | null>(null);      // the design step's, which the building as it is now is drawn for at every step
 
   // ------------------------------------------------------------------------------------- what stands there now
   const written = readWhole(design);
@@ -106,7 +129,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
   const form = shaped(design);      // (a form, or steps of the player's own)
   /** (an older game's draft in a style that has gone: what stands there in its place is what the cards show as chosen) */
   const gone = !!design.facade && !chosen && !landmark && !!RETIRED[design.facade.split("#")[0]];
-  const nowCard: CardPicture = { id: "now", scheme: { ...scheme, design: fit(design) }, view: viewOf() };
+  const nowCard: CardPicture = { id: "now", scheme: { ...scheme, design: fit(design) }, view: viewOf(undefined, whole.current) };
 
   // ------------------------------------------------------------------------------------- what a choice writes
   /** the design without the look of the last one: its form, steps and rooftop stay */
@@ -320,16 +343,40 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
   useEffect(() => () => onPart?.(undefined), []); // eslint-disable-line react-hooks/exhaustive-deps
   // each step's cards start from the top
   const body = useRef<HTMLDivElement>(null);
+  // (the street's choice, and what fits, are Godot's to say: until the first answer the cards wait for it)
+  const waiting = GODOT && (plain && !chosen ? !street : !takes);
+  // THE CARDS FILL THE ROOM UNDER THE STEPS: as large as lets every one of them show at once, or their usual size, to scroll
+  const [room, setRoom] = useState("");
+  useEffect(() => {
+    const watch = new ResizeObserver(([e]) => setRoom(`${Math.round(e.contentRect.width)}x${Math.round(e.contentRect.height)}`));
+    watch.observe(body.current!);
+    return () => watch.disconnect();
+  }, []);
+  const layOf = JSON.stringify([now, group, cards.length, high.length, plans.length, floors, room, waiting]), tries = useRef({ of: "", n: 0 });
+  useLayoutEffect(() => {
+    const el = body.current!, grids = [...el.querySelectorAll<HTMLElement>(":scope > .dp-cards")], main = grids[0];
+    if (tries.current.of !== layOf) tries.current = { of: layOf, n: 0 };
+    if (tries.current.n++ > 3) return;
+    const css = getComputedStyle(el), fixed = css.overflowY === "auto" && main && !waiting && !high.length;
+    let next: Lay | null = null;
+    if (fixed) {
+      const gap = parseFloat(css.rowGap) || 0, kids = [...el.children] as HTMLElement[];
+      const others = kids.reduce((t, k) => t + (k === main ? 0 : k.offsetHeight + gap), 0);
+      const words = Math.max(...[...main.children].map((c) => (c as HTMLElement).offsetHeight - (c.firstElementChild as HTMLElement).offsetHeight));
+      next = layCards(main.childElementCount, main.clientWidth, el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - others, words, part ? 1.8 : tall ? 1.15 : 1.6, part ? 0.75 : tall ? 0.62 : 0.9);
+    }
+    if (now === "design") whole.current = next;
+    if (JSON.stringify(next) !== JSON.stringify(lay)) setLay(next);
+  });
   useEffect(() => { body.current?.scrollTo(0, 0); }, [now, group]);
   // a design that Surprise me or Undo brings in is scrolled to, where its card is among these
   const litKey = JSON.stringify([written?.key, design.facade, landmark]);
   useEffect(() => { if (now === "design") body.current?.querySelector(".dp-card.on")?.scrollIntoView({ block: "nearest" }); }, [litKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // (the street's choice, and what fits, are Godot's to say: until the first answer the cards wait for it)
-  const waiting = GODOT && (plain && !chosen ? !street : !takes);
   const about = now === "design" ? (w && chosen ? `${cur!.finish === 1 ? w.blurb : said.wall}${w.after ? `, after ${w.after}` : ""}.` : landmark ? forms.find((f) => f.key === landmark)?.blurb + "." : undefined) : undefined;
 
   const grid = (list: Card[], small = false) => (
-    <div className={"dp-cards" + (small ? " small" : "") + (part || !tall ? " wide" : "") + (list.length === 3 ? " three" : "")} role="radiogroup" aria-label={STEPS.find(([k]) => k === now)![1]} onPointerLeave={() => peek(null)}>
+    <div className={"dp-cards" + (small ? " small" : "") + (part || !tall ? " wide" : "") + (list.length === 3 ? " three" : "")}
+      style={lay && !small ? { gridTemplateColumns: `repeat(${lay.across}, minmax(0, 1fr))`, "--dp-shape": lay.shape } as CSSProperties : undefined} role="radiogroup" aria-label={STEPS.find(([k]) => k === now)![1]} onPointerLeave={() => peek(null)}>
       {list.map((c) => {
         const pic = picture(c.id)?.url;
         const [a, b] = (c.paint ?? "").split("/");

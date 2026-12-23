@@ -55,13 +55,13 @@ Result: investors put in $1.06M and got $1.41M (1.34x). I got $238K in fees and 
 
 | Today: the purchase screen of a fund deal | Today: selling a fund building |
 |---|---|
-| ![](fund-system/today-buy.png) | ![](fund-system/today-sell.png) |
+| ![](fund-system/today-buy.jpg) | ![](fund-system/today-sell.jpg) |
 
 **How the engine works (CODE).** One fund at a time. It owns its cash, uncalled promises, pref clock and buildings. Every cost on a fund building passes through your cash for an instant and is paid back from the fund: its cash first, then a call, then a loan from you. Every dollar in goes the other way. That is why the totals balance and why screens and checks that read your cash are wrong.
 
 ## 4. How the money moves
 
-![](fund-system/money-flow.png)
+![](fund-system/money-flow.jpg)
 
 ## 5. One fund, start to finish
 
@@ -89,13 +89,13 @@ A $10.0M fund on today's terms: you put in 3%, fee 1.25%, pref 8%, promote 20%. 
 
 ### One funding choice, on every deal
 
-![](fund-system/mock-purchase.png)
+![](fund-system/mock-purchase.jpg)
 
 The same control on a purchase, development, renovation and loan paydown. On a building someone already owns, the owner pays, so the choice is locked and says why. A mix is set at purchase and never changes:
 
-![](fund-system/mock-purchase-mix.png)
+![](fund-system/mock-purchase-mix.jpg)
 
-![](fund-system/mock-development.png)
+![](fund-system/mock-development.jpg)
 
 - **Default:** the fund, if it is allowed to buy the deal and can pay for all of it. Otherwise you.
 - **A rule that blocks it** shows a red cross and the number, and the button says why.
@@ -103,19 +103,19 @@ The same control on a purchase, development, renovation and loan paydown. On a b
 
 ### One Funds page
 
-![](fund-system/mock-funds.png)
+![](fund-system/mock-funds.jpg)
 
 One row for each fund, your own money in the same columns, and a list of decisions. This replaces the Investors page's fund section, not in addition to it. With two funds, picking a row changes the cards below.
 
 ### A building's page
 
-![](fund-system/mock-building.png)
+![](fund-system/mock-building.jpg)
 
 Shape and color both carry the owner, so it reads without color: ● you, ◆ a fund, ◐ both.
 
 ### A sale payout
 
-![](fund-system/mock-sale.png)
+![](fund-system/mock-sale.jpg)
 
 Mockup figures are examples. The sale matches part 5.
 

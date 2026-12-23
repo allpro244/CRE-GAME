@@ -59,6 +59,7 @@ const HAND = {
   "value:grossTaxYr": { args: ["rec", "holding", "part:taxMult,m"] },
   // a lender's or a desk's own arms take it by name (most lender reads take the lender whole, as JSON)
   "workout:deskCondition": { args: ["lender"] },
+  "debt:nameLimit": { args: ["lender"] },
   "pricing:costFloor": { args: ["deskpx", "json", "json"] },
   // a firm crosses as its id (the arms find it in the held state's rivals)
   "rivals:assetGrade": { args: ["rival", "rec"] },

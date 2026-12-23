@@ -196,9 +196,9 @@ pub fn load_save(s: &mut GameState) -> Result<(), String> {
         }
     }
     if s.lifeAnchorM.is_none() { s.lifeAnchorM = Some(s.month); }
-    // the month's reserve and the firms' opex tally are module memory a save does not keep (save.ts deletes them)
+    // the month's reserve is module memory a save does not keep (the firms' opex tally is kept: the fee on a lease a tenant of
+    // the player's signs elsewhere is noted after the firms' month, for their next one)
     s.monthReserve = None;
-    s.rivalOpex = None;
     if s.salesTape.is_none() && s.salesTapeFrom.is_none() && s.month.0 > 0.0 { s.salesTapeFrom = Some(s.month); }
     Ok(())
 }

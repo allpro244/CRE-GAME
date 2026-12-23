@@ -283,6 +283,6 @@ pub fn push_land_print(s: &mut GameState, p: GameStateLandTapeItem) {
 pub fn print_land_trade(s: &mut GameState, rec: &ParcelRecord, price: f64, w: f64) {
     if !(w > 0.0) { return; }
     if let Some(l) = implied_land_level(s, rec, price) {
-        push_land_print(s, GameStateLandTapeItem { m: s.month, L: JsNum(l), w: JsNum(w), kind: CapPrintKind::T, x: Some(land_x(rec)) });
+        push_land_print(s, GameStateLandTapeItem { m: s.month, L: JsNum(l), w: JsNum(w), kind: CapPrintKind::T, x: Some(land_x(rec)), d: None, r: None });
     }
 }

@@ -360,11 +360,13 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null
       }
       case "tenant": {
         let at: [string, number] | null = null;
-        for (const [b, h] of Object.entries(s.holdings)) { const k = h.tenants.indexOf(v as never); if (k >= 0) { at = [b, k]; break; } }
+        // a building the screen made for this read (above) may be the tenant's: a seller's roll, read as yours
+        const deeds = Object.entries({ ...s.holdings, ...(out as Over).over as GameState["holdings"] | undefined });
+        for (const [b, h] of deeds) { const k = h.tenants.indexOf(v as never); if (k >= 0) { at = [b, k]; break; } }
         // a copy of one of the state's tenants (the same content), found where it sits
         if (!at && v && typeof v === "object") {
           const want = JSON.stringify(v, replacer);
-          for (const [b, h] of Object.entries(s.holdings)) { const k = h.tenants.findIndex((t) => JSON.stringify(t, replacer) === want); if (k >= 0) { at = [b, k]; break; } }
+          for (const [b, h] of deeds) { const k = h.tenants.findIndex((t) => JSON.stringify(t, replacer) === want); if (k >= 0) { at = [b, k]; break; } }
         }
         if (!at) return "a tenant not the state's";
         out.push(at[0], at[1]); lastRef = null;

@@ -309,11 +309,11 @@ pub fn nudge_block_demand(s: &mut GameState, block: &str, pts: f64) {
     let next = crate::jsnum::fixed(max(-TOTAL_CAP, min(TOTAL_CAP, anchor + e)), 2);
     if next == 0.0 { s.blockD.remove(block); } else { s.blockD.set(block, JsNum(next)); }
 }
-fn tenant(name: &str, use_: &str, sector: Sector, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
-    Tenant { zSeen: None, tasteU: None, name: name.into(), fid: None, ind: None, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None,
+fn tenant(name: &str, use_: &str, sector: Sector, ind: Option<JsNum>, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
+    Tenant { zSeen: None, tasteU: None, name: name.into(), fid: None, ind, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None, rentBud: None,
         r#use: TenantUse::from_js(use_), sector, credit: JsNum(credit), sf: JsNum(sf), rentPsf: JsNum(rent), bumpPct: bump, net, recovery: TenantRecovery::from_js(recovery),
         baseStopPsf: None, expPsf: None, startM: JsNum(start), endM: JsNum(end), freeUntilM: None, fitM: None, defaulted: None, deposit: Some(JsNum(deposit)), staff: Some(JsNum(1.0)),
-        fin: None, askedM: None, reliefAskedM: None, nonRenewM: None, nonRenewWhy: None, leavingFor: None, strainedM: None, floorLo: None, floorHi: None }
+        fin: None, askedM: None, reliefAskedM: None, nonRenewM: None, nonRenewWhy: None, leavingFor: None, next: None, strainedM: None, floorLo: None, floorHi: None }
 }
 fn event(m: f64, kind: &str) -> PropertyEvent {
     PropertyEvent { m: JsNum(m), kind: PropertyEventKind::from_js(kind).unwrap(), r#use: None, sf: None, floors: None, party: None, otherParty: None, amount: None, outcome: None }
@@ -400,7 +400,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let dep = super::leasereads::deposit_for(b.rentPsf.0, b.sf.0, b.credit.0);
         super::signing::move_deposit(s, &bbl, dep);
         let rec = b.recovery.as_str();
-        s.holdings.get_mut(&bbl).unwrap().tenants.push(tenant(&b.name, b.r#use.as_str(), b.sector, b.credit.0, b.sf.0, b.rentPsf.0, rec == "nnn", rec, month, month + b.termM.0, b.bumpPct, dep));
+        s.holdings.get_mut(&bbl).unwrap().tenants.push(tenant(&b.name, b.r#use.as_str(), b.sector, b.ind, b.credit.0, b.sf.0, b.rentPsf.0, rec == "nnn", rec, month, month + b.termM.0, b.bumpPct, dep));
         let mut ev = event(month, "major-lease");
         ev.party = Some(b.name.clone()); ev.sf = Some(b.sf); ev.amount = Some(JsNum(round(b.rentPsf.0 * b.sf.0)));
         ev.outcome = Some(format!("{}-year build-to-suit", crate::fmt::number_to_string(round(b.termM.0 / 12.0))));
@@ -409,7 +409,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     for a in d.anchors.iter().flatten() {
         let dep = super::leasereads::deposit_for(a.rentPsf.0, a.sf.0, a.credit.0);
         super::signing::move_deposit(s, &bbl, dep);
-        s.holdings.get_mut(&bbl).unwrap().tenants.push(tenant(&a.name, a.r#use.as_str(), a.sector, a.credit.0, a.sf.0, a.rentPsf.0, true, a.recovery.as_str(), month, month + a.termM.0, a.bumpPct, dep));
+        s.holdings.get_mut(&bbl).unwrap().tenants.push(tenant(&a.name, a.r#use.as_str(), a.sector, a.ind, a.credit.0, a.sf.0, a.rentPsf.0, true, a.recovery.as_str(), month, month + a.termM.0, a.bumpPct, dep));
         let mut ev = event(month, "major-lease");
         ev.party = Some(a.name.clone()); ev.sf = Some(a.sf); ev.amount = Some(JsNum(round(a.rentPsf.0 * a.sf.0)));
         ev.outcome = Some(format!("{}-year anchor lease", crate::fmt::number_to_string(round(a.termM.0 / 12.0))));

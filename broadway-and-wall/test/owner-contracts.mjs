@@ -60,6 +60,8 @@ function work(){
       margin+=volume*((j.gcBid??r.gc.idx)-r.overhead);
       count.jobs++;
     }
+    // its share of the region's building off the map, let at the going margin
+    margin+=old.share*(e.crewAway??0)*(r.gc.idx-r.overhead);
     const maintenance=r.maintenance*old.share*(e.crewSteady??0);
     const expected=old.cash+(margin+maintenance)*unit;
     assert(Number.isFinite(expected));

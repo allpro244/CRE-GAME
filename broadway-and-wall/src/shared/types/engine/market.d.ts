@@ -259,8 +259,6 @@ export declare const INDUSTRY_VOL: Record<Sector, number>;
  * roll that depends on it.
  */
 export declare function industryStress(e: Econ, k: Sector): number;
-/** …and how hard it is hiring, which is who walks through the door. */
-export declare function industryPull(e: Econ, k: Sector): number;
 export declare const PHASE_CFG: Record<MarketPhase, {
     rateGap: number;
     rentDrift: number;

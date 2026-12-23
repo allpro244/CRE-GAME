@@ -50,46 +50,45 @@ export function SyndicateDesk() {
   const heldQ = [...(game.reputation?.held ?? [])];
   const evRows = rep.evidence.map((e) => {
     const i = heldQ.findIndex((d) => `${d.mult.toFixed(2)}x held, at the mark` === e.label);
-    if (i < 0) return { e, name: e.kind === "derived" ? "Your firm's growth" : e.label, note: "" };
+    if (i < 0) return { e, name: e.kind === "derived" ? "Firm growth" : e.label, note: "" };
     const d = heldQ.splice(i, 1)[0];
-    return { e, name: resolveRec(parcels, game, d.bbl)?.address ?? d.bbl, note: `${pc(d.mult)} of your money back if sold today` };
+    return { e, name: resolveRec(parcels, game, d.bbl)?.address ?? d.bbl, note: `${d.mult.toFixed(2)}x if sold today` };
   });
   const hurts = evRows.some(({ e }) => e.ev < 0);
   const closedOut = terms.perOwn <= 0;
   // what the investors' agreement pays, said in full: they come first, then the player's share of the profit
   const cuts = terms.promotes.map((p, i) => ({ p, over: terms.hurdles[i] })).filter((x) => x.p > 0);
-  const deal = closedOut ? "None while your record is this poor"
-    : `Investors get ${pc(terms.hurdles[0])} a year first. ${cuts.length ? `You get ${cuts.map((x) => `${pc(x.p)} of the profit above ${pc(x.over)} a year`).join(", ")}` : "You get no extra share of the profit"}`;
+  const deal = closedOut ? "None, record too weak"
+    : `${pc(terms.hurdles[0])} pref. ${cuts.length ? `Promote ${cuts.map((x) => `${pc(x.p)} above ${pc(x.over)}`).join(", ")}` : "No promote"}`;
   const place = rep.rank === 1 ? ", the best" : rep.rank === rep.of ? ", the lowest" : rep.percentile <= 10 ? ", near the bottom" : rep.percentile >= 90 ? ", near the top" : "";
   return (
     <>
     <div className="page-section">
-      <div className="page-section-head has-gloss"
-        title="How investors see you. It decides who will put money into your deals and on what terms. Buildings you sold, and those you have held for two years or more, count for you when they make money and against you when they lose it.">
+      <div className="page-section-head has-gloss">
         Reputation
       </div>
       <div className="grid">
-        <Row k="Your record" v={`${terms.band}${pending ? ` · ${pending} next quarter if this lasts` : ""}`} strong bad={closedOut} />
+        <Row k="Investor record" v={`${terms.band}${pending ? `, ${pending} next quarter at this pace` : ""}`} strong bad={closedOut} />
         <Row k="Investor rank" v={`${ordinal(rep.rank)} of ${rep.of}${place}`} />
-        <Row k="Score" v={`${rep.score.toFixed(1)} · ${rep.deals} good deal${rep.deals === 1 ? "" : "s"}`} title="From -100 to 100. Good deals add to it, losses take from it and fade over ten years." bad={rep.score < 0} />
+        <Row k="Score" v={`${rep.score.toFixed(1)}, ${rep.deals} profitable deal${rep.deals === 1 ? "" : "s"}`} title="−100 to 100. Losses fade over 10 yr." bad={rep.score < 0} />
         <Row k="Terms" v={deal} bad={closedOut} />
-        <Row k="They match" v={closedOut ? "Nothing: no investor will join you" : `Up to $${terms.perOwn} for every $1 of yours`} bad={closedOut} />
+        <Row k="Investor match" v={closedOut ? "None" : `Up to $${terms.perOwn} per $1 of yours`} bad={closedOut} />
         {(() => {
           const me = street.length ? rankStreet(game).find((f) => f.id === "you") : undefined;
-          return me ? <Row k="Size rank" v={`${ordinal(me.sizeRank)} of ${rep.of}`} title="By net worth, among all firms in town. A larger firm can raise more from investors, and faster." /> : null;
+          return me ? <Row k="Size rank" v={`${ordinal(me.sizeRank)} of ${rep.of}`} title="By net worth" /> : null;
         })()}
       </div>
-      {hurts && <div className="hint">A building you have held for two years or more counts against you if selling it today would not give your money back. Profitable sales raise your record.</div>}
+      {hurts && <div className="hint">Buildings held 2 yr or more and worth less than your equity lower the score.</div>}
       {bandIdx(terms.band) < BANDS.length - 1 && (() => {
         const nb = nextBandNeeds(game);
         if (!nb) return null;
         return (
           <table className="tbl" style={{ marginTop: 8 }}>
-            <thead><tr><th>To become {nb.next}</th><th>You have</th><th>You need</th></tr></thead>
+            <thead><tr><th>Next tier, {nb.next}</th><th>Current</th><th>Required</th></tr></thead>
             <tbody>
               {nb.rows.map((r) => (
                 <tr key={r.label}>
-                  <td>{r.ok ? "✓ " : ""}{r.label}</td><td>{r.have}</td>
+                  <td>{r.label}{r.ok ? ", met" : ""}</td><td>{r.have}</td>
                   <td style={{ color: r.ok ? undefined : "var(--neg, #a33)" }}>{r.need}</td>
                 </tr>
               ))}
@@ -99,13 +98,13 @@ export function SyndicateDesk() {
       })()}
       {(raisedOutside || hurts) && evRows.length > 0 && (
         <table className="tbl" style={{ marginTop: 8 }}>
-          <thead><tr><th>What counts</th><th>Date</th><th>Type</th><th title="Points it adds to your score or takes from it, before older ones fade">Points</th></tr></thead>
+          <thead><tr><th>Score history</th><th>Date</th><th>Type</th><th>Points</th></tr></thead>
           <tbody>
             {(hurts ? [...evRows].sort((a, b) => a.e.ev - b.e.ev) : [...evRows].reverse()).slice(0, 10).map(({ e, name, note }, i) => (
               <tr key={i}>
-                <td>{name}{note ? <span className="dim"> · {note}</span> : null}</td>
+                <td>{name}{note ? <span className="dim">, {note}</span> : null}</td>
                 <td>{monthLabel(e.m)}</td>
-                <td>{e.kind === "investor" ? "With investors" : e.kind === "own" ? "Your own money" : e.kind === "derived" ? "Growth" : e.kind === "misconduct" ? "Broken promise" : "Loan or fund trouble"}</td>
+                <td>{e.kind === "investor" ? "Investor deal" : e.kind === "own" ? "Own equity" : e.kind === "derived" ? "Growth" : e.kind === "misconduct" ? "Misconduct" : "Loan or fund default"}</td>
                 <td style={{ color: e.ev < 0 ? "var(--neg, #a33)" : undefined }}>{e.ev > 0 ? "+" : ""}{e.ev.toFixed(1)}</td>
               </tr>
             ))}
@@ -113,7 +112,7 @@ export function SyndicateDesk() {
         </table>
       )}
       <table className="tbl" style={{ marginTop: 8 }}>
-        <thead><tr><th>Best records in town</th><th>Score</th><th>Record</th></tr></thead>
+        <thead><tr><th>Top investor records</th><th>Score</th><th>Record</th></tr></thead>
         <tbody>
           {street.map((f) => (
             <tr key={f.id} style={{ fontWeight: f.id === "you" ? 600 : undefined }}>
@@ -124,9 +123,8 @@ export function SyndicateDesk() {
       </table>
     </div>
     <div className="page-section">
-      <div className="page-section-head has-gloss"
-        title="What the town's investors have to put into real estate this year. You share it with your competitors, and the better your record, the more kinds of investor will meet you.">
-        Money investors have · {START_YEAR + Math.floor(game.month / 12)}
+      <div className="page-section-head has-gloss">
+        Investor capital, {START_YEAR + Math.floor(game.month / 12)}
       </div>
       {(() => {
         const p = game.investorPool;
@@ -135,7 +133,7 @@ export function SyndicateDesk() {
         const scale = Math.max(0, (game.econ.population ?? 0) * EQUITY_PER_HEAD * (game.econ.priceLevel ?? 1) * (game.econ.cpi ?? 1) * cityAttractiveness(game.econ));
         return (
           <table className="tbl" style={{ marginTop: 8 }}>
-            <thead><tr><th>Investors</th><th>This year</th><th>Already placed</th><th>Open to you</th></tr></thead>
+            <thead><tr><th>Investors</th><th>This year</th><th>Committed</th><th>Open to you</th></tr></thead>
             <tbody>
               {INVESTOR_TYPES.map((t) => {
                 const cap = live ? live.cap[t.id] ?? 0 : Math.round(scale * t.share);
@@ -154,23 +152,22 @@ export function SyndicateDesk() {
       })()}
       {Object.values(game.raises ?? {}).map((r) => (
         <div key={r.bbl} className="dim" style={{ marginTop: 6 }}>
-          Raising money for {resolveRec(parcels, game, r.bbl)?.address ?? r.bbl}: {usd(committedTotal(r))} of {usd(r.target)} promised · closes in {Math.max(0, r.deadlineM - game.month)} month{r.deadlineM - game.month === 1 ? "" : "s"}
+          Raising for {resolveRec(parcels, game, r.bbl)?.address ?? r.bbl}: {usd(committedTotal(r))} of {usd(r.target)} committed, closes in {Math.max(0, r.deadlineM - game.month)} mo
         </div>
       ))}
     </div>
     <div className="page-section">
-      <div className="page-section-head has-gloss"
-        title="People you know who put money into your deals before professional investors do. If a deal loses their money, they have less for the next one.">
+      <div className="page-section-head has-gloss" title="A loss on their money lowers what they have for the next deal.">
         Friends and family money
       </div>
       <div className="grid">
-        <Row k="In all" v={usd(cap)} />
+        <Row k="Total" v={usd(cap)} />
         <Row k="In your deals" v={usd(Math.max(0, cap - avail))} />
-        <Row k="Available" v={closedOut ? `$0 while your record is ${terms.band}` : usd(avail)} bad={closedOut || avail <= 0} />
+        <Row k="Available" v={closedOut ? `$0, record ${terms.band}` : usd(avail)} bad={closedOut || avail <= 0} />
       </div>
       {live.length > 0 && (
         <table className="tbl" style={{ marginTop: 8 }}>
-          <thead><tr><th>Deals with investors</th><th>They promised</th><th>Paid in</th><th>Paid out</th><th>Worth to you · to them</th></tr></thead>
+          <thead><tr><th>Deals with investors</th><th>Committed</th><th>Called</th><th>Distributed</th><th>Equity, you / investors</th></tr></thead>
           <tbody>
             {live.map((b) => {
               const v = syndicateView(game, parcels, b);
@@ -181,7 +178,7 @@ export function SyndicateDesk() {
                   <td>{usd(v.lpCommit)}</td>
                   <td>{usd(v.lpCalled)}</td>
                   <td>{usd(v.lpDist)}</td>
-                  <td>{usd(v.yours)} · {usd(v.theirs)}</td>
+                  <td>{usd(v.yours)} / {usd(v.theirs)}</td>
                 </tr>
               );
             })}
@@ -190,15 +187,15 @@ export function SyndicateDesk() {
       )}
       {closed.length > 0 && (
         <table className="tbl" style={{ marginTop: 8 }}>
-          <thead><tr><th>Finished deals</th><th>Period</th><th>They put in</th><th>They got back</th><th title="Their yearly return (IRR)">Return a year</th></tr></thead>
+          <thead><tr><th>Finished deals</th><th>Period</th><th>Invested</th><th>Returned</th><th title="Internal Rate of Return, to investors">IRR</th></tr></thead>
           <tbody>
             {closed.slice(0, 12).map((r) => (
               <tr key={`${r.bbl}-${r.closedM}`}>
                 <td>{r.address}</td>
                 <td>{monthLabel(r.formedM)} to {monthLabel(r.closedM)}</td>
                 <td>{usd(r.lpIn)}</td>
-                <td style={{ color: r.lpOut < r.lpIn ? "var(--neg, #a33)" : undefined }}>{usd(r.lpOut)} · {(r.lpIn > 0 ? r.lpOut / r.lpIn : 0).toFixed(2)}×</td>
-                <td>{r.lpIrr === null ? "—" : pc(r.lpIrr)}</td>
+                <td style={{ color: r.lpOut < r.lpIn ? "var(--neg, #a33)" : undefined }}>{usd(r.lpOut)}, {(r.lpIn > 0 ? r.lpOut / r.lpIn : 0).toFixed(2)}x</td>
+                <td>{r.lpIrr === null ? "" : pc(r.lpIrr)}</td>
               </tr>
             ))}
           </tbody>

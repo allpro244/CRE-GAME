@@ -107,6 +107,8 @@ const FITS := {
 	"hilton": [8.0, 5, 60, 10.0],
 }
 const ANY := [8.5, 1, 90]
+# How narrow a step of a player's own may be, in metres (../../mason fuzz: every design is whole down to it).
+const STEP := 6.5
 const LONGEST := 190.0        # metres: no lot of the towns is longer
 # THE SIGNATURE TOWERS. One stands alone on its lot, upright, and what it leaves of the lot is its plaza: [its least side and
 # its most, how many times as long as wide, from how many floors to how many, the least floors for each metre of its middle
@@ -562,9 +564,42 @@ func _plot(key: String, bbl: String, ring: PackedVector2Array, site: PackedVecto
 	return lib.tower(bbl, ring, 0.15, site, TOWERS[key][1], TOWERS[key][2])
 
 
-# What keeps design `key` with `floors` floors off the plot `s`, or [] where it fits, for the Build desk
-# (src/godot/masonDesign.ts Bar): ["from" or "to", floors], ["width", "deep" or "large", metres] or ["shape", 0].
-func _bar(key: String, s: Dictionary, floors: int) -> Array:
+# THE PLAYER'S OWN STEPS (`it.tiers`, src/godot/dynItems.ts) on the plot `s`, as lib.draw takes them: from the ground up the
+# floors to the top of each and its rectangle on the plot. [] for a plain block, null where they are no nest of rectangles.
+static func _steps(tiers: Variant, s: Dictionary, floors: int) -> Variant:
+	if not tiers is Array or tiers.size() < 2 or s.is_empty(): return []
+	var storey: float = float(tiers[-1].top) / floors
+	var on_plot := Transform2D(s.rot, Vector2(s.x, s.y)).affine_inverse()
+	var last := Rect2(-s.w * 0.5, -s.d * 0.5, s.w, s.d)
+	var from := 0.0
+	var out := []
+	for t in tiers:
+		if absf(float(t.base) - from) > 0.1: return null      # (it stands beside another)
+		from = float(t.top)
+		var r := last
+		if t.has("inset"): r = Rect2(-s.w * 0.5, -s.d * 0.5, s.w, s.d).grow(-float(t.inset))
+		elif not out.is_empty():
+			var ring := PackedVector2Array(t.ring.map(func(p): return on_plot * Vector2(p[0], p[1])))
+			var all := Rect2(ring[0], Vector2.ZERO)
+			var area := 0.0
+			for i in ring.size():
+				all = all.expand(ring[i])
+				area += ring[i - 1].cross(ring[i]) * 0.5
+			if absf(area) < 0.86 * all.get_area(): return null
+			r = last.intersection(all)
+		if out.is_empty() or maxf(last.size.x - r.size.x, last.size.y - r.size.y) > 0.6:
+			out.append(PackedFloat64Array([0.0, r.position.x, r.position.y, r.end.x, r.end.y]))
+			last = r
+		var top: PackedFloat64Array = out[-1]
+		top[0] = roundf(from / storey)
+		out[-1] = top
+	return out if out.size() > 1 else []
+
+
+# What keeps design `key` with `floors` floors and the player's own `steps` off the plot `s`, or [] where it fits, for the
+# Build desk (src/godot/masonDesign.ts Bar): ["from" or "to", floors], ["width", "deep" or "large", metres], ["shape", 0]
+# or ["steps", 0].
+func _bar(key: String, s: Dictionary, floors: int, steps: Variant = []) -> Array:
 	var tower: Array = TOWERS.get(key, [])
 	var fit: Array = [tower[0], tower[3], tower[4]] if not tower.is_empty() else FITS.get(key, ANY)
 	# (a tower the lot has no room for says so before it asks for floors)
@@ -584,12 +619,12 @@ func _bar(key: String, s: Dictionary, floors: int) -> Array:
 	if least < fit[0]: return ["width", fit[0]]
 	if fit.size() > 4 and s.d < fit[4]: return ["deep", fit[4]]
 	if fit.size() > 3 and floors * 3.6 > least * float(fit[3]): return ["to", floori(least * float(fit[3]) / 3.6)]
-	return []
+	return [] if steps != null and steps.all(func(t): return minf(t[3] - t[1], t[4] - t[2]) > STEP) else ["steps", 0]
 
 
-# The designs and signature towers that stand on a lot at this height ("fits": their keys), and what is in the way of the
-# others ("bars": key -> _bar).
-func fitting(bbl: String, ring: PackedVector2Array, floors: int, site := PackedVector2Array()) -> Dictionary:
+# The designs and signature towers that stand on a lot at this height, in these steps (`tiers`: _steps) ("fits": their
+# keys), and what is in the way of the others ("bars": key -> _bar).
+func fitting(bbl: String, ring: PackedVector2Array, floors: int, site := PackedVector2Array(), tiers: Variant = null) -> Dictionary:
 	var out := {"fits": [], "bars": {}}
 	if not on(): return out
 	var asked := hash([bbl, ring, site])
@@ -600,7 +635,7 @@ func fitting(bbl: String, ring: PackedVector2Array, floors: int, site := PackedV
 		for k in TOWERS: _plots[k] = _plot(k, bbl, ring, site)
 	for k in _plots:
 		if not designs.has(k): continue
-		var bar := _bar(k, _plots[k], floors)
+		var bar := _bar(k, _plots[k], floors, _steps(tiers, _plots[k], floors))
 		if bar.is_empty(): out.fits.append(k)
 		else: out.bars[k] = bar
 	return out
@@ -610,18 +645,20 @@ var _plots := {}       # and where each of them stands on it
 
 
 # Design `key` on lot `bbl`, whose building may cover `ring`: its dictionary, or {} when it does not fit there.
-# `site` is the outline of a site put together from several lots.
-func seat(key: String, bbl: String, ring: PackedVector2Array, floors: int, picks := {}, site := PackedVector2Array()) -> Dictionary:
-	return _set_down(key, bbl, _plot(key, bbl, ring, site), floors, picks) if on() and designs.has(key) else {}
+# `site` is the outline of a site put together from several lots, `tiers` the player's own steps (_steps).
+func seat(key: String, bbl: String, ring: PackedVector2Array, floors: int, picks := {}, site := PackedVector2Array(), tiers: Variant = null) -> Dictionary:
+	return _set_down(key, bbl, _plot(key, bbl, ring, site), floors, picks, tiers) if on() and designs.has(key) else {}
 
 
-func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dictionary) -> Dictionary:
-	if not _bar(key, s, floors).is_empty(): return {}
+func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dictionary, tiers: Variant = null) -> Dictionary:
+	var steps: Variant = _steps(tiers, s, floors)
+	if not _bar(key, s, floors, steps).is_empty(): return {}
 	var out := {"key": key, "w": s.w, "d": s.d, "x": s.x, "y": s.y, "rot": s.rot, "quad": s.quad, "corner": s.corner, "floors": floors, "tone": _tone(bbl), "yards": s.rest}
 	for part in ["shape", "ground", "finish"]:
 		if TOWERS.has(key) and part != "finish": out[part] = 1      # (a signature tower has one shape and one street level)
 		else: out[part] = int(picks[part]) if picks.has(part) else _one_of_three(COMMON.get(key, []) if part == "finish" else [], world._h(bbl + ":" + part))
 	out["roof"] = str(picks.get("roof", "")).replace("none", "")
+	if not steps.is_empty(): out["steps"] = steps
 	var size: Dictionary = lib.measure(out)
 	out["z"] = PAVED - float(size.get("pave", 0.0))              # its own paving just over the block's
 	out["h"] = float(size.get("top", float(out.floors) * 3.6))   # its highest point
@@ -780,7 +817,7 @@ func _seat_mine(key: String, it: Dictionary, ring: PackedVector2Array, picks: Di
 	var bbl := str(it.bbl)
 	# (nobody chose its street level: one with shops or without, as its plan has it)
 	if not picks.has("ground") and it.has("shops"): picks = picks.merged({"ground": street(key, bool(it.shops), bbl)})
-	return seat(key, bbl, ring, int(it.get("floors", 1)), picks, site)
+	return seat(key, bbl, ring, int(it.get("floors", 1)), picks, site, it.get("tiers"))
 
 
 # a street level of design `key` with shops, or without, by the lot

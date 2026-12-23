@@ -25,6 +25,7 @@ const BRICKS: [&str; 7] = ["Wall", "Paint", "New", "Wall", "New", "Paint", "New"
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(1);
     let (hw, hd, n) = (lot.w / 2.0 - 0.5, lot.d / 2.0 - 0.5, lot.floors as i32);
     let slim = lot.w.min(lot.d);
     let up = if lot.shape == 2 && n >= 2 { if n >= 6 { 2 } else { 1 } } else { 0 };

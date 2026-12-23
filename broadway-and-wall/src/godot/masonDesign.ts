@@ -5,6 +5,7 @@
 // <design> is "-" for the older walls with a rooftop of their own. <rooftop> is one of ROOFS and the number of its plan
 // ("pool", "pool3"), "none" for a bare roof, or "" for what a building like it has. Anything else in `kit` is no design.
 import type { BuildingDesign } from "@/shared/engineTypes";
+import { CUSTOM_FORM } from "@/citygen/forms.mjs";
 import { RETIRED } from "./facades.gen";
 
 export type Pick3 = 1 | 2 | 3;
@@ -342,8 +343,14 @@ export function readWhole(d: BuildingDesign | undefined): Whole | null {
 export const roofKind = (roof: string) => roof.replace(/[0-9]+$/, "");
 export const roofLook = (roof: string) => +(/[0-9]+$/.exec(roof)?.[0] ?? 1);
 
-/** `d` with this whole design (or this rooftop on its own walls): everything the design decides for itself goes, the form
- *  and its floor area with it, so it is priced as the plain block it is drawn on. */
+/** The forms a design is drawn in, each step on its own plan (mason/src/stack.rs): the player's own steps, and those of the
+ *  desk's forms whose parts stand on one another. */
+const STEPPED = new Set([CUSTOM_FORM, "base", "step", "cake", "terrace", "zigzag", "quarter", "stepterrace", "obelisk"]);
+/** Does a design stand in this form? A signature tower has only its own. */
+export const drawsForm = (key: string, form: string | undefined) => !form || (STEPPED.has(form) && wholeOf(key)?.kind !== "landmark");
+
+/** `d` with this whole design (or this rooftop on its own walls): everything the design decides for itself goes. The form or
+ *  the steps it is drawn in stay with their floor area; any other goes with it, so the price is that of what is drawn. */
 export function writeWhole(d: BuildingDesign, w: Whole): BuildingDesign {
   const kit = `mason1:${w.key || "-"}:${w.shape}:${w.ground}:${w.finish}:${w.roof}`;
   if (!w.key) {
@@ -352,7 +359,10 @@ export function writeWhole(d: BuildingDesign, w: Whole): BuildingDesign {
     const { roof: _r, crown: _c, ...rest } = d;
     return { ...rest, kit };
   }
-  return { facade: STAND_INS[w.key], kit };
+  const out: BuildingDesign = { facade: STAND_INS[w.key], kit };
+  if (!d.form || !drawsForm(w.key, d.form)) return out;
+  const { form, stack, formRetained, formSkin } = d;
+  return { ...out, form, ...(stack && { stack }), ...(formRetained !== undefined && { formRetained }), ...(formSkin !== undefined && { formSkin }) };
 }
 /** `d` without its whole design or rooftop. */
 export function withoutWhole(d: BuildingDesign): BuildingDesign {
@@ -369,14 +379,14 @@ export const roofFits = (key: string, w: number, d: number) => {
 };
 
 /** For Godot: nothing of a design that does not go to this height (the street's choice stands there, and the design comes
- *  back with the floors), and only the rooftop where steps of the player's own are drawn on older walls. */
+ *  back with the floors), and only the rooftop where it has a form no design is drawn in. */
 export function masonItem(d: BuildingDesign | undefined, floors: number): MasonItem | undefined {
   const w = readWhole(d);
   if (!w || d?.signature) return undefined;
-  if (!w.key || d?.form || wholeWhy(wholeOf(w.key)!, floors)) return w.roof ? { key: "", roof: w.roof } : undefined;
+  if (!w.key || !drawsForm(w.key, d?.form) || wholeWhy(wholeOf(w.key)!, floors)) return w.roof ? { key: "", roof: w.roof } : undefined;
   return { key: w.key, shape: w.shape, ground: w.ground, finish: w.finish, ...(w.roof && { roof: w.roof }) };
 }
-/** The wall style that takes over from a design where the player's own steps need one. */
+/** The wall style that takes over from a design in a form it is not drawn in. */
 export const wallAfter = (key: string) => RETIRED[STAND_INS[key]] ?? STAND_INS[key];
 /** The street level that goes with shops, or with none, where the design has one made for each. */
 export function withShops(d: BuildingDesign, shops: "auto" | "on" | "off"): BuildingDesign {

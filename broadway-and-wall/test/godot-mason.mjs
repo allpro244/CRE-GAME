@@ -53,10 +53,10 @@ for (const w of M.WHOLES) {
   } else for (const three of [w.shapes, w.grounds, w.finishes, w.paints]) assert.equal(new Set(three).size, 3, `${key}: three different choices`);
   for (const shape of [1, 2, 3]) {
     const pick = { key, shape, ground: 2, finish: Math.min(3, w.finishes.length), roof: shape === 1 ? "" : "garden4" };
-    const d = M.writeWhole({ facade: "lincoln", form: "cake", formRetained: 0.8, formSkin: 1.1, signature: "helix" }, pick);
+    const d = M.writeWhole({ facade: "lincoln", form: "twintowers", formRetained: 0.8, formSkin: 1.1, signature: "helix" }, pick);
     assert.deepEqual(M.readWhole(d), pick);
     assert.equal(d.facade, w.standIn);
-    for (const k of PRICED) assert.equal(d[k], undefined, "a whole design is priced as the plain block");
+    for (const k of PRICED) assert.equal(d[k], undefined, "a form it is not drawn in goes, and its price with it");
     assert.equal(M.fitFinishes(d, w.uses[0], from, false), d);
     // made for other uses it goes, and its rooftop stays
     const other = ["office", "multifamily", "industrial", "retail", "hotel"].find((u) => !w.uses.includes(u));
@@ -72,6 +72,21 @@ for (const w of M.WHOLES) {
       assert.equal(it.design?.facade, undefined, `${key} at ${f} floors leaves the street's choice`);
     }
     n++;
+  }
+  // the player's own steps, and the desk's forms made of them, stay under a design with their price; a tower has only its own
+  const steps = [{ floors: from - 1, insetFt: 0 }, { floors: 1, insetFt: 12 }];
+  for (const own of [{ form: "custom", stack: steps, formRetained: 0.8, formSkin: 1.1 }, { form: "cake", formRetained: 0.7, formSkin: 1.2 }]) {
+    const pick = { key, shape: tower ? 1 : 2, ground: 1, finish: 1, roof: "" };
+    const d = M.writeWhole({ facade: "lincoln", ...own }, pick);
+    assert.deepEqual(M.readWhole(d), pick);
+    for (const k of PRICED) assert.deepEqual(d[k], tower ? undefined : own[k], `${key} and ${own.form}: ${k}`);
+    if (tower) continue;
+    assert.equal(M.fitFinishes(d, w.uses[0], from, false), d);
+    assert.equal(M.masonItem(d, from)?.key, key);
+    const { form, stack, formRetained, formSkin } = M.writeWhole({ ...d, form: "twintowers" }, { ...pick, key: "", roof: "garden1" });
+    assert.deepEqual([form, stack, formRetained, formSkin], ["twintowers", own.stack, own.formRetained, own.formSkin], "a rooftop leaves every form alone");
+    assert.equal(M.masonItem({ ...d, form: "twintowers" }, from), undefined, "two towers keep the older walls");
+    assert.equal(M.fitFinishes({ ...d, form: "twintowers" }, w.uses[0], from, false).kit, undefined);
   }
 }
 // the town gives every design to some of its buildings, and a style or a design that is gone has one that takes its place

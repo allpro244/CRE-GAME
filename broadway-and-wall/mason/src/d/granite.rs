@@ -24,6 +24,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let cut = if lot.shape == 3 { cl(slim * 0.2, 1.5, 6.5) } else { 0.0 };
     // a tall building has a hall of two floors, unless there are shops
     let hall = if n > 11 && lot.ground != 2 { 2 } else { 1 };
+    k.foot(hall);
     // the last floor of each tier
     let ends = match (lot.shape, n) { (2, 10..) => vec![n - 2 * (n / 5), n - n / 5, n], (2, _) => vec![n - n / 3, n], _ => vec![n] };
     let (mut r, mut from) = ([-hw, -hd, hw, hd], 0);

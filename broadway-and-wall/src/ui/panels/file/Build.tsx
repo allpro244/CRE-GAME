@@ -60,7 +60,7 @@ import { plainForm, STREETS } from "@/ui/kit/LookPicker";
 import { DesignPicker, designName } from "@/ui/kit/DesignPicker";
 import { useCardPictures } from "@/ui/kit/cardPictures";
 import { GODOT } from "@/godot/bridge";
-import { readWhole, withShops } from "@/godot/masonDesign";
+import { drawsForm, readWhole, wholeOf, withShops } from "@/godot/masonDesign";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
@@ -770,6 +770,9 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const [want, setWant] = useState<FormGroup>(() => groupKept ?? (!block && design.form ? groupOf(design.form) : "setbacks"));
   const group = counts[want] ? want : GROUPS.find((g) => counts[g.key])?.key ?? "setbacks";
   const formed = (f: LotForm): BuildingDesign => ({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin });
+  // (a whole design is drawn in the forms whose parts stand on one another; the others come with a plain wall)
+  const whole = wholeOf(readWhole(design)?.key);
+  const plainly = (f: LotForm) => !!whole && !drawsForm(whole.key, f.key);
   const noRoom = design.signature ? "This landmark cannot step back on this lot." : "This building has no room to step back.";
   const put = (nd: BuildingDesign | null) => { if (nd) { setWhy(null); st.set({ design: nd }); } else setWhy(noRoom); };
   const settle = (next: StackTier[] | null) => {
@@ -800,10 +803,10 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const skinPct = stepped && m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
   const what = design.signature ? "the landmark without steps" : design.form && !block ? "the form without steps" : "the plain block";
   const inGroup = forms.filter(({ f }) => groupOf(f.key) === group);
-  const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string) => (
+  const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string, walls?: boolean) => (
     <button key={key} type="button" role="radio" aria-checked={on} title={title}
       className={"pf-shape-form" + (on ? " on" : "")} onPointerEnter={() => st.peek(!on && peek ? { design: peek } : null)} onClick={pick}>
-      {pic}<b>{name}</b><span>{sub}</span>
+      {pic}<b>{name}</b><span>{sub}</span>{walls && <span>plain wall</span>}
     </button>
   );
   return (
@@ -826,7 +829,7 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
           {card("plain", !onKey, <Silhouette m={null} floors={site.floors} />, "Plain block", "full floors", onKey ? plainForm(design) : null, () => act(["form", null]))}
           {inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
             f.key === "twinbays" && f.plan?.[0] ? <BayPlan ring={f.plan[0]} /> : <Silhouette m={fm} floors={site.floors} />,
-            f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
+            f.name, areaOf(f.retained), formed(f), () => act(["form", f]), plainly(f) ? `${f.blurb}. ${whole!.name} is not made for it: it comes with a plain wall` : f.blurb, plainly(f)))}
         </div>
       </div>}
       <div className="pf-shape-sec">

@@ -18,15 +18,16 @@ pub struct Surface {
 #[derive(Default)]
 pub struct Out { pub solid: Surface, pub fine: Surface, pub glass: Vec<(String, Surface)>, pub missing: Vec<String> }
 
-/// What of a face lies below `top`.
-fn cut(pts: &[V3], uvs: &[V2], top: f64, p: &mut Vec<V3>, u: &mut Vec<V2>) {
+/// What of a face lies below the height `z`, or above it.
+pub fn cut(pts: &[V3], uvs: &[V2], z: f64, above: bool, p: &mut Vec<V3>, u: &mut Vec<V2>) {
     p.clear();
     u.clear();
+    let stays = |q: V3| if above { q[2] >= z } else { q[2] <= z };
     for i in 0..pts.len() {
         let j = (i + 1) % pts.len();
         let (a, b) = (pts[i], pts[j]);
-        if a[2] <= top { p.push(a); u.push(uvs[i]) }
-        if (a[2] <= top) != (b[2] <= top) { let t = (top - a[2]) / (b[2] - a[2]); p.push(lerp(a, b, t)); u.push(lerp2(uvs[i], uvs[j], t)) }
+        if stays(a) { p.push(a); u.push(uvs[i]) }
+        if stays(a) != stays(b) { let t = (z - a[2]) / (b[2] - a[2]); p.push(lerp(a, b, t)); u.push(lerp2(uvs[i], uvs[j], t)) }
     }
 }
 /// The plates of a building, for its frame while it goes up: [first floor, floor after the last, x0, y0, x1, y1] from the
@@ -133,7 +134,7 @@ impl Out {
             let range = p.first as usize..(p.first + p.n) as usize;
             let (mut pts, mut uvs) = (&m.pts[range.clone()], &m.uv[range]);
             if pts.iter().any(|q| q[2] > at.upto) {
-                cut(pts, uvs, at.upto, &mut cut_pts, &mut cut_uv);
+                cut(pts, uvs, at.upto, false, &mut cut_pts, &mut cut_uv);
                 if cut_pts.len() < 3 { continue }
                 (pts, uvs) = (&cut_pts, &cut_uv);
             }

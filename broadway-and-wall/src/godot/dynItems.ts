@@ -15,7 +15,7 @@ import type { DesignPreview } from "@/state/store";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import type { BuildingDesign, BuiltClass, BuiltOverride, GameState } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
-import { formTiers, schemeFootprint } from "@/citygen/forms.mjs";
+import { CUSTOM_FORM, formTiers, schemeFootprint, stackBands } from "@/citygen/forms.mjs";
 import { signatureParts, type Landmark } from "./landmarks";
 import { masonItem, readWhole, type MasonItem } from "./masonDesign";
 
@@ -41,7 +41,7 @@ export interface DynItem {
   /** Outer boundary on the surviving deed. Folded deeds only clear the original scenery. */
   site?: LL[];
   foldedInto?: string;
-  tiers?: { ring: LL[]; base: number; top: number }[];
+  tiers?: { ring: LL[]; base: number; top: number; /** the player's own steps: how far in from the footprint, every side */ inset?: number }[];
   /** a landmark form the player picked (design.signature): its parts, drawn in place of the block */
   sig?: Landmark;
   /** a whole design from rules, or a rooftop for the older walls (masonDesign.ts) */
@@ -95,7 +95,6 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
     it.mason = whole;
     // (measured as the desk measures it, so the plans, the price and the picture stand on the same ground)
     if (lot && lot.length >= 3) it.fp ??= (schemeFootprint(lot, coverage) as LL[]).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100] as LL);
-    if (whole.key) return it;
   }
   // a design measured before every form stood on the footprint (formRetained > 1) stands as the
   // plain block it was priced as (RealCity's rule)
@@ -112,7 +111,11 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
     if (t && t.length) {
       const r2 = (v: number) => Math.round(v * 100) / 100;
       it.fp = fp.map(([x, y]) => [r2(x), r2(y)]);
-      it.tiers = t.map((x) => ({ ring: (x.ring as LL[]).map(([a, b]) => [r2(a), r2(b)] as LL), base: r2(x.base), top: r2(x.top) }));
+      const own = form === CUSTOM_FORM ? stackBands(it.h, d.stack!) as { z0: number; d: number }[] : [];
+      it.tiers = t.map((x) => {
+        const step = own.find((b) => Math.abs(b.z0 - x.base) < 0.01);
+        return { ring: (x.ring as LL[]).map(([a, b]) => [r2(a), r2(b)] as LL), base: r2(x.base), top: r2(x.top), ...(step && { inset: r2(step.d) }) };
+      });
     }
   }
   return it;

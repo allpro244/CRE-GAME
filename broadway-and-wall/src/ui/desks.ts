@@ -23,7 +23,7 @@ export type DeskTab = {
   when?: (g: GameState) => boolean;
 };
 export type Desk = {
-  id: DeskId; label: string; icon: string; key: string; note: string; tabs: readonly DeskTab[];
+  id: DeskId; label: string; key: string; note: string; tabs: readonly DeskTab[];
   /** Always open on the first tab — neither a badge elsewhere nor the tab
    *  last visited moves it. City opens on Markets (owner, Oct 2026). */
   home?: boolean;
@@ -31,7 +31,7 @@ export type Desk = {
 
 export const DESKS: readonly Desk[] = [
   {
-    id: "portfolio", label: "Portfolio", icon: "▦", key: "1",
+    id: "portfolio", label: "Portfolio", key: "1",
     note: "What you own and what it earns",
     tabs: [
       { page: "portfolio", label: "Portfolio", note: "Your buildings: what they earn, what they are worth and what they owe" },
@@ -40,17 +40,17 @@ export const DESKS: readonly Desk[] = [
   {
     // ITS OWN DESK (UI clean-up, 2026-11): leasing is a third of the engine's
     // work on a building and the player's most frequent decision.
-    id: "leasing", label: "Leasing", icon: "⊟", key: "2",
+    id: "leasing", label: "Leasing", key: "2",
     note: "How full your buildings are, leases that end soon, and tenants' letters",
     tabs: [{ page: "leasing", label: "Leasing", note: "How full your buildings are, leases that end soon, and who leases them for you" }],
   },
   {
-    id: "deals", label: "Deals", icon: "✎", key: "3",
+    id: "deals", label: "Deals", key: "3",
     note: "Everything waiting on an answer: letters, bids, contracts and building jobs",
     tabs: [{ page: "deals", label: "Deals", note: "Tenants' letters, bids, contracts and building jobs" }],
   },
   {
-    id: "market", label: "Market", icon: "◎", key: "4",
+    id: "market", label: "Market", key: "4",
     note: "What is for sale: buildings, land and loans",
     tabs: [
       { page: "market", label: "For sale", note: "Buildings and packages for sale, and buildings lenders are taking back" },
@@ -71,7 +71,7 @@ export const DESKS: readonly Desk[] = [
     ],
   },
   {
-    id: "capital", label: "Capital", icon: "⚖", key: "5",
+    id: "capital", label: "Capital", key: "5",
     note: "Loans, lenders, investors and the books",
     tabs: [
       { page: "debt", label: "Debt", note: "Your loans, refinancing and the line of credit" },
@@ -86,7 +86,7 @@ export const DESKS: readonly Desk[] = [
     // figure on it was on Markets. The Tape (headlines, a front page) was
     // removed on the owner's word, 2026-12-12; its closed sales are under
     // Books, All sales.
-    id: "city", label: "City", icon: "∿", key: "6", home: true,
+    id: "city", label: "City", key: "6", home: true,
     note: "The markets, your competitors and your record",
     tabs: [
       { page: "economy", label: "Markets", note: "Each space market, rates, the city's economy and its budget" },

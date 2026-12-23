@@ -53,7 +53,7 @@
 .app .debt-loans > tbody > tr > td.debt-behind:not([colspan]) { padding-left: 24px; }
 .app .debt-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; }
 /* a private lender's offer for one loan: it waits for an answer, so it stands apart from the shelf of loans */
-.app .refi-offer { margin-bottom: 8px; padding-left: 8px; border-left: 3px solid #8a5620; }
+.app .refi-offer { margin-bottom: 8px; padding-left: 8px; border-left: 1px solid #8a5620; }
 .app .debt-loans > tbody > tr > td:nth-child(2):not([colspan]) { white-space: normal; min-width: 124px; }
 /* At laptop width the row actions wrap rather than push the table 8px past
    its panel (1366x768 measured). */
@@ -70,7 +70,7 @@
 .app .debt-loans .debt-actions .btn { white-space: nowrap; }
 .app .debt-loans > tbody > tr > td:first-child:not([colspan]) { white-space: normal; min-width: 110px; }
 .app .debt-loans > tbody > tr > td.debt-prepay:not([colspan]) { white-space: normal; min-width: 70px; }
-.app .debt-refi-open { margin: 8px 0 14px; padding: 8px 12px 12px; background: rgba(43,37,26,0.035); border-radius: 8px; max-width: 100%; overflow-wrap: anywhere; }
+.app .debt-refi-open { margin: 8px 0 14px; padding: 8px 12px 12px; background: rgba(43,37,26,0.035); border-radius: 3px; max-width: 100%; overflow-wrap: anywhere; }
 /* opened from a button or a bar, it scrolls to its first line: that line stops below the top bar and the section tabs */
 .app .debt-refi-open { scroll-margin-top: calc(var(--topbar-h, 56px) + 60px); }
 .app .debt-refi-open .tbl { max-width: 100%; }

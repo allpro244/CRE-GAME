@@ -14,10 +14,8 @@
   overflow: hidden;
 }
 .mkt-card .cl-fig-k {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 11px;
   opacity: 0.6;
 }
-.mkt-card .cl-fig-v { font-size: 14px; font-weight: 600; }
+.mkt-card .cl-fig-v { font-size: 15px; font-weight: 600; }
 .mkt-card .cl-fig .nx-spark { display: block; max-width: 100%; }

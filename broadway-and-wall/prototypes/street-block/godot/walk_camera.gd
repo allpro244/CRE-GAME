@@ -79,7 +79,7 @@ func place(delta: float, snap: bool) -> void:
 	var yaw: float = city.yaw
 	var pitch: float = clampf(city.walk_pitch, -LOOK_LIMIT, LOOK_LIMIT)
 	var tilted: bool = hero.state in [hero.WALL, hero.SWING]
-	var feet: Vector3 = hero.global_transform * Vector3(0, 1.3, 0) - Vector3(0, 1.3, 0) if tilted else hero.pos
+	var feet: Vector3 = hero.global_transform * Vector3(0, 1.3, 0) - Vector3(0, 1.3, 0) if tilted else hero.at
 	var speed: float = hero.vel.length()
 	if not _ready or snap:
 		_ready = true
@@ -169,7 +169,7 @@ func _fade(view: Basis, tilted: bool) -> void:
 	var up: Vector3 = hero.global_transform.basis.y if tilted else Vector3.UP
 	var clear := body_angle(eye, -view.z, hero.global_position, up)
 	body = smoothstep(CLEAR_DEG, FADE_DEG, clear)
-	body *= smoothstep(0.75, 1.25, eye.distance_to(hero.pos + Vector3(0, 1.2, 0)))
+	body *= smoothstep(0.75, 1.25, eye.distance_to(hero.at + Vector3(0, 1.2, 0)))
 	body *= 1.0 - smoothstep(0.75, 1.0, raised(hero.city.walk_pitch))
 	body *= 1.0 - smoothstep(0.3, 0.9, _first)
 	hero.show_body(body)

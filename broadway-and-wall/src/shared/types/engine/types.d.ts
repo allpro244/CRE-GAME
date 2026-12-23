@@ -1967,6 +1967,15 @@ export interface Approach {
      * before it existed, and on those the old six-month rule still applies.
      */
     coldUntilM?: number;
+    /**
+     * NOT SELLING, with the owner's own reason (engine-rs month/stance.rs Why). The owner still reads an offer you send
+     * unasked (submitBlindBid); the field goes once it stops. Absent on a door you got shut in your face.
+     */
+    no?: string;
+    /** The month this owner said it would think again, where it has one. */
+    callM?: number;
+    /** What the owner said, in its own words. */
+    say?: string;
     ask?: number;
     /** The month the number on the table was named or agreed (an accepted counter, a cut ask). Absent: `q`. */
     askM?: number;
@@ -1982,8 +1991,8 @@ export interface Approach {
     named?: boolean;
     /**
      * A private holder on the register pricing on its own floor (step 5 12d):
-     * it took the call with no refusal coin and never ends the talk for a low
-     * number — the firm's rule (ownerAnswersCall). Absent: the old path.
+     * it never ends the talk for one low number, though it stops answering after
+     * a third. Absent: a firm, which takes offence sooner.
      */
     holds?: true;
     inbound?: boolean;

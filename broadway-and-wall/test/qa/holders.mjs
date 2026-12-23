@@ -66,7 +66,7 @@ export default (E,{read,sync,step})=>{
     /** the player's and a firm's call to an owner on a copy of `g`, with the random streams named in `streams` set first */
     callOwner:(g,bbl,streams={})=>on(g,"callOwner",bbl,streams),
 
-    /** The answer's one draw is all it leaves on the state. With `streams`, the random streams to set first, the owner
+    /** The answer leaves nothing on the state. With `streams`, the random streams to set first, the owner
      * answers on a copy and `g` is untouched, as in callOwner. */
     ownerAnswersCall:(g,parcels,adjacency,rec,held,caller,channel,streams)=>{
       E.loadTown(parcels,adjacency);

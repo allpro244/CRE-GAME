@@ -124,6 +124,7 @@ pub mod holdertax;
 pub mod holderlife;
 pub mod bidround;
 pub mod seller;
+pub mod stance;
 pub mod negotiation;
 pub mod firmops;
 pub mod surveys;
@@ -2233,7 +2234,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let nn = |v: f64| crate::state::JsNum(v);
             let mut out: Vec<serde_json::Value> = Vec::new();
             for c in calls {
-                let a = deskcalls::owner_answers_call(s, p, &c.rec, Some(&c.held), c.r, "calls");
+                let a = deskcalls::owner_answers_call(s, p, &c.rec, Some(&c.held), c.r);
                 out.push(serde_json::json!([s.rivals[c.r].id, c.rec.bbl, c.held.id, nn(c.max), nn(c.keep),
                     a.map(|a| serde_json::json!([nn(a.reserve), a.quotes, a.ask.map(nn), nn(a.value), nn(a.unadvised)]))]));
             }

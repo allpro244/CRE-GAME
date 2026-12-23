@@ -1134,7 +1134,7 @@ function ParcelPanelInner({
                the whole time; the panel simply never offered the call. */
             <>
               <div className="hint">
-                The owner said no in {monthLabel(appr.q)}.
+                The owner said no in {monthLabel(appr.q)}{appr.say ? `: “${appr.say}”` : "."}
                 {game.month < reopenM
                   ? ` You can ask again from ${monthLabel(reopenM)}.`
                   : " You can ask again now."}

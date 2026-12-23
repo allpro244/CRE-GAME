@@ -53,7 +53,10 @@ Graphics may scale freely: they are pictures, not the game.
 | The page's share of a month: a month's big fields cross when they are read | done, #1947: a third less of the page's thread |
 | A firm's loans found without walking the city's book | done, 4% on four cores (report section 30) |
 | A long game's late months: a firm handing one building back asks from the weakest up, not all of them | done, 12% at year 40 (report section 31) |
+<<<<<<< HEAD
 | A July with firms looking for one to buy: every board's quote worked out once, on all cores | done, one such month from about 6 s to 1.3 (report section 32) |
+=======
+>>>>>>> origin/claude/realestate-game-claude-code-32bppd
 | Lot, borrower and lender names packed into numbers; the city's loans indexed by borrower in a second map; a talk's sides as an enum; only a month's text differences sent to the page; one codegen unit with fat LTO; the lender that could lend the most asked first | tried and left out: nothing beyond the noise, or more work than saved (report sections 28, 30 and 31) |
 | What one core still plays alone is spread thin, no function over 4% of it but the household register's own 9% | open |
 | `bench.ps1 -Cores 4` | next |

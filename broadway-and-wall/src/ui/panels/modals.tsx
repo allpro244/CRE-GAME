@@ -349,7 +349,6 @@ function AlertBody() {
         {ground && (
           <div className="ground-banner" aria-hidden="true">
             <span className="ground-banner-word">Ground lease</span>
-            <span className="ground-banner-sub">you rent out the land, not space in a building</span>
           </div>
         )}
         <div className="alert-kicker" title={a.kind === "swan" ? "A rare event that few saw coming" : undefined}>{kicker}</div>

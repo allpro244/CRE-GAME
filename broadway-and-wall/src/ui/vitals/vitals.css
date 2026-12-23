@@ -103,7 +103,7 @@
   padding: 12px 14px;
   border: 1px solid var(--card-line);
   border-radius: var(--r-md);
-  background: linear-gradient(to bottom, rgba(250, 247, 238, 0.99), rgba(242, 235, 217, 0.98));
+  background: rgba(250, 247, 238, 0.99);
   box-shadow: var(--edge-top), var(--lift-2);
   z-index: 61;
   pointer-events: auto;
@@ -136,10 +136,8 @@
 }
 .wf-kicker {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
   color: var(--ink-dim);
   margin: 10px 0 4px;
 }
@@ -151,7 +149,7 @@
   grid-template-columns: minmax(0, 1fr) 96px 90px;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .wf-compact .wf-row {
   grid-template-columns: minmax(0, 1fr) 56px 84px;

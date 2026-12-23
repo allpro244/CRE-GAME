@@ -193,8 +193,8 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let (worst, fore) = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[i];
         let _rooms = super::room::room_memo_scope();
-        let mut worst: Option<(String, ParcelRecord, f64)> = None;
-        let mut fore: Option<(String, ParcelRecord, f64, f64)> = None;
+        // the buildings it could hand back: the row's balance, what a desk lends against each, and its income
+        let mut could: Vec<(&String, ParcelRecord, f64, f64, f64)> = Vec::new();
         for bbl in &bbls {
             if s.holdings.get(bbl).is_some() { continue; }
             if only.is_none() && s.listings.iter().any(|l| &l.bbl == bbl && l.sellerId.as_deref() == Some(r.id.as_str())) { continue; }
@@ -204,22 +204,37 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
             let mk = mark::mark_asset(s, lp, r, &rec, true);
             if mk.v <= 0.0 { continue; }
             let ratio = street_refi(s, r, row, mark::asset_grade(r, &rec), mk.v, mk.noi).principal / mk.v;
-            if only.is_none() {
-                let o = seller::duress_offer(s, lp, recs, r, bbl, &rec, false, lot_for);
-                if row.balance.0 < seller::route_sale_net(o.price, s) {
-                    let cov = mk.noi / max(1.0, row.balance.0);
-                    if fore.as_ref().is_none_or(|f| cov < f.3) { fore = Some((bbl.clone(), rec, ratio, cov)); }
-                    continue;
-                }
-            }
-            if worst.as_ref().is_none_or(|w| ratio < w.2) { worst = Some((bbl.clone(), rec, ratio)); }
+            could.push((bbl, rec, ratio, mk.noi, row.balance.0));
         }
-        (worst, fore)
+        // What a forced sale of one would fetch takes a round of bids from every firm in town, and it is asked only to
+        // tell whether the sale would clear the loan: it hands back the weakest that would not, the first on its list of
+        // equals. So they are asked from the weakest up, and the first that would not is the one. Only where every one
+        // would clear it is the whole list asked, for the one foreclosed on. A read alone: no order of asking changes one.
+        let clears = |x: &(&String, ParcelRecord, f64, f64, f64)| x.4 < seller::route_sale_net(seller::duress_offer(s, lp, recs, r, x.0, &x.1, false, lot_for).price, s);
+        let mut by: Vec<usize> = (0..could.len()).collect();
+        by.sort_by(|&a, &b| could[a].2.partial_cmp(&could[b].2).unwrap_or(std::cmp::Ordering::Equal));
+        debug_assert!(could.iter().all(|x| !x.2.is_nan()), "a loan and a mark are numbers");
+        let worst = by.into_iter().find(|&k| only.is_some() || !clears(&could[k]));
+        #[cfg(debug_assertions)]
+        {
+            let mut w: Option<usize> = None;
+            for (k, x) in could.iter().enumerate() { if (only.is_some() || !clears(x)) && w.is_none_or(|w| x.2 < could[w].2) { w = Some(k); } }
+            assert_eq!(w, worst, "the weakest that a sale would not clear, in the list's order");
+        }
+        let mut fore: Option<(usize, f64)> = None;
+        if worst.is_none() {
+            for (k, x) in could.iter().enumerate() {
+                let cov = x.3 / max(1.0, x.4);
+                if fore.is_none_or(|f| cov < f.1) { fore = Some((k, cov)); }
+            }
+        }
+        let mut pick = |k: usize| { let x = could.swap_remove(k); (x.0.clone(), x.1) };
+        (worst.map(&mut pick), fore.map(|f| pick(f.0)))
     });
     let mut surplus = 0.0;
     let worst = match (worst, fore) {
-        (Some(w), _) => (w.0, w.1),
-        (None, Some(f)) if only.is_none() => { surplus = 1.0; (f.0, f.1) }
+        (Some(w), _) => w,
+        (None, Some(f)) if only.is_none() => { surplus = 1.0; f }
         _ => return false,
     };
     let (bbl, rec) = worst;

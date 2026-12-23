@@ -212,7 +212,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const filed = w.stage === "foreclosure";
   const extended = w.stage === "forbearance";
   // every cure is paid from cash, then the line (playerworkout.rs cure_workout)
-  const room = fundableNow(game, parcels);
+  const room = fundableNow(game, parcels, { bbl: w.bbl });
   const canCure = room >= w.cure;
   const couponOk = room >= loan.monthlyPmt;
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;

@@ -3,8 +3,7 @@
 //! as handed. A holding or a raise is passed as its bbl (`game.holdings[bbl]`, `game.raises[bbl]`); one that is not
 //! there answers null (the interface never asks it). Proved by test/rs-action.mjs (`read: true`).
 //!
-//! The quotes the actions price with answer here too, from the same functions: jv.rs (siteShareQuote,
-//! buyoutCost), leasehold.rs (leaseholdQuote, landBuybackCost), recap.rs (recapQuote), filings.rs (taxAppealQuote).
+//! The quotes the actions price with answer here too, from the same functions: jv.rs (buyoutCost), leasehold.rs (leaseholdQuote, landBuybackCost), recap.rs (recapQuote), filings.rs (taxAppealQuote).
 use serde_json::Value;
 use crate::month::sale::{vehicle_of, Vehicle};
 use crate::state::types::GameState;

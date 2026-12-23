@@ -1,3 +1,4 @@
+import { OwnerName } from "@/ui/kit/Owner";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import { stanceOf } from "@/shared/value";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -191,7 +192,7 @@ function ParcelPanelInner({
         <div className="panel-head">
           <div>
             <div className="panel-address">{rec.address}
-              {holding && <span className="chip chip-owned" style={{ marginLeft: 8, verticalAlign: "middle" }}>Owned</span>}
+              {holding && <span style={{ marginLeft: 8 }}><OwnerName game={game} bbl={holding.bbl} /></span>}
               {listing && !holding && <span className="chip chip-listed" style={{ marginLeft: 8, verticalAlign: "middle" }}>For sale</span>}
             </div>
           </div>
@@ -226,7 +227,7 @@ function ParcelPanelInner({
 
       {on("summary") && <div className="chip-row">
         {!dupe && <span className="chip" style={{ background: CLASS_COLOR[rec.class] }}>{useLabel(rec)}</span>}
-        {holding && !dupe && <span className="chip chip-owned">Owned</span>}
+        {holding && !dupe && <OwnerName game={game} bbl={holding.bbl} />}
         {holding?.groundLeased && game.groundLeases?.[selectedBBL] && (game.built?.[selectedBBL]?.bldgArea || game.groundLeases[selectedBBL].builtM !== undefined) && (
           <span className="chip">Tenant's building</span>
         )}

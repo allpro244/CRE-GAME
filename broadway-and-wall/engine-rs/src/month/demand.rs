@@ -416,7 +416,7 @@ pub(super) fn void_contract(s: &mut GameState, bbl: &str, why: &str) {
     let Some(t) = talks.remove(bbl) else { return };
     if talks.is_empty() { s.talks = None; }
     let dep = if t.agreed == Some(true) { or(t.deposit.as_ref(), 0.0) } else { 0.0 };
-    if dep > 0.0 { s.cash = JsNum(s.cash.0 + dep); log_books_bought(s, -dep); }
+    if dep > 0.0 { super::fund::return_deposit(s, &t); log_books_bought(s, -dep); }
     let tail = if dep > 0.0 { format!(". Your {} deposit is returned", fmt_m(dep)) } else { String::new() };
     news_at(s, "warn", format!("{why}{tail}."), None);
 }

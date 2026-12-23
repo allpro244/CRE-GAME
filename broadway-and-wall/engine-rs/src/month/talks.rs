@@ -62,10 +62,14 @@ fn pay_holder(s: &mut GameState, id: &str, amt: f64) {
 
 /// acquire.ts forfeitDeposit: the deposit is the seller's liquidated damages (a dead-deal cost on the player's books).
 pub(crate) fn forfeit_deposit(s: &mut GameState, t: &Talks) {
+    super::buy::drop_pick(s, &t.bbl);
     let dep = t.deposit.map_or(0.0, |v| v.0);
     if !(dep > 0.0) { return; }
     fund::log_books(s, "bought", -dep);
-    fund::log_books(s, "ga", dep);
+    // (the fund's part is the fund's loss, not yours)
+    let part = t.fundDeposit.map_or(0.0, |v| v.0);
+    if part > 0.0 { fund::log_books_fund(s, "ga", part); }
+    if dep > part { fund::log_books(s, "ga", dep - part); }
     note_psa(s, "player", true);
     let holder = |s: &GameState| s.streetDeedHolder.as_ref().and_then(|h| h.get(&t.bbl)).cloned();
     if t.offMarket == Some(true) {
@@ -91,7 +95,7 @@ pub fn mirror_talk(s: &mut GameState, n: &Negotiation, kind: SellerKind, name: &
         round: JsNum(round_n), maxRounds: JsNum(round_n + max(0.0, n.T.0 - s.month.0)), openedM: n.openedM,
         r#final: if theirs.is_some_and(|o| o.r#final == Some(true)) { Some(true) } else { None }, stalls: None,
         note: note.map(|x| x.to_string()).or(prev_note).unwrap_or_default(),
-        agreed: None, agreedPrice: None, closeByM: None, deposit: None, offMarket: None,
+        agreed: None, agreedPrice: None, closeByM: None, deposit: None, fundDeposit: None, offMarket: None,
     };
     s.talks.get_or_insert_with(JsMap::new).set(&n.bbl.clone(), t);
 }

@@ -1292,11 +1292,11 @@ function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void
     line("Land", land, cost, p.sf),
     line("Total cost", cost, 0, p.sf, { total: true }),
   ].filter(Boolean);
-  // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Your cash")
+  // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Equity")
   const repaid = d.need.whole > 0 ? d.need.whole - d.need.margin - cash : 0;
   const pays = [
     p.commitment > 0 && line("Loan", p.commitment, cost, 0),
-    line("Your cash", cash, cost, 0),
+    line("Equity", cash, cost, 0),
     line("Land", land, cost, 0),
     d.need.margin > 0 && fact("Overrun reserve", `+ ${usd(d.need.margin)}`),
     repaid > 500 && fact("Land loan payoff", `+ ${usd(repaid)}`),
@@ -1409,7 +1409,7 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
   else if (was.yoc === null && now.yoc !== null) rows.push({ k: "yield", v: pct2(now.yoc) });
   if (was.profit !== null && now.profit !== null) money("profit", was.profit, now.profit, (up) => (up ? "good" : "bad"));
   else if (was.profit === null && now.profit !== null) rows.push({ k: "profit", v: signed(now.profit), tone: now.profit < 0 ? "bad" : "good" });
-  money("your cash", was.cheque, now.cheque);
+  money("equity", was.cheque, now.cheque);
   // a study half written moves nothing yet: no receipt for it
   if (!rows.length && ks.every((k) => k === "study")) return null;
   return { head, rows };

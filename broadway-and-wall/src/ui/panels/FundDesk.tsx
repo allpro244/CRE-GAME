@@ -1,221 +1,251 @@
+import type { ReactNode } from "react";
+import type { GameState } from "@/shared/engineTypes";
+import type { ParcelTable } from "@/data/types";
+import type { PlayerFund } from "@/shared/types/engine/fund";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { fundRaiseQuote, fundCanBuy, successorBar, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundSplitOf } from "@/iface/gen/fund";
+import { fundRaiseQuote, fundCanBuy, successorBar, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap } from "@/iface/gen/fund";
 import { FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP } from "@/shared/fund";
 import { fundShareOf } from "@/iface/gen/vehicles";
-import { locRate } from "@/iface/gen/credit";
+import { locRate, spendable } from "@/iface/gen/credit";
 import { RAISE_M } from "@/shared/rivals";
-import { ownedHoldingValue, resolveRec } from "@/iface/gen/value";
+import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
-import { Big, Row } from "@/ui/panels/shared";
+import { deedMark, deedDebtService } from "@/ui/deedMarks";
+import { Facts } from "@/ui/Facts";
+import { Gloss } from "@/ui/Glossary";
+import { OwnerMark, OwnerShape, fundName, nextFundName } from "@/ui/kit/Owner";
 import { useNativeReads } from "@/state/nativeReads";
 
+const pc = (x: number) => `${Math.round(x * 100)}%`;
+const mult = (x: number) => `${x.toFixed(2)}x`;
+
+/** The yearly return on dated money, in and out by month; null when no single rate fits it or the record is not whole. */
+export function yearlyReturn(flows: [number, number][]): number | null {
+  if (!flows.some(([, v]) => v < 0) || !flows.some(([, v]) => v > 0)) return null;
+  const m0 = flows[0][0], at = (r: number) => flows.reduce((a, [m, v]) => a + v / Math.pow(1 + r, (m - m0) / 12), 0);
+  if (Math.max(...flows.map(([m]) => m)) - m0 < 12) return null;   // (under a year a yearly rate says nothing)
+  let lo = -0.99, hi = 10;
+  if (at(lo) * at(hi) > 0) return null;
+  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (at(lo) * at(mid) <= 0) hi = mid; else lo = mid; }
+  return (lo + hi) / 2;
+}
+
+/** The fund as its investors read it: what it is worth, what a sale today would pay each side, and their return. */
+function readFund(game: GameState, parcels: ParcelTable, f: PlayerFund) {
+  const deeds = Object.values(game.holdings).filter((h) => fundShareOf(game, h) > 0).map((h) => {
+    const share = fundShareOf(game, h), v = deedMark(game, parcels, h.bbl).v;
+    const debt = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
+    return { h, v, debt, share, eq: (v - debt) * share, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl };
+  });
+  const nav = f.cash + deeds.reduce((a, d) => a + d.eq, 0);
+  const w = waterfall(f, Math.max(0, Math.round(nav) - Math.round(f.gpAdvance ?? 0)));
+  const moves = f.moves ?? [], recorded = moves.reduce((a, x) => a + Math.max(0, x.amt), 0);
+  const whole = Math.abs(recorded - f.called) < 2;
+  const irr = whole ? yearlyReturn([...moves.map((x): [number, number] => [x.m, -(x.amt - (x.you ?? 0))]), [game.month, w.toLp]]) : null;
+  const lpCalled = f.called - f.gpCommit;
+  const lpPaid = f.lpDistributed ?? (f.called > 0 ? f.distributed - Math.round(f.distributed * (f.gpCommit / f.called)) : 0);
+  return { deeds, nav, w, moves, unlisted: Math.max(0, f.called - recorded), irr,
+    value: deeds.reduce((a, d) => a + d.v * d.share, 0), debt: deeds.reduce((a, d) => a + d.debt * d.share, 0),
+    moic: lpCalled > 0 ? (lpPaid + w.toLp) / lpCalled : 0, dpi: lpCalled > 0 ? lpPaid / lpCalled : 0 };
+}
+
+const Table = ({ head, rows, foot }: { head: string; rows: [ReactNode, ReactNode, boolean?][]; foot?: [ReactNode, ReactNode] }) => (
+  <table className="tb">
+    <thead><tr><th>{head}</th><th /></tr></thead>
+    <tbody>{rows.map(([k, v, bad], i) => <tr key={i}><td>{k}</td><td className={"n" + (bad ? " pf-bad" : "")}>{v}</td></tr>)}</tbody>
+    {foot && <tfoot><tr><td>{foot[0]}</td><td className="n">{foot[1]}</td></tr></tfoot>}
+  </table>
+);
+
+/** The terms, before you raise: what you pay, what you earn, and how long it runs. */
+function RaiseTerms({ game }: { game: GameState }) {
+  const q = fundRaiseQuote(game);
+  if (!q.ok) return <div className="pf-buy-small">{q.reason}</div>;
+  const n = nextFundName(game);
+  return (
+    <div className="fund-raise">
+      <Table head={`${n} terms`} rows={[
+        ["Target size", usd(q.size)],
+        ["Investors", q.who.join(", ")],
+        [`Your own money, ${pc(q.own / q.size)}`, `${usd(q.own)} at closing`],
+        ["Lawyers", `${usd(q.legal)} today`],
+        ["Management fee to you", `${(FUND_MGMT_FEE * 100).toFixed(2)}%/yr, ${usd(q.size * FUND_MGMT_FEE)}/yr at target`],
+        [<Gloss term="preferred return">Pref to investors</Gloss>, `${pc(FUND_PREF)}/yr`],
+        [<Gloss term="promote">Promote to you</Gloss>, `${pc(FUND_PROMOTE)} of profit after pref`],
+        ["Closes", `${monthLabel(game.month + q.raiseM)}, ${q.raiseM} mo`],
+        ["Called at closing", pc(q.firstCall)],
+        ["Buys for", `${q.buyM / 12} yr`],
+        ["Runs for", `${q.lifeM / 12} yr`],
+      ]} />
+      <div className="pf-buy-small">Can close below target. Under 25% of {game.fundHistory?.length ? "your last fund" : "target"}, it fails and the {usd(q.legal)} is lost.</div>
+      <div className="btn-row"><button type="button" className="btn btn-buy" onClick={() => useStore.getState().raiseFund()}>Raise {n}, {usd(q.legal)} today</button></div>
+    </div>
+  );
+}
+
+const FLOW: [string, string[]][] = [
+  ["Called", ["call"]], ["Rent after costs and debt", ["deed"]], ["Sales", ["sale"]], ["Interest", ["interest"]],
+  ["Purchases", ["purchase", "escrow", "deposit"]], ["Construction", ["build"]], ["Management fee", ["fee"]], ["Paid out", ["dist"]],
+];
+
 /**
- * THE FUND — optional second cash account. Balance-sheet path stays default;
- * this panel is how you raise, call, distribute, and choose which purse buys.
+ * THE FUNDS PAGE (FUND_SYSTEM_PLAN.md part 6): your fund and your own money in the same columns, where every dollar of
+ * the fund went, how far it is from paying promote, what you decide, and what its investors watch.
  */
 export function FundDesk() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const { raiseFund, callFundCapital, distributeFund } = useStore.getState();
-  const q = fundRaiseQuote(game);
-  const f = game.fund;
-  const live = f && !f.settled;
-  const fundDeeds = Object.values(game.holdings).filter((h) => fundShareOf(game, h) > 0).length;
-  const road = game.fundRaise;
-  /** What of a payout reaches the player: the fund's debt to them first, then their share of the split. */
-  const payout = (amount: number) => {
-    const back = Math.min(amount, Math.round(f!.gpAdvance ?? 0));
-    const w = waterfall(f!, amount - back);
-    return back + w.toGpCoinvest + w.promote;
-  };
-  // THE ROAD (fund.ts raiseFund): a raise in flight, where it stands and when it closes.
-  const roadRow = road ? (
-    <div className="grid">
-      <Row k="Raising a fund" v={`${usd(road.target)} target, started ${monthLabel(road.m)}, closes ${monthLabel(road.m + RAISE_M)}${live && f ? " after the current fund winds up" : ""}`}
-        title="Closes on commitments available then, up to the target. Cancelled if investors stop backing real estate." />
+  const { callFundCapital, distributeFund, openProperty } = useStore.getState();
+  const f = game.fund, live = f && !f.settled ? f : null, road = game.fundRaise;
+  const roadRow = road && (
+    <Table head="Raising" rows={[["Target", usd(road.target)], ["Closes", `${monthLabel(road.m + RAISE_M)}${live ? ", once the current fund is wound up" : ""}`]]} />
+  );
+  const failed = game.fundFailedM !== undefined && (
+    <div className="pf-buy-small pf-bad">{f?.defaultM !== undefined ? `Your last fund defaulted in ${monthLabel(f.defaultM)}. Its investors took the buildings.` : `Your last fund lost investors money, ${monthLabel(game.fundFailedM)}.`} It is on your record.</div>
+  );
+  if (!live) return (
+    <div className="page-section">
+      <div className="page-section-head">Funds</div>
+      {failed}
+      {roadRow ?? <RaiseTerms game={game} />}
+      <PastFunds game={game} />
     </div>
-  ) : null;
-  if (!live && !road && !q.ok && !(game.fundHistory ?? []).length) {
-    // Not raisable yet — say what it takes in one line rather than vanish, so
-    // the Capital menu's "Fund" door lands on something and the Manager goal
-    // has a visible first rung.
-    return (
-      <div className="page-section">
-        <div className="page-section-head has-gloss"
-          title={`10-year fund. ${(FUND_MGMT_FEE * 100).toFixed(2)}% management fee, ${Math.round(FUND_PREF * 100)}% pref, ${Math.round(FUND_PROMOTE * 100)}% promote.`}>
-          The fund
-        </div>
-        <div className="grid">
-          <div className="k">Status</div>
-          <div className="v">Not open</div>
-        </div>
-        <div className="hint">{q.reason}</div>
-        <div className="hint">Requires a stronger investor record.</div>
-      </div>
-    );
+  );
+  const r = readFund(game, parcels, live), name = fundName(game), sp = spendable(game, parcels);
+  let myV = 0, myD = 0;
+  for (const h of Object.values(game.holdings)) {
+    const part = (1 - fundShareOf(game, h)) * (1 - (h.jv?.share ?? 0));
+    if (part > 0) { myV += deedMark(game, parcels, h.bbl).v * part; myD += deedDebtService(game, parcels, h.bbl).debt * part; }
   }
+  const flows: Record<string, number> = live.flows ?? {}, named = new Set(FLOW.flatMap(([, k]) => k));
+  const other = Object.entries(flows).reduce((a, [k, v]) => a + (named.has(k) ? 0 : v), 0);
+  const uses = FLOW.map(([k, keys]): [string, number] => [k, keys.reduce((a, x) => a + (flows[x] ?? 0), 0)]).concat([["Your loans to it", other]]).filter(([, v]) => Math.abs(v) >= 500);
+  const capital = Math.max(0, live.called - (live.capReturned ?? 0)), owed = Math.round(live.gpAdvance ?? 0);
+  const toGo = capital + live.prefAccrued + owed - r.nav;
+  const d = fundDeployment(live, game.month), buying = fundCanBuy(game);
+  const reviewing = !live.deployUnmeasured && live.lpEndedM === undefined && game.month < live.investEndM && d.nextReviewM < live.investEndM;
+  const atRisk = reviewing && lpWouldEndPeriod(live, d.nextReviewM);
+  const payout = (x: number) => { const back = Math.min(x, owed), w = waterfall(live, x - back); return back + w.toGpCoinvest + w.promote; };
+  const addr = (b?: string) => (b ? resolveRec(parcels, game, b)?.address ?? b : "");
+  const conflicts = (game.fundConflicts ?? []).filter((c) => c.m >= live.raisedM).length;
   return (
     <div className="page-section">
-      <div className="page-section-head">The fund</div>
-      {game.fundFailedM !== undefined && (
-        <div className="hint" style={{ color: "var(--neg, #a33)" }}>
-          {f?.defaultM !== undefined
-            ? <>Your last fund defaulted in {monthLabel(f.defaultM)}. Advances from you passed {Math.round(FUND_BORROW_CAP * 100)}% of fund size. Investors removed you and took the buildings. </>
-            : <>Your last fund returned less than invested capital ({monthLabel(game.fundFailedM)}). </>}
-          Every investor can see it on your record.
+      <div className="page-section-head">Funds</div>
+      {failed}
+      <table className="tb fund-top">
+        <thead><tr><th /><th className="n">Cash</th><th className="n">Uncalled</th><th className="n">Value</th><th className="n">Debt</th><th className="n"><Gloss term="IRR" /></th><th className="n"><Gloss term="TVPI" /></th><th className="n"><Gloss term="DPI" /></th><th className="n">Fees to you</th><th className="n"><Gloss term="promote">Promote</Gloss> to you</th><th className="n">Buys until</th><th className="n">Ends</th></tr></thead>
+        <tbody>
+          <tr><td><OwnerShape kind="fund" /> {name}, {usd(live.size)}</td><td className="n">{usd(live.cash)}</td><td className="n">{usd(live.uncalled)}</td><td className="n">{usd(r.value)}</td><td className="n">{usd(r.debt)}</td>
+            <td className="n">{r.irr === null ? "" : `${(r.irr * 100).toFixed(1)}%`}</td><td className={"n" + (r.moic < 1 ? " pf-bad" : "")}>{mult(r.moic)}</td><td className="n">{mult(r.dpi)}</td>
+            <td className="n">{usd(live.feesPaid ?? 0)}</td><td className="n">{usd(live.promotePaid)}</td>
+            <td className={"n" + (live.lpEndedM !== undefined ? " pf-bad" : "")}>{live.lpEndedM !== undefined ? `Stopped ${monthLabel(live.lpEndedM)}` : buying ? monthLabel(live.investEndM) : `Ended ${monthLabel(live.investEndM)}`}</td>
+            <td className="n">{monthLabel(live.extendedTo ?? live.lifeEndM)}</td></tr>
+          <tr><td><OwnerShape kind="you" /> Your own</td><td className="n">{usd(game.cash)}</td><td className="n">Line {usd(sp.line)}</td><td className="n">{usd(myV)}</td><td className="n">{usd(myD)}</td><td colSpan={7} /></tr>
+        </tbody>
+      </table>
+      <div className="fund-cols">
+        <div>
+          {live.flows && <Table head={`${name}'s money`} rows={uses.map(([k, v]) => [k, usd(v)])} foot={["Cash", usd(live.cash)]} />}
+          {r.deeds.length > 0 && (
+            <table className="tb tb-pick">
+              <thead><tr><th>Buildings</th><th className="n">Value</th><th className="n">Debt</th><th className="n">Fund's equity</th><th className="n">Cash flow</th></tr></thead>
+              <tbody>{r.deeds.map((x) => (
+                <tr key={x.h.bbl} onClick={() => openProperty(x.h.bbl, "summary")}>
+                  <td><OwnerMark game={game} bbl={x.h.bbl} /> {x.addr}{x.share < 1 ? `, ${pc(x.share)}` : ""}{x.h.sale ? ", for sale" : ""}</td>
+                  <td className="n">{usd(x.v)}</td><td className="n">{usd(x.debt)}</td><td className={"n" + (x.eq < 0 ? " pf-bad" : "")}>{usd(x.eq)}</td><td className="n">{usd((deedMark(game, parcels, x.h.bbl).noi - deedDebtService(game, parcels, x.h.bbl).dsMo * 12) * x.share)}/yr</td>
+                </tr>))}</tbody>
+            </table>
+          )}
+          <div className="fund-acts">
+            <div>
+              <div className="tb-h">Call capital</div>
+              {live.uncalled <= 0 && <div className="pf-buy-small">Fully called.</div>}
+              {live.uncalled > 0 && <div className="btn-row">{[Math.round(live.uncalled * 0.5), live.uncalled].map((x, i) => (
+                <button key={i} type="button" className="btn" onClick={() => callFundCapital(x)}>Call {usd(x)}, {usd(x * live.pref)}/yr pref</button>))}</div>}
+            </div>
+            <div>
+              <div className="tb-h">Distribute</div>
+              {(game.month > live.investEndM || live.cash <= 0) && <div className="pf-buy-small">{game.month > live.investEndM ? `Quarterly, cash above ${usd(fundReserve(game))}.` : "No cash."}</div>}
+              {live.cash > 0 && <div className="btn-row">{[Math.round(live.cash * 0.5), live.cash].slice(live.cash < 100_000 ? 1 : 0).map((x) => (
+                <button key={x} type="button" className="btn" onClick={() => distributeFund(x)}>Distribute {usd(x)}, {usd(payout(x))} to you</button>))}</div>}
+            </div>
+          </div>
+          {(r.moves.length > 0 || r.unlisted > 1) && (
+            <table className="tb">
+              <thead><tr><th>Calls and distributions</th><th /><th className="n">Investors</th><th className="n">You</th></tr></thead>
+              <tbody>
+                {[...r.moves].reverse().slice(0, 12).map((x, i) => { const you = x.you ?? 0; return (
+                  <tr key={i}><td>{monthLabel(x.m)}</td><td>{x.amt < 0 ? "Distributed" : x.m === live.raisedM && you ? "Called at closing" : `Called${x.bbl ? `, ${addr(x.bbl)}` : ""}`}</td>
+                    <td className="n">{usd(-(x.amt - you))}</td><td className="n">{you ? usd(-you) : ""}</td></tr>); })}
+                {r.unlisted > 1 && <tr><td colSpan={2}>Called earlier</td><td className="n">{usd(-(r.unlisted - (r.moves.some((x) => x.amt > 0 && x.you) ? 0 : live.gpCommit)))}</td><td className="n">{r.moves.some((x) => x.amt > 0 && x.you) ? "" : usd(-live.gpCommit)}</td></tr>}
+              </tbody>
+            </table>
+          )}
         </div>
-      )}
-      {live && f ? (
-        <>
-          <div className="stat-strip">
-            <Big label="Fund cash" value={usd(f.cash)} />
-            <Big label="Called"  value={usd(f.called)} />
-            <Big label="Uncalled"  value={usd(f.uncalled)} />
-            <Big label="Distributed"  value={usd(f.distributed)} />
-            <Big label="Promote paid" title={`${Math.round(f.promote * 100)}% of profit after capital is returned with a ${(FUND_PREF * 100).toFixed(0)}% pref.`} value={usd(f.promotePaid)} />
-            <Big label="Pref owed" title={`${(FUND_PREF * 100).toFixed(0)}% a year on called capital, paid before promote.`} value={usd(f.prefAccrued)} bad={f.prefAccrued > 0} />
-          </div>
-          {(() => {
-            // WHAT THE VEHICLE IS WORTH, AND WHAT WINDING IT DOWN TODAY PAYS.
-            // NAV is the same equity portfolioMark counts (vehicle cash plus
-            // each deed's mark less its debt); the sponsor's line is the one
-            // already inside the top bar's net worth; the LP line is the
-            // waterfall after repaying advances. Fund DPI includes both partners.
-            // The investor track record compares only LP proceeds and LP calls.
-            // Whole fund deeds and deeds it co-owns, each at the fund's share.
-            const deeds = Object.values(game.holdings).filter((h) => fundShareOf(game, h) > 0).map((h) => {
-              const share = fundShareOf(game, h);
-              const v = ownedHoldingValue(game, parcels, h);
-              const debt = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
-              return { h, v, debt, share, eq: (v - debt) * share, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl };
-            });
-            const nav = f.cash + deeds.reduce((a, d) => a + d.eq, 0);
-            const gp = gpInterestInFund(f, nav);
-            const w = waterfall(f, Math.max(0, Math.round(nav) - Math.round(f.gpAdvance ?? 0)));
-            const dpi = f.called > 0 ? f.distributed / f.called : 0;
-            const tvpi = f.called > 0 ? (f.distributed + Math.max(0, nav)) / f.called : 0;
-            const lpCalled = f.called - f.gpCommit;
-            const lpPaid = f.lpDistributed ?? (f.called > 0 ? f.distributed - Math.round(f.distributed * (f.gpCommit / f.called)) : 0);
-            const endDpi = lpCalled > 0 ? (lpPaid + w.toLp) / lpCalled : 0;
-            const short = Math.round(lpPaid + w.toLp - lpCalled) < 0;
-            return (
-              <>
-                <div className="stat-strip">
-                  <Big label="NAV" title="Net Asset Value. Cash and appraised property less debt." value={usd(nav)} bad={nav < 0} />
-                  <Big label="Your share" title="Your capital plus promote if liquidated today." value={usd(gp)} />
-                  <Big label="DPI" title="Distributions to Paid-In. Cash returned / capital called." value={`${dpi.toFixed(2)}x`} />
-                  <Big label="TVPI" title="Total Value to Paid-In. Cash returned plus remaining value / capital called." value={`${tvpi.toFixed(2)}x`} bad={tvpi < 1} />
-                </div>
-                <div className="grid">
-                  <div className="k has-gloss"
-                    title={`${short ? "Below 1.00x hurts your record. " : ""}${f.extendedTo !== undefined ? `Unsold buildings must be bought at appraisal by ${monthLabel(f.extendedTo)}.` : `Fund ends ${monthLabel(f.lifeEndM)}, plus 2 yr for unsold buildings. Then you must buy them at appraisal.`}`}>
-                    Investors would get back
-                  </div>
-                  <div className={"v mono" + (short ? " v-bad" : "")}>{endDpi.toFixed(2)}x if liquidated today</div>
-                </div>
-                {deeds.length > 0 && (
-                  <table className="tbl" style={{ marginTop: 8 }}>
-                    <thead><tr><th>Fund property</th><th className="num">Fund share</th><th className="num">Value</th><th className="num">Debt</th><th className="num">Fund equity</th></tr></thead>
-                    <tbody>
-                      {deeds.map((d) => (
-                        <tr key={d.h.bbl} onClick={() => useStore.getState().openProperty(d.h.bbl, "summary")}>
-                          <td>{d.addr}{d.h.sale ? ", for sale" : ""}</td>
-                          <td className="num">{d.share < 1 ? `${Math.round(d.share * 100)}%, you ${100 - Math.round(d.share * 100)}%` : "100%"}</td>
-                          <td className="num">{usd(d.v)}</td>
-                          <td className="num">{usd(d.debt)}</td>
-                          <td className={"num" + (d.eq < 0 ? " neg" : "")}>{usd(d.eq)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </>
-            );
-          })()}
-          <div className="grid">
-            <Row k="Raised" v={`${usd(f.size)}, ${monthLabel(f.raisedM)}`} />
-            {f.lpEndedM !== undefined ? (
-              <Row k="Investment period" v={`Ended by investor vote ${monthLabel(f.lpEndedM)}, slow deployment`} bad title="Fee on invested capital only. Spare cash is distributed quarterly." />
-            ) : (() => {
-              const d = fundDeployment(f, game.month);
-              // A fund from an old save whose draws were never recorded (fund.ts deployUnmeasured): no figure, no review.
-              const reviewing = !f.deployUnmeasured && game.month < f.investEndM && d.nextReviewM < f.investEndM;
-              return (
-                <Row k="Investment period"
-                  v={`${fundCanBuy(game) ? "To" : "Ended"} ${monthLabel(f.investEndM)}, `
-                    + (f.deployUnmeasured ? "invested amount not recorded" : `${usd(d.deployed)} of ${usd(f.size)} invested`)
-                    + (reviewing ? `, review ${monthLabel(d.nextReviewM)}` : "")
-                    + (reviewing && d.behindM > 0 ? `, ${Math.round(d.behindM)} mo behind` : "")}
-                  bad={reviewing && lpWouldEndPeriod(f, d.nextReviewM)}
-                  title={`Reviewed yearly. ${FUND_LP_REVIEW_M} mo or more behind schedule ends the investment period.`} />
-              );
-            })()}
-            <Row k="Fund ends" v={monthLabel(f.lifeEndM)} />
-            <Row k="Waterfall" v={`Return of capital, ${(FUND_PREF * 100).toFixed(0)}% pref, then ${(FUND_PROMOTE * 100).toFixed(0)}% promote to you`} />
-            {f.mgmtFee ? <Row k="Management fee" v={`${(f.mgmtFee * 100).toFixed(2)}%/yr, ${usd(f.feesPaid ?? 0)} earned to date`} title="On fund size during the investment period, then on invested capital." /> : null}
-            <Row k="Buildings" v={`${fundDeeds}`} />
-            <Row k="Distributions" v={game.month > f.investEndM
-              ? `Quarterly, cash above ${usd(fundReserve(game))}${f.lastDistM !== undefined ? `, last ${monthLabel(f.lastDistM)}` : ""}`
-              : `Quarterly from ${monthLabel(f.investEndM)}`} />
-            {(f.gpAdvance ?? 0) > 0 && (
-              <Row k="Sponsor advances"
-                v={`${usd(f.gpAdvance ?? 0)} at ${locRate(game).toFixed(2)}%. Above ${usd(fundAdvanceCap(f))} the fund defaults and investors take the buildings`} bad
-                title={`Repaid first, with interest (${usd(f.advInterest ?? 0)} to date). Limit ${Math.round(FUND_BORROW_CAP * 100)}% of fund size.`} />
-            )}
-          </div>
-          <div className="btn-row">
-            {f.uncalled <= 0 ? <button className="btn" disabled>Fully called</button> : [Math.round(f.uncalled * 0.5), f.uncalled].map((x, i) => (
-              <button key={i} className="btn" onClick={() => callFundCapital(x)}
-                title={`${(FUND_PREF * 100).toFixed(0)}% pref accrues from the call.`}>
-                Call {i ? "all " : ""}{usd(x)}
-              </button>
-            ))}
-            {f.cash <= 0 ? <button className="btn" disabled>No cash to distribute</button> : [Math.round(f.cash * 0.5), f.cash].slice(f.cash < 100_000 ? 1 : 0).map((x) => {
-              const yours = payout(x);
-              return (
-                <button key={x} className="btn" onClick={() => distributeFund(x)}
-                  title={`${usd(x - yours)} to investors, ${usd(yours)} to you.`}>
-                  Distribute {x === f.cash ? "all " : ""}{usd(x)}, {usd(yours)} yours
-                </button>
-              );
-            })}
-          </div>
-          <div className="hint">
-            {fundCanBuy(game)
-              ? `New deals: fund ${Math.round(fundSplitOf(game) * 100)}%, you ${100 - Math.round(fundSplitOf(game) * 100)}%. Set per deal.`
-              : "Investment period over. New deals are 100% yours."}
-            {(game.fundConflicts?.length ?? 0) > 0 && ` Fund-eligible deals you kept, seen by investors: ${game.fundConflicts!.length}.`}
-          </div>
-          {roadRow}
-          {!road && (
-            <div className="hint">{successorBar(f, game.month) ?? q.reason}</div>
-          )}
-          {q.ok && (
-            <div className="btn-row">
-              <button className="btn btn-buy" onClick={() => raiseFund()}>
-                Raise next fund, {usd(q.size)}
-              </button>
-            </div>
-          )}
+        <div>
+          <Table head="Until you earn promote" rows={[
+            ["Capital to return", usd(capital)],
+            [<><Gloss term="preferred return">Pref</Gloss> owed, {pc(live.pref)}/yr</>, usd(live.prefAccrued)],
+            ...(owed > 0 ? [["Owed to you first", usd(owed)] as [string, string]] : []),
+            ["Fund value today", usd(r.nav)],
+          ]} foot={toGo > 0 ? ["Short by", <span key="s" className="pf-bad">{usd(toGo)}</span>] : ["Promote if sold today", usd(r.w.promote)]} />
+          <Table head={`Your pay from ${name}`} rows={[
+            [`Fees, ${((live.mgmtFee ?? 0) * 100).toFixed(2)}%/yr`, `${usd(live.feesPaid ?? 0)} so far`],
+            [`Your ${pc(live.gpCommit / live.size)}, worth today`, usd(r.w.toGpCoinvest)],
+            ["Promote paid", usd(live.promotePaid)],
+          ]} foot={["In your net worth", usd(gpInterestInFund(live, r.nav))]} />
+          <Table head="What investors watch" rows={[
+            ["Invested", live.deployUnmeasured ? "Not recorded in this save" : `${usd(d.deployed)} of ${usd(live.size)}`],
+            ...(reviewing ? [["Pace", d.behindM > 0 ? `${Math.round(d.behindM)} mo behind` : `${Math.round(-d.behindM)} mo ahead`, atRisk || d.behindM >= FUND_LP_REVIEW_M / 2] as [string, string, boolean],
+              ["Yearly vote", `${monthLabel(d.nextReviewM)}, buying ends at ${FUND_LP_REVIEW_M} mo behind`, atRisk] as [string, string, boolean]] : []),
+            ["Deals you kept", String(conflicts), conflicts > 0],
+          ]} />
+          {owed > 0 && <Table head="Your loan to it" rows={[["Owed to you", `${usd(owed)} at ${locRate(game).toFixed(2)}%`], [`Limit, ${pc(FUND_BORROW_CAP)} of size`, usd(fundAdvanceCap(live)), owed > fundAdvanceCap(live) * 0.7], ["Past the limit", "Investors take the buildings", true]]} />}
+        </div>
+      </div>
+      <div className="tb-h">Next fund</div>
+      {roadRow ?? (successorBar(live, game.month) ? <div className="pf-buy-small">{successorBar(live, game.month)}</div> : <RaiseTerms game={game} />)}
+      <PastFunds game={game} />
+    </div>
+  );
+}
 
-        </>
-      ) : (
-        <>
-          {roadRow}
-          {!road && <div className="hint">{q.reason}</div>}
-          {/* A greyed "Cannot raise" said nothing the line above did not;
-              the button appears when there is a raise to press. */}
-          {q.ok && (
-            <div className="btn-row">
-              <button className="btn btn-buy" onClick={() => raiseFund()}>
-                Raise fund, {usd(q.size)}
-              </button>
-            </div>
-          )}
-        </>
-      )}
+function PastFunds({ game }: { game: GameState }) {
+  const h = game.fundHistory ?? [];
+  if (!h.length) return null;
+  return (
+    <table className="tb">
+      <thead><tr><th>Past funds</th><th className="n">Size</th><th className="n">Called</th><th className="n">Distributed</th><th className="n"><Gloss term="DPI" /></th></tr></thead>
+      <tbody>{h.map((x, i) => <tr key={i}><td>{monthLabel(x.raisedM)} to {monthLabel(x.closedM)}</td><td className="n">{usd(x.size)}</td><td className="n">{usd(x.called)}</td><td className="n">{usd(x.distributed)}</td><td className={"n" + (x.distributed < x.called ? " pf-bad" : "")}>{x.called > 0 ? mult(x.distributed / x.called) : ""}</td></tr>)}</tbody>
+    </table>
+  );
+}
+
+/** The day a fund closes: its size, its cash, its terms, and where to start. Shown once, when it happens. */
+export function FundClosedCard() {
+  useNativeReads();
+  const game = useStore((s) => s.game), open = useStore((s) => s.fundCard);
+  const f = game?.fund;
+  if (!open || !game || !f || f.settled) return null;
+  const close = () => useStore.setState({ fundCard: false });
+  const rows: [ReactNode, string][] = [
+    ["Size", usd(f.size)], ["Your own money", usd(f.gpCommit)], ["Cash now", usd(f.cash)], ["Uncalled", usd(f.uncalled)],
+    ["Management fee to you", `${((f.mgmtFee ?? 0) * 100).toFixed(2)}%/yr`], [<Gloss key="p" term="preferred return">Pref to investors</Gloss>, `${pc(f.pref)}/yr`], [<Gloss key="q" term="promote">Promote to you</Gloss>, `${pc(f.promote)} of profit after pref`],
+    ["Buys until", monthLabel(f.investEndM)], ["Ends", monthLabel(f.lifeEndM)],
+  ];
+  return (
+    <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="fund-title" onClick={close}>
+      <div className="delivery-stamp year-review-card" onClick={(e) => e.stopPropagation()}>
+        <div className="delivery-title" id="fund-title">{fundName(game)} closed at {usd(f.size)}</div>
+        <Facts rows={rows} />
+        <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-primary" onClick={() => { useStore.getState().setPage("market"); close(); }}>Find a deal</button>
+          <button type="button" className="btn" onClick={() => { useStore.getState().setPage("investors", "Funds"); close(); }}>Funds page</button>
+          <button type="button" className="btn" data-esc onClick={close}>Close</button>
+        </div>
+      </div>
     </div>
   );
 }

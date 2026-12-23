@@ -81,6 +81,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   g = d.s;
   ok("promote after pref: GP received the 20% promote plus its co-invest share", w.promote === 200_000 && g.cash === cash0 + w.promote + w.toGpCoinvest, `cash +${g.cash - cash0} vs ${w.promote + w.toGpCoinvest}`);
   ok("promote after pref: 80% to the capital accounts", g.fund.distributed === 5_800_000);
+  ok("the payout is one line on the fund's record, your part of it said", g.fund.moves?.length === 1 && g.fund.moves[0].amt === -1_000_000 && g.fund.moves[0].you <= -200_000, JSON.stringify(g.fund.moves));
   ok("promote after pref: Δliq = −LP share", Math.abs((liq0 - E.totalLiquidity(g)) - w.toLp) < 1, `${liq0 - E.totalLiquidity(g)} vs ${w.toLp}`);
 }
 
@@ -134,11 +135,17 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   // The co-invest is the one unbooked move out of GP cash that month (a
   // transfer into the vehicle); every other movement of an idle sponsor's
   // cash is on its books.
-  const booked = bookFlow(g) - flow0;
+  // (the bank's interest on the new fund's cash is on the books too, and the fund's)
+  const booked = bookFlow(g) - flow0 - (g.fund.flows?.interest ?? 0);
   ok("GP co-invest left GP cash", g.fund.gpCommit > 0 && Math.abs((g.cash - cash0) - (booked - g.fund.gpCommit)) < 2, `Δcash ${g.cash - cash0}, booked ${booked}, co-invest ${g.fund.gpCommit}`);
   ok("uncalled positive", g.fund.uncalled > 0);
   ok("lpCalled on books", (g.books?.reduce((a, y) => a + (y.lpCalled ?? 0), 0) ?? 0) > 0);
-  ok("the fund split defaults to 100% after a raise", g.fundSplit === 1 && E.fundSplitOf(g) === 1);
+  {
+    const all = g.listings.map((l) => [l, E.buyQuote(g, parcels, l.bbl, l.ask, "cash").equity]), have = g.fund.cash + g.fund.uncalled;
+    const yes = all.find(([, q]) => q <= have), no = { ...structuredClone(g), fund: { ...g.fund, cash: 1000, uncalled: 0 } };
+    ok("a new deal is the fund's when it can pay for all of it", g.fundSplit === undefined && !!yes && E.fundSplitOf(g, parcels, yes[0].bbl, yes[0].ask) === 1);
+    ok("and yours when it cannot", E.fundSplitOf(no, parcels, yes[0].bbl, yes[0].ask) === 0);
+  }
   const open1 = ["local", "family", "endowment"].reduce((a, id) => a + E.poolLeft(g, id), 0);
   ok("the raise drew the LPs' money out of the pool", open1 <= openPre - (g.fund.size - g.fund.gpCommit - (g.fund.ffCommit ?? 0)) + 100, `${openPre} → ${open1}`);
   ok("the friends-and-family commitment ties up the network", (g.fund.ffCommit ?? 0) > 0 && E.ffAvailable(g) < E.ffNetwork(g).cap, `ff ${g.fund.ffCommit}`);
@@ -259,6 +266,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   const lp1 = (g.books ?? []).reduce((a, e) => a + (e.lpCalled ?? 0), 0);
   ok("a deal bigger than vehicle cash calls the shortfall", !!bought && called > 0 && g.fund.uncalled === 15_000_000 - called && g.fund.cash >= 0, `called ${called}, cash ${g.fund.cash}`);
   ok("the call is on the ledger as LP equity in", Math.abs((lp1 - lp0) - called) < 1);
+  ok("the call is a line on the fund's record, for the building that needed it", (g.fund.moves ?? []).filter((x) => x.amt > 0).reduce((a, x) => a + x.amt, 0) === called && g.fund.moves.some((x) => x.bbl), JSON.stringify(g.fund.moves));
 }
 
 // THE VEHICLE NEVER OVERDRAWS (F19). A deposit handed back from a vehicle

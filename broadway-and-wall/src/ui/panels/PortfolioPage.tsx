@@ -1,3 +1,4 @@
+import { OwnerMark, fundName, fundPart, purseWords } from "@/ui/kit/Owner";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { derive } from "@/ui/derive";
 import { createPortal } from "react-dom";
@@ -262,6 +263,9 @@ export function PortfolioPage() {
     };
   })();
 
+  // the fund's part of a building is its own, never in a figure called yours
+  const shared = rows.some((x) => fundPart(game, x.h) > 0);
+  const mine = (of: (x: PRow) => number) => rows.reduce((a, x) => a + (1 - fundPart(game, x.h)) * of(x), 0);
   // the buildings alone: a lot has no floor area to divide by
   const built = rows.filter((r) => r.rec && r.rec.class !== "land" && (r.rec.bldgArea ?? 0) > 0);
   const builtSf = built.reduce((a, r) => a + (r.rec!.bldgArea ?? 0), 0);
@@ -284,9 +288,9 @@ export function PortfolioPage() {
               {defaults.map((w) => {
                 const r = resolveRec(parcels, game, w.bbl);
                 const loan = game.holdings[w.bbl] ? defaultedLoan(w, game.holdings[w.bbl]) : null;
-                const couponOk = !!loan && fundableNow(game, parcels) >= loan.monthlyPmt;
+                const couponOk = !!loan && fundableNow(game, parcels, { bbl: w.bbl }) >= loan.monthlyPmt;
                 const q = payoffQuote(game, parcels, w.bbl);
-                const has = fundableNow(game, parcels);
+                const has = fundableNow(game, parcels, { bbl: w.bbl });
                 return (
                   <tr key={w.bbl}>
                     <td><button type="button" className="tb-link" onClick={() => open(w.bbl)}>{r?.address ?? w.bbl}</button></td>
@@ -297,7 +301,7 @@ export function PortfolioPage() {
                           : `In default. Lender can file for foreclosure from ${monthLabel(w.decideM)}`}</td>
                     <td className="n">{usd(w.cure)}
                       {q?.open && <>{" "}<button type="button" className="btn btn-sm" disabled={has < q.px}
-                        title={has < q.px ? `Cash and credit ${usd(has)}` : undefined}
+                        title={has < q.px ? `${purseWords(game, w.bbl)} ${usd(has)}` : undefined}
                         onClick={() => useStore.getState().payOffAtDiscount(w.bbl)}>
                         Settle for {usd(q.px)}, owed {usd(q.bal)}
                       </button></>}
@@ -315,6 +319,8 @@ export function PortfolioPage() {
           <thead><tr><th>Portfolio</th><th className="n">{[built.length || !rows.length ? count(built.length, "building") : "", lots > 0 ? count(lots, "lot") : ""].filter(Boolean).join(", ")}</th></tr></thead>
           <tbody>
             <tr><td>Equity</td><td className={"n" + (totV - totD < 0 ? " neg" : "")}><b>{usd(totV - totD)}</b></td></tr>
+            {shared && <tr><td>{fundName(game)}'s part</td><td className="n">{usd(totV - totD - mine((x) => x.equity))}</td></tr>}
+            {shared && <tr><td>Your part</td><td className={"n" + (mine((x) => x.equity) < 0 ? " neg" : "")}><b>{usd(mine((x) => x.equity))}</b></td></tr>}
             <tr><td>Cost basis</td><td className="n">{usd(cost)}</td></tr>
             <tr><td>Unrealized gain</td><td className={"n" + (gain < 0 ? " neg" : "")}>{usdSigned(gain)}, {cost > 0 ? pctSigned(gain / cost, 0) : "0%"}</td></tr>
             {/* PER FOOT (owner, 2026-11-30): what the book is worth a foot against what it cost. */}
@@ -368,7 +374,7 @@ export function PortfolioPage() {
         {bundling && rows.some((r) => onFundBook(game, r.h.bbl)) && (
           <button className="btn"
             onClick={() => setBundle(rows.filter((r) => !game.developments[r.h.bbl] && onFundBook(game, r.h.bbl)).map((r) => r.h.bbl))}>
-            Select all in fund
+            Select all in {fundName(game)}
           </button>
         )}
       </div>
@@ -431,7 +437,7 @@ export function PortfolioPage() {
             // the lender's test looks back a year: today's income can already be under it (the building's debt card says the same)
             const nowCover = h.loan && ds > 0 ? noi / 12 / ds : null;
             const fallen = nowCover !== null && cover !== null && h.loan!.minDSCR > 0 && cover >= h.loan!.minDSCR && nowCover < h.loan!.minDSCR;
-            const wkPaid = !!wk && fundableNow(game, parcels) >= (defaultedLoan(wk, h)?.monthlyPmt ?? Infinity);
+            const wkPaid = !!wk && fundableNow(game, parcels, { bbl: h.bbl }) >= (defaultedLoan(wk, h)?.monthlyPmt ?? Infinity);
             // THE MARKET BESIDE THE ROW'S OWN RENT (owner, 2026-12-12). `rentPsf` is
             // every lease on the roll at its contract rent and the let flats at what
             // they pay, over the feet let. The market is weighted the same way and is
@@ -466,9 +472,6 @@ export function PortfolioPage() {
               game.groundLeases?.[h.bbl] ? "ground leased" : h.groundOffer ? "ground lease offered" : null,
               h.devDraft && !dv ? "draft plan" : null,
               !h.loan && game.facility?.bbls.includes(h.bbl) ? "in portfolio facility" : null,
-              // A deed the fund co-owns says whose it is (coinvest).
-              h.fundShare && game.fund && !game.fund.settled ? `fund ${Math.round(h.fundShare * 100)}%, you ${100 - Math.round(h.fundShare * 100)}%`
-                : onFundBook(game, h.bbl) ? "fund" : null,
             ].filter(Boolean).join("; ");
             // THE ROW'S VERBS, ONE MENU. Every action the row offered is
             // still here; each opens the same desk under the row it did.
@@ -488,10 +491,10 @@ export function PortfolioPage() {
             });
             if (h.loan && !game.facility?.bbls?.includes(h.bbl)) {
               const due = payOffDue(h.loan, game.month, game.econ);
-              const canPay = fundableNow(game, parcels) >= due.due;
+              const canPay = fundableNow(game, parcels, { bbl: h.bbl }) >= due.due;
               menu.push({
                 label: `Pay off, ${usd(due.due)}`,
-                why: canPay ? undefined : `Cash and credit ${usd(fundableNow(game, parcels))}`,
+                why: canPay ? undefined : `${purseWords(game, h.bbl)} ${usd(fundableNow(game, parcels, { bbl: h.bbl }))}`,
                 note: due.penalty > 0 ? `Includes ${usd(due.penalty)} prepayment penalty` : undefined,
                 act: () => useStore.getState().payOffLoan(h.bbl),
               });
@@ -545,7 +548,7 @@ export function PortfolioPage() {
               {ranked && <td className="num dim">{i + 1}</td>}
               <td className="book-prop">
                 <div className="book-prop-in">
-                <span className="book-addr">{rec?.address ?? h.bbl}</span>
+                <span className="book-addr"><OwnerMark game={game} bbl={h.bbl} />{rec?.address ?? h.bbl}</span>
                 <span className="book-under">
                 {bits && <span className={"book-bits " + (wk || fallen ? "neg" : "dim")}>{bits[0].toUpperCase() + bits.slice(1)}</span>}
                 {/* NEEDS YOU (§5): the docket's rows for this building, a link each */}

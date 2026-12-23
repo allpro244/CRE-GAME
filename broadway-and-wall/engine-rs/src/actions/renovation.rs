@@ -45,9 +45,9 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
         let required = cost + dep;
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = streetmonth::DeskViews::new(p);
-        let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
+        let total = credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl);
         if total < required {
-            return Outcome::err(format!("Work, tenant buyouts and deposit returns cost {}, available {} ({} cash, {} line of credit).", money(required), money(total), money(cash), money(line)));
+            return Outcome::err(format!("Work, tenant buyouts and deposit returns cost {}, available {} ({}).", money(required), money(total), credit::pot_words(s, &mut dv, p, &mut snap, bbl)));
         }
         credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
         // Keep full cash capex and deed cash flows. Only surrender cost is a

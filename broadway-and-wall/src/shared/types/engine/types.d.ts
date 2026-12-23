@@ -4952,12 +4952,20 @@ export interface GameState {
     fundPay?: boolean;
     /**
      * THE FUND'S SHARE OF THE NEXT PURCHASE'S EQUITY, 0-1 (coinvest, 2026-12):
-     * the split the player set on the buy screen. 1 is a whole fund deed (the
+     * what a save from before `fundPicks` had set; it answers one more deal and is
+     * cleared by its closing. 1 is a whole fund deed (the
      * old `fundPay` on), 0 a balance-sheet deed, anything between a deed the
      * fund co-owns (`Holding.fundShare`). Read through fund.ts `fundSplitOf`,
      * which falls back to the retired `fundPay` flag on a save written before.
      */
     fundSplit?: number;
+    /**
+     * WHO PAYS, deal by deal: the fund's share of each building you are buying,
+     * 0-1, by parcel. Set by the control on the deal and kept at signing; gone
+     * when the deal closes or dies. A deal with none is the fund's when it can
+     * pay for all of it, and yours when it cannot (fund.ts `fundSplitOf`).
+     */
+    fundPicks?: Record<string, number>;
     /**
      * ALLOCATION CONFLICTS the LPs have seen (fund.ts recordAllocation): a deal
      * inside the fund's mandate, bought in its investment period, that gave
@@ -6057,7 +6065,7 @@ export declare function moveDeposit(s: GameState, h: Holding | undefined, amt: n
  * deposit, the sponsor's buy-in at the wind-down, a GP advance paid into the
  * purse (only an old save's overdraft, converted on load — save.ts).
  */
-export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee" | "advance";
+export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee" | "advance" | "interest" | "escrow";
 /**
  * THE ONE WRITE TO A VEHICLE'S CASH. Moves `amt` (signed) and records it on
  * the vehicle's own ledger by kind, so `invariants.ts` can hold the purse to
@@ -6413,6 +6421,8 @@ export interface Talks {
      * closing and gone if the clock runs out.
      */
     deposit?: number;
+    /** The part of `deposit` the fund paid. The rest is yours. */
+    fundDeposit?: number;
     /** Struck on an off-market approach, not a listing — there is no tape entry to keep alive. */
     offMarket?: boolean;
 }

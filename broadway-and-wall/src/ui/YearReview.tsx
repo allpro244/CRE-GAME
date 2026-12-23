@@ -7,6 +7,7 @@ import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { openViewOn } from "@/ui/panels/shared";
 import { nth, usd, usdSigned, pctSigned } from "@/ui/format";
+import { FundPayout, PayoutButton } from "@/ui/panels/FundPayout";
 import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
@@ -154,8 +155,10 @@ export function ExitCard() {
           [<Gloss key="m" term="equity multiple">Equity multiple</Gloss>, `${((e.equityOut ?? 0) / e.equityIn).toFixed(2)}x`, (e.equityOut ?? 0) < e.equityIn ? "neg" : ""],
           [<Gloss key="i" term="IRR" />, e.irr != null ? pctSigned(e.irr) : "None", e.irr != null && e.irr < 0 ? "neg" : ""],
         ]} /> : null}
+        {card.fund && <FundPayout game={game} />}
         <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" data-esc onClick={dismiss}>Close</button>
+          {card.fund && <PayoutButton game={game} done={dismiss} />}
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("market"); dismiss(); }}>Market</button>
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("portfolio", "Sales record"); dismiss(); }}>Sales record</button>
         </div>

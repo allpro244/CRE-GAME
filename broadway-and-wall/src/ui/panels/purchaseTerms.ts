@@ -41,13 +41,13 @@ export function purchaseOffers(read: (id: string, lev: number) => Quote) {
   return { quoteOf, select };
 }
 
-// buyQuote already nets transferred tenant deposits. The earnest deposit is
-// credited to the sponsor before the fund and sponsor meet their own shares.
-export function purchaseFunding(quote: Quote, posted: number, split: number, ownPurse: number, fundPurse: number, cash = 0) {
+// buyQuote already nets transferred tenant deposits. The earnest deposit is credited to whoever paid it:
+// `fundPosted` of `posted` came from the fund, the rest from you.
+export function purchaseFunding(quote: Quote, posted: number, split: number, ownPurse: number, fundPurse: number, cash = 0, fundPosted = 0) {
   const { principal, equity } = quote;
   const fundPart = split >= 1 ? equity : Math.round(equity * split);
-  const sponsorDue = Math.max(0, equity - fundPart - posted);
-  const fundShort = fundPart > 0 ? Math.max(0, fundPart - fundPurse) : 0;
+  const sponsorDue = Math.max(0, equity - fundPart - (posted - fundPosted));
+  const fundShort = fundPart > 0 ? Math.max(0, fundPart - fundPosted - fundPurse) : 0;
   // cash under zero has to be raised first, before a dollar of it can close anything
   const ownShort = sponsorDue > ownPurse ? sponsorDue - ownPurse + Math.max(0, -cash) : 0;
   const short = fundShort + ownShort;
@@ -62,9 +62,8 @@ export const fixed = (x: number, digits: number): string => x.toFixed(digits).re
 /** The dollars that leave your hands the day a price is agreed. */
 export const depositAt = (price: number) => Math.round(price * DEPOSIT_PCT);
 
-/** Why a price cannot be agreed today: the deposit is paid from cash and the line of credit on the spot. */
-export function depositShortLine(price: number, purse: number, cash = 0): string | null {
-  const due = depositAt(price);
+/** Why a price cannot be agreed today: your part of the deposit is paid from cash and the line of credit on the spot. */
+export function depositShortLine(price: number, purse: number, cash = 0, due = depositAt(price)): string | null {
   return due > purse ? `Deposit on ${usd(price)}: ${usd(due)}. ${cash < 0 ? `Cash is overdrawn ${usd(-cash)}` : `Available: ${usd(Math.max(0, purse))}`}.` : null;
 }
 

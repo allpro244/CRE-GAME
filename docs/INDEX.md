@@ -4,7 +4,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 
 - Any words the player reads (rules, approved terms, format, the check that enforces them): `ui-revamp/STYLE_GUIDE.md`; screens and word counts: `ui-revamp/SLOP_SCREENS.md`.
 - What was left open on 2026-12-22 (pull requests, choices for the owner, 16 confirmed bugs with their fix hints): `docs/OPEN_ITEMS_2026-12-22.md`.
-- Investor funds / GP and LP / who pays for a deal (findings, mockups and build order; for the owner to approve, 2026-12-23): `broadway-and-wall/FUND_SYSTEM_PLAN.md`.
+- Investor funds / GP and LP / who pays for a deal (findings, mockups and build order; approved 2026-12-23, steps 1 to 5 built): `broadway-and-wall/FUND_SYSTEM_PLAN.md`.
 - Before debt, lender or rival-debt work: `broadway-and-wall/BANKING.md`
   (the loan book, the price law, and the handoff for rival per-loan debt).
 - Lenders' appraisals (a refinance reads January's value; one appraisal per loan date; desks differ in terms, not values) and the missing credit cycle: `broadway-and-wall/LENDER_APPRAISAL_PLAN.md` (plan for the owner, 2026-12-12; findings in `PLAYTEST_ECONOMY.md`).

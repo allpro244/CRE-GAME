@@ -52,7 +52,9 @@ pub fn player_band(s: &GameState) -> &'static str { s.reputation.as_ref().map_or
 
 /// fund.ts FUND_GP_COINVEST, FUND_LIFE_M; rivals.ts RAISE_M.
 const FUND_GP_COINVEST: f64 = 0.03;
-const FUND_LIFE_M: f64 = 120.0;
+pub(crate) const FUND_LIFE_M: f64 = 120.0;
+/// The part of the investors' money called the day the fund closes.
+pub(crate) const FIRST_CALL: f64 = 0.25;
 const RAISE_M: f64 = 14.0;
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
@@ -107,7 +109,7 @@ fn close_fund_raise(s: &mut GameState) {
         return;
     }
     let lp_commit = size - gp_commit;
-    let lp_called0 = round(lp_commit * (1.0 - 0.75));
+    let lp_called0 = round(lp_commit * FIRST_CALL);
     let gp_called0 = gp_commit;
     s.cash = JsNum(s.cash.0 - gp_called0);
     super::fund::log_books(s, "lpCalled", lp_called0);
@@ -119,7 +121,7 @@ fn close_fund_raise(s: &mut GameState) {
         "flows": { "call": fund_cash }, "deedTagged": 0, "deedSettled": 0, "deedInvested": 0, "called": lp_called0 + gp_called0,
         "gpCapReturned": 0, "gpPrefAccrued": 0, "lpDistributed": 0,
         "distributed": 0, "promotePaid": 0, "prefAccrued": 0, "investEndM": m + super::tables::FUND_INVEST_M, "lifeEndM": m + FUND_LIFE_M,
-        "pref": super::tables::FUND_PREF, "promote": super::tables::FUND_PROMOTE, "gpCommit": gp_commit,
+        "pref": super::tables::FUND_PREF, "promote": super::tables::FUND_PROMOTE, "gpCommit": gp_commit, "moves": [{ "m": m, "amt": fund_cash, "you": gp_called0 }],
     })).unwrap();
     s.fund = Some(crate::state::Nullable::Val(f));
     s.fundsRaised = Some(JsNum(s.fundsRaised.map_or(if was_settled { 1.0 } else { 0.0 }, |v| v.0) + 1.0));
@@ -143,11 +145,12 @@ fn close_fund_raise(s: &mut GameState) {
         }
         if let Some(crate::state::Nullable::Val(f)) = s.fund.as_mut() { f.ffCommit = Some(JsNum(ff)); }
     }
-    s.fundSplit = Some(JsNum(1.0));
+    s.fundSplit = None;
+    s.fundPicks = None;
     s.fundPay = None;
     let short = if size < target { format!(", short of its {} target", money(target)) } else { String::new() };
-    let text = format!("You have closed a ${}M fund in {}{short}. It has ${}M in cash now and can call ${}M more from its investors. You earn {}% of the profit (the promote) after they get {}% a year (the pref).",
-        to_fixed(size / 1e6, 0), super::econ::month_label(m), to_fixed(fund_cash / 1e6, 1), to_fixed((lp_commit - lp_called0) / 1e6, 1),
+    let text = format!("You have closed a {} fund in {}{short}. It has {} in cash now and can call {} more from its investors. You earn {}% of the profit (the promote) after they get {}% a year (the pref).",
+        money(size), super::econ::month_label(m), money(fund_cash), money(lp_commit - lp_called0),
         to_fixed(super::tables::FUND_PROMOTE * 100.0, 0), to_fixed(super::tables::FUND_PREF * 100.0, 0));
     news(s, NewsItemKind::Event, text);
 }

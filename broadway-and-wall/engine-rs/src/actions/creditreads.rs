@@ -77,7 +77,7 @@ fn loans_due(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, within: f
                 let covers = lad.principal >= bal;
                 // (what your cash and credit line must find: the fee, and what the new loan leaves of the old one)
                 let wire = if covers { lad.fee } else { bal + lad.fee - lad.principal };
-                let pays = lad.principal >= bal + lad.fee || credit::fundable_now(s, &mut dv, p, &mut snap, true) >= wire;
+                let pays = lad.principal >= bal + lad.fee || credit::fundable_on(s, &mut dv, p, &mut snap, true, &h.bbl) >= wire;
                 o["renew"] = if lad.principal > 0.0 { renewal(lad.product.lender, (lad.rate_pct, lad.product.floating, lad.product.term_m), lad.principal, lad.fee, covers, pays, if covers { 0.0 } else { wire }) } else { Value::Null };
                 // (a rate over the limit you set is left to you: it does not renew by itself)
                 if let Some((jump, limit)) = balloon::over_roll_limit(s, &l, &lad) { o["overLimit"] = json!({ "jumpBp": n(jump), "limitBp": n(limit) }); }
@@ -86,7 +86,7 @@ fn loans_due(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, within: f
         }
         if let Some(l) = junior {
             let mut o = row(&h.bbl, &rec.address, playerloans::loan_lender(&l), l.balance.0, l.ratePct.0, floats(&l), l.maturityM.0, file == Some(true));
-            o["mezzPaid"] = json!(credit::fundable_now(s, &mut dv, p, &mut snap, true) >= l.balance.0);
+            o["mezzPaid"] = json!(credit::fundable_on(s, &mut dv, p, &mut snap, true, &h.bbl) >= l.balance.0);
             out.push((l.maturityM.0, o));
         }
     }

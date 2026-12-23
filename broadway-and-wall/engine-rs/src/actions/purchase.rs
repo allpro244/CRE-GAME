@@ -62,7 +62,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Err(crate::month::firmreview::contract_answer(s, pl)); }
     }
     let bq = buy::buy_quote(s, p, bbl, price, product, lev);
-    let split = if entity { 0.0 } else { buy::fund_split_of(s) };
+    let split = if entity { 0.0 } else { buy::fund_split_of(s, p, bbl, price) };
     let from_fund = split >= 1.0;
     let co_share = if split > 0.0 && split < 1.0 { split } else { 0.0 };
     if let Some(prod) = financing.filter(|_| !(bq.principal > 0.0)) {
@@ -88,10 +88,11 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     next.monthReserve = None;
     let n = &mut next;
     if sq.fund_part > 0.0 && n.fund.as_ref().and_then(|f| f.val()).is_some() {
+        let m = n.month;
         let f = n.fund.as_mut().unwrap().val_mut().unwrap();
         let call = max(0.0, min(f.uncalled.0, sq.fund_part - f.cash.0));
         if call > 0.0 {
-            fund::call_lp(f, call);
+            fund::call_lp(f, call, m, Some(bbl));
             fund::log_books(n, "lpCalled", call);
         }
         fund::move_fund_cash(n.fund.as_mut().unwrap().val_mut().unwrap(), -sq.fund_part, "purchase");
@@ -250,6 +251,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         }
         takeover::takeover_development(n, p, bbl, &half);
     }
+    if !entity { n.fundSplit = None; n.fundPay = None; }
+    buy::drop_pick(n, bbl);
     if !entity { buy::record_allocation(n, bbl, &rec.address, bq.equity, split, sq.entitled); }
     if !entity {
         let seller = owner_of(s, bbl).map(|i| s.rivals[i].name.clone()).unwrap_or_else(|| (if off_market { "a private owner" } else { "a listed seller" }).to_string());

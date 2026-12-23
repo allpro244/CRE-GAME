@@ -33,6 +33,7 @@ import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
 import { Effect, Lever, Acts, Short, type Fx, type P } from "./Bench";
 import { OnStage } from "./Stage";
+import { OwnerPays } from "@/ui/panels/FundSplit";
 import { LineChart } from "@/ui/Chart";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -194,7 +195,7 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
   const due = payOffDue(l, game.month, game.econ);
   const pen = full ? due.penalty : amt > 0 ? prepayPenalty({ ...l, balance: amt }, game.month, game.econ) : 0;
   const cost = (full ? due.balance : amt) + pen;
-  const room = fundableNow(game, parcels);
+  const room = fundableNow(game, parcels, { bbl: f.bbl });
   const pledged = !!game.facility?.bbls?.includes(bbl);
   const jv = consentFor(game, h, "debt");
   // the loan after: the engine's own recast on a copy
@@ -234,6 +235,7 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
         {cure > 0 && amt < cure ? `${usd(cure - amt)} short of a cure. ` : ""}
       </>} />
       {blocked && <div className="pf-lever-text pf-bad">{blocked}</div>}
+      <OwnerPays game={game} parcels={parcels} bbl={bbl} due={cost} what="building" />
       {!blocked && <Short need={cost} have={room} />}
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={amt <= 0 || !!blocked || cost > room}
@@ -248,7 +250,7 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
 /** Refinance, or borrow against a building owned free and clear: the lenders, the amount, the stack after. */
 function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | null) => void }) {
   useNativeReads();
-  const room = fundableNow(game, parcels);
+  const room = fundableNow(game, parcels, { bbl: f.bbl });
   const { h, bbl } = f;
   const { quotes, value, payoff } = useMemo(() => refiQuotes(game, parcels, bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const [all, setAll] = useState(false);
@@ -415,7 +417,7 @@ function FacilityLever({ f, game, parcels }: P) {
   useNativeReads();
   const fac = game.facility;
   if (!fac) return null;
-  const cost = releaseCost(game, parcels, f.bbl), room = fundableNow(game, parcels);
+  const cost = releaseCost(game, parcels, f.bbl), room = fundableNow(game, parcels, { bbl: f.bbl });
   const m = facilityMetrics(game, parcels);
   // the engine keeps two buildings behind the loan until it is repaid (debt.rs release_from_facility)
   const no = fac.bbls.length <= 2 ? "The facility needs 2 buildings. Repay it on the Debt page to free this one." : null;

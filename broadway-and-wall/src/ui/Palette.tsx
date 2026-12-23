@@ -70,7 +70,7 @@ const DESKS: readonly { id: Page; label: string; find?: string; jump?: string }[
     find: t.find,
   }))),
   { id: "debt", label: "Capital: Refinance", find: "loans mortgage quotes", jump: "Loan by loan" },
-  { id: "investors", label: "Capital: Fund", find: "investors raise", jump: "The fund" },
+  { id: "investors", label: "Capital: Funds", find: "investors raise fund", jump: "Funds" },
   { id: "investors", label: "Capital: Raise equity", find: "investors syndicate partners" },
   { id: "debt", label: "Capital: Line of credit", find: "loc borrow repay revolver", jump: "Line of credit" },
   { id: "saves", label: "Saves", find: "saved games load export import" },

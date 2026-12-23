@@ -14,7 +14,6 @@ export const demolitionCost: typeof T.demolitionCost = via("demolitionCost", {"r
 export const designShaped: typeof T.designShaped = via("designShaped", {"ret":"read","args":["json"],"none":false});
 export const devFundingNeed: typeof T.devFundingNeed = via("devFundingNeed", {"ret":"read","args":["json","json"],"none":{"whole":0,"dayOne":0,"margin":0}});
 export const groundbreakPurse: typeof T.groundbreakPurse = via("groundbreakPurse", {"ret":"read","args":["state","parcels","bbl"],"none":{"total":0,"fund":false,"closed":null}});
-export const groundbreakPurseForDesk: typeof T.groundbreakPurseForDesk = via("groundbreakPurseForDesk", {"ret":"read","args":["state","parcels","bbl"],"none":{"total":0,"fund":false,"closed":null}});
 export const maxBuildable: typeof T.maxBuildable = via("maxBuildable", {"ret":"read","args":["rec"],"none":{"gsf":0,"floors":0,"coverage":0}});
 export const partGrades: typeof T.partGrades = via("partGrades", {"ret":"read","args":["rec","json"],"none":[]});
 export const planAdaptiveReuse: typeof T.planAdaptiveReuse = via("planAdaptiveReuse", {"ret":"read","args":["state","parcels","bbl","json","json"],"none":null});

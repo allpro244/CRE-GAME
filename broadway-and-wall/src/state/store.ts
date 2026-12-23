@@ -32,10 +32,10 @@ import { offerTakePrivate } from "@/iface/gen/takeprivate";
 import { contestLandmark } from "@/iface/gen/zoning";
 import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/iface/gen/debt";
 import { sellLandLeaseBack, buyLandBack } from "@/iface/gen/leasehold";
-import { buyOutPartner, fundTakesSiteShare } from "@/iface/gen/jv";
+import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
-import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/iface/gen/fund";
+import { raiseFund, callFundCapital, distributeFund } from "@/iface/gen/fund";
 import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf } from "@/ui/derive";
@@ -233,7 +233,9 @@ interface AppState {
   /** The run's goal was just met or missed (UI only). */
   goalCard: "done" | "failed" | null;
   /** A sale just closed — the index into game.exits, and the cash it put in the account (UI only). */
-  exitCard: { i: number; cash?: number } | null;
+  exitCard: { i: number; cash?: number; fund?: boolean } | null;
+  /** Your fund just closed its raise (UI only). */
+  fundCard: boolean;
   dismissExitCard: () => void;
   setLens: (l: Lens) => void;
   /**
@@ -564,9 +566,8 @@ interface AppState {
   raiseFund: () => void;
   callFundCapital: (amount: number) => void;
   distributeFund: (amount: number) => void;
-  /** When true, purchases draw equity from the live fund in its invest period. */
-  /** The fund's share of the next purchase's equity, 0-1 (fund.ts fundSplitOf). */
-  setFundSplit: (split: number) => void;
+  /** Who pays on this deal: the fund's share of its equity, 0-1 (fund.ts fundSplitOf). */
+  setFundPick: (bbl: string, split: number) => void;
   drawCredit: (amt: number) => void;
   repayCredit: (amt: number) => void;
   /** Cut a brand new town on this island at this size and build-out, and play it. */
@@ -598,6 +599,8 @@ const tierFlashed = new Map<number, number>();
  * Do cards open by themselves? With Offer cards off the goal, the sale and the finished building do not come up on
  * their own. The cards do not look at the switch, so one the player clicks for always opens.
  */
+/** The live fund owned some of this building: its sale card shows what a payout would pay. */
+const sharedWithFund = (g: GameState, bbl: string): boolean => !!g.fund && !g.fund.settled && (!!g.holdings[bbl]?.fundOwned || (g.holdings[bbl]?.fundShare ?? 0) > 0);
 const cardsOpen = () => !useStore.getState().popupsOff;
 /** The goal chosen on the start screen, applied when the town is built. */
 export const pendingGoal: { id: GoalId | null } = { id: null };
@@ -645,7 +648,8 @@ function queueYearReview(prev: GameState, next: GameState, set: (partial: Partia
   // A sale that closed inside an advance (an accepted bid settling, an
   // exchange completing) gets the same card as one closed by hand.
   const e0 = prev.exits?.length ?? 0, e1 = next.exits?.length ?? 0;
-  if (e1 > e0 && !next.exits[e1 - 1].forced && cardsOpen()) set({ exitCard: { i: e1 - 1 } });
+  if (e1 > e0 && !next.exits[e1 - 1].forced && cardsOpen()) set({ exitCard: { i: e1 - 1, fund: sharedWithFund(prev, next.exits[e1 - 1].bbl) } });
+  if (next.fund && !next.fund.settled && next.fund.raisedM !== prev.fund?.raisedM && next.fund.raisedM > prev.month && cardsOpen()) set({ fundCard: true });
   return next;
 }
 
@@ -833,7 +837,7 @@ function ownerShut(s: GameState, bbl: string): string | null {
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
-  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
+  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid${d.fundDeposit ? `, ${usdShort(d.fundDeposit)} by the fund` : ""}.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
 /** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file. */
 export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !s.approaches[b] && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
 /** What an owner you rang said to your price. */
@@ -1537,6 +1541,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   milestoneFlash: null,
   goalCard: null,
   exitCard: null,
+  fundCard: false,
   dismissExitCard: () => set({ exitCard: null }),
   setLens: (lens) => set({ lens }),
   setPage: (page, jump) => {
@@ -2118,19 +2123,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   develop: async (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    // THE SPLIT ON A JOB (coinvest): on a lot the sponsor owns alone, a fund
-    // share set on the desk is the vehicle buying into the site at the mark
-    // first (jv.ts fundTakesSiteShare); the job then settles by share. Both
-    // steps or neither.
-    let base = game;
-    const split = fundSplitOf(game);
-    const h0 = game.holdings[bbl];
-    if (split > 0 && h0 && !h0.fundOwned && !h0.fundShare && !h0.jv && !game.syndications?.[bbl] && !(custom?.syndicate?.outside)) {
-      const t = await runNow(fundTakesSiteShare, [game, parcels, bbl, split]);
-      if (t.err) { toast(t.err, "err"); return; }
-      base = t.s;
-    }
-    const r = await runNow(startDevelopment, [base, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec]);
+    const r = await runNow(startDevelopment, [game, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec]);
     if (r.err) { toast(r.err, "err"); return; }
     const h = r.s.holdings[bbl];
     if (h?.devDraft) {
@@ -2838,7 +2831,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const paydown = (game.loc?.balance ?? 0) - (r.s.loc?.balance ?? 0);
     const sold = n > (game.exits?.length ?? 0) ? r.s.exits[n - 1] : null;
     const cash = r.s.cash - game.cash + paydown;
-    if (sold && cardsOpen()) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : cash } });
+    if (sold && cardsOpen()) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : cash, fund: sharedWithFund(game, bbl) } });
     const opened = (r.s.exchanges?.length ?? 0) > (game.exchanges?.length ?? 0);
     toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " Proceeds went to the fund." : cash < 0 ? ` You paid ${usdShort(-cash)} to clear its loan and costs.` : ` ${usdShort(cash)} added to cash.`}${
       opened ? " 1031 exchange open. Deadline on Portfolio." : ""}`);
@@ -2991,12 +2984,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  setFundSplit: (split) => {
+  setFundPick: (bbl, split) => {
     const { game } = get();
     if (!game) return;
     const v = Math.max(0, Math.min(1, Math.round(split * 100) / 100));
-    const next = { ...game, fundSplit: v };
-    delete next.fundPay;
+    const next = { ...game, fundPicks: { ...game.fundPicks, [bbl]: v } };
     set({ game: next });
     void persist(next);
   },

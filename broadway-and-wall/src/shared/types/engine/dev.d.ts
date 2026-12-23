@@ -486,20 +486,6 @@ export declare function planAdaptiveReuse(s: GameState, parcels: ParcelTable, bb
 /** planDevelopment's `lender` for a scheme priced on the market's construction terms (proforma.ts marketConstructionQuote) — a firm's, not the player's. */
 export declare const MARKET_QUOTE = "@market";
 export declare function planReuseAt(s: GameState, parcels: ParcelTable, bbl: string, opportunity: number, target?: "multifamily" | "mixed", customMix?: UseMix, lender?: string): DevPlan | null;
-/**
- * THE PURSE THE BUILD DESK QUOTES (coinvest). On a lot the sponsor owns alone
- * with a fund share set on the desk, the fund buys its share of the site
- * first (jv.ts fundTakesSiteShare, run by the desk's commit) and the job then
- * settles by share, so the job the pair can fund is the smaller of what each
- * share allows — not the sponsor's purse alone, which held the commit shut on
- * a job the fund was to carry most of. Read by the desk only: the engine's
- * own groundbreak reads `groundbreakPurse` after the site share has moved.
- */
-export declare function groundbreakPurseForDesk(s: GameState, parcels: ParcelTable, bbl: string): {
-    total: number;
-    fund: boolean;
-    closed: string | null;
-};
 export declare function startAdaptiveReuse(...a: Parameters<typeof startAdaptiveReuseUncapped>): ReturnType<typeof startAdaptiveReuseUncapped>;
 declare function startAdaptiveReuseUncapped(s: GameState, parcels: ParcelTable, bbl: string, target?: "multifamily" | "mixed", customMix?: UseMix): {
     s: GameState;

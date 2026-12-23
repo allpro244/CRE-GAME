@@ -77,7 +77,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let mut g=s.clone();
             let mut dv=streetmonth::DeskViews::new(p);
             let mut snap=lots::TownSnap::new(&g,p);
-            json!(playerworkout::coupon_fundable(&mut g,&mut dv,p,&mut snap,num(a,0)))
+            json!(playerworkout::coupon_fundable(&mut g,&mut dv,p,&mut snap,key,num(a,0)))
         }),
         "conveyedGrade"=>json!(buy::conveyed_grade(s,&rec_at(s,key),key)),
         "rawMarketAppraisal"=>on_land(&s.econ,|lp|json!(tape::raw_market_appraisal_as(s,lp,&rec_at(s,key),key,grade(&a[0])))),

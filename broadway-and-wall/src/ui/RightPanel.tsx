@@ -1,6 +1,7 @@
 // The game's chrome: a glance card on the map, and firm desks as big rooms.
 // Detail pages are parchment sheets sized for underwriting — not a narrow
 // right-hand column that crams a rent roll into six hundred pixels.
+import { OwnerShape, ownerOf, type OwnerKind } from "@/ui/kit/Owner";
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useStore } from "@/state/store";
 import type { Page } from "@/state/store";
@@ -48,6 +49,9 @@ export default function GamePanels() {
   // "Property" — the one word that is true of every page it can show — with
   // the address below seven stat tiles.
   const propAddr = useStore((s) => (s.page === "property" && s.selectedBBL ? s.parcels?.[s.selectedBBL]?.address ?? null : null));
+  // (as one string: a selector that made a new object would redraw this shell on every write)
+  const ownerLine = useStore((s) => { const o = s.page === "property" && s.selectedBBL && s.game ? ownerOf(s.game, s.game.holdings[s.selectedBBL]) : undefined; return o ? `${o.kind}|${o.label}|${o.title}` : ""; });
+  const [ownKind, ownLabel, ownTitle] = ownerLine.split("|") as [OwnerKind, string, string];
   const pageRef = useRef<HTMLDivElement>(null);
   useHintFolds(pageRef, page);
   usePageScroll(pageRef, page);
@@ -184,6 +188,7 @@ export default function GamePanels() {
           >
             <div className="page-head">
               <div className="page-heading">
+                {ownerLine && <div className="page-kicker"><span title={ownTitle}><OwnerShape kind={ownKind} /> {ownLabel}</span></div>}
                 <div className="page-title">{title}</div>
               </div>
               {/* a desk that takes the whole page puts its own bar here (file/PropertyFile.tsx, the Build desk) */}

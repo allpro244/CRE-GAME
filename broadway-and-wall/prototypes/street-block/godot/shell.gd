@@ -1090,7 +1090,7 @@ func _fly_step(delta: float) -> void:
 
 
 # --- buildings: your buildings gilded (lot_marks.gd set_owned), each deed's state on its parapet.
-# owned_list: the gilt deeds (folded children with their parent); owned_status: bbl -> {listed, distress}
+# owned_list: the gilt deeds (folded children with their parent); owned_status: bbl -> {listed, distress, fund}
 func _build_owned(bbls: Array) -> void:
 	owned_mi.mesh = null   # the old cyan volume: the gold mark replaces it
 	var building := {}
@@ -1115,7 +1115,7 @@ func _build_owned(bbls: Array) -> void:
 					var top := float(B[j]["b"]["height"])
 					vols.append([B[j]["ring"], top, not (world and world.mason.has_top(str(b), top))])
 		var st: Dictionary = owned_status.get(str(b), {})
-		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
+		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0)), "fund": float(st.get("fund", 0.0))})
 	marks.set_owned(entries)
 # --- end buildings
 

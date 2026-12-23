@@ -29,6 +29,8 @@ import { placeName } from "@/ui/placeName";
 import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 
+import { fundName } from "@/ui/kit/Owner";
+import { closing, closingWords } from "@/ui/saleClose";
 import { COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, overUnder } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
@@ -104,7 +106,7 @@ function DefaultNoticeBody() {
   const equity = value - owed;
   // what the engine charges a month to a borrower who keeps paying (service_workout)
   const monthly = Math.round(loan.monthlyPmt * 1.15);
-  const have = fundableNow(game, parcels);
+  const have = fundableNow(game, parcels, { bbl: open.bbl });
   const canPay = have >= open.cure;
   // the engine files only when cash and the line cannot make the ordinary payment (coupon_fundable)
   const waits = have >= loan.monthlyPmt;
@@ -522,10 +524,10 @@ function SaleCosts({ h, price, first }: { h: Holding; price: number; first: Fact
         off("Portfolio facility release", p.release),
         off(`${h.jv?.partner ?? "Partner"}, ${Math.round((h.jv?.share ?? 0) * 100)}%`, p.partner),
         off("Investors, paid at month end", p.investors),
-        off(h.fundOwned ? "To the fund" : `To the fund, ${Math.round((h.fundShare ?? 0) * 100)}%`, toFund),
+        off(`${fundName(game)}, ${Math.round((h.fundOwned ? 1 : h.fundShare ?? 0) * 100)}%`, toFund),
         !deferred && off(h.fundOwned && fund ? "Your share of capital gains tax" : "Capital gains tax", p.tax),
         off("Tenant deposits and unpaid commissions", owed),
-      ]} foot={[net < 0 ? "You pay at closing" : "Net proceeds", usd(Math.abs(net)), net < 0 ? "neg" : ""]} />
+      ]} foot={[net < 0 ? (h.fundOwned && fund ? "Your tax" : "You pay at closing") : "Net proceeds", usd(Math.abs(net)), net < 0 ? "neg" : ""]} />
       <div className="modal-note">{p.gain < 0 ? "Taxable loss" : "Taxable gain"} {usd(Math.abs(p.gain))}.{exchange ? ` ${exchange}` : ""}</div>
     </>
   );
@@ -618,7 +620,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         <SaleAcceptConfirm
           address={address}
           price={top.b.price}
-          net={sellerCashAtClose(game, parcels, h, top.b.price)}
+          close={closing(game, parcels, h, top.b.price)}
           exchangeNote={exchangeLine(game, parcels, h, top.b.price)}
           contract
           onCancel={() => setSaleAcceptConfirm(null)}
@@ -808,13 +810,12 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     return { ...b, min: Math.max(b.min, offer.price + b.step) };
   })();
   const offKey = offerKey(offerBbl!);
-  const counterNet = saleCounter ? sellerCashAtClose(game, parcels, h, scPx || counterFrom(h.sale!.ask, offer.price)) : 0;
   if (saleAcceptConfirm === offKey) {
     return (
       <SaleAcceptConfirm
         address={placeName(rec.address, offerBbl!)}
         price={offer.price}
-        net={sellerCashAtClose(game, parcels, h, offer.price)}
+        close={closing(game, parcels, h, offer.price)}
         exchangeNote={exchangeLine(game, parcels, h, offer.price)}
         onCancel={() => setSaleAcceptConfirm(null)}
         onConfirm={() => {
@@ -892,7 +893,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                 Send counter, {counterAt(scPx || counterFrom(h.sale!.ask, offer.price), offer.price)}
               </button>
               <button className="btn" onClick={() => setSaleCounter(false)}>Back</button>
-              <span className="deal-net">{counterNet < 0 ? "You pay at closing" : "Net proceeds"} {usd(Math.abs(counterNet))}</span>
+              <span className="deal-net">{closingWords(closing(game, parcels, h, scPx || counterFrom(h.sale!.ask, offer.price)), (v) => `${v < 0 ? "You pay at closing" : "Net proceeds"} ${usd(Math.abs(v))}`)}</span>
             </div>
           </>
         )}

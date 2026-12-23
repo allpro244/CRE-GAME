@@ -67,7 +67,6 @@ const EXTRA = {
   firstListings: { ret: "state", args: ["state", "parcels", "json"] },
   assignTenantFloors: { ret: "read", args: ["rec", "json"], undef: true },
   isIronman: { ret: "read", args: ["state"] },
-  siteShareQuote: { ret: "read", args: ["state", "parcels", "bbl", "json"] },
   recastPayment: { ret: "read", args: ["json", "json"] },
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
   // actions/portfolio.rs run: listStreetPortfolio(s, parcels, bbls, askOverride?)

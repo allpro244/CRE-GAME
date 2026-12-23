@@ -1,3 +1,4 @@
+import { OwnerMark } from "@/ui/kit/Owner";
 import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, LOI } from "@/shared/engineTypes";
@@ -9,7 +10,7 @@ import { CREDIT_LABEL } from "@/shared/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
 import { approachLastM } from "@/iface/gen/acquire";
 import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/iface/gen/leasing";
-import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/iface/gen/actions";
+import { counterFrom, exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { fundableNow, spendable } from "@/iface/gen/credit";
 import { cashToClose } from "@/ui/afford";
 import { usd, sf, pctSigned } from "@/ui/format";
@@ -21,6 +22,7 @@ import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
+import { closing, closingWords, type Closing } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -154,7 +156,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
     : game.lois.filter((l) => l.tourId === loi.tourId && l.id !== loi.id).length;
   return (
     <div className="loi" data-deal={`loi:${loi.id}`}>
-      <button className="loi-addr" onClick={() => go(loi.bbl)}>{rec?.address ?? loi.bbl}</button>
+      <button className="loi-addr" onClick={() => go(loi.bbl)}><OwnerMark game={game} bbl={loi.bbl} />{rec?.address ?? loi.bbl}</button>
       {pre && (
         <div className="loi-line loi-prelease">
           <b>Pre-lease</b>, delivers {monthLabel(loi.deliverM ?? game.month)}. TI and commission due at opening.
@@ -294,8 +296,8 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
   const suggested = offer ? counterFrom(h?.sale?.ask ?? ask, offer.price) : 0;
   const value = h && parcels ? apMid(bbl, ask) : ask;
   const closeNet = (px: number) => {
-    if (!h || !parcels) return 0;
-    return sellerCashAtClose(game, parcels, h, px);
+    if (!h || !parcels) return { you: 0, fund: 0, share: 0, name: "" };
+    return closing(game, parcels, h, px);
   };
   const counterBounds = offer
     ? (() => {
@@ -313,7 +315,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
           <SaleAcceptConfirm
             address={parcels?.[bbl]?.address ?? bbl}
             price={px}
-            net={closeNet(px)}
+            close={closeNet(px)}
             exchangeNote={parcels ? exchangeLine(game, parcels, h, px) : null}
             contract={acceptConfirm.bidIndex !== undefined}
             onCancel={() => setAcceptConfirm(null)}
@@ -455,8 +457,8 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
 }
 
 /** What a sale at this price leaves you with on the closing day, beside the button that takes it. */
-function NetLine({ net, lead = "" }: { net: number; lead?: string }) {
-  return <span className={"deal-net" + (net < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{lead}{atClosing(net)}</span>;
+function NetLine({ net, lead = "" }: { net: Closing; lead?: string }) {
+  return <span className={"deal-net" + (net.you < 0 && net.share < 1 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{lead}{closingWords(net, atClosing)}</span>;
 }
 
 /** Which tab of the page an attention key is answered on, and the card it means. */
@@ -887,7 +889,7 @@ function DevJobs({ go }: { go: (bbl: string) => void }) {
               <tr key={j.bbl} onClick={() => go(j.bbl)} style={{ cursor: "pointer" }}
                 title={`${d.floors} floor${d.floors === 1 ? "" : "s"}, ${sf(d.sf)}${j.setbacks > 0 ? `, ${j.setbacks} site problem${j.setbacks === 1 ? "" : "s"}` : ""}`}>
                 <td>
-                  {j.address}
+                  <OwnerMark game={game} bbl={j.bbl} />{j.address}
                   {j.stalled && <span className="neg" title={`Construction lender failed.${j.replaceM !== null ? ` Replacement lender possible ${monthLabel(j.replaceM)}.` : ""}`}>, stopped, no lender</span>}
                 </td>
                 <td>{devUseLabel(d.use)}</td>

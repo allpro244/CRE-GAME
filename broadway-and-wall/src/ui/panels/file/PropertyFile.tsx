@@ -27,6 +27,7 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
@@ -659,8 +660,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // (landValue), the number January's appraisal will strike on a plain lot.
   const atCost = h.yrApprY === undefined && h.costBasis > 0;
   const basis = atCost ? "at cost until Jan" : "Jan appraisal";
-  const jv = h.jv?.share ?? 0;
-  const equityWord = `${h.fundOwned ? "Fund equity" : "Equity"}${jv > 0 ? ` (${Math.round((1 - jv) * 100)}% share)` : ""}`;
+  const equityLine = ownedFigure(game, h, "Equity", equity, usd);
   const landNow = landValue(rec, game.econ);
   const noSale = whyNoSale(game, bbl, h);
   return (
@@ -668,7 +668,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       <Vital q="Value" door={h.sale ? "Sale" : noSale ? undefined : "Sell"} on={bench === "sale"} onClick={noSale && !h.sale ? undefined : door("sale")}
         k={inJob > 0 ? `${m ? "Building" : "Land"} ${usd(value)}, job cost ${usd(inJob)}` : m ? `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf, ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}, ${basis}` : cap1(basis)}
         v={usd(value + inJob)}
-        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityWord} {usd(equity)}<br />Range {band(bbl, value)}{noSale && !h.sale && <><br />{noSale}</>}</>} />
+        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}<br />Range {band(bbl, value)}{noSale && !h.sale && <><br />{noSale}</>}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "Per year, in place" : f.leasedFee ? "Ground rent, per year" : onSite ? "Per year, building site" : "Per year, parking lot"}
         v={usd(noi)} bad={noi < 0}
         sub={debt.dsYr > 0 ? <>Cash flow <span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span></> : undefined}>
@@ -823,7 +823,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
   }
   if (pick?.kind === "flats" && f.flats) return <FlatsCard f={f} game={game} back={back} onBench={onBench} />;
   const urgent = f.moves.filter((m) => m.tone === "urgent").length;
-  const purse = fundableNow(game, parcels);
+  const purse = fundableNow(game, parcels, { bbl: f.bbl });
   const onJob = !!game.developments[f.bbl];
   // AN ANSWER IS OPEN: the levers that move it, in place of the list
   if (bench !== "todo") {
@@ -934,8 +934,8 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
           <div>
             <b>Early extension</b> {longFor(e.addM)}, to {monthLabel(e.newEndM)}, at {psf2(e.newRent)}/sf{Math.abs(e.newRent - e.current) < 0.005 ? ", unchanged" : `, now ${psf2(e.current)}`}. {extendRead(e)} <Gloss term="LC" /> {usd(e.cost)}, due at signing.
           </div>
-          <Short need={e.cost} have={fundableNow(game, parcels)} />
-          <button type="button" className="btn btn-sm btn-buy" disabled={e.cost > fundableNow(game, parcels)} onClick={() => useStore.getState().extendLease(f.bbl, idx)}>Extend lease</button>
+          <Short need={e.cost} have={fundableNow(game, parcels, { bbl: f.bbl })} />
+          <button type="button" className="btn btn-sm btn-buy" disabled={e.cost > fundableNow(game, parcels, { bbl: f.bbl })} onClick={() => useStore.getState().extendLease(f.bbl, idx)}>Extend lease</button>
         </div>
       ) : (
         <div className="pf-dim pf-tipline">Early extension: 9 mo to 6 yr before expiration.</div>

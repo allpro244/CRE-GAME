@@ -209,6 +209,8 @@ export declare function locDrawFor(s: GameState, parcels: ParcelTable, need: num
 /** How much the firm can fund right now (cash, plus undrawn line when allowed). */
 export declare function fundableNow(s: GameState, parcels: ParcelTable, opts?: {
     allowLoc?: boolean;
+    /** What can be paid on this building, from the pot that pays for it: the fund's on the fund's. */
+    bbl?: string;
 }): number;
 /**
  * SPEND IT AND BOOK IT, in that order, from cash then the line.

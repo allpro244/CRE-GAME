@@ -4,12 +4,14 @@
 #   the lot under the pointer  white, 2 px, 80%
 #   your buildings      a gilt lid on the roof, a band round the parapet saying what the deed is
 #                       doing (gold; listed: it breathes; a covenant sweep: rust; a workout: red),
-#                       and a gold lot line, 2 px, 70% ({t:"owned", bbls, status}: ownedMessage.ts;
+#                       and a gold lot line, 2 px, 70%; on your fund's the lid, the band and the line are
+#                       teal, on one you own with it the line alone ({t:"owned", bbls, status}: ownedMessage.ts;
 #                       empty when the map bar's Mine is off)
 # The page sends the site's deeds. Only the ground rim marks selection.
 extends Node3D
 
 const GOLD := Color("f2c353")
+const FUND := Color("35a396")  # your fund's: the page's teal, lit for the map
 const HOVER := Color(1, 1, 1, 0.8)
 const LIFT := 0.20  # clear the 0.15 m kerb
 
@@ -18,6 +20,7 @@ var sel_mi: MeshInstance3D
 var hov_mi: MeshInstance3D
 var owned_mi: MeshInstance3D
 var owned_line_mi: MeshInstance3D
+var fund_line_mi: MeshInstance3D
 var site: Array = []
 var hovered := ""
 var roots: Dictionary = {}  # folded deed -> surviving deed
@@ -33,6 +36,7 @@ func _ready() -> void:
 	sel_mi = _layer(GOLD, 5.0, 12)
 	hov_mi = _layer(HOVER, 2.0, 10)
 	owned_line_mi = _layer(Color(GOLD.r, GOLD.g, GOLD.b, 0.7), 2.0, 9)
+	fund_line_mi = _layer(Color(FUND.r, FUND.g, FUND.b, 0.9), 2.0, 9)
 	owned_mi = MeshInstance3D.new()
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://owned_mark.gdshader")
@@ -89,7 +93,7 @@ func set_parcels(parcels: Array) -> void:
 					_cells[k].append(bbl)
 	site = []; hovered = ""
 	sel_mi.mesh = null; hov_mi.mesh = null
-	owned_mi.mesh = null; owned_line_mi.mesh = null
+	owned_mi.mesh = null; owned_line_mi.mesh = null; fund_line_mi.mesh = null
 
 
 func set_assemblies(parents: Dictionary, boundaries: Dictionary) -> void:
@@ -116,22 +120,26 @@ func _refresh_hover() -> void:
 	hov_mi.mesh = _lines([outlines.get(bbl, rings[bbl])]) if bbl != "" and rings.has(bbl) and not site.has(bbl) else null
 
 
-# entries: [{bbl, vols: [[ring (x, z), top, a lid over the roof: bool]], listed: bool, distress: 0 none, 1 sweep, 2 workout}]
+# entries: [{bbl, vols: [[ring (x, z), top, a lid over the roof: bool]], listed: bool, distress: 0 none, 1 sweep, 2 workout, fund: its share}]
 # (shell.gd builds them from the game's volumes; a lot under construction has no volume to gild)
 func set_owned(entries: Array) -> void:
 	if entries.is_empty():
 		owned_mi.mesh = null
 		owned_line_mi.mesh = null
+		fund_line_mi.mesh = null
 		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lots := []
+	var fund_lots := []
 	var any := false
 	for e in entries:
+		var fund := float(e.get("fund", 0.0))
+		var own := FUND if fund >= 1.0 else GILT
 		if rings.has(str(e["bbl"])):
-			lots.append(str(e["bbl"]))
+			(fund_lots if fund > 0.0 else lots).append(str(e["bbl"]))
 		var d := int(e.get("distress", 0))
-		var band := RED if d == 2 else (RUST if d == 1 else GILT)
+		var band := RED if d == 2 else (RUST if d == 1 else own)
 		var breathe := 1.0 if bool(e.get("listed", false)) else 0.0
 		for v in e["vols"]:
 			var r: PackedVector2Array = v[0]
@@ -144,7 +152,7 @@ func set_owned(entries: Array) -> void:
 			# the lid: the roof's own outline, just over the deck (the roof's membrane and slab stand
 			# ~0.1-0.25 m over the walls' top; the rooftop kit stands through it). A rooftop people use (v[2] false) stays open
 			if v.size() < 3 or bool(v[2]):
-				st.set_color(Color(GILT.r, GILT.g, GILT.b, 0.0))
+				st.set_color(Color(own.r, own.g, own.b, 0.0))
 				var tri := Geometry2D.triangulate_polygon(r)
 				for k in range(0, tri.size(), 3):
 					for j in [0, 2, 1]:
@@ -179,6 +187,7 @@ func set_owned(entries: Array) -> void:
 					st.add_vertex(q)
 	owned_mi.mesh = st.commit() if any else null
 	owned_line_mi.mesh = _lines(_union(lots))
+	fund_line_mi.mesh = _lines(_union(fund_lots))
 
 
 # an assembled site's deeds as one outline (the old map folded them: mergeLotFeatures); lots

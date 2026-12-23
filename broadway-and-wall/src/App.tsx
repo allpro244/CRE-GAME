@@ -4,6 +4,7 @@ import RightPanel from "@/ui/RightPanel";
 import StartMenu from "@/ui/StartMenu";
 import MapRail from "@/ui/MapRail";
 import MapControls from "@/ui/MapControls";
+import { FundClosedCard } from "@/ui/panels/FundDesk";
 import YearReview, { MilestoneFlash, ExitCard, GoalCard } from "@/ui/YearReview";
 import Shortcuts from "@/ui/Shortcuts";
 import AutoPlay from "@/ui/AutoPlay";
@@ -56,6 +57,7 @@ export default function App() {
     return s.yearReviewY !== null && s.yearReviewOpen && !over ? "year"
       : s.goalCard && s.game?.goal ? "goal"
       : s.exitCard && !over ? "exit"
+      : s.fundCard && !over ? "fund"
       : s.deliveryCeremony ? "delivery"
       : null;
   });
@@ -64,7 +66,7 @@ export default function App() {
   const momentsWaiting = useStore((s) => {
     const over = !!s.game?.gameOver;
     const n = [s.yearReviewY !== null && s.yearReviewOpen && !over, !!(s.goalCard && s.game?.goal),
-      !!(s.exitCard && !over), !!s.deliveryCeremony].filter(Boolean).length;
+      !!(s.exitCard && !over), !!(s.fundCard && !over), !!s.deliveryCeremony].filter(Boolean).length;
     return Math.max(0, n - 1);
   });
   useEffect(() => {
@@ -99,6 +101,7 @@ export default function App() {
       {playing && !photoFrame && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}
       {playing && !photoFrame && <MilestoneFlash />}
       {playing && !photoFrame && card === "exit" && <ReadsBoundary><ExitCard /></ReadsBoundary>}
+      {playing && !photoFrame && card === "fund" && <ReadsBoundary><FundClosedCard /></ReadsBoundary>}
       {playing && !photoFrame && card === "goal" && <ReadsBoundary><GoalCard /></ReadsBoundary>}
       {playing && <Shortcuts />}
       {playing && <AutoPlay />}

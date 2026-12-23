@@ -1,5 +1,6 @@
 // Permanent debt desk for a single deed — refinance / mezz / payoff.
 // Extracted from ParcelDesk; also embedded from Portfolio and Debt pages.
+import { purseWords } from "@/ui/kit/Owner";
 import { consentFor } from "@/iface/gen/vehicles";
 import { useState, type ReactNode } from "react";
 import Slider from "@/ui/Slider";
@@ -76,10 +77,10 @@ export function PrivateOffer({ q, owed, where }: { q: PrivateBorrowQuote; owed: 
   const { acceptPrivateBorrowQuote, declinePrivateBorrowQuote } = useStore.getState();
   const fee = Math.round(q.principal * q.points);
   const net = q.principal - owed - fee;
-  const purse = net < 0 ? Math.max(0, fundableNow(game, parcels)) : 0;
+  const purse = net < 0 ? Math.max(0, fundableNow(game, parcels, { bbl: q.bbl })) : 0;
   // the two refusals the engine gives an offer still open: a pledged building, and too little to pay in
   const no = game.facility?.bbls.includes(q.bbl) ? "Pledged to the portfolio facility. Release it first."
-    : net < 0 && purse < -net ? `Need ${usd(-net)}. Cash and credit ${usd(purse)}.` : null;
+    : net < 0 && purse < -net ? `Need ${usd(-net)}. ${purseWords(game, q.bbl)} ${usd(purse)}.` : null;
   return (
     <div className="hint refi-offer">
       <table className="tb">
@@ -170,7 +171,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
   const fee = Math.round(Math.max(proceeds, payoff) * 0.01) + Math.round(proceeds * q.points) + existing + capPremium;
   const toYou = proceeds - payoff - fee;
   // what the click must find when the new loan does not cover the old one
-  const canPay = Math.max(0, fundableNow(game, parcels));
+  const canPay = Math.max(0, fundableNow(game, parcels, { bbl }));
   const shortBy = proceeds >= 100_000 ? Math.max(0, -toYou - canPay) : 0;
   // real annuity, not "coupon times 1.28" — the old shortcut overstated a
   // 30-yr amort by a full point of proceeds at today's rates

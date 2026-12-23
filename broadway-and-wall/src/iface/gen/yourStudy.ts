@@ -4,7 +4,5 @@ export type * from "@/shared/types/engine/yourStudy";
 import type * as T from "@/shared/types/engine/yourStudy";
 import { via } from "../runtime";
 
-export const studyMissing: typeof T.studyMissing = via("studyMissing", {"ret":"read","args":["json","json"],"none":[]});
-export const usesOf: typeof T.usesOf = via("usesOf", {"ret":"read","args":["json"],"none":[]});
 export const vacOf: typeof T.vacOf = via("vacOf", {"ret":"read","args":["json","json"],"none":0});
 export const yourProForma: typeof T.yourProForma = via("yourProForma", {"ret":"read","args":["json","json"],"none":null});

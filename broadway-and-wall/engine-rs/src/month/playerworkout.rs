@@ -56,8 +56,8 @@ fn step_up_rate(l: &mut Loan, points: f64) {
 }
 
 /// workout.ts couponFundable
-pub fn coupon_fundable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, pmt: f64) -> bool {
-    cr::fundable_now(s, dv, p, snap, true) >= pmt
+pub fn coupon_fundable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, pmt: f64) -> bool {
+    cr::fundable_on(s, dv, p, snap, true, bbl) >= pmt
 }
 
 /// workout.ts workoutMood: (willExtend, why, feePct, bumpPct, paydownPct)
@@ -202,8 +202,8 @@ fn auto_cure_if_funded(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         bump_lender_rel(s, &lender, 4.0);
         return true;
     }
-    if cr::fundable_now(s, dv, p, snap, true) < cure { return false; }
-    let paid = cr::fund_cash_need(s, dv, p, snap, cure, true);
+    if cr::fundable_on(s, dv, p, snap, true, bbl) < cure { return false; }
+    let paid = cr::pay_on(s, dv, p, snap, cure, true, bbl);
     if paid < cure { return false; }
     apply_cure_payment(s, bbl, paid, &rec.address);
     true
@@ -217,7 +217,7 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     let mood = workout_mood(s, &w.lender, Some(bbl));
     let already = !wo::may_extend(l.extensions);
     let (fee, _, down) = wo::ext_due(s, &w.lender, l.balance.0);
-    let no_down = cr::fundable_now(s, dv, p, snap, true) < down;
+    let no_down = cr::fundable_on(s, dv, p, snap, true, bbl) < down;
     if mood.will_extend && !already && !no_down {
         let paid = pay_extension(s, dv, p, snap, bbl, fee, down);
         let ext = super::tables::EXTENSION_M;
@@ -257,8 +257,8 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
 /// An extension's paydown and fee from cash, then the line: what of the fee was paid (the rest goes on the loan).
 #[allow(clippy::too_many_arguments)]
 fn pay_extension(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, fee: f64, down: f64) -> f64 {
-    let have = cr::fundable_now(s, dv, p, snap, true);
-    let paid = cr::fund_cash_need(s, dv, p, snap, min(down + fee, max(down, have)), true);
+    let have = cr::fundable_on(s, dv, p, snap, true, bbl);
+    let paid = cr::pay_on(s, dv, p, snap, min(down + fee, max(down, have)), true, bbl);
     log_principal(s, -down, bbl);
     let fee_paid = max(0.0, paid - down);
     if fee_paid > 0.0 { fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false); }
@@ -274,7 +274,7 @@ fn holdover_spent_on_filing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
     if w.cause != WorkoutCause::Balloon || s.month.0 - l.maturityM.0 < 12.0 { return false; }
     let lender = w.lender.clone();
     let down = wo::ext_due(s, &lender, l.balance.0).2;
-    if wo::may_extend(l.extensions) && workout_mood(s, &lender, Some(bbl)).will_extend && cr::fundable_now(s, dv, p, snap, true) >= down { holdover_decision(s, dv, p, snap, bbl, addr); }
+    if wo::may_extend(l.extensions) && workout_mood(s, &lender, Some(bbl)).will_extend && cr::fundable_on(s, dv, p, snap, true, bbl) >= down { holdover_decision(s, dv, p, snap, bbl, addr); }
     true
 }
 
@@ -288,7 +288,7 @@ pub fn reinstate_funded_foreclosures(s: &mut GameState, dv: &mut DeskViews, p: &
         if auto_cure_if_funded(s, dv, p, snap, bbl) { continue; }
         let rec = lots::resolve_rec(p, s, snap, bbl);
         let (Some(l), Some(rec)) = (fl(s, bbl), rec) else { continue };
-        if !coupon_fundable(s, dv, p, snap, l.monthlyPmt.0) { continue; }
+        if !coupon_fundable(s, dv, p, snap, bbl, l.monthlyPmt.0) { continue; }
         if holdover_spent_on_filing(s, dv, p, snap, bbl, &rec.address) { continue; }
         let junior = wk(s, bbl).unwrap().junior == Some(true);
         let m = s.month.0;
@@ -350,8 +350,8 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         let left = max(0.0, due - taken);
         let (servicing, stage) = { let w = wk(s, bbl).unwrap(); (w.servicing == Some(true), w.stage) };
         if servicing && stage != WorkoutStage::Foreclosure {
-            if cr::fundable_now(s, dv, p, snap, true) >= left {
-                let paid = cr::fund_cash_need(s, dv, p, snap, left, true);
+            if cr::fundable_on(s, dv, p, snap, true, bbl) >= left {
+                let paid = cr::pay_on(s, dv, p, snap, left, true, bbl);
                 fund::log_books_deed(s, "debtSvc", paid, bbl, false);
                 let (served, cause) = {
                     let wm = wkm(s, bbl);
@@ -376,12 +376,12 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         {
             let w = wk(s, bbl).unwrap();
             if w.cause == WorkoutCause::Balloon && w.stage != WorkoutStage::Foreclosure && w.servicing != Some(true) && month - ln(s).maturityM.0 >= 12.0 {
-                if coupon_fundable(s, dv, p, snap, pmt) { holdover_decision(s, dv, p, snap, bbl, &addr); continue; }
+                if coupon_fundable(s, dv, p, snap, bbl, pmt) { holdover_decision(s, dv, p, snap, bbl, &addr); continue; }
                 let wm = wkm(s, bbl);
                 wm.decideM = JsNum(min(wm.decideM.0, month));
             }
         }
-        if wk(s, bbl).unwrap().stage != WorkoutStage::Foreclosure && coupon_fundable(s, dv, p, snap, pmt) {
+        if wk(s, bbl).unwrap().stage != WorkoutStage::Foreclosure && coupon_fundable(s, dv, p, snap, bbl, pmt) {
             let wm = wkm(s, bbl);
             wm.decideM = JsNum(max(wm.decideM.0, month + 1.0));
             file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
@@ -390,7 +390,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         if month < w.decideM.0 { continue; }
         if w.stage == WorkoutStage::Notice || w.stage == WorkoutStage::Forbearance {
             if auto_cure_if_funded(s, dv, p, snap, bbl) { continue; }
-            if coupon_fundable(s, dv, p, snap, pmt) {
+            if coupon_fundable(s, dv, p, snap, bbl, pmt) {
                 wkm(s, bbl).decideM = JsNum(if w.cause == WorkoutCause::Covenant { month + NOTICE_M } else { month + 1.0 });
                 file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
                 let six = (month - w.startM.0) % 6.0 == 0.0;
@@ -410,8 +410,8 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             news(s, NewsItemKind::Warn, format!("{lender} filed to foreclose on {addr}. Auction {}. Before then, pay what is owed or give a deed in lieu, which costs you less than a foreclosure sale.", month_label(sale)));
             continue;
         }
-        if w.stage == WorkoutStage::Foreclosure && coupon_fundable(s, dv, p, snap, pmt) && holdover_spent_on_filing(s, dv, p, snap, bbl, &addr) { continue; }
-        if w.stage == WorkoutStage::Foreclosure && coupon_fundable(s, dv, p, snap, pmt) {
+        if w.stage == WorkoutStage::Foreclosure && coupon_fundable(s, dv, p, snap, bbl, pmt) && holdover_spent_on_filing(s, dv, p, snap, bbl, &addr) { continue; }
+        if w.stage == WorkoutStage::Foreclosure && coupon_fundable(s, dv, p, snap, bbl, pmt) {
             let wm = wkm(s, bbl);
             wm.stage = WorkoutStage::Notice;
             wm.saleM = None;
@@ -447,9 +447,9 @@ pub fn cure_workout(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
     refresh_cure_amount(s, dv, p, snap, bbl);
     let cure = wk(s, bbl).unwrap().cure.0;
-    let have = cr::fundable_now(s, dv, p, snap, true);
+    let have = cr::fundable_on(s, dv, p, snap, true, bbl);
     if have < cure { return Err(format!("Cure costs {}. You are {} short.", money(cure), money(cure - have))); }
-    let paid = cr::fund_cash_need(s, dv, p, snap, cure, true);
+    let paid = cr::pay_on(s, dv, p, snap, cure, true, bbl);
     apply_cure_payment(s, bbl, paid, &rec.address);
     Ok("Cured.".into())
 }
@@ -468,7 +468,7 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
         return Ok("Lender said no to an extension.".into());
     }
     let (fee, _, paydown) = wo::ext_due(s, &w.lender, l.balance.0);
-    if cr::fundable_now(s, dv, p, snap, true) < paydown {
+    if cr::fundable_on(s, dv, p, snap, true, bbl) < paydown {
         return Err(format!("{} will extend for a {}% fee and a {}% paydown ({}). You do not have enough cash.", w.lender,
             pct2(mood.fee_pct), pct2(mood.paydown_pct), money(paydown)));
     }

@@ -10,5 +10,5 @@ export const delistPortfolio: typeof T.delistPortfolio = via("delistPortfolio", 
 export const listPortfolio: typeof T.listPortfolio = via("listPortfolio", {"ret":"act","args":["state","parcels","json","json"]});
 export const onFundBook: typeof T.onFundBook = via("onFundBook", {"ret":"read","args":["state","bbl"],"none":false});
 export const portfolioQuote: typeof T.portfolioQuote = via("portfolioQuote", {"ret":"read","args":["state","parcels","json"],"post":"portfolioQuote"});
-export const portfolioSettlement: typeof T.portfolioSettlement = via("portfolioSettlement", {"ret":"read","args":["state","parcels","json","json"],"none":{"legs":[],"totalMark":0,"price":0,"loanPayoff":0,"kick":0,"breakFee":0,"release":0,"tax":0,"toSeller":0,"facilityDue":0,"netToYou":0,"toFund":false}});
+export const portfolioSettlement: typeof T.portfolioSettlement = via("portfolioSettlement", {"ret":"read","args":["state","parcels","json","json"],"none":{"legs":[],"totalMark":0,"price":0,"loanPayoff":0,"kick":0,"breakFee":0,"release":0,"tax":0,"toSeller":0,"facilityDue":0,"investors":0,"deposits":0,"bills":0,"netToYou":0,"toFund":false}});
 export const repricePortfolio: typeof T.repricePortfolio = via("repricePortfolio", {"ret":"act","args":["state","json"]});

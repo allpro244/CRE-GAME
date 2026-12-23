@@ -1,3 +1,4 @@
+import { OwnerMark, purseWords } from "@/ui/kit/Owner";
 import { useEffect, useRef, useState, Fragment } from "react";
 import { consentFor } from "@/iface/gen/vehicles";
 import { BankLink, Facts, bps, classWord, recourseWord, termWord, times } from "@/ui/panels/BankProfile";
@@ -415,19 +416,19 @@ export function DebtPage() {
                 due: own.due + (mzDue?.due ?? 0),
               };
               const jvBlock = consentFor(game, h, "debt");
-              const canPay = !pledged(game, h.bbl) && !jvBlock && fundableNow(game, parcels) >= due.due;
+              const canPay = !pledged(game, h.bbl) && !jvBlock && fundableNow(game, parcels, { bbl: h.bbl }) >= due.due;
               const crumb = due.balance > 0 && due.balance < 25_000;
               const pk = l.prepay ?? "open";
               const pkWord = pk === "yieldmaint" ? "Yield maintenance" : "Step-down";
               const pkLive = pk !== "open" && (l.prepayUntilM ?? 0) > game.month;
               const floating = l.floating ?? l.product === "float";
-              const short = due.due - fundableNow(game, parcels);
+              const short = due.due - fundableNow(game, parcels, { bbl: h.bbl });
               const capCost = floating && !l.cap ? rateCapCost(l) : 0;
               return (
                 <Fragment key={h.bbl}>
                 <tr>
                   <td>
-                    <a className="lnk" onClick={() => useStore.getState().focus(h.bbl, true)}>{rec!.address}</a>
+                    <OwnerMark game={game} bbl={h.bbl} /><a className="lnk" onClick={() => useStore.getState().focus(h.bbl, true)}>{rec!.address}</a>
                     {pledged(game, h.bbl) ? <div className="debt-sub">In portfolio facility</div> : null}
                   </td>
                   <td><BankLink name={loanLender(l)} /><div className="debt-sub">{recourseWord(l.recourse ?? productById(l.product).recourse)}</div></td>
@@ -455,7 +456,7 @@ export function DebtPage() {
                       <button
                         className={"btn btn-sm" + (crumb ? " btn-buy" : "")}
                         disabled={!canPay}
-                        title={jvBlock ? jvBlock : pledged(game, h.bbl) ? "Release it from the facility first" : !canPay ? `Short ${usd(short)}, cash and line` : undefined}
+                        title={jvBlock ? jvBlock : pledged(game, h.bbl) ? "Release it from the facility first" : !canPay ? `${purseWords(game, h.bbl)}, short ${usd(short)}` : undefined}
                         onClick={() => useStore.getState().payOffLoan(h.bbl)}
                       >
                         {mz ? "Pay off both" : "Pay off"} {usd(due.due)}
@@ -463,8 +464,8 @@ export function DebtPage() {
                       {floating && !l.cap && (
                         <button
                           className="btn btn-sm"
-                          disabled={fundableNow(game, parcels) < capCost}
-                          title={fundableNow(game, parcels) < capCost ? `Cash and line ${usd(Math.max(0, fundableNow(game, parcels)))}` : undefined}
+                          disabled={fundableNow(game, parcels, { bbl: h.bbl }) < capCost}
+                          title={fundableNow(game, parcels, { bbl: h.bbl }) < capCost ? `${purseWords(game, h.bbl)} ${usd(Math.max(0, fundableNow(game, parcels, { bbl: h.bbl })))}` : undefined}
                           onClick={() => useStore.getState().rateCap(h.bbl)}
                         >
                           Buy rate cap {usd(capCost)}, max {(capStrikeFor(game, l) + l.spread).toFixed(2)}% for 3 yr
@@ -504,7 +505,7 @@ export function DebtPage() {
               return (
                 <tr key={`cons:${dv.bbl}`}>
                   <td>
-                    <a className="lnk" onClick={() => useStore.getState().focus(dv.bbl, true)}>{rec?.address ?? dv.bbl}</a>
+                    <OwnerMark game={game} bbl={dv.bbl} /><a className="lnk" onClick={() => useStore.getState().focus(dv.bbl, true)}>{rec?.address ?? dv.bbl}</a>
                     <div className="debt-sub">Construction</div>
                   </td>
                   <td>

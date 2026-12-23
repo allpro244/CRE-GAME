@@ -44,7 +44,7 @@ let g0 = E.firstListings(E.newGame(12007, parcels, 20_000_000), parcels, bbls);
 g0.econ.phase = "expansion"; g0.econ.creditIdx = 1;
 pin(g0);
 { const r = E.raiseFund(g0); if (r.err) throw new Error(r.err); g0 = throughRoad(E, r.s, parcels, bbls, pin); }
-ok(!!g0.fund && !g0.fund.settled && E.fundSplitOf(g0) === 1, `a fund closed: ${K(g0.fund.size)}, ${K(g0.fund.cash)} cash, ${K(g0.fund.uncalled)} uncalled; split defaults to 100%`);
+ok(!!g0.fund && !g0.fund.settled && !g0.fundSplit, `a fund closed: ${K(g0.fund.size)}, ${K(g0.fund.cash)} cash, ${K(g0.fund.uncalled)} uncalled`);
 
 /** An income building on the tape whose equity both purses can carry at 60/40, with a lender, else cash. */
 function pickDeal(g) {
@@ -209,7 +209,7 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
     ok(rp.toVehicle === Math.round(px.toSeller * SPLIT) && Math.abs(dFund - rp.toVehicle) <= 2,
       `${K(px.toSeller)} to the owners: the fund took ${K(dFund)} (60% = ${K(rp.toVehicle)})`);
     const dSponsor = a.s.cash - sc0 + ((t.loc?.balance ?? 0) - (a.s.loc?.balance ?? 0));
-    ok(Math.abs(dSponsor - (rp.toSponsor - px.tax - dep)) <= 3 && Math.abs(mine - (rp.toSponsor - px.tax)) <= 3,
+    ok(Math.abs(dSponsor - (rp.toSponsor - px.tax - dep)) <= 3 && Math.abs(mine - (rp.toSponsor - px.tax - dep)) <= 3,
       `the sponsor kept ${K(dSponsor)}: its 40% ${K(rp.toSponsor)} less ${K(px.tax)} tax on its own share and ${K(dep)} of deposits handed over (desk quoted ${K(mine)})`);
     ok(px.tax < E.saleTaxQuote(t.holdings[bbl], price, t).tax || px.tax === 0, `the sponsor is taxed on its share only (${K(px.tax)} of a whole-deed ${K(E.saleTaxQuote(t.holdings[bbl], price, t).tax)})`);
   }
@@ -243,24 +243,18 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
 // 7. A 60/40 BUILD
 {
   let d = structuredClone(g0);
-  d.fundSplit = 0;
   let lot = null;
   for (let m = 0; m < 24 && !lot; m++) {
     for (const L of d.listings) {
       const rec = E.resolveRec(parcels, d, L.bbl);
       if (!rec || rec.class !== "land" || L.ask > 3e6 || rec.lotArea < 4000) continue;
-      const r = E.executePurchase(d, parcels, L.bbl, L.ask, "cash", false, 1);
+      const r = E.executePurchase({ ...structuredClone(d), fundSplit: SPLIT }, parcels, L.bbl, L.ask, "cash", false, 1);
       if (!r.err && r.s.holdings[L.bbl]) { d = r.s; lot = L.bbl; break; }
     }
     if (!lot) { pin(d); d = E.advanceMonth(d, parcels, bbls, adjacency); }
   }
-  ok(!!lot, `bought a lot on the sponsor's own account (${lot})`);
+  ok(!!lot && d.holdings[lot].fundShare === SPLIT, `bought a lot 60/40 (${lot})`);
   if (lot) {
-    const q = E.siteShareQuote(d, parcels, lot, SPLIT);
-    const t = E.fundTakesSiteShare(d, parcels, lot, SPLIT);
-    ok(!t.err && t.s.holdings[lot].fundShare === SPLIT && Math.abs((d.fund.cash + d.fund.uncalled) - (t.s.fund.cash + t.s.fund.uncalled) - q.price) <= 1,
-      `the fund bought 60% of the site at the mark: ${K(q.price)} of ${K(q.equity)} equity (${t.err ?? "co-owned"})`);
-    d = t.s;
     let best = null;
     for (const u of ["multifamily", "office", "retail"]) for (const fl of [3, 5, 8, 12]) {
       const p = E.planDevelopment(d, parcels, lot, u, fl, 0.6, "gmp");

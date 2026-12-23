@@ -94,7 +94,7 @@ fn seizable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap
     for h in hs {
         if s.developments.get(&h.bbl).is_some() { continue; }
         if !filed_too && s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { continue; }
-        if let Some(l) = h.loan.val() { if credit::fundable_now(s, dv, p, snap, true) >= l.monthlyPmt.0 { continue; } }
+        if let Some(l) = h.loan.val() { if credit::fundable_on(s, dv, p, snap, true, &h.bbl) >= l.monthlyPmt.0 { continue; } }
         out.push(h.bbl.clone());
     }
     out

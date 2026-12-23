@@ -1,6 +1,6 @@
 # Investor funds: findings and design
 
-For the owner to approve. No game code has changed. Checked 2026-12-23 on `main` at 63a3944.
+The owner approved all ten picks on 2026-12-23. Steps 1 to 5 are built; 6 to 9 are not. The findings were checked 2026-12-23 on `main` at 63a3944, before any of it was built.
 
 **SAW** = seen in the running game or measured in the engine. **CODE** = read in the engine, not played. **SOURCE** = a published document, linked in part 9. **THINK** = my judgment. **NEW** = does not exist in the game today.
 
@@ -273,7 +273,13 @@ Each step ships alone. Money steps run `conserve` first.
 
 Month speed: with three or four games running at once, a month took 0.66 to 0.73 s doing nothing, 0.73 to 0.84 s with a small fund, and 0.77 to 1.30 s with my own buildings. The fund is not what costs time; owning more is. Two funds and competitors' limits must be measured again, with every month's result the same on any number of cores.
 
-## 11. Decisions I need
+Built so far, where it differs from the plan:
+
+- Building on a lot no longer counts as keeping a deal from investors. Buying the lot does.
+- The choice shows while you bid too, since the deposit is paid the day a price is agreed.
+- A payout does not cover your tax first yet (part 12, question 2).
+
+## 11. Decisions, all approved
 
 | # | Decision | My pick |
 |---|---|---|

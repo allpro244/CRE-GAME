@@ -77,6 +77,8 @@ fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
                 "fundShort": c.fund_short, "sponsorShort": c.sponsor_short, "entitled": c.entitled })
         }
         "fundReserve" => json!(fund::fund_reserve(s)),
+        // what the fund's fee pays you this month
+        "fundFeeMonthly" => json!(fund::fee_monthly(s)),
         "fundCanBuy" => json!(the_fund(s).is_some_and(|f| f.settled != Some(true) && m <= f.investEndM.0 && f.cash.0 + f.uncalled.0 > 0.0)),
         // successorBar(f, month): the fund itself (`s.fund`), at the month asked (the state's when none is sent)
         "successorBar" => match the_fund(s) {

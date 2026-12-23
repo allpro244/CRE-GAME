@@ -34,7 +34,7 @@ pub(crate) fn settle_deed_payables_at_exit(s: &mut GameState, dv: &mut DeskViews
     let mut keep: Vec<GameStateLeasingPayablesItem> = Vec::new();
     for x in all {
         if x.bbl != bbl || x.accrued == Some(true) { keep.push(x); continue; }
-        if super::credit::fundable_now(s, dv, p, snap, true) >= x.amount.0 {
+        if super::credit::fundable_on(s, dv, p, snap, true, bbl) >= x.amount.0 {
             super::credit::fund_and_book(s, dv, p, snap, x.amount.0, "leasing", true, Some(bbl));
             super::signing::partner_funds(s, bbl, x.amount.0);
             continue;

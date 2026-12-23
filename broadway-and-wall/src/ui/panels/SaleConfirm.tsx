@@ -1,3 +1,4 @@
+import type { Closing } from "@/ui/saleClose";
 import { useState } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding } from "@/shared/engineTypes";
@@ -25,7 +26,7 @@ export function ExchangeNote({ line, className }: { line: string | null; classNa
 export function SaleAcceptConfirm({
   address,
   price,
-  net,
+  close,
   exchangeNote,
   contract,
   onConfirm,
@@ -33,7 +34,7 @@ export function SaleAcceptConfirm({
 }: {
   address: string;
   price: number;
-  net: number;
+  close: Closing;
   /** What defers the tax, when this sale opens an exchange (exchangeLine). */
   exchangeNote?: string | null;
   /** Taking a bid off a list signs a contract; the buyer can still retrade before it closes (actions.ts acceptBid). */
@@ -41,6 +42,7 @@ export function SaleAcceptConfirm({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const net = close.you;
   return (
     <div className="modal-backdrop modal-layer-decision">
       <div className="modal" role="dialog" aria-modal="true">
@@ -48,7 +50,9 @@ export function SaleAcceptConfirm({
         <div className="modal-sub">
           {address}. {contract ? "The buyer may still lower its price or withdraw. If it signs, the sale closes in 2 months." : "This cannot be undone."}
         </div>
-        <Facts rows={[[net < 0 ? "You pay at closing" : "Net proceeds", <b key="n">{usd(Math.abs(net))}</b>, net < 0 ? "neg" : ""]]} />
+        <Facts rows={[
+          close.share > 0 && [close.fund < 0 ? `${close.name} pays` : `${close.name} gets`, <b key="f">{usd(Math.abs(close.fund))}</b>, close.fund < 0 ? "neg" : ""],
+          [net < 0 ? (close.share >= 1 ? "Your tax" : "You pay at closing") : "Net proceeds", <b key="n">{usd(Math.abs(net))}</b>, net < 0 ? "neg" : ""]]} />
         {exchangeNote && <div className="modal-note">{exchangeNote}</div>}
         <div className="modal-actions">
           <button className="btn btn-buy" onClick={onConfirm}>

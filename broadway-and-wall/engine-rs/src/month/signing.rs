@@ -173,8 +173,9 @@ pub fn vehicle_pay(s: &mut GameState, amt: f64, kind_: &str) -> f64 {
     let short = amt - max(0.0, cash);
     if short > 0.0 && uncalled > 0.0 {
         let call = min(short, uncalled);
+        let m = s.month;
         let f = s.fund.as_mut().unwrap().val_mut().unwrap();
-        fund::call_lp(f, call);
+        fund::call_lp(f, call, m, None);
         fund::log_books(s, "lpCalled", call);
     }
     let f = s.fund.as_mut().unwrap().val_mut().unwrap();

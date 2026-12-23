@@ -1,3 +1,4 @@
+import { OwnerMark, fundName } from "@/ui/kit/Owner";
 import { useEffect, useMemo, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
 import { useStore } from "@/state/store";
@@ -279,7 +280,7 @@ function BalanceSheet() {
                 const sunk = Math.max(0, (d.equitySpent ?? 0) + (d.drawn ?? 0) - (d.reserveUsed ?? 0));
                 return (
                   <tr key={d.bbl} onClick={() => focus(d.bbl, true)}>
-                    <td>{rec?.address ?? d.bbl}</td>
+                    <td><OwnerMark game={game} bbl={d.bbl} />{rec?.address ?? d.bbl}</td>
                     <td>{capital(classWord(d.use))}</td>
                     <td className="n">{monthLabel(d.deliverM)}</td>
                     <td className="n">{usd(sunk)}</td>
@@ -318,7 +319,7 @@ function BalanceSheet() {
                   const liveFund = !!game.fund && !game.fund.settled;
                   const groups: { key: string; label: string; rows: typeof holdings }[] = [
                     { key: "own", label: "Yours", rows: holdings.filter((h) => !(liveFund && h.fundOwned)) },
-                    { key: "fund", label: "Fund", rows: liveFund ? holdings.filter((h) => h.fundOwned) : [] },
+                    { key: "fund", label: fundName(game), rows: liveFund ? holdings.filter((h) => h.fundOwned) : [] },
                   ].filter((g) => g.rows.length);
                   return groups.flatMap((g) => {
                     let totEq = 0, totMine = 0;
@@ -337,7 +338,7 @@ function BalanceSheet() {
                       if (mine !== null) totMine += mine;
                       return (
                         <tr key={h.bbl} onClick={() => focus(h.bbl, true)}>
-                          <td>{rec.address ?? h.bbl}{jv > 0 && <div className="debt-sub">{h.jv ? `Partner ${Math.round(jv * 100)}%` : `Fund ${Math.round(jv * 100)}%`}</div>}</td>
+                          <td><OwnerMark game={game} bbl={h.bbl} />{rec.address ?? h.bbl}{jv > 0 && <div className="debt-sub">{h.jv ? `Partner ${Math.round(jv * 100)}%` : `${fundName(game)} ${Math.round(jv * 100)}%, you ${100 - Math.round(jv * 100)}%`}</div>}</td>
                           <td>{capital(classWord(rec.class))}</td>
                           <td className="n">{usd(h.costBasis ?? 0)}</td>
                           <td className="n">{usd(v)}</td>

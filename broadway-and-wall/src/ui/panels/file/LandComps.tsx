@@ -17,24 +17,22 @@ export function LandComps({ game, parcels, bbl }: { game: GameState; parcels: Pa
   useNativeReads();
   const rows = useMemo(() => landSaleComps(game, parcels, bbl), [nativeReadsVersion(), game.month, game.comps?.length, bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="pf-comps pf-land-comps">
-      <div className="pf-h">Lots sold nearby</div>
-      {rows.length === 0 ? (
-        <div className="pf-fx-note">No lot near here has sold in the last {LAND_COMP_WINDOW_M / 12} years.</div>
-      ) : (
-        <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Lot</th><th>Paid</th><th>$/sf</th><th>Lot size</th><th>Sold</th><th>Demand</th><th>Away</th></tr></thead>
-          <tbody>{rows.map((c) => (
-            <tr key={c.bbl}>
-              <td>{c.address}</td>
-              <td className="mono">{usd(c.price)}{c.forced ? <em>forced sale</em> : c.offMarket ? <em>off-market</em> : null}</td>
-              <td className="mono">${c.psf.toFixed(0)}</td>
-              <td className="mono">{sf(Math.round(c.lotSf))}</td>
-              <td>{monthLabel(c.soldM)}</td>
-              <td className="mono">{c.demand}/100</td>
-              <td className="mono">{c.km < 1 ? `${Math.round(c.km * 1000)} m` : `${c.km.toFixed(1)} km`}</td>
-            </tr>
-          ))}</tbody></table></div>
-      )}
-    </div>
+    <div className="tb-scroll"><table className="tb">
+      <thead><tr><th>Land sales nearby</th><th className="n">Price</th><th className="n">Price/sf</th><th className="n">Lot</th><th className="n">Sold</th><th className="n">Location</th><th className="n">Distance</th></tr></thead>
+      <tbody>
+        {rows.length === 0 && <tr><td colSpan={7}>None in {LAND_COMP_WINDOW_M / 12} years</td></tr>}
+        {rows.map((c) => (
+          <tr key={c.bbl}>
+            <td>{c.address}{c.forced ? ", forced sale" : c.offMarket ? ", off-market" : ""}</td>
+            <td className="n">{usd(c.price)}</td>
+            <td className="n">${c.psf.toFixed(c.psf < 100 ? 2 : 0)}</td>
+            <td className="n">{sf(Math.round(c.lotSf))}</td>
+            <td className="n">{monthLabel(c.soldM)}</td>
+            <td className="n">{c.demand}/100</td>
+            <td className="n">{c.km < 1 ? `${Math.round(c.km * 1000)} m` : `${c.km.toFixed(1)} km`}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table></div>
   );
 }

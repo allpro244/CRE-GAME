@@ -319,6 +319,7 @@ struct View<'p> {
     mtl: [Cell<Option<f64>>; 3],
     typ: [Cell<Option<f64>>; 3],
     going: [Cell<Option<f64>>; 3],
+    typ_cap: [Cell<Option<f64>>; 3],
     asking: [Cell<Option<Option<f64>>>; 3],
     by_use: [OnceCell<Vec<usize>>; 3],
     /// shop's reading of the rolls by use
@@ -441,7 +442,7 @@ impl<'p> View<'p> {
         let ctx = match ctx0 { Some(c) => c, None => locctx::loc_ctx(s, p) };
         let mut v = View { p, snap, market, m, at: Vec::new(), lords: Vec::new(), rolls, load: [0; 3].map(|_| vec![Cell::new(None); n]), assessed: vec![Cell::new((0, 0.0)); n],
             foot_tot: 0.0, loc_of: OnceCell::new(), catch_mean: 0.0, loc_mean: 0.0,
-            ctx, mtl: Default::default(), typ: Default::default(), going: Default::default(), asking: Default::default(),
+            ctx, mtl: Default::default(), typ: Default::default(), going: Default::default(), typ_cap: Default::default(), asking: Default::default(),
             by_use: Default::default(), look: Default::default(), floor: vec![Cell::new(Floor::default()); n], keep: false, player: [Vec::new(), Vec::new(), Vec::new()] };
         // the first firm listing each deed, and the last
         let owners = flats::listed_by(&s.rivals);
@@ -630,6 +631,22 @@ impl<'p> View<'p> {
         self.going[k].set(Some(out));
         out
     }
+    /// what office space is worth to the street's typical office firm over its market rent, by feet let (first read of the
+    /// month): the scale its firms choose by, which a landlord moving its ask counts on
+    fn typ_cap(&self, s: &GameState, k: usize) -> f64 {
+        if let Some(v) = self.typ_cap[k].get() { return v; }
+        let mut by: Vec<(&str, f64)> = Vec::new();
+        if k == 0 { for ri in 0..self.rolls.len() { for t in roll(s, ri).t.iter() {
+            if street::use_of(t) != COMM[k] { continue; }
+            let sec = t.sector.as_str();
+            match by.iter_mut().find(|x| x.0 == sec) { Some(x) => x.1 += t.sf.0, None => by.push((sec, t.sf.0)) }
+        } } }
+        let (mut w, mut x) = (0.0, 0.0);
+        for (sec, sf) in by { w += sf; x += sf * lr::rent_capacity_now(&s.econ, sec, COMM[k]); }
+        let out = if w > 0.0 { x / w } else { 1.0 };
+        self.typ_cap[k].set(Some(out));
+        out
+    }
     /// what the street is asking for space to let (first read of the month)
     fn asking(&self, s: &GameState, k: usize) -> Option<f64> {
         if let Some(v) = self.asking[k].get() { return v; }
@@ -681,11 +698,11 @@ fn value_of(s: &mut GameState, v: &View, firm: &Tenant, k: usize, b: &Bld, ri: u
     let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks);
     let worth = tm::worth_of(firm, ks, mkt, b.sc(k), take, pc.0, fr, cap);
     let mv = if !stay && moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
-    let u = match firm.tasteU { Some(t) if stay => t.0, _ => tm::gumbel(draws::rng(s)) };
+    let u = match firm.tasteU { Some(t) if stay => t.0, _ => tm::luck(ks, firm.fid.map(|f| f.0), &v.rolls[ri], || draws::rng(s)) + if stay { tm::chosen_edge(ks) } else { 0.0 } };
     let typ = v.typ_load(s, k);
     let load = v.load_of(s, ri, b, k);
     let going = v.going(s, k);
-    let joint = worth + exp_of(&s.econ, ks, typ, term_m) - post - exp_of(&s.econ, ks, load, term_m) - mv + tm::taste(ks) * tm::going_rent(ks, mkt, going) * u;
+    let joint = worth + exp_of(&s.econ, ks, typ, term_m) - post - exp_of(&s.econ, ks, load, term_m) - mv + tm::liking(ks, mkt, going, cap) * u;
     let ff = tm::foot_factor(ks, fr);
     Opt { at: ri, take, mkt, ff, ask: L.a.0, post, res, worth, mv, joint, u, d_link: pc.1, d_work: pc.2, stay, player: false, parts: None }
 }
@@ -756,11 +773,11 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
                 let fr = if k == 1 { v.foot_rel(s, &p.bbl) } else { None };
                 let worth = tm::worth_of(firm, ks, pmkt, psc, take, pc.0, fr, cap);
                 let mv = if moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
-                let u = tm::gumbel(draws::rng(s));
+                let u = tm::luck(ks, firm.fid.map(|f| f.0), &p.bbl, || draws::rng(s));
                 let typ = v.typ_load(s, k);
                 let ex = exp_of(&s.econ, ks, typ, term_m) - exp_of(&s.econ, ks, p.load, term_m);
                 let going = v.going(s, k);
-                let taste = tm::taste(ks) * tm::going_rent(ks, pmkt, going) * u;
+                let taste = tm::liking(ks, pmkt, going, cap) * u;
                 let joint = worth + ex - ppost - mv + taste;
                 let res = match &p.book { Some(bk) if bk.a.0 > 0.0 => tm::reservation(bk, ks, ppost, term_m, false, false, v.months_to_let(s, k), &s.econ), _ => ppost };
                 if joint + ppost - res < 0.0 { continue; }
@@ -1666,7 +1683,7 @@ fn month_close(s: &mut GameState, v: &View, mo: &Month, mut space: Vec<EconStree
                 if !(b.mkt(k) > 0.0) { continue; }
                 let since = roll(s, ri).vac.as_ref().and_then(|x| x.get(ks)).map(|x| x.0);
                 book_of(s, ri, k, b.mkt(k), m);
-                let o = tm::Review { m, months_to_let: v.months_to_let(s, k), dark_m: since.map(|at| m - at), stressed: b.stressed, infl12, hold_face: opening(), going: v.going(s, k) };
+                let o = tm::Review { m, months_to_let: v.months_to_let(s, k), dark_m: since.map(|at| m - at), stressed: b.stressed, infl12, hold_face: opening(), going: v.going(s, k), cap: v.typ_cap(s, k) };
                 let c = with_book(s, ri, k, b.mkt(k), m, |L, e| { tm::review_ask(L, e, ks, b.mkt(k), &o); L.c.0 });
                 if avail[k] > 0.0 && c.is_finite() { pkg_w[k] += avail[k]; pkg_x[k] += avail[k] * c; }
             }
@@ -1715,7 +1732,7 @@ fn month_close(s: &mut GameState, v: &View, mo: &Month, mut space: Vec<EconStree
                 }
                 let since = s.holdings.0[hi].1.askVac.as_ref().and_then(|x| x.get(ks)).map(|x| x.0);
                 let stressed = s.cash.0 < 0.0 || s.holdings.0[hi].1.loan.val().and_then(|l| l.arrearsMs).map_or(0.0, |x| x.0) > 0.0;
-                let o = tm::Review { m, months_to_let: v.months_to_let(s, k), dark_m: since.map(|at| m - at), stressed, infl12, hold_face: opening(), going: v.going(s, k) };
+                let o = tm::Review { m, months_to_let: v.months_to_let(s, k), dark_m: since.map(|at| m - at), stressed, infl12, hold_face: opening(), going: v.going(s, k), cap: v.typ_cap(s, k) };
                 {
                     let (hs, e) = (&mut s.holdings, &s.econ);
                     let L = hs.0[hi].1.ask.as_mut().unwrap().get_mut(ks).unwrap();
@@ -1818,10 +1835,10 @@ pub fn offer_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tenant
     let fr = if k == 1 { v.foot_rel(s, &rec.bbl) } else { None };
     let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), ks);
     let worth = tm::worth_of(firm, ks, mkt_here, score, sf, pc.0, fr, cap);
-    let u = match firm.tasteU { Some(t) if sitting => t.0, _ => tm::gumbel(draws::rng(s)) };
+    let u = match firm.tasteU { Some(t) if sitting => t.0, _ => tm::luck(ks, firm.fid.map(|f| f.0), &rec.bbl, || draws::rng(s)) + if sitting { tm::chosen_edge(ks) } else { 0.0 } };
     if sitting && firm.tasteU.is_none() { firm.tasteU = Some(JsNum(fixed(u, 4))); }
     let going = v.going(s, k);
-    let taste = tm::taste(ks) * tm::going_rent(ks, mkt_here, going) * u;
+    let taste = tm::liking(ks, mkt_here, going, cap) * u;
     let hh = s.holdings.get(&rec.bbl);
     let lp = value::LandPx::new(&s.econ, v.market.as_ref());
     let load_here = lr::expense_load_psf(&lp, rec, &s.econ, hh.map_or("standard", |h| h.condition.as_str()), ks, hh.and_then(|h| h.assessed.map(|a| a.0)));
@@ -1850,7 +1867,6 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, use_: &st
     let v = dv.stay(s);
     let m = v.m;
     let going = v.going(s, k);
-    let sigma = tm::taste(ks) * tm::going_rent(ks, mkt_here, going);
     let pts = v.ctx.pts_of(firm.fid.map(|f| f.0)).map(|x| x.to_vec());
     let hour = tm::hour_cost(firm);
     let here = tm::place_cost(pts.as_deref(), tm::pos_of(rec), hour);
@@ -1861,6 +1877,7 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, use_: &st
     let hs = s.holdings.get(&rec.bbl);
     let lp = value::LandPx::new(&s.econ, v.market.as_ref());
     let load_here = lr::expense_load_psf(&lp, rec, &s.econ, hs.map_or("standard", |h| h.condition.as_str()), ks, hs.and_then(|h| h.assessed.map(|a| a.0)));
+    let sigma = tm::liking(ks, mkt_here, going, cap);
     let v_stay = tm::worth_of(firm, ks, mkt_here, score, sf, here.0, fr, cap) + typ - post_eff - exp_of(&s.econ, ks, load_here, term_m);
     let q = ord(firm.quality, score);
     let mv = tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm));
@@ -1947,7 +1964,6 @@ pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str) -> 
     let book = h.ask.as_ref().and_then(|a| a.get(use_)).cloned();
     let ff = if k == 1 { v.foot_rel(s, bbl) } else { None };
     let going = v.going(s, k);
-    let scale = tm::taste(use_) * tm::going_rent(use_, mkt, going);
     let (mut looking, mut fit, mut would) = (0.0, 0.0, 0.0);
     let (mut w_, mut rs_, mut mv_, mut b_, mut c_) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let n_seek = s.econ.seekers.as_ref().map_or(0, |x| x.len());
@@ -1969,6 +1985,7 @@ pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str) -> 
         let typ = v.typ_load(s, k);
         let bills = exp_of(&s.econ, use_, load, term_m) - exp_of(&s.econ, use_, typ, term_m);
         let surplus = worth - bills - mv - res;
+        let scale = tm::liking(use_, mkt, going, cap);
         would += if scale > 0.0 { 1.0 - exp(-exp(surplus / scale)) } else if surplus >= 0.0 { 1.0 } else { 0.0 };
         w_.push(worth); rs_.push(res); mv_.push(mv); b_.push(bills); c_.push(cap);
     }

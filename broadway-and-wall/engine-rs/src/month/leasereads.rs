@@ -85,6 +85,16 @@ pub fn rent_capacity(e: &mut Econ, sector: Option<&str>, k: &str) -> f64 {
     let cap = r0.unwrap() * (e.cpi.map_or(1.0, |v| v.0) / max(1e-6, acpi)) * (prod / max(1e-9, p0));
     cap / idx.unwrap()
 }
+/// rentCapacity read without opening anything: 1 where the anchor has not met the trade yet.
+pub fn rent_capacity_now(e: &Econ, sector: &str, k: &str) -> f64 {
+    let idx = e.effRentIdx.as_ref().and_then(|m| m.get(k)).or_else(|| e.rentIdx.get(k)).map_or(0.0, |v| v.0);
+    let Some(a) = e.revAnchor.as_ref() else { return 1.0 };
+    let r0 = a.eff.as_ref().and_then(|m| m.get(k)).or_else(|| a.rent.get(k)).map_or(0.0, |v| v.0);
+    if !(idx > 0.0) || !(r0 > 0.0) { return 1.0; }
+    let prod = tenant::trade_prod(e, sector);
+    let p0 = a.prod.as_ref().and_then(|m| m.get(sector)).map_or(prod, |v| v.0);
+    r0 * (e.cpi.map_or(1.0, |v| v.0) / max(1e-6, a.cpi.0)) * (prod / max(1e-9, p0)) / idx
+}
 /// tenantBooks.ts entrantMargin
 pub fn entrant_margin(e: &mut Econ, sector: &str, k: &str, space: f64) -> f64 {
     let p = |f: &str| T::get(T::FIRM_PROFILE, sector).and_then(|x| T::get(x, f)).unwrap_or(f64::NAN);

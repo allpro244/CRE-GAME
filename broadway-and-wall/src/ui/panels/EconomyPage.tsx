@@ -1,6 +1,4 @@
 import { useMemo, useState } from "react";
-import "@/ui/cleanup-city.css";
-import { useMasonry } from "@/ui/useMasonry";
 import type { Econ } from "@/shared/engineTypes";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
@@ -10,9 +8,9 @@ import { chairStance } from "@/iface/gen/market";
 import { SECTOR_LABEL } from "@/shared/market";
 import { submarkets } from "@/iface/gen/space";
 import { LineChart } from "@/ui/Chart";
-import { pctSigned } from "@/ui/format";
+import { pctSigned, sf } from "@/ui/format";
 import { TheBanks } from "@/ui/panels/BanksDesk";
-import { real, workStage, Row, useDeskView, ViewSwitch } from "@/ui/panels/shared";
+import { real, workStage, useDeskView, ViewSwitch } from "@/ui/panels/shared";
 import { Employers } from "@/ui/panels/CityStances";
 import { LargestTenants } from "@/ui/panels/LargestTenants";
 import { mainlandStats, payInDollars } from "@/iface/gen/households";
@@ -27,15 +25,6 @@ import { derive } from "@/ui/derive";
 import { wageWhy, taxWhy } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
-
-/** The cycle in a sentence. Read by City → Pulse, which leads with it. */
-export const PHASE_BLURB: Record<string, string> = {
-  expansion: "Demand growing, rents rising, capital available.",
-  peak: "Tight pricing, low cap rates, thin margins.",
-  recession: "Demand falling, lending tight, prices down.",
-  recovery: "Vacancy falling, concessions shrinking.",
-  depression: "Oversupply persists, vacancy high.",
-};
 
 /** REAL EFFECTIVE RENT, TWELVE MONTHS ON — what a tenant actually pays after
  *  concessions, deflated, against the same a year ago. One function so the
@@ -96,60 +85,52 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
   const idxFmt = (v: number) => fine(v, 2);
   return (
     <>
-      <div className="mq-figs mn-figs">
-        <TownFig k="Jobs" v={(e.jobs ?? 0).toLocaleString()} sub={jobsYr !== null ? `${pctSigned(jobsYr, 1)} in a year` : undefined} bad={jobsYr !== null && jobsYr < 0} title="People in work in the region. More jobs fill more offices, shops and homes." />
-        <TownFig k="Unemployment" v={`${(unemp * 100).toFixed(1)}%`} bad={unemp > 0.085} title="The share of people who want work and have none. It turns later than the economy does." />
-        <TownFig k="Region population" v={(e.population ?? 0).toLocaleString()} sub={popYr !== null ? `${pctSigned(popYr, 1)} in a year` : undefined} title="Everyone on the island and the mainland. It follows jobs by about a year." />
-        <TownFig k="Average pay" v={dollars && dollars.avgSalary > 0 ? `$${Math.round(dollars.avgSalary).toLocaleString()}` : "—"}
-          sub={<>a year{realYr !== null ? ` · ${pctSigned(realYr, 1)} after inflation` : ""} <WhyButton id={wageWhy(game)} /></>} bad={realYr !== null && realYr < 0}
-          title="What a full year's job in the region pays, on average, in today's dollars, and its change in a year after inflation." />
-        <TownFig k="Cost of living" v={col !== undefined ? `${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%` : "—"} sub="against the country" title="What the same shopping, rent and bills cost here, against the national average." />
-        {e.gov && <TownFig k="Property tax rate" v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`}
-          sub={<>{rollYr !== null ? `a year · taxed values ${pctSigned(rollYr, 1)}` : "of a building's value, a year"} <WhyButton id={taxWhy(game)} /></>}
-          title="What you pay the city each year, as a share of the value it puts on your building, and how much those values rose at the last yearly count." />}
-      </div>
+      <table className="tb" style={{ marginBottom: 12 }}>
+        <thead><tr><th>Region</th><th className="n">Now</th><th className="n">Change, 1 yr</th></tr></thead>
+        <tbody>
+          <Stat k="Jobs" v={(e.jobs ?? 0).toLocaleString()} ch={jobsYr} />
+          <Stat k="Unemployment" v={`${(unemp * 100).toFixed(1)}%`} bad={unemp > 0.085} />
+          <Stat k="Population, with mainland" v={(e.population ?? 0).toLocaleString()} ch={popYr} />
+          <Stat k={<>Average pay a year, change after inflation <WhyButton id={wageWhy(game)} /></>} v={dollars && dollars.avgSalary > 0 ? `$${Math.round(dollars.avgSalary).toLocaleString()}` : ""} ch={realYr} />
+          {col !== undefined && <Stat k="Cost of living vs US" v={`${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%`} />}
+          {e.gov && <Stat k={<>Real estate tax rate, change in assessed values <WhyButton id={taxWhy(game)} /></>} v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`} ch={rollYr} plain />}
+        </tbody>
+      </table>
 
       {tail.length >= 2 && (
         <div className="chart-grid">
           <div className="chart-cell">
-            <div className="chart-title">Jobs · {spanYrs} year{spanYrs === 1 ? "" : "s"}</div>
+            <div className="chart-title">Jobs, {spanYrs} yr</div>
             <LineChart height={120} series={[{ label: "jobs", color: "#2f6f7a", pts: tail.map((p) => (p.jobs ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} />
-            <div className="chart-note">Jobs with someone in them</div>
           </div>
           <div className="chart-cell">
             <div className="chart-title">Unemployment</div>
             <LineChart height={120} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${fine(v, 1)}%`} xLabels={x} xAt={at} />
-            <div className="chart-note">Share of people who want work and have none</div>
           </div>
         </div>
       )}
-      <div className="hint" style={{ marginTop: 8 }}>
-        <a className="lnk" onClick={() => useStore.getState().setPage("industries")}>Jobs by industry →</a>
-      </div>
+      <button type="button" className="tb-link tb-more" onClick={() => useStore.getState().setPage("industries")}>Jobs by industry</button>
 
       {tail.length >= 2 && (
         <details className="mq-fold">
-          <summary>Pay, output, prices and population</summary>
+          <summary>Pay, output, prices, population</summary>
           <div className="chart-grid">
             <div className="chart-cell">
-              <div className="chart-title">Pay after inflation · 2000 = 1.00</div>
-              <LineChart height={108} series={[{ label: "pay after inflation", color: "#3a7d46", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
-              <div className="chart-note">When it rises, shops and apartments can charge more rent</div>
+              <div className="chart-title">Real pay, 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "real pay", color: "#3a7d46", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
             </div>
             <div className="chart-cell">
-              <div className="chart-title">Output after inflation · 2000 = 1.00</div>
-              <LineChart height={108} series={[{ label: "output after inflation", color: "#3d6f9e", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
-              <div className="chart-note">Everything the town's workers produce</div>
+              <div className="chart-title">Real output, 2000 = 1.00</div>
+              <LineChart height={108} series={[{ label: "real output", color: "#3d6f9e", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
             </div>
             <div className="chart-cell">
-              <div className="chart-title">Prices · 2000 = 1.00</div>
+              <div className="chart-title">Prices, 2000 = 1.00</div>
               <LineChart height={108} series={[{ label: "prices", color: "#8a5620", pts: tail.map((p) => p.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
-              <div className="chart-note">Inflation: {pctSigned((e.cpi ?? 1) - 1, 0)} since 2000</div>
+              <div className="chart-note">{pctSigned((e.cpi ?? 1) - 1, 0)} since 2000</div>
             </div>
             <div className="chart-cell">
               <div className="chart-title">Region population</div>
               <LineChart height={108} series={[{ label: "population", color: "#7a5c1e", pts: tail.map((p) => (p.population ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} />
-              <div className="chart-note">Island and mainland</div>
             </div>
           </div>
         </details>
@@ -158,13 +139,13 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
   );
 }
 
-function TownFig({ k, v, sub, title, bad }: { k: string; v: string; sub?: React.ReactNode; title?: string; bad?: boolean }) {
+function Stat({ k, v, ch, bad, plain }: { k: React.ReactNode; v: string; ch?: number | null; bad?: boolean; plain?: boolean }) {
   return (
-    <div className="mq-fig" title={title}>
-      <span className="mt-k">{k}</span>
-      <span className={"mq-v" + (bad ? " mn-watch" : "")}>{v}</span>
-      {sub !== undefined && <span className="mq-sub">{sub}</span>}
-    </div>
+    <tr>
+      <td>{k}</td>
+      <td className={"n" + (bad ? " neg" : "")}>{v}</td>
+      <td className={"n" + (!plain && ch !== null && ch !== undefined && ch < 0 ? " neg" : "")}>{ch !== null && ch !== undefined ? pctSigned(ch, 1) : ""}</td>
+    </tr>
   );
 }
 
@@ -189,45 +170,71 @@ function MainlandFigures() {
   const n = (x: number) => Math.round(x).toLocaleString();
   const pct = (x: number, d = 1) => `${(x * 100).toFixed(d)}%`;
   const rentYr = m.rentYearAgo > 0 ? m.rent / m.rentYearAgo - 1 : 0;
-  const share = (x: number) => (m.households > 0 ? ` (${pct(x / m.households, 0)})` : "");
-  const burdenLine = (avg: number, med: number, over: number) => Number.isFinite(avg) ? `${pct(avg, 0)} average · ${pct(med, 0)} middle · ${pct(over, 0)} pay over 30%` : "—";
+  const share = (x: number) => (m.households > 0 ? pct(x / m.households, 0) : "");
+  const burden = (k: string, avg: number, med: number, over: number) => (
+    <tr><td>{k}</td>{Number.isFinite(avg)
+      ? <><td className={"n" + (avg > 0.3 ? " warn" : "")}>{pct(avg, 0)}</td><td className="n">{pct(med, 0)}</td><td className="n">{pct(over, 0)}</td></>
+      : <td className="n" colSpan={3}>None</td>}</tr>
+  );
+  const row = (k: string, v: string, tone?: string) => <tr><td>{k}</td><td className={"n" + (tone ? ` ${tone}` : "")}>{v}</td></tr>;
   return (
     <>
-      <div className="stat-col">
-      <div className="page-section" style={{ marginTop: 14 }}>The mainland</div>
-      <div className="grid">
-        <Row k="Rental homes" v={n(m.homes)} strong
-          title={`${n(m.homesStd)} standard and ${n(m.homesOlder)} older, cheaper homes`} />
-        <Row k="Occupied" v={`${n(m.occupied)} · ${pct(m.vacancy)} empty`} warn={m.vacancy < 0.03}
-          title={`The empty ones include ${n(m.idle)} between two tenants`} />
-        <Row k="Rent for a home" v={`$${n(m.rent)} a month`} strong
-          title={`$${n(m.rentOpen)} a month when the game began`} />
-        <Row k="Rent for older homes" v={m.rentTiers.map((x) => `$${n(x)}`).join(" · ")}
-          title={`A month, from the newest of them to the oldest: ${m.homesTiers.map((h) => n(h)).join(" · ")} homes`} />
-        <Row k="Rent, change in a year" v={pctSigned(rentYr, 1)} bad={rentYr > 0.06} />
-        <Row k="Under construction" v={`${n(m.building)} homes · ${n(m.due12)} open within 12 months`} />
-        {m.pencil !== undefined && (
-          <Row k="A new home is worth" v={`${m.pencil.toFixed(2)}× its cost${m.pencil0 !== undefined ? ` · ${m.pencil0.toFixed(2)}× at the start` : ""}`}
-            bad={m.pencil0 !== undefined && m.pencil < m.pencil0}
-            title={`A new home is worth $${n(m.homeValue ?? 0)}, part of it the land, and costs $${n(m.homeCost ?? 0)} to build. Builders put up more homes when this is above where it began, and fewer when it is below.`} />
-        )}
+      <div className="stat-col tb-group">
+        <table className="tb">
+          <thead><tr><th colSpan={2}>Mainland rental market</th></tr></thead>
+          <tbody>
+            {row("Units", n(m.homes))}
+            {row("Vacancy", `${pct(m.vacancy)}, ${n(m.homes - m.occupied)} units`, m.vacancy < 0.03 ? "warn" : undefined)}
+            {row("Between tenants", `${n(m.idle)} units`)}
+            {row("Standard unit rent, a month", `$${n(m.rent)}`)}
+            {row("Change, 1 yr", pctSigned(rentYr, 1), rentYr > 0.06 ? "neg" : undefined)}
+            {row("Rent at game start", `$${n(m.rentOpen)}`)}
+            {row("Under construction", `${n(m.building)} units`)}
+            {row("Opening within 12 mo", `${n(m.due12)} units`)}
+            {m.pencil !== undefined && <>
+              {row("New unit value", `$${n(m.homeValue ?? 0)}`)}
+              {row("New unit cost", `$${n(m.homeCost ?? 0)}`)}
+              {row("Value / cost, builders add more above the start level", `${m.pencil.toFixed(2)}x${m.pencil0 !== undefined ? `, start ${m.pencil0.toFixed(2)}x` : ""}`, m.pencil0 !== undefined && m.pencil < m.pencil0 ? "neg" : undefined)}
+            </>}
+          </tbody>
+        </table>
+        <table className="tb">
+          <thead><tr><th>Older units, newest first</th><th className="n">Units</th><th className="n">Rent, a month</th></tr></thead>
+          <tbody>
+            {m.rentTiers.map((x, i) => <tr key={i}><td>Tier {i + 1}</td><td className="n">{m.homesTiers[i] !== undefined ? n(m.homesTiers[i]) : ""}</td><td className="n">${n(x)}</td></tr>)}
+          </tbody>
+          <tfoot><tr><td>All older units</td><td className="n">{n(m.homesOlder)}</td><td /></tr><tr><td>Standard units</td><td className="n">{n(m.homesStd)}</td><td /></tr></tfoot>
+        </table>
       </div>
-      </div>
-      <div className="stat-col">
-      <div className="page-section" style={{ marginTop: 14 }}>Where the region's households live</div>
-      <div className="grid">
-        <Row k="Own their home" v={n(m.owners) + share(m.owners)} />
-        <Row k="Rent on the mainland" v={n(m.mainlandRenters) + share(m.mainlandRenters)} />
-        <Row k="Rent on the island" v={n(m.islandRenters) + share(m.islandRenters)} />
-        <Row k="Sharing a home" v={n(m.doubledUp) + share(m.doubledUp)} warn={m.doubledUp / Math.max(1, m.households) > 0.08}
-          title={`Living with family or friends. ${n(m.doubledReady)} of them have work and a deposit and are looking for a home.`} />
-        <Row k="Rent, share of household income · mainland" v={burdenLine(m.avgBurden, m.medianBurden, m.overBurden)} warn={m.avgBurden > 0.3}
-          title="All the rent mainland renters pay over all their income (wages, pensions, unemployment pay), then the household in the middle, then how many pay more than 30%, the usual line for too much. The Rankings tab sets a two-bed rent against one person's pay, so its figure is higher." />
-        <Row k="Rent, share of household income · island" v={burdenLine(m.islandAvgBurden, m.islandBurden, m.islandOverBurden)} warn={m.islandAvgBurden > 0.3}
-          title="The same for renters on the island." />
-        <Row k="This month" v={`${n(m.flow.arrived)} moved here · ${n(m.flow.left)} left · ${n(m.flow.formed)} new households · ${n(m.flow.bought)} bought a home`}
-          title={`${n(m.flow.evictions)} evicted, ${n(m.flow.foreclosures)} lost their home to a lender`} />
-      </div>
+      <div className="stat-col tb-group">
+        <table className="tb">
+          <thead><tr><th>Households in the region</th><th className="n">Count</th><th className="n">Share</th></tr></thead>
+          <tbody>
+            <tr><td>Own</td><td className="n">{n(m.owners)}</td><td className="n">{share(m.owners)}</td></tr>
+            <tr><td>Rent on the mainland</td><td className="n">{n(m.mainlandRenters)}</td><td className="n">{share(m.mainlandRenters)}</td></tr>
+            <tr><td>Rent on the island</td><td className="n">{n(m.islandRenters)}</td><td className="n">{share(m.islandRenters)}</td></tr>
+            <tr><td>Sharing a home</td><td className="n">{n(m.doubledUp)}</td><td className={"n" + (m.doubledUp / Math.max(1, m.households) > 0.08 ? " warn" : "")}>{share(m.doubledUp)}</td></tr>
+            <tr><td className="i">Ready to rent</td><td className="n">{n(m.doubledReady)}</td><td className="n">{share(m.doubledReady)}</td></tr>
+          </tbody>
+        </table>
+        <table className="tb">
+          <thead><tr><th>Rent / household income</th><th className="n">Average</th><th className="n">Median</th><th className="n">Paying over 30%</th></tr></thead>
+          <tbody>
+            {burden("Mainland", m.avgBurden, m.medianBurden, m.overBurden)}
+            {burden("Island", m.islandAvgBurden, m.islandBurden, m.islandOverBurden)}
+          </tbody>
+        </table>
+        <table className="tb">
+          <thead><tr><th>Households, this month</th><th /></tr></thead>
+          <tbody>
+            {row("Moved in", n(m.flow.arrived))}
+            {row("Left", n(m.flow.left))}
+            {row("Newly formed", n(m.flow.formed))}
+            {row("Bought a home", n(m.flow.bought))}
+            {row("Evicted", n(m.flow.evictions))}
+            {row("Foreclosed", n(m.flow.foreclosures))}
+          </tbody>
+        </table>
       </div>
     </>
   );
@@ -248,26 +255,22 @@ export function CentralBankBox() {
   const stance = chair ? chairStance(chair.resolve) : "centrist";
   const yr = (m: number) => 2000 + Math.floor(m / 12);
   const cred = n.credibility ?? 0.8;
-  const credLabel = cred > 0.8 ? "high" : cred > 0.5 ? "shaken" : "lost";
+  const row = (k: string, v: string, bad = false) => <tr><td>{k}</td><td className={"n" + (bad ? " neg" : "")}>{v}</td></tr>;
+  const credLabel = cred > 0.8 ? "High" : cred > 0.5 ? "Weak" : "Lost";
   return (
-    <details className="page-section" style={{ marginTop: 14 }}>
-      <summary style={{ cursor: "pointer" }}>
-        Central bank · {chair?.name ?? "chair"} ({stance}) · sets rates at {(n.policy ?? 0).toFixed(2)}% · inflation {pct(n.infl)}
-      </summary>
-      <div className="grid">
-        <Row k="Chair" v={`${chair?.name ?? "—"}${chair?.sinceM !== undefined ? `, since ${yr(chair.sinceM)}` : ""}`} strong
-          title="A chair serves 4 to 12 years" />
-        <Row k="Stance" v={stance === "hawk" ? "Hawk: fights inflation first" : stance === "dove" ? "Dove: puts jobs and growth first" : "Centrist: weighs both"} />
-        {chair && <Row k="Term ends" v={`${yr(chair.untilM)}`} />}
-        <Row k="Policy rate" v={`${(n.policy ?? 0).toFixed(2)}%`} strong title="The short rate it sets. Floating loans follow it." />
-        <Row k="Where it is heading" v={`${(n.ruleRate ?? n.policy ?? 0).toFixed(2)}%`}
-          title="The rate that today's inflation and jobs call for. The bank moves there in steps." />
-        <Row k="Inflation target" v={pct(n.inflTarget ?? 0.02)} />
-        <Row k="Inflation, national" v={pct(n.infl)} bad={(n.infl ?? 0) > 0.04} />
-        <Row k="Inflation people expect" v={pct(n.inflExp)} />
-        <Row k="Trust in its target" v={`${credLabel} (${Math.round(cred * 100)} of 100)`} bad={cred <= 0.5}
-          title="Whether people believe the bank will hold inflation at its target. When they stop, they expect prices to keep rising as they have, and inflation is harder to bring down." />
-      </div>
+    <details className="page-section" style={{ marginTop: 16 }}>
+      <summary style={{ cursor: "pointer" }}>Central bank. Policy rate {(n.policy ?? 0).toFixed(2)}%</summary>
+      <table className="tb" style={{ marginTop: 8 }}>
+        <tbody>
+          {row("Policy rate, base for floating loans", `${(n.policy ?? 0).toFixed(2)}%`)}
+          {row("Rate it is moving toward", `${(n.ruleRate ?? n.policy ?? 0).toFixed(2)}%`)}
+          {row("US inflation", `${pct(n.infl)}, target ${pct(n.inflTarget ?? 0.02)}`, (n.infl ?? 0) > 0.04)}
+          {row("Expected inflation", pct(n.inflExp))}
+          {row("Credibility", `${credLabel}, ${Math.round(cred * 100)} of 100`, cred <= 0.5)}
+          {chair && row("Chair", `${chair.name}, ${chair.sinceM !== undefined ? yr(chair.sinceM) : ""} to ${yr(chair.untilM)}`)}
+          {row("Stance", stance === "hawk" ? "Hawk, inflation first" : stance === "dove" ? "Dove, jobs first" : "Centrist")}
+        </tbody>
+      </table>
     </details>
   );
 }
@@ -307,12 +310,12 @@ const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "t
  */
 function MacroCharts({ hist, cost0 }: { hist: EconHistoryPoint[]; cost0: number }) {
   useNativeReads();
-  if (hist.length < 2) return <div className="mt-empty">Charts start after a few months.</div>;
+  if (hist.length < 2) return <div className="mt-empty">Charts start after 2 months.</div>;
   const cell = (
     title: string,
     color: string,
     get: (p: EconHistoryPoint) => number | undefined,
-    note: string,
+    note = "",
     fmt: (v: number) => string = (v) => v.toFixed(0),
     bands: { at: number; label?: string }[] = [],
   ) => {
@@ -322,7 +325,7 @@ function MacroCharts({ hist, cost0 }: { hist: EconHistoryPoint[]; cost0: number 
       <div className="chart-cell">
         <div className="chart-title">{title}</div>
         {pts.length < 2 ? (
-          <div className="dim">Starts after a few months.</div>
+          <div className="dim">No data yet</div>
         ) : (
           <LineChart
             height={108}
@@ -333,17 +336,16 @@ function MacroCharts({ hist, cost0 }: { hist: EconHistoryPoint[]; cost0: number 
             xAt={(i) => monthLabel(pts[i]?.q ?? 0)}
           />
         )}
-        <div className="chart-note">{note}</div>
+        {note && <div className="chart-note">{note}</div>}
       </div>
     );
   };
   return (
     <div className="chart-grid">
-      {cell("How keen lenders are to lend", "#5a4f8a", (p) => p.creditIdx,
-        "100% is normal. Below 70% fewer lenders answer, loans are smaller and rates higher.",
+      {cell("Credit availability, 100% = normal", "#5a4f8a", (p) => p.creditIdx,
+        "Below 70%: fewer lenders, smaller loans, higher rates",
         (v) => `${v.toFixed(0)}%`, [{ at: 70, label: "tight" }])}
-      {cell("Building cost", "#8a5620", (p) => (p.costIdx === undefined ? undefined : p.costIdx / cost0),
-        "What building work and running costs cost, start = 100")}
+      {cell("Construction cost and OpEx, start = 100", "#8a5620", (p) => (p.costIdx === undefined ? undefined : p.costIdx / cost0))}
     </div>
   );
 }
@@ -358,11 +360,6 @@ export function EconomyPage() {
   // ONE ROW OF SUB-TABS (MARKETS_PLAN M5): Today, the four markets, Land,
   // Money, Town. They replace the old views switch and the nine cards.
   const [sel, setSel] = useDeskView<Stance>("economy", "today", STANCES);
-  // The class charts are of very different heights (a chart plus three
-  // paragraphs beside a chart and a line), and a plain two-column grid left a
-  // screen of blank beside the tall ones. Masonry drops each into whichever
-  // column frees up first — see ui/useMasonry.
-  const masonry = useMasonry();
   const isClass = (CLASSES_ALL as readonly string[]).includes(sel);
   // Every per-class computation below still wants a concrete class, and the
   // cheapest way to keep the non-class stances from breaking marketBalance(e,
@@ -440,26 +437,13 @@ export function EconomyPage() {
   // over the money charts at the top and over the market charts below, and
   // both copies drive the one `span`: the reader should not have to scroll
   // past the space market to find the control for the chart they are on.
-  const spanSwitch = (lead: string) => hist.length > SPAN_M && (
-    <div className="btn-row" style={{ marginTop: 10, alignItems: "baseline" }}>
-      <span className="hint" style={{ marginRight: 4 }}>{lead}</span>
-      <button className={"btn" + (span === "20y" ? " btn-on" : "")} onClick={() => setSpan("20y")}
-        title="Show the last 20 years">
-        20 years
-      </button>
-      <button className={"btn" + (span === "all" ? " btn-on" : "")} onClick={() => setSpan("all")}
-        title="Show everything since the start">
-        All {Math.round((hist.length - 1) / 12)} years
-      </button>
+  const spanSwitch = () => hist.length > SPAN_M && (
+    <div className="btn-row" style={{ marginTop: 8, alignItems: "baseline" }}>
+      <span>Charts</span>
+      <button className={"btn btn-sm" + (span === "20y" ? " btn-on" : "")} onClick={() => setSpan("20y")}>20 yr</button>
+      <button className={"btn btn-sm" + (span === "all" ? " btn-on" : "")} onClick={() => setSpan("all")}>All {Math.round((hist.length - 1) / 12)} yr</button>
     </div>
   );
-
-  // square feet at whatever magnitude the data actually is — a 40,000 sf
-  // pipeline printed as "0.0M" four times is not a chart, it is a blank
-  const sfFmt = (v: number) => {
-    const a = Math.abs(v);
-    return a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e4 ? `${Math.round(v / 1e3)}k` : a >= 1 ? `${Math.round(v / 100) / 10}k` : "0";
-  };
 
   return (
     <div>
@@ -471,11 +455,11 @@ export function EconomyPage() {
         on={sel}
         set={setSel}
         views={[
-          { id: "today", label: "Today", title: "Every market side by side: rents, prices, land and building cost" },
+          { id: "today", label: "Today" },
           ...CLASSES.map((k) => ({ id: k as Stance, label: SECTOR_LABEL[k] })),
-          { id: "land", label: "Land", title: "Land prices and land sales" },
-          { id: "money", label: "Money", title: "Interest rates, lenders and what buyers pay" },
-          { id: "town", label: "Town", title: "Jobs, pay, population and City Hall" },
+          { id: "land", label: "Land" },
+          { id: "money", label: "Capital markets" },
+          { id: "town", label: "Economy" },
         ]}
       />
       {sel === "today" && (
@@ -487,19 +471,19 @@ export function EconomyPage() {
         />
       )}
       {sel === "money" && <>
-        {spanSwitch("Charts show")}
+        {spanSwitch()}
         <MarketsMoney all={span === "all"} openCapital={() => useStore.getState().setPage("debt")} />
         <details className="mq-fold">
-          <summary>Lenders' books, how keen they are to lend, and building cost</summary>
+          <summary>Lenders, credit availability and construction cost</summary>
           <MacroCharts hist={tail} cost0={hist.find((p) => p.costIdx !== undefined)?.costIdx || 1} />
           <TheBanks />
         </details>
       </>}
       {sel === "town" && <>
-        {spanSwitch("Charts show")}
+        {spanSwitch()}
         <TownView tail={tail} spanYrs={spanYrs} />
         <details className="mq-fold">
-          <summary title="Each industry has its own good and bad years, whatever the property market does. A building let to an industry that is cutting jobs empties sooner than the one next door.">Industries and their jobs</summary>
+          <summary>Hiring by industry</summary>
           <Employers />
         </details>
         <details className="mq-fold">
@@ -513,7 +497,7 @@ export function EconomyPage() {
           <CityHallRecord />
         </details>
       </>}
-      {isClass && spanSwitch("Charts show")}
+      {isClass && spanSwitch()}
 
       {sel === "land" && <MarketsLand />}
       {isClass && <>
@@ -523,7 +507,7 @@ export function EconomyPage() {
         openBanks={() => setSel("money")} />
       {focus === "multifamily" && (
         <details className="mq-fold">
-          <summary>Mainland rental housing and households</summary>
+          <summary>Mainland rentals and households</summary>
           <MainlandHousing />
         </details>
       )}
@@ -531,139 +515,114 @@ export function EconomyPage() {
           filed, the developers, the submarkets and the tenants. Folded so the
           page itself stays two screens (MARKETS_PLAN M4). */}
       <details className="mq-fold">
-        <summary>Buildings under way, permits, developers, districts and largest tenants</summary>
-      <div className="chart-grid chart-masonry" ref={masonry}>
-        <div className="chart-cell">
-          {/* THE CRANES BEHIND THE BARS. "400k sf is coming" is a different
-              fact when one tower is most of it than when twenty infills are —
-              one delivery date to watch against twenty you can ignore. These
-              are the largest jobs feeding the bars, named: the city's, the
-              rivals', and yours. Click one and the map takes you there. */}
+        <summary>Pipeline, permits, developers, districts, tenants</summary>
+      <div className="tb-group" style={{ margin: "8px 0 16px" }}>
+          {/* THE CRANES BEHIND THE BARS: the largest jobs feeding the bars,
+              named: the city's, the rivals', and yours. */}
           {pipeJobs.length > 0 && (
-            <>
-              <div className="hint" style={{ marginTop: 8 }}>
-                {pipeLive.length} building{pipeLive.length === 1 ? "" : "s"} · {sfFmt(pipeJobsSf)} sf of{" "}
-                {focus === "multifamily" ? "apartment" : SECTOR_LABEL[focus].toLowerCase()} space opening within 24 months{pipeStopped > 0 ? ` · work stopped at ${pipeStopped} more` : ""}
-              </div>
-              <div className="mini-list">
+            <div className="tb-scroll"><table className="tb">
+              <thead><tr><th>Under construction, opening within 24 mo</th><th>Developer</th><th className="n">Area</th><th className="n">Floors</th><th className="n">Opens</th></tr></thead>
+              <tbody>
                 {pipeJobs.slice(0, 5).map((j) => (
-                  <button key={j.bbl} className="neighbor" onClick={() => flyTo(j.bbl, true)}>
-                    <span className="neighbor-addr">{j.stalled ? "⚠ " : ""}{parcels[j.bbl]?.address ?? j.bbl}</span>
-                    <span className="neighbor-meta mono">
-                      {j.who} · {sfFmt(j.sf)} sf{j.mixed ? " of a mixed building" : ""} · {j.floors} floor{j.floors === 1 ? "" : "s"} ·{" "}
-                      {j.stalled ? "work stopped, the builder walked away" : `opens ${monthLabel(j.deliverM)}`}
-                    </span>
-                  </button>
+                  <tr key={j.bbl}>
+                    <td><button type="button" className="tb-link" onClick={() => flyTo(j.bbl, true)}>{parcels[j.bbl]?.address ?? j.bbl}</button>{j.mixed ? ", mixed use" : ""}</td>
+                    <td>{j.who}</td>
+                    <td className="n">{sf(j.sf)}</td>
+                    <td className="n">{j.floors}</td>
+                    <td className={"n" + (j.stalled ? " neg" : "")}>{j.stalled ? "Stopped, builder gone" : monthLabel(j.deliverM)}</td>
+                  </tr>
                 ))}
-              </div>
-            </>
+              </tbody>
+              <tfoot><tr><td>Total, {pipeLive.length} active{pipeStopped > 0 ? `, ${pipeStopped} stopped` : ""}</td><td /><td className="n">{sf(pipeJobsSf)}</td><td /><td /></tr></tfoot>
+            </table></div>
           )}
-          {/* PERMITS FILED. A scheme is decided months before the hole is dug —
-              design, permits, the loan — and a permit is public record, so the
-              broker's pipeline report lists it. The developers themselves only
-              count what has started (that blindness is how markets overbuild);
-              you get the permit list, the way a careful owner does. */}
+          {/* PERMITS FILED. A permit is public record, so the broker's pipeline
+              report lists it. The developers themselves only count what has
+              started (that blindness is how markets overbuild). */}
           {(() => {
             const plans = (game.cityPlans ?? []).filter((p) => p.use === focus || (p.use === "mixed" && (focus === "retail" || focus === "multifamily")))
               .sort((a, b) => a.breakM - b.breakM);
             if (!plans.length) return null;
             return (
-              <>
-                <div className="hint" style={{ marginTop: 8 }} title="The start months are the builders' own plans and can move.">
-                  Permits granted, work not started: {plans.length}
-                </div>
-                <div className="mini-list">
+              <div className="tb-scroll"><table className="tb">
+                <thead><tr><th>Permitted, not started{plans.length > 5 ? `, next 5 of ${plans.length}` : ""}</th><th>Developer</th><th>Type</th><th className="n">Floors</th><th className="n">Planned start</th></tr></thead>
+                <tbody>
                   {plans.slice(0, 5).map((p) => {
                     const b = (game.builders ?? []).find((x) => x.id === p.builderId) ?? game.rivals.find((r) => r.id === p.firmId);
                     return (
-                      <button key={p.bbl} className="neighbor" onClick={() => flyTo(p.bbl, true)}>
-                        <span className="neighbor-addr">{parcels[p.bbl]?.address ?? p.bbl}</span>
-                        <span className="neighbor-meta mono">
-                          {b?.name ?? "A local developer"} · {p.floors} floor{p.floors === 1 ? "" : "s"}, {(SECTOR_LABEL[p.use as keyof typeof SECTOR_LABEL] ?? "mixed use").toLowerCase()} · starts {monthLabel(p.breakM)}
-                        </span>
-                      </button>
+                      <tr key={p.bbl}>
+                        <td><button type="button" className="tb-link" onClick={() => flyTo(p.bbl, true)}>{parcels[p.bbl]?.address ?? p.bbl}</button></td>
+                        <td>{b?.name ?? "Local developer"}</td>
+                        <td>{SECTOR_LABEL[p.use as keyof typeof SECTOR_LABEL] ?? "Mixed use"}</td>
+                        <td className="n">{p.floors}</td>
+                        <td className="n">{monthLabel(p.breakM)}</td>
+                      </tr>
                     );
                   })}
-                </div>
-              </>
+                </tbody>
+              </table></div>
             );
           })()}
           {/* THE TOWN'S DEVELOPERS. Who builds here, what they have delivered,
-              how it opened — and who has folded. */}
+              how it opened, and who has folded. */}
           {game.builderFirms && (() => {
             // The town's builders are firms on the street: who owns what it built, what is under way, who went under.
             const firms = game.rivals.filter((r) => r.builderProf);
             const live = firms.filter((r) => r.failedM === undefined && r.retiredM === undefined);
             const top = [...live].sort((a, b) => b.bbls.length - a.bbls.length || b.cash - a.cash).slice(0, 6);
-            const failed = firms.filter((r) => r.failedM !== undefined).sort((a, b) => (b.failedM ?? 0) - (a.failedM ?? 0)).slice(0, 3);
+            const allFailed = firms.filter((r) => r.failedM !== undefined);
+            const failed = [...allFailed].sort((a, b) => (b.failedM ?? 0) - (a.failedM ?? 0)).slice(0, 3);
             if (!top.length && !failed.length) return null;
             return (
-              <>
-                <div className="hint" style={{ marginTop: 8 }}>
-                  Developers: {live.length}{failed.length ? ` · ${firms.filter((r) => r.failedM !== undefined).length} failed` : ""}
-                </div>
-                <div className="mini-list">
-                  {top.map((r) => {
-                    const building = (game.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length;
-                    return (
-                      <div key={r.id} className="neighbor">
-                        <span className="neighbor-addr">{r.name}</span>
-                        <span className="neighbor-meta mono">
-                          {mindOf(game, r).build === "to_hold" ? "builds to keep" : "builds to sell"} · owns {r.bbls.length}{building ? ` · ${building} under way` : ""}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {failed.map((r) => (
-                    <div key={r.id} className="neighbor">
-                      <span className="neighbor-addr neg">✕ {r.name}</span>
-                      <span className="neighbor-meta mono">failed {monthLabel(r.failedM ?? 0)}</span>
-                    </div>
+              <table className="tb">
+                <thead><tr><th>Developer</th><th>Strategy</th><th className="n">Owns</th><th className="n">Under construction</th></tr></thead>
+                <tbody>
+                  {top.map((r) => (
+                    <tr key={r.id}>
+                      <td>{r.name}</td>
+                      <td>{mindOf(game, r).build === "to_hold" ? "Build to hold" : "Build to sell"}</td>
+                      <td className="n">{r.bbls.length}</td>
+                      <td className="n">{(game.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length || ""}</td>
+                    </tr>
                   ))}
-                </div>
-              </>
+                  {failed.map((r) => <tr key={r.id}><td>{r.name}</td><td className="neg" colSpan={3}>Failed {monthLabel(r.failedM ?? 0)}</td></tr>)}
+                </tbody>
+                <tfoot><tr><td colSpan={4}>{live.length} active{allFailed.length ? `, ${allFailed.length} failed` : ""}</td></tr></tfoot>
+              </table>
             );
           })()}
           {!game.builderFirms && (() => {
             const all = game.builders ?? [];
             const live = all.filter((b) => b.failedM === undefined && b.starts > 0)
               .sort((a, b) => b.sfDelivered - a.sfDelivered).slice(0, 6);
-            const folded = all.filter((b) => b.endReason === "folded").sort((a, b) => (b.failedM ?? 0) - (a.failedM ?? 0)).slice(0, 3);
+            const allFolded = all.filter((b) => b.endReason === "folded");
+            const folded = [...allFolded].sort((a, b) => (b.failedM ?? 0) - (a.failedM ?? 0)).slice(0, 3);
             if (!live.length && !folded.length) return null;
             return (
-              <>
-                <div className="hint" style={{ marginTop: 8 }}>
-                  Developers: {all.filter((b) => b.failedM === undefined).length} active
-                  {all.some((b) => b.endReason === "folded") ? ` · ${all.filter((b) => b.endReason === "folded").length} closed down in 20 years` : ""}
-                </div>
-                <div className="mini-list">
-                  {live.map((b) => {
-                    const building = (game.cityJobs ?? []).filter((j) => j.builderId === b.id && !j.firmId).length;
-                    return (
-                      <div key={b.id} className="neighbor">
-                        <span className="neighbor-addr">{b.name}</span>
-                        <span className="neighbor-meta mono">
-                          {b.delivered} built · {sfFmt(b.sfDelivered)} sf{building ? ` · ${building} under way` : ""}
-                          {b.worst !== undefined ? ` · buildings opened worth ${Math.round(b.worst * 100)}% to ${Math.round((b.best ?? b.worst) * 100)}% of cost` : ""}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {folded.map((b) => (
-                    <div key={b.id} className="neighbor">
-                      <span className="neighbor-addr neg">✕ {b.name}</span>
-                      <span className="neighbor-meta mono">closed down {monthLabel(b.failedM ?? 0)} · {b.delivered} built · {b.handedBack} handed back to lenders</span>
-                    </div>
+              <div className="tb-scroll"><table className="tb">
+                <thead><tr><th>Developer</th><th className="n">Built</th><th className="n">Area built</th><th className="n">Under construction</th><th className="n">Value / cost at opening</th></tr></thead>
+                <tbody>
+                  {live.map((b) => (
+                    <tr key={b.id}>
+                      <td>{b.name}</td>
+                      <td className="n">{b.delivered}</td>
+                      <td className="n">{sf(b.sfDelivered)}</td>
+                      <td className="n">{(game.cityJobs ?? []).filter((j) => j.builderId === b.id && !j.firmId).length || ""}</td>
+                      <td className="n">{b.worst !== undefined ? `${Math.round(b.worst * 100)}% to ${Math.round((b.best ?? b.worst) * 100)}%` : ""}</td>
+                    </tr>
                   ))}
-                </div>
-              </>
+                  {folded.map((b) => (
+                    <tr key={b.id}><td>{b.name}</td><td className="n">{b.delivered}</td><td className="n neg" colSpan={3}>Closed {monthLabel(b.failedM ?? 0)}, {b.handedBack} returned to lenders</td></tr>
+                  ))}
+                </tbody>
+                <tfoot><tr><td colSpan={5}>{all.filter((b) => b.failedM === undefined).length} active{allFolded.length ? `, ${allFolded.length} closed in 20 yr` : ""}</td></tr></tfoot>
+              </table></div>
             );
           })()}
-        </div>
       </div>
 
       {/* ---- districts (MARKETS_PLAN M7): the map replaces the submarket table ---- */}
-      <div className="page-section">Districts · {SECTOR_LABEL[focus]}</div>
+      <div className="page-section">Districts</div>
       <DistrictMap k={focus} parcels={parcels} subs={subs} />
       {focus !== "multifamily" && <LargestTenants use={focus} label={SECTOR_LABEL[focus]} n={5} />}
       </details>
@@ -673,71 +632,53 @@ export function EconomyPage() {
   );
 }
 
-/** Block-level demand drift and the civic works, under Town › Districts. */
+const STAGE: Record<ReturnType<typeof workStage>["word"], string> = { open: "Open", digging: "Under construction", funded: "Funded", rumoured: "Proposed" };
+
+/** Block-level demand drift and the civic works, under Economy. */
 function TownWorks() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
-  return (() => {
-        const emergent = Object.values(game.blockE ?? {});
-        if (!emergent.length) return null;
-        const abs = emergent.map((d) => Math.abs(d));
-        const max = Math.max(...abs);
-        const spread = Math.max(...emergent) - Math.min(...emergent);
-        const points = (v: number) => `${v.toFixed(0)} point${v.toFixed(0) === "1" ? "" : "s"}`;
-        return (
-          <>
-            <div className="page-section">Neighbourhood demand</div>
-            <div className="grid">
-              <Row k="Blocks whose appeal has moved" v={`${emergent.length}`} />
-              <Row k="Largest move" v={`${points(max)} since 2000`} strong={max >= 8} title="Demand runs from 0 to 100." />
-              <Row k="Best block against the worst" v={points(spread)} />
-              <Row k="Stations, parks and other works" v={(() => {
-                const n = { open: 0, digging: 0, funded: 0, rumoured: 0 };
-                for (const l of game.lines ?? []) n[workStage(game.month, l).word]++;
-                return `${n.open} open · ${n.digging} under construction · ${n.funded} funded · ${n.rumoured} rumoured`;
-              })()} />
-            </div>
-            {(game.lines ?? []).length > 0 && (
-              <>
-                {/* "one in four" mirrors SHELVE_ODDS in engine/demand.ts, which
-                    is not exported — if the hearing gets kinder, so must this. */}
-                <div className="mini-list" style={{ marginTop: 8 }}
-                  title="A new station or park lifts demand around it. Land prices there rise in steps: at the rumour, the funding, the start of work and the opening. About one rumour in four fails at its hearing. Demand it brings to one block is taken from others.">
-                  {/* EVERY WORK, WITH ITS STAGE AND ITS PRICE. "Rumoured" alone
-                      was the whole readout, and the trade lives in the rest of
-                      the sentence: what the work is worth to the ground under
-                      it, which date moves it to the next stage, and how much of
-                      the lift the market has already paid itself. */}
-                  {(game.lines ?? []).map((l) => {
-                    const kind = l.kind ?? "station";
-                    const st = workStage(game.month, l);
-                    const when = st.word === "open" ? `opened ${monthLabel(l.openM)}`
-                      : st.word === "digging" ? `opens ${monthLabel(l.openM)}`
-                      : st.word === "funded" ? `funded ${monthLabel(l.annM)} · opens ${monthLabel(l.openM)}`
-                      : `${l.rumorM !== undefined ? `since ${monthLabel(l.rumorM)} · ` : ""}hearing ${monthLabel(l.annM)}`;
-                    return (
-                      <button
-                        key={`${l.id}:${l.annM}`}
-                        className="neighbor"
-                        disabled={!l.bbl}
-                        title={l.bbl ? "Show it on the map" : undefined}
-                        onClick={() => { if (l.bbl) useStore.getState().focus(l.bbl, true); }}
-                      >
-                        <span className="neighbor-addr">{l.name} {kind}{l.bbl ? " ✈" : ""}</span>
-                        <span className="neighbor-meta mono">
-                          {st.word === "digging" ? "under construction" : st.word} · {when} · demand +{l.pts} points
-                          {" "}· {st.priced >= 1 ? "land prices already count it" : `land prices count ${Math.round(st.priced * 100)}% of it so far`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-            
-          </>
-        );
-  })();
+  const emergent = Object.values(game.blockE ?? {});
+  if (!emergent.length) return null;
+  const max = Math.max(...emergent.map((d) => Math.abs(d)));
+  const spread = Math.max(...emergent) - Math.min(...emergent);
+  const lines = game.lines ?? [];
+  const proposed = lines.some((l) => workStage(game.month, l).word === "rumoured");
+  return (
+    <div className="tb-group" style={{ marginTop: 8 }}>
+      {lines.length > 0 && (
+        <div className="tb-scroll"><table className="tb">
+          <thead><tr><th>Project</th><th>Stage</th><th className="n">Next date</th><th className="n">Opens</th><th className="n">Demand nearby</th><th className="n">In land prices</th></tr></thead>
+          <tbody>
+            {lines.map((l) => {
+              const st = workStage(game.month, l);
+              const name = `${l.name} ${l.kind ?? "station"}`;
+              return (
+                <tr key={`${l.id}:${l.annM}`}>
+                  <td>{l.bbl ? <button type="button" className="tb-link" onClick={() => useStore.getState().focus(l.bbl!, true)}>{name}</button> : name}</td>
+                  <td>{STAGE[st.word]}{st.word === "rumoured" && l.rumorM !== undefined ? ` ${monthLabel(l.rumorM)}` : st.word === "funded" ? ` ${monthLabel(l.annM)}` : ""}</td>
+                  <td className="n">{st.word === "rumoured" ? `Hearing ${monthLabel(l.annM)}` : ""}</td>
+                  <td className="n">{st.word === "rumoured" ? "" : monthLabel(l.openM)}</td>
+                  <td className="n">+{l.pts} pts</td>
+                  <td className="n">{Math.round(st.priced * 100)}%</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table></div>
+      )}
+      {/* the engine's own test at the hearing: demand.rs tick_transit, city_funds_work */}
+      {lines.length > 0 && <div className="tb-note">{proposed ? "A proposal is dropped at its hearing if the city runs a deficit, is under state control or cannot borrow. " : ""}Demand gained nearby is taken from other blocks.</div>}
+      <table className="tb">
+        <thead><tr><th>Block demand, 0 to 100</th><th className="n">Since 2000</th></tr></thead>
+        <tbody>
+          <tr><td>Blocks changed</td><td className="n">{emergent.length}</td></tr>
+          <tr><td>Largest change</td><td className="n">{max.toFixed(0)} pts</td></tr>
+          <tr><td>Best vs worst</td><td className="n">{spread.toFixed(0)} pts</td></tr>
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 /**

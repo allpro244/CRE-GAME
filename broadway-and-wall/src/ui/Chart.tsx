@@ -7,7 +7,7 @@
 // chart with optional reference bands, a grouped bar chart for flows, and a
 // horizontal gauge for "where is this relative to normal".
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * THE CHART'S REAL WIDTH. Charts used to draw into a fixed 480-unit viewBox
@@ -47,7 +47,7 @@ export interface Series { label: string; color: string; pts: number[]; dashed?: 
 export interface RefBand { at: number; label?: string; color?: string }
 
 const fmtNum = (v: number) => {
-  if (!Number.isFinite(v)) return "—";
+  if (!Number.isFinite(v)) return "";
   return Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : Math.abs(v) >= 1e3 ? `${(v / 1e3).toFixed(0)}k` : v.toFixed(0);
 };
 
@@ -82,9 +82,6 @@ export function LineChart({
   /** Put the ringed dot here (an index, or between two) and not on the line's last point: for a chart by price, where the end is not "now". */
   dotAt?: number;
 }) {
-  // Gradient ids have to be unique per mounted chart or the economy page's
-  // second chart paints itself with the first one's fill.
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const series = toggle ? allSeries.filter((s) => !hidden.has(s.label)) : allSeries;
   const flip = (label: string) => setHidden((h) => {
@@ -96,7 +93,7 @@ export function LineChart({
   const [wrapRef, W] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
   const n = Math.max(...series.map((s) => s.pts.length), 0);
-  if (n < 2) return <div className="hint">Charts start after a few months.</div>;
+  if (n < 2) return <div className="hint">No history yet.</div>;
   const PAD_L = 52, PAD_R = 10, PAD_T = 10, PAD_B = xLabels ? 20 : 8;
   let lo = Infinity, hi = -Infinity;
   for (const s of series) for (const v of s.pts) {
@@ -109,7 +106,7 @@ export function LineChart({
   }
   if (zeroBase && Number.isFinite(lo)) lo = Math.min(lo, 0);
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
-    return <div className="hint">Charts start after a few months.</div>;
+    return <div className="hint">No history yet.</div>;
   }
   if (!(hi > lo)) { hi = lo + 1; }
   const pad = (hi - lo) * 0.08;
@@ -141,15 +138,6 @@ export function LineChart({
           between a chart that looks measured and one that looks plotted. Held
           to two series, because four translucent washes over each other stop
           being areas and become mud. */}
-      <defs>
-        {series.map((s, i) => (
-          <linearGradient key={s.label} id={`${uid}-f${i}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={s.color} stopOpacity={0.30} />
-            <stop offset="70%" stopColor={s.color} stopOpacity={0.06} />
-            <stop offset="100%" stopColor={s.color} stopOpacity={0} />
-          </linearGradient>
-        ))}
-      </defs>
       {ys.map((v) => (
         <g key={v}>
           <line
@@ -163,7 +151,7 @@ export function LineChart({
       {/* the plot's own floor and left edge, so the grid has a corner to sit in */}
       <line x1={PAD_L} x2={PAD_L} y1={PAD_T} y2={height - PAD_B} stroke="#b1a891" strokeWidth={1} vectorEffect="non-scaling-stroke" />
       <line x1={PAD_L} x2={W - PAD_R} y1={height - PAD_B} y2={height - PAD_B} stroke="#b1a891" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-      {series.length <= 2 && series.map((s, i) => (
+      {series.length <= 2 && series.map((s) => (
         <polygon
           key={"a" + s.label}
           points={
@@ -171,7 +159,8 @@ export function LineChart({
             s.pts.map((v, j) => `${px(j, s.pts.length)},${py(v)}`).join(" ") +
             ` ${px(s.pts.length - 1, s.pts.length)},${height - PAD_B}`
           }
-          fill={`url(#${uid}-f${i})`}
+          fill={s.color}
+          fillOpacity={0.08}
           stroke="none"
         />
       ))}
@@ -257,7 +246,6 @@ export function LineChart({
           <span key={s.label} className={"chart-legend-item" + (toggle ? " chart-legend-toggle" : "") + (hidden.has(s.label) ? " off" : "")}
             {...(toggle ? {
               role: "button", tabIndex: 0, "aria-pressed": !hidden.has(s.label),
-              title: hidden.has(s.label) ? "Show" : "Hide",
               onClick: () => flip(s.label),
               onKeyDown: (ev: React.KeyboardEvent) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); flip(s.label); } },
             } : {})}>
@@ -285,7 +273,7 @@ export function BarChart({ groups, height = 120, yFmt = fmtNum, onPick, picked, 
   onPick?: (gi: number) => void; picked?: number; pickTitle?: (gi: number) => string;
 }) {
   const [wrapRef, W] = useWidth();
-  if (!groups.length) return <div className="hint">Nothing to show yet.</div>;
+  if (!groups.length) return <div className="hint">No data yet.</div>;
   const PAD_L = 52, PAD_R = 8, PAD_T = 8, PAD_B = 20;
   let lo = 0, hi = 0;
   let any = false;
@@ -294,7 +282,7 @@ export function BarChart({ groups, height = 120, yFmt = fmtNum, onPick, picked, 
     any = true;
     if (b.v < lo) lo = b.v; if (b.v > hi) hi = b.v;
   }
-  if (!any) return <div className="hint">Nothing to show yet.</div>;
+  if (!any) return <div className="hint">No data yet.</div>;
   if (hi === lo) hi = lo + 1;
   const pad = (hi - lo) * 0.1;
   hi += pad; lo -= lo < 0 ? pad : 0;
@@ -363,7 +351,7 @@ export function Gauge({ value, mark, markLabel, lo, hi, fmt }: { value: number; 
   return (
     <div className="gauge">
       <div className="gauge-track">
-        <div className="gauge-fill" style={{ width: at(value), background: tight ? "linear-gradient(90deg,#4a7d5a,#6ea87c)" : "linear-gradient(90deg,#b58a3a,#b8563a)" }} />
+        <div className="gauge-fill" style={{ width: at(value), background: tight ? "#4a7d5a" : "#b8563a" }} />
         <div className="gauge-mark" style={{ left: at(mark) }} title={`${markLabel} ${fmt(mark)}`} />
       </div>
       <div className="gauge-legend">

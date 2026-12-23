@@ -24,7 +24,7 @@ import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { shortIndexOf } from "@/iface/gen/market";
 import { SECTOR_LABEL } from "@/shared/market";
-import { stayingPower, lenderBlurb } from "@/iface/gen/lenders";
+import { stayingPower } from "@/iface/gen/lenders";
 import { bankRatePct } from "@/iface/gen/pricing";
 import { statedLtv, onIncome, productSpread, relDiscount, lenderRelOf } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
@@ -33,18 +33,15 @@ import { LineChart } from "@/ui/Chart";
 import { derive } from "@/ui/derive";
 import { loanWords } from "@/ui/panels/purchaseTerms";
 import { BankLink } from "@/ui/panels/BankProfile";
+import { Gloss } from "@/ui/Glossary";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const money = (v: number) => (Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}K`);
-const pts = (d: number) => `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(2)} pts`;
+const bps = (d: number) => `${d >= 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(0)} bps`;
 const WALL_Y = 10;
-const KIND_WORD: Record<string, string> = { bank: "Bank", life: "Insurer", conduit: "Bond conduit", fund: "Private lender", agency: "Agency" };
-const KIND_NOTE: Record<string, string> = {
-  bank: "Lends its customers' deposits", life: "Lends its customers' insurance premiums", conduit: "Sells its loans to investors as bonds (CMBS)",
-  fund: "Lends money raised from investors", agency: "Lends on apartments, then sells the loans to government agencies",
-};
+const KIND_WORD: Record<string, string> = { bank: "Bank", life: "Insurer", conduit: "CMBS", fund: "Debt fund", agency: "Agency" };
 /** The engine files the agency lender with the insurers (its LENDER_KIND, which its rules read); on the page it goes by its trade. */
 const kindOf = (l: { name: string; kind: string }) => (l.name === "Keystone Agency Finance" ? "agency" : l.kind);
 type Who = "you" | "firms" | "private";
@@ -91,27 +88,30 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
     const ltv = p && open ? statedLtv(game, p).ltv : null;
     return { l, p, sp, open, rate, ltv, rel: lenderRelOf(game, l.name) };
   }).sort((a, b) => (a.rate ?? 99) - (b.rate ?? 99));
-  const relWord = (r: number) => (r >= 80 ? "strong" : r >= 55 ? "good" : r >= 30 ? "known" : "new");
-  const spClass: Record<string, string> = { solid: "mt-good", stretched: "mn-watch", "at risk": "neg", closed: "dim" };
+  const relWord = (r: number) => (r >= 80 ? "Strong" : r >= 55 ? "Good" : r >= 30 ? "Known" : "New");
+  const spClass: Record<string, string> = { stretched: "warn", "at risk": "neg" };
 
+  const share = (v: number) => `${(book.bal > 0 ? v / book.bal * 100 : 0).toFixed(1)}%`;
   const wallMax = Math.max(1, ...book.wall.map((w) => w.you + w.firms + w.private));
   const W = 560, H = 120, bw = W / WALL_Y;
 
   return (
     <div className="mn">
-      <div className="mq-figs mn-figs">
-        <Fig k="Base rate" v={`${e.indexRate.toFixed(2)}%`} sub={ago ? `${pts(e.indexRate - ago.indexRate)} in a year` : undefined} title="The 10-year Treasury rate. Fixed loan rates and cap rates move with it." />
-        {e.rateRegime !== undefined && <Fig k="Long-run rate" v={`${e.rateRegime.toFixed(2)}%`} title="The level the base rate drifts back to over the years." />}
-        <Fig k="All loans in town" v={money(book.bal)} sub={`${book.n.toLocaleString()} loans`} title="What is still owed on every loan in town: mortgages, mezzanine loans, construction loans and lines of credit." />
-        <Fig k="At risk" v={`${(book.bal > 0 ? book.watch / book.bal * 100 : 0).toFixed(1)}%`} sub="of what is owed" title="Loans still being paid that have broken one of their terms, so the lender is watching them or holding the building's cash." />
-        <Fig k="In default" v={`${(book.bal > 0 ? book.dflt / book.bal * 100 : 0).toFixed(1)}%`} sub="of what is owed" bad={book.bal > 0 && book.dflt / book.bal > 0.03}
-          title="Loans that are not being paid, or that fell due and were not repaid." />
-        <Fig k="Forced sales, last 12 mo" v={dist.length.toLocaleString()} sub={dist.length ? money(distVol) : undefined} title="Buildings sold by a lender, or because the owner could not pay." />
-      </div>
+      <table className="tb">
+        <thead><tr><th>Rates and debt</th><th /><th className="n">Change, 1 yr</th></tr></thead>
+        <tbody>
+          <tr><td><Gloss term="base rate">Base rate</Gloss></td><td className="n">{e.indexRate.toFixed(2)}%</td><td className="n">{ago ? bps(e.indexRate - ago.indexRate) : ""}</td></tr>
+          {e.rateRegime !== undefined && <tr><td>Long run base rate</td><td className="n">{e.rateRegime.toFixed(2)}%</td><td /></tr>}
+          <tr><td>Loans outstanding in the city, {book.n.toLocaleString()}</td><td className="n">{money(book.bal)}</td><td /></tr>
+          <tr><td>In breach, still paying</td><td className="n">{share(book.watch)}</td><td /></tr>
+          <tr><td>In default</td><td className={"n" + (book.bal > 0 && book.dflt / book.bal > 0.03 ? " neg" : "")}>{share(book.dflt)}</td><td /></tr>
+          <tr><td>Forced sales, 12 mo</td><td className="n">{dist.length ? `${dist.length.toLocaleString()}, ${money(distVol)}` : "None"}</td><td /></tr>
+        </tbody>
+      </table>
 
       {tail.length > 8 && (
         <div className="mn-chart">
-          <div className="mt-k">Cap rates and the base rate</div>
+          <div className="tb-h">Cap rates and base rate</div>
           <LineChart height={150} series={[
             { label: "base rate", color: "#8a4b2a", pts: tail.map((p) => p.indexRate) },
             ...(tail.some((p) => p.rateRegime !== undefined) ? [{ label: "long-run rate", color: "#8b8370", dashed: true, pts: tail.map((p) => p.rateRegime ?? p.indexRate) }] : []),
@@ -120,33 +120,29 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
         </div>
       )}
 
-      <div className="mt-k mn-h">Lending</div>
-      <table className="mt-table mn-table">
+      <div className="tb-scroll"><table className="tb" style={{ marginTop: 16 }}>
         <thead>
-          <tr>
-            <th>Lender</th><th title="Where its money comes from">Type</th><th title="How long you may keep the loan, whether its rate can change, and how fast you pay it down">Loan</th><th className="num" title="The most it lends as a share of the building's value (LTV)">Lends, of value</th><th className="num">Rate</th><th title="How safe the lender itself is. A closed lender makes no new loans.">Health</th><th title="How well it knows you, and what you owe it. The better it knows you, the lower your rate.">Relationship</th>
-          </tr>
+          <tr><th>Lender</th><th>Type</th><th>Terms</th><th className="n">Max <Gloss term="LTV">LTV</Gloss></th><th className="n">Rate</th><th>Lender health</th><th>Relationship</th><th className="n">You owe</th></tr>
         </thead>
         <tbody>
           {rows.map(({ l, p, sp, open, rate, ltv, rel }) => (
-            <tr key={l.id} className={open ? "" : "mn-closed"} title={lenderBlurb(l.name)}>
-              <th scope="row" className="mt-cls"><BankLink name={l.name} /></th>
-              <td className="dim" title={KIND_NOTE[kindOf(l)]}>{KIND_WORD[kindOf(l)] ?? l.kind}</td>
-              <td className="dim" style={{ whiteSpace: "normal" }} title={p ? loanWords(p) : undefined}>{p ? `${onIncome(p) ? "" : "land loan, "}${Math.round(p.termM / 12)} years, ${p.floating ? "floating" : "fixed"} · ${p.ioM >= p.termM ? "interest only" : `paid down over ${p.amortYears}`}${p.classes ? " · apartments only" : ""}` : "—"}</td>
-              <td className="num">{ltv !== null ? `${Math.round(ltv * 100)}%` : "—"}</td>
-              <td className="num">{rate !== null ? `${rate.toFixed(2)}%` : "Not lending"}</td>
-              <td className={spClass[sp.word] ?? ""} title={sp.why}>{sp.word}</td>
-              <td className="dim">{relWord(rel)}{l.yours > 0 ? ` · ${money(l.yours)} owed` : ""}</td>
+            <tr key={l.id} className={open ? "" : "mn-closed"}>
+              <td><BankLink name={l.name} /></td>
+              <td>{KIND_WORD[kindOf(l)] ?? l.kind}</td>
+              <td>{p ? `${loanWords(p)}${onIncome(p) ? "" : ", land"}${p.classes ? ", apartments only" : ""}` : ""}</td>
+              <td className="n">{ltv !== null ? `${Math.round(ltv * 100)}%` : ""}</td>
+              <td className="n">{rate !== null ? `${rate.toFixed(2)}%` : "Not lending"}</td>
+              <td className={spClass[sp.word]}>{sp.word.charAt(0).toUpperCase() + sp.word.slice(1)}</td>
+              <td>{relWord(rel)}</td>
+              <td className="n">{l.yours > 0 ? money(l.yours) : ""}</td>
             </tr>
           ))}
         </tbody>
-      </table>
-      <div className="mt-key">Today's rate for a full, stable building (a land loan: for a lot), with your relationship discount. Lowest first. The loan falls due at the end of its years, and what is left of it must be repaid then.</div>
+      </table></div>
+      <div className="mt-key">For a stabilized building, or a lot where marked land, with your relationship discount. Remaining balance is due at maturity.</div>
 
-      <div className="mt-k mn-h" title="What owners in town must repay or refinance, by the year their loan is due. Loans already past due are in the first bar. A tall bar means many owners will need a new loan that year.">
-        Loans falling due, by year · {money(book.termBal)} in all
-      </div>
-      <svg className="mn-wall" width="100%" viewBox={`0 0 ${W} ${H + 16}`} preserveAspectRatio="xMinYMin meet" role="img" aria-label="Loans falling due, by year">
+      <div className="tb-h mn-h">Loan maturities by year, {money(book.termBal)} total</div>
+      <svg className="mn-wall" width="100%" viewBox={`0 0 ${W} ${H + 16}`} preserveAspectRatio="xMinYMin meet" role="img" aria-label="Loan maturities by year">
         {book.wall.map((w, i) => {
           let y = H;
           const segs = (["you", "firms", "private"] as Who[]).map((k) => {
@@ -169,19 +165,9 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
         {(["you", "firms", "private"] as Who[]).map((k) => (
           <span key={k} className="mn-leg"><span className={`mn-sw mn-w-${k}`} />{WHO_LABEL[k]}</span>
         ))}
-        {book.matured > 0 && <span> · {money(book.matured)} already past due, in the {START_YEAR + book.wall[0].yr} bar</span>}
-        <span> · <a className="lnk" onClick={openCapital}>Your debt →</a></span>
+        {book.matured > 0 && <span className="mn-leg">{START_YEAR + book.wall[0].yr} includes {money(book.matured)} past due</span>}
+        <button type="button" className="tb-link" onClick={openCapital}>Your debt</button>
       </div>
-    </div>
-  );
-}
-
-function Fig({ k, v, sub, title, bad }: { k: string; v: string; sub?: string; title?: string; bad?: boolean }) {
-  return (
-    <div className="mq-fig" title={title}>
-      <span className="mt-k">{k}</span>
-      <span className={"mq-v" + (bad ? " mn-watch" : "")}>{v}</span>
-      {sub !== undefined && <span className="mq-sub">{sub}</span>}
     </div>
   );
 }

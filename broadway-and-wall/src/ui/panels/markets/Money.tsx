@@ -31,7 +31,7 @@ import { PRODUCTS } from "@/shared/debt";
 import { cityLoanBook } from "@/iface/gen/loanbook";
 import { LineChart } from "@/ui/Chart";
 import { derive } from "@/ui/derive";
-import { loanWordsLong } from "@/ui/panels/purchaseTerms";
+import { loanWords } from "@/ui/panels/purchaseTerms";
 import { BankLink } from "@/ui/panels/BankProfile";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -132,7 +132,7 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
             <tr key={l.id} className={open ? "" : "mn-closed"} title={lenderBlurb(l.name)}>
               <th scope="row" className="mt-cls"><BankLink name={l.name} /></th>
               <td className="dim" title={KIND_NOTE[kindOf(l)]}>{KIND_WORD[kindOf(l)] ?? l.kind}</td>
-              <td className="dim" style={{ whiteSpace: "normal" }} title={p ? loanWordsLong(p) : undefined}>{p ? `${onIncome(p) ? "" : "land loan, "}${Math.round(p.termM / 12)} years, ${p.floating ? "floating" : "fixed"} · ${p.ioM >= p.termM ? "interest only" : `paid down over ${p.amortYears}`}${p.classes ? " · apartments only" : ""}` : "—"}</td>
+              <td className="dim" style={{ whiteSpace: "normal" }} title={p ? loanWords(p) : undefined}>{p ? `${onIncome(p) ? "" : "land loan, "}${Math.round(p.termM / 12)} years, ${p.floating ? "floating" : "fixed"} · ${p.ioM >= p.termM ? "interest only" : `paid down over ${p.amortYears}`}${p.classes ? " · apartments only" : ""}` : "—"}</td>
               <td className="num">{ltv !== null ? `${Math.round(ltv * 100)}%` : "—"}</td>
               <td className="num">{rate !== null ? `${rate.toFixed(2)}%` : "Not lending"}</td>
               <td className={spClass[sp.word] ?? ""} title={sp.why}>{sp.word}</td>

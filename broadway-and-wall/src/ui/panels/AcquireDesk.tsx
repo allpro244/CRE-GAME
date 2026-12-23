@@ -33,7 +33,7 @@ import { uses as usesOf } from "@/iface/gen/mix";
 import { gradeOf } from "@/iface/gen/rivals";
 import { spendable } from "@/iface/gen/credit";
 import {
-  buyerPlanWords, cheapestLoanLine, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanWords, loanWordsLong, noLoanLine, lostBidWords, otherFirmsLine,
+  buyerPlanWords, cheapestLoanLine, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanWords, noLoanLine, lostBidWords, otherFirmsLine,
   purchaseFunding, purchaseOffers, quoteWords, refusalReason,
 } from "@/ui/panels/purchaseTerms";
 import { fundSplitOf } from "@/iface/gen/fund";
@@ -41,12 +41,11 @@ import { FundSplit } from "@/ui/panels/FundSplit";
 import { Gloss } from "@/ui/Glossary";
 import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
-import { usd, sf, termLeft, pctSigned } from "@/ui/format";
+import { usd, sf, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine } from "@/ui/afford";
 import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
-import { CREDIT_WORDS } from "@/ui/advisor";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { whyNoRaze } from "@/ui/panels/file/read";
 
@@ -159,36 +158,28 @@ export function VacantPossession({ bbl, onRaze }: { bbl: string; onRaze: () => v
  */
 /** How let a building is, in a few words: "Flats 98% let", "2 leases", "No tenants", or both parts of a mixed one. */
 export function rollWords(rec: ParcelRecord, roll: Pick<Holding, "tenants" | "occ">): string {
-  const flats = useRentableSf(rec, "multifamily") > 0 ? `Flats ${Math.round((roll.occ ?? 0) * 100)}% let` : "";
+  const flats = useRentableSf(rec, "multifamily") > 0 ? `Apartments ${Math.round((roll.occ ?? 0) * 100)}% leased` : "";
   const n = roll.tenants.length;
   const shops = usesOf(rec).some((u) => u !== "multifamily");
-  const leases = !shops ? "" : n > 0 ? `${n} lease${n === 1 ? "" : "s"}` : flats ? "rest empty" : "No tenants";
-  return [flats, leases].filter(Boolean).join(" · ");
+  const leases = !shops ? "" : n > 0 ? `${n} lease${n === 1 ? "" : "s"}` : flats ? "commercial vacant" : "Vacant";
+  return [flats, leases].filter(Boolean).join(", ");
 }
 
-export function DisclosedRoll({ bbl }: { bbl: string }) {
+/** The seller's rent roll and its trailing twelve months, struck at `at` (your price on the buying page), else at the price on the table. */
+export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
   useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const rec = resolveRec(parcels, game, bbl);
   if (!rec || rec.class === "land" || !rec.bldgArea) return null;
   const d = disclosureFor(game, bbl);
-  if (!d) {
-    return (
-      <div className="deal">
-        <div className="deal-head">No rent roll</div>
-        <div className="hint">
-          The seller has not shown it. The income and occupancy here are estimates. Approach the owner to see the rent roll.
-        </div>
-      </div>
-    );
-  }
+  if (!d) return <div className="hint">Rent roll not disclosed. Approach the owner to see it.</div>;
   const li = game.listings.find((l) => l.bbl === bbl);
   // Once a price is agreed the statement is struck at THAT price — it read
   // the ask, so the going-in cap under the contract and the one in the
   // statement beside it disagreed on the same screen.
   const agreedPx = game.talks?.[bbl]?.agreed ? game.talks[bbl].agreedPrice : undefined;
-  const px = agreedPx ?? li?.ask ?? game.approaches[bbl]?.ask ?? marketAppraisal(game, rec, bbl, gradeOf(game, rec), parcels);
+  const px = at ?? agreedPx ?? li?.ask ?? game.approaches[bbl]?.ask ?? marketAppraisal(game, rec, bbl, gradeOf(game, rec), parcels);
   const h = asIfOwned(game, bbl, px, d, rec);
   // what the assessor's roll says today, before the sale resets it to the price
   const standingAssessed = assetValue(rec, game.econ, d.cond ?? gradeOf(game, rec), d.condIdx);
@@ -200,75 +191,43 @@ export function DisclosedRoll({ bbl }: { bbl: string }) {
   const commSf = Math.round(usesOf(rec).filter((u) => u !== "multifamily").reduce((a, u) => a + useRentableSf(rec, u), 0));
   const resSf = Math.round(useRentableSf(rec, "multifamily"));
   const vacant = Math.max(0, commSf - roll.reduce((a, t) => a + t.sf, 0));
+  const n0 = (x: number) => Math.round(x).toLocaleString();
+  const free = roll.some((t) => (t.freeUntilM ?? 0) > game.month);
   return (
-    <div className="deal">
-      <div className="deal-head">
-        Rent roll · {(physicalOcc(rec as never, h) * 100).toFixed(0)}% let
-      </div>
-      <div className="hint">
-        {li ? "From the seller's sales papers." : "From the owner."} The leases come with the building. Tenants may not renew.
-      </div>
-      {(roll.length > 0 || resSf > 0 || vacant > 400) && (
-        <div className="roll">
-          {roll.map((t, i) => {
-            const moLeft = t.endM - game.month;
-            return (
-              <div key={i} className="roll-row">
-                <span className="roll-name" style={{ whiteSpace: "normal" }}>
-                  <BizLink t={t} /> <span className="roll-credit mono" title={CREDIT_WORDS}>credit {CREDIT_LABEL[t.credit]}</span>
-                </span>
-                <span className="roll-meta mono">
-                  {sf(t.sf)} · ${t.rentPsf.toFixed(0)}/sf{recoveryOf(t) === "nnn" ? ", pays running costs too" : ""} · ends {monthLabel(t.endM)}
-                  {(t.freeUntilM ?? 0) > game.month && <> · rent starts {monthLabel(t.freeUntilM!)}</>}
-                  {moLeft < 24 && <> · <span className="warn">{termLeft(t.endM, game.month)}</span></>}
-                </span>
-              </div>
-            );
-          })}
-          {vacant > 400 && (
-            <div className="roll-row roll-vacant">
-              <span className="roll-name">Vacant</span>
-              <span className="roll-meta mono">
-                {sf(vacant)} · ${useRentPsfYr(rec, game.econ, h.condition, (usesOf(rec).find((u) => u !== "multifamily") ?? "office") as BuiltClass).toFixed(0)}/sf market rent
-              </span>
-            </div>
-          )}
-          {resSf > 0 && (
-            <div className="roll-row roll-group">
-              <span className="roll-name">Apartments · {sf(resSf)}</span>
-              <span className="roll-meta mono">{((d.occ ?? 0) * 100).toFixed(0)}% let</span>
-            </div>
-          )}
-        </div>
-      )}
-      {roll.length === 0 && resSf === 0 && (
-        <div className="hint">No tenants.</div>
-      )}
+    <div className="tb-group">
+      <div className="tb-scroll"><table className="tb">
+        <thead><tr><th>Tenant</th><th>Credit</th><th className="n"><Gloss term="RSF">RSF</Gloss></th><th className="n">Rent/sf</th><th>Type</th><th className="n">Expires</th></tr></thead>
+        <tbody>
+          {roll.map((t, i) => (
+            <tr key={i}><td><BizLink t={t} />{(t.freeUntilM ?? 0) > game.month && <span className="dim">, free to {monthLabel(t.freeUntilM!)}</span>}</td><td>{CREDIT_LABEL[t.credit]}</td><td className="n">{n0(t.sf)}</td><td className="n">${t.rentPsf.toFixed(2)}</td>
+              <td>{recoveryOf(t) === "nnn" ? <Gloss term="NNN">NNN</Gloss> : "Gross"}</td><td className={"n" + (t.endM - game.month < 24 ? " warn" : "")}>{monthLabel(t.endM)}</td></tr>
+          ))}
+          {vacant > 400 && <tr><td>Vacant</td><td /><td className="n">{n0(vacant)}</td><td className="n">${useRentPsfYr(rec, game.econ, h.condition, (usesOf(rec).find((u) => u !== "multifamily") ?? "office") as BuiltClass).toFixed(2)}</td><td>Market</td><td /></tr>}
+          {resSf > 0 && <tr><td>Apartments</td><td /><td className="n">{n0(resSf)}</td><td /><td>{((d.occ ?? 0) * 100).toFixed(0)}% leased</td><td /></tr>}
+          {roll.length === 0 && resSf === 0 && vacant <= 400 && <tr><td colSpan={6}>No tenants</td></tr>}
+        </tbody>
+      </table></div>
       {/* THE TRAILING TWELVE, LINE BY LINE. Same statement the engine runs on a
           building you own — see operatingStatement — so the income you are
           shown before the closing and the income you are shown after it are
           one function, not two that agree. Property tax is struck at the price
           on the table, because a sale reassesses. */}
-      {roll.some((t) => (t.freeUntilM ?? 0) > game.month) && (
-        <div className="hint" style={{ marginTop: 8 }}>
-          Tenants with free months left pay nothing yet, so the figures below are lower than the building's full income of {usd(inPlace(rec, game, bbl, px).noi)} a year.
-        </div>
-      )}
-      <div className="grid" style={{ marginTop: 8 }}>
-        <Row k="Base rent" v={usd(st.baseRent)} />
-        {st.recoveredOpex + st.recoveredTax > 0 && <Row k="Costs tenants pay back" v={usd(st.recoveredOpex + st.recoveredTax)} />}
-        <Row k="Income in all" v={usd(st.egi)} />
-        <Row k="Running costs" v={usd(-st.opex)} />
-        <Row k="Management" v={usd(-st.mgmt)} />
-        <Row k={`Property tax at a ${usd(px)} price`} v={usd(-st.tax)} />
-        <Row k="NOI a year" v={usd(st.noi)} strong bad={st.noi < 0} />
-        <Row k="Going-in cap" v={px > 0 ? fixed((st.noi / px) * 100, 2) + "%" : "—"} strong />
-      </div>
-      {/* a sentence, so it reads as one — in the value column it wrapped
-          into four lines of monospace beside a single figure */}
-      {Math.abs(px - standingAssessed) > px * 0.05 && (
-        <div className="hint dim">For property tax the building is valued at {usd(standingAssessed)} today. After the sale that becomes the price you pay.</div>
-      )}
+      <table className="tb">
+        <thead><tr><th>Trailing 12 mo</th><th className="n">At {usd(px)}</th></tr></thead>
+        <tbody>
+          <tr><td>Base rent</td><td className="n">{usd(st.baseRent)}</td></tr>
+          {st.recoveredOpex + st.recoveredTax > 0 && <tr><td>Recoveries</td><td className="n">{usd(st.recoveredOpex + st.recoveredTax)}</td></tr>}
+          <tr><td><Gloss term="EGI">EGI</Gloss></td><td className="n">{usd(st.egi)}</td></tr>
+          <tr><td><Gloss term="OpEx">OpEx</Gloss></td><td className="n">{usd(-st.opex)}</td></tr>
+          <tr><td>Management</td><td className="n">{usd(-st.mgmt)}</td></tr>
+          <tr><td>Real estate taxes</td><td className="n">{usd(-st.tax)}</td></tr>
+        </tbody>
+        <tfoot>
+          <tr><td>NOI</td><td className={"n" + (st.noi < 0 ? " neg" : "")}>{usd(st.noi)}</td></tr>
+          {free && <tr><td>NOI after free rent</td><td className="n">{usd(inPlace(rec, game, bbl, px).noi)}</td></tr>}
+        </tfoot>
+      </table>
+      {Math.abs(px - standingAssessed) > px * 0.05 && <div className="tb-note">Assessed at {usd(standingAssessed)} today. Resets to the sale price.</div>}
     </div>
   );
 }
@@ -1176,9 +1135,9 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         if (!live.length || talks?.agreed) return null;
         const said = otherFirmsLine(live);
         return (
-          <div className="hint dim" title={said.rest}>
-            {said.line}
-            {talks && !lastMonth && " Your last offer stands until you change it. The seller can accept it at the end of any month."}
+          <div className="hint dim">
+            Other buyers: {said.count}. {said.names}.
+            {talks && !lastMonth && " Your offer stands until you change it. The seller can accept at any month end."}
           </div>
         );
       })()}
@@ -1483,7 +1442,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
                 {prodDef && principal > 0 && (
                   <Row
                     k="Terms"
-                    v={loanWordsLong(prodDef)}
+                    v={loanWords(prodDef)}
                   />
                 )}
                 <Row k="Cash flow at today's rent" v={usd(cf)} bad={cf < 0} />

@@ -1,0 +1,121 @@
+//! THE LENDERS' SHEETS, WORKED OUT ONCE FOR AS LONG AS THEY STAND (CPU_USE_REPORT.md section 27). A month asks what the
+//! open lenders charge and how much each has left thousands of times, and between two asks they have seldom changed: a
+//! loan signed moves one lender's book, and rates move once a month.
+//!
+//! WHY AN ANSWER HERE CAN'T GO STALE: `reads` lists every number and name of the game that these answers are worked out
+//! of (`Shelf::of`, `Sheet::of` on a building, `going_rate_on`, `writers`, `name_limit`). A tape is used only where
+//! that list is, bit for bit, the one it was made on, checked at every ask, so a book written, a loan signed or a lender
+//! failing in the middle of a month starts a new tape. With debug checks on every answer is worked out again and compared.
+//! A new fact read by one of those functions must be added to `reads`: those checks fail where it is not.
+use crate::state::types::{Econ, GameState};
+use crate::state::{JsMap, JsNum};
+use super::quote::{self, Product, Sheet, Shelf};
+use super::{rivaldebt, tables as T};
+use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// The classes a sheet is kept for ("" is no class); another is worked out each time (land: its risk is read off the land index).
+const CLASSES: [&str; 6] = ["", "office", "retail", "multifamily", "house", "industrial"];
+const GRADES: [Option<&str>; 5] = [None, Some("good"), Some("standard"), Some("worn"), Some("obsolete")];
+const N: usize = T::PRODUCT_ROWS.len();
+
+pub(super) struct Tape {
+    made_on: Vec<u64>,
+    /// the sheets that would write on a class of building, or on land with no income, with their lenders' places
+    writers: [[OnceCell<Vec<(Product, usize)>>; CLASSES.len()]; 2],
+    sheets: [[OnceCell<Arc<Sheet>>; CLASSES.len()]; N],
+    shelves: [[OnceCell<Rc<Shelf>>; GRADES.len()]; CLASSES.len()],
+    name_limits: OnceCell<Vec<f64>>,
+    going: RefCell<Vec<(u64, f64)>>,
+}
+
+fn class_at(klass: Option<&str>) -> Option<usize> { let k = klass.unwrap_or(""); CLASSES.iter().position(|c| *c == k) }
+
+fn text(s: &str, put: &mut impl FnMut(u64) -> bool) -> bool {
+    if !put(s.len() as u64) { return false; }
+    s.as_bytes().chunks(8).all(|c| { let mut b = [0u8; 8]; b[..c.len()].copy_from_slice(c); put(u64::from_le_bytes(b)) })
+}
+fn num(v: Option<JsNum>, put: &mut impl FnMut(u64) -> bool) -> bool { put(v.is_some() as u64) && put(v.map_or(0, |v| v.0.to_bits())) }
+fn map(m: Option<&JsMap<JsNum>>, put: &mut impl FnMut(u64) -> bool) -> bool {
+    let Some(m) = m else { return put(u64::MAX) };
+    put(m.0.len() as u64) && m.0.iter().all(|(k, v)| text(k, put) && put(v.0.to_bits()))
+}
+/// Everything the answers are worked out of, a word at a time, until `put` says no.
+fn reads(s: &GameState, put: &mut impl FnMut(u64) -> bool) -> bool {
+    let e: &Econ = &s.econ;
+    let n = e.nat.as_ref();
+    let h = &e.history;
+    let ends = n.and_then(|n| n.uHist.as_ref()).map(|u| (u.len(), u.first().copied(), u.last().copied()));
+    let ls = s.lenders.as_deref().unwrap_or(&[]);
+    let px = e.deskPx.as_ref();
+    put((s.month.0 == 0.0) as u64) && num(s.bankApp, put) && num(s.cityLots, put) && text(s.citySize.as_deref().unwrap_or(""), put) && put(s.citySize.is_some() as u64)
+        && put(e.indexRate.0.to_bits()) && num(e.shortIndex, put) && num(e.cpi, put) && put(e.creditIdx.0.to_bits()) && num(e.creditIdxMean, put)
+        && put(n.is_some() as u64) && num(n.map(|n| n.inflExp), put) && num(n.map(|n| n.unemp), put) && num(n.map(|n| n.policy), put) && num(n.and_then(|n| n.creditNat), put)
+        && put(ends.map_or(u64::MAX, |e| e.0 as u64)) && num(ends.and_then(|e| e.1), put) && num(ends.and_then(|e| e.2), put)
+        && put(h.len() as u64) && num(if h.len() >= 12 { h[h.len() - 12].natUnemp } else { None }, put)
+        && map(e.landSigma.as_ref(), put) && map(e.landDrift.as_ref(), put) && map(Some(&e.capRate), put) && map(Some(&e.stock), put)
+        && put(ls.len() as u64)
+        && ls.iter().all(|l| text(&l.name, put) && put(l.kind as u64) && put(l.capital.0.to_bits()) && put(l.book.0.to_bits())
+            && put(l.appetite.0.to_bits()) && put(l.failedM.is_some() as u64) && map(l.classBook.as_ref(), put))
+        && px.is_some_and(|m| put(m.0.len() as u64) && m.0.iter().all(|(k, x)| text(k, put) && put(x.fund.0.to_bits()) && put(x.opex.0.to_bits()) && map(Some(&x.el), put) && map(Some(&x.cap), put)))
+}
+
+/// The tape for the game as it stands. None where a lender's price is not on the books (it is then worked out of more
+/// of the game than `reads` lists): the caller works everything out afresh.
+pub(super) fn tape(s: &GameState) -> Option<Rc<Tape>> {
+    thread_local! { static LAST: RefCell<Option<Rc<Tape>>> = const { RefCell::new(None) }; }
+    LAST.with(|last| {
+        let mut last = last.borrow_mut();
+        if let Some(t) = last.as_ref() {
+            let mut at = 0;
+            if reads(s, &mut |w| { let same = t.made_on.get(at) == Some(&w); at += 1; same }) && at == t.made_on.len() { return Some(t.clone()); }
+        }
+        let px = s.econ.deskPx.as_ref()?;
+        if T::PRODUCT_ROWS.iter().any(|r| px.get(r.1).is_none()) { return None; }
+        let mut made_on = Vec::with_capacity(last.as_ref().map_or(0, |t| t.made_on.len()));
+        if !reads(s, &mut |w| { made_on.push(w); true }) { return None; }
+        let t = Rc::new(Tape { made_on, writers: Default::default(), sheets: Default::default(), shelves: Default::default(), name_limits: Default::default(), going: Default::default() });
+        *last = Some(t.clone());
+        Some(t)
+    })
+}
+
+impl Tape {
+    /// `quote::writers`, listed. None for a class it does not know.
+    pub(super) fn writers(&self, s: &GameState, noi_yr: f64, klass: Option<&str>) -> Option<&[(Product, usize)]> {
+        let work = || quote::writers(s, noi_yr, klass).collect::<Vec<_>>();
+        let v = self.writers[(noi_yr > 0.0) as usize][class_at(klass)?].get_or_init(work);
+        debug_assert!(work().iter().map(|x| (x.0.at, x.1)).eq(v.iter().map(|x| (x.0.at, x.1))));
+        Some(v)
+    }
+    /// A listed product's sheet on a class of building (`Sheet::of`; a land sheet reads the land index, not listed here).
+    pub(super) fn sheet(&self, s: &GameState, p: &Product, klass: Option<&str>) -> Arc<Sheet> {
+        let Some(k) = class_at(klass).filter(|_| quote::on_income(p)) else { return Sheet::of(s, p, klass, 0.0) };
+        let d = self.sheets[p.at][k].get_or_init(|| Sheet::of(s, p, klass, 0.0));
+        debug_assert!(Sheet::of(s, p, klass, 0.0).same(d));
+        d.clone()
+    }
+    pub(super) fn shelf(&self, s: &GameState, klass: Option<&str>, condition: Option<&str>) -> Rc<Shelf> {
+        let fresh = || Rc::new(Shelf::of(s, klass, condition));
+        let (Some(k), Some(g)) = (class_at(klass), GRADES.iter().position(|g| *g == condition)) else { return fresh() };
+        let x = self.shelves[k][g].get_or_init(fresh);
+        debug_assert!(Shelf::of(s, klass, condition).same(x));
+        x.clone()
+    }
+    /// The most each lender holds against one name (`name_limit`), in the lenders' order.
+    pub(super) fn name_limits(&self, s: &GameState) -> &[f64] {
+        let work = || s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| rivaldebt::name_limit(s, l)).collect::<Vec<_>>();
+        let v = self.name_limits.get_or_init(work);
+        debug_assert!(work().iter().map(|x| x.to_bits()).eq(v.iter().map(|x| x.to_bits())));
+        v
+    }
+    pub(super) fn going_rate_pct(&self, s: &GameState, ltv: f64) -> f64 {
+        let known = self.going.borrow().iter().find(|x| x.0 == ltv.to_bits()).map(|x| x.1);
+        let work = || quote::going_rate_on(s, &self.shelf(s, None, None), ltv);
+        let v = known.unwrap_or_else(work);
+        debug_assert!(v.to_bits() == work().to_bits());
+        if known.is_none() { let mut g = self.going.borrow_mut(); if g.len() < 64 { g.push((ltv.to_bits(), v)); } }
+        v
+    }
+}

@@ -66,10 +66,13 @@ pub fn name_limit_at(s: &GameState, name: &str, kind: LenderKind, capital: f64, 
     max(0.0, book) * single_name_cap(kind)
 }
 pub fn target_capital(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name).unwrap_or(0.1) }
+/// What a lender's capital, at its target, leaves it to lend anybody.
+pub(super) fn capital_left(l: &Lender) -> f64 { l.capital.0 / max(0.01, target_capital(&l.name)) - l.book.0 }
 fn at_opening(s: &GameState, opening: bool) -> bool { opening || s.month.0 == 0.0 }
-fn room_of(s: &GameState, l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 {
-    let name_room = name_limit(s, l) - exposure;
-    let room = if opening { l.book.0 * 0.75 - on_desk } else { l.capital.0 / max(0.01, target_capital(&l.name)) - l.book.0 };
+fn room_of(s: &GameState, l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 { room_within(name_limit(s, l), l, on_desk, exposure, opening) }
+fn room_within(name_limit: f64, l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 {
+    let name_room = name_limit - exposure;
+    let room = if opening { l.book.0 * 0.75 - on_desk } else { capital_left(l) };
     min(name_room, room)
 }
 /// Each desk's street paper and this borrower's exposure to it: rows (not sold on), lines, and (exposure only) jobs.
@@ -154,10 +157,12 @@ pub(super) fn desk_room_with_rows(s: &GameState, l: &Lender, obligor: &str, open
 pub(super) fn desk_rooms(s: &GameState, obligor: &str, opening: bool) -> Vec<f64> {
     let opening = at_opening(s, opening);
     let acc = desk_sums(s, obligor, false, opening);
-    s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| {
+    let tape = super::lendtape::tape(s);
+    let limits = tape.as_ref().map(|t| t.name_limits(s));
+    s.lenders.as_deref().unwrap_or(&[]).iter().enumerate().map(|(i, l)| {
         if l.failedM.is_some() { return 0.0; }
         let a = acc.iter().find(|a| a.0 == l.name).unwrap();
-        room_of(s, l, a.1, a.2, opening)
+        room_within(limits.map_or_else(|| name_limit(s, l), |x| x[i]), l, a.1, a.2, opening)
     }).collect()
 }
 
@@ -185,13 +190,25 @@ pub(super) fn most_rolled(s: &GameState, rooms: &[f64], x: &CityLoan, grade: &st
 pub(super) fn most_lent_in(s: &GameState, rooms: &[f64], value: f64, noi_yr: f64, max_ltv: f64, o: Ask) -> (f64, &'static str, Option<usize>) {
     let ask = round(max_ltv * value);
     let (mut best, mut why, mut who) = (0.0, "advance rate", None);
-    let ls = s.lenders.as_deref().unwrap_or(&[]);
-    for p in quote::sheets_for(noi_yr, o.klass).filter(|p| !(o.standing && p.bridge)) {
-        let Some(k) = ls.iter().position(|l| l.name == p.lender) else { continue };
-        if ls[k].failedM.is_some() || !(min(ask, rooms[k]) > best) || !quote::window_open(s, &p) || !quote::takes_condition(&p, o.condition) { continue; }
-        let (most, _, test) = quote::street_quote_why(s, &p, value, max(0.0, noi_yr), o.klass, if p.bridge { o.stab } else { None }, o.condition);
+    let tape = super::lendtape::tape(s);
+    let (mut listed, mut each);
+    let writers: &mut dyn Iterator<Item = (quote::Product, usize)> = match tape.as_ref().and_then(|t| t.writers(s, noi_yr, o.klass)) {
+        Some(w) => { listed = w.iter().copied(); &mut listed }
+        None => { each = quote::writers(s, noi_yr, o.klass); &mut each }
+    };
+    for (p, k) in writers {
+        if (o.standing && p.bridge) || !(min(ask, rooms[k]) > best) || !quote::takes_condition(&p, o.condition) { continue; }
+        let d = tape.as_ref().map_or_else(|| quote::Sheet::of(s, &p, o.klass, 0.0), |t| t.sheet(s, &p, o.klass));
+        let stab = if p.bridge { o.stab } else { None };
+        // a lender that can't beat the best so far, whatever the rest of its tests say, isn't sized (its loan is a whole
+        // number of dollars: a dollar over covers the rounding)
+        if best > 0.0 && stab.is_none() && quote::on_income(&p) && !(min(ask, min(d.at_most(value, noi_yr, o.klass) + 1.0, rooms[k])) > best) {
+            debug_assert!(!(min(ask, min(quote::quote_on(&d, value, max(0.0, noi_yr), o.klass, stab, o.condition).0, rooms[k])) > best));
+            continue;
+        }
+        let (most, _, test) = quote::quote_on(&d, value, max(0.0, noi_yr), o.klass, stab, o.condition);
         let take = min(ask, min(most, rooms[k]));
-        if !(take > best) || take < quote::loan_min(s, &p) { continue; }
+        if !(take > best) || take < d.minimum { continue; }
         (best, why, who) = (take, if take == ask { "their own covenant" } else if take < most { "what the lender has left to lend them" } else { test }, Some(k));
         if best == ask { break; }
     }

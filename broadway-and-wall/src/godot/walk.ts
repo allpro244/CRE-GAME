@@ -177,6 +177,7 @@ export function startWalk(to: Send, overUi: (el: Element | null) => boolean) {
     if (!state.on) return;
     if (state.held) {
       eat(e);
+      send({ t: "walkSkip" });      // (the flight down, if they are still in it)
       if (!locked) capture();       // (this press may be the click the browser was waiting for)
       if (e.button === 2) { keys.add("MouseRight"); sendKeys(); }
       return;

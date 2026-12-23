@@ -42,5 +42,16 @@ export default async ({ page, shot, store, until, wait, log }) => {
   await page.mouse.move(cx + 120, cy + 60, { steps: 6 }); await wait(1500); await note("carried");
   await page.mouse.down(); await page.mouse.up();
   await wait(6000); await shot("5_clicked_down");
+  // "Walk here" on a building's card, then E opens what is looked at
+  await page.keyboard.press("Escape"); await wait(600); await page.keyboard.press("Escape"); await wait(3000);
+  await page.mouse.move(cx, cy); await wait(500); await page.mouse.click(cx, cy);
+  const here = page.getByRole("button", { name: "Walk here" });
+  if (!await until(async () => (await here.count()) > 0, 8000)) throw new Error("no Walk here on the card");
+  const asked = await store("s.selectedBBL");
+  await shot("6_card");
+  await here.first().click(); await wait(6000); await shot("7_in_front");
+  await page.keyboard.press("KeyE");
+  await until(async () => (await store("s.selectedBBL")) !== null, 6000);
+  log.push(`HARNESS asked ${asked}, opened ${await store("s.selectedBBL")}`); await shot("8_panel");
   log.push(`HARNESS walking ${await page.evaluate(() => document.documentElement.classList.contains("walk-held"))}`);
 };

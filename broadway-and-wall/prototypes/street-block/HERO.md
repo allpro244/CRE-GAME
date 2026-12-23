@@ -108,12 +108,19 @@ up to 2.2 s.
 - Interior facades for line anchors on glass (now any wall or roof takes a line).
 - A camera that leans into the swing arc; sound.
 
-## Walk button
+## Getting in and out
 
-In the game, the map controls (bottom of the city, `src/ui/MapControls.tsx`, after
-Stats / Mine / Names) carry a **Walk / Fly** button when the page runs inside the Godot
-shell. It sends `{t:"walk",on}` (`godotWalk.set` in `src/godot/bridge.ts`) and shows the
-state Godot reports back, so it stays right when F2 toggles walk mode instead.
+- **The person on the map's bar** (`src/ui/WalkDrop.tsx`, `src/godot/walkDrop.ts`): dragged over the city, or pressed once
+  to carry and pressed again to put down. The map still zooms and moves. The page sends `drop{k,x,y}`; Godot
+  (`shell.gd _drop_msg`, `walk_drop.gd`) lights the spot and answers `drop{ok,label}`.
+- **Where they land** (`walk_drop.gd`): a street, footway or park is that spot; a building is the pavement in front of it,
+  facing it; water and anywhere with no room is refused. It keeps the town's ground, which `shell.gd` lets go of once the
+  city stands.
+- **Walk here** on a property (`walkTo{bbl}`) does the same; `walkTo{x,y}` is a place. F2 walks from the middle of the map.
+- **The flight** (`city.gd flight`): 1.25 s down to the person or back up to the same map view, over where they stood.
+  Any key or press skips it.
+
+Tests: `tools/check-walk-drop.gd`, `test/page-walk.mjs`; the real game: `tools/godot-web.mjs --steps=tools/steps/walk-drop.mjs`.
 
 ## Parked, to resume (owner, 2026-12-15: the hero is parked; feel is judged by playing)
 

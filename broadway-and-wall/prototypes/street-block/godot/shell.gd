@@ -328,6 +328,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"ui":
 			ui_over = bool(m["over"])
 		"ptr":
+			if walk_flying and str(m.get("k", "")) in ["down", "wheel"]: walk_skip()
 			_page_ptr(m)
 		"walkKeys":
 			if walking:

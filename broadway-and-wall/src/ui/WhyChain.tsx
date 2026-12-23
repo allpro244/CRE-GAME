@@ -1,4 +1,4 @@
-// "WHY?" ON ANY LINE THAT HAS A CAUSE (ONE_ECONOMY_PLAN §6e). The chain is
+// THE DRIVERS BEHIND ANY LINE (ONE_ECONOMY_PLAN §6e). The chain is
 // read from the engine's cause ledger (engine/why.ts): what happened, then
 // what caused it, back up to five steps. Numbers first, each step a link to
 // the place it happened when there is one.
@@ -21,16 +21,15 @@ export function WhyButton({ id, lead }: { id?: number; lead?: string }) {
   if (chain.length < (lead ? 1 : 2)) return null;
   return (
     <span className="why" onClick={(e) => e.stopPropagation()}>
-      <button type="button" className="why-btn" aria-expanded={open} onClick={() => setOpen(!open)}>Why?</button>
+      <button type="button" className="why-btn" aria-expanded={open} onClick={() => setOpen(!open)}>Drivers</button>
       {open && (
         <ol className="why-chain">
           {lead && <li className="why-step"><span className="why-text">{lead}</span></li>}
-          {chain.map((e, i) => (
+          {chain.map((e) => (
             <li key={e.id} className={"why-step" + (e.bbl ? " news-clickable" : "")}
               onClick={e.bbl ? () => useStore.getState().focus(e.bbl!, true) : undefined}>
-              {(i > 0 || !!lead) && <span className="why-arrow">←</span>}
               <span className="why-text">{e.t}</span>
-              {e.m !== game.month && <span className="why-when"> · {monthLabel(e.m)}</span>}
+              {e.m !== game.month && <span className="why-when">, {monthLabel(e.m)}</span>}
             </li>
           ))}
         </ol>

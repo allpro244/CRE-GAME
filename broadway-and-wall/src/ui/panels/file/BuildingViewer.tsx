@@ -549,7 +549,7 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
   return (
     <div className={"pf-3d" + (ready ? " is-up" : "")} ref={box}>
-      {!ready && <div className="pf-3d-wait">Raising the building…</div>}
+      {!ready && <div className="pf-3d-wait">Loading model</div>}
       {ready && !turned && <div className="pf-3d-hint">Drag to turn · click a floor</div>}
       <div className="pf-3d-ctl" onClick={stop}>
         <button type="button" className="btn btn-sm" title="Closer" aria-label="Zoom in" onClick={() => zoom(0.8)}>+</button>

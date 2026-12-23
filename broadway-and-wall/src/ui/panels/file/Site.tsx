@@ -12,12 +12,11 @@
  *
  * ASSEMBLY, FOUND (owner, 2026-12-07: "make the assembling land more
  * intuitive, right now it's hard to find"). The Assemble lever is always here
- * and says how it works — own the lot next door, have it empty, join — and
- * lists the lots that touch this one even before you own any; the Build bench
+ * and lists the lots that touch this one even before you own any; the Build bench
  * says what joining them would add (AssembleHint); a lot for sale that touches
  * one of yours says so on its buying file.
  *
- * The card beside it: the land value, the lots sold nearby, then the levers —
+ * The card beside it: the land value, the lots sold nearby, then the levers:
  * Assemble, Landmark (where the commission has named the building), Ground lease,
  * Neighbourhood. Facts and the position stay in the full land desk, one click away.
  *
@@ -156,18 +155,16 @@ export function AssembleHint({ bbl, game, parcels, onOpen }: { bbl: string; game
   const near = useNextDoorLots(game, parcels, bbl);
   const rec = resolveRec(parcels, game, bbl);
   if (!rec || game.groundLeases?.[bbl] || (!near.length && !eligible.length && !blocked.length)) return null;
-  let text: ReactNode, btn: string;
+  let text: string, btn = "View site";
   if (eligible.length) {
     const after = siteWith(rec, eligible.flatMap((x) => x.rec ?? []));
-    text = <><b>Build bigger.</b> {eligible.length === 1 ? "Your lot" : `Your ${eligible.length} lots`} next door can join: <b>{sf(rec.lotArea)} → {sf(after.lotArea)}</b> of land.</>;
-    btn = eligible.length === 1 ? "Join it…" : "Join them…";
+    text = `${eligible.length} adjoining lot${eligible.length === 1 ? "" : "s"} can be assembled: ${sf(rec.lotArea)} to ${sf(after.lotArea)}.`;
+    btn = "Assemble";
   } else if (blocked.length) {
-    text = <><b>Build bigger.</b> {blocked[0].rec?.address ?? blocked[0].bbl} next door cannot join yet: {whyNot(blocked[0].why)}.</>;
-    btn = "See the site";
+    text = `Cannot assemble ${blocked[0].rec?.address ?? blocked[0].bbl}: ${whyNot(blocked[0].why)}.`;
   } else {
     const vac = near.filter((x) => x.vacant).length;
-    text = <><b>Build bigger.</b> {near.length} {near.length === 1 ? "lot" : "lots"} next door{vac ? `, ${vac} empty` : ""}, can join once yours.</>;
-    btn = "See them";
+    text = `${near.length} adjoining lot${near.length === 1 ? "" : "s"}, not owned${vac ? `, ${vac} vacant` : ""}.`;
   }
   return (
     <div className="pf-asm-hint">
@@ -177,7 +174,7 @@ export function AssembleHint({ bbl, game, parcels, onOpen }: { bbl: string; game
   );
 }
 /** Why a lot of yours cannot join yet, and what to do about it. */
-const whyNot = (why: string | null | undefined) => (why?.endsWith(" standing") ? `a building stands on it (${why.slice(0, -9).toLowerCase()}). Demolish it first` : why ?? "");
+const whyNot = (why: string | null | undefined) => (why?.endsWith(" standing") ? `${why.toLowerCase()}, demolish first` : why ?? "");
 function whoOwns(game: GameState, parcels: ParcelTable, b: string): Who {
   const root = game.merged?.[b] ?? b;
   if (game.holdings[root]) return { kind: "you", name: "You" };
@@ -282,7 +279,7 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
   // a lot you do not own has nothing to fold in yet
   const eligible = mine ? cands.eligible : [];
   const canJoin = new Set(eligible.map((x) => x.bbl));
-  if (!block) return <div className="pf-site"><div className="pf-dim pf-quiet">The city drawing for this block is not loaded.</div></div>;
+  if (!block) return <div className="pf-site"><div className="pf-dim pf-quiet">Block plan not loaded.</div></div>;
   const { lots, W, H, mPerPx } = block;
   const psfs = lots.map((l) => l.psf).filter((v) => v > 0);
   const fars = lots.map((l) => l.far).filter((v) => v > 0);
@@ -309,10 +306,10 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
     ? OWNER_LEGEND.filter((o) => lots.some((l) => l.who.kind === o.k || (o.k === "holder" && l.who.kind === "none"))).map((o) => ({ c: OWNER_COLOR[o.k], label: o.label }))
     : ctx.lens === "land"
       ? [{ c: RAMP[0], label: `$${Math.round(pLo).toLocaleString()}/sf` }, { c: RAMP[4], label: `$${Math.round(pHi).toLocaleString()}/sf` }]
-      : [{ c: "var(--pf-empty)", label: "vacant" }, { c: RAMP[0], label: "little built" }, { c: RAMP[4], label: `${fHi.toFixed(1)} times the lot` }];
+      : [{ c: "var(--pf-empty)", label: "Vacant" }, { c: RAMP[0], label: "Low" }, { c: RAMP[4], label: `${fHi.toFixed(1)} FAR` }];
   return (
     <div className="pf-site">
-      <svg ref={svg} className="pf-site-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="The block plan"
+      <svg ref={svg} className="pf-site-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Block plan"
         onPointerMove={onMove} onPointerLeave={() => setHot(null)}>
         <rect x={0} y={0} width={W} height={H} className="pf-site-street" />
         {lots.filter((l) => !l.site).map((l) => (
@@ -329,7 +326,7 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
         {/* the lots picked to fold in, outlined with the site */}
         {lots.filter((l) => joined.has(l.bbl)).map((l) => l.paths.map((d, i) => <path key={l.bbl + i} d={d} className="pf-site-joinline" />))}
         {lots.filter((l) => l.site).map((l) => (
-          <text key={"t" + l.bbl} x={l.cx} y={l.cy} className="pf-site-tag" textAnchor="middle" dominantBaseline="middle">this site</text>
+          <text key={"t" + l.bbl} x={l.cx} y={l.cy} className="pf-site-tag" textAnchor="middle" dominantBaseline="middle">This site</text>
         ))}
         {lots.filter((l) => canJoin.has(l.bbl) && !joined.has(l.bbl)).map((l) => (
           <text key={"p" + l.bbl} x={l.cx} y={l.cy} className="pf-site-plus" textAnchor="middle" dominantBaseline="middle">+</text>
@@ -342,10 +339,9 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
       <div className="pf-site-read">
         {sel ? (
           <>
-            <b>{sel.site ? "This site" : sel.rec.address}</b> · {sel.vacant ? "vacant" : useLabel(sel.rec)} · {sf(sel.rec.lotArea)} lot
-            {" "}· <b>{sel.who.name}</b> · land <b>${Math.round(sel.psf).toLocaleString()}</b>/sf{sel.far > 0 ? <> · <b>{sel.far.toFixed(1)}</b> times the lot built</> : null}
+            <b>{sel.site ? "This site" : sel.rec.address}</b>, {sel.vacant ? "vacant" : useLabel(sel.rec)}, {sf(sel.rec.lotArea)} lot, {sel.who.name}, land ${Math.round(sel.psf).toLocaleString()}/sf{sel.far > 0 ? `, FAR ${sel.far.toFixed(1)}` : ""}
           </>
-        ) : eligible.length ? "+ Your vacant lot, can be assembled" : null}
+        ) : eligible.length ? "+ Can be assembled" : null}
       </div>
       <div className="pf-legend">
         {legend.map((l) => <span key={l.label}><i style={{ background: l.c }} />{l.label}</span>)}
@@ -359,15 +355,15 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
 export function SiteLensCtl() {
   const ctx = useContext(SiteCtx);
   if (!ctx) return null;
-  const L: { k: SiteLens; label: string; hint: string }[] = [
-    { k: "owner", label: "Owner", hint: "Who owns each lot" },
-    { k: "land", label: "Land $/sf", hint: "What a square foot of each lot's land is worth today" },
-    { k: "far", label: "FAR", hint: "How much floor space stands on each lot, as a multiple of its land" },
+  const L: { k: SiteLens; label: string }[] = [
+    { k: "owner", label: "Owner" },
+    { k: "land", label: "Land $/sf" },
+    { k: "far", label: "FAR" },
   ];
   return (
-    <div className="pf-seg-ctl" role="tablist" aria-label="Colour the block by">
+    <div className="pf-seg-ctl" role="tablist" aria-label="Color by">
       {L.map((l) => (
-        <button key={l.k} type="button" role="tab" aria-selected={ctx.lens === l.k} title={l.hint}
+        <button key={l.k} type="button" role="tab" aria-selected={ctx.lens === l.k}
           className={"pf-seg-btn" + (ctx.lens === l.k ? " on" : "")} onClick={(e) => { e.stopPropagation(); ctx.setLens(l.k); }}>{l.label}</button>
       ))}
     </div>
@@ -391,8 +387,8 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
     const parent = resolveRec(parcels, game, isChild);
     return (
       <div className="pf-bench">
-        <div className="pf-lever-text">Joined to <b>{parent?.address ?? isChild}</b>. Its land and its value now belong to that site.</div>
-        <Acts><button type="button" className="btn btn-sm" onClick={() => { st.select(isChild); st.focus(isChild, true); }}>Open the site</button></Acts>
+        <div className="pf-lever-text">Assembled into <b>{parent?.address ?? isChild}</b>, which carries its value.</div>
+        <Acts><button type="button" className="btn btn-sm" onClick={() => { st.select(isChild); st.focus(isChild, true); }}>Open site</button></Acts>
       </div>
     );
   }
@@ -404,14 +400,11 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
   return (
     <div className="pf-bench">
       {ctx.pick && <NextDoor b={ctx.pick} game={game} parcels={parcels} siteBbl={bbl} />}
-      <div className="pf-bv pf-bv-ok pf-site-v">
-        <div className="pf-bv-top">
-          <div><span>Land value</span><b>{usd(Math.round(read.psf * lot))}</b></div>
-          <div><span>Per sf of land</span><b>${Math.round(read.psf).toLocaleString()}</b></div>
-          <div><span>Lot</span><b>{sf(rec.lotArea)}</b></div>
-        </div>
-        <div className="pf-fx-note">What the land would sell for today. Your net worth carries the figure in the Value tile.</div>
-      </div>
+      <table className="tb"><tbody>
+        <tr><td>Land value</td><td className="n"><b>{usd(Math.round(read.psf * lot))}</b></td></tr>
+        <tr><td>Land value/sf</td><td className="n">${Math.round(read.psf).toLocaleString()}</td></tr>
+        <tr><td>Lot</td><td className="n">{sf(rec.lotArea)}</td></tr>
+      </tbody></table>
       <LandComps game={game} parcels={parcels} bbl={bbl} />
 
       {gl ? <LeasedFee f={f} game={game} parcels={parcels} />
@@ -422,9 +415,9 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
             {vacant && <GroundLever f={f} game={game} parcels={parcels} open={lever === "ground"} onToggle={() => tog("ground")} />}
           </>
         )}
-      <HoodLever game={game} parcels={parcels} rec={rec} bbl={bbl} open={lever === "hood"} onToggle={() => tog("hood")} />
+      <HoodLever game={game} parcels={parcels} rec={rec} open={lever === "hood"} onToggle={() => tog("hood")} />
       {h && (
-        <Acts><button type="button" className="btn btn-sm" onClick={onDesk}>Facts, position and tax</button></Acts>
+        <Acts><button type="button" className="btn btn-sm" onClick={onDesk}>Facts and tax</button></Acts>
       )}
     </div>
   );
@@ -445,14 +438,15 @@ function NextDoor({ b, game, parcels, siteBbl }: { b: string; game: GameState; p
   const no = blocked.find((x) => x.bbl === root);
   const on = ctx.joins.includes(root);
   const st = useStore.getState();
+  const psf = landPsfNow(r, game.econ);
   return (
     <div className="pf-site-pick">
       <div className="pf-site-pick-h"><b>{r.address}</b><button type="button" className="pf-link" onClick={() => ctx.setPick(null)} aria-label="Close">×</button></div>
-      <div className="pf-site-pick-l">{vac ? "Vacant" : useLabel(r)} · {sf(r.lotArea)} lot{!vac ? ` · ${sf(r.bldgArea)} built` : ""} · {who.name}</div>
-      <div className="pf-site-pick-l">Land ${Math.round(landPsfNow(r, game.econ)).toLocaleString()}/sf · {usd(Math.round(landPsfNow(r, game.econ) * r.lotArea))}</div>
-      {no && <div className="pf-site-pick-l pf-dim">Cannot join yet: {whyNot(no.why)}.</div>}
+      <div className="pf-site-pick-l">{vac ? "Vacant" : useLabel(r)}, {sf(r.lotArea)} lot{!vac ? `, ${Math.round(r.bldgArea).toLocaleString()} GSF` : ""}. {who.name}</div>
+      <div className="pf-site-pick-l">Land {usd(Math.round(psf * r.lotArea))}, ${Math.round(psf).toLocaleString()}/sf</div>
+      {no && <div className="pf-site-pick-l pf-dim">Cannot assemble: {whyNot(no.why)}.</div>}
       <Acts>
-        {can && <button type="button" className={"btn btn-sm" + (on ? " on" : "")} onClick={() => ctx.setJoins(on ? ctx.joins.filter((x) => x !== root) : [...ctx.joins, root])}>{on ? "Leave it out" : "Join it to this site"}</button>}
+        {can && <button type="button" className={"btn btn-sm" + (on ? " on" : "")} onClick={() => ctx.setJoins(on ? ctx.joins.filter((x) => x !== root) : [...ctx.joins, root])}>{on ? "Remove" : "Add to site"}</button>}
         <button type="button" className="btn btn-sm" onClick={() => { st.select(root); st.focus(root, true); }}>{vac ? "Open lot" : "Open building"}</button>
       </Acts>
     </div>
@@ -472,9 +466,9 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   const mineNear = new Set([...eligible, ...blocked].map((x) => x.bbl));
   const others = near.filter((x) => !mineNear.has(x.bbl));
   const vacant = rec.class === "land" && rec.bldgArea === 0;
-  const selfBlocked = !vacant ? "A building stands on this lot. Demolish it first"
-    : game.groundLeases?.[bbl] ? "This land is leased out. End the lease first"
-    : h.sale ? "This lot is listed for sale. Take it off the market first" : null;
+  const selfBlocked = !vacant ? "Demolish this building first"
+    : game.groundLeases?.[bbl] ? "This lot is ground leased"
+    : h.sale ? "Withdraw this lot's listing first" : null;
   const picked = ctx.joins.filter((n) => eligible.some((x) => x.bbl === n));
   const pickedDeeds = picked.reduce((a, n) => a + siteDeeds(game, n).length, 0);
   const cost = mergeCost(game, siteDeeds(game, bbl).length + pickedDeeds);
@@ -485,21 +479,16 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   ] : [];
   if (picked.length) {
     const pe0 = plateEfficiency(rec.lotArea * 0.62), pe1 = plateEfficiency(after.lotArea * 0.62);
-    if (pe1 / pe0 > 1.005) rows.push({ k: "Space you can let per floor", a: "", b: `+${((pe1 / pe0 - 1) * 100).toFixed(1)}%`, tone: "good", title: "Bigger floors lose less space to lifts, stairs and corridors" });
-    rows.push({ k: "Survey and legal fees", a: "", b: usd(cost) });
-    if (payoff.due > 0) rows.push({ k: "Loans paid off", a: "", b: `${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. a ${usd(payoff.penalty)} prepayment penalty` : ""}` });
+    if (pe1 / pe0 > 1.005) rows.push({ k: "Rentable area per floor", a: "", b: `+${((pe1 / pe0 - 1) * 100).toFixed(1)}%`, tone: "good" });
+    rows.push({ k: "Survey and legal", a: "", b: usd(cost) });
+    if (payoff.due > 0) rows.push({ k: "Loan payoff", a: "", b: `${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. ${usd(payoff.penalty)} prepayment penalty` : ""}` });
   }
   return (
     <Lever label="Assemble" open={open} onToggle={onToggle}
-      value={picked.length ? `${picked.length} picked` : eligible.length ? `${eligible.length} can join` : children.length ? `${children.length + 1} lots joined` : near.length ? "buy next door" : "none next door"}
-      sub={children.length ? `one site of ${sf(rec.lotArea)}` : "join the lots next door into one bigger site"}>
-      <ol className="pf-asm-steps">
-        <li className={eligible.length || blocked.length ? "done" : ""}><span><b>Own the lot next door.</b> It must share a property line with this one.</span></li>
-        <li className={eligible.length ? "done" : ""}><span><b>Empty it.</b> Demolish what stands. The lot cannot be for sale, leased out or under construction.</span></li>
-        <li className={picked.length ? "on" : ""}><span><b>Join them.</b> You get one bigger lot to build on. You pay survey and legal fees, and pay off any loan on a lot.</span></li>
-      </ol>
-      {children.length > 0 && <div className="pf-lever-text">Already one site: {children.length + 1} lots, {sf(rec.lotArea)} of land.</div>}
-      {selfBlocked && (eligible.length > 0 || blocked.length > 0) && <div className="pf-lever-text pf-dim">{selfBlocked}. Every lot must be vacant to join.</div>}
+      value={picked.length ? `${picked.length} selected` : eligible.length ? `${eligible.length} eligible` : children.length ? `${children.length + 1} lots assembled` : near.length ? `${near.length} adjoining` : "None adjoining"}>
+      {eligible.length === 0 && <div className="pf-lever-text">Adjoining lots must be owned, vacant, unlisted and unleased.</div>}
+      {children.length > 0 && <div className="pf-lever-text">Assembled: {children.length + 1} lots.</div>}
+      {selfBlocked && (eligible.length > 0 || blocked.length > 0) && <div className="pf-lever-text pf-warn">{selfBlocked}.</div>}
       <div className="pf-site-list">
         {eligible.map((x) => {
           const on = picked.includes(x.bbl);
@@ -508,36 +497,35 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
               onMouseEnter={() => ctx.setPick(x.bbl)}
               onClick={() => ctx.setJoins(on ? picked.filter((n) => n !== x.bbl) : [...picked, x.bbl])}>
               <i aria-hidden>{on ? "✓" : "+"}</i><b>{x.rec?.address ?? x.bbl}</b>
-              <span>{sf(x.area)}{x.deeds > 1 ? ` · ${x.deeds} lots` : ""}{x.loan > 0 ? ` · ${usd(x.loan)} loan` : ""}</span>
+              <span>{sf(x.area)}{x.deeds > 1 ? `, ${x.deeds} lots` : ""}{x.loan > 0 ? `, ${usd(x.loan)} loan` : ""}</span>
             </button>
           );
         })}
         {blocked.map((x) => (
-          <div key={x.bbl} className="pf-site-row off"><i aria-hidden>·</i><b>{x.rec?.address ?? x.bbl}</b><span>yours · {x.why?.endsWith(" standing") ? "a building stands on it" : x.why}</span></div>
+          <div key={x.bbl} className="pf-site-row off"><i /><b>{x.rec?.address ?? x.bbl}</b><span>{whyNot(x.why)}</span></div>
         ))}
       </div>
       {others.length > 0 && <>
-        <div className="pf-sub-h">Next door, not yours{eligible.length + blocked.length === 0 ? ": buy one to start" : ""}</div>
+        <div className="pf-sub-h">Adjoining, not owned</div>
         <div className="pf-site-list">
           {others.map((x) => (
-            <button key={x.bbl} type="button" className="pf-site-row ext" onMouseEnter={() => ctx.setPick(x.bbl)} onClick={() => ctx.setPick(x.bbl)}
-              title="Read about it above. Open it to buy it.">
-              <i aria-hidden>›</i><b>{x.rec.address}</b>
-              <span>{x.vacant ? "empty" : useLabel(x.rec)} · {sf(x.rec.lotArea)} · {x.who.name}</span>
+            <button key={x.bbl} type="button" className="pf-site-row ext" onMouseEnter={() => ctx.setPick(x.bbl)} onClick={() => ctx.setPick(x.bbl)}>
+              <i /><b>{x.rec.address}</b>
+              <span>{x.vacant ? "Vacant" : useLabel(x.rec)}, {sf(x.rec.lotArea)}, {x.who.name}</span>
             </button>
           ))}
         </div>
       </>}
-      {(eligible.length > 0 || picked.length > 0) && <Effect rows={rows} note={picked.length ? undefined : "Pick lots here or on the plan."} />}
+      <Effect rows={rows} />
       {picked.length > 0 && !selfBlocked && (
         <Acts>
-          <PayBtn main cost={cost + payoff.due} onClick={() => { useStore.getState().assemble([bbl, ...picked], { payoff: payoff.due > 0 }); ctx.setJoins([]); ctx.setPick(null); }}>Join them</PayBtn>
-          {eligible.length > 1 && picked.length < eligible.length && <button type="button" className="btn btn-sm" onClick={() => ctx.setJoins(eligible.map((x) => x.bbl))}>All {eligible.length}</button>}
+          <PayBtn main cost={cost + payoff.due} onClick={() => { useStore.getState().assemble([bbl, ...picked], { payoff: payoff.due > 0 }); ctx.setJoins([]); ctx.setPick(null); }}>Assemble</PayBtn>
+          {eligible.length > 1 && picked.length < eligible.length && <button type="button" className="btn btn-sm" onClick={() => ctx.setJoins(eligible.map((x) => x.bbl))}>Select all {eligible.length}</button>}
           <button type="button" className="btn btn-sm" onClick={() => ctx.setJoins([])}>Clear</button>
         </Acts>
       )}
       {picked.length === 0 && eligible.length > 1 && !selfBlocked && (
-        <Acts><button type="button" className="btn btn-sm" onClick={() => ctx.setJoins(eligible.map((x) => x.bbl))}>Pick all {eligible.length}</button></Acts>
+        <Acts><button type="button" className="btn btn-sm" onClick={() => ctx.setJoins(eligible.map((x) => x.bbl))}>Select all {eligible.length}</button></Acts>
       )}
     </Lever>
   );
@@ -548,8 +536,8 @@ function PayBtn({ cost, main, onClick, children }: { cost: number; main?: boolea
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!;
   const short = shortNow(game, parcels, cost);
   return (
-    <button type="button" className={"btn btn-sm" + (main ? " btn-buy" : "")} disabled={short > 0} title={short > 0 ? `It costs ${usd(cost)} today.` : undefined} onClick={onClick}>
-      {short > 0 ? `Short ${usd(short)}` : <>{children} · {usd(cost)}</>}
+    <button type="button" className={"btn btn-sm" + (main ? " btn-buy" : "")} disabled={short > 0} onClick={onClick}>
+      {children} {usd(cost)}{short > 0 ? `, ${usd(short)} short` : ""}
     </button>
   );
 }
@@ -561,40 +549,35 @@ function LandmarkLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   const cal = game.landmarkCalendar?.[bbl];
   const hq = (cal || landmarked) && open ? landmarkHardship(game, parcels, bbl) : null;
   if (!landmarked && !cal) return null;
-  const sub = landmarked ? "nothing comes down or goes up" : `calendared · the vote ${monthLabel(cal!.voteM)}`;
+  const test: Fx[] = hq ? [
+    { k: "NOI", a: "", b: usd(hq.noi) },
+    { k: "Hardship threshold", a: "", b: `${usd(hq.needed)}, 6% of ${usd(hq.assessed)} assessed value` },
+    { k: cal?.contest ? "Legal fees paid" : "Legal fees, non-refundable", a: "", b: usd(cal?.contest?.cost ?? hq.counsel) },
+    { k: "Hardship claim today", a: "", b: hq.hardship ? "Would win" : "Would lose", tone: hq.hardship ? "good" : "bad" },
+  ] : [];
   return (
-    <Lever label="Landmark" value={landmarked ? "designated" : "pending"} sub={sub} open={open} onToggle={onToggle} tone={cal ? "warn" : undefined}>
+    <Lever label="Landmark" value={landmarked ? "Designated" : `Vote ${monthLabel(cal!.voteM)}`} open={open} onToggle={onToggle} tone={cal ? "warn" : undefined}>
       {/* CALENDARED, NOT YET DESIGNATED (zoning.ts tickLandmarks): nothing
-          comes down until the vote, and the owner may contest on hardship —
+          comes down until the vote, and the owner may contest on hardship:
           the law's own test, read on the day the commission sits. */}
       {cal && !cal.designated && (
         <>
-          <div className="pf-lever-text">The city may make this building a landmark. It votes in {monthLabel(cal.voteM)}, and nothing can be demolished before then. A landmark can never be demolished or enlarged, but it lets for about 7% over the market.</div>
-          {hq && (
-            <Effect rows={[
-              { k: "Earns a year", a: "", b: usd(hq.noi), tone: hq.hardship ? "good" : "bad" },
-              { k: "A fair return", a: "", b: `${usd(hq.needed)} · 6% of the ${usd(hq.assessed)} tax value` },
-              { k: cal.contest ? "Lawyers paid" : "Lawyers", a: "", b: usd(cal.contest?.cost ?? hq.counsel) },
-            ]} note={<>You win only if the building earns less than a fair return on the day of the vote. Today you <b className={hq.hardship ? "pf-good" : "pf-bad"}>{hq.hardship ? "would win" : "would lose"}</b>.</>} />
-          )}
+          <div className="pf-lever-text">No demolition before the vote. If designated: no demolition or enlargement, permanently. Rents about 7% above market.</div>
+          {hq && <Effect rows={test} note="Granted only if NOI is below the threshold at the vote." />}
           {game.holdings[bbl] && !cal.contest && hq && (
             <Acts>
-              <PayBtn main={hq.hardship} cost={hq.counsel} onClick={() => useStore.getState().contestLandmark(bbl)}>Fight it</PayBtn>
+              <PayBtn main={hq.hardship} cost={hq.counsel} onClick={() => useStore.getState().contestLandmark(bbl)}>Contest</PayBtn>
             </Acts>
           )}
-          {cal.contest && <div className="pf-fx-note">You are fighting it. The lawyers are paid whether you win or lose.</div>}
+          {cal.contest && <div className="pf-fx-note">Contested.</div>}
         </>
       )}
-      {landmarked && <div className="pf-lever-text">This building is a landmark. It can never be demolished or enlarged, and it lets for about 7% over the market.{cal?.designated ? ` The city decides on your request in ${monthLabel(cal.voteM)}.` : ""}</div>}
+      {landmarked && <div className="pf-lever-text">No demolition or enlargement, permanently. Rents about 7% above market.{cal?.designated ? ` Hardship ruling ${monthLabel(cal.voteM)}.` : ""}</div>}
       {landmarked && !cal && hq && game.holdings[bbl] && (
         <>
-          <Effect rows={[
-            { k: "Earns a year", a: "", b: usd(hq.noi), tone: hq.hardship ? "good" : "bad" },
-            { k: "A fair return", a: "", b: `${usd(hq.needed)} · 6% of the ${usd(hq.assessed)} tax value` },
-            { k: "Lawyers", a: "", b: usd(hq.counsel) },
-          ]} note={<>The city lifts landmark status only if the building earns less than a fair return on the day it decides. Today it <b className={hq.hardship ? "pf-good" : "pf-bad"}>{hq.hardship ? "would grant it" : "would refuse it"}</b>.</>} />
+          <Effect rows={test} note="Lifted only if NOI is below the threshold at the ruling." />
           <Acts>
-            <PayBtn main={hq.hardship} cost={hq.counsel} onClick={() => useStore.getState().contestLandmark(bbl)}>Ask the city to lift it</PayBtn>
+            <PayBtn main={hq.hardship} cost={hq.counsel} onClick={() => useStore.getState().contestLandmark(bbl)}>File hardship</PayBtn>
           </Acts>
         </>
       )}
@@ -609,23 +592,21 @@ function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
   const [review, setReview] = useState<GroundReview>("fixed");
   const st = useStore.getState();
   const offer = h.groundOffer;
-  const blockedBy = h.loan ? "Pay off the mortgage first." : game.facility?.bbls?.includes(bbl) ? "Release it from the portfolio facility first." : null;
+  const blockedBy = h.loan ? "Pay off the loan first." : game.facility?.bbls?.includes(bbl) ? "Release it from the portfolio facility first." : null;
   const oq = offer && open ? groundLeaseQuote(game, parcels, bbl, offer.years, offer.review ?? "fixed") : null;
   const q = !offer && !blockedBy && open ? groundLeaseQuote(game, parcels, bbl, years, review) : null;
   return (
     <Lever label="Ground lease" open={open} onToggle={onToggle}
-      value={offer ? "on offer" : blockedBy ? "blocked" : "lease the land"}
-      sub={offer ? `${offer.years} years · ${GROUND_REVIEW_LABEL[offer.review ?? "fixed"].toLowerCase()} · since ${monthLabel(offer.sinceM)}` : "a tenant builds on your land and pays you rent"}>
-      {blockedBy && <div className="pf-lever-text pf-dim">{blockedBy}</div>}
+      value={offer ? `Offered, ${offer.years} yr` : blockedBy ? "Blocked" : undefined}>
+      {blockedBy && <div className="pf-lever-text pf-warn">{blockedBy}</div>}
       {offer && oq && (
         <>
           <Effect rows={[
-            { k: "Ground rent", a: "", b: `${usd(oq.rentYr)} a year` },
-            { k: "Term · reviews", a: "", b: `${offer.years} years · ${oq.reviewNote}` },
-            { k: "Your costs", a: "", b: "none: the tenant pays them all" },
-            { k: "Cash to you", a: "", b: `${usd(oq.cashFlow.netRentYr)} a year`, tone: "good" },
-          ]} note="Few tenants want one, and fewer still if the rent resets to market. One can sign any month, on the terms of that month." />
-          <Acts><button type="button" className="btn btn-sm" onClick={() => st.pullGroundOffer(bbl)}>Withdraw the offer</button></Acts>
+            { k: "Ground rent, NNN", a: "", b: `${usd(oq.cashFlow.netRentYr)}/yr` },
+            { k: "Rent adjustments", a: "", b: oq.reviewNote },
+            { k: "Offered since", a: "", b: monthLabel(offer.sinceM) },
+          ]} note="Few takers, fewest at market reset. A tenant can sign any month, at that month's rent." />
+          <Acts><button type="button" className="btn btn-sm" onClick={() => st.pullGroundOffer(bbl)}>Withdraw offer</button></Acts>
         </>
       )}
       {q && (
@@ -633,21 +614,19 @@ function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
           <div className="pf-choices">
             {(["fixed", "cpi", "fmv"] as GroundReview[]).map((r) => (
               <Choice key={r} on={review === r} now={false} label={GROUND_REVIEW_LABEL[r]}
-                blurb={r === "fixed" ? "The rent rises by a set step. Highest rent, quickest to let." : r === "cpi" ? "The rent rises with inflation." : "The rent resets to the land's market value, up to a limit. Lowest rent, slowest to let."}
+                blurb={r === "fixed" ? "Highest rent, fastest to lease." : r === "cpi" ? "Tracks inflation." : "Capped. Lowest rent, slowest to lease."}
                 onPick={() => setReview(r)} />
             ))}
           </div>
-          <div className="pf-ask-top"><span>Term</span><b>{years} years · ends {monthLabel(game.month + years * 12)}</b></div>
+          <div className="pf-ask-top"><span>Term</span><b>{years} yr, to {monthLabel(game.month + years * 12)}</b></div>
           <div className="pf-range-wrap"><input type="range" className="pf-range" min={GROUND_TERM_MIN} max={99} step={1} value={years} aria-label="Term" onChange={(e) => setYears(+e.target.value)} /></div>
           <Effect rows={[
-            { k: "Ground rent", a: "", b: `${usd(q.cashFlow.grossRentYr)} a year · ${q.capPct}% of the land value` },
-            { k: "Reviews", a: "", b: q.reviewNote },
-            { k: "Your costs", a: "", b: "none: the tenant pays tax, insurance and building" },
-            { k: "Cash to you", a: "", b: `${usd(q.cashFlow.netRentYr)} a year`, tone: "good" },
-            { k: "At the end", a: "", b: q.padOnly ? "the land comes back; you must buy the building" : "the land and the building come back to you" },
+            { k: "Ground rent, NNN", a: "", b: `${usd(q.cashFlow.netRentYr)}/yr, ${q.capPct}% of land value` },
+            { k: "Rent adjustments", a: "", b: q.reviewNote },
+            { k: "At expiration", a: "", b: q.padOnly ? "Land reverts, building not included" : "Land and building revert to you" },
           ]} note={q.termNote} />
-          <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.groundLease(bbl, years, review)}>Offer a {years}-year lease</button></Acts>
-          <div className="pf-fx-note">You keep paying the land's costs until a tenant signs.</div>
+          <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.groundLease(bbl, years, review)}>Offer ground lease</button></Acts>
+          <div className="pf-fx-note">You carry the land until a tenant signs.</div>
         </>
       )}
     </Lever>
@@ -655,7 +634,7 @@ function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
 }
 
 /** A building's use in a sentence. */
-const useWord = (u: string | undefined) => (u ? devUseLabel(u).toLowerCase() : "a building");
+const useWord = (u: string | undefined) => (u ? devUseLabel(u).toLowerCase() : "building");
 
 /** A leased fee: the land under someone else's building. */
 function LeasedFee({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
@@ -666,48 +645,45 @@ function LeasedFee({ f, game, parcels }: { f: FileRead; game: GameState; parcels
   const fee = bare ? leasedFeeValue(gl, bare, game.econ, game.month, gl.sf ?? game.built?.[f.bbl]?.bldgArea ?? 0) : 0;
   const cf = groundLeaseExpenseBreakdown(gl.rentYr);
   const job = (game.cityJobs ?? []).find((j) => j.bbl === f.bbl && j.groundLease);
-  const next = rev === "fixed" ? `+${gl.stepPct}%` : rev === "cpi" ? "with inflation, 2% to 4%" : `to market, up to ${(gl.fmvCapPct ?? 3.5).toFixed(1)}% a year`;
+  const next = rev === "fixed" ? `+${gl.stepPct}%` : rev === "cpi" ? "CPI, 2% to 4%" : `to market, max ${(gl.fmvCapPct ?? 3.5).toFixed(1)}%/yr`;
   const total = Math.max(1, gl.endM - (gl.startM ?? game.month));
   const left = Math.max(0, gl.endM - game.month);
   return (
     <div className="pf-site-fee">
-      <div className="pf-ask-top"><span>Land leased to {gl.tenant}</span><b>{(left / 12).toFixed(0)} years left</b></div>
-      <div className="pf-meter" title={`Comes back to you in ${monthLabel(gl.endM)}`}><div className="pf-meter-fill" style={{ width: `${(100 * (1 - left / total)).toFixed(1)}%` }} /></div>
+      <div className="pf-ask-top"><span>Ground lease, {gl.tenant}</span><b>{(left / 12).toFixed(0)} yr left</b></div>
+      <div className="pf-meter"><div className="pf-meter-fill" style={{ width: `${(100 * (1 - left / total)).toFixed(1)}%` }} /></div>
       <Effect rows={[
-        { k: "Ground rent", a: "", b: `${usd(cf.grossRentYr)} a year` },
-        { k: "Your costs", a: "", b: "none: the tenant pays them all" },
-        { k: "Cash to you", a: "", b: `${usd(cf.netRentYr)} a year`, tone: "good" },
-        { k: "Next rent change", a: "", b: `${monthLabel(gl.lastStepM + gl.stepEveryM)} · ${next}` },
-        { k: "Your land is worth", a: "", b: usd(fee), title: "With this lease on it: the rent still to come, and the land and building back at the end" },
-        { k: "Comes back to you", a: "", b: monthLabel(gl.endM) },
-        ...(job && !gl.builtM ? [{ k: "The tenant is building", a: "", b: `${job.floors} floors, ${useWord(job.use)} · opens ${monthLabel(job.deliverM)}` }] : []),
-        ...(gl.builtM !== undefined ? [{ k: "On it", a: "", b: `${gl.floors ? `${gl.floors} floors, ` : ""}${useWord(gl.use)} · opened ${monthLabel(gl.builtM)}` }] : []),
-      ]} note="The land and the building come back to you when the lease ends, or if the tenant stops paying. If you sell, the buyer takes your place." />
+        { k: "Ground rent, NNN", a: "", b: `${usd(cf.netRentYr)}/yr` },
+        { k: "Next adjustment", a: "", b: `${monthLabel(gl.lastStepM + gl.stepEveryM)}, ${next}` },
+        { k: "Leased fee value", a: "", b: usd(fee) },
+        { k: "Expires", a: "", b: monthLabel(gl.endM) },
+        ...(job && !gl.builtM ? [{ k: "Under construction", a: "", b: `${job.floors} floors, ${useWord(job.use)}, delivers ${monthLabel(job.deliverM)}` }] : []),
+        ...(gl.builtM !== undefined ? [{ k: "Building", a: "", b: `${gl.floors ? `${gl.floors} floors, ` : ""}${useWord(gl.use)}, opened ${monthLabel(gl.builtM)}` }] : []),
+      ]} note="Land and building revert to you at expiration or tenant default. A sale transfers the lease." />
     </div>
   );
 }
 
-function HoodLever({ game, parcels, rec, bbl, open, onToggle }: { game: GameState; parcels: ParcelTable; rec: ParcelRecord; bbl: string; open: boolean; onToggle: () => void }) {
+function HoodLever({ game, parcels, rec, open, onToggle }: { game: GameState; parcels: ParcelTable; rec: ParcelRecord; open: boolean; onToggle: () => void }) {
   useNativeReads();
   const r = rec.block ? blockReport(game, parcels, rec.block) : null;
   if (!r) return null;
   const n = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v));
-  const pts = (v: number) => { const x = Math.round(Math.abs(v)); return `${v > 0 ? "up" : "down"} ${x} point${x === 1 ? "" : "s"}`; };
-  void bbl;
+  const pts = (v: number) => `${v > 0 ? "+" : "−"}${Math.round(Math.abs(v))} pts`;
+  const tone = (v: number) => (v > 0.5 ? "good" as const : v < -0.5 ? "bad" as const : undefined);
   return (
-    <Lever label="Neighbourhood" open={open} onToggle={onToggle}
-      value={`${n(r.jobs)} jobs`} sub={`${n(r.residents)} residents · 5-minute walk`}>
+    <Lever label="Neighborhood" open={open} onToggle={onToggle} value={`${n(r.jobs)} jobs in 5 min walk`}>
       <Effect rows={[
-        { k: "Jobs · residents", a: "", b: `${n(r.jobs)} · ${n(r.residents)}` },
-        { k: "Shops", a: "", b: sf(r.amenitySf) },
-        { k: "Demand score since 2000", a: "", b: Math.abs(r.drift) >= 0.5 ? pts(r.drift) : "no change", tone: r.drift > 0.5 ? "good" : r.drift < -0.5 ? "bad" : undefined },
-        { k: "Hiring here", a: "", b: Math.abs(r.hiring) < 0.5 ? "in line with the city" : `${r.hiring > 0 ? "ahead of" : "behind"} the city, demand ${pts(r.hiring)}`, tone: r.hiring > 0.5 ? "good" : r.hiring < -0.5 ? "bad" : undefined },
-        ...(r.line ? [{ k: "Transit", a: "", b: `${r.line.name} ${r.line.kind ?? "station"} · ${r.line.monthsOut > 0 ? `opens in about ${Math.max(1, Math.round(r.line.monthsOut / 12)) === 1 ? "a year" : `${Math.round(r.line.monthsOut / 12)} years`}` : "open"} · demand up ${r.line.pts}` }] : []),
+        { k: "Residents", a: "", b: n(r.residents) },
+        { k: "Retail", a: "", b: sf(r.amenitySf) },
+        { k: "Demand since 2000", a: "", b: Math.abs(r.drift) >= 0.5 ? pts(r.drift) : "Flat", tone: tone(r.drift) },
+        { k: "Hiring vs city", a: "", b: Math.abs(r.hiring) < 0.5 ? "In line" : `Demand ${pts(r.hiring)}`, tone: tone(r.hiring) },
+        ...(r.line ? [{ k: "Transit", a: "", b: `${r.line.name} ${r.line.kind ?? "station"}, ${r.line.monthsOut > 0 ? `opens in about ${Math.max(1, Math.round(r.line.monthsOut / 12))} yr` : "open"}, demand +${r.line.pts} pts` }] : []),
       ]} />
-      <div className="pf-site-mix" aria-label="Who works here">
-        {r.trades.map((t, i) => <i key={t.label} style={{ width: `${t.share * 100}%`, background: RAMP[4 - Math.min(4, i)] }} title={`${Math.round(t.share * 100)}% ${t.label.toLowerCase()}`} />)}
+      <div className="pf-site-mix" aria-hidden>
+        {r.trades.map((t, i) => <i key={t.label} style={{ width: `${t.share * 100}%`, background: RAMP[4 - Math.min(4, i)] }} />)}
       </div>
-      <div className="pf-fx-note">{r.trades.map((t) => `${Math.round(t.share * 100)}% ${t.label.toLowerCase()}`).join(" · ")}</div>
+      <div className="pf-fx-note">Employment: {r.trades.map((t) => `${Math.round(t.share * 100)}% ${t.label.toLowerCase()}`).join(", ")}</div>
     </Lever>
   );
 }

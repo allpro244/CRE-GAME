@@ -182,7 +182,7 @@ export function saidLines(x: SaidDid, monthName: (m: number) => string): SaidLin
       k: `Rent, ${USE_WORD[r.use]}`, said: `$${r.said.toFixed(2)}`,
       did: r.did === null ? "nothing let yet" : `$${r.did.toFixed(2)}`,
       note: r.did === null ? undefined
-        : `${flat ? "as you said" : `${pctOf(d, r.said)} ${d > 0 ? "above" : "below"}`}, on ${Math.round((r.letSf / Math.max(1, r.sf)) * 100)}% of the space`,
+        : `${flat ? "on plan" : `${pctOf(d, r.said)} ${d > 0 ? "above" : "below"}`}, on ${Math.round((r.letSf / Math.max(1, r.sf)) * 100)}% of the space`,
       tone: r.did === null || flat ? undefined : d > 0 ? "good" : "bad",
     });
   }
@@ -193,7 +193,7 @@ export function saidLines(x: SaidDid, monthName: (m: number) => string): SaidLin
       k: "95% let", said: `in ${mo(u.saidM)}`,
       did: took !== null ? `within ${mo(took)}` : `${Math.round((u.share ?? 0) * 100)}% after ${mo(u.sinceM)}`,
       note: took !== null ? `by ${monthName(u.reachedM!)}`
-        : u.sinceM > u.saidM ? `${mo(u.sinceM - u.saidM)} past your date` : `${mo(u.saidM - u.sinceM)} of your time left`,
+        : u.sinceM > u.saidM ? `${mo(u.sinceM - u.saidM)} past your date` : `${mo(u.saidM - u.sinceM)} left`,
       tone: took !== null ? (took <= u.saidM ? "good" : "bad") : u.sinceM > u.saidM ? "bad" : undefined,
     });
   }
@@ -206,8 +206,8 @@ export function saidLines(x: SaidDid, monthName: (m: number) => string): SaidLin
         k: "Worth", said: usdS(w.said),
         did: w.sold ? `sold for ${usdS(w.sold.price)}` : usdS(did),
         note: w.sold ? monthName(w.sold.m)
-          : w.today !== null ? `the appraiser today${w.opened !== null ? `; ${usdS(w.opened)} the day it opened` : ""}`
-          : "the appraiser, the day it opened",
+          : w.today !== null ? `appraisal${w.opened !== null ? `, ${usdS(w.opened)} at opening` : ""}`
+          : "appraisal at opening",
         tone: Math.abs(d) < w.said * 0.005 ? undefined : d > 0 ? "good" : "bad",
       });
     }

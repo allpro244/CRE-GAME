@@ -84,8 +84,8 @@ export function jobRead(game: GameState, parcels: ParcelTable, d: Development): 
   };
 }
 
-/** A share as a whole percent, or a dash where there is nothing to take a share of. */
-export const shareOf = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 100)}%` : "—");
+/** A share as a whole percent, or None where there is nothing to take a share of. */
+export const shareOf = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 100)}%` : "None");
 
 /** Whether a job has commercial space to pre-let: the engine's own test (devlease.rs job_lets). */
 export const jobLets = (d: Development) => !d.bts && ((d.mix.office ?? 0) > 0 || (d.mix.retail ?? 0) > 0 || (d.mix.industrial ?? 0) > 0);

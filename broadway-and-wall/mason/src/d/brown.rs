@@ -81,7 +81,9 @@ enum Side { Party, House(f64, f64), Open }
 /// One house: its front's frame, its width, how far its front stands back from the street, and how far its lot reaches
 /// behind the front; its floors' levels, the last one the eaves.
 #[derive(Clone)]
-struct H { f: Fr, w: f64, s: f64, back: f64, dep: f64, n: usize, lv: Vec<f64>, zf: f64, zr: f64, zt: f64, nb: usize, sh: u8, gr: u8, l: Look, west: Side, east: Side }
+struct H { f: Fr, w: f64, s: f64, back: f64, dep: f64, n: usize, lv: Vec<f64>, zf: f64, zr: f64, zt: f64, nb: usize, sh: u8, gr: u8, l: Look, west: Side, east: Side,
+    /// a step of a player's own building with another on it: no light courts
+    under: bool }
 impl H {
     fn ze(&self) -> f64 { self.lv[self.n] }
     /// l on an open side, else nothing
@@ -151,7 +153,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         let zr = if sh == 2 { ze + MH } else { zf + 0.4 };
         let zt = if sh == 2 { ze + MH + 0.1 } else { zf + 0.95 + up * 0.45 };
         let nb = if sh == 3 { if hw < 5.2 { 2 } else if hw < 6.4 { 3 } else if hw < 9.7 { 4 } else { 5 } } else if hw < 5.3 { 2 } else if hw < 9.3 { 3 } else { 4 };
-        H { f: Fr::new([-x + hw * i as f64, -y + s], [1.0, 0.0]), w: hw, s, back, dep, n, lv, zf, zr, zt, nb, sh, gr, l, west: Side::Party, east: if nh > 1 && i == nh - 1 && strip > 0.0 { Side::Open } else { Side::Party } }
+        H { f: Fr::new([-x + hw * i as f64, -y + s], [1.0, 0.0]), w: hw, s, back, dep, n, lv, zf, zr, zt, nb, sh, gr, l, west: Side::Party, east: if nh > 1 && i == nh - 1 && strip > 0.0 { Side::Open } else { Side::Party }, under: lot.under }
     }).collect();
     let mut hs = hs;
     for i in 1..nh { let (a, c) = ((hs[i - 1].dep, hs[i - 1].zr + PP), (hs[i].dep, hs[i].zr + PP)); hs[i].west = Side::House(a.0, a.1); hs[i - 1].east = Side::House(c.0, c.1) }
@@ -775,7 +777,7 @@ impl B<'_> {
         self.wall(h, &f, h.wall(), 0.0, w, h.foot(), h.zf + 0.1, &ops);
         let line = [f.p(0.0, 0.0), f.p(w, 0.0)];
         if self.m.mid() { if h.gr != 2 { self.band(h.trim(), &line, 0.14, h.lv[1] - 0.02, h.lv[1] + 0.22) } if h.n > 3 { self.band(h.trim(), &line, 0.08, h.lv[h.n - 1] - 0.02, h.lv[h.n - 1] + 0.14) } }
-        let courts = h.dep >= 11.0 && w >= 5.4;
+        let courts = h.dep >= 11.0 && w >= 5.4 && !h.under;
         self.cornice(h, h.open(h.dep * if courts { 0.36 } else { 1.0 }));
         // the raised middle of its cornice
         let (cw, zc, cor) = ((w * 0.42).min(3.4), h.zt + 0.02, COR[h.l.cort]);
@@ -1379,8 +1381,8 @@ impl B<'_> {
                 if self.m.near() { self.skin(&f, trim, x - 0.11, y + 0.11, end - 0.42, end + 0.06, zq - 0.14, zq, "flrktu"); let q = f.p(c, end - 0.16); if t.f() < 0.5 { self.lathe(trim, q, &[[0.08, zq], [0.18, zq + 0.12], [0.18, zq + 0.24], [0.0, zq + 0.36]], 6, 0.0) } else { self.blob("Green", at(q, zq), 0.3, 0.5, 0.2) } }
             }
         }
-        // an iron hood on chains over a low door
-        if h.sh == 3 {
+        // an iron hood on chains over a low door (a step of one floor has its parapet there)
+        if h.sh == 3 && !(h.under && h.n < 3) {
             let z = zp + 2.75 + 0.5;
             let p = (s - 0.05).clamp(0.9, 1.35);
             self.skin(&f, "Iron", u - 1.05, u + 1.05, 0.0, p, z, z + 0.16, "flrtu");

@@ -6,7 +6,7 @@
 //!   mason far KEY W D FLOORS SHAPE GROUND [roof=none]     are the middle and far levels the same building, where the player meets them?
 //!   mason lot OUT.png KEY "x,y x,y x,y ..." FLOORS SHAPE GROUND [most=60] and the options of `look`     a lot of any outline (metres), as the city fits a design to it
 //!   mason row OUT.png KEY W D FLOORS SHAPE GROUND [n=14] [seed=1] and the options of `look`     two rows of houses back to back, as a block of narrow lots; a SHAPE, a GROUND or a finish of 0 is mixed
-//!   mason fuzz KEY W0 W1 F0 F1 [n=300] [show=25] [deep=0] [long=6]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole
+//!   mason fuzz KEY W0 W1 F0 F1 [n=300] [show=25] [deep=0] [long=6] [steps=7]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole; steps: with steps drawn at random, down to so many metres
 mod look;
 use mason::*;
 use std::io::Write;
@@ -64,6 +64,7 @@ fn main() {
             let long: f64 = opt("long", "6").parse().unwrap_or(6.0);
             let mut r = pyrand::Rand::new(opt("seed", "1").parse().unwrap_or(1));
             let (mut bad, mut most, mut slow, mut sum) = (0, [0usize; 3], [0f64; 3], [0usize; 3]);
+            let least: f64 = word.parse().unwrap_or(0.0);
             std::panic::set_hook(Box::new(|_| {}));
             for i in 0..n {
                 // even in the logarithm: as many small lots as large ones; one in six at an end of the range
@@ -72,11 +73,25 @@ fn main() {
                 if w / d > long || d / w > long || d < deep { continue }
                 let floors = (f0 * ((f1 + 0.99) / f0).powf(r.random())).floor().max(1.0) as u32;
                 let lot = Lot { w, d, floors, shape: 1 + (i % 3) as u8, ground: 1 + (i / 3 % 3) as u8, ..Lot::default() };
-                let at = format!("{w} {d} {floors} {} {}", lot.shape, lot.ground);
+                // (as a player may draw them: two to six, none nearer than 3 ft to the last)
+                let (mut own, mut whole) = (vec![], w * d * floors as f64);
+                if least > 0.0 {
+                    let most = ((w.min(d) - least) / 2.0 / 0.92).floor().min(5.0).min(floors as f64 - 1.0);
+                    if most < 1.0 { continue }
+                    let k = 1 + (r.random() * most) as usize;
+                    let (mut tops, mut cuts): (Vec<u32>, Vec<f64>) = (vec![floors], vec![]);
+                    while tops.len() <= k { let t = 1 + (r.random() * (floors - 1) as f64) as u32; if !tops.contains(&t) { tops.push(t) } }
+                    for _ in 0..k { cuts.push(r.random() * ((w.min(d) - least) / 2.0 - 0.92 * k as f64)) }
+                    tops.sort(); cuts.sort_by(f64::total_cmp);
+                    own = tops.iter().enumerate().map(|(i, t)| Step::inset(lot, *t, if i == 0 { 0.0 } else { cuts[i - 1] + 0.92 * i as f64 })).collect();
+                    whole = own.iter().scan(0, |f, s| { let n = s.to - *f; *f = s.to; Some((s.plan[2] - s.plan[0]) * (s.plan[3] - s.plan[1]) * n as f64) }).sum();
+                }
+                let at = format!("{w} {d} {floors} {} {}{}", lot.shape, lot.ground, own.iter().enumerate().map(|(i, s)| format!("{}{}@{:.2}", if i == 0 { " steps=" } else { "," }, s.to, w / 2.0 - s.plan[2])).collect::<String>());
+                let spec = Spec { key: key.into(), lot, steps: own, ..Default::default() };
                 let mut say = |t: String| { bad += 1; if bad <= show { println!("  BAD {key} {at}: {t}") } };
                 for l in 0..3u8 {
                     let t = std::time::Instant::now();
-                    let made = std::panic::catch_unwind(|| building(key, lot, &roof, l));
+                    let made = std::panic::catch_unwind(|| spec.made(&roof, l));
                     let ms = t.elapsed().as_secs_f64() * 1e3;
                     let (m, info) = match made {
                         Ok(Some(q)) => q,
@@ -92,14 +107,18 @@ fn main() {
                     if out_by > 1.75 { say(format!("level {l}: {out_by:.2} m over the lot line")) }
                     if key != "roof" && top < floors as f64 * 2.6 { say(format!("level {l}: only {top:.1} m tall")) }
                     if l == 0 {
-                        if key != "roof" && !(info.area > 0.05 * w * d * floors as f64 && info.area < 1.35 * w * d * floors as f64) { say(format!("floor area {:.0} on a {:.0} m2 lot", info.area, w * d)) }
+                        if key != "roof" && !(info.area > 0.05 * whole && info.area < 1.35 * whole) { say(format!("floor area {:.0} on a {:.0} m2 lot", info.area, w * d)) }
                         for t in &info.trays { if t.x1 <= t.x0 || t.y1 <= t.y0 || !(t.z > 0.0 && t.z < top + 0.1) { say(format!("a free roof turned inside out: {t:?}")) } }
                     }
                     let k = l as usize;
                     most[k] = most[k].max(o.triangles()); slow[k] = slow[k].max(ms); sum[k] += o.triangles();
                     if i % 4 == 0 { for (yaw, pitch) in [(40.0, 45.0), (220.0, 30.0), (130.0, 60.0), (310.0, 8.0), (75.0, 4.0)] {
-                        let (h, lim) = look::holes(&o, &look::Cam { dist: [150.0, 330.0, 900.0][k], yaw, pitch, zoom: 1.0, size: 0, screen: 2560.0, eye: None });
-                        if h > if pitch < 10.0 { [0.012, 0.02, 0.03] } else { [0.004, 0.01, 0.01] }[k] { say(format!("level {l}: {:.1}% of it is see-through from yaw {yaw}, pitch {pitch}, seen between {:.1?} and {:.1?}", h * 100.0, lim[0], lim[1])) }
+                        let cam = look::Cam { dist: [150.0, 330.0, 900.0][k], yaw, pitch, zoom: 1.0, size: 0, screen: 2560.0, eye: None };
+                        let (h, lim) = look::holes(&o, &cam);
+                        let mut most = if pitch < 10.0 { [0.012, 0.02, 0.03] } else { [0.004, 0.01, 0.01] }[k];
+                        // (what its plain block leaves open from afar, its steps may too)
+                        if h > most && !spec.steps.is_empty() { let mut o = out::Out::default(); o.put(&mason::building(key, lot, &roof, l).unwrap().0, key, 1, out::Place::default()); most = look::holes(&o, &cam).0.max(most) * 1.2 }
+                        if h > most { say(format!("level {l}: {:.1}% of it is see-through from yaw {yaw}, pitch {pitch}, seen between {:.1?} and {:.1?}", h * 100.0, lim[0], lim[1])) }
                     } }
                 }
             }

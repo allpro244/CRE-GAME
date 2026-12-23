@@ -49,9 +49,10 @@ pub struct Board { pub x: f64, pub y: f64, pub z: f64, pub face: f64, pub w: f64
 pub struct Design { pub key: &'static str, pub mats: &'static str, pub build: fn(&mut Mesh, Lot) -> Info, pub step: Plain }
 /// The design as one step of a player's own building (stack.rs): its plainest shape, the street level under which its walls
 /// go down to the lot's edge, and the fewest floors it can have. `edge`: how a step ends that another stands on, in place of
-/// the design's own crown: the most floors that crown has, and what a plain parapet and its coping are made of.
+/// the design's own crown: the most floors that crown has (0: every step ends as the design does), and what a plain parapet and its
+/// coping are made of.
 #[derive(Clone, Copy)]
-pub struct Plain { pub shape: u8, pub street: u8, pub least: u32, pub edge: Option<(u32, &'static str, &'static str)> }
+pub struct Plain { pub shape: u8, pub street: u8, pub least: u32, pub edge: (u32, &'static str, &'static str) }
 
 pub fn design(key: &str) -> Option<&'static Design> { DESIGNS.iter().find(|d| d.key == key) }
 

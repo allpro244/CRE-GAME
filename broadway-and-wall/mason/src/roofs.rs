@@ -1938,7 +1938,7 @@ impl R {
                 let q = match i { 0 => [u, o[1] + s, v, o[1] + t], 1 => [o[2] - t, u, o[2] - s, v], 2 => [u, o[3] - t, v, o[3] - s], _ => [o[0] + s, u, o[0] + t, v] };
                 if ![(q[0], q[1]), (q[2], q[1]), (q[2], q[3]), (q[0], q[3])].iter().all(|p| inside(p.0, p.1)) { continue }
                 self.planter(q, [0, 2, 0, 3][(self.look.edge + i + j) % 4], 0.35, 0.42);
-                if deep[i] > 2.8 && (j + i) % 3 == 1 { self.wood([0, 1, 6][self.look.tree % 3], (q[0] + q[2]) / 2.0, (q[1] + q[3]) / 2.0, 0.36, 0.7) }
+                if deep[i] > 2.8 && (j + i) % 3 == 1 { self.wood([0, 3, 6][self.look.tree % 3], (q[0] + q[2]) / 2.0, (q[1] + q[3]) / 2.0, 0.36, 0.62) }
             }
         }
     }

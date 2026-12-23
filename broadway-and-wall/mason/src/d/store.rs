@@ -61,7 +61,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     for s in &ss {
         if s.cut() { clock(&mut k, s, over, edge + 1.1); continue }
         if s.street() { parapet(&mut k, s, [z, edge]) }
-        if s.main() { flags(&mut k, s, z2 + 0.3) }
+        if s.main() && !lot.raised { flags(&mut k, s, z2 + 0.3) }
         // over the middle of a long front it stands up (and where there is no hall over two floors, on every main front)
         let mut mid: Vec<V2> = parts(s).iter().filter(|p| p.strong && p.u[0] > 0.01 && p.u[1] < s.l - 0.01).map(|p| p.u).collect();
         if mid.is_empty() && lot.shape == 3 && s.main() && s.l > 9.0 { mid.push([s.l * 0.22, s.l * 0.78]) }

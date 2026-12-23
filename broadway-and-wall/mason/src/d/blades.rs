@@ -58,6 +58,8 @@ struct B<'a> {
     fw: f64, gr: i64,                   // a fin's width; how many floors the windows are grouped by
     big: [Vec<f64>; 2],                 // the x and the y of the lines that carry a pier from the pavement to the crown
     area: f64,
+    /// another step of a player's own building stands on this one: a flat top
+    under: bool,
     info: Info,
 }
 
@@ -228,8 +230,14 @@ impl B<'_> {
             let t = self.tier(p.clone(), steps[i].0, fe);
             let z = t.roof;
             self.walls(&t, &|_| z + PAR);
-            let Some((up, _)) = plans.get(i + 1) else { return self.petals(&t) };
+            let next = plans.get(i + 1);
+            if next.is_none() && !self.under { return self.petals(&t) }
             self.coping(&t.ring, z);
+            let Some((up, _)) = next else {
+                let (r, q) = (&t.ring, REC + 0.1);
+                self.flat("Pave", &shrink(r, REC), z + 0.02);
+                return self.info.trays.push(Tray { x0: r[8][0] + q, y0: r[2][1] + q, x1: r[2][0] - q, y1: r[8][1] - q, z: z + 0.04 })
+            };
             self.lid("Pave", &shrink(&t.ring, REC), &shrink(up, REC + 0.1), z + 0.02);
             let a = shrink(&t.ring, REC + 0.1);
             self.hedge(&a, &between(&a, up, 0.34), z);
@@ -591,18 +599,19 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let fb = if n < 8 { 2 } else if n < 20 { 3 } else if n < 36 { 4 } else if n < 60 { 5 } else { 7 }.min(n - 2).max(1);
     let s = w.min(d);
     let b = [-w / 2.0 + 0.45, -d / 2.0 + 0.45, w / 2.0 - 0.45, d / 2.0 - 0.45];
-    let t = inset(b, cl(s * 0.052, 0.8, 1.9));
+    // (a step of a player's own building that stands on another has no base)
+    let t = inset(b, if lot.raised { 0.0 } else { cl(s * 0.052, 0.8, 1.9) });
     let aim = 3.1 + cl((s - 18.0) * 0.022, 0.0, 0.7) + cl((n as f64 - 32.0) * 0.014, 0.0, 0.6);
     let (tw, td) = (t[2] - t[0], t[3] - t[1]);
     let (nx, ny) = (ro(tw / aim).max(3), ro(td / aim).max(3));
     let mut b = B {
         m, w, d, n, ground: lot.ground, fb, bz: fb as f64 * FL, pz: 0.15, b, t, nx, ny, bx: tw / nx as f64, by: td / ny as f64,
-        big: Default::default(), fw: 0.46 + cl((s - 20.0) * 0.006, 0.0, 0.14), gr: if n < 18 { 2 } else if n < 44 { 3 } else if n < 64 { 4 } else { 5 }, area: 0.0, info: Info::default(),
+        big: Default::default(), fw: 0.46 + cl((s - 20.0) * 0.006, 0.0, 0.14), gr: if n < 18 { 2 } else if n < 44 { 3 } else if n < 64 { 4 } else { 5 }, area: 0.0, under: lot.under, info: Info::default(),
     };
     let c = if lot.shape == 2 { 0 } else { b.cut() };
     b.big = [strong(nx - 2 * c, tw).iter().map(|i| b.x(i + c)).collect(), strong(ny - 2 * c, td).iter().map(|i| b.y(i + c)).collect()];
     match lot.shape { 1 => b.folded(), 2 => b.slanted(), _ => b.faceted() }
-    b.base();
+    if !lot.raised { b.base() }
     b.info.area = b.area + fb as f64 * (b.b[2] - b.b[0]) * (b.b[3] - b.b[1]);
     b.info.pave = b.pz;
     b.info.foot = crate::Foot { floors: b.fb as u32, z: b.bz, each: FL };

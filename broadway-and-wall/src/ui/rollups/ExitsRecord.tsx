@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { usd, pctSigned } from "@/ui/format";
-import "./rollups.css";
+import { usd, usdSigned, pctSigned } from "@/ui/format";
+import { Gloss } from "@/ui/Glossary";
 
 /**
  * THE SALES RECORD — every building that has left the book, and what
@@ -46,75 +46,51 @@ export function ExitsRecord() {
 
   if (!rec) return null;
 
+  const x = (n: number) => `${n.toFixed(2)}x`;
   return (
     <div className="page-section">
-      <div className="page-section-head">Sales record · {rec.n}</div>
-      <table className="tbl exits-tbl">
+      <div className="page-section-head">Sales record</div>
+      <table className="tb">
         <thead>
           <tr>
-            <th>Property</th>
-            <th className="num" title="The price you paid plus closing costs, your cost basis. Less any gain you put off with a 1031 exchange.">Cost</th>
-            <th className="num">Sold for</th>
-            <th className="num" title="The sale price less the cost, before selling costs and tax. Under it, the price as a multiple of the cost.">Gain</th>
-            <th className="num" title="All the cash you got back from the building, divided by all the cash you put in, after loan payments and before tax. IRR is that return per year. Empty when the building has no full cash record of its own, as in a fund or a portfolio facility.">Cash back</th>
+            <th>Property</th><th className="n">Bought</th><th className="n">Sold</th><th className="n">Held</th>
+            <th className="n"><Gloss term="basis">Cost basis</Gloss></th><th className="n">Sale price</th><th className="n">Gross gain</th><th className="n">Price/cost</th>
+            <th className="n"><Gloss term="equity multiple">Equity multiple</Gloss></th><th className="n"><Gloss term="IRR" /></th>
           </tr>
         </thead>
         <tbody>
           {rec.rows.map((e, i) => (
             <tr key={`${e.bbl}:${e.soldM}:${i}`}>
-              <td>
-                {e.address}
-                <div className="dim" style={{ fontSize: 11 }}>
-                  {monthLabel(e.boughtM)} → {monthLabel(e.soldM)} · {((e.soldM - e.boughtM) / 12).toFixed(1)} yrs
-                  {e.forced ? " · forced" : ""}
-                </div>
-              </td>
-              <td className="num dim">{usd(e.basis)}</td>
-              <td className="num">{usd(e.price)}</td>
-              <td className={"num nowrap" + (e.price < e.basis ? " neg" : " exit-pos")}>
-                {e.price >= e.basis ? "+" : ""}{usd(e.price - e.basis)}
-                <div className="dim" style={{ fontSize: 11 }}>{e.basis > 0 ? `${(e.price / e.basis).toFixed(2)}x` : "—"}</div>
-              </td>
-              {e.equityIn ? (
-                <td
-                  className={"num nowrap" + ((e.equityOut ?? 0) < e.equityIn ? " neg" : "")}
-                  title={`You put in ${usd(e.equityIn)} and got back ${usd(e.equityOut ?? 0)}, after loan payments and before tax`}
-                >
-                  {((e.equityOut ?? 0) / e.equityIn).toFixed(2)}x
-                  <div className="dim" style={{ fontSize: 11 }}>
-                    {e.irr != null ? `IRR ${pctSigned(e.irr)}` : "IRR —"}
-                  </div>
-                </td>
-              ) : (
-                <td className="num dim" title="This building has no full cash record of its own">—</td>
-              )}
+              <td>{e.address}{e.forced && <span className="neg"> Forced sale</span>}</td>
+              <td className="n">{monthLabel(e.boughtM)}</td>
+              <td className="n">{monthLabel(e.soldM)}</td>
+              <td className="n">{((e.soldM - e.boughtM) / 12).toFixed(1)} yr</td>
+              <td className="n">{usd(e.basis)}</td>
+              <td className="n">{usd(e.price)}</td>
+              <td className={"n" + (e.price < e.basis ? " neg" : "")}>{usdSigned(e.price - e.basis)}</td>
+              <td className="n">{e.basis > 0 ? x(e.price / e.basis) : ""}</td>
+              <td className={"n" + (e.equityIn && (e.equityOut ?? 0) < e.equityIn ? " neg" : "")}>{e.equityIn ? x((e.equityOut ?? 0) / e.equityIn) : ""}</td>
+              <td className={"n" + ((e.irr ?? 0) < 0 ? " neg" : "")}>{e.equityIn && e.irr != null ? pctSigned(e.irr) : ""}</td>
             </tr>
           ))}
         </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={6}>{rec.n} sale{rec.n === 1 ? "" : "s"}, total gain and medians</td>
+            <td className={"n" + (rec.totalGain < 0 ? " neg" : "")}>{usdSigned(rec.totalGain)}</td>
+            <td className="n">{rec.median !== null ? x(rec.median) : ""}</td>
+            <td className="n">{rec.eqMedian !== null ? x(rec.eqMedian) : ""}</td>
+            <td />
+          </tr>
+        </tfoot>
       </table>
-      <div className="exits-foot">
-        <span>{rec.rows.length < rec.n ? `showing the last ${rec.rows.length} of ${rec.n}` : `${rec.n} sale${rec.n === 1 ? "" : "s"}`}</span>
-        <span>{rec.totalGain < 0 ? "total loss" : "total gain"}{" "}
-          <span className={"mono" + (rec.totalGain < 0 ? " neg" : "")}>
-            {usd(Math.abs(rec.totalGain))}
-          </span>
-        </span>
-        {rec.median !== null && <span title="Half the sales did better, half did worse">typical price to cost <span className="mono">{rec.median.toFixed(2)}x</span></span>}
-        {rec.eqMedian !== null && (
-          <span title={`Half the sales did better, half did worse. Counted over the ${rec.eqN === 1 ? "one sale" : `${rec.eqN} sales`} with a full cash record.`}>
-            typical cash back <span className="mono">{rec.eqMedian.toFixed(2)}x</span>
-            {rec.eqN < rec.n && <span className="dim"> ({rec.eqN} of {rec.n})</span>}
-          </span>
-        )}
-        <span>forced{" "}
-          <span className={"mono" + (rec.forced > 0 ? " neg" : "")}>
-            {rec.forced} · {((rec.forced / rec.n) * 100).toFixed(0)}%
-          </span>
-        </span>
+      <div className="hint">
+        Before tax. Gross gain is before selling costs.
+        {rec.rows.length < rec.n && ` Last ${rec.rows.length} shown.`}
+        {rec.eqN < rec.n && ` Equity multiple on ${rec.eqN} of ${rec.n} sales with full cash records.`}
+        {rec.forced > 0 && ` ${rec.forced} forced sale${rec.forced === 1 ? "" : "s"}, ${((rec.forced / rec.n) * 100).toFixed(0)}%.`}
+        {rec.n >= 200 && " Last 200 sales kept."}
       </div>
-      {rec.n >= 200 && (
-        <div className="hint">Only the last 200 sales are kept here.</div>
-      )}
     </div>
   );
 }

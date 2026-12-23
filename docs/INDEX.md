@@ -3,6 +3,7 @@
 Read only the entry that matches your task. Finished reports live in `broadway-and-wall/archive/` (history, not instructions).
 
 - What was left open on 2026-12-22 (pull requests, choices for the owner, 16 confirmed bugs with their fix hints): `docs/OPEN_ITEMS_2026-12-22.md`.
+- Investor funds / GP and LP / who pays for a deal (findings, mockups and build order; for the owner to approve, 2026-12-23): `broadway-and-wall/FUND_SYSTEM_PLAN.md`.
 - Before debt, lender or rival-debt work: `broadway-and-wall/BANKING.md`
   (the loan book, the price law, and the handoff for rival per-loan debt).
 - Lenders' appraisals (a refinance reads January's value; one appraisal per loan date; desks differ in terms, not values) and the missing credit cycle: `broadway-and-wall/LENDER_APPRAISAL_PLAN.md` (plan for the owner, 2026-12-12; findings in `PLAYTEST_ECONOMY.md`).
@@ -13,8 +14,8 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Player/competitor parity (one rulebook; firms decide freely; owner 2026-11-06): `broadway-and-wall/PARITY_PLAN.md`.
 - Economy realism queue (every number real, nothing artificial; from the 2026-11-05 audit): `broadway-and-wall/REAL_ECONOMY_PLAN.md`.
 - Economy realism audit of the Rust engine (2026-12-22): 41 unreal outcomes ranked, each with its line of code, fix and trial result: `broadway-and-wall/ECONOMY_REALISM_AUDIT.md`.
+- What it costs to build: how the cost is worked out, cost by height and over time against real indexes, contractors, exploits, ranked fixes and which are built (2026-12-22): `broadway-and-wall/CONSTRUCTION_COST_FINDINGS.md`.
 - How easily owners sell, private owners and competitors, asked out of the blue (what they accept, real figures, three fixes; 2026-12-23, findings only): `broadway-and-wall/OWNER_SALES_FINDINGS.md`.
-- What it costs to build: how the cost is worked out, cost by height and over time against real indexes, contractors, exploits, ranked fixes (2026-12-22, findings only, waiting for the owner's picks): `broadway-and-wall/CONSTRUCTION_COST_FINDINGS.md`.
 - How land is priced, what is wrong with it, and what removing FAR needs (2026-12-22, findings only): `broadway-and-wall/LAND_VALUE_FINDINGS.md`; sources on cost by height, frames, build time and parking: `broadway-and-wall/LAND_VALUE_SOURCES.md`.
 - Post-skyline / no-playtest queue: `broadway-and-wall/NO_PLAYTEST_PLAN.md`.
 - Rents by asset class collapsing (50-year runs, find the cause): `broadway-and-wall/RENT_COLLAPSE_HANDOFF.md`.

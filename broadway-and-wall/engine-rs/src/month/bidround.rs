@@ -59,9 +59,14 @@ pub fn shaded_bid(mx: f64, n: f64) -> f64 { mx * (1.0 - shade() / max(1.0, n)) }
 
 /// propmarket.ts affordable: the most the firm can fund at the table, keeping `keep` in hand.
 pub fn affordable(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, v: &DealView, bbl: &str, ltv_cap: f64, keep: f64) -> f64 {
+    affordable_on(s, lp, recs, r, v, bbl, ltv_cap, keep, f64::INFINITY)
+}
+/// `affordable` where no lender will lend the firm more than `lent`.
+#[allow(clippy::too_many_arguments)]
+fn affordable_on(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, v: &DealView, bbl: &str, ltv_cap: f64, keep: f64, lent: f64) -> f64 {
     let avail = room::equity_room(s, lp, recs, r, Some(bbl)) - keep;
     if !(avail > 0.0) { return 0.0; }
-    room::price_on(avail, min(v.debt_a, ltv_cap), v.debt_cap)
+    room::price_on(avail, min(v.debt_a, ltv_cap), min(v.debt_cap, lent))
 }
 
 /// beliefs.ts hearsOfListing: past the premarket every firm hears; inside it only the listing broker's own clients.
@@ -82,12 +87,24 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
     let lim = firmplans::firm_limit(s, lp, recs, r, rec, Some(view), &PlanOpts::default(), lot)?;
     let mx = lim.max;
     let ltv_cap = room::deal_ltv_cap(s, r);
-    let afford = affordable(s, lp, recs, r, view, &li.bbl, ltv_cap, room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0)));
+    let keep = room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
+    let mut afford = affordable(s, lp, recs, r, view, &li.bbl, ltv_cap, keep);
     let want = if li.open { mx } else { over_floor(shaded_bid(mx, n), mx, floor) };
-    let mut bid = if afford >= want { want } else if afford >= floor { afford } else { 0.0 };
-    bid = round(bid / 1000.0) * 1000.0;
+    let bid_on = |afford: f64| round((if afford >= want { want } else if afford >= floor { afford } else { 0.0 }) / 1000.0) * 1000.0;
+    let mut bid = bid_on(afford);
     if !(bid > 0.0) { return None; }
-    let debt = room::purchase_loan(min(view.debt_a, ltv_cap) * bid);
+    let mut debt = room::purchase_loan(min(min(view.debt_a, ltv_cap) * bid, view.debt_cap));
+    if debt > 0.0 && !li.opening {
+        // the loan it counts on is one a lender with money left for this firm will write; past that it pays its own way
+        let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: dealview::stab_view_for(rec, &s.econ, view.cond, bid, Some(view.cond_idx)), condition: Some(view.cond), standing: true, ..Default::default() };
+        let lent = super::rivaldebt::most_lent(s, &r.id, bid, view.noi_pre - view.tau * bid, min(1.0, ltv_cap), ask, None).0;
+        if lent < debt {
+            afford = affordable_on(s, lp, recs, r, view, &li.bbl, ltv_cap, keep, lent);
+            bid = bid_on(afford);
+            if !(bid > 0.0) { return None; }
+            debt = room::purchase_loan(min(min(view.debt_a, ltv_cap) * bid, lent));
+        }
+    }
     let aum = r.aum.map_or(0.0, |v| v.0);
     let aum_after = aum + bid;
     let reserve = room::reserve_of(s, lp, recs, r);
@@ -96,7 +113,7 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
     let ceiling = mind::mind_of(s, r).ltvMax.0;
     if aum_after > 0.0 && (r.debt.0 + debt + draw) / aum_after > ceiling { return None; }
     if debt + draw > 0.0 && aum > 0.0 && r.debt.0 / aum > ceiling { return None; }
-    if debt > 0.0 && !super::rivaldebt::desk_with_room(s, &r.id, debt, li.opening) { return None; }
+    if debt > 0.0 && li.opening && !super::rivaldebt::desk_with_room(s, &r.id, debt, true) { return None; }
     Some(Bid { r: i, max: mx, bid, uw: lim.uw, afford, plan: lim.plan.label, kind: lim.plan.plan })
 }
 

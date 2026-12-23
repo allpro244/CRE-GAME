@@ -37,7 +37,7 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
           echo "$files"
-          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|mason/|src/godot/|src/ui/|src/map/|package/|test/page-(loads|parts)|test/godot-)|^\.github/workflows/windows-build\.yml$|^\.claude/|\.(md|png|jpg|jpeg|webp)$' || true)
+          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|mason/|src/godot/|src/ui/|src/map/|package/|test/page-(loads|parts|walk)|test/godot-)|^\.github/workflows/windows-build\.yml$|^\.claude/|\.(md|png|jpg|jpeg|webp)$' || true)
           if [ -n "$other" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
           echo "files the Rust jobs must see: ${other:-none}"
 
@@ -77,6 +77,9 @@ jobs:
       - name: a page that died gets its game back, or its save (~0.5 s)
         working-directory: broadway-and-wall
         run: node test/page-back.mjs
+      - name: walk mode takes the mouse and the keys and gives them back (headless Chrome, ~5 s)
+        working-directory: broadway-and-wall
+        run: node test/page-walk.mjs
       - name: the Godot bridge needs nothing of the old map's drawing (three, MapLibre, src/map/real; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/godot-decoupled.mjs

@@ -20,6 +20,7 @@ const HIGH: f64 = 1.75;
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(1);
     let (hw, hd, n) = (lot.w / 2.0 - 0.5, lot.d / 2.0 - 0.5, lot.floors as i32);
     let ring = block([-hw, -hd, hw, hd], if lot.shape == 2 { (lot.w.min(lot.d) * 0.2).clamp(1.6, 3.4) } else { 0.0 });
     let ss = sides(&ring);

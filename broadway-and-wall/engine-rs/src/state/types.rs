@@ -3298,6 +3298,10 @@ pub struct Loan {
     pub sweep: bool,
     pub cleanQs: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub dscrFail: Option<bool>,
+    /// a bond loan's coverage test: failing it keeps the building's spare cash and is no default; absent, a default in time
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub trap: Option<bool>,
+    /// months between coverage tests; absent, every quarter
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub testM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub breachMs: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub curedPaid: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub arrearsMs: Option<JsNum>,
@@ -6777,6 +6781,8 @@ pub struct Lender {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub namedOnly: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lossEw: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub balEw: Option<JsMap<JsNum>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lossYr: Option<JsMap<JsNum>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub balYr: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lossM: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lossLog: Option<Vec<LossEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub typeBook: Option<JsMap<LenderTypeBookEntry>>,
@@ -6964,6 +6970,7 @@ pub struct LenderIncome {
     pub interest: JsNum,
     pub funding: JsNum,
     pub losses: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub others: Option<JsNum>,
     pub opex: JsNum,
     pub tax: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub writeOffs: Option<JsNum>,
@@ -6975,6 +6982,7 @@ pub struct LenderIncPrevYr {
     pub interest: JsNum,
     pub funding: JsNum,
     pub losses: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub others: Option<JsNum>,
     pub opex: JsNum,
     pub tax: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub writeOffs: Option<JsNum>,
@@ -7019,6 +7027,7 @@ pub struct CityLoan {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub covTrip: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cleanQs: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub share: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub extensions: Option<JsNum>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

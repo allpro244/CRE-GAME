@@ -51,7 +51,7 @@ fn econ_fields(e: &Econ) -> R<Market> {
         locIdxMean: one(&e.locIdxMean)?, landIdx: num(&e.landIdx)?, cpi: one(&e.cpi)?, costIdx: num(&e.costIdx)?,
         costInputIdx: one(&e.costInputIdx)?, indexRate: Some(num(&e.indexRate)?), landSeedW: one(&e.landSeedW)?, locIdxDevP90: one(&e.locIdxDevP90)?,
         creditIdx: Some(num(&e.creditIdx)?), constructionAppetite: one(&e.constructionAppetite)?, taxMult: one(&e.taxMult)?, priceLevel: one(&e.priceLevel)?,
-        tenderExp: may(e.tenderExp.as_ref(), |t| Ok(TenderExp { loads: nums(&t.loads)?, markup: nums(&t.markup)? }))?,
+        tenderExp: may(e.tenderExp.as_ref(), |t| Ok(TenderExp::new(nums(&t.loads)?, nums(&t.markup)?)))?,
         locIdxMeanBy: uses(&e.locIdxMeanBy)?, cityVac: Some(by_class(&e.cityVac, num)?), streetVac: uses(&e.streetVac)?, sublet: uses(&e.sublet)?,
         stock: Some(by_class(&e.stock, num)?), pipeline: Some(by_class(&e.pipeline, num)?), classDrvTrend: uses(&e.classDrvTrend)?,
         rentIdx: by_class(&e.rentIdx, num)?, effRentIdx: uses(&e.effRentIdx)?, rentExp: uses(&e.rentExp)?, capRate: by_class(&e.capRate, num)?,
@@ -173,6 +173,8 @@ pub fn rec_of(r: &ParcelRecord, e: &Econ) -> Option<Rec> { rec_buf(r, e).map(|b|
 
 // Internal prices include district utilization in their memo key. External packed lots keep their ABI.
 pub const PRICE_STRIDE: usize = REC_STRIDE + 3;
+/// Where a lot's kept price stands among them (Rec::kept; NaN: none).
+pub const KEPT_AT: usize = REC_STRIDE + 2;
 /// The numbers `rec_of` reads the lot from: everything the land kernel knows of it.
 pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; PRICE_STRIDE]> {
     let mut b = [0.0; PRICE_STRIDE];
@@ -180,7 +182,7 @@ pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; PRICE_STRIDE]> {
         b[REC_STRIDE] = e.parkingFill.as_ref().map_or(f64::NAN, |d| d.get(&r.district).map_or(0.0, |v| v.0));
         b[REC_STRIDE + 1] = r.frozenFar.map_or(f64::NAN, |v| v.0);
         // (of this very lot: one cut up or joined to another is a new lot, and priced afresh)
-        b[REC_STRIDE + 2] = r.landKept.filter(|k| k.0.0 > 0.0 && k.1 == r.lotArea).map_or(f64::NAN, |k| k.0.0 * e.cpi.map_or(1.0, |v| v.0));
+        b[KEPT_AT] = r.landKept.filter(|k| k.0.0 > 0.0 && k.1 == r.lotArea).map_or(f64::NAN, |k| k.0.0 * e.cpi.map_or(1.0, |v| v.0));
         b[0] = fin(r.lotArea.0)?;
         b[1] = fin(r.farMaxComm.0)?;
         b[2] = fin(r.farMaxRes.0)?;

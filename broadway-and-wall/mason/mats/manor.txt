@@ -92,3 +92,49 @@ Lit f0d6a0 0.6 0 lamp
 Glow f0cb86 0.6 0 lamp
 Cloth c9c2b2 0.9 0
 Wood 8a6847 0.8 0 board
+finish
+Wall c6c0b1 0.8 0 brick
+Stone 8f8c85 0.85 0 block
+Base 4b4c4d 0.6 0
+Trim cbc5b6 0.85 0
+Frame 2f3234 0.5 0.4
+Accent 3a3c3f 0.6 0
+Accent2 2c2e31 0.5 0.2
+Pier 4a4c4e 0.8 0 brick
+Shell 565b5e 0.5 0.3
+Sign 2b2c2e 0.7 0
+Can 23262a 0.9 0
+WallF b8aea0 0.8 0
+BalF 726e69 0.6 0
+DeckF 6b6860 0.9 0
+Metal 2b2d2f 0.5 0.4
+finish
+Wall 5f4539 0.8 0 brick
+Stone a89c86 0.85 0 block
+Base 54493f 0.6 0
+Trim c3b698 0.85 0
+Frame c6bb9f 0.6 0
+Accent bfb190 0.6 0
+Accent2 3b3330 0.5 0.2
+Pier 43322b 0.8 0 brick
+Shell 54493f 0.5 0.3
+WallF 786557 0.8 0
+BalF a79a81 0.6 0
+DeckF 797162 0.9 0
+Metal 34312e 0.5 0.4
+finish
+Wall 56606a 0.8 0 brick
+Stone 9a9b98 0.85 0 block
+Base 4d5356 0.6 0
+Trim c5c2b8 0.85 0
+Frame c6c4ba 0.6 0
+Accent c2bfb4 0.6 0
+Accent2 3c444a 0.5 0.2
+Pier 3f4a53 0.8 0 brick
+Shell 6b757b 0.5 0.3
+Sign 2c3440 0.7 0
+Can 632f2c 0.9 0
+WallF 727376 0.8 0
+BalF aaa49c 0.6 0
+DeckF 7a7871 0.9 0
+Metal 34373a 0.5 0.4

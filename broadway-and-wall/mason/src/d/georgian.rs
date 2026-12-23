@@ -25,6 +25,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let up = match lot.shape { 2 => (n as f64 * 0.24).round().clamp(1.0, 6.0) as i32, 3 => if n >= 24 { 3 } else if n >= 9 { 2 } else { 1 }, _ => 0 };
     let main = n - up;
     let base = if main >= 26 { 4 } else if main >= 14 { 3 } else if main >= 5 { 2 } else { 1 };
+    k.foot(base);
     let ring = block([-hw, -hd, hw, hd], 0.0);
     let ss = sides(&ring);
 

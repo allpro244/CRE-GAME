@@ -28,7 +28,8 @@ const REFI_FEE: f64 = 0.01;
 const CAP_TERM_M: f64 = 36.0;
 /// The smallest first mortgage any lender writes (actions/debt.rs refuses a smaller one in the same words).
 const MIN_NEW_LOAN: f64 = 100_000.0;
-const LADDER: [&str; 9] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage"];
+/// ... and the least this lender writes (quote.rs loan_min).
+pub fn least_loan(s: &GameState, p: &Product) -> f64 { max(MIN_NEW_LOAN, qt::loan_min(s, p)) }
 
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 
@@ -183,16 +184,18 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     let guarantor = networth::net_worth(s, dv, p, snap);
     let cond = h.condition.as_str();
     let spec = rec.buildSpec.map(|v| v.0);
-    let ids: &[&str] = if coll.vacant_dirt { &["land"] } else { &LADDER };
+    let ids: &[&str] = if coll.vacant_dirt { &qt::LAND_SHEETS } else { &qt::INCOME_SHEETS };
     let ladder: Vec<Product> = ids.iter().map(|id| qt::product_by_id(id).unwrap())
         .filter(|pr| pq::product_open(s, pr) && qt::window_open(s, pr) && pq::condition_ok(pr, Some(cond), spec)).collect();
     let klass = Some(coll.quote_class.as_str());
-    // (the sheet, what it writes, its rate, what it costs a year all in over its own benchmark)
+    let owed = super::playerloans::owed_on(h);
+    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
+    // (the sheet, what it writes, its rate, what it costs a year over its benchmark, all in: as every offer is weighed)
     let sized: Vec<(Product, f64, f64, f64)> = ladder.iter().map(|pr| {
-        let q = pq::quote(s, pr, collateral_for(pr, &coll), coll.noi, klass, coll.stab, Some(cond), Some(guarantor), Some(coll.value));
+        let q = pq::quote_over(s, pr, collateral_for(pr, &coll), coll.noi, klass, coll.stab, Some(cond), Some(guarantor), Some(coll.value), old);
         let (pp, r) = (q.principal, q.rate_pct);
-        (*pr, round(pp * coll.hair), r, qt::spread_of(s, pr.id, super::buy::all_in_cost_pct(pr, r)))
-    }).filter(|x| x.1 >= MIN_NEW_LOAN).collect();
+        (*pr, round(pp * coll.hair), r, qt::spread_of(s, pr.id, r) + qt::over_of(s, pr, r, T::HOLD_YR))
+    }).filter(|x| min(x.1, balance) >= least_loan(s, &x.0)).collect();
     let mut pick: Option<(Product, f64, f64, f64)> = None;
     for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| x.3 < a.3) { pick = Some(*x); } }
     if pick.is_none() { for x in &sized { if pick.as_ref().is_none_or(|a| x.1 > a.1) { pick = Some(*x); } } }
@@ -201,7 +204,7 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         let rate_pct = pq::quote(s, &pr, coll.value, coll.noi, klass, coll.stab, Some(cond), None, None).rate_pct;
         return Ladder { fee: 0.0, product: pr, principal: 0.0, rate_pct, guarantor, coll };
     };
-    let rate_pct = terms(s, &product, coll.value, coll.noi, coll.hair, Some(cond), klass, coll.stab, Some(guarantor), spec, None).map_or(sheet_pct, |t| t.1);
+    let rate_pct = terms(s, &product, coll.value, coll.noi, coll.hair, Some(cond), klass, coll.stab, Some(guarantor), spec, None, old).map_or(sheet_pct, |t| t.1);
     let points = T::get(T::PRODUCT_POINTS, product.id).unwrap_or(0.0);
     // as the refinance card costs a loan (refi.rs refi_cost): the points and the cap on what is written
     let fee = if principal >= balance { round(balance * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(balance) } else { 0.0 } }
@@ -213,43 +216,51 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
 fn scheduled_payment(balance: f64, rate_pct: f64, io: bool, amort_years: f64) -> f64 {
     if io { (balance * rate_pct / 100.0 / 12.0).ceil() } else { round(qt::monthly_payment(balance, rate_pct, amort_years)) }
 }
-/// debt.ts playerOffers: every other desk's quote to the player on this building
+/// debt.ts playerOffers: every other desk's quote to the player on this building (`old`: the loan it pays off, as
+/// playerquote.rs quote_over has it)
 #[allow(clippy::too_many_arguments)]
-pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Vec<Contest> {
+pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> Vec<Contest> {
     let land = !(noi_yr > 0.0);
     let mut out = Vec::new();
     for pr in qt::products() {
         if pr.lender == chosen.lender { continue; }
         if (qt::loss_class_of(&pr) == "land") != land { continue; }
         if !pq::product_open(s, &pr) || !qt::window_open(s, &pr) || !pq::condition_ok(&pr, condition, spec) { continue; }
-        let q = pq::quote(s, &pr, price, noi_yr, klass, if pr.bridge { stab } else { None }, condition, guarantor, appraisal);
+        let q = pq::quote_over(s, &pr, price, noi_yr, klass, if pr.bridge { stab } else { None }, condition, guarantor, appraisal, old);
         let (pp, r) = (q.principal, q.rate_pct);
-        if pp > 0.0 { out.push(Contest { lender: pr.lender, product: pr.id, rate_pct: r, principal: pp, room: None }); }
+        if pp > 0.0 { out.push(Contest { lender: pr.lender, product: pr.id, rate_pct: r, principal: pp, room: None, over: qt::over_of(s, &pr, r, T::HOLD_YR) }); }
     }
     out
 }
 /// What the player signs on a sheet: (the principal, the coupon the other offers hold it to, those offers)
 #[allow(clippy::too_many_arguments)]
-fn terms(s: &GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Option<(f64, f64, Vec<Contest>)> {
+fn terms(s: &GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> Option<(f64, f64, Vec<Contest>)> {
     if !pq::product_open(s, product) || !qt::window_open(s, product) || !pq::condition_ok(product, condition, spec) { return None; }
-    let fq = pq::quote(s, product, price, noi_yr, klass, stab, condition, guarantor, appraisal);
+    let fq = pq::quote_over(s, product, price, noi_yr, klass, stab, condition, guarantor, appraisal, old);
     let (full_p, full_r) = (fq.principal, fq.rate_pct);
     let principal = round(full_p * max(0.0, min(1.0, lev)));
-    if principal < MIN_NEW_LOAN { return None; }
-    let offers = player_offers(s, product, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal);
-    let won = Contest { lender: product.lender, product: product.id, rate_pct: full_r, principal, room: None };
+    if principal < least_loan(s, product) { return None; }
+    let offers = player_offers(s, product, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal, old);
+    let won = Contest { lender: product.lender, product: product.id, rate_pct: full_r, principal, room: None, over: qt::over_of(s, &product, full_r, T::HOLD_YR) };
     let rate = qt::matched_rate(s, &won, &offers, principal, price, klass);
     Some((principal, rate, offers))
 }
+/// The coverage a loan of `principal` must keep and the months between its tests (playerloans::coverage_test), its
+/// coverage at closing read on the payment that also repays principal, where the loan has one.
+pub fn coverage_kept(s: &GameState, product: &Product, condition: Option<&str>, principal: f64, rate: f64, noi_yr: f64) -> (f64, Option<JsNum>) {
+    let pmt = scheduled_payment(principal, rate, product.io_m >= product.term_m, product.amort_years);
+    playerloans::coverage_test(s, product, min(product.min_dscr, qt::required_dscr(s, product, condition)), noi_yr / max(1.0, pmt * 12.0))
+}
 /// debt.ts originate: the note the player signs, at the coupon the other offers hold it to
 #[allow(clippy::too_many_arguments)]
-pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Option<Loan> {
-    let (principal, rate, offers) = terms(s, product, price, noi_yr, lev, condition, klass, stab, guarantor, spec, appraisal)?;
+pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> Option<Loan> {
+    let (principal, rate, offers) = terms(s, product, price, noi_yr, lev, condition, klass, stab, guarantor, spec, appraisal, old)?;
     let pmt = scheduled_payment(principal, rate, product.io_m > 0.0, product.amort_years);
     let month = s.month.0;
     let short = short_index_of(&s.econ);
     let cap_strike = if product.floating { Some(fixed(short + 1.0, 2)) } else { None };
     let (_, recourse, prepay, prepay_m, kicker) = *T::PRODUCT_TERMS.iter().find(|r| r.0 == product.id).unwrap();
+    let (keeps, test_m) = coverage_kept(s, product, condition, principal, rate, noi_yr);
     let loan = Loan {
         dflt: None, renewedM: None, origValue: Some(JsNum(round(price))), product: product.id.to_string(), floating: Some(product.floating),
         bench: if product.floating { Some(LoanBench::Short) } else { None },
@@ -260,12 +271,12 @@ pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, 
         spread: JsNum(fixed(rate - if product.floating { short } else { s.econ.indexRate.0 }, 2)),
         ioUntilM: JsNum(month + product.io_m), amortYears: JsNum(product.amort_years), maturityM: JsNum(month + product.term_m), monthlyPmt: JsNum(pmt),
         capPremium: cap_strike.map(|_| JsNum(rivaldebt::cap_premium_on(principal))),
-        minDSCR: JsNum(fixed(min(product.min_dscr, qt::required_dscr(s, product, condition)), 2)), maxLTV: JsNum(product.max_ltv),
-        sweep: false, cleanQs: JsNum(0.0), dscrFail: None, breachMs: None, curedPaid: None, arrearsMs: None, originM: JsNum(month),
-        holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None,
+        minDSCR: JsNum(keeps), maxLTV: JsNum(product.max_ltv),
+        sweep: false, cleanQs: JsNum(0.0), dscrFail: None, testM: test_m, breachMs: None, curedPaid: None, arrearsMs: None, originM: JsNum(month),
+        trap: if playerloans::is_trap(s, product) { Some(true) } else { None }, holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None,
         cap: cap_strike.map(|k| LoanCap { strike: JsNum(k), expiresM: JsNum(month + min(product.term_m, CAP_TERM_M)) }),
     };
-    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None }, &offers, principal, price, klass);
+    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, &product, rate, T::HOLD_YR) }, &offers, principal, price, klass);
     playerloans::bump_lender_rel(s, product.lender, 2.0);
     let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), product.term_m);
     s.creditRec = Some(r);

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9051a4fe12a26b9b",
-  "month": 1,
+  "fnv": "bea8b3b5275a9fa6",
+  "month": 1.0,
   "cash": 2505701,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "563f40ceb49ff51f",
-  "month": 13,
-  "cash": 1856800.0133182968,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "fnv": "d265adfc901d7caa",
+  "month": 13.0,
+  "cash": 1856760.018202153,
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bc930dd0bee3cfdf",
-  "month": 61,
-  "cash": 1978072.8807033922,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "fnv": "e4b3deba2305619c",
+  "month": 61.0,
+  "cash": 1978057.8807033922,
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4eb506e9eb67a9f7",
-  "month": 121,
-  "cash": 988534.050916745,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "fnv": "3b85cf3a2032a1de",
+  "month": 121.0,
+  "cash": 988516.050916745,
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b8da79e9820f1c22",
-  "month": 240,
-  "cash": 138027.05721293157,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "fnv": "ed714832e4d32b39",
+  "month": 240.0,
+  "cash": 137940.05721293157,
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  }
 }

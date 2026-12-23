@@ -32,6 +32,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
     let (hw, hd, n) = (lot.w / 2.0 - 0.6, lot.d / 2.0 - 0.6, lot.floors as i32);
     let base = match n { 0..=7 => 1, 8..=25 => 2, _ => 3 };
+    k.foot(base);
     // the crown is as high as the great window in it
     let high = (n / 4).clamp(2, if n < 40 { 5 } else { 6 }).min(n - base - 1).max(1);
     let foot = n - high;

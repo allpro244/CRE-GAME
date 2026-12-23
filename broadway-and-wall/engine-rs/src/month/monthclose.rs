@@ -113,26 +113,6 @@ pub fn expire_approaches(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
 }
 
-fn cond_grade(idx: f64) -> &'static str {
-    for &(g, lo) in super::tables::COND_BANDS { if idx >= lo { return g; } }
-    "obsolete"
-}
-
-/// value.ts cityLoanScale: the median built value of every third lot over a $4M reference, 0.25 to 4.
-pub fn city_loan_scale(s: &GameState, p: &JsMap<ParcelRecord>, town: &Town) -> f64 {
-    // each lot by itself, shared out
-    let read = town.read(s, |lp, recs, _| super::lanes::read(s, lp, recs, p.len().div_ceil(3), 32, |lp, recs, i| {
-        let rec = recs(&p.0[i * 3].0).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0)?;
-        let idx = super::stamps::street_cond_idx_at(s, &rec);
-        Some(super::value::asset_value(lp, &rec, &s.econ, cond_grade(idx), Some(idx)))
-    }));
-    let mut vals: Vec<f64> = read.into_iter().flatten().filter(|v| *v > 0.0).collect();
-    if vals.len() < 20 { return 1.0; }
-    super::firmops::js_sort_by(&mut vals, |a, b| a - b);
-    let med = vals[vals.len() / 2];
-    crate::jsnum::fixed(max(0.25, crate::jsnum::min(4.0, med / 4_000_000.0)), 3)
-}
-
 /// tax.ts settleIncomeTax: the year's tax after the carried loss (80% of the income at most).
 struct TaxYear { sheltered: f64, carry: f64, tax: f64 }
 fn settle_income_tax(taxable: f64, carry_in: f64) -> TaxYear {
@@ -156,10 +136,9 @@ pub fn open_month(s: &mut GameState) {
     s.month.0 += 1.0;
 }
 
-/// sim.ts yearEndTax: January's loan scale, the roll on the firm's deeds, and last year's income tax.
+/// sim.ts yearEndTax: the roll on the firm's deeds, and last year's income tax.
 pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let town = Town::new(s, p);
-    s.loanScale = Some(JsNum(city_loan_scale(s, p, &town)));
     let m = s.month.0;
     let reval = m > 0.0 && m % 12.0 == 0.0 && (m / 12.0) % super::tables::REVAL_YEARS == 0.0;
     let mut snap = lots::TownSnap::new(s, p);

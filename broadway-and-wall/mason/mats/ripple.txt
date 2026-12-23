@@ -107,3 +107,70 @@ Lip2 8d8c88 0.8 0
 Brow 9c9b96 0.8 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
+finish
+Edge 5c5d60 0.7 0
+Rim 5c5d60 0.75 0
+Deck 5a554e 0.85 0
+Terrace 77736c 0.9 0 block
+Panel 3a3f42 0.25 0.1
+Shell 5a5b5d 0.75 0
+Soffit 94744e 0.8 0
+Rail 3a3d40 0.3 0.2
+Screen 7a5f45 0.6 0.1
+Blind 3f4a44 0.85 0
+Wood 7a5a3c 0.8 0 board
+Cloth b9ae9a 0.8 0
+Pave 84827c 0.9 0 block
+Sign 2b2c2e 0.7 0
+Far1 363a3f 0.8 0
+Far2 3d3c3e 0.8 0
+Far3 43403d 0.8 0
+Far4 49443d 0.8 0
+Floor 4f4840 0.8 0
+Lip 5c5c5d 0.8 0
+Lip2 555557 0.8 0
+Brow 5a5a5b 0.8 0
+finish
+Edge 90563f 0.7 0
+Rim 90563f 0.75 0
+Deck 7a6a5e 0.85 0
+Terrace 958c7e 0.9 0 block
+Panel 4a4340 0.25 0.1
+Shell a08a76 0.75 0
+Soffit b09a7c 0.8 0
+Rail 4d4841 0.3 0.2
+Screen 7a5f45 0.6 0.1
+Blind 5a5048 0.85 0
+Wood 7a6248 0.8 0 board
+Pave a69880 0.9 0 block
+Sign 3b2a26 0.7 0
+Far1 3f3c3f 0.8 0
+Far2 4d4442 0.8 0
+Far3 5a4b44 0.8 0
+Far4 625046 0.8 0
+Floor 69574a 0.8 0
+Lip 85594a 0.8 0
+Lip2 7c5446 0.8 0
+Brow 8a5540 0.8 0
+finish
+Edge 6f573d 0.7 0
+Rim 6f573d 0.75 0
+Deck 6f6355 0.85 0
+Terrace 8b8276 0.9 0 block
+Panel 403a32 0.25 0.1
+Shell 8d8068 0.75 0
+Soffit a08c6e 0.8 0
+Rail 4a4034 0.3 0.2
+Screen 6a5138 0.6 0.1
+Blind 4a4f48 0.85 0
+Wood 7a5a3c 0.8 0 board
+Pave a09684 0.9 0 block
+Sign 33291f 0.7 0
+Far1 3a3b3d 0.8 0
+Far2 46403d 0.8 0
+Far3 51473d 0.8 0
+Far4 584b3e 0.8 0
+Floor 5f5143 0.8 0
+Lip 6b5845 0.8 0
+Lip2 645242 0.8 0
+Brow 6c553e 0.8 0

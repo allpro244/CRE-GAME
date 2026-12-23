@@ -56,3 +56,41 @@ Awn 2c3a4a 0.8 0
 Win~ 514947 0.7 0
 Skin~ 73736f 0.6 0
 Joint 6d6c68 0.6 0
+finish
+Wall 4b6258 0.6 0
+WallB 445950 0.6 0
+WallC 536b60 0.6 0
+Top 4b6258 0.6 0
+TopB 445950 0.6 0
+TopC 536b60 0.6 0
+Reveal 34453d 0.6 0.1
+Accent 5e2529 0.6 0
+Awn 5e2529 0.8 0
+Awn2 2f4a3a 0.8 0
+Win~ 454443 0.7 0
+Skin~ 656055 0.6 0
+Joint 3b4e45 0.6 0
+finish
+Wall 3a3c3f 0.5 0.15
+WallB 343639 0.5 0.15
+WallC 424548 0.5 0.15
+Top 6a5138 0.5 0.15
+TopB 5f4932 0.5 0.15
+TopC 755a3f 0.5 0.15
+Reveal 6a5138 0.6 0.1
+Accent 5e2529 0.6 0
+Awn 5e2529 0.8 0
+Win~ 504844 0.7 0
+Skin~ 625a51 0.6 0
+Joint 2b2d2f 0.6 0
+finish
+Wall 755f3e 0.5 0.15
+WallB 6c5739 0.5 0.15
+WallC 7e6744 0.5 0.15
+Top 4b4038 0.5 0.15
+TopB 43392f 0.5 0.15
+TopC 544840 0.5 0.15
+Reveal 46382a 0.6 0.1
+Win~ 464342 0.7 0
+Skin~ 706051 0.6 0
+Joint 5e4c33 0.6 0

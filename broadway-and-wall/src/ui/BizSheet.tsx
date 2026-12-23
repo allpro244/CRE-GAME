@@ -49,6 +49,8 @@ const yr = (v: number) => usd(v * 12);
 export function BizSheet() {
   useNativeReads();
   const fid = useStore((s) => s.bizFocus);
+  // over a letter its links to other pages are plain text: they would open behind the letter
+  const over = useStore((s) => s.bizOver);
   const game = useStore((s) => s.game);
   const parcels = useStore((s) => s.parcels);
   const close = () => useStore.getState().openBiz(null);
@@ -78,7 +80,7 @@ export function BizSheet() {
   const chg = hist.length >= 2 && hist[0] > 0 ? hist[hist.length - 1] / hist[0] - 1 : null;
   const links = firmLinks(game, fid);
   return (
-    <div className="biz-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div className={"biz-backdrop" + (over ? " biz-over" : "")} onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="biz-sheet" role="dialog" aria-label={`${name} books`}>
         <div className="biz-head">
           <div>
@@ -86,16 +88,16 @@ export function BizSheet() {
             <div className="biz-title">{name}</div>
             {b && (
               <div className="biz-sub">
-                <button type="button" className="biz-link" onClick={() => goIndustry(b.industry)}>{b.label}</button>
+                {over ? b.label : <button type="button" className="biz-link" onClick={() => goIndustry(b.industry)}>{b.label}</button>}
                 {" · "}{Math.round(b.heads).toLocaleString()} jobs
                 {place && <> · credit {CREDIT_LABEL[place.t.credit]}</>}
               </div>
             )}
             {place && (
               <div className="biz-sub">
-                {addr && place.bbl
+                {addr && place.bbl && !over
                   ? <button type="button" className="biz-link" onClick={() => { close(); useStore.getState().focus(place.bbl!, true); }}>{addr}</button>
-                  : "No space yet"}
+                  : addr ?? "No space yet"}
                 {!place.looking && <> · {sf(place.t.sf)} · pays ${place.t.rentPsf.toFixed(0)} a year per sf · lease ends {monthLabel(place.t.endM)}</>}
               </div>
             )}
@@ -173,7 +175,7 @@ export function BizSheet() {
                     Its industry sells most to{" "}
                     {topBuyers.map((f, i) => (
                       <span key={f.key}>{i > 0 && ", "}
-                        <button type="button" className="biz-link" onClick={() => goIndustry(f.ind!)}>{f.label}</button>
+                        {over ? f.label : <button type="button" className="biz-link" onClick={() => goIndustry(f.ind!)}>{f.label}</button>}
                       </span>
                     ))}.
                   </div>

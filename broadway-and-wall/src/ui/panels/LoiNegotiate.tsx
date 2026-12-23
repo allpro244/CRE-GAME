@@ -2,10 +2,10 @@
 // the Deals page. Two copies of the same sliders drifted the last time the
 // engine grew a knob the player could not see on both surfaces; this file is
 // the single desk.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Slider from "@/ui/Slider";
 import type { GameState, LOI } from "@/shared/engineTypes";
-import { monthLabel } from "@/shared/types";
+import { CREDIT_LABEL, monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec } from "@/iface/gen/value";
 import { marketRentFor } from "@/iface/gen/leasing";
@@ -19,6 +19,7 @@ import { freeCeilM } from "@/iface/gen/tenantMarket";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { Row } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
+import { CREDIT_WORDS } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 
 export function loiMarketPsf(
@@ -131,7 +132,7 @@ export function openingNe(loi: LOI): number {
  * TERM AND SIZE FIRST. When a letter lands, those two facts decide whether
  * you even care about the rent — everything else is secondary ink.
  */
-export function LoiHero({ loi }: { loi: LOI }) {
+export function LoiHero({ loi, children }: { loi: LOI; children?: ReactNode }) {
   const yrs = loi.termM / 12;
   const yrLabel = Number.isInteger(yrs) ? String(yrs) : yrs.toFixed(1);
   // Once the term itself has been negotiated, the number on the paper is not
@@ -145,7 +146,34 @@ export function LoiHero({ loi }: { loi: LOI }) {
       <span className="loi-hero-sep">·</span>
       <span className="loi-hero-term">{yrLabel}-year term</span>
       {moved && <span className="loi-hero-sep dim"> · they asked {(openTerm / 12).toFixed(openTerm % 12 ? 1 : 0)}</span>}
+      {children}
     </div>
+  );
+}
+
+/** The firm behind a letter: the letter's own, or the sitting tenant's on a renewal or an expansion. A pre-lease's
+ *  company has no books in the town until it moves in. */
+function loiFirm(game: GameState, loi: LOI): number | undefined {
+  if (loi.fid !== undefined) return loi.fid;
+  const t = loi.tenantIdx !== undefined ? game.holdings[loi.bbl]?.tenants[loi.tenantIdx] : undefined;
+  return t?.name === loi.name ? t.fid : undefined;
+}
+
+/** The letter card's credit rating and the way to the company's books, after the term. */
+function LoiCredit({ loi, game }: { loi: LOI; game: GameState }) {
+  const fid = loiFirm(game, loi);
+  return (
+    <>
+      <span className="loi-hero-sep">·</span>
+      <span className="loi-hero-credit">
+        <span title={CREDIT_WORDS}>Credit {CREDIT_LABEL[loi.credit]}</span>
+        <button type="button" className="btn btn-sm" disabled={fid === undefined}
+          title={fid === undefined ? "This company has no books in town yet" : `See ${loi.name}'s sales, costs and debts`}
+          onClick={() => useStore.getState().openBiz(fid!, true)}>
+          See financials
+        </button>
+      </span>
+    </>
   );
 }
 
@@ -424,7 +452,7 @@ export function LoiTermsGrid({
   return (
     <div className="grid">
       <div className="loi-hero-block">
-        <LoiHero loi={loi} />
+        <LoiHero loi={loi}><LoiCredit loi={loi} game={game} /></LoiHero>
         <div className="loi-hero-sub mono dim">
           to {monthLabel(game.month + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? `, first ${loi.freeM === 1 ? "month" : monthsFree(loi.freeM)} free` : ""} · {usd(annual)} a year in rent
           {loi.kind === "expansion" && (

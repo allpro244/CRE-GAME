@@ -30,13 +30,13 @@ import { fitPlate, isDeck } from "@/godot/designFit";
 import { previewFits } from "@/map/deskShapes";
 import { mainUse } from "@/godot/dynItems";
 import { lotsNow } from "@/ui/deskMeasure";
-import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
+import { nativeReadsVersion, readsUnanswered, withReadStatus } from "@/iface/runtime";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
 import type { BuildingDesign, BuiltClass, DevDraft, Development, DevSetback, DevUse, GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { BUILT_CLASSES, START_YEAR } from "@/shared/types";
-import { yourProForma, studyMissing, usesOf, vacOf } from "@/iface/gen/yourStudy";
+import { yourProForma, vacOf } from "@/iface/gen/yourStudy";
 import type { YourStudy } from "@/shared/types/engine/yourStudy";
 import { leaseComps, saleComps, newBuildings } from "./comps";
 import { jobLets, jobRead } from "./job";
@@ -57,13 +57,15 @@ import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/iface/gen/investors";
 import { heldByRaises } from "@/iface/gen/investors";
 import { plainForm, STREETS } from "@/ui/kit/LookPicker";
-import { DesignPicker } from "@/ui/kit/DesignPicker";
-import { withShops } from "@/godot/masonDesign";
+import { DesignPicker, designName } from "@/ui/kit/DesignPicker";
+import { useCardPictures } from "@/ui/kit/cardPictures";
+import { GODOT } from "@/godot/bridge";
+import { drawsForm, readWhole, wholeOf, withShops } from "@/godot/masonDesign";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
-import { deskScheme, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
+import { deskScheme, holdScheme, PRICING, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
 import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
@@ -104,6 +106,9 @@ export interface Studio {
   peek: (patch: Draft | null) => void;
   peeking: boolean;
   trying: boolean;
+  /** what the last change was, where it can be taken back or done again (a word for the button), and doing so */
+  undo: [string, () => void] | null;
+  redo: [string, () => void] | null;
   /** nothing drawn yet: no use is picked, and the studio picks none for you (owner, 2026-12-08) */
   fresh: boolean;
 }
@@ -120,8 +125,32 @@ export function studioFits(game: GameState, parcels: ParcelTable, bbl: string): 
   return !h.groundLeased && !game.groundLeases?.[bbl];
 }
 
+/**
+ * EVERY CHANGE CAN BE TAKEN BACK (Ctrl+Z), and done again: the drafts a lot went through, newest last. What the studio
+ * writes by itself (a design re-fitted, the lender a scheme starts with) belongs to the change that led to it. A draft
+ * somebody else wrote (another save, another desk) starts the list anew.
+ */
+interface Trail { past: [string, DevDraft | undefined][]; next: [string, DevDraft | undefined][]; at: DevDraft | undefined; when: number }
+const trails = new Map<string, Trail>();
+const TRAIL = 200;
+/** Changes of one control within this many ms are one step: a slider run along, a key held down. */
+const ONE_STEP = 900;
+const WORD: Partial<Record<keyof DevDraft, string>> = { use: "use", product: "building type", floors: "height", cov: "footprint", spec: "quality", grades: "quality", split: "mix", ltcWant: "loan", bank: "lender",
+  contract: "contract", takeout: "rate", groundRetail: "shops", study: "market study" };
+/** What a patch changes, in a word. */
+function wordOf(patch: Draft, was: DevDraft | undefined): string {
+  if (!was) return "first building";
+  if (patch.use && patch.use !== was.use) return "use";
+  const k = (Object.keys(patch) as (keyof DevDraft)[]).find((k) => k !== "design" && WORD[k] && JSON.stringify(patch[k]) !== JSON.stringify(was[k]));
+  if (k) return WORD[k]!;
+  const a = was.design ?? {}, b = patch.design ?? {}, x = readWhole(a), y = readWhole(b);
+  return JSON.stringify([a.form, a.stack]) !== JSON.stringify([b.form, b.stack]) ? "steps" : a.signature !== b.signature || x?.key !== y?.key ? "design"
+    : x && y && x.roof !== y.roof ? "rooftop" : x && y && x.finish !== y.finish ? "materials" : x && y && x.ground !== y.ground ? "street level" : x && y && x.shape !== y.shape ? "shape" : "design";
+}
+
 export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on: boolean): Studio | null {
   const draft = useStore((s) => s.game?.holdings[bbl]?.devDraft);
+  const whole = useRef<DeskScheme | null>(null);     // the last scheme the engine had priced
   const [live, setLive] = useState<Draft | null>(null);
   const peeked = useRef<Draft | null>(null);
   const cityUp = useCityUp();
@@ -130,7 +159,7 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
     if (!on || !studioFits(game, parcels, bbl)) return null;
     // a try-out skips asking the town (townBuilderRead); the kept scheme asks it
     const eff = live ? { ...(draft ?? {}), ...live } : draft ?? undefined;
-    const d = deskScheme(game, parcels, bbl, eff, !live);
+    const d = holdScheme(deskScheme(game, parcels, bbl, eff, !live), whole.current);
     // THE DESIGN IS HELD TO THE BUILDING IT IS ON. A form or the player's own
     // steps are measured on the floors and footprint as they now are (a roof
     // drag, another use), so the floor area priced is the shape drawn; a form
@@ -147,41 +176,74 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
         if (fitted !== skin) nd = fitted;
       }
     }
-    return nd ? deskScheme(game, parcels, bbl, { ...(eff ?? {}), design: nd }, !live) : d;
+    return nd && !d.held ? holdScheme(deskScheme(game, parcels, bbl, { ...(eff ?? {}), design: nd }, !live), whole.current) : d;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nativeReadsVersion(), on, game, parcels, bbl, draft, live, cityUp]);
+  // (a try-out asks for less than a kept scheme: what it did not ask for stays as it was)
+  if (!d || !draft || (whole.current && whole.current.rec.bbl !== bbl)) whole.current = null;
+  // (a lot with no use picked shows nothing of what it would hold)
+  if (d && !d.waiting && draft) whole.current = live && whole.current ? { ...d, tiers: whole.current.tiers, street: whole.current.street } : d;
   // a kept scheme whose design was re-fitted is saved as fitted
-  const fitted = d && !live && draft?.design && d.design !== draft.design ? d.design : null;
-  useEffect(() => { if (fitted) useStore.getState().setDevDraft(bbl, { design: fitted }); }, [fitted, bbl]);
+  const fitted = d && !d.held && !live && draft?.design && d.design !== draft.design ? d.design : null;
+  /** written by the studio itself: part of the change before it */
+  const settle = (patch: Draft) => { useStore.getState().setDevDraft(bbl, patch); const t = trails.get(bbl); if (t) t.at = useStore.getState().game?.holdings[bbl]?.devDraft; };
+  useEffect(() => { if (fitted) settle({ design: fitted }); }, [fitted, bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   // THE LENDER A NEW SCHEME STARTS WITH: the one that leaves you the least to pay, picked once, when the use is, and
-  // kept in the draft. A lender you choose is never changed.
-  const unbanked = !!d?.plan && !live && !!draft && !draft.bank;
-  const start = useMemo(() => {
-    if (!unbanked || !d) return null;
+  // kept in the draft. A lender you choose is never changed. The price waits for it: it is the first one shown as final.
+  const unbanked = !!d?.plan && !d.waiting && !live && !!draft && !draft.bank;
+  const { start, choosing } = useMemo(() => {
+    if (!unbanked || !d) return { start: null, choosing: false };
     const r = withReadStatus(() => d.quotes.filter((q) => q.open && q.ltcMax > 0.02).reduce<{ bank: string; need: number } | null>((a, q) => {
       const x = deskScheme(game, parcels, bbl, { ...draft, bank: q.lender }, false);
       return x.plan && x.plan.ltcMax > 0 && (!a || x.need.whole < a.need) ? { bank: q.lender, need: x.need.whole } : a;
     }, null));
-    return r.pending || r.placeholder ? null : r.value?.bank ?? null;
+    return { start: r.pending || r.placeholder ? null : r.value?.bank ?? null, choosing: d.unquoted || r.placeholder || !!r.value };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nativeReadsVersion(), unbanked, bbl, draft?.use]);
-  useEffect(() => { if (start) useStore.getState().setDevDraft(bbl, { bank: start }); }, [start, bbl]);
+  useEffect(() => { if (start) settle({ bank: start }); }, [start, bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!d) return null;
-  const pin = (patch: Draft): Draft => ({ use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ...(d.grades ? { grades: d.grades } : {}), ltcWant: d.ltcWant, design: d.design, product: d.product?.key, ...patch });
+  const pin = (patch: Draft): Draft => (d.held ? patch : { use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ...(d.grades ? { grades: d.grades } : {}), ltcWant: d.ltcWant, design: d.design, product: d.product?.key, ...patch });
+  let trail = trails.get(bbl);
+  if (!trail || trail.at !== draft) trails.set(bbl, trail = { past: [], next: [], at: draft, when: 0 });
+  const t = trail;
+  const walk = (from: Trail["past"], to: Trail["past"]): Studio["undo"] => {
+    const last = from[from.length - 1];
+    return last ? [last[0], () => {
+      from.pop();
+      to.push([last[0], draft]);
+      peeked.current = null; setLive(null);
+      const s = useStore.getState();
+      s.setDevDraft(bbl, null);
+      if (last[1]) s.setDevDraft(bbl, last[1]);
+      t.at = useStore.getState().game?.holdings[bbl]?.devDraft;
+      t.when = 0;
+    }] : null;
+  };
   // what a peek changed, as it was kept (a peek touches the design only)
   const back = peeked.current ?? {};
   return {
-    d,
-    set: (patch) => { peeked.current = null; setLive(null); useStore.getState().setDevDraft(bbl, pin({ ...back, ...patch })); },
+    d: choosing ? { ...d, waiting: true, why: PRICING } : d,
+    set: (patch) => {
+      const next = pin({ ...back, ...patch }), word = wordOf(next, draft), now = performance.now();
+      if (!(now - t.when < ONE_STEP && t.past[t.past.length - 1]?.[0] === word && !["design", "materials", "rooftop", "shape", "street level"].includes(word))) t.past.push([word, draft]);
+      if (t.past.length > TRAIL) t.past.shift();
+      t.next.length = 0;
+      t.when = now;
+      peeked.current = null; setLive(null);
+      settle(next);
+    },
+    undo: walk(t.past, t.next),
+    redo: walk(t.next, t.past),
     tryOut: (patch) => setLive(patch ? pin({ ...back, ...patch }) : null),
     peek: (patch) => {
       if (!patch) { if (peeked.current) { peeked.current = null; setLive(null); } return; }
       peeked.current ??= { design: d.design };
-      setLive(pin(patch));
+      // the design alone, on the building as it is kept: a floor added while the mouse rests on a card counts at once
+      setLive(draft && !d.held ? patch : pin(patch));
     },
     peeking: !!live && !!peeked.current,
     trying: !!live,
-    fresh: !draft,
+    fresh: !draft || (d.unshaped && !whole.current),
   };
 }
 
@@ -239,10 +301,14 @@ function startOf(rec: DeskScheme["rec"], use: DevUse): Draft {
  * building it would start from, to one scale. The studio does not pick one
  * (owner, 2026-12-08: no use picked, no hand-holding): the first move is yours.
  */
-function UsePicker({ st }: { st: Studio }) {
+function UsePicker({ st, bbl, month, join }: { st: Studio; bbl: string; month: number; join?: ReactNode }) {
   useNativeReads();
   const { rec, legal } = st.d;
+  const picked = st.d.draft.use;      // (while the engine reads it, a moment)
   const starts = legal.map((u) => ({ u, s: startOf(rec, u) }));
+  // (each on this lot, in the design the street would give it; Godot draws them)
+  const picture = useCardPictures(starts.map(({ u, s }) => ({ id: u, view: { az: 0.5, el: 0.34, zoom: 1, width: 420, height: 525 },
+    scheme: { bbl, use: u, cls: u === "mixed" ? "office" : u, floors: s.floors ?? 1, cov: s.cov ?? 1, design: {}, shops: u === "mixed" || u === "retail", year: START_YEAR + Math.floor(month / 12) + 2 } })));
   const tallest = Math.max(4, ...starts.map((x) => x.s.floors ?? 1));
   const w = 150, h = 190, g = 168, per = (g - 14) / tallest;
   return (
@@ -252,18 +318,20 @@ function UsePicker({ st }: { st: Studio }) {
         {starts.map(({ u, s }) => {
           const f = s.floors ?? 1, half = 52 * (s.cov ?? 1);
           return (
-            <button key={u} type="button" className="pf-usepick-card" onClick={() => st.set(s)}>
-              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: starts at ${f} floors`}>
-                <rect x={w / 2 - 62} y={g} width={124} height={6} className="pf-lot-dirt" />
-                <rect x={w / 2 - half} y={g - f * per} width={2 * half} height={f * per} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
-              </svg>
+            <button key={u} type="button" className={"pf-usepick-card" + (picked === u ? " on" : "")} onClick={() => st.set(s)}>
+              {GODOT ? <span className={"pf-usepick-pic" + (picture(u)?.url ? "" : " waits")}>{picture(u)?.url && <img src={picture(u)!.url!} alt="" draggable={false} />}</span>
+                : <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: starts at ${f} floors`}>
+                  <rect x={w / 2 - 62} y={g} width={124} height={6} className="pf-lot-dirt" />
+                  <rect x={w / 2 - half} y={g - f * per} width={2 * half} height={f * per} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
+                </svg>}
               <b>{devUseLabel(u)}</b>
               <span>starts at {f} floor{f === 1 ? "" : "s"}<br />on {Math.round((s.cov ?? 1) * 100)}% of the lot</span>
             </button>
           );
         })}
       </div>
-      <div className="pf-studio-read">{sf(rec.lotArea)} lot. Nothing limits the height but what it costs and what it lets for. Pick a use to start drawing.</div>
+      <div className="pf-studio-read">{sf(rec.lotArea)} lot. Nothing limits the height but what it costs and what it lets for.</div>
+      {join}
     </div>
   );
 }
@@ -298,12 +366,17 @@ function siteOf(d: DeskScheme, bbl: string, month: number): StackSite | null {
   return pv && !d.product ? { bbl, floors: d.floors, cov: pv.cov, year: pv.year, cls: pv.cls } : null;
 }
 
-export function BuildStage({ game, bbl, model }: { game: GameState; parcels: ParcelTable; bbl: string;
-  /** the 3D model of the kept scheme, stood beside the section (under it on a narrow window) */
-  model?: ReactNode }) {
+/** What the large view looks at: the part of the building the step in hand is about, and the design's name. */
+export interface Look { part?: "street" | "wall" | "top"; title?: string }
+
+export function BuildStage({ game, parcels, bbl, model, onSite }: { game: GameState; parcels: ParcelTable; bbl: string;
+  /** the 3D model of the kept scheme, in the middle of the desk (under the drawing on a narrow window) */
+  model?: (look: Look) => ReactNode;
+  /** opens the site's own bench: the lots that could join this one */
+  onSite?: () => void }) {
   const st = useStudioCtx();
   if (!st) return null;
-  if (st.fresh) return <UsePicker st={st} />;
+  if (st.fresh) return <UsePicker st={st} bbl={bbl} month={game.month} join={onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />} />;
   return <Section st={st} bbl={bbl} month={game.month} model={model} />;
 }
 
@@ -318,7 +391,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
  * the roof, the footprint, every step line and every tier's side drag, and
  * each takes the arrow keys when it has the focus (BUILD_DESK_PLAN Phase 2).
  */
-function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: number; model?: ReactNode }) {
+function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: number; model?: (look: Look) => ReactNode }) {
   useNativeReads();
   const svg = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<Grab | null>(null);
@@ -336,7 +409,8 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   const prod = !!d.product;
   // a product's own site plan, as the engine laid it out (proforma.ts: plan.product.site)
   const prodSite = prod ? d.plan?.product?.site ?? null : null;
-  const cov = d.plan?.coverage ?? d.cov;
+  const cov = coverageOf(d);
+  const [look, setLook] = useState<Pick<Look, "part" | "title">>({});
   const pv = siteOf(d, bbl, month);
   const siteKey = pv ? `${pv.bbl}|${pv.floors}|${pv.cov}|${pv.year}|${pv.cls}` : "";
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -352,7 +426,8 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   const setTierLit = useStore((s) => s.setDesignTier);
   const below = stack.slice(0, cur).reduce((a, t) => a + t.floors, 0);
   const f0 = below / Math.max(1, d.floors), f1 = (below + (stack[cur]?.floors ?? 0)) / Math.max(1, d.floors);
-  useEffect(() => { setTierLit(stepped ? { f0, f1 } : null); }, [f0, f1, stepped, setTierLit]);
+  const [atStep, setAtStep] = useState(false);
+  useEffect(() => { setTierLit(stepped && (atStep || drag?.k === "step" || drag?.k === "tier") ? { f0, f1 } : null); }, [f0, f1, stepped, atStep, drag?.k, setTierLit]);
   useEffect(() => () => setTierLit(null), [setTierLit]);
   const maxCache = useRef(new Map<string, number>());
 
@@ -413,9 +488,10 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   // at this height), a step line moves a step a floor at a time and a tier's
   // side steps it back or brings it out. Live while dragging, kept on release.
   const pt = (e: RPointerEvent) => {
-    const s = svg.current; if (!s) return { x: 0, y: 0 };
-    const r = s.getBoundingClientRect();
-    return { x: VX + ((e.clientX - r.left) / r.width) * VW, y: ((e.clientY - r.top) / r.height) * H };
+    const at = svg.current?.getScreenCTM();       // (the drawing keeps its shape in the room it is given)
+    if (!at) return { x: 0, y: 0 };
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(at.inverse());
+    return { x: p.x, y: p.y };
   };
   const roofAt = (floors: number): Draft | null => {
     const f = clamp(floors, 1, d.top);
@@ -515,12 +591,13 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
 
   return (
     <div className="pf-studio">
-      <div className={"pf-studio-pair" + (model ? "" : " solo")}>
+      <div className="pf-room-left">
+      <div className="pf-room-draw" onPointerEnter={() => setAtStep(true)} onPointerLeave={() => setAtStep(false)}>
       {prodSite ? (
         <SitePlan site={prodSite} lotSf={rec.lotArea} short={d.product!.short} color={CLASS_COLOR[d.product!.use]} viewBox={`${VX} 0 ${VW} ${H}`}
           caption={`${sf(rec.lotArea)} lot`} />
       ) : (
-      <svg ref={svg} viewBox={`${VX} 0 ${VW} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
+      <svg ref={svg} viewBox={`${VX} 0 ${VW} ${H}`} preserveAspectRatio="xMidYMax meet" className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
         aria-label={`Scheme: ${d.floors} floors on ${Math.round(cov * 100)}% of the lot${stepped ? `, in ${stack.length} tiers` : ""}`}
         onPointerMove={move} onPointerUp={up} onPointerCancel={() => { setDrag(null); st.tryOut(null); }}>
         {/* the lot */}
@@ -529,7 +606,6 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot</text>
         {/* the outline: how tall the use could stand (in the legend under the drawing) */}
         {!prod && <path d={zone.d} className="pf-st-env" />}
-        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap pf-st-halo" textAnchor="end">could stand to {zone.top} floors ↑</text>}
         {/* the scheme, storey by storey, each as wide as the building is there */}
         {fl.map((u, i) => {
           const s = spans[i];
@@ -560,7 +636,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
           );
         })}
         {/* height and size */}
-        <text x={CX} y={y(d.floors) - 26} textAnchor="middle" className="pf-st-big">{d.floors} {d.floors === 1 ? "floor" : "floors"} · {sf(d.plan?.sf ?? 0)}</text>
+        <text x={CX} y={y(d.floors) - 26} textAnchor="middle" className="pf-st-big">{d.floors} {d.floors === 1 ? "floor" : "floors"}{d.plan && <tspan className={d.waiting ? "pf-waits" : ""}> · {sf(d.plan.sf)}</tspan>}</text>
         {!prod && (
           <>
             <g className={"pf-st-h" + (on({ k: "roof" }) ? " on" : "")} tabIndex={0} role="slider" aria-orientation="vertical" aria-label="Height in floors"
@@ -572,8 +648,8 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
             <g className={"pf-st-h" + (on({ k: "side" }) ? " on" : "")} tabIndex={0} role="slider" aria-label="Footprint, percent of the lot"
               aria-valuemin={Math.round(MIN_COVERAGE * 100)} aria-valuemax={Math.round(cap * 100)} aria-valuenow={Math.round(cov * 100)} onPointerDown={down({ k: "side" })} onKeyDown={key({ k: "side" })}>
               <rect x={foot[1] - 4} y={y(footTo)} width={8} height={G - y(footTo)} className="pf-st-hit" />
-              <rect x={sideX} y={sideY} width={58} height={16} rx={8} />
-              <text x={sideX + 29} y={sideY + 11.5} textAnchor="middle">⇔ {Math.round(cov * 100)}%</text>
+              <rect x={sideX} y={sideY} width={84} height={16} rx={8} />
+              <text x={sideX + 42} y={sideY + 11.5} textAnchor="middle">⇔ {Math.round(cov * 100)}% of lot</text>
             </g>
             {tb && (
               <g className={"pf-st-h pf-st-h-tier" + (on({ k: "tier", i: cur }) ? " on" : "")} tabIndex={0} role="slider" aria-label={`Tier ${cur + 1}: feet stepped back`}
@@ -592,23 +668,24 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         {prod && <text x={CX} y={y(d.floors) - 9} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
       </svg>
       )}
-      {model && <div className="pf-studio-model">{model}</div>}
-      </div>
       <div className="pf-studio-foot">
         <div className="pf-studio-read">
-          {prodSite ? <>The site plan from above. Each band's area and every stall and door are the plan's own; the arrangement is a diagram. Pick a street building to shape it.</>
-            : prod ? <>A product on its own site plan. Pick a street building to shape it.</>
-            : <>Drag the roof, a side or a step line. Tab to a handle and the arrow keys move it.</>}
+          {prodSite ? <>The site plan from above. The areas, stalls and doors are the plan's own; how they are laid out is a sketch.</>
+            : prod ? <>A standard building on its own site plan. Pick a street building under Use to shape it.</>
+            : <>Drag the roof{stepped ? ", a side or a step line" : " or a side"}, or use the arrow keys.</>}
         </div>
         <div className="pf-legend">
           <UseKey mix={d.plan?.mix} drawn={fl} />
-          {!prod && <span><i className="pf-lg-env" />the tallest that could stand: {zone.top} floors</span>}
+          {!prod && zone.top > 0 && <span><i className="pf-lg-env" />could stand to {zone.top} floors</span>}
         </div>
       </div>
-      <DesignPanel st={st} bbl={bbl} month={month} shape={!prod && site && d.floors >= 2 ? (
+      </div>
+      <DesignPanel st={st} bbl={bbl} month={month} onPart={(part, picked) => setLook({ part, title: picked })} shape={!prod && site && d.floors >= 2 ? (
         <Shape st={st} site={site} cityUp={cityUp} stack={stack} m={m} cur={cur} setSel={setSel} steps={steps} setSteps={setSteps}
           why={why} setWhy={setWhy} sfAt={boxes[cur]?.sf ?? 0} maxHere={stepped && cur > 0 ? maxAt(cur) : 0} />
       ) : null} />
+      </div>
+      {model && <div className="pf-studio-model">{model({ part: look.part, title: designName(design) ?? look.title })}</div>}
     </div>
   );
 }
@@ -694,6 +771,9 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const [want, setWant] = useState<FormGroup>(() => groupKept ?? (!block && design.form ? groupOf(design.form) : "setbacks"));
   const group = counts[want] ? want : GROUPS.find((g) => counts[g.key])?.key ?? "setbacks";
   const formed = (f: LotForm): BuildingDesign => ({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin });
+  // (a whole design is drawn in the forms whose parts stand on one another; the others come with a plain wall)
+  const whole = wholeOf(readWhole(design)?.key);
+  const plainly = (f: LotForm) => !!whole && !drawsForm(whole.key, f.key);
   const noRoom = design.signature ? "This landmark cannot step back on this lot." : "This building has no room to step back.";
   const put = (nd: BuildingDesign | null) => { if (nd) { setWhy(null); st.set({ design: nd }); } else setWhy(noRoom); };
   const settle = (next: StackTier[] | null) => {
@@ -724,10 +804,10 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const skinPct = stepped && m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
   const what = design.signature ? "the landmark without steps" : design.form && !block ? "the form without steps" : "the plain block";
   const inGroup = forms.filter(({ f }) => groupOf(f.key) === group);
-  const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string) => (
+  const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string, walls?: boolean) => (
     <button key={key} type="button" role="radio" aria-checked={on} title={title}
       className={"pf-shape-form" + (on ? " on" : "")} onPointerEnter={() => st.peek(!on && peek ? { design: peek } : null)} onClick={pick}>
-      {pic}<b>{name}</b><span>{sub}</span>
+      {pic}<b>{name}</b><span>{sub}</span>{walls && <span>plain wall</span>}
     </button>
   );
   return (
@@ -747,10 +827,10 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
         </div>
         <div className="pf-shape-blurb">{GROUPS.find((g) => g.key === group)!.blurb}</div>
         <div className="pf-shape-forms" role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
-          {card("plain", !onKey, <Silhouette m={null} floors={site.floors} />, "Plain block", "full floors", onKey ? plainForm(design) : null, () => act(["form", null]))}
+          {card("plain", !onKey && !stepped, <Silhouette m={null} floors={site.floors} />, "Plain block", "full floors", onKey ? plainForm(design) : null, () => act(["form", null]))}
           {inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
             f.key === "twinbays" && f.plan?.[0] ? <BayPlan ring={f.plan[0]} /> : <Silhouette m={fm} floors={site.floors} />,
-            f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
+            f.name, areaOf(f.retained), formed(f), () => act(["form", f]), plainly(f) ? `${f.blurb}. ${whole!.name} is not made for it: it comes with a plain wall` : f.blurb, plainly(f)))}
         </div>
       </div>}
       <div className="pf-shape-sec">
@@ -822,7 +902,7 @@ function GroundShops({ st }: { st: Studio }) {
  * THE DESIGN PANEL, under the drawing: what the building is, in five choices of pictures (kit/DesignPicker.tsx). The
  * priced parts, the forms and steps and the shops at street level, are the studio's own.
  */
-function DesignPanel({ st, bbl, month, shape }: { st: Studio; bbl: string; month: number; shape: ReactNode | null }) {
+function DesignPanel({ st, bbl, month, shape, onPart }: { st: Studio; bbl: string; month: number; shape: ReactNode | null; onPart?: (p: Look["part"], picked?: string) => void }) {
   const { d } = st;
   // the cards stand at the kept scheme while another is dragged or pointed at
   const kept = useKept(() => ({ pv: previewOf(d, bbl, month), design: d.design }), [d, bbl, month], st.trying);
@@ -832,7 +912,7 @@ function DesignPanel({ st, bbl, month, shape }: { st: Studio; bbl: string; month
   return (
     <div className="pf-design">
       <DesignPicker scheme={kept.pv} design={kept.design} projectUse={d.use} onDesign={pick} onPeek={(design) => st.peek(design && { design })}
-        hold={st.trying && !st.peeking} shapeOf={forms}
+        hold={st.trying && !st.peeking} shapeOf={forms} onPart={onPart}
         streetTop={!d.product && (d.use === "office" || d.use === "multifamily") ? <GroundShops st={st} /> : undefined} />
     </div>
   );
@@ -857,6 +937,15 @@ function YourStudy({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studio; g
   return <div className="pf-yours"><StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} strip /></div>;
 }
 
+/** The uses a scheme lets space in, off the plan on screen (no wait for the engine, which reads them the same way). */
+const letsTo = (p: DevPlan): BuiltClass[] => BUILT_CLASSES.filter((u) => (p.useLines?.[u]?.sf ?? 0) > 0);
+/** The boxes of the study still empty, off the form itself: what the engine needs before it gives the returns. */
+function stillToFill(p: DevPlan, g: YourStudy | undefined): string[] {
+  const uses = letsTo(p);
+  return [...uses.filter((u) => !((g?.rent?.[u] ?? 0) > 0)).map((u) => (uses.length > 1 ? `the rent for ${devUseLabel(u).toLowerCase()}` : "the rent")),
+    ...(g?.leaseUpM !== undefined && g.leaseUpM >= 0 ? [] : ["the time to let"]), ...((g?.cap ?? 0) > 0 ? [] : ["the exit cap rate"])];
+}
+
 /**
  * YOUR MARKET STUDY, THE FORM: rent and the share leased for each use (95% to start) (with the leases
  * signed nearby), the months to let and the exit cap; and, once every figure
@@ -866,23 +955,25 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
   /** the yield and the profit stand on the studio's pinned strip: the form shows the two figures the strip does not */
   strip?: boolean }) {
   useNativeReads();
-  const uses = usesOf(p);
+  const uses = letsTo(p);
   // the use with the most floor area: its leases are the sheet that opens with the form
   const main = uses.reduce<BuiltClass | undefined>((a, u) => (a === undefined || (p.useLines?.[u]?.sf ?? 0) > (p.useLines?.[a]?.sf ?? 0) ? u : a), undefined);
   const y = yourProForma(p, g), net = afterTax(p, y);
-  const missing = studyMissing(p, g);
+  const missing = stillToFill(p, g);
   // THE STREET'S WAIT AND CAP (playtest I3): three of the lease-up clock's
   // e-folding months is about 95% let, the form's own reading of "months to let"
   const street = {
     leaseUpM: p.leaseUpTauM !== undefined ? Math.max(0, Math.round(p.leaseUpTauM * 3)) : undefined,
     cap: p.marketCap > 0 ? Math.round(p.marketCap * 100) / 100 : undefined,
   };
+  const leased = (u: BuiltClass) => { const r = withReadStatus(() => vacOf(g, u)); return r.placeholder ? undefined : 100 - r.value; };
+  const rentOf = (u: BuiltClass) => Math.round((p.useLines?.[u]?.street ?? 0) * 100) / 100;
   return (
     <>
-      <div className={"pf-yours-h" + (strip ? " pf-yours-h-lever" : "")}>{strip ? "The game writes in the costs. The market is yours to write." : "Your market study"}
-        <button type="button" className="btn btn-sm pf-yours-street" title="Fills every box with today's market: the rent new leases sign at here for a building of this quality, how long it takes to let about 95% of it, and the cap rate buildings like it sell at. Change any of them after."
+      <div className={"pf-yours-h" + (strip ? " pf-yours-h-lever" : "")}>{strip ? "The costs are written in. The market is yours to write." : "Your market study"}
+        <button type="button" className={"btn btn-sm pf-yours-street" + (missing.length ? " btn-buy" : "")} title="Fills every box with today's market: the rent new leases sign at here for a building of this quality, how long it takes to let about 95% of it, and the cap rate buildings like it sell at. Change any of them after."
           onClick={() => put({
-            rent: { ...(g.rent ?? {}), ...Object.fromEntries(uses.map((u) => [u, Math.round((p.useLines?.[u]?.street ?? 0) * 100) / 100]).filter(([, v]) => (v as number) > 0)) },
+            rent: { ...(g.rent ?? {}), ...Object.fromEntries(uses.map((u) => [u, rentOf(u)]).filter(([, v]) => (v as number) > 0)) },
             ...(street.leaseUpM !== undefined ? { leaseUpM: street.leaseUpM } : {}),
             ...(street.cap !== undefined ? { cap: street.cap } : {}),
           })}>
@@ -890,26 +981,28 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
       </div>
       {uses.map((u) => (
         <div key={u} className="pf-yours-use">
-          <div className="pf-yours-row">
-            <span>{uses.length > 1 ? devUseLabel(u) : "Rent"}</span>
+          <Asked name={uses.length > 1 ? `${devUseLabel(u)} rent` : "Rent"} title="What a new tenant here pays"
+            today={rentOf(u) > 0 ? `$${rentOf(u).toFixed(2)}` : undefined} onToday={() => put({ rent: { ...(g.rent ?? {}), [u]: rentOf(u) } })}>
             <NumIn label={`Rent, ${devUseLabel(u)}`} unit="$/sf a year" ok={(x) => x > 0} v={g.rent?.[u]} onSet={(v) => put({ rent: { ...(g.rent ?? {}), [u]: v } })} />
-            <NumIn label={`Leased, ${devUseLabel(u)}`} unit="% leased" ok={(x) => x <= 100} v={100 - vacOf(g, u)} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v === undefined ? undefined : 100 - v } })} />
-          </div>
-          <Comps game={game} parcels={parcels} bbl={bbl} use={u} start={u === main} />
+          </Asked>
+          <Asked name={uses.length > 1 ? `${devUseLabel(u)} leased` : "Leased"} title="The share of it that is let once it has settled">
+            <NumIn label={`Leased, ${devUseLabel(u)}`} unit="% of space" ok={(x) => x <= 100} v={leased(u)} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v === undefined ? undefined : 100 - v } })} />
+          </Asked>
+          <Comps game={game} parcels={parcels} bbl={bbl} use={u} start={u === main && window.innerHeight >= 1200} />
         </div>
       ))}
       <div className="pf-yours-use">
-        <div className="pf-yours-row">
-          <span title="The months from opening until about 95% of it is let, and the cap rate you expect it to sell at">Let and sell</span>
-          <NumIn label="Months to let" unit="months to let 95%" v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
-          <NumIn label="Exit cap" unit="% exit cap" ok={(x) => x > 0 && x < 100} v={g.cap} onSet={(v) => put({ cap: v })} />
-        </div>
-        {(street.leaseUpM !== undefined || street.cap !== undefined) && (
-          <div className="pf-fx-note" title="How long buildings like this take to let today, and the cap rate they sell at.">
-            Market today: {street.leaseUpM !== undefined ? `95% let in ${street.leaseUpM} months` : ""}{street.leaseUpM !== undefined && street.cap !== undefined ? " · " : ""}{street.cap !== undefined ? `exit cap ${street.cap.toFixed(2)}%` : ""}. Yours to change.
-          </div>
-        )}
+        <Asked name="Time to let" title="The months from opening until about 95% of it is let"
+          today={street.leaseUpM !== undefined ? String(street.leaseUpM) : undefined} onToday={() => put({ leaseUpM: street.leaseUpM })}>
+          <NumIn label="Months to let" unit={g.leaseUpM !== undefined && g.leaseUpM >= 24 ? `months (${Math.round(g.leaseUpM / 12)} yr)` : "months"} v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
+        </Asked>
         <Opened game={game} parcels={parcels} bbl={bbl} uses={uses} />
+      </div>
+      <div className="pf-yours-use">
+        <Asked name="Exit cap rate" title="The cap rate you expect it to sell at"
+          today={street.cap !== undefined ? `${street.cap.toFixed(2)}%` : undefined} onToday={() => put({ cap: street.cap })}>
+          <NumIn label="Exit cap" unit="%" ok={(x) => x > 0 && x < 100} v={g.cap} onSet={(v) => put({ cap: v })} />
+        </Asked>
         <Sold game={game} parcels={parcels} bbl={bbl} uses={uses} />
       </div>
       {y ? (
@@ -922,8 +1015,19 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
         </div>
       ) : null}
       <BankView p={p} />
-      {y ? null : <div className="pf-fx-note">Fill in {missing.length > 3 ? "your market study" : missing.map((m) => uses.length > 1 ? m.replace(/\((\w+)\)/, (_, u: string) => `(${devUseLabel(u).toLowerCase()})`) : m.replace(/ \(\w+\)/, "")).join(", ")} to see your returns.</div>}
+      {missing.length > 0 && <div className="pf-fx-note">Fill in {missing.length > 3 ? "your market study" : missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0]} to see your returns.</div>}
     </>
+  );
+}
+
+/** One question of the study: its box, and what the market says today, which a press writes in. */
+function Asked({ name, title, today, onToday, children }: { name: string; title: string; today?: string; onToday?: () => void; children: ReactNode }) {
+  return (
+    <div className="pf-asked">
+      <span title={title}>{name}</span>
+      {children}
+      {today !== undefined && <button type="button" className="pf-asked-today" title="What the market says today. Press to use it." onClick={onToday}>today {today}</button>}
+    </div>
   );
 }
 
@@ -957,16 +1061,19 @@ function Fold({ title, start = false, children }: { title: string; start?: boole
 const away = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
 const usesWord = (uses: BuiltClass[]) => uses.map((u) => devUseLabel(u).toLowerCase()).join(" or ");
 
+/** While a sheet is being read: never "none", which would be an answer. */
+const LOOKING = <div className="pf-fx-note">Looking them up…</div>;
 const leaseWord = (u: BuiltClass) => (u === "multifamily" ? "Apartment" : devUseLabel(u));
 
-/** Leases signed nearby: the broker's comp sheet, raw (comps.ts). Open for the first use, so the evidence is on the page before the first guess. */
+/** Leases signed nearby: the broker's comp sheet, raw (comps.ts). Open for the first use where the screen has the height for it, so the four boxes stay together on a small one. */
 function Comps({ game, parcels, bbl, use, start }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass; start?: boolean }) {
   useNativeReads();
   return <Fold title={`${leaseWord(use)} leases signed nearby`} start={start}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
 }
 function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass }) {
   useNativeReads();
-  const rows = useMemo(() => leaseComps(game, parcels, bbl, use), [nativeReadsVersion(), game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { value: rows, placeholder } = useMemo(() => withReadStatus(() => leaseComps(game, parcels, bbl, use)), [nativeReadsVersion(), game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (rows.length === 0 && placeholder) return LOOKING;
   if (rows.length === 0) return <div className="pf-fx-note">No {leaseWord(use).toLowerCase()} leases signed near here in the last two years.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Building</th><th>Rent</th><th>Sq ft</th><th>Signed</th><th>Quality</th><th title="The location's demand, out of 100">Demand</th></tr></thead>
@@ -979,7 +1086,8 @@ function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: Parc
           <td>{c.grade} · {c.quality}</td>
           <td className="mono">{c.demand}</td>
         </tr>
-      ))}</tbody></table></div>
+      ))}</tbody></table>
+      <div className="pf-fx-note">Demand on your lot is {Math.round(parcels[bbl]?.demandScore ?? 0)}.</div></div>
   );
 }
 
@@ -994,7 +1102,8 @@ function Opened({ game, parcels, bbl, uses }: { game: GameState; parcels: Parcel
 }
 function OpenedRows({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
   useNativeReads();
-  const rows = useMemo(() => newBuildings(game, parcels, bbl, uses), [nativeReadsVersion(), game.month, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { value: rows, placeholder } = useMemo(() => withReadStatus(() => newBuildings(game, parcels, bbl, uses)), [nativeReadsVersion(), game.month, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (rows.length === 0 && placeholder) return LOOKING;
   if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building has opened in this city in the last five years.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab pf-opened-tab"><thead><tr><th>Building</th><th>Sq ft</th><th>Opened</th><th>Open for</th><th>Let today</th></tr></thead>
@@ -1020,7 +1129,8 @@ function Sold({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTa
 }
 function SoldRows({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
   useNativeReads();
-  const rows = useMemo(() => saleComps(game, parcels, bbl, uses), [nativeReadsVersion(), game.month, game.comps?.length, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { value: rows, placeholder } = useMemo(() => withReadStatus(() => saleComps(game, parcels, bbl, uses)), [nativeReadsVersion(), game.month, game.comps?.length, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (rows.length === 0 && placeholder) return LOOKING;
   if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building has sold in the city lately.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab pf-sold-tab"><thead><tr><th>Building</th><th title="The buyer's first-year income after property tax, over the price it paid">Cap rate</th><th>Price</th><th>$/sf</th><th>Sold</th></tr></thead>
@@ -1110,7 +1220,7 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
             {row("Operating costs", l.opex, { neg: true, per: l.sf, sub: "as budgeted" })}
             {row("Management", l.mgmt, { neg: true, per: l.sf, sub: "4% of income" })}
           </Fragment>
-        )) : <tr><td colSpan={3} className="pf-sub">Fill in your market study to see the income.</td></tr>}
+        )) : <tr><td colSpan={3} className="pf-sub">{stillToFill(p, d.draft.study).length ? "Fill in your market study to see the income." : "Working it out…"}</td></tr>}
         {y && y.contractNoi > 0 && row("Signed lease", y.contractNoi, { ...R, sub: "a contract, not an estimate" })}
         {y && net && (p.taxLoadPct > 0
           ? row("Property tax", net.tax, { ...R, neg: true, sub: p.taxAbate && p.taxAbate.pct > 0 ? `${Math.round(p.taxAbate.pct * 100)}% off for ${p.taxAbate.years} years` : undefined })
@@ -1119,9 +1229,11 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
         {row("Interest on the loan", debt, { ...R, neg: true, sub: p.commitment > 0 ? "interest-only, as quoted" : "no loan" })}
         {row("Cash after interest", net ? net.noi - debt : null, { ...R, total: true, neg: !!net && net.noi < debt })}
       </tbody></table>
+      <div className="pf-head">What it comes to <span className="pf-sub">· {sf(Math.round(gross))} gross</span></div>
       <table className="pf-table pf-returns"><tbody>
-        {row("Income given up while it lets", y ? y.forgone : null, { ...R, sub: "beyond the reserve above" })}
-        <tr><td><Gloss term="yield on cost">Yield on cost</Gloss></td><td className="mono">{net ? pct2(net.yoc) : "—"}</td><td /></tr>
+        {head("$/sf")}
+        {row("Income given up while it lets", y ? y.forgone : null, { ...G, sub: "beyond the reserve above" })}
+        <tr><td><Gloss term="yield on cost">Yield on cost</Gloss><span className="pf-sub"> income over the total cost and the income given up</span></td><td className="mono">{net ? pct2(net.yoc) : "—"}</td><td /></tr>
         {row("Worth when let", y ? y.value : null, { ...G, sub: y ? `at your ${pct2(cap)} cap rate${Math.abs(paid - cap) >= 0.005 ? `, ${pct2(paid)} with this quality's repairs` : ""}` : undefined })}
         {row("Profit", net ? net.profit : null, { ...G, total: true, neg: !!net && net.profit < 0 })}
       </tbody></table>
@@ -1132,13 +1244,13 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
 // ---------------------------------------------------------------- the strip: the result, always on screen
 
 /** What a scheme comes to, for the strip and its receipts. */
-interface Figures { cost: number; yoc: number | null; profit: number | null; cheque: number; short: number; what: Record<string, string> }
+interface Figures { area: number; cost: number; yoc: number | null; profit: number | null; cheque: number; short: number; what: Record<string, string> }
 function figuresOf(d: DeskScheme): Figures | null {
   const p = d.plan;
   if (!p) return null;
   const net = afterTax(p, yourProForma(p, d.draft.study), d.hedge);
   return {
-    cost: p.basisTotal + d.hedge, yoc: net ? net.yoc : null, profit: net ? net.profit : null, cheque: d.need.whole, short: d.short,
+    area: p.sf, cost: p.basisTotal + d.hedge, yoc: net ? net.yoc : null, profit: net ? net.profit : null, cheque: d.need.whole, short: d.short,
     // what the player chose, one string a choice: a receipt names the one that changed
     what: {
       use: d.product ? d.product.short : devUseLabel(d.use),
@@ -1157,15 +1269,16 @@ function figuresOf(d: DeskScheme): Figures | null {
       // floor area a form keeps is re-measured on every height: not a choice)
       shape: d.design.signature ? "a landmark" : !d.design.form || d.design.form === CUSTOM_FORM ? "plain block" : PLAYER_FORMS.find((f) => f.key === d.design.form)?.name ?? d.design.form,
       steps: JSON.stringify((d.design.stack?.length ?? 0) > 1 ? d.design.stack : null),
-      look: JSON.stringify({ ...d.design, form: undefined, stack: undefined, formRetained: undefined, formSkin: undefined }),
+      look: designName(d.design) ?? STREETS,
+      detail: JSON.stringify({ ...d.design, form: undefined, stack: undefined, formRetained: undefined, formSkin: undefined }),
       study: JSON.stringify(d.draft.study ?? null),
       tenant: d.prospect?.name ?? "on spec",
     },
   };
 }
-const WHAT: Record<string, string> = { use: "Use", floors: "Height", cov: "Footprint", quality: "Quality", lender: "Lender", loan: "Loan", contract: "Contract", rate: "Rate", ground: "Ground floor", mix: "Mix", shape: "Form", steps: "Steps", look: "Look", study: "Your market study", tenant: "Tenant" };
+const WHAT: Record<string, string> = { use: "Use", floors: "Height", cov: "Footprint", quality: "Quality", lender: "Lender", loan: "Loan", contract: "Contract", rate: "Rate", ground: "Ground floor", mix: "Mix", shape: "Form", steps: "Your own steps", look: "Design", detail: "Materials and details", study: "Your market study", tenant: "Tenant" };
 /** The choices whose before and after read as words (the rest are named, not spelled out). */
-const SPELT = new Set(["use", "floors", "cov", "quality", "lender", "loan", "contract", "rate", "tenant", "shape"]);
+const SPELT = new Set(["use", "floors", "cov", "quality", "lender", "loan", "contract", "rate", "tenant", "shape", "look"]);
 
 /**
  * A RECEIPT: what one change did to the four figures. Null when the player
@@ -1179,13 +1292,15 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
   const shape = ks.includes("floors") || ks.includes("cov");
   // (steps re-fitted to a new height or a new form are that change's doing, not a second one)
   // (and no loan has no lender: the loan's own line says it)
-  const named = ks.filter((k) => k !== "floors" && k !== "cov" && !(k === "steps" && (shape || ks.includes("shape"))) && !(k === "lender" && ks.includes("loan") && now.what.lender === "no loan"));
+  const named = ks.filter((k) => k !== "floors" && k !== "cov" && !(k === "steps" && (shape || ks.includes("shape"))) && !(k === "lender" && ks.includes("loan") && now.what.lender === "no loan")
+    && !(k === "detail" && (shape || ks.length > 1)));
   const head = [
     ...(shape ? [`${now.what.floors} on ${now.what.cov} (was ${was.what.floors} on ${was.what.cov.replace(" of the lot", "")})`] : []),
     ...named.map((k) => (SPELT.has(k) ? `${WHAT[k]}: ${was.what[k]} → ${now.what[k]}` : WHAT[k])),
   ].join(" · ");
   const rows: { k: string; v: string; tone?: "good" | "bad" }[] = [];
   const money = (k: string, a: number, b: number, tone?: (up: boolean) => "good" | "bad") => { if (Math.abs(b - a) >= 500) rows.push({ k, v: `${b > a ? "+" : "−"}${usd(Math.abs(b - a))}`, tone: tone?.(b > a) }); };
+  if (Math.abs(now.area - was.area) >= 50) rows.push({ k: "floor area", v: `${now.area > was.area ? "+" : "−"}${sf(Math.abs(now.area - was.area))}` });
   money("cost", was.cost, now.cost);
   if (was.yoc !== null && now.yoc !== null && Math.abs(now.yoc - was.yoc) >= 0.005) rows.push({ k: "yield", v: `${pct2(was.yoc)} → ${pct2(now.yoc)}`, tone: now.yoc > was.yoc ? "good" : "bad" });
   // the study's last figure going in: the returns appear, they do not change
@@ -1209,21 +1324,24 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
 type Receipt = ReturnType<typeof receiptOf>;
 /** The last change's receipt: live while a drag is in hand (`trying`), otherwise shown for four seconds after the change. */
 function useReceipt(now: Figures | null, trying: boolean): Receipt {
-  const kept = useRef<Figures | null>(now);
+  const kept = useRef<Figures | null>(now), live = useRef<Receipt>(null), clear = useRef(0);
   const [last, setLast] = useState<Receipt>(null);
   // (keyed on what the figures say, not on the object: a caller may rebuild equal figures every render)
   const key = now ? JSON.stringify(now) : "";
   useEffect(() => {
-    if (trying) return;
+    // (no figures: the engine is working them out. The change is counted from the last ones to the next)
+    if (trying || !now) return;
     const r = receiptOf(kept.current, now);
     kept.current = now;
     if (!r) return;
+    window.clearTimeout(clear.current);
     setLast(r);
-    const t = window.setTimeout(() => setLast(null), 4000);
-    return () => window.clearTimeout(t);
+    clear.current = window.setTimeout(() => setLast(null), 4000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, trying]);
-  return trying ? receiptOf(kept.current, now) : last;
+  useEffect(() => () => window.clearTimeout(clear.current), []);
+  if (!trying) live.current = null; else if (now) live.current = receiptOf(kept.current, now);
+  return trying ? live.current : last;
 }
 const stripFig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean, title?: string) => <div className="pf-strip-fig" title={title}><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={bad ? "pf-bad" : ""}>{sub}</em>}</div>;
 /** What "to spare" is counted from. */
@@ -1242,23 +1360,23 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
   const { d } = st;
   const p = d.plan;
   const now = useMemo(() => figuresOf(d), [nativeReadsVersion(), d]);
-  const rcpt = useReceipt(now, st.trying);
+  const rcpt = useReceipt(d.waiting ? null : now, st.trying);
   const fig = stripFig;
-  const ask = <button type="button" className="pf-link" style={{ margin: 0 }} onClick={onStudy}>fill in your study</button>;
+  const ask = p && stillToFill(p, d.draft.study).length === 0 ? "working it out…" : <button type="button" className="pf-link" style={{ margin: 0 }} onClick={onStudy}>fill in study</button>;
   const [taken, take] = useTaken(game);
   return (
-    <div className="pf-strip" data-trying={st.trying || undefined}>
+    <div className="pf-strip" data-trying={st.trying || undefined} data-waiting={d.waiting || undefined}>
       {p ? (
         <div className="pf-strip-figs">
           {fig("Total cost", usd(p.basisTotal + d.hedge), `takes ${p.months} months`)}
           {fig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "—", now?.yoc != null ? "on your figures" : ask)}
           {fig("Profit", now?.profit != null ? signed(now.profit) : "—", now?.profit != null ? "on your figures" : ask, (now?.profit ?? 0) < 0)}
-          {fig("Your cash", usd(d.need.whole), d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
+          {fig("Your cash", d.waiting && !(d.need.whole > 0) ? "…" : usd(d.need.whole), d.waiting && !(d.need.whole > 0) ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying || taken} title={d.why ?? undefined} onClick={() => { take(); breakGround(d, bbl); }}>
-        {d.why ? offLabel(d, usd) : taken ? "Breaking ground…" : `Break ground · ${usd(d.need.dayOne)} today`}
+        {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground…" : `Break ground · ${usd(d.need.dayOne)} today`}
       </button>
       {p && <CashLater p={p} margin={d.need.margin} what="builds" />}
     </div>
@@ -1291,7 +1409,7 @@ function Cheque({ d }: { d: DeskScheme }) {
   return (
     <div className="pf-cheque" title={`All of it: ${usd(d.plan.equity)} of the building cost, the lender's fee of ${usd(d.plan.pointsCost)}, ${usd(d.need.margin)} (6%) kept back for overruns${d.hedge > 0 ? `, ${usd(d.hedge)} for the rate ${d.takeout === "fixed" ? "lock" : "cap"}` : ""}${d.siteDebt > 0 ? `, and ${usd(d.siteDebt)} to repay the loan on the land` : ""}. ${usd(d.need.dayOne)} of it leaves today.`}>
       <div className="pf-cheque-h">
-        <span>Your cash <b className="pf-mono">{usd(need)}</b></span>
+        <span>You need <b className="pf-mono">{usd(need)}</b></span>
         {d.purse.closed ? <span className="pf-bad">{d.purse.closed}</span>
           : d.short > 0 ? <span className="pf-bad">short {usd(d.short)}</span>
           : <span className="pf-good">{usd(have - need)} to spare</span>}
@@ -1302,8 +1420,7 @@ function Cheque({ d }: { d: DeskScheme }) {
         <b className="pf-cheque-day" style={{ left: w(d.need.dayOne) }} />
       </div>
       <div className="pf-cheque-k"><span>{below > 0 ? `your cash is ${usd(below)} below zero${have > 0 ? `, and your line of credit has ${usd(have)} left` : ""}` : `you have ${usd(have)}${line > 0 ? `, ${usd(line)} of it from your line of credit` : ""}`}</span></div>
-      <div className="pf-cheque-k"><span>{loan > 0 ? `the loan covers ${usd(loan)} of ${usd(d.plan.costTotal + d.plan.interestReserve)}` : "no loan: all your own cash"}</span></div>
-      <div className="pf-cheque-k"><span>{usd(d.need.dayOne)} today + {usd(d.plan.equity - d.plan.equityAtClose)} as it builds + {usd(d.need.margin)} kept back for overruns</span></div>
+      <div className="pf-cheque-k"><span>{loan > 0 ? `the loan covers ${usd(loan)} of the ${usd(d.plan.costTotal + d.plan.interestReserve)} the bank counts (the work and the interest, not the land)` : "no loan: all your own cash"}</span></div>
     </div>
   );
 }
@@ -1373,22 +1490,26 @@ function QualityLever({ st }: { st: Studio }) {
   const { d } = st;
   const custom = !!d.grades;
   const tier = buildTier(d.spec);
+  const seen = useRef<Record<string, { need: number | null; short: number; hedge: number }>>({});
   // what each quality costs (the kept scheme's: a try-out does not ask)
-  const rows = useKept(() => d.tiers, [d], st.trying || !d.tiers);
+  const rows = useKept(() => d.tiers, [d], st.trying || d.waiting || !d.tiers);
   // the cheque at each quality, on this height, use and loan (deskScheme, the desk's own)
   const needs = useKept(() => BUILD_TIERS.map((t) => {
     if (t.spec === d.spec && !custom) return { key: t.key, need: d.need.whole, short: d.short, hedge: d.hedge };
     const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, grades: undefined, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
-    return { key: t.key, need: x.need.whole, short: x.short, hedge: x.hedge };
-  }), [game, parcels, d], st.trying);
+    return x.waiting ? { key: t.key, need: null, short: 0, hedge: 0 } : { key: t.key, need: x.need.whole, short: x.short, hedge: x.hedge };
+  }), [game, parcels, d], st.trying || d.waiting);
   return (
     <div className={"pf-choices" + (st.trying ? " pf-waits" : "")}>
       {BUILD_TIERS.map((t) => {
         const r = rows?.find((x) => x.key === t.key);
         const m = needs.find((x) => x.key === t.key);
-        const money = m ? (m.short > 0 ? `short ${usd(m.short)}` : `your cash ${usd(m.need)}`) : undefined;
+        // (a grade not priced yet shows what it last cost, or that it is being worked out: never a stand-in)
+        if (m?.need != null) seen.current[t.key] = m;
+        const last = m?.need != null ? m : seen.current[t.key];
+        const money = !last ? "working it out…" : last.short > 0 ? `short ${usd(last.short)}` : `your cash ${usd(last.need!)}`;
         return <Choice key={t.key} on={!custom && tier.key === t.key} now={false} label={t.label} blurb={QUALITY_NOTE[t.key]}
-          right={<>{r && r.cost > 0 && `costs ${usd(r.cost + (m?.hedge ?? 0))} · `}<span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec, grades: undefined })} />;
+          right={<>{r && r.cost > 0 && `costs ${usd(r.cost + (last?.hedge ?? 0))} · `}<span className={last && last.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec, grades: undefined })} />;
       })}
       <Choice on={custom} now={false} label="Custom"
         blurb={custom ? `Each part to its own grade. About ${tier.label} overall${d.plan ? `, costs ${usd(d.plan.basisTotal + d.hedge)}` : ""}.` : "Choose a grade for each part of the building."}
@@ -1447,49 +1568,57 @@ function LoanLever({ st, index }: { st: Studio;
   const econ = useStore((s) => s.game)!.econ;
   const { d } = st;
   const plan = d.plan;
+  const asked = readsUnanswered();
   const later = plan && plan.commitment > 0 ? takeoutRead(econ, plan, d.takeout) : null;
+  const hedge = plan && plan.commitment > 0 ? { cap: takeoutHedgeCost(plan, "cap"), fixed: takeoutHedgeCost(plan, "fixed") } : null;
+  const unread = readsUnanswered() !== asked;       // (no price before the engine has one)
   return (
     <>
-      <div className="pf-choices pf-two">
-        <Choice on={d.contract === "gmp"} now={false} label="Guaranteed max price" blurb="The builder pays for most overruns" onPick={() => st.set({ contract: "gmp" })} />
-        <Choice on={d.contract === "costplus"} now={false} label="Cost-plus" blurb="Costs less. You pay for overruns and rising prices" onPick={() => st.set({ contract: "costplus" })} />
-      </div>
-      {/* THE BUILDER AND ITS BID (contractors.ts tenderQuote): the job is priced on the lowest bid it draws today, and signs at it */}
-      {plan?.bid && (
-        <div className="pf-builder">
-          <div className="pf-ask-top"><span>Builder</span><b>{plan.bid.name}</b></div>
+      {plan && plan.ltcMax > 0 && (
+        <div className="pf-loan">
+          <div className="pf-ask-top"><span><Gloss term="construction loan">Construction loan</Gloss></span><b>{plan.commitment > 0 ? `${usd(st.trying || d.waiting ? plan.ltcMax * d.ltcWant * (plan.costTotal + plan.interestReserve) : plan.commitment)} · ${Math.round(plan.ltcMax * d.ltcWant * 100)}% of cost` : "none"}</b></div>
+          <div className="pf-range-wrap"><input type="range" className="pf-range" min={0} max={1} step={0.05} value={d.ltcWant} aria-label="Construction loan" onChange={(e) => st.set({ ltcWant: +e.target.value })} /></div>
+          <div className="pf-loan-ends"><span>no loan</span><span>the most it lends: {Math.round(plan.ltcMax * 100)}%</span></div>
           <div className="pf-fx-note">
-            The lowest bid on this job today, {bidWord(plan.bid.markup)} what the work costs the builder{index !== undefined && Number.isFinite(index) ? ` (the city's average is ${bidWord(index)})` : ""}.
-            {" "}{plan.bid.gc === OUT_OF_TOWN
-              ? "No builder in the city has the crews free for a job this size, so this one comes from out of town and charges for it."
-              : "The busier a builder is, the more it charges."} {d.contract === "gmp" ? "You sign at this price when you break ground." : "You agree this markup when you break ground. The work itself costs what labor and materials cost as it is built."}
+            {plan.commitment > 0 ? `${pct2(plan.ratePct)} while it builds, a fee of ${usd(plan.pointsCost)}, and ${usd(plan.interestReserve)} set aside to pay the interest.` : "You pay for the whole job yourself."}
+            {plan.ltcSizedBy && plan.ltcSizedBy.test !== "cost" ? ` It lends no more than ${plan.ltcSizedBy.test === "takeout" ? "the rent it expects can pay for" : plan.ltcSizedBy.test === "value" ? "its own appraisal of the finished building allows" : "the signed lease can pay for"}.` : ""}
           </div>
         </div>
       )}
+      {plan && !(plan.ltcMax > 0) && <div className="pf-lever-text pf-dim">{plan.lenderNote ?? "No lender will lend on this job."}</div>}
       {d.quotes.length > 0 && <LenderLadder st={st} />}
       {plan && plan.ltcMax > 0 && (
-        <>
-          <div className="pf-ask-top"><span><Gloss term="construction loan">Construction loan</Gloss></span><b>{Math.round(plan.ltcMax * d.ltcWant * 100)}% of cost · {usd(plan.commitment)}</b></div>
-          <div className="pf-range-wrap"><input type="range" className="pf-range" min={0} max={1} step={0.05} value={d.ltcWant} aria-label="Construction loan" onChange={(e) => st.set({ ltcWant: +e.target.value })} /></div>
-          <div className="pf-ask-top"><span>Rate once it opens</span><b>{later ? `${pct2(later.ratePct)} today` : "—"}</b></div>
+        <div className="pf-loan">
+          <div className="pf-ask-top"><span>Rate once it opens</span><b>{unread ? "…" : later ? `${pct2(later.ratePct)} today` : "—"}</b></div>
           <div className="pf-amt-marks">
             {(["float", "cap", "fixed"] as const).map((k) => {
               const off = !(plan.commitment > 0) || (k === "float" && takeoutHedgeRequired(plan));
               return <button key={k} type="button" className={"pf-amt-mark" + (d.takeout === k ? " on" : "")} disabled={off}
                 title={!(plan.commitment > 0) ? "Take a loan first." : k === "float" && takeoutHedgeRequired(plan) ? "This lender requires a cap or a lock." : RATE_NOTE[k]}
-                onClick={() => st.set({ takeout: k })}>{k === "float" ? "Float" : k === "cap" ? "Rate cap" : "Fixed lock"} {k !== "float" && plan.commitment > 0 ? usd(takeoutHedgeCost(plan, k)) : ""}</button>;
+                onClick={() => st.set({ takeout: k })}>{k === "float" ? "Float" : k === "cap" ? "Rate cap" : "Fixed lock"} {k !== "float" && hedge ? (unread ? "…" : usd(hedge[k])) : ""}</button>;
             })}
           </div>
           <div className="pf-fx-note">
-            {plan.commitment > 0 ? <>{RATE_NOTE[d.takeout]}{takeoutHedgeRequired(plan) ? " This lender requires a cap or a lock." : ""} It applies to the <Gloss term="takeout loan">takeout loan</Gloss>, which replaces this one when the building opens.</> : "Take a loan first."}
+            {plan.commitment > 0 ? <>{RATE_NOTE[d.takeout]}{takeoutHedgeRequired(plan) ? " This lender requires a cap or a lock." : ""} It is for the <Gloss term="takeout loan">takeout loan</Gloss>, which replaces this one when the building opens.</> : "Take a loan first."}
           </div>
-          <div className="pf-fx-note">
-            {plan.commitment > 0 ? `${plan.lender}: ${pct2(plan.ratePct)} while it builds, a fee of ${usd(plan.pointsCost)}, and ${usd(plan.interestReserve)} set aside to pay the interest.` : `No loan. ${plan.lender} offers up to ${Math.round(plan.ltcMax * 100)}% of the cost.`}
-            {plan.ltcSizedBy && plan.ltcSizedBy.test !== "cost" ? ` It lends no more than ${plan.ltcSizedBy.test === "takeout" ? "the rent it expects can pay for" : plan.ltcSizedBy.test === "value" ? "its own appraisal of the finished building allows" : "the signed lease can pay for"}.` : ""}
-          </div>
-        </>
+        </div>
       )}
-      {plan && !(plan.ltcMax > 0) && <div className="pf-lever-text pf-dim">{plan.lenderNote ?? "No lender will lend on this job."}</div>}
+      <div className="pf-loan">
+        <div className="pf-ask-top"><span>Contract with the builder</span><b>{plan?.bid?.name}</b></div>
+        <div className="pf-choices pf-two">
+          <Choice on={d.contract === "gmp"} now={false} label="Guaranteed max price" blurb="The builder pays for most overruns" onPick={() => st.set({ contract: "gmp" })} />
+          <Choice on={d.contract === "costplus"} now={false} label="Cost-plus" blurb="Costs less. You pay for overruns and rising prices" onPick={() => st.set({ contract: "costplus" })} />
+        </div>
+        {/* THE BUILDER AND ITS BID (contractors.ts tenderQuote): the job is priced on the lowest bid it draws today, and signs at it */}
+        {plan?.bid && (
+          <div className="pf-fx-note">
+            The lowest bid today: {bidWord(plan.bid.markup)} what the work costs the builder{index !== undefined && Number.isFinite(index) ? ` (the city's average is ${bidWord(index)})` : ""}.
+            {" "}{plan.bid.gc === OUT_OF_TOWN
+              ? "No builder in the city has the crews free for a job this size, so this one comes from out of town and charges for it."
+              : "The busier a builder is, the more it charges."} {d.contract === "gmp" ? "You sign at this price when you break ground." : "You agree this markup when you break ground. The work itself costs what labor and materials cost as it is built."}
+          </div>
+        )}
+      </div>
     </>
   );
 }
@@ -1509,11 +1638,11 @@ function LenderLadder({ st }: { st: Studio }) {
   // (every other desk's terms are a scheme re-priced: on release, not on each move of a drag — useKept)
   const rows = useKept(() => d.quotes.map((q) => {
     const open = q.open && q.ltcMax > 0.02;
-    if (!open) return { q, open, ltc: 0, loan: 0, need: 0, short: 0, sized: undefined as string | undefined };
+    if (!open) return { q, open, ltc: 0, loan: 0, need: 0, short: 0, sized: undefined as string | undefined, wait: false };
     const x = d.bank === q.lender && d.ltcWant >= 0.999 ? d : deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ltcWant: 1, bank: q.lender, contract: d.contract, product: d.product?.key }, false);
     const p = x.plan;
-    return { q, open: !!p && p.ltcMax > 0, ltc: p?.ltcMax ?? 0, loan: p?.commitment ?? 0, need: x.need.whole, short: x.short, sized: p?.ltcSizedBy?.test };
-  }).sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || b.ltc - a.ltc), [game, parcels, d], st.trying);
+    return { q, open: x.waiting || (!!p && p.ltcMax > 0), ltc: p?.ltcMax ?? 0, loan: p?.commitment ?? 0, need: x.need.whole, short: x.short, sized: p?.ltcSizedBy?.test, wait: x.waiting };
+  }).sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || b.ltc - a.ltc), [game, parcels, d], st.trying || d.waiting);
   const picked = d.plan?.lender ?? d.bank;
   const SIZED: Record<string, string> = { takeout: "limited by the rent it expects", value: "limited by its appraisal", lease: "limited by the signed lease" };
   return (
@@ -1523,9 +1652,9 @@ function LenderLadder({ st }: { st: Studio }) {
         <button key={r.q.lender} type="button" className={"pf-lend-row" + (r.q.lender === picked ? " on" : "") + (r.open ? "" : " off")} disabled={!r.open}
           title={r.open ? `${r.q.lender}: up to ${Math.round(r.ltc * 100)}% of cost (${usd(r.loan)}) at ${pct2(r.q.ratePct)}, for a fee of ${(r.q.points * 100).toFixed(1)}% of the loan${r.sized && r.sized !== "cost" ? `, ${SIZED[r.sized] ?? ""}` : ""}. Your cash with its full loan: ${usd(r.need)}.` : (r.q.why ?? "Will not lend on this job.")}
           onClick={() => { if (r.open) st.set({ bank: r.q.lender }); }}>
-          <span className="pf-lend-name">{r.q.lender}<em>{r.open ? `${pct2(r.q.ratePct)} · ${(r.q.points * 100).toFixed(1)}% fee` : (r.q.why ?? "will not lend")}</em></span>
-          <span className="pf-lend-bar">{r.open && <><i style={{ width: `${Math.round(r.ltc * 100)}%` }} /><b>{Math.round(r.ltc * 100)}%{r.sized && r.sized !== "cost" ? "*" : ""}</b></>}</span>
-          <span className={"pf-lend-need" + (r.open && r.short > 0 ? " pf-bad" : "")}>{r.open ? (r.short > 0 ? `short ${compact(r.short)}` : compact(r.need)) : "—"}</span>
+          <span className="pf-lend-name">{r.q.lender}<em>{r.open ? `${pct2(r.q.ratePct)} · ${(r.q.points * 100).toFixed(1)}% fee` : (r.q.why ?? "will not lend on this job")}</em></span>
+          <span className="pf-lend-bar">{r.open && !r.wait && <><i style={{ width: `${Math.round(r.ltc * 100)}%` }} /><b>{Math.round(r.ltc * 100)}%{r.sized && r.sized !== "cost" ? "*" : ""}</b></>}</span>
+          <span className={"pf-lend-need" + (r.open && r.short > 0 ? " pf-bad" : "")}>{r.wait ? "…" : r.open ? (r.short > 0 ? `short ${compact(r.short)}` : compact(r.need)) : "—"}</span>
         </button>
       ))}
       {rows.some((r) => r.sized && r.sized !== "cost") && <div className="pf-fx-note">* lends less than usual here: it goes by the rent it expects, its own appraisal or the signed lease.</div>}
@@ -1538,14 +1667,15 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
   const { d } = st;
   const held = game.holdings[bbl];
   const offer = held?.btsOffer;
-  const [termY, setTermY] = useState(() => btsTermY(offer?.termY));
+  const [own, setTermY] = useState<number | null>(null);
+  const termY = own ?? Math.max(BTS_TERM_MIN_Y, btsTermY(offer?.termY));
   const raise = game.raises?.[bbl];
   const [use, floors, cov] = d.commitArgs;
   const street = use !== "mixed" ? d.plan?.useLines?.[use]?.street ?? 0 : 0;
   const s = useStore.getState();
   return (
     <>
-      {d.use === "multifamily" ? <div className="pf-lever-text pf-dim">Only offices, shops and industrial buildings can be built for one tenant.</div>
+      {d.use === "multifamily" ? <div className="pf-lever-text pf-dim">Homes are let one by one once the building opens. Offices, shops and industrial buildings can be built for one tenant.</div>
         : d.use === "mixed" || d.product ? <div className="pf-lever-text pf-dim">Only a street building with one use can be built for one tenant.</div>
         : d.prospect ? (
           <>
@@ -1657,7 +1787,7 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
         <JobRow k="Ground broke" v={monthLabel(j.startM)} />
         <JobRow k="Opens" v={monthLabel(j.deliverM)} bad={j.slipM > 0}
           sub={j.slipM > 0 ? `first promised ${monthLabel(j.promisedM)}: ${months(j.slipM)} late` : "on time"} />
-        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="Changes to the work, delays, and a builder that failed and had to be replaced." />
+        <JobRow k="Delays and changes" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="Changes to the work, delays, and a builder that failed and had to be replaced." />
         {j.setbackList && j.setbackList.length > 0 && (
           <ul className="pf-job-log">
             {j.setbackList.map((x, i) => (
@@ -1725,6 +1855,14 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
   const { bbl } = f;
   const dev = game.developments[bbl];
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
+  // an opened lever comes into the box whole, or from its top where it is taller
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const b = box.current, l = b?.querySelector<HTMLElement>(".pf-lever.on");
+    if (!b || !l) return;
+    const at = l.getBoundingClientRect(), of = b.getBoundingClientRect();
+    if (at.top < of.top || at.bottom > of.bottom) b.scrollBy({ top: Math.min(at.top - of.top - 4, Math.max(at.bottom - of.bottom + 8, at.top < of.top ? -1e6 : 0)), behavior: "smooth" });
+  }, [lever]);
   if (dev) return <JobBench f={f} game={game} parcels={parcels} dev={dev} lever={lever} toggle={toggle} />;
   // (without the file's own opener, its tabs: Leasing, Money and Deal are the same three benches)
   const to: ToBench = onBench ?? ((mode) => useStore.getState().openProperty(bbl, mode === "full" ? "leasing" : mode === "debt" ? "money" : "deal"));
@@ -1737,43 +1875,29 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
       </div>
     );
   }
+  // nothing is drawn yet: the first screen (UsePicker) has the whole choice
+  if (st.fresh) return null;
   const { d } = st;
   const plan = d.plan;
   const tier = buildTier(d.spec);
-  const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode, tone?: "warn") => <Lever key={k} label={label} value={st.fresh && k !== "use" ? "—" : v} tone={st.fresh ? undefined : tone} off={st.fresh && k !== "use"} open={st.fresh ? k === "use" : lever === k} onToggle={() => toggle(k)}>{body}</Lever>;
-  const missing = plan ? studyMissing(plan, d.draft.study ?? {}) : [];
+  const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode, tone?: "warn") => <Lever key={k} label={label} value={v} tone={tone} open={lever === k} onToggle={() => toggle(k)}>{body}</Lever>;
+  const missing = plan ? stillToFill(plan, d.draft.study) : [];
   // THE LEVERS, IN THE ORDER THE WORK GOES: what it is, how good, what the
   // market will pay, who lends, who it is for, and the whole sum (how it is
   // shaped and how it looks is the Design panel's, under the drawing).
   return (
     <div className="pf-build-shell">
-      <div className="pf-bench pf-build">
+      <div className="pf-bench pf-build" ref={box}>
         {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
-        {L("use", "Use", st.fresh ? "pick one" : d.product ? d.product.short : devUseLabel(d.use), st.fresh ? <FirstUse st={st} /> : <UseLever st={st} />)}
+        {L("use", "Use", d.product ? d.product.short : devUseLabel(d.use), <UseLever st={st} />)}
         {L("tier", "Quality", d.grades ? "Custom" : tier.label, <QualityLever st={st} />)}
         {L("study", "Market study", !plan ? "—" : missing.length ? `${missing.length} to fill in` : "yours, complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan at ${pct2(plan.ratePct)}` : "no loan") : "—", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
-        {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising money" : game.holdings[bbl]?.btsOffer ? "listed for a tenant" : "no tenant yet", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
-        {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `${usd(y.noi)} a year, on your study` : "costs only so far"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
+        {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising money" : game.holdings[bbl]?.btsOffer ? "listed for a tenant" : d.use === "multifamily" ? "let when it opens" : d.use === "mixed" || d.product ? "paid by you" : "no tenant yet", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
+        {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `${usd(y.noi)} a year, on your study` : missing.length ? "costs only so far" : "working it out…"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
       </div>
-      {st.fresh
-        ? <div className="pf-strip"><button type="button" className="btn btn-buy pf-ground" disabled>Pick a use to start drawing</button></div>
-        : <ResultStrip key={bbl} st={st} bbl={bbl} onStudy={() => setLever("study")} />}
+      <ResultStrip key={bbl} st={st} bbl={bbl} onStudy={() => setLever("study")} />
     </div>
-  );
-}
-
-/** The first choice on a lot nothing is drawn on: the uses the district hosts here, none picked. */
-function FirstUse({ st }: { st: Studio }) {
-  useNativeReads();
-  const { rec, legal } = st.d;
-  return (
-    <>
-      <div className="pf-lever-text">Nothing is drawn yet. The drawing shows the building each use would start from.</div>
-      <div className="pf-amt-marks">
-        {legal.map((u) => <button key={u} type="button" className="pf-amt-mark" onClick={() => st.set(startOf(rec, u))}>{devUseLabel(u)}</button>)}
-      </div>
-    </>
   );
 }
 
@@ -1813,12 +1937,12 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const net = plan ? afterTax(plan, yourProForma(plan, study)) : null;
   const [taken, take] = useTaken(game);
   const now: Figures | null = plan ? {
-    cost: plan.basisTotal, yoc: net ? net.yoc : null, profit: net ? net.profit : null, cheque: need, short,
+    area: plan.sf, cost: plan.basisTotal, yoc: net ? net.yoc : null, profit: net ? net.profit : null, cheque: need, short,
     what: { use: target === "mixed" ? "Mixed use" : "Apartments", study: JSON.stringify(study) },
   } : null;
   const rcpt = useReceipt(now, false);
   const studyAt = useRef<HTMLDivElement>(null);
-  const ask = <button type="button" className="pf-link" style={{ margin: 0 }} onClick={() => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>fill in your study</button>;
+  const ask = <button type="button" className="pf-link" style={{ margin: 0 }} onClick={() => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>fill in study</button>;
   return (
     <div className="pf-build-shell">
       <div className="pf-bench pf-build">
@@ -1876,10 +2000,12 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   );
 }
 
-/** The year the scheme completes, for the 3D model on the stage. */
+/** The share of the lot the scheme stands on: a standard building's is its plan's own. */
+const coverageOf = (d: DeskScheme) => (d.waiting && !d.product ? d.cov : d.plan?.coverage ?? d.cov);
+/** The scheme as the 3D model draws it, in the year it completes. */
 export function previewOf(d: DeskScheme, bbl: string, month: number) {
   const plan = d.plan;
   if (!plan || d.floors < 1) return null;
   const cls = mainUse(plan.mix);
-  return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: plan.coverage ?? d.cov, design: d.design, cls, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + plan.months) / 12) };
+  return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: coverageOf(d), design: d.design, cls, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + plan.months) / 12) };
 }

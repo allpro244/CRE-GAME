@@ -1,5 +1,5 @@
 import { schemeDrag, schemeHint } from "./schemeDrag";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MutableRefObject, type ReactNode } from "react";
 import { closeDeskPreview, onWorn, requestDeskPreview, wornBy } from "@/godot/bridge";
 import { START_YEAR } from "@/shared/types";
 import { useStore, type DesignPreview } from "@/state/store";
@@ -10,18 +10,31 @@ const PREVIEW_MAX_FPS = 240;
 const FIRST_WAIT = 30000, WAIT = 15000;
 // (Godot turns the building so that az 0 faces its street front: desk_preview.gd _face)
 const framed = { el: 0.42, az: 0, zoom: 1, pan: 0 };
-type Camera = typeof framed & { spin: boolean };
+/** From the front and a little to its side, and close up on what a step of the design is about. */
+const FRONT = { ...framed, el: 0.3, az: 0.42 };
+const NEAR: Record<Part, Partial<Camera>> = { street: { el: 0.1, az: 0.3 }, wall: { el: 0.16, az: 0.3 }, top: { el: 0.72, az: 0.42 } };
+type Part = "street" | "wall" | "top";
+/** `walk`: from the pavement across the street. */
+type Camera = typeof framed & { spin: boolean; walk?: boolean };
 type Move = (change: Partial<Camera>) => void;
+/** What a view shows besides the building, as the player left it. */
+let hoodKept = true;
+/** ms a new view takes to come round, and what the picture may measure while it moves and once it stands. */
+const GLIDE = 420, MOVING = 960, STANDING = 1600;
+const ease = (k: number) => 1 - (1 - k) ** 3;
 
-export function SchemeControls({ spin, go, zoom }: { spin: boolean; go: Move; zoom?: (by: number) => void }) {
+export function SchemeControls({ spin, go, zoom, walk, home = framed, children }: { spin: boolean; go: Move; zoom?: (by: number) => void; walk?: boolean; home?: Partial<Camera>; children?: ReactNode }) {
   return (
-    <div className="btn-row" style={{ position: "absolute", right: 6, bottom: 6, gap: 4 }} onClick={(e) => e.stopPropagation()}>
+    <div className="btn-row scheme-viewer-acts" style={{ position: "absolute", right: 6, bottom: 6, gap: 4 }} onClick={(e) => e.stopPropagation()}>
+      {children}
       {zoom && <button type="button" className="btn btn-sm" title="Closer" aria-label="Zoom in" onClick={() => zoom(1.25)}>+</button>}
       {zoom && <button type="button" className="btn btn-sm" title="Further" aria-label="Zoom out" onClick={() => zoom(0.8)}>−</button>}
-      <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} title="Turntable" onClick={() => go({ spin: !spin })}>{spin ? "■" : "▶"}</button>
-      <button type="button" className="btn btn-sm" title="From the street" onClick={() => go({ el: 0.06 })}>Street</button>
-      <button type="button" className="btn btn-sm" title="From above" onClick={() => go({ el: 1.1 })}>Aerial</button>
-      <button type="button" className="btn btn-sm" title="Back to the framed view" onClick={() => go(framed)}>Reset</button>
+      <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} title={spin ? "Stop turning" : "Turn it round"} aria-label={spin ? "Stop turning" : "Turn it round"} onClick={() => go({ spin: !spin })}>{spin ? "Stop" : "Turn"}</button>
+      {walk === undefined
+        ? <button type="button" className="btn btn-sm" title="From the street" onClick={() => go({ el: 0.06 })}>Street view</button>
+        : <button type="button" className={"btn btn-sm" + (walk ? " btn-on" : "")} aria-pressed={walk} title="As you would see it walking past" onClick={() => go(walk ? { ...home, walk: false } : { el: 0.12, az: 0.35, zoom: 1, pan: 0, walk: true, spin: false })}>Street view</button>}
+      <button type="button" className="btn btn-sm" title="From above" onClick={() => go({ el: 1.1, ...(walk !== undefined && { walk: false }) })}>Aerial</button>
+      <button type="button" className="btn btn-sm" title="Back to the view it opens with" onClick={() => go({ ...home, ...(walk !== undefined && { walk: false }) })}>Reset view</button>
     </div>
   );
 }
@@ -32,6 +45,10 @@ interface Props {
   scheme?: DesignPreview;
   /** a building that stands, with who holds what on its walls */
   leases?: Leases;
+  /** the part of a scheme to look at, close up */
+  part?: Part;
+  /** what the design is called */
+  title?: string;
   onFailure: () => void;
 }
 /** The property file's table (file/leaseTable.ts leaseSkin). What the pointer lies on is named on the picture (data-k), where
@@ -45,7 +62,7 @@ export interface Leases {
 }
 interface Spot { x: number; y: number }
 
-export default function NativeSchemeViewer({ height = 300, hold = false, scheme, leases, onFailure }: Props) {
+export default function NativeSchemeViewer({ height = 300, hold = false, scheme, leases, part, title, onFailure }: Props) {
   const p = useStore((s) => scheme ?? s.designPreview);
   const month = useStore((s) => s.game?.month ?? 0);
   const tier = useStore((s) => s.designTier);
@@ -53,17 +70,27 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   const move = useRef<Move>(() => {});
   const grow = useRef<(by: number) => void>(() => {});
   const [turned, setTurned] = useState(false);
-  const [spin, setSpin] = useState(!p?.stands);      // (a scheme turns; the building that stands is looked at)
+  const [spin, setSpin] = useState(false);
+  const [walk, setWalk] = useState(false);
+  const [hood, setHoodRaw] = useState(hoodKept);
+  const setHood = (on: boolean) => { hoodKept = on; setHoodRaw(on); };
+  const [whole, setWhole] = useState(false);         // the player asked for the whole building at a step that looks at a part
+  const near = part && !whole && !walk ? part : undefined;
+  const plain = !!p?.stands;                          // (the building that stands is shown as it always was)
+  const home = plain ? framed : { ...FRONT, ...(near && NEAR[near]) };
   const image = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
-  const inputs = useRef({ p, tier, hold, leases, onFailure });
+  const inputs = useRef({ p, tier, hold, leases, onFailure, near, hood });
   // A job record can reconstruct the same scheme on every parent render. A building that stands looks the same from month
   // to month: only its leases and what it wears (works, empty shops) bring a new picture.
   const look = useSyncExternalStore(onWorn, () => (p?.stands ? wornBy(p.bbl) : ""));
-  const signature = JSON.stringify([p, tier, p?.stands ? look : month, leases?.n, leases?.segs, leases?.all, leases?.pick]);
+  const signature = JSON.stringify([p, tier, p?.stands ? look : month, leases?.n, leases?.segs, leases?.all, leases?.pick, hood]);
   useLayoutEffect(() => {
-    inputs.current = { p, tier, hold, leases, onFailure };
+    inputs.current = { p, tier, hold, leases, onFailure, near, hood };
   });
+  useLayoutEffect(() => { setWhole(false); }, [part, p?.bbl]);
+  // each step of the design is looked at where it shows
+  useLayoutEffect(() => { if (!plain) move.current({ ...FRONT, ...(near && NEAR[near]) }); }, [near, plain]);
   useLayoutEffect(() => { setLoaded(false); }, [p?.bbl]);
   useLayoutEffect(() => {
     move.current({});
@@ -71,8 +98,10 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
 
   useEffect(() => {
     const host = box.current!;
-    const camera = { ...framed, spin: !inputs.current.p?.stands };
+    const camera: Camera = { ...(inputs.current.p?.stands ? framed : { ...FRONT, ...(inputs.current.near && NEAR[inputs.current.near]) }), spin: false, walk: false };
     let pending = false, dirty = true, stopped = false, first = true;
+    // A NEW VIEW COMES ROUND rather than jumping there, and a view that has come to rest is drawn again at its full size
+    let glide: { from: Camera; to: Partial<Camera>; at: number } | null = null, rest = 0, sharp = false;
     let last = -Infinity, next = 0, timeout = 0;
     let cancel: (() => void) | undefined;
     // THE LEASES UNDER THE POINTER. Godot finds what it lies on, lights it in the picture it sends back and says which one
@@ -97,18 +126,27 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
     const schedule = () => {
       if (stopped || pending || next || document.hidden) return;
       const { p, hold } = inputs.current;
-      if (!p || (!dirty && (!camera.spin || hold))) return;
+      if (!p || (!dirty && !glide && (!camera.spin || hold))) return;
       const wait = last + 1000 / PREVIEW_MAX_FPS - performance.now();
       if (wait <= 0) draw();
       else next = window.setTimeout(draw, Math.ceil(wait));
     };
     const draw = () => {
       next = 0;
-      const { p, hold, tier, leases } = inputs.current;
+      const { p, hold, tier, leases, near, hood } = inputs.current;
       const w = host.clientWidth, h = host.clientHeight;
       if (!p || !w || !h || document.hidden || stopped) return;
-      const scale = Math.min(window.devicePixelRatio || 1, 960 / Math.max(w, h));
       const now = performance.now();
+      if (glide) {
+        const { from, to, at } = glide, k = Math.min(1, (now - at) / GLIDE);
+        for (const q of ["az", "el", "zoom", "pan"] as const) if (to[q] !== undefined) camera[q] = from[q] + (to[q]! - from[q]) * ease(k);
+        if (k >= 1) glide = null;
+      }
+      const scale = Math.min(window.devicePixelRatio || 1, (sharp ? STANDING : MOVING) / Math.max(w, h));
+      window.clearTimeout(rest);
+      if (!sharp && !p.stands && !camera.spin && !glide && scale < Math.min(window.devicePixelRatio || 1, STANDING / Math.max(w, h)))
+        rest = window.setTimeout(() => { sharp = dirty = true; schedule(); }, 260);
+      sharp = false;
       if (camera.spin && !hold && Number.isFinite(last)) camera.az += Math.min(150, now - last) * 0.00025;
       last = now;
       dirty = false;
@@ -127,13 +165,16 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
           az: camera.az, el: camera.el, zoom: camera.zoom, pan: camera.pan,
           width: Math.max(64, Math.round(w * scale)), height: Math.max(64, Math.round(h * scale)),
           tier: tier ? [tier.f0, tier.f1] : undefined,
+          ...(!p.stands && { part: near, walk: camera.walk, hood }),
           ...(leases && { across: w, down: h, hot: number(hot), pick: number(leases.pick) }),
           ...(at && box && { at: [(at.x - box.left) / box.width, (at.y - box.top) / box.height] }),
-        }, (jpeg, { k, same }) => {
+        }, (jpeg, { k, same, more }) => {
           if (stopped) return;
           window.clearTimeout(timeout);
           pending = first = false;
           if (!jpeg && !same) return fail();
+          // (the block round it is still going up: ask again for the picture with it)
+          if (more) window.setTimeout(() => { dirty = true; schedule(); }, 120);
           // Stream into the image directly. A camera frame shouldn't rerender
           // the controls or serialize the scheme again in React.
           if (jpeg && inputs.current.p?.bbl === p.bbl && image.current) {
@@ -153,21 +194,31 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       } catch { fail(); }
     };
     const go: Move = (change) => {
-      Object.assign(camera, change);
+      const { az, el, zoom, pan, ...rest } = change, view = { az, el, zoom, pan };
+      const moved = !inputs.current.p?.stands && !first && Object.values(view).some((v) => v !== undefined);
+      // (the way round is the short one)
+      if (moved && az !== undefined) { const turn = 2 * Math.PI; camera.az -= Math.round((camera.az - az) / turn) * turn; }
+      Object.assign(camera, moved ? rest : change);
+      if (moved) glide = { from: { ...camera }, to: view, at: performance.now() };
       if (change.spin !== undefined) setSpin(change.spin);
+      if (change.walk !== undefined) setWalk(change.walk);
+      sharp = false;
       dirty = true;
       schedule();
     };
+    /** the hand on it: there at once */
+    const hand: Move = (change) => { glide = null; Object.assign(camera, change); dirty = true; schedule(); };
     move.current = go;
     const releaseDrag = schemeDrag(host, () => go({ spin: false }), (dx, dy, pan) => {
       if (pan) {
         const delta = 1.3 * dy / (Math.max(1, host.clientHeight) * camera.zoom);
-        go({ pan: Math.max(-0.5, Math.min(0.5, camera.pan + delta)) });
+        hand({ pan: Math.max(-0.5, Math.min(0.5, camera.pan + delta)) });
       } else {
-        go({ az: camera.az - dx * 0.008, el: Math.max(0.03, Math.min(1.45, camera.el + dy * 0.006)) });
+        // (at the pavement the hand turns the head: up looks up)
+        hand({ az: camera.az - dx * (camera.walk ? 0.004 : 0.008), el: camera.walk ? Math.max(-0.1, Math.min(1.2, camera.el + dy * 0.004)) : Math.max(0.03, Math.min(1.45, camera.el + dy * 0.006)) });
       }
     });
-    const zoom = (by: number) => go({ zoom: Math.max(0.55, Math.min(3.5, camera.zoom * by)) });
+    const zoom = (by: number) => hand({ zoom: Math.max(0.55, Math.min(3.5, camera.zoom * by)) });
     grow.current = zoom;
     const wheel = (e: WheelEvent) => {
       // (in a file the wheel is the page's until the building has been taken hold of)
@@ -224,6 +275,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
     return () => {
       stopped = true;
       window.clearTimeout(next);
+      window.clearTimeout(rest);
       window.clearTimeout(timeout);
       releaseDrag();
       cancel?.();
@@ -246,14 +298,20 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       <div ref={box} title={leases ? undefined : schemeHint} className="scheme-viewer-canvas" style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", background: "#c9d6e2", cursor: "grab", touchAction: "none" }}>
         {p && <img key={p.bbl} ref={image} alt="Building preview" draggable={false} onError={onFailure}
           onLoad={loaded ? undefined : () => setLoaded(true)}
-          style={{ display: loaded ? "block" : "none", width: "100%", height: "100%" }} />}
+          style={{ display: loaded ? "block" : "none", width: "100%", height: "100%", objectFit: "cover" }} />}
         {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>Raising the building…</div>}
       </div>
-      <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none" }}>
+      <div className="scheme-viewer-cap" style={{ position: "absolute", left: 8, top: 6, color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none" }}>
+        {title && <b>{title}</b>}
         {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55 * 3.281)} ft tall · ${p.stands ? "built" : "opens"} ${year}` : "Choose a use and floors to see the building"}
       </div>
       {leases && loaded && !turned && <div className="pf-3d-hint">Drag to turn · click a floor</div>}
-      <SchemeControls spin={spin} go={(change) => move.current(change)} zoom={leases ? (by) => grow.current(by) : undefined} />
+      <SchemeControls spin={spin} go={(change) => move.current(change)} zoom={leases ? (by) => grow.current(by) : undefined} walk={plain ? undefined : walk} home={home}>
+        {!plain && <>
+          {part && !walk && <button type="button" className={"btn btn-sm" + (whole ? "" : " btn-on")} aria-pressed={!whole} title={whole ? "Look closely at what this step changes" : "Back to the whole building"} onClick={() => setWhole(!whole)}>Close up</button>}
+          <button type="button" className={"btn btn-sm" + (hood ? " btn-on" : "")} aria-pressed={hood} title={hood ? "Hide the buildings around it" : "Show the buildings around it"} onClick={() => setHood(!hood)}>Neighbours</button>
+        </>}
+      </SchemeControls>
     </div>
   );
 }

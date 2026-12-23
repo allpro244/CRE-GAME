@@ -79,9 +79,9 @@ export function audit(g, prev, parcels) {
         if(!Number.isFinite(expected)||!(Math.abs(delta("interest")-expected)<=rounding))
           bad("bank coupon",l.name);
       }
-      const net=delta("interest")-delta("funding")-delta("losses")-delta("opex")-delta("tax");
-      // Five independently rounded whole-dollar income lines in lenders.rs.
-      if (!(Math.abs(net-((closing ? income.netIncome : l.netIncomeYr)-old.netIncomeYr))<=5*0.5)) bad("bank income",l.name);
+      const net=delta("interest")-delta("funding")-delta("losses")-((income.others??0)-(old.incYr.others??0))-delta("opex")-delta("tax");
+      // Six independently rounded whole-dollar income lines in lenders.rs.
+      if (!(Math.abs(net-((closing ? income.netIncome : l.netIncomeYr)-old.netIncomeYr))<=6*0.5)) bad("bank income",l.name);
     }
   }
   if (g.fund?.flows && !(Math.abs(Object.values(g.fund.flows).reduce((a,b)=>a+b,0)-g.fund.cash)<=1)) bad("fund cash");

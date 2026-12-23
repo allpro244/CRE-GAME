@@ -330,8 +330,18 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"ptr":
 			_page_ptr(m)
 		"walkKeys":
-			if walking and not typing:
-				walk_keys = m.get("keys", [])
+			if walking:
+				walk_keys = [] if typing else m.get("keys", [])
+				walk_page = bool(m.get("here", true))
+		"look":
+			if walking: walk_look(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
+		"walkHold":
+			walk_hold = walking and bool(m.get("on", false))
+			if walk_hold: hover_i = -1
+		"walkUse":
+			if walking: _walk_use()
+		"walkView":
+			if walking: walk_view()
 		"typing":
 			typing = bool(m["on"])
 			if typing:
@@ -399,7 +409,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			var site: Array = m.get("site", [b]) if b != null else []
 			marks.set_selection(site)
 		"fly":
-			set_walking(false)
+			if walking: return     # (a panel opened on the street: the person stays where they are)
 			_fly(str(m.get("bbl", "")), float(m.get("off", 0.0)))
 		"fit":
 			set_walking(false)
@@ -719,7 +729,7 @@ func _frame_work(delta: float) -> void:
 	_size_pins()
 	var h := ""
 	var on_station := transit.hover_at(_mouse_pos() if not ui_over else Vector2(-1000, -1000))
-	if not ui_over and not on_station:
+	if not ui_over and not on_station and not walk_hold:
 		# no building under the pointer: the lot under it, looked up as often as city.gd picks (every 0.1 s)
 		h = str(B[hover_i]["b"]["bbl"]) if hover_i >= 0 else (_lot_under(_mouse_pos()) if hover_t == 0.0 else last_hover)
 	if h != last_hover:
@@ -730,11 +740,20 @@ func _frame_work(delta: float) -> void:
 
 func _walk_changed(on: bool) -> void:
 	if on:
+		if web and web.has_method("focus"): web.call("focus")     # (it hears the keys and takes the cursor)
+		hover_i = -1
 		_photo_lens(false)
 		if orbit_mix > 0.0:
 			orbit_mix = 0.0
 			cam.fov = 72.0
 	_send({"t": "walk", "on": on})
+
+
+func _walk_use() -> void:
+	var mid := get_viewport().get_visible_rect().size * 0.5
+	var i := _pick(mid)
+	var bbl := str(B[i]["b"]["bbl"]) if i >= 0 else _lot_under(mid)
+	if bbl != "": _send({"t": "open", "bbl": bbl})
 
 
 func _fly(bbl: String, off := 0.0) -> void:
@@ -1436,11 +1455,11 @@ func _hero_shot() -> void:
 		match kv[0]:
 			"--cam":   # f<deg>: from the hero's back, turned by deg (set after the run, below)
 				if v[0].begins_with("f"):
-					if v.size() > 2: hero.cam_zoom = float(v[2])
+					if v.size() > 2: hero.eye.zoom = float(v[2])
 					continue
 				yaw = deg_to_rad(float(v[0]))
 				walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch
-				if v.size() > 2: hero.cam_zoom = float(v[2])
+				if v.size() > 2: hero.eye.zoom = float(v[2])
 			"--sim":   # segments: secs,keys;secs,keys...
 				for seg in kv[1].split(";"):
 					var sv := seg.split(",")

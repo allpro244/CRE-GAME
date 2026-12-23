@@ -62,3 +62,49 @@ Iron 26282a 0.5 0.4
 Frame 8f9698 0.5 0.4
 Glass wall harbor 364450
 Shop wall harbor 3a4148
+finish
+Green 4f4034 0.15 0
+GreenA 49392e 0.15 0
+GreenB 564538 0.15 0
+Metal 5a4635 0.5 0.4
+Marble b5a78c 0.8 0 block
+Column bbad92 0.78 0
+Ceiling b5a68c 0.8 0
+Louvre 5a4632 0.5 0.4
+Slot 1f1a15 0.6 0
+Foot 6f675a 0.8 0
+Board 3a2f26 0.6 0
+Awning 4a3528 0.85 0
+Canopy 4a3528 0.85 0
+Frame 5a4635 0.5 0.4
+Glass wall harbor 423a30
+finish
+Green abaca7 0.15 0
+GreenA a4a5a0 0.15 0
+GreenB b2b3ae 0.15 0
+Metal a6aaaa 0.5 0.4
+Marble 505255 0.8 0 block
+Column 46484b 0.78 0
+Ceiling a9a9a4 0.8 0
+Louvre 9a9fa0 0.5 0.4
+Slot 505557 0.6 0
+Foot 3d4143 0.8 0
+Board 1f2123 0.6 0
+Awning 23262a 0.85 0
+Canopy 23262a 0.85 0
+Frame a6aaaa 0.5 0.4
+finish
+Green 6b352e 0.15 0
+GreenA 63302a 0.15 0
+GreenB 733b33 0.15 0
+Metal 2c2e30 0.5 0.4
+Marble b0a79a 0.8 0 block
+Column b5ad9f 0.78 0
+Ceiling a5a197 0.8 0
+Louvre 3a3d3f 0.5 0.4
+Slot 1d1a19 0.6 0
+Foot 5c5a55 0.8 0
+Board 4a2a26 0.6 0
+Awning 5c2a27 0.85 0
+Canopy 5c2a27 0.85 0
+Frame 2c2e30 0.5 0.4

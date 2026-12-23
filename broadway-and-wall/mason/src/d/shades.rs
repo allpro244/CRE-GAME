@@ -147,6 +147,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     s.ground(&t[0]);
     s.i.pave = PAVE;
     if s.i.trays.is_empty() { s.i.eaves = s.z(n) }
+    s.i.foot = crate::Foot { floors: s.g0 as u32, z: s.z(s.g0), each: FL };
     s.i
 }
 

@@ -42,6 +42,7 @@ fn row(s: &Side, floors: i32) -> Vec<House> {
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(1);
     let (hw, hd, n) = (lot.w / 2.0, lot.d / 2.0, lot.floors as i32);
     let up = (lot.shape == 2 && n >= 2) as i32;
     let main = n - up;

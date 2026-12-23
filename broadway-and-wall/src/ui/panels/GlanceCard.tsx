@@ -25,6 +25,7 @@ import { usd, sf } from "@/ui/format";
 import { band, useLabel, occRead, occLabel, occTitle } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
+import { coverageNeedWords } from "@/shared/debt";
 
 function Fig({ k, v, bad, warn, title }: { k: string; v: string; bad?: boolean; warn?: boolean; title?: string }) {
   return (
@@ -116,7 +117,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               title={`${listing && !h ? "Ask" : "Appraisal"} ÷ ${sf(rec.bldgArea)} gross`} />}
             {h
               ? (d !== null
-                ? <Fig k="DSCR (last 12 months)" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`The last 12 months of NOI divided by a year of loan payments. The lender asks for at least ${(h.loan?.minDSCR ?? 0).toFixed(2)}×, tested each quarter. After loan payments the building keeps ${usd(noiYr - dsYr)} a year.`} />
+                ? <Fig k="DSCR (last 12 months)" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`The last 12 months of NOI divided by a year of loan payments${h.loan ? `: ${coverageNeedWords(h.loan)}` : ""}. After loan payments the building keeps ${usd(noiYr - dsYr)} a year.`} />
                 : <Fig k="Cash flow / yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
               : listing ? <Fig k="NOI / yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
           </>

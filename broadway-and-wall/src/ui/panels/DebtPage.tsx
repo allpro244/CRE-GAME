@@ -85,7 +85,7 @@ import { useDeskView } from "@/ui/deskView";
  */
 const under = (x: number, min: number) => Math.round(x * 100) < Math.round(min * 100);
 const mostYouCan = (qt: FacilityQuote) =>
-  `${usd(qt.base)}, limited by ${qt.binding === "advance rate" ? "the buildings' value" : "their income"}`;
+  `${usd(qt.base)}, limited by ${qt.binding === "advance rate" ? "the buildings' value" : qt.binding.startsWith("what") ? qt.binding : "their income"}`;
 const termsOf = (qt: FacilityQuote) =>
   `${qt.ioM ? `Interest-only for ${yearsWord(qt.ioM)}, then paid down over ${qt.amortYears} years` : `Paid down over ${qt.amortYears} years`} · due in ${yearsWord(qt.termM)}`;
 

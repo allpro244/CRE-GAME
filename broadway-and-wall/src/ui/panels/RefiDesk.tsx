@@ -10,7 +10,7 @@ import { monthLabel } from "@/shared/types";
 import { resolveRec, isVacantLandLoanCollateral, physicalOcc } from "@/iface/gen/value";
 import { refiQuotes, prepayPenalty, mezzQuote, rateCapCost, deskAdvice, capStrikeFor } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
-import { capPremiumOn, PRODUCTS } from "@/shared/debt";
+import { capPremiumOn, coverageKept, PRODUCTS } from "@/shared/debt";
 import { usd, pct, cover } from "@/ui/format";
 import { annualPayment, Row, Verdict } from "@/ui/panels/shared";
 import { WhyButton } from "@/ui/WhyChain";
@@ -386,9 +386,10 @@ export function RefiSection({ bbl }: { bbl: string }) {
         if (proceeds <= 0) return null;
         const dscrAfter = annualDs > 0 && q.noiUw > 0 ? q.noiUw / annualDs : null;
         const cfAfter = q.noiUw - annualDs;
-        const tone = cfAfter < 0 || (dscrAfter !== null && dscrAfter < q.minDSCR) ? "bad"
-          : dscrAfter !== null && dscrAfter < q.minDSCR * 1.15 ? "warn" : "good";
-        const room = dscrAfter !== null ? `, the lender wants ${q.minDSCR.toFixed(2)}×` : "";
+        const keeps = coverageKept(q, dscrAfter);
+        const tone = cfAfter < 0 || (dscrAfter !== null && dscrAfter < keeps) ? "bad"
+          : dscrAfter !== null && dscrAfter < keeps * 1.15 ? "warn" : "good";
+        const room = dscrAfter === null ? "" : keeps > 0 ? `, the loan must keep ${keeps.toFixed(2)}×` : ", and this lender never tests coverage again";
         return (
           <Verdict
             label={`${plainTerms(q.label)} · ${usd(proceeds)}`}
@@ -397,9 +398,9 @@ export function RefiSection({ bbl }: { bbl: string }) {
             note={shortBy > 0 ? `You must pay in ${usd(-toYou)} and have ${usd(canPay)} in cash and on the line of credit.`
               : (cfAfter < 0
                 ? `The building would fall ${usd(Math.abs(Math.round(cfAfter / 12)))} a month short of its payments`
-                : dscrAfter !== null && dscrAfter < q.minDSCR
-                  ? `${dscrAfter.toFixed(2) === q.minDSCR.toFixed(2) ? "Just under" : "Under"} the ${q.minDSCR.toFixed(2)}× the lender tests for after 12 months`
-                  : dscrAfter !== null && dscrAfter < q.minDSCR * 1.15
+                : dscrAfter !== null && dscrAfter < keeps
+                  ? `${dscrAfter.toFixed(2) === keeps.toFixed(2) ? "Just under" : "Under"} the ${keeps.toFixed(2)}× the lender tests for after 12 months`
+                  : dscrAfter !== null && dscrAfter < keeps * 1.15
                     ? `Little room to spare${room}`
                     : `Room to spare${room}`)
                 + ` · ${toYou >= 0 ? `you receive ${usd(toYou)}` : `you pay in ${usd(-toYou)}`}`}
@@ -450,7 +451,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
                   `${((proceeds / Math.max(1, value)) * 100).toFixed(0)}%`,
                   q.ltvMaintenance !== false && proceeds / Math.max(1, value) > q.maxLTV)}
                 {cell("Coverage (DSCR)", cover(dscrNow), cover(dscrAfter),
-                  dscrAfter !== null && dscrAfter < q.minDSCR,
+                  dscrAfter !== null && dscrAfter < coverageKept(q, dscrAfter),
                   `Both columns use the income a new lender counts today, ${usd(Math.round(noi))} a year.${curBal > 0 ? " The test on the loan you have uses the income of the last 12 months, so it can show another figure." : ""}`)}
                 {cell("Debt yield", curBal > 0 ? `${((noi / curBal) * 100).toFixed(1)}%` : "—",
                   dyAfter !== null ? `${(dyAfter * 100).toFixed(1)}%` : "—",

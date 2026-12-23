@@ -180,7 +180,7 @@ const REPLACE_M:f64=46.0;
 fn casualty(s:&mut GameState,r:&ParcelRecord,k:&str)->f64 {
     let floors=if r.floors.0>1.0 {r.floors.0} else {1.0};
     let u=["office","retail","multifamily","industrial"].iter().position(|c|*c==k).expect("a built use");
-    let paid=(r.bldgArea.0*tables::get(tables::HARD_COST_PSF,k).unwrap()*V::construction_type_mult(u,floors)*V::height_cost(u,floors)*s.econ.costIdx.0).round();
+    let paid=(r.bldgArea.0*V::use_cost_psf(u,floors,r.bldgArea.0/floors,r.bldgArea.0)*s.econ.costIdx.0).round();
     let sf=lots::rentable_sf(r);
     let b=tables::get(tables::BUILD_MONTHS,k).unwrap();
     let build=((b[0]+b[1])/2.0).round();

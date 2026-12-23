@@ -364,6 +364,11 @@ pub fn tick_build_to_suit(s: &mut GameState) {
     });
 }
 
+/// What a conversion's hard cost runs to against building the same flats new: 0.73 in Washington (2024, $200 a foot against
+/// $275; George Mason University), 0.64 in Manhattan (2024, $300-400 against $500-600; Commercial Observer), about 0.70
+/// (Gensler), 0.70-0.85 (Ware Malcomb, 2026) [S]. Buildings that need a new facade or a seismic frame reach 1.0 (HR&A for San
+/// Francisco, 2023). It was 0.58, with no source.
+pub(super) const REUSE_HARD: f64 = 0.72;
 /// dev.ts planReuseAt: the conversion of the standing shell to `target` (reuseMixFor), priced on the ground-up desk with
 /// the shell kept, then cut to what a conversion replaces (interiors, risers, services, life safety), with the shell's
 /// value as the opportunity cost carried through a shorter schedule.
@@ -380,7 +385,7 @@ pub fn plan_reuse_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, opportun
     let ask = Ask { use_: "mixed".into(), floors: rec.floors.0, coverage, cost_mult: None, bts: None, land_basis: Some(opportunity), lead_m: 0.0, ltc_wanted: None,
         product: None, spec: 0.5, grades: None, mix: Some(mix), shell: true, player: None };
     let base = plan_development(s, p, bbl, &ask)?;
-    let hard_cost = round(base.hard_cost * 0.58);
+    let hard_cost = round(base.hard_cost * REUSE_HARD);
     let soft_cost = round(base.soft_cost * 0.70);
     let demo = round(base.demo * 0.30);
     let contingency = round((hard_cost + soft_cost) * T::CONTINGENCY);

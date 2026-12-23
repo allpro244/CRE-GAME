@@ -119,6 +119,8 @@ struct B<'a> {
     /// floors in the ground storey and in the attic; depth of the sloped belly under a lifted mass; extra height of a low ground storey
     g: i32, att: i32, bel: f64, ex: f64,
     tow: Set, occ: Vec<Set>, rows: Vec<Row>, gaps: Vec<(Set, i32)>, piers: Vec<V3>, area: f64, doors: Vec<V2>, boards: Vec<Board>,
+    /// another step of a player's own building stands on this one, which has no shaft then
+    under: bool,
     /// a building so big that its small parts are drawn with fewer faces, and one so big that its window boxes are too
     vast: bool, huge: bool,
 }
@@ -133,7 +135,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         m, w: lot.w, d: lot.d, n, sh: lot.shape.clamp(1, 3), gr: lot.ground.clamp(1, 3),
         nx, ny, px: 2.0 * x / nx as f64, py: 2.0 * y / ny as f64, x, y,
         g, att: if n < 15 { 1 } else { 2 }, bel: if g == 2 { 0.80 } else { 0.5 }, ex: if g == 1 { 1.95 } else { 0.0 },
-        tow: NONE, occ: vec![NONE; n as usize + 8], rows: vec![], gaps: vec![], piers: vec![], area: 0.0, doors: vec![], boards: vec![],
+        under: lot.under, tow: NONE, occ: vec![NONE; n as usize + 8], rows: vec![], gaps: vec![], piers: vec![], area: 0.0, doors: vec![], boards: vec![],
         vast: 2 * (nx + ny) * n > 900 || lot.w * lot.d > 2600.0, huge: 2 * (nx + ny) * n > 4500,
     };
     b.all()
@@ -240,6 +242,10 @@ impl B<'_> {
         let wz = |w: f64, z: f64| w + s.lean * (z - z0) / (z1 - z0);
         let (a, b, c, d) = (u0 + s.rim, u1 - s.rim, z0 + s.bot, z1 - s.top);
         let ([e, f, g, h], [al, ar]) = Self::opening(u0, u1, tl, tr, z0, z1, flip, &s);
+        // (in a very narrow bay the boxes on both sides of a corner are shallower, or they would cross)
+        let mut s = s;
+        if tl > 0.0 { s.dep = s.dep.min(e - u0) }
+        if tr > 0.0 { s.dep = s.dep.min(u1 - f) }
         let o = |t: f64, u: f64, z: f64| r.p(u - t * wz(s.ridge, z), wz(s.ridge, z), z);
         let t = [o(tl, u0, z0), o(-tr, u1, z0), o(-tr, u1, z1), o(tl, u0, z1)];
         let i = [r.p(a, wz(0.0, c), c), r.p(b, wz(0.0, c), c), r.p(b, wz(0.0, d), d), r.p(a, wz(0.0, d), d)];
@@ -800,7 +806,7 @@ impl B<'_> {
             if base > 0 { f = self.mass(low, g, &part(base), 0, 0, true); self.gaps.push((low, f)); f += 1 }
             self.mass(low, f, &giant(n - att - f), att, 1, false);
         } else if self.sh == 2 { // sheer, under a deep crown, the shaft at the left end of its front
-            self.tow = Set::cells(0, 0, if nx >= 12 { 2 } else { 1 }, if ny > 4 { 2 } else { 1 });
+            if !self.under { self.tow = Set::cells(0, 0, if nx >= 12 { 2 } else { 1 }, if ny > 4 { 2 } else { 1 }) }
             let att = if n < 8 { 1 } else if n < 20 { 2 } else { 3 };
             self.mass(all.less(&self.tow), g, &part(n - att - g), att, 0, false);
         } else { // half its height sheer, then up to three steps back
@@ -876,10 +882,10 @@ impl B<'_> {
         let js: Vec<f64> = js.iter().map(|b| self.fz(*b)).collect();
         let zt = self.fz(n) + PAR + 0.2; // level with the coping: it is a part of the block
         // it stands proud of the front it shows its stair to
-        if self.sh == 2 { self.tower(tx0 - 0.6, ty0 - 1.05, tx1, ty1, zt, 0, 0.0, &js) } else { self.tower(tx0, ty0, tx1 + 1.05, ty1 + 0.6, zt, 1, 0.0, &js) }
+        if self.tow.empty() {} else if self.sh == 2 { self.tower(tx0 - 0.6, ty0 - 1.05, tx1, ty1, zt, 0, 0.0, &js) } else { self.tower(tx0, ty0, tx1 + 1.05, ty1 + 0.6, zt, 1, 0.0, &js) }
         self.street();
         let trays = self.tops();
-        Info { area: self.area, trays, pave: 0.05, doors: std::mem::take(&mut self.doors), boards: std::mem::take(&mut self.boards), eaves: 0.0 }
+        Info { area: self.area, trays, pave: 0.05, doors: std::mem::take(&mut self.doors), boards: std::mem::take(&mut self.boards), foot: crate::Foot { floors: g as u32, z: self.zg(), each: FL }, ..Info::default() }
     }
     /// The cells whose crown ends at floor f.
     fn crown(&self, f: i32) -> Set { self.rows.iter().filter(|r| r.attic && r.f1 == f).fold(NONE, |s, r| s.with(&r.c)) }
@@ -1285,6 +1291,7 @@ impl B<'_> {
         }
         let ([i0, j0, i1, j1], [ti0, tj0, ti1, tj1], g) = (self.crown(n).with(&self.tow).bbox(), self.tow.bbox(), 0.28);
         let c = [self.gx(i0) - g, self.gy(j0) - g, self.gx(i1) + g, self.gy(j1) + g];
+        if self.tow.empty() { return vec![Tray { x0: c[0], y0: c[1], x1: c[2], y1: c[3], z: self.fz(n) + 0.02 }] }
         // the larger of the two rectangles the shaft in the corner leaves
         let a = if ti0 == i0 { [self.gx(ti1) + 0.1, c[1], c[2], c[3]] } else { [c[0], c[1], self.gx(ti0) - 0.1, c[3]] };
         let b = if tj0 == j0 { [c[0], self.gy(tj1) + 0.1, c[2], c[3]] } else { [c[0], c[1], c[2], self.gy(tj0) - 0.1] };

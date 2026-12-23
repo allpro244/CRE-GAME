@@ -34,7 +34,13 @@ const NAT = "Bowline National Bank", LOCAL = "First Harbor Bank";
 const desk = (s, n) => s.lenders.find((l) => l.name === n);
 check(E.parentOf(NAT) === "x:parent" && E.parentOf("Meridian Street Capital") === "x:bondMarket", "the money-centre bank and the conduit have a parent");
 check(E.parentOf(LOCAL) === undefined, "a local bank does not");
-check(E.nameLimit(desk(g, NAT)) === Infinity && Number.isFinite(E.nameLimit(desk(g, LOCAL))), "a national desk's one-borrower limit is its parent's, a local bank's its own capital's");
+{
+  // three quarters of the law's 15% of the whole bank's capital, of which its property lending here is 27% (tables.rs)
+  const own = 0.75 * 0.15 * desk(g, LOCAL).capital / 0.27, half = { ...desk(g, NAT), capital: desk(g, NAT).capital / 2 };
+  check(Math.abs(E.nameLimit(g, desk(g, LOCAL)) / own - 1) < 1e-6, `a local bank's one-borrower limit follows its own capital (${M(own)})`);
+  check(E.nameLimit(g, half) === E.nameLimit(g, desk(g, NAT)) && E.nameLimit(g, half) > 0, "a national bank's is its biggest loan, whatever its capital here");
+  check(E.nameLimit(g, desk(g, "Meridian Street Capital")) === Infinity, "the conduit sells its loans on and has none");
+}
 
 // Starve the national desk of room: its capital a tenth of what its book needs.
 const amount = 15e6;
@@ -64,10 +70,18 @@ check(!(n1.parentCall > 0), "the call is answered and cleared");
 
 // No more calls: what the desk does not lend goes back.
 const capF = n1.capital;
-for (let m = 0; m < 18; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+const held = (d) => Math.max(d.book * E.targetCapital(NAT), E.capitalFloor(NAT, "bank", g.econ.priceLevel ?? 1)) * 1.15;
+const spare = capF - held(n1);
+let paidOut = 0;
+for (let m = 0, was = n1.divYr ?? 0; m < 18; m++) {
+  g = E.advanceMonth(g, parcels, bbls, adjacency);
+  // (the year's figure starts again in January, with December's payout in the year that closed)
+  const d = desk(g, NAT), yr = d.divYr ?? 0;
+  paidOut += yr >= was ? yr - was : yr; was = yr;
+}
 const n2 = desk(g, NAT);
-const buffer = Math.max(n2.book * E.targetCapital(NAT), E.capitalFloor(NAT, "bank", g.econ.priceLevel ?? 1)) * 1.15;
-check(n2.capital < capF || n2.capital <= buffer * 1.05, `unused, the capital goes back: ${M(capF)} -> ${M(n2.capital)} (buffer ${M(buffer)})`);
+const buffer = held(n2);
+check(n2.capital < capF || n2.capital <= buffer * 1.05 || (spare > 0 && paidOut >= spare), `unused, the capital goes back: ${M(paidOut)} paid out of ${M(spare)} spare (capital ${M(capF)} -> ${M(n2.capital)}, buffer ${M(buffer)})`);
 
 // A loss past the slice's capital is the parent's: an insurer's town desk
 // wiped out by a charge-off is brought back to target, not closed.

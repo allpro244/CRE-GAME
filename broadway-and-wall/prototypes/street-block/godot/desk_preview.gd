@@ -3,6 +3,7 @@
 extends SubViewport
 const World = preload("res://world.gd")
 const Leases := preload("res://lease_skin.gd")
+const Hood := preload("res://desk_hood.gd")
 const CELL_KEY = "desk"
 const BACKDROP := Color("bcd9ea")     # a pale sky, so that a pale building still stands out
 # The cards are lit alike whatever the hour and the weather over the city, so that designs can be told by themselves and a
@@ -17,6 +18,7 @@ var selection := MeshInstance3D.new()
 var leases := Leases.new()            # who holds what, on the walls of a building that stands
 var bounds := AABB()
 var item := {}
+var hood: Hood = null         # the block round a scheme, once the large picture has asked for it
 var serial := 0
 var city_light: Environment
 
@@ -29,14 +31,7 @@ func setup(city: Node3D, environment: Environment) -> void:
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	msaa_3d = Viewport.MSAA_2X
 	add_child(model)
-	model.P = {"buildings":[], "parcels":[]}
-	for key in ["trim_mat","roof_mat","site_mat","crane_mat","wall_mat","wall_mats",
-			"fam_id","style_info","roofs_mat","cornice_mat","band_mat","awning_mat",
-			"lamp_mat","ceramic","pier_metal","prop_meshes","finish_quality","finish_winter"]:
-		model.set(key,city.get(key))
-	model.finish_meshes = city.finish_meshes.duplicate()
-	if not city.bidx.is_empty(): model.bidx = city.bidx
-	model.mason.begin(model,city.mason)
+	Hood.lend(model,city)
 	add_child(camera)
 	camera.fov = 32
 	camera.cull_mask = preload("res://layers.gd").CAMERA
@@ -186,13 +181,10 @@ var town: Array = []      # those volumes
 var stripped := false
 func _at_work(city: Node3D, bbl: String) -> bool: return city.finishes.get(bbl,{}).get("scaffold",false)
 func _standing(city: Node3D, bbl: String) -> Dictionary:
-	for part in ["_block_families","skyline_roofs","top_of_bbl","finishes","lobby_walls","vols_of_bbl","rust_by_bbl","roof_clearance",
-			"shop_vac","shop_trades"]: model.set(part,city.get(part))
+	Hood.lend_town(model,city)
 	if stripped and _at_work(city,bbl):
 		model.finishes = city.finishes.duplicate()
 		model.finishes[bbl] = city.finishes[bbl].merged({"scaffold":false},true)
-	model.props_baked = true
-	for part in ["of","roofs"]: model.mason.set(part,city.mason.get(part))
 	if city.dyn.has(bbl): return city.dyn[bbl]
 	var own: Array = city.vols_by_cell.get(city.cell_of_bbl.get(bbl,""),[]).filter(func(b): return str(b.bbl)==bbl)
 	if own.is_empty(): return {}
@@ -307,13 +299,13 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	for v in asked: sound = sound and is_finite(v)
 	var aim := {}
 	if sound and snug: aim = _fill(_outline(box,str(view.get("part",""))),asked[0]+facing,asked[1],asked[4],asked[5],view.get("part","")=="street")
-	elif sound: aim = _aim(box,asked[0]+facing,asked[1],asked[2],asked[3],asked[4],asked[5])
+	elif sound: aim = _aim(box,asked[0]+facing,asked[1],asked[2],asked[3],asked[4],asked[5],ON_BLOCK if _on_block(view) and str(view.get("part",""))=="" else 1.2)
 	if not sound or not aim.at.is_finite() or not aim.center.is_finite() or not is_finite(aim.distance) or not is_finite(aim.far):
 		refused += 1
 		if refused==1:
 			printerr("CAMERA refused in the building preview: az, el, zoom, pan, width, height %s, building %s, lens %s; picture skipped" % [asked,bounds,camera.fov])
 		return false
-	size = Vector2i(clampi(int(view.width),64,960),clampi(int(view.height),64,960))
+	size = Vector2i(_side(asked[4]),_side(asked[5]))
 	# a small picture of a large building is drawn at twice its size and scaled down, or its fine lines break up
 	scaling_3d_scale = clampf(1200.0/maxi(size.x,size.y),1.0,2.0)
 	if not snug: _say_size()
@@ -352,9 +344,61 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	camera.far = aim.far
 	camera.near = maxf(0.05,aim.distance*0.0005)
 	camera.look_at_from_position(aim.at,aim.center)
-	light.directional_shadow_max_distance = aim.distance+bounds.size.length()
+	var street := _on_block(view) and hood!=null and hood.made
+	light.directional_shadow_max_distance = aim.distance+(160.0 if street else bounds.size.length())
+	_block(street)
 	highlight(view.get("tier",[]))
 	return true
+
+# The longer side of a picture may measure as much as the page asks for (NativeSchemeViewer.tsx STANDING): one cut shorter
+# than it asked for has another shape, and the page would squeeze the building into the shape it has room for.
+const LARGEST := 1600
+static func _side(v: float) -> int: return clampi(int(v),64,LARGEST)
+
+# A scheme is seen on its block unless the page wants it on its own; a card never, nor what stands in the city already.
+func _on_block(view: Dictionary) -> bool: return not snug and not asked.get("stands",false) and view.get("hood") is bool and view.hood
+
+var aired := false
+# The block or the plate, and the air between: what is farther off than the building pales into the sky.
+func _block(on: bool) -> void:
+	stage.visible = not on
+	parcel.position.y = 0.17 if on else 0.0      # (its own lot, over the pavement)
+	if hood!=null: hood.visible = on
+	var air := camera.environment
+	air.fog_enabled = on
+	if not on: return
+	var ring := World._ccw(model._footing(item,model.lot_ring[str(item.bbl)]))
+	hood.clear_view(camera.position,ring)
+	air.fog_mode = Environment.FOG_MODE_DEPTH
+	air.fog_light_color = BACKDROP
+	air.fog_light_energy = air.background_energy_multiplier
+	air.fog_density = 1.0
+	air.fog_sky_affect = 0.0
+	air.fog_aerial_perspective = 0.0
+	air.fog_sun_scatter = 0.0
+	air.fog_height_density = 0.0
+	air.fog_depth_curve = 1.2
+	var far := 0.0
+	for p in ring:
+		for y in [0.0,bounds.end.y]: far = maxf(far,camera.position.distance_to(Vector3(p.x,y,-p.y)))
+	air.fog_depth_begin = far+6.0
+	air.fog_depth_end = far+hood.reach
+	hood.let_sun(light.basis.z,ring)
+
+# The block of the lot, begun the first time a large picture wants it and kept while the lot stays. False until it stands:
+# the page has the building meanwhile, and asks again.
+func _make_block(city: Node3D, view: Dictionary) -> bool:
+	var bbl := str(item.bbl)
+	var ring: PackedVector2Array = model.lot_ring[bbl]
+	if hood!=null and (hood.bbl!=bbl or hood.site!=ring):
+		hood.queue_free()
+		hood = null
+	if not _on_block(view): return true
+	if hood==null:
+		hood = Hood.new()
+		add_child(hood)
+		hood.setup(city,bbl,ring)
+	return hood.made
 
 
 # The studio is a second whole 3D view on the same card: the log says when it opens, changes size and closes (a line a
@@ -375,17 +419,18 @@ func _exit_tree() -> void:
 
 const SUN_LEFT := 0.75   # radians to the left of the camera as it first stands
 
-func _aim(box: AABB, az: float, tilt: float, zoom: float, pan: float, width: float, height: float) -> Dictionary:
+const ON_BLOCK := 1.65        # how much more than itself is seen round a building on its block (1.2 on its own)
+func _aim(box: AABB, az: float, tilt: float, zoom: float, pan: float, width: float, height: float, room := 1.2) -> Dictionary:
 	var el := clampf(tilt,0.03,1.55)
 	var axis := Vector3(sin(az)*cos(el),sin(el),cos(az)*cos(el))
 	var center := box.get_center()
 	var basis_view := Basis.looking_at(-axis)
 	var tan_y := tan(deg_to_rad(camera.fov)*0.5)
-	var tan_x := tan_y*float(clampi(int(width),64,960))/float(clampi(int(height),64,960))
+	var tan_x := tan_y*float(_side(width))/float(_side(height))
 	var distance := 1.0
 	for i in 8:
 		var p := basis_view.inverse()*(box.get_endpoint(i)-center)
-		distance = maxf(distance,p.z+1.2*maxf(absf(p.x)/tan_x,absf(p.y)/tan_y))
+		distance = maxf(distance,p.z+room*maxf(absf(p.x)/tan_x,absf(p.y)/tan_y))
 	distance /= clampf(zoom,0.55,3.5)
 	# Frame the original bounds first so panning never changes the zoom.
 	center.y += box.size.y * clampf(pan,-0.5,0.5)
@@ -454,6 +499,7 @@ func take(request: Dictionary, city: Node3D) -> bool:
 	return not item.is_empty()
 
 
+const AIMS := ["az","el","zoom","pan","width","height","tier","part","hood"]     # all that aims the camera or changes what it sees
 var shown: Array = []     # the picture the page has: [the view, what is lit under the pointer, what is picked]
 func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: Callable) -> void:
 	serial += 1
@@ -463,7 +509,9 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 		reply.call(response)
 		return
 	var view: Dictionary = request.view
-	var aim := [view.get("az"),view.get("el"),view.get("zoom"),view.get("pan"),view.get("width"),view.get("height"),view.get("tier")]
+	if not _make_block(city,view): response.more = true
+	var aim := AIMS.map(func(k): return view.get(k))
+	aim.append(hood!=null and hood.made)
 	var still: bool = not shown.is_empty() and shown[0]==aim
 	if not still and not frame(view,sun):
 		reply.call(response)   # no picture this time; the page must not wait for one
@@ -485,6 +533,11 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 	# and zoom can use the upcoming draw with the existing geometry.
 	if fresh:
 		await get_tree().process_frame
+		if serial!=current or is_queued_for_deletion(): return
+	if camera.environment.fog_enabled and not aired:      # (the first picture with air in it comes out with a black sky)
+		aired = true
+		render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
 		if serial!=current or is_queued_for_deletion(): return
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw

@@ -168,11 +168,13 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
           ...(!p.stands && { part: near, walk: camera.walk, hood }),
           ...(leases && { across: w, down: h, hot: number(hot), pick: number(leases.pick) }),
           ...(at && box && { at: [(at.x - box.left) / box.width, (at.y - box.top) / box.height] }),
-        }, (jpeg, { k, same }) => {
+        }, (jpeg, { k, same, more }) => {
           if (stopped) return;
           window.clearTimeout(timeout);
           pending = first = false;
           if (!jpeg && !same) return fail();
+          // (the block round it is still going up: ask again for the picture with it)
+          if (more) window.setTimeout(() => { dirty = true; schedule(); }, 120);
           // Stream into the image directly. A camera frame shouldn't rerender
           // the controls or serialize the scheme again in React.
           if (jpeg && inputs.current.p?.bbl === p.bbl && image.current) {
@@ -296,7 +298,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       <div ref={box} title={leases ? undefined : schemeHint} className="scheme-viewer-canvas" style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", background: "#c9d6e2", cursor: "grab", touchAction: "none" }}>
         {p && <img key={p.bbl} ref={image} alt="Building preview" draggable={false} onError={onFailure}
           onLoad={loaded ? undefined : () => setLoaded(true)}
-          style={{ display: loaded ? "block" : "none", width: "100%", height: "100%" }} />}
+          style={{ display: loaded ? "block" : "none", width: "100%", height: "100%", objectFit: "cover" }} />}
         {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>Raising the building…</div>}
       </div>
       <div className="scheme-viewer-cap" style={{ position: "absolute", left: 8, top: 6, color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none" }}>

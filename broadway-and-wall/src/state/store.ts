@@ -2114,6 +2114,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // the scheme on the desk is now a crane on the lot: take the preview down
     set({ game: r.s, designPreview: null, designPeek: false, designSpin: false });
     const job = r.s.developments[bbl];
+    get().focus(bbl, true);      // back to the city, where the work begins
     toast(`Construction started at ${addressOf(bbl)}.${moneyMoved(game, r.s, bbl)}${job ? ` Due to finish ${monthLabel(job.deliverM)}.` : ""}`);
     void persist(r.s);
   },

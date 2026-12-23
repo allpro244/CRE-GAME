@@ -48,8 +48,12 @@ Graphics may scale freely: they are pictures, not the game.
 | Round 8, second part: the firms' turn, the household register, the tape's review, the street's month and the city's growth read on all cores and write in order | done, the part one core plays alone about half as long (report section 23) |
 | The Windows engine's own allocator, and instructions of any PC Godot runs on | done, a month about 15% shorter (report section 24) |
 | Round 9: bids that ask only what settles them, the street's rolls, the household register, the firms' reviews and the land market with less work; lanes stay awake for the next batch | done, a month about a fifth shorter (report section 25) |
-| The Windows engine laid out by a recording of played months | tried and dropped: the compiler never got through one unit, so its gain was never timed (report section 26) |
-| What one core still plays alone is spread thin, the largest step 4% of the month | open: every firm's loans walked for one firm's (a change counter on the loan book), building records copied to be read |
+| The Windows engine laid out by a recording of played months | tried and dropped: the compiler never got through one unit; on Linux it gains 7% on one core and 3% on four (report section 26) |
+| The lenders' work of PR 1917 won back, and a count of a month's work on every engine PR | done, #1920, #1934, #1951, #1954: a quarter less work a month (report sections 27 to 29) |
+| The page's share of a month: a month's big fields cross when they are read | done, #1947: a third less of the page's thread |
+| A firm's loans found without walking the city's book | done, 4% on four cores (report section 30) |
+| Lot, borrower and lender names packed into numbers; the city's loans indexed by borrower in a second map; a talk's sides as an enum; only a month's text differences sent to the page; one codegen unit with fat LTO | tried and left out: nothing beyond the noise, or more work than saved (report sections 28 and 30) |
+| What one core still plays alone is spread thin, no function over 4% of it but the household register's own 9% | open |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | no (owner, 2026-12-22): it changes how games play out |

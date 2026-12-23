@@ -650,9 +650,9 @@ fn fiscal_year(s: &mut GameState) {
         let id = super::why::why(s, e, &[c1, c2, Some(c3)]);
         super::econ::why_mark(s, "tax", Some(id))
     } else { None };
-    let text = format!("{who} adopted the FY{} budget: ${}M, {}.{}", ns(yr + 1.0), to_fixed(total, 0),
+    let text = format!("{who} adopted the FY{} budget: ${}M, {}{}", ns(yr + 1.0), to_fixed(total, 0),
         if gap > 0.0 { format!("a ${}M gap", to_fixed(gap / 1e6, 1)) } else { format!("a ${}M surplus", to_fixed(-gap / 1e6, 1)) },
-        if !bits.is_empty() { format!(" {}.", bits.join("; ")) } else { " No change in rates.".into() });
+        if !bits.is_empty() { format!(": {}.", bits.join("; ")) } else { ". No change in rates.".into() });
     if !bits.is_empty() { note(s, "policy", text, "event", tax_why); } else { push_news(s, "info", text, None); }
     publish(&mut s.econ);
 }

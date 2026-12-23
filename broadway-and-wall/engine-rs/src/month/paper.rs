@@ -299,7 +299,7 @@ pub fn bring_paper_to_market(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             askPct: JsNum(ask), cure: JsNum(cure), offeredM: s.month, expiresM: JsNum(expires), why,
         });
         news(s, NewsItemKind::Deal, format!("{} is offering the {}loan on {}: {} owed, asking {} cents on the dollar. Borrower: {}.",
-            l.name, if performing { "" } else { "defaulted " }, rec.address, super::demand::money(face), crate::fmt::to_fixed(100.0 * ask, 0), r.name));
+            l.name, if performing { "" } else { "defaulted " }, rec.address, super::demand::money(face), crate::fmt::to_fixed(100.0 * ask, 0), r.name.trim_end_matches('.')));
         return;   // one a month, city-wide
     }
 }

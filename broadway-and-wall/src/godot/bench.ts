@@ -150,6 +150,7 @@ function banner(text: string): void {
 const ONE: Record<string, { title: string; min: number }> = {
   start: { title: "opening the city", min: 5 }, graphics: { title: "graphics, Low to Ultra", min: 14 },
   months: { title: "three years of months", min: 8 }, clicks: { title: "click delay", min: 10.5 },
+  long: { title: "a long game", min: 7 },
   tour: { title: "a second, bigger town", min: 5 },   // in a game of its own, after everything else (bench.ps1)
 };
 
@@ -245,7 +246,7 @@ async function script(send: (m: object) => void): Promise<void> {
   if (one) out.parts = parts;
   const part = async (name: string, body: (until: number) => Promise<void>) => {
     if (!one) return body(Infinity);
-    const names = Object.keys(ONE).slice(0, num("bof", 4)), left = names.length - names.indexOf(name) - 1;
+    const names = Object.keys(ONE).slice(0, num("bof", 5)), left = names.length - names.indexOf(name) - 1;
     send({ t: "bench-part", name });
     banner(`Benchmark, part ${names.length - left} of ${names.length}: ${ONE[name].title}. ${left ? `${left} left after this.` : "The last one."} You can walk away.`);
     const t0 = performance.now(), rec: Record<string, unknown> = { name, at_ms: Math.round(t0 - T) };
@@ -318,19 +319,21 @@ async function script(send: (m: object) => void): Promise<void> {
   // ---------------------------------------------------------------- the one benchmark's months
   // Three years a month at a time with no pause between, as the Play button closes them, then one Skip. Each month is
   // from asking for it to the page's frame with it in: the engine's share is from the page's call to its answer.
-  const playMonths = async (until: number, count = 36, skip = true) => {
+  // `into`: where its rows go; `ready`: what is opened first; `asFar`: running out of time is no failure, it plays as far as it gets.
+  type Months = { count?: number; skip?: boolean; into?: "months" | "desk" | "long"; ready?: () => Promise<void>; asFar?: boolean };
+  const playMonths = async (until: number, { count = 36, skip = true, into = "months", ready, asFar }: Months = {}) => {
     type Row = Record<string, number | null> & { t0: number; t1: number };
     const rows: Row[] = [], years: unknown[] = [];
-    Object.assign(out, { months: rows, month_years: years });
+    Object.assign(out, { [into]: rows, [into === "months" ? "month_years" : `${into}_years`]: years });
     const engineIn = (a: number, b: number, runs = engRuns) => runs.reduce((t, r) => t + Math.max(0, Math.min(b, r.e) - Math.max(a, r.s)), 0);
     send({ t: "graphics", q: "high" });
-    calm(); await sleep(3000);
+    calm(); await ready?.(); await sleep(3000);
     let stop = "";
     for (let y = 1; y <= Math.ceil(count / 12) && !stop; y++) {
       dismissCards(); keepCards = true;
-      years.push(await seg(`months:year ${y}`, async () => {
+      years.push(await seg(`${into}:year ${y}`, async () => {
         for (let i = 0; i < 12 && rows.length < count && !stop; i++) {
-          if (performance.now() > until) { stop = `time ran out after ${rows.length} of ${count} months`; break; }
+          if (performance.now() > until) { if (asFar) { count = rows.length; break; } stop = `time ran out after ${rows.length} of ${count} months`; break; }
           const was = st().game!.month, t0 = performance.now();
           rafMax = 0;
           await st().advance({ quiet: true });
@@ -349,6 +352,7 @@ async function script(send: (m: object) => void): Promise<void> {
       for (const r of rows) r.page_busy_ms ??= Math.round(longTasks.reduce((t, x) => t + Math.max(0, Math.min(r.t1, x.s + x.d) - Math.max(r.t0, x.s)), 0));
     }
     if (stop) throw Error(stop);
+    if (into !== "months") say(`${into}: ${rows.length} months to month ${st().game!.month}, ${Math.round(rows.reduce((t, r) => t + r.wall_ms!, 0) / Math.max(1, rows.length))} ms each`);
     if (!skip) return;
     // a Skip plays up to 36 months and cannot be stopped: only with the time for them
     const month = rows.reduce((t, r) => t + r.wall_ms!, 0) / rows.length;
@@ -361,6 +365,27 @@ async function script(send: (m: object) => void): Promise<void> {
     if (!(out.skip as { months: number }).months) throw Error("the Skip advanced no months");
   };
 
+  // The clicks' game played on, fifty buildings owned: a year with the Build desk open on an empty lot, then as far
+  // towards year 40 as the time goes. Its average is the one the speed of a long game is judged by.
+  const playLong = async (until: number) => {
+    const empty = () => Object.keys(st().game?.holdings ?? {}).find((b) => st().parcels?.[b]?.class === "land" && !st().game?.developments[b]);
+    const ready = async () => {
+      if (!empty()) {
+        const l = [...(st().game?.listings ?? [])].filter((x) => st().parcels?.[x.bbl]?.class === "land").sort((a, b) => a.ask - b.ask)[0];
+        if (l) await (st().buy(l.bbl, "cash", 0, Math.round(l.ask * 1.5)) as unknown as Promise<void>);
+      }
+      const lot = empty();
+      if (lot) st().openProperty(lot, "build");
+      for (let k = 0; k < 40 && !document.querySelector(".pf-usepick-card"); k++) await sleep(100);
+      document.querySelector<HTMLElement>(".pf-usepick-card")?.click();
+      await sleep(2000);
+      out.desk_open = !!document.querySelector(".pf-studio:not(.pf-usepick)");
+      if (!out.desk_open) say("the Build desk did not open");
+    };
+    await playMonths(until, { count: 12, skip: false, into: "desk", ready, asFar: true });
+    await playMonths(until, { count: Math.max(12, 480 - st().game!.month), skip: false, into: "long", asFar: true });
+  };
+
   // ---------------------------------------------------------------- 2. the camera
   const QS = ["low", "medium", "high", "max", "extreme", "ultra"];
   const PASSES = ["pan", "zoom", "orbit", "flylow"];
@@ -369,7 +394,7 @@ async function script(send: (m: object) => void): Promise<void> {
   const cams: unknown[] = [];
   out.camera = cams;
   if (one) {
-    const wanted = (P.get("bparts") ?? "graphics,months,clicks").split(",");
+    const wanted = (P.get("bparts") ?? "graphics,months,clicks,long").split(",");
     // one whole camera move of each kind at each quality, the low flight half its loop: 58 s a quality, and one move at the
     // two lightest. Then what each system costs at Ultra, at street level and from above: the same 8 seconds with one thing
     // switched off at a time, the full picture before, between and after them for the noise.
@@ -390,7 +415,7 @@ async function script(send: (m: object) => void): Promise<void> {
         cams.push({ ...r, cost });
       }
     });
-    if (wanted.includes("months")) await part("months", playMonths);
+    if (wanted.includes("months")) await part("months", (until) => playMonths(until));
     // the second town: one orbit at High and at Ultra, then six months
     if (wanted.includes("tour")) await part("tour", async (until) => {
       for (const q of ["high", "ultra"]) {
@@ -398,11 +423,12 @@ async function script(send: (m: object) => void): Promise<void> {
         if (!r.godot) throw Error(`no frames came back for orbit at ${q}`);
         cams.push(r); saveSoFar(true);
       }
-      await playMonths(until, 6, false);
+      await playMonths(until, { count: 6, skip: false });
     });
     if (wanted.includes("clicks")) await part("clicks", async (until) => {
       await runClicks({ send, seg, calm, say, only: ["10 owned", DECIDE, "50 owned", "a month running", "a year running"], until, save: saveSoFar });
     });
+    if (wanted.includes("long")) await part("long", playLong);
     banner("Benchmark: finished. Writing the results.");
   } else if (cfg.cam === "clicks") {
     await runClicks({ send, seg, calm, say, only: cfg.qs, until: Infinity, save: saveSoFar });

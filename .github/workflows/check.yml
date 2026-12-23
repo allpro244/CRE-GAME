@@ -131,6 +131,36 @@ jobs:
         env: { CARGO_PROFILE_RELEASE_PANIC: unwind }
         run: cargo test --release --locked
 
+  # HOW MUCH WORK A MONTH IS (owner, 2026-12-23: a pull request that adds a lot shows up right away): counted in machine
+  # instructions on a fixed saved game, so the runner's speed does not matter. Beside smoke, which stays the gate.
+  month-work:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+            broadway-and-wall/engine-rs/target/work
+          key: work-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-rs/rust-toolchain.toml') }}
+          restore-keys: work-
+      - name: toolchain (engine-rs/rust-toolchain.toml) and valgrind
+        working-directory: broadway-and-wall/engine-rs
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          sudo apt-get update -qq && sudo apt-get install -y -qq valgrind
+      - name: a month takes no more work than recorded (engine-rs/regress/work.json)
+        working-directory: broadway-and-wall
+        run: node tools/month-work.mjs
+
   # THE RUST ENGINE (RUST_PORT_PLAN.md): its tests, and its WebAssembly rebuilt
   # and compared byte for byte with the committed one (src/engine-rs/pkg/).
   # Beside the smoke job, not in it: the toolchain and the build are cached.

@@ -158,7 +158,7 @@ pub fn portfolio_quote_full(s: &mut GameState, p: &P, bbls: &[String]) -> Portfo
     if rows.is_empty() || sum <= 0.0 { return PortfolioQuoteFull { sum: 0.0, indicative: 0.0, spread: 0.0, why, depth: 0, rows: Vec::new() }; }
     let n = rows.len() as f64;
     let scale = min(0.035, 0.006 * crate::fmath::log2(max(2.0, n)) + min(0.018, sum / 4e9));
-    if rows.len() > 1 { why.push((format!("One closing instead of {}", rows.len()), scale)); }
+    if rows.len() > 1 { why.push((format!("Bulk sale of {} buildings", rows.len()), scale)); }
     let (mut by_class, mut by_dist): (Vec<(String, f64)>, Vec<(String, f64)>) = (Vec::new(), Vec::new());
     let add = |m: &mut Vec<(String, f64)>, k: &str, v: f64| match m.iter_mut().find(|(x, _)| x == k) { Some(e) => e.1 += v, None => m.push((k.to_string(), 0.0 + v)) };
     for (i, (_, _, rec)) in rows.iter().enumerate() {
@@ -169,11 +169,11 @@ pub fn portfolio_quote_full(s: &mut GameState, p: &P, bbls: &[String]) -> Portfo
     let (top_class, top_dist) = (top(&by_class) / sum, top(&by_dist) / sum);
     let mixed = -(1.0 - top_class) * 0.075 - (1.0 - top_dist) * 0.03;
     if mixed < -0.002 {
-        let label = if top_class < 0.6 { format!("Mixed building types: {} kinds, none over half", by_class.len()) } else {
+        let label = if top_class < 0.6 { format!("Mixed property types: {}, none over 60%", by_class.len()) } else {
             // [...byClass.entries()].sort((a, b) => b[1] - a[1])[0][0]
             let mut e = by_class.clone();
             firmops::js_sort_by(&mut e, |a, b| b.1 - a.1);
-            format!("Mixed building types or places: {}% {}, {} district{}", to_fixed(top_class * 100.0, 0), super::playerquote::kind_word(&e[0].0), by_dist.len(), if by_dist.len() == 1 { "" } else { "s" })
+            format!("Mixed types or locations: {}% {}, {} district{}", to_fixed(top_class * 100.0, 0), super::playerquote::kind_word(&e[0].0), by_dist.len(), if by_dist.len() == 1 { "" } else { "s" })
         };
         why.push((label, mixed));
     }
@@ -189,20 +189,20 @@ pub fn portfolio_quote_full(s: &mut GameState, p: &P, bbls: &[String]) -> Portfo
         if !b { d += 0.06; }
         weak += share * d;
     }
-    if weak > 0.002 { why.push(("Buyers price in the weakest buildings".into(), -weak)); }
+    if weak > 0.002 { why.push(("Vacancy, condition and land".into(), -weak)); }
     let sum_why = |w: &Vec<(String, f64)>| w.iter().fold(0.0, |a, x| a + x.1);
     let before = round(sum * (1.0 + sum_why(&why)));
     let keys: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
     let depth = portfolio_buyers(s, p, &keys, before).len();
-    if depth == 0 { why.push(("No buyer here can afford all of these. Sell them one at a time".into(), -0.08)); } else {
+    if depth == 0 { why.push(("No buyer can pay for the whole package".into(), -0.08)); } else {
         let thin = if depth == 1 { -0.06 } else if depth == 2 { -0.025 } else { 0.0 };
-        if thin < 0.0 { why.push((format!("Only {depth} buyer{} here can afford all of these", if depth == 1 { "" } else { "s" }), thin)); }
+        if thin < 0.0 { why.push((format!("Only {depth} buyer{} can pay for the whole package", if depth == 1 { "" } else { "s" }), thin)); }
     }
     let ci = s.econ.creditIdx.0;
     let credit = -max(0.0, 1.0 - ci) * 0.18;
-    if credit < -0.004 { why.push((if ci < 0.8 { "Loans are hard to get, so buyers pay less" } else { "Loans are harder to get than usual" }.into(), credit)); }
+    if credit < -0.004 { why.push((if ci < 0.8 { "Debt is hard to get" } else { "Debt is tighter than usual" }.into(), credit)); }
     let st = super::pricing::sponsor_standing(s);
-    if st.advance_cut > 0.0 { why.push(("Your record: buyers expect you must sell".into(), -min(0.05, st.advance_cut * 0.6))); }
+    if st.advance_cut > 0.0 { why.push(("Your track record: buyers expect a forced sale".into(), -min(0.05, st.advance_cut * 0.6))); }
     let all: Vec<String> = s.holdings.keys().map(String::from).collect();
     let mut book = 0.0;
     for b in &all {
@@ -210,7 +210,7 @@ pub fn portfolio_quote_full(s: &mut GameState, p: &P, bbls: &[String]) -> Portfo
         let rec = lots::resolve_rec(p, s, &mut snap, b);
         book += match (rec, h) { (Some(rec), Some(h)) => super::credit::owned_holding_value_from_rec(s, &mut dv, &rec, &h), _ => 0.0 };
     }
-    if sum / max(1.0, book) > 0.75 && rows.len() >= 3 { why.push(("You are selling nearly everything, and buyers know it".into(), -0.02)); }
+    if sum / max(1.0, book) > 0.75 && rows.len() >= 3 { why.push(("You are selling most of your portfolio".into(), -0.02)); }
     let total = max(-0.40, sum_why(&why));
     let rows = rows.into_iter().zip(vals).map(|((b, h, rec), v)| (b, h, rec, v)).collect();
     PortfolioQuoteFull { sum, indicative: round(sum * (1.0 + total)), spread: total, why, depth, rows }
@@ -289,7 +289,7 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
         ps.bbls = keep;
         if ps.bbls.len() < 2 {
             s.portfolioSale = None;
-            news(s, NewsItemKind::Warn, "Package sale cancelled: fewer than two buildings left.".into());
+            news(s, NewsItemKind::Warn, "Package sale canceled: fewer than two buildings left.".into());
         }
     }
     if s.portfolioSale.is_some() {
@@ -300,11 +300,11 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
         let (unsolicited, nbids, nbbls, ask, listed_m) = (live.unsolicited == Some(true), live.bids.len(), live.bbls.len(), live.ask.0, live.listedM.0);
         if unsolicited && nbids == 0 {
             s.portfolioSale = None;
-            news(s, NewsItemKind::Info, format!("The unsolicited bid for {} of your buildings lapsed. You can list a package again.", number_to_string(nbbls as f64)));
+            news(s, NewsItemKind::Info, format!("Unsolicited bid on {} of your buildings lapsed. You can list a package again.", number_to_string(nbbls as f64)));
         } else if unsolicited {
         } else if age > RUN_M && nbids == 0 {
             s.portfolioSale = None;
-            news(s, NewsItemKind::Warn, format!("Package listing expired · ask {} · no bid in nine months.", money(ask)));
+            news(s, NewsItemKind::Warn, format!("Package listing expired · ask {} · no bids in 9 months.", money(ask)));
         } else {
             let bbls = live.bbls.clone();
             let (sum_parts, indicative) = portfolio_quote(s, p, &bbls);
@@ -314,7 +314,7 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
             }).collect();
             if pool.is_empty() && nbids == 0 {
                 if age > 0.0 && age % 3.0 == 0.0 {
-                    news(s, NewsItemKind::Warn, format!("No firm in town can pay for the package, appraised at {}. Withdraw it and sell the buildings one by one, or it will expire.", money(sum_parts)));
+                    news(s, NewsItemKind::Warn, format!("No firm in the city can pay for your package, appraised at {}. Withdraw it and sell individually, or it will expire.", money(sum_parts)));
                 }
             } else {
                 let seed = number_to_string(s.seed.0);
@@ -331,11 +331,11 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
                     live.bids.push(PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 3.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)) });
                     firmops::js_sort_by(&mut live.bids, |a, b| b.price.0 - a.price.0);
                     let inside = pct0((1.0 - price / max(1.0, sum_parts)) * 100.0);
-                    raise_alert(s, "good", format!("{name} has bid for your package"),
-                        format!("{} for the {}-building package, {inside}% under the sum of the separate appraisals. That gap is the price of selling {} buildings in one closing. Answer under Deals by {} or it lapses.",
+                    raise_alert(s, "good", format!("Package bid from {name}"),
+                        format!("{} for the {}-building package, {inside}% under individual appraisals for all {}. Answer by {} or it lapses.",
                             money(price), nbbls, nbbls, econ::month_label(month + 3.0)),
                         money(price));
-                    news(s, NewsItemKind::Deal, format!("{name} bid {} for your package, {inside}% under the sum of the separate appraisals. That is the discount for selling {nbbls} buildings in one closing.", money(price)));
+                    news(s, NewsItemKind::Deal, format!("{name} bid {} for your {nbbls}-building package, {inside}% under individual appraisals.", money(price)));
                 }
             }
         }
@@ -382,9 +382,9 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
         bids: vec![PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 4.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)) }] });
     let n = bbls.len();
     let rel = if price >= sum_parts { "above".to_string() } else { format!("{}% under", pct0((1.0 - price / sum_parts) * 100.0)) };
-    raise_alert(s, "good", format!("{name} has approached you about {n} of your buildings"),
-        format!("They called with {} for {n} of your {cls} buildings, {rel} the sum of the separate appraisals. You have not listed anything: they chose the buildings. Accept, counter or decline on the Portfolio or Deals page by {} or the bid lapses.",
+    raise_alert(s, "good", format!("Unsolicited package bid from {name} on {n} of your buildings"),
+        format!("{} for {n} of your {cls} buildings, {rel} individual appraisals. Accept, counter or decline by {} or the bid lapses.",
             money(price), econ::month_label(month + 4.0)),
         money(price));
-    news(s, NewsItemKind::Deal, format!("Unsolicited package bid · {name} · {} for {n} of your {cls} buildings, {rel} the sum of the separate appraisals. They can pay, and they want your well-let buildings.", money(price)));
+    news(s, NewsItemKind::Deal, format!("Unsolicited package bid · {name} · {} for {n} of your {cls} buildings, {rel} individual appraisals.", money(price)));
 }

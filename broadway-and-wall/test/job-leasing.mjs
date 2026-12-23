@@ -5,7 +5,7 @@
 //   2. with one, more interest builds on the frame than without;
 //   3. each lease it brings is kept at 6%, and none is without a broker;
 //   4. auto-lease set on the job leaves no small pre-lease letter waiting, and stays set at delivery;
-//   5. every pre-lease moves in.
+//   5. every pre-lease moves in, unless its company has closed.
 //
 //   RS_TYPED=<typed build> node test/job-leasing.mjs
 import { rsEngine } from "./rs-engine.mjs";
@@ -68,7 +68,8 @@ for (const seed of [12007, 41]) {
     ok(waiting === 0, `${who}: auto-lease left no letter waiting (${waiting})`);
     ok(s.holdings[bbl]?.autoLease === true, `${who}: auto-lease still on at delivery`);
     const names = new Set((s.holdings[bbl]?.tenants ?? []).map((t) => t.name));
-    ok(last.every((x) => names.has(x.name)), `${who}: every pre-lease moved in`);
+    const closed = new Set((s.econ.streetFailed ?? []).filter((x) => x.why !== "left").map((x) => x.fid));
+    ok(last.every((x) => names.has(x.name) || closed.has(x.loi?.fid)), `${who}: every pre-lease moved in, but for a company that closed`);
   }
 }
 ok(runs > 0, `${runs} jobs run`);

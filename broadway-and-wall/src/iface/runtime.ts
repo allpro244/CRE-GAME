@@ -68,6 +68,8 @@ export interface Spec {
 /** The typed Rust engine's calls the switch uses (engine-rs/src/lib.rs). */
 export interface IfaceEngine {
   state_hold(json: string): string;
+  /** `state_hold` of a state with a mark where each big field stands (`marked`); an engine built before it has none. */
+  state_hold_marked?(json: string): string;
   /** The held state moved on by the fields that changed (engine-rs state/patch.rs); a build before it has none. */
   state_patch?(patch: string): string;
   state_held(): string;
@@ -193,20 +195,51 @@ let current: GameState | null = null;
 
 /** The Rust engine (the typed build) and the town it answers on. */
 export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): void {
-  engine = rs; town = t; townAt = null; setHeld(null);
+  engine = rs; town = t; townAt = null; adopted = null; setHeld(null);
 }
 /**
  * THE MONTH'S STATE, HELD WITHOUT A SECOND CROSSING (RUST_PORT_PLAN.md phase 6, the desktop build): the native
  * engine played the month and handed back its state's text, which the page parsed into `s`; the page's engine holds
  * that same text, so the screens' calls answer on the month's state with no stringify of it and no drift between
- * two copies. False when there is no engine or town yet (the next call holds `s` as usual).
+ * two copies. False when there is no engine or town yet (the next call holds `s` as usual). `said`: what that engine
+ * answered on this very state already (nativeMonth.ts SAID), under the keys the reads here are kept by.
  */
-export function ifaceAdopt(s: GameState, text: string): boolean {
+export function ifaceAdopt(s: GameState, text: string, said?: ReadonlyMap<string, string>): boolean {
   if (!engine || !townReady()) return false;
-  const r = engine.state_hold(wire(text).body);
+  const { cuts, body } = wire(text), small = engine.state_hold_marked && cuts.length ? marked(s, cuts, body) : null;
+  // (an engine that will not take the marks is given the whole text, as one without them is)
+  const r = small === null || engine.state_hold_marked!(small) ? engine.state_hold(body) : "";
   if (r) { setHeld(null); return false; }
   setHeld(s);
+  for (const [k, v] of said ?? []) readMemo.set(k, v);
   return true;
+}
+
+/**
+ * THE BIG FIELDS CROSS WHEN A CALL READS THEM (engine-rs state/later.rs). Four fields are four fifths of a large town's
+ * text (the marks `decodeNativeState` reads them by), and few calls look at them: the page's engine is given the state
+ * with a mark where each stands, and asks for one here the first time something in it looks. What it gets is that
+ * state's own field, as the engine wrote it or as the page has read it since: a state is never edited, and only the
+ * one adopted last is ever asked about (a new hold leaves no older mark in the engine).
+ */
+let adopted: { n: number; s: GameState } | null = null;
+let holds = 0;
+function marked(s: GameState, cuts: Mark[], body: string): string {
+  adopted = { n: ++holds, s };
+  (globalThis as { bwBigField?: typeof bigField }).bwBigField = bigField;
+  let out = "", from = 0;
+  for (const c of cuts) {
+    out += body.slice(from, c.at(-2) as number) + JSON.stringify(`\u0001later:${holds}:${c.slice(0, -2).join(".")}`);
+    from = c.at(-1) as number;
+  }
+  return out + body.slice(from);
+}
+/** The text of a field held as a mark (`<hold>:<its keys>`); undefined where that hold is over. */
+function bigField(at: string): string | undefined {
+  const [n, path] = at.split(":"), keys = path.split("."), key = keys.pop()!;
+  if (!adopted || String(adopted.n) !== n) return undefined;
+  const d = Object.getOwnPropertyDescriptor(keys.reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], adopted.s), key);
+  return (d?.get as Unread | undefined)?.text?.() ?? JSON.stringify(d?.value, replacer);
 }
 
 /** A later month than `s` is held: the page has its answers, and the store is about to move to it. */
@@ -292,6 +325,7 @@ function hold(s: GameState, c: Count): string | null {
   if (patch === null || engine!.state_patch!(patch)) {
     const r = engine!.state_hold(nativeStateText(s));
     if (r) { setHeld(null); return `hold: ${r.slice(0, 60)}`; }
+    adopted = null;
   }
   setHeld(s);
   c.crossings++;
@@ -479,11 +513,14 @@ function wire(text: string): { cuts: Mark[]; body: string } {
 /** The newest state's big fields, to be read once the page is idle (`dropStateText`). `own` gives one that has to wait
  *  longer its own piece of the text, so the whole can go. */
 let unread: { read: () => void; own: () => void }[] = [];
+/** The reader of a big field nobody has read yet, and the text it would read. */
+type Unread = (() => unknown) & { text?: () => string };
 /** `o[key]` read from its piece of the text the first time anything reads it (a copy, a save and a screen alike), then plain. */
 function later(o: Record<string, unknown>, key: string, text: string, from: number, to: number): void {
   let whole: string | null = text, piece = "";
   const set = (value: unknown) => { whole = null; piece = ""; Object.defineProperty(o, key, { value, writable: true, enumerable: true, configurable: true }); };
-  const get = () => { const v = parseEngineJson(whole === null ? piece : whole.slice(from, to)); set(v); return v; };
+  const get: Unread = () => { const v = parseEngineJson(whole === null ? piece : whole.slice(from, to)); set(v); return v; };
+  get.text = () => (whole === null ? piece : whole.slice(from, to));
   Object.defineProperty(o, key, { get, set, enumerable: true, configurable: true });
   // a slice keeps the text it is of; joined to a space and looked into, it is written out as a string of its own
   unread.push({ read: () => { void o[key]; }, own: () => { if (whole !== null) { piece = " " + whole.slice(from, to); piece.charCodeAt(1); whole = null; } } });

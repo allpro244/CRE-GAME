@@ -1,6 +1,8 @@
 //! WHO RENTS WHAT FLOOR, AND WHAT THEY ARE CALLED: the trades the town's offices, shops and sheds house, the floor
 //! the town needs from each, and the names their firms go by (draws.rs gives a new firm its trade and its name).
 use super::tables as T;
+use crate::fmath::log;
+use crate::jsnum::{max, min};
 use crate::state::types::Econ;
 
 /// THE TRADES EACH KIND OF FLOOR HOUSES: (trade, floor, the share of its staff who work on that floor, broad trade).
@@ -83,6 +85,88 @@ pub fn floor_line(ind: usize) -> Option<(&'static str, f64, &'static str)> {
     by.get(ind).copied().flatten()
 }
 
+/// HOW BIG THE COMPANIES OF A TRADE ARE: its US workplaces with under 5 staff, 5 to 9, 10 to 19, 20 to 49, 50 to 99, 100 to
+/// 249, 250 to 499, 500 to 999, and 1,000 or more. Census County Business Patterns 2023, cbp23us.zip as above, the same
+/// codes and the same parts left out as in TRADE_FLOOR.
+const WORKPLACES: &[(&str, [f64; 9])] = &[
+    ("banks", [76759.0, 56792.0, 26262.0, 10239.0, 3352.0, 2073.0, 784.0, 442.0, 325.0]),            // 521 522
+    ("securities", [90294.0, 12395.0, 6277.0, 4108.0, 1452.0, 817.0, 316.0, 132.0, 98.0]),           // 523 525
+    ("realestate", [340469.0, 45014.0, 17226.0, 8012.0, 2428.0, 1210.0, 322.0, 113.0, 30.0]),        // 531
+    ("insurance", [119921.0, 29517.0, 12454.0, 7547.0, 2964.0, 2218.0, 929.0, 506.0, 403.0]),        // 524
+    ("legal", [129665.0, 27636.0, 13420.0, 7181.0, 1977.0, 933.0, 210.0, 52.0, 18.0]),               // 5411
+    ("professional", [460154.0, 74419.0, 43405.0, 29672.0, 10676.0, 6385.0, 2004.0, 778.0, 488.0]),  // 541 less 5411 5415 54194
+    ("compdesign", [106750.0, 14402.0, 9870.0, 7920.0, 3268.0, 2340.0, 780.0, 313.0, 170.0]),        // 5415
+    ("data", [19091.0, 4121.0, 3072.0, 2557.0, 1220.0, 1067.0, 469.0, 225.0, 124.0]),                // 518 519
+    ("publishing", [17032.0, 4920.0, 3573.0, 3148.0, 1489.0, 1264.0, 506.0, 237.0, 163.0]),          // 511
+    ("telecom", [22815.0, 6460.0, 5306.0, 4020.0, 1715.0, 1059.0, 316.0, 169.0, 71.0]),              // 515 517 less 517312
+    ("film", [21944.0, 1903.0, 967.0, 595.0, 231.0, 147.0, 57.0, 18.0, 17.0]),                       // 512 less 51213
+    ("retail", [224704.0, 120867.0, 82563.0, 62108.0, 10681.0, 5490.0, 399.0, 61.0, 13.0]),          // 44 less 441 445 447 452 454
+    ("genmerch", [7319.0, 24588.0, 13024.0, 4173.0, 1729.0, 660.0, 56.0, 4.0, 0.0]),                 // 452 less 452311
+    ("autodealers", [16922.0, 19303.0, 18420.0, 3808.0, 302.0, 53.0, 6.0, 3.0, 0.0]),                // 4413
+    ("restaurants", [179496.0, 117302.0, 152861.0, 162015.0, 40039.0, 7325.0, 230.0, 37.0, 6.0]),    // 722 less 7223
+    ("grocers", [82130.0, 27904.0, 18193.0, 12158.0, 9688.0, 9330.0, 755.0, 133.0, 7.0]),            // 445
+    ("otherservices", [290539.0, 88209.0, 44697.0, 15361.0, 1743.0, 468.0, 100.0, 21.0, 5.0]),       // 811 less 8113, 812 less 8122 81233 81293
+    ("recreation", [32984.0, 12423.0, 12092.0, 9076.0, 2978.0, 1278.0, 269.0, 20.0, 3.0]),           // 71312 71394 71395 71399
+    ("arts", [61445.0, 6371.0, 3878.0, 2810.0, 1110.0, 726.0, 309.0, 120.0, 47.0]),                  // 711 712
+    ("ambulatory", [309213.0, 124788.0, 79171.0, 33902.0, 6990.0, 3101.0, 765.0, 265.0, 151.0]),     // 6211 6212 6213
+];
+const STAFF_FROM: [f64; 9] = [1.0, 5.0, 10.0, 20.0, 50.0, 100.0, 250.0, 500.0, 1000.0];
+/// The smallest place let on its own, in feet (SIZE_DIST's floor)
+const LEAST_SF: f64 = 2000.0;
+
+/// THE SIZES A NEW COMPANY OF THIS TRADE COMES IN, on this kind of floor, up to `most` feet: the US count of its trade's
+/// workplaces, at the feet a worker takes. Inside a class the count falls with the square of the staff, which gives the
+/// Census's own average in every class (20 to 49: 30.5 against 30.2; 100 to 249: 153 against 152).
+pub struct Sizes { sf_head: f64, class: [(f64, f64, f64); 9], all: f64 }
+impl Sizes {
+    pub fn of(ind: usize, k: &str, most: f64) -> Option<Sizes> {
+        let n = WORKPLACES.iter().find(|r| r.0 == T::INDUSTRY_IDS[ind])?.1;
+        let sf_head = super::streetmonth::sf_head(ind, k);
+        if !(sf_head > 0.0) { return None; }
+        let (lo, hi) = (LEAST_SF / sf_head, max(LEAST_SF, most) / sf_head);
+        let inv = |i: usize| if i < 9 { 1.0 / STAFF_FROM[i] } else { 0.0 };
+        let mut class = [(0.0, 0.0, 0.0); 9];
+        let mut all = 0.0;
+        for i in 0..9 {
+            // (in one over the staff, where the count is even)
+            let (a, b) = (min(inv(i), 1.0 / lo), max(inv(i + 1), 1.0 / hi));
+            if !(a > b) { continue; }
+            class[i] = (n[i] * (a - b) / (inv(i) - inv(i + 1)), a, b);
+            all += class[i].0;
+        }
+        Some(Sizes { sf_head, class, all })
+    }
+    /// The size with this share of the trade's companies under it
+    pub fn at(&self, share: f64) -> f64 {
+        let mut u = share * self.all;
+        for (w, a, b) in self.class {
+            if !(w > 0.0) { continue; }
+            if u <= w { return self.sf_head / (a - (a - b) * u / w); }
+            u -= w;
+        }
+        self.class.iter().rev().find(|c| c.0 > 0.0).map_or(LEAST_SF, |c| self.sf_head / c.2)
+    }
+    /// The average company's
+    pub fn mean(&self) -> f64 {
+        if !(self.all > 0.0) { return LEAST_SF; }
+        self.class.iter().filter(|c| c.0 > 0.0).fold(0.0, |s, (w, a, b)| s + w * log(a / b) / (a - b)) / self.all * self.sf_head
+    }
+}
+
+/// The average company on this kind of floor here: its trades' companies in the parts their work takes. None where no trade has its own sizes.
+pub fn mean_company(e: &Econ, k: &str) -> Option<f64> {
+    let need = floor_need(e, k);
+    let here = e.floorShare.as_ref().and_then(|x| x.get(k)).map_or(1.0, |x| x.0);
+    let (mut feet, mut firms) = (0.0, 0.0);
+    for (i, n) in need.iter().enumerate() {
+        if !(*n > 0.0) { continue; }
+        let Some(x) = Sizes::of(i, k, here * n) else { continue };
+        feet += n;
+        firms += n / x.mean();
+    }
+    if firms > 0.0 { Some(feet / firms) } else { None }
+}
+
 /// The trade of a store or plant that signs before a building is up (tables.rs ANCHOR_NAMES), by what its name says it does.
 const ANCHOR_TRADE: &[(&str, &[&str])] = &[
     ("grocers", &["Harvest Table Market", "County Fresh Foods", "Riverside Grocers", "Green Basket", "Prairie Pantry"]),
@@ -120,11 +204,11 @@ pub fn floor_need(e: &Econ, k: &str) -> Vec<f64> {
 /// A NEW FIRM'S TRADE: the one with the least floor for its work, counted with half the newcomer on it. That is Webster's
 /// way of sharing seats in whole numbers, so each trade ends within half a firm of its share and a small trade is not
 /// left out. The town's jobs decide, with no draw. `have`: feet each trade holds or is looking for. None: no work here.
-pub fn trade_for(have: &[f64], need: &[f64], sf: f64) -> Option<usize> {
+pub fn trade_for(have: &[f64], need: &[f64], sf: impl Fn(usize) -> f64) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;
     for (i, n) in need.iter().enumerate() {
         if !(*n > 0.0) { continue; }
-        let r = (have.get(i).copied().unwrap_or(0.0) + sf / 2.0) / n;
+        let r = (have.get(i).copied().unwrap_or(0.0) + sf(i) / 2.0) / n;
         if best.is_none_or(|b| r < b.1) { best = Some((i, r)); }
     }
     best.map(|b| b.0)
@@ -440,4 +524,38 @@ pub fn trade_name<'a>(seed: f64, trade: &str, n: usize, streets: impl FnOnce() -
     if again == 0 { return name; }
     let st = streets();
     match st.get(again - 1) { Some(x) => format!("{name} of {x}"), None => format!("{name} {}", again + 1 - st.len()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn ind(id: &str) -> usize { T::INDUSTRY_IDS.iter().position(|x| *x == id).unwrap() }
+
+    /// Every office and shop trade has its own sizes, its companies average what the Census counts, and none is under a suite or over what it is held to.
+    #[test]
+    fn companies_come_at_their_trades_sizes() {
+        for (i, id) in T::INDUSTRY_IDS.iter().enumerate() {
+            if floor_line(i).is_some_and(|x| x.0 != "industrial") { assert!(WORKPLACES.iter().any(|r| r.0 == *id), "{id} has no sizes"); }
+        }
+        let law = Sizes::of(ind("legal"), "office", 250_000.0).unwrap();
+        let ins = Sizes::of(ind("insurance"), "office", 250_000.0).unwrap();
+        for x in [&law, &ins] {
+            let n = 200_000;
+            let all: Vec<f64> = (0..n).map(|j| x.at((j as f64 + 0.5) / n as f64)).collect();
+            assert!(all.windows(2).all(|w| w[1] >= w[0]), "sizes do not rise with the share");
+            assert!((all[0] / LEAST_SF - 1.0).abs() < 0.01 && all[n - 1] <= 250_000.0 + 1.0, "{} to {}", all[0], all[n - 1]);
+            assert!((all.iter().sum::<f64>() / n as f64 / x.mean() - 1.0).abs() < 0.005, "the average is {}", x.mean());
+        }
+        // law firms are small and insurers' offices large
+        assert!(ins.mean() > 1.5 * law.mean(), "{} against {}", ins.mean(), law.mean());
+        // a supermarket is no nail salon
+        let mean = |id: &str| Sizes::of(ind(id), "retail", 80_000.0).unwrap().mean();
+        assert!(mean("grocers") > 2.0 * mean("otherservices"), "{} against {}", mean("grocers"), mean("otherservices"));
+        // law offices of 20 to 49 staff: the Census counts 7,181 of them against 13,420 of 10 to 19
+        let of = |a: f64, b: f64| (0..100_000).filter(|j| { let h = law.at((*j as f64 + 0.5) / 1e5) / law.sf_head; h >= a && h < b }).count() as f64;
+        assert!((of(20.0, 50.0) / of(10.0, 20.0) / (7181.0 / 13420.0) - 1.0).abs() < 0.01);
+        // a trade with little floor here has no company larger than itself
+        assert!(Sizes::of(ind("film"), "office", 9_000.0).unwrap().at(1.0) <= 9_000.5);
+        assert_eq!(Sizes::of(ind("film"), "office", 500.0).unwrap().at(0.7), LEAST_SF);
+    }
 }

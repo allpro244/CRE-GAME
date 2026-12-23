@@ -235,7 +235,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         if l.floating.unwrap_or(l.product == "float") {
             if l.cap.as_ref().is_some_and(|c| q >= c.expiresM.0) {
                 loan_mut(s, bbl).cap = None;
-                news(s, NewsItemKind::Info, format!("Rate cap expired · {addr}. The loan's rate can now rise without a limit."));
+                news(s, NewsItemKind::Info, format!("Rate cap expired · {addr}. The loan now floats uncapped."));
             }
             let idx = if l.bench == Some(LoanBench::Short) { pricing::short_index_of(&s.econ) } else { s.econ.indexRate.0 };
             let lm = loan_mut(s, bbl);
@@ -282,7 +282,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             }
             log_principal(s, -pay, bbl);
             let (mut legs, mut tests): (Vec<String>, Vec<String>) = (vec![], vec![]);
-            if let (true, Some(d)) = (d_fail, d) { legs.push(format!("DSCR (last 12 months) {}", fx(d, 2))); tests.push(format!("{}x", fx(min_dscr, 2))); }
+            if let (true, Some(d)) = (d_fail, d) { legs.push(format!("T-12 DSCR {}x", fx(d, 2))); tests.push(format!("{}x", fx(min_dscr, 2))); }
             if let (true, Some(v)) = (l_fail, lv) { legs.push(format!("LTV {}%", ns(round(100.0 * v)))); tests.push(format!("{}%", ns(round(100.0 * max_ltv)))); }
             let (bal, pmt) = {
                 let lm = loan_mut(s, bbl);
@@ -294,7 +294,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
                 lm.dscrFail = Some(false);
                 (lm.balance.0, lm.monthlyPmt.0)
             };
-            news(s, NewsItemKind::Warn, format!("Covenant cure · {addr}: paid {} of the {lender} loan from your cash, because {} failed the {} test{}. Balance {}, payment now ${} a month. (Cures are automatic; turn them off on the Debt page.)",
+            news(s, NewsItemKind::Warn, format!("Covenant cure · {addr}: {} paid down on the {lender} loan from your cash. {} failed the {} test{}. Balance {}, debt service ${}/mo. Automatic cures can be turned off on the Debt page.",
                 money(pay), legs.join(" and "), tests.join(" and "), if tests.len() > 1 { "s" } else { "" }, money(bal), crate::fmt::to_locale_string(pmt)));
             breached = false;
         }
@@ -304,11 +304,11 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         let sweep0 = loan_of(s, bbl).sweep;
         if !sweep0 {
             let what = match (d_fail, d) {
-                (true, Some(d)) => format!("DSCR (last 12 months) {}", fx(d, 2)),
+                (true, Some(d)) => format!("T-12 DSCR {}x", fx(d, 2)),
                 _ => format!("LTV {}%", fx(100.0 * lv.unwrap_or(0.0), 0)),
             };
-            let unpaid = cash_short.map_or(String::new(), |(need, have)| format!("Passing takes {} and you have {} in cash, so nothing was paid. ", money(need), money(have)));
-            news(s, NewsItemKind::Warn, format!("Covenant breach at {addr} ({what}). {unpaid}The lender now sweeps the building's spare cash into the loan."));
+            let unpaid = cash_short.map_or(String::new(), |(need, have)| format!("The cure is {} and you have {} in cash, so nothing was paid. ", money(need), money(have)));
+            news(s, NewsItemKind::Warn, format!("Covenant breach at {addr} ({what}). {unpaid}Cash sweep on."));
             bump_lender_rel(s, &lender, -3.0);
         }
         let breach_ms = {
@@ -323,7 +323,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             let bal = loan_of(s, bbl).balance.0;
             let cure = max(equity_cure_need(s, dv, rec, &h3, true), round(bal * 0.03));
             open_workout(s, bbl, WorkoutCause::Covenant, cure, false);
-            news(s, NewsItemKind::Warn, format!("Workout · {addr}: covenants broken for two years. Pay {} off the {lender} loan, ask for an extension, or hand back the building. The lender will not foreclose while you pay on time.", money(cure)));
+            news(s, NewsItemKind::Warn, format!("Workout · {addr}: in covenant breach for 2 years. Pay down the {lender} loan by {}, ask for an extension or give a deed in lieu. No foreclosure while payments are current.", money(cure)));
         }
     } else if loan_of(s, bbl).sweep && covenant_test_month(q) {
         let under = d.is_some_and(|d| d < sweep_ends_at(&l)) && cash_trap(&l);
@@ -337,7 +337,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             let lm = loan_mut(s, bbl);
             lm.sweep = false;
             lm.breachMs = Some(JsNum(0.0));
-            news(s, NewsItemKind::Info, format!("{addr} has passed its covenants for two quarters, so the cash sweep is lifted."));
+            news(s, NewsItemKind::Info, format!("{addr} has met its covenants for 2 straight quarters. Cash sweep lifted."));
         }
     }
     {
@@ -361,7 +361,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         lm.arrearsMs.unwrap().0
     };
     if short && arrears < 3.0 {
-        news(s, NewsItemKind::Warn, format!("Missed payment · {addr}: ${}K short on the loan, with no cash to cover it. This is month {}. At three months {lender} opens a default file, then comes notice and an auction.",
+        news(s, NewsItemKind::Warn, format!("Missed payment · {addr}: ${}K short on debt service, no cash to cover it. Month {}. At 3 months {lender} opens a default file, then notice and auction.",
             ns(round(gap / 1000.0)), ns(arrears)));
     }
     if arrears >= DEFAULT_DPD_M {
@@ -372,7 +372,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     }
     if arrears >= 3.0 && !has_file(s, bbl) {
         open_workout(s, bbl, WorkoutCause::Arrears, round(pmt * arrears), false);
-        news(s, NewsItemKind::Warn, format!("Three months of missed payments at {addr}. {lender} has opened a default file. Pay the ${}K you are behind, or it will foreclose.",
+        news(s, NewsItemKind::Warn, format!("3 months of missed payments at {addr}. {lender} opened a default file. Pay the ${}K in arrears or it will foreclose.",
             ns(round(pmt * arrears / 1000.0))));
     }
     {
@@ -390,10 +390,10 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             open_workout(s, bbl, WorkoutCause::Balloon, balloon_cure(old.balance.0, None), false);
             let (holder, by) = (loan_lender(&old), month_label(q + NOTICE_M));
             news(s, NewsItemKind::Warn, match left {
-                Left::OverLimit { offer, limit, .. } => format!("Loan due · {addr}: the best new loan is {offer}. That is over your limit of {}, so it was not renewed. {holder} has put the loan in workout. By {by}: refinance or repay it yourself, ask for an extension, sell, or hand back the building.", fx(limit / 100.0, 2)),
-                Left::Short { lend, fee, short, have } => format!("Loan due · {addr}: {} You have {} in cash and on the line of credit. {holder} has put the loan in workout. By {by}: pay {}, ask for an extension, sell, or hand back the building.",
-                    if lend > 0.0 { format!("lenders will lend {} against {} owed plus a {} fee, {} short.", money(lend), money(old.balance.0), money(fee), money(short)) }
-                    else { format!("{} is owed and no lender will write a new loan.", money(old.balance.0)) },
+                Left::OverLimit { offer, limit, .. } => format!("Loan due · {addr}: the best quote is {offer}. Over your limit of {}, not renewed. {holder} has put the loan in workout. By {by}: refinance, repay, ask for an extension, sell or give a deed in lieu.", fx(limit / 100.0, 2)),
+                Left::Short { lend, fee, short, have } => format!("Loan due · {addr}: {} You have {} in cash and available credit. {holder} has put the loan in workout. By {by}: pay {}, ask for an extension, sell or give a deed in lieu.",
+                    if lend > 0.0 { format!("refinancing proceeds {} against {} owed plus a {} fee, {} short.", money(lend), money(old.balance.0), money(fee), money(short)) }
+                    else { format!("{} owed and no lender is quoting.", money(old.balance.0)) },
                     money(have), if lend > 0.0 { "the gap" } else { "it off" }),
             });
         }
@@ -428,7 +428,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     }
     let have = cr::fundable_on(s, dv, p, snap, true, bbl);
     let costs = lad.fee + extra;
-    let extra_words = if extra > 0.0 { format!(", and {} the default added", money(extra)) } else { String::new() };
+    let extra_words = if extra > 0.0 { format!(", plus {} of default charges", money(extra)) } else { String::new() };
     let covers = lad.principal >= bal;
     // (what the new loan is written at, what the player pays today)
     let plan = if covers && (have >= costs || lad.principal >= bal + costs) { Some((bal, costs)) }
@@ -454,10 +454,10 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             let (rate, pmt) = (fresh.ratePct.0, fresh.monthlyPmt.0);
             s.holdings.get_mut(bbl).unwrap().loan = Nullable::Val(fresh);
             news(s, if covers { NewsItemKind::Deal } else { NewsItemKind::Warn }, if covers {
-                format!("Loan renewed · {addr} · {} · {} at {}% for {} years, ${} a month, {} fee{extra_words}. No cash out; refinance separately for that.",
+                format!("Loan renewed · {addr} · {} · {} at {}%, {} yr, ${}/mo, {} fee{extra_words}. No cash out.",
                     lad.product.lender, money(write), fx(rate, 2), ns(round(lad.product.term_m / 12.0)), crate::fmt::to_locale_string(pmt), money(lad.fee))
             } else {
-                format!("Loan due at {addr}: {} refinanced {} of the {} owed at {}%, and you paid the other {} with a {} fee{extra_words}.",
+                format!("Loan due at {addr}: {} refinanced {} of the {} owed at {}%. You paid the remaining {} and a {} fee{extra_words}.",
                     lad.product.lender, money(write), money(bal), fx(rate, 2), money(bal - write), money(lad.fee))
             });
             return None;
@@ -471,8 +471,8 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let hm = s.holdings.get_mut(bbl).unwrap();
         hm.loan = Nullable::Null;
         let mezz = hm.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0);
-        news(s, NewsItemKind::Deal, format!("Loan due at {addr} and no lender offers a new one worth taking, so you repaid {} from cash and the line of credit{extra_words}. {}",
-            money(bal), if mezz { "Only the mezzanine loan is left on the building." } else { "The building has no debt now." }));
+        news(s, NewsItemKind::Deal, format!("Loan due at {addr}: no workable refinancing. {} repaid from cash and the line of credit{extra_words}. {}",
+            money(bal), if mezz { "The mezzanine loan remains." } else { "The building is free and clear." }));
         return None;
     }
     Some(Left::Short { lend: lad.principal, fee: lad.fee, short: min(bal, bal + lad.fee - min(lad.principal, bal)) + extra, have })
@@ -518,7 +518,7 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
         }
         if arrears >= 3.0 && !has_file(s, bbl) {
             open_workout(s, bbl, WorkoutCause::Arrears, pmt * arrears, true);
-            news(s, NewsItemKind::Warn, format!("The mezzanine loan at {addr} has missed three payments. {holder} opened a default file; the first loan is not part of it."));
+            news(s, NewsItemKind::Warn, format!("The mezzanine loan at {addr} has missed 3 payments. {holder} opened a default file. First mortgage not affected."));
         }
     }
     if s.month.0 >= m.maturityM.0 && !has_file(s, bbl) {
@@ -530,7 +530,7 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
             news(s, NewsItemKind::Deal, format!("Mezzanine loan at {addr} repaid: {} to {holder}.", money(bal)));
         } else {
             open_workout(s, bbl, WorkoutCause::Balloon, balloon_cure(bal, None), true);
-            news(s, NewsItemKind::Warn, format!("The mezzanine loan at {addr} is due and you cannot repay the {}. {holder} has put it in workout; the first loan is not part of it.", money(bal)));
+            news(s, NewsItemKind::Warn, format!("The mezzanine loan at {addr} matured and you cannot repay the {}. {holder} has put it in workout. First mortgage not affected.", money(bal)));
         }
     }
     coupon

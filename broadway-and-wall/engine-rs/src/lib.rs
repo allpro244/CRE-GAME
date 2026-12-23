@@ -191,6 +191,23 @@ pub fn state_hold(text: &str) -> String {
     month::hold_json(text).err().map(|e| format!("error: {e}")).unwrap_or_default()
 }
 
+#[cfg(all(feature = "typed-state", target_arch = "wasm32"))]
+#[wasm_bindgen]
+extern "C" {
+    /// The page's text of a big field it held as a mark (src/iface/runtime.ts `marked`).
+    #[wasm_bindgen(js_namespace = globalThis, js_name = bwBigField)]
+    fn big_field(at: &str) -> Option<String>;
+}
+#[cfg(all(feature = "typed-state", target_arch = "wasm32"))]
+/// `state_hold` of a state with a mark where each of its big fields stands (state/later.rs): the page's own engine reads
+/// one when a call looks at it.
+#[wasm_bindgen]
+pub fn state_hold_marked(text: &str) -> String {
+    state::later::ask_with(|at| big_field(at));
+    actions::drop_copy();
+    month::hold_marked(text).err().map(|e| format!("error: {e}")).unwrap_or_default()
+}
+
 #[cfg(feature = "typed-state")]
 /// One ported step on the held state: "\u{1}" and what it returned, "" when it returns nothing, or "error: ...".
 #[wasm_bindgen]

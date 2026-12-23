@@ -1815,7 +1815,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     nums.extend([lr::credit_of_size(k, 300.0 * crate::fmath::pow(1.4, a as f64)), lr::reach_of(a as f64 - 2.0, a % 7 == 0), lr::renewal_refresh_share(a as f64 / 2.0 - 1.0),
                         lr::make_ready_months(["office", "retail", "industrial", "multifamily"][a % 4])]);
                 }
-                for (sec, _) in tables::FIRM_PROFILE { for c in [0.0, 1.0, 2.0] { nums.push(lr::chosen_term_m(e, c, sec)); } }
+                for i in 0..tables::INDUSTRY_IDS.len() { for c in [0.0, 1.0, 2.0] { nums.push(lr::chosen_term_m(e, c, Some(i as f64), None)); } }
                 if let Some(r) = e.streetRolls.as_ref() { for (_, r) in r.0.iter() { for t in &r.t { if let Some(f) = t.fin.as_ref() { nums.push(lr::fin_grade(f)); } } } }
             }
             for (sec, _) in tables::FIRM_PROFILE { for k in kk.iter() {
@@ -2992,6 +2992,9 @@ pub fn hold_json(text: &str) -> Result<(), String> {
     heldviews::new_hold();
     Ok(())
 }
+/// `hold_json` of a state whose big fields are marks, each read when something looks at it (state/later.rs).
+#[cfg(target_arch = "wasm32")]
+pub fn hold_marked(text: &str) -> Result<(), String> { crate::state::later::marked(|| hold_json(text)) }
 /// Keep a state Rust made (the interface's newGame, actions::make_held), replacing any held one.
 pub fn hold_state(s: GameState) {
     HELD.with(|h| *h.borrow_mut() = Some(s));

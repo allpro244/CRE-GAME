@@ -11,6 +11,5 @@ export const closeDeal: typeof T.closeDeal = via("closeDeal", {"ret":"act","args
 export const lastMonthOf: typeof T.lastMonthOf = via("lastMonthOf", {"ret":"read","args":["state","listing"],"none":0});
 export const negotiate: typeof T.negotiate = via("negotiate", {"ret":"act","args":["state","parcels","bbl","json","json"]});
 export const sellerOf: typeof T.sellerOf = via("sellerOf", {"ret":"read","args":["state","parcels","bbl"],"none":{"kind":"estate","name":""}});
-export const sellerText: typeof T.sellerText = via("sellerText", {"ret":"read","args":["json"],"none":{"label":"","blurb":"","holds":""}});
 export const settleRead: typeof T.settleRead = via("settleRead", {"ret":"read","args":["state","parcels","bbl"],"none":null});
 export const walkAway: typeof T.walkAway = via("walkAway", {"ret":"act","args":["state","parcels","bbl"]});

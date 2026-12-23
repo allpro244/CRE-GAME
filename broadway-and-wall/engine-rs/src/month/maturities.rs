@@ -39,6 +39,7 @@ impl<'p> Town<'p> {
     }
     /// A read on the state as it stands: the land price, the lots resolved, a lot's schemes.
     pub fn read<'s, R>(&'s self, s: &GameState, f: impl FnOnce(&value::LandPx, super::room::Recs, &dyn Fn(&ParcelRecord) -> Option<Lot<'s>>) -> R) -> R {
+        let _still = super::lendtape::still(s);
         let lp = value::LandPx::new(&s.econ, self.m.as_deref());
         let recs = |b: &str| self.rec(s, b);
         let lot_for = |rec: &ParcelRecord| self.m.as_deref().and_then(|mk| firmplans::lot_of(s, rec, mk));
@@ -125,9 +126,9 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
         li.reserve = Some(JsNum(min(ask, floor)));
         on_seller_clock(s, &mut li);
         s.listings.push(li);
-        log_firm(s, &id, FirmMove::Event, format!("Under pressure, offered {} to you privately", sell_rec.address), Some(bbl), Some(ask));
+        log_firm(s, &id, FirmMove::Event, format!("Under pressure, offered {} to you off market", sell_rec.address), Some(bbl), Some(ask));
         news(s, NewsItemKind::Deal, Some(bbl), format!("Off-market offer · {} · {} · {}, {}% under appraisal. Exclusive for two months. {}",
-            sell_rec.address, name, money(ask), under(ask), if o.desperate > 0.6 { "The seller is in trouble." } else { "The seller needs cash." }));
+            sell_rec.address, name, money(ask), under(ask), if o.desperate > 0.6 { "Distressed seller." } else { "Seller needs cash." }));
         return;
     }
     let px = o.price;
@@ -179,7 +180,7 @@ pub fn list_short_sale(s: &mut GameState, town: &Town, i: usize, only: Option<&s
     li.distress = Some(true);
     on_seller_clock(s, &mut li);
     s.listings.push(li);
-    let text = format!("{} lists {} as a short sale: the loan is more than the building is worth, and its lender will take {} rather than foreclose.",
+    let text = format!("{} listed {} as a short sale. The loan exceeds the building's value and the lender will accept {}.",
         s.rivals[i].name, rec.address, money(rnd(floor)));
     news(s, NewsItemKind::Deal, Some(&bbl), text);
     true
@@ -192,8 +193,8 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let (worst, fore) = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[i];
         let _rooms = super::room::room_memo_scope();
-        let mut worst: Option<(String, ParcelRecord, f64)> = None;
-        let mut fore: Option<(String, ParcelRecord, f64, f64)> = None;
+        // the buildings it could hand back: the row's balance, what a desk lends against each, and its income
+        let mut could: Vec<(&String, ParcelRecord, f64, f64, f64)> = Vec::new();
         for bbl in &bbls {
             if s.holdings.get(bbl).is_some() { continue; }
             if only.is_none() && s.listings.iter().any(|l| &l.bbl == bbl && l.sellerId.as_deref() == Some(r.id.as_str())) { continue; }
@@ -203,22 +204,37 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
             let mk = mark::mark_asset(s, lp, r, &rec, true);
             if mk.v <= 0.0 { continue; }
             let ratio = street_refi(s, r, row, mark::asset_grade(r, &rec), mk.v, mk.noi).principal / mk.v;
-            if only.is_none() {
-                let o = seller::duress_offer(s, lp, recs, r, bbl, &rec, false, lot_for);
-                if row.balance.0 < seller::route_sale_net(o.price, s) {
-                    let cov = mk.noi / max(1.0, row.balance.0);
-                    if fore.as_ref().is_none_or(|f| cov < f.3) { fore = Some((bbl.clone(), rec, ratio, cov)); }
-                    continue;
-                }
-            }
-            if worst.as_ref().is_none_or(|w| ratio < w.2) { worst = Some((bbl.clone(), rec, ratio)); }
+            could.push((bbl, rec, ratio, mk.noi, row.balance.0));
         }
-        (worst, fore)
+        // What a forced sale of one would fetch takes a round of bids from every firm in town, and it is asked only to
+        // tell whether the sale would clear the loan: it hands back the weakest that would not, the first on its list of
+        // equals. So they are asked from the weakest up, and the first that would not is the one. Only where every one
+        // would clear it is the whole list asked, for the one foreclosed on. A read alone: no order of asking changes one.
+        let clears = |x: &(&String, ParcelRecord, f64, f64, f64)| x.4 < seller::route_sale_net(seller::duress_offer(s, lp, recs, r, x.0, &x.1, false, lot_for).price, s);
+        let mut by: Vec<usize> = (0..could.len()).collect();
+        by.sort_by(|&a, &b| could[a].2.partial_cmp(&could[b].2).unwrap_or(std::cmp::Ordering::Equal));
+        debug_assert!(could.iter().all(|x| !x.2.is_nan()), "a loan and a mark are numbers");
+        let worst = by.into_iter().find(|&k| only.is_some() || !clears(&could[k]));
+        #[cfg(debug_assertions)]
+        {
+            let mut w: Option<usize> = None;
+            for (k, x) in could.iter().enumerate() { if (only.is_some() || !clears(x)) && w.is_none_or(|w| x.2 < could[w].2) { w = Some(k); } }
+            assert_eq!(w, worst, "the weakest that a sale would not clear, in the list's order");
+        }
+        let mut fore: Option<(usize, f64)> = None;
+        if worst.is_none() {
+            for (k, x) in could.iter().enumerate() {
+                let cov = x.3 / max(1.0, x.4);
+                if fore.is_none_or(|f| cov < f.1) { fore = Some((k, cov)); }
+            }
+        }
+        let mut pick = |k: usize| { let x = could.swap_remove(k); (x.0.clone(), x.1) };
+        (worst.map(&mut pick), fore.map(|f| pick(f.0)))
     });
     let mut surplus = 0.0;
     let worst = match (worst, fore) {
-        (Some(w), _) => (w.0, w.1),
-        (None, Some(f)) if only.is_none() => { surplus = 1.0; (f.0, f.1) }
+        (Some(w), _) => w,
+        (None, Some(f)) if only.is_none() => { surplus = 1.0; f }
         _ => return false,
     };
     let (bbl, rec) = worst;
@@ -290,12 +306,12 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let off = max(0.0, 1.0 - ask / max(1.0, deed_v));
     let n = s.rivals[i].bbls.len();
     let mut text = if surplus > 0.0 {
-        format!("{desk} foreclosed on {name}'s {}. {why} The foreclosure sale repaid the loan and left the borrower {}. ", rec.address, money(surplus))
+        format!("{desk} foreclosed on {name}'s {}. {why} The sale repaid the loan, with a {} surplus to the borrower. ", rec.address, money(surplus))
     } else {
-        format!("{name} handed {} back to {desk}. {why} Non-recourse: the {} shortfall is the lender's loss. ", rec.address, money(max(0.0, owed - ask)))
+        format!("{name} gave {} back to {desk} by deed in lieu. {why} Non-recourse, {} loss to the lender. ", rec.address, money(max(0.0, owed - ask)))
     };
-    if off > 0.06 { text += &format!("{desk} listed it at {}, {}% under its appraised value. ", money(ask), crate::fmt::to_fixed(off * 100.0, 0)); }
-    else { text += &format!("{desk} listed it at {}, near its appraised value. ", money(ask)); }
+    if off > 0.06 { text += &format!("{desk} listed it at {}, {}% under appraisal. ", money(ask), crate::fmt::to_fixed(off * 100.0, 0)); }
+    else { text += &format!("{desk} listed it at {}, near appraisal. ", money(ask)); }
     text += &format!("{name} still owns {} building{}.", n, if n == 1 { "" } else { "s" });
     news(s, NewsItemKind::Warn, None, text);
     let outcome = if surplus > 0.0 { format!("foreclosed; {desk} took title, surplus to the borrower") } else { format!("deed in lieu; {desk} took title") };
@@ -414,8 +430,8 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
             rivaldebt::sync_debt(s, i);
             set_extended(&mut s.rivals[i], &bbl, until);
             if econ::news_chance(s, &format!("refi:{id}"), 0.25) {
-                let text = format!("New loan too small · {} · {}: {desk} will lend {} against {} owed (limited by {}). The old loan is extended to {} with a cash sweep. {} is still to be found.",
-                    rec.address, s.rivals[i].name, money(refi.principal), money(due), refi.binding, econ::month_label(until), money(gap));
+                let text = format!("Refinancing gap · {} · {}: {desk} will lend {} against {} owed (limited by {}). Loan extended to {} with a cash sweep. Shortfall {}.",
+                    rec.address, s.rivals[i].name, money(refi.principal), money(due), match refi.binding { "stab" => "stabilized value", "coverage" => "DSCR", "advance rate" => "LTV", w => w }, econ::month_label(until), money(gap));
                 news(s, NewsItemKind::Event, None, text);
             }
             continue;
@@ -428,7 +444,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
                 tag_rival_deed(month, &mut s.rivals[i], "borrowed", -gap, Some(&bbl));
                 if refi.principal <= 0.0 { pay_off(s, i, &bbl); }
                 if econ::news_chance(s, &format!("balloon:{bbl}"), 0.4) {
-                    let text = format!("Capital call · {} · {} from its investors to repay the loan due on {}.", s.rivals[i].name, money(got), rec.address);
+                    let text = format!("Capital call · {} · {} from investors to repay the maturing loan on {}.", s.rivals[i].name, money(got), rec.address);
                     news(s, NewsItemKind::Event, None, text);
                 }
                 continue;
@@ -462,7 +478,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         }
         // 6. hand it back
         clear_extended(&mut s.rivals[i], &bbl);
-        let why = format!("Its loan came due and no lender would refinance all of it: {} on offer against {} owed.", money(refi.principal), money(due));
+        let why = format!("The loan matured and refinancing fell short: {} available against {} owed.", money(refi.principal), money(due));
         deed_in_lieu(s, town, i, &why, Some(&bbl));
         return;
     }

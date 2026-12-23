@@ -61,17 +61,17 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let Some(l) = lender_arg(args, 0) else { return Some(ans(Value::Null)) };
             if let Some(f) = l.failedM {
                 let back = max(0.0, f.0 + l.reopenM.map_or(18.0, |v| v.0));
-                return Some(ans(json!({ "word": format!("in receivership: being sold, back about {}", crate::month::econ::month_label(back)), "bad": true })));
+                return Some(ans(json!({ "word": format!("in receivership, reopening about {}", crate::month::econ::month_label(back)), "bad": true })));
             }
             let cr = crate::month::lenders::capital_ratio(&l);
             let target = kind_target(&l.name);
             let e = arg(args, 1);
-            let (word, bad) = if l.kind == LenderKind::Conduit && !e.is_null() && credit_nat(e) < 0.6 { ("nobody is buying its bonds: not lending", true) }
-                else if cr < target * 0.45 { ("far short of capital: lending to nobody", true) }
-                else if cr < target * 0.7 { ("short of capital: lending very little", true) }
+            let (word, bad) = if l.kind == LenderKind::Conduit && !e.is_null() && credit_nat(e) < 0.6 { ("not lending, CMBS market shut", true) }
+                else if cr < target * 0.45 { ("severely undercapitalized, not lending", true) }
+                else if cr < target * 0.7 { ("undercapitalized, lending very little", true) }
                 else if l.delinquent.0 > 0.055 { ("working out problem loans", true) }
                 else if let Some(w) = crate::month::creditnews::standing(s).into_iter().find(|d| d.name == l.name).and_then(|d| match d.now { "less" => Some("making smaller loans"), "stopped" => Some("making no new loans"), _ => None }) { (w, false) }
-                else if cr > target * 1.25 && l.delinquent.0 < 0.02 { ("plenty of money and looking for loans to make", false) }
+                else if cr > target * 1.25 && l.delinquent.0 < 0.02 { ("well capitalized and actively lending", false) }
                 else { ("lending as usual", false) };
             ans(json!({ "word": word, "bad": bad }))
         }
@@ -85,16 +85,16 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let Some(l) = lender_arg(args, 0) else { return Some(ans(Value::Null)) };
             let out = |w: &str, why: String| ans(json!({ "word": w, "why": why }));
             if l.failedM.is_some() { return Some(out("closed", "In receivership.".into())); }
-            if l.appetite.0 < 0.12 { return Some(out("closed", "Not lending: its capital will not carry new loans.".into())); }
-            if l.kind == LenderKind::Conduit && s.econ.nat.as_ref().and_then(|x| x.creditNat).map_or(s.econ.creditIdx.0, |v| v.0) < 0.6 { return Some(out("closed", "The bond market it sells into is shut.".into())); }
+            if l.appetite.0 < 0.12 { return Some(out("closed", "Not lending. No capital for new loans.".into())); }
+            if l.kind == LenderKind::Conduit && s.econ.nat.as_ref().and_then(|x| x.creditNat).map_or(s.econ.creditIdx.0, |v| v.0) < 0.6 { return Some(out("closed", "Not lending. The CMBS market is shut.".into())); }
             let target = if is_known(&l.name) { kind_target(&l.name) } else { 0.1 };
             let mult = crate::month::lenders::capital_ratio(&l) / max(0.01, target);
             let adc = adc_of(&l.name);
             let pct = |x: f64| format!("{}%", crate::fmt::to_fixed(x * 100.0, 1));
-            let base = format!("Capital is {}x its own target, and {} of its loans are not paying.", crate::fmt::to_fixed(mult, 2), pct(l.delinquent.0));
-            if mult < 0.7 || l.delinquent.0 > 0.10 { return Some(out("at risk", base + " Examiners close a bank near 0.22x.")); }
+            let base = format!("Capital {}x its target. {} of loans delinquent.", crate::fmt::to_fixed(mult, 2), pct(l.delinquent.0));
+            if mult < 0.7 || l.delinquent.0 > 0.10 { return Some(out("at risk", base + " Regulators close a bank near 0.22x.")); }
             if mult < 0.95 || l.delinquent.0 > 0.04 || adc >= 0.3 {
-                let tail = if adc >= 0.3 { format!(" {}% of its loans are for construction and land, the first to go bad when land prices fall.", crate::fmt::number_to_string(round(adc * 100.0))) } else { String::new() };
+                let tail = if adc >= 0.3 { format!(" {}% of loans are construction and land.", crate::fmt::number_to_string(round(adc * 100.0))) } else { String::new() };
                 return Some(out("stretched", base + &tail));
             }
             out("solid", base)

@@ -5,13 +5,28 @@
 // trend; who an industry buys from and sells to, in dollars; and how much of
 // a player's rent rests on which tenant industry and on whose spending.
 // Nothing here writes the state.
-import type { GameState, Holding, Sector, Tenant } from "@/shared/engineTypes";
+import type { GameState, Holding, LOI, PreLet, Sector, Tenant } from "@/shared/engineTypes";
 import { reviveEconomy } from "@/shared/economyCols";
 import { REV_RING } from "@/shared/economy";
 import { INDUSTRY_LABEL } from "@/shared/market";
 import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, IO_A, N_IND, type IndustryId } from "@/shared/industries";
 
-export interface BizPlace { t: Tenant; bbl?: string; own: boolean; looking: boolean }
+export interface BizPlace { t: Tenant; bbl?: string; own: boolean; looking: boolean; next?: { bbl: string; m: number } }
+
+/** The firms signed for a building still going up, by firm id: which building, and the month it opens. */
+export function signedAhead(g: GameState): Map<number, { bbl: string; m: number }> {
+  const out = new Map<number, { bbl: string; m: number }>();
+  const add = (bbl: string, m: number, rows?: PreLet[]) => { for (const r of rows ?? []) if (r.loi?.fid !== undefined) out.set(r.loi.fid, { bbl, m }); };
+  for (const d of Object.values(g.developments ?? {})) add(d.bbl, d.deliverM, d.signed);
+  for (const j of g.cityJobs ?? []) if (!j.orphaned) add(j.bbl, j.deliverM, j.signed);
+  for (const [bbl, rows] of Object.entries(g.econ.preleased ?? {})) add(bbl, g.month + 1, rows);
+  return out;
+}
+
+/** Where a letter's firm comes from, in words (an older save's letters do not say). */
+export function firmOrigin(l: Pick<LOI, "origin">): string | null {
+  return l.origin === "town" ? "already in town" : l.origin === "startup" ? "startup" : l.origin === "away" ? "new to town" : null;
+}
 
 const placeMemo = new WeakMap<object, Map<number, BizPlace>>();
 /** Every named business by firm id: its tenant record and where it sits (yours first, then the street, then the looking pool). */
@@ -26,6 +41,7 @@ export function bizPlaces(g: GameState): Map<number, BizPlace> {
     if (t.fid !== undefined && !out.has(t.fid)) out.set(t.fid, { t, bbl, own: false, looking: false });
   }
   for (const k of g.econ.seekers ?? []) if (k.t && !out.has(k.fid)) out.set(k.fid, { t: k.t, bbl: k.from, own: false, looking: true });
+  for (const [fid, next] of signedAhead(g)) { const p = out.get(fid); if (p) out.set(fid, { ...p, looking: false, next }); }
   placeMemo.set(g, out);
   return out;
 }

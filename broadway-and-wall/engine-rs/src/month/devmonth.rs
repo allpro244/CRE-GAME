@@ -99,7 +99,7 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
     let Some((q, gross, reserve)) = deal else {
         if (month - o(d.repudiatedM, month)) % 6.0 == 0.0 && s.holdings.get(bbl).is_some() {
             let text = if short {
-                format!("Refinance short · {address}: no lender will lend enough. {}% built, ${}M owed to the failed lender's receiver, ${}M to complete. More cash of your own would close the gap.", fx(progress * 100.0, 0), fx(d.loanBalance.0 / 1e6, 1), fx(to_complete / 1e6, 1))
+                format!("Refinance short · {address}: no lender will lend enough. {}% built, ${}M owed to the failed lender's receiver, ${}M to complete. More of your own equity would close the gap.", fx(progress * 100.0, 0), fx(d.loanBalance.0 / 1e6, 1), fx(to_complete / 1e6, 1))
             } else {
                 format!("No refinance available · {address}. {}% built, ${}M owed to the failed lender's receiver; no other lender will lend enough to repay it.", fx(progress * 100.0, 0), fx(d.loanBalance.0 / 1e6, 1))
             };
@@ -135,6 +135,7 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
 
 /// dev.ts tickDevelopments.
 pub fn tick_developments(s: &mut GameState) {
+    super::devlease::end_broken_prelets(s);
     let keys: Vec<String> = s.developments.0.iter().map(|(k, _)| k.clone()).collect();
     for key in keys {
         let month = s.month.0;
@@ -192,7 +193,7 @@ pub fn tick_developments(s: &mut GameState) {
                 d.lastCapitalCall = Some(JsNum(unfunded));
                 d.lastCapitalCallM = Some(JsNum(month));
                 let amt = if unfunded >= 1_000_000.0 { format!("${}M", fx(unfunded / 1_000_000.0, 2)) } else { format!("${}K", crate::fmt::number_to_string(round(unfunded / 1000.0))) };
-                news(s, "warn", format!("Equity call · {address} · {amt}. The cost ran past your remaining equity and the loan, so it was paid from your cash."));
+                news(s, "warn", format!("Equity call · {address} · {amt}. Costs exceeded the remaining equity and loan, so it was paid from your cash."));
             }
         }
 
@@ -214,7 +215,7 @@ pub fn tick_developments(s: &mut GameState) {
             d.reserveUsed.0 += interest;
             d.loanBalance.0 += interest;
             d.drawn.0 += interest;
-            if topped { news(s, "info", format!("Interest reserve used up · {address}. The lender topped it up, which adds to the loan.")); }
+            if topped { news(s, "info", format!("Interest reserve exhausted · {address}. The lender added to it, which increases the loan.")); }
         }
 
         let d = s.developments.get(&key).unwrap();
@@ -433,9 +434,9 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         d.drawn.0 += advance;
         let in_fund = super::credit::fund_purse(s, s.holdings.get(&bbl));
         if in_fund { d.loanBalance.0 += advance; s.cash.0 += advance; super::fund::log_books_deed(s, "dev", -advance, &bbl, false); } else { held_reserve = advance; }
-        let text = if advance < lease { format!("Lease-up reserve short · {address}: the loan covers {} of {}. The rest of the fit-out and leasing commissions comes from your cash.", money(advance), money(lease)) }
-            else if in_fund { format!("Lease-up reserve at {address} ({}) is released for the first tenants' fit-out.", money(lease)) }
-            else { format!("Lease-up reserve · {address} · {} held by the lender; it pays for fit-out and loan payment shortfalls before your cash does.", money(lease)) };
+        let text = if advance < lease { format!("Lease-up reserve short · {address}: the loan covers {} of {}. The rest of the TI and LC comes from your cash.", money(advance), money(lease)) }
+            else if in_fund { format!("Lease-up reserve at {address} ({}) is released for the first tenants' TI.", money(lease)) }
+            else { format!("Lease-up reserve · {address} · {} held by the lender; it pays TI and debt service shortfalls before your cash does.", money(lease)) };
         news(s, if advance < lease { "warn" } else { "info" }, text);
     }
     if let Some(built) = resolve(s, &bbl) {
@@ -500,7 +501,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         if failed { lost += sg.sf.0; } else { placed += 1.0; }
     }
     if lost > 0.0 {
-        news(s, "warn", format!("{address} opened; tenants who had signed for {}k sf could not move in (space below minimum size). {} signed tenant{} moved in.",
+        news(s, "warn", format!("{address} opened; tenants who had signed for {}k sf could not move in. {} signed tenant{} moved in.",
             fx(lost / 1000.0, 1), crate::fmt::number_to_string(placed), if placed == 1.0 { "" } else { "s" }));
     }
     s.holdings.get_mut(&bbl).unwrap().leasingHold = None;
@@ -523,12 +524,12 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let appraised = s.holdings.get(&bbl).and_then(|h| h.yrApprV);
         s.builtRecords.get_or_insert_with(Vec::new).push(BuiltRecord { bbl: bbl.clone(), r#use: d.r#use, sf: d.sf, floors: d.floors, said, openedM: JsNum(month), cost: JsNum(round(d.costTotal.0 - saved)), setbacks: d.events, appraised });
     }
-    let due = if s.holdings.get(&bbl).and_then(|h| h.loan.val()).is_some_and(|l| l.balance.0 > 0.0) { format!("The loan on it is due {}. Let the building and refinance before then.", super::econ::month_label(month + MINI_PERM_TERM_M)) }
-        else { "There is no loan on it. Let the building.".to_string() };
+    let due = if s.holdings.get(&bbl).and_then(|h| h.loan.val()).is_some_and(|l| l.balance.0 > 0.0) { format!("The loan matures {}. Lease up and refinance before then.", super::econ::month_label(month + MINI_PERM_TERM_M)) }
+        else { "No loan on the building.".to_string() };
     let body = format!("{}k sf of {}, {}, ${}M in total{}. {due}", fx(d.sf.0 / 1000.0, 0), match d.r#use.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) },
-        if d.events.0 == 0.0 { "on time".to_string() } else { format!("after {} problem{}", crate::fmt::number_to_string(d.events.0), if d.events.0 > 1.0 { "s" } else { "" }) },
+        if d.events.0 == 0.0 { "on time".to_string() } else { format!("after {} setback{}", crate::fmt::number_to_string(d.events.0), if d.events.0 > 1.0 { "s" } else { "" }) },
         fx(d.costTotal.0 / 1e6, 1), if saved > 0.0 { format!(", with {} of contingency returned", money(saved)) } else { String::new() });
-    let title = format!("{address} is finished");
+    let title = format!("{address} is complete");
     let id = o(s.nextAlertId, 1.0);
     s.nextAlertId = Some(JsNum(id + 1.0));
     let text = format!("{title}. {body}");

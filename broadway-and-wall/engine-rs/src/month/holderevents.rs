@@ -175,7 +175,8 @@ fn need(due: f64, usd: f64, rate: f64, since: f64, what: &str, to: &str) -> Date
     n.dueM = JsNum(due); n.usd = JsNum(usd); n.ratePct = JsNum(rate); n.sinceM = JsNum(since);
     n
 }
-fn news(s: &mut GameState, text: String) {
+fn news(s: &mut GameState, mut text: String) {
+    if text.starts_with("the ") { text.replace_range(..1, "T"); }
     s.news.insert(0, crate::state::types::NewsItem { q: s.month, kind: crate::state::types::NewsItemKind::Event, text, bbl: None, why: None, lease: None });
 }
 fn sale_cost_rate(s: &GameState) -> f64 { super::firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0 }
@@ -245,8 +246,8 @@ fn levy_estate(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[S
     if total > 0.0 || !sold.is_empty() {
         let m = super::demand::money(total);
         let mut t = format!("{}: the executors put the estate's tax at {m}", h.name);
-        if borrowed > 0.0 { t += ", borrow against the buildings"; }
-        if !sold.is_empty() { t += &format!(" and sell {} to pay it", if sold.len() == 1 { "one building".to_string() } else { format!("{} buildings", sold.len()) }); }
+        if borrowed > 0.0 { t += " and will borrow against the buildings"; }
+        if !sold.is_empty() { t += &format!("{} sell {} to pay it", if borrowed > 0.0 { ", then" } else { " and will" }, if sold.len() == 1 { "one building".to_string() } else { format!("{} buildings", sold.len()) }); }
         t += ".";
         news(s, t);
     }
@@ -527,8 +528,8 @@ fn divorces(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[Stri
     let payout = max(0.0, 0.5 * (nav.0 - nav.1 + nav.2));
     let (out, wound) = fund_buyout(s, p, h, book, payout, LEGAL_RATE_PCT, month, "a former spouse", "divorce", nav);
     life_state(s, &h.id).divorce = Some(serde_json::from_value(serde_json::json!({ "m": month, "how": if out.is_empty() { "buyout" } else { "sale" } })).unwrap());
-    let t = if wound { format!("{}: a divorce settlement cannot be paid without selling everything, and it is all going to market.", h.name) } else {
-        let mut t = format!("{}: a divorce, and the family is buying the spouse's half out", h.name);
+    let t = if wound { format!("{}: a divorce settlement cannot be paid without selling everything it owns. All of it is going to market.", h.name) } else {
+        let mut t = format!("{}: a divorce, and the family is buying out the spouse's half", h.name);
         if !out.is_empty() { t += &format!(", and {} to market to pay for it", if out.len() == 1 { "one building goes".to_string() } else { format!("{} buildings go", out.len()) }); }
         t + "."
     };

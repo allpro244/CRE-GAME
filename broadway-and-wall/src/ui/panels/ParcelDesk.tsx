@@ -1123,8 +1123,8 @@ function ParcelPanelInner({
             <div className="mini-list" style={{ marginTop: 8 }}>
               {dev.signed!.map((sg, i) => (
                 <div key={i} className="mini-row" style={{ cursor: "default" }}>
-                  <span>{(sg.use || "space")}, {sf(sg.sf)}</span>
-                  <span className="mono dim">{((1 - sg.discount) * 100).toFixed(0)}% below market</span>
+                  <span>{sg.name || sg.use || "space"}, {sf(sg.sf)}</span>
+                  {sg.loi && <span className="mono dim">${sg.loi.rentPsf.toFixed(2)}/sf</span>}
                 </div>
               ))}
             </div>

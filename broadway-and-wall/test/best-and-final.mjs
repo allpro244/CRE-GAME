@@ -75,9 +75,9 @@ for (const b of [-1e6, 0, NaN, Infinity, -Infinity]) {
   };
   for (const b of [NaN, 0, -1]) {
     const x = E.counterSale(s2, parcels, mine.bbl, b);
-    ok(`counterSale ${b}: "Name a real number."`, x.err === "Name a real number." && x.s === s2);
+    ok(`counterSale ${b}: "Enter a valid price."`, x.err === "Enter a valid price." && x.s === s2);
     const y = E.counterBid(s2, parcels, mine.bbl, 0, b);
-    ok(`counterBid ${b}: "Name a real number."`, y.err === "Name a real number." && y.s === s2 && !s2.holdings[mine.bbl].sale.bids[0].countered);
+    ok(`counterBid ${b}: "Enter a valid price."`, y.err === "Enter a valid price." && y.s === s2 && !s2.holdings[mine.bbl].sale.bids[0].countered);
   }
 }
 

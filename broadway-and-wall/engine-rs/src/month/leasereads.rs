@@ -55,13 +55,59 @@ pub fn reach_of(age_m: f64, exclusive: bool) -> f64 {
 }
 /// leasing.ts termBandM: (lo, hi)
 pub fn term_band_m(credit: f64) -> (f64, f64) { if credit == 2.0 { (84.0, 144.0) } else if credit == 1.0 { (60.0, 108.0) } else { (36.0, 60.0) } }
-/// leasing.ts chosenTermM
-pub fn chosen_term_m(e: &Econ, credit: f64, sector: &str) -> f64 {
-    let bk = e.firmBooks.as_ref().and_then(|b| b.get(sector));
-    let prev = e.tradeEmpPrev.as_ref().and_then(|p| p.get(sector)).map(|v| v.0);
-    let g = match (bk, prev) { (Some(b), Some(p)) if p != 0.0 && !p.is_nan() => pow(b.emp.0 / max(1e-6, p), 12.0) - 1.0, _ => 0.0 };
+/// HOW FAR A WORKPLACE'S STAFF MOVES IN A YEAR, by industry (`INDUSTRY_IDS`): the jobs added and cut in a year at workplaces open both years, over
+/// all their jobs, 2000 to 2019 (Census Bureau, Business Dynamics Statistics 2022, four digit industries, job creation and destruction of
+/// continuing establishments: https://www2.census.gov/programs-surveys/bds/tables/time-series/2022/bds2022_vcn4.csv). Law 15.6%, computer services
+/// 24.0%. Farms, rail and governments are not in it and stand at the figure for all.
+const STAFF_SWING: [f64; 68] = [0.181, 0.228, 0.235, 0.193, 0.273, 0.125, 0.275, 0.168, 0.170, 0.125, 0.159, 0.147, 0.163, 0.136, 0.157, 0.141, 0.164, 0.158, 0.133, 0.158, 0.210, 0.102, 0.141, 0.111, 0.136, 0.142, 0.178, 0.146, 0.134, 0.099, 0.185, 0.142, 0.181, 0.182, 0.194, 0.163, 0.184, 0.178, 0.188, 0.175, 0.226, 0.197, 0.231, 0.197, 0.204, 0.173, 0.195, 0.207, 0.156, 0.240, 0.209, 0.218, 0.268, 0.197, 0.125, 0.183, 0.070, 0.131, 0.189, 0.210, 0.171, 0.139, 0.180, 0.178, 0.181, 0.181, 0.181, 0.181];
+const STAFF_SWING_ALL: f64 = 0.181;
+/// A year's growth of an industry's jobs in this town, against their slow mean, which stands eleven months behind. 0 until there is one.
+fn trade_growth(e: &Econ, i: usize) -> f64 {
+    let now = e.eco.as_ref().and_then(|x| x.emp.as_ref()).and_then(|v| v.get(i)).map_or(0.0, |v| v.0);
+    let slow = e.indSlow.as_ref().and_then(|v| v.get(i)).map_or(0.0, |v| v.0);
+    if now > 0.0 && slow > 0.0 { pow(now / slow, 12.0 / 11.0) - 1.0 } else { 0.0 }
+}
+/// The month's step of that slow mean
+pub fn note_trade_jobs(e: &mut Econ) {
+    let Some(now) = e.eco.as_ref().and_then(|x| x.emp.clone()) else { return };
+    match e.indSlow.as_mut().filter(|v| v.len() == now.len()) {
+        Some(v) => for (a, b) in v.iter_mut().zip(&now) { a.0 += (b.0 - a.0) / 12.0; },
+        None => e.indSlow = Some(now),
+    }
+}
+/// The covenant's own share of the swing (tenantBooks.ts Z_GRADE), over the mean of the street's floor
+fn grade_swing(credit: f64) -> f64 {
+    let of = |g: f64| if g == 2.0 { T::get(T::Z_GRADE, "2") } else if g == 1.0 { T::get(T::Z_GRADE, "1") } else { T::get(T::Z_GRADE, "0") }.unwrap_or(1.0);
+    let sf = |g: &str| T::get(T::STREET_GRADE_SF, g).unwrap_or(0.0);
+    of(credit) / (of(0.0) * sf("0") + of(1.0) * sf("1") + of(2.0) * sf("2"))
+}
+/// THE TERM A FIRM CHOOSES, one rule for the street's tenants and yours: the length that costs it least a year. A longer lease spreads the move and
+/// the fit-out over more years, at what money costs the firm; but its staff drift from the feet it signed for, and every foot too many or too few
+/// costs it a foot's rent. The firm's staff after t years stand `swing` x root t from where they began, and half its trade's growth here with
+/// them (streetmonth.rs `staff_month`: the other half is new firms). The middle of its covenant's band is what an ordinary trade's firm of
+/// that covenant signs for, which says what a move weighs against a foot in the wrong place; its own trade, growth and cost of money do the rest.
+/// `ind`: its industry (None: an ordinary one); `rate`: what money costs it a year (None: an ordinary firm of its covenant).
+pub fn chosen_term_m(e: &Econ, credit: f64, ind: Option<f64>, rate: Option<f64>) -> f64 {
     let (lo, hi) = term_band_m(credit);
-    (lo + hi) / 2.0 * max(0.6, min(1.4, exp(-4.0 * g)))
+    let usual = (lo + hi) / 24.0;
+    let g = grade_swing(credit);
+    let i = ind.filter(|i| *i >= 0.0 && *i < STAFF_SWING.len() as f64).map(|i| i as usize);
+    let (a0, a) = (STAFF_SWING_ALL * g, i.map_or(STAFF_SWING_ALL, |i| STAFF_SWING[i]) * g);
+    let mu = i.map_or(0.0, |i| trade_growth(e, i) / 2.0);
+    let r0 = tenant::usual_rate(e, None, credit);
+    // what one more year saves on the move, and what it costs in the wrong feet, a year
+    let saves = |y: f64, r: f64| { let p = max(1e-3, log(1.0 + max(0.0, r))); let x = exp(-p * y); p * p * x / ((1.0 - x) * (1.0 - x)) };
+    let costs = |y: f64, a: f64, mu: f64| (a * a + 1.2 * mu * mu * y) / (3.0 * (a * a * y + 0.6 * mu * mu * y * y).sqrt());
+    let k = costs(usual, a0, 0.0) / saves(usual, r0);
+    let r = rate.unwrap_or(r0);
+    let (mut lo, mut hi) = (1.0, 25.0);
+    for _ in 0..24 { let y = (lo + hi) / 2.0; if k * saves(y, r) > costs(y, a, mu) { lo = y; } else { hi = y; } }
+    6.0 * (lo + hi)
+}
+/// chosen_term_m for a firm with a name and books of its own
+pub fn firm_term_m(e: &Econ, t: &Tenant) -> f64 {
+    let k = t.r#use.map_or("office", |u| u.as_str());
+    chosen_term_m(e, t.credit.0, t.ind.map(|v| v.0), Some(tenant::money_rate(e, t, super::tenantmkt::move_bill_psf(e, k) * t.sf.0)))
 }
 /// leasing.ts depositFor
 pub fn deposit_for(rent_psf: f64, sf: f64, credit: f64) -> f64 {
@@ -103,7 +149,12 @@ pub fn fin_grade(f: &TenantFin) -> f64 {
     if f.cover.0 >= 6.0 { 2.0 } else { 1.0 }
 }
 /// tenantMarket.ts creditOfSize
+/// Offices are cut by the same two shares, at the sizes their trades come in now (trades.rs `Sizes`): on the opening streets of eight towns 30% of
+/// office feet are in companies over 31,600 sf (about 155 staff) and 75% in companies over 5,700 (about 28). Shops too: 10,900 sf and 3,900.
 pub fn credit_of_size(k: &str, sf: f64) -> f64 {
+    if let Some((weak, strong)) = match k { "office" => Some((5_700.0, 31_600.0)), "retail" => Some((3_900.0, 10_900.0)), _ => None } {
+        return if sf >= strong { 2.0 } else if sf >= weak { 1.0 } else { 0.0 };
+    }
     let d = T::get(T::SIZE_DIST, k).expect("size distribution");
     let (mu, sigma) = (d[0], d[1]);
     let lx = log(max(1.0, sf));

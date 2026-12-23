@@ -69,6 +69,7 @@ export function BizSheet() {
   const name = place?.t.name ?? "Business";
   const hist = bizRevHist(game, fid);
   const w = place ? bizWhy(game, place.t.name) : null;
+  const nextAddr = place?.next ? parcels?.[place.next.bbl]?.address ?? place.next.bbl : null;
   const addr = place?.bbl ? parcels?.[place.bbl]?.address ?? place.bbl : null;
   const profit = b ? b.ebitda - b.interest - b.incomeTax : 0;
   const sc = b ? supplyChain(game, INDUSTRY_INDEX[b.industry as keyof typeof INDUSTRY_INDEX]) : null;
@@ -100,7 +101,8 @@ export function BizSheet() {
                 {addr && place.bbl && !over
                   ? <button type="button" className="biz-link" onClick={() => { close(); useStore.getState().focus(place.bbl!, true); }}>{addr}</button>
                   : addr ?? "No space"}
-                {!place.looking && `, ${sf(place.t.sf)}, $${place.t.rentPsf.toFixed(2)}/sf, expires ${monthLabel(place.t.endM)}`}
+                {!place.looking && place.bbl && `, ${sf(place.t.sf)}, $${place.t.rentPsf.toFixed(2)}/sf, expires ${monthLabel(place.t.endM)}`}
+                {place.next && `. Signed for ${nextAddr}, opens ${monthLabel(place.next.m)}`}
               </div>
             )}
           </div>

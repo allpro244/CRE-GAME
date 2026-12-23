@@ -234,7 +234,7 @@ pub fn set_ops_policy(s: &mut GameState, ops: &Value, apply: &Value) -> Outcome 
         // types.ts serviceSpec / planSpec labels
         let service = match ops.service.0 { x if x == -1.0 => "lean", x if x == 1.0 => "institutional", _ => "market" };
         let plan = if ops.plan.0 == 0.0 { "deferred" } else { "maintained" };
-        let ask = if st > 0.0 { "push rents" } else if st < 0.0 { "fill space" } else { "ask the market" };
+        let ask = if st > 0.0 { "push rents" } else if st < 0.0 { "fill space" } else { "market rents" };
         news(s, format!("House policy: {ask}, {service} service, upkeep {plan}. Applies to all your buildings from this month."));
     }
     Outcome::ok()
@@ -263,14 +263,14 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     if h.groundRentOut.is_some() { return Outcome::err("You sold the land under this building. Buy the land back first."); }
     if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return Outcome::err("No building to demolish."); }
     if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err("This building is a landmark, so it cannot be demolished."); }
-    if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on making this building a landmark. Nothing comes down until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
+    if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
     if h.sale.is_some() { return Outcome::err("It is listed for sale. Withdraw the listing first."); }
     if h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) > 0.0 { return Outcome::err("Pay off the mortgage before demolishing."); }
     if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Release this building from the portfolio facility first."); }
     let leased = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0) + lots::use_rentable_sf(&rec, "multifamily") * h.occ.map_or(0.0, |v| v.0);
     if leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)) > 0.2 {
-        return Outcome::err(format!("The building is {}% let. It must be 20% or less to demolish. Halt leasing and let leases expire, or buy them out (Leasing).", crate::fmt::to_fixed(100.0 * leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)), 1)));
+        return Outcome::err(format!("The building is {}% leased, max 20% to demolish. Halt leasing and let leases expire, or buy them out (Leasing).", crate::fmt::to_fixed(100.0 * leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)), 1)));
     }
     let cost = crate::month::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0);
     let mut dv = streetmonth::DeskViews::new(p);
@@ -350,7 +350,7 @@ fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str,
     if h.program.is_some() { return Outcome::err("Other work is already under way here."); }
     let c = h.condIdx.map_or(0.6, |v| v.0);
     let now = h.parts.as_ref().map_or([c, c, c, c], parts::of);
-    if g.is_none() && now[part] >= parts::part_new(&rec, s.month.0, part) - 0.005 { return Outcome::err(format!("The {} here is as good as new.", label.to_lowercase())); }
+    if g.is_none() && now[part] >= parts::part_new(&rec, s.month.0, part) - 0.005 { return Outcome::err(format!("The {} here is already in new condition.", label.to_lowercase())); }
     let cost_psf = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
     let cost = crate::jsnum::round(dealview::program_area(&rec, id) * cost_psf.0 * dealview::spec_cost_mult(g.unwrap_or_else(|| parts::part_spec(&rec, part))) * s.econ.costIdx.0);
     let mut dv = streetmonth::DeskViews::new(p);
@@ -390,7 +390,7 @@ pub fn propose_build_to_suit(s: &mut GameState, bbl: &str, use_: &str, floors: f
         let prev = prev.filter(|_| same);
         h.btsOffer = Some(HoldingBtsOffer { r#use: BuiltClass::from_js(use_).unwrap(), floors: JsNum(plan.floors), coverage: JsNum(coverage), termY: Some(JsNum(term_y)),
             sinceM: prev.as_ref().map_or(m, |x| x.sinceM), lastWalk: prev.and_then(|x| x.lastWalk), lookAcc: None });
-        Outcome { msg: Some(if same { "Still listed. A tenant signs when one comes along.".into() } else {
+        Outcome { msg: Some(if same { "Still listed. No tenant has signed yet.".into() } else {
             format!("Build-to-suit listed · {}-floor {use_} · {} sf · {}-year term.", crate::fmt::number_to_string(plan.floors), crate::fmt::to_locale_string(crate::jsnum::round(plan.sf)), crate::fmt::number_to_string(term_y))
         }), ..Default::default() }
     })
@@ -510,7 +510,7 @@ fn reuse_whys(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> (Vec<(&'stat
     }
     let occupied = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0) + h.occ.map_or(0.0, |v| v.0) * lots::use_rentable_sf(&rec, "multifamily");
     let occupancy = occupied / crate::jsnum::max(1.0, lots::rentable_sf(&rec));
-    if occupancy > 0.20 { out.push(("let", format!("Empty the building first. It is {}% let and can be converted at 20% or less.", crate::fmt::to_fixed(occupancy * 100.0, 1)))); }
+    if occupancy > 0.20 { out.push(("let", format!("Empty the building first. It is {}% leased, max 20% to convert.", crate::fmt::to_fixed(occupancy * 100.0, 1)))); }
     (out, Some(occupancy))
 }
 
@@ -680,9 +680,9 @@ fn plan_whole_json(s: &GameState, args: &[Value], x: &crate::month::devplan::Pla
     let note = if x.ltc == 0.0 { Some("No construction lender will lend on this job right now. Sign a tenant first, or fund it all with equity.".to_string()) }
         else if x.hurdle_ratio < 1.0 {
             let tail = if x.hurdle_ratio * (1.0 + lv::DEV_MARGIN) >= 1.0 {
-                format!("Finished, it would be worth {}% more than it cost, short of the {}% developer margin.", to_fixed((x.hurdle_ratio * (1.0 + lv::DEV_MARGIN) - 1.0) * 100.0, 0), to_fixed(lv::DEV_MARGIN * 100.0, 0))
+                format!("Profit on cost {}%, min {}%.", to_fixed((x.hurdle_ratio * (1.0 + lv::DEV_MARGIN) - 1.0) * 100.0, 0), to_fixed(lv::DEV_MARGIN * 100.0, 0))
             } else { "Cost exceeds completed value.".to_string() };
-            Some(format!("Yield on cost is {}% against a {}% required yield ({}% exit cap plus {}% property tax = {}%, plus the developer margin). {tail}",
+            Some(format!("Yield on cost {}%, required {}% ({}% exit cap plus {}% property tax = {}%, plus the developer margin). {tail}",
                 to_fixed(x.yield_on_cost, 2), to_fixed(x.required_yield, 2), to_fixed(x.market_cap, 2), to_fixed(x.exit_yield - x.market_cap, 2), to_fixed(x.exit_yield, 2)))
         } else { None };
     if let Some(n) = note { o.insert("lenderNote".into(), Value::String(n)); }
@@ -766,7 +766,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     // who circled an older save's raise, in the order they are written
     let mut syn_sources = super::ordered_mix(6, &["syndicate", "sources"]);
     if outside > 0.0 && s.raises.as_ref().is_none_or(|r| r.get(bbl).is_none()) {
-        return Outcome::err("Deals are no longer syndicated one by one. Raise a fund (Capital → Investors) and build on a site the fund owns.");
+        return Outcome::err("Single deals cannot be syndicated. Raise a fund (Capital, Investors) and build on a site the fund owns.");
     }
     if outside > 0.0 { if let Some(bar) = crate::month::syndicate::syndicate_bar(s, bbl) { return Outcome::err(bar); } }
     let mut snap = lots::TownSnap::new(s, p);
@@ -776,7 +776,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
     if h0.sale.is_some() { return Outcome::err("It is listed for sale. Withdraw the listing first."); }
     if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err("Landmarked: the existing building cannot be replaced."); }
-    if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on making this building a landmark. Nothing comes down until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
+    if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
     if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there until the lease ends."); }
     if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Build on the whole site."); }
     // the anchor is the one on the book: the signed terms held against this site, when the caller's copy is them
@@ -803,7 +803,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     };
     let Some(plan) = devplan::plan_development(s, p, bbl, &ask) else { return Outcome::err("Too small to build. Add floors or lot coverage.") };
     if [plan.sf, plan.floors, plan.cost_total, plan.commitment, plan.interest_reserve, plan.equity, plan.equity_at_close, plan.points_cost, plan.months, plan.rate_pct].iter().any(|v| !v.is_finite()) {
-        return Outcome::err("The cost of this building cannot be worked out, so no lender will fund it.");
+        return Outcome::err("This building cannot be priced, so no lender will fund it.");
     }
     // the takeout hedge: a lender above 60% LTC closes with a cap or a forward lock (dev.ts takeoutHedgeRequired/Cost)
     let required = plan.commitment > 0.0 && plan.ltc > 0.6 + 1e-9;
@@ -818,7 +818,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let day_one = plan.equity_at_close + plan.points_cost + hedge;
     let (site_due, site_balance, site_penalty, site_lender) = site_debt(s, bbl);
     if site_due > 0.0 && s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
-        return Outcome::err("This site secures your portfolio facility. Release it first: the construction lender needs the first claim on it.");
+        return Outcome::err("This site secures your portfolio facility. Release it first. The construction lender requires a first lien.");
     }
     if site_due > 0.0 { if let Some(why) = super::consent_for(s, Some(&h0), super::Consent::Redevelop) { return Outcome::err(why); } }
     let site_note = if site_due > 0.0 { format!(" and the {} land loan, which the construction lender requires repaid at close", money(site_due)) } else { String::new() };
@@ -849,7 +849,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
             money(commit_cap - fundable), money(plan.equity), money(plan.equity_at_close), money(fundable)));
     }
     if fundable < day_one + site_due {
-        return Outcome::err(format!("Equity short {} at closing. Equity and loan fees that day are {} of {} in total{site_note}. Reduce floors or coverage, or raise cash.",
+        return Outcome::err(format!("Equity short {} at closing. Equity and loan fees due that day are {} of {} in total{site_note}. Reduce floors or coverage, or raise cash.",
             money(day_one + site_due - fundable), money(day_one), money(plan.equity + plan.points_cost)));
     }
     // read before the closing moves money: the land's mark and the study
@@ -884,7 +884,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
         nh.loan = crate::state::Nullable::Null;
         if nh.mezz.is_some() { nh.mezz = Some(crate::state::Nullable::Null); }
         if let Some(l) = &site_lender { crate::month::playerloans::bump_lender_rel(s, l, 0.5); }
-        news(s, format!("Land loan repaid · {} · {}{} at construction closing. The construction lender now has the first claim on the site.", rec.address, money(site_balance),
+        news(s, format!("Land loan repaid · {} · {}{} at construction closing. The construction lender now holds the first lien on the site.", rec.address, money(site_balance),
             if site_penalty > 0.0 { format!(" + {} prepayment penalty", money(site_penalty)) } else { String::new() }));
     }
     if plan.commitment > 0.0 {
@@ -936,7 +936,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
         sf: Some(JsNum(plan.sf)), floors: Some(JsNum(plan.floors)), party: Some(who), otherParty: None, amount: None, outcome: None });
     let text = format!("Groundbreaking · {}: {} floor{}, {}k sf of {} at {} FAR on a {} contract. ${}M budget, {}% funded by {}, {}. Delivery {}.",
         rec.address, crate::fmt::number_to_string(plan.floors), if plan.floors == 1.0 { "" } else { "s" }, crate::fmt::to_fixed(plan.sf / 1000.0, 0),
-        match use_.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => crate::month::playerquote::kind_word(k) }, crate::fmt::number_to_string(plan.far), if contract == "gmp" { "guaranteed max price" } else { "cost-plus" },
+        match use_.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => crate::month::playerquote::kind_word(k) }, crate::fmt::number_to_string(plan.far), if contract == "gmp" { "GMP" } else { "cost-plus" },
         crate::fmt::to_fixed(plan.cost_total / 1e6, 1), crate::fmt::to_fixed(plan.ltc * 100.0, 0), plan.lender,
         match &bts_held { Some(b) => format!("for {} on a {}-year build-to-suit", b.name, crate::fmt::number_to_string(crate::jsnum::round(b.termM.0 / 12.0))), None => "on spec".into() },
         crate::month::econ::month_label(m + plan.months));

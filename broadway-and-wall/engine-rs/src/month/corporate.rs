@@ -192,6 +192,7 @@ fn next_team_weight(s: &mut GameState, i: usize) -> f64 {
 pub(super) fn assume_book(s: &mut GameState, from: usize, to: usize) {
     let (fid, tid) = (s.rivals[from].id.clone(), s.rivals[to].id.clone());
     if let Some(l) = s.cityLoans.as_mut() { for (_, x) in l.0.iter_mut() { if x.obligorId == fid { x.obligorId = tid.clone(); } } }
+    if let Some(l) = s.cityLoans.as_mut() { l.rows_moved(); }
     let lb = s.rivals[from].lineBal.map_or(0.0, |v| v.0);
     if lb > 0.0 { rivaldebt::add_to_line(s, to, lb); s.rivals[from].lineBal = Some(JsNum(0.0)); }
     rivaldebt::sync_debt(s, from);
@@ -419,7 +420,7 @@ fn complete_platform_sale(s: &mut GameState, i: usize, buyer: &str, capital: &st
     r.genM = Some(m);
     r.targetLtv = r.mind.as_ref().unwrap().ltvTarget;
     r.fundRaise = None;
-    career(s, i, format!("Sold to {buyer} in {}: an institution's money now", crate::fmt::number_to_string(year(s))));
+    career(s, i, format!("Sold to {buyer} in {}; now institutionally owned", crate::fmt::number_to_string(year(s))));
     news(s, "event", text);
 }
 /// corporate.ts salesToInstitutions: once a year, a platform with a decade's doubling, credit open and the money there
@@ -441,7 +442,7 @@ fn sales_to_institutions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if !(nav > 0.0) || !pool_covers(s, nav) { continue; }
         let (buyer, capital, inst) = institution_for(s, i);
         if !gain_from_trade(s, p, i, &inst) { continue; }
-        let text = format!("{} sold itself to {buyer} after a decade of strong returns. Founders out; name retained; expect a more conservative strategy.", s.rivals[i].name);
+        let text = format!("{} sold itself to {buyer} after a decade of strong returns. The founders leave and the name stays. Expect a more conservative strategy.", s.rivals[i].name);
         complete_platform_sale(s, i, &buyer, capital, &inst, nav, text);
     }
 }
@@ -487,7 +488,7 @@ fn merge(s: &mut GameState, p: &JsMap<ParcelRecord>, from: usize) -> bool {
         None
     });
     let Some(into) = pick else { return false };
-    let lead = format!("{}'s founders have retired, and {} has taken the firm on. ", s.rivals[from].name, s.rivals[into].name);
+    let lead = format!("{}'s founders have retired, and {} has taken over the firm. ", s.rivals[from].name, s.rivals[into].name);
     complete_merger(s, p, into, from, lead);
     true
 }
@@ -519,14 +520,14 @@ fn hand_over(s: &mut GameState, i: usize, path: Path) {
     let y = crate::fmt::number_to_string(year(s));
     let text = match path {
         Path::Heirs => format!("A new generation took over in {y}, led by {lead}"),
-        Path::Sponsor => format!("The founders retired in {y}; {lead} and the next partners carry the firm on"),
+        Path::Sponsor => format!("The founders retired in {y}; {lead} and the next partners took over"),
         Path::Institution => format!("New leadership in {y}: {lead}"),
     };
     career(s, i, text);
     if path == Path::Institution { return; }
     let name = s.rivals[i].name.clone();
     news(s, "info", if path == Path::Heirs { format!("{name} passed to the next generation; the family keeps the buildings.") }
-        else { format!("{name}'s founders have retired. The next partners carry the firm on, raising money on the record they inherit.") });
+        else { format!("{name}'s founders have retired. The next partners have taken over and will raise money on the firm's track record.") });
 }
 /// corporate.ts runOff: no new deals, no raise; the book goes out against a deadline.
 fn run_off(s: &mut GameState, i: usize, until_m: f64) {
@@ -634,9 +635,9 @@ fn succession(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize) {
     let closed_end = h.get("kind").and_then(|k| k.as_str()) == Some("closed_end");
     let end_m = h.get("endM").and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
     run_off(s, i, if closed_end && end_m > s.month.0 { min(end_m, by_hold) } else { by_hold });
-    career(s, i, format!("The founders retired in {} with nobody to take over; the firm makes no new deals and is selling its buildings", crate::fmt::number_to_string(year(s))));
+    career(s, i, format!("The founders retired in {} with no successor; the firm makes no new deals and is selling its buildings", crate::fmt::number_to_string(year(s))));
     let n = s.rivals[i].bbls.len();
-    let t = format!("{}'s founders have retired and nobody has taken the firm on. It makes no new deals, and its {n} building{} will be sold when their planned holding periods end.", s.rivals[i].name, if n == 1 { "" } else { "s" });
+    let t = format!("{}'s founders have retired with no successor. It will make no new deals, and its {n} building{} will be sold when their planned holding periods end.", s.rivals[i].name, if n == 1 { "" } else { "s" });
     news(s, "deal", t);
 }
 

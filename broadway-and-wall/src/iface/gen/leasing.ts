@@ -25,7 +25,6 @@ export const loiNeedsPrincipal: typeof T.loiNeedsPrincipal = via("loiNeedsPrinci
 export const loiOutcome: typeof T.loiOutcome = via("loiOutcome", {"ret":"read","args":["rec","holding","json","json"],"none":{"contract":0,"occAfter":0,"waltAfter":0}});
 export const loiSigningBill: typeof T.loiSigningBill = via("loiSigningBill", {"ret":"read","args":["state","json"],"none":{"fitOut":0,"wall":0,"commission":0,"deposit":0,"others":0,"later":0,"now":0,"fund":false}});
 export const loiSigningCash: typeof T.loiSigningCash = via("loiSigningCash", {"ret":"read","args":["json","json"],"none":0});
-export const loiSigningCost: typeof T.loiSigningCost = via("loiSigningCost", {"ret":"read","args":["json","json"],"none":0});
 export const marketRentFor: typeof T.marketRentFor = via("marketRentFor", {"ret":"read","args":["econ","rec","holding","json","json"],"none":0});
 export const marketTiPsfYr: typeof T.marketTiPsfYr = via("marketTiPsfYr", {"ret":"read","args":["state","json","rec","holding"],"none":[0,0]});
 export const marketedAgeM: typeof T.marketedAgeM = via("marketedAgeM", {"ret":"read","args":["holding","json","json"],"none":0});

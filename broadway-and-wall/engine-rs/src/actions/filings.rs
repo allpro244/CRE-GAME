@@ -54,7 +54,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             if !s.raises.as_ref().is_some_and(|r| r.get(&bbl).is_some()) { return Some(Outcome::err("You are not raising money for that lot.")); }
             s.monthReserve = None;
             s.raises.as_mut().unwrap().remove(&bbl);
-            let n = info(s, "You stopped raising money. The legal fees are spent and the investors' promises are released.".into(), None);
+            let n = info(s, "You stopped raising money. Legal fees are not refunded, and investor commitments are released.".into(), None);
             s.news.insert(0, n);
             Outcome::ok()
         }
@@ -70,7 +70,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         "closeRaiseNow" => {
             let Some(r) = s.raises.as_ref().and_then(|r| r.get(&bbl)) else { return Some(Outcome::err("You are not raising money for that lot.")) };
             let have = r.committed.0.iter().fold(0.0, |t, (_, v)| t + v.0);
-            if have < 0.5 * r.target.0 { return Some(Outcome::err(format!("You can close once half the target is promised. So far: {} of {}.", money(have), money(r.target.0)))); }
+            if have < 0.5 * r.target.0 { return Some(Outcome::err(format!("Closing needs half the target committed. So far: {} of {}.", money(have), money(r.target.0)))); }
             s.monthReserve = None;
             if lots::with_parcels(|p| crate::month::raise::close_raise(s, p, &bbl)) { Outcome::ok() }
             else { Outcome::err(s.news.first().map_or_else(|| "the close failed".to_string(), |n| n.text.clone())) }
@@ -82,7 +82,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
             let Some((assessed, target, fee, months, odds, _)) = tax_appeal_quote(s, &mut dv, p, &mut snap, &bbl) else {
-                return Outcome::err("You can appeal only when the assessment is more than 5% above today's market value and no appeal was decided in the last 3 years.");
+                return Outcome::err("An appeal needs an assessment more than 5% above market value and no appeal decided in the last 3 years.");
             };
             let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
             if total < fee {
@@ -96,7 +96,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             s.holdings.get_mut(&bbl).unwrap().taxAppeal = Some(HoldingTaxAppeal {
                 filedM: JsNum(month), decideM: JsNum(month + months), assessedAtFile: JsNum(assessed), target: JsNum(target), fee: JsNum(fee), odds: JsNum(odds),
             });
-            let text = format!("Tax appeal filed: assessed at {}, market evidence says {}. It cost {}. The board decides in {} months.",
+            let text = format!("Tax appeal filed: assessed at {}, market evidence {}. Cost {}. Decision in {} months.",
                 money(assessed), money(target), money(fee), crate::fmt::number_to_string(months));
             let n = info(s, text, Some(&bbl));
             s.news.insert(0, n);
@@ -115,7 +115,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
             let total = credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl);
-            if total < counsel { return Outcome::err(format!("Lawyers for the hearing cost {}. You can spend {}.", money(counsel), money(total))); }
+            if total < counsel { return Outcome::err(format!("Legal cost for the hearing is {}. You can spend {}.", money(counsel), money(total))); }
             s.monthReserve = None;
             credit::loc_memo_clear();
             credit::fund_and_book(s, &mut dv, p, &mut snap, counsel, "dev", true, Some(&bbl));
@@ -128,8 +128,8 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let text = format!("Lawyers hired to {} of {addr} ({}). The commission {} {}. {}",
                 if was_designated { "apply for hardship relief from the landmarking" } else { "contest the landmarking" }, money(counsel),
                 if was_designated { "hears it in" } else { "votes in" }, month_label(vote),
-                if hardship { format!("Today the building earns {} a year against the {} a reasonable return needs, so the hardship case holds.", money(noi), money(needed)) }
-                else { format!("Today it earns {} a year, over the {} a reasonable return needs, so the hardship case does not hold yet.", money(noi), money(needed)) });
+                if hardship { format!("NOI is {} a year, under the {} needed for a reasonable return. The hardship case holds today.", money(noi), money(needed)) }
+                else { format!("NOI is {} a year, over the {} needed for a reasonable return. The hardship case does not hold today.", money(noi), money(needed)) });
             let n = info(s, text, None);
             s.news.insert(0, n);
             Outcome { msg: Some("Contested.".into()), ..Outcome::ok() }

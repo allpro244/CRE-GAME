@@ -175,6 +175,7 @@ fn paid_back(l: &Lender, old: Option<&CityLoan>) -> f64 {
 /// It is what the closing can really get (`pick_desk`): every open lender's own quote on this class and condition, no
 /// more than it has left to lend and no less than its smallest loan.
 pub fn most_lent(s: &GameState, obligor: &str, value: f64, noi_yr: f64, max_ltv: f64, o: Ask, old: Option<&CityLoan>) -> (f64, &'static str) {
+    let _still = super::lendtape::still(s);
     let ls = s.lenders.as_deref().unwrap_or(&[]);
     let rooms: Vec<f64> = desk_rooms(s, obligor, o.opening).into_iter().zip(ls).map(|(r, l)| r + paid_back(l, old)).collect();
     let (most, why, _) = most_lent_in(s, &rooms, value, noi_yr, max_ltv, o);
@@ -248,7 +249,7 @@ impl<'a> Regular<'a> {
     }
     /// A competing firm's.
     pub fn firm(s: &'a GameState, id: &str) -> Self {
-        Self::of(s.cityLoans.iter().flat_map(|l| &l.0).map(|(_, x)| x).filter(|x| x.obligorId == id && x.heldBy.is_none() && x.balance.0 > 0.0)
+        Self::of(room::loans_of(s, id).into_iter().map(|(_, x)| x).filter(|x| x.heldBy.is_none() && x.balance.0 > 0.0)
             .map(|x| (x.lender.as_str(), x.dflt == Some(true) || x.arrearsMs.is_some_and(|v| v.0 > 0.0))))
     }
     /// A private owner's.

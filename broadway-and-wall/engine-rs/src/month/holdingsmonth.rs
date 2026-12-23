@@ -89,7 +89,7 @@ pub fn holdings_month(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
             if cf < 0.0 { cf += signing::draw_lease_up_reserve_to(s, &bbl, -cf, false); }
             else if !shell {
                 s.holdings.get_mut(&key).unwrap().loan.val_mut().unwrap().leaseUpRoom = None;
-                news(s, NewsItemKind::Info, format!("Lease-up reserve closed · {}: leased and covering its loan payments. {} undrawn.", rec.address, super::demand::money(left)));
+                news(s, NewsItemKind::Info, format!("Lease-up reserve closed · {}: leased and covering debt service. {} undrawn.", rec.address, super::demand::money(left)));
             }
         }
         month_cf += split_month_cf(s, &bbl, cf);
@@ -121,7 +121,7 @@ pub fn debt_claims(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     if line_drew > 0.0 && loc::monthly_debt_service(s) > 0.0 {
         if s.loc.payingNotes != Some(true) {
             s.loc.payingNotes = Some(true);
-            let text = format!("Operating cash exhausted. Your line of credit drew ${}K to keep notes current; it will keep paying while it has room, at {}%.",
+            let text = format!("Operating cash exhausted. Your line of credit drew ${}K to keep loans current. It will keep paying while it has available credit, at {}%.",
                 crate::fmt::to_locale_string(round(line_drew / 1000.0)), to_fixed(pricing::loc_rate(s), 2));
             news(s, NewsItemKind::Info, text);
         }

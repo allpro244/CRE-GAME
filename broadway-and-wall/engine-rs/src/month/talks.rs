@@ -170,7 +170,7 @@ fn tick_one(s: &mut GameState, p: &JsMap<ParcelRecord>, t: &Talks) {
     if month > n.T.0 {
         n.state = NegotiationState::Expired;
         drop_talk(s, &t.bbl);
-        warn(s, "info", format!("Negotiation over · {} · {}'s listing ran out with no deal.", addr(p, &t.bbl), cap(&t.sellerName)));
+        warn(s, "info", format!("Negotiation over · {} · {}'s listing expired with no deal.", addr(p, &t.bbl), cap(&t.sellerName)));
         return;
     }
     let n = n.clone();

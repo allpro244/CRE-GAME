@@ -337,7 +337,7 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
     n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("bov", JsNum(round(v)));
     let money = super::demand::money;
     let ev = Ev { a: Some(WhyEventA::Rival), aid: Some(id), name: Some(name.clone()), bbl: Some(bbl.to_string()), n: Some(n),
-        ..Ev::new("market.list", format!("{name} sells {}: the market's {} beats the {} it is worth to them to keep", rec.address, money(v), money(reserve))) };
+        ..Ev::new("market.list", format!("{name} is selling {}: market value {} is above the {} it is worth to hold", rec.address, money(v), money(reserve))) };
     let why_id = why(s, ev, &[]);
     if quiet_capital(mind::mind_of(s, &s.rivals[i]).capital) {
         let li = super::bidround::RoundListing { bbl: bbl.to_string(), ask: max(1.0, v), reserve: Some(reserve), ..Default::default() };

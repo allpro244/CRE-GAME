@@ -330,32 +330,32 @@ fn news_at(s: &mut GameState, kind: &str, text: String, bbl: Option<String>) {
 fn work_opened(kind: &str, n: &str, since: f64) -> String {
     let y = number_to_string(since);
     match kind {
-        "park" => format!("The park at {n} opened this morning (first proposed {y})."),
-        "bridge" => format!("The {n} bridge opened this morning (first proposed {y})."),
-        _ => format!("The {n} station opened this morning (first proposed {y})."),
+        "park" => format!("New park opens at {n}. First proposed in {y}."),
+        "bridge" => format!("{n} bridge opens to traffic. First proposed in {y}."),
+        _ => format!("{n} station opens. First proposed in {y}."),
     }
 }
 fn work_rumor(kind: &str, n: &str, yrs: f64) -> String {
     let y = number_to_string(yrs);
     match kind {
-        "park" => format!("The parks department is sketching a new park at {n}. Unfunded; vote {y} years out."),
-        "bridge" => format!("Engineers surveying at {n} for a bridge. Unfunded; vote {y} years out."),
-        _ => format!("City Hall is circulating plans for a new station near {n}. Unfunded; decision {y} years out."),
+        "park" => format!("Parks department sketching a new park at {n}. Unfunded, vote in {y} years."),
+        "bridge" => format!("Engineers surveying at {n} for a bridge. Unfunded, vote in {y} years."),
+        _ => format!("City Hall circulating plans for a station near {n}. Unfunded, decision in {y} years."),
     }
 }
 fn work_funded(kind: &str, n: &str, yrs: f64) -> String {
     let y = number_to_string(yrs);
     match kind {
-        "park" => format!("The city funded the new park at {n}. Construction this year; opens in {y} years. Land facing it should rise in value."),
-        "bridge" => format!("The bridge at {n} is funded; opens in {y} years."),
-        _ => format!("The transit authority funded the new station at {n}. Service in {y} years; values within a five-minute walk should rise."),
+        "park" => format!("City funds new park at {n}. Construction starts this year, opening in {y} years. Land values facing the park expected to rise."),
+        "bridge" => format!("City funds bridge at {n}, opening in {y} years."),
+        _ => format!("Transit authority funds new station at {n}, service in {y} years. Values within a five-minute walk expected to rise."),
     }
 }
 fn work_shelved(kind: &str, n: &str) -> String {
     match kind {
-        "park" => format!("The park at {n} was cut from the budget."),
-        "bridge" => format!("The bridge at {n} was voted down."),
-        _ => format!("The station plan at {n} died in committee this morning. Land values that rose on the plan fall back."),
+        "park" => format!("Planned park at {n} cut from the budget."),
+        "bridge" => format!("Planned bridge at {n} voted down."),
+        _ => format!("Station plan at {n} died in committee. Land values that rose on the plan expected to fall back."),
     }
 }
 
@@ -417,7 +417,7 @@ pub(super) fn void_contract(s: &mut GameState, bbl: &str, why: &str) {
     if talks.is_empty() { s.talks = None; }
     let dep = if t.agreed == Some(true) { or(t.deposit.as_ref(), 0.0) } else { 0.0 };
     if dep > 0.0 { super::fund::return_deposit(s, &t); log_books_bought(s, -dep); }
-    let tail = if dep > 0.0 { format!(" and the {} deposit is returned", fmt_m(dep)) } else { String::new() };
+    let tail = if dep > 0.0 { format!(". Your {} deposit is returned", fmt_m(dep)) } else { String::new() };
     news_at(s, "warn", format!("{why}{tail}."), None);
 }
 
@@ -462,11 +462,11 @@ fn take_civic_lots(s: &mut GameState, model: &DemandModel, parcels: &JsMap<Parce
         s.listings.retain(|x| x.bbl != site);
         let addr = parcels.get(&site).map(|p| p.address.clone());
         if s.talks.as_ref().is_some_and(|t| t.get(&site).is_some()) {
-            void_contract(s, &site, &format!("The city took {}, so your deal on it is void", addr.clone().unwrap_or_else(|| site.clone())));
+            void_contract(s, &site, &format!("City took {} for public use. Your deal is void", addr.clone().unwrap_or_else(|| site.clone())));
         }
         if s.approaches.get(&site).is_some() { s.approaches.remove(&site); }
         let addr = addr.unwrap_or(name);
-        let text = if kind == "park" { format!("The city has bought the vacant lot at {addr} for the new park.") } else { format!("The transit authority has taken the lot at {addr} for the new station.") };
+        let text = if kind == "park" { format!("City buys vacant lot at {addr} for new park.") } else { format!("Transit authority takes {addr} for new station.") };
         news_at(s, "event", text, Some(site));
     }
 }
@@ -485,8 +485,8 @@ fn tick_transit(s: &mut GameState, model: &DemandModel, parcels: &JsMap<ParcelRe
         if killed || !city_funds_work(s, kind, &l.id, l.openM.0 - month) {
             keep[i] = false;
             let text = if killed { work_shelved(kind, &l.name) } else {
-                let why = if s.econ.gov.as_ref().is_some_and(|g| matches!(g.control, Nullable::Val(_))) { "the control board has frozen new capital spending" } else { "the city cannot borrow for it" };
-                format!("City Hall cannot fund the {kind} at {}: {why}. The plan is shelved.", l.name)
+                let why = if s.econ.gov.as_ref().is_some_and(|g| matches!(g.control, Nullable::Val(_))) { "control board has frozen new capital spending" } else { "city cannot borrow for it" };
+                format!("City shelves the {kind} at {}: {why}.", l.name)
             };
             news_at(s, "warn", text, l.bbl.clone());
         } else {
@@ -607,8 +607,8 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         if let Some(addr) = mine.get(&id) {
             if next.abs() > now.abs() && (next.abs() / 10.0).floor() > (now.abs() / 10.0).floor() {
                 let step = number_to_string((next.abs() / 10.0).floor() * 10.0);
-                if next > 0.0 { news_at(s, "deal", format!("Demand up {step} points around {addr} since you entered; rents, tenant quality and land values rising."), None); }
-                else { news_at(s, "warn", format!("Demand down {step} points around {addr}; vacancy rising and values falling."), None); }
+                if next > 0.0 { news_at(s, "deal", format!("Demand up {step} points around {addr} since you bought. Rents, tenant credit and land values rising."), None); }
+                else { news_at(s, "warn", format!("Demand down {step} points around {addr}. Vacancy rising, values falling."), None); }
             }
         }
     }

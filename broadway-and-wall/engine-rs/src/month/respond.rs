@@ -66,11 +66,19 @@ pub fn rent_for_ne(l: &LOI, target: f64, ti: f64, free_m: f64, bump: f64) -> f64
 }
 
 struct Ask { rent: f64, ti: f64, free: f64, bump: f64, term: f64 }
-/// counterBack
-fn counter_back(l: &mut LOI, target: f64, a: &Ask) {
+/// counterBack: its last word, at `target` on its own scale. WHAT IT ASKS FOR IS WHAT COSTS IT MOST TO FIND ITSELF. One whose money costs more than the
+/// landlord's (`owner_rate`) wants the fit-out paid for and gives rent for it; one whose money costs less fits the space out itself, takes
+/// no more of the landlord's than was offered, and wants the rent down. Both sides are better off than at the middle of the
+/// two offers. `owner_most`: the most fit-out the landlord has said it pays, $/sf.
+fn counter_back(l: &mut LOI, target: f64, a: &Ask, owner_rate: f64, owner_most: f64) {
     let ot = open_term(l);
     l.stage = Some(LOIStage::Countered);
-    let cti = round((a.ti + l.openTiPsf.map_or(a.ti, |v| v.0)) / 2.0);
+    let open_ti = l.openTiPsf.map_or(a.ti, |v| v.0);
+    let cti = match (l.moneyPct, l.buildPsf) {
+        (Some(r), Some(most)) if r.0 / 100.0 > owner_rate => max(a.ti, round(max(open_ti, most.0)).min(owner_most.floor())),
+        (Some(_), Some(_)) => round(min(a.ti, open_ti)),
+        _ => round((a.ti + open_ti) / 2.0),
+    };
     let cfree = round((a.free + l.openFreeM.map_or(a.free, |v| v.0)) / 2.0);
     let cbump = round(((a.bump + l.openBumpPct.map_or(a.bump, |v| v.0)) / 2.0) * 4.0) / 4.0;
     l.counterTiPsf = Some(JsNum(cti));
@@ -79,7 +87,14 @@ fn counter_back(l: &mut LOI, target: f64, a: &Ask) {
     l.termM = JsNum(if a.term != ot { 12.0 * max(1.0, round((a.term + ot) / 24.0)) } else { a.term });
     let r = rent_for_ne(l, target, cti, cfree, cbump);
     let open = l.openRentPsf.map_or(a.rent, |v| v.0);
-    let crent = fixed(min(a.rent, max(0.0, if r.is_finite() { r } else { open })), 2);
+    // (more rent than was asked only where more fit-out was asked for with it)
+    let crent = fixed(min(if cti > a.ti { f64::INFINITY } else { a.rent }, max(0.0, if r.is_finite() { r } else { open })), 2);
+    l.counterWhy = l.moneyPct.and_then(|m| {
+        let pct = to_fixed(m.0, 1);
+        if m.0 / 100.0 > owner_rate { (cti > a.ti).then(|| format!("Money costs them {pct}% a year, so they want your TI and will pay rent for it")) }
+        else if l.kind == LOIKind::Renewal { None }
+        else { Some(format!("Money costs them only {pct}% a year, so they will pay for their own TI and want lower rent")) }
+    });
     l.counterRentPsf = Some(JsNum(crent));
     l.rentPsf = JsNum(crent);
     l.tiPsf = JsNum(cti);
@@ -88,8 +103,9 @@ fn counter_back(l: &mut LOI, target: f64, a: &Ask) {
 }
 
 /// counterBack, for the auto desk's counter (tenantCounterOutcome)
-pub fn counter_back_pub(l: &mut LOI, target: f64, rent: f64, ti: f64, free: f64, bump: f64, term: f64) {
-    counter_back(l, target, &Ask { rent, ti, free, bump, term });
+#[allow(clippy::too_many_arguments)]
+pub fn counter_back_pub(l: &mut LOI, target: f64, rent: f64, ti: f64, free: f64, bump: f64, term: f64, owner_rate: f64, owner_most: f64) {
+    counter_back(l, target, &Ask { rent, ti, free, bump, term }, owner_rate, owner_most);
 }
 
 /// managedRentPsfYr(rec, econ, h, loi.use): the use's own market, or the building's blend without one
@@ -122,8 +138,8 @@ fn sign(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &P
         let avail = credit::loc_available(s, &mut dv, p, snap);
         if short > avail {
             let ti = round(l.tiPsf.0 * l.sf.0);
-            return Err(format!("Signing costs {}: you are {} short and your line of credit has {} left.", money(cost), money(short), money(avail))
-                + &if ti > 0.0 { format!(" Fit-out is {}; counter with no fit-out and a lower rent, and the tenant pays for it.", money(ti)) } else { String::new() });
+            return Err(format!("Signing costs {}. You are {} short, available credit {}.", money(cost), money(short), money(avail))
+                + &if ti > 0.0 { format!(" TI is {}. Counter with no TI and a lower rent to have the tenant pay for it.", money(ti)) } else { String::new() });
         }
         let mut dv = DeskViews::new(p);
         credit::draw_loc(s, &mut dv, p, snap, short)?;
@@ -136,7 +152,7 @@ fn sign(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &P
 }
 
 /// respondLOI's drawNote
-fn draw_note(drawn: f64) -> String { if drawn != 0.0 { format!(" Drew {} on the line of credit to pay for it.", money(drawn)) } else { String::new() } }
+fn draw_note(drawn: f64) -> String { if drawn != 0.0 { format!(" Drew {} on the line of credit.", money(drawn)) } else { String::new() } }
 
 /// sweepTour
 fn sweep_tour(s: &mut GameState, l: &LOI, address: &str) {
@@ -156,7 +172,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
     // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
     s.monthReserve = None;
     let restore = |s: &mut GameState, e: String| -> Result<String, String> { *s = orig.clone(); credit::loc_memo_clear(); Err(e) };
-    let Some(idx) = s.lois.iter().position(|l| l.id.0 == id) else { return restore(s, "That letter has expired.".into()) };
+    let Some(idx) = s.lois.iter().position(|l| l.id.0 == id) else { return restore(s, "That LOI has expired.".into()) };
     let mut loi = s.lois[idx].clone();
     let (rec, h) = if loi.kind == LOIKind::Prelease {
         let Some(view) = devlease::letter_view(s, &loi) else {
@@ -171,28 +187,28 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
     };
     if h.groundLeased == Some(true) {
         remove_loi(s, id);
-        return Err("The tenant who leases your land controls the leasing of this building.".into());
+        return Err("Ground leased. The tenant who leases your land controls leasing here.".into());
     }
     let address = rec.address.clone();
     let mut sg = Signed { drawn: 0.0, at_draw: None };
 
     match action {
         Action::Accept => {
-            if let Some(a) = loi.awaitM { return restore(s, format!("They are touring the market with your counter; their answer comes {}.", month_label(a.0))); }
+            if let Some(a) = loi.awaitM { return restore(s, format!("They have your counter and are touring other space. Answer due {}.", month_label(a.0))); }
             if let Err(e) = sign(s, p, snap, &rec, signing::exclusive_fee_rate(Some(&h), Some(&loi)), &mut loi, &mut sg) { return restore(s, e); }
             sweep_tour(s, &loi, &address);
             remove_loi(s, id);
             if loi.kind == LOIKind::Prelease {
                 let delivery = month_label(loi.deliverM.unwrap_or(s.month).0);
                 let pct = round(100.0 * devlease::preleased_share(s, &loi.bbl));
-                return Ok(format!("Pre-lease agreed: {} moves in when {} opens, {}. {}% pre-leased.", loi.name, address, delivery, number_to_string(pct)));
+                return Ok(format!("Pre-lease signed: {} at {}, delivery {}. {}% pre-leased.", loi.name, address, delivery, number_to_string(pct)));
             }
             let q = s.month.0;
             signing::withdraw_dead_letters(s, p, snap, q, Some(&loi.bbl));
             let roll = s.holdings.get(&loi.bbl).unwrap_or(&h);
             let occ_pct = 100.0 * signing::lettable_occ(&rec, roll);
             let free_bit = if loi.freeM.0 != 0.0 && !loi.freeM.0.is_nan() {
-                format!(" Free rent for {} month{}: the space is let, but the cash comes later.", number_to_string(loi.freeM.0), if loi.freeM.0 == 1.0 { "" } else { "s" })
+                format!(" {} month{} free rent before cash rent starts.", number_to_string(loi.freeM.0), if loi.freeM.0 == 1.0 { "" } else { "s" })
             } else { String::new() };
             Ok(format!("Lease signed. {} is {}% let.{}", address, to_fixed(occ_pct, 0), free_bit) + &draw_note(sg.drawn))
         }
@@ -201,7 +217,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             if loi.stage == Some(LOIStage::Countered) { return restore(s, "Their counter was final. Sign or decline.".into()); }
             let due = c.due;
             if loi.countered == Some(true) && !due {
-                return restore(s, match loi.awaitM { Some(a) => format!("They are touring the market; their answer comes {}.", month_label(a.0)), None => "You already countered; awaiting their reply.".into() });
+                return restore(s, match loi.awaitM { Some(a) => format!("They are touring other space. Answer due {}.", month_label(a.0)), None => "You already countered. Waiting on their reply.".into() });
             }
             loi.countered = Some(true);
             loi.pending = None;
@@ -243,8 +259,8 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                 let aw = s.month.0 + wait_m;
                 loi.awaitM = Some(JsNum(aw));
                 loi.expiresM = JsNum(max(loi.expiresM.0, aw + 1.0));
-                news(s, NewsItemKind::Info, format!("{} has your counter at {} (${}/sf) and is touring the market before it answers: expect a reply {}.", loi.name, address, to_fixed(a.rent, 2), month_label(aw)));
-                let msg = format!("{} is touring the market. The answer comes {}.", loi.name, month_label(aw));
+                news(s, NewsItemKind::Info, format!("{} has your counter at {} (${}/sf) and is touring other space. Reply due {}.", loi.name, address, to_fixed(a.rent, 2), month_label(aw)));
+                let msg = format!("{} is touring other space. Answer due {}.", loi.name, month_label(aw));
                 put_loi(s, loi);
                 return Ok(msg);
             }
@@ -283,12 +299,12 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                 loi.termM = JsNum(ot);
                 reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
                 if loi.kind == LOIKind::Renewal {
-                    signing::no_renewal(s, &loi, "you asked more than they will pay to stay");
-                    news(s, NewsItemKind::Warn, format!("{} toured the market and will not renew at your counter at {} (${}/sf).", loi.name, address, to_fixed(a.rent, 2)));
+                    signing::no_renewal(s, &loi, "your counter was over what they would pay");
+                    news(s, NewsItemKind::Warn, format!("{} toured other space and will not renew at your counter at {} (${}/sf).", loi.name, address, to_fixed(a.rent, 2)));
                     return Ok(format!("{} will not renew.", loi.name));
                 }
                 let alt = p.get(loi.altBbl.as_ref().unwrap()).map_or_else(|| "another building".to_string(), |r| r.address.clone());
-                news(s, NewsItemKind::Warn, format!("{} toured the market and took space at {} instead of your counter at {} (${}/sf).", loi.name, alt, address, to_fixed(a.rent, 2)));
+                news(s, NewsItemKind::Warn, format!("{} toured other space and signed at {}, passing on your counter at {} (${}/sf).", loi.name, alt, address, to_fixed(a.rent, 2)));
                 return Ok(format!("{} signed at {}.", loi.name, alt));
             }
             match ans {
@@ -302,8 +318,8 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                             return Err(e);
                         }
                         remove_loi(s, id);
-                        signing::no_renewal(s, &loi, "you could not pay for the fit-out");
-                        news(s, NewsItemKind::Warn, format!("{} took your counter at {}, but the fit-out could not be paid for. The deal is off.", loi.name, address));
+                        signing::no_renewal(s, &loi, "you could not fund the TI");
+                        news(s, NewsItemKind::Warn, format!("{} accepted your counter at {}, but you could not fund the TI. Deal dead.", loi.name, address));
                         return Err(e);
                     }
                     remove_loi(s, id);
@@ -313,55 +329,87 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     reply(s, &loi, LeaseReplyOutcome::Took, a.rent, a.ti, a.free, a.bump);
                     let mut bits: Vec<String> = Vec::new();
                     let sf = loi.sf.0;
-                    if a.rent != opened_at { bits.push(format!("{} a year {} face rent", money((a.rent - opened_at) * sf), if a.rent > opened_at { "more" } else { "less" })); }
-                    if open_ti != a.ti { bits.push(format!("{} {} fit-out", money((open_ti - a.ti).abs() * sf), if a.ti < open_ti { "less" } else { "more" })); }
+                    if a.rent != opened_at { bits.push(format!("{}/yr {} face rent", money((a.rent - opened_at) * sf), if a.rent > opened_at { "more" } else { "less" })); }
+                    if open_ti != a.ti { bits.push(format!("{} {} TI", money((open_ti - a.ti).abs() * sf), if a.ti < open_ti { "less" } else { "more" })); }
                     if open_free != a.free { bits.push(format!("{} mo {} free rent", number_to_string((open_free - a.free).abs()), if a.free < open_free { "less" } else { "more" })); }
-                    if open_bump != a.bump { bits.push(format!("{} pts {} yearly increase", to_fixed((a.bump - open_bump).abs(), 2), if a.bump > open_bump { "steeper" } else { "flatter" })); }
-                    if ot != a.term { bits.push(format!("{} yrs {} than they asked", to_fixed((a.term - ot).abs() / 12.0, 1), if a.term > ot { "longer" } else { "shorter" })); }
-                    let text = format!("{} took your counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
+                    if open_bump != a.bump { bits.push(format!("{} pts {} annual increases", to_fixed((a.bump - open_bump).abs(), 2), if a.bump > open_bump { "higher" } else { "lower" })); }
+                    if ot != a.term { bits.push(format!("{} yr {} term", to_fixed((a.term - ot).abs() / 12.0, 1), if a.term > ot { "longer" } else { "shorter" })); }
+                    let text = format!("{} accepted your counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
                         + &if a.free > 0.0 { format!(" with {} mo free", number_to_string(a.free)) } else { String::new() }
                         + &format!(", {}%/yr", to_fixed(a.bump, 2))
                         + &format!(" (${}/sf net effective)", to_fixed(ne_ask, 2))
-                        + &if !bits.is_empty() { format!(". Against their offer: {}", bits.join(", ")) } else { "".into() }
+                        + &if !bits.is_empty() { format!(". Versus their offer: {}", bits.join(", ")) } else { "".into() }
                         + ".";
                     news(s, NewsItemKind::Deal, text);
-                    Ok(format!("{} took your counter: ${}/sf, net effective ${}.", loi.name, to_fixed(a.rent, 2), to_fixed(ne_ask, 2)) + &draw_note(sg.drawn))
+                    Ok(format!("{} accepted your counter: ${}/sf, net effective ${}/sf.", loi.name, to_fixed(a.rent, 2), to_fixed(ne_ask, 2)) + &draw_note(sg.drawn))
                 }
                 Answer::Walked => {
                     remove_loi(s, id);
-                    signing::no_renewal(s, &loi, "you asked more than they will pay to stay");
+                    signing::no_renewal(s, &loi, "your counter was over what they would pay");
                     loi.termM = JsNum(ot);
                     reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
-                    let text = format!("{} walked on the counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
-                        + &if a.free != open_free || a.ti != open_ti || a.bump != open_bump || a.term != ot { format!(" (${}/sf net effective over {} years)", to_fixed(ne_ask, 2), to_fixed(years, 0)) } else { String::new() }
-                        + &format!(" against a market rent of about ${}. ", to_fixed(market, 2))
-                        + &format!("Their offer was ${}", to_fixed(opened_at, 2))
+                    let text = format!("{} walked on your counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
+                        + &if a.free != open_free || a.ti != open_ti || a.bump != open_bump || a.term != ot { format!(" (${}/sf net effective over {} yr)", to_fixed(ne_ask, 2), to_fixed(years, 0)) } else { String::new() }
+                        + &format!(", market rent about ${}/sf. ", to_fixed(market, 2))
+                        + &format!("Their offer was ${}/sf", to_fixed(opened_at, 2))
                         + &if open_free > 0.0 { format!(" with {} mo free", number_to_string(open_free)) } else { String::new() }
-                        + &if a.term != ot { format!(", {} years (you asked {})", to_fixed(ot / 12.0, 1), to_fixed(a.term / 12.0, 1)) } else { String::new() }
+                        + &if a.term != ot { format!(", {} yr (you asked {})", to_fixed(ot / 12.0, 1), to_fixed(a.term / 12.0, 1)) } else { String::new() }
                         + ".";
                     news(s, NewsItemKind::Warn, text);
-                    Ok(format!("{} walked. Asked ${}/sf net effective vs ${} market.", loi.name, to_fixed(ne_ask, 2), to_fixed(market, 2)))
+                    Ok(format!("{} walked. Your counter ${}/sf net effective, market ${}/sf.", loi.name, to_fixed(ne_ask, 2), to_fixed(market, 2)))
                 }
                 Answer::Countered(target) => {
-                    counter_back(&mut loi, target, &a);
+                    counter_back(&mut loi, target, &a, tm::landlord_rate(&s.econ, &use_k), f64::INFINITY);
                     let (cr, cti, cfr, cb) = (loi.counterRentPsf.unwrap().0, loi.counterTiPsf.unwrap().0, loi.counterFreeM.unwrap().0, loi.counterBumpPct.unwrap().0);
                     reply(s, &loi, LeaseReplyOutcome::Countered, cr, cti, cfr, cb);
                     let text = format!("{} countered at {}: you asked ${}/sf", loi.name, address, to_fixed(a.rent, 2))
                         + &if a.free > 0.0 || open_free > 0.0 { format!(" / {} mo free", number_to_string(a.free)) } else { String::new() }
                         + &format!(" / {}%/yr", to_fixed(a.bump, 2))
-                        + &if a.term != ot { format!(" / {} yrs", to_fixed(a.term / 12.0, 1)) } else { String::new() }
-                        + &format!(", they came back at ${}/sf with ${}/sf of fit-out", to_fixed(cr, 2), number_to_string(cti))
-                        + &if cfr > 0.0 { format!(" and {} mo free", number_to_string(cfr)) } else { String::new() }
-                        + &format!(" and {}%/yr", to_fixed(cb, 2))
-                        + &if a.term != ot { format!(" on {} years", to_fixed(loi.termM.0 / 12.0, 1)) } else { String::new() }
-                        + ". That is final: sign or lose them.";
+                        + &if a.term != ot { format!(" / {} yr", to_fixed(a.term / 12.0, 1)) } else { String::new() }
+                        + &format!(". They came back at ${}/sf, ${}/sf TI", to_fixed(cr, 2), number_to_string(cti))
+                        + &if cfr > 0.0 { format!(", {} mo free", number_to_string(cfr)) } else { String::new() }
+                        + &format!(", {}%/yr", to_fixed(cb, 2))
+                        + &if a.term != ot { format!(", {} yr", to_fixed(loi.termM.0 / 12.0, 1)) } else { String::new() }
+                        + &loi.counterWhy.as_ref().map_or(String::new(), |w| format!(". {w}"))
+                        + ". Final.";
                     news(s, NewsItemKind::Info, text);
-                    let msg = format!("{} came back at ${}/sf. That is final.", loi.name, to_fixed(cr, 2));
+                    let msg = format!("{} came back at ${}/sf and ${}/sf TI, final.{}", loi.name, to_fixed(cr, 2), number_to_string(cti),
+                        loi.counterWhy.as_ref().map_or(String::new(), |w| format!(" {w}.")));
                     put_loi(s, loi);
                     Ok(msg)
                 }
             }
         }
-        Action::Pass => { remove_loi(s, id); signing::no_renewal(s, &loi, "you turned down their renewal"); Ok("Declined.".into()) }
+        Action::Pass => { remove_loi(s, id); signing::no_renewal(s, &loi, "you declined the renewal"); Ok("Declined.".into()) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// The same letter from two firms of one size: 10,000 sf for seven years at $40, $30 of fit-out, one month free, and up to $44 net effective
+    fn letter(money_pct: Option<f64>, build: f64) -> LOI {
+        let mut l: LOI = serde_json::from_value(serde_json::json!({ "id": 1, "bbl": "x", "kind": "new", "use": "office", "name": "A", "sector": "tech", "credit": 1, "sf": 10000,
+            "rentPsf": 40.0, "termM": 84, "tiPsf": 30.0, "freeM": 1, "bumpPct": 2.5, "net": false, "expiresM": 9 })).expect("a letter");
+        if let Some(p) = money_pct { l.moneyPct = Some(JsNum(p)); l.buildPsf = Some(JsNum(build)); }
+        (l.openRentPsf, l.openTiPsf, l.openFreeM, l.openBumpPct, l.openTermM) = (Some(l.rentPsf), Some(l.tiPsf), Some(l.freeM), l.bumpPct, Some(l.termM));
+        l
+    }
+    /// Asked for $46 and $15 of fit-out; what it comes back with
+    fn answered(mut l: LOI) -> LOI {
+        let ne = |l: &LOI, r: f64, t: f64| net_effective_psf(l, r, t, Some(1.0), Some(2.5));
+        l.resNE = Some(JsNum(ne(&l, 40.0, 30.0) + 4.0));
+        let (open, ask) = (ne(&l, 40.0, 30.0), ne(&l, 46.0, 15.0));
+        let Answer::Countered(target) = tenant_answer(&l, open, ask, false, 0.0) else { panic!("it counters") };
+        counter_back_pub(&mut l, target, 46.0, 15.0, 1.0, 2.5, 84.0, 0.065, f64::INFINITY);
+        assert!((ne(&l, l.rentPsf.0, l.tiPsf.0) - target).abs() < 0.02, "its last word is worth what it will pay");
+        l
+    }
+    #[test]
+    fn a_firm_asks_for_what_costs_it_most() {
+        let (poor, rich, old) = (answered(letter(Some(11.9), 42.0)), answered(letter(Some(5.4), 42.0)), answered(letter(None, 0.0)));
+        println!("poor {:?} {:?} {:?}\nrich {:?} {:?} {:?}\nold {:?} {:?}", poor.rentPsf, poor.tiPsf, poor.counterWhy, rich.rentPsf, rich.tiPsf, rich.counterWhy, old.rentPsf, old.tiPsf);
+        assert_eq!((poor.tiPsf.0, rich.tiPsf.0, old.tiPsf.0), (42.0, 15.0, 23.0));
+        assert!(poor.rentPsf.0 > rich.rentPsf.0 + 4.0 && poor.counterWhy.is_some() && rich.counterWhy.is_some() && old.counterWhy.is_none());
     }
 }

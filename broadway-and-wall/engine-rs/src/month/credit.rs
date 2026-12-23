@@ -357,7 +357,7 @@ pub fn pot_words(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let m = super::demand::money;
     let (cash, line, _) = spendable(s, dv, p, snap, true);
     match fund_side(s, bbl) {
-        None => format!("{} cash, {} on the line of credit", m(cash), m(line)),
+        None => format!("{} cash, {} available credit", m(cash), m(line)),
         Some((share, purse)) if share >= 1.0 => format!("the fund has {}, and you have {}", m(purse), m(cash + line)),
         Some((share, purse)) => format!("the fund pays {}% and has {}, you pay the rest and have {}", crate::fmt::number_to_string(round(share * 100.0)), m(purse), m(cash + line)),
     }
@@ -393,7 +393,7 @@ pub fn cover_cash_shortfall(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
     if d <= 0.0 { return 0.0; }
     draw(s, d);
     if need >= 25_000.0 {
-        let text = format!("You were {} short, and the line of credit covered {} at {}%.", loc_money(need), loc_money(d), crate::fmt::to_fixed(pricing::loc_rate(s), 2));
+        let text = format!("Cash shortfall of {}. {} drawn on the line of credit at {}%.", loc_money(need), loc_money(d), crate::fmt::to_fixed(pricing::loc_rate(s), 2));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
     }
     d
@@ -401,7 +401,7 @@ pub fn cover_cash_shortfall(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
 
 /// sponsor.ts sponsorStanding(...).label
 pub fn standing_label(mark: f64) -> &'static str {
-    if mark < 0.25 { "clean" } else if mark < 0.8 { "a mark on the record" } else if mark < 1.6 { "watch-listed" } else if mark < 3.0 { "shut out by all but bridge lenders" } else { "untouchable" }
+    if mark < 0.25 { "clean" } else if mark < 0.8 { "minor marks" } else if mark < 1.6 { "watch-listed" } else if mark < 3.0 { "impaired" } else { "severely impaired" }
 }
 /// credit.ts drawLoc: the player's draw on the line, refused past what is available (the clone it works on is a
 /// new state to the memo, so the memo is cleared either way)
@@ -409,18 +409,18 @@ pub fn draw_loc(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
     loc_memo_clear();
     let avail = loc_available(s, dv, p, snap);
     let amt = round(amount);
-    let out = if !amt.is_finite() || amt <= 0.0 { Err("Enter an amount above zero.".to_string()) }
+    let out = if !amt.is_finite() || amt <= 0.0 { Err("Enter an amount above $0.".to_string()) }
     else if amt > avail {
         let st = pricing::sponsor_standing(s);
         let cov = line_sizing(s, dv, p, snap);
         let lev_pct = crate::fmt::number_to_string(round(100.0 * LOC_LTV));
         let body = if cov.binding == "leverage" {
-            format!("The bank holds your total debt to {}% of your assets. You owe {} in mortgages, mezzanine loans, construction loans and the facility against {} of assets{}. That leaves {} on the line of credit.",
+            format!("The bank caps total debt at {}% of assets. You owe {} outside the line against {} of assets{}. Available credit {}.",
                 lev_pct, loc_money(cov.debt), loc_money(cov.gav),
-                if cov.cut < 0.995 { format!(", and today the bank lends only {}% of the room under that limit", crate::fmt::number_to_string(round(100.0 * cov.cut))) } else { String::new() },
+                if cov.cut < 0.995 { format!(", and the bank is lending {}% of the room under that cap", crate::fmt::number_to_string(round(100.0 * cov.cut))) } else { String::new() },
                 loc_money(avail))
-        } else { format!("The line of credit has only {} left. The bank sizes it to your income after loan payments and your equity in buildings and land.", loc_money(avail)) };
-        Err(body + &if st.mark > 0.3 { format!(" The bank also lends you less because of your credit record: {}.", standing_label(st.mark)) } else { String::new() })
+        } else { format!("Available credit is {}. The line is sized on income after debt service and equity in real estate.", loc_money(avail)) };
+        Err(body + &if st.mark > 0.3 { format!(" Reduced for your credit record: {}.", standing_label(st.mark)) } else { String::new() })
     } else {
         s.loc.balance = JsNum(s.loc.balance.0 + amt);
         s.loc.drawnTotal = JsNum(s.loc.drawnTotal.0 + amt);

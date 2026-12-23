@@ -342,12 +342,13 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
     const s = st();
     const lots = Object.keys(s.game?.holdings ?? {}).filter((b) => s.parcels?.[b]?.class === "land" && !s.game?.developments[b]).slice(0, 2);
     if (!lots.length) { clicks.push({ id: ++nextId, state, kind: "open the Build desk", name: "an empty lot", page: s.page, note: "no empty lot was bought" }); return; }
-    const vital = () => all(".pf-vital-btn").find((e) => /What pays best/.test(text(e.querySelector(".pf-vital-q")))) ?? null;
-    const studio = () => all(".pf-studio").length > 0, cards = () => all(".pf-usepick-card");
+    const vital = () => all(".pf-vital-btn").find((e) => /^Best size/.test(text(e.querySelector(".pf-vital-q")))) ?? null;
+    // (the open desk is laid out without a box of its own, which `all` takes for not shown)
+    const studio = () => !!document.querySelector(".pf-studio"), cards = () => all(".pf-usepick-card");
     for (const [i, lot] of lots.entries()) {
       await press(state, { kind: "open the Build desk", name: lot, find: vital, ready: async () => { await cityFirst(); st().openProperty(lot, "summary"); for (let k = 0; k < 40 && !vital(); k++) await sleep(100); await sleep(300); if (studio()) { vital()?.click(); await sleep(300); } }, done: studio });
       const n = Math.min(i, cards().length - 1); // a lot zoned for one use offers one card
-      await press(state, { kind: "pick a use to build", name: `use ${n + 1}`, find: () => cards()[n] ?? null, done: () => cards().length === 0 && studio() });
+      await press(state, { kind: "pick a use to build", name: `use ${n + 1}`, find: () => cards()[n] ?? null, done: () => cards().length === 0 && !!document.querySelector(".pf-studio:not(.pf-usepick)") });
     }
     await cityFirst();
   };
@@ -369,7 +370,7 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
     const sale = (bbl: string) => g().holdings[bbl]?.sale;
 
     const mine = Object.keys(g().holdings).filter((b) => !land(b) && !sale(b)).slice(0, each);
-    for (const bbl of mine) await press(state, { kind: "list a building", name: bbl, ready: () => selling(bbl), find: () => btn(FILE, /^List it/),
+    for (const bbl of mine) await press(state, { kind: "list a building", name: bbl, ready: () => selling(bbl), find: () => btn(FILE, /^List at/),
       done: () => !!sale(bbl) && !!btn(FILE, /^Change the asking price/) });
     for (const bbl of mine.filter((b) => sale(b))) {
       let was = 0;

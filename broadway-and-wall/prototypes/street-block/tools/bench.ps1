@@ -7,7 +7,7 @@ param(
   [string]$Exe = "",
   [string]$Town = "somewhere",                # the map: "somewhere" is the island every new game is cut from
   [string]$Second = "",                       # a second town after the first, in its own game: "id,size,build-out" ("" for none)
-  [string]$Parts = "graphics,months,clicks"   # developers: only some of them
+  [string]$Parts = "graphics,months,clicks,long"   # developers: only some of them
 )
 $ErrorActionPreference = "Stop"
 # numbers written with a dot, whatever the PC's language (the samples are a CSV)
@@ -16,12 +16,12 @@ if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) "GodotPanelsTest.ex
 $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
 $home0 = Split-Path $Exe
 
-$titles = @{ start = "opening the city"; months = "three years of months"; graphics = "graphics, Low to Ultra"; clicks = "click delay"; tour = "a second, bigger town" }
-$order = @("start", "graphics", "months", "clicks")
+$titles = @{ start = "opening the city"; months = "three years of months"; graphics = "graphics, Low to Ultra"; clicks = "click delay"; long = "a long game"; tour = "a second, bigger town" }
+$order = @("start", "graphics", "months", "clicks", "long")
 if ($Second) { $order += "tour" }
-# minutes before a part counts as hung; the page stops itself a little earlier (bench.ts ONE). 28.5 for all of them.
-$limits = @{ start = 5; graphics = 14.5; months = 8.5; clicks = 11; tour = 5.5 }
-$deadline = (Get-Date).AddMinutes(28.5)
+# minutes before a part counts as hung; the page stops itself a little earlier (bench.ts ONE). 36 for all of them.
+$limits = @{ start = 5; graphics = 14.5; months = 8.5; clicks = 11; long = 7.5; tour = 5.5 }
+$deadline = (Get-Date).AddMinutes(36)
 $results = [ordered]@{}    # part -> "ok", or why not
 $retried = [ordered]@{}    # part -> why its first try failed, when the second was ok
 $runs = New-Object System.Collections.ArrayList
@@ -174,7 +174,7 @@ function Run-Game([string]$name, [string[]]$parts, [string[]]$map = @($Town, "gi
       $limit = if ($at -eq "done") { 0.5 } elseif ($at -eq "launch") { $limits.start } else { $limits[$at] }
       if ($pc) { [BwPc]::Guard($p.Id, 60 * [math]::Min($limit - ($now - $since).TotalMinutes, ($deadline - $now).TotalMinutes) + 15) }
       if (($now - $since).TotalMinutes -gt $limit) { if ($at -ne "done") { $why = "stopped after $limit minutes: it hung, or was too slow" }; break }
-      if ($now -gt $deadline -and $at -ne "done") { $why = "stopped: the benchmark's 28.5 minutes were up"; break }
+      if ($now -gt $deadline -and $at -ne "done") { $why = "stopped: the benchmark's 36 minutes were up"; break }
       # a click the page asks for (id, x, y, wait, then the same spot as parts of the window)
       $ask = "$json.click"
       if ($pc -and (Test-Path -LiteralPath $ask)) {
@@ -274,7 +274,7 @@ function Show-Part([string]$part) {
 $pc = $false; $smi = $null
 try {
   try { Add-Type -TypeDefinition $source; [BwPc]::Setup(); [BwPc]::Awake(); $null = [BwPc]::Cpu(); $pc = $true } catch { Note "No mouse, wake or window control on this PC: $_" }
-  Say "Broadway & Wall benchmark: 4 parts, 30 minutes at most. You can walk away; leave the mouse and keyboard alone."
+  Say "Broadway & Wall benchmark: 5 parts, 40 minutes at most. You can walk away; leave the mouse and keyboard alone."
 
   # ---------------------------------------------------------------- this PC, and the build
   $sys = [ordered]@{ build = "unknown" }

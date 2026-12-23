@@ -301,7 +301,7 @@ pub fn quiet_desk_and_century(s: &mut GameState) {
         let built = round((100.0 * (s.builtAtStart.0 + s.built.len() as f64)) / lots);
         let empty0 = round(100.0 * (1.0 - s.builtAtStart.0 / lots));
         let n = crate::fmt::number_to_string;
-        let text = format!("\u{25c6} 100 years. Vacant lots then: {}%; built today: {}%; your buildings: {}.", n(empty0), n(built), s.holdings.len());
+        let text = format!("100 years. Vacant lots then: {}%; built today: {}%; your buildings: {}.", n(empty0), n(built), s.holdings.len());
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
     }
 }
@@ -416,33 +416,33 @@ pub fn check_milestones(s: &mut GameState, nw: f64) {
     let fund1 = fund.is_some_and(|f| f.settled == Some(true) && f.failed != Some(true) && !f.inKind.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())) || or0(s.fundsRaised) >= 2.0;
     let m = s.month.0;
     let tests: [(&str, &str, bool); 22] = [
-        ("deed1", "First deed recorded", n_hold + s.exits.len() as f64 >= 1.0),
+        ("deed1", "First purchase", n_hold + s.exits.len() as f64 >= 1.0),
         ("lease1", "First lease signed", s.holdings.0.iter().any(|(_, h)| h.tenants.iter().any(|t| t.startM.0 > h.boughtM.0))),
         ("tower1", "First development delivered", delivered >= 1.0),
         ("exit1", "First profitable sale", s.exits.iter().any(|e| e.forced != Some(true) && e.gain.0 > 0.0)),
-        ("irr20", "A sale at a 20% IRR", s.exits.iter().any(|e| e.forced != Some(true) && e.irr.as_ref().and_then(|x| x.val()).map_or(-1.0, |v| v.0) >= 0.2)),
+        ("irr20", "Sale at 20% IRR", s.exits.iter().any(|e| e.forced != Some(true) && e.irr.as_ref().and_then(|x| x.val()).map_or(-1.0, |v| v.0) >= 0.2)),
         ("nw25", "Net worth $25M", nw >= 25e6),
         ("nw100", "Net worth $100M", nw >= 100e6),
-        ("fund1", "A fund raised and returned", fund1),
+        ("fund1", "First fund closed out", fund1),
         ("nw500", "Net worth $500M", nw >= 500e6),
-        ("street1", "Top of the league", s.yearMarks.as_deref().unwrap_or(&[]).iter().any(|x| x.y.0 >= 0.0 && x.rank.0 == 1.0)),
+        ("street1", "Largest firm", s.yearMarks.as_deref().unwrap_or(&[]).iter().any(|x| x.y.0 >= 0.0 && x.rank.0 == 1.0)),
         ("nw1b", "Net worth $1B", nw >= 1e9),
-        ("ten", "Ten buildings under management", n_hold >= 10.0),
-        ("twentyfive", "Twenty-five buildings under management", n_hold >= 25.0),
-        ("half", "Fifty years in town", m >= 600.0),
+        ("ten", "10 buildings owned", n_hold >= 10.0),
+        ("twentyfive", "25 buildings owned", n_hold >= 25.0),
+        ("half", "50 years in business", m >= 600.0),
         ("nw5b", "Net worth $5B", nw >= 5e9),
-        ("fifty", "Fifty buildings under management", n_hold >= 50.0),
-        ("hundred", "A hundred deeds recorded", n_hold + s.exits.len() as f64 >= 100.0),
-        ("builder", "Twenty-five buildings of your own making", delivered >= 25.0),
-        ("share", "A twentieth of the city's built stock", n_hold >= max(12.0, 0.05 * (s.builtAtStart.0 + s.built.len() as f64))),
-        ("diamond", "Seventy-five years in town", m >= 900.0),
-        ("sesqui", "A hundred and fifty years in town", m >= 1800.0),
-        ("bicent", "Two centuries in town", m >= 2400.0),
+        ("fifty", "50 buildings owned", n_hold >= 50.0),
+        ("hundred", "100 purchases", n_hold + s.exits.len() as f64 >= 100.0),
+        ("builder", "25 developments delivered", delivered >= 25.0),
+        ("share", "5% of the city's buildings", n_hold >= max(12.0, 0.05 * (s.builtAtStart.0 + s.built.len() as f64))),
+        ("diamond", "75 years in business", m >= 900.0),
+        ("sesqui", "150 years in business", m >= 1800.0),
+        ("bicent", "200 years in business", m >= 2400.0),
     ];
     for (id, label, pass) in tests {
         if s.milestones.get(id).is_none() && pass {
             s.milestones.set(id, s.month);
-            s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text: format!("\u{25c6} Milestone: {label}."), bbl: None, why: None, lease: None });
+            s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text: format!("Milestone: {label}."), bbl: None, why: None, lease: None });
         }
     }
 }
@@ -636,7 +636,7 @@ pub fn liquidity_notice(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
     if empty_sf > 8000.0 && liquid < max(400_000.0, empty_sf * 0.35) && s.month.0 % 6.0 == 0.0 {
         let l = if liquid >= 1e6 { money(liquid) } else { format!("${}k", crate::fmt::to_fixed(liquid / 1000.0, 0)) };
-        let text = format!("{}k sf is vacant, and you have {l} between cash and your line of credit. Fit-out and commissions are due at signing.", crate::fmt::to_fixed(empty_sf / 1000.0, 0));
+        let text = format!("{}k sf is vacant, and you have {l} between cash and your line of credit. TI and commissions are due at signing.", crate::fmt::to_fixed(empty_sf / 1000.0, 0));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
     }
 }

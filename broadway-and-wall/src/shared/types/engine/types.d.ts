@@ -326,6 +326,8 @@ export interface LOI {
     bbl: string;
     /** The firm from the town's looking pool, if the party came from it (streetRolls.ts). */
     fid?: number;
+    /** Where that firm comes from: in the town already, opening here from elsewhere, or starting up. */
+    origin?: "town" | "away" | "startup";
     use?: BuiltClass;
     /**
      * `expansion` is the sitting tenant asking for the space next door. It is a
@@ -475,6 +477,12 @@ export interface LOI {
     openTermM?: number;
     /** The term the landlord last asked for, for the final-conversation grid. */
     askedTermM?: number;
+    /** What money costs the firm, % a year, off its own books the day it wrote. Absent on an older letter. */
+    moneyPct?: number;
+    /** The most fit-out it has a use for, $/sf. */
+    buildPsf?: number;
+    /** Why its counter took the shape it did, in plain words. */
+    counterWhy?: string;
 }
 /**
  * HOW THE TENANT ANSWERED.
@@ -3020,6 +3028,8 @@ export interface Econ {
     };
     /** Each trade's payroll last month, for the firms' month-on-month change. */
     tradeEmpPrev?: Partial<Record<string, number>>;
+    /** Each industry's jobs in the town, their slow mean: what its yearly growth is read against. */
+    indSlow?: number[];
     /** each trade's mean firm-specific sales change last month (streetRolls) */
     dzBar?: Partial<Record<string, number>>;
     /** the region's shed demand last month (streetRolls shed movers) */

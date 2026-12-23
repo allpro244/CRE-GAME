@@ -9,6 +9,7 @@ use crate::fxhash::FxMap;
 use crate::fmath::{exp, log, pow};
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
 use crate::jsnum::{fixed, imul, max, min, round, to_int32};
+use crate::state::whole;
 use crate::state::types::{
     ConstructionDemand, EcoDrive, EcoDriveAges, EcoDriveBuyersItem, EcoDriveIsland, EcoDriveTradeEntry, Econ, EconEco0,
     EconomyMonth, EconomyMonthHealth, EconomyState, EconomyStateEma, EconomyStateIhItem, FirmColumns, GameState, Ledger,
@@ -631,9 +632,9 @@ pub fn tick_economy(s: &mut GameState) {
         if cur.m.0 != s.month.0 { return; }
     }
     let Some(hm) = household_money(s) else { return };
-    let mut E = s.economy.take().unwrap();
+    let mut E = whole(s.economy.take().unwrap());
     tick_economy_on(s, &mut E, &hm);
-    s.economy = Some(E);
+    s.economy = Some(E.into());
 }
 
 fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
@@ -1101,7 +1102,7 @@ fn why_pay(s: &mut GameState, p: &Posted) {
     why_once(s, &key, |_| {
         let mut n = JsMap::new();
         n.set("wage12", JsNum(w12)); n.set("openings", JsNum(round(openings))); n.set("unemp", JsNum(unemp)); n.set("priceRel", JsNum(price_rel));
-        let mut ev = Ev::new("town.wages", format!("wages {} {}%: {} openings, {}% unemployed",
+        let mut ev = Ev::new("town.wages", format!("Wages {} {}%: {} openings, {}% unemployed",
             if w12 >= 0.0 { "up" } else { "down" }, to_fixed(w12.abs() * 100.0, 1), to_locale_string(round(openings)), to_fixed(unemp * 100.0, 1)));
         ev.a = Some(WhyEventA::City);
         ev.n = Some(n);
@@ -1116,7 +1117,7 @@ fn why_orders(s: &mut GameState) {
         let E = s.economy.as_ref().unwrap();
         if month % 12.0 != 0.0 || matches!(E.last, Nullable::Null) || E.xa0.is_none() { return; }
     }
-    let mut E = s.economy.take().unwrap();
+    let mut E = whole(s.economy.take().unwrap());
     let names = firm_names(s);
     let nf = slot_n(&E.L);
     let mut S = vec![0.0; N];
@@ -1164,7 +1165,7 @@ fn why_orders(s: &mut GameState) {
         ev.a = Some(WhyEventA::Firm); ev.aid = Some(number_to_string(id)); ev.name = Some(name); ev.n = Some(nm);
         evs.push((ev, i));
     }
-    s.economy = Some(E);
+    s.economy = Some(E.into());
     for (ev, i) in evs {
         let c = why_exports(s, i);
         why(s, ev, &[c]);
@@ -1723,7 +1724,7 @@ pub fn tick_firms(s: &mut GameState) {
     let (seen, seen_at) = read_firms(s);
     let opening = s.economy.is_none();
     let mut E = match s.economy.take() {
-        Some(E) => E,
+        Some(E) => whole(E),
         None => {
             let e = &s.econ;
             let L = Ledger { bal: JsMap::new(), loans: JsMap::new(), bonds: JsMap::new(), flow: JsMap::new(), chargeOffs: JsMap::new(), n: JsNum(0.0),
@@ -1850,7 +1851,7 @@ pub fn tick_firms(s: &mut GameState) {
     let heads: Vec<f64> = (0..N).map(|i| named[i] + off[i]).collect();
     E.cur = Some(crate::state::types::EconomyStateCur { m: s.month, heads: jsv(&heads), named: jsv(&named), eng: jsv(&emp) });
     tick_links(s, &mut E, &mut R, opening);
-    s.economy = Some(E);
+    s.economy = Some(E.into());
     R.done(s);
 }
 

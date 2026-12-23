@@ -108,7 +108,7 @@ fields! { Econ;
     streetFailed, heldTenants, heldBooks, seekers, playerTours, shedOffAcc, nextFid, deals, comps, rentFilt,
     subjRent, locBands, postedPkg, capRead, islandHeld0, storeSf, floorShare, namesGiven, landReadOut, landSurveyTally,
     capFit, capIdx, landIx, locSeen, classSeen, locRisk, flatRolls, flatBands, heldFlats, spaceLvl, spaceLvl0, spwRent0, shopSales, offRef,
-    offWant, demandNote, firmJobs, firmJobs0, firmEmp0, eco, islandFill, eco0, tradeEmpPrev, dzBar, shedRefPrev,
+    offWant, demandNote, firmJobs, firmJobs0, firmEmp0, eco, islandFill, eco0, tradeEmpPrev, indSlow, dzBar, shedRefPrev,
     jobsLogRef, online, manufIdx, onlineCat, migRate, jobsPrevYr, turnMeas, revAnchor, streetSpace, flatSpace,
     aggOcc, offMap, hhCredit, hhCreditRef, firmRef, indFortune, natTrend, boomBust, localIdx, cycIdx, cycDrift,
     cycHist, cycPeak, cycPeakM, cycOldPeak, cycLow, cycLowM, phaseAge, exportIdx, regionRent0, blackSwans, panic,

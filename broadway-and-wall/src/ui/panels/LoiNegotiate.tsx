@@ -151,8 +151,8 @@ export function LoiHero({ loi, children }: { loi: LOI; children?: ReactNode }) {
   );
 }
 
-/** The firm behind a letter: the letter's own, or the sitting tenant's on a renewal or an expansion. A pre-lease's
- *  company has no books in the town until it moves in. */
+/** The firm behind a letter: the letter's own, or the sitting tenant's on a renewal or an expansion. An older
+ *  save's pre-lease letters name no company of the town's. */
 function loiFirm(game: GameState, loi: LOI): number | undefined {
   if (loi.fid !== undefined) return loi.fid;
   const t = loi.tenantIdx !== undefined ? game.holdings[loi.bbl]?.tenants[loi.tenantIdx] : undefined;
@@ -481,6 +481,7 @@ export function LoiTermsGrid({
               termAsked ? yearsWord(loi.termM) : ""].filter(Boolean).join(", ")}
             strong
           />
+          {loi.counterWhy && <Row k="Why" v={loi.counterWhy} />}
         </>
       )}
       {/* THE DECISION FIRST, THE TERMS FOLDED. This is the card the game shows

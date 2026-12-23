@@ -96,7 +96,7 @@ pub fn record_allocation(s: &mut GameState, bbl: &str, address: &str, equity: f6
     s.fundConflicts.get_or_insert_with(Vec::new).push(GameStateFundConflictsItem { m, bbl: bbl.into(), address: address.into(), fundShare: JsNum(fund_share),
         entitled: JsNum(entitled), equity: JsNum(round(equity)) });
     let pct = |x: f64| crate::fmt::number_to_string(round(x * 100.0));
-    let text = format!("Allocation conflict · {address}: your fund was entitled to {}% of this deal and got {}%. Its investors see it in the next report: a manager keeping a deal meant for the fund is the conflict they watch for most.",
+    let text = format!("Allocation conflict · {address}: your fund was entitled to {}% of this deal and got {}%. Its investors will see it in the next report.",
         pct(entitled), pct(fund_share));
     s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
     true
@@ -122,7 +122,7 @@ pub fn describe_firm(s: &GameState, with_epithet: bool) -> String {
     for e in es { if best.is_none_or(|b| e.weight.0 > b.weight.0) { best = Some(e); } }
     let Some(e) = best else { return name };
     let yrs = ((s.month.0 - e.sinceM.0) / 12.0).floor();
-    if yrs >= 8.0 { format!("{name}, {} for {} years now,", e.text, crate::fmt::number_to_string(yrs)) } else { format!("{name}, {},", e.text) }
+    if yrs >= 8.0 { format!("{name}, {} for {} years,", e.text, crate::fmt::number_to_string(yrs)) } else { format!("{name}, {},", e.text) }
 }
 
 /// investors.ts heldByRaises: the cash your raises hold back for their closings.

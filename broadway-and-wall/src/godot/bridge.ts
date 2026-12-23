@@ -27,7 +27,8 @@ import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
 import type { Stands } from "./masonDesign";
-import { openLooked, setWalking, startWalk, walk } from "./walk";
+import { openLooked, setWalking, showBigMap, startWalk, walk } from "./walk";
+import { keepTown, stoodAt } from "./walkMap";
 import { drop, dropSaid, pickUp } from "./walkDrop";
 import { BENCH, benchTap, benchTime, runBench } from "./bench";
 
@@ -167,6 +168,8 @@ export const godotWalk = {
   set: (on: boolean) => send({ t: "walk", on }),
   /** Stand in front of this building or lot. */
   to: (bbl: string) => send({ t: "walkTo", bbl }),
+  /** Or at a place, metres east and north; Godot says {t:"went"} when there is somewhere to stand. */
+  toPlace: (x: number, y: number) => send({ t: "walkTo", x, y }),
 };
 /** The person is picked up from the map's bar (walkDrop.ts); `carried`: with no button held, from the keyboard. */
 export const liftWalker = (at: { clientX: number; clientY: number }, carried = false) => pickUp(at, send, overUi, carried);
@@ -295,6 +298,8 @@ export function startGodotBridge() {
       return;
     }
     if (m.t === "walk") { setWalking(!!m.on); return; }
+    if (m.t === "walkAt") { stoodAt(m as { x?: number; y?: number; yaw?: number; label?: string }); return; }
+    if (m.t === "went") { showBigMap(false); return; }
     if (m.t === "drop") { dropSaid(m as { ok?: boolean; label?: string }); return; }
     if (m.t === "open") { openLooked(m.bbl ?? null); return; }
     if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
@@ -335,6 +340,7 @@ export function startGodotBridge() {
     const t0 = performance.now();
     const city = benchTime("city", () => cityPayload(c));
     origin = city.source.origin;
+    keepTown(city);
     cachedScheme = cachedSkin = "";
     lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
     try {

@@ -735,6 +735,7 @@ func _frame_work(delta: float) -> void:
 	super._process(delta)
 	_size_pins()
 	_drop_step(delta)
+	_walk_say(delta)
 	var h := ""
 	var on_station := transit.hover_at(_mouse_pos() if not ui_over else Vector2(-1000, -1000))
 	if drop_at != Vector2.INF: h = last_hover       # (the person being held has the outline)
@@ -845,7 +846,33 @@ func _walk_there(bbl: String, q: Vector2) -> void:
 	if not _drop_ready(): return
 	if bbl != "": bbl = marks.roots.get(bbl, bbl)
 	var s: Dictionary = dropper.spot(q, bbl) if q != Vector2.INF else (dropper.front(bbl) if marks.rings.has(bbl) else {})
-	if s.get("ok", false): set_walking(true, s)
+	if s.get("ok", false):
+		set_walking(true, s)
+		_send({"t": "went"})
+
+
+# where the person is, for the page's corner map: {t:"walkAt",x,y (metres east, north),yaw,label}, only as it changes
+var _at_said := []
+var _at_t := 0.0
+var _at_name := ""
+var _at_named := Vector2.INF
+
+func _walk_say(delta: float) -> void:
+	if not walking:
+		_at_said = []
+		return
+	_at_t += delta
+	if _at_t < 0.05: return
+	_at_t = 0.0
+	var q := Vector2(walk_pos.x, walk_pos.z)
+	if _drop_ready() and (_at_named == Vector2.INF or q.distance_to(_at_named) > 3.0 or _at_said.is_empty()):
+		_at_named = q
+		var near: String = dropper.name_at(q)
+		if near != "": _at_name = near          # (out in the open: the last address still says where)
+	var now := [snappedf(q.x, 0.1), snappedf(-q.y, 0.1), snappedf(wrapf(yaw, -PI, PI), 0.01), _at_name]
+	if now == _at_said: return
+	_at_said = now
+	_send({"t": "walkAt", "x": now[0], "y": now[1], "yaw": now[2], "label": now[3]})
 
 
 func _walk_use() -> void:

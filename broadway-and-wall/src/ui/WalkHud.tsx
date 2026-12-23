@@ -3,7 +3,7 @@ import { keysSeen, sawKeys, walk } from "@/godot/walk";
 
 /** What walk mode puts on the screen: a dot in the middle, and on the first visit its keys, which fade by themselves. */
 const KEYS: readonly [string, string][] = [
-  ["W A S D", "Move"], ["Shift", "Run"], ["Space", "Jump"], ["Right mouse", "Swing"], ["V", "View"], ["E", "Open building"], ["Esc", "Leave"],
+  ["W A S D", "Move"], ["Shift", "Run"], ["Space", "Jump"], ["Right mouse", "Swing"], ["V", "View"], ["E", "Open building"], ["M", "Map"], ["Esc", "Leave"],
 ];
 const SHOWN_MS = 9000;
 

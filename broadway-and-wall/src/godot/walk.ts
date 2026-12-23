@@ -8,8 +8,9 @@ type Send = (m: object) => void;
 let send: Send = () => {};
 
 /** What the page shows of it (ui/WalkHud.tsx). `held`: the mouse looks around and there is no cursor. */
-export interface WalkState { on: boolean; held: boolean }
-let state: WalkState = { on: false, held: false };
+/** `map`: the big map is open. */
+export interface WalkState { on: boolean; held: boolean; map: boolean }
+let state: WalkState = { on: false, held: false, map: false };
 const subs = new Set<() => void>();
 const put = (s: Partial<WalkState>) => {
   state = { ...state, ...s };
@@ -43,6 +44,7 @@ const MOVES = /^(Key[WASD]|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Space|ShiftLef
 /** Something of the game's own is open over the city: the cursor belongs to it. */
 export function deskOpen(): boolean {
   const s = useStore.getState();
+  if (state.map) return true;
   if ((s.page !== "none" && !s.mapOnly) || s.selectedBBL || s.paletteOpen) return true;
   return Array.from(document.querySelectorAll(".modal-backdrop, .delivery-ceremony")).some((el) => el.getClientRects().length > 0);
 }
@@ -107,6 +109,13 @@ export function release() {
   hold(false);
 }
 
+/** The big map: the cursor is the player's while it is open. */
+export function showBigMap(on: boolean) {
+  if (on === state.map || (on && !state.on)) return;
+  put({ map: on });
+  if (on) release(); else if (!deskOpen()) capture();
+}
+
 export function leaveWalk() { release(); send({ t: "walk", on: false }); }
 
 function turn(dx: number, dy: number) {
@@ -117,7 +126,7 @@ function turn(dx: number, dy: number) {
 /** Godot says whether the player is walking. */
 export function setWalking(on: boolean) {
   if (on === state.on) return;
-  put({ on });
+  put({ on, map: false });
   dropKeys();
   entering = on;
   if (on) {
@@ -185,6 +194,7 @@ export function startWalk(to: Send, overUi: (el: Element | null) => boolean) {
     if (overUi(document.elementFromPoint(e.clientX, e.clientY))) return;
     // a press on the city takes the cursor again, and shuts what was open over it
     eat(e);
+    if (state.map) { showBigMap(false); return; }
     const s = useStore.getState();
     if (s.selectedBBL || s.page !== "none") { s.select(null); if (s.page !== "none") s.setPage("none"); }
     capture();
@@ -205,7 +215,14 @@ export function startWalk(to: Send, overUi: (el: Element | null) => boolean) {
 
   window.addEventListener("keydown", (e) => {
     if (!state.on || typing(e.target)) return;
+    if (e.code === "KeyM" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!state.map && !state.held && deskOpen()) return;      // (a panel is open: the letter is its own)
+      eat(e);
+      if (!e.repeat) showBigMap(!state.map);
+      return;
+    }
     if (e.key === "Escape") {
+      if (state.map) { eat(e); freedAt = performance.now(); showBigMap(false); return; }
       if (state.held) { eat(e); freedAt = performance.now(); release(); return; }
       if (deskOpen()) return;                                   // the panel's own Escape shuts it
       eat(e);

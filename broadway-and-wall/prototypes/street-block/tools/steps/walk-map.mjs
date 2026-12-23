@@ -12,7 +12,9 @@ export default async ({ page, shot, store, until, wait, log }) => {
   await wait(8000);
   const held = () => page.evaluate(() => document.documentElement.classList.contains("walk-held"));
   const label = () => page.evaluate(() => document.querySelector(".walk-where")?.textContent ?? "");
-  await page.keyboard.press("F2");
+  const s = page.viewportSize(), man = await page.locator(".walker-btn").boundingBox();
+  await page.mouse.move(man.x + man.width / 2, man.y + man.height / 2); await page.mouse.down();
+  await page.mouse.move(s.width * 0.5, s.height * 0.45, { steps: 6 }); await wait(2000); await page.mouse.up();
   if (!await until(held, 15000)) throw new Error("not walking");
   await until(async () => (await label()) !== "", 15000);
   await wait(4000);
@@ -25,6 +27,8 @@ export default async ({ page, shot, store, until, wait, log }) => {
   log.push(`HARNESS sea: map open ${await page.locator(".walk-big").count()}`);
   await page.mouse.click(b.x + b.width * 0.3, b.y + b.height * 0.5);
   if (!await until(async () => (await page.locator(".walk-big").count()) === 0, 10000)) throw new Error("the click went nowhere");
+  const said = () => log.filter((l) => l.includes('"walkAt"')).map((l) => JSON.parse(l.slice(l.indexOf("{")))).at(-1);
+  if (!await until(async () => said().x < -60, 15000)) throw new Error(`the map does not follow the player: ${JSON.stringify(said())}`);
   await wait(6000); log.push(`HARNESS went to ${await label()}, held ${await held()}`); await shot("3_went");
   // two months close around them
   const month = await store("s.game.month");

@@ -864,7 +864,8 @@ func _walk_say(delta: float) -> void:
 	_at_t += delta
 	if _at_t < 0.05: return
 	_at_t = 0.0
-	var q := Vector2(walk_pos.x, walk_pos.z)
+	var on: Vector3 = hero.at if hero and hero.active else walk_pos
+	var q := Vector2(on.x, on.z)
 	if _drop_ready() and (_at_named == Vector2.INF or q.distance_to(_at_named) > 3.0 or _at_said.is_empty()):
 		_at_named = q
 		var near: String = dropper.name_at(q)

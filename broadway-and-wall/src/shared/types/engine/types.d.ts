@@ -1932,6 +1932,8 @@ export interface Bid {
     atM?: number;
     open?: number;
     counterM?: number;
+    /** the last month its number stands; after it the bidder prices the building again (sales.rs renew_bids) */
+    expiresM?: number;
 }
 /**
  * ONE OFF-MARKET CONVERSATION, and there are exactly three ways it can be

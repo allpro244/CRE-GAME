@@ -362,6 +362,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
             <b>{liveBids.length} bid{liveBids.length === 1 ? "" : "s"}</b>
             {" "}, best <b className="mono">{usd(liveBids[0].b.price)}</b> from <FirmLink name={liveBids[0].b.name} id={liveBids[0].b.firmId} />, {vsAsk(liveBids[0].b.price, ask)}
             {liveBids.length > 1 ? <>, second <span className="mono">{usd(liveBids[1].b.price)}</span></> : null}
+            {liveBids[0].b.expiresM !== undefined ? `, expires ${monthLabel(liveBids[0].b.expiresM)}` : ""}
           </div>
           <div className="btn-row">
             <button className="btn btn-buy" onClick={() => setAcceptConfirm({ bidIndex: liveBids[0].i })}>

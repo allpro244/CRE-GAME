@@ -401,8 +401,8 @@ pub fn contract_premium_at(k: &str, p: f64, leases: &[(f64, f64)], ord_rent: f64
 
 /// dev.ts replacementCostPsf: the Build desk's own price for this building on a cleared site at a fixed price, in ordinary
 /// quality: hard cost by use, height, width and slenderness (a site-planned product: its shell, paving and landscape), with
-/// soft cost and contingency. Not in it: the contractor
-/// season's own bid and the land.
+/// soft cost and contingency. Not in it: what the lot itself adds or saves (its ground and site conditions), the extra facade of a
+/// shaped building, the contractors' bid of the season, the loan's costs and the land.
 pub fn replacement_cost_psf(rec: &ParcelRecord, e: &Econ) -> f64 {
     let fl = max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 });
     let (mut sum, mut w) = (0.0, 0.0);

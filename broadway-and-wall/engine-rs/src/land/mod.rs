@@ -510,7 +510,7 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
     let tau = idle_land_carry_rate(m);
     let interim_psf = interim_value_psf(r, m);
     let l = LotReads::new(m, r.loc(), r.filed_own, 0.5);
-    let bend = tender_bend(m);
+    let bend = m.tenderExp.as_ref().and_then(|t| t.bend);
     let mut consider = |u: usize, value: f64, non_land: f64, carry: f64, exit_yield_pct: f64| {
         let v = value / (1.0 + DEV_MARGIN) / (1.0 + carry) / r.lot_area;
         let k = non_land / (1.0 + carry) / r.lot_area + interim_psf;

@@ -35,9 +35,16 @@ pub fn at(d: &Option<PerClass<f64>>, k: usize) -> Option<f64> {
     d.as_ref().and_then(|d| d.get(k).copied())
 }
 
-/// `bend`: the job size, in typical jobs, where the bid stops climbing (`tender_bend`), worked out once a market.
+/// `bend`: the job size, gross feet, where the bid stops climbing (value.rs tender_bend).
 #[derive(Deserialize, Debug, Clone)]
-pub struct TenderExp { pub loads: Vec<f64>, pub markup: Vec<f64>, #[serde(skip)] pub bend: std::sync::OnceLock<Option<f64>> }
+#[serde(from = "TenderRead")]
+pub struct TenderExp { pub loads: Vec<f64>, pub markup: Vec<f64>, pub bend: Option<f64> }
+#[derive(Deserialize)]
+struct TenderRead { loads: Vec<f64>, markup: Vec<f64> }
+impl From<TenderRead> for TenderExp { fn from(t: TenderRead) -> Self { Self::new(t.loads, t.markup) } }
+impl TenderExp {
+    pub fn new(loads: Vec<f64>, markup: Vec<f64>) -> Self { let bend = super::value::tender_bend(&loads, &markup); Self { loads, markup, bend } }
+}
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct LandQueue { pub psf: Vec<f64>, pub ahead: Vec<f64>, pub total: f64, pub absYr: f64, pub r: f64 }

@@ -50,7 +50,11 @@ fn a_wider_building_and_a_second_warehouse_floor_cost_what_they_cost_in_life() {
 #[test]
 fn the_quick_search_finds_what_every_floor_finds() {
     engine_rs::state::load_parcels(&gz("town0.parcels-6a0d2a4c.json.gz")).unwrap();
-    month::hold_state(serde_json::from_str(&gz("conserve-550991-m060.state.json.gz")).unwrap());
+    // (the size where the bid stops climbing moves with the town's builders: 78,000 sf at month 12, 52,000 at 60, none to speak of at 239)
+    for save in ["m012", "m060", "m120", "m239"] { quick_search_against_every_floor(save); }
+}
+fn quick_search_against_every_floor(save: &str) {
+    month::hold_state(serde_json::from_str(&gz(&format!("conserve-550991-{save}.state.json.gz"))).unwrap());
     let (mut n, mut off, mut worst, mut tries, mut tall) = (0, 0, 0.0f64, 0usize, 0.0f64);
     month::with_held(|s| {
         let mk = mland::market_of(&s.econ).unwrap();
@@ -87,7 +91,7 @@ fn the_quick_search_finds_what_every_floor_finds() {
         });
         Ok(())
     }).unwrap();
-    println!("{n} paying searches, tallest {tall}, {off} more than 1% short, worst {:.2}%, {tries} tries", worst * 100.0);
-    assert!(n > 200, "only {n} searches paid: the test has nothing to hold");
-    assert!(off * 100 <= n && worst < 0.05, "{off} of {n} searches missed the best height by over 1%, worst {:.1}%", worst * 100.0);
+    println!("{save}: {n} paying searches, tallest {tall}, {off} more than 1% short, worst {:.2}%, {tries} tries", worst * 100.0);
+    assert!(n > 200, "{save}: only {n} searches paid: the test has nothing to hold");
+    assert!(off * 100 <= n && worst < 0.05, "{save}: {off} of {n} searches missed the best height by over 1%, worst {:.1}%", worst * 100.0);
 }

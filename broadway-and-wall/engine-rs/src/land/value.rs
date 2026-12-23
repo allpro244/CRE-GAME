@@ -317,7 +317,8 @@ pub fn envelope_realisation(r: &Rec) -> f64 {
 
 /// WHAT A GROSS FOOT OF THIS USE COSTS TO BUILD, $ at the base index: its frame, its height, how wide its floors are and,
 /// for a warehouse, its upper floor. `gsf` is the building's whole area. The steel of a slender tower is the building's and
-/// not a use's (slender_steel_psf). Every price of a particular building reads it: a lot's residual, the Build desk, a
+/// not a use's (slender_steel_psf). Every price of a particular building reads it, but for a site-planned product with its own
+/// shell and site prices (products::hard_cost_base): a lot's residual, the Build desk, a
 /// competitor's scheme, and what a standing building would cost to replace. Class averages (the Markets page, opening rents,
 /// the ground lease climate, what the town spends on building) are the typical building's, HARD_COST_PSF.
 pub fn use_cost_psf(u: usize, floors: f64, plate_sf: f64, gsf: f64) -> f64 {
@@ -437,26 +438,19 @@ pub fn each_likely_height(u: usize, top: f64, bend: f64, at: &mut dyn FnMut(f64)
     let top = max(1.0, top.floor()) as i64;
     let bend = min(bend, 1e6) as i64;
     let frames: &[(i64, i64)] = if u == MULTIFAMILY { &[(1, 3), (4, 7), (8, i64::MAX)] } else { &[(1, 4), (5, 7), (8, i64::MAX)] };
-    let mut seen = Seen { got: [(0, 0.0); 64], n: 0 };
     for &(a, b) in frames {
         if a > top { break; }
         let b = min(b as f64, top as f64) as i64;
-        // (a climb that stopped short of the bend has not seen what lies past it; one that went by it has)
-        if climb(a, b, &mut seen, at) < bend && bend <= b { climb(bend, b, &mut seen, at); }
+        if bend > a && bend <= b { climb(a, bend - 1, at); climb(bend, b, at); } else { climb(a, b, at); }
     }
 }
-/// The heights already asked about on this lot, and what each earns.
-struct Seen { got: [(i64, f64); 64], n: usize }
-/// The best height it finds.
-fn climb(lo: i64, hi: i64, seen: &mut Seen, at: &mut dyn FnMut(f64) -> f64) -> i64 {
-    let mut best = (f64::NEG_INFINITY, lo);
+fn climb(lo: i64, hi: i64, at: &mut dyn FnMut(f64) -> f64) {
+    let mut seen: [(i64, f64); 40] = [(0, 0.0); 40];
+    let mut n = 0;
     let mut f = |x: i64| -> f64 {
-        let v = match seen.got[..seen.n].iter().find(|s| s.0 == x) { Some(s) => s.1, None => {
-            let v = at(x as f64);
-            if seen.n < seen.got.len() { seen.got[seen.n] = (x, v); seen.n += 1; }
-            v
-        } };
-        if v > best.0 { best = (v, x); }
+        if let Some(s) = seen[..n].iter().find(|s| s.0 == x) { return s.1; }
+        let v = at(x as f64);
+        if n < seen.len() { seen[n] = (x, v); n += 1; }
         v
     };
     // up in widening steps until it has fallen twice (one fall can be a rounded month or a rounded foot), then in
@@ -480,7 +474,6 @@ fn climb(lo: i64, hi: i64, seen: &mut Seen, at: &mut dyn FnMut(f64) -> f64) -> i
         if f(x) >= f(y) && f(x) > f64::NEG_INFINITY { b = y; } else { a = x; }
     }
     for x in a..=b { f(x); }
-    best.1
 }
 
 pub fn queue_factor(m: &Market, u: usize, psf: f64) -> f64 {
@@ -869,24 +862,22 @@ pub fn expected_tender_ratio(m: &Market, gsf: f64) -> f64 {
 }
 
 /// How finely the height search looks, not a rule of the game: past a bend of `d` a tower's added floors cost `d` less, and take that
-/// back as they rise (HEIGHT_COST_FLATS, 0.10), so what lies there is worth at most d x d / (2 x 0.10) of the building's cost:
-/// under half a percent at 0.03.
+/// back as they rise (HEIGHT_COST_FLATS, 0.10), so what lies there is worth about d x d / (2 x 0.10) of the building's cost:
+/// half a percent at 0.03.
 const BEND_MIN: f64 = 0.03;
 /// THE JOB SIZE WHERE THE BID STOPS CLIMBING, gross feet. A job too large for the town's own builders to bond goes to one from out
 /// of town, dearer, and from there up a larger job costs no more a foot to have built. So a tower can pay past that size where a
 /// building just short of it does not. The struck size where the climb slows the most (in the log of the size, as
 /// expected_tender_ratio reads between them); none where that is under BEND_MIN.
-pub fn tender_bend(m: &Market) -> Option<f64> {
-    let t = m.tenderExp.as_ref()?;
-    *t.bend.get_or_init(|| {
-        let slope = |i: usize| (t.markup[i] - t.markup[i - 1]) / log(t.loads[i] / t.loads[i - 1]);
-        let mut most = (BEND_MIN, None);
-        for i in 1..t.loads.len().saturating_sub(1) {
-            let slows = slope(i) - slope(i + 1);
-            if slows > most.0 { most = (slows, Some(t.loads[i] * GC_JOB_SF)); }
-        }
-        most.1
-    })
+pub fn tender_bend(loads: &[f64], markup: &[f64]) -> Option<f64> {
+    if markup.len() != loads.len() { return None; }
+    let slope = |i: usize| (markup[i] - markup[i - 1]) / log(loads[i] / loads[i - 1]);
+    let mut most = (BEND_MIN, None);
+    for i in 1..loads.len().saturating_sub(1) {
+        let slows = slope(i) - slope(i + 1);
+        if slows > most.0 { most = (slows, Some(loads[i] * GC_JOB_SF)); }
+    }
+    most.1
 }
 
 /// underwritingEcon(econ, rentMult): the rents an underwriter believes.

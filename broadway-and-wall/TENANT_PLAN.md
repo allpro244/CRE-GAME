@@ -472,6 +472,10 @@ before it merges.
 
 ## Step 10. Building cost stops jumping
 
+**Partly built (#1911, 2026-12-23).** Fix 3 is in: the town's own crews are counted before the first bid. In place of fix 2, plans nobody
+has signed no longer count as contractors' work at all: only signed work brings crews and fills a builder's books. Left: fix 1, the region's
+crews. What is measured below is from before that. See `CONSTRUCTION_COST_FINDINGS.md`, section 9.
+
 **Found.** Over 20 years cost rises no faster than prices (−1.4 to +1.5% a year by town; real Turner index −0.93 to +1.46%). The
 jumps are the fault: the same building costs 11 to 18% more within a year in every town, then slips back. After inflation the
 yearly spread is 4.2%, against 2.8% for the real index (1965 to 2025).

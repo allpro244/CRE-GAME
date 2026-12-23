@@ -101,9 +101,9 @@ function Changes({ c }: { c: BestLoanCompare }) {
       <table className="tb">
         <thead><tr><th></th><th>{monthLabel(then.m)}</th><th>Now</th><th className="n">Effect on loan</th></tr></thead>
         <tbody>
-          <tr className="cap-on"><td>Best loan</td><td>{loanWords(then.loan)}</td><td>{loanWords(c.now)}</td>
+          <tr className="cap-on"><td style={{ whiteSpace: "nowrap" }}>Best loan</td><td>{loanWords(then.loan)}</td><td>{loanWords(c.now)}</td>
             <td className={"n " + (total < 0 ? "neg" : total > 0 ? "pos" : "")}><b>{Math.abs(total) < 1000 ? "None" : signed(total, usd)}</b></td></tr>
-          <tr><td><Gloss term="base rate">Base rate</Gloss></td><td>{rate(then.idx)}</td><td>{rate(c.idx)}</td>{effect(by.rates)}</tr>
+          <tr><td style={{ whiteSpace: "nowrap" }}><Gloss term="base rate">Base rate</Gloss></td><td>{rate(then.idx)}</td><td>{rate(c.idx)}</td>{effect(by.rates)}</tr>
           <tr><td>Building</td>
             <td>{usd(then.value)}, NOI {usd(then.noi)}</td><td>{usd(c.value)}, NOI {usd(c.noi)}</td>{effect(by.building)}</tr>
           <tr><td>Lenders</td>

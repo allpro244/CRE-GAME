@@ -175,7 +175,8 @@ fn need(due: f64, usd: f64, rate: f64, since: f64, what: &str, to: &str) -> Date
     n.dueM = JsNum(due); n.usd = JsNum(usd); n.ratePct = JsNum(rate); n.sinceM = JsNum(since);
     n
 }
-fn news(s: &mut GameState, text: String) {
+fn news(s: &mut GameState, mut text: String) {
+    if text.starts_with("the ") { text.replace_range(..1, "T"); }
     s.news.insert(0, crate::state::types::NewsItem { q: s.month, kind: crate::state::types::NewsItemKind::Event, text, bbl: None, why: None, lease: None });
 }
 fn sale_cost_rate(s: &GameState) -> f64 { super::firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0 }
@@ -245,8 +246,8 @@ fn levy_estate(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[S
     if total > 0.0 || !sold.is_empty() {
         let m = super::demand::money(total);
         let mut t = format!("{}: the executors put the estate's tax at {m}", h.name);
-        if borrowed > 0.0 { t += ", will borrow against the buildings"; }
-        if !sold.is_empty() { t += &format!(" and will sell {} to pay it", if sold.len() == 1 { "one building".to_string() } else { format!("{} buildings", sold.len()) }); }
+        if borrowed > 0.0 { t += " and will borrow against the buildings"; }
+        if !sold.is_empty() { t += &format!("{} sell {} to pay it", if borrowed > 0.0 { ", then" } else { " and will" }, if sold.len() == 1 { "one building".to_string() } else { format!("{} buildings", sold.len()) }); }
         t += ".";
         news(s, t);
     }

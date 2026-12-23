@@ -13,19 +13,19 @@ export type BadgeCls = "danger" | "warn" | "accent" | "neutral";
 export type BadgeRoute = "debt" | "property" | "leasing" | "deals" | "focus";
 export interface Badge {
   bbl: string;
-  glyph: string;
+  /** The word on the chip; `label` replaces it on hover. */
+  tag: string;
   cls: BadgeCls;
   label: string;
   route: BadgeRoute;
   /** Severity — lower is worse. Decides which fact wins a crowded parcel. */
   rank: number;
-  count?: number;
 }
 
 // One badge per parcel, worst fact first. A building can be in a workout AND
 // carry letters AND face a balloon; the chip shows the thing that costs the
-// most to ignore. Meaning is never carried by colour alone — every tier has
-// its own glyph, so the chips read in monochrome too.
+// most to ignore. Meaning is never carried by colour alone: every chip says
+// its fact in a word, so the chips read in monochrome too.
 const RANK_WORKOUT = 0;
 const RANK_COVENANT = 1;
 const RANK_BALLOON_NEAR = 2;
@@ -62,34 +62,33 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
     const w = g.workouts?.[h.bbl];
     if (w) {
       put({
-        bbl: h.bbl, glyph: "!", cls: "danger", route: "property", rank: RANK_WORKOUT,
-        label: `Loan in default · lender decides ${monthLabel(w.decideM)} · click for your choices`,
+        bbl: h.bbl, tag: "Default", cls: "danger", route: "property", rank: RANK_WORKOUT,
+        label: `Loan in default, lender decides ${monthLabel(w.decideM)}`,
       });
     }
     if (h.loan) {
       if (h.loan.sweep || (h.loan.breachMs ?? 0) > 0) {
         put({
-          bbl: h.bbl, glyph: "⚖", cls: "danger", route: "debt", rank: RANK_COVENANT,
+          bbl: h.bbl, tag: "Covenant", cls: "danger", route: "debt", rank: RANK_COVENANT,
           // a breach is not a sweep yet: the cash is kept only once `sweep` is on
           label: h.loan.sweep
-            ? "Loan terms broken · the lender keeps this building's cash · click for Debt"
-            : "Loan terms broken · the lender may start keeping this building's cash · click for Debt",
+            ? "Covenant failed, cash sweep on"
+            : "Covenant failed, cash sweep may start",
         });
       }
       const mo = h.loan.maturityM - m;
       // Eighteen months is when a refinancing conversation starts; six is when
       // it stops being a conversation. Same window the mesh notice boards use.
-      // The months-left count rides the chip so the tier survives monochrome —
-      // the glyph alone was two identical clocks told apart only by colour.
+      // The months left ride the chip so the tier survives monochrome.
       if (mo <= 6) {
         put({
-          bbl: h.bbl, glyph: "◷", cls: "danger", route: "debt", rank: RANK_BALLOON_NEAR,
-          count: mo, label: `Loan due in ${mo} month${mo === 1 ? "" : "s"} (${monthLabel(h.loan.maturityM)}) · refinance or repay · click for Debt`,
+          bbl: h.bbl, tag: `Loan ${mo} mo`, cls: "danger", route: "debt", rank: RANK_BALLOON_NEAR,
+          label: `Loan due ${monthLabel(h.loan.maturityM)}, ${mo} mo`,
         });
       } else if (mo <= 18) {
         put({
-          bbl: h.bbl, glyph: "◷", cls: "warn", route: "debt", rank: RANK_BALLOON_FAR,
-          count: mo, label: `Loan due in ${mo} months (${monthLabel(h.loan.maturityM)}) · plan the refinance · click for Debt`,
+          bbl: h.bbl, tag: `Loan ${mo} mo`, cls: "warn", route: "debt", rank: RANK_BALLOON_FAR,
+          label: `Loan due ${monthLabel(h.loan.maturityM)}, ${mo} mo`,
         });
       }
     }
@@ -104,8 +103,8 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
       }
       if (leased > 0 && ending / leased > 0.35) {
         put({
-          bbl: h.bbl, glyph: "⟳", cls: "warn", route: "leasing", rank: RANK_ROLLOVER,
-          label: `${Math.round((100 * ending) / leased)}% of its leases, by space, end within 12 months · click for Leasing`,
+          bbl: h.bbl, tag: "Expirations", cls: "warn", route: "leasing", rank: RANK_ROLLOVER,
+          label: `${Math.round((100 * ending) / leased)}% of leased area expires within 12 mo`,
         });
       }
     }
@@ -119,15 +118,15 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
   }
   for (const [bbl, n] of letters) {
     put({
-      bbl, glyph: "✉", cls: "accent", route: "deals", rank: RANK_LOI, count: n,
-      label: `${n === 1 ? "1 letter from a tenant is" : `${n} letters from tenants are`} waiting for your answer · click to read`,
+      bbl, tag: n === 1 ? "LOI" : `${n} LOIs`, cls: "accent", route: "deals", rank: RANK_LOI,
+      label: `${n === 1 ? "LOI needs" : `${n} LOIs need`} an answer`,
     });
   }
 
   for (const d of Object.values(g.developments ?? {})) {
     put({
-      bbl: d.bbl, glyph: "▲", cls: "neutral", route: "focus", rank: RANK_DELIVERY,
-      label: `Your building under construction · delivers ${monthLabel(d.deliverM)}`,
+      bbl: d.bbl, tag: "Building", cls: "neutral", route: "focus", rank: RANK_DELIVERY,
+      label: `Under construction, delivers ${monthLabel(d.deliverM)}`,
     });
   }
 
@@ -148,15 +147,15 @@ export function calloutFor(g: GameState, bbl: string | null, parcels: ParcelTabl
   const t = g.talks?.[bbl];
   if (t) {
     if (t.agreed) {
-      return { bbl, text: `under contract at ${usd(t.agreedPrice ?? t.theirPrice)} · close by ${monthLabel((t.closeByM ?? g.month + 1) - 1)}` };
+      return { bbl, text: `Under contract at ${usd(t.agreedPrice ?? t.theirPrice)}, close by ${monthLabel((t.closeByM ?? g.month + 1) - 1)}` };
     }
-    return { bbl, text: `round ${t.round} of ${t.maxRounds} · they ask ${usd(t.theirPrice)}` };
+    return { bbl, text: `Seller asks ${usd(t.theirPrice)}, round ${t.round} of ${t.maxRounds}` };
   }
   // A live approach where the owner has named a number. The reserve is the
   // one figure that must never surface here or anywhere — only the ask.
   const a = g.approaches?.[bbl];
   if (a && !a.refused && !g.holdings[bbl] && a.ask !== undefined) {
-    return { bbl, text: `owner would take ${usd(a.ask)}` };
+    return { bbl, text: `Owner asks ${usd(a.ask)}` };
   }
   // Same filter as the chip layer and the Deals queue — the agent's paper
   // does not summon the principal from the map either.
@@ -166,8 +165,8 @@ export function calloutFor(g: GameState, bbl: string | null, parcels: ParcelTabl
     return {
       bbl,
       text: onIt.length === 1
-        ? `letter: answer by ${monthLabel(first.expiresM - 1)}`
-        : `${onIt.length} letters: answer the first by ${monthLabel(first.expiresM - 1)}`,
+        ? `LOI: answer by ${monthLabel(first.expiresM - 1)}`
+        : `${onIt.length} LOIs: answer first by ${monthLabel(first.expiresM - 1)}`,
     };
   }
   return null;
@@ -193,7 +192,7 @@ export function cachedBadges(g: GameState, parcels: ParcelTable): Badge[] {
 // dynSigRef pattern. It encodes everything the DOM shows, so a stable
 // signature is a proof the chips are already right.
 export const badgeSig = (badges: Badge[], co: Callout | null) =>
-  badges.map((b) => `${b.bbl}·${b.glyph}·${b.cls}·${b.count ?? ""}·${b.label}`).join("|")
+  badges.map((b) => `${b.bbl}·${b.tag}·${b.cls}·${b.label}`).join("|")
   + (co ? `§${co.bbl}·${co.text}` : "");
 
 export function routeTo(b: Badge) {
@@ -218,17 +217,17 @@ export function popsFor(prev: GameState, next: GameState, parcels: ParcelTable, 
   const inside = (m?: number) => m !== undefined && m >= lo && m <= hi;
   for (const h of Object.values(next.holdings)) {
     const before = prev.holdings[h.bbl];
-    if (!before) { out.push({ bbl: h.bbl, text: "BOUGHT", cls: "info" }); continue; }
+    if (!before) { out.push({ bbl: h.bbl, text: "Bought", cls: "info" }); continue; }
     const signed = h.tenants.filter((t) => inside(t.startM) && t.startM > h.boughtM).reduce((a, t) => a + t.sf, 0);
-    if (signed > 0) out.push({ bbl: h.bbl, text: `LEASED ${kSf(signed)}`, cls: "good" });
+    if (signed > 0) out.push({ bbl: h.bbl, text: `Leased ${kSf(signed)}`, cls: "good" });
     const names = new Set(h.tenants.map((t) => t.name));
     const gone = before.tenants.filter((t) => !names.has(t.name)).reduce((a, t) => a + t.sf, 0);
-    if (gone > 0 && signed === 0) out.push({ bbl: h.bbl, text: `MOVE-OUT ${kSf(gone)}`, cls: "bad" });
-    if (prev.developments?.[h.bbl] && !next.developments?.[h.bbl]) out.push({ bbl: h.bbl, text: "DELIVERED", cls: "good" });
+    if (gone > 0 && signed === 0) out.push({ bbl: h.bbl, text: `Move-out ${kSf(gone)}`, cls: "bad" });
+    if (prev.developments?.[h.bbl] && !next.developments?.[h.bbl]) out.push({ bbl: h.bbl, text: "Delivered", cls: "good" });
   }
   for (const e of next.exits ?? []) {
     if (!inside(e.soldM) || prev.holdings[e.bbl] === undefined) continue;
-    out.push({ bbl: e.bbl, text: `SOLD ${usd(e.price)}`, cls: e.forced ? "bad" : "good" });
+    out.push({ bbl: e.bbl, text: `Sold ${usd(e.price)}`, cls: e.forced ? "bad" : "good" });
   }
   // A trade on a lot that touches one of yours: the comp that will reprice you.
   if (adjacency) {
@@ -236,7 +235,7 @@ export function popsFor(prev: GameState, next: GameState, parcels: ParcelTable, 
     for (const n of next.news ?? []) {
       if (!inside(n.q) || n.kind !== "deal" || !n.bbl || mine.has(n.bbl)) continue;
       if (!(adjacency[n.bbl] ?? []).some((b) => mine.has(b))) continue;
-      out.push({ bbl: n.bbl, text: "SOLD NEXT DOOR", cls: "info" });
+      out.push({ bbl: n.bbl, text: "Neighbor sold", cls: "info" });
     }
   }
   const seen = new Set<string>();

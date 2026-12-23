@@ -37,7 +37,7 @@ export function WalkHere({ bbl, className = "btn btn-sm" }: { bbl: string; class
     if (s.page !== "none") s.setPage("none");
     godotWalk.to(s.game?.merged?.[bbl] ?? bbl);
   };
-  return <button type="button" className={className} title="Stand in front of it" onClick={go}>Walk here</button>;
+  return <button type="button" className={className} onClick={go}>Walk here</button>;
 }
 
 /** The person on the pointer, with the name of the place under them. */
@@ -52,7 +52,7 @@ export default function WalkDrop() {
   return (
     <div className={"walk-drop" + (s.ok ? " ok" : s.ok === false ? " no" : "")} style={{ transform: `translate(${s.x}px, ${s.y}px)` }}>
       <div className="walk-drop-man" style={{ transform: `rotate(${l.a.toFixed(1)}deg)` }}><Walker hang /></div>
-      {s.ok !== undefined && (s.label || !s.ok) && <div className="walk-drop-name">{s.ok ? s.label : "Can't stand here"}</div>}
+      {s.ok !== undefined && (s.label || !s.ok) && <div className="walk-drop-name">{s.ok ? s.label : "Cannot stand here"}</div>}
     </div>
   );
 }

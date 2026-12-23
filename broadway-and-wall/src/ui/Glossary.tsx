@@ -43,7 +43,7 @@ const TERMS: Record<string, string> = {
   suite: "One tenant's space.",
   demise: "To divide or combine space on a floor.",
   floorplate: "Area of one floor.",
-  remnant: "Space below the usual suite size.",
+  remnant: "Space below the usual suite size, left after a lease.",
   coterminous: "Expiring in the same month as the tenant's other lease.",
   "pre-built suites": "Spec suites. Built out before a tenant signs.",
   IO: "Interest-Only. No principal paid during the period.",
@@ -79,7 +79,7 @@ const TERMS: Record<string, string> = {
   basis: "Total cost: price, closing costs and capital spent.",
   "yield on cost": "Stabilized NOI / total project cost.",
   "residual land value": "Stabilized value less build cost and profit. The most a developer can pay.",
-  "stabilised pro-forma": "Projected NOI at market rent and usual vacancy.",
+  "stabilized pro forma": "Projected NOI at market rent and usual vacancy.",
   capex: "Capital Expenditures. Roofs, systems and other long-lived work.",
   "firm overhead": "G&A. Staff, office and advisers.",
   "G&A": "General and Administrative. Staff, office and advisers.",
@@ -98,10 +98,27 @@ const TERMS: Record<string, string> = {
   "preferred return": "Yearly return owed to investors before the promote.",
   "interest-only": "IO. No principal paid during the period.",
   "floating rate": "Rate that resets with SOFR.",
-  "appraised value": "Lender's and assessor's valuation. Lags sales by about 6 months.",
+  "appraised value": "Lender's valuation. Lags sales by about 6 months.",
+  "assessed value": "City's value for property tax. Set to the price on a sale, then revalued every 5 years.",
   "mezzanine loan": "Loan behind the mortgage, repaid second.",
   promote: "Sponsor's extra share of profit above the preferred return.",
   NAV: "Net Asset Value. Property value less debt.",
+  availability: "Vacant space plus sublet space / total space.",
+  "replacement cost": "Cost to build the same building today, excluding land.",
+  "hold value": "What the building is worth to you if you keep it, before debt.",
+  recoveries: "Reimbursements. Taxes, insurance and maintenance billed to tenants.",
+  "make-ready": "Work on vacated space before it can be leased.",
+  "lease-up": "Period from opening until the building reaches stabilized occupancy.",
+  "blend and extend": "New lease term at a rent between the current one and market.",
+  "build-to-suit": "Building developed for a tenant that has already signed.",
+  "underwritten NOI": "NOI the lender uses to size the loan.",
+  "interest reserve": "Part of a construction loan that pays its own interest.",
+  takeout: "Permanent loan that repays the construction loan.",
+  strike: "Index rate above which a rate cap pays.",
+  forbearance: "Lender's agreement not to foreclose for a set period.",
+  retrade: "Buyer's lower price after inspecting a building under contract.",
+  "leased fee": "Land owned subject to a ground lease. Earns the ground rent.",
+  reversion: "Return of land and building to the landowner when a ground lease ends.",
   spinout: "New firm started by people leaving another.",
 };
 
@@ -115,7 +132,7 @@ export function Gloss({ term, children }: { term: keyof typeof TERMS | string; c
   const [open, setOpen] = useState(false);
   const word = useRef<HTMLButtonElement | null>(null), card = useRef<HTMLDivElement | null>(null);
   const id = useId();
-  const key = TERMS[term] ? term : term.toLowerCase();
+  const key = TERMS[term] ? term : term.toLowerCase().replace("stabilised pro-forma", "stabilized pro forma");
   const entry = TERMS[key];
   useLayoutEffect(() => {
     if (!open) return;

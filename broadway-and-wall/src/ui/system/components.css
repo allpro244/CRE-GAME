@@ -346,7 +346,7 @@
 .app .mkt-card-on { border-color: var(--accent-bright); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .app .mkt-card-name { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-md); }
 .app .mkt-card-state, .app .mkt-card-sub { color: var(--text-3); }
-.app .cand-name, .app .staff-name, .app .slot-name, .app .cand-group-head { font-family: var(--font-display); font-weight: 600; }
+.app .cand-name, .app .staff-name, .app .cand-group-head { font-family: var(--font-display); font-weight: 600; }
 .app .cand-group-head { border-bottom-color: var(--border); }
 .app .staff-row { border-top-color: var(--border); }
 .app .staff-cost, .app .cand-note { font-style: normal; color: var(--text-3); }
@@ -355,7 +355,6 @@
 
 /* list rows */
 .app .mini-list .mini-row,
-.app .slot-row,
 .app .neighbor {
   background: var(--surface-2);
   border: 1px solid var(--border);

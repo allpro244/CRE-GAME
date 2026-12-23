@@ -149,7 +149,10 @@ pub fn fin_grade(f: &TenantFin) -> f64 {
     if f.cover.0 >= 6.0 { 2.0 } else { 1.0 }
 }
 /// tenantMarket.ts creditOfSize
+/// Offices are cut by the same two shares, at the sizes their trades come in now (trades.rs `Sizes`): on the opening streets of eight towns 30% of
+/// office feet are in companies over 31,600 sf (about 155 staff) and 75% in companies over 5,700 (about 28).
 pub fn credit_of_size(k: &str, sf: f64) -> f64 {
+    if k == "office" { return if sf >= 31_600.0 { 2.0 } else if sf >= 5_700.0 { 1.0 } else { 0.0 }; }
     let d = T::get(T::SIZE_DIST, k).expect("size distribution");
     let (mu, sigma) = (d[0], d[1]);
     let lx = log(max(1.0, sf));

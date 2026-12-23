@@ -245,7 +245,7 @@ pub fn prelease_step(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, 
     let a = acc.map_or(0.0, |v| v.0) + fair * open * ahead * broker_lift(h0, month - (j.start_m + PRELEASE_OPENS * span).ceil());
     *acc = Some(JsNum(a));
     let scale = super::draws::size_scale(super::rent::overall_score(&rec, e, Some(use_), h.condIdx.map(|v| v.0)));
-    let mean_sf = max(floor_sf, size_mean(use_, scale));
+    let mean_sf = max(floor_sf, super::trades::mean_company(e, use_).unwrap_or_else(|| size_mean(use_, scale)));
     if a < mean_sf { return None; }
     *acc = Some(JsNum(min(a, max(mean_sf, open))));
     let plate = super::lots::stack_for_use(&rec, use_).map_or(open, |st| st.plate_sf);

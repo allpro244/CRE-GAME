@@ -27,7 +27,7 @@ export function jobMarks(j: JobRead): Mark[] {
   return out;
 }
 
-export function JobCalendar({ j, month }: { j: JobRead; month: number }) {
+export function JobCalendar({ j, month, narrow }: { j: JobRead; month: number; /** in a column of the job page: the labels take more of the line */ narrow?: boolean }) {
   useNativeReads();
   const marks = useMemo(() => jobMarks(j), [j]);
   const from = j.startM, to = Math.max(month, ...marks.map((x) => x.m)) + 6;
@@ -42,14 +42,14 @@ export function JobCalendar({ j, month }: { j: JobRead; month: number }) {
   const rows = useMemo(() => {
     const ends: number[] = [];
     return marks.map((p) => {
-      const x = at(p.m), w = (p.label.length + 12) * 0.0078, right = x > 0.72;
+      const x = at(p.m), w = (p.label.length + 12) * (narrow ? 0.0145 : 0.0078), right = x > 0.72;
       const lo = right ? x - w : x - 0.01, hi = right ? x + 0.01 : x + w;
       let r = ends.findIndex((e) => e <= lo);
       if (r < 0) { r = ends.length; ends.push(0); }
       ends[r] = hi;
       return r;
     });
-  }, [marks, from, span]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [marks, from, span, narrow]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = Math.max(1, ...rows.map((r) => r + 1));
   const left = j.deliverM - month;
   return (

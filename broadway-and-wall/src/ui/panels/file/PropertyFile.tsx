@@ -57,7 +57,7 @@ import { WorkoutDesk, WORKOUT_ID } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, } from "@/ui/panels/shared";
 import { readFile, samePick, outlookLine, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench, Short } from "./Bench";
-import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
+import { StudioCtx, useStudio, useStudioCtx, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
 import { SaidDidStrip } from "./SaidDid";
 import { WhyButton } from "@/ui/WhyChain";
@@ -72,6 +72,9 @@ import { leaseSkin, type LeaseSkin } from "./leaseTable";
 import { Calendar } from "./Calendar";
 import { JobCalendar } from "./JobCalendar";
 import { JobStage, jobScheme } from "./JobStage";
+import { designName } from "@/ui/kit/DesignPicker";
+import { devUseLabel } from "@/ui/panels/shared";
+import type { Development } from "@/shared/types/engine/types";
 import { jobRead } from "./job";
 import { StageSlot, STAGED } from "./Stage";
 import { LENSES, legendFor, tenantFill } from "./colors";
@@ -223,6 +226,26 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     if (pick.kind === "vacant" && !f.vac.some((v) => v.use === pick.use && v.vacant > 0.5)) setPick(null);
   }, [f, pick]);
 
+  // CTRL+Z AND CTRL+Y at the Build desk (a box being typed in keeps its own)
+  const steps = useRef(studio);
+  steps.current = studio;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== "z" && k !== "y") || !steps.current) return;
+      const at = e.target as HTMLInputElement | null;
+      if (at?.isContentEditable || at?.tagName === "TEXTAREA" || (at?.tagName === "INPUT" && at.type !== "range") || document.querySelector(".modal-backdrop")) return;
+      const s = k === "y" || e.shiftKey ? steps.current.redo : steps.current.undo;
+      e.preventDefault();
+      s?.[1]();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  // THE BUILD DESK HAS THE WHOLE PAGE (file.css .pf-room): its bar stands in the page's head
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  useEffect(() => setTools(document.getElementById("page-tools")), []);
+
   // ESCAPE STEPS BACK ONE THING: the drawer, then the picked block, then the
   // open lever, then the scrubbed date. Only with none of those open does it reach the page (which
   // closes the file). A tenant's sheet or a card on top keeps its own Escape.
@@ -318,18 +341,33 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const gl = game.groundLeases?.[bbl];
   const lesseeBuilt = f.leasedFee && gl ? (game.built?.[bbl]?.bldgArea ?? gl.sf ?? 0) : 0;
   const uses = f.built ? usesOf(rec) : [];
+  const room = !!studio && bench === "build" && !pick;
+  // a job under way keeps the desk's page: the building it will be, its drawing and its figures
+  const job = !!dev && !f.built && bench === "build" && !pick;
 
   return (
     <StudioCtx.Provider value={studio}>
     <HistCtx.Provider value={histSel}>
     <SiteCtx.Provider value={siteSel}>
     <StageSlot.Provider value={slot}>
-    <div className="pf" ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
+    <div className={"pf" + (room ? " pf-room" : job ? " pf-room pf-room-job" : "")} ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
+      {room ? <>
+        {tools ? createPortal(<RoomBar f={f} game={game} onBench={openBench} />, tools) : null}
+        <BuildStage game={game} parcels={parcels} bbl={bbl} onSite={() => openBench("site", "assemble")}
+          model={GODOT || can3d ? (look) => <SchemeViewer height="100%" hold={studio.trying && !studio.peeking} {...look} /> : undefined} />
+        {!studio.fresh && <div className="pf-room-money"><BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => openDesk("summary")} onSite={() => openBench("site", "assemble")} onBench={openBench} /></div>}
+      </> : job ? <>
+        {tools ? createPortal(<RoomBar f={f} game={game} onBench={openBench} />, tools) : null}
+        <JobStage dev={dev} rec={rec} done={jobRead(game, parcels, dev).done} room
+          head={<BrokeGround dev={dev} month={game.month} />} under={<JobCalendar j={jobRead(game, parcels, dev)} month={game.month} narrow />}
+          model={GODOT || can3d ? <SchemeViewer height="100%" scheme={jobScheme(dev, rec)} title={designName(dev.design ?? {})} /> : undefined} />
+        <div className="pf-room-money"><BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => openDesk("summary")} onBench={openBench} /></div>
+      </> : <>
       <IdentityM f={f} game={game} />
       <WorkoutDesk bbl={bbl} />
       <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
-      <div className={"pf-main" + ((studio && bench === "build" && !studio.fresh) || (dev && !f.built && !staged) ? " pf-main-studio" : "")}>
+      <div className={"pf-main" + (dev && !f.built && !staged ? " pf-main-studio" : "")}>
         <div className={"pf-stage" + (staged ? " pf-stage-benched" : "")} onClick={onClick}>
           {/* A STAGED BENCH DRAWS IN THE SLOT, and the building stays mounted
               under it, hidden: coming back to it shows the last frame at once
@@ -345,11 +383,6 @@ export function PropertyFile({ bbl }: { bbl: string }) {
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">The story</span></div>
               <HistoryStage f={f} game={game} />
-            </>
-          ) : studio && bench === "build" ? (
-            <>
-              <div className="pf-stage-bar"><span className="pf-stage-t">Your building</span></div>
-              <BuildStage game={game} parcels={parcels} bbl={bbl} model={GODOT || can3d ? <SchemeViewer height="100%" hold={studio.trying && !studio.peeking} /> : undefined} />
             </>
           ) : f.built ? (
             <div className={"pf-stage-keep" + (staged ? " pf-stage-hid" : "")} aria-hidden={staged || undefined}>
@@ -424,6 +457,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         <DebtCardM f={f} game={game} parcels={parcels} onBench={openBench} />
         <PlaceCardM f={f} game={game} parcels={parcels} />
       </div>
+      </>}
 
       <div className="pf-tip" ref={tip}><b /><span /><em /></div>
       {desk && <DeskDrawer tab={desk} onClose={() => setDesk(null)} onTab={setDesk} f={f} onEmpty={() => { setDesk(null); openBench("full", "empty"); }} />}
@@ -458,8 +492,8 @@ function tipFor(f: FileRead | null, k: string): [string, string, string] | null 
 
 // ---------------------------------------------------------------- the header
 
-function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
-  useNativeReads();
+/** The deed in a few words. */
+function factsOf(f: FileRead, game: GameState): string[] {
   const { rec, h, bbl } = f;
   const year = START_YEAR + Math.floor(game.month / 12);
   const facts: string[] = [];
@@ -472,6 +506,48 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
     facts.push(f.leasedFee ? "Land leased out" : game.developments[bbl] ? "Building site" : "Vacant land", `${sf(rec.lotArea)} lot`);
   }
   facts.push(districtLabel(rec), `held since ${monthLabel(h.boughtM)}`);
+  return facts;
+}
+
+/** THE BUILD DESK'S BAR, in the page's own head: back to the lot, what the lot is, and what undoes the last change. */
+/** What the player has just set going, or how far along it is. */
+function BrokeGround({ dev, month }: { dev: Development; month: number }) {
+  const what = `${dev.floors} ${dev.floors === 1 ? "floor" : "floors"} of ${devUseLabel(dev.use).toLowerCase()}`, left = dev.deliverM - month;
+  return (
+    <div className="pf-broke">
+      <b>{month === dev.startM ? "You broke ground today" : left > 0 ? `${left} ${left === 1 ? "month" : "months"} to go` : "Opening now"}</b>
+      <span>{what[0].toUpperCase() + what.slice(1)}, opening in {monthLabel(dev.deliverM)}. Watch it rise on the map with ⌖ Map.</span>
+    </div>
+  );
+}
+
+function RoomBar({ f, game, onBench }: { f: FileRead; game: GameState; onBench: OpenBench }) {
+  useNativeReads();
+  const st = useStudioCtx();
+  const urgent = f.moves.filter((m) => m.tone === "urgent").length;
+  const step = (which: "undo" | "redo") => {
+    const s = st?.[which], name = which === "undo" ? "Undo" : "Redo";
+    return <button type="button" className="btn btn-sm" disabled={!s} aria-label={s ? `${name}: ${s[0]}` : name} title={s ? `${which === "undo" ? "Take back" : "Put back"} the last change (${s[0]}) · Ctrl+${which === "undo" ? "Z" : "Y"}` : `Nothing to ${which}`} onClick={() => s?.[1]()}>
+      <span aria-hidden>{which === "undo" ? "↶" : "↷"}</span> {name}</button>;
+  };
+  return (
+    <>
+      <button type="button" className={"btn btn-sm" + (urgent > 0 ? " pf-todo-urgent" : "")} onClick={() => onBench("todo")} title="The lot's file: its value, its loan, a sale, and what there is to do">
+        ‹ The lot{f.moves.length > 0 && <span className={"pf-count" + (urgent > 0 ? "" : " pf-count-calm")}>{f.moves.length}</span>}</button>
+      <span className="pf-room-facts">{factsOf(f, game).join(" · ")}</span>
+      <span className="pf-room-acts">
+        {st && <>{step("undo")}{step("redo")}</>}
+        <button type="button" className="btn btn-sm" title="The lots around it: join one to this site" onClick={() => onBench("site")}>Site</button>
+        <button type="button" className="btn btn-sm" title="Show it on the map" onClick={() => useStore.getState().focus(f.bbl, true)}>⌖ Map</button>
+      </span>
+    </>
+  );
+}
+
+function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
+  useNativeReads();
+  const { h, bbl } = f;
+  const facts = factsOf(f, game);
   return (
     <div className="pf-id">
       <div className="pf-id-facts">

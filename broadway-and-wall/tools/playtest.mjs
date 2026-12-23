@@ -631,8 +631,6 @@ await flow("studio", async () => {
     await sleep(700); return hit;
   };
   const inView = (sel) => js(`const e = document.querySelector(${S(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight;`);
-  check(await js(`return !!document.querySelector(".pf-ground");`), "the studio has a Break ground button");
-
   // an office or a block of flats, whichever the district hosts
   // NOTHING IS PICKED FOR YOU: a lot nothing is drawn on shows the uses, each in its outline, and no scheme
   const first = await js(`return { cards: document.querySelectorAll(".pf-usepick-card").length, scheme: !!document.querySelector(".pf-st-floor"), draft: !!window.__store.getState().game.holdings[${S(bbl)}].devDraft, ground: __pt.norm(document.querySelector(".pf-ground")?.textContent ?? "") };`);
@@ -782,7 +780,7 @@ await flow("studio", async () => {
     const priced = () => js(`return __pt.norm(document.querySelector(".pf-strip")?.innerText ?? "");`);
     const p0 = await priced();
     const best = await cards();
-    check(best.length >= 3 && best[0] === "Street's choice", "Best here opens with the street's choice and what suits the lot", best.join(" · "));
+    check(best.length >= 3 && best[0] === "Picked for you", "Best here opens with the one picked for you and what suits the lot", best.join(" · "));
     for (const g of ["Modern", "Historic"]) { await click(".pf-design .bd-tab", g); check((await cards()).length >= 2, `${g} has designs for this lot`, (await cards()).join(" · ")); }
     await click(".pf-design .bd-tab", "Best here");
     check(await click(".pf-design .dp-card", best[1], "b") && !!(await kept()).facade, "a design is picked by its card", JSON.stringify(await kept()));
@@ -806,8 +804,8 @@ await flow("studio", async () => {
     await stepTo("Street level");
     if (/Office|Multifamily/.test(use ?? "")) check((await js(`return document.querySelectorAll(".pf-design .pf-choice").length;`)) === 3, "shops or not is chosen with the street level");
     await stepTo("Design");
-    if (await click(".pf-design .bd-chip", "Surprise me")) check(await click(".pf-design .bd-chip", "Put mine back"), "a surprise can be put back");
-    await click(".pf-design .dp-card", "Street's choice", "b");
+    if (await click(".pf-design .bd-chip", "Surprise me")) check(await click(".pf-room-acts button", "↶ Undo"), "a surprise can be undone");
+    await click(".pf-design .dp-card", "Picked for you", "b");
     // A LANDMARK: the roof raised by the keys until one stands, one kept, then the street's choice, and the roof back
     const lmN = () => js(`const b = [...document.querySelectorAll(".pf-design .bd-tab")].find((e) => /^Landmarks/.test(__pt.norm(e.textContent))); return !!b && !b.disabled;`);
     const fl0 = await floorsNow();
@@ -818,7 +816,7 @@ await flow("studio", async () => {
       await click(".pf-design .dp-card", lm, "b");
       check(!!(await kept()).signature, "a landmark is picked by its card", `${lm} → ${(await kept()).signature}`);
       await screen("studio-design-landmark", ".pf");
-      await click(".pf-design .bd-tab", "Best here"); await click(".pf-design .dp-card", "Street's choice", "b");
+      await click(".pf-design .bd-tab", "Best here"); await click(".pf-design .dp-card", "Picked for you", "b");
       check(!(await kept()).signature, "and the street's choice takes it off");
       note(`landmark: ${lm} at ${await floorsNow()} floors`);
     } else note(`no landmark fits this lot (raised to ${await floorsNow()} floors)`);

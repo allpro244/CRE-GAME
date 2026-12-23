@@ -567,15 +567,17 @@ func _plot(key: String, bbl: String, ring: PackedVector2Array, site: PackedVecto
 func _bar(key: String, s: Dictionary, floors: int) -> Array:
 	var tower: Array = TOWERS.get(key, [])
 	var fit: Array = [tower[0], tower[3], tower[4]] if not tower.is_empty() else FITS.get(key, ANY)
+	# (a tower the lot has no room for says so before it asks for floors)
+	if not tower.is_empty() and not s.is_empty():
+		var low := maxi(int(fit[1]), ceili(sqrt(s.w * s.d) * tower[5]))
+		var high := mini(int(fit[2]), floori(minf(s.w, s.d) * tower[6]))
+		if minf(s.w, s.d) < tower[0]: return ["width", tower[0]]
+		if s.fill < PLAZA: return ["large", tower[1]] if maxf(s.w, s.d) > tower[1] - 0.5 else ["shape", 0]
+		if high < low: return ["to", 0]
+		return ["from", low] if floors < low else (["to", high] if floors > high else [])
 	if floors < int(fit[1]): return ["from", int(fit[1])]
 	if floors > int(fit[2]): return ["to", int(fit[2])]
 	if s.is_empty(): return ["shape", 0]
-	if not tower.is_empty():
-		var low := ceili(sqrt(s.w * s.d) * tower[5])
-		var high := floori(minf(s.w, s.d) * tower[6])
-		if minf(s.w, s.d) < tower[0]: return ["width", tower[0]]
-		if s.fill < PLAZA: return ["large", tower[1]] if maxf(s.w, s.d) > tower[1] - 0.5 else ["shape", 0]
-		return ["from", low] if floors < low else (["to", high] if floors > high else [])
 	var least := minf(s.w, s.d)
 	if s.fill < COVERED: return ["shape", 0]
 	if maxf(s.w, s.d) > LONGEST: return ["large", LONGEST]

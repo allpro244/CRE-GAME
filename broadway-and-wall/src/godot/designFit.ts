@@ -76,7 +76,7 @@ export function roofFacade(d: BuildingDesign, family?: string) {
 }
 
 // Match the city's architectural families (_skyline_profile in world.gd).
-// Until a lot resolves Street's choice, defer the style check to fitPlate.
+// Until a lot resolves what the street would pick, defer the style check to fitPlate.
 export function topMatches(key: string, facade?: string): boolean {
   const style = styleOf(facade);
   if (!style) return true;

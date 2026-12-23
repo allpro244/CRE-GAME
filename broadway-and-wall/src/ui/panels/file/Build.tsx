@@ -328,22 +328,20 @@ function UsePicker({ st, bbl, month, join, model }: { st: Studio; bbl: string; m
                 <rect x={w / 2 - half} y={g - f * per} width={2 * half} height={f * per} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
               </svg>}
             <b>{devUseLabel(u)}</b>
-            <span>starts at {f} floor{f === 1 ? "" : "s"}<br />on {Math.round((s.cov ?? 1) * 100)}% of the lot</span>
+            <span>{f} floor{f === 1 ? "" : "s"}, {Math.round((s.cov ?? 1) * 100)}% of lot</span>
           </button>
         );
       })}
       {model && starts.length % 2 === 1 && two && <div className="pf-usepick-join">{join}</div>}
     </div>
   );
-  const read = <div className="pf-studio-read">{!model && `${sf(rec.lotArea)} lot. `}Nothing limits the height but what it costs and what it lets for.</div>;
-  if (!model || !starts.length) return <div className="pf-studio pf-usepick"><div className="pf-usepick-h">What will stand here?</div>{row}{read}{join}</div>;
+  if (!model || !starts.length) return <div className="pf-studio pf-usepick"><div className="pf-usepick-h">Choose a use</div>{row}<div className="pf-studio-read">{sf(rec.lotArea)} lot</div>{join}</div>;
   return (
     <div className="pf-studio pf-usepick pf-usepick-lot">
       <div className="pf-usepick-view">{model({ scheme: schemeOf(shown ?? starts[0]), lot: tallest * 3.55, bare: !shown,
-        title: shown ? devUseLabel(shown.u) : rec.address, says: shown ? undefined : `${sf(rec.lotArea)}, nothing on it yet` })}</div>
+        title: shown ? devUseLabel(shown.u) : rec.address, says: shown ? undefined : `${sf(rec.lotArea)}, vacant` })}</div>
       <div className="pf-usepick-side">
-        <div className="pf-usepick-h">What will stand here?</div>
-        {read}
+        <div className="pf-usepick-h">Choose a use</div>
         {row}
         {!(starts.length % 2 === 1 && two) && join}
       </div>
@@ -1270,76 +1268,74 @@ function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void
   const y = yourProForma(p, d.draft.study), net = afterTax(p, y, d.hedge);
   const cost = p.basisTotal + d.hedge, land = p.landBasis + p.landCarry, cash = cost - p.commitment - land;
   const rentable = (y ? y.lines.reduce((t, l) => t + l.sf, 0) : 0) || p.rentable;
-  const line = (k: string, v: number, of: number, per: number, o: { less?: boolean; total?: boolean; title?: string } = {}) => (
-    <div key={k} className={"pf-sheet-r" + (o.total ? " total" : "") + (o.less ? " less" : "") + (o.total && v < 0 ? " neg" : "")} title={o.title}>
+  const line = (k: string, v: number, of: number, per: number, o: { less?: boolean; total?: boolean } = {}) => (
+    <div key={k} className={"pf-sheet-r" + (o.total ? " total" : "") + (o.less ? " less" : "") + (o.total && v < 0 ? " neg" : "")}>
       <span>{k}</span><b>{o.less || v < 0 ? `(${usd(Math.abs(v))})` : usd(v)}</b><em>{per > 0 ? perFoot(v, per) : ""}</em>
       {!o.total && of > 0 && <i style={{ width: `${Math.max(0, Math.min(100, (Math.abs(v) / of) * 100)).toFixed(1)}%` }} />}
     </div>
   );
-  const fact = (k: string, v: string, title?: string) => <div key={k} className={"pf-sheet-r" + (v === "–" ? " blank" : "")} title={title}><span>{k}</span><b>{v}</b></div>;
+  const fact = (k: string, v: string) => <div key={k} className={"pf-sheet-r" + (v ? "" : " blank")}><span>{k}</span><b>{v}</b></div>;
   const head = (k: string, per?: string) => <div className="pf-sheet-h"><span>{k}</span>{per && <em>{per}</em>}</div>;
   const area = (v: number, to = 10) => sf(Math.round(v / to) * to);
   const tenant = p.costTotal - p.hardCost - p.softCost - p.demo - p.contingency - p.leaseUp;
   const costs = [
-    line("Construction", p.hardCost, cost, p.sf, { title: p.bid ? `Bid by ${p.bid.name}` : undefined }),
+    line("Construction", p.hardCost, cost, p.sf),
     line("Design, fees and permits", p.softCost, cost, p.sf),
     p.demo > 0 && line("Demolition", p.demo, cost, p.sf),
     line("Contingency", p.contingency, cost, p.sf),
-    line("Leasing and lease-up", p.leaseUp, cost, p.sf, { title: "Leasing and lease-up reserve" }),
-    tenant > 500 && line("For the signed tenant", tenant, cost, p.sf, { title: "Its fit-out, free rent and commission" }),
-    p.interestReserve > 0 && line("Interest reserve", p.interestReserve, cost, p.sf, { title: `${usd(p.commitment)} at ${pct2(p.ratePct)}` }),
+    line("Leasing and lease-up", p.leaseUp, cost, p.sf),
+    tenant > 500 && line("TI, LC, free rent", tenant, cost, p.sf),
+    p.interestReserve > 0 && line("Interest reserve", p.interestReserve, cost, p.sf),
     p.pointsCost > 0 && line("Lender's fee", p.pointsCost, cost, p.sf),
-    d.hedge > 0 && line(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, cost, p.sf, { title: "Paid today" }),
-    line("Land", land, cost, p.sf, { title: "What you paid, and holding it while it builds" }),
+    d.hedge > 0 && line(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, cost, p.sf),
+    line("Land", land, cost, p.sf),
     line("Total cost", cost, 0, p.sf, { total: true }),
   ].filter(Boolean);
   // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Your cash")
   const repaid = d.need.whole > 0 ? d.need.whole - d.need.margin - cash : 0;
   const pays = [
-    p.commitment > 0 && line("The loan", p.commitment, cost, 0, { title: `${p.lender ? `${p.lender}, ` : ""}${pct2(p.ratePct)}` }),
+    p.commitment > 0 && line("Loan", p.commitment, cost, 0),
     line("Your cash", cash, cost, 0),
-    line("Land", land, cost, 0, { title: "Bought already, and holding it while it builds" }),
-    d.need.margin > 0 && fact("Kept back for overruns", `+ ${usd(d.need.margin)}`, "Your cash too, on top of the cost"),
-    repaid > 500 && fact("Land loan, paid off", `+ ${usd(repaid)}`, "Your cash too, when the ground breaks"),
+    line("Land", land, cost, 0),
+    d.need.margin > 0 && fact("Overrun reserve", `+ ${usd(d.need.margin)}`),
+    repaid > 500 && fact("Land loan payoff", `+ ${usd(repaid)}`),
   ].filter(Boolean);
   const gives = [
-    fact("Built", area(p.sf), "Gross floor area"), fact("To let", area(rentable, 100), "Rentable floor area"),
-    !d.product && fact("Each floor", area(p.sf / Math.max(1, p.floors)), "Gross, on average"),
+    fact("Gross", area(p.sf)), fact("Rentable", area(rentable, 100)),
+    !d.product && fact("Per floor", area(p.sf / Math.max(1, p.floors))),
   ].filter(Boolean);
   // (the lines are of the whole building: what a signed tenant takes earns by its lease, below)
   const open = p.marketShare ?? 1;
   const add = (f: (l: NonNullable<typeof y>["lines"][number]) => number) => (y ? y.lines.reduce((t, l) => t + f(l), 0) * open : 0);
   const rent = add((l) => l.gpr), lease = y?.contractNoi ?? 0, full = rent + lease, debt = p.commitment > 0 ? p.commitment * p.ratePct / 100 : 0;
-  const less = (k: string, v: number, title?: string) => v > 0 && line(k, v, full, rentable, { less: true, title });
-  const missing = stillToFill(p, d.draft.study);
+  const less = (k: string, v: number) => v > 0 && line(k, v, full, rentable, { less: true });
   const earns = y && net ? [
     rent > 0 && line("Rent at full occupancy", rent, full, rentable),
     less("Vacancy", add((l) => l.vacancy)),
-    add((l) => l.recovered) > 0 && line("Paid back by tenants", add((l) => l.recovered), full, rentable, { title: "Costs tenants pay back" }),
+    add((l) => l.recovered) > 0 && line("Reimbursements", add((l) => l.recovered), full, rentable),
     less("Operating costs", add((l) => l.opex)),
     less("Management", add((l) => l.mgmt)),
-    lease > 0 && line("Signed lease", lease, full, rentable, { title: "A contract, not an estimate" }),
+    lease > 0 && line("Signed lease", lease, full, rentable),
     p.taxLoadPct > 0 && less("Property tax", net.tax),
     line("Net operating income", net.noi, 0, rentable, { total: true }),
-    less("Interest on the loan", debt, "Interest-only, as quoted"),
+    less("Interest on the loan", debt),
     debt > 0 && line("Cash after interest", net.noi - debt, 0, rentable, { total: true }),
   ].filter(Boolean)
-    : ["Rent at full occupancy", "Vacancy", "Operating costs", "Management", "Property tax", "Net operating income", ...(debt > 0 ? ["Interest on the loan", "Cash after interest"] : [])].map((k) => fact(k, "–"));
+    : ["Rent at full occupancy", "Vacancy", "Operating costs", "Management", "Property tax", "Net operating income", ...(debt > 0 ? ["Interest on the loan", "Cash after interest"] : [])].map((k) => fact(k, ""));
   // (every row of both sides is as high as lets the longer side fill the room: file.css --row)
   const rows = { "--all": Math.max(costs.length + pays.length, gives.length + earns.length + (y && net ? 0 : 2)), "--few": Math.max(costs.length, y && net ? earns.length : 0) } as CSSProperties;
   return (
-    <div className="pf-sheet"><div className="pf-sheet-in" style={rows} onClick={onAll} title="Every line of it: the pro forma">
+    <div className="pf-sheet"><div className="pf-sheet-in" style={rows} onClick={onAll}>
       <div className="pf-sheet-c">
-        {head("What it costs", "$/sf gross")}{costs}
-        <div className="pf-sheet-facts pays">{head("Who pays for it")}{pays}</div>
+        {head("Cost", "$/GSF")}{costs}
+        <div className="pf-sheet-facts pays">{head("Funding")}{pays}</div>
       </div>
       <div className="pf-sheet-c">
-        <div className="pf-sheet-facts">{head("What it gives")}{gives}</div>
-        {head("What it earns a year", y ? "$/sf let" : undefined)}
-        {!(y && net) && <div className="pf-sheet-ask">{missing.length ? <>
-          <span>Yours to say: {missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0]}.</span>
-          {onStudy && <button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onStudy(); }}>Open the market study</button>}
-        </> : "Working it out…"}</div>}
+        <div className="pf-sheet-facts">{head("Area")}{gives}</div>
+        {head("Annual income", y ? "$/RSF" : undefined)}
+        {!(y && net) && (stillToFill(p, d.draft.study).length
+          ? onStudy && <div className="pf-sheet-ask"><button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onStudy(); }}>Fill in market study</button></div>
+          : <div className="pf-sheet-ask">Working it out…</div>)}
         {earns}
       </div>
     </div></div>

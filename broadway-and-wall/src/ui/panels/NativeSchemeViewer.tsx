@@ -308,8 +308,8 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
           style={{ display: loaded ? "block" : "none", width: "100%", height: "100%", objectFit: "cover" }} />}
         {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>{bare ? "Drawing the block…" : "Raising the building…"}</div>}
       </div>
-      <div className="scheme-viewer-cap" style={{ position: "absolute", left: 0, right: 0, top: 0, padding: "6px 8px 26px", color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none",
-        background: "linear-gradient(rgba(214, 224, 230, 0.94) 45%, rgba(214, 224, 230, 0))" }}>
+      <div className="scheme-viewer-cap" style={{ position: "absolute", left: 0, right: 0, top: 0, padding: "6px 8px", borderRadius: "8px 8px 0 0", color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none",
+        background: "rgba(214, 224, 230, 0.88)" }}>
         {title && <b>{title}</b>}
         {says ?? (p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55 * 3.281)} ft tall · ${p.stands ? "built" : "opens"} ${year}` : "Choose a use and floors to see the building")}
       </div>

@@ -114,7 +114,6 @@ export function Neighbours({ beside, per, left, width }: { beside: Beside[]; per
         if (per > 5) for (let f = 1; f < n.floors && G - f * per > 0; f++) lines += `M${x0.toFixed(1)} ${(G - f * per).toFixed(1)}h${w.toFixed(1)}`;
         return (
           <g key={n.bbl + n.a}>
-            <title>{n.name}</title>
             <rect x={x0} y={at} width={w} height={G - at} />
             {lines && <path d={lines} />}
             {w > 54 && <text x={(x0 + x1) / 2} y={at > 18 ? at - 6 : 15} textAnchor="middle">{n.floors} {n.floors === 1 ? "floor" : "floors"}</text>}

@@ -600,7 +600,7 @@
 .pf-room-job .pf-room-left { overflow-y: auto; overscroll-behavior: contain; }
 .pf-room-job .pf-jobcal { margin-top: 8px; }
 .pf-room-job .pf-room-money > .pf-bench { max-height: none; overflow-y: auto; overscroll-behavior: contain; }
-.pf-room .scheme-viewer-cap { padding: 12px 14px 30px !important; font-size: 13px; }
+.pf-room .scheme-viewer-cap { padding: 10px 14px !important; font-size: 13px; }
 .pf-room .scheme-viewer-cap b { display: block; font-family: var(--serif); font-size: 21px; font-weight: 650; line-height: 1.2; }
 .pf-room .scheme-viewer-acts { right: 10px !important; bottom: 10px !important; }
 /* (these lie on a picture that is pale in either theme, so none of them may be see-through) */
@@ -889,8 +889,7 @@
 .pf-sheet-r span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-sheet-r b { font-family: var(--mono); font-weight: 500; white-space: nowrap; }
 .pf-sheet-r em { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--ink-dim); text-align: right; white-space: nowrap; }
-.pf-sheet-r i { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--teal); transition: width 0.18s; }
-.pf-sheet-r.less i { background: var(--ink-dim); }
+.pf-sheet-r i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--ink-dim); transition: width 0.18s; }
 .pf-sheet-r.total { font-weight: 650; box-shadow: none; }
 .pf-sheet-r.total b { font-weight: 650; }
 .pf-sheet-r b:last-child { grid-column: 2 / -1; text-align: right; }

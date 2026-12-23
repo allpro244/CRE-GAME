@@ -40,8 +40,8 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
   if (h.length <= 12) {
     return (
       <div className="mt-clock">
-        <div className="mt-k">Market cycle</div>
-        <div className="mt-empty">Starts in {monthLabel(12)}, when there is a year to compare.</div>
+        <div className="tb-h">Market cycle, 12 mo change</div>
+        <div className="mt-empty">Starts {monthLabel(12)}</div>
       </div>
     );
   }
@@ -65,16 +65,14 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
 
   return (
     <div className="mt-clock">
-      <div className="mt-k" title="Each dot is a market. Up: rents rose over the last year, after inflation. Left: less space is to let than a year ago. Click a dot for its last 36 months, and again to open that market.">
-        Market cycle · change in a year
-      </div>
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Change in vacant space against change in rent, over a year">
+      <div className="tb-h">Market cycle, 12 mo change</div>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Change in availability against change in real rent, over a year">
         <line className="mt-axis" x1={PAD} x2={W - PAD} y1={H / 2} y2={H / 2} />
         <line className="mt-axis" x1={W / 2} x2={W / 2} y1={PAD} y2={H - PAD} />
-        <text className="mt-ax-t" x={W / 2 + 4} y={PAD + 2}>rents up</text>
-        <text className="mt-ax-t" x={W / 2 + 4} y={H - PAD + 9}>rents down</text>
-        <text className="mt-ax-t" x={PAD} y={H / 2 - 4}>less vacant</text>
-        <text className="mt-ax-t" x={W - PAD} y={H / 2 - 4} textAnchor="end">more vacant</text>
+        <text className="mt-ax-t" x={W / 2 + 4} y={PAD + 2}>Real rent up</text>
+        <text className="mt-ax-t" x={W / 2 + 4} y={H - PAD + 9}>Real rent down</text>
+        <text className="mt-ax-t" x={PAD} y={H / 2 - 4}>Tighter</text>
+        <text className="mt-ax-t" x={W - PAD} y={H / 2 - 4} textAnchor="end">Looser</text>
         {sel && trail.length > 1 && (
           <>
             <polyline className="mt-trail" points={trail.map((t) => `${px(t.c.x)},${py(t.c.y)}`).join(" ")} style={{ stroke: `var(--cls-${sel})` }} />
@@ -92,11 +90,7 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
           </>
         )}
         {now.map((d) => {
-          const b = marketBalance(e, d.k);
-          const phase = e.sectorPhase?.[d.k];
-          const title = `${SECTOR_LABEL[d.k]}: space to let ${d.x >= 0 ? "+" : "−"}${Math.abs(d.x).toFixed(1)} points in a year, rent ${d.y >= 0 ? "+" : "−"}${Math.abs(d.y).toFixed(1)}% after inflation. The market: ${b.state}.`
-            + (phase && phase !== "steady" ? ` Its tenants are ${phase === "boom" ? "taking more space" : "giving up space"}.` : "")
-            + (sel === d.k ? "\nClick to open this market." : "\nClick for its last 36 months.");
+          const title = `${SECTOR_LABEL[d.k]}: availability ${d.x >= 0 ? "+" : "−"}${Math.abs(d.x).toFixed(1)} pts, real rent ${d.y >= 0 ? "+" : "−"}${Math.abs(d.y).toFixed(1)}%`;
           return (
             <g key={d.k} className={"mt-clock-dot" + (sel === d.k ? " on" : "")} style={{ cursor: "pointer" }}
               onClick={() => (sel === d.k ? openClass(d.k) : setSel(d.k))}>
@@ -108,7 +102,9 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
         })}
       </svg>
       <div className="mt-ch mt-clock-cap">
-        {sel ? `${SECTOR_LABEL[sel]} since ${monthLabel(from)}. ● bad shock · ○ good shock · □ lender failed` : "Click a dot for its last 36 months"}
+        {sel ? <>{SECTOR_LABEL[sel]} since {monthLabel(from)}. Click again to open.
+          {swans.length + seized.length > 0 && <div><i className="mt-mark mt-mark-b" />Negative shock <i className="mt-mark mt-mark-w" />Positive shock <i className="mt-mark mt-mark-z" />Lender failed</div>}</>
+          : <>{CLASSES.map((k) => <span key={k}><i className="mt-mark" style={{ background: `var(--cls-${k})`, borderColor: "transparent" }} />{SECTOR_LABEL[k]} </span>)}<div>Click a dot for its last 36 mo</div></>}
       </div>
     </div>
   );

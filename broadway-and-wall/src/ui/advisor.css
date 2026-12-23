@@ -1,20 +1,15 @@
 /* THE DESK SPEAKS — one line of read under the numbers on a decision card,
-   set apart from the card's own voice: italic serif, dimmed, and signed by
-   the desk that owns it. The desk describes; the principal decides — so
-   nothing in this style may read as a control. */
+   dimmed. Nothing in this style may read as a control. */
 .advisor-line {
   grid-column: 1 / -1;
-  font-family: var(--serif);
-  font-style: italic;
   font-size: 13px;
   line-height: 1.5;
   color: var(--ink-dim);
   margin-top: 8px;
-  padding-top: 7px;
+  padding-top: 8px;
   border-top: 1px solid var(--border);
 }
 .advisor-desk {
-  font-style: normal;
   font-size: 11px;
   white-space: nowrap;
 }

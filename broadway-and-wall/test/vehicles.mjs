@@ -68,7 +68,10 @@ for (const seed of SEEDS) {
         g.fundSplit = toFund ? 1 : 0; E.touched(g);
         // Half the vehicle's deeds levered, so debt service, refis and balloons run through it.
         const lev = toFund && fundDeeds.length % 2 === 1;
+        // First Harbor first, then the other senior lenders: since #1917 each tests a loan its own way, and on seed 9203 Harbor
+        // refused all three levered buys, so the vehicle had no loan to refinance. Cash only when nobody lends.
         let r = E.executePurchase(g, parcels, L.bbl, L.ask, lev ? "harbor" : "cash", false, lev ? 0.6 : 1);
+        if (lev) for (const x of E.PRODUCTS) { if (!r.err) break; if (!x.mezz && x.id !== "harbor") r = E.executePurchase(g, parcels, L.bbl, L.ask, x.id, false, 0.6); }
         if (r.err && lev) r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1);
         g.fundSplit = 0; E.touched(g);
         if (r.err || !r.s.holdings[L.bbl]) continue;

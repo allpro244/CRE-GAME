@@ -33,7 +33,7 @@ const ap = g.approaches[bbl];
 if (!ap) throw new Error("no approach record");
 
 // If they named an ask, rewrite into a blind conversation for the harness.
-if (ap.ask !== undefined || ap.reserve === undefined) {
+if (ap.refused || ap.ask !== undefined || ap.reserve === undefined) {
   const value = E.assetValue(
     E.resolveRec(parcels, g, bbl),
     g.econ,
@@ -41,8 +41,9 @@ if (ap.ask !== undefined || ap.reserve === undefined) {
   );
   ap.mode = "offer";
   ap.reserve = Math.round(value * 1.4 / 1000) * 1000;
+  ap.refused = false;   // (the first owner in the town may be one who is not selling)
   delete ap.ask;
-  delete ap.named;
+  delete ap.named; delete ap.no; delete ap.say; delete ap.callM; delete ap.coldUntilM;
   ap.probes = 0;
   delete ap.lastBid;
 }

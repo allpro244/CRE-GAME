@@ -136,7 +136,8 @@ if (start) {
 let c = null;   // the same town eight months in, for the crews below
 {
   let w = E.firstListings(E.newGame(73303, parcels, 5_000_000), parcels, bbls);
-  let firmJobs = 0, signed = 0, awards = 0;
+  let firmJobs = 0, signed = 0, awards = 0, waiting = 0, late = 0;
+  const firms = (l) => (l ?? []).filter((b) => b.who === "firm").length;
   const seen = new Set();
   for (let m = 0; m < 60; m++) {
     const before = new Set((w.cityJobs ?? []).map((j) => j.bbl + "|" + j.startM));
@@ -148,11 +149,14 @@ let c = null;   // the same town eight months in, for the crews below
       seen.add(k); firmJobs++;
       if (j.gc !== undefined && j.gcBid !== undefined) signed++;
     }
-    awards += (w.econ.gcs?.last?.bids ?? []).filter((b) => b.who === "firm").length;
+    // a bid signed one month is struck into the index the next; the last month's are still waiting when the count ends
+    const struck = firms(w.econ.gcs?.last?.bids);
+    if (struck < waiting) late++;
+    awards += struck; waiting = firms(w.econ.gcs?.signed);
   }
   check(firmJobs > 0, `firms broke ground on ${firmJobs} jobs in five years`);
   check(signed === firmJobs, `each holds a contractor and a bid from its first day (${signed} of ${firmJobs})`);
-  check(awards >= firmJobs, `and each was counted in the index (${awards} firm bids struck)`);
+  check(late === 0 && awards + waiting >= firmJobs, `and each was counted in the index the month after (${awards} firm bids struck, ${waiting} signed in the last month)`);
 }
 
 // ---- the same drawings get the same estimate: a month on, with the same books, the bid is the same

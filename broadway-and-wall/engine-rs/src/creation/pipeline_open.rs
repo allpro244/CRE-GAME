@@ -132,7 +132,9 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
         let t1 = if back_m > 0.0 { min(1.0, (back_m + 1.0) / max(1.0, months)) } else { 0.0 };
         let progress = t1 * t1 * (3.0 - 2.0 * t1);
         let equity = round(plan.cost_total * (1.0 - plan.ltc));
-        let spent = round(plan.cost_total * progress);
+        let contingency = round(plan.contingency);
+        let spent = round((plan.cost_total - contingency) * progress);   // (cityjobs.rs job_cost_now)
+        job.contingency = Some(JsNum(contingency));
         job.spent = Some(JsNum(spent));
         job.equityLeft = Some(JsNum(max(0.0, equity - spent)));
         job.debt = Some(JsNum(max(0.0, spent - equity)));

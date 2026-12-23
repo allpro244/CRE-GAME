@@ -3,7 +3,7 @@
 //! receiver) and sim.ts receiverTakesJob (a job in the ground sold for the land and about half of what was sunk;
 //! the ground lease goes off the book with groundlease.rs transfer_off_book, the month's sweep is monthclose.rs').
 //! fund.rs distribute_in_kind settles the trust.
-use crate::jsnum::{max, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum, Nullable};
 use super::demand::money;
@@ -35,9 +35,13 @@ pub(super) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
         super::rivaldebt::charge_lender_loss(s, &lender, shortfall, Some(super::rivaldebt::Who {
             borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.into()), cls: LossClass::Construction, how: Some("forced sale".into()), why: None }));
     }
+    // whoever finishes it signs a new fixed price for the work left, so a cost-plus job takes on that contract's premium
+    let hard_left = max(0.0, d.hardCost.0 * (1.0 - min(1.0, d.buildSpent.map_or(0.0, |v| v.0) / max(1.0, d.costTotal.0))));
+    let resign = if d.contract.as_str() == "costplus" { round(hard_left * crate::land::value::CONTRACT_PREMIUM_GMP) } else { 0.0 };
     let mut job: GameStateCityJobsItem = serde_json::from_value(serde_json::json!({
         "bbl": bbl, "use": d.r#use.as_str(), "sf": d.sf, "floors": if d.floors.0.is_nan() { JsNum(1.0) } else { d.floors },
-        "startM": d.startM, "deliverM": d.deliverM, "cost": round(d.costTotal.0), "spent": sunk, "orphaned": true })).unwrap();
+        "startM": d.startM, "deliverM": d.deliverM, "cost": round(d.costTotal.0) + resign, "spent": sunk,
+        "contingency": max(0.0, round(d.contingency.0 - d.contingencyUsed.0)), "orphaned": true })).unwrap();
     job.shell = d.shell.clone();
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     super::cityjobs::stall_supply_project(s, bbl);

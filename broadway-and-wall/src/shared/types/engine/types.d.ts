@@ -1401,6 +1401,10 @@ export interface Development {
     equitySpent: number;
     /** Construction spend paid so far, against the S-curve (dev.ts tick): budget × progress less this. */
     buildSpent?: number;
+    /** Cost-plus only: the labor and material price level (`econ.costInputIdx`) the work left was last priced at. */
+    inputsAt?: number;
+    /** Cost-plus only: what price moves have added to the budget so far; negative when they have cut it. */
+    pricesMoved?: number;
     /** Most recent borrower capital call caused by a construction funding gap. */
     lastCapitalCall?: number;
     lastCapitalCallM?: number;

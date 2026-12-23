@@ -66,7 +66,7 @@ export function jobRead(game: GameState, parcels: ParcelTable, d: Development): 
     budget: d.costTotal,
     // on day one your opening cash is counted as put in, but it is still held for the builder, not paid
     spent: d.buildSpent ?? Math.max(0, d.equitySpent - (d.equityPrefunded ?? 0) + d.drawn),
-    equityIn: d.equitySpent, equityOf: d.equityBudget, waiting: d.equityPrefunded ?? 0,
+    equityIn: d.equitySpent, equityOf: Math.max(d.equitySpent, d.equityBudget), waiting: d.equityPrefunded ?? 0,
     loan: borrowed ? { owed: d.loanBalance, of: d.commitment, ratePct: d.ratePct, lender: d.lender ?? null } : null,
     stalled: d.repudiatedM !== undefined, replaceM: d.replaceM ?? null,
     reserveUsed: d.reserveUsed, reserveOf: d.interestReserve,

@@ -198,8 +198,8 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
           <Step n={4} title="Contract and loan" sum={plan ? (plan.commitment > 0 ? `${plan.lender} · ${Math.round(plan.ltc * 100)}% of cost at ${pct2(plan.ratePct)}` : "No loan") : "—"}>
             <Row k="Contract">
               <Chip on={contract === "gmp"} title="GMP: the builder pays for most overruns" onClick={() => set({ contract: "gmp" })}>Guaranteed max price</Chip>
-              <Chip on={contract === "costplus"} title="You pay for every overrun" onClick={() => set({ contract: "costplus" })}>Cost-plus</Chip>
-              <span className="bd-terms bd-inline">{contract === "gmp" ? "The builder pays for most overruns" : "Costs less. You pay for every overrun"}</span>
+              <Chip on={contract === "costplus"} title="You pay for every overrun, and for labor and materials as their prices move" onClick={() => set({ contract: "costplus" })}>Cost-plus</Chip>
+              <span className="bd-terms bd-inline">{contract === "gmp" ? "The builder pays for most overruns" : "Costs less. You pay for overruns and rising prices"}</span>
             </Row>
             {/* THE LENDER (owner, Oct 2026: "you can't choose your lender"): every
                 construction desk's terms on this job; one that will not write it says why */}

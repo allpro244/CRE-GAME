@@ -42,7 +42,8 @@ pub fn frame_bid(s: &GameState, r: &Rival, j: &GameStateCityJobsItem, rec: &Parc
     max(0.0, value / (1.0 + margin) - to_finish - forgone)
 }
 
-fn to_finish(j: &GameStateCityJobsItem) -> f64 { max(0.0, j.cost.map_or(0.0, |v| v.0) - j.spent.map_or(0.0, |v| v.0)) }
+/// The work left, at what it costs as it stands (job_cost_now): a contingency nothing has called on is not work.
+fn to_finish(j: &GameStateCityJobsItem) -> f64 { max(0.0, super::cityjobs::job_cost_now(j) - j.spent.map_or(0.0, |v| v.0)) }
 /// The equity a restart needs, ahead of the construction loan that pays for the rest (the job's `equityLeft` on the day).
 pub fn restart_equity(j: &GameStateCityJobsItem) -> f64 { round(to_finish(j) * 0.45) }
 /// The firm has the money to take the stalled job on: the price and the restart's equity, out of what it can deploy
@@ -112,9 +113,8 @@ pub fn frame_pays(s: &GameState, rec: &ParcelRecord) -> bool {
     room_bids(s, j, rec, &mk).first().is_some_and(|b| *b > super::value::LandPx::new(&s.econ, Some(&mk)).value(rec))
 }
 fn half_built_of(j: &GameStateCityJobsItem) -> ListingHalfBuilt {
-    let (cost, sunk) = (j.cost.map_or(0.0, |v| v.0), j.spent.map_or(0.0, |v| v.0));
-    let mut hb = serde_json::json!({ "use": j.r#use, "sf": j.sf.0, "floors": j.floors.0, "progress": min(0.95, sunk / max(1.0, j.cost.map_or(1.0, |v| v.0))),
-        "costToComplete": max(0.0, cost - sunk) });
+    let mut hb = serde_json::json!({ "use": j.r#use, "sf": j.sf.0, "floors": j.floors.0,
+        "progress": min(0.95, j.spent.map_or(0.0, |v| v.0) / max(1.0, super::cityjobs::job_cost_now(j))), "costToComplete": to_finish(j) });
     if let Some(g) = j.gcBid { hb["gcBid"] = serde_json::json!(g.0); }
     serde_json::from_value(hb).expect("a frame on the tape")
 }
@@ -293,7 +293,7 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
     {
         let jm = &mut s.cityJobs.as_mut().unwrap()[ji];
         jm.equityLeft = Some(JsNum(restart_equity(&j)));
-        jm.cost = Some(JsNum(j.spent.map_or(0.0, |v| v.0) + to_finish));
+        jm.cost = Some(JsNum(j.spent.map_or(0.0, |v| v.0) + to_finish + max(0.0, j.contingency.map_or(0.0, |v| v.0))));
         jm.ratePct = Some(JsNum(rate));
         jm.deliverM = JsNum(month + max(6.0, round((j.deliverM.0 - j.startM.0) * 0.5)));
     }

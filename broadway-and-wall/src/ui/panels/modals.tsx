@@ -9,7 +9,7 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore, rewindPrefix } from "@/state/store";
 import { listSaves, type SaveMeta } from "@/state/saves";
 import { monthLabel } from "@/shared/types";
-import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
+import { START_YEAR } from "@/shared/types";
 import { ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "@/iface/gen/value";
 import { ordinal } from "@/iface/gen/standing";
 import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
@@ -26,7 +26,7 @@ import { apMid, devUseLabel, NWChart, Big, Row } from "@/ui/panels/shared";
 import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 
-import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, defaultedLoan, leasingDeskName, loiRead, saleOfferRead, overUnder, workoutRead } from "@/ui/advisor";
+import { atClosing, COUNTER_RULE, counterAt, defaultedLoan, leasingDeskName, loiRead, saleOfferRead, overUnder, workoutRead } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { tenantTrade } from "@/ui/econView";
 
@@ -771,7 +771,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           </div>
           <div className="modal-title">{loi.name}</div>
           <div className="modal-sub">
-            {tenantTrade(game, loi)}{loi.quality !== undefined ? <> · <span title="How well the tenant's business is doing, out of 100">quality {loi.quality}/100</span></> : null} · <span title={CREDIT_WORDS}>credit {CREDIT_LABEL[loi.credit]}</span> · {rec.address}{" "}
+            {tenantTrade(game, loi)}{loi.quality !== undefined ? <> · <span title="How well the tenant's business is doing, out of 100">quality {loi.quality}/100</span></> : null} · {rec.address}{" "}
             <span className="loi-use-tag" title="The kind of space this tenant wants in the building">{LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} tenant</span>
           </div>
           <LoiTermsGrid loi={loi} game={game} market={market} feeRate={fee} />

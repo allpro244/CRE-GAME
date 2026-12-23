@@ -517,6 +517,9 @@ body {
   color: var(--ink);
 }
 .loi-hero-sep { margin: 0 0.35em; color: var(--ink-dim); font-weight: 400; }
+/* the rating and its button wrap together on a narrow card */
+.loi-hero-credit { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; vertical-align: bottom; }
+.loi-hero-credit .btn { letter-spacing: normal; }
 /* THE BANNER IS A ROW, NOT A CELL. `.grid` pairs children into label/value
    columns, and this block is a single child sitting inside one — so it ate
    the first cell and shifted every Row after it by one: the rent landed in

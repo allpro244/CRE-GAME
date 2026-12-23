@@ -75,7 +75,7 @@ export function CancelPurchaseButton({ bbl, deposit }: { bbl: string; deposit: n
   return (
     <>
       <button type="button" className="btn" onClick={deposit > 0 ? () => setAsking(true) : cancel}>
-        Cancel purchase{deposit > 0 ? ` · lose ${usd(deposit)}` : ""}
+        Cancel{deposit > 0 ? `, forfeit ${usd(deposit)}` : " purchase"}
       </button>
       {asking && (
         <div className="modal-backdrop modal-layer-decision">

@@ -1,18 +1,21 @@
 /* Marketplace clean-up (ui-revamp/CLEANUP_PLAN.md §3): the stat tiles, the
    empty packages line and the trouble-loan card become one line. */
 
-.mkt-line {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px;
-  margin: 2px 0 10px; font-size: 13px; color: var(--ink-dim);
-}
-.mkt-fig b { color: var(--ink); font-weight: 600; }
-.mkt-fig.neg b { color: var(--danger); }
-.mkt-toggle {
-  all: unset; cursor: pointer; color: var(--ink-dim);
-  border-bottom: 1px dotted currentColor; white-space: nowrap;
-}
-.mkt-toggle:hover, .mkt-toggle-on { color: var(--ink); }
-.mkt-toggle:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.mkt-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 2px 0 8px; }
+.mkt-tab { font: inherit; font-size: 14px; font-weight: 600; padding: 4px 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink-dim); cursor: pointer; white-space: nowrap; }
+.mkt-tab .mono { font-size: 12px; font-weight: 400; opacity: 0.8; }
+.mkt-tab:hover { color: var(--ink); }
+.mkt-tab.on { color: var(--accent-strong, var(--ink)); background: var(--accent-soft); border-color: var(--accent-line); }
+.mkt-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* a package for sale, one line until it is opened */
+.mkt-pkg { all: unset; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: 100%; cursor: pointer; font-size: 13px; color: var(--ink); }
+.mkt-pkg:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* the second row of filters */
+.mkt-more { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+/* the owner is pressed to sell; red (chip-distress) is kept for a lender selling */
+.app .chip.chip-pressed { color: var(--warn, #b7791f); background: color-mix(in srgb, var(--warn, #b7791f) 12%, transparent); border-color: color-mix(in srgb, var(--warn, #b7791f) 38%, transparent); }
+.mkt-yr { margin-left: 7px; font-size: 0.88em; line-height: 1; }
+.app .tbl.mkt-tape tr.mkt-group td { max-width: none; font-weight: 600; font-size: 12px; color: var(--ink-dim); background: var(--surface-2); cursor: default; }
 .mkt-line-tools { display: inline-flex; gap: 6px; margin-left: auto; }
 /* a live off-market call, pointing at the Brokers tab (the phone moved there, Nov 2026) */
 .mkt-callout { display: block; width: 100%; text-align: left; margin: 8px 0 4px; padding: 7px 10px; border: 1px solid var(--warn, #b7791f); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
@@ -41,17 +44,13 @@
 .mkt-tape td .chip { font-size: 11px; letter-spacing: 0.02em; padding: 0 6px; line-height: 1.6; vertical-align: middle; margin-left: 6px; }
 /* two-line heads: the width they gave up goes to the address and its tags */
 .app .tbl.mkt-tape thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; letter-spacing: 0.03em; }
-/* a lot has no built year, income, cap rate, occupancy, rent, leases or score */
-.mkt-lots :is(th, tr:not(.mkt-pad) td):is(:nth-child(3), :nth-child(7), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11), :nth-child(13)) { display: none; }
+/* a lot has no income, cap rate, occupancy, rent or leases */
+.mkt-lots :is(th, tr:not(.mkt-pad, .mkt-group) td):is(:nth-child(7), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11)) { display: none; }
 .mkt-legend { font-size: 12px; white-space: nowrap; }
 .mkt-under { font-family: var(--font-ui); font-size: 12px; letter-spacing: 0; }
 .mkt-note { color: var(--warn, #b7791f); font-weight: 700; margin-left: 1px; cursor: help; }
 .app .tbl.mkt-all td:first-child { white-space: nowrap; }
 .app .tbl.mkt-all td.mkt-none { white-space: normal; }
-/* trouble loans two lists abreast, so the listings start higher up the page */
-.mkt-trouble { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; align-items: start; }
-.mkt-trouble .mkt-wide { grid-column: 1 / -1; }
-@media (max-width: 1100px) { .mkt-trouble { grid-template-columns: minmax(0, 1fr); } }
 .mkt-boxnote { flex-basis: 100%; font-size: 12px; color: var(--ink-dim); }
 /* clear of the last broker offer's buttons */
 .deal + .buybox { margin-top: 34px; }

@@ -2877,10 +2877,10 @@ export interface Econ {
      * closed deals say, and how much evidence there is behind it.
      */
     capRead?: Partial<Record<BuiltClass, CapRead>>;
-    /** the feet the street's firms lost to closures and departures a month, a twelve-month running mean, by floor: new firms form at that rate (streetRolls.ts) */
-    exitAvg?: Partial<Record<"office" | "retail" | "industrial", number>>;
     /** The share of each industry's island target its firms' floors held the first month the target was read (streetRolls.ts): the opening's condition, which the gap new firms form into is measured from. */
     islandHeld0?: number[];
+    /** Feet a discount store's worker takes, as the streets' trades were last counted: a save counted at other feet has its first count put in today's. */
+    storeSf?: number;
     /** The part of the floor the whole town needs (its trades' heads times feet a head) that stands on its streets, by kind of floor, taken once: every trade is due that part of its own need. */
     floorShare?: Partial<Record<"office" | "retail" | "industrial", number>>;
     /** How many names each trade's firms have been given, by industry id, so that none is given twice. */

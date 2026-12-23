@@ -1816,8 +1816,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for (sec, _) in tables::FIRM_PROFILE { for c in [0.0, 1.0, 2.0] { nums.push(lr::chosen_term_m(e, c, sec)); } }
                 if let Some(r) = e.streetRolls.as_ref() { for (_, r) in r.0.iter() { for t in &r.t { if let Some(f) = t.fin.as_ref() { nums.push(lr::fin_grade(f)); } } } }
             }
-            for (sec, _) in tables::FIRM_PROFILE { for (j, k) in kk.iter().enumerate() {
-                nums.push(lr::entrant_margin(&mut s.econ, sec, k, 0.5 + j as f64 * 0.4));
+            for (sec, _) in tables::FIRM_PROFILE { for k in kk.iter() {
                 nums.push(lr::rent_capacity(&mut s.econ, Some(sec), k));
             } }
             nums.push(lr::rent_capacity(&mut s.econ, None, "office"));

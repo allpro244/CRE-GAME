@@ -2,7 +2,9 @@
 # Generate broadway-and-wall/src/shared/industryData.ts from the BEA 2023 summary Use table
 # (Before Redefinitions, producers' prices) plus the hand facts below (ONE_ECONOMY_PLAN step 2b).
 # The hand facts' sources are written out in src/engine/industries.ts: employment (CES 2023, QCEW
-# for farms and forestry), space per worker (CBRE/BOMA, EIA MECS and CBECS), the off-floor and
+# for farms and forestry), space per worker (CBRE/BOMA, EIA MECS and CBECS; discount and department
+# stores: the feet and US workers Walmart, Target and Dollar General give in their 10-Ks for 2023,
+# 1,175M feet for 2.20M workers, 71% of the trade's jobs), the off-floor and
 # remote shares, the national trends (CES 1990-2019) and cycle betas (CES 2007-09), where each
 # industry's firms are (INDUSTRIES_71.md 4b), and the trade whose financing each borrows.
 import openpyxl, json, sys
@@ -46,7 +48,7 @@ F = [
  ("wholesale",   ["42"], "Wholesale and distribution", "Wholesale and warehouses", "moving", "industrial-warehouse", 1500, 6100, 0, 0.05, 0.004, 1.3, "local", "logistics"),
  ("autodealers", ["441"], "Car dealers and parts stores", "Shops", "selling", "retail", 1000, 2050, 0, 0.02, 0.0075, 3.2, "local", "apparel"),
  ("grocers",     ["445"], "Grocers and drink stores", "Groceries", "selling", "retail", 500, 3150, 0, 0.01, 0.0033, 0.2, "local", "food"),
- ("genmerch",    ["452"], "Discount and department stores", "Shops", "selling", "retail", 800, 3100, 0, 0.01, 0.0074, 0.5, "local", "apparel"),
+ ("genmerch",    ["452"], "Discount and department stores", "Shops", "selling", "retail", 530, 3100, 0, 0.01, 0.0074, 0.5, "local", "apparel"),
  ("retail",      ["4A0"], "Clothing, home, drug and other stores", "Shops", "selling", "retail", 600, 7300, 0, 0.03, 0.006, 1.4, "local", "apparel"),
  ("air",         ["481"], "Airlines (the airport)", "Freight and transport", "moving", "special", 0, 530, 1, 0.02, -0.002, 1.3, "regional", "logistics"),
  ("rail",        ["482"], "Freight rail (the yard)", "Freight and transport", "moving", "special", 0, 150, 1, 0.02, -0.005, 2.1, "regional", "logistics"),

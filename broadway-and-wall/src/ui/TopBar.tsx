@@ -495,7 +495,7 @@ export default function TopBar() {
               <Stat
                 label="Rank"
                 value={`${standing.rank} of ${standing.of}`}
-                delta={dRank !== 0 ? <span className={"tstat-rank " + (dRank > 0 ? "up" : "down")}>{dRank > 0 ? `+${dRank}` : `-${-dRank}`}</span> : null}
+                delta={dRank !== 0 ? <span className={"tstat-rank " + (dRank > 0 ? "up" : "down")}>{dRank > 0 ? `+${dRank}` : `−${-dRank}`}</span> : null}
                 drop={3}
                 w={72}
                 bad={dRank < 0}

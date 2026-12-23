@@ -346,7 +346,7 @@ fn close_approach(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmen
         let text = format!("{} bought {} from {} for {} during your negotiation. Never listed. Your negotiation is closed.", rname, rec.address, held.name, super::demand::money(price));
         s.news.insert(0, NewsItem { q: month, kind: NewsItemKind::from_js("deal").unwrap(), text, bbl: None, why: None, lease: None });
     } else if near_you(s, p, &rec.district) {
-        let text = format!("{} bought {} off-market from {} for {}. Nobody else saw it.", rname, rec.address, held.name, super::demand::money(price));
+        let text = format!("{} bought {} off-market from {} for {}.", rname, rec.address, held.name, super::demand::money(price));
         s.news.insert(0, NewsItem { q: month, kind: NewsItemKind::from_js("deal").unwrap(), text, bbl: None, why: None, lease: None });
     }
     true

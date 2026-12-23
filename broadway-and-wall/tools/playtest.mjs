@@ -369,7 +369,7 @@ async function traced(label, fn) {
 }
 
 // ---------------------------------------------------------------- flows
-const TOWN = "Somewhere else";
+const TOWN = "Random city";
 let townUp = false;
 await flow("start", async () => {
   const ms = await newGame(TOWN, SEED, CASH_M);

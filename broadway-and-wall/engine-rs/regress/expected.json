@@ -2,18 +2,18 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4f495a9c65cd4003",
+  "fnv": "fa53920ba6d37d03",
   "month": 1,
   "cash": 2505701,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1949: engine text only (news lines); every number unchanged"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b575429651cdc97b",
+  "fnv": "9950c84f5f53d323",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1949: engine text only (news lines); every number unchanged"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",

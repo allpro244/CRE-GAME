@@ -118,7 +118,7 @@ export interface Lender {
     netIncomeYr: number;
     /** How much they want to lend right now, 0-1. Everything above decides it. */
     appetite: number;
-    /** It has been reported as having stopped lending (appetite under 0.15), until it lends again. */
+    /** It has been reported as making no new loans (creditnews.rs), until it lends again. */
     shutNoted?: boolean;
     /** Out of the market entirely, and the month it happened. */
     /**

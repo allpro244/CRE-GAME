@@ -75,7 +75,7 @@ fields! { GameState;
     varianceApp, landmarks, landmarkCalendar, blockA, blockE, blockFoot, blockJ, lines, civicLand, poles, street,
     beaten, psaTape, buyerRecord, lenders, cityLoans, streetLoans, withdrawn, leadSeen, holderCash, holderCfads,
     streetDeedHolder, registerBuys, streetDeedValue, loanTape, loanCompete, monthReserve, rivalOpex, firmLog, bankApp,
-    creditNoted, loanScale, workouts, holderRel, holderExit, holderPrem, deedCond, deedWorks, holdRevealM,
+    creditNoted, creditLog, loanScale, workouts, holderRel, holderExit, holderPrem, deedCond, deedWorks, holdRevealM,
     lifeAnchorM, holderLife, holderPend, facility, notes, noteOffers, nextNoteId, privateAsks, nextPrivateAskId,
     privateBorrowQuotes, privateQuoteCool, brokerStops, clockStops, setup, goal, pastGoals, buyBox, spectator,
     fundsRaised, fundRaise, nextPrivateBorrowId, rivalNotes, firmHeldLoans, bankFcls, portfolioSale, firm, delivered,

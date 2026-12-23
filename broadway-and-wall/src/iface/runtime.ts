@@ -782,6 +782,8 @@ const nr = {
   /** every read's latest answer, on whichever state (shown until the fill answers it on the state on screen) */
   last: new Map<string, string>(),
   want: new Map<string, { name: string; argText: string }>(),
+  /** the reads the engine refused on this state: not asked again until it changes */
+  no: new Set<string>(),
   hits: 0, misses: 0, filled: 0, version: 0,
   subs: new Set<() => void>(),
   filler: null as null | ((s: GameState) => void),
@@ -792,18 +794,22 @@ const nr = {
 export const nativeReadsRefused = (): Map<string, string> => nr.refused;
 export const nativeReadsOn = (): boolean => NATIVE_READS;
 // A refused argument or absent engine can yield a placeholder without a cache miss.
-let unansweredReads = 0;
+let unansweredReads = 0, refusedReads = 0;
 /** Only synchronous reads within the callback count. */
 export function withReadStatus<T>(read: () => T) {
   const before = nr.misses, unanswered = unansweredReads;
   const value = read();
   return { value, pending: nr.misses !== before, placeholder: unansweredReads !== unanswered };
 }
+/** How many reads so far had no answer yet: the same before and after some reads, there is nothing more to wait for. */
+export const readsUnanswered = (): number => unansweredReads - refusedReads;
+/** Whether the engine still owes the screens an answer. */
+export const nativeReadsWanted = (): boolean => nr.want.size > 0;
 /** What the cache has done: answers served, misses (previous or empty answers), reads filled, fills (its version). */
 export function nativeReadsStats(): { hits: number; misses: number; filled: number; version: number; wanted: number; cached: number } {
   return { hits: nr.hits, misses: nr.misses, filled: nr.filled, version: nr.version, wanted: nr.want.size, cached: nr.answers.size };
 }
-export function nativeReadsReset(): void { nr.s = null; nr.answers.clear(); nr.last.clear(); nr.want.clear(); nr.hits = nr.misses = nr.filled = 0; }
+export function nativeReadsReset(): void { nr.s = null; nr.answers.clear(); nr.no.clear(); nr.last.clear(); nr.want.clear(); nr.hits = nr.misses = nr.filled = 0; }
 /** Calls `f` each time a fill lands; returns the unsubscribe. */
 export function nativeReadsSubscribe(f: () => void): () => void { nr.subs.add(f); return () => { nr.subs.delete(f); }; }
 export const nativeReadsVersion = (): number => nr.version;
@@ -832,6 +838,7 @@ function nativeCached(name: string, spec: Spec, a: unknown[], c: Count): Answer 
   const got = (nr.s === s ? nr.answers.get(key) : undefined)
     ?? (argumentOnly.has(name) ? nr.last.get(key) : undefined);
   if (got !== undefined) { nr.hits++; return { v: readValue(name, spec, got, a, s, c) }; }
+  if (nr.s === s && nr.no.has(key)) { refusedReads++; return { why: "refused" }; }
   nr.misses++;
   // the same read's answer on the state before (a month or an action ago) until the fill answers it on this one
   const last = nr.last.get(key);
@@ -856,8 +863,8 @@ function nativeCached(name: string, spec: Spec, a: unknown[], c: Count): Answer 
 export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null,
   call: NativeCall, lane: NativeLane): Promise<number> {
   nr.town = { parcels: () => parcels, adjacency: () => adjacency, cuts: () => s.cutOrder?.length ?? 0 };
-  if (nr.s !== s) { nr.s = s; nr.answers = new Map(); }
-  let n = 0;
+  if (nr.s !== s) { nr.s = s; nr.answers = new Map(); nr.no.clear(); }
+  let n = 0, no = 0;
   try {
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
     const was = lane.held();
@@ -882,6 +889,8 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       nr.want.delete(key);
       if (got.startsWith("error: ")) {
         if (!nr.refused.has(w.name)) nr.refused.set(w.name, got.slice(7, 90));
+        nr.no.add(key);
+        no++;
         return;
       }
       const v = got.split("\u0001")[1];
@@ -893,7 +902,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
     });
   } catch { lane.setHeld(null); }
   nr.filled += n;
-  if (n) { nr.version++; nr.subs.forEach((f) => f()); }
+  if (n || no) { nr.version++; nr.subs.forEach((f) => f()); }
   return n;
 }
 

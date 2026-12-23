@@ -542,5 +542,5 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     b.body(&tiers);
     // (on a long front the parapet stands higher at the corner)
     if ws.len() > 4 { b.clock(&ws[1].s, (n + 2) as f64 * FL + or(ws.iter().any(|w| !w.part.is_empty()), 1.7 * b.tall, 0.0)) }
-    Info { area: b.area, trays: b.trays, pave: b.pz, doors: [b.mains, b.doors].concat(), boards: b.boards, eaves: 0.0 }
+    Info { area: b.area, trays: b.trays, pave: b.pz, doors: [b.mains, b.doors].concat(), boards: b.boards, foot: crate::Foot { floors: 2, z: 2.0 * FL, each: FL }, ..Info::default() }
 }

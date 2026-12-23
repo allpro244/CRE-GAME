@@ -71,12 +71,12 @@ pub fn roof() -> &'static Vec<Table> {
         t
     })
 }
-/// The three finishes of a design (`crate::DESIGNS` names its file).
+/// The finishes of a design (`crate::DESIGNS` names its file).
 pub fn of(key: &str) -> Option<&'static Vec<Table>> {
     static T: OnceLock<HashMap<&'static str, Vec<Table>>> = OnceLock::new();
     T.get_or_init(|| crate::DESIGNS.iter().map(|d| (d.key, parse(d.mats).unwrap_or_else(|e| panic!("mats/{}.txt {e}", d.key)))).collect()).get(key)
 }
-/// The material a face named `name` wears in this finish (1 to 3).
+/// The material a face named `name` wears in this finish, counted from 1: one that a later finish leaves out is the first's.
 pub fn find(key: &str, finish: usize, name: &str) -> Option<&'static Mat> {
     if let Some((p, n)) = name.strip_prefix('r').and_then(|r| r.split_once(':')) {
         let t = roof();

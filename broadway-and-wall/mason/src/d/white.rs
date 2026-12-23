@@ -28,6 +28,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let tiers = if lot.shape == 2 { (if n >= 13 { 3 } else if n >= 8 { 2 } else { 1 }).min(((slim - 5.0) / (2.0 * set)) as i32) } else { 0 };
     let main = n - tiers * each;
     let (z, first) = street(&mut k, &ss, lot.ground);
+    k.foot(first);
     tier(&mut k, &ring, z, first..main, tiers == 0, lot.shape == 3);
     k.area(&ring, first);
     for i in 1..=tiers {

@@ -77,3 +77,35 @@ Iron 26282a 0.5 0.4
 Frame 34383b 0.5 0.4
 Glass wall harbor 3a4148
 Shop wall harbor 3a4148
+finish
+Metal 26282a 0.5 0.4
+Slab 3c3e41 0.8 0
+Stone 86493a 0.9 0 brick
+Rear 7d4435 0.9 0 brick
+Column 4a4e51 0.8 0
+Vault 5a5d5f 0.5 0.4
+Dial 26282a 0.6 0
+Hand c4c3bd 0.6 0
+Grille 3a3d40 0.5 0.4
+GrilleFar 2c2e31 0.5 0.4
+Tub 26282a 0.6 0
+Foot 5b5955 0.8 0
+Board 1f2123 0.6 0
+Frame 26282a 0.5 0.4
+finish
+Metal 84583f 0.5 0.4
+Slab 8f8b84 0.8 0
+Stone 565d66 0.82 0 block
+Rear 6a6d70 0.9 0 brick
+Column 6a5f58 0.8 0
+Vault 75604f 0.5 0.4
+Dial 3a2c24 0.6 0
+Hand c0b59f 0.6 0
+Grille 84583f 0.5 0.4
+GrilleFar 5a3e2e 0.5 0.4
+Tub 4a3b34 0.6 0
+Foot 5b5955 0.8 0
+Board 3a2c24 0.6 0
+Awning 5c2a27 0.85 0
+Canopy 5c2a27 0.85 0
+Frame 84583f 0.5 0.4

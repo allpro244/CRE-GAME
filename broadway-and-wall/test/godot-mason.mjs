@@ -35,7 +35,7 @@ for (const r of M.ROOFS) for (let look = 1; look <= r.plans.length; look++) {
 // the desk's height limits are the ones the town's designs are drawn to
 const gd = readFileSync(new URL("../prototypes/street-block/godot/mason.gd", import.meta.url), "utf8");
 const table = (name) => Object.fromEntries([...(new RegExp(`const ${name} := \\{([\\s\\S]*?)\\n\\}`).exec(gd)?.[1] ?? "").matchAll(/"([a-z_]+)": \[([^\]]+)\]/g)].map((m) => [m[1], m[2].split(",").map(Number)]));
-const fits = table("FITS"), towers = table("TOWERS");
+const fits = table("FITS"), towers = table("TOWERS"), shares = table("COMMON");
 assert.deepEqual(M.WHOLES.map((w) => w.key).sort(), [...Object.keys(fits), ...Object.keys(towers)].sort(), "the desk has every design and signature tower of mason.gd");
 const trades = Object.fromEntries([.../"([a-z_]+)": \[([^\]]+)\]/g[Symbol.matchAll](/const SHOPS := \{([\s\S]*?)\}/.exec(gd)?.[1] ?? "")].map((m) => [m[1], m[2].split(",").map(Number)]));
 assert.ok(trades.steps, "mason.gd SHOPS is read");
@@ -46,17 +46,19 @@ for (const w of M.WHOLES) {
   assert.ok(!trades[key] || (trades[key].includes(w.streets[1]) && !trades[key].includes(w.streets[0])), `${key}: the desk and mason.gd SHOPS agree which street levels trade`);
   assert.ok(least <= from && from <= to && to <= most, `${key}: its best heights lie inside its limits`);
   assert.ok(FIT[w.standIn], `${key}: an older wall stands in for it`);
-  if (tower) {
-    // one shape and one street level of its own, and as many finishes as its materials have
-    const made = readFileSync(new URL(`../mason/mats/${key}.txt`, import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("finish")).length;
-    assert.deepEqual([w.shapes.length, w.grounds.length, w.finishes.length, w.paints.length], [0, 0, made, made], `${key}: its own shape and street level, ${made} finishes`);
-  } else for (const three of [w.shapes, w.grounds, w.finishes, w.paints]) assert.equal(new Set(three).size, 3, `${key}: three different choices`);
+  // as many finishes as its materials have, none like another, and a share of the town for each
+  const made = readFileSync(new URL(`../mason/mats/${key}.txt`, import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("finish")).length;
+  assert.ok(tower ? made >= 1 && made <= 3 : made >= 4 && made <= 6, `${key}: ${made} finishes`);
+  for (const all of [w.finishes, w.paints]) assert.deepEqual([all.length, new Set(all).size], [made, made], `${key}: ${made} different finishes`);
+  assert.equal(shares[key]?.length, made, `${key}: mason.gd COMMON has a share for each of its ${made} finishes`);
+  if (tower) assert.deepEqual([w.shapes, w.grounds], [[], []], `${key}: its own shape and street level`);
+  else for (const three of [w.shapes, w.grounds]) assert.equal(new Set(three).size, 3, `${key}: three different choices`);
   for (const shape of [1, 2, 3]) {
-    const pick = { key, shape, ground: 2, finish: 3, roof: shape === 1 ? "" : "garden4" };
-    const d = M.writeWhole({ facade: "lincoln", form: "cake", formRetained: 0.8, formSkin: 1.1, signature: "helix" }, pick);
+    const pick = { key, shape, ground: 2, finish: w.finishes.length, roof: shape === 1 ? "" : "garden4" };
+    const d = M.writeWhole({ facade: "lincoln", form: "twintowers", formRetained: 0.8, formSkin: 1.1, signature: "helix" }, pick);
     assert.deepEqual(M.readWhole(d), pick);
     assert.equal(d.facade, w.standIn);
-    for (const k of PRICED) assert.equal(d[k], undefined, "a whole design is priced as the plain block");
+    for (const k of PRICED) assert.equal(d[k], undefined, "a form it is not drawn in goes, and its price with it");
     assert.equal(M.fitFinishes(d, w.uses[0], from, false), d);
     // made for other uses it goes, and its rooftop stays
     const other = ["office", "multifamily", "industrial", "retail", "hotel"].find((u) => !w.uses.includes(u));
@@ -72,6 +74,21 @@ for (const w of M.WHOLES) {
       assert.equal(it.design?.facade, undefined, `${key} at ${f} floors leaves the street's choice`);
     }
     n++;
+  }
+  // the player's own steps, and the desk's forms made of them, stay under a design with their price; a tower has only its own
+  const steps = [{ floors: from - 1, insetFt: 0 }, { floors: 1, insetFt: 12 }];
+  for (const own of [{ form: "custom", stack: steps, formRetained: 0.8, formSkin: 1.1 }, { form: "cake", formRetained: 0.7, formSkin: 1.2 }]) {
+    const pick = { key, shape: tower ? 1 : 2, ground: 1, finish: 1, roof: "" };
+    const d = M.writeWhole({ facade: "lincoln", ...own }, pick);
+    assert.deepEqual(M.readWhole(d), pick);
+    for (const k of PRICED) assert.deepEqual(d[k], tower ? undefined : own[k], `${key} and ${own.form}: ${k}`);
+    if (tower) continue;
+    assert.equal(M.fitFinishes(d, w.uses[0], from, false), d);
+    assert.equal(M.masonItem(d, from)?.key, key);
+    const { form, stack, formRetained, formSkin } = M.writeWhole({ ...d, form: "twintowers" }, { ...pick, key: "", roof: "garden1" });
+    assert.deepEqual([form, stack, formRetained, formSkin], ["twintowers", own.stack, own.formRetained, own.formSkin], "a rooftop leaves every form alone");
+    assert.equal(M.masonItem({ ...d, form: "twintowers" }, from), undefined, "two towers keep the older walls");
+    assert.equal(M.fitFinishes({ ...d, form: "twintowers" }, w.uses[0], from, false).kit, undefined);
   }
 }
 // the town gives every design to some of its buildings, and a style or a design that is gone has one that takes its place

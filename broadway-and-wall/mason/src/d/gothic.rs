@@ -749,6 +749,7 @@ impl G {
         };
         self.info.trays = trays;
         self.info.pave = or(self.gr == 3, 0.16, 0.05);
+        self.info.foot = crate::Foot { floors: self.bf as u32, z: self.zb, each: FL };
         self.ways.sort_by_key(|q| q.0);
         self.info.doors = self.ways.iter().map(|q| q.1).collect();
     }

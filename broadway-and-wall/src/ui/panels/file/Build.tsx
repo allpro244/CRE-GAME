@@ -1462,7 +1462,7 @@ function LoanLever({ st, index }: { st: Studio;
             The lowest bid on this job today, {bidWord(plan.bid.markup)} what the work costs the builder{index !== undefined && Number.isFinite(index) ? ` (the city's average is ${bidWord(index)})` : ""}.
             {" "}{plan.bid.gc === OUT_OF_TOWN
               ? "No builder in the city has the crews free for a job this size, so this one comes from out of town and charges for it."
-              : "The busier a builder is, the more it charges."} You sign at this price when you break ground.
+              : "The busier a builder is, the more it charges."} {d.contract === "gmp" ? "You sign at this price when you break ground." : "You agree this markup when you break ground. The work itself costs what labor and materials cost as it is built."}
           </div>
         </div>
       )}
@@ -1635,7 +1635,8 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Money</div>
-        <JobRow k="Budget" v={usd(j.budget)} sub="before land, interest and the loan fee" title="What was priced when you broke ground, plus any overrun the contingency did not cover." />
+        <JobRow k="Budget" v={usd(j.budget)} sub="before land, interest and the loan fee" 
+          title={`What was priced when you broke ground, plus any overrun the contingency did not cover${d.contract === "gmp" ? "" : " and what labor and material prices have added or taken off"}.`} />
         <JobRow k="Paid to the builder" v={usd(j.spent)} of={usd(j.budget)} part={[j.spent, j.budget]} />
         <JobRow k="Your cash in" v={usd(j.equityIn)} of={usd(j.equityOf)} part={[j.equityIn, j.equityOf]} sub={[j.waiting >= 500 ? `${usd(j.waiting)} of it is held for the builder until the work is done.` : "", j.loan ? "The loan fee and any rate cap come on top." : ""].filter(Boolean).join(" ") || undefined} title="Your money goes in first. The lender pays what is left." />
         {j.loan ? (

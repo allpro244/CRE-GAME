@@ -1291,11 +1291,11 @@ function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void
     line("Land", land, cost, p.sf),
     line("Total cost", cost, 0, p.sf, { total: true }),
   ].filter(Boolean);
-  // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Your cash")
+  // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Equity")
   const repaid = d.need.whole > 0 ? d.need.whole - d.need.margin - cash : 0;
   const pays = [
     p.commitment > 0 && line("Loan", p.commitment, cost, 0),
-    line("Your cash", cash, cost, 0),
+    line("Equity", cash, cost, 0),
     line("Land", land, cost, 0),
     d.need.margin > 0 && fact("Overrun reserve", `+ ${usd(d.need.margin)}`),
     repaid > 500 && fact("Land loan payoff", `+ ${usd(repaid)}`),
@@ -1408,7 +1408,7 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
   else if (was.yoc === null && now.yoc !== null) rows.push({ k: "yield", v: pct2(now.yoc) });
   if (was.profit !== null && now.profit !== null) money("profit", was.profit, now.profit, (up) => (up ? "good" : "bad"));
   else if (was.profit === null && now.profit !== null) rows.push({ k: "profit", v: signed(now.profit), tone: now.profit < 0 ? "bad" : "good" });
-  money("your cash", was.cheque, now.cheque);
+  money("equity", was.cheque, now.cheque);
   // a study half written moves nothing yet: no receipt for it
   if (!rows.length && ks.every((k) => k === "study")) return null;
   return { head, rows };
@@ -1472,7 +1472,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
           {fig("Total cost", usd(p.basisTotal + d.hedge), `takes ${p.months} months`)}
           {fig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "—", now?.yoc != null ? "on your figures" : ask)}
           {fig("Profit", now?.profit != null ? signed(now.profit) : "—", now?.profit != null ? "on your figures" : ask, (now?.profit ?? 0) < 0)}
-          {fig("Your cash", d.waiting && !(d.need.whole > 0) ? "…" : usd(d.need.whole), d.waiting && !(d.need.whole > 0) ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
+          {fig("Equity", d.waiting && !(d.need.whole > 0) ? "…" : usd(d.need.whole), d.waiting && !(d.need.whole > 0) ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
@@ -1608,7 +1608,7 @@ function QualityLever({ st }: { st: Studio }) {
         // (a grade not priced yet shows what it last cost, or that it is being worked out: never a stand-in)
         if (m?.need != null) seen.current[t.key] = m;
         const last = m?.need != null ? m : seen.current[t.key];
-        const money = !last ? "working it out…" : last.short > 0 ? `short ${usd(last.short)}` : `your cash ${usd(last.need!)}`;
+        const money = !last ? "working it out…" : last.short > 0 ? `short ${usd(last.short)}` : `equity ${usd(last.need!)}`;
         return <Choice key={t.key} on={!custom && tier.key === t.key} now={false} label={t.label} blurb={QUALITY_NOTE[t.key]}
           right={<>{r && r.cost > 0 && `costs ${usd(r.cost + (last?.hedge ?? 0))} · `}<span className={last && last.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec, grades: undefined })} />;
       })}
@@ -1748,7 +1748,7 @@ function LenderLadder({ st }: { st: Studio }) {
   const SIZED: Record<string, string> = { takeout: "limited by the rent it expects", value: "limited by its appraisal", lease: "limited by the signed lease" };
   return (
     <div className={"pf-lend" + (st.trying ? " pf-waits" : "")}>
-      <div className="pf-lend-h"><span>Lender</span><span>lends, as a share of cost</span><span>your cash</span></div>
+      <div className="pf-lend-h"><span>Lender</span><span>lends, as a share of cost</span><span>equity</span></div>
       {rows.map((r) => (
         <button key={r.q.lender} type="button" className={"pf-lend-row" + (r.q.lender === picked ? " on" : "") + (r.open ? "" : " off")} disabled={!r.open}
           title={r.open ? `${r.q.lender}: up to ${Math.round(r.ltc * 100)}% of cost (${usd(r.loan)}) at ${pct2(r.q.ratePct)}, for a fee of ${(r.q.points * 100).toFixed(1)}% of the loan${r.sized && r.sized !== "cost" ? `, ${SIZED[r.sized] ?? ""}` : ""}. Your cash with its full loan: ${usd(r.need)}.` : (r.q.why ?? "Will not lend on this job.")}
@@ -1869,7 +1869,7 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
         <JobRow k="Budget" v={usd(j.budget)} sub="before land, interest and the loan fee" 
           title={`What was priced when you broke ground, plus any overrun the contingency did not cover${d.contract === "gmp" ? "" : " and what labor and material prices have added or taken off"}.`} />
         <JobRow k="Paid to the builder" v={usd(j.spent)} of={usd(j.budget)} part={[j.spent, j.budget]} />
-        <JobRow k="Your cash in" v={usd(j.equityIn)} of={usd(j.equityOf)} part={[j.equityIn, j.equityOf]} sub={[j.waiting >= 500 ? `${usd(j.waiting)} of it is held for the builder until the work is done.` : "", j.loan ? "The loan fee and any rate cap come on top." : ""].filter(Boolean).join(" ") || undefined} title="Your money goes in first. The lender pays what is left." />
+        <JobRow k="Equity in" v={usd(j.equityIn)} of={usd(j.equityOf)} part={[j.equityIn, j.equityOf]} sub={[j.waiting >= 500 ? `${usd(j.waiting)} of it is held for the builder until the work is done.` : "", j.loan ? "The loan fee and any rate cap come on top." : ""].filter(Boolean).join(" ") || undefined} title="Your money goes in first. The lender pays what is left." />
         {j.loan ? (
           <>
             <JobRow k="Loan drawn" v={usd(j.loan.owed)} of={usd(j.loan.of)} part={[j.loan.owed, j.loan.of]} bad={j.stalled}
@@ -1881,7 +1881,7 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
         ) : <JobRow k="Loan" v="none" sub="built with your own cash" />}
         <JobRow k="Contingency left" v={usd(Math.max(0, j.contingencyOf - j.contingencyUsed))} of={usd(j.contingencyOf)} bad={j.contingencyOf > 0 && j.contingencyUsed >= j.contingencyOf}
           title="Money kept for surprises. What is not spent comes back to you when the building opens. What it cannot cover is added to the budget, and you pay it." />
-        {j.lastCall && <JobRow k="Last extra cash called" v={usd(j.lastCall.amount)} bad sub={`${monthLabel(j.lastCall.m)}: the job needed more than your cash and the loan had planned for`} />}
+        {j.lastCall && <JobRow k="Last extra cash called" v={usd(j.lastCall.amount)} bad sub={`${monthLabel(j.lastCall.m)}: the job needed more than the equity and the loan had planned for`} />}
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Time</div>
@@ -2068,7 +2068,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
                 { k: "The building today, counted as a cost", a: "", b: usd(plan.landBasis), title: "What it is worth today. You could sell it for that instead." },
                 { k: "Interest, fee and carrying cost", a: "", b: usd(plan.basisTotal - plan.costTotal - plan.landBasis) },
                 { k: plan.commitment > 0 ? `Loan, ${plan.lender}` : "Loan", a: "", b: plan.commitment > 0 ? `${usd(plan.commitment)} at ${pct2(plan.ratePct)}` : "none" },
-                { k: "Your cash", a: "", b: `${usd(cash.dayOne)} today, ${usd(plan.equity - plan.equityAtClose)} later` },
+                { k: "Equity", a: "", b: `${usd(cash.dayOne)} today, ${usd(plan.equity - plan.equityAtClose)} later` },
                 { k: "Takes", a: "", b: `${plan.months} months` },
               ]} note="The building earns nothing once work starts. The homes open when it is finished." />
               <div className="pf-bv pf-yours" ref={studyAt}>
@@ -2087,7 +2087,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {stripFig("Total cost", usd(plan.basisTotal), `takes ${plan.months} months`)}
             {stripFig("Yield on cost", now.yoc != null ? pct2(now.yoc) : "—", now.yoc != null ? "on your figures" : ask)}
             {stripFig("Profit", now.profit != null ? signed(now.profit) : "—", now.profit != null ? "on your figures" : ask, (now.profit ?? 0) < 0)}
-            {stripFig("Your cash", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} to spare`, !!purse.closed || short > 0, spareNote(purse.fund))}
+            {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} to spare`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <ReceiptLine rcpt={rcpt} />
           <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed || taken}

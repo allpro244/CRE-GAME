@@ -770,7 +770,7 @@ export function PortfolioPage() {
               <td className="num" title={`${inJob > 0 ? `Land ${usd(v - inJob)} plus ${usd(inJob)} in the job, its loan taken off. ` : ""}Cost ${usd(cost)}${!h.groundLeased && rec && rec.bldgArea > 0 ? ` ($${(cost / rec.bldgArea).toFixed(0)}/sf)` : ""}, gain ${usdSigned(g)} (${pctG >= 0 ? "+" : "−"}${Math.abs(pctG).toFixed(0)}%) over ${((game.month - h.boughtM) / 12).toFixed(1)} years`}>
                 {usd(v)}
               </td>
-              <td className="num" title={debt > 0 ? `${ownedFigure(game, h, "equity", v - debt, usd)}. Payments ${usd(ds)} a month` : "Nothing borrowed on it"}>
+              <td className="num" title={debt > 0 ? `${ownedFigure(game, h, "Equity", v - debt, usd)}. Payments ${usd(ds)} a month` : "Nothing borrowed on it"}>
                 {debt > 0 ? usd(debt) : "—"}
               </td>
               <td className={"num" + (cover !== null && cover < 1 ? " neg" : cover !== null && (cover < 1.2 || fallen) ? " warn" : "")}

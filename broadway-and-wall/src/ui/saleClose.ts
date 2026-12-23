@@ -1,0 +1,23 @@
+// WHAT A CLOSING PAYS EACH OWNER, one answer for every screen that sells (FUND_SYSTEM_PLAN.md step 5). A fund's
+// building pays the fund and leaves you only your part of the tax, so your side alone read "you pay in $1,441" on a
+// $2.63M sale.
+import type { GameState, Holding } from "@/shared/engineTypes";
+import type { ParcelTable } from "@/data/types";
+import { saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
+import { fundName, fundPart } from "@/ui/kit/Owner";
+import { usd } from "@/ui/format";
+
+export interface Closing { you: number; fund: number; share: number; name: string }
+
+export function closing(game: GameState, parcels: ParcelTable, h: Holding, price: number): Closing {
+  const share = fundPart(game, h), you = sellerCashAtClose(game, parcels, h, price);
+  if (!(share > 0)) return { you, fund: 0, share: 0, name: "" };
+  const all = saleProceedsToSeller(game, parcels, h, price).toSeller;
+  return { you, fund: share >= 1 ? all : Math.round(all * share), share, name: fundName(game) };
+}
+const side = (who: string, v: number) => `${who} ${v < 0 ? (who === "you" ? "pay" : "pays") : who === "you" ? "get" : "gets"} ${usd(Math.abs(v))}`;
+/** "Fund I gets $1.24M, you pay $1,441"; with no fund in it, `alone` says your side. */
+export const closingWords = (c: Closing, alone: (net: number) => string): string =>
+  c.share > 0 ? `${side(c.name, c.fund)}${Math.abs(c.you) >= 1 ? `, ${side("you", c.you)}` : ""}` : alone(c.you);
+/** With no fund in it: what a sale puts in your account, or what it asks you to pay in. */
+export const cashWords = (net: number): string => (net < 0 ? `you owe ${usd(-net)}` : `net ${usd(net)}`);

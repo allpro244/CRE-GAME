@@ -26,6 +26,8 @@ import { apMid, devUseLabel, NWChart, Big, Row } from "@/ui/panels/shared";
 import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 
+import { fundName } from "@/ui/kit/Owner";
+import { closing, closingWords } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, defaultedLoan, leasingDeskName, loiRead, saleOfferRead, overUnder, workoutRead } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { tenantTrade } from "@/ui/econView";
@@ -546,7 +548,7 @@ function SaleCosts({ h, price }: { h: Holding; price: number }) {
       {off("Paid to portfolio facility", p.release, "The part of the loan over several buildings that must be repaid to let this one go.")}
       {off(`To ${h.jv?.partner ?? "your partner"} (${Math.round((h.jv?.share ?? 0) * 100)}%)`, p.partner)}
       {off("To investors", p.investors, "Their capital, 12% a year on it, and their share of the profit. Paid at month end.")}
-      {off(h.fundOwned ? "To the fund" : `To the fund (${Math.round((h.fundShare ?? 0) * 100)}%)`, toFund)}
+      {off(h.fundOwned ? `To ${fundName(game)}` : `To ${fundName(game)} (${Math.round((h.fundShare ?? 0) * 100)}%)`, toFund)}
       {!deferred && off(h.fundOwned && fund ? "Your share of gains tax" : "Capital gains tax", p.tax)}
       {off("Deposits and broker bills", owed, "Tenants' deposits go to the buyer with the building, and unpaid leasing commissions are settled.")}
       <Row k={net < 0 ? "You pay at closing" : "You receive at closing"} v={usd(Math.abs(net))} strong bad={net < 0} />
@@ -651,7 +653,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         <SaleAcceptConfirm
           address={address}
           price={top.b.price}
-          net={sellerCashAtClose(game, parcels, h, top.b.price)}
+          close={closing(game, parcels, h, top.b.price)}
           exchangeNote={exchangeLine(game, parcels, h, top.b.price)}
           contract
           onCancel={() => setSaleAcceptConfirm(null)}
@@ -870,7 +872,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
       <SaleAcceptConfirm
         address={rec.address}
         price={offer.price}
-        net={sellerCashAtClose(game, parcels, h, offer.price)}
+        close={closing(game, parcels, h, offer.price)}
         exchangeNote={exchangeLine(game, parcels, h, offer.price)}
         onCancel={() => setSaleAcceptConfirm(null)}
         onConfirm={() => {
@@ -964,7 +966,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                 Counter at {counterAt(scPx || counterFrom(h.sale!.ask, offer.price), offer.price)}
               </button>
               <button className="btn" onClick={() => setSaleCounter(false)}>Back</button>
-              <span className="deal-net">if they accept, {atClosing(sellerCashAtClose(game, parcels, h, scPx || counterFrom(h.sale!.ask, offer.price)))}</span>
+              <span className="deal-net">if they accept, {closingWords(closing(game, parcels, h, scPx || counterFrom(h.sale!.ask, offer.price)), atClosing)}</span>
             </div>
           </>
         )}

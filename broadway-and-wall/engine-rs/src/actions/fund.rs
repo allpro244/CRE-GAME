@@ -102,8 +102,9 @@ fn call_fund_capital(s: &mut GameState, amount: f64) -> Outcome {
     let Some(f) = live_fund(s) else { return Outcome::err("You have no fund.") };
     let want = round(min(amount, f.uncalled.0));
     if want <= 0.0 { return Outcome::err("Nothing left to call."); }
+    let m = s.month;
     let f = s.fund.as_mut().and_then(|f| f.val_mut()).unwrap();
-    crate::month::fund::call_lp(f, want);
+    crate::month::fund::call_lp(f, want, m, None);
     crate::month::fund::log_books(s, "lpCalled", want);
     Outcome::default()
 }
@@ -117,14 +118,6 @@ fn distribute_fund(s: &mut GameState, amount: f64) -> Outcome {
     Outcome::default()
 }
 
-/// fund.ts fundSplitOf: the fund's share of the next purchase, 0 outside a live fund's investment period.
-pub fn fund_split_of(s: &GameState) -> f64 {
-    let Some(f) = live_fund(s) else { return 0.0 };
-    if s.month.0 > f.investEndM.0 { return 0.0; }
-    let v = s.fundSplit.map(|v| v.0).unwrap_or(if s.fundPay == Some(true) { 1.0 } else { 0.0 });
-    if v.is_finite() { max(0.0, min(1.0, v)) } else { 0.0 }
-}
-
 /// The fund actions this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
@@ -132,8 +125,13 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "callFundCapital" => call_fund_capital(s, num(args, 0)),
         "distributeFund" => distribute_fund(s, num(args, 0)),
         // read only
-        "fundRaiseQuote" => { let (ok, size, reason) = fund_raise_quote(s); Outcome { ret: Some(serde_json::json!({ "ok": ok, "size": size, "reason": reason })), ..Default::default() } }
-        "fundSplitOf" => Outcome { ret: Some(serde_json::json!(fund_split_of(s))), ..Default::default() },
+        "fundRaiseQuote" => { let (ok, size, reason) = fund_raise_quote(s);
+            // the terms of the fund it would close, from the constants the close uses
+            let (own, legal) = if size > 0.0 { (round(size * FUND_GP_COINVEST), raise_legal_cost(s, size)) } else { (0.0, 0.0) };
+            let who: Vec<&str> = if size > 0.0 { crate::month::fundraise::player_sources(s).iter().map(|x| source_label(x.0)).collect() } else { Vec::new() };
+            Outcome { ret: Some(serde_json::json!({ "ok": ok, "size": size, "reason": reason, "own": own, "legal": legal, "who": who,
+                "raiseM": RAISE_M, "buyM": crate::month::tables::FUND_INVEST_M, "lifeM": crate::month::fundraise::FUND_LIFE_M, "firstCall": crate::month::fundraise::FIRST_CALL })), ..Default::default() } }
+        "fundSplitOf" => Outcome { ret: Some(serde_json::json!(crate::month::lots::with_parcels(|p| crate::month::buy::fund_split_of(s, p, &super::text(args, 0), num(args, 1))))), ..Default::default() },
         _ => return None,
     })
 }

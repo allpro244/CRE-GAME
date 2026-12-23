@@ -341,7 +341,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let mut snap = lots::TownSnap::new(s, p);
                 words.push(lots::resolve_rec(p, s, &mut snap, b).map_or("-".to_string(), |rec| buy::conveyed_grade(s, &rec, b).to_string()));
             }
-            nums.push(buy::fund_split_of(s));
+            nums.push(bs.first().map_or(0.0, |b| buy::fund_split_of(s, p, b, 1e6)));
             for eq in [0.0, 1e6, 3e7] { for sp in [0.0, 0.4, 1.0] {
                 let c = buy::split_cheques(s, eq, sp, 5e6);
                 nums.extend([c.fund_part, c.from_fund_cash, c.fund_call, c.sponsor_part, c.fund_short as u8 as f64, c.sponsor_short as u8 as f64, c.entitled]);

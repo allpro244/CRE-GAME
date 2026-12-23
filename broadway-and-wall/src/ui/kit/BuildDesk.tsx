@@ -40,8 +40,7 @@ import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
 import { deskScheme, bestStarts, coverFor, offLabel, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
 import "./desks.css";
-import { FundSplit } from "@/ui/panels/FundSplit";
-import { fundShareOf } from "@/iface/gen/vehicles";
+import { OwnerPays } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
 import { costWhy, landWhy } from "@/ui/whyLinks";
 
@@ -351,9 +350,9 @@ export function ProForma({ plan, hedge = 0, fixed }: { plan: DevPlan; hedge?: nu
       <table className="pf-table pf-returns"><tbody>
         {row("Total cost", plan.basisTotal + hedge, { sub: hedge > 0 ? `with the land and ${usd(hedge)} for the rate ${fixed ? "lock" : "cap"}` : "with the land" })}
         {forgone > 0 && row("Rent lost while letting", forgone)}
-        {row("Your cash", cash, { sub: "if nothing runs over" })}
+        {row("Equity", cash, { sub: "if nothing runs over" })}
         <tr title="Net operating income over total cost, after property tax"><td>Yield on cost <span className="pf-sub">after property tax</span></td><td className="mono">{pct2(spent > 0 ? (noi / spent) * 100 : 0)}</td></tr>
-        <tr title="Cash after interest over your cash"><td>Cash return</td><td className="mono">{cash > 0 ? pct(cf / cash) : "—"}</td></tr>
+        <tr title="Cash after interest over the equity"><td>Cash return</td><td className="mono">{cash > 0 ? pct(cf / cash) : "—"}</td></tr>
         {row("Worth when let", value, { sub: `at a ${pct2(plan.marketCap)} cap rate` })}
         {row("Profit", profit, { total: true, neg: profit < 0 })}
       </tbody></table>
@@ -371,7 +370,7 @@ function Verdict({ d }: { d: DeskScheme }) {
     <div className={"bd-verdict " + tone}>
       <div className="bd-cell"><div className="bd-lab">Profit</div><div className={"bd-big mono " + (profit < 0 ? "neg" : "pos")}>{profit < 0 ? "−" : ""}{usd(Math.abs(profit))}</div></div>
       <div className="bd-cell" title="Yield on cost, and the yield a builder needs. Both before property tax."><div className="bd-lab">Yield · needed</div><div className="bd-mid mono">{pct2(p.yieldOnCost)} · {pct2(p.requiredYield)}</div></div>
-      <div className="bd-cell" title={`With ${usd(d.need.margin)} kept back for overruns`}><div className="bd-lab">Your cash</div><div className="bd-mid mono">{usd(d.need.whole)}</div></div>
+      <div className="bd-cell" title={`With ${usd(d.need.margin)} kept back for overruns`}><div className="bd-lab">Equity</div><div className="bd-mid mono">{usd(d.need.whole)}</div></div>
       <div className="bd-cell"><div className="bd-lab">Time to build</div><div className="bd-mid mono">{p.months} months</div></div>
       {d.verdictNote && <div className="bd-note say">{d.verdictNote}</div>}
       {d.short > 0 && <div className="bd-note">Short {usd(d.short)}</div>}
@@ -468,23 +467,11 @@ function Details({ d }: { d: DeskScheme }) {
   );
 }
 
-/**
- * THE SPLIT ON A JOB (coinvest). On a lot the sponsor owns alone, the fund's
- * share set here is the vehicle buying that share of the site at the mark
- * before the groundbreak (store.develop → jv.ts fundTakesSiteShare); on a lot
- * the fund already owns or co-owns, the deed's share is the job's.
- */
+/** Who pays for the job: the lot's owner, in the shares they own it (FundSplit.tsx OwnerPays). */
 export function BuildSplit({ bbl, equity }: { bbl: string; equity: number }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const h = game.holdings[bbl];
-  const share = fundShareOf(game, h);
-  if (share > 0) {
-    const fp = Math.round(share * 100);
-    return <div className="hint" title="You own this lot in these shares, and pay for the job in the same shares.">Fund {fp}% · You {100 - fp}%</div>;
-  }
-  if (h?.jv || game.syndications?.[bbl]) return null;
-  return <FundSplit game={game} parcels={parcels} equity={equity} what="job" />;
+  return <OwnerPays game={game} parcels={parcels} bbl={bbl} due={equity} what="lot" />;
 }
 
 /** Break ground on the scheme the desk shows (deskScheme.commitArgs). */

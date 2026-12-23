@@ -68,7 +68,7 @@ export function ReuseSection({ bbl }: { bbl: string }) {
             <Row k="Conversion cost" v={usd(plan.costTotal)} />
             <Row k="The building today, counted as a cost" v={usd(plan.landBasis)} />
             {plan.commitment > 0 && <Row k={`Loan, ${plan.lender}`} v={`${usd(plan.commitment)} at ${plan.ratePct.toFixed(2)}%`} />}
-            <Row k="Your cash" v={usd(equity)} strong bad={short > 0} title={`You also need ${usd(need!.margin)} (6% of the cost) in hand for overruns`} />
+            <Row k="Equity" v={usd(equity)} strong bad={short > 0} title={`You also need ${usd(need!.margin)} (6% of the cost) in hand for overruns`} />
             <Row k="Time to convert" v={`${plan.months} months`} />
           </div>
           {/* No verdict: what the homes let for is your market study, written in the property file's Build tab. */}
@@ -126,7 +126,7 @@ export function DevelopGlance({ bbl }: { bbl: string }) {
           label={`Total cost · ${schemeName(d)} · ${sf(plan.sf)}`}
           value={usd(plan.basisTotal + d.hedge)}
           tone="flat"
-          note={`Your cash: ${usd(closeCheque)} the day you start${plan.equity - plan.equityAtClose >= 500 ? `, ${usd(plan.equity - plan.equityAtClose)} more as it builds` : ""}, and ${usd(d.need.margin)} kept back for overruns. ${plan.months} months to build. Open the Build desk to work out what it earns.`}
+          note={`Equity: ${usd(closeCheque)} the day you start${plan.equity - plan.equityAtClose >= 500 ? `, ${usd(plan.equity - plan.equityAtClose)} more as it builds` : ""}, and ${usd(d.need.margin)} kept back for overruns. ${plan.months} months to build. Open the Build desk to work out what it earns.`}
         />
       ) : (
         <div className="hint">{d.bar ?? `Nothing can be built on this lot today. It is ${sf(d.rec.lotArea)} of land.`}</div>

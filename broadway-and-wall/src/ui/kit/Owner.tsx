@@ -9,6 +9,11 @@ export function fundName(game: GameState): string {
   const n = (game.fundHistory?.length ?? 0) + (game.fund && !game.fund.settled ? 1 : 0);
   return `Fund ${ROMAN[n] ?? n}`;
 }
+/** The name the next fund would raise under. */
+export const nextFundName = (game: GameState): string => {
+  const n = (game.fundHistory?.length ?? 0) + (game.fund && !game.fund.settled ? 1 : 0) + 1;
+  return `Fund ${ROMAN[n] ?? n}`;
+};
 export const fundLive = (game: GameState): boolean => !!game.fund && !game.fund.settled;
 
 export type OwnerKind = "you" | "fund" | "both";
@@ -35,9 +40,9 @@ const both = (name: string, share: number, title: string): OwnerRead =>
 /** A figure on the whole building, said as whose it is: "your equity $4M", "Fund I's equity $4M", "equity $4M, yours $1.6M". */
 export function ownedFigure(game: GameState, h: Holding, word: string, value: number, usd: (x: number) => string): string {
   const o = ownerOf(game, h);
-  if (o?.kind === "fund") return `${o.label}'s ${word} ${usd(value)}`;
+  if (o?.kind === "fund") return `${o.label} ${word.toLowerCase()} ${usd(value)}`;
   if (o?.kind === "both" && o.other > 0) return `${word} ${usd(value)}, yours ${usd(value * (1 - o.other))}`;
-  return o?.kind === "both" ? `${word} ${usd(value)}` : `your ${word} ${usd(value)}`;
+  return `${word} ${usd(value)}`;
 }
 
 /** What a bill on this building is paid from, for a line that says what there is to pay it with. */

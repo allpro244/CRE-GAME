@@ -115,6 +115,11 @@ export interface PlayerFund {
     gpCommit: number;
     /** The friends-and-family share of LP commitments: tied up in the vehicle until it settles (syndicate.ts ffAvailable). */
     ffCommit?: number;
+    /**
+     * Every call and payout, by month: `amt` above zero was called, below zero paid out; `you` is your part of it, the
+     * promote included; `bbl` the building it was called for. A save from before it was kept starts it at its next move.
+     */
+    moves?: { m: number; amt: number; you?: number; bbl?: string }[];
     /** Life settled — remaining cash distributed, outcome recorded. */
     settled?: boolean;
     /** True when LPs did not get their capital back. Blocks the next raise. */
@@ -237,12 +242,11 @@ export declare const FUND_EXTENSION_M = 24;
 /** Live vehicle still inside its life (not yet settled). */
 export declare function fundIsLive(s: GameState): boolean;
 /**
- * THE FUND'S SHARE OF THE NEXT PURCHASE (coinvest, 2026-12): the split the
- * player set on the buy screen, 0-1, offered only while the vehicle is live
- * and in its investment period — the test the purchase itself applies. A save
- * from before the split reads the retired `fundPay` flag as 100% or 0%.
+ * THE FUND'S SHARE OF THIS PURCHASE, 0-1: your pick on the deal, or the default,
+ * the fund when its cash and uncalled money cover the equity under the largest
+ * loan in town, and you when they do not. 0 when no fund is buying.
  */
-export declare function fundSplitOf(s: GameState): number;
+export declare function fundSplitOf(s: GameState, parcels: ParcelTable, bbl: string, price: number): number;
 /**
  * THE CHEQUES A SPLIT PURCHASE WRITES. `equity` is the closing equity; the
  * fund's part comes from its cash and then a call on uncalled commitments,
@@ -307,6 +311,14 @@ export declare function fundRaiseQuote(s: GameState): {
     ok: boolean;
     size: number;
     reason: string;
+    /** The terms it would close on: your own money in, the lawyers paid today, who would back it, months to raise, to buy and to run, and the part called at closing. */
+    own: number;
+    legal: number;
+    who: string[];
+    raiseM: number;
+    buyM: number;
+    lifeM: number;
+    firstCall: number;
 };
 /**
  * PUT A FUND ON THE ROAD — one rulebook with a competitor's successor fund

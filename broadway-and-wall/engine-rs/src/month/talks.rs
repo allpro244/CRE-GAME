@@ -62,6 +62,7 @@ fn pay_holder(s: &mut GameState, id: &str, amt: f64) {
 
 /// acquire.ts forfeitDeposit: the deposit is the seller's liquidated damages (a dead-deal cost on the player's books).
 pub(crate) fn forfeit_deposit(s: &mut GameState, t: &Talks) {
+    super::buy::drop_pick(s, &t.bbl);
     let dep = t.deposit.map_or(0.0, |v| v.0);
     if !(dep > 0.0) { return; }
     fund::log_books(s, "bought", -dep);

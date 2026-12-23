@@ -70,7 +70,7 @@ const DESKS: readonly { id: Page; label: string; note: string; jump?: string }[]
     note: t.note,
   }))),
   { id: "debt", label: "Capital · Refinance", note: "Every loan you owe, and what lenders would lend on that building today", jump: "Loan by loan" },
-  { id: "investors", label: "Capital · Fund", note: "Raise money from investors, buy with it, and pay it back", jump: "The fund" },
+  { id: "investors", label: "Capital · Funds", note: "Raise money from investors, buy with it, and pay it back", jump: "Funds" },
   { id: "investors", label: "Capital · Raise equity", note: "People and firms who may put money into a deal, and what they think of you" },
   { id: "debt", label: "Capital · Line of credit", note: "Borrow on your line of credit or pay it back", jump: "Line of credit" },
   { id: "saves", label: "Saves", note: "Your saved games. The game in play saves itself every month" },

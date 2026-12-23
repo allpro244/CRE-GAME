@@ -7,6 +7,7 @@ import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { openViewOn } from "@/ui/panels/shared";
 import { nth, usd, pctSigned } from "@/ui/format";
+import { FundPayout, PayoutButton } from "@/ui/panels/FundPayout";
 import { useNativeReads } from "@/state/nativeReads";
 
 /**
@@ -174,17 +175,19 @@ export function ExitCard() {
           <span>{usd(e.gain)}</span>
           {perYr !== null && (<><span title="How fast the price moved away from what the building cost you, as a yearly rate">Price change</span><span>{perYr >= 0 ? "+" : "−"}{Math.abs(perYr).toFixed(1)}% a year over cost</span></>)}
           {e.equityIn ? (<>
-            <span title="Your part of the price, and all you paid since for leasing, building work and loans">Cash you put in</span><span>{usd(e.equityIn)}</span>
-            <span title="The building's income, cash from new loans, and the sale after its costs, before tax">Cash you got back</span><span>{usd(e.equityOut ?? 0)}</span>
-            <span title="Cash you got back divided by cash you put in">Equity multiple</span>
+            <span title="The equity in the price, and all paid since for leasing, building work and loans">{card.fund ? "Cash put in" : "Cash you put in"}</span><span>{usd(e.equityIn)}</span>
+            <span title="The building's income, cash from new loans, and the sale after its costs, before tax">{card.fund ? "Cash back" : "Cash you got back"}</span><span>{usd(e.equityOut ?? 0)}</span>
+            <span title="Cash back divided by cash put in">Equity multiple</span>
             <span className={(e.equityOut ?? 0) < e.equityIn ? "neg" : "pos"}><strong>{((e.equityOut ?? 0) / e.equityIn).toFixed(2)}×</strong></span>
-            <span title="Your yearly return on the cash you put in, after loan payments, before tax">Yearly return (IRR)</span>
+            <span title="The yearly return on the cash put in, after loan payments, before tax">Yearly return (IRR)</span>
             <span className={e.irr != null && e.irr < 0 ? "neg" : undefined} title={e.irr != null ? undefined : "No single yearly return fits these cash flows."}>{e.irr != null ? `${pctSigned(e.irr)} a year` : "—"}</span>
           </>) : null}
           {card.cash !== undefined && (<><span title="The price, less the loan paid off, closing costs and any partner's share">Added to your cash</span><span>{usd(card.cash)}</span></>)}
         </div>
+        {card.fund && <FundPayout game={game} />}
         <div className="btn-row" style={{ marginTop: 14, justifyContent: "center", flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" data-esc onClick={dismiss}>Close</button>
+          {card.fund && <PayoutButton game={game} done={dismiss} />}
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("market"); dismiss(); }}>Find a building</button>
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("portfolio", "Sales record"); dismiss(); }}>Sales record</button>
         </div>

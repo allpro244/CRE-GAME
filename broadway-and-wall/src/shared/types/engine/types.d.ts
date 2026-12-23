@@ -4933,12 +4933,20 @@ export interface GameState {
     fundPay?: boolean;
     /**
      * THE FUND'S SHARE OF THE NEXT PURCHASE'S EQUITY, 0-1 (coinvest, 2026-12):
-     * the split the player set on the buy screen. 1 is a whole fund deed (the
+     * what a save from before `fundPicks` had set; it answers one more deal and is
+     * cleared by its closing. 1 is a whole fund deed (the
      * old `fundPay` on), 0 a balance-sheet deed, anything between a deed the
      * fund co-owns (`Holding.fundShare`). Read through fund.ts `fundSplitOf`,
      * which falls back to the retired `fundPay` flag on a save written before.
      */
     fundSplit?: number;
+    /**
+     * WHO PAYS, deal by deal: the fund's share of each building you are buying,
+     * 0-1, by parcel. Set by the control on the deal and kept at signing; gone
+     * when the deal closes or dies. A deal with none is the fund's when it can
+     * pay for all of it, and yours when it cannot (fund.ts `fundSplitOf`).
+     */
+    fundPicks?: Record<string, number>;
     /**
      * ALLOCATION CONFLICTS the LPs have seen (fund.ts recordAllocation): a deal
      * inside the fund's mandate, bought in its investment period, that gave

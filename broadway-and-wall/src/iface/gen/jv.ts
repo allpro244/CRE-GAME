@@ -6,4 +6,3 @@ import { via } from "../runtime";
 
 export const buyOutPartner: typeof T.buyOutPartner = via("buyOutPartner", {"ret":"act","args":["state","parcels","bbl"]});
 export const buyoutCost: typeof T.buyoutCost = via("buyoutCost", {"ret":"read","args":["state","parcels","holding"],"none":0});
-export const fundTakesSiteShare: typeof T.fundTakesSiteShare = via("fundTakesSiteShare", {"ret":"act","args":["state","parcels","bbl","json"]});

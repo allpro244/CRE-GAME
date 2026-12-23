@@ -194,7 +194,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
     let mut dv = super::streetmonth::DeskViews::new(p);
     let (cash, line, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
     // THE BUYER PAYS THE DEPOSIT: the fund its share of a deal it is set to buy, where it has the money, and you the rest.
-    let split = super::buy::fund_split_of(s);
+    let split = super::buy::fund_split_of(s, p, bbl, px);
     let fund_part = match s.fund.as_ref().and_then(|f| f.val()) {
         Some(f) if split > 0.0 && max(0.0, f.cash.0) + max(0.0, f.uncalled.0) >= round(dep * split) => round(dep * split),
         _ => 0.0,
@@ -230,6 +230,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), fundDeposit: (fund_part > 0.0).then_some(JsNum(fund_part)), offMarket: if off_market { Some(true) } else { None },
     };
     s.talks.get_or_insert_with(JsMap::new).set(bbl, t);
+    super::buy::pick_split(s, bbl, split);
     news(s, "deal", format!("Under contract at {address}: {} agreed with {name}, {} down. The rest is due by {due}.", fm(px), fm(dep)));
     Ok(())
 }

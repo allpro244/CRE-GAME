@@ -18,7 +18,7 @@
 import type { Contract, DevDraft, DevUse, GameState, UseMix } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { fitFinishes } from "@/godot/designFit";
-import { planDevelopment, devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
+import { planDevelopment, devFundingNeed, groundbreakPurse, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import type { BuildTierKey } from "@/shared/types/engine/value";
 import { bestFloors, maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
@@ -193,7 +193,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const hedge = plan ? takeoutHedgeCost(plan, takeout) : 0;
   const need0 = plan ? devFundingNeed(plan, hedge) : { whole: 0, dayOne: 0, margin: 0 };
   const need = { ...need0, whole: need0.whole + (plan ? siteDebt : 0), dayOne: need0.dayOne + (plan ? siteDebt : 0) };
-  const purse = groundbreakPurseForDesk(game, parcels, bbl);
+  const purse = groundbreakPurse(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const short = shortBy(game, Math.max(need.whole, need.dayOne), have, purse.fund || !!purse.closed);
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0;

@@ -31,9 +31,6 @@ export interface Mark {
   only?: number;
 }
 
-/** The first step of a decision the store makes in two (store.ts develop): alone it is half of it. */
-const FIRST_OF_TWO = new Set(["fundTakesSiteShare"]);
-
 let out = 0;
 let lane: Pick<Mark, "good" | "ahead" | "only"> = {};
 /** The game on screen that lane 0's state is, or came from. */
@@ -54,7 +51,7 @@ function noteGame(): void {
     if (s.game !== p.game) at = Date.now();
     if (s.game !== p.game || s.phase !== p.phase) tell();
   });
-  tellWrites((call, name) => {
+  tellWrites((call) => {
     const { game } = useStore.getState();
     out++;
     if (call === "state_release") { base = null; lane = {}; }
@@ -62,7 +59,7 @@ function noteGame(): void {
     else if (call === "state_take") { base = game; lane = { good: true, ahead: true }; }
     // (a state is put there, whole or as what changed: the engine keeps nothing of one it refuses)
     else if (call.startsWith("state_")) { base = game; lane = { good: true, only: game?.month }; }
-    else lane = { good: !FIRST_OF_TWO.has(name), ahead: base === game };   // (it moves on)
+    else lane = { good: true, ahead: base === game };   // (it moves on)
     tell();
     return (failed) => {
       out--;

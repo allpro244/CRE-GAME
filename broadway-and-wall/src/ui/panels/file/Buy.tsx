@@ -46,7 +46,7 @@ import { onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { stayingPower, lenderByName } from "@/iface/gen/lenders";
 import { spendable, locDrawFor } from "@/iface/gen/credit";
-import { cashToClose, closeShort, closeShortLine, pickBuyProduct } from "@/ui/afford";
+import { cashToClose, closeShort, closeShortLine, pickBuyProduct, yourDeposit } from "@/ui/afford";
 import {
   closingLines, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanWords,
   noLoanLine, otherFirmsLine, purchaseFunding, purchaseOffers, refusalReason,
@@ -64,7 +64,7 @@ import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
 import { usd, sf } from "@/ui/format";
 import { blindBidPrice, parsePriceInput, nicePriceStep } from "@/ui/priceBounds";
 import { openViewOn } from "@/ui/deskView";
-import { FundSplit } from "@/ui/panels/FundSplit";
+import { FundChoice, OfferPayer, closeWords } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { LocSplitHint, useLabel } from "@/ui/panels/shared";
@@ -814,7 +814,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
     .map((x) => ({ x, c: closeShort(game, parcels, bbl, x) })).filter((r) => r.c.short > 0),
   [nativeReadsVersion(), game, parcels, bbl, shortKey]);
   // A deposit you cannot pay comes first: the button for that price is off, and this says why.
-  const noDeposit = (x: number) => depositShortLine(x, purse, game.cash);
+  const noDeposit = (x: number) => depositShortLine(x, purse, game.cash, yourDeposit(game, parcels, bbl, x));
   const shortNote = shorts.length > 0 && (
     <div className="pf-buy-small pf-bad" role="alert">{shorts.map((r) => <div key={r.x}>{noDeposit(r.x) ?? closeShortLine(r.c, r.x)}</div>)}</div>
   );
@@ -853,6 +853,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
             </label>
           )}
           <LandmarkAtButton bbl={bbl} game={game} />
+          <OfferPayer game={game} parcels={parcels} bbl={bbl} price={done && t ? Math.round(t.theirPrice) : p} />
           <div className="pf-lever-acts">
             {!done && <button type="button" className="btn btn-buy" disabled={offeredThisMonth || !!noDeposit(p)}
               onClick={() => { st().offer(bbl, p, isFinal); setIsFinal(false); }}>
@@ -920,6 +921,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
           <div className={"pf-buy-small" + (probes >= 2 ? " pf-warn" : "")}>{probes >= 2 ? "One more low bid can end talks." : "A very low bid, or a third low bid, can end talks."}</div>
           <LandmarkAtButton bbl={bbl} game={game} />
           {bidReady ? <>
+            <OfferPayer game={game} parcels={parcels} bbl={bbl} price={bid} />
             <div className="pf-lever-acts"><OwnerAction pending="Sending" className="btn btn-buy" disabled={!!noDeposit(bid) || !!refused} run={() => st().bidBlind(bbl, bid)}>Bid {usd(bid)}</OwnerAction></div>
             {refused && <div className="pf-buy-small pf-bad" role="alert">{refused}</div>}
             {shortNote}
@@ -990,11 +992,11 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   })();
   const { max, selected, prodDef, annualDs, annualDsAm, ioToBalloon, pending, closeProduct, closeLev } = select(picked, lev);
   const { principal, equity } = selected;
-  const split = fundSplitOf(game);
+  const split = fundSplitOf(game, parcels, bbl, offerPrice);
   const postedDeposit = !off && game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
   const fundPosted = postedDeposit > 0 ? (game.talks?.[bbl]?.fundDeposit ?? 0) : 0;
   const fundPurse = (game.fund?.cash ?? 0) + (game.fund?.uncalled ?? 0);
-  const { remaining, short, sponsorDue, fundShort } =
+  const { short, sponsorDue, fundShort } =
     purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse, game.cash, fundPosted);
   const noi = ip?.noi ?? 0;
   const dscrAm = annualDsAm > 0 ? noi / annualDsAm : null;
@@ -1074,17 +1076,17 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
           )}
         </div>
       )}
-      <FundSplit game={game} parcels={parcels} equity={equity} posted={postedDeposit - fundPosted} />
+      <FundChoice game={game} parcels={parcels} bbl={bbl} price={offerPrice} equity={equity} posted={postedDeposit} fundPosted={fundPosted} />
       {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} />}
       <LandmarkAtButton bbl={bbl} game={game} />
       <div className="pf-lever-acts">
         <button type="button" className="btn btn-buy" disabled={pending || short > 0} onClick={() => {
           if (off) useStore.getState().buyOff(bbl, closeProduct as never, closeLev);
           else useStore.getState().closeDeal(bbl, closeProduct, closeLev);
-        }}>{off ? "Buy" : "Close"}, {pending ? "updating" : `${usd(remaining)} due`}</button>
+        }}>{off ? "Buy" : "Close"}, {pending ? "updating" : closeWords(game, split, equity, postedDeposit, fundPosted)}</button>
         {!off && <CancelPurchaseButton bbl={bbl} deposit={postedDeposit} />}
       </div>
-      {!pending && short > 0 && <div className="pf-buy-small pf-bad">{usd(short)} short.{fundShort > 0 ? " The fund cannot cover its share. Lower it, or call capital." : ""}</div>}
+      {!pending && short > 0 && <div className="pf-buy-small pf-bad">{usd(short)} short.{fundShort > 0 ? " The fund cannot cover its share." : ""}</div>}
     </div>
   );
 }

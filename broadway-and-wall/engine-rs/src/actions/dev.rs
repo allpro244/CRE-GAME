@@ -55,13 +55,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             if let Some(l) = lender { o["lender"] = Value::String(l); }
             ret(o)
         }
-        "groundbreakPurse" | "groundbreakPurseForDesk" => {
+        "groundbreakPurse" => {
             let bbl = super::text(args, 0);
-            let desk = name == "groundbreakPurseForDesk";
             let (total, fund, closed) = lots::with_parcels(|p| {
                 let mut snap = lots::TownSnap::new(s, p);
                 let mut dv = streetmonth::DeskViews::new(p);
-                if desk { if let Some(x) = purse_for_desk(s, &mut dv, p, &mut snap, &bbl) { return x; } }
                 groundbreak_purse(s, &mut dv, p, &mut snap, &bbl)
             });
             ret(serde_json::json!({ "total": jnum(total), "fund": fund, "closed": closed }))
@@ -854,16 +852,11 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
         return Outcome::err(format!("Equity short {} at closing. Equity and loan fees that day are {} of {} in total{site_note}. Reduce floors or coverage, or raise cash.",
             money(day_one + site_due - fundable), money(day_one), money(plan.equity + plan.points_cost)));
     }
-    // read before the closing moves money: the land's mark, the study, the fund's allocation
+    // read before the closing moves money: the land's mark and the study
     let land_mark = crate::jsnum::round(credit::owned_holding_value(s, &mut dv, p, &mut snap, &h0));
     let lines = devplan::use_lines(&rec, &s.econ, &plan);
     let contract_noi = crate::jsnum::max(0.0, plan.stab_noi - plan.market_noi * plan.market_share);
     let said = said_at(s.month.0, &plan, &lines, h0.devDraft.as_ref().and_then(|d| d.study.as_ref()), contract_noi);
-    {
-        let share = if matches!(crate::month::sale::vehicle_of(s, &h0), Some(crate::month::sale::Vehicle::Fund)) { 1.0 } else { crate::month::fund::co_share_on(s, &h0) };
-        let entitled = crate::month::buy::fund_entitlement(s, plan.equity);
-        if outside <= 0.0 { crate::month::buy::record_allocation(s, bbl, &rec.address, plan.equity, share, entitled); }
-    }
     let projected = crate::month::claimjob::projected_dev_irr(&plan);
     if let Some(l) = s.deedCf.as_mut().and_then(|d| d.get_mut(bbl)) { l.plan = Some(DeedLedgerPlan { irr: JsNum(projected) }); }
     // THE SYNDICATE IS FORMED AT THE CLOSE, before its cheques are booked; `bridge` fronts the investors' share of
@@ -1033,19 +1026,6 @@ fn tier_profit(p: &Value) -> f64 {
     };
     noi / (exit / 100.0 + gap) - f("basisTotal") - p.get("leaseUpForgone").and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
-/// dev.ts groundbreakPurseForDesk's own case: a lot the sponsor owns alone with a fund share set on the desk (the
-/// fund buys its share of the site first); None for every other lot (groundbreakPurse's).
-fn purse_for_desk(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<(f64, bool, Option<String>)> {
-    let split = crate::month::buy::fund_split_of(s);
-    let h0 = s.holdings.get(bbl)?;
-    let fund = s.fund.as_ref().and_then(|f| f.val())?.clone();
-    if !(split > 0.0) || h0.fundOwned == Some(true) || h0.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || h0.jv.is_some()
-        || s.syndications.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return None; }
-    let fund_purse = crate::jsnum::max(0.0, fund.cash.0) + crate::jsnum::max(0.0, fund.uncalled.0);
-    let total = if split >= 1.0 { fund_purse } else { crate::jsnum::min(credit::fundable_now(s, dv, p, snap, true) / (1.0 - split), fund_purse / split) };
-    Some((crate::jsnum::max(0.0, total), split >= 1.0, None))
-}
-
 /// dev.ts classBuildCostPsf: a gross foot of the class built today, ex land, on the three-floor reference shell.
 fn class_build_cost_psf(ci: f64, k: &str) -> f64 {
     let i = crate::month::devplan::class_ix(k);

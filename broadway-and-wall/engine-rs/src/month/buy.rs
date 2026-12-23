@@ -47,11 +47,28 @@ fn live_fund(s: &GameState) -> Option<&PlayerFund> {
     let f = s.fund.as_ref().and_then(|f| f.val())?;
     if f.settled == Some(true) || s.month.0 > f.investEndM.0 { None } else { Some(f) }
 }
-/// fund.ts fundSplitOf: the fund's share of the next purchase, 0-1, while the vehicle is investing.
-pub fn fund_split_of(s: &GameState) -> f64 {
-    if live_fund(s).is_none() { return 0.0; }
-    let v = s.fundSplit.map(|v| v.0).unwrap_or(if s.fundPay == Some(true) { 1.0 } else { 0.0 });
-    if v.is_finite() { max(0.0, min(1.0, v)) } else { 0.0 }
+/// fund.ts fundSplitOf: the fund's share of this purchase, 0-1, while the fund is buying. Your pick on the deal; else
+/// the split a save or a test set for the next deal; else the fund, when it can pay for all of it with the largest
+/// loan in town, and you when it cannot.
+pub fn fund_split_of(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: f64) -> f64 {
+    let Some(f) = live_fund(s) else { return 0.0 };
+    let set = s.fundPicks.as_ref().and_then(|m| m.get(bbl)).copied().or(s.fundSplit).map(|v| v.0).or(s.fundPay.map(|on| if on { 1.0 } else { 0.0 }));
+    if let Some(v) = set { return if v.is_finite() { max(0.0, min(1.0, v)) } else { 0.0 }; }
+    // (a deposit it has already paid is its money too)
+    let posted = s.talks.as_ref().and_then(|t| t.get(bbl)).and_then(|t| t.fundDeposit).map_or(0.0, |v| v.0);
+    let have = max(0.0, f.cash.0) + max(0.0, f.uncalled.0) + posted;
+    let mut c = s.clone();
+    if buy_quote(&mut c, p, bbl, price, "cash", 1.0).equity <= have { return 1.0; }
+    let can = super::quote::products().any(|d| !d.mezz && { let q = buy_quote(&mut c, p, bbl, price, d.id, 1.0); q.principal > 0.0 && q.equity <= have });
+    if can { 1.0 } else { 0.0 }
+}
+/// The deal's split, kept on the deal: what you or the default chose, from the deposit to the closing.
+pub fn pick_split(s: &mut GameState, bbl: &str, split: f64) {
+    if live_fund(s).is_some() { s.fundPicks.get_or_insert_with(crate::state::JsMap::new).set(bbl, JsNum(split)); }
+}
+/// The deal is over, bought or lost: its pick goes with it.
+pub fn drop_pick(s: &mut GameState, bbl: &str) {
+    if let Some(m) = s.fundPicks.as_mut() { m.remove(bbl); if m.is_empty() { s.fundPicks = None; } }
 }
 /// fund.ts fundEntitlement: the share of a purchase's equity the fund's LPA gives it.
 pub fn fund_entitlement(s: &GameState, equity: f64) -> f64 {

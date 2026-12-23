@@ -83,7 +83,7 @@ for (const [split, name] of [[1, "fund"], [0.6, "mixed"]]) {
     ok("walking away loses it for whoever paid", near(w.s.cash, r.s.cash) && near(w.s.fund.cash, r.s.fund.cash));
     balances("walk", r.s, w.s);
     for (const at of [split, split === 0 ? 1 : 0]) {
-      const c = E.closeDeal(set(r.s, (n) => { n.fundSplit = at; }), P, l.bbl, "cash", 1);
+      const c = E.closeDeal(set(r.s, (n) => { n.fundPicks[l.bbl] = at; }), P, l.bbl, "cash", 1);
       ok(`closing at ${at * 100}% puts each part on its own side`, !c.err && near(g.fund.cash + g.fund.uncalled - c.s.fund.cash - c.s.fund.uncalled, (g.cash + g.fund.cash + g.fund.uncalled - c.s.cash - c.s.fund.cash - c.s.fund.uncalled - (c.s.loc.balance - g.loc.balance)) * at, 5), c.err ?? "");
       if (!c.err) balances("closing", g, c.s);
     }

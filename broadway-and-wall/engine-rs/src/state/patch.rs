@@ -66,7 +66,7 @@ fields! { GameState;
     citySeed, cityIsland, citySize, cityLots, cityDev, cityPlan, cityParks, cityStreets, streams, households, economy,
     leasingPayables, asks, nextAskId, leaseReplies, nextTourId, syndications, synClosed, ffNetwork,
     feeIncomeYr, investorPool, fundHistory, recaps, poolEntry, rivalReputation, rivalDealTerms, builderFirms,
-    poolBindMs, entryProgress, raises, reputation, fundPay, fundSplit, fundConflicts, platformSales, takePrivate,
+    poolBindMs, entryProgress, raises, reputation, fundPay, fundSplit, fundPicks, fundConflicts, platformSales, takePrivate,
     fundFailedM, founderBids, retiredHolders, holderIds, deedHolder, quietMs, opsPolicy, minLeaseDefault, lastTradeM, landKept,
     firmStock0, dryHist, firmLive0, registerMix, holderAlloc, deedSalt, openingPipelineSeeded, recordPlan, lowballMs,
     btsProspects, lastUnsolicitedM, talks, negs, builders, nextBuilderId, builderOpenings, firstCloseYr, cityPlans,

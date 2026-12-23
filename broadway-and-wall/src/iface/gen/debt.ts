@@ -10,7 +10,6 @@ export const buyRateCap: typeof T.buyRateCap = via("buyRateCap", {"ret":"act","a
 export const capStrikeFor: typeof T.capStrikeFor = via("capStrikeFor", {"ret":"read","args":["state","json"],"none":0});
 export const covenantNoiYr: typeof T.covenantNoiYr = via("covenantNoiYr", {"ret":"read","args":["state","rec","holding"],"none":0});
 export const creditDiscount: typeof T.creditDiscount = via("creditDiscount", {"ret":"read","args":["state","json"],"none":0});
-export const deskAdvice: typeof T.deskAdvice = via("deskAdvice", {"ret":"read","args":["json","json","json"],"undef":true});
 export const dscr: typeof T.dscr = via("dscr", {"ret":"read","args":["rec","state","holding"],"none":null});
 export const equityCureNeed: typeof T.equityCureNeed = via("equityCureNeed", {"ret":"read","args":["rec","state","holding","parcels","json"],"none":0});
 export const holdMaxOf: typeof T.holdMaxOf = via("holdMaxOf", {"ret":"read","args":["state","json"],"undef":true});

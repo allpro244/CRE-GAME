@@ -33,6 +33,7 @@ import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
 import { Effect, Lever, Acts, Short, type Fx, type P } from "./Bench";
 import { OnStage } from "./Stage";
+import { OwnerPays } from "@/ui/panels/FundSplit";
 import { LineChart } from "@/ui/Chart";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -234,6 +235,7 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
         {cure > 0 && amt < cure ? `${usd(cure - amt)} short of a cure. ` : ""}
       </>} />
       {blocked && <div className="pf-lever-text pf-bad">{blocked}</div>}
+      <OwnerPays game={game} parcels={parcels} bbl={bbl} due={cost} what="building" />
       {!blocked && <Short need={cost} have={room} />}
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={amt <= 0 || !!blocked || cost > room}

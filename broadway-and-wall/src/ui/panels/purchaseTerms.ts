@@ -62,9 +62,8 @@ export const fixed = (x: number, digits: number): string => x.toFixed(digits).re
 /** The dollars that leave your hands the day a price is agreed. */
 export const depositAt = (price: number) => Math.round(price * DEPOSIT_PCT);
 
-/** Why a price cannot be agreed today: the deposit is paid from cash and the line of credit on the spot. */
-export function depositShortLine(price: number, purse: number, cash = 0): string | null {
-  const due = depositAt(price);
+/** Why a price cannot be agreed today: your part of the deposit is paid from cash and the line of credit on the spot. */
+export function depositShortLine(price: number, purse: number, cash = 0, due = depositAt(price)): string | null {
   return due > purse ? `Deposit on ${usd(price)}: ${usd(due)}. ${cash < 0 ? `Cash is overdrawn ${usd(-cash)}` : `Available: ${usd(Math.max(0, purse))}`}.` : null;
 }
 

@@ -70,6 +70,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 else if cr < target * 0.45 { ("far short of capital: lending to nobody", true) }
                 else if cr < target * 0.7 { ("short of capital: lending very little", true) }
                 else if l.delinquent.0 > 0.055 { ("working out problem loans", true) }
+                else if let Some(w) = crate::month::creditnews::standing(s).into_iter().find(|d| d.name == l.name).and_then(|d| match d.now { "less" => Some("making smaller loans"), "stopped" => Some("making no new loans"), _ => None }) { (w, false) }
                 else if cr > target * 1.25 && l.delinquent.0 < 0.02 { ("plenty of money and looking for loans to make", false) }
                 else { ("lending as usual", false) };
             ans(json!({ "word": word, "bad": bad }))

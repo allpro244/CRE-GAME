@@ -22,6 +22,7 @@ import { YourCash } from "@/ui/panels/BanksDesk";
 import { tabCounts } from "@/ui/desks";
 import "@/ui/cleanup-capital.css";
 import { useNativeReads } from "@/state/nativeReads";
+import { useDeskView } from "@/ui/deskView";
 
 
 /**
@@ -194,7 +195,10 @@ export function DebtPage() {
   // decides what to do about their debt, and until now the only door to the
   // refinance desk was the property record or a row on the portfolio — two
   // screens away from the maturity ladder that tells you which loan needs it.
-  const [refiRow, setRefiRow] = useState<string | null>(null);
+  // The Lenders page opens it on a loan coming due (openViewOn).
+  const [asked, , linked] = useDeskView<string>("debt", "", Object.keys(game.holdings));
+  const [refiRow, setRefiRow] = useState<string | null>(asked || null);
+  useEffect(() => { if (linked) setRefiRow(asked || null); }, [linked]);
   // The panel opens under the whole table, often a screen away from the button that opened it.
   const refiRef = useRef<HTMLDivElement>(null);
   const showRefi = () => refiRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });

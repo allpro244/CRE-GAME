@@ -387,8 +387,7 @@ pub fn tick_lenders(s: &mut GameState) {
         let window_shut = !conduit_ok;
         let was = s.econ.debtShut == Some(true);
         let shut = if was { window_shut && st <= -0.15 } else { window_shut && st <= -0.5 };
-        if shut && !was { news(s, NewsItemKind::Warn, "Lending has all but stopped: nobody is buying commercial mortgage bonds (CMBS), banks lend only to borrowers they know, and offers are withdrawn.".into(), None); }
-        if !shut && was { news(s, NewsItemKind::Event, "Lenders are offering loans again, to fewer borrowers and at higher rates.".into(), None); }
+        // its news is the standards' own (creditnews.rs band_month), told the month they cross
         s.econ.debtShut = Some(shut);
     }
     tick_receivership(s);
@@ -436,6 +435,7 @@ pub fn tick_lenders(s: &mut GameState) {
     price_desks(s);
     credit_window(s);
     s.econ.constructionAppetite = Some(JsNum(fixed(lender_appetite(s, T::CONSTRUCTION_LENDER), 4)));
+    super::creditnews::month(s);
 }
 
 fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Totals>, panic: f64, price_level: f64, month: f64) {
@@ -572,6 +572,13 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     // capital rations below target and is neutral above it; no cap (lenders.ts, step 6)
     let cap_fac = max(0.0, min(1.0, (raw - 0.55) / 0.45));
     l.appetite = JsNum(cap_fac * nim_fac * watch_fac * liq_fac * (if kind == "conduit" { max(0.25, min(1.0, nw)) } else { 1.0 }));
+    {
+        use super::creditnews::Brake;
+        let share = |x: f64| if l.book.0 > 0.0 { x / l.book.0 } else { 0.0 };
+        let bonds = if kind == "conduit" { max(0.25, min(1.0, nw)) } else { 1.0 };
+        super::creditnews::held_back(s, l, &[(cap_fac, Brake::Capital(raw)), (nim_fac, Brake::Margin(nim, break_even, expected_loss(l, "income"))), (watch_fac, Brake::Late(share(named.defaulted), share(named.watch))),
+            (liq_fac, Brake::Savers(flow)), (bonds, Brake::Bonds(nw))]);
+    }
 
     if month % 12.0 == 0.0 && month > 0.0 {
         if let Some(y) = &l.incYr {
@@ -635,11 +642,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
             format!("{}% of their loans had stopped paying, against a {}% capital target.", pct1(delinq), to_fixed(target * 100.0, 1))
         };
         raise_bank_alert(s, l.yours.0 > 0.0 || was_ours, format!("{} has been closed", l.name), body.into(), detail);
-    } else if l.appetite.0 < 0.15 && l.shutNoted != Some(true) {
-        l.shutNoted = Some(true);
-        news(s, NewsItemKind::Warn, format!("{} stopped lending: {}% of its loans are not paying and it is short of capital.", l.name, pct1(l.delinquent.0)), None);
     }
-    if l.shutNoted == Some(true) && l.appetite.0 >= 0.30 { l.shutNoted = None; }
 }
 
 /// priceDesks: every desk's price parts, who is winning the town's lending, and a desk's price move said why.
@@ -712,7 +715,6 @@ fn credit_window(s: &mut GameState) {
         culprits.truncate(2);
         culprits.retain(|x| x.1 > 0.0);
         let mut causes = Vec::new();
-        let mut names = Vec::new();
         for &(i, _) in &culprits {
             let l = s.lenders.as_ref().unwrap()[i].clone();
             let tgt = max(0.01, cap_ratio_target(&l.name));
@@ -724,16 +726,11 @@ fn credit_window(s: &mut GameState) {
             };
             let causes_l = [l.lossWhy.map(|v| v.0), l.pitchWhy.map(|v| v.0)];
             causes.push(Some(why(s, bank_ev("bank.appetite", &l, n, t), &causes_l)));
-            names.push(l.name.clone());
         }
         let n = nmap(&[("creditIdx", fixed(next, 3)), ("was", fixed(noted, 3)), ("bankApp", oo(s.bankApp, 0.0))]);
         let t = format!("Credit window {} to {} (from {}) · the lenders' appetite {}", if tight { "tightens" } else { "eases" }, to_fixed(next, 2), to_fixed(noted, 2), to_fixed(sys_app, 2));
         let ev = Ev { k: (if tight { "credit.tighten" } else { "credit.ease" }).into(), a: Some(WhyEventA::Bank), aid: None, name: None, bbl: None, n: Some(n), t, m: None };
-        let id = why(s, ev, &causes);
-        if tight {
-            let who = if names.is_empty() { "the lenders".to_string() } else { names.join(" and ") };
-            news(s, NewsItemKind::Info, format!("Lenders tightening: {} pulling back. The credit window falls from {} to {}.", who, to_fixed(noted, 2), to_fixed(next, 2)), Some(id));
-        }
+        why(s, ev, &causes);
         s.creditNoted = Some(JsNum(fixed(next, 3)));
     } else if s.creditNoted.is_none() { s.creditNoted = Some(JsNum(fixed(next, 3))); }
 }

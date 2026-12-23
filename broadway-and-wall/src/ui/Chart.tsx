@@ -63,7 +63,7 @@ function ticks(lo: number, hi: number, want = 4): number[] {
 }
 
 export function LineChart({
-  series: allSeries, height = 132, yFmt = fmtNum, bands = [], xLabels, zeroBase = false, split, xAt, toggle = false, dotAt,
+  series: allSeries, height = 132, yFmt = fmtNum, bands = [], bandsLeft = false, xLabels, zeroBase = false, split, xAt, toggle = false, dotAt,
 }: {
   series: Series[];
   /** Click a legend entry to hide or show that series; the axis rescales to what is shown. */
@@ -71,6 +71,8 @@ export function LineChart({
   height?: number;
   yFmt?: (v: number) => string;
   bands?: RefBand[];
+  /** Write the bands' names at the left, for a line that reaches them today. */
+  bandsLeft?: boolean;
   xLabels?: [string, string];
   zeroBase?: boolean;
   /** index at which history ends and projection begins */
@@ -176,7 +178,7 @@ export function LineChart({
       {bands.map((b, i) => (
         <g key={"b" + i}>
           <line x1={PAD_L} x2={W - PAD_R} y1={py(b.at)} y2={py(b.at)} stroke={b.color ?? "#a8402e"} strokeWidth={1.1} strokeDasharray="5 4" opacity={0.8} />
-          {b.label && <text x={W - PAD_R} y={py(b.at) - 2.5} textAnchor="end" fontSize={10} fill={b.color ?? "#a8402e"}>{b.label}</text>}
+          {b.label && <text x={bandsLeft ? PAD_L + 5 : W - PAD_R} y={py(b.at) - 2.5} textAnchor={bandsLeft ? "start" : "end"} fontSize={10} fill={b.color ?? "#a8402e"}>{b.label}</text>}
         </g>
       ))}
       {split !== undefined && split > 0 && (

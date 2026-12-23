@@ -110,9 +110,9 @@
   background: var(--surface-1);
   color: var(--text);
   border: 1px solid var(--border);
-  border-top: 4px solid var(--accent-bright);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-3);
+  text-align: left;
 }
 .app .delivery-kicker { margin-bottom: 8px; }
 .app .delivery-title {
@@ -120,24 +120,15 @@
   color: var(--text);
 }
 .app .delivery-meta { color: var(--text-3); }
-.app .year-review-card { max-width: min(540px, calc(100vw - 32px)); }
-.app .year-review-verdict { font-size: var(--fs-xl); }
-.app .year-review-grid {
-  gap: 0;
-  margin-top: 6px;
-  font-size: var(--fs-sm);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+/* the year in tables is taller than a small window: the card scrolls, its buttons stay */
+.app .year-review-card {
+  max-width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - var(--topbar-h, 56px) - 80px); overflow-y: auto;
+  cursor: default;
 }
-.app .year-review-grid > span { padding: 7px 12px; border-bottom: 1px solid var(--border); }
-.app .year-review-grid > span:nth-child(odd) { color: var(--text-3); background: var(--surface-2); font-family: var(--font-ui); }
-.app .year-review-grid > span:nth-last-child(-n + 2) { border-bottom: 0; }
-.app .year-review-grid .pos { color: var(--pos); }
-.app .year-review-grid .neg { color: var(--neg); }
-.app .year-review-miles { color: var(--accent); font-family: var(--font-display); font-weight: 600; }
-.app .year-review-next { color: var(--text-2); }
-.app .delivery-stamp .btn-row { justify-content: center; margin-top: 18px; }
+.app .delivery-stamp .tb { margin-top: 12px; }
+.app .delivery-stamp .tb .n { white-space: normal; }
+.app .delivery-stamp .btn-row { justify-content: flex-start; margin-top: 16px; }
+.app .year-review-card > .btn-row { position: sticky; bottom: -22px; z-index: 1; margin-bottom: -22px; padding: 8px 0 22px; background: var(--surface-1); }
 .app .next-goals-row .start-goal {
   color: var(--text);
   background: var(--surface-2);
@@ -151,8 +142,6 @@
 /* ---------- game over ---------- */
 .app .gameover-page { padding: 36px 8px 8px; }
 .app .gameover-page .page-title { font-size: 20px; }
-.app .gameover-page .stat-strip { margin-top: 18px; }
-.app .gameover-events li { border-top-color: var(--border); }
 
 /* ---------- search palette ---------- */
 .app .palette-backdrop { background: var(--scrim);}

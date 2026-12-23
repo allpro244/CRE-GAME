@@ -395,7 +395,7 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
       let was = "";
       // (signed, a lower price or gone: the buyer checks its numbers first, and each is its answer)
       await press(state, { kind: "accept a bid", name: bbl, ready: async () => { await bid(bbl); await poke(() => btn(`${FILE} .pf-bid`, /^Accept/)); was = JSON.stringify(sale(bbl) ?? null); },
-        find: () => btn(CARD, /^Yes, sign the contract/), done: () => JSON.stringify(sale(bbl) ?? null) !== was && !document.querySelector(CARD) });
+        find: () => btn(CARD, /^Sign contract/), done: () => JSON.stringify(sale(bbl) ?? null) !== was && !document.querySelector(CARD) });
     }
     await cityFirst();
 

@@ -47,7 +47,7 @@ export function loadRuns(): RunRecord[] {
 function townOf(g: GameState): string {
   const island = g.cityIsland ?? "";
   const named = g.citySeed !== undefined ? cityName(island, g.citySeed) : "";
-  return named || cityList().find((c) => c.id === island)?.name || "The town";
+  return named || cityList().find((c) => c.id === island)?.name || "Unnamed city";
 }
 
 export function recordRun(g: GameState) {

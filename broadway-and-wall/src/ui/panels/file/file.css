@@ -557,7 +557,7 @@
   }
 }
 /* THE BUILD DESK HAS THE WHOLE PAGE: the drawing and the design's pictures on the left, the building in the middle at the
-   full height of the window, the money on the right. Nothing on it scrolls but the pictures and the levers, so the
+   full height of the window, the money on the right. The two sides have the larger share of the width. Nothing on it scrolls but the pictures and the levers, so the
    building, its price and Break ground are always in sight. Its bar stands in the page's own head (RoomBar). */
 .page-tools { display: none; }
 .page-property:has(.pf-room) .page-tools { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
@@ -580,7 +580,7 @@
   .app .page-property:has(.pf-room) .page-kicker { display: none; }
   .app .page-property:has(.pf-room) .page-title { font-size: 21px; white-space: nowrap; }
   .page-property:has(.pf-room) .page-tools { flex-wrap: nowrap; }
-  .pf-room { flex: 1 1 0; min-height: 0; grid-template-columns: clamp(356px, 25.5vw, 640px) minmax(0, 1fr) clamp(320px, 18.5vw, 500px); grid-template-rows: minmax(0, 1fr); gap: 16px; }
+  .pf-room { flex: 1 1 0; min-height: 0; grid-template-columns: clamp(356px, 38vw - 150px, 880px) minmax(0, 1fr) clamp(320px, 29vw - 60px, 720px); grid-template-rows: minmax(0, 1fr); gap: 16px; }
   .pf-room > .pf-usepick { grid-column: 1 / -1; }
   .pf-room .pf-studio-model { height: auto; min-height: 0; }
   .pf-room .pf-design { flex: 1; min-height: 0; }
@@ -603,6 +603,9 @@
 .pf-room .scheme-viewer-cap { left: 14px !important; top: 12px !important; font-size: 13px; }
 .pf-room .scheme-viewer-cap b { display: block; font-family: var(--serif); font-size: 21px; font-weight: 650; line-height: 1.2; }
 .pf-room .scheme-viewer-acts { right: 10px !important; bottom: 10px !important; }
+/* (these lie on a picture that is pale in either theme, so none of them may be see-through) */
+.app .scheme-viewer-acts .btn { background: var(--surface-1); }
+.app .scheme-viewer-acts .btn.btn-on { background: color-mix(in srgb, var(--accent) 30%, var(--surface-1)); color: var(--text); }
 /* the picture fills the view and never sets its size (it has the shape of the view it was drawn for) */
 .pf-studio-model .scheme-viewer-canvas, .pf-3d .scheme-viewer-canvas { position: relative; }
 .pf-studio-model .scheme-viewer-canvas > img, .pf-3d .scheme-viewer-canvas > img { position: absolute; inset: 0; }

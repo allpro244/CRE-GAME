@@ -5,6 +5,8 @@
   position: fixed; inset: 0; z-index: 78; background: var(--scrim);
   display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px 16px; overflow-y: auto;
 }
+/* opened from a letter: over the letter, which waits behind it as it was left */
+.biz-over { z-index: 96; }
 .biz-sheet {
   width: min(760px, 100%); background: var(--surface-1); color: var(--text);
   border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-3);

@@ -60,13 +60,14 @@ pub fn settle_reo_surplus(s: &mut GameState, bbl: &str, x: Option<&crate::state:
     if !(rest > 0.0) { return; }
     for j in x.juniors.iter().flatten() {
         let amt = min(rest, round(j.amt.0));
-        if amt > 0.0 { pay_surplus(s, &j.to, amt); }
+        if amt > 0.0 { pay_surplus(s, &j.to, amt, bbl); }
         rest -= amt;
         if rest <= 0.0 { return; }
     }
-    pay_surplus(s, &x.owner, rest);
+    pay_surplus(s, &x.owner, rest, bbl);
 }
-fn pay_surplus(s: &mut GameState, to: &str, amt: f64) {
+fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
+    let _ = bbl; // named by the money audit's postings (tools/qa-observer.mjs)
     if to == "player" {
         s.cash = JsNum(s.cash.0 + amt);
         super::fund::log_books(s, "sold", amt);

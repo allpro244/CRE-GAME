@@ -19,14 +19,14 @@ the Market and Competitors tables hold many names, so a high count there is most
 | 11 | Your building, overview | 344 | 93 | 238 |
 | 12 | Your building, history | 329 | 108 | 245 |
 | 13 | Your building, build | 320 | 91 | 246 |
-| 14 | Your building, convert | 318 | 91 | |
-| 15 | Buying page, facts drawer | 317 | 117 | |
+| 14 | Your building, convert | 318 | 91 | 246 |
+| 15 | Buying page, facts drawer | 317 | 117 | 306 |
 | 16 | Capital, debt | 301 | 86 | 347 |
 | 17 | Competitor firm page | 388 | 68 | 302 |
-| 18 | Year review | 137 | 32 | |
-| 19 | Lease letter card | 74 | 23 | |
+| 18 | Year review | 137 | 32 | 118 |
+| 19 | Lease letter card | 74 | 23 | 61 |
 | 20 | Command palette | 452 | 4 | 139 |
-| 21 | New game setup | 227 | 16 | |
+| 21 | New game setup | 227 | 16 | 124 |
 | 22 | Books | 352 | 107 | 232 |
 | 23 | Capital, banks | 220 | 71 | 170 |
 | 24 | Capital, investors | 203 | 43 | 188 |
@@ -38,7 +38,7 @@ the Market and Competitors tables hold many names, so a high count there is most
 | 30 | Competitors | 543 | 290 | 534 |
 | 31 | Buildings | 410 | 508 | 409 |
 | 32 | Map, top bar and rail | 245 | 70 | 181 |
-| 33 | Tenant sheet | 167 | 47 | |
+| 33 | Tenant sheet | 167 | 47 | 129 |
 | 34 | Industries | 195 | 190 | 150 |
 | 35 | Loans for sale | 150 | 21 | 93 |
 | 36 | Brokers | 158 | 12 | 110 |
@@ -46,10 +46,10 @@ the Market and Competitors tables hold many names, so a high count there is most
 | 38 | Settings | 110 | 4 | 186 |
 | 39 | Rankings | 113 | 206 | 111 |
 | 40 | Deals | 92 | 27 | 86 |
-| 41 | Keyboard card | 121 | 6 |  |
+| 41 | Keyboard card | 121 | 6 | 65 |
 | 42 | Saves | 56 | 16 | 63 |
 
-Blank: rewritten, not counted again. Primer, Debt, Settings and Saves hold more terms or warnings than prose, so they
+Primer, Debt, Settings and Saves hold more terms or warnings than prose, so they
 shrank least or grew: notes that were in hovers and change what the player sees moved onto the page.
 
 Rewritten from the source and not seen in the game: an active fund, delivery card, bankruptcy, ground lease form.

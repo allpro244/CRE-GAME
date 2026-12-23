@@ -29,8 +29,10 @@ import { flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, 
 import { ASK_MIN_PCT, askPctOfStance, askStanceOfPct, stanceOf, RENO_MONTHS, BUYOUT_PREMIUM, PART_LABEL } from "@/shared/value";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { currentAskPsfYr, currentPackage } from "@/iface/gen/absorption";
-import { isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt, marketedAgeM, brokerRead } from "@/iface/gen/leasing";
+import { isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt, marketedAgeM, exclusiveGainM } from "@/iface/gen/leasing";
 import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
+import { LEASE_TERM_M } from "@/shared/market";
+import { leaseUpMonthsOf } from "@/iface/gen/proforma";
 import { programCost, programEffect, partGrades, demolitionCost, replacementCost, maxBuildable } from "@/iface/gen/dev";
 import { PROGRAMS } from "@/shared/dev";
 import { partSchedule } from "@/iface/gen/capplan";
@@ -357,26 +359,32 @@ function MinSizeLever({ f }: P) {
   );
 }
 
-export function BrokerLever({ f, game, parcels }: P) {
+export function BrokerLever({ f, game }: P) {
   useNativeReads();
   const { h, bbl } = f;
-  // What a broker brings on the biggest empty leg against what it costs, $ a foot over one lease: the engine asks the
-  // firms looking today (streetmonth.rs house_read). A job under construction has no space to tour yet.
-  const read = game.developments[bbl] ? null : brokerRead(game, parcels, bbl);
-  const gain = read ? read.bargain + read.sooner : 0;
+  // THE SAME SUM EVERY FIRM ON THE STREET DOES (leasing.ts exclusivePays): how
+  // many months sooner a house would let the biggest empty leg, against what
+  // its extra points cost in months of rent on the market's term.
+  const leg = f.vac.filter((v) => v.avail > 0).sort((a, b) => b.avail - a.avail)[0];
+  const read = leg ? (() => {
+    const u = leg.use as BuiltClass;
+    const age = marketedAgeM(h, u, game.month);
+    const gain = exclusiveGainM(age, leaseUpMonthsOf(game.econ, u, 0, 0, game.econ.cityVac?.[u] ?? 0, false));
+    const cost = (EXCLUSIVE_FEE - TENANT_REP_FEE) * LEASE_TERM_M[u];
+    return { u, age, gain, cost, term: LEASE_TERM_M[u] / 12 };
+  })() : null;
   return (
     <>
       {read && (
         <div className="pf-lever-text">
-          On your empty {CLASS_LABEL[read.use]?.toLowerCase() ?? read.use} space, over a lease of {read.termM / 12} years, a broker would bring about ${gain.toFixed(2)}/sf:{" "}
-          {read.firms > 0 ? `$${read.bargain.toFixed(2)} from bargaining with the kind of firms looking now` : "nothing from bargaining, as no firm looking now would take it"}
-          {read.soonerM >= 0.05 ? `, and $${read.sooner.toFixed(2)} from letting it ${read.soonerM.toFixed(1)} months sooner` : ""}. The higher commission costs ${read.extra.toFixed(2)}/sf.
-          {gain > read.extra ? " Worth it here." : " Not worth it here."}
+          Your {CLASS_LABEL[read.u]?.toLowerCase() ?? read.u} space has been on the market {read.age >= 1 ? longFor(read.age) : "less than a month"}.{" "}
+          {read.gain >= 0.05 ? `A broker would let it about ${read.gain.toFixed(1)} months sooner` : "By now a broker would let it no sooner"}; the higher commission costs about {read.cost.toFixed(1)} months of rent on a {read.term}-year lease.
+          {read.gain > read.cost ? " Worth it here." : " Not worth it here."}
         </div>
       )}
       {game.developments[bbl]
         ? <div className="pf-lever-text">Tenants start to look about a third of the way through the job. With a leasing broker, every tenant's broker hears of the space then: about twice the interest in the first month, about 5% more over the job. The broker stays on when the building opens. Nothing to pay now: on each new lease the commission is {EXCLUSIVE_FEE * 100}% of the rent over the whole lease instead of {TENANT_REP_FEE * 100}%, paid when the building opens.</div>
-        : <div className="pf-lever-text">With a leasing broker, every tenant's broker in town hears of your empty space at once instead of over a few months: about twice the tours in the first month, about 7% more over a typical vacancy. The broker also bargains before a letter reaches you, so it opens at better terms. You can still counter. Nothing to pay now: on each new lease the commission is {EXCLUSIVE_FEE * 100}% of the rent over the whole lease, instead of the {TENANT_REP_FEE * 100}% the tenant's broker is paid anyway. Renewals stay at 2%.</div>}
+        : <div className="pf-lever-text">With a leasing broker, every tenant's broker in town hears of your empty space at once instead of over a few months: about twice the tours in the first month, about 7% more over a typical vacancy. Nothing to pay now: on each new lease the commission is {EXCLUSIVE_FEE * 100}% of the rent over the whole lease, instead of the {TENANT_REP_FEE * 100}% the tenant's broker is paid anyway. Renewals stay at 2%.</div>}
       <Acts>
         <button type="button" className={"btn btn-sm" + (h.broker ? "" : " btn-buy")} onClick={() => useStore.getState().broker(bbl, !h.broker)}>
           {h.broker ? "Let the broker go" : "Hire a leasing broker"}

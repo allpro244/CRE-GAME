@@ -15,7 +15,6 @@ export const buildSpecSuites: typeof T.buildSpecSuites = via("buildSpecSuites", 
 export const bumpOf: typeof T.bumpOf = via("bumpOf", {"ret":"read","args":["json"],"none":0});
 export const buyOutTenants: typeof T.buyOutTenants = via("buyOutTenants", {"ret":"act","args":["state","parcels","bbl"]});
 export const buyoutQuote: typeof T.buyoutQuote = via("buyoutQuote", {"ret":"read","args":["state","bbl"],"none":null});
-export const brokerRead: typeof T.brokerRead = via("brokerRead", {"ret":"read","args":["state","parcels","bbl"],"none":null});
 export const depositsHeld: typeof T.depositsHeld = via("depositsHeld", {"ret":"read","args":["state"],"none":0});
 export const exclusiveFeeRate: typeof T.exclusiveFeeRate = via("exclusiveFeeRate", {"ret":"read","args":["holding","json"],"undef":true});
 export const exclusiveGainM: typeof T.exclusiveGainM = via("exclusiveGainM", {"ret":"read","args":["json","json"],"none":0});

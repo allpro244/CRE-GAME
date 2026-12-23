@@ -422,10 +422,6 @@ export interface LOI {
         altJoint?: number;
         altPost?: number;
         altGive?: number;
-        /** with a leasing broker: what this letter opens at after the broker's bargaining, as a share of the post */
-        bid?: number;
-        /** and what the firm would have opened at with nobody bargaining */
-        firstBid?: number;
         /** the firm's worth here, in parts: mkt x cap x fit x ff - dist; joint = worth + exp - post - move + taste */
         why?: {
             mkt: number;

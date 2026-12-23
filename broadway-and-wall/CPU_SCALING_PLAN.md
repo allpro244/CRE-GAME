@@ -52,7 +52,8 @@ Graphics may scale freely: they are pictures, not the game.
 | The lenders' work of PR 1917 won back, and a count of a month's work on every engine PR | done, #1920, #1934, #1951, #1954: a quarter less work a month (report sections 27 to 29) |
 | The page's share of a month: a month's big fields cross when they are read | done, #1947: a third less of the page's thread |
 | A firm's loans found without walking the city's book | done, 4% on four cores (report section 30) |
-| Lot, borrower and lender names packed into numbers; the city's loans indexed by borrower in a second map; a talk's sides as an enum; only a month's text differences sent to the page; one codegen unit with fat LTO | tried and left out: nothing beyond the noise, or more work than saved (report sections 28 and 30) |
+| A long game's late months: a firm handing one building back asks from the weakest up, not all of them | done, 12% at year 40 (report section 31) |
+| Lot, borrower and lender names packed into numbers; the city's loans indexed by borrower in a second map; a talk's sides as an enum; only a month's text differences sent to the page; one codegen unit with fat LTO; the lender that could lend the most asked first | tried and left out: nothing beyond the noise, or more work than saved (report sections 28, 30 and 31) |
 | What one core still plays alone is spread thin, no function over 4% of it but the household register's own 9% | open |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |

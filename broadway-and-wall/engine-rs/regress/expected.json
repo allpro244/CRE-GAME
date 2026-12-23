@@ -3,15 +3,15 @@
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
   "fnv": "8f4015cc4500e9a4",
-  "month": 1.0,
-  "cash": 2505701.0,
+  "month": 1,
+  "cash": 2505701,
   "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
   "fnv": "b233438f863fa89c",
-  "month": 13.0,
+  "month": 13,
   "cash": 1856823.311777516,
   "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
  },
@@ -19,7 +19,7 @@
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
   "fnv": "a92cce17c7c35d8a",
-  "month": 61.0,
+  "month": 61,
   "cash": 1978081.538391622,
   "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
  },
@@ -27,7 +27,7 @@
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
   "fnv": "fd75282226e0cb5f",
-  "month": 121.0,
+  "month": 121,
   "cash": 988518.1901137688,
   "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
  },
@@ -35,7 +35,7 @@
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
   "fnv": "729fb249206820b4",
-  "month": 240.0,
+  "month": 240,
   "cash": 138034.3989228496,
   "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
  }

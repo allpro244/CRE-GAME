@@ -260,8 +260,8 @@ export async function importSaveText(text: string, slot: string): Promise<{ slot
       }
       return val;
     });
-  } catch { return { err: "That file could not be read as a save." }; }
-  if (doc?.kind !== "broadway-and-wall-save" || !doc.state) return { err: "That file is not a Broadway & Wall save." };
+  } catch { return { err: "Cannot read that file." }; }
+  if (doc?.kind !== "broadway-and-wall-save" || !doc.state) return { err: "Not a Broadway & Wall save." };
   await saveGame(slot, doc.state);
   return { slot };
 }

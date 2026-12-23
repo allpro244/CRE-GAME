@@ -12,9 +12,7 @@ import { OwnerStatement } from "@/ui/panels/OwnersDesk";
 import { firmName } from "@/iface/gen/firm";
 import { usd, sf } from "@/ui/format";
 import { SECTOR_LABEL } from "@/shared/market";
-import { START_YEAR } from "@/shared/types";
-import { plain } from "@/ui/panels/markets/Today";
-import { bankSale, Row, CONDITION_WORD } from "@/ui/panels/shared";
+import { bankSale, CONDITION_WORD } from "@/ui/panels/shared";
 import { TakePrivateDesk, TakenPrivateRecord } from "@/ui/panels/TakePrivateDesk";
 import { HeadlinerStrip, RaceChart, FirmPage, StreetTicker } from "@/ui/panels/CompetitorCards";
 import { labelOf } from "@/iface/gen/storyline";
@@ -121,8 +119,8 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     const view = ownerById(game, parcels, r.id);
     return (
       <div ref={cardRef} data-firm={r.id}>
-        <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 6 }}>
-          <button type="button" className="btn btn-sm" onClick={() => { setOpen(null); useStore.getState().openFirm(null); }}>← All firms</button>
+        <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 8 }}>
+          <button type="button" className="btn btn-sm" onClick={() => { setOpen(null); useStore.getState().openFirm(null); }}>All firms</button>
           <div className="page-section" style={{ margin: 0 }}>{r.name}</div>
           <span className="dim">{statusOf(r, m)}</span>
         </div>
@@ -139,53 +137,42 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                     running against, a book that fills and empties, a capital
                     plan it can be short of the cash for, and partners it has
                     already paid. */}
-                <div className="grid" style={{ margin: "6px 0" }}>
-                  {/* a firm that is gone owns nothing: no debt limit, space or condition to show */}
-                  {!dead && <>
-                  <Row k="Most debt" v={`${(mindOf(game, r).ltvMax * 100).toFixed(0)}% of value`} bad={m.ltv > mindOf(game, r).ltvMax}
-                    title="The most it is allowed to owe, as a share of what its buildings are worth" />
-                  {r.occ !== undefined && (
-                    <Row k="Space let, all buildings" v={`${(r.occ * 100).toFixed(0)}%`} warn={r.occ < 0.8} />
-                  )}
-                  <Row k="Condition of its buildings"
-                    v={`${CONDITION_WORD[rivalCondition(r)]} · ${usd(r.capexYr ?? 0)} spent on them this year`}
-                    warn={(r.condIdx ?? 1) < 0.55} />
-                  </>}
-                  <Row k="Paid out to its owners so far" v={usd(r.distributed ?? 0)}
-                    title="Money that has left the firm for good" />
-                  <Row k="Founded" v={r.bornM > 0 ? monthLabel(r.bornM) : `before ${START_YEAR}`} />
-                  {r.spawnedFrom && (
-                    <Row k="Started by people from" v={r.spawnedFrom.firmName} />
-                  )}
-                </div>
+                <table className="tb">
+                  <tbody>
+                    {/* a firm that is gone owns nothing: no space or condition to show */}
+                    {!dead && r.occ !== undefined && <tr><td>Leased</td><td className={"n" + (r.occ < 0.8 ? " warn" : "")}>{(r.occ * 100).toFixed(0)}%</td></tr>}
+                    {!dead && <tr><td>Building condition</td><td className={"n" + ((r.condIdx ?? 1) < 0.55 ? " warn" : "")}>{CONDITION_WORD[rivalCondition(r)]}</td></tr>}
+                    {!dead && <tr><td>Capex, this year</td><td className="n">{usd(r.capexYr ?? 0)}</td></tr>}
+                    <tr><td>Distributions to date</td><td className="n">{usd(r.distributed ?? 0)}</td></tr>
+                    {r.spawnedFrom && <tr><td>Founders came from</td><td className="n">{r.spawnedFrom.firmName}</td></tr>}
+                  </tbody>
+                </table>
                 {/* WHAT THEY HAVE IN THE GROUND: money spent, debt drawn,
                     nothing earning — and the space coming for your tenants. */}
                 {(() => {
                   const jobs = (game.cityJobs ?? []).filter((j) => j.firmId === r.id);
                   if (!jobs.length) return null;
                   return (
-                    <>
-                      <div className="page-section" style={{ marginTop: 4 }}>
-                        Under construction · {jobs.length}
-                      </div>
-                      <div className="mini-list">
+                    <div className="tb-scroll"><table className="tb">
+                      <thead><tr><th>Under construction</th><th>Type</th><th className="n">Area</th><th className="n">Floors</th><th className="n">Built</th><th className="n">Opens</th><th className="n">Debt</th></tr></thead>
+                      <tbody>
                         {jobs.map((j) => {
                           const rec = resolveRec(parcels, game, j.bbl);
                           const pct = Math.min(100, Math.max(0, ((game.month - j.startM) / Math.max(1, j.deliverM - j.startM)) * 100));
                           return (
-                            <button key={j.bbl} className="neighbor"
-                              onClick={(ev) => { ev.stopPropagation(); focus(j.bbl, true); }}>
-                              <span className="neighbor-addr">{rec?.address ?? j.bbl}</span>
-                              <span className="neighbor-meta">
-                                {sf(j.sf)} {(SECTOR_LABEL[j.use as keyof typeof SECTOR_LABEL] ?? "mixed use").toLowerCase()} · {j.floors} floor{j.floors === 1 ? "" : "s"} · {pct.toFixed(0)}% built ·{" "}
-                                {j.orphaned ? "work stopped, the builder walked away" : `opens ${monthLabel(j.deliverM)}`}
-                                {j.debt ? ` · ${usd(j.debt)} borrowed` : ""}
-                              </span>
-                            </button>
+                            <tr key={j.bbl}>
+                              <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); focus(j.bbl, true); }}>{rec?.address ?? j.bbl}</button></td>
+                              <td>{SECTOR_LABEL[j.use as keyof typeof SECTOR_LABEL] ?? "Mixed use"}</td>
+                              <td className="n">{sf(j.sf)}</td>
+                              <td className="n">{j.floors}</td>
+                              <td className="n">{pct.toFixed(0)}%</td>
+                              <td className={"n" + (j.orphaned ? " neg" : "")}>{j.orphaned ? "Stopped, builder gone" : monthLabel(j.deliverM)}</td>
+                              <td className="n">{j.debt ? usd(j.debt) : ""}</td>
+                            </tr>
                           );
                         })}
-                      </div>
-                    </>
+                      </tbody>
+                    </table></div>
                   );
                 })()}
               </>
@@ -215,7 +202,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     {
       id: YOU, name: firmName(game), you: true, dead: false, capital: "Yours", bldgs: mine.buildings, gav: mine.gav,
       debt: mine.debt, eq: playerEquity, ltv: mine.gav > 0 ? mine.ltv : null, cash: mine.cash, deals: yours,
-      status: `${rank} of ${live.length + 1} by net worth (${live.length} competitors and you)`, from: "",
+      status: `${rank} of ${live.length + 1} by net worth`, from: "",
     },
     ...marked.map(({ r, m }): FirmRow => {
       const dead = r.failedM !== undefined;
@@ -230,8 +217,8 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   const ep = firmEntryPitch(game);
   const streetOpen = ep.leverage > 0 && ep.product > 0 && ep.pitch > 0;
   const entryWhy = !streetOpen
-    ? ep.leverage <= 0 ? "Buildings earn less than loans cost, so investors will not back a new firm." : "Firms have bought and sold nothing in 12 months, so investors will not back a new one."
-    : `Buildings earn more than loans cost, and ${ep.firms} firm${ep.firms === 1 ? "" : "s"} made ${ep.traded} deal${ep.traded === 1 ? "" : "s"} in 12 months, so investors will back a new firm.${ep.thin > 1.15 ? " There are few bidders now." : ""}`;
+    ? ep.leverage <= 0 ? "No, cap rates are below loan rates" : "No, no deals in 12 mo"
+    : `Yes, ${ep.traded} deal${ep.traded === 1 ? "" : "s"} by ${ep.firms} firm${ep.firms === 1 ? "" : "s"} in 12 mo`;
   const bids = game.founderBids ?? [];
   const board = [{ name: firmName(game), eq: playerEquity }, ...live.map((x) => ({ name: x.r.name, eq: rivalEquity(x.m, x.r) }))]
     .sort((a, b) => b.eq - a.eq);
@@ -239,30 +226,27 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     <>
       {/* A BOARD THAT HAS COME TO YOU — the inbox item lands here. */}
       {approach && (
-        <div className="hint" style={{ borderLeft: "3px solid var(--accent, #8a6d1f)", paddingLeft: 8, cursor: "pointer" }}
-          title={plain(approach.why)} onClick={() => setOpen(approach.firmId)}>
-          {approach.name} offers you the whole firm for {usd(approach.ask)}. The offer ends in {monthLabel(approach.expiresM)}. Click to see it.
+        <div className="btn-row" style={{ alignItems: "center", margin: "0 0 12px" }}>
+          <span><b>{approach.name}</b> offers you the whole firm for {usd(approach.ask)}. Expires {monthLabel(approach.expiresM)}.</span>
+          <button type="button" className="btn" onClick={() => setOpen(approach.firmId)}>Review</button>
         </div>
       )}
-      <div className="grid" style={{ marginBottom: 8 }}>
-        <Row k="Size rank among firms" v={`${rank} of ${live.length + 1} by net worth (${live.length} competitors and you)`} strong bad={rank > (live.length + 1) / 2} />
-        <Row k="Largest firm" v={`${board[0].name} · ${usd(board[0].eq)}`} />
-        <Row k="How keen buyers are" v={appetite < 0.6 ? "hardly anyone is buying" : appetite < 0.9 ? "fewer than usual" : appetite > 1.15 ? "keener than usual" : "normal"}
-          title="When buyers are keen, sellers turn down low offers" />
-        {/* THE DOOR TO THE STREET: firmEntryPitch is the engine's own raise
-            gate, pure, the same call `pnpm firms` audits. */}
-        <Row k="Can new firms start" v={streetOpen ? "yes" : "not now"} title={entryWhy} />
-        {bids.map((b) => (
-          <Row
-            key={`${b.fromFirmId}:${b.readyM}:${b.person?.name ?? ""}`}
-            k="Starting up"
-            v={(b.person?.name ? `${b.person.name}, from ${b.fromFirmName}` : `People from ${b.fromFirmName}`)
-              + (b.readyM > game.month
-                ? ` · from ${monthLabel(b.readyM)}`
-                : ` · ${Math.max(0, FOUNDER_WINDOW_M - (b.openMs ?? 0))} month${FOUNDER_WINDOW_M - (b.openMs ?? 0) === 1 ? "" : "s"} left to raise the money`)}
-          />
-        ))}
-      </div>
+      <table className="tb" style={{ marginBottom: 12 }}>
+        <tbody>
+          <tr className="on"><td>Your rank by net worth</td><td className={"n" + (rank > (live.length + 1) / 2 ? " neg" : "")}>{rank} of {live.length + 1}</td></tr>
+          <tr><td>Largest firm</td><td className="n">{board[0].name}, {usd(board[0].eq)}</td></tr>
+          <tr><td>Buyer demand</td><td className="n">{appetite < 0.6 ? "Very low" : appetite < 0.9 ? "Low" : appetite > 1.15 ? "High" : "Normal"}</td></tr>
+          {/* THE DOOR TO THE STREET: firmEntryPitch is the engine's own raise
+              gate, pure, the same call `pnpm firms` audits. */}
+          <tr><td>New firms can raise</td><td className="n">{entryWhy}{streetOpen && ep.thin > 1.15 ? ", few bidders" : ""}</td></tr>
+          {bids.map((b) => (
+            <tr key={`${b.fromFirmId}:${b.readyM}:${b.person?.name ?? ""}`}>
+              <td>New firm raising: {b.person?.name ? `${b.person.name}, ex ${b.fromFirmName}` : `team from ${b.fromFirmName}`}</td>
+              <td className="n">{b.readyM > game.month ? `From ${monthLabel(b.readyM)}` : `${Math.max(0, FOUNDER_WINDOW_M - (b.openMs ?? 0))} mo left`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <div ref={youRef}>
         <DataTable id="street-firms" cols={FIRM_COLS} rows={rows} rowKey={(r) => r.id} selected={YOU}
           initialSort={{ col: "eq", dir: -1 }} empty={noHit ? "No firm by that name" : "No firms"}
@@ -281,30 +265,63 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
         const yr = distressTally(game, 12);
         const n = stressed.length + weakDesks.length + receiverSales.length + yr.defaults + yr.firms + yr.banks;
         return (
-          <Fold id="competitors:distress" title="Firms and lenders in trouble" summary={n ? `${stressed.length} firm${stressed.length === 1 ? "" : "s"} behind on loans · ${weakDesks.length} lender${weakDesks.length === 1 ? "" : "s"} short of capital · ${receiverSales.length} forced sale${receiverSales.length === 1 ? "" : "s"} open` : "None"}>
-            <Row k="Last 12 months"
-              v={`${yr.defaults} foreclosure${yr.defaults === 1 ? "" : "s"} · ${yr.firms} firm${yr.firms === 1 ? "" : "s"} failed · ${yr.banks} bank${yr.banks === 1 ? "" : "s"} closed`}
-              bad={yr.defaults + yr.firms + yr.banks > 0} />
-            {stressed.map((r) => (
-              <Row key={r.id} k={r.name}
-                v={`${r.stressMs} month${r.stressMs === 1 ? "" : "s"} behind on its loans · ${r.bbls.length} building${r.bbls.length === 1 ? "" : "s"}`
-                  + ((r.stressMs ?? 0) < NOTICE_M ? ` · its lenders go to court in ${NOTICE_M - (r.stressMs ?? 0)} month${NOTICE_M - (r.stressMs ?? 0) === 1 ? "" : "s"}`
-                    : ` · its lenders are taking its buildings, one every three months and the rest within ${Math.max(0, NOTICE_M + FORECLOSE_M - (r.stressMs ?? 0) + 1)} months`)}
-                bad />
-            ))}
-            {weakDesks.map((l) => (
-              <Row key={l.id} k={l.name} v={`own money is ${(100 * l.capital / l.book).toFixed(1)}% of its loans, below the ${(100 * targetCapital(l.name)).toFixed(1)}% it aims for · selling loans and buildings`} bad />
-            ))}
-            {receiverSales.slice(0, 8).map((l) => (
-              <Row key={l.bbl} k={resolveRec(parcels, game, l.bbl)?.address ?? l.bbl}
-                v={`${{ taken: `taken back by ${l.receiverFor ?? "its lender"}`, failed: `${l.receiverFor ?? "its owner"} failed`, behind: `its owner fell behind on ${l.receiverFor ? `${l.receiverFor}'s` : "its"} loan` }[bankSale(l)]} · asks ${usd(l.ask)} · until ${monthLabel(l.expiresM)}`} />
-            ))}
+          <Fold id="competitors:distress" title="Distress" summary={n ? `${stressed.length} firm${stressed.length === 1 ? "" : "s"} in default, ${weakDesks.length} weak lender${weakDesks.length === 1 ? "" : "s"}, ${receiverSales.length} forced sale${receiverSales.length === 1 ? "" : "s"}` : "None"}>
+            <div className="tb-group">
+              <table className="tb">
+                <thead><tr><th>Last 12 months</th><th className="n">Count</th></tr></thead>
+                <tbody>
+                  <tr><td>Foreclosures</td><td className="n">{yr.defaults}</td></tr>
+                  <tr><td>Firms failed</td><td className="n">{yr.firms}</td></tr>
+                  <tr><td>Banks closed</td><td className="n">{yr.banks}</td></tr>
+                </tbody>
+              </table>
+              {stressed.length > 0 && (
+                <table className="tb">
+                  <thead><tr><th>Firm in default</th><th className="n">Months behind</th><th className="n">Buildings</th><th>Lenders</th></tr></thead>
+                  <tbody>
+                    {stressed.map((r) => (
+                      <tr key={r.id}>
+                        <td><button type="button" className="tb-link" onClick={() => setOpen(r.id)}>{r.name}</button></td>
+                        <td className="n">{r.stressMs}</td><td className="n">{r.bbls.length}</td>
+                        <td className="neg">{(r.stressMs ?? 0) < NOTICE_M ? `File to foreclose in ${NOTICE_M - (r.stressMs ?? 0)} mo`
+                          : `Foreclosing on one building every 3 mo, the rest within ${Math.max(0, NOTICE_M + FORECLOSE_M - (r.stressMs ?? 0) + 1)} mo`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {weakDesks.length > 0 && (
+                <table className="tb">
+                  <thead><tr><th>Lender selling loans and buildings</th><th className="n">Capital / loans</th><th className="n">Target</th></tr></thead>
+                  <tbody>
+                    {weakDesks.map((l) => (
+                      <tr key={l.id}><td>{l.name}</td><td className="n neg">{(100 * l.capital / l.book).toFixed(1)}%</td><td className="n">{(100 * targetCapital(l.name)).toFixed(1)}%</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {receiverSales.length > 0 && (
+                <table className="tb">
+                  <thead><tr><th>Forced sale</th><th>Reason</th><th className="n">Asking</th><th className="n">Expires</th></tr></thead>
+                  <tbody>
+                    {receiverSales.slice(0, 8).map((l) => (
+                      <tr key={l.bbl}>
+                        <td><button type="button" className="tb-link" onClick={() => focus(l.bbl, true)}>{resolveRec(parcels, game, l.bbl)?.address ?? l.bbl}</button></td>
+                        <td>{{ taken: `Repossessed by ${l.receiverFor ?? "its lender"}`, failed: `${l.receiverFor ?? "Owner"} failed`, behind: `Owner in default${l.receiverFor ? ` to ${l.receiverFor}` : ""}` }[bankSale(l)]}</td>
+                        <td className="n">{usd(l.ask)}</td><td className="n">{monthLabel(l.expiresM)}</td>
+                      </tr>
+                    ))}
+                    {receiverSales.length > 8 && <tr><td colSpan={4}>{receiverSales.length - 8} more</td></tr>}
+                  </tbody>
+                </table>
+              )}
+            </div>
           </Fold>
         );
       })()}
       {/* THE CAST (COMPETITORS_PLAN.md §6): who matters right now and what is
           about to happen to them — one click away, under the table. */}
-      <Fold id="competitors:watch" title="The ones to watch">
+      <Fold id="competitors:watch" title="Firms to watch">
         <HeadlinerStrip onOpen={(id) => setOpen(id)} />
       </Fold>
       <RaceChart />
@@ -322,33 +339,32 @@ interface FirmRow {
 
 /** What each kind of firm is, on hover: whose money it is, and what it does with a building (the engine's CAPITAL_ tables). */
 const KIND_NOTE: Record<CapitalSource, string> = {
-  pension_sma: "Invests the money of one pension fund or insurer. Buys good buildings with little debt and keeps them for the rent.",
-  core_open_end: "A fund investors can join or leave as they like. Buys good buildings with little debt and keeps them for the rent.",
-  reit_listed: "A company that owns buildings, with shares traded on the stock market (a real estate investment trust).",
-  reit_nontraded: "A company that owns buildings, with shares sold to small investors and not traded on a stock market (a real estate investment trust).",
-  value_add_fund: "A fund with an end date. Buys buildings that need tenants or repairs, puts them right and sells them.",
-  opportunity_fund: "A fund with an end date that takes the biggest risks: heavy repairs, new buildings and bad loans.",
-  family_office: "Invests one family's own money, with no date to sell by.",
-  syndicator: "Raises money from investors for one building at a time and borrows a lot. Sells after some years.",
-  private_operator: "Owns and runs its buildings with its owner's money and a lot of debt.",
-  owner_user: "Buys buildings for its own business to work in.",
-  merchant_builder: "Builds, fills the building with tenants and sells it.",
-  developer_owner: "Builds, and keeps what it has built.",
-  land_fund: "Buys land and waits, to sell it to builders later.",
-  cross_border: "Invests money from abroad. Keeps its buildings for the rent.",
+  pension_sma: "Separate account for one pension fund or insurer. Core buildings, low leverage.",
+  core_open_end: "Open-end core fund. Investors can join or redeem. Low leverage.",
+  reit_listed: "Real estate investment trust, publicly traded.",
+  reit_nontraded: "Real estate investment trust, sold to individuals, not exchange traded.",
+  value_add_fund: "Closed-end fund. Buys buildings to lease up or renovate, then sells.",
+  opportunity_fund: "Closed-end fund. Heavy renovation, development and distressed debt.",
+  family_office: "One family's capital. No required sale date.",
+  syndicator: "Raises equity deal by deal. High leverage.",
+  private_operator: "Owner-operator with its own equity. High leverage.",
+  owner_user: "Buys space for its own business.",
+  merchant_builder: "Builds, leases up and sells.",
+  developer_owner: "Builds and holds.",
+  land_fund: "Buys land to resell to developers.",
+  cross_border: "Foreign capital. Holds for income.",
 };
 
 const FIRM_COLS: Col<FirmRow>[] = [
   {
     id: "name", label: "Firm", get: (r) => r.name,
     cell: (r) => (
-      <span className={r.you ? "nx-strong-cell" : r.dead ? "nx-dim" : undefined}
-        title={r.from ? `Started by people from ${r.from}` : r.you ? "Your firm. Click to open Books." : `${r.status}. Click to open its page.`}>
-        {r.you ? "★ " : ""}{r.name}
+      <span className={r.you ? "nx-strong-cell" : r.dead ? "nx-dim" : undefined}>
+        {r.name}{r.you ? " (you)" : ""}
       </span>
     ),
   },
-  { id: "style", label: "Kind of firm", get: (r) => r.capital, cell: (r) => <span title={r.kind && KIND_NOTE[r.kind]}>{r.capital}</span> },
+  { id: "style", label: "Type", get: (r) => r.capital, cell: (r) => <span title={r.kind && KIND_NOTE[r.kind]}>{r.capital}</span> },
   { id: "gav", label: "Assets", get: (r) => r.gav, fmt: "usd" },
   { id: "debt", label: "Debt", get: (r) => r.debt, fmt: "usd" },
   // Playtest 2026-12-07: Assets − Debt ≠ Net worth on every row, because
@@ -366,14 +382,14 @@ const FIRM_COLS: Col<FirmRow>[] = [
 function statusOf(r: Rival, m: { aum: number; ltv: number }): string {
   if (r.failedM !== undefined) {
     return r.takenPrivateM !== undefined
-      ? `Bought by you, ${monthLabel(r.takenPrivateM)}`
-      : r.bbls.length ? `Failed ${monthLabel(r.failedM)}, buildings being sold` : `Failed ${monthLabel(r.failedM)}`;
+      ? `Acquired by you, ${monthLabel(r.takenPrivateM)}`
+      : r.bbls.length ? `Failed ${monthLabel(r.failedM)}, liquidating` : `Failed ${monthLabel(r.failedM)}`;
   }
-  return m.aum <= 0 && r.debt > 0 ? "Owns nothing and still owes money"
-    : (r.stressMs ?? 0) > 0 ? "Behind on its loans"
-    : m.ltv > 0.75 ? "Heavy debt"
-    : r.cash > m.aum * 0.06 ? "Has cash to buy with"
-    : "Little cash to spare";
+  return m.aum <= 0 && r.debt > 0 ? "No assets, debt outstanding"
+    : (r.stressMs ?? 0) > 0 ? "In default"
+    : m.ltv > 0.75 ? "High leverage"
+    : r.cash > m.aum * 0.06 ? "Cash to invest"
+    : "Low cash";
 }
 
 // Open-market months a ready founder keeps pitching before the street closes

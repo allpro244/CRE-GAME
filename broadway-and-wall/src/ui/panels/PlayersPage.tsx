@@ -15,11 +15,11 @@ const VIEWS: readonly PlayersView[] = ["street", "private", "owners"];
  * answered the same question from different ends, and two of them opened the
  * same drawer. It is one page with one filter strip and one search box now:
  *
- *   Competing firms — the operators that bid on your tape, with the league
+ *   Competitors — the operators that bid on your tape, with the league
  *     table, dry powder, leverage, the take-private desk and Jev's reads.
  *   Private holders — the families and trusts that own most of the town and
  *     rarely trade.
- *   Everyone — the whole register, firms and holders on one scale.
+ *   All owners — the whole register, firms and holders on one scale.
  *
  * People went into the drawers: a rival's principal is on that firm's row, and
  * your own principal and staff are on Firm → Staff. The search box finds a firm
@@ -41,18 +41,18 @@ export function PlayersPage() {
           on={view}
           set={setView}
           views={[
-            { id: "street", label: "Competing firms", n: live, title: "The firms that bid against you" },
-            { id: "private", label: "Private owners", title: "Families and trusts. They own most of the town and rarely sell." },
-            { id: "owners", label: "Everyone", title: "Every owner in town, firms and private owners together" },
+            { id: "street", label: "Competitors", n: live },
+            { id: "private", label: "Private owners" },
+            { id: "owners", label: "All owners" },
           ]}
         />
         <input
           className="input players-search"
-          placeholder={view === "street" ? "Firm name…" : "Owner name…"}
+          placeholder={view === "street" ? "Firm name" : "Owner name"}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <button type="button" className="btn" title="Close this page and colour the map by owner"
+        <button type="button" className="btn"
           onClick={() => { setLens("owners"); setPage("none"); }}>
           Show on map
         </button>

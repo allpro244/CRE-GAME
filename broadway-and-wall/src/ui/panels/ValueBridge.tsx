@@ -4,7 +4,6 @@ import type { ParcelRecord } from "@/data/types";
 import { dominantUse } from "@/iface/gen/mix";
 import { marketRentFor } from "@/iface/gen/leasing";
 import { usd, usdSigned } from "@/ui/format";
-import { Row } from "@/ui/panels/shared";
 
 /**
  * WHICH ADJUSTMENT (owner, 2026-11-27). A stabilised, fully let building
@@ -75,12 +74,10 @@ export function ValueBridgeFold({ br, summary, rentVs }: { br: Bridge | null; su
   return (
     <details className="loi-terms-fold value-bridge">
       <summary><span className="loi-terms-label">Appraisal</span><span>{summary}</span></summary>
-      <div className="grid">
-        {br.steps.map((st, n) => {
-          return <Row key={st.key} k={bridgeLine(st.key, br, rentVs)} v={n === 0 ? usd(st.v) : usdSigned(st.v)} />;
-        })}
-        <Row k="Appraised value" v={usd(br.total)} strong />
-      </div>
+      <table className="tb">
+        <tbody>{br.steps.map((st, n) => <tr key={st.key}><td>{bridgeLine(st.key, br, rentVs)}</td><td className="n">{n === 0 ? usd(st.v) : usdSigned(st.v)}</td></tr>)}</tbody>
+        <tfoot><tr><td>Appraised value</td><td className="n">{usd(br.total)}</td></tr></tfoot>
+      </table>
     </details>
   );
 }

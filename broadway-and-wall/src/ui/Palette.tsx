@@ -48,51 +48,51 @@ const KIND_ORDER: Record<Kind, number> = {
 
 const KIND_KICKER: Record<Kind, string> = {
   clock: "Time",
-  view: "The map",
-  todo: "On your desk",
+  view: "Map",
+  todo: "Waiting on you",
   desk: "Pages",
-  lens: "Map colours",
+  lens: "Map colors",
   deed: "Your buildings",
   tenant: "Tenants",
   firm: "Competitors",
   lender: "Lenders",
-  lot: "The city",
+  lot: "City",
 };
 
 // The same rooms the rail's desks hold, read from the same table (desks.ts),
 // so the palette cannot drift from the nav it stands in for. Each room is
-// labelled with its desk ("Capital · Debt") so a search for either word finds
+// labelled with its desk ("Capital: Debt") so a search for either word finds
 // it; sections that used to be their own rail rows stay findable by name.
-const DESKS: readonly { id: Page; label: string; note: string; jump?: string }[] = [
+const DESKS: readonly { id: Page; label: string; find?: string; jump?: string }[] = [
   ...DESK_TABLE.flatMap((d) => d.tabs.map((t) => ({
     id: t.page,
-    label: d.tabs.length > 1 ? `${d.label} · ${t.label}` : t.label,
-    note: t.note,
+    label: d.tabs.length > 1 ? `${d.label}: ${t.label}` : t.label,
+    find: t.find,
   }))),
-  { id: "debt", label: "Capital · Refinance", note: "Every loan you owe, and what lenders would lend on that building today", jump: "Loan by loan" },
-  { id: "investors", label: "Capital · Fund", note: "Raise money from investors, buy with it, and pay it back", jump: "The fund" },
-  { id: "investors", label: "Capital · Raise equity", note: "People and firms who may put money into a deal, and what they think of you" },
-  { id: "debt", label: "Capital · Line of credit", note: "Borrow on your line of credit or pay it back", jump: "Line of credit" },
-  { id: "saves", label: "Saves", note: "Your saved games. The game in play saves itself every month" },
-  { id: "settings", label: "Settings", note: "Pop-up cards, what stops the clock, graphics, sound and keys" },
-  { id: "primer", label: "Primer", note: "Cap rates, NOI and appraisals, in plain words" },
+  { id: "debt", label: "Capital: Refinance", find: "loans mortgage quotes", jump: "Loan by loan" },
+  { id: "investors", label: "Capital: Fund", find: "investors raise", jump: "The fund" },
+  { id: "investors", label: "Capital: Raise equity", find: "investors syndicate partners" },
+  { id: "debt", label: "Capital: Line of credit", find: "loc borrow repay revolver", jump: "Line of credit" },
+  { id: "saves", label: "Saves", find: "saved games load export import" },
+  { id: "settings", label: "Settings", find: "pop-up cards alerts clock stops graphics sound keys" },
+  { id: "primer", label: "Primer", find: "rules glossary terms help cap rate noi" },
 ];
 
-const LENSES: readonly { id: Lens; label: string; note: string }[] = [
-  { id: "none", label: "Map: no colours", note: "The city as it is" },
-  { id: "listings", label: "Map: for sale", note: "Lights up everything for sale" },
-  { id: "land", label: "Map: land value", note: "What each lot's land is worth per sf" },
-  { id: "demand", label: "Map: demand", note: "How close each lot is to trains and jobs, which is what lifts rents" },
-  { id: "sites", label: "Map: vacant land", note: "Vacant lots in black, built lots in white" },
-  { id: "demandSites", label: "Map: vacant land and demand", note: "Demand colours, with vacant lots edged in black" },
-  { id: "owners", label: "Map: owners", note: "Who owns each building; yours are gold" },
-  { id: "pencils", label: "Map: worth building", note: "Vacant lots where a new building makes money at today's land price" },
-  { id: "vacancy", label: "Map: vacancy", note: "How full every building is: dark is empty, light is full" },
-  { id: "leases", label: "Map: leases ending", note: "How soon the next lease ends in each building you own" },
+const LENSES: readonly { id: Lens; label: string; find: string }[] = [
+  { id: "none", label: "Map: no colors", find: "plain off" },
+  { id: "listings", label: "Map: for sale", find: "listings" },
+  { id: "land", label: "Map: land value", find: "price per sf" },
+  { id: "demand", label: "Map: demand", find: "location transit jobs trains" },
+  { id: "sites", label: "Map: vacant land", find: "lots sites" },
+  { id: "demandSites", label: "Map: vacant land and demand", find: "sites lots" },
+  { id: "owners", label: "Map: owners", find: "competitors ownership" },
+  { id: "pencils", label: "Map: worth building", find: "development pencils profit" },
+  { id: "vacancy", label: "Map: vacancy", find: "occupancy empty" },
+  { id: "leases", label: "Map: lease expirations", find: "leases ending rollover" },
 ];
 
 const LENDER_WORD: Record<string, string> = {
-  bank: "bank", life: "life insurer", conduit: "bond lender (conduit)", fund: "debt fund",
+  bank: "bank", life: "life insurer", conduit: "CMBS lender", fund: "debt fund",
 };
 
 function mk(e: Omit<Entry, "lower" | "subLower">): Entry {
@@ -119,45 +119,43 @@ function buildIndex(game: GameState, parcels: ParcelTable): Entry[] {
   // of the empty-query screen's opening group.
   out.push(mk({
     id: "c:month", kind: "clock", label: "Advance a month", tag: "clock", needsIdleClock: true,
-    sub: "Moves the clock on one month",
     run: () => { if (clockClear()) st().advance(); },
   }));
   out.push(mk({
     id: "c:year", kind: "clock", label: "Advance a year", tag: "clock", needsIdleClock: true,
-    sub: "Up to twelve months, stopping when something needs you (Y)",
+    sub: "Y",
     run: () => { if (clockClear()) st().advanceYear(); },
   }));
   out.push(mk({
     id: "c:skip", kind: "clock", label: "Skip to next decision", tag: "clock", needsIdleClock: true,
-    sub: "Runs until something needs you, up to three years (N)",
+    sub: "N, up to 3 yr",
     run: () => { if (clockClear()) st().advanceUntil(); },
   }));
   out.push(mk({
     id: "c:maponly", kind: "view", label: "Map only", tag: "map",
-    sub: "Closes the page and shows the map (M)",
+    sub: "M",
     run: () => st().setMapOnly(!st().mapOnly),
   }));
   out.push(mk({
     id: "c:frame", kind: "view", label: "Photo mode", tag: "map",
-    sub: "Only the city, nothing on top of it (P)",
+    sub: "P",
     run: () => st().setPhotoFrame(true),
   }));
   out.push(mk({
     id: "c:book", kind: "view", label: "Show my buildings on the map", tag: "map",
-    sub: "Moves the map to what you own and lights it up",
     run: () => st().showBookOnMap(),
   }));
 
   for (const d of DESKS) {
     out.push(mk({
-      id: d.jump ? `desk:${d.id}:${d.jump}` : `desk:${d.id}`, kind: "desk", label: d.label, sub: d.note, tag: "page",
+      id: d.jump ? `desk:${d.id}:${d.jump}` : `desk:${d.id}`, kind: "desk", label: d.label, find: d.find, tag: "page",
       run: () => st().setPage(d.id, d.jump),
     }));
   }
 
   for (const l of LENSES) {
     out.push(mk({
-      id: `lens:${l.id}`, kind: "lens", label: l.label, sub: l.note, tag: "map",
+      id: `lens:${l.id}`, kind: "lens", label: l.label, find: l.find, tag: "map",
       run: () => st().setLens(l.id),
     }));
   }
@@ -186,8 +184,8 @@ function buildIndex(game: GameState, parcels: ParcelTable): Entry[] {
       id: `d:${bbl}`, kind: "deed", label: address, tag: "yours",
       // The loan rides the sub line, so "loan", "debt" or "balloon" finds the
       // deeds that carry it — the search used to know only districts.
-      sub: rec ? `${districtLabel(rec)} · ${CLASS_LABEL[rec.class]}`
-        + (h.loan ? ` · loan ${usd(h.loan.balance)}, due ${monthLabel(h.loan.maturityM)}` : " · no loan") : undefined,
+      sub: rec ? `${districtLabel(rec)}, ${CLASS_LABEL[rec.class]}, `
+        + (h.loan ? `loan ${usd(h.loan.balance)} due ${monthLabel(h.loan.maturityM)}` : "no loan") : undefined,
       find: h.loan ? "debt balloon" : "no debt",
       run: () => st().focus(bbl, true),
     }));
@@ -205,7 +203,7 @@ function buildIndex(game: GameState, parcels: ParcelTable): Entry[] {
     const held = r.bbls.length;
     out.push(mk({
       id: `f:${r.id}`, kind: "firm", label: r.name, tag: "firm",
-      sub: [labelOf(game, r), held ? `${held} building${held === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "),
+      sub: [labelOf(game, r), held ? `${held} building${held === 1 ? "" : "s"}` : ""].filter(Boolean).join(", "),
       run: () => st().openFirm(r.id),
     }));
   }
@@ -214,7 +212,7 @@ function buildIndex(game: GameState, parcels: ParcelTable): Entry[] {
     const word = LENDER_WORD[l.kind] ?? l.kind;
     out.push(mk({
       id: `ln:${l.id}`, kind: "lender", label: l.name, tag: "lender",
-      sub: l.failedM !== undefined ? `${word} · failed` : word,
+      sub: l.failedM !== undefined ? `${word}, failed` : word,
       run: () => { openViewOn("banks", l.name); st().setPage("banks"); },
     }));
   }
@@ -393,14 +391,13 @@ function PaletteBody() {
       onMouseDown={(e) => { if (e.target === e.currentTarget) useStore.getState().setPaletteOpen(false); }}
     >
       <div className="palette" role="dialog" aria-modal="true" aria-label="Search">
-        <div className="palette-kicker">Go to</div>
         <input
           ref={inputRef}
           className="palette-input"
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Type an address, a tenant, a firm, a lender or a page"
+          placeholder="Address, tenant, firm, lender or page"
           aria-label="Search the city and the firm"
           role="combobox"
           aria-expanded={flat.length > 0}
@@ -446,15 +443,15 @@ function PaletteBody() {
           </div>
         ) : (
           <div className="hint palette-empty">
-            Nothing found for “{query.trim()}”. Try part of an address or of a name.
+            No results for "{query.trim()}"
           </div>
         )}
         <div className="palette-foot" onMouseDown={(e) => e.preventDefault()}>
           <span className="palette-keys">
-            <kbd>↑↓</kbd> move · <kbd>enter</kbd> go · <kbd>esc</kbd> close
+            <kbd>Up</kbd> <kbd>Down</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close
           </span>
           {total > flat.length && (
-            <span className="palette-count mono">{flat.length} of {total}</span>
+            <span className="palette-count">{flat.length} of {total}</span>
           )}
         </div>
       </div>

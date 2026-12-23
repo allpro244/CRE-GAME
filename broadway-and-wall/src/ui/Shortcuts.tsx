@@ -8,17 +8,17 @@ import { DESKS } from "@/ui/desks";
  */
 
 const TIME: readonly [string, string][] = [
-  ["Space / G", "Play or pause. A month a second, pausing when something needs you"],
-  ["Y", "Run up to a year, stopping when something needs you"],
-  ["N", "Run to the next decision, up to three years"],
+  ["Space or G", "Play / pause"],
+  ["Y", "Advance up to 1 yr"],
+  ["N", "Next decision, up to 3 yr"],
 ];
 const VIEW: readonly [string, string][] = [
-  ["⌘K / Ctrl K", "Search for a building, a tenant, a firm or a page"],
-  ["M", "Close the page and show the map"],
-  ["P", "Photo mode: only the city, nothing on top of it"],
-  ["Esc", "Close the card, then the page, then the building"],
-  ["Alt ←", "Back to the last page"],
-  ["?", "This card"],
+  ["Ctrl K or Cmd K", "Search"],
+  ["M", "Map only"],
+  ["P", "Photo mode"],
+  ["Esc", "Close"],
+  ["Alt Left", "Back"],
+  ["?", "All keys"],
 ];
 
 export default function Shortcuts() {
@@ -50,8 +50,7 @@ export default function Shortcuts() {
   return (
     <div className="delivery-ceremony" role="dialog" aria-modal="true" aria-labelledby="kbd-title" onClick={() => setOpen(false)}>
       <div className="delivery-stamp kbd-card" onClick={(e) => e.stopPropagation()}>
-        <div className="delivery-kicker">The keys</div>
-        <div className="delivery-title" id="kbd-title">Play from the keyboard</div>
+        <div className="modal-title" id="kbd-title">Keyboard</div>
         <div className="kbd-grid">
           <div>
             <div className="kbd-head">Time</div>
@@ -64,7 +63,7 @@ export default function Shortcuts() {
             {DESKS.map((d) => row([d.key, d.tabs.length > 1 ? `${d.label}: ${d.tabs.map((t) => t.label).join(", ")}` : d.label]))}
           </div>
         </div>
-        <div className="hint" style={{ textAlign: "center", marginTop: 10 }}>Any key closes this.</div>
+        <div className="setting-note">Any key closes this.</div>
       </div>
     </div>
   );

@@ -24,16 +24,14 @@ export default function MapRail() {
     });
   };
   return (
-    <aside className={"map-rail" + (shut ? " map-rail-shut" : "")} aria-label="Desk and city">
+    <aside className={"map-rail" + (shut ? " map-rail-shut" : "")} aria-label="City and tasks">
       <button
         type="button"
         className="map-rail-toggle"
         onClick={toggle}
         aria-expanded={!shut}
-        title={shut ? "Show the cards: what is on your desk, the city and the market" : "Hide the cards and see the whole map"}
       >
-        <span aria-hidden="true">{shut ? "▸" : "◂"}</span>
-        <span className="map-rail-toggle-label">{shut ? "Desk & city" : "Hide"}</span>
+        <span className="map-rail-toggle-label">{shut ? "Show panel" : "Hide panel"}</span>
       </button>
       {!shut && (
         <div className="map-rail-stack">

@@ -3,12 +3,13 @@ import { FirmPage } from "@/ui/panels/CompetitorCards";
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";
-const WHY = { estate: "the owner has died", buyout: "must buy out a partner", maturity: "a loan due this year", dissolved: "partners splitting up", retired: "its owner retiring", divorce: "a divorce" } as const;
+const WHY = { estate: "Estate", buyout: "Partner buyout", maturity: "Loan matures within 12 mo", dissolved: "Partnership dissolved", retired: "Owner retiring", divorce: "Divorce" } as const;
 import { resolveRec } from "@/iface/gen/value";
 import { allOwners } from "@/iface/gen/ownership";
 import type { OwnerView } from "@/shared/engineTypes";
 import { usd, sf } from "@/ui/format";
-import { useLabel, Row } from "@/ui/panels/shared";
+import { useLabel } from "@/ui/panels/shared";
+import { Gloss } from "@/ui/Glossary";
 import { capitalLabel } from "@/iface/gen/firmMind";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -67,85 +68,63 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
 
   return (
     <div>
-      <div className="grid" style={{ marginBottom: 8 }}
-        title={`${firms} firms bid against you. The other ${rows.length - firms} are private owners, who mostly do not. Click a name to see what it owns, owes and earns.`}>
-        <Row k="Owners" v={`${rows.length} · ${firms} firms · ${rows.length - firms} private`} />
-        <Row k="Property held" v={usd(totAssets)} />
-        <Row k="Held by the 10 largest" v={`${totAssets > 0 ? ((top10 / totAssets) * 100).toFixed(0) : 0}%`} />
-      </div>
+      <table className="tb" style={{ marginBottom: 12 }}>
+        <tbody>
+          <tr><td>Firms</td><td className="n">{firms}</td></tr>
+          <tr><td>Private owners</td><td className="n">{rows.length - firms}</td></tr>
+          <tr><td>Property held</td><td className="n">{usd(totAssets)}</td></tr>
+          <tr><td>Held by 10 largest</td><td className="n">{totAssets > 0 ? ((top10 / totAssets) * 100).toFixed(0) : 0}%</td></tr>
+        </tbody>
+      </table>
       {/* WHO IS UNDER PRESSURE (holderLife.ts holdersUnderPressure): an
           estate in probate, a buyout owed, a balloon within the year, a
           partnership dissolved — what the public record dates. Said before
           it happens. */}
       {likely.length > 0 && (
-        <div className="hint" style={{ borderLeft: "3px solid var(--accent, #8a6d1f)", paddingLeft: 8 }}
-          title="Owners with a dated reason to sell in the public record">
-          <b>May have to sell:</b>{" "}
-          {likely.slice(0, 5).map((x, i) => (
-            <span key={x.h.id}>{i ? " · " : ""}{x.h.name} ({x.n} building{x.n === 1 ? "" : "s"}; {x.why.map((w) => WHY[w]).join(", ")})</span>
-          ))}
-          {likely.length > 5 ? ` · and ${likely.length - 5} more` : ""}
-        </div>
+        <table className="tb" style={{ marginBottom: 12 }}>
+          <thead><tr><th>Likely sellers</th><th>Reason</th><th className="n">Buildings</th></tr></thead>
+          <tbody>
+            {likely.slice(0, 5).map((x) => (
+              <tr key={x.h.id}><td>{x.h.name}</td><td>{x.why.map((w) => WHY[w]).join(", ")}</td><td className="n">{x.n}</td></tr>
+            ))}
+            {likely.length > 5 && <tr><td colSpan={3}>{likely.length - 5} more</td></tr>}
+          </tbody>
+        </table>
       )}
       {!onlyIn && <div className="row-btns" style={{ marginBottom: 8 }}>
-        {([["all", "Everyone"], ["firms", "Firms"], ["private", "Private owners"]] as const).map(([k, label]) => (
+        {([["all", "All owners"], ["firms", "Firms"], ["private", "Private owners"]] as const).map(([k, label]) => (
           <button key={k} className={"btn" + (only === k ? " btn-on" : "")} onClick={() => setOnly(k)}>{label}</button>
         ))}
       </div>}
-      <table className="tbl">
+      <div className="tb-scroll"><table className="tb">
         <thead>
           <tr>
-            <th>Owner</th>
-            <th className="num" title="How many buildings and lots it owns, and their floor area">Portfolio</th>
-            <th className="num" title="What it owns at appraised value, with cash. The yield is a year's income (NOI) divided by that">Assets</th>
-            <th className="num">Debt</th>
-            <th className="num" title="Assets less debt, and the cash left each year after loan payments">Net worth</th>
-            <th title="How it feels about dealing with you. A very low offer on one building sours it on all of them">Mood</th>
+            <th>Owner</th><th>Type</th><th className="n">Properties</th><th className="n">Area</th>
+            <th className="n">Assets</th><th className="n">NOI yield</th><th className="n">Debt</th><th className="n">Net worth</th>
+            <th className="n">Cash flow, a year</th><th>Relationship</th>
           </tr>
         </thead>
         <tbody>
-          {shown.length === 0 && (
-            <tr><td colSpan={6} className="dim">No match</td></tr>
-          )}
+          {shown.length === 0 && <tr><td colSpan={10}>No match</td></tr>}
           {shown.map(({ o, sf: area }) => {
             const isOpen = open === o.id;
-            const dead = o.failedM !== undefined;
             return (
               <Fragment key={o.id}>
-                <tr className={dead ? "dim" : ""} style={{ cursor: "pointer" }} title={o.note}
-                  onClick={() => setOpen(isOpen ? null : o.id)}>
-                  <td>
-                    {isOpen ? "▾ " : "▸ "}{o.name}
-                    <div className="dim" style={{ fontSize: 11 }}>
-                      {dead
-                        ? "failed"
-                        : o.operator
-                          ? o.capital ? capitalLabel(o.capital) : "firm"
-                          : `${o.kind}, private owner`}
-                    </div>
-                  </td>
-                  <td className="num">
-                    {o.book.length}
-                    <div className="dim" style={{ fontSize: 11 }}>{area > 0 ? sf(area) : "—"}</div>
-                  </td>
-                  <td className="num">
-                    {usd(o.sheet.assets)}
-                    <div className="dim" style={{ fontSize: 11 }}>
-                      {o.sheet.assets > 0 ? `${((o.income.noi / o.sheet.assets) * 100).toFixed(1)}% yield` : "—"}
-                    </div>
-                  </td>
-                  <td className={"num" + (o.sheet.debt > 0 ? " dim" : "")}>{o.sheet.debt > 0 ? usd(o.sheet.debt) : "none"}</td>
-                  <td className={"num" + (o.sheet.equity < 0 ? " neg" : "")}>
-                    {usd(o.sheet.equity)}
-                    <div className={"dim" + (o.income.net < 0 ? " neg" : "")} style={{ fontSize: 11 }}>
-                      cash flow {usd(o.income.net)} / yr
-                    </div>
-                  </td>
-                  <td className={o.cold ? "neg" : o.rel.deals > 0 ? "" : "dim"}>{o.standing}</td>
+                <tr className={isOpen ? "on" : undefined}>
+                  <td><button type="button" className="tb-link" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : o.id)}>{o.name}</button></td>
+                  <td>{o.failedM !== undefined ? "Failed" : o.operator ? (o.capital ? capitalLabel(o.capital) : "Firm") : `Private, ${o.kind}`}</td>
+                  <td className="n">{o.book.length}</td>
+                  <td className="n">{area > 0 ? sf(area) : ""}</td>
+                  <td className="n">{usd(o.sheet.assets)}</td>
+                  <td className="n">{o.sheet.assets > 0 ? `${((o.income.noi / o.sheet.assets) * 100).toFixed(1)}%` : ""}</td>
+                  <td className="n">{o.sheet.debt > 0 ? usd(o.sheet.debt) : "None"}</td>
+                  <td className={"n" + (o.sheet.equity < 0 ? " neg" : "")}>{usd(o.sheet.equity)}</td>
+                  <td className={"n" + (o.income.net < 0 ? " neg" : "")}>{usd(o.income.net)}</td>
+                  <td className={o.cold ? "neg" : undefined}>{o.standing}</td>
                 </tr>
                 {isOpen && (
                   <tr>
-                    <td colSpan={6} style={{ background: "rgba(43,37,26,0.035)" }}>
+                    <td colSpan={10} style={{ padding: "12px 0" }}>
                       <OwnerStatement o={o} onFocus={(b) => focus(b, true)}
                         extra={(() => { const r = game.rivals?.find((x) => x.id === o.id); return r ? <FirmPage r={r} /> : undefined; })()} />
                     </td>
@@ -155,7 +134,9 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
             );
           })}
         </tbody>
-      </table>
+      </table></div>
+      {/* offmarket.rs offend: the offence is the holder's, so every deed of theirs refuses */}
+      <div className="hint">A very low offer on one property can end talks with that owner on all of them.</div>
     </div>
   );
 }
@@ -185,69 +166,64 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
   const donePct = (j: { startM: number; deliverM: number }) =>
     Math.round(Math.min(100, Math.max(0, ((game.month - j.startM) / Math.max(1, j.deliverM - j.startM)) * 100)));
   if (o.publicOwner) {
-    return <div className="hint">{o.note}</div>;
+    return <div>{o.note}</div>;
   }
   // a firm that is gone, with nothing left to it: a page of zeros says less than the line on how it ended
   const gone = o.failedM !== undefined && o.book.length === 0 && !(o.sheet.debt > 0);
+  const owned = o.book.map((b) => {
+    const rec = resolveRec(parcels, game, b);
+    return rec ? { b, rec, job: game.cityJobs?.find((x) => x.bbl === b) } : null;
+  }).filter((x) => x !== null).sort((a, b) => (b.rec.bldgArea ?? 0) - (a.rec.bldgArea ?? 0));
   return (
-    <>
-      {o.note && <div className="hint" style={{ marginBottom: 6 }}>{o.note}</div>}
+    <div className="tb-group">
+      {o.note && <div>{o.note}</div>}
       {extra}
-      {gone ? null : <>
-      <div className="page-section" style={{ marginTop: 4 }}>Balance sheet</div>
-      <div className="grid" style={{ margin: "6px 0" }}>
-        <Row k="Gross assets" v={usd(o.sheet.assets)}
-          title="What it owns, at the same appraised values you see on each building" />
-        <Row k="Debt" v={o.sheet.debt > 0 ? usd(o.sheet.debt) : "none"} warn={o.sheet.ltv > 0.8} />
-        <Row k="Cash" v={usd(o.sheet.cash)}
-          title={o.operator
-            ? "A firm with a lot of cash can outbid you"
-            : "A few months of income, kept for bills. Private owners mostly do not bid"} />
-        <Row k="Net worth" v={usd(o.sheet.equity)} strong bad={o.sheet.equity < 0} />
-        <Row k="Loan-to-value (LTV)" v={o.sheet.assets > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}%` : o.sheet.debt > 0 ? "no assets" : "—"}
-          title="Debt as a share of what it owns"
-          warn={o.sheet.ltv > 0.8} />
-      </div>
-      {/* THE PART NOBODY COULD SEE BEFORE. What a book earns is what decides
-          whether its owner is a seller — and for nine buildings in ten in this
-          city there was no answer to it anywhere in the game. */}
-      <div className="page-section">Income in a year, at today's rents and costs</div>
-      <div className="grid" style={{ margin: "6px 0" }}>
-        <Row k="Net operating income" v={usd(i.noi)}
-          title="Rent collected, less running costs, management and property tax" />
-        <Row k="Leasing" v={"−⁠" + usd(i.leasing)} title="Brokers' fees and fit-out when tenants change" />
-        <Row k="Major repairs" v={"−⁠" + usd(i.capex)} title="Roofs, boilers and lifts: money set aside so the buildings do not wear out" />
-        <Row k="Firm overhead" v={"−⁠" + usd(i.ga)}
-          title={o.operator ? "Office staff, accounting and legal" : "Bookkeeping, filings and lawyers"} />
-        <Row k="Interest" v={"−⁠" + usd(i.interest)} />
-        <Row k="Loan repaid" v={"−⁠" + usd(i.amort)} title="Amortization: the part of each loan payment that pays the loan down" />
-        <Row k="Cash flow after loan payments" v={usd(i.net)} strong bad={i.net < 0} />
-        <Row k="Yield on assets" v={o.sheet.assets > 0 ? `${((i.noi / o.sheet.assets) * 100).toFixed(2)}%` : "—"} title="Net operating income divided by what it owns" />
-      </div>
-      </>}
+      {gone ? null : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16, alignItems: "start" }}>
+          <table className="tb">
+            <thead><tr><th colSpan={2}>Balance sheet</th></tr></thead>
+            <tbody>
+              <tr><td>Gross assets</td><td className="n">{usd(o.sheet.assets)}</td></tr>
+              <tr><td>Cash</td><td className="n">{usd(o.sheet.cash)}</td></tr>
+              <tr><td>Debt</td><td className="n">{o.sheet.debt > 0 ? usd(o.sheet.debt) : "None"}</td></tr>
+              <tr className="on"><td>Net worth</td><td className={"n" + (o.sheet.equity < 0 ? " neg" : "")}>{usd(o.sheet.equity)}</td></tr>
+              {(o.sheet.assets > 0 || o.sheet.debt > 0) && <tr><td><Gloss term="LTV">LTV</Gloss></td><td className={"n" + (o.sheet.ltv > 0.8 ? " warn" : "")}>{o.sheet.assets > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}%` : "No assets"}</td></tr>}
+              {o.sheet.assets > 0 && <tr><td>NOI yield</td><td className="n">{((i.noi / o.sheet.assets) * 100).toFixed(2)}%</td></tr>}
+            </tbody>
+          </table>
+          {/* What a book earns decides whether its owner is a seller. */}
+          <table className="tb">
+            <thead><tr><th>Annual cash flow, run rate</th><th /></tr></thead>
+            <tbody>
+              <tr><td><Gloss term="NOI">NOI</Gloss></td><td className="n">{usd(i.noi)}</td></tr>
+              <tr><td><Gloss term="TI">TI</Gloss> and <Gloss term="LC">LC</Gloss></td><td className="n">{"−⁠" + usd(i.leasing)}</td></tr>
+              <tr><td>Capex</td><td className="n">{"−⁠" + usd(i.capex)}</td></tr>
+              <tr><td><Gloss term="G&A">G&amp;A</Gloss></td><td className="n">{"−⁠" + usd(i.ga)}</td></tr>
+              <tr><td>Interest</td><td className="n">{"−⁠" + usd(i.interest)}</td></tr>
+              <tr><td>Principal</td><td className="n">{"−⁠" + usd(i.amort)}</td></tr>
+              <tr className="on"><td>Cash flow after debt service</td><td className={"n" + (i.net < 0 ? " neg" : "")}>{usd(i.net)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      )}
       {extraLate}
-      <div className="page-section" style={{ marginTop: 4 }}>What they own · {o.book.length}</div>
-      {o.book.length === 0 && <div className="hint">Nothing at the moment.</div>}
-      {/* EVERY DEED, not the first sixty — you cannot see what somebody is
-          quietly assembling from a list that stops early. Sorted by value,
-          because that is how a book is read. */}
-      <div className="mini-list">
-        {o.book.map((b) => {
-          const rec = resolveRec(parcels, game, b);
-          const job = game.cityJobs?.find((x) => x.bbl === b);
-          return rec ? { b, rec, job } : null;
-        }).filter(Boolean).sort((a, b2) => (b2!.rec.bldgArea ?? 0) - (a!.rec.bldgArea ?? 0)).map((row) => (
-          <button key={row!.b} className="neighbor" title="Show on map"
-            onClick={(ev) => { ev.stopPropagation(); onFocus?.(row!.b); }}>
-            <span className="neighbor-addr">{row!.rec.address}</span>
-            <span className="neighbor-meta">
-              {row!.rec.class === "land" || !(row!.rec.bldgArea > 0)
-                ? row!.job ? `under construction, ${donePct(row!.job)}%` : "vacant land"
-                : `${useLabel(row!.rec)} · ${sf(row!.rec.bldgArea)}`}
-            </span>
-          </button>
-        ))}
-      </div>
-    </>
+      {/* EVERY DEED, not the first sixty: you cannot see what somebody is
+          quietly assembling from a list that stops early. */}
+      <table className="tb">
+        <thead><tr><th>Properties, {o.book.length}</th><th>Type</th><th className="n">Area</th></tr></thead>
+        <tbody>
+          {owned.map(({ b, rec, job }) => {
+            const bare = rec.class === "land" || !(rec.bldgArea > 0);
+            return (
+              <tr key={b}>
+                <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); onFocus?.(b); }}>{rec.address}</button></td>
+                <td>{bare ? (job ? `Under construction, ${donePct(job)}%` : "Land") : useLabel(rec)}</td>
+                <td className="n">{bare ? "" : sf(rec.bldgArea)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

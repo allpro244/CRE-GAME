@@ -1,5 +1,5 @@
 /* Portfolio clean-up (ui-revamp/CLEANUP_PLAN.md §3, PR 8): one row per
-   holding, the row's verbs behind one "⋯" menu. */
+   holding, the row's verbs behind one menu. */
 
 .tbl.tbl-book-one td { vertical-align: middle; white-space: nowrap; }
 /* the desk opened under a row (List, Refi, Ground lease, Assemble) wraps as before */
@@ -7,22 +7,21 @@
 /* The address takes what the figures leave (max-width 0 lets the column
    shrink below its text) and the book never runs past its card, which used to
    clip Demand and Score at 1440 px. What is going on there and the Needs-you
-   chips sit on a second line, so they never cut the street name short. */
+   links sit under it, so they never cut the street name short. */
 .app .tbl.tbl-book-one td.book-prop {
   width: 100%; min-width: 150px; max-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
 .book-prop-in { min-width: 0; }
 .book-addr { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; font-size: 12px; }
-.book-bits { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.book-prop-in .book-under .book-needs { flex: none; margin-left: 0; }
+.book-bits { min-width: 0; white-space: normal; }
 .tbl.tbl-book-one td.book-occ { white-space: nowrap; line-height: inherit; }
-/* (the ⋯ menu's cell; not the panel opened under a row, which spans the table) */
+/* (the menu's cell; not the panel opened under a row, which spans the table) */
 .tbl-book-one td:last-child:not([colspan]) { width: 1%; text-align: right; }
 .app .tbl-book-one td[colspan] .btn-row { justify-content: flex-start; }   /* the panel under a row reads from the left */
 
 .row-menu { position: relative; display: inline-block; }
-.row-menu-btn { min-width: 30px; padding-left: 8px; padding-right: 8px; line-height: 1; }
+.row-menu-btn { padding-left: 8px; padding-right: 8px; line-height: 1; }
 .row-menu-list {
   position: fixed; z-index: 95;
   display: flex; flex-direction: column; min-width: 150px;
@@ -40,9 +39,11 @@
 .row-menu-item.row-menu-on { font-weight: 600; }
 .row-menu-why { display: block; font-size: 12px; }
 
-.book-exposure-links { display: flex; justify-content: flex-end; gap: 14px; margin-top: 4px; font-size: 12px; }
-.app .book-wrap { max-width: 100%; overflow-x: auto; }
-.book-need-more { font-size: 11px; margin-left: -2px; }
+/* the two tables over the book, side by side */
+.book-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 460px)); gap: 16px 32px; align-items: start; }
+.book-default { margin-bottom: 24px; }
+.book-drafts { max-width: 560px; margin: 16px 0; }
+.app .book-wrap { max-width: 100%; margin-top: 16px; overflow-x: auto; }
 /* The figures sit 8 px apart, not 12 (the base table pads the right), and the sf column drops the unit its
    header already gives: together they keep the book inside its card at
    1280 px, where it used to scroll sideways. */

@@ -40,13 +40,13 @@ export const BUYOUT_PREMIUM = 1.25;
  */
 export const BUILD_TIERS = [
   { key: "value" as const, label: "Value", spec: 0.15,
-    blurb: "Cheapest to build. Wears out sooner." },
+    blurb: "Lowest cost. Wears out sooner." },
   { key: "standard" as const, label: "Standard", spec: 0.5,
-    blurb: "What most builders put up." },
+    blurb: "Typical new construction." },
   { key: "premium" as const, label: "Premium", spec: 0.75,
-    blurb: "Better materials, stronger tenants, longer leases." },
+    blurb: "Stronger tenants, longer leases." },
   { key: "trophy" as const, label: "Trophy", spec: 0.95,
-    blurb: "The best. Costs most, and keeps its tenants." },
+    blurb: "Highest cost. Best tenant retention." },
 ];
 
 /**
@@ -158,10 +158,10 @@ export const RECOVERY_RATE: Record<BuiltClass, number> = {
  * at the class cap; tax left out of that NOI, a one-pass estimate) [D].
  */
 export const LEASE_BASIS: Record<BuiltClass, { short: string; long: string }> = {
-  office: { short: "full-service", long: "full-service with a base-year stop: the rent covers operating costs and tax; the tenant pays only their growth over the year it signed" },
-  retail: { short: "NNN", long: "triple-net: the tenant pays its share of operating costs and tax on top of the rent" },
-  industrial: { short: "NNN", long: "triple-net: the tenant pays its share of operating costs and tax on top of the rent" },
-  multifamily: { short: "gross", long: "gross: the landlord pays operating costs and tax" },
+  office: { short: "full-service", long: "full service, base-year stop: tenant pays OpEx and tax growth above year 1" },
+  retail: { short: "NNN", long: "NNN: tenant pays its share of OpEx and taxes on top of rent" },
+  industrial: { short: "NNN", long: "NNN: tenant pays its share of OpEx and taxes on top of rent" },
+  multifamily: { short: "gross", long: "gross: landlord pays OpEx and taxes" },
 };
 
 // PROPERTY TAX, BILLED THE WAY A TOWN BILLS IT. On net leases the tenant

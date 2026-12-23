@@ -18,7 +18,7 @@ const check = (ok, msg) => {
 /** Same sentence the store toast uses — keep this in lockstep with store.ts. */
 function toastFor(r, bbl) {
   const ap = r.s.approaches[bbl];
-  if (r.refused) return "The owner isn't selling.";
+  if (r.refused) return ap?.say ?? "I'm not selling.";
   if (r.blind || ap?.ask === undefined) return "They took the call — make them an offer.";
   return "They named a number.";
 }
@@ -50,7 +50,8 @@ for (let seed = 1; seed <= 12; seed++) {
     }
     if (r.refused || ap.refused) {
       refused++;
-      check(toastFor(r, bbl) === "The owner isn't selling.", "refused toast");
+      check(!!ap.say && toastFor(r, bbl) === ap.say && !/\$/.test(ap.say), `a no is said in the owner's words (${ap.say})`);
+      check(ap.ask === undefined, "a no names no price");
       continue;
     }
     const msg = toastFor(r, bbl);

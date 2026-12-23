@@ -262,14 +262,14 @@ export function coverageKept(q: { id: string; keepsDSCR: number }, dscr: number 
 }
 /** The coverage a loan must keep and when it is tested, in words. */
 export function coverageNeedWords(l: { minDSCR: number; testM?: number }): string {
-  return l.minDSCR > 0 ? `needs ${l.minDSCR.toFixed(2)}×, tested ${l.testM ? "each December" : "each quarter end"}` : "never tested on this loan";
+  return l.minDSCR > 0 ? `min ${l.minDSCR.toFixed(2)}x, tested ${l.testM ? "each December" : "quarterly"}` : "not tested";
 }
 /** What a coverage test does and how often, in words. */
 export function coverageTestWords(q: { id: string; keepsDSCR: number; testM?: number }, dscr: number | null): string {
   const at = coverageKept(q, dscr);
-  if (!(at > 0)) return "coverage is not tested again";
-  return q.id === "conduit" ? `below ${at.toFixed(2)}× coverage at a quarter end the building's spare cash pays down the loan. It is not a default`
-    : `coverage at least ${at.toFixed(2)}×, tested ${q.testM ? "each December" : "each quarter end"}`;
+  if (!(at > 0)) return "DSCR not tested";
+  return q.id === "conduit" ? `DSCR min ${at.toFixed(2)}x, tested quarterly, breach sweeps cash but is not a default`
+    : `DSCR min ${at.toFixed(2)}x, tested ${q.testM ? "each December" : "quarterly"}`;
 }
 
 /** The next month a loan's coverage is tested, this one included, matching playerloans::tested_in (January = 0): each

@@ -52,10 +52,10 @@ export function LargestTenants({ use, label, n: n0 = 15 }: { use: BuiltClass; la
   const n = all ? rows.length : n0;
   return (
     <div>
-      <div className="page-section" title={`Every ${label.toLowerCase()} lease in town, yours and everyone else's, added up by the firm that signed it.`}>Largest {label.toLowerCase()} tenants</div>
-      <table className="tbl">
+      <div className="page-section">Largest {label.toLowerCase()} tenants</div>
+      <table className="tb">
         <thead>
-          <tr><th>Tenant</th><th>Industry</th><th className="num">Leased</th><th className="num">Share</th><th className="num">Buildings</th><th className="num">Rent $/sf</th><th className="num" title="How likely the firm is to keep paying: A is the safest.">Credit</th><th>Yours</th></tr>
+          <tr><th>Tenant</th><th>Industry</th><th className="n">Leased</th><th className="n">Share</th><th className="n">Buildings</th><th className="n">Rent</th><th className="n" title="Tenant credit, A to C. A is strongest.">Credit</th><th>Your tenant</th></tr>
         </thead>
         <tbody>
           {rows.slice(0, n).map((r) => {
@@ -64,20 +64,20 @@ export function LargestTenants({ use, label, n: n0 = 15 }: { use: BuiltClass; la
             return (
               <tr key={r.key}>
                 <td>{r.name}</td>
-                <td className="dim">{ind && INDUSTRIES[ind] ? INDUSTRIES[ind].label : "—"}</td>
-                <td className="num">{r.sf.toLocaleString()} sf</td>
-                <td className="num">{((r.sf / Math.max(1, total)) * 100).toFixed(1)}%</td>
-                <td className="num">{r.bbls.size}</td>
-                <td className="num">${(r.rentYr / Math.max(1, r.sf)).toFixed(2)}</td>
-                <td className="num">{CREDIT[r.credit] ?? "—"}</td>
-                <td className="dim">{r.mine >= r.sf ? "yes" : r.mine > 0 ? "part" : ""}</td>
+                <td>{ind && INDUSTRIES[ind] ? INDUSTRIES[ind].label : ""}</td>
+                <td className="n">{r.sf.toLocaleString()} sf</td>
+                <td className="n">{((r.sf / Math.max(1, total)) * 100).toFixed(1)}%</td>
+                <td className="n">{r.bbls.size}</td>
+                <td className="n">${(r.rentYr / Math.max(1, r.sf)).toFixed(2)}/sf</td>
+                <td className="n">{CREDIT[r.credit] ?? ""}</td>
+                <td>{r.mine >= r.sf ? "Yes" : r.mine > 0 ? "Part" : ""}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <div className="hint">{rows.length.toLocaleString()} {label.toLowerCase()} tenants hold {(total / 1e6).toFixed(2)}M sf; the top {Math.min(n, rows.length)} hold {((rows.slice(0, n).reduce((a, r) => a + r.sf, 0) / Math.max(1, total)) * 100).toFixed(0)}%.
-        {rows.length > n0 && <> <button type="button" className="mt-link" onClick={() => setAll(!all)}>{all ? `top ${n0}` : `all ${rows.length.toLocaleString()} →`}</button></>}</div>
+      <div className="hint">{rows.length.toLocaleString()} tenants, {(total / 1e6).toFixed(2)}M sf leased. Top {Math.min(n, rows.length)} hold {((rows.slice(0, n).reduce((a, r) => a + r.sf, 0) / Math.max(1, total)) * 100).toFixed(0)}%.
+        {rows.length > n0 && <> <button type="button" className="tb-link" onClick={() => setAll(!all)}>{all ? `Show top ${n0}` : `Show all ${rows.length.toLocaleString()}`}</button></>}</div>
     </div>
   );
 }

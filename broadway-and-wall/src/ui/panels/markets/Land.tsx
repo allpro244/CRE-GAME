@@ -55,59 +55,46 @@ export function MarketsLand() {
   const sales = salesYear(game, "land");
   const partial = sales.since > game.month - 12;
   const { lots, late, title: lateTitle } = useVacantLots(game, parcels, bbls);
-  const old = late ? " mt-late" : "", none = lots ? "—" : "…";
+  const old = late ? " mt-late" : "", none = "";
 
   return (
     <div className="mn">
-      <div className="mq-figs mn-figs">
-        <div className="mq-fig">
-          <span className="mt-k">Land price, last 12 mo</span>
-          <span className={"mq-v" + (yr !== null && yr < 0 ? " mn-watch" : "")}>{yr !== null ? signedPct(yr) : "—"}</span>
-          <span className="mq-sub">land index {(e.landIdx / from * 100).toFixed(0)}, start = 100 <WhyButton id={landWhy(game)} /></span>
-        </div>
-        <div className="mq-fig" title="Every lot sold in the last twelve months, whether it was advertised or not.">
-          <span className="mt-k">Lots sold, last 12 mo</span>
-          <span className="mq-v">{sales.n.toLocaleString()}</span>
-          <span className="mq-sub">{sales.n ? money(sales.vol) : "none"}{partial ? " · partial year" : ""}</span>
-        </div>
-        <div className="mq-fig" title="Price for each sf of lot. Half of the lots sold in the last twelve months cost more, half less.">
-          <span className="mt-k">Median price, per sf of lot</span>
-          <span className="mq-v">{sales.medPsf > 0 ? `$${sales.medPsf.toFixed(0)}` : "—"}</span>
-          {sales.medPsfPrev !== null && sales.medPsfPrev > 0 && sales.medPsf > 0 && <span className="mq-sub">{signedPct(sales.medPsf / sales.medPsfPrev - 1, 0)} on the 12 mo before</span>}
-        </div>
-        <div className={"mq-fig" + old} title={lateTitle ?? "Lots with no building and no work under way that could change hands. Yours and the city's are not counted."}>
-          <span className="mt-k">Vacant lots</span>
-          <span className="mq-v">{lots ? lots.vacant.toLocaleString() : none}</span>
-          <span className="mq-sub">{lots ? lots.worth.toLocaleString() : none} worth building on</span>
-        </div>
-      </div>
+      <table className="tb">
+        <thead><tr><th>Land market, last 12 mo{partial ? ", partial year" : ""}</th><th /><th className="n">Change, 1 yr</th></tr></thead>
+        <tbody>
+          <tr><td>Land price index, start = 100 <WhyButton id={landWhy(game)} /></td><td className="n">{(e.landIdx / from * 100).toFixed(0)}</td><td className={"n" + (yr !== null && yr < 0 ? " neg" : "")}>{yr !== null ? signedPct(yr) : ""}</td></tr>
+          <tr><td>Lots sold</td><td className="n">{sales.n.toLocaleString()}</td><td /></tr>
+          {sales.n > 0 && <tr><td>Sales volume</td><td className="n">{money(sales.vol)}</td><td /></tr>}
+          {sales.medPsf > 0 && <tr><td>Median price, per sf of lot</td><td className="n">${sales.medPsf.toFixed(0)}</td><td className="n">{sales.medPsfPrev !== null && sales.medPsfPrev > 0 ? signedPct(sales.medPsf / sales.medPsfPrev - 1, 0) : ""}</td></tr>}
+          <tr className={old.trim() || undefined} title={lateTitle}><td>Vacant lots, excluding yours and the city's</td><td className="n">{lots ? lots.vacant.toLocaleString() : none}</td><td /></tr>
+          <tr className={old.trim() || undefined} title={lateTitle}><td>Viable for development</td><td className="n">{lots ? lots.worth.toLocaleString() : none}</td><td /></tr>
+        </tbody>
+      </table>
 
-      <div className="mt-k mn-h">Lots worth building on</div>
-      <table className="mt-table mn-table">
+      <table className="tb" style={{ marginTop: 16 }}>
         <thead>
-          <tr><th>Type</th><th className="num" title="Vacant lots with room for this type of building, whether or not it would pay.">Lots it fits</th><th className="num" title="Vacant lots where this is the best building and a builder could pay for the lot and still make its profit.">Worth building</th><th className="num" title="How many of those are for sale today.">For sale</th><th className="num" title="The price of land for each sf you could build on it, at the middle lot.">Land, per sf built</th><th /></tr>
+          <tr><th>Vacant lots by use</th><th className="n">Fits</th><th className="n">Viable</th><th className="n">Viable, for sale</th><th className="n">Land per buildable sf</th></tr>
         </thead>
         <tbody>
           {CLASSES.map((k) => {
             const p = lots?.by[k], l = lots?.psf[k];
             return (
               <tr key={k} title={lateTitle}>
-                <th scope="row" className="mt-cls"><span className="mt-dot" style={{ background: `var(--cls-${k})`, marginRight: 6 }} />{SECTOR_LABEL[k]}</th>
-                <td className={"num" + old}>{p ? p.lots.toLocaleString() : none}</td>
-                <td className={"num" + (p && p.listed + p.off > 0 ? " mt-good" : "") + old}>{p ? (p.listed + p.off).toLocaleString() : none}</td>
-                <td className={"num" + old}>{p ? p.listed.toLocaleString() : none}</td>
-                <td className={"num" + old}>{l ? `$${l.psf.toFixed(0)}` : none}</td>
-                <td><a className="lnk" onClick={openLandListings}>See the lots →</a></td>
+                <td>{SECTOR_LABEL[k]}</td>
+                <td className={"n" + old}>{p ? p.lots.toLocaleString() : none}</td>
+                <td className={"n" + old}>{p ? (p.listed + p.off).toLocaleString() : none}</td>
+                <td className={"n" + old}>{p ? p.listed.toLocaleString() : none}</td>
+                <td className={"n" + old}>{l ? `$${l.psf.toFixed(0)}` : none}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <div className="mt-key">Worth building: a builder could pay today's price for the lot, put up the best building for it and still make its profit. Each lot counts once, under that building. These are the lots on Market, Land.</div>
+      <div className="mt-key">Viable: a builder can pay today's price and make its profit. Counted once, under the best use. <button type="button" className="tb-link" onClick={openLandListings}>View lots</button></div>
 
       {h.length > 8 && (
         <div className="mn-chart">
-          <div className="mt-k">Land prices, start = 100</div>
+          <div className="tb-h">Land prices, start = 100</div>
           <LineChart height={150} toggle series={[
             { label: "land price", color: "#b08d3f", pts: h.map((p) => p.landIdx / from * 100) },
             { label: "after inflation", color: "#6d8fa8", pts: h.map((p) => p.landIdx / from * 100 / Math.max(0.01, (p.cpi ?? 1) / (h[0].cpi || 1))) },

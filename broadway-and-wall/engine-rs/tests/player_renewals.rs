@@ -22,11 +22,11 @@ fn inflate(data: &[u8]) -> String {
 }
 fn rec_of(s: &GameState, p: &P, bbl: &str) -> Option<ParcelRecord> { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, bbl) }
 
-/// One in every `every` of the town's office and shop rolls.
-fn picked(s: &GameState, p: &P, every: usize) -> Vec<String> {
+/// One in every `every` of the town's office and shop rolls, from the `skip`th on.
+fn picked(s: &GameState, p: &P, every: usize, skip: usize) -> Vec<String> {
     let rolls = s.econ.streetRolls.as_ref().unwrap();
     rolls.0.iter().filter(|(b, r)| !r.t.is_empty() && r.t.iter().all(|t| matches!(t.r#use.map(|u| u.as_str()), Some("office") | Some("retail")))
-        && !s.holdings.get(b).is_some() && rec_of(s, p, b).is_some()).map(|(b, _)| b.clone()).step_by(every).collect()
+        && !s.holdings.get(b).is_some() && rec_of(s, p, b).is_some()).map(|(b, _)| b.clone()).skip(skip).step_by(every).collect()
 }
 /// Those buildings in the player's hands, tenants and all, every lease six months from its end.
 fn hand_over(s: &mut GameState, p: &P, bbls: &[String], service: f64, svc_idx: f64) {
@@ -79,14 +79,15 @@ fn reads(s: &mut GameState, p: &P, bbls: &[String]) -> Vec<f64> {
 }
 
 /// One saved town: how many of its leavers named a better building, and how many a building with the room they need.
-fn town(state: &[u8]) -> (usize, usize) {
+/// (`skip`: which sixth of its buildings the player is handed)
+fn town(state: &[u8], skip: usize) -> (usize, usize) {
     assert_eq!(engine_rs::state_hold(&inflate(state)), "");
     // an older save's firms have no books of their own until its first months are played (real_books.rs)
     for _ in 0..3 { let run = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(!run.starts_with("error"), "{}", &run[..run.len().min(300)]); }
     with_held(|s| lots::with_parcels(|p| {
         let was = s.clone();
         let m = was.month.0;
-        let bbls = picked(&was, p, 6);
+        let bbls = picked(&was, p, 6, skip);
         let mine: HashSet<String> = bbls.iter().cloned().collect();
         let streets: HashSet<String> = was.econ.streetRolls.as_ref().unwrap().keys().filter_map(|b| rec_of(&was, p, b)).map(|r| r.address).collect();
 
@@ -216,9 +217,11 @@ fn a_players_tenant_renews_where_staying_is_best() {
     let table = inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"));
     assert!(engine_rs::parcels_load(&table).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
-    let a = town(include_bytes!("../regress/conserve-550991-m012.state.json.gz"));
-    let b = town(include_bytes!("../regress/conserve-550991-m120.state.json.gz"));
-    assert!(a.0 + b.0 >= 3 && a.1 + b.1 >= 10, "too few leave to judge why: {} for a better building, {} for room", a.0 + b.0, a.1 + b.1);
+    let early = include_bytes!("../regress/conserve-550991-m012.state.json.gz");
+    // (few leave for room in any one sixth of the buildings: two of them)
+    let of = [town(early, 0), town(early, 1), town(include_bytes!("../regress/conserve-550991-m120.state.json.gz"), 0)];
+    let (better, room) = of.iter().fold((0, 0), |a, x| (a.0 + x.0, a.1 + x.1));
+    assert!(better >= 3 && room >= 10, "too few leave to judge why: {better} for a better building, {room} for room");
 }
 
 #[cfg(not(test))]

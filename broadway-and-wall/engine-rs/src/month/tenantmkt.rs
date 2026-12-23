@@ -297,6 +297,8 @@ pub fn trade_spend(feet: &[f64]) -> (Vec<f64>, f64) {
 /// trade (Census Bureau and BLS, Dispersion Statistics on Productivity, 1997 to 2017, https://www.census.gov/disp). At the same share of
 /// sales on rent and the same feet a worker, what they can spend a foot on rent stands as far apart.
 const FIRM_SPREAD: f64 = 0.725;
+/// What a move and its fit-out cost a foot at today's building prices, whoever pays
+pub fn move_bill_psf(e: &Econ, k: &str) -> f64 { move_psf(k) * e.costIdx.0 }
 /// moveCostPsfYr
 pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {
     let yrs = max(1.0, term_m / 12.0);

@@ -888,12 +888,11 @@ export declare function termBandM(credit: Credit): {
 export declare function suiteFit(t: Tenant): number;
 /**
  * THE TERM A FIRM CHOOSES, one rule for the street's tenants and yours
- * (streetRolls.ts THE TERM IS CHOSEN TOO): the middle of its covenant's band,
- * shorter when its trade is growing fast (a short lease is the option to move
- * when it outgrows the suite) and longer when it is shrinking (Grenadier 1995
- * on the option value in lease term).
+ * (leasereads.rs `chosen_term_m`): the length that costs it least a year, the
+ * move and the fit-out spread over more years against how far its trade's
+ * staff drift from the feet it signed for.
  */
-export declare function chosenTermM(e: Econ, credit: Credit, sector: Sector): number;
+export declare function chosenTermM(e: Econ, credit: Credit, ind?: number, rate?: number): number;
 /** The width of the tenant's own term band, in months. Never zero. */
 export declare function termBandWidthM(credit: Credit): number;
 /**

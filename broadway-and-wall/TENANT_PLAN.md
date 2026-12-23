@@ -35,17 +35,17 @@ and the best corners pay little more than the rest.
 | 0b | Every new game starts with a fall in rents | The opening counts the average rent one way and the months another | One way for both | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 11 | A firm could pay $360 a foot out of thin air ("phantom books") | Each company had real books in the town's economy and a second set made up from its rent. Leases read the second | One real set. Rent talks, credit and closings all read it. Moved up: lands with step 1 | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 1 | Full shops, flat rents. A theatre and a discount store pay the same | One top rent for everyone | Each company pays from its own sales. Shop landlords follow new leases up as well as down | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
-| 2 | The best corner barely beats the average shop | The address can lift a shop's rent 3.1 times at most, a fixed cap | An address is worth the people who walk past it. No cap | Tried in two towns, not ready (below) |
+| 2 | The best corner barely beats the average shop | The address can lift a shop's rent 3.1 times at most, a fixed cap | An address is worth the people who walk past it. No cap | The cap is gone. Closed: about right for a town this size (below) |
 | 3 | Sheds always full, with a queue | New shed firms open with no work in town | They open only where jobs are short. Sheds take less space when rent is dear | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 4 | Every office trade pays the same and sits anywhere | A better building is worth the same to all | Law firms and funds pay up for better buildings, back offices take the cheap ones | On paper |
 | 5 | One trade fills half a town's offices by luck, doctors in every shop, every name with an "&" | The town deals trades out evenly, then keeps that mix for ever | A trade's space follows its jobs in town, among the trades the game already has. New names | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 6 | No big tenants to build for | Big firms are cut to fit an empty suite | Real sizes from the Census. One list of big firms looking, which anyone can sign before building | On paper |
 | 7 | Your tenants leave by a roll | One roll six months before the lease ends | They compare your space with real ones and say why they go | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
-| 8 | Every tenant bargains the same way | One number decides, whatever the business | Fit-out money, free rent and lease length are worth what they are to that business | Lease length by trade built, not merged. The rest on paper |
+| 8 | Every tenant bargains the same way | One number decides, whatever the business | Fit-out money, free rent and lease length are worth what they are to that business | Lease length by trade: [PR 1952](https://github.com/allpro244/CRE-GAME/pull/1952). The rest on paper |
 | 9 | Prime land climbs with flat rents | City Hall opens with too high a tax and cuts it. Half the opening price is made up | Tax from the city's own budget. No made up price | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 10 | Building cost jumps 11 to 18% in a year | Contractors price from the small town's own order book | Count the crews and work of the region around it | Built (#1911, #1914) |
-| 12 | Too many dark shops, offices and sheds in the first three years | The town is grown on firms that skip part of their bill, then the bill arrives on day one. Closed firms are only partly replaced. Leases all end together | Every firm pays its whole bill from the start, a closed firm is replaced, leases end at different times | Built and measured (below) |
-| 13 | A pre-lease letter comes from a company that does not exist | The letter makes up a name, trade and credit. No books, and an extra company in town at delivery | A real company from the looking list signs, waits, and moves at delivery. The letter says if it is local, new to town or a startup | Next |
+| 12 | Too many dark shops, offices and sheds in the first three years | The town is grown on firms that skip part of their bill, then the bill arrives on day one. Closed firms are only partly replaced. Leases all end together | Every firm pays its whole bill from the start, a closed firm is replaced, leases end at different times | Merged, [PR 1936](https://github.com/allpro244/CRE-GAME/pull/1936) |
+| 13 | A pre-lease letter comes from a company that does not exist | The letter makes up a name, trade and credit. No books, and an extra company in town at delivery | A real company from the looking list signs, waits, and moves at delivery. The letter says if it is local, new to town or a startup | Merged, [PR 1950](https://github.com/allpro244/CRE-GAME/pull/1950) |
 
 **Why this order.** 0 is built, and every number here was measured on top of it. A company's own books (1) come before anything that
 reads them (4, 6, 8). In sheds the queue goes before the top rent. The mix (5) comes before sizes (6), so the town is dealt once.
@@ -213,6 +213,18 @@ It raises prime shop rents and the land under them, so it goes before the land s
 
 **Pass when:** in a big town the best street lets at 8 times the average shop or more, the town's average shop rent stays where step 1
 left it, and nobody signs above what its own sales can carry.
+
+**Closed on 2026-12-23: the pass mark was set on the wrong cities.** Boston and Chicago have five to nine million people. Our towns stand in a
+region of 0.34 to 0.92 million. Charleston, South Carolina, has 0.87 million
+([Census, through FRED](https://fred.stlouisfed.org/series/CRLPOP)). Rents on its best street, King Street, approach $100 a foot against
+$27.68 for the average shop, 3.6 times
+([Lee & Associates, Q4 2024](https://lee-associates.com/wp-content/uploads/2025/01/2024-Q4-Charleston-SC-Retail.pdf); weak: one city, asking
+rents, one broker). In eight towns the dearest new shop lease is 2.2 to 3.3 times the average.
+
+Two ways to lift it were tried. Rent that follows workers and residents a second time counts them twice. Counting shoppers as people who walk
+past makes the blocks more alike, because shops stand all over town: the busiest block falls from 2.3 to 4.2 times the average to 1.6 to
+2.3, and rents do not move. What is left needs something new, so it is the owner's to pick: luxury and flagship stores as their own trade (new
+trades are on hold), or people counted by street front and not by block.
 
 ## Step 3. Sheds: only firms with work here, and rents that answer
 
@@ -438,7 +450,10 @@ Real life: Manhattan office moves, law $162 a foot for 130 months, technology $1
 ([Avison Young Q3 2026](https://www.avisonyoung.us/documents/d/us/manhattan-office-report-q3-2026), good, weighted to large leases).
 
 **Pass when:** the trade explains part of lease length (now 0% for offices), and two tenants of the same size counter with different
-terms for a reason the letter can say. **Not measured yet.** It needs step 1 (a company's own books) first.
+terms for a reason the letter can say.
+
+**Lease length, measured (eight towns, 20 years).** At the same credit the trade explains 7 to 8% of it, against 1% before. Insurance 7.7 years, law
+7.0, computer services 5.8, film 5.6. The counters are not built.
 
 ## Small, same rules for everyone: your asking rent counts too
 

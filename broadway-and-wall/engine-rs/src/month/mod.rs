@@ -1815,7 +1815,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     nums.extend([lr::credit_of_size(k, 300.0 * crate::fmath::pow(1.4, a as f64)), lr::reach_of(a as f64 - 2.0, a % 7 == 0), lr::renewal_refresh_share(a as f64 / 2.0 - 1.0),
                         lr::make_ready_months(["office", "retail", "industrial", "multifamily"][a % 4])]);
                 }
-                for (sec, _) in tables::FIRM_PROFILE { for c in [0.0, 1.0, 2.0] { nums.push(lr::chosen_term_m(e, c, sec)); } }
+                for i in 0..tables::INDUSTRY_IDS.len() { for c in [0.0, 1.0, 2.0] { nums.push(lr::chosen_term_m(e, c, Some(i as f64), None)); } }
                 if let Some(r) = e.streetRolls.as_ref() { for (_, r) in r.0.iter() { for t in &r.t { if let Some(f) = t.fin.as_ref() { nums.push(lr::fin_grade(f)); } } } }
             }
             for (sec, _) in tables::FIRM_PROFILE { for k in kk.iter() {

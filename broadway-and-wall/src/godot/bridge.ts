@@ -88,7 +88,7 @@ let lotRings: LotRings | undefined;
 let deskId = 0;
 let cachedScheme = "", cachedSkin = "";
 /** `k`: the piece of the leases under the pointer (0 none). `same`: the picture the page has still holds, and none came. */
-interface DeskReply { jpeg?: string; k?: number; same?: boolean }
+interface DeskReply { jpeg?: string; k?: number; same?: boolean; more?: boolean }
 const deskReplies = new Map<number, (r: DeskReply) => void>();
 export function closeDeskPreview() {
   cachedScheme = cachedSkin = "";

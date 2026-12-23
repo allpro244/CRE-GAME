@@ -56,3 +56,30 @@ Tank 6d5240 0.9 0 board
 TankTop 4c4742 0.8 0
 Glass wall harbor 3a4148
 Shop wall harbor 3a4148
+finish
+Wall 523c36 0.9 0 brick
+Base a89d87 0.82 0 block
+Stone b3a790 0.78 0
+Frame 34463d 0.6 0
+Panel 8f8470 0.8 0
+Cap 537265 0.7 0
+finish
+Wall c6bfae 0.9 0 brick
+Base a5a197 0.82 0 block
+Stone aaa597 0.78 0
+Frame 3a4148 0.6 0
+Panel 9a968c 0.8 0
+Cap 565d66 0.7 0
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0
+Canopy 26364a 0.85 0
+finish
+Wall 8d5139 0.9 0 brick
+Base 6f4e3d 0.82 0 block
+Stone 80604c 0.78 0
+Frame c6bda9 0.6 0
+Panel 6b4c3c 0.8 0
+Cap 4a3a30 0.7 0
+Board 4a2a26 0.6 0
+Awning 5c2a27 0.85 0
+Canopy 5c2a27 0.85 0

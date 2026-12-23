@@ -71,3 +71,56 @@ FarPane 5c605f 0.8 0
 FarLight 777772 0.8 0
 FarBase 828279 0.8 0
 FarCol 86877e 0.8 0
+finish
+Wall ab9067 0.85 0 brick
+Trim c3b79f 0.75 0
+Base b8ab92 0.82 0 block
+Bay 4e695e 0.7 0
+Bronze 3a4a43 0.45 0.3
+Panel 445c51 0.6 0
+Roof 5f7f72 0.6 0.1
+Accent 5c2a27 0.7 0
+FarWin 4f5347 0.8 0
+FarBow 7e7762 0.8 0
+FarSill 4d5a50 0.8 0
+FarPane 62605b 0.8 0
+FarLight 81796b 0.8 0
+FarBase 8b8373 0.8 0
+FarCol 98907b 0.8 0
+finish
+Wall 503c36 0.85 0 brick
+Trim bdb199 0.75 0
+Base b0a48c 0.82 0 block
+Bay b8ac94 0.7 0
+Bronze 3c3a38 0.45 0.3
+Panel 5a524a 0.6 0
+Roof 565d66 0.6 0.1
+Pave a0947f 0.9 0
+Plinth 6f665b 0.75 0
+Canvas a99b7e 0.85 0
+FarWin 413d3c 0.8 0
+FarBow 5d5a53 0.8 0
+FarSill 746e62 0.8 0
+FarPane 605d59 0.8 0
+FarLight 7a7469 0.8 0
+FarBase 928b79 0.8 0
+FarCol 958c7a 0.8 0
+finish
+Wall c7c1b2 0.85 0 brick
+Trim cac5b8 0.75 0
+Base b0aca1 0.82 0 block
+Bay 4c565f 0.7 0
+Bronze 34393e 0.45 0.3
+Panel 46505a 0.6 0
+Roof 5c6771 0.6 0.1
+Pave 98948a 0.9 0
+Plinth 777672 0.75 0
+Accent 3a5168 0.7 0
+Canvas aeaa9c 0.85 0
+FarWin 525454 0.8 0
+FarBow 8b8d84 0.8 0
+FarSill 494f53 0.8 0
+FarPane 676667 0.8 0
+FarLight 8a8780 0.8 0
+FarBase 87857c 0.8 0
+FarCol 939187 0.8 0

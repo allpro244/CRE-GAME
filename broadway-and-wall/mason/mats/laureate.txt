@@ -53,3 +53,36 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Glass wall harbor 3a4148
 Shop wall harbor 3a4148
+finish
+Wall 86493a 0.9 0 brick
+Base b8ac96 0.82 0 block
+Trim c2b7a1 0.78 0
+Panel 7a4235 0.9 0 brick
+Metal 2f4138 0.5 0.4
+Inlay 3a4e44 0.5 0.4
+Zinc 5a7467 0.7 0
+Board 2b3a33 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 2d4638 0.85 0
+finish
+Wall 75746f 0.82 0 block
+Base 676661 0.82 0 block
+Trim 918f88 0.78 0
+Panel 696863 0.8 0
+Metal 3a4650 0.5 0.4
+Inlay 46525d 0.5 0.4
+Zinc 565d66 0.7 0
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0
+Canopy 26364a 0.85 0
+finish
+Wall 4e3a35 0.9 0 brick
+Base 97907f 0.82 0 block
+Trim b0a48e 0.78 0
+Panel 443230 0.9 0 brick
+Metal 465f54 0.5 0.4
+Inlay 547065 0.5 0.4
+Zinc 5f8173 0.7 0
+Board 4a2a26 0.6 0
+Awning 5c2a27 0.85 0
+Canopy 5c2a27 0.85 0

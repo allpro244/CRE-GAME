@@ -104,3 +104,85 @@ Side~ 404140 0.8 0
 Back~ 363938 0.8 0
 Flank~ 484641 0.8 0
 Dusk~ 373c3e 0.8 0
+finish
+Bronze 979c9c 0.5 0.4
+Louvre 5a6063 0.5 0.4
+Stone 6b6c6e 0.82 0 block
+Joint 505153 0.85 0
+Pave 8a8985 0.9 0
+Roof 94938f 0.9 0 gravel
+Lobby c2a679 0.6 0 lamp
+Accent 2a3a4e 0.7 0
+Front~ 777972 0.8 0
+Crown~ 787d7a 0.8 0
+Gap~ 797e7f 0.8 0
+Shop~ 9f9f98 0.8 0
+Hedge~ 707c58 0.95 0 leaf
+Blades~ 757774 0.8 0
+Canopy~ 767873 0.8 0
+Hall~ 6e7170 0.8 0
+Lift~ 666c6d 0.8 0
+Pier~ 848887 0.8 0
+Bay~ 3d454b 0.8 0
+Far~ 555b60 0.8 0
+Slot~ 696b6b 0.8 0
+Bed~ 66794f 0.95 0 leaf
+Rail~ 9b9f9b 0.8 0
+Side~ 72787b 0.8 0
+Back~ 5d6468 0.8 0
+Flank~ 928f83 0.8 0
+Dusk~ 4b4f52 0.8 0
+finish
+Bronze 694535 0.6 0
+Louvre 4b3227 0.6 0
+Stone b5b0a3 0.82 0 block
+Joint 8a857a 0.85 0
+Pave a5a095 0.9 0
+Roof a09c93 0.9 0 gravel
+Accent 2f4a3c 0.7 0
+Front~ 543a2d 0.8 0
+Crown~ 55392c 0.8 0
+Gap~ 54372a 0.8 0
+Shop~ 958375 0.8 0
+Hedge~ 7a8460 0.95 0 leaf
+Blades~ 54392c 0.8 0
+Canopy~ 5c4f4b 0.8 0
+Hall~ 868076 0.8 0
+Lift~ 837e75 0.8 0
+Pier~ 5c3c2e 0.8 0
+Bay~ 383c41 0.8 0
+Far~ 413839 0.8 0
+Slot~ 695f58 0.8 0
+Bed~ 6a7b50 0.95 0 leaf
+Rail~ 6e4b3c 0.8 0
+Side~ 54423f 0.8 0
+Back~ 463a39 0.8 0
+Flank~ 684535 0.8 0
+Dusk~ 444142 0.8 0
+finish
+Bronze c2bdae 0.6 0
+Louvre 2c2e31 0.6 0
+Stone 4a4b4e 0.82 0 block
+Joint 37383a 0.85 0
+Pave 8f8d88 0.9 0
+Roof 94938f 0.9 0 gravel
+Accent 5c2a27 0.7 0
+Front~ 98927f 0.8 0
+Crown~ 979486 0.8 0
+Gap~ 9d9a8e 0.8 0
+Shop~ bab1a0 0.8 0
+Hedge~ 6e7b55 0.95 0 leaf
+Blades~ 938d80 0.8 0
+Canopy~ 8f8a7d 0.8 0
+Hall~ 75746f 0.8 0
+Lift~ 686966 0.8 0
+Pier~ a9a496 0.8 0
+Bay~ 3a4046 0.8 0
+Far~ 656765 0.8 0
+Slot~ 7a7870 0.8 0
+Bed~ 66784d 0.95 0 leaf
+Rail~ c6bfad 0.8 0
+Side~ 8d8b84 0.8 0
+Back~ 72736e 0.8 0
+Flank~ bbad94 0.8 0
+Dusk~ 4d4f4f 0.8 0

@@ -131,3 +131,70 @@ ClothF 996f62 .85 0
 RoomF 645a48 .7 0
 IronF 6e6256 .8 0
 Shade 968c7f .9 0
+finish
+Wall 73716c .88 0 brick
+Trim b0aa9b .8 0
+Head 86837c .88 0 brick
+Bay b5afa0 .8 0 block
+BayD 979284 .8 0
+Base 7d7a75 .85 0 block
+BayF b8b09f .8 0
+BayS 8f8e86 .8 0
+Quoin a49382 .85 0
+Balus a49e90 .85 0
+Roof 565d66 .6 .05
+Roof2 606872 .6 .05
+Door 26364a .5 0
+Frame cbc7bb .6 0
+Cloth 2a3a4e .85 0
+Cloth2 c9c4b6 .85 0
+Sign 2c3440 .7 0
+BalF 908f7f .8 0
+TrimF 978474 .8 0
+WinF 96938a .8 0
+ClothF 817c78 .85 0
+IronF 5e5951 .8 0
+Shade 91816e .9 0
+finish
+Wall 5f4537 .88 0 brick
+Trim 7b6150 .8 0
+Head 846a57 .88 0 brick
+Bay 523b30 .8 0 block
+BayD 443027 .8 0
+Base 4f3a30 .85 0 block
+BayF 796657 .8 0
+BayS 61564e .8 0
+Quoin 836856 .85 0
+Balus 796251 .85 0
+Roof 46584e .6 .05
+Roof2 4d6156 .6 .05
+Frame cbc2ac .6 0
+BalF 625d47 .8 0
+TrimF 806454 .8 0
+WinF 827064 .8 0
+ClothF 888778 .85 0
+IronF 605e57 .8 0
+Shade 897967 .9 0
+finish
+Wall c5beae .88 0 brick
+Trim b0a898 .8 0
+Head aaa394 .88 0 brick
+Bay 4b6257 .8 0
+BayD 3d5047 .8 0
+Base 97928a .85 0 block
+BayF 898a7b .8 0
+BayS 6b6f69 .8 0
+Quoin ad9a86 .85 0
+Balus a49d8d .85 0
+Roof 4f6a5e .6 .05
+Roof2 587367 .6 .05
+Door 5c2a27 .5 0
+Frame c9c5b8 .6 0
+Cloth 5c2a27 .85 0
+Sign 3b2b27 .7 0
+BalF 717966 .8 0
+TrimF ae9581 .8 0
+WinF aca598 .8 0
+ClothF 8c7a6e .85 0
+IronF 60564e .8 0
+Shade 91816e .9 0

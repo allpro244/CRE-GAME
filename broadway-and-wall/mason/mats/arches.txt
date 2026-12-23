@@ -74,3 +74,59 @@ VoidE 70716f .8 0
 VoidG 4b4944 .8 0
 VoidGE 6e6b65 .8 0
 VoidA 605d57 .8 0
+finish
+Stone ab9067 0.9 0 brick
+Stone2 a2875f 0.9 0 brick
+Stone3 b49a71 0.9 0 brick
+Reveal 84624d 0.8 0
+Trim 7a5a46 0.75 0
+Bronze 3a302a 0.38 0.4
+Gold 86653f 0.34 0.4
+Sill 75533f 0.8 0
+Pave aaa294 0.9 0
+Plinth 5e4a3e 0.7 0
+Trough 9a8a70 0.8 0
+Awning 5a2b2e 0.85 0
+Sign 3a2623 0.6 0
+Void 38383a 0.8 0
+VoidE 5b5652 0.8 0
+VoidG 3b3a37 0.8 0
+VoidGE 55514a 0.8 0
+VoidA 70604d 0.8 0
+finish
+Stone c9c4b5 0.85 0 block
+Stone2 c0baab 0.88 0 block
+Stone3 cdc8ba 0.82 0 block
+Reveal c2bdae 0.8 0
+Trim 455e52 0.75 0
+Bronze 2f4138 0.38 0.4
+Sill b0ab9d 0.8 0
+Pave aaa79c 0.9 0
+Plinth 6f6e69 0.7 0
+Trough b5b0a2 0.8 0
+Dome 6f9484 0.6 0.2
+Void 485356 0.8 0
+VoidE 7a8786 0.8 0
+VoidG 474e50 0.8 0
+VoidGE 6d7977 0.8 0
+VoidA 8d8f89 0.8 0
+finish
+Stone 4f3c36 0.9 0 brick
+Stone2 493731 0.9 0 brick
+Stone3 574139 0.9 0 brick
+Reveal b8ab90 0.8 0
+Trim c0b396 0.75 0
+Bronze 2b2d2f 0.38 0.4
+Gold 86653f 0.34 0.4
+Sill b0a388 0.8 0
+Pave a09c94 0.9 0
+Plinth 5e564c 0.7 0
+Trough a59a84 0.8 0
+Dome 5d4a3a 0.45 0.4
+Awning 28344a 0.85 0
+Sign 252f41 0.6 0
+Void 515855 0.8 0
+VoidE 838a80 0.8 0
+VoidG 4b504e 0.8 0
+VoidGE 717870 0.8 0
+VoidA 7a766a 0.8 0

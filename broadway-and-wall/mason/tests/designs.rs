@@ -54,7 +54,7 @@ fn every_design_fits_every_lot_it_is_offered() {
                 let at = format!("{} on {w} x {dp} m, {floors} floors, shape {} street {}, level {l}", d.key, lot.shape, lot.ground);
                 let Ok(Some((m, _))) = std::panic::catch_unwind(|| building(d.key, lot, "", l)) else { bad.push(format!("{at}: stopped")); continue };
                 let mut o = out::Out::default();
-                o.put(&m, d.key, 1 + n % 3, out::Place::default());
+                o.put(&m, d.key, 1 + n / 9 % 6, out::Place::default());
                 if !o.missing.is_empty() { bad.push(format!("{at}: no material for {:?}", o.missing)) }
                 if m.pts.iter().flatten().any(|v| !v.is_finite()) { bad.push(format!("{at}: a corner is no number")) }
                 let over = m.pts.iter().fold(0f64, |a, p| a.max(p[0].abs() - w / 2.0).max(p[1].abs() - dp / 2.0));
@@ -147,6 +147,18 @@ fn the_surfaces_fit_the_shaders_table() {
     let n = mason::mats::kinds().len();
     println!("surfaces: {n} of {}", mason::mats::MOST_KINDS);
     assert!(n <= mason::mats::MOST_KINDS);
+}
+
+/// A later finish says only what it changes of the first: a name the first one lacks is a slip of the pen, and nothing wears it.
+#[test]
+fn every_finish_changes_materials_the_first_one_has() {
+    for d in DESIGNS {
+        let all = mason::mats::of(d.key).unwrap();
+        for (i, f) in all.iter().enumerate().skip(1) {
+            let odd: Vec<_> = f.keys().filter(|n| !all[0].contains_key(*n)).collect();
+            assert!(odd.is_empty(), "mats/{}.txt, finish {}: {odd:?}", d.key, i + 1);
+        }
+    }
 }
 
 /// The property file lays the leases on a design's own floors (lease_skin.gd FLOORS): those are the design's.

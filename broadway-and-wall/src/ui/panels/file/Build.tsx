@@ -197,7 +197,7 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
       const x = deskScheme(game, parcels, bbl, { ...draft, bank: q.lender }, false);
       return x.plan && x.plan.ltcMax > 0 && (!a || x.need.whole < a.need) ? { bank: q.lender, need: x.need.whole } : a;
     }, null));
-    return { start: r.pending || r.placeholder ? null : r.value?.bank ?? null, choosing: r.placeholder || !!r.value };
+    return { start: r.pending || r.placeholder ? null : r.value?.bank ?? null, choosing: d.unquoted || r.placeholder || !!r.value };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nativeReadsVersion(), unbanked, bbl, draft?.use]);
   useEffect(() => { if (start) settle({ bank: start }); }, [start, bbl]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -238,7 +238,8 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
     peek: (patch) => {
       if (!patch) { if (peeked.current) { peeked.current = null; setLive(null); } return; }
       peeked.current ??= { design: d.design };
-      setLive(pin(patch));
+      // the design alone, on the building as it is kept: a floor added while the mouse rests on a card counts at once
+      setLive(draft && !d.held ? patch : pin(patch));
     },
     peeking: !!live && !!peeked.current,
     trying: !!live,

@@ -207,7 +207,9 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
     return { key: t.key, spec: t.spec, cost: p?.basisTotal ?? 0, noi: p?.stabNoi ?? 0, profit: p && p.exitYield > 0 ? tierProfit(p) : NaN, yoc: p?.yieldOnCost ?? NaN };
   }) : null;
   // every desk's terms on this job, for the lender choice
+  const before = readsUnanswered();
   const quotes = planMax ? constructionQuotes(game, planMax.mix, planMax.costTotal) : [];
+  const unquoted = readsUnanswered() !== before;
   const quote = plan ? quotes.find((q) => q.lender === plan.lender) : undefined;
   const why = !plan ? none
     : waiting ? PRICING
@@ -227,7 +229,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   return {
     rec, draft, use, legal, prods, product, floors, top, cov, spec, grades, ltcWant, design, plan, planMax, bar, none, prospect: bts,
     siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
-    street, verdictNote: note, waiting, unshaped,
+    street, verdictNote: note, waiting, unshaped, unquoted,
   };
 }
 export type DeskScheme = ReturnType<typeof deskScheme> & {

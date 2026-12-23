@@ -295,7 +295,7 @@ fn default_ground_lease(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelR
                     format!("{area} sf, empty, built in {}.", crate::fmt::number_to_string(st.yearBuilt.0)));
             } else {
                 let buyout = improvement_buyout(s, p, bbl, &st);
-                if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_now(s, dv, p, snap, true) >= buyout) {
+                if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_on(s, dv, p, snap, true, bbl) >= buyout) {
                     credit::fund_and_book(s, dv, p, snap, buyout, "bought", true, Some(bbl));
                     revert_lessee_improvement(s, p, bbl, &st, &gl);
                     event(s, bbl, &gl.tenant, format!("Short ground lease ended; the landowner paid ${} for the empty building", to_locale_string(round(buyout))));
@@ -459,7 +459,7 @@ pub fn tick_ground_leases(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                         news(s, NewsItemKind::Event, format!("Ground lease expired · {addr}. The {fl}-floor {cls} building ({} sf{aged}) reverts to you, empty.", to_locale_string(round(st.bldgArea.0))));
                     } else {
                         let buyout = improvement_buyout(s, p, bbl, &st);
-                        if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_now(s, &mut dv, p, &mut snap, true) >= buyout) {
+                        if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl) >= buyout) {
                             credit::fund_and_book(s, &mut dv, p, &mut snap, buyout, "bought", true, Some(bbl));
                             revert_lessee_improvement(s, p, bbl, &st, &gl);
                             let aged = if age >= 1.0 { format!(" ({}-year-old)", crate::fmt::number_to_string(age)) } else { String::new() };

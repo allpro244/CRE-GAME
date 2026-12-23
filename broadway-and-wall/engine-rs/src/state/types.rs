@@ -5410,6 +5410,7 @@ pub struct Talks {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub agreedPrice: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub closeByM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deposit: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fundDeposit: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub offMarket: Option<bool>,
 }
 

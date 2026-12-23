@@ -376,7 +376,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
         let freed = min(a.giveSf.map_or(0.0, |v| v.0), t.sf.0 - 1.0);
         if freed <= 0.0 { return Err("No space to take back.".into()); }
         let legal = max(8_000.0, round(t.rentPsf.0 * freed * 0.01));
-        if credit::fundable_now(s, dv, p, snap, true) < legal { return Err(format!("Taking the space back costs ${}K in legal fees. You can raise ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_now(s, dv, p, snap, true) / 1000.0, 0))); }
+        if credit::fundable_on(s, dv, p, snap, true, &bbl) < legal { return Err(format!("Taking the space back costs ${}K in legal fees. You can raise ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_on(s, dv, p, snap, true, &bbl) / 1000.0, 0))); }
         credit::fund_and_book(s, dv, p, snap, legal, "leasing", true, Some(&bbl));
         let t = &s.holdings.get(&bbl).unwrap().tenants[ti];
         let use_ = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
@@ -411,7 +411,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
         return Ok(());
     }
     let legal = max(8_000.0, round(a.askPsf.0 * a.sf.0 * 0.01));
-    if credit::fundable_now(s, dv, p, snap, true) < legal { return Err(format!("Changing the lease costs ${}K in legal fees. You can raise ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_now(s, dv, p, snap, true) / 1000.0, 0))); }
+    if credit::fundable_on(s, dv, p, snap, true, &bbl) < legal { return Err(format!("Changing the lease costs ${}K in legal fees. You can raise ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_on(s, dv, p, snap, true, &bbl) / 1000.0, 0))); }
     credit::fund_and_book(s, dv, p, snap, legal, "leasing", true, Some(&bbl));
     let h = s.holdings.get_mut(&bbl).unwrap();
     let old = h.tenants[ti].rentPsf.0;

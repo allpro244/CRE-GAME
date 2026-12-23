@@ -2672,7 +2672,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let h = s.holdings.get(b).unwrap().clone();
                 let (bal, pen) = facility::stack_payoff(&h, s.month.0, &s.econ);
                 let pmt = h.loan.val().map_or(0.0, |l| l.monthlyPmt.0);
-                let cf = if h.loan.val().is_some() && playerworkout::coupon_fundable(s, &mut dv, p, &mut snap, pmt) { 1.0 } else { 0.0 };
+                let cf = if h.loan.val().is_some() && playerworkout::coupon_fundable(s, &mut dv, p, &mut snap, &h.bbl, pmt) { 1.0 } else { 0.0 };
                 v.extend([rc, bal, pen, cf]);
             }
             for (i, k) in [K::Forced, K::Deficiency, K::Seized, K::Dpo].into_iter().enumerate() { playerexit::mark_sponsor(s, k, &format!("{} Main St", i + 1), 1e6 * (i as f64 + 0.3)); }

@@ -143,10 +143,10 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             // leasehold.ts buyLandBack(s, parcels, bbl): the fee bought back from the ground investor; freehold again
             let Some(h0) = s.holdings.get(&bbl).cloned().filter(|h| h.groundRentOut.is_some()) else { return Outcome::err("You own the land here.") };
             let cost = land_buyback_cost(s, p, &mut snap, &h0);
-            if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Outcome::err(format!("Buying the land back costs ${}. You can raise ${}.", loc(cost), loc(credit::fundable_now(s, &mut dv, p, &mut snap, true)))); }
+            if credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl) < cost { return Outcome::err(format!("Buying the land back costs ${}. You can raise ${}.", loc(cost), loc(credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl)))); }
             s.monthReserve = None;
             credit::loc_memo_clear();
-            let paid = credit::fund_cash_need(s, &mut dv, p, &mut snap, cost, true);
+            let paid = credit::pay_on(s, &mut dv, p, &mut snap, cost, true, &bbl);
             if paid < cost { return Outcome::err(format!("Could not raise the ${}.", loc(cost))); }
             fund::log_books_deed(s, "bought", cost, &bbl, false);
             let h = s.holdings.get_mut(&bbl).unwrap();

@@ -6034,7 +6034,7 @@ export declare function moveDeposit(s: GameState, h: Holding | undefined, amt: n
  * deposit, the sponsor's buy-in at the wind-down, a GP advance paid into the
  * purse (only an old save's overdraft, converted on load — save.ts).
  */
-export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee" | "advance";
+export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee" | "advance" | "interest" | "escrow";
 /**
  * THE ONE WRITE TO A VEHICLE'S CASH. Moves `amt` (signed) and records it on
  * the vehicle's own ledger by kind, so `invariants.ts` can hold the purse to
@@ -6390,6 +6390,8 @@ export interface Talks {
      * closing and gone if the clock runs out.
      */
     deposit?: number;
+    /** The part of `deposit` the fund paid. The rest is yours. */
+    fundDeposit?: number;
     /** Struck on an off-market approach, not a listing — there is no tape entry to keep alive. */
     offMarket?: boolean;
 }

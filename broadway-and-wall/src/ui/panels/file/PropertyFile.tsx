@@ -27,6 +27,7 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
@@ -662,18 +663,18 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // (landValue), the number January's appraisal will strike on a plain lot.
   const atCost = h.yrApprY === undefined && h.costBasis > 0;
   const basis = atCost ? "at what it cost" : "valued in January";
-  const equityWord = h.fundOwned ? "the fund's equity" : "your equity";
+  const equityLine = ownedFigure(game, h, "equity", equity, usd);
   const landNow = landValue(rec, game.econ);
   const noSale = whyNoSale(game, bbl, h);
   return (
     <div className="pf-vitals">
       <Vital q="Value" door={h.sale ? "Sale" : noSale ? undefined : "Sell"} on={bench === "sale"} onClick={noSale && !h.sale ? undefined : door("sale")} k={inJob > 0 ? `${m ? "building" : "land"} ${usd(value)} + ${usd(inJob)} in the job` : m ? `${basis} · $${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf · ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap rate` : "no income"}` : `in net worth · ${basis}`}
         v={usd(value + inJob)} title={`Appraised value: what net worth and a sale read. ${atCost ? "Bought this year, so it stands at what it cost, closing costs included, until January's appraisal" : "Done each January and kept all year"}. An appraiser could say ${band(bbl, value)}.${inJob > 0 ? " Money spent on the job counts at what it cost until the building opens." : ""}${m && m.noi > 0 && !inJob ? " The cap rate is a year's NOI over the value." : ""}${noSale ? ` ${noSale}` : ""}`}
-        sub={gain !== null ? <>{signed(gain)} on {usd(cost)} cost · {equityWord} {usd(equity)}</> : <>{equityWord} {usd(equity)}</>} />
+        sub={gain !== null ? <>{signed(gain)} on {usd(cost)} cost · {equityLine}</> : equityLine} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "a year, on today's leases" : f.leasedFee ? "ground rent a year" : onSite ? "a year, as a building site" : "a year, as a car park"}
         v={usd(noi)} bad={noi < 0}
         title={m ? "Net operating income: the rent in today's leases less running costs and property tax. Loan payments are not taken off." : f.leasedFee ? "The ground rent. Whoever leases the land pays the tax and runs the building." : onSite ? "A building site earns nothing: this is the property tax and the insurance on the land, which stay yours while the job runs." : "The lot runs as a surface car park while it waits: its takings, less the property tax and insurance on the lot."}
-        sub={debt.dsYr > 0 ? <><span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span> after {usd(debt.dsYr)} of loan payments</> : m ? "no loan payments: all of it is yours" : undefined}>
+        sub={debt.dsYr > 0 ? <><span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span> after {usd(debt.dsYr)} of loan payments</> : m ? "no loan payments" : undefined}>
         {m && <Spark pts={hist.slice(-20).map((x) => x[3])} />}
       </Vital>
       {m ? (
@@ -831,7 +832,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
   }
   if (pick?.kind === "flats" && f.flats) return <FlatsCard f={f} game={game} back={back} onBench={onBench} />;
   const urgent = f.moves.filter((m) => m.tone === "urgent").length;
-  const purse = fundableNow(game, parcels);
+  const purse = fundableNow(game, parcels, { bbl: f.bbl });
   const onJob = !!game.developments[f.bbl];
   // AN ANSWER IS OPEN: the levers that move it, in place of the list
   if (bench !== "todo") {
@@ -949,8 +950,8 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
             <b title="Also called blend and extend: a longer lease signed now, at a rent between today's and the market.">Extend early.</b> They would stay {longFor(e.addM)} more, to {monthLabel(e.newEndM)}, at {psf2(e.newRent)}/sf{Math.abs(e.newRent - e.current) < 0.005 ? ", the rent they pay now" : ` (now ${psf2(e.current)})`}.
             <span className="pf-dim"> {extendRead(e)} Commission {usd(e.cost)}, paid now.</span>
           </div>
-          <Short need={e.cost} have={fundableNow(game, parcels)} />
-          <button type="button" className="btn btn-sm btn-buy" disabled={e.cost > fundableNow(game, parcels)} onClick={() => useStore.getState().extendLease(f.bbl, idx)}>Extend to {monthLabel(e.newEndM)} · {usd(e.cost)}</button>
+          <Short need={e.cost} have={fundableNow(game, parcels, { bbl: f.bbl })} />
+          <button type="button" className="btn btn-sm btn-buy" disabled={e.cost > fundableNow(game, parcels, { bbl: f.bbl })} onClick={() => useStore.getState().extendLease(f.bbl, idx)}>Extend to {monthLabel(e.newEndM)} · {usd(e.cost)}</button>
         </div>
       ) : (
         <div className="pf-dim pf-tipline">An early extension can be offered with between nine months and six years left on the lease.</div>

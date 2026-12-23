@@ -29,6 +29,9 @@ const sponsor = game.cash;
 const capacity = game.ffNetwork?.cap ?? game.nwHistory[0];
 const paid = () => game.books.reduce((v, b) => v + (b.lpDistributed ?? 0), 0);
 const prior = paid();
+// The bank has paid the fund interest on its opening cash: profit, small and known, on top of the principal.
+const interest = game.fund.flows?.interest ?? 0;
+assert.ok(interest > 0 && interest < size * 0.01, `interest ${interest}`);
 for (const actions of [
   ["call", "pay"],
   ["pay", "call", "pay"],
@@ -42,14 +45,16 @@ for (const actions of [
     else if (action === "call" || action === "half")
       accept(E.callFundCapital(game, action === "call" ? f.uncalled : Math.round(f.uncalled / 2)));
     else accept(E.distributeFund(game, action === "pay" ? f.cash : Math.round(f.cash / 2)));
-    assert.ok(game.cash - sponsor <= gpCommit, actions.join(" "));
+    assert.ok(game.cash - sponsor <= gpCommit + interest, actions.join(" "));
   }
   assert.equal(game.fund.cash, 0);
-  assert.equal(game.cash - sponsor, gpCommit);
-  assert.equal(paid() - prior, size - gpCommit);
-  assert.equal(game.fund.promotePaid, 0);
+  const own = game.cash - sponsor, theirs = paid() - prior;
+  assert.ok(own >= gpCommit && own <= gpCommit + interest, `yours ${own}, put in ${gpCommit}`);
+  assert.equal(own + theirs, size + interest);
+  assert.ok(game.fund.promotePaid <= interest * E.FUND_PROMOTE + 1, `promote ${game.fund.promotePaid} on ${interest} of profit`);
   for (let i = 0; i < 12; i++) next();
   assert.ok(game.fund?.settled === true, "empty vehicle should have wound down");
-  assert.equal(game.ffNetwork.cap, capacity, "principal is not investor profit");
+  const grown = game.ffNetwork.cap - capacity;
+  assert.ok(grown >= 0 && grown <= interest, `principal is not investor profit: ${grown}`);
 }
 console.log("PASS four capital call orders, partner receipts, settlement and capacity", gpCommit, size - gpCommit);

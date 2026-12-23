@@ -9,6 +9,7 @@ export const distributeFund: typeof T.distributeFund = via("distributeFund", {"r
 export const fundAdvanceCap: typeof T.fundAdvanceCap = via("fundAdvanceCap", {"ret":"read","args":["is:fund"],"none":0});
 export const fundCanBuy: typeof T.fundCanBuy = via("fundCanBuy", {"ret":"read","args":["state"],"none":false});
 export const fundDeployment: typeof T.fundDeployment = via("fundDeployment", {"ret":"read","args":["is:fund","is:month"],"none":{"deployed":0,"behindM":0,"nextReviewM":0}});
+export const fundFeeMonthly: typeof T.fundFeeMonthly = via("fundFeeMonthly", {"ret":"read","args":["state"],"none":0});
 export const fundRaiseQuote: typeof T.fundRaiseQuote = via("fundRaiseQuote", {"ret":"read","args":["state"],"none":{"ok":false,"size":0,"reason":""}});
 export const fundReserve: typeof T.fundReserve = via("fundReserve", {"ret":"read","args":["state"],"none":0});
 export const fundSplitOf: typeof T.fundSplitOf = via("fundSplitOf", {"ret":"read","args":["state"],"none":0});

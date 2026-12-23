@@ -1,3 +1,4 @@
+import { OwnerMark } from "@/ui/kit/Owner";
 import { AskNudge } from "./AskNudge";
 import { marketRentFor } from "@/iface/gen/leasing";
 import { dominantUse } from "@/iface/gen/mix";
@@ -262,7 +263,8 @@ function RentRoll({ leases, game, q, go, answer, empty }: {
 
 function LeasedFees({ fees, go }: { fees: { h: Holding; gl: { tenant: string; rentYr: number; endM: number }; rec: ParcelRecord | null | undefined }[]; go: (bbl: string) => void }) {
   useNativeReads();
-  if (!fees.length) return null;
+  const game = useStore((s) => s.game);
+  if (!fees.length || !game) return null;
   return (
     <div className="page-section">
       <div className="page-section-head" title="Land you own under somebody else's building. They pay you ground rent and run the building.">Ground leases</div>
@@ -273,7 +275,7 @@ function LeasedFees({ fees, go }: { fees: { h: Holding; gl: { tenant: string; re
         <tbody>
           {fees.map(({ h, gl, rec }) => (
             <tr key={h.bbl} onClick={() => go(h.bbl)}>
-              <td>{rec?.address ?? h.bbl}</td>
+              <td><OwnerMark game={game} bbl={h.bbl} />{rec?.address ?? h.bbl}</td>
               <td className="dim">{gl.tenant}</td>
               <td className="num">{usd(gl.rentYr)}</td>
               <td className="num">{monthLabel(gl.endM)}</td>
@@ -491,7 +493,7 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
         return (
           <div key={r.h.bbl} className="lz-ovr">
             <div className="lz-ovr-head">
-              <a onClick={() => go(r.h.bbl)}><b>{r.rec.address || r.h.bbl}</b></a>
+              <a onClick={() => go(r.h.bbl)}><OwnerMark game={game} bbl={r.h.bbl} /><b>{r.rec.address || r.h.bbl}</b></a>
               <span className="dim" title="What differs from the house policy">{[
                 (r.h.stance ?? 0) !== (house.stance ?? 0) ? `rents ${stanceWord(r.h.stance ?? 0).toLowerCase()}` : "",
                 (r.h.service ?? 0) !== house.service ? `service ${serviceSpec(r.h.service).label.toLowerCase()}` : "",

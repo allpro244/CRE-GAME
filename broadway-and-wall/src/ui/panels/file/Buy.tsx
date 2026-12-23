@@ -992,9 +992,10 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const { principal, equity } = selected;
   const split = fundSplitOf(game);
   const postedDeposit = !off && game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
+  const fundPosted = postedDeposit > 0 ? (game.talks?.[bbl]?.fundDeposit ?? 0) : 0;
   const fundPurse = (game.fund?.cash ?? 0) + (game.fund?.uncalled ?? 0);
   const { remaining, short, sponsorDue, fundShort } =
-    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse, game.cash);
+    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse, game.cash, fundPosted);
   const noi = ip?.noi ?? 0;
   const dscrAm = annualDsAm > 0 ? noi / annualDsAm : null;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
@@ -1073,7 +1074,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
           )}
         </div>
       )}
-      <FundSplit game={game} parcels={parcels} equity={equity} posted={postedDeposit} />
+      <FundSplit game={game} parcels={parcels} equity={equity} posted={postedDeposit - fundPosted} />
       {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} />}
       <LandmarkAtButton bbl={bbl} game={game} />
       <div className="pf-lever-acts">

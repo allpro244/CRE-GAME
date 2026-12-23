@@ -1,3 +1,4 @@
+import { OwnerMark, fundName, fundPart, ownedFigure, purseWords } from "@/ui/kit/Owner";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { derive } from "@/ui/derive";
 import { createPortal } from "react-dom";
@@ -272,6 +273,10 @@ export function PortfolioPage() {
     };
   })();
 
+  // the fund's part of a building is its own, never in a figure called yours
+  const shared = rows.some((x) => fundPart(game, x.h) > 0);
+  const mine = (of: (x: PRow) => number) => rows.reduce((a, x) => a + (1 - fundPart(game, x.h)) * of(x), 0);
+
   const showAllOnMap = () => {
     useStore.getState().showBookOnMap();
   };
@@ -295,18 +300,18 @@ export function PortfolioPage() {
         {/* SIX TILES, NOT TEN. Assets and debt are the two halves of equity
             and ride in its tooltip (debt has a desk of its own); the building
             count and the basis ride with the square feet. */}
-        <Big label="Equity" value={usd(totV - totD)} bad={totV - totD < 0}
-          title={`${usd(totV)} of appraised value less ${usd(totD)} of debt`} />
+        <Big label={shared ? "Your equity" : "Equity"} value={usd(mine((x) => x.equity))} bad={mine((x) => x.equity) < 0}
+          title={`${usd(totV)} of appraised value less ${usd(totD)} of debt${shared ? `, of which ${usd(totV - totD - mine((x) => x.equity))} is ${fundName(game)}'s. Your stake in the fund is counted on the balance sheet` : ""}`} />
         {/* NOT THE TOP BAR'S NUMBER, SO NOT THE TOP BAR'S NAME. The header's
             CF / yr is the FIRM — after overhead, construction interest, the
             facility and the revolver. This is the buildings alone. Two
             different quantities wearing one label read as one number that
             disagrees with itself. */}
         <Big
-          label="Property cash flow / mo"
-          value={usd(totCF)}
-          bad={totCF < 0}
-          title="What the buildings earn less the payments on their loans: the CF / mo column's total. Firm overhead, construction interest and the line of credit are not taken off here."
+          label={shared ? "Your property cash flow / mo" : "Property cash flow / mo"}
+          value={usd(mine((x) => x.cf))}
+          bad={mine((x) => x.cf) < 0}
+          title={shared ? `What the buildings earn less the payments on their loans, your part. All of them: ${usd(totCF)}.` : "What the buildings earn less the payments on their loans: the CF / mo column's total. Firm overhead, construction interest and the line of credit are not taken off here."}
         />
         {/* HOW BIG YOU ACTUALLY ARE, AND WHAT IT COST YOU A FOOT.
             Dollars of assets is a number about the market as much as about the
@@ -366,17 +371,17 @@ export function PortfolioPage() {
           {Object.values(game.workouts!).map((w) => {
             const r = resolveRec(parcels, game, w.bbl);
             const loan = game.holdings[w.bbl] ? defaultedLoan(w, game.holdings[w.bbl]) : null;
-            const couponOk = !!loan && fundableNow(game, parcels) >= loan.monthlyPmt;
+            const couponOk = !!loan && fundableNow(game, parcels, { bbl: w.bbl }) >= loan.monthlyPmt;
             return (
               <div key={w.bbl} className="neg" style={{ cursor: "pointer" }} title="Open the building to see your choices" onClick={() => open(w.bbl)}>
                 {(() => {
                   const q = payoffQuote(game, parcels, w.bbl);
                   if (!q?.open) return null;
-                  const has = fundableNow(game, parcels);
+                  const has = fundableNow(game, parcels, { bbl: w.bbl });
                   return (
                     <div style={{ marginBottom: 4 }}>
                       <button className="btn-mini" disabled={has < q.px}
-                        title={has < q.px ? `You have ${usd(has)} in cash and on the line of credit` : q.why}
+                        title={has < q.px ? `${purseWords(game, w.bbl)}: ${usd(has)}` : q.why}
                         onClick={(e) => { e.stopPropagation(); useStore.getState().payOffAtDiscount(w.bbl); }}>
                         Settle for {usd(q.px)}, you owe {usd(q.bal)}
                       </button>
@@ -494,7 +499,7 @@ export function PortfolioPage() {
           <button className="btn"
             onClick={() => setBundle(rows.filter((r) => !game.developments[r.h.bbl] && onFundBook(game, r.h.bbl)).map((r) => r.h.bbl))}
             title="The fund's buildings. The money goes to the fund">
-            Pick all of the fund's
+            Pick all of {fundName(game)}'s
           </button>
         )}
       </div>
@@ -568,7 +573,7 @@ export function PortfolioPage() {
             // the lender's test looks back a year: today's income can already be under it (the building's debt card says the same)
             const nowCover = h.loan && ds > 0 ? noi / 12 / ds : null;
             const fallen = nowCover !== null && cover !== null && h.loan!.minDSCR > 0 && cover >= h.loan!.minDSCR && nowCover < h.loan!.minDSCR;
-            const wkPaid = !!wk && fundableNow(game, parcels) >= (defaultedLoan(wk, h)?.monthlyPmt ?? Infinity);
+            const wkPaid = !!wk && fundableNow(game, parcels, { bbl: h.bbl }) >= (defaultedLoan(wk, h)?.monthlyPmt ?? Infinity);
             const bits = [
               wk ? (wk.stage === "foreclosure" ? "foreclosure filed"
                 : wk.stage === "forbearance" ? "loan extended"
@@ -583,9 +588,6 @@ export function PortfolioPage() {
               game.btsProspects?.[h.bbl] ? "tenant in talks to build" : h.btsOffer ? "offered to build for a tenant" : null,
               game.groundLeases?.[h.bbl] ? "land leased out" : h.groundOffer ? "ground lease on offer" : null,
               h.devDraft && !dv ? "building plan started" : null,
-              // A deed the fund co-owns says whose it is (coinvest).
-              h.fundShare && game.fund && !game.fund.settled ? `Fund ${Math.round(h.fundShare * 100)}%, you ${100 - Math.round(h.fundShare * 100)}%`
-                : onFundBook(game, h.bbl) ? "Fund" : null,
             ].filter(Boolean) as string[];
             // Everything the second and third lines used to say, said on hover.
             const propTitle = [
@@ -621,12 +623,12 @@ export function PortfolioPage() {
             });
             if (h.loan && !game.facility?.bbls?.includes(h.bbl)) {
               const due = payOffDue(h.loan, game.month, game.econ);
-              const canPay = fundableNow(game, parcels) >= due.due;
+              const canPay = fundableNow(game, parcels, { bbl: h.bbl }) >= due.due;
               menu.push({
                 label: `Pay off · ${usd(due.due)}`, disabled: !canPay,
                 title: canPay
                   ? `Pays off the whole loan${due.penalty > 0 ? `, ${usd(due.penalty)} prepayment penalty included` : ""}`
-                  : `You have ${usd(fundableNow(game, parcels))} in cash and on the line of credit`,
+                  : `${purseWords(game, h.bbl)}: ${usd(fundableNow(game, parcels, { bbl: h.bbl }))}`,
                 act: () => useStore.getState().payOffLoan(h.bbl),
               });
             }
@@ -680,7 +682,7 @@ export function PortfolioPage() {
                           : h.sale
                             ? "For sale on its own. Putting the package up for sale ends that"
                             : fundDeed ? "Add to the package. The money goes to the fund" : "Add to the package"}>
-                      {dv || otherBook ? "·" : bundle.includes(h.bbl) ? "☑" : "☐"}{fundDeed ? " F" : ""}
+                      {dv || otherBook ? "·" : bundle.includes(h.bbl) ? "☑" : "☐"}
                     </td>
                   );
                 })()
@@ -688,7 +690,7 @@ export function PortfolioPage() {
               {ranked && <td className="num dim">{i + 1}</td>}
               <td className="book-prop" title={propTitle || undefined}>
                 <div className="book-prop-in">
-                <span className="book-addr">{rec?.address ?? h.bbl}</span>
+                <span className="book-addr"><OwnerMark game={game} bbl={h.bbl} />{rec?.address ?? h.bbl}</span>
                 <span className="book-under">
                 {bits.length > 0 && <span className={"book-bits " + (wk ? "neg" : "dim")}>{bits.join(" · ")}</span>}
                 {/* NEEDS YOU (§5): the docket's rows for this building, a chip each */}
@@ -768,7 +770,7 @@ export function PortfolioPage() {
               <td className="num" title={`${inJob > 0 ? `Land ${usd(v - inJob)} plus ${usd(inJob)} in the job, its loan taken off. ` : ""}Cost ${usd(cost)}${!h.groundLeased && rec && rec.bldgArea > 0 ? ` ($${(cost / rec.bldgArea).toFixed(0)}/sf)` : ""}, gain ${usdSigned(g)} (${pctG >= 0 ? "+" : "−"}${Math.abs(pctG).toFixed(0)}%) over ${((game.month - h.boughtM) / 12).toFixed(1)} years`}>
                 {usd(v)}
               </td>
-              <td className="num" title={debt > 0 ? `Your equity is ${usd(v - debt)}. Payments ${usd(ds)} a month` : "Nothing borrowed on it"}>
+              <td className="num" title={debt > 0 ? `${ownedFigure(game, h, "equity", v - debt, usd)}. Payments ${usd(ds)} a month` : "Nothing borrowed on it"}>
                 {debt > 0 ? usd(debt) : "—"}
               </td>
               <td className={"num" + (cover !== null && cover < 1 ? " neg" : cover !== null && (cover < 1.2 || fallen) ? " warn" : "")}

@@ -89,6 +89,7 @@ pub fn charge_firm_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             s.depositInterestYr = Some(JsNum(or0(s.depositInterestYr) + interest));
         }
     }
+    super::fund::fund_cash_interest(s);
 }
 
 /// sim.ts expireApproaches: an ask lapses on time (the record's life, the number's window) or on price.
@@ -204,6 +205,11 @@ pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) 
         n
     };
     let mut fund_nav = match &live_fund { Some(f) => f.cash.0 - fund_deposits(s), None => 0.0 };
+    // (a contract's deposit is still whoever's paid it until the closing)
+    let escrow = |fund: bool| s.talks.as_ref().map_or(&[][..], |x| &x.0[..]).iter().filter(|(_, t)| t.agreed == Some(true))
+        .fold(0.0, |a, (_, t)| { let f = t.fundDeposit.map_or(0.0, |d| d.0); a + if fund { f } else { t.deposit.map_or(0.0, |d| d.0) - f } });
+    let (own_escrow, fund_escrow) = (escrow(false), escrow(true));
+    if live_fund.is_some() { fund_nav += fund_escrow; }
     let partner = super::sale::partner_share;
     let cip_equity = |s: &GameState, bbl: &str| -> f64 {
         match s.developments.get(bbl) { Some(d) => max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0), None => 0.0 }
@@ -236,7 +242,7 @@ pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) 
     }
     nw += s.trustNote.as_ref().and_then(|t| t.val()).map_or(0.0, |t| t.balance.0);
     for r in s.receivership.as_deref().unwrap_or(&[]) { if r.seizedM.is_some() { nw += r.amount.0; } }
-    for (_, t) in s.talks.as_ref().map_or(&[][..], |x| &x.0[..]) { if t.agreed == Some(true) { nw += t.deposit.map_or(0.0, |d| d.0); } }
+    nw += own_escrow;
     for (_, d) in &s.developments.0 {
         let sunk = d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0;
         let h = s.holdings.get(&d.bbl);

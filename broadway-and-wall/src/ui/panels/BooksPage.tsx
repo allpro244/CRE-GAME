@@ -1,3 +1,4 @@
+import { OwnerMark, fundName } from "@/ui/kit/Owner";
 import { useEffect, useMemo, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
 import { useStore } from "@/state/store";
@@ -342,7 +343,7 @@ function BalanceSheet() {
                   return (
                     <tr key={d.bbl} style={{ cursor: "pointer" }} onClick={() => focus(d.bbl, true)}>
                       <td>
-                        <div>{rec?.address ?? d.bbl}</div>
+                        <div><OwnerMark game={game} bbl={d.bbl} />{rec?.address ?? d.bbl}</div>
                         <div className="dim" style={{ fontSize: 11 }}>{classWord(d.use)} · opens {monthLabel(d.deliverM)}</div>
                       </td>
                       <td className="num">{usd(sunk)}</td>
@@ -387,7 +388,7 @@ function BalanceSheet() {
                   const liveFund = !!game.fund && !game.fund.settled;
                   const groups: { key: string; label: string; rows: typeof holdings }[] = [
                     { key: "own", label: "Yours", rows: holdings.filter((h) => !(liveFund && h.fundOwned)) },
-                    { key: "fund", label: "Fund", rows: liveFund ? holdings.filter((h) => h.fundOwned) : [] },
+                    { key: "fund", label: fundName(game), rows: liveFund ? holdings.filter((h) => h.fundOwned) : [] },
                   ].filter((g) => g.rows.length);
                   return groups.flatMap((g) => {
                     let totEq = 0, totMine = 0;
@@ -407,8 +408,8 @@ function BalanceSheet() {
                       return (
                         <tr key={h.bbl} style={{ cursor: "pointer" }} onClick={() => focus(h.bbl, true)}>
                           <td>
-                            <div>{rec.address ?? h.bbl}</div>
-                            <div className="dim" style={{ fontSize: 11 }}>{classWord(rec.class)} · cost {usd(h.costBasis ?? 0)}{h.jv ? ` · your partner owns ${Math.round(jv * 100)}%` : jv > 0 ? ` · your fund owns ${Math.round(jv * 100)}%, you ${100 - Math.round(jv * 100)}%` : ""}</div>
+                            <div><OwnerMark game={game} bbl={h.bbl} />{rec.address ?? h.bbl}</div>
+                            <div className="dim" style={{ fontSize: 11 }}>{classWord(rec.class)} · cost {usd(h.costBasis ?? 0)}{h.jv ? ` · your partner owns ${Math.round(jv * 100)}%` : jv > 0 ? ` · ${fundName(game)} ${Math.round(jv * 100)}% · You ${100 - Math.round(jv * 100)}%` : ""}</div>
                           </td>
                           <td className="num">{usd(v)}</td>
                           <td className={"num" + (ltv > 0.75 ? " neg" : "")}>

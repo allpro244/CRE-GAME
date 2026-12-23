@@ -193,11 +193,22 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
     let mut snap = TownSnap::new(s, p);
     let mut dv = super::streetmonth::DeskViews::new(p);
     let (cash, line, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
-    if total < dep {
+    // THE BUYER PAYS THE DEPOSIT: the fund its share of a deal it is set to buy, where it has the money, and you the rest.
+    let split = super::buy::fund_split_of(s);
+    let fund_part = match s.fund.as_ref().and_then(|f| f.val()) {
+        Some(f) if split > 0.0 && max(0.0, f.cash.0) + max(0.0, f.uncalled.0) >= round(dep * split) => round(dep * split),
+        _ => 0.0,
+    };
+    let own = dep - fund_part;
+    if total < own {
         let fm = super::talks::fmt_m;
-        return Err(format!("The deposit on {} is {}. You can spend {} ({} in cash, {} on the line of credit).", fm(px), fm(dep), fm(total), fm(cash), fm(line)));
+        return Err(format!("The deposit on {} is {}. You can spend {} ({} in cash, {} on the line of credit).", fm(px), fm(own), fm(total), fm(cash), fm(line)));
     }
-    super::credit::fund_and_book(s, &mut dv, p, &mut snap, dep, "bought", true, None);
+    if own > 0.0 { super::credit::fund_and_book(s, &mut dv, p, &mut snap, own, "bought", true, None); }
+    if fund_part > 0.0 {
+        super::signing::vehicle_pay(s, fund_part, "escrow");
+        super::fund::log_books_fund(s, "bought", fund_part);
+    }
     let prev = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned();
     let a0 = neg(s, &player_neg_id(bbl)).map_or(f64::NAN, |n| n.A0.0);
     let truthy = |x: f64| x != 0.0 && !x.is_nan();
@@ -214,9 +225,9 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         bbl: bbl.to_string(), sellerKind: kind, sellerName: name.to_string(), yourPrice: JsNum(px), theirPrice: JsNum(px),
         round: prev.as_ref().map_or(JsNum(1.0), |t| t.round), maxRounds: prev.as_ref().map_or(JsNum(1.0), |t| t.maxRounds),
         openedM: prev.as_ref().map_or(s.month, |t| t.openedM), r#final: None, stalls: None,
-        note: format!("Agreed at {} with {name}{} Your {} deposit is paid and non-refundable. Arrange any loan and close by {due}, or the seller keeps the deposit.",
+        note: format!("Agreed at {} with {name}{} The {} deposit is paid and non-refundable. Arrange any loan and close by {due}, or the seller keeps the deposit.",
             fm(px), if name.ends_with('.') { "" } else { "." }, fm(dep)),
-        agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), offMarket: if off_market { Some(true) } else { None },
+        agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), fundDeposit: (fund_part > 0.0).then_some(JsNum(fund_part)), offMarket: if off_market { Some(true) } else { None },
     };
     s.talks.get_or_insert_with(JsMap::new).set(bbl, t);
     news(s, "deal", format!("Under contract at {address}: {} agreed with {name}, {} down. The rest is due by {due}.", fm(px), fm(dep)));

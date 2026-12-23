@@ -318,7 +318,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             }
             let plan = min(1.0, hr!().plan.map_or(1.0, |v| v.0)) as usize;
             let want = ld::cap_plan_bill_mo(value::replacement_cost(&rec, &s.econ), wear, PLAN_MULT[plan]);
-            if want > 0.0 && (s.cash.0 >= want || credit::fundable_now(s, &mut dv, p, snap, true) >= want) {
+            if want > 0.0 && (s.cash.0 >= want || credit::fundable_on(s, &mut dv, p, snap, true, &bbl) >= want) {
                 let paid = credit::fund_and_book(s, &mut dv, p, snap, want, "capex", true, Some(&bbl));
                 signing::partner_funds(s, &bbl, paid);
                 for i in 0..4 { pts[i] += super::parts::part_upkeep_back(&rec, i, wear, q, leaking); }
@@ -863,7 +863,7 @@ pub fn settle_leasing_payables(s: &mut GameState, p: &JsMap<ParcelRecord>, snap:
     let mut dv = DeskViews::new(p);
     let mut keep: Vec<GameStateLeasingPayablesItem> = Vec::new();
     for pay in list {
-        if !keep.is_empty() || credit::fundable_now(s, &mut dv, p, snap, true) < pay.amount.0 { keep.push(pay); continue; }
+        if !keep.is_empty() || (if on(pay.accrued) { credit::fundable_now(s, &mut dv, p, snap, true) } else { credit::fundable_on(s, &mut dv, p, snap, true, &pay.bbl) }) < pay.amount.0 { keep.push(pay); continue; }
         if on(pay.accrued) { credit::fund_and_book(s, &mut dv, p, snap, pay.amount.0, "leasing", true, None); continue; }
         credit::fund_and_book(s, &mut dv, p, snap, pay.amount.0, "leasing", true, Some(&pay.bbl));
         if s.holdings.get(&pay.bbl).is_some() { signing::partner_funds(s, &pay.bbl, pay.amount.0); }

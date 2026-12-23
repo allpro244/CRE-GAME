@@ -1,3 +1,4 @@
+import { OwnerMark, purseWords } from "@/ui/kit/Owner";
 import { useEffect, useRef, useState, Fragment } from "react";
 import { consentFor } from "@/iface/gen/vehicles";
 import { BankLink, classWord } from "@/ui/panels/BankProfile";
@@ -404,7 +405,7 @@ export function DebtPage() {
                 due: own.due + (mzDue?.due ?? 0),
               };
               const jvBlock = consentFor(game, h, "debt");
-              const canPay = !pledged(game, h.bbl) && !jvBlock && fundableNow(game, parcels) >= due.due;
+              const canPay = !pledged(game, h.bbl) && !jvBlock && fundableNow(game, parcels, { bbl: h.bbl }) >= due.due;
               const crumb = due.balance > 0 && due.balance < 25_000;
               const pk = l.prepay ?? "open";
               const pkWord = pk === "yieldmaint" ? "Yield maintenance" : "Step-down";
@@ -420,7 +421,7 @@ export function DebtPage() {
                 <Fragment key={h.bbl}>
                 <tr>
                   <td>
-                    <a className="lnk" onClick={() => useStore.getState().focus(h.bbl, true)}>{rec!.address}</a>
+                    <OwnerMark game={game} bbl={h.bbl} /><a className="lnk" onClick={() => useStore.getState().focus(h.bbl, true)}>{rec!.address}</a>
                     {pledged(game, h.bbl) ? <span className="dim"> · pledged</span> : null}
                   </td>
                   <td className="dim" title={flags}><BankLink name={loanLender(l)} /></td>
@@ -457,7 +458,7 @@ export function DebtPage() {
                         title={jvBlock ? jvBlock : pledged(game, h.bbl)
                           ? "This building backs the portfolio facility. Release it from the facility first."
                           : !canPay
-                            ? `${bill}. You are ${usd(due.due - fundableNow(game, parcels))} short, counting your line of credit.`
+                            ? `${bill}. You are ${usd(due.due - fundableNow(game, parcels, { bbl: h.bbl }))} short.`
                             : `${bill}. Paid from cash, then the line of credit.`}
                         onClick={() => useStore.getState().payOffLoan(h.bbl)}
                       >
@@ -466,9 +467,9 @@ export function DebtPage() {
                       {floating && !l.cap && (
                         <button
                           className="btn btn-sm"
-                          disabled={fundableNow(game, parcels) < rateCapCost(l)}
-                          title={fundableNow(game, parcels) < rateCapCost(l)
-                            ? `It costs ${usd(rateCapCost(l))}. You have ${usd(Math.max(0, fundableNow(game, parcels)))}, your line of credit included.`
+                          disabled={fundableNow(game, parcels, { bbl: h.bbl }) < rateCapCost(l)}
+                          title={fundableNow(game, parcels, { bbl: h.bbl }) < rateCapCost(l)
+                            ? `It costs ${usd(rateCapCost(l))}. ${purseWords(game, h.bbl)}: ${usd(Math.max(0, fundableNow(game, parcels, { bbl: h.bbl })))}.`
                             : `Your rate cannot go above ${(capStrikeFor(game, l) + l.spread).toFixed(2)}% for 3 years. You pay ${usd(rateCapCost(l))} now.`}
                           onClick={() => useStore.getState().rateCap(h.bbl)}
                         >
@@ -512,7 +513,7 @@ export function DebtPage() {
               return (
                 <tr key={`cons:${dv.bbl}`}>
                   <td>
-                    <a className="lnk" onClick={() => useStore.getState().focus(dv.bbl, true)}>{rec?.address ?? dv.bbl}</a>
+                    <OwnerMark game={game} bbl={dv.bbl} /><a className="lnk" onClick={() => useStore.getState().focus(dv.bbl, true)}>{rec?.address ?? dv.bbl}</a>
                     <span className="dim"> · construction</span>
                   </td>
                   <td className="dim" title={dv.repudiatedM !== undefined ? "This lender has stopped lending on the job." : undefined}>

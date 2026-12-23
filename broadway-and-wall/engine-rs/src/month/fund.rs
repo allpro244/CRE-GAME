@@ -36,6 +36,29 @@ fn add_opt(x: &mut Option<JsNum>, amt: f64) { *x = Some(JsNum(or(*x, 0.0) + amt)
 fn add(x: &mut JsNum, amt: f64) { *x = JsNum(nz(x.0) + amt); }
 /// logBooks for a line that names no deed: the year's books, the month's, and the income statement.
 pub fn log_books(s: &mut GameState, key: &str, amt: f64) { log_books_inner(s, key, amt, true) }
+/// A line of the live fund's own money that names no deed: in the books, and only the manager's share of it taxed as
+/// the manager's.
+pub(crate) fn log_books_fund(s: &mut GameState, key: &str, amt: f64) {
+    let gp = fund(s).map_or(0.0, gp_capital_share);
+    let sign = if key == "interest" { 1.0 } else if key == "ga" { -1.0 } else { 0.0 };
+    pnl_add(s, "taxAdj", sign * amt * gp);
+    log_books_inner(s, key, amt, false);
+}
+/// The bank's interest on the fund's cash, at the rate the bank pays on yours.
+pub fn fund_cash_interest(s: &mut GameState) {
+    if !live(s) { return; }
+    let i = round(super::firmbills::cash_interest_monthly(s, fund(s).unwrap().cash.0));
+    if !(i > 0.0) { return; }
+    move_fund_cash(fm(s), i, "interest");
+    log_books_fund(s, "interest", i);
+}
+/// A contract's deposit back from escrow, each part to who paid it.
+pub(crate) fn return_deposit(s: &mut GameState, t: &crate::state::types::Talks) {
+    let dep = or(t.deposit, 0.0);
+    let part = if live(s) { min(dep, or(t.fundDeposit, 0.0)) } else { 0.0 };
+    if part > 0.0 { move_fund_cash(fm(s), part, "escrow"); }
+    s.cash = JsNum(s.cash.0 + dep - part);
+}
 fn log_books_inner(s: &mut GameState, key: &str, amt: f64, pnl: bool) {
     let yr = (s.month.0 / 12.0).floor();
     let z = JsNum(0.0);
@@ -346,6 +369,14 @@ fn mark_sponsor(s: &mut GameState, address: &str, amount: f64) {
 /// settleFund: the vehicle wound up, its cash distributed, its record kept.
 pub(super) fn settle_fund(s: &mut GameState) {
     if !live(s) { return; }
+    // a contract it was buying is yours from here: you pay it back its deposit before its last payout
+    let mut back = 0.0;
+    for (_, t) in s.talks.iter_mut().flat_map(|t| t.0.iter_mut()) { back += or(t.fundDeposit.take(), 0.0); }
+    if back > 0.0 {
+        s.cash = JsNum(s.cash.0 - back);
+        move_fund_cash(fm(s), back, "escrow");
+        news(s, NewsItemKind::Info, format!("Your fund is winding up, so you took over its contract to buy and paid it back the {} deposit.", money(back)));
+    }
     let cash = fm(s).cash.0;
     if cash > 0.0 { apply_distribute(s, cash); }
     let f = fm(s);
@@ -389,6 +420,14 @@ fn call_short(s: &mut GameState, short: f64) {
     }
 }
 
+/// The month's management fee: on the fund's size while it can buy, then on the capital still invested.
+fn fee_due(f: &PlayerFund, rate: f64, month: f64, net_out: f64) -> f64 { round(if month <= f.investEndM.0 { f.size.0 } else { net_out } * rate / 12.0) }
+/// What the fund's fee pays you this month: what it can find of it, from its cash and its investors' promises.
+pub fn fee_monthly(s: &GameState) -> f64 {
+    let Some(f) = fund(s).filter(|f| f.settled != Some(true)) else { return 0.0 };
+    let due = f.mgmtFee.map_or(0.0, |r| fee_due(f, r.0, s.month.0, max(0.0, f.called.0 - or(f.capReturned, 0.0))));
+    max(0.0, min(due, max(0.0, f.cash.0) + max(0.0, f.uncalled.0)))
+}
 /// tickFund.
 pub fn tick_fund(s: &mut GameState) {
     if !live(s) { return; }
@@ -447,8 +486,7 @@ pub fn tick_fund(s: &mut GameState) {
     }
     if let Some(fee_rate) = fm(s).mgmtFee.filter(|v| v.0 > 0.0) {
         let f = fm(s);
-        let base = if month <= f.investEndM.0 { f.size.0 } else { net_out };
-        let fee = round(base * fee_rate.0 / 12.0);
+        let fee = fee_due(f, fee_rate.0, month, net_out);
         if fee > 0.0 {
             let short = fee - max(0.0, f.cash.0);
             call_short(s, short);

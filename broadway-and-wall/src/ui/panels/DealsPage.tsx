@@ -1,3 +1,4 @@
+import { OwnerMark } from "@/ui/kit/Owner";
 import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, LOI } from "@/shared/engineTypes";
@@ -155,7 +156,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
     : game.lois.filter((l) => l.tourId === loi.tourId && l.id !== loi.id).length;
   return (
     <div className="loi" data-deal={`loi:${loi.id}`}>
-      <button className="loi-addr" onClick={() => go(loi.bbl)}>{rec?.address ?? loi.bbl}</button>
+      <button className="loi-addr" onClick={() => go(loi.bbl)}><OwnerMark game={game} bbl={loi.bbl} />{rec?.address ?? loi.bbl}</button>
       {pre && (
         <div className="loi-line loi-prelease" title="A tenant offers to rent space in a building you are still building. If you sign, the space is theirs, and the lease starts the month the building opens. You pay the fit-out and commission then, and receive the deposit. They pay a little less rent because the building may be late.">
           <b>Pre-lease</b> · still being built, opens {monthLabel(loi.deliverM ?? game.month)}
@@ -865,7 +866,7 @@ function DevJobs({ go }: { go: (bbl: string) => void }) {
               <tr key={j.bbl} onClick={() => go(j.bbl)} style={{ cursor: "pointer" }}
                 title={`${d.floors} floor${d.floors === 1 ? "" : "s"} · ${sf(d.sf)}${j.setbacks > 0 ? ` · ${j.setbacks} problem${j.setbacks === 1 ? "" : "s"} on site so far` : ""}`}>
                 <td>
-                  {j.address}
+                  <OwnerMark game={game} bbl={j.bbl} />{j.address}
                   {j.stalled && <span className="neg" title={`The bank lending for this job failed and has stopped paying.${j.replaceM !== null ? ` Another bank could take over in ${monthLabel(j.replaceM)}.` : ""}`}> · stopped, no lender</span>}
                 </td>
                 <td>{devUseLabel(d.use)}</td>

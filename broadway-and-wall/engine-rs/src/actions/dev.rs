@@ -276,8 +276,8 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     }
     let cost = crate::month::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0);
     let mut dv = streetmonth::DeskViews::new(p);
-    let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
-    if total < cost { return Outcome::err(format!("Demolition costs {}; available {} ({} cash, {} on the line).", money(cost), money(total), money(cash), money(line))); }
+    let total = credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl);
+    if total < cost { return Outcome::err(format!("Demolition costs {}; available {} ({}).", money(cost), money(total), credit::pot_words(s, &mut dv, p, &mut snap, bbl))); }
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
     s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
         yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None, shell: None });
@@ -356,8 +356,8 @@ fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str,
     let cost_psf = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
     let cost = crate::jsnum::round(dealview::program_area(&rec, id) * cost_psf.0 * dealview::spec_cost_mult(g.unwrap_or_else(|| parts::part_spec(&rec, part))) * s.econ.costIdx.0);
     let mut dv = streetmonth::DeskViews::new(p);
-    let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
-    if total < cost { return Outcome::err(format!("{label} costs {}; available {} ({} cash, {} on the line).", money(cost), money(total), money(cash), money(line))); }
+    let total = credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl);
+    if total < cost { return Outcome::err(format!("{label} costs {}; available {} ({}).", money(cost), money(total), credit::pot_words(s, &mut dv, p, &mut snap, bbl))); }
     // beginProgram
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
     let until = s.month.0 + cost_psf.1;
@@ -735,7 +735,7 @@ fn pay_cat(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelR
     if !(amt > 0.0) { return; }
     if !vehicle {
         if cat == "principal" {
-            let paid = credit::fund_cash_need(s, dv, p, snap, amt, true);
+            let paid = credit::pay_on(s, dv, p, snap, amt, true, bbl);
             crate::month::playerloans::log_principal(s, -paid, bbl);
         } else { credit::fund_and_book(s, dv, p, snap, amt, cat, true, Some(bbl)); }
         return;

@@ -257,7 +257,7 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                     let paid=credit::fund_cash_need(&mut copy,&mut dv,p,&mut snap,n(),true);
                     json!({"paid":paid,"loc":copy.loc,"cash":copy.cash})
                 } else {
-                    let fundable=playerworkout::coupon_fundable(&mut copy,&mut dv,p,&mut snap,n());
+                    let fundable=playerworkout::coupon_fundable(&mut copy,&mut dv,p,&mut snap,key,n());
                     playerworkout::tick_workouts(&mut copy,&mut dv,p,&mut snap);
                     json!({"fundable":fundable,"state":serde_json::to_string(&copy).unwrap()})
                 }

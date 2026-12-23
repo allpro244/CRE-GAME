@@ -41,13 +41,13 @@ export function purchaseOffers(read: (id: string, lev: number) => Quote) {
   return { quoteOf, select };
 }
 
-// buyQuote already nets transferred tenant deposits. The earnest deposit is
-// credited to the sponsor before the fund and sponsor meet their own shares.
-export function purchaseFunding(quote: Quote, posted: number, split: number, ownPurse: number, fundPurse: number, cash = 0) {
+// buyQuote already nets transferred tenant deposits. The earnest deposit is credited to whoever paid it:
+// `fundPosted` of `posted` came from the fund, the rest from you.
+export function purchaseFunding(quote: Quote, posted: number, split: number, ownPurse: number, fundPurse: number, cash = 0, fundPosted = 0) {
   const { principal, equity } = quote;
   const fundPart = split >= 1 ? equity : Math.round(equity * split);
-  const sponsorDue = Math.max(0, equity - fundPart - posted);
-  const fundShort = fundPart > 0 ? Math.max(0, fundPart - fundPurse) : 0;
+  const sponsorDue = Math.max(0, equity - fundPart - (posted - fundPosted));
+  const fundShort = fundPart > 0 ? Math.max(0, fundPart - fundPosted - fundPurse) : 0;
   // cash under zero has to be raised first, before a dollar of it can close anything
   const ownShort = sponsorDue > ownPurse ? sponsorDue - ownPurse + Math.max(0, -cash) : 0;
   const short = fundShort + ownShort;

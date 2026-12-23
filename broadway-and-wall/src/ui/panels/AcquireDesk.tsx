@@ -1288,7 +1288,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   const postedDeposit = !off && game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
   const fundPurse = (game.fund?.cash ?? 0) + (game.fund?.uncalled ?? 0);
   const { remaining, short, sponsorDue, fundShort } =
-    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse, game.cash);
+    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse, game.cash, postedDeposit > 0 ? (game.talks?.[bbl]?.fundDeposit ?? 0) : 0);
   const noi = ip?.noi ?? 0;
   const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? gradeOf(game, rec), offerPrice) : 0;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;

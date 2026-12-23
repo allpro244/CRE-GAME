@@ -625,7 +625,7 @@ pub fn tick_auto_replace(s: &mut GameState) {
             if parts[part] >= super::parts::part_new(&rec, month, part) - 0.005 { continue; }
             let (cost_psf, months) = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
             let cost = round(super::dealview::program_area(&rec, id) * cost_psf * super::dealview::spec_cost_mult(super::parts::part_spec(&rec, part)) * s.econ.costIdx.0);
-            if super::credit::spendable(s, &mut dv, p, &mut snap, true).2 < cost { continue; }
+            if super::credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl) < cost { continue; }
             // beginProgram
             super::credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(&bbl));
             s.holdings.get_mut(&bbl).unwrap().program = Some(HoldingProgram { id: id.into(), untilM: JsNum(month + months), grade: None });

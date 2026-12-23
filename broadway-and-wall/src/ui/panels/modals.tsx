@@ -102,7 +102,7 @@ function DefaultNoticeBody() {
   const equity = value - owed;
   // what the engine charges a month to a borrower who keeps paying (service_workout)
   const monthly = Math.round(loan.monthlyPmt * 1.15);
-  const have = fundableNow(game, parcels);
+  const have = fundableNow(game, parcels, { bbl: open.bbl });
   const canPay = have >= open.cure;
   // the engine files only when cash and the line cannot make the ordinary payment (coupon_fundable)
   const waits = have >= loan.monthlyPmt;

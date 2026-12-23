@@ -134,7 +134,8 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   // The co-invest is the one unbooked move out of GP cash that month (a
   // transfer into the vehicle); every other movement of an idle sponsor's
   // cash is on its books.
-  const booked = bookFlow(g) - flow0;
+  // (the bank's interest on the new fund's cash is on the books too, and the fund's)
+  const booked = bookFlow(g) - flow0 - (g.fund.flows?.interest ?? 0);
   ok("GP co-invest left GP cash", g.fund.gpCommit > 0 && Math.abs((g.cash - cash0) - (booked - g.fund.gpCommit)) < 2, `Δcash ${g.cash - cash0}, booked ${booked}, co-invest ${g.fund.gpCommit}`);
   ok("uncalled positive", g.fund.uncalled > 0);
   ok("lpCalled on books", (g.books?.reduce((a, y) => a + (y.lpCalled ?? 0), 0) ?? 0) > 0);

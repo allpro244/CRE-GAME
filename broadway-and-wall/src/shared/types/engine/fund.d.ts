@@ -417,6 +417,8 @@ export declare const FUND_RESERVE_FLOOR = 250000;
  * once the vehicle owns nothing.
  */
 export declare function fundReserve(s: GameState): number;
+/** What the fund's management fee pays you this month. 0 with no live fund. */
+export declare function fundFeeMonthly(s: GameState): number;
 /**
  * SCHEDULED DISTRIBUTIONS. A closed-end LPA recycles proceeds only during the
  * investment period; after it, the GP distributes sale proceeds and excess

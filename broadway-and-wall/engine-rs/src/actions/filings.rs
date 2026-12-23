@@ -114,7 +114,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let Some((noi, needed, hardship, counsel)) = planning::landmark_hardship(s, p, &bbl) else { return Outcome::err("There is no building here to designate.") };
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
-            let (_, _, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
+            let total = credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl);
             if total < counsel { return Outcome::err(format!("Lawyers for the hearing cost {}. You can spend {}.", money(counsel), money(total))); }
             s.monthReserve = None;
             credit::loc_memo_clear();

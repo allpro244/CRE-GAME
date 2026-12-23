@@ -1,3 +1,4 @@
+import { fundPart } from "@/ui/kit/Owner";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore, type Page } from "@/state/store";
 import { monthLabel } from "@/shared/types";
@@ -219,7 +220,8 @@ export default function TopBar() {
     const lineLeft = parcels ? locAvailable(deferredGame, parcels) : 0;
     const overhead = parcels ? firmOverheadMonthly(deferredGame, parcels) : 0;
     let monthOut = overhead + (deferredGame.facility?.monthlyPmt ?? 0);
-    for (const h of Object.values(deferredGame.holdings)) monthOut += (h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0);
+    // what the fund pays on its buildings is no bill of yours
+    for (const h of Object.values(deferredGame.holdings)) monthOut += (1 - fundPart(deferredGame, h)) * ((h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0));
     // Office availability vs twelve months ago — the tell that predicts real
     // rent falls (~93% in century windows). Direct cityVac sits on its
     // frictional floor for years in a shortage and would print 0.0 forever.

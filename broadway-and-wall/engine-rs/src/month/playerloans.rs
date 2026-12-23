@@ -272,10 +272,10 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let mut cash_short = None;
     if ((d_test && d_fail) || l_fail) && !uncurable && s.noAutoCure != Some(true) {
         let need = equity_cure_need(s, dv, rec, &h, d_fail);
-        let have = cr::fundable_now(s, dv, p, snap, false);
+        let have = cr::fundable_on(s, dv, p, snap, false, bbl);
         if need > 0.0 && have < need { cash_short = Some((need, have)); }
         else if need > 0.0 {
-            let pay = cr::fund_cash_need(s, dv, p, snap, need, false);
+            let pay = cr::pay_on(s, dv, p, snap, need, false, bbl);
             {
                 let lm = loan_mut(s, bbl);
                 lm.balance = JsNum(max(0.0, lm.balance.0 - pay));
@@ -354,7 +354,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let pmt = loan_of(s, bbl).monthlyPmt.0;
     let gap = max(0.0, (pmt - asset_cf).ceil());
     let room = signing::lease_up_room(s.holdings.get(bbl));
-    let short = gap > 0.0 && gap > room && s.cash.0 < 0.0 && cr::fundable_now(s, dv, p, snap, true) < gap - room;
+    let short = gap > 0.0 && gap > room && s.cash.0 < 0.0 && cr::fundable_on(s, dv, p, snap, true, bbl) < gap - room;
     let arrears = {
         let lm = loan_mut(s, bbl);
         lm.arrearsMs = Some(JsNum(if short { or(lm.arrearsMs, 0.0) + 1.0 } else { 0.0 }));
@@ -426,7 +426,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     if let Some((jump, limit)) = balloon::over_roll_limit(s, &old, &lad) {
         return Some(Left::OverLimit { offer: balloon::offer_words(&old, &lad, jump), jump, limit });
     }
-    let have = cr::fundable_now(s, dv, p, snap, true);
+    let have = cr::fundable_on(s, dv, p, snap, true, bbl);
     let costs = lad.fee + extra;
     let extra_words = if extra > 0.0 { format!(", and {} the default added", money(extra)) } else { String::new() };
     let covers = lad.principal >= bal;
@@ -438,7 +438,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let (cond, klass) = (h.condition.as_str(), lad.coll.quote_class.clone());
         let (c, owed) = (&lad.coll, owed_on(&h));
         if let Some(mut fresh) = balloon::originate(s, &lad.product, c.value, c.noi, c.hair, Some(cond), Some(&klass), c.stab, Some(lad.guarantor), rec.buildSpec.map(|v| v.0), None, owed.as_ref().map(|o| (o.0.as_str(), o.1))) {
-            let paid = cr::fund_cash_need(s, dv, p, snap, due, true);
+            let paid = cr::pay_on(s, dv, p, snap, due, true, bbl);
             let costs_paid = min(costs, paid);
             if costs_paid > 0.0 { fund::log_books_deed(s, "debtSvc", costs_paid, bbl, false); }
             log_principal(s, -(paid - costs_paid), bbl);
@@ -464,7 +464,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         }
     }
     if have >= bal + extra {
-        let paid = cr::fund_cash_need(s, dv, p, snap, bal + extra, true);
+        let paid = cr::pay_on(s, dv, p, snap, bal + extra, true, bbl);
         let costs_paid = min(extra, paid);
         if costs_paid > 0.0 { fund::log_books_deed(s, "debtSvc", costs_paid, bbl, false); }
         log_principal(s, -(paid - costs_paid), bbl);
@@ -501,7 +501,7 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     };
     let holder = m.holder.clone().unwrap_or_else(|| CORDAGE.to_string());
     let mut coupon = 0.0;
-    if cr::fundable_now(s, dv, p, snap, true) >= pmt {
+    if cr::fundable_on(s, dv, p, snap, true, bbl) >= pmt {
         coupon = pmt;
         mezz_mut(s, bbl).arrearsMs = Some(JsNum(0.0));
     } else {
@@ -523,8 +523,8 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     }
     if s.month.0 >= m.maturityM.0 && !has_file(s, bbl) {
         let bal = m.balance.0;
-        if cr::fundable_now(s, dv, p, snap, true) >= bal {
-            let paid = cr::fund_cash_need(s, dv, p, snap, bal, true);
+        if cr::fundable_on(s, dv, p, snap, true, bbl) >= bal {
+            let paid = cr::pay_on(s, dv, p, snap, bal, true, bbl);
             log_principal(s, -paid, bbl);
             s.holdings.get_mut(bbl).unwrap().mezz = Some(Nullable::Null);
             news(s, NewsItemKind::Deal, format!("Mezzanine loan at {addr} repaid: {} to {holder}.", money(bal)));

@@ -22,6 +22,7 @@
  * contractNoiYr on asIfOwned at the price, capRateFor,
  * leaseholdQuote...). Every button is the store's own action.
  */
+import { fundLive, fundName, fundPart } from "@/ui/kit/Owner";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
@@ -251,12 +252,13 @@ function WhereItGoes({ game, parcels, h, price }: { game: GameState; parcels: Pa
   const tax = exchange ? 0 : p.tax;
   const held = p.deposits + p.bills;
   const others = Math.max(0, price - costs - lender - held - tax - Math.max(0, yours));
+  const other = fundLive(game) && fundPart(game, h) > 0 ? { name: fundName(game), share: fundPart(game, h) } : h.jv ? { name: h.jv.partner, share: h.jv.share } : null;
   const segs: { k: string; v: number; c: string; title: string }[] = [
     { k: "Costs", v: costs, c: "pf-go-cost", title: "Broker's fee, transfer tax and closing costs" },
     { k: "Lender", v: lender, c: "pf-go-loan", title: `Loan payoff ${usd(p.loanPayoff)}${p.breakFee ? ` · prepayment penalty ${usd(p.breakFee)}` : ""}${p.kick ? ` · lender's share of the gain ${usd(p.kick)}` : ""}${p.release ? ` · extra to release it from the portfolio facility ${usd(p.release)}` : ""}${p.forgiven ? ` · the lender writes off ${usd(p.forgiven)}` : ""}` },
     { k: p.bills > 0 ? "Deposits, bills" : "Deposits", v: held, c: "pf-go-held", title: `The tenants' deposits, handed to the buyer: ${usd(p.deposits)}${p.bills > 0 ? ` · brokers' bills still unpaid ${usd(p.bills)}` : ""}` },
     { k: "Tax", v: tax, c: "pf-go-tax", title: `Tax on the ${usd(p.gain)} you make over its cost less depreciation` },
-    { k: "Partners", v: others, c: "pf-go-them", title: "The share of your partner, your investors or the fund" },
+    { k: other ? other.name : "Investors", v: others, c: "pf-go-them", title: other ? `${other.name} owns ${pc(other.share)} of the building` : "Your investors' part" },
     { k: "You", v: Math.max(0, yours), c: "pf-go-you", title: "Cash into your account at the closing" },
   ].filter((s) => s.v >= 1);
   const tot = Math.max(1, segs.reduce((a, s) => a + s.v, 0));
@@ -698,7 +700,7 @@ function LandLever({ f, game, parcels }: P) {
           { k: "Lease runs", a: "", b: `to ${monthLabel(g.endM)}` },
           { k: "Land sold for", a: "", b: usd(g.price) },
         ]} note={`${g.holder} owns the land. Buying it back costs what the land is worth to them, plus transfer tax and legal costs.`} />
-        <Acts><button type="button" className="btn btn-sm btn-buy" disabled={fundableNow(game, parcels) < cost} onClick={() => useStore.getState().buyLandBack(bbl)}>Buy the land back · {usd(cost)}</button></Acts>
+        <Acts><button type="button" className="btn btn-sm btn-buy" disabled={fundableNow(game, parcels, { bbl: bbl }) < cost} onClick={() => useStore.getState().buyLandBack(bbl)}>Buy the land back · {usd(cost)}</button></Acts>
       </>
     );
   }
@@ -732,7 +734,7 @@ export function SaleBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
   const rows: ReactNode[] = [];
   const syn = !!game.syndications?.[bbl];
-  const v = syn ? "outside investors" : h.fundShare && game.fund && !game.fund.settled ? `fund ${pc(h.fundShare)}` : h.jv ? `${h.jv.partner} ${pc(h.jv.share)}` : "";
+  const v = syn ? "outside investors" : h.fundShare && fundLive(game) ? `${fundName(game)} ${pc(h.fundShare)}` : h.jv ? `${h.jv.partner} ${pc(h.jv.share)}` : "";
   if (v) {
     rows.push(<Lever key="owners" label="Partners" value={v} open={lever === "owners"} onToggle={() => toggle("owners")}><PartnerLever {...p} /></Lever>);
   }

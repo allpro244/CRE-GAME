@@ -830,7 +830,7 @@ function ownerShut(s: GameState, bbl: string): string | null {
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
-  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` You paid a ${usdShort(d.deposit)} deposit.` : ""} Choose a loan and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
+  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` Deposit ${usdShort(d.deposit)} paid${d.fundDeposit ? `, ${usdShort(d.fundDeposit)} of it by your fund` : ""}.` : ""} Choose a loan and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
 /** What an owner you rang said to your price. */
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
@@ -2236,7 +2236,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(walkAway, [game, parcels, bbl]);
     set({ game: r.s }); void persist(r.s);
     const left = game.talks?.[bbl];
-    if (left?.agreed && left.deposit) toast(`You cancelled the purchase. The seller keeps your ${usdShort(left.deposit)} deposit.`, "err");
+    if (left?.agreed && left.deposit) toast(`You cancelled the purchase. The seller keeps the ${usdShort(left.deposit)} deposit.`, "err");
     else toast("You walked away. No price was agreed and nothing is owed.");
   },
   raze: async (bbl) => {

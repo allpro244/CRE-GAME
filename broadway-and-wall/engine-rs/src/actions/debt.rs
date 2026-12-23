@@ -230,15 +230,15 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
         clear(s);
         return Outcome { msg: Some("Loan cleared; balance was zero.".into()), ..Default::default() };
     }
-    let can = credit::fundable_now(s, dv, p, snap, true);
+    let can = credit::fundable_on(s, dv, p, snap, true, bbl);
     if can < due {
-        let short = due - credit::fundable_now(s, dv, p, snap, true);
+        let short = due - can;
         return Outcome::err(if penalty > 0.0 {
             format!("Paying this loan off takes ${} (${} balance + ${} prepayment penalty). You are ${} short.", loc_str(due), loc_str(balance), loc_str(penalty), loc_str(short))
         } else { format!("Paying this loan off takes ${}. You are ${} short.", loc_str(due), loc_str(short)) });
     }
     let lender = crate::month::playerloans::loan_lender(&loan);
-    let paid = credit::fund_cash_need(s, dv, p, snap, due, true);
+    let paid = credit::pay_on(s, dv, p, snap, due, true, bbl);
     if paid < due { return Outcome::err(format!("Could not raise the ${} payoff.", loc_str(due))); }
     crate::month::playerloans::log_principal(s, -balance, bbl);
     if penalty > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", penalty, bbl, false); }
@@ -277,12 +277,12 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     if amt >= bal { return Outcome::err("That is the full balance. Use Pay off."); }
     let penalty = crate::month::facility::prepay_penalty(&loan0, amt, s.month.0, &s.econ);
     let due = amt + penalty;
-    let room = credit::fundable_now(s, dv, p, snap, true);
+    let room = credit::fundable_on(s, dv, p, snap, true, bbl);
     if room < due {
         let pen = if penalty > 0.0 { format!(" (${} + ${} prepayment penalty)", loc_str(amt), loc_str(penalty)) } else { String::new() };
-        return Outcome::err(format!("You need ${}{pen}. You have ${} in cash and on your line of credit.", loc_str(due), loc_str(max(0.0, round(room)))));
+        return Outcome::err(format!("You need ${}{pen}. You can raise ${} ({}).", loc_str(due), loc_str(max(0.0, round(room))), credit::pot_words(s, dv, p, snap, bbl)));
     }
-    let paid = credit::fund_cash_need(s, dv, p, snap, due, true);
+    let paid = credit::pay_on(s, dv, p, snap, due, true, bbl);
     if paid < due { return Outcome::err(format!("Could not raise the ${} from cash and the line of credit.", loc_str(due))); }
     crate::month::playerloans::log_principal(s, -amt, bbl);
     if penalty > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", penalty, bbl, false); }
@@ -412,10 +412,10 @@ pub fn buy_rate_cap(s: &mut GameState, bbl: &str) -> Outcome {
         if !loan.floating.unwrap_or(loan.product == "float") { return Outcome::err("This loan has a fixed rate. A cap only helps a floating loan."); }
         if loan.cap.is_some() { return Outcome::err("This loan already has a rate cap."); }
         let cost = crate::month::rivaldebt::cap_premium_on(loan.balance.0);
-        let (cash, line, total) = credit::spendable(s, dv, p, snap, true);
+        let total = credit::fundable_on(s, dv, p, snap, true, bbl);
         if total < cost {
             let m = crate::month::demand::money;
-            return Outcome::err(format!("The rate cap costs {}. You have {} ({} cash, {} on the line of credit).", m(cost), m(total), m(cash), m(line)));
+            return Outcome::err(format!("The rate cap costs {}. You can raise {} ({}).", m(cost), m(total), credit::pot_words(s, dv, p, snap, bbl)));
         }
         let idx = if matches!(loan.bench, Some(crate::state::types::LoanBench::Short)) { crate::month::pricing::short_index_of(&s.econ) } else { s.econ.indexRate.0 };
         let strike = crate::jsnum::fixed(idx + 0.5, 2);
@@ -479,7 +479,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     if let Some(why) = refi::no_op_refi_why(s, &h, release.is_some(), &product, principal, rate_pct) { return Outcome::err(why); }
     let release_price = release.map_or(0.0, |r| r.0);
     let need = max(0.0, old_bal + release_price + fee - principal);
-    if need > 0.0 && credit::fundable_now(s, dv, p, snap, true) < need {
+    if need > 0.0 && credit::fundable_on(s, dv, p, snap, true, bbl) < need {
         let yieldmaint = h.loan.val().is_some_and(|l| matches!(l.prepay, Some(crate::state::types::LoanPrepay::Yieldmaint)));
         return Outcome::err(if penalty > 0.0 {
             format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it. The cost includes a {} prepayment penalty{}.", money(need), money(penalty), if yieldmaint { " (yield maintenance)" } else { "" })
@@ -508,9 +508,11 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
             if f.balance.0 <= 0.0 { s.facility = None; }
         }
     }
-    credit::cover_cash_shortfall(s, dv, p, snap);
-    crate::month::fund::log_books_deed(s, "debtSvc", fee, bbl, false);
+    // The loan's money lands before its costs leave: on a fund's building the fee comes out of the proceeds, and the
+    // investors are called, or your line drawn, only for what they do not cover.
     playerloans::log_principal(s, net_draw, bbl);
+    crate::month::fund::log_books_deed(s, "debtSvc", fee, bbl, false);
+    credit::cover_cash_shortfall(s, dv, p, snap);
     {
         let h = s.holdings.get_mut(bbl).unwrap();
         h.loan = crate::state::Nullable::Val(new_loan);

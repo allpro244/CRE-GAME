@@ -508,7 +508,7 @@ export function LoiTermsGrid({
       {/* What the leasing broker's 6% bought on this letter: the terms before and after its bargaining (leasingmonth.rs). */}
       {loi.tourRead?.bid != null && loi.tourRead.firstBid != null && loi.tourRead.bid > loi.tourRead.firstBid && (
         <Row k="Your broker's bargaining" v={`+$${((loi.tourRead.bid - loi.tourRead.firstBid) * loi.tourRead.post).toFixed(2)}/sf a year over their first offer`}
-          title="Worth this much a year after free rent and fit-out. It is already in these terms." />
+          title="Worth this much a year after free rent and TI. It is already in these terms." />
       )}
       {/* THE CHEQUE, AND WHAT IT IS MADE OF: the lines under it add up to it. */}
       <Row

@@ -1436,11 +1436,11 @@ func _hero_shot() -> void:
 		match kv[0]:
 			"--cam":   # f<deg>: from the hero's back, turned by deg (set after the run, below)
 				if v[0].begins_with("f"):
-					if v.size() > 2: hero.cam_zoom = float(v[2])
+					if v.size() > 2: hero.eye.zoom = float(v[2])
 					continue
 				yaw = deg_to_rad(float(v[0]))
 				walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch
-				if v.size() > 2: hero.cam_zoom = float(v[2])
+				if v.size() > 2: hero.eye.zoom = float(v[2])
 			"--sim":   # segments: secs,keys;secs,keys...
 				for seg in kv[1].split(";"):
 					var sv := seg.split(",")

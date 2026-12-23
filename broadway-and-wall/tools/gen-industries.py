@@ -46,7 +46,7 @@ F = [
  ("wholesale",   ["42"], "Wholesale and distribution", "Wholesale and warehouses", "moving", "industrial-warehouse", 1500, 6100, 0, 0.05, 0.004, 1.3, "local", "logistics"),
  ("autodealers", ["441"], "Auto dealers and parts stores", "Stores", "selling", "retail", 1000, 2050, 0, 0.02, 0.0075, 3.2, "local", "apparel"),
  ("grocers",     ["445"], "Grocery and liquor stores", "Groceries", "selling", "retail", 500, 3150, 0, 0.01, 0.0033, 0.2, "local", "food"),
- ("genmerch",    ["452"], "Discount and department stores", "Stores", "selling", "retail", 800, 3100, 0, 0.01, 0.0074, 0.5, "local", "apparel"),
+ ("genmerch",    ["452"], "Discount and department stores", "Stores", "selling", "retail", 530, 3100, 0, 0.01, 0.0074, 0.5, "local", "apparel"),
  ("retail",      ["4A0"], "Clothing, home, drug and other stores", "Stores", "selling", "retail", 600, 7300, 0, 0.03, 0.006, 1.4, "local", "apparel"),
  ("air",         ["481"], "Airlines (the airport)", "Freight and transport", "moving", "special", 0, 530, 1, 0.02, -0.002, 1.3, "regional", "logistics"),
  ("rail",        ["482"], "Freight rail (the yard)", "Freight and transport", "moving", "special", 0, 150, 1, 0.02, -0.005, 2.1, "regional", "logistics"),

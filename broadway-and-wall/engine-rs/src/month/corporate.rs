@@ -192,6 +192,7 @@ fn next_team_weight(s: &mut GameState, i: usize) -> f64 {
 pub(super) fn assume_book(s: &mut GameState, from: usize, to: usize) {
     let (fid, tid) = (s.rivals[from].id.clone(), s.rivals[to].id.clone());
     if let Some(l) = s.cityLoans.as_mut() { for (_, x) in l.0.iter_mut() { if x.obligorId == fid { x.obligorId = tid.clone(); } } }
+    if let Some(l) = s.cityLoans.as_mut() { l.rows_moved(); }
     let lb = s.rivals[from].lineBal.map_or(0.0, |v| v.0);
     if lb > 0.0 { rivaldebt::add_to_line(s, to, lb); s.rivals[from].lineBal = Some(JsNum(0.0)); }
     rivaldebt::sync_debt(s, from);

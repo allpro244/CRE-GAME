@@ -138,13 +138,13 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let r=engine_rs::actions::offmarket::approach_owner(&mut g,p,key);
             json!({"err":r.err,"approach":g.approaches.get(key)})
         }),
-        // a firm's call to an owner: (the holder or null, the firm, the channel, the streams to set first), and where its one
-        // draw leaves the streams
+        // a firm's call to an owner: (the holder or null, the firm, the channel, the streams to set first), and the streams, which it
+        // leaves as they were
         "ownerAnswersCall"=>with_firm(s,&a[1],|s,i|lots::with_parcels(|p|{
             let mut g=reseeded(s,&a[3]);
             let rec=maturities::Town::new(&g,p).rec(&g,key).expect("missing parcel");
             let held=(!a[0].is_null()).then(||holder_row(&a[0]));
-            let x=deskcalls::owner_answers_call(&mut g,p,&rec,held.as_ref(),i,text(a,2));
+            let x=deskcalls::owner_answers_call(&mut g,p,&rec,held.as_ref(),i);
             json!([x.map(|x|json!({"reserve":x.reserve,"quotes":x.quotes,"ask":x.ask,"value":x.value,"unadvised":x.unadvised})),g.rng,g.streams])
         })),
         // the random streams

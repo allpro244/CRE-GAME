@@ -47,6 +47,14 @@ const g0 = E.exclusiveGainM(0, 12), g8 = E.exclusiveGainM(8, 12);
 ok(g0 > 0.5 && g0 < 1.2 && g8 < 0.05, `fresh space lets ${g0.toFixed(2)} months sooner with a house; space 8 months on, ${g8.toFixed(2)}`);
 ok(E.exclusivePays(0, 12, 36) && !E.exclusivePays(0, 12, 96) && !E.exclusivePays(8, 12, 36), "it pays on fresh space let for three years, not for eight, and not on space that has sat");
 
+// 1c. the bargaining: a firm opens under its settling rent by what it holds back; a brokered letter opens halfway to it
+{
+  const opt = { post: 30, res: 26, joint: 3, u: 0 }, alt = { post: 30, res: 28, joint: 2 };
+  const alone = E.tourOpen(opt, alt, 30, 0.4), sold = E.tourOpen(opt, alt, 30, 0.2), done = E.tourOpen(opt, alt, 30, 0);
+  ok(sold.bid > alone.bid && Math.abs(done.bid * 30 - E.dealEff(opt, alt)) < 1e-9 && Math.abs(sold.bid - (alone.bid + done.bid) / 2) < 1e-9 && sold.res === alone.res,
+    `a firm that would open at $${(alone.bid * 30).toFixed(2)} opens at $${(sold.bid * 30).toFixed(2)}, halfway to the street's own deal at $${(done.bid * 30).toFixed(2)}, and its most does not move`);
+}
+
 // 2-4 on a real building
 let bbl = null;
 for (const l of g.listings) {
@@ -76,6 +84,35 @@ ok(E.exclusiveFeeRate(hb, loi) === 0.06 && E.loiSigningCost(loi, E.exclusiveFeeR
 ok(E.loiSigningCost(loi, E.exclusiveFeeRate(h, loi)) === Math.round(base * 0.04), `without one, the tenant's broker's 4% (${E.loiSigningCost(loi, E.exclusiveFeeRate(h, loi))})`);
 ok(E.exclusiveFeeRate(hb, ren) === undefined && E.loiSigningCost(ren, E.exclusiveFeeRate(hb, ren)) === Math.round(base * 0.02), `a renewal under the exclusive stays at 2% (${E.loiSigningCost(ren, E.exclusiveFeeRate(hb, ren))})`);
 
+// 5. a tour at a brokered building writes its letter halfway to the settled rent, and says what the firm would have opened at
+{
+  const seek = r1.s.econ.seekers.find((k) => k.use === "office" && k.from !== bbl && E.holdBack(r1.s, k.fid, "office").share > 0);
+  const letterOf = (from, broker) => {
+    const s = structuredClone(from);
+    s.holdings[bbl].broker = broker || undefined;
+    s.lois = [];
+    const { face, pkg } = E.letterPost(s, rec, s.holdings[bbl], "office"), post = face * (1 - pkg);
+    s.econ.playerTours = [{ fid: seek.fid, bbl, use: "office", want: seek.want, m: s.month,
+      opt: { joint: 0.1 * post, post, res: 0.85 * post, u: 0 }, alt: { joint: 0.08 * post, post, res: 0.95 * post } }];
+    E.tickLeasing(s);
+    return s.lois.find((l) => l.fid === seek.fid);
+  };
+  const own = letterOf(r1.s, false), sold = letterOf(r1.s, true);
+  ok(!!seek, "a firm looking for an office has time left to hold out");
+  ok(!!own && own.tourRead.bid === undefined && own.tourRead.firstBid === undefined, "with no broker the letter carries no broker's bargaining");
+  E.touched(g); E.hold(g);   // the same building with no broker on it
+  ok(!!sold && E.exclusiveFeeRate(h, sold) === 0.06 && E.exclusiveFeeRate(h, own) === undefined, "a letter the broker brought pays it 6% after it is let go; one it did not bring does not");
+  const ne = (l) => E.netEffectivePsf(l, l.rentPsf, l.tiPsf, l.freeM, l.bumpPct);
+  ok(!!own && !!sold && sold.tourRead.bid > sold.tourRead.firstBid && ne(sold) > ne(own), `with one it opens at ${sold?.tourRead.bid} of the post, not ${sold?.tourRead.firstBid}`);
+}
+
+// 6. what the lever reads: in dollars, the same twice, and nothing moves
+{
+  const before = JSON.stringify(r1.s), a = E.brokerRead(r1.s, parcels, bbl), b = E.brokerRead(r1.s, parcels, bbl);
+  ok(!!a && a.use === "office" && a.bargain >= 0 && a.sooner >= 0 && a.extra > 0 && JSON.stringify(a) === JSON.stringify(b) && JSON.stringify(r1.s) === before,
+    `the read: $${a?.bargain.toFixed(2)} bargaining (${a?.firms} firms) + $${a?.sooner.toFixed(2)} sooner against $${a?.extra.toFixed(2)} a foot`);
+}
+
 let flats = null;
 for (const l of r1.s.listings) {
   const r = E.resolveRec(parcels, r1.s, l.bbl);
@@ -88,6 +125,8 @@ const full = E.setBroker(g, parcels, bbl, true).s;
 full.holdings[bbl].tenants = structuredClone(orig);
 const fh = full.holdings[bbl];
 if (fh.tenants.length) { fh.tenants.sort((a, b) => b.sf - a.sf); fh.tenants[0].sf += E.vacantSf(rec, fh); fh.tenants[0].endM = full.month + 120; }
+// no lease of its own ends in the month played, which would empty space again
+for (const x of fh.tenants) x.endM = Math.max(x.endM, full.month + 24);
 const after = E.advanceQuarter(full, parcels, bbls, loadCity(0, E.normalizeParcels).adjacency);
 ok(!after.holdings[bbl]?.broker, "the exclusive lapses once the building has nothing left to let");
 

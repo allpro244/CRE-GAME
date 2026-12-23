@@ -57,5 +57,5 @@ export function legendFor(lens: Lens, uses: string[]): { color: string; label: s
   if (lens === "expiry") return EXPIRY.map(({ color, label }) => ({ color, label }));
   if (lens === "rent") return RENT.map(({ color, label }) => ({ color, label }));
   if (lens === "credit") return CREDIT.map((color, i) => ({ color, label: `${CREDIT_LABEL[i]} credit` })).reverse();
-  return uses.map((u) => ({ color: CLASS_COLOR[u as "office"] ?? CLASS_COLOR.office, label: u === "multifamily" ? "flats" : u }));
+  return uses.map((u) => ({ color: CLASS_COLOR[u as "office"] ?? CLASS_COLOR.office, label: u === "multifamily" ? "apartments" : u }));
 }

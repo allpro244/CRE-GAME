@@ -14,23 +14,25 @@ import { builderRecord, saidDid, saidLines } from "./said";
 import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
 
+/** The pairs' names on screen, where the trade's word differs from said.ts's key. */
+const NAME: Record<string, string> = { "Time to build": "Construction", "95% let": "95% leased", Worth: "Value", "Rent, shops": "Rent, retail", "nothing let yet": "None leased" };
+
 export function SaidDidStrip({ game, parcels, r }: { game: GameState; parcels: ParcelTable; r: BuiltRecord }) {
   useNativeReads();
   const lines = useMemo(() => saidLines(saidDid(game, parcels, r), monthLabel), [nativeReadsVersion(), game, parcels, r]);
   return (
     <div className="pf-card pf-said">
-      <div className="pf-h">Plan against result<span className="pf-h-note">what you expected when ground broke in {monthLabel(r.said.startM)}, and what happened since it opened in {monthLabel(r.openedM)}</span></div>
+      <div className="pf-h">Plan vs actual<span className="pf-h-note">Started {monthLabel(r.said.startM)}, opened {monthLabel(r.openedM)}</span></div>
       <div className="pf-said-row">
         {lines.map((l) => (
           <div key={l.k} className="pf-said-t">
-            <span className="pf-said-k">{l.k}</span>
-            <span className="pf-said-a"><em>your plan</em> {l.said}</span>
-            <b className={"pf-said-b" + (l.tone ? ` pf-${l.tone}` : "")}>{l.did}</b>
+            <span className="pf-said-k">{NAME[l.k] ?? l.k}</span>
+            <span className="pf-said-a"><em>plan</em> {l.said}</span>
+            <b className={"pf-said-b" + (l.tone ? ` pf-${l.tone}` : "")}>{NAME[l.did] ?? l.did}</b>
             {l.note && <small>{l.note}</small>}
           </div>
         ))}
       </div>
-      {!r.said.study && <div className="pf-dim pf-tipline">You wrote no market study for this job, so only its cost and its time to build can be compared.</div>}
     </div>
   );
 }
@@ -50,13 +52,13 @@ export function BuilderRecordSection({ game, parcels }: { game: GameState; parce
   const heads = ["Cost", "Time to build", "Rent", "95% let", "Worth"];
   const cell = (lines: { k: string; said: string; did: string; note?: string; tone?: "bad" | "good" }[], head: string) => {
     const ls = lines.filter((l) => (head === "Rent" ? l.k.startsWith("Rent") : l.k === head));
-    if (ls.length === 0) return <td key={head} className="br-dim">—</td>;
+    if (ls.length === 0) return <td key={head} className="br-dim" />;
     return (
       <td key={head}>
         {ls.map((l) => (
-          <div key={l.k} className="br-cell" title={l.note}>
-            <em>{ls.length > 1 ? `${l.k.replace("Rent, ", "")} ` : ""}{l.said}</em>
-            <b className={l.tone ? `br-${l.tone}` : ""}>{l.did}</b>
+          <div key={l.k} className="br-cell">
+            <em>{ls.length > 1 ? `${(NAME[l.k] ?? l.k).replace("Rent, ", "")} ` : ""}{l.said}</em>
+            <b className={l.tone ? `br-${l.tone}` : ""}>{NAME[l.did] ?? l.did}</b>
           </div>
         ))}
       </td>
@@ -64,26 +66,23 @@ export function BuilderRecordSection({ game, parcels }: { game: GameState; parce
   };
   return (
     <div className="page-section br">
-      <div className="page-section-head" title="What you expected when ground broke, and what happened. A blank means there is no result yet.">
-        What you built: plan against result
-      </div>
+      <div className="page-section-head">Completed projects</div>
       {s.n >= 2 && (
         <div className="br-sum">
-          <div><span>Cost</span><b className={s.cost > 0.005 ? "br-bad" : s.cost < -0.005 ? "br-good" : ""}>{Math.abs(s.cost) < 0.005 ? "on budget" : `${pct(s.cost)} ${s.cost > 0 ? "over" : "under"}`}</b><em>all {s.n} jobs against their first budgets</em></div>
-          <div><span>Time</span><b className={s.late > 0 ? "br-bad" : ""}>{s.late} of {s.n} late</b><em>{s.late > 0 ? `${s.lateMonths} month${s.lateMonths === 1 ? "" : "s"} lost in all` : "all on time"}</em></div>
-          {s.rent && <div><span>Rent</span><b className={s.rent.pct < -0.005 ? "br-bad" : s.rent.pct > 0.005 ? "br-good" : ""}>{Math.abs(s.rent.pct) < 0.005 ? "as you said" : `${pct(s.rent.pct)} ${s.rent.pct > 0 ? "above" : "below"}`}</b><em>rents signed against your plan, in {s.rent.n} building{s.rent.n === 1 ? "" : "s"}</em></div>}
-          {s.letUp && <div><span>95% let</span><b className={s.letUp.made < s.letUp.n ? "br-bad" : "br-good"}>{s.letUp.made} of {s.letUp.n} on time</b><em>let by the month you planned</em></div>}
-          {s.worth && <div><span>Worth</span><b className={s.worth.pct < -0.005 ? "br-bad" : s.worth.pct > 0.005 ? "br-good" : ""}>{Math.abs(s.worth.pct) < 0.005 ? "as you said" : `${pct(s.worth.pct)} ${s.worth.pct > 0 ? "above" : "below"}`}</b><em>appraised value or sale price against your plan, in {s.worth.n} building{s.worth.n === 1 ? "" : "s"}</em></div>}
+          <div><span>Cost</span><b className={s.cost > 0.005 ? "br-bad" : s.cost < -0.005 ? "br-good" : ""}>{Math.abs(s.cost) < 0.005 ? "On budget" : `${pct(s.cost)} ${s.cost > 0 ? "over" : "under"}`}</b><em>{s.n} projects</em></div>
+          <div><span>Construction</span><b className={s.late > 0 ? "br-bad" : ""}>{s.late} of {s.n} late</b>{s.late > 0 && <em>{s.lateMonths} mo total</em>}</div>
+          {s.rent && <div><span>Rent</span><b className={s.rent.pct < -0.005 ? "br-bad" : s.rent.pct > 0.005 ? "br-good" : ""}>{Math.abs(s.rent.pct) < 0.005 ? "On plan" : `${pct(s.rent.pct)} ${s.rent.pct > 0 ? "above" : "below"}`}</b><em>{s.rent.n} building{s.rent.n === 1 ? "" : "s"}</em></div>}
+          {s.letUp && <div><span>95% leased</span><b className={s.letUp.made < s.letUp.n ? "br-bad" : "br-good"}>{s.letUp.made} of {s.letUp.n} on time</b></div>}
+          {s.worth && <div><span>Value</span><b className={s.worth.pct < -0.005 ? "br-bad" : s.worth.pct > 0.005 ? "br-good" : ""}>{Math.abs(s.worth.pct) < 0.005 ? "On plan" : `${pct(s.worth.pct)} ${s.worth.pct > 0 ? "above" : "below"}`}</b><em>Appraisal or sale price, {s.worth.n} building{s.worth.n === 1 ? "" : "s"}</em></div>}
         </div>
       )}
       <div className="table-wrap">
         <table className="tbl br-tbl">
-          <thead><tr><th>Building</th><th>Opened</th>{heads.map((h) => <th key={h}>{h}<small>plan · result</small></th>)}</tr></thead>
+          <thead><tr><th>Building</th><th>Opened</th>{heads.map((h) => <th key={h}>{NAME[h] ?? h}<small>plan, actual</small></th>)}</tr></thead>
           <tbody>
             {rec.rows.map(({ x, address, lines }) => (
-              <tr key={x.r.bbl + ":" + x.r.openedM} className="br-row" onClick={() => { if (x.owned) useStore.getState().openProperty(x.r.bbl, "summary"); }}
-                title={x.owned ? "Open building" : "You no longer own it"}>
-                <td><b>{address}</b><small>{x.r.floors} floor{x.r.floors === 1 ? "" : "s"} · {Math.round(x.r.sf).toLocaleString()} sf{x.owned ? "" : " · no longer yours"}</small></td>
+              <tr key={x.r.bbl + ":" + x.r.openedM} className="br-row" onClick={() => { if (x.owned) useStore.getState().openProperty(x.r.bbl, "summary"); }}>
+                <td><b>{address}</b><small>{x.r.floors} floor{x.r.floors === 1 ? "" : "s"}, {Math.round(x.r.sf).toLocaleString()} sf{x.owned ? "" : ", no longer owned"}</small></td>
                 <td>{monthLabel(x.r.openedM)}</td>
                 {heads.map((h) => cell(lines, h))}
               </tr>

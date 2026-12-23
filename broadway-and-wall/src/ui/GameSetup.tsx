@@ -18,8 +18,8 @@ import { VideoSettingsButton } from "./VideoSettings";
  *
  * Four short sections: the town (map, size, build-out, parks), your firm
  * (name, starting cash, inherited buildings), the street (who owns the town and their
- * cash), and the rules (clock, seed, sandbox or ironman). Each choice carries
- * one plain line, no more (owner, 2026-12-10: no long descriptions). Goals,
+ * cash), and the rules (clock, seed, sandbox or ironman). A choice carries
+ * a line only where its label leaves something out (owner, 2026-12-10: no long descriptions). Goals,
  * the market-rule switches and the interruption toggles left this page that
  * day: the last two live in the in-game Settings.
  *
@@ -31,45 +31,34 @@ import { VideoSettingsButton } from "./VideoSettings";
  * anything plays the game everybody else plays.
  */
 
-const CASH_NOTE: Record<number, string> = {
-  1_000_000: "One small building, and little reserve.",
-  2_500_000: "The standard start: a couple of buildings and a reserve.",
-  5_000_000: "Several buildings, and room for one mistake.",
-  10_000_000: "Buildings of several kinds from the start.",
-  20_000_000: "One of the larger firms from the first month.",
-};
-
 const MAP_LINE: Record<string, string> = {
-  somewhere: "A new island drawn from your seed.",
-  [ISLAND]: "The real shape, streets and density.",
+  somewhere: "Drawn from the seed",
+  [ISLAND]: "Real streets and density",
 };
 
 const SIZE_LINE: Record<string, string> = {
-  hamlet: "Small enough to own a good part of it.",
-  town: "Few buildings to choose from, so each one matters.",
-  city: "The standard island, two miles end to end.",
-  metro: "Twice the land, and more competitors.",
-  giant: "Four times the land. You start very small in it.",
+  metro: "2x standard land, more competitors",
+  giant: "4x standard land, more competitors",
 };
 
-const PARK_LINE: Record<string, string> = { low: "One or two, sometimes none.", medium: "The usual number.", high: "Many, so fewer lots to build on." };
+const DEV_LINE: Record<string, string> = {
+  landing: "Mostly open land",
+  frontier: "Scattered low buildings",
+  village: "Standard. Low-rise, many vacant lots",
+  town1900: "Built around the harbor, gaps farther out",
+  provincial: "Busier downtown, some taller buildings",
+  harbour: "Fewer sites left for new construction",
+  spiky: "Low-rise, scattered tower sites",
+  capital: "Dense center, more redevelopment",
+  metropolis: "Few open lots",
+};
+
+const PARK_LINE: Record<string, string> = { low: "None to two", high: "Fewer lots to build on" };
 
 export const CLOCK_LINE: Record<string, string> = {
-  decisions: "Stops when something you own needs an answer: a loan, a lease, a bill.",
-  opportunities: "Also stops for deals offered to you.",
-  everything: "Also stops for notices with nothing to decide.",
-};
-
-const FIELD_LINE: Record<string, string> = {
-  standard: "Families, institutions, builders and funds.",
-  prefunds: "No private investment funds at the start.",
-};
-const CASH_LINE: Record<RivalCapital, string> = {
-  vlow: "They have very little cash to bid against you at first.",
-  low: "They have less cash than usual to bid against you at first.",
-  medium: "They have the usual cash to buy with.",
-  high: "They have plenty of cash and will bid against you more often.",
-  vhigh: "They have deep reserves and will often outbid you at first.",
+  decisions: "Loans, leases and bills that need an answer",
+  opportunities: "Also deals offered to you",
+  everything: "Also notices with nothing to decide",
 };
 
 const BOOK = [
@@ -79,7 +68,7 @@ const BOOK = [
   { n: 4 as const, label: "4 buildings" },
 ];
 
-const HOME_LABEL: Record<HomeChoice, string> = { any: "Anywhere", core: "The core", middle: "Middle ring", edge: "The edge" };
+const HOME_LABEL: Record<HomeChoice, string> = { any: "Anywhere", core: "Core", middle: "Middle ring", edge: "Edge" };
 
 interface Draft {
   island: string; size: string; dev: string; cash0: number;
@@ -129,7 +118,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   // Manhattan has one size and one build-out: the one it is drawn at.
   const townSetting = (id: string, standard = false) => standard || id === ISLAND
     ? { size: defaultSize(id), dev: defaultDev(id) } : { size: currentSize(id), dev: currentDev(id) };
-  // The page opens on the town you last played; "Standard game" is the same for everyone.
+  // The page opens on the town you last played; "Reset to standard" is the same for everyone.
   const draft = (standard: boolean): Draft => {
     const island = standard ? DEFAULT_CITY : setupCity();
     return {
@@ -168,7 +157,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
 
   const badSeed = seedFromText(seedText) === null;
   const badCash = !d.sandbox && cashText !== null && capitalFromText(cashText) === null;
-  const randomiseAll = () => {
+  const randomizeAll = () => {
     const r = Math.random;
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
     setD({
@@ -186,19 +175,12 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
     setCashText(null);
   };
 
-  const islandWord = cityName(d.island, d.seed) || cities.find((c) => c.id === d.island)?.name || "the island";
+  const islandWord = cityName(d.island, d.seed) || cities.find((c) => c.id === d.island)?.name || "Island";
   const firmPlaceholder = useSetupRead<{ name: string }>("generateFirmName", [d.seed])?.name ?? "";
   const size = sizeName(d.island, d.size);
   const devIdx = Math.max(0, devs.findIndex((x) => x.id === d.dev));
   const devName = devs[devIdx]?.name;
   const opening = d.sandbox ? SANDBOX_CASH : d.cash0;
-  const summary = [
-    d.field !== "standard" ? "no private funds" : null,
-    d.inherit ? `${d.inherit} inherited buildings` : null,
-    d.rivalCapital !== "medium" ? `competitors' cash ${RIVAL_CAPITAL.find((c) => c.id === d.rivalCapital)?.label.toLowerCase()}` : null,
-    d.parks !== "medium" && !drawn ? `${PARK_AMOUNTS.find((x) => x.id === d.parks)?.name.toLowerCase()} parks` : null,
-  ].filter(Boolean).join(" · ");
-
   const breakGround = () => {
     if (badCash || badSeed) return;
     pendingGoal.id = null;
@@ -233,19 +215,18 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
     <div className="start setup hs">
       <div className="hs-head">
         <div>
-          <div className="hs-kicker">New game</div>
-          <div className="start-title">Setup</div>
+          <div className="start-title">New game</div>
         </div>
         <div className="hs-head-act">
           <VideoSettingsButton />
-          {onBack && <button type="button" className="setup-back" onClick={onBack}>◂ Back</button>}
+          {onBack && <button type="button" className="setup-back" onClick={onBack}>Back</button>}
         </div>
       </div>
 
       <div className="hs-frame">
         <div className="hs-form">
           {/* ------------------------------------------------------- the town */}
-          <div className="hs-sec">The town</div>
+          <div className="hs-sec">City</div>
           <div className="hs-row hs-row-map">
             <div className="hs-label">Map</div>
             <div className="hs-maps">
@@ -259,18 +240,16 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           </div>
           {drawn
             ? row("Size", <span>{size}</span>,
-                <>{platFresh && plat?.lots ? `${plat.lots.toLocaleString()} lots` : "counting lots…"} · About three times the biggest town. For now a new game takes minutes to start and each month is slow.</>)
-            : row("Size", seg(sizes.map((s) => ({ id: s.id, label: s.name })), d.size, (v) => up({ size: v }), "How big"),
-                // one lot count (playtest P10): the drawn map's own
-                <>{platFresh && plat?.lots ? `${plat.lots.toLocaleString()} lots` : "counting lots…"} · {SIZE_LINE[d.size] ?? ""}</>)}
+                "About 3x the largest island. A new game takes minutes to start and months are slow.")
+            : row("Size", seg(sizes.map((s) => ({ id: s.id, label: s.name })), d.size, (v) => up({ size: v }), "Size"), SIZE_LINE[d.size])}
           {!drawn && row("Build-out", (
             <div className="hs-slider">
-              <input type="range" min={0} max={devs.length - 1} step={1} value={devIdx} aria-label="How built up"
+              <input type="range" min={0} max={devs.length - 1} step={1} value={devIdx} aria-label="Build-out"
                 aria-valuetext={devName} onChange={(e) => up({ dev: devs[Number(e.target.value)].id })} />
               <span className="hs-slider-val">{devName}</span>
             </div>
-          ), devs[devIdx]?.note)}
-          {!drawn && row("Parks", seg(PARK_AMOUNTS.map((x) => ({ id: x.id, label: x.name })), d.parks, (v) => up({ parks: v }), "How many parks"), PARK_LINE[d.parks])}
+          ), DEV_LINE[d.dev])}
+          {!drawn && row("Parks", seg(PARK_AMOUNTS.map((x) => ({ id: x.id, label: x.name })), d.parks, (v) => up({ parks: v }), "Parks"), PARK_LINE[d.parks])}
 
           {/* ------------------------------------------------------- your firm */}
           <div className="hs-sec">Your firm</div>
@@ -281,7 +260,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           {row("Starting cash", (
             <div className="hs-inline">
               {seg(START_CASH_CHOICES.map((v) => ({ id: v, label: shortUsd(v), disabled: d.sandbox })), customCash || d.sandbox ? -1 : d.cash0, (v) => { up({ cash0: v }); setCashText(null); }, "Starting cash")}
-              <input id="setup-cash" className={"hs-input mono" + (customCash ? " on" : "")} inputMode="decimal" disabled={d.sandbox}
+              <input id="setup-cash" className={"hs-input" + (customCash ? " on" : "")} inputMode="decimal" disabled={d.sandbox}
                 placeholder={`$${CASH_MIN / 1e6}M to $${CASH_MAX / 1e6}M`} aria-label="Another amount, in millions of dollars"
                 aria-invalid={badCash} value={cashText ?? ""} onChange={(e) => {
                   setCashText(e.target.value);
@@ -293,8 +272,8 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 }} />
             </div>
           ), <>
-            {badCash ? `Enter an amount from $${CASH_MIN / 1e6}M to $${CASH_MAX / 1e6}M.` : d.sandbox ? `A sandbox game starts with ${shortUsd(SANDBOX_CASH)}.` : CASH_NOTE[d.cash0] ?? `You start with ${shortUsd(d.cash0)}.`}
-            {!drawn && platFresh && plat?.prices ? <> A typical building here costs about <b>{usd(plat.prices.mid.building)}</b>.</> : null}
+            {badCash ? `Enter $${CASH_MIN / 1e6}M to $${CASH_MAX / 1e6}M.` : d.sandbox ? `Sandbox starts with ${shortUsd(SANDBOX_CASH)}.` : null}
+            {!drawn && platFresh && plat?.prices ? <> Typical building price {usd(plat.prices.mid.building)}</> : null}
           </>)}
           {row("Inherited buildings", (
             <div className="hs-inline">
@@ -302,17 +281,16 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
               {d.inherit > 0 && <span className="hs-note hs-in">in</span>}
               {d.inherit > 0 && seg(HOME_OPTIONS.map((h) => ({ id: h.id, label: HOME_LABEL[h.id] })), d.home, (v) => up({ home: v }), "Where the inherited buildings are")}
             </div>
-          ), d.inherit ? "Free, on top of your cash. Each has a loan for about 35% of its value." : "You start with cash only.")}
+          ), d.inherit ? "In addition to cash. Each has a loan of about 35% of value." : null)}
 
           {/* ------------------------------------------------------ the street */}
           <div className="hs-sec">Competitors</div>
-          {row("Who they are", seg(FIELDS.map((f) => ({ id: f.id, label: f.label })), d.field, (v) => up({ field: v }), "Who the competitors are"), FIELD_LINE[d.field])}
-          {row("Their cash", seg(RIVAL_CAPITAL.map((c) => ({ id: c.id, label: c.label })), d.rivalCapital, (v) => up({ rivalCapital: v }), "Their cash"),
-            CASH_LINE[d.rivalCapital])}
+          {row("Types", seg(FIELDS.map((f) => ({ id: f.id, label: f.label })), d.field, (v) => up({ field: v }), "Competitor types"), d.field === "prefunds" ? "At the start only" : null)}
+          {row("Cash at start", seg(RIVAL_CAPITAL.map((c) => ({ id: c.id, label: c.label })), d.rivalCapital, (v) => up({ rivalCapital: v }), "Competitors' cash at start"))}
 
           {/* ------------------------------------------------------- the rules */}
           <div className="hs-sec">Rules</div>
-          {row("The clock stops for", seg(CLOCK_OPTIONS.map((c) => ({ id: c.id, label: c.label })), d.clock, (v) => up({ clock: v }), "What stops the clock"), CLOCK_LINE[d.clock])}
+          {row("Clock stops for", seg(CLOCK_OPTIONS.map((c) => ({ id: c.id, label: c.label })), d.clock, (v) => up({ clock: v }), "What stops the clock"), CLOCK_LINE[d.clock])}
           {loadError && <div className="start-err">{loadError}</div>}
         </div>
 
@@ -328,7 +306,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
               />
               <div className="hs-town-cap">
                 <span className="hs-town-name">{islandWord}</span>
-                <span className="mono hs-note">{!platFresh ? "drawing…" : plat?.err ? "map unavailable" : `${plat?.lots?.toLocaleString()} lots`}</span>
+                <span className="hs-note">{!platFresh ? "Drawing" : plat?.err ? "Map unavailable" : `${plat?.lots?.toLocaleString()} lots`}</span>
                 <button type="button" className="hs-btn" onClick={() => up({ seed: randomSeed() })}>New map</button>
               </div>
           </>
@@ -339,18 +317,11 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                   { id: "ironman", label: "Ironman" },
                   { id: "sandbox", label: "Sandbox" },
                 ], d.sandbox ? "sandbox" : d.ironman ? "ironman" : "normal", (v) => up({ sandbox: v === "sandbox", ironman: v === "ironman" }), "Mode")}
-                <div className="hs-card-note">{d.sandbox ? `${shortUsd(SANDBOX_CASH)} to spend, you cannot go bankrupt, and the game is not scored.` : d.ironman ? "The game keeps one save. You cannot go back on a decision." : "Save and load whenever you like."}</div>
-                <div className="hs-card-rule" />
-                <dl className="hs-card-facts">
-                  <dt>Firm</dt><dd>{d.firmName.trim() || firmPlaceholder}</dd>
-                  <dt>Starting cash</dt><dd className="mono">{shortUsd(opening)}</dd>
-                  <dt>Inherited</dt><dd>{d.inherit ? `${d.inherit} buildings · ${HOME_LABEL[d.home].toLowerCase()}` : "none"}</dd>
-                  <dt>Competitors</dt><dd>{FIELDS.find((f) => f.id === d.field)?.label.toLowerCase()} · {RIVAL_CAPITAL.find((c) => c.id === d.rivalCapital)?.label.toLowerCase()} cash</dd>
-                </dl>
+                <div className="hs-card-note">{d.sandbox ? `${shortUsd(SANDBOX_CASH)} cash, no bankruptcy, not scored.` : d.ironman ? "One save. Decisions cannot be undone." : null}</div>
                 <div className="hs-card-rule" />
                 <div className="hs-card-k">Seed</div>
                 <div className="hs-inline">
-                  <input id="setup-seed-in" className="hs-input mono" inputMode="numeric" aria-invalid={badSeed} value={seedText} aria-label="Seed"
+                  <input id="setup-seed-in" className="hs-input" inputMode="numeric" aria-invalid={badSeed} value={seedText} aria-label="Seed"
                     onChange={(e) => {
                       setSeedText(e.target.value);
                       const seed = seedFromText(e.target.value);
@@ -361,7 +332,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 </div>
                 {/* playtest P9: the seed draws the map only; the market is dealt fresh each game
                     (owner, Oct 2026: "the economy random every single time"; store.ts startRun) */}
-                <div className="hs-card-note">{badSeed ? "Enter a whole number from 1 to 4294967295." : drawn ? "Streets, parks and shoreline are always the same. The seed draws the lots, buildings and owners. The economy is new each game." : "The same seed, size, build-out and parks draw the same town. The economy is new each game."}</div>
+                <div className="hs-card-note">{badSeed ? "Enter a whole number from 1 to 4294967295." : drawn ? "Sets lots, buildings and owners. The economy differs every game." : "Same seed and city settings, same map. The economy differs every game."}</div>
               </div>
         </aside>
       </div>
@@ -369,19 +340,14 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
       <div className="start-foot setup-foot hs-foot">
         <div className="start-foot-sum">
           <span className="start-foot-town">
-            {d.sandbox && <span className="setup-badge">SANDBOX</span>}
-            {d.ironman && !d.sandbox && <span className="setup-badge">IRONMAN</span>}
-            {`${cities.find((c) => c.id === d.island)?.name} · ${size}`}{drawn ? "" : ` · ${devName}`} · {shortUsd(opening)}
-          </span>
-          <span className="start-foot-note">
-            {summary ? summary + " · " : ""}seed <span className="mono">{d.seed}</span>
+            {[d.sandbox ? "Sandbox" : d.ironman ? "Ironman" : null, cities.find((c) => c.id === d.island)?.name, size, drawn ? null : devName, `${shortUsd(opening)} cash`].filter(Boolean).join(", ")}
           </span>
         </div>
         <div className="setup-foot-act">
-          <button type="button" className="setup-btn" title={`A new island, ${sizeName(DEFAULT_CITY, defaultSize(DEFAULT_CITY))} size, with ${shortUsd(DEFAULT_START_CASH)}`} onClick={() => { setD(draft(true)); setCashText(null); }}>Standard game</button>
-          <button type="button" className="setup-btn" onClick={randomiseAll}>Randomise</button>
+          <button type="button" className="setup-btn" onClick={() => { setD(draft(true)); setCashText(null); }}>Reset to standard</button>
+          <button type="button" className="setup-btn" onClick={randomizeAll}>Randomize</button>
           <button className="start-go" disabled={phase !== "menu" || badSeed || badCash}
-            title={badSeed ? "Fix the seed first" : badCash ? "Fix the starting cash first" : undefined} onClick={() => leave(breakGround)}>Break ground ▸</button>
+            title={badSeed ? "Enter a valid seed" : badCash ? "Enter a valid starting cash" : undefined} onClick={() => leave(breakGround)}>Break ground</button>
         </div>
       </div>
       {leaveCard}

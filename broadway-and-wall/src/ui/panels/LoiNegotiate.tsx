@@ -445,9 +445,9 @@ export function LoiTermsGrid({
       <div className="loi-hero-block">
         <LoiHero loi={loi}><LoiCredit loi={loi} game={game} /></LoiHero>
         <div className="loi-hero-sub mono dim">
-          to {monthLabel(game.month + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? `, ${monthsFree(loi.freeM)} free` : ""} · {usd(annual)}/yr
+          to {monthLabel(game.month + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? `, ${monthsFree(loi.freeM)} free` : ""}, {usd(annual)}/yr
           {loi.kind === "expansion" && (
-            <> · <Gloss term="coterminous">coterminous with current lease</Gloss></>
+            <>, <Gloss term="coterminous">coterminous with current lease</Gloss></>
           )}
         </div>
       </div>
@@ -469,7 +469,7 @@ export function LoiTermsGrid({
               loi.askedBumpPct !== undefined ? rises(loi.askedBumpPct) : "",
               /* Only when the term was on the table. A save taken mid-
                  negotiation can carry no opener at all, hence the fallback. */
-              termAsked ? yearsWord(loi.askedTermM!) : ""].filter(Boolean).join(" · ")}
+              termAsked ? yearsWord(loi.askedTermM!) : ""].filter(Boolean).join(", ")}
             strong
           />
           <Row
@@ -478,7 +478,7 @@ export function LoiTermsGrid({
               loi.counterTiPsf !== undefined ? `TI $${loi.counterTiPsf}/sf` : "",
               (loi.counterFreeM ?? 0) > 0 ? free(loi.counterFreeM!) : "",
               rises(loi.counterBumpPct ?? bump),
-              termAsked ? yearsWord(loi.termM) : ""].filter(Boolean).join(" · ")}
+              termAsked ? yearsWord(loi.termM) : ""].filter(Boolean).join(", ")}
             strong
           />
         </>
@@ -511,11 +511,11 @@ export function LoiTermsGrid({
       />
       {billLines(loi, r.bill).map(([k, n]) => (
         <Row key={k} k={k} title={BILL_HELP[k]}
-          v={usd(n) + (k === "Commission" && feeRate ? ` · ${Math.round(feeRate * 100)}% of rent` : "")} />
+          v={usd(n) + (k === "Commission" && feeRate ? `, ${Math.round(feeRate * 100)}% of rent` : "")} />
       ))}
       {r.bill.later > 0 && <Row k="Commission later" v={`${usd(r.bill.later)}, owed`} title={BILL_HELP.Commission} />}
       {/* "Answer by Jan 2008" in January read like a date, not a deadline. */}
-      <Row k="Answer by" v={monthLabel(loi.expiresM - 1) + (loi.expiresM - 1 <= game.month ? " · this month" : loi.expiresM - 2 === game.month ? " · next month" : "")} bad={loi.expiresM - 1 <= game.month} />
+      <Row k="Answer by" v={monthLabel(loi.expiresM - 1) + (loi.expiresM - 1 <= game.month ? ", this month" : loi.expiresM - 2 === game.month ? ", next month" : "")} bad={loi.expiresM - 1 <= game.month} />
       {recov === "gross" && <Row k="OpEx" v="Full gross, landlord pays all" bad />}
       <details className="loi-terms-fold">
         <summary>
@@ -525,7 +525,7 @@ export function LoiTermsGrid({
             recov === "nnn" ? "NNN" : recov === "base" ? "base-year stop" : "full gross",
             loi.tiPsf > 0 ? `$${loi.tiPsf}/sf TI` : "no TI",
             free(loi.freeM),
-          ].filter(Boolean).join(" · ")}</span>
+          ].filter(Boolean).join(", ")}</span>
         </summary>
         <div className="grid">
         {!isFinal && <Row k="Annual increase" v={bumpWord(bump)} />}

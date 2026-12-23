@@ -18,12 +18,14 @@ import { liveBrokerCalls } from "@/ui/panels/broker";
 export type DeskId = "portfolio" | "leasing" | "deals" | "market" | "capital" | "city";
 
 export type DeskTab = {
-  page: Page; label: string; note: string;
+  page: Page; label: string;
+  /** Words the palette finds the tab by; not printed. */
+  find: string;
   /** Shown only while this holds — a tab with nothing on it is not a room yet. */
   when?: (g: GameState) => boolean;
 };
 export type Desk = {
-  id: DeskId; label: string; key: string; note: string; tabs: readonly DeskTab[];
+  id: DeskId; label: string; key: string; tabs: readonly DeskTab[];
   /** Always open on the first tab — neither a badge elsewhere nor the tab
    *  last visited moves it. City opens on Markets (owner, Oct 2026). */
   home?: boolean;
@@ -32,52 +34,47 @@ export type Desk = {
 export const DESKS: readonly Desk[] = [
   {
     id: "portfolio", label: "Portfolio", key: "1",
-    note: "What you own and what it earns",
     tabs: [
-      { page: "portfolio", label: "Portfolio", note: "Your buildings: what they earn, what they are worth and what they owe" },
+      { page: "portfolio", label: "Portfolio", find: "my buildings owned income value debt" },
     ],
   },
   {
     // ITS OWN DESK (UI clean-up, 2026-11): leasing is a third of the engine's
     // work on a building and the player's most frequent decision.
     id: "leasing", label: "Leasing", key: "2",
-    note: "How full your buildings are, leases that end soon, and tenants' letters",
-    tabs: [{ page: "leasing", label: "Leasing", note: "How full your buildings are, leases that end soon, and who leases them for you" }],
+    tabs: [{ page: "leasing", label: "Leasing", find: "occupancy vacancy expirations renewals brokers auto-lease" }],
   },
   {
     id: "deals", label: "Deals", key: "3",
-    note: "Everything waiting on an answer: letters, bids, contracts and building jobs",
-    tabs: [{ page: "deals", label: "Deals", note: "Tenants' letters, bids, contracts and building jobs" }],
+    tabs: [{ page: "deals", label: "Deals", find: "LOI letters bids offers contracts construction" }],
   },
   {
     id: "market", label: "Market", key: "4",
-    note: "What is for sale: buildings, land and loans",
     tabs: [
-      { page: "market", label: "For sale", note: "Buildings and packages for sale, and buildings lenders are taking back" },
+      { page: "market", label: "For sale", find: "buildings packages foreclosure auction listings" },
       // LAND AND BROKERS ARE THEIR OWN TABS (owner, Nov 2026: "instead of all
       // the headers dragging you down the page"): For sale is the tape alone.
-      { page: "land", label: "Land", note: "Land worth building on, for sale or not, and what land costs" },
-      { page: "brokers", label: "Brokers", note: "Off-market offers, what you ask brokers to look for, and how each brokerage sees you" },
+      { page: "land", label: "Land", find: "lots sites development price" },
+      { page: "brokers", label: "Brokers", find: "off-market offers buy box" },
       // Every standing building in town, sortable — the list you shop from
       // when nothing on the tape fits.
-      { page: "buildings", label: "All buildings", note: "Every standing building: size, income, value and owner" },
+      { page: "buildings", label: "All buildings", find: "every building owner size value" },
       // Distressed paper exists only when a bank is selling it, a rival is
       // asking for a bridge, or you hold some. Until then the tab is noise —
       // ⌘K still finds the desk, and it appears the month there is a file.
       {
-        page: "notes", label: "Loans", note: "Loans for sale: you buy what a building owes, not the building",
+        page: "notes", label: "Loans", find: "loans for sale notes private lending",
         when: (g) => (g.noteOffers?.length ?? 0) + (g.privateAsks?.length ?? 0) + (g.notes?.length ?? 0) > 0,
       },
     ],
   },
   {
     id: "capital", label: "Capital", key: "5",
-    note: "Loans, lenders, investors and the books",
     tabs: [
-      { page: "debt", label: "Debt", note: "Your loans, refinancing and the line of credit" },
-      { page: "banks", label: "Lenders", note: "Every lender: its money, losses, terms, limits and loans" },
-      { page: "investors", label: "Investors", note: "How investors see you, money raised deal by deal, and your fund" },
-      { page: "books", label: "Books", note: "Cash in and out, profit and loss, and what you own and owe" },
+      { page: "debt", label: "Debt", find: "loans refinance mortgage line of credit" },
+      { page: "banks", label: "Lenders", find: "banks terms limits" },
+      { page: "investors", label: "Investors", find: "fund equity syndicate raise" },
+      { page: "books", label: "Books", find: "cash flow income statement balance sheet taxes sales" },
     ],
   },
   {
@@ -87,13 +84,12 @@ export const DESKS: readonly Desk[] = [
     // removed on the owner's word, 2026-12-12; its closed sales are under
     // Books, All sales.
     id: "city", label: "City", key: "6", home: true,
-    note: "The markets, your competitors and your record",
     tabs: [
-      { page: "economy", label: "Markets", note: "Each space market, rates, the city's economy and its budget" },
-      { page: "industries", label: "Industries", note: "Every industry in town: jobs, sales, margins, its firms, your tenants and its supply chain" },
-      { page: "players", label: "Competitors", note: "Other property firms, and every owner in town" },
-      { page: "rankings", label: "Rankings", note: "How this town ranks against real US cities" },
-      { page: "firm", label: "Record", note: "Every purchase, finished building, sale and refinancing since you started" },
+      { page: "economy", label: "Markets", find: "rents vacancy interest rates economy city budget" },
+      { page: "industries", label: "Industries", find: "jobs employers sales tenants" },
+      { page: "players", label: "Competitors", find: "other firms owners rivals" },
+      { page: "rankings", label: "Rankings", find: "city comparison US" },
+      { page: "firm", label: "Record", find: "history purchases sales" },
     ],
   },
 ];

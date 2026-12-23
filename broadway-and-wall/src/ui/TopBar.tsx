@@ -397,7 +397,7 @@ export default function TopBar() {
               Line into overflow:hidden and show "$5.." for a multi-million limit. */}
           <div className="topbar-summary">
           <div className="topbar-vital">
-            {/* A failed autosave is red and stays at any width (hud.css), with the reason on hover. */}
+            {/* A failed autosave is red and stays at any width (hud.css); the Saves page gives the reason. */}
             <Stat
               label={monthLabel(game.month)}
               value={`Yr ${Math.floor(game.month / 12) + 1}`}
@@ -408,17 +408,13 @@ export default function TopBar() {
               delta={autosave.err
                 ? <span className="tstat-of tstat-save neg">not saved</span>
                 : null}
-              title={autosave.err
-                ? `Autosave failed: ${autosave.err}. Last saved ${autosave.month !== null ? monthLabel(autosave.month) : "at the start"}.`
-                : undefined}
             />
             {/* CASH, THEN WHAT IS LEFT ON THE LINE. The line rode on the Cash
                 tile as a small "+$1.3M line" / "line $829K drawn" label, and
                 drawn it said what was OWED, not what was LEFT — the owner asked
                 for the second, in plain sight. Two tiles, one question each:
                 what do I have, and what more can I borrow tonight. */}
-            <Stat label="Cash" value={usd(game.cash)} n={game.cash} bad={game.cash < 0} w={72} keep
-              title={game.cash < 0 && !game.gameOver && !game.setup?.sandbox ? "After 6 months below zero, creditors start taking your buildings." : undefined} />
+            <Stat label="Cash" value={usd(game.cash)} n={game.cash} bad={game.cash < 0} w={72} keep />
             {(line > 0 || (game.loc?.balance ?? 0) > 0) && (() => {
               const drawn = game.loc?.balance ?? 0;
               const left = lineLeft;
@@ -464,7 +460,7 @@ export default function TopBar() {
                 n={nw}
                 w={80}
                 keep
-                title="Net worth: assets at appraised value less debt and tenant deposits."
+                title="Net worth. Assets at appraised value less debt and tenant deposits."
                 onClick={toggleNwPop}
                 expanded={nwOpen}
                 delta={dNw !== null ? (
@@ -484,7 +480,7 @@ export default function TopBar() {
                   style={{ left: nwPopLeft }}
                 >
                   <button type="button" className="nw-pop-close" aria-label="Close" onClick={() => setNwOpen(false)}>
-                    ✕
+                    ×
                   </button>
                   <Waterfall compact />
                 </div>
@@ -525,7 +521,7 @@ export default function TopBar() {
                     title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
                   />
                 ) : null}
-                title="Cash flow: NOI less debt service and G&A, this month x 12. Before TI, LC, capex and tax."
+                title="Cash flow. NOI less debt service and G&A, this month x 12. Before TI, LC, capex and tax."
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of
@@ -555,7 +551,7 @@ export default function TopBar() {
               bad={occ !== null && occ < 0.8}
               drop={2}
               w={64}
-              title="Occupancy: leased sf / rentable sf."
+              title="Occupancy. Leased sf / rentable sf."
             />
             )}
             {/* ONE READOUT FOR THE STREET. Base rate, vacancy change, the phase
@@ -607,13 +603,13 @@ export default function TopBar() {
           <ClockProgress />
           <button className={"advance-btn advance-main" + (advancing ? " advance-pulse" : "")} onClick={() => advance()} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : undefined}>
             {/* while the worker closes the month the button says so (playtest F2; the bar under it is ClockProgress) */}
-            {advancing || clockOut ? "Working…" : <>Advance <span className="advance-unit">1 mo</span></>}
+            {advancing || clockOut ? "Working" : <>Advance <span className="advance-unit">1 mo</span></>}
           </button>
           <button className={"advance-btn advance-fast" + (advancing ? " advance-pulse" : "")} onClick={advanceYear} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : "Stops early for a decision (Y)"}>
-            {advancing ? "…" : "1 yr"}
+            1 yr
           </button>
           <button className={"advance-btn advance-fast" + (advancing ? " advance-pulse" : "")} onClick={advanceUntil} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : "Up to 3 years (N)"} aria-label="Skip to next decision">
-            {advancing ? "…" : "Next decision"}
+            Next decision
           </button>
         </div>
       )}
@@ -657,17 +653,17 @@ export default function TopBar() {
               </span>
             ) : (
               <span className="brand-sub">
-                {manifest?.city ?? (manifest?.district === "MN" ? "Manhattan" : "Lower Manhattan · CD 1")}
+                {manifest?.city ?? (manifest?.district === "MN" ? "Manhattan" : "Lower Manhattan")}
               </span>
             )}
             {game?.setup?.sandbox && (
-              <span className="badge badge-warn">
+              <span className="brand-sub">
                 Sandbox
               </span>
             )}
             {manifest?.source === "synthetic" && (
-              <span className="badge badge-warn" title="Synthetic data. Run `pnpm pipeline` for real PLUTO data.">
-                SYNTHETIC DEV DATA
+              <span className="brand-sub">
+                Test data
               </span>
             )}
           </div>
@@ -692,7 +688,7 @@ export default function TopBar() {
               >
                 <span className="rail-label">{d.label}</span>
                 {owed > 0 ? <span className="rail-badge" aria-label={`${owed} waiting`}>{owed}</span>
-                  : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "now" ? "a loan or your cash needs you" : "loans due soon"}>!</span>
+                  : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "now" ? "Loan or cash needs an answer" : "Loans due soon"}>!</span>
                   : null}
               </button>
             );
@@ -784,7 +780,7 @@ export default function TopBar() {
 }
 
 /** On the grey time buttons once the game has ended. */
-const OVER_TIP = "The game is over. Load a save or start a new one.";
+const OVER_TIP = "Game over";
 
 // `drop` ranks a readout's expendability when the bar runs out of width: 3
 // goes first, then 2, and anything unranked never goes. Every one of these

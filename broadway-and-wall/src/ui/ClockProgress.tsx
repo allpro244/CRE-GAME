@@ -96,11 +96,11 @@ export default function ClockProgress() {
   if (!shown) return null;
   const m = shown.m0 + 1;
   const what = shown.cap === 1 ? `Closing ${monthLabel(m)}`
-    : shown.cap === 12 ? "Running up to a year" : "Running up to three years";
+    : shown.cap === 12 ? "Advancing up to 1 yr" : "Advancing up to 3 yr";
   // Fill to most of the bar over the expected time (less the delay it waited).
   const ms = Math.max(300, perMonth * shown.cap - 250);
   return (
-    <div className="clock-progress" role="progressbar" aria-label={what} aria-busy="true" title={`${what}…`}>
+    <div className="clock-progress" role="progressbar" aria-label={what} aria-busy="true">
       <div className="clock-progress-fill" style={{ animationDuration: `${Math.round(ms)}ms` }} />
     </div>
   );

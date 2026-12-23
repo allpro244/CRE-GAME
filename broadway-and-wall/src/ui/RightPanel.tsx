@@ -179,7 +179,7 @@ export default function GamePanels() {
             ref={pageRef}
             onClick={(e) => {
               const h = (e.target as HTMLElement).closest?.(".hint-fold");
-              if (h) { h.classList.remove("hint-fold"); h.removeAttribute("title"); }
+              if (h) { h.classList.remove("hint-fold"); }
             }}
           >
             <div className="page-head">
@@ -358,12 +358,11 @@ function DeskTabs({ desk, page }: { desk: Desk; page: Page }) {
             role="tab"
             aria-selected={on}
             className={"desk-tab" + (on ? " on" : "")}
-            title={t.note}
             onClick={() => { if (!on) setPage(t.page); }}
           >
             {t.label}
             {n > 0 ? <span className="desk-tab-badge">{n}</span>
-              : warn ? <span className="desk-tab-badge desk-tab-warn">{counts.debtWarn === "now" ? "⚠" : "!"}</span> : null}
+              : warn ? <span className="desk-tab-badge desk-tab-warn" aria-label={counts.debtWarn === "now" ? "Needs an answer" : "Loans due soon"}>!</span> : null}
           </button>
         );
       })}
@@ -401,9 +400,8 @@ function secLabel(el: HTMLElement): string | null {
   const raw = (head0.textContent ?? "").replace(/\s+/g, " ").trim();
   if (!raw || raw.length > 72) return null;
   // "On the market · 7 · 2 of them yours" → "On the market"; "Milestones · 3 of 12" → "Milestones".
-  // A numbered head ("1 · NOI — what the building earns") keeps its number:
-  // cutting at the first " · " left "1", which the length test then dropped,
-  // so the Primer's three lessons had no chips.
+  // A numbered head ("1 · Name") keeps its number: cutting at the first " · "
+  // would leave "1", which the length test drops.
   const parts = raw.split(" · ");
   const head = /^\d+$/.test(parts[0].trim()) && parts.length > 1 ? `${parts[0].trim()} · ${parts[1]}` : parts[0];
   const label = head.split(/ — |: /)[0].trim();
@@ -558,11 +556,10 @@ function useHintFolds(ref: React.RefObject<HTMLDivElement | null>, page: Page) {
       raf = 0;
       for (const el of Array.from(root.querySelectorAll<HTMLElement>(".hint:not([data-fold])"))) {
         el.dataset.fold = "1";
-        if (el.closest(".modal, .primer-prose, .page-nav")) continue;
+        if (el.closest(".modal, .page-nav")) continue;
         if (el.querySelector("button, a, input, select, textarea")) continue;
         if ((el.textContent ?? "").length < FOLD_CHARS) continue;
         el.classList.add("hint-fold");
-        el.title = "Expand";
       }
     };
     scan();

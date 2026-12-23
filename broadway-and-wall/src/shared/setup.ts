@@ -62,10 +62,10 @@ export function describeSetup(s: GameSetup | undefined): string {
   const bits: string[] = [];
   if (s.field !== "standard") bits.push(FIELDS.find((f) => f.id === s.field)?.label.toLowerCase() ?? s.field);
   if (s.inherit) bits.push(`${s.inherit} inherited buildings`);
-  if (s.rivalCapital) bits.push(`competitors' money ${RIVAL_CAPITAL.find((c) => c.id === s.rivalCapital)?.label.toLowerCase()}`);
+  if (s.rivalCapital) bits.push(`competitors' cash ${RIVAL_CAPITAL.find((c) => c.id === s.rivalCapital)?.label.toLowerCase()}`);
   if (s.sandbox) bits.push("sandbox");
   if (s.ironman) bits.push("ironman");
-  return bits.join(" · ");
+  return bits.join(", ");
 }
 
 /** An ironman campaign (one save, no past), unless it is a sandbox (moved from engine/setup.ts: no game state read). */

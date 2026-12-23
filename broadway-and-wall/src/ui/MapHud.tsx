@@ -25,12 +25,12 @@ const HOLDINGS_TINT: [number, number, number] = [1.28, 1.1, 0.72];
 // What each private tint means, in the order a reader wants them: the ones
 // with a clock on them first, in words rather than the engine's `SellerKind`.
 const HOLDER_KEY: [string, string][] = [
-  ["estate", "Heirs of a past owner"],
-  ["lender", "A lender that took it back"],
-  ["institution", "A fund or insurer"],
-  ["partnership", "A partnership"],
-  ["local", "A local family"],
-  ["developer", "The builder who built it"],
+  ["estate", "Estate"],
+  ["lender", "Lender (REO)"],
+  ["institution", "Fund or insurer"],
+  ["partnership", "Partnership"],
+  ["local", "Local family"],
+  ["developer", "Developer"],
 ];
 
 /**
@@ -114,8 +114,8 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
           CITY: cranes, sites, the lens key, and the emphasis filters. */}
 
       {legendRows && (
-        <div className="map-hud-block" role="group" aria-label="Who owns what">
-          <div className="map-hud-label">Who owns what</div>
+        <div className="map-hud-block" role="group" aria-label="Owners">
+          <div className="map-hud-label">Owners</div>
           <div className="map-hud-legend-row">
             <span
               className="map-hud-swatch"
@@ -130,7 +130,6 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
               type="button"
               className="map-hud-legend-row"
               onClick={() => { if (r.bbl) focus(r.bbl, false); }}
-              title={`Show one of ${r.name}'s buildings on the map`}
             >
               <span
                 className="map-hud-swatch"
@@ -139,11 +138,11 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
               />
               <span className="map-hud-legend-name">
                 {r.name}
-                {r.dead && <span className="dim"> · failed</span>}
+                {r.dead && <span className="dim">, failed</span>}
               </span>
               {r.extra > 0 && (
                 <span className="map-hud-legend-extra">
-                  {`+ ${r.extra} more in this colour`}
+                  {`+${r.extra} more`}
                 </span>
               )}
             </button>
@@ -172,7 +171,7 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
           </div>
           <div className="map-hud-legend-row">
             <span className="map-hud-swatch" style={{ background: tintCss([1.38, 0.66, 0.62]) }} aria-hidden="true" />
-            <span className="map-hud-legend-name">A competitor in trouble</span>
+            <span className="map-hud-legend-name">Competitor in distress</span>
           </div>
         </div>
       )}
@@ -186,7 +185,6 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
               type="button"
               className="map-hud-row"
               onClick={() => focus(d.bbl, true)}
-              title={d.label}
             >
               {d.label}
             </button>
@@ -201,14 +199,14 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
         const left = Math.max(0, Math.ceil((g.deadlineM - game.month) / 12));
         return (
           <div className="map-hud-block">
-            <div className="map-hud-label">Goal · {goalDef(g.id).label}</div>
+            <div className="map-hud-label">Goal: {goalDef(g.id).label}</div>
             {g.doneM !== undefined || g.failedM !== undefined ? (
-              <button type="button" className="map-hud-row" title="See how it ended and pick a new goal"
+              <button type="button" className="map-hud-row"
                 onClick={() => useStore.setState({ goalCard: g.doneM !== undefined ? "done" : "failed" })}>
-                {g.doneM !== undefined ? "✓ Met" : "Missed"} · pick a new goal ▸
+                {g.doneM !== undefined ? "Met" : "Missed"}. Pick a new goal
               </button>
             ) : (
-              <div className="map-hud-row" style={{ cursor: "default" }}>{`${p.text} · ${left} yr left`}</div>
+              <div className="map-hud-row" style={{ cursor: "default" }}>{`${p.text}, ${left} yr left`}</div>
             )}
             {g.doneM === undefined && g.failedM === undefined && <div className="goal-bar"><span style={{ width: `${Math.round(p.share * 100)}%` }} /></div>}
           </div>
@@ -226,18 +224,15 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
             const rows = ready.filter((s) => s.vacant === vacant);
             return rows.length > 0 && (
               <div key={String(vacant)}>
-                <div className="map-hud-label">{vacant ? "Worth building" : "Worth rebuilding"}</div>
+                <div className="map-hud-label">{vacant ? "Worth building, residual land value" : "Worth rebuilding, residual land value"}</div>
                 {rows.map((s) => (
                   <button
                     key={s.bbl}
                     type="button"
                     className="map-hud-row"
                     onClick={() => useStore.getState().openProperty(s.bbl, "build")}
-                    title={vacant
-                      ? `A builder could pay $${s.residualPsf.toFixed(0)} per sf for this lot and still make money. Opens its Build tab.`
-                      : `Cleared, this land is worth more to a builder than the building is today: $${s.residualPsf.toFixed(0)} per sf of land. Opens its Build tab.`}
                   >
-                    {s.address}
+                    {s.address}, ${s.residualPsf.toFixed(0)}/sf
                   </button>
                 ))}
               </div>
@@ -247,8 +242,8 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
       )}
 
       {snap.deliveredSf > 0 && (
-        <div className="map-hud-meta mono">
-          You have built {sf(snap.deliveredSf)}
+        <div className="map-hud-meta">
+          Total built {sf(snap.deliveredSf)}
         </div>
       )}
 

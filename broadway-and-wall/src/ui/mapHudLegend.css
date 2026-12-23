@@ -11,14 +11,13 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-family: var(--serif);
   font-size: 12px;
   line-height: 1.35;
   padding: 2px 0;
   border-radius: var(--r-sm);
 }
 button.map-hud-legend-row { cursor: pointer; }
-button.map-hud-legend-row:hover { color: var(--gold-ink, #6b4e16); }
+button.map-hud-legend-row:hover { text-decoration: underline; }
 /* The swatch is a paint chip, not a badge — small, square-ish, and edged in
    ink so the pale tints survive on the parchment behind them. Its colour is
    set inline because it is computed from the same triples the mesh uses. */
@@ -39,5 +38,4 @@ button.map-hud-legend-row:hover { color: var(--gold-ink, #6b4e16); }
   flex: none;
   color: var(--ink-dim);
   font-size: 11px;
-  font-style: italic;
 }

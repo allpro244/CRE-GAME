@@ -39,7 +39,7 @@ export default function AutoPlay() {
         if (onScreen(".modal-backdrop")) {
           // Name the card: "a card on your desk" said nothing the card did not.
           const t = document.querySelector(".app > .modal-backdrop .modal-title")?.textContent?.trim();
-          pause(t ? `${t} is waiting on your answer` : "a card on your desk needs an answer");
+          pause(t ? `${t} needs an answer` : "a card needs an answer");
           return;
         }
         timer = setTimeout(step, 400);
@@ -68,7 +68,7 @@ export default function AutoPlay() {
             if (beatBudget.q !== q) { beatBudget.q = q; beatBudget.n = 0; }
             if (beats.length && beatBudget.n < 3) {
               beatBudget.n++;
-              pause(`BREAKING: ${beats[0]}`);
+              pause(beats[0]);
               return;
             }
           }

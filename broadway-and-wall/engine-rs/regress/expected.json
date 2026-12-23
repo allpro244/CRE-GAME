@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4e14a54647d4dd2e",
+  "fnv": "1938479b97e45178",
   "month": 1,
   "cash": 2505701,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5e7494baf58d4ecb",
+  "fnv": "e4eb2ff319841664",
   "month": 13,
-  "cash": 1856823.311777516,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "cash": 1856785.311777516,
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6ec4fa92497ab7fd",
+  "fnv": "78f4fb62c45df4ed",
   "month": 61,
-  "cash": 1978081.538391622,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "cash": 1978065.538391622,
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c0b28135489b6735",
+  "fnv": "bb31b975c58cdf63",
   "month": 121,
-  "cash": 988518.1901137688,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "cash": 988500.1901137688,
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3062e683d442a4e6",
+  "fnv": "6911982deb3ee743",
   "month": 240,
-  "cash": 138034.3989228496,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "cash": 137948.3989228496,
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  }
 }

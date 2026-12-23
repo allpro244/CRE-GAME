@@ -477,6 +477,12 @@ export interface LOI {
     openTermM?: number;
     /** The term the landlord last asked for, for the final-conversation grid. */
     askedTermM?: number;
+    /** What money costs the firm, % a year, off its own books the day it wrote. Absent on an older letter. */
+    moneyPct?: number;
+    /** The most fit-out it has a use for, $/sf. */
+    buildPsf?: number;
+    /** Why its counter took the shape it did, in plain words. */
+    counterWhy?: string;
 }
 /**
  * HOW THE TENANT ANSWERED.

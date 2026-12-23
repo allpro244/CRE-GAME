@@ -307,9 +307,10 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
     true
 }
 
+/// `most_ti`: the most fit-out the owner lets its desk pay, $/sf
 /// tenantCounterOutcome: the tenant's answer to the desk's counter (the letter takes the asked terms, or its
 /// opener back on a walk, or its counter-back)
-pub(super) fn tenant_counter_outcome(s: &GameState, rec: &ParcelRecord, h: &Holding, l: &mut LOI, rent_psf: f64, ti: f64, free: f64, bump: f64) -> &'static str {
+pub(super) fn tenant_counter_outcome(s: &GameState, rec: &ParcelRecord, h: &Holding, l: &mut LOI, rent_psf: f64, ti: f64, free: f64, bump: f64, most_ti: f64) -> &'static str {
     if l.openRentPsf.is_none() { l.openRentPsf = Some(l.rentPsf); }
     if l.openTiPsf.is_none() { l.openTiPsf = Some(l.tiPsf); }
     if l.openFreeM.is_none() { l.openFreeM = Some(l.freeM); }
@@ -346,7 +347,7 @@ pub(super) fn tenant_counter_outcome(s: &GameState, rec: &ParcelRecord, h: &Hold
             "walked"
         }
         respond::Answer::Countered(target) => {
-            respond::counter_back_pub(l, target, rent_psf, ti, free, bump, ask_term);
+            respond::counter_back_pub(l, target, rent_psf, ti, free, bump, ask_term, tm::landlord_rate(&s.econ, use_s.as_deref().unwrap_or_else(|| rec.class.as_str())), most_ti);
             "countered"
         }
     }
@@ -507,7 +508,7 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
             }
             let rent_psf = match mkt_face { Some(f) => max(ne_rent, (f * 100.0).ceil() / 100.0), None => ne_rent };
             let bump = bump_of(mine.bumpPct);
-            let outcome = { let h = s.holdings.get(&bbl).unwrap().clone(); tenant_counter_outcome(s, &rec, &h, &mut mine, rent_psf, ti, free, bump) };
+            let outcome = { let h = s.holdings.get(&bbl).unwrap().clone(); tenant_counter_outcome(s, &rec, &h, &mut mine, rent_psf, ti, free, bump, lim_ti) };
             if outcome == "walked" {
                 let hb = s.holdings.get(&bbl).unwrap().bbl.clone();
                 let e = entry(s, &hb, AutoLeaseEntryV::Walked, mine.sf.0);

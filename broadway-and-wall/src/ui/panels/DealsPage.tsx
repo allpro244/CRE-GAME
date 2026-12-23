@@ -229,6 +229,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
           You asked {letterTerms(loi.askedRentPsf, loi.askedTiPsf, loi.askedFreeM, loi.askedBumpPct)}
           {loi.openRentPsf !== undefined ? ` (first offer $${loi.openRentPsf.toFixed(2)})` : ""}.
           {" "}Final offer: {letterTerms(loi.counterRentPsf ?? loi.rentPsf, loi.counterTiPsf, loi.counterFreeM, loi.counterBumpPct)}.
+          {loi.counterWhy ? ` ${loi.counterWhy}.` : ""}
         </div>
       )}
       {countering && !final && !loi.countered && (

@@ -41,7 +41,7 @@ and the best corners pay little more than the rest.
 | 5 | One trade fills half a town's offices by luck, doctors in every shop, every name with an "&" | The town deals trades out evenly, then keeps that mix for ever | A trade's space follows its jobs in town, among the trades the game already has. New names | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 6 | No big tenants to build for | Big firms are cut to fit an empty suite | Real sizes from the Census. One list of big firms looking, which anyone can sign before building | On paper |
 | 7 | Your tenants leave by a roll | One roll six months before the lease ends | They compare your space with real ones and say why they go | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
-| 8 | Every tenant bargains the same way | One number decides, whatever the business | Fit-out money, free rent and lease length are worth what they are to that business | Lease length by trade: merged, [PR 1952](https://github.com/allpro244/CRE-GAME/pull/1952). The rest on paper |
+| 8 | Every tenant bargains the same way | One number decides, whatever the business | Fit-out money, free rent and lease length are worth what they are to that business | Lease length by trade: merged, [PR 1952](https://github.com/allpro244/CRE-GAME/pull/1952). Counters by what money costs the firm: COUNTER_PR |
 | 9 | Prime land climbs with flat rents | City Hall opens with too high a tax and cuts it. Half the opening price is made up | Tax from the city's own budget. No made up price | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 10 | Building cost jumps 11 to 18% in a year | Contractors price from the small town's own order book | Count the crews and work of the region around it | Built (#1911, #1914) |
 | 12 | Too many dark shops, offices and sheds in the first three years | The town is grown on firms that skip part of their bill, then the bill arrives on day one. Closed firms are only partly replaced. Leases all end together | Every firm pays its whole bill from the start, a closed firm is replaced, leases end at different times | Merged, [PR 1936](https://github.com/allpro244/CRE-GAME/pull/1936) |
@@ -459,7 +459,12 @@ Real life: Manhattan office moves, law $162 a foot for 130 months, technology $1
 terms for a reason the letter can say.
 
 **Lease length, measured (eight towns, 20 years).** At the same credit the trade explains 7 to 8% of it, against 1% before. Insurance 7.7 years, law
-7.0, computer services 5.8, film 5.6. The counters are not built.
+7.0, computer services 5.8, film 5.6.
+
+**Counters, measured.** Letters to a player who asks for a tenth more rent and half the fit-out, four saved months of one town, 45 that ended in a
+counter both ways. A firm whose money costs more than the landlord's (38) comes back with 1.37 times the fit-out of its letter and 1.14 times the
+rent; before, 0.76 and 1.01. One whose money is cheaper (7) comes back with 0.49 of the fit-out and 0.93 of the rent. What the landlord keeps after
+both barely moves: 0.77 of the letter's rent against 0.76, and 0.705 against 0.71. Few new firms have money cheaper than a landlord's 8 to 10%.
 
 ## Small, same rules for everyone: your asking rent counts too
 

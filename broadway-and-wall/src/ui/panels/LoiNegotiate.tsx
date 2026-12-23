@@ -481,6 +481,7 @@ export function LoiTermsGrid({
               termAsked ? yearsWord(loi.termM) : ""].filter(Boolean).join(", ")}
             strong
           />
+          {loi.counterWhy && <Row k="Why" v={loi.counterWhy} />}
         </>
       )}
       {/* THE DECISION FIRST, THE TERMS FOLDED. This is the card the game shows

@@ -311,13 +311,17 @@ pub fn trade_spend(k: &str, feet: &[f64]) -> (Vec<f64>, f64) {
 const FIRM_SPREAD: f64 = 0.725;
 /// What a move and its fit-out cost a foot at today's building prices, whoever pays
 pub fn move_bill_psf(e: &Econ, k: &str) -> f64 { move_psf(k) * e.costIdx.0 }
+/// A dollar today as a level sum a year over `yrs`, at `r` a year
+pub fn level(r: f64, yrs: f64) -> f64 { if r > 1e-6 { r / (1.0 - pow(1.0 + r, -yrs)) } else { 1.0 / yrs } }
+/// What money costs a landlord on this kind of space, a year: the yield it holds the building at
+pub fn landlord_rate(e: &Econ, k: &str) -> f64 { max(0.0, e.capRate.get(k).map_or(6.0, |v| v.0) / 100.0) }
 /// moveCostPsfYr
 pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {
     let yrs = max(1.0, term_m / 12.0);
     let cost = move_psf(k) * e.costIdx.0;
     if k == "industrial" { return cost / yrs; }
     let r = max(0.0, firm.and_then(|f| f.fin.as_ref()).map_or(e.indexRate.0 / 100.0, |f| f.fixed.0));
-    if r > 1e-6 { cost * r / (1.0 - pow(1.0 + r, -yrs)) } else { cost / yrs }
+    cost * level(r, yrs)
 }
 
 /// One side of a deal: the landlord's post and reservation, and the firm's surplus at the post

@@ -33,9 +33,11 @@ const july = until(buy(E.restoreCheckpoint(june), lot, 83_000), 6);
 const original = july.holdings[lot].costBasis;
 const cash = july.cash;
 const capex = july.books[0].capex;
-// the shed must be nearly empty to renovate; who rents it at month 5 is the town's business and moves with every change to it
+// the shed must be nearly empty and short of top condition to renovate; who rents it at month 5 and how well its owner
+// kept it are the town's business and move with every change to it
 const emptied = structuredClone(july);
 emptied.holdings[lot].tenants = [];
+emptied.holdings[lot].condition = "standard";
 if (emptied.holdings[lot].occ !== undefined) emptied.holdings[lot].occ = 0;
 const result = E.startRenovation(emptied, P, lot);
 assert.ok(!result.err, result.err);

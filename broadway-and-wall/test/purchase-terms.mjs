@@ -48,14 +48,20 @@ for (const [seed, density, plan] of [[1703, "village", 22], [41, "provincial", 2
   // At the guarantor limit, counting both the escrow asset and its cash
   // credit increases proceeds dollar for dollar by the posted amount.
   if (seed === 1703 && plan === 22) {
-    for (const [capital, bbl] of [[350000, "1000980007"], [450000, "1000450001"]]) {
-      const opening = E.firstListings(E.newGame(seed, P, capital, undefined, appWhere(city)), P, bbls);
-      const { ask } = opening.listings.find(l => l.bbl === bbl);
+    // Which deeds are for sale at the opening is the town's business and moves with every change to it, so take the ones
+    // the guarantor limit binds and the buyer can pay for. Two at least, or the case is not tested.
+    let bound = 0;
+    for (const capital of [300000, 350000, 450000]) {
+     const opening = E.firstListings(E.newGame(seed, P, capital, undefined, appWhere(city)), P, bbls);
+     for (const { bbl, ask } of opening.listings) {
+      if (P[bbl]?.class === "land") continue;
       const signed = E.negotiate(opening, P, bbl, ask, false).s;
+      if (!signed.talks?.[bbl]?.agreed) continue;
       const posted = signed.talks[bbl].deposit;
-      assert.ok(posted > 0 && signed.talks[bbl].agreed);
+      assert.ok(posted > 0);
       const terms = E.buyQuote(signed, P, bbl, ask, "harbor", 1);
-      assert.equal(terms.bind, "guarantor");
+      if (terms.bind !== "guarantor" || terms.equity > capital) continue;
+      bound++;
       assert.equal(terms.principal, capital);
       // An unsuccessful attempt must restore both cash and escrow for retry.
       const rejected = E.closeDeal(signed, P, bbl, "cash", 1);
@@ -66,7 +72,9 @@ for (const [seed, density, plan] of [[1703, "village", 22], [41, "provincial", 2
       assert.ok(!closed.err, closed.err);
       assert.equal(closed.s.holdings[bbl].loan.balance, terms.principal);
       assert.equal(capital - closed.s.cash, terms.equity);
+     }
     }
+    assert.ok(bound >= 2, `the guarantor limit bound ${bound} purchases`);
   }
   const g = E.firstListings(E.newGame(seed, P, 10000000, undefined, appWhere(city)), P, bbls);
   let count = 0;

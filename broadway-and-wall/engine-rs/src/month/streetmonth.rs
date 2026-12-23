@@ -48,8 +48,8 @@ const SHED_MOVE: f64 = 0.3;
 const FORM_M: [f64; 3] = [9.0, 6.0, 6.0];
 /// BIGGER TENANTS TAKE BETTER BUILDINGS: how far a company's size in its trade goes with what it spends a foot on rent in its trade (a correlation).
 /// In Orlando, leases in the best buildings averaged 8,784 sf against 3,596 in Class B, 2.4 times (Avison Young, 2025). At this, tenants of the best
-/// quarter of offices average 1.8 times those of the lower half. Weak: one city, one broker.
-const SIZE_PLACE: f64 = 0.4;
+/// quarter of offices average 1.8 times those of the lower half. Weak: one city, one broker. A shop's size says nothing of what it pays a foot.
+const SIZE_PLACE: [f64; 2] = [0.4, 0.0];
 
 thread_local! {
     /// streetRolls.ts `growing` / `openingRef`: set only while the opening street is grown (creation/street_open.rs,
@@ -1547,9 +1547,9 @@ fn tick_firms(s: &mut GameState, p: &P) {
     }
     let mut named: [Vec<f64>; 3] = [vec![0.0; n_ind], vec![0.0; n_ind], vec![0.0; n_ind]];
     let mut firms = vec![0.0; n_ind];
-    // the office staff of each trade's companies with no office yet
-    let mut looking = vec![0.0; n_ind];
-    let mut stuck = vec![0.0; n_ind];
+    // the staff of each trade's office companies and shops with no place yet
+    let mut looking = [vec![0.0; n_ind], vec![0.0; n_ind]];
+    let mut stuck = [vec![0.0; n_ind], vec![0.0; n_ind]];
     let mut need_sf = [0.0; 3];
     let mut movers: [Option<(String, f64)>; 3] = [None, None, None];
     let mut jobs = 0.0;
@@ -1562,7 +1562,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
             let ind = t.ind.map(|x| x.0).or_else(|| t.fid.and_then(|f| mo.ind_of.get(&key(f.0)).copied()));
             let need = firm_need(s, t, &mo.ind_of);
             let held = if holds && k == 1 && need > 0.0 { min(1.0, t.sf.0 / need) } else { 1.0 };
-            if let Some(i) = idx(ind) { if i < n_ind { named[k][i] += heads * held; firms[i] += 1.0; if k == 0 && !holds { looking[i] += heads * held; } } }
+            if let Some(i) = idx(ind) { if i < n_ind { named[k][i] += heads * held; firms[i] += 1.0; if k < 2 && !holds { looking[k][i] += heads * held; } } }
             jobs += heads;
             need_sf[k] += need;
             if holds { let sp = &mut space[k]; sp.excess = Some(JsNum(ord(sp.excess, 0.0) + max(0.0, t.sf.0 - need))); }
@@ -1581,16 +1581,17 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let mut sks = s.econ.seekers.take().unwrap();
         for sk in sks.iter_mut() { if let Some(t) = sk.t.as_mut() {
             add(s, t, false, &mut space);
-            // AN OFFICE COMPANY THAT HAS SEARCHED ITS MONTHS AND FOUND NO ROOM does its trade's work nowhere here: others may be founded for it. A few
+            // AN OFFICE COMPANY OR A SHOP THAT HAS SEARCHED ITS MONTHS AND FOUND NO ROOM does its trade's work nowhere here: others may be founded for it. A few
             // very large ones, waiting for a block no building has, else kept the town's small offices empty (looking for 3.3m feet over eight towns
             // at year 10 against 1.4m, and 3.7 points more of the offices empty).
-            if street::use_of(t) == COMM[0] && m - sk.since.0 >= SEARCH_M[0] && !mo.held.any(sk.fid.0) {
-                if let Some(i) = idx(t.ind.map(|x| x.0)).filter(|i| *i < n_ind) { stuck[i] += tm::tenant_heads(t); }
+            let k = ki(street::use_of(t));
+            if k < 2 && m - sk.since.0 >= SEARCH_M[k] && !mo.held.any(sk.fid.0) {
+                if let Some(i) = idx(t.ind.map(|x| x.0)).filter(|i| *i < n_ind) { stuck[k][i] += tm::tenant_heads(t); }
             }
         } }
         s.econ.seekers = Some(sks);
     }
-    for i in 0..n_ind { let x = min(stuck[i], looking[i]); named[0][i] -= x; looking[i] -= x; }
+    for k in 0..2 { for i in 0..n_ind { let x = min(stuck[k][i], looking[k][i]); named[k][i] -= x; looking[k][i] -= x; } }
     s.econ.firmJobs = Some(JsNum(round(jobs)));
     if !opening() { for k in 0..3 {
         if !note_demand(s, COMM[k], need_sf[k], &named[k], movers[k].as_ref()) { continue; }
@@ -1601,8 +1602,8 @@ fn tick_firms(s: &mut GameState, p: &P) {
     } }
     let mut gap: [Vec<f64>; 3] = [vec![0.0; n_ind], vec![0.0; n_ind], vec![0.0; n_ind]];
     let mut want = [0.0; 3];
-    // the offices let to trades past what their work here needs
-    let mut over_sf = 0.0;
+    // the offices and shops let to trades past what their work here needs
+    let mut over_sf = [0.0; 2];
     let need: [Vec<f64>; 3] = COMM.map(|ks| trades::floor_need(&s.econ, ks));
     let mut tgt: Option<Vec<f64>> = s.econ.eco.as_ref().and_then(|e| e.target.as_ref()).map(|t| t.iter().map(|x| x.0).collect());
     if let Some(tg) = tgt.as_mut() {
@@ -1644,7 +1645,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
                 due_all[i] += due;
                 want[k] += due * hd;
                 gap[k][i] = max(0.0, due - named[k][i]);
-                if k == 0 { over_sf += max(0.0, named[k][i] - looking[i] - max(due, kept[k][i])) * hd; }
+                if k < 2 { over_sf[k] += max(0.0, named[k][i] - looking[k][i] - max(due, kept[k][i])) * hd; }
                 over += max(0.0, min(kept[k][i], named[k][i]) - due) * hd;
                 short += gap[k][i] * hd;
             }
@@ -1664,8 +1665,8 @@ fn tick_firms(s: &mut GameState, p: &P) {
         }).filter(|x| x.1 > 0.0)); }
     }
     let mut suites: [Vec<(f64, f64)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
-    // the most offices any one building on these streets has: a company that needs more than all of it sets up elsewhere
-    let mut largest = 0.0;
+    // the most offices, and the most shop space, any one building on these streets has: a company that needs more than all of it sets up elsewhere
+    let mut largest = [0.0; 2];
     for ri in 0..v.rolls.len() {
         let Some(b) = v.seen(ri) else { continue };
         for k in 0..3 {
@@ -1673,9 +1674,9 @@ fn tick_firms(s: &mut GameState, p: &P) {
             let a = v.avail(s, ri, b, k);
             if a >= b.min[k] { suites[k].push((a, b.sc(k))); }
         }
-        largest = max(largest, b.cap(0));
+        for k in 0..2 { largest[k] = max(largest[k], b.cap(k)); }
     }
-    for (bbl, _) in s.holdings.0.iter() { if let Some(rec) = v.p.get(bbl) { largest = max(largest, lots::use_rentable_sf(rec, COMM[0])); } }
+    for (bbl, _) in s.holdings.0.iter() { if let Some(rec) = v.p.get(bbl) { for k in 0..2 { largest[k] = max(largest[k], lots::use_rentable_sf(rec, COMM[k])); } } }
     for k in 0..3 {
         let ks = COMM[k];
         // the feet each trade holds or is looking for, at the feet a head takes
@@ -1717,10 +1718,10 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let lost_k = mo.lost[k];
         let mut form = (if k == 2 && !opening() { shed_movers } else { 0.0 }) + fill + lost_k
             + if tgt.is_some() { max(0.0, gap_sf - lost_k) / FORM_M[k] } else { 0.0 };
-        // AN OFFICE COMPANY COMES AT ITS TRADE'S OWN SIZES (trades::Sizes), none larger than its whole trade here, and at its full size though that is
+        // AN OFFICE COMPANY OR A SHOP COMES AT ITS TRADE'S OWN SIZES (trades::Sizes), none larger than its whole trade here, and at its full size though that is
         // more than the month has room for. Once it is in, the town has that much more than its work needs, and less is founded until it evens out.
-        let sizes: Vec<Option<trades::Sizes>> = (0..n_ind).map(|i| if k == 0 && need[k][i] > 0.0 { trades::Sizes::of(i, ks, min(largest, here * need[k][i])) } else { None }).collect();
-        if k == 0 { form -= over_sf / FORM_M[k]; }
+        let sizes: Vec<Option<trades::Sizes>> = (0..n_ind).map(|i| if k < 2 && need[k][i] > 0.0 { trades::Sizes::of(i, ks, min(largest[k], here * need[k][i])) } else { None }).collect();
+        if k < 2 { form -= over_sf[k] / FORM_M[k]; }
         if !(form > 0.0) { continue; }
         let cap_all = scores[k].iter().fold(0.0, |a, x| a + x.1);
         // A STAND-IN FOR ECONOMY'S FIX. The stop at 60 new firms a use a month is a rail: it binds in Great City's opening
@@ -1740,9 +1741,8 @@ fn tick_firms(s: &mut GameState, p: &P) {
             let mut q = 50.0;
             // A shop or an office firm is founded in a trade, draws what it spends on rent around that trade's place in the town, and shops for places
             // worth that. A shop keeps the budget; an office firm the quality of building. A shed firm picks a building's quality, and its trade is drawn after.
-            // (its trade is picked as if it were of the trade's average size, or a shop of its use's middle size: how large it is waits on where it looks)
-            let middle = exp(T::get(T::SIZE_DIST, ks).unwrap()[0]);
-            let ind_b = if spend.is_some() { match trades::trade_for(&have_sf, &need[k], |i| sizes[i].as_ref().map_or(middle, |x| x.mean())) { Some(i) => Some(i), None => break } } else { None };
+            // (its trade is picked as if it were of the trade's average size: how large it is waits on where it looks)
+            let ind_b = if spend.is_some() { match trades::trade_for(&have_sf, &need[k], |i| sizes[i].as_ref().map_or(0.0, |x| x.mean())) { Some(i) => Some(i), None => break } } else { None };
             let mut z = 0.0;
             let born = spend.as_ref().zip(ind_b).map(|((trade, own), ind)| {
                 z = draws::phi_inv(draws::rng(s));
@@ -1759,7 +1759,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
             let spw = street::rent_spw(&mut s.econ, ks);
             let by_trade = born.and_then(|(ind, _)| sizes[ind].as_ref());
             let sf = match by_trade {
-                Some(x) => round(x.at(draws::phi(SIZE_PLACE * z + (1.0 - SIZE_PLACE * SIZE_PLACE).sqrt() * draws::phi_inv(draws::rng(s))))),
+                Some(x) => round(x.at(draws::phi(SIZE_PLACE[k] * z + (1.0 - SIZE_PLACE[k] * SIZE_PLACE[k]).sqrt() * draws::phi_inv(draws::rng(s))))),
                 None => draws::draw_tenant_sf(s, ks, 40_000.0, 120_000.0, draws::size_scale(q)),
             };
             let mut want = round(sf * street::lvl_now(&mut s.econ, ks) * spw);

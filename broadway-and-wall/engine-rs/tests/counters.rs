@@ -44,7 +44,7 @@ fn a_tenant_asks_for_what_costs_it_most_to_find() {
 
     // every new letter is asked for a tenth more rent and half the fit-out
     let (mut dear, mut cheap) = (Vec::new(), Vec::new());
-    for _ in 0..24 {
+    for _ in 0..48 {
         month();
         with_held(|s| lots::with_parcels(|p| {
             let ids: Vec<f64> = s.lois.iter().filter(|l| l.kind == LOIKind::New && l.stage.is_none() && l.moneyPct.is_some()).map(|l| l.id.0).collect();

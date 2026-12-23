@@ -120,6 +120,25 @@ const TERMS: Record<string, string> = {
   "leased fee": "Land owned subject to a ground lease. Earns the ground rent.",
   reversion: "Return of land and building to the landowner when a ground lease ends.",
   spinout: "New firm started by people leaving another.",
+  "stabilized NOI": "NOI at market rent and usual vacancy.",
+  REIT: "Real Estate Investment Trust. Listed company that owns property and pays out most of its income.",
+  JV: "Joint Venture. Property owned by two or more partners.",
+  GP: "General Partner. Sponsor that runs the deal.",
+  LP: "Limited Partner. Investor with no say in operations.",
+  YTD: "Year to date.",
+  T12: "Trailing 12 months.",
+  EBITDA: "Earnings Before Interest, Taxes, Depreciation and Amortization.",
+  "interest coverage": "EBITDA / interest expense.",
+  deficiency: "Loan balance left unpaid after a foreclosure sale.",
+  absorption: "Change in occupied space over the period.",
+  "months of supply": "Space or listings available / monthly pace of leases or sales.",
+  sublet: "Space a tenant leases to another tenant.",
+  "development spread": "Yield on cost less market cap rate.",
+  "bid-ask gap": "Seller's price less the best bid.",
+  "net rent": "Rent before taxes, insurance and maintenance, which the tenant pays.",
+  "positive leverage": "Loan rate below the cap rate. Debt raises the return.",
+  "value-add": "Property bought to raise NOI through leasing or renovation.",
+  "open-end core fund": "Fund with no end date that holds leased, low-debt property.",
 };
 
 /**
@@ -132,7 +151,7 @@ export function Gloss({ term, children }: { term: keyof typeof TERMS | string; c
   const [open, setOpen] = useState(false);
   const word = useRef<HTMLButtonElement | null>(null), card = useRef<HTMLDivElement | null>(null);
   const id = useId();
-  const key = TERMS[term] ? term : term.toLowerCase().replace("stabilised pro-forma", "stabilized pro forma");
+  const key = TERMS[term] ? term : term.toLowerCase();
   const entry = TERMS[key];
   useLayoutEffect(() => {
     if (!open) return;

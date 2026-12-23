@@ -77,7 +77,7 @@ export function Effect({ rows, note }: { rows: Fx[]; note?: ReactNode }) {
     <div className="pf-fx">
       {rows.map((r) => (
         <div key={r.k} className="pf-fx-row" title={r.title}>
-          <span>{r.k}</span><em>{r.a}</em><i aria-hidden>{r.a ? "→" : ""}</i><b className={r.tone ? `pf-${r.tone}` : ""}>{r.b}</b>
+          <span>{r.k}</span><em>{r.a}</em><i aria-hidden>{r.a ? "to" : ""}</i><b className={r.tone ? `pf-${r.tone}` : ""}>{r.b}</b>
         </div>
       ))}
       {note && <div className="pf-fx-note">{note}</div>}
@@ -471,8 +471,8 @@ function RenewLever({ f, game, parcels }: P) {
               </div>
               <Short need={e.cost} have={purse} />
               <div className="pf-fx pf-fx-tight">
-                <div className="pf-fx-row"><span>Rent</span><em>{psf2(e.current)}</em><i aria-hidden>→</i><b className={e.newRent < e.current ? "pf-warn" : "pf-good"}>{psf2(e.newRent)}</b></div>
-                <div className="pf-fx-row"><span>Ends</span><em>{monthLabel(x.t.endM)}</em><i aria-hidden>→</i><b>{monthLabel(e.newEndM)}</b></div>
+                <div className="pf-fx-row"><span>Rent</span><em>{psf2(e.current)}</em><i aria-hidden>to</i><b className={e.newRent < e.current ? "pf-warn" : "pf-good"}>{psf2(e.newRent)}</b></div>
+                <div className="pf-fx-row"><span>Ends</span><em>{monthLabel(x.t.endM)}</em><i aria-hidden>to</i><b>{monthLabel(e.newEndM)}</b></div>
               </div>
               <div className="pf-renew-sub">{extendRead(e)} Market rent {psf2(x.mkt)}. Commission {usd(e.cost)}, paid today. WALT {w0.toFixed(1)} to {w1.toFixed(1)} yr. {sf(Math.round(x.t.sf))}</div>
             </div>

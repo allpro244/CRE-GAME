@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7774e66c507c2293",
+  "fnv": "b7ae7ac94d65ccaa",
   "month": 1,
   "cash": 2505701,
-  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
+  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b2a4fc3add863a54",
+  "fnv": "c8c2461c5f623708",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
+  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b0c6951c51a86bc4",
+  "fnv": "6c1d427e0423c1a1",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
+  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f15e2a01240c2bc8",
+  "fnv": "c1dbac75e48e502c",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
+  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "799d67e7f36f4f39",
+  "fnv": "dd6c5a0fa6bf8b81",
   "month": 240,
   "cash": 137940.05721293157,
-  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
+  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
  }
 }

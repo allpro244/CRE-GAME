@@ -87,41 +87,109 @@ fn erf(x: f64) -> f64 {
     sg * y
 }
 fn phi(x: f64) -> f64 { 0.5 * (1.0 + erf(x / std::f64::consts::SQRT_2)) }
-fn phi_inv(p: f64) -> f64 {
-    if !(p > 0.0) { return -8.0; }
-    if !(p < 1.0) { return 8.0; }
-    let (mut lo, mut hi) = (-8.0f64, 8.0f64);
-    for _ in 0..40 { let mid = (lo + hi) / 2.0; if phi(mid) < p { lo = mid; } else { hi = mid; } }
-    (lo + hi) / 2.0
-}
-/// plates.ts drawTenantSf, the shed's whole bay included.
-fn draw_tenant_sf(s: &mut GameState, use_: &str, plate_sf: f64, cap: f64, scale: f64) -> f64 {
-    if !(cap > 0.0) { return 0.0; }
-    if !matches!(use_, "office" | "retail" | "industrial") { return round(min(cap, 900.0)); }
-    let d = T::get(T::SIZE_DIST, use_).unwrap();
-    let (mu, sigma, floor) = (d[0], d[1], d[2]);
-    let sc = max(0.2, scale);
-    let pa = phi((log(floor / sc) - mu) / sigma);
-    let z = phi_inv(pa + (1.0 - pa) * super::nation::draw(s, "leasing"));
-    let raw = exp(mu + sigma * z) * sc;
-    let mut sf = min(cap, max(floor, raw));
+/// The feet a company that needs `want` takes on these floors: a whole bay of a shed, or a whole floor, where little would be left.
+fn feet_taken(use_: &str, want: f64, plate_sf: f64, cap: f64) -> f64 {
+    let mut sf = min(cap, want);
     if use_ == "industrial" && cap <= plate_sf * 1.05 && sf < cap && ld::remnant_sf(cap - sf, plate_sf, use_) { sf = cap; }
     if sf > plate_sf && sf < plate_sf * 1.15 { sf = plate_sf; }
     max(1.0, round(min(cap, sf)))
 }
 
-/// leasing.ts writePreleaseLetter.
-fn write_prelease_letter(s: &mut GameState, names: &mut Names, rec: &ParcelRecord, h: &Holding, bbl: &str, use_: &str, sf: f64, deliver_m: f64, span_m: f64) -> LOI {
+/// THE COMPANIES HELD BY THEIR PAPERS: those with a letter open on one of the player's buildings, and those signed for a
+/// building still going up. One of them looks nowhere else, and one signed stays where it is, month to month, until the
+/// building opens. It is read off the papers each time, so a letter that lapses or a job that ends lets its company go.
+#[derive(Default)]
+pub(crate) struct Held { open: Vec<f64>, signed: Vec<f64> }
+impl Held {
+    pub fn of(s: &GameState) -> Held {
+        let mut out = Held::default();
+        out.open.extend(s.lois.iter().filter(|l| matches!(l.kind, LOIKind::New | LOIKind::Prelease)).filter_map(|l| l.fid).map(|f| f.0));
+        let mut add = |rows: &[PreLet]| out.signed.extend(rows.iter().filter_map(fid_of));
+        for (_, d) in s.developments.0.iter() { add(d.signed.as_deref().unwrap_or(&[])); }
+        for j in s.cityJobs.iter().flatten().filter(|j| j.orphaned != Some(true)) { add(j.signed.as_deref().unwrap_or(&[])); }
+        for (_, rows) in s.econ.preleased.iter().flat_map(|p| p.0.iter()) { add(rows); }
+        out
+    }
+    /// It has signed for a building still going up.
+    pub fn signed(&self, fid: f64) -> bool { self.signed.contains(&fid) }
+    /// It has signed for one, or has a letter open.
+    pub fn any(&self, fid: f64) -> bool { self.signed(fid) || self.open.contains(&fid) }
+}
+fn fid_of(p: &PreLet) -> Option<f64> { p.loi.as_ref()?.fid.map(|f| f.0) }
+
+/// A pre-let ends with its company, and with its job. A company that has closed leaves the player's building to let, and a
+/// frame its builder has stopped holds nobody: they look elsewhere, and a new builder finds its own tenants. (An older
+/// save's pre-lets name no company; they stay.)
+pub fn end_broken_prelets(s: &mut GameState) {
+    let mut fids: Vec<f64> = s.lois.iter().filter(|l| l.kind == LOIKind::Prelease).filter_map(|l| l.fid).map(|f| f.0).collect();
+    fids.extend(s.developments.0.iter().flat_map(|(_, d)| d.signed.iter().flatten()).filter_map(fid_of));
+    fids.extend(s.cityJobs.iter().flatten().flat_map(|j| j.signed.iter().flatten()).filter_map(fid_of));
+    if fids.is_empty() { return; }
+    // one still looking or waiting is on the list; one whose building the player has bought is the player's tenant
+    fids.retain(|f| !s.econ.seekers.iter().flatten().any(|k| k.fid.0 == *f)
+        && !s.holdings.0.iter().any(|(_, h)| h.tenants.iter().any(|t| t.fid.is_some_and(|x| x.0 == *f))));
+    for j in s.cityJobs.iter_mut().flatten() {
+        let stopped = j.orphaned == Some(true);
+        if let Some(rows) = j.signed.as_mut() { rows.retain(|p| fid_of(p).is_none_or(|f| !stopped && !fids.contains(&f))); }
+    }
+    if fids.is_empty() { return; }
+    s.lois.retain(|l| l.kind != LOIKind::Prelease || l.fid.is_none_or(|f| !fids.contains(&f.0)));
+    let mut said = Vec::new();
+    for (bbl, d) in s.developments.0.iter_mut() {
+        let Some(rows) = d.signed.as_mut() else { continue };
+        for p in rows.iter().filter(|p| fid_of(p).is_some_and(|f| fids.contains(&f))) { said.push((bbl.to_string(), p.name.clone(), p.sf.0)); }
+        rows.retain(|p| fid_of(p).is_none_or(|f| !fids.contains(&f)));
+    }
+    for (bbl, name, sf) in said {
+        let at = super::lots::with_parcels(|p| p.get(&bbl).map_or(bbl.clone(), |r| r.address.clone()));
+        let text = format!("{name} closed before moving into {at}. {} sf available again.", crate::fmt::to_locale_string(round(sf)));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: Some(bbl), why: None, lease: None });
+    }
+}
+
+/// The companies looking that could take space in this building when it opens, by their need in feet: a need the open space
+/// holds, a search under way, no talks elsewhere, and somewhere to be until then. One in a suite can stay on month to
+/// month once its lease is up; one without waits as long as it would look.
+fn could_wait(s: &GameState, use_: &str, open: f64, floor_sf: f64, deliver_m: f64) -> Vec<(f64, f64)> {
+    let m = s.month.0;
+    let held = Held::of(s);
+    let (least, most) = super::streetmonth::search_span(use_);
+    s.econ.seekers.iter().flatten().enumerate().filter(|(i, k)| {
+        let age = m - k.since.0;
+        k.r#use.as_str() == use_ && k.want.0 >= floor_sf && k.want.0 <= open && age + 1.0 >= least
+            && !held.any(k.fid.0) && !k.tourM.is_some_and(|t| m - t.0 < 3.0) && !s.econ.playerTours.iter().flatten().any(|x| x.fid.0 == k.fid.0)
+            && match super::streetmonth::firm_of_seeker(s, *i) {
+                Some(t) if k.t.is_none() => k.midLease != Some(true) || t.endM.0 <= deliver_m,
+                Some(_) => age + deliver_m - m <= most,
+                None => false,
+            }
+    }).map(|(_, k)| (k.fid.0, k.want.0)).collect()
+}
+
+/// leasing.ts writePreleaseLetter, by a company that is looking. It offers what it would for the building standing
+/// (streetmonth.rs `offer_for_player`: its own books, against the best other space it is shown), less the risk of a late
+/// opening. None where it is better off elsewhere.
+#[allow(clippy::too_many_arguments)]
+fn write_prelease_letter(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, rec: &ParcelRecord, h: &Holding, bbl: &str, use_: &str, fid: f64, sf: f64, deliver_m: f64, span_m: f64) -> Option<LOI> {
+    use super::streetmonth as sm;
     let month = s.month.0;
-    let discount = delivery_risk_discount(deliver_m - month, span_m);
-    let ind = super::draws::town_trade(s, use_);
-    let sector = super::draws::sector_of(ind);
-    let name = names.pick_name(s, ind);
-    let credit = ld::size_grade(use_, sf).unwrap_or(1.0);
-    let term_m = round(lr::chosen_term_m(&s.econ, credit, sector));
+    let at = s.econ.seekers.as_ref()?.iter().position(|k| k.fid.0 == fid)?;
+    let mut firm = sm::firm_of_seeker(s, at)?;
+    let origin = sm::origin_of(&s.econ.seekers.as_ref()?[at]);
+    let credit = firm.credit.0;
+    let term_m = round(lr::chosen_term_m(&s.econ, credit, firm.sector.as_str()));
     let post_face = lr::current_ask_psf_yr(rec, &s.econ, h, use_);
     let post_eff = post_face * (1.0 - lr::current_package(&s.econ, h, use_));
-    let offer_eff = post_eff * discount;
+    let cidx = h.condIdx.map(|v| v.0);
+    let (score, mkt) = (super::rent::overall_score(rec, &s.econ, Some(use_), cidx), super::rent::use_rent_psf_yr(rec, &s.econ, h.condition.as_str(), use_, cidx));
+    // the building as it will stand, and not the site's own tax bill
+    let real = s.holdings.get(bbl).cloned();
+    s.holdings.set(bbl, Holding { assessed: None, ..h.clone() });
+    let o = sm::offer_for_player(s, dv, &mut firm, use_, sf, rec, score, mkt, post_eff, term_m, false);
+    match real { Some(r) => s.holdings.set(bbl, r), None => { s.holdings.remove(bbl); } }
+    if !(o.bid > 0.0) { return None; }
+    let late = delivery_risk_discount(deliver_m - month, span_m);
+    let offer_eff = post_eff * o.bid * late;
     let fit = ld::fit_out_psf(&s.econ, rec, h, use_, term_m, 1.0, 1.0);
     let (rent, ti, free) = ld::letter_terms(post_face, offer_eff, fit, term_m, use_, 1.0);
     let recovery = super::street::lease_basis(use_);
@@ -129,12 +197,13 @@ fn write_prelease_letter(s: &mut GameState, names: &mut Names, rec: &ParcelRecor
     s.nextLoiId = JsNum(id + 1.0);
     let bump = ld::roll_bump_pct(&s.econ, credit);
     let mut loi: LOI = serde_json::from_value(serde_json::json!({
-        "id": id, "arrivedM": month, "bbl": bbl, "use": use_, "kind": "prelease", "deliverM": deliver_m,
-        "name": name, "sector": sector, "ind": ind, "credit": credit, "sf": sf, "rentPsf": rent, "termM": term_m, "tiPsf": ti, "freeM": free,
+        "id": id, "arrivedM": month, "bbl": bbl, "fid": fid, "origin": origin, "use": use_, "kind": "prelease", "deliverM": deliver_m,
+        "name": firm.name, "sector": firm.sector, "credit": credit, "sf": sf, "rentPsf": rent, "termM": term_m, "tiPsf": ti, "freeM": free,
         "bumpPct": bump, "net": recovery == "nnn", "recovery": recovery, "expiresM": min(deliver_m, month + 3.0),
     })).expect("a pre-lease letter");
-    ld::stamp_reservation(&mut loi, offer_eff, Some(offer_eff), None, None);
-    loi
+    (loi.ind, loi.quality) = (firm.ind, firm.quality.map(|q| JsNum(round(q.0))));
+    ld::stamp_reservation(&mut loi, offer_eff, Some(o.res.map_or(offer_eff, |r| r * late)), None, None);
+    Some(loi)
 }
 
 /// The share of the job's time gone before a tenant will look at it.
@@ -152,9 +221,9 @@ pub fn job_lets(s: &GameState, bbl: &str) -> Option<bool> {
     Some(d.bts.is_none() && prelease_use(&d.mix).is_some())
 }
 
-/// leasing.ts preleaseStep: a month of interest building on the frame; a letter when a firm's worth has built.
-/// `acc` is the job's preletAcc (read and written).
-pub fn prelease_step(s: &mut GameState, names: &mut Names, base: &ParcelRecord, j: &Job, acc: &mut Option<JsNum>, h0: Option<&Holding>, pending_sf: f64) -> Option<(LOI, ParcelRecord, Holding)> {
+/// leasing.ts preleaseStep: a month of interest building on the frame; a letter when a firm's worth has built, from a
+/// company looking for space (none where nobody looking fits). `acc` is the job's preletAcc (read and written).
+pub fn prelease_step(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, base: &ParcelRecord, j: &Job, acc: &mut Option<JsNum>, h0: Option<&Holding>, pending_sf: f64) -> Option<(LOI, ParcelRecord, Holding)> {
     let month = s.month.0;
     let span = max(1.0, j.deliver_m - j.start_m);
     if (month - j.start_m) / span < PRELEASE_OPENS || month >= j.deliver_m { return None; }
@@ -177,11 +246,21 @@ pub fn prelease_step(s: &mut GameState, names: &mut Names, base: &ParcelRecord, 
     let scale = super::draws::size_scale(super::rent::overall_score(&rec, e, Some(use_), h.condIdx.map(|v| v.0)));
     let mean_sf = max(floor_sf, size_mean(use_, scale));
     if a < mean_sf { return None; }
-    *acc = Some(JsNum(a - mean_sf));
+    *acc = Some(JsNum(min(a, max(mean_sf, open))));
     let plate = super::lots::stack_for_use(&rec, use_).map_or(open, |st| st.plate_sf);
-    let want = min(open, max(floor_sf, draw_tenant_sf(s, use_, plate, open, scale)));
-    let loi = write_prelease_letter(s, names, &rec, &h, &j.bbl, use_, round(want), j.deliver_m, span);
-    Some((loi, rec, h))
+    // the lettings are counted in feet: each foot looked for is as likely as the next to be the one that writes
+    let mut who = could_wait(s, use_, open, floor_sf, j.deliver_m);
+    while !who.is_empty() {
+        let all = who.iter().fold(0.0, |a, x| a + x.1);
+        let mut u = super::nation::draw(s, "leasing") * all;
+        let at = who.iter().position(|x| { u -= x.1; u < 0.0 }).unwrap_or(who.len() - 1);
+        let (fid, want) = who.remove(at);
+        let sf = feet_taken(use_, want, plate, open);
+        let Some(loi) = write_prelease_letter(s, dv, &rec, &h, &j.bbl, use_, fid, sf, j.deliver_m, span) else { continue };
+        *acc = Some(JsNum(a - sf));
+        return Some((loi, rec, h));
+    }
+    None
 }
 
 /// leasing.ts preleaseOnAuto: the player's job answers pre-lease letters on auto.
@@ -229,8 +308,8 @@ fn firm_answer(s: &mut GameState, rec: &ParcelRecord, bbl: &str, loi: &mut LOI, 
 }
 
 /// dev.ts tickConstructionLeasing.
-pub fn tick_construction_leasing(s: &mut GameState) {
-    let mut names = Names::default();
+pub fn tick_construction_leasing(s: &mut GameState) { super::lots::with_parcels(|p| construction_leasing(s, &mut super::streetmonth::DeskViews::new(p))) }
+fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskViews) {
     let keys: Vec<String> = s.developments.0.iter().map(|(k, _)| k.clone()).collect();
     for key in keys {
         let d = s.developments.get(&key).unwrap();
@@ -243,14 +322,15 @@ pub fn tick_construction_leasing(s: &mut GameState) {
         let job = Job { bbl: bbl.clone(), use_: d.r#use.as_str().to_string(), mix: Some(d.mix.clone()), sf: d.sf.0, floors: d.floors.0, spec: d.spec.map(|v| v.0),
             deliver_m: d.deliverM.0, start_m: d.startM.0, anchors_sf: d.anchors.iter().flatten().fold(0.0, |a, x| a + x.sf.0), taken: d.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0) };
         let mut acc = d.preletAcc;
-        let out = prelease_step(s, &mut names, &base, &job, &mut acc, Some(&h), pending);
+        let out = prelease_step(s, dv, &base, &job, &mut acc, Some(&h), pending);
         s.developments.get_mut(&key).unwrap().preletAcc = acc;
         let Some((l, _, _)) = out else { continue };
         s.lois.push(l.clone());
         if prelease_on_auto(s, &bbl) { continue; }
         let off = 1.0 - delivery_risk_discount(job.deliver_m - s.month.0, job.deliver_m - job.start_m);
-        let text = format!("Pre-lease offer · {}, delivery {}: {} wants {} sf at ${}/sf for {} yr from delivery, {}% under market for delivery risk. Open until {}.",
-            base.address, super::econ::month_label(job.deliver_m), l.name, crate::fmt::to_locale_string(round(l.sf.0)), crate::fmt::to_fixed(l.rentPsf.0, 2),
+        let text = format!("Pre-lease offer · {}, delivery {}: {} ({}) wants {} sf at ${}/sf for {} yr from delivery, {}% off for delivery risk. Open until {}.",
+            base.address, super::econ::month_label(job.deliver_m), l.name, match l.origin { Some(LOIOrigin::Town) => "already in town", Some(LOIOrigin::Startup) => "startup", _ => "new to town" },
+            crate::fmt::to_locale_string(round(l.sf.0)), crate::fmt::to_fixed(l.rentPsf.0, 2),
             crate::fmt::number_to_string(round(l.termM.0 / 12.0)), crate::fmt::number_to_string(round(off * 100.0)), super::econ::month_label(l.expiresM.0 - 1.0));
         let q = s.month;
         s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("deal").unwrap(), text, bbl: Some(bbl.clone()), why: None, lease: None });
@@ -265,7 +345,7 @@ pub fn tick_construction_leasing(s: &mut GameState) {
         let job = Job { bbl: j.bbl.clone(), use_: j.r#use.clone(), mix: j.mix.clone(), sf: j.sf.0, floors: j.floors.0, spec: j.spec.map(|v| v.0),
             deliver_m: j.deliverM.0, start_m: j.startM.0, anchors_sf: 0.0, taken: j.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0) };
         let mut acc = j.preletAcc;
-        let out = prelease_step(s, &mut names, &base, &job, &mut acc, None, 0.0);
+        let out = prelease_step(s, dv, &base, &job, &mut acc, None, 0.0);
         s.cityJobs.as_mut().unwrap()[ji].preletAcc = acc;
         let Some((mut l, rec, h)) = out else { continue };
         let rate = super::firmbills::line_rate_pct(s, &s.rivals[ri]);

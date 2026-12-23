@@ -135,6 +135,7 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
 
 /// dev.ts tickDevelopments.
 pub fn tick_developments(s: &mut GameState) {
+    super::devlease::end_broken_prelets(s);
     let keys: Vec<String> = s.developments.0.iter().map(|(k, _)| k.clone()).collect();
     for key in keys {
         let month = s.month.0;
@@ -500,7 +501,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         if failed { lost += sg.sf.0; } else { placed += 1.0; }
     }
     if lost > 0.0 {
-        news(s, "warn", format!("{address} opened; tenants who had signed for {}k sf could not move in (space below minimum size). {} signed tenant{} moved in.",
+        news(s, "warn", format!("{address} opened; tenants who had signed for {}k sf could not move in. {} signed tenant{} moved in.",
             fx(lost / 1000.0, 1), crate::fmt::number_to_string(placed), if placed == 1.0 { "" } else { "s" }));
     }
     s.holdings.get_mut(&bbl).unwrap().leasingHold = None;

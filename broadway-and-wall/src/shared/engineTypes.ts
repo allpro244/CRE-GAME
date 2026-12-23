@@ -17,7 +17,7 @@ export type { Band } from "@/shared/types/engine/reputation";
 export type { FieldChoice, GameSetup, HomeChoice, RivalCapital } from "@/shared/types/engine/setup";
 export type { Submarket } from "@/shared/types/engine/space";
 export type { Arc, Role } from "@/shared/types/engine/storyline";
-export type { Approach, BooksMonth, BooksYear, BtsCommitment, BuildingDesign, BuiltClass, BuiltRecord, Condition, Contract, DevDraft, DevSetback, DevUse, Development, Econ, EconHistoryPoint, GameState, GroundReview, Holding, LOI, Loan, NewsItem, PropertyEvent, Rival, SaleInstructions, Sector, StartCash, Talks, Tenant, UseMix, Workout } from "@/shared/types/engine/types";
+export type { Approach, BooksMonth, BooksYear, BtsCommitment, BuildingDesign, BuiltClass, BuiltRecord, Condition, Contract, DevDraft, DevSetback, DevUse, Development, Econ, EconHistoryPoint, GameState, GroundReview, Holding, LOI, Loan, NewsItem, PreLet, PropertyEvent, Rival, SaleInstructions, Sector, StartCash, Talks, Tenant, UseMix, Workout } from "@/shared/types/engine/types";
 export type { BridgeKey, GradeKey, PartId, ValueBridge } from "@/shared/types/engine/value";
 export type { EconomyState, FirmColumns, Links } from "@/shared/types/engine/economy";
 export type { Ledger } from "@/shared/types/engine/sfc";

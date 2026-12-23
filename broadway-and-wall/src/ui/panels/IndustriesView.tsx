@@ -182,7 +182,7 @@ function SupplyChain({ id }: { id: IndustryId }) {
                 <td>{p ? <BizLink t={p.t} /> : `Firm ${f.fid}`}{p?.own && ", your tenant"}</td>
                 <td className="n">{usd(f.rev * 12)}</td>
                 <td className="n">{Math.round(f.heads).toLocaleString()}</td>
-                <td className="n">{p?.looking ? "Seeking space" : p ? sf(p.t.sf) : ""}</td>
+                <td className="n">{p?.looking ? "Seeking space" : p?.next && !p.bbl ? "Signed, not in yet" : p ? sf(p.t.sf) : ""}</td>
               </tr>
             );
           })}

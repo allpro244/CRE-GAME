@@ -200,6 +200,8 @@ fn age_marketed_space(rec: &ParcelRecord, h: &mut Holding, m: f64) {
     }
 }
 
+/// Why a tenant goes that signed, before the player bought its building, for one still going up.
+const PRELET_ELSEWHERE: &str = "they have signed for space in a building still going up";
 /// leasing.ts tickLeasing: the player's leasing month
 pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
     credit::loc_memo_clear();
@@ -208,6 +210,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     let q = s.month.0;
     // each firm's row in the town's books (rows move only in the economy's own step)
     let rows = streetmonth::row_map(s);
+    let held = super::devlease::Held::of(s);
     stamp_approaches(s, p, snap);
     {
         let (holdings, devs) = (&s.holdings, &s.developments);
@@ -670,6 +673,12 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
 
         // RENEWALS, SIX MONTHS OUT, or as soon after as the tenant can be asked: with a letter on the desk for more room, a hold
         // on the leasing, or a building bought later than that, it could not be
+        // one that had signed for a building still going up when its building was bought gives notice; if that falls through, it is asked
+        for t in hm!().tenants.iter_mut() {
+            let goes = t.fid.is_some_and(|f| held.signed(f.0));
+            if goes && t.leavingFor.is_none() { t.leavingFor = Some(PRELET_ELSEWHERE.into()); }
+            if !goes && t.leavingFor.as_deref() == Some(PRELET_ELSEWHERE) { (t.leavingFor, t.nonRenewM, t.nonRenewWhy) = (None, None, None); }
+        }
         let mut i = 0;
         while i < hr!().tenants.len() && !on(hr!().leasingHold) {
             let ix = i;
@@ -842,7 +851,10 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                         "demiseCost": demise_cost, "rentPsf": r_psf, "termM": term_m, "tiPsf": ti_psf, "freeM": free_m,
                         "bumpPct": ld::roll_bump_pct(&s.econ, credit), "net": rcv == "nnn", "recovery": rcv, "expiresM": q + 3.0,
                     });
-                    if let Some(f) = seeker.fid { j["fid"] = serde_json::json!(f.0); }
+                    if let Some(f) = seeker.fid {
+                        j["fid"] = serde_json::json!(f.0);
+                        j["origin"] = serde_json::json!(streetmonth::origin_of_firm(s, f.0));
+                    }
                     if let Some(tu) = taste_u { j["tasteU"] = serde_json::json!(tu); }
                     if let Some(r) = read { j["tourRead"] = r; }
                     let mut loi: LOI = serde_json::from_value(j).expect("a letter");

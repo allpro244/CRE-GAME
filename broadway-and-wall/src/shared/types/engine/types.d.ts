@@ -326,6 +326,8 @@ export interface LOI {
     bbl: string;
     /** The firm from the town's looking pool, if the party came from it (streetRolls.ts). */
     fid?: number;
+    /** Where that firm comes from: in the town already, opening here from elsewhere, or starting up. */
+    origin?: "town" | "away" | "startup";
     use?: BuiltClass;
     /**
      * `expansion` is the sitting tenant asking for the space next door. It is a

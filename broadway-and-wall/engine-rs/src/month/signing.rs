@@ -258,7 +258,7 @@ fn player_book_let(s: &mut GameState, rec: &ParcelRecord, bbl: &str, use_: &str,
     tm::note_letting(l, use_, since.map_or(0.0, |v| max(0.0, month - v)), if full { 1.0 } else { took / max(1.0, took + left) }, false);
 }
 /// streetRolls.ts seekerSigned: the firm leaves the pool and any street suite it held over in; what it carries
-fn seeker_signed(s: &mut GameState, fid: f64) -> Option<Tenant> {
+pub(super) fn seeker_signed(s: &mut GameState, fid: f64) -> Option<Tenant> {
     let at = s.econ.seekers.as_ref()?.iter().position(|k| k.fid.0 == fid)?;
     let firm = super::streetmonth::firm_of_seeker(s, at);
     let k = s.econ.seekers.as_mut().unwrap().remove(at);
@@ -494,6 +494,10 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         if round(sf) < floor_sf {
             news(s, NewsItemKind::Warn, format!("{} lost the space at {}: another LOI was signed first, and the {} sf left is under the {} sf minimum.", l.name, rec.address, to_locale_string(round(sf)), to_locale_string(floor_sf)));
             return Err(format!("{} lost the space: another LOI was signed first, and the {} sf left is below the minimum size.", l.name, to_locale_string(round(sf))));
+        }
+        // a company of the town's is signed off the looking list, and one no longer on it has space already
+        if l.fid.is_some_and(|f| !s.econ.seekers.iter().flatten().any(|k| k.fid.0 == f.0)) {
+            return Err(format!("{} is no longer looking for space.", l.name));
         }
         charge(s, l, sf);
         {

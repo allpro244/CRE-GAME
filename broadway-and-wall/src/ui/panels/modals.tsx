@@ -31,7 +31,7 @@ import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 
 import { COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, overUnder } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
-import { tenantTrade } from "@/ui/econView";
+import { firmOrigin, tenantTrade } from "@/ui/econView";
 
 /** The space a letter is for, in words (owner, 2026-12-01: "specify if this is an office tenant, or whatever asset type it is"). */
 const LOI_USE_WORD: Record<string, string> = { office: "Office", retail: "Retail", industrial: "Industrial", multifamily: "Apartment" };
@@ -731,7 +731,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           </div>
           <div className="modal-title">{loi.name}</div>
           <div className="modal-sub">
-            {tenantTrade(game, loi)}{loi.quality !== undefined ? `, business quality ${loi.quality}/100` : ""}. {LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} space at {placeName(rec.address, loi.bbl)}.
+            {tenantTrade(game, loi)}{firmOrigin(loi) ? `, ${firmOrigin(loi)}` : ""}{loi.quality !== undefined ? `, business quality ${loi.quality}/100` : ""}. {LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} space at {placeName(rec.address, loi.bbl)}.
           </div>
           <LoiTermsGrid loi={loi} game={game} market={market} feeRate={fee} />
           {farUnder && (

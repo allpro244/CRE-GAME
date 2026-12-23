@@ -368,7 +368,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // streetRolls.ts (s, use)
         "lookingFor" => {
             let (mut firms, mut sf) = (0.0, 0.0);
-            for k in s.econ.seekers.iter().flatten() { if k.r#use.as_str() == b { firms += 1.0; sf += k.want.0; } }
+            let held = crate::month::devlease::Held::of(s);
+            for k in s.econ.seekers.iter().flatten() { if k.r#use.as_str() == b && !held.signed(k.fid.0) { firms += 1.0; sf += k.want.0; } }
             ans(serde_json::json!({ "firms": n(firms), "sf": n(sf) }))
         }
         // goals.ts (id)

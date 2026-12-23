@@ -249,3 +249,58 @@ give by chance. Office vacancy −4.8% ± 3.9% (t −1.2), office rent +1.2%
 (t 0.6). The city-invariants run (HORIZON=120) fails on main and on this
 branch with the same kind of violation (listings asking 40-56% under
 appraisal), so that failure is older than this work.
+
+## The broker bargains too (2026-12-23)
+
+Owner: "fix the broker so it's worth hiring sometimes". On reach alone it never was at the market's lease terms (above).
+What else a listing house does is bargain, and the sim already had the gap it closes:
+
+- A firm opens under the rent it would settle at, by more the longer it has left to look (`hold_back`, `tour_open`).
+- A street landlord signs at the settled rent (`sign_at`, `deal_eff`). The player got the low opener and had to counter,
+  wait a month or two while the firm toured, and risk losing it.
+
+**The rule** (`leasingmonth.rs`): a letter from a tour at a brokered building opens halfway from the
+firm's opener to the settled rent (`brokered_hold`). The broker asks the settled rent, the firm has made its offer, and they
+meet in the middle, as a firm meets the player's own counter (`tenant_answer`) and as eBay's hagglers tend to (Backus,
+Blake, Larsen & Tadelis, QJE 2020) [S~]. The first version won the whole gap; the owner asked for more balance: it beat even
+a player's 20% counter on 13 of 20 emptied offices. The firm's most (`resNE`) does not move, so the player can still counter for more. The letter
+keeps both figures (`tourRead.bid`, `tourRead.firstBid`) and shows the difference.
+
+**The tail** (`signing::exclusive_fee_rate`): a letter the broker brought pays the 6% even if the broker is let go before
+it signs. Without it, hire, wait for the letter, fire and sign at 4% was free money.
+Its limit is the letter's own life: it lapses 3 months after it arrives, and a player's one counter can hold it for a tour
+of 2 months at most, so nothing is owed on a letter signed 5 months after it came. Real listing agreements write a
+protection period of this kind, limited to the prospects the broker brought; the length is negotiated.
+
+**The lever's sum** (`house_read`, `brokerRead`): the bargaining on the letters today's firms would write, plus the rent of
+the months reach saves, against the two extra points on the face rent, all in $ a foot over one lease.
+
+Not changed: rival firms (they already sign settled, so `exclusivePays` stays reach against fee for them), pre-lease
+letters on a job (they open at the post less a delivery discount, with nothing held back), renewals.
+
+A player who counters every letter well gets most of this without a broker, at the price of the wait and the risk.
+
+### Measured (4 generated towns, up to 4 emptied buildings a use in each)
+
+`tools/broker-gain.mjs`, a year of letters: the bargaining alone (reach not counted) against the two extra points, $ a foot over
+the lease.
+
+| use | letters | beat the extra fee on | average gain | average extra fee |
+|---|---|---|---|---|
+| office | 50 | 74% | 4.34 | 1.16 |
+| retail | 7 | 5 of 7 | 2.33 | 2.19 |
+| industrial | 10 | none | 0.16 | 0.36 |
+
+`tools/broker-counter.mjs`, the same firm's letter with and without a broker, after commission and the rent lost while it tours.
+How often signing the broker's letter beat a player with none who:
+
+| use | signs the first offer | counters 10% higher | counters 20% higher |
+|---|---|---|---|
+| office | 16 of 22 | 14 of 17 | 4 of 17 |
+| retail | 0 of 3 | 0 of 3 | no reading |
+
+So a broker suits a player who does not haggle, mostly on offices; one who counters hard does better alone. Shops are close and
+their samples small. Sheds' firms have a short search and little to hold back.
+
+The lever's read said yes on an emptied office 48 times in 48, on shops 2 in 48, on sheds 0 in 48: it reads the average letter,
+against signing first offers, and says so. Every building was emptied whole, so this says less about one vacant suite.

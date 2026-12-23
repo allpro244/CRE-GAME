@@ -84,27 +84,6 @@
   flex-wrap: wrap;
 }
 
-/* The tag text is the category; color is only ever the second voice. */
-.docket-tag {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 4px;
-  border: 1px solid var(--card-line);
-  border-radius: var(--r-sm);
-  color: var(--ink-dim);
-  white-space: nowrap;
-}
-.docket-tag-capital { color: var(--warning); }
-.docket-tag-deals { color: var(--teal); }
-.docket-tag-assets { color: var(--ink); }
-.docket-tag-world { color: var(--ink-dim); }
-/* urgency pairs the red with the triangle glyph the row already carries */
-.docket-urgent .docket-tag {
-  color: var(--danger);
-  border-color: rgba(168, 64, 46, 0.45);
-}
-
 .docket-title {
   font-size: 12px;
   color: var(--ink);
@@ -130,7 +109,7 @@
   text-align: left;
   cursor: pointer;
 }
-.docket-title-link:hover { text-decoration: underline dotted; text-underline-offset: 2px; }
+.docket-title-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .docket-sub {
   font-size: 11px;
   color: var(--ink-dim);
@@ -142,36 +121,32 @@
 .docket-more {
   display: block;
   font-size: 12px;
-  font-style: italic;
   color: var(--ink-dim);
   padding-top: 2px;
 }
 
-/* §2: two groups, a months-left chip on every row that wants an answer */
-.docket-group + .docket-group { margin-top: 6px; }
-.docket-group { display: flex; flex-direction: column; gap: 5px; }
-.docket-group-h { font-size: 11px;color: var(--ink-dim); margin-top: 2px; }
-/* When and what in one column (the months left over the tag), then the
-   sentence, with its verbs on the line under it. */
-.app .docket .docket-row { grid-template-columns: 62px minmax(0, 1fr) auto; }
-.docket-side { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
-.app .docket .docket-side .docket-tag { justify-self: auto; margin-top: 0; padding: 1px 0;font-size: 11px; }
+/* Two groups. A row that wants an answer leads with its last month; a notice
+   is the sentence alone. The verbs are on the line under it. */
+.docket-group + .docket-group { margin-top: 8px; }
+.docket-group { display: flex; flex-direction: column; }
+.docket-group-h { font-size: 12px; font-weight: 600; color: var(--text); padding-bottom: 4px; }
+.app .docket .docket-row { grid-template-columns: 62px minmax(0, 1fr) auto; row-gap: 4px; align-items: start; }
+.app .docket .docket-row.docket-plain { grid-template-columns: minmax(0, 1fr) auto; }
+.app .docket .docket-row.docket-more { display: block; }
 .docket-row > span:empty { display: none; }
 .app .docket .docket-row > .docket-lease-actions, .app .docket .docket-row > .docket-apply { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
-.docket-row > .docket-later { grid-row: 1; grid-column: -2 / -1; }
+.app .docket .docket-plain > .docket-lease-actions, .app .docket .docket-plain > .docket-apply { grid-column: 1 / -1; }
+.docket-row > .docket-later { grid-row: 1; grid-column: -2 / -1; white-space: nowrap; }
 .docket-off { font-size: 11px; color: var(--danger); }
 .app .docket .year-rail-go:disabled { opacity: 0.45; cursor: default; }
 /* room for more of the list on a screen that has it (the rail around it scrolls) */
 @media (min-height: 900px) {
   .app .map-rail .docket .docket-list { max-height: max(45vh, calc(100vh - 540px)); }
 }
-.docket-due { font-size: 11px; text-align: center; padding: 1px 0; border-radius: var(--r-sm); border: 1px solid var(--card-line); color: var(--ink); white-space: nowrap; }
-.docket-due-now { color: var(--danger); border-color: rgba(168, 64, 46, 0.45); font-weight: 700; }
-.docket-sub { display: block; }
-/* the sentence is clamped to three lines (whole on hover); the figures are their own line under it */
+.docket-due { font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
+.docket-due-now { color: var(--danger); font-weight: 600; }
+/* the sentence in full, its figures on their own line under it */
 .app .docket .docket-title { display: block; -webkit-line-clamp: unset; overflow: visible; }
-.app .docket-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.app .docket-sub { margin-top: 2px; line-height: 1.4; }
+.docket-line { display: block; }
+.app .docket .docket-sub { display: block; margin-top: 2px; font-family: var(--font-ui); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.4; color: var(--text-2); }
 .app .docket-row .docket-lease-actions .year-rail-go { min-height: 22px; padding: 1px 8px; }
-.app .docket .docket-lease-actions { flex-wrap: wrap; }
-.app .docket .docket-row { row-gap: 2px; align-items: start; }

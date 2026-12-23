@@ -61,17 +61,16 @@ export function occRead(rec: ParcelRecord, h: Holding): OccRead {
   return occupancyRead(rec, h);
 }
 
-/** "fully leased · 1,311 sf too small to lease", or just the percentage. */
+/** Leased share of the leasable space: "100%", "92%". */
 export function occLabel(r: OccRead): string {
-  if (r.fullyLet) return `fully leased · ${sf(r.remainderSf)} too small to lease`;
+  if (r.fullyLet) return "100%";
   return `${(r.lettableOcc * 100).toFixed(0)}%`;
 }
 
 /** Why the two numbers differ, for the cell's tooltip. */
 export function occTitle(r: OccRead): string {
-  if (!r.remainderSf) return "Leased space divided by the space that can be leased.";
-  return `${sf(r.remainderSf)} of the empty space is in pieces too small to lease. `
-    + `Counting it, the building is ${(r.occ * 100).toFixed(0)}% leased, which is the figure an appraiser uses.`;
+  if (!r.remainderSf) return "Leased / leasable area.";
+  return `Leased / leasable area. ${sf(r.remainderSf)} is too small to lease; with it, ${(r.occ * 100).toFixed(0)}%, the appraiser's figure.`;
 }
 
 /**
@@ -171,7 +170,7 @@ export function annualPayment(principal: number, ratePct: number, years: number)
  *  agency) tests LTV at closing only: no maintenance covenant (debt.ts
  *  LoanProduct.ltvMaintenance), so it must not print as one. */
 export function ltvCeilingWord(p: Pick<LoanProduct, "maxLTV"> & { ltvMaintenance?: boolean }): string {
-  return p.ltvMaintenance === false ? "loan to value checked at closing only" : `loan to value must stay under ${Math.round(p.maxLTV * 100)}%`;
+  return p.ltvMaintenance === false ? "LTV tested at closing only" : `max LTV ${Math.round(p.maxLTV * 100)}%`;
 }
 
 // Counter an off-market ask at YOUR number. One shot; the deeper the cut,
@@ -256,11 +255,11 @@ export function Big({ label, value, bad, warn, title, why }: { label: string; va
 // which one moves it most, so the copy says exactly that — a marginal claim,
 // not an assertion about what the block does or doesn't have.
 export const WANTS_LABEL: Record<string, string> = {
-  office: "This block would gain most from offices",
-  industrial: "This block would gain most from industrial space",
-  multifamily: "This block would gain most from apartments",
-  retail: "This block would gain most from shops",
-  mixed: "This block would gain most from a mix of uses",
+  office: "Office",
+  industrial: "Industrial",
+  multifamily: "Apartments",
+  retail: "Retail",
+  mixed: "Mixed use",
 };
 export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
   useNativeReads();
@@ -275,20 +274,20 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
   const moved = Math.abs(r.drift) >= 0.5;
   return (
     <div className="deal" key={bbl}>
-      <div className="deal-head">Neighbourhood (a 5 minute walk)</div>
+      <div className="deal-head">Neighborhood, 5 min walk</div>
       <div className="grid">
         <Row k="Jobs" v={n(r.jobs)} />
         <Row k="Residents" v={n(r.residents)} />
-        <Row k="Shops nearby" v={sf(r.amenitySf)} />
+        <Row k="Retail" v={sf(r.amenitySf)} />
         <Row
-          k="Since 2000"
-          v={moved ? `${r.drift > 0 ? "+" : ""}${r.drift.toFixed(0)} demand` : "unchanged"}
+          k="Demand since 2000"
+          v={moved ? `${r.drift > 0 ? "+" : ""}${r.drift.toFixed(0)}` : "Unchanged"}
           strong={r.drift > 0.5}
           warn={r.drift < -0.5}
         />
         <Row
-          k="Hiring"
-          v={Math.abs(r.hiring) < 0.5 ? "in line with city" : `${r.hiring > 0 ? "+" : ""}${r.hiring.toFixed(0)} demand`}
+          k="Demand from hiring vs city"
+          v={Math.abs(r.hiring) < 0.5 ? "In line" : `${r.hiring > 0 ? "+" : ""}${r.hiring.toFixed(0)}`}
           strong={r.hiring > 0.5}
           warn={r.hiring < -0.5}
         />
@@ -304,19 +303,15 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
           const st = lw ? workStage(game.month, lw) : null;
           const v = !st || !lw
             ? (line.monthsOut > 0
-              ? `${line.name} ${kind}, ${Math.max(1, Math.round(line.monthsOut / 12))} yrs out`
+              ? `${line.name} ${kind}, ${Math.max(1, Math.round(line.monthsOut / 12))} yr out`
               : `${line.name} ${kind}, open`)
             : st.word === "open"
-              ? `${line.name} ${kind} · open · +${line.pts} demand here`
-              : `${line.name} ${kind} · ${st.word} · ${st.word === "rumoured" ? `hearing ${monthLabel(lw.annM)}` : `opens ${monthLabel(lw.openM)}`}`
-                + ` · +${line.pts} demand once open, ${Math.round(st.priced * 100)}% of it already in prices`;
+              ? `${line.name} ${kind}, open, +${line.pts} demand`
+              : `${line.name} ${kind}, ${st.word === "rumoured" ? `rumored, hearing ${monthLabel(lw.annM)}` : `${st.word === "digging" ? "under construction" : st.word}, opens ${monthLabel(lw.openM)}`}`
+                + `, +${line.pts} demand once open, ${Math.round(st.priced * 100)}% priced in`;
           return <Row k="Transit" v={v} strong />;
         })() : null}
-      </div>
-      <div className="deal-note">
-        {r.balanced
-          ? "No one use would lift this block more than the others"
-          : WANTS_LABEL[r.wants]}
+        <Row k="Use adding most demand" v={r.balanced ? "None stands out" : WANTS_LABEL[r.wants]} />
       </div>
     </div>
   );
@@ -383,8 +378,8 @@ export function LocSplitHint({
   const split = locDrawFor(game, parcels, need, { allowLoc });
   if (split.draw <= 0 && split.short <= 0) return null;
   const text = split.short > 0
-    ? `${usd(split.cash)} from cash · ${usd(split.draw)} from the line of credit · ${usd(split.short)} short`
-    : `${usd(split.cash)} from cash · ${usd(split.draw)} from the line of credit at ${split.rate.toFixed(2)}%`;
+    ? `Cash ${usd(split.cash)}, credit line ${usd(split.draw)}, ${usd(split.short)} short`
+    : `Cash ${usd(split.cash)}, credit line ${usd(split.draw)} at ${split.rate.toFixed(2)}%`;
   return <div className="hint">{text}</div>;
 }
 
@@ -392,10 +387,10 @@ export const CONDITION_WORD: Record<string, string> = {
   good: "good", standard: "average", worn: "worn", obsolete: "obsolete",
 };
 
-/** What you can spend, in words: with cash below zero, "you have $0" would hide the hole. `have` is null where only cash counts. */
+/** What you can spend: with cash below zero, "Available $0" would hide the hole. `have` is null where only cash counts. */
 export function purseText(cash: number, have: number | null): string {
-  if (cash < 0) return `your cash is ${usd(-cash)} below zero${have !== null && have > 0 ? `, with ${usd(have)} left on your line of credit` : ""}`;
-  return have === null ? `you have ${usd(cash)} in cash` : `you have ${usd(Math.max(0, have))} in cash and on your line of credit`;
+  if (cash < 0) return `Cash overdrawn ${usd(-cash)}${have !== null && have > 0 ? `, available credit ${usd(have)}` : ""}`;
+  return have === null ? `Cash ${usd(cash)}` : `Cash and credit ${usd(Math.max(0, have))}`;
 }
 
 /**
@@ -408,9 +403,7 @@ export function ShortBy({ need, have, cash = false }: { need: number; have: numb
   if (have >= need) return null;
   return (
     <span className="hint short-by">
-      {inCash < 0 ? `It needs ${usd(need)}; ${purseText(inCash, cash ? null : have)}`
-        : cash ? `You have ${usd(Math.max(0, have))} in cash and need ${usd(need)}`
-        : `You have ${usd(Math.max(0, have))} in cash and credit and need ${usd(need)}`}
+      {`Need ${usd(need)}. ${inCash < 0 ? purseText(inCash, cash ? null : have) : `${cash ? "Cash" : "Cash and credit"} ${usd(Math.max(0, have))}`}.`}
     </span>
   );
 }

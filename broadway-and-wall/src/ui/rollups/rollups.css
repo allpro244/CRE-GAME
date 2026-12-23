@@ -1,6 +1,5 @@
 /* ------------------------------------------------------------------ rollups
-   The book's risk record: the maturity wall, the lease rollover, the
-   concentration bars and the realized exits. Every bar here is plain flex —
+   The book's risk record: the maturity wall and the concentration tables. Every bar here is plain flex —
    a share is a width, and a width needs no chart library. Colors come off
    the token sheet and are never the only carrier of meaning: each bar prints
    its figure beside it, and each segment prints its own. */
@@ -54,7 +53,7 @@
   font-family: var(--mono); font-variant-numeric: tabular-nums;
   font-size: 12px; color: var(--ink); white-space: nowrap;
 }
-.wall-flag { color: var(--danger); font-family: var(--serif); font-style: italic; }
+.wall-flag { color: var(--danger); }
 .roll-flag { color: var(--warning); font-family: var(--serif); font-style: italic; }
 
 /* A rollover year is one button: the whole row goes to the leasing desk. */
@@ -67,26 +66,4 @@
 .roll-fill.roll-cluster { background: var(--warning); }
 
 /* ---- concentration ---- */
-.conc-block { margin-top: 12px; }
-.conc-block:first-of-type { margin-top: 0; }
-.conc-label {
-  font-size: 11px; color: var(--ink-dim);
-margin-bottom: 5px;
-}
-.conc-bar { display: flex; gap: 1px; height: 16px; border-radius: var(--r-sm); overflow: hidden; }
-.conc-seg { min-width: 2px; }
-.conc-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 5px; font-size: 12px; color: var(--ink); }
-.conc-key { display: inline-flex; align-items: center; gap: 5px; }
-.conc-swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
-.conc-pct { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-dim); }
-
-/* ---- the realized record ---- */
-/* These rows are a record, not a menu — .tbl assumes every row opens
-   something, and a sold building opens nothing. */
-.exits-tbl tbody tr { cursor: default; }
-.exits-foot {
-  display: flex; flex-wrap: wrap; gap: 4px 22px;
-  margin-top: 8px; font-size: 12px; color: var(--ink-dim);
-}
-.exits-foot .mono { color: var(--ink); }
-.exit-pos { color: var(--success); }
+.conc-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 32px; align-items: start; }

@@ -130,13 +130,13 @@ export function supplyChain(g: GameState, k: number): { buys: Flow[]; sells: Flo
     if (v > 0) buys.push({ key: INDUSTRY_IDS[j], label: INDUSTRIES[INDUSTRY_IDS[j]].label, v, local: v * rpc[j], ind: INDUSTRY_IDS[j] });
   }
   const raw = INDUSTRIES[id].primary * x[k];
-  if (raw > 0) buys.push({ key: "primary", label: "Farms, mines and oil (out of town)", v: raw, local: 0 });
+  if (raw > 0) buys.push({ key: "primary", label: "Farms, mines and oil, imported", v: raw, local: 0 });
   const con = INDUSTRY_INDEX.construction;
   const sells: Flow[] = [
     { key: "households", label: "Households", v: b[0] },
     { key: "government", label: "City and state", v: b[2] },
-    { key: "projects", label: "Building projects", v: Math.max(0, b[3] - rpc[k] * IO_A.construction[k] * x[con]) },
-    { key: "exports", label: "Out-of-town buyers", v: b[4] },
+    { key: "projects", label: "Construction projects", v: Math.max(0, b[3] - rpc[k] * IO_A.construction[k] * x[con]) },
+    { key: "exports", label: "Exports", v: b[4] },
   ];
   for (let j = 0; j < N_IND; j++) {
     const v = rpc[k] * IO_A[INDUSTRY_IDS[j]][k] * x[j];
@@ -189,7 +189,7 @@ export function rentExposure(g: GameState, h: Holding): { rentYr: number; covere
   }
   if (!(covered > 0)) return { rentYr, covered: 0, byInd: [], byBuyer: [] };
   const label = (key: string) => key in INDUSTRIES ? INDUSTRIES[key as IndustryId].label
-    : key === "households" ? "households" : key === "government" ? "the city" : key === "projects" ? "building projects" : "out-of-town buyers";
+    : key === "households" ? "households" : key === "government" ? "the city" : key === "projects" ? "construction projects" : "exports";
   const list = (m: Map<string, number>): Flow[] => [...m.entries()].map(([key, v]) => ({ key, label: label(key), v: v / covered, ind: key in INDUSTRIES ? key as IndustryId : undefined }))
     .sort((a, b) => b.v - a.v);
   return { rentYr, covered, byInd: list(byInd), byBuyer: list(byBuyer) };

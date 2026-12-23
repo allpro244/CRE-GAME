@@ -329,7 +329,7 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
   };
   /** a building you own: from the Portfolio's list, then each answer on its file */
   const owned = async (state: string) => {
-    const row = () => all('.page-view[data-page="portfolio"] tbody tr').find((e) => e.onclick !== undefined && e.children.length > 4) ?? null;
+    const row = () => all('.page-view[data-page="portfolio"] .tbl-book tbody tr').find((e) => e.onclick !== undefined && e.children.length > 4) ?? null;
     await press(state, { kind: "open an owned building", name: "Portfolio row", find: row, ready: async () => { await cityFirst(); st().setPage("portfolio"); await sleep(300); }, done: file });
     for (const q of all(".pf-vital-btn").map((e) => text(e.querySelector(".pf-vital-q > span")))) {
       const vital = () => all(".pf-vital-btn").find((e) => text(e.querySelector(".pf-vital-q > span")) === q) ?? null;

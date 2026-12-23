@@ -5,9 +5,8 @@ import { BizLink } from "@/ui/BizSheet";
 import type { ParcelRecord } from "@/data/types";
 import { blocksOf, stacksOf } from "@/iface/gen/plates";
 import { marketedAgeM } from "@/iface/gen/leasing";
-import { longFor } from "@/ui/panels/file/read";
 import { assignTenantFloors } from "@/ui/panels/plates";
-import { sf } from "@/ui/format";
+import { monthsWord, sf } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 
 export function StackingList({
@@ -30,7 +29,10 @@ export function StackingList({
     key: string;
     floors: string;
     who: string;
-    meta: string;
+    area: number;
+    /** what a tenant pays and when it ends; how long a vacant block has been empty */
+    rent?: string;
+    when: string;
     vacant?: boolean;
     t?: Tenant;
     floorLo: number;
@@ -42,10 +44,12 @@ export function StackingList({
     if (floorLo == null || floorHi == null) continue;
     rows.push({
       key: `t:${t.name}:${t.startM}`,
-      floors: floorLo === floorHi ? `Floor ${floorLo}` : `Floors ${floorLo} to ${floorHi}`,
+      floors: floorLo === floorHi ? `${floorLo}` : `${floorLo} to ${floorHi}`,
       who: t.name,
       t,
-      meta: `${sf(t.sf)} · $${t.rentPsf.toFixed(0)}/sf · ends ${monthLabel(t.endM)}`,
+      area: t.sf,
+      rent: `$${t.rentPsf.toFixed(2)}/sf`,
+      when: monthLabel(t.endM),
       floorLo,
       floorHi,
     });
@@ -54,9 +58,10 @@ export function StackingList({
     const empty = Math.round(marketedAgeM(holding, b.use, game.month));
     rows.push({
       key: `v:${b.id}`,
-      floors: b.floorLo === b.floorHi ? `Floor ${b.floorLo}` : `Floors ${b.floorLo} to ${b.floorHi}`,
-      who: `Empty, ${b.kind === "floors" ? "whole floors" : b.kind === "remnant" ? "a leftover" : "part of a floor"}`,
-      meta: `${sf(b.sf)}${empty > 0 ? ` · empty ${longFor(empty)}` : ""}`,
+      floors: b.floorLo === b.floorHi ? `${b.floorLo}` : `${b.floorLo} to ${b.floorHi}`,
+      who: b.kind === "floors" ? "Full floor" : b.kind === "remnant" ? "Remnant" : "Partial floor",
+      area: b.sf,
+      when: empty > 0 ? monthsWord(empty) : "",
       vacant: true,
       floorLo: b.floorLo,
       floorHi: b.floorHi,
@@ -66,23 +71,27 @@ export function StackingList({
   if (vacantOnly && !rows.length) return null;
   return (
     <div className="page-section">
-      <div className="page-section-head">{vacantOnly ? "Empty floors" : "Who is on which floor"}</div>
-      <table className="tbl">
+      <div className="page-section-head">{vacantOnly ? "Vacant floors" : "Stacking plan"}</div>
+      <table className="tb">
         <thead>
           <tr>
-            <th>Floors</th><th>Occupant</th><th className="num">Space</th>
+            <th>Floor</th><th>{vacantOnly ? "Space" : "Tenant"}</th><th className="n">Area</th>
+            {!vacantOnly && <th className="n">Rent</th>}
+            <th className="n">{vacantOnly ? "Vacant for" : "Expires"}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} className={r.vacant ? "dim" : ""}>
-              <td className="mono">{r.floors}</td>
-              <td>{r.t ? <BizLink t={r.t} /> : r.who}</td>
-              <td className="num">{r.meta}</td>
+              <td>{r.floors}</td>
+              <td>{r.t ? <BizLink t={r.t} /> : vacantOnly ? r.who : `Vacant, ${r.who.toLowerCase()}`}</td>
+              <td className="n">{sf(r.area)}</td>
+              {!vacantOnly && <td className="n">{r.rent}</td>}
+              <td className="n">{r.vacant && !vacantOnly ? (r.when ? `Vacant ${r.when}` : "") : r.when}</td>
             </tr>
           ))}
           {!rows.length && (
-            <tr><td colSpan={3} className="dim">No floors let to businesses here.</td></tr>
+            <tr><td colSpan={5}>No commercial leases.</td></tr>
           )}
         </tbody>
       </table>

@@ -75,3 +75,67 @@ Dim~ 957a5d 0.9 0
 Board~ 787975 0.9 0
 Deck~ 92795d 0.9 0
 Shop~ 867f6a 0.9 0
+finish
+Cast 5a5b5e 0.85 0
+Splay 4a4b4e 0.85 0
+Board 46474a 0.92 0
+Groove 37383a 0.92 0
+Soffit 8a6a4c 0.75 0
+Frame 26282a 0.45 0.55
+Pave 84827c 0.92 0
+Gravel 7d7b77 0.98 0 gravel
+Sign 2b2c2e 0.8 0
+Splay~ 55565b 0.85 0
+Slim~ 525258 0.85 0
+Tall~ 333a39 0.85 0
+Shade~ 415051 0.85 0
+Slit~ 4e504d 0.85 0
+Wide~ 4d5353 0.85 0
+Dim~ 857150 0.9 0
+Board~ 494a4c 0.9 0
+Deck~ 856b50 0.9 0
+Lit~ 988e7e 0.9 0
+Shop~ 776b59 0.9 0
+finish
+Cast 6b4437 0.85 0
+Splay 5c3a2f 0.85 0
+Board 55352b 0.92 0
+Groove 442a22 0.92 0
+Soffit b09a7c 0.75 0
+Frame 2b2826 0.45 0.55
+Pave 9a9084 0.92 0
+Gravel 8f8478 0.98 0 gravel
+Awn 2f3a36 0.85 0
+Splay~ 67443a 0.85 0
+Slim~ 634038 0.85 0
+Tall~ 383632 0.85 0
+Shade~ 4a4845 0.85 0
+Slit~ 594d45 0.85 0
+Wide~ 565855 0.85 0
+Dim~ 8a7757 0.9 0
+Board~ 573a31 0.9 0
+Deck~ a28c6e 0.9 0
+Lit~ a9836b 0.9 0
+Shop~ 817660 0.9 0
+finish
+Cast 9c7e57 0.85 0
+Splay 876c4a 0.85 0
+Board 7d6445 0.92 0
+Groove 614d35 0.92 0
+Soffit c0ab86 0.75 0
+Frame 2f2a24 0.45 0.55
+Pave 9a9080 0.92 0
+Gravel 958a76 0.98 0 gravel
+Awn 2f4438 0.85 0
+Sign 263d31 0.8 0
+Splay~ 917756 0.85 0
+Slim~ 8a7053 0.85 0
+Tall~ 424337 0.85 0
+Shade~ 5b5f4e 0.85 0
+Slit~ 6b5f4c 0.85 0
+Wide~ 585a54 0.85 0
+Dim~ 8c7a58 0.9 0
+Board~ 7a6447 0.9 0
+Deck~ b39d79 0.9 0
+Lit~ c0a278 0.9 0
+Shop~ 8b8166 0.9 0

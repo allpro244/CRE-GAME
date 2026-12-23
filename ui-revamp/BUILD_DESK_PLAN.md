@@ -400,3 +400,31 @@ one PR; the PR says which rows it covers.
 
 All six phases are landed, and the contract price against the studio's
 estimate (the finding under 4.5) is fixed.
+
+## 8. One screen (2026-12-23)
+
+The owner asked whether the desk was perfect: enjoyable, free and yet simple.
+Five fresh testers scored it from pictures alone: 7, 6, 6, 6 and 6 out of 10.
+What held it back, and what is there now:
+
+| Was | Now |
+| --- | --- |
+| The building filled about 9% of the screen, the design cards began at its bottom edge | The building fills the middle; the drawing and the cards stand on its left, the money and Break ground on its right. Nothing on the desk scrolls the page (`file.css` "pf-room", `PropertyFile.tsx` `room`) |
+| No way back from a change | Undo and Redo, by button and by Ctrl+Z and Ctrl+Y, for every change since the lot was opened (`Build.tsx` `trails`) |
+| Figures blanked, jumped or read $0 while the engine worked | The last figures stay, dimmed, until the new ones are whole (`scheme.ts` `waiting`, `holdScheme`). A new scheme's price waits for the lender it starts with |
+| The camera never moved | It goes to the part being chosen: street front, wall or roof (`Look`) |
+| A tight market study form | A row a question, today's figure beside each box, one button that fills them all |
+| The loan slider under the lenders, gone while dragged | First in its card, and it stays |
+| Landmarks as names | Picture cards, and the ones a taller roof would reach (looks only: the desk prices no height that is not drawn) |
+| Drawing your own steps put a plain wall in place of the design | The design wears the steps: its own walls, cornices and terraces on every step (`mason/src/stack.rs`, `masonDesign.ts` `drawsForm`). A form it is not made for says "plain wall" on its card |
+| Three color sets a design | Six materials a design, Glass bank five (`mason/mats`), and the town wears them, the bold ones rarely |
+| Breaking ground: a notice and a page of figures | "You broke ground today", the building beside its calendar, and the way to watch it rise |
+
+Five fresh testers with the same rules and the same tasks scored the page with
+all this 7, 7, 7, 7 and 7. What still holds it back, in their words: the
+building stands on an empty grey floor (its real street is being built as a
+change of its own), "Street view" looks down from above, and the money side is
+written for bankers.
+
+Rules kept: no verdicts, no target, height by dragging alone, one lever open at
+a time, no use picked on a fresh lot, looks priced as the plain block.

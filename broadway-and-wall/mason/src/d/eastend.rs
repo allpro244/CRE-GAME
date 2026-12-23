@@ -26,6 +26,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let up = if lot.shape == 2 { if n >= 26 { 3 } else if n >= 9 { 2 } else { 1 } } else { 0 };
     let main = n - up;
     let base = if main >= 26 { 3 } else if main >= 6 { 2 } else { 1 };
+    k.foot(base);
     let crown = if lot.shape != 1 { 0 } else if n >= 30 { 4 } else if n >= 18 { 3 } else if n >= 8 { 2 } else { 1 };
     let shaft = main - crown;
     let cor = if lot.shape == 3 { (lot.w.min(lot.d) * 0.3).clamp(3.0, 4.6) } else { 0.0 };

@@ -98,3 +98,68 @@ WalkF 8a8783 .85 0
 DoorF 726e67 .85 0
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
+finish
+Pier 54403a .85 0 brick
+Reveal 4a3832 .85 0 brick
+Panel b0a48c .85 0
+PanelM 9b907a .85 0
+Carve 857b69 .85 0
+Sunk 7f7461 .85 0
+BlindM 988c76 .85 0
+Trim bbb098 .85 0
+Base ab9f88 .85 0 block
+Copper 57766a .55 .15
+Seam 658578 .5 .15
+Pave a09c92 .85 0
+BandF 968975 .85 0
+BayF 585653 .85 0
+TallF 383a3d .85 0
+CrownF 4e5251 .85 0
+GroundF 827e6d .85 0
+ShopF 787061 .85 0
+WalkF a09b8e .85 0
+DoorF 7f7a6e .85 0
+finish
+Pier ab9067 .85 0 brick
+Reveal 9a815b .85 0 brick
+Panel b8ac93 .85 0
+PanelM a59a82 .85 0
+Carve 8b806b .85 0
+Sunk 84745a .85 0
+BlindM 9e927b .85 0
+Trim c2b69e .85 0
+Copper 565d66 .55 .15
+Seam 676e77 .5 .15
+Canvas 5e2f2b .85 0
+Sign 3a2623 .7 0
+BandF ab9b7f .85 0
+BayF 6c675c .85 0
+TallF 545349 .85 0
+CrownF 4f5354 .85 0
+GroundF 878372 .85 0
+ShopF 7c7364 .85 0
+WalkF a59e8f .85 0
+DoorF 827c6f .85 0
+finish
+Pier 3b3a3c .85 0 brick
+Reveal 323133 .85 0 brick
+Panel 5c4f3b .85 0
+PanelM 534836 .85 0
+Carve 4a4030 .85 0
+Sunk 3f382c .85 0
+BlindM 534836 .85 0
+Trim 7b6643 .85 0
+Base 3f3e40 .85 0 block
+Copper 7d6539 .45 0
+Seam 8a7142 .45 0
+Pave 8f8c86 .85 0
+Canvas 2a3442 .85 0
+Sign 262c34 .7 0
+BandF 5b4f3f .85 0
+BayF 3c3c3c .85 0
+TallF 31373b .85 0
+CrownF 3c3e3c .85 0
+GroundF 3f4341 .85 0
+ShopF 4f4a46 .85 0
+WalkF 76726e .85 0
+DoorF 665f55 .85 0

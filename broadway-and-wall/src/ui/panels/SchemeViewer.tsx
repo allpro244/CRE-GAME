@@ -24,6 +24,9 @@ interface SchemeViewerProps {
   hold?: boolean;
   /** the building to show instead of the studio's scheme: a job's, read from its record (file/JobStage.tsx) */
   scheme?: DesignPreview;
+  /** the part of it to look at, close up, and what the design is called (NativeSchemeViewer) */
+  part?: "street" | "wall" | "top";
+  title?: string;
 }
 
 export default function SchemeViewer(props: SchemeViewerProps) {

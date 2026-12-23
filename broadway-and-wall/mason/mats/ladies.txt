@@ -170,3 +170,78 @@ Cloth c9c6bc .85 0
 Goods a8703f .85 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
+finish
+WallA c9c3b4 .85 0 board
+ShinA b3ad9d .85 0 board
+WallB bdb7a7 .85 0 board
+ShinB a7a191 .85 0 board
+WallC c4bca6 .85 0 board
+ShinC aea68f .85 0 board
+WallD b0ada4 .85 0 board
+ShinD 9a978d .85 0 board
+WallE c6c1b5 .85 0 board
+ShinE b0ab9e .85 0 board
+Rear a59f90 .85 0 board
+Trim cdc8ba .85 0
+Trim2 2f3335 .85 0
+Door 26282a .85 0
+Door2 2f4438 .85 0
+PaintA 2b2d2c .85 0
+PaintB 2f4438 .85 0
+PaintC 5e2b27 .85 0
+Tin 85847e .7 0
+PaneF 575c5e .85 0
+AreaF 7c776e .85 0
+RailF a49d90 .85 0
+WinF 87847e .85 0
+WinF2 434442 .85 0
+BedF 52613c .85 0
+finish
+WallA 8f7350 .85 0 board
+ShinA 7a6144 .85 0 board
+WallB 5a5b46 .85 0 board
+ShinB 4a4b39 .85 0 board
+WallC 74503b .85 0 board
+ShinC 603f2e .85 0 board
+WallD a08f70 .85 0 board
+ShinD 897a5f .85 0 board
+WallE 53443a .85 0 board
+ShinE 43362e .85 0 board
+Rear 7d6b54 .85 0 board
+Trim c4b897 .85 0
+Trim2 c4b897 .85 0
+Door 3a2a22 .85 0
+Door2 2f4438 .85 0
+PaintA 3a2a22 .85 0
+PaintB 2f4438 .85 0
+PaintC 52261f .85 0
+PaneF 5e6261 .85 0
+AreaF 7e7870 .85 0
+RailF 9f947c .85 0
+WinF 8c8878 .85 0
+WinF2 77776d .85 0
+BedF 53623c .85 0
+finish
+WallA 46525d .85 0 board
+ShinA 3a444d .85 0 board
+WallB 4c5e52 .85 0 board
+ShinB 3e4d43 .85 0 board
+WallC 727b80 .85 0 board
+ShinC 60686c .85 0 board
+WallD 2f3b48 .85 0 board
+ShinD 26303a .85 0 board
+WallE 808a7c .85 0 board
+ShinE 6b7468 .85 0 board
+Rear 7b807d .85 0 board
+Trim cbc8bd .85 0
+Trim2 cbc8bd .85 0
+Door2 26282a .85 0
+PaintA 2f3335 .85 0
+PaintB 4a2f2b .85 0
+PaintC 26364a .85 0
+PaneF 636769 .85 0
+AreaF 7e786f .85 0
+RailF a39d92 .85 0
+WinF 918d87 .85 0
+WinF2 848077 .85 0
+BedF 53623c .85 0

@@ -32,6 +32,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let less = |s: &Side| if bay == 0.0 { *s } else if s.main() { s.part(bay, s.l) } else if s.street() { s.part(0.0, s.l - bay) } else if s.o[0] < -0.5 { s.part(0.0, s.l - TURN) } else { s.part(TURN, s.l) };
     let glass: Vec<Front> = ss.iter().map(|s| front(&less(s))).collect();
     let base = if n >= 9 { 2 } else { 1 };
+    k.foot(base);
     street(&mut k, &glass, lot.ground, base, slim);
     let high = 1.7 + 1.6 * ((n - 6) as f64 / 20.0).clamp(0.0, 1.0);
     let roof = k.z(main);

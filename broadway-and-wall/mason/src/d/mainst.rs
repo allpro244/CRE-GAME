@@ -79,7 +79,7 @@ struct B<'a> { m: &'a mut Mesh, rnd: Rand, w: f64, d: f64, n: usize, sh: u8, gr:
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let (w, d, sh, gr) = (lot.w, lot.d, lot.shape, lot.ground);
     m.soft.push("Green".into());
-    let strip = [0.95, 2.45, 2.15][gr as usize - 1];
+    let strip = if lot.raised { 0.35 } else { [0.95, 2.45, 2.15][gr as usize - 1] };
     let mut side: f64 = if sh == 2 && gr > 1 { strip } else { 0.8 };
     if sh == 2 && gr > 1 { side = side.min(w * 0.13).min(if gr == 3 { 2.15 } else { 1.95 }) }
     let mut b = B { m, rnd: Rand::new(7), w, d, n: lot.floors.max(1) as usize, sh, gr, strip, side, x0: -w / 2.0 + 0.35, x1: w / 2.0 - side, y0: -d / 2.0 + strip, y1: d / 2.0 - 0.35, area: 0.0, lite: w < 14.0, bare: false, mute: false, bay: 4.3, own: "BrickB", info: Info::default() };
@@ -89,6 +89,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     if sh == 2 { b.corner() } else { b.row() }
     b.info.area = b.area;
     b.info.pave = PV;
+    b.info.foot = crate::Foot { floors: 1, z: GH, each: FL };
     std::mem::take(&mut b.info)
 }
 

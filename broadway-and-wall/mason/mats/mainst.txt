@@ -113,3 +113,88 @@ Plate~ c9bfa9 0.9 0
 Paint~ 868e8d 0.9 0
 Slate 72828c 0.8 0 brick
 Lawn 789650 0.95 0 leaf
+finish
+BrickA c3bcab 0.9 0 brick
+BrickB 5f6467 0.9 0 brick
+BrickC 938f86 0.9 0 brick
+Trim cac4b4 0.85 0
+Cornice 34383a 0.8 0
+Frame 26282a 0.6 0.1
+Canvas 2f3133 0.9 0
+Timber 8a6a48 0.85 0 board
+Copper 5f6a6c 0.6 0.2
+Accent 6b2f2a 0.9 0
+Warm d9b57e 0.9 0
+Paint 6b6d6c 0.9 0
+DarkA 9d9788 0.9 0
+DarkB 4c5053 0.9 0
+DarkC 75726a 0.9 0
+Canvas~ 817c7a 0.9 0
+Accent~ 887f7f 0.9 0
+Shop~ 898e66 0.9 0
+ShopF 8b8266 0.9 0
+Roof~ 88847d 0.9 0
+RoofB~ 807971 0.9 0
+Green~ 77764a 0.9 0
+Timber~ 876c4d 0.9 0
+Pane~ 676a70 0.9 0
+PaneB~ 4f555c 0.9 0
+Cornice~ 60625e 0.9 0
+Plate~ d1cbb9 0.9 0
+Paint~ 8b908e 0.9 0
+Slate 5a6068 0.8 0 brick
+finish
+BrickA 47584d 0.9 0 brick
+BrickB bfb08b 0.9 0 brick
+BrickC 6a4a3c 0.9 0 brick
+Trim c9be9f 0.85 0
+Cornice 33483d 0.8 0
+Frame 26302b 0.6 0.1
+Canvas 6b2f2a 0.9 0
+Copper 5d7468 0.6 0.2
+Accent 4a5a44 0.9 0
+Paint 6f8a76 0.9 0
+DarkA 394a40 0.9 0
+DarkB 9d9070 0.9 0
+DarkC 553b30 0.9 0
+Canvas~ 8e796c 0.9 0
+Accent~ 818677 0.9 0
+Shop~ 909060 0.9 0
+ShopF 928361 0.9 0
+Roof~ 89857c 0.9 0
+Green~ 897d49 0.9 0
+Timber~ 9b7147 0.9 0
+Pane~ 686b6b 0.9 0
+PaneB~ 505458 0.9 0
+Cornice~ 4e5c51 0.9 0
+Plate~ c5bea3 0.9 0
+Paint~ 8c9b8a 0.9 0
+Slate 5f6468 0.8 0 brick
+finish
+BrickA 8d5139 0.9 0 brick
+BrickB 523c36 0.9 0 brick
+BrickC ab9067 0.9 0 brick
+Trim c9bd9d 0.85 0
+Cornice 5b3a2c 0.8 0
+Frame 3a302a 0.6 0.1
+Canvas 2f4560 0.9 0
+Copper 5d7468 0.6 0.2
+Accent 5c2a27 0.9 0
+Paint 5d6a70 0.9 0
+DarkA 834f37 0.9 0
+DarkB 43312c 0.9 0
+DarkC 8c7654 0.9 0
+Canvas~ 817c79 0.9 0
+Accent~ 847b6f 0.9 0
+Shop~ 908e5d 0.9 0
+ShopF 8f8363 0.9 0
+Roof~ 89857c 0.9 0
+RoofB~ 827a72 0.9 0
+Green~ 89804b 0.9 0
+Timber~ 9a7147 0.9 0
+Pane~ 6a6b6b 0.9 0
+PaneB~ 4f5457 0.9 0
+Cornice~ 6f5344 0.9 0
+Plate~ cdbc9e 0.9 0
+Paint~ 858a85 0.9 0
+Slate 565d66 0.8 0 brick

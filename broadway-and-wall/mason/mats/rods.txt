@@ -71,3 +71,32 @@ Pane a9bcbd 0.2 0
 AwnA b29671 0.8 0
 AwnB 8a8e89 0.8 0
 AwnC 859076 0.8 0
+finish
+Rod 3f4144 0.45 0
+Steel 8a8d8e 0.45 0.05
+Stone 8e8a85 0.8 0 block
+Pave 9a9790 0.9 0
+Warm b08d45 0.6 0
+Deep 77603a 0.6 0
+AwnA b29671 0.8 0
+AwnB 727678 0.8 0
+AwnC 6c7862 0.8 0
+finish
+Rod 50606c 0.45 0
+Steel c2c5c6 0.45 0.05
+Stone b5b3ab 0.8 0 block
+Pave a5a39b 0.9 0
+Warm 8a5a3c 0.6 0
+Deep 5f3f2c 0.6 0
+AwnB 868c8a 0.8 0
+AwnC 818e78 0.8 0
+finish
+Rod b08a55 0.45 0
+Steel 4a4640 0.45 0.05
+Stone b5a78c 0.8 0 block
+Pave a99d88 0.9 0
+Warm 3f5a4c 0.6 0
+Deep 2c4035 0.6 0
+AwnA 808d83 0.8 0
+AwnB 86857a 0.8 0
+AwnC 818766 0.8 0

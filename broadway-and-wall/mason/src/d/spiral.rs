@@ -678,6 +678,7 @@ impl S<'_> {
         let (x, y) = (self.w / 2.0, self.d / 2.0);
         self.boxy("Pave", [-x, -y, x, y], 0.0, self.pz, "b");
         self.info.pave = self.pz;
+        self.info.foot = crate::Foot { floors: self.fb as u32, z: self.fb as f64 * FL, each: FL };
         let (zh, r) = (self.hz as f64 * FL, self.r);
         self.under("Soffit", r, zh - 0.7);
         for (k, s) in sides(r).iter().enumerate() {
@@ -969,7 +970,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         m, w, d, n, shape: lot.shape, ground: lot.ground, nx, ny, r, bx: (r[2] - r[0]) / nx as f64, by: (r[3] - r[1]) / ny as f64,
         fb, hz: if n < 36 { 2 } else { 3 }, pz: 0.15, st: if n < 45 { 2 } else { 3 }, cells: vec![true; (nx * ny * n) as usize], tall: vec![lot.shape == 1; (nx * ny * n) as usize], tech: vec![], big: w * d > 1500.0, info: Info::default(),
     };
-    match lot.shape { 1 => s.spiral(), 2 => s.cascade(), _ => s.setback() }
+    match lot.shape { _ if lot.step() => {} 1 => s.spiral(), 2 => s.cascade(), _ => s.setback() }
     // the louvred floors, one group of the wall high: in the middle, on a very tall tower at two thirds as well
     if n >= 20 { let t = s.snap((n - fb) as f64 * if n > 55 { 0.36 } else { 0.46 }); s.tech.extend(t..t + s.st); }
     if n > 55 { let t = s.snap((n - fb) as f64 * 0.74); s.tech.extend(t..t + s.st); }

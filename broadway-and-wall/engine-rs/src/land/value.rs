@@ -437,19 +437,26 @@ pub fn each_likely_height(u: usize, top: f64, bend: f64, at: &mut dyn FnMut(f64)
     let top = max(1.0, top.floor()) as i64;
     let bend = min(bend, 1e6) as i64;
     let frames: &[(i64, i64)] = if u == MULTIFAMILY { &[(1, 3), (4, 7), (8, i64::MAX)] } else { &[(1, 4), (5, 7), (8, i64::MAX)] };
+    let mut seen = Seen { got: [(0, 0.0); 64], n: 0 };
     for &(a, b) in frames {
         if a > top { break; }
         let b = min(b as f64, top as f64) as i64;
-        if bend > a && bend <= b { climb(a, bend - 1, at); climb(bend, b, at); } else { climb(a, b, at); }
+        // (a climb that stopped short of the bend has not seen what lies past it; one that went by it has)
+        if climb(a, b, &mut seen, at) < bend && bend <= b { climb(bend, b, &mut seen, at); }
     }
 }
-fn climb(lo: i64, hi: i64, at: &mut dyn FnMut(f64) -> f64) {
-    let mut seen: [(i64, f64); 40] = [(0, 0.0); 40];
-    let mut n = 0;
+/// The heights already asked about on this lot, and what each earns.
+struct Seen { got: [(i64, f64); 64], n: usize }
+/// The best height it finds.
+fn climb(lo: i64, hi: i64, seen: &mut Seen, at: &mut dyn FnMut(f64) -> f64) -> i64 {
+    let mut best = (f64::NEG_INFINITY, lo);
     let mut f = |x: i64| -> f64 {
-        if let Some(s) = seen[..n].iter().find(|s| s.0 == x) { return s.1; }
-        let v = at(x as f64);
-        if n < seen.len() { seen[n] = (x, v); n += 1; }
+        let v = match seen.got[..seen.n].iter().find(|s| s.0 == x) { Some(s) => s.1, None => {
+            let v = at(x as f64);
+            if seen.n < seen.got.len() { seen.got[seen.n] = (x, v); seen.n += 1; }
+            v
+        } };
+        if v > best.0 { best = (v, x); }
         v
     };
     // up in widening steps until it has fallen twice (one fall can be a rounded month or a rounded foot), then in
@@ -473,6 +480,7 @@ fn climb(lo: i64, hi: i64, at: &mut dyn FnMut(f64) -> f64) {
         if f(x) >= f(y) && f(x) > f64::NEG_INFINITY { b = y; } else { a = x; }
     }
     for x in a..=b { f(x); }
+    best.1
 }
 
 pub fn queue_factor(m: &Market, u: usize, psf: f64) -> f64 {
@@ -860,15 +868,19 @@ pub fn expected_tender_ratio(m: &Market, gsf: f64) -> f64 {
     if r.is_finite() && r > 0.0 { r } else { 1.0 }
 }
 
+/// How finely the height search looks, not a rule of the game: past a bend of `d` a tower's added floors cost `d` less, and take that
+/// back as they rise (HEIGHT_COST_FLATS, 0.10), so what lies there is worth at most d x d / (2 x 0.10) of the building's cost:
+/// under half a percent at 0.03.
+const BEND_MIN: f64 = 0.03;
 /// THE JOB SIZE WHERE THE BID STOPS CLIMBING, gross feet. A job too large for the town's own builders to bond goes to one from out
 /// of town, dearer, and from there up a larger job costs no more a foot to have built. So a tower can pay past that size where a
 /// building just short of it does not. The struck size where the climb slows the most (in the log of the size, as
-/// expected_tender_ratio reads between them); none where the bid never slows.
+/// expected_tender_ratio reads between them); none where that is under BEND_MIN.
 pub fn tender_bend(m: &Market) -> Option<f64> {
     let t = m.tenderExp.as_ref()?;
     *t.bend.get_or_init(|| {
         let slope = |i: usize| (t.markup[i] - t.markup[i - 1]) / log(t.loads[i] / t.loads[i - 1]);
-        let mut most = (0.0, None);
+        let mut most = (BEND_MIN, None);
         for i in 1..t.loads.len().saturating_sub(1) {
             let slows = slope(i) - slope(i + 1);
             if slows > most.0 { most = (slows, Some(t.loads[i] * GC_JOB_SF)); }

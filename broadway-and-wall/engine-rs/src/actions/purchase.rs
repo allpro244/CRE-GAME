@@ -235,7 +235,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
                 qt::product_by_id(&l.product).map_or("", |p| p.lender), crate::fmt::number_to_string(l.ratePct.0)),
             None => ", all cash".into(),
         };
-        let text = format!("{} has taken {} at {}{loan_txt}{}.", buy::describe_firm(s, true), rec.address, money(price), if off_market { ", off market" } else { "" });
+        let text = format!("{} acquired {} for {}{loan_txt}{}.", buy::firm_name(s), rec.address, money(price), if off_market { ", off market" } else { "" });
         n.news.insert(0, NewsItem { q: n.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
     }
     {

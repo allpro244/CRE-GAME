@@ -786,3 +786,22 @@ So nearly all of it was the lenders, and it is more than won back.
 `tools/month-work.mjs` counts the same thing on a saved game in `engine-rs/regress`, and CI's `month-work` job runs it on every
 engine pull request. It repeats to a tenth of a percent on any machine; over 3% more than `regress/work.json` fails it, with
 the functions that grew. A change worth its cost records the new count and the reason in the same pull request.
+
+## 30. A firm's loans found without walking the city's book (2026-12-23)
+
+Asking what one firm owes read every loan in town, some 7,000 times in the part of a month only one core can play. Counted in
+instructions it looked small. Timed, it was 6% of that part: the loans lie far apart in memory, and the borrower's name
+farther still. `JsMap::rows_of` keeps a short number for each row's borrower, side by side, and reads the name only where the
+number fits. Rows added, replaced or taken away through the map take their number with them; the one place that renames a
+borrower in place (a merger) drops them all. With debug checks on, every answer is compared with the full walk.
+
+| Great City at year 20, a month, cloud host, relative only | before | this |
+|---|---|---|
+| four cores | 785 ms | 754 ms (4% less) |
+| one core | 1,425 ms | 1,383 ms (3% less) |
+
+What one core plays alone, by time (on many cores this is most of a month): the firms' turn 27%, the review of the tape 22%,
+the household register 22%, the street's month 9%, all else under 4% a step. Inside them no function is over 4% but the
+household register itself (9%). So more cores past about eight add little, and what is left comes in ones and twos of a percent.
+
+Tried for the Windows build and left out: one codegen unit with fat LTO, within the noise on one core and on four.

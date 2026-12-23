@@ -458,7 +458,10 @@ fn rows_at<'a, X>(s: &GameState, id: &str, list: &'a [X], book: Book, mine: impl
     out
 }
 /// The firm's loans on the city's book, by their deeds.
-pub(super) fn loans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a (String, CityLoan)> { rows_at(s, id, s.cityLoans.as_ref().map_or(&[][..], |l| &l.0), Book::Loans, |x| same_id(&x.1.obligorId, id)) }
+pub(super) fn loans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a (String, CityLoan)> {
+    let Some(l) = &s.cityLoans else { return Vec::new() };
+    on_books(s, id, Book::Loans, |b| b.iter().map(|&i| &l.0[i as usize]).collect()).unwrap_or_else(|| l.rows_of(id, |x| &x.obligorId))
+}
 /// The firm's plans and its jobs under way (an orphaned one too).
 pub(super) fn plans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a GameStateCityPlansItem> { rows_at(s, id, s.cityPlans.as_deref().unwrap_or(&[]), Book::Plans, |x| x.firmId.as_deref().is_some_and(|f| same_id(f, id))) }
 pub(super) fn jobs_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a GameStateCityJobsItem> { rows_at(s, id, s.cityJobs.as_deref().unwrap_or(&[]), Book::Jobs, |x| x.firmId.as_deref().is_some_and(|f| same_id(f, id))) }

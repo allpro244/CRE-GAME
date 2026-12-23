@@ -249,7 +249,7 @@ impl<'a> Regular<'a> {
     }
     /// A competing firm's.
     pub fn firm(s: &'a GameState, id: &str) -> Self {
-        Self::of(s.cityLoans.iter().flat_map(|l| &l.0).map(|(_, x)| x).filter(|x| x.obligorId == id && x.heldBy.is_none() && x.balance.0 > 0.0)
+        Self::of(room::loans_of(s, id).into_iter().map(|(_, x)| x).filter(|x| x.heldBy.is_none() && x.balance.0 > 0.0)
             .map(|x| (x.lender.as_str(), x.dflt == Some(true) || x.arrearsMs.is_some_and(|v| v.0 > 0.0))))
     }
     /// A private owner's.

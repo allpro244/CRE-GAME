@@ -1010,9 +1010,10 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   return (
     <div className="pf-fin" aria-busy={pending}>
       <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
-        <thead><tr><th>Lender</th><th>Terms</th><th className="n"><Gloss term="LTV" /></th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th></tr></thead>
+        <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
         <tbody>
-          {choices.filter((p) => showAll || quoteOf(p.id).principal > 0 || p.id === picked).map((p) => {
+          {choices.filter((p) => showAll || quoteOf(p.id).principal > 0 || p.id === picked)
+            .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).ratePct - quoteOf(b.id).ratePct).map((p) => {
             const q = quoteOf(p.id);
             const desk = lenderByName(game, p.lender);
             const sp = desk ? stayingPower(game, desk) : null;
@@ -1021,13 +1022,12 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
               <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
                 <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
                   {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>, {sp.word}</span>}</label></td>
-                <td>{loanWords(p)}</td>
-                {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{q.allInPct.toFixed(2)}%</td></>}
+                {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{((100 * q.pointsFee) / q.principal).toFixed(2)}</td><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td></>}
               </tr>
             );
           })}
           <tr className={picked === "cash" ? "on" : ""} onClick={() => setProduct("cash")}>
-            <td colSpan={5}><label><input type="radio" name={`lender-${bbl}`} checked={picked === "cash"} onChange={() => setProduct("cash")} />All cash</label></td>
+            <td colSpan={4}><label><input type="radio" name={`lender-${bbl}`} checked={picked === "cash"} onChange={() => setProduct("cash")} />All cash</label></td>
           </tr>
         </tbody>
       </table>
@@ -1044,7 +1044,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
         </div>
       )}
       {!pending && noLoan && <div className="pf-buy-small">{noLoan}</div>}
-      {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanFacts(prodDef)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
+      {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanWords(prodDef)}, {selected.allInPct.toFixed(2)}% <Gloss term="all-in rate">all-in</Gloss>. {loanFacts(prodDef)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
       {!pending && allNegLev && <div className="pf-buy-small pf-bad"><Gloss term="negative leverage">Negative leverage</Gloss>: cheapest loan {cheapest!.allInPct.toFixed(2)}% all-in, going-in cap {fixed(goingInPct, 2)}%.</div>}
       {!pending && (
         <div className="pf-buy-pair">

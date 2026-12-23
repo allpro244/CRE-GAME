@@ -21,7 +21,7 @@ use super::tables as T;
 #[derive(Clone, Copy, PartialEq)]
 pub struct Product {
     /// its place in PRODUCT_ROWS
-    at: usize,
+    pub(super) at: usize,
     pub id: &'static str, pub lender: &'static str, pub floating: bool, pub term_m: f64, pub io_m: f64, pub amort_years: f64,
     pub max_ltv: f64, pub min_dscr: f64, pub debt_yield: f64, pub min_loan: f64, pub max_loan: f64,
     pub window: bool, pub bridge: bool, pub mezz: bool, pub min_condition: &'static str, pub classes: &'static str,
@@ -238,7 +238,7 @@ pub(super) struct Sheet {
     index: f64,
     benchmark: f64,
     standards: f64,
-    minimum: f64,
+    pub(super) minimum: f64,
     open: bool,
 }
 
@@ -250,9 +250,14 @@ impl Sheet {
     /// ...and all in, to an owner that keeps the building a typical time (`carried_cost`).
     fn all_in(&self, spread: f64) -> f64 { spread + carried_cost(&self.product, spread, self.benchmark, T::HOLD_YR) }
     fn ladder(&self) -> &[f64; REACHES.len()] { self.ladder.get_or_init(|| REACHES.map(|l| self.all_in(self.spread_at(l)))) }
+    /// Whether `o` is this very sheet (sheets are kept by all they were made of, and numbered).
+    pub(super) fn same(&self, o: &Sheet) -> bool {
+        self.id == o.id || (self.product == o.product && self.open == o.open && [self.cut, self.coupon, self.cap, self.budget, self.index, self.benchmark, self.standards, self.minimum, self.scale.unwrap_or(-1.0), self.base.v.sigma, self.base.v.mu, self.base.left, self.base.k_over_y]
+            .iter().zip([o.cut, o.coupon, o.cap, o.budget, o.index, o.benchmark, o.standards, o.minimum, o.scale.unwrap_or(-1.0), o.base.v.sigma, o.base.v.mu, o.base.left, o.base.k_over_y]).all(|(a, b)| a.to_bits() == b.to_bits()))
+    }
     /// No more than this, whatever the rest of its tests say: the policy ceiling, the coverage at its cheapest coupon
     /// and the income over the loan.
-    fn at_most(&self, price: f64, noi_yr: f64, klass: Option<&str>) -> f64 {
+    pub(super) fn at_most(&self, price: f64, noi_yr: f64, klass: Option<&str>) -> f64 {
         let p = &self.product;
         let (loose, shut) = (max(0.0, self.standards), max(0.0, -self.standards));
         let dy = p.debt_yield * (if klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
@@ -261,7 +266,7 @@ impl Sheet {
 
     /// The sheet as the books stand. All it takes of the state is in `key`, by its bits, and the rest is worked out of
     /// those numbers, so the sheet kept for the same ones is this sheet whatever was written since it was made.
-    fn of(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Arc<Self> {
+    pub(super) fn of(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Arc<Self> {
         // a NaN no sum gives: the desk's price has no such class
         const NONE: u64 = 0x7ff8_dead_0000_0001;
         type Key = [u64; 17];
@@ -452,7 +457,7 @@ pub fn street_quote_why(s: &GameState, p: &Product, price: f64, noi_yr: f64, kla
 /// The quote a sheet gives, remembered on all it takes: the sheet, the price and income, the plan's value where the
 /// sheet reads one, and what it asks of the class and the condition. The month asks the desks the same quote again and
 /// again (a balloon's gap and a firm's line in every round of bids).
-fn quote_on(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> (f64, f64, &'static str) {
+pub(super) fn quote_on(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> (f64, f64, &'static str) {
     const N: usize = 2048;
     #[derive(Clone, Copy)]
     struct Told { key: [u64; 4], principal: f64, rate: f64, why: &'static str }
@@ -541,6 +546,14 @@ pub(super) fn sheets_for(noi_yr: f64, klass: Option<&str>) -> impl Iterator<Item
     let sheets: &'static [&'static str] = if noi_yr > 0.0 { &["cordage", "savings", "harbor", "conduit", "agencyFixed", "bowline", "savings25", "ashford", "pelican", "harborFloat", "savingsFloat", "agencyArm"] } else { &LAND_SHEETS };
     sheets.iter().filter_map(|id| product_by_id(id)).filter(move |p| p.classes.is_empty() || klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)))
 }
+/// ...each of them that is open and whose lender still stands, with the lender's place on the list.
+pub(super) fn writers<'a>(s: &'a GameState, noi_yr: f64, klass: Option<&'a str>) -> impl Iterator<Item = (Product, usize)> + 'a {
+    let ls = s.lenders.as_deref().unwrap_or(&[]);
+    sheets_for(noi_yr, klass).filter_map(move |p| {
+        let k = ls.iter().position(|l| l.name == p.lender)?;
+        (ls[k].failedM.is_none() && window_open(s, &p)).then_some((p, k))
+    })
+}
 /// rivalDebt.ts deskQuotes: every open sheet's quote on this building, the cheapest to a typical owner first (each over its
 /// own benchmark, `spread_of`, with its fees and exit cost, `carried_cost`).
 pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> Vec<DeskQuote> {
@@ -577,11 +590,12 @@ const STANDING_SHEETS: [&str; 11] = ["conduit", "agencyFixed", "savings", "harbo
 /// The opening's books are struck before any lender's are, so month 0 asks for no room.
 pub(super) fn spare_of(s: &GameState, l: &crate::state::types::Lender) -> f64 {
     if s.month.0 == 0.0 { return f64::INFINITY; }
-    min(super::rivaldebt::name_limit(s, l), l.capital.0 / max(0.01, super::rivaldebt::target_capital(&l.name)) - l.book.0)
+    min(super::rivaldebt::name_limit(s, l), super::rivaldebt::capital_left(l))
 }
 /// Every lender that would write on a building of this class today, with what it has left to lend.
 pub(super) struct Shelf(Vec<(Arc<Sheet>, f64)>);
 impl Shelf {
+    pub(super) fn same(&self, o: &Shelf) -> bool { self.0.len() == o.0.len() && self.0.iter().zip(&o.0).all(|(a, b)| a.0.same(&b.0) && a.1.to_bits() == b.1.to_bits()) }
     pub(super) fn of(s: &GameState, klass: Option<&str>, condition: Option<&str>) -> Self {
         let ls = s.lenders.as_deref().unwrap_or(&[]);
         Self(STANDING_SHEETS.iter().filter_map(|id| {
@@ -660,7 +674,11 @@ impl Shelf {
 /// What a building loan costs at a leverage, all in and on the ten-year's clock: the cheapest open lender's (the debt
 /// fund's where no other lends).
 pub fn going_rate_pct(s: &GameState, ltv: f64) -> f64 {
-    let least = Shelf::of(s, None, None).least(ltv).unwrap_or_else(|| {
+    match super::lendtape::tape(s) { Some(t) => t.going_rate_pct(s, ltv), None => going_rate_on(s, &Shelf::of(s, None, None), ltv) }
+}
+/// ...on the lenders open to a building of no class.
+pub(super) fn going_rate_on(s: &GameState, shelf: &Shelf, ltv: f64) -> f64 {
+    let least = shelf.least(ltv).unwrap_or_else(|| {
         let p = product_by_id("cordage").expect("the debt fund");
         let spread = product_spread(s, &p, Some(max(0.05, ltv)), None);
         spread + carried_cost(&p, spread, short_index_of(&s.econ), T::HOLD_YR)

@@ -89,30 +89,33 @@ export function DistrictMap({ k, parcels, subs }: { k: BuiltClass; parcels: Parc
   };
   const row = on ? byDist.get(on) : undefined;
   const leg = row?.m.legs[k];
-  const pts = (v: number) => `${Math.abs(v * 100).toFixed(1)} pts ${v >= 0 ? "above" : "below"}`;
+  const pts = (v: number) => `${Math.abs(v * 100).toFixed(1)} pts ${v >= 0 ? "over" : "under"} average`;
 
   return (
     <div className="dm">
       <canvas ref={ref} className="dm-map" style={{ width: "100%", maxWidth: W, aspectRatio: `${W} / ${H}` }} role="img"
-        aria-label={`${SECTOR_LABEL[k]}: empty space by block, against the average of the blocks shown`}
+        aria-label={`${SECTOR_LABEL[k]}: vacancy by block vs average`}
         onMouseMove={(e) => setHover(near(e))} onMouseLeave={() => setHover(null)}
         onClick={(e) => { const d = near(e); setPick(d === pick ? null : d); }} />
       <div className="dm-side">
         <div className="mt-key">
-          {SECTOR_LABEL[k]}: empty space in each block, against {(town * 100).toFixed(1)}% across the blocks shown.{" "}
-          <span className="dm-sw dm-tight" />{BAND * 100} points or more below · <span className="dm-sw dm-level" />about the same · <span className="dm-sw dm-loose" />{BAND * 100} points or more above
-          · faint: under {(MIN_SF).toLocaleString()} sf in the block. Click a block to keep it in view.
+          Vacancy vs {(town * 100).toFixed(1)}% average. <span className="dm-sw dm-tight" />{BAND * 100} pts or more below <span className="dm-sw dm-level" />Near average <span className="dm-sw dm-loose" />{BAND * 100} pts or more above.
+          Faint: under {(MIN_SF).toLocaleString()} sf. Click a block to pin it.
         </div>
         {row && leg ? (
-          <div className="mq-figs dm-figs">
-            <div className="mq-fig"><span className="mt-k">Block</span><span className="mq-v">{row.m.district.split("|")[1]}</span><span className="mq-sub">{row.m.name}</span>{pick && <span className="mq-sub">kept in view · click again to let go</span>}</div>
-            <div className="mq-fig"><span className="mt-k">All space</span><span className="mq-v">{leg.sf >= 1e6 ? `${(leg.sf / 1e6).toFixed(2)}M sf` : leg.sf > 0 ? `${Math.round(leg.sf / 1e3)}k sf` : "none"}</span></div>
-            <div className="mq-fig"><span className="mt-k">Empty</span><span className="mq-v">{leg.sf > 0 ? `${(row.v * 100).toFixed(1)}%` : "—"}</span>{leg.sf > 0 && <span className="mq-sub">{pts(row.v - town)} the average</span>}</div>
-            <div className="mq-fig"><span className="mt-k">Average rent</span><span className="mq-v">{leg.sf > 0 ? `$${legRent(leg).toFixed(2)}` : "—"}</span><span className="mq-sub">a year per sf</span></div>
-            <div className="mq-fig"><span className="mt-k">Demand</span><span className="mq-v">{leg.sf > 0 ? legDemand(leg).toFixed(0) : "—"}</span><span className="mq-sub">out of 100</span></div>
-            <div className="mq-fig"><span className="mt-k">Vacant lots</span><span className="mq-v">{row.m.vacantLots}</span></div>
-          </div>
-        ) : <div className="mt-empty">Point at a block for its figures.</div>}
+          <table className="tb">
+            <thead><tr><th>{row.m.name}, block {row.m.district.split("|")[1]}{pick ? ", pinned" : ""}</th><th /></tr></thead>
+            <tbody>
+              <tr><td>Inventory</td><td className="n">{leg.sf > 0 ? `${Math.round(leg.sf).toLocaleString()} sf` : "None"}</td></tr>
+              {leg.sf > 0 && <>
+                <tr><td>Vacancy</td><td className="n">{(row.v * 100).toFixed(1)}%, {pts(row.v - town)}</td></tr>
+                <tr><td>Average rent</td><td className="n">${legRent(leg).toFixed(2)}/sf</td></tr>
+                <tr><td>Demand</td><td className="n">{legDemand(leg).toFixed(0)} of 100</td></tr>
+              </>}
+              <tr><td>Vacant lots</td><td className="n">{row.m.vacantLots}</td></tr>
+            </tbody>
+          </table>
+        ) : <div className="mt-empty">Point at a block for its figures</div>}
       </div>
     </div>
   );

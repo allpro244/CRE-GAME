@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
-import { cashSplit, lenderHealth, capitalRatio, lenderBlurb, stayingPower, lenderConstitution, lenderPressure, marketDepositRate } from "@/iface/gen/lenders";
+import { cashSplit, lenderHealth, capitalRatio, stayingPower, lenderConstitution, lenderPressure, marketDepositRate } from "@/iface/gen/lenders";
 import type { Lender } from "@/shared/engineTypes";
 import { statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, nameLimit, lenderRoom, lendingDesks, lenderRelOf, relDiscount, creditDiscount, regularOff, underwritingStandards, standardsWord, productSpread, onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
@@ -13,9 +13,9 @@ import { cityLoanBook } from "@/iface/gen/loanbook";
 import { lineLender } from "@/iface/gen/credit";
 import { workoutMood, deskCondition } from "@/iface/gen/workout";
 import { LineChart } from "@/ui/Chart";
-import { usd } from "@/ui/format";
-import { bankStatement } from "@/ui/panels/NotesPage";
-import { yearsWord } from "@/ui/panels/RefiDesk";
+import { Gloss } from "@/ui/Glossary";
+import { cover, usd } from "@/ui/format";
+import { bankStatement, type StatementRow } from "@/ui/panels/NotesPage";
 import { useDeskView, openViewOn } from "@/ui/deskView";
 import { CreditView } from "@/ui/panels/CreditView";
 import type { LendingDesk } from "@/iface/gen/debt";
@@ -45,41 +45,80 @@ export function BankLink({ name, children }: { name: string; children?: React.Re
   const isDesk = useStore((s) => !!s.game?.lenders?.some((l) => l.name === name));
   if (!isDesk) return <>{children ?? name}</>;
   return (
-    <a className="lnk" onClick={(e) => { e.stopPropagation(); openBank(name); }} title={`Open ${name}`}>
+    <a className="lnk" onClick={(e) => { e.stopPropagation(); openBank(name); }}>
       {children ?? name}
     </a>
   );
 }
 
 const pc = (x: number, d = 1) => `${(x * 100).toFixed(d)}%`;
-const pts = (x: number) => `${x.toFixed(2)} points`;
-const signedPts = (x: number) => `${x < 0 ? "−" : "+"}${pts(Math.abs(x))}`;
+/** A rate difference, 0.25 in: "25 bps". */
+export const bps = (x: number) => `${Math.round(Math.abs(x) * 100)} bps`;
+export const signedBps = (x: number) => `${Math.round(x * 100) < 0 ? "−" : "+"}${bps(x)}`;
+/** A coverage figure, blank where there is none. */
+export const times = (x: number | null | undefined) => x === null || x === undefined || !Number.isFinite(x) ? "" : cover(x, "x");
+/** A loan term in months: "18 mo", "7 yr". */
+export const termWord = (m: number) => m % 12 ? `${m} mo` : `${m / 12} yr`;
+export const recourseWord = (r: boolean | undefined) => r ? "Recourse" : "Non-recourse";
 export const classWord = (k: string) => k === "multifamily" ? "apartments" : k;
-const STATUS_WORD: Record<string, string> = { current: "Paying", watch: "At risk", default: "In default", workout: "In default", swept: "Cash sweep", "cash sweep": "Cash sweep", due: "Due now" };
+const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+const STATUS_WORD: Record<string, string> = { current: "Current", construction: "Under construction", watch: "At risk", default: "In default", workout: "In default", swept: "Cash sweep", "cash sweep": "Cash sweep", due: "Due now" };
 export const statusWord = (s: string) => STATUS_WORD[s] ?? s;
-const LOAN_WORD: Record<string, string> = { senior: "Mortgage", mezz: "Mezzanine loan", construction: "Construction loan", line: "Line of credit", facility: "Portfolio facility" };
+const LOAN_WORD: Record<string, string> = { senior: "Mortgage", mezz: "Mezzanine", construction: "Construction", line: "Line of credit", facility: "Portfolio facility" };
 /** How a loan was lost, said plainly (the engine's own short form otherwise). */
 const LOSS_WORD: Record<string, string> = {
-  "short sale": "sold for less than was owed", "keys handed back": "building handed back", "discounted payoff": "settled for less than was owed",
-  "note sold at a discount": "loan sold for less than was owed", "firm failed": "borrower failed", panic: "losses outside this city",
+  "short sale": "Short sale", "keys handed back": "Deed in lieu", "discounted payoff": "Discounted payoff",
+  "note sold at a discount": "Loan sold at a discount", "firm failed": "Borrower failed", panic: "Losses outside the city",
 };
-const KIND_WORD: Record<string, string> = {
-  bank: "Commercial bank: lends its customers' deposits",
-  life: "Life insurer: lends its customers' premiums",
-  conduit: "Conduit: sells its loans to investors as bonds",
-  fund: "Private lender: lends money raised from investors",
-};
+const KIND_WORD: Record<string, string> = { bank: "Commercial bank", life: "Life insurer", conduit: "CMBS lender", fund: "Debt fund" };
 
-function Row({ k, v, bad, warn, good }: { k: string; v: React.ReactNode; bad?: boolean; warn?: boolean; good?: boolean }) {
-  return (<><div className="k">{k}</div><div className={"v mono v-long" + (bad ? " v-bad" : warn ? " v-warn" : good ? " v-good" : "")}>{v}</div></>);
-}
-function Section({ title, children, note, tip }: { title: string; children: React.ReactNode; note?: React.ReactNode; tip?: string }) {
+/** One line of a facts table: label, figure, and the figure's color or wrap class. */
+export type Fact = [React.ReactNode, React.ReactNode, string?];
+/** Labels left, figures right, as every table of the capital pages prints them. */
+export function Facts({ head, rows, foot }: { head?: React.ReactNode; rows: (Fact | false | null | undefined)[]; foot?: Fact }) {
   return (
-    <div className="page-section-block" style={{ marginTop: 18 }}>
-      <div className={"page-section" + (tip ? " has-gloss" : "")} title={tip}>{title}</div>
-      {note && <div className="dim cap-note">{note}</div>}
+    <table className="tb">
+      {head && <thead><tr><th colSpan={2}>{head}</th></tr></thead>}
+      <tbody>{rows.map((r, i) => r && <tr key={i}><td>{r[0]}</td><td className={"n " + (r[2] ?? "")}>{r[1]}</td></tr>)}</tbody>
+      {foot && <tfoot><tr><td>{foot[0]}</td><td className={"n " + (foot[2] ?? "")}>{foot[1]}</td></tr></tfoot>}
+    </table>
+  );
+}
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="page-section-block" style={{ marginTop: 16 }}>
+      <div className="page-section">{title}</div>
       {children}
     </div>
+  );
+}
+
+/** A lender's loans in the city, one row each; a click shows the building. */
+export function LoanBook({ rows }: { rows: StatementRow[] }) {
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const focus = useStore((s) => s.focus);
+  return (
+    <table className="tb tb-pick">
+      <thead><tr>
+        <th>Property</th><th>Borrower</th><th className="n">Balance</th><th className="n">Rate</th><th className="n">Matures</th>
+        <th className="n"><Gloss term="LTV" /> at closing</th><th className="n">LTV now</th><th>Status</th>
+      </tr></thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.bbl + r.borrower} className={r.yours ? "cap-on" : undefined} onClick={(e) => { e.stopPropagation(); focus(r.bbl, true); }}>
+            <td>{resolveRec(parcels, game, r.bbl)?.address ?? r.bbl}</td>
+            <td>{r.borrower}</td>
+            <td className="n">{usd(r.balance)}</td>
+            <td className="n">{r.rate > 0 ? `${r.rate.toFixed(2)}%` : ""}</td>
+            <td className="n">{monthLabel(r.matM)}</td>
+            <td className="n">{r.origLtv !== null ? pc(r.origLtv, 0) : ""}</td>
+            <td className={"n" + (r.curLtv !== null && r.curLtv > 1 ? " neg" : "")}>{r.curLtv !== null ? pc(r.curLtv, 0) : ""}</td>
+            <td className={r.bad ? "neg" : ""}>{r.dev ? "Under construction" : statusWord(r.status)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -104,52 +143,40 @@ export function BanksPage() {
   return (
     <>
       <CreditView />
-      {/* ONE TABLE OF LENDERS: which is lending now, since when it is not and
-          why, what you owe each, where its capital stands, and the best rate
-          it quotes today on its own loans (the same `bankRatePct` read the
-          file's terms table makes, clean office, your file). A row opens the
-          lender's whole file below. */}
-      <div className="page-section">Who is lending</div>
-      <div className="cap-lenders-wrap">
-      <table className="tbl cap-lenders">
+      {/* ONE TABLE OF LENDERS, lowest rate first: the best rate each quotes today
+          on its own loans (the same `bankRatePct` read the file's terms table
+          makes, clean office, your file) with that loan's points and advance,
+          whether it is lending and why not, and what you owe it. A row opens
+          the lender's whole file below. */}
+      <div className="page-section">Lenders</div>
+      <div className="tb-scroll">
+      <table className="tb tb-pick">
         <thead>
           <tr>
-            <th>Lender</th>
-            <th className="has-gloss" title="Whether it makes new loans today, since when it has not or has made fewer, and what holds it back.">Lending now</th>
-            <th className="num has-gloss" title="Its lowest interest rate today for you, on a sound office building.">Best rate</th>
-            <th className="num has-gloss" title="How much it lends today against its normal loan. 100% is its usual size. For its share of a building's value, open the lender.">Loan size today</th>
-            <th className="num">You owe</th>
-            <th className="has-gloss cap-more" title="How likely it is to survive hard times.">Health</th>
-            <th className="num has-gloss cap-more" title="The lender's own money against what it aims to hold: 1.00× is on target. Red under 0.7×. Regulators close a bank near 0.22×.">Capital, of target</th>
-            <th className="num has-gloss cap-more" title="Share of its loans whose borrowers had stopped paying at its last monthly count. Its own page also shows loans that stopped since.">Late loans</th>
+            <th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th>
+            <th>Lending</th><th>Health</th><th className="n">You owe</th>
           </tr>
         </thead>
         <tbody>
           {lenders.map((x) => {
-            const h = lenderHealth(x, e);
-            const sp = stayingPower(game, x);
-            const failed = x.failedM !== undefined;
-            const mult = capitalRatio(x) / Math.max(0.01, lenderConstitution(x).target);
-            const rates = failed ? [] : PRODUCTS.filter((p) => p.lender === x.name && windowOpen(game, p)).map((p) => {
+            const quoted = x.failedM !== undefined ? [] : PRODUCTS.filter((p) => p.lender === x.name && windowOpen(game, p)).map((p) => {
               const bench = p.floating ? shortIndexOf(e) : e.indexRate;
-              return bankRatePct(bench, productSpread(game, p), { rel: relDiscount(game, p) });
-            });
-            const best = rates.length ? Math.min(...rates) : null;
+              return { p, rate: bankRatePct(bench, productSpread(game, p), { rel: relDiscount(game, p) }) };
+            }).sort((a, b) => a.rate - b.rate);
+            return { x, best: quoted[0] ?? null };
+          }).sort((a, b) => (a.best?.rate ?? Infinity) - (b.best?.rate ?? Infinity) || 0).map(({ x, best }) => {
+            const h = lenderHealth(x, e), health = stayingPower(game, x).word;
+            const failed = x.failedM !== undefined;
             const on = l?.name === x.name;
             return (
-              <tr key={x.id} className={"cap-row" + (on ? " cap-row-on" : "")} onClick={() => setSel(on ? "" : x.name)}
-                title={`${KIND_WORD[x.kind] ?? x.kind}. ${lenderBlurb(x.name)}`}>
-                <td className="cap-name">
-                  <span className="cap-caret">{on ? "▾" : "▸"}</span> <b>{x.name}</b>
-                  {yourLine?.id === x.id ? <div className="dim debt-sub">your credit line</div> : null}
-                </td>
-                <td className="cap-now">{desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
-                <td className="num">{best !== null ? `${best.toFixed(2)}%` : "—"}</td>
-                <td className="num" title={failed ? undefined : `Keenness to lend ${x.appetite.toFixed(2)} of 1. Under 0.12 it stops.`}>{failed || best === null ? "—" : pc(advanceFactor(game, x.name), 0)}</td>
-                <td className="num">{owed.get(x.name) ? usd(owed.get(x.name)!) : "—"}</td>
-                <td className={"cap-more" + (h.bad || failed ? " neg" : "")}>{failed ? "Closed" : sp.word}</td>
-                <td className={"num cap-more" + (mult < 0.7 ? " neg" : "")}>{failed ? "—" : `${mult.toFixed(2)}×`}</td>
-                <td className={"num cap-more" + (x.delinquent > 0.045 ? " neg" : "")}>{pc(x.delinquent, 1)}</td>
+              <tr key={x.id} className={on ? "cap-on" : undefined} aria-expanded={on} onClick={() => setSel(on ? "" : x.name)}>
+                <td>{x.name}{yourLine?.id === x.id ? <div className="debt-sub">Your line of credit</div> : null}</td>
+                <td className="n">{best ? `${best.rate.toFixed(2)}%` : ""}</td>
+                <td className="n">{best ? (best.p.points * 100).toFixed(2) : ""}</td>
+                <td className="n">{best ? pc(statedLtv(game, best.p, "office", "standard").ltv * advanceFactor(game, x.name), 0) : ""}</td>
+                <td>{desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
+                <td className={h.bad || failed ? "neg" : ""}>{failed ? "Closed" : health === "closed" ? "Not lending" : capital(health)}</td>
+                <td className="n">{owed.get(x.name) ? usd(owed.get(x.name)!) : ""}</td>
               </tr>
             );
           })}
@@ -167,13 +194,13 @@ function LendingNow({ d, month }: { d: LendingDesk; month: number }) {
   if (d.now === "lending") {
     // a return is news for a year
     const back = d.backM !== undefined && month - d.backM <= 12;
-    return <>{back ? <>Yes, <span className="pos">back since {monthLabel(d.backM!)}</span></> : "Yes"}</>;
+    return <>{back ? `Yes, since ${monthLabel(d.backM!)}` : "Yes"}</>;
   }
   const word = d.now === "less" ? "Smaller loans" : d.now === "stopped" ? "No new loans" : "Closed";
   return (
     <>
-      <span className={d.now === "less" ? "" : "neg"}>{word}{d.since !== undefined ? ` since ${monthLabel(d.since)}` : ""}</span>
-      {d.why ? <div className="dim debt-sub">{d.why[0].toUpperCase() + d.why.slice(1)}</div> : null}
+      <span className={d.now === "less" ? "warn" : "neg"}>{word}{d.since !== undefined ? ` since ${monthLabel(d.since)}` : ""}</span>
+      {d.why ? <div className="debt-sub">{capital(d.why)}</div> : null}
     </>
   );
 }
@@ -183,10 +210,10 @@ function BankFile({ l }: { l: Lender }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);
+  const [pick, setPick] = useState<string | null>(null);
   const e = game.econ;
   const c = lenderConstitution(l);
   const h = lenderHealth(l, e);
-  const sp = stayingPower(game, l);
   const cr = capitalRatio(l);
   const failed = l.failedM !== undefined;
   const book = cityLoanBook(game, parcels).filter((x) => x.holder === l.name);
@@ -200,7 +227,7 @@ function BankFile({ l }: { l: Lender }) {
   const watch = sum((x) => x.status === "watch");
   const px = e.deskPx?.[l.name];
   const TYPE_WORD: Record<LossClass, string> = {
-    income: "Mortgages", construction: "Construction loans", land: "Land loans", junior: "Short-term and mezzanine loans",
+    income: "Mortgages", construction: "Construction", land: "Land", junior: "Bridge and mezzanine",
   };
   const types = (["income", "construction", "land", "junior"] as LossClass[]).map((c) => {
     const xs = book.filter((x) => x.cls === c);
@@ -247,7 +274,7 @@ function BankFile({ l }: { l: Lender }) {
   const unlisted = book.filter((x) => !x.bbl || x.kind === "mezz" || (x.kind === "construction" && x.borrower !== "player"));
   const unlistedWords = [
     unlisted.some((x) => x.kind === "line") && "lines of credit",
-    unlisted.some((x) => x.kind === "construction") && "other builders' construction loans",
+    unlisted.some((x) => x.kind === "construction") && "construction loans",
     unlisted.some((x) => x.kind === "facility") && "your portfolio facility",
     unlisted.some((x) => x.kind === "mezz") && "your mezzanine loans",
   ].filter(Boolean).join(", ");
@@ -265,131 +292,201 @@ function BankFile({ l }: { l: Lender }) {
   const monthsIn = game.month % 12;
   // a cost prints as a minus, and tax handed back in a losing year as money in
   const cost = (v: number, neg: boolean) => `${neg && v > 0 ? "−" : ""}${usd(neg ? Math.abs(v) : v)}`;
-  const cur = (v: number, neg = false) => monthsIn === 0 ? "—" : cost(v, neg);
-  const prv = (v: number | undefined, neg = false) => prev && v !== undefined ? cost(v, neg) : "—";
+  const cur = (v: number, neg = false) => monthsIn === 0 ? "" : cost(v, neg);
+  const prv = (v: number | undefined, neg = false) => prev && v !== undefined ? cost(v, neg) : "";
+
+  // --- the lender's loans, lowest rate first ----------------------------
+  const sheet = products.map((p) => {
+    const bench = p.floating ? shortIndexOf(e) : e.indexRate;
+    return {
+      p, rate: bankRatePct(bench, productSpread(game, p), { rel: relDiscount(game, p) }), bench,
+      open: !failed && windowOpen(game, p), ltv: statedLtv(game, p, "office", "standard").ltv * adv,
+      name: `${p.id === "land" || p.id === "tideLand" ? "Land" : p.id.startsWith("agency") ? "Apartments" : p.mezz ? "Mezzanine" : p.bridge ? "Bridge" : "Mortgage"}, ${termWord(p.termM)} ${p.floating ? "floating" : "fixed"}`,
+    };
+  }).sort((a, b) => a.rate - b.rate);
+  const picked = sheet.find((x) => x.p.id === pick) ?? null;
+  const pressure = lenderPressure(l);
+  const record = creditDiscount(game);
+  const repeat = l.kind === "bank" ? regularOff(game, l.name) : 0;
+  const dep = l.dep?.rate !== undefined ? l.dep : null;
+  const mkt = dep ? marketDepositRate(game) : undefined;
 
   return (
-    <div style={{ marginTop: 14 }}>
-      {/* ---------------------------------------------------------- who */}
-      <div className="deal">
-        <div className="deal-head has-gloss" title={`${KIND_WORD[l.kind] ?? l.kind}. ${lenderBlurb(l.name)}`}>{l.name}</div>
-        <div className="grid">
-          <Row k="Health" v={`${h.word} · ${sp.why}`} bad={h.bad} />
-          <Row k="Status" bad={failed}
-            v={failed
-              ? `Closed ${monthLabel(l.failedM!)}${l.reopenM !== undefined ? ` · reopens around ${monthLabel(l.failedM! + l.reopenM)}` : ""}`
-              : !desk || desk.now === "lending" ? "Open and lending"
-                : `${desk.now === "less" ? "Making smaller loans" : "Making no new loans"}${desk.since !== undefined ? ` since ${monthLabel(desk.since)}` : ""}${desk.why ? `: ${desk.why}` : ""}`} />
-          {(l.receiverUntilM ?? -1) > game.month && (
-            <Row k="In receivership" v={`A receiver sells its loans until ${monthLabel(l.receiverUntilM!)}`} bad />
-          )}
-          <Row k="You and this lender" v={[
-            isBank ? "holds your cash" : null,
-            yourLine ? ((game.loc?.balance ?? 0) > 0 ? `your line of credit, ${usd(game.loc!.balance)} drawn` : "your line of credit, nothing drawn") : null,
-            yours > 0 ? `you owe ${usd(yours)}` : null,
-          ].filter(Boolean).join(" · ") || "No business yet"} />
-        </div>
+    <div style={{ marginTop: 16 }}>
+      <div className="deal-head">{l.name}</div>
+      <div className="cap-cols cap-wide">
+        <Facts rows={[
+          ["Type", KIND_WORD[l.kind] ?? l.kind],
+          ["Status", failed
+            ? `Closed ${monthLabel(l.failedM!)}${l.reopenM !== undefined ? `, reopens about ${monthLabel(l.failedM! + l.reopenM)}` : ""}`
+            : !desk || desk.now === "lending" ? "Lending"
+              : `${desk.now === "less" ? "Smaller loans" : "No new loans"}${desk.since !== undefined ? ` since ${monthLabel(desk.since)}` : ""}${desk.why ? `: ${desk.why}` : ""}`, "cap-wrap" + (failed ? " neg" : "")],
+          (l.receiverUntilM ?? -1) > game.month && ["Receivership", `Loans sold until ${monthLabel(l.receiverUntilM!)}`, "neg"],
+          ["Health", capital(h.word), "cap-wrap" + (h.bad ? " neg" : "")],
+        ]} />
+        <Facts rows={[
+          ["You owe", usd(yours)],
+          yourLine && ["Your line of credit, drawn", usd(game.loc?.balance ?? 0)],
+          isBank && ["Holds your cash", "Yes"],
+          ["Lending limit, one borrower", limit === null ? "None" : usd(limit)],
+          room !== null && ["Available to you", usd(room), room <= 0 ? "neg" : ""],
+        ]} />
       </div>
+
+      {/* -------------------------------------------------------- terms today */}
+      <Section title="Loan terms">
+        {sheet.length ? (
+          <>
+            <table className="tb tb-pick">
+              <thead><tr><th>Loan</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
+              <tbody>
+                {sheet.map(({ p, rate, ltv, open, name }) => (
+                  <tr key={p.id} className={picked?.p.id === p.id ? "cap-on" : undefined} aria-expanded={picked?.p.id === p.id} onClick={() => setPick(pick === p.id ? null : p.id)}>
+                    <td>{name}{open ? "" : <span className="neg">, {failed ? "closed" : "not lending"}</span>}</td>
+                    <td className="n">{rate.toFixed(2)}%</td>
+                    <td className="n">{(p.points * 100).toFixed(2)}</td>
+                    <td className="n">{pc(ltv, 0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {picked && (() => {
+              const { p, rate, bench } = picked;
+              const min = loanMin(game, p), max = holdMaxOf(game, p) ?? 0;
+              return (
+                <div className="cap-gap"><Facts head={picked.name} rows={[
+                  ["Spread", `${p.floating ? "SOFR" : "Base rate"} ${signedBps(rate - bench)}`],
+                  [<Gloss term="amortization">Amortization</Gloss>, p.ioM >= p.termM ? "Interest-only" : `${p.ioM ? `${termWord(p.ioM)} IO, then ` : ""}${p.amortYears} yr`],
+                  ["Loan size", min && max ? `${usd(min)} to ${usd(max)}` : min ? `Min ${usd(min)}` : max ? `Max ${usd(max)}` : "Any"],
+                  onIncome(p) && [<Gloss term="debt yield">Debt yield</Gloss>, `Min ${pc(p.debtYield, 1)}`],
+                  [<Gloss term="covenant">Covenants</Gloss>, `${p.minDSCR > 0 ? `DSCR min ${p.minDSCR.toFixed(2)}x, ` : ""}LTV max ${pc(p.maxLTV, 0)}${p.ltvMaintenance ? "" : " at closing only"}`],
+                  [<Gloss term="recourse">Recourse</Gloss>, p.recourse ? "Yes" : "No"],
+                ]} /></div>
+              );
+            })()}
+            <div className="cap-note">Your rates, standard office. Lending standards: {standardsWord(st)}. {Math.round(adv * 100) < 100 ? `This lender is at ${pc(adv, 0)} of its normal advance.` : ""}</div>
+          </>
+        ) : <div className="dim">Construction loans only</div>}
+      </Section>
+
+      {/* ---------------------------------------------------- you and them */}
+      <Section title="Relationship">
+        <Facts rows={[
+          ["Score", `${rel.toFixed(0)} of 100`, rel < 15 ? "neg" : ""],
+          ["Your credit record", record !== 0 ? `${signedBps(-record)} on rate` : "No effect on rate", record > 0 ? "pos" : record < 0 ? "neg" : ""],
+          l.kind === "bank" && ["Repeat borrower", repeat > 0 ? `${signedBps(-repeat)} on next loan` : "No discount yet", repeat > 0 ? "pos" : ""],
+          [<Gloss term="extension">Extension if you cannot repay</Gloss>, `${mood.willExtend ? "Yes" : "No"}. ${mood.why}`, "cap-wrap" + (mood.willExtend ? "" : " neg")],
+          mood.willExtend && ["Extension terms", `12 mo, max 2. Fee ${+(mood.feePct * 100).toFixed(2)}%, rate ${mood.bumpPct > 0 ? signedBps(mood.bumpPct) : "unchanged"}, paydown ${mood.paydownPct > 0 ? pc(mood.paydownPct, 0) : "none"}, cash sweep`, "cap-wrap"],
+          ["Capital to carry a problem loan", cond.healthy ? "Yes" : cond.stretched ? "Limited" : "No", cond.stretched ? "" : "neg"],
+        ]} />
+        {mine.length > 0 && (
+          <table className="tb tb-pick cap-gap">
+            <thead><tr><th>Your loans</th><th>Type</th><th className="n">Balance</th><th>Status</th></tr></thead>
+            <tbody>
+              {mine.map((x, i) => (
+                <tr key={i} className={x.bbl ? undefined : "cap-static"} onClick={() => x.bbl && focus(x.bbl, true)}>
+                  <td>{x.bbl ? resolveRec(parcels, game, x.bbl)?.address ?? x.bbl : game.firm?.name ?? "Your firm"}</td>
+                  <td>{LOAN_WORD[x.kind] ?? x.kind}</td>
+                  <td className="n">{usd(x.balance)}</td>
+                  <td className={["current", "construction"].includes(mineStatus(x)) ? "" : "neg"}>{statusWord(mineStatus(x))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Section>
 
       {/* ---------------------------------------------------- balance sheet */}
       <Section title="Balance sheet">
-        <div className="grid">
-          <Row k="Loans out" v={`${usd(named)} · yours ${usd(yours)} · other mortgages ${usd(streetTerm)}${streetLines ? ` · other lines of credit ${usd(streetLines)}` : ""}${cranes ? ` · construction ${usd(cranes)}` : ""}`} />
-          <Row k="To private owners" v={`${usd(sum((x) => x.borrower.startsWith("h:")))} of it, to families, partnerships and institutions`} />
-          <Row k="Its own money (capital)" v={usd(l.capital)} bad={l.capital <= 0} />
-          <Row k="Capital ratio" v={`${pc(cr, 2)} at month end · aims for ${pc(c.target, 1)}`
-            + `${l.kind === "conduit" ? "" : ` · closed near ${pc(c.target * 0.22, 1)}`}`}
-            bad={cr < c.target * 0.7} good={cr > c.target * 1.15} />
-          {l.dep?.rate !== undefined ? (() => {
-            const d = l.dep!;
-            const mkt = marketDepositRate(game);
-            const gap = mkt !== undefined ? d.rate! - mkt : 0;
-            return (
-              <>
-                <Row k="Deposits" v={`${usd(d.total)} · ${pc(d.uninsuredShare, 0)} of it not insured`
-                  + (d.flowYr !== undefined ? ` · ${d.flowYr >= 0 ? "up" : "down"} ${pc(Math.abs(d.flowYr), 0)} in a year` : "")}
-                  warn={(d.flowYr ?? 0) < -0.1} good={(d.flowYr ?? 0) > 0.1} />
-                <Row k="Pays savers" v={`${d.rate!.toFixed(2)}%`
-                  + (mkt !== undefined ? ` · ${Math.abs(gap) < 0.05 ? "the same as other banks" : `${pts(Math.abs(gap))} ${gap > 0 ? "more" : "less"} than other banks' ${mkt.toFixed(2)}%`}` : "")}
-                  warn={gap > 0.4} />
-                <Row k="Borrowed from other banks" v={`${usd(d.wholesale ?? 0)} · ${pc(l.book > 0 ? (d.wholesale ?? 0) / l.book : 0, 0)} of its loans`}
-                  bad={l.book > 0 && (d.wholesale ?? 0) / l.book > c.wholesale + 0.1} />
-                <Row k="Cash and bonds" v={usd(d.liquid ?? 0)} />
-                <Row k="Pays for all its money" v={`${Math.max(0, l.fundCost ?? 0).toFixed(2)}%`} />
-              </>
-            );
-          })() : <Row k="Where its money comes from" v={`${pc(c.wholesale, 0)} borrowed from other banks · ${pc(1 - c.wholesale, 0)} its own customers`} />}
-          {c.adc > 0 && <Row k="Construction and land" v={`Up to ${pc(c.adc, 0)} of its loans`} />}
-          <Row k="Pressure to sell" v={`${(lenderPressure(l) * 100).toFixed(0)} of 100 · ${lenderPressure(l) > 0.4 ? "high: it sells loans and bank-owned buildings cheaply" : lenderPressure(l) > 0 ? "some" : "none"}`} bad={lenderPressure(l) > 0.4} />
+        <div className="cap-cols cap-wide">
+          <Facts head="Loans" rows={[
+            ["Yours", usd(yours)],
+            ["Other mortgages", usd(streetTerm)],
+            streetLines > 0 && ["Other lines of credit", usd(streetLines)],
+            cranes > 0 && ["Construction", usd(cranes)],
+          ]} foot={["Total", usd(named)]} />
+          <Facts head="Capital and funding" rows={[
+            ["Capital", usd(l.capital), l.capital <= 0 ? "neg" : ""],
+            ["Capital ratio, month end", `${pc(cr, 2)}, target ${pc(c.target, 1)}`, cr < c.target * 0.7 ? "neg" : ""],
+            l.kind !== "conduit" && ["Closed by regulators near", pc(c.target * 0.22, 1)],
+            ...(dep ? [
+              ["Deposits", `${usd(dep.total)}${dep.flowYr !== undefined ? `, ${dep.flowYr >= 0 ? "+" : "−"}${pc(Math.abs(dep.flowYr), 0)} in 12 mo` : ""}`, (dep.flowYr ?? 0) < -0.1 ? "warn" : ""],
+              ["Uninsured deposits", pc(dep.uninsuredShare, 0)],
+              ["Deposit rate", `${dep.rate!.toFixed(2)}%${mkt !== undefined ? `, market ${mkt.toFixed(2)}%` : ""}`, mkt !== undefined && dep.rate! - mkt > 0.4 ? "warn" : ""],
+              ["Interbank borrowing", `${usd(dep.wholesale ?? 0)}, ${pc(l.book > 0 ? (dep.wholesale ?? 0) / l.book : 0, 0)} of loans`, l.book > 0 && (dep.wholesale ?? 0) / l.book > c.wholesale + 0.1 ? "neg" : ""],
+              ["Cash and bonds", usd(dep.liquid ?? 0)],
+            ] as Fact[] : [["Interbank borrowing", `${pc(c.wholesale, 0)} of funding`] as Fact]),
+            c.adc > 0 && ["Construction and land limit", `${pc(c.adc, 0)} of loans`],
+            ["Pressure to sell loans and REO", `${(pressure * 100).toFixed(0)} of 100`, pressure > 0.4 ? "neg" : ""],
+          ]} />
         </div>
       </Section>
 
       {/* -------------------------------------------------- income statement */}
       <Section title="Income statement">
         {inc ? (
-          <table className="tbl">
-            <thead><tr><th></th><th className="num">{monthsIn === 0 ? "Year just closed" : `This year · ${monthsIn} month${monthsIn === 1 ? "" : "s"}`}</th><th className="num">Last year</th></tr></thead>
+          <table className="tb">
+            <thead><tr><th></th><th className="n">{monthsIn === 0 ? "This year" : `Year to date, ${monthsIn} mo`}</th><th className="n">Last year</th></tr></thead>
             <tbody>
-              <tr><td>Interest earned</td><td className="num">{cur(inc.interest)}</td><td className="num">{prv(prev?.interest)}</td></tr>
-              <tr><td>Interest paid for its money{(l.panicBps ?? 0) > 0 ? ", more while savers panic" : ""}</td><td className="num">{cur(inc.funding, true)}</td><td className="num">{prv(prev?.funding, true)}</td></tr>
-              <tr><td title="The share its own capital bears, less what it got back on earlier losses.">Loans written off, less money got back</td><td className="num">{cur(inc.losses, true)}</td><td className="num">{prv(prev?.losses, true)}</td></tr>
-              {inc.others !== undefined && <tr><td title="Its loans to companies and households, against what it loses on them in a normal year: more when people are out of work, less in good times.">Bad year on its other loans</td><td className="num">{cur(inc.others, true)}</td><td className="num">{prv(prev?.others, true)}</td></tr>}
-              <tr><td>Running costs ({c.opexPct.toFixed(2)}% of its loans a year)</td><td className="num">{cur(inc.opex, true)}</td><td className="num">{prv(prev?.opex, true)}</td></tr>
-              <tr><td title="In a losing year this is tax handed back, so it adds to its income.">Tax ({pc(c.taxRate, 0)})</td><td className="num">{cur(inc.tax, true)}</td><td className="num">{prv(prev?.tax, true)}</td></tr>
-              <tr><td><b>Net income</b></td><td className={"num" + (l.netIncomeYr < 0 ? " neg" : "")}><b>{cur(l.netIncomeYr)}</b></td><td className={"num" + ((prev?.netIncome ?? 0) < 0 ? " neg" : "")}><b>{prv(prev?.netIncome)}</b></td></tr>
-              <tr><td>Older loans written off</td><td className="num">{(inc.writeOffs ?? 0) > 0 ? cur(inc.writeOffs!, true) : "—"}</td><td className="num">{prev?.writeOffs ? prv(prev.writeOffs, true) : "—"}</td></tr>
-              <tr><td>Paid to its owners</td><td className="num">{(l.divYr ?? 0) > 0 ? cur(l.divYr!) : "—"}</td><td className="num">{prev?.dividends ? prv(prev.dividends) : "—"}</td></tr>
+              <tr><td>Interest income</td><td className="n">{cur(inc.interest)}</td><td className="n">{prv(prev?.interest)}</td></tr>
+              <tr><td>Interest expense</td><td className="n">{cur(inc.funding, true)}</td><td className="n">{prv(prev?.funding, true)}</td></tr>
+              <tr><td>Net charge-offs</td><td className="n">{cur(inc.losses, true)}</td><td className="n">{prv(prev?.losses, true)}</td></tr>
+              {inc.others !== undefined && <tr><td>Excess losses, business and consumer loans</td><td className="n">{cur(inc.others, true)}</td><td className="n">{prv(prev?.others, true)}</td></tr>}
+              <tr><td>Operating expenses</td><td className="n">{cur(inc.opex, true)}</td><td className="n">{prv(prev?.opex, true)}</td></tr>
+              <tr><td>Tax, {pc(c.taxRate, 0)}</td><td className="n">{cur(inc.tax, true)}</td><td className="n">{prv(prev?.tax, true)}</td></tr>
+              <tr className="on"><td>Net income</td><td className={"n" + (l.netIncomeYr < 0 ? " neg" : "")}>{cur(l.netIncomeYr)}</td><td className={"n" + ((prev?.netIncome ?? 0) < 0 ? " neg" : "")}>{prv(prev?.netIncome)}</td></tr>
+              {((inc.writeOffs ?? 0) > 0 || !!prev?.writeOffs) && <tr><td>Older loans charged off</td><td className="n">{(inc.writeOffs ?? 0) > 0 ? cur(inc.writeOffs!, true) : ""}</td><td className="n">{prev?.writeOffs ? prv(prev.writeOffs, true) : ""}</td></tr>}
+              {((l.divYr ?? 0) > 0 || !!prev?.dividends) && <tr><td>Dividends</td><td className="n">{(l.divYr ?? 0) > 0 ? cur(l.divYr!) : ""}</td><td className="n">{prev?.dividends ? prv(prev.dividends) : ""}</td></tr>}
             </tbody>
           </table>
         ) : <div className="dim">None</div>}
-        <div className="grid" style={{ marginTop: 8 }}>
-          <Row k="Earns on its loans" v={l.bookYield !== undefined ? `${l.bookYield.toFixed(2)}% a year` : "—"} />
-          <Row k="Pays for its money" v={l.fundCost !== undefined ? `${Math.max(0, l.fundCost).toFixed(2)}% a year${(l.panicBps ?? 0) > 0 ? `, and ${pts(l.panicBps!)} more while savers panic` : ""}` : "—"} />
-          <Row k="Keeps" v={`${pts(nim)} · ${pts(c.normalNim)} in a normal year`} bad={nim < c.normalNim * 0.5} />
-          <Row k="Profit on its loans" v={l.book <= 0 ? "—"
-            : monthsIn > 0 ? `${pc((l.netIncomeYr * 12 / monthsIn) / l.book, 2)} a year at this year's pace`
-            : prev ? `${pc(prev.netIncome / l.book, 2)} last year` : "—"} />
-        </div>
+        <div className="cap-gap"><Facts rows={[
+          l.bookYield !== undefined && ["Loan yield", `${l.bookYield.toFixed(2)}%`],
+          l.fundCost !== undefined && ["Cost of funds", `${Math.max(0, l.fundCost).toFixed(2)}%${(l.panicBps ?? 0) > 0 ? `, ${signedBps(l.panicBps!)} deposit run` : ""}`],
+          ["Net interest margin", `${nim.toFixed(2)}%, normal ${c.normalNim.toFixed(2)}%`, nim < c.normalNim * 0.5 ? "neg" : ""],
+          l.book > 0 && (monthsIn > 0 || !!prev) && [monthsIn > 0 ? "Return on loans, annualized" : "Return on loans, last year",
+            pc((monthsIn > 0 ? l.netIncomeYr * 12 / monthsIn : prev!.netIncome) / l.book, 2)],
+        ]} /></div>
       </Section>
 
       {/* ------------------------------------------------------ credit quality */}
-      <Section title="How its loans are doing">
-        <div className="grid">
-          <Row k="Late loans" v={`${pc(l.delinquent, 2)} at its last monthly count`} bad={l.delinquent > 0.045} />
-          <Row k="In default" v={`${usd(defaulted)}${named > 0 ? ` · ${pc(defaulted / named, 1)} of its loans today` : ""}`} bad={defaulted > 0} />
-          <Row k="At risk" v={usd(watch)} />
-          <Row k="Written off this year" v={usd(l.chargeOffsYr)} />
-          <Row k="Written off so far" v={usd(l.chargeOffsTotal)} />
-        </div>
+      <Section title="Credit quality">
+        <Facts rows={[
+          ["Delinquent, last month end", pc(l.delinquent, 2), l.delinquent > 0.045 ? "neg" : ""],
+          ["In default", `${usd(defaulted)}${named > 0 ? `, ${pc(defaulted / named, 1)}` : ""}`, defaulted > 0 ? "neg" : ""],
+          ["At risk", usd(watch)],
+          ["Charge-offs, year to date", usd(l.chargeOffsYr)],
+          ["Charge-offs, all time", usd(l.chargeOffsTotal)],
+        ]} />
         {types.length > 0 && (
-          <table className="tbl" style={{ marginTop: 6 }}>
-            <thead><tr><th>Loans by type</th><th className="num">Loans</th><th className="num">Balance</th><th className="num">Share</th><th className="num">In default</th><th className="num">At risk</th><th className="num">Loss it expects</th></tr></thead>
+          <table className="tb cap-gap">
+            <thead><tr><th>Loan type</th><th className="n">Loans</th><th className="n">Balance</th><th className="n">Share</th><th className="n">In default</th><th className="n">At risk</th><th className="n">Expected loss/yr</th></tr></thead>
             <tbody>
               {types.map((t) => (
                 <tr key={t.c}>
                   <td>{TYPE_WORD[t.c]}{t.c === "income" && book.some((x) => x.kind === "line") ? " and lines of credit" : ""}</td>
-                  <td className="num">{t.n}</td>
-                  <td className="num">{usd(t.bal)}</td>
-                  <td className="num">{pc(named > 0 ? t.bal / named : 0, 0)}</td>
-                  <td className={"num" + (t.def > 0 ? " neg" : "")}>{t.bal > 0 ? pc(t.def / t.bal, 1) : "—"}</td>
-                  <td className="num">{t.bal > 0 ? pc(t.wat / t.bal, 1) : "—"}</td>
-                  <td className="num">{px?.el[t.c] !== undefined ? `${px.el[t.c]!.toFixed(2)}% a year` : "—"}</td>
+                  <td className="n">{t.n}</td>
+                  <td className="n">{usd(t.bal)}</td>
+                  <td className="n">{pc(named > 0 ? t.bal / named : 0, 0)}</td>
+                  <td className={"n" + (t.def > 0 ? " neg" : "")}>{t.bal > 0 ? pc(t.def / t.bal, 1) : ""}</td>
+                  <td className="n">{t.bal > 0 ? pc(t.wat / t.bal, 1) : ""}</td>
+                  <td className="n">{px?.el[t.c] !== undefined ? `${px.el[t.c]!.toFixed(2)}%` : ""}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
         {(l.lossLog ?? []).length > 0 && (
-          <table className="tbl" style={{ marginTop: 6 }}>
-            <thead><tr><th>Recently written off</th><th>Borrower</th><th>Property</th><th>How</th><th className="num">Loss</th></tr></thead>
+          <table className="tb tb-pick cap-gap">
+            <thead><tr><th>Recent charge-offs</th><th>Borrower</th><th>Property</th><th>Cause</th><th className="n">Loss</th></tr></thead>
             <tbody>
               {(l.lossLog ?? []).slice(0, 10).map((x, i) => (
-                <tr key={i} onClick={() => x.bbl && focus(x.bbl, true)} style={{ cursor: x.bbl ? "pointer" : undefined }}>
-                  <td className="dim mono">{monthLabel(x.m)}</td>
+                <tr key={i} className={x.bbl ? undefined : "cap-static"} onClick={() => x.bbl && focus(x.bbl, true)}>
+                  <td>{monthLabel(x.m)}</td>
                   <td>{x.borrower}</td>
-                  <td>{x.bbl ? resolveRec(parcels, game, x.bbl)?.address ?? x.bbl : "—"}</td>
-                  <td className="dim">{x.how ? LOSS_WORD[x.how] ?? x.how : TYPE_WORD[x.cls]}</td>
-                  <td className="num neg">{usd(x.amount)}</td>
+                  <td>{x.bbl ? resolveRec(parcels, game, x.bbl)?.address ?? x.bbl : ""}</td>
+                  <td>{x.how ? LOSS_WORD[x.how] ?? capital(x.how) : TYPE_WORD[x.cls]}</td>
+                  <td className="n">{usd(x.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -399,26 +496,25 @@ function BankFile({ l }: { l: Lender }) {
 
       {/* -------------------------------------------------------- what it charges */}
       {px && (
-        <Section title="What it charges, and why"
-          tip="What goes into this lender's interest rates, in points a year over the market rate: what its money costs, the losses it expects, its running costs and the return its owners want. It does not lend for less than its lowest rate below.">
-          <div className="grid">
-            <Row k="What its money costs" v={`${signedPts(px.fund)} over the market rate · ${signedPts(px.dFund)} against a usual year`} bad={px.dFund > 0.25} good={px.dFund < -0.1} />
-            <Row k="Running costs" v={`${px.opex.toFixed(2)}% of its loans a year`} />
-            <Row k="Keen to lend" v={l.appetite < 1 ? `${l.appetite.toFixed(2)} of 1 · it lends less, at the same rates` : "Fully"} warn={l.appetite < 0.6} />
-            <Row k="New loans it won" v={`${l.wonShare !== undefined ? pc(l.wonShare, 0) : "—"} of all in town over the last year`} />
-            <Row k="Against other lenders" v={`${pts(Math.abs(pitch(px) - mktPitch))} ${pitch(px) - mktPitch >= 0 ? "higher" : "lower"} than their average`}
-              warn={pitch(px) - mktPitch > 0.25} good={pitch(px) - mktPitch < -0.1} />
-          </div>
-          <table className="tbl" style={{ marginTop: 6 }}>
-            <thead><tr><th>In points a year</th><th className="num" title="In brackets: against a usual year">Loss it expects</th><th className="num" title={l.kind === "fund" ? "What it charges for its investors' money, over what its fee at closing already pays them" : "The return its owners want on their money"}>For its owners</th><th className="num">Lowest it can charge</th>{flagship && <th className="num">Charges today</th>}</tr></thead>
+        <Section title="Pricing">
+          <Facts rows={[
+            ["Funding spread", `${signedBps(px.fund)}, ${signedBps(px.dFund)} vs normal`, px.dFund > 0.25 ? "neg" : px.dFund < -0.1 ? "pos" : ""],
+            ["Operating cost", bps(px.opex)],
+            ["Appetite to lend", `${l.appetite.toFixed(2)} of 1.00`, l.appetite < 0.6 ? "warn" : ""],
+            l.wonShare !== undefined && ["Share of new loans, 12 mo", pc(l.wonShare, 0)],
+            ["Spread vs other lenders", signedBps(pitch(px) - mktPitch), pitch(px) - mktPitch > 0.25 ? "warn" : pitch(px) - mktPitch < -0.1 ? "pos" : ""],
+          ]} />
+          <table className="tb cap-gap">
+            <thead><tr><th>Spread, bps</th><th className="n">Expected loss</th><th className="n">vs normal</th><th className="n">Required return</th><th className="n">Floor</th>{flagship && <th className="n">Today</th>}</tr></thead>
             <tbody>
               {(["income", "construction", "land", "junior"] as LossClass[]).map((c) => (
                 <tr key={c}>
                   <td>{TYPE_WORD[c]}</td>
-                  <td className={"num" + ((px.dEl[c] ?? 0) > 0.25 ? " neg" : "")}>{(px.el[c] ?? 0).toFixed(2)}{(px.dEl[c] ?? 0) !== 0 ? <span className="dim"> ({(px.dEl[c] ?? 0) >= 0 ? "+" : ""}{(px.dEl[c] ?? 0).toFixed(2)})</span> : null}</td>
-                  <td className="num">{(px.cap[c] ?? 0).toFixed(2)}</td>
-                  <td className="num">{costFloor(px, c).toFixed(2)}</td>
-                  {flagship && <td className="num">{c === "income" ? productSpread(game, flagship).toFixed(2) : "—"}</td>}
+                  <td className={"n" + ((px.dEl[c] ?? 0) > 0.25 ? " neg" : "")}>{Math.round((px.el[c] ?? 0) * 100)}</td>
+                  <td className="n">{(px.dEl[c] ?? 0) !== 0 ? `${px.dEl[c]! >= 0 ? "+" : "−"}${Math.abs(Math.round(px.dEl[c]! * 100))}` : ""}</td>
+                  <td className="n">{Math.round((px.cap[c] ?? 0) * 100)}</td>
+                  <td className="n">{Math.round(costFloor(px, c) * 100)}</td>
+                  {flagship && <td className="n">{c === "income" ? Math.round(productSpread(game, flagship) * 100) : ""}</td>}
                 </tr>
               ))}
             </tbody>
@@ -426,143 +522,49 @@ function BankFile({ l }: { l: Lender }) {
         </Section>
       )}
 
-      {/* -------------------------------------------------------- terms today */}
-      <Section title="Loan terms today" note={<>
-        Lending in town is <b>{standardsWord(st)}</b>. This lender lends {pc(adv, 0)} of its usual size. Rates are for you, on a sound office building.
-      </>}>
-        {products.length ? (
-          <div className="cap-lenders-wrap"><table className="tbl credit-tbl cap-terms">
-            <thead>
-              <tr>
-                <th>Loan</th><th className="num" title="The most it lends, as a share of the building's value">Lends up to</th><th className="num">Rate</th>
-                <th className="num">Income it needs</th><th className="num">Length</th><th className="num">Loan size</th><th title="The tests a loan must keep passing">Tests</th><th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.map((p) => {
-                const sheet = statedLtv(game, p, "office", "standard").ltv;
-                const bench = p.floating ? shortIndexOf(e) : e.indexRate;
-                const rate = bankRatePct(bench, productSpread(game, p), { rel: relDiscount(game, p) });
-                const open = !failed && windowOpen(game, p);
-                const min = loanMin(game, p);
-                const max = holdMaxOf(game, p) ?? 0;
-                return (
-                  <tr key={p.id}>
-                    <td>{p.floating ? "Floating rate" : "Fixed rate"}{p.id === "land" || p.id === "tideLand" ? ", land" : p.id.startsWith("agency") ? ", apartments" : p.mezz ? ", mezzanine" : ""}{p.recourse ? <span className="dim"> · you guarantee it</span> : null}</td>
-                    <td className="num" title={`${pc(sheet, 0)} in its normal terms, ${pc(adv, 0)} of that today`}>{pc(sheet * adv, 0)}</td>
-                    <td className="num" title={`${p.floating ? "SOFR" : "Base rate"} plus ${pts(rate - bench)}`}>{rate.toFixed(2)}%</td>
-                    <td className="num">{onIncome(p) ? `At least ${pc(p.debtYield, 1)} of the loan` : "None, land only"}</td>
-                    <td className="num" title={p.ioM >= p.termM ? "Interest-only throughout" : `${p.ioM ? `Interest-only for ${yearsWord(p.ioM)}, then paid` : "Paid"} down over ${p.amortYears} years`}>{Math.round(p.termM / 12)} years<div className="dim debt-sub">{p.ioM >= p.termM ? "interest-only" : `paid down over ${p.amortYears}`}</div></td>
-                    <td className="num">{min && max ? `${usd(min)} to ${usd(max)}` : min ? `From ${usd(min)}` : max ? `Up to ${usd(max)}` : "Any size"}</td>
-                    <td className="dim">{p.minDSCR > 0 ? `DSCR ${p.minDSCR.toFixed(2)}× · ` : ""}LTV {pc(p.maxLTV, 0)}{p.ltvMaintenance ? "" : " when signed"}</td>
-                    <td className={open ? "" : "neg"}>{open ? "Lending" : failed ? "Closed" : "Not lending"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table></div>
-        ) : <div className="dim">It makes construction loans only.</div>}
-      </Section>
-
       {/* ------------------------------------------------------ limits */}
-      <Section title="Limit for one borrower">
-        <div className="grid">
-          <Row k="Limit for one borrower" v={limit === null ? "None of its own: the building and your income set the size" : `${usd(limit)}${l.kind === "bank" ? ", set by law from its capital" : ""}`} />
-          {room !== null && <Row k="It could still lend you" v={`${usd(room)}${limit === null || room < limit - yours - 1 ? ", all the spare capital it has" : ""} · you owe ${usd(yours)}`} bad={room <= 0} />}
+      <Section title="Concentration">
+        <div className="cap-cols cap-wide">
+          {topBorrowers.length > 0 && (
+            <table className="tb">
+              <thead><tr><th>Largest borrowers</th><th className="n">Balance</th><th className="n">Of loans</th>{limit !== null && <th className="n">Of limit</th>}</tr></thead>
+              <tbody>
+                {topBorrowers.map(([id, amt]) => (
+                  <tr key={id} className={id === "player" ? "cap-on" : undefined}>
+                    <td>{borrowerName(id)}</td>
+                    <td className="n">{usd(amt)}</td>
+                    <td className="n">{pc(named > 0 ? amt / named : 0, 1)}</td>
+                    {limit !== null && <td className={"n" + (Math.round(amt / limit * 100) > 100 ? " neg" : "")}>{limit > 0 ? pc(amt / limit, 0) : ""}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {classTot > 0 && <Facts head="By property type" rows={Object.entries(l.classBook ?? {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [capital(classWord(k)), pc(v / classTot, 0)] as Fact)} />}
         </div>
-        {classTot > 0 && (
-          <div className="dim cap-note" style={{ marginTop: 6 }}>
-            By building type: {Object.entries(l.classBook ?? {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${classWord(k)} ${pc(v / classTot, 0)}`).join(" · ")}
-          </div>
-        )}
-        {topBorrowers.length > 0 && (
-          <table className="tbl" style={{ marginTop: 6 }}>
-            <thead><tr><th>Largest borrowers</th><th className="num">Owes</th><th className="num">Share of its loans</th>{limit !== null && <th className="num">Share of the limit</th>}</tr></thead>
-            <tbody>
-              {topBorrowers.map(([id, amt]) => (
-                <tr key={id} style={id === "player" ? { background: "rgba(120,100,70,0.10)" } : undefined}>
-                  <td>{borrowerName(id)}</td>
-                  <td className="num">{usd(amt)}</td>
-                  <td className="num">{pc(named > 0 ? amt / named : 0, 1)}</td>
-                  {limit !== null && <td className={"num" + (Math.round(amt / limit * 100) > 100 ? " neg" : "")}>{limit > 0 ? pc(amt / limit, 0) : "—"}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Section>
-
-      {/* ---------------------------------------------------- you and them */}
-      <Section title="Relationship" tip="Grows when you pay on time. Falls when a loan breaks a covenant, goes into default, or you hand a building back.">
-        <div className="grid">
-          <Row k="Relationship score" v={`${rel.toFixed(0)} of 100`} good={rel >= 55} bad={rel < 15} />
-          <Row k="Your record" v={(() => { const d = creditDiscount(game); return d > 0 ? `${pts(d)} off your rate` : d < 0 ? `${pts(-d)} added to your rate` : "No effect on your rate"; })()} good={creditDiscount(game) > 0} bad={creditDiscount(game) < 0} />
-          {l.kind === "bank" && <Row k="Already borrowing here" v={regularOff(game, l.name) > 0 ? `${pts(regularOff(game, l.name))} off your rate on a new loan here` : "Nothing yet. A loan here, paid on time, lowers the rate on the next"} good={regularOff(game, l.name) > 0} />}
-          <Row k="If you could not repay" v={`${mood.willExtend ? "It would give you more time" : "It would not give you more time"} · ${mood.why}`} bad={!mood.willExtend} />
-          {mood.willExtend && <Row k="Extension terms" v={`12 months, twice at most · ${+(mood.feePct * 100).toFixed(2)}% fee · ${mood.bumpPct > 0 ? `+${+mood.bumpPct.toFixed(2)} points on the rate` : "same rate"} · ${mood.paydownPct > 0 ? `pay ${pc(mood.paydownPct, 0)} of the loan now` : "nothing paid down"} · it keeps the building's spare cash`} />}
-          <Row k="Can it afford to wait" v={cond.healthy ? "Yes" : cond.stretched ? "Barely" : "No"} bad={!cond.stretched} />
-        </div>
-        {mine.length > 0 && (
-          <table className="tbl" style={{ marginTop: 6 }}>
-            <thead><tr><th>Your loans</th><th>Kind</th><th className="num">Balance</th><th>Status</th></tr></thead>
-            <tbody>
-              {mine.map((x, i) => (
-                <tr key={i} onClick={() => x.bbl && focus(x.bbl, true)} style={{ cursor: x.bbl ? "pointer" : undefined }}>
-                  <td>{x.bbl ? resolveRec(parcels, game, x.bbl)?.address ?? x.bbl : x.kind === "line" ? "Line of credit" : "Portfolio facility"}</td>
-                  <td>{LOAN_WORD[x.kind] ?? x.kind}</td>
-                  <td className="num">{usd(x.balance)}</td>
-                  <td className={["current", "construction"].includes(mineStatus(x)) ? "dim" : "neg"}>{statusWord(mineStatus(x))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
       </Section>
 
       {/* ---------------------------------------------------- the loan book */}
-      <Section title={`Its loans in town · ${statement.length}`}
-        note={unlisted.length ? `${usd(unlisted.reduce((a, x) => a + x.balance, 0))} more is not in this list: ${unlistedWords}.` : undefined}>
-        {statement.length ? (
-          <table className="tbl">
-            <thead>
-              <tr><th>Property</th><th>Borrower</th><th className="num">Balance</th><th className="num">Rate</th><th className="num">Matures</th><th className="num" title="The loan over the building's value when it was signed, and over its appraised value today. The lender's own appraisal is taken once a year, so its figure can differ.">LTV then → now</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              {[...statement].sort((a, b) => b.balance - a.balance).map((r) => (
-                <tr key={r.bbl + r.borrower} onClick={() => focus(r.bbl, true)}
-                  style={{ cursor: "pointer", ...(r.yours ? { background: "rgba(120,100,70,0.10)" } : {}) }}>
-                  <td>{resolveRec(parcels, game, r.bbl)?.address ?? r.bbl}{r.dev && <span className="dim"> · under construction</span>}</td>
-                  <td className={r.yours ? "" : "dim"}>{r.borrower}</td>
-                  <td className="num">{usd(r.balance)}</td>
-                  <td className="num">{r.rate > 0 ? `${r.rate.toFixed(2)}%` : "—"}</td>
-                  <td className="num">{monthLabel(r.matM)}</td>
-                  <td className="num">
-                    {r.origLtv !== null ? pc(r.origLtv, 0) : "—"} → {r.curLtv !== null ? <span className={r.curLtv > 1 ? "neg" : undefined}>{pc(r.curLtv, 0)}</span> : "—"}
-                  </td>
-                  <td className={r.bad ? "neg" : "dim"}>{r.dev ? "Under construction" : statusWord(r.status)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : <div className="dim">None</div>}
+      <Section title={`Loans in the city · ${statement.length}`}>
+        {statement.length ? <LoanBook rows={[...statement].sort((a, b) => b.balance - a.balance)} /> : <div className="dim">None</div>}
+        {unlisted.length > 0 && <div className="cap-note">Not listed: {usd(unlisted.reduce((a, x) => a + x.balance, 0))} in {unlistedWords}.</div>}
       </Section>
 
       {/* ---------------------------------------------------- the record */}
-      <Section title="History" tip="The lender's own money over its loans, quarter by quarter, against what it aims to hold.">
+      <Section title="Capital ratio">
         {hist.length > 1 ? (
-          <>
-            <LineChart height={150}
-              series={[{ label: "capital ratio", color: "#3d6f9e", pts: hist.map((v) => v * 100) }]}
-              bands={[{ at: c.target * 100, label: "its target", color: "#8b8370" }, ...(l.kind === "conduit" ? [] : [{ at: c.target * 22, label: "closed by regulators" }])]}
-              yFmt={(v) => `${v.toFixed(1)}%`}
-              xLabels={[`${Math.round(hist.length / 4)} years ago`, "now"]}
-              xAt={(i) => { const q = hist.length - 1 - i; return q === 0 ? "now" : `${q} quarter${q === 1 ? "" : "s"} ago`; }} />
-          </>
+          <LineChart height={150}
+            series={[{ label: "Capital ratio", color: "#3d6f9e", pts: hist.map((v) => v * 100) }]}
+            bands={[{ at: c.target * 100, label: "Target", color: "#8b8370" }, ...(l.kind === "conduit" ? [] : [{ at: c.target * 22, label: "Closed by regulators" }])]}
+            yFmt={(v) => `${v.toFixed(1)}%`}
+            xLabels={[`${Math.round(hist.length / 4)} yr ago`, "Now"]}
+            xAt={(i) => { const q = hist.length - 1 - i; return q === 0 ? "Now" : `${q} quarter${q === 1 ? "" : "s"} ago`; }} />
         ) : <div className="dim">None</div>}
         {news.length > 0 && (
-          <ul className="news-list" style={{ marginTop: 6 }}>
-            {news.map((n, i) => <li key={i} className={n.kind === "warn" ? "neg" : undefined}><span className="dim mono">{monthLabel(n.q)}</span> {n.text}</li>)}
-          </ul>
+          <table className="tb cap-gap">
+            <thead><tr><th>News</th><th></th></tr></thead>
+            <tbody>{news.map((n, i) => <tr key={i}><td style={{ whiteSpace: "nowrap" }}>{monthLabel(n.q)}</td><td className={n.kind === "warn" ? "neg" : undefined}>{n.text}</td></tr>)}</tbody>
+          </table>
         )}
       </Section>
     </div>

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9c724ab188df82cf",
+  "fnv": "7774e66c507c2293",
   "month": 1,
   "cash": 2505701,
-  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "063d9a2eb7969065",
+  "fnv": "b2a4fc3add863a54",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6a7387fa00101866",
+  "fnv": "b0c6951c51a86bc4",
   "month": 61,
-  "cash": 1978057.7865096012,
-  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
+  "cash": 1978057.8807033922,
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "93dea9c2e63398a5",
+  "fnv": "f15e2a01240c2bc8",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b939a8f8d703b27f",
+  "fnv": "799d67e7f36f4f39",
   "month": 240,
-  "cash": 137932.47824846822,
-  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
+  "cash": 137940.05721293157,
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  }
 }

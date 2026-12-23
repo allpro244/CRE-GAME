@@ -826,7 +826,7 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
         </div>
         <div className="pf-shape-blurb">{GROUPS.find((g) => g.key === group)!.blurb}</div>
         <div className="pf-shape-forms" role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
-          {card("plain", !onKey, <Silhouette m={null} floors={site.floors} />, "Plain block", "full floors", onKey ? plainForm(design) : null, () => act(["form", null]))}
+          {card("plain", !onKey && !stepped, <Silhouette m={null} floors={site.floors} />, "Plain block", "full floors", onKey ? plainForm(design) : null, () => act(["form", null]))}
           {inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
             f.key === "twinbays" && f.plan?.[0] ? <BayPlan ring={f.plan[0]} /> : <Silhouette m={fm} floors={site.floors} />,
             f.name, areaOf(f.retained), formed(f), () => act(["form", f]), plainly(f) ? `${f.blurb}. ${whole!.name} is not made for it: it comes with a plain wall` : f.blurb, plainly(f)))}

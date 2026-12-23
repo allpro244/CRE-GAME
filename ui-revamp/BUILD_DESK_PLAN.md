@@ -416,7 +416,15 @@ What held it back, and what is there now:
 | A tight market study form | A row a question, today's figure beside each box, one button that fills them all |
 | The loan slider under the lenders, gone while dragged | First in its card, and it stays |
 | Landmarks as names | Picture cards, and the ones a taller roof would reach (looks only: the desk prices no height that is not drawn) |
+| Drawing your own steps put a plain wall in place of the design | The design wears the steps: its own walls, cornices and terraces on every step (`mason/src/stack.rs`, `masonDesign.ts` `drawsForm`). A form it is not made for says "plain wall" on its card |
+| Three color sets a design | Six materials a design, Glass bank five (`mason/mats`), and the town wears them, the bold ones rarely |
 | Breaking ground: a notice and a page of figures | "You broke ground today", the building beside its calendar, and the way to watch it rise |
+
+Five fresh testers with the same rules and the same tasks scored the page with
+all this 7, 7, 7, 7 and 7. What still holds it back, in their words: the
+building stands on an empty grey floor (its real street is being built as a
+change of its own), "Street view" looks down from above, and the money side is
+written for bankers.
 
 Rules kept: no verdicts, no target, height by dragging alone, one lever open at
 a time, no use picked on a fresh lot, looks priced as the plain block.

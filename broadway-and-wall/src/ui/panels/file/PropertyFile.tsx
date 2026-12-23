@@ -324,7 +324,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     return m;
   }, [nativeReadsVersion(), f, showGhosts]);
 
-  if (!rec || !f) return <div className="hint">Nothing to show for this lot.</div>;
+  // (a deed just bought: the engine has not answered yet)
+  if (!rec || !f) return <div className="hint">{game.holdings[bbl] ? "Opening your lot…" : "Nothing to show for this lot."}</div>;
   const doMove = (m: Move) => {
     const a = m.act;
     const st = useStore.getState();

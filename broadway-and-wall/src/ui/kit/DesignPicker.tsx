@@ -171,7 +171,9 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
   const wallCard = (f: FacadeStyle): Card => ({ id: f.key, name: f.name, sub: f.era, design: inWall(f.key), on: lit === f,
     why: floors > f.maxFloors ? `Up to ${f.maxFloors} floors` : undefined,
     title: [f.era, shapeAdvice(f.key, runs)].filter(Boolean).join(" · "), paint: `${f.variants[0].wall}/${f.variants[0].trim}` });
-  const wholeCard = (x: WholeDesign): Card => ({ id: "w:" + x.key, name: x.name, sub: x.blurb, design: inWhole(x), on: lit === x,
+  // (its own words tell of its first materials: in others the card names those)
+  const blurbOf = (x: WholeDesign) => { const f = readWhole(inWhole(x))?.finish ?? 1; return f > 1 ? x.finishes[f - 1] ?? x.blurb : x.blurb; };
+  const wholeCard = (x: WholeDesign): Card => ({ id: "w:" + x.key, name: x.name, sub: blurbOf(x), design: inWhole(x), on: lit === x,
     title: [x.blurb, x.after && `After ${x.after}`].filter(Boolean).join(". "), paint: x.paints[(readWhole(inWhole(x))?.finish ?? 1) - 1] });
   const streetName = as?.key ? wholeOf(as.key)?.name : styleOf(wallNow)?.name;
   const streetCard: Card = { id: "street", name: STREETS, sub: plain && !chosen && streetName ? streetName : "What the town would put here", design: inWall(), on: plain && !chosen };
@@ -319,6 +321,9 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
   // each step's cards start from the top
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [now, group]);
+  // a design that Surprise me or Undo brings in is scrolled to, where its card is among these
+  const litKey = JSON.stringify([written?.key, design.facade, landmark]);
+  useEffect(() => { if (now === "design") body.current?.querySelector(".dp-card.on")?.scrollIntoView({ block: "nearest" }); }, [litKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // (the street's choice, and what fits, are Godot's to say: until the first answer the cards wait for it)
   const waiting = GODOT && (plain && !chosen ? !street : !takes);
   const about = now === "design" ? (w && chosen ? `${cur!.finish === 1 ? w.blurb : said.wall}${w.after ? `, after ${w.after}` : ""}.` : landmark ? forms.find((f) => f.key === landmark)?.blurb + "." : undefined) : undefined;
@@ -356,7 +361,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
         {now === "design" && !product && <div className="bd-tabs" role="tablist" aria-label="Kind of design">
           {GROUPS.map(([k, name]) => <button key={k} type="button" role="tab" aria-selected={group === k} className={"bd-tab" + (group === k ? " on" : "")} onClick={() => setGroup(k)}>{name}</button>)}
         </div>}
-        {now !== "design" && <span className="dp-about">{now === "shape" ? (w ? (form ? `Pick one in place of your ${steps ? "steps" : "form"}, at the plain block's price.` : "Looks only: each shape costs the same as the plain block.") : null)
+        {now !== "design" && <span className="dp-about">{now === "shape" ? (w ? (form ? `Pick one in place of your ${steps ? "steps" : "form"}, at the plain block's price.` : "Looks only: area and cost stay those of full floors.") : null)
           : now === "street" && streetTop ? null
           : now === "top" && closed ? `${w!.name} finishes its own roof.` : "Looks only: the price stays the same."}</span>}
         <span className="dp-acts">

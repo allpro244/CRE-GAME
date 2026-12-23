@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use crate::jsnum::{fixed, max, min, round};
 use crate::month::appr::BUILT_CLASSES;
+use crate::month::citygrowth::TYPICAL_SF;
 use crate::month::tables::{self as T, get};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -18,7 +19,7 @@ fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<std::sync
 fn stock(e: &Econ, k: &str) -> f64 { e.stock.get(k).map_or(0.0, |v| v.0) }
 fn mid_build(k: &str) -> f64 { let b = get(T::BUILD_MONTHS, k).unwrap(); (b[0] + b[1]) / 2.0 }
 
-/// dev.ts openingPlansDue.
+/// dev.ts openingPlansDue: the plans on file by use, in typical buildings of floor area (citygrowth.rs TYPICAL_SF).
 fn opening_plans_due(e: &Econ, want: f64) -> [f64; 4] {
     let mut due = [0.0; 4];
     let mut w = [0.0; 4];
@@ -28,35 +29,21 @@ fn opening_plans_due(e: &Econ, want: f64) -> [f64; 4] {
     let mut build = 0.0;
     for (i, k) in BUILT_CLASSES.iter().enumerate() { build += (w[i] / tot) * mid_build(k); }
     let rate = want / build;
-    for (i, k) in BUILT_CLASSES.iter().enumerate() { due[i] = round(rate * (w[i] / tot) * get(T::PLAN_LEAD_M, k).unwrap()); }
+    for (i, k) in BUILT_CLASSES.iter().enumerate() { due[i] = rate * (w[i] / tot) * get(T::PLAN_LEAD_M, k).unwrap(); }
     due
 }
-/// dev.ts openingFramesDue.
+/// dev.ts openingFramesDue: the sites under way by use, in typical buildings of floor area.
 fn opening_frames_due(e: &Econ, want: f64) -> [f64; 4] {
+    let w: Vec<f64> = BUILT_CLASSES.iter().map(|k| max(0.0, stock(e, k)) * get(T::COMPLETION_SHARE, k).unwrap() * mid_build(k)).collect();
+    let tot: f64 = w.iter().sum();
     let mut due = [0.0; 4];
-    let mut w = [0.0; 4];
-    let mut tot = 0.0;
-    for (i, k) in BUILT_CLASSES.iter().enumerate() { w[i] = max(0.0, stock(e, k)) * get(T::COMPLETION_SHARE, k).unwrap() * mid_build(k); tot += w[i]; }
-    if !(tot > 0.0) || !(want > 0.0) { return due; }
-    let q: Vec<f64> = (0..4).map(|i| (want * w[i]) / tot).collect();
-    for i in 0..4 { due[i] = q[i].floor(); }
-    let mut left = want - due.iter().sum::<f64>();
-    let mut order: Vec<(usize, f64)> = (0..4).map(|i| (i, q[i] - due[i])).collect();
-    order.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    for o in &order { if left <= 0.0 { break; } due[o.0] += 1.0; left -= 1.0; }
+    if tot > 0.0 && want > 0.0 { for i in 0..4 { due[i] = want * w[i] / tot; } }
     due
 }
-/// dev.ts rankQuotas: `total` over `n` firms in proportion to 1/rank, by largest remainder.
+/// dev.ts rankQuotas: `total` over `n` firms in proportion to 1/rank.
 fn rank_quotas(total: f64, n: usize) -> Vec<f64> {
-    let w: Vec<f64> = (0..n).map(|i| 1.0 / (i as f64 + 1.0)).collect();
-    let ws: f64 = w.iter().sum();
-    let q: Vec<f64> = w.iter().map(|x| (total * x) / ws).collect();
-    let mut out: Vec<f64> = q.iter().map(|x| x.floor()).collect();
-    let mut left = total - out.iter().sum::<f64>();
-    let mut order: Vec<(usize, f64)> = q.iter().enumerate().map(|(i, x)| (i, x - out[i])).collect();
-    order.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then(a.0.cmp(&b.0)));
-    for o in &order { if left <= 0.0 { break; } out[o.0] += 1.0; left -= 1.0; }
-    out
+    let ws: f64 = (0..n).map(|i| 1.0 / (i as f64 + 1.0)).sum();
+    (0..n).map(|i| total / (i as f64 + 1.0) / ws).collect()
 }
 /// dev.ts openingBuilderFirm: a name, a merchant builder's money, no cash yet.
 fn opening_builder_firm(s: &mut GameState) -> usize {
@@ -164,15 +151,22 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     true
 }
 
-/// A frame (`backdate`) or a plan (`plan_ago`) of class `plan_class`.
-struct Want { backdate: Option<f64>, plan_ago: f64, plan_class: &'static str }
+/// A frame or a plan of class `plan_class`: the class has `due` of them at the opening and `done` are found, both in typical
+/// buildings of floor area, as the running months count work (citygrowth.rs job_load). A count of buildings let one tower
+/// stand for ten.
+struct Want { frame: bool, plan_class: &'static str, due: f64, done: f64 }
+impl Want {
+    /// Where a building of `x` typical ones stands in the class's share, by the middle of its floor: the nearer the end, the
+    /// longer ago it was begun. None past the end: more than the town's crews were building.
+    fn place(&self, x: f64) -> Option<f64> { let at = (self.done + x / 2.0) / self.due; (at <= 1.0).then_some(at) }
+}
 /// A firm's walk of its canvass for one class.
 struct Walk { lots: std::rc::Rc<Vec<String>>, at: usize }
 
 /// dev.ts openingProject: the firm walks its canvass from where it stopped and takes the first site whose own scheme
-/// clears the ground on the market of the month it was decided and that it can fund. Returns the sponsor's equity
-/// still to come on it.
-fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: &mut Walk, o: &Want, first: bool, schemes: &mut HashMap<String, Scheme0>) -> Option<f64> {
+/// clears the ground on the market of the month it was decided, that it can fund and that fits what the class has left.
+/// Returns the sponsor's equity still to come on it, and its floor area in typical buildings.
+fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: &mut Walk, o: &Want, first: bool, schemes: &mut HashMap<String, Scheme0>) -> Option<(f64, f64)> {
     let job_at: std::collections::HashSet<String> = s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect();
     while walk.at < walk.lots.len() {
         let bbl = walk.lots[walk.at].clone();
@@ -202,7 +196,10 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         let lead_m = get(T::PLAN_LEAD_M, lead).unwrap();
         let prod0 = product0.map(|i| crate::land::products::PRODUCTS[i].key);
         let Some(u0) = crate::month::devplan::underwrite_development(s, p, &bbl, use_, floors0, plate, None, lead_m, prod0, 0.5, Some(ltv_max)) else { continue };
-        let ago = match o.backdate { Some(b) => (b * max(0.0, u0.plan.months - 1.0)).floor() + lead_m, None => (o.plan_ago * lead_m).floor() };
+        // a site counts whole, a plan by the floor of its own class (as econ.startOwed counts it)
+        let part = |mix: &JsMap<JsNum>| if o.frame { 1.0 } else { mix.get(lead).map_or(1.0, |v| v.0) };
+        let Some(at) = o.place(u0.plan.sf * part(&u0.plan.mix) / TYPICAL_SF) else { continue };
+        let ago = if o.frame { (at * max(0.0, u0.plan.months - 1.0)).floor() + lead_m } else { (at * lead_m).floor() };
         let undo = past_space_market(&mut s.econ, ago);
         let pass = (|| {
             let mk = crate::month::land::market_of(&s.econ)?;
@@ -228,18 +225,18 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
                 }
             }
         }
-        if let Some(bd) = o.backdate {
-            if !break_backdated(s, p, &bbl, &rec, use_, floors0, plate, bd, plan.ltc, fi, prod0) { continue; }
+        if o.frame {
+            if !break_backdated(s, p, &bbl, &rec, use_, floors0, plate, at, plan.ltc, fi, prod0) { continue; }
             let id = s.rivals[fi].id.clone();
-            return Some(s.cityJobs.iter().flatten().find(|j| j.bbl == bbl && j.firmId.as_deref() == Some(id.as_str())).and_then(|j| j.equityLeft).map_or(0.0, |v| v.0));
+            return s.cityJobs.iter().flatten().find(|j| j.bbl == bbl && j.firmId.as_deref() == Some(id.as_str())).map(|j| (j.equityLeft.map_or(0.0, |v| v.0), j.sf.0 / TYPICAL_SF));
         }
         let share = plan.mix.get(lead).map_or(1.0, |v| v.0);
         let c = crate::month::firmreview::Commit { bbl: bbl.clone(), rec: (*rec).clone(), use_: use_.to_string(), floors: plan.floors, plate, spec: 0.5, ltc: plan.ltc, kids: Vec::new(),
             land: plan.land_basis, limit: b_, sf: plan.sf * share, contest: None, redev: false };
         let id = s.rivals[fi].id.clone();
-        if crate::month::firmreview::commit_plan(s, None, &c, &id, (o.plan_ago * lead_m).floor(), true, false) {
+        if crate::month::firmreview::commit_plan(s, None, &c, &id, ago, true, false) {
             crate::month::landclose::open_with_deed(s, p, fi, &bbl, plan.land_basis);
-            return Some(plan.equity * crate::month::room::sponsor_share_of(s, &s.rivals[fi]));
+            return Some((plan.equity * crate::month::room::sponsor_share_of(s, &s.rivals[fi]), plan.sf * share / TYPICAL_SF));
         }
     }
     None
@@ -264,30 +261,18 @@ pub fn seed_opening_pipeline(s: &mut GameState, p: &JsMap<ParcelRecord>, bbls: &
     }).collect();
     let frames_due = opening_frames_due(&s.econ, want);
     let mut owed = vec![0.0; n];
+    // each firm's schemes, and the floor of its sites and plans in typical buildings
     let mut got = vec![0.0; n];
+    let mut load = vec![0.0; n];
     let mut schemes: HashMap<String, Scheme0> = HashMap::new();
-    let mut frames_got = vec![0.0; n];
-    for (ki, k) in BUILT_CLASSES.iter().enumerate() {
-        for j in 0..frames_due[ki] as usize {
-            let mut order: Vec<usize> = (0..n).collect();
-            order.sort_by(|&a, &b| ((frames_got[b] < frame_q[b]) as i32 - (frames_got[a] < frame_q[a]) as i32).cmp(&0).then(a.cmp(&b)));
-            for i in order {
-                let w = Want { backdate: Some((j as f64 + 0.5) / frames_due[ki]), plan_ago: 0.0, plan_class: k };
-                let Some(eq) = opening_project(s, p, firms[i], &mut walks[i][ki], &w, got[i] == 0.0, &mut schemes) else { continue };
-                owed[i] += eq; got[i] += 1.0; frames_got[i] += 1.0;
-                break;
-            }
-        }
-    }
-    for (ki, k) in BUILT_CLASSES.iter().enumerate() {
-        for j in 0..due[ki] as usize {
-            let mut order: Vec<usize> = (0..n).collect();
-            order.sort_by(|&a, &b| ((got[b] < quota[b]) as i32 - (got[a] < quota[a]) as i32).cmp(&0).then(a.cmp(&b)));
-            for i in order {
-                let w = Want { backdate: None, plan_ago: (j as f64 + 0.5) / due[ki], plan_class: k };
-                let Some(eq) = opening_project(s, p, firms[i], &mut walks[i][ki], &w, got[i] == 0.0, &mut schemes) else { continue };
-                owed[i] += eq; got[i] += 1.0;
-                break;
+    for (frame, share, quota) in [(true, frames_due, frame_q), (false, due, quota)] {
+        for (ki, k) in BUILT_CLASSES.iter().enumerate() {
+            let mut w = Want { frame, plan_class: k, due: share[ki], done: 0.0 };
+            while w.done < w.due {
+                let mut order: Vec<usize> = (0..n).collect();
+                order.sort_by_key(|&i| !(load[i] < quota[i]));
+                let Some((i, eq, x)) = order.into_iter().find_map(|i| opening_project(s, p, firms[i], &mut walks[i][ki], &w, got[i] == 0.0, &mut schemes).map(|(eq, x)| (i, eq, x))) else { break };
+                owed[i] += eq; got[i] += 1.0; load[i] += x; w.done += x;
             }
         }
     }

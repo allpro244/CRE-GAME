@@ -102,7 +102,7 @@ pub fn street_package(s: &GameState, rec: &ParcelRecord, h: &Holding, l: &LOI) -
             None => 0.5,
         }
     } else { 1.0 + (ld::FIRST_GEN_TI_MULT - 1.0) * ld::shell_share(rec, h, &use_, s.month.0) };
-    let (face, pkg) = ld::letter_post(&s.econ, rec, h, &use_, renewal);
+    let (face, pkg) = ld::letter_post(&s.econ, rec, h, &use_);
     let eff = face * (1.0 - pkg);
     let ti_mid = ((lo + hi) / 2.0) * years * gen;
     let free_share = if renewal { gen } else { 1.0 };
@@ -231,6 +231,7 @@ fn auto_pass(s: &mut GameState, l: &LOI, rec: &ParcelRecord, why: &str) {
     let e = entry(s, &l.bbl, AutoLeaseEntryV::Passed, l.sf.0);
     log_auto(s, e);
     remove_loi(s, l.id.0);
+    signing::no_renewal(s, l, "you turned down their renewal");
     news(s, NewsItemKind::Info, format!("{AUTO_WHO} passed on {} at {}: {}.", l.name, rec.address, why));
 }
 /// autoWhy
@@ -512,6 +513,7 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
                 let e = entry(s, &hb, AutoLeaseEntryV::Walked, mine.sf.0);
                 log_auto(s, e);
                 remove_loi(s, mine.id.0);
+                signing::no_renewal(s, &mine, "you asked more than they will pay to stay");
                 let text = format!("{AUTO_WHO} countered {} at {} at your ask, ${}/sf", mine.name, rec.address, to_fixed(rent_psf, 2))
                     + &if ti < mine.tiPsf.0 { format!(" with ${}/sf fit-out", number_to_string(round(ti))) } else { String::new() }
                     + &if free < mine.freeM.0 { format!(" and {} mo free", number_to_string(free)) } else { String::new() }

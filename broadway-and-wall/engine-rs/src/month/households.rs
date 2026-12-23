@@ -898,6 +898,15 @@ fn draw_kid_ages(R: &mut Rand, a: &mut Cols, i: usize) {
     let y = max(0.0, round(a.kOld.get(i) - SIB_GAP * (a.kids.get(i) - 1.0)));
     a.kYoung.set(i, y);
 }
+/// Children in the average household as `fill_people` deals them: what City Hall counts on before the register is grown.
+pub(super) fn kids_per_household() -> f64 {
+    let kids: f64 = KIDS.iter().enumerate().map(|(n, p)| n as f64 * p).sum();
+    let with: f64 = (0..AGE_RENT.len()).map(|b| {
+        let (lo, hi) = (AGE_LO[b] as i32, AGE_HI[b] as i32);
+        AGE_RENT[b] * (lo..=hi).filter(|a| (20..60).contains(a)).count() as f64 / (hi - lo + 1) as f64
+    }).sum();
+    with * kids
+}
 fn fill_people(R: &mut Rand, a: &mut Cols, i: usize, age_p: &[f64], income: f64, unemp: f64, pension: f64) {
     let band = pick(R, age_p);
     let age = AGE_LO[band] + (R.u() * (AGE_HI[band] - AGE_LO[band] + 1.0)).floor();

@@ -511,7 +511,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   // or committed elsewhere leaves at its lease end; the calendar marks it.
   for (const t of h.tenants ?? []) {
     if (t.endM <= month || (t.nonRenewM === undefined && !t.leavingFor)) continue;
-    pins.push({ m: t.endM, label: `${t.name.split(" ")[0]} leaves`, detail: `${t.name} leaves ${monthLabel(t.endM)}: ${sf(Math.round(t.sf))} · ${t.leavingFor ? `committed to ${t.leavingFor}` : t.nonRenewWhy ?? "notice given"}`, tone: "out" });
+    pins.push({ m: t.endM, label: `${t.name.split(" ")[0]} leaves`, detail: `${t.name} leaves ${monthLabel(t.endM)}: ${sf(Math.round(t.sf))} · ${t.leavingFor ?? t.nonRenewWhy ?? "notice given"}`, tone: "out" });
   }
   const dev = game.developments[bbl];
   if (dev) pins.push({ m: dev.deliverM, label: "Ready", detail: `The building is ready ${monthLabel(dev.deliverM)}`, tone: "work" });
@@ -608,7 +608,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       key: `end:${x.idx}`, tone: x.monthsLeft <= 1 ? "urgent" : "watch",
       verb: gone ? "Find a new tenant" : "Renew",
       line: `${x.t.name} ${gone ? "is leaving" : "ends"} ${monthLabel(x.t.endM)} · ${sf(x.t.sf)} · ${Math.round(x.rentShare * 100)}% of ${f.flats ? "the rent, flats aside" : "rent"}`,
-      why: gone ? (x.t.leavingFor ? `Committed to ${x.t.leavingFor}` : x.t.nonRenewWhy ?? "Notice given") : x.extend ? `They would take $${x.extend.newRent.toFixed(2)}/sf for ${longFor(x.extend.addM)} more` : undefined,
+      why: gone ? (x.t.leavingFor ?? x.t.nonRenewWhy ?? "notice given").replace(/^./, (c) => c.toUpperCase()) : x.extend ? `They would take $${x.extend.newRent.toFixed(2)}/sf for ${longFor(x.extend.addM)} more` : undefined,
       act: !gone && x.extend
         ? { kind: "extend", idx: x.idx, cost: x.extend.cost, label: `Extend · ${usd(x.extend.cost)}`, title: `$${x.extend.newRent.toFixed(2)}/sf to ${monthLabel(x.extend.newEndM)}. ${extendRead(x.extend)} The ${usd(x.extend.cost)} is the broker's commission, paid now.` }
         : { kind: "pick", pick: { kind: "tenant", idx: x.idx }, label: "See the lease" },

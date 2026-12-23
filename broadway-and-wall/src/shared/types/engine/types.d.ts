@@ -184,6 +184,11 @@ export interface Tenant {
     catch?: number;
     /** The quality the tenant shopped for, 1-100 (TENANT_TIERS_PLAN.md). */
     quality?: number;
+    /**
+     * A shop firm's own rent budget, for life: the rent a foot it would usually pay, over the going rent for shops
+     * (engine: tenantmkt.rs `Purse`). Unset on other uses, and on a save from before firms had one until its next month.
+     */
+    rentBud?: number;
     use?: BuiltClass;
     sector: Sector;
     credit: Credit;
@@ -245,7 +250,7 @@ export interface Tenant {
     reliefAskedM?: number;
     /** Month the tenant gave notice that it will not renew. */
     nonRenewM?: number;
-    /** The principal economic reason given with that notice. */
+    /** Why, as the notice says it. */
     nonRenewWhy?: string;
     /**
      * COMMITTED ELSEWHERE — a competitor's build-to-suit signed this tenant
@@ -253,12 +258,15 @@ export interface Tenant {
      */
     leavingFor?: string;
     /**
+     * THE SPACE IT HAS SIGNED FOR ELSEWHERE, to move into when this lease ends: the building, and its lease there as it
+     * will start. The building holds the space for it meanwhile (streetRolls.ts `ready`).
+     */
+    next?: { bbl: string; lease: Tenant };
+    /**
      * THE MONTH YOU TURNED THEM DOWN (relief or a surrender declined). Shown on
      * the rent roll as "strained" for two years. It moves nothing by itself:
      * what a decline does is keep the rent on the firm's books (tenantBooks.ts
      * tickTenantFin), which is what raises its odds of failing against a grant.
-     * (A 0.72 renewal "memory" that never entered the renewal odds was retired
-     * 2026-11-30: leasing.ts renewalIntent says why.)
      */
     strainedM?: number;
     /**
@@ -339,6 +347,8 @@ export interface LOI {
     /** The quality the tenant is shopping for, 1-100, on the same scale as `overallScore` (TENANT_TIERS_PLAN.md). Absent on letters written before it. */
     quality?: number;
     sector: Sector;
+    /** The industry of the firm behind the letter (INDUSTRY_IDS). Absent on older letters. */
+    ind?: number;
     credit: Credit;
     sf: number;
     rentPsf: number;
@@ -1279,6 +1289,8 @@ export interface DevDraft {
 export interface BtsCommitment {
     name: string;
     sector: Sector;
+    /** The tenant's industry (INDUSTRY_IDS). Absent on older ones. */
+    ind?: number;
     credit: Credit;
     use: BuiltClass;
     sf: number;
@@ -2438,7 +2450,7 @@ export interface Econ {
         w: number;
         n: number;
     }>;
-    /** The opening seed's remaining weight, in prints (the stamp read at the opening survey's level, ageing like a print), and the month it was dated. */
+    /** The remaining weight, in prints, of the map generator's own number for a lot (nothing in a new game; an older save's ages like a print), and the month it was dated. */
     landSeedW?: number;
     landSeedM?: number;
     /** What a deadline does to a land price, off the tape (comps.ts landForcedRead): the restatement a forced sale gets, its weight against a marketed print, and the prints of each kind it was read on. */
@@ -2869,6 +2881,10 @@ export interface Econ {
     exitAvg?: Partial<Record<"office" | "retail" | "industrial", number>>;
     /** The share of each industry's island target its firms' floors held the first month the target was read (streetRolls.ts): the opening's condition, which the gap new firms form into is measured from. */
     islandHeld0?: number[];
+    /** The part of the floor the whole town needs (its trades' heads times feet a head) that stands on its streets, by kind of floor, taken once: every trade is due that part of its own need. */
+    floorShare?: Partial<Record<"office" | "retail" | "industrial", number>>;
+    /** How many names each trade's firms have been given, by industry id, so that none is given twice. */
+    namesGiven?: Record<string, number>;
     /** The land texture level's read-out (propmarket.ts tickLandRead): evidence, window (0 = stale), median age. */
     landReadOut?: {
         n: number;
@@ -2956,6 +2972,8 @@ export interface Econ {
     spaceLvl0?: Partial<Record<BuiltClass, number>>;
     /** Real effective rent by class at the opening: the rent the feet a worker (SF_PER_JOB) are read at (streetRolls.ts SPACE_RENT_ELAST). */
     spwRent0?: Partial<Record<BuiltClass, number>>;
+    /** The town's shop sales after inflation, the pay behind them, its shop feet and its shop rent after inflation: on the day its books opened, and the sales now. */
+    shopSales?: { sales0: number; pay0: number; sf0: number; rent0: number; sales: number };
     /** The off-map firms' floor (FORMULA_LEDGER #10): the occupied sf off the map at the opening, and what they want now (that, moved by the class's heads × feet a worker), by class (market.ts). */
     offRef?: Partial<Record<BuiltClass, number>>;
     offWant?: Partial<Record<BuiltClass, number>>;
@@ -3260,8 +3278,9 @@ export interface Econ {
      */
     buildEma?: number;
     /**
-     * HOW BOOKED THE BUILDING TRADES ARE — jobs running plus orders not yet
-     * started, over the crews available to take them, smoothed on about a year.
+     * HOW BOOKED THE REGION'S BUILDING TRADES ARE — jobs running plus the
+     * plans that will start, over the crews there are to take them, smoothed on
+     * about a year.
      * One means exactly fully employed, which is why it is the pivot the cost
      * of construction is priced around: unlike an observed equilibrium share it
      * cannot go stale.
@@ -3272,7 +3291,7 @@ export interface Econ {
     /** Old saves: the retired worst gap over a "natural" vacancy. Never read. */
     vacWorst?: Record<BuiltClass, number>;
     /**
-     * The size of the town's construction workforce against what a place this
+     * The size of the region's construction workforce against what a place this
      * size carries in an ordinary year. Trades migrate to work: this grows while
      * the order book is oversubscribed and shrinks while it is not. It is the
      * reason the crew count is a market rather than a wall.
@@ -3284,9 +3303,15 @@ export interface Econ {
         wage: number;
         mat?: number;
     };
-    /** The construction workforce, its repair and fit-out load and the queued orders, in crew-loads (dev.ts tickCrews; read by the contractors). */
+    /**
+     * The region's construction workforce, its repair and fit-out load, its new
+     * building off the map, and the town's plans that will start, in crew-loads
+     * (citygrowth.rs tick_crews; read by the contractors). A save without
+     * `crewAway` counted the mapped town's crews alone.
+     */
     crewWorkforce?: number;
     crewSteady?: number;
+    crewAway?: number;
     crewOwed?: number;
     /** The town's named general contractors and the index of their winning bids (contractors.ts). */
     gcs?: import("./contractors").ContractorBook;
@@ -5491,12 +5516,11 @@ export interface GameState {
     };
     /**
      * EACH FIRM'S BOOK-LEVEL SPEND NOT YET ALLOCATED to its deeds (rivalLedger.ts
-     * noteRivalOpex, takeRivalOpex), by firm id: the street's renewal
+     * noteRivalOpex, takeRivalOpex), by firm id: the street's leasing
      * commissions and its capital plan's bills, taken by its money block later
-     * in the month. It lives on the state so a step run on a copy of it (the
-     * Rust port) reads what the month noted. It has the lifetime of the module
-     * memory it replaces: it follows the state through clones, and a loaded
-     * save, which started with none, drops it.
+     * in the month. The commission on a lease that a tenant of yours signs
+     * elsewhere is noted after that block and waits for the next month's, so a
+     * save keeps this.
      */
     rivalOpex?: Record<string, {
         capex: number;
@@ -5894,6 +5918,9 @@ export interface GameState {
         w: number;
         kind: "t" | "b" | "s";
         x?: [number, number];
+        /** The opening survey's bids alone: the lot's district, and the bid over what a builder could pay for the lot. They stand as the town's first land sales (comps.ts tickLandComps). */
+        d?: string;
+        r?: number;
     }[];
     /**
      * Lifetime closed-print count. The rolling `comps` buffer is capped for the

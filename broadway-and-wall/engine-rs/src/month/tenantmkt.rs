@@ -32,7 +32,10 @@ pub const COMP_WINDOW_M: f64 = 6.0;
 
 pub fn taste(k: &str) -> f64 { match k { "office" => 0.19, "retail" => 0.08, _ => 0.07 } }
 pub fn keen_pow(k: &str) -> f64 { if k == "office" { 0.0 } else { 3.0 } }
-fn move_psf(k: &str) -> f64 { match k { "office" => 90.0, "retail" => 50.0, _ => 15.0 } }
+/// What a move costs a firm a foot, at 2025's building prices. Shops: a store is fitted out from its walls in every place it goes to, $155 a foot on
+/// average in the US (Cushman & Wakefield, Retail Fit-Out Cost Guide 2025, 15 cities, $117 to $211:
+/// https://www.cushmanwakefield.com/en/united-states/insights/retail-fit-out-cost-guide).
+fn move_psf(k: &str) -> f64 { match k { "office" => 90.0, "retail" => 155.0, _ => 15.0 } }
 /// MONTHS_ON_MARKET (searchMonths)
 pub fn search_months(k: &str) -> f64 { match k { "office" => 12.0, "retail" => 10.0, _ => 6.0 } }
 
@@ -55,24 +58,26 @@ pub fn tenant_heads(t: &Tenant) -> f64 {
 pub fn ask_elasticity(k: &str, post: f64, liking: f64) -> f64 {
     keen_pow(k) + (post / max(1e-9, liking)) * (SHORTLIST / (SHORTLIST + 1.0))
 }
-/// HOW FAR A FIRM'S LIKING FOR ONE BUILDING OVER ANOTHER CAN CARRY IT, $/sf/yr (the scale its luck is drawn on). An office
-/// firm's is a share of what the space is worth to it (`cap`: its rent capacity, worth over market rent). It was a share of
+/// HOW FAR A FIRM'S LIKING FOR ONE BUILDING OVER ANOTHER CAN CARRY IT, $/sf/yr (the scale its luck is drawn on). An office or
+/// shop firm's is a share of what the space is worth to it (`cap`: its rent capacity, worth over market rent). It was a share of
 /// the going rent, so every rise in rents raised what firms would pay for the next building, and nothing pulled it back.
 pub fn liking(k: &str, mkt: f64, going: f64, cap: f64) -> f64 {
-    if k == "office" { taste(k) * mkt * cap } else { taste(k) * going_rent(k, mkt, going) }
+    if k == "office" || own_budgets(k) { taste(k) * mkt * cap } else { taste(k) * going_rent(k, mkt, going) }
 }
-/// WHAT LIKING THE BUILDING IT CHOSE IS WORTH TO AN OFFICE FIRM, as a share of all its space is worth: the best of a
+/// WHAT LIKING THE BUILDING IT CHOSE IS WORTH TO AN OFFICE OR SHOP FIRM, as a share of all its space is worth: the best of a
 /// shortlist of draws. Rents at the opening are paid by firms that had already chosen, so the space itself is worth that
 /// much less than the rent. Counted on top of a space worth the whole opening rent, it left rents 45% of room to climb.
-pub fn chosen_liking(k: &str) -> f64 { if k == "office" { taste(k) * (EULER_GAMMA + chosen_edge(k)) } else { 0.0 } }
+pub fn chosen_liking(k: &str) -> f64 { if k == "office" || own_budgets(k) { taste(k) * (EULER_GAMMA + chosen_edge(k)) } else { 0.0 } }
 /// How far the best of a shortlist of draws stands above one draw: the liking of a firm that had chosen its building
 /// before the game began.
-pub fn chosen_edge(k: &str) -> f64 { if k == "office" { log(SHORTLIST) } else { 0.0 } }
+pub fn chosen_edge(k: &str) -> f64 { if k == "office" || own_budgets(k) { log(SHORTLIST) } else { 0.0 } }
 const EULER_GAMMA: f64 = 0.5772156649015329;
-/// A FIRM'S LUCK WITH A BUILDING. An office firm feels the same about a building each month it looks at it: its own draw for
+/// Whether a firm of this use has a fixed liking for each building (`luck`)
+pub fn own_luck(k: &str) -> bool { k == "office" || own_budgets(k) }
+/// A FIRM'S LUCK WITH A BUILDING. An office or shop firm feels the same about a building each month it looks at it: its own draw for
 /// that building. Drawn anew at every look, a long search signed on the best of many draws. `draw` for the rest.
 pub fn luck(k: &str, fid: Option<f64>, bbl: &str, draw: impl FnOnce() -> f64) -> f64 {
-    match fid { Some(f) if k == "office" => gumbel(super::demand::hash01(&format!("tk:{f}:{bbl}"))), _ => gumbel(draw()) }
+    match fid { Some(f) if own_luck(k) => gumbel(super::demand::hash01(&format!("tk:{f}:{bbl}"))), _ => gumbel(draw()) }
 }
 /// goingRent
 pub fn going_rent(k: &str, mkt: f64, going: f64) -> f64 { if k == "office" { mkt * going } else { mkt } }
@@ -120,9 +125,11 @@ pub fn posted_eff(l: &LandlordAsk) -> f64 { l.a.0 * (1.0 - l.c.0) }
 #[derive(Clone, Copy, Debug)]
 pub struct Review { pub m: f64, pub months_to_let: f64, pub dark_m: Option<f64>, pub stressed: bool, pub infl12: f64, pub hold_face: bool, pub going: f64, pub cap: f64 }
 
+/// The landlords who set an asking rent by what a month empty costs them, against what a lower rent gives up
+pub fn weighs_dark(k: &str) -> bool { k == "office" }
 /// reviewAsk: one month of a landlord's book on one kind of space
 pub fn review_ask(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &Review) {
-    if k != "office" { return review_ask_by_patience(l, e, k, mkt, o); }
+    if !weighs_dark(k) { return review_ask_by_patience(l, e, k, mkt, o); }
     if l.m.0 >= o.m { return; }
     let months = max(1.0, min(12.0, o.m - l.m.0));
     l.m = JsNum(o.m);
@@ -156,11 +163,12 @@ fn review_ask_by_patience(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &
     if !(l.a.0 > 0.0) || !l.a.0.is_finite() { l.a = JsNum(if comps > 0.0 { comps } else { 1.0 }); }
     if !(l.t.0 > 0.0) { l.t = JsNum(search_months(k)); }
     let to_comps = if comps > 0.0 { (log(comps) - log(l.a.0)) * pull } else { 0.0 };
+    let drift = (o.infl12 / 12.0) * months;
     let pkg = comps_package(e, k);
     let mut d = 0.0;
     match o.dark_m {
         Some(dark) if dark <= l.t.0 => {
-            d += (o.infl12 / 12.0) * months;
+            d += drift;
             l.c = JsNum(l.c.0 + (pkg - l.c.0) * pull);
         }
         Some(dark) => {
@@ -174,7 +182,7 @@ fn review_ask_by_patience(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &
             } else if !o.hold_face { d -= CUT_DEEP * push / 3.0; }
         }
         None => {
-            d += (o.infl12 / 12.0) * months;
+            d += drift;
             l.c = JsNum(l.c.0 + (pkg - l.c.0) * pull);
         }
     }
@@ -184,7 +192,7 @@ fn review_ask_by_patience(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &
 
 /// noteLetting: the landlord learns from a letting
 pub fn note_letting(l: &mut LandlordAsk, k: &str, tom: f64, share: f64, hold_face: bool) {
-    if k == "office" {
+    if weighs_dark(k) {
         if tom == 0.0 && share >= 1.0 && !hold_face {
             if l.c.0 > 0.0 { l.c = JsNum(max(0.0, l.c.0 - PKG_TAKE)); }
             else { l.a = JsNum(fixed(l.a.0 * exp(RAISE), 2)); }
@@ -204,7 +212,7 @@ pub fn note_letting(l: &mut LandlordAsk, k: &str, tom: f64, share: f64, hold_fac
 #[allow(clippy::too_many_arguments)]
 pub fn reservation(l: &LandlordAsk, k: &str, post: f64, term_m: f64, sitting: bool, stressed: bool, months_to_let: f64, e: &Econ) -> f64 {
     let mr = if sitting { T::get(T::MAKE_READY_M, k).unwrap_or(f64::NAN) } else { 0.0 };
-    let w = max(0.0, (if k == "office" { months_to_let } else { l.t.0 }) + mr);
+    let w = max(0.0, (if weighs_dark(k) { months_to_let } else { l.t.0 }) + mr);
     let n = max(1.0, term_m);
     let cap = e.capRate.get(k).map_or(6.0, |v| v.0) / 100.0;
     let d = pow(1.0 + max(1e-4, cap), -1.0 / 12.0);
@@ -222,6 +230,7 @@ pub fn pos_of(rec: &ParcelRecord) -> Option<[f64; 2]> {
 /// hourCost: a firm's cost of an hour of its people's time
 pub fn hour_cost(t: &Tenant) -> f64 {
     let heads = max(0.5, tenant_heads(t));
+    if let Some(p) = t.fin.as_ref().and_then(|f| f.pay) { return p.0 / heads / HOURS_YR; }
     let rev = t.fin.as_ref().map_or(0.0, |f| f.revRef.map_or(f.rev0.0, |v| v.0));
     let w = T::get(T::FIRM_PROFILE, t.sector.as_str()).and_then(|p| T::get(p, "wage")).unwrap_or(0.35);
     if rev > 0.0 { rev * w / heads / HOURS_YR } else { 0.0 }
@@ -262,11 +271,37 @@ pub fn worth_of(t: &Tenant, k: &str, mkt: f64, sc: f64, take: f64, dist_cost_yr:
     let fit = tenant_quality_terms(ord(t.quality, sc), sc).0;
     mkt * capacity * (1.0 - chosen_liking(k)) * fit * foot_factor(k, foot_rel) - dist_cost_yr / max(1.0, take)
 }
+/// THE USES WHOSE FIRMS EACH HAVE THEIR OWN RENT BUDGET (`Tenant.rentBud`): shops. A firm on the other uses still judges a place by the
+/// market rent of the building it stands in.
+pub fn own_budgets(k: &str) -> bool { k == "retail" }
+/// WHAT A FOOT OF A PLACE IS WORTH TO A FIRM, over a foot at the going rent. `budget`: the rent a foot it would usually pay, on the same
+/// scale, its own for life; `place`: what the firms of the use make of the place. A better place sells more, but less and less so for each
+/// step up (the log), so the place that leaves a firm the most is the one whose rent is its budget. There it can pay its budget and no more: a
+/// firm that earns more than its trade can earn it in the next town at the usual rent, so that is not the landlord's to take. Each firm has
+/// its own part of town, and none wants the best corner at any price.
+pub fn budget_worth(budget: f64, place: f64) -> f64 { budget * (1.0 + log(max(1e-6, place) / max(1e-6, budget))) }
+/// WHERE EACH TRADE STANDS IN WHAT ITS FIRMS SPEND A FOOT ON RENT: the industry tables' rent out of sales, sales a worker and feet a worker
+/// (BEA and the feet a worker the town's jobs are housed at), as a point on a bell curve of all the feet the use's firms hold (`feet`).
+/// One firm of a trade is spread around its trade's point by `FIRM_SPREAD`. Returns each industry's point, and what one unit of a firm's own
+/// draw moves it.
+pub fn trade_spend(feet: &[f64]) -> (Vec<f64>, f64) {
+    let l: Vec<f64> = (0..feet.len()).map(|i| log(T::INDUSTRY_RENT[i] * T::INDUSTRY_OUT_PER_WORKER_K[i] * 1000.0 / T::INDUSTRY_SF_PER_WORKER[i])).collect();
+    let (mut a, mut b, mut c) = (0.0, 0.0, 0.0);
+    for (x, w) in l.iter().zip(feet) { if x.is_finite() && *w > 0.0 { a += w; b += w * x; c += w * x * x; } }
+    if !(a > 0.0) { return (vec![0.0; feet.len()], 1.0); }
+    let (mu, var) = (b / a, max(0.0, c / a - (b / a) * (b / a)));
+    let sd = (var + FIRM_SPREAD * FIRM_SPREAD).sqrt();
+    (l.iter().map(|x| if x.is_finite() { (x - mu) / sd } else { 0.0 }).collect(), FIRM_SPREAD / sd)
+}
+/// How far shops of one trade stand apart in sales an hour worked, in logs: the standard deviation between stores in the average US retail
+/// trade (Census Bureau and BLS, Dispersion Statistics on Productivity, 1997 to 2017, https://www.census.gov/disp). At the same share of
+/// sales on rent and the same feet a worker, what they can spend a foot on rent stands as far apart.
+const FIRM_SPREAD: f64 = 0.725;
 /// moveCostPsfYr
 pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {
     let yrs = max(1.0, term_m / 12.0);
     let cost = move_psf(k) * e.costIdx.0;
-    if k != "office" { return cost / yrs; }
+    if k == "industrial" { return cost / yrs; }
     let r = max(0.0, firm.and_then(|f| f.fin.as_ref()).map_or(e.indexRate.0 / 100.0, |f| f.fixed.0));
     if r > 1e-6 { cost * r / (1.0 - pow(1.0 + r, -yrs)) } else { cost / yrs }
 }

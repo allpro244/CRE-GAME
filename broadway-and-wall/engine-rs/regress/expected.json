@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "8f4015cc4500e9a4",
+  "fnv": "9051a4fe12a26b9b",
   "month": 1,
   "cash": 2505701,
-  "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b233438f863fa89c",
+  "fnv": "563f40ceb49ff51f",
   "month": 13,
-  "cash": 1856823.311777516,
-  "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
+  "cash": 1856800.0133182968,
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a92cce17c7c35d8a",
+  "fnv": "bc930dd0bee3cfdf",
   "month": 61,
-  "cash": 1978081.538391622,
-  "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
+  "cash": 1978072.8807033922,
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "fd75282226e0cb5f",
+  "fnv": "4eb506e9eb67a9f7",
   "month": 121,
-  "cash": 988518.1901137688,
-  "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
+  "cash": 988534.050916745,
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "729fb249206820b4",
+  "fnv": "b8da79e9820f1c22",
   "month": 240,
-  "cash": 138034.3989228496,
-  "why": "#1915: the save keeps a record of lending, and the lending news follows the standards"
+  "cash": 138027.05721293157,
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  }
 }

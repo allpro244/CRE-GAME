@@ -79,7 +79,7 @@ Status: **STILL** = the same item is in the code (new file:line given); **CHANGE
 
 1. `readLand`: **income** = the builder's residual if the option is ripe and the residual is positive; otherwise the **holder** = the development option (beta now carries the idle-land tax and insurance, `optionBeta(…, tau)`) plus the interim car park's income until exercise, `interim/(r+tau) × (1 − reach)`.
 2. **sales** = the district's recency-weighted median price per foot of zoned envelope (`econ.landComps`, comps.ts, quarterly; half-life 12 months, dropped at 60; distress excluded; off-market at 0.75/0.35) × this lot's envelope, restated by CPI.
-3. **seed** = the old texture (stamp × landIdx × level × envelope × cpi × priceLevel × 0.30), weight `econ.landSeedW` = 3 prints halving yearly from the opening, gone at 60 months.
+3. **seed** = the old texture (stamp × landIdx × level × envelope × cpi × priceLevel × 0.30), weight `econ.landSeedW` = 3 prints halving yearly from the opening, gone at 60 months. (Since 2026-12-22 a new game gives it no weight: the opening's bids on empty lots stand in its place, `month/apprmonth.rs` `tick_land_comps`. Only older saves still carry it.)
 4. price = (w_sales·sales + w_seed·seed + 3·income) / (w_sales + w_seed + 3). No floor, no max. `winner` = the largest term.
 5. Removed: the floor (value.ts 1762/1818), softDiscount and its [−25%, 0] clamp, `districtHeat`, the `landAdj` district pull and its [0.25, 4] clamp, `holderCapitulation`, the variance ×1.22. `queueFactor`'s take-up adds the stock wearing out (occupied/55 yr) where demolition runs slower.
 

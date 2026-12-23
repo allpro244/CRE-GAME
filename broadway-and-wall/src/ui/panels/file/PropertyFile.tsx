@@ -81,6 +81,7 @@ import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
+import { tenantTrade } from "@/ui/econView";
 
 const pc0 = (x: number) => `${Math.round(x * 100)}%`;
 const psf2 = (x: number) => `$${x.toFixed(2)}`;
@@ -895,7 +896,8 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
   const t = x.t;
   const month = game.month;
   // the engine's own read on whether they stay, asked only inside two years of the end, as the rent roll does
-  const ri = x.monthsLeft <= 24 ? renewalIntent(game, f.rec, f.h, t, parcels) : null;
+  const notice = t.nonRenewM !== undefined || !!t.leavingFor;
+  const ri = x.monthsLeft <= 24 && !notice ? renewalIntent(game, f.rec, f.h, t, parcels) : null;
   const rc = recoveryOf(t);
   const staff = suiteFit(t);
   // outgrown and nowhere to grow: the engine's own test for an expansion letter (leasing.ts tickLeasing)
@@ -911,7 +913,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
         <div className="pf-who-name"><BizLink t={t} /></div>
         <span className={`pf-credit pf-credit-${t.credit}`} title="How likely they are to keep paying: AAA is the safest.">Credit {CREDIT_LABEL[t.credit]}</span>
       </div>
-      <div className="pf-who-sub">{t.sector} · here since {START_YEAR + Math.floor(t.startM / 12)}{floors ? ` · ${floors}` : ""}</div>
+      <div className="pf-who-sub">{tenantTrade(game, t)} · here since {START_YEAR + Math.floor(t.startM / 12)}{floors ? ` · ${floors}` : ""}</div>
       <div className="pf-trio">
         <div><b>{psf2(t.rentPsf)}</b><span>rent /sf a year</span></div>
         <div><b className={x.vs > 0.1 ? "pf-warn" : ""}>{Math.abs(x.vs) < 0.005 ? "at market" : overUnder(x.vs)}</b><span>market rent {psf2(x.mkt)}</span></div>
@@ -925,10 +927,11 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
         ["Free rent", x.free ? `running to ${monthLabel(t.freeUntilM!)}` : "none running", { warn: x.free }],
         ["Fit-out", `last fitted out ${monthLabel(t.fitM ?? t.startM)}`, { title: "When the suite was last fitted out: the start of the lease, or a renewal that paid for new work." }],
         (t.deposit ?? 0) > 0 && ["Deposit held", usd(t.deposit!)],
-        staff > 1.3 && ["Headcount", `grown to ${staff.toFixed(1)}× what the space was sized for${noRoom ? ", no room for it here" : ""}`, { warn: true, title: noRoom ? "They have outgrown the suite and the building has no space to give them: likely to relocate." : "They have outgrown the suite: they expand here or look elsewhere." }],
+        staff > 1.3 && ["Headcount", `grown to ${staff.toFixed(1)}× what the space was sized for${noRoom ? ", no room to give it now" : ""}`, { warn: true, title: noRoom ? "They have outgrown the suite and the building has no space to offer them now." : "They have outgrown the suite: they expand here or look elsewhere." }],
         staff < 0.78 && ["Headcount", `down to ${staff.toFixed(1)}× what the space was sized for`, { warn: true, title: "They are paying for space they do not use." }],
         t.strainedM !== undefined && month - t.strainedM < 24 && ["Relations", "strained: you turned them down", { warn: true }],
-        (t.nonRenewM !== undefined || t.leavingFor) && ["Notice", t.leavingFor ? `leaving for ${t.leavingFor}` : `will not renew${t.nonRenewWhy ? `: ${t.nonRenewWhy}` : ""}`, { warn: true }],
+        notice && ["Notice", `will not renew: ${t.leavingFor ?? t.nonRenewWhy ?? "notice given"}`, { warn: true }],
+        !!t.next && ["Moving to", `${resolveRec(parcels, game, t.next.bbl)?.address ?? "another building"}, ${sf(Math.round(t.next.lease.sf))} at ${psf2(t.next.lease.rentPsf)}/sf`, { warn: true, title: "They have signed the lease there. It starts when this one ends." }],
         ri && ["Chance they renew", `${Math.round(ri.p * 100)}%${ri.why[0] ? ` · ${ri.why[0]}` : ""}`, { warn: ri.p < 0.5, strong: true }],
       ]} />
       {loi && (

@@ -130,8 +130,7 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   // cf4755fb, and this fixture's tenant — content, in a building with room,
   // nothing wrong — signed on the coin; on its own read it renews (0.96). The
   // tenant who signs a build-to-suit is the one that has outgrown a full
-  // building, here a worn and badly run one: three of the reasons the read
-  // weighs. The content tenant is the control: it is not poached.
+  // building. The content tenant is the control: it is not poached.
   const bbl = Object.keys(parcels).find((b) => parcels[b].class === "office" && parcels[b].bldgArea > 20_000);
   const leg = E.useRentableSf(parcels[bbl], "office");
   const ledger = { name: "Ledger & Quill LLP", sf: 12_000, rentPsf: 40, startM: -60, endM: 30, credit: 1, use: "office", sector: "law" };

@@ -24,6 +24,7 @@ import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, leasingDeskName, loiRead, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
+import { tenantTrade } from "@/ui/econView";
 
 /** The card's figures, one read per letter, shared by the card and the side-by-side marks. */
 export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
@@ -162,7 +163,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       )}
       <LoiHero loi={loi} />
       <div className="loi-line loi-who">
-        <b title={loi.name}>{loi.name}</b> <span className="chip loi-credit mono" title={CREDIT_WORDS}>{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{loi.sector}</span>
+        <b title={loi.name}>{loi.name}</b> <span className="chip loi-credit mono" title={CREDIT_WORDS}>{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{tenantTrade(game, loi)}</span>
         {loi.kind === "renewal" && <span className="chip chip-renewal">RENEWAL</span>}
         {loi.kind === "expansion" && <span className="chip chip-expansion">EXPANSION</span>}
         {loi.referred && <span className="chip" title="Your leasing team passed this one to you: it is outside the limits you set">PASSED TO YOU</span>}

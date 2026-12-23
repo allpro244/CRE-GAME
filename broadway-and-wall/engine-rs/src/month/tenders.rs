@@ -1,7 +1,7 @@
 //! THE TENDER A JOB'S SIZE IS EXPECTED TO DRAW (contractors.ts `strikeExpectedTenders`, `expectedTenders`,
 //! `expectedLowest`; RUST_PORT_PLAN.md phase 3 item 5): struck once a month as the month closes, on the books the
 //! desk quotes against until the next month; every residual's hard cost reads it (`econ.tenderExp`).
-use crate::jsnum::{max, min};
+use crate::jsnum::min;
 use crate::state::types::*;
 use crate::state::JsNum;
 use super::contractors as gc;
@@ -27,20 +27,15 @@ fn expected_lowest(means: &[f64]) -> f64 {
     lo + area * dx
 }
 
+/// The bid a job of `load` typical jobs is expected to draw on these books: the lowest of the contractors' own (contractors.rs), over
+/// their estimating errors.
+pub(super) fn expected_bid(s: &GameState, booked: &gc::Books, load: f64) -> f64 { expected_lowest(&gc::bids_of(s, booked, load)) }
+
 /// contractors.ts strikeExpectedTenders: nothing before the contractors have a book.
 pub fn strike_expected_tenders(s: &mut GameState) {
-    let Some(b) = s.econ.gcs.as_ref() else { return };
-    let (cap, unit) = (gc::workforce(s), gc::crew_month_value(s));
-    let live: Vec<&Contractor> = b.firms.iter().filter(|f| f.failedM.is_none()).collect();
+    if s.econ.gcs.is_none() { return; }
     let booked = gc::backlogs(s);
-    let funded = b.funded == Some(true);
-    let markup: Vec<JsNum> = EXP_LOADS.iter().map(|&load| {
-        let mut means: Vec<f64> = live.iter()
-            .filter(|f| !funded || (gc::booked_of(&booked, f.id.0).unwrap_or(0.0) + load) * unit * tb::JOB_MONTHS <= tb::BOND_MULT * max(0.0, f.cash.0))
-            .map(|f| tb::OHP + tb::BID_SLOPE * ((gc::booked_of(&booked, f.id.0).unwrap_or(0.0) + load) / max(1e-6, f.share.0 * cap) - 1.0)).collect();
-        means.push(tb::OHP + tb::TRAVEL + tb::SITE_TEAM_TRAVEL / max(1e-6, load));
-        JsNum(expected_lowest(&means))
-    }).collect();
+    let markup = EXP_LOADS.iter().map(|&load| JsNum(expected_bid(s, &booked, load))).collect();
     s.econ.tenderExp = Some(EconTenderExp { loads: EXP_LOADS.iter().map(|x| JsNum(*x)).collect(), markup });
 }
 

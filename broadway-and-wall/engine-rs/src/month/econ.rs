@@ -7,7 +7,7 @@ use crate::fmath::{exp, log, pow};
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{max, min, round};
 use crate::state::types::{Comp, Econ, EconAges, EconCostInputsPrev, EconHistoryPoint, EconIndustryPhaseEntry, EconOffMapEntry, EconOnlineCat,
-    EconRentFiltEntry, EconRentPathEntry, EconSecularEntry, GameState, NewsItem, NewsItemKind, WhyEvent, WhyEventA, WhyLedger};
+    EconRentFiltEntry, EconRentPathEntry, EconSecularEntry, GameState, GameStateCityPlansItem, NewsItem, NewsItemKind, WhyEvent, WhyEventA, WhyLedger};
 use crate::state::{JsMap, JsNum};
 use super::appr::{js_num, BUILT_CLASSES};
 use super::market::{clamp, payroll_growth12, unshift_news};
@@ -305,9 +305,14 @@ fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f6
     let ys: Vec<f64> = list.iter().map(|c| log(c.e.0)).collect();
     let my = ys.iter().fold(0.0, |a, b| a + b) / ys.len() as f64;
     let rv = max(1e-4, ys.iter().fold(0.0, |a, b| a + (b - my) * (b - my)) / max(1.0, ys.len() as f64 - 1.0));
-    let n = obs.len() as f64;
-    let y_e = obs.iter().fold(0.0, |a, c| a + log(c.e.0)) / n;
-    let y_f = obs.iter().fold(0.0, |a, c| a + log(c.f.0)) / n;
+    // THE SAME READING AS THE OPENING'S (read_out): the rent of the average FOOT signed, not the average lease. The mean of the logs left out
+    // that big leases pay more a foot and that a mean of logs sits under the mean, so every game's first year fell from the one reading to the
+    // other: offices 9%, shops 2 to 5% (eight towns). `n`: how many leases of one size the month's signings are worth as evidence; the mean of
+    // a few leases reads low by half their spread over that.
+    let feet = obs.iter().fold(0.0, |a, c| a + c.sf.0);
+    let n = max(1.0, feet * feet / max(1.0, obs.iter().fold(0.0, |a, c| a + c.sf.0 * c.sf.0)));
+    let mean = |g: &dyn Fn(&Comp) -> f64| log(obs.iter().fold(0.0, |a, c| a + g(c) * c.sf.0) / max(1.0, feet)) + rv / (2.0 * n);
+    let (y_e, y_f) = (mean(&|c| c.e.0), mean(&|c| c.f.0));
     let st = e.rentFilt.as_mut().unwrap().get_mut(k).unwrap();
     let kk = st.P.0 / (st.P.0 + rv / n);
     st.P = JsNum((1.0 - kk) * st.P.0);
@@ -329,6 +334,52 @@ pub(crate) fn initial_off_map(e: &Econ, k: &str, off_sf: f64, off_share: f64, id
     let occ = JsNum(clamp(estimate, 0.0, off_sf));
     EconOffMapEntry { occ, need: occ, idx: JsNum(idx), pend: None }
 }
+
+/// The floor a use has on file and not begun.
+fn count_owed(e: &mut Econ, plans: &Option<Vec<GameStateCityPlansItem>>, k: &str) {
+    let so = e.startOwed.get_or_insert_with(zero4);
+    put(so, k, 0.0);
+    for p in plans.iter().flatten() {
+        if p.lead.is_some_and(|l| l.as_str() == k) { add(so, k, max(0.0, o(p.sf, 0.0))); }
+    }
+}
+/// The same for every use, on the day the town opens.
+pub fn count_opening_owed(s: &mut GameState) { for k in BUILT_CLASSES { count_owed(&mut s.econ, &s.cityPlans, k); } }
+
+/// What the street reads of a use's space: the space its firms hold and do not need, on offer for sublet (the offer moves to
+/// it over `lag` months); the share that stands empty, in town and on the street; and both by quality and place, off the
+/// signings of `month`.
+fn read_space(e: &mut Econ, k: &str, lag: f64, month: f64) {
+    let mf = k == "multifamily";
+    let p_sf = e.playerNow.as_ref().and_then(|p| gm(&p.sf, k)).unwrap_or(0.0);
+    let p_occ = e.playerNow.as_ref().and_then(|p| gm(&p.occ, k)).unwrap_or(0.0);
+    let occ = gm(&e.occupied, k).unwrap();
+    let mut excess = 0.0;
+    if !mf {
+        excess = e.streetSpace.as_ref().and_then(|m| m.get(k)).and_then(|f| f.excess).map_or(0.0, |x| x.0);
+        excess += match e.offMap.as_ref().and_then(|m| m.get(k)) {
+            Some(m) => max(0.0, m.occ.0 - m.need.0),
+            None => max(0.0, occ - om(&e.offWant, k).unwrap_or(occ)),
+        };
+    }
+    let marketable = clamp(excess * get(DEMISABLE, k), 0.0, occ * get(SUBLET_MAX, k));
+    {
+        let sub = e.sublet.get_or_insert_with(zero4);
+        let v = gm(sub, k).unwrap_or(f64::NAN);
+        let v = v + (marketable - v) / lag;
+        put(sub, k, clamp(v, 0.0, occ));
+    }
+    let stock_k = gm(&e.stock, k).unwrap();
+    put(&mut e.cityVac, k, clamp(1.0 - occ / stock_k, 0.0, 1.0));
+    let street_sf = stock_k - p_sf;
+    if e.streetVac.is_none() { e.streetVac = Some(e.cityVac.clone()); }
+    let v = if street_sf > stock_k * 0.05 { clamp(1.0 - max(0.0, occ - p_occ) / street_sf, 0.0, 1.0) } else { gm(&e.cityVac, k).unwrap() };
+    put(e.streetVac.as_mut().unwrap(), k, v);
+    super::bands::tick_bands(e, k, Some(month));
+}
+/// The same on the day the town opens, off the last signings of the street that was grown for it (creation/street_open.rs).
+/// The street is years old, so its firms' spare space has long been on offer: the offer opens at what it would move to.
+pub fn read_opening_space(e: &mut Econ, month: f64) { for k in BUILT_CLASSES { read_space(e, k, 1.0, month); } }
 
 /// market.ts 4530: each class's month — expectations, starts, deliveries, demand, occupancy, sublet, vacancy.
 fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &mut JsMap<JsNum>, month_comp: &mut JsMap<JsNum>) {
@@ -354,11 +405,7 @@ fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &
         let dm = round(om(&e.decidedMonth, k).unwrap_or(0.0));
         put(e.decided.get_or_insert_with(zero4), k, dm);
         if let Some(b) = e.decidedMonth.as_mut() { put(b, k, 0.0); }
-        let so = e.startOwed.get_or_insert_with(zero4);
-        put(so, k, 0.0);
-        for p in s.cityPlans.iter().flatten() {
-            if p.lead.is_some_and(|l| l.as_str() == k) { add(so, k, max(0.0, o(p.sf, 0.0))); }
-        }
+        count_owed(e, &s.cityPlans, k);
         if e.cohorts.is_none() { let mut m = JsMap::new(); for c in BUILT_CLASSES { m.set(c, Vec::new()); } e.cohorts = Some(m); }
         let delivered = gm(month_deliveries, k).unwrap_or(f64::NAN);
         let c12 = e.completions12.get_or_insert_with(zero4);
@@ -579,33 +626,7 @@ fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &
             put(&mut e.occupied, k, if next > street_cap { next - 0.5 * (next - street_cap) } else { next });
         }
         let e = &mut s.econ;
-        if e.sublet.is_none() { e.sublet = Some(zero4()); }
-        let occ = gm(&e.occupied, k).unwrap();
-        let mut excess = if !mf { firms.and_then(|f| f.3).unwrap_or(0.0) } else { 0.0 };
-        if !mf {
-            excess += match e.offMap.as_ref().and_then(|m| m.get(k)) {
-                Some(m) => max(0.0, m.occ.0 - m.need.0),
-                None => max(0.0, occ - om(&e.offWant, k).unwrap_or(occ)),
-            };
-        }
-        let marketable = clamp(excess * get(DEMISABLE, k), 0.0, occ * get(SUBLET_MAX, k));
-        {
-            let sub = e.sublet.as_mut().unwrap();
-            let v = gm(sub, k).unwrap_or(f64::NAN);
-            let v = v + (marketable - v) / SUBLET_TAU;
-            put(sub, k, clamp(v, 0.0, occ));
-        }
-        let stock_k = gm(&e.stock, k).unwrap();
-        put(&mut e.cityVac, k, clamp(1.0 - occ / stock_k, 0.0, 1.0));
-        {
-            let p_sf = p_sf.unwrap_or(0.0);
-            let p_occ = p_now.unwrap_or(0.0);
-            let street_sf = stock_k - p_sf;
-            if e.streetVac.is_none() { e.streetVac = Some(e.cityVac.clone()); }
-            let v = if street_sf > stock_k * 0.05 { clamp(1.0 - max(0.0, occ - p_occ) / street_sf, 0.0, 1.0) } else { gm(&e.cityVac, k).unwrap() };
-            put(e.streetVac.as_mut().unwrap(), k, v);
-        }
-        super::bands::tick_bands(e, k, Some(month));
+        read_space(e, k, SUBLET_TAU, month);
         {
             let vac = gm(&e.cityVac, k).unwrap_or_else(|| get(OPENING_VAC, k));
             let lu = lease_up_months_of(e, k, 0.0, 0.0, vac, false);
@@ -1113,27 +1134,12 @@ fn build_cost(s: &mut GameState) {
         None => o(e.inflExp, 0.02) / 12.0,
     };
     e.costInputsPrev = Some(EconCostInputsPrev { cpi: JsNum(cpi_now), wage: JsNum(wage_now), mat: some(mat_now) });
-    let cost_drift = input_growth;
-    let (catch_up, real_pull) = (0.0, 0.0);
-    let opening = e.gcs.is_none();
-    let was_markup = e.bidPremium;
-    if let Some(ci) = e.costInputIdx {
-        let r = rrange(s, -0.0012, 0.0012);
-        s.econ.costInputIdx = some(ci.0 * max(0.5, 1.0 + cost_drift + catch_up + real_pull + r));
-    } else { rrange(s, -0.0012, 0.0012); }
-    // the first bids are struck on the crews the town has: with none counted yet they were struck on a workforce of 10
-    // whatever the town's size, and the level that set for labor and materials never came back
-    // (CONSTRUCTION_COST_FINDINGS.md). The lots are only read for a town with no buildings.
-    if s.econ.crewWorkforce.is_none() { super::citygrowth::count_crews(&mut s.econ, 0); }
-    let markup_now = super::contractors::tick_contractors(s);
+    if let Some(ci) = e.costInputIdx { e.costInputIdx = some(ci.0 * max(0.5, 1.0 + input_growth)); }
+    // materials and pay move for their own reasons. A monthly roll was added to them: it is drawn still, so that no other draw shifts
+    rrange(s, -0.0012, 0.0012);
+    super::contractors::tick_contractors(s);
     let e = &mut s.econ;
-    if opening {
-        match (e.costInputIdx, was_markup) {
-            (Some(_), Some(w)) => e.gcs.as_mut().unwrap().idx = w,
-            _ => e.costInputIdx = some(e.costIdx.0 / (1.0 + markup_now)),
-        }
-        e.bidPremium = None;
-    }
-    e.costIdx = JsNum(e.costInputIdx.unwrap().0 * max(0.2, 1.0 + e.gcs.as_ref().unwrap().idx.0));
+    // (a new game's cost stands at its opening until the contractors have a book: citygrowth.rs tick_crews)
+    if let (Some(ci), Some(b)) = (e.costInputIdx, e.gcs.as_ref()) { e.costIdx = JsNum(ci.0 * max(0.2, 1.0 + b.idx.0)); }
     e.costShock = some(0.0);
 }

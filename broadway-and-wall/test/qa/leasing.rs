@@ -82,7 +82,7 @@ fn answer(name:&str,key:&str,a:&Value,s:&GameState)->Result<Option<Value>,String
         // how long each leg's empty space has been on the market, after a look at month a[2]
         "marketedSpace"=>{let mut h:Holding=arg!(a,1)?;leasingmonth::age_marketed_space(&arg!(a,0,ParcelRecord)?,&mut h,num(a,2));json!(h)},
         // what a letter on the holding is written against: the face, and the package off it
-        "letterPost"=>{let (rec,h):(ParcelRecord,Holding)=(arg!(a,0)?,arg!(a,1)?);let (face,pkg)=leasedesk::letter_post(&s.econ,&rec,&h,key,a[2]==true);json!({"face":face,"pkg":pkg})},
+        "letterPost"=>{let (rec,h):(ParcelRecord,Holding)=(arg!(a,0)?,arg!(a,1)?);let (face,pkg)=leasedesk::letter_post(&s.econ,&rec,&h,key);json!({"face":face,"pkg":pkg})},
         // the fit-out the street puts in a renewed suite, a foot, before a letter rounds it
         "renewalFit"=>{let (rec,h):(ParcelRecord,Holding)=(arg!(a,0)?,arg!(a,1)?);json!(leasedesk::fit_out_psf(&s.econ,&rec,&h,key,num(a,2),0.0,1.0)*num(a,3))},
         // a touring firm's patience and the share it holds back
@@ -91,7 +91,7 @@ fn answer(name:&str,key:&str,a:&Value,s:&GameState)->Result<Option<Value>,String
             let (patience,share)=streetmonth::hold_back(s,&streetmonth::firm_of_seeker(s,i).ok_or("a firm with no books")?,key,false);
             json!({"patienceM":patience,"share":share})
         },
-        // what a firm on no tour offers for a suite in the player's building, or the tenant sitting in it, as a share of the post
+        // what a firm on no tour offers for a suite in the player's building, as a share of the post
         "offerForPlayer"=>lots::with_parcels(|p|{
             let mut g=s.clone();
             let mut dv=streetmonth::DeskViews::new(p);
@@ -101,10 +101,19 @@ fn answer(name:&str,key:&str,a:&Value,s:&GameState)->Result<Option<Value>,String
             let score=rent::overall_score(&rec,&s.econ,Some(key),cond);
             let mkt=rent::use_rent_psf_yr(&rec,&s.econ,h.condition.as_str(),key,cond);
             let sf=firm.sf.0;
-            // a sitting tenant offers after the month's two draws on it, whether it fails and whether it stays (tick_leasing)
-            if a[4]==true { for _ in 0..2 { draws::rng(&mut g); } }
-            let o=streetmonth::offer_for_player(&mut g,&mut dv,&mut firm,key,sf,&rec,score,mkt,num(a,2),num(a,3),a[4]==true);
+            let o=streetmonth::offer_for_player(&mut g,&mut dv,&mut firm,key,sf,&rec,score,mkt,num(a,2),num(a,3),false);
             Ok::<_,String>(json!({"bid":o.bid,"res":o.res}))
+        })?,
+        // what the holding's tenant a[2] says at its lease's end: its offer, as a share of the post, or why it goes
+        "renewal"=>lots::with_parcels(|p|{
+            let mut g=s.clone();
+            let mut dv=streetmonth::DeskViews::new(p);
+            let (rec,h):(ParcelRecord,Holding)=(arg!(a,0)?,arg!(a,1)?);
+            let mut firm=h.tenants.get(num(a,2) as usize).ok_or("no such tenant")?.clone();
+            // it is asked after the month's draw on whether it fails (tick_leasing)
+            draws::rng(&mut g);
+            let c=leasedesk::renewal_case(&mut g.econ,&rec,&h,&firm,s.month.0);
+            Ok::<_,String>(match streetmonth::renewal_for_player(&mut g,&mut dv,&mut firm,&rec,&c) { Ok(o)=>json!({"bid":o.bid,"res":o.res}), Err(w)=>json!({"goes":w.line()}) })
         })?,
         _=>return Ok(None)
     }))

@@ -286,7 +286,8 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
         { label: "A builder pays", value: `$${lr.builder.toFixed(0)}/sf`, tone: lr.winner === "builder" ? "pos" : undefined },
         { label: "An investor pays", value: `$${lr.holder.toFixed(0)}/sf`, tone: lr.winner === "holder" ? "pos" : undefined },
         { label: "Comparable sales", value: `$${(lr.sales ?? 0).toFixed(0)}/sf · ${(lr.salesW ?? 0).toFixed(1)} sales`, tone: lr.winner === "sales" ? "pos" : undefined },
-        { label: "Opening prices", value: `$${lr.texture.toFixed(0)}/sf · ${(lr.seedW ?? 0).toFixed(1)} sales`, tone: lr.winner === "texture" ? "pos" : undefined },
+        // only an older game still carries these: a new one opens on the bids
+        ...(lr.seedW ? [{ label: "Opening prices", value: `$${lr.texture.toFixed(0)}/sf · ${lr.seedW.toFixed(1)} sales`, tone: lr.winner === "texture" ? "pos" as const : undefined }] : []),
         { label: "Highest", value: WINNER[lr.winner], strong: true },
         { label: "Lot", value: sf(lot) },
       ],

@@ -28,6 +28,7 @@ import { VerbButton } from "./Drawer";
 import { CapitalDesk } from "./CapitalDesk";
 import { BizLink } from "@/ui/BizSheet";
 import { RentExposure } from "@/ui/panels/IndustriesView";
+import { tenantTrade } from "@/ui/econView";
 
 /** "Desk": the classic tab, hosted, for everything the table does not carry. */
 function Desk({ tabs, force }: { tabs: ("leasing" | "ops" | "money")[]; force?: boolean }) {
@@ -62,7 +63,7 @@ export function RentRollTab({ game, parcels, bbl, h }: { game: GameState; parcel
   const cols: Col<LeaseRow>[] = [
     { id: "name", label: "Tenant", get: (r) => r.t.name, cell: (r) => <BizLink t={r.t} /> },
     { id: "use", label: "Use", get: (r) => r.t.use ?? rec.class },
-    { id: "sector", label: "Industry", get: (r) => r.t.sector, hidden: true },
+    { id: "sector", label: "Industry", get: (r) => tenantTrade(game, r.t), hidden: true },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },
     { id: "vs", label: "vs mkt", get: (r) => (mkt > 0 ? r.t.rentPsf / mkt - 1 : null), fmt: "pct", tone: (r) => rollTone(mkt > 0 ? r.t.rentPsf / mkt - 1 : null) },

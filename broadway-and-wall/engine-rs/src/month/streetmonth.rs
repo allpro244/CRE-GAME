@@ -361,6 +361,7 @@ struct View<'p> {
     typ_cap: [Cell<Option<f64>>; 3],
     asking: [Cell<Option<Option<f64>>>; 3],
     places: [OnceCell<Places>; 3],
+    offices: OnceCell<(f64, f64)>,
     by_use: [OnceCell<Vec<usize>>; 3],
     /// shop's reading of the rolls by use
     look: [RefCell<Looks>; 3],
@@ -460,7 +461,7 @@ fn bld_of(s: &GameState, m: f64, owner: Option<usize>, cond: &'static str, bbl: 
 /// without what this month's market adds or takes for its quality. That mark is made by what firms pay, so a firm that judged by it would pay
 /// more because others had.
 fn place_of(e: &Econ, rec: &ParcelRecord, k: usize, sc: f64, mkt: f64) -> f64 {
-    if tm::own_budgets(COMM[k]) { mkt / max(0.01, rent::swing_of(e, rec, COMM[k], sc)) } else { mkt }
+    if k != 2 { mkt / max(0.01, rent::swing_of(e, rec, COMM[k], sc)) } else { mkt }
 }
 /// THE USE'S PLACES AS ITS FIRMS JUDGE THEM (first read of the month). `ln`: by roll, the log of what a foot of it is worth over the going rent,
 /// foot traffic counted (no number where it has none of the use). `by`: the same from the cheapest up, with the share of the feet under it and
@@ -504,7 +505,7 @@ impl<'p> View<'p> {
         let ctx = match ctx0 { Some(c) => c, None => locctx::loc_ctx(s, p) };
         let mut v = View { p, snap, market, m, at: Vec::new(), lords: Vec::new(), rolls, load: [0; 3].map(|_| vec![Cell::new(None); n]), assessed: vec![Cell::new((0, 0.0)); n],
             foot_tot: 0.0, catch_mean: 0.0, loc_mean: 0.0,
-            ctx, mtl: Default::default(), typ: Default::default(), going: Default::default(), typ_cap: Default::default(), asking: Default::default(), places: Default::default(),
+            ctx, mtl: Default::default(), typ: Default::default(), going: Default::default(), typ_cap: Default::default(), asking: Default::default(), places: Default::default(), offices: OnceCell::new(),
             by_use: Default::default(), look: Default::default(), floor: vec![Cell::new(Floor::default()); n], keep: false, player: [Vec::new(), Vec::new(), Vec::new()] };
         // the first firm listing each deed, and the last
         let owners = flats::listed_by(&s.rivals);
@@ -752,13 +753,33 @@ impl<'p> View<'p> {
     fn capacity(&self, s: &mut GameState, sector: &str, k: usize) -> f64 {
         lr::rent_capacity(&mut s.econ, Some(sector), COMM[k])
     }
+    /// WHAT A BUILDING ADDS FOR THIS OFFICE TRADE over what it adds for the average firm, $/sf/yr. A better building earns a firm more the more it
+    /// earns a foot, so a trade that spends twice the average on its buildings gains twice as much from each step up from the town's average
+    /// office, and loses twice as much from each step down. One that spends the average judges by the market rent, and so does the town as a whole.
+    fn address(&self, s: &GameState, firm: &Tenant, place: f64) -> f64 {
+        let (spend, avg) = *self.offices.get_or_init(|| {
+            let (mut f, mut d, mut w, mut p) = (0.0, 0.0, 0.0, 0.0);
+            for ri in 0..self.rolls.len() {
+                let Some(b) = self.bld(s, ri) else { continue };
+                if !b.has(0) || !(b.place[0] > 0.0) { continue; }
+                w += b.cap(0); p += b.cap(0) * b.place[0];
+                for t in roll(s, ri).t.iter() {
+                    if leg_of(t) != Some(0) { continue; }
+                    if let Some(x) = t.ind.and_then(|i| tm::office_spend(i.0 as usize)) { f += t.sf.0; d += t.sf.0 * x; }
+                }
+            }
+            (if f > 0.0 { d / f } else { 0.0 }, if w > 0.0 { p / w } else { 0.0 })
+        });
+        let g = firm.ind.and_then(|i| tm::office_spend(i.0 as usize)).filter(|_| spend > 0.0).map_or(1.0, |x| x / spend);
+        (g - 1.0) * (place - avg)
+    }
     /// What a foot of this place is worth to the firm, $/sf/yr (`place`: place_of the building; `cap`: capacity)
     #[allow(clippy::too_many_arguments)]
     fn worth(&self, s: &GameState, firm: &Tenant, budget: Option<f64>, k: usize, mkt: f64, place: f64, sc: f64, take: f64, dist: f64, fr: Option<f64>, cap: f64) -> f64 {
         let ks = COMM[k];
         // no place is worth more to a firm than what its sales leave for rent
         let most = tenant::left_for_rent(&s.econ, firm) / max(1.0, take);
-        let Some(b) = budget else { return min(most, tm::worth_of(firm, ks, mkt, sc, take, dist, fr, cap)) };
+        let Some(b) = budget else { return min(most, tm::worth_of(firm, ks, mkt, sc, take, dist, fr, cap) + if k == 0 { cap * (1.0 - tm::chosen_liking(ks)) * self.address(s, firm, place) } else { 0.0 }) };
         let idx = self.places(s, k).idx;
         if most.is_finite() {
             // its books say the most it can pay, its budget which place is worth paying more for (a shop sells to the people here: it has no other town to go to)
@@ -1680,15 +1701,15 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let stop = if s.totalLots.0 > 10_000.0 { u32::MAX } else { 60 };
         // where each trade stands in what its firms spend a foot on rent, among the feet the use's firms hold
         // (the first firms of a new town: among the feet the town needs)
-        let spend = tm::own_budgets(ks).then(|| {
-            tm::trade_spend(if have > 0.0 { &have_sf } else { &need[k] })
+        let spend = (k != 2).then(|| {
+            tm::trade_spend(ks, if have > 0.0 { &have_sf } else { &need[k] })
         });
         let mut guard = 0u32;
         while guard < stop && form > 0.0 {
             guard += 1;
             let mut q = 50.0;
-            // A firm with its own budget is founded in a trade, draws its budget around that trade's place in the town, and shops for places
-            // worth that. One without picks a building's quality, and its trade is drawn after.
+            // A shop or an office firm is founded in a trade, draws what it spends on rent around that trade's place in the town, and shops for places
+            // worth that. A shop keeps the budget; an office firm the quality of building. A shed firm picks a building's quality, and its trade is drawn after.
             // (its trade is picked as if it were of its use's middle size: how large it is waits on where it looks)
             let middle = exp(T::get(T::SIZE_DIST, ks).unwrap()[0]);
             let ind_b = if spend.is_some() { match trades::trade_for(&have_sf, &need[k], middle) { Some(i) => Some(i), None => break } } else { None };
@@ -1725,7 +1746,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
                 "name": name, "use": ks, "sector": sector, "credit": credit, "quality": round(q), "sf": want, "rentPsf": 0.0,
                 "net": false, "startM": m, "endM": m, "staff": 1.0, "staffSign": 1.0,
             })).expect("a new firm");
-            t.rentBud = born.map(|b| JsNum(fixed(b.1, 4)));
+            t.rentBud = born.filter(|_| tm::own_budgets(ks)).map(|b| JsNum(fixed(b.1, 4)));
             t.hcRef = Some(JsNum(want / (lv * spw)));
             if spw != 1.0 { t.spw = Some(JsNum(spw)); }
             t.ind = Some(JsNum(ind as f64));

@@ -1,6 +1,6 @@
 # What it costs to build, whether it is right, and what to fix (2026-12-22)
 
-An investigation. No game code was changed. Measured on main ba889c7 in a scratch copy, on generated towns only.
+An investigation, measured on main ba889c7 before anything was changed, on generated towns only. What has been built since is in section 9.
 
 **How to read it.** *Measured* means it came out of the running engine. *Source* means a published figure, linked. *My view* is judgement.
 Game money is turned into 2025 US construction dollars by dividing by the game's cost index, because the game's price level is a random draw at the start.

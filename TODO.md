@@ -3,7 +3,8 @@
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## Construction cost (2026-12-22, CONSTRUCTION_COST_FINDINGS.md)
-- [ ] Waiting for the owner's picks from the ranked fixes in section 9. Nothing is built. Fix 1 was tested for 5 years only: play 30 before merging it.
+- [ ] The owner left the picks to the agent (2026-12-22). Fixes 1, 2 and 6 are built (section 9). Next pull request: 3, 4, 7 and 8 (warehouse second floor, size of the building, replacement cost, conversions).
+- [ ] Left for their own study: 5 (a lot's hidden luck number), 9 (busy builders run late: no source for the size), 10 (city cost level), 11 (trades' productivity), 12 (parking, elevator and facade lines).
 
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
 - [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.

@@ -100,6 +100,15 @@ const WORKPLACES: &[(&str, [f64; 9])] = &[
     ("publishing", [17032.0, 4920.0, 3573.0, 3148.0, 1489.0, 1264.0, 506.0, 237.0, 163.0]),          // 511
     ("telecom", [22815.0, 6460.0, 5306.0, 4020.0, 1715.0, 1059.0, 316.0, 169.0, 71.0]),              // 515 517 less 517312
     ("film", [21944.0, 1903.0, 967.0, 595.0, 231.0, 147.0, 57.0, 18.0, 17.0]),                       // 512 less 51213
+    ("retail", [224704.0, 120867.0, 82563.0, 62108.0, 10681.0, 5490.0, 399.0, 61.0, 13.0]),          // 44 less 441 445 447 452 454
+    ("genmerch", [7319.0, 24588.0, 13024.0, 4173.0, 1729.0, 660.0, 56.0, 4.0, 0.0]),                 // 452 less 452311
+    ("autodealers", [16922.0, 19303.0, 18420.0, 3808.0, 302.0, 53.0, 6.0, 3.0, 0.0]),                // 4413
+    ("restaurants", [179496.0, 117302.0, 152861.0, 162015.0, 40039.0, 7325.0, 230.0, 37.0, 6.0]),    // 722 less 7223
+    ("grocers", [82130.0, 27904.0, 18193.0, 12158.0, 9688.0, 9330.0, 755.0, 133.0, 7.0]),            // 445
+    ("otherservices", [290539.0, 88209.0, 44697.0, 15361.0, 1743.0, 468.0, 100.0, 21.0, 5.0]),       // 811 less 8113, 812 less 8122 81233 81293
+    ("recreation", [32984.0, 12423.0, 12092.0, 9076.0, 2978.0, 1278.0, 269.0, 20.0, 3.0]),           // 71312 71394 71395 71399
+    ("arts", [61445.0, 6371.0, 3878.0, 2810.0, 1110.0, 726.0, 309.0, 120.0, 47.0]),                  // 711 712
+    ("ambulatory", [309213.0, 124788.0, 79171.0, 33902.0, 6990.0, 3101.0, 765.0, 265.0, 151.0]),     // 6211 6212 6213
 ];
 const STAFF_FROM: [f64; 9] = [1.0, 5.0, 10.0, 20.0, 50.0, 100.0, 250.0, 500.0, 1000.0];
 /// The smallest place let on its own, in feet (SIZE_DIST's floor)
@@ -522,11 +531,11 @@ mod tests {
     use super::*;
     fn ind(id: &str) -> usize { T::INDUSTRY_IDS.iter().position(|x| *x == id).unwrap() }
 
-    /// Every office trade has its own sizes, its companies average what the Census counts, and none is under a suite or over what it is held to.
+    /// Every office and shop trade has its own sizes, its companies average what the Census counts, and none is under a suite or over what it is held to.
     #[test]
     fn companies_come_at_their_trades_sizes() {
         for (i, id) in T::INDUSTRY_IDS.iter().enumerate() {
-            if floor_line(i).is_some_and(|x| x.0 == "office") { assert!(WORKPLACES.iter().any(|r| r.0 == *id), "{id} has no sizes"); }
+            if floor_line(i).is_some_and(|x| x.0 != "industrial") { assert!(WORKPLACES.iter().any(|r| r.0 == *id), "{id} has no sizes"); }
         }
         let law = Sizes::of(ind("legal"), "office", 250_000.0).unwrap();
         let ins = Sizes::of(ind("insurance"), "office", 250_000.0).unwrap();
@@ -539,6 +548,9 @@ mod tests {
         }
         // law firms are small and insurers' offices large
         assert!(ins.mean() > 1.5 * law.mean(), "{} against {}", ins.mean(), law.mean());
+        // a supermarket is no nail salon
+        let mean = |id: &str| Sizes::of(ind(id), "retail", 80_000.0).unwrap().mean();
+        assert!(mean("grocers") > 2.0 * mean("otherservices"), "{} against {}", mean("grocers"), mean("otherservices"));
         // law offices of 20 to 49 staff: the Census counts 7,181 of them against 13,420 of 10 to 19
         let of = |a: f64, b: f64| (0..100_000).filter(|j| { let h = law.at((*j as f64 + 0.5) / 1e5) / law.sf_head; h >= a && h < b }).count() as f64;
         assert!((of(20.0, 50.0) / of(10.0, 20.0) / (7181.0 / 13420.0) - 1.0).abs() < 0.01);

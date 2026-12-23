@@ -221,6 +221,7 @@ pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &st
 pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
     steps: bool, stabilised: bool, own_paper: Option<holding::Disclosure<'a>>, no_loan: bool, outside: bool) -> Option<DealView> {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(p_ref > 0.0) { return None; }
+    let _still = super::lendtape::still(s);
     let e = &s.econ;
     let li = s.listings.iter().find(|l| same_id(&l.bbl, bbl));
     let hidden = hidden_from_street(s, bbl, outside);

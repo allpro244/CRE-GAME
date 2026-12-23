@@ -39,6 +39,7 @@ impl<'p> Town<'p> {
     }
     /// A read on the state as it stands: the land price, the lots resolved, a lot's schemes.
     pub fn read<'s, R>(&'s self, s: &GameState, f: impl FnOnce(&value::LandPx, super::room::Recs, &dyn Fn(&ParcelRecord) -> Option<Lot<'s>>) -> R) -> R {
+        let _still = super::lendtape::still(s);
         let lp = value::LandPx::new(&s.econ, self.m.as_deref());
         let recs = |b: &str| self.rec(s, b);
         let lot_for = |rec: &ParcelRecord| self.m.as_deref().and_then(|mk| firmplans::lot_of(s, rec, mk));

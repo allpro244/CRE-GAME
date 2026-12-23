@@ -209,7 +209,7 @@ impl Drop for Taken {
 /// lane has its own reader of the land prices and of the lots, on the same market and the same month's town as `lp`
 /// and `recs`. The state must be the held one (any other is read on the spot: its town is the caller's alone).
 pub(crate) fn read<R: Send>(s: &GameState, lp: &LandPx, recs: Recs, n: usize, least: usize, f: impl Fn(&LandPx, Recs, usize) -> R + Sync) -> Vec<R> {
-    let here = || (0..n).map(|i| f(lp, recs, i)).collect();
+    let here = || { let _still = super::lendtape::still(s); (0..n).map(|i| f(lp, recs, i)).collect() };
     if n / least.max(1) < 2 || width().min(MOST.get()) < 2 || BUSY.get() || super::streetmonth::opening() { return here(); }
     let Some(snap) = super::lots::held_town(s) else { return here() };
     PARCELS.with(|table| {
@@ -218,8 +218,8 @@ pub(crate) fn read<R: Send>(s: &GameState, lp: &LandPx, recs: Recs, n: usize, le
         let (lent, (e, m), home) = (Lent::of(s), lp.on(), std::thread::current().id());
         each_with(n, least,
             // the caller has all of it already
-            || (if std::thread::current().id() == home { None } else { Some(lent.clone().take(p)) }, LandPx::new(e, m), std::cell::RefCell::new(snap.clone())),
-            |(_, lp, snap), i| f(lp, &|b: &str| super::lots::resolve_rec(p, s, &mut snap.borrow_mut(), b), i))
+            || (if std::thread::current().id() == home { None } else { Some(lent.clone().take(p)) }, LandPx::new(e, m), std::cell::RefCell::new(snap.clone()), super::lendtape::still(s)),
+            |(_, lp, snap, _), i| f(lp, &|b: &str| super::lots::resolve_rec(p, s, &mut snap.borrow_mut(), b), i))
     })
 }
 

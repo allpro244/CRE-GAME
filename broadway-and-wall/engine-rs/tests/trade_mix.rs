@@ -133,8 +133,10 @@ fn an_old_save_keeps_its_tenants_and_turns_over() {
                 let i = t.ind.expect("a new firm with no trade").0 as usize;
                 let (h, d) = &at[k];
                 n += 1;
-                // on the street's whole floor, its own feet included
-                if (h[i] + sk.want.0) / sum(h) < d[i] / sum(d) * 1.1 { short += sk.want.0 } else { full += sk.want.0 }
+                // on the street's whole floor, a shop's or shed's own feet included. An office company comes at its trade's real size and can fill what
+                // its trade is short of by itself: its trade is short where it was before it
+                let own = if COMM[k] == "office" { 0.0 } else { sk.want.0 };
+                if (h[i] + own) / sum(h) < d[i] / sum(d) * 1.1 { short += sk.want.0 } else { full += sk.want.0 }
             }
             Ok(())
         }).unwrap();

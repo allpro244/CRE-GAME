@@ -300,7 +300,10 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     let mut cured = false;
     if let Some(rn) = &rec_now {
         if loan.dscrFail == Some(true) || loan.breachMs.map_or(0.0, |v| v.0) > 0.0 {
-            let d2 = if loan.minDSCR.0 > 0.0 && loan.dscrFail == Some(true) { crate::month::playerloans::dscr(s, rn, &h) } else { None };
+            // on the payment the test it failed was read on (the last interest-only month's is interest only)
+            let mut tested = h.clone();
+            if let Some(l) = tested.loan.val_mut() { l.monthlyPmt = JsNum(crate::month::signing::tested_payment_on(&loan, loan.balance.0, month)); }
+            let d2 = if loan.minDSCR.0 > 0.0 && loan.dscrFail == Some(true) { crate::month::playerloans::dscr(s, rn, &tested) } else { None };
             let l2 = if crate::month::playerloans::ltv_tested(&loan) { crate::month::playerloans::ltv(s, dv, rn, &h) } else { None };
             if d2.is_none_or(|d| d >= loan.minDSCR.0) && l2.is_none_or(|l| l <= loan.maxLTV.0) {
                 let l = s.holdings.get_mut(bbl).unwrap().loan.val_mut().unwrap();

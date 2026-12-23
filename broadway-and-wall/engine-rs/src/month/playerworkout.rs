@@ -46,6 +46,13 @@ pub fn next_july_after(m: f64, min_gap: f64) -> f64 {
     if into <= 6.0 { earliest + (6.0 - into) } else { earliest + (18.0 - into) }
 }
 
+/// An extension's higher rate. A floating coupon is set again every month from its benchmark and its spread, so the
+/// step goes on the spread: put on the coupon alone it was gone by the next payment.
+fn step_up_rate(l: &mut Loan, points: f64) {
+    if super::balloon::floats(l) { l.spread = JsNum(fixed(l.spread.0 + points, 2)); }
+    l.ratePct = JsNum(fixed(l.ratePct.0 + points, 2));
+}
+
 /// workout.ts couponFundable
 pub fn coupon_fundable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, pmt: f64) -> bool {
     cr::fundable_now(s, dv, p, snap, true) >= pmt
@@ -168,12 +175,28 @@ fn apply_cure_payment(s: &mut GameState, bbl: &str, paid: f64, addr: &str) {
         else { format!("Default cleared at {addr}: {} to {}. The loan is up to date.", money(paid), w.lender) });
 }
 
-/// workout.ts autoCureIfFunded: true if the file closed
+/// workout.ts autoCureIfFunded: true if the file closed. Never for a player who asked to be asked (noAutoCure): the
+/// file's price is kept current for him, and paying it is his to do. A first loan past its date is settled as on the
+/// day it came due, so the whole balance leaves the player's cash only where no new loan is to be had.
 fn auto_cure_if_funded(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> bool {
     let rec = lots::resolve_rec(p, s, snap, bbl);
-    let (Some(_), Some(rec)) = (fl(s, bbl), rec) else { return false };
+    let (Some(l), Some(rec)) = (fl(s, bbl), rec) else { return false };
     refresh_cure_amount(s, dv, p, snap, bbl);
-    let cure = wk(s, bbl).unwrap().cure.0;
+    if s.noAutoCure == Some(true) { return false; }
+    let w = wk(s, bbl).unwrap();
+    let cure = w.cure.0;
+    if w.cause == WorkoutCause::Balloon && w.junior != Some(true) {
+        let lender = w.lender.clone();
+        if pl::settle_maturity(s, dv, p, snap, &rec, bbl, max(0.0, cure - l.balance.0)).is_some() { return false; }
+        if l.dflt == Some(true) {
+            let mut d = l.dflt;
+            let r = rivaldebt::note_resolved(s, s.creditRec.clone(), &mut d, l.balance.0, 0.0, true);
+            s.creditRec = r;
+        }
+        drop_file(s, bbl);
+        bump_lender_rel(s, &lender, 4.0);
+        return true;
+    }
     if cr::fundable_now(s, dv, p, snap, true) < cure { return false; }
     let paid = cr::fund_cash_need(s, dv, p, snap, cure, true);
     if paid < cure { return false; }
@@ -197,7 +220,7 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         let (mat, rate) = {
             let ln = file_loan_mut(s, bbl, junior);
             if paid < fee { ln.balance = JsNum(ln.balance.0 + (fee - paid)); ln.principal = JsNum(max(ln.principal.0, ln.balance.0)); }
-            ln.ratePct = JsNum(fixed(ln.ratePct.0 + mood.bump_pct, 2));
+            step_up_rate(ln, mood.bump_pct);
             ln.maturityM = JsNum(month + ext);
             ln.sweep = true;
             ln.extensions = Some(JsNum(or(ln.extensions, 0.0) + 1.0));
@@ -297,11 +320,16 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             // taken for it (you can still pay the loan off yourself)
             if !extended && auto_cure_if_funded(s, dv, p, snap, bbl) { continue; }
         }
-        let due = round(ln(s).monthlyPmt.0 * 1.15);
+        // Kept current on the player's word: the payment and the default rate's 15% on top (default_payment), of which
+        // the month has already taken the payment itself with the building's income. A second loan's coupon it could not
+        // meet then is still owed here.
+        let due = default_payment(ln(s).monthlyPmt.0);
+        let taken = if junior && or(ln(s).arrearsMs, 0.0) > 0.0 { 0.0 } else { ln(s).monthlyPmt.0 };
+        let left = max(0.0, due - taken);
         let (servicing, stage) = { let w = wk(s, bbl).unwrap(); (w.servicing == Some(true), w.stage) };
         if servicing && stage != WorkoutStage::Foreclosure {
-            if cr::fundable_now(s, dv, p, snap, true) >= due {
-                let paid = cr::fund_cash_need(s, dv, p, snap, due, true);
+            if cr::fundable_now(s, dv, p, snap, true) >= left {
+                let paid = cr::fund_cash_need(s, dv, p, snap, left, true);
                 fund::log_books_deed(s, "debtSvc", paid, bbl, false);
                 let (served, cause) = {
                     let wm = wkm(s, bbl);
@@ -372,6 +400,8 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     }
 }
 
+/// What a month in default costs a borrower who keeps paying: the loan's payment and 15% on top. The notice prints it.
+fn default_payment(pmt: f64) -> f64 { round(pmt * 1.15) }
 /// workout.ts serviceWorkout: pay a file at the default rate from portfolio cash (the clock paused), or stop.
 pub fn service_workout(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, on: bool) -> Result<String, String> {
     let (Some(w), Some(l)) = (wk(s, bbl).cloned(), fl(s, bbl)) else { return Err("There is nothing in default there.".into()) };
@@ -382,7 +412,7 @@ pub fn service_workout(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut To
     if on { nw.decideM = JsNum(max(nw.decideM.0, month + 1.0)); }
     let place = lots::resolve_rec(p, s, snap, bbl).map(|r| r.address.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| bbl.to_string());
     if on {
-        news(s, NewsItemKind::Deal, format!("Paying the loan on {place} from your own cash: {} a month at the default rate. The foreclosure clock is paused.", money(round(l.monthlyPmt.0 * 1.15))));
+        news(s, NewsItemKind::Deal, format!("Paying the loan on {place} from your own cash: {} a month at the default rate. The foreclosure clock is paused.", money(default_payment(l.monthlyPmt.0))));
     } else {
         news(s, NewsItemKind::Warn, format!("You stopped paying the loan on {place}. {}'s foreclosure clock resumes.", w.lender));
     }
@@ -434,7 +464,7 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     let (mat, rate) = {
         let ln = file_loan_mut(s, bbl, junior);
         ln.balance = JsNum(max(0.0, ln.balance.0 - paydown));
-        ln.ratePct = JsNum(fixed(ln.ratePct.0 + mood.bump_pct, 2));
+        step_up_rate(ln, mood.bump_pct);
         ln.maturityM = JsNum(month + ext);
         ln.sweep = true;
         ln.extensions = Some(JsNum(or(ln.extensions, 0.0) + 1.0));

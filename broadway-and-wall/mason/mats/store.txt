@@ -56,3 +56,35 @@ Dial e6dcc4 0.5 0 lamp
 Glow f0cb86 0.5 0 lamp
 Glass wall harbor 3a4148
 Shop wall harbor 3a4148
+finish
+Wall 7a7873 0.82 0 block
+Base 8b8881 0.82 0 block
+Stone 95928a 0.78 0
+Panel 6a6864 0.8 0
+Cap 918e86 0.78 0
+Frame 34404d 0.6 0
+Front 2a3644 0.5 0.4
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0
+Canopy 26364a 0.85 0
+finish
+Wall cac5b7 0.82 0 block
+Base c3beaf 0.82 0 block
+Stone cdc8bb 0.78 0
+Panel 4a4c4e 0.8 0
+Cap c3beaf 0.78 0
+Frame 2c2f31 0.6 0
+Front 26282a 0.5 0.4
+Board 1f2123 0.6 0
+Awning 23262a 0.85 0
+Canopy 23262a 0.85 0
+finish
+Wall 523c36 0.9 0 brick
+Base a98f6e 0.82 0 block
+Stone b39a76 0.78 0
+Panel 46322c 0.8 0
+Cap a98f6e 0.78 0
+Frame c0ab84 0.6 0
+Front 3a302a 0.45 0.5
+Awning 5c2a27 0.85 0
+Canopy 5c2a27 0.85 0

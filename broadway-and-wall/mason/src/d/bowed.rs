@@ -74,6 +74,7 @@ fn outline(b: [f64; 4], broad: bool, corner: Option<&Round>, near: bool) -> (Vec
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(1);
     let (hw, hd, n) = (lot.w / 2.0, lot.d / 2.0, lot.floors as i32);
     let flat = lot.shape == 2;
     // a very long row has bows of three faces and a plainer cornice, as every row has further off

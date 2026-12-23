@@ -47,3 +47,30 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Glass wall harbor 3a4148
 Shop wall harbor 3a4148
+finish
+Wall c3bcab 0.9 0 brick
+Rear 9c9585 0.9 0 brick
+Stone 9a9488 0.8 0
+Metal 2e3032 0.7 0.1
+Panel 26282a 0.7 0.1
+Frame 2c2f31 0.6 0
+Iron 1f2123 0.55 0.3
+Foot 2b2d2f 0.7 0
+Board 1f2123 0.6 0
+Awning 23262a 0.85 0
+finish
+Wall 8d5139 0.9 0 brick
+Rear 7f4c37 0.9 0 brick
+Stone c2b698 0.8 0
+Metal c0b18c 0.7 0.1
+Panel ab9c79 0.7 0.1
+Iron 33483d 0.55 0.3
+finish
+Wall 545d65 0.9 0 brick
+Rear 6d655f 0.9 0 brick
+Stone b5b1a5 0.8 0
+Metal c0bcb0 0.7 0.1
+Panel a5a196 0.7 0.1
+Frame c6c2b6 0.6 0
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0

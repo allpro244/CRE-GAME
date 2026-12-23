@@ -25,6 +25,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     // to the great cornice: a base of arches, a shaft, and floors behind columns
     let main = n - up;
     let base = if main >= 28 { 4 } else if main >= 7 { 3 } else { 2 };
+    k.foot(base);
     let top = if main >= 28 { 3 } else if main >= base + 2 { 2 } else { 1 };
     let r = [-hw, -hd, hw, hd];
     let (ring, ss, parts) = plan(r, if lot.shape == 3 { 0.7 } else { 0.0 });

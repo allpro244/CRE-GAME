@@ -197,7 +197,9 @@ impl Land {
 /// One slim body: its glass on every floor from f0 to f1 swells and narrows between two outlines.
 struct Stem { r: R4, f0: i64, f1: i64, wave: f64, give: R4, dz: f64 }
 
-struct B<'a> { m: &'a mut Mesh, w: f64, d: f64, fl: i64, fb: i64, hl: f64, top: f64, body: R4, g: f64, rad: f64, gr: u8, yard: Option<R4>, wide_foot: bool, shape: u8, info: Info }
+struct B<'a> { m: &'a mut Mesh, w: f64, d: f64, fl: i64, fb: i64, hl: f64, top: f64, body: R4, g: f64, rad: f64, gr: u8, yard: Option<R4>, wide_foot: bool, shape: u8,
+    /// another step of a player's own building stands on this one: a bare top
+    under: bool, info: Info }
 
 impl B<'_> {
     /// metres of floor edge from bottom to top: the larger, the longer the straight pieces
@@ -592,7 +594,7 @@ impl B<'_> {
         let front = if ly >= lx { lx / 2.0 } else { lx + ly / 2.0 } / g.l;
         let last = Hill { t: front, f: self.fl as f64 + 1.5, rt: 5.5 / g.l, rf: 5.0, lean: 0.0, k: 1.1 };
         let step = 9.6 + cl((lx.min(ly) - 18.0) * 0.2, -1.4, 4.0);
-        let land = Land::new(g.l, step, self.fb as f64, self.fl as f64, 0.4, self.g + 0.3, (lx + ly) / g.l, Some(last));
+        let land = Land::new(g.l, step, self.fb as f64, self.fl.max(self.fb + 3) as f64, 0.4, self.g + 0.3, (lx + ly) / g.l, Some(last));
         let far = self.m.l == 2;
         self.glaze(&g, 0.0, self.hl - 0.3, if far { self.first() as f64 * FL } else { self.top }, &[]);
         // a tall one has a garden in the sky: one slab is left out, and planting stands in the gap
@@ -620,6 +622,7 @@ impl B<'_> {
         let g = self.crown(r, self.rad);
         let off = land.round(&g.t, self.fl as f64);
         self.brim(&g, &off, self.top, -0.1, &[], &[]);
+        if self.under { let q = inset(r, 0.1); return self.info.trays.push(Tray { x0: q[0], y0: q[1], x1: q[2], y1: q[3], z: self.top + 0.02 }) }
         self.deck(r, self.rad, self.top, 3);
     }
 
@@ -881,6 +884,7 @@ impl B<'_> {
         let (x, y) = (self.w / 2.0, self.d / 2.0);
         self.m.bx("Pave", -x, -y, 0.0, x, y, PZ, "b");
         self.info.pave = PZ;
+        self.info.foot = crate::Foot { floors: self.fb as u32, z: self.fb as f64 * FL, each: FL };
         match self.gr { 2 => self.shops(), _ => self.porch() }
     }
     /// STREET 1: a tall hall behind columns under the first wave, curved beds along the pavement. STREET 3 adds the garden.
@@ -1023,8 +1027,8 @@ impl B<'_> {
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     for n in ["Edge", "Shell", "Green", "Leaf"] { m.soft.push(n.into()) }
-    let (w, d, n) = (lot.w, lot.d, lot.floors.max(6) as i64);
-    let fb = if n < 20 { 3 } else if n < 36 { 4 } else if n < 60 { 5 } else { 7 };
+    let (w, d, n) = (lot.w, lot.d, lot.floors.max(if lot.under { 2 } else { 6 }) as i64);
+    let fb = if n < 20 { n.min(3) } else if n < 36 { 4 } else if n < 60 { 5 } else { 7 };
     let (x, y) = (w / 2.0, d / 2.0);
     let mut body = [-x, -y, x, y];
     let mut yard = None;
@@ -1035,7 +1039,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     }
     let g = (wide(body).min(deep(body)) * 0.095).clamp(1.35, 2.6);
     let hl = match (lot.ground, fb) { (2, 0..=4) => 5.35, (2, _) => 9.4, (_, 0..=4) => 2.0 * FL, _ => 3.0 * FL };
-    let mut b = B { m, w, d, fl: n, fb, hl, top: n as f64 * FL, body, g, rad: 0.0, gr: lot.ground, yard, wide_foot: lot.shape == 2, shape: lot.shape as u8, info: Info::default() };
+    let mut b = B { m, w, d, fl: n, fb, hl, top: n as f64 * FL, body, g, rad: 0.0, gr: lot.ground, yard, wide_foot: lot.shape == 2, shape: lot.shape as u8, under: lot.under, info: Info::default() };
     b.rad = b.round(inset(b.body, g));
     b.ground();
     match lot.shape { 1 => b.hills(), 2 => b.soft(), _ => b.steps() }

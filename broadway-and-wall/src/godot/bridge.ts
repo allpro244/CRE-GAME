@@ -99,6 +99,9 @@ export function closeDeskPreview() {
 export interface DeskSkin { n: number; segs: unknown[]; all: boolean; line: string; pale: string }
 export interface DeskView {
   az: number; el: number; zoom: number; pan: number; width: number; height: number; tier?: [number, number];
+  /** look at one part of the building (its street front, a piece of its wall, its roof), from a person's height across
+   *  the street (`el` 0 is level, more looks up), and without the buildings around it */
+  part?: "street" | "wall" | "top"; walk?: boolean; hood?: boolean;
   /** the view's own size on the page, which the hatches are drawn to */
   across?: number; down?: number;
   /** the pointer's place on the picture (0 to 1), or what is lit from elsewhere; and what is picked */

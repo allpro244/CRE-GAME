@@ -24,6 +24,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let main = n - up;
     let ring = block([-hw, -hd, hw, hd], 0.0);
     let low = if lot.ground == 3 && n >= 5 { 2 } else { 1 };
+    k.foot(low);
     let solid = lot.shape == 3;
     colonnade(&mut k, &sides(&ring), lot.ground, low, solid, slim);
     let z = k.z(low);

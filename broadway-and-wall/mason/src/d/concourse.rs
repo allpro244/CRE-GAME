@@ -24,6 +24,7 @@ const SHELF: V2 = [3.55, 3.89];
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(1);
     let (hw, hd, n) = (lot.w / 2.0, lot.d / 2.0, lot.floors as i32);
     let slim = lot.w.min(lot.d);
     // (each floor steps back by `set`; the last is at least a room wide)

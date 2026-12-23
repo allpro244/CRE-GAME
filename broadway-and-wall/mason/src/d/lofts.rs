@@ -126,6 +126,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     b.ways.sort_by(|p, q| (p.0, p.1[1]).partial_cmp(&(q.0, q.1[1])).unwrap()); // the main one first, from the south street on
     b.info.doors = b.ways.iter().map(|w| w.1).collect();
     b.info.pave = 0.08;
+    b.info.foot = crate::Foot { floors: 1, z: GH, each: FL };
     b.info
 }
 

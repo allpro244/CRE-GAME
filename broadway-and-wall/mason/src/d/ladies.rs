@@ -95,14 +95,16 @@ struct B<'a> { m: &'a mut Mesh, info: Info, w: f64, d: f64, shape: u8, gr: u8, s
     /// the woodwork of the house being drawn
     t: M4,
     /// a site with many houses: 1 to 3, less and less work in each
-    eco: usize }
+    eco: usize,
+    /// one step of a player's own building; one that stands on another
+    step: bool, raised: bool }
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     for s in ["Green", "Green2", "Bloom", "Leaf"] { m.soft.push(s.into()) }
     let n = lot.floors.max(1) as usize;
     let nb = if lot.shape == 3 { (n - 1).max(1) } else { n }; // (a mansard is the top floor)
     let seed = (lot.w * 20.0).round() as u64 * 7919 + (lot.d * 20.0).round() as u64 * 104729 + lot.floors as u64 * 31 + lot.shape as u64;
-    let mut b = B { m, info: Info::default(), w: lot.w, d: lot.d, shape: lot.shape, gr: lot.ground, seed, nb, zc: G1 + (nb - 1) as f64 * FL, s: [0.0; 4], t: "Trim", eco: 0 };
+    let mut b = B { m, info: Info::default(), w: lot.w, d: lot.d, shape: lot.shape, gr: lot.ground, seed, nb, zc: G1 + (nb - 1) as f64 * FL, s: [0.0; 4], t: "Trim", eco: 0, step: lot.step(), raised: lot.raised };
     let (x, y) = (lot.w / 2.0, lot.d / 2.0);
     b.m.quad_uv("Pave", [-x, -y, PAV], [x, -y, PAV], [x, y, PAV], [-x, y, PAV], [[-x, -y], [x, -y], [x, y], [-x, y]], [0.0; 2]);
     let (hs, yard, by) = b.plan();
@@ -111,6 +113,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     for h in &hs { b.house(h); let r = h.r; b.info.area += (r[2] - r[0]) * (r[3] - r[1]) * n as f64 * 0.94 }
     b.yard(yard, by, &hs);
     b.info.pave = PAV;
+    b.info.foot = crate::Foot { floors: 1, z: G1, each: FL };
     b.info.eaves = if b.shape == 3 { b.zc + 0.5 + MH } else { b.zc + 0.48 };
     b.info
 }
@@ -122,12 +125,13 @@ impl B<'_> {
         let (w, d, x, y, e) = (self.w, self.d, self.w / 2.0, self.d / 2.0, 0.3);
         let small = w.min(d) < 12.0;
         let wish = if w + d > 200.0 { 7.4 } else { 5.8 }; // how wide a house is, about: wider on the largest sites, which have fewer
-        let s: f64 = match self.gr { 1 => if small { 2.3 } else { 2.6 }, 2 => 1.75, _ => if small { 2.6 } else { 2.9 } };
+        let s: f64 = if self.raised { 1.0 } else { match self.gr { 1 => if small { 2.3 } else { 2.6 }, 2 => 1.75, _ => if small { 2.6 } else { 2.9 } } };
         let most = if self.nb > 3 { 11.5 } else { 10.5 };
-        let ring = w.min(d) > 2.0 * (s.max(2.6) + most) + 8.0;
+        // (a step of a player's own building is one row that fills it)
+        let ring = !self.step && w.min(d) > 2.0 * (s.max(2.6) + most) + 8.0;
         let sn = if ring { s.max(2.6) } else { e };
         let deep = d - s - sn;
-        let mut dep = if deep < 8.5 { deep } else { cl(deep * 0.7, 6.5, most) };
+        let mut dep = if deep < 8.5 || self.step { deep } else { cl(deep * 0.7, 6.5, most) };
         let leg = deep - dep > 5.2;
         let se = if leg { s } else { 1.0 };
         self.s = [s, se, sn, sn];

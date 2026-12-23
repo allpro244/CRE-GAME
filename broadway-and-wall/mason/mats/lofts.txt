@@ -98,3 +98,53 @@ Awning 96553f 0.8 0
 AwnM a4826a 0.8 0
 Glow f0cb86 0.6 0 lamp
 Sign 2b2f33 0.7 0
+finish
+Trim c0b59c 0.8 0 block
+Wall ab9067 0.88 0 brick
+WallB a2875f 0.88 0 brick
+WallC b49a71 0.88 0 brick
+Corbel 8f7653 0.88 0
+Accent 2f4358 0.6 0
+AccentB 24344a 0.6 0
+FarSh 576865 0.6 0
+Roof 565d66 0.65 0.05
+RoofB 606872 0.65 0.05
+RoofM 5a626b 0.65 0.05
+RoofD 4a5058 0.6 0.1
+Awning 34465a 0.8 0
+AwnM 7d7c72 0.8 0
+Sign 2c3440 0.7 0
+finish
+Trim a9a497 0.8 0 block
+Ring b3aea0 0.8 0
+Wall c3bcab 0.88 0 brick
+WallB bab3a2 0.88 0 brick
+WallC cac4b4 0.88 0 brick
+Corbel a8a191 0.88 0
+Accent 2c2f31 0.6 0
+AccentB 232628 0.6 0
+FarSh 5f7269 0.6 0
+Roof 3f4448 0.65 0.05
+RoofB 4a4f53 0.65 0.05
+RoofM 43484c 0.65 0.05
+RoofD 34383c 0.6 0.1
+Awning 3a3c3e 0.8 0
+AwnM 7f7a69 0.8 0
+Sign 26282a 0.7 0
+finish
+Trim b5b0a4 0.8 0 block
+Ring bcb7ab 0.8 0
+Wall 706e69 0.88 0 brick
+WallB 686661 0.88 0 brick
+WallC 7a7772 0.88 0 brick
+Corbel 5c5a56 0.88 0
+Accent 6b332c 0.6 0
+AccentB 56281f 0.6 0
+FarSh 635953 0.6 0
+Roof 5c3f37 0.65 0.05
+RoofB 66473e 0.65 0.05
+RoofM 604239 0.65 0.05
+RoofD 4e352e 0.6 0.1
+Awning 6b332c 0.8 0
+AwnM 8d7864 0.8 0
+Sign 3a2623 0.7 0

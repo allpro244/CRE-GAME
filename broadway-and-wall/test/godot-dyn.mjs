@@ -26,8 +26,8 @@ let fails = 0;
 const fail = (...a) => { fails++; console.error("FAIL", ...a); };
 
 const sq = (x, y, s) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
-const [A, B, C, D, F1, J, R] = bbls.filter((b) => parcels[b].lotArea > 8000).slice(0, 7);
-const lots = new Map([[A, sq(0, 0, 40)], [B, sq(100, 0, 36)], [C, sq(200, 0, 30)], [D, sq(300, 0, 30)], [F1, sq(400, 0, 30)]]);
+const [A, B, C, D, F1, J, R, G] = bbls.filter((b) => parcels[b].lotArea > 8000).slice(0, 8);
+const lots = new Map([[A, sq(0, 0, 40)], [B, sq(100, 0, 36)], [C, sq(200, 0, 30)], [D, sq(300, 0, 30)], [F1, sq(400, 0, 30)], [G, sq(500, 0, 40)]]);
 let g = E.firstListings(E.newGame(7, parcels), parcels, bbls);
 g = structuredClone(g);
 const stack = [{ floors: 8, insetFt: 0 }, { floors: 6, insetFt: 8 }, { floors: 4, insetFt: 8 }];
@@ -37,6 +37,8 @@ g.built = { ...(g.built ?? {}),
   [C]: { class: "multifamily", bldgArea: 30000, floors: 5, yearBuilt: 2026 },
   // a whole design (godot/masonDesign.ts), and one that does not go to its building's height
   [D]: { class: "retail", bldgArea: 12000, floors: 2, yearBuilt: 2026, cov: 0.8, design: { facade: "strip", kit: "mason1:mainst:2:1:3:pool2" } },
+  // and one in the player's own steps, which Godot draws it in
+  [G]: { class: "office", bldgArea: 200000, floors: 18, yearBuilt: 2026, cov: 0.8, design: { facade: "avenue", kit: "mason1:steelskin:1:1:2:", form: "custom", stack } },
   [F1]: { class: "office", bldgArea: 90000, floors: 12, yearBuilt: 2026, cov: 0.8, design: { facade: "strip", kit: "mason1:mainst:2:1:3:" } },
 };
 // a job of the player's and one of a rival's, each with homes over shops
@@ -63,6 +65,9 @@ else {
 }
 if (b.tiers) fail("B names no form: no tiers", b.tiers);
 if (c.design || c.tiers || c.fresh || "shops" in c) fail("a building with no design and no mix goes as before", c);
+const own = items.find((i) => i.bbl === G);
+if (own.mason?.key !== "steelskin") fail("a design stays on the player's own steps", own.mason);
+if (JSON.stringify(own.tiers?.map((t) => t.inset)) !== "[0,2.44,4.88]") fail("each step says how far in it stands, for the design to stand in", own.tiers);
 const w = items.find((i) => i.bbl === D), tall = items.find((i) => i.bbl === F1);
 if (JSON.stringify(w?.mason) !== JSON.stringify({ key: "mainst", shape: 2, ground: 1, finish: 3, roof: "pool2" }) || w.design?.facade !== "strip" || !w.fp) fail("a whole design goes as it was chosen, with its footprint", w);
 if (tall?.mason || tall?.design?.facade) fail("a design that does not go to this height leaves the street's choice", tall);

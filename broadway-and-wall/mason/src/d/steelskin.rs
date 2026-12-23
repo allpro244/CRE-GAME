@@ -25,6 +25,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let set = (slim * 0.12).clamp(1.2, 3.4);
     let main = n - tiers.iter().sum::<i32>();
     let base = if n >= 7 || lot.ground == 3 { 2 } else { 1 };
+    k.foot(base);
     let steps = k.m.pick(4, 3, 2);
     let ring = rounded([-hw, -hd, hw, hd], [r; 4], steps);
     let ss = sides(&ring);

@@ -127,6 +127,7 @@ export default function GamePanels() {
         return;
       }
       if (st.advancing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;      // (Ctrl+Y is redo at the Build desk, not a year)
       const wantsTime = e.code === "KeyY" || e.code === "KeyN";
       if (wantsTime && onScreen(".modal-backdrop")) {
         e.preventDefault();
@@ -187,6 +188,8 @@ export default function GamePanels() {
                 {page === "property" && <div className="page-kicker">{propOwned ? "Yours" : "Property file"}</div>}
                 <div className="page-title">{title}</div>
               </div>
+              {/* a desk that takes the whole page puts its own bar here (file/PropertyFile.tsx, the Build desk) */}
+              <div className="page-tools" id="page-tools" />
               <button className="panel-close page-close" aria-label={`Close ${title}`} onClick={() => setPage("none")}>×</button>
             </div>
             {/* The property file has its own tabs; the desk's would be a

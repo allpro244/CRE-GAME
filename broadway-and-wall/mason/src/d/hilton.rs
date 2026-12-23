@@ -30,6 +30,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let (hw, hd, n) = (lot.w / 2.0 - FRAME, lot.d / 2.0 - FRAME, lot.floors as i32);
     let up = if lot.shape == 2 { (n / 4).clamp(1, 8) } else { 0 };
     let low = match n - up { 24.. => 3, 7.. => 2, _ => 1 };
+    k.foot(low);
     let r = [-hw, -hd, hw, hd];
     let mut fs: Vec<Front> = sides(&block(r, 0.0)).into_iter().map(|s| front(s, lot.shape == 3)).collect();
     // (every room has two windows: the more rooms, the less of each)

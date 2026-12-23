@@ -16,6 +16,7 @@ const DOOR: Entry = Entry { wide: 2.6, head: 1.2, frame: "Metal", ..ENTRY };
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(1);
     let (hw, hd, n) = (lot.w / 2.0 - 0.6, lot.d / 2.0 - 0.6, lot.floors as i32);
     let slim = lot.w.min(lot.d);
     let up = if lot.shape == 1 && n >= 2 { 1 + (n >= 8) as i32 } else { 0 };

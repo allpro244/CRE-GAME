@@ -53,6 +53,17 @@ pub fn layout(w: f64, d: f64, recipe: &str, level: u8) -> Mesh {
     if r.w > 1.2 && r.d > 1.2 { r.build(recipe) }
     done(r, pal, level)
 }
+/// What a step of a player's building leaves of the roof it stands on: `out`, the outline inside the parapet, and `on`, the
+/// plan of the next step. Paving in the palette of the rooftop's recipe; along the parapet low planters with a way past them
+/// where it is wide enough, and here and there a small tree. Without a recipe only the paving.
+pub fn terrace(out: &[V2], on: Box4, recipe: &str, level: u8) -> Mesh {
+    let seed = recipe.split(':').nth(1).and_then(|n| n.parse().ok()).unwrap_or(0);
+    let b = out.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+    let (mut r, pal) = begin(b[2] - b[0], b[3] - b[1], seed, None, level);
+    r.flat(or(r.far(), "Paver~", "Paver"), out, 0.0);
+    if !recipe.is_empty() { r.strips(out, b, on) }
+    done(r, pal, level)
+}
 /// An empty board w by d for number `seed`, and the number of its palette.
 fn begin(w: f64, d: f64, seed: u64, plan: Option<usize>, level: u8) -> (R, usize) {
     let mg = 0.3;
@@ -1907,6 +1918,29 @@ impl R {
                 _ => { r.lounge(0.0, 0.0, 0.0); r.sun(0.3, 0.1, 1.5f64.min(hb), 0); r.planter([-hl, -hb, -hl + 0.8, hb], 2, 0.5, 0.5) }
             }
         });
+    }
+    /// the planters of a terrace along the four sides of `o`, wherever they lie inside its outline
+    fn strips(&mut self, out: &[V2], o: Box4, on: Box4) {
+        let deep = [on[1] - o[1], o[2] - on[2], o[3] - on[3], on[0] - o[0]];
+        let wide = deep.map(|d| if d < 1.5 { 0.0 } else { cl(d * 0.28, 0.5, 0.95) });
+        let inside = |x: f64, y: f64| (0..out.len()).all(|i| { let (a, b) = (out[i], out[(i + 1) % out.len()]); (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) > 0.0 });
+        for i in 0..4 {
+            if wide[i] == 0.0 { continue }
+            // (the front and the back row have the corners)
+            let up = i % 2 == 1;
+            let end = |k: usize| if up && wide[k] > 0.0 { wide[k] + 1.1 } else { 0.1 };
+            let (a, b) = if up { (o[1] + end(0), o[3] - end(2)) } else { (o[0] + end(3), o[2] - end(1)) };
+            let k = count(b - a, 3.9);
+            let l = (b - a) / k as f64;
+            for j in 0..k {
+                let (u, v) = (a + l * j as f64 + if j > 0 { 0.5 } else { 0.0 }, a + l * (j + 1) as f64 - if j + 1 < k { 0.5 } else { 0.0 });
+                let (s, t) = (0.08, 0.08 + wide[i]);
+                let q = match i { 0 => [u, o[1] + s, v, o[1] + t], 1 => [o[2] - t, u, o[2] - s, v], 2 => [u, o[3] - t, v, o[3] - s], _ => [o[0] + s, u, o[0] + t, v] };
+                if ![(q[0], q[1]), (q[2], q[1]), (q[2], q[3]), (q[0], q[3])].iter().all(|p| inside(p.0, p.1)) { continue }
+                self.planter(q, [0, 2, 0, 3][(self.look.edge + i + j) % 4], 0.35, 0.42);
+                if deep[i] > 2.8 && (j + i) % 3 == 1 { self.wood([0, 3, 6][self.look.tree % 3], (q[0] + q[2]) / 2.0, (q[1] + q[3]) / 2.0, 0.36, 0.62) }
+            }
+        }
     }
     /// a lower roof: a floor, planting along the edges players see, one or two things where there is room
     fn lower(&mut self) {

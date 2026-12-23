@@ -78,9 +78,11 @@ pub fn rent_capacity(e: &mut Econ, sector: Option<&str>, k: &str) -> f64 {
     let Some(sector) = sector else { return 1.0 };
     if !ok(idx) || !ok(r0) { return 1.0; }
     let prod = tenant::trade_prod(e, sector);
+    // (a trade with no books yet has nothing to be measured against: its first month of them is the mark)
+    let met = e.firmBooks.as_ref().is_some_and(|b| b.get(sector).is_some());
     let a = tenant::rev_anchor(e);
     let pm = a.prod.get_or_insert_with(JsMap::new);
-    let p0 = match pm.get(sector) { Some(v) => v.0, None => { pm.set(sector, JsNum(prod)); prod } };
+    let p0 = match pm.get(sector) { Some(v) => v.0, None => { if met { pm.set(sector, JsNum(prod)); } prod } };
     let acpi = a.cpi.0;
     let cap = r0.unwrap() * (e.cpi.map_or(1.0, |v| v.0) / max(1e-6, acpi)) * (prod / max(1e-9, p0));
     cap / idx.unwrap()
@@ -94,17 +96,6 @@ pub fn rent_capacity_now(e: &Econ, sector: &str, k: &str) -> f64 {
     let prod = tenant::trade_prod(e, sector);
     let p0 = a.prod.as_ref().and_then(|m| m.get(sector)).map_or(prod, |v| v.0);
     r0 * (e.cpi.map_or(1.0, |v| v.0) / max(1e-6, a.cpi.0)) * (prod / max(1e-9, p0)) / idx
-}
-/// tenantBooks.ts entrantMargin
-pub fn entrant_margin(e: &mut Econ, sector: &str, k: &str, space: f64) -> f64 {
-    let p = |f: &str| T::get(T::FIRM_PROFILE, sector).and_then(|x| T::get(x, f)).unwrap_or(f64::NAN);
-    let (margin, rent_sh) = (p("margin"), p("rent"));
-    let ri = e.rentIdx.get(k).map(|v| v.0);
-    let (a_rent, a_cpi) = { let a = tenant::rev_anchor(e); (a.rent.get(k).map(|v| v.0), a.cpi.0) };
-    let prod = e.firmBooks.as_ref().and_then(|b| b.get(sector)).map_or(1.0, |b| b.sales.0 / max(1e-6, b.emp.0));
-    let rent_now = ri.unwrap_or(1.0) / max(1e-6, a_rent.or(ri).unwrap_or(1.0));
-    let sales_now = (e.cpi.map_or(1.0, |v| v.0) / max(1e-6, a_cpi)) * prod;
-    margin + rent_sh - rent_sh * space * rent_now / max(1e-6, sales_now)
 }
 /// tenantBooks.ts finGrade
 pub fn fin_grade(f: &TenantFin) -> f64 {

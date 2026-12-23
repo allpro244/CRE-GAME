@@ -166,6 +166,13 @@ fn trades(t: &Tenant) -> Vec<(usize, f64)> {
     let w = opts.iter().fold(0.0, |a, o| a + o.1);
     opts.iter().filter_map(|(id, x)| industry_index(id).map(|i| (i, x / w))).collect()
 }
+/// WHAT A FIRM'S PLACE COSTS IT A YEAR at month `m`, $: its rent, once any free months are over, and the taxes and running costs its lease
+/// passes on, which fall due from the first day. Every reader of a firm's books takes this one bill, the years the street grows before the
+/// game opens included: a shop that cannot carry it closes there, not in the player's first year.
+pub fn rent_bill(t: &Tenant, m: f64) -> f64 {
+    let rent = if m >= t.freeUntilM.map_or(f64::NEG_INFINITY, |v| v.0) { t.rentPsf.0 * t.sf.0 } else { 0.0 };
+    if keeps_row(t) { rent + t.expPsf.map_or(0.0, |v| v.0) * t.sf.0 } else { rent }
+}
 /// A FIRM'S YEAR AS ITS TRADE RUNS, until the town's economy has a row for it (the month it is founded, and the years the street grows before
 /// the game opens): the same tables the economy opens on (BEA sales, pay, purchases and taxes a worker, at the town's wages).
 /// (sales, payroll, purchases and taxes), $/yr, at `own` times the trade's sales a head. The trades here run short of staff, some more than
@@ -198,7 +205,7 @@ fn open_real_books(e: &Econ, t: &mut Tenant) {
     let (sector, credit) = (t.sector.as_str(), t.credit.0);
     let z3 = hash_normal(&format!("{}|{}|{}|l", t.name, number_to_string(t.startM.0), sector));
     let (rev, pay, other) = trade_year(e, t, 1.0);
-    let rent = t.rentPsf.0 * t.sf.0;
+    let rent = rent_bill(t, f64::INFINITY);
     let long = e.indexRate.0 / 100.0;
     let (p_lev, p_spread, p_float) = (profile(sector, "lev"), profile(sector, "spread"), profile(sector, "float"));
     let g_spread = grade(credit, "spread");
@@ -207,7 +214,7 @@ fn open_real_books(e: &Econ, t: &mut Tenant) {
     let (cash_m, year) = (grade(credit, "cashM"), rev - pay - other - rent);
     t.fin = Some(TenantFin {
         rev0: JsNum(rev), prod0: JsNum(1.0), cpi0: None, otherShare: JsNum((pay + other) / max(1e-9, rev)), revRef: None,
-        cash: JsNum(cash_m * rev / 12.0), debt: JsNum(if e.eco.is_none() { lev * max(0.0, year) } else { 0.0 }),
+        cash: JsNum(cash_m * rev / 12.0), debt: JsNum(if e.eco.as_ref().is_none_or(|d| !(d.persons.0 > 0.0)) { lev * max(0.0, year) } else { 0.0 }),
         fixed: JsNum(long + p_spread + g_spread), spread: JsNum(p_spread + g_spread), float: JsNum(p_float), lev: JsNum(lev),
         cover: JsNum(99.0), liqM: JsNum(cash_m), margin: JsNum(year / max(1e-9, rev)),
         z: None, zM: None, zN: Some(JsNum(0.0)), staffZ: None, dep: None, line: None, lineM: None, ebRef: None,

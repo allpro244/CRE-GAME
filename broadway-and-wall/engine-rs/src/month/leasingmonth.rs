@@ -450,7 +450,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let row = streetmonth::row_in(s, &rows, &hr!().tenants[i]);
                 let GameState { econ, holdings, .. } = &mut *s;
                 let t = &mut holdings.get_mut(&bbl).unwrap().tenants[i];
-                let due = if q < t.freeUntilM.map_or(f64::NEG_INFINITY, |v| v.0) { 0.0 } else { t.rentPsf.0 * t.sf.0 };
+                let due = tenant::rent_bill(t, q);
                 tenant::tick_tenant_fin(econ, t, due, credit_open, row);
                 tenant::tenant_insolvent(t.fin.as_ref().unwrap())
             };

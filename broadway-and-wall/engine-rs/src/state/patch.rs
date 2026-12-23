@@ -106,7 +106,7 @@ fields! { Econ;
     effRentIdx, locIdxMean, locIdxMeanBy, locIdxDevP90, nat, inflExp, priceRelPrev, shelter12, participation,
     natUnempPrev, indIdx, indShock, firmBooks, failedSf, streetCohorts, streetRolls, preleased, streetFailShare,
     streetFailed, heldTenants, heldBooks, seekers, playerTours, shedOffAcc, nextFid, deals, comps, rentFilt,
-    subjRent, locBands, postedPkg, capRead, exitAvg, islandHeld0, floorShare, namesGiven, landReadOut, landSurveyTally,
+    subjRent, locBands, postedPkg, capRead, islandHeld0, storeSf, floorShare, namesGiven, landReadOut, landSurveyTally,
     capFit, capIdx, landIx, locSeen, classSeen, locRisk, flatRolls, flatBands, heldFlats, spaceLvl, spaceLvl0, spwRent0, shopSales, offRef,
     offWant, demandNote, firmJobs, firmJobs0, firmEmp0, eco, islandFill, eco0, tradeEmpPrev, dzBar, shedRefPrev,
     jobsLogRef, online, manufIdx, onlineCat, migRate, jobsPrevYr, turnMeas, revAnchor, streetSpace, flatSpace,

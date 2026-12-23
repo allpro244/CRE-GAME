@@ -60,14 +60,14 @@ export default function PrimerOffer() {
 
   return (
     <div className="primer-offer" role="dialog" aria-modal="false">
-      <div className="primer-offer-title">New to real estate?</div>
-      <div style={{ margin: "4px 0 8px" }}>The Primer lists the rules and terms.</div>
+      <div className="primer-offer-title">Commercial real estate primer</div>
+      <div className="hint" style={{ margin: "4px 0 12px" }}>NOI, valuation and debt, with this market&rsquo;s figures.</div>
       <div className="btn-row" style={{ margin: 0 }}>
         <button type="button" className="btn btn-buy" onClick={() => dismiss(true)}>
-          Open Primer
+          Open primer
         </button>
         <button type="button" className="btn" onClick={() => dismiss(false)}>
-          Skip
+          I know this
         </button>
       </div>
     </div>

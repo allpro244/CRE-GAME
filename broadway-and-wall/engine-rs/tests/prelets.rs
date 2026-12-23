@@ -164,7 +164,7 @@ fn the_deal_ends_with_the_company_the_letter_or_the_job() {
         for (_, r) in s.econ.streetRolls.as_mut().unwrap().0.iter_mut() { r.t.retain(|t| t.fid.is_none_or(|f| f.0 != fid)); }
         devlease::end_broken_prelets(s);
         assert!(s.developments.get(&lot).unwrap().signed.as_ref().unwrap().is_empty(), "{} has closed and still has a deal", l.name);
-        assert!(s.news[0].text.starts_with(&format!("{} has closed", l.name)), "{}", s.news[0].text);
+        assert!(s.news[0].text.starts_with(&format!("{} closed before moving into ", l.name)), "{}", s.news[0].text);
 
         // an older save's pre-lets name no company: they stand, and move in
         *s = bare;

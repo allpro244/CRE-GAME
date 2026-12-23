@@ -51,7 +51,7 @@ fn econ_fields(e: &Econ) -> R<Market> {
         locIdxMean: one(&e.locIdxMean)?, landIdx: num(&e.landIdx)?, cpi: one(&e.cpi)?, costIdx: num(&e.costIdx)?,
         costInputIdx: one(&e.costInputIdx)?, indexRate: Some(num(&e.indexRate)?), landSeedW: one(&e.landSeedW)?, locIdxDevP90: one(&e.locIdxDevP90)?,
         creditIdx: Some(num(&e.creditIdx)?), constructionAppetite: one(&e.constructionAppetite)?, taxMult: one(&e.taxMult)?, priceLevel: one(&e.priceLevel)?,
-        tenderExp: may(e.tenderExp.as_ref(), |t| Ok(TenderExp { loads: nums(&t.loads)?, markup: nums(&t.markup)? }))?,
+        tenderExp: may(e.tenderExp.as_ref(), |t| Ok(TenderExp { loads: nums(&t.loads)?, markup: nums(&t.markup)?, bend: Default::default() }))?,
         locIdxMeanBy: uses(&e.locIdxMeanBy)?, cityVac: Some(by_class(&e.cityVac, num)?), streetVac: uses(&e.streetVac)?, sublet: uses(&e.sublet)?,
         stock: Some(by_class(&e.stock, num)?), pipeline: Some(by_class(&e.pipeline, num)?), classDrvTrend: uses(&e.classDrvTrend)?,
         rentIdx: by_class(&e.rentIdx, num)?, effRentIdx: uses(&e.effRentIdx)?, rentExp: uses(&e.rentExp)?, capRate: by_class(&e.capRate, num)?,

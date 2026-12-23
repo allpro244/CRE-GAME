@@ -42,6 +42,26 @@ pub const MAX_COVERAGE: [f64; 4] = [0.80, 0.85, 0.70, 0.85];
 pub const RETAIL_FLOORS_MAX: f64 = 2.0;
 pub const INDUSTRIAL_FLOORS_MAX: f64 = 2.0;
 pub const HARD_COST_PSF: [f64; 4] = [254.0, 245.0, 300.0, 100.0];
+/// A WIDER BUILDING COSTS LESS A FOOT: less wall for each foot of floor, and the same crane, site and team for more of it.
+/// The share a foot's price falls for each 1% more area with the number of floors held: US contracts 1995 to 2004, the
+/// average of ten yearly regressions (Loebach, BEA working paper WP2006-7, table 5: offices 0.938, stores 0.908,
+/// apartments 0.964, warehouses 0.923 on contract value) [S]. RSMeans' own scale, all buildings together, runs further at
+/// the ends: 1.10 at half the usual size, 0.94 at twice it, 0.90 from 3.5 times (2024 size modifiers). Read on the
+/// floor plate and not the whole building: height_cost was measured on buildings that grow as they rise, so their total
+/// area is already in it.
+pub const SIZE_SAVING: [f64; 4] = [0.062, 0.092, 0.036, 0.077];
+/// The floor plate HARD_COST_PSF is the price of. RSMeans' models: an 8 floor office of 80,000 sf and 6 floors of flats of
+/// 60,000 are 10,000 a floor; its middle industrial building is 21,100 sf. The shop is a small street shop: 245 at 4,000 sf is
+/// 209 at 22,000, RSMeans' middle store (210, 2024) [S].
+pub const TYPICAL_PLATE_SF: [f64; 4] = [10_000.0, 4_000.0, 10_000.0, 20_000.0];
+/// A WAREHOUSE'S SECOND FLOOR: a slab that carries stock, for each foot of the upper floor, and a freight elevator with its
+/// stairs, once a building. With the wall the narrower floors add (SIZE_SAVING), the same area on two floors costs 1.34 times
+/// one floor's price at 5,000 sf, 1.22 at 10,000 and 1.12 at 50,000, which is where the Iowa (2020), Indiana (2024) and Michigan (2025) assessors' cost manuals put it (0.9 to 1.5, my reading of their
+/// tables) [D]; an elevator alone is $64,100 to $114,800 in Iowa's, about $81,000 to $145,000 in 2025. A ramped distribution
+/// building runs about 1.8 (Colliers for Metro Vancouver, 2021), on sites near 10 acres that this game does not sell.
+/// It was free, so 63% to 100% of new warehouses in the larger towns were built with two (CONSTRUCTION_COST_FINDINGS.md).
+pub const STOCK_SLAB_PSF: f64 = 7.0;
+pub const FREIGHT_LIFT: f64 = 139_000.0;
 pub const SOFT_COST: f64 = 0.16;
 pub const CONTINGENCY: f64 = 0.06;
 pub const DEV_MARGIN: f64 = 0.17;
@@ -295,6 +315,17 @@ pub fn envelope_realisation(r: &Rec) -> f64 {
     clamp(best / far, 0.30, 1.0)
 }
 
+/// WHAT A GROSS FOOT OF THIS USE COSTS TO BUILD, $ at the base index: its frame, its height, how wide its floors are and,
+/// for a warehouse, its upper floor. `gsf` is the building's whole area. The steel of a slender tower is the building's and
+/// not a use's (slender_steel_psf). Every price of a particular building reads it: a lot's residual, the Build desk, a
+/// competitor's scheme, and what a standing building would cost to replace. Class averages (the Markets page, opening rents,
+/// the ground lease climate, what the town spends on building) are the typical building's, HARD_COST_PSF.
+pub fn use_cost_psf(u: usize, floors: f64, plate_sf: f64, gsf: f64) -> f64 {
+    let c = HARD_COST_PSF[u] * construction_type_mult(u, floors) * height_cost(u, floors) * size_cost(u, plate_sf);
+    if u == INDUSTRIAL && floors > 1.0 && gsf > 0.0 { c + STOCK_SLAB_PSF * (1.0 - 1.0 / floors) + FREIGHT_LIFT / gsf } else { c }
+}
+pub fn size_cost(u: usize, plate_sf: f64) -> f64 { if plate_sf > 0.0 { pow_memo(plate_sf / TYPICAL_PLATE_SF[u], -SIZE_SAVING[u]) } else { 1.0 } }
+
 /// What a gross foot costs at this height against 4 floors (flats: against their frame at 8). Every added floor costs more
 /// than the last, so cost stops a building where the market does not (tests/height.rs).
 pub fn height_cost(u: usize, floors: f64) -> f64 {
@@ -400,13 +431,16 @@ pub fn coverage_at(u: usize, far: f64, fl: f64) -> f64 { min(far, fl * MAX_COVER
 /// THE HEIGHT A BUILDER WOULD FIND BY TRYING EVERY FLOOR, in a dozen tries. The ladder it replaces (1, 2, 4, 8, 14 and the top)
 /// missed the height that pays on most lots. Within one frame each added floor costs more than the last, so profit climbs to one
 /// top and falls: a golden section finds it. What is built changes at 4 and 8 floors for flats (construction_type_mult) and at 5
-/// and 8 for offices (a lift, then a tower's programme), so each stretch is searched for itself. `at` tells what a height earns (minus infinity where nothing can be built).
-pub fn each_likely_height(u: usize, top: f64, at: &mut dyn FnMut(f64) -> f64) {
+/// and 8 for offices (a lift, then a tower's programme), so each stretch is searched for itself. So is each side of `bend`, the
+/// height whose size the town's own builders are too small to bid on (tender_bend). `at` tells what a height earns (minus infinity where nothing can be built).
+pub fn each_likely_height(u: usize, top: f64, bend: f64, at: &mut dyn FnMut(f64) -> f64) {
     let top = max(1.0, top.floor()) as i64;
+    let bend = min(bend, 1e6) as i64;
     let frames: &[(i64, i64)] = if u == MULTIFAMILY { &[(1, 3), (4, 7), (8, i64::MAX)] } else { &[(1, 4), (5, 7), (8, i64::MAX)] };
     for &(a, b) in frames {
         if a > top { break; }
-        climb(a, min(b as f64, top as f64) as i64, at);
+        let b = min(b as f64, top as f64) as i64;
+        if bend > a && bend <= b { climb(a, bend - 1, at); climb(bend, b, at); } else { climb(a, b, at); }
     }
 }
 fn climb(lo: i64, hi: i64, at: &mut dyn FnMut(f64) -> f64) {
@@ -824,6 +858,23 @@ pub fn expected_tender_ratio(m: &Market, gsf: f64) -> f64 {
     }
     let r = (1.0 + mm) / (m.costIdx / cin);
     if r.is_finite() && r > 0.0 { r } else { 1.0 }
+}
+
+/// THE JOB SIZE WHERE THE BID STOPS CLIMBING, gross feet. A job too large for the town's own builders to bond goes to one from out
+/// of town, dearer, and from there up a larger job costs no more a foot to have built. So a tower can pay past that size where a
+/// building just short of it does not. The struck size where the climb slows the most (in the log of the size, as
+/// expected_tender_ratio reads between them); none where the bid never slows.
+pub fn tender_bend(m: &Market) -> Option<f64> {
+    let t = m.tenderExp.as_ref()?;
+    *t.bend.get_or_init(|| {
+        let slope = |i: usize| (t.markup[i] - t.markup[i - 1]) / log(t.loads[i] / t.loads[i - 1]);
+        let mut most = (0.0, None);
+        for i in 1..t.loads.len().saturating_sub(1) {
+            let slows = slope(i) - slope(i + 1);
+            if slows > most.0 { most = (slows, Some(t.loads[i] * GC_JOB_SF)); }
+        }
+        most.1
+    })
 }
 
 /// underwritingEcon(econ, rentMult): the rents an underwriter believes.

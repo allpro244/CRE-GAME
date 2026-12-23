@@ -17,7 +17,7 @@ fn gz(name: &str) -> String {
 fn each_added_floor_costs_more_than_the_last() {
     for u in [OFFICE, MULTIFAMILY] {
         // the whole building's cost at a plate of 10,000 sf on a wide lot, from the last frame change up
-        let total = |f: f64| 10_000.0 * f * (v::HARD_COST_PSF[u] * v::construction_type_mult(u, f) * v::height_cost(u, f) + v::slender_steel_psf(10_000.0, f, 100.0, 100.0));
+        let total = |f: f64| 10_000.0 * f * (v::use_cost_psf(u, f, 10_000.0, 10_000.0 * f) + v::slender_steel_psf(10_000.0, f, 100.0, 100.0));
         let per_let = |f: f64| total(f) / (10_000.0 * f * v::new_net_share(10_000.0, f, if u == MULTIFAMILY { 1.0 } else { 0.0 }));
         let mut last = 0.0;
         for f in 9..=150 {
@@ -26,6 +26,24 @@ fn each_added_floor_costs_more_than_the_last() {
             assert!(per_let(f as f64) > per_let(f as f64 - 1.0), "use {u}: a let foot is cheaper at {f} floors than one floor lower");
             last = add;
         }
+    }
+}
+
+#[test]
+fn a_wider_building_and_a_second_warehouse_floor_cost_what_they_cost_in_life() {
+    use engine_rs::land::market::{INDUSTRIAL, RETAIL};
+    let close = |got: f64, want: f64, by: f64, what: &str| assert!((got - want).abs() <= by, "{what}: {got:.3}, not {want}");
+    // the middle building of its kind is what HARD_COST_PSF is the price of, whatever its height
+    for (u, f, plate) in [(OFFICE, 4.0, 10_000.0), (MULTIFAMILY, 8.0, 10_000.0), (RETAIL, 1.0, 4_000.0), (INDUSTRIAL, 1.0, 20_000.0)] {
+        assert_eq!(v::use_cost_psf(u, f, plate, plate * f), v::HARD_COST_PSF[u]);
+    }
+    // RSMeans 2024: its middle store, 22,000 sf, is $210 a foot
+    close(v::use_cost_psf(RETAIL, 1.0, 22_000.0, 22_000.0), 210.0, 3.0, "a 22,000 sf store");
+    // three and a half times the usual width is 4% to 11% cheaper a foot, and it does not matter how many floors that is
+    for u in [OFFICE, RETAIL, MULTIFAMILY, INDUSTRIAL] { close(v::size_cost(u, 3.5 * v::TYPICAL_PLATE_SF[u]), 0.92, 0.04, "3.5 times as wide"); }
+    // a warehouse on two floors against the same area on one, at the assessors' manuals' sizes
+    for (sf, want) in [(5_000.0, 1.35), (10_000.0, 1.21), (50_000.0, 1.10)] {
+        close(v::use_cost_psf(INDUSTRIAL, 2.0, sf / 2.0, sf) / v::use_cost_psf(INDUSTRIAL, 1.0, sf, sf), want, 0.03, "a second warehouse floor");
     }
 }
 

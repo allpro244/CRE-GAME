@@ -805,20 +805,3 @@ the household register 22%, the street's month 9%, all else under 4% a step. Ins
 household register itself (9%). So more cores past about eight add little, and what is left comes in ones and twos of a percent.
 
 Tried for the Windows build and left out: one codegen unit with fat LTO, within the noise on one core and on four.
-
-## 31. A long game's late months: one building handed back no longer auctions them all (2026-12-23)
-
-A whole game of the Great City on today's rules, 480 months on four cores: 929 ms a month on average, 679 in the middle month of
-the first five years, 758 of years 16 to 20, then slower with age: 1,034 in the last five. What grows is the firms' turn, and in it one
-question. A firm that must hand a building back gives up the weakest of those a sale would not clear the loan on, and to find
-it the game asked what a forced sale of **every** building it owns would fetch: 113 rounds of bids from every firm in town in
-one month of an older save. They are reads alone, so the weakest is asked first and the first that would not clear is the one.
-With debug checks on, the full list is asked too and must name the same building.
-
-| Great City at year 40, 8 months, four cores, cloud host, relative only | before | this |
-|---|---|---|
-| a game on today's rules | 962 ms | 846 ms (12% less) |
-| instructions, the heaviest month of an older save, one core | 18.0 billion | 17.0 billion |
-
-Tried beside it and left out: asking the lender that could lend the most first (`most_lent_in`). Nearly every ask already sizes
-one lender only.

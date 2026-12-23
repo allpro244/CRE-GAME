@@ -680,15 +680,12 @@ body {
 .setting-row { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 8px; }
 .setting-row > .btn { flex: none; margin-top: 2px; }
 .setting-text { flex: 1; min-width: 0; }
-.gameover-page { text-align: center; padding: 30px 10px; }
-/* eight tiles in two even rows, not seven and an orphan */
-.gameover-page .stat-strip.gameover-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 700px) { .gameover-page .stat-strip.gameover-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.gameover-postmortem .tbl th, .gameover-postmortem .tbl td { padding-left: 10px; padding-right: 0; }
-.gameover-postmortem .tbl th:first-child, .gameover-postmortem .tbl td:first-child { padding-left: 0; }
-.gameover-events { list-style: none; margin: 10px auto 0; padding: 0; max-width: 640px; text-align: left; font-size: 13px; color: var(--ink); line-height: 1.55; }
-.gameover-events li { padding: 3px 0; border-top: 1px solid var(--border); }
-.gameover-events .mono { display: inline-block; min-width: 76px; font-size: 11px; }
+.gameover-page { max-width: 980px; margin: 0 auto; padding: 30px 10px; }
+.gameover-lost { margin: 8px 0 12px; font-size: 15px; }
+.gameover-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 32px; margin-top: 16px; }
+@media (max-width: 700px) { .gameover-stats { grid-template-columns: 1fr; } }
+.gameover-postmortem { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
+.gameover-postmortem .tb + .tb { margin-top: 12px; }
 
 /* THE COMPACT SIZING IS THE DEFAULT, NOT A CONCESSION TO SMALL WINDOWS.
    Seven nav buttons, three lenses, three advance buttons and four on the right
@@ -897,11 +894,8 @@ body {
    because they are the same kind of object on the screen — one thing, centred,
    with the world behind it — and the game only has one of those. What differs
    is everything that says WHICH KIND of thing just happened, and it differs in
-   three places rather than one, because a single accent colour swapped from red
-   to green reads as the same card in a different mood and these are not the same
-   card. The rule down the left edge is the loudest signal on the modal; the
-   backdrop tints with it, so the whole screen knows before you have read a word;
-   and the body copy is set larger than a decision card's grid, because there is
+   three places: the colour of the line over the title, the tint of the
+   backdrop, and the body copy, which is set larger than a decision card's grid, because there is
    no table here to scan, only a paragraph to read.
 
    BLACK is #a8402e, the alarm red this file already gives a negative number and
@@ -910,12 +904,6 @@ body {
    right — rather than inventing a green nobody has seen here before. */
 .alert-back { background: rgba(28, 24, 16, 0.62); }
 .alert-back.alert-tint-bad { background: rgba(58, 20, 12, 0.62); }
-.alert-card {
-  border-left-style: solid;
-  box-shadow: var(--lift-3);
-}
-.alert-bad  { border-left-color: #a8402e; }
-.alert-good { border-left-color: var(--teal); }
 .alert-kicker {
   font-size: 11px;font-weight: 700;
 }
@@ -935,15 +923,8 @@ body {
 /* THE ONE NUMBER THAT DECIDES WHAT YOU DO ABOUT IT (Alert.detail), pulled out
    of the prose and set in the same monospace every other figure in this game is
    set in, so it reads as a measurement and not as another sentence. */
-.alert-detail {
-  margin-top: 12px; padding: 9px 12px; border-radius: var(--r-sm);
-  font-family: var(--mono); font-size: 13px; line-height: 1.45;
-}
-.alert-bad  .alert-detail { background: rgba(168, 64, 46, 0.10); border: 1px solid rgba(168, 64, 46, 0.30); }
-.alert-good .alert-detail { background: rgba(47, 122, 114, 0.10); border: 1px solid rgba(47, 122, 114, 0.32); }
-.alert-foot {
-  margin-top: 14px; font-size: 12px; line-height: 1.5; color: var(--ink-dim); font-style: italic;
-}
+.alert-detail { margin-top: 10px; font-size: 13px; line-height: 1.45; }
+.alert-foot { margin-top: 10px; font-size: 13px; line-height: 1.45; }
 
 .btn-mini {
   font-size: 11px; padding: 2px 7px; margin-left: 6px;
@@ -1490,12 +1471,7 @@ html, body, #root { overflow-x: hidden; }
    modal shape and the money moves opposite ways, so the unsolicited ones — the
    ones nothing on screen led up to — are marked in the alarm colour rather
    than the quiet kicker grey. */
-.modal-kicker.kicker-inbound {
-  color: #b3402f;
-  font-weight: 700;
-  border-left: 1px solid #b3402f;
-  padding-left: 8px;
-}
+.modal-kicker.kicker-inbound { color: #b3402f; font-weight: 700; }
 
 /* A BADGE IS A FIXED SLOT, NOT A SUFFIX.
    `Deals` -> `Deals · 3` -> `Deals · 12` widened the button and walked every
@@ -2101,11 +2077,7 @@ html, body, #root { overflow-x: hidden; }
 .cycle-digest-chev { font-size: 11px; color: var(--ink-dim); }
 .cycle-digest-body { padding: 0 12px 11px; }
 .cycle-digest-body .hint { margin: 0 0 4px; font-size: 12px; }
-.cycle-digest-table { width: 100%; border-collapse: collapse; margin: 2px 0 6px; font-size: 12px; color: var(--ink); }
-.cycle-digest-table th { font-family: var(--mono); font-size: 11px; font-weight: 400;color: var(--ink-dim); text-align: right; padding: 0 0 3px; }
-.cycle-digest-table td { padding: 2px 0; border-top: 1px solid var(--border); }
-.cycle-digest-table td + td { text-align: right; padding-left: 10px; white-space: nowrap; }
-.cycle-d { font-size: 11px; color: var(--ink-dim); }
+.cycle-digest-body .tb { margin-bottom: 8px; }
 
 /* THE LEASING MANDATE, one drop-down per asset type. The head is the posted
    sheet in one line plus what you hold in that class; the body is the sheet. */
@@ -2277,24 +2249,15 @@ color: var(--ink-dim);
 .panel .grid { grid-template-columns: auto minmax(0, 1fr); }
 .panel .grid .v-long { grid-column: 1 / -1; text-align: left; margin-top: -3px; padding-left: 10px; border-left: 2px solid var(--border); }
 
-/* THE YEAR, TOLD BACK — see YearReview.tsx. Rides the delivery stamp. */
-.year-review-card { max-width: min(520px, calc(100vw - 32px)); text-align: left; }
-.year-review-card .delivery-kicker { text-align: center; }
-.year-review-verdict { font-size: 20px; text-align: center; margin-bottom: 12px; }
-.year-review-grid { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; color: var(--ink); }
-.year-review-grid > span:nth-child(odd) { color: var(--ink-dim); }
-.year-review-grid .pos { color: #3a7d46; }
-.year-review-grid .neg, .year-review-grid span.neg { color: #a8402e; }
-.year-review-miles { margin-top: 10px; font-size: 13px; color: var(--gold); font-family: var(--serif); }
-.year-review-next { margin-top: 8px; font-size: 13px; color: var(--ink-dim); }
+/* THE YEAR, TOLD BACK: see YearReview.tsx. Rides the delivery stamp. */
+.year-review-card { max-width: min(560px, calc(100vw - 32px)); }
 .start-ambition { margin-top: 6px; font-style: normal; opacity: 0.85; max-width: 760px; }
 .milestone-flash {
   position: absolute; top: calc(var(--topbar-h, 91px) + 14px); left: 50%; transform: translateX(-50%);
-  z-index: 34; padding: 10px 22px 12px; border: 2px solid rgba(160, 120, 40, 0.55); border-radius: var(--r-md);
-  background: #fdf8e8; box-shadow: var(--lift-3, 0 12px 40px rgba(40, 30, 10, 0.28));
+  z-index: 34; padding: 10px 22px 12px;
   text-align: center; cursor: pointer; animation: rail-arrive 0.32s var(--ease);
 }
-.milestone-flash-line { font-family: var(--serif); font-size: 20px; color: var(--ink); }
+.milestone-flash-line { font-size: 15px; }
 
 /* Chart hover readout — see LineChart. */
 .chart-tip {
@@ -2425,7 +2388,7 @@ color: var(--ink-dim);
 .at-risk {
   pointer-events: auto; width: min(640px, calc(100vw - 32px));
   background: #8f2416; color: #fff7ef; border: 2px solid #5e1309;
-  border-radius: var(--r-md, 3px); box-shadow: 0 8px 26px rgba(80, 14, 4, 0.45);
+  border-radius: var(--r-md, 3px); box-shadow: var(--shadow-3);
   font-family: var(--font-ui); font-size: 13px; overflow: hidden;
   animation: at-risk-arrive 0.3s var(--ease, ease-out);
 }
@@ -2433,7 +2396,6 @@ color: var(--ink-dim);
   display: flex; align-items: center; gap: 8px; padding: 6px 10px;
   font-weight: 700;font-size: 12px; background: #6e1a0e;
 }
-.at-risk-mark { font-size: 15px; animation: at-risk-pulse 1.6s ease-in-out infinite; }
 .at-risk-fold {
   margin-left: auto; background: none; border: 0; color: inherit; cursor: pointer; font-size: 13px; padding: 0 4px;
 }
@@ -2450,9 +2412,8 @@ color: var(--ink-dim);
   font-family: var(--font-ui); font-size: 15px; font-weight: 600;
 }
 @keyframes at-risk-arrive { 0% { transform: translateY(-6px); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@keyframes at-risk-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
-  .at-risk, .at-risk-mark { animation: none; }
+  .at-risk { animation: none; }
 }
 
 /* THE PAPER. The News tab's front page is set like one: a masthead, a lead

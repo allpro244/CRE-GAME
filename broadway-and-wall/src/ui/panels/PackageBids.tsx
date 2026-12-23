@@ -20,8 +20,7 @@ import { CounterBox } from "@/ui/panels/file/Sale";
 type Sale = NonNullable<GameState["portfolioSale"]>;
 
 /** What a price leaves you, or the fund, once every deed has settled. */
-const netWords = (b: PortfolioSettlement) =>
-  b.netToYou < 0 ? `you pay in ${usd(-b.netToYou)}` : `${usd(b.netToYou)} to ${b.toFund ? "the fund" : "you"}`;
+const netWords = (b: PortfolioSettlement) => (b.netToYou < 0 ? `you pay ${usd(-b.netToYou)}` : `net ${usd(b.netToYou)}${b.toFund ? " to the fund" : ""}`);
 
 export function PackageBids({ live, q, trailing, onDone, children }: {
   live: Sale;
@@ -59,17 +58,17 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
       <div className={"pf pkg-bids" + (inbound ? " pkg-in" : "")}>
         <div className="pkg-row pkg-cols">
           <span>Buyer</span><span>Bid</span>
-          {!inbound && <span>Against your ask</span>}
-          <span className={inbound ? undefined : "pkg-wide"} title="Against the buildings' appraised values, added up">Against appraisal</span>
-          <span title="After selling costs, loans and tax due at closing">{book.toFund ? "Net to the fund" : "Net to you"}</span>
-          <span>Answer by</span>
+          {!inbound && <span>Against asking</span>}
+          <span className={inbound ? undefined : "pkg-wide"}>Against appraisal</span>
+          <span>{book.toFund ? "Net to fund" : "Net proceeds"}</span>
+          <span>Expires</span>
         </div>
         {bids.map((b) => {
           const on = b === picked, net = settle(b.price);
           return (
             <div key={b.name} className={"pf-bid" + (on ? " on" : "")}>
               <button type="button" className="pkg-row pkg-pick" aria-pressed={on} onClick={() => { setWho(b.name); setCounter(null); }}>
-                <b title={b.name}>{b.name}{b.countered && <em>final price</em>}</b>
+                <b>{b.name}{b.countered && <em>best and final</em>}</b>
                 <span>{usd(b.price)}</span>
                 {!inbound && <span>{overUnder(b.price, live.ask)}</span>}
                 <span className={inbound ? undefined : "pkg-wide"}>{overUnder(b.price, q.sumOfParts)}</span>
@@ -79,19 +78,19 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
               {on && (
                 <div className="pf-bid-acts">
                   <button type="button" className="btn btn-sm btn-buy" onClick={() => { acceptPortfolio(b.name); onDone?.(); }}>
-                    Accept {usd(b.price)} · {netWords(net)}
+                    Accept {usd(b.price)}
                   </button>
                   {!b.countered && (
                     <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => (counterPx === null ? start() : setCounter(null))}>
-                      {counterPx === null ? "Counter…" : "Close counter"}
+                      {counterPx === null ? "Counter…" : "Cancel counter"}
                     </button>
                   )}
                   <FirmLink name={b.name} id={b.firmId} />
                 </div>
               )}
               {on && counterPx !== null && (
-                <CounterBox to={b.name} their={b.price} ask={inbound ? undefined : live.ask} mid={q.sumOfParts} midName="appraised total"
-                  value={counterPx} bounds={bounds} net={netWords(book)} rule="One counter to each buyer. They may come part of the way up, hold or leave."
+                <CounterBox to={b.name} their={b.price} ask={inbound ? undefined : live.ask} mid={q.sumOfParts} midName="appraised value"
+                  value={counterPx} bounds={bounds} net={netWords(book)} rule="One counter per buyer. They may raise, hold or leave."
                   onChange={write} onCancel={() => setCounter(null)}
                   onSend={() => { counterPortfolioBid(counterPx, b.name); setCounter(null); }} />
               )}
@@ -100,7 +99,7 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
         })}
         <div className="pf-bid-acts pkg-all">{trailing}</div>
       </div>
-      {children({ price, book, name: counterPx !== null ? `your counter of ${usd(price)}` : `${usd(price)} from ${picked.name}` })}
+      {children({ price, book, name: counterPx !== null ? `counter of ${usd(price)}` : `${usd(price)} from ${picked.name}` })}
     </>
   );
 }

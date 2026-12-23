@@ -499,10 +499,6 @@ text-transform: none;
 .app .cycle-digest-head { padding: 11px 14px; color: var(--text); }
 .app .cycle-digest-summary { color: var(--text-2); font-size: var(--fs-xs); }
 .app .cycle-digest-body { padding: 0 14px 12px; }
-.app .cycle-digest-table { font-size: var(--fs-sm); color: var(--text); }
-.app .cycle-digest-table th { font: 600 11px/1.3 var(--font-ui);color: var(--text-3); }
-.app .cycle-digest-table td { border-top-color: var(--border); }
-.app .cycle-digest-table td + td { font-family: var(--font-mono); }
 
 /* ---------- floating cards on the map ---------- */
 .app .primer-offer,
@@ -514,8 +510,8 @@ text-transform: none;
   color: var(--text);
 }
 .app .primer-offer { left: calc(50% + var(--rail-w, 0px) / 2); }
-.app .primer-offer-title, .app .milestone-flash-line { font-family: var(--font-display); font-weight: 600; }
-.app .milestone-flash { border-top: 3px solid var(--accent-bright); left: calc(50% + var(--rail-w, 0px) / 2); }
+.app .primer-offer-title, .app .milestone-flash-line { font: 600 var(--fs-md)/1.3 var(--font-ui); }
+.app .milestone-flash { left: calc(50% + var(--rail-w, 0px) / 2); }
 .app .photo-frame-hint { font-family: var(--font-ui); border-radius: var(--radius-pill); }
 .app .load-error { background: var(--surface-1); border: 1px solid var(--neg); border-radius: var(--radius-md); box-shadow: var(--shadow-3); }
 

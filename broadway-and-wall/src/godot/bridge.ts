@@ -27,7 +27,9 @@ import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
 import type { Stands } from "./masonDesign";
-import { openLooked, setWalking, startWalk, walk } from "./walk";
+import { openLooked, setWalking, showBigMap, startWalk, walk } from "./walk";
+import { keepTown, stoodAt } from "./walkMap";
+import { drop, dropSaid, pickUp } from "./walkDrop";
 import { BENCH, benchTap, benchTime, runBench } from "./bench";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -88,8 +90,13 @@ let lotRings: LotRings | undefined;
 let deskId = 0;
 let cachedScheme = "", cachedSkin = "";
 /** `k`: the piece of the leases under the pointer (0 none). `same`: the picture the page has still holds, and none came. */
-interface DeskReply { jpeg?: string; k?: number; same?: boolean; more?: boolean }
+interface DeskReply { jpeg?: string; k?: number; same?: boolean; more?: boolean; looks?: [number, number] }
 const deskReplies = new Map<number, (r: DeskReply) => void>();
+/** Which way each building's street front looks, east and north, once Godot has drawn it (desk_preview.gd _face). */
+const looks = new Map<string, [number, number]>();
+const lookers = new Set<() => void>();
+export const looksOf = (bbl: string) => looks.get(bbl);
+export const onLooks = (tell: () => void) => { lookers.add(tell); return () => { lookers.delete(tell); }; };
 export function closeDeskPreview() {
   cachedScheme = cachedSkin = "";
   deskReplies.clear();
@@ -103,6 +110,8 @@ export interface DeskView {
   /** look at one part of the building (its street front, a piece of its wall, its roof), from a person's height across
    *  the street (`el` 0 is level, more looks up), and without the buildings around it */
   part?: "street" | "wall" | "top"; walk?: boolean; hood?: boolean;
+  /** the lot before anything is chosen for it, seen with this much room above it (metres), and with nothing on it (`bare`) */
+  lot?: number; bare?: boolean;
   /** the view's own size on the page, which the hatches are drawn to */
   across?: number; down?: number;
   /** the pointer's place on the picture (0 to 1), or what is lit from elsewhere; and what is picked */
@@ -126,6 +135,11 @@ export function requestDeskPreview(p: DesignPreview, view: DeskView,
     const drawn = !!(r.jpeg || r.same);
     cachedScheme = drawn ? key : "";
     cachedSkin = drawn ? skinKey : "";
+    const was = looks.get(p.bbl);
+    if (r.looks && (was?.[0] !== r.looks[0] || was[1] !== r.looks[1])) {
+      looks.set(p.bbl, r.looks);
+      lookers.forEach((tell) => tell());
+    }
     callback(r.jpeg || null, r);
   });
   send({ t: "deskPreview", id, item, view, skin: skinKey === cachedSkin ? undefined : skin ?? null });
@@ -164,6 +178,15 @@ export const godotWalk = {
   get: () => walk.get().on,
   subscribe: walk.subscribe,
   set: (on: boolean) => send({ t: "walk", on }),
+  /** Stand in front of this building or lot. */
+  to: (bbl: string) => send({ t: "walkTo", bbl }),
+  /** Or at a place, metres east and north; Godot says {t:"went"} when there is somewhere to stand. */
+  toPlace: (x: number, y: number) => send({ t: "walkTo", x, y }),
+};
+/** The person is picked up from the map's bar (walkDrop.ts); `carried`: with no button held, from the keyboard. */
+export const liftWalker = (at: { clientX: number; clientY: number }, carried = false) => {
+  useStore.getState().hover(null);
+  pickUp(at, send, overUi, carried);
 };
 
 /** The pointer is "over the UI" when the element under it is not the bare page. */
@@ -225,6 +248,7 @@ export function startGodotBridge() {
   window.addEventListener("pointerdown", (e) => {
     const b = btn(e.button);
     if (!b || overUi(document.elementFromPoint(e.clientX, e.clientY))) return;
+    if (b === 1 && drop.get().on) return;   // (the click puts the person down, walkDrop.ts)
     held |= b;
     ptr("down", e, { b });
   }, { capture: true, passive: true });
@@ -243,7 +267,7 @@ export function startGodotBridge() {
     ptr("wheel", e, { dy: Math.sign(e.deltaY) });
   }, { capture: true, passive: true });
   window.addEventListener("dblclick", (e) => {
-    if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("dbl", e);
+    if (!drop.get().on && !overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("dbl", e);
   }, { capture: true, passive: true });
   window.addEventListener("contextmenu", (e) => {
     if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) e.preventDefault();
@@ -289,6 +313,9 @@ export function startGodotBridge() {
       return;
     }
     if (m.t === "walk") { setWalking(!!m.on); return; }
+    if (m.t === "walkAt") { stoodAt(m as { x?: number; y?: number; yaw?: number; label?: string }); return; }
+    if (m.t === "went") { showBigMap(false); return; }
+    if (m.t === "drop") { dropSaid(m as { ok?: boolean; label?: string }); return; }
     if (m.t === "open") { openLooked(m.bbl ?? null); return; }
     if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
     // Godot's frame rate, once a second; the store only hears it while the readout is on
@@ -305,7 +332,7 @@ export function startGodotBridge() {
     if (st.phase !== "playing") return;
     if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }
     else if (m.t === "dbl" && m.bbl) st.openProperty(m.bbl, "summary");
-    else if (m.t === "hover") st.hover(m.bbl ?? null);
+    else if (m.t === "hover") st.hover(drop.get().on ? null : m.bbl ?? null);   // (the person held over it has their own label)
   });
 
   let ownedKey = "", marksKey = "", namesKey = "";
@@ -328,6 +355,7 @@ export function startGodotBridge() {
     const t0 = performance.now();
     const city = benchTime("city", () => cityPayload(c));
     origin = city.source.origin;
+    keepTown(city);
     cachedScheme = cachedSkin = "";
     lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
     try {

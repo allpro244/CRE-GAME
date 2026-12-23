@@ -1,3 +1,4 @@
+import { WalkHere } from "@/ui/WalkDrop";
 import { useEffect, useState } from "react";
 import { returnsToDate } from "@/iface/gen/standing";
 import { useStore } from "@/state/store";
@@ -281,6 +282,7 @@ export function PropertyPage() {
             title={`Show on map · parcel ${rec.bbl} · ${useLabel(rec)}`}>
             ⌖ Map
           </button>
+          <WalkHere bbl={bbl} className="btn" />
         </div>
       </div>
       {/* A default is not a tab. It is the only thing on the page that matters

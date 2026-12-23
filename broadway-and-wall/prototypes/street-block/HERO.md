@@ -54,6 +54,7 @@ reeled in until the bottom of its arc clears the street by 6 m.
 | run into a wall | | climb it: forward up, back down, sideways along; no key holds on. At a slant, run along it |
 | still on a roof edge | | perch (turns to face the drop) |
 | V | right stick click | first person and back |
+| M | | the big map; click it to go there |
 | E | Y | open the building in the middle of the picture |
 | wheel | | nearer, further |
 | Esc | | free the cursor; again to go back to the map. A click on the city takes the cursor again |
@@ -108,12 +109,27 @@ up to 2.2 s.
 - Interior facades for line anchors on glass (now any wall or roof takes a line).
 - A camera that leans into the swing arc; sound.
 
-## Walk button
+## Getting in and out
 
-In the game, the map controls (bottom of the city, `src/ui/MapControls.tsx`, after
-Stats / Mine / Names) carry a **Walk / Fly** button when the page runs inside the Godot
-shell. It sends `{t:"walk",on}` (`godotWalk.set` in `src/godot/bridge.ts`) and shows the
-state Godot reports back, so it stays right when F2 toggles walk mode instead.
+- **The person on the map's bar** (`src/ui/WalkDrop.tsx`, `src/godot/walkDrop.ts`): dragged over the city, or pressed once
+  to carry and pressed again to put down. The map still zooms and moves. The page sends `drop{k,x,y}`; Godot
+  (`shell.gd _drop_msg`, `walk_drop.gd`) lights the spot and answers `drop{ok,label}`.
+- **Where they land** (`walk_drop.gd`): a street, footway or park is that spot; a building is the pavement in front of it,
+  facing it; water and anywhere with no room is refused. It keeps the town's ground, which `shell.gd` lets go of once the
+  city stands.
+- **Walk here** on a property (`walkTo{bbl}`) does the same; `walkTo{x,y}` is a place. F2 walks from the middle of the map.
+- **The flight** (`city.gd flight`): 1.25 s down to the person or back up to the same map view, over where they stood.
+  Any key or press skips it.
+
+Tests: `tools/check-walk-drop.gd`, `test/page-walk.mjs`; the real game: `tools/godot-web.mjs --steps=tools/steps/walk-drop.mjs`.
+
+## The corner map
+
+`src/ui/WalkMap.tsx` draws it and `src/godot/walkMap.ts` holds the town's plan and the player's place. The plan is drawn
+once from what Godot was sent; only the picture's middle moves. Godot sends `walkAt{x,y,yaw,label}` (metres east and north,
+radians left of north) as it changes, at most 20 times a second. **M** opens the big map: streets are named, your buildings
+are gold, and a click goes there (`walkTo{x,y}`, answered `went`; the sea answers nothing). A panel takes the corner.
+Real game: `tools/godot-web.mjs --steps=tools/steps/walk-map.mjs`.
 
 ## Parked, to resume (owner, 2026-12-15: the hero is parked; feel is judged by playing)
 

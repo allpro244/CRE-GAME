@@ -11,6 +11,7 @@
  * appraisal, same in-place NOI, same lettable-feet occupancy, same DSCR), so
  * the card and the file cannot disagree.
  */
+import { WalkHere } from "@/ui/WalkDrop";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
@@ -139,6 +140,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
             {starred ? "★ On your shortlist" : "☆ Shortlist"}
           </button>
         )}
+        <WalkHere bbl={bbl} />
       </div>
     </div>
   );

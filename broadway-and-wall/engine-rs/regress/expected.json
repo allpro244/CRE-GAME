@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "209c21591f6db953",
+  "fnv": "79097ff21e8f0a36",
   "month": 1,
   "cash": 2505701,
-  "why": "#1957: office companies come at their own trade's sizes"
+  "why": "#1958: shops come at their own trade's sizes"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "83e70bc86a7e90c7",
+  "fnv": "217314ed36554e61",
   "month": 13,
   "cash": 1856760.0278334427,
-  "why": "#1957: office companies come at their own trade's sizes"
+  "why": "#1958: shops come at their own trade's sizes"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1c2f4fa0737f2014",
+  "fnv": "73cf4032d0b8d6bd",
   "month": 61,
-  "cash": 1978057.7865096012,
-  "why": "#1957: office companies come at their own trade's sizes"
+  "cash": 1978057.8807033922,
+  "why": "#1958: shops come at their own trade's sizes"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d9c33de87039929a",
+  "fnv": "aa9f484905f04ed5",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#1957: office companies come at their own trade's sizes"
+  "why": "#1958: shops come at their own trade's sizes"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3c172e002be452d3",
+  "fnv": "3449289b95a806e7",
   "month": 240,
-  "cash": 137939.43956566343,
-  "why": "#1957: office companies come at their own trade's sizes"
+  "cash": 137929.68396876563,
+  "why": "#1958: shops come at their own trade's sizes"
  }
 }

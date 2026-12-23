@@ -39,16 +39,17 @@ fn sum(v: &[f64]) -> f64 { v.iter().fold(0.0, |a, x| a + x) }
 /// A new game on the test town. The old rule dealt trades out evenly: sheds opened with 5 to 7 of their 23.
 #[cfg_attr(test, test)]
 fn the_opening_follows_the_towns_work() {
+  let (towns, mut far) = (4, Vec::<String>::new());
+  for seed in 4242..4242 + towns {
     town();
-    let made = engine_rs::creation_json("newGame", r#"[4242,5000000,{},{"citySize":"town"},true]"#, "null");
+    let made = engine_rs::creation_json("newGame", &format!(r#"[{seed},5000000,{{}},{{"citySize":"town"}},true]"#), "null");
     let st: String = serde_json::from_str(made.split_once('\u{1}').expect(&made).1).unwrap();
     let st = engine_rs::creation_json("firstListings", "[]", &st);
     assert!(!st.starts_with("error"), "{}", &st[..st.len().min(300)]);
     assert_eq!(engine_rs::state_hold(st.split_once('\u{1}').unwrap().0), "");
     with_held(|s| {
-        let mut far: Vec<String> = Vec::new();
-        // (the most of the floor found in the wrong trades over 30 towns, seeds 4242 to 4271: 3.7%, 1.6% and 7.7%)
-        for (k, most) in COMM.into_iter().zip([0.04, 0.02, 0.08]) {
+        // (the most of the floor found in the wrong trades over 30 towns, seeds 4242 to 4271: 5.1%, 1.8% and 7.8%)
+        for (k, most) in COMM.into_iter().zip([0.055, 0.02, 0.08]) {
             let (h, n) = (held(s, k), need(&s.econ, k));
             let mut wrong = 0.0;
             let (ht, nt, count) = (sum(&h), sum(&n), firms(s).iter().filter(|t| of(t, k)).count());
@@ -64,12 +65,10 @@ fn the_opening_follows_the_towns_work() {
                 // whole firms cannot match a share to the foot: two firms of the usual size, the largest it has, or 15% (a floor short of one
                 // of its biggest trade's biggest firms spreads that room over the rest)
                 wrong += (h[i] - due).abs() / 2.0;
-                if (h[i] - due).abs() > f64::max(0.15 * due, 2.0 * size).max(biggest) { far.push(format!("{k}: {} holds {:.0} sf of {due:.0} due", T::INDUSTRY_IDS[i], h[i])); }
+                if (h[i] - due).abs() > f64::max(0.15 * due, 2.0 * size).max(biggest) { far.push(format!("{seed} {k}: {} holds {:.0} sf of {due:.0} due", T::INDUSTRY_IDS[i], h[i])); }
             }
             assert!(wrong < most * ht, "{k}: {:.1}% of the floor is held by the wrong trades", 100.0 * wrong / ht);
         }
-        // (chance puts one to four of the 43 trades further off than that in nearly every town of the 30, and once six)
-        assert!(far.len() <= 4, "{far:?}");
         let (mut seen, mut amp) = (HashSet::new(), 0);
         let all = firms(s);
         for t in &all {
@@ -81,6 +80,9 @@ fn the_opening_follows_the_towns_work() {
         assert!(amp * 10 < all.len(), "{amp} of {} names have an ampersand", all.len());
         Ok(())
     }).unwrap();
+  }
+  // (chance puts 2.4 of the 43 trades of a town further off than that over the 30 towns, and five in the worst: one town alone says little)
+  assert!(far.len() <= 4 * towns, "{far:?}");
 }
 
 /// A save from before. Its doctors fill a third of the shops and keep them: nobody's staff is cut by the new count, no

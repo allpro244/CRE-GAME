@@ -6,17 +6,16 @@
   grid-column: 1 / -1;
   font-family: var(--serif);
   font-style: italic;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--ink-dim);
   margin-top: 8px;
   padding-top: 7px;
-  border-top: 1px solid rgba(146, 110, 40, 0.18);
+  border-top: 1px solid var(--border);
 }
 .advisor-desk {
   font-style: normal;
-  font-size: 10.5px;
-  letter-spacing: 0.6px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -33,6 +32,6 @@ tr.advisor-row .advisor-line {
 }
 
 /* Deals: what a sale leaves you with, beside the button that takes it. */
-.deal-net { align-self: center; font-size: 12.5px; color: var(--ink-dim); }
+.deal-net { align-self: center; font-size: 13px; color: var(--ink-dim); }
 /* The card you were sent to Deals for, outlined while you find it. */
-.deal-lit { outline: 2px solid var(--gold-ink, #6b4e16); outline-offset: 2px; border-radius: 6px; }
+.deal-lit { outline: 2px solid var(--gold-ink, #6b4e16); outline-offset: 2px; border-radius: 3px; }

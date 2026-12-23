@@ -38,6 +38,6 @@ button.map-hud-legend-row:hover { color: var(--gold-ink, #6b4e16); }
 .map-hud-legend-extra {
   flex: none;
   color: var(--ink-dim);
-  font-size: 10.5px;
+  font-size: 11px;
   font-style: italic;
 }

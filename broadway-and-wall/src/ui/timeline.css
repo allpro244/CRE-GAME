@@ -6,7 +6,7 @@
 
 .tl-lede {
   font-family: var(--serif);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.55;
   max-width: 78ch;
   margin-bottom: 12px;
@@ -20,10 +20,8 @@
 }
 .tl-stat { min-width: 0; }
 .tl-stat-label {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-dim);
-  text-transform: uppercase;
-  letter-spacing: 1.2px;
   margin-bottom: 3px;
 }
 .tl-stat-value {
@@ -41,14 +39,14 @@
 .tl-chart { margin-top: 4px; }
 .tl-chart-key {
   margin-top: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-dim);
 }
 
 /* ---- the strip ---- */
 .tl-year {
   font-family: var(--serif);
-  font-size: 21px;
+  font-size: 20px;
   color: var(--ink);
   margin: 20px 0 7px;
   padding-bottom: 3px;
@@ -106,7 +104,7 @@ button.tl-row:focus-visible { background: rgba(43, 37, 26, 0.06); }
 .tl-gold .tl-text { font-weight: 600; }
 .tl-danger .tl-glyph,
 .tl-danger .tl-text { color: var(--danger); }
-.tl-dim { color: var(--ink-dim); font-size: 12.5px; }
+.tl-dim { color: var(--ink-dim); font-size: 13px; }
 .tl-dim .tl-text,
 .tl-dim .tl-when { color: var(--ink-dim); }
 
@@ -123,7 +121,7 @@ button.tl-row:focus-visible { background: rgba(43, 37, 26, 0.06); }
 .tl-empty { padding: 8px 0 4px; }
 .tl-founding {
   font-family: var(--serif);
-  font-size: 17px;
+  font-size: 20px;
   margin-bottom: 8px;
 }
 .tl-founding .tl-glyph-inline { color: var(--gold); margin-right: 6px; }
@@ -132,16 +130,16 @@ button.tl-row:focus-visible { background: rgba(43, 37, 26, 0.06); }
 /* ---- what you built: you said, it did (ui/panels/file/SaidDid.tsx) ---- */
 .br-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 22px; margin: 2px 0 12px; }
 .br-sum > div { display: grid; gap: 1px; padding-left: 10px; border-left: 2px solid var(--line); }
-.br-sum span { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+.br-sum span { font-size: 11px;color: var(--ink-dim); }
 .br-sum b { font-family: var(--mono); font-size: 15px; font-weight: 600; }
-.br-sum em { font-style: normal; font-size: 11.5px; line-height: 1.35; color: var(--ink-dim); }
-.br-tbl th small { display: block; font-weight: 400; font-size: 10.5px; letter-spacing: 0; text-transform: none; color: var(--ink-dim); }
+.br-sum em { font-style: normal; font-size: 12px; line-height: 1.35; color: var(--ink-dim); }
+.br-tbl th small { display: block; font-weight: 400; font-size: 11px;text-transform: none; color: var(--ink-dim); }
 .br-tbl td { vertical-align: top; }
 .br-tbl td small { display: block; font-size: 11px; color: var(--ink-dim); }
 .br-row { cursor: pointer; }
 .br-cell { display: grid; gap: 0; }
 .br-cell + .br-cell { margin-top: 4px; }
-.br-cell em { font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--ink-dim); white-space: nowrap; }
+.br-cell em { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
 .br-cell b { font-family: var(--mono); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .br-bad { color: var(--danger); }
 .br-good { color: var(--success, var(--teal)); }

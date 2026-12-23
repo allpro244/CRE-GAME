@@ -28,7 +28,7 @@
 .app .desk-tab-badge {
   min-width: 18px; height: 18px; padding: 0 5px;
   display: inline-flex; align-items: center; justify-content: center;
-  font: 600 var(--fs-2xs, 10.5px)/1 var(--font-ui);
+  font: 600 var(--fs-2xs, 11px)/1 var(--font-ui);
   color: var(--on-primary);
   background: var(--accent);
   border-radius: var(--radius-pill);
@@ -49,8 +49,6 @@
   max-width: calc(100vw - var(--rail-w, 0px) - 120px);
   padding: 4px;
   background: var(--surface-glass);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-2);
@@ -60,7 +58,8 @@
   left: calc(var(--rail-w, 0px) + (100vw - var(--rail-w, 0px) - 404px) / 2);
   max-width: calc(100vw - var(--rail-w, 0px) - 430px);
 }
-.app .map-controls-group { display: flex; gap: 2px; }
+.app .map-controls { width: max-content; flex-wrap: wrap; justify-content: center; }
+.app .map-controls-group { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
 .app .map-controls-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--border); }
 .app .map-controls-btn {
   display: inline-flex; align-items: center; gap: 5px;
@@ -76,11 +75,8 @@
 .app .map-controls-btn:hover { color: var(--text); background: var(--surface-3); }
 .app .map-controls-btn.on { color: var(--accent-strong); background: var(--accent-soft); border-color: var(--accent-line); }
 .app .map-controls-btn:focus-visible { outline: none; box-shadow: var(--ring); }
-.app .map-controls-ico { font-size: 13px; line-height: 1; }
-/* narrow windows: lens icons only, names in the tooltip */
 @media (max-width: 1100px) {
   .app .map-controls-carded { left: calc(var(--rail-w, 0px) + (100vw - var(--rail-w, 0px) - 364px) / 2); }
-  .app .map-controls-label { display: none; }
   .app .map-controls-btn { padding: 0 8px; }
 }
 
@@ -125,22 +121,26 @@
 }
 .app .linkish:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
 .app .linkish:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
-/* the strip with every name on it is 1200px: tighten it before names go */
+/* narrow: tighter, and wrapped lines need no dividers; clear of the Perf button */
 @media (max-width: 1540px) {
   .app .map-controls-btn { padding: 0 7px; }
-  .app .map-controls-cam .map-controls-label { display: none; }
+  .app .map-controls { max-width: calc(100vw - var(--rail-w, 0px) - 120px); }
+  .app .map-controls-carded { max-width: calc(100vw - var(--rail-w, 0px) - 540px); }
 }
-@media (max-width: 2000px) {
-  .app .map-controls-carded .map-controls-btn { padding: 0 7px; }
-  .app .map-controls-carded .map-controls-cam .map-controls-label { display: none; }
+@media (max-width: 1300px) {
+  .app .map-controls-sep { display: none; }
+  /* beside a card: from the Perf button to the card, two rows at most */
+  .app .map-controls { gap: 2px; }
+  .app .map-controls-group { display: contents; }
+  .app .map-controls-carded {
+    left: calc(var(--rail-w, 0px) + 60px); transform: none; justify-content: flex-start;
+    max-width: calc(100vw - var(--rail-w, 0px) - 464px);
+  }
 }
-@media (max-width: 1350px) {
-  .app .map-controls-marks .map-controls-label { display: none; }
-}
-/* beside the card there is less map: lens names go to the tooltip sooner */
-@media (max-width: 1690px) {
-  .app .map-controls-carded .map-controls-label { display: none; }
-  .app .map-controls-carded .map-controls-btn { padding: 0 8px; }
+/* narrower still: under the card, which stops above it */
+@media (max-width: 1100px) {
+  .app .map-controls-carded { max-width: calc(100vw - var(--rail-w, 0px) - 72px); }
+  .app .panel { max-height: calc(100% - var(--topbar-h, 56px) - 104px); }
 }
 
 /* ---------- a label that carries a glossary definition ---------- */
@@ -177,10 +177,8 @@
   transform: translateX(-50%);
   padding: 7px 10px 6px;
   background: var(--surface-glass);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 3px;
   box-shadow: var(--shadow-2);
   pointer-events: auto;
   white-space: nowrap;
@@ -195,8 +193,8 @@
 .app .map-key-head input { margin: 0; accent-color: #233744; cursor: pointer; }
 .app .map-key-head { font: 500 var(--fs-xs)/1.2 var(--font-ui); color: var(--text-3); margin-bottom: 5px; }
 .app .map-key-head b { color: var(--text); font-weight: 650; }
-.app .map-key-ramp { height: 12px; border-radius: 6px; }
+.app .map-key-ramp { height: 12px; border-radius: 3px; }
 .app .map-key-row { display: flex; }
 .app .map-key-cell { display: flex; flex-direction: column; align-items: center; width: 52px; }
-.app .map-key-l { margin-top: 3px; font: 600 10px/1.1 var(--font-ui); color: var(--text-2, var(--text)); }
-.app .map-key-v { font: 500 10px/1.1 var(--font-mono, monospace); color: var(--text-3); min-height: 11px; }
+.app .map-key-l { margin-top: 3px; font: 600 11px/1.1 var(--font-ui); color: var(--text-2, var(--text)); }
+.app .map-key-v { font: 500 11px/1.1 var(--font-mono, monospace); color: var(--text-3); min-height: 11px; }

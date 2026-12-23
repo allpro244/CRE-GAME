@@ -302,8 +302,9 @@ Played again on the code that was merged, with #1908 in, one game each for 30 ye
 | City, harbour | 42% to 9% (both Cities) | +24% to +17% (both) | +160% to +126% | +159% and +154% | 14.1% to 11.0% |
 | City, village | | | +161% to +160% | +162% and +168% | 19.4% to 22.7% |
 
-- **Worse: less gets built.** Small towns add about a tenth less, mostly warehouse space, since one floor takes twice the land. In the Cities the whole fall is in the largest layout
-  (22.7% to 16.1%): large flats and offices, as cost there rose 182% in 30 years against 140%. The other two layouts built the same or more. Why the largest one differs was not studied.
+- **Worse: less gets built.** Small towns add 10% to 18% less, mostly warehouse space, since one floor takes twice the land. The Cities differ by layout. In the ten games the whole fall is in the largest one
+  (22.7% to 16.1%): large flats and offices, as cost there rose 182% in 30 years against 140%. In the replay the harbour City built 22% less, mostly warehouses, and the village City 17% more.
+  One game swings a lot either way. Why the largest layout differs was not studied.
 - **Worse: upkeep.** Replacement cost, and ground lease buyouts with it, rise about 9% in a small harbour town, and upkeep bills about 8%: warehouses 32% (small ones of three or four floors),
   offices 9%, flats 6%, shops 2%. The 4% in the table above was wrong.
 - **The height search** could stop too soon where the town's own builders are too small to bid (about 50,000 to 80,000 sf in a small town). The bid jumps there, then stays flat, so a taller building can pay

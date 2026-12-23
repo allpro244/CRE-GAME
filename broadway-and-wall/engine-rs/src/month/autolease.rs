@@ -406,7 +406,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
     if !grant {
         let t = &mut s.holdings.get_mut(&bbl).unwrap().tenants[ti];
         t.strainedM = Some(JsNum(month));
-        let text = format!("Relief declined · {} · {}. Rent stays ${}/sf to {}. Default risk is higher.", t.name, rec.address, to_fixed(t.rentPsf.0, 2), month_label(t.endM.0));
+        let text = format!("Relief declined · {} · {}. Rent stays ${}/sf to {}.", t.name, rec.address, to_fixed(t.rentPsf.0, 2), month_label(t.endM.0));
         news(s, NewsItemKind::Info, text);
         return Ok(());
     }

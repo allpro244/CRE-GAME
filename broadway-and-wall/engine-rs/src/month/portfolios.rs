@@ -60,17 +60,17 @@ pub fn settle_reo_surplus(s: &mut GameState, bbl: &str, x: Option<&crate::state:
     if !(rest > 0.0) { return; }
     for j in x.juniors.iter().flatten() {
         let amt = min(rest, round(j.amt.0));
-        if amt > 0.0 { pay_surplus(s, &j.to, amt, bbl); }
+        if amt > 0.0 { pay_surplus(s, &j.to, amt); }
         rest -= amt;
         if rest <= 0.0 { return; }
     }
-    pay_surplus(s, &x.owner, rest, bbl);
+    pay_surplus(s, &x.owner, rest);
 }
-fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
+fn pay_surplus(s: &mut GameState, to: &str, amt: f64) {
     if to == "player" {
         s.cash = JsNum(s.cash.0 + amt);
         super::fund::log_books(s, "sold", amt);
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("The sale of your foreclosed building at {bbl} cleared its debt: {} surplus paid to you.", super::demand::money(amt)), bbl: None, why: None, lease: None });
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("Foreclosure sale surplus of {} paid to you.", super::demand::money(amt)), bbl: None, why: None, lease: None });
         return;
     }
     if let Some(id) = to.strip_prefix("firm:") {

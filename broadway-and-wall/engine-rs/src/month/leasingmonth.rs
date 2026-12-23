@@ -237,7 +237,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             t.strainedM = Some(JsNum(q));
             let rec = lots::resolve_rec(p, s, snap, &a.bbl);
             let addr = rec.map_or_else(|| a.bbl.clone(), |r| r.address.clone());
-            news(s, NewsItemKind::Info, format!("Rent relief request lapsed · {} · {}. Full rent stays due. Default risk is higher.", a.name, addr), None, None);
+            news(s, NewsItemKind::Info, format!("Rent relief request lapsed · {} · {}. Full rent stays due.", a.name, addr), None, None);
         }
         if s.asks.as_ref().is_some_and(|a| a.is_empty()) { s.asks = None; }
     }

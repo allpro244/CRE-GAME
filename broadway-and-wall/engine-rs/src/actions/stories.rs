@@ -25,11 +25,11 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 const GOALS: [(GoalId, &str, &str, f64); 7] = [
     (GoalId::Landlord, "Landlord", "500,000 sf leased across your buildings", 15.0),
     (GoalId::Builder, "Builder", "Deliver five buildings of your own", 20.0),
-    (GoalId::Nw100, "A hundred million", "$100M of net worth", 25.0),
-    (GoalId::Street, "Top of the league", "The largest firm in the city at year end", 30.0),
+    (GoalId::Nw100, "$100M net worth", "$100M of net worth", 25.0),
+    (GoalId::Street, "Largest firm", "The largest firm in the city at year end", 30.0),
     (GoalId::Manager, "Manager", "Raise a fund, invest it and return investors more than they put in", 15.0),
     (GoalId::Developer, "Developer", "Deliver fifteen buildings of your own", 30.0),
-    (GoalId::Nw500, "Half a billion", "$500M of net worth", 40.0),
+    (GoalId::Nw500, "$500M net worth", "$500M of net worth", 40.0),
 ];
 fn goal_def_json(d: &(GoalId, &str, &str, f64)) -> Value { json!({ "id": d.0.as_str(), "label": d.1, "detail": d.2, "years": n(d.3) }) }
 /// goals.ts goalDef: the goal's row, or the first one for an id that is none.

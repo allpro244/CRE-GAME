@@ -713,7 +713,8 @@ that prices land without zoning. The engine's tests also ran with every debug ch
 ## 26. Tried and dropped: a Windows engine laid out by a recording of played months (2026-12-22)
 
 The compiler can lay code out by a recording of which way each branch went (`-Cprofile-use`). It did not make a Windows
-library that could be released, so **what it would gain was never timed**.
+library that could be released. What it would gain was timed later, on Linux, where it builds (2026-12-23, Great City at year
+20): **7% of a month on one core, 3% on four**, the same bytes. Not worth a build this fragile.
 
 - **The recording works.** This Windows target has no recorder, so 18 Great City months were recorded on Linux. For the names to
   match, each crate's `metadata` was set to its name and version in both builds, and the standard library's crate numbers in
@@ -760,6 +761,31 @@ search, and one lane's share of a read-only step. With debug checks on every ask
 Tried beside it and left out: the borrower, lender and lot names of the big maps packed into one number each (nothing beyond
 the noise in either count or time), the city's loans indexed by borrower, and a talk's two sides as an enum (both did more
 work in all than they saved).
+
+## 29. Where the last slowdown came from, and the check that shows the next one (2026-12-23)
+
+Machine instructions in one month of the same Great City at year 20 (callgrind, month 243, one core), each pull request built
+as it was merged. Results differ between them, so this is the work each game asks for, not the same work done slower.
+
+| after PR | billion instructions | against the one before |
+|---|---|---|
+| 1908 | 9.96 | |
+| 1910 | 10.18 | +2.2% |
+| 1911 (construction costs) | 10.24 | +0.6% |
+| 1912 (contractors) | 10.16 | -0.8% |
+| 1913 | 10.00 | -1.6% |
+| 1914 (tenants) | 10.41 | +4.1% |
+| 1915 | 9.99 | -4.0% |
+| 1917 (lenders) | 12.03 | **+20%** |
+| 1920 (land heights searched once) | 9.85 | -18% |
+| 1934 (lenders' sheets kept) | 9.59 | -2.7% |
+| 1951 (compared once a look) | 9.13 | -4.8% |
+
+So nearly all of it was the lenders, and it is more than won back.
+
+`tools/month-work.mjs` counts the same thing on a saved game in `engine-rs/regress`, and CI's `month-work` job runs it on every
+engine pull request. It repeats to a tenth of a percent on any machine; over 3% more than `regress/work.json` fails it, with
+the functions that grew. A change worth its cost records the new count and the reason in the same pull request.
 
 ## 30. A firm's loans found without walking the city's book (2026-12-23)
 

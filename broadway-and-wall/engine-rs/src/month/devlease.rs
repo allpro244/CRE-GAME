@@ -202,6 +202,7 @@ fn write_prelease_letter(s: &mut GameState, dv: &mut super::streetmonth::DeskVie
         "bumpPct": bump, "net": recovery == "nnn", "recovery": recovery, "expiresM": min(deliver_m, month + 3.0),
     })).expect("a pre-lease letter");
     (loi.ind, loi.quality) = (firm.ind, firm.quality.map(|q| JsNum(round(q.0))));
+    ld::stamp_money(&mut loi, &s.econ, use_, Some(&firm));
     ld::stamp_reservation(&mut loi, offer_eff, Some(o.res.map_or(offer_eff, |r| r * late)), None, None);
     Some(loi)
 }
@@ -303,7 +304,7 @@ fn firm_answer(s: &mut GameState, rec: &ParcelRecord, bbl: &str, loi: &mut LOI, 
     let rent = al::auto_counter_rent(loi, market, loi.tiPsf.0, loi.freeM.0, ask_ne / max(1.0, market));
     if !rent.is_finite() { return false; }
     let (ti, free, bump) = (loi.tiPsf.0, loi.freeM.0, ld::bump_of(loi.bumpPct));
-    let out = al::tenant_counter_outcome(s, rec, s.holdings.get(bbl).unwrap(), loi, rent, ti, free, bump);
+    let out = al::tenant_counter_outcome(s, rec, s.holdings.get(bbl).unwrap(), loi, rent, ti, free, bump, f64::INFINITY);
     out != "walked" && ne_of(loi) + 0.005 >= accept_ne
 }
 

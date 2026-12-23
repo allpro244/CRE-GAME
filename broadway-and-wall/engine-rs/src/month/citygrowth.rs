@@ -220,7 +220,7 @@ pub fn tick_industrial_exit(s: &mut GameState, p: &crate::state::JsMap<ParcelRec
     let share = surplus / max(1.0, stock);
     if on_schedule(s, "indust-exit", if office_short { 0.12 } else { min(0.9, 0.3 + 2.2 * share) }) == 0.0 { return; }
     let Some(rec) = worst_of(s, p, keys, "indust", "industrial", surplus, 600, Some(36), 35.0, true) else { return };
-    let outcome = format!("{} industrial building cleared: the manufacturers it was built for have left", year_label(&rec));
+    let outcome = format!("{} industrial building demolished, no manufacturing tenants left", year_label(&rec));
     let text = format!("Teardown · {} · vacant industrial, no replacement tenant. Lot held vacant.", rec.address);
     clear_lot(s, p, &rec, "industrial", outcome, text);
 }
@@ -243,7 +243,7 @@ pub fn tick_surplus_exit(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
     let chosen = cand.iter().skip(1).fold(cand[0], |a, c| if c.1 > a.1 { *c } else { a });
     let (use_, surplus) = (chosen.0, chosen.1);
     let Some(rec) = worst_of(s, p, keys, "exit", use_, surplus, 36, None, 30.0, false) else { return };
-    let outcome = format!("{} {} building cleared empty: the market it was built for has left", year_label(&rec), if use_ == "multifamily" { "apartment" } else { use_ });
+    let outcome = format!("{} {} building demolished after years vacant", year_label(&rec), if use_ == "multifamily" { "apartment" } else { use_ });
     let text = format!("Teardown · {} · {} vacant for years. Lot held vacant.", rec.address, if use_ == "multifamily" { "apartments" } else { "floors" });
     clear_lot(s, p, &rec, use_, outcome, text);
 }

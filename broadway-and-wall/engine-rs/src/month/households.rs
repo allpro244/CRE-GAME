@@ -24,6 +24,7 @@ use crate::fmath::{cos, exp, exp_col, log};
 use super::pows::pow;
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
 use crate::jsnum::{fixed, max, min, round};
+use crate::state::whole;
 use crate::state::{JsMap, JsNum, TypedArray};
 use crate::state::types::{
     EconFlatSpace, FlatRoll, FlatRollCqItem, FlatRollLItem, GameState, HomeBuyer, HouseholdArrays as Cols, HouseholdFlows,
@@ -2248,7 +2249,7 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
             let ind_of = D.codes.iter().position(|l| l.contains(&code));
             let (h, p) = grow(code);
             let ws = round(w);
-            let mut ev = Ev::new("firm.layoff", format!("{name} laid off {} worker{} · staff {} → {}", number_to_string(ws), if ws == 1.0 { "" } else { "s" }, number_to_string(round(p)), number_to_string(round(h))));
+            let mut ev = Ev::new("firm.layoff", format!("{name} laid off {} worker{} · staff {} to {}", number_to_string(ws), if ws == 1.0 { "" } else { "s" }, number_to_string(round(p)), number_to_string(round(h))));
             ev.a = Some(WhyEventA::Firm); ev.aid = Some(number_to_string(code)); ev.name = Some(name);
             ev.n = Some(jm(&[("workers", ws), ("headsBefore", round(p)), ("heads", round(h))]));
             let id = with_reg(s, r, |s| {
@@ -2892,7 +2893,7 @@ fn roll_spend_year(s: &mut GameState, r: &mut Reg, a: &Cols) {
             let (yl, yi, yu) = (y.layoffs.0, y.income.0, y.unemp.0);
             r.yr.as_mut().unwrap().noted.set(c, JsNum(s.month.0));
             let word = T::get(T::CAT_WORD, c).unwrap();
-            let mut ev = Ev::new("households.spend", format!("Households spent {}% less each on {word} than over the past year, after pay growth · {} laid off in the year · {}% jobless",
+            let mut ev = Ev::new("households.spend", format!("Households spent {}% less each on {word} than over the past year, after pay growth · {} laid off in the year · {}% unemployed",
                 to_fixed(100.0 * -real, 1), fmt0(12.0 * yl), to_fixed(100.0 * lab_u, 1)));
             ev.a = Some(WhyEventA::Household); ev.aid = Some(c.into()); ev.name = Some(word.into());
             ev.n = Some(jm(&[("spend", now), ("spendYear", chg), ("real", real), ("income", f_income / max(1.0, yi) - 1.0), ("layoffs", f_layoffs), ("layoffsYear", 12.0 * yl), ("unemp", lab_u), ("unempYear", lab_u - yu)]));
@@ -3027,7 +3028,7 @@ pub fn seed_household_register(s: &mut GameState, parcels: &P) -> Reg {
     }
     for i in 0..n_of(&r) { open_perm_income(&mut a, i, &mo.x); }
     mo.R.done(s);
-    r.a = Some(a);
+    r.a = Some(a.into());
     r
 }
 
@@ -3038,7 +3039,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     if s.households.as_ref().unwrap().a.is_none() { panic!("households: a packed register (unpackHouseholds) is not ported"); }
     // the register leaves the state for the month (a stand-in holds its place for the causes, `with_reg`)
     let reg = s.households.as_mut().unwrap();
-    let mut a = reg.a.take().unwrap();
+    let mut a = whole(reg.a.take().unwrap());
     // (the stand-in goes without the long lists no cause reads)
     let lists = (reg.firmHc.take(), reg.unitMemo.take(), reg.buyers.take());
     let stand_in = reg.clone();
@@ -3322,7 +3323,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 while occ_w > cut + 1e-6 && !l.is_empty() {
                     let kk = draw_ix(&mut mo.R, l.len());
                     let i = l[kk]; let last = l.len() - 1; l[kk] = l[last]; l.pop();
-                    note_out(&mut mo, s, &mut r, &a, i, "other", Some(Box::new(|_| (Vec::new(), "A household gave up its flat to the landlord".into(), None))));
+                    note_out(&mut mo, s, &mut r, &a, i, "other", Some(Box::new(|_| (Vec::new(), "A household gave up its apartment to the landlord".into(), None))));
                     occ_w -= a.wt.get(i);
                     to_mainland(&mut mo, &mut r, &mut a, i, &pool, &mut gone, Some(true));
                 }
@@ -3435,9 +3436,9 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 let priced = !(pay > 0.0) || (12.0 * renew) / pay > SCREEN;
                 let reason = if priced { "afford" } else if sav < 0.0 && up < 0.03 { "job" } else { "rent" };
                 note_out(&mut mo, s, &mut r, &a, i, reason, Some(Box::new(move |_| match reason {
-                    "job" => (nv(&[("commute", -sav)]), format!("A household moved closer to work across the water · the crossing cost it ${} a month", fmt0(-sav)), None),
+                    "job" => (nv(&[("commute", -sav)]), format!("A household moved closer to work across the water · its commute cost ${} a month", fmt0(-sav)), None),
                     "afford" => (nv(&[("rent", renew), ("pay", pay)]), format!("A household could no longer carry the rent · ${} a month on ${} a year", fmt0(renew), fmt0(pay)), None),
-                    _ => (nv(&[("rentUp", up), ("rent", renew)]), format!("A household left at renewal · rent {} {}% to ${} a month, dearer than across the water",
+                    _ => (nv(&[("rentUp", up), ("rent", renew)]), format!("A household left at renewal · rent {} {}% to ${} a month, more than across the water",
                         if up >= 0.0 { "up" } else { "down" }, to_fixed((100.0 * up).abs(), 0), fmt0(renew)), None),
                 })));
                 add(&mut r.flow.leaseMoves, w);
@@ -3445,7 +3446,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 continue;
             }
             {
-                note_out(&mut mo, s, &mut r, &a, i, "other", Some(Box::new(|_| (Vec::new(), "A household moved, for a flat it liked better or for family reasons".into(), None))));
+                note_out(&mut mo, s, &mut r, &a, i, "other", Some(Box::new(|_| (Vec::new(), "A household moved to an apartment it preferred or for family reasons".into(), None))));
                 add(&mut r.flow.leaseMoves, w);
                 r.flow.movedOut = JsNum(r.flow.movedOut.0 + w);
                 resid_movers.push(i);
@@ -3804,7 +3805,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     }
     write_out_why(&mut mo, s, parcels, &mut r);
     if D.is_some() { roll_spend_year(s, &mut r, &a); }
-    r.a = Some(a);
+    r.a = Some(a.into());
     *s.households.as_mut().unwrap() = r;
     mo.R.done(s);
 }
@@ -3836,13 +3837,13 @@ fn surpluses(mo: &Mo, r: &Reg, a: &Cols, H: &HomeMkt) -> Vec<(usize, f64)> {
 pub fn investable_surplus(s: &mut GameState) -> Option<(f64, f64)> {
     s.households.as_ref()?;
     if s.households.as_ref().unwrap().a.is_none() { panic!("households: a packed register (unpackHouseholds) is not ported"); }
-    let a = s.households.as_mut().unwrap().a.take().unwrap();
+    let a = whole(s.households.as_mut().unwrap().a.take().unwrap());
     let mo = mo_outside(s);
     let H = home_market(&mo.x);
     let r = s.households.as_ref().unwrap();
     let (mut dollars, mut savers) = (0.0, 0.0);
     for (i, over) in surpluses(&mo, r, &a, &H) { dollars += a.wt.get(i) * over; savers += a.wt.get(i); }
-    s.households.as_mut().unwrap().a = Some(a);
+    s.households.as_mut().unwrap().a = Some(a.into());
     Some((dollars, savers))
 }
 /// households.ts commitSavings: savers put up to `alloc` of what they hold over their goal into a fund, the largest
@@ -3850,7 +3851,7 @@ pub fn investable_surplus(s: &mut GameState) -> Option<(f64, f64)> {
 pub fn commit_savings(s: &mut GameState, amount: f64, alloc: f64) -> (f64, f64) {
     if s.households.is_none() || !(amount > 0.0) { return (0.0, 0.0); }
     if s.households.as_ref().unwrap().a.is_none() { panic!("households: a packed register (unpackHouseholds) is not ported"); }
-    let mut a = s.households.as_mut().unwrap().a.take().unwrap();
+    let mut a = whole(s.households.as_mut().unwrap().a.take().unwrap());
     let mo = mo_outside(s);
     let H = home_market(&mo.x);
     let r = s.households.as_ref().unwrap();
@@ -3865,7 +3866,7 @@ pub fn commit_savings(s: &mut GameState, amount: f64, alloc: f64) -> (f64, f64) 
         taken += w * put; rest -= w * put;
         savers += w * (put / each);
     }
-    s.households.as_mut().unwrap().a = Some(a);
+    s.households.as_mut().unwrap().a = Some(a.into());
     (taken, savers)
 }
 

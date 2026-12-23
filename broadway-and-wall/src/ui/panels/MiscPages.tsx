@@ -12,7 +12,6 @@ import { DESKS } from "@/ui/desks";
 import { LOOK_MAX, LOOK_MIN, lookSettings } from "@/godot/walk";
 import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
-import { Row } from "@/ui/panels/shared";
 import { Toggle } from "@/ui/Toggle";
 import { VideoSettings } from "@/ui/VideoSettings";
 import { themePref, setThemePref, type ThemePref } from "@/ui/theme";
@@ -20,84 +19,39 @@ import { isIronman } from "@/shared/setup";
 import { CLOCK_OPTIONS } from "@/shared/setup";
 import { useNativeReads } from "@/state/nativeReads";
 
+/** What the player needs and no screen shows. Each line is a rule of the engine: check it there before changing it. */
+const RULES: readonly [string, readonly [string, string][]][] = [
+  ["Cash", [
+    ["Cash below zero", "From month 6, creditors take one building at a time, most valuable first. 24 months in a row, or debts with nothing left to take, ends the game."],
+    ["End date", "None. Only insolvency ends the game."],
+    ["Line of credit", "Cash above one month of debt service pays it down automatically. The limit is reviewed yearly."],
+  ]],
+  ["Loans", [
+    ["Missed payments", "3 in a row is a default. You then have 6 months to pay before foreclosure is filed. Auction is at least 14 months later, with 2 points of default interest."],
+    ["Covenant tests", "None in the first 12 months, or 36 after a construction loan converts. Then DSCR quarterly, or yearly for bank loans. Banks and debt funds also test LTV monthly. Life insurers and agencies do not test."],
+    ["Failed covenant", "Paid down from cash if you have it (switch on Debt). Otherwise cash sweep until 2 clean quarters. 24 months in breach is a default, except on CMBS. No foreclosure for it while payments are current."],
+    ["Loan due", "Renews automatically at that day's terms if a lender covers the balance or you can fund the gap. Otherwise extend, refinance, repay, sell or hand back the building. Foreclosure can be filed after 6 months, or 12 if payments stay current."],
+    ["Rate cap", "When it expires, a floating rate has no limit."],
+    ["Portfolio facility", "3 missed payments in a row is a default with a cash sweep on every pledged building. At 12 the whole loan is due."],
+  ]],
+  ["Taxes", [
+    ["Income tax", "25% of the year's taxable income. Past losses offset up to 80% of it and do not expire."],
+    ["Property tax", "Assessed at your purchase price, then revalued every 5 years."],
+    ["1031 exchange", "Opens automatically on a taxable sale. Buy for at least the sale price within 6 months. Any shortfall is taxed. Fund and syndicated buildings do not qualify."],
+  ]],
+];
+
 export function PrimerPage() {
-  const game = useStore((s) => s.game)!;
-  const cap = game.econ.capRate.office;
-  // A round, legible example building priced off the market the player is
-  // actually in, so every number on this page reconciles with the tape. Its
-  // size is the town's own (playtest P8: a $14M office against a typical
-  // $1.34M building): the median asking price on the tape, at today's office
-  // cap, rounded to a legible NOI.
-  const asks = game.listings.map((l) => l.ask).filter((a) => a > 0).sort((a, b) => a - b);
-  const typical = asks.length ? asks[Math.floor(asks.length / 2)] : 1_340_000;
-  const noi = Math.max(10_000, Math.round((typical * cap) / 100 / 10_000) * 10_000);
-  const value = Math.round(noi / (cap / 100));
   return (
-    <div className="primer-prose">
-      <div className="hint">
-        New to buildings? Start here. Three numbers explain most of what the game shows you: what a building
-        earns, the rate you buy it at, and what someone thinks it is worth. The example uses today's prices in
-        your own market.
-      </div>
-
-      <div className="page-section">1 · NOI: the income</div>
-      <div className="hint">
-        <b>Net operating income</b> is the rent a building collects in a year, less what it costs to run: taxes,
-        insurance, repairs and management. Loan payments are <b>not</b> taken off. NOI describes the building, so
-        two buyers with different loans can look at it and agree on what it earns.
-        <br /><br />
-        A building that collects {usd(noi * 1.4)} of rent a year and costs {usd(noi * 0.4)} to run has an NOI
-        of <b>{usd(noi)}</b>.
-      </div>
-
-      <div className="page-section">2 · Cap rate: the yield</div>
-      <div className="hint">
-        The <b>cap rate</b> (capitalisation rate) is one year of NOI divided by the price.
-        <br /><br />
-        <span className="mono">cap rate = NOI ÷ price</span>
-        <br /><br />
-        Pay {usd(value)} for {usd(noi)} of yearly income: that is a cap rate of <b>{cap.toFixed(2)}%</b>, which is
-        what offices in this city sell at today. It is what the price earns you in the first year, before any
-        loan. The City page shows how it moves.
-        <br /><br />
-        <b>A low cap rate means an expensive building.</b> If you pay less for the same income, you earn more on the
-        price, so cheap buildings have high cap rates. When people say that cap rates fell, prices went up.
-        <br /><br />
-        Cap rates are high where the income is risky, such as an old building, a weak street or one tenant about
-        to leave, and low where it is safe. The rate is the market telling you what it thinks of the building.
-      </div>
-
-      <div className="page-section">3 · Appraisal: the value</div>
-      <div className="hint">
-        An <b>appraisal</b> is a professional's estimate of what a building would sell for. Mostly it is the same
-        sum backwards: take the NOI and divide it by the cap rate buyers pay for buildings like this one.
-        <br /><br />
-        <span className="mono">value = NOI ÷ cap rate</span>
-        <br /><br />
-        It is an <b>opinion, not a price</b>. The price is what somebody pays, and the two often differ. The game
-        shows you an appraisal on every building, and an asking price on each one for sale, so you can compare
-        them. Lenders lend against the appraisal, so it decides how much you can borrow.
-      </div>
-
-      <div className="page-section">Two easy mistakes</div>
-      <div className="hint">
-        <b>A high cap rate is not always a bargain.</b> It often means other buyers saw a problem. Look at the
-        tenants, when their leases end, and the condition of the building before you buy.
-        <br /><br />
-        <b>A loan makes gains and losses bigger.</b> Borrow at 6% to buy an 8% yield and the loan adds to your
-        return. Borrow the same amount against a building whose tenants leave, and you can lose the building.
-        That is how most firms in this game fail.
-      </div>
-
-      <div className="page-section">Words you will meet next</div>
-      <div className="grid">
-        <Row k="Occupancy" v="How much of the building is leased. Empty space earns nothing and still costs you." />
-        <Row k="Rent roll" v="The list of tenants, what each one pays and when its lease ends." />
-        <Row k="LTV" v="Loan to value: the loan as a share of the appraised value." />
-        <Row k="DSCR" v="A year of NOI divided by a year of loan payments. Below 1.00x the building cannot pay its own loan." />
-        <Row k="Yield on cost" v="The income of a new building divided by all it cost to build." />
-        <Row k="Lease-up" v="The months it takes to fill an empty building with tenants." />
-      </div>
+    <div className="primer">
+      {RULES.map(([head, rows]) => (
+        <div key={head}>
+          <div className="page-section">{head}</div>
+          <table className="tb tb-text"><tbody>
+            {rows.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
+          </tbody></table>
+        </div>
+      ))}
       <PrimerGlossary />
     </div>
   );
@@ -131,7 +85,6 @@ function PrimerGlossary() {
   return (
     <>
       <div className="page-section">Glossary</div>
-      <div className="hint">Point at a word with a dotted line anywhere in the game to see what it means. Click it to come here.</div>
       <div className="gloss-list">
         {glossaryEntries().map((e) => (
           <div key={e.key} id={glossId(e.key)} className={"gloss-entry" + (lit === glossId(e.key) ? " gloss-lit" : "")}>
@@ -147,12 +100,10 @@ function PrimerGlossary() {
 function ThemePicker() {
   useNativeReads();
   const [pref, setPref] = useState<ThemePref>(themePref());
-  const opts: [ThemePref, string][] = [["light", "Light"], ["dark", "Dark"], ["system", "Match system"]];
+  const opts: [ThemePref, string][] = [["light", "Light"], ["dark", "Dark"], ["system", "System"]];
   return (
     <div className="setting-row">
-      <div className="setting-text" title="The colours of the pages and cards. The city keeps its own light.">
-        <span className="has-gloss" style={{ fontWeight: 600 }}>Appearance</span>
-      </div>
+      <div className="setting-text">Appearance</div>
       <div className="seg" role="radiogroup" aria-label="Appearance">
         {opts.map(([v, label]) => (
           <button
@@ -179,12 +130,12 @@ function WalkSettings() {
     <>
       <div className="page-section">Walking</div>
       <div className="setting-row">
-        <div className="setting-text"><span style={{ fontWeight: 600 }}>Mouse speed</span></div>
+        <div className="setting-text">Mouse speed</div>
         <input type="range" aria-label="Mouse speed" min={LOOK_MIN} max={LOOK_MAX} step={0.05} value={speed}
           onChange={(e) => { const v = Number(e.target.value); lookSettings.setSpeed(v); setSpeed(v); }} />
         <span className="num" style={{ minWidth: 44, textAlign: "right" }}>{Math.round(speed * 100)}%</span>
       </div>
-      <Toggle on={invert} set={(v) => { lookSettings.setInvert(v); setInvert(v); }} label="Invert look" detail="Push the mouse forward to look down." />
+      <Toggle on={invert} set={(v) => { lookSettings.setInvert(v); setInvert(v); }} label="Invert look" />
     </>
   );
 }
@@ -216,20 +167,19 @@ export function SettingsPage() {
         on={sound}
         set={(v) => { setSoundOn(v); setSound(v); if (v) play("milestone"); }}
         label="Sounds"
-        detail="A soft bell for a milestone, a finished building, a sale and the end of a year, and a low note when something goes wrong. Months pass in silence."
       />
       <div className="page-section">Interruptions</div>
       {/* THE CLOCK, as chosen on the setup page — editable here for the life
           of the game. See stopRule in engine/sim.ts. */}
       <div className="setting-row">
-        <div className="setting-text" title={"What stops the clock when you play on, advance a year or skip ahead. " + CLOCK_LINE[clockMode]}>
-          <span className="has-gloss" style={{ fontWeight: 600 }}>The clock stops for</span>
+        <div className="setting-text">Clock stops for
+          <div className="setting-note">{CLOCK_LINE[clockMode]}</div>
         </div>
         <div className="seg" role="radiogroup" aria-label="What stops the clock">
           {CLOCK_OPTIONS.map((c) => {
             const on = clockMode === c.id;
             return (
-              <button key={c.id} type="button" role="radio" aria-checked={on} title={CLOCK_LINE[c.id]}
+              <button key={c.id} type="button" role="radio" aria-checked={on}
                 className={"seg-btn" + (on ? " on" : "")}
                 onClick={() => flip({ clockStops: c.id === "decisions" ? undefined : c.id })}>{c.label}</button>
             );
@@ -240,30 +190,25 @@ export function SettingsPage() {
         on={game.brokerStops !== "never"}
         set={(v) => flip({ brokerStops: v ? undefined : "never" })}
         label="First looks stop the clock"
-        detail="The clock stops when a first look at a building is about to end, if you could pay for it with a 65% loan. Off, first looks wait on the Market page."
+        detail="Only those you could buy with a 65% LTV loan."
       />}
       <Toggle
         on={!popupsOff}
         set={(v) => setPopupsOff(!v)}
         label="Offer cards"
-        detail="Offers on your buildings, bid lists and the auction open as cards when they arrive. Off, they wait on Deals and on the building's own page. Also hides the cards after a sale, a finished building and a goal."
-        more={"Letters from tenants always open and stop the clock, unless the building is on auto-lease. "
-          + "An offer you did not ask for lapses in 2 months and a bid on a package in 3, so look at Deals if you turn this off."}
+        detail="Off: offers wait on Deals. Unsolicited offers expire in 2 mo, package bids in 3 mo. LOIs still open unless the building is on auto-lease."
       />
       <Toggle
         on={!alertsOff}
         set={(v) => setAlertsOff(!v)}
         label="Alert cards"
-        detail="Bids on a sale you listed, bids on a package you put up, and a default by a tenant who leases your land open as cards. Off, you read them on Deals and in the news."
-        more={"Economic shocks and big moves by the central bank always stop the game, whatever this says. "
-          + "Bank failures and a competitor losing its buildings pass as a line at the top, unless the clock stops for opportunities too or for everything. "
-          + "Everything is also written in the news. You can turn off a single kind from its own card."}
+        detail="Off: bids on your listings and packages, and ground tenant defaults, show on Deals and in the news. Economic shocks and a new Fed chair always stop the game."
       />
       {mutedAlerts.length > 0 && (
-        <div className="dim" style={{ margin: "4px 0 10px" }} title="These no longer open a card. Economic shocks and big moves by the central bank always stop the game.">
-          Turned off: {mutedAlerts.map((k, i) => (
-            <span key={k}>{i > 0 ? " · " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "defaults on land you lease out", sale: "bids on your sales", fed: "central-bank news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
-              <button type="button" className="linkish" title="Open these as cards again" onClick={() => muteAlertKind(k, false)}>(turn on)</button></span>
+        <div className="dim" style={{ margin: "4px 0 10px" }}>
+          Alerts turned off: {mutedAlerts.map((k, i) => (
+            <span key={k}>{i > 0 ? ", " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "ground tenant defaults", sale: "bids on your listings", fed: "Fed news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
+              <button type="button" className="linkish" onClick={() => muteAlertKind(k, false)}>Turn on</button></span>
           ))}
         </div>
       )}
@@ -271,47 +216,43 @@ export function SettingsPage() {
         on={!game.brokersOff}
         set={(v) => flip({ brokersOff: !v })}
         label="Broker calls"
-        detail="Once your firm is known, brokers call a few times a year with buildings that are not listed. Off, nobody calls, and you do not hear about those buildings anywhere."
+        detail="Off: no off-market offers."
       />
       {/* the two renderer switches were filed under Interruptions */}
       <div className="page-section">Display</div>
       <Toggle
         on={hoverCard}
         set={setHoverCard}
-        label="Hover card"
-        detail="Point at a building on the map to see its owner, occupancy, rent, value and asking price. Off, a click still opens the building. The same switch is on the map, as Stats."
+        label="Building stats on hover"
       />
       <Toggle
         on={fpsOn}
         set={setFpsOn}
-        label="Frame counter"
-        detail="Shows in the top bar how many times a second the city is drawn. It changes nothing in the game."
+        label="Frame rate"
       />
       {!GODOT && (<>
       <div className="page-section" style={{ marginTop: 10 }}>Look</div>
       <div className="btn-row">
-        <button type="button" className={"btn" + (diorama ? " btn-on" : "")} title="A toy city: bright colours, soft blue shadows, a miniature blur." onClick={() => setDiorama(true)}>Diorama</button>
-        <button type="button" className={"btn" + (!diorama ? " btn-on" : "")} title="Plainer colours, without the blur." onClick={() => setDiorama(false)}>Plain</button>
+        <button type="button" className={"btn" + (diorama ? " btn-on" : "")} onClick={() => setDiorama(true)}>Diorama</button>
+        <button type="button" className={"btn" + (!diorama ? " btn-on" : "")} onClick={() => setDiorama(false)}>Plain</button>
       </div>
       </>)}
       {GODOT && <WalkSettings />}
       <VideoSettings />
-      <div className="page-section" style={{ marginTop: 18 }}
-        title={"The keys that move the clock do nothing while a card waits for your answer.\n\n"
-          + "Offer cards, Alert cards, sounds and graphics are kept on this computer for every game. What the clock stops for and Broker calls are kept with this game."}>
-        Keyboard
-      </div>
-      <div className="grid">
-        <Row k="Space / G" v="Play / pause" title="The clock runs month by month and pauses when something needs you" />
-        <Row k="Y" v="Advance a year" title="Goes on for up to a year, and stops when something needs you" />
-        <Row k="N" v="Next decision" title="Goes on until something needs you, for up to three years" />
-        <Row k="M" v="Map only" title="Closes the open page and shows the map" />
-        <Row k="P" v="Photo mode" title="Hides every panel, for a clean picture of the city" />
-        <Row k="Escape" v="Decide later / close" title="Puts off the card in front of you. Without a card, closes the open page" />
-        <Row k={`1 to ${DESKS.length}`} v="Open a desk" title={DESKS.map((d) => `${d.key} ${d.label}`).join(", ")} />
-        <Row k="⌘K / Ctrl K" v="Search" title="Finds any building, desk or firm" />
-        <Row k="?" v="All keys" title="Shows every key on one card" />
-      </div>
+      <div className="page-section" style={{ marginTop: 18 }}>Keyboard</div>
+      <table className="tb tb-text"><tbody>
+        {([
+          ["Space or G", "Play / pause"],
+          ["Y", "Advance up to 1 yr"],
+          ["N", "Next decision, up to 3 yr"],
+          ["M", "Map only"],
+          ["P", "Photo mode"],
+          ["Esc", "Decide later / close"],
+          [`1 to ${DESKS.length}`, DESKS.map((d) => d.label).join(", ")],
+          ["Ctrl K or Cmd K", "Search"],
+          ["?", "All keys"],
+        ] as const).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
+      </tbody></table>
     </div>
   );
 }
@@ -325,11 +266,11 @@ export function SavesPage() {
     <div>
       <SaveSlots />
       <div className="page-section" style={{ marginTop: 22 }}>
-        <div className="page-section-head" title="Not part of the game. It adds money to your cash so you can try things.">Testing</div>
+        <div className="page-section-head">Testing</div>
         <div className="btn-row" style={{ marginTop: 8 }}>
           {/* a test lever, not the page's primary action */}
-          <button className="btn btn-sm" onClick={devGrant}>+ $100M testing capital</button>
-          {game && <span className="dim mono" style={{ margin: "auto 0" }}>cash {usd(game.cash)}</span>}
+          <button className="btn btn-sm" onClick={devGrant}>Add $100M</button>
+          {game && <span className="dim" style={{ margin: "auto 0" }}>Cash {usd(game.cash)}</span>}
         </div>
       </div>
     </div>
@@ -346,8 +287,8 @@ function IronmanSaves() {
   return (
     <div className="page-section">
       <div className="page-section-head">Ironman</div>
-      <div>The game keeps one save. You cannot go back on a decision.</div>
-      <div className="dim mono" style={{ marginTop: 6 }}>
+      <div>One save. Decisions cannot be undone.</div>
+      <div className="dim" style={{ marginTop: 6 }}>
         {auto.err ? `Last save failed: ${auto.err}` : auto.month !== null ? `Saved ${monthLabel(auto.month)}` : "Not saved yet"}
       </div>
     </div>
@@ -381,23 +322,29 @@ function YearlySaves() {
   if (seed === undefined) return null;
   return (
     <div style={{ marginTop: 14 }}>
-      <div className="page-section-head" title="The game keeps a copy from the start of each of the last five years. Load one to go back. Everything after it is lost unless you saved it under a name.">Yearly autosaves</div>
-      {!points.length && <div className="dim">None yet. The first is written when a new year begins.</div>}
-      {points.map((m) => (
-        <div key={m.slot} className="slot-row">
-          <div>
-            <div className="slot-name">{monthLabel(m.month)}</div>
-            <div className="slot-meta mono">{usd(m.cash)} cash · saved {new Date(m.savedAt).toLocaleDateString()}</div>
-          </div>
-          <div className="btn-row" style={{ margin: 0 }}>
-            {ask === m.slot ? <>
-              <span className="dim" style={{ alignSelf: "center" }}>Everything after {monthLabel(m.month)} is lost.</span>
-              <button className="btn btn-sell" onClick={() => { setAsk(null); void useStore.getState().loadFrom(m.slot); }}>Go back</button>
-              <button className="btn" onClick={() => setAsk(null)}>Cancel</button>
-            </> : <button className="btn btn-buy" disabled={m.month >= month} title={m.month >= month ? "This is where you are" : undefined} onClick={() => setAsk(m.slot)}>Load</button>}
-          </div>
-        </div>
-      ))}
+      <div className="page-section-head">Yearly autosaves, last 5</div>
+      {!points.length && <div className="dim">None yet</div>}
+      {points.length > 0 && (
+        <table className="tb">
+          <thead><tr><th>Date</th><th className="n">Cash</th><th className="n">Saved</th><th /></tr></thead>
+          <tbody>
+            {points.map((m) => (
+              <tr key={m.slot}>
+                <td>{monthLabel(m.month)}</td>
+                <td className="n">{usd(m.cash)}</td>
+                <td className="n">{new Date(m.savedAt).toLocaleDateString()}</td>
+                <td className="n">
+                  {ask === m.slot ? <span className="save-acts">
+                    <span>Unsaved play after {monthLabel(m.month)} is lost.</span>
+                    <button className="btn btn-sm btn-sell" onClick={() => { setAsk(null); void useStore.getState().loadFrom(m.slot); }}>Go back</button>
+                    <button className="btn btn-sm" onClick={() => setAsk(null)}>Cancel</button>
+                  </span> : <button className="btn btn-sm" disabled={m.month >= month} title={m.month >= month ? "You are at this month" : undefined} onClick={() => setAsk(m.slot)}>Load</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
@@ -408,6 +355,7 @@ export function SaveSlots() {
   useNativeReads();
   const slots = useStore((s) => s.slots);
   const thisRun = useStore((s) => s.game);
+  const autosave = useStore((s) => s.autosave);
   const { saveTo, loadFrom, dropSave, refreshSlots } = useStore.getState();
   const [name, setName] = useState("");
   const [leave, leaveCard] = useLeaveGame();
@@ -427,24 +375,28 @@ export function SaveSlots() {
   };
   return (
     <div className="page-section">
-      <div className="page-section-head" title="Your game is saved by itself as you play, and Continue on the start screen opens it where you left off. Save it under a name to keep a copy you can come back to.">Named saves</div>
+      {thisRun && autosave.err && (
+        <div className="neg" style={{ marginBottom: 8 }}>
+          Autosave failed: {autosave.err}. Last saved {autosave.month !== null ? monthLabel(autosave.month) : "at the start"}.
+        </div>
+      )}
+      <div className="page-section-head">Named saves</div>
       {thisRun && (
         <div className="dim" style={{ marginBottom: 6 }}>
-          This game: {thisRun.setup?.sandbox ? <><span className="badge badge-warn">SANDBOX</span>{" "}</> : null}
-          {describeGame(thisRun)} · seed <span className="mono">{thisRun.citySeed ?? thisRun.seed}</span>
+          This game: {thisRun.setup?.sandbox ? "Sandbox, " : ""}{describeGame(thisRun)}, seed {thisRun.citySeed ?? thisRun.seed}
         </div>
       )}
       <div className="btn-row" style={{ marginTop: 8 }}>
         <input
-          className="ask-input mono"
+          className="ask-input"
           style={{ width: 200 }}
-          placeholder="name this save"
+          placeholder="Save name"
           value={name}
           onChange={(e) => { setName(e.target.value); setReplace(null); }}
           onKeyDown={(e) => { if (e.key === "Enter") void save(); }}
-          aria-label="Name this save"
+          aria-label="Save name"
         />
-        <button className={"btn " + (replace ? "btn-sell" : "btn-buy")} disabled={!typed} title={typed ? undefined : "Type a name first"} onClick={() => void save()}>
+        <button className={"btn " + (replace ? "btn-sell" : "btn-buy")} disabled={!typed} title={typed ? undefined : "Enter a name"} onClick={() => void save()}>
           {replace && old ? `Replace ${old.slot} (${monthLabel(old.month)})?` : "Save"}
         </button>
       </div>
@@ -452,7 +404,7 @@ export function SaveSlots() {
           game downloads as one file to keep or send, and a file comes back
           in as a named save to load. */}
       <div className="btn-row" style={{ marginTop: 8 }}>
-        <button className="btn" disabled={!thisRun} title="Saves this game as a file you can keep or send" onClick={() => {
+        <button className="btn" disabled={!thisRun} title={thisRun ? undefined : "No game open"} onClick={() => {
           const g = useStore.getState().game;
           if (!g) return;
           const blob = new Blob([exportSaveText(g)], { type: "application/json" });
@@ -461,9 +413,9 @@ export function SaveSlots() {
           a.href = url; a.download = `broadway-and-wall-${monthLabel(g.month).replace(/\s+/g, "-")}.bwsave.json`;
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 2000);
-        }}>Export current game</button>
-        <label className="btn" title="Adds a save file to your named saves. It does not open it">
-          Import a save file
+        }}>Export game</button>
+        <label className="btn">
+          Import save
           <input type="file" accept=".json,application/json" style={{ display: "none" }} onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
@@ -475,25 +427,31 @@ export function SaveSlots() {
             const r = await importSaveText(await f.text(), slot);
             if (r.err) { useStore.setState({ toast: { text: r.err, kind: "critical", at: Date.now() } }); return; }
             await refreshSlots();
-            useStore.setState({ toast: { text: `Added to your saves as ${slot}. Press Load to open it.`, kind: "ok", at: Date.now() } });
+            useStore.setState({ toast: { text: `Imported as ${slot}.`, kind: "ok", at: Date.now() } });
           }} />
         </label>
       </div>
       <div style={{ marginTop: 10 }}>
-        {slots.map((m) => (
-          <div key={m.slot} className="slot-row">
-            <div>
-              <div className="slot-name">{m.slot}{m.over && <> <span className="badge">GAME OVER</span></>}</div>
-              <div className="slot-meta mono">{monthLabel(m.month)} · {usd(m.cash)} cash · saved {new Date(m.savedAt).toLocaleDateString()}</div>
-              {m.setup && <div className="slot-meta">{m.sandbox ? <span className="badge badge-warn">SANDBOX</span> : null} {m.setup}</div>}
-            </div>
-            <div className="btn-row" style={{ margin: 0 }}>
-              <button className="btn btn-buy" onClick={() => leave(() => void loadFrom(m.slot))}>Load</button>
-              <button className="btn btn-sell" onClick={() => setKillSlot(m.slot)}>Delete</button>
-            </div>
-          </div>
-        ))}
-        {!slots.length && <div className="dim">No saves under a name yet</div>}
+        {slots.length > 0 ? (
+          <table className="tb">
+            <thead><tr><th>Name</th><th>Game</th><th className="n">Date</th><th className="n">Cash</th><th className="n">Saved</th><th /></tr></thead>
+            <tbody>
+              {slots.map((m) => (
+                <tr key={m.slot}>
+                  <td>{m.slot}</td>
+                  <td>{[m.over && "Game over", m.sandbox && "Sandbox", m.setup].filter(Boolean).join(", ")}</td>
+                  <td className="n">{monthLabel(m.month)}</td>
+                  <td className="n">{usd(m.cash)}</td>
+                  <td className="n">{new Date(m.savedAt).toLocaleDateString()}</td>
+                  <td className="n"><span className="save-acts">
+                    <button className="btn btn-sm" onClick={() => leave(() => void loadFrom(m.slot))}>Load</button>
+                    <button className="btn btn-sm" onClick={() => setKillSlot(m.slot)}>Delete</button>
+                  </span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <div className="dim">No named saves</div>}
         <YearlySaves />
         {(() => {
           const doomed = killSlot === null ? undefined : slots.find((s2) => s2.slot === killSlot);
@@ -501,15 +459,13 @@ export function SaveSlots() {
           return (
             <div className="modal-backdrop">
               <div className="modal">
-                <div className="modal-kicker">Delete a saved game</div>
-                <div className="modal-title">{doomed.slot}</div>
+                <div className="modal-title">Delete {doomed.slot}?</div>
                 <div className="modal-sub">
-                  {monthLabel(doomed.month)} · {usd(doomed.cash)} cash · saved {new Date(doomed.savedAt).toLocaleDateString()}.
-                  This cannot be undone.
+                  {monthLabel(doomed.month)}, {usd(doomed.cash)} cash. This cannot be undone.
                 </div>
                 <div className="modal-actions">
-                  <button className="btn btn-sell" onClick={() => { setKillSlot(null); void dropSave(doomed.slot); }}>Delete it</button>
-                  <button className="btn" data-esc onClick={() => setKillSlot(null)}>Keep it</button>
+                  <button className="btn btn-sell" onClick={() => { setKillSlot(null); void dropSave(doomed.slot); }}>Delete</button>
+                  <button className="btn" data-esc onClick={() => setKillSlot(null)}>Cancel</button>
                 </div>
               </div>
             </div>

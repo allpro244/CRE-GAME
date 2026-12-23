@@ -16,7 +16,7 @@ import { USE_WORD } from "@/shared/mix";
 import { specSuiteQuote, blendExtendQuote, useVacantSf, leasableUses, minLettableSf } from "@/iface/gen/leasing";
 import { useRentableSf, managedRentPsfYr, useRentPsfYr } from "@/iface/gen/value";
 import { lookingFor } from "@/iface/gen/streetRolls";
-import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, siteLotArea, contiguousOwnedRoots, hasOwnedSiteNeighbor, assemblyPayoff } from "@/iface/gen/actions";
+import { groundLeaseQuote, mergeCost, siteDeeds, siteLotArea, contiguousOwnedRoots, hasOwnedSiteNeighbor, assemblyPayoff } from "@/iface/gen/actions";
 import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/shared/actions";
 import type { GroundReview } from "@/shared/engineTypes";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
@@ -56,12 +56,12 @@ export function useAssembleCandidates(
       const r = resolveRec(parcels, game, n);
       const area = siteLotArea(game, parcels, n);
       const deeds = siteDeeds(game, n).length;
-      const why = !r ? "unknown parcel"
-        : game.developments[n] ? "under construction"
-        : game.groundLeases?.[n] ? "ground-leased"
-        : game.holdings[n]?.sale ? "listed for sale"
-        : game.landmarks?.[n] !== undefined ? "landmarked"
-        : r.class !== "land" || r.bldgArea > 0 ? `${useLabel(r)} standing`
+      const why = !r ? "Unknown parcel"
+        : game.developments[n] ? "Under construction"
+        : game.groundLeases?.[n] ? "Ground leased"
+        : game.holdings[n]?.sale ? "Listed for sale"
+        : game.landmarks?.[n] !== undefined ? "Landmark"
+        : r.class !== "land" || r.bldgArea > 0 ? `Not vacant, ${useLabel(r)}`
         : null;
       const loan = assemblyPayoff(game, [n]).due;
       return { bbl: n, rec: r, why, area, deeds, loan };
@@ -101,9 +101,9 @@ export function AssetHistory({ bbl }: { bbl: string }) {
   if (rows.length < 2) {
     return (
       <div className="deal">
-        <div className="deal-head">Track record</div>
+        <div className="deal-head">Operating history</div>
         <div className="hint">
-          Held since {monthLabel(h.boughtM)}. An entry is made every three months; there are not enough yet to show.
+          Held since {monthLabel(h.boughtM)}. Less than two quarters on record.
         </div>
       </div>
     );
@@ -112,31 +112,29 @@ export function AssetHistory({ bbl }: { bbl: string }) {
   const rent = rows.map((r) => r[2] / 100);        // $/sf/yr
   const noi = rows.map((r) => r[3]);               // $/yr
   const xs: [string, string] = [monthLabel(rows[0][0]), monthLabel(rows[rows.length - 1][0])];
-  // What it has actually done, in one line, so the charts have a conclusion
-  // and not just a shape.
   const dOcc = occ[occ.length - 1] - occ[0];
   const dRent = rent[0] > 0 ? (rent[rent.length - 1] / rent[0] - 1) * 100 : 0;
   return (
     <div className="deal">
       {/* the last quarterly entry, not today: every figure carries its date */}
-      <div className="deal-head">Track record to {xs[1]}</div>
+      <div className="deal-head">Operating history to {xs[1]}</div>
       <div className="grid">
-        <Row k={`Occupancy, ${xs[1]}`} v={`${occ[occ.length - 1].toFixed(0)}%, ${Math.abs(dOcc) < 0.5 ? "as when you bought it" : `${dOcc > 0 ? "up" : "down"} ${Math.abs(dOcc).toFixed(0)} points since you bought it`}`} warn={dOcc < -5} />
-        <Row k={`Rent paid, ${xs[1]}`} v={`$${rent[rent.length - 1].toFixed(2)}/sf, ${Math.abs(dRent) < 0.5 ? "as when you bought it" : `${dRent > 0 ? "up" : "down"} ${Math.abs(dRent).toFixed(0)}% since you bought it`}`} />
-        <Row k={`NOI, ${xs[1]}`} v={`${usd(noi[noi.length - 1])} a year`} bad={noi[noi.length - 1] < 0} strong />
+        <Row k="Occupancy" v={`${occ[occ.length - 1].toFixed(0)}%, ${dOcc >= 0 ? "+" : "−"}${Math.abs(dOcc).toFixed(0)} pts since purchase`} warn={dOcc < -5} />
+        <Row k="In-place rent" v={`$${rent[rent.length - 1].toFixed(2)}/sf, ${dRent >= 0 ? "+" : "−"}${Math.abs(dRent).toFixed(0)}% since purchase`} />
+        <Row k="NOI" v={`${usd(noi[noi.length - 1])}/yr`} bad={noi[noi.length - 1] < 0} strong />
       </div>
       <div className="chart-stack">
-        <div className="chart-cap">Occupancy · %</div>
+        <div className="chart-cap">Occupancy</div>
         <LineChart
           series={[{ label: "Occupied", color: "#2f7a72", pts: occ }]}
           xLabels={xs} height={104} yFmt={(v) => v.toFixed(0) + "%"} xAt={(i) => monthLabel(rows[i][0])}
         />
-        <div className="chart-cap">Rent paid · $/sf a year</div>
+        <div className="chart-cap">In-place rent, $/sf</div>
         <LineChart
           series={[{ label: "In place", color: "#b07f1e", pts: rent }]}
           xLabels={xs} height={104} yFmt={(v) => "$" + v.toFixed(2)} xAt={(i) => monthLabel(rows[i][0])}
         />
-        <div className="chart-cap">NOI · $ a year</div>
+        <div className="chart-cap">NOI, $/yr</div>
         <LineChart
           series={[{ label: "NOI", color: "#3a7d46", pts: noi }]}
           xLabels={xs} height={104} zeroBase yFmt={usd} xAt={(i) => monthLabel(rows[i][0])}
@@ -221,73 +219,65 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   // the ask is used up whatever they answer, and the answer is already known (workoutMood)
   // a first loan past its date is replaced by the firm on its own (playerworkout.rs auto_cure_if_funded)
   const renews = w.cause === "balloon" && !w.junior && !game.noAutoCure;
-  const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate is over your limit";
-  const noAsk = !mood.willExtend ? `${w.lender} would say no today, and you can ask only once for this default.`
-    : room < paydown ? `More time takes ${usd(paydown)} off the loan now; you have ${usd(room)}.` : null;
+  const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate exceeds your limit";
+  const noAsk = !mood.willExtend ? "Extension would be refused today. One request per default."
+    : room < paydown ? `Extension needs a ${usd(paydown)} paydown. Cash and credit ${usd(room)}.` : null;
   // one more mark on the record: do the agency and insurance lenders stop at it (pricing.rs sponsor_standing)?
   const st = sponsorStanding(game);
   const shutsOut = st.institutional && st.mark + HAND_BACK_MARK >= INSTITUTIONAL_LIMIT;
   return (
     <div className="page-section" id={WORKOUT_ID}>
       <div className="page-section-head neg">
-        {filed ? "The lender has filed to take the building" : extended ? "Extension running" : w.junior ? "Mezzanine loan in default" : "Loan in default"}
-        {" · "}{w.lender}
+        {filed ? "Foreclosure filed" : extended ? "Loan extended" : w.junior ? "Mezzanine default" : "Loan default"}
       </div>
       <div className="hint">
-        {w.cause === "balloon"
-          ? "The loan came due unpaid."
-          : w.cause === "covenant"
-            ? "A term of the loan was broken and not put right."
-            : "Loan payments were missed."}{" "}
+        {w.cause === "balloon" ? "Balloon unpaid." : w.cause === "covenant" ? "Covenant breach." : "Missed debt service."}{" "}
         {extended
-          ? `The lender gave you until ${monthLabel(w.decideM)} (${monthsLeft} mo) and keeps the building's spare cash until then. Repay it, refinance it or sell by that date.`
+          ? `Repay, refinance or sell by ${monthLabel(w.decideM)}, ${monthsLeft} mo. Cash sweep until then.`
           : filed
-          ? `The building goes to auction in ${monthLabel(w.decideM)} (${monthsLeft} mo), where it sells for less than you could get yourself.`
-          : couponOk
-            ? w.cause === "balloon"
-              ? "The lender will not file while you keep paying, for up to a year after the loan was due."
-              : "The lender will not file while you keep paying."
-            : `You cannot cover the next payment: the lender files in ${monthLabel(w.decideM)} (${monthsLeft} mo).`}
+            ? `Foreclosure auction ${monthLabel(w.decideM)}, ${monthsLeft} mo. Expect a price below market.`
+            : couponOk
+              ? `No filing while debt service is paid${w.cause === "balloon" ? ", up to 1 yr past maturity" : ""}.`
+              : `Next payment not covered. Lender files ${monthLabel(w.decideM)}, ${monthsLeft} mo.`}
       </div>
       <div className="grid" style={{ marginBottom: 10 }}>
-        <Row k={mezz > 0 ? "First loan" : "Balance owed"} v={usd(bal)} strong />
-        {mezz > 0 && <Row k="Mezzanine loan" v={usd(mezz)} />}
+        <Row k="Lender" v={w.lender} />
+        <Row k={mezz > 0 ? "Mortgage" : "Loan balance"} v={usd(bal)} strong />
+        {mezz > 0 && <Row k="Mezzanine" v={usd(mezz)} />}
         <Row k="Appraised value" v={usd(value)} />
-        <Row k="Your equity" v={usd(equity)} bad={equity < 0} strong={equity > 0} />
-        <Row k="If it sells for less" v={loan.recourse ? "You owe any shortfall (recourse)" : "The lender takes the loss (non-recourse)"}
+        <Row k="Equity" v={usd(equity)} bad={equity < 0} strong={equity > 0} />
+        <Row k="Recourse" v={loan.recourse ? "Full, you owe any shortfall" : "None"}
           bad={loan.recourse} />
-        <Row k="To clear the default" v={usd(w.cure)} bad={!canCure} />
-        <Row k="Cash and line of credit" v={usd(room)} bad={!canCure} />
+        <Row k="Cure amount" v={usd(w.cure)} bad={!canCure} />
+        <Row k="Cash and credit" v={usd(room)} bad={!canCure} />
       </div>
       <div className="hint" style={{ marginBottom: 8 }}>{mood.why}</div>
       {asking ? (
         <div className="pf-confirm">
-          <div className="pf-confirm-h">Hand back the building (deed in lieu)</div>
+          <div className="pf-confirm-h">Deed in lieu of foreclosure</div>
           <div>
-            You lose {rec.address}{equity > 0 ? ` and ${usd(equity)} of equity` : ""}, and owe nothing on it.
-            Tenants&apos; deposits and any bills still open are paid from your cash.
-            It stays on your record for 10 years.
+            You lose {rec.address}{equity > 0 ? ` and ${usd(equity)} of equity` : ""}. The debt is cleared.
+            Tenant deposits and open bills are paid from your cash. On your record for 10 yr.
             {shutsOut && " Agency and insurance lenders will stop lending to you."}
-            {" "}<b>This cannot be undone.</b>
+            {" "}<b>Cannot be undone.</b>
           </div>
           <div className="btn-row">
-            <button className="btn btn-danger" onClick={() => { setAsking(false); handBackKeys(bbl); }}>Hand it back</button>
-            <button className="btn" onClick={() => setAsking(false)}>Keep it</button>
+            <button className="btn btn-danger" onClick={() => { setAsking(false); handBackKeys(bbl); }}>Give deed</button>
+            <button className="btn" onClick={() => setAsking(false)}>Cancel</button>
           </div>
         </div>
       ) : (
         <div className="btn-row">
-          <button className="btn" disabled={!canCure} onClick={() => cureDefault(bbl)}
-            title={!canCure ? `${usd(w.cure - room)} short` : "The default is cleared and the building stays yours"}>
-            Pay {usd(w.cure)} to clear it
+          <button className="btn" disabled={!canCure} onClick={() => cureDefault(bbl)}>
+            Cure, {usd(w.cure)}
           </button>
           {canAsk && (
             <button className="btn" disabled={!!noAsk} onClick={() => askForbearance(bbl)}>
-              Ask for an extension{mood.willExtend ? ` · ${usd(fee + paydown)}` : ""}
+              Request extension{mood.willExtend ? `, ${usd(fee + paydown)}` : ""}
             </button>
           )}
           <button className="btn btn-danger" onClick={() => setAsking(true)}>
-            Hand back the building{equity > 0 ? `, lose ${usd(equity)}` : ", debt cleared"}
+            Deed in lieu
           </button>
         </div>
       )}
@@ -296,28 +286,20 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
           {canCure
             /* playerworkout.rs tick_workouts: a bought extension runs to its date, "Ask me" pays nothing by itself, and
                otherwise auto_cure_if_funded runs every month */
-            ? extended ? "You can cover this today. Nothing is taken before the extension ends."
-              : game.noAutoCure ? "You can cover this today. Nothing is paid until you pay it: the Debt page is set to ask you first."
-              : renews ? `You can cover this today. When the month turns your firm refinances what a lender will write and pays the rest from your cash and line of credit${limit}.`
-              : "You can cover this today. If you still can when the month turns, it is taken from your cash and line of credit to clear the default."
-            : `You are ${usd(w.cure - room)} short of clearing it.${renews && !extended ? ` When the month turns your firm takes a new loan, if a lender will write one and your cash and line of credit cover the gap${limit}.` : ""}`}
+            ? extended ? "Nothing is paid before the extension ends."
+              : game.noAutoCure ? "Not paid until you pay it. The Debt page is set to ask first."
+              : renews ? `At month end the firm refinances, with any gap paid from cash and credit${limit}.`
+              : "At month end the cure is paid from cash and credit."
+            : `${usd(w.cure - room)} short of the cure.${renews && !extended ? ` At month end the firm refinances if a lender quotes and cash and credit cover the gap${limit}.` : ""}`}
           {w.cause === "balloon" && game.noAutoCure && !extended && (loan.extensions ?? 0) < EXTENSIONS_MAX && ` ${LATE_EXTENSION}`}
         </div>
       )}
       {canAsk && !asking && (
         <div className="hint" style={{ marginTop: 8 }}>
-          {noAsk ?? `The extension: ${share(mood.feePct)}% fee${room < fee + paydown ? " (what you cannot pay goes on the loan)" : ""}, ${mood.paydownPct > 0 ? `${share(mood.paydownPct)}% paid down, ` : ""}rate ${(loan.ratePct + mood.bumpPct).toFixed(2)}%, 12 more months. The lender keeps the building's spare cash until then. A loan can be extended twice at most.`}
+          {noAsk ?? `Extension: 12 mo, ${share(mood.feePct)}% fee${room < fee + paydown ? " (any unpaid part added to the loan)" : ""}, ${mood.paydownPct > 0 ? `${share(mood.paydownPct)}% paydown, ` : ""}rate ${(loan.ratePct + mood.bumpPct).toFixed(2)}%, cash sweep. One request per default, 2 extensions per loan.`}
         </div>
       )}
-      {!asking && (
-        <div className="hint" style={{ marginTop: 8 }}>
-          {equity > 0
-            ? "The building is worth more than you owe. Handing it back loses that."
-            : loan.recourse
-              ? "You owe more than it is worth. At auction the shortfall is yours; handing it back clears the debt."
-              : "You owe more than it is worth. Handing it back costs you the building and nothing more on the loan."}
-        </div>
-      )}
+      {!asking && equity <= 0 && loan.recourse && <div className="hint" style={{ marginTop: 8 }}>You owe any auction shortfall. A deed in lieu clears it.</div>}
     </div>
   );
 }
@@ -370,20 +352,18 @@ export function MinDealSize({ bbl }: { bbl: string }) {
   const max = Math.max(1000, Math.round(biggest / 500) * 500);
   return (
     <div className="deal">
-      <div className="deal-head">Smallest lease</div>
+      <div className="deal-head">Minimum lease</div>
       <Slider
-        label="Smallest lease"
+        label="Minimum lease"
         value={v}
         min={0}
         max={max}
         step={500}
         editable
         onChange={(x) => setV(Math.max(0, Math.round(x)))}
-        format={(x) => (x > 0 ? `${sf(x)} and up` : `any size · building minimum ${sf(floorSf)}`)}
-        marks={[{ at: 0, label: "any" }, { at: max, label: sf(max) }]}
-        hint={v > 0
-          ? `Firms that want less than ${sf(v)} are turned away, so space can wait longer. Renewals, expansions and a tenant taking all that is left still go through.`
-          : "Any size. A smallest lease keeps large blocks whole, for fewer tenants."}
+        format={(x) => (x > 0 ? `${sf(x)} and up` : `Any, building minimum ${sf(floorSf)}`)}
+        marks={[{ at: 0, label: "Any" }, { at: max, label: sf(max) }]}
+        hint={v > 0 ? `Tenants under ${sf(v)} are declined. Renewals, expansions and leases of all remaining space are exempt.` : undefined}
       />
     </div>
   );
@@ -410,9 +390,9 @@ export function LettingOdds({ bbl }: { bbl: string }) {
   const tours12 = (h.tourLog ?? []).filter((m) => m > game.month - 12).length;
   return (
     <div className="deal">
-      <div className="deal-head">Who is looking</div>
+      <div className="deal-head">Tenant demand</div>
       <div className="grid">
-        <Row k="Tours, last 12 months" v={`${tours12}`} strong bad={tours12 === 0} />
+        <Row k="Tours, 12 mo" v={`${tours12}`} strong bad={tours12 === 0} />
       </div>
       {legs.map((o) => {
         const look = lookingFor(game, o.use);
@@ -425,8 +405,9 @@ export function LettingOdds({ bbl }: { bbl: string }) {
             )}
             <div className="grid">
               <Row k="Vacant" v={sf(Math.round(o.availSf))} />
-              <Row k="Firms looking in town" v={`${look.firms} · ${sf(Math.round(look.sf))} between them`} bad={look.firms === 0} />
-              <Row k="Your ask, market rent" v={`$${ask.toFixed(2)}, $${mkt.toFixed(2)}/sf`} warn={ask > mkt * 1.04} />
+              <Row k="Tenants seeking space" v={look.firms ? `${look.firms}, ${sf(Math.round(look.sf))}` : "None"} bad={look.firms === 0} />
+              <Row k="Asking rent" v={`$${ask.toFixed(2)}/sf`} warn={ask > mkt * 1.04} />
+              <Row k="Market rent" v={`$${mkt.toFixed(2)}/sf`} />
             </div>
           </div>
         );
@@ -466,13 +447,13 @@ export function LeasingDesk({ bbl }: { bbl: string }) {
   if (!spec && !q && !extends_.length) return null;
   return (
     <div className="deal">
-      <div className="deal-head">Leasing desk</div>
+      <div className="deal-head">Leasing</div>
 
       {spec && (
         <div className="grid">
           <Row k="Pre-built suites" v={`${sf(spec.sf)} of ${USE_WORD[spec.use]}`} strong />
           <Row k={game.month >= spec.readyM ? "Status" : "Ready"}
-            v={game.month >= spec.readyM ? "Ready, being shown" : monthLabel(spec.readyM)} />
+            v={game.month >= spec.readyM ? "Ready, touring" : monthLabel(spec.readyM)} />
         </div>
       )}
 
@@ -482,7 +463,7 @@ export function LeasingDesk({ bbl }: { bbl: string }) {
           <div className="ops-choice-k" style={{ margin: "4px 0 2px" }}>Pre-built suites</div>
           <div className="slider">
             <div className="slider-head">
-              <span className="slider-label">{USE_WORD[leg.u]} fit-out · {sf(Math.round(leg.free))} vacant</span>
+              <span className="slider-label">{USE_WORD[leg.u]}, {sf(Math.round(leg.free))} vacant</span>
               <span className="slider-value">{sf(q.sf)}</span>
             </div>
             <input type="range" min={800} max={Math.round(leg.free)} step={100} value={want}
@@ -490,24 +471,24 @@ export function LeasingDesk({ bbl }: { bbl: string }) {
               onChange={(e) => setSize(Number(e.target.value))} />
           </div>
           <div className="grid">
-            <Row k="Cost now" v={usd(q.cost)} strong />
+            <Row k="Cost" v={usd(q.cost)} strong />
             <Row k="Ready" v={monthLabel(q.readyM)} />
           </div>
           <div className="hint">
-            Ready to move into: about twice the tours, about 5% more rent and little fit-out to pay. The money is spent whether or not it lets.
+            About 2x tours, +5% rent, little TI. Cost is spent even if it stays vacant.
           </div>
           <button className="btn" onClick={() => prebuild(bbl, leg.u, q.sf)}>
-            Pre-build {sf(q.sf)} for {usd(q.cost)}
+            Pre-build {sf(q.sf)}, {usd(q.cost)}
           </button>
         </>
       )}
 
       {extends_.length > 0 && (
         <>
-          <div className="page-section" style={{ marginTop: 10 }}>Extend early</div>
+          <div className="page-section" style={{ marginTop: 10 }}>Blend and extend</div>
           <table className="tbl">
             <thead>
-              <tr><th>Tenant</th><th className="num">Leased</th><th className="num">Rent now</th><th className="num">Market</th><th className="num">They&apos;ll take</th><th className="num">Adds</th><th /></tr>
+              <tr><th>Tenant</th><th className="num">Leased</th><th className="num">In place</th><th className="num">Market</th><th className="num">New rent</th><th className="num">New end</th><th /></tr>
             </thead>
             <tbody>
               {extends_.slice(0, 5).map((e) => (
@@ -517,15 +498,12 @@ export function LeasingDesk({ bbl }: { bbl: string }) {
                   <td className="num">${e.current.toFixed(0)}</td>
                   <td className="num">${e.market.toFixed(0)}</td>
                   <td className={"num" + (e.newRent < e.current ? " neg" : "")}>${e.newRent.toFixed(0)}</td>
-                  <td className="num">to {monthLabel(e.newEndM)}</td>
-                  <td><button className="btn-mini" onClick={() => extendLease(bbl, e.idx)}>Extend · {usd(e.cost)}</button></td>
+                  <td className="num">{monthLabel(e.newEndM)}</td>
+                  <td><button className="btn-mini" onClick={() => extendLease(bbl, e.idx)}>Extend, {usd(e.cost)}</button></td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <div className="hint">
-            A longer lease now, at a rent between today's and the market (blend and extend).
-          </div>
         </>
       )}
     </div>
@@ -560,28 +538,27 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   const s = read.scheme;
   const lot = Math.max(1, rec.lotArea);
   const USE_LABEL: Record<string, string> = {
-    office: "offices", multifamily: "apartments", retail: "shops", industrial: "industrial",
+    office: "Office", multifamily: "Apartments", retail: "Retail", industrial: "Industrial",
   };
   if (read.winner === "builder" && s) {
     return (
       <div className="grid">
-        <Row k="Best use" v={`${USE_LABEL[s.use] ?? s.use}, ${s.floors} floors: worth $${s.valuePsf.toFixed(0)}/sf built, costs $${s.costPsf.toFixed(0)}/sf`} strong />
-        <Row k="A builder can pay" v={`${usd(Math.round(read.builder * lot))}, $${read.builder.toFixed(0)}/sf of lot`} title="What is left for the land after the building pays for itself, the interest while it is built and the builder's profit." />
-        <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))} · $${read.psf.toFixed(0)}/sf, follows what builders can pay over about a year`} />
+        <Row k="Best use" v={`${USE_LABEL[s.use] ?? s.use}, ${s.floors} floors`} strong />
+        <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />
+        <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />
+        <Row k="Residual land value" v={`${usd(Math.round(read.builder * lot))}, $${read.builder.toFixed(0)}/sf`} />
+        <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))}, $${read.psf.toFixed(0)}/sf`} />
       </div>
     );
   }
   return (
     <div className="grid">
-      {s
-        // SAY WHY IT DOES NOT PENCIL. Finished value over cost read as a margin —
-        // $420 against $351 — beside the words "nothing pencils". What fails is
-        // the land bid: after the builder's margin and the years of carry, the
-        // scheme leaves less for the dirt than a holder or the street will pay.
-        ? <Row k="Nothing pays to build" v={`The best, ${USE_LABEL[s.use] ?? s.use}, is worth $${s.valuePsf.toFixed(0)}/sf built and costs $${s.costPsf.toFixed(0)}/sf. ${read.builder > 0 ? `That leaves $${read.builder.toFixed(0)}/sf for land that costs $${read.psf.toFixed(0)}/sf.` : "That leaves nothing for the land."}`} strong title="After the interest while it is built and the builder's profit." />
-        : <Row k="Nothing pays to build" v="No use covers what construction costs" strong />}
-      <Row k="Worth to wait" v={`${usd(Math.round(read.holder * lot))} · $${read.holder.toFixed(0)}/sf`} title="What someone would pay today for the right to build here later." />
-      <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))} · $${read.psf.toFixed(0)}/sf · ${read.winner === "holder" ? "follows the worth of waiting over about a year" : "set by the location"}`} />
+      <Row k="Best use" v={s ? `${USE_LABEL[s.use] ?? s.use}, does not pencil` : "None pencils"} strong />
+      {s && <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />}
+      {s && <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />}
+      {s && <Row k="Residual land value" v={read.builder > 0 ? `$${read.builder.toFixed(0)}/sf` : "$0"} />}
+      <Row k="Hold value" v={`${usd(Math.round(read.holder * lot))}, $${read.holder.toFixed(0)}/sf`} />
+      <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))}, $${read.psf.toFixed(0)}/sf`} />
     </div>
   );
 }
@@ -614,9 +591,9 @@ export function AssembleSection({
   const vacant = rec.class === "land" && rec.bldgArea === 0;
   const children = siteDeeds(game, bbl).slice(1);
   const selfBlocked = !vacant
-    ? `${useLabel(rec).toLowerCase()} standing, demolish it first`
-    : game.groundLeases?.[bbl] ? "the land is leased out, end that lease first"
-    : h.sale ? "it is listed for sale, take it off the market first"
+    ? `demolish the ${useLabel(rec).toLowerCase()} first`
+    : game.groundLeases?.[bbl] ? "land is ground leased"
+    : h.sale ? "delist it first"
     : null;
   if (!children.length && !eligible.length && !blocked.length) return null;
 
@@ -641,21 +618,21 @@ export function AssembleSection({
 
   return (
     <div style={embedded ? undefined : { padding: "8px 2px" }}>
-      {!embedded && <div className="deal-head">Join lots next door</div>}
+      {!embedded && <div className="deal-head">Assemble lots</div>}
       {selfBlocked && (eligible.length > 0 || blocked.length > 0) && (
         <div className="hint">
-          Cannot join yet: {selfBlocked}. Every lot must be vacant.
+          Cannot assemble: {selfBlocked}. Every lot must be vacant.
         </div>
       )}
       {children.length > 0 && (
         <div className="hint">
-          Joined site · {children.length + 1} lots · {sf(rec.lotArea)} of land
+          Assembled site, {children.length + 1} lots, {sf(rec.lotArea)}
         </div>
       )}
       {(eligible.length > 0 || blocked.length > 0) && (
         <>
           <div className="page-section" style={{ marginTop: 2 }}>
-            Join lots next door
+            Adjoining lots
             {eligible.length > 1 && vacant && !selfBlocked && (
               <button
                 className="btn btn-sm"
@@ -670,14 +647,12 @@ export function AssembleSection({
             {eligible.map((x) => {
               const on = livePicked.includes(x.bbl);
               return (
-                <button key={x.bbl} className={"neighbor" + (on ? " neighbor-on" : "")}
+                <button key={x.bbl} aria-pressed={on} className={"neighbor" + (on ? " neighbor-on" : "")}
                   disabled={!!selfBlocked}
                   onClick={() => setPicked(on ? livePicked.filter((n) => n !== x.bbl) : [...livePicked, x.bbl])}>
-                  <span className="neighbor-addr">{on ? "✓ " : ""}{x.rec?.address ?? x.bbl}</span>
+                  <span className="neighbor-addr">{x.rec?.address ?? x.bbl}</span>
                   <span className="neighbor-meta">
-                    {sf(x.area)} land
-                    {x.deeds > 1 ? ` · ${x.deeds} lots, already joined` : " · vacant"}
-                    {x.loan > 0 ? ` · ${usd(x.loan)} loan to pay off` : ""}
+                    {sf(x.area)}{x.deeds > 1 ? `, ${x.deeds} lots assembled` : ""}{x.loan > 0 ? `, ${usd(x.loan)} loan payoff` : ""}
                   </span>
                 </button>
               );
@@ -692,14 +667,14 @@ export function AssembleSection({
           {livePicked.length > 0 && !selfBlocked && (
             <>
               <div className="grid">
-                <Row k="Joined site" v={sf(after.lotArea)} strong />
-                <Row k="Today" v={sf(rec.lotArea)} />
+                <Row k="Assembled site" v={sf(after.lotArea)} strong />
+                <Row k="Site today" v={sf(rec.lotArea)} />
                 {(() => {
                   const before = plateEfficiency(rec.lotArea * 0.62);
                   const after = plateEfficiency((rec.lotArea + addedArea) * 0.62);
                   const gain = (after / before - 1) * 100;
                   return gain > 0.5
-                    ? <Row k="Rentable share" v={`+${gain.toFixed(1)}%: a wider floor loses less to stairs and halls`} />
+                    ? <Row k="Floor efficiency" v={`+${gain.toFixed(1)}%`} />
                     : null;
                 })()}
                 {(() => {
@@ -707,12 +682,12 @@ export function AssembleSection({
                   const then = landPsfNow(after, game.econ);
                   const d = (then / Math.max(1, now) - 1) * 100;
                   return Math.abs(d) > 0.5
-                    ? <Row k="Land value change" v={`${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}% a foot, whole site`} />
+                    ? <Row k="Land value/sf" v={`${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%`} />
                     : null;
                 })()}
                 <Row k="Survey, title, legal" v={usd(cost)} />
                 {payoff.due > 0 && (
-                  <Row k="Loan payoff" v={`${usd(payoff.due)}${payoff.penalty > 0 ? `, ${usd(payoff.penalty)} of it prepayment penalty` : ""} · ${payoff.deeds.length} lot${payoff.deeds.length === 1 ? "" : "s"}`} />
+                  <Row k="Loan payoff" v={`${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. ${usd(payoff.penalty)} prepayment penalty` : ""}, ${payoff.deeds.length} lot${payoff.deeds.length === 1 ? "" : "s"}`} />
                 )}
                 {payoff.due > 0 && <Row k="Cash at closing" v={usd(cost + payoff.due)} strong />}
               </div>
@@ -724,7 +699,7 @@ export function AssembleSection({
                   onDone?.();
                 }}
               >
-                Join into one site · {usd(cost + payoff.due)}
+                Assemble, {usd(cost + payoff.due)}
               </button>
             </>
           )}
@@ -751,10 +726,9 @@ export function AssembleCard({ bbl }: { bbl: string }) {
     <div className="deal" style={{ marginTop: 8 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <div>
-          <strong>You own {n} lot{n === 1 ? "" : "s"} next door</strong>
-          <div className="hint">Join them into one site.</div>
+          <strong>{n} adjoining lot{n === 1 ? "" : "s"} owned</strong>
         </div>
-        <button type="button" className={"btn btn-sm" + (open ? "" : " btn-on")} onClick={() => setOpen(!open)}>{open ? "Close" : "Join…"}</button>
+        <button type="button" className={"btn btn-sm" + (open ? "" : " btn-on")} onClick={() => setOpen(!open)}>{open ? "Close" : "Assemble"}</button>
       </div>
       {open && <AssembleSection bbl={bbl} onDone={() => setOpen(false)} />}
     </div>
@@ -773,6 +747,10 @@ export function canAssembleFromBook(
 export function LandDesk({ bbl }: { bbl: string }) {
   return <LandDeskLive bbl={bbl} />;
 }
+
+/** How a ground rent moves. A market reset's timing and cap are the quote's own. */
+const escalation = (q: NonNullable<ReturnType<typeof groundLeaseQuote>>) => q.review === "fixed" ? `+${q.stepPct}% every ${q.stepEveryM / 12} yr`
+  : q.review === "cpi" ? "CPI yearly, 2% to 4%" : `Market reset every ${q.stepEveryM / 12} yr, max +${(q.fmvCapPct ?? 3.5).toFixed(1)}%/yr`;
 
 function LandDeskLive({ bbl }: { bbl: string }) {
   useNativeReads();
@@ -797,33 +775,30 @@ function LandDeskLive({ bbl }: { bbl: string }) {
     const rev: GroundReview = gl.review ?? "fixed";
     const bare = bareLandRec(parcels, game, bbl);
     const fee = bare ? leasedFeeValue(gl, bare, game.econ, game.month, gl.sf ?? game.built?.[bbl]?.bldgArea ?? 0) : 0;
-    const cashFlow = groundLeaseExpenseBreakdown(gl.rentYr);
     const job = (game.cityJobs ?? []).find((j) => j.bbl === bbl && j.groundLease);
     const nextReview = rev === "fixed"
-      ? `${monthLabel(gl.lastStepM + gl.stepEveryM)} · +${gl.stepPct}%`
+      ? `${monthLabel(gl.lastStepM + gl.stepEveryM)}, +${gl.stepPct}%`
       : rev === "cpi"
-        ? `${monthLabel(gl.lastStepM + gl.stepEveryM)} · with inflation, 2 to 4%`
-        : `${monthLabel(gl.lastStepM + gl.stepEveryM)} · to the land's market rent, up ${(gl.fmvCapPct ?? 3.5).toFixed(1)}% a year at most`;
+        ? `${monthLabel(gl.lastStepM + gl.stepEveryM)}, CPI, 2% to 4%`
+        : `${monthLabel(gl.lastStepM + gl.stepEveryM)}, to market, max +${(gl.fmvCapPct ?? 3.5).toFixed(1)}%/yr`;
     return (
       <div className="deal">
-        <div className="deal-head">Land leased out</div>
+        <div className="deal-head">Ground lease</div>
         <div className="grid">
-          <Row k="Leased to" v={gl.tenant} />
-          <Row k="Ground rent" v={`${usd(cashFlow.grossRentYr)} a year`} />
-          <Row k="Tax, insurance, upkeep, fit-out" v="$0, they pay all of it" />
-          <Row k="Yours after costs" v={`${usd(cashFlow.netRentYr)} a year`} strong />
-          <Row k="Rent review" v={`${GROUND_REVIEW_LABEL[rev]} · ${nextReview}`} />
-          <Row k="Worth of your land under the lease" v={usd(fee)} strong />
-          <Row k="Comes back to you" v={`${monthLabel(gl.endM)}, in ${yrsLeft.toFixed(0)} years`} />
+          <Row k="Tenant" v={gl.tenant} />
+          <Row k="Ground rent" v={`${usd(gl.rentYr)}/yr, NNN`} strong />
+          <Row k="Rent adjustment" v={`${GROUND_REVIEW_LABEL[rev]}, ${nextReview}`} />
+          <Row k="Leased fee value" v={usd(fee)} strong />
+          <Row k="Reversion" v={`${monthLabel(gl.endM)}, ${yrsLeft.toFixed(0)} yr`} />
           {job && !gl.builtM && (
-            <Row k="They are building" v={`${job.floors} floors, ${USE_WORD[job.use as keyof typeof USE_WORD] ?? job.use}, opens ${monthLabel(job.deliverM)}`} />
+            <Row k="Under construction" v={`${job.floors} floors, ${USE_WORD[job.use as keyof typeof USE_WORD] ?? job.use}, delivers ${monthLabel(job.deliverM)}`} />
           )}
           {gl.builtM !== undefined && (
-            <Row k="Their building" v={`${gl.floors ?? "?"} floors${gl.use ? `, ${USE_WORD[gl.use as keyof typeof USE_WORD] ?? gl.use}` : ""}, opened ${monthLabel(gl.builtM)}`} />
+            <Row k="Tenant's building" v={`${gl.floors ? `${gl.floors} floors` : "Built"}${gl.use ? `, ${USE_WORD[gl.use as keyof typeof USE_WORD] ?? gl.use}` : ""}, delivered ${monthLabel(gl.builtM)}`} />
           )}
         </div>
         <div className="hint">
-          You own the land and collect the rent; they own the building and pay every cost. The land and the building come to you when the lease ends, or if they stop paying. A buyer takes all of that over.
+          Land and building revert to you at lease end or on tenant default. The lease transfers with a sale.
         </div>
       </div>
     );
@@ -835,15 +810,15 @@ function LandDeskLive({ bbl }: { bbl: string }) {
     const parent = resolveRec(parcels, game, isChild);
     return (
       <div className="deal">
-        <div className="deal-head">Part of a joined site</div>
+        <div className="deal-head">Assembled lot</div>
         <div className="hint">
-          Joined into {parent?.address ?? isChild}, which now carries its land and its value.
+          Part of {parent?.address ?? isChild}.
         </div>
         <button
           className="btn"
           onClick={() => { select(isChild); focus(isChild, true); }}
         >
-          Open the site · {parent?.address ?? isChild}
+          Open site
         </button>
       </div>
     );
@@ -853,7 +828,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
   const landmarked = game.landmarks?.[bbl] !== undefined;
   const planning = landmarked && (
     <div className="hint">
-      Landmarked: it can never be demolished or enlarged. It lets for about 7% over the market.
+      Landmark: no demolition or enlargement, permanently. Rents about 7% above market.
     </div>
   );
 
@@ -870,7 +845,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
   const oq = offer && vacant
     ? groundLeaseQuote(game, parcels, bbl, offer.years, offer.review ?? "fixed") : null;
   const glBlocked = h.loan
-    ? "Pay off the loan first: the land cannot be leased out with a mortgage on it."
+    ? "Pay off the mortgage first."
     : game.facility?.bbls?.includes(bbl)
       ? "Release it from the portfolio facility first."
       : null;
@@ -885,20 +860,18 @@ function LandDeskLive({ bbl }: { bbl: string }) {
       <AssembleSection bbl={bbl} embedded />
       {offer && (
         <>
-          <div className="page-section" style={{ marginTop: 10 }}>On offer for a ground lease</div>
+          <div className="page-section" style={{ marginTop: 10 }}>Ground lease offered</div>
           <div className="grid">
-            <Row k="Offered since" v={`${monthLabel(offer.sinceM)}${game.month - offer.sinceM > 0 ? ` · ${game.month - offer.sinceM} mo` : ""}`} />
-            <Row k="Rent review" v={GROUND_REVIEW_LABEL[offer.review ?? "fixed"]} />
-            <Row k="Terms today" v={oq
-              ? `${usd(oq.rentYr)} a year · ${offer.years} years · ${oq.reviewNote}`
-              : "—"} strong />
-            {oq && <Row k="Tax, insurance, upkeep, fit-out" v="$0, they pay all of it" />}
-            {oq && <Row k="Yours after costs" v={`${usd(oq.cashFlow.netRentYr)} a year`} strong />}
+            <Row k="Offered since" v={`${monthLabel(offer.sinceM)}${game.month - offer.sinceM > 0 ? `, ${game.month - offer.sinceM} mo` : ""}`} />
+            <Row k="Rent adjustment" v={GROUND_REVIEW_LABEL[offer.review ?? "fixed"]} />
+            <Row k="Term" v={`${offer.years} yr`} />
+            {oq && <Row k="Ground rent" v={`${usd(oq.rentYr)}/yr, NNN`} strong />}
+            {oq && <Row k="Escalation" v={escalation(oq)} />}
           </div>
           <div className="hint">
-            Few firms lease land, and fewer still when the rent resets to the market. The one who comes signs at that month's terms.
+            Rent is set at market in the month a tenant signs.
           </div>
-          <button className="btn" onClick={() => pullGroundOffer(bbl)}>Take it off offer</button>
+          <button className="btn" onClick={() => pullGroundOffer(bbl)}>Withdraw offer</button>
         </>
       )}
       {vacant && !offer && glBlocked && (
@@ -920,26 +893,23 @@ function LandDeskLive({ bbl }: { bbl: string }) {
           <div className="slider">
             <div className="slider-head">
               <span className="slider-label">Term</span>
-              <span className="slider-value">{years} years</span>
+              <span className="slider-value">{years} yr</span>
             </div>
             <input type="range" min={GROUND_TERM_MIN} max={99} step={1} value={years}
               style={{ ["--fill" as string]: `${((years - GROUND_TERM_MIN) / (99 - GROUND_TERM_MIN)) * 100}%` }}
               onChange={(e) => setYears(Number(e.target.value))} />
           </div>
           <div className="grid">
-            <Row k="Ground rent" v={`${usd(q.cashFlow.grossRentYr)} a year · ${q.capPct}% of the land's value`} />
-            <Row k="Tax, insurance, upkeep, fit-out" v="$0, they pay all of it" />
-            <Row k="Yours after costs" v={`${usd(q.cashFlow.netRentYr)} a year`} strong />
-            <Row k="Rent review" v={q.reviewNote} />
-            <Row k="When it ends" v={q.padOnly
-              ? "The land comes back; the building only if you buy it"
-              : `The land and an empty building come back, ${monthLabel(game.month + years * 12)}`} />
+            <Row k="Ground rent" v={`${usd(q.rentYr)}/yr, NNN, ${q.capPct}% of land value`} />
+            <Row k="Escalation" v={escalation(q)} />
+            <Row k="Reversion" v={`${monthLabel(game.month + years * 12)}, ${q.padOnly ? "land only, building if you buy it" : "land and building"}`} />
+            <Row k="Allowed" v={q.padOnly ? `Small buildings only, towers need ${GROUND_TOWER_TERM_MIN} yr` : "Towers allowed"} />
           </div>
           <div className="hint">
-            They pay every cost. {q.termNote} A rent that resets to the market starts lower and takes longer to place; a fixed one starts higher and goes sooner. The land's tax stays yours until someone signs.
+            You pay land taxes until a tenant signs.{review === "fmv" ? " Market reset takes longer to place." : ""}
           </div>
           <button className="btn" onClick={() => groundLease(bbl, years, review)}>
-            Offer a {years}-year {GROUND_REVIEW_LABEL[review].toLowerCase()} ground lease
+            Offer ground lease
           </button>
         </>
       )}

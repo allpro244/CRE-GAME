@@ -274,18 +274,29 @@ pub fn worth_of(t: &Tenant, k: &str, mkt: f64, sc: f64, take: f64, dist_cost_yr:
 /// THE USES WHOSE FIRMS EACH HAVE THEIR OWN RENT BUDGET (`Tenant.rentBud`): shops. A firm on the other uses still judges a place by the
 /// market rent of the building it stands in.
 pub fn own_budgets(k: &str) -> bool { k == "retail" }
+/// WHAT EACH OFFICE TRADE SPENDS A FOOT A YEAR on its buildings, $: what it pays in rent for land and buildings over its pay (Census Bureau, Service
+/// Annual Survey 2022, table 5, https://www2.census.gov/programs-surveys/sas/tables/time-series/sas-latest/Table5.xlsx: payroll and fringe,
+/// the parts of each trade with every number published), times the pay of the people on a foot (BEA 2023 pay a head over
+/// `INDUSTRY_SF_PER_WORKER`). Strong for law, funds, insurance and banks; weak for telecom, film and data, whose rent has more than desks in it.
+const OFFICE_SPEND: [(&str, f64); 11] = [("securities", 67.0), ("legal", 65.0), ("publishing", 48.0), ("telecom", 40.0), ("film", 33.5), ("data", 32.6),
+    ("professional", 32.4), ("realestate", 31.0), ("banks", 27.0), ("compdesign", 26.0), ("insurance", 24.0)];
+/// OFFICE_SPEND by industry number, None for a trade that rents no office
+pub fn office_spend(ind: usize) -> Option<f64> {
+    static BY: std::sync::OnceLock<Vec<Option<f64>>> = std::sync::OnceLock::new();
+    BY.get_or_init(|| T::INDUSTRY_IDS.iter().map(|id| OFFICE_SPEND.iter().find(|x| x.0 == *id).map(|x| x.1)).collect()).get(ind).copied().flatten()
+}
 /// WHAT A FOOT OF A PLACE IS WORTH TO A FIRM, over a foot at the going rent. `budget`: the rent a foot it would usually pay, on the same
 /// scale, its own for life; `place`: what the firms of the use make of the place. A better place sells more, but less and less so for each
 /// step up (the log), so the place that leaves a firm the most is the one whose rent is its budget. There it can pay its budget and no more: a
 /// firm that earns more than its trade can earn it in the next town at the usual rent, so that is not the landlord's to take. Each firm has
 /// its own part of town, and none wants the best corner at any price.
 pub fn budget_worth(budget: f64, place: f64) -> f64 { budget * (1.0 + log(max(1e-6, place) / max(1e-6, budget))) }
-/// WHERE EACH TRADE STANDS IN WHAT ITS FIRMS SPEND A FOOT ON RENT: the industry tables' rent out of sales, sales a worker and feet a worker
-/// (BEA and the feet a worker the town's jobs are housed at), as a point on a bell curve of all the feet the use's firms hold (`feet`).
+/// WHERE EACH TRADE STANDS IN WHAT ITS FIRMS SPEND A FOOT ON RENT: for an office trade OFFICE_SPEND; for the rest the industry tables' rent out
+/// of sales, sales a worker and feet a worker (BEA and the feet a worker the town's jobs are housed at). As a point on a bell curve of all the feet the use's firms hold (`feet`).
 /// One firm of a trade is spread around its trade's point by `FIRM_SPREAD`. Returns each industry's point, and what one unit of a firm's own
 /// draw moves it.
-pub fn trade_spend(feet: &[f64]) -> (Vec<f64>, f64) {
-    let l: Vec<f64> = (0..feet.len()).map(|i| log(T::INDUSTRY_RENT[i] * T::INDUSTRY_OUT_PER_WORKER_K[i] * 1000.0 / T::INDUSTRY_SF_PER_WORKER[i])).collect();
+pub fn trade_spend(k: &str, feet: &[f64]) -> (Vec<f64>, f64) {
+    let l: Vec<f64> = (0..feet.len()).map(|i| if k == "office" { office_spend(i).map_or(f64::NAN, |x| log(x)) } else { log(T::INDUSTRY_RENT[i] * T::INDUSTRY_OUT_PER_WORKER_K[i] * 1000.0 / T::INDUSTRY_SF_PER_WORKER[i]) }).collect();
     let (mut a, mut b, mut c) = (0.0, 0.0, 0.0);
     for (x, w) in l.iter().zip(feet) { if x.is_finite() && *w > 0.0 { a += w; b += w * x; c += w * x * x; } }
     if !(a > 0.0) { return (vec![0.0; feet.len()], 1.0); }
@@ -295,15 +306,22 @@ pub fn trade_spend(feet: &[f64]) -> (Vec<f64>, f64) {
 }
 /// How far shops of one trade stand apart in sales an hour worked, in logs: the standard deviation between stores in the average US retail
 /// trade (Census Bureau and BLS, Dispersion Statistics on Productivity, 1997 to 2017, https://www.census.gov/disp). At the same share of
-/// sales on rent and the same feet a worker, what they can spend a foot on rent stands as far apart.
+/// sales on rent and the same feet a worker, what they can spend a foot on rent stands as far apart. Offices use it too, and there it is weak:
+/// no such figure was found for them.
 const FIRM_SPREAD: f64 = 0.725;
+/// What a move and its fit-out cost a foot at today's building prices, whoever pays
+pub fn move_bill_psf(e: &Econ, k: &str) -> f64 { move_psf(k) * e.costIdx.0 }
+/// A dollar today as a level sum a year over `yrs`, at `r` a year
+pub fn level(r: f64, yrs: f64) -> f64 { if r > 1e-6 { r / (1.0 - pow(1.0 + r, -yrs)) } else { 1.0 / yrs } }
+/// What money costs a landlord on this kind of space, a year: the yield it holds the building at
+pub fn landlord_rate(e: &Econ, k: &str) -> f64 { max(0.0, e.capRate.get(k).map_or(6.0, |v| v.0) / 100.0) }
 /// moveCostPsfYr
 pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {
     let yrs = max(1.0, term_m / 12.0);
     let cost = move_psf(k) * e.costIdx.0;
     if k == "industrial" { return cost / yrs; }
     let r = max(0.0, firm.and_then(|f| f.fin.as_ref()).map_or(e.indexRate.0 / 100.0, |f| f.fixed.0));
-    if r > 1e-6 { cost * r / (1.0 - pow(1.0 + r, -yrs)) } else { cost / yrs }
+    cost * level(r, yrs)
 }
 
 /// One side of a deal: the landlord's post and reservation, and the firm's surplus at the post

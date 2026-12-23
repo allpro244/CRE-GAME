@@ -145,7 +145,7 @@ pub(super) fn to_seekers_from(s: &mut GameState, t: &mut Tenant, why: &str, from
     firm.deposit = Some(JsNum(0.0));
     let want = round(firm_need_now(s, &mut firm));
     let k = Seeker { fid: t.fid.unwrap(), r#use: as_enum(u), want: JsNum(want), since: s.month, why: as_enum(why), from: None, t: Some(firm),
-        tourM: None, fromPlayer: None, was: None, whyId: None, midLease: None };
+        tourM: None, fromPlayer: None, was: None, whyId: None, midLease: None, startup: None };
     let mut k = k;
     if let Some(b) = from_player.filter(|b| !b.is_empty()) { k.fromPlayer = Some(b.to_string()); k.was = Some(SeekerWas { rent: t.rentPsf }); }
     s.econ.seekers.get_or_insert_with(Vec::new).push(k);
@@ -211,8 +211,9 @@ pub(super) fn street_lease(s: &GameState, m: Option<&crate::land::market::Market
     t
 }
 
-/// movePreleasedIn: the firms that pre-let a delivery take possession
-fn move_preleased_in(s: &GameState, m: Option<&crate::land::market::Market>, rec: &ParcelRecord, pre: &[PreLet]) -> Vec<Tenant> {
+/// movePreleasedIn: the firms that pre-let a delivery take possession. A company of the town's leaves the space it waited
+/// in and comes with its people and its books; one that is no longer on the looking list does not come.
+fn move_preleased_in(s: &mut GameState, m: Option<&crate::land::market::Market>, rec: &ParcelRecord, pre: &[PreLet]) -> Vec<Tenant> {
     let mut out: Vec<Tenant> = Vec::new();
     let cond_idx = crate::land::value::opening_cond_idx(ord(rec.buildSpec, 0.5));
     for p in pre {
@@ -222,6 +223,7 @@ fn move_preleased_in(s: &GameState, m: Option<&crate::land::market::Market>, rec
         let left = lots::use_rentable_sf(rec, u) - out.iter().fold(0.0, |a, t| a + if t.r#use.map(|x| x.as_str()) == Some(u) { t.sf.0 } else { 0.0 });
         let sf = min(l.sf.0, left);
         if sf < min(l.sf.0, min_lettable_sf(rec, u)) { continue; }
+        let firm = match l.fid { Some(f) => match super::signing::seeker_signed(s, f.0) { Some(t) => Some(t), None => continue }, None => None };
         let mkt = rent::use_rent_psf_yr(rec, &s.econ, "good", u, Some(cond_idx));
         let mut t = street_lease(s, m, rec, "good", cond_idx, u, sf, &l.name, &l.sector, l.credit.0,
             if mkt > 0.0 { l.rentPsf.0 / mkt } else { 1.0 }, l.termM.0, l.freeM.0);
@@ -229,6 +231,14 @@ fn move_preleased_in(s: &GameState, m: Option<&crate::land::market::Market>, rec
         t.bumpPct = Some(JsNum(match l.bumpPct { Some(b) if b.0.is_finite() => b.0, _ => T::DEFAULT_BUMP_PCT }));
         // the trade it was named for
         if l.ind.is_some() { t.ind = l.ind; }
+        if let Some(f) = firm {
+            (t.fid, t.quality, t.rentBud, t.staff, t.staffSign) = (f.fid, f.quality, f.rentBud, f.staff, Some(f.staff.unwrap_or(JsNum(1.0))));
+            (t.empRef, t.empInd, t.ind, t.credit) = (f.empRef, f.empInd, f.ind, f.credit);
+            t.hcRef = Some(JsNum(firm_hc(&f)));
+            let spw = rent_spw(&mut s.econ, u);
+            if spw != 1.0 { t.spw = Some(JsNum(spw)); }
+            t.fin = f.fin;
+        }
         out.push(t);
     }
     out
@@ -251,7 +261,7 @@ fn read_lot(s: &GameState, recs: Recs, bbl: &str) -> LotRead {
 /// syncStreetRolls (streetRolls.ts) over `bbls`
 pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls: &[String]) {
     let opening = s.econ.streetRolls.is_none();
-    if s.econ.streetRolls.is_none() { s.econ.streetRolls = Some(JsMap::new()); }
+    if s.econ.streetRolls.is_none() { s.econ.streetRolls = Some(JsMap::new().into()); }
     // each lot is read first, shared out: what the loops below write (the registers, the firms looking, the pre-lets) moves
     // no record, and no lot but its own on a register
     let read: Vec<LotRead> = {
@@ -261,6 +271,7 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
     };
     let market = land::market_of(&s.econ);
     let month = s.month.0;
+    let mut opened: Vec<(&String, &ParcelRecord, Vec<PreLet>)> = Vec::new();
     for (bbl, lot) in bbls.iter().zip(&read) {
         let has = lot.on_firms;
         if !lot.firms || has {
@@ -292,14 +303,18 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
             s.econ.streetRolls.as_mut().unwrap().set(bbl, roll);
             continue;
         }
-        let pre = s.econ.preleased.as_mut().and_then(|p| p.remove(bbl));
-        let t = match pre { Some(pre) => move_preleased_in(s, market.as_ref(), rec, &pre), None => Vec::new() };
-        s.econ.streetRolls.as_mut().unwrap().set(bbl, StreetRoll { t, vac: None, vsf: None, ready: None, ask: None, broker: None });
+        if let Some(pre) = s.econ.preleased.as_mut().and_then(|p| p.remove(bbl)) { opened.push((bbl, rec, pre)); }
+        s.econ.streetRolls.as_mut().unwrap().set(bbl, StreetRoll { t: Vec::new(), vac: None, vsf: None, ready: None, ask: None, broker: None });
     }
     if s.econ.preleased.as_ref().is_some_and(|p| p.is_empty()) { s.econ.preleased = None; }
     if let Some(sk) = s.econ.seekers.take() {
         let rolls = s.econ.streetRolls.as_ref().unwrap();
         s.econ.seekers = Some(sk.into_iter().filter(|k| k.from.as_deref().is_none_or(|f| f.is_empty() || rolls.get(f).is_some())).collect());
+    }
+    // the tenants of the buildings that opened move in once every roll, and every firm looking, is in its place
+    for (bbl, rec, pre) in opened {
+        let t = move_preleased_in(s, market.as_ref(), rec, &pre);
+        s.econ.streetRolls.as_mut().unwrap().get_mut(bbl).unwrap().t = t;
     }
     sync_flats(s, bbls, &read, opening);
     // what the player holds today, so a sale next month can carry it to the street
@@ -321,7 +336,7 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
 
 /// syncFlats: blocks of flats join and leave the street (after the town's founding)
 fn sync_flats(s: &mut GameState, bbls: &[String], read: &[LotRead], opening: bool) {
-    if s.econ.flatRolls.is_none() { s.econ.flatRolls = Some(JsMap::new()); }
+    if s.econ.flatRolls.is_none() { s.econ.flatRolls = Some(JsMap::new().into()); }
     let year = T::START_YEAR + (s.month.0 / 12.0).floor();
     for (bbl, lot) in bbls.iter().zip(read) {
         if !lot.homes { if lot.on_homes { s.econ.flatRolls.as_mut().unwrap().remove(bbl); } continue; }

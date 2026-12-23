@@ -326,6 +326,8 @@ export interface LOI {
     bbl: string;
     /** The firm from the town's looking pool, if the party came from it (streetRolls.ts). */
     fid?: number;
+    /** Where that firm comes from: in the town already, opening here from elsewhere, or starting up. */
+    origin?: "town" | "away" | "startup";
     use?: BuiltClass;
     /**
      * `expansion` is the sitting tenant asking for the space next door. It is a
@@ -422,6 +424,10 @@ export interface LOI {
         altJoint?: number;
         altPost?: number;
         altGive?: number;
+        /** with a leasing broker: what this letter opens at after the broker's bargaining, as a share of the post */
+        bid?: number;
+        /** and what the firm would have opened at with nobody bargaining */
+        firstBid?: number;
         /** the firm's worth here, in parts: mkt x cap x fit x ff - dist; joint = worth + exp - post - move + taste */
         why?: {
             mkt: number;
@@ -471,6 +477,12 @@ export interface LOI {
     openTermM?: number;
     /** The term the landlord last asked for, for the final-conversation grid. */
     askedTermM?: number;
+    /** What money costs the firm, % a year, off its own books the day it wrote. Absent on an older letter. */
+    moneyPct?: number;
+    /** The most fit-out it has a use for, $/sf. */
+    buildPsf?: number;
+    /** Why its counter took the shape it did, in plain words. */
+    counterWhy?: string;
 }
 /**
  * HOW THE TENANT ANSWERED.
@@ -1967,6 +1979,15 @@ export interface Approach {
      * before it existed, and on those the old six-month rule still applies.
      */
     coldUntilM?: number;
+    /**
+     * NOT SELLING, with the owner's own reason (engine-rs month/stance.rs Why). The owner still reads an offer you send
+     * unasked (submitBlindBid); the field goes once it stops. Absent on a door you got shut in your face.
+     */
+    no?: string;
+    /** The month this owner said it would think again, where it has one. */
+    callM?: number;
+    /** What the owner said, in its own words. */
+    say?: string;
     ask?: number;
     /** The month the number on the table was named or agreed (an accepted counter, a cut ask). Absent: `q`. */
     askM?: number;
@@ -1982,8 +2003,8 @@ export interface Approach {
     named?: boolean;
     /**
      * A private holder on the register pricing on its own floor (step 5 12d):
-     * it took the call with no refusal coin and never ends the talk for a low
-     * number — the firm's rule (ownerAnswersCall). Absent: the old path.
+     * it never ends the talk for one low number, though it stops answering after
+     * a third. Absent: a firm, which takes offence sooner.
      */
     holds?: true;
     inbound?: boolean;
@@ -2877,10 +2898,10 @@ export interface Econ {
      * closed deals say, and how much evidence there is behind it.
      */
     capRead?: Partial<Record<BuiltClass, CapRead>>;
-    /** the feet the street's firms lost to closures and departures a month, a twelve-month running mean, by floor: new firms form at that rate (streetRolls.ts) */
-    exitAvg?: Partial<Record<"office" | "retail" | "industrial", number>>;
     /** The share of each industry's island target its firms' floors held the first month the target was read (streetRolls.ts): the opening's condition, which the gap new firms form into is measured from. */
     islandHeld0?: number[];
+    /** Feet a discount store's worker takes, as the streets' trades were last counted: a save counted at other feet has its first count put in today's. */
+    storeSf?: number;
     /** The part of the floor the whole town needs (its trades' heads times feet a head) that stands on its streets, by kind of floor, taken once: every trade is due that part of its own need. */
     floorShare?: Partial<Record<"office" | "retail" | "industrial", number>>;
     /** How many names each trade's firms have been given, by industry id, so that none is given twice. */
@@ -3007,6 +3028,8 @@ export interface Econ {
     };
     /** Each trade's payroll last month, for the firms' month-on-month change. */
     tradeEmpPrev?: Partial<Record<string, number>>;
+    /** Each industry's jobs in the town, their slow mean: what its yearly growth is read against. */
+    indSlow?: number[];
     /** each trade's mean firm-specific sales change last month (streetRolls) */
     dzBar?: Partial<Record<string, number>>;
     /** the region's shed demand last month (streetRolls shed movers) */

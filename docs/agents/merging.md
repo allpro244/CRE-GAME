@@ -21,3 +21,5 @@
 | `node broadway-and-wall/tools/start-probe.mjs` | | times a real browser start |
 
 CI gate is the `smoke` job in `.github/workflows/check.yml`: tsc, the page built as the release builds it (`package:onefile`) and opened in headless Chrome (`test/page-loads.mjs`), the wrappers' Rust arms, and engine-rs `cargo test`. A Stop hook runs its fast checks on changed game code before an agent finishes. Use the `verify` skill to see a change working.
+
+Beside it, engine PRs get `month-work`: the machine instructions one month of a fixed saved game takes, against `engine-rs/regress/work.json`. Red means the change makes months over 3% more work: look for what repeats, and where the feature is worth it, record the new count with its reason in the same PR (`node tools/month-work.mjs --record "why"`, needs `valgrind`).

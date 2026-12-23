@@ -145,10 +145,22 @@ pub fn bump_of(b: Option<JsNum>) -> f64 { match b { Some(v) if v.0.is_finite() =
 pub fn recovery_of(t: &Tenant) -> &'static str { t.recovery.map_or(if t.net { "nnn" } else { "gross" }, |r| r.as_str()) }
 
 /// netEffectivePsf: a letter's rent net of free months, the allowance against the one it opened with, and its escalator
+/// at what money costs this firm: a dollar of fit-out is a dollar it need not find today, worth its level payment over the lease, up to what it has a
+/// use for; and a month free at the start is worth more than a month at the end. (An older letter has neither figure and keeps its old scale.)
 pub fn net_effective_psf(loi: &LOI, rent: f64, ti: f64, free_m: Option<f64>, bump: Option<f64>) -> f64 {
     let term = loi.termM.0;
     let years = max(1.0, term / 12.0);
     let free = max(0.0, free_m.unwrap_or(loi.freeM.0));
+    if let (Some(r), Some(cap)) = (loi.moneyPct, loi.buildPsf) {
+        let r = max(0.0, r.0 / 100.0);
+        let open_ti = loi.openTiPsf.map_or(loi.tiPsf.0, |v| v.0);
+        let bump = bump.unwrap_or_else(|| bump_of(loi.bumpPct));
+        let use_of = |x: f64| min(x, max(cap.0, open_ti));
+        let v = pow(1.0 + max(1e-6, r), -1.0 / 12.0);
+        let n = max(1.0, term);
+        let paid = pow(v, free) * (1.0 - pow(v, n)) / (1.0 - pow(v, n + free));
+        return rent * paid + (open_ti - use_of(ti)) * tm::level(r, years) + bump_premium_psf(rent, bump, term);
+    }
     let paid = tm::paid_share(term, free);
     let open_ti = loi.openTiPsf.map_or(loi.tiPsf.0, |v| v.0);
     let bump = bump.unwrap_or_else(|| bump_of(loi.bumpPct));
@@ -161,6 +173,16 @@ pub fn owner_effective_psf(loi: &LOI, rent: f64, ti: f64, free_m: Option<f64>, b
     let years = max(1.0, loi.termM.0 / 12.0);
     let bump = bump.unwrap_or_else(|| bump_of(loi.bumpPct));
     rent * tm::paid_share(loi.termM.0, max(0.0, free_m.unwrap_or(loi.freeM.0))) - ti / years + bump_premium_psf(rent, bump, loi.termM.0)
+}
+
+/// What money costs the firm that writes, and the most fit-out it has a use for: what a move into the space costs to build, up to the most the market
+/// gives over the lease; a firm that stays builds no more than the refresh it asked for. Before `stamp_reservation`, which reads both.
+pub fn stamp_money(loi: &mut LOI, e: &Econ, use_: &str, firm: Option<&Tenant>) {
+    let most = T::TI_ASK.iter().find(|x| x.0 == use_).map_or(0.0, |x| x.2) * e.costIdx.0 * max(1.0, loi.termM.0 / 12.0);
+    let build = max(loi.tiPsf.0, if loi.kind == LOIKind::Renewal { 0.0 } else { round(min(tm::move_bill_psf(e, use_), most)) });
+    let r = firm.map_or_else(|| super::tenant::usual_rate(e, Some(loi.sector.as_str()), loi.credit.0), |t| super::tenant::money_rate(e, t, build * loi.sf.0));
+    loi.moneyPct = Some(JsNum(fixed(100.0 * r, 2)));
+    loi.buildPsf = Some(JsNum(build));
 }
 
 /// stampReservation: what the letter's firm holds back, and its clock
@@ -184,6 +206,10 @@ pub fn tour_open(opt: &TourOpt, alt: Option<&DealSide>, post_eff: f64, hold: f64
     let open = settle - max(0.0, settle - now.res) * hold;
     (min(1.0, open / post_eff), res, opt.u, rp, rj)
 }
+/// WHAT A FIRM STILL HOLDS BACK AFTER A LEASING BROKER HAS BARGAINED. The broker asks the settled rent, the firm has offered
+/// its opener, and they meet in the middle, as a firm meets the player's own counter (`tenant_answer`) and as
+/// hagglers on eBay tend to (Backus, Blake, Larsen & Tadelis, QJE 2020: offers at the midpoint of the last two) [S~].
+pub fn brokered_hold(hold: f64) -> f64 { hold / 2.0 }
 
 /// absorption.ts supportableOcc: how much of the address the market will absorb
 pub fn supportable_occ(e: &Econ, rec: &ParcelRecord, use_: Option<&str>) -> f64 {
@@ -366,7 +392,7 @@ pub fn renewal_case(e: &mut Econ, rec: &ParcelRecord, h: &Holding, t: &Tenant, q
         outgrown: street::outgrown(t, ready),
         score: rent::overall_score(rec, e, Some(&use_), cond_idx),
         mkt: rent::use_rent_psf_yr(rec, e, h.condition.as_str(), &use_, cond_idx),
-        term_m: lr::chosen_term_m(e, t.credit.0, t.sector.as_str()),
+        term_m: lr::firm_term_m(e, t),
         use_,
     }
 }
@@ -379,13 +405,13 @@ pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord,
     // it has answered: its notice, or its letter on the desk
     let said = |p: f64, why: &str| RenewalRead { p, why: vec![why.to_string()], outgrown: None };
     if let Some(why) = t.nonRenewWhy.as_deref().filter(|_| t.nonRenewM.is_some()).or(t.leavingFor.as_deref()).filter(|x| !x.is_empty()) { return said(0.0, why); }
-    if s.lois.iter().any(|l| l.bbl == h.bbl && l.kind == LOIKind::Renewal && l.name == t.name && l.tenantIdx.map(|i| i.0) == Some(ti as f64)) { return said(1.0, "they have written to renew"); }
+    if s.lois.iter().any(|l| l.bbl == h.bbl && l.kind == LOIKind::Renewal && l.name == t.name && l.tenantIdx.map(|i| i.0) == Some(ti as f64)) { return said(1.0, "renewal LOI received"); }
     let case = renewal_case(&mut s.econ, rec, h, &t, s.month.0);
     let o = sm::stay_odds(s, dv, &t, rec, &case);
     let why = match o.goes {
-        None => "staying looks like their best deal".to_string(),
+        None => "no better option found".to_string(),
         // nobody has made them an offer yet
-        Some(sm::Goes::Better(at)) => format!("they would be better off at {at}"),
+        Some(sm::Goes::Better(at)) => format!("better deal available at {at}"),
         Some(g) => g.line(),
     };
     RenewalRead { p: o.p, why: vec![why], outgrown: if case.outgrown { Some(case.need) } else { None } }

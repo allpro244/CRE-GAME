@@ -247,7 +247,7 @@ func _ws_poll() -> void:
 	if ws_server.is_connection_available():
 		ws_peer = WebSocketPeer.new()
 		ws_peer.inbound_buffer_size = 64 * 1024 * 1024      # (the city arrives as one message)
-		ws_peer.outbound_buffer_size = ws_peer.inbound_buffer_size  # native new games and months return the entire state
+		ws_peer.outbound_buffer_size = 256 * 1024 * 1024    # (two months of a large town at once are 73 MB; what does not fit is lost without a word)
 		ws_peer.max_queued_packets = 4096
 		ws_peer.accept_stream(ws_server.take_connection())
 	if ws_peer == null:

@@ -26,16 +26,15 @@ export function useLeaveGame(): [leave: (then: () => void) => void, card: ReactN
   const go = () => { setThen(null); then(); };
   return [leave, (
     <div className="modal-backdrop">
-      <div className="modal" role="alertdialog" aria-label="Your current game is not saved">
-        <div className="modal-kicker">Before you go on</div>
-        <div className="modal-title">Your current game is not saved</div>
+      <div className="modal" role="alertdialog" aria-label="Current game is not saved">
+        <div className="modal-title">Current game is not saved</div>
         <div className="modal-sub">
-          {at.ironman ? `Your Ironman game (${date}) has only one save, and it will be lost.`
-            : `Your current game (${date}) is not saved under a name and will be lost. "Save it first" keeps it as ${name}.`}
+          {at.ironman ? `Ironman game, ${date}. It has one save, and continuing deletes it.`
+            : `Continuing deletes it unless you save it as ${name}.`}
         </div>
         <div className="modal-actions">
-          {!at.ironman && <button type="button" className="btn btn-buy" onClick={async () => { if (await (live ? st.saveTo(name) : st.keepAutoAs(name))) go(); }}>Save it first</button>}
-          <button type="button" className="btn btn-sell" onClick={go}>Go on</button>
+          {!at.ironman && <button type="button" className="btn btn-buy" onClick={async () => { if (await (live ? st.saveTo(name) : st.keepAutoAs(name))) go(); }}>Save and continue</button>}
+          <button type="button" className="btn btn-sell" onClick={go}>Continue without saving</button>
           <button type="button" className="btn" data-esc onClick={() => setThen(null)}>Cancel</button>
         </div>
       </div>

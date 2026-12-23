@@ -346,7 +346,7 @@
 .app .mkt-card-on { border-color: var(--accent-bright); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .app .mkt-card-name { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-md); }
 .app .mkt-card-state, .app .mkt-card-sub { color: var(--text-3); }
-.app .cand-name, .app .staff-name, .app .slot-name, .app .cand-group-head { font-family: var(--font-display); font-weight: 600; }
+.app .cand-name, .app .staff-name, .app .cand-group-head { font-family: var(--font-display); font-weight: 600; }
 .app .cand-group-head { border-bottom-color: var(--border); }
 .app .staff-row { border-top-color: var(--border); }
 .app .staff-cost, .app .cand-note { font-style: normal; color: var(--text-3); }
@@ -355,7 +355,6 @@
 
 /* list rows */
 .app .mini-list .mini-row,
-.app .slot-row,
 .app .neighbor {
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -434,52 +433,25 @@
 .app .modal-queue { font-style: normal; color: var(--text-3); }
 .app .alert-bad .alert-kicker { color: var(--neg); }
 .app .alert-good .alert-kicker { color: var(--teal); }
-.app .alert-bad .alert-detail { background: var(--neg-soft); border-color: color-mix(in srgb, var(--neg) 30%, transparent); }
-.app .alert-good .alert-detail { background: var(--teal-soft); border-color: color-mix(in srgb, var(--teal) 30%, transparent); }
-.app .alert-foot { font-style: normal; color: var(--text-3); }
+.app .alert-foot { font-style: normal; color: var(--text-2); }
+/* one or two plain lines under a card's table: what happens next, what it costs, why it cannot be signed */
+.app .modal-note { margin-top: 8px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.app .modal-note.neg { color: var(--neg); }
+.app .modal .tb b { color: var(--text); }
+.app .modal .tb .neg b { color: inherit; }
+.app .alert-card .tb { margin-top: 8px; }
 
 /* A GROUND LEASE MUST NOT LOOK LIKE A LEASE (owner, Oct 2026: "I got offered a
-   ground lease but thought it was a regular lease"). Every other card is the
-   same surface with a coloured edge; this one is earth — an ochre-and-umber
-   striped banner across the top, a heavy umber edge, a parchment sheet and a
-   dark-earth backdrop — in both themes, so it cannot be read at a glance as a
-   tenant signing for a suite. The colours are fixed rather than themed for
-   exactly that reason: it is meant to look like nothing else in the game. */
-.app .alert-back.alert-tint-ground { background: rgba(52, 36, 14, 0.74); }
-.app .alert-card.alert-ground {
-  border-left: 1px solid #6b4a1c;
-  background: #efe3c8; color: #2b2112;
-  padding-top: 0;
-}
+   ground lease but thought it was a regular lease"): a solid band across the
+   top of the card names it, which no other card has. */
+.app .alert-card.alert-ground { padding-top: 0; }
 .app .alert-ground .ground-banner {
   margin: 0 calc(-1 * var(--sp-6)) var(--sp-4);
-  padding: 12px var(--sp-6) 11px;
-  background: #6b4a1c;
-  color: #fbf3df;
-  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 8px var(--sp-6);
+  background: var(--text);
+  color: var(--surface-1);
+  font: 600 var(--fs-md)/1.3 var(--font-ui);
 }
-.app .ground-banner-word {
-  font-family: var(--font-display); font-size: 20px; font-weight: 700;
-}
-.app .ground-banner-sub { font-size: 12px;opacity: 0.92; }
-.app .alert-ground .alert-kicker { color: #6b4a1c; }
-.app .alert-ground .modal-title,
-.app .alert-ground .alert-body { color: #2b2112; }
-.app .alert-ground .modal-sub,
-.app .alert-ground .alert-foot { color: #5a4a30; }
-.app .alert-ground .alert-detail {
-  background: rgba(107, 74, 28, 0.12); border: 1px solid rgba(107, 74, 28, 0.42); color: #2b2112;
-}
-.app .alert-ground .modal-actions { background: #e3d3ad; border-top-color: rgba(107, 74, 28, 0.35); }
-.app .ground-terms {
-  margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px;
-  padding: 10px 12px; border: 1px dashed #8c6526; border-radius: var(--radius-sm, 3px);
-  background: rgba(255, 250, 236, 0.6);
-}
-.app .ground-terms > div { display: flex; flex-direction: column; gap: 1px; }
-.app .ground-terms span { font-size: 11px;color: #6b4a1c; font-weight: 700; }
-.app .ground-terms b { font-family: var(--font-mono, monospace); font-size: 13px; font-weight: 600; color: #2b2112; }
-@media (max-width: 560px) { .app .ground-terms { grid-template-columns: 1fr; } }
 
 /* ---------- toasts ---------- */
 .app .toast-stack { top: calc(var(--topbar-h, 56px) + 12px); left: calc(50% + var(--rail-w, 0px) / 2); }
@@ -564,5 +536,6 @@
 .tb-fold:hover, .tb-link:focus-visible { background: var(--surface-2); }
 .tb-group { display: flex; flex-direction: column; gap: 16px; }
 .tb-scroll { overflow-x: auto; }
+@media (max-width: 1400px) { .pf-bench .tb-land { font-size: 12px; } .pf-bench .tb-land :is(th, td) { padding-right: 5px; } }
 .app .tb-pick input[type="radio"] { accent-color: var(--primary); }
 .tb-fold u { font-weight: 400; text-underline-offset: 2px; }

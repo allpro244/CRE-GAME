@@ -210,14 +210,14 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
         let need = -s.rivals[i].cash.0 + round(aum * 0.004);
         let got = if workout::recallable(s, &s.rivals[i]) >= -s.rivals[i].cash.0 { workout::call_capital(s, i, need) } else { 0.0 };
         if got > 0.0 && s.rivals[i].cash.0 >= 0.0 && econ::news_chance(s, &format!("call:{id}"), 0.2) {
-            let text = format!("Capital call · {} · {} from partners; no forced sale.", s.rivals[i].name, money(got));
+            let text = format!("Capital call · {} · {} from partners. No forced sale.", s.rivals[i].name, money(got));
             news(s, NewsItemKind::Event, text);
         }
         if s.rivals[i].cash.0 < 0.0 && stress % 2.0 == 0.0 && !s.rivals[i].bbls.is_empty() && !market_asset_to_raise(s, town, i, need) {
             maturities::list_short_sale(s, town, i, None);
         }
         if stress >= T::NOTICE_M && (stress - T::NOTICE_M) % 3.0 == 0.0 && !s.rivals[i].bbls.is_empty() {
-            maturities::deed_in_lieu(s, town, i, &format!("They have missed {} months of loan payments and could not catch up.", crate::fmt::number_to_string(stress)), None);
+            maturities::deed_in_lieu(s, town, i, &format!("The borrower was {} months in arrears.", crate::fmt::number_to_string(stress)), None);
         }
         if stress > T::NOTICE_M + T::FORECLOSE_M {
             let mut r = s.rivals[i].clone();
@@ -233,9 +233,9 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
             let n = r.bbls.len();
             let st = crate::fmt::number_to_string(r.stressMs.map_or(0.0, |v| v.0));
             let text = if n > 0 {
-                format!("{} is finished: {n} building{} to the lenders. No payment in {st} months; partners stopped answering; no extension. Receiver sales to follow.", r.name, plural(n))
+                format!("{} has failed. {n} building{} to the lenders after {st} months without a payment. No partner capital, no extension. Receiver sales to follow.", r.name, plural(n))
             } else {
-                format!("{} is wound up. Last building handed back earlier; {st} months behind on its loans, nothing left for the receiver.", r.name)
+                format!("{} has failed. Its last building was already back with the lender. {st} months in arrears, no assets left for the receiver.", r.name)
             };
             news(s, NewsItemKind::Warn, text);
         }
@@ -259,7 +259,7 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
             firmend::return_capital(s, &mut r, memo);
             r.failedM = Some(s.month);
             r.endReason = Some(RivalEndReason::WoundUp);
-            let text = format!("{} has wound up. Last building sold, debt clear; remaining capital returned to partners.", r.name);
+            let text = format!("{} has wound up. Last building sold, debt repaid, remaining capital returned to partners.", r.name);
             s.rivals[i] = r;
             news(s, NewsItemKind::Event, text);
         }

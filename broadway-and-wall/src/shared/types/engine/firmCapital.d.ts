@@ -27,7 +27,7 @@ export interface FirmCapital {
     milestonesHit: number;
     milestonesTotal: number;
 }
-export declare const TIER_LABEL: readonly ["Startup shop", "Known locally", "Established firm", "Institutional name", "City fixture", "Legacy house"];
+export declare const TIER_LABEL: readonly ["New firm", "Local firm", "Established firm", "Institutional firm", "Major owner", "Market leader"];
 /**
  * Pure readout — no RNG, no mutation. Safe on every render.
  */

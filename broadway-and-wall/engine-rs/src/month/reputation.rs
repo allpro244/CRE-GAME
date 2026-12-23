@@ -147,7 +147,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         else { ev *= size * UNREALISED_WEIGHT * concentration(d.eqIn.0 / max(1.0, managed + held_book), false); }
         ev *= T::OWN_WEIGHT;
         out.push(Ev { m: s.month.0, ev, size: if ev > 0.0 { size * UNREALISED_WEIGHT } else { 0.0 }, investor: false, misconduct: false,
-            kind: "own", label: format!("{}x so far on a building you hold, at its appraised value", to_fixed(d.mult.0, 2)) });
+            kind: "own", label: format!("{}x unrealized, at appraisal", to_fixed(d.mult.0, 2)) });
     }
     {
         let implied = |eq: f64| if eq > T::REF_EQUITY * level { min(10.0, (2.0 * log2(eq / (T::REF_EQUITY * level))).floor()) } else { 0.0 };
@@ -156,7 +156,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         let fill = if nw > start { max(0.0, implied(nw) - implied(start)) } else { 0.0 };
         let size = size_weight(0.15 * nw, level);
         let mut i = 0.0;
-        while i < fill { out.push(Ev { m: s.month.0, ev: 4.0 * size * T::OWN_WEIGHT, size, investor: false, misconduct: false, kind: "derived", label: "the record the firm's growth implies".into() }); i += 1.0; }
+        while i < fill { out.push(Ev { m: s.month.0, ev: 4.0 * size * T::OWN_WEIGHT, size, investor: false, misconduct: false, kind: "derived", label: "Track record implied by the firm's growth".into() }); i += 1.0; }
     }
     for c in closed {
         if c.recap != Some(true) || !(c.lpIn.0 > 0.0) { continue; }
@@ -198,7 +198,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
     for (_, w) in s.syndications.as_ref().map_or(&[][..], |m| &m.0[..]) {
         let n = w.flags.as_ref().map_or(0, |f| f.len()) as f64;
         if n > 0.0 { out.push(Ev { m: s.month.0, ev: max(-10.0, -3.0 * n), size: 0.0, investor: false, misconduct: false, kind: "warning",
-            label: format!("Investor report flags on a live deal: {}", w.flags.as_deref().unwrap_or(&[]).iter().map(|f| match f.as_str() { "late" => "late delivery", "over" => "over budget", "leaseup" => "income short of the pitch", "dist" => "nothing paid out in a year", x => x }).collect::<Vec<_>>().join(", ")) }); }
+            label: format!("Investor report flags on a live deal: {}", w.flags.as_deref().unwrap_or(&[]).iter().map(|f| match f.as_str() { "late" => "late delivery", "over" => "over budget", "leaseup" => "income below projections", "dist" => "no distributions in a year", x => x }).collect::<Vec<_>>().join(", ")) }); }
     }
     for c in &s.sponsor.events {
         let inside = s.exits.iter().any(|e| e.address == c.address && (e.soldM.0 - c.m.0).abs() <= 3.0 && e.irr.is_some());
@@ -369,7 +369,7 @@ pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
     let mut rows: Vec<serde_json::Value> = Vec::new();
     let row = |label: &str, have: String, need: String, ok: bool| serde_json::json!({ "label": label, "have": have, "need": need, "ok": ok });
     let f1 = |x: f64| to_fixed(x, 1);
-    if sc.misconduct { rows.push(row("Misconduct on the record", "live".into(), "faded (20 years)".into(), false)); }
+    if sc.misconduct { rows.push(row("Misconduct", "On record".into(), "Clear after 20 yr".into(), false)); }
     // (score, n, deals, inv, fund) the floor of each band (floorBand)
     let floor: Option<(f64, f64, f64, f64, bool)> = match next {
         "Questioned" => Some((-40.0, 0.0, 0.0, 0.0, false)), "Unknown" => Some((-10.0, 0.0, 0.0, 0.0, false)), "Emerging" => Some((10.0, 0.0, 0.0, 0.0, false)),
@@ -377,13 +377,13 @@ pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
         _ => None,
     };
     if let Some((score, fnn, deals, inv, fund)) = floor {
-        rows.push(row("Track-record score", f1(sc.score), format!("{}+", n(score)), sc.score >= score));
+        rows.push(row("Investor score", f1(sc.score), format!("{}+", n(score)), sc.score >= score));
         if fnn != 0.0 { rows.push(row("Experience (deals weighted by size)", f1(sc.n), format!("{}+", n(fnn)), sc.n >= fnn)); }
-        if deals != 0.0 { rows.push(row("Good deals (sold, or held 2+ years, at appraised value)", n(sc.deals), format!("{}+", n(deals)), sc.deals >= deals)); }
+        if deals != 0.0 { rows.push(row("Profitable deals, sold or held 2+ yr", n(sc.deals), format!("{}+", n(deals)), sc.deals >= deals)); }
         if inv != 0.0 {
             let long_own = sc.n >= 12.0 && sc.deals >= 6.0;
-            rows.push(row("\u{2026}one with outside investors, or 6+ deals and 12+ experience on your own",
-                format!("{} with investors \u{b7} {} deals, {}", n(sc.inv), n(sc.deals), f1(sc.n)), "1+ \u{b7} or 6+ and 12+".into(), sc.inv >= inv || long_own));
+            rows.push(row("1 investor deal, or 6 deals and 12 experience",
+                format!("{} investor, {} total, {} experience", n(sc.inv), n(sc.deals), f1(sc.n)), "1+, or 6+ and 12+".into(), sc.inv >= inv || long_own));
         }
         if fund {
             let ok = s.fundHistory.as_deref().unwrap_or(&[]).iter().any(returned_capital);
@@ -395,7 +395,7 @@ pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
         let mut r = 1.0;
         while r <= of { if band_idx(rank_band(r, of)) >= band_idx(next) { cut = r; } r += 1.0; }
         let best = min(me.rank, me.size_rank);
-        rows.push(row("Rank among the city's firms (record or size)", format!("#{} by record \u{b7} #{} by size", n(me.rank), n(me.size_rank)), format!("#{} or better on either", n(cut)), best <= cut));
+        rows.push(row("City rank, record or size", format!("#{} by record, #{} by size", n(me.rank), n(me.size_rank)), format!("#{} or better", n(cut)), best <= cut));
     }
     serde_json::json!({ "next": next, "rows": rows })
 }

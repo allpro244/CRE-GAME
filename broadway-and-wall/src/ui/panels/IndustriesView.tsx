@@ -43,7 +43,7 @@ export function Industries() {
   }, [focus, picks]);
   const rows = economyByIndustry(game);
   if (!rows) {
-    return <div className="hint">The list of firms opens next month.</div>;
+    return <div>Industry data starts next month.</div>;
   }
   const yours = yourTenantsByIndustry(game);
   // heads are the jobs firms want; econ.jobs is the ones with someone in them (econ.rs jobVac)
@@ -54,12 +54,11 @@ export function Industries() {
   return (
     <div>
       <TownTrades rows={rows} />
-      <div className="page-section" title="Click a type to see its industries, and an industry to see who it buys from and sells to. Sales are last month's at a yearly rate. The rest of the jobs are open: firms are looking for people.">Industries · {k(jobs)} jobs{game.econ.jobs !== undefined && `, ${k(game.econ.jobs)} filled`} · {usd(out * 12)} sales a year · {(ex / (out || 1) * 100).toFixed(0)}% sold out of town · {firms.toLocaleString()} firms</div>
-      <table className="tbl">
+      <div className="tb-scroll"><table className="tb">
         <thead>
           <tr>
-            <th>Industry</th><th className="num">Jobs</th><th className="num">Sales a year</th><th className="num" title="Share of its sales to buyers outside the town">Sold out of town</th>
-            <th className="num" title="Profit as a share of sales, before interest on its debts">Margin</th><th title="Sales over the last twelve months">Sales, 12 months</th><th className="num">Firms</th><th className="num">Your tenants</th>
+            <th>Industry</th><th className="n">Jobs</th><th className="n">Sales, a year</th><th className="n">Exported</th>
+            <th className="n">Margin</th><th>Sales, 12 mo</th><th className="n">Firms</th><th className="n">Your tenants</th><th className="n">Leased</th>
           </tr>
         </thead>
         <tbody>
@@ -78,19 +77,20 @@ export function Industries() {
             const tChg = tX.length >= 2 && tX[0] > 0 ? tX[tX.length - 1] / tX[0] - 1 : null;
             return [
             <tr key={`g-${g}`} className="ind-row" onClick={() => { if (isOpen && mine.some((r) => r.id === focus)) open(null); setShown({ ...shown, [g]: !isOpen }); }}>
-              <td>{isOpen ? "▾" : "▸"} {g}{mine.length > 1 ? ` (${mine.length})` : ""}</td>
-              <td className="num">{k(mine.reduce((a, r) => a + r.heads, 0))}</td>
-              <td className="num">{usd(tOut * 12)}</td>
-              <td className="num">{(tEx / (tOut || 1) * 100).toFixed(0)}%</td>
-              <td className={"num" + (tMargin < 0 ? " neg" : "")}>{Number.isFinite(tMargin) ? (tMargin * 100).toFixed(1) + "%" : "—"}</td>
+              <td><button type="button" className="tb-link" aria-expanded={isOpen}>{g}{mine.length > 1 ? `, ${mine.length}` : ""}</button></td>
+              <td className="n">{k(mine.reduce((a, r) => a + r.heads, 0))}</td>
+              <td className="n">{usd(tOut * 12)}</td>
+              <td className="n">{(tEx / (tOut || 1) * 100).toFixed(0)}%</td>
+              <td className={"n" + (tMargin < 0 ? " neg" : "")}>{Number.isFinite(tMargin) ? (tMargin * 100).toFixed(1) + "%" : ""}</td>
               <td>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <Spark pts={tX} w={64} h={16} />
                   <span className={"mono" + (tChg !== null && tChg < 0 ? " neg" : "")} style={{ fontSize: 11 }}>{tChg === null ? "" : pctSigned(tChg)}</span>
                 </span>
               </td>
-              <td className="num">{mine.reduce((a, r) => a + r.firms, 0)}</td>
-              <td className="num">{tYours.firms ? <span className="ind-yours">{tYours.firms} · {k(tYours.sf)} sf</span> : "—"}</td>
+              <td className="n">{mine.reduce((a, r) => a + r.firms, 0)}</td>
+              <td className="n">{tYours.firms || ""}</td>
+              <td className="n">{tYours.firms ? sf(tYours.sf) : ""}</td>
             </tr>,
             ...(!isOpen ? [] : mine.sort((a, b) => b.heads - a.heads).map((r) => {
               const tr = industryTrend(game, INDUSTRY_INDEX[r.id]);
@@ -98,56 +98,56 @@ export function Industries() {
               const y = yours.get(r.id);
               return (
                 <tr key={r.id} className={"ind-row" + (focus === r.id ? " on" : "")} onClick={() => open(focus === r.id ? null : r.id)}>
-                  <td>{"\u00a0\u00a0\u00a0"}{r.label}</td>
-                  <td className="num">{k(r.heads)}</td>
-                  <td className="num">{usd(r.output * 12)}</td>
-                  <td className="num">{(r.exportShare * 100).toFixed(0)}%</td>
-                  <td className={"num" + (r.margin < 0 ? " neg" : "")}>{Number.isFinite(r.margin) ? (r.margin * 100).toFixed(1) + "%" : "—"}</td>
+                  <td className="i"><button type="button" className="tb-link">{r.label}</button></td>
+                  <td className="n">{k(r.heads)}</td>
+                  <td className="n">{usd(r.output * 12)}</td>
+                  <td className="n">{(r.exportShare * 100).toFixed(0)}%</td>
+                  <td className={"n" + (r.margin < 0 ? " neg" : "")}>{Number.isFinite(r.margin) ? (r.margin * 100).toFixed(1) + "%" : ""}</td>
                   <td>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                       <Spark pts={tr.x} w={64} h={16} />
                       <span className={"mono" + (chg !== null && chg < 0 ? " neg" : "")} style={{ fontSize: 11 }}>{chg === null ? "" : pctSigned(chg)}</span>
                     </span>
                   </td>
-                  <td className="num">{r.firms}</td>
-                  <td className="num">{y ? <span className="ind-yours">{y.firms} · {k(y.sf)} sf</span> : "—"}</td>
+                  <td className="n">{r.firms}</td>
+                  <td className="n">{y?.firms ?? ""}</td>
+                  <td className="n">{y ? sf(y.sf) : ""}</td>
                 </tr>
               );
             })),
             ];
           })}
         </tbody>
-      </table>
+        <tfoot>
+          <tr><td>Total{game.econ.jobs !== undefined ? `, ${k(game.econ.jobs)} jobs filled` : ""}</td><td className="n">{k(jobs)}</td><td className="n">{usd(out * 12)}</td><td className="n">{(ex / (out || 1) * 100).toFixed(0)}%</td><td /><td /><td className="n">{firms.toLocaleString()}</td><td /><td /></tr>
+        </tfoot>
+      </table></div>
       <div ref={chain} style={{ scrollMarginTop: 70 }}>{focus && INDUSTRY_IDS.includes(focus) && <SupplyChain id={focus} />}</div>
     </div>
   );
 }
 
-function FlowList({ flows, total, out, max = 8 }: { flows: Flow[]; total: number; out?: boolean; max?: number }) {
+function FlowList({ flows, total, head, max = 8 }: { flows: Flow[]; total: number; head: string; max?: number }) {
   useNativeReads();
   const open = goIndustry;
-  const top = flows.slice(0, max);
-  const big = top[0]?.v || 1;
+  const local = flows.some((f) => f.local !== undefined);
   const rest = flows.slice(max).reduce((a, f) => a + f.v, 0);
   return (
-    <div className="ind-flow">
-      {top.map((f) => (
-        <div key={f.key} style={{ display: "contents" }}>
-          <div className="ind-flow-name" title={f.label}>
-            <div className={"ind-flow-bar" + (out ? " out" : "")} style={{ width: `${(f.v / big) * 100}%` }} />
-            <span>
-              {f.ind ? <button type="button" className="biz-link" onClick={() => open(f.ind!)}>{f.label}</button> : f.label}
-              {f.local !== undefined && f.v > 0 && <span className="dim"> · {(f.local / f.v * 100).toFixed(0)}% local</span>}
-            </span>
-          </div>
-          <div className="ind-flow-v">{usd(f.v * 12)} <span className="dim">{(f.v / (total || 1) * 100).toFixed(0)}%</span></div>
-        </div>
-      ))}
-      {rest > 0 && <>
-        <div className="ind-flow-name dim"><span>{flows.length - max} more</span></div>
-        <div className="ind-flow-v dim">{usd(rest * 12)}</div>
-      </>}
-    </div>
+    <table className="tb">
+      <thead><tr><th>{head}</th>{local && <th className="n">Local</th>}<th className="n">Share</th><th className="n">A year</th></tr></thead>
+      <tbody>
+        {flows.slice(0, max).map((f) => (
+          <tr key={f.key}>
+            <td>{f.ind ? <button type="button" className="tb-link" onClick={() => open(f.ind!)}>{f.label}</button> : f.label}</td>
+            {local && <td className="n">{f.local !== undefined && f.v > 0 ? `${(f.local / f.v * 100).toFixed(0)}%` : ""}</td>}
+            <td className="n">{(f.v / (total || 1) * 100).toFixed(0)}%</td>
+            <td className="n">{usd(f.v * 12)}</td>
+          </tr>
+        ))}
+        {rest > 0 && <tr><td>{flows.length - max} more</td>{local && <td />}<td className="n">{(rest / (total || 1) * 100).toFixed(0)}%</td><td className="n">{usd(rest * 12)}</td></tr>}
+      </tbody>
+      <tfoot><tr><td>Total</td>{local && <td />}<td /><td className="n">{usd(total * 12)}</td></tr></tfoot>
+    </table>
   );
 }
 
@@ -165,37 +165,29 @@ function SupplyChain({ id }: { id: IndustryId }) {
   const yourFirms = named.filter((f) => places.get(f.fid)?.own);
   const shown = [...yourFirms, ...named.filter((f) => !places.get(f.fid)?.own)].slice(0, 10);
   return (
-    <div className="page-section" style={{ marginTop: 14 }}>
-      <div className="page-section-head" title={`What this industry buys and sells, at last month's rate for a year. "Local" is the share bought from firms in town.`}>
-        {INDUSTRIES[id].label} · {usd(sc.output * 12)} sales a year
-        {y && <span className="ind-yours"> · your tenants: {y.firms} firm{y.firms === 1 ? "" : "s"}, {k(y.sf)} sf, {usd(y.rentYr)} rent a year</span>}
-      </div>
+    <div className="page-section" style={{ marginTop: 16 }}>
+      <div className="page-section-head">{INDUSTRIES[id].label}</div>
+      {y && <div>Your tenants: {y.firms}, {sf(y.sf)}, {usd(y.rentYr)} rent a year</div>}
       <div className="ind-chain">
-        <div>
-          <div className="biz-lab">Buys from · {usd(buyTot * 12)} a year</div>
-          <FlowList flows={sc.buys} total={buyTot} />
-        </div>
-        <div>
-          <div className="biz-lab">Sells to · {usd(sellTot * 12)} a year</div>
-          <FlowList flows={sc.sells} total={sellTot} out />
-        </div>
+        <FlowList flows={sc.buys} total={buyTot} head="Buys from" />
+        <FlowList flows={sc.sells} total={sellTot} head="Sells to" />
       </div>
-      <div className="biz-lab" style={{ marginTop: 12 }}>{shown.length < named.length ? `${shown.length} of ${named.length} named firms shown` : `${named.length} named firm${named.length === 1 ? "" : "s"}`}{offMap ? ` · ${offMap} more off the map` : ""}</div>
-      <table className="tbl">
-        <thead><tr><th>Firm</th><th className="num">Sales a year</th><th className="num">Jobs</th><th>Where</th></tr></thead>
+      <table className="tb" style={{ marginTop: 16 }}>
+        <thead><tr><th>Firm{shown.length < named.length ? `, top ${shown.length} of ${named.length}` : ""}</th><th className="n">Sales, a year</th><th className="n">Jobs</th><th className="n">Leased</th></tr></thead>
         <tbody>
           {shown.map((f) => {
             const p = places.get(f.fid);
             return (
               <tr key={f.fid}>
-                <td>{p ? <BizLink t={p.t} /> : `Firm ${f.fid}`}{p?.own && <span className="ind-yours"> · yours</span>}</td>
-                <td className="num">{usd(f.rev * 12)}</td>
-                <td className="num">{Math.round(f.heads).toLocaleString()}</td>
-                <td className="dim">{p?.looking ? "looking for space" : p ? sf(p.t.sf) : ""}</td>
+                <td>{p ? <BizLink t={p.t} /> : `Firm ${f.fid}`}{p?.own && ", your tenant"}</td>
+                <td className="n">{usd(f.rev * 12)}</td>
+                <td className="n">{Math.round(f.heads).toLocaleString()}</td>
+                <td className="n">{p?.looking ? "Seeking space" : p?.next && !p.bbl ? "Signed, not in yet" : p ? sf(p.t.sf) : ""}</td>
               </tr>
             );
           })}
-          {!shown.length && <tr><td colSpan={4} className="dim">No named firms: this industry works off the map.</td></tr>}
+          {offMap > 0 && <tr><td colSpan={4}>{offMap} more outside the map</td></tr>}
+          {!shown.length && !offMap && <tr><td colSpan={4}>None</td></tr>}
         </tbody>
       </table>
     </div>
@@ -217,32 +209,36 @@ export function RentExposure({ holding }: { holding: Holding }) {
   const buyers = ex.byBuyer.slice(0, 3);
   return (
     <div className="rent-exposure">
-      <div>
-        Rent by tenant industry:{" "}
-        {ind.map((f, i) => (
-          <span key={f.key}>{i > 0 && " · "}<b>{(f.v * 100).toFixed(0)}%</b>{" "}
-            <button type="button" className="biz-link" onClick={() => open(f.key)}>{shortInd(f.key as IndustryId)}</button>
-            <WhyButton id={industryWhy(game, f.key)} />
-          </span>
-        ))}
-      </div>
-      <div>
-        Rent rests on tenants' sales to:{" "}
-        {buyers.map((f, i) => (
-          <span key={f.key}>{i > 0 && " · "}<b>{(f.v * 100).toFixed(0)}%</b>{" "}
-            {f.ind ? <button type="button" className="biz-link" onClick={() => open(f.key)}>{shortInd(f.ind)}</button> : f.label}
-            <WhyButton id={f.ind ? industryWhy(game, f.ind) : whyLatest(game, "town", 3)} />
-          </span>
-        ))}
-        {ex.covered < ex.rentYr * 0.995 && <span className="dim"> · of the {((ex.covered / (ex.rentYr || 1)) * 100).toFixed(0)}% of rent from firms whose sales we know</span>}
-      </div>
+      <table className="tb">
+        <thead><tr><th>Rent by tenant industry</th><th className="n">Share</th></tr></thead>
+        <tbody>
+          {ind.map((f) => (
+            <tr key={f.key}>
+              <td><button type="button" className="tb-link" onClick={() => open(f.key)}>{shortInd(f.key as IndustryId)}</button> <WhyButton id={industryWhy(game, f.key)} /></td>
+              <td className="n">{(f.v * 100).toFixed(0)}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table className="tb">
+        <thead><tr><th>Who those tenants sell to</th><th className="n">Share</th></tr></thead>
+        <tbody>
+          {buyers.map((f) => (
+            <tr key={f.key}>
+              <td>{f.ind ? <button type="button" className="tb-link" onClick={() => open(f.key)}>{shortInd(f.ind)}</button> : f.label.charAt(0).toUpperCase() + f.label.slice(1)} <WhyButton id={f.ind ? industryWhy(game, f.ind) : whyLatest(game, "town", 3)} /></td>
+              <td className="n">{(f.v * 100).toFixed(0)}%</td>
+            </tr>
+          ))}
+          {ex.covered < ex.rentYr * 0.995 && <tr><td>Rent with sales data</td><td className="n">{((ex.covered / (ex.rentYr || 1)) * 100).toFixed(0)}%</td></tr>}
+        </tbody>
+      </table>
     </div>
   );
 }
 
 /** Which buildings an industry's people work in. */
 const FILLS: Record<string, string> = {
-  office: "Offices", retail: "Shops", "industrial-mfg": "Factories", "industrial-warehouse": "Warehouses", special: "Its own sites",
+  office: "Offices", retail: "Retail", "industrial-mfg": "Factories", "industrial-warehouse": "Warehouses", special: "Special purpose",
 };
 
 /**
@@ -265,31 +261,24 @@ function TownTrades({ rows }: { rows: NonNullable<ReturnType<typeof economyByInd
     .slice(0, 8);
   if (!top.length) return null;
   return (
-    <div className="page-section" style={{ marginBottom: 12 }}>
-      <div className="page-section-head">What this town does</div>
-      <div className="hint" style={{ marginBottom: 6 }}>
-        The industries this town has more of than the country does, and the buildings their people fill. When one grows, it fills
-        space. When one shrinks, that space empties.
-      </div>
-      <table className="tbl">
-        <thead>
-          <tr><th>Industry</th><th className="num" title="Its share of the jobs here against its share across the country">Against the country</th><th className="num">Jobs here</th><th className="num">US jobs trend</th><th>Fills</th></tr>
-        </thead>
-        <tbody>
-          {top.map((r) => {
-            const tr = NAT_TREND[r.id] ?? 0;
-            return (
-              <tr key={r.id}>
-                <td>{INDUSTRIES[r.id].label}</td>
-                <td className="num mono">{r.lq.toFixed(1)}×</td>
-                <td className="num mono">{k(r.jobs)}</td>
-                <td className={"num mono" + (tr < 0 ? " neg" : "")} title="How fast it added or lost jobs across the country from 1990 to 2019. It drifts toward the average over the years.">{pctSigned(tr, 1)} a year</td>
-                <td>{FILLS[INDUSTRIES[r.id].space] ?? INDUSTRIES[r.id].space}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <table className="tb" style={{ marginBottom: 16 }}>
+      <thead>
+        <tr><th>Specialty industries</th><th className="n">Job share vs US</th><th className="n">Jobs</th><th className="n">US job growth, a year, 1990 to 2019</th><th>Space</th></tr>
+      </thead>
+      <tbody>
+        {top.map((r) => {
+          const tr = NAT_TREND[r.id] ?? 0;
+          return (
+            <tr key={r.id}>
+              <td>{INDUSTRIES[r.id].label}</td>
+              <td className="n">{r.lq.toFixed(1)}x</td>
+              <td className="n">{k(r.jobs)}</td>
+              <td className={"n" + (tr < 0 ? " neg" : "")}>{pctSigned(tr, 1)}</td>
+              <td>{FILLS[INDUSTRIES[r.id].space] ?? INDUSTRIES[r.id].space}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

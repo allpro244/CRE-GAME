@@ -231,13 +231,13 @@ fn opening_of(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, c: &De
     }
 }
 
-/// The month's new calls. An owner's answer (its draw on "calls" with it) and a firm's opening read no talk, door or
+/// The month's new calls. An owner's answer and a firm's opening read no talk, door or
 /// named ask, which is all that an opened approach writes: every owner answers, in the calls' order, then the openings
 /// are read, shared out over the cores, then written in that order.
 fn open_approaches(s: &mut GameState, p: &P, calls: &[DeskCall]) {
     if calls.is_empty() { return; }
     let asked: Vec<_> = calls.iter().map(|c| (&c.rec, Some(&c.held), c.r)).collect();
-    let answers = deskcalls::owners_answer(s, p, &asked, "calls");
+    let answers = deskcalls::owners_answer(s, p, &asked);
     let openings = {
         let (s, _books, town) = (&*s, room::room_memo_scope(), Town::new(s, p));
         town.read(s, |lp, recs, _| lanes::read(s, lp, recs, calls.len(), 2, |lp, recs, k| answers[k].as_ref().and_then(|ans| opening_of(s, lp, recs, &calls[k], ans))))
@@ -346,7 +346,7 @@ fn close_approach(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmen
         let text = format!("{} bought {} from {} for {} during your negotiation. Never listed. Your negotiation is closed.", rname, rec.address, held.name, super::demand::money(price));
         s.news.insert(0, NewsItem { q: month, kind: NewsItemKind::from_js("deal").unwrap(), text, bbl: None, why: None, lease: None });
     } else if near_you(s, p, &rec.district) {
-        let text = format!("{} bought {} off-market from {} for {}. Nobody else saw it.", rname, rec.address, held.name, super::demand::money(price));
+        let text = format!("{} bought {} off-market from {} for {}.", rname, rec.address, held.name, super::demand::money(price));
         s.news.insert(0, NewsItem { q: month, kind: NewsItemKind::from_js("deal").unwrap(), text, bbl: None, why: None, lease: None });
     }
     true

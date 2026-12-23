@@ -169,8 +169,8 @@ pub(super) fn push_leaver(s: &mut GameState, r: &Rival, p: &Person, why: Founder
         }),
     });
     let text = if why == FounderBidWhy::Blocked {
-        format!("{} is leaving {} to raise a fund in their own name, with no seat to rise to while the new fund invests.", p.name, r.name)
-    } else { format!("{}, out of {}, is raising a fund on the record they made there.", p.name, r.name) };
+        format!("{} is leaving {} to raise a fund in their own name. The current fund has no open partner seat while it invests.", p.name, r.name)
+    } else { format!("{}, out of {}, is raising a fund on their track record there.", p.name, r.name) };
     news(s, NewsItemKind::Info, text);
     let lt = if why == FounderBidWhy::Blocked { format!("{} left to found a firm of their own", p.name) } else { format!("{} went out to raise on the record", p.name) };
     log_firm(s, r, FirmMove::Event, lt);
@@ -239,8 +239,8 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
         return_capital(s, &mut r, memo);
         r.failedM = Some(s.month);
         r.endReason = Some(RivalEndReason::WoundUp);
-        milestone(s, &mut r, "Closed its office: no buildings, no scheme under way, and not enough in the account to keep paying for it".into());
-        news(s, NewsItemKind::Event, format!("{} has wound up. No buildings and no scheme under way; the partners closed the office.", r.name));
+        milestone(s, &mut r, "Closed its office: no buildings, no projects under way, and not enough cash to cover overhead".into());
+        news(s, NewsItemKind::Event, format!("{} has wound up. No buildings and no projects under way; the partners closed the office.", r.name));
         s.rivals[i] = r;
         return false;
     }

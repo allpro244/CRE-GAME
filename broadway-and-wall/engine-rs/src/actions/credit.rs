@@ -70,7 +70,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         "sponsorStanding" => {
             let st = pricing::sponsor_standing(s);
             let m = st.mark;
-            let label = if m < 0.25 { "clean" } else if m < 0.8 { "a mark on the record" } else if m < 1.6 { "watch-listed" } else if m < 3.0 { "shut out by all but bridge lenders" } else { "untouchable" };
+            let label = if m < 0.25 { "clean" } else if m < 0.8 { "minor marks" } else if m < 1.6 { "watch-listed" } else if m < 3.0 { "impaired" } else { "severely impaired" };
             json!({ "mark": m, "spreadAdd": st.spread_add, "advanceCut": st.advance_cut, "institutional": st.institutional, "label": label })
         }
         _ => return None,

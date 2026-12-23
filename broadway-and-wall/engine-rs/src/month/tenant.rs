@@ -166,6 +166,13 @@ fn trades(t: &Tenant) -> Vec<(usize, f64)> {
     let w = opts.iter().fold(0.0, |a, o| a + o.1);
     opts.iter().filter_map(|(id, x)| industry_index(id).map(|i| (i, x / w))).collect()
 }
+/// WHAT A FIRM'S PLACE COSTS IT A YEAR at month `m`, $: its rent, once any free months are over, and the taxes and running costs its lease
+/// passes on, which fall due from the first day. Every reader of a firm's books takes this one bill, the years the street grows before the
+/// game opens included: a shop that cannot carry it closes there, not in the player's first year.
+pub fn rent_bill(t: &Tenant, m: f64) -> f64 {
+    let rent = if m >= t.freeUntilM.map_or(f64::NEG_INFINITY, |v| v.0) { t.rentPsf.0 * t.sf.0 } else { 0.0 };
+    if keeps_row(t) { rent + t.expPsf.map_or(0.0, |v| v.0) * t.sf.0 } else { rent }
+}
 /// A FIRM'S YEAR AS ITS TRADE RUNS, until the town's economy has a row for it (the month it is founded, and the years the street grows before
 /// the game opens): the same tables the economy opens on (BEA sales, pay, purchases and taxes a worker, at the town's wages).
 /// (sales, payroll, purchases and taxes), $/yr, at `own` times the trade's sales a head. The trades here run short of staff, some more than
@@ -198,7 +205,7 @@ fn open_real_books(e: &Econ, t: &mut Tenant) {
     let (sector, credit) = (t.sector.as_str(), t.credit.0);
     let z3 = hash_normal(&format!("{}|{}|{}|l", t.name, number_to_string(t.startM.0), sector));
     let (rev, pay, other) = trade_year(e, t, 1.0);
-    let rent = t.rentPsf.0 * t.sf.0;
+    let rent = rent_bill(t, f64::INFINITY);
     let long = e.indexRate.0 / 100.0;
     let (p_lev, p_spread, p_float) = (profile(sector, "lev"), profile(sector, "spread"), profile(sector, "float"));
     let g_spread = grade(credit, "spread");
@@ -207,7 +214,7 @@ fn open_real_books(e: &Econ, t: &mut Tenant) {
     let (cash_m, year) = (grade(credit, "cashM"), rev - pay - other - rent);
     t.fin = Some(TenantFin {
         rev0: JsNum(rev), prod0: JsNum(1.0), cpi0: None, otherShare: JsNum((pay + other) / max(1e-9, rev)), revRef: None,
-        cash: JsNum(cash_m * rev / 12.0), debt: JsNum(if e.eco.is_none() { lev * max(0.0, year) } else { 0.0 }),
+        cash: JsNum(cash_m * rev / 12.0), debt: JsNum(if e.eco.as_ref().is_none_or(|d| !(d.persons.0 > 0.0)) { lev * max(0.0, year) } else { 0.0 }),
         fixed: JsNum(long + p_spread + g_spread), spread: JsNum(p_spread + g_spread), float: JsNum(p_float), lev: JsNum(lev),
         cover: JsNum(99.0), liqM: JsNum(cash_m), margin: JsNum(year / max(1e-9, rev)),
         z: None, zM: None, zN: Some(JsNum(0.0)), staffZ: None, dep: None, line: None, lineM: None, ebRef: None,
@@ -226,6 +233,25 @@ pub fn left_for_rent(e: &Econ, t: &Tenant) -> f64 {
 pub fn own_rate(e: &Econ, f: &TenantFin) -> f64 {
     let short = e.nat.as_ref().map_or(4.0, |n| n.policy.0) / 100.0;
     f.float.0 * (short + f.spread.0) + (1.0 - f.float.0) * f.fixed.0
+}
+/// What a bank asks today of an ordinary firm of this covenant (`sector`: its trade's own spread, or the mean of all), a year
+pub fn usual_rate(e: &Econ, sector: Option<&str>, credit: f64) -> f64 {
+    let sp = sector.map_or_else(|| tb::FIRM_PROFILE.iter().fold(0.0, |a, (k, _)| a + profile(k, "spread")) / tb::FIRM_PROFILE.len() as f64, |k| profile(k, "spread"));
+    e.indexRate.0 / 100.0 + sp + grade(credit, "spread")
+}
+/// WHAT MONEY COSTS A FIRM, a year, for a cheque of `bill` $: off its own books. What it holds over a month's costs (under that it draws on its
+/// line, `line_draw`) it can spend: that would have paid down its loans, or sat at the short rate. The rest it borrows today, part at
+/// the short rate and part at the long, over both its bank's spread for it.
+pub fn money_rate(e: &Econ, t: &Tenant, bill: f64) -> f64 {
+    let Some(f) = t.fin.as_ref() else { return usual_rate(e, Some(t.sector.as_str()), t.credit.0) };
+    let short = e.nat.as_ref().map_or(4.0, |n| n.policy.0) / 100.0;
+    let borrow = f.float.0 * (short + f.spread.0) + (1.0 - f.float.0) * (e.indexRate.0 / 100.0 + f.spread.0);
+    let spare = if f.liqM.0 > 1.0 { max(0.0, f.cash.0) * (1.0 - 1.0 / f.liqM.0) } else { 0.0 };
+    if !(spare > 0.0) || !(bill > 0.0) { return borrow; }
+    let owed = min(1.0, max(0.0, f.debt.0) / spare);
+    let idle = owed * own_rate(e, f) + (1.0 - owed) * short;
+    let own = min(1.0, spare / bill);
+    own * idle + (1.0 - own) * borrow
 }
 /// How far a firm's sales a head stand from its trade's, in logs: its own fortunes, less what its staff have followed them
 pub fn sales_a_head(f: &TenantFin) -> f64 { f.z.map_or(0.0, |v| v.0) - log(max(1e-6, f.staffZ.map_or(1.0, |v| v.0))) }

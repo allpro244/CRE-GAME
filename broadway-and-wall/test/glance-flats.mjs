@@ -56,7 +56,7 @@ if (found) {
   useStore.setState({ game: g, parcels, selectedBBL: li.bbl } as any);
   const memo = readMemo(g, parcels, rec, li.bbl);
   const glance = text(renderToString(<GlanceCard game={g} parcels={parcels} rec={rec} bbl={li.bbl} value={li.ask} />));
-  const shown = glance.match(/rent \$([\d.]+)\/sf avg/)?.[1];
+  const shown = glance.match(/In-place rent \$([\d.]+)\/sf/)?.[1];
   console.log("header avg rent " + memo.inPlaceRent?.toFixed(2) + " · glance line " + shown);
   ok("the glance line's avg rent is the header's", shown === memo.inPlaceRent?.toFixed(2));
   const offer = text(renderToString(<OfferDesk bbl={li.bbl} price={li.ask} />));

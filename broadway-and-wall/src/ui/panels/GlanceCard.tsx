@@ -3,7 +3,7 @@
  * simpler for understanding properties"). Clicking a building on the map is a
  * question — what is this, is it worth a look — and the card used to answer it
  * with the whole file: twenty rows, the neighbourhood, the tax basis, the
- * adjoining lots. It now answers with four numbers, one line of facts, at most
+ * adjoining lots. It now answers with a few numbers, a short table of facts, at most
  * one thing that needs you, and the door into the full file, where everything
  * that left the card still is.
  *
@@ -11,6 +11,7 @@
  * appraisal, same in-place NOI, same lettable-feet occupancy, same DSCR), so
  * the card and the file cannot disagree.
  */
+import type { ReactNode } from "react";
 import { WalkHere } from "@/ui/WalkDrop";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -23,14 +24,15 @@ import { ownerAt } from "@/iface/gen/ownership";
 import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf } from "@/ui/format";
-import { band, useLabel, occRead, occLabel, occTitle } from "@/ui/panels/shared";
+import { band, useLabel, occRead, occLabel } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
-import { coverageNeedWords } from "@/shared/debt";
+import { Facts, type Fact } from "@/ui/Facts";
+import { Gloss } from "@/ui/Glossary";
 
-function Fig({ k, v, bad, warn, title }: { k: string; v: string; bad?: boolean; warn?: boolean; title?: string }) {
+function Fig({ k, v, bad, warn }: { k: ReactNode; v: string; bad?: boolean; warn?: boolean }) {
   return (
-    <div className="glance-fig" title={title}>
+    <div className="glance-fig">
       <div className="glance-k">{k}</div>
       <div className={"glance-v mono" + (bad ? " neg" : warn ? " warn" : "")}>{v}</div>
     </div>
@@ -41,16 +43,16 @@ function Fig({ k, v, bad, warn, title }: { k: string; v: string; bad?: boolean; 
 function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: string; tab: "leasing" | "money" | "build" } | null {
   const m = game.month;
   const dev = game.developments[h.bbl];
-  if (dev) return { text: `Under construction · delivers ${monthLabel(dev.deliverM)}`, tab: "build" };
-  if (h.loan?.sweep) return { text: "Loan terms broken · the lender keeps the cash", tab: "money" };
-  if (h.loan && h.loan.maturityM - m <= 12) return { text: `Loan due ${monthLabel(h.loan.maturityM)} · ${usd(h.loan.balance)}`, tab: "money" };
+  if (dev) return { text: `Under construction, completes ${monthLabel(dev.deliverM)}`, tab: "build" };
+  if (h.loan?.sweep) return { text: "Covenant breach, cash sweep on", tab: "money" };
+  if (h.loan && h.loan.maturityM - m <= 12) return { text: `Loan due ${monthLabel(h.loan.maturityM)}, ${usd(h.loan.balance)}`, tab: "money" };
   const soon = h.tenants.filter((t) => t.endM - m <= 12).sort((a, b) => a.endM - b.endM);
   if (soon.length) {
     const feet = soon.reduce((a, t) => a + t.sf, 0);
-    return { text: `${soon.length} lease${soon.length === 1 ? " ends" : "s end"} by ${monthLabel(soon[soon.length - 1].endM)} · ${sf(feet)}`, tab: "leasing" };
+    return { text: `${soon.length} lease${soon.length === 1 ? " expires" : "s expire"} by ${monthLabel(soon[soon.length - 1].endM)}, ${sf(feet)}`, tab: "leasing" };
   }
   const r = rec.class !== "land" && rec.bldgArea > 0 ? occRead(rec, h) : null;
-  if (r && r.lettableOcc < 0.6) return { text: `${occLabel(r)} let`, tab: "leasing" };   // the lettable read is "let"; "occupied" is the physical (appraisal) basis
+  if (r && r.lettableOcc < 0.6) return { text: `${occLabel(r)} leased`, tab: "leasing" };
   return null;
 }
 
@@ -78,66 +80,68 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const avgRent = memo?.inPlaceRent ?? null;
   const mktRent = memo ? (memo.marketOnLet ?? memo.marketRent) : 0;
 
-  const facts: string[] = [];
-  if (!dirt) facts.push(`${sf(rec.bldgArea)} · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}`);
-  facts.push(`lot ${sf(rec.lotArea)}`);
-  if (avgRent !== null) facts.push(`average rent $${avgRent.toFixed(2)}/sf, market $${mktRent.toFixed(2)}`);
-  if (h && h.tenants.length) facts.push(`leases average ${walt(h, game.month).toFixed(1)} years left`);
-  if (dirt) facts.push(`room to build ${sf(maxBuildable(rec).gsf)}`);
+  const noiYr = ip.noi;
+  const dsYr = (h?.loan?.monthlyPmt ?? 0) * 12;
+  const d = h?.loan ? dscr(rec, game, h) : null;
+  const facts: Fact[] = [["Type", useLabel(rec)]];
+  // an asking price is on the card above: the appraisal it is read against goes here
+  if (listing && !h) facts.push(["Appraised value", band(bbl, value)]);
+  if (!dirt) facts.push(["Building", `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
+  facts.push(["Lot", sf(rec.lotArea)]);
+  if (dirt) facts.push(["Buildable", sf(maxBuildable(rec).gsf)]);
+  if (avgRent !== null) facts.push(["In-place rent", `$${avgRent.toFixed(2)}/sf, market $${mktRent.toFixed(2)}`]);
+  if (h && h.tenants.length) facts.push([<Gloss key="w" term="WALT" />, `${walt(h, game.month).toFixed(1)} yr`]);
+  if (d !== null) facts.push(["Cash flow after debt service", `${usd(noiYr - dsYr)}/yr`, noiYr - dsYr < 0 ? "neg" : ""]);
+  if (occ && !occ.fullyLet && occ.remainderSf > 0) facts.push(["Too small to lease", sf(occ.remainderSf)]);
+  if (owner) facts.push(["Owner", owner.operator
+    ? <FirmLink key="o" name={owner.name} id={owner.id} />
+    : <button key="o" type="button" className="tb-link" onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>]);
   // what the building trades at a foot: the ask when it is listed, else the mark
   const pricePsf = !dirt ? (listing && !h ? listing.ask : value) / rec.bldgArea : null;
 
   const alert = h ? needsYou(game, rec, h) : null;
-  const noiYr = ip.noi;
-  const dsYr = (h?.loan?.monthlyPmt ?? 0) * 12;
-  const d = h?.loan ? dscr(rec, game, h) : null;
 
   return (
     <div className="glance">
       <div className="glance-figs">
         {dirt ? (
           <>
-            <Fig k="Land" v={`$${landRead(rec, game.econ).psf.toFixed(0)}/sf`} title="Land value per sf of lot, as the market reads it today" />
-            <Fig k="Value" v={band(bbl, value)} />
-            {listing && !h && <Fig k="Ask" v={usd(listing.ask)} />}
+            <Fig k="Land" v={`$${landRead(rec, game.econ).psf.toFixed(0)}/sf`} />
+            <Fig k="Appraised value" v={band(bbl, value)} />
+            {listing && !h && <Fig k="Asking price" v={usd(listing.ask)} />}
           </>
         ) : (
           <>
             {listing && !h
-              ? <Fig k="Ask" v={usd(listing.ask)} title={`Appraisal ${band(bbl, value)}`} />
-              : <Fig k="Value" v={band(bbl, value)} />}
-            <Fig k={listing && !h ? "Cap at ask" : "NOI / yr"}
+              ? <Fig k="Asking price" v={usd(listing.ask)} />
+              : <Fig k="Appraised value" v={band(bbl, value)} />}
+            <Fig k={listing && !h ? <Gloss term="going-in cap">Going-in cap</Gloss> : "NOI/yr"}
               v={listing && !h
-                ? (() => { const g = inPlace(rec, game, bbl, listing.ask); return g.noi > 0 ? `${((g.noi / listing.ask) * 100).toFixed(2)}%` : "—"; })()
+                ? (() => { const g = inPlace(rec, game, bbl, listing.ask); return g.noi > 0 ? `${((g.noi / listing.ask) * 100).toFixed(2)}%` : "None"; })()
                 : usd(noiYr)}
-              title={listing && !h ? `In-place NOI ${usd(inPlace(rec, game, bbl, listing.ask).noi)} / yr` : undefined}
               bad={noiYr < 0} />
-            <Fig k="Occupancy" v={occ ? occLabel(occ) : `${(ip.occ * 100).toFixed(0)}%`} title={occ ? occTitle(occ) : undefined}
+            <Fig k="Occupancy" v={occ ? occLabel(occ) : `${(ip.occ * 100).toFixed(0)}%`}
               warn={(occ ? occ.lettableOcc : ip.occ) < 0.75} />
-            {pricePsf !== null && <Fig k={listing && !h ? "Ask / sf" : "Value / sf"} v={`$${pricePsf.toFixed(0)}`}
-              title={`${listing && !h ? "Ask" : "Appraisal"} ÷ ${sf(rec.bldgArea)} gross`} />}
+            {pricePsf !== null && <Fig k={listing && !h ? "Asking/GSF" : "Value/GSF"} v={`$${pricePsf.toFixed(0)}`} />}
             {h
               ? (d !== null
-                ? <Fig k="DSCR (last 12 months)" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`The last 12 months of NOI divided by a year of loan payments${h.loan ? `: ${coverageNeedWords(h.loan)}` : ""}. After loan payments the building keeps ${usd(noiYr - dsYr)} a year.`} />
-                : <Fig k="Cash flow / yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
-              : listing ? <Fig k="NOI / yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
+                ? <Fig k={<><Gloss term="DSCR" />{(h.loan?.minDSCR ?? 0) > 0 ? `, min ${h.loan!.minDSCR.toFixed(2)}x` : ""}</>} v={`${d.toFixed(2)}x`} bad={d < (h.loan?.minDSCR ?? 1.2)} />
+                : <Fig k="Cash flow/yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
+              : listing ? <Fig k="NOI/yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
           </>
         )}
       </div>
-      <div className="glance-facts">{useLabel(rec)} · {facts.join(" · ")}{owner && <> · {owner.operator
-        ? <FirmLink name={owner.name} id={owner.id} />
-        : <button type="button" className="glance-owner" title="Who they are and how they sell: on the property's file"
-            onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>}</>}</div>
+      <div className="glance-facts"><Facts rows={facts} /></div>
       {alert && (
-        <button type="button" className="glance-alert" onClick={() => open(alert.tab)}>{alert.text} →</button>
+        <button type="button" className="glance-alert" onClick={() => open(alert.tab)}>{alert.text}</button>
       )}
       <div className="btn-row glance-acts">
         <button type="button" className="btn btn-sm" onClick={() => open()}>Open building</button>
-        {h && <button type="button" className="btn btn-sm" onClick={() => open("deal")}>{h.sale ? "See bids" : "Sell"}</button>}
+        {h && <button type="button" className="btn btn-sm" onClick={() => open("deal")}>{h.sale ? "Bids" : "Sell"}</button>}
         {!h && (
           <button type="button" className={"btn btn-sm" + (starred ? " btn-on" : "")}
-            onClick={() => st.toggleWatch(bbl)} title={starred ? "Take it off your shortlist" : listing ? "Keep it on your shortlist, on the Market page" : "Keep it on your shortlist. You are told when it comes up for sale."}>
-            {starred ? "★ On your shortlist" : "☆ Shortlist"}
+            onClick={() => st.toggleWatch(bbl)}>
+            {starred ? "Shortlisted" : "Shortlist"}
           </button>
         )}
         <WalkHere bbl={bbl} />

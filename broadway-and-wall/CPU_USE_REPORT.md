@@ -713,7 +713,8 @@ that prices land without zoning. The engine's tests also ran with every debug ch
 ## 26. Tried and dropped: a Windows engine laid out by a recording of played months (2026-12-22)
 
 The compiler can lay code out by a recording of which way each branch went (`-Cprofile-use`). It did not make a Windows
-library that could be released, so **what it would gain was never timed**.
+library that could be released. What it would gain was timed later, on Linux, where it builds (2026-12-23, Great City at year
+20): **7% of a month on one core, 3% on four**, the same bytes. Not worth a build this fragile.
 
 - **The recording works.** This Windows target has no recorder, so 18 Great City months were recorded on Linux. For the names to
   match, each crate's `metadata` was set to its name and version in both builds, and the standard library's crate numbers in
@@ -724,3 +725,113 @@ library that could be released, so **what it would gain was never timed**.
   there, and after 15 with that and `-hot-callsite-threshold=600`.
 - **To take it up again**, find the function that grows and keep its largest callee out of line. Time the library before
   anything else.
+
+## 27. The lenders' sheets, worked out once for as long as they stand (2026-12-23)
+
+Since each lender quotes its own terms (PR 1917), a month asks thousands of times what the open lenders charge and how much
+each has left, and nearly every time nothing has changed since the last ask. `month/lendtape.rs` keeps the open sheets, the
+shelf, each lender's limit and the going rate at each leverage until something they are worked out of moves.
+
+- **Why it can't go stale.** Every number and name the answers are worked out of is listed in one place and compared, bit
+  for bit, at every ask. A loan signed or a lender failing in the middle of a month starts afresh. With debug checks on,
+  every answer is worked out again and compared.
+- **A lender that can't beat the best offer so far isn't sized** (`Sheet::at_most`, which was already there).
+
+| Great City at year 20, one core, cloud host, relative only | before | this |
+|---|---|---|
+| instructions in a month (callgrind, month 243) | 9.85 billion | 9.59 billion (2.7% less) |
+
+(First written here as 10% of the time. That was one timing run; two later ones gave about 5%, and the count, which does not
+swing with the machine, is the one to go by.)
+
+The same game: 264 months of City and Great City are byte for byte main's on one core and on four, and the engine's
+regress, height and land tests pass with every debug check on.
+
+## 28. The lenders' tape compared once while nothing can write the game (2026-12-23)
+
+Comparing the tape with the game at every ask was itself 5% of a month: thousands of asks, each reading every lender's
+numbers and names. `lendtape::still(s)` is a guard that borrows the game, so while it stands the compiler lets nothing write
+it, and the tape is compared at the first ask under it only. It stands over one look of a firm's at a deal, one lender's
+search, and one lane's share of a read-only step. With debug checks on every ask compares as before.
+
+| Great City at year 20, one core, cloud host, relative only | before | this |
+|---|---|---|
+| instructions in a month (callgrind, month 243) | 9.59 billion | 9.13 billion (4.8% less) |
+
+Tried beside it and left out: the borrower, lender and lot names of the big maps packed into one number each (nothing beyond
+the noise in either count or time), the city's loans indexed by borrower, and a talk's two sides as an enum (both did more
+work in all than they saved).
+
+## 29. Where the last slowdown came from, and the check that shows the next one (2026-12-23)
+
+Machine instructions in one month of the same Great City at year 20 (callgrind, month 243, one core), each pull request built
+as it was merged. Results differ between them, so this is the work each game asks for, not the same work done slower.
+
+| after PR | billion instructions | against the one before |
+|---|---|---|
+| 1908 | 9.96 | |
+| 1910 | 10.18 | +2.2% |
+| 1911 (construction costs) | 10.24 | +0.6% |
+| 1912 (contractors) | 10.16 | -0.8% |
+| 1913 | 10.00 | -1.6% |
+| 1914 (tenants) | 10.41 | +4.1% |
+| 1915 | 9.99 | -4.0% |
+| 1917 (lenders) | 12.03 | **+20%** |
+| 1920 (land heights searched once) | 9.85 | -18% |
+| 1934 (lenders' sheets kept) | 9.59 | -2.7% |
+| 1951 (compared once a look) | 9.13 | -4.8% |
+
+So nearly all of it was the lenders, and it is more than won back.
+
+`tools/month-work.mjs` counts the same thing on a saved game in `engine-rs/regress`, and CI's `month-work` job runs it on every
+engine pull request. It repeats to a tenth of a percent on any machine; over 3% more than `regress/work.json` fails it, with
+the functions that grew. A change worth its cost records the new count and the reason in the same pull request.
+
+## 30. A firm's loans found without walking the city's book (2026-12-23)
+
+Asking what one firm owes read every loan in town, some 7,000 times in the part of a month only one core can play. Counted in
+instructions it looked small. Timed, it was 6% of that part: the loans lie far apart in memory, and the borrower's name
+farther still. `JsMap::rows_of` keeps a short number for each row's borrower, side by side, and reads the name only where the
+number fits. Rows added, replaced or taken away through the map take their number with them; the one place that renames a
+borrower in place (a merger) drops them all. With debug checks on, every answer is compared with the full walk.
+
+| Great City at year 20, a month, cloud host, relative only | before | this |
+|---|---|---|
+| four cores | 785 ms | 754 ms (4% less) |
+| one core | 1,425 ms | 1,383 ms (3% less) |
+
+What one core plays alone, by time (on many cores this is most of a month): the firms' turn 27%, the review of the tape 22%,
+the household register 22%, the street's month 9%, all else under 4% a step. Inside them no function is over 4% but the
+household register itself (9%). So more cores past about eight add little, and what is left comes in ones and twos of a percent.
+
+Tried for the Windows build and left out: one codegen unit with fat LTO, within the noise on one core and on four.
+
+## 31. A long game's late months: one building handed back no longer auctions them all (2026-12-23)
+
+A whole game of the Great City on today's rules, 480 months on four cores: 929 ms a month on average, 679 in the middle month of
+the first five years, 758 of years 16 to 20, then slower with age: 1,034 in the last five. What grows is the firms' turn, and in it one
+question. A firm that must hand a building back gives up the weakest of those a sale would not clear the loan on, and to find
+it the game asked what a forced sale of **every** building it owns would fetch: 113 rounds of bids from every firm in town in
+one month of an older save. They are reads alone, so the weakest is asked first and the first that would not clear is the one.
+With debug checks on, the full list is asked too and must name the same building.
+
+| Great City at year 40, 8 months, four cores, cloud host, relative only | before | this |
+|---|---|---|
+| a game on today's rules | 962 ms | 846 ms (12% less) |
+| instructions, the heaviest month of an older save, one core | 18.0 billion | 17.0 billion |
+
+Tried beside it and left out: asking the lender that could lend the most first (`most_lent_in`). Nearly every ask already sizes
+one lender only.
+
+## 32. July, when firms look for a firm to buy: every board's quote worked out once (2026-12-23)
+
+Each July a debt buyer with nothing bought in a year asks every firm in town what its board would take, and each quote prices
+every building that firm owns on its seller's own terms. Every such buyer asked all of them again, on one core. A quote is the
+board's own, the same whoever asks, and a buyer that takes nobody leaves the game as it was: so the quotes are worked out once,
+on all cores, and thrown away when a takeover goes through. With debug checks on, they are worked out again for each buyer and
+must match. Most Julys have no such buyer, and nothing changes there; where several stand, the month was by far the longest
+of its year.
+
+| Great City, July of year 41 in an older save, four cores, cloud host, relative only | before | this |
+|---|---|---|
+| the month | 6.1 to 7.4 s | 1.2 to 1.4 s, as the months around it |

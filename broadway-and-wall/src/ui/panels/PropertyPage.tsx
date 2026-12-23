@@ -3,9 +3,8 @@ import { useEffect, useState } from "react";
 import { returnsToDate } from "@/iface/gen/standing";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { initialCondIdx, marketAppraisal, marketValueBridge, ownedHoldingNoiYr, resolveRec, operatingStatement, remainingAbatement, inPlace, assetValue, landValue } from "@/iface/gen/value";
+import { initialCondIdx, marketAppraisal, ownedHoldingNoiYr, resolveRec, operatingStatement, remainingAbatement, inPlace, assetValue, landValue } from "@/iface/gen/value";
 import { DEV_MARGIN } from "@/shared/value";
-import { bridgeTitle } from "@/ui/panels/ValueBridge";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
 import { dscr } from "@/iface/gen/debt";
 import "@/ui/cleanup-building.css";
@@ -19,18 +18,18 @@ import { syndicateView } from "@/iface/gen/syndicate";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { KeyFigures, PropertyMemo } from "@/ui/panels/PropertyOverview";
 import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
-import { WhyButton } from "@/ui/WhyChain";
-import { capWhy, valueLead } from "@/ui/whyLinks";
-import { dominantUse } from "@/iface/gen/mix";
-import { useLabel, band, PropTab, Big, Row, occRead, occLabel, occTitle, ShortBy } from "@/ui/panels/shared";
+import { devUseLabel, band, PropTab, Big, Row, ShortBy } from "@/ui/panels/shared";
+import { Gloss } from "@/ui/Glossary";
 import { useNativeReads } from "@/state/nativeReads";
-import { coverageNeedWords } from "@/shared/debt";
+
+/** The least DSCR the loan allows and when it is tested; a loan with no minimum is never tested. */
+const minDscr = (l: { minDSCR: number; testM?: number }) => l.minDSCR > 0 ? `, min ${l.minDSCR.toFixed(2)}x, tested ${l.testM ? "each December" : "quarterly"}` : ", no covenant";
 
 /** The building that pays best on the lot today (`maxBuildable`). */
 function buildableLine(rec: Parameters<typeof maxBuildable>[0]): string {
   const b = maxBuildable(rec);
-  if (!(b.gsf > 0)) return `nothing pays on a ${sf(rec.lotArea)} lot today`;
-  return `${sf(b.gsf)} pays best on a ${sf(rec.lotArea)} lot, ${b.floors} floor${b.floors === 1 ? "" : "s"}`;
+  if (!(b.gsf > 0)) return "None feasible";
+  return `${sf(b.gsf)}, ${b.floors} floor${b.floors === 1 ? "" : "s"}`;
 }
 
 export function PropertyPage() {
@@ -62,9 +61,9 @@ export function PropertyPage() {
     setTab(askedTab === "ask" ? "leasing" : askedTab);
     useStore.setState({ propertyTab: null });
   }, [askedTab]);
-  if (!bbl) return <div className="hint">Nothing selected.</div>;
+  if (!bbl) return <div className="hint">No property selected.</div>;
   const rec = resolveRec(parcels, game, bbl);
-  if (!rec) return <div className="hint">Unknown parcel.</div>;
+  if (!rec) return <div className="hint">Property not found.</div>;
   const h = game.holdings[bbl];
   const cond = h?.condition ?? gradeOf(game, rec);
   // ONE APPRAISAL. The header read `assetValue` — the class model — for a
@@ -85,7 +84,6 @@ export function PropertyPage() {
   // NOI was overstated twice over against the owned one right beside it. One
   // accessor, both cases, and the tax comes off exactly once.
   const ipHdr = inPlace(rec, game, bbl, value);
-  const occ = built ? ipHdr.occ : 0;
   const noi = leasedFee && h
     ? ownedHoldingNoiYr(game, parcels, h)
     : (built ? ipHdr.noi : 0);
@@ -101,7 +99,7 @@ export function PropertyPage() {
   const costNew = built ? replacementCost(rec as never, game.econ) + landValue(rec, game.econ) : 0;
   const atMarket = built ? assetValue(rec, game.econ, cond, h?.condIdx ?? initialCondIdx(rec, game.month, cond)) : 0;
   const vcn = costNew > 0 ? atMarket / costNew : null;
-  const vcnTitle = `Let at market rents it is worth ${usd(atMarket)}; land and a new building cost ${usd(costNew)}. Above ${(1 + DEV_MARGIN).toFixed(2)}× new ones are worth building.`;
+  const vcnText = vcn === null ? "" : `${vcn.toFixed(2)}x, new construction feasible above ${(1 + DEV_MARGIN).toFixed(2)}x`;
   const dev = game.developments[bbl];
   const taxAppeal = h ? taxAppealQuote(game, parcels, bbl) : null;
   const appealTab: PropTab = built ? "leasing" : "summary";
@@ -118,9 +116,9 @@ export function PropertyPage() {
     // one tab"). The asks, the auto-lease switch and the TI cap set what the
     // roll signs at, and sat a tab away from it; the building's service, its
     // capital plan and its taxes follow on the same page.
-    { key: "leasing", label: "Leases and running", show: !!h && built },
+    { key: "leasing", label: "Leasing and operations", show: !!h && built },
     // ...and on dirt you own: it is where you borrow against it (land loan)
-    { key: "money", label: "Money", show: !!h },
+    { key: "money", label: "Debt", show: !!h },
     { key: "deal", label: h ? "Sell" : "Buy", show: true },
     { key: "build", label: built ? "Convert or build" : "Build",
       show: !!h && (leasedFee || rec.class === "land" || !!dev || ownsNeighbour
@@ -137,30 +135,28 @@ export function PropertyPage() {
         <div className="page-section">
           <div className="page-section-head">Property tax appeal filed</div>
           <div className="grid">
-            <Row k="City's value" v={usd(h.taxAppeal.assessedAtFile)} />
-            <Row k="You say" v={usd(h.taxAppeal.target)} strong />
-            <Row k="Answer in" v={monthLabel(h.taxAppeal.decideM)} />
-            <Row k="Chance to win" v={`${(h.taxAppeal.odds * 100).toFixed(0)}%`} />
+            <Row k="City's assessed value" v={usd(h.taxAppeal.assessedAtFile)} />
+            <Row k="Value claimed" v={usd(h.taxAppeal.target)} strong />
+            <Row k="Decision" v={`${monthLabel(h.taxAppeal.decideM)}, ${(h.taxAppeal.odds * 100).toFixed(0)}% chance of approval`} />
           </div>
         </div>
       ) : taxAppeal ? (
         <div className="page-section">
           <div className="page-section-head">Property tax appeal</div>
           <div className="grid">
-            <Row k="City's value" v={usd(taxAppeal.assessed)} bad />
-            <Row k="What it is worth" v={usd(taxAppeal.target)} strong />
-            <Row k="You could save" v={`${usd(taxAppeal.annualSavings)} a year`} />
-            <Row k="Fee, not refunded" v={usd(taxAppeal.fee)} />
-            <Row k="Answer in" v={`${taxAppeal.months} mo, ${(taxAppeal.odds * 100).toFixed(0)}% chance to win`} />
+            <Row k="City's assessed value" v={usd(taxAppeal.assessed)} bad />
+            <Row k="Value claimed" v={usd(taxAppeal.target)} strong />
+            <Row k="Tax savings if approved" v={`${usd(taxAppeal.annualSavings)}/yr`} />
+            <Row k="Decision" v={`${taxAppeal.months} mo, ${(taxAppeal.odds * 100).toFixed(0)}% chance of approval`} />
           </div>
           <button className="btn" style={{ marginTop: 8 }} disabled={game.cash < taxAppeal.fee}
-            title={game.cash < taxAppeal.fee ? `The fee is ${usd(taxAppeal.fee)}; you have ${usd(game.cash)} in cash` : undefined}
+            title={game.cash < taxAppeal.fee ? `Fee ${usd(taxAppeal.fee)}. Cash ${usd(game.cash)}` : undefined}
             onClick={() => useStore.getState().appealTax(bbl)}>
-            Appeal the assessment · {usd(taxAppeal.fee)}
+            File appeal, {usd(taxAppeal.fee)}
           </button>
           <ShortBy need={taxAppeal.fee} have={game.cash} cash />
           <div className="hint">
-            Fee non-refundable. If denied: assessment unchanged, 3-yr wait to refile.
+            Fee is nonrefundable. If denied, no refiling for 3 yr.
           </div>
         </div>
       ) : null);
@@ -174,84 +170,65 @@ export function PropertyPage() {
           against market, WALT, demand — and the working under Overview. Dirt
           and a leased fee keep the tiles below. */}
       {built ? <KeyFigures bbl={bbl} /> : <div className="stat-strip">
-        <Big label="Appraised value" value={band(bbl, value)}
-          title={built ? bridgeTitle(marketValueBridge(game, rec, bbl, cond, parcels)) : undefined}
-          why={built ? <WhyButton id={capWhy(game, dominantUse(rec))} lead={valueLead(game, dominantUse(rec), value, noi)} /> : undefined} />
-        <Big
-          label={leasedFee ? "Ground rent / yr" : "NOI / yr"}
-          value={(built || leasedFee) ? usd(noi) : "—"}
-          bad={noi < 0}
-        />
-        {leasedFee ? (
-          <Big label="Your part" value="the land, leased out" />
-        ) : (
-          // ONE BASIS, THE ONE EVERY OTHER SCREEN USES: lettable feet.
-          (() => {
-            const r = ipHdr.h ? occRead(rec, ipHdr.h) : null;
-            const v = r ? r.lettableOcc : occ;
-            return <Big label="Occupancy" value={!built ? "—" : r ? occLabel(r) : (v * 100).toFixed(0) + "%"} warn={built && v < 0.75} title={r ? occTitle(r) : undefined} />;
-          })()
-        )}
-        {h && <Big label="Cash flow / yr" value={usd(noi - dsYr)} bad={noi - dsYr < 0} />}
+        <Big label="Appraised value" value={band(bbl, value)} />
+        {leasedFee && <Big label="Ground rent/yr" value={usd(noi)} bad={noi < 0} />}
+        {h && <Big label="Cash flow/yr" value={usd(noi - dsYr)} bad={noi - dsYr < 0} />}
         {h && (h.loan || h.mezz) && (
-          <Big label="Debt" value={usd((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0))}
-            title={`Loan payments ${usd(dsYr)} a year${h.mezz ? `, mezzanine loan ${usd(h.mezz.balance)}` : ""}`} />
+          <Big label="Debt" value={usd((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0))} />
         )}
         {h && h.loan && (() => {
           const d = dscr(rec, game, h);
-          return <Big label="Coverage (DSCR), last 12 months" value={d === null ? "—" : `${d.toFixed(2)}×`} bad={d !== null && d < h.loan.minDSCR}
-            title={`The last 12 months' NOI over a year of loan payments: ${coverageNeedWords(h.loan)}`} />;
+          return d === null ? null : <Big label="DSCR, trailing 12 mo" value={`${d.toFixed(2)}x${minDscr(h.loan)}`} bad={d < h.loan.minDSCR} />;
         })()}
         {h && !h.loan && !h.mezz && (() => {
           const syn = syndicateView(game, parcels, bbl);
-          if (syn) return <Big label="Your equity" value={usd(syn.yours)} title={`${usd(syn.equity)} in all, of which your investors' ${usd(syn.theirs)}`} />;
-          return <Big label={h.jv ? `Equity · yours ${Math.round((1 - h.jv.share) * 100)}%` : "Equity"} value={usd(value * (1 - (h.jv?.share ?? 0)))} />;
+          if (syn) return <Big label="Your equity" value={usd(syn.yours)} />;
+          return <Big label={h.jv ? `Your equity, ${Math.round((1 - h.jv.share) * 100)}%` : "Equity"} value={usd(value * (1 - (h.jv?.share ?? 0)))} />;
         })()}
-        {!h && built && vcn !== null && (
-          <Big label="Value against cost new" title={vcnTitle} value={`${vcn.toFixed(2)}×`} bad={vcn > 1 + DEV_MARGIN} />
-        )}
       </div>}
       <div className="prop-head">
         <div className="prop-facts">
           {!(built && active === "summary") && (() => {
-            const f: { k: string; v: string; title?: string; bad?: boolean }[] = [];
+            const f: { k: string; v: string; gloss?: string; bad?: boolean }[] = [];
             // the tiles these were, before the six figures took the header
             if (built && h) {
-              f.push({ k: "Cash flow", v: `${usd(noi - dsYr)} a year`, bad: noi - dsYr < 0 });
-              if (h.loan || h.mezz) f.push({ k: "Debt", v: usd((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0)), title: `Loan payments ${usd(dsYr)} a year` });
-              if (h.loan) {
-                const d = dscr(rec, game, h);
-                f.push({ k: "DSCR", v: d === null ? "—" : `${d.toFixed(2)}×`, bad: d !== null && d < h.loan.minDSCR });
-              }
+              f.push({ k: "Cash flow", v: `${usd(noi - dsYr)}/yr`, bad: noi - dsYr < 0 });
+              if (h.loan || h.mezz) f.push({ k: "Debt", v: usd((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0)) });
             }
-            if (built) f.push({ k: "", v: `${sf(rec.bldgArea)} · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}` });
+            if (h && dsYr > 0) f.push({ k: "Debt service", v: `${usd(dsYr)}/yr` });
+            if (built && h?.loan) {
+              const d = dscr(rec, game, h);
+              if (d !== null) f.push({ k: "DSCR", gloss: "DSCR", v: `${d.toFixed(2)}x${minDscr(h.loan)}`, bad: d < h.loan.minDSCR });
+            }
+            if (built) f.push({ k: "", v: `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}` });
             f.push({ k: "Lot", v: sf(rec.lotArea) });
-            f.push({ k: "Floor space to lot", v: `${(rec.bldgArea / Math.max(1, rec.lotArea)).toFixed(1)} times`, title: buildableLine(rec) });
-            f.push({ k: "Demand", v: String(Math.round(demandNow(game, rec))) });
+            if (rec.bldgArea > 0) f.push({ k: "FAR", gloss: "FAR", v: (rec.bldgArea / Math.max(1, rec.lotArea)).toFixed(1) });
+            f.push({ k: "Most profitable build", v: buildableLine(rec) });
+            f.push({ k: "Demand", v: `${Math.round(demandNow(game, rec))}/100` });
             if (built && h) {
               const u = unitStatus(rec, h, game.month);
-              f.push({ k: "Spaces", v: `${u.leased} / ${u.total}`, bad: u.leased < u.total * 0.6 });
-              if (h.tenants.length > 0) f.push({ k: "Leases left, average", v: `${walt(h, game.month).toFixed(1)} yrs`, bad: walt(h, game.month) < 3 });
+              f.push({ k: "Suites leased", v: `${u.leased} of ${u.total}`, bad: u.leased < u.total * 0.6 });
+              if (h.tenants.length > 0) f.push({ k: "WALT", gloss: "WALT", v: `${walt(h, game.month).toFixed(1)} yr`, bad: walt(h, game.month) < 3 });
               const os = operatingStatement(rec, game.econ, h, game.month);
-              f.push({ k: "You pay", v: `${(os.leakage * 100).toFixed(0)}% of costs`, title: "The part of running costs and property tax the leases do not make tenants pay back.", bad: os.leakage > 0.45 });
-              if (remainingAbatement(h, game.month) > 0) f.push({ k: "Free rent owed", v: usd(-remainingAbatement(h, game.month)), bad: true, title: "Free months promised and not used up yet. A buyer takes this off the price." });
-              if (vcn !== null) f.push({ k: "Value against cost new", v: `${vcn.toFixed(2)}×`, title: vcnTitle, bad: vcn > 1 + DEV_MARGIN });
+              f.push({ k: "Unrecovered OpEx and taxes", v: `${(os.leakage * 100).toFixed(0)}%`, bad: os.leakage > 0.45 });
+              if (remainingAbatement(h, game.month) > 0) f.push({ k: "Free rent outstanding", v: usd(-remainingAbatement(h, game.month)), bad: true });
             }
+            if (built && vcn !== null) f.push({ k: "Value/replacement cost", v: vcnText, bad: vcn > 1 + DEV_MARGIN });
             if (h && (h.loan || h.mezz || built)) {
               const syn = syndicateView(game, parcels, bbl);
-              if (syn) f.push({ k: "Your equity", v: usd(syn.yours), title: `${usd(syn.equity)} in all, of which your investors' ${usd(syn.theirs)}` });
-              else f.push({ k: h.jv ? `Equity ${Math.round((1 - h.jv.share) * 100)}%` : "Equity", v: usd((value - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0)) * (1 - (h.jv?.share ?? 0))) });
+              if (syn) f.push({ k: "Your equity", v: `${usd(syn.yours)}, investors ${usd(syn.theirs)}` });
+              else f.push({ k: h.jv ? `Your equity, ${Math.round((1 - h.jv.share) * 100)}%` : "Equity", v: usd((value - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0)) * (1 - (h.jv?.share ?? 0))) });
             }
             if (h) {
               const r = returnsToDate(game, parcels).find((x) => x.bbl === bbl);
-              if (r) f.push({ k: "Return", v: `${r.multiple.toFixed(2)}×${r.irr !== null ? ` · ${pctSigned(r.irr)}` : ""}`, title: "Before tax: what it has paid you plus your equity today, for each dollar put in, and the return a year.", bad: r.multiple < 1 });
+              if (r) f.push({ k: "Equity multiple", gloss: "equity multiple", v: `${r.multiple.toFixed(2)}x${r.irr !== null ? `, IRR ${pctSigned(r.irr)}` : ""}, before tax`, bad: r.multiple < 1 });
             }
             if (leasedFee && rec.bldgArea > 0 && game.groundLeases?.[bbl]) {
-              f.push({ k: "Leased to", v: `${game.groundLeases[bbl].tenant} · ${game.groundLeases[bbl].floors ?? rec.floors} floors · ${sf(rec.bldgArea)}` });
+              f.push({ k: "Ground tenant", v: `${game.groundLeases[bbl].tenant}, ${game.groundLeases[bbl].floors ?? rec.floors} floors, ${sf(rec.bldgArea)}` });
             }
             return f.map((x, i) => (
-              <span key={i} className="prop-fact" title={x.title}>
-                {x.k && <span className="prop-fact-k">{x.k}</span>}
+              <span key={i} className="prop-fact">
+                {x.k && <span className="prop-fact-k">{x.gloss ? <Gloss term={x.gloss}>{x.k}</Gloss> : x.k}</span>}
                 <span className={"mono" + (x.bad ? " neg" : "")}>{x.v}</span>
               </span>
             ));
@@ -260,27 +237,23 @@ export function PropertyPage() {
         <div className="btn-row">
           {!h && game.listings.some((l) => l.bbl === bbl) && (
             // under contract or mid-talks it is no longer an offer to make
-            <button className="btn btn-buy" onClick={() => setTab("deal")}
-              title="Its price, what it earns, your offer and how you pay">
-              {game.talks?.[bbl]?.agreed ? "Close the purchase ▸" : game.talks?.[bbl] ? "Your talks ▸" : "Make an offer ▸"}
+            <button className="btn btn-buy" onClick={() => setTab("deal")}>
+              {game.talks?.[bbl]?.agreed ? "Close purchase" : game.talks?.[bbl] ? "View negotiation" : "Make offer"}
             </button>
           )}
           {!h && (
             <button className={"btn" + (game.watch?.includes(bbl) ? " btn-on" : "")}
-              onClick={() => useStore.getState().toggleWatch(bbl)}
-              title="You hear when it goes up for sale, and its news shows with your own.">
-              {game.watch?.includes(bbl) ? "★ On the shortlist" : "☆ Shortlist"}
+              onClick={() => useStore.getState().toggleWatch(bbl)}>
+              {game.watch?.includes(bbl) ? "Shortlisted" : "Shortlist"}
             </button>
           )}
           {h && (
-            <button className="btn btn-sell" onClick={() => setTab("deal")}
-              title={h.sale ? "Its price and the bids" : "Put it up for sale"}>
-              {h.sale ? "For sale, see the bids" : "Sell"}
+            <button className="btn btn-sell" onClick={() => setTab("deal")}>
+              {h.sale ? "View bids" : "Sell"}
             </button>
           )}
-          <button className="btn" onClick={() => useStore.getState().focus(bbl, true)}
-            title={`Show on map · parcel ${rec.bbl} · ${useLabel(rec)}`}>
-            ⌖ Map
+          <button className="btn" onClick={() => useStore.getState().focus(bbl, true)}>
+            Show on map
           </button>
           <WalkHere bbl={bbl} className="btn" />
         </div>
@@ -309,34 +282,26 @@ export function PropertyPage() {
       {active === appealTab && !built && appeal}
       {active === "history" && (
         <div className="page-section">
-          <div className="page-section-head">What happened here</div>
-          <div className="mini-list">
-            {timeline.map((event, i) => {
-              const row = describePropertyEvent(event);
-              return (
-                <div className="mini-row" key={`${event.m}:${event.kind}:${i}`}>
-                  <span>
-                    <strong>{row.title}</strong>
-                    <span className="dim"> · {row.detail}</span>
-                  </span>
-                  <span className="mono dim">{row.when}</span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="hint">
-            Record stays with the property across owners.
-          </div>
+          <div className="page-section-head">History</div>
+          <table className="tb">
+            <thead><tr><th>Date</th><th>Event</th><th>Detail</th></tr></thead>
+            <tbody>
+              {timeline.map((event, i) => {
+                const row = describePropertyEvent(event);
+                return <tr key={`${event.m}:${event.kind}:${i}`}><td>{row.when}</td><td>{row.title}</td><td>{row.detail}</td></tr>;
+              })}
+            </tbody>
+          </table>
         </div>
       )}
       {active === "build" && dev && (
         <div className="page-section">
-          <div className="page-section-head">{dev.mode === "reuse" ? "Being converted" : "Being built"}</div>
+          <div className="page-section-head">{dev.mode === "reuse" ? "Conversion under way" : "Under construction"}</div>
           <div className="grid">
-            <Row k="The building" v={`${sf(dev.sf)} of ${dev.use}, ${dev.floors} floors`} strong />
+            <Row k="Building" v={`${devUseLabel(dev.use)}, ${sf(dev.sf)}, ${dev.floors} floors`} strong />
             {dev.bts && (
-              <Row k="Built for a tenant"
-                v={`${dev.bts.name} · ${sf(dev.bts.sf)} at $${dev.bts.rentPsf.toFixed(2)}/sf · ${Math.round(dev.bts.termM / 12)} yrs`}
+              <Row k="Build-to-suit tenant"
+                v={`${dev.bts.name}, ${sf(dev.bts.sf)} at $${dev.bts.rentPsf.toFixed(2)}/sf, ${Math.round(dev.bts.termM / 12)} yr`}
                 strong />
             )}
             {/* THE BUDGET MOVES, AND SO DOES THE NUMBER THAT MATTERS.
@@ -347,27 +312,26 @@ export function PropertyPage() {
                 one that decides whether the building is still worth finishing.
                 Land is included for the same reason it is in the plan: it is
                 in the basis the yield was underwritten against. */}
-            <Row k="Budget" v={usd(dev.costTotal)} />
+            <Row k="Construction budget" v={usd(dev.costTotal)} />
             <Row
-              k="Total cost"
-              v={`${usd(dev.costTotal + (dev.landBasis ?? 0) + dev.interestReserve)} · $${((dev.costTotal + (dev.landBasis ?? 0) + dev.interestReserve) / Math.max(1, dev.sf)).toFixed(0)}/sf`}
+              k="Total cost with land and interest"
+              v={`${usd(dev.costTotal + (dev.landBasis ?? 0) + dev.interestReserve)}, $${((dev.costTotal + (dev.landBasis ?? 0) + dev.interestReserve) / Math.max(1, dev.sf)).toFixed(0)}/sf`}
               strong
-              title="The land, the building work with its changes, fees, and the interest set aside."
             />
             {/* Financed with the job, spent on tenants rather than steel, and
                 paid across as cash the day the building opens. */}
             {(dev.leaseUpReserve ?? 0) > 0 && (
-              <Row k="Kept for letting it" v={`${usd(dev.leaseUpReserve!)}, yours to use once it opens`} />
+              <Row k="Leasing reserve" v={`${usd(dev.leaseUpReserve!)}, released at opening`} />
             )}
-            <Row k="Ready" v={monthLabel(dev.deliverM)} />
+            <Row k="Delivers" v={monthLabel(dev.deliverM)} />
             {/* STILL TO FUND. The one number a developer mid-build checks every
                 month, and it was nowhere on this screen. */}
             <Row
-              k="Your money in"
+              k="Your equity in"
               v={`${usd(dev.equitySpent)} of ${usd(Math.max(dev.equitySpent, dev.equityBudget))}`}
             />
             <Row
-              k="Your money still to go in"
+              k="Your equity remaining"
               v={usd(Math.max(0, dev.equityBudget - dev.equitySpent))}
               strong
               bad={dev.equityBudget - dev.equitySpent > game.cash}

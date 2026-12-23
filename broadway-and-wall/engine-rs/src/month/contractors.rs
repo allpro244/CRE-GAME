@@ -241,7 +241,7 @@ fn award_player(s: &mut GameState, i: usize, name: &str, bm: f64, re_tender: boo
         format!("Re-tendered · {name} takes over the job at {} after its contractor failed · {}.", if bbl.is_empty() { "" } else { "your site" },
             if delta > 0.0 { format!("${}k more to finish", k_of(delta)) } else { "at no extra cost".into() })
     } else {
-        format!("Contract awarded · {name} is building your job, {} the estimate (its bid against the market's).",
+        format!("Contract awarded · {name} won your job, {} the estimate.",
             if delta >= 0.0 { format!("${}k over", k_of(delta)) } else { format!("${}k under", k_of(-delta)) })
     };
     // `s.news.unshift(...)`, no cap here
@@ -302,13 +302,13 @@ fn fail(s: &mut GameState, fi: usize) {
         mine += 1;
     }
     let cause = why_trades(s);
-    let mut ev = Ev::new("contractor.failed", format!("{fname} failed · ran out of capital carrying {}% of the region's crews", number_to_string(round(share * 100.0))));
+    let mut ev = Ev::new("contractor.failed", format!("{fname} failed · ran out of capital with {}% of the region's crews", number_to_string(round(share * 100.0))));
     ev.a = Some(WhyEventA::Firm); ev.name = Some(fname.clone());
     ev.n = Some(n_map(&[("share", share), ("cash", round(cash)), ("workforceLost", share * tb::CREW_LEAVE)]));
     let id = why(s, ev, &[Some(cause)]);
     push_news(s, if mine > 0 { NewsItemKind::Warn } else { NewsItemKind::Info },
-        format!("{fname}, the general contractor, has failed: it took on crews for a boom and could not feed them once the work dried up. Its jobs go back out to tender{}.",
-            if mine > 0 { ", yours among them. Expect a delay while its insurer finds a contractor to finish" } else { "" }), id);
+        format!("{fname}, a general contractor, has failed. It added crews in the boom and ran short of work. Its jobs go back out to bid{}.",
+            if mine > 0 { ", including yours. Expect a delay while its surety finds a contractor to finish" } else { "" }), id);
 }
 
 fn alive(s: &GameState) -> Vec<usize> { s.econ.gcs.as_ref().unwrap().firms.iter().enumerate().filter(|(_, f)| f.failedM.is_none()).map(|(i, _)| i).collect() }
@@ -461,7 +461,7 @@ pub fn tick_contractors(s: &mut GameState) {
         ev.a = Some(WhyEventA::Firm); ev.name = Some(name.clone());
         ev.n = Some(n_map(&[("util", util)]));
         let id = why(s, ev, &[]);
-        push_news(s, NewsItemKind::Info, format!("{name} has opened as a general contractor in town, hiring crews away from a booked-up trade."), id);
+        push_news(s, NewsItemKind::Info, format!("{name} has opened as a general contractor in the city and is hiring crews from competitors."), id);
     }
     // keep the book small: drop the long-failed
     let b = s.econ.gcs.as_mut().unwrap();

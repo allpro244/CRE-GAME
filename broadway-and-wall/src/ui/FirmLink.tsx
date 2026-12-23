@@ -1,11 +1,5 @@
 import { useStore } from "@/state/store";
 
-const LINK: React.CSSProperties = {
-  background: "none", border: "none", padding: 0, margin: 0,
-  font: "inherit", color: "inherit", cursor: "pointer",
-  textDecoration: "underline", textDecorationStyle: "dotted", textUnderlineOffset: 2,
-};
-
 /**
  * A buyer's name you can click. Every bidder is a firm on the street, so the
  * name opens that firm's page on Players. A name the roster does not know
@@ -18,7 +12,7 @@ export function FirmLink({ name, id }: { name: string; id?: string }) {
   });
   if (!firmId) return <>{name}</>;
   return (
-    <button type="button" style={LINK} title={`Open ${name}'s page`}
+    <button type="button" className="tb-link"
       onClick={(e) => { e.stopPropagation(); useStore.getState().openFirm(firmId); }}>
       {name}
     </button>

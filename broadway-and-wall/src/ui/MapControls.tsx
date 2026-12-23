@@ -8,17 +8,17 @@ import { WalkerButton } from "./WalkDrop";
 import { lensActive, toggleLens } from "@/map/siteLens";
 
 export const LENSES: readonly { id: Exclude<Lens, "none" | "demandSites">; label: string; title: string }[] = [
-  { id: "listings", label: "For sale", title: "Highlight buildings for sale" },
+  { id: "listings", label: "For sale", title: "Buildings for sale" },
   { id: "land", label: "Land", title: "Land value per sf" },
   { id: "demand", label: "Demand", title: "Access to transit and jobs" },
   { id: "sites", label: "Vacant land", title: "Black: vacant. White: built or under construction" },
-  { id: "vacancy", label: "Vacancy", title: "Dark: vacant. Light: leased. Other owners' buildings are estimates" },
+  { id: "vacancy", label: "Vacancy", title: "Dark: vacant. Light: leased. Estimated for other owners" },
 ];
 
 const FILTERS: readonly { id: MapFilter; label: string; title: string }[] = [
   { id: "all", label: "City", title: "Whole city" },
-  { id: "owned", label: "Your buildings", title: "Highlight your buildings" },
-  { id: "construction", label: "Under construction", title: "Highlight buildings under construction" },
+  { id: "owned", label: "Your buildings", title: "Buildings you own" },
+  { id: "construction", label: "Under construction", title: "Buildings under construction" },
 ];
 
 export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrbit: (degrees: number) => void }) {
@@ -49,7 +49,7 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
       {lensActive(lens, "demand") && <DemandKey />}
       {lens === "sites" && <div className="map-key" role="note"><SiteKey /></div>}
       {/* Your buildings and Under construction dim the rest of the map. */}
-      <div className="map-controls-group" role="group" aria-label="What to light up">
+      <div className="map-controls-group" role="group" aria-label="Highlight">
         {FILTERS.map((f) => (
           <button
             key={f.id}
@@ -64,15 +64,15 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
         ))}
         {mapFilter === "firm" && mapFirm && (
           <>
-            <button type="button" className="map-controls-btn on" title="Back to their page"
+            <button type="button" className="map-controls-btn on" title={`Open ${firmName ?? "firm"}`}
               onClick={() => useStore.getState().openFirm(mapFirm)}>{firmName ?? "Firm"}</button>
-            <button type="button" className="map-controls-btn" title="Show the whole city again"
-              onClick={() => setMapFilter("all")}>✕</button>
+            <button type="button" className="map-controls-btn" aria-label="Whole city"
+              onClick={() => setMapFilter("all")}>×</button>
           </>
         )}
       </div>
       <span className="map-controls-sep" aria-hidden="true" />
-      <div className="map-controls-group" role="group" aria-label="Map colours">
+      <div className="map-controls-group" role="group" aria-label="Map colors">
         {LENSES.map((l) => (
           <button
             key={l.id}
@@ -81,14 +81,14 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
             className={"map-controls-btn" + (lensActive(lens, l.id) ? " on" : "")}
             aria-pressed={lensActive(lens, l.id)}
             onClick={() => setLens(toggleLens(lens, l.id))}
-            title={l.title + (lensActive(lens, l.id) ? " (click again to clear)" : "")}
+            title={l.title}
           >
             <span className="map-controls-label">{l.label}</span>
           </button>
         ))}
       </div>
       <span className="map-controls-sep" aria-hidden="true" />
-      <div className="map-controls-group map-controls-marks" role="group" aria-label="What the map shows">
+      <div className="map-controls-group map-controls-marks" role="group" aria-label="Labels">
         <button
           type="button"
           className={"map-controls-btn" + (hoverCard ? " on" : "")}
@@ -121,8 +121,8 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
       </div>
       {GODOT && (
         <button type="button" className={"map-controls-btn map-controls-cam" + (orbit !== 72 ? " on" : "")}
-          title={`Click for ${next}°. Drag with the right button to turn`}
-          aria-label={`Camera angle, ${orbit} degrees. Switch to ${next} degrees`}
+          title={`Next: ${next}°. Right-drag to turn`}
+          aria-label={`Camera angle ${orbit} degrees, next ${next}`}
           onClick={() => setOrbit(next)}>
           <span className="map-controls-ico">{orbit}°</span>
           <span className="map-controls-label">Camera angle</span>
@@ -155,7 +155,6 @@ function SiteWatch() {
       title={on ? "Back to the map. Dragging or zooming the map does the same."
         : site ? "Circle this building site and watch the crew and the crane work"
         : "Watch this building go up again, from the hole in the ground to opening day"}>
-      <span className="map-controls-ico" aria-hidden="true">{on ? "■" : "▶"}</span>
       {what}
     </button>
   );
@@ -165,7 +164,7 @@ function SiteWatch() {
 function BackToMap() {
   return (
     <div className="map-controls-group" role="group" aria-label="Walk">
-      <button type="button" className="map-controls-btn on" onClick={() => godotWalk.set(false)} title="Back to the map (F2)">
+      <button type="button" className="map-controls-btn on" onClick={() => godotWalk.set(false)} title="F2">
         <span className="map-controls-label">Map</span>
       </button>
     </div>

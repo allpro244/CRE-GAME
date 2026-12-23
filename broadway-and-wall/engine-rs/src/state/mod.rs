@@ -9,6 +9,15 @@
 //! not declare, a type that does not hold what the game puts in it).
 pub mod types;
 pub mod patch;
+#[cfg(target_arch = "wasm32")]
+pub mod later;
+#[cfg(target_arch = "wasm32")]
+pub use later::{whole, Later};
+/// A big field of the state: in the page's own engine it is read when something reads it (later.rs), here it is itself.
+#[cfg(not(target_arch = "wasm32"))]
+pub type Later<T> = T;
+#[cfg(not(target_arch = "wasm32"))]
+pub fn whole<T>(x: Later<T>) -> T { x }
 
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeMap, Serializer};
@@ -166,7 +175,19 @@ pub struct JsMap<V>(pub Vec<(String, V)>, pub KeyIndex);
 impl<V: PartialEq> PartialEq for JsMap<V> { fn eq(&self, o: &Self) -> bool { self.0 == o.0 } }
 /// The key index of a JsMap (see there): positions by key, and the entries' count it was built on.
 #[derive(Clone, Debug, Default)]
-pub struct KeyIndex(std::sync::OnceLock<KeyTable>);
+pub struct KeyIndex(std::sync::OnceLock<KeyTable>, Tags);
+/// A short number for a name each entry carries, beside the key index: whose the entry is (`JsMap::rows_of`). 0: not read
+/// yet. An entry that is added, replaced or taken away through the map's own calls takes its number with it; who writes
+/// the name in place says so (`rows_moved`). A copy of the map reads its own.
+#[derive(Debug, Default)]
+struct Tags(std::sync::OnceLock<Box<Vec<std::sync::atomic::AtomicU32>>>);
+impl Clone for Tags { fn clone(&self) -> Self { Tags::default() } }
+impl Tags {
+    /// (`n`: the entries before the change; numbers read of another count are dropped)
+    fn change(&mut self, n: usize, f: impl FnOnce(&mut Vec<std::sync::atomic::AtomicU32>)) {
+        match self.0.get_mut() { Some(t) if t.len() == n => f(t), Some(_) => { self.0.take(); } None => {} }
+    }
+}
 /// Positions by key in one flat table (open addressing, a probe steps to the next slot): a slot is the high half of
 /// the key's hash and its position + 1 (0: empty). It holds no key: a hit is checked against the entry it names. A
 /// table of cloned keys cost an allocation a key to build and a walk of the heap to shift, and the month builds and
@@ -301,19 +322,19 @@ impl<V> JsMap<V> {
     pub fn get_mut(&mut self, k: &str) -> Option<&mut V> { self.position(k).map(|i| &mut self.0[i].1) }
     /// `o[k] = v`: in place if present, else where JavaScript puts a new key.
     pub fn set(&mut self, k: &str, v: V) {
-        if let Some(i) = self.position(k) { self.0[i].1 = v; return; }
+        let n = self.0.len();
+        if let Some(i) = self.position(k) { self.0[i].1 = v; self.1 .1.change(n, |t| t[i] = 0.into()); return; }
         match array_index(k) {
             None => {
                 self.0.push((k.to_string(), v));
+                self.1 .1.change(n, |t| t.push(0.into()));
                 // the new key goes last: the index, if it was current, stays current with it
-                let n = self.0.len();
-                if !self.1 .0.get_mut().is_some_and(|t| t.n == n - 1 && t.insert(k, n - 1)) { self.1 .0.take(); }
+                if !self.1 .0.get_mut().is_some_and(|t| t.n == n && t.insert(k, n)) { self.1 .0.take(); }
             }
             Some(i) => {
                 // the index, if current, stays current: the entries from `at` move down one and k goes in at `at`
                 // (dropping it rebuilt the whole index, a clone of every key, at the next lookup: households' match_jobs
                 // and the desks' calls spent ~half their time there; CPU_USE_REPORT.md)
-                let n = self.0.len();
                 // the place: the first entry that is not an array index or is a larger one. JavaScript keeps array
                 // indices first and ascending, so a binary search finds it (parsing every key made inserts the
                 // households' month's cost); its neighbours are checked, and the walk decides if they do not fit
@@ -324,6 +345,7 @@ impl<V> JsMap<V> {
                     else { self.0.iter().position(|(x, _)| past(x)).unwrap_or(n) }
                 };
                 self.0.insert(at, (k.to_string(), v));
+                self.1 .1.change(n, |t| t.insert(at, 0.into()));
                 if !self.1 .0.get_mut().is_some_and(|t| t.n == n && t.insert(k, at)) { self.1 .0.take(); }
             }
         }
@@ -334,13 +356,35 @@ impl<V> JsMap<V> {
         // the index, if current, stays current: the key leaves it and the entries after it move up one (a loop that
         // takes keys out of a large map one by one rebuilt the whole index at its next lookup, once per key)
         match (self.1 .0.get_mut(), slot) { (Some(t), Some(j)) => t.remove(&self.0, j, i), _ => { self.1 .0.take(); } }
+        self.1 .1.change(self.0.len(), |t| { t.remove(i); });
         Some(self.0.remove(i).1)
     }
+    /// The entries whose name (`of`) is `name`, in order. The entries of a book are far apart in memory and their names
+    /// farther still, so asking each was the dear part: this reads a number an entry, side by side, and only the name of
+    /// an entry whose number fits.
+    pub(crate) fn rows_of<'a>(&'a self, name: &str, of: impl Fn(&V) -> &str) -> Vec<&'a (String, V)> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let walk = || self.0.iter().filter(|(_, v)| of(v) == name).collect::<Vec<_>>();
+        if self.0.len() < INDEX_MIN { return walk(); }
+        let tags = self.1 .1 .0.get_or_init(|| Box::new(self.0.iter().map(|_| 0.into()).collect()));
+        if tags.len() != self.0.len() { return walk(); }
+        let num = |s: &str| KeyTable::hash(s) as u32 | 1;
+        let (want, mut out) = (num(name), Vec::new());
+        for (i, t) in tags.iter().enumerate() {
+            let mut x = t.load(Relaxed);
+            if x == 0 { x = num(of(&self.0[i].1)); t.store(x, Relaxed); }
+            if x == want && of(&self.0[i].1) == name { out.push(&self.0[i]); }
+        }
+        debug_assert!({ let w = walk(); w.len() == out.len() && w.iter().zip(&out).all(|(a, b)| std::ptr::eq(*a, *b)) }, "a name was written in place without rows_moved");
+        out
+    }
+    /// The names `rows_of` reads were written in place.
+    pub(crate) fn rows_moved(&mut self) { self.1 .1 .0.take(); }
     /// Keep the entries `keep` says to, in their order.
     pub fn retain(&mut self, mut keep: impl FnMut(&str, &V) -> bool) {
         let n = self.0.len();
         self.0.retain(|(k, v)| keep(k, v));
-        if self.0.len() != n { self.1 .0.take(); }
+        if self.0.len() != n { self.1 = KeyIndex::default(); }
     }
     /// `Object.keys(o)`, in order.
     pub fn keys(&self) -> impl Iterator<Item = &str> { self.0.iter().map(|(k, _)| k.as_str()) }

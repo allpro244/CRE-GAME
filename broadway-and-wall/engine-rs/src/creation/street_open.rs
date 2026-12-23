@@ -37,14 +37,14 @@ pub fn grow_opening_street(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         let p_cap = e.playerNow.as_ref().and_then(|p| p.sf.get(k)).map_or(0.0, |x| x.0);
         let share = min(1.0, (cap + p_cap) / max(1.0, e.stock.get(k).map_or(cap, |x| x.0)));
         let held = e.occupied.get(k).map_or(0.0, |x| x.0) * share;
-        let want = if held > 0.0 { held * 1.03 } else { hc };
+        let want = if held > 0.0 { held * crate::month::streetmonth::OPENING_GROW } else { hc };
         if want > 0.0 && share > 0.0 { refs[ki] = Some(want / share); }
     }
     let housed = s.econ.flatRolls.as_ref().map_or(0.0, |f| f.0.iter().fold(0.0, |a, (_, r)| a + r.occ.0));
     crate::month::heldviews::standing(|| crate::month::streetmonth::with_opening(refs, || {
         let n = (OPENING_YEARS * 12.0) as i64;
         for i in 0..n {
-            s.month = JsNum(m0.0 - OPENING_YEARS * 12.0 + i as f64);
+            s.month = JsNum(m0.0 - OPENING_YEARS * 12.0 + i as f64 + 1.0);
             s.econ.m = Some(s.month);
             crate::month::streetmonth::tick_street_rolls(s, parcels);
             crate::month::flats::tick_street_flats(s, parcels, Some(housed));
@@ -56,7 +56,7 @@ pub fn grow_opening_street(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     s.econ.streetFailed = Some(Vec::new());
     s.econ.deals = None;
     for k in COMM {
-        let Some((face, eff_r, _, _, _)) = crate::month::econ::read_out(&mut s.econ, k, m0.0 - 1.0) else { continue };
+        let Some((face, eff_r, _, _, _)) = crate::month::econ::read_out(&mut s.econ, k, m0.0) else { continue };
         if s.econ.effRentIdx.is_none() || s.econ.concIdx.is_none() { continue; }
         s.econ.rentIdx.set(k, JsNum(fixed(face, 4)));
         let eff = face * (1.0 - max(0.0, min(0.35, 1.0 - eff_r / max(1e-9, face))));

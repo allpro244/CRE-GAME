@@ -58,7 +58,7 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
             if let Some(row) = s.cityLoans.as_mut().and_then(|l| l.get_mut(&f.bbl)) {
                 if row.lender == f.lender && row.obligorId == rid { row.arrearsMs = Some(JsNum(0.0)); }
             }
-            let text = format!("{} paid ${}K to catch up its loan at {}, and {} has cancelled the foreclosure sale.", s.rivals[ri].name, crate::fmt::to_fixed(cure / 1000.0, 0), rec.address, f.lender);
+            let text = format!("{} paid ${}K to bring its loan at {} current. {} canceled the foreclosure sale.", s.rivals[ri].name, crate::fmt::to_fixed(cure / 1000.0, 0), rec.address, f.lender);
             news(s, NewsItemKind::Info, text);
         }
     }
@@ -112,7 +112,7 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
         let sale_m = playerworkout::next_july_after(s.month.0, 5.0);
         let r = &s.rivals[ri];
         let f: BankForeclosure = serde_json::from_value(serde_json::json!({ "bbl": bbl, "lender": l.name, "firmId": r.id, "firm": r.name, "debt": debt, "noticedM": s.month, "saleM": sale_m })).unwrap();
-        let text = format!("{} has called a foreclosure sale on {}'s building at {}: {} owed, auction {}. {} can still catch up on the payments and stop it.",
+        let text = format!("{} has scheduled a foreclosure sale of {}'s building at {}: {} owed, auction {}. {} can stop it by bringing the loan current.",
             l.name, r.name, rec.address, money(debt), super::econ::month_label(sale_m), r.name);
         s.bankFcls.as_mut().unwrap().push(f);
         news(s, NewsItemKind::Event, text);
@@ -150,7 +150,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
             if let Some(i) = ri { s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + excess); }
         }
         if let Some(ns) = s.notes.as_mut() { ns.retain(|x| x.id != n.id); }
-        news(s, NewsItemKind::Deal, format!("Foreclosure sale · {}: you bid your loan instead of cash and took the building. You did not buy a building at a discount; you bought a job.", n.address));
+        news(s, NewsItemKind::Deal, format!("Foreclosure sale · {}: you took the building with a credit bid of your loan.", n.address));
         sold += 1;
     }
     // your building under a workout in foreclosure: the lender's credit bid takes it
@@ -209,7 +209,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         s.listings.push(li);
         let m = s.month;
         s.lastTradeM.get_or_insert_with(JsMap::new).set(&f.bbl, m);
-        news(s, NewsItemKind::Event, format!("{} took {}'s building at {} at auction, bidding its loan instead of cash. It is bank-owned now, listed at {}.", f.lender, rname, rec.address, money(lst)));
+        news(s, NewsItemKind::Event, format!("{} took {}'s building at {} at auction on a credit bid. It is now REO, listed at {}.", f.lender, rname, rec.address, money(lst)));
         reo.push((f.lender.clone(), f.bbl.clone(), f.firm.clone()));
         sold += 1;
     }
@@ -219,7 +219,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         match by_lender.iter_mut().find(|x| x.0 == lender) { Some(g) => g.1.push(bbl), None => by_lender.push((lender, vec![bbl], borrower)) }
     }
     for (lender, bbls, borrower) in by_lender { if bbls.len() >= 2 { super::portfolios::open_reo_portfolio(s, p, &lender, &bbls, Some(&borrower), None); } }
-    if sold > 1 { news(s, NewsItemKind::Info, format!("This summer's foreclosure sales are done: {sold} building{} taken by the lenders.", if sold == 1 { "" } else { "s" })); }
+    if sold > 1 { news(s, NewsItemKind::Info, format!("July foreclosure auctions: {sold} building{} taken by the lenders.", if sold == 1 { "" } else { "s" })); }
 }
 
 /// actions.ts transferGroundLeaseOffBook: the ground lease leaves with the fee, onto the city's book.
@@ -339,8 +339,8 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     let tail = if shortfall > 0.0 {
         if recourse { format!("You guaranteed the loan, so {} of the {} shortfall is charged to you.{}", money(you_pay), money(shortfall), if lender_loss.is_empty() { String::new() } else { format!(" Written off: {lender_loss}.") }) }
         else { format!("{not_called}, so the {} shortfall is written off: {lender_loss}.", money(shortfall)) }
-    } else { format!("The debt is cleared. Left over for you: {}.", money(surplus)) };
-    news(s, NewsItemKind::Warn, format!("{holder} took {address} at auction for {}, bidding the loan instead of cash. {tail}", money(gross)));
+    } else { format!("The debt is repaid. Surplus to you: {}.", money(surplus)) };
+    news(s, NewsItemKind::Warn, format!("{holder} took {address} at auction for {} on a credit bid. {tail}", money(gross)));
 }
 
 /// auction.ts tickAuction: the banks' files, a funded reinstate, then August's settlement.

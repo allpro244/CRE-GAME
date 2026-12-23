@@ -686,7 +686,7 @@ export declare function loiNeedsPrincipal(s: GameState, l: LOI): boolean;
  * shops it deals with, the listing services pick it up, and month by month
  * more of the town's tenant reps know. A listing exclusive launches the space
  * to every shop at once (the brochure, the listing, the broker blast) and
- * works the calls. That is the whole of what the fee buys. It does not make
+ * works the calls. That and its bargaining (brokerRead) are what the fee buys. It does not make
  * the building better, cheaper or more attractive: a firm shown it still
  * weighs it by the same value, post and move, and signs the best suite on its
  * list (streetRolls.ts shop). It only puts the space on more lists sooner.
@@ -733,6 +733,17 @@ export declare function ageMarketedSpace(rec: ParcelRecord, h: Holding, m: numbe
 export declare function marketedAgeM(h: Holding, k: BuiltClass, m: number): number;
 export declare const DESK_REACH_MO = 0.51;
 export declare function reachOf(ageM: number, exclusive: boolean): number;
+/**
+ * WHAT A LEASING BROKER IS WORTH TO THE PLAYER on a building's biggest empty leg, $ a foot over one lease at the
+ * market's term (streetmonth.rs house_read). A broker does two things. It bargains: a firm opens under the rent it
+ * would settle at, by more the longer it has left to look (`hold_back`), and a brokered letter arrives halfway
+ * there (`brokered_hold`: the two sides meet in the middle). `bargain` reads that off the letters the firms looking today would write
+ * (`firms` of those asked could write one). And it reaches every tenant's broker at once: `sooner`, the rent of `soonerM` months.
+ * Against them, `extra`: the commission's two extra points. Null with nothing to let.
+ */
+export declare function brokerRead(s: GameState, parcels: ParcelTable, bbl: string): {
+    use: BuiltClass; ageM: number; termM: number; firms: number; bargain: number; soonerM: number; sooner: number; extra: number;
+} | null;
 /**
  * WHEN AN EXCLUSIVE PAYS, by the reach law above: the months sooner a leg's
  * space starts paying rent with an exclusive than with the owner's desk, from
@@ -877,12 +888,11 @@ export declare function termBandM(credit: Credit): {
 export declare function suiteFit(t: Tenant): number;
 /**
  * THE TERM A FIRM CHOOSES, one rule for the street's tenants and yours
- * (streetRolls.ts THE TERM IS CHOSEN TOO): the middle of its covenant's band,
- * shorter when its trade is growing fast (a short lease is the option to move
- * when it outgrows the suite) and longer when it is shrinking (Grenadier 1995
- * on the option value in lease term).
+ * (leasereads.rs `chosen_term_m`): the length that costs it least a year, the
+ * move and the fit-out spread over more years against how far its trade's
+ * staff drift from the feet it signed for.
  */
-export declare function chosenTermM(e: Econ, credit: Credit, sector: Sector): number;
+export declare function chosenTermM(e: Econ, credit: Credit, ind?: number, rate?: number): number;
 /** The width of the tenant's own term band, in months. Never zero. */
 export declare function termBandWidthM(credit: Credit): number;
 /**

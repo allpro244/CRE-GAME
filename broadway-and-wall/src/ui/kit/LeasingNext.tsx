@@ -56,7 +56,7 @@ export function LeasingExpiring() {
     { id: "addr", label: "Building", get: (r) => r.addr },
     { id: "sf", label: "sf", get: (r) => r.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.rent, fmt: "psf" },
-    { id: "vs", label: "vs mkt", get: (r) => (r.mkt > 0 ? r.rent / r.mkt - 1 : null), fmt: "pct", tone: (r) => rollTone(r.mkt > 0 ? r.rent / r.mkt - 1 : null) },
+    { id: "vs", label: "vs mkt", get: (r) => (r.mkt > 0 ? r.rent / r.mkt - 1 : null), fmt: "pctd", tone: (r) => rollTone(r.mkt > 0 ? r.rent / r.mkt - 1 : null) },
     { id: "end", label: "Expires", get: (r) => r.endM, cell: (r) => <span className="mono">{monthLabel(r.endM)}</span>, tone: (r) => (r.endM - game.month <= 12 ? "neg" : undefined) },
     { id: "left", label: "Months left", get: (r) => r.endM - game.month, fmt: "n" },
     { id: "ext", label: "Extend early", get: (r) => ext.get(r.key)?.addM ?? null,
@@ -68,7 +68,7 @@ export function LeasingExpiring() {
                 : ` The rent is under market: over the added years that is ${fmtFig(q.giveUp, "usd")} less than market rent pays.`}`}>
               ${q.newRent.toFixed(2)}/sf · {Math.round(q.addM / 12)} more yrs · costs {fmtFig(q.cost, "usd")}
             </span>
-          : <span className="nx-dim" title={noExt(r)}>—</span>;
+          : <span className="nx-dim" title={noExt(r)}>None</span>;
       } },
   ];
   return (

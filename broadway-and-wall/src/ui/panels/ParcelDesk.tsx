@@ -28,7 +28,6 @@ import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/iface/gen
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule, suiteFit } from "@/iface/gen/leasing";
 import { StackingList } from "@/ui/panels/StackingList";
-import { coverageNeedWords } from "@/shared/debt";
 import { whyNoRaze } from "@/ui/panels/file/read";
 import { stacksOf } from "@/iface/gen/plates";
 import { assignTenantFloors } from "@/ui/panels/plates";
@@ -50,7 +49,7 @@ import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, Assemble
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
 import { DevelopSection, DevelopGlance, ReuseSection } from "@/ui/panels/DevelopDesk";
-import { useLabel, occRead, occLabel, occTitle, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy } from "@/ui/panels/shared";
+import { useLabel, occRead, occLabel, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy } from "@/ui/panels/shared";
 import { capitalLabel } from "@/iface/gen/firmMind";
 import { Gloss } from "@/ui/Glossary";
 import { GlanceCard } from "@/ui/panels/GlanceCard";
@@ -191,9 +190,9 @@ function ParcelPanelInner({
       {!embedded && (
         <div className="panel-head">
           <div>
-            <div className="panel-address" title={`Parcel ${rec.bbl}`}>{rec.address}
-              {holding && <span className="chip chip-owned" style={{ marginLeft: 8, verticalAlign: "middle" }}>OWNED</span>}
-              {listing && !holding && <span className="chip chip-listed" style={{ marginLeft: 8, verticalAlign: "middle" }}>FOR SALE</span>}
+            <div className="panel-address">{rec.address}
+              {holding && <span className="chip chip-owned" style={{ marginLeft: 8, verticalAlign: "middle" }}>Owned</span>}
+              {listing && !holding && <span className="chip chip-listed" style={{ marginLeft: 8, verticalAlign: "middle" }}>For sale</span>}
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
@@ -201,7 +200,7 @@ function ParcelPanelInner({
                 rent a foot (in place where the roll is known, else the market's) and
                 its value a rentable foot — the property page's own figures (readMemo). */}
             {!isBuilt && rec.lotArea > 0 && (
-              <div className="mono" style={{ textAlign: "right", fontSize: 12, lineHeight: "16px", whiteSpace: "nowrap" }} title="Lot area">
+              <div className="mono" style={{ textAlign: "right", fontSize: 12, lineHeight: "16px", whiteSpace: "nowrap" }}>
                 <div><b>{Math.round(rec.lotArea).toLocaleString()}</b> sf lot</div>
               </div>
             )}
@@ -209,15 +208,14 @@ function ParcelPanelInner({
               const m = readMemo(game, parcels, rec, selectedBBL);
               const rent = m.inPlaceRent ?? m.marketRent;
               return (
-                <div className="mono" style={{ textAlign: "right", fontSize: 12, lineHeight: "16px", whiteSpace: "nowrap" }}
-                  title={`${m.inPlaceRent !== null ? "What the tenants pay" : "What space here lets for: the leases are not shown"}, $${rent.toFixed(2)}/sf a year. Worth $${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()} for each sf of floor area, $${Math.round(m.value / Math.max(1, m.rentable)).toLocaleString()} for each sf that can be let.`}>
+                <div className="mono" style={{ textAlign: "right", fontSize: 12, lineHeight: "16px", whiteSpace: "nowrap" }}>
                   {/* ...and its size, first (owner, 2026-12-02: "the sqftage of any building should be right here") */}
-                  <div><b>{Math.round(rec.bldgArea).toLocaleString()}</b> sf</div>
-                  <div><b>${rent.toFixed(2)}</b>/sf avg rent</div>
+                  <div><b>{Math.round(rec.bldgArea).toLocaleString()}</b> GSF</div>
+                  <div><b>${rent.toFixed(2)}</b>/sf {m.inPlaceRent !== null ? "in-place" : "market"} rent</div>
                   {/* PER GROSS SF, the area printed two lines up and the basis of the card's own
                       "Value / sf" (GlanceCard). It divided by rentable here, so one card showed
-                      $119/sf and $96/sf for the same value (playtest 2026-12-09). Rentable is in the title. */}
-                  <div className="dim">${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf value</div>
+                      $119/sf and $96/sf for the same value (playtest 2026-12-09). */}
+                  <div className="dim">${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()}/GSF value</div>
                 </div>
               );
             })()}
@@ -228,17 +226,17 @@ function ParcelPanelInner({
 
       {on("summary") && <div className="chip-row">
         {!dupe && <span className="chip" style={{ background: CLASS_COLOR[rec.class] }}>{useLabel(rec)}</span>}
-        {holding && !dupe && <span className="chip chip-owned">OWNED</span>}
+        {holding && !dupe && <span className="chip chip-owned">Owned</span>}
         {holding?.groundLeased && game.groundLeases?.[selectedBBL] && (game.built?.[selectedBBL]?.bldgArea || game.groundLeases[selectedBBL].builtM !== undefined) && (
-          <span className="chip">TENANT BUILT IT</span>
+          <span className="chip">Tenant's building</span>
         )}
-        {dev && <span className="chip chip-reno">BEING BUILT</span>}
-        {listing && !holding && <span className="chip chip-listed">FOR SALE</span>}
-        {listing?.distress && !holding && <span className="chip chip-distress">MOTIVATED SELLER</span>}
-        {holding?.sale && <span className="chip chip-listed">FOR SALE · {usd(holding.sale.ask)}</span>}
-        {renovating && <span className="chip chip-reno">RENOVATING</span>}
-        {holding?.loan?.sweep && <span className="chip chip-sweep">CASH SWEEP</span>}
-        {game.landmarks?.[selectedBBL] !== undefined && <span className="chip chip-reno">LANDMARKED</span>}
+        {dev && <span className="chip chip-reno">Under construction</span>}
+        {listing && !holding && <span className="chip chip-listed">For sale</span>}
+        {listing?.distress && !holding && <span className="chip chip-distress">Motivated seller</span>}
+        {holding?.sale && <span className="chip chip-listed">For sale {usd(holding.sale.ask)}</span>}
+        {renovating && <span className="chip chip-reno">Renovating</span>}
+        {holding?.loan?.sweep && <span className="chip chip-sweep">Cash sweep</span>}
+        {game.landmarks?.[selectedBBL] !== undefined && <span className="chip chip-reno">Landmark</span>}
       </div>}
 
       {glance && (
@@ -281,9 +279,7 @@ function ParcelPanelInner({
         // question on a built lot is a different one: would a rebuild out-earn
         // what stands, and the answer names both bids so the player can read
         // which side is winning and by how much.
-        const head = dirt
-          ? (pencils ? "Worth building on" : "Vacant land · nothing pays to build today")
-          : (pencils ? "A new building would be worth more" : "A bigger building would pay best on bare land here");
+        const head = `${dirt ? "Development" : "Redevelopment"} ${pencils ? "pencils" : "does not pencil"}`;
         // On a built lot the three bids are for the DIRT, and on most of the
         // city both the builder's and the holder's are zero — a rebuild does
         // not pencil at today's rents or the next peak's, and the land reads
@@ -295,16 +291,10 @@ function ParcelPanelInner({
         // Operations tab: empty it and clear the site.
         const buildReachable = rec.class !== "multifamily" || !!holding.groundLeased
           || (adjacency?.[selectedBBL] ?? []).some((n) => !!game.holdings[n]);
-        const lotPsf = (x: number) => `$${x.toFixed(0)} a foot of lot`;
+        const lotPsf = (x: number) => `$${x.toFixed(0)}/sf`;
         const hint = dirt
-          ? (pencils
-            ? `A builder can pay ${lotPsf(read.builder)} and still make a profit.`
-            : `Worth ${lotPsf(read.holder)} to someone who waits to build.`)
-          : (pencils
-            ? `Cleared, a builder would pay ${lotPsf(read.builder)}. With the building on it, ${lotPsf(standingPsf)}.`
-            : read.builder > 0
-              ? `Not worth it today: cleared, a builder would pay ${lotPsf(read.builder)}. With the building on it, ${lotPsf(standingPsf)}.`
-              : `Not worth it today: no new building pays for itself at these rents. The land alone is worth ${lotPsf(read.psf)}.`);
+          ? (pencils ? `Residual land value ${lotPsf(read.builder)}.` : `Land value to hold ${lotPsf(read.holder)}.`)
+          : `${read.builder > 0 ? `Residual land value ${lotPsf(read.builder)}` : `Land value ${lotPsf(read.psf)}`}, as is ${lotPsf(standingPsf)} of land.`;
         return (
           <div className="deal" style={{ marginTop: 0, marginBottom: 10 }}>
             <div className="deal-head">{head}</div>
@@ -314,7 +304,7 @@ function ParcelPanelInner({
               className="btn btn-sm"
               onClick={() => (!buildReachable && onEmpty ? onEmpty() : useStore.getState().openProperty(selectedBBL, buildReachable ? "build" : "leasing"))}
             >
-              {buildReachable ? "See what you can build →" : "Empty the building →"}
+              {buildReachable ? "Open Build desk" : "Vacate building"}
             </button>
           </div>
         );
@@ -340,19 +330,16 @@ function ParcelPanelInner({
         return (
           <div className="hint">
             <div style={{ cursor: "pointer" }}
-              title="See their accounts"
               onClick={() => {
                 openViewOn("players", o.operator ? "street" : "owners");
                 // a firm's name opens that firm (owner, Oct 2026), not the list
                 if (o.operator) useStore.getState().openFirm(o.id);
                 else useStore.getState().setPage("players");
               }}>
-              Owned by <strong>{o.name}</strong>
-              <span className="dim"> · {o.operator && o.capital ? capitalLabel(o.capital) : o.kind}</span>
-              {o.book.length > 1 && <span> · {o.book.length} properties</span>}
-              {o.failedM !== undefined
-                ? " · Failed, its lenders run it"
-                : o.stressed ? " · Short of cash" : ""}
+              Owner <strong>{o.name}</strong>
+              <span className="dim">, {o.operator && o.capital ? capitalLabel(o.capital) : o.kind}</span>
+              {o.book.length > 1 && <span>, {o.book.length} properties</span>}
+              {o.failedM !== undefined ? ", in receivership" : o.stressed ? ", distressed" : ""}
             </div>
             {/* THE THREE NUMBERS THAT DECIDE HOW THE CONVERSATION GOES: what
                 they are worth, how much of it is the bank's, and whether the
@@ -360,29 +347,25 @@ function ParcelPanelInner({
                 an owner with a reason to talk, and that was invisible on nine
                 buildings in ten. */}
             <div className="dim mono" style={{ marginTop: 3 }}>
-              {usd(o.sheet.assets)} assets ·{" "}
-              {o.sheet.debt > 0 ? `${usd(o.sheet.debt)} debt (${(o.sheet.ltv * 100).toFixed(0)}% of it)` : "no debt"} ·{" "}
-              <span className={o.income.net < 0 ? "neg" : ""}>{usd(o.income.net)} a year after loan payments</span>
+              {usd(o.sheet.assets)} assets,{" "}
+              {o.sheet.debt > 0 ? `${usd(o.sheet.debt)} debt, ${(o.sheet.ltv * 100).toFixed(0)}% LTV` : "no debt"},{" "}
+              <span className={o.income.net < 0 ? "neg" : ""}>{usd(o.income.net)}/yr after debt service</span>
             </div>
-            {(o.note || o.mandate) && (
-              <div style={{ marginTop: 3 }}>
-                {o.operator && o.mandate ? o.mandate : o.note}
-              </div>
-            )}
             <div style={{ marginTop: 3 }} className={o.cold ? "neg" : o.rel.deals > 0 ? "" : "dim"}>
               {o.standing}
             </div>
             {others.length > 0 && (
               <div className="dim" style={{ marginTop: 3 }}>
-                {others.slice(0, 4).map((b) => (
+                Also owns{" "}
+                {others.slice(0, 4).map((b, i) => (
                   <span key={b}>
+                    {i > 0 && ", "}
                     <a className="lnk" onClick={(e) => { e.stopPropagation(); useStore.getState().focus(b, true); }}>
                       {parcels[b]?.address ?? b}
                     </a>
-                    {" · "}
                   </span>
                 ))}
-                {others.length > 4 ? `and ${others.length - 4} more` : ""}
+                {others.length > 4 ? `, ${others.length - 4} more` : ""}
               </div>
             )}
           </div>
@@ -400,17 +383,17 @@ function ParcelPanelInner({
         {(() => {
           const prem = rec.locPremium ?? 1;
           const tags: string[] = [];
-          if (rec.corner) tags.push("corner");
-          if ((rec.shoreM ?? 9999) < 300) tags.push("waterfront");
-          if ((rec.corridorM ?? 9999) < 90) tags.push("shopping street");
+          if (rec.corner) tags.push("Corner");
+          if ((rec.shoreM ?? 9999) < 300) tags.push("Waterfront");
+          if ((rec.corridorM ?? 9999) < 90) tags.push("Retail corridor");
           if (tags.length === 0 && prem <= 1.001) return null;
           const bump = ((prem - 1) * 100).toFixed(0);
           return (
             <Row
               k="Location"
               v={tags.length
-                ? `${tags.join(" · ")}${prem > 1.001 ? `, land worth ${bump}% more` : ""}`
-                : `land worth ${bump}% more`}
+                ? `${tags.join(", ")}${prem > 1.001 ? `, land +${bump}%` : ""}`
+                : `Land +${bump}%`}
               strong={prem > 1.08}
             />
           );
@@ -446,16 +429,16 @@ function ParcelPanelInner({
             return null;
           };
           const rows = legs.map((u) => ({ u, ip: inPlace(u), mkt: legs.length <= 1 ? marketRentPsfYr(rec, game.econ, cond, holding?.condIdx) : useRentPsfYr(rec, game.econ, cond, u, holding?.condIdx) }));
-          if (!rows.some((r) => r.ip !== null)) return <Row k="Rent paid" v="no tenants" />;
+          if (!rows.some((r) => r.ip !== null)) return <Row k="In-place rent" v="None" />;
           return (
             <>
               {rows.map(({ u, ip, mkt }) => {
-                const k = legs.length <= 1 ? "Rent paid" : `Rent paid · ${CLASS_LABEL[u] ?? u}`;
-                if (ip === null) return <Row key={u} k={k} v="no tenants" />;
+                const k = legs.length <= 1 ? "In-place rent" : `In-place rent, ${CLASS_LABEL[u] ?? u}`;
+                if (ip === null) return <Row key={u} k={k} v="None" />;
                 const d = mkt > 0 ? (ip / mkt - 1) * 100 : 0;
                 return (
                   <Row key={u} k={k}
-                    v={`$${ip.toFixed(0)}/sf a year · ${Math.abs(d) < 0.5 ? "at" : `${Math.abs(d).toFixed(0)}% ${d > 0 ? "over" : "under"}`} the market rent`}
+                    v={`$${ip.toFixed(0)}/sf, ${Math.abs(d) < 0.5 ? "at" : `${Math.abs(d).toFixed(0)}% ${d > 0 ? "above" : "below"}`} market`}
                     strong={Math.abs(d) >= 10} />
                 );
               })}
@@ -465,7 +448,7 @@ function ParcelPanelInner({
         {isBuilt && (() => {
           const legs = usesOf(rec);
           if (legs.length <= 1) {
-            return <Row k="Market rent" v={"$" + marketRentPsfYr(rec, game.econ, cond, holding?.condIdx).toFixed(0) + "/sf a year"}
+            return <Row k="Market rent" v={"$" + marketRentPsfYr(rec, game.econ, cond, holding?.condIdx).toFixed(0) + "/sf"}
               why={<WhyButton id={rentWhy(game, dominantUse(rec))} lead={rentLead(game, dominantUse(rec), marketRentPsfYr(rec, game.econ, cond, holding?.condIdx))} />} />;
           }
           return (
@@ -473,12 +456,12 @@ function ParcelPanelInner({
               {legs.map((u) => (
                 <Row
                   key={u}
-                  k={`Market rent · ${CLASS_LABEL[u] ?? u}`}
-                  v={"$" + useRentPsfYr(rec, game.econ, cond, u, holding?.condIdx).toFixed(0) + "/sf a year"}
+                  k={`Market rent, ${CLASS_LABEL[u] ?? u}`}
+                  v={"$" + useRentPsfYr(rec, game.econ, cond, u, holding?.condIdx).toFixed(0) + "/sf"}
                   why={<WhyButton id={rentWhy(game, u)} lead={rentLead(game, u, useRentPsfYr(rec, game.econ, cond, u, holding?.condIdx))} />}
                 />
               ))}
-              <Row k="Market rent, averaged" v={"$" + marketRentPsfYr(rec, game.econ, cond, holding?.condIdx).toFixed(0) + "/sf a year"} />
+              <Row k="Market rent, blended" v={"$" + marketRentPsfYr(rec, game.econ, cond, holding?.condIdx).toFixed(0) + "/sf"} />
             </>
           );
         })()}
@@ -491,10 +474,9 @@ function ParcelPanelInner({
           // read let over rentable and printed 82% under it for the same
           // building. A disclosed roll gets the same read the strip does.
           const r = ip.h ? occRead(rec, ip.h) : null;
-          return <Row k={ip.disclosed ? "Occupancy" : "Occupancy, an estimate"}
+          return <Row k={ip.disclosed ? "Occupancy" : "Occupancy, est."}
             v={r ? occLabel(r) : (ip.occ * 100).toFixed(0) + "%"}
-            warn={ip.disclosed && (r ? r.lettableOcc : ip.occ) < 0.75}
-            title={r ? occTitle(r) : undefined} />;
+            warn={ip.disclosed && (r ? r.lettableOcc : ip.occ) < 0.75} />;
         })()}
         {/* HOW BIG IT IS — two quantities, because they are two facts.
             #116 put a "Leasable area" row on `bldgArea` and refused a private
@@ -504,27 +486,18 @@ function ParcelPanelInner({
             small to let) is still a real deduction, on rentable feet. */}
         {isBuilt && rec.bldgArea > 0 && !dupe && (
           <Row
-            k="Floor area"
-            v={sf(rec.bldgArea) + ` · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}`}
-            title="All of it, lifts and stairs included. Building costs go by it."
+            k="GSF"
+            v={sf(rec.bldgArea) + `, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`}
           />
         )}
         {isBuilt && rec.bldgArea > 0 && (() => {
           const letSf = Math.round(rentableSf(rec));
           const rem = holding ? unlettableRemainderSf(rec, holding) : 0;
           const ratio = rec.net ?? rentableRatio(plateOf(rec), rec.floors);
-          const split = isMixedUse(rec)
-            ? usesOf(rec).map((u) => `${sf(Math.round(useRentableSf(rec, u)))} ${USE_WORD[u]}`).join(" · ")
-            : null;
           return (
             <Row
-              k="Space to let"
-              v={rem > 0 ? `${sf(letSf - rem)} of ${sf(letSf)}` : `${sf(letSf)} · ${(ratio * 100).toFixed(0)}% of the building`}
-              title={split
-                ? `${split}${rem > 0 ? ` · ${sf(rem)} too small to let` : ""}`
-                : rem > 0
-                  ? `${sf(rem)} too small to let`
-                  : "The floors less lifts, stairs and shafts. Rents are quoted on it."}
+              k="RSF"
+              v={rem > 0 ? `${sf(letSf - rem)} leasable of ${sf(letSf)}` : `${sf(letSf)}, ${(ratio * 100).toFixed(0)}% of GSF`}
             />
           );
         })()}
@@ -534,13 +507,13 @@ function ParcelPanelInner({
             return (
               <Row
                 k="Floors"
-                v={stacks.map((p) => `${p.floors} of ${USE_WORD[p.use]}, ${sf(Math.round(p.plateSf))} each`).join(" · ")}
+                v={stacks.map((p) => `${p.floors} ${USE_WORD[p.use]} at ${sf(Math.round(p.plateSf))}`).join(", ")}
               />
             );
           }
           return isMixedUse(rec)
-            ? <Row k="Spaces to let" v={usesOf(rec).map((u) => `${Math.max(1, Math.round(useSf(rec, u) / suiteSf(rec)))} ${USE_WORD[u]}`).join(" · ")} />
-            : <Row k="Spaces to let" v={`${unitCount(rec)} · ${sf(Math.round(suiteSf(rec)))} each`} />;
+            ? <Row k="Units" v={usesOf(rec).map((u) => `${Math.max(1, Math.round(useSf(rec, u) / suiteSf(rec)))} ${USE_WORD[u]}`).join(", ")} />
+            : <Row k="Units" v={`${unitCount(rec)} at ${sf(Math.round(suiteSf(rec)))}`} />;
         })()}
         {/* The leasing read, and it names the loss factor rather than burying it
             in a percentage. The appraisal's number — feet let over feet built —
@@ -548,7 +521,7 @@ function ParcelPanelInner({
             see occRead for why those are two questions and not two answers. */}
         {holding && isBuilt && !dupe && (() => {
           const or = occRead(rec, holding);
-          return <Row k="Occupancy" v={occLabel(or)} title={occTitle(or)} />;
+          return <Row k="Occupancy" v={occLabel(or)} />;
         })()}
         {holding && isBuilt && unitStatus(rec, holding, game.month).byUse.map((u) => u.use !== "multifamily" ? (() => {
           // OFFICES AND SHOPS LET BY THE FOOT, NOT BY THE SUITE (owner, Oct
@@ -560,33 +533,33 @@ function ParcelPanelInner({
           return (
             <Row
               key={u.use}
-              k={`${USE_WORD[u.use][0].toUpperCase()}${USE_WORD[u.use].slice(1)} let`}
-              v={`${sf(Math.round(let_))} of ${sf(all)} · ${ts.length} tenant${ts.length === 1 ? "" : "s"}`}
+              k={`${USE_WORD[u.use][0].toUpperCase()}${USE_WORD[u.use].slice(1)} leased`}
+              v={`${sf(Math.round(let_))} of ${sf(all)}, ${ts.length} tenant${ts.length === 1 ? "" : "s"}`}
               bad={let_ < all * 0.6}
             />
           );
         })() : (
           <Row
             key={u.use}
-            k="Apartments let"
+            k="Apartments leased"
             /* Flats quote the average of the leg, not the demise: the leg is
                divided into a whole number of apartments and they occupy all of
                it, so a 1,412 sf residential leg is two flats of 706 and saying
                "900 each" describes 1,800 feet the building does not have.
                Commercial keeps the demise, because there the remnant under the
                floor genuinely is not a suite — see minLettableSf. */
-            v={`${u.leased} of ${u.total} · ${sf(u.use === "multifamily" ? avgUnitSf(rec) : u.sfPer)} each`}
+            v={`${u.leased} of ${u.total}, avg ${sf(u.use === "multifamily" ? avgUnitSf(rec) : u.sfPer)}`}
             bad={u.leased < u.total * 0.6}
           />
         ))}
         {holding && isBuilt && commercial && holding.tenants.length > 0 && !dupe && (
           <Row
             k="Rent roll"
-            v={`${holding.tenants.length} lease${holding.tenants.length === 1 ? "" : "s"} · ${sf(holding.tenants.reduce((a, t) => a + t.sf, 0))}`}
+            v={`${holding.tenants.length} lease${holding.tenants.length === 1 ? "" : "s"}, ${sf(holding.tenants.reduce((a, t) => a + t.sf, 0))}`}
           />
         )}
         {holding && isBuilt && commercial && !dupe && (
-          <Row k={<Gloss term="WALT">Average lease left</Gloss>} v={walt(holding, game.month).toFixed(1) + " years"} />
+          <Row k={<Gloss term="WALT" />} v={walt(holding, game.month).toFixed(1) + " yr"} />
         )}
         {/* One building must not quote two different NOIs on one panel. In
             place off the roll — yours, or the one the seller disclosed — and
@@ -601,31 +574,28 @@ function ParcelPanelInner({
           return (
             <>
               {!dupe && <Row
-                k={ip.disclosed
-                  ? <><Gloss term="NOI">NOI</Gloss> a year</>
-                  : <><Gloss term="NOI">NOI</Gloss> a year, an estimate</>}
+                k={<><Gloss term="NOI" />{ip.disclosed ? "" : ", est."}</>}
                 v={usd(ip.noi)}
               />}
               {os && os.freeRent > 0 && (
                 <Row
-                  k="Rent once free months end"
-                  v={usd(os.baseRent + os.freeRent) + " a year"}
-                  title={`${usd(os.freeRent)} a year is free rent today, left out of the NOI`}
+                  k="Rent after free rent"
+                  v={`${usd(os.baseRent + os.freeRent)}/yr, ${usd(os.freeRent)} free now`}
                 />
               )}
-              {abate > 0 && <Row k="Free rent owed" v={usd(-abate)} bad />}
+              {abate > 0 && <Row k="Free rent remaining" v={usd(-abate)} bad />}
               {omFull && ip.disclosed && stab > ip.noi * 1.02 && (
-                <Row k="NOI if let at the market" v={usd(stab)} />
+                <Row k="Stabilized NOI" v={usd(stab)} />
               )}
             </>
           );
         })()}
-        {omFull && holding && isBuilt && <Row k="Property tax a year" v={usd(propertyTaxYr(rec, holding)) + (commercial ? " (your share)" : "")}
-          why={<WhyButton id={taxWhy(game)} lead={`Property tax ${usd(propertyTaxYr(rec, holding))} a year at the city's ${((game.econ.gov?.policy.propRate ?? 0) * 100).toFixed(2)}% of assessed value`} />} />}
+        {omFull && holding && isBuilt && <Row k="Real estate taxes" v={usd(propertyTaxYr(rec, holding)) + (commercial ? ", your share" : "")}
+          why={<WhyButton id={taxWhy(game)} lead={`Real estate taxes ${usd(propertyTaxYr(rec, holding))}/yr, ${((game.econ.gov?.policy.propRate ?? 0) * 100).toFixed(2)}% of assessed value`} />} />}
         {omFull && <Row k="Lot area" v={sf(rec.lotArea)} />}
         {omFull && isBuilt && isMixedUse(rec) && <Row k="Uses" v={mixLabel(rec)} />}
-        {!dupe && <Row k="Floor space to lot" v={`${builtFar.toFixed(1)} times`} />}
-        {!dupe && <Row k="Demand" v={String(Math.round(demandNow(game, rec))) + " of 100"} />}
+        {!dupe && <Row k="FAR" v={builtFar.toFixed(1)} />}
+        {!dupe && <Row k="Demand" v={`${Math.round(demandNow(game, rec))}/100`} />}
       </div>}
 
       {/* the builder's read on vacant dirt, owned or not — see ResidualRead */}
@@ -644,25 +614,23 @@ function ParcelPanelInner({
         return (
           <div className="deal">
             <div className="deal-head">
-              {trouble ? `Building work in trouble · ${trouble.label}` : j.orphaned ? "Building work stopped" : firm ? `${firm.name} is building here` : bld ? `${bld.name} is building here` : "Being built"}
+              {trouble ? `Construction: ${trouble.label.toLowerCase()}` : j.orphaned ? "Construction stopped" : `Under construction${firm ?? bld ? `, ${(firm ?? bld)!.name}` : ""}`}
             </div>
             {trouble && <div className="hint bad" role="status">{trouble.why}</div>}
             <div className="grid">
-              <Row k="The building" v={`${sf(j.sf)} of ${j.use}, ${j.floors} floors`} strong />
+              <Row k="Project" v={`${sf(j.sf)} ${j.use}, ${j.floors} floors`} strong />
               <Row k="Progress" v={`${pct.toFixed(0)}%`} />
-              <Row k={j.orphaned ? "Status" : "Ready"}
-                v={j.orphaned ? "Its builder failed" : monthLabel(j.deliverM)}
+              <Row k={j.orphaned ? "Status" : "Delivers"}
+                v={j.orphaned ? "Developer failed" : monthLabel(j.deliverM)}
                 bad={j.orphaned} />
               {j.firmId && !j.orphaned && j.cost !== undefined && <Row k="Budget" v={usd(j.cost)} />}
-              {bld && <Row k="Developer" v={`${bld.founder}, since ${monthLabel(bld.bornM)}, ${bld.delivered} built`
-                + (bld.handedBack ? `, ${bld.handedBack} handed to the lender` : bld.underwater ? `, ${bld.underwater} worth less than they cost` : "")}
+              {bld && <Row k="Developer" v={`${bld.founder}, since ${monthLabel(bld.bornM)}, ${bld.delivered} delivered`
+                + (bld.handedBack ? `, ${bld.handedBack} handed to lender` : bld.underwater ? `, ${bld.underwater} below cost` : "")}
                 bad={bld.handedBack > 0} />}
-              {j.merchant?.lender && !j.firmId && <Row k="Construction loan" v={`${j.merchant.lender} · ${Math.round(100 * j.merchant.loan / Math.max(1, j.merchant.basis))}% of cost`} />}
+              {j.merchant?.lender && !j.firmId && <Row k="Construction loan" v={`${j.merchant.lender}, ${Math.round(100 * j.merchant.loan / Math.max(1, j.merchant.basis))}% LTC`} />}
             </div>
             {j.orphaned && (
-              <div className="hint">
-                Whoever buys it gets the part-built building and pays to finish it.
-              </div>
+              <div className="hint">Buyer funds completion.</div>
             )}
           </div>
         );
@@ -677,22 +645,21 @@ function ParcelPanelInner({
         if (!built?.bldgArea && !job && gl.builtM === undefined) return null;
         return (
           <div className="deal">
-            <div className="deal-head">What the tenant built</div>
+            <div className="deal-head">Ground tenant's building</div>
             <div className="grid">
               <Row k="Tenant" v={gl.tenant} />
               {job && !gl.builtM && (
-                <Row k="Being built" v={`${job.floors} floors · ${job.use} · ${sf(job.sf)} · opens ${monthLabel(job.deliverM)}`} strong />
+                <Row k="Under construction" v={`${job.floors} floors, ${job.use}, ${sf(job.sf)}, delivers ${monthLabel(job.deliverM)}`} strong />
               )}
               {(built?.bldgArea || gl.builtM !== undefined) && (
                 <>
-                  <Row k="Built" v={`${gl.floors ?? built?.floors ?? "?"} floors · ${useLabel(rec)} · ${sf(built?.bldgArea ?? gl.sf ?? 0)}`} strong />
+                  <Row k="Building" v={`${gl.floors ?? built?.floors ?? "?"} floors, ${useLabel(rec)}, ${sf(built?.bldgArea ?? gl.sf ?? 0)}`} strong />
                   {gl.builtM !== undefined && <Row k="Opened" v={monthLabel(gl.builtM)} />}
                 </>
               )}
-              <Row k="Ground rent" v={`${usd(gl.rentYr)} a year`} />
-              <Row k="Lease ends" v={monthLabel(gl.endM)} />
+              <Row k="Ground rent, NNN" v={`${usd(gl.rentYr)}/yr`} />
+              <Row k="Expires" v={monthLabel(gl.endM)} />
             </div>
-            <div className="hint">The tenant runs and insures the building.</div>
           </div>
         );
       })()}
@@ -702,7 +669,7 @@ function ParcelPanelInner({
       )}
       {on("leasing") && holding && commercial && holding.tenants.length > 0 && (
         <div className="deal">
-          <div className="deal-head">Rent roll · {sf(leasedSf)} of {sf(Math.round(usesOf(rec).filter((u) => u !== "multifamily").reduce((a, u) => a + useRentableSf(rec, u), 0)))} of business space</div>
+          <div className="deal-head">Rent roll, {sf(leasedSf)} of {sf(Math.round(usesOf(rec).filter((u) => u !== "multifamily").reduce((a, u) => a + useRentableSf(rec, u), 0)))} commercial</div>
           <RentExposure holding={holding} />
           <div className="roll">
             {/* Grouped by market, because that is how it is managed. The shops
@@ -714,12 +681,12 @@ function ParcelPanelInner({
               if (!inUse.length && useSf(rec, u) < 400) return [];
               return [
                 <div key={`h-${u}`} className="roll-row roll-group">
-                  <span className="roll-name">{USE_WORD[u]} · {sf(Math.round(useRentableSf(rec, u)))} to let</span>
+                  <span className="roll-name">{USE_WORD[u]}, {sf(Math.round(useRentableSf(rec, u)))}</span>
                   {/* The market for THIS corner, not the citywide index — a shop
                       on a prime block does not rent at the city average, and
                       quoting one beside the other made every in-place rent look
                       like a windfall. */}
-                  <span className="roll-meta mono">${useRentPsfYr(rec, game.econ, holding.condition, u, holding.condIdx).toFixed(0)}/sf market rent</span>
+                  <span className="roll-meta mono">${useRentPsfYr(rec, game.econ, holding.condition, u, holding.condIdx).toFixed(0)}/sf market</span>
                 </div>,
                 ...inUse.map(({ t, i }) => {
                   const near = t.endM - game.month <= 24;
@@ -748,19 +715,16 @@ function ParcelPanelInner({
                   return (
                   <div key={i} className="roll-row">
                     <span className="roll-name"><BizLink t={t} /> <span className="roll-credit mono">{CREDIT_LABEL[t.credit]}</span>
-                      {yrsIn >= 5 && <span className="dim"> · since {START_YEAR + Math.floor(t.startM / 12)}</span>}
+                      {yrsIn >= 5 && <span className="dim">, since {START_YEAR + Math.floor(t.startM / 12)}</span>}
                     </span>
                     <span className="roll-meta mono">
-                      {(({ floorLo: lo, floorHi: hi }) => lo != null && hi != null && <>{lo === hi ? `Floor ${lo}` : `Floors ${lo} to ${hi}`} · </>)(rollFloors[i] ?? t)}
-                      {sf(t.sf)} · ${t.rentPsf.toFixed(0)}/sf{recoveryOf(t) === "nnn" ? ", pays running costs too" : ""} · ends {monthLabel(t.endM)}
-                      {" "}· {termLeft(t.endM, game.month)}
-                      {outgrown && (noRoom
-                        ? <> · <span className="warn">growing, needs {staff.toFixed(1)}× its space, and there is no room here</span></>
-                        : <> · growing, needs {staff.toFixed(1)}× its space</>)}
-                      {shrinking && <> · shrinking, uses {(staff * 100).toFixed(0)}% of its space</>}
-                      {strained && <> · <span className="warn">short of cash</span></>}
-                      {ri && <> · <span className={ri.p < 0.5 ? "warn" : ""}>{Math.round(ri.p * 100)}% likely to renew</span> · {ri.why[0]}</>}
-                      {notice && <> · <span className="warn">will not renew</span> · {t.leavingFor ?? t.nonRenewWhy ?? "notice given"}</>}
+                      {(({ floorLo: lo, floorHi: hi }) => lo != null && hi != null && <>{lo === hi ? `Floor ${lo}` : `Floors ${lo} to ${hi}`}, </>)(rollFloors[i] ?? t)}
+                      {sf(t.sf)}, ${t.rentPsf.toFixed(0)}/sf{recoveryOf(t) === "nnn" ? " NNN" : ""}, exp. {monthLabel(t.endM)}, {termLeft(t.endM, game.month)}
+                      {outgrown && <>, <span className={noRoom ? "warn" : ""}>needs {staff.toFixed(1)}x its space{noRoom ? ", no room here" : ""}</span></>}
+                      {shrinking && <>, uses {(staff * 100).toFixed(0)}% of its space</>}
+                      {strained && <>, <span className="warn">credit strained</span></>}
+                      {ri && <>, <span className={ri.p < 0.5 ? "warn" : ""}>{Math.round(ri.p * 100)}% renewal odds</span>, {ri.why[0]}</>}
+                      {notice && <>, <span className="warn">not renewing</span>, {t.leavingFor ?? t.nonRenewWhy ?? "notice given"}</>}
                     </span>
                   </div>
                   );
@@ -769,17 +733,17 @@ function ParcelPanelInner({
             })}
             {(mixOf(rec).multifamily ?? 0) > 0 && (
               <div className="roll-row roll-group">
-                <span className="roll-name">apartments · {sf(Math.round(useSf(rec, "multifamily")))}</span>
+                <span className="roll-name">apartments, {sf(Math.round(useSf(rec, "multifamily")))}</span>
                 <span className="roll-meta mono">
-                  {((holding.occ ?? 0) * 100).toFixed(0)}% let · ${useRentPsfYr(rec, game.econ, holding.condition, "multifamily", holding.condIdx).toFixed(0)}/sf market rent
+                  {((holding.occ ?? 0) * 100).toFixed(0)}% leased, ${useRentPsfYr(rec, game.econ, holding.condition, "multifamily", holding.condIdx).toFixed(0)}/sf market
                 </span>
               </div>
             )}
             {notReadySf(holding, game.month) > 0 && (
               <div className="roll-row roll-vacant">
-                <span className="roll-name">Being made ready</span>
+                <span className="roll-name">Make-ready</span>
                 <span className="roll-meta mono">
-                  {sf(notReadySf(holding, game.month))} · can be shown from {monthLabel(Math.max(...(holding.makeReady ?? []).map((m) => m.readyM)))}
+                  {sf(notReadySf(holding, game.month))}, available {monthLabel(Math.max(...(holding.makeReady ?? []).map((m) => m.readyM)))}
                 </span>
               </div>
             )}
@@ -796,15 +760,15 @@ function ParcelPanelInner({
                 <>
                   {live > 500 && (
                     <div className="roll-row roll-vacant">
-                      <span className="roll-name">Empty</span>
+                      <span className="roll-name">Vacant</span>
                       <span className="roll-meta mono">{sf(live)}</span>
                     </div>
                   )}
                   {dead > 0 && (
                     <div className="roll-row roll-vacant">
-                      <span className="roll-name">Too small to let</span>
+                      <span className="roll-name">Unleasable remnant</span>
                       <span className="roll-meta mono">
-                        {sf(dead)} · only the tenant next to it can take it
+                        {sf(dead)}, adjoining tenant only
                       </span>
                     </div>
                   )}
@@ -832,12 +796,10 @@ function ParcelPanelInner({
         const cfMo = noiMo - pmt;
         return (
           <div className="deal">
-            <div className="deal-head">A month's cash</div>
+            <div className="deal-head">Monthly cash flow</div>
             <div className="grid">
-              <Row k="Ground rent" v={usd(Math.round(noiMo))} strong />
-              <Row k="Tax and running costs" v="$0, the tenant pays" />
-              <Row k="NOI" v={usd(Math.round(noiMo))} strong />
-              {pmt > 0 && <Row k="Loan payment" v={usd(-Math.round(pmt))} />}
+              <Row k="Ground rent, NNN" v={usd(Math.round(noiMo))} strong />
+              {pmt > 0 && <Row k="Debt service" v={usd(-Math.round(pmt))} />}
               <Row k="Cash flow" v={usd(Math.round(cfMo))} strong bad={cfMo < 0} />
             </div>
           </div>
@@ -852,25 +814,25 @@ function ParcelPanelInner({
         const mo = (n: number) => usd(Math.round(n / 12));
         return (
           <div className="deal">
-            <div className="deal-head">A month's cash</div>
+            <div className="deal-head">Monthly cash flow</div>
             <div className="grid">
-              <Row k={apt ? "Rents" : "Rents in the leases"} v={mo(os.baseRent + os.freeRent)} />
+              <Row k="Base rent" v={mo(os.baseRent + os.freeRent)} />
               {os.freeRent > 0 && <Row k="Free rent" v={"−" + mo(os.freeRent)} bad />}
-              {!apt && <Row k="Tenants pay back" v={mo(os.recoveredOpex + os.recoveredTax)} />}
-              <Row k="All income" v={mo(os.egi)} strong />
-              <Row k="Operating costs" v={"−" + mo(os.opex)} />
+              {!apt && <Row k="Recoveries" v={mo(os.recoveredOpex + os.recoveredTax)} />}
+              <Row k="EGI" v={mo(os.egi)} strong />
+              <Row k="OpEx" v={"−" + mo(os.opex)} />
               {/* TWO LINES, NOT ONE. Apartments used to show a single 7% line
                   doing two jobs. The fee goes to whoever runs the building;
                   the reserve is capital for carpets, appliances and roofs.
                   Different money, different people, different reasons. */}
               <Row k="Management fee" v={"−" + mo(os.mgmt)} />
               {apt && os.reserve !== undefined && (
-                <Row k="Set aside for repairs" v={"−" + mo(os.reserve)} />
+                <Row k="Reserves" v={"−" + mo(os.reserve)} />
               )}
-              <Row k="Property tax" v={"−" + mo(os.tax)} />
-              {(os.groundRent ?? 0) > 0 && <Row k="Ground rent" v={"−" + mo(os.groundRent)} title={`Paid to ${holding.groundRentOut?.holder ?? "the land's owner"}: you sold the land and lease it back`} />}
+              <Row k="Real estate taxes" v={"−" + mo(os.tax)} />
+              {(os.groundRent ?? 0) > 0 && <Row k={`Ground rent${holding.groundRentOut ? `, ${holding.groundRentOut.holder}` : ""}`} v={"−" + mo(os.groundRent)} />}
               <Row k="NOI" v={mo(os.noi)} strong bad={os.noi < 0} />
-              {pmt > 0 && <Row k="Loan payment" v={usd(-Math.round(pmt))} />}
+              {pmt > 0 && <Row k="Debt service" v={usd(-Math.round(pmt))} />}
               <Row k="Cash flow" v={usd(Math.round(cfMo))} strong bad={cfMo < 0} />
             </div>
           </div>
@@ -882,29 +844,29 @@ function ParcelPanelInner({
           <div className="deal-head">Debt</div>
           <div className="grid">
             <Row k="Balance" v={usd(holding.loan.balance)} strong />
-            <Row k="Rate" v={pct(holding.loan.ratePct) + ((holding.loan.floating ?? holding.loan.product === "float") ? " (floating)" : " (fixed)")} />
+            <Row k="Rate" v={pct(holding.loan.ratePct) + ((holding.loan.floating ?? holding.loan.product === "float") ? " floating" : " fixed")} />
             {holding.loan.holder && <Row k="Lender" v={holding.loan.holder} />}
-            {game.month < holding.loan.ioUntilM && <Row k="Interest-only" v={"until " + monthLabel(holding.loan.ioUntilM)} />}
-            <Row k="Payments a year" v={usd(holding.loan.monthlyPmt * 12)} strong />
+            {game.month < holding.loan.ioUntilM && <Row k={<Gloss term="IO" />} v={"to " + monthLabel(holding.loan.ioUntilM)} />}
+            <Row k="Debt service" v={usd(holding.loan.monthlyPmt * 12) + "/yr"} strong />
             {(holding.loan.leaseUpRoom ?? 0) > 0 && !holding.fundOwned && (
               <Row
-                k="Kept for letting it"
-                v={usd(holding.loan.leaseUpRoom!) + " left for fit-out, commissions and loan payments"}
+                k="Leasing reserve"
+                v={usd(holding.loan.leaseUpRoom!) + " left for TI, LC and debt service"}
               />
             )}
-            <Row k="Loan due" v={monthLabel(holding.loan.maturityM)} />
+            <Row k="Matures" v={monthLabel(holding.loan.maturityM)} />
             {holding.mezz && holding.mezz.balance > 0 && (
               <Row
-                k="Mezzanine loan"
-                v={`${usd(holding.mezz.balance)} at ${pct(holding.mezz.ratePct)} · ${holding.mezz.holder ?? "Cordage"} · due ${monthLabel(holding.mezz.maturityM)}`}
+                k="Mezzanine"
+                v={`${usd(holding.mezz.balance)} at ${pct(holding.mezz.ratePct)}, ${holding.mezz.holder ?? "Cordage"}, matures ${monthLabel(holding.mezz.maturityM)}`}
                 bad
               />
             )}
-            {d !== null && <Row k="Coverage (DSCR)" title="The last 12 months' NOI over a year of loan payments." v={`${d.toFixed(2)}×, ${coverageNeedWords(holding.loan)}`} bad={d < holding.loan.minDSCR} />}
+            {d !== null && <Row k="DSCR, T12" v={`${d.toFixed(2)}x, ${holding.loan.minDSCR > 0 ? `min ${holding.loan.minDSCR.toFixed(2)}x, tested ${holding.loan.testM ? "each December" : "quarterly"}` : "not tested"}`} bad={d < holding.loan.minDSCR} />}
             {l !== null && (ltvTested(holding.loan)
-              ? <Row k="LTV" v={(l * 100).toFixed(0) + "%, at most " + (holding.loan.maxLTV * 100).toFixed(0) + "%"} bad={l > holding.loan.maxLTV} />
+              ? <Row k="LTV" v={(l * 100).toFixed(0) + "%, max " + (holding.loan.maxLTV * 100).toFixed(0) + "%"} bad={l > holding.loan.maxLTV} />
               : <Row k="LTV" v={(l * 100).toFixed(0) + "%, not tested"} />)}
-            {holding.loan.cap && <Row k="Rate cap" v={`SOFR above ${holding.loan.cap.strike.toFixed(2)}% is paid for you until ${monthLabel(holding.loan.cap.expiresM)}`} />}
+            {holding.loan.cap && <Row k="Rate cap" v={`SOFR at ${holding.loan.cap.strike.toFixed(2)}%, to ${monthLabel(holding.loan.cap.expiresM)}`} />}
           </div>
           <div className="btn-row">
             {(() => {
@@ -917,33 +879,27 @@ function ParcelPanelInner({
                 <button
                   className="btn btn-buy"
                   disabled={!canPay}
-                  title={jvBlock ?? (facPledged
-                    ? "It backs the portfolio facility. Release it first."
-                    : !canPay
-                      ? `It takes ${usd(due.due)}`
-                      : due.penalty > 0
-                        ? `${usd(due.balance)} + ${usd(due.penalty)} prepayment penalty`
-                        : `It takes ${usd(due.due)}`)}
                   onClick={() => useStore.getState().payOffLoan(selectedBBL)}
                 >
-                  Pay off · {usd(due.due)}
+                  Pay off {usd(due.due)}
                 </button>
               );
             })()}
             {(() => {
-              // A greyed button with its reason in a tooltip is a question
-              // the player has to hover to ask. Say it beside the button.
               const due = payOffDue(holding.loan, game.month, game.econ);
-              if (game.facility?.bbls?.includes(selectedBBL)) return <span className="hint">It backs the portfolio facility. Release it first.</span>;
-              return <ShortBy need={due.due} have={fundableNow(game, parcels)} />;
+              const no = game.facility?.bbls?.includes(selectedBBL) ? "Release it from the portfolio facility first." : consentFor(game, holding, "debt");
+              if (no) return <span className="hint">{no}</span>;
+              return <>
+                {due.penalty > 0 && <span className="hint">Incl. {usd(due.penalty)} prepayment penalty</span>}
+                <ShortBy need={due.due} have={fundableNow(game, parcels)} />
+              </>;
             })()}
             {(holding.loan.floating ?? holding.loan.product === "float") && !holding.loan.cap && (
               <button
                 className="btn"
-                title={`For 3 years you pay no more when SOFR goes above ${capStrikeFor(game, holding.loan).toFixed(2)}%`}
                 onClick={() => useStore.getState().rateCap(selectedBBL)}
               >
-                Buy rate cap · {usd(rateCapCost(holding.loan))}
+                Buy 3 yr rate cap at {capStrikeFor(game, holding.loan).toFixed(2)}%, {usd(rateCapCost(holding.loan))}
               </button>
             )}
           </div>
@@ -970,7 +926,7 @@ function ParcelPanelInner({
           unreachable. */}
       {on("money") && holding && !holding.loan && !holding.groundLeased && !game.developments?.[selectedBBL] && (
         <div className="deal deal-wide">
-          <div className="deal-head">Borrow against it: there is no loan on it</div>
+          <div className="deal-head">New loan</div>
           <RefiSection bbl={selectedBBL} />
         </div>
       )}
@@ -987,16 +943,16 @@ function ParcelPanelInner({
                 : <>
                     {/* the cap at ask rides on the ask; the offer desk below
                         prints NOI, going-in and stabilised at YOUR price */}
-                    {!glance && <Row k="Ask" v={(() => {
+                    {!glance && <Row k="Asking" v={(() => {
                       const ip = isBuilt ? goingIn(game, selectedBBL, listing.ask) : null;
-                      return ip && ip.noi > 0 ? `${usd(listing.ask)} · ${((ip.noi / Math.max(1, listing.ask)) * 100).toFixed(2)}% going-in cap` : usd(listing.ask);
+                      return ip && ip.noi > 0 ? `${usd(listing.ask)}, ${((ip.noi / Math.max(1, listing.ask)) * 100).toFixed(2)}% going-in cap` : usd(listing.ask);
                     })()} strong />}
                     {listing.loanBasis !== undefined && listing.loanBasis > 0 && (
-                      <Row k="Owed on its loan" v={usd(listing.loanBasis)} title="The lender is the seller, and this is what it is owed. It will not go far below that." />
+                      <Row k="Debt owed to seller" v={usd(listing.loanBasis)} />
                     )}
                   </>}
               {contract && <Row k="Close by" v={monthLabel((contract.closeByM ?? game.month + 3) - 1)} bad />}
-              {contract && <Row k="Deposit paid" v={usd(contract.deposit ?? 0)} />}
+              {contract && <Row k="Deposit at risk" v={usd(contract.deposit ?? 0)} />}
               {/* THE NUMBERS YOU BID ON ARE THE NUMBERS YOU CLOSE ON. Priced
                   off the disclosed rent roll where there is one, so the cap
                   rate on this card is the cap rate you actually buy at rather
@@ -1008,32 +964,31 @@ function ParcelPanelInner({
                 return (
                   <>
                     {contract && <>
-                    <Row k={ip.disclosed ? "NOI a year" : "NOI a year, an estimate"} v={usd(ip.noi)} bad={ip.noi < 0} />
+                    <Row k={ip.disclosed ? "NOI" : "NOI, est."} v={usd(ip.noi)} bad={ip.noi < 0} />
                     <Row
                       k="Going-in cap"
-                      v={ip.noi > 0 ? ((ip.noi / Math.max(1, px)) * 100).toFixed(2) + "%" : "no income"}
+                      v={ip.noi > 0 ? ((ip.noi / Math.max(1, px)) * 100).toFixed(2) + "%" : "None"}
                       strong={ip.noi > 0}
                       bad={ip.noi <= 0}
                     />
                     {/* The seller's other number, and it is labelled as the
                         forecast it is. What you buy is the line above. */}
-                    <Row k="NOI if let at the market" v={`${usd(stab)} · ${((stab / Math.max(1, px)) * 100).toFixed(2)}%`} />
+                    <Row k="Stabilized NOI" v={`${usd(stab)}, ${((stab / Math.max(1, px)) * 100).toFixed(2)}% cap`} />
                     </>}
                     {(() => {
                       const r = ip.h ? occRead(rec, ip.h) : null;
                       return (
                         <Row
-                          k={ip.disclosed ? "Occupancy" : "Occupancy, an estimate"}
+                          k={ip.disclosed ? "Occupancy" : "Occupancy, est."}
                           v={r ? occLabel(r) : (ip.occ * 100).toFixed(0) + "%"}
-                          title={r ? occTitle(r) : undefined}
                         />
                       );
                     })()}
-                    {ip.h && <Row k="Leases" v={`${ip.h.tenants.length} lease${ip.h.tenants.length === 1 ? "" : "s"}`} />}
+                    {ip.h && <Row k="Leases" v={String(ip.h.tenants.length)} />}
                   </>
                 );
               })()}
-              {!isBuilt && <Row k="Land" v={"$" + ((contract?.agreedPrice ?? listing.ask) / rec.lotArea).toFixed(0) + "/sf of lot"} />}
+              {!isBuilt && <Row k="Price/sf land" v={"$" + ((contract?.agreedPrice ?? listing.ask) / rec.lotArea).toFixed(0)} />}
               {listing.halfBuilt && (() => {
                 // A RECEIVER'S SITE WITH A FRAME ON IT IS A JOB, NOT A LOT: the
                 // buyer takes the construction on at the closing, and the
@@ -1041,19 +996,16 @@ function ParcelPanelInner({
                 const hb = listing.halfBuilt;
                 const need = takeoverEquityNeed(game, parcels, selectedBBL, hb);
                 return (
-                  <Row k="Part built"
-                    v={`${Math.round(hb.progress * 100)}% built · ${hb.floors} floors of ${hb.use} · ${usd(need)} of your cash to finish`}
-                    bad strong title="You need this on top of the price, or the purchase is refused." />
+                  <Row k="Unfinished"
+                    v={`${hb.floors}-floor ${hb.use}, ${Math.round(hb.progress * 100)}% complete. ${usd(need)} equity to finish, required to close`}
+                    bad strong />
                 );
               })()}
             </div>
             {/* TWO ACTS, and never both at once. Before a handshake there is
                 only a price; after one there is only the money. */}
             {contract ? (
-              <>
-                <div className="hint">{contract.note}</div>
-                <BuyButtons bbl={selectedBBL} price={contract.agreedPrice ?? contract.theirPrice} off={false} />
-              </>
+              <BuyButtons bbl={selectedBBL} price={contract.agreedPrice ?? contract.theirPrice} off={false} />
             ) : (
               <OfferDesk bbl={selectedBBL} price={listing.ask} distress={!!listing.distress} loanBasis={listing.loanBasis} />
             )}
@@ -1065,14 +1017,13 @@ function ParcelPanelInner({
         const offContract = game.talks?.[selectedBBL]?.agreed ? game.talks[selectedBBL] : null;
         return (
         <div className="deal">
-          <div className="deal-head">Not for sale</div>
+          <div className="deal-head">Off market</div>
           {offContract ? (
             <>
-              <div className="hint">{offContract.note}</div>
               <div className="grid">
                 <Row k="Agreed price" v={usd(offContract.agreedPrice ?? offContract.theirPrice)} strong />
                 <Row k="Close by" v={monthLabel((offContract.closeByM ?? game.month + 1) - 1)} bad />
-                <Row k="Deposit paid" v={usd(offContract.deposit ?? 0)} />
+                <Row k="Deposit at risk" v={usd(offContract.deposit ?? 0)} />
               </div>
               <BuyButtons
                 bbl={selectedBBL}
@@ -1090,14 +1041,10 @@ function ParcelPanelInner({
                   has the knowledge that you want the building priced into it —
                   and because the counter button is gone and the player is owed
                   a reason why (bidBlind spends the counter on the bid). */}
-              {appr.mode === "offer" && (
-                <div className="hint">
-                  The owner named a price after your offer{appr.lastBid ? ` of ${usd(appr.lastBid)}` : ""}.
-                </div>
-              )}
               <div className="grid">
-                <Row k="Owner's ask" v={usd(appr.ask)} strong />
-                <Row k="Against its value" v={pctSigned(appr.ask / apMid(selectedBBL, value) - 1)} />
+                <Row k="Owner's price" v={usd(appr.ask)} strong />
+                {appr.mode === "offer" && !!appr.lastBid && <Row k="Your last bid" v={usd(appr.lastBid)} />}
+                <Row k="vs appraisal" v={pctSigned(appr.ask / apMid(selectedBBL, value) - 1)} />
                 <Row k="Good until" v={monthLabel(approachLastM(appr))} />
               </div>
               {/* Off-market has always been two acts: they name a number, you
@@ -1106,11 +1053,8 @@ function ParcelPanelInner({
                   above it. */}
               {!appr.countered && <OffMarketCounter bbl={selectedBBL} ask={appr.ask} />}
               <div className="hint" style={{ marginTop: 6 }}>
-                {appr.countered
-                  ? `${usd(appr.ask)} is the owner's last price.`
-                  : appr.named
-                    ? "This is close to the least the owner would take. Only a small cut will do."
-                    : "You can ask for a lower price once."}
+                {appr.countered ? "Owner's price is final."
+                  : `${appr.named ? "Near the owner's floor. " : ""}One counter only. Too low can end talks for 6 months or more.`}
               </div>
               <BuyButtons bbl={selectedBBL} price={appr.ask} off closeLabel={`Buy at ${usd(appr.ask)}`} />
             </>
@@ -1134,33 +1078,23 @@ function ParcelPanelInner({
                the whole time; the panel simply never offered the call. */
             <>
               <div className="hint">
-                The owner said no in {monthLabel(appr.q)}.
-                {game.month < reopenM
-                  ? ` You can ask again from ${monthLabel(reopenM)}.`
-                  : " You can ask again now."}
+                {appr.say ? `“${appr.say}” ` : ""}Declined {monthLabel(appr.q)}.{game.month < reopenM ? ` Ask again from ${monthLabel(reopenM)}.` : ""}
               </div>
               <div className="btn-row">
                 <button
                   className="btn"
                   disabled={game.month < reopenM}
-                  title={game.month < reopenM
-                    ? `You can ask again in ${reopenM - game.month} months`
-                    : undefined}
                   onClick={() => approach(selectedBBL)}
                 >
-                  Ask the owner again
+                  Approach owner
                 </button>
               </div>
             </>
           ) : (
             <>
-              <div className="hint">
-                It is not for sale, but the owner may name a price.
-                {adjacency && assemblagePressure(game, adjacency, selectedBBL) > 0.3 &&
-                  " You own the lots next to it, so expect a high one."}
-              </div>
+              {adjacency && assemblagePressure(game, adjacency, selectedBBL) > 0.3 && <div className="hint">You own adjoining lots. Expect a premium.</div>}
               <div className="btn-row">
-                <button className="btn" onClick={() => approach(selectedBBL)}>Approach the owner</button>
+                <button className="btn" onClick={() => approach(selectedBBL)}>Approach owner</button>
               </div>
             </>
           )}
@@ -1170,14 +1104,14 @@ function ParcelPanelInner({
 
       {on("build") && holding && dev && (
         <div className="deal">
-          <div className="deal-head">Building work</div>
+          <div className="deal-head">Construction</div>
           <div className="grid">
-            <Row k="The building" v={`${sf(dev.sf)} of ${dev.use}, ${dev.floors} floors`} />
+            <Row k="Project" v={`${sf(dev.sf)} ${dev.use}, ${dev.floors} floors`} />
             <Row k="Budget" v={usd(dev.costTotal)} />
             <Row k="Construction loan" v={usd(dev.loanBalance) + " at " + pct(dev.ratePct)} />
-            <Row k="Ready" v={monthLabel(dev.deliverM)} strong />
+            <Row k="Delivers" v={monthLabel(dev.deliverM)} strong />
             <Row
-              k="Let already"
+              k="Pre-leased"
               v={(dev.signed?.length ?? 0)
                 ? `${dev.signed!.length} lease${dev.signed!.length === 1 ? "" : "s"}, ${sf(dev.signed!.reduce((a, x) => a + x.sf, 0))}`
                 : "None"}
@@ -1188,8 +1122,8 @@ function ParcelPanelInner({
             <div className="mini-list" style={{ marginTop: 8 }}>
               {dev.signed!.map((sg, i) => (
                 <div key={i} className="mini-row" style={{ cursor: "default" }}>
-                  <span>{(sg.use || "space")} · {sf(sg.sf)}</span>
-                  <span className="mono dim">{((1 - sg.discount) * 100).toFixed(0)}% under the market rent</span>
+                  <span>{sg.name || sg.use || "space"}, {sf(sg.sf)}</span>
+                  {sg.loi && <span className="mono dim">${sg.loi.rentPsf.toFixed(2)}/sf</span>}
                 </div>
               ))}
             </div>
@@ -1225,7 +1159,7 @@ function ParcelPanelInner({
 
       {on("ops") && holding && isBuilt && !renovating && (
         <div className="deal">
-          <div className="deal-head">Running it</div>
+          <div className="deal-head">Operations</div>
           <div className="grid">
             {/* WHAT A LETTER WILL ACTUALLY BE MEASURED AGAINST. The desk, the
                 renewal manager and every arriving prospect price one LEG of
@@ -1237,9 +1171,8 @@ function ParcelPanelInner({
             {usesOf(rec).map((u) => (
               <Row
                 key={u}
-                k={usesOf(rec).length > 1 ? `Asking rent · ${CLASS_LABEL[u] ?? u}` : "Asking rent"}
-                v={"$" + (u === "multifamily" ? flatsAskPsf(rec, game.econ, holding) : currentAskPsfYr(rec, game.econ, holding, u)).toFixed(2)
-                  + (u === "multifamily" ? "/sf when a flat lets again" : "/sf on new leases")}
+                k={usesOf(rec).length > 1 ? `Asking rent, ${CLASS_LABEL[u] ?? u}` : "Asking rent"}
+                v={"$" + (u === "multifamily" ? flatsAskPsf(rec, game.econ, holding) : currentAskPsfYr(rec, game.econ, holding, u)).toFixed(2) + "/sf"}
               />
             ))}
           </div>
@@ -1254,11 +1187,9 @@ function ParcelPanelInner({
               type="button"
               className={"btn" + (holding.autoLease ? " btn-on" : "")}
               onClick={() => useStore.getState().autoLease(selectedBBL, !holding.autoLease)}
-              title={holding.autoLease
-                ? "Letters are answered for you at your asking rent. Click to answer them yourself."
-                : "Letters are answered for you at your asking rent. Commissions stay the same."}
+              aria-pressed={!!holding.autoLease}
             >
-              {holding.autoLease ? "Auto-lease ✓" : "Auto-lease"}
+              {holding.autoLease ? "Auto-lease on" : "Auto-lease off"}
             </button>
           </div>
           {/* A MIXED-USE BUILDING ASKS BY USE (owner, 2026-12-01): the shops and
@@ -1267,56 +1198,51 @@ function ParcelPanelInner({
           {usesOf(rec).length > 1 && usesOf(rec).map((u) => (
             <div className="ops-choice" key={`ask-${u}`}>
               <span className="ops-choice-k">{CLASS_LABEL[u] ?? u}</span>
-              <AskNudge label={`Asking rents · ${CLASS_LABEL[u] ?? u}`} stance={stanceOf(holding, u)} set={(v) => useStore.getState().stance(selectedBBL, v, u)} />
+              <AskNudge label={`Asking rents, ${CLASS_LABEL[u] ?? u}`} stance={stanceOf(holding, u)} set={(v) => useStore.getState().stance(selectedBBL, v, u)} />
             </div>
           ))}
           {holding.autoLease && (
-            <>
-              <div className="hint" style={{ fontSize: 11 }}>
-                {autoLeaseRule(game, holding, resolveRec(parcels, game, selectedBBL))} The limits are on the Leasing page.
-              </div>
-            </>
+            <div className="hint" style={{ fontSize: 11 }}>
+              {autoLeaseRule(game, holding, resolveRec(parcels, game, selectedBBL))} Set limits on Leasing.
+            </div>
           )}
           <OpsChoices bbl={selectedBBL} h={holding} />
-          <div className="ops-choice-k" style={{ marginTop: 10 }}>Replace a part</div>
-          <div className="btn-row">
-            {PROGRAMS.map((p) => {
-              const e = programEffect(game, rec, holding, p);
-              const isNew = e.partTo - e.partFrom < 0.005;
-              const running = e.state === "running";
-              const cost = programCost(rec, game, p);
-              const what = [e.rentPct >= 0.005 ? `rent +${(e.rentPct * 100).toFixed(0)}%` : "", e.opexPct <= -0.005 ? `operating cost ${(e.opexPct * 100).toFixed(0)}%` : ""].filter(Boolean).join(", ") || "little rent gain at this building's age";
-              return (
-                <button
-                  key={p.id}
-                  className="btn"
-                  disabled={isNew || !!holding.program}
-                  title={`${isNew ? "as good as new" : what} · ${e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`} · ${p.months} months`}
-                  onClick={() => useStore.getState().program(selectedBBL, p.id)}
-                >
-                  {isNew ? "✓ " : running ? "⏳ " : ""}{p.label} · {usd(cost)}
-                </button>
-              );
-            })}
-          </div>
+          <table className="tb" style={{ marginTop: 10 }}>
+            <thead><tr><th>Capital work</th><th>Effect</th><th className="n">Due</th><th className="n">Time</th><th className="n">Cost</th></tr></thead>
+            <tbody>
+              {PROGRAMS.map((p) => {
+                const e = programEffect(game, rec, holding, p);
+                const isNew = e.partTo - e.partFrom < 0.005;
+                const what = [e.rentPct >= 0.005 ? `Rent +${(e.rentPct * 100).toFixed(0)}%` : "", e.opexPct <= -0.005 ? `OpEx ${(e.opexPct * 100).toFixed(0)}%` : ""].filter(Boolean).join(", ") || "Little rent gain";
+                return (
+                  <tr key={p.id}>
+                    <td>{p.label}</td><td>{e.state === "running" ? "Under way" : isNew ? "As new" : what}</td>
+                    <td className="n">{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{p.months} mo</td>
+                    <td className="n"><button className="btn btn-sm" disabled={isNew || !!holding.program} title={holding.program ? "One program at a time" : undefined}
+                      onClick={() => useStore.getState().program(selectedBBL, p.id)}>Replace {usd(programCost(rec, game, p))}</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
           {commercial && vacantSf(rec, holding) > 500 && (
             <div className="btn-row">
               <button
                 className={"btn" + (holding.broker ? " btn-on" : "")}
-                title="More tenants come to see the space: about twice as many at first, about 7% more over a usual wait. You pay 6% of all the rent in a new lease when it signs, not 4%, and 2% when a tenant renews. No monthly fee."
+                aria-pressed={!!holding.broker}
                 onClick={() => useStore.getState().broker(selectedBBL, !holding.broker)}
               >
-                {holding.broker
-                  ? "✓ Leasing broker · 6%"
-                  : "Hire a leasing broker · 6% at signing"}
+                {holding.broker ? "Drop leasing broker" : "Hire leasing broker"}
               </button>
+              <span className="hint">LC 6% of rent at signing, 4% without. 2% on renewals. Tours up to 2x at first, about 7% over a usual wait.</span>
             </div>
           )}
           {isBuilt && cond !== "good" && (
             <div className="btn-row">
               <button className="btn" disabled={!renovationFunding(rec, game)} onClick={() => renovate(selectedBBL)}>
-                Empty and renovate it, buyouts and deposits included · {usd(renovationFunding(rec, game)?.total ?? 0)} · {RENO_MONTHS} months
+                Vacate and renovate {usd(renovationFunding(rec, game)?.total ?? 0)}
               </button>
+              <span className="hint">{RENO_MONTHS} mo. Incl. lease buyouts and deposits.</span>
             </div>
           )}
         </div>
@@ -1335,17 +1261,17 @@ function ParcelPanelInner({
         return (
           <div className="modal-backdrop">
             <div className="modal">
-              <div className="modal-kicker">Demolish the building</div>
+              <div className="modal-kicker">Demolition</div>
               <div className="modal-title">{rec.address}</div>
               <div className="modal-sub">
-                {useLabel(rec)} · {sf(rec.bldgArea)} · {rec.floors} floor{rec.floors === 1 ? "" : "s"} · built {rec.yearBuilt}.
-                The site goes back to vacant land. Every lease ends. This cannot be undone.
+                {useLabel(rec)}, {sf(rec.bldgArea)}, {rec.floors} floor{rec.floors === 1 ? "" : "s"}, built {rec.yearBuilt}.
+                Cleared this month. All leases end. Cannot be undone.
               </div>
               <div className="grid">
-                <Row k="To demolish" v={usd(demoCost)} bad={demoCost > fundableNow(game, parcels)} strong />
-                <Row k="The land is then worth" v={usd(dirt)} why={<WhyButton id={landWhy(game)} />} />
-                {max.gsf > 0 && <Row k="The lot can take" v={`${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}`} />}
-                <Row k="Cash and line" v={usd(fundableNow(game, parcels))} bad={demoCost > fundableNow(game, parcels)} />
+                <Row k="Demolition cost" v={usd(demoCost)} bad={demoCost > fundableNow(game, parcels)} strong />
+                <Row k="Land value after" v={usd(dirt)} why={<WhyButton id={landWhy(game)} />} />
+                {max.gsf > 0 && <Row k="Best size" v={`${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}`} />}
+                <Row k="Available cash and credit" v={usd(fundableNow(game, parcels))} bad={demoCost > fundableNow(game, parcels)} />
               </div>
               {no && <div className="hint bad" role="status">{no}</div>}
               <div className="modal-actions">
@@ -1354,12 +1280,11 @@ function ParcelPanelInner({
                   disabled={demoCost > fundableNow(game, parcels) || !!no}
                   onClick={() => { setRazeAsk(null); useStore.getState().raze(selectedBBL); }}
                 >
-                  Demolish · {usd(demoCost)}
+                  Demolish {usd(demoCost)}
                 </button>
                 <button className="btn" data-esc onClick={() => setRazeAsk(null)}>Cancel</button>
                 <ShortBy need={demoCost} have={fundableNow(game, parcels)} />
               </div>
-              <div className="modal-queue">The site is clear this month.</div>
             </div>
           </div>
         );
@@ -1378,45 +1303,45 @@ function ParcelPanelInner({
 
       {on("summary") && holding && !memoed && (
         <div className="deal">
-          <div className="deal-head">Your position · since {monthLabel(holding.boughtM)}</div>
+          <div className="deal-head">Your position, since {monthLabel(holding.boughtM)}</div>
           <div className="grid">
-            <Row k="Cost" v={usd(holding.costBasis)} />
+            <Row k="Cost basis" v={usd(holding.costBasis)} />
             {(holding.deprTaken ?? 0) > 0 && <Row k="Depreciation taken" v={usd(-holding.deprTaken!)} />}
-            <Row k="City's value, for tax" v={usd(holding.assessed ?? holding.costBasis)} />
+            <Row k="Assessed value" v={usd(holding.assessed ?? holding.costBasis)} />
             {(() => { const os = holding.jv?.share ?? (holding.fundShare && game.fund && !game.fund.settled ? holding.fundShare : 0); return (
-            <Row k={os > 0 ? `Equity · your ${Math.round((1 - os) * 100)}%` : "Equity"} v={usd((value - (holding.loan?.balance ?? 0) - (holding.mezz?.balance ?? 0)) * (1 - os))} strong />); })()}
+            <Row k={os > 0 ? `Equity, your ${Math.round((1 - os) * 100)}%` : "Equity"} v={usd((value - (holding.loan?.balance ?? 0) - (holding.mezz?.balance ?? 0)) * (1 - os))} strong />); })()}
           </div>
         </div>
       )}
       {!embedded && on("summary") && holding && taxAppeal && (
         <div className="deal">
-          <div className="deal-head">Property tax is too high</div>
+          <div className="deal-head">Real estate tax appeal</div>
           <div className="grid">
-            <Row k="City's value" v={usd(taxAppeal.assessed)} bad />
-            <Row k="What it is worth" v={usd(taxAppeal.target)} />
-            <Row k="You could save" v={`${usd(taxAppeal.annualSavings)} a year`} strong />
+            <Row k="Assessed value" v={usd(taxAppeal.assessed)} bad />
+            <Row k="Supported value" v={usd(taxAppeal.target)} />
+            <Row k="Tax savings" v={`${usd(taxAppeal.annualSavings)}/yr`} strong />
           </div>
           <button
             className="btn"
             disabled={game.cash < taxAppeal.fee}
             onClick={() => useStore.getState().appealTax(selectedBBL)}
           >
-            Appeal the property tax · {usd(taxAppeal.fee)}
+            Appeal {usd(taxAppeal.fee)}
           </button>
           <ShortBy need={taxAppeal.fee} have={game.cash} cash />
         </div>
       )}
 
       {on("summary") && <div className="neighbors">
-        <div className="neighbors-head">Lots next door · {neighbors.length}</div>
+        <div className="neighbors-head">Adjoining lots, {neighbors.length}</div>
         <div className="neighbors-list">
           {neighbors.map((n) => {
             const nr = parcels[n];
             return (
               <button key={n} className="neighbor" onClick={() => select(n)}>
-                <span className="neighbor-addr">{game.holdings[n] ? "◆ " : ""}{nr?.address ?? n}</span>
+                <span className="neighbor-addr">{nr?.address ?? n}</span>
                 <span className="neighbor-meta mono">
-                  {nr ? `${nr.lotArea.toLocaleString()} sf · ${useLabel(nr)}` : ""}
+                  {nr ? `${nr.lotArea.toLocaleString()} sf, ${useLabel(nr)}` : ""}{game.holdings[n] ? ", owned" : ""}
                 </span>
               </button>
             );
@@ -1457,16 +1382,16 @@ function BuyCta({ bbl, ask, built }: { bbl: string; ask: number; built: boolean 
   const t = game.talks?.[bbl];
   const contract = t?.agreed ? t : null;
   const ip = built ? goingIn(game, bbl, contract?.agreedPrice ?? ask) : null;
-  const yieldTxt = ip && ip.noi > 0 ? `${((ip.noi / Math.max(1, contract?.agreedPrice ?? ask)) * 100).toFixed(1)}% going-in cap` : built ? "no income today" : "land";
+  const yieldTxt = ip && ip.noi > 0 ? `${((ip.noi / Math.max(1, contract?.agreedPrice ?? ask)) * 100).toFixed(1)}% going-in cap` : built ? "no income" : "land";
   const go = () => ref.current?.closest(".panel")?.querySelector("[data-buy-desk]")?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
     <div ref={ref} className={"panel-cta" + (hidden ? " panel-cta-hidden" : "")} aria-hidden={hidden}>
       <div className="panel-cta-txt">
         <span className="panel-cta-price mono">{usd(contract ? (contract.agreedPrice ?? contract.theirPrice) : ask)}</span>
-        <span className="panel-cta-sub">{contract ? `under contract · close by ${monthLabel((contract.closeByM ?? game.month + 3) - 1)}` : `ask · ${yieldTxt}`}</span>
+        <span className="panel-cta-sub">{contract ? `Under contract, close by ${monthLabel((contract.closeByM ?? game.month + 3) - 1)}` : `Asking, ${yieldTxt}`}</span>
       </div>
       <button type="button" className="btn btn-buy" tabIndex={hidden ? -1 : 0} onClick={go}>
-        {contract ? "Close the purchase ↓" : t ? "Your talks ↓" : "Make an offer ↓"}
+        {contract ? "Close purchase" : t ? "View talks" : "Make offer"}
       </button>
     </div>
   );
@@ -1500,24 +1425,24 @@ function PaydownRow({ bbl }: { bbl: string }) {
   return (
     <div className="btn-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
       <input
-        className="mono" style={{ width: 110 }} inputMode="numeric" placeholder="amount"
+        className="mono" style={{ width: 110 }} inputMode="numeric" placeholder="Amount" aria-label="Paydown amount"
         value={txt} onChange={(e) => setTxt(e.target.value)}
       />
       {cure > 0 && (
-        <button className="btn" title="The least that brings the loan back inside its limits" onClick={() => setTxt(String(cure))}>
-          Fix the breach · {usd(cure)}
+        <button className="btn" onClick={() => setTxt(String(cure))}>
+          Cure breach {usd(cure)}
         </button>
       )}
       <button className="btn" onClick={() => setTxt(String(Math.round(bal * 0.1)))}>10%</button>
       <button className="btn" onClick={() => setTxt(String(Math.round(bal * 0.25)))}>25%</button>
       <button
         className="btn btn-buy" disabled={!valid || tooMuch || !!jvBlock}
-        title={jvBlock ? jvBlock : !valid ? "Less than the balance. To clear it all, use Pay off." : tooMuch ? `Needs ${usd(amt + pen)} cash` : undefined}
+        title={jvBlock ? jvBlock : !valid ? "Enter less than the balance, or use Pay off." : tooMuch ? `Needs ${usd(amt + pen)} cash` : undefined}
         onClick={() => { useStore.getState().paydownLoan(bbl, amt); setTxt(""); }}
       >
-        Pay down{valid ? ` · ${usd(amt + pen)}` : ""}
+        Pay down{valid ? ` ${usd(amt + pen)}` : ""}
       </button>
-      {valid && pen > 0 && <span className="hint">{usd(pen)} of it is the prepayment penalty</span>}
+      {valid && pen > 0 && <span className="hint">Incl. {usd(pen)} prepayment penalty</span>}
     </div>
   );
 }
@@ -1541,19 +1466,17 @@ function LeaseholdSection({ bbl }: { bbl: string }) {
     const resetM = (g.lastResetM ?? g.startM) + (g.resetEveryM ?? GROUND_FMV_RESET_M);
     return (
       <div className="deal">
-        <div className="deal-head">{g.holder} owns the land under it</div>
+        <div className="deal-head">Ground lease, {g.holder}</div>
         <div className="grid">
-          <Row k="Ground rent" v={`${usd(g.rentYr)} a year, up ${(g.stepPct * 100).toFixed(0)}% every ${monthLabel(g.lastStepM + 12).split(" ")[0]}`} />
-          <Row k="Rent set again" v={`${monthLabel(resetM)}, never down`}
-            title="The rent is set again from what the empty land is worth then. It never falls." />
-          <Row k="Lease ends" v={monthLabel(g.endM)} />
+          <Row k="Ground rent" v={`${usd(g.rentYr)}/yr, +${(g.stepPct * 100).toFixed(0)}% each ${monthLabel(g.lastStepM + 12).split(" ")[0]}`} />
+          <Row k="Rent reset" v={`${monthLabel(resetM)}, to land value, never down`} />
+          <Row k="Expires" v={monthLabel(g.endM)} />
           <Row k="Land sold for" v={usd(g.price)} />
-          <Row k="To buy it back" v={usd(cost)}
-            title="What the rent and the land are worth to its owner today, plus transfer tax and lawyers." />
+          <Row k="Buyback price" v={`${usd(cost)}, incl. transfer tax and legal`} />
         </div>
         <div className="btn-row">
           <button className="btn" disabled={fundableNow(game, parcels) < cost} onClick={() => useStore.getState().buyLandBack(bbl)}>
-            Buy the land back · {usd(cost)}
+            Buy back land
           </button>
           <ShortBy need={cost} have={fundableNow(game, parcels)} />
         </div>
@@ -1563,26 +1486,25 @@ function LeaseholdSection({ bbl }: { bbl: string }) {
   const q = leaseholdQuote(game, parcels, bbl);
   return (
     <div className="deal">
-      <div className="deal-head">Sell the land, keep the building</div>
+      <div className="deal-head">Land sale-leaseback</div>
       <div className="hint">
-        You sell the land and lease it back for 99 years. The ground rent comes out of NOI, goes up {(LEASEHOLD_STEP * 100).toFixed(0)}% a year, and is set again from the
-        land's value every {GROUND_FMV_RESET_M / 12} years, never down. Unlike a loan it never falls due. If the land rises in value, the buyer gains, not you.
+        99 yr leaseback. Ground rent up {(LEASEHOLD_STEP * 100).toFixed(0)}%/yr, reset to land value every {GROUND_FMV_RESET_M / 12} yr, never down. No maturity. Buyer keeps land appreciation.
       </div>
       {q.price > 0 && (
         <div className="grid">
           <Row k="Land price" v={usd(q.price)} />
-          <Row k="Ground rent" v={`${usd(q.rentYr)} a year, ${q.yieldPct.toFixed(2)}% of the land price`} />
+          <Row k="Ground rent" v={`${usd(q.rentYr)}/yr, ${q.yieldPct.toFixed(2)}% of land price`} />
           <Row k="Costs" v={usd(-q.costs)} />
-          {q.payoff > 0 && <Row k="Loan paid off" v={usd(-q.payoff)} />}
+          {q.payoff > 0 && <Row k="Loan payoff" v={usd(-q.payoff)} />}
           {q.tax > 0 && <Row k="Tax on gain" v={usd(-q.tax)} />}
-          <Row k="You receive" v={usd(q.toOwner)} strong bad={q.toOwner < 0} />
-          <Row k="Building worth after" v={`${usd(q.valueAfter)} (was ${usd(q.valueBefore)})`} />
+          <Row k="Net proceeds" v={usd(q.toOwner)} strong bad={q.toOwner < 0} />
+          <Row k="Value after" v={`${usd(q.valueAfter)}, now ${usd(q.valueBefore)}`} />
         </div>
       )}
       {!q.ok && q.why && <div className="hint">{q.why}</div>}
       <div className="btn-row">
         <button className="btn" disabled={!q.ok} onClick={() => useStore.getState().sellLandLeaseBack(bbl)}>
-          Sell the land · you receive {usd(Math.max(0, q.toOwner))}
+          Sell land
         </button>
       </div>
     </div>
@@ -1610,38 +1532,38 @@ function PartnerSection({ bbl }: { bbl: string }) {
     const pastHurdle = syn.owedAtHurdle <= 0;
     return (
       <div className="deal">
-        <div className="deal-head">Investors · {syn.investor} since {monthLabel(syn.formedM)}</div>
+        <div className="deal-head">Investors, {syn.investor}, since {monthLabel(syn.formedM)}</div>
         <div className="hint">
-          First everyone gets their money back plus {pc(syn.pref)} a year. Once investors have made {pc(syn.hurdle)} a year, you take {pc(syn.promote)} of the rest on top of your share.
-          They pay {pc(syn.lpShare)} of any shortfall up to what they promised; the rest is yours to pay. You can refinance. You cannot change the plan, the land or the ownership.
+          Return of capital plus {pc(syn.pref)} pref, pro rata. After investors reach {pc(syn.hurdle)}, you take {pc(syn.promote)} promote.
+          Investors fund {pc(syn.lpShare)} of shortfalls up to commitment, you fund the rest. Refinancing allowed. No change to plan, land or ownership.
         </div>
         <div className="grid">
-          <Row k="They promised" v={`${usd(syn.lpCommit)}, ${usd(syn.lpCalled)} paid in`} />
-          <Row k="Paid out to them" v={usd(syn.lpDist)} />
+          <Row k="Investor commitment" v={`${usd(syn.lpCommit)}, ${usd(syn.lpCalled)} called`} />
+          <Row k="Distributed" v={usd(syn.lpDist)} />
           {syn.flags.length > 0 && (
-            <Row k="They are unhappy" bad
-              v={syn.flags.map((f) => ({ late: "behind schedule", over: "over budget", leaseup: "earns less than planned", dist: "nothing paid out in 12 months" } as Record<string, string>)[f] ?? f).join(" · ")}
-              title="Each one takes 3 off your record with investors until this deal ends, 10 at most." />
+            <Row k="Investor complaints" bad
+              v={syn.flags.map((f) => ({ late: "behind schedule", over: "over budget", leaseup: "NOI below plan", dist: "no distributions in 12 mo" } as Record<string, string>)[f] ?? f).join(", ") + ". Investor record −3 each, max −10, until exit"} />
           )}
-          <Row k="Their share of the money in" v={pc(syn.capShare)} />
-          <Row k={`Owed first, at ${pc(syn.pref)} a year`} v={pastPref ? "paid" : usd(syn.owedAtPref)} />
-          <Row k={`Before your extra ${pc(syn.promote)}`} v={pastHurdle ? "reached, you earn it now" : `${usd(syn.owedAtHurdle)} more to them`} />
-          <Row k="Equity today" v={`${usd(syn.equity)}: ${usd(syn.yours)} yours, ${usd(syn.theirs)} theirs`} title="What each side would get if it sold at its value today." />
+          <Row k="Investor equity share" v={pc(syn.capShare)} />
+          <Row k={`Owed at ${pc(syn.pref)} pref`} v={pastPref ? "Paid" : usd(syn.owedAtPref)} />
+          <Row k={`Owed before promote`} v={pastHurdle ? "None, promote earned" : usd(syn.owedAtHurdle)} />
+          <Row k="Equity today" v={`${usd(syn.equity)}: you ${usd(syn.yours)}, investors ${usd(syn.theirs)}`} />
         </div>
         {(() => {
           // REFINANCE THEM OUT AND KEEP IT (recap.ts): their waterfall take on
           // a sale at the appraisal, no broker, plus the band's fairness premium.
           const q = recapQuote(game, parcels, bbl);
-          if (!q.ok) return <div className="hint">Buy them out: {q.why}</div>;
+          if (!q.ok) return <div className="hint">Buyout unavailable: {q.why}</div>;
           const can = fundableNow(game, parcels) >= q.total;
           return (
             <>
               <div className="grid" style={{ marginTop: 6 }}>
-                <Row k="To buy them out" v={`${usd(q.price)}${q.premium ? `, ${usd(q.premium)} of it extra to be fair` : ""}${q.transferTax ? ` + ${usd(q.transferTax)} transfer tax` : ""}`}
-                  title={`What they would get if it sold for its appraised value of ${usd(q.appraisal)}. If you sell it for over 15% more within 2 years, your record with investors suffers.`} />
+                <Row k="Buyout price" v={`${usd(q.price)}${q.premium ? `, incl. ${usd(q.premium)} fairness premium` : ""}${q.transferTax ? `, plus ${usd(q.transferTax)} transfer tax` : ""}`} />
+                <Row k="Appraisal basis" v={usd(q.appraisal)} />
               </div>
+              <div className="hint">Resale over 15% above appraisal within 2 yr hurts your investor record.</div>
               <div className="btn-row">
-                <button className="btn" disabled={!can} onClick={() => useStore.getState().recapBuyout(bbl)}>Buy them out · {usd(q.total)}</button>
+                <button className="btn" disabled={!can} onClick={() => useStore.getState().recapBuyout(bbl)}>Buy out investors {usd(q.total)}</button>
                 <ShortBy need={q.total} have={fundableNow(game, parcels)} />
               </div>
             </>
@@ -1655,10 +1577,10 @@ function PartnerSection({ bbl }: { bbl: string }) {
     const fp = Math.round(h.fundShare * 100);
     return (
       <div className="deal">
-        <div className="deal-head">Ownership · Fund {fp}% · You {100 - fp}%</div>
+        <div className="deal-head">Ownership: fund {fp}%, you {100 - fp}%</div>
         <div className="hint">
-          You own it with your fund, at the same price and with the same debt. {fp}% of its cash flow, costs and sale money are the fund's; you pay tax on your own share.
-          The fund does not let you sell the land, put it in your portfolio facility or use it in a 1031 exchange. When the fund ends you buy its share at the appraised value, or it goes to a trust for its investors.
+          Fund takes {fp}% of cash flow, costs and sale proceeds. You pay tax on your share.
+          No land sale, portfolio facility or 1031 exchange. When the fund ends, buy its share at appraised value or it passes to a trust for its investors.
         </div>
       </div>
     );
@@ -1667,17 +1589,17 @@ function PartnerSection({ bbl }: { bbl: string }) {
     const cost = buyoutCost(game, parcels, h);
     return (
       <div className="deal">
-        <div className="deal-head">Partner · {h.jv.partner} owns {Math.round(h.jv.share * 100)}%</div>
+        <div className="deal-head">Partner: {h.jv.partner}, {Math.round(h.jv.share * 100)}%</div>
         <div className="hint">
-          They get {Math.round(h.jv.share * 100)}% of the cash flow and sale money, and pay that share of the costs. To borrow, pay down, renovate, convert or sell the land you must buy them out first.
+          Takes its share of cash flow, costs and sale proceeds. Buy out before you borrow, pay down, renovate, convert or sell the land.
         </div>
         <div className="grid">
-          <Row k="They paid" v={`${usd(h.jv.price)} in ${monthLabel(h.jv.sinceM)}`} />
-          <Row k="To buy them out" v={usd(cost)} title="Their share of the equity, plus lawyers and transfer tax." />
+          <Row k="Partner paid" v={`${usd(h.jv.price)}, ${monthLabel(h.jv.sinceM)}`} />
+          <Row k="Buyout price" v={`${usd(cost)}, incl. legal and transfer tax`} />
         </div>
         <div className="btn-row">
           <button className="btn" disabled={fundableNow(game, parcels) < cost} onClick={() => useStore.getState().buyOutPartner(bbl)}>
-            Buy them out · {usd(cost)}
+            Buy out partner
           </button>
           <ShortBy need={cost} have={fundableNow(game, parcels)} />
         </div>

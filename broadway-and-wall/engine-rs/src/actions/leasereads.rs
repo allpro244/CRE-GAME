@@ -41,18 +41,18 @@ fn fx(x: f64, d: u32) -> String { crate::fmt::to_fixed(x, d) }
 /// leasing.ts autoLeaseRule(s, h, rec?): the building's auto-lease rule in one line (`rec` absent: the rule in general).
 fn auto_lease_rule(s: &GameState, h: &Holding, rec: Option<&ParcelRecord>) -> String {
     let r = rec.and_then(|rec| { let mut w = s.clone(); crate::month::autolease::auto_accept_today(&mut w, rec, &h.bbl) });
-    let Some(r) = r else { return "Signs any letter worth more than waiting for the next one at your ask; one counter at your ask, then sign or decline.".into() };
+    let Some(r) = r else { return "Signs any LOI worth more than waiting for the next at your ask. Counters once at your ask, then signs or declines.".into() };
     let fell = r.accept_psf < r.ask_psf - 0.005;
     let c = crate::month::autolease::auto_caps_of(s, h);
     let parts: Vec<String> = [
         c.free.map(|f| format!("free rent up to {} mo a year of term", fx(f, 1))),
-        c.ti.map(|x| format!("fit-out up to {} months' rent a year of term", fx(x, 1))),
+        c.ti.map(|x| format!("TI up to {} mo rent a year of term", fx(x, 1))),
         if c.mkt { Some("never under market rent".to_string()) } else { None },
         c.max_sf.map(|x| format!("only leases under {} sf", crate::fmt::to_locale_string(x))),
     ].into_iter().flatten().collect();
     let caps = if parts.is_empty() { String::new() } else { format!("; {}", parts.join(", ")) };
     format!("Signs at your ask (${}/sf){}{}. Counters once at your ask, then signs or declines.", fx(r.ask_psf, 2),
-        if fell { format!(", or down to ${}/sf (falls as the space sits empty; about {} months to the next letter)", fx(r.accept_psf, 2), crate::fmt::number_to_string(crate::jsnum::round(r.wait_m))) } else { String::new() }, caps)
+        if fell { format!(", or down to ${}/sf (falls while vacant, next LOI in about {} mo)", fx(r.accept_psf, 2), crate::fmt::number_to_string(crate::jsnum::round(r.wait_m))) } else { String::new() }, caps)
 }
 
 /// leasing.ts autoLeaseYear(s): the team's last twelve months, the signings' net effective and deal weighted by feet.
@@ -138,6 +138,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "depositAtSigning" => or_null(loi(args, 0).map(|l| n(signing::deposit_at_signing(&l)))),
         // (ageM, monthsToLet)
         "exclusiveGainM" => ans(n(crate::month::assetmgmt::exclusive_gain_m(num(args, 0), num(args, 1)))),
+        // (s, parcels, bbl)
+        "brokerRead" => or_null(lots::with_parcels(|p| with_rec(s, &b, |rec| crate::month::streetmonth::house_read(s, p, rec, &b).map_or(Value::Null, |r| serde_json::json!({
+            "use": r.use_, "ageM": n(r.age_m), "termM": n(r.term_m), "firms": n(r.firms), "bargain": n(r.bargain), "soonerM": n(r.sooner_m), "sooner": n(r.sooner), "extra": n(r.extra) }))))),
         // (rec)
         "leasableUses" => or_null(with_rec(s, &b, |rec| Value::from(leasedesk::leasable_uses(rec)))),
         "suiteSf" => or_null(with_rec(s, &b, |rec| n(screens::suite_sf(rec)))),

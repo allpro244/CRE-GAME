@@ -213,7 +213,7 @@ pub fn tick_land_read(s: &mut GameState) {
     let mut out = EconLandReadOut { n: JsNum(n), win: JsNum(win), ageM: JsNum(age_m), why: prev.and_then(|p| p.why), raw: if raw.is_finite() { Some(JsNum(fixed(raw, 4))) } else { None } };
     if moved {
         let plural = |k: f64| if k == 1.0 { "" } else { "s" };
-        let mut t = format!("land: {} lot sale{} in {} months", number_to_string(trades), plural(trades), number_to_string(win));
+        let mut t = format!("Land: {} lot sale{} in {} months", number_to_string(trades), plural(trades), number_to_string(win));
         if bids != 0.0 { t += &format!(", {} unclosed bid{} at half weight", number_to_string(bids), plural(bids)); }
         if surveyed != 0.0 { t += &format!(", {} broker estimate{} of what land funds and builders would pay", number_to_string(surveyed), plural(surveyed)); }
         t += &format!("; appraisers now value land at {}x its opening level", to_fixed(med, 2));

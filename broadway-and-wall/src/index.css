@@ -401,12 +401,6 @@ body {
 .chip-listed { background: var(--teal); color: #fdfbf4; }
 .chip-reno { background: #7a5f9e; color: #fdfbf4; }
 .hint { font-size: 13px; color: var(--ink-dim); font-style: italic; line-height: 1.5; padding: 6px 0; }
-/* The Primer is the one page meant to be READ start to finish. As .hint it was
-   eight screens of grey italic at 1,050px a line; body ink, upright, at a
-   reading measure. */
-.primer-prose .hint { font-style: normal; color: var(--ink); font-size: 15px; line-height: 1.6; max-width: 76ch; }
-.primer-prose .hint i { font-style: italic; }
-
 /* ---- news ---- */
 .news { display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 1.45; }
 .news-item { color: var(--ink); }
@@ -685,20 +679,13 @@ body {
 /* game-over as a page */
 .setting-row { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 8px; }
 .setting-row > .btn { flex: none; margin-top: 2px; }
-.setting-more { margin-top: 3px; }
-.setting-more > summary { cursor: pointer; font-size: 12px; color: var(--chart-dim, #7a6c56); list-style: none; }
-.setting-more > summary::before { content: "▸ "; }
-.setting-more[open] > summary::before { content: "▾ "; }
 .setting-text { flex: 1; min-width: 0; }
-.gameover-page { text-align: center; padding: 30px 10px; }
-/* eight tiles in two even rows, not seven and an orphan */
-.gameover-page .stat-strip.gameover-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 700px) { .gameover-page .stat-strip.gameover-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.gameover-postmortem .tbl th, .gameover-postmortem .tbl td { padding-left: 10px; padding-right: 0; }
-.gameover-postmortem .tbl th:first-child, .gameover-postmortem .tbl td:first-child { padding-left: 0; }
-.gameover-events { list-style: none; margin: 10px auto 0; padding: 0; max-width: 640px; text-align: left; font-size: 13px; color: var(--ink); line-height: 1.55; }
-.gameover-events li { padding: 3px 0; border-top: 1px solid var(--border); }
-.gameover-events .mono { display: inline-block; min-width: 76px; font-size: 11px; }
+.gameover-page { max-width: 980px; margin: 0 auto; padding: 30px 10px; }
+.gameover-lost { margin: 8px 0 12px; font-size: 15px; }
+.gameover-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 32px; margin-top: 16px; }
+@media (max-width: 700px) { .gameover-stats { grid-template-columns: 1fr; } }
+.gameover-postmortem { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
+.gameover-postmortem .tb + .tb { margin-top: 12px; }
 
 /* THE COMPACT SIZING IS THE DEFAULT, NOT A CONCESSION TO SMALL WINDOWS.
    Seven nav buttons, three lenses, three advance buttons and four on the right
@@ -907,11 +894,8 @@ body {
    because they are the same kind of object on the screen — one thing, centred,
    with the world behind it — and the game only has one of those. What differs
    is everything that says WHICH KIND of thing just happened, and it differs in
-   three places rather than one, because a single accent colour swapped from red
-   to green reads as the same card in a different mood and these are not the same
-   card. The rule down the left edge is the loudest signal on the modal; the
-   backdrop tints with it, so the whole screen knows before you have read a word;
-   and the body copy is set larger than a decision card's grid, because there is
+   three places: the colour of the line over the title, the tint of the
+   backdrop, and the body copy, which is set larger than a decision card's grid, because there is
    no table here to scan, only a paragraph to read.
 
    BLACK is #a8402e, the alarm red this file already gives a negative number and
@@ -920,12 +904,6 @@ body {
    right — rather than inventing a green nobody has seen here before. */
 .alert-back { background: rgba(28, 24, 16, 0.62); }
 .alert-back.alert-tint-bad { background: rgba(58, 20, 12, 0.62); }
-.alert-card {
-  border-left-style: solid;
-  box-shadow: var(--lift-3);
-}
-.alert-bad  { border-left-color: #a8402e; }
-.alert-good { border-left-color: var(--teal); }
 .alert-kicker {
   font-size: 11px;font-weight: 700;
 }
@@ -945,15 +923,8 @@ body {
 /* THE ONE NUMBER THAT DECIDES WHAT YOU DO ABOUT IT (Alert.detail), pulled out
    of the prose and set in the same monospace every other figure in this game is
    set in, so it reads as a measurement and not as another sentence. */
-.alert-detail {
-  margin-top: 12px; padding: 9px 12px; border-radius: var(--r-sm);
-  font-family: var(--mono); font-size: 13px; line-height: 1.45;
-}
-.alert-bad  .alert-detail { background: rgba(168, 64, 46, 0.10); border: 1px solid rgba(168, 64, 46, 0.30); }
-.alert-good .alert-detail { background: rgba(47, 122, 114, 0.10); border: 1px solid rgba(47, 122, 114, 0.32); }
-.alert-foot {
-  margin-top: 14px; font-size: 12px; line-height: 1.5; color: var(--ink-dim); font-style: italic;
-}
+.alert-detail { margin-top: 10px; font-size: 13px; line-height: 1.45; }
+.alert-foot { margin-top: 10px; font-size: 13px; line-height: 1.45; }
 
 .btn-mini {
   font-size: 11px; padding: 2px 7px; margin-left: 6px;
@@ -965,15 +936,6 @@ body {
 /* the refinance desk sits inside the debt card */
 .refi { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
 .refi .deal-head { margin-bottom: 4px; }
-
-/* save slots */
-.slot-row {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  background: rgba(43,37,26,0.05); border-radius: 3px; padding: 8px 11px; font-size: 13px;
-}
-.slot-row + .slot-row { margin-top: 6px; }
-.slot-name { font-family: var(--serif); font-size: 15px; }
-.slot-meta { color: var(--ink-dim); font-size: 12px; }
 
 /* the property page */
 .prop-head { display: flex; justify-content: space-between; gap: 26px; flex-wrap: wrap; margin: 16px 0 4px; }
@@ -1509,12 +1471,7 @@ html, body, #root { overflow-x: hidden; }
    modal shape and the money moves opposite ways, so the unsolicited ones — the
    ones nothing on screen led up to — are marked in the alarm colour rather
    than the quiet kicker grey. */
-.modal-kicker.kicker-inbound {
-  color: #b3402f;
-  font-weight: 700;
-  border-left: 1px solid #b3402f;
-  padding-left: 8px;
-}
+.modal-kicker.kicker-inbound { color: #b3402f; font-weight: 700; }
 
 /* A BADGE IS A FIXED SLOT, NOT A SUFFIX.
    `Deals` -> `Deals · 3` -> `Deals · 12` widened the button and walked every
@@ -2120,11 +2077,7 @@ html, body, #root { overflow-x: hidden; }
 .cycle-digest-chev { font-size: 11px; color: var(--ink-dim); }
 .cycle-digest-body { padding: 0 12px 11px; }
 .cycle-digest-body .hint { margin: 0 0 4px; font-size: 12px; }
-.cycle-digest-table { width: 100%; border-collapse: collapse; margin: 2px 0 6px; font-size: 12px; color: var(--ink); }
-.cycle-digest-table th { font-family: var(--mono); font-size: 11px; font-weight: 400;color: var(--ink-dim); text-align: right; padding: 0 0 3px; }
-.cycle-digest-table td { padding: 2px 0; border-top: 1px solid var(--border); }
-.cycle-digest-table td + td { text-align: right; padding-left: 10px; white-space: nowrap; }
-.cycle-d { font-size: 11px; color: var(--ink-dim); }
+.cycle-digest-body .tb { margin-bottom: 8px; }
 
 /* THE LEASING MANDATE, one drop-down per asset type. The head is the posted
    sheet in one line plus what you hold in that class; the body is the sheet. */
@@ -2296,24 +2249,15 @@ color: var(--ink-dim);
 .panel .grid { grid-template-columns: auto minmax(0, 1fr); }
 .panel .grid .v-long { grid-column: 1 / -1; text-align: left; margin-top: -3px; padding-left: 10px; border-left: 2px solid var(--border); }
 
-/* THE YEAR, TOLD BACK — see YearReview.tsx. Rides the delivery stamp. */
-.year-review-card { max-width: min(520px, calc(100vw - 32px)); text-align: left; }
-.year-review-card .delivery-kicker { text-align: center; }
-.year-review-verdict { font-size: 20px; text-align: center; margin-bottom: 12px; }
-.year-review-grid { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; color: var(--ink); }
-.year-review-grid > span:nth-child(odd) { color: var(--ink-dim); }
-.year-review-grid .pos { color: #3a7d46; }
-.year-review-grid .neg, .year-review-grid span.neg { color: #a8402e; }
-.year-review-miles { margin-top: 10px; font-size: 13px; color: var(--gold); font-family: var(--serif); }
-.year-review-next { margin-top: 8px; font-size: 13px; color: var(--ink-dim); }
+/* THE YEAR, TOLD BACK: see YearReview.tsx. Rides the delivery stamp. */
+.year-review-card { max-width: min(560px, calc(100vw - 32px)); }
 .start-ambition { margin-top: 6px; font-style: normal; opacity: 0.85; max-width: 760px; }
 .milestone-flash {
   position: absolute; top: calc(var(--topbar-h, 91px) + 14px); left: 50%; transform: translateX(-50%);
-  z-index: 34; padding: 10px 22px 12px; border: 2px solid rgba(160, 120, 40, 0.55); border-radius: var(--r-md);
-  background: #fdf8e8; box-shadow: var(--lift-3, 0 12px 40px rgba(40, 30, 10, 0.28));
+  z-index: 34; padding: 10px 22px 12px;
   text-align: center; cursor: pointer; animation: rail-arrive 0.32s var(--ease);
 }
-.milestone-flash-line { font-family: var(--serif); font-size: 20px; color: var(--ink); }
+.milestone-flash-line { font-size: 15px; }
 
 /* Chart hover readout — see LineChart. */
 .chart-tip {
@@ -2403,9 +2347,9 @@ color: var(--ink-dim);
 .starter-addr { font-family: var(--serif); font-size: 15px; }
 @media (max-width: 720px) { .starter-row { grid-template-columns: 1fr 1fr; } }
 .start-first { margin: 0 0 12px; padding: 8px 12px; border-left: 1px solid var(--gold); color: var(--chart-ink, #e6eef2); font-size: 13px; background: var(--accent-soft); border-radius: 0 3px 3px 0; }
-.gloss-lit { background: var(--accent-soft); border-radius: 3px; transition: background 0.6s; }
-.gloss-list { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.gloss-entry { display: grid; grid-template-columns: 160px 1fr; gap: 12px; padding: 4px 6px; }
+.gloss-lit { background: var(--accent-soft); }
+.gloss-list { display: flex; flex-direction: column; max-width: 720px; font-size: 13px; }
+.gloss-entry { display: grid; grid-template-columns: 160px 1fr; gap: 12px; padding: 4px 0; }
 .gloss-key { font-weight: 600; color: var(--ink); }
 .gloss-def { color: var(--ink-dim); }
 @media (max-width: 560px) { .gloss-entry { grid-template-columns: 1fr; gap: 2px; } }
@@ -2444,7 +2388,7 @@ color: var(--ink-dim);
 .at-risk {
   pointer-events: auto; width: min(640px, calc(100vw - 32px));
   background: #8f2416; color: #fff7ef; border: 2px solid #5e1309;
-  border-radius: var(--r-md, 3px); box-shadow: 0 8px 26px rgba(80, 14, 4, 0.45);
+  border-radius: var(--r-md, 3px); box-shadow: var(--shadow-3);
   font-family: var(--font-ui); font-size: 13px; overflow: hidden;
   animation: at-risk-arrive 0.3s var(--ease, ease-out);
 }
@@ -2452,7 +2396,6 @@ color: var(--ink-dim);
   display: flex; align-items: center; gap: 8px; padding: 6px 10px;
   font-weight: 700;font-size: 12px; background: #6e1a0e;
 }
-.at-risk-mark { font-size: 15px; animation: at-risk-pulse 1.6s ease-in-out infinite; }
 .at-risk-fold {
   margin-left: auto; background: none; border: 0; color: inherit; cursor: pointer; font-size: 13px; padding: 0 4px;
 }
@@ -2468,11 +2411,9 @@ color: var(--ink-dim);
   background: #8f2416; color: #fff7ef; border: 2px solid #5e1309;
   font-family: var(--font-ui); font-size: 15px; font-weight: 600;
 }
-.toast-alarm { font-size: 15px; }
 @keyframes at-risk-arrive { 0% { transform: translateY(-6px); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@keyframes at-risk-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
-  .at-risk, .at-risk-mark { animation: none; }
+  .at-risk { animation: none; }
 }
 
 /* THE PAPER. The News tab's front page is set like one: a masthead, a lead
@@ -2696,8 +2637,7 @@ color: var(--ink-dim);
 .loi-bar > i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--teal); }
 .loi-bar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--ink-dim); }
 .loi-best { background: rgba(47,122,114,0.10); }
-.loi-best b::after, .loi-best-key { color: var(--teal); }
-.loi-best b::after { content: " ●"; font-size: 11px; vertical-align: middle; }
+.loi-best b { color: var(--teal); }
 .loi-credit { font-size: 11px; padding: 0 5px; margin: 0 4px; }
 .loi-same { grid-column: 1 / -1; border: 1px dashed var(--border); border-radius: 3px; padding: 8px; }
 .loi-same-h { font-size: 11px; color: var(--ink-dim); margin: 0 0 6px 2px; }
@@ -2720,19 +2660,8 @@ color: var(--ink-dim);
 .app .loi-grid .loi .btn-row .btn { padding: 3px 10px; min-height: 28px; font-size: 13px; }
 .loi-grid .loi .btn-row { flex-wrap: nowrap; gap: 6px; }
 
-/* PORTFOLIO: trends, needs you, totals, exposure (ui-revamp/UI_IMPROVEMENTS_PLAN.md §5) */
+/* PORTFOLIO: trends, totals (ui-revamp/UI_IMPROVEMENTS_PLAN.md §5) */
 .book-spark { vertical-align: middle; margin-right: 4px; overflow: visible; }
 .book-spark polyline { fill: none; stroke: var(--teal); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .book-spark.down polyline { stroke: var(--warning); }
-.book-needs { white-space: nowrap; margin-left: 8px; }
-.book-need { font: inherit; font-size: 11px; padding: 1px 7px; margin-right: 4px; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--ink); border-radius: 3px; }
-.book-need:hover { border-color: var(--ink); }
-.book-need-red { color: var(--danger); border-color: rgba(168,64,46,0.5); font-weight: 600; }
 .app .tbl tfoot .book-total td { font-weight: 700; border-top: 2px solid var(--border); border-bottom: 0; cursor: default; }
-.book-expo { margin: 6px 0 10px; }
-.book-expo-bar { display: flex; height: 10px; border-radius: 3px; overflow: hidden; gap: 2px; }
-.book-expo-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; font-size: 12px; color: var(--ink-dim); }
-.book-expo-key b { color: var(--ink); font-weight: 600; }
-.book-expo-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
-.book-expo-s.s0 { background: #2f7a72; } .book-expo-s.s1 { background: #b8892c; } .book-expo-s.s2 { background: #5b6fa8; }
-.book-expo-s.s3 { background: #9a5a7a; } .book-expo-s.s4 { background: #6f8f3a; } .book-expo-s.s5 { background: #8a8270; }

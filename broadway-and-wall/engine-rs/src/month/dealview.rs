@@ -221,6 +221,7 @@ pub fn deal_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &st
 pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>,
     steps: bool, stabilised: bool, own_paper: Option<holding::Disclosure<'a>>, no_loan: bool, outside: bool) -> Option<DealView> {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(p_ref > 0.0) { return None; }
+    let _still = super::lendtape::still(s);
     let e = &s.econ;
     let li = s.listings.iter().find(|l| same_id(&l.bbl, bbl));
     let hidden = hidden_from_street(s, bbl, outside);
@@ -262,7 +263,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     // none of the others will.
     let more = |principal: f64, dearer: f64| if dearer >= principal * 1.45 { f64::INFINITY } else { max(principal, dearer) };
     let grade = Some(holding::initial_condition(rec));
-    let shelf = (!no_loan && !steps && noi_at > 0.0).then(|| quote::Shelf::of(s, Some(k), grade));
+    let shelf = (!no_loan && !steps && noi_at > 0.0).then(|| match super::lendtape::tape(s) { Some(t) => t.shelf(s, Some(k), grade), None => std::rc::Rc::new(quote::Shelf::of(s, Some(k), grade)) });
     let mut rd_curve = shelf.as_ref().map(|x| x.curve(p_ref, noi_at, Some(k), grade, e.indexRate.0)).filter(|v| !v.is_empty());
     let (mut debt_a, mut debt_cap, mut rd) = (0.0, 0.0, 0.0);
     if let (Some(x), Some(&(reach, rate))) = (&shelf, rd_curve.as_ref().and_then(|v| v.last())) {

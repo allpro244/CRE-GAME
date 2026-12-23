@@ -29,6 +29,9 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.month.0 % 12.0 != 6.0 { return; }
     // livingRivals(s), read once: a firm taken over earlier in the loop still takes its turn (TypeScript's array)
     let raiders: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
+    // Every living firm's quote, by its place on the list. It is the board's own, the same whoever asks, and all the buyers
+    // before one that takes a firm over leave the game as it was: worked out once, on all cores, until one does.
+    let mut quotes: Option<Vec<Option<Quote>>> = None;
     for ri in raiders {
         let pick = {
             let s: &GameState = s;
@@ -41,17 +44,20 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let pos = position::position_of(s, Some(&town), raider);
             corporate::with_reads(s, p, |lp, recs, mk| {
                 let rm = mark::mark_rival(s, lp, recs, raider);
-                let mut cands: Vec<(Quote, usize, f64)> = Vec::new();
+                let fresh = || super::lanes::read(s, lp, recs, s.rivals.len(), 1, |lp, recs, ti| s.rivals[ti].failedM.is_none().then(|| takeprivate::take_private_quote(s, lp, recs, mk, &s.rivals[ti])));
+                #[cfg(debug_assertions)]
+                if let Some(q) = &quotes { assert_eq!(format!("{q:?}"), format!("{:?}", fresh()), "a firm's quote moved with no firm taken over"); }
+                let quotes = quotes.get_or_insert_with(fresh);
+                let mut cands: Vec<(&Quote, usize, f64)> = Vec::new();
                 for ti in 0..s.rivals.len() {
-                    if ti == ri || s.rivals[ti].failedM.is_some() { continue; }
-                    let q = takeprivate::take_private_quote(s, lp, recs, mk, &s.rivals[ti]);
+                    let Some(q) = quotes[ti].as_ref().filter(|_| ti != ri) else { continue };
                     if !q.available || q.ask <= 0.0 { continue; }
                     let score = (if q.situation == Situation::Distressed { 2.0 } else { 1.0 }) * max(0.0, q.gross - q.debt) / q.ask;
                     cands.push((q, ti, score));
                 }
                 firmops::js_sort_by(&mut cands, |x, y| { let d = y.2 - x.2; if d != 0.0 && !d.is_nan() { d } else if s.rivals[x.1].id < s.rivals[y.1].id { -1.0 } else if s.rivals[x.1].id > s.rivals[y.1].id { 1.0 } else { 0.0 } });
                 let n = max(1.0, pos.team.l);
-                let mut pick: Option<(Quote, usize, f64)> = None;
+                let mut pick: Option<(&Quote, usize, f64)> = None;
                 for (k, (q, ti, _)) in cands.into_iter().enumerate() {
                     if k as f64 >= n { break; }
                     let fees = round(q.debt * 0.01 + q.gross * 0.02);
@@ -68,10 +74,11 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     if gain < 0.0 { continue; }
                     if pick.as_ref().is_none_or(|p| gain > p.2) { pick = Some((q, ti, gain)); }
                 }
-                pick
+                pick.map(|p| p.1)
             })
         };
-        let Some((q, ti, _)) = pick else { continue };
+        let Some(ti) = pick else { continue };
+        let q = quotes.take().and_then(|mut l| l[ti].take()).unwrap();
         let fees = round(q.debt * 0.01 + q.gross * 0.02);
         let (tid, rid, rname) = (s.rivals[ti].id.clone(), s.rivals[ri].id.clone(), s.rivals[ri].name.clone());
         for li in s.listings.iter_mut() { if li.sellerId.as_deref() == Some(tid.as_str()) { li.sellerId = Some(rid.clone()); } }

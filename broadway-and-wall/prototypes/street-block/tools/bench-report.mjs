@@ -116,13 +116,19 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
   }
 
   // the one benchmark's months
-  if (P.months?.length) {
-    const M = P.months, q = (xs, p) => [...xs].sort((a, b) => a - b)[Math.max(0, Math.ceil(xs.length * p) - 1)];
+  if (P.months?.length || P.long?.length) {
+    const M = P.months ?? [], q = (xs, p) => [...xs].sort((a, b) => a - b)[Math.max(0, Math.ceil(xs.length * p) - 1)];
     const page0 = t0 && P.menu ? P.menu.page_opened_unix : null;
     say("## Months, one after another (ms)"); say();
     const line = (label, R) => { const w = page0 ? over(S, page0 + R[0].t0, page0 + R[R.length - 1].t1) : null; return [label, R.length, ...["wall_ms", "engine_ms", "rest_ms"].flatMap((k) => [f0(q(R.map((r) => r[k]), 0.5)), f0(q(R.map((r) => r[k]), 1))]), ...(R[0].state_ms == null ? ["—", "—"] : [f0(q(R.map((r) => r.state_ms), 0.5)), f0(q(R.map((r) => r.rest_ms - r.state_ms), 0.5))]), f0(w?.gameMb), f0(w?.webMb)]; };
     say(table(["", "months", "month, median", "worst", "engine, median", "worst", "everything else, median", "worst", "of it waiting for the state, median", "the page working, median", "game MB, peak", "web view MB, peak"],
-      [...[1, 2, 3].map((y) => [y, M.filter((r) => r.year === y)]).filter(([, r]) => r.length).map(([y, r]) => line(`year ${y}`, r)), line("all", M)])); say();
+      [...[1, 2, 3].map((y) => [y, M.filter((r) => r.year === y)]).map(([y, r]) => [`year ${y}`, r]), ["all", M]].filter(([, r]) => r.length).map(([l, r]) => line(l, r)))); say();
+    if (P.desk?.length) say(table(["", "months", "month, median", "worst", "engine, median", "worst", "everything else, median", "worst", "of it waiting for the state, median", "the page working, median", "game MB, peak", "web view MB, peak"], [line(P.desk_open ? "the Build desk open" : "the Build desk did not open", P.desk)])), say();
+    if (P.long?.length) {
+      const L = P.long, mean = L.reduce((t, r) => t + r.wall_ms, 0) / L.length;
+      say(`A long game: ${L.length} months, to month ${L[L.length - 1].month}, **${f0(mean)} ms a month on average**.`); say();
+      say(table(["months", "played", "month, average", "median", "worst", "engine, average"], [...Map.groupBy(L, (r) => Math.floor((r.month - 1) / 60))].map(([k, R]) => [`${k * 60 + 1} to ${k * 60 + 60}`, R.length, f0(R.reduce((t, r) => t + r.wall_ms, 0) / R.length), f0(q(R.map((r) => r.wall_ms), 0.5)), f0(q(R.map((r) => r.wall_ms), 1)), f0(R.reduce((t, r) => t + r.engine_ms, 0) / R.length)]))); say();
+    }
     if (P.skip) { say(`One Skip: ${P.skip.months} months in ${f0(P.skip.wall_ms)} ms, ${f0(P.skip.engine_ms)} ms of it the engine.`); say(); }
     const during = [...(P.month_years ?? []).map((y) => [`year ${y.year}`, y.godot]), ...(P.skip?.godot ? [["Skip", P.skip.godot]] : [])].filter(([, g]) => g?.frames);
     if (during.length) {

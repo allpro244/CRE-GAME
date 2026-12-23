@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bea8b3b5275a9fa6",
-  "month": 1.0,
+  "fnv": "79097ff21e8f0a36",
+  "month": 1,
   "cash": 2505701,
-  "why": "#1917: lenders price, size, limit and lose like real ones"
+  "why": "#1958: shops come at their own trade's sizes"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d265adfc901d7caa",
-  "month": 13.0,
-  "cash": 1856760.018202153,
-  "why": "#1917: lenders price, size, limit and lose like real ones"
+  "fnv": "217314ed36554e61",
+  "month": 13,
+  "cash": 1856760.0278334427,
+  "why": "#1958: shops come at their own trade's sizes"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e4b3deba2305619c",
-  "month": 61.0,
+  "fnv": "73cf4032d0b8d6bd",
+  "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#1917: lenders price, size, limit and lose like real ones"
+  "why": "#1958: shops come at their own trade's sizes"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3b85cf3a2032a1de",
-  "month": 121.0,
+  "fnv": "aa9f484905f04ed5",
+  "month": 121,
   "cash": 988516.050916745,
-  "why": "#1917: lenders price, size, limit and lose like real ones"
+  "why": "#1958: shops come at their own trade's sizes"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ed714832e4d32b39",
-  "month": 240.0,
-  "cash": 137940.05721293157,
-  "why": "#1917: lenders price, size, limit and lose like real ones"
+  "fnv": "3449289b95a806e7",
+  "month": 240,
+  "cash": 137929.68396876563,
+  "why": "#1958: shops come at their own trade's sizes"
  }
 }

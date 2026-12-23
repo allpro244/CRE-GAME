@@ -2,6 +2,7 @@
 
 Read only the entry that matches your task. Finished reports live in `broadway-and-wall/archive/` (history, not instructions).
 
+- Any words the player reads (rules, approved terms, format, the check that enforces them): `ui-revamp/STYLE_GUIDE.md`; screens and word counts: `ui-revamp/SLOP_SCREENS.md`.
 - What was left open on 2026-12-22 (pull requests, choices for the owner, 16 confirmed bugs with their fix hints): `docs/OPEN_ITEMS_2026-12-22.md`.
 - Investor funds / GP and LP / who pays for a deal (findings, mockups and build order; for the owner to approve, 2026-12-23): `broadway-and-wall/FUND_SYSTEM_PLAN.md`.
 - Before debt, lender or rival-debt work: `broadway-and-wall/BANKING.md`
@@ -14,8 +15,8 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Player/competitor parity (one rulebook; firms decide freely; owner 2026-11-06): `broadway-and-wall/PARITY_PLAN.md`.
 - Economy realism queue (every number real, nothing artificial; from the 2026-11-05 audit): `broadway-and-wall/REAL_ECONOMY_PLAN.md`.
 - Economy realism audit of the Rust engine (2026-12-22): 41 unreal outcomes ranked, each with its line of code, fix and trial result: `broadway-and-wall/ECONOMY_REALISM_AUDIT.md`.
+- Whether an owner sells when asked, private owners and competitors: what they said before, real figures, the rule now (`engine-rs/src/month/stance.rs`) and what it changed (2026-12-23): `broadway-and-wall/OWNER_SALES_FINDINGS.md`.
 - What it costs to build: how the cost is worked out, cost by height and over time against real indexes, contractors, exploits, ranked fixes and which are built (2026-12-22): `broadway-and-wall/CONSTRUCTION_COST_FINDINGS.md`.
-- How easily owners sell, private owners and competitors, asked out of the blue (what they accept, real figures, three fixes; 2026-12-23, findings only): `broadway-and-wall/OWNER_SALES_FINDINGS.md`.
 - How land is priced, what is wrong with it, and what removing FAR needs (2026-12-22, findings only): `broadway-and-wall/LAND_VALUE_FINDINGS.md`; sources on cost by height, frames, build time and parking: `broadway-and-wall/LAND_VALUE_SOURCES.md`.
 - Post-skyline / no-playtest queue: `broadway-and-wall/NO_PLAYTEST_PLAN.md`.
 - Rents by asset class collapsing (50-year runs, find the cause): `broadway-and-wall/RENT_COLLAPSE_HANDOFF.md`.
@@ -29,7 +30,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - How renters find and choose a flat (the +5-10% wall, instant fill at market, renters' search, tastes, deadlines, renewals against the street): `broadway-and-wall/FLATS_SEARCH_PLAN.md` (plan for the owner, 2026-12-14).
 - Tenants / who rents, how big, how they behave, against real cities (counts, causes, sources, ranked improvements for the owner to pick): `broadway-and-wall/TENANT_STUDY.md` (2026-12-22).
 - Its plan: rents, tenants, prime land and building cost, eleven steps in order (cause, fix, what is tested, when it passes): `broadway-and-wall/TENANT_PLAN.md` (2026-12-22).
-- Leasing broker / exclusive (it buys reach: every tenant rep hears of the space at once; `reachOf`): `broadway-and-wall/LEASING_BROKER_PLAN.md`.
+- Leasing broker / exclusive (it buys reach, `reachOf`, and bargaining: a brokered letter opens halfway to the settled rent; the lever's sum is `house_read`): `broadway-and-wall/LEASING_BROKER_PLAN.md`.
 - CPU use / average PCs and powerful ones / cores idle / threads (the standing plan): `broadway-and-wall/CPU_SCALING_PLAN.md`; measurements in `broadway-and-wall/CPU_USE_REPORT.md`.
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.
 - More cores / firms deciding at the same time / rewriting the engine in Rust or C++ (measured kernels): `broadway-and-wall/ENGINE_SPEED_OPTIONS.md`.

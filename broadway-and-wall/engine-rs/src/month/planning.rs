@@ -58,7 +58,7 @@ fn close_hearings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.cash = JsNum(s.cash.0 + a.cost.0);
         super::fund::log_books_deed(s, "dev", -a.cost.0, &a.bbl, false);
         let at = p.get(&a.bbl).map_or(a.bbl.clone(), |r| r.address.clone());
-        news(s, "info", format!("The city dropped its limit on floor area, so your hearing for {at} is off and your {} fee is back in your account.", money(a.cost.0)));
+        news(s, "info", format!("The city dropped its limit on floor area, so your hearing for {at} is off and your {} fee has been refunded.", money(a.cost.0)));
     }
 }
 
@@ -92,9 +92,9 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 if let Some(h) = s.holdings.get_mut(&bbl) { h.landmarked = None; }
             }
             let text = if hard {
-                format!("Hardship relief granted at {}: it earns {} a year, under the {} a reasonable return on its assessment needs. The designation is lifted; it may be altered or taken down.", rec.address, money(noi), money(needed))
+                format!("Hardship relief granted at {}: NOI is {} a year, under the {} needed for a reasonable return on its assessment. The designation is lifted. It may be altered or demolished.", rec.address, money(noi), money(needed))
             } else {
-                format!("Hardship relief refused at {}: it earns {} a year, over the {} a reasonable return needs. It stays a landmark.", rec.address, money(noi), money(needed))
+                format!("Hardship relief refused at {}: NOI is {} a year, over the {} needed for a reasonable return. It stays a landmark.", rec.address, money(noi), money(needed))
             };
             news(s, if hard { "event" } else { "warn" }, text);
             continue;
@@ -106,14 +106,14 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             }
         }
         if contest && hard {
-            news(s, if mine { "event" } else { "info" }, format!("The commission has declined to landmark {}{}: on the owner's hardship case it earns {} a year, under the {} a reasonable return on its assessment needs. It may be altered or taken down.",
+            news(s, if mine { "event" } else { "info" }, format!("The commission has declined to landmark {}{}: the owner showed hardship, with NOI of {} a year, under the {} needed for a reasonable return on its assessment. It may be altered or demolished.",
                 rec.address, if mine { " (yours)" } else { "" }, money(noi), money(needed)));
             continue;
         }
         s.landmarks.get_or_insert_with(JsMap::new).set(&bbl, JsNum(month));
         if mine { s.holdings.get_mut(&bbl).unwrap().landmarked = Some(true); }
         news(s, if mine { "warn" } else { "info" }, format!("{} has been landmarked{}. {}No demolition or enlargement allowed. Leases slightly above market from now on.", rec.address, if mine { " (one of yours)" } else { "" },
-            if contest { format!("The owner's hardship case failed: it earns {} a year, over the {} a reasonable return needs. ", money(noi), money(needed)) } else { String::new() }));
+            if contest { format!("The owner's hardship case failed: NOI is {} a year, over the {} needed for a reasonable return. ", money(noi), money(needed)) } else { String::new() }));
     }
     let x = month * LANDMARK_RATE + super::demand::hash01(&format!("{}:landmark", ns(s.seed.0)));
     if (x + LANDMARK_RATE).floor() == x.floor() { return; }
@@ -140,8 +140,8 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mine = st.holdings.get(&bbl).is_some();
     let hq = hardship(st, &lp, &rec, &bbl);
     s.landmarkCalendar.get_or_insert_with(JsMap::new).set(&bbl, GameStateLandmarkCalendarEntry { calM: JsNum(month), voteM: JsNum(month + HEARING_M), contest: None, designated: None });
-    let tail = if mine { format!("You may contest it on hardship (your lawyers cost {}): you win if the building earns under {} a year when the commission sits. Today it earns {}.", money(hq.3), money(hq.1), money(hq.0)) } else { String::new() };
-    news(s, if mine { "warn" } else { "info" }, format!("The landmarks commission may make {}{} a landmark. It votes in {}; nothing comes down until then. {tail}", rec.address, if mine { " (one of yours)" } else { "" },
+    let tail = if mine { format!("You may contest it on hardship (legal cost {}). You win if NOI is under {} a year at the vote. Today it is {}.", money(hq.3), money(hq.1), money(hq.0)) } else { String::new() };
+    news(s, if mine { "warn" } else { "info" }, format!("The landmarks commission will vote on designating {}{} in {}. No demolition until then. {tail}", rec.address, if mine { " (one of yours)" } else { "" },
         super::econ::month_label(month + HEARING_M)));
 }
 

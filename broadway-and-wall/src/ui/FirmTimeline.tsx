@@ -11,7 +11,7 @@
 // no permanent event, and the per-deed log keeps only its last two dozen
 // entries — and where that truncation can bite, the page says so instead of
 // papering over it.
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
@@ -26,6 +26,7 @@ import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
 import DeltaChip from "@/ui/vitals/DeltaChip";
 import Spark from "@/ui/vitals/Spark";
 import { BuilderRecordSection } from "@/ui/panels/file/SaidDid";
+import { Gloss } from "@/ui/Glossary";
 import "./timeline.css";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -39,24 +40,21 @@ const MILESTONE_LABEL: Record<string, string> = Object.fromEntries(
 );
 // Stamped outside the MILESTONES table (sim.ts marks the hundredth year on
 // its own), so it needs its own words here.
-MILESTONE_LABEL.century = "A century in town";
+MILESTONE_LABEL.century = "100 years in the city";
 
 /** What a building is used for, as the event log names it. */
 const useWord = (use?: string) => (use === "multifamily" ? "apartments" : use ?? "mixed use");
-/** The street's nickname after "knows you as": the engine writes "who has…" and "whose…" with no noun in front. */
-const asFirm = (t: string) => t.replace(/^who /, "a firm that ").replace(/^whose /, "a firm whose ");
 /** A signed area with a true minus sign. */
 const signedSf = (v: number) => `${v < 0 ? "−" : ""}${fmtSf(Math.abs(v))}`;
 
 type Tone = "plain" | "gold" | "danger" | "dim";
 type Cat =
   | "founding" | "bought" | "sold" | "build" | "delivered" | "planning"
-  | "sponsor" | "milestone" | "epithet" | "swan" | "seizure" | "over";
+  | "sponsor" | "milestone" | "swan" | "seizure" | "over";
 
 interface Row {
   key: string;
   m: number;
-  glyph: string;
   text: string;
   amount?: string;
   amountNeg?: boolean;
@@ -64,7 +62,7 @@ interface Row {
   tone: Tone;
   /** City weather rather than firm history — collapsible in old years. */
   context?: boolean;
-  title?: string;
+  detail?: string;
   /** Square feet delivered, so the year in review can sum without re-walking. */
   sf?: number;
   cat: Cat;
@@ -85,8 +83,8 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   const addr = (bbl: string) => resolveRec(parcels, game, bbl)?.address ?? bbl;
 
   push({
-    key: "founded", m: game.firm?.foundedM ?? 0, glyph: "❦",
-    text: `${firmName(game)} opens its doors.`,
+    key: "founded", m: game.firm?.foundedM ?? 0,
+    text: `${firmName(game)} founded`,
     tone: "gold", cat: "founding",
   });
 
@@ -96,25 +94,21 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   const forcedExitAt = new Set<string>();
   exits.forEach((e, i) => {
     if (e.forced) forcedExitAt.add(`${e.soldM}:${e.address}`);
-    const mult = e.basis > 0 ? ` · ${(e.price / e.basis).toFixed(2)}× its cost` : "";
+    const mult = e.basis > 0 ? `, ${(e.price / e.basis).toFixed(2)}x cost` : "";
     const made = e.price - e.basis; // e.gain is the taxable gain, after depreciation
     push({
       key: `exit:${e.bbl}:${e.soldM}:${i}`,
       m: e.soldM,
-      glyph: e.forced ? "✕" : "○",
-      text: e.forced ? `Lost to a lender: ${e.address}` : `Sold ${e.address}`,
+      text: e.forced ? `Lost to lender: ${e.address}` : `Sold ${e.address}`,
       amount: `${made >= 0 ? "+" : ""}${usd(made)}${mult}`,
       amountNeg: made < 0,
       bbl: e.bbl,
       tone: e.forced ? "danger" : "plain",
-      title: (e.forced
-        ? "You did not choose to sell it: a lender took it, a receiver sold it, or you handed it back."
-        : `Bought ${monthLabel(e.boughtM)} · cost ${usd(e.basis)}, sold for ${usd(e.price)}`)
+      detail: `Bought ${monthLabel(e.boughtM)} for ${usd(e.basis)}, ${e.forced ? "lost at" : "sold for"} ${usd(e.price)}.`
         // The equity story, when the deed carried a complete cash ledger.
         + (e.equityIn
-          ? ` · you put in ${usd(e.equityIn)} of your own and got ${usd(e.equityOut ?? 0)} back, `
-            + `${((e.equityOut ?? 0) / e.equityIn).toFixed(2)}×`
-            + (e.irr != null ? `, or ${pctSigned(e.irr)} a year after loan payments and before tax (IRR)` : "")
+          ? ` Equity ${usd(e.equityIn)} in, ${usd(e.equityOut ?? 0)} out, ${((e.equityOut ?? 0) / e.equityIn).toFixed(2)}x`
+            + (e.irr != null ? `, ${pctSigned(e.irr)} IRR before tax.` : ".")
           : ""),
       cat: "sold",
     });
@@ -141,28 +135,28 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     for (const e of log) {
       if (e.kind === "trade" && e.party === short) {
         push({
-          key: `bought:${bbl}:${e.m}`, m: e.m, glyph: "●",
+          key: `bought:${bbl}:${e.m}`, m: e.m,
           text: `Bought ${addr(bbl)}`,
           amount: e.amount ? usd(e.amount) : undefined,
-          title: e.outcome ? `Closed ${e.outcome}` : undefined,
+          detail: e.outcome ? `Sale process: ${e.outcome}` : undefined,
           bbl, tone: "plain", cat: "bought",
         });
       } else if (e.kind === "build-start" && e.party === short) {
         push({
-          key: `build:${bbl}:${e.m}`, m: e.m, glyph: "△",
-          text: `Started building at ${addr(bbl)}: ${e.floors ? `${e.floors} floor${e.floors === 1 ? "" : "s"}, ` : ""}${e.sf ? `${fmtSf(e.sf)} of ` : ""}${useWord(e.use)}`,
+          key: `build:${bbl}:${e.m}`, m: e.m,
+          text: `Broke ground at ${addr(bbl)}: ${e.floors ? `${e.floors} floor${e.floors === 1 ? "" : "s"}, ` : ""}${e.sf ? `${fmtSf(e.sf)} of ` : ""}${useWord(e.use)}`,
           bbl, tone: "plain", cat: "build",
         });
       } else if (e.kind === "delivered" && e.party === short) {
         push({
-          key: `delivered:${bbl}:${e.m}`, m: e.m, glyph: "▲",
-          text: `Finished ${addr(bbl)}: ${e.sf ? `${fmtSf(e.sf)} of ` : ""}${useWord(e.use)}`,
+          key: `delivered:${bbl}:${e.m}`, m: e.m,
+          text: `Completed ${addr(bbl)}: ${e.sf ? `${fmtSf(e.sf)} of ` : ""}${useWord(e.use)}`,
           bbl, tone: "plain", cat: "delivered", sf: e.sf,
         });
       } else if (e.kind === "planning" && ownedThen(bbl, e.m)) {
         push({
-          key: `planning:${bbl}:${e.m}:${e.outcome ?? ""}`, m: e.m, glyph: "§",
-          text: `${addr(bbl)}: ${(e.outcome ?? "the city changed how much may be built").replace(/\s+—\s+/g, ": ")}`,
+          key: `planning:${bbl}:${e.m}:${e.outcome ?? ""}`, m: e.m,
+          text: `${addr(bbl)}: ${(e.outcome ?? "zoning changed").replace(/\s+—\s+/g, ": ")}`,
           bbl, tone: "plain", cat: "planning",
         });
       }
@@ -170,21 +164,21 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   }
 
   // Live holdings: the fallback spine. costBasis is price plus closing costs
-  // net of any 1031 rolled in, and the hover says so, so it is not read as
+  // net of any 1031 rolled in, and the row says so, so it is not read as
   // the price. Deduped by the same key the log rows claim first.
   for (const h of Object.values(game.holdings)) {
     push({
-      key: `bought:${h.bbl}:${h.boughtM}`, m: h.boughtM, glyph: "●",
+      key: `bought:${h.bbl}:${h.boughtM}`, m: h.boughtM,
       text: `Bought ${addr(h.bbl)}`,
       amount: usd(h.costBasis),
-      title: "Your cost: the price plus closing costs, less any gain you rolled in from an earlier sale (a 1031 exchange).",
+      detail: "Cost basis, incl. closing costs.",
       bbl: h.bbl, tone: "plain", cat: "bought",
     });
     if (h.deliveredM !== undefined) {
       const rec = resolveRec(parcels, game, h.bbl);
       push({
-        key: `delivered:${h.bbl}:${h.deliveredM}`, m: h.deliveredM, glyph: "▲",
-        text: `Finished ${addr(h.bbl)}${rec && rec.bldgArea > 0 ? `: ${fmtSf(rec.bldgArea)}` : ""}`,
+        key: `delivered:${h.bbl}:${h.deliveredM}`, m: h.deliveredM,
+        text: `Completed ${addr(h.bbl)}${rec && rec.bldgArea > 0 ? `: ${fmtSf(rec.bldgArea)}` : ""}`,
         bbl: h.bbl, tone: "plain", cat: "delivered",
         sf: rec && rec.bldgArea > 0 ? rec.bldgArea : undefined,
       });
@@ -196,31 +190,23 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   (game.sponsor?.events ?? []).forEach((e, i) => {
     if (e.kind === "forced" && forcedExitAt.has(`${e.m}:${e.address}`)) return;
     const text =
-      e.kind === "deficiency" ? `Paid the lender what a sale left owing: ${e.address}`
-      : e.kind === "seized" ? `Taken by a lender: ${e.address}`
-      : e.kind === "dpo" ? `Settled a loan for less than you owed: ${e.address}`
-      : `Sold under pressure: ${e.address}`;
+      e.kind === "deficiency" ? `Paid deficiency to lender: ${e.address}`
+      : e.kind === "seized" ? `Foreclosed: ${e.address}`
+      : e.kind === "dpo" ? `Discounted payoff: ${e.address}`
+      : `Forced sale: ${e.address}`;
     push({
-      key: `sponsor:${i}:${e.m}:${e.kind}`, m: e.m, glyph: "✕", text,
+      key: `sponsor:${i}:${e.m}:${e.kind}`, m: e.m, text,
       amount: e.amount > 0 ? `${usd(-e.amount)} ${e.kind === "deficiency" ? "paid" : "lender's loss"}` : undefined,
       amountNeg: e.amount > 0,
       tone: "danger", cat: "sponsor",
-      title: "This stays on your record: lenders charge you more for ten years because of it.",
+      detail: "Raises your loan pricing for 10 yr.",
     });
   });
 
   for (const [id, m] of Object.entries(game.milestones ?? {})) {
     const label = MILESTONE_LABEL[id];
     if (!label) continue;
-    push({ key: `milestone:${id}`, m, glyph: "◆", text: `Milestone: ${label.replace(/\.$/, "")}.`, tone: "gold", cat: "milestone" });
-  }
-
-  for (const ep of game.firm?.epithets ?? []) {
-    push({
-      key: `epithet:${ep.id}`, m: ep.sinceM, glyph: "“",
-      text: `The street knows you as ${asFirm(ep.text)}.`,
-      tone: "gold", cat: "epithet",
-    });
+    push({ key: `milestone:${id}`, m, text: `Milestone: ${label.replace(/\.$/, "")}`, tone: "gold", cat: "milestone" });
   }
 
   // The city's weather — level events and bank seizures. Dimmed: these are
@@ -230,26 +216,24 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   (game.swanLog ?? []).forEach((sw, i) => {
     push({
       key: `swan:${i}:${sw.m}`, m: sw.m,
-      glyph: sw.dir < 0 ? "◉" : "◎",
       text: sw.title,
       tone: "dim", context: true, cat: "swan",
-      title: `A ${sw.dir < 0 ? "bad" : "good"} shock. It takes ${sw.glideM} months to arrive in full.`,
+      detail: `${sw.dir < 0 ? "Negative" : "Positive"} shock, full effect in ${sw.glideM} mo.`,
     });
   });
   (game.seizures ?? []).forEach((m, i) => {
     push({
       key: `seizure:${i}:${m}`, m,
-      text: "A lender in town failed. A receiver takes over its loans.",
-      glyph: "†", tone: "dim", context: true, cat: "seizure",
+      text: "Lender failed, loans in receivership",
+      tone: "dim", context: true, cat: "seizure",
     });
   });
 
   if (game.gameOver) {
     push({
-      key: "over", m: game.month, glyph: "∎",
+      key: "over", m: game.month,
       text: game.gameOver.cause,
       tone: "danger", cat: "over",
-      title: "The game ends here.",
     });
   }
 
@@ -277,10 +261,9 @@ function niceTicks(lo: number, hi: number, want = 4): number[] {
  * filled against hollow, circle against square — with the story on hover.
  */
 function NetWorthLine({ game }: { game: GameState }) {
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const nw = game.nwHistory ?? [];
   if (nw.length < 2) {
-    return <div className="dim">The chart starts after a few months.</div>;
+    return <div className="dim">No history yet</div>;
   }
   const W = 760, H = 200, PL = 58, PR = 14, PT = 12, PB = 22;
   // Zero-based on purpose: insolvency is net worth through the floor, and a
@@ -316,13 +299,6 @@ function NetWorthLine({ game }: { game: GameState }) {
         role="img"
         aria-label={`Net worth by month, ${monthLabel(0)} to ${monthLabel(n - 1)}`}
       >
-        <defs>
-          <linearGradient id={`${uid}-nw`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2f7a72" stopOpacity={0.26} />
-            <stop offset="70%" stopColor="#2f7a72" stopOpacity={0.05} />
-            <stop offset="100%" stopColor="#2f7a72" stopOpacity={0} />
-          </linearGradient>
-        </defs>
         {xTicks.map((m) => (
           <g key={`x${m}`}>
             <line
@@ -351,11 +327,6 @@ function NetWorthLine({ game }: { game: GameState }) {
           </g>
         ))}
         <line x1={PL} x2={PL} y1={PT} y2={H - PB} stroke="#b1a891" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <polygon
-          points={`${px(0)},${py(Math.max(0, lo))} ` + nw.map((v, i) => `${px(i)},${py(v)}`).join(" ") + ` ${px(n - 1)},${py(Math.max(0, lo))}`}
-          fill={`url(#${uid}-nw)`}
-          stroke="none"
-        />
         <polyline
           points={nw.map((v, i) => `${px(i)},${py(v)}`).join(" ")}
           fill="none" stroke="#2f7a72" strokeWidth={1.8}
@@ -379,45 +350,39 @@ function NetWorthLine({ game }: { game: GameState }) {
               key={`sz${i}`} x={p.x - 3.2} y={p.y - 3.2} width={6.4} height={6.4}
               fill="#f6f1e2" stroke="#a8402e" strokeWidth={1.2}
             >
-              <title>{`${monthLabel(m)}: a lender failed, and the others lend less for a while.`}</title>
+              <title>{`${monthLabel(m)}: lender failed`}</title>
             </rect>
           );
         })}
         {game.gameOver && (
-          <text x={px(n - 1)} y={py(nw[n - 1] ?? 0) - 6} textAnchor="middle" fontSize={13} fill="#a8402e">
-            ✕<title>{`${monthLabel(game.month)}: ${game.gameOver.cause}`}</title>
-          </text>
+          <rect x={px(n - 1) - 3.6} y={py(nw[n - 1] ?? 0) - 3.6} width={7.2} height={7.2} fill="#a8402e">
+            <title>{`${monthLabel(game.month)}: ${game.gameOver.cause}`}</title>
+          </rect>
         )}
       </svg>
       <div className="tl-chart-key">
-        ● bad shock · ○ good shock · □ lender failed{game.gameOver ? " · ✕ the end" : ""}. Point at a mark to read it.
+        <Mark fill="#2b251a" round /> Negative shock <Mark fill="#f6f1e2" round /> Positive shock <Mark fill="#f6f1e2" line="#a8402e" /> Lender failed
+        {game.gameOver ? <> <Mark fill="#a8402e" line="#a8402e" /> End</> : null}
       </div>
     </div>
   );
 }
 
+const Mark = ({ fill, line = "#2b251a", round }: { fill: string; line?: string; round?: boolean }) => (
+  <span className="tl-mark" style={{ background: fill, borderColor: line, borderRadius: round ? "50%" : 0 }} />
+);
+
 function TimelineRow({ r }: { r: Row }) {
-  const inner = (
-    <>
-      <span className="tl-glyph" aria-hidden="true">{r.glyph}</span>
-      <span className="tl-when mono">{monthLabel(r.m)}</span>
-      <span className="tl-text">
-        {r.text}
-        {r.bbl ? <span className="tl-fly" aria-hidden="true"> ✈</span> : null}
-      </span>
-      {r.amount ? <span className={"tl-amt mono" + (r.amountNeg ? " neg" : "")}>{r.amount}</span> : <span />}
-    </>
+  return (
+    <tr className={r.tone !== "plain" ? `tl-${r.tone}` : undefined}>
+      <td className="tl-when">{monthLabel(r.m)}</td>
+      <td>
+        {r.bbl ? <button type="button" className="tb-link" onClick={() => useStore.getState().focus(r.bbl!, true)}>{r.text}</button> : r.text}
+        {r.detail ? <div className="tl-detail">{r.detail}</div> : null}
+      </td>
+      <td className={"n" + (r.amountNeg ? " neg" : "")}>{r.amount}</td>
+    </tr>
   );
-  const cls = "tl-row" + (r.tone !== "plain" ? ` tl-${r.tone}` : "") + ` tl-cat-${r.cat}`;
-  if (r.bbl) {
-    const bbl = r.bbl;
-    return (
-      <button type="button" className={cls} title={r.title} onClick={() => useStore.getState().focus(bbl, true)}>
-        {inner}
-      </button>
-    );
-  }
-  return <div className={cls} title={r.title}>{inner}</div>;
 }
 
 // How many year-groups render before the "show earlier" expander, and how
@@ -490,9 +455,9 @@ export default function FirmTimeline() {
     const made = (e: { price: number; basis: number }) => e.price - e.basis;
     for (const e of soldExits) if (!bigExit || Math.abs(made(e)) > Math.abs(made(bigExit))) bigExit = e;
     const biggest = bigExit
-      ? `the ${bigExit.forced ? "loss" : "sale"} of ${bigExit.address}, ${made(bigExit) >= 0 ? "a gain" : "a loss"} of ${usd(Math.abs(made(bigExit)))}`
+      ? `${bigExit.forced ? "Lost" : "Sold"} ${bigExit.address}, ${made(bigExit) >= 0 ? "gain" : "loss"} ${usd(Math.abs(made(bigExit)))}`
       : bigDelivery
-        ? `finishing ${fmtSf(bigDelivery.sf ?? 0)} at ${resolveRec(parcels ?? {}, game, bigDelivery.bbl ?? "")?.address ?? "a site of your own"}`
+        ? `Completed ${fmtSf(bigDelivery.sf ?? 0)} at ${resolveRec(parcels ?? {}, game, bigDelivery.bbl ?? "")?.address ?? "your site"}`
         : null;
     return {
       m, dNW, nwNow, cashIn, cashOut, haveBooks,
@@ -514,14 +479,10 @@ export default function FirmTimeline() {
   if (young) {
     return (
       <div className="tl-empty">
-        <div className="tl-founding">
-          <span className="tl-glyph-inline" aria-hidden="true">❦</span>
-          {firmName(game)}, founded {monthLabel(game.firm?.foundedM ?? 0)}.
-        </div>
-        <div className="dim">Your first purchase starts the record.</div>
+        <div>{firmName(game)}, founded {monthLabel(game.firm?.foundedM ?? 0)}. No deals yet.</div>
         <button className="btn"
           onClick={() => useStore.getState().setPage("market")}>
-          Open Market →
+          Open Market
         </button>
         {/* The street's year is the town's, not the firm's: a shop with no
             deed yet still watches who broke ground and who folded. */}
@@ -539,79 +500,37 @@ export default function FirmTimeline() {
     exits.length >= EXITS_CAP
     || Object.values(game.propertyLog ?? {}).some((l) => l.length >= PROPERTY_HISTORY_CAP);
 
-  const grewWord = review.dNW >= 0 ? "more" : "less";
   const yearOne = game.month < 12;
-  const windowWord = yearOne ? `Since you began` : `Twelve months to ${monthLabel(review.m)}`;
-  // Same window in every sentence: a first-year firm's delta runs from
-  // founding, and saying "a year ago" against a five-month-old number is
-  // the two-answers fault in prose.
-  const againstWord = yearOne ? "than when you began" : "than it was a year ago";
 
   return (
     <div>
-      <div className="page-section" style={{ marginTop: 6 }}>
-        <div className="page-section-head"
-          title={`${windowWord}: ${review.boughtN} bought and ${review.soldN} sold`
-            + `${review.forcedN > 0 ? `, ${review.forcedN} of them taken by lenders` : ""}. `
-            + (review.sfDelivered > 0 ? `You finished ${fmtSf(review.sfDelivered)} of new space. ` : "")
-            + (review.biggest ? `The biggest event was ${review.biggest}. ` : "")
-            + `The firm is worth ${usd(Math.abs(review.dNW))} ${grewWord} ${againstWord}.`}>
-          The year in review · {yearOne ? "since you began" : `12 months to ${monthLabel(review.m)}`}
-        </div>
-        <div className="tl-stats">
-          <div className="tl-stat">
-            <div className="tl-stat-label">Net worth</div>
-            <div className="tl-stat-value">
-              {usd(review.nwNow)}
-              <DeltaChip value={review.dNW} fmt={usd} title={yearOne ? "Change since you began" : "Change in twelve months"} />
-              <Spark values={review.spark} title={yearOne ? "Net worth since you began" : "Net worth, last twelve months"} />
-            </div>
-          </div>
-          <div className="tl-stat">
-            <div className="tl-stat-label">Cash in</div>
-            <div
-              className="tl-stat-value"
-              title="Net operating income, sales, interest you earned and money drawn on loans."
-            >
-              {review.haveBooks ? usd(review.cashIn) : "—"}
-            </div>
-          </div>
-          <div className="tl-stat">
-            <div className="tl-stat-label">Cash out</div>
-            <div
-              className="tl-stat-value"
-              title="Loan payments, loans repaid early, leasing, repairs, building work, taxes, purchases and office costs."
-            >
-              {review.haveBooks ? usd(review.cashOut) : "—"}
-            </div>
-          </div>
-          <div className="tl-stat">
-            <div className="tl-stat-label">Bought / sold</div>
-            <div className="tl-stat-value">
-              {review.boughtN} / {review.soldN}
-              {review.forcedN > 0 ? <span className="neg"> ({review.forcedN} taken by lenders)</span> : null}
-            </div>
-          </div>
-          <div className="tl-stat">
-            <div className="tl-stat-label">New space you finished</div>
-            <div className="tl-stat-value">{review.sfDelivered > 0 ? fmtSf(review.sfDelivered) : "—"}</div>
-          </div>
-        </div>
+      <div className="page-section" style={{ marginTop: 8 }}>
+        <div className="page-section-head">Year in review</div>
+        <table className="tb">
+          <thead><tr><th>{yearOne ? "Since founding" : `12 months to ${monthLabel(review.m)}`}</th><th /></tr></thead>
+          <tbody>
+            <tr className="on"><td>Net worth <Spark values={review.spark} /></td><td className="n">{usd(review.nwNow)} <DeltaChip value={review.dNW} fmt={usd} /></td></tr>
+            {review.haveBooks && <tr><td>Cash in: NOI, sales, interest, loan draws</td><td className="n">{usd(review.cashIn)}</td></tr>}
+            {review.haveBooks && <tr><td>Cash out: debt, leasing, capex, development, taxes, purchases, <Gloss term="G&A">G&amp;A</Gloss></td><td className="n">{usd(review.cashOut)}</td></tr>}
+            <tr><td>Bought</td><td className="n">{review.boughtN}</td></tr>
+            <tr><td>Sold</td><td className="n">{review.soldN}{review.forcedN > 0 ? <span className="neg">, {review.forcedN} to lenders</span> : null}</td></tr>
+            {review.sfDelivered > 0 && <tr><td>Space completed</td><td className="n">{fmtSf(review.sfDelivered)}</td></tr>}
+            {review.biggest && <tr><td>Largest event</td><td className="n">{review.biggest}</td></tr>}
+          </tbody>
+        </table>
       </div>
 
       <StreetYear game={game} />
 
       <div className="page-section">
-        <div className="page-section-head">Net worth since you began</div>
+        <div className="page-section-head">Net worth</div>
         <NetWorthLine game={game} />
       </div>
 
       {parcels && <BuilderRecordSection game={game} parcels={parcels} />}
 
       <div className="page-section">
-        <div className="page-section-head" title="Click a row marked ✈ to see the building on the map. Grey rows are news about the city, not about your firm.">
-          History · newest first
-        </div>
+        <div className="page-section-head">History</div>
         {visible.map(({ y, rows: rs }, gi) => {
           const collapseCtx = campaignYears > COLLAPSE_AFTER_YEARS && gi >= CONTEXT_KEEP_YEARS;
           const main = collapseCtx ? rs.filter((r) => !r.context) : rs;
@@ -623,30 +542,23 @@ export default function FirmTimeline() {
           ].filter((b): b is string => b !== null);
           return (
             <div key={y} className="tl-yeargroup">
-              <div className="tl-year">{START_YEAR + y}</div>
-              <div className="tl-rows">
-                {main.map((r) => <TimelineRow key={r.key} r={r} />)}
-                {ctxBits.length > 0 && (
-                  <div className="tl-row tl-dim">
-                    <span className="tl-glyph" aria-hidden="true">·</span>
-                    <span className="tl-when mono" />
-                    <span className="tl-text">Around town that year: {ctxBits.join(", ")}.</span>
-                    <span />
-                  </div>
-                )}
-              </div>
+              <table className="tb">
+                <thead><tr><th colSpan={3}>{START_YEAR + y}</th></tr></thead>
+                <tbody>
+                  {main.map((r) => <TimelineRow key={r.key} r={r} />)}
+                  {ctxBits.length > 0 && <tr className="tl-dim"><td className="tl-when">City</td><td colSpan={2}>{ctxBits.join(", ")}</td></tr>}
+                </tbody>
+              </table>
             </div>
           );
         })}
         {hiddenYears > 0 && (
           <button className="btn tl-more" onClick={() => setShownYears((v) => v + YEARS_PER_MORE)}>
-            Show earlier years ({hiddenYears} more)
+            Show {Math.min(hiddenYears, YEARS_PER_MORE)} earlier years
           </button>
         )}
         {truncated && (
-          <div className="dim" title={`The record keeps your last ${EXITS_CAP} sales and the last ${PROPERTY_HISTORY_CAP} events at each building.`}>
-            The earliest years may leave some events out.
-          </div>
+          <div className="tb-more">Only the last {EXITS_CAP} sales and {PROPERTY_HISTORY_CAP} events per building are kept.</div>
         )}
       </div>
     </div>
@@ -681,15 +593,15 @@ function StreetYear({ game }: { game: GameState }) {
   for (const w of swans) events.push(w.title ? `${w.title[0].toUpperCase()}${w.title.slice(1)}` : `A ${w.kind}`);
   for (const b of banks) events.push(`${(b as { lender: string }).lender} failed`);
   for (const r of failedFirms) events.push(`${r.name} failed`);
-  for (const r of absorbed) events.push(`${r.name} was bought by a competitor`);
-  for (const b of folded) events.push(`${b.name} closed down after ${b.delivered} building${b.delivered === 1 ? "" : "s"}`);
-  if (founded.length) events.push(`${founded.length} new developer${founded.length === 1 ? "" : "s"} set up shop`);
+  for (const r of absorbed) events.push(`${r.name} acquired by a competitor`);
+  for (const b of folded) events.push(`${b.name} closed after ${b.delivered} building${b.delivered === 1 ? "" : "s"}`);
+  if (founded.length) events.push(`${founded.length} new developer${founded.length === 1 ? "" : "s"}`);
   return (
     <div className="page-section">
-      <div className="page-section-head" title="The last twelve months across the whole town.">The market this year</div>
-      <table className="tbl">
+      <div className="page-section-head">Market, last 12 months</div>
+      <table className="tb">
         <thead>
-          <tr><th>Market</th><th className="num" title="How much the rent leases really sign at has changed, after free months and fit-out">Market rent, change</th><th className="num" title="Space with no tenant now, and how much that has changed. City, Markets also counts the space tenants are subletting, so its figure can be higher.">Empty space</th><th className="num" title="Space in buildings that opened">New space</th><th className="num" title="Space tenants took less space they gave up. Below zero, they gave up more than they took.">Net absorption</th></tr>
+          <tr><th>Market</th><th className="n"><Gloss term="effective rent">Effective rent</Gloss> change</th><th className="n">Direct vacancy</th><th className="n">Change</th><th className="n">Deliveries</th><th className="n">Net absorption</th></tr>
         </thead>
         <tbody>
           {CLASSES.map((c) => {
@@ -699,21 +611,22 @@ function StreetYear({ game }: { game: GameState }) {
             return (
               <tr key={c}>
                 <td>{CLASS_WORD[c]}</td>
-                <td className="num">{r0 && r1 ? pctSigned(r1 / r0 - 1) : "—"}</td>
-                <td className={"num" + (v0 !== undefined && v1 !== undefined && v1 > v0 + 0.005 ? " neg" : "")}>
-                  {v1 !== undefined ? `${(v1 * 100).toFixed(1)}%` : "—"}
-                  {v0 !== undefined && v1 !== undefined ? <span className="dim"> ({v1 >= v0 ? "+" : "−"}{Math.abs((v1 - v0) * 100).toFixed(1)} pts)</span> : null}
-                </td>
-                <td className="num">{comp > 0 ? fmtSf(comp) : "—"}</td>
-                <td className={"num" + (abs < 0 ? " neg" : "")}>{abs !== 0 ? signedSf(abs) : "—"}</td>
+                <td className="n">{r0 && r1 ? pctSigned(r1 / r0 - 1) : ""}</td>
+                <td className="n">{v1 !== undefined ? `${(v1 * 100).toFixed(1)}%` : ""}</td>
+                <td className={"n" + (v0 !== undefined && v1 !== undefined && v1 > v0 + 0.005 ? " neg" : "")}>{v0 !== undefined && v1 !== undefined ? `${v1 >= v0 ? "+" : "−"}${Math.abs((v1 - v0) * 100).toFixed(1)} pts` : ""}</td>
+                <td className="n">{comp > 0 ? fmtSf(comp) : "None"}</td>
+                <td className={"n" + (abs < 0 ? " neg" : "")}>{abs !== 0 ? signedSf(abs) : "0 sf"}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <div className="tl-lede" style={{ marginTop: 6 }}>
-        {events.length ? events.join(" · ") : <span className="dim">No firm, developer or lender failed, and no new developer started.</span>}
-      </div>
+      {events.length > 0 && (
+        <table className="tb" style={{ marginTop: 12 }}>
+          <thead><tr><th>City events</th></tr></thead>
+          <tbody>{events.map((t, i) => <tr key={i}><td>{t}</td></tr>)}</tbody>
+        </table>
+      )}
     </div>
   );
 }

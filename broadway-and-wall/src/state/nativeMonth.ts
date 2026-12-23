@@ -275,7 +275,20 @@ const FEWEST = 3;
 /** [K] ms the lane has had nothing to do before a Year click's last month is written out too. */
 const QUIET_MS = 2000;
 /** A month played ahead: the key its state waits under in the engine, once it is `lent`; whether it cut lots; its text once it has come (null: asked for). */
-type Step = { key: string; lent: Promise<unknown>; cut: boolean; text?: string | null };
+type Step = { key: string; lent: Promise<unknown>; cut: boolean; text?: string | null; said: Said };
+/** What the engine answered on a month it has just played, by the page's own key for the read (iface/runtime.ts readMemo). */
+export type Said = Map<string, string>;
+/**
+ * [K] The reads the top bar asks on every month's state that look at the whole town: the player's place on the street
+ * marks every firm's every building, 0.17 s on the page's thread. The engine answers them where it played the month,
+ * on the same state with the same code, and the answers come with it. `by`: the arguments the page asks with, from the
+ * answers themselves.
+ */
+export const SAID: readonly { name: string; by: (ret: string) => string }[] = [
+  { name: "netWorth", by: () => "[]" },
+  { name: "firmOverheadMonthly", by: () => "[]" },
+  { name: "streetStanding", by: (ret) => JSON.stringify([(JSON.parse(ret) as { equity: number }).equity]) },
+];
 /**
  * THE MONTHS AHEAD (CPU_USE_REPORT.md sections 20 and 21), played on lane 1 one after the other from the state on screen
  * (`on`) and never waiting for the page. Each month's state waits in the engine until it is on screen, so none is played
@@ -317,7 +330,7 @@ export class MonthsAhead {
   /** The same where it is here already, with the furthest month a turn from the state on screen would go past, or end on. */
   landed(n = this.at + 1): Ahead | null {
     const step = this.steps.get(n), m = this.goal(), far = this.steps.get(m);
-    return step?.text ? { text: step.text, key: step.key, cut: step.cut, further: far && m > n ? { months: m - this.at, key: far.key, text: far.text ?? null, rule: this.ruleAt.get(this.at)! } : null } : null;
+    return step?.text ? { text: step.text, key: step.key, cut: step.cut, said: step.said, further: far && m > n ? { months: m - this.at, key: far.key, text: far.text ?? null, rule: this.ruleAt.get(this.at)! } : null } : null;
   }
   /** The month a Year click would end on, or the furthest one looked at (0: not known). */
   private goal(): number {
@@ -372,6 +385,12 @@ export class MonthsAhead {
       }).catch(() => this.stop(n - 1));
     }
   }
+  /** Month n is held now: what the screens ask on every month, answered. One that fails is asked by the page as before. */
+  private async say(said: Said): Promise<void> {
+    await Promise.all(SAID.map(({ name, by }) => this.call("iface_call", name, "[]", 0, true).then((got) => {
+      if (!got.startsWith("error: ")) said.set(`${name}\u0001${by(got.split("\u0001")[1])}`, got);
+    }).catch(() => {})));
+  }
   /** Month n is held now: which of the turns from the months before it it stops, and what would stop one from its own. */
   private async lookAt(n: number): Promise<void> {
     const from = [...this.ruleAt].filter(([b]) => b >= this.at && b < n && !this.stopped.has(b));
@@ -405,7 +424,9 @@ export class MonthsAhead {
         if (!this.alive) { if (cut) forgetLaneTown(1); return; }
         const lent = ok(call("state_lend", key, n === 1 ? "" : `+${this.gone.shift() ?? ""}`), "state_lend");
         lent.catch(() => {});
-        this.steps.set(this.have = n, { key, lent, cut });
+        const said: Said = new Map();
+        this.steps.set(this.have = n, { key, lent, cut, said });
+        void this.say(said);
         if (cut || r.over) this.end = n;
         looking = this.look(n);
         this.write(TEXTS);
@@ -439,7 +460,7 @@ async function heldRead(call: EngineCall, name: string, args: unknown[]): Promis
 /** Whether a Month click's month from `s` is a year's first month too: the prologue only gives an older save what it lacks. */
 export const sameMonthAhead = (s: GameState): boolean => !!s.registerMix;
 /** What lane 1 has played from the state on screen: the month ahead (its text, the key its state waits under, whether it cut lots), and the furthest month of a turn. */
-export type Ahead = { text: string; key: string; cut?: boolean; further?: Reached | null };
+export type Ahead = { text: string; key: string; cut?: boolean; said?: Said; further?: Reached | null };
 /**
  * The furthest month lane 1 has played that a turn of `cap` months under `rule` would reach, now held on lane 0. Null where
  * it waits no more: lane 0 still holds the state the turn starts from.

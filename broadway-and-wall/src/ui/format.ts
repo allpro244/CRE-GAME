@@ -1,5 +1,5 @@
 export const usd = (n: number): string => {
-  if (!Number.isFinite(n)) return "—";
+  if (!Number.isFinite(n)) return "None";
   const a = Math.abs(n);
   // WORD JOINER between minus and dollar so a 62px table cell cannot split
   // "−$121K" into a bare dash over the number — the same lie as an empty
@@ -17,17 +17,17 @@ export const usd = (n: number): string => {
  * lost money over the year; above 10× the debt is a rounding error on the
  * income. The exact figure goes in the hover (coverTitle).
  */
-export const cover = (x: number | null | undefined, unit = "×"): string =>
-  x === null || x === undefined || !Number.isFinite(x) ? "—" : x < 0 ? `below 0${unit}` : x > 10 ? `>10${unit}` : `${x.toFixed(2)}${unit}`;
+export const cover = (x: number | null | undefined, unit = "x"): string =>
+  x === null || x === undefined || !Number.isFinite(x) ? "None" : x < 0 ? `below 0${unit}` : x > 10 ? `>10${unit}` : `${x.toFixed(2)}${unit}`;
 export const coverTitle = (x: number | null | undefined): string | undefined =>
-  x !== null && x !== undefined && Number.isFinite(x) && (x < 0 || x > 10) ? `Exactly ${x.toFixed(2)}×` : undefined;
+  x !== null && x !== undefined && Number.isFinite(x) && (x < 0 || x > 10) ? `Exactly ${x.toFixed(2)}x` : undefined;
 
 /** 1st, 2nd, 3rd, 4th. Kept on the page: the start menu draws before the engine is there to ask. */
 export const nth = (n: number): string =>
   `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th"}`;
 
-export const sf = (n: number) => Number.isFinite(n) ? Math.round(n).toLocaleString() + " sf" : "—";
-export const pct = (n: number) => Number.isFinite(n) ? n.toFixed(2) + "%" : "—";
+export const sf = (n: number) => Number.isFinite(n) ? Math.round(n).toLocaleString() + " sf" : "None";
+export const pct = (n: number) => Number.isFinite(n) ? n.toFixed(2) + "%" : "None";
 
 /** Remaining term on a lease, in the unit a person can read at a glance.
  *  Under two years that is months — "0.7 yrs left" next to "exp Sep 2000"
@@ -36,7 +36,7 @@ export function termLeft(endM: number, now: number): string {
   const mo = endM - now;
   if (mo <= 0) return "holding over";
   if (mo < 24) return `${mo} mo left`;
-  return `${(mo / 12).toFixed(1)} yrs left`;
+  return `${(mo / 12).toFixed(1)} yr left`;
 }
 
 /** A CHANGE in dollars, signed both ways. Delegates to usd() so a delta can
@@ -45,7 +45,7 @@ export function termLeft(endM: number, now: number): string {
  *  gets the joiner too: "+" orphaned on its own line reads as a footnote
  *  mark, not a gain. Zero prints signless — no movement is not a small win. */
 export const usdSigned = (n: number): string => {
-  if (!Number.isFinite(n)) return "—";
+  if (!Number.isFinite(n)) return "None";
   return n > 0 ? "+\u2060" + usd(n) : usd(n);
 };
 
@@ -54,7 +54,7 @@ export const usdSigned = (n: number): string => {
  *  rent growth. One decimal, and the sign rides the ROUNDED figure so a hair
  *  under zero cannot print as "−0.0 pp". Real minus, same as usd(). */
 export const pp = (n: number): string => {
-  if (!Number.isFinite(n)) return "—";
+  if (!Number.isFinite(n)) return "None";
   const r = Math.round(n * 10) / 10;
   const sign = r > 0 ? "+" : r < 0 ? "−" : "";
   return sign + Math.abs(r).toFixed(1) + " pp";
@@ -65,7 +65,7 @@ export const pp = (n: number): string => {
  *  misreading — and past that it goes to whole years and months, dropping a
  *  zero remainder ("3 yr", never "3 yr 0 mo"). */
 export function monthsWord(n: number): string {
-  if (!Number.isFinite(n)) return "—";
+  if (!Number.isFinite(n)) return "None";
   const mo = Math.round(Math.abs(n));
   const sign = n < 0 && mo > 0 ? "−" : "";
   if (mo < 24) return `${sign}${mo} mo`;
@@ -77,7 +77,7 @@ export function monthsWord(n: number): string {
 /** A signed percentage from a fraction (0.042 → "+4.2%", −0.114 → "−11.4%"),
  *  with a real minus like usd(); the sign rides the rounded figure. */
 export const pctSigned = (frac: number, digits = 1): string => {
-  if (!Number.isFinite(frac)) return "—";
+  if (!Number.isFinite(frac)) return "None";
   const r = Number((frac * 100).toFixed(digits));
   const sign = r > 0 ? "+" : r < 0 ? "\u2212" : "";
   return sign + Math.abs(r).toFixed(digits) + "%";

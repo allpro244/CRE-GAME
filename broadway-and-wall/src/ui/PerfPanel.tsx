@@ -18,7 +18,7 @@ function cityState(): { city?: string; cityWhy?: string } {
   const b = cityBuildState();
   if (!b) return {};
   if (b.phase === "failed") return { city: "failed", cityWhy: b.why };
-  if (b.phase === "handing over") return { city: `handing over · ${b.left} left` };
+  if (b.phase === "handing over") return { city: `loading, ${b.left} left` };
   return { city: b.phase };
 }
 
@@ -30,12 +30,12 @@ function gpuName(): string {
   try {
     const c = document.createElement("canvas");
     const gl = (c.getContext("webgl2") ?? c.getContext("webgl")) as WebGLRenderingContext | null;
-    if (!gl) return "no WebGL";
+    if (!gl) return "No WebGL";
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     return String(name).replace(/^ANGLE \((.*)\)$/, "$1");
-  } catch { return "unknown"; }
+  } catch { return "Unknown"; }
 }
 
 export default function PerfPanel() {
@@ -83,25 +83,24 @@ export default function PerfPanel() {
         <div className="perf-panel" role="dialog" aria-label="Performance">
           <div className="perf-title">Performance</div>
           <dl>
-            <div><dt>Frame rate</dt><dd className={st ? tone(st.fps) : ""}>{st ? `${st.fps} fps` : "…"}</dd></div>
-            <div><dt>Frame time</dt><dd>{st ? `${st.avgMs.toFixed(1)} ms avg · ${st.worstMs.toFixed(0)} worst` : "…"}</dd></div>
-            <div title="Share of the last second the page's main thread was stuck on long tasks (over 50 ms). The browser does not report CPU %, so this is how busy the machine looks from inside the game.">
-              <dt>Main thread blocked</dt><dd className={st ? (st.blockedPct < 10 ? "perf-good" : st.blockedPct < 35 ? "perf-ok" : "perf-bad") : ""}>{st ? `${st.blockedPct.toFixed(0)}%` : "…"}</dd>
+            <div><dt>Frame rate</dt><dd className={st ? tone(st.fps) : ""}>{st ? `${st.fps} fps` : ""}</dd></div>
+            <div><dt>Frame time</dt><dd>{st ? `${st.avgMs.toFixed(1)} ms avg, ${st.worstMs.toFixed(0)} ms worst` : ""}</dd></div>
+            <div title="Share of the last second spent on tasks over 50 ms">
+              <dt>Main thread blocked</dt><dd className={st ? (st.blockedPct < 10 ? "perf-good" : st.blockedPct < 35 ? "perf-ok" : "perf-bad") : ""}>{st ? `${st.blockedPct.toFixed(0)}%` : ""}</dd>
             </div>
-            <div><dt>Memory (JS)</dt><dd>{st?.heapMb !== undefined ? `${Math.round(st.heapMb)} / ${Math.round(st.heapLimitMb!)} MB` : "not reported"}</dd></div>
-            <div title="Start to on-screen for the last month advanced (the simulation runs in a background thread)."><dt>Last month took</dt><dd>{lastMonthMs > 0 ? `${(lastMonthMs / 1000).toFixed(2)} s` : "—"}</dd></div>
-            <div title={st?.cityWhy ?? "The 3D buildings. Until they are drawn the city shows as plain grey blocks."}>
-              <dt>3D city</dt><dd className={st?.city === "failed" ? "perf-bad" : st?.city === "drawn" ? "perf-good" : ""}>{st?.city ?? "…"}</dd>
+            <div><dt>Memory (JS)</dt><dd>{st?.heapMb !== undefined ? `${Math.round(st.heapMb)} / ${Math.round(st.heapLimitMb!)} MB` : "Not reported"}</dd></div>
+            <div><dt>Last month</dt><dd>{lastMonthMs > 0 ? `${(lastMonthMs / 1000).toFixed(2)} s` : "None"}</dd></div>
+            <div>
+              <dt>3D city</dt><dd className={st?.city === "failed" ? "perf-bad" : st?.city === "drawn" ? "perf-good" : ""}>{st?.city ?? ""}</dd>
             </div>
-            {st?.cityWhy && <div><dt>Why</dt><dd className="perf-gpu" title={st.cityWhy}>{st.cityWhy}</dd></div>}
-            <div><dt>Competing firms</dt><dd>{firms}</dd></div>
-            <div><dt>CPU threads</dt><dd>{nav.hardwareConcurrency ?? "?"}{nav.deviceMemory ? ` · ${nav.deviceMemory} GB RAM` : ""}</dd></div>
-            <div><dt>Graphics</dt><dd className="perf-gpu" title={gpu.current ?? ""}>{gpu.current ?? "…"}</dd></div>
+            {st?.cityWhy && <div><dt>Reason</dt><dd>{st.cityWhy}</dd></div>}
+            <div><dt>Competitors</dt><dd>{firms}</dd></div>
+            <div><dt>CPU threads</dt><dd>{nav.hardwareConcurrency ?? "Unknown"}{nav.deviceMemory ? `, ${nav.deviceMemory} GB RAM` : ""}</dd></div>
+            <div><dt>Graphics</dt><dd className="perf-gpu" title={gpu.current ?? ""}>{gpu.current ?? ""}</dd></div>
           </dl>
         </div>
       )}
-      <button type="button" className={"perf-toggle" + (open ? " is-on" : "")} onClick={toggle}
-        title="Show frame rate and how hard your computer is working" aria-pressed={open}>
+      <button type="button" className={"perf-toggle" + (open ? " is-on" : "")} onClick={toggle} aria-label={open ? "Hide performance" : "Performance"} aria-pressed={open}>
         {open && st ? `${st.fps} fps` : "Perf"}
       </button>
     </div>

@@ -125,7 +125,7 @@ If the owner's own valuation is recent they name a price, about 10% above their 
 
 **Competitors buying from private owners.** They face the same lowest price you do. They differ in how they decide: most stop well below it. **Competitors never cold call each other.** Unlisted firm to firm sales come only from forced exits.
 
-**Lenders selling foreclosures.** They list the property straight away, so they are not in the unlisted sample. About 300 such building sales closed at a middle price of 101%, with a wide spread: one in ten under 55%.
+**Lenders selling foreclosures.** They list the property straight away, so they are not in the unlisted sample. About 300 such building sales closed at a middle price of 101%, with a wide spread: one in ten under 52%.
 
 **Listed property.** Has an asking price, normal bidding, a three month closing window and a 1.5% deposit. An owner lists when their own valuation reaches their lowest price, or when a life event forces it.
 

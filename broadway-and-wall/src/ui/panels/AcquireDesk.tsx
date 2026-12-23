@@ -33,8 +33,8 @@ import { uses as usesOf } from "@/iface/gen/mix";
 import { gradeOf } from "@/iface/gen/rivals";
 import { spendable } from "@/iface/gen/credit";
 import {
-  buyerPlanWords, cheapestLoanLine, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanWords, noLoanLine, lostBidWords, otherFirmsLine,
-  purchaseFunding, purchaseOffers, quoteWords, refusalReason,
+  buyerPlanWords, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanWords, noLoanLine, lostBidWords, otherFirmsLine,
+  purchaseFunding, purchaseOffers, refusalReason,
 } from "@/ui/panels/purchaseTerms";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { FundSplit } from "@/ui/panels/FundSplit";
@@ -44,7 +44,7 @@ import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine } from "@/ui/afford";
 import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
-import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
+import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { whyNoRaze } from "@/ui/panels/file/read";
@@ -1223,6 +1223,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   // line of advice naming a cheaper desk — a 9.52% loan pre-selected beneath
   // "Cheapest money that will write it: ... at 9.34% all in".
   const [product, setProduct] = useState<string | null>(null);
+  const [showDeclined, setShowDeclined] = useState(false);
   const [lev, setLev] = useState(1);
   // Thesis → Structure → Commit: one job per stage so the close cheque is not
   // competing with product chips and the underwriting grid on the same scroll.
@@ -1240,11 +1241,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
     .map((p) => ({ p, q: quoteOf(p.id) }))
     .sort((a, b) => (b.q.principal > 0 ? 1 : 0) - (a.q.principal > 0 ? 1 : 0) || a.q.allInPct - b.q.allInPct)
     .map((x) => x.p);
-  const advice = (() => {
-    const rec0 = resolveRec(parcels, game, bbl);
-    const occ = rec0 ? inPlace(rec0, game, bbl, offerPrice).occ : 0;
-    return cheapestLoanLine(productChoices.map((p) => ({ p, q: quoteOf(p.id) })), occ >= 0.85);
-  })();
+  const declined = productChoices.filter((p) => quoteOf(p.id).principal <= 0).length;
   // NEGATIVE LEVERAGE, SAID BEFORE THE CHOICE RATHER than as a red row on
   // the commit stage after it. When even the cheapest desk that will write
   // costs more than the building yields in place, every borrowed dollar
@@ -1294,14 +1291,12 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
   const dscrAm = annualDsAm > 0 ? noi / annualDsAm : null;
   const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon ? dscrNow : null;
-  const coverWord = dscrAm === null ? ""
-    : ioToBalloon ? `coverage ${fixed(dscrAm, 2)}×`
-    : `coverage ${fixed(dscrAm, 2)}×${dscrIo !== null ? ` (${fixed(dscrIo, 2)}× while interest only)` : ""}`;
+  const coverWord = dscrAm === null ? "" : `DSCR ${fixed(dscrAm, 2)}x${!ioToBalloon && dscrIo !== null ? `, ${fixed(dscrIo, 2)}x IO` : ""}`;
   const limit = loanLimitLine(prodDef, max, offerPrice);
   const goingInPct = offerPrice > 0 ? (noi / offerPrice) * 100 : 0;
-  const dialHint = pending ? "Updating financing…" : principal > 0
-    ? `${selected.ratePct.toFixed(2)}% interest${coverWord ? ` · ${coverWord}` : ""}`
-    : lev === 0 ? "All cash." : "Below the smallest loan a lender writes. You pay all cash, with no loan fees.";
+  const dialHint = pending ? "Updating" : principal > 0
+    ? coverWord
+    : lev === 0 ? "All cash" : "Below minimum loan. Closes all cash.";
   const dy = principal > 0 ? (noi / principal) * 100 : 0;
   const cf = noi - annualDs;
   const coc = equity > 0 ? (cf / equity) * 100 : 0;
@@ -1353,35 +1348,43 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
 
       {stage === "structure" && (
         <div className="deal-stage" role="tabpanel">
-          {/* one desk per line: as wrapping pills the quotes did not line up
-              and All cash landed wherever the last one broke */}
-          <div className="btn-row lender-list" style={{ marginTop: 4 }}>
-            {productChoices.map((p) => {
-              const pq = quoteOf(p.id);
-              const desk = lenderByName(game, p.lender);
-              const sp = desk ? stayingPower(game, desk) : null;
-              return (
-                <button
-                  key={p.id}
-                  className={"btn" + (picked === p.id ? " btn-on" : "")}
-                  disabled={pq.principal <= 0}
-                  style={pq.principal <= 0 ? { opacity: 0.42, cursor: "not-allowed" } : undefined}
-                  title={`${loanFacts(p)}${sp ? `\nLender's health: ${sp.word}. ${sp.why}` : ""}`}
-                  onClick={() => setProduct(p.id)}
-                >
-                  {p.lender}: {loanWords(p)} · {refusalReason(p, pq, rec, noi) ?? quoteWords(pq, offerPrice)}
-                  {sp && sp.word !== "solid" && pq.principal > 0 ? <span style={{ marginLeft: 6, color: sp.word === "at risk" ? "#c0563e" : "#b8962e" }}>· {sp.word}</span> : null}
-                </button>
-              );
-            })}
-            <button className={"btn" + (picked === "cash" ? " btn-on" : "")} title="No loan" onClick={() => setProduct("cash")}>
-              All cash
+          <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
+            <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
+            <tbody>
+              {productChoices.filter((p) => showDeclined || quoteOf(p.id).principal > 0)
+                .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).ratePct - quoteOf(b.id).ratePct).map((p) => {
+                const pq = quoteOf(p.id);
+                const desk = lenderByName(game, p.lender);
+                const sp = desk ? stayingPower(game, desk) : null;
+                const no = refusalReason(p, pq, rec, noi);
+                return (
+                  <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
+                    <td><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
+                      {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "neg" : "warn"}>, {sp.word}</span>}</label></td>
+                    {no ? <td className="n" colSpan={3}>{no}</td> : <>
+                      <td className="n">{pq.ratePct.toFixed(2)}%</td>
+                      <td className="n">{((100 * pq.pointsFee) / pq.principal).toFixed(2)}</td>
+                      <td className="n">{Math.round((100 * pq.principal) / Math.max(1, offerPrice))}%</td>
+                    </>}
+                  </tr>
+                );
+              })}
+              <tr className={picked === "cash" ? "on" : ""} onClick={() => setProduct("cash")}>
+                <td colSpan={4}><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === "cash"} onChange={() => setProduct("cash")} />All cash</label></td>
+              </tr>
+            </tbody>
+          </table>
+          {declined > 0 && (
+            <button type="button" className="tb-link tb-more" onClick={() => setShowDeclined(!showDeclined)}>
+              {showDeclined ? "Hide declined" : `Show ${declined} declined`}
             </button>
-          </div>
-          {advice && <div className="hint" style={{ marginTop: 6 }}>{advice}</div>}
+          )}
+          {!pending && principal > 0 && prodDef && (
+            <div className="hint" style={{ marginTop: 6 }}>{loanWords(prodDef)}. {loanFacts(prodDef)}{max.bind === "appraisal" || max.bind === "guarantor" ? ` ${limit}` : ""}</div>
+          )}
           {allNegLev && (
             <div className="hint neg" style={{ marginTop: 4 }}>
-              Every loan costs more than the building earns: at least {cheapestLoan!.allInPct.toFixed(2)}% a year with fees, against a {fixed(goingIn, 2)}% going-in cap (<Gloss term="negative leverage">negative leverage</Gloss>). Borrowing lowers your return.{canCash && product === null ? " All cash is picked for you." : ""}
+              <Gloss term="negative leverage">Negative leverage</Gloss>: cheapest loan {cheapestLoan!.allInPct.toFixed(2)}% all-in, going-in cap {fixed(goingIn, 2)}%.
             </div>
           )}
           {max.principal > 0 ? (
@@ -1397,32 +1400,20 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
               hint={dialHint}
             />
           ) : null}
-          {!pending && principal > 0 && limit && (
-            <div className="hint">{limit}</div>
-          )}
           {max.principal <= 0 && (
             <div className="hint">{noLoanLine(prodDef, max, rec, noi)}</div>
           )}
-          {/* THE ANSWER FOR THE STACK ON THE DIAL: what the money costs all
-              in against what the building earns going in. Positive leverage
-              or negative, in one line, before the commit stage asks you to
-              sign. */}
           {!pending && principal > 0 && rec && rec.class !== "land" && rec.bldgArea > 0 && (
-            <Verdict
-              label={`${prodDef?.lender ?? "Loan"} · ${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% of price`}
-              value={`${selected.allInPct.toFixed(2)}% with fees`}
-              tone={negLev || cf < 0 ? "bad" : dscrNow !== null && dscrNow < 1.25 ? "warn" : "good"}
-              note={(goingInPct <= 0 ? "The building earns nothing today to pay the loan with."
-                : negLev
-                ? `The loan costs more than the ${fixed(goingInPct, 2)}% the building earns.`
-                : `The loan costs less than the ${fixed(goingInPct, 2)}% the building earns.`)
-                + ` At today's rent your ${usd(equity)} returns ${fixed(coc, 1)}% a year${coverWord ? `, ${coverWord}` : ""}.`}
-            />
+            <div className="grid">
+              <Row k={<Gloss term="all-in rate">All-in rate</Gloss>} v={`${selected.allInPct.toFixed(2)}%`} bad={negLev} />
+              <Row k="Equity" v={usd(equity)} />
+              <Row k={<Gloss term="cash-on-cash">Cash on cash</Gloss>} v={`${fixed(coc, 1)}%`} bad={coc < 0} />
+            </div>
           )}
           <div className="btn-row" style={{ marginTop: 10 }}>
-            <button type="button" className="btn" onClick={() => setStage("thesis")}>◂ The building</button>
+            <button type="button" className="btn" onClick={() => setStage("thesis")}>Back</button>
             <button type="button" className="btn btn-buy" disabled={pending} onClick={() => setStage("commit")}>
-              Review and close ▸
+              Review and close
             </button>
           </div>
         </div>

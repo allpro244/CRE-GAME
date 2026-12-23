@@ -260,7 +260,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Deliveries, 12 mo" v={`${Math.round(comp12).toLocaleString()} sf`} />
         <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
         <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(", ")} sub={in3} />
-        <Fig k="Months of supply" v={mos === null ? "" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Absorption is negative" : "No absorption yet"} />
+        <Fig k="Months of supply" v={mos === null ? "" : mos > 120 ? "Over 120" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Absorption is negative" : "No absorption yet"} />
         {k !== "multifamily" && <Fig k="Tenants in the market" v={seekers.length.toLocaleString()} sub={`${sf(seekSf)} sf required`} />}
       </Head>
 

@@ -976,7 +976,7 @@ fn name_anchors(bbl: &str, month: f64, pt: &crate::land::products::Product, plan
         while k < n && used.contains(&pool[j]) { j = (j + 1) % n; k += 1; }
         used.push(pool[j]);
         let sector = if use_ == "industrial" { "logistics" } else if x.label == "big box" { "apparel" } else { "food" };
-        BtsCommitment { name: pool[j].to_string(), sector: Sector::from_js(sector).unwrap(), credit: JsNum(x.credit), r#use: BuiltClass::from_js(use_).unwrap(),
+        BtsCommitment { name: pool[j].to_string(), sector: Sector::from_js(sector).unwrap(), ind: crate::month::trades::anchor_trade(pool[j]).map(|i| JsNum(i as f64)), credit: JsNum(x.credit), r#use: BuiltClass::from_js(use_).unwrap(),
             sf: JsNum(x.sf), rentPsf: JsNum(x.rent_psf), termM: JsNum(x.term_m), tiPsf: JsNum(x.ti_psf), recovery: BtsCommitmentRecovery::from_js("nnn").unwrap(),
             signedM: JsNum(month), bumpPct: Some(JsNum(x.bump_pct)), floors: Some(JsNum(1.0)), coverage: Some(JsNum(plan.coverage)), startByM: None }
     }).collect()

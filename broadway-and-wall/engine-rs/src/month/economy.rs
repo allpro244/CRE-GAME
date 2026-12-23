@@ -34,7 +34,7 @@ fn at(v: &[JsNum], i: usize) -> f64 { v.get(i).map_or(f64::NAN, |x| x.0) }
 fn atf(v: &[f64], i: usize) -> f64 { v.get(i).copied().unwrap_or(f64::NAN) }
 fn opt(v: Option<JsNum>, d: f64) -> f64 { v.map_or(d, |x| x.0) }
 fn pay_split(k: &str) -> f64 { get(tb::PAY_SPLIT, k).unwrap() }
-fn industry_index(id: &str) -> usize { tb::INDUSTRY_IDS.iter().position(|x| *x == id).expect("an industry") }
+pub(super) fn industry_index(id: &str) -> usize { tb::INDUSTRY_IDS.iter().position(|x| *x == id).expect("an industry") }
 /// A firm column index (a Uint8Array's value) as an index.
 fn ix(x: f64) -> usize { x as usize }
 
@@ -362,11 +362,15 @@ fn financing(i: usize) -> Option<(f64, f64)> {
     let p = get(tb::FIRM_PROFILE, like)?;
     Some((get(p, "lev").unwrap(), get(p, "spread").unwrap()))
 }
+/// An industry's orders on the nation's business cycle since the game opened, in logs.
+pub(super) fn nation_cycle(e: &Econ, E: &EconomyState, j: usize) -> f64 {
+    let gap = e.nat.as_ref().and_then(|n| n.gap).map_or(0.0, |x| x.0);
+    tb::INDUSTRY_CYCLE_BETA[j] * tb::NAT_SALES_PER_GAP * (gap - opt(E.gap0, 0.0))
+}
 /// exportHeads: an industry's exports this month, in heads.
 fn export_heads(s: &GameState, E: &EconomyState, j: usize) -> f64 {
     let e = &s.econ;
-    let gap = e.nat.as_ref().and_then(|n| n.gap).map_or(0.0, |x| x.0);
-    let cyc = tb::INDUSTRY_CYCLE_BETA[j] * tb::NAT_SALES_PER_GAP * (gap - opt(E.gap0, 0.0));
+    let cyc = nation_cycle(e, E, j);
     let fx = if tb::INDUSTRY_GROUP[j] == "making" { opt(e.manufIdx, 1.0) / max(1e-6, E.manuf0.0) } else { 1.0 };
     let o = |v: &Option<Vec<JsNum>>| v.as_ref().and_then(|a| a.get(j)).map_or(0.0, |x| x.0);
     o(&E.XJ0) * exp(o(&E.lnNat) + o(&E.lnShare) + opt(E.swanLn, 0.0) + o(&E.swanInd) + cyc) * fx
@@ -714,7 +718,7 @@ fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
     let mut rpc = e_rpc.clone();
     let (mut x, mut iters) = (demand_x.clone(), iters0);
     let mut served = vec![1.0; N];
-    if let (false, Some(p)) = (opening, pr.as_ref()) {
+    if let Some(p) = pr.as_ref() {
         for _pass in 0..4 {
             let mut cut = false;
             for j in 0..N {
@@ -801,8 +805,10 @@ fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
         let rent = rent_of(F, n);
         let prod_tax = rev * tb::INDUSTRY_PROD_TAX[i];
         let debt = debt_of(L, Slot(n));
-        let P0 = financing(i);
-        let rate = match P0 { Some((_, spread)) => short + spread, None => 0.0 };
+        // a named firm borrows on its own terms, up to its own line; one that only stands for the rest of its trade, on the trade's
+        let own = F.id.get(n) >= 0.0 && F.rate.get(n) > 0.0;
+        let P0 = if own { Some((F.lev.get(n), 0.0)) } else { financing(i) };
+        let rate = match P0 { Some(_) if own => F.rate.get(n), Some((_, spread)) => short + spread, None => 0.0 };
         let interest = debt * rate / 12.0;
         let ebitda = rev - wages - in_loc - in_imp - rent - prod_tax;
         let pbt = ebitda - interest;
@@ -841,7 +847,8 @@ fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
                     transfer_at(L, sl, ROW, payout * (1.0 - tb::LOCAL_OWNER_SHARE), "payout", Some("firm>row:payout"), &mut stood[17]);
                 }
                 cash = cash_of(L, sl);
-                if cash < 0.0 { lend(L, sl, -cash, Some("bank>firm:overdraft"), &mut { UNSEEN }); }
+                if own { lend(L, sl, super::tenant::line_draw(cash, debt_of(L, sl), F.line.get(n), costs_m), Some("bank>firm:line"), &mut { UNSEEN }); }
+                else if cash < 0.0 { lend(L, sl, -cash, Some("bank>firm:overdraft"), &mut { UNSEEN }); }
             }
         }
         F.eq.set(n, F.eq.get(n) + (pbt - income_tax - payout));
@@ -949,10 +956,31 @@ fn firm_names(s: &GameState) -> FxMap<u64, &str> {
     }
     out
 }
+/// The floor the region's firms need, by use: their heads by industry, at the feet a worker takes and the share who work on a floor.
+pub(super) fn region_floor(heads: &[JsNum]) -> JsMap<JsNum> {
+    let mut m = floor_map();
+    for i in 0..N { add_map(&mut m, tb::INDUSTRY_FLOOR[i], at(heads, i) * (1.0 - tb::INDUSTRY_OFF_FLOOR[i]) * (1.0 - tb::INDUSTRY_REMOTE[i]) * tb::INDUSTRY_SF_PER_WORKER[i]); }
+    m
+}
 fn floor_map() -> JsMap<JsNum> { let mut m = JsMap::new(); for k in FLOORS { m.set(k, JsNum(0.0)); } m }
 fn add_map(m: &mut JsMap<JsNum>, k: &str, v: f64) { let x = m.get(k).map_or(0.0, |x| x.0); m.set(k, JsNum(x + v)); }
 
 /// economyToEngine (economy.ts): the month, as the engine will read it, into `s.econ.eco`.
+/// WHAT A JOB HERE SELLS AND COSTS IN PAY, by industry, over the same job filled all year (sales a worker and pay a worker are national
+/// figures): off the month just booked, or, before there is one, off the people the opening has put to work. A firm being founded
+/// plans on these (tenant.rs trade_year).
+fn a_job_here(s: &GameState) -> Option<(Vec<JsNum>, Vec<JsNum>)> {
+    let E = s.economy.as_ref()?;
+    let (opw, _) = per_head(opt(s.econ.wageIdx, 1.0));
+    let share = |v: f64, of: f64| JsNum(if of > 0.0 && v.is_finite() { v / of } else { 1.0 });
+    if let Some(l) = E.last.val() {
+        let on = l.regEarners.as_ref()?;
+        return Some(((0..N).map(|i| share(at(&l.x, i), at(&l.heads, i) * opw[i])).collect(), (0..N).map(|i| share(at(on, i), at(&l.heads, i))).collect()));
+    }
+    let (heads, on) = (&E.cur.as_ref()?.heads, register_payroll(s)?.1);
+    Some(((0..N).map(|i| JsNum(if tb::INDUSTRY_WHERE[i] == "local" { min(1.0, share(on[i], at(heads, i)).0 / (1.0 - tb::NAT_OPEN_RATE)) } else { 1.0 })).collect(),
+        (0..N).map(|i| share(on[i], at(heads, i))).collect()))
+}
 pub fn economy_to_engine(s: &mut GameState) {
     if s.households.is_none() { return; }
     let Some(lab) = register_labour(s) else { return };
@@ -966,6 +994,7 @@ pub fn economy_to_engine(s: &mut GameState) {
         arrived: JsNum(opt(fl.arrived, 0.0)), left: JsNum(opt(fl.left, 0.0)), heads: JsNum(0.0),
         buyRate: None, islandWant: None, flatMoveOut: None, flatLeaseMove: None, buyers: None, floorSf: None, workSf: None, floorHeads: None,
         emp: None, empPrev: None, target: None, trade: None, island: None, wage: None, payIdx: None, priceRel: None, localShare: None, linkDz: None,
+        sells: None, paid: None,
     };
     let has_last = s.economy.as_ref().is_some_and(|E| !matches!(E.last, Nullable::Null));
     if has_last && fl.bought.is_some() && d.renters.0 > 0.0 { d.buyRate = Some(JsNum(12.0 * fl.bought.unwrap().0 / d.renters.0)); }
@@ -978,17 +1007,14 @@ pub fn economy_to_engine(s: &mut GameState) {
         _ => 0.0,
     };
     d.island = Some(EcoDriveIsland { persons: JsNum(lab.island_persons), kids: JsNum(lab.island_kids), households: JsNum(lab.island_renters), jobs: JsNum(island_jobs) });
+    if let Some((sells, paid)) = a_job_here(s) { (d.sells, d.paid) = (Some(sells), Some(paid)); }
     if let Some(E) = s.economy.as_ref() {
         let ok = has_last && E.cur.as_ref().is_some_and(|c| c.m.0 == month) && E.emp.is_some() && E.emp0.is_some() && E.x0.is_some();
         if ok {
             let heads = &E.cur.as_ref().unwrap().heads;
             let (emp, emp0, x0) = (E.emp.as_ref().unwrap(), E.emp0.as_ref().unwrap(), E.x0.as_ref().unwrap());
             d.heads = JsNum(heads.iter().fold(0.0, |a, v| a + v.0));
-            let mut floor_sf = floor_map();
-            for i in 0..N {
-                add_map(&mut floor_sf, tb::INDUSTRY_FLOOR[i], at(heads, i) * (1.0 - tb::INDUSTRY_OFF_FLOOR[i]) * (1.0 - tb::INDUSTRY_REMOTE[i]) * tb::INDUSTRY_SF_PER_WORKER[i]);
-            }
-            d.floorSf = Some(floor_sf);
+            d.floorSf = Some(region_floor(heads));
             let mut work_sf = floor_map();
             for i in 0..N {
                 add_map(&mut work_sf, tb::INDUSTRY_FLOOR[i], at(emp, i) * (1.0 - tb::INDUSTRY_OFF_FLOOR[i]) * (1.0 - tb::INDUSTRY_REMOTE[i]) * tb::INDUSTRY_SF_PER_WORKER[i]);
@@ -1164,7 +1190,11 @@ impl ERand {
 }
 
 /// A firm the engine sees: readFirms' `Seen`.
-struct Seen { sec: &'static str, floor: &'static str, hc: f64, rent_mo: f64, z: f64, ind: Option<f64> }
+struct Seen { sec: &'static str, floor: &'static str, hc: f64, rent_mo: f64, z: f64, ind: Option<f64>, bank: Option<Bank>, deposit: f64 }
+/// A firm's terms with its bank and what it opened with (its lease's books): debt over a year's earnings, rate, line, cash, debt, and the
+/// deposit that cash has already paid
+#[derive(Clone, Copy)]
+struct Bank { lev: f64, rate: f64, line: f64, cash: f64, debt: f64, dep: f64 }
 /// readFirms: every named firm in town, in the engine's own order (a Map by firm id).
 fn read_firms(s: &GameState) -> (Vec<(f64, Seen)>, ById) {
     let m = s.month.0;
@@ -1178,7 +1208,10 @@ fn read_firms(s: &GameState) -> (Vec<(f64, Seen)>, ById) {
         } else { 0.0 };
         v.push((fid, Seen {
             sec: t.sector.as_str(), floor, hc: super::tenantmkt::tenant_heads(t), rent_mo: rent_yr / 12.0,
-            z: t.fin.as_ref().and_then(|f| f.z).map_or(0.0, |v| v.0), ind: t.ind.map(|v| v.0),
+            z: t.fin.as_ref().map_or(0.0, super::tenant::sales_a_head), ind: t.ind.map(|v| v.0),
+            bank: t.fin.as_ref().filter(|f| f.own.is_some()).map(|f| Bank { lev: f.lev.0, rate: super::tenant::own_rate(&s.econ, f), line: f.line.map_or(0.0, |v| v.0), cash: f.cash.0, debt: f.debt.0,
+                dep: f.dep.or(t.deposit).map_or(0.0, |v| v.0) }),
+            deposit: t.deposit.map_or(0.0, |v| v.0),
         }));
     });
     // a firm on several floors is read off the first
@@ -1204,11 +1237,11 @@ fn assign(R: &mut ERand, sec: &str, floor: &str, intended: Option<f64>, lq: Opti
 }
 
 /// The firm columns, in COLS order: id, ind, sec, openM, then F64.
-fn cols_mut(F: &mut FirmColumns) -> [&mut TypedArray; 34] {
+fn cols_mut(F: &mut FirmColumns) -> [&mut TypedArray; 38] {
     [&mut F.id, &mut F.ind, &mut F.sec, &mut F.openM, &mut F.hc, &mut F.z, &mut F.eq, &mut F.rev, &mut F.wages, &mut F.inputs,
      &mut F.rent, &mut F.prodTax, &mut F.interest, &mut F.incomeTax, &mut F.payout, &mut F.ebitda,
      &mut F.h0, &mut F.h1, &mut F.h2, &mut F.h3, &mut F.h4, &mut F.h5, &mut F.h6, &mut F.h7, &mut F.h8, &mut F.h9, &mut F.h10, &mut F.h11,
-     &mut F.pay, &mut F.owe, &mut F.price, &mut F.xo, &mut F.xo12, &mut F.q]
+     &mut F.pay, &mut F.owe, &mut F.price, &mut F.xo, &mut F.xo12, &mut F.q, &mut F.lev, &mut F.rate, &mut F.line, &mut F.dep]
 }
 /// A typed array of `cap` zeros holding the first `n` of `a` (growCols, ensureSlots).
 fn regrow(a: &TypedArray, n: usize, cap: usize) -> TypedArray {
@@ -1223,7 +1256,7 @@ fn alloc_cols() -> FirmColumns {
     FirmColumns {
         rent: f(), hc: f(), z: f(), eq: f(), rev: f(), wages: f(), inputs: f(), prodTax: f(), interest: f(), incomeTax: f(), payout: f(), ebitda: f(),
         h0: f(), h1: f(), h2: f(), h3: f(), h4: f(), h5: f(), h6: f(), h7: f(), h8: f(), h9: f(), h10: f(), h11: f(),
-        pay: f(), owe: f(), price: f(), xo: f(), xo12: f(), q: f(), id: f(), ind: TypedArray::U8(Vec::new()), sec: TypedArray::U8(Vec::new()), openM: f(),
+        pay: f(), owe: f(), price: f(), xo: f(), xo12: f(), q: f(), lev: f(), rate: f(), line: f(), dep: f(), id: f(), ind: TypedArray::U8(Vec::new()), sec: TypedArray::U8(Vec::new()), openM: f(),
     }
 }
 /// sfc.ts ensureSlots / addSlot.
@@ -1242,7 +1275,7 @@ fn add_slot(L: &mut Ledger) -> usize {
 }
 fn grow_cols(E: &mut EconomyState) {
     let cap = E.L.slot.cash.len();
-    if E.f.id.len() >= cap { return; }
+    if E.f.id.len() >= cap && E.f.rate.len() >= cap && E.f.dep.len() >= cap { return; }
     let n = slot_n(&E.L);
     for c in cols_mut(&mut E.f) { *c = regrow(c, n, cap); }
 }
@@ -1277,12 +1310,39 @@ fn compact_slots(L: &mut Ledger, keep: &[bool]) -> Vec<i64> {
 /// sfc.ts chargeOff
 fn charge_off(L: &mut Ledger, n: usize) {
     let owed = L.slot.debt.get(n);
-    if owed != 0.0 && !owed.is_nan() {
-        let c = L.slot.cls.clone();
-        let v = L.chargeOffs.get(&c).map_or(0.0, |x| x.0);
-        L.chargeOffs.set(&c, JsNum(v + owed));
-    }
+    if owed != 0.0 && !owed.is_nan() { write_off(L, n, owed); }
     L.slot.debt.set(n, 0.0);
+}
+/// The bank gives up on `owed` of what a firm owes it
+fn write_off(L: &mut Ledger, n: usize, owed: f64) {
+    let c = L.slot.cls.clone();
+    let v = L.chargeOffs.get(&c).map_or(0.0, |x| x.0);
+    L.chargeOffs.set(&c, JsNum(v + owed));
+    L.slot.debt.add(n, -owed);
+}
+fn set_bank(F: &mut FirmColumns, n: usize, b: Option<Bank>) {
+    if let Some(b) = b { F.lev.set(n, b.lev); F.rate.set(n, b.rate); F.line.set(n, b.line); }
+}
+/// The deposit a firm's lease asks for, out of its own cash to its landlord, and back when it asks for less
+fn hold_deposit(E: &mut EconomyState, n: usize, deposit: f64) {
+    let due = deposit - E.f.dep.get(n);
+    if due == 0.0 { return; }
+    if due > 0.0 { transfer(&mut E.L, Slot(n), LAND, due, "deposit", Some("firm>land:deposit")); }
+    else { transfer(&mut E.L, LAND, Slot(n), -due, "deposit", Some("land>firm:deposit back")); }
+    E.f.dep.set(n, deposit);
+    E.f.eq.add(n, -due);
+}
+/// A named firm's row, as its lease reads it (tenant.rs); None before the row has a month on it
+pub fn row_at(E: &EconomyState, n: usize) -> Option<super::tenant::Row> {
+    let F = &E.f;
+    if !(F.rev.get(n) > 0.0) { return None; }
+    Some(super::tenant::Row { rev: F.rev.get(n), wages: F.wages.get(n), inputs: F.inputs.get(n), tax: F.prodTax.get(n), rent: F.rent.get(n),
+        interest: F.interest.get(n), cash: cash_of(&E.L, Slot(n)), debt: debt_of(&E.L, Slot(n)) })
+}
+/// `row_at` for the firm `fid`, found by its id
+pub fn row_of(s: &GameState, fid: Option<f64>) -> Option<super::tenant::Row> {
+    let (E, fid) = (s.economy.as_ref()?, fid?);
+    row_at(E, (0..slot_n(&E.L)).find(|&n| E.f.id.get(n) == fid)?)
 }
 /// closeBooks: a firm gone, its cash to its owners, its debt charged off.
 fn close_books(L: &mut Ledger, n: usize) {
@@ -1297,8 +1357,16 @@ fn close_books(L: &mut Ledger, n: usize) {
     charge_off(L, n);
 }
 /// openBooks: CASH_KEEP_M months of a firm's costs in the bank (and, at the opening, its trade's debt).
-fn open_books(E: &mut EconomyState, n: usize, opw_m: f64, short: f64, opening: bool) {
+fn open_books(E: &mut EconomyState, n: usize, opw_m: f64, short: f64, opening: bool, bank: Option<Bank>) {
     let ind = ix(E.f.ind.get(n));
+    if let Some(b) = bank {
+        // a named firm brings the books it was founded with: its owners' cash and, if it was here before the game opened, its loans
+        if opening { transfer(&mut E.L, BANK, Slot(n), b.cash, "open", Some("bank>firm:opening deposits")); }
+        else { transfer(&mut E.L, ROW, Slot(n), b.cash, "capital", Some("row>firm:capital in")); }
+        if b.debt > 0.0 { add_debt(&mut E.L, Slot(n), b.debt); }
+        E.f.eq.set(n, b.cash - b.debt);
+        return;
+    }
     let gos = tb::INDUSTRY_GOS[ind];
     let rev = E.f.hc.get(n) * opw_m;
     let cash = tb::ECON_CASH_KEEP_M * rev * (1.0 - gos);
@@ -1680,6 +1748,11 @@ pub fn tick_firms(s: &mut GameState) {
     let (opw, _) = per_head(opt(s.econ.wageIdx, 1.0));
 
     // ---- the named firms: gone ones close, new ones get an industry and books
+    // (a save from before firms had a bank has no such column yet)
+    let older = !opening && !E.f.id.is_empty() && E.f.rate.is_empty();
+    // (nor of the deposits its landlords hold: those were paid before)
+    let deps = !opening && !E.f.id.is_empty() && E.f.dep.is_empty();
+    grow_cols(&mut E);
     {
         let n0 = slot_n(&E.L);
         let mut keep = vec![false; n0];
@@ -1693,6 +1766,21 @@ pub fn tick_firms(s: &mut GameState) {
             };
             let sn = &seen[k].1;
             E.f.hc.set(n, sn.hc); E.f.z.set(n, sn.z); E.f.rent.set(n, sn.rent_mo); have[k] = true; keep[n] = true;
+            if let Some(b) = sn.bank {
+                // an older save lent every firm whatever it lost, and kept it at no cash: its bank writes off what no bank would have lent, and its
+                // owners put in what any firm opens with, so the weak ones fail over the months ahead and not all in one
+                if older {
+                    let d = max(0.0, E.L.slot.debt.get(n) - max(0.0, b.line));
+                    if d > 0.0 { write_off(&mut E.L, n, d); }
+                    let costs = E.f.wages.get(n) + E.f.inputs.get(n) + E.f.prodTax.get(n) + E.f.rent.get(n) + E.f.interest.get(n);
+                    let put = max(0.0, tb::ECON_CASH_KEEP_M * costs - cash_of(&E.L, Slot(n)));
+                    if put > 0.0 && put.is_finite() { transfer(&mut E.L, ROW, Slot(n), put, "capital", Some("row>firm:capital in")); }
+                    E.f.eq.add(n, d + if put.is_finite() { put } else { 0.0 });
+                }
+                set_bank(&mut E.f, n, sn.bank);
+                if deps { E.f.dep.set(n, sn.deposit); }
+                hold_deposit(&mut E, n, sn.deposit);
+            }
         }
         if keep.iter().any(|k| !k) {
             let map = compact_slots(&mut E.L, &keep);
@@ -1710,7 +1798,9 @@ pub fn tick_firms(s: &mut GameState) {
             let sec = tb::SECTORS.iter().position(|x| *x == sn.sec).map_or(-1.0, |p| p as f64);
             let n = add_firm(&mut E, *fid, ind, sec, sn.hc, sn.z, s.month.0);
             E.f.rent.set(n, sn.rent_mo);
-            open_books(&mut E, n, atf(&opw, ix(ind)), short, opening);
+            set_bank(&mut E.f, n, sn.bank);
+            open_books(&mut E, n, atf(&opw, ix(ind)), short, opening, sn.bank);
+            if let Some(b) = sn.bank { E.f.dep.set(n, b.dep); hold_deposit(&mut E, n, sn.deposit); }
         }
     }
     let nf = slot_n(&E.L);
@@ -1747,7 +1837,7 @@ pub fn tick_firms(s: &mut GameState) {
                 let id = E.nextOff.0; E.nextOff = JsNum(id - 1.0);
                 let z = tb::OFF_Z_SIG * R.n() / (1.0 - tb::OFF_Z_RHO * tb::OFF_Z_RHO).sqrt();
                 let n = add_firm(&mut E, id, i as f64, tb::NO_SEC, off[i] / tb::OFF_PER, z, s.month.0);
-                open_books(&mut E, n, opw[i], short, true);
+                open_books(&mut E, n, opw[i], short, true, None);
             }
         }
     } else {

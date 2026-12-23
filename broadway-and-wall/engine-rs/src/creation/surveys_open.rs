@@ -75,23 +75,24 @@ pub fn opening_cap_survey(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
 }
 
-/// propmarket.ts openingLandSurvey.
+/// propmarket.ts openingLandSurvey. Its bids on empty lots are also the town's first land sales, at the survey's half weight:
+/// each keeps its district and what it was of the builder's sum, for the comps desk (month/apprmonth.rs tick_land_comps).
 pub fn opening_land_survey(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let Some((got, tried)) = land_survey_prints(s, p, None) else { return };
     if 2.0 * (got.len() as f64) < tried || got.is_empty() { return; }
-    let med = w_median(&got.iter().map(|(l, _)| (*l, 1.0)).collect::<Vec<_>>(), 0.5);
+    let med = w_median(&got.iter().map(|b| (b.l, 1.0)).collect::<Vec<_>>(), 0.5);
     if !(med > 0.0) || !med.is_finite() { return; }
     s.econ.landIdx = JsNum(med);
-    let (v, n) = log_var(&got.iter().map(|(l, _)| *l).collect::<Vec<_>>());
+    let (v, n) = log_var(&got.iter().map(|b| b.l).collect::<Vec<_>>());
     let mut ix = new_index(4, log(med), v, n, if n != 0.0 { v / (n + 1.0) } else { T::LAND_Q0 * T::LAND_Q0 });
     ix.r#ref = Some("s".into());
     let m = s.month.0;
     let mut prints = Vec::new();
-    for (l, x) in got {
-        let print = GameStateLandTapeItem { m: JsNum(m), L: JsNum(l), w: JsNum(0.5), kind: serde_json::from_str("\"s\"").unwrap(), x: Some(x) };
-        grid_add(&mut ix, yr_of(m), &z_land(&print), log(l), 0.5);
+    for b in got {
+        let print = GameStateLandTapeItem { m: JsNum(m), L: JsNum(b.l), w: JsNum(0.5), kind: serde_json::from_str("\"s\"").unwrap(), x: Some(b.x), d: Some(b.d), r: b.r.is_finite().then(|| JsNum(b.r)) };
+        grid_add(&mut ix, yr_of(m), &z_land(&print), log(b.l), 0.5);
         prints.push(print);
     }
     s.econ.landIx = Some(ix);
-    s.landTape.get_or_insert_with(Vec::new).extend(prints);
+    s.landTape = Some(prints);
 }

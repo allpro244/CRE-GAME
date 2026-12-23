@@ -191,7 +191,7 @@ console.log("\n(vi) — a hand-written cure follows the same rule as the automat
     const s = structuredClone(g);
     const h = s.holdings[B], L = h.loan, R = E.resolveRec(parcels, s, B);
     L.minDSCR = 9;                      // today's T-12 is far under it
-    L.maxLTV = Math.max(0.05, (E.ltv(R, s, h, parcels) ?? 0) - 0.05);   // LTV in breach
+    L.maxLTV = (E.ltv(R, s, h, parcels) ?? 0) * 0.9;   // LTV in breach, by less than a cheque for a quarter of the loan puts right however little is owed
     L.sweep = true; L.breachMs = 2; L.cleanQs = 0;
     if (dscrFail) L.dscrFail = true; else delete L.dscrFail;
     L.prepay = "open"; L.prepayUntilM = s.month - 1;

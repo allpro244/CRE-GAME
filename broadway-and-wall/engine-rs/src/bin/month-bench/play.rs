@@ -21,7 +21,7 @@ fn ok(r: String, what: &str) -> String { assert!(!r.starts_with("error"), "{what
 fn after(s: &str) -> &str { &s[s.find('\u{1}').expect("a returned value") + 1..] }
 fn ms(t: Instant) -> f64 { t.elapsed().as_secs_f64() * 1e3 }
 
-fn town(dir: &str) {
+pub fn town(dir: &str) {
     let t = Instant::now();
     ok(engine_rs::parcels_load(&read(&format!("{dir}/parcels.json"))), "parcels_load");
     ok(engine_rs::adjacency_load(&read(&format!("{dir}/adjacency.json"))), "adjacency_load");

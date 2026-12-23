@@ -114,7 +114,7 @@ const MF_LEASEUP_MAX: f64 = 0.08;
 /// leasing.ts MAKE_READY_PSF: turn cost, $/sf before cost inflation
 const MAKE_READY_PSF: f64 = 3.9;
 /// types.ts OPS_SERVICE[].aim (lean, market, institutional)
-const SVC_AIM: [f64; 3] = [0.22, 0.55, 0.90];
+pub(super) const SVC_AIM: [f64; 3] = [0.22, 0.55, 0.90];
 /// types.ts OPS_PLAN[].mult and .lift (defer, fund, reposition)
 /// types.ts OPS_PLAN mult: Defer, Maintain.
 const PLAN_MULT: [f64; 2] = [0.0, 1.0];
@@ -164,16 +164,17 @@ fn catch_share_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<f
     let v = foot.get(&dm.of_bbl[i].1)?.0;
     if tot > 0.0 { Some(v / tot) } else { None }
 }
-/// streetRolls.ts playerTenantLeft
-fn player_tenant_left(s: &mut GameState, t: &mut Tenant, bbl: &str, why_id: Option<f64>) {
-    if on(t.defaulted) { return; }
+/// streetRolls.ts playerTenantLeft: a firm whose lease is over moves into the space it signed for elsewhere (true), or is
+/// out looking, as it has been since it gave notice
+fn player_tenant_left(s: &mut GameState, p: &JsMap<ParcelRecord>, t: &mut Tenant, bbl: &str, why_id: Option<f64>) -> bool {
+    if on(t.defaulted) { return false; }
+    if streetmonth::move_in(s, p, t) { return true; }
     street::to_seekers_from(s, t, "move", Some(bbl));
-    let fid = t.fid;
-    if let Some(w) = why_id.filter(|w| *w != 0.0 && !w.is_nan()) {
-        if let Some(sk) = s.econ.seekers.as_mut().and_then(|v| v.last_mut()) {
-            if Some(sk.fid) == fid { sk.whyId = Some(JsNum(w)); }
-        }
+    if let Some(sk) = s.econ.seekers.as_mut().and_then(|v| v.last_mut()).filter(|sk| Some(sk.fid) == t.fid) {
+        if let Some(at) = t.nonRenewM { sk.since = at; }
+        if let Some(w) = why_id.filter(|w| *w != 0.0 && !w.is_nan()) { sk.whyId = Some(JsNum(w)); }
     }
+    false
 }
 /// leasing.ts ageMarketedSpace: how long each leg's empty space has been on the market
 fn age_marketed_space(rec: &ParcelRecord, h: &mut Holding, m: f64) {
@@ -205,6 +206,8 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     // one set of views for the month, as TS keeps them on the state object
     let mut dv = DeskViews::new(p);
     let q = s.month.0;
+    // each firm's row in the town's books (rows move only in the economy's own step)
+    let rows = streetmonth::row_map(s);
     stamp_approaches(s, p, snap);
     {
         let (holdings, devs) = (&s.holdings, &s.developments);
@@ -388,6 +391,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let id = why::why(s, e, &[Some(books)]);
                 left_why.push((i, id));
             }
+            let mut moved: Vec<bool> = Vec::with_capacity(moved_out.len());
             for (i, mo) in moved_out.iter().enumerate() {
                 let u = tenant_use(mo, &rec);
                 signing::note_tenant_sf_change(s, &u, mo.sf.0);
@@ -399,20 +403,22 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 signing::record_property_event(s, &rec.bbl, row);
                 let w = left_why.iter().find(|x| x.0 == i).map(|x| x.1);
                 let mut t = mo.clone();
-                player_tenant_left(s, &mut t, &rec.bbl, w);
+                moved.push(player_tenant_left(s, p, &mut t, &rec.bbl, w));
             }
-            let mut notable: Option<&Tenant> = None;
+            let mut notable: Option<(&Tenant, bool)> = None;
             {
                 let mut ix: Vec<usize> = (0..moved_out.len()).collect();
                 let key = |t: &Tenant| (q - t.startM.0) * 2.0 + t.sf.0 / 1000.0;
                 ix.sort_by(|&a, &b| { let d = key(&moved_out[b]) - key(&moved_out[a]); d.partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal) });
-                if let Some(&i) = ix.first() { notable = Some(&moved_out[i]); }
+                if let Some(&i) = ix.first() { notable = Some((&moved_out[i], moved[i])); }
             }
             let mut gone = String::new();
-            if let Some(n) = notable {
+            if let Some((n, moved)) = notable {
                 let yrs_in = ((q - n.startM.0) / 12.0).floor();
                 if yrs_in >= 8.0 || n.sf.0 >= 8000.0 {
-                    gone = format!(" {}{} moved out; seeking space elsewhere.", n.name, if yrs_in >= 8.0 { format!(" ({} years)", number_to_string(yrs_in)) } else { String::new() });
+                    let to = n.next.as_ref().filter(|_| moved).and_then(|x| lots::resolve_rec(p, s, snap, &x.bbl));
+                    gone = format!(" {}{} {}.", n.name, if yrs_in >= 8.0 { format!(" ({} years)", number_to_string(yrs_in)) } else { String::new() },
+                        to.map_or("moved out; seeking space elsewhere".to_string(), |r| format!("moved to {}", r.address)));
                 }
             }
             let left_ids: Vec<Option<f64>> = left_why.iter().map(|x| Some(x.1)).collect();
@@ -439,15 +445,17 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         let mut i = hr!().tenants.len();
         while i > 0 {
             i -= 1;
-            if q - hr!().tenants[i].startM.0 < 6.0 { continue; }
             let credit_open = s.econ.creditIdx.0;
             let insolvent = {
+                let row = streetmonth::row_in(s, &rows, &hr!().tenants[i]);
                 let GameState { econ, holdings, .. } = &mut *s;
                 let t = &mut holdings.get_mut(&bbl).unwrap().tenants[i];
                 let due = if q < t.freeUntilM.map_or(f64::NEG_INFINITY, |v| v.0) { 0.0 } else { t.rentPsf.0 * t.sf.0 };
-                tenant::tick_tenant_fin(econ, t, due, credit_open);
+                tenant::tick_tenant_fin(econ, t, due, credit_open, row);
                 tenant::tenant_insolvent(t.fin.as_ref().unwrap())
             };
+            // (its books run from the day it signs, as a street firm's do; none is let go in its first six months here)
+            if q - hr!().tenants[i].startM.0 < 6.0 { continue; }
             if !insolvent {
                 let c = number_to_string(hr!().tenants[i].credit.0);
                 if draws::rng(s) >= tab(T::BACKGROUND_FAIL, &c) { continue; }
@@ -615,11 +623,12 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 hm!().tenants[ix].askedM = Some(JsNum(q));
                 let leg_market = holding::managed_rent_psf_yr(&rec, &s.econ, &HoldView::of(hr!()), &u);
                 let id = s.nextLoiId.0; s.nextLoiId = JsNum(id + 1.0);
-                let loi: LOI = serde_json::from_value(serde_json::json!({
+                let mut loi: LOI = serde_json::from_value(serde_json::json!({
                     "id": id, "arrivedM": q, "bbl": bbl, "kind": "expansion", "use": u, "name": t.name, "sector": t.sector, "credit": t.credit.0,
                     "sf": remnant, "rentPsf": fixed(leg_market, 2), "termM": max(24.0, t.endM.0 - q), "tiPsf": 0, "freeM": 0, "bumpPct": bump_of(t.bumpPct),
                     "net": t.net, "recovery": recovery_of(&t), "expiresM": q + 3.0, "tenantIdx": ix,
                 })).expect("a letter");
+                loi.ind = t.ind;
                 s.lois.push(loi);
                 let text = format!("Expansion request · {} · {} · {} sf left over next door (below the {} sf minimum, so nobody else can rent it). It would end with their lease. Awaiting your answer.",
                     t.name, rec.address, to_locale_string(remnant), to_locale_string(street::min_lettable_sf(&rec, &u)));
@@ -634,7 +643,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             hm!().tenants[ix].askedM = Some(JsNum(q));
             let x_term = max(24.0, t.endM.0 - q);
             let hc = hr!().clone();
-            let (face, pkg) = ld::letter_post(&s.econ, &rec, &hc, &u, false);
+            let (face, pkg) = ld::letter_post(&s.econ, &rec, &hc, &u);
             let x_post_eff = face * (1.0 - pkg);
             let score = rent::overall_score(&rec, &s.econ, Some(&u), hc.condIdx.map(|v| v.0));
             let mkt_here = rent::use_rent_psf_yr(&rec, &s.econ, hc.condition.as_str(), &u, hc.condIdx.map(|v| v.0));
@@ -652,19 +661,31 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 "sf": want_sf, "rentPsf": r_psf, "termM": x_term, "tiPsf": ti_psf, "freeM": free_m, "bumpPct": bump_of(t.bumpPct),
                 "net": t.net, "recovery": recovery_of(&t), "expiresM": q + 3.0, "tenantIdx": ix,
             })).expect("a letter");
+            loi.ind = t.ind;
             ld::stamp_reservation(&mut loi, x_eff, x_offer.res, x_offer.patience_m, x_offer.alt.as_deref());
             s.lois.push(loi);
             let text = format!("{} has grown into their space at {} and wants the {}k sf next door, ending with the lease they are on.", t.name, rec.address, to_fixed(want_sf / 1000.0, 1));
             news(s, NewsItemKind::Deal, text, Some(&bbl), None);
         }
 
-        // RENEWALS, SIX MONTHS OUT
+        // RENEWALS, SIX MONTHS OUT, or as soon after as the tenant can be asked: with a letter on the desk for more room, a hold
+        // on the leasing, or a building bought later than that, it could not be
         let mut i = 0;
         while i < hr!().tenants.len() && !on(hr!().leasingHold) {
-            let t = hr!().tenants[i].clone();
             let ix = i;
             i += 1;
-            if t.endM.0 != q + 6.0 { continue; }
+            if hr!().tenants[ix].endM.0 > q + 6.0 || hr!().tenants[ix].next.is_some() { continue; }
+            let t = hr!().tenants[ix].clone();
+            if t.nonRenewM.is_some() {
+                // it goes, and has signed nowhere yet: it looks while its lease here runs
+                if t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { continue; }
+                let hc = hr!().clone();
+                let case = ld::renewal_case(&mut s.econ, &rec, &hc, &t, q);
+                let mut firm = t;
+                streetmonth::look_elsewhere(s, &mut dv, &mut firm, &rec, &case);
+                hm!().tenants[ix] = firm;
+                continue;
+            }
             if s.lois.iter().any(|l| l.bbl == bbl && l.tenantIdx.map(|v| v.0) == Some(ix as f64)) { continue; }
             if let Some(lf) = t.leavingFor.as_deref().filter(|x| !x.is_empty()) {
                 let lf = lf.to_string();
@@ -674,9 +695,12 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 continue;
             }
             let hc = hr!().clone();
-            let ri = ld::renewal_intent(s, &mut dv, &rec, &hc, ix);
-            if draws::rng(s) > ri.p {
-                let w = ri.why.first().cloned().unwrap_or_else(|| "undefined".into());
+            let case = ld::renewal_case(&mut s.econ, &rec, &hc, &t, q);
+            let mut firm = t.clone();
+            let answer = streetmonth::renewal_for_player(s, &mut dv, &mut firm, &rec, &case);
+            hm!().tenants[ix] = firm;
+            if let Err(goes) = &answer {
+                let w = goes.line();
                 { let tt = &mut hm!().tenants[ix]; tt.nonRenewM = Some(JsNum(q)); tt.nonRenewWhy = Some(w.clone()); }
                 let yrs_in = ((q - t.startM.0) / 12.0).floor();
                 let text = format!("Non-renewal · {}{} · {}: {}. {}k sf available {}.", t.name, if yrs_in >= 8.0 { format!(" ({} years)", number_to_string(yrs_in)) } else { String::new() },
@@ -684,36 +708,15 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 news(s, NewsItemKind::Warn, text, None, None);
                 continue;
             }
-            let t_use = t.r#use.map_or_else(|| first_leasable(&rec), |u| u.as_str().to_string());
-            let hc = hr!().clone();
-            let (face, pkg) = ld::letter_post(&s.econ, &rec, &hc, &t_use, true);
-            let r_post_eff = face * (1.0 - pkg);
-            let score = rent::overall_score(&rec, &s.econ, Some(&t_use), hc.condIdx.map(|v| v.0));
-            let mkt_here = rent::use_rent_psf_yr(&rec, &s.econ, hc.condition.as_str(), &t_use, hc.condIdx.map(|v| v.0));
-            let mut firm = hr!().tenants[ix].clone();
-            let stay = streetmonth::offer_for_player(s, &mut dv, &mut firm, &t_use, t.sf.0, &rec, score, mkt_here, r_post_eff, 60.0, true);
-            hm!().tenants[ix] = firm;
-            if !(stay.bid > 0.0) { continue; }
+            let Ok(stay) = answer else { continue };
+            let ld::RenewalCase { use_: t_use, sf, face, post: r_post_eff, term_m, .. } = case;
             let stay_res = stay.res.unwrap_or(r_post_eff);
             let renew_eff = r_post_eff * stay.bid;
-            let renew_term = round(lr::chosen_term_m(&s.econ, t.credit.0, t.sector.as_str()));
+            let renew_term = round(term_m);
             let refresh = lr::renewal_refresh_share((q - t.fitM.map_or(t.startM.0, |v| v.0)) / 12.0);
             let hc = hr!().clone();
             let fit = ld::fit_out_psf(&s.econ, &rec, &hc, &t_use, renew_term, 0.0, 1.0) * refresh;
             let (r_psf, ti_psf, free_m) = ld::letter_terms(face, renew_eff, fit, renew_term, &t_use, refresh);
-            let sf = {
-                let u = t.r#use.map_or("office".to_string(), |u| u.as_str().to_string());
-                let need = t.sf.0 * ld::suite_fit(&t);
-                if need > t.sf.0 {
-                    let dead = ld::unlettable_remainder_sf(&rec, &hc, Some(&u));
-                    let ready = lr::use_vacant_sf(&rec, &hc, &u, Some(q));
-                    let take = min(min(dead, ready), need - t.sf.0).floor();
-                    if take > 0.0 { t.sf.0 + take } else { t.sf.0 }
-                } else if need >= t.sf.0 * 0.78 { t.sf.0 } else {
-                    let fw = ld::fit_want_sf(&rec, need, t.sf.0, Some(&u));
-                    max(street::min_lettable_sf(&rec, &u), if fw != 0.0 && !fw.is_nan() { fw } else { t.sf.0 })
-                }
-            };
             let bump = round(max(0.0, min(5.0, bump_of(t.bumpPct) - min(0.35, 8.0 * max(0.0, ld::labour_slack(&s.econ))))) * 4.0) / 4.0;
             let id = s.nextLoiId.0; s.nextLoiId = JsNum(id + 1.0);
             let mut loi: LOI = serde_json::from_value(serde_json::json!({
@@ -721,6 +724,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 "sf": sf, "rentPsf": r_psf, "termM": renew_term, "tiPsf": ti_psf, "freeM": free_m, "bumpPct": bump,
                 "net": t.net, "recovery": recovery_of(&t), "expiresM": t.endM.0, "tenantIdx": ix,
             })).expect("a letter");
+            loi.ind = t.ind;
             ld::stamp_reservation(&mut loi, renew_eff, Some(stay_res), stay.patience_m, stay.alt.as_deref());
             s.lois.push(loi);
         }
@@ -835,6 +839,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                     if let Some(tu) = taste_u { j["tasteU"] = serde_json::json!(tu); }
                     if let Some(r) = read { j["tourRead"] = r; }
                     let mut loi: LOI = serde_json::from_value(j).expect("a letter");
+                    loi.ind = seeker.ind;
                     let alt_bbl = tour.alt.as_ref().and_then(|a| a.bbl.clone());
                     ld::stamp_reservation(&mut loi, offer_eff, res, Some(patience), alt_bbl.as_deref());
                     s.lois.push(loi);

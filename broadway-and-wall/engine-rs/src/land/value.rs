@@ -603,6 +603,8 @@ pub fn location_rent_mult(l: Loc, m: &Market, cls: usize) -> f64 {
     let pivot = at(&m.locIdxMeanBy, cls).or(m.locIdxMean).unwrap_or(0.62);
     let dem = if cls == RETAIL { retail_demand_of(l) } else { l.demand };
     let (e, hi, lo) = LOC_SPREAD[cls];
+    // a shop street earns what its walkers bring: no ceiling
+    let hi = if cls == RETAIL { f64::INFINITY } else { hi };
     min(hi, max(lo, pow_memo(demand_idx(dem) / pivot, e)))
 }
 

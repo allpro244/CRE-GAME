@@ -204,8 +204,14 @@ fn use_up_shell(h: &mut Holding, use_: &str, sf: f64) {
     if rest > 0.0 { sh.set(use_, JsNum(rest)); } else { sh.remove(use_); }
     if sh.is_empty() { h.shellSf = None; }
 }
+/// The feet a worker takes at today's rent, as a lease keeps it (none at the opening's).
+fn spw_now(s: &mut GameState, use_: &str) -> Option<JsNum> { let x = super::street::rent_spw(&mut s.econ, use_); if x != 1.0 { Some(JsNum(x)) } else { None } }
 /// setSuiteFit
-pub(super) fn set_suite_fit(t: &mut Tenant, fit: f64) { t.staffSign = Some(JsNum(t.staff.map_or(1.0, |v| v.0) / max(0.05, fit))); }
+pub(super) fn set_suite_fit(t: &mut Tenant, fit: f64) {
+    // its people need the feet they needed before the lease was rewritten
+    if let Some(h) = t.hcRef { t.hcRef = Some(JsNum(h.0 * suite_fit(t) / max(0.05, fit))); }
+    t.staffSign = Some(JsNum(t.staff.map_or(1.0, |v| v.0) / max(0.05, fit)));
+}
 /// market.ts noteTenantSfChange: the town's looking pool moves on a named signing (not while the player's space is reconciled)
 pub fn note_tenant_sf_change(s: &mut GameState, use_: &str, delta: f64) {
     if s.econ.playerNow.is_some() { return; }
@@ -329,6 +335,35 @@ pub fn record_property_event(s: &mut GameState, bbl: &str, row: PropertyEvent) {
     logm.set(bbl, log);
 }
 
+/// A renewal that came to nothing: the tenant that wrote for it gives notice, and why.
+pub(super) fn no_renewal(s: &mut GameState, l: &LOI, why: &str) {
+    if l.kind != LOIKind::Renewal { return; }
+    let m = s.month;
+    let Some(h) = s.holdings.get_mut(&l.bbl) else { return };
+    let Some(t) = l.tenantIdx.and_then(|i| h.tenants.get_mut(i.0 as usize)).filter(|t| t.name == l.name) else { return };
+    t.nonRenewM = Some(m);
+    t.nonRenewWhy = Some(why.into());
+}
+/// A firm moves into one of the player's buildings on the lease it signed there with the last owner (streetmonth.rs
+/// `move_in`), and brings its deposit. False where the building no longer holds the space for it.
+pub(super) fn move_in(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, mut t: Tenant, use_: &str, ready_m: f64) -> bool {
+    let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl) else { return false };
+    let Some(h) = s.holdings.get_mut(bbl) else { return false };
+    let Some(i) = h.makeReady.as_ref().and_then(|x| x.iter().position(|x| x.r#use.is_some_and(|u| u.as_str() == use_) && x.sf == t.sf && x.readyM.0 == ready_m)) else { return false };
+    h.makeReady.as_mut().unwrap().remove(i);
+    if h.makeReady.as_ref().is_some_and(|x| x.is_empty()) { h.makeReady = None; }
+    if let Some(stack) = lots::stack_for_use(&rec, use_) { place_on_stack(&rec, &mut h.tenants, &mut t, &stack); }
+    let (sf, deposit) = (t.sf.0, t.deposit.map_or(0.0, |d| d.0));
+    let text = format!("{} has moved into {}: {} sf at ${}/sf to {}, on the lease it signed before you owned the building.", t.name, rec.address,
+        to_locale_string(round(sf)), to_fixed(t.rentPsf.0, 2), econ::month_label(t.endM.0));
+    h.tenants.push(t);
+    ld::blocks_of(&rec, h);
+    move_deposit(s, bbl, deposit);
+    note_tenant_sf_change(s, use_, -sf);
+    news(s, NewsItemKind::Deal, text);
+    true
+}
+
 // ---------------------------------------------------------------- signing
 /// signLoi: Err(why) where the space it was written against has gone (TS `_signFailed`)
 pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, fee_rate: Option<f64>) -> Result<(), String> {
@@ -397,8 +432,11 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
                 if l.sf.0 > cap { l.sf = JsNum(round(cap)); }
             }
         }
-        charge(s, l, l.sf.0);
         let tsf = s.holdings.get(bbl).unwrap().tenants[i].sf.0;
+        // more room is what is still empty today: another letter may have taken it since this one was written
+        let add = max(0.0, min(l.sf.0 - tsf, max(0.0, lr::use_vacant_sf(rec, s.holdings.get(bbl).unwrap(), &use_, Some(month)))));
+        if l.sf.0 > tsf { l.sf = JsNum(tsf + add); }
+        charge(s, l, l.sf.0);
         if l.sf.0 < tsf {
             let freed = tsf - l.sf.0;
             note_tenant_sf_change(s, &use_, freed);
@@ -414,15 +452,14 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
                 ld::block_id_for_sf(rec, h, &use_, freed)
             };
             s.holdings.get_mut(bbl).unwrap().makeReady.get_or_insert_with(Vec::new).push(HoldingMakeReadyItem { sf: JsNum(freed), readyM: JsNum(month + lr::make_ready_months(&use_)), r#use: tuse, blockId: block.map(JsNum) });
-        } else if l.sf.0 > tsf {
-            let add = min(l.sf.0 - tsf, max(0.0, lr::use_vacant_sf(rec, s.holdings.get(bbl).unwrap(), &use_, Some(month))));
-            if add > 0.0 {
-                let t = &mut s.holdings.get_mut(bbl).unwrap().tenants[i];
-                t.sf = JsNum(t.sf.0 + add);
-                let f = min(suite_fit(t), 1.05);
-                set_suite_fit(t, f);
-                note_tenant_sf_change(s, &use_, -add);
-            }
+        } else if add > 0.0 {
+            let h = s.holdings.get_mut(bbl).unwrap();
+            let t = &mut h.tenants[i];
+            t.sf = JsNum(t.sf.0 + add);
+            let f = min(suite_fit(t), 1.05);
+            set_suite_fit(t, f);
+            use_up_shell(h, &use_, add);
+            note_tenant_sf_change(s, &use_, -add);
         }
         {
             let (lo, hi) = { let h = s.holdings.get(bbl).unwrap(); ld::ti_band_psf_yr(&s.econ, rec, h, &use_) };
@@ -486,8 +523,12 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         t.baseStopPsf = Some(JsNum(stop));
         t.expPsf = Some(JsNum(exp));
         if let Some(c) = carried.as_ref() {
-            t.fid = c.fid; t.quality = c.quality; t.staff = c.staff; t.empRef = c.empRef; t.fin = c.fin.clone();
+            t.fid = c.fid; t.quality = c.quality; t.staff = c.staff; t.empRef = c.empRef; t.fin = c.fin.clone(); t.ind = c.ind; t.rentBud = c.rentBud;
+            // the feet its people need come with it, and the feet a worker takes at today's rent, as on the street
+            // (streetmonth.rs sign_at): `staffSign` is set to today's staff below
+            if c.hcRef.is_some() { t.hcRef = Some(JsNum(super::street::firm_hc(c))); t.spw = spw_now(s, &use_); }
         }
+        if l.ind.is_some() { t.ind = l.ind; }
         if l.quality.is_some() { t.quality = l.quality; }
         t.freeUntilM = if l.freeM.0 != 0.0 && !l.freeM.0.is_nan() { Some(JsNum(month + l.freeM.0)) } else { None };
         if l.tasteU.is_some() { t.tasteU = l.tasteU; }

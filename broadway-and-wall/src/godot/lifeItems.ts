@@ -2,6 +2,7 @@
 // the shopfronts and the buildings on the market. Read from the game's own
 // leases (the player's rent rolls and the street rolls) and its listings.
 import type { GameState, Tenant } from "@/shared/engineTypes";
+import { INDUSTRY_IDS, type IndustryId } from "@/shared/industries";
 
 /** A building's signs: its tenants' names, shops first (those go over the shopfronts), and
  *  `let`: the share of its shop floor under lease (let retail feet against let + empty ones,
@@ -13,6 +14,9 @@ const MAX_NAMES = 4;
 
 // Indices match ground_floor in walls.gdshader. Prefer a named trade
 // within a broad sector. Unclassified retailers get merchandise shelving.
+// A front by the firm's own trade; any other is 7. Repair and personal care are not 3, the dry cleaner's hanger: a
+// cleaner is known by its name, and most of that trade cut hair or mend cars.
+const FRONT: Partial<Record<IndustryId, number>> = { grocers: 0, banks: 1, restaurants: 6, retail: 5, genmerch: 5 };
 function trade(t: Tenant): number {
   const name = t.name.toLowerCase();
   if (/\b(café|cafe|coffee|bakery|espresso|tea)(?!\p{L})/u.test(name)) return 2;
@@ -21,6 +25,8 @@ function trade(t: Tenant): number {
   if (/\b(pharmacy|drugs)\b/.test(name)) return 4;
   if (/\b(bank|credit union)\b/.test(name)) return 1;
   if (/\b(pizza|grill|kitchen|restaurant|bistro)\b/.test(name)) return 6;
+  const id = t.ind !== undefined ? INDUSTRY_IDS[t.ind] : undefined;
+  if (id) return FRONT[id] ?? 7;
   return t.sector === "food" ? 6 : t.sector === "apparel" ? 5 : 7;
 }
 

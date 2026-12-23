@@ -6,35 +6,50 @@ use super::appr::BUILT_CLASSES;
 use super::tables as tb;
 
 /// dev.ts TYPICAL_SF: the measured median building of the generated city [D].
-const TYPICAL_SF: f64 = 26_000.0;
+pub const TYPICAL_SF: f64 = 26_000.0;
 /// dev.ts MAINTENANCE_SHARE: repair and fit-out's share of construction work [S~].
 const MAINTENANCE_SHARE: f64 = 0.45;
-/// market.ts COMPLETION_SHARE.
-const COMPLETION_SHARE: [(&str, f64); 4] = [("office", 0.012), ("retail", 0.010), ("multifamily", 0.0123), ("industrial", 0.015)];
 
 fn gm(m: &crate::state::JsMap<JsNum>, k: &str) -> Option<f64> { m.get(k).map(|v| v.0) }
-fn build_months(k: &str) -> &'static [f64] { tb::BUILD_MONTHS.iter().find(|(c, _)| *c == k).map(|(_, v)| *v).unwrap() }
+/// The share of a use's floor being built at any time in an ordinary year: what is finished a year x how long one takes.
+fn in_air(k: &str) -> f64 {
+    let bm = tb::get(tb::BUILD_MONTHS, k).unwrap();
+    tb::get(tb::COMPLETION_SHARE, k).unwrap() * ((bm[0] + bm[1]) / 2.0) / 12.0
+}
 
 /// market.ts refPipeShare.
 pub fn ref_pipe_share(e: &Econ) -> f64 {
     let (mut tot, mut acc, mut flat) = (0.0, 0.0, 0.0);
     for k in BUILT_CLASSES {
-        let share = COMPLETION_SHARE.iter().find(|(c, _)| *c == k).unwrap().1;
-        let bm = build_months(k);
-        let in_air = share * ((bm[0] + bm[1]) / 2.0) / 12.0;
         let w = max(0.0, gm(&e.stock, k).unwrap_or(0.0));
-        tot += w; acc += w * in_air; flat += in_air;
+        tot += w; acc += w * in_air(k); flat += in_air(k);
     }
     if tot > 0.0 { acc / tot } else { flat / BUILT_CLASSES.len() as f64 }
 }
 
-/// dev.ts crewCapacity.
-pub fn crew_capacity(n_lots: usize, e: &Econ) -> f64 {
+/// The town's new building in an ordinary year, in typical jobs under way at once.
+fn town_work(n_lots: usize, e: &Econ) -> f64 {
     let mut stock = 0.0;
     for k in BUILT_CLASSES { stock += gm(&e.stock, k).unwrap_or(0.0); }
-    let base = if stock > 0.0 { (stock * ref_pipe_share(e)) / TYPICAL_SF } else { n_lots as f64 / 165.0 };
-    max(1.0, round(base * e.crewIdx.map(|v| v.0).unwrap_or(1.0)))
+    if stock > 0.0 { (stock * ref_pipe_share(e)) / TYPICAL_SF } else { n_lots as f64 / 165.0 }
 }
+/// The same in the rest of the region: on the floor its firms need beyond what they hold in town, and its renters' flats at what a
+/// household takes in town (economy.rs economy_to_engine). On the day a game opens the floor is read off the heads its economy opened
+/// with. None before there is an economy.
+fn work_off_map(s: &GameState) -> Option<f64> {
+    let e = &s.econ;
+    let eco = e.eco.as_ref()?;
+    let opening = if eco.floorSf.is_none() { Some(super::economy::region_floor(&s.economy.as_ref()?.cur.as_ref()?.heads)) } else { None };
+    let floor = eco.floorSf.as_ref().or(opening.as_ref())?;
+    let held = |k: &str| gm(&e.occupied, k).unwrap_or(0.0);
+    let here = eco.islandWant.map_or(0.0, |v| v.0);
+    Some(BUILT_CLASSES.iter().map(|k| in_air(k) * if *k == "multifamily" {
+        if here > 0.0 { max(0.0, eco.renters.0 - here) * held(k) / here } else { 0.0 }
+    } else { max(0.0, gm(floor, k).unwrap_or(0.0) - held(k)) }).sum::<f64>() / TYPICAL_SF)
+}
+
+/// dev.ts crewCapacity: the town's own part of the region's crews, which is what stands half built on the day a game opens.
+pub fn crew_capacity(n_lots: usize, e: &Econ) -> f64 { max(1.0, round(town_work(n_lots, e) * e.crewIdx.map(|v| v.0).unwrap_or(1.0))) }
 
 /// dev.ts jobLoad.
 pub fn job_load(s: &GameState) -> f64 {
@@ -48,47 +63,45 @@ pub fn job_load(s: &GameState) -> f64 {
     load
 }
 
-/// The town's building workforce and the repair and fit-out work it always has, in crew-loads: what a contractor's bid is
-/// struck on. The month counts it as the city grows; the first month's bids come before that, and count it themselves
-/// (econ.rs build_cost).
-pub fn count_crews(e: &mut Econ, n_lots: usize) -> (f64, f64, f64) {
-    let capacity = crew_capacity(n_lots, e);
-    let ci = e.crewIdx.map(|v| v.0).unwrap_or(1.0);
-    let base_new = capacity / max(1e-6, ci);
-    let steady_load = base_new * (MAINTENANCE_SHARE / (1.0 - MAINTENANCE_SHARE));
-    let workforce = max(1.0, capacity + steady_load * ci);
-    e.crewWorkforce = Some(JsNum(workforce));
-    e.crewSteady = Some(JsNum(steady_load * ci));
-    (base_new, steady_load, workforce)
-}
-
-/// dev.ts tickCrews.
+/// dev.ts tickCrews. THE TRADES ARE THE REGION'S. A contractor hires, and takes work, as far as a crew will drive in a morning, and
+/// the mapped town is only a part of that. So the crews, and the work that fills them, are counted over the whole region: the
+/// town's own jobs one by one, the rest at an ordinary year's building on the floor there.
 ///
-/// ONLY WORK UNDER CONTRACT USES CREWS (2026-12-22). A contractor's backlog is signed construction contracts (Associated
-/// Builders and Contractors, Construction Backlog Indicator, method note: work under contract, not yet done) [S]. The
-/// schemes on file (`startOwed`) were counted as booked crews too: 72% of 453 such schemes never started, and they filled
-/// 26-33% of the town's crews on paper, which put up every bid and drew in crews for work nobody had ordered
-/// (CONSTRUCTION_COST_FINDINGS.md). They still count in `buildDemand`, which reads who is after land.
+/// ONLY WORK UNDER CONTRACT USES CREWS (#1911). A contractor's backlog is signed construction contracts (Associated Builders and
+/// Contractors, Construction Backlog Indicator, method note: work under contract, not yet done) [S]. Plans on file count in
+/// `buildDemand`, which reads who is after land (CONSTRUCTION_COST_FINDINGS.md).
 pub fn tick_crews(s: &mut GameState, n_lots: usize) {
-    let owed = match &s.econ.startOwed { Some(m) => m.0.iter().fold(0.0, |a, (_, v)| a + max(0.0, v.0)), None => 0.0 };
-    let live = job_load(s);
+    let (live, town, away) = (job_load(s), town_work(n_lots, &s.econ), work_off_map(s).unwrap_or(0.0));
+    // building off the map moves with the nation's cycle, as the trades' orders do
+    let pace = s.economy.as_ref().map_or(1.0, |x| crate::fmath::exp(super::economy::nation_cycle(&s.econ, x, super::economy::industry_index("construction"))));
     let e = &mut s.econ;
-    let ci = e.crewIdx.map(|v| v.0).unwrap_or(1.0);
-    let (base_new, steady_load, workforce) = count_crews(e, n_lots);
-    let util = (live + steady_load) / workforce;
-    let cu0 = e.crewUtil.map(|v| v.0).unwrap_or(util);
+    // a plan counts at the share of its use's plans that start (plans.rs), as it does in the land's supply
+    let plans = BUILT_CLASSES.iter().map(|k| om(&e.filed, k).unwrap_or(0.0) * om(&e.planRho, k).unwrap_or(1.0)).sum::<f64>() / TYPICAL_SF;
+    let (first, was) = (e.crewAway.is_none(), e.crewWorkforce.map_or(1.0, |v| v.0));
+    let older = first && e.gcs.is_some();
+    let mut ci = e.crewIdx.map(|v| v.0).unwrap_or(1.0);
+    // an older save counted the town's trades alone: the rest of the region's stand at an ordinary year's
+    if older { ci = (town * ci + away) / (town + away); }
+    // repair and fit-out go with the buildings, however many contractors there are
+    let steady = (town + away) * (MAINTENANCE_SHARE / (1.0 - MAINTENANCE_SHARE));
+    let crews = max(1.0, (town + away + steady) * ci);
+    let util = (live + away * pace + steady) / crews;
+    e.crewWorkforce = Some(JsNum(crews));
+    e.crewSteady = Some(JsNum(steady));
+    e.crewAway = Some(JsNum(away * pace));
+    let cu0 = e.crewUtil.filter(|_| !older).map_or(util, |v| v.0);
     let cu = cu0 + 0.08 * (util - cu0);
     e.crewUtil = Some(JsNum(cu));
-    let idx = ci;
     let lost = min(0.9, e.gcs.as_ref().map(|g| g.crewLoss.0).unwrap_or(0.0));
     if let Some(g) = e.gcs.as_mut() { g.crewLoss = JsNum(0.0); }
-    e.crewIdx = Some(JsNum(idx * (1.0 + 0.010 * (cu - 1.0)) * (1.0 - lost)));
-    let new_book = (live + owed / TYPICAL_SF) / max(1e-6, base_new);
+    e.crewIdx = Some(JsNum(ci * (1.0 + 0.010 * (cu - 1.0)) * (1.0 - lost)));
+    let new_book = (live + plans) / max(1e-6, town);
     let bd0 = e.buildDemand.map(|v| v.0).unwrap_or(new_book);
     let bd = bd0 + 0.08 * (new_book - bd0);
     e.buildDemand = Some(JsNum(bd));
     let bn0 = e.buildNorm.map(|v| v.0).unwrap_or(bd);
     e.buildNorm = Some(JsNum(bn0 + 0.008 * (bd - bn0)));
+    if first { super::contractors::strike_book(s, was); }
 }
 
 // ---------------------------------------------------------------- the exit valves

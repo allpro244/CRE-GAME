@@ -392,6 +392,8 @@ pub fn init_econ(s: &mut GameState, parcels: Option<&JsMap<ParcelRecord>>) {
     e.rentExp = Some(e.rentIdx.clone());
     e.rentExpCpi = Some(JsNum(1.0));
     e.jobs0 = Some(JsNum(jobs0)); e.pop0 = Some(JsNum(pop0));
+    // a lot is worth what builders and bidders would pay for it from the first day: the map generator's own number weighs nothing
+    e.landSeedW = Some(JsNum(0.0));
     if let Some((_, p)) = parcels.and_then(|p| p.0.first()) {
         if let Some(sd) = p.specSd.filter(|v| truthy(v.0)) {
             let lq = town_lq(p.specSeed.map_or(0.0, |v| v.0), sd.0);

@@ -32,7 +32,7 @@ fn terms_of(cls: &str) -> Terms {
     const NAMES: [&str; 5] = ["office", "retail", "multifamily", "industrial", "land"];
     let find = |cls: &str| {
         let k = if tab(T::LOC_SPREAD_EXP, cls).is_some() { cls } else { "office" };
-        Terms { score_loc: tab(T::SCORE_LOC_WEIGHT, cls).unwrap_or(0.5), exp: tab(T::LOC_SPREAD_EXP, k).unwrap(), hi: tab(T::LOC_SPREAD_MAX, k).unwrap(), lo: tab(T::LOC_SPREAD_MIN, k).unwrap() }
+        Terms { score_loc: tab(T::SCORE_LOC_WEIGHT, cls).unwrap_or(0.5), exp: tab(T::LOC_SPREAD_EXP, k).unwrap(), hi: if k == "retail" { f64::INFINITY } else { tab(T::LOC_SPREAD_MAX, k).unwrap() }, lo: tab(T::LOC_SPREAD_MIN, k).unwrap() }
     };
     match NAMES.iter().position(|n| *n == cls) { Some(i) => KEPT.get_or_init(|| NAMES.map(find))[i], None => find(cls) }
 }

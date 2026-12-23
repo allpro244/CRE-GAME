@@ -388,7 +388,9 @@ interface AppState {
   openFirm: (id: string | null) => void;
   /** The business (a tenant's firm id, economy.ts) whose books sheet is open over the page; null: closed. */
   bizFocus: number | null;
-  openBiz: (fid: number | null) => void;
+  /** The open business page lies over the letter it was opened from (biz.css), not under it. */
+  bizOver: boolean;
+  openBiz: (fid: number | null, over?: boolean) => void;
   /** The industry the Markets → Industries view is showing its supply chain for. */
   industryFocus: string | null;
   /** Counts the picks, so the view brings an industry to hand even when it was the last one picked. */
@@ -1910,7 +1912,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   setMapFilter: (f) => set({ mapFilter: f }),
 
   bizFocus: null,
-  openBiz: (fid) => set({ bizFocus: fid }),
+  bizOver: false,
+  // a business opened from a page that lies over a letter lies over it too
+  openBiz: (fid, over) => set((s) => ({ bizFocus: fid, bizOver: fid !== null && (over ?? (s.bizFocus !== null && s.bizOver)) })),
   industryFocus: null,
   industryPicks: 0,
   openIndustry: (id) => {

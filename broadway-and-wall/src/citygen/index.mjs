@@ -96,7 +96,7 @@ export function cityList() {
   return [
     {
       id: PROCEDURAL,
-      name: "Somewhere else",
+      name: "Random city",
       tagline: "An island nobody has drawn. The coast, the districts, the parks and every street name come out of your seed.",
     },
     {
@@ -112,7 +112,7 @@ export function cityList() {
  *
  * The picker cannot show this before the run starts — the seed is rolled when
  * Break ground is pressed — but a saved campaign carries its seed, so the
- * Continue row can name the town instead of saying "Somewhere else" about a
+ * Continue row can name the town instead of saying "Random city" about a
  * place the player has lived in for twenty years.
  */
 export function cityName(cityId, seed, opts) {

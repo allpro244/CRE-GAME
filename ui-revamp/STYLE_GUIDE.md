@@ -93,3 +93,10 @@ One list, `src/ui/Glossary.tsx`, for every screen. An entry is the full name plu
 Search `src`, `engine-rs`, `engine-gd`, `test`, `tools` and `prototypes/street-block` for it. Some code reads the words on
 screen: `src/godot/benchClicks.ts`, section jumps in `RightPanel.tsx`, `purchaseTerms.ts`, `tools/playtest.mjs`. Change the
 reader in the same PR. Engine text is stored in saves, so it also needs one `pnpm conserve` and re-recorded results.
+
+## The check
+
+`node tools/ui-slop.mjs` (from `broadway-and-wall/`) runs in `smoke`. It fails on dashes, emoji and glyphs, banned
+phrases, and acronyms the glossary lacks. Wording from before the check is counted in `tools/ui-slop-known.json`, by
+file; `--list <path>` shows it, and `--record` after a clean-up makes the list shorter. A line that has to stay carries
+`slop-ok: <why>`.

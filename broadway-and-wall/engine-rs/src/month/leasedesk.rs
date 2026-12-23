@@ -184,6 +184,10 @@ pub fn tour_open(opt: &TourOpt, alt: Option<&DealSide>, post_eff: f64, hold: f64
     let open = settle - max(0.0, settle - now.res) * hold;
     (min(1.0, open / post_eff), res, opt.u, rp, rj)
 }
+/// WHAT A FIRM STILL HOLDS BACK AFTER A LEASING BROKER HAS BARGAINED. The broker asks the settled rent, the firm has offered
+/// its opener, and they meet in the middle, as a firm meets the player's own counter (`tenant_answer`) and as
+/// hagglers on eBay tend to (Backus, Blake, Larsen & Tadelis, QJE 2020: offers at the midpoint of the last two) [S~].
+pub fn brokered_hold(hold: f64) -> f64 { hold / 2.0 }
 
 /// absorption.ts supportableOcc: how much of the address the market will absorb
 pub fn supportable_occ(e: &Econ, rec: &ParcelRecord, use_: Option<&str>) -> f64 {

@@ -154,7 +154,7 @@ export function LeasingPlan({ h, bbl }: { h: Holding; bbl: string }) {
       ], (v) => st.autoLease(bbl, v))}
       {seg("Broker", !!h.broker, [
         { v: false, label: "In-house", tip: "Your own staff spread the word over a few months. You pay only the tenant's broker: 4% of the rent in a new lease, 2% on a renewal." },
-        { v: true, label: "Leasing exclusive", tip: "One broker markets the space, so more tenants see it at once. You pay 6% of the rent in a new lease when it signs, not 4%." },
+        { v: true, label: "Leasing exclusive", tip: "One broker markets the space, so more tenants see it at once, and bargains before a letter reaches you. You pay 6% of the rent in a new lease when it signs, not 4%." },
       ], (v) => st.broker(bbl, v))}
       {seg("Letting", !!h.leasingHold, [
         { v: false, label: "Open", tip: "Sign leases as tenants come" },

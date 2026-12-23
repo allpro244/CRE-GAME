@@ -3,10 +3,10 @@
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## Construction cost (2026-12-22, CONSTRUCTION_COST_FINDINGS.md)
-- [ ] The owner left the picks to the agent (2026-12-22). Fixes 1, 2, 3, 4, 6, 7 and 8 are built (#1911, #1912; section 9).
+- [x] The owner left the picks to the agent (2026-12-22). Fixes 1, 2, 3, 4, 6, 7 and 8 are built (#1911, #1912; section 9).
 - [ ] Left for their own study: 5 (a lot's hidden luck number), 9 (busy builders run late: no source for the size), 10 (city cost level), 11 (trades' productivity), 12 (parking, elevator and facade lines).
-
-- [ ] Great City still builds 86% of its warehouses with two floors (was 100%): its lots are small and dear. Not studied further.
+- [ ] Great City still builds 86% of its warehouses with two floors (was 100%; one game, 5 years, 35 jobs). Its land is dear; the cause was not studied.
+- [ ] The largest City layout built 29% less over 30 years with #1912 (two games), mostly large flats and offices. Not studied.
 
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
 - [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.

@@ -274,25 +274,40 @@ Rise from the opening month, building cost against prices in general, the same g
 
 ### Built: fixes 3, 4, 7 and 8 (#1912)
 
-The price of the usual building of each kind does not change. What a foot costs by lot, one floor to forty, fixed price, 2025 dollars (contractor's bid effect left in):
+RSMeans' usual building of each kind costs what it did. What a foot costs by lot, 2025 dollars, fixed price, ordinary quality, contractor's bid effect taken out:
 
 | Lot | Offices, 4 floors | Flats, 8 floors | Shops, 1 floor | Warehouse, 1 floor | Warehouse, 2 floors |
 |---|---|---|---|---|---|
-| Large, 40,000 sf | $299 to $268 | $420 to $381 | $267 to $215 | $109 to $102 | $112 to $111 |
-| Middle, 10,000 sf | $279 to $268 | $332 to $316 | $260 to $232 | $106 to $108 | $108 to $121 |
-| Small, 2,500 sf | $269 to $285 | $317 to $321 | $256 to $262 (2 floors) | not built | $104 to $156 |
+| Large, 40,000 sf | $261 to $235 | $306 to $289 | $255 to $209 | $104 to $100 | $104 to $106 |
+| Middle, 10,000 sf | $261 to $259 | $306 to $307 | $255 to $238 | $104 to $111 | $104 to $123 |
+| Small, 2,500 sf | $261 to $285 | $306 to $326 | $255 to $270 (2 floors) | not built | $104 to $161 |
 
-The same games after #1911 and after #1912:
+- **A second warehouse floor** adds 34% at 5,000 sf, 22% at 10,000 and 12% at 50,000 for the same area. That is where three US states' assessors' manuals put plain two floor buildings.
+  The 40% to 100% in section 2 is for large ramped ones, and this game has no sites for those.
+- **Conversions** cost 72% of new, from 58%.
 
-| Towns | Games | Warehouses with 2 floors | Cost, year 5 | Cost, year 30 | Prices, year 30 | Floor space added in 30 years |
+The same games after #1911 and with these fixes (played before #1908 joined `main`):
+
+| Towns | Games | New warehouses with 2 floors | Cost, year 5 | Cost, year 30 | Prices, year 30 | Floor space added in 30 years |
 |---|---|---|---|---|---|---|
 | Hamlet and Town | 4 | 75% to 28% | +22% to +23% | +132% to +138% | +116% and +113% | 15.5% to 14.0% |
 | City, three layouts | 6 | 56% to 25% | +24% to +22% | +143% to +156% | +132% both | 22.3% to 20.6% |
 | Great City | 1, 5 years | 100% to 86% | +7% to +13% | not played | not played | 8.1% to 7.1% (5 years) |
 
-- **Worse:** about 8% less gets built over 30 years. A one floor warehouse takes twice the land for the same space, and small lots are dearer to build on.
-- **Upkeep bills and ground lease buyouts rise about 9%** in a small harbour town, because they follow replacement cost: warehouses 32% (most standing ones are small with two floors), offices 9%, flats 6%, shops 2%. The 4% in the table above was wrong.
-- **The height search** also stopped too soon where the town's own builders are too small to bid (about 50,000 sf in a small town): the bid jumps there, then stays flat, so a taller building can pay beyond it. With the new prices it missed up to 7.2% of a lot's price. It now looks on both sides, and the worst miss is 1.5%.
+Played again on the code that was merged, with #1908 in, one game each for 30 years:
+
+| Town | New warehouses with 2 floors | Cost, year 5 | Cost, year 30 | Prices, year 30 | Floor space added |
+|---|---|---|---|---|---|
+| Town | 47% to 8% | +29% to +24% | +167% to +148% | +149% and +155% | 14.5% to 11.9% |
+| City, harbour | 42% to 9% (both Cities) | +24% to +17% (both) | +160% to +126% | +159% and +154% | 14.1% to 11.0% |
+| City, village | | | +161% to +160% | +162% and +168% | 19.4% to 22.7% |
+
+- **Worse: less gets built.** Small towns add about a tenth less, mostly warehouse space, since one floor takes twice the land. In the Cities the whole fall is in the largest layout
+  (22.7% to 16.1%): large flats and offices, as cost there rose 182% in 30 years against 140%. The other two layouts built the same or more. Why the largest one differs was not studied.
+- **Worse: upkeep.** Replacement cost, and ground lease buyouts with it, rise about 9% in a small harbour town, and upkeep bills about 8%: warehouses 32% (small ones of three or four floors),
+  offices 9%, flats 6%, shops 2%. The 4% in the table above was wrong.
+- **The height search** could stop too soon where the town's own builders are too small to bid (about 50,000 to 80,000 sf in a small town). The bid jumps there, then stays flat, so a taller building can pay
+  beyond it. Where that bend is sharp the search now looks on each side of it. On 4,812 searches in four saved games, at one to three times today's rents, the worst miss is 1.5% of a lot's price.
 
 ## 10. How it was measured, and where it is weak
 

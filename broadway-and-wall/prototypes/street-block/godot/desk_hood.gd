@@ -192,6 +192,21 @@ func _stands(node: Node3D, whole: Node3D, ring: PackedVector2Array, tall: float)
 		var n := maxi(1, ceili(a.distance_to(ring[i]) / 5.0))
 		for k in n: line.append(a.lerp(ring[i], float(k) / n))
 	houses.append([node, whole, line, tall, 0.0, ring, tall])
+	# (a finer shape of it is drawn once the eye comes near: that one comes in grey too)
+	if whole != null: whole.child_entered_tree.connect(_grey_late.bind(whole), CONNECT_DEFERRED)
+
+
+func _grey_late(part, whole) -> void:
+	if is_instance_valid(part) and is_instance_valid(whole): _grey_over(part, whole.get_meta("sunlit", true))
+
+
+func _grey_over(node: Node, casts: bool) -> void:
+	for part in [node] + node.find_children("*", "GeometryInstance3D", true, false):
+		if not part is GeometryInstance3D: continue
+		if not part.has_meta("casts"):
+			part.set_meta("casts", part.cast_shadow)
+			part.material_overlay = _veil
+		part.cast_shadow = part.get_meta("casts") if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 # ------------------------------------------------------------------------------------------- NOTHING BEFORE THE BUILDING
@@ -292,9 +307,5 @@ func let_sun(sun: Vector3, scheme: PackedVector2Array) -> void:
 			if s > lo - 1.0 and s < hi + 1.0 and p.dot(way) > far - 40.0 and h[3] > (p.dot(way) - far) * rise: casts = false
 		for node in [h[0], h[1]]:
 			if node == null: continue
-			for part in [node] + node.find_children("*", "GeometryInstance3D", true, false):
-				if not part is GeometryInstance3D: continue
-				if not part.has_meta("casts"):
-					part.set_meta("casts", part.cast_shadow)
-					part.material_overlay = _veil
-				part.cast_shadow = part.get_meta("casts") if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.set_meta("sunlit", casts)
+			_grey_over(node, casts)

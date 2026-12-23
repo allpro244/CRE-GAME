@@ -31,8 +31,8 @@ import { previewFits } from "@/map/deskShapes";
 import { mainUse } from "@/godot/dynItems";
 import { lotsNow } from "@/ui/deskMeasure";
 import { nativeReadsVersion, readsUnanswered, withReadStatus } from "@/iface/runtime";
-import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
-import { useStore } from "@/state/store";
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent, type CSSProperties } from "react";
+import { useStore, type DesignPreview } from "@/state/store";
 import type { BuildingDesign, BuiltClass, DevDraft, Development, DevSetback, DevUse, GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { BUILT_CLASSES, START_YEAR } from "@/shared/types";
@@ -65,6 +65,7 @@ import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } fro
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
+import { CX, G, H, HALF, Neighbours, VW, VX, useBeside, useSpan } from "./StreetLine";
 import { deskScheme, holdScheme, PRICING, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
 import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
@@ -249,13 +250,6 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
 
 // ---------------------------------------------------------------- the stage: the lot in section
 
-const H = 380, G = 340;                     // the drawing's height, and the ground line
-const CX = 320, HALF = 150;                 // the lot: centre and half its width
-// The drawing is the lot and the room its handles need to the right of it, and
-// no wider: it stands beside the 3D model (BUILD_DESK_PLAN 2.4), so every pixel
-// of width it does not use is taken from the building.
-const VX = 150, VW = 420;                   // the drawing: from x = 150, 420 wide
-
 /** Floor by floor, bottom up, the use of each storey (shops at grade, offices, then homes). */
 function floorUses(d: DeskScheme): string[] {
   return floorUsesOf(d.plan?.mix ?? (d.use === "mixed" ? { retail: 0.15, office: 0.45, multifamily: 0.4 } : { [d.use]: 1 }), d.floors);
@@ -297,41 +291,60 @@ function startOf(rec: DeskScheme["rec"], use: DevUse): Draft {
 }
 
 /**
- * NOTHING IS DRAWN YET. The lot, and for every use the district hosts the
- * building it would start from, to one scale. The studio does not pick one
- * (owner, 2026-12-08: no use picked, no hand-holding): the first move is yours.
+ * NOTHING IS DRAWN YET. The lot on its own block, with nothing on it, and for
+ * every use the district hosts the building it would start from: pointed at,
+ * it stands there. The studio does not pick one (owner, 2026-12-08: no use
+ * picked, no hand-holding): the first move is yours.
  */
-function UsePicker({ st, bbl, month, join }: { st: Studio; bbl: string; month: number; join?: ReactNode }) {
+function UsePicker({ st, bbl, month, join, model }: { st: Studio; bbl: string; month: number; join?: ReactNode; model?: (look: Look) => ReactNode }) {
   useNativeReads();
   const { rec, legal } = st.d;
   const picked = st.d.draft.use;      // (while the engine reads it, a moment)
   const starts = legal.map((u) => ({ u, s: startOf(rec, u) }));
+  const schemeOf = ({ u, s }: { u: DevUse; s: Draft }): DesignPreview => ({ bbl, use: u, cls: u === "mixed" ? "office" : u, floors: s.floors ?? 1, cov: s.cov ?? 1, design: {},
+    shops: u === "mixed" || u === "retail", year: START_YEAR + Math.floor(month / 12) + 2 });
   // (each on this lot, in the design the street would give it; Godot draws them)
-  const picture = useCardPictures(starts.map(({ u, s }) => ({ id: u, view: { az: 0.5, el: 0.34, zoom: 1, width: 420, height: 525 },
-    scheme: { bbl, use: u, cls: u === "mixed" ? "office" : u, floors: s.floors ?? 1, cov: s.cov ?? 1, design: {}, shops: u === "mixed" || u === "retail", year: START_YEAR + Math.floor(month / 12) + 2 } })));
+  const two = starts.length > 3;
+  const picture = useCardPictures(starts.map((x) => ({ id: x.u, view: { az: 0.5, el: 0.34, zoom: 1, ...(model ? { width: two ? 480 : 640, height: 320 } : { width: 420, height: 525 }) }, scheme: schemeOf(x) })));
   const tallest = Math.max(4, ...starts.map((x) => x.s.floors ?? 1));
+  // the one pointed at stands on the lot after a moment, so a sweep across them builds nothing
+  const [at, setAt] = useState<DevUse | null>(null);
+  const wait = useRef(0), held = useRef<DevUse | null>(null);      // (the card with the focus stands again once the pointer has gone)
+  const point = (u: DevUse | null) => { window.clearTimeout(wait.current); wait.current = window.setTimeout(() => setAt(u ?? held.current), u ? 140 : 220); };
+  const hold = (u: DevUse | null) => { held.current = u; point(u); };
+  useEffect(() => () => window.clearTimeout(wait.current), []);
+  const shown = starts.find((x) => x.u === (picked ?? at));
   const w = 150, h = 190, g = 168, per = (g - 14) / tallest;
+  const row = (
+    <div className={"pf-usepick-row" + (two ? "" : " one")}>
+      {starts.map(({ u, s }) => {
+        const f = s.floors ?? 1, half = 52 * (s.cov ?? 1);
+        return (
+          <button key={u} type="button" className={"pf-usepick-card" + (picked === u ? " on" : "")} onClick={() => st.set(s)}
+            onPointerEnter={() => point(u)} onPointerLeave={() => point(null)} onFocus={() => hold(u)} onBlur={() => hold(null)}>
+            {GODOT ? <span className={"pf-usepick-pic" + (picture(u)?.url ? "" : " waits")}>{picture(u)?.url && <img src={picture(u)!.url!} alt="" draggable={false} />}</span>
+              : <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: starts at ${f} floors`}>
+                <rect x={w / 2 - 62} y={g} width={124} height={6} className="pf-lot-dirt" />
+                <rect x={w / 2 - half} y={g - f * per} width={2 * half} height={f * per} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
+              </svg>}
+            <b>{devUseLabel(u)}</b>
+            <span>{f} floor{f === 1 ? "" : "s"}, {Math.round((s.cov ?? 1) * 100)}% of lot</span>
+          </button>
+        );
+      })}
+      {model && starts.length % 2 === 1 && two && <div className="pf-usepick-join">{join}</div>}
+    </div>
+  );
+  if (!model || !starts.length) return <div className="pf-studio pf-usepick"><div className="pf-usepick-h">Choose a use</div>{row}<div className="pf-studio-read">{sf(rec.lotArea)} lot</div>{join}</div>;
   return (
-    <div className="pf-studio pf-usepick">
-      <div className="pf-usepick-h">What will stand here?</div>
-      <div className="pf-usepick-row">
-        {starts.map(({ u, s }) => {
-          const f = s.floors ?? 1, half = 52 * (s.cov ?? 1);
-          return (
-            <button key={u} type="button" className={"pf-usepick-card" + (picked === u ? " on" : "")} onClick={() => st.set(s)}>
-              {GODOT ? <span className={"pf-usepick-pic" + (picture(u)?.url ? "" : " waits")}>{picture(u)?.url && <img src={picture(u)!.url!} alt="" draggable={false} />}</span>
-                : <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: starts at ${f} floors`}>
-                  <rect x={w / 2 - 62} y={g} width={124} height={6} className="pf-lot-dirt" />
-                  <rect x={w / 2 - half} y={g - f * per} width={2 * half} height={f * per} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
-                </svg>}
-              <b>{devUseLabel(u)}</b>
-              <span>starts at {f} floor{f === 1 ? "" : "s"}<br />on {Math.round((s.cov ?? 1) * 100)}% of the lot</span>
-            </button>
-          );
-        })}
+    <div className="pf-studio pf-usepick pf-usepick-lot">
+      <div className="pf-usepick-view">{model({ scheme: schemeOf(shown ?? starts[0]), lot: tallest * 3.55, bare: !shown,
+        title: shown ? devUseLabel(shown.u) : rec.address, says: shown ? undefined : `${sf(rec.lotArea)}, vacant` })}</div>
+      <div className="pf-usepick-side">
+        <div className="pf-usepick-h">Choose a use</div>
+        {row}
+        {!(starts.length % 2 === 1 && two) && join}
       </div>
-      <div className="pf-studio-read">{sf(rec.lotArea)} lot. Nothing limits the height but what it costs and what it lets for.</div>
-      {join}
     </div>
   );
 }
@@ -367,7 +380,7 @@ function siteOf(d: DeskScheme, bbl: string, month: number): StackSite | null {
 }
 
 /** What the large view looks at: the part of the building the step in hand is about, and the design's name. */
-export interface Look { part?: "street" | "wall" | "top"; title?: string }
+export interface Look { part?: "street" | "wall" | "top"; title?: string; says?: string; scheme?: DesignPreview; lot?: number; bare?: boolean }
 
 export function BuildStage({ game, parcels, bbl, model, onSite }: { game: GameState; parcels: ParcelTable; bbl: string;
   /** the 3D model of the kept scheme, in the middle of the desk (under the drawing on a narrow window) */
@@ -376,8 +389,8 @@ export function BuildStage({ game, parcels, bbl, model, onSite }: { game: GameSt
   onSite?: () => void }) {
   const st = useStudioCtx();
   if (!st) return null;
-  if (st.fresh) return <UsePicker st={st} bbl={bbl} month={game.month} join={onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />} />;
-  return <Section st={st} bbl={bbl} month={game.month} model={model} />;
+  if (st.fresh) return <UsePicker st={st} bbl={bbl} month={game.month} model={GODOT ? model : undefined} join={onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />} />;
+  return <Section st={st} bbl={bbl} month={game.month} game={game} parcels={parcels} model={model} />;
 }
 
 /** What a hand is on: the roof, the footprint's side, the step line over tier i, or tier i's side. */
@@ -391,7 +404,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
  * the roof, the footprint, every step line and every tier's side drag, and
  * each takes the arrow keys when it has the focus (BUILD_DESK_PLAN Phase 2).
  */
-function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: number; model?: (look: Look) => ReactNode }) {
+function Section({ st, bbl, month, game, parcels, model }: { st: Studio; bbl: string; month: number; game: GameState; parcels: ParcelTable; model?: (look: Look) => ReactNode }) {
   useNativeReads();
   const svg = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<Grab | null>(null);
@@ -407,6 +420,8 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   const { d } = st;
   const { rec, use, design } = d;
   const prod = !!d.product;
+  const beside = useBeside(game, parcels, bbl, rec.lotFront, rec.lotDepth);
+  const [left, wide] = useSpan(svg, !prod);
   // a product's own site plan, as the engine laid it out (proforma.ts: plan.product.site)
   const prodSite = prod ? d.plan?.product?.site ?? null : null;
   const cov = coverageOf(d);
@@ -597,12 +612,13 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         <SitePlan site={prodSite} lotSf={rec.lotArea} short={d.product!.short} color={CLASS_COLOR[d.product!.use]} viewBox={`${VX} 0 ${VW} ${H}`}
           caption={`${sf(rec.lotArea)} lot`} />
       ) : (
-      <svg ref={svg} viewBox={`${VX} 0 ${VW} ${H}`} preserveAspectRatio="xMidYMax meet" className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
+      <svg ref={svg} viewBox={`${left} 0 ${wide} ${H}`} preserveAspectRatio="xMidYMax meet" className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
         aria-label={`Scheme: ${d.floors} floors on ${Math.round(cov * 100)}% of the lot${stepped ? `, in ${stack.length} tiers` : ""}`}
         onPointerMove={move} onPointerUp={up} onPointerCancel={() => { setDrag(null); st.tryOut(null); }}>
-        {/* the lot */}
-        <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
-        <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />
+        {/* what stands either side of it, and the lot */}
+        <Neighbours beside={beside} per={per} left={left} width={wide} />
+        <rect x={CX - HALF} y={G} width={2 * HALF} height={10} className="pf-lot-dirt" />
+        <line x1={left} x2={left + wide} y1={G} y2={G} className="pf-st-ground" />
         <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot</text>
         {/* the outline: how tall the use could stand (in the legend under the drawing) */}
         {!prod && <path d={zone.d} className="pf-st-env" />}
@@ -1238,6 +1254,91 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
         {row("Profit", net ? net.profit : null, { ...G, total: true, neg: !!net && net.profit < 0 })}
       </tbody></table>
     </div>
+  );
+}
+
+/**
+ * THE COSTS AND THE INCOME IN THE ROOM THE LEVERS LEAVE: the pro forma's own lines, short, beside each other, and what the
+ * building comes to in feet. It stands wherever it fits whole (file.css .pf-sheet), and moves as the building is drawn. The
+ * line under each figure is its share: of the total cost, or of the rent at full occupancy.
+ */
+function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void; onAll: () => void }) {
+  useNativeReads();
+  const p = d.plan!;
+  const y = yourProForma(p, d.draft.study), net = afterTax(p, y, d.hedge);
+  const cost = p.basisTotal + d.hedge, land = p.landBasis + p.landCarry, cash = cost - p.commitment - land;
+  const rentable = (y ? y.lines.reduce((t, l) => t + l.sf, 0) : 0) || p.rentable;
+  const line = (k: string, v: number, of: number, per: number, o: { less?: boolean; total?: boolean } = {}) => (
+    <div key={k} className={"pf-sheet-r" + (o.total ? " total" : "") + (o.less ? " less" : "") + (o.total && v < 0 ? " neg" : "")}>
+      <span>{k}</span><b>{o.less || v < 0 ? `(${usd(Math.abs(v))})` : usd(v)}</b><em>{per > 0 ? perFoot(v, per) : ""}</em>
+      {!o.total && of > 0 && <i style={{ width: `${Math.max(0, Math.min(100, (Math.abs(v) / of) * 100)).toFixed(1)}%` }} />}
+    </div>
+  );
+  const fact = (k: string, v: string) => <div key={k} className={"pf-sheet-r" + (v ? "" : " blank")}><span>{k}</span><b>{v}</b></div>;
+  const head = (k: string, per?: string) => <div className="pf-sheet-h"><span>{k}</span>{per && <em>{per}</em>}</div>;
+  const area = (v: number, to = 10) => sf(Math.round(v / to) * to);
+  const tenant = p.costTotal - p.hardCost - p.softCost - p.demo - p.contingency - p.leaseUp;
+  const costs = [
+    line("Construction", p.hardCost, cost, p.sf),
+    line("Design, fees and permits", p.softCost, cost, p.sf),
+    p.demo > 0 && line("Demolition", p.demo, cost, p.sf),
+    line("Contingency", p.contingency, cost, p.sf),
+    line("Leasing and lease-up", p.leaseUp, cost, p.sf),
+    tenant > 500 && line("TI, LC, free rent", tenant, cost, p.sf),
+    p.interestReserve > 0 && line("Interest reserve", p.interestReserve, cost, p.sf),
+    p.pointsCost > 0 && line("Lender's fee", p.pointsCost, cost, p.sf),
+    d.hedge > 0 && line(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, cost, p.sf),
+    line("Land", land, cost, p.sf),
+    line("Total cost", cost, 0, p.sf, { total: true }),
+  ].filter(Boolean);
+  // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Your cash")
+  const repaid = d.need.whole > 0 ? d.need.whole - d.need.margin - cash : 0;
+  const pays = [
+    p.commitment > 0 && line("Loan", p.commitment, cost, 0),
+    line("Your cash", cash, cost, 0),
+    line("Land", land, cost, 0),
+    d.need.margin > 0 && fact("Overrun reserve", `+ ${usd(d.need.margin)}`),
+    repaid > 500 && fact("Land loan payoff", `+ ${usd(repaid)}`),
+  ].filter(Boolean);
+  const gives = [
+    fact("Gross", area(p.sf)), fact("Rentable", area(rentable, 100)),
+    !d.product && fact("Per floor", area(p.sf / Math.max(1, p.floors))),
+  ].filter(Boolean);
+  // (the lines are of the whole building: what a signed tenant takes earns by its lease, below)
+  const open = p.marketShare ?? 1;
+  const add = (f: (l: NonNullable<typeof y>["lines"][number]) => number) => (y ? y.lines.reduce((t, l) => t + f(l), 0) * open : 0);
+  const rent = add((l) => l.gpr), lease = y?.contractNoi ?? 0, full = rent + lease, debt = p.commitment > 0 ? p.commitment * p.ratePct / 100 : 0;
+  const less = (k: string, v: number) => v > 0 && line(k, v, full, rentable, { less: true });
+  const earns = y && net ? [
+    rent > 0 && line("Rent at full occupancy", rent, full, rentable),
+    less("Vacancy", add((l) => l.vacancy)),
+    add((l) => l.recovered) > 0 && line("Reimbursements", add((l) => l.recovered), full, rentable),
+    less("Operating costs", add((l) => l.opex)),
+    less("Management", add((l) => l.mgmt)),
+    lease > 0 && line("Signed lease", lease, full, rentable),
+    p.taxLoadPct > 0 && less("Property tax", net.tax),
+    line("Net operating income", net.noi, 0, rentable, { total: true }),
+    less("Interest on the loan", debt),
+    debt > 0 && line("Cash after interest", net.noi - debt, 0, rentable, { total: true }),
+  ].filter(Boolean)
+    : ["Rent at full occupancy", "Vacancy", "Operating costs", "Management", "Property tax", "Net operating income", ...(debt > 0 ? ["Interest on the loan", "Cash after interest"] : [])].map((k) => fact(k, ""));
+  // (every row of both sides is as high as lets the longer side fill the room: file.css --row)
+  const rows = { "--all": Math.max(costs.length + pays.length, gives.length + earns.length + (y && net ? 0 : 2)), "--few": Math.max(costs.length, y && net ? earns.length : 0) } as CSSProperties;
+  return (
+    <div className="pf-sheet"><div className="pf-sheet-in" style={rows} onClick={onAll}>
+      <div className="pf-sheet-c">
+        {head("Cost", "$/GSF")}{costs}
+        <div className="pf-sheet-facts pays">{head("Funding")}{pays}</div>
+      </div>
+      <div className="pf-sheet-c">
+        <div className="pf-sheet-facts">{head("Area")}{gives}</div>
+        {head("Annual income", y ? "$/RSF" : undefined)}
+        {!(y && net) && (stillToFill(p, d.draft.study).length
+          ? onStudy && <div className="pf-sheet-ask"><button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onStudy(); }}>Fill in market study</button></div>
+          : <div className="pf-sheet-ask">Working it out…</div>)}
+        {earns}
+      </div>
+    </div></div>
   );
 }
 
@@ -1895,6 +1996,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan at ${pct2(plan.ratePct)}` : "no loan") : "—", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
         {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising money" : game.holdings[bbl]?.btsOffer ? "listed for a tenant" : d.use === "multifamily" ? "let when it opens" : d.use === "mixed" || d.product ? "paid by you" : "no tenant yet", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
         {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `${usd(y.noi)} a year, on your study` : missing.length ? "costs only so far" : "working it out…"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
+        {plan && lever !== "proforma" && <MoneySheet d={d} onStudy={lever === "study" ? undefined : () => setLever("study")} onAll={() => setLever("proforma")} />}
       </div>
       <ResultStrip key={bbl} st={st} bbl={bbl} onStudy={() => setLever("study")} />
     </div>

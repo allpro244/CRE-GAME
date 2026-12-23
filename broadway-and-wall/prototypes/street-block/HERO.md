@@ -54,6 +54,7 @@ reeled in until the bottom of its arc clears the street by 6 m.
 | run into a wall | | climb it: forward up, back down, sideways along; no key holds on. At a slant, run along it |
 | still on a roof edge | | perch (turns to face the drop) |
 | V | right stick click | first person and back |
+| M | | the big map; click it to go there |
 | E | Y | open the building in the middle of the picture |
 | wheel | | nearer, further |
 | Esc | | free the cursor; again to go back to the map. A click on the city takes the cursor again |
@@ -121,6 +122,14 @@ up to 2.2 s.
   Any key or press skips it.
 
 Tests: `tools/check-walk-drop.gd`, `test/page-walk.mjs`; the real game: `tools/godot-web.mjs --steps=tools/steps/walk-drop.mjs`.
+
+## The corner map
+
+`src/ui/WalkMap.tsx` draws it and `src/godot/walkMap.ts` holds the town's plan and the player's place. The plan is drawn
+once from what Godot was sent; only the picture's middle moves. Godot sends `walkAt{x,y,yaw,label}` (metres east and north,
+radians left of north) as it changes, at most 20 times a second. **M** opens the big map: streets are named, your buildings
+are gold, and a click goes there (`walkTo{x,y}`, answered `went`; the sea answers nothing). A panel takes the corner.
+Real game: `tools/godot-web.mjs --steps=tools/steps/walk-map.mjs`.
 
 ## Parked, to resume (owner, 2026-12-15: the hero is parked; feel is judged by playing)
 

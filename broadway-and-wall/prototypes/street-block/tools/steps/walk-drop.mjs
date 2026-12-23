@@ -44,9 +44,12 @@ export default async ({ page, shot, store, until, wait, log }) => {
   await wait(6000); await shot("5_clicked_down");
   // "Walk here" on a building's card, then E opens what is looked at
   await page.keyboard.press("Escape"); await wait(600); await page.keyboard.press("Escape"); await wait(3000);
-  await page.mouse.move(cx, cy); await wait(500); await page.mouse.click(cx, cy);
   const here = page.getByRole("button", { name: "Walk here" });
-  if (!await until(async () => (await here.count()) > 0, 8000)) throw new Error("no Walk here on the card");
+  for (const [x, y] of [[0, 0], [40, 30], [-50, 40], [60, -50], [-70, -40]]) {     // (the first may be a street)
+    await page.mouse.move(cx + x, cy + y); await wait(500); await page.mouse.click(cx + x, cy + y);
+    if (await until(async () => (await here.count()) > 0, 4000)) break;
+  }
+  if (!await here.count()) throw new Error("no Walk here on the card");
   const asked = await store("s.selectedBBL");
   await shot("6_card");
   await here.first().click(); await wait(6000); await shot("7_in_front");

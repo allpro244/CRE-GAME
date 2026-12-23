@@ -120,6 +120,20 @@ func run() -> void:
 					if k > 0.35 and k < 0.6: expect((-f.basis.z).angle_to(Vector3(0, 1, 0) - f.origin) < deg_to_rad(20), "the person is in view on the way at %.2f" % k)
 					was = f
 				expect(c.flight(a, b, 0.0, down).is_equal_approx(a) and c.flight(a, b, 1.0, down).is_equal_approx(b), "starts and ends where it should")
+	# put down in front of a building, the player is there at once, facing it and looking up it; and again from the street
+	var w := City.new()
+	w.cam = Camera3D.new(); w.add_child(w.cam)
+	w.sun = DirectionalLight3D.new(); w.add_child(w.sun)
+	root.add_child(w)
+	w.walk_flights = false
+	w.B = [{"ring": PackedVector2Array([Vector2(-10, -40), Vector2(10, -40), Vector2(10, -11), Vector2(-10, -11)]), "y0": 0.0, "y1": 60.0,
+		"aabb": AABB(Vector3(-10, 0, -40), Vector3(20, 60, 29)), "b": {"bbl": "1"}}]
+	for go in [{"at": Vector2(3, -8), "yaw": 0.0, "pitch": 0.6}, {"at": Vector2(40, 20), "yaw": 1.0, "pitch": 0.3}]:
+		w.set_walking(true, go)
+		expect(w.walking and w.hero.at.distance_to(Vector3(go.at.x, 0, go.at.y)) < 0.01 and w.yaw == go.yaw and w.walk_pitch == go.pitch,
+			"stands there facing and looking up: %s, %.2f, %.2f" % [w.hero.at, w.yaw, w.walk_pitch])
+	w.set_walking(false)
+	w.queue_free()
 	print("WALK DROP ", "ok" if failures == 0 else "%d failures" % failures)
 	d.free(); c.marks.free(); c.free()
 	quit(1 if failures else 0)

@@ -224,3 +224,9 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - About half the buses (25 of 55) get time to wait at a stop between lights; the rest only queue. Their stops are not
   matched to the shelters.
 - The cars' graphics-card time has not been measured on a real PC since they became one set (BENCH.md).
+
+## Walk mode (HERO.md), open since 2026-12-23
+- Things on roofs (planters, stair huts, tanks) are not solid: the player and the camera pass through them. Only the
+  building's own volumes, street furniture, trees and cars are (`hero.gd`).
+- Not judged on a real PC yet: the web view's cursor capture, a controller, how it feels, and the frame rate in the street
+  at the highest graphics. The player's own code took 0.19 ms a frame here.

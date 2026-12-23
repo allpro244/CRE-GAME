@@ -1,12 +1,11 @@
 # The city hero (the Rigger): a cable courier who crosses town on wrist-cast lines.
 # The model and its animations come from blender/hero_kit.py (assets/hero/hero.glb).
 #
-# In walk mode (F2) this is the body the player moves, seen over the shoulder:
-#   WASD move (Shift sprints, Ctrl walks)
-#   Space jump; on a wall, jump off it
-#   hold the right mouse button: cast a line to the wall ahead and swing; let go to fly
-#   run into a wall at speed: run up it; along it: run along it; reach the top: vault onto the roof
-#   drag to look around, wheel to bring the camera in or out
+# In walk mode this is the body the player moves. The mouse looks (walk_camera.gd), and everything goes by the view:
+#   WASD or arrows   move that way (Shift runs, Ctrl strolls)
+#   Space            jump; on a wall, off it
+#   right mouse      hold: cast a line to the wall ahead and swing; let go to fly
+#   run or jump into a wall: hold on to it. Forward climbs, back climbs down, the sides go along; at the top, onto the roof
 # Buildings are the city's own volumes (city.B: footprint ring, y0, y1); no physics engine.
 extends Node3D
 
@@ -37,6 +36,8 @@ var state := GROUND
 var facing := 0.0          # yaw the body faces (radians, Godot: 0 looks -Z)
 var grid := {}             # Vector2i -> [volume indices]
 var acc := 0.0
+var _was := Vector3.ZERO   # pos a step ago
+var at := Vector3.ZERO     # where the body is drawn (feet)
 
 # swing
 var anchor := Vector3.ZERO
@@ -224,6 +225,8 @@ func begin(c: Node, at: Vector3) -> void:
 		for k in props: n += props[k].size()
 		print("TRACE begin: %d furniture obstacles; asked for %s, standing at %s" % [n, at, pos])
 	pos.y = _support(pos, 3.0)
+	_was = pos
+	at = pos
 	vel = Vector3.ZERO
 	state = GROUND
 	facing = city.yaw
@@ -564,11 +567,18 @@ func _wish() -> Vector3:
 	if _key(KEY_S, "S", "KeyS") or _key(KEY_DOWN, "S", "ArrowDown"): v -= fwd
 	if _key(KEY_D, "D", "KeyD") or city.walk_key(KEY_RIGHT, "ArrowRight"): v += right
 	if _key(KEY_A, "A", "KeyA") or city.walk_key(KEY_LEFT, "ArrowLeft"): v -= right
-	return v.normalized() if v.length() > 0.01 else Vector3.ZERO
+	var pad: Vector2 = city.pad_stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y) if city.has_method("pad_stick") else Vector2.ZERO
+	v = v.normalized() + right * pad.x - fwd * pad.y
+	return v.limit_length(1.0) if v.length() > 0.01 else Vector3.ZERO
+
+
+func _running() -> bool:
+	return _key(KEY_SHIFT, "sprint", "ShiftLeft") or "ShiftRight" in city.walk_keys \
+		or (city.has_method("pad_down") and (city.pad_down(JOY_BUTTON_B) or city.pad_down(JOY_BUTTON_LEFT_STICK)))
 
 
 func _swing_held() -> bool:
-	return held.has("swing") or bool(city.drag_r)
+	return held.has("swing") or bool(city.drag_r) or "MouseRight" in city.walk_keys or (city.has_method("pad_trigger") and city.pad_trigger())
 
 
 # the wheel, from city.gd: nearer or further
@@ -591,15 +601,18 @@ func step(delta: float) -> void:
 		_update_fx(delta)
 		return
 	acc += min(delta, 0.1)
-	var jump_now := _key(KEY_SPACE, "jump", "Space")
+	var jump_now: bool = _key(KEY_SPACE, "jump", "Space") or (city.has_method("pad_down") and city.pad_down(JOY_BUTTON_A))
 	while acc >= STEP:
 		acc -= STEP
+		_was = pos
 		_physics(STEP, jump_now)
 		jump_now = false if state != GROUND else jump_now
+	# drawn between the last two steps, so a frame rate that does not divide 120 shows no stutter
+	at = _was.lerp(pos, acc / STEP) if _was.distance_to(pos) < 2.0 else pos
 	_orient(delta)
 	_animate(delta)
 	if tree:
-		if tree: tree.advance(min(delta, 0.1))
+		tree.advance(minf(delta, 0.1) * (clampf(vel.length() / 5.0, 0.0, 1.5) if state == WALL else 1.0))   # (still on a wall: held still)
 	_place_camera(delta, false)
 	_update_fx(delta)
 
@@ -625,7 +638,7 @@ func _physics(dt: float, jump_key: bool) -> void:
 		GROUND:
 			air_t = 0.0
 			var walk: bool = _key(KEY_CTRL, "walk", "ControlLeft") or "ControlRight" in city.walk_keys
-			var sprint: bool = _key(KEY_SHIFT, "sprint", "ShiftLeft") or "ShiftRight" in city.walk_keys
+			var sprint := _running()
 			if wish == Vector3.ZERO and perched and perch_gap > 0.75:
 				# idle near a roof's edge: walk up to the lip to crouch there
 				var f := Vector3(-sin(perch_yaw), 0, -cos(perch_yaw))
@@ -641,7 +654,7 @@ func _physics(dt: float, jump_key: bool) -> void:
 			vel = Vector3(h.x, 0, h.z)
 			pos += vel * dt
 			var n := _collide()
-			if n != Vector3.ZERO and h.length() > 4.5 and wish.dot(-n) > 0.75 and land_t > 0.4:
+			if n != Vector3.ZERO and sprint and h.length() > 4.5 and wish.dot(-n) > 0.75 and land_t > 0.4:
 				_start_wall(n, true)
 				return
 			var s := _support(pos, 0.6)
@@ -708,7 +721,13 @@ func _physics(dt: float, jump_key: bool) -> void:
 		WALL:
 			wall_t += dt
 			if climbing:
-				vel = Vector3(0, lerp(9.0, 6.0, clamp(wall_t / 2.5, 0.0, 1.0)), 0) - wall_n * 0.5
+				# held on to: forward goes up, back goes down, the sides go along, and letting go of the keys stops
+				var ahead := Vector3(-sin(city.yaw), 0, -cos(city.yaw))
+				var side_v := Vector3(cos(city.yaw), 0, -sin(city.yaw))
+				var along := Vector3(-wall_n.z, 0, wall_n.x)
+				if along.dot(side_v) < 0.0: along = -along
+				var goal := Vector3.UP * wish.dot(ahead) * (9.0 if _running() else 5.5) + along * wish.dot(side_v) * 4.0
+				vel = (vel + wall_n * vel.dot(-wall_n)).move_toward(goal, 40.0 * dt) - wall_n * 0.5
 			else:
 				var tan := Vector3(-wall_n.z, 0, wall_n.x)
 				if tan.dot(Vector3(vel.x, 0, vel.z)) < 0:
@@ -719,7 +738,11 @@ func _physics(dt: float, jump_key: bool) -> void:
 			var n := _collide()
 			if n == Vector3.ZERO:
 				# ran off the wall's end, or over its top: vault onto the roof if it is there
-				if pos.y + 0.8 >= wall_top:
+				if climbing and pos.y + 0.8 < wall_top:
+					# the wall ends here to the side: stay on it
+					pos = Vector3(_was.x, pos.y, _was.z)
+					vel = Vector3(0, vel.y, 0)
+				elif pos.y + 0.8 >= wall_top:
 					pos.y = wall_top
 					pos -= wall_n * 0.7
 					vel = -wall_n * 4.0
@@ -743,7 +766,7 @@ func _physics(dt: float, jump_key: bool) -> void:
 				air_t = 0.0
 				_anim("release_flip", true)
 				return
-			if (not climbing and wall_t > 2.2) or (climbing and wall_t > 6.0) or wish == Vector3.ZERO and wall_t > 0.6:
+			if not climbing and (wall_t > 2.2 or (wish == Vector3.ZERO and wall_t > 0.6)):
 				vel = wall_n * 3.0
 				pos += wall_n * 0.2
 				state = AIR
@@ -912,9 +935,6 @@ func _orient(delta: float) -> void:
 		look_target.global_position = aim
 	var cur := global_transform.basis.orthonormalized()
 	var q := cur.get_rotation_quaternion().slerp(b.get_rotation_quaternion(), min(1.0, delta * 10.0))
-	var at := pos
-	if state == WALL:
-		at = pos - wall_n * 0.0 + wall_n * 0.0
 	global_transform = Transform3D(Basis(q), at)
 
 
@@ -1098,7 +1118,9 @@ func hand_pos(s: String) -> Vector3:
 # ------------------------------------------------------------------ camera
 
 func _place_camera(delta: float, snap: bool) -> void:
-	if state == WALL:
+	# (the view is the player's: it only turns by itself once they have left it alone for a moment)
+	var idle: bool = Time.get_ticks_msec() / 1000.0 - float(city.walk_looked) > 1.2 if city.get("walk_looked") != null else true
+	if state == WALL and idle and not climbing:
 		# on a wall the camera swings round to the open side, a little off square
 		var back := Vector3(sin(city.yaw), 0, cos(city.yaw))
 		if back.dot(wall_n) < 0.5:
@@ -1107,7 +1129,7 @@ func _place_camera(delta: float, snap: bool) -> void:
 			city.yaw = lerp_angle(city.yaw, wy - side_k * 0.45, min(1.0, delta * 3.0))
 	# flying fast and not steering the camera: it swings round behind the travel and a little
 	# above, so the line, the hero and where he is going are all in the frame
-	if not snap and (state == SWING or state == AIR) and vel.length() > 9.0 and not (city.drag_l or city.drag_r):
+	if not snap and (state == SWING or state == AIR) and vel.length() > 9.0 and idle and not city.drag_l:
 		var hv := Vector3(vel.x, 0, vel.z)
 		if hv.length() > 4.0:
 			var k := 1.0 - exp(-delta * 1.6)

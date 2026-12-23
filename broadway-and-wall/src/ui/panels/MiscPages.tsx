@@ -9,6 +9,7 @@ import { usd } from "@/ui/format";
 import { useLeaveGame } from "@/ui/LeaveGame";
 import { CLOCK_LINE } from "@/ui/GameSetup";
 import { DESKS } from "@/ui/desks";
+import { LOOK_MAX, LOOK_MIN, lookSettings } from "@/godot/walk";
 import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Row } from "@/ui/panels/shared";
@@ -170,6 +171,24 @@ function ThemePicker() {
   );
 }
 
+/** Walking the streets: how the mouse turns the view (godot/walk.ts keeps both). */
+function WalkSettings() {
+  const [speed, setSpeed] = useState(lookSettings.speed());
+  const [invert, setInvert] = useState(lookSettings.invert());
+  return (
+    <>
+      <div className="page-section">Walking</div>
+      <div className="setting-row">
+        <div className="setting-text"><span style={{ fontWeight: 600 }}>Mouse speed</span></div>
+        <input type="range" aria-label="Mouse speed" min={LOOK_MIN} max={LOOK_MAX} step={0.05} value={speed}
+          onChange={(e) => { const v = Number(e.target.value); lookSettings.setSpeed(v); setSpeed(v); }} />
+        <span className="num" style={{ minWidth: 44, textAlign: "right" }}>{Math.round(speed * 100)}%</span>
+      </div>
+      <Toggle on={invert} set={(v) => { lookSettings.setInvert(v); setInvert(v); }} label="Invert look" detail="Push the mouse forward to look down." />
+    </>
+  );
+}
+
 export function SettingsPage() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -275,6 +294,7 @@ export function SettingsPage() {
         <button type="button" className={"btn" + (!diorama ? " btn-on" : "")} title="Plainer colours, without the blur." onClick={() => setDiorama(false)}>Plain</button>
       </div>
       </>)}
+      {GODOT && <WalkSettings />}
       <VideoSettings />
       <div className="page-section" style={{ marginTop: 18 }}
         title={"The keys that move the clock do nothing while a card waits for your answer.\n\n"

@@ -5,13 +5,14 @@
 //! WHY AN ANSWER HERE CAN'T GO STALE: `reads` lists every number and name of the game that these answers are worked out
 //! of (`Shelf::of`, `Sheet::of` on a building, `going_rate_on`, `writers`, `name_limit`). A tape is used only where
 //! that list is, bit for bit, the one it was made on, checked at every ask, so a book written, a loan signed or a lender
-//! failing in the middle of a month starts a new tape. With debug checks on every answer is worked out again and compared.
+//! failing in the middle of a month starts a new tape. Under `still` it is checked once, as nothing can write the game
+//! then. With debug checks on, the list is compared at every ask all the same, and every answer worked out again.
 //! A new fact read by one of those functions must be added to `reads`: those checks fail where it is not.
 use crate::state::types::{Econ, GameState};
 use crate::state::{JsMap, JsNum};
 use super::quote::{self, Product, Sheet, Shelf};
 use super::{rivaldebt, tables as T};
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -61,22 +62,40 @@ fn reads(s: &GameState, put: &mut impl FnMut(u64) -> bool) -> bool {
         && px.is_some_and(|m| put(m.0.len() as u64) && m.0.iter().all(|(k, x)| text(k, put) && put(x.fund.0.to_bits()) && put(x.opex.0.to_bits()) && map(Some(&x.el), put) && map(Some(&x.cap), put)))
 }
 
+thread_local! {
+    /// The game `still` holds (its address) and which hold it is; the holds given out so far.
+    static HELD: Cell<(usize, u64)> = const { Cell::new((0, 0)) };
+    static HOLDS: Cell<u64> = const { Cell::new(0) };
+}
+/// Nothing writes the game while this stands: it borrows it, so the compiler says so. The tape is compared with the game
+/// once in that time and not at every ask.
+pub(super) struct Still<'a>((usize, u64), std::marker::PhantomData<&'a GameState>);
+impl Drop for Still<'_> { fn drop(&mut self) { HELD.set(self.0); } }
+pub(super) fn still(s: &GameState) -> Still<'_> {
+    let (was, at) = (HELD.get(), s as *const GameState as usize);
+    if was.0 != at { HOLDS.set(HOLDS.get() + 1); HELD.set((at, HOLDS.get())); }
+    Still(was, std::marker::PhantomData)
+}
+
 /// The tape for the game as it stands. None where a lender's price is not on the books (it is then worked out of more
 /// of the game than `reads` lists): the caller works everything out afresh.
 pub(super) fn tape(s: &GameState) -> Option<Rc<Tape>> {
-    thread_local! { static LAST: RefCell<Option<Rc<Tape>>> = const { RefCell::new(None) }; }
+    // the last tape, and the hold it was compared under (0: under none)
+    thread_local! { static LAST: RefCell<(Option<Rc<Tape>>, u64)> = const { RefCell::new((None, 0)) }; }
+    let hold = match HELD.get() { (at, n) if at == s as *const GameState as usize => n, _ => 0 };
     LAST.with(|last| {
-        let mut last = last.borrow_mut();
+        let (last, under) = &mut *last.borrow_mut();
         if let Some(t) = last.as_ref() {
-            let mut at = 0;
-            if reads(s, &mut |w| { let same = t.made_on.get(at) == Some(&w); at += 1; same }) && at == t.made_on.len() { return Some(t.clone()); }
+            let same = || { let mut at = 0; reads(s, &mut |w| { let same = t.made_on.get(at) == Some(&w); at += 1; same }) && at == t.made_on.len() };
+            if hold != 0 && *under == hold { debug_assert!(same()); return Some(t.clone()); }
+            if same() { *under = hold; return Some(t.clone()); }
         }
         let px = s.econ.deskPx.as_ref()?;
         if T::PRODUCT_ROWS.iter().any(|r| px.get(r.1).is_none()) { return None; }
         let mut made_on = Vec::with_capacity(last.as_ref().map_or(0, |t| t.made_on.len()));
         if !reads(s, &mut |w| { made_on.push(w); true }) { return None; }
         let t = Rc::new(Tape { made_on, writers: Default::default(), sheets: Default::default(), shelves: Default::default(), name_limits: Default::default(), going: Default::default() });
-        *last = Some(t.clone());
+        (*last, *under) = (Some(t.clone()), hold);
         Some(t)
     })
 }

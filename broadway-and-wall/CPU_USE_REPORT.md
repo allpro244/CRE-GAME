@@ -736,9 +736,27 @@ shelf, each lender's limit and the going rate at each leverage until something t
   every answer is worked out again and compared.
 - **A lender that can't beat the best offer so far isn't sized** (`Sheet::at_most`, which was already there).
 
-| Great City at year 20, three months, one core, cloud host, relative only | before | this |
+| Great City at year 20, one core, cloud host, relative only | before | this |
 |---|---|---|
-| a month | 1,748 ms | 1,570 ms |
+| instructions in a month (callgrind, month 243) | 9.85 billion | 9.59 billion (2.7% less) |
+
+(First written here as 10% of the time. That was one timing run; two later ones gave about 5%, and the count, which does not
+swing with the machine, is the one to go by.)
 
 The same game: 264 months of City and Great City are byte for byte main's on one core and on four, and the engine's
 regress, height and land tests pass with every debug check on.
+
+## 28. The lenders' tape compared once while nothing can write the game (2026-12-23)
+
+Comparing the tape with the game at every ask was itself 5% of a month: thousands of asks, each reading every lender's
+numbers and names. `lendtape::still(s)` is a guard that borrows the game, so while it stands the compiler lets nothing write
+it, and the tape is compared at the first ask under it only. It stands over one look of a firm's at a deal, one lender's
+search, and one lane's share of a read-only step. With debug checks on every ask compares as before.
+
+| Great City at year 20, one core, cloud host, relative only | before | this |
+|---|---|---|
+| instructions in a month (callgrind, month 243) | 9.59 billion | 9.13 billion (4.8% less) |
+
+Tried beside it and left out: the borrower, lender and lot names of the big maps packed into one number each (nothing beyond
+the noise in either count or time), the city's loans indexed by borrower, and a talk's two sides as an enum (both did more
+work in all than they saved).

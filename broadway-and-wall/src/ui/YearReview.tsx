@@ -66,7 +66,7 @@ export default function YearReview() {
           ["Leases signed", r.leases],
         ]} />
         {(r.street.deal || r.street.failed.length > 0 || r.street.raised.length > 0 || r.passed || r.passedBy) && <Facts head={["Competitors"]} rows={[
-          r.street.deal && ["Largest purchase", `${r.street.deal.buyer}, ${r.street.deal.address}, ${usd(r.street.deal.price)}`],
+          r.street.deal && ["Largest buy", `${r.street.deal.buyer}, ${r.street.deal.address}, ${usd(r.street.deal.price)}`],
           r.street.failed.length > 0 && ["Bankrupt", r.street.failed.join(", ")],
           r.street.raised.length > 0 && ["New", r.street.raised.join(", ")],
           r.passed ? ["You passed", r.passed] : r.passedBy && ["Passed you", r.passedBy],

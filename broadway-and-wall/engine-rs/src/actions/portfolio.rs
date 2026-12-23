@@ -79,18 +79,18 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
     if let Some(ps) = &s.portfolioSale {
         let buyer = ps.bids.first().map(|b| b.name.clone());
         return Outcome::err(if ps.unsolicited == Some(true) {
-            format!("{} has bid for {} of your buildings as one package. Accept or decline it before you list a package of your own. Only one at a time.",
+            format!("{} has an open bid on {} of your buildings as a package. Accept or decline it before you list your own. One package at a time.",
                 buyer.unwrap_or_else(|| "A buyer".into()), ps.bbls.len())
-        } else { "You already have a package for sale. Only one at a time.".into() });
+        } else { "You already have a package for sale. One at a time.".into() });
     }
     let mut clean: Vec<String> = Vec::new();
     for b in bbls { if !clean.contains(b) { clean.push(b.clone()); } }
     clean.retain(|b| s.holdings.get(b).is_some());
     if mixes_vehicles(s, &clean) {
-        return Outcome::err("You cannot mix the fund's buildings and your own in one package: it is a conflict with the fund's investors. Sell the fund's buildings separately.");
+        return Outcome::err("Fund buildings and your own cannot sell in one package: conflict with the fund's investors. Sell the fund's buildings separately.");
     }
     if clean.iter().any(|b| partner_share(s, s.holdings.get(b).unwrap()) > 0.0) {
-        return Outcome::err("One building has a JV partner with consent rights. Sell it alone or buy them out first.");
+        return Outcome::err("One building has a JV partner with consent rights. Sell it alone or buy the partner out first.");
     }
     if clean.len() < 2 { return Outcome::err("A package needs at least two buildings."); }
     if clean.iter().any(|b| s.workouts.as_ref().is_some_and(|w| w.get(b).is_some())) {
@@ -98,13 +98,13 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
     }
     let cranes = clean.iter().filter(|b| s.developments.get(b).is_some()).count();
     if cranes > 0 {
-        return Outcome::err(if cranes == 1 { "One of these has a crane on site. Finish it first or leave it out.".to_string() }
-            else { format!("{cranes} of these have cranes on site. Finish them first or leave them out.") });
+        return Outcome::err(if cranes == 1 { "1 of these is under construction. Finish it first or leave it out.".to_string() }
+            else { format!("{cranes} of these are under construction. Finish them first or leave them out.") });
     }
     let (sum_parts, indicative, depth) = portfolio_quote_depth(s, p, &clean);
-    if ask <= 0.0 { return Outcome::err("Name a price."); }
+    if ask <= 0.0 { return Outcome::err("Enter a price."); }
     if depth == 0 {
-        return Outcome::err(format!("No firm in town can pay for a {} package. Sell the buildings one by one, or wait for a bigger buyer.", money(sum_parts)));
+        return Outcome::err(format!("No firm in the city can pay for a {} package. Sell the buildings individually or wait for a larger buyer.", money(sum_parts)));
     }
     for b in &clean { if let Some(h) = s.holdings.get_mut(b) { if h.sale.is_some() { h.sale = None; } } }
     s.portfolioSale = Some(PortfolioSale { bbls: clean.clone(), ask: JsNum(round(ask)), listedM: s.month, sumOfParts: JsNum(sum_parts), bids: Vec::new(), unsolicited: None });
@@ -113,31 +113,31 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
     let book = portfolio_settlement(s, p, &clean, round(ask));
     let pledged = book.release + book.facility_due;
     let n = clean.len();
-    let text = format!("Package listed · {n} buildings · asking {} against {} appraised one by one: {}. {depth} firm{} in town can pay for it. {}{}The listing ends in {} months without a bid.",
+    let text = format!("Package listed · {n} buildings · asking {}, individual appraisals {}: {}. {depth} firm{} in the city can pay for it. {}{}Listing expires in {} months without a bid.",
         money(ask), money(sum_parts),
-        if ask >= sum_parts { "a premium".to_string() } else { format!("{}% below that", to_fixed((1.0 - ask / sum_parts) * 100.0, 0)) },
+        if ask >= sum_parts { "at or above appraisal".to_string() } else { format!("{}% under", to_fixed((1.0 - ask / sum_parts) * 100.0, 0)) },
         if depth == 1 { "" } else { "s" },
-        if rich_ask { format!("The price is above what buyers are likely to pay ({}), so expect few bids. ", money(indicative)) }
-        else if eager >= 0.95 { "Priced at what buyers are likely to pay. Expect a bid within three months. ".to_string() } else { String::new() },
+        if rich_ask { format!("Ask is over the likely price ({}), so expect few bids. ", money(indicative)) }
+        else if eager >= 0.95 { "Ask is at the likely price. Expect a bid within 3 months. ".to_string() } else { String::new() },
         if pledged > 0.0 {
-            format!("{} goes to the portfolio facility at closing to release the pledged buildings (each one's share plus a premium{}). ", money(pledged),
-                if book.facility_due > 0.0 { format!(", and the whole facility once it holds fewer than {FACILITY_MIN_ASSETS} buildings") } else { String::new() })
+            format!("Pays the portfolio facility {} at closing to release the pledged buildings (allocated balance plus release premium{}). ", money(pledged),
+                if book.facility_due > 0.0 { format!(", and the full balance once it holds fewer than {FACILITY_MIN_ASSETS} buildings") } else { String::new() })
         } else { String::new() },
         crate::fmt::number_to_string(RUN_M));
     news(s, NewsItemKind::Info, text);
-    said(if rich_ask { "Listed. Your price is above what buyers are likely to pay." } else { "Listed." })
+    said(if rich_ask { "Listed. Ask is over the likely price." } else { "Listed." })
 }
 
 /// portfolio.ts repricePortfolio(s, ask).
 fn reprice_portfolio(s: &mut GameState, ask: f64) -> Outcome {
     let Some(ps) = s.portfolioSale.as_mut() else { return Outcome::err("You have no package for sale.") };
-    if ps.unsolicited == Some(true) { return Outcome::err("They came to you, so there is no asking price to change. Counter or decline."); }
-    if ask <= 0.0 { return Outcome::err("Name a price."); }
+    if ps.unsolicited == Some(true) { return Outcome::err("This is an unsolicited bid, so there is no asking price to change. Counter or decline."); }
+    if ask <= 0.0 { return Outcome::err("Enter a price."); }
     let old = ps.ask.0;
     ps.ask = JsNum(round(ask));
     if ask > old * 1.02 {
         ps.bids = Vec::new();
-        news(s, NewsItemKind::Warn, format!("Package asking price raised to {}. Any bids are withdrawn.", money(ask)));
+        news(s, NewsItemKind::Warn, format!("Package asking price raised to {}. Open bids withdrawn.", money(ask)));
     } else {
         ps.listedM = JsNum(s.month.0 - 1.0);
         news(s, NewsItemKind::Info, format!("Package repriced to {}.", money(ask)));
@@ -148,7 +148,7 @@ fn reprice_portfolio(s: &mut GameState, ask: f64) -> Outcome {
 /// The bid a decision is about: the bidder named, or the best one where nobody is.
 fn bid_of(s: &GameState, who: &str) -> Result<(usize, PortfolioSaleBidsItem), String> {
     let bids = s.portfolioSale.as_ref().map(|ps| ps.bids.as_slice()).unwrap_or_default();
-    if bids.is_empty() { return Err("There is no live bid.".into()); }
+    if bids.is_empty() { return Err("No open bid.".into()); }
     if who.is_empty() { return Ok((0, bids[0].clone())); }
     bids.iter().position(|b| b.name == who).map(|i| (i, bids[i].clone())).ok_or_else(|| format!("{who} is no longer bidding for the package."))
 }
@@ -157,7 +157,7 @@ fn bid_of(s: &GameState, who: &str) -> Result<(usize, PortfolioSaleBidsItem), St
 /// (its bid stands, final) or, a limit's room again past it, a goodbye.
 fn counter_portfolio(s: &mut GameState, price: f64, who: &str) -> Outcome {
     let (at, best) = match bid_of(s, who) { Ok(x) => x, Err(e) => return Outcome::err(e) };
-    if best.countered == Some(true) { return Outcome::err("Already countered once."); }
+    if best.countered == Some(true) { return Outcome::err("Already countered. One counter per bid."); }
     let stretch = price / max(1.0, best.price.0);
     if stretch <= 1.005 { return Outcome::err("That is their final price. Accept or decline."); }
     s.portfolioSale.as_mut().unwrap().bids[at].countered = Some(true);
@@ -168,17 +168,17 @@ fn counter_portfolio(s: &mut GameState, price: f64, who: &str) -> Outcome {
         bids[at].price = JsNum(meet);
         // a raise can put it ahead of the others: highest first, as each month leaves them
         crate::month::firmops::js_sort_by(bids, |a, b| b.price.0 - a.price.0);
-        news(s, NewsItemKind::Deal, format!("{} raised its package bid to {}. Final.", best.name, money(meet)));
+        news(s, NewsItemKind::Deal, format!("{} raised its package bid to {}, final.", best.name, money(meet)));
         return said("Bid raised.");
     }
     let over = (stretch - limit) / max(0.01, limit - 1.0);
     if over < 1.0 {
-        news(s, NewsItemKind::Warn, format!("{} declined {}; holds at {}, final.", best.name, money(price), money(best.price.0)));
+        news(s, NewsItemKind::Warn, format!("{} declined {}, holds at {}, final.", best.name, money(price), money(best.price.0)));
         return said("Bid held.");
     }
     s.portfolioSale.as_mut().unwrap().bids.retain(|b| b.name != best.name);
-    news(s, NewsItemKind::Warn, format!("{} withdrew from the package rather than pay {}.", best.name, money(price)));
-    said("Bidder walked.")
+    news(s, NewsItemKind::Warn, format!("{} withdrew its package bid after a {} counter.", best.name, money(price)));
+    said("Bidder withdrew.")
 }
 
 /// portfolio.ts acceptPortfolioBid(s, parcels, who): the bid named closes (the best, where none is). Every deed settles on its own leg of
@@ -194,11 +194,11 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         None => s.rivals.iter().position(|r| r.failedM.is_none() && r.name == bid.name),
     };
     let Some(wi) = firm0.filter(|&i| s.rivals[i].failedM.is_none()) else {
-        return Outcome::err(format!("{} is no longer in business, so nobody can close this purchase.", bid.name));
+        return Outcome::err(format!("{} is out of business and cannot close.", bid.name));
     };
     let live0: Vec<String> = ps.bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
     if !crate::month::room::package_room(s, &s.rivals[wi], live0.len() as f64) {
-        return Outcome::err(format!("{} has taken on other deals since it bid and cannot take on this package now.", bid.name));
+        return Outcome::err(format!("{} has taken on other deals since it bid and has no capacity for this package.", bid.name));
     }
     if !crate::month::portfolio::package_can_close(s, p, wi, &live0, bid.price.0, false) {
         return Outcome::err(format!("{} can no longer pay {} for the package.", bid.name, money(bid.price.0)));
@@ -227,10 +227,10 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         }
         out
     };
-    if book.total_mark <= 0.0 { *s = keep; return Outcome::err("There is nothing left in that package."); }
+    if book.total_mark <= 0.0 { *s = keep; return Outcome::err("No buildings left in that package."); }
     if mixes_vehicles(s, &live) {
         *s = keep;
-        return Outcome::err("This package now mixes the fund's buildings and your own: a conflict with the fund's investors. Withdraw it and sell each building separately.");
+        return Outcome::err("This package now mixes fund buildings and your own: conflict with the fund's investors. Withdraw it and sell each building separately.");
     }
     let into_fund = !live.is_empty() && on_fund_book(s, &live[0]);
     let exchange = !into_fund;
@@ -290,7 +290,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         cash_to_you -= book.facility_due;
         crate::month::fund::log_books(s, "sold", -book.facility_due);
         let lender = s.facility.as_ref().unwrap().lender.clone();
-        news(s, NewsItemKind::Warn, format!("{} from the package sale repaid the {} facility in full: it held fewer than {FACILITY_MIN_ASSETS} buildings at closing.", money(book.facility_due), lender));
+        news(s, NewsItemKind::Warn, format!("{} of package sale proceeds repaid the {} facility in full: fewer than {FACILITY_MIN_ASSETS} buildings pledged at closing.", money(book.facility_due), lender));
         s.facility = None;
     }
     while s.exits.len() > 200 { s.exits.remove(0); }
@@ -325,12 +325,12 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
     s.portfolioSale = None;
     let text = format!("Package sold: {} buildings to {} at {}, {}{}", live.len(), bid.name, money(price),
         if into_fund {
-            format!("{} to the fund after loans are paid off. {}", money(to_fund), if cash_to_you < 0.0 { format!("{} of your own went to the facility. ", money(-cash_to_you)) } else { String::new() })
-        } else { format!("{} to you after loans are paid off. ", money(cash_to_you)) },
+            format!("{} to the fund after loan payoffs. {}", money(to_fund), if cash_to_you < 0.0 { format!("{} of your cash went to the facility. ", money(-cash_to_you)) } else { String::new() })
+        } else { format!("{} to you after loan payoffs. ", money(cash_to_you)) },
         if exchange && tax_total > 0.0 {
-            format!("1031 exchange open: buy {} of property by {} to defer all the tax; any shortfall is taxed (up to {}).", money(price),
+            format!("1031 exchange open: buy {} of property by {} to defer all the tax. Any shortfall is taxed, up to {}.", money(price),
                 crate::month::econ::month_label(s.month.0 + crate::month::tables::EXCHANGE_WINDOW_M), money(tax_total))
-        } else if tax_total > 0.0 { format!("{} of tax withheld.", money(tax_total)) } else { "No gain, no tax.".to_string() });
+        } else if tax_total > 0.0 { format!("Tax withheld {}.", money(tax_total)) } else { "No taxable gain.".to_string() });
     news(s, NewsItemKind::Deal, text);
     crate::month::sale::sweep_loc_idle_cash(s, true);
     said("Package sold.")
@@ -345,14 +345,14 @@ fn list_street_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask_override
     let mut clean: Vec<String> = Vec::new();
     for b in bbls { if !clean.contains(b) { clean.push(b.clone()); } }
     clean.retain(|b| s.holdings.get(b).is_some() && !s.listings.iter().any(|l| &l.bbl == b));
-    if clean.len() < 2 { return Outcome::err("A package needs at least two buildings you own and have not already listed."); }
+    if clean.len() < 2 { return Outcome::err("A package needs at least two buildings you own that are not already listed."); }
     if s.portfolios.as_ref().is_some_and(|v| v.iter().any(|x| x.player == Some(true))) { return Outcome::err("A package is already listed. One at a time."); }
     let crossed = clean.iter().filter(|b| s.facility.as_ref().is_some_and(|f| f.bbls.contains(b))).count();
     if crossed > 0 { return Outcome::err(format!("{crossed} of these {} pledged to your portfolio facility. Release {} first, or sell them individually.", if crossed == 1 { "is" } else { "are" }, if crossed == 1 { "it" } else { "them" })); }
     let in_workout = clean.iter().filter(|b| s.workouts.as_ref().is_some_and(|w| w.get(b).is_some())).count();
     if in_workout > 0 { return Outcome::err(format!("{in_workout} of these {} in workout. Settle {} first.", if in_workout == 1 { "has a loan" } else { "have loans" }, if in_workout == 1 { "it" } else { "them" })); }
     let gross = crate::month::portfolios::gross_of(s, p, &clean);
-    if gross <= 0.0 { return Outcome::err("Those parcels have no package value."); }
+    if gross <= 0.0 { return Outcome::err("Those parcels have no appraised value."); }
     let guide = round(gross / 1000.0) * 1000.0;
     let ask = match ask_override { Some(a) if a > 0.0 => round(a / 1000.0) * 1000.0, _ => guide };
     let id = s.nextPortfolioId.map_or(1.0, |v| v.0) + 1.0;
@@ -364,8 +364,8 @@ fn list_street_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask_override
     });
     for b in &clean { if let Some(h) = s.holdings.get_mut(b) { h.inPackage = Some(true); } }
     let n = clean.len();
-    news(s, NewsItemKind::Deal, format!("Package listed · {n} buildings · {}. Appraised {}; it sells for what a buyer who can pay the whole price offers.", book_money(ask), book_money(gross)));
-    said(format!("{n} buildings offered as one package at {}.", book_money(ask)))
+    news(s, NewsItemKind::Deal, format!("Package listed · {n} buildings · {}, appraised {}.", book_money(ask), book_money(gross)));
+    said(format!("{n}-building package listed at {}.", book_money(ask)))
 }
 
 /// portfoliosale.ts withdrawPortfolio(s, id): your package off the street, its deeds out of it.
@@ -385,11 +385,11 @@ fn buy_portfolio(s: &mut GameState, p: &P, id: &str, price: Option<f64>) -> Outc
     let Some(pf) = s.portfolios.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).cloned() else { return Outcome::err("That package is no longer available.") };
     if pf.player == Some(true) { return Outcome::err("That package is no longer available."); }
     let struck = round(price.unwrap_or(pf.ask.0));
-    if struck <= 0.0 { return Outcome::err("Name a price."); }
+    if struck <= 0.0 { return Outcome::err("Enter a price."); }
     let closing = round(struck * crate::month::tables::BUY_CLOSING);
     let purse = { let mut snap = TownSnap::new(s, p); let mut dv = DeskViews::new(p); crate::month::credit::fundable_now(s, &mut dv, p, &mut snap, true) };
     if purse < struck + closing {
-        return Outcome::err(format!("You are {} short, counting cash and your line of credit. Packages are sold for cash only.", book_money(struck + closing - purse)));
+        return Outcome::err(format!("You are {} short, including your line of credit. Packages sell for cash only.", book_money(struck + closing - purse)));
     }
     let seller_name = pf.sellerId.as_ref().and_then(|sid| s.rivals.iter().find(|r| &r.id == sid)).map(|r| r.name.clone())
         .or_else(|| pf.sellerLender.clone()).unwrap_or_else(|| "a receiver".into());
@@ -402,7 +402,7 @@ fn buy_portfolio(s: &mut GameState, p: &P, id: &str, price: Option<f64>) -> Outc
         let share = max(1000.0, round(struck * (v / tot)));
         let o = super::purchase::Opts { entity: false, no_exchange: true, receiver_for: receiver_for.clone() };
         if let Err(e) = super::purchase::execute_purchase(&mut cur, p, b, share, "cash", true, 1.0, &o) {
-            return Outcome::err(format!("Not every building could be transferred ({e}). Nothing was bought."));
+            return Outcome::err(format!("Not every deed could transfer ({e}). Nothing was bought."));
         }
         if let (Some(bk), Some(lender)) = (pf.reoBooks.as_ref().and_then(|m| m.get(b)).cloned(), pf.sellerLender.as_deref()) {
             crate::month::portfolios::settle_reo_sale(&mut cur, b, Some(lender), Some(bk.reoBook.0), bk.reoLoss.map(|v| v.0), bk.reoShare.map(|v| v.0), share);
@@ -415,11 +415,11 @@ fn buy_portfolio(s: &mut GameState, p: &P, id: &str, price: Option<f64>) -> Outc
     let deeds: Vec<(String, f64)> = conveyed.iter().filter(|(b, _)| cur.holdings.get(b).is_some_and(|h| h.fundOwned != Some(true))).cloned().collect();
     if !deeds.is_empty() { crate::month::sale::apply_exchange_replacement(&mut cur, &deeds, &format!("the {n}-building package")); }
     if let Some(v) = cur.portfolios.as_mut() { v.retain(|x| x.id != id); }
-    let text = format!("Package bought · {n} buildings from {seller_name} · {}. Appraised {} ({}% discount).", book_money(struck), book_money(pf.gross.0),
+    let text = format!("Package bought · {n} buildings from {seller_name} · {}, appraised {} ({}% discount).", book_money(struck), book_money(pf.gross.0),
         to_fixed((1.0 - struck / max(1.0, pf.gross.0)) * 100.0, 0));
     news(&mut cur, NewsItemKind::Deal, text);
     *s = cur;
-    said(format!("{n} buildings bought in one closing for {}.", book_money(struck)))
+    said(format!("{n} buildings bought for {}.", book_money(struck)))
 }
 
 /// portfoliosale.ts bookReservation: what a receiver takes for the book (88% of ask for a desk's, 92% a fund's).
@@ -434,21 +434,21 @@ fn offer_street_book(s: &mut GameState, p: &P, id: &str, price: f64) -> Outcome 
     let Some(pf) = s.portfolios.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).cloned() else { return Outcome::err("That package is no longer available.") };
     if pf.player == Some(true) { return Outcome::err("That package is no longer available."); }
     let px = round(price);
-    if px <= 0.0 { return Outcome::err("Name a price."); }
+    if px <= 0.0 { return Outcome::err("Enter a price."); }
     let reservation = book_reservation(&pf);
     let ask = pf.ask.0;
     if px >= ask { return buy_portfolio(s, p, id, Some(ask)); }
     if px >= reservation { return buy_portfolio(s, p, id, Some(px)); }
-    if let Some(tk) = &pf.talks { if tk.r#final == Some(true) && px < tk.theirPrice.0 { return Outcome::err(format!("They said {} was final.", book_money(tk.theirPrice.0))); } }
+    if let Some(tk) = &pf.talks { if tk.r#final == Some(true) && px < tk.theirPrice.0 { return Outcome::err(format!("Their final price is {}.", book_money(tk.theirPrice.0))); } }
     let insult = min(round(reservation * 0.82), round(ask * NEVER_INSULTING_SHARE));
-    if px < insult { return Outcome::err("Too far below their price. They will wait for the next quarterly cut."); }
+    if px < insult { return Outcome::err("Offer too low. Seller will wait for the next quarterly price cut."); }
     let prev = pf.talks.as_ref().map_or(ask, |tk| tk.theirPrice.0);
     let theirs = max(reservation, round((prev + px) / 2.0));
     let fin = pf.talks.is_some();
     let m = s.month;
     let Some(live) = s.portfolios.as_mut().and_then(|v| v.iter_mut().find(|x| x.id == id)) else { return Outcome::err("That package is no longer available.") };
     live.talks = Some(PortfolioListingTalks { yourPrice: JsNum(px), theirPrice: JsNum(theirs), openedM: m, r#final: Some(fin) });
-    said(if fin { format!("They will take {} and that is the last number.", book_money(theirs)) } else { format!("They come back at {}.", book_money(theirs)) })
+    said(if fin { format!("Seller's final price is {}.", book_money(theirs)) } else { format!("Seller countered at {}.", book_money(theirs)) })
 }
 
 /// An action TypeScript runs on the state it is handed: done, it keeps the month's noted reserves (Outcome.keep).
@@ -581,7 +581,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         "acceptStreetBook" => {
             let id = super::text(a, 0);
             match s.portfolios.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).and_then(|x| x.talks.as_ref()).map(|tk| tk.theirPrice.0) {
-                None => Outcome::err("No counter on the table."),
+                None => Outcome::err("No open counter."),
                 Some(px) => lots::with_parcels(|p| buy_portfolio(s, p, &id, Some(px))),
             }
         }

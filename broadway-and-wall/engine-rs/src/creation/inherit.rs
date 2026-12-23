@@ -145,8 +145,8 @@ pub fn inherit_portfolio(s: &mut GameState, parcels: &JsMap<ParcelRecord>) -> Ve
         let debt = took.iter().fold(0.0, |a, b| a + s.holdings.get(b).unwrap().loan.val().map_or(0.0, |l| l.balance.0));
         let money = crate::month::demand::money;
         let addrs: Vec<String> = took.iter().map(|b| parcels.get(b).unwrap().address.clone()).collect();
-        let paper = if debt > 0.0 { format!("with {} newly borrowed from {}", money(debt), prod.lender) } else { "with no debt".to_string() };
-        let text = format!("The family's buildings come with you: {}. Appraised at {}, {paper}. The tenants, their deposits and the roofs are yours now.", addrs.join(", "), money(total));
+        let paper = if debt > 0.0 { format!("new loan of {} from {}", money(debt), prod.lender) } else { "no debt".to_string() };
+        let text = format!("Inherited buildings: {}. Appraised at {}, {paper}. Leases and tenant deposits transfer to you.", addrs.join(", "), money(total));
         s.news.push(NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     }
     took

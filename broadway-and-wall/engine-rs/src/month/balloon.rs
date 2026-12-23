@@ -91,9 +91,9 @@ pub fn collateral_haircut_why(h: &Holding, month: f64, e: &Econ, rec: &ParcelRec
             let label = T::INDUSTRY_LABEL.iter().find(|x| x.0 == sec).map_or("", |x| x.1).to_lowercase();
             Some(format!("{}% of the rent comes from {label} tenants{}", pc(share), if stressed > 0.25 { ", and that industry is shrinking" } else { "" }))
         }
-        else if conc_hit > 0.03 && roll_hit > 0.03 { Some(format!("one tenant has {}% of the let space and {}% of it is on leases ending within two years", pc(conc), pc(roll_share))) }
-        else if conc_hit > 0.03 { Some(format!("one tenant has {}% of the let space", pc(conc))) }
-        else if roll_hit > 0.03 { Some(format!("{}% of the let space is on leases ending within two years", pc(roll_share))) }
+        else if conc_hit > 0.03 && roll_hit > 0.03 { Some(format!("one tenant has {}% of the leased space and {}% of the leased space expires within 2 years", pc(conc), pc(roll_share))) }
+        else if conc_hit > 0.03 { Some(format!("one tenant has {}% of the leased space", pc(conc))) }
+        else if roll_hit > 0.03 { Some(format!("{}% of the leased space expires within 2 years", pc(roll_share))) }
         else { None };
     (mult, why)
 }
@@ -172,8 +172,8 @@ pub fn over_roll_limit(s: &GameState, old: &Loan, lad: &Ladder) -> Option<(f64, 
 /// "Alden Savings & Trust at 7.90%, 2.10 points more than this loan"
 pub fn offer_words(old: &Loan, lad: &Ladder, jump: f64) -> String {
     let (fx, mixed) = (crate::fmt::to_fixed, lad.product.floating != floats(old));
-    format!("{} at {}%{}, {} points more than this loan{}", lad.product.lender, fx(lad.rate_pct, 2), if lad.product.floating { " floating" } else { "" },
-        fx(jump / 100.0, 2), if mixed { " once fixed and floating are put on the same footing" } else { "" })
+    format!("{} at {}%{}, {} points above the current rate{}", lad.product.lender, fx(lad.rate_pct, 2), if lad.product.floating { " floating" } else { "" },
+        fx(jump / 100.0, 2), if mixed { " on a fixed-rate basis" } else { "" })
 }
 
 /// debt.ts balloonLadder: the desk that renews, what it writes (nothing under the smallest loan written), at the rate

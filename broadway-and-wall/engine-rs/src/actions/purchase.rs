@@ -49,13 +49,13 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         Some(prod)
     };
     let entity = o.entity;
-    if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Err("That land is under a ground lease. Not for sale as freehold.".into()); }
+    if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Err("That land is under a ground lease. Not for sale fee simple.".into()); }
     if crate::month::listings::is_civic_land(s, bbl) { return Err("The city took that lot for a public project. Not for sale.".into()); }
     let Some(rec) = ({ let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) }) else { return Err("Unknown parcel.".into()) };
     if s.holdings.get(bbl).is_some() { return Err("You already own it.".into()); }
     if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Err("That lot is part of a larger site now. Not for sale on its own.".into()); }
     if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl && j.orphaned != Some(true)) {
-        return Err("Crane on site: another owner is building. Not for sale until it completes or goes to a receiver.".into());
+        return Err("Another owner is building here. Not for sale until the job completes or goes to a receiver.".into());
     }
     // (a sale the owner does not choose, its lender's or a court's, ends the contract)
     if !s.listings.iter().any(|l| l.bbl == bbl && (l.distress == Some(true) || l.receiverFor.is_some())) && o.receiver_for.is_none() {
@@ -70,13 +70,13 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         let why = if mn > 0.0 && price * pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0) < mn {
             format!("Their minimum loan is {}; this building is too small. ", money(mn))
         } else if !qt::window_open(s, &prod) { "They are not lending this month. ".to_string() } else { "The building does not meet their lending terms. ".to_string() };
-        return Err(format!("{} will not lend on this. {why}Pay all cash or try another lender.", prod.lender));
+        return Err(format!("{} will not lend on this deal. {why}Pay all cash or try another lender.", prod.lender));
     }
     let raise = if from_fund { 0.0 } else { fundable(s, p) };
     let sq = buy::split_cheques(s, bq.equity, split, raise);
     if sq.fund_short {
-        return Err(if co_share != 0.0 { format!("The fund's {}% of this deal is {}, more than its cash and what its investors still have to pay in.", pct(co_share), money(sq.fund_part)) }
-            else { format!("This deal needs {} from the fund, more than it has to spend.", money(bq.equity)) });
+        return Err(if co_share != 0.0 { format!("The fund's {}% of this deal is {}, more than its cash and uncalled commitments.", pct(co_share), money(sq.fund_part)) }
+            else { format!("This deal needs {} from the fund, more than its cash and uncalled commitments.", money(bq.equity)) });
     }
     if sq.sponsor_short {
         let purse = fundable(s, p);
@@ -235,7 +235,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
                 qt::product_by_id(&l.product).map_or("", |p| p.lender), crate::fmt::number_to_string(l.ratePct.0)),
             None => ", all cash".into(),
         };
-        let text = format!("{} has taken {} at {}{loan_txt}{}.", buy::describe_firm(s, true), rec.address, money(price), if off_market { ", off-market" } else { "" });
+        let text = format!("{} has taken {} at {}{loan_txt}{}.", buy::describe_firm(s, true), rec.address, money(price), if off_market { ", off market" } else { "" });
         n.news.insert(0, NewsItem { q: n.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
     }
     {

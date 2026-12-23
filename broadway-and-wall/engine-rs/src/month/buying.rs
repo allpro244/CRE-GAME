@@ -190,15 +190,15 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
         if won.buysM.as_ref().unwrap().n.0 == 3.0 && won.spreeY.map_or(-1.0, |v| v.0) != yr {
             won.spreeY = Some(JsNum(yr));
             let ci_now = s.econ.creditIdx.0;
-            let what = if is_land(rec) { "lots".to_string() } else if rec.class == AssetClass::Multifamily { "apartment buildings".to_string() } else { format!("{} buildings", rec.class.as_str()) };
+            let what = if is_land(rec) { "lots".to_string() } else if rec.class == AssetClass::Multifamily { "apartment building".to_string() } else { format!("{} building", rec.class.as_str()) };
             let dn = rec.districtName.as_deref().filter(|d| !d.is_empty());
             let name = s.rivals[bi].name.clone();
             let text = if ci_now < 0.92 {
-                format!("{name} bought three buildings this month with credit tight{}.", dn.map_or(String::new(), |d| format!(", the latest in {d}")))
+                format!("{name} bought three buildings this month in a tight credit market{}.", dn.map_or(String::new(), |d| format!(", the latest in {d}")))
             } else if is_distress {
                 format!("{name} bought three buildings this month, the latest from a distressed seller.")
             } else {
-                format!("{name} closed on three deals this month, the latest {}{}.", if what == "lots" { "a lot".to_string() } else { format!("among its {what}") }, dn.map_or(String::new(), |d| format!(" in {d}")))
+                format!("{name} closed three deals this month. Latest: {}{}.", if what == "lots" { "one lot".to_string() } else { format!("one {what}") }, dn.map_or(String::new(), |d| format!(" in {d}")))
             };
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: text.trim().to_string(), bbl: None, why: None, lease: None });
         }
@@ -270,7 +270,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     let buyer_name = s.rivals[bi].name.clone();
     comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, grade, off_market, intent);
     let what = if is_land(rec) { "a site".to_string() } else { class_noun(rec.class.as_str()).to_string() };
-    let how = if was_distress { ", a distress sale" } else if off_market { ", never listed" } else { "" };
+    let how = if was_distress { ", a distress sale" } else if off_market { ", off market" } else { "" };
     let id = s.rivals[bi].id.clone();
     firmops::log_firm(s, &id, FirmMove::Buy, format!("Bought {} ({what}) from {seller_name2}{how}", rec.address), Some(&bbl), Some(price));
     if let Some(si) = seller { let sid = s.rivals[si].id.clone(); firmops::log_firm(s, &sid, FirmMove::Sell, format!("Sold {} to {buyer_name}", rec.address), Some(&bbl), Some(price)); }

@@ -23,11 +23,11 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 
 /// goals.ts GOALS: (id, label, detail, years), in the order the screens list them.
 const GOALS: [(GoalId, &str, &str, f64); 7] = [
-    (GoalId::Landlord, "Landlord", "Half a million square feet let across your buildings", 15.0),
+    (GoalId::Landlord, "Landlord", "500,000 sf leased across your buildings", 15.0),
     (GoalId::Builder, "Builder", "Deliver five buildings of your own", 20.0),
     (GoalId::Nw100, "A hundred million", "$100M of net worth", 25.0),
-    (GoalId::Street, "Top of the league", "The largest firm in town at a year's close", 30.0),
-    (GoalId::Manager, "Manager", "Raise a fund, invest it, and return its investors their money and more", 15.0),
+    (GoalId::Street, "Top of the league", "The largest firm in the city at year end", 30.0),
+    (GoalId::Manager, "Manager", "Raise a fund, invest it and return investors more than they put in", 15.0),
     (GoalId::Developer, "Developer", "Deliver fifteen buildings of your own", 30.0),
     (GoalId::Nw500, "Half a billion", "$500M of net worth", 40.0),
 ];
@@ -143,10 +143,10 @@ fn beats_between(prev_rivals: &[Rival], prev_jobs: &[GameStateCityJobsItem], nex
         let stress = |x: &Rival| x.stressMs.map_or(0.0, |v| v.0);
         if r.failedM.is_some() && p.failedM.is_none() {
             let by = r.takenOverBy.as_ref().and_then(|id| next.rivals.iter().find(|x| &x.id == id)).map(|x| x.name.clone());
-            out.push(if r.retiredM.is_some() { format!("{} has wound up and the family is keeping the buildings", r.name) }
+            out.push(if r.retiredM.is_some() { format!("{} has wound up; the family keeps the buildings", r.name) }
                 else if let Some(by) = by.filter(|b| !b.is_empty()) { format!("{by} has bought {} outright", r.name) }
                 else if r.takenPrivateM.is_some() { format!("{} is yours", r.name) }
-                else { format!("{} has gone under: its buildings go to the receivers", r.name) });
+                else { format!("{} has failed; its buildings go to receivers", r.name) });
         } else if stress(r) >= 6.0 && stress(p) < 6.0 { out.push(format!("{} is six months behind on its debt", r.name)); }
     }
     for j in prev_jobs {

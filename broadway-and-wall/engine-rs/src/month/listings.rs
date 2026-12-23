@@ -816,7 +816,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
         let i = s.listings.len() - 1;
         listed.insert(bbl.clone());
         maybe_early_look(s, i, &rec.address);
-        let text = format!("{} has put {} up for sale before its loan from {} comes due: no lender will refinance what it owes.", x.holder, rec.address, x.lender);
+        let text = format!("{} has put {} up for sale before its loan from {} comes due: no lender will refinance the balance.", x.holder, rec.address, x.lender);
         s.news.insert(0, crate::state::types::NewsItem { q: s.month, kind: crate::state::types::NewsItemKind::Event, text, bbl: Some(bbl.clone()), why: None, lease: None });
     }
     let ev_review = event_reviews(s, p, &mut snap);

@@ -186,8 +186,8 @@ pub fn tick_broker_calls(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut 
     } else if let (Some(f), Some(h)) = (hf.as_ref(), held.as_ref()) {
         reserve = Some(round(f.f / 1000.0) * 1000.0);
         ask = round(f.f * (1.0 + T::OWNER_ROOM) / 1000.0) * 1000.0;
-        who = if rel_deals(s, &h.id) > 0.0 { format!("First look from {}: prior deals together.", h.name) }
-            else if f.route == "estate" { format!("{}: an estate with a bill to pay.", h.name) } else { format!("{} wants out.", h.name) };
+        who = if rel_deals(s, &h.id) > 0.0 { format!("First look from {}, prior deals.", h.name) }
+            else if f.route == "estate" { format!("{}: estate sale.", h.name) } else { format!("{} wants to sell.", h.name) };
     } else {
         // A CALL YOU EARNED BY BEING FREE IS NOT A CALL YOU EARNED BY BEING RIGHT
         let idle = if s.quietMs.map_or(0.0, |v| v.0) > 2.0 { 0.07 } else { 0.0 };
@@ -196,7 +196,7 @@ pub fn tick_broker_calls(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut 
         let u = rng(s);
         let motivated = lo + (hi - lo) * u + idle;
         ask = round(value * motivated / 1000.0) * 1000.0;
-        who = match held.as_ref() { Some(h) if rel_deals(s, &h.id) > 0.0 => format!("First look from {}: prior deals together.", h.name), _ => "Seller needs to close this quarter.".into() };
+        who = match held.as_ref() { Some(h) if rel_deals(s, &h.id) > 0.0 => format!("First look from {}, prior deals.", h.name), _ => "Seller needs to close this quarter.".into() };
         reserve = None;
     }
     let cap = match owner { Some(oi) => if s.rivals[oi].stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { 0.97 } else { 1.34 }, None => 0.92 };
@@ -209,7 +209,7 @@ pub fn tick_broker_calls(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut 
     super::leasingmonth::stamp_approach(s, &best, &bbl);
     if !worth_the_call(s, p, snap, &best, &bbl, ask, value) { s.approaches.remove(&bbl); return; }
     let q = s.month;
-    let text = format!("Off-market · {} · {} sf · ask {} vs ~{} value. {}", best.address, to_locale_string(best.bldgArea.0),
+    let text = format!("Off-market · {} · {} sf · ask {}, value about {}. {}", best.address, to_locale_string(best.bldgArea.0),
         super::demand::money(ask), super::demand::money(value), who);
     s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("deal").unwrap(), text, bbl: None, why: None, lease: None });
 }

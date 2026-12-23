@@ -170,13 +170,13 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
 
 /// credit.ts repayLoc: the line paid down from cash, never past the balance or the cash on hand.
 pub fn repay_loc(s: &mut GameState, amount: f64) -> Outcome {
-    if !(s.loc.balance.0 != 0.0 && !s.loc.balance.0.is_nan()) { return Outcome::err("You owe nothing on the line of credit."); }
+    if !(s.loc.balance.0 != 0.0 && !s.loc.balance.0.is_nan()) { return Outcome::err("Line of credit balance is $0."); }
     let amt = min(min(round(amount), s.loc.balance.0), max(0.0, s.cash.0));
-    if amt <= 0.0 { return Outcome::err("No cash to pay it down with."); }
+    if amt <= 0.0 { return Outcome::err("No cash available for a paydown."); }
     s.loc.balance = JsNum(s.loc.balance.0 - amt);
     s.cash = JsNum(s.cash.0 - amt);
     credit::park_cash(s, amt);
-    let text = format!("Paid {} down on the line of credit. Balance {}.", credit::loc_money(amt), credit::loc_money(s.loc.balance.0));
+    let text = format!("Line of credit paid down {}. Balance {}.", credit::loc_money(amt), credit::loc_money(s.loc.balance.0));
     news(s, NewsItemKind::Info, text);
     Outcome::ok()
 }
@@ -209,11 +209,11 @@ pub fn pay_off_loan(s: &mut GameState, bbl: &str) -> Outcome {
     o
 }
 fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Outcome {
-    let Some(h) = s.holdings.get(bbl).cloned() else { return Outcome::err("You do not own that building.") };
-    let Some(loan) = h.loan.val().cloned() else { return Outcome::err("That building has no loan to pay off.") };
+    let Some(h) = s.holdings.get(bbl).cloned() else { return Outcome::err("You don't own this building.") };
+    let Some(loan) = h.loan.val().cloned() else { return Outcome::err("No loan on this building to pay off.") };
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Outcome::err("Unknown parcel.") };
     if let Some(why) = consent_for(s, Some(&h), Consent::Debt) { return Outcome::err(why); }
-    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("This building is pledged to your portfolio facility. Release it or repay the facility first."); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Pledged to your portfolio facility. Release it or repay the facility first."); }
     let month = s.month.0;
     let senior = pay_off_due(&loan, month, &s.econ);
     let mezz = h.mezz.as_ref().and_then(|m| m.val()).filter(|m| m.balance.0 > 0.0).map(|m| pay_off_due(m, month, &s.econ));
@@ -228,18 +228,18 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     };
     if balance <= 0.0 {
         clear(s);
-        return Outcome { msg: Some("Loan cleared; balance was zero.".into()), ..Default::default() };
+        return Outcome { msg: Some("Loan closed at a zero balance.".into()), ..Default::default() };
     }
     let can = credit::fundable_now(s, dv, p, snap, true);
     if can < due {
         let short = due - credit::fundable_now(s, dv, p, snap, true);
         return Outcome::err(if penalty > 0.0 {
-            format!("Paying this loan off takes ${} (${} balance + ${} prepayment penalty). You are ${} short.", loc_str(due), loc_str(balance), loc_str(penalty), loc_str(short))
-        } else { format!("Paying this loan off takes ${}. You are ${} short.", loc_str(due), loc_str(short)) });
+            format!("Payoff is ${} (${} balance, ${} prepayment penalty). You are ${} short.", loc_str(due), loc_str(balance), loc_str(penalty), loc_str(short))
+        } else { format!("Payoff is ${}. You are ${} short.", loc_str(due), loc_str(short)) });
     }
     let lender = crate::month::playerloans::loan_lender(&loan);
     let paid = credit::fund_cash_need(s, dv, p, snap, due, true);
-    if paid < due { return Outcome::err(format!("Could not raise the ${} payoff.", loc_str(due))); }
+    if paid < due { return Outcome::err(format!("Could not fund the ${} payoff.", loc_str(due))); }
     crate::month::playerloans::log_principal(s, -balance, bbl);
     if penalty > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", penalty, bbl, false); }
     clear(s);
@@ -248,8 +248,8 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     let addr = if rec.address.is_empty() { bbl.to_string() } else { rec.address.clone() };
     let and_mezz = if mezz.is_some() { " and Cordage (mezzanine loan)" } else { "" };
     let text = if penalty > 0.0 {
-        format!("Paid off {addr}: ${} to {lender}{and_mezz} plus ${} prepayment penalty. The building has no debt now.", loc_str(balance), loc_str(penalty))
-    } else { format!("Paid off {addr}: ${} to {lender}{and_mezz}. The building has no debt now.", loc_str(balance)) };
+        format!("Paid off {addr}: ${} to {lender}{and_mezz}, plus a ${} prepayment penalty. The building is free and clear.", loc_str(balance), loc_str(penalty))
+    } else { format!("Paid off {addr}: ${} to {lender}{and_mezz}. The building is free and clear.", loc_str(balance)) };
     news(s, NewsItemKind::Deal, text);
     Outcome { msg: Some(if penalty > 0.0 { format!("Paid off: ${}, including a ${} prepayment penalty.", loc_str(due), loc_str(penalty)) } else { format!("Paid off: ${}.", loc_str(due)) }), ..Default::default() }
 }
@@ -266,24 +266,24 @@ pub fn paydown_loan(s: &mut GameState, bbl: &str, amount: f64) -> Outcome {
     o
 }
 fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, amount: f64) -> Outcome {
-    let Some(h0) = s.holdings.get(bbl).cloned() else { return Outcome::err("You do not own that building.") };
-    let Some(loan0) = h0.loan.val().cloned() else { return Outcome::err("That building has no loan to pay down.") };
+    let Some(h0) = s.holdings.get(bbl).cloned() else { return Outcome::err("You don't own this building.") };
+    let Some(loan0) = h0.loan.val().cloned() else { return Outcome::err("No loan on this building to pay down.") };
     if let Some(why) = consent_for(s, Some(&h0), Consent::Debt) { return Outcome::err(why); }
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Outcome::err("Unknown parcel.") };
-    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("This building is pledged to your portfolio facility. Pay down the facility instead."); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Pledged to your portfolio facility. Pay down the facility instead."); }
     let amt = round(amount);
-    if !amt.is_finite() || amt <= 0.0 { return Outcome::err("Enter an amount above zero."); }
+    if !amt.is_finite() || amt <= 0.0 { return Outcome::err("Enter an amount above $0."); }
     let bal = round(loan0.balance.0);
     if amt >= bal { return Outcome::err("That is the full balance. Use Pay off."); }
     let penalty = crate::month::facility::prepay_penalty(&loan0, amt, s.month.0, &s.econ);
     let due = amt + penalty;
     let room = credit::fundable_now(s, dv, p, snap, true);
     if room < due {
-        let pen = if penalty > 0.0 { format!(" (${} + ${} prepayment penalty)", loc_str(amt), loc_str(penalty)) } else { String::new() };
-        return Outcome::err(format!("You need ${}{pen}. You have ${} in cash and on your line of credit.", loc_str(due), loc_str(max(0.0, round(room)))));
+        let pen = if penalty > 0.0 { format!(" (${} plus a ${} prepayment penalty)", loc_str(amt), loc_str(penalty)) } else { String::new() };
+        return Outcome::err(format!("Paydown takes ${}{pen}. You have ${} in cash and available credit.", loc_str(due), loc_str(max(0.0, round(room)))));
     }
     let paid = credit::fund_cash_need(s, dv, p, snap, due, true);
-    if paid < due { return Outcome::err(format!("Could not raise the ${} from cash and the line of credit.", loc_str(due))); }
+    if paid < due { return Outcome::err(format!("Could not fund the ${} from cash and available credit.", loc_str(due))); }
     crate::month::playerloans::log_principal(s, -amt, bbl);
     if penalty > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", penalty, bbl, false); }
     let month = s.month.0;
@@ -315,11 +315,11 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     let _ = rec;
     let l = s.holdings.get(bbl).unwrap().loan.val().unwrap().clone();
     let pen_txt = if penalty > 0.0 { format!(", plus a ${} prepayment penalty", loc_str(penalty)) } else { String::new() };
-    let text = format!("Paid ${} off the {lender} loan on {addr}{pen_txt}. ${} left; the payment is now ${} a month.{}", loc_str(amt),
-        loc_str(round(l.balance.0)), loc_str(l.monthlyPmt.0), if cured { " The loan passes its covenants again, so the cash sweep is lifted." } else { "" });
+    let text = format!("Paid down the {lender} loan on {addr} by ${}{pen_txt}. Balance ${}, debt service ${}/mo.{}", loc_str(amt),
+        loc_str(round(l.balance.0)), loc_str(l.monthlyPmt.0), if cured { " Covenants met, cash sweep lifted." } else { "" });
     news(s, NewsItemKind::Deal, text);
     let pen_msg = if penalty > 0.0 { format!(" (plus a ${} prepayment penalty)", loc_str(penalty)) } else { String::new() };
-    Outcome { msg: Some(format!("Paid down ${}{pen_msg}. The payment is now ${} a month.", loc_str(amt), loc_str(l.monthlyPmt.0))), ..Default::default() }
+    Outcome { msg: Some(format!("Paid down ${}{pen_msg}. Debt service ${}/mo.", loc_str(amt), loc_str(l.monthlyPmt.0))), ..Default::default() }
 }
 
 /// debt.ts MezzQuote.
@@ -333,23 +333,23 @@ const MEZZ_SENIOR_OK: [&str; 4] = ["savings", "harbor", "pelican", "conduit"];
 pub fn mezz_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> MezzQuote {
     use crate::month::{playerquote as pq, quote as qt, pricing};
     let empty = |why: &str| MezzQuote { available: false, principal: 0.0, ratePct: 0.0, points: 0.025, termM: 84.0, ltvCombined: 0.0, why: Some(why.to_string()) };
-    let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), lots::resolve_rec(p, s, snap, bbl)) else { return empty("You don't own that.") };
-    let Some(loan) = h.loan.val().cloned() else { return empty("A mezzanine loan sits behind a first loan. Take a first loan on this building first.") };
+    let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), lots::resolve_rec(p, s, snap, bbl)) else { return empty("You don't own this building.") };
+    let Some(loan) = h.loan.val().cloned() else { return empty("Mezzanine debt needs a first mortgage ahead of it. This building has none.") };
     if h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0) { return empty("This building already has a mezzanine loan."); }
-    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return empty("This building is pledged to your portfolio facility. Release it first."); }
-    if s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some()) { return empty("This loan is in workout with its lender. Nobody lends behind it until that is settled."); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return empty("Pledged to your portfolio facility. Release it first."); }
+    if s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some()) { return empty("The first mortgage is in workout. No mezzanine loan until it is resolved."); }
     if !MEZZ_SENIOR_OK.contains(&loan.product.as_str()) || loan.holder.as_deref().is_some_and(|x| !x.is_empty()) {
-        return empty("Cordage lends only behind a fixed-rate first loan still held by First Harbor, Alden (30-year schedule), Pelican or Meridian Street. This one is not.");
+        return empty("Cordage lends only behind a fixed-rate first mortgage held by First Harbor, Alden (30 yr amortization), Pelican or Meridian Street.");
     }
     let product = qt::product_by_id("mezz").expect("the mezz sheet");
-    if !pq::product_open(s, &product) || !qt::window_open(s, &product) { return empty("Cordage will not offer you a mezzanine loan right now."); }
+    if !pq::product_open(s, &product) || !qt::window_open(s, &product) { return empty("Cordage is not quoting you mezzanine debt at this time."); }
     let value = credit::live_holding_value(s, dv, &rec, &h);   // new money: the day's appraisal
     let klass = rec.class.as_str();
     let attach0 = if value > 0.0 { loan.balance.0 / value } else { 0.0 };
     let sheet = qt::stated_ltv(s, &product, Some(klass), Some(h.condition.as_str()), attach0, qt::LossAt::default(), 1.0, false);
     let room = max(0.0, value * sheet - loan.balance.0);
     let principal = (room / 25_000.0).floor() * 25_000.0;
-    if principal < 250_000.0 { return empty(&format!("Cordage lends only up to {}% of the building's value, your first loan included, and that leaves less than the $250K it needs. Pay the first loan down or wait for the value to rise.", crate::fmt::to_fixed(sheet * 100.0, 0))); }
+    if principal < 250_000.0 { return empty(&format!("Cordage caps combined LTV at {}%, which leaves less than its $250K minimum behind your first mortgage.", crate::fmt::to_fixed(sheet * 100.0, 0))); }
     let stack_top = if value > 0.0 { (loan.balance.0 + principal) / value } else { 0.0 };
     let attach = if value > 0.0 { loan.balance.0 / value } else { 0.0 };
     let spread = pricing::mezz_spread(s, &product, qt::loan_el(s, &product, stack_top, Some(klass), attach));
@@ -373,7 +373,7 @@ fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &c
     let h0 = s.holdings.get(bbl).cloned();
     if let Some(why) = consent_for(s, h0.as_ref(), Consent::Debt) { return Outcome::err(why); }
     let q = mezz_quote(s, dv, p, snap, bbl);
-    if !q.available || q.principal < 250_000.0 { return Outcome::err(q.why.unwrap_or_else(|| "No mezzanine loan is on offer.".into())); }
+    if !q.available || q.principal < 250_000.0 { return Outcome::err(q.why.unwrap_or_else(|| "No mezzanine loan available.".into())); }
     let rec = lots::resolve_rec(p, s, snap, bbl).expect("a deed the quote read");
     let points = round(q.principal * q.points);
     let net = q.principal - points;
@@ -397,7 +397,7 @@ fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &c
     crate::month::playerloans::bump_lender_rel(s, "Cordage Debt Partners", 2.0);
     let cr0 = s.creditRec.clone();
     s.creditRec = Some(crate::month::rivaldebt::note_loan_closed(s, cr0, q.termM));
-    let text = format!("Mezzanine loan closed · {} · Cordage · {} at {}%, {} points, due {}. You receive {}.", rec.address, crate::month::demand::money(q.principal),
+    let text = format!("Mezzanine loan closed · {} · Cordage · {} at {}%, {} points, due {}. Net proceeds {}.", rec.address, crate::month::demand::money(q.principal),
         crate::fmt::to_fixed(q.ratePct, 2), crate::fmt::to_fixed(q.points * 100.0, 1), crate::month::econ::month_label(month + q.termM), crate::month::demand::money(net));
     news(s, NewsItemKind::Deal, text);
     crate::month::loc::sweep_loc_idle_cash(s, true);
@@ -407,15 +407,15 @@ fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &c
 /// debt.ts buyRateCap: a three-year cap on a floating loan's index, its premium from cash then the line.
 pub fn buy_rate_cap(s: &mut GameState, bbl: &str) -> Outcome {
     with_town(s, |s, dv, p, snap| {
-        let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), lots::resolve_rec(p, s, snap, bbl)) else { return Outcome::err("You don't own that.") };
-        let Some(loan) = h.loan.val().cloned() else { return Outcome::err("This building has no loan, so there is no rate to cap.") };
-        if !loan.floating.unwrap_or(loan.product == "float") { return Outcome::err("This loan has a fixed rate. A cap only helps a floating loan."); }
+        let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), lots::resolve_rec(p, s, snap, bbl)) else { return Outcome::err("You don't own this building.") };
+        let Some(loan) = h.loan.val().cloned() else { return Outcome::err("No loan on this building to cap.") };
+        if !loan.floating.unwrap_or(loan.product == "float") { return Outcome::err("This loan is fixed rate. Rate caps are for floating loans."); }
         if loan.cap.is_some() { return Outcome::err("This loan already has a rate cap."); }
         let cost = crate::month::rivaldebt::cap_premium_on(loan.balance.0);
         let (cash, line, total) = credit::spendable(s, dv, p, snap, true);
         if total < cost {
             let m = crate::month::demand::money;
-            return Outcome::err(format!("The rate cap costs {}. You have {} ({} cash, {} on the line of credit).", m(cost), m(total), m(cash), m(line)));
+            return Outcome::err(format!("The rate cap costs {}. You have {} ({} cash, {} available credit).", m(cost), m(total), m(cash), m(line)));
         }
         let idx = if matches!(loan.bench, Some(crate::state::types::LoanBench::Short)) { crate::month::pricing::short_index_of(&s.econ) } else { s.econ.indexRate.0 };
         let strike = crate::jsnum::fixed(idx + 0.5, 2);
@@ -424,7 +424,7 @@ pub fn buy_rate_cap(s: &mut GameState, bbl: &str) -> Outcome {
         if let Some(l) = s.holdings.get_mut(bbl).and_then(|h| h.loan.val_mut()) {
             l.cap = Some(crate::state::types::LoanCap { strike: JsNum(strike), expiresM: JsNum(month + 36.0) });
         }
-        news(s, NewsItemKind::Deal, format!("Rate cap bought at {}: the market rate this loan follows is capped at {}% for three years ({} premium).", rec.address, crate::fmt::to_fixed(strike, 2), crate::month::demand::money(cost)));
+        news(s, NewsItemKind::Deal, format!("Rate cap bought on {}: {}% strike on the index, 3 yr, {} premium.", rec.address, crate::fmt::to_fixed(strike, 2), crate::month::demand::money(cost)));
         Outcome::default()
     })
 }
@@ -442,21 +442,21 @@ pub fn refinance(s: &mut GameState, bbl: &str, product_id: &str, lev: f64) -> Ou
 #[allow(clippy::too_many_arguments)]
 fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, product_id: &str, lev: f64) -> Outcome {
     use crate::month::{balloon, playerquote as pq, quote as qt, refi, networth, playerloans, demand::money};
-    let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), lots::resolve_rec(p, s, snap, bbl)) else { return Outcome::err("You don't own that.") };
+    let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), lots::resolve_rec(p, s, snap, bbl)) else { return Outcome::err("You don't own this building.") };
     let release = refi::release(s, dv, p, snap, bbl);
-    let Some(product) = qt::product_by_id(product_id) else { return Outcome::err("Choose an available lender.") };
+    let Some(product) = qt::product_by_id(product_id) else { return Outcome::err("Pick an available lender.") };
     let label = crate::month::tables::PRODUCT_FULL_LABELS.iter().find(|x| x.0 == product.id).map_or("", |x| x.1);
-    if product.mezz { return Outcome::err("A mezzanine loan sits behind your first loan. Use Place mezz instead."); }
+    if product.mezz { return Outcome::err("This is a mezzanine loan. Use Place mezz."); }
     if !pq::product_open(s, &product) {
         let mark = crate::month::pricing::sponsor_standing(s).mark;
-        return Outcome::err(format!("{label} will not lend to you yet. Your credit record: {}. Bridge lenders may still lend.", credit::standing_label(mark)));
+        return Outcome::err(format!("{label} declined on your credit record: {}. Bridge lenders may still quote.", credit::standing_label(mark)));
     }
     let coll = balloon::debt_collateral(s, dv, p, snap, &h, &rec);
     let value = match coll.cost_cap { Some(cap) if qt::loss_class_of(&product) != "junior" => min(coll.value, cap), _ => coll.value };
     if !qt::on_income(&product) && !coll.vacant_dirt {
-        return Outcome::err(if h.groundLeased == Some(true) { "Land loans are for vacant land. This site earns ground rent, so use a lender for rented buildings." } else { "Land loans are for vacant land. This site has a building." });
+        return Outcome::err(if h.groundLeased == Some(true) { "Land loans are for vacant land. This site is ground leased, so use a lender on income property." } else { "Land loans are for vacant land. This site has a building." });
     }
-    if qt::on_income(&product) && coll.vacant_dirt { return Outcome::err("This land earns no rent, so only a land loan is open to it."); }
+    if qt::on_income(&product) && coll.vacant_dirt { return Outcome::err("Vacant land with no income. Only a land loan is available."); }
     let klass = Some(coll.quote_class.as_str());
     let cond = Some(h.condition.as_str());
     let spec = rec.buildSpec.map(|v| v.0);
@@ -474,21 +474,21 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let old_bal = senior_bal + mezz_bal;
     let (fee, penalty) = refi::refi_cost(s, &h, &product, principal);
     let cap_premium = if product.floating { crate::month::rivaldebt::cap_premium_on(principal) } else { 0.0 };
-    if principal < 100_000.0 { return Outcome::err("The loan would be under $100K, which no lender will make."); }
-    if principal < balloon::least_loan(s, &product) { return Outcome::err(format!("{} lends {} or more, and this loan would be {}.", product.lender, money(qt::loan_min(s, &product)), money(principal))); }
+    if principal < 100_000.0 { return Outcome::err("Loan sizes under the $100K minimum."); }
+    if principal < balloon::least_loan(s, &product) { return Outcome::err(format!("{} has a {} minimum. This loan sizes to {}.", product.lender, money(qt::loan_min(s, &product)), money(principal))); }
     if let Some(why) = refi::no_op_refi_why(s, &h, release.is_some(), &product, principal, rate_pct) { return Outcome::err(why); }
     let release_price = release.map_or(0.0, |r| r.0);
     let need = max(0.0, old_bal + release_price + fee - principal);
     if need > 0.0 && credit::fundable_now(s, dv, p, snap, true) < need {
         let yieldmaint = h.loan.val().is_some_and(|l| matches!(l.prepay, Some(crate::state::types::LoanPrepay::Yieldmaint)));
         return Outcome::err(if penalty > 0.0 {
-            format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it. The cost includes a {} prepayment penalty{}.", money(need), money(penalty), if yieldmaint { " (yield maintenance)" } else { "" })
-        } else if mezz_bal > 0.0 { format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it. The new loan has to repay both the first loan and the mezzanine loan.", money(need)) }
-        else if release_price > 0.0 { format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it. The cost includes {} to release the building from the facility.", money(need), money(release_price)) }
-        else { format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it.", money(need)) });
+            format!("You need {} at closing beyond the new loan, more than your cash and available credit. That includes a {} prepayment penalty{}.", money(need), money(penalty), if yieldmaint { " (yield maintenance)" } else { "" })
+        } else if mezz_bal > 0.0 { format!("You need {} at closing beyond the new loan, more than your cash and available credit. The payoff covers both the first mortgage and the mezzanine loan.", money(need)) }
+        else if release_price > 0.0 { format!("You need {} at closing beyond the new loan, more than your cash and available credit. That includes {} to release the building from the facility.", money(need), money(release_price)) }
+        else { format!("You need {} at closing beyond the new loan, more than your cash and available credit.", money(need)) });
     }
     let Some(new_loan) = balloon::originate(s, &product, value, coll.noi, lev * coll.hair, cond, klass, coll.stab, Some(nw), spec, Some(coll.value), old) else {
-        return Outcome::err("This lender will not make a loan here.");
+        return Outcome::err("This lender declined the loan.");
     };
     let net_draw = principal - old_bal;
     s.cash = JsNum(s.cash.0 + (net_draw - fee));
@@ -518,10 +518,10 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     }
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
     let mut text = format!("Refinanced {}: {} at {}% ({label})", rec.address, money(principal), crate::fmt::to_fixed(rate_pct, 2));
-    if mezz_bal > 0.0 { text += &format!(", repaying a {} mezzanine loan", money(mezz_bal)); }
+    if mezz_bal > 0.0 { text += &format!(", {} mezzanine loan repaid", money(mezz_bal)); }
     if penalty > 0.0 { text += &format!(", {} prepayment penalty", money(penalty)); }
-    if cap_premium > 0.0 { text += &format!(", plus {} for the rate cap", money(cap_premium)); }
-    if let Some((price, unwind)) = release { text += &if unwind { format!(", repaying the facility in full ({})", money(price)) } else { format!(", paying {} to release it from the facility", money(price)) }; }
+    if cap_premium > 0.0 { text += &format!(", {} rate cap", money(cap_premium)); }
+    if let Some((price, unwind)) = release { text += &if unwind { format!(", facility repaid in full ({})", money(price)) } else { format!(", {} facility release price", money(price)) }; }
     text += ".";
     news(s, NewsItemKind::Deal, text);
     crate::month::loc::sweep_loc_idle_cash(s, true);
@@ -539,20 +539,20 @@ fn lender_of(id: &str) -> &'static str {
 pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: f64) -> Outcome {
     use crate::month::{facility as fy, demand::money};
     with_town(s, |s, dv, p, snap| {
-        if fy::duplicate_collateral(bbls) { return Outcome::err("Each building can be pledged only once."); }
+        if fy::duplicate_collateral(bbls) { return Outcome::err("A building can be pledged only once."); }
         if bbls.iter().any(|b| s.holdings.get(b).is_none()) { return Outcome::err("You must own every pledged building."); }
         let pool = bbls.to_vec();
         if pool.len() < 2 { return Outcome::err("Pledge at least 2 buildings."); }
         let quotes = fy::facility_quotes(s, dv, p, snap, &pool);
         let Some(q) = quotes.into_iter().find(|x| x.product_id == product_id) else { return Outcome::err("That lender does not offer facilities.") };
-        if !q.available { return Outcome::err(q.why.clone().unwrap_or_else(|| "That lender will not lend on these buildings.".into())); }
+        if !q.available { return Outcome::err(q.why.clone().unwrap_or_else(|| "That lender declined this pool.".into())); }
         let draw = (q.base * max(0.1, min(1.0, lev))).floor();
-        if !(draw > 0.0) { return Outcome::err("These buildings do not support a loan."); }
+        if !(draw > 0.0) { return Outcome::err("This pool's income and value do not support a loan."); }
         let points = round(draw * q.points);
         let fees = round(draw * 0.01) + points;
         let cost = q.payoff + q.penalties + fees;
         if cost > draw && credit::spendable(s, dv, p, snap, true).2 < cost - draw {
-            return Outcome::err(format!("The facility falls {} short of repaying the loans on these buildings, with fees and {} of prepayment penalties. Your cash and line of credit do not cover that.", money(cost - draw), money(q.penalties)));
+            return Outcome::err(format!("The facility is {} short of the existing loans, fees and {} of prepayment penalties. Your cash and available credit do not cover it.", money(cost - draw), money(q.penalties)));
         }
         if draw >= cost { s.cash = JsNum(s.cash.0 + (draw - cost)); } else { credit::fund_cash_need(s, dv, p, snap, cost - draw, true); }
         let replacing = s.facility.is_some();
@@ -586,12 +586,12 @@ pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: 
         crate::month::fund::log_books(s, "debtSvc", fees + q.penalties);
         { let d = draw - q.payoff; if d != 0.0 && d.is_finite() { crate::month::fund::log_books(s, "borrowed", d); } }
         let fx = crate::fmt::to_fixed;
-        let mut text = format!("Facility {} · {} · ${}M across {} buildings at {}% ({}). ", if replacing { "refinanced" } else { "closed" }, q.lender, fx(draw / 1e6, 1), pool.len(), fx(q.rate_pct, 2), q.quality_why);
+        let mut text = format!("Facility {} · {} · ${}M on {} buildings at {}% ({}). ", if replacing { "refinanced" } else { "closed" }, q.lender, fx(draw / 1e6, 1), pool.len(), fx(q.rate_pct, 2), q.quality_why);
         if q.payoff > 0.0 {
             text += &format!("${}M of existing loans repaid", fx(q.payoff / 1e6, 1));
-            text += &if q.penalties > 0.0 { format!(", {} prepayment penalties. ", money(q.penalties)) } else { ". ".to_string() };
+            text += &if q.penalties > 0.0 { format!(", {} of prepayment penalties. ", money(q.penalties)) } else { ". ".to_string() };
         }
-        text += if q.recourse { "Every building backs the whole loan, with your personal guarantee." } else { "Every building backs the whole loan." };
+        text += if q.recourse { "Cross-collateralized, full recourse to you." } else { "Cross-collateralized, non-recourse." };
         news(s, NewsItemKind::Deal, text);
         Outcome::default()
     })
@@ -607,11 +607,11 @@ pub fn release_from_facility(s: &mut GameState, bbl: &str) -> Outcome {
     use crate::month::demand::money;
     with_town(s, |s, dv, p, snap| {
         let Some(f) = s.facility.as_ref().filter(|f| f.bbls.iter().any(|b| b == bbl)) else { return Outcome::err("That building is not pledged.") };
-        if f.bbls.len() <= 2 && f.balance.0 > 0.0 { return Outcome::err("A facility needs at least 2 buildings behind it. Repay the balance to end it."); }
+        if f.bbls.len() <= 2 && f.balance.0 > 0.0 { return Outcome::err("A facility needs at least 2 buildings. Repay the balance to close it."); }
         let price = crate::month::refi::release_cost(s, dv, p, snap, bbl);
         let (cash, line, total) = credit::spendable(s, dv, p, snap, true);
         if total < price {
-            return Outcome::err(format!("Releasing this building costs {}. You have {} ({} cash, {} on the line of credit).", money(price), money(total), money(cash), money(line)));
+            return Outcome::err(format!("Release price is {}. You have {} ({} cash, {} available credit).", money(price), money(total), money(cash), money(line)));
         }
         let paid = credit::fund_cash_need(s, dv, p, snap, price, true);
         log_principal_firm(s, -paid);
@@ -623,10 +623,10 @@ pub fn release_from_facility(s: &mut GameState, bbl: &str) -> Outcome {
         };
         recast_facility(s);
         let addr = lots::resolve_rec(p, s, snap, bbl).map_or_else(|| bbl.to_string(), |r| r.address.clone());
-        news(s, NewsItemKind::Info, format!("Facility release · {} · {} (its share of the loan plus 15%). Balance ${}M.", addr, money(paid), crate::fmt::to_fixed(bal / 1e6, 1)));
+        news(s, NewsItemKind::Info, format!("Facility release · {} · {} (115% of allocated loan amount). Balance ${}M.", addr, money(paid), crate::fmt::to_fixed(bal / 1e6, 1)));
         if bal <= 0.0 {
             s.facility = None;
-            news(s, NewsItemKind::Deal, "The facility is repaid. Its buildings have no loan on them now.".into());
+            news(s, NewsItemKind::Deal, "Facility repaid in full. The buildings are free and clear.".into());
         }
         Outcome::default()
     })
@@ -642,17 +642,17 @@ pub fn refinance_facility(s: &mut GameState, product_id: &str, lev: f64) -> Outc
         let pool: Vec<String> = f.bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
         let quotes = fy::facility_quotes(s, dv, p, snap, &pool);
         let Some(q) = quotes.into_iter().find(|x| x.product_id == product_id) else { return Outcome::err("That lender does not offer facilities.") };
-        if !q.available { return Outcome::err(q.why.clone().unwrap_or_else(|| "That lender will not lend on these buildings today.".into())); }
+        if !q.available { return Outcome::err(q.why.clone().unwrap_or_else(|| "That lender declined this pool.".into())); }
         let draw = (q.base * max(0.1, min(1.0, lev))).floor();
-        if !(draw > 0.0) { return Outcome::err("These buildings do not support a loan."); }
+        if !(draw > 0.0) { return Outcome::err("This pool's income and value do not support a loan."); }
         let fees = round(draw * 0.01) + round(draw * q.points);
         let need = max(0.0, bal0 + fees - draw);
         let total = credit::spendable(s, dv, p, snap, true).2;
         let fx = crate::fmt::to_fixed;
         if total < need {
-            let mid = if bal0 > draw { format!(" plus a {} paydown ({} lends ${}M against a ${}M balance)", money(bal0 - draw), q.lender, fx(draw / 1e6, 1), fx(bal0 / 1e6, 1)) }
-                else { format!(" less {} the new loan adds", money(draw - bal0)) };
-            return Outcome::err(format!("Closing takes {} from you: {} of fees and points{}. You have {}.", money(need), money(fees), mid, money(total)));
+            let mid = if bal0 > draw { format!(" plus a {} paydown ({} will lend ${}M on a ${}M balance)", money(bal0 - draw), q.lender, fx(draw / 1e6, 1), fx(bal0 / 1e6, 1)) }
+                else { format!(" less {} of added proceeds", money(draw - bal0)) };
+            return Outcome::err(format!("You need {} at closing: {} of fees and points{}. You have {}.", money(need), money(fees), mid, money(total)));
         }
         let pmt = fy::facility_pmt(draw, q.rate_pct, q.io_m, q.amort_years);
         let dscr = if pmt * 12.0 > 0.0 { q.noi / (pmt * 12.0) } else { 0.0 };
@@ -661,11 +661,11 @@ pub fn refinance_facility(s: &mut GameState, product_id: &str, lev: f64) -> Outc
         let fee_booked = max(0.0, fees - unfunded);
         if fee_booked > 0.0 { crate::month::fund::log_books(s, "debtSvc", fee_booked); }
         log_principal_firm(s, draw - old_bal);
-        let text = format!("Facility refinanced · {} · ${}M across {} buildings at {}% for {} years (was {}%). ${}K a month, {}x DSCR against a {}x covenant{} Every building still backs the whole loan{}.",
+        let text = format!("Facility refinanced · {} · ${}M on {} buildings at {}%, {} yr (was {}%). ${}K/mo, DSCR {}x, min {}x{} Cross-collateralized{}.",
             q.lender, fx(draw / 1e6, 1), pool.len(), fx(q.rate_pct, 2), crate::fmt::number_to_string(round(q.term_m / 12.0)), fx(old_rate, 2),
             crate::fmt::number_to_string(round(pmt / 1000.0)), fx(dscr, 2), fx(q.min_dscr, 2),
             if cash_out > 0.0 { format!(", {} cash out.", money(cash_out)) } else { ".".into() },
-            if q.recourse { ", with your personal guarantee" } else { "" });
+            if q.recourse { ", full recourse to you" } else { "" });
         news(s, NewsItemKind::Deal, text);
         let msg = if cash_out > 0.0 { format!("Refinanced at {}%, {} cash out.", fx(q.rate_pct, 2), money(cash_out)) }
             else { format!("Refinanced at {}%, due {}.", fx(q.rate_pct, 2), crate::month::econ::month_label(s.month.0 + q.term_m)) };
@@ -691,16 +691,16 @@ pub fn repay_facility(s: &mut GameState, amount: f64, use_line: bool) -> Outcome
         let (bal, accel) = (f.balance.0, f.accelM.is_some());
         let want = min(max(0.0, amount).floor(), bal);
         let room = credit::spendable(s, dv, p, snap, use_line).2;
-        if want <= 0.0 || room <= 0.0 { return Outcome::err("Nothing to pay with."); }
-        if accel && want < bal { return Outcome::err("The lender has called the whole facility. Repay the full balance or refinance with another lender."); }
-        if room < want { return Outcome::err(format!("That takes {}. You have {}.", money(want), money(room))); }
+        if want <= 0.0 || room <= 0.0 { return Outcome::err("No funds available for a paydown."); }
+        if accel && want < bal { return Outcome::err("The lender has accelerated the facility. Repay the full balance or refinance with another lender."); }
+        if room < want { return Outcome::err(format!("Paydown takes {}. You have {}.", money(want), money(room))); }
         let pay = credit::fund_cash_need(s, dv, p, snap, want, use_line);
         log_principal_firm(s, -pay);
         let left = { let f = s.facility.as_mut().unwrap(); f.balance = JsNum(f.balance.0 - pay); f.balance.0 };
         recast_facility(s);
         if left <= 0.0 {
             s.facility = None;
-            news(s, NewsItemKind::Deal, if accel { "The called facility is repaid before the receiver's sale. Its buildings have no loan on them now." } else { "Facility repaid in full. Its buildings have no loan on them now." }.into());
+            news(s, NewsItemKind::Deal, if accel { "Facility repaid in full ahead of the receiver's sale. The buildings are free and clear." } else { "Facility repaid in full. The buildings are free and clear." }.into());
         } else {
             let (_, _, dscr, ltv) = fy::facility_metrics(s, dv, p, snap);
             let f2 = s.facility.as_mut().unwrap();
@@ -709,7 +709,7 @@ pub fn repay_facility(s: &mut GameState, amount: f64, use_line: bool) -> Outcome
                 f2.breachedSince = None;
                 let called = f2.noticedM.is_some();
                 if !called { f2.sweep = None; }
-                news(s, NewsItemKind::Deal, format!("Paid {} off the facility. It passes its covenants again{}", money(pay), if called { ". The balance is still due and the cash sweep stays on." } else { ", so the cash sweep is lifted." }));
+                news(s, NewsItemKind::Deal, format!("Facility paid down {}. Covenants met{}", money(pay), if called { ". The balance is past due and the cash sweep stays on." } else { ", cash sweep lifted." }));
             }
         }
         Outcome::default()

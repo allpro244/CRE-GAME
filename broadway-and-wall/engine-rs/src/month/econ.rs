@@ -732,11 +732,11 @@ pub fn market_balance(e: &Econ, k: &str) -> (&'static str, bool, f64, f64, f64, 
         else if (down && !tighter) || (looser && !up) { "tenant's market" }
         else { "balanced" };
     let note = match state {
-        "acute shortage" => "Real rents are running and space keeps getting scarcer. Every site is worth building on, which is precisely when the next glut gets started.",
-        "landlord's market" => "Real rents are rising or space is getting scarcer. You can push rents and hold back on concessions; a new building here has a market waiting for it.",
-        "balanced" => "Neither side has the upper hand. Rents only track inflation, so a new building has to pay at today's rents.",
-        "tenant's market" => "Real rents are slipping or space is piling up. Tenants have choices: expect concessions, space that sits empty longer and slower lease-up; a building with no tenant signed is a bet on a turn.",
-        _ => "Too much space chasing too few tenants. Face rents hold and then break; nothing should break ground until the excess is absorbed.",
+        "acute shortage" => "Real rents are rising fast and space is getting scarcer. Most sites are worth building on, which often leads to oversupply.",
+        "landlord's market" => "Real rents are rising or space is getting scarcer. Landlords can raise rents and cut concessions, and new buildings have demand waiting.",
+        "balanced" => "Rents are tracking inflation. A new building has to work at today's rents.",
+        "tenant's market" => "Real rents are slipping or vacancy is rising. Expect concessions, longer downtime and slower lease-up. Building on spec is a bet on a recovery.",
+        _ => "Supply is well ahead of demand. Face rents hold at first, then drop. New construction will not work until the excess is absorbed.",
     };
     (state, state == "tenant's market" || state == "glut", pkg, avail_ch, rent_ch, note)
 }
@@ -763,7 +763,7 @@ pub fn why_vacancy(s: &mut GameState, k: &str) -> f64 {
         let pipe_k = gm(&e.pipeline, k).unwrap_or(0.0);
         let pipe = if pipe_k > 0.0 { format!(" \u{b7} {} sf being built", k_sf(pipe_k)) } else { String::new() };
         let label = get(SECTOR_LABEL, k);
-        let mos_t = match mos { None => "space coming back".to_string(), Some(m) => format!("{} month{} of supply", number_to_string(round(m)), if round(m) == 1.0 { "" } else { "s" }) };
+        let mos_t = match mos { None => "negative absorption".to_string(), Some(m) => format!("{} month{} of supply", number_to_string(round(m)), if round(m) == 1.0 { "" } else { "s" }) };
         ev("market.vacancy", "trade", Some(k), Some(label),
             nmap(&[("vac", vac), ("yoy", yoy), ("pkg", pkg), ("mos", mos.unwrap_or(-1.0)), ("stock", stock), ("pipeline", pipe_k)]),
             format!("{label} availability {}% ({}{} pts on a year \u{b7} concessions {}% of face rent \u{b7} {mos_t}){since}{built}{pipe}",
@@ -817,7 +817,7 @@ fn note_reads(s: &mut GameState) {
             let ch = p.map_or(0.0, |(v, _)| w / v - 1.0);
             let un = o(s.econ.unemployment, 0.0);
             let nu = s.econ.nat.as_ref().map_or(0.0, |n| n.unemp.0);
-            let t = format!("Pay in town {} \u{b7} {}% jobless here, {}% nationally",
+            let t = format!("Local pay {} \u{b7} {}% unemployed here, {}% nationally",
                 p.map_or_else(|| format!("index {}", to_fixed(w, 2)), |(_, m)| format!("{} since {}", sgn_pct(ch, 1), month_label(m))),
                 to_fixed(un * 100.0, 1), to_fixed(nu * 100.0, 1));
             let e = ev("city.pay", "city", None, None, nmap(&[("wage", w), ("ch", ch), ("unemp", un), ("natUnemp", nu)]), t);
@@ -836,7 +836,7 @@ fn note_reads(s: &mut GameState) {
             let trades = super::contractors::why_trades(s);
             let markup_moved = pm.map_or(0.0, |(v, _)| (mk - v).abs());
             let inputs = match p { Some((v, _)) => (c / (1.0 + mk)) / (v / (1.0 + pm.map_or(mk, |x| x.0))) - 1.0, None => 0.0 };
-            let t = format!("Construction cost {} \u{b7} materials and labour {} \u{b7} contractors bid {}% over direct cost",
+            let t = format!("Construction cost {} \u{b7} materials and labor {} \u{b7} contractors bid {}% over direct cost",
                 p.map_or_else(|| format!("index {}", to_fixed(c, 2)), |(_, m)| format!("{} since {}", sgn_pct(ch, 1), month_label(m))),
                 sgn_pct(inputs, 1), to_fixed(mk * 100.0, 1));
             let e = ev("construction.cost", "trade", None, Some("construction"), nmap(&[("cost", c), ("ch", ch), ("markup", mk), ("inputs", inputs)]), t);
@@ -1049,7 +1049,7 @@ pub fn tick_econ(s: &mut GameState) {
             let cool = s.month.0 - o(e.vacTellM, -999.0) >= 24.0;
             if dpp >= 2.0 && cool {
                 s.econ.vacTellM = Some(s.month);
-                push_news(s, "rumor", format!("Office vacancy is {} points higher than a year ago. Historically, real rents are lower three years out; about a third of the decline is typically still ahead.", to_fixed(dpp, 1)), None);
+                push_news(s, "rumor", format!("Office vacancy is {} points higher than a year ago. Historically, real rents are lower three years later, with about a third of the decline still to come.", to_fixed(dpp, 1)), None);
             }
         }
     }

@@ -379,13 +379,13 @@ pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord,
     // it has answered: its notice, or its letter on the desk
     let said = |p: f64, why: &str| RenewalRead { p, why: vec![why.to_string()], outgrown: None };
     if let Some(why) = t.nonRenewWhy.as_deref().filter(|_| t.nonRenewM.is_some()).or(t.leavingFor.as_deref()).filter(|x| !x.is_empty()) { return said(0.0, why); }
-    if s.lois.iter().any(|l| l.bbl == h.bbl && l.kind == LOIKind::Renewal && l.name == t.name && l.tenantIdx.map(|i| i.0) == Some(ti as f64)) { return said(1.0, "they have written to renew"); }
+    if s.lois.iter().any(|l| l.bbl == h.bbl && l.kind == LOIKind::Renewal && l.name == t.name && l.tenantIdx.map(|i| i.0) == Some(ti as f64)) { return said(1.0, "renewal LOI received"); }
     let case = renewal_case(&mut s.econ, rec, h, &t, s.month.0);
     let o = sm::stay_odds(s, dv, &t, rec, &case);
     let why = match o.goes {
-        None => "staying looks like their best deal".to_string(),
+        None => "no better option found".to_string(),
         // nobody has made them an offer yet
-        Some(sm::Goes::Better(at)) => format!("they would be better off at {at}"),
+        Some(sm::Goes::Better(at)) => format!("better deal available at {at}"),
         Some(g) => g.line(),
     };
     RenewalRead { p: o.p, why: vec![why], outgrown: if case.outgrown { Some(case.need) } else { None } }

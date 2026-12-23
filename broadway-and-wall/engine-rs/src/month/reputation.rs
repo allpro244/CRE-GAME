@@ -156,7 +156,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         let fill = if nw > start { max(0.0, implied(nw) - implied(start)) } else { 0.0 };
         let size = size_weight(0.15 * nw, level);
         let mut i = 0.0;
-        while i < fill { out.push(Ev { m: s.month.0, ev: 4.0 * size * T::OWN_WEIGHT, size, investor: false, misconduct: false, kind: "derived", label: "the record the firm's growth implies".into() }); i += 1.0; }
+        while i < fill { out.push(Ev { m: s.month.0, ev: 4.0 * size * T::OWN_WEIGHT, size, investor: false, misconduct: false, kind: "derived", label: "Track record implied by the firm's growth".into() }); i += 1.0; }
     }
     for c in closed {
         if c.recap != Some(true) || !(c.lpIn.0 > 0.0) { continue; }
@@ -198,7 +198,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
     for (_, w) in s.syndications.as_ref().map_or(&[][..], |m| &m.0[..]) {
         let n = w.flags.as_ref().map_or(0, |f| f.len()) as f64;
         if n > 0.0 { out.push(Ev { m: s.month.0, ev: max(-10.0, -3.0 * n), size: 0.0, investor: false, misconduct: false, kind: "warning",
-            label: format!("Investor report flags on a live deal: {}", w.flags.as_deref().unwrap_or(&[]).iter().map(|f| match f.as_str() { "late" => "late delivery", "over" => "over budget", "leaseup" => "income short of the pitch", "dist" => "nothing paid out in a year", x => x }).collect::<Vec<_>>().join(", ")) }); }
+            label: format!("Investor report flags on a live deal: {}", w.flags.as_deref().unwrap_or(&[]).iter().map(|f| match f.as_str() { "late" => "late delivery", "over" => "over budget", "leaseup" => "income below projections", "dist" => "no distributions in a year", x => x }).collect::<Vec<_>>().join(", ")) }); }
     }
     for c in &s.sponsor.events {
         let inside = s.exits.iter().any(|e| e.address == c.address && (e.soldM.0 - c.m.0).abs() <= 3.0 && e.irr.is_some());
@@ -382,7 +382,7 @@ pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
         if deals != 0.0 { rows.push(row("Good deals (sold, or held 2+ years, at appraised value)", n(sc.deals), format!("{}+", n(deals)), sc.deals >= deals)); }
         if inv != 0.0 {
             let long_own = sc.n >= 12.0 && sc.deals >= 6.0;
-            rows.push(row("\u{2026}one with outside investors, or 6+ deals and 12+ experience on your own",
+            rows.push(row("At least one with outside investors, or 6+ deals and 12+ experience on your own",
                 format!("{} with investors \u{b7} {} deals, {}", n(sc.inv), n(sc.deals), f1(sc.n)), "1+ \u{b7} or 6+ and 12+".into(), sc.inv >= inv || long_own));
         }
         if fund {

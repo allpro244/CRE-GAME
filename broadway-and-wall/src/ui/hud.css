@@ -30,18 +30,18 @@
 .app .tstat-delta { display: inline-flex; align-items: baseline; }
 .app .tstat-delta .delta-chip {
   padding: 0; background: none; border: 0;
-  font: 600 10px/1.3 var(--font-mono);
-  letter-spacing: 0; text-transform: none;
+  font: 600 11px/1.3 var(--font-mono);
+text-transform: none;
 }
 .app .tstat-of {
-  font: 500 10px/1.3 var(--font-mono);
-  letter-spacing: 0; text-transform: none;
+  font: 500 11px/1.3 var(--font-mono);
+text-transform: none;
   color: var(--text-3);
 }
 /* The revolver's drawn amount is money owed at a rate: read at a glance (owner, 2026-12-11: "too small"). */
 .app .tstat-of.tstat-used { font-size: 12px; font-weight: 600; color: var(--text-2); }
 .app .tstat-of.tstat-used.neg { color: var(--neg); }
-.app .tstat-rank { font: 700 10px/1.3 var(--font-mono); letter-spacing: 0; }
+.app .tstat-rank { font: 700 11px/1.3 var(--font-mono);}
 .app .tstat-rank.up { color: var(--pos); }
 .app .tstat-rank.down { color: var(--neg); }
 
@@ -55,7 +55,6 @@
 /* The Back button names where it goes on wide screens; below that it is an
    arrow with the name in its tooltip, so it never costs a readout. */
 @media (max-width: 1439px) {
-  .app .nav-back-label { display: none; }
   .app .nav-back { padding: 0 10px; }
 }
 
@@ -112,16 +111,16 @@
   color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 3px;
   box-shadow: var(--shadow-2);
   pointer-events: none;
 }
 .app .card-queue-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-bright, #d19a32); }
 .app .card-queue-key { color: var(--text-3); font-weight: 500; }
 .app .card-queue-key kbd {
-  font: 600 10px/1 var(--font-mono);
+  font: 600 11px/1 var(--font-mono);
   padding: 2px 4px; margin-right: 3px;
-  border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 3px; background: var(--surface-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -235,7 +234,7 @@
    setting rather than a row of unrelated buttons. */
 .app .seg {
   display: inline-flex; align-items: stretch;
-  border: 1px solid var(--border); border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border); border-radius: var(--radius-sm, 3px);
   overflow: hidden; background: var(--surface-1);
 }
 .app .seg > .btn {
@@ -250,8 +249,7 @@
   margin-top: 5px;
 }
 .app .lease-ctl-label {
-  font: 600 10px/1 var(--font-ui); letter-spacing: var(--tracking-caps, 0.06em);
-  text-transform: uppercase; color: var(--text-3);
+  font: 600 11px/1 var(--font-ui);color: var(--text-3);
 }
 
 /* ---------- empty states: one card that says how the room fills -------- */
@@ -262,14 +260,14 @@
   border-radius: var(--radius-lg);
   background: var(--surface-1);
 }
-.app .empty-desk-title { font: 600 var(--fs-lg, 18px)/1.3 var(--font-display); margin-bottom: 8px; }
+.app .empty-desk-title { font: 600 var(--fs-lg, 20px)/1.3 var(--font-display); margin-bottom: 8px; }
 .app .empty-desk-lines { display: grid; gap: 6px; color: var(--text-2); font-size: var(--fs-sm); max-width: 680px; }
 
 /* ---------- stepper: an order you can see -------------------------------- */
 .app .stepper {
   display: flex; align-items: stretch; gap: 0;
   margin: 10px 0 12px;
-  border: 1px solid var(--border); border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--border); border-radius: var(--radius-md, 3px);
   overflow: hidden; background: var(--surface-1);
 }
 .app .stepper-step {
@@ -298,7 +296,7 @@
 }
 .app .switch-track {
   position: relative; width: 36px; height: 20px; flex: none;
-  border-radius: 999px; background: var(--surface-3, #d8d2c4);
+  border-radius: 3px; background: var(--surface-3, #d8d2c4);
   border: 1px solid var(--border-strong, var(--border));
 }
 .app .switch-knob {
@@ -351,7 +349,7 @@
 .app .start-inner { margin: 4vh 0 auto; }
 
 /* The month turning, shown where the month is. */
-.app .tstat-tick-turn { animation: tstat-turn 0.9s var(--ease, ease-out); border-radius: 4px; }
+.app .tstat-tick-turn { animation: tstat-turn 0.9s var(--ease, ease-out); border-radius: 3px; }
 @keyframes tstat-turn {
   0% { background: color-mix(in srgb, var(--accent-bright, #d19a32) 35%, transparent); }
   100% { background: transparent; }
@@ -384,11 +382,10 @@
 .app .loi-terms-fold > summary::before { content: "▸"; color: var(--text-3); }
 .app .loi-terms-fold[open] > summary::before { content: "▾"; }
 .app .loi-terms-label {
-  font: 600 10px/1 var(--font-ui); letter-spacing: var(--tracking-caps, 0.06em);
-  text-transform: uppercase; color: var(--text-3);
+  font: 600 11px/1 var(--font-ui);color: var(--text-3);
 }
 .app .loi-terms-fold > .grid { margin-top: 2px; }
-.app .docket-row .docket-dismiss { min-width: 24px; padding: 2px 6px; font-size: 14px; line-height: 1; justify-self: end; }
+.app .docket-row .docket-dismiss { min-width: 24px; padding: 2px 6px; font-size: 15px; line-height: 1; justify-self: end; }
 
 /* ---------- why a desk's badge is lit --------------------------------- */
 .app .desk-alarm {
@@ -432,17 +429,16 @@
 .app .ops-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 0; }
 .app .ops-choice-k {
   min-width: 92px;
-  font: 600 10px/1.2 var(--font-ui); letter-spacing: var(--tracking-caps, 0.06em);
-  text-transform: uppercase; color: var(--text-3);
+  font: 600 11px/1.2 var(--font-ui);color: var(--text-3);
 }
 .app .ops-choice-read { font-size: var(--fs-xs); color: var(--text-3); }
 /* What a choice costs against the one in force, under its label. */
 .app .ops-choice .seg .btn { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
-.app .ops-delta { font-family: var(--font-mono); font-size: 10px; color: var(--text-3); margin-top: 2px; }
+.app .ops-delta { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .app .ops-delta.neg { color: var(--neg); }
 .app .ops-delta.pos { color: var(--pos); }
 .app .news-repeat { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
-.app .docket-more-btn { appearance: none; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0 0; font: inherit; font-size: 11.5px; color: var(--accent, #9a6a12); }
+.app .docket-more-btn { appearance: none; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0 0; font: inherit; font-size: 12px; color: var(--accent, #9a6a12); }
 .app .docket-more-btn:hover { text-decoration: underline; }
 
 /* ---------- no half-empty pages -------------------------------------------
@@ -547,7 +543,7 @@
 /* At phone width the words would push Net worth off the bar (measured at
    390 px): a red dot holds the place, the tooltip and the toast say why. */
 .app .topbar-vital.tstat-tight .tstat-save.neg { font-size: 0; }
-.app .topbar-vital.tstat-tight .tstat-save.neg::before { content: "●"; font-size: 10px; }
+.app .topbar-vital.tstat-tight .tstat-save.neg::before { content: "●"; font-size: 11px; }
 .app .hint.short-by { color: var(--text-2); align-self: center; }
 /* Four answers on a letter card wrapped "Pass" onto a line of its own at
    1440px ("Counter to my terms" is now "My terms", its tooltip says the rest). */
@@ -577,11 +573,11 @@
 @keyframes clock-fill { from { transform: scaleX(0.04); } to { transform: scaleX(0.94); } }
 /* THE DETAIL PAGES READ A STEP LARGER (owner, 2026-11-12: "make the font
    bigger for all in the detail page"): every size token one step up inside
-   a page, so its figures, labels and headings grow together and the map's
+   a page, so its figures and labels grow and the map's
    cards and the rail keep theirs. */
 .app .page-backdrop {
   --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-base: 15px;
-  --fs-md: 16.5px; --fs-lg: 20px; --fs-xl: 24px; --fs-2xl: 30px;
+  --fs-md: 15px; --fs-lg: 17px; --fs-xl: 20px; --fs-2xl: 20px;
 }
 /* THE CITY'S FIGURES IN THREE COLUMNS (owner, 2026-11-12): City today, the
    mainland and where the households live side by side, so the page's width
@@ -615,12 +611,12 @@
 .app .lease-toast {
   pointer-events: auto; text-align: left; cursor: pointer;
   background: var(--surface-1); color: inherit;
-  border: 1px solid var(--border); border-left: 3px solid var(--good, #3fa66b);
-  border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-3);
+  border: 1px solid var(--border); border-left: 1px solid var(--good, #3fa66b);
+  border-radius: var(--radius-lg, 3px); box-shadow: var(--shadow-3);
   padding: 10px 12px; font: inherit; font-size: 12px; line-height: 1.35;
   animation: lease-toast-in 180ms ease-out;
 }
-.app .lease-toast-tag { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.app .lease-toast-tag { font-size: 11px;opacity: 0.7; }
 .app .lease-toast-who { font-weight: 600; font-size: 13px; margin-top: 2px; }
 .app .lease-toast-where { opacity: 0.7; margin-bottom: 6px; }
 .app .lease-toast-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin: 0; }
@@ -639,16 +635,16 @@
 .app .perf-toggle, .app .perf-panel { pointer-events: auto; }
 .app .perf-toggle {
   font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer;
-  padding: 3px 8px; border-radius: 999px; color: inherit; opacity: 0.75;
+  padding: 3px 8px; border-radius: 3px; color: inherit; opacity: 0.75;
   background: var(--surface-1); border: 1px solid var(--border);
 }
 .app .perf-toggle:hover, .app .perf-toggle.is-on { opacity: 1; }
 .app .perf-panel {
   width: min(290px, calc(100vw - 32px)); padding: 10px 12px; font-size: 12px; line-height: 1.4;
   background: var(--surface-1); border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-3);
+  border-radius: var(--radius-lg, 3px); box-shadow: var(--shadow-3);
 }
-.app .perf-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; margin-bottom: 6px; }
+.app .perf-title { font-size: 11px;opacity: 0.7; margin-bottom: 6px; }
 .app .perf-panel dl { margin: 0; display: grid; gap: 3px; }
 .app .perf-panel dl div { display: flex; justify-content: space-between; gap: 12px; }
 .app .perf-panel dt { opacity: 0.7; }
@@ -660,7 +656,7 @@
 
 /* the kind of space on a letter of intent (modals.tsx) */
 .app .loi-use-tag {
-  display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px;
-  font-size: 11px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;
+  display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 3px;
+  font-size: 11px; font-weight: 600;white-space: nowrap;
   border: 1px solid currentColor; opacity: 0.9;
 }

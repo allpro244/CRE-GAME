@@ -22,6 +22,15 @@ class Town:
 		B.append({"ring": PackedVector2Array([Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)]),
 			"y0": 0.0, "y1": h, "aabb": AABB(Vector3(x0, 0, z0), Vector3(x1 - x0, h, z1 - z0)), "b": {"bbl": ""}})
 
+class TownThatBuilds:
+	extends "res://city.gd"
+	func _ready() -> void: pass
+	func _process(_d: float) -> void: pass
+
+static func volume(bbl: String, x0: float, z0: float, x1: float, z1: float, h: float) -> Dictionary:
+	return {"ring": PackedVector2Array([Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)]),
+		"y0": 0.0, "y1": h, "aabb": AABB(Vector3(x0, 0, z0), Vector3(x1 - x0, h, z1 - z0)), "b": {"bbl": bbl}}
+
 var failures := 0
 var t: Town
 var h: Node3D
@@ -122,6 +131,29 @@ func run() -> void:
 	# out of the gap by itself
 	stand(Vector3(-20.25, 0, -14), PI); go(["KeyW"], 3.0)
 	expect(h.pos.z > -9.0 or h.pos.y > 0.0, "a way out of the gap between two buildings: %s" % h.pos)
+
+	# a building goes up where they stand: they are put out of it. One comes down from under them: they land in the street
+	var c2 := TownThatBuilds.new()
+	c2.cam = Camera3D.new()
+	c2.add_child(c2.cam)
+	root.add_child(c2)
+	var h2: Node3D = load("res://hero.gd").new()
+	c2.hero = h2
+	c2.add_child(h2)
+	c2._put_volumes("far", [volume("far", 100, 100, 130, 130, 20.0)])
+	h2.begin(c2, Vector3(3, 0, 4), true)
+	for big in [12.0, 40.0]:
+		h2.move_to(Vector3(3, 0, 4))
+		c2._put_volumes("new", [volume("new", -big, -big, big, big, 25.0)])
+		for i in 30: h2.step(1.0 / 60.0)
+		expect(maxf(absf(h2.pos.x), absf(h2.pos.z)) > big and h2.pos.y < 0.5, "still inside the new building %d m wide: %s" % [big * 2.0, h2.pos])
+		h2.move_to(Vector3(0, 0, 0)); h2.pos = Vector3(0, 25.0, 0)
+		for i in 10: h2.step(1.0 / 60.0)
+		expect(h2.pos.y > 24.0, "stands on the new roof: %s" % h2.pos)
+		c2._put_volumes("new", [])
+		for i in 300: h2.step(1.0 / 60.0)
+		expect(h2.pos.y == 0.0 and h2.state == h2.GROUND, "down to the street when it goes: %s" % h2.pos)
+	c2.queue_free()
 
 	# another window takes the keyboard
 	var city: Node = load("res://city.gd").new()

@@ -70,8 +70,8 @@
 .conc-block { margin-top: 12px; }
 .conc-block:first-of-type { margin-top: 0; }
 .conc-label {
-  font-size: 10px; color: var(--ink-dim);
-  text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 5px;
+  font-size: 11px; color: var(--ink-dim);
+margin-bottom: 5px;
 }
 .conc-bar { display: flex; gap: 1px; height: 16px; border-radius: var(--r-sm); overflow: hidden; }
 .conc-seg { min-width: 2px; }

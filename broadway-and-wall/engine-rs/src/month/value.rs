@@ -41,7 +41,13 @@ impl<'a> LandPx<'a> {
         LandPx { e, cx: m.map(Ctx::new), memo: Default::default() }
     }
     /// landPsfNow; NaN where the market or the lot cannot be priced here.
-    pub fn psf(&self, rec: &ParcelRecord) -> f64 { self.read(rec).map_or(f64::NAN, |x| x.0) }
+    /// A lot whose price is kept (apprmonth.rs tick_land_kept) is worth that, whatever the evidence says today
+    /// (land_read_whole `psf`), so nothing else is worked out: only its winner asks for the rest (`read`).
+    pub fn psf(&self, rec: &ParcelRecord) -> f64 {
+        let kept = self.cx.as_ref().and_then(|_| land::rec_buf(rec, self.e)).map(|b| b[land::KEPT_AT]).filter(|v| v.is_finite());
+        debug_assert!(kept.is_none_or(|v| self.read(rec).is_some_and(|x| x.0.to_bits() == v.to_bits())));
+        kept.unwrap_or_else(|| self.read(rec).map_or(f64::NAN, |x| x.0))
+    }
     /// readLand's price and its winner (crate::land::land_read); None where the market or the lot cannot be priced here.
     pub(super) fn read(&self, rec: &ParcelRecord) -> Option<(f64, u8)> {
         let cx = self.cx.as_ref()?;

@@ -9,7 +9,7 @@ import { useMemo } from "react";
 import type { GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { usd, sf } from "@/ui/format";
+import { usd } from "@/ui/format";
 import { landSaleComps, LAND_COMP_WINDOW_M } from "./comps";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -17,16 +17,16 @@ export function LandComps({ game, parcels, bbl }: { game: GameState; parcels: Pa
   useNativeReads();
   const rows = useMemo(() => landSaleComps(game, parcels, bbl), [nativeReadsVersion(), game.month, game.comps?.length, bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="tb-scroll"><table className="tb">
-      <thead><tr><th>Land sales nearby</th><th className="n">Price</th><th className="n">Price/sf</th><th className="n">Lot</th><th className="n">Sold</th><th className="n">Location</th><th className="n">Distance</th></tr></thead>
+    <div className="tb-scroll"><table className="tb tb-land">
+      <thead><tr><th>Land sales nearby</th><th className="n">Price</th><th className="n">Price/sf</th><th className="n">Lot sf</th><th className="n">Sold</th><th className="n">Location</th><th className="n">Distance</th></tr></thead>
       <tbody>
-        {rows.length === 0 && <tr><td colSpan={7}>None in {LAND_COMP_WINDOW_M / 12} years</td></tr>}
+        {rows.length === 0 && <tr><td colSpan={7}>None in {LAND_COMP_WINDOW_M / 12} yr</td></tr>}
         {rows.map((c) => (
           <tr key={c.bbl}>
-            <td>{c.address}{c.forced ? ", forced sale" : c.offMarket ? ", off-market" : ""}</td>
+            <td>{c.address}{c.forced ? ", distressed" : c.offMarket ? ", off market" : ""}</td>
             <td className="n">{usd(c.price)}</td>
             <td className="n">${c.psf.toFixed(c.psf < 100 ? 2 : 0)}</td>
-            <td className="n">{sf(Math.round(c.lotSf))}</td>
+            <td className="n">{Math.round(c.lotSf).toLocaleString("en-US")}</td>
             <td className="n">{monthLabel(c.soldM)}</td>
             <td className="n">{c.demand}/100</td>
             <td className="n">{c.km < 1 ? `${Math.round(c.km * 1000)} m` : `${c.km.toFixed(1)} km`}</td>

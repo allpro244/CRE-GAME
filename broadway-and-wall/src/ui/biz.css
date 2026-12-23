@@ -13,7 +13,7 @@
   padding: var(--sp-4) var(--sp-5); font-size: var(--fs-sm);
 }
 .biz-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: var(--sp-3); }
-.biz-kicker { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: var(--tracking-caps); color: var(--text-3); }
+.biz-kicker { font-size: var(--fs-2xs);color: var(--text-3); }
 .biz-title { font-family: var(--font-display); font-size: var(--fs-xl); line-height: var(--lh-tight); }
 .biz-sub { color: var(--text-2); margin-top: 2px; }
 .biz-link {
@@ -38,7 +38,7 @@
 }
 
 /* the industry dashboard and the supply chain */
-.ind-group td { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: var(--tracking-caps); color: var(--text-3); padding-top: 10px; }
+.ind-group td { font-size: var(--fs-2xs);color: var(--text-3); padding-top: 10px; }
 .ind-row { cursor: pointer; }
 .ind-row:hover td { background: var(--surface-3); }
 .ind-row.on td { background: var(--accent-soft); }

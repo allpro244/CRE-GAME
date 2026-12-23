@@ -42,7 +42,7 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
   const ladder = [{ y: y0, m: now }, ...years].map(({ y, m }) => {
     const end = Math.min(now + span, (y + 1 - START_YEAR) * 12);
     const rent = f.tenants.filter((x) => x.t.endM >= m && x.t.endM < end).reduce((a, x) => a + x.rentYr, 0);
-    return { y, m, end, rent, share: f.rollRentYr > 0 ? rent / f.rollRentYr : 0 };
+    return { y, m, end, share: f.rollRentYr > 0 ? rent / f.rollRentYr : 0 };
   });
   const peak = Math.max(0.0001, ...ladder.map((l) => l.share));
   const rows = [...f.tenants].sort((a, b) => a.t.endM - b.t.endM || b.rentYr - a.rentYr);
@@ -65,20 +65,21 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
   // dated facts that would print over one another take a line each
   const pinRows = useMemo(() => {
     const ends: number[] = [];
-    const row = f.pins.map(() => 0);
+    const row = f.pins.map(() => 0), flip = f.pins.map(() => false);
     const order = f.pins.map((_, i) => i).sort((a, b) => f.pins[a].m - f.pins[b].m);
     for (const i of order) {
       const p = f.pins[i];
       const x = Math.max(0, Math.min(1, (p.m - now) / span));
-      const w = (p.label.length + 14) * 0.0078;            // the label's share of the lane, at this type size
-      const right = x > 0.72;
+      const w = (p.label.length + p.detail.length + 14) * 0.0078; // the label's share of the lane, at this type size
+      const right = x > 0.72 || (x > 0.5 && x + w > 1);
+      flip[i] = right;
       const lo = right ? x - w : x - 0.01, hi = right ? x + 0.01 : x + w;
       let r = ends.findIndex((e) => e <= lo);
       if (r < 0) { r = ends.length; ends.push(0); }
       ends[r] = hi;
       row[i] = r;
     }
-    return { row, n: Math.max(1, ends.length) };
+    return { row, flip, n: Math.max(1, ends.length) };
   }, [f, now, span]);
 
   const gone = asOf !== null ? f.tenants.filter((x) => x.t.endM <= asOf) : [];
@@ -88,17 +89,14 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
   return (
     <div className="pf-cal">
       <div className="pf-cal-head">
-        <div className="pf-h">Lease calendar</div>
+        <div className="pf-h">Lease expirations</div>
         <div className="pf-cal-read">
-          {asOf === null ? (
-            <span className="pf-dim">Drag along the dates to see the building on any day.</span>
-          ) : (
+          {asOf !== null && (
             <>
               <b>By {monthLabel(asOf)}</b>
-              {f.tenants.length > 0 && <> · {gone.length} of {f.tenants.length} lease{f.tenants.length === 1 ? "" : "s"} ended
-                · <b className={goneRent > f.rollRentYr * 0.35 ? "pf-warn" : ""}>{f.rollRentYr > 0 ? Math.round((goneRent / f.rollRentYr) * 100) : 0}% of the rent{f.flats ? ", flats aside" : ""}</b> ({usd(goneRent)} a year)</>}
-              {loanDue !== null && <> · loan {loanDue <= asOf ? <b className="pf-bad">already due</b> : `due ${longFor(loanDue - asOf)} later`}</>}
-              <button type="button" className="pf-link" onClick={() => setAsOf(null)}>Back to today</button>
+              {f.tenants.length > 0 && <> {gone.length} of {f.tenants.length} lease{f.tenants.length === 1 ? "" : "s"} expired, <b className={goneRent > f.rollRentYr * 0.35 ? "pf-warn" : ""}>{f.rollRentYr > 0 ? Math.round((goneRent / f.rollRentYr) * 100) : 0}% of {f.flats ? "commercial " : ""}rent</b> ({usd(goneRent)}/yr)</>}
+              {loanDue !== null && <>. Loan {loanDue <= asOf ? <b className="pf-bad">matured</b> : `due ${longFor(loanDue - asOf)} later`}</>}
+              <button type="button" className="pf-link" onClick={() => setAsOf(null)}>Today</button>
             </>
           )}
         </div>
@@ -108,11 +106,10 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
         {/* rent ending per year */}
         {f.tenants.length > 0 && (
           <>
-            <div className="pf-cal-k" title={`How much of today's rent${f.flats ? ", flats aside," : ""} is on leases that end in each year.`}>Rent ending{f.flats ? ", flats aside" : ""}</div>
+            <div className="pf-cal-k">{f.flats ? "Commercial rent" : "Rent"} expiring</div>
             <div className="pf-cal-lane pf-ladder">
               {ladder.map((l) => (
-                <div key={l.y} className="pf-ladder-col" style={{ left: pct(l.m), width: `${(((l.end - l.m) / span) * 100).toFixed(2)}%` }}
-                  title={`${l.y}: leases worth ${usd(l.rent)} a year end, ${Math.round(l.share * 100)}% of the rent`}>
+                <div key={l.y} className="pf-ladder-col" style={{ left: pct(l.m), width: `${(((l.end - l.m) / span) * 100).toFixed(2)}%` }}>
                   {l.share > 0 && <div className={"pf-ladder-bar" + (l.share > 0.25 ? " pf-ladder-hot" : "")} style={{ height: `${Math.max(8, (l.share / peak) * 100)}%` }} />}
                   {l.share >= 0.005 && <span className="pf-ladder-n">{Math.round(l.share * 100)}%</span>}
                 </div>
@@ -123,7 +120,7 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
 
         {/* the axis: the scrub track */}
         <div className="pf-cal-k">{monthLabel(now)}</div>
-        <div className="pf-cal-lane pf-axis" ref={track} onPointerDown={startScrub} title="Drag to move the date">
+        <div className="pf-cal-lane pf-axis" ref={track} onPointerDown={startScrub}>
           {years.map(({ y, m }, i) => (
             <div key={y} className="pf-tick" style={{ left: pct(m) }}>{i % every === 0 && <span>{y}</span>}</div>
           ))}
@@ -136,13 +133,12 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
             <div className="pf-cal-k">Other dates</div>
             <div className="pf-cal-lane pf-pins" style={{ height: 4 + pinRows.n * 18 }}>
               {f.pins.map((p, i) => {
-                const off = p.m > now + span;
-                const right = (p.m - now) / span > 0.72;
+                const right = pinRows.flip[i];
                 return (
                   <div key={i} className={`pf-pin pf-pin-${p.tone}` + (right ? " pf-pin-right" : "") + (asOf !== null && p.m <= asOf ? " pf-pin-past" : "")}
-                    style={{ left: pct(p.m), top: 3 + pinRows.row[i] * 18 }} title={p.detail}>
+                    style={{ left: pct(p.m), top: 3 + pinRows.row[i] * 18 }}>
                     <i />
-                    <span>{p.label} · {off ? "after " : ""}{monthLabel(p.m)}</span>
+                    <span>{p.label} {monthLabel(p.m)}{p.detail && `, ${p.detail}`}</span>
                   </div>
                 );
               })}
@@ -157,24 +153,21 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
           const fill = tenantFill(lens, x);
           const k = `t${x.idx}`;
           const ended = asOf !== null && x.t.endM <= asOf;
-          const off = x.t.endM > now + span;
           const w = Math.max(0.6, Math.min(100, (x.monthsLeft / span) * 100));
           const freeW = x.free ? Math.min(100, ((x.t.freeUntilM! - now) / Math.max(1, x.monthsLeft)) * 100) : 0;
           const to = ghosts?.get(x.idx);
           const ghostW = to !== undefined && to > x.t.endM ? Math.max(0, Math.min(100 - w, ((to - x.t.endM) / span) * 100)) : 0;
           return (
             <div key={x.idx} data-k={k} className={"pf-cal-row" + (k === sel ? " pf-on" : "") + (ended ? " pf-row-gone" : "")}>
-              <div className="pf-cal-k pf-cal-name" title={x.t.name}>{x.t.name}</div>
+              <div className="pf-cal-k pf-cal-name">{x.t.name}</div>
               <div className="pf-cal-lane">
-                <div className="pf-bar" style={{ width: `${w.toFixed(2)}%`, background: fill, color: inkOn(fill) }}
-                  title={`${x.t.name} · ${sf(Math.round(x.t.sf))} at $${x.t.rentPsf.toFixed(2)} · ends ${monthLabel(x.t.endM)}`}>
-                  {freeW > 0 && <i className="pf-bar-free" style={{ width: `${freeW.toFixed(1)}%` }} title={`Free rent to ${monthLabel(x.t.freeUntilM!)}`} />}
-                  {w > 16 && <span>{sf(Math.round(x.t.sf))} · ${x.t.rentPsf.toFixed(2)}</span>}
-                  {off && <em>▸</em>}
+                <div className="pf-bar" style={{ width: `${w.toFixed(2)}%`, background: fill, color: inkOn(fill) }}>
+                  {freeW > 0 && <i className="pf-bar-free" style={{ width: `${freeW.toFixed(1)}%` }} />}
+                  {w > 16 && <span>{sf(Math.round(x.t.sf))}, ${x.t.rentPsf.toFixed(2)}</span>}
                 </div>
-                {ghostW > 0 && <i className="pf-bar-ghost" style={{ left: `${w.toFixed(2)}%`, width: `${ghostW.toFixed(2)}%` }} title={`Extended, it would run to ${monthLabel(to!)}`} />}
+                {ghostW > 0 && <i className="pf-bar-ghost" style={{ left: `${w.toFixed(2)}%`, width: `${ghostW.toFixed(2)}%` }} />}
                 <span className="pf-bar-end" style={{ left: `calc(${(w + ghostW).toFixed(2)}% + 6px)` }}>
-                  {ghostW > 0 ? `${monthLabel(x.t.endM)} → ${monthLabel(to!)}` : <>{monthLabel(x.t.endM)}{x.t.nonRenewM !== undefined || x.t.leavingFor ? " · leaving" : ""}</>}
+                  {ghostW > 0 ? `${monthLabel(x.t.endM)}, if extended ${monthLabel(to!)}` : <>{monthLabel(x.t.endM)}{x.t.nonRenewM !== undefined || x.t.leavingFor ? ", leaving" : ""}</>}
                 </span>
               </div>
             </div>
@@ -182,15 +175,15 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
         })}
         {f.flats && (
           <div data-k="flats" className={"pf-cal-row" + (sel === "flats" ? " pf-on" : "")}>
-            <div className="pf-cal-k pf-cal-name">Flats</div>
+            <div className="pf-cal-k pf-cal-name">Apartments</div>
             <div className="pf-cal-lane">
               <div className="pf-bar pf-bar-flats" style={{ width: "100%" }}>
-                <span>{f.flats.leased} of {f.flats.total} let · yearly leases, ending all through the year</span>
+                <span>{f.flats.leased} of {f.flats.total} leased, 1 yr leases</span>
               </div>
             </div>
           </div>
         )}
-        {rows.length === 0 && !f.flats && <div className="pf-dim pf-cal-none">No leases.</div>}
+        {rows.length === 0 && !f.flats && <div className="pf-dim pf-cal-none">No leases</div>}
         {/* the date line runs through every row */}
         {asOf !== null && (
           <div className="pf-cal-row pf-scrub-row" aria-hidden>

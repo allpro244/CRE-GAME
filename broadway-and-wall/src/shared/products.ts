@@ -184,7 +184,7 @@ const SHALLOW_COURT = 2_200;
 
 export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
   pad: {
-    key: "pad", short: "Pad", label: "Pad / single-tenant net lease", use: "retail",
+    key: "pad", short: "Pad", label: "Pad, single-tenant net lease", use: "retail",
     sf: [2_000, 15_000], siteAc: [0.5, 2], coverBand: [0.08, 0.26],
     // QSR codes run 10+ a thousand, pharmacies and banks 4-5 [ULI-P]; six is
     // the middle of the mix, plus a twelve-car drive-through lane (12 x 200 sf).
@@ -195,10 +195,10 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     lease: { recovery: "nnn", termY: 15, bumpPct: 2.0, freeMPerYr: 0 },
     anchors: [{ label: "single tenant", n: 1, share: 1, rentRatio: 1.0, termY: 15, bumpPct: 2.0, tiPsf: 40, freeM: 3, credit: 2 }],
     shopDepthFt: 60, capSpread: -0.5, buildM: [6, 9], suiteSf: 15_000,
-    blurb: "One credit tenant on a 15-year NNN lease; trades tightest of the retail types.",
+    blurb: "One credit tenant, 15 yr NNN lease. Lowest retail cap rate.",
   },
   strip: {
-    key: "strip", short: "Strip", label: "Strip / convenience centre", use: "retail",
+    key: "strip", short: "Strip", label: "Strip center", use: "retail",
     sf: [10_000, 30_000], coverBand: [0.2, 0.35],
     parkPer1000: 4.5, stallSf: RETAIL_STALL, doorsPer10k: 0, courtSfPerDoor: 0, fixedPavedSf: 0,
     // landscape ordinances (10-15%) and on-site detention (5-10%)
@@ -207,10 +207,10 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     lease: { recovery: "nnn", termY: 5, bumpPct: 3.0, freeMPerYr: 0.5 },
     anchors: [],
     shopDepthFt: 60, capSpread: 0.4, buildM: [9, 12], suiteSf: 1_800,
-    blurb: "Unanchored small shops on short leases: lets on the street's own footfall, and nothing else.",
+    blurb: "Small shops on short leases. No anchor. Depends on foot traffic.",
   },
   neighborhood: {
-    key: "neighborhood", short: "Grocery centre", label: "Neighbourhood centre (grocery-anchored)", use: "retail",
+    key: "neighborhood", short: "Grocery center", label: "Neighborhood center, grocery-anchored", use: "retail",
     sf: [30_000, 125_000], coverBand: [0.2, 0.33],
     parkPer1000: 5, stallSf: RETAIL_STALL, doorsPer10k: 0, courtSfPerDoor: 0, fixedPavedSf: 0,
     openShare: 0.2,
@@ -218,10 +218,10 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     lease: { recovery: "nnn", termY: 5, bumpPct: 3.0, freeMPerYr: 0.5 },
     anchors: [{ label: "grocer", n: 1, share: 0.45, rentRatio: 0.5, termY: 20, bumpPct: 1.0, tiPsf: 40, freeM: 6, credit: 2 }],
     shopDepthFt: 70, tradeRadiusM: 4_800, capSpread: -0.1, buildM: [12, 15], suiteSf: 2_000,
-    blurb: "A grocer at half the inline rent for twenty years; its shoppers are what the shops pay for.",
+    blurb: "Grocer on a 20 yr lease at half the inline rent.",
   },
   community: {
-    key: "community", short: "Community centre", label: "Community centre (junior anchors)", use: "retail",
+    key: "community", short: "Community center", label: "Community center, junior anchors", use: "retail",
     sf: [125_000, 400_000], coverBand: [0.2, 0.33],
     parkPer1000: 4.5, stallSf: RETAIL_STALL, doorsPer10k: 0, courtSfPerDoor: 0, fixedPavedSf: 0,
     openShare: 0.2,
@@ -229,10 +229,10 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     lease: { recovery: "nnn", termY: 5, bumpPct: 3.0, freeMPerYr: 0.5 },
     anchors: [{ label: "junior anchor", n: 3, share: 0.5, rentRatio: 0.6, termY: 12, bumpPct: 1.5, tiPsf: 30, freeM: 4, credit: 1 }],
     shopDepthFt: 75, tradeRadiusM: 8_000, capSpread: 0.1, buildM: [14, 18], suiteSf: 2_500,
-    blurb: "Three junior anchors pull from five miles out; more inline space to fill behind them.",
+    blurb: "Three junior anchors, 5 mile trade area. More inline space to lease.",
   },
   power: {
-    key: "power", short: "Power centre", label: "Power centre (big boxes)", use: "retail",
+    key: "power", short: "Power center", label: "Power center, big boxes", use: "retail",
     sf: [250_000, 600_000], coverBand: [0.2, 0.32],
     parkPer1000: 5, stallSf: RETAIL_STALL, doorsPer10k: 0, courtSfPerDoor: 0, fixedPavedSf: 0,
     openShare: 0.2,
@@ -240,7 +240,7 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     lease: { recovery: "nnn", termY: 5, bumpPct: 3.0, freeMPerYr: 0.5 },
     anchors: [{ label: "big box", n: 4, share: 0.8, rentRatio: 0.55, termY: 10, bumpPct: 1.5, tiPsf: 25, freeM: 4, credit: 2 }],
     shopDepthFt: 80, tradeRadiusM: 12_000, capSpread: 0.5, buildM: [14, 18], suiteSf: 3_000,
-    blurb: "Four category killers on ten-year leases; little inline, a regional draw, a wider cap.",
+    blurb: "Four big boxes on 10 yr leases. Little inline space. Higher cap rate.",
   },
   // THE GROCER'S OWN STORE: a free-standing supermarket built to suit for the
   // grocer that signs before the slab, on a twenty-year net lease. This is how
@@ -251,7 +251,7 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
   // on their own sites if they pencil. Region only (value.ts reads it where
   // a grocer's sales are known).
   grocery: {
-    key: "grocery", short: "Grocery store", label: "Grocery store (built to suit)", use: "retail",
+    key: "grocery", short: "Grocery store", label: "Grocery store, build-to-suit", use: "retail",
     // limited-assortment boxes run 12-20k sf, a conventional supermarket 40-50k (FMI median ~45k) [S, approximate]
     sf: [12_000, 70_000], coverBand: [0.2, 0.33],
     parkPer1000: 5, stallSf: RETAIL_STALL, doorsPer10k: 0, courtSfPerDoor: 0, fixedPavedSf: 0,
@@ -262,10 +262,10 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     anchors: [{ label: "grocer", n: 1, share: 1, rentRatio: 0.5, termY: 20, bumpPct: 1.0, tiPsf: 40, freeM: 6, credit: 2 }],
     // [BG] single-tenant net lease trades ~6.4-6.6% against grocery-anchored centres' 6.8-7.1% [CBRE-C]
     capSpread: -0.5, buildM: [9, 12], suiteSf: 70_000,
-    blurb: "A supermarket built for its grocer on a twenty-year lease, its rent what its sales carry.",
+    blurb: "One grocer, 20 yr lease. Rent set by store sales.",
   },
   flex: {
-    key: "flex", short: "Flex", label: "Flex / light industrial", use: "industrial",
+    key: "flex", short: "Flex", label: "Flex, light industrial", use: "industrial",
     sf: [10_000, 60_000], coverBand: [0.3, 0.42], clearFt: [18, 24], officeShare: 0.3,
     // [NAIOP] flex with ~30% office parks 2-3.5 a thousand; grade doors
     // every ~5,000 sf with a 60 ft apron (14 x 60 = 840 sf).
@@ -276,7 +276,7 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     tiPsf: 22, lcPct: 0.05,
     lease: { recovery: "nnn", termY: 4, bumpPct: 3.5, freeMPerYr: 0.5 },
     anchors: [], capSpread: 0.4, buildM: [9, 12], suiteSf: 5_000,
-    blurb: "Small bays with office up front for trades and light assembly; short leases, many tenants.",
+    blurb: "Small bays with front offices. Short leases, many tenants.",
   },
   // MODERN SHALLOW-BAY TILT-WALL: the multi-tenant rear-load building that
   // most new tilt-up in and around towns is (the trades, last-mile delivery,
@@ -284,7 +284,7 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
   // tenants on short leases, so it carries leasing risk a single-user box
   // does not, and earns a short-lease building's faster rent marks.
   shallowbay: {
-    key: "shallowbay", short: "Shallow bay", label: "Shallow-bay tilt-wall (multi-tenant)", use: "industrial",
+    key: "shallowbay", short: "Shallow bay", label: "Shallow bay, multi-tenant", use: "industrial",
     sf: [20_000, 150_000], coverBand: [0.35, 0.47], clearFt: [24, 32], officeShare: 0.1,
     // [SBAY] 1-2 a thousand; a door per ~6,700 sf (a 13-20k suite with two)
     parkPer1000: 1.5, stallSf: INDUS_STALL, doorsPer10k: 1.5, courtSfPerDoor: SHALLOW_COURT, fixedPavedSf: 0,
@@ -298,10 +298,10 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     lease: { recovery: "nnn", termY: 5, bumpPct: 4.0, freeMPerYr: 0.5 },
     // [SBAY] near Class A bulk, wider for multi-tenant leasing [CBRE-C]
     anchors: [], capSpread: -0.2, buildM: [8, 12], suiteSf: 15_000,
-    blurb: "A modern tilt-wall shell demised into suites for trades and last-mile users; short leases, several tenants.",
+    blurb: "Tilt-wall suites for trades and last-mile users. Short leases, several tenants.",
   },
   bulk: {
-    key: "bulk", short: "Distribution", label: "Bulk warehouse / distribution", use: "industrial",
+    key: "bulk", short: "Distribution", label: "Bulk distribution", use: "industrial",
     sf: [100_000, 1_000_000], coverBand: [0.35, 0.5], clearFt: [32, 40], officeShare: 0.03,
     parkPer1000: 0.5, stallSf: INDUS_STALL, doorsPer10k: 1, courtSfPerDoor: BULK_COURT, fixedPavedSf: 0,
     // [NAIOP] detention 8-12% of a big site plus 50-100 ft landscaped
@@ -312,7 +312,7 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     tiPsf: 6, lcPct: 0.04,
     lease: { recovery: "nnn", termY: 7, bumpPct: 4.0, freeMPerYr: 0.5 },
     anchors: [], capSpread: -0.4, buildM: [9, 14], suiteSf: 1_000_000,
-    blurb: "A low-cost tilt-up shell and a truck court, let whole to one user on a long NNN lease.",
+    blurb: "Tilt-up shell and truck court. One tenant, long NNN lease.",
   },
   manufacturing: {
     key: "manufacturing", short: "Plant", label: "Manufacturing plant", use: "industrial",
@@ -326,7 +326,7 @@ export const PRODUCT_TYPES: Record<ProductKey, ProductType> = {
     anchors: [{ label: "manufacturer", n: 1, share: 1, rentRatio: 1.0, termY: 15, bumpPct: 3.0, tiPsf: 35, freeM: 3, credit: 1 }],
     // single-purpose, a narrow buyer pool: 50-100 bp over distribution [CBRE-C]
     capSpread: 0.7, buildM: [12, 18], suiteSf: 500_000,
-    blurb: "Heavy power and a thick slab, built for one manufacturer: a narrow resale market.",
+    blurb: "Heavy power and slab for one manufacturer. Few buyers at resale.",
   },
 };
 

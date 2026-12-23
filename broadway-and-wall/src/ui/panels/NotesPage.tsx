@@ -15,6 +15,7 @@ import { PRIVATE_CASH_RESERVE } from "@/shared/privateCredit";
 import { firmShort } from "@/iface/gen/firm";
 import { appraisedAt } from "@/ui/panels/broker";
 import { assetGrade } from "@/iface/gen/rivals";
+import { Gloss } from "@/ui/Glossary";
 import { usd } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -55,7 +56,7 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
     const r = game.rivals?.find((z) => z.id === x.obligorId);
     const v = r ? assetValue(rec, game.econ, assetGrade(r, rec)) : 0;
     rows.push({
-      bbl: x.bbl, borrower: r?.name ?? "—", yours: false, dev: false,
+      bbl: x.bbl, borrower: r?.name ?? "", yours: false, dev: false,
       klass: x.klass, district: districtLabel(rec),
       // the share this lender keeps; the rest of a big loan was sold to banks out of town
       balance: x.balance * (x.share ?? 1), rate: x.ratePct, matM: x.maturityM,
@@ -77,7 +78,7 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
       // the share this lender keeps; the rest of a big loan was sold to banks out of town
       balance: x.balance * (x.share ?? 1), rate: x.ratePct, matM: x.maturityM,
       origLtv: null, curLtv: x.value > 0 ? x.balance / x.value : null,
-      status: x.status === "default" ? `${x.arrearsMs} month${x.arrearsMs === 1 ? "" : "s"} behind` : x.status, bad: x.status !== "current",
+      status: x.status === "default" ? `${x.arrearsMs} mo behind` : x.status, bad: x.status !== "current",
     });
   }
   {
@@ -88,7 +89,7 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
       const rec = resolveRec(parcels, game, d.bbl);
       rows.push({
         bbl: d.bbl, borrower: firmShort(game), yours: true, dev: true,
-        klass: "construction", district: rec ? districtLabel(rec) : "—",
+        klass: "construction", district: rec ? districtLabel(rec) : "",
         balance: d.loanBalance, rate: d.ratePct ?? 0, matM: d.deliverM ?? game.month,
         origLtv: d.costTotal > 0 ? d.commitment / d.costTotal : null, curLtv: null,
         status: "construction", bad: false,
@@ -96,22 +97,6 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
     }
   }
   return rows.sort((a, b) => (a.yours !== b.yours ? (a.yours ? -1 : 1) : b.balance - a.balance));
-}
-
-/** Fifty years of capital ratio against the target, four numbers wide. */
-export function CapSpark({ hist, target }: { hist?: number[]; target: number }) {
-  if (!hist || hist.length < 2) return null;
-  const w = 180, hgt = 34;
-  const n = hist.length;
-  const max = Math.max(target * 1.8, ...hist);
-  const pts = hist.map((v, i) => `${((i / (n - 1)) * w).toFixed(1)},${(hgt - Math.min(1, v / max) * hgt).toFixed(1)}`).join(" ");
-  const ty = hgt - Math.min(1, target / max) * hgt;
-  return (
-    <svg width={w} height={hgt} style={{ verticalAlign: "middle", overflow: "visible" }}>
-      <line x1={0} y1={ty} x2={w} y2={ty} stroke="rgba(190,130,60,0.55)" strokeDasharray="3 2" />
-      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth={1.2} opacity={0.85} />
-    </svg>
-  );
 }
 
 /**
@@ -141,31 +126,20 @@ export function NoteSellers() {
   if (!lenders.length) return null;
   return (
     <div>
-      <div className="page-section">Banks that may sell loans</div>
-      <table className="tbl">
-        <thead>
-          <tr>
-            <th>Bank</th>
-            <th className="num" title="The bank's own money as a share of what it has lent. Low means it must raise cash">Capital</th>
-            <th className="num" title="The higher this is, the sooner and cheaper it sells">Need to sell</th>
-          </tr>
-        </thead>
+      <div className="page-section">Likely sellers</div>
+      <table className="tb">
+        <thead><tr><th>Lender</th><th className="n">Capital ratio</th><th className="n">Pressure to sell, of 100</th><th>Outlook</th></tr></thead>
         <tbody>
           {lenders.map(({ l, p, cap }) => (
             <tr key={l.name}>
-              <td>
-                <div>{l.name}{l.failedM !== undefined ? <span className="neg"> · failed</span> : ""}</div>
-                <div className="dim" style={{ fontSize: 11 }}>
-                  {l.failedM !== undefined
-                    ? "Its loans are being sold off"
-                    : p > 0.7 ? "Short of capital, likely to sell cheaply"
-                      : p > 0.35 ? "Under pressure, sells its weakest loans first"
-                        : p > 0.1 ? "Comfortable, asks a high price"
-                          : "Not selling"}
-                </div>
-              </td>
-              <td className={"num " + (l.book > 0 ? "mono" : "dim")}>{l.book > 0 ? `${(100 * cap).toFixed(1)}%` : "no loans"}</td>
-              <td className={"num mono" + (p > 0.5 ? " neg" : "")}>{(100 * p).toFixed(0)}%</td>
+              <td>{l.name}</td>
+              <td className="n">{l.book > 0 ? `${(100 * cap).toFixed(1)}%` : "No loans"}</td>
+              <td className={"n" + (p > 0.5 ? " neg" : "")}>{(100 * p).toFixed(0)}</td>
+              <td className={l.failedM !== undefined ? "neg" : ""}>{l.failedM !== undefined ? "Failed, loans being sold"
+                : p > 0.7 ? "Likely, at a discount"
+                  : p > 0.35 ? "Weakest loans first"
+                    : p > 0.1 ? "At high prices only"
+                      : "Not selling"}</td>
             </tr>
           ))}
         </tbody>
@@ -188,7 +162,6 @@ export function NotesPage() {
   const offers = game.noteOffers ?? [];
   const asks = game.privateAsks ?? [];
   const notes = game.notes ?? [];
-  const privateNotes = notes.filter((n) => n.privateOriginated);
   const sleeve = privateSleeveCapacity(game, parcels);
   const bookFace = privateBookFace(game);
   const cash = Math.max(0, game.cash);
@@ -198,57 +171,59 @@ export function NotesPage() {
   const [asking, setAsking] = useState<{ id: string; what: "ease" | "foreclose" } | null>(null);
   /** Why a request cannot be funded, in the engine's own order; empty when it can. */
   const lendBlock = (a: NonNullable<typeof game.privateAsks>[number]): string => {
-    if (game.cityLoans?.[a.bbl] || notes.some((n) => n.bbl === a.bbl)) return "This building already has a loan on it.";
-    if (cash < a.face + PRIVATE_CASH_RESERVE) return `Needs ${usd(a.face + PRIVATE_CASH_RESERVE)}: the loan, and the ${usd(PRIVATE_CASH_RESERVE)} you must keep. You have ${usd(cash)} in cash.`;
-    if (a.face > sleeve) return `Your limit is ${usd(sleeve)}.`;
+    if (game.cityLoans?.[a.bbl] || notes.some((n) => n.bbl === a.bbl)) return "Building already has a loan.";
+    if (cash < a.face + PRIVATE_CASH_RESERVE) return `Needs ${usd(a.face + PRIVATE_CASH_RESERVE)} cash incl. reserve, have ${usd(cash)}.`;
+    if (a.face > sleeve) return `Over your ${usd(sleeve)} limit.`;
     const lent = notes.filter((n) => n.privateOriginated && n.obligorId === a.rivalId).reduce((x, n) => x + n.face, 0);
     const room = Math.max(0, netWorth(game, parcels) * ONE_BORROWER - lent);
-    return a.face > room ? `Your limit for one borrower is ${usd(room)}.` : "";
+    return a.face > room ? `Over your ${usd(room)} limit for this borrower.` : "";
   };
 
+  const place = (bbl: string, address: string) => <button type="button" className="tb-link" onClick={() => focus(bbl, true)}>{address}</button>;
   const sleeveBlock = (
     <>
-        <div className="page-section">Private lending requests</div>
-        <div className="hint" style={{ marginBottom: 8 }}>
-          You can lend up to <b className="mono">{usd(sleeve)}</b> more, from cash only, and must keep {usd(PRIVATE_CASH_RESERVE)} in the bank.
-          {bookFace > 0 ? ` You have lent ${usd(bookFace)}.` : ""}
-        </div>
-        {asks.length === 0 && (
-          <div className="hint" style={{ marginBottom: 10 }}>No requests this month. When a competitor asks to borrow, you have 2 months to answer.</div>
-        )}
-        {asks.map((a) => {
-          const block = lendBlock(a), worth = appraisedAt(game, parcels, a.bbl);
-          return (
-            <div key={a.id} className="hint" style={{ marginBottom: 10 }}>
-              <div style={{ cursor: "pointer" }} title="Show on map" onClick={() => focus(a.bbl, true)}>
-                <strong>{a.address}</strong> · {a.rivalName} wants to borrow <b className="mono">{usd(a.face)}</b> for {a.termM} months at{" "}
-                <b className="mono">{a.ratePct.toFixed(2)}%</b>, with a {(a.points * 100).toFixed(1).replace(/\.0$/, "")}% fee
-              </div>
-              <div className="dim" style={{ marginTop: 4 }}>{a.why}</div>
-              <div style={{ marginTop: 4 }}>
-                You lend {usd(a.face)}: <b className="mono">{usd(a.face * a.points)}</b> fee now, about <b className="mono">{usd((a.face * a.ratePct) / 1200)}</b> a month,
-                and the {usd(a.face)} back after {a.termM} months.
-              </div>
-              <div className="dim" style={{ marginTop: 4 }}>
-                {worth > 0 && <>The loan is {((100 * a.face) / worth).toFixed(0)}% of the building's appraised value, {usd(worth)}. </>}If they do not repay, you can foreclose on it.
-              </div>
-              <div className="btn-row" style={{ marginTop: 6, alignItems: "center" }}>
-                <button className="btn" disabled={!!block} onClick={() => fundPrivateAsk(a.id)}>
-                  Lend · {usd(a.face)}
-                </button>
-                <button className="btn" title="They do not ask you again for a year" onClick={() => declinePrivateAsk(a.id)}>Decline</button>
-                {block && <span className="neg">{block}</span>}
-                <span className="dim">Answer before {monthLabel(a.expiresM)}</span>
-              </div>
-            </div>
-          );
-        })}
-        {privateNotes.length > 0 && (
-          <div className="hint" style={{ marginBottom: 10 }}>
-            Loans you made: {privateNotes.map((n) => `${n.address} (${usd(n.face)})`).join(" · ")}.
+      <div className="page-section">Loan requests</div>
+      <div className="cap-note">Lending limit {usd(sleeve)}, cash only, {usd(PRIVATE_CASH_RESERVE)} reserve required.{bookFace > 0 ? ` Lent ${usd(bookFace)}.` : ""}</div>
+      {asks.length === 0 ? <div className="dim">None</div> : (
+        <>
+          <div className="tb-scroll">
+            <table className="tb">
+              <thead><tr>
+                <th>Building</th><th>Borrower</th><th className="n">Loan</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Term</th>
+                <th className="n"><Gloss term="LTV" /></th><th className="n">Appraised</th><th className="n">Fee</th><th className="n">Interest/mo</th><th>Answer before</th><th></th>
+              </tr></thead>
+              <tbody>
+                {asks.map((a) => {
+                  const block = lendBlock(a), worth = appraisedAt(game, parcels, a.bbl);
+                  return (
+                    <Fragment key={a.id}>
+                      <tr className="cap-top">
+                        <td>{place(a.bbl, a.address)}</td>
+                        <td>{a.rivalName}</td>
+                        <td className="n">{usd(a.face)}</td>
+                        <td className="n">{a.ratePct.toFixed(2)}%</td>
+                        <td className="n">{(a.points * 100).toFixed(1).replace(/\.0$/, "")}</td>
+                        <td className="n">{a.termM} mo</td>
+                        <td className="n">{worth > 0 ? `${((100 * a.face) / worth).toFixed(0)}%` : ""}</td>
+                        <td className="n">{worth > 0 ? usd(worth) : ""}</td>
+                        <td className="n">{usd(a.face * a.points)}</td>
+                        <td className="n">{usd((a.face * a.ratePct) / 1200)}</td>
+                        <td>{monthLabel(a.expiresM)}</td>
+                        <td><div className="btn-row">
+                          <button className="btn btn-sm btn-buy" disabled={!!block} onClick={() => fundPrivateAsk(a.id)}>Lend {usd(a.face)}</button>
+                          <button className="btn btn-sm" onClick={() => declinePrivateAsk(a.id)}>Decline</button>
+                        </div></td>
+                      </tr>
+                      <tr className="cap-sub"><td colSpan={12}>{a.why}{block && <div className="neg">{block}</div>}</td></tr>
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        )}
-
+          <div className="cap-note">You can foreclose on a default. A borrower you decline will not ask again for 1 yr.</div>
+        </>
+      )}
     </>
   );
 
@@ -259,22 +234,18 @@ export function NotesPage() {
     const down = Math.round(n.face * EASE_PAYDOWN), legal = Math.round(n.face * FILE_COST);
     const late = n.perf === "nonperforming";
     // the engine says no while the borrower is short of the 5%, so the button waits until they have it
-    const cannotEase = !late || n.mods >= 1 ? "" : !r || r.failedM !== undefined ? "The borrower has failed"
-      : r.cash <= down ? `Borrower needs ${usd(down)}, has ${usd(Math.max(0, r.cash))}` : "";
-    const cannotFile = late && purse < legal ? `Needs ${usd(legal)}, you have ${usd(purse)}` : "";
+    const cannotEase = !late || n.mods >= 1 ? "" : !r || r.failedM !== undefined ? "Borrower has failed"
+      : r.cash <= down ? `Restructuring needs ${usd(down)} from the borrower, who has ${usd(Math.max(0, r.cash))}` : "";
+    const cannotFile = late && purse < legal ? `Foreclosing costs ${usd(legal)}, you have ${usd(purse)}` : "";
     const ask = (what: "ease" | "foreclose") => setAsking((a) => (a?.id === n.id && a.what === what ? null : { id: n.id, what }));
     return (
       <>
-        <span className="btn-row">
-          {late && n.mods < 1 && <button className="btn-mini" disabled={!!cannotEase} onClick={() => ask("ease")}>Restructure</button>}
-          {late && <button className="btn-mini" disabled={!!cannotFile} onClick={() => ask("foreclose")}>Foreclose · {usd(legal)} legal</button>}
-          <button className="btn-mini" disabled={!bid.buyer}
-            title={bid.buyer ? `${bid.buyer} pays you ${usd(bid.px)} now and takes over the loan` : "No firm wants this loan this month"}
-            onClick={() => offloadNote(n.id)}>
-            {bid.buyer ? `Sell · ${usd(bid.px)}` : "No buyer"}
-          </button>
-        </span>
-        {(cannotEase || cannotFile) && <div className="dim" style={{ fontSize: 11 }}>{[cannotEase, cannotFile].filter(Boolean).join(". ")}</div>}
+        <div className="btn-row">
+          {late && n.mods < 1 && <button className="btn btn-sm" disabled={!!cannotEase} onClick={() => ask("ease")}>Restructure</button>}
+          {late && <button className="btn btn-sm" disabled={!!cannotFile} onClick={() => ask("foreclose")}>Foreclose</button>}
+          <button className="btn btn-sm" disabled={!bid.buyer} onClick={() => offloadNote(n.id)}>{bid.buyer ? `Sell ${usd(bid.px)}` : "No buyer"}</button>
+        </div>
+        {(cannotEase || cannotFile) && <div className="debt-sub">{[cannotEase, cannotFile].filter(Boolean).join(". ")}</div>}
       </>
     );
   };
@@ -283,16 +254,16 @@ export function NotesPage() {
     const down = Math.round(n.face * EASE_PAYDOWN), legal = Math.round(n.face * FILE_COST);
     const ease = asking.what === "ease";
     return (
-      <tr>
-        <td colSpan={8} style={{ whiteSpace: "normal" }}>
+      <tr className="cap-static">
+        <td colSpan={8}>
           {ease
-            ? <>The borrower pays you {usd(down)} now (5% of the loan). Its rate drops from {n.ratePct.toFixed(2)}% to {Math.max(1, n.ratePct - 1.5).toFixed(2)}%, and it has 24 to 36 more months to repay. You can do this once for a loan.</>
-            : <>You pay {usd(legal)} in legal fees now, and the loan pays nothing while you wait. The building is sold at a July sale, 4 to 23 months away. If somebody bids more than you are owed, you are repaid; if not, you get the building. The borrower can still pay and keep it.</>}
-          <div className="btn-row" style={{ marginTop: 6 }}>
-            <button className="btn" onClick={() => { setAsking(null); (ease ? restructureNote : fileNote)(n.id); }}>
-              {ease ? "Restructure the loan" : `Foreclose · pay ${usd(legal)}`}
+            ? `Borrower pays ${usd(down)} now. Rate ${n.ratePct.toFixed(2)}% to ${Math.max(1, n.ratePct - 1.5).toFixed(2)}%, term extended 24 to 36 mo. Once per loan.`
+            : `Legal fees ${usd(legal)} now. No income until a July sale, 4 to 23 mo out. You are repaid if a bid clears the debt, otherwise you take the building. The borrower can cure before the sale.`}
+          <div className="btn-row" style={{ marginTop: 8, justifyContent: "flex-start" }}>
+            <button className="btn btn-sm btn-buy" onClick={() => { setAsking(null); (ease ? restructureNote : fileNote)(n.id); }}>
+              {ease ? "Restructure" : `Foreclose, pay ${usd(legal)}`}
             </button>
-            <button className="btn" onClick={() => setAsking(null)}>Cancel</button>
+            <button className="btn btn-sm" onClick={() => setAsking(null)}>Cancel</button>
           </div>
         </td>
       </tr>
@@ -301,13 +272,9 @@ export function NotesPage() {
 
   return (
     <div>
-      <div className="hint" style={{ marginBottom: 8 }}>
-        Buy loans from banks, or lend your own cash.
-        {packages > 0 && <>{" "}
-          <button className="news-link" onClick={() => useStore.getState().setPage("market")}>
-            {packages} building package{packages === 1 ? "" : "s"} for sale →
-          </button></>}
-      </div>
+      {packages > 0 && <div className="cap-note">
+        <button className="linkish" onClick={() => useStore.getState().setPage("market")}>{packages} building portfolio{packages === 1 ? "" : "s"} for sale</button>
+      </div>}
 
       {/* WHAT THE BADGE COUNTED, FIRST. An offer on the block was the last
           thing on the page — under an empty "Private asks" section and the
@@ -315,9 +282,7 @@ export function NotesPage() {
           any; empty, they follow the paper for sale. */}
       {asks.length > 0 && sleeveBlock}
       <div className="page-section">Loans for sale</div>
-      {offers.length === 0 && (
-        <div className="hint">None this month. Banks sell loans that have stopped paying, or any loan when they are short of capital.</div>
-      )}
+      {offers.length === 0 && <div className="dim">None</div>}
       {/* WHO IS LIKELY TO SELL, ON THE DESK WHERE YOU WOULD BUY IT.
           The page used to say "watch the capital ratios on Research" and leave
           you to it — which is a fine sentence and a bad market. Nothing here is
@@ -326,86 +291,87 @@ export function NotesPage() {
           silent is indistinguishable from a market that is broken. This is the
           pressure the offer generator itself reads, so the player is watching
           the same gauge the engine is. */}
-      {offers.map((o) => {
-        const r = game.rivals?.find((x) => x.id === o.obligorId);
-        const px = Math.round(o.face * o.askPct);
-        const rec = resolveRec(parcels, game, o.bbl);
-        const late = o.perf === "nonperforming";
-        const worth = appraisedAt(game, parcels, o.bbl);
-        const asIs = rec ? collateralAsIs(rec, game.econ, r?.occ ?? 0.5) : 0;
-        const block = purse < px ? `Needs ${usd(px)}, you have ${usd(purse)}.` : loanRoom < px ? `Your limit for buying loans is ${usd(loanRoom)}.` : "";
-        return (
-          <div key={o.id} className="hint" style={{ marginBottom: 10 }}>
-            <div style={{ cursor: "pointer" }} title="Show on map" onClick={() => focus(o.bbl, true)}>
-              <strong>{o.address}</strong> · {late ? <span className="neg">Not paying</span> : "Paying"} · owes {usd(o.face)}, for sale at{" "}
-              <b className="mono">{usd(px)}</b> ({(100 * o.askPct).toFixed(0)}%)
-            </div>
-            <div className="dim" style={{ marginTop: 4 }}>{o.why}</div>
-            {worth > 0 && <div style={{ marginTop: 4 }}>This loan is <b className="mono">{((100 * o.face) / worth).toFixed(0)}%</b> of the building's appraised value.</div>}
-            <div style={{ marginTop: 4 }}>
-              {late
-                ? <>If repaid you get <b className="mono">{usd(o.face)}</b>.</>
-                : <>It pays you <b className="mono">{usd((o.face * o.ratePct) / 1200)}</b> a month, then <b className="mono">{usd(o.face)}</b> in {monthLabel(o.maturityM)}.</>}
-              {" "}If not, you can foreclose on a building appraised at <b className="mono">{usd(worth)}</b>.
-            </div>
-            {r && (
-              <div style={{ marginTop: 4 }}>
-                Borrower overall: <strong>{o.obligor}</strong>
-                {(r.aum ?? 0) > 0 && <> owes {(100 * r.debt / r.aum!).toFixed(0)}% of what it owns</>}, has {usd(Math.max(0, r.cash))} in cash
-                {(r.stressMs ?? 0) > 0 && <span className="neg">, {r.stressMs} month{r.stressMs === 1 ? "" : "s"} behind</span>}
-                {r.occ !== undefined && <>, buildings {(r.occ * 100).toFixed(0)}% occupied</>}.
-              </div>
-            )}
-            <div style={{ marginTop: 4 }} className={o.cure > 0.4 ? "" : "dim"}>
-              Chance it is repaid: <b className="mono">{(100 * o.cure).toFixed(0)}%</b>
-              {o.cure < 0.15 ? ". You would most likely end up with the building." : ""}
-            </div>
-            {rec && (
-              <div className="dim" style={{ marginTop: 4 }}>
-                {asIs < worth && <>If it is worn and only as full as this owner's other buildings, it is worth {usd(asIs)}.{" "}</>}
-                Foreclosure ends at a July sale, 4 to 23 months after you file, and pays nothing until then.
-              </div>
-            )}
-            <div className="btn-row" style={{ marginTop: 6, alignItems: "center" }}>
-              <button className="btn" disabled={!!block} onClick={() => takeNote(o.id)}>
-                Buy loan · {usd(px)}
-              </button>
-              {block && <span className="neg">{block}</span>}
-              <span className="dim">Answer before {monthLabel(o.expiresM)}</span>
-            </div>
-          </div>
-        );
-      })}
+      {offers.length > 0 && <div className="tb-scroll">
+        <table className="tb">
+          <thead><tr>
+            <th>Building</th><th>Status</th><th className="n">Owed</th><th className="n">Price</th><th className="n">Of face</th><th className="n">Rate</th><th className="n">Interest/mo</th><th className="n">Matures</th>
+            <th className="n"><Gloss term="LTV" /></th><th className="n">Appraised</th><th className="n">As-is value</th><th className="n">Repayment odds</th><th>Answer before</th><th></th>
+          </tr></thead>
+          <tbody>
+            {offers.map((o) => {
+              const r = game.rivals?.find((x) => x.id === o.obligorId);
+              const px = Math.round(o.face * o.askPct);
+              const rec = resolveRec(parcels, game, o.bbl);
+              const late = o.perf === "nonperforming";
+              const worth = appraisedAt(game, parcels, o.bbl);
+              // worn, and only as full as this owner's other buildings
+              const asIs = rec ? collateralAsIs(rec, game.econ, r?.occ ?? 0.5) : 0;
+              const block = purse < px ? `Needs ${usd(px)}, you have ${usd(purse)}.` : loanRoom < px ? `Over your ${usd(loanRoom)} limit for buying loans.` : "";
+              const borrower = r && [
+                (r.aum ?? 0) > 0 && `LTV ${(100 * r.debt / r.aum!).toFixed(0)}%`,
+                `cash ${usd(Math.max(0, r.cash))}`,
+                r.occ !== undefined && `${(r.occ * 100).toFixed(0)}% occupied`,
+              ].filter(Boolean).join(", ");
+              return (
+                <Fragment key={o.id}>
+                  <tr className="cap-top">
+                    <td>{place(o.bbl, o.address)}</td>
+                    <td className={late ? "neg" : ""}>{late ? "Not paying" : "Current"}</td>
+                    <td className="n">{usd(o.face)}</td>
+                    <td className="n"><b>{usd(px)}</b></td>
+                    <td className="n">{(100 * o.askPct).toFixed(0)}%</td>
+                    <td className="n">{o.ratePct.toFixed(2)}%</td>
+                    <td className="n">{late ? "" : usd((o.face * o.ratePct) / 1200)}</td>
+                    <td className="n">{late ? "" : monthLabel(o.maturityM)}</td>
+                    <td className="n">{worth > 0 ? `${((100 * o.face) / worth).toFixed(0)}%` : ""}</td>
+                    <td className="n">{usd(worth)}</td>
+                    <td className="n">{rec && asIs < worth ? usd(asIs) : ""}</td>
+                    <td className={"n" + (o.cure < 0.15 ? " neg" : "")}>{(100 * o.cure).toFixed(0)}%</td>
+                    <td>{monthLabel(o.expiresM)}</td>
+                    <td><div className="btn-row"><button className="btn btn-sm btn-buy" disabled={!!block} onClick={() => takeNote(o.id)}>Buy {usd(px)}</button></div></td>
+                  </tr>
+                  <tr className="cap-sub"><td colSpan={14}>
+                    {r && <div>Borrower {o.obligor}: {borrower}{(r.stressMs ?? 0) > 0 && <span className="neg">, {r.stressMs} mo behind</span>}</div>}
+                    {o.why}
+                    {block && <div className="neg">{block}</div>}
+                  </td></tr>
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+        <div className="cap-note">Foreclosure ends at a July sale, 4 to 23 mo after filing. No income until then.</div>
+      </div>}
 
       <NoteSellers />
       {asks.length === 0 && sleeveBlock}
 
       <div className="page-section">Loans you own</div>
-      {notes.length === 0 && <div className="hint">None.</div>}
+      {notes.length === 0 && <div className="dim">None</div>}
       {notes.length > 0 && (
-        <table className="tbl">
+        <div className="tb-scroll"><table className="tb">
           <thead>
             <tr>
-              <th title="The building you can take if the loan is not repaid">Building</th><th>Borrower</th><th className="num">Owed</th><th className="num">You paid</th>
-              <th className="num" title="Interest, a year">Rate</th><th className="num" title="Interest and fees so far">Received</th><th>Status</th><th></th>
+              <th>Building</th><th>Borrower</th><th className="n">Owed</th><th className="n">You paid</th>
+              <th className="n">Rate</th><th className="n">Received to date</th><th>Status</th><th></th>
             </tr>
           </thead>
           <tbody>
             {notes.map((n) => (
               <Fragment key={n.id}>
                 <tr>
-                  <td style={{ cursor: "pointer" }} title="Show on map" onClick={() => focus(n.bbl, true)}>{n.address}</td>
+                  <td>{place(n.bbl, n.address)}{n.privateOriginated && <div className="debt-sub">Originated by you</div>}</td>
                   <td>{n.obligor}</td>
-                  <td className="num">{usd(n.face)}</td>
-                  <td className="num">{usd(n.basis)}</td>
-                  <td className="num">{n.ratePct.toFixed(2)}%</td>
-                  <td className="num">{n.collected > 0 ? usd(n.collected) : "—"}</td>
-                  <td className={n.perf === "nonperforming" ? "neg" : "dim"}>
+                  <td className="n">{usd(n.face)}</td>
+                  <td className="n">{usd(n.basis)}</td>
+                  <td className="n">{n.ratePct.toFixed(2)}%</td>
+                  <td className="n">{n.collected > 0 ? usd(n.collected) : ""}</td>
+                  <td className={n.perf === "nonperforming" ? "neg" : ""}>
                     {n.filedM !== undefined
-                      ? n.saleM !== undefined ? `Foreclosing, sale in ${monthLabel(n.saleM)}` : "Foreclosing"
+                      ? n.saleM !== undefined ? `In foreclosure, sale ${monthLabel(n.saleM)}` : "In foreclosure"
                       : n.perf === "nonperforming"
                         ? "Not paying"
-                        : `Paying, due ${monthLabel(n.maturityM)}`}
+                        : `Current, matures ${monthLabel(n.maturityM)}`}
                   </td>
                   <td>{n.filedM === undefined && noteActions(n)}</td>
                 </tr>
@@ -413,19 +379,24 @@ export function NotesPage() {
               </Fragment>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {(game.rivalNotes?.length ?? 0) > 0 && (
         <>
-          <div className="page-section">Loans another firm bought</div>
-          {game.rivalNotes!.map((rn) => (
-            <div key={rn.bbl} className="hint" style={{ cursor: "pointer" }} title="Show on map" onClick={() => focus(rn.bbl, true)}>
-              {resolveRec(parcels, game, rn.bbl)?.address ?? rn.bbl} · {rn.firm} forecloses in {monthLabel(rn.takeM)}, owed {usd(rn.face)}
-            </div>
-          ))}
+          <div className="page-section">Loans bought by competitors</div>
+          <table className="tb">
+            <thead><tr><th>Building</th><th>Lender</th><th className="n">Owed</th><th className="n">Forecloses</th></tr></thead>
+            <tbody>
+              {game.rivalNotes!.map((rn) => (
+                <tr key={rn.bbl}>
+                  <td>{place(rn.bbl, resolveRec(parcels, game, rn.bbl)?.address ?? rn.bbl)}</td>
+                  <td>{rn.firm}</td><td className="n">{usd(rn.face)}</td><td className="n">{monthLabel(rn.takeM)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
     </div>
   );
 }
-

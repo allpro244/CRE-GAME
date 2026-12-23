@@ -20,11 +20,10 @@ export default function DeltaChip({
   const cls = flat
     ? "delta-chip delta-flat"
     : (up === goodWhenUp ? "delta-chip delta-good" : "delta-chip delta-bad");
-  const sign = flat ? "·" : up ? "+" : "−";
+  const sign = up ? "+" : "−";
   return (
     <span className={cls} title={title}>
-      <span className="delta-sign">{sign}</span>
-      {flat ? "flat" : fmt(Math.abs(value))}
+      {flat ? "Flat" : sign + fmt(Math.abs(value))}
     </span>
   );
 }

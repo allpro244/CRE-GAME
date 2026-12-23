@@ -395,6 +395,19 @@ single-name limit and its biggest borrowers, your file and workout mood, its
 named loan book, and its capital history and news. `lenderConstitution(l)`
 exposes the kind constants the page quotes.
 
+**The credit page (2026-12-23).** The top of that page (`src/ui/panels/CreditView.tsx`,
+reads in `actions/creditreads.rs`) answers three questions: how hard loans are to get
+and which way it is going, the best long-term loan on your building now against a year
+ago with each cause's part of the change (`month/bestloan.rs`), and what each loan due
+within two years would renew at today. The record behind it is `GameState.creditLog`
+(`month/creditnews.rs`): lending standards each month for ten years, why each lender is
+lending less, and the best loan each quarter. The news is written the month standards
+cross into tight or very tight, or back, and names the lenders that pulled back and what
+each was short of. Nothing in the month reads the record. A new thing that cuts a
+lender's appetite must be added to the `held_back` list in `lenders.rs`, or the page
+won't name it. The one-borrower limit shown is now the engine's own (`facility.rs
+name_limit`).
+
 ## The facility: a covenant miss is a trap, not a foreclosure (2026-10-14)
 
 A crossed facility used to accelerate twelve months after a coverage test

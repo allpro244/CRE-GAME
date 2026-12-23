@@ -48,8 +48,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         let guar = raw.guarantor_constrained == Some(true);
         let stab_c = raw.stab_constrained == Some(true);
         let model_c = raw.model_constrained == Some(true);
-        let binding = if guar { "your net worth" } else if hold_capped { "this lender's limit on one loan" } else if stab_c { "value once let" }
-            else if raw.dy_constrained { "debt yield" } else if model_c { "this lender's risk model" } else if raw.dscr_constrained { "income" } else { "value" };
+        let binding = crate::month::bestloan::binding_word(&raw);
         let binding_why = {
             let mut parts: Vec<String> = Vec::new();
             let on_advance = !hold_capped && !stab_c && !raw.dy_constrained && !raw.dscr_constrained && !guar;

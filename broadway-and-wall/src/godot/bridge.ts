@@ -173,6 +173,18 @@ export function requestDeskCards(cards: DeskCard[]) {
   send({ t: "deskCards", cards: hand });
 }
 
+// WATCHING A BUILDING SITE (shell.gd _watch_site): Godot's camera goes round it until the player takes it back, and says so
+// ({t:"siteWatch",bbl}). `lapse`: a finished building goes up again before them, from the hole to the opening.
+let siteOn: string | null = null;
+const siteSubs = new Set<() => void>();
+export const siteWatch = {
+  get: () => siteOn,
+  subscribe: (f: () => void) => { siteSubs.add(f); return () => { siteSubs.delete(f); }; },
+  // (a moment later: the panel or card it was pressed on goes first, and the flight to the building)
+  start: (bbl: string, lapse = false) => { window.setTimeout(() => send({ t: "siteWatch", bbl, lapse, off: panelOffset() }), 80); },
+  stop: () => send({ t: "siteWatch", bbl: null }),
+};
+
 /** Walk mode (walk.ts; godot/hero.gd): Godot owns the state and reports it, whoever changed it; a button asks. */
 export const godotWalk = {
   get: () => walk.get().on,
@@ -312,6 +324,7 @@ export function startGodotBridge() {
       done?.(jpeg || null, as);
       return;
     }
+    if (m.t === "siteWatch") { siteOn = m.bbl ?? null; siteSubs.forEach((f) => f()); return; }
     if (m.t === "walk") { setWalking(!!m.on); return; }
     if (m.t === "walkAt") { stoodAt(m as { x?: number; y?: number; yaw?: number; label?: string }); return; }
     if (m.t === "went") { showBigMap(false); return; }

@@ -13,7 +13,7 @@ class Shell extends "res://shell.gd":
 	var built := 0
 	func _ready() -> void:
 		set_process(false)
-	func set_walking(on: bool) -> void:
+	func set_walking(on: bool, _at := {}) -> void:
 		walking = on
 	func _open_page(layer: Node, back := false) -> void:
 		opened.append(back)

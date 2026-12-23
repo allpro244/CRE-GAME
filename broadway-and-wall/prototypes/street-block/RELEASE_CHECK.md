@@ -16,7 +16,7 @@ bash broadway-and-wall/prototypes/street-block/tools/release.sh   # ~6 min warm,
 `release.sh` does, in order, and stops at the first failure:
 
 1. **Assets**: CC0 textures and props (`fetch-assets.sh`), the crowd (`fetch-people.sh`,
-   `blender/people_kit.py`, `people-tex-clean.py`), the street kit, the life kit (cars, cranes),
+   `blender/people_kit.py`, `people-tex-clean.py`), the street kit, the life kit (cars),
    the hero. It fails if `life/people.bin`, `life/cars.bin`, `hero/hero.glb` or the street kit
    are missing.
 2. **The game's UI**: `pnpm package:onefile` -> `dist/broadway-and-wall.html` (one file, ~13 MB).
@@ -38,7 +38,7 @@ Nothing is uploaded or published by the script.
 
 Every `.gd`, `.gdshader`, `.gdshaderinc` (except the old `main.gd`/`perf.gd`); `tex/`, `props/`
 (incl. `street_kit/`), `kit/` (incl. `site_*`, `ghost_words.png`), `life/` (`people.bin`,
-`cars.bin`, car and crane glbs, `people_tex/`), `hero/hero.glb`, `ui/index.html`,
+`cars.bin`, car glbs, `people_tex/`), `hero/hero.glb`, `ui/index.html`,
 `city_view.json`. The class_name cache (`LifeMeshes`, ...) comes from an editor scan the export
 script runs before exporting. Non-resource files ride on the include filter
 (`*.json, ui/*.html, life/*.bin`).

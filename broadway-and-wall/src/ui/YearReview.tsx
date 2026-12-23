@@ -6,15 +6,18 @@ import { goalProgress, goalDef, goalsOpen } from "@/iface/gen/goals";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { openViewOn } from "@/ui/panels/shared";
-import { nth, usd, pctSigned } from "@/ui/format";
+import { nth, usd, usdSigned, pctSigned } from "@/ui/format";
+import { Facts } from "@/ui/Facts";
+import { Gloss } from "@/ui/Glossary";
+import { placeName } from "@/ui/placeName";
 import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * THE YEAR, TOLD BACK — once a December closes. A year used to pass with a
  * toast; everything a player works for (the net worth, the place on the
  * street, the milestones) was on pages they had to go and open. This is the
- * one moment the game stops and says how it went: the verdict first, the
- * numbers behind it, and the next thing worth chasing. Dismiss it anywhere.
+ * one moment the game stops and says how it went, in tables: this year beside
+ * the last, the year's cash and deals, the competitors. Dismiss it anywhere.
  */
 export default function YearReview() {
   useNativeReads();
@@ -24,10 +27,15 @@ export default function YearReview() {
   if (y === null || !game || game.gameOver) return null;
   const r = yearReview(game, y, MILESTONES, START_YEAR);
   if (!r) return null;
-  const pct = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(1)}%`;
+  const pct = (x: number) => pctSigned(x / 100);
   const moved = r.rank0 - r.rank1;
   const parcels = useStore.getState().parcels;
-  const addr = (bbl: string) => parcels?.[bbl]?.address ?? bbl;
+  const at = (bbl: string, tab: "summary" | "leasing" | "deal") => (
+    <button type="button" className="tb-link" onClick={() => { useStore.getState().openProperty(bbl, tab); dismiss(); }}>{placeName(parcels?.[bbl]?.address, bbl)}</button>
+  );
+  const g = game.goal;
+  const goal = g ? goalProgress(game, parcels) : null;
+  const pl = parcels ? positiveLeverage(game, parcels) : null;
   const go = (page: "players" | "books" | "market") => {
     if (page === "players") openViewOn("players", "street");
     useStore.getState().setPage(page);
@@ -36,76 +44,44 @@ export default function YearReview() {
   return (
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="yr-title" onClick={dismiss}>
       <div className="delivery-stamp year-review-card" onClick={(e) => e.stopPropagation()}>
-        <div className="delivery-kicker">The year · {r.year}</div>
-        <div className="delivery-title year-review-verdict" id="yr-title">{r.verdict}</div>
-        <div className="year-review-grid mono">
-          <span>Net worth</span>
-          <span className={r.nwPct < 0 ? "neg" : ""}>{usd(r.nw0)} → {usd(r.nw1)} · {pct(r.nwPct)}</span>
-          <span title="Half of the other firms did better than this, half did worse">A typical competitor</span>
-          <span>{pct(r.streetPct)}</span>
-          <span title="Your place among the firms in town, by size">Size rank</span>
-          <span>
-            {moved !== 0 && <>{nth(r.rank0)} → </>}<strong>{nth(r.rank1)}</strong> of {r.of}
-            {moved !== 0 && <span className={moved > 0 ? "pos" : "neg"}> {moved > 0 ? "▲" : "▼"}{Math.abs(moved)}</span>}
-          </span>
-          {r.tier1 && (<><span title="How investors and lenders see your firm">Reputation</span><span>{r.tier0 && r.tier0 !== r.tier1 ? <>{r.tier0} → <strong>{r.tier1}</strong></> : r.tier1}</span></>)}
-          {r.street.deal && (<><span>Competitors&rsquo; deal of the year</span><span>{r.street.deal.buyer} · {r.street.deal.address} · {usd(r.street.deal.price)}</span></>)}
-          {r.street.failed.length > 0 && (<><span>Went bankrupt</span><span className="neg">{r.street.failed.join(", ")}</span></>)}
-          {r.street.raised.length > 0 && (<><span>New competitors</span><span>{r.street.raised.join(", ")}</span></>)}
-          <span title="Rent, less running costs, leasing, big works and loan payments. The same line as on Books">Cash from buildings</span>
-          <span className={r.cashFromBuildings < 0 ? "neg" : ""}>{usd(r.cashFromBuildings)}</span>
-          <span>Firm overhead</span>
-          <span>−{usd(r.overhead)}</span>
-          {r.taxes > 0 && (<><span>Tax</span><span>−{usd(r.taxes)}</span></>)}
-          <span>Deals</span>
-          <span>
-            {r.deedsIn} bought · {r.deedsOut} sold · {r.leases} lease{r.leases === 1 ? "" : "s"} signed
-          </span>
-        </div>
-        {(r.star || r.worry) && (
-          <div className="year-review-next">
-            {r.star && <div>★ <a className="lnk" onClick={() => { useStore.getState().openProperty(r.star!.bbl, "summary"); dismiss(); }}>{addr(r.star.bbl)}</a>: income went from {usd(r.star.noi0)} to {usd(r.star.noi1)} a year.</div>}
-            {r.worry && <div>⚠ <a className="lnk" onClick={() => { useStore.getState().openProperty(r.worry!.bbl, "leasing"); dismiss(); }}>{addr(r.worry.bbl)}</a>: {Math.round(r.worry.occ0 * 100)}% leased a year ago, {Math.round(r.worry.occ1 * 100)}% now.</div>}
-          </div>
-        )}
-        {(r.passed || r.passedBy) && (
-          <div className="year-review-next">
-            {r.passed ? <>You went past <strong>{r.passed}</strong> this year.</> : <><strong>{r.passedBy}</strong> went past you this year.</>}
-          </div>
-        )}
-        {r.milestones.length > 0 && (
-          <div className="year-review-miles">
-            {r.milestones.map((m) => <div key={m}>◆ {m}</div>)}
-          </div>
-        )}
-        {r.next && <div className="year-review-next">Next milestone: <strong>{r.next.label}</strong></div>}
-        {(() => {
-          const g = game.goal;
-          const p = goalProgress(game, useStore.getState().parcels);
-          if (!g || !p) return null;
-          const d = goalDef(g.id);
-          const left = Math.max(0, Math.ceil((g.deadlineM - game.month) / 12));
-          return (
-            <div className="year-review-next">
-              Your goal, <strong>{d.label}</strong>: {g.doneM !== undefined ? "met" : g.failedM !== undefined ? "missed" : `${p.text} · ${left} year${left === 1 ? "" : "s"} left`}
-              {g.doneM === undefined && g.failedM === undefined && (
-                <div className="goal-bar"><span style={{ width: `${Math.round(p.share * 100)}%` }} /></div>
-              )}
-            </div>
-          );
-        })()}
-        {(() => {
-          const pl = parcels ? positiveLeverage(game, parcels) : null;
-          if (!pl || pl.of === 0) return null;
-          return (
-            <div className="year-review-next">
-              {pl.count > 0 && pl.best
-                ? <><strong>{pl.count} of {pl.of}</strong> buildings for sale earn more on their price than the cheapest loan costs. The best is <a className="lnk" onClick={() => { useStore.getState().openProperty(pl.best!.bbl, "deal"); dismiss(); }}>{addr(pl.best.bbl)}</a> at {pl.best.cap.toFixed(2)}%, against {pl.best.coupon.toFixed(2)}% for the loan.</>
-                : <>None of the {pl.of} buildings for sale earns more on its price than the cheapest loan costs, so borrowing to buy lowers your return for now.</>}
-            </div>
-          );
-        })()}
-        <div className="btn-row" style={{ marginTop: 14, justifyContent: "center", flexWrap: "wrap" }}>
+        <div className="delivery-title" id="yr-title">{r.year} annual review</div>
+        <table className="tb">
+          <thead><tr><th>Firm</th><th className="n">{r.year - 1}</th><th className="n">{r.year}</th><th className="n">Change</th></tr></thead>
+          <tbody>
+            <tr><td>Net worth</td><td className="n">{usd(r.nw0)}</td><td className="n"><b>{usd(r.nw1)}</b></td><td className={"n" + (r.nwPct < 0 ? " neg" : "")}>{pct(r.nwPct)}</td></tr>
+            <tr><td>Median competitor net worth</td><td className="n" /><td className="n" /><td className="n">{pct(r.streetPct)}</td></tr>
+            <tr><td>Size rank, of {r.of}</td><td className="n">{nth(r.rank0)}</td><td className="n">{nth(r.rank1)}</td>
+              <td className={"n" + (moved < 0 ? " neg" : "")}>{moved === 0 ? "" : `${moved > 0 ? "Up" : "Down"} ${Math.abs(moved)}`}</td></tr>
+            {r.tier1 && <tr><td>Reputation</td><td className="n">{r.tier0 ?? ""}</td><td className="n">{r.tier1}</td><td className="n" /></tr>}
+            {r.star && <tr><td>Largest <Gloss term="NOI" /> gain: {at(r.star.bbl, "summary")}</td><td className="n">{usd(r.star.noi0)}</td><td className="n">{usd(r.star.noi1)}</td><td className="n">{usdSigned(r.star.noi1 - r.star.noi0)}</td></tr>}
+            {r.worry && <tr><td>Largest occupancy loss: {at(r.worry.bbl, "leasing")}</td><td className="n">{Math.round(r.worry.occ0 * 100)}%</td><td className="n">{Math.round(r.worry.occ1 * 100)}%</td>
+              <td className="n neg">{Math.round((r.worry.occ1 - r.worry.occ0) * 100).toString().replace("-", "\u2212")} pts</td></tr>}
+          </tbody>
+        </table>
+        <Facts head={["Cash and deals"]} rows={[
+          ["Buildings, after leasing, capex and debt service", usd(r.cashFromBuildings), r.cashFromBuildings < 0 ? "neg" : ""],
+          [<Gloss key="g" term="G&A" />, usd(-r.overhead)],
+          r.taxes > 0 && ["Taxes", usd(-r.taxes)],
+          ["Bought, sold", `${r.deedsIn}, ${r.deedsOut}`],
+          ["Leases signed", r.leases],
+        ]} />
+        {(r.street.deal || r.street.failed.length > 0 || r.street.raised.length > 0 || r.passed || r.passedBy) && <Facts head={["Competitors"]} rows={[
+          r.street.deal && ["Largest purchase", `${r.street.deal.buyer}, ${r.street.deal.address}, ${usd(r.street.deal.price)}`],
+          r.street.failed.length > 0 && ["Bankrupt", r.street.failed.join(", ")],
+          r.street.raised.length > 0 && ["New", r.street.raised.join(", ")],
+          r.passed ? ["You passed", r.passed] : r.passedBy && ["Passed you", r.passedBy],
+        ]} />}
+        {(r.milestones.length > 0 || r.next || (g && goal)) && <Facts head={["Targets"]} rows={[
+          r.milestones.length > 0 && ["Milestones reached", r.milestones.join(", ")],
+          r.next && ["Next milestone", r.next.label],
+          g && goal && [`Goal: ${goalDef(g.id).label}`, g.doneM !== undefined ? "Met" : g.failedM !== undefined ? "Missed"
+            : `${goal.text}, ${Math.max(0, Math.ceil((g.deadlineM - game.month) / 12))} yr left`],
+        ]} />}
+        {pl && pl.of > 0 && <Facts head={["Buildings for sale"]} rows={[
+          ["Cap rate above the cheapest loan rate", `${pl.count} of ${pl.of}`],
+          pl.count > 0 && pl.best && [<>Best: {at(pl.best.bbl, "deal")}</>, `${pl.best.cap.toFixed(2)}% cap, ${pl.best.coupon.toFixed(2)}% loan`],
+        ]} />}
+        <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" data-esc onClick={dismiss}>Close</button>
           <button type="button" className="btn" onClick={() => go("players")}>Competitors</button>
           <button type="button" className="btn" onClick={() => go("books")}>Books</button>
@@ -116,7 +92,7 @@ export default function YearReview() {
   );
 }
 
-/** The milestone banner: gold, four seconds, gone. The list of them is on Books. */
+/** The milestone banner: four seconds, gone. The list of them is on Books. */
 export function MilestoneFlash() {
   const flash = useStore((s) => s.milestoneFlash);
   useEffect(() => {
@@ -128,7 +104,7 @@ export function MilestoneFlash() {
   return (
     <div className="milestone-flash" role="status" onClick={() => useStore.setState({ milestoneFlash: null })}>
       <div className="delivery-kicker">Milestone</div>
-      {flash.map((m) => <div key={m} className="milestone-flash-line">◆ {m}</div>)}
+      {flash.map((m) => <div key={m} className="milestone-flash-line">{m}</div>)}
     </div>
   );
 }
@@ -158,34 +134,29 @@ export function ExitCard() {
   const perYr = e.basis > 0 && yrs >= 1 ? (Math.pow(mult, 1 / yrs) - 1) * 100 : null;
   // e.gain is the gain the tax is worked out on (after sale costs, on the depreciated cost), so it is not price less cost
   const over = e.price - e.basis;
-  const verdict = over <= 0 ? "Sold for less than it cost." : mult >= 2 ? `Sold for ${mult.toFixed(1)} times what it cost.` : mult >= 1.4 ? "Sold for well above its cost." : "Sold for more than it cost.";
   return (
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="exit-title" onClick={dismiss}>
       <div className="delivery-stamp year-review-card" onClick={(ev) => ev.stopPropagation()}>
-        <div className="delivery-kicker">Sold · {e.address}</div>
-        <div className="delivery-title year-review-verdict" id="exit-title">{verdict}</div>
-        <div className="year-review-grid mono">
-          <span>Bought</span><span>{monthLabel(e.boughtM)} · cost {usd(e.basis)}</span>
-          <span>Sold</span><span>{monthLabel(e.soldM)} · {usd(e.price)}</span>
-          <span>Held</span><span>{yrs < 1 ? `${e.soldM - e.boughtM} months` : `${yrs.toFixed(1)} years`}</span>
-          <span title="The sale price less all the building cost you: what you paid, closing costs and the work since">Price less cost</span>
-          <span className={over < 0 ? "neg" : "pos"}><strong>{usd(over)}</strong>{mult > 0 ? ` · ${mult.toFixed(2)}×` : ""}</span>
-          <span title="The price after sale costs, less your cost after depreciation. Tax on the sale is worked out on this">Taxable gain</span>
-          <span>{usd(e.gain)}</span>
-          {perYr !== null && (<><span title="How fast the price moved away from what the building cost you, as a yearly rate">Price change</span><span>{perYr >= 0 ? "+" : "−"}{Math.abs(perYr).toFixed(1)}% a year over cost</span></>)}
-          {e.equityIn ? (<>
-            <span title="Your part of the price, and all you paid since for leasing, building work and loans">Cash you put in</span><span>{usd(e.equityIn)}</span>
-            <span title="The building's income, cash from new loans, and the sale after its costs, before tax">Cash you got back</span><span>{usd(e.equityOut ?? 0)}</span>
-            <span title="Cash you got back divided by cash you put in">Equity multiple</span>
-            <span className={(e.equityOut ?? 0) < e.equityIn ? "neg" : "pos"}><strong>{((e.equityOut ?? 0) / e.equityIn).toFixed(2)}×</strong></span>
-            <span title="Your yearly return on the cash you put in, after loan payments, before tax">Yearly return (IRR)</span>
-            <span className={e.irr != null && e.irr < 0 ? "neg" : undefined} title={e.irr != null ? undefined : "No single yearly return fits these cash flows."}>{e.irr != null ? `${pctSigned(e.irr)} a year` : "—"}</span>
-          </>) : null}
-          {card.cash !== undefined && (<><span title="The price, less the loan paid off, closing costs and any partner's share">Added to your cash</span><span>{usd(card.cash)}</span></>)}
-        </div>
-        <div className="btn-row" style={{ marginTop: 14, justifyContent: "center", flexWrap: "wrap" }}>
+        <div className="delivery-title" id="exit-title">Sold, {placeName(e.address, e.bbl)}</div>
+        <Facts rows={[
+          ["Purchased", monthLabel(e.boughtM)],
+          ["Sold", `${monthLabel(e.soldM)}, held ${yrs < 1 ? `${e.soldM - e.boughtM} mo` : `${yrs.toFixed(1)} yr`}`],
+          ["Sale price", usd(e.price)],
+          ["Cost basis", usd(e.basis)],
+          [over < 0 ? "Loss" : "Gain", <b key="g">{usd(Math.abs(over))}{mult > 0 ? `, ${mult.toFixed(2)}x` : ""}</b>, over < 0 ? "neg" : "pos"],
+          perYr !== null && ["Growth per year over cost basis", pctSigned(perYr / 100)],
+          [e.gain < 0 ? "Taxable loss" : "Taxable gain", usd(Math.abs(e.gain))],
+          card.cash !== undefined && [card.cash < 0 ? "Paid from cash" : "Added to cash", usd(Math.abs(card.cash))],
+        ]} />
+        {e.equityIn ? <Facts head={["Equity, before tax"]} rows={[
+          ["Invested", usd(e.equityIn)],
+          ["Returned", usd(e.equityOut ?? 0)],
+          [<Gloss key="m" term="equity multiple">Equity multiple</Gloss>, `${((e.equityOut ?? 0) / e.equityIn).toFixed(2)}x`, (e.equityOut ?? 0) < e.equityIn ? "neg" : ""],
+          [<Gloss key="i" term="IRR" />, e.irr != null ? pctSigned(e.irr) : "None", e.irr != null && e.irr < 0 ? "neg" : ""],
+        ]} /> : null}
+        <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" data-esc onClick={dismiss}>Close</button>
-          <button type="button" className="btn" onClick={() => { useStore.getState().setPage("market"); dismiss(); }}>Find a building</button>
+          <button type="button" className="btn" onClick={() => { useStore.getState().setPage("market"); dismiss(); }}>Market</button>
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("portfolio", "Sales record"); dismiss(); }}>Sales record</button>
         </div>
       </div>
@@ -209,19 +180,16 @@ export function GoalCard() {
   return (
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="goal-title" onClick={close}>
       <div className="delivery-stamp year-review-card" onClick={(e) => e.stopPropagation()}>
-        <div className="delivery-kicker">Your goal · {d.label}</div>
-        <div className="delivery-title year-review-verdict" id="goal-title">
-          {verdict === "done" ? `Done, in ${yrs.toFixed(1)} years.` : `Time ran out after ${d.years} years.`}
-        </div>
-        <div className="year-review-next">
-          {d.detail}. {verdict === "done"
-            ? `The deadline was ${d.years} years; you made it with ${Math.max(0, d.years - yrs).toFixed(1)} to spare.`
-            : `Where it stood at the deadline: ${goalProgress(game, useStore.getState().parcels)?.text ?? "—"}.`}
-          {" "}The game goes on either way.
-        </div>
+        <div className="delivery-title" id="goal-title">Goal {verdict === "done" ? "met" : "missed"}: {d.label}</div>
+        <Facts rows={[
+          ["Target", d.detail],
+          ["Deadline", `${d.years} yr`],
+          verdict === "done" ? ["Time taken", `${yrs.toFixed(1)} yr`]
+            : ["Result", goalProgress(game, useStore.getState().parcels)?.text ?? "None"],
+        ]} />
         <NextGoals />
-        <div className="btn-row" style={{ marginTop: 14, justifyContent: "center" }}>
-          <button type="button" className="btn btn-primary" data-esc onClick={close}>Carry on without one</button>
+        <div className="btn-row" style={{ marginTop: 14 }}>
+          <button type="button" className="btn btn-primary" data-esc onClick={close}>Close</button>
         </div>
       </div>
     </div>
@@ -237,11 +205,11 @@ function NextGoals() {
   if (!open.length) return null;
   return (
     <div className="next-goals">
-      <div className="delivery-kicker" style={{ marginTop: 12 }}>Set the next one</div>
+      <div className="tb-h">Set a new goal</div>
       <div className="next-goals-row">
         {open.map((d) => (
           <button key={d.id} type="button" className="start-goal" onClick={() => useStore.getState().setGoal(d.id)}>
-            <strong>{d.label}</strong><span>{d.detail} in {d.years} years</span>
+            <strong>{d.label}</strong><span>{d.detail}, {d.years} yr</span>
           </button>
         ))}
       </div>

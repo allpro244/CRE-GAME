@@ -3,16 +3,16 @@ import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { cycleDigest } from "@/iface/gen/cycleDigest";
 import { useNativeReads } from "@/state/nativeReads";
+import { Facts } from "@/ui/Facts";
+import { Gloss } from "@/ui/Glossary";
 
 const LS_KEY = "bw-digest-collapsed";
 
 const CLS_LABEL: Record<string, string> = {
-  office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial", mixed: "Mixed-use",
+  office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial", mixed: "Mixed use",
 };
-/** A real minus, and a plus, on a change. */
-const signed = (n: number, d: number) => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n).toFixed(d);
-/** Basis points as percentage points, no sign: 12 is "0.12". */
-const pts = (bp: number) => (Math.abs(bp) / 100).toFixed(2);
+/** A change with its sign: "+0.3 pts". */
+const signed = (n: number, d: number, unit: string) => `${n > 0 ? "+" : n < 0 ? "\u2212" : ""}${Math.abs(n).toFixed(d)} ${unit}`;
 
 /**
  * Collapsible monthly cycle readout — phase, rates, caps, balloons.
@@ -23,7 +23,7 @@ export default function CycleDigest() {
   const game = useStore((s) => s.game);
   const prevEcon = useStore((s) => s.prevForDigest);
   // FOLDED UNTIL ASKED. The phase and the rate are on the top bar now, so the
-  // folded line is enough at a glance; the class table is one click away and
+  // folded line is enough at a glance; the table is one click away and
   // the fold is remembered either way.
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(LS_KEY) !== "0"; } catch { return true; }
@@ -40,10 +40,6 @@ export default function CycleDigest() {
 
   if (!dig) return null;
 
-  const rateBit = dig.dRateBp === null ? ""
-    : dig.dRateBp === 0 ? ", unchanged"
-    : `, ${dig.dRateBp > 0 ? "up" : "down"} ${pts(dig.dRateBp)} pts`;
-
   return (
     <div className={"cycle-digest" + (collapsed ? " cycle-digest-collapsed" : "")}>
       <button
@@ -58,18 +54,14 @@ export default function CycleDigest() {
             bar's twelve-month one, read as two answers to one question. The
             folded line keeps what only this card knows: where the phase is
             heading, and the month's move for whoever opens it. */}
-        <span className="cycle-digest-summary" title={`Base rate ${dig.ratePct.toFixed(2)}%${rateBit ? `${rateBit} since last month` : ""}.${dig.rumored ? ` The talk in town is that ${dig.rumored} comes next.` : ""}`}>
-          {[dig.phase + (dig.rumored ? `, maybe ${dig.rumored} next` : ""), "cap rates and vacancy"].filter(Boolean).join(" · ")}
-        </span>
-        <span className="cycle-digest-chev">{collapsed ? "▸" : "▾"}</span>
+        <span className="cycle-digest-summary">{dig.phase}{dig.rumored ? `, possibly ${dig.rumored} next` : ""}</span>
+        <span className="cycle-digest-chev">{collapsed ? "Show" : "Hide"}</span>
       </button>
       {!collapsed && (
         <div className="cycle-digest-body">
-          {/* A four-row table, not two run-on lines of "off 7.74% (-102bp) · ret
-              7.04%…" — class names spelled out, one column per measure. */}
-          <table className="cycle-digest-table">
+          <table className="tb">
             <thead>
-              <tr><th /><th>Cap rate</th><th>Vacancy</th></tr>
+              <tr><th>Market</th><th className="n"><Gloss term="cap rate">Cap rate</Gloss></th><th className="n">1 mo</th><th className="n">Vacancy</th><th className="n">1 mo</th></tr>
             </thead>
             <tbody>
               {dig.caps.map((c) => {
@@ -77,25 +69,22 @@ export default function CycleDigest() {
                 return (
                   <tr key={c.cls}>
                     <td>{CLS_LABEL[c.cls] ?? c.cls}</td>
-                    <td className="mono">
-                      {c.pct.toFixed(2)}%
-                      {c.dBp ? <span className={"cycle-d" + (c.dBp > 0 ? " up" : " down")}> {signed(c.dBp / 100, 2)} pts</span> : null}
-                    </td>
-                    <td className="mono">
-                      {v ? `${v.pct.toFixed(1)}%` : "—"}
-                      {v && v.dPp != null && v.dPp !== 0 ? <span className={"cycle-d" + (v.dPp > 0 ? " up" : " down")}> {signed(v.dPp, 1)} pts</span> : null}
-                    </td>
+                    <td className="n">{c.pct.toFixed(2)}%</td>
+                    <td className="n">{c.dBp ? signed(c.dBp, 0, "bps") : ""}</td>
+                    <td className="n">{v ? `${v.pct.toFixed(1)}%` : ""}</td>
+                    <td className="n">{v?.dPp ? signed(v.dPp, 1, "pts") : ""}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          <div className="hint">
-            {dig.balloons12} of your loans due within 12 months
-            {dig.floatingShare > 0 ? ` · ${(dig.floatingShare * 100).toFixed(0)}% of your loans at a floating rate` : ""}
-            {" · "}{dig.underConstruction} building{dig.underConstruction === 1 ? "" : "s"} going up in the city
-            {game ? ` · ${Math.max(0, game.totalLots - game.builtAtStart - Object.keys(game.built).length)} vacant lots` : ""}
-          </div>
+          <Facts rows={[
+            [<Gloss key="r" term="base rate">Base rate</Gloss>, `${dig.ratePct.toFixed(2)}%${dig.dRateBp ? `, ${signed(dig.dRateBp, 0, "bps")} in 1 mo` : ""}`],
+            ["Your loans due within 12 mo", dig.balloons12],
+            dig.floatingShare > 0 && ["Your floating rate debt", `${(dig.floatingShare * 100).toFixed(0)}%`],
+            ["Buildings under construction", dig.underConstruction],
+            game && ["Vacant lots", Math.max(0, game.totalLots - game.builtAtStart - Object.keys(game.built).length).toLocaleString()],
+          ]} />
         </div>
       )}
     </div>

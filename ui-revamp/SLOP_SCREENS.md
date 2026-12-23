@@ -15,7 +15,7 @@ the Market and Competitors tables hold many names, so a high count there is most
 | 7 | Primer | 2273 | 28 | |
 | 8 | Your building, sell | 480 | 120 | 289 |
 | 9 | Your building, borrow | 388 | 125 | 308 |
-| 10 | Your building, site and assembly | 383 | 134 | 273 |
+| 10 | Your building, site and assembly | 383 | 134 | 267 |
 | 11 | Your building, overview | 344 | 93 | 241 |
 | 12 | Your building, history | 329 | 108 | 245 |
 | 13 | Your building, build | 320 | 91 | |

@@ -9,13 +9,16 @@
 //
 // --project  a dev project made by tools/shell-dev.sh
 // --page     the one-file build (default broadway-and-wall/dist/broadway-and-wall.html)
+// --renderer forward_plus (default, as shipped) or gl_compatibility: far lighter, for runs that test and do not look
+// --graphics the game's Graphics setting (low to ultra) the page starts with
 // --steps    a module exporting `default async ({ page, shot, store, wait }) => {}`; without it the
 //            run waits for play to start and takes one shot
 // Needs: Xvfb on $DISPLAY, ImageMagick (import, composite), Playwright's Chromium.
 import { spawn, execFileSync } from "node:child_process";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 // (the container's own Playwright, found as a CommonJS module wherever this runs)
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -34,7 +37,7 @@ mkdirSync(dirname(out), { recursive: true });
 if (!process.env.DISPLAY) throw new Error("set DISPLAY (Xvfb)");
 
 const log = [];
-const godot = spawn("godot", ["--path", project, "--resolution", `${W}x${H}`, "--position", "0,0", "--", `--ws-bridge=${PORT}`, "--ipc-log"],
+const godot = spawn("godot", [...(args.renderer ? ["--rendering-method", args.renderer] : []), "--path", project, "--resolution", `${W}x${H}`, "--position", "0,0", "--", `--ws-bridge=${PORT}`, "--ipc-log"],
   { stdio: ["ignore", "pipe", "pipe"] });
 const sink = (b) => { for (const l of String(b).split("\n")) if (l.trim()) log.push(l); };
 godot.stdout.on("data", sink); godot.stderr.on("data", sink);
@@ -48,11 +51,21 @@ const until = async (f, ms = 120000, step = 250) => {
 // Godot listens once its scene is ready
 await until(() => log.some((l) => l.includes("CITY loaded") || l.includes("SCRIPT ERROR")), 90000);
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: "chromium" });   // (the slim headless build reports false mouse steps while the cursor is held)
 const page = await browser.newPage({ viewport: { width: W, height: H } });
 page.on("console", (m) => log.push(`PAGE ${m.type()}: ${m.text()}`));
 page.on("pageerror", (e) => log.push(`PAGE ERROR: ${e.message}`));
-await page.goto(`${pathToFileURL(pageFile).href}?godot=ws://127.0.0.1:${PORT}`);
+// the page and, as the app has it, its engine beside it (`node tools/engine-rs.mjs --typed-web` makes it)
+const typed = resolve(HERE, "../../../public/engine-rs-typed"), own = existsSync(resolve(typed, "engine_rs_bg.wasm"));
+const web = createServer((req, res) => {
+  const name = new URL(req.url, "http://x").pathname;
+  const f = name === "/index.html" ? pageFile : /^\/engine-rs-typed\/[\w.]+$/.test(name) ? resolve(typed, name.slice(17)) : "";
+  if (!f || !existsSync(f)) { res.writeHead(404).end(); return; }
+  res.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".js") ? "text/javascript" : "application/wasm" }).end(readFileSync(f));
+}).listen(0, "127.0.0.1");
+await new Promise((r) => web.once("listening", r));
+if (args.graphics) await page.addInitScript((g) => { try { localStorage.setItem("bw:graphics", g); } catch { /* none */ } }, args.graphics);
+await page.goto(`http://127.0.0.1:${web.address().port}/index.html?${own ? "iface=rs&" : ""}godot=ws://127.0.0.1:${PORT}`);
 
 const store = (expr) => page.evaluate((e) => {
   // eslint-disable-next-line no-new-func
@@ -94,6 +107,7 @@ try {
 } finally {
   writeFileSync(`${out}.log`, log.join("\n"));
   await browser.close();
+  web.close();
   godot.kill();
 }
 const bad = log.filter((l) => /SCRIPT ERROR|PAGE ERROR|Parse Error/.test(l));

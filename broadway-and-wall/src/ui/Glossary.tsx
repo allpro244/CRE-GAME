@@ -1,196 +1,160 @@
-import type { ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
 
-/** Every finance word a player meets: one or two plain sentences that say what the word means, never how the game does it. */
+/** The one glossary, for every screen: full name, then the formula or one short line (ui-revamp/STYLE_GUIDE.md). */
 const TERMS: Record<string, string> = {
-  NOI:
-    "Net operating income: the rent a building collects in a year, less what it costs to run. Loan payments are not taken off.",
-  "cap rate":
-    "A year of the building's income (NOI) divided by its price. A low cap rate means an expensive building, a high one a cheap or risky one.",
-  "going-in cap":
-    "The cap rate you buy at: the income the building earns today divided by the price you pay.",
-  "exit cap":
-    "The cap rate a buyer is expected to pay when you sell. It sets the sale price in a forecast.",
-  "market cap rate":
-    "The cap rate buyers pay today for this type of building.",
-  DSCR:
-    "Debt service coverage ratio, or coverage: a year of the building's income divided by a year of its loan payments. At 1.00x the income just covers the payments. Most lenders want 1.25x or more, and many test it every quarter on the last 12 months.",
-  coverage:
-    "A year of the building's income divided by a year of its loan payments, also called DSCR. At 1.00x the income just covers the payments.",
-  LTV:
-    "Loan to value: the loan as a share of the appraised value.",
-  "debt yield":
-    "A year of the building's income divided by the loan. Lenders use it as a floor that does not depend on the interest rate: at 8%, a loan of $1M needs $80K of income.",
-  WALT:
-    "Weighted average lease term: how long the leases have left on average, counting bigger spaces more.",
-  NNN:
-    "Triple net lease: the tenant pays the building's taxes, insurance and running costs on top of the rent.",
-  "gross lease":
-    "The tenant pays one rent, and you pay the building's taxes, insurance and running costs out of it.",
-  "base-year stop":
-    "The tenant pays only its share of any rise in running costs above their level in its first year. You pay the rest.",
-  TI:
-    "Fit-out money (tenant improvements): what you pay to build out a tenant's space when a lease is signed.",
-  "fit-out":
-    "The walls, floors and finishes a tenant needs before it moves in. What you pay towards it is also called tenant improvements, or TI.",
-  "free rent":
-    "Months at the start of a lease when the tenant pays nothing.",
-  "asking rent":
-    "The rent landlords quote for empty space. Tenants bargain it down, mostly with free months and fit-out money.",
-  "effective rent":
-    "What leases really sign at once free months and fit-out are spread over the term. This is the market rent the game shows, and appraisers, buyers and lenders use it too.",
-  "market rent":
-    "What new leases sign at today, after free months and fit-out are counted.",
-  "face rent":
-    "The rent written in the lease, before free months and fit-out are counted.",
-  "net effective":
-    "What a lease is really worth a year: its rent less the free months and fit-out you give, spread over the term.",
-  "rent roll":
-    "The list of tenants in a building, what each one pays and when its lease ends.",
-  "letter of intent":
-    "A tenant's written offer on space, term, rent, free months and fit-out. It is not a lease yet: sign it and the lease follows, counter it and the tenant may walk away.",
-  "leasing exclusive":
-    "One broker signed to find your tenants for a set time. You pay a fee when a lease signs.",
-  "auto-lease":
-    "Your team answers tenants' letters for you, inside the limits you set.",
-  suite:
-    "One tenant's space. Space on a floor is let in one piece or cut to the tenant's size.",
-  demise:
-    "Splitting a floor into separate spaces, or joining them again. Each wall that goes up or comes down costs money.",
-  floorplate:
-    "One whole floor of a building.",
-  remnant:
-    "A piece of a floor too small for most tenants. It lets at a discount, often to the tenant next door.",
-  coterminous:
-    "Ending in the same month as another lease the tenant already has, so both are renewed together.",
-  "pre-built suites":
-    "Small spaces you fit out before a tenant is found. They cost money up front and let faster.",
-  IO:
-    "Interest-only: for the first part of the loan you pay interest and none of the loan itself. Payments rise when that ends.",
-  amortization:
-    "Paying the loan itself down a little with every payment, on top of the interest.",
-  "loan due":
-    "The day what is left of the loan must be repaid. You refinance it, pay it, or lose the building.",
-  balloon:
-    "What is still owed on the day the loan is due. You must refinance it, pay it or lose the building.",
-  refinance:
-    "Paying off a loan with a new one, sometimes for a larger amount so that cash comes out.",
-  "prepayment penalty":
-    "The fee for paying a loan off early. A step-down penalty shrinks every year; yield maintenance pays the lender the interest it would have earned.",
-  "yield maintenance":
-    "A prepayment penalty that pays the lender the interest it loses when you repay early. It is large when rates have fallen.",
-  "loan points":
-    "The lender's fee for making the loan, as a share of it: 1 point is 1%.",
-  coupon:
-    "The interest rate on a loan.",
-  "base rate":
-    "The 10-year Treasury yield. Fixed loan rates and cap rates move with it.",
-  SOFR:
-    "The short-term rate that floating loans follow. A floating loan costs SOFR plus the lender's margin.",
-  "rate cap":
-    "Insurance on a floating loan: if the rate goes above an agreed level, the seller of the cap pays the difference.",
-  covenant:
-    "A promise in the loan, such as keeping coverage above 1.20x. Break it and the lender can keep the building's cash or call the loan.",
-  "cash sweep":
-    "After a broken covenant the lender keeps the cash the building makes, until the loan passes its test again.",
-  cure:
-    "Putting a broken loan term right, by paying what is owed or paying the loan down, before the lender acts.",
-  extension:
-    "More time from the lender on a loan that is due or in default, usually for a fee and a higher rate. Also called forbearance.",
-  "deed in lieu":
-    "Handing the building back to the lender instead of paying. You lose the building and avoid a foreclosure.",
-  foreclosure:
-    "The lender takes the building because the loan was not paid.",
-  recourse:
-    "The lender can come after the firm's other money if the building does not cover the loan. Without recourse it can take only the building.",
-  mezzanine:
-    "A smaller loan on top of the mortgage, at a higher rate. It is paid only after the mortgage is.",
-  mezz:
-    "Short for a mezzanine loan: a smaller loan at a higher rate that is paid only after the mortgage is.",
-  "line of credit":
-    "The firm's own borrowing line at the bank. You draw on it and pay it back when you like, up to a limit.",
-  "portfolio facility":
-    "One loan on several buildings together. All of them stand behind it, so one weak building can put the others at risk.",
-  "construction loan":
-    "A short loan that pays for building work as it is done. It must be repaid soon after the building opens.",
-  "takeout loan":
-    "The long loan that repays the construction loan once the building is finished. A short one is called a mini-perm.",
-  "negative leverage":
-    "Borrowing at a higher rate than the building earns on its price. The loan then lowers the return on your own money.",
-  "cash-on-cash":
-    "A year of cash after loan payments, divided by the cash you put in.",
-  IRR:
-    "Internal rate of return: your yearly return on the cash you put in, counting when each dollar went in and came back.",
-  "equity multiple":
-    "All the cash you got back divided by all the cash you put in. At 2.00x you doubled your money.",
-  basis:
-    "What a building has cost you in all: the price, the closing costs and the work since.",
-  "yield on cost":
-    "The yearly income of a finished building divided by all it cost to build. It is the cap rate you made for yourself.",
-  "stabilised pro-forma":
-    "What the building would earn once it is let at market rent, with the usual share of empty space. It is a forecast, not the income you buy.",
-  capex:
-    "Capital expenditure: money for big work on a building, such as a roof or a lobby, as opposed to day-to-day running costs.",
-  "firm overhead":
-    "What it costs to run your firm: staff, office and advisers. Also called G&A.",
-  "G&A":
-    "General and administrative costs: what it costs to run your firm, not its buildings.",
-  "earnest money":
-    "The deposit that becomes non-refundable once a price is agreed. If you do not close in time, the seller keeps it.",
-  "best and final":
-    "The last round of bidding. Each buyer gives one last price, and the seller picks from those.",
-  whisper:
-    "The price a broker says a seller hopes for when no asking price is printed.",
-  "first look":
-    "A broker shows you a building weeks before it is listed, because you have closed deals with them. Let too many go by and they stop calling.",
-  "bank-owned":
-    "A lender took the building after a loan went bad and wants to sell it. Also called REO.",
-  "1031 exchange":
-    "Selling a building and buying another within a set time, so the tax on the gain is put off. Buy for less than you sold and part of the tax is due now.",
-  "preferred return":
-    "The yearly return a fund's investors are owed before you share in the profit.",
-  "interest-only":
-    "You pay interest and nothing off the loan itself. When this period ends, the monthly payment goes up.",
-  "floating rate":
-    "An interest rate that moves with the market, so your payment can rise or fall. A fixed rate stays the same.",
-  "appraised value":
-    "What an appraiser says a building is worth. Lenders and the property tax go by it, and it follows real sales about six months late.",
-  "mezzanine loan":
-    "A second loan behind the first. It costs more because it is paid back last.",
-  promote:
-    "Your extra share of a fund's profit, paid once the investors have had their money back and their preferred return.",
-  NAV:
-    "Net asset value: what the buildings are worth, less the debt on them.",
-  spinout:
-    "People who leave a firm to start their own. The new firm starts small and knows its old firm's buildings.",
+  NOI: "Net Operating Income. Revenue less operating expenses, before debt service.",
+  EGI: "Effective Gross Income. Rent and recoveries, less vacancy.",
+  OpEx: "Operating Expenses. Cost to run the building, excluding debt service and capex.",
+  "cap rate": "Capitalization rate. NOI / price.",
+  "going-in cap": "Year 1 NOI / purchase price.",
+  "exit cap": "Cap rate assumed at sale. Sale price = NOI / exit cap.",
+  "market cap rate": "Cap rate on recent sales of this property type.",
+  DSCR: "Debt Service Coverage Ratio. NOI / annual debt service.",
+  coverage: "DSCR. NOI / annual debt service.",
+  LTV: "Loan to Value. Loan / appraised value.",
+  LTC: "Loan to Cost. Loan / total project cost.",
+  "debt yield": "NOI / loan amount.",
+  "all-in rate": "Yearly loan cost with fees spread over the term.",
+  WALT: "Weighted Average Lease Term. Remaining years, weighted by area.",
+  NNN: "Triple net. Tenant pays taxes, insurance and maintenance.",
+  "gross lease": "Landlord pays taxes, insurance and maintenance out of the rent.",
+  "base-year stop": "Tenant pays its share of OpEx above the first year's level.",
+  TI: "Tenant Improvements. Landlord's cost to build out the space.",
+  "fit-out": "Tenant improvements (TI). Landlord's cost to build out the space.",
+  LC: "Leasing Commission. Broker fee on a signed lease.",
+  CAM: "Common Area Maintenance. Shared costs billed to tenants.",
+  PSF: "Per square foot. Rents are per year.",
+  GSF: "Gross Square Feet. Total building area.",
+  RSF: "Rentable Square Feet. Area tenants pay rent on.",
+  FAR: "Floor Area Ratio. Building GSF / lot area.",
+  "free rent": "Months at lease start with no rent due.",
+  "asking rent": "Quoted rent, before concessions.",
+  "effective rent": "Rent net of free months and TI, averaged over the term.",
+  "market rent": "Effective rent on new leases today.",
+  "face rent": "Rent written in the lease, before concessions.",
+  "net effective": "Rent less free months and TI, averaged over the term.",
+  "rent roll": "Schedule of tenants, areas, rents and expirations.",
+  LOI: "Letter of Intent. Non-binding lease terms.",
+  "letter of intent": "LOI. Non-binding lease terms.",
+  "leasing exclusive": "One broker holds the listing. Commission due on each signed lease.",
+  "auto-lease": "LOIs within your limits are signed by your team.",
+  suite: "One tenant's space.",
+  demise: "To divide or combine space on a floor.",
+  floorplate: "Area of one floor.",
+  remnant: "Space below the usual suite size.",
+  coterminous: "Expiring in the same month as the tenant's other lease.",
+  "pre-built suites": "Spec suites. Built out before a tenant signs.",
+  IO: "Interest-Only. No principal paid during the period.",
+  amortization: "Principal repaid over time. A 25 yr schedule sets the payment.",
+  "loan due": "Maturity. Remaining balance is payable in full.",
+  balloon: "Balance due at maturity.",
+  refinance: "To replace a loan with a new one.",
+  "prepayment penalty": "Fee for repaying before maturity.",
+  "yield maintenance": "Prepayment fee equal to the lender's lost interest.",
+  "loan points": "Upfront lender fee. 1 point = 1% of the loan.",
+  coupon: "Loan interest rate.",
+  "base rate": "10-year Treasury yield.",
+  SOFR: "Secured Overnight Financing Rate. Index for floating loans.",
+  "rate cap": "Hedge that pays when a floating rate passes the strike.",
+  bps: "Basis points. 100 bps = 1%.",
+  covenant: "A test the loan must keep passing, such as minimum DSCR.",
+  "cash sweep": "Lender holds excess cash flow until the covenant is met.",
+  cure: "Payment or paydown that ends a default.",
+  extension: "Later maturity granted by the lender, usually for a fee.",
+  "deed in lieu": "Title given to the lender in place of foreclosure.",
+  foreclosure: "Lender takes title after default.",
+  recourse: "Lender can claim the firm's other assets after a default.",
+  mezzanine: "Loan behind the mortgage, repaid second.",
+  mezz: "Mezzanine. Loan behind the mortgage, repaid second.",
+  "line of credit": "Revolving bank loan to the firm.",
+  "portfolio facility": "One loan secured by several buildings.",
+  "construction loan": "Short loan drawn as work is completed.",
+  "takeout loan": "Permanent loan that repays the construction loan.",
+  "negative leverage": "Loan rate above the cap rate. Debt lowers the return.",
+  "cash-on-cash": "Yearly cash flow after debt service / equity.",
+  IRR: "Internal Rate of Return. Yearly return on equity, by date of each cash flow.",
+  "equity multiple": "Total cash returned / equity invested.",
+  basis: "Total cost: price, closing costs and capital spent.",
+  "yield on cost": "Stabilized NOI / total project cost.",
+  "residual land value": "Stabilized value less build cost and profit. The most a developer can pay.",
+  "stabilised pro-forma": "Projected NOI at market rent and usual vacancy.",
+  capex: "Capital Expenditures. Roofs, systems and other long-lived work.",
+  "firm overhead": "G&A. Staff, office and advisers.",
+  "G&A": "General and Administrative. Staff, office and advisers.",
+  "earnest money": "Purchase deposit. Forfeited if you fail to close.",
+  "best and final": "Last offer. No further counters.",
+  whisper: "Price guidance from the broker, not in writing.",
+  "first look": "Offered to you before the public listing.",
+  "bank-owned": "REO. Property a lender took in foreclosure.",
+  REO: "Real Estate Owned. Property a lender took in foreclosure.",
+  CMBS: "Commercial Mortgage-Backed Securities. Loans pooled and sold as bonds.",
+  GMP: "Guaranteed Maximum Price. Contractor pays overruns.",
+  GC: "General Contractor.",
+  DPI: "Distributions to Paid-In. Cash returned / capital called.",
+  TVPI: "Total Value to Paid-In. Cash returned plus remaining value / capital called.",
+  "1031 exchange": "Tax on a sale deferred by buying a replacement property in time.",
+  "preferred return": "Yearly return owed to investors before the promote.",
+  "interest-only": "IO. No principal paid during the period.",
+  "floating rate": "Rate that resets with SOFR.",
+  "appraised value": "Lender's and assessor's valuation. Lags sales by about 6 months.",
+  "mezzanine loan": "Loan behind the mortgage, repaid second.",
+  promote: "Sponsor's extra share of profit above the preferred return.",
+  NAV: "Net Asset Value. Property value less debt.",
+  spinout: "New firm started by people leaving another.",
 };
 
-export function Gloss({
-  term,
-  children,
-}: {
-  term: keyof typeof TERMS | string;
-  children?: ReactNode;
-}) {
+/**
+ * A defined term: thin dotted underline, definition on hover and on keyboard
+ * focus. The card opens above the word, so the figure beside or under it stays
+ * readable, and below only where there is no room above.
+ */
+export function Gloss({ term, children }: { term: keyof typeof TERMS | string; children?: ReactNode }) {
   const setPage = useStore((s) => s.setPage);
-  const entry = TERMS[term] ?? TERMS[term.toLowerCase()];
+  const [open, setOpen] = useState(false);
+  const word = useRef<HTMLButtonElement | null>(null), card = useRef<HTMLDivElement | null>(null);
+  const id = useId();
+  const key = TERMS[term] ? term : term.toLowerCase();
+  const entry = TERMS[key];
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      if (!word.current || !card.current) return;
+      const w = word.current.getBoundingClientRect(), c = card.current.getBoundingClientRect();
+      const up = w.top - c.height - 6;
+      card.current.style.top = `${up >= 4 ? up : w.bottom + 6}px`;
+      card.current.style.left = `${Math.max(4, Math.min(w.left, window.innerWidth - c.width - 4))}px`;
+    };
+    place();
+    // the page under it may scroll, by wheel or because a key moved the focus
+    window.addEventListener("scroll", place, true);
+    return () => window.removeEventListener("scroll", place, true);
+  }, [open]);
   if (!entry) return <>{children ?? term}</>;
   return (
-    <button
-      type="button"
-      className="gloss"
-      title={entry}
-      onClick={(e) => {
-        e.stopPropagation();
-        // Land on the word, not the top of the Primer.
-        pendingTerm.key = TERMS[term] ? term : term.toLowerCase();
-        setPage("primer");
-        // Already on the Primer (a dotted word inside it): no remount, so say so.
-        window.dispatchEvent(new Event("bw:gloss"));
-      }}
-    >
-      {children ?? term}
-    </button>
+    <>
+      <button
+        ref={word}
+        type="button"
+        className="gloss"
+        aria-describedby={open ? id : undefined}
+        onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+        onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}
+        onClick={(e) => {
+          e.stopPropagation();
+          // Land on the word, not the top of the glossary page.
+          pendingTerm.key = key;
+          setPage("primer");
+          // Already on that page (a dotted word inside it): no remount, so say so.
+          window.dispatchEvent(new Event("bw:gloss"));
+        }}
+      >
+        {children ?? term}
+      </button>
+      {open && createPortal(<div ref={card} id={id} role="tooltip" className="gloss-card"><b>{typeof children === "string" ? children : term}</b> {entry}</div>, document.body)}
+    </>
   );
 }
 

@@ -1,12 +1,11 @@
 # The city hero (the Rigger): a cable courier who crosses town on wrist-cast lines.
 # The model and its animations come from blender/hero_kit.py (assets/hero/hero.glb).
 #
-# In walk mode (F2) this is the body the player moves, seen over the shoulder:
-#   WASD move (Shift sprints, Ctrl walks)
-#   Space jump; on a wall, jump off it
-#   hold the right mouse button: cast a line to the wall ahead and swing; let go to fly
-#   run into a wall at speed: run up it; along it: run along it; reach the top: vault onto the roof
-#   drag to look around, wheel to bring the camera in or out
+# In walk mode this is the body the player moves. The mouse looks (walk_camera.gd), and everything goes by the view:
+#   WASD or arrows   move that way (Shift runs, Ctrl strolls)
+#   Space            jump; on a wall, off it
+#   right mouse      hold: cast a line to the wall ahead and swing; let go to fly
+#   run or jump into a wall: hold on to it. Forward climbs, back climbs down, the sides go along; at the top, onto the roof
 # Buildings are the city's own volumes (city.B: footprint ring, y0, y1); no physics engine.
 extends Node3D
 
@@ -37,6 +36,8 @@ var state := GROUND
 var facing := 0.0          # yaw the body faces (radians, Godot: 0 looks -Z)
 var grid := {}             # Vector2i -> [volume indices]
 var acc := 0.0
+var _was := Vector3.ZERO   # pos a step ago
+var at := Vector3.ZERO     # where the body is drawn (feet)
 
 # swing
 var anchor := Vector3.ZERO
@@ -66,12 +67,10 @@ var arm_mods := {}
 var arm_target: Node3D = null
 var anim_state := "move"
 
-# camera
-var cam_target := Vector3.ZERO
-var cam_dist := 3.6
-var cam_zoom := 1.0
-var fov_now := 70.0
-var cam_ready := false
+# camera (walk_camera.gd)
+var eye := preload("res://walk_camera.gd").new()
+var meshes: Array[MeshInstance3D] = []
+var _shown := 1.0
 
 # visuals
 var cable: MeshInstance3D
@@ -122,6 +121,7 @@ func _load() -> void:
 			a.loop_mode = Animation.LOOP_LINEAR if LOOPS.has(n) else Animation.LOOP_NONE
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
+		meshes.append(m)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		for s in m.mesh.get_surface_count():
 			var sm := m.mesh.surface_get_material(s) as StandardMaterial3D
@@ -225,13 +225,15 @@ func begin(c: Node, at: Vector3) -> void:
 		for k in props: n += props[k].size()
 		print("TRACE begin: %d furniture obstacles; asked for %s, standing at %s" % [n, at, pos])
 	pos.y = _support(pos, 3.0)
+	_was = pos
+	at = pos
 	vel = Vector3.ZERO
 	state = GROUND
 	facing = city.yaw
 	_jump_was = false
 	active = true
 	visible = true
-	cam_ready = false
+	eye.reset()
 	city.walk_pitch = -0.18
 
 
@@ -265,16 +267,21 @@ func _build_grid() -> void:
 # spawn point know about kiosks, shelters, parked cars, trees and posts, not only buildings.
 const PROP_SIZE := {   # kind: [radius, height] (metres)
 	"subway": [2.4, 3.2], "shelter": [1.7, 2.7], "fountain": [3.0, 1.4], "terminal": [6.0, 6.0],
-	"bench": [0.8, 0.9], "planter": [0.6, 0.9], "street_tree": [0.4, 7.0], "signal": [0.2, 4.5],
+	"bench": [0.8, 0.9], "planter": [0.6, 0.9], "park_fir": [0.3, 9.0], "signal": [0.2, 4.5],
 	"sign": [0.12, 2.8], "post": [0.12, 3.0], "hydrant": [0.25, 0.8], "bin": [0.35, 1.0],
 	"bikerack": [0.6, 0.9], "meter": [0.12, 1.3], "barrier": [0.8, 1.0], "bollard": [0.15, 1.0],
-	"pile": [0.4, 2.0], "car_": [1.3, 1.5],
+	"pile": [0.4, 2.0], "car_": [1.3, 1.5], "tree_": [0.3, 5.0], "namepost": [0.12, 3.4], "park_lantern": [0.2, 4.0], "can": [0.35, 0.8],
 }
+# a tree's leaves, which the eye goes round and the body walks under: [middle's height, half as wide, half as tall]
+const CROWN := {"tree_plane": [5.6, 3.2, 2.5], "tree_plane_y": [4.6, 2.1, 1.8], "tree_locust": [5.4, 4.6, 2.8],
+	"tree_locust_y": [4.2, 2.2, 2.1], "tree_pear": [5.7, 1.8, 2.2], "tree_pear_y": [4.2, 1.5, 1.4], "park_fir": [5.6, 2.0, 4.4]}
+var crowns := {}          # Vector2i -> [[middle, half as wide, half as tall]]
 var props := {}           # Vector2i -> [[Vector2, r, y0, h]]
 var footway_ref = null    # streets.gd (on_footway), when the city has one
 
 func _build_props() -> void:
 	props.clear()
+	crowns.clear()
 	var w = city.get("world")
 	if w == null or w.get("streets") == null:
 		return
@@ -283,6 +290,8 @@ func _build_props() -> void:
 		var size = PROP_SIZE.get(kind)
 		if size == null and str(kind).begins_with("car_"):
 			size = PROP_SIZE["car_"]
+		elif size == null and str(kind).begins_with("tree_"):
+			size = PROP_SIZE["tree_"]
 		if size == null:
 			continue
 		for cell in xf[kind]:
@@ -290,6 +299,11 @@ func _build_props() -> void:
 				var t: Transform3D = it[0]
 				var sc: float = t.basis.get_scale().y
 				var c := Vector2(t.origin.x, t.origin.z)
+				if CROWN.has(kind):
+					var leaf: Array = CROWN[kind]
+					var k := Vector2i(floori(c.x / CELL), floori(c.y / CELL))
+					if not crowns.has(k): crowns[k] = []
+					crowns[k].append([t.origin + Vector3(0, leaf[0] * sc, 0), leaf[1] * sc, leaf[2] * sc])
 				var entry := [c, float(size[0]) * max(sc, 0.5), t.origin.y, float(size[1]) * max(sc, 0.5)]
 				if str(kind).begins_with("car_"):   # a car is long: three circles along its length
 					var ax := Vector2(t.basis.x.x, t.basis.x.z).normalized()
@@ -318,6 +332,27 @@ func _props_near(p: Vector3, r: float) -> Array:
 		for cz in range(c0.y, c1.y + 1):
 			out.append_array(props.get(Vector2i(cx, cz), []))
 	return out
+
+
+# how far along o -> o + d * length the first tree's leaves are (length if none, or if it starts among them)
+func _leaves(o: Vector3, d: Vector3, length: float) -> float:
+	var best := length
+	var mid := o + d * length * 0.5
+	var r := length * 0.5 + 6.0
+	for cx in range(floori((mid.x - r) / CELL), floori((mid.x + r) / CELL) + 1):
+		for cz in range(floori((mid.z - r) / CELL), floori((mid.z + r) / CELL) + 1):
+			for e in crowns.get(Vector2i(cx, cz), []):
+				# (the ball it would be if it were as tall as it is wide)
+				var k := Vector3(1.0 / e[1], 1.0 / e[2], 1.0 / e[1])
+				var a: Vector3 = (o - e[0]) * k
+				var b := d * k
+				var c := a.length_squared() - 1.0
+				if c <= 0.0: continue
+				var h := a.dot(b)
+				var q := h * h - b.length_squared() * c
+				if q <= 0.0 or h >= 0.0: continue
+				best = minf(best, (-h - sqrt(q)) / b.length_squared())
+	return best
 
 
 # is p inside a vehicle in the traffic (flow.gd), or a passer-by?
@@ -532,21 +567,23 @@ func _wish() -> Vector3:
 	if _key(KEY_S, "S", "KeyS") or _key(KEY_DOWN, "S", "ArrowDown"): v -= fwd
 	if _key(KEY_D, "D", "KeyD") or city.walk_key(KEY_RIGHT, "ArrowRight"): v += right
 	if _key(KEY_A, "A", "KeyA") or city.walk_key(KEY_LEFT, "ArrowLeft"): v -= right
-	return v.normalized() if v.length() > 0.01 else Vector3.ZERO
+	var pad: Vector2 = city.pad_stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y) if city.has_method("pad_stick") else Vector2.ZERO
+	v = v.normalized() + right * pad.x - fwd * pad.y
+	return v.limit_length(1.0) if v.length() > 0.01 else Vector3.ZERO
+
+
+func _running() -> bool:
+	return _key(KEY_SHIFT, "sprint", "ShiftLeft") or "ShiftRight" in city.walk_keys \
+		or (city.has_method("pad_down") and (city.pad_down(JOY_BUTTON_B) or city.pad_down(JOY_BUTTON_LEFT_STICK)))
 
 
 func _swing_held() -> bool:
-	return held.has("swing") or bool(city.drag_r)
+	return held.has("swing") or bool(city.drag_r) or "MouseRight" in city.walk_keys or (city.has_method("pad_trigger") and city.pad_trigger())
 
 
-func _unhandled_input(e: InputEvent) -> void:
-	if not active:
-		return
-	if e is InputEventMouseButton and e.pressed:
-		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
-			cam_zoom = clamp(cam_zoom * 0.9, 0.5, 3.0)
-		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			cam_zoom = clamp(cam_zoom / 0.9, 0.5, 3.0)
+# the wheel, from city.gd: nearer or further
+func wheel(nearer: bool) -> void:
+	eye.zoom = clampf(eye.zoom * (0.9 if nearer else 1.0 / 0.9), 0.5, 3.0)
 
 
 # ------------------------------------------------------------------ the step
@@ -564,15 +601,18 @@ func step(delta: float) -> void:
 		_update_fx(delta)
 		return
 	acc += min(delta, 0.1)
-	var jump_now := _key(KEY_SPACE, "jump", "Space")
+	var jump_now: bool = _key(KEY_SPACE, "jump", "Space") or (city.has_method("pad_down") and city.pad_down(JOY_BUTTON_A))
 	while acc >= STEP:
 		acc -= STEP
+		_was = pos
 		_physics(STEP, jump_now)
 		jump_now = false if state != GROUND else jump_now
+	# drawn between the last two steps, so a frame rate that does not divide 120 shows no stutter
+	at = _was.lerp(pos, acc / STEP) if _was.distance_to(pos) < 2.0 else pos
 	_orient(delta)
 	_animate(delta)
 	if tree:
-		if tree: tree.advance(min(delta, 0.1))
+		tree.advance(minf(delta, 0.1) * (clampf(vel.length() / 5.0, 0.0, 1.5) if state == WALL else 1.0))   # (still on a wall: held still)
 	_place_camera(delta, false)
 	_update_fx(delta)
 
@@ -598,7 +638,7 @@ func _physics(dt: float, jump_key: bool) -> void:
 		GROUND:
 			air_t = 0.0
 			var walk: bool = _key(KEY_CTRL, "walk", "ControlLeft") or "ControlRight" in city.walk_keys
-			var sprint: bool = _key(KEY_SHIFT, "sprint", "ShiftLeft") or "ShiftRight" in city.walk_keys
+			var sprint := _running()
 			if wish == Vector3.ZERO and perched and perch_gap > 0.75:
 				# idle near a roof's edge: walk up to the lip to crouch there
 				var f := Vector3(-sin(perch_yaw), 0, -cos(perch_yaw))
@@ -614,7 +654,7 @@ func _physics(dt: float, jump_key: bool) -> void:
 			vel = Vector3(h.x, 0, h.z)
 			pos += vel * dt
 			var n := _collide()
-			if n != Vector3.ZERO and h.length() > 4.5 and wish.dot(-n) > 0.75 and land_t > 0.4:
+			if n != Vector3.ZERO and sprint and h.length() > 4.5 and wish.dot(-n) > 0.75 and land_t > 0.4:
 				_start_wall(n, true)
 				return
 			var s := _support(pos, 0.6)
@@ -681,7 +721,13 @@ func _physics(dt: float, jump_key: bool) -> void:
 		WALL:
 			wall_t += dt
 			if climbing:
-				vel = Vector3(0, lerp(9.0, 6.0, clamp(wall_t / 2.5, 0.0, 1.0)), 0) - wall_n * 0.5
+				# held on to: forward goes up, back goes down, the sides go along, and letting go of the keys stops
+				var ahead := Vector3(-sin(city.yaw), 0, -cos(city.yaw))
+				var side_v := Vector3(cos(city.yaw), 0, -sin(city.yaw))
+				var along := Vector3(-wall_n.z, 0, wall_n.x)
+				if along.dot(side_v) < 0.0: along = -along
+				var goal := Vector3.UP * wish.dot(ahead) * (9.0 if _running() else 5.5) + along * wish.dot(side_v) * 4.0
+				vel = (vel + wall_n * vel.dot(-wall_n)).move_toward(goal, 40.0 * dt) - wall_n * 0.5
 			else:
 				var tan := Vector3(-wall_n.z, 0, wall_n.x)
 				if tan.dot(Vector3(vel.x, 0, vel.z)) < 0:
@@ -692,7 +738,11 @@ func _physics(dt: float, jump_key: bool) -> void:
 			var n := _collide()
 			if n == Vector3.ZERO:
 				# ran off the wall's end, or over its top: vault onto the roof if it is there
-				if pos.y + 0.8 >= wall_top:
+				if climbing and pos.y + 0.8 < wall_top:
+					# the wall ends here to the side: stay on it
+					pos = Vector3(_was.x, pos.y, _was.z)
+					vel = Vector3(0, vel.y, 0)
+				elif pos.y + 0.8 >= wall_top:
 					pos.y = wall_top
 					pos -= wall_n * 0.7
 					vel = -wall_n * 4.0
@@ -716,7 +766,7 @@ func _physics(dt: float, jump_key: bool) -> void:
 				air_t = 0.0
 				_anim("release_flip", true)
 				return
-			if (not climbing and wall_t > 2.2) or (climbing and wall_t > 6.0) or wish == Vector3.ZERO and wall_t > 0.6:
+			if not climbing and (wall_t > 2.2 or (wish == Vector3.ZERO and wall_t > 0.6)):
 				vel = wall_n * 3.0
 				pos += wall_n * 0.2
 				state = AIR
@@ -885,9 +935,6 @@ func _orient(delta: float) -> void:
 		look_target.global_position = aim
 	var cur := global_transform.basis.orthonormalized()
 	var q := cur.get_rotation_quaternion().slerp(b.get_rotation_quaternion(), min(1.0, delta * 10.0))
-	var at := pos
-	if state == WALL:
-		at = pos - wall_n * 0.0 + wall_n * 0.0
 	global_transform = Transform3D(Basis(q), at)
 
 
@@ -1071,9 +1118,9 @@ func hand_pos(s: String) -> Vector3:
 # ------------------------------------------------------------------ camera
 
 func _place_camera(delta: float, snap: bool) -> void:
-	var cam: Camera3D = city.cam
-	var speed := vel.length()
-	if state == WALL:
+	# (the view is the player's: it only turns by itself once they have left it alone for a moment)
+	var idle: bool = Time.get_ticks_msec() / 1000.0 - float(city.walk_looked) > 1.2 if city.get("walk_looked") != null else true
+	if state == WALL and idle and not climbing:
 		# on a wall the camera swings round to the open side, a little off square
 		var back := Vector3(sin(city.yaw), 0, cos(city.yaw))
 		if back.dot(wall_n) < 0.5:
@@ -1082,49 +1129,36 @@ func _place_camera(delta: float, snap: bool) -> void:
 			city.yaw = lerp_angle(city.yaw, wy - side_k * 0.45, min(1.0, delta * 3.0))
 	# flying fast and not steering the camera: it swings round behind the travel and a little
 	# above, so the line, the hero and where he is going are all in the frame
-	if not snap and (state == SWING or state == AIR) and speed > 9.0 and not (city.drag_l or city.drag_r):
+	if not snap and (state == SWING or state == AIR) and vel.length() > 9.0 and idle and not city.drag_l:
 		var hv := Vector3(vel.x, 0, vel.z)
 		if hv.length() > 4.0:
 			var k := 1.0 - exp(-delta * 1.6)
 			city.yaw = lerp_angle(city.yaw, atan2(-hv.x, -hv.z), k)
 			city.walk_pitch = lerp(float(city.walk_pitch), -0.2, k)
-	var yaw: float = city.yaw
-	var pitch: float = clamp(city.walk_pitch, -1.25, 0.9)
-	var right := Vector3(cos(yaw), 0, -sin(yaw))
-	# look at the chest wherever the body points (sideways on a wall, tilted on a line)
-	var chest := global_transform * Vector3(0, 1.3, 0) if state in [WALL, SWING] else pos + Vector3(0, 1.55, 0)
-	var tgt := chest + Vector3(0, 0.25 if state in [WALL, SWING] else 0.0, 0) + right * 0.42
-	if not cam_ready or snap:
-		cam_target = tgt
-		cam_ready = true
-	# lag behind fast moves, a little more along the vertical
-	var k := 1.0 - exp(-delta * 12.0)
-	cam_target = cam_target.lerp(tgt, k)
-	cam_target.y = lerp(cam_target.y, tgt.y, 1.0 - exp(-delta * 7.0))
-	# pull back with speed, but never so far the hero drops below a quarter of the frame's
-	# height (fov is horizontal here: at 16:9 a 1.8 m body is a quarter of the height at ~9 m)
-	var want: float = min((3.4 + clamp((speed - 8.0) * 0.12, 0.0, 3.2)) * cam_zoom, 8.0 * max(cam_zoom, 1.0))
-	cam_dist = lerp(cam_dist, want, 1.0 - exp(-delta * 3.0)) if not snap else want
-	var back := -Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
-	var dist := cam_dist
-	var hit := _ray(cam_target, back, dist + 0.3, true)
-	if not hit.is_empty():
-		dist = max(0.6, float(hit["t"]) - 0.3)
-	var eye := cam_target + back * dist
-	# never inside a car or bus driving by: come in toward the hero, or rise over its roof
-	for _try in 6:
-		if not _in_vehicle(eye):
-			break
-		dist = max(0.6, dist * 0.7)
-		eye = cam_target + back * dist
-	if _in_vehicle(eye):
-		eye.y = max(eye.y, 3.6)
-	var floor_y := _support(eye, 0.0) + 0.3
-	eye.y = max(eye.y, floor_y)
-	cam.look_at_from_position(eye, cam_target + Vector3(0, -0.05, 0) - back * 4.0, Vector3.UP)
-	var fov: float = 70.0 + clamp((speed - 9.0) * 0.35, 0.0, 9.0)
-	fov_now = lerp(fov_now, fov, 1.0 - exp(-delta * 4.0)) if not snap else fov
-	cam.fov = fov_now
+	eye.hero = self
+	eye.place(delta, snap)
+
+
+# the floor or roof under p, and nothing that stands on it (the eye goes round a kiosk, not over it)
+func _floor(p: Vector3) -> float:
+	var best := _ground(p)
+	for i in grid.get(Vector2i(floori(p.x / CELL), floori(p.z / CELL)), []):
+		var top: float = city.B[i]["y1"]
+		if top > best and top <= p.y and Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), city.B[i]["ring"]):
+			best = top
+	return best
+
+
+# how much of the body is drawn: 1 all, 0 none. Its shadow stays on the ground either way.
+func show_body(share: float) -> void:
+	if RenderingServer.get_current_rendering_method() != "forward_plus":
+		share = roundf(share)      # (the other renderers cannot draw a mesh half through)
+	if is_equal_approx(share, _shown):
+		return
+	_shown = share
+	for m in meshes:
+		m.transparency = clampf(1.0 - share, 0.0, 1.0)
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if share < 0.02 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 # ------------------------------------------------------------------ visuals

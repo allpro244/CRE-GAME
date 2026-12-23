@@ -45,14 +45,23 @@ reeled in until the bottom of its arc clears the street by 6 m.
 
 ## Controls (walk mode)
 
-| | |
-|---|---|
-| WASD | move, relative to the camera; Shift to sprint, Ctrl to walk |
-| Space | jump; on a wall, kick off it (with a flip) |
-| hold right mouse | cast a line to the best wall ahead and above and swing; let go to fly |
-| into a wall at speed | run up it; at a slant, run along it; at the top, vault onto the roof |
-| still on a roof edge | perch (turns to face the drop) |
-| drag / wheel | orbit / zoom the camera |
+| Keys | Controller | |
+|---|---|---|
+| mouse | right stick | look: no button held, the cursor hidden (speed and invert in Settings) |
+| WASD or arrows | left stick | walk where you look; Shift (B) to run, Ctrl to stroll |
+| Space | A | jump; on a wall, kick off it (with a flip) |
+| hold right mouse | right trigger | cast a line to the best wall ahead and above and swing; let go to fly |
+| run into a wall | | climb it: forward up, back down, sideways along; no key holds on. At a slant, run along it |
+| still on a roof edge | | perch (turns to face the drop) |
+| V | right stick click | first person and back |
+| E | Y | open the building in the middle of the picture |
+| wheel | | nearer, further |
+| Esc | | free the cursor; again to go back to the map. A click on the city takes the cursor again |
+
+The page has the mouse and the keyboard (`src/godot/walk.ts`): it holds the cursor (pointer lock) and sends `look`,
+`walkKeys`, `walkHold`, `walkUse` and `walkView`. A panel gets the cursor while it is open. Every key is let go when the
+window loses the keyboard (`walk.ts` and `city.gd walk_drop_keys`).
+Tests: `test/page-walk.mjs`, `tools/check-walk-move.gd`, `tools/check-walk-look.gd`; the real game: `tools/godot-web.mjs --steps=tools/steps/walk.mjs`.
 
 Keys are ignored while the page is typing (`city._keys_blocked()`).
 
@@ -90,7 +99,7 @@ hero's back, turned); `--pose=<anim>,<secs>` holds one frame. Pictures: `shots/h
 ## Tuning (hero.gd constants, game feel — not simulation numbers)
 
 Gravity 1.7 g; run 5.2 m/s, sprint 8.6 m/s with Shift; jump 6.8 m/s; reel pull 26 m/s²
-for 0.5 s; swing pump 9 m/s²; speed cap 48 m/s; climb 9→6 m/s for up to 6 s; wall run
+for 0.5 s; swing pump 9 m/s²; speed cap 48 m/s; climb 5.5 m/s, 9 running; wall run
 up to 2.2 s.
 
 ## Next

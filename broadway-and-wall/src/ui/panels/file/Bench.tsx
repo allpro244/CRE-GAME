@@ -371,7 +371,7 @@ export function BrokerLever({ f, game, parcels }: P) {
           On your empty {CLASS_LABEL[read.use]?.toLowerCase() ?? read.use} space, over a lease of {read.termM / 12} years, a broker would bring about ${gain.toFixed(2)}/sf:{" "}
           {read.firms > 0 ? `$${read.bargain.toFixed(2)} from bargaining with the kind of firms looking now` : "nothing from bargaining, as no firm looking now would take it"}
           {read.soonerM >= 0.05 ? `, and $${read.sooner.toFixed(2)} from letting it ${read.soonerM.toFixed(1)} months sooner` : ""}. The higher commission costs ${read.extra.toFixed(2)}/sf.
-          {gain > read.extra ? " Worth it here." : " Not worth it here."}
+          {gain > read.extra ? " Worth it here, unless you would counter hard yourself." : " Not worth it here."}
         </div>
       )}
       {game.developments[bbl]

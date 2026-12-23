@@ -736,8 +736,8 @@ export declare function reachOf(ageM: number, exclusive: boolean): number;
 /**
  * WHAT A LEASING BROKER IS WORTH TO THE PLAYER on a building's biggest empty leg, $ a foot over one lease at the
  * market's term (streetmonth.rs house_read). A broker does two things. It bargains: a firm opens under the rent it
- * would settle at, by more the longer it has left to look (`hold_back`), and a brokered letter arrives already settled,
- * as every landlord's on the street does (deal_eff). `bargain` reads that off the letters the firms looking today would write
+ * would settle at, by more the longer it has left to look (`hold_back`), and a brokered letter arrives halfway
+ * there (`brokered_hold`: the two sides meet in the middle). `bargain` reads that off the letters the firms looking today would write
  * (`firms` of those asked could write one). And it reaches every tenant's broker at once: `sooner`, the rent of `soonerM` months.
  * Against them, `extra`: the commission's two extra points. Null with nothing to let.
  */

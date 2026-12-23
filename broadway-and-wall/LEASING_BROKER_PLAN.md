@@ -259,8 +259,11 @@ What else a listing house does is bargain, and the sim already had the gap it cl
 - A street landlord signs at the settled rent (`sign_at`, `deal_eff`). The player got the low opener and had to counter,
   wait a month or two while the firm toured, and risk losing it.
 
-**The rule** (`leasingmonth.rs`): a letter from a tour at a brokered building opens settled (`tour_open` with nothing held
-back). No new constant. The firm's most (`resNE`) does not move, so the player can still counter for more. The letter
+**The rule** (`leasingmonth.rs`): a letter from a tour at a brokered building opens halfway from the
+firm's opener to the settled rent (`brokered_hold`). The broker asks the settled rent, the firm has made its offer, and they
+meet in the middle, as a firm meets the player's own counter (`tenant_answer`) and as eBay's hagglers tend to (Backus,
+Blake, Larsen & Tadelis, QJE 2020) [S~]. The first version won the whole gap; the owner asked for more balance: it beat even
+a player's 20% counter on 13 of 20 emptied offices. The firm's most (`resNE`) does not move, so the player can still counter for more. The letter
 keeps both figures (`tourRead.bid`, `tourRead.firstBid`) and shows the difference.
 
 **The tail** (`signing::exclusive_fee_rate`): a letter the broker brought pays the 6% even if the broker is let go before
@@ -277,18 +280,27 @@ letters on a job (they open at the post less a delivery discount, with nothing h
 
 A player who counters every letter well gets most of this without a broker, at the price of the wait and the risk.
 
-### Measured (`tools/broker-gain.mjs`, 4 generated towns, up to 6 emptied buildings each, a year of letters, letters let lapse)
+### Measured (4 generated towns, up to 4 emptied buildings a use in each)
 
-$ a foot over the lease, bargaining alone (reach not counted), against the two extra points on the letter's own rent:
+`tools/broker-gain.mjs`, a year of letters: the bargaining alone (reach not counted) against the two extra points, $ a foot over
+the lease.
 
-| use | letters | bargaining beat the extra fee on |
-|---|---|---|
-| office | 27 | 22 (81%) |
-| retail | 10 | 6 (60%) |
-| industrial | 6 | 1 (17%) |
+| use | letters | beat the extra fee on | average gain | average extra fee |
+|---|---|---|---|---|
+| office | 50 | 74% | 4.34 | 1.16 |
+| retail | 7 | 5 of 7 | 2.33 | 2.19 |
+| industrial | 10 | none | 0.16 | 0.36 |
 
-So it is usually worth it on emptied offices, sometimes on shops, seldom on sheds, whose firms have a short search and
-little to hold back. The samples for shops and sheds are small. The lever's read, taken at months 3, 6 and 9 of the
-same games (reach counted), said yes on office 24 times in 24, on shops 6 in 24 and on sheds 0 in 24.
+`tools/broker-counter.mjs`, the same firm's letter with and without a broker, after commission and the rent lost while it tours.
+How often signing the broker's letter beat a player with none who:
 
-Every building was emptied whole, so this says less about one vacant suite in a full building.
+| use | signs the first offer | counters 10% higher | counters 20% higher |
+|---|---|---|---|
+| office | 16 of 22 | 14 of 17 | 4 of 17 |
+| retail | 0 of 3 | 0 of 3 | no reading |
+
+So a broker suits a player who does not haggle, mostly on offices; one who counters hard does better alone. Shops are close and
+their samples small. Sheds' firms have a short search and little to hold back.
+
+The lever's read said yes on an emptied office 48 times in 48, on shops 2 in 48, on sheds 0 in 48: it reads the average letter,
+against signing first offers, and says so. Every building was emptied whole, so this says less about one vacant suite.

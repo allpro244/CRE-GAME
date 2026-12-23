@@ -47,12 +47,12 @@ const g0 = E.exclusiveGainM(0, 12), g8 = E.exclusiveGainM(8, 12);
 ok(g0 > 0.5 && g0 < 1.2 && g8 < 0.05, `fresh space lets ${g0.toFixed(2)} months sooner with a house; space 8 months on, ${g8.toFixed(2)}`);
 ok(E.exclusivePays(0, 12, 36) && !E.exclusivePays(0, 12, 96) && !E.exclusivePays(8, 12, 36), "it pays on fresh space let for three years, not for eight, and not on space that has sat");
 
-// 1c. the bargaining: a firm opens under its settling rent by what it holds back; a brokered letter opens settled
+// 1c. the bargaining: a firm opens under its settling rent by what it holds back; a brokered letter opens halfway to it
 {
   const opt = { post: 30, res: 26, joint: 3, u: 0 }, alt = { post: 30, res: 28, joint: 2 };
-  const alone = E.tourOpen(opt, alt, 30, 0.4), sold = E.tourOpen(opt, alt, 30, 0);
-  ok(sold.bid > alone.bid && Math.abs(sold.bid * 30 - E.dealEff(opt, alt)) < 1e-9 && sold.res === alone.res,
-    `a firm that would open at $${(alone.bid * 30).toFixed(2)} opens at the street's own deal, $${(sold.bid * 30).toFixed(2)}, and its most does not move`);
+  const alone = E.tourOpen(opt, alt, 30, 0.4), sold = E.tourOpen(opt, alt, 30, 0.2), done = E.tourOpen(opt, alt, 30, 0);
+  ok(sold.bid > alone.bid && Math.abs(done.bid * 30 - E.dealEff(opt, alt)) < 1e-9 && Math.abs(sold.bid - (alone.bid + done.bid) / 2) < 1e-9 && sold.res === alone.res,
+    `a firm that would open at $${(alone.bid * 30).toFixed(2)} opens at $${(sold.bid * 30).toFixed(2)}, halfway to the street's own deal at $${(done.bid * 30).toFixed(2)}, and its most does not move`);
 }
 
 // 2-4 on a real building
@@ -84,7 +84,7 @@ ok(E.exclusiveFeeRate(hb, loi) === 0.06 && E.loiSigningCost(loi, E.exclusiveFeeR
 ok(E.loiSigningCost(loi, E.exclusiveFeeRate(h, loi)) === Math.round(base * 0.04), `without one, the tenant's broker's 4% (${E.loiSigningCost(loi, E.exclusiveFeeRate(h, loi))})`);
 ok(E.exclusiveFeeRate(hb, ren) === undefined && E.loiSigningCost(ren, E.exclusiveFeeRate(hb, ren)) === Math.round(base * 0.02), `a renewal under the exclusive stays at 2% (${E.loiSigningCost(ren, E.exclusiveFeeRate(hb, ren))})`);
 
-// 5. a tour at a brokered building writes its letter settled, and says what the firm would have opened at
+// 5. a tour at a brokered building writes its letter halfway to the settled rent, and says what the firm would have opened at
 {
   const seek = r1.s.econ.seekers.find((k) => k.use === "office" && k.from !== bbl && E.holdBack(r1.s, k.fid, "office").share > 0);
   const letterOf = (from, broker) => {

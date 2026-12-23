@@ -123,7 +123,7 @@ func address(bbl: String) -> String:
 	return str(city.parcel_of.get(bbl, {}).get("address", ""))
 
 
-# Where a person let go of at q stands: {ok, at (x, z), yaw (NAN: as the map is turned), label, bbl}.
+# Where a person let go of at q stands: {ok, at (x, z), yaw (NAN: as the map is turned), pitch, label, bbl}.
 # `bbl`: the building the pointer was on, or the lot.
 func spot(q: Vector2, bbl := "") -> Dictionary:
 	if bbl != "" and city.marks.rings.has(bbl): return front(bbl, q)
@@ -162,7 +162,14 @@ func front(bbl: String, q := Vector2.INF) -> Dictionary:
 		at = _open(mid, 160.0)
 		face = (mid - at).normalized()
 	if at == Vector2.INF: return {"ok": false, "at": q, "label": address(bbl), "bbl": bbl}
-	return {"ok": true, "at": at, "yaw": atan2(-face.x, -face.y), "label": address(bbl), "bbl": bbl}
+	return {"ok": true, "at": at, "yaw": atan2(-face.x, -face.y), "pitch": _pitch(bbl), "label": address(bbl), "bbl": bbl}
+
+
+# looking up at it as far as it is tall, so it is the building that is seen on landing and not a piece of its wall
+func _pitch(bbl: String) -> float:
+	var tall := 0.0
+	for i in city.by_bbl.get(bbl, []): tall = maxf(tall, float(city.B[i]["y1"]))
+	return clampf(atan2(tall * 0.5 - 1.6, 9.0), 0.0, 0.6)
 
 
 func _open(q: Vector2, far: float) -> Vector2:

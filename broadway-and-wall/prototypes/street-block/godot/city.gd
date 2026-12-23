@@ -1032,7 +1032,7 @@ func set_walking(on: bool, start := {}) -> void:
 		walk_map = {"dist": dist, "yaw": yaw, "pitch_off": pitch_off}
 		_build_walk_grid()
 		walk_pos = Vector3(focus.x, 0.0, focus.z)
-		walk_pitch = 0.0
+		walk_pitch = start.get("pitch", 0.0)
 		if start.is_empty(): walk_pos = _walk_free(walk_pos)
 		else:
 			walk_pos = Vector3(start["at"].x, 0.0, start["at"].y)
@@ -1059,6 +1059,7 @@ func set_walking(on: bool, start := {}) -> void:
 func _walk_to(start: Dictionary) -> void:
 	var from := cam.global_transform
 	if is_finite(start.get("yaw", NAN)): yaw = start["yaw"]
+	walk_pitch = start.get("pitch", 0.0)
 	hero.move_to(Vector3(start["at"].x, 0.0, start["at"].y))
 	_walk_flight(from, cam.fov, true)
 

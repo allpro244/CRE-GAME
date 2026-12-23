@@ -9,11 +9,8 @@
 #   person                                  a figure 1.75 m tall; alpha = 1.0 top, 0.75 trousers,
 #                                           0.5 skin, 0.0 hair/shoes. UV.x = -1/+1 the limb's side,
 #                                           UV.y = 1 leg, 2 arm (the walk is done in the shader)
-#   crane_mast                              one 3 m section of a tower crane's lattice mast (stacked)
-#   crane_top                               slewing unit, cab, A-frame, 50 m jib, counter-jib and
-#                                           ballast, trolley and hook; origin at the slewing ring
 # Frame: Blender's (z up), metres; cars face +y (Godot -z after the glTF exporter's y-up swap),
-# the person faces +y, the jib runs along +y.
+# the person faces +y.
 #
 #   blender -b --python blender/life_kit.py        -> assets/life/*.glb
 import bpy, bmesh, math, os
@@ -376,85 +373,6 @@ def bike():
         p.bar((s * 0.11, -0.16, 0.92), (s * 0.12, 0.0, 0.3), 0.12, (0.08, 0.09, 0.14, 0.0), uv=(s, 1))
     p.export("car_bike")
 
-Y = (0.93, 0.68, 0.08, 1.0)      # crane yellow
-CW = (0.55, 0.55, 0.53, 1.0)     # ballast concrete
-DK = (0.12, 0.12, 0.13, 1.0)
-WH = (0.9, 0.9, 0.88, 1.0)
-GL = (0.15, 0.2, 0.25, 1.0)
-
-
-def lattice(p, a, b, w, t, bays, rgba, tri=False):
-    """A lattice boom from a to b (horizontal), w wide: chords and zig-zag diagonals."""
-    a = Vector(a); b = Vector(b)
-    d = (b - a); L = d.length; z = d / L
-    side = z.cross(Vector((0, 0, 1))).normalized()
-    up = Vector((0, 0, 1))
-    if tri:
-        chords = [side * (-w / 2), side * (w / 2), up * (w * 0.9)]
-    else:
-        chords = [side * (-w / 2), side * (w / 2), side * (w / 2) + up * w, side * (-w / 2) + up * w]
-    for c in chords:
-        p.bar(a + c, b + c, t * 1.4, rgba)
-    n = len(chords)
-    for k in range(bays):
-        u0 = a + d * (k / bays); u1 = a + d * ((k + 1) / bays)
-        for i in range(n):
-            c0 = chords[i]; c1 = chords[(i + 1) % n]
-            p.bar(u0 + c0, u1 + c1, t, rgba)
-            p.bar(u0 + c0, u0 + c1, t, rgba)
-
-
-def crane():
-    # one mast section: 2 m square, 3 m tall; origin at its foot
-    m = Part()
-    w, h, t = 2.0, 3.0, 0.09
-    cs = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
-    for (x, y) in cs:
-        m.bar((x * w / 2, y * w / 2, 0), (x * w / 2, y * w / 2, h), 0.16, Y)
-    for i in range(4):
-        (x0, y0), (x1, y1) = cs[i], cs[(i + 1) % 4]
-        m.bar((x0 * w / 2, y0 * w / 2, 0.05), (x1 * w / 2, y1 * w / 2, 0.05), t, Y)
-        m.bar((x0 * w / 2, y0 * w / 2, 0.05), (x1 * w / 2, y1 * w / 2, h * 0.5), t, Y)
-        m.bar((x1 * w / 2, y1 * w / 2, h * 0.5), (x0 * w / 2, y0 * w / 2, h - 0.05), t, Y)
-    m.export("crane_mast")
-
-    p = Part()
-    # slewing unit and turntable
-    p.box((0, 0, 0.6), (2.6, 2.6, 1.2), Y)
-    p.cyl((0, 0, 0.1), 1.5, 0.2, DK)
-    # cab on the side, glass front
-    p.box((1.75, 1.2, 1.3), (1.4, 1.8, 2.0), WH)
-    p.box((1.75, 2.12, 1.45), (1.3, 0.06, 1.3), GL)
-    p.box((2.46, 1.3, 1.45), (0.06, 1.4, 1.2), GL)
-    # A-frame apex (tower head)
-    top = Vector((0, 0, 9.0))
-    for (x, y) in cs:
-        p.bar((x * 1.0, y * 1.0, 1.2), top, 0.2, Y)
-    p.bar((-1, 0, 5.0), (1, 0, 5.0), 0.12, Y)
-    p.bar((0, -1, 5.0), (0, 1, 5.0), 0.12, Y)
-    # the jib, 50 m along +y, triangular lattice; counter-jib 14 m along -y
-    lattice(p, (0, 1.2, 1.2), (0, 50.0, 1.2), 1.6, 0.08, 20, Y, tri=True)
-    lattice(p, (0, -1.2, 1.2), (0, -14.0, 1.2), 2.0, 0.09, 6, Y)
-    p.box((0, -7.5, 1.25), (1.8, 11.5, 0.08), DK)                     # walkway
-    # ballast and the hoist winch at the counter-jib's end
-    for k in range(4):
-        p.box((0, -10.8 - k * 0.75, 0.0), (2.4, 0.7, 2.4), CW)
-    p.box((0, -6.5, 1.9), (1.4, 1.6, 1.1), DK)
-    # pendant ties from the apex to the jib and the counter-jib
-    p.bar(top, (0, 32.0, 2.6), 0.07, DK)
-    p.bar(top, (0, 16.0, 2.6), 0.07, DK)
-    p.bar(top, (0, -13.0, 3.2), 0.07, DK)
-    # trolley at 30 m, hoist line and hook block
-    p.box((0, 30.0, 1.05), (1.6, 1.2, 0.3), DK)
-    p.bar((0.2, 30.0, 0.9), (0.2, 30.0, -14.0), 0.04, DK)
-    p.bar((-0.2, 30.0, 0.9), (-0.2, 30.0, -14.0), 0.04, DK)
-    p.box((0, 30.0, -14.4), (0.7, 0.4, 0.8), Y)
-    p.box((0, 30.0, -15.0), (0.2, 0.2, 0.5), DK)
-    # a load on the hook: a bundle of steel
-    p.box((0, 30.0, -16.6), (0.9, 4.0, 0.5), (0.45, 0.3, 0.22, 1.0))
-    p.bar((0, 30.0, -15.2), (0, 28.3, -16.3), 0.03, DK)
-    p.bar((0, 30.0, -15.2), (0, 31.7, -16.3), 0.03, DK)
-    p.export("crane_top")
 
 
 exec(open(os.path.join(HERE, "car_loft.py")).read())
@@ -508,6 +426,5 @@ car_kit()
 truck()
 truck("car_mixer", mixer=True)
 bike()
-crane()
 _write_bin()
 print("LIFE done")

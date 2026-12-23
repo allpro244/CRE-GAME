@@ -157,6 +157,19 @@
    tabs are the only way to its other rooms: always shown. */
 
 /* ---------- the demand lens's key, over the control strip ---------- */
+/* "Watch site": about the lot picked, not the map, so it stands over the strip's end and always keeps its words */
+.app .map-controls-watch {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 6px;
+  height: 32px; padding: 0 14px;
+  color: var(--text);
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border-color: var(--border);
+  box-shadow: var(--shadow-2);
+}
 .app .map-key {
   position: absolute;
   bottom: calc(100% + 8px);

@@ -27,7 +27,6 @@ var wall_mats: Dictionary = {}
 var trim_mat: StandardMaterial3D
 var roof_mat: StandardMaterial3D
 var site_mat: StandardMaterial3D
-var crane_mat: StandardMaterial3D
 var cell_boxes := {}
 var eye_boxes: Array = []   # [footprint, y_lo, y_hi]: awnings and canopies the camera must not sit in or under (eye_outside)
 var prop_meshes: Dictionary = {}
@@ -90,7 +89,6 @@ func _make_materials() -> void:
 	trim_mat = _std("concrete_wall_008", 3.0, Color(0.9, 0.88, 0.84))
 	roof_mat = _std("concrete_floor_02", 4.0, Color(0.85, 0.84, 0.82))
 	site_mat = _flat(Color(0.62, 0.62, 0.6), 0.9)
-	crane_mat = _flat(Color(0.95, 0.72, 0.12), 0.5, 0.3)
 	await _building_materials()
 
 
@@ -4681,6 +4679,8 @@ var whole := []
 func _init() -> void:
 	mason.world = self
 	add_child(mason)
+	sites.W = self
+	add_child(sites)
 
 
 # A job site is a piece of its own, not part of its cell. Every one of them moves on a little each month: some 80
@@ -4850,6 +4850,7 @@ func _cell_stands(key: String, mb: MB, mesh: Mesh) -> void:
 	add_child(mi)
 	cell_boxes[key] = eye_boxes
 	chunks[key] = mi
+	if key.begins_with(SITE): sites.lower(key.trim_prefix(SITE), mi)
 	_finish_cell(mi)
 	_boxes(mb, mi)
 	_cell_occluder(key, mi)
@@ -6260,8 +6261,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	# bypassing the final fit-out frame that normally retires the crane.
 	var bbl := str(it["bbl"])
 	if (it.has("site") or it.has("foldedInto")) and not it.get("cons", false):
-		site_pit.erase(bbl)
-		if crane_at.has(bbl) or site_parked.has(bbl): _crane_queue()
+		sites.drop(bbl)
 	# Folded deeds suppress the old stock and yard. Only the root emits geometry.
 	if it.has("foldedInto"):
 		if streets != null and streets.has_method("clear_lot"): streets.clear_lot(bbl)
@@ -6313,10 +6313,8 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 	var ring := _footing(it, lot)
 	var h := float(it["h"])
 	if bool(it.get("cons",false)) and not _open_site(it):
-		site_pit.erase(bbl)
-		crane_at.erase(bbl)
-		_crane_queue()
-		_site_trucks(bbl,lot,float(it.prog),bool(it.get("stopped",false)),int(it.get("floors",1)))
+		sites.raise(bbl, {"lot": _ccw(lot), "plate": ring, "foot": ring, "h": h, "top": h, "deck": h, "floors": int(it.get("floors",1)),
+			"prog": maxf(float(it.prog), 0.95), "stopped": bool(it.get("stopped",false)), "steel": false, "skin": 0, "seed": _h(bbl + "jib"), "square": 0.0})
 		it=it.duplicate()
 		it.cons=false
 		it.fresh=false
@@ -6930,19 +6928,12 @@ func _bunting(mb: MB, ring: PackedVector2Array, gk: int, bbl: String) -> void:
 # A site reads as a site: plywood hoarding on the lot line and dirt inside it; the
 # concrete frame rising floor by floor with the job's progress (slabs, columns, the
 # core a floor ahead, formwork on top); the facade closing in three floors behind;
-# scaffold and debris netting up the face; and a tower crane (made in Blender,
-# blender/life_kit.py) for jobs of four floors or more that are not stopped.
-# Cranes are two MultiMeshes for the whole town (mast sections, tops), refreshed
-# once after any rebuild -- no node per site.
+# scaffold and debris netting up the face. Its crane, crew and machines: sites.gd.
 
 var site_mats: Dictionary = {}
-var crane_at: Dictionary = {}       # bbl -> [foot (Godot), mast height, yaw]
-var crane_mmi: Dictionary = {}      # "mast" / "top" -> MultiMeshInstance3D
-var crane_parts: Dictionary = {}
-var crane_dirty := false
+var curb_cells: Dictionary = {}     # Vector2i (40 m) -> [[a, b]]
+var sites := preload("res://sites.gd").new()
 const SITE_PAINT := [Color(0.13, 0.27, 0.42), Color(0.1, 0.3, 0.2), Color(0.45, 0.1, 0.08), Color(0.16, 0.16, 0.17), Color(0.8, 0.8, 0.76), Color(0.75, 0.55, 0.1)]
-const MAST_M := 3.0
-const SITE_KIT := ["site_digger", "site_trailer", "site_dumpster"]
 
 
 # the cranes, trucks, site kit and site materials: with the town, or the first job drawn stops a frame for 30 to 40 ms
@@ -6955,18 +6946,9 @@ func _load_sites() -> void:
 				if not curb_cells.has(key):
 					curb_cells[key] = []
 				curb_cells[key].append([a, b])
-	if not crane_parts.is_empty():
+	if not sites.parts.is_empty():
 		return
-	crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
-	var cm := StandardMaterial3D.new()
-	cm.vertex_color_use_as_albedo = true
-	cm.roughness = 0.55
-	cm.metallic = 0.25
-	crane_parts["mat"] = cm
-	crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
-	crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
-	for k in SITE_KIT:   # the buildings step's site kit (blender/site_kit.py), vertex-coloured like the cranes
-		crane_parts[k] = _load_prop("res://kit/%s.glb" % k)
+	sites.begin()
 	_load_finish_meshes()
 	for key in ["scaffold", "slab", "column", "form", "dirt", "pit", "shed", "steel", "deck"]:
 		_site_mat(key)
@@ -7110,7 +7092,7 @@ static func _site_levels(progress: float, floors: int, steel: bool) -> Vector3i:
 func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVector2Array, h: float) -> void:
 	var bbl := str(it["bbl"])
 	var hs := _h(bbl + "site")
-	var prog: float = clamp(float(it.get("prog", 0.0)), 0.0, 1.0)
+	var prog: float = sites.drawn(bbl, clamp(float(it.get("prog", 0.0)), 0.0, 1.0))
 	var stopped := bool(it.get("stopped", false))
 	var floors: int = max(1, int(it.get("floors", roundi(h / FLOOR_M))))
 	ring = _ccw(ring)
@@ -7127,7 +7109,22 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	_prism(mb, _site_mat("dirt"), lr, 0.0, KERB_H + 0.03, true)
 	var c := _centroid(ring)
 	var up := h*clampf((prog-0.14)/0.60,0,1)
-	site_pit.erase(bbl)
+	_site_shed(mb, lr, prog)
+	# an office or a tower of more than 12 floors goes up in steel: red-oxide columns and beams
+	# erected two floors ahead of the metal deck (the deck is concreted behind the ironworkers);
+	# anything else is a concrete frame, a slab at every floor and formwork on the one being poured
+	var steel := str(it["cls"]) == "office" or floors > 12
+	var tiers := _tiers_of(it)
+	if not own.is_empty(): tiers = mason.tiers(own, h)
+	var spans := tiers if not tiers.is_empty() else [[ring, 0.0, INF]]
+	var high: PackedVector2Array = ring
+	for t in tiers:
+		if float(t[2]) >= h - 0.5: high = _ccw(t[0])
+	var job := {"lot": lr, "plate": high, "foot": ring, "h": h, "top": 0.0, "deck": KERB_H + 0.24, "floors": floors, "prog": prog,
+		"stopped": stopped, "steel": steel, "skin": 0, "seed": _h(bbl + "jib"), "square": 0.0}
+	if floors > sites.TRUCK_FLOORS and prog >= 0.1 and prog < 0.9:
+		job.mast_at = sites.mast_place(bbl, lr, high, 9.0 if steel else 6.0)
+		if not job.mast_at.is_empty(): job.square = job.mast_at.out.angle()
 	if prog < 0.1:
 		# the hole: the foundations' excavation, dug down to two basements and shored, a ramp to
 		# its floor; drawn as a lid over the lot that traces the pit below it (site.gdshader kind 2)
@@ -7146,14 +7143,17 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 		var cc := c + ax * (mx.x + mn.x) * 0.5 + ay * (mx.y + mn.y) * 0.5
 		if hsz.x > 3.0 and hsz.y > 3.0:
 			var depth: float = 2.0 * FLOOR_M * clampf(prog / 0.08, 0.15, 1.0)
-			site_pit[bbl] = [cc, ax, hsz, depth]
+			# (the digger on the ramp's head, facing down it, sunk to the ramp's height there: site.gdshader)
+			var dp := cc - ax * (hsz.x - 2.6) + ay * (hsz.y - 2.0)
+			job.pit = true
+			job.deck = -1.0
+			job.digger = [g3(dp.x, dp.y, KERB_H + 0.05 - 2.6 / 6.0), ax.angle()]
 			var y := KERB_H + 0.05
 			var cs := [cc - ax * hsz.x - ay * hsz.y, cc + ax * hsz.x - ay * hsz.y, cc + ax * hsz.x + ay * hsz.y, cc - ax * hsz.x + ay * hsz.y]
 			var uvs := [Vector2(-hsz.x, -hsz.y), Vector2(hsz.x, -hsz.y), Vector2(hsz.x, hsz.y), Vector2(-hsz.x, hsz.y)]
 			var ang := fposmod(atan2(-ax.y, ax.x) / TAU, 1.0)
 			mb.quad(_site_mat("pit"), g3(cs[0].x, cs[0].y, y), g3(cs[1].x, cs[1].y, y), g3(cs[2].x, cs[2].y, y), g3(cs[3].x, cs[3].y, y), Vector3.UP,
 				uvs, Vector2(hsz.x, hsz.y), Color(depth / 20.0, hs, ang, 1.0))
-	_site_trucks(bbl, lot, prog, stopped, floors)
 	if prog>=0.1 and prog<0.14:
 		_prism(mb,_site_mat("slab"),ring,KERB_H,KERB_H+0.24)
 		for i in ring.size():
@@ -7167,18 +7167,17 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 				_box(mb,_site_mat("column"),Vector3(foot.x,KERB_H+0.24,foot.y),Vector2(1,1),0.42)
 				_box(mb,_site_mat("steel"),Vector3(foot.x,KERB_H+0.66,foot.y),Vector2(0.16,0.16),0.73)
 	if prog < 0.14:
-		crane_at.erase(bbl)
-		_crane_queue()
+		sites.raise(bbl, job)
 		return
-	# an office or a tower of more than 12 floors goes up in steel: red-oxide columns and beams
-	# erected two floors ahead of the metal deck (the deck is concreted behind the ironworkers);
-	# anything else is a concrete frame, a slab at every floor and formwork on the one being poured
-	var steel := str(it["cls"]) == "office" or floors > 12
-	var tiers := _tiers_of(it)
-	if not own.is_empty(): tiers = mason.tiers(own, h)
+	# the newest floor by itself where it comes down into place before the player (sites.gd lower)
+	var fresh := mb
+	if sites.newest(bbl) and not stopped:
+		fresh = MB.new()
+		sites.lifted[bbl] = fresh
 	var levels := _site_levels(prog,floors,steel)
 	var n_up := levels.x
 	var deck_to := levels.y
+	var clad := minf(h,levels.z*FLOOR_M)
 	if _capture_field and deck_to>0:
 		for tier in (tiers if not tiers.is_empty() else [[ring,0.0,h]]):
 			var deck_top := minf(tier[2],deck_to*FLOOR_M)
@@ -7187,17 +7186,18 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 		var y := f * FLOOR_M
 		if y > up + 0.01:
 			break
+		if f > 0 and y < clad - 0.1: continue      # (behind its walls: a frame drawn there came through the windows)
 		# each floor on its own tier's plate (the design's steps), else the footprint
 		for fr: PackedVector2Array in (_rings_at(tiers, y - 0.05, ring) if not tiers.is_empty() and f > 0 else [ring]):
 			if steel and f > 0:
 				if f <= deck_to:
-					_prism(mb, _site_mat("deck"), fr, y - 0.15, y + 0.02)
+					for plate in _bay(job, fr): _prism(mb, _site_mat("deck"), plate, y - 0.15, y + 0.02)
 				for i in fr.size():   # the perimeter beams, every floor erected
 					var p := fr[i]; var q := fr[(i + 1) % fr.size()]
 					var d := (_centroid(fr) - (p + q) * 0.5).normalized() * 0.35
-					_bar3(mb, _site_mat("steel"), g3(p.x + d.x, p.y + d.y, y - 0.25), g3(q.x + d.x, q.y + d.y, y - 0.25), Vector2(0.25, 0.45))
+					_bar3(fresh if f == n_up else mb, _site_mat("steel"), g3(p.x + d.x, p.y + d.y, y - 0.25), g3(q.x + d.x, q.y + d.y, y - 0.25), Vector2(0.25, 0.45))
 			else:
-				_prism(mb, _site_mat("form" if f == n_up and f > 0 and f<floors and not stopped else "slab"), fr, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
+				for plate in _bay(job, fr) if f > 0 else [fr]: _prism(fresh if f == n_up and f > 0 else mb, _site_mat("form" if f == n_up and f > 0 and f<floors and not stopped else "slab"), plate, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
 	var top_y := n_up * FLOOR_M
 	# columns round the edge (concrete every ~6 m with starter bars above the top slab; steel every
 	# ~9 m, spliced a storey up)
@@ -7205,10 +7205,9 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var col_top := minf(h,top_y + (FLOOR_M if not stopped else 0.0) if steel else col_h)
 	# the columns stand on each tier's own edge, from its foot to the frame's top (a single tier,
 	# the footprint, without a design)
-	var spans := tiers if not tiers.is_empty() else [[ring, 0.0, INF]]
 	for t in spans:
 		var tr: PackedVector2Array = t[0]
-		var z0: float = t[1]
+		var z0: float = maxf(t[1], clad - 0.5)
 		var z1: float = minf(float(t[2]), col_top)
 		if z1 - z0 < 0.5:
 			continue
@@ -7220,7 +7219,11 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 			for j in k:
 				var v := p.lerp(q, float(j) / k)
 				var d := (tc - v).normalized() * 0.45
-				_box(mb, _site_mat("steel" if steel else "column"), Vector3(v.x + d.x, z0, v.y + d.y), Vector2(0.4, 0.4) if steel else Vector2(0.5, 0.5), z1 - z0)
+				var thick := Vector2(0.4, 0.4) if steel else Vector2(0.5, 0.5)
+				var paint := _site_mat("steel" if steel else "column")
+				var part := clampf(z1 - FLOOR_M, z0, z1) if fresh != mb and z1 >= col_top - 0.01 else z1      # (the newest storey of it comes down)
+				if part - z0 > 0.05: _box(mb, paint, Vector3(v.x + d.x, z0, v.y + d.y), thick, part - z0)
+				if z1 - part > 0.05: _box(fresh, paint, Vector3(v.x + d.x, part, v.y + d.y), thick, z1 - part)
 	# the core runs a floor ahead of the slabs, square to its building: one for each that stands on the lot
 	var core_h: float = min(h, top_y + FLOOR_M) if not stopped else top_y
 	var core := 0.0
@@ -7241,7 +7244,6 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 			0.0, minf(core_h, over) if over > 0.5 else core_h)
 		if side > core:
 			core = side; c = at
-	var clad := minf(h,levels.z*FLOOR_M)
 	if not own.is_empty() and clad > 0.5: whole.append(mason.rising(own, clad, h))
 	var gk := _ground_kind(cls,floors,year,bbl)
 	if it.get("shops",false): gk=G_SHOP|(G_SHOP<<4)
@@ -7260,160 +7262,51 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 			var net_to := lerpf(s0,s1,0.75 if stopped else 0.55)
 			for outline in Geometry2D.offset_polygon(tier[0],1.1):
 				_prism(mb,_site_mat("scaffold"),_ccw(outline),s0,s1,false,Vector2(hs,net_to))
-	# a tower crane beside the core, for jobs of four floors or more still working
-	if not stopped and floors >= 4 and prog < 0.9:
-		var dir := Vector2.from_angle(hs * TAU)
-		var foot := c + dir * (core * 0.5 + 2.5)
-		if not Geometry2D.is_point_in_polygon(foot, ring):
-			foot = c
-		var mast: float = max(h + 10.0, 24.0) if prog > 0.5 else max(up + 18.0, 24.0)
-		crane_at[bbl] = [g3(foot.x, foot.y, 0.0), mast, _h(bbl + "jib") * TAU]
-	else:
-		crane_at.erase(bbl)
-	_crane_queue()
+	job.top = minf(top_y, h)
+	job.deck = minf((deck_to if steel else n_up) * FLOOR_M, h) + 0.02
+	job.skin = levels.z
+	job.core = [c, core]
+	# concrete is placed from a boom on the deck, turned away from the crane, where the floor has room for it
+	if not steel and floors > 3 and n_up > 0 and n_up < floors and _area(high) > 260.0:
+		var by: Vector2 = c + (c - job.mast_at.at).normalized() * (core * 0.5 + 2.2) if not job.get("mast_at", {}).is_empty() else c + Vector2(core * 0.5 + 2.2, 0)
+		if sites._inside(by, high, 2.0): job.placer = [by, (by - c).angle(), clampf(sqrt(_area(high)) / 26.0, 0.6, 1.0)]
+	sites.raise(bbl, job)
 
 
-# Trucks at the kerb of a working site: a concrete mixer while the frame is going up,
-# a delivery truck (materials, then fit-out) for the rest of the job. Parked in the
-# street's kerb lane on the frontage nearest a kerb, facing along it.
-var site_parked: Dictionary = {}    # bbl -> [[part, Transform3D], ...]
-var curb_cells: Dictionary = {}     # Vector2i (40 m) -> [[a, b]]
+# a floor less the bay its tower crane stands in
+func _bay(job: Dictionary, ring: PackedVector2Array) -> Array:
+	var m: Dictionary = job.get("mast_at", {})
+	if m.is_empty(): return [ring]
+	if job.get("bay_of") != ring:
+		job.bay_of = ring
+		job.plates = sites.opened(ring, m.at, m.out, m.half)
+	return job.plates
 
 
-func _site_trucks(bbl: String, lot: PackedVector2Array, prog: float, stopped: bool, floors: int) -> void:
-	site_parked.erase(bbl)
-	if stopped or prog >= 0.97:
-		_site_extras(bbl, lot, prog, stopped)
-		return
-	_load_sites()
-	# the lot edge closest to a kerb, and the kerb point in front of its middle
-	var best := INF
-	var at := Vector2.ZERO; var along := Vector2.RIGHT; var out := Vector2.UP
-	var r := _ccw(lot)
-	for i in r.size():
-		var p := r[i]; var q := r[(i + 1) % r.size()]
+# The sidewalk shed along the lot's street sides, from the first steel to the fit-out: a deck 3 m up on posts, painted board
+# to the street, as far out as the pavement goes.
+func _site_shed(mb: MB, lot: PackedVector2Array, prog: float) -> void:
+	if prog < 0.1 or prog >= 0.95: return
+	var shed := _site_mat("shed")
+	for i in lot.size():
+		var p := lot[i]; var q := lot[(i + 1) % lot.size()]
 		var L := p.distance_to(q)
-		if L < 9.0:
-			continue
-		var m := (p + q) * 0.5
-		var k := Vector2i(floori(m.x / 40.0), floori(m.y / 40.0))
-		for dx in [-1, 0, 1]:
-			for dy in [-1, 0, 1]:
-				for sg in curb_cells.get(k + Vector2i(dx, dy), []):
-					var a: Vector2 = sg[0]; var ab: Vector2 = sg[1] - a
-					var t := clampf((m - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
-					var cp := a + ab * t
-					var d := m.distance_to(cp)
-					if d < best:
-						best = d; at = cp; along = (q - p) / L; out = Vector2(along.y, -along.x)
-	if best > 12.0:
-		_site_extras(bbl, lot, prog, stopped)
-		return
-	# the street side of the kerb: away from the lot
-	if (at - _centroid(r)).dot(out) < 0.0:
-		out = -out
-	var list := []
-	var frame := prog < 0.6 and floors >= 2
-	var parts := ["car_mixer", "car_truck"] if frame else ["car_truck"]
-	var hs := _h(bbl + "trucks")
-	for k in parts.size():
-		var pos := at + out * 1.45 + along * (k * 9.5 - 4.5 + hs * 3.0)
-		var fwd := along if hs < 0.5 else -along
-		# the model faces -z: heading fwd (payload) -> Godot direction (fwd.x, 0, -fwd.y)
-		var bz := -Vector3(fwd.x, 0, -fwd.y)
-		var b := Basis(Vector3.UP.cross(bz), Vector3.UP, bz)
-		list.append([parts[k], Transform3D(b, g3(pos.x, pos.y, 0.15))])
-	# a roll-off dumpster at the kerb ahead of the trucks, for the whole job
-	var dpos := at + out * 1.5 + along * (parts.size() * 9.5 - 4.5 + hs * 3.0 - 1.5)
-	var dz := -Vector3(along.x, 0, -along.y)
-	list.append(["site_dumpster", Transform3D(Basis(Vector3.UP.cross(dz), Vector3.UP, dz), g3(dpos.x, dpos.y, 0.15))])
-	site_parked[bbl] = list
-	_site_extras(bbl, lot, prog, stopped)
+		if L < 4.0: continue
+		var t := (q - p) / L
+		var n := Vector2(t.y, -t.x)
+		var k: Dictionary = sites._kerb_by((p + q) * 0.5)
+		if k.is_empty() or k.far > 9.0 or (k.at - (p + q) * 0.5).normalized().dot(n) < 0.8: continue
+		var w := minf(2.6, k.far - 0.7)
+		if w < 1.3: continue
+		var a := p + n * (0.3 + w * 0.5); var b := q + n * (0.3 + w * 0.5)
+		_bar3(mb, shed, g3(a.x, a.y, 3.05), g3(b.x, b.y, 3.05), Vector2(w, 0.22))
+		var o0 := p + n * (0.3 + w); var o1 := q + n * (0.3 + w)
+		_bar3(mb, shed, g3(o0.x, o0.y, 3.5), g3(o1.x, o1.y, 3.5), Vector2(0.08, 1.0))
+		var posts := maxi(1, int(L / 2.6))
+		for j in posts + 1:
+			var v := o0.lerp(o1, float(j) / posts) - n * 0.12
+			_box(mb, shed, Vector3(v.x, 0.0, v.y), Vector2(0.14, 0.14), 2.95)
 
-
-# Inside the hoarding: the site office trailer in a corner of the lot (where the building leaves
-# room), and while the hole is being dug, the excavator at the head of the ramp.
-var site_pit: Dictionary = {}   # bbl -> [centre, axis (unit), half-size, depth] while it is a hole
-
-func _site_extras(bbl: String, lot: PackedVector2Array, prog: float, stopped: bool) -> void:
-	var list: Array = site_parked.get(bbl, [])
-	var r := _ccw(lot)
-	var c := _centroid(r)
-	# the trailer along the longest lot edge, 2 m in, at the end of it
-	var li := 0
-	var lg := 0.0
-	for i in r.size():
-		var L := r[i].distance_to(r[(i + 1) % r.size()])
-		if L > lg:
-			lg = L; li = i
-	var p := r[li]; var q := r[(li + 1) % r.size()]
-	var t := (q - p) / maxf(lg, 1e-4)
-	var n := Vector2(t.y, -t.x)   # outward on a ccw ring
-	if lg > 14.0 and not stopped and prog < 0.9 and not site_pit.has(bbl):
-		var tp := p + t * 6.0 - n * 2.0
-		if Geometry2D.is_point_in_polygon(tp, r):
-			var z := -Vector3(t.x, 0, -t.y)
-			list.append(["site_trailer", Transform3D(Basis(Vector3.UP.cross(z), Vector3.UP, z), g3(tp.x, tp.y, KERB_H + 0.03))])
-	if site_pit.has(bbl) and not stopped:
-		var pit: Array = site_pit[bbl]
-		var ax: Vector2 = pit[1]
-		var hsz: Vector2 = pit[2]
-		# on the ramp's head (site.gdshader: the ramp runs down the far long side from the near end),
-		# facing down it, sunk to the ramp's height there
-		var dp: Vector2 = pit[0] - ax * (hsz.x - 2.6) + Vector2(ax.y, -ax.x) * (hsz.y - 2.0)
-		var z2 := -Vector3(ax.x, 0, -ax.y)
-		var sink: float = float(pit[3]) * 2.6 / (float(pit[3]) * 6.0)
-		list.append(["site_digger", Transform3D(Basis(Vector3.UP.cross(z2), Vector3.UP, z2), g3(dp.x, dp.y, KERB_H + 0.05 - sink))])
-	if not list.is_empty():
-		site_parked[bbl] = list
-
-
-func _crane_queue() -> void:
-	if not crane_dirty:
-		crane_dirty = true
-		call_deferred("_cranes_refresh")
-
-
-func _cranes_refresh() -> void:
-	crane_dirty = false
-	for bbl in crane_at.keys():
-		var it = dyn.get(bbl)
-		if it == null or not bool(it.get("cons", false)) or bool(it.get("stopped", false)):
-			crane_at.erase(bbl)
-	for bbl in site_parked.keys():
-		var it = dyn.get(bbl)
-		if it == null or not bool(it.get("cons", false)):
-			site_parked.erase(bbl)
-	_load_sites()
-	var xs := {"mast": [], "top": [], "car_mixer": [], "car_truck": [], "site_digger": [], "site_trailer": [], "site_dumpster": []}
-	for bbl in site_parked:
-		for pr in site_parked[bbl]:
-			xs[pr[0]].append(pr[1])
-	for bbl in crane_at:
-		var a: Array = crane_at[bbl]
-		var b := Basis(Vector3.UP, float(a[2]))
-		var n := int(ceil(float(a[1]) / MAST_M))
-		for k in n:
-			xs["mast"].append(Transform3D(b, a[0] + Vector3(0, k * MAST_M, 0)))
-		xs["top"].append(Transform3D(b, a[0] + Vector3(0, n * MAST_M, 0)))
-	for part in ["mast", "top", "car_mixer", "car_truck"] + SITE_KIT:
-		var parts: Array = crane_parts.get(part, [])
-		if parts.is_empty():
-			continue
-		if not crane_mmi.has(part):
-			var mmi := MultiMeshInstance3D.new()
-			mmi.multimesh = MultiMesh.new()
-			mmi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-			mmi.multimesh.mesh = parts[0][0]
-			mmi.material_override = crane_parts["mat"]
-			mmi.visibility_range_end = 3000.0
-			add_child(mmi)
-			crane_mmi[part] = mmi
-		var mm: MultiMesh = crane_mmi[part].multimesh
-		var list: Array = xs[part]
-		mm.instance_count = list.size()
-		for i in list.size():
-			mm.set_instance_transform(i, list[i] * parts[0][1])
 
 static func _area(r: PackedVector2Array) -> float:
 	var a := 0.0
@@ -7981,6 +7874,7 @@ func build(payload: Dictionary) -> void:
 var reflection_revision := 0
 
 func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they are of)
+	sites.play_end()
 	var old := dyn
 	dyn = {}
 	for it in items:
@@ -7995,6 +7889,8 @@ func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they 
 		if not old.has(bbl):
 			moved.append(bbl)
 	_props_follow_dyn(moved)
+	for bbl in dyn: _site_news(bbl, old.get(bbl), dyn[bbl])
+	sites.keep(dyn)
 	for bbl in dyn:
 		if _apart(dyn[bbl]) and (not old.has(bbl) or old[bbl] != dyn[bbl]):
 			touched[SITE + bbl] = true   # (before its cell: the site is up when the old building goes)
@@ -8009,6 +7905,19 @@ func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they 
 	for key in touched:
 		if reflection_field and key != "": reflection_field.changed[key] = true
 		_queue_cell(key)
+
+
+# A site that got on, or a lot whose building is gone, before the player's eyes (sites.gd)
+func _site_news(bbl: String, was, now: Dictionary) -> void:
+	if was is Dictionary and _open_site(was) and _open_site(now):
+		if was != now:
+			var floors := maxi(1, int(now.get("floors", 1)))
+			sites.went_on(bbl, float(was.get("prog", 0.0)), float(now.prog), floors, str(now.cls) == "office" or floors > 12)
+		return
+	if now.has("foldedInto") or (float(now.get("h", 0.0)) > 0.0 and not (_open_site(now) and float(now.prog) < 0.14)): return
+	if was is Dictionary:
+		if not was.get("cons", false) and float(was.get("h", 0.0)) > 0.0: sites.wreck(bbl, [[_footing(was, lot_ring.get(bbl, PackedVector2Array())), 0.0, float(was.h)]])
+	else: sites.wreck(bbl, vols_of_bbl.get(bbl, []).map(func(v): return [v[0], v[1], v[2]]))
 
 
 # The cells with a wall against this lot: what stands there decides whether that wall is a blank party wall or has

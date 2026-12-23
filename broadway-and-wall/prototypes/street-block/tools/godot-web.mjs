@@ -13,6 +13,7 @@
 // --graphics the game's Graphics setting (low to ultra) the page starts with
 // --steps    a module exporting `default async ({ page, shot, store, wait }) => {}`; without it the
 //            run waits for play to start and takes one shot
+// --live prints the log as it comes
 // Needs: Xvfb on $DISPLAY, ImageMagick (import, composite), Playwright's Chromium.
 import { spawn, execFileSync } from "node:child_process";
 import { resolve, dirname } from "node:path";
@@ -37,6 +38,7 @@ mkdirSync(dirname(out), { recursive: true });
 if (!process.env.DISPLAY) throw new Error("set DISPLAY (Xvfb)");
 
 const log = [];
+if (args.live) log.push = function (...l) { for (const x of l) console.log(x); return Array.prototype.push.apply(this, l); };
 const godot = spawn("godot", [...(args.renderer ? ["--rendering-method", args.renderer] : []), "--path", project, "--resolution", `${W}x${H}`, "--position", "0,0", "--", `--ws-bridge=${PORT}`, "--ipc-log"],
   { stdio: ["ignore", "pipe", "pipe"] });
 const sink = (b) => { for (const l of String(b).split("\n")) if (l.trim()) log.push(l); };

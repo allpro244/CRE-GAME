@@ -1,5 +1,6 @@
 import { useStore } from "@/state/store";
 import { usd, sf } from "@/ui/format";
+import { GODOT, siteWatch } from "@/godot/bridge";
 
 /**
  * Non-blocking delivery moment — offers to fly to the building on the map.
@@ -57,6 +58,11 @@ export default function DeliveryCeremony() {
           <button type="button" className="btn btn-primary" onClick={viewBuilding}>
             Show on map
           </button>
+          {GODOT && (
+            <button type="button" className="btn" onClick={() => { viewBuilding(); siteWatch.start(ceremony.bbl, true); }}>
+              Watch the time-lapse
+            </button>
+          )}
           {!ceremony.rival && (
             <button type="button" className="btn" onClick={() => { useStore.getState().openProperty(ceremony.bbl, "leasing"); dismiss(); }}>
               Find tenants

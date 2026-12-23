@@ -63,7 +63,7 @@ import { SaidDidStrip } from "./SaidDid";
 import { WhyButton } from "@/ui/WhyChain";
 import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
-import { GODOT } from "@/godot/bridge";
+import { GODOT, siteWatch } from "@/godot/bridge";
 import { WalkHere } from "@/ui/WalkDrop";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import NativeSchemeViewer from "@/ui/panels/NativeSchemeViewer";
@@ -520,7 +520,7 @@ function BrokeGround({ dev, month }: { dev: Development; month: number }) {
     <div className="pf-broke">
       <b>{month === dev.startM ? "You broke ground today" : left > 0 ? `${left} ${left === 1 ? "month" : "months"} to go` : "Opening now"}</b>
       <span>{what[0].toUpperCase() + what.slice(1)}, opening in {monthLabel(dev.deliverM)}. The picture is how it will look.</span>
-      <button type="button" className="btn btn-buy" onClick={() => useStore.getState().focus(dev.bbl, true)}>⌖ Watch it rise on the map</button>
+      <button type="button" className="btn btn-buy" onClick={() => { useStore.getState().focus(dev.bbl, true); if (GODOT && dev.shell === undefined) siteWatch.start(dev.bbl); }}>⌖ Watch it rise on the map</button>
     </div>
   );
 }

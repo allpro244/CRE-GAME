@@ -1,7 +1,7 @@
 import { useStore, type Lens, type MapFilter } from "@/state/store";
 import DemandKey, { SiteKey } from "./DemandKey";
 import { useSyncExternalStore } from "react";
-import { GODOT, godotWalk } from "@/godot/bridge";
+import { GODOT, godotWalk, siteWatch } from "@/godot/bridge";
 import { walk } from "@/godot/walk";
 import { WalkerButton } from "./WalkDrop";
 
@@ -132,6 +132,7 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
           <span className="map-controls-label">Camera angle</span>
         </button>
       )}
+      {GODOT && !walking && <SiteWatch />}
       {GODOT && (
         <>
           <span className="map-controls-sep" aria-hidden="true" />
@@ -139,6 +140,28 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
         </>
       )}
     </div>
+  );
+}
+
+/** The selected lot's building site, with the camera going round it; or, for a building you built, its time-lapse. */
+function SiteWatch() {
+  const on = useSyncExternalStore(siteWatch.subscribe, siteWatch.get);
+  const bbl = useStore((s) => s.selectedBBL);
+  const site = useStore((s) => !!bbl && (s.game?.developments[bbl]
+    ? s.game.developments[bbl].shell === undefined
+    : !!s.game?.cityJobs?.some((j) => j.bbl === bbl && j.shell === undefined)));
+  const built = useStore((s) => !!bbl && s.game?.holdings[bbl]?.deliveredM !== undefined && !!s.game.built?.[bbl]);
+  if (!on && !site && !built) return null;
+  const what = on ? "Stop watching" : site ? "Watch site" : "Time-lapse";
+  return (
+    <button type="button" className={"map-controls-btn map-controls-watch" + (on ? " on" : "")} aria-pressed={!!on}
+      onClick={() => (on ? siteWatch.stop() : bbl && siteWatch.start(bbl, !site))}
+      title={on ? "Back to the map. Dragging or zooming the map does the same."
+        : site ? "Circle this building site and watch the crew and the crane work"
+        : "Watch this building go up again, from the hole in the ground to opening day"}>
+      <span className="map-controls-ico" aria-hidden="true">{on ? "■" : "▶"}</span>
+      {what}
+    </button>
   );
 }
 

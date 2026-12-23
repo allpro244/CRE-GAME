@@ -39,7 +39,7 @@ and the best corners pay little more than the rest.
 | 3 | Sheds always full, with a queue | New shed firms open with no work in town | They open only where jobs are short. Sheds take less space when rent is dear | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 4 | Every office trade pays the same and sits anywhere | A better building is worth the same to all | Law firms and funds pay up for better buildings, back offices take the cheap ones | Merged, [PR 1953](https://github.com/allpro244/CRE-GAME/pull/1953) |
 | 5 | One trade fills half a town's offices by luck, doctors in every shop, every name with an "&" | The town deals trades out evenly, then keeps that mix for ever | A trade's space follows its jobs in town, among the trades the game already has. New names | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
-| 6 | No big tenants to build for | Big firms are cut to fit an empty suite | Real sizes from the Census. One list of big firms looking, which anyone can sign before building | Offices: merged, SIZE_PR. Letters before opening come from companies looking: merged, [PR 1950](https://github.com/allpro244/CRE-GAME/pull/1950). Shops, sheds and luck that lasts: not built |
+| 6 | No big tenants to build for | Big firms are cut to fit an empty suite | Real sizes from the Census. One list of big firms looking, which anyone can sign before building | Offices: merged, [PR 1957](https://github.com/allpro244/CRE-GAME/pull/1957). Letters before opening come from companies looking: merged, [PR 1950](https://github.com/allpro244/CRE-GAME/pull/1950). Shops, sheds and luck that lasts: not built |
 | 7 | Your tenants leave by a roll | One roll six months before the lease ends | They compare your space with real ones and say why they go | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 8 | Every tenant bargains the same way | One number decides, whatever the business | Fit-out money, free rent and lease length are worth what they are to that business | Lease length by trade: merged, [PR 1952](https://github.com/allpro244/CRE-GAME/pull/1952). Counters by what money costs the firm: merged, [PR 1955](https://github.com/allpro244/CRE-GAME/pull/1955) |
 | 9 | Prime land climbs with flat rents | City Hall opens with too high a tax and cuts it. Half the opening price is made up | Tax from the city's own budget. No made up price | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
@@ -433,9 +433,8 @@ Office rents move within error. Offices are emptier because a large company need
 **Known limit.** The large ones thin out: when one leaves, small ones take its floors before another comes. Firms that grow for years would make new ones
 (luck that lasts, above), and that is not built.
 
-**Shops tried the same way.** Supermarkets would average 7,800 sf, not 3,500, and shops over 25,000 sf go from 2 to 82. The going rent falls 8 to 10%: it is the
-average foot signed, large stores pay 20 to 30% less a foot, and what a small shop pays does not fall. Not merged: small shops would be valued at it too.
-The going rent has to allow for a shop's size first.
+**Shops, tried the same way.** Supermarkets would average 7,800 sf, not 3,500, and shops over 25,000 sf go from 2 to 82. Shop rents fall 8 to 10%: a third
+fewer shops bid for the same places. So shops are a change of their own, with their own numbers.
 
 ## Chains (owner's yes or no)
 

@@ -822,3 +822,16 @@ With debug checks on, the full list is asked too and must name the same building
 
 Tried beside it and left out: asking the lender that could lend the most first (`most_lent_in`). Nearly every ask already sizes
 one lender only.
+
+## 32. July, when firms look for a firm to buy: every board's quote worked out once (2026-12-23)
+
+Each July a debt buyer with nothing bought in a year asks every firm in town what its board would take, and each quote prices
+every building that firm owns on its seller's own terms. Every such buyer asked all of them again, on one core. A quote is the
+board's own, the same whoever asks, and a buyer that takes nobody leaves the game as it was: so the quotes are worked out once,
+on all cores, and thrown away when a takeover goes through. With debug checks on, they are worked out again for each buyer and
+must match. Most Julys have no such buyer, and nothing changes there; where several stand, the month was by far the longest
+of its year.
+
+| Great City, July of year 41 in an older save, four cores, cloud host, relative only | before | this |
+|---|---|---|
+| the month | 6.1 to 7.4 s | 1.2 to 1.4 s, as the months around it |

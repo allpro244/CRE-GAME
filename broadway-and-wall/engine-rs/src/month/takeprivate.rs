@@ -63,6 +63,7 @@ fn blocked(s: &GameState, r: &Rival) -> bool {
 }
 
 /// What tickTakePrivateApproach reads of takePrivateQuote.
+#[derive(Debug)]
 pub struct Quote { /// the deeds as the quote lists them (by value, highest first), each at its conveyed value
     pub deed_values: Vec<(String, f64)>, /// the book marked (markRival's aum, rounded)
     pub book_mark: f64, pub available: bool, pub situation: Situation, pub situation_why: String, pub deeds: usize, pub gross: f64, pub debt: f64, pub cash: f64, pub nav: f64, pub keep: f64, pub ask: f64,

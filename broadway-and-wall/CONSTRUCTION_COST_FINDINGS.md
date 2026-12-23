@@ -272,6 +272,28 @@ Rise from the opening month, building cost against prices in general, the same g
 - **Fixed price** jobs run 3.2% late, from 8.9%; cost plus 4.9%. Real US jobs average 4.4%.
 - Also fixed on the way: a stalled job counted its unused contingency as work left, the jobs already under way at the start had no contingency on record, and contractors' opening capital had their own markup in it.
 
+### Built: fixes 3, 4, 7 and 8 (#1912)
+
+The price of the usual building of each kind does not change. What a foot costs by lot, one floor to forty, fixed price, 2025 dollars (contractor's bid effect left in):
+
+| Lot | Offices, 4 floors | Flats, 8 floors | Shops, 1 floor | Warehouse, 1 floor | Warehouse, 2 floors |
+|---|---|---|---|---|---|
+| Large, 40,000 sf | $299 to $268 | $420 to $381 | $267 to $215 | $109 to $102 | $112 to $111 |
+| Middle, 10,000 sf | $279 to $268 | $332 to $316 | $260 to $232 | $106 to $108 | $108 to $121 |
+| Small, 2,500 sf | $269 to $285 | $317 to $321 | $256 to $262 (2 floors) | not built | $104 to $156 |
+
+The same games after #1911 and after #1912:
+
+| Towns | Games | Warehouses with 2 floors | Cost, year 5 | Cost, year 30 | Prices, year 30 | Floor space added in 30 years |
+|---|---|---|---|---|---|---|
+| Hamlet and Town | 4 | 75% to 28% | +22% to +23% | +132% to +138% | +116% and +113% | 15.5% to 14.0% |
+| City, three layouts | 6 | 56% to 25% | +24% to +22% | +143% to +156% | +132% both | 22.3% to 20.6% |
+| Great City | 1, 5 years | 100% to 86% | +7% to +13% | not played | not played | 8.1% to 7.1% (5 years) |
+
+- **Worse:** about 8% less gets built over 30 years. A one floor warehouse takes twice the land for the same space, and small lots are dearer to build on.
+- **Upkeep bills and ground lease buyouts rise about 9%** in a small harbour town, because they follow replacement cost: warehouses 32% (most standing ones are small with two floors), offices 9%, flats 6%, shops 2%. The 4% in the table above was wrong.
+- **The height search** also stopped too soon where the town's own builders are too small to bid (about 50,000 sf in a small town): the bid jumps there, then stays flat, so a taller building can pay beyond it. With the new prices it missed up to 7.2% of a lot's price. It now looks on both sides, and the worst miss is 1.5%.
+
 ## 10. How it was measured, and where it is weak
 
 - 26 games of 30 years; 20 games of 1 to 5 years with the crew count moved first; 12 of 5 years with both causes out; every lot in three towns priced at every height at month 1, one town again at month 120; 85 player jobs; 3,584 competitor jobs.

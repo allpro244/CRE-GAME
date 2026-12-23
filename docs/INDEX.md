@@ -28,7 +28,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - How renters find and choose a flat (the +5-10% wall, instant fill at market, renters' search, tastes, deadlines, renewals against the street): `broadway-and-wall/FLATS_SEARCH_PLAN.md` (plan for the owner, 2026-12-14).
 - Tenants / who rents, how big, how they behave, against real cities (counts, causes, sources, ranked improvements for the owner to pick): `broadway-and-wall/TENANT_STUDY.md` (2026-12-22).
 - Its plan: rents, tenants, prime land and building cost, eleven steps in order (cause, fix, what is tested, when it passes): `broadway-and-wall/TENANT_PLAN.md` (2026-12-22).
-- Leasing broker / exclusive (it buys reach: every tenant rep hears of the space at once; `reachOf`): `broadway-and-wall/LEASING_BROKER_PLAN.md`.
+- Leasing broker / exclusive (it buys reach, `reachOf`, and bargaining: a brokered letter opens settled; the lever's sum is `house_read`): `broadway-and-wall/LEASING_BROKER_PLAN.md`.
 - CPU use / average PCs and powerful ones / cores idle / threads (the standing plan): `broadway-and-wall/CPU_SCALING_PLAN.md`; measurements in `broadway-and-wall/CPU_USE_REPORT.md`.
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.
 - More cores / firms deciding at the same time / rewriting the engine in Rust or C++ (measured kernels): `broadway-and-wall/ENGINE_SPEED_OPTIONS.md`.

@@ -90,7 +90,7 @@ fn set_broker(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &st
         format!("Leasing exclusive · {} (under construction) · every tenant's broker hears of the building now. You pay 6% of base rent over the term of each new lease signed, when the building opens.", rec.address)
     } else if on {
         format!("Leasing exclusive · {} · every tenant's broker hears of the space now. You pay 6% of base rent over the term of each new lease signed. You still negotiate and sign.", rec.address)
-    } else { format!("Leasing exclusive ended · {}. You now pay only the tenant's broker: 4% on a new lease, 2% on a renewal.", rec.address) });
+    } else { format!("Leasing exclusive ended · {}. You now pay only the tenant's broker: 4% on a new lease, 2% on a renewal. A letter it already brought still pays it 6%.", rec.address) });
     Answer::ok()
 }
 
@@ -118,7 +118,7 @@ fn set_broker_all(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, on: 
     news(s, NewsItemKind::Info, if on {
         format!("Leasing exclusive · {} building{} · every tenant's broker hears of the space now. You pay 6% of base rent over the term of each new lease signed. You still review every letter.{}",
             n2s(n), plural(n), if skipped != 0.0 { format!(" {} residential building{} excluded.", n2s(skipped), plural(skipped)) } else { String::new() })
-    } else { format!("Leasing exclusive ended · {} building{}. You now pay only the tenant's broker: 4% on a new lease, 2% on a renewal.", n2s(n), plural(n)) });
+    } else { format!("Leasing exclusive ended · {} building{}. You now pay only the tenant's broker: 4% on a new lease, 2% on a renewal. A letter it already brought still pays it 6%.", n2s(n), plural(n)) });
     Answer::msg(if on { format!("{} leasing exclusive{}. Brokers find the tenants; you sign.", n2s(n), plural(n)) } else { format!("{} leasing exclusive{} ended.", n2s(n), plural(n)) })
 }
 

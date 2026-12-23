@@ -37,11 +37,11 @@ and the best corners pay little more than the rest.
 | 1 | Full shops, flat rents. A theatre and a discount store pay the same | One top rent for everyone | Each company pays from its own sales. Shop landlords follow new leases up as well as down | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 2 | The best corner barely beats the average shop | The address can lift a shop's rent 3.1 times at most, a fixed cap | An address is worth the people who walk past it. No cap | The cap is gone. Closed: about right for a town this size (below) |
 | 3 | Sheds always full, with a queue | New shed firms open with no work in town | They open only where jobs are short. Sheds take less space when rent is dear | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
-| 4 | Every office trade pays the same and sits anywhere | A better building is worth the same to all | Law firms and funds pay up for better buildings, back offices take the cheap ones | On paper |
+| 4 | Every office trade pays the same and sits anywhere | A better building is worth the same to all | Law firms and funds pay up for better buildings, back offices take the cheap ones | Merged, [PR 1953](https://github.com/allpro244/CRE-GAME/pull/1953) |
 | 5 | One trade fills half a town's offices by luck, doctors in every shop, every name with an "&" | The town deals trades out evenly, then keeps that mix for ever | A trade's space follows its jobs in town, among the trades the game already has. New names | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 6 | No big tenants to build for | Big firms are cut to fit an empty suite | Real sizes from the Census. One list of big firms looking, which anyone can sign before building | On paper |
 | 7 | Your tenants leave by a roll | One roll six months before the lease ends | They compare your space with real ones and say why they go | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
-| 8 | Every tenant bargains the same way | One number decides, whatever the business | Fit-out money, free rent and lease length are worth what they are to that business | Lease length by trade: [PR 1952](https://github.com/allpro244/CRE-GAME/pull/1952). The rest on paper |
+| 8 | Every tenant bargains the same way | One number decides, whatever the business | Fit-out money, free rent and lease length are worth what they are to that business | Lease length by trade: merged, [PR 1952](https://github.com/allpro244/CRE-GAME/pull/1952). The rest on paper |
 | 9 | Prime land climbs with flat rents | City Hall opens with too high a tax and cuts it. Half the opening price is made up | Tax from the city's own budget. No made up price | Merged, [PR 1914](https://github.com/allpro244/CRE-GAME/pull/1914) |
 | 10 | Building cost jumps 11 to 18% in a year | Contractors price from the small town's own order book | Count the crews and work of the region around it | Built (#1911, #1914) |
 | 12 | Too many dark shops, offices and sheds in the first three years | The town is grown on firms that skip part of their bill, then the bill arrives on day one. Closed firms are only partly replaced. Leases all end together | Every firm pays its whole bill from the start, a closed firm is replaced, leases end at different times | Merged, [PR 1936](https://github.com/allpro244/CRE-GAME/pull/1936) |
@@ -307,6 +307,12 @@ telecom 40, film 33.5, data 32.6, professional 32.4, real estate 31, banks 27, c
 
 The town's average rent moves +0.2% (error 0.5). Only leaning each trade to its end of the market, with no change to what it bids, does
 little: law 1.09 and 1.02.
+
+**Built and measured in the game (eight towns).** Rent over the town's average at the opening, before and after: funds 0.97 to 1.13, law 0.98 to
+1.11, publishing 1.00 to 1.10, insurance 1.02 to 0.96, computer services 0.97 to 0.93. After 20 years it is smaller: funds 1.06, law 1.08. The trade
+explains 2.8% of new rents, against 0.8% before (chance 0.5%). Office rents open 4.1% lower (error 1.7) and are level after that. A new office firm
+is founded in its trade first and looks for a building that suits it. An office firm with its own rent budget, as shops have, was tried and
+dropped: it lifted office rents 30 to 44% in the first five years.
 
 **Watch.** Law takes 1.43 times its share of the best 38% of space (real 1.16). Seated firms re-sort at renewal: 241 leave in 20 years because nothing
 fits, against 192 today.

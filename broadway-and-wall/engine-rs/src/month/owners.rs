@@ -65,20 +65,20 @@ fn note_for(kind: SellerKind, since: f64, tier: HolderTier, r: f64) -> String {
     let s = number_to_string(since);
     match kind {
         SellerKind::Institution => if r < 0.5 {
-            format!("Bought into this town in {s} and has been quietly deciding whether to be here ever since. There is a committee, a mandate, and a hold period.")
+            format!("Has owned in this city since {s}. Sales go through an investment committee, with a set mandate and hold period.")
         } else {
-            format!("A {} allocation to property that somebody at head office reviews every year.", if long > 50.0 { "very old" } else { "long-standing" })
+            format!("A {} allocation to real estate, reviewed every year by the head office.", if long > 50.0 { "very old" } else { "long-standing" })
         },
-        SellerKind::Estate => "Held in an estate since the last of them died. Executors, heirs, and a clock nobody in the family controls.".to_string(),
+        SellerKind::Estate => "Held by an estate. The executors decide for the heirs, on the estate's deadline.".to_string(),
         SellerKind::Developer => if r < 0.5 {
-            format!("Built most of what they own, in {s}. They are recyclers: everything is for sale at the right number.")
-        } else { "A builder who kept a few. They know exactly what it cost and exactly what it is worth.".to_string() },
+            format!("Built most of what they own in {s}. Everything is for sale at the right price.")
+        } else { "A builder that kept a few of its projects. Knows what they cost and what they are worth.".to_string() },
         SellerKind::Partnership => if r < 0.45 {
-            format!("Two partners who have not spoken since {}. Nothing here gets agreed once.", number_to_string(since + 20.0))
-        } else { format!("A partnership put together in {s}. Every decision needs more than one signature.") },
+            format!("Two partners in a dispute since {}. Agreement takes time.", number_to_string(since + 20.0))
+        } else { format!("A partnership formed in {s}. Every decision needs more than one signature.") },
         _ => if tier == HolderTier::Major {
-            format!("They have owned this side of town since {s} and they do not need the money.")
-        } else { format!("A local family, in since {s}. They will talk, but they know what the corner is worth.") },
+            format!("Owners in this part of the city since {s}. No need to sell.")
+        } else { format!("A local family, owners since {s}. Will talk, but knows the property's value.") },
     }
 }
 

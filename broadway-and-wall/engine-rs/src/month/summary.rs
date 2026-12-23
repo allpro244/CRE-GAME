@@ -45,7 +45,7 @@ pub fn goal_progress(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Optio
             let m = s.yearMarks.iter().flatten().filter(|x| x.y.0 >= 0.0).last();
             let Some(m) = m else { return Some((0.0, "no year closed yet".into())) };
             (if m.of.0 > 1.0 { (m.of.0 - m.rank.0) / (m.of.0 - 1.0) } else { 1.0 },
-             format!("{} of {} at the last close", number_to_string(m.rank.0), number_to_string(m.of.0)))
+             format!("{} of {} at last year end", number_to_string(m.rank.0), number_to_string(m.of.0)))
         }
         GoalId::Nw100 | GoalId::Nw500 => {
             let (cap, word) = if g.id == GoalId::Nw100 { (100e6, "$100M") } else { (500e6, "$500M") };
@@ -63,11 +63,11 @@ pub fn goal_progress(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Optio
             if f.settled == Some(true) {
                 let in_kind = f.inKind.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan());
                 return Some(if f.failed == Some(true) || in_kind {
-                    (0.0, (if f.failed == Some(true) { "the fund was wound up short: raise another" } else { "the fund handed out buildings, not cash: raise another" }).into())
+                    (0.0, (if f.failed == Some(true) { "fund wound up short, raise another" } else { "fund paid out in buildings, not cash, raise another" }).into())
                 } else { (1.0, "returned".into()) });
             }
             let dpi = if f.called.0 > 0.0 { f.distributed.0 / f.called.0 } else { 0.0 };
-            (0.5, format!("raised · {}x paid back so far", to_fixed(dpi, 2)))
+            (0.5, format!("raised · DPI {}x", to_fixed(dpi, 2)))
         }
         GoalId::Landlord => {
             let mut let_ = 0.0;
@@ -80,7 +80,7 @@ pub fn goal_progress(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Optio
                 if let Some(rec) = rec { if occ > 0.0 { sf += lots::use_rentable_sf(&rec, "multifamily") * occ; } }
                 let_ += sf * (1.0 - super::sale::partner_share(s, h));
             }
-            (min(1.0, let_ / 500_000.0), format!("{} of 500,000 sf let", to_locale_string(round(let_))))
+            (min(1.0, let_ / 500_000.0), format!("{} of 500,000 sf leased", to_locale_string(round(let_))))
         }
     })
 }
@@ -197,14 +197,14 @@ pub fn year_review(s: &GameState, y: f64, milestone_list: &[Milestone], start_ye
     let up = start.rank.0 - end.rank.0;
     let beat = nw_pct - street_pct;
     let ns = number_to_string;
-    let verdict = if end.nw.0 <= 0.0 { "A year spent underwater. The market is watching to see whether you surface.".to_string() }
-        else if up > 0.0 { format!("{} to {} of {}. {}.", if up == 1.0 { "Up a place".to_string() } else { format!("Up {} places", ns(up)) }, ordinal(end.rank.0), ns(end.of.0),
-            if beat >= 0.0 { "You outran the competition" } else { "The competition ran faster, and you still climbed" }) }
-        else if up < 0.0 { format!("{} to {} of {}. {}.", if up == -1.0 { "Down a place".to_string() } else { format!("Down {} places", ns(-up)) }, ordinal(end.rank.0), ns(end.of.0),
-            if beat >= 0.0 { "You beat the typical firm, but somebody grew faster" } else { "The competition outran you this year" }) }
-        else if end.rank.0 == 1.0 { format!("Still the biggest firm in town. {}.", if beat >= 0.0 { "And pulling away" } else { "The pack gained on you" }) }
+    let verdict = if end.nw.0 <= 0.0 { "Net worth is below zero.".to_string() }
+        else if up > 0.0 { format!("{} to {} of {}. {}.", if up == 1.0 { "Up 1 place".to_string() } else { format!("Up {} places", ns(up)) }, ordinal(end.rank.0), ns(end.of.0),
+            if beat >= 0.0 { "Grew faster than the median competitor" } else { "Median competitor grew faster" }) }
+        else if up < 0.0 { format!("{} to {} of {}. {}.", if up == -1.0 { "Down 1 place".to_string() } else { format!("Down {} places", ns(-up)) }, ordinal(end.rank.0), ns(end.of.0),
+            if beat >= 0.0 { "Grew faster than the median competitor" } else { "Median competitor grew faster" }) }
+        else if end.rank.0 == 1.0 { format!("Largest firm in the city. {}.", if beat >= 0.0 { "Grew faster than the median competitor" } else { "Median competitor grew faster" }) }
         else { format!("Holding {} of {}. {}.", ordinal(end.rank.0), ns(end.of.0),
-            if beat.abs() < 2.0 { "Level with the competition" } else if beat > 0.0 { "Gaining on the firms above" } else { "Losing ground to the competition" }) };
+            if beat.abs() < 2.0 { "In line with the median competitor" } else if beat > 0.0 { "Grew faster than the median competitor" } else { "Median competitor grew faster" }) };
     let truthy_s = |x: &Option<String>| x.as_deref().is_some_and(|v| !v.is_empty());
     Some(YearReview {
         y, year: start_year + y,

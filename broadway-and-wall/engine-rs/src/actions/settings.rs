@@ -126,7 +126,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         }
         // actions.ts pullGroundOffer(s, bbl): the fee withdrawn from the ground-lease market
         "pullGroundOffer" => {
-            if !s.holdings.get(&bbl).is_some_and(|h| h.groundOffer.is_some()) { return Some(Outcome::err("It is not offered for ground lease.")); }
+            if !s.holdings.get(&bbl).is_some_and(|h| h.groundOffer.is_some()) { return Some(Outcome::err("This lot is not offered for ground lease.")); }
             cloned(s);
             if let Some(h) = s.holdings.get_mut(&bbl) { h.groundOffer = None; }
             return Some(Outcome { msg: Some("Ground lease offer withdrawn.".into()), ..Outcome::ok() });

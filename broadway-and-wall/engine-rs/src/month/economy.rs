@@ -1102,7 +1102,7 @@ fn why_pay(s: &mut GameState, p: &Posted) {
     why_once(s, &key, |_| {
         let mut n = JsMap::new();
         n.set("wage12", JsNum(w12)); n.set("openings", JsNum(round(openings))); n.set("unemp", JsNum(unemp)); n.set("priceRel", JsNum(price_rel));
-        let mut ev = Ev::new("town.wages", format!("wages {} {}%: {} openings, {}% unemployed",
+        let mut ev = Ev::new("town.wages", format!("Wages {} {}%: {} openings, {}% unemployed",
             if w12 >= 0.0 { "up" } else { "down" }, to_fixed(w12.abs() * 100.0, 1), to_locale_string(round(openings)), to_fixed(unemp * 100.0, 1)));
         ev.a = Some(WhyEventA::City);
         ev.n = Some(n);

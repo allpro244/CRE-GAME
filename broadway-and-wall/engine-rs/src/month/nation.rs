@@ -179,14 +179,14 @@ fn central_bank_chair(s: &mut GameState, n: &mut EconNat) -> f64 {
             let infl = to_fixed(n.infl.0 * 100.0, 1);
             let pol = to_fixed(n.policy.0, 2);
             let body = match stance {
-                "hawk" => format!("The market reads a hawk. Inflation is running {infl}% and the policy rate is {pol}%; expect it to be fought, whatever it costs: dearer money, higher cap rates, slower lending."),
-                "dove" => format!("The market reads a dove. Inflation is running {infl}% and the policy rate is {pol}%; expect growth first and inflation to be given room: cheaper money for now, and the risk that prices get away."),
-                _ => format!("The market reads a centrist. Inflation is running {infl}% and the policy rate is {pol}%; nobody expects the bank's course to change much."),
+                "hawk" => format!("Seen as a hawk. Inflation is running {infl}% and the policy rate is {pol}%. Expect higher rates, higher cap rates and slower lending."),
+                "dove" => format!("Seen as a dove. Inflation is running {infl}% and the policy rate is {pol}%. Expect lower rates for now and a higher risk of inflation."),
+                _ => format!("Seen as a centrist. Inflation is running {infl}% and the policy rate is {pol}%. Little change in policy expected."),
             };
-            let detail = format!("The term runs to {}. The bank's stance, the rate it is steering toward and how far the public believes it are on the Economy page under Central bank.",
+            let detail = format!("The term runs to {}. The bank's stance, target rate and credibility are on the Economy page under Central bank.",
                 number_to_string(2000.0 + ((month + term) / 12.0).floor()));
             raise_alert(s, AlertKind::Fed, if stance == "hawk" { AlertTone::Bad } else { AlertTone::Good },
-                format!("{name} takes the chair of the central bank"), body, Some(detail));
+                format!("{name} named chair of the central bank"), body, Some(detail));
         }
     }
     n.chair.as_ref().unwrap().resolve.0
@@ -347,7 +347,7 @@ fn nation_month(s: &mut GameState, n: &mut EconNat) {
         if adverse {
             push_news(s, NewsItemKind::Warn, "National supply shock: prices rising without demand; rate cuts will not help.");
         } else {
-            push_news(s, NewsItemKind::Event, "Favourable supply shock: input costs falling nationally; room for rate cuts.");
+            push_news(s, NewsItemKind::Event, "Favorable supply shock: input costs falling nationally; room for rate cuts.");
         }
     }
     let shock = if n.shockM.0 > 0.0 { n.shockSev.0 } else { 0.0 };
@@ -423,7 +423,7 @@ fn nation_month(s: &mut GameState, n: &mut EconNat) {
         n.uPeak = some(max(o(n.uPeak, unemp), unemp));
         if !n.deep.unwrap_or(false) && unemp - o(n.uStart, unemp) >= 0.05 {
             n.deep = Some(true);
-            push_news(s, NewsItemKind::Warn, "Deep national recession: payrolls collapsing, no bottom in sight.");
+            push_news(s, NewsItemKind::Warn, "Deep national recession: payrolls falling sharply.");
         }
     }
 
@@ -515,10 +515,10 @@ fn nation_month(s: &mut GameState, n: &mut EconNat) {
             let turn = match n.lastStep { Some(l) => l.0 != 0.0 && sign(l.0) != sign(step), None => false };
             let title = format!("The central bank {} rates {} to {}%{}", if up { "raises" } else { "cuts" }, to_fixed(step.abs(), 2), to_fixed(n.policy.0, 2),
                 if turn { format!(", the first {} of a new cycle", if up { "hike" } else { "cut" }) } else { String::new() });
-            let body = format!("{} from {}%, with inflation at {}% and unemployment at {}%. Floating loans reset on the new rate next month (through any cap you bought); SOFR is now {}%. {}",
+            let body = format!("{} from {}%, with inflation at {}% and unemployment at {}%. Floating loans reset next month, subject to any rate cap. SOFR is now {}%. {}",
                 if up { "Up" } else { "Down" }, to_fixed(was, 2), infl, un,
                 to_fixed(short_index_for(n.policy.0, s.econ.creditIdx.0), 2),
-                if up { "Dearer money reaches cap rates and lending before it reaches rents." } else { "Cheaper money reaches refinancing and land bids first, rents later." });
+                if up { "Cap rates and lending react first, rents later." } else { "Refinancing and land bids react first, rents later." });
             let q = s.month;
             s.news.insert(0, NewsItem { q, kind: NewsItemKind::Info, text: format!("{title}. {body}"), bbl: None, why: None, lease: None });
             n.lastStep = some(step);

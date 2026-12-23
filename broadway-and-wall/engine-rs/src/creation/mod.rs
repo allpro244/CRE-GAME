@@ -156,25 +156,25 @@ pub fn opening_news(s: &mut GameState, cash0: f64, parcels: Option<&JsMap<Parcel
         if n != 0.0 { Some(round((vacant / n) * 100.0)) } else { None }
     });
     let how_empty = match empty_pct {
-        None => "A good deal of this town is still empty lots".to_string(),
-        Some(p) if p >= 60.0 => format!("Nearly {}% of the lots here are still empty", number_to_string(p)),
-        Some(p) if p >= 30.0 => format!("{}% of this town is still empty lots", number_to_string(p)),
-        Some(p) => format!("Only {}% of it is still empty lots", number_to_string(p)),
+        None => "Many lots are vacant".to_string(),
+        Some(p) if p >= 60.0 => format!("{}% of lots are vacant", number_to_string(p)),
+        Some(p) if p >= 30.0 => format!("{}% of lots are vacant", number_to_string(p)),
+        Some(p) => format!("{}% of lots are vacant", number_to_string(p)),
     };
     let size = s.citySize.as_deref();
-    let size_label = match size { Some("hamlet") => "a Hamlet", Some("town") => "a Town", Some("metro") => "a Metropolis", Some("giant") => "a Great City", Some("island") => "Manhattan", _ => "the City" };
+    let size_label = match size { Some("hamlet") => "a hamlet", Some("town") => "a town", Some("metro") => "a metropolis", Some("giant") => "a great city", Some("island") => "Manhattan", _ => "the city" };
     let cash = to_fixed(cash0 / 1e6, 2);
     let cash = cash.strip_suffix(".00").unwrap_or(&cash).to_string();
     let tail = match size {
-        Some("hamlet" | "town") => "This pond is small enough that one firm can matter.",
-        Some("metro" | "giant") => "Same cheque, deeper pond: competitors and banks are sized to the map.",
-        Some("island") => "Banks and competitors are sized to what stands here.",
-        _ => "The standard island: banks and competitors sized to what stands here.",
+        Some("hamlet" | "town") => "Small market, one firm can move it.",
+        Some("metro" | "giant") => "Competitors and banks are sized to the city.",
+        Some("island") => "Competitors and banks are sized to the existing buildings.",
+        _ => "Competitors and banks are sized to the existing buildings.",
     };
-    let text = format!("{}. You arrive with ${cash}M and a hundred years in {size_label}. {how_empty}. The city will fill in around you, with or without your name on it. {tail}",
+    let text = format!("{}: starting capital ${cash}M in {size_label}, 100-year horizon. {how_empty}. {tail}",
         crate::month::econ::month_label(0.0));
     s.news.push(NewsItem { q: JsNum(0.0), kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
-    let text = format!("The base rate opens at {}%, with the credit window {}% open.", to_fixed(s.econ.indexRate.0, 2), number_to_string(round(s.econ.creditIdx.0 * 100.0)));
+    let text = format!("Base rate {}%. Credit availability {}%.", to_fixed(s.econ.indexRate.0, 2), number_to_string(round(s.econ.creditIdx.0 * 100.0)));
     s.news.push(NewsItem { q: JsNum(0.0), kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
 }
 

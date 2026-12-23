@@ -56,14 +56,14 @@ impl Brake {
                 let lost = l.chargeOffsYr.0 + l.incPrevYr.as_ref().map_or(0.0, |p| p.chargeOffs.0);
                 // this year's losses and last year's: its books close each January
                 let from = max(0.0, ((month - 1.0) / 12.0).floor() * 12.0 - 12.0);
-                if lost > 0.0 { format!("it has lost {} on bad loans since {} and holds {} of the capital it aims for", money(lost), super::econ::month_label(from), pct(r)) }
-                else { format!("it holds only {} of the capital it aims for", pct(r)) }
+                if lost > 0.0 { format!("it has charged off {} since {} and holds {} of its capital target", money(lost), super::econ::month_label(from), pct(r)) }
+                else { format!("it holds only {} of its capital target", pct(r)) }
             }
             Brake::Margin(keeps, needs, lost) => {
                 // on a small book of bad loans the losses are most of the need, and the need itself says nothing
-                if keeps >= 0.0 && lost > keeps && lost > needs / 2.0 { "it expects to lose more on its loans than they earn".into() }
-                else if keeps < 0.0 { format!("its loans earn {} points less than its money costs", to_fixed(-keeps, 2)) }
-                else { format!("its loans earn only {} points more than its money costs, short of the {} it needs", to_fixed(keeps, 2), to_fixed(needs, 2)) }
+                if keeps >= 0.0 && lost > keeps && lost > needs / 2.0 { "expected loan losses exceed its margin".into() }
+                else if keeps < 0.0 { format!("its loan yield is {} points under its cost of funds", to_fixed(-keeps, 2)) }
+                else { format!("its loan yield is only {} points over its cost of funds, short of the {} it needs", to_fixed(keeps, 2), to_fixed(needs, 2)) }
             }
             Brake::Late(dead, risk) => {
                 if risk <= 0.0 { format!("{} of its loans are in default", pct1(dead)) }
@@ -220,7 +220,7 @@ fn band_month(s: &mut GameState, st: f64, fresh: bool) {
         if lend {
             for l in pulled_back(s) {
                 let d = s.creditLog.as_ref().unwrap().desks.get(&l.name).cloned().unwrap_or_default();
-                let does = match d.st { Some(CreditDeskSt::Stopped) => "is making no new loans", Some(CreditDeskSt::Less) => "is making smaller loans", None => "is less keen to lend than it was" };
+                let does = match d.st { Some(CreditDeskSt::Stopped) => "is making no new loans", Some(CreditDeskSt::Less) => "is making smaller loans", None => "has less appetite for new loans" };
                 let why = d.why;
                 said.push(match why { Some(w) => format!("{} {does}: {w}.", l.name), None => format!("{} {does}.", l.name) });
                 causes.push(l.lossWhy.map(|v| v.0));
@@ -229,7 +229,7 @@ fn band_month(s: &mut GameState, st: f64, fresh: bool) {
         }
         if out {
             nation = true;
-            said.push(format!("Unemployment across the country is up {} points in a year, which makes lenders careful.", to_fixed(rise * 100.0, 1)));
+            said.push(format!("Unemployment across the country is up {} points in a year, and lenders are more cautious.", to_fixed(rise * 100.0, 1)));
         }
     } else {
         // what gained most since it began: the lenders who came back, or the outlook
@@ -241,9 +241,9 @@ fn band_month(s: &mut GameState, st: f64, fresh: bool) {
             super::firmops::js_sort_by(&mut back, |a, b| b.capital.0 - a.capital.0);
             let names: Vec<&str> = back.iter().take(2).map(|l| l.name.as_str()).collect();
             said.push(match names.len() {
-                0 => "Lenders are keener to lend than when it began.".into(),
-                1 => format!("{} is back to its usual lending.", names[0]),
-                _ => format!("{} are back to their usual lending.", names.join(" and ")),
+                0 => "Lenders have more appetite for new loans than when standards tightened.".into(),
+                1 => format!("{} is back to normal lending volume.", names[0]),
+                _ => format!("{} are back to normal lending volume.", names.join(" and ")),
             });
         } else {
             nation = true;
@@ -251,15 +251,15 @@ fn band_month(s: &mut GameState, st: f64, fresh: bool) {
         }
     }
     let head = match (now, worse) {
-        (CreditBand::VeryTight, _) => "Loans are now very hard to get: lenders want much more income behind each one.",
-        (CreditBand::Tight, true) => "Lending is getting tight: lenders want more income behind each loan.",
+        (CreditBand::VeryTight, _) => "Loans are now very hard to get. Lenders want much higher DSCRs.",
+        (CreditBand::Tight, true) => "Lending is getting tight. Lenders want higher DSCRs.",
         (CreditBand::Tight, false) => "Loans are getting easier to get, but lending is still tight.",
-        (CreditBand::Normal, _) => "Lending is back to normal: lenders want about the usual income behind a loan.",
+        (CreditBand::Normal, _) => "Lending is back to normal. DSCR requirements are near average.",
     };
     if nation { let id = why_nation(s); causes.push(Some(id)); }
     let word = match now { CreditBand::Normal => "back to normal", CreditBand::Tight => "tight", CreditBand::VeryTight => "very tight" };
     let n = JsMap::of([("standards", st), ("lenders", p[0]), ("outlook", p[1])].iter().map(|(k, v)| (k.to_string(), JsNum(*v))).collect());
-    let t = format!("Lending standards {word} at {} · the lenders' part {} · the national outlook's {}", to_fixed(st, 2), to_fixed(p[0], 2), to_fixed(p[1], 2));
+    let t = format!("Lending standards {word} at {} · lenders {} · national outlook {}", to_fixed(st, 2), to_fixed(p[0], 2), to_fixed(p[1], 2));
     let id = why(s, Ev { k: "credit.band".into(), a: Some(WhyEventA::Bank), aid: None, name: None, bbl: None, n: Some(n), t, m: None }, &causes);
     let said = said.join(" ");
     let text = format!("{head} {said}");

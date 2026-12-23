@@ -154,7 +154,7 @@ fn fund_anonymous(s: &mut GameState, ji: usize) {
     let overrun = after_equity - from_debt;
     if overrun > 0.0 && anon_should_orphan(s, j) {
         orphan_city_job(s, ji);
-        news(s, format!("A builder has stopped work on a construction job: its loan is used up, {} more is due, and no new equity is available in this credit market.", super::demand::money(overrun)));
+        news(s, format!("A builder has stopped work on a construction job: its loan is fully drawn, {} more is due, and no new equity is available.", super::demand::money(overrun)));
         return;
     }
     let j = &mut s.cityJobs.as_mut().unwrap()[ji];
@@ -355,7 +355,7 @@ pub fn fund_jobs(s: &mut GameState) {
                     continue;
                 }
                 orphan_city_job(s, ji);
-                news(s, if round(cash_need) >= 1.0 { format!("{name} has stopped work. The construction loan is used up, and the builder could not pay the last {}.", super::demand::money(cash_need)) }
+                news(s, if round(cash_need) >= 1.0 { format!("{name} has stopped work. The construction loan is fully drawn, and the builder could not pay the last {}.", super::demand::money(cash_need)) }
                     else { format!("{name} has stopped work. The builder has run out of money to finish it.") });
                 continue;
             }

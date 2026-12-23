@@ -153,7 +153,7 @@ const atAsk = (g, id, share = 1, over = {}) => {
     s++;
     const lim = E.autoCapLimits(caps, { termM, rentPsf: Number(line.text.match(/sf at \$([\d.]+)\/sf/)?.[1]) });
     const free = Math.max(0, (t.freeUntilM ?? t.startM) - t.startM);
-    const ti = Number(line.text.match(/\$(\d+)\/sf fit-out/)?.[1] ?? 0);
+    const ti = Number(line.text.match(/\$(\d+)\/sf TI/)?.[1] ?? 0);
     if (free > lim.freeM) overFree++;
     if (ti > Math.ceil(lim.tiPsf)) overTi++;
   }

@@ -27,7 +27,7 @@ export function blindBidPrice(price: number): number {
 }
 
 export function formatUsdExact(n: number): string {
-  if (!Number.isFinite(n)) return "—";
+  if (!Number.isFinite(n)) return "";
   const sign = n < 0 ? "−\u2060$" : "$";
   return sign + Math.round(Math.abs(n)).toLocaleString("en-US");
 }

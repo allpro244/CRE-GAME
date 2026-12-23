@@ -158,7 +158,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
     if tpst.offer.as_ref().is_some_and(|o| o.firmId == firm_id) { tpst.offer = None; }
     let vs_nav = if q.property_equity > 0.0 { (premium - 1.0) * 100.0 } else { 0.0 };
     let n = q.deed_rows.len();
-    let text = format!("{} is yours. {n} building{} appraised at {} came across in one closing: {} to the owners ({}% {} NAV, cash at par); {} of their debt repaid{}; {} closing costs and transfer tax.",
+    let text = format!("{} is yours. {n} building{} appraised at {}, closed together: {} to the owners ({}% {} NAV, cash at par), {} of its debt repaid{}, {} closing costs and transfer tax.",
         q.name, if n == 1 { "" } else { "s" }, money(q.gross), money(px), crate::fmt::to_fixed(vs_nav.abs(), 0), if vs_nav >= 0.0 { "over" } else { "under" },
         money(q.debt), if loans > 0.0 { format!(", {} of new mortgages", money(loans)) } else { String::new() }, money(closing + tt));
     news(&mut cur, NewsItemKind::Deal, text);
@@ -179,7 +179,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
     let done = match run_close(s, p, firm_id, &q, struck, financing) {
         (Ok(next), _) => next,
         (Err(e), t) => return Outcome::err(if t.short > 0.0 {
-            format!("The closing needs {} from cash and your line of credit and you can raise {}. You are {} short.", money(t.need), money(t.purse), money(t.short))
+            format!("Closing needs {} from cash and your line of credit. You can raise {}, {} short.", money(t.need), money(t.purse), money(t.short))
         } else { e }),
     };
     if struck < q.ask {
@@ -196,7 +196,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
             format!("{pn} board rejected your {} bid as a lowball (ask {}).", money(struck), money(q.ask))
         } else { format!("{pn} board rejected {} (ask {}). No new talks for a year.", money(struck), money(q.ask)) });
         return Outcome {
-            msg: Some(if insult { "Thrown out, and they will remember it." } else { "Refused. The board will not talk again for a year." }.into()),
+            msg: Some(if insult { "Rejected as a lowball. The board will not talk again for two years." } else { "Refused. The board will not talk again for a year." }.into()),
             ret: Some(serde_json::json!({ "refused": true })), ..Default::default()
         };
     }
@@ -229,11 +229,11 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
     let premium = if q.property_equity > 0.0 { (q.ask - q.cash) / q.property_equity } else { 1.0 };
     let pct = |x: f64| format!("{}%", crate::fmt::to_fixed(x * 100.0, 0));
     let ask_why = if q.keep > q.nav && q.property_equity > 0.0 {
-        format!("keeping the buildings is worth {} to it (its own plans for them, the tax on a sale and the cost of selling), {} over the equity at appraised value", money(q.reserve), pct(premium - 1.0))
+        format!("keeping the buildings is worth {} to the firm (its business plans, tax on a sale and selling costs), {} over equity at appraised value", money(q.reserve), pct(premium - 1.0))
     } else { match q.situation {
-        Situation::Distressed => "in arrears: it would take the best bid for each building, but not less for the company than its buildings list at".into(),
-        Situation::Strained => "near its limits: it must sell, and sells at NAV (the appraised values less the debt, plus the cash)".into(),
-        Situation::Healthy => "its own plans for the buildings are worth no more than their appraised value: it sells at NAV".into(),
+        Situation::Distressed => "in arrears: it will take the best bid on each building, but no less for the company than its buildings' list prices".into(),
+        Situation::Strained => "near its debt limits: it must sell, priced at NAV (appraised values less debt, plus cash)".into(),
+        Situation::Healthy => "its plans for the buildings are worth no more than appraised value: priced at NAV".into(),
     } };
     let mut v = serde_json::json!({ "firmId": firm_id, "name": q.name, "capital": q.capital, "available": q.available, "situation": situation_str(q.situation),
         "situationWhy": q.situation_why, "deeds": deeds, "gross": n(q.gross), "bookMark": n(q.book_mark), "debt": n(q.debt), "cash": n(q.cash),

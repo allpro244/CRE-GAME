@@ -133,8 +133,8 @@ fn manage(s: &mut GameState, town: &Town, i: usize) -> Vec<Option<ParcelRecord>>
             if econ::news_chance(s, &format!("tenant:{}", s.rivals[i].id), 0.35) {
                 let addr = town.rec(s, &bbl).map_or_else(|| "one of their buildings".to_string(), |r| r.address.clone());
                 let occ = s.rivals[i].occ.map_or(0.0, |v| v.0);
-                let text = format!("{} {} {}, handing {} back {}k sf. Portfolio occupancy {}%.", name,
-                    if why == Some(EconStreetFailedItemWhy::Left) { "is moving out of" } else { "has gone dark at" }, addr, who,
+                let text = format!("{} {} {}, giving {} back {}k sf. Portfolio occupancy {}%.", name,
+                    if why == Some(EconStreetFailedItemWhy::Left) { "is vacating" } else { "has gone dark at" }, addr, who,
                     crate::fmt::number_to_string(round(sf / 1000.0)), crate::fmt::to_fixed(max(0.0, occ) * 100.0, 0));
                 s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text, bbl: None, why: why_id.filter(|w| *w != 0.0 && !w.is_nan()).map(JsNum), lease: None });
             }

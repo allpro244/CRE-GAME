@@ -29,14 +29,14 @@ export function SchemeControls({ spin, go, zoom, walk, home = framed, children }
   return (
     <div className="btn-row scheme-viewer-acts" style={{ position: "absolute", right: 6, bottom: 6, gap: 4 }} onClick={(e) => e.stopPropagation()}>
       {children}
-      {zoom && <button type="button" className="btn btn-sm" title="Closer" aria-label="Zoom in" onClick={() => zoom(1.25)}>+</button>}
-      {zoom && <button type="button" className="btn btn-sm" title="Further" aria-label="Zoom out" onClick={() => zoom(0.8)}>−</button>}
-      <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} title={spin ? "Stop turning" : "Turn it round"} aria-label={spin ? "Stop turning" : "Turn it round"} onClick={() => go({ spin: !spin })}>{spin ? "Stop" : "Turn"}</button>
+      {zoom && <button type="button" className="btn btn-sm" aria-label="Zoom in" onClick={() => zoom(1.25)}>+</button>}
+      {zoom && <button type="button" className="btn btn-sm" aria-label="Zoom out" onClick={() => zoom(0.8)}>−</button>}
+      <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} onClick={() => go({ spin: !spin })}>{spin ? "Stop" : "Turn"}</button>
       {walk === undefined
-        ? <button type="button" className="btn btn-sm" title="From the street" onClick={() => go({ el: 0.06 })}>Street view</button>
+        ? <button type="button" className="btn btn-sm" onClick={() => go({ el: 0.06 })}>Street view</button>
         : <button type="button" className={"btn btn-sm" + (walk ? " btn-on" : "")} aria-pressed={walk} title="As you would see it walking past" onClick={() => go(walk ? { ...home, walk: false } : { el: 0.12, az: 0.35, zoom: 1, pan: 0, walk: true, spin: false })}>Street view</button>}
-      <button type="button" className="btn btn-sm" title="From above" onClick={() => go({ el: 1.1, ...(walk !== undefined && { walk: false }) })}>Aerial</button>
-      <button type="button" className="btn btn-sm" title="Back to the view it opens with" onClick={() => go({ ...home, ...(walk !== undefined && { walk: false }) })}>Reset view</button>
+      <button type="button" className="btn btn-sm" onClick={() => go({ el: 1.1, ...(walk !== undefined && { walk: false }) })}>Aerial</button>
+      <button type="button" className="btn btn-sm" onClick={() => go({ ...home, ...(walk !== undefined && { walk: false }) })}>Reset view</button>
     </div>
   );
 }
@@ -306,7 +306,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
         {p && <img key={p.bbl} ref={image} alt="Building preview" draggable={false} onError={onFailure}
           onLoad={loaded ? undefined : () => setLoaded(true)}
           style={{ display: loaded ? "block" : "none", width: "100%", height: "100%", objectFit: "cover" }} />}
-        {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>{bare ? "Drawing the block…" : "Raising the building…"}</div>}
+        {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>{bare ? "Drawing the block…" : "Loading"}</div>}
       </div>
       <div className="scheme-viewer-cap" style={{ position: "absolute", left: 0, right: 0, top: 0, padding: "6px 8px", borderRadius: "8px 8px 0 0", color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none",
         background: "rgba(214, 224, 230, 0.88)" }}>
@@ -317,7 +317,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       <SchemeControls spin={spin} go={(change) => move.current(change)} zoom={leases ? (by) => grow.current(by) : undefined} walk={plain ? undefined : walk} home={home}>
         {!plain && <>
           {part && !walk && <button type="button" className={"btn btn-sm" + (whole ? "" : " btn-on")} aria-pressed={!whole} title={whole ? "Look closely at what this step changes" : "Back to the whole building"} onClick={() => setWhole(!whole)}>Close up</button>}
-          <button type="button" className={"btn btn-sm" + (hood ? " btn-on" : "")} aria-pressed={hood} title={hood ? "Hide the buildings around it" : "Show the buildings around it"} onClick={() => setHood(!hood)}>Neighbours</button>
+          <button type="button" className={"btn btn-sm" + (hood ? " btn-on" : "")} aria-pressed={hood} title={hood ? "Hide the buildings around it" : "Show the buildings around it"} onClick={() => setHood(!hood)}>Context</button>
         </>}
       </SchemeControls>
     </div>

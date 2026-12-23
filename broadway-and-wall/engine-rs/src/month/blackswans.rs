@@ -243,24 +243,24 @@ fn tick_nat_swans(s: &mut GameState) {
             let bust = x.bust == Some(true);
             let mut e = ev(if bust { "swan.techbust" } else { "swan.techheld" }, WhyEventA::Nation,
                 if bust { format!("{label} boom broke · orders to fall {} log points over {} months", number_to_string(round(x.fall.map_or(0.0, |v| v.0) * 100.0)), x.bustM.map_or("undefined".to_string(), |v| number_to_string(v.0))) }
-                else { format!("{label} boom held · the trade keeps what it built") });
+                else { format!("{label} boom ended without a bust") });
             e.name = Some(x.title.clone());
             e.n = Some(nums(&[("sev", x.sev.0), ("ratePerYr", x.rate.map_or(0.0, |v| v.0)), ("fall", x.fall.map_or(0.0, |v| v.0))]));
             let wn = why_nation(s);
             let id = why(s, e, &[x.why.map(|v| v.0), Some(wn)]);
             let lab = label.to_lowercase();
             news(s, if bust { "warn" } else { "info" }, if bust {
-                format!("The {lab} boom has broken. The valuations went first; the layoffs are next, and the space the trade took on the way up is about to come back.")
-            } else { format!("The {lab} boom has slowed to a walk without breaking. The trade keeps what it built.") }, id);
+                format!("The {lab} boom has broken. Valuations fell first. Layoffs are next, and space leased in the boom will come back to the market.")
+            } else { format!("The {lab} boom has slowed without a bust. The industry is holding its gains.") }, id);
         }
         if a >= nat_swan_end(x) {
             gone[i] = true;
-            let mut e = ev(&format!("swan.{}.over", x.kind.as_str()), WhyEventA::Nation, format!("{} is behind the country", x.title));
+            let mut e = ev(&format!("swan.{}.over", x.kind.as_str()), WhyEventA::Nation, format!("{} is over", x.title));
             e.name = Some(x.title.clone());
             let id = why(s, e, &[x.why.map(|v| v.0)]);
             let mut cs = x.title.chars();
             let cap = cs.next().map_or(String::new(), |c| c.to_uppercase().collect::<String>() + cs.as_str());
-            news(s, "info", format!("{cap} is behind the country now; what it left is the ordinary business cycle's to work through."), id);
+            news(s, "info", format!("{cap} is over."), id);
         }
     }
     let keep: Vec<NatSwan> = list.into_iter().enumerate().filter(|(i, _)| !gone[*i]).map(|(_, x)| x).collect();
@@ -312,9 +312,9 @@ fn start_nat_swan(s: &mut GameState, kind: NatSwanKind, sev_at: Option<f64>) {
         NatSwanKind::Pandemic => {
             x.title = format!("the pandemic of {yr}");
             head = format!("The pandemic of {yr}");
-            body = if v > 0.6 { "A new virus is in every city in the country. Restaurants, hotels and airlines are closing their doors, offices are emptying, and the economy is falling faster than anyone has seen." }
-                else { "A new strain of influenza is moving through the country. Schools and offices are thinning out, restaurants and travel are quiet, and the economy is losing a step." }.to_string();
-            detail = "Services and travel go first and come back last. Firms will hold their leases and put the space they are not using on the sublet market; it comes back as the episode passes, not overnight.".to_string();
+            body = if v > 0.6 { "A new virus has reached every city in the country. Restaurants, hotels and airlines are shutting down, offices are emptying, and the economy is contracting at a record pace." }
+                else { "A new strain of influenza is spreading across the country. School and office attendance is down, restaurants and travel are slow, and the economy is weakening." }.to_string();
+            detail = "Services and travel fall first and recover last. Firms will keep their leases and sublet the space they are not using. It is absorbed gradually as the outbreak passes.".to_string();
             n.push(("consumption", -0.12 * v));
             n.push(("officeSpace", -0.07 * v));
         }
@@ -323,8 +323,8 @@ fn start_nat_swan(s: &mut GameState, kind: NatSwanKind, sev_at: Option<f64>) {
             x.title = format!("the war of {yr}");
             head = format!("War, {yr}");
             let oil = 0.25 + 0.6 * v;
-            body = format!("The country is at war. Defense orders are going out, the price of a barrel is up {}% on the supply scare, and Washington will be borrowing to pay for it.", number_to_string(round((fmath::exp(oil) - 1.0) * 100.0)));
-            detail = "Wars are paid for with borrowed money and higher prices. When the war is big, the central bank is told, politely and then less politely, that this is not the moment to raise rates. That is how Korea and Vietnam became inflations.".to_string();
+            body = format!("The country is at war. Defense orders are rising, oil is up {}% on supply fears, and Washington will borrow to pay for it.", number_to_string(round((fmath::exp(oil) - 1.0) * 100.0)));
+            detail = "War spending is borrowed and pushes prices up. In a large war the central bank comes under pressure not to raise rates. Inflation followed in Korea and Vietnam.".to_string();
             let len = x.len.0;
             if let Some(nt) = s.econ.nat.as_mut() { if v > 0.8 { nt.pressureM = Some(JsNum(max(nt.pressureM.map_or(0.0, |v| v.0), min(len, round(9.0 + 9.0 * (v - 0.8) / 0.2))))); } }
             n.push(("defense", 0.006 + 0.016 * v * v));
@@ -334,8 +334,8 @@ fn start_nat_swan(s: &mut GameState, kind: NatSwanKind, sev_at: Option<f64>) {
         NatSwanKind::Foreign => {
             x.title = format!("the foreign crisis of {yr}");
             head = format!("A crisis abroad, {yr}");
-            body = "Banks and currencies are failing overseas. Money is running to the dollar, the world is buying less of what this country makes, and the margin lenders charge over the base rate has jumped overnight.".to_string();
-            detail = "Exporters lose twice, to the slump abroad and to the dearer dollar. Lenders tighten while those margins are high, and anything that needs refinancing this year will cost more.".to_string();
+            body = "Banks and currencies are failing overseas. Money is moving into dollars, exports are falling, and loan spreads over the base rate have jumped.".to_string();
+            detail = "Exporters are hit by weak demand abroad and a stronger dollar. Lenders tighten while spreads are wide, and refinancing this year will cost more.".to_string();
             n.push(("dollar", 0.04 + 0.12 * v));
             n.push(("spread", 0.004 + 0.016 * v));
         }
@@ -351,8 +351,8 @@ fn start_nat_swan(s: &mut GameState, kind: NatSwanKind, sev_at: Option<f64>) {
             x.bustM = Some(JsNum(round(24.0 + 12.0 * shock(s))));
             x.title = format!("the technology boom of {yr}");
             head = format!("A technology boom, {yr}");
-            body = format!("A new technology has the country's money behind it. Software and media firms are hiring about {}% a year faster than everyone else, and investment is pouring in.", number_to_string(round(rate * 100.0)));
-            detail = "Booms like this have broken more often than they have held. Every landlord who underwrites this growth continuing is betting it is a 2010s and not a 2000.".to_string();
+            body = format!("Investment is pouring into a new technology. Software and media firms are hiring about {}% a year faster than other industries.", number_to_string(round(rate * 100.0)));
+            detail = "Booms like this have ended in a bust more often than not. The 2000 boom broke; the 2010s boom held.".to_string();
             n.push(("ratePerYr", rate));
             n.push(("months", x.len.0));
         }
@@ -362,8 +362,8 @@ fn start_nat_swan(s: &mut GameState, kind: NatSwanKind, sev_at: Option<f64>) {
             x.tariff = Some(JsNum(tariff));
             x.title = format!("the trade war of {yr}");
             head = format!("Tariffs, {yr}");
-            body = "Washington has put tariffs on a wide range of imports and the trading partners have answered in kind. Import prices are going up and the factories' and farms' export orders are being cancelled.".to_string();
-            detail = "A tariff is a tax on the buyer: prices rise, and the factories, ports and warehouses that live off trade lose the orders the other side retaliated against. Investment waits for the outcome.".to_string();
+            body = "Washington has put tariffs on a wide range of imports and trading partners have retaliated. Import prices are rising, and factories and farms are losing export orders.".to_string();
+            detail = "Buyers pay the tariff through higher prices. Factories, ports and warehouses that depend on trade lose orders, and companies hold off on investment until it is settled.".to_string();
             n.push(("tariff", tariff));
             n.push(("exports", -(0.02 + 0.04 * v)));
             n.push(("months", x.len.0));
@@ -403,8 +403,8 @@ fn start_embargo(s: &mut GameState) {
     let wn = why_nation(s);
     let id = why(s, e, &[Some(wn)]);
     raise_alert(s, false, None, Some(id), format!("The embargo of {yr}"),
-        format!("The oil exporters have cut supply and the price of a barrel has tripled in a month. Every price in the country is about to follow it, and construction first: diesel, asphalt, steel and resin are all oil. Expect materials about {}% dearer within the year, on top of the inflation itself.", number_to_string(round(jump * 100.0))),
-        "Every job in the ground is about to go over budget, and every pro forma written last year is wrong. The central bank will have to choose between the inflation and the jobs, and in 1974 it chose both, badly.".to_string());
+        format!("Oil exporters have cut supply and the price of a barrel has tripled in a month. Construction costs rise first, through diesel, asphalt, steel and resin. Expect materials to cost about {}% more within the year, on top of general inflation.", number_to_string(round(jump * 100.0))),
+        "Jobs under construction will run over budget, and last year's pro formas are out of date. The central bank will have to choose between fighting inflation and protecting jobs. In 1974 the country got high inflation and a recession.".to_string());
 }
 
 fn tick_arrivals(s: &mut GameState) {
@@ -428,14 +428,14 @@ fn start_arrivals(s: &mut GameState) {
     swan_row(s, "arrivals", round(size * 1000.0), title.clone());
     let pp = to_locale_string(people);
     let share = to_fixed(size * 100.0, 0);
-    let mut e = ev("swan.arrivals", WhyEventA::Nation, format!("{pp} newcomers over {} months · {share}% of the town", number_to_string(months)));
+    let mut e = ev("swan.arrivals", WhyEventA::Nation, format!("{pp} newcomers over {} months · {share}% of the city", number_to_string(months)));
     e.name = Some(title);
     e.n = Some(nums(&[("people", people), ("share", size), ("months", months)]));
     let wn = why_nation(s);
     let id = why(s, e, &[Some(wn)]);
     raise_alert(s, true, None, Some(id), format!("The arrivals of {yr}"),
-        format!("A political upheaval abroad has opened a door that was shut for a generation, and this city is where the boats and the planes are landing. About {pp} people ({share}% of the town) are coming over the next {} months, and they need somewhere to live the week they arrive.", number_to_string(months)),
-        "They will not wait for a flat to come empty: families are doubling up already. Whoever owns apartments is about to find out what a housing shortage looks like from the right side, and the builders are about to find out how long it takes to catch up.".to_string());
+        format!("A political upheaval abroad is sending newcomers to this city. About {pp} people ({share}% of the city) are coming over the next {} months, and they need housing on arrival.", number_to_string(months)),
+        "Families are already doubling up. Expect an apartment shortage until builders catch up.".to_string());
 }
 
 fn tick_capital_wave(s: &mut GameState) {
@@ -459,11 +459,11 @@ fn tick_capital_wave(s: &mut GameState) {
             let l = round(12.0 + 12.0 * shock(s));
             let to = 0.3 + 0.3 * shock(s);
             next(s, "out", l, to);
-            let mut e = ev("swan.wave.out", WhyEventA::Nation, "Foreign buyers called home · their funds are selling".to_string());
+            let mut e = ev("swan.wave.out", WhyEventA::Nation, "Foreign buyers pulling out · their funds are selling".to_string());
             e.n = Some(nums(&[("capPts", s.econ.capWave.as_ref().map_or(0.0, |c| c.to.0))]));
             let wn = why_nation(s);
             let id = why(s, e, &[Some(wn)]);
-            news(s, "warn", "The foreign buyers have been called home, and their funds are selling. The bids that set every price in town for five years are about to be offers, and nobody local will pay what they paid.".to_string(), id);
+            news(s, "warn", "Foreign buyers are pulling out and their funds are selling. They set prices in the city for five years, and local buyers will not pay what they paid.".to_string(), id);
         }
         EconCapWavePhase::Out => next(s, "fade", 36.0, 0.0),
         EconCapWavePhase::Fade => { s.econ.capWave = None; s.econ.capitalWave = Some(JsNum(0.0)); }
@@ -481,9 +481,9 @@ fn start_capital_wave(s: &mut GameState) {
     e.n = Some(nums(&[("capPts", depth), ("share", super::appr::js_num(&to_fixed(share, 3)))]));
     let wn = why_nation(s);
     let id = why(s, e, &[Some(wn)]);
-    raise_alert(s, true, None, Some(id), "Foreign capital has found the city".to_string(),
-        "Buyers from abroad are raising funds to buy here, and they will accept yields nobody local will: trophy towers first, then everything. Over the next three years their bids, not the town's, will set the price of whatever they want.".to_string(),
-        "It has happened before and it ended the same way every time: the money goes home at once, and the prices it set go with it. Selling into it is the trade; buying into it is the risk.".to_string());
+    raise_alert(s, true, None, Some(id), "Foreign capital arrives in the city".to_string(),
+        "Foreign buyers are raising funds to buy here and will accept lower yields than local buyers, starting with trophy towers. Expect them to set prices over the next three years.".to_string(),
+        "Past waves ended with the foreign money leaving all at once and prices falling with it. Buying during the wave carries that risk.".to_string());
 }
 
 fn tick_panic(s: &mut GameState) {
@@ -492,8 +492,8 @@ fn tick_panic(s: &mut GameState) {
     p.force = JsNum(p.force.0 * 0.87);
     if p.force.0 < 0.04 {
         s.econ.panic = None;
-        let id = why(s, ev("swan.panic.over", WhyEventA::Bank, "The panic is over · lenders taking calls again".to_string()), &[]);
-        news(s, "event", "The panic is over. Nobody announced it; short-term business loans simply started being renewed again, and the lenders started taking calls.".to_string(), id);
+        let id = why(s, ev("swan.panic.over", WhyEventA::Bank, "The panic is over · lenders quoting again".to_string()), &[]);
+        news(s, "event", "The panic is over. Short-term business loans are being renewed and lenders are quoting again.".to_string(), id);
     }
 }
 
@@ -519,16 +519,16 @@ fn start_panic(s: &mut GameState) {
     let cg = cred_gap(s);
     let odds = panic_hazard(cg) / PANIC_HAZ;
     let who = if name.is_empty() { "A trust company".to_string() } else { name.clone() };
-    let mut e = ev("swan.panic", WhyEventA::Bank, format!("{who} took losses far from town · private credit {} points over trend, crisis odds x{}", to_fixed(cg * 100.0, 1), to_fixed(odds, 1)));
+    let mut e = ev("swan.panic", WhyEventA::Bank, format!("{who} took losses outside the city · private credit {} points over trend, crisis odds {}x", to_fixed(cg * 100.0, 1), to_fixed(odds, 1)));
     if !name.is_empty() { e.aid = Some(name.clone()); e.name = Some(name.clone()); }
     e.n = Some(nums(&[("loss", round(loss)), ("credGap", cg), ("odds", odds)]));
     let wn = why_nation(s);
     let id = why(s, e, &[Some(wn)]);
-    let lead = if name.is_empty() { "A trust company has failed on losses nobody here knew about, and ".to_string() }
-        else { format!("{name} has disclosed losses far from this city, on loans nobody here knew it had, and ") };
+    let lead = if name.is_empty() { "A trust company has failed on undisclosed losses, and ".to_string() }
+        else { format!("{name} has disclosed losses on loans outside this city, and ") };
     raise_alert(s, false, None, Some(id), format!("The Panic of {yr}"),
-        lead + "by the afternoon nobody would lend to anybody. Term sheets are being pulled mid-closing, lines of credit are being cut, and the bond market has stopped quoting.",
-        "It is not the cycle; it is the window slamming in the middle of whatever the cycle was doing. Panics like this one have tipped the economy into recession more often than not. Anything that has to be refinanced in the next year is now the problem.".to_string());
+        lead + "credit markets have frozen. Term sheets are being pulled before closing, lines of credit are being cut, and the bond market has stopped quoting.",
+        "Panics can hit at any point in the cycle, and most have tipped the economy into recession. Loans that mature in the next year are the most exposed.".to_string());
 }
 
 /// blackswans.ts anchorCost: (total, wage, rent, tax).
@@ -549,7 +549,7 @@ fn why_city_cost(s: &mut GameState) -> f64 {
     let pct = |x: f64| format!("{}{}%", if x >= 0.0 { "+" } else { "" }, to_fixed(x * 100.0, 1));
     let key = format!("citycost:{}", number_to_string(s.month.0));
     why_once(s, &key, |_| {
-        let mut e = ev("city.cost", WhyEventA::City, format!("What the city costs an employer against the nation · pay {} · rent {} · taxes {}", pct(c.1), pct(c.2), pct(c.3)));
+        let mut e = ev("city.cost", WhyEventA::City, format!("Employer costs in the city against the nation · pay {} · rent {} · taxes {}", pct(c.1), pct(c.2), pct(c.3)));
         e.n = Some(nums(&[("total", c.0), ("wage", c.1), ("rent", c.2), ("tax", c.3)]));
         e
     }, |s| vec![Some(why_nation(s))])
@@ -580,8 +580,8 @@ fn consider_anchor(s: &mut GameState, p: &JsMap<ParcelRecord>, forced: bool) {
         e.name = Some(name.clone());
         e.n = Some(nums(&[("odds", pr), ("cost", c)]));
         let id = why(s, e, &[Some(cost_why)]);
-        news(s, "info", format!("{name} had the city on its shortlist for a new {} and has chosen another. The site consultants' read: {}.", kind.1,
-            if c > 0.02 { "too dear" } else { "close, but not the cheapest" }), id);
+        news(s, "info", format!("{name} shortlisted the city for a new {} and has chosen another. Site consultants' view: {}.", kind.1,
+            if c > 0.02 { "too expensive" } else { "close, but not the cheapest" }), id);
         return;
     }
     let mut order: Vec<(usize, f64)> = s.poles.as_ref().unwrap().iter().enumerate().map(|(i, pl)| (i, pl.level.0)).collect();
@@ -620,9 +620,9 @@ fn consider_anchor(s: &mut GameState, p: &JsMap<ParcelRecord>, forced: bool) {
     s.econ.anchors.get_or_insert_with(Vec::new).push(a);
     swan_row(s, "anchor", round(gain * 1000.0), format!("{name} picked the city"));
     let at = if addr.is_empty() { String::new() } else { format!(", on a campus by {addr}") };
-    raise_alert(s, true, if best.is_empty() { None } else { Some(best) }, Some(id), "A big employer has picked the city".to_string(),
-        format!("{name} is bringing its {} here{at}, after a search that had {FINALISTS} cities on the list. About {}% more jobs in the city over four years, and the blocks around the site are being re-priced this morning.", kind.1, to_fixed(gain * 100.0, 1)),
-        "It chose on cost: pay, rent and taxes against the other finalists. The deal is not built yet: if the city's costs rise or City Hall turns on the package before the groundbreaking, it can still go elsewhere.".to_string());
+    raise_alert(s, true, if best.is_empty() { None } else { Some(best) }, Some(id), "Major employer picks the city".to_string(),
+        format!("{name} is bringing its {} here{at}, after a search of {FINALISTS} cities. About {}% more jobs in the city over four years. Land around the site is already repricing.", kind.1, to_fixed(gain * 100.0, 1)),
+        "It chose on cost: pay, rent and taxes against the other finalists. It can still go elsewhere before groundbreaking if the city's costs rise or City Hall turns against the incentive package.".to_string());
 }
 
 fn walk(x: f64) -> f64 { 1.0 / (1.0 + fmath::exp(COST_BETA * (MOVE_HURDLE - x))) }
@@ -651,19 +651,19 @@ fn tick_anchors(s: &mut GameState) {
                 drop_anchor(s, id);
                 let reason = if board { "the city under a control board".to_string() } else if turned { "City Hall turned against the package".to_string() }
                     else { format!("the city's costs moved {}% since it chose", to_fixed((c - a.costAt.0) * 100.0, 1)) };
-                let mut e = ev("anchor.walked", WhyEventA::Firm, format!("{} walked before the groundbreaking · {reason}", a.name));
+                let mut e = ev("anchor.walked", WhyEventA::Firm, format!("{} withdrew before groundbreaking · {reason}", a.name));
                 e.name = Some(a.name.clone());
                 e.bbl = bbl.clone();
                 e.n = Some(nums(&[("costMove", c - a.costAt.0), ("odds", p_walk)]));
                 let cw = why_city_cost(s);
                 let wid = why(s, e, &[Some(cw), a.why.map(|v| v.0)]);
-                swan_row(s, "anchor", -1.0, format!("{} walked away", a.name));
-                let because = if board { "The city is under a control board and cannot deliver the package it offered." }
-                    else if turned { "The council fight over the subsidies went public, the new administration ran against the deal, and the company has picked another city." }
-                    else { "It chose on cost, and another finalist has now made a better offer." };
-                raise_alert(s, false, bbl.clone(), Some(wid), "The campus is not coming".to_string(),
-                    format!("{} has pulled out before the groundbreaking. {because}", a.name),
-                    "Land prices around the site rose on the promise and have to come back down without it. Whoever bought ground there since is holding the bag.".to_string());
+                swan_row(s, "anchor", -1.0, format!("{} withdrew", a.name));
+                let because = if board { "The city is under a control board and cannot deliver the incentives it offered." }
+                    else if turned { "The new administration opposed the subsidies, and the company has picked another city." }
+                    else { "Another finalist made a better offer on cost." };
+                raise_alert(s, false, bbl.clone(), Some(wid), "Employer cancels its campus".to_string(),
+                    format!("{} has withdrawn before groundbreaking. {because}", a.name),
+                    "Land prices around the site rose on the announcement and will come back down. Anyone who bought there since is exposed.".to_string());
                 continue;
             }
             a.state = AnchorState::Here;
@@ -673,7 +673,7 @@ fn tick_anchors(s: &mut GameState) {
             e.name = Some(a.name.clone());
             e.bbl = bbl.clone();
             let wid = why(s, e, &[a.why.map(|v| v.0)]);
-            news(s, "event", format!("{} has broken ground on its campus. The hiring starts now.", a.name), wid);
+            news(s, "event", format!("{} has broken ground on its campus. Hiring starts now.", a.name), wid);
         }
         if a.state == AnchorState::Here {
             if a.leftM.0 > 0.0 {
@@ -689,8 +689,8 @@ fn tick_anchors(s: &mut GameState) {
                 a.leftM = JsNum(24.0);
                 a.pullM = JsNum(fmath::pow(1.0 + a.gain.0, -1.0 / 24.0) - 1.0);
                 *anchor_mut(s, id).unwrap() = a.clone();
-                let mut e = ev("anchor.leaving", WhyEventA::Firm, format!("{} is leaving at lease end · the city {}% {} than when it came", a.name,
-                    to_fixed(((c - a.costAt.0) * 100.0).abs(), 1), if c >= a.costAt.0 { "dearer" } else { "cheaper" }));
+                let mut e = ev("anchor.leaving", WhyEventA::Firm, format!("{} is leaving at lease end · the city is {}% {} than when it came", a.name,
+                    to_fixed(((c - a.costAt.0) * 100.0).abs(), 1), if c >= a.costAt.0 { "more expensive" } else { "cheaper" }));
                 e.name = Some(a.name.clone());
                 e.bbl = bbl.clone();
                 e.n = Some(nums(&[("costMove", c - a.costAt.0), ("odds", p_leave), ("gain", a.gain.0)]));
@@ -698,8 +698,8 @@ fn tick_anchors(s: &mut GameState) {
                 let wid = why(s, e, &[Some(cw), a.why.map(|v| v.0)]);
                 swan_row(s, "anchor", -round(a.gain.0 * 1000.0), format!("{} left the city", a.name));
                 raise_alert(s, false, bbl.clone(), Some(wid), format!("{} is leaving", a.name),
-                    format!("{}'s lease is up and it is not renewing: it has found a city where its people and its space cost less. About {}% of the city's jobs will go over the next two years.", a.name, to_fixed(a.gain.0 * 100.0, 1)),
-                    "Big employers choose a city on what it costs and leave on the same arithmetic. The suppliers, the lawyers and the lunch places it brought go with it.".to_string());
+                    format!("{} is not renewing its lease. It has found a city with lower pay and rent. About {}% of the city's jobs will go over the next two years.", a.name, to_fixed(a.gain.0 * 100.0, 1)),
+                    "Local suppliers, law firms and restaurants that depend on it will lose business too.".to_string());
             } else {
                 a.reviewM = Some(JsNum(s.month.0 + 120.0 + (60.0 * shock(s)).floor()));
                 a.costAt = JsNum(c);

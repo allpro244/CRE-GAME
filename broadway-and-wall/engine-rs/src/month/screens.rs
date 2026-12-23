@@ -314,7 +314,7 @@ pub fn describe_property_event(e: &PropertyEvent) -> Value {
     let (title, detail) = match e.kind {
         PropertyEventKind::Trade => (
             format!("Changed hands{}", amount.map_or(String::new(), |a| format!(" · {}", money(a)))),
-            format!("{} → {}{}", e.otherParty.as_deref().unwrap_or("Seller"), party("Buyer"), e.outcome.as_ref().filter(|o| !o.is_empty()).map_or(String::new(), |o| format!(" · {o}"))),
+            format!("{} to {}{}", e.otherParty.as_deref().unwrap_or("Seller"), party("Buyer"), e.outcome.as_ref().filter(|o| !o.is_empty()).map_or(String::new(), |o| format!(" · {o}"))),
         ),
         PropertyEventKind::BuildStart | PropertyEventKind::Delivered => {
             let start = e.kind == PropertyEventKind::BuildStart;
@@ -324,14 +324,14 @@ pub fn describe_property_event(e: &PropertyEvent) -> Value {
                     e.party.as_ref().filter(|p| !p.is_empty()).map_or(String::new(), |p| format!(" · {p}"))),
             )
         }
-        PropertyEventKind::Demolished => ("Building demolished".into(), e.outcome.clone().unwrap_or_else(|| "The site was cleared for redevelopment.".into())),
-        PropertyEventKind::Converted => ("Conversion begun".into(), e.outcome.clone().unwrap_or_else(|| "The building is being converted to a new use.".into())),
-        PropertyEventKind::Default => ("Default".into(), e.outcome.clone().or_else(|| e.party.clone()).unwrap_or_else(|| "The lender took control.".into())),
+        PropertyEventKind::Demolished => ("Building demolished".into(), e.outcome.clone().unwrap_or_else(|| "Site cleared for redevelopment.".into())),
+        PropertyEventKind::Converted => ("Conversion started".into(), e.outcome.clone().unwrap_or_else(|| "Converting to a new use.".into())),
+        PropertyEventKind::Default => ("Default".into(), e.outcome.clone().or_else(|| e.party.clone()).unwrap_or_else(|| "Lender took control.".into())),
         PropertyEventKind::MajorLease => (
             format!("Major lease · {}", party("Tenant")),
-            format!("{}{}", sf_of(e.sf).unwrap_or_else(|| "A large space".into()), amount.map_or(String::new(), |a| format!(" · {} annual rent", money(a)))),
+            format!("{}{}", sf_of(e.sf).unwrap_or_else(|| "Large block".into()), amount.map_or(String::new(), |a| format!(" · {} annual rent", money(a)))),
         ),
-        PropertyEventKind::Planning => ("Planning decision".into(), e.outcome.clone().unwrap_or_else(|| "What can be built here changed.".into())),
+        PropertyEventKind::Planning => ("Planning decision".into(), e.outcome.clone().unwrap_or_else(|| "Zoning on this site changed.".into())),
         PropertyEventKind::TenantOut => (
             format!("Tenant out · {}", party("Tenant")),
             format!("{}{}{} · {}", sf_of(e.sf).unwrap_or_else(|| "Space".into()), e.r#use.as_ref().filter(|u| !u.is_empty()).map_or(String::new(), |u| format!(" of {}", use_word(u))),
@@ -354,9 +354,9 @@ pub fn sale_exchange_note(s: &mut GameState, dv: &mut super::streetmonth::DeskVi
     let money = super::demand::money;
     let by = super::econ::month_label(s.month.0 + super::tables::EXCHANGE_WINDOW_M);
     let floor = pp - g;
-    Some(format!("1031, automatic: the {} of tax is deferred only if you buy {} of property by {by}. That is the sale price, not the tax; a loan on the new building counts. Buy less and the shortfall is taxed first: {}",
+    Some(format!("Automatic 1031: {} of tax is deferred if you buy {} of property by {by}. Debt on the new building counts toward that price. Any shortfall is taxed first: {}",
         money(tax), money(pp),
-        if floor > 0.0 { format!("under {} defers nothing, and each $1M bought above that defers {}.", money(floor), money(tax / g * 1e6)) } else { "every $1 bought defers its share.".to_string() }))
+        if floor > 0.0 { format!("buying under {} defers nothing, each $1M above that defers {}.", money(floor), money(tax / g * 1e6)) } else { "tax is deferred pro rata on what you buy.".to_string() }))
 }
 
 /// goals.ts goalDef: the goal's row (the first, Landlord, for an id that is none).
@@ -397,23 +397,23 @@ pub fn job_trouble(g: &GameState, j: &GameStateCityJobsItem) -> Option<(&'static
     let firm = j.firmId.as_deref().filter(|f| !f.is_empty()).and_then(|f| g.rivals.iter().find(|r| r.id == f));
     if j.orphaned == Some(true) || firm.is_some_and(|f| f.failedM.is_some()) {
         return Some(if j.listedM.is_some() {
-            ("Stalled \u{b7} for sale", "The developer failed. Work stopped, and the receiver has put the half-built frame on the market. A buyer takes it as it stands and pays to finish it.".into())
-        } else { ("Stalled", "The developer failed. Work stopped and the frame is standing empty until a buyer takes it over.".into()) });
+            ("Stalled \u{b7} for sale", "Developer failed and work has stopped. The receiver is selling the unfinished building as is. Buyer pays to complete.".into())
+        } else { ("Stalled", "Developer failed and work has stopped. No buyer yet.".into()) });
     }
     if j.repudiatedM.is_some() {
         let l = j.lender.as_deref().filter(|l| !l.is_empty()).map_or(String::new(), |l| format!(" ({l})"));
-        return Some(("Loan cut off", format!("The construction lender{l} was seized and stopped paying out. The developer has to carry the work from its own cash or the contractor walks off.")));
+        return Some(("Loan cut off", format!("Construction lender{l} was seized and stopped funding. The developer must fund the work from its own cash or the contractor walks off.")));
     }
     if j.slipCash.is_some() {
-        return Some(("Behind on payments", format!("{} missed a construction or interest payment. The lender is letting the schedule slip while it catches up; if it falls further behind, work stops.", firm.map_or("The developer", |f| f.name.as_str()))));
+        return Some(("Behind on payments", format!("{} missed a construction or interest payment. The lender has extended the schedule. Work stops if it falls further behind.", firm.map_or("The developer", |f| f.name.as_str()))));
     }
     if let Some(f) = firm { if let Some(ms) = f.stressMs.filter(|v| truthy(v.0)) {
-        return Some(("Developer in trouble", format!("{} is {} month{} behind on its debt. The job is still going, but the firm may not be able to finish it.", f.name, number_to_string(ms.0), if ms.0 == 1.0 { "" } else { "s" })));
+        return Some(("Developer in trouble", format!("{} is {} month{} behind on its debt. Work continues, completion at risk.", f.name, number_to_string(ms.0), if ms.0 == 1.0 { "" } else { "s" })));
     } }
     if g.econ.deliveryQueue.iter().flatten().any(|q| q.bbl.as_deref() == Some(j.bbl.as_str()) && q.status == SupplyProjectStatus::Stalled) {
-        return Some(("Stalled", "Work on site has stopped and the opening date is on hold.".into()));
+        return Some(("Stalled", "Work has stopped. Delivery date on hold.".into()));
     }
-    if j.deliverM.0 <= g.month.0 { return Some(("Overdue", "It was due to open and has not.".into())); }
+    if j.deliverM.0 <= g.month.0 { return Some(("Overdue", "Past its delivery date.".into())); }
     None
 }
 
@@ -430,12 +430,12 @@ pub fn cap_read_line(e: &Econ, k: &str) -> Option<String> {
     let w = super::tables::get(super::tables::CAP_CLASS_WORD, k).unwrap_or("undefined");
     if !truthy(r.win.0) {
         let cap = e.capRate.get(k).map_or(f64::NAN, |v| v.0);
-        return Some(format!("{w} cap {}%: no {w} sale or bid in three years, so this figure is old", to_fixed(cap, 2)));
+        return Some(format!("{w} cap {}%: no {w} sale or bid in 3 yr, figure is dated", to_fixed(cap, 2)));
     }
     Some(format!("{w} cap {}%: {} trade{} in {} months ({} to {}%){}{}", to_fixed(r.med.0, 2), number_to_string(r.trades.0), if r.trades.0 == 1.0 { "" } else { "s" },
         number_to_string(r.win.0), to_fixed(r.p25.0, 1), to_fixed(r.p75.0, 1),
         r.debt.map_or(String::new(), |d| format!(", buyers' debt {}%", to_fixed(d.0, 1))),
-        r.bidAsk.map_or(String::new(), |d| format!(", bid-ask {}pp", to_fixed(d.0, 1)))))
+        r.bidAsk.map_or(String::new(), |d| format!(", bid-ask {} pts", to_fixed(d.0, 1)))))
 }
 
 /// value.ts buildTier: the named tier nearest a spec (Standard by default), the whole row.

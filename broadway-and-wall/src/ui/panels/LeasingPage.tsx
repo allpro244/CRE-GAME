@@ -227,7 +227,7 @@ function RentRoll({ leases, game, q, go, answer, empty }: {
     { id: "credit", label: "Credit", title: "Tenant credit: A strongest, C weakest.", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "", tone: (r) => (r.t.credit === 0 ? "neg" : undefined) },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },
-    { id: "vs", label: "vs market", get: vs, fmt: "pct", tone: (r) => rollTone(vs(r)) },
+    { id: "vs", label: "vs market", get: vs, fmt: "pctd", tone: (r) => rollTone(vs(r)) },
     {
       id: "recov", label: "Expenses", get: (r) => recoveryOf(r.t), hidden: true,
       cell: (r) => { const rv = recoveryOf(r.t); return rv === "nnn" ? <span>NNN</span>
@@ -310,7 +310,7 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
     { id: "vac", label: "Vacant sf", get: (r) => r.empty, fmt: "n" },
     { id: "avg", label: "Avg rent", get: (r) => avg(r) || null, fmt: "psf" },
     { id: "mkt", label: "Market rent", get: (r) => r.mkt || null, fmt: "psf" },
-    { id: "gap", label: "vs market", get: gap, fmt: "pct", tone: (r) => rollTone(gap(r)) },
+    { id: "gap", label: "vs market", get: gap, fmt: "pctd", tone: (r) => rollTone(gap(r)) },
     { id: "roll", label: "Rent/yr", get: (r) => r.rentRoll, fmt: "usd" },
     { id: "walt", label: "WALT", get: (r) => (r.commercial && r.h.tenants.length ? walt(r.h, q) : null), num: true,
       cell: (r) => (r.commercial && r.h.tenants.length ? `${walt(r.h, q).toFixed(1)} yr` : "") },

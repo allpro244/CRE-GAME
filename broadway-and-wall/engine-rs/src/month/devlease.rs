@@ -249,7 +249,7 @@ pub fn tick_construction_leasing(s: &mut GameState) {
         s.lois.push(l.clone());
         if prelease_on_auto(s, &bbl) { continue; }
         let off = 1.0 - delivery_risk_discount(job.deliver_m - s.month.0, job.deliver_m - job.start_m);
-        let text = format!("Pre-lease offer · {} (under construction, delivers {}): {} wants {} sf at ${}/sf for {} yrs from delivery, {}% under the market deal for the delivery risk. Not signed: on your Deals page until {}.",
+        let text = format!("Pre-lease offer · {}, delivery {}: {} wants {} sf at ${}/sf for {} yr from delivery, {}% under market for delivery risk. Open until {}.",
             base.address, super::econ::month_label(job.deliver_m), l.name, crate::fmt::to_locale_string(round(l.sf.0)), crate::fmt::to_fixed(l.rentPsf.0, 2),
             crate::fmt::number_to_string(round(l.termM.0 / 12.0)), crate::fmt::number_to_string(round(off * 100.0)), super::econ::month_label(l.expiresM.0 - 1.0));
         let q = s.month;
@@ -307,7 +307,7 @@ pub fn commit_prelease(s: &mut GameState, loi: &LOI, rec: &ParcelRecord) -> Resu
     let leasable = round(super::lots::use_rentable_sf(rec, &use_)) - job_of(d).anchors_sf;
     let left = leasable - d.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0);
     if left + 0.5 < loi.sf.0 {
-        return Err(format!("{} wants {} sf; only {} sf is still unlet.", loi.name, crate::fmt::to_locale_string(round(loi.sf.0)), crate::fmt::to_locale_string(max(0.0, round(left)))));
+        return Err(format!("{} wants {} sf, only {} sf available.", loi.name, crate::fmt::to_locale_string(round(loi.sf.0)), crate::fmt::to_locale_string(max(0.0, round(left)))));
     }
     // the broker who held the file when it was signed is owed at delivery, still hired or not
     let fee = super::signing::exclusive_fee_rate(s.holdings.get(&loi.bbl), Some(loi)).map(JsNum);

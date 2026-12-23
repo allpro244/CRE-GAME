@@ -47,7 +47,7 @@ pub fn sweep_loc_idle_cash(s: &mut GameState, announce: bool) -> f64 {
     cr::loc_memo_clear();
     if announce && sweep >= 25_000.0 {
         let text = format!("Idle cash paid {} down on the line of credit{}", cr::loc_money(sweep),
-            if s.loc.balance.0 > 0.0 { format!(". Balance {}.", cr::loc_money(s.loc.balance.0)) } else { ". Nothing is owed on it now.".to_string() });
+            if s.loc.balance.0 > 0.0 { format!(". Balance {}.", cr::loc_money(s.loc.balance.0)) } else { ". Balance $0.".to_string() });
         news(s, NewsItemKind::Info, text);
     }
     sweep
@@ -72,7 +72,7 @@ pub fn tick_loc(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
         if migrated {
             let z = cr::line_sizing(s, dv, p, snap);
             let lev = round(100.0 * cr::LOC_LTV);
-            let text = format!("Your bank now sizes the line of credit on all your debt: every mortgage, the facility and the line together may reach {}% of your assets. Limit {}.",
+            let text = format!("Your bank now sizes the line of credit on total debt. Mortgages, the facility and the line together are capped at {}% of assets. Limit {}.",
                 crate::fmt::number_to_string(lev), cr::loc_money(z.limit));
             news(s, NewsItemKind::Info, text);
         }
@@ -106,8 +106,8 @@ pub fn tick_loc(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
             let n = s.locOverMs.map_or(0.0, |v| v.0) + 1.0;
             s.locOverMs = Some(JsNum(n));
             let text = if n >= 3.0 {
-                format!("The line of credit has been over its limit for {} months. The bank wants {} back and has stopped asking politely.", crate::fmt::number_to_string(n), cr::loc_money(still_over))
-            } else { format!("The line of credit is over its limit, and the bank wants {} back.", cr::loc_money(still_over)) };
+                format!("The line of credit has been over its limit for {} months. The bank demands {} and is charging default interest.", crate::fmt::number_to_string(n), cr::loc_money(still_over))
+            } else { format!("The line of credit is over its limit. The bank requires a {} paydown.", cr::loc_money(still_over)) };
             news(s, NewsItemKind::Warn, text);
             if n >= 3.0 {
                 let penalty = round(still_over * LOC_DEFAULT_MARGIN / 12.0);

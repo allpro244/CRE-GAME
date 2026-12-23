@@ -255,12 +255,12 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Occupied" v={`${sf(occ)} sf`} />
         <Fig k="Availability" v={`${(avail * 100).toFixed(1)}%`} sub={hist.length > 12 ? `${signed(bal.availCh * 100, 1)} pts in 1 yr` : undefined} />
         {direct !== undefined && <Fig k="Direct vacancy" v={`${(direct * 100).toFixed(1)}%`} i />}
-        {direct !== undefined && <Fig k="Sublet" v={`${(Math.max(0, avail - direct) * 100).toFixed(1)}%`} i />}
-        <Fig k="Net absorption, 12 mo" v={feet(abs12)} />
+        {direct !== undefined && <Fig k={<Gloss term="sublet">Sublet</Gloss>} v={`${(Math.max(0, avail - direct) * 100).toFixed(1)}%`} i />}
+        <Fig k={<><Gloss term="absorption">Net absorption</Gloss>, 12 mo</>} v={feet(abs12)} />
         <Fig k="Deliveries, 12 mo" v={`${Math.round(comp12).toLocaleString()} sf`} />
         <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
         <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(", ")} sub={in3} />
-        <Fig k="Months of supply" v={mos === null ? "" : mos > 120 ? "Over 120" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Absorption is negative" : "No absorption yet"} />
+        <Fig k={<Gloss term="months of supply">Months of supply</Gloss>} v={mos === null ? "" : mos > 120 ? "Over 120" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Absorption is negative" : "No absorption yet"} />
         {k !== "multifamily" && <Fig k="Tenants in the market" v={seekers.length.toLocaleString()} sub={`${sf(seekSf)} sf required`} />}
       </Head>
 

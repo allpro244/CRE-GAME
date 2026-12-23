@@ -2637,8 +2637,7 @@ color: var(--ink-dim);
 .loi-bar > i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--teal); }
 .loi-bar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--ink-dim); }
 .loi-best { background: rgba(47,122,114,0.10); }
-.loi-best b::after, .loi-best-key { color: var(--teal); }
-.loi-best b::after { content: " ●"; font-size: 11px; vertical-align: middle; }
+.loi-best b { color: var(--teal); }
 .loi-credit { font-size: 11px; padding: 0 5px; margin: 0 4px; }
 .loi-same { grid-column: 1 / -1; border: 1px dashed var(--border); border-radius: 3px; padding: 8px; }
 .loi-same-h { font-size: 11px; color: var(--ink-dim); margin: 0 0 6px 2px; }

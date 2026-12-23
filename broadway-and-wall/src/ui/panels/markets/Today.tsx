@@ -243,7 +243,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <th className="n">Cap rate, 1 yr</th>
             <th className="n">Land</th>
             <th className="n">Construction cost</th>
-            <th className="n">Development spread</th>
+            <th className="n"><Gloss term="development spread">Development spread</Gloss></th>
             <th className="n">Under construction</th>
             <th className="n">You own</th>
           </tr>

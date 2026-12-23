@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b7ae7ac94d65ccaa",
+  "fnv": "0ba28f104264ce5b",
   "month": 1,
   "cash": 2505701,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c8c2461c5f623708",
+  "fnv": "63d29a9ff148cb6c",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6c1d427e0423c1a1",
+  "fnv": "3128b3a47c875f72",
   "month": 61,
-  "cash": 1978057.8807033922,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "cash": 1978057.7865096012,
+  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c1dbac75e48e502c",
+  "fnv": "bfb8281e784655c7",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "dd6c5a0fa6bf8b81",
+  "fnv": "42f83555491bb1df",
   "month": 240,
-  "cash": 137940.05721293157,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "cash": 137932.47824846822,
+  "why": "#1936: one bill for a firm's space, from the first year the town is grown; as many firms founded as close; a store worker takes 530 feet"
  }
 }

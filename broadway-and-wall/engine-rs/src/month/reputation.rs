@@ -377,7 +377,7 @@ pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
         _ => None,
     };
     if let Some((score, fnn, deals, inv, fund)) = floor {
-        rows.push(row("Track-record score", f1(sc.score), format!("{}+", n(score)), sc.score >= score));
+        rows.push(row("Investor score", f1(sc.score), format!("{}+", n(score)), sc.score >= score));
         if fnn != 0.0 { rows.push(row("Experience (deals weighted by size)", f1(sc.n), format!("{}+", n(fnn)), sc.n >= fnn)); }
         if deals != 0.0 { rows.push(row("Good deals (sold, or held 2+ years, at appraised value)", n(sc.deals), format!("{}+", n(deals)), sc.deals >= deals)); }
         if inv != 0.0 {
@@ -395,7 +395,7 @@ pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
         let mut r = 1.0;
         while r <= of { if band_idx(rank_band(r, of)) >= band_idx(next) { cut = r; } r += 1.0; }
         let best = min(me.rank, me.size_rank);
-        rows.push(row("Rank among the city's firms (record or size)", format!("#{} by record \u{b7} #{} by size", n(me.rank), n(me.size_rank)), format!("#{} or better on either", n(cut)), best <= cut));
+        rows.push(row("Rank among the city's firms (record or size)", format!("#{} by record, #{} by size", n(me.rank), n(me.size_rank)), format!("#{} or better on either", n(cut)), best <= cut));
     }
     serde_json::json!({ "next": next, "rows": rows })
 }

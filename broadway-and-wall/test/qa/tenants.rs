@@ -55,13 +55,14 @@ fn rule(name:&str,a:&Value,s:&GameState)->Option<Value> {
         // the month's rent read off the leases, on the index it opened with
         "filteredReadOut"=>json!([econ::filtered_read_out(&mut econ_with(s,&a[0]),a[1].as_str().unwrap(),num(&a[2]))
             .map(|(face,eff,conc,sf,n)|json!({"face":face,"eff":eff,"conc":conc,"sf":sf,"n":n}))]),
-        "darkCostStep"=>json!(tenantmkt::dark_cost_step(a[0].as_str().unwrap(),num(&a[1]),num(&a[2]),num(&a[3]),a[4].as_f64())),
+        // (on the street's own scale for liking: the use's share of the rent it is read against)
+        "darkCostStep"=>{let k=a[0].as_str().unwrap();json!(tenantmkt::dark_cost_step(k,num(&a[1]),num(&a[2]),tenantmkt::taste(k)*num(&a[2]),num(&a[3]),a[4].as_f64()))},
         "reviewAsk"=>{
             let mut book:LandlordAsk=row!(a[0]);
             let o=&a[4];
             tenantmkt::review_ask(&mut book,&econ_with(s,&a[1]),a[2].as_str().unwrap(),num(&a[3]),&tenantmkt::Review{
                 m:num(&o["m"]),months_to_let:num(&o["monthsToLet"]),dark_m:o["darkM"].as_f64(),stressed:o["stressed"]==true,
-                infl12:num(&o["infl12"]),hold_face:o["holdFace"]==true,going:num(&o["going"])});
+                infl12:num(&o["infl12"]),hold_face:o["holdFace"]==true,going:num(&o["going"]),cap:o["cap"].as_f64().unwrap_or(num(&o["going"]))});
             json!(book)
         },
         _=>return None

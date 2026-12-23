@@ -1859,7 +1859,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for v in 0..6usize {
                     let mut l = l0.clone();
                     let o = tm::Review { m: month + (v % 3) as f64, months_to_let: [2.0, 8.0, 20.0, 40.0][v % 4], dark_m: if v % 5 == 0 { None } else { Some([0.0, 3.0, 12.0, 30.0][(v + i) % 4]) },
-                        stressed: v % 2 == 1, infl12: 0.01 * (v + 1) as f64, hold_face: v == 3, going: 1.0 + 0.05 * (i % 5) as f64 };
+                        stressed: v % 2 == 1, infl12: 0.01 * (v + 1) as f64, hold_face: v == 3, going: 1.0 + 0.05 * (i % 5) as f64, cap: 1.0 };
                     tm::review_ask(&mut l, e, k, mkt, &o);
                     pl(&mut nums, &l);
                 }
@@ -1872,7 +1872,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let mut c = l0.clone();
                     tm::note_contest(&mut c, [post * 0.9, post * 1.1, l0.a.0 * 1.2, f64::NAN][v], v == 1);
                     pl(&mut nums, &c);
-                    nums.push(tm::dark_cost_step(k, post * (0.8 + 0.1 * v as f64), mkt, [1.0, 6.0, 18.0, 40.0][(v + i) % 4], if v % 2 == 1 { Some(7.0 * v as f64) } else { None }));
+                    nums.push(tm::dark_cost_step(k, post * (0.8 + 0.1 * v as f64), mkt, tm::taste(k) * mkt, [1.0, 6.0, 18.0, 40.0][(v + i) % 4], if v % 2 == 1 { Some(7.0 * v as f64) } else { None }));
                 }
             } }
             for k in kk {
@@ -1904,7 +1904,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     tm::contest_price(10.0 + af, 30.0, if a % 4 != 0 { 25.0 } else { f64::NAN })]);
                 let k = kk[a % 3];
                 let sh = tm::lease_shape(30.0 + (a % 13) as f64, 18.0 + (a % 17) as f64, (a % 4) as f64, [12.0, 36.0, 60.0, 84.0, 120.0][a % 5], if a % 8 == 7 { "multifamily" } else { k }, [1.0, 0.15, 0.5][a % 3]);
-                nums.extend([sh.0, sh.1, tm::free_ceil_m(6.0 * af, k), tm::gumbel(af / 39.0), tm::ask_elasticity(k, 20.0 + af, 25.0), tm::post_months_to_let(k, 20.0 + af, 25.0, 9.0),
+                nums.extend([sh.0, sh.1, tm::free_ceil_m(6.0 * af, k), tm::gumbel(af / 39.0), tm::ask_elasticity(k, 20.0 + af, tm::taste(k) * 25.0), tm::post_months_to_let(k, 20.0 + af, 25.0, tm::taste(k) * 25.0, 9.0),
                     tm::best_months_to_let(1.0 + af / 7.0), tm::foot_factor(k, if a % 6 != 0 { Some(af / 9.0) } else { None }), tm::going_rent(k, 30.0, 1.1)]);
             }
             let mut e2 = s.econ.clone();

@@ -21,7 +21,7 @@ fn hash_normal(key: &str) -> f64 {
     (-2.0 * log(u1)).sqrt() * cos(2.0 * std::f64::consts::PI * u2)
 }
 fn hash01(key: &str) -> f64 { 0.5 + 0.5 * tanh(hash_normal(key)) }
-pub(super) fn hard_share() -> f64 { 1.0 / ((1.0 + tb::SOFT_COST) * (1.0 + tb::CONTINGENCY)) }
+pub(super) fn hard_share() -> f64 { 1.0 / (1.0 + tb::SOFT_COST) }
 
 /// siteSeason (value.ts): which control period of SITE_COST_TERM_M months, staggered by lot, `month` falls in.
 pub fn site_season(bbl: &str, month: f64) -> f64 {
@@ -71,7 +71,7 @@ pub(super) fn crew_month_value(s: &GameState) -> f64 {
     tb::GC_JOB_SF * get(tb::HARD_COST_PSF, "office").unwrap() * e.costInputIdx.map_or(e.costIdx.0, |v| v.0) / tb::JOB_MONTHS
 }
 pub(super) fn workforce(s: &GameState) -> f64 { max(1.0, s.econ.crewWorkforce.map_or(10.0, |v| v.0)) }
-fn steady(s: &GameState) -> f64 { max(0.0, s.econ.crewSteady.map_or(0.0, |v| v.0) + s.econ.crewOwed.map_or(0.0, |v| v.0)) }
+fn steady(s: &GameState) -> f64 { max(0.0, s.econ.crewSteady.map_or(0.0, |v| v.0)) }
 
 /// book (contractors.ts): the contractors' book, opened with N_GC firms if there is none.
 fn book(s: &mut GameState) {
@@ -242,7 +242,7 @@ fn award_firm(s: &mut GameState, i: usize, bm: f64, idx: f64, re_tender: bool, p
     if cost == 0.0 || cost.is_nan() { return; }
     let rf = if re_tender { prev_bid.unwrap_or(idx) } else { idx };
     if !rf.is_finite() { return; }
-    let to_finish = max(0.0, cost - j.spent.map_or(0.0, |v| v.0));
+    let to_finish = max(0.0, super::cityjobs::job_cost_now(j) - j.spent.map_or(0.0, |v| v.0));
     let delta = round(to_finish * hard_share() * ((1.0 + bm) / (1.0 + rf) - 1.0));
     if delta > 0.0 {
         let from_c = min(max(0.0, j.contingency.map_or(0.0, |v| v.0)), delta);
@@ -355,9 +355,9 @@ pub fn tick_contractors(s: &mut GameState) -> f64 {
         b.idx = JsNum(if b.idx.0.is_finite() { b.idx.0 + tb::INDEX_RHO * (month_markup - b.idx.0) } else { rf });
         b.last = Some(ContractorBookLast { m: JsNum(month), bids: bids.iter().map(|x| ContractorBookLastBidsItem { who: x.who.clone(), gc: x.gc.clone(), markup: x.markup, sf: x.sf }).collect() });
     }
-    // ---- the contractors' books: capital struck the first month the workforce is known
+    // ---- the contractors' books: capital struck the first month the workforce and what labor and materials cost are known
     if s.econ.gcs.as_ref().unwrap().funded != Some(true) {
-        if s.econ.crewWorkforce.is_none() { return s.econ.gcs.as_ref().unwrap().idx.0; }
+        if s.econ.crewWorkforce.is_none() || s.econ.costInputIdx.is_none() { return s.econ.gcs.as_ref().unwrap().idx.0; }
         let b = s.econ.gcs.as_mut().unwrap();
         for &i in &live { let f = &mut b.firms[i]; f.cash = JsNum(tb::CAPITAL_YEARS * 12.0 * f.share.0 * cap * unit); }
         b.funded = Some(true);

@@ -361,7 +361,7 @@ export function PropertyPage() {
                 month, and it was nowhere on this screen. */}
             <Row
               k="Your money in"
-              v={`${usd(dev.equitySpent)} of ${usd(dev.equityBudget)}`}
+              v={`${usd(dev.equitySpent)} of ${usd(Math.max(dev.equitySpent, dev.equityBudget))}`}
             />
             <Row
               k="Your money still to go in"

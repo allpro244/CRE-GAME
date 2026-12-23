@@ -187,7 +187,8 @@ if (start) {
   E.takeoverDevelopment(w0, parcels, bbl, half);
   const d = w0.developments[bbl];
   check(!!d && d.gc === q.gc && d.gcBid === q.markup, "the takeover signs at that bid the day it starts");
-  check(!!d && d.costTotal === want.cost + d.leaseUpReserve, `on that budget (${M(d?.costTotal ?? NaN)}, the lease-up money on top)`);
+  check(!!d && d.contingency === Math.round(want.cost * E.CONTINGENCY), `with a contingency on the work left (${M(d?.contingency ?? NaN)})`);
+  check(!!d && d.costTotal === want.cost + d.contingency + d.leaseUpReserve, `on that budget (${M(d?.costTotal ?? NaN)}, the contingency and the lease-up money on top)`);
   if (d) {
     const c0 = d.costTotal;
     const w1 = E.advanceMonth(w0, parcels, bbls, adjacency);

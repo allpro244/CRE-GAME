@@ -52,22 +52,41 @@ pub fn tenant_heads(t: &Tenant) -> f64 {
 }
 
 /// askElasticity
-pub fn ask_elasticity(k: &str, post: f64, r#ref: f64) -> f64 {
-    keen_pow(k) + (post / max(1e-9, taste(k) * r#ref)) * (SHORTLIST / (SHORTLIST + 1.0))
+pub fn ask_elasticity(k: &str, post: f64, liking: f64) -> f64 {
+    keen_pow(k) + (post / max(1e-9, liking)) * (SHORTLIST / (SHORTLIST + 1.0))
+}
+/// HOW FAR A FIRM'S LIKING FOR ONE BUILDING OVER ANOTHER CAN CARRY IT, $/sf/yr (the scale its luck is drawn on). An office
+/// firm's is a share of what the space is worth to it (`cap`: its rent capacity, worth over market rent). It was a share of
+/// the going rent, so every rise in rents raised what firms would pay for the next building, and nothing pulled it back.
+pub fn liking(k: &str, mkt: f64, going: f64, cap: f64) -> f64 {
+    if k == "office" { taste(k) * mkt * cap } else { taste(k) * going_rent(k, mkt, going) }
+}
+/// WHAT LIKING THE BUILDING IT CHOSE IS WORTH TO AN OFFICE FIRM, as a share of all its space is worth: the best of a
+/// shortlist of draws. Rents at the opening are paid by firms that had already chosen, so the space itself is worth that
+/// much less than the rent. Counted on top of a space worth the whole opening rent, it left rents 45% of room to climb.
+pub fn chosen_liking(k: &str) -> f64 { if k == "office" { taste(k) * (EULER_GAMMA + chosen_edge(k)) } else { 0.0 } }
+/// How far the best of a shortlist of draws stands above one draw: the liking of a firm that had chosen its building
+/// before the game began.
+pub fn chosen_edge(k: &str) -> f64 { if k == "office" { log(SHORTLIST) } else { 0.0 } }
+const EULER_GAMMA: f64 = 0.5772156649015329;
+/// A FIRM'S LUCK WITH A BUILDING. An office firm feels the same about a building each month it looks at it: its own draw for
+/// that building. Drawn anew at every look, a long search signed on the best of many draws. `draw` for the rest.
+pub fn luck(k: &str, fid: Option<f64>, bbl: &str, draw: impl FnOnce() -> f64) -> f64 {
+    match fid { Some(f) if k == "office" => gumbel(super::demand::hash01(&format!("tk:{f}:{bbl}"))), _ => gumbel(draw()) }
 }
 /// goingRent
 pub fn going_rent(k: &str, mkt: f64, going: f64) -> f64 { if k == "office" { mkt * going } else { mkt } }
 /// bestMonthsToLet
 pub fn best_months_to_let(eps: f64) -> f64 { NEXT_TERM_M / max(1e-6, eps - 1.0) }
 /// postMonthsToLet
-pub fn post_months_to_let(k: &str, post: f64, r#ref: f64, months_to_let: f64) -> f64 {
+pub fn post_months_to_let(k: &str, post: f64, r#ref: f64, liking: f64, months_to_let: f64) -> f64 {
     let r = max(1e-9, r#ref); let p = max(1e-9, post);
-    months_to_let * exp(keen_pow(k) * log(p / r) + ((p - r) / (taste(k) * r)) * (SHORTLIST / (SHORTLIST + 1.0)))
+    months_to_let * exp(keen_pow(k) * log(p / r) + ((p - r) / max(1e-9, liking)) * (SHORTLIST / (SHORTLIST + 1.0)))
 }
-/// darkCostStep
-pub fn dark_cost_step(k: &str, post: f64, r#ref: f64, months_to_let: f64, dark_m: Option<f64>) -> f64 {
-    let eps = ask_elasticity(k, post, r#ref);
-    let own = max(post_months_to_let(k, post, r#ref, months_to_let), dark_m.unwrap_or(0.0));
+/// darkCostStep: `liking` the scale the street's firms choose by, $/sf/yr
+pub fn dark_cost_step(k: &str, post: f64, r#ref: f64, liking: f64, months_to_let: f64, dark_m: Option<f64>) -> f64 {
+    let eps = ask_elasticity(k, post, liking);
+    let own = max(post_months_to_let(k, post, r#ref, liking, months_to_let), dark_m.unwrap_or(0.0));
     log(best_months_to_let(eps) / max(1e-6, own)) / eps
 }
 
@@ -99,7 +118,7 @@ pub fn posted_eff(l: &LandlordAsk) -> f64 { l.a.0 * (1.0 - l.c.0) }
 
 /// reviewAsk's options
 #[derive(Clone, Copy, Debug)]
-pub struct Review { pub m: f64, pub months_to_let: f64, pub dark_m: Option<f64>, pub stressed: bool, pub infl12: f64, pub hold_face: bool, pub going: f64 }
+pub struct Review { pub m: f64, pub months_to_let: f64, pub dark_m: Option<f64>, pub stressed: bool, pub infl12: f64, pub hold_face: bool, pub going: f64, pub cap: f64 }
 
 /// reviewAsk: one month of a landlord's book on one kind of space
 pub fn review_ask(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &Review) {
@@ -111,7 +130,7 @@ pub fn review_ask(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &Review) 
     if !(l.a.0 > 0.0) || !l.a.0.is_finite() { l.a = JsNum(if comps > 0.0 { comps } else { 1.0 }); }
     let to_comps = if comps > 0.0 { (log(comps) - log(l.a.0)) * pull } else { 0.0 };
     let mut d = (o.infl12 / 12.0) * months;
-    let mut step = if mkt > 0.0 { dark_cost_step(k, l.a.0 * (1.0 - l.c.0), going_rent(k, mkt, o.going), o.months_to_let, o.dark_m) * pull } else { 0.0 };
+    let mut step = if mkt > 0.0 { dark_cost_step(k, l.a.0 * (1.0 - l.c.0), going_rent(k, mkt, o.going), liking(k, mkt, o.going, o.cap), o.months_to_let, o.dark_m) * pull } else { 0.0 };
     if step < 0.0 && o.stressed { step *= STRESS_MOVE; }
     if let Some(dark) = o.dark_m {
         if dark > o.months_to_let { d += min(0.0, to_comps); }
@@ -241,7 +260,7 @@ pub fn foot_factor(k: &str, foot_rel: Option<f64>) -> f64 {
 #[allow(clippy::too_many_arguments)]
 pub fn worth_of(t: &Tenant, k: &str, mkt: f64, sc: f64, take: f64, dist_cost_yr: f64, foot_rel: Option<f64>, capacity: f64) -> f64 {
     let fit = tenant_quality_terms(ord(t.quality, sc), sc).0;
-    mkt * capacity * fit * foot_factor(k, foot_rel) - dist_cost_yr / max(1.0, take)
+    mkt * capacity * (1.0 - chosen_liking(k)) * fit * foot_factor(k, foot_rel) - dist_cost_yr / max(1.0, take)
 }
 /// moveCostPsfYr
 pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {

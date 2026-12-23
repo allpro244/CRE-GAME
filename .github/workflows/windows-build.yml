@@ -124,12 +124,14 @@ jobs:
       - name: the logs, when it fails
         if: failure()
         run: tail -n 60 "$RUNNER_TEMP"/out/release.log "$RUNNER_TEMP"/out/export-*.log "$RUNNER_TEMP"/out/smoke.log 2>/dev/null || true
-      - name: publish as the release "windows-latest" (the newest build replaces the last)
+      - name: publish as the release "windows-latest" (the newest build replaces the last), or "windows-trial" from a branch
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name == 'main' && 'windows-latest' || 'windows-trial' }}
+          TITLE: ${{ github.ref_name == 'main' && 'Windows build (latest main)' || 'Windows trial build (a branch, not main)' }}
         run: |
           cp "$RUNNER_TEMP/out/GodotPanelsTest-windows.zip" "$RUNNER_TEMP/BroadwayAndWall-windows.zip"
-          gh release delete windows-latest --cleanup-tag --yes 2>/dev/null || true
-          gh release create windows-latest "$RUNNER_TEMP/BroadwayAndWall-windows.zip" --prerelease --target "$GITHUB_SHA" \
-            --title "Windows build (latest main)" \
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" "$RUNNER_TEMP/BroadwayAndWall-windows.zip" --prerelease --target "$GITHUB_SHA" \
+            --title "$TITLE" \
             --notes "Built from ${GITHUB_SHA::9} on $(date -u '+%Y-%m-%d %H:%M UTC'). Download BroadwayAndWall-windows.zip, unzip it and run GodotPanelsTest.exe."

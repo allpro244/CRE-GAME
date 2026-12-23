@@ -86,7 +86,8 @@ fn takeover_plan(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &Listi
 /// dev.ts takeoverEquityNeed: the equity finishing a half-built job asks of you after its construction loan.
 pub fn takeover_equity_need(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &ListingHalfBuilt) -> f64 {
     let Some((_, _, plan)) = takeover_plan(s, p, bbl, half) else { return 0.0 };
-    let remaining = takeover_price(s, bbl, half.sf.0, half.costToComplete.0, half.gcBid.map(|v| v.0)).0 + plan.lease_up;
+    let cost = takeover_price(s, bbl, half.sf.0, half.costToComplete.0, half.gcBid.map(|v| v.0)).0;
+    let remaining = cost + round(cost * tb::CONTINGENCY) + plan.lease_up;
     let commitment = round(remaining * max(0.35, plan.ltc - 0.12));
     max(0.0, remaining - commitment) + round(remaining * 0.06)
 }
@@ -98,14 +99,16 @@ pub fn takeover_development(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &st
     let m = s.month.0;
     let done = max(0.0, min(0.95, half.progress.0));
     let (cost, bid) = takeover_price(s, bbl, half.sf.0, half.costToComplete.0, half.gcBid.map(|v| v.0));
-    let remaining = cost + plan.lease_up;
+    // the work left, and a contingency on it: what is not called on comes back at delivery
+    let contingency = round(cost * tb::CONTINGENCY);
+    let remaining = cost + contingency + plan.lease_up;
     let months = max(3.0, round(plan.months * (1.0 - done)) + 2.0);
     let commitment = round(remaining * max(0.35, plan.ltc - 0.12));
     let land_basis = s.holdings.get(bbl).map_or(plan.land_basis, |h| h.costBasis.0);
     let mut j = serde_json::json!({
         "bbl": bbl, "use": half.r#use, "mix": plan.mix, "sf": half.sf.0, "floors": floors,
         "costTotal": remaining, "hardCost": round(remaining * 0.8), "contract": "gmp", "landBasis": land_basis,
-        "contingency": round(remaining * tb::CONTINGENCY), "contingencyUsed": 0, "commitment": commitment, "drawn": 0, "loanBalance": 0,
+        "contingency": contingency, "contingencyUsed": 0, "commitment": commitment, "drawn": 0, "loanBalance": 0,
         "interestReserve": round(commitment * 0.05), "reserveUsed": 0, "leaseUpReserve": plan.lease_up,
         "equityBudget": max(0.0, remaining - commitment), "equitySpent": 0, "equityPrefunded": 0,
         "ratePct": to_fixed(s.econ.indexRate.0 + 3.2, 2).parse::<f64>().unwrap(),

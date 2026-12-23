@@ -95,7 +95,7 @@ export const WHOLES: WholeDesign[] = [
     kind: "modern", uses: [...HOMES, "hotel"], floors: [5, 8, 22, 40],
     shapes: ["Round corner", "Metal roof", "Bay windows"], grounds: ["Lobby", "Shops", "Arches"], streets: [1, 2],
     finishes: ["Limestone and bronze", "Stone and green", "Buff and black", "Red brick and limestone", "Grey stone and slate", "Dark brick and copper"], paints: ["#bcb29c/#4a3e32", "#b8a585/#34473e", "#a48c69/#292b2d", "#88503f/#b0a48d", "#75746f/#3a4650", "#4e3a35/#5f8173"] },
-  { key: "fitzroy", name: "Green terracotta", after: "The Fitzroy, West 24th Street, New York, 2019", blurb: "Green glazed piers and copper windows", standIn: "kent",
+  { key: "fitzroy", name: "Glazed terracotta", after: "The Fitzroy, West 24th Street, New York, 2019", blurb: "Green glazed piers and copper windows", standIn: "kent",
     kind: "modern", uses: [...HOMES, "hotel", "office"], floors: [4, 6, 18, 35],
     shapes: ["Fluted parapet", "Small setbacks", "Stepped middle"], grounds: ["Lobby", "Shops", "Colonnade"], streets: [1, 2],
     finishes: ["Green and copper", "Oxblood and bronze", "Cream and green", "Black and gold", "Slate blue and zinc", "Sand and bronze"], paints: ["#364c41/#76503b", "#57312b/#6a5138", "#c4b99e/#37503f", "#37393b/#957a48", "#4a535b/#8a9296", "#b08f62/#5a4635"] },

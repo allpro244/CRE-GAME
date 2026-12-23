@@ -31,6 +31,7 @@
 
 .mt-top { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 16px; align-items: start; }
 @media (max-width: 900px) { .mt-top { grid-template-columns: 1fr; } }
+.mt-today td:first-child { white-space: nowrap; }
 .mt-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 8px; }
 .tb td.mt-bar-td { width: 52px; }
 .mt-range { display: block; }

@@ -172,7 +172,10 @@ export const godotWalk = {
   toPlace: (x: number, y: number) => send({ t: "walkTo", x, y }),
 };
 /** The person is picked up from the map's bar (walkDrop.ts); `carried`: with no button held, from the keyboard. */
-export const liftWalker = (at: { clientX: number; clientY: number }, carried = false) => pickUp(at, send, overUi, carried);
+export const liftWalker = (at: { clientX: number; clientY: number }, carried = false) => {
+  useStore.getState().hover(null);
+  pickUp(at, send, overUi, carried);
+};
 
 /** The pointer is "over the UI" when the element under it is not the bare page. */
 export function overUi(el: Element | null): boolean {
@@ -317,7 +320,7 @@ export function startGodotBridge() {
     if (st.phase !== "playing") return;
     if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }
     else if (m.t === "dbl" && m.bbl) st.openProperty(m.bbl, "summary");
-    else if (m.t === "hover") st.hover(m.bbl ?? null);
+    else if (m.t === "hover") st.hover(drop.get().on ? null : m.bbl ?? null);   // (the person held over it has their own label)
   });
 
   let ownedKey = "", marksKey = "", namesKey = "";

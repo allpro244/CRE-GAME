@@ -41,7 +41,7 @@ check(r1 && Math.abs(r1.cashFromBuildings - Math.round(b1.noi - b1.leasing - b1.
 check(r1 && r1.nw0 === marks[1].nw && r1.nw1 === marks[2].nw, "its net worth runs December to December");
 check(E.yearReview(g, 7, MILESTONES, E.START_YEAR) === null, "no review of a year that has not closed");
 const r0 = E.yearReview(g, 0, MILESTONES, E.START_YEAR);
-check(!!r0 && r0.milestones.includes("First deed recorded") && r0.deedsIn >= 1, "year one names the first deed");
+check(!!r0 && r0.milestones.includes("First purchase") && r0.deedsIn >= 1, "year one names the first deed");
 
 const pl = E.positiveLeverage(g, parcels);
 check(pl.count <= pl.of && (!pl.best || pl.best.cap > pl.best.coupon), `positive leverage on the tape: ${pl.count} of ${pl.of}${pl.best ? ` (widest ${pl.best.cap.toFixed(1)}% against ${pl.best.coupon.toFixed(1)}%)` : ""}`);

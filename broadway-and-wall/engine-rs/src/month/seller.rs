@@ -195,8 +195,8 @@ pub fn rival_ask<'m>(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, b
     let t = seller_terms(s, lp, recs, r, &rec, bbl, v, SaleWhy::Voluntary, Some(g), lot.as_ref());
     let deals = s.street.as_ref().and_then(|m| m.get(&r.id)).map_or(0.0, |x| x.deals.0);
     let note = if deals >= 2.0 {
-        format!("{}: {} prior deals with you; they know you close.", r.name, if deals == 2.0 { "two".to_string() } else { crate::fmt::number_to_string(deals) })
-    } else { format!("{}: will sell at the right price.", r.name) };
+        format!("{}: {} prior deals closed with you.", r.name, if deals == 2.0 { "two".to_string() } else { crate::fmt::number_to_string(deals) })
+    } else { format!("{}: will sell at this price.", r.name) };
     (round(max(t.reserve, t.ask) / 1000.0) * 1000.0, note)
 }
 

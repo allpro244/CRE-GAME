@@ -147,7 +147,7 @@ fn settle_builder(s: &mut GameState, bi: usize, co_invest: Option<f64>, sf: f64,
         b.failedM = Some(month); b.endReason = BuilderEndReason::from_js("folded");
         let (d, hb) = (b.delivered.0, b.handedBack.0);
         let back = if hb != 0.0 { format!(", and {} gone back to the lender", if hb == 1.0 { "one has".to_string() } else { format!("{} have", crate::fmt::number_to_string(hb)) }) } else { String::new() };
-        let text = format!("{} has folded. Delivered {} building{} ({}k sf) since {}; last, {address}, opened at {}% of what it cost{back}. Projects under way go with it.",
+        let text = format!("{} has folded. Delivered {} building{} ({}k sf) since {}; the last, {address}, opened at {}% of cost{back}. Its projects under way fail with it.",
             b.name, crate::fmt::number_to_string(d), if d == 1.0 { "" } else { "s" }, crate::fmt::to_locale_string(round(b.sfDelivered.0 / 1000.0)), super::econ::month_label(b.bornM.0),
             crate::fmt::number_to_string(round(ratio * 100.0)));
         s.news.insert(0, NewsItem { q: month, kind: NewsItemKind::from_js("warn").unwrap(), text, bbl: None, why: None, lease: None });
@@ -216,7 +216,7 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 if j.sf.0 * share >= 0.015 * max(1.0, s.econ.stock.get(lead).map_or(0.0, |v| v.0)) && !walked {
                     let r = w / max(1.0, m.basis.0);
                     let vac = s.econ.cityVac.get(lead).map_or(0.0, |v| v.0);
-                    let text = format!("{} opened {}: {} sf of {} into {}% vacancy, worth {}% of what it cost to build{}", b.name, rec.address, crate::fmt::to_locale_string(round(j.sf.0)), class_noun(lead),
+                    let text = format!("{} opened {}: {} sf of {} into {}% vacancy, worth {}% of cost{}", b.name, rec.address, crate::fmt::to_locale_string(round(j.sf.0)), class_noun(lead),
                         crate::fmt::to_fixed(vac * 100.0, 1), crate::fmt::number_to_string(round(r * 100.0)), if r >= 1.15 { "." } else if r < 1.0 { " (loss)." } else { "." });
                     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js(if r >= 1.0 { "info" } else { "warn" }).unwrap(), text, bbl: Some(j.bbl.clone()), why: None, lease: None });
                 }
@@ -231,7 +231,7 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if j.firmId.is_none() && !gl && (near || tall) {
             let label = rec.districtName.clone().unwrap_or_else(|| rec.district.clone());
             let text = if near { format!("Delivered · {} · {} floor{} of {} · {label} (competes with yours).", rec.address, crate::fmt::number_to_string(j.floors.0), if j.floors.0 == 1.0 { "" } else { "s" }, class_noun(&j.r#use)) }
-                else { format!("Delivered · {} · {} floors of {}, the tallest to open in a while.", rec.address, crate::fmt::number_to_string(j.floors.0), class_noun(&j.r#use)) };
+                else { format!("Delivered · {} · {} floors of {}.", rec.address, crate::fmt::number_to_string(j.floors.0), class_noun(&j.r#use)) };
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("info").unwrap(), text, bbl: None, why: None, lease: None });
         }
     }

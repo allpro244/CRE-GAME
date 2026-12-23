@@ -218,7 +218,7 @@ pub fn print_trade_write(s: &mut GameState, r: &TradeRead, rec: &ParcelRecord, p
     let mut n = JsMap::new();
     n.set("price", JsNum(crate::jsnum::round(price)));
     n.set("cap", JsNum(c));
-    let tail = if distress { " · distress sale" } else if off_market { " · never listed" } else { "" };
+    let tail = if distress { " · distress sale" } else if off_market { " · off market" } else { "" };
     let ev = Ev { a: Some(WhyEventA::Rival), name: Some(buyer.to_string()), bbl: Some(rec.bbl.clone()), n: Some(n),
         ..Ev::new("market.trade", format!("{buyer} paid {} for {} · cap {}%{tail} · from {seller}", super::demand::money(price), rec.address, to_fixed(c, 2))) };
     let id = why(s, ev, &[li_why]);

@@ -32,7 +32,7 @@ fn vac_of(g: &Value, u: &str) -> Value {
 fn study_missing(plan: &Value, g: &Value) -> Vec<String> {
     let mut out = Vec::new();
     for u in uses_of(plan) { if !(path(g, &["rent", u]).as_f64().unwrap_or(f64::NAN) > 0.0) { out.push(format!("rent ({u})")); } }
-    if !(f(g, "leaseUpM") >= 0.0) { out.push("months to let".into()); }
+    if !(f(g, "leaseUpM") >= 0.0) { out.push("lease-up months".into()); }
     if !(f(g, "cap") > 0.0) { out.push("exit cap".into()); }
     out
 }

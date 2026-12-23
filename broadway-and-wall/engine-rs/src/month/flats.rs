@@ -201,12 +201,12 @@ fn read_flats(s: &mut GameState, fs: &mut [F], esc: f64) {
     e.rentPath.get_or_insert_with(JsMap::new).set("multifamily", EconRentPathEntry { escalation: JsNum(esc), drift: JsNum(mu), nomCh: JsNum(nom_ch) });
     if nom_ch.abs() >= 0.006 {
         let label = T::get(T::SECTOR_LABEL, "multifamily").unwrap();
-        let line = format!("{label} asking rents {} {}% this month. {} buildings changed their asking rents after their own lettings; flats let at ${} over the last six months.",
+        let line = format!("{label} asking rents {} {}% this month. {} buildings repriced on their own leasing. Average signed rent ${}/sf over the last six months.",
             if nom_ch < 0.0 { "fell" } else { "rose" }, to_fixed((nom_ch * 100.0).abs(), 1), fs.len(), to_fixed(eff, 2));
         e.rentWhy.get_or_insert_with(JsMap::new).set("multifamily", line);
         let mut n = JsMap::new();
         n.set("rent", JsNum(face)); n.set("eff", JsNum(eff)); n.set("ch", JsNum(nom_ch)); n.set("leases", JsNum(n_list)); n.set("sf", JsNum(sf));
-        let t = format!("{label} asking rent ${}/sf, {}{}% this month · {} buildings changed their asking rents · ${} let over six months",
+        let t = format!("{label} asking rent ${}/sf, {}{}% this month · {} buildings repriced · ${}/sf signed over six months",
             to_fixed(face, 2), if nom_ch >= 0.0 { "+" } else { "−" }, to_fixed((nom_ch * 100.0).abs(), 1), fs.len(), to_fixed(eff, 2));
         let mut ev = Ev::new("market.rent", t);
         ev.a = Some(WhyEventA::Trade); ev.aid = Some("multifamily".into()); ev.name = Some(label.into()); ev.n = Some(n);

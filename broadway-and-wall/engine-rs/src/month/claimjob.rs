@@ -75,7 +75,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     }
     poach_for_build_to_suit(s, p, i, &rec, if use_ == "mixed" { "retail" } else { use_ }, sf, deliver_m);
     if near_player {
-        let text = format!("{} broke ground at {}: {}k sf of {}, {}, due {}. It is near your building and will compete for tenants.",
+        let text = format!("{} broke ground at {}: {}k sf of {}, {}, delivery {}. Competes with your nearby building.",
             s.rivals[i].name, rec.address, crate::fmt::to_fixed(sf / 1000.0, 0), match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) }, super::demand::money(cost),
             crate::fmt::number_to_string(T::START_YEAR + (deliver_m / 12.0).floor()));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
@@ -107,11 +107,11 @@ pub fn poach_for_build_to_suit(s: &mut GameState, p: &crate::state::JsMap<Parcel
     }
     let Some((k, ti, _, addr)) = pick else { return };
     let r = &s.rivals[i];
-    let text_leaving = format!("they have signed for {}'s new building at {}", r.name, rec.address);
+    let text_leaving = format!("signed at {}'s new building, {}", r.name, rec.address);
     let h = s.holdings.get_mut(&k).unwrap();
     let t = &mut h.tenants[ti];
     t.leavingFor = Some(text_leaving);
-    let text = format!("{} has signed with {} for a build-to-suit at {}. Their lease at {} expires {}; they will not renew.",
+    let text = format!("{} signed with {} for a build-to-suit at {}. Not renewing at {}, lease expires {}.",
         t.name, s.rivals[i].name, rec.address, addr, super::econ::month_label(t.endM.0));
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
 }

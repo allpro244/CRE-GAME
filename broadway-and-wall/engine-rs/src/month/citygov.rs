@@ -391,7 +391,7 @@ pub fn open_city_hall(s: &mut GameState) {
     g.mayor.name = name;
     g.mayor.platform = Platform::from_js(platform).unwrap();
     g.mayor.nextElectionM = JsNum(next_el);
-    let text = format!("City Hall: Mayor {} ({}) presides over a ${}M budget. Property tax {}%, payroll tax {}%.", g.mayor.name, label(platform),
+    let text = format!("City Hall: Mayor {} ({}), ${}M budget. Property tax {}%, payroll tax {}%.", g.mayor.name, label(platform),
         to_fixed(g.op12.0 / 1e6, 0), to_fixed(g.policy.propRate.0 * 100.0, 2), to_fixed(g.policy.wageRate.0 * 100.0, 2));
     s.econ.gov = Some(g);
     push_news(s, "event", text, None);
@@ -576,7 +576,7 @@ fn fiscal_year(s: &mut GameState) {
             c.balancedYrs = JsNum(if gap <= 0.02 * rev12 { c.balancedYrs.0 + 1.0 } else { 0.0 });
             if c.balancedYrs.0 >= 3.0 && m - c.sinceM.0 >= 36.0 && own {
                 g.control = Nullable::Null;
-                board = Some(format!("The control board has handed the city its books back after {} years. Three balanced budgets, a spread of {} points, and the city can sell its own bonds again.",
+                board = Some(format!("The control board has returned the budget to the city after {} years. Three balanced budgets, a spread of {} points, and the city can sell its own bonds again.",
                     ns(round((m - last_crisis.unwrap_or(m)) / 12.0)), to_fixed(spread, 2)));
             }
         }
@@ -626,14 +626,14 @@ fn fiscal_year(s: &mut GameState) {
 
     let p = g.policy.clone();
     let mut bits: Vec<String> = Vec::new();
-    if (p.propRate.0 - before.propRate.0).abs() > 1e-5 { bits.push(format!("property tax {}% → {}%", to_fixed(before.propRate.0 * 100.0, 2), to_fixed(p.propRate.0 * 100.0, 2))); }
-    if (p.wageRate.0 - before.wageRate.0).abs() > 1e-5 { bits.push(format!("payroll tax {}% → {}%", to_fixed(before.wageRate.0 * 100.0, 2), to_fixed(p.wageRate.0 * 100.0, 2))); }
+    if (p.propRate.0 - before.propRate.0).abs() > 1e-5 { bits.push(format!("property tax {}% to {}%", to_fixed(before.propRate.0 * 100.0, 2), to_fixed(p.propRate.0 * 100.0, 2))); }
+    if (p.wageRate.0 - before.wageRate.0).abs() > 1e-5 { bits.push(format!("payroll tax {}% to {}%", to_fixed(before.wageRate.0 * 100.0, 2), to_fixed(p.wageRate.0 * 100.0, 2))); }
     if (p.service.0 - before.service.0).abs() > 0.004 { bits.push(format!("services {}{}%", if p.service.0 > before.service.0 { "+" } else { "" }, to_fixed((p.service.0 / before.service.0 - 1.0) * 100.0, 0))); }
     if (p.transferRate.0 - before.transferRate.0).abs() > 1e-6 { bits.push(format!("transfer tax {}%", to_fixed(p.transferRate.0 * 100.0, 1))); }
     let (ab, ab0) = (p.abate.val().is_some(), before.abate.val().is_some());
     let (rc, rc0) = (p.rentCap.val().is_some(), before.rentCap.val().is_some());
-    if ab != ab0 { bits.push(match p.abate.val() { Some(a) => format!("new buildings' tax abated {}% for {} years", ns(round(a.pct.0 * 100.0)), ns(a.years.0)), None => "abatements for new building ended".into() }); }
-    if rc != rc0 { bits.push(match p.rentCap.val() { Some(r) => format!("rent stabilisation on every apartment built by {} (renewals held to ~{}% of inflation)", ns(r.sinceYr.0), ns(round(RGB_SHARE * 100.0))), None => "rent stabilisation repealed".into() }); }
+    if ab != ab0 { bits.push(match p.abate.val() { Some(a) => format!("new buildings' tax abated {}% for {} years", ns(round(a.pct.0 * 100.0)), ns(a.years.0)), None => "abatements for new buildings ended".into() }); }
+    if rc != rc0 { bits.push(match p.rentCap.val() { Some(r) => format!("rent stabilization on every apartment built by {} (renewals held to about {}% of inflation)", ns(r.sinceYr.0), ns(round(RGB_SHARE * 100.0))), None => "rent stabilization repealed".into() }); }
     let who = if g.control.val().is_some() { "The control board".to_string() } else { format!("Mayor {}", g.mayor.name) };
     let total = (g.op12.0 + g.capUnfunded.0) / 1e6;
     let ctrl = g.control.val().is_some();
@@ -641,7 +641,7 @@ fn fiscal_year(s: &mut GameState) {
     if ab != ab0 || rc != rc0 { s.econ.govStamp = Some(JsNum(o(s.econ.govStamp, 0.0) + 1.0)); }
     let gap_s = if gap > 0.0 { format!("${}M gap", to_fixed(gap / 1e6, 1)) } else { format!("${}M surplus", to_fixed(-gap / 1e6, 1)) };
     let tax_why = if !bits.is_empty() {
-        let t = format!("FY{} budget · {gap_s} · property tax {}% → {}% · payroll tax {}% → {}% · {}", ns(yr + 1.0), to_fixed(before.propRate.0 * 100.0, 2), to_fixed(p.propRate.0 * 100.0, 2),
+        let t = format!("FY{} budget · {gap_s} · property tax {}% to {}% · payroll tax {}% to {}% · {}", ns(yr + 1.0), to_fixed(before.propRate.0 * 100.0, 2), to_fixed(p.propRate.0 * 100.0, 2),
             to_fixed(before.wageRate.0 * 100.0, 2), to_fixed(p.wageRate.0 * 100.0, 2), if ctrl { "the control board".to_string() } else { format!("the mayor runs {}", label(&plat)) });
         let e = ev("city.budget", Some(who.clone()), &[("gap", gap), ("propRate", p.propRate.0), ("wageRate", p.wageRate.0), ("propWas", before.propRate.0), ("wageWas", before.wageRate.0), ("service", p.service.0)], t);
         let c1 = super::econ::why_at(s, "city:mayor");
@@ -747,7 +747,7 @@ fn election(s: &mut GameState) {
         format!("Election: Mayor {} ({}) re-elected with {pct}%. The issues: {why}.", prev.name, label(win))
     } else {
         format!("Election: {new_name} ({}, {}) wins City Hall with {pct}%, over Mayor {}. The issues: {why}. {}", party(win), label(win), prev.name,
-            if win == "growth" { "Promises lower taxes and abatements for new building." } else if win == "populist" { "Promises rent stabilisation and a bigger tax bill for landlords." } else { "Promises to balance the books, by cuts first." })
+            if win == "growth" { "Promises lower taxes and abatements for new buildings." } else if win == "populist" { "Promises rent stabilization and higher taxes on landlords." } else { "Promises to balance the budget, starting with cuts." })
     };
     note(s, "election", text, "event", el_why);
 }

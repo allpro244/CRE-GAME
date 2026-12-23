@@ -498,7 +498,7 @@ pub fn foreclose(s: &mut GameState, lp: &LandPx, mut x: StreetLoan, addr: &str, 
         l.loanBasis = Some(JsNum(min(x.value.0, x.balance.0))); l.mark = Some(JsNum(round(x.value.0))); l.reserve = Some(JsNum(reserve));
         s.listings.push(l);
     }
-    let text = format!("{} foreclosed on {} at {}: {} owed, listed at {}{}.", x.lender, x.holder, addr, money(x.balance.0), money(ask),
+    let text = format!("{} foreclosed on {} at {}. {} owed, listed at {}{}.", x.lender, x.holder, addr, money(x.balance.0), money(ask),
         if loss > 0.0 { format!(", a {} loss to the bank", money(loss)) } else { String::new() });
     s.news.insert(0, NewsItem { q: JsNum(month), kind: NewsItemKind::Info, text, bbl: Some(x.bbl.clone()), why: loss_why.or(x.whyId), lease: None });
 }
@@ -563,7 +563,7 @@ pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     n.set("holderCfadsMo", JsNum(round(cf / 12.0)));
                     n.set("holderDueMo", JsNum(round(due)));
                     n.set("balance", JsNum(x.balance.0));
-                    let t = format!("{} missed its payment to {} · its buildings clear {}/mo before debt against {}/mo owed · cash gone", x.holder, x.lender, usd_k(cf / 12.0), usd_k(due));
+                    let t = format!("{} missed its payment to {} · cash flow before debt service {}/mo against {}/mo due · out of cash", x.holder, x.lender, usd_k(cf / 12.0), usd_k(due));
                     let ev = why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Household), aid: Some(format!("h:{}", x.holderId)), name: Some(x.holder.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
                     x.whyId = Some(JsNum(why::why(s, ev, &[])));
                 }
@@ -689,7 +689,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         n.set("value", JsNum(x.value.0));
         n.set("noiYr", JsNum(x.noiYr.0));
         n.set("holderCash", JsNum(round(hc)));
-        let t = format!("{}'s loan from {} came due unpaid · owes {} · the most any lender will lend on it is {} · building worth {}", x.holder, x.lender, usd_k(x.balance.0), usd_k(most), usd_k(x.value.0));
+        let t = format!("{}'s loan from {} matured unpaid · {} owed · max refinancing {} · building value {}", x.holder, x.lender, usd_k(x.balance.0), usd_k(most), usd_k(x.value.0));
         let ev = why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Household), aid: Some(format!("h:{}", x.holderId)), name: Some(x.holder.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
         x.whyId = Some(JsNum(why::why(s, ev, &[])));
         // an owner with equity sells: it lists at what its broker hears the street would pay today

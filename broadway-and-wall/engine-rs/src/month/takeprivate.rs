@@ -33,21 +33,21 @@ pub enum Situation { Distressed, Strained, Healthy }
 fn situation_of(s: &GameState, r: &Rival, ltv: f64) -> (Situation, String) {
     let st = r.stressMs.map_or(0.0, |v| v.0);
     if st > 0.0 {
-        return (Situation::Distressed, format!("{} is {} month{} behind on loan payments. The board would rather sell the company than hand the lenders its buildings one at a time.",
+        return (Situation::Distressed, format!("{} is {} month{} behind on debt service. The board would sell the company to avoid foreclosure.",
             r.name, number_to_string(st), if st == 1.0 { "" } else { "s" }));
     }
     let ceiling = ltv_ceiling(s, r);
     if ltv > ceiling * 0.92 {
-        return (Situation::Strained, format!("{} is at {}% leverage against a {}% ceiling: one bad year from being a forced seller, and the board knows it.",
+        return (Situation::Strained, format!("{} is at {}% leverage against a {}% limit. The board is open to a sale.",
             r.name, to_fixed(ltv * 100.0, 0), to_fixed(ceiling * 100.0, 0)));
     }
     if let (Some(o), Some(mo)) = (r.occ, r.mktOcc) {
         if o.0 < mo.0 - 0.08 {
-            return (Situation::Strained, format!("{} buildings are {}% let against a market running {}%. They are losing the leasing war.",
+            return (Situation::Strained, format!("{} buildings are {}% leased against a market at {}%.",
                 poss(&r.name), to_fixed(o.0 * 100.0, 0), to_fixed(mo.0 * 100.0, 0)));
         }
     }
-    (Situation::Healthy, format!("{} is performing and does not need to sell. A board that does not need to sell is paid to.", r.name))
+    (Situation::Healthy, format!("{} is performing and under no pressure to sell.", r.name))
 }
 
 /// takeprivate.ts blockers: whether anything stops the deeds moving (the reason's text is the screens').
@@ -120,24 +120,24 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
 /// takePrivateQuote's refusals, in its order (with takeprivate.ts blockers): why the firm is not for sale.
 fn not_for_sale(s: &GameState, recs: room::Recs, r: &Rival, deeds: usize, property_equity: f64, cool: Option<f64>) -> String {
     if r.failedM.is_some() {
-        return if r.takenPrivateM.is_some() { "You already own this firm.".into() } else { format!("{} is gone. What is left is the receiver's.", r.name) };
+        return if r.takenPrivateM.is_some() { "You already own this firm.".into() } else { format!("{} has failed. Its assets are with the receiver.", r.name) };
     }
-    if deeds == 0 { return format!("{} owns nothing. There is nothing to buy.", r.name); }
+    if deeds == 0 { return format!("{} owns no buildings.", r.name); }
     if capital_of(r) == "owner_user" {
-        return format!("{} is a company that owns its own premises, not a real estate firm. There is no portfolio for sale, only a business you do not want.", r.name);
+        return format!("{} owns its own premises and is not a real estate firm. It is not for sale.", r.name);
     }
     if property_equity <= 0.0 {
-        return format!("{} buildings no longer cover their loans. The equity is worth nothing and the board cannot sell what the lenders own. That conversation is with the receiver.", poss(&r.name));
+        return format!("{} buildings no longer cover their loans. There is no equity to sell. The lenders control the buildings.", poss(&r.name));
     }
     if let Some(c) = cool.filter(|c| s.month.0 < *c) {
-        return format!("{} board turned you down. They will not take the call again before {}.", poss(&r.name), super::econ::month_label(c));
+        return format!("{} board turned you down. No new talks before {}.", poss(&r.name), super::econ::month_label(c));
     }
     if s.cityJobs.as_ref().is_some_and(|js| js.iter().any(|j| j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true))) {
-        return format!("{} has a building under construction. A construction lender does not agree to a new owner mid-job. Wait until the building is finished.", r.name);
+        return format!("{} has a building under construction. Its construction lender will not approve a new owner until the job is finished.", r.name);
     }
     for b in &r.bbls {
         let addr = recs(b).map_or_else(|| b.clone(), |x| x.address.clone());
-        if s.holdings.get(b).is_some() { return format!("The record shows you already own {addr}. The title company will not close this until that is straightened out."); }
+        if s.holdings.get(b).is_some() { return format!("The record shows you already own {addr}. The title company will not close until that is corrected."); }
         if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(b).is_some()) || s.civicLand.as_ref().is_some_and(|c| c.get(b).is_some()) { return format!("{addr} is on leased or city land, so it cannot be sold with the company."); }
         if s.notes.as_ref().is_some_and(|ns| ns.iter().any(|n| &n.bbl == b)) { return format!("You hold the loan on {addr}. Settle that loan before buying the borrower."); }
         if s.talks.as_ref().is_some_and(|t| t.get(b).is_some()) { return format!("You are already negotiating for {addr}. Finish or walk from that deal first."); }

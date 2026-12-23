@@ -119,7 +119,7 @@ fn close_on(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<S
         super::demand::money(price), super::econ::month_label(max(pl.breakM.0, month)));
     firmops::log_firm(s, &id, FirmMove::Buy, text, Some(&pl.bbl), Some(price));
     if n >= 2 || (n > 0 && adj.and_then(|a| a.get(&pl.bbl)).is_some_and(|ns| ns.iter().any(|a| s.holdings.get(a).is_some()))) {
-        let text = format!("{who} bought {n} lot{} next to {} to build on: {} sf site, one {}-storey building.", if n > 1 { "s" } else { "" }, rec.address,
+        let text = format!("{who} bought {n} lot{} next to {} to build on: {} sf site, one {}-story building.", if n > 1 { "s" } else { "" }, rec.address,
             crate::fmt::to_locale_string(round(rec.lotArea.0)), crate::fmt::number_to_string(pl.floors.0));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: Some(pl.bbl.clone()), why: None, lease: None });
     }

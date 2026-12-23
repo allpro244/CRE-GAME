@@ -141,7 +141,7 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     r.lastBuildM = Some(JsNum(start_m));
     // the part-built job's loan is the firm's debt from the first day
     crate::month::rivaldebt::sync_debt(s, fi);
-    let text = format!("Building at {} when the game opened: {} floor{} of {}", rec.address, crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }, match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => crate::month::playerquote::kind_word(k) });
+    let text = format!("Under construction at {}: {} floor{} of {}", rec.address, crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }, match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => crate::month::playerquote::kind_word(k) });
     crate::month::firmops::log_firm(s, &id, FirmMove::Build, text, Some(bbl), Some(plan.cost_total));
     if let Some(ji) = s.cityJobs.as_ref().and_then(|js| js.iter().position(|x| x.bbl == bbl && x.startM.0 == start_m)) { crate::month::groundbreak::sign_firm_contract(s, ji, plan.bid.as_ref()); }
     let ev = PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(use_.to_string()), sf: Some(JsNum(sf)), floors: Some(JsNum(floors)),
@@ -283,8 +283,8 @@ pub fn seed_opening_pipeline(s: &mut GameState, p: &JsMap<ParcelRecord>, bbls: &
         let m = s.month;
         let r = &mut s.rivals[fi];
         r.cash = JsNum(cash);
-        let kind = if r.capital.as_ref().map(|c| c.as_str()) == Some("developer_owner") { "development company, holding what it builds" } else { "merchant building business" };
-        let text = format!("{}'s {kind}, {} scheme{} in hand and {} on account", r.founder.as_deref().unwrap_or("undefined"), crate::fmt::number_to_string(got[i]),
+        let kind = if r.capital.as_ref().map(|c| c.as_str()) == Some("developer_owner") { "build-to-hold developer" } else { "merchant builder" };
+        let text = format!("Founded by {}, {kind}, {} active project{}, {} cash", r.founder.as_deref().unwrap_or("undefined"), crate::fmt::number_to_string(got[i]),
             if got[i] == 1.0 { "" } else { "s" }, crate::month::demand::money(cash));
         r.career.get_or_insert_with(Vec::new).push(RivalCareerItem { m, text });
         let town = crate::month::maturities::Town::new(s, p);

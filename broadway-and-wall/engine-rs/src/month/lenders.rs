@@ -525,6 +525,8 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     l.fundCost = Some(JsNum(if let Some((cost, _)) = bf { fixed(cost, 4) }
         else if conduit_open { fixed(fund_target, 4) }
         else if kind == "life" { fixed(fc + 0.008 * (fund_target - fc), 4) }
+        // (a fund's lines float with the short rate, as its loans do: pricing.rs charges for them that way)
+        else if kind == "fund" { fixed(base_fund, 4) }
         else { fixed(fc + (if fund_target > fc { 0.22 } else { 0.07 }) * (fund_target - fc), 4) }));
     let weak = max(0.0, min(1.5, 1.0 - capital_ratio(l) / max(0.01, target)));
     l.panicBps = Some(JsNum(if panic > 0.0 { fixed(1.5 * panic * bf.map_or(kw, |b| b.1) * (0.35 + weak), 3) } else { 0.0 }));
@@ -568,8 +570,11 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     // what the desk earns on its capital against its parent's cost of equity (lenders.ts earns, step 6)
     let nim = oo(l.bookYield, idx + spread) - max(0.0, oo(l.fundCost, 0.0) + oo(l.panicBps, 0.0));
     let coe = (idx + T::get(T::EQUITY_BETA, kind).unwrap_or(0.5) * T::EQUITY_PREMIUM_PTS) / 100.0;
-    let eq_charge = 100.0 * coe * target / max(0.5, 1.0 - tax);
-    let earns = nim >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
+    // (a debt fund is held to what it charges for: its partners' return past its lines, its points at closing counted)
+    let (eq_charge, points) = if kind == "fund" { super::pricing::fund_partners(super::pricing::fund_line_spread(&s.econ) + oo(l.panicBps, 0.0), "cordage") }
+        else { (100.0 * coe * target / max(0.5, 1.0 - tax), 0.0) };
+    let margin = nim + points;
+    let earns = margin >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
     let mut funded = false;
     let par = parent_of(&l.name);
     let parent_open = par.is_some() && (if kind == "conduit" { conduit_open } else if kind == "life" { true } else { nw >= 0.6 });
@@ -592,7 +597,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let cr = capital_ratio(l);
     let raw = cr / max(0.01, target);
     let break_even = opex_of(kind) + expected_loss(l, "income") + eq_charge;
-    let nim_fac = max(0.25, min(1.0, nim / max(0.1, break_even)));
+    let nim_fac = max(0.25, min(1.0, margin / max(0.1, break_even)));
     let stressed = if l.book.0 > 0.0 { (named.defaulted + 0.5 * named.watch) / l.book.0 } else { 0.0 };
     let watch_fac = max(0.4, min(1.0, 1.0 - 4.0 * max(0.0, stressed - 0.03)));
     let flow = if kind == "bank" { l.dep.as_ref().and_then(|d| d.flowYr).map_or(0.0, |v| v.0) } else { 0.0 };
@@ -604,7 +609,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
         use super::creditnews::Brake;
         let share = |x: f64| if l.book.0 > 0.0 { x / l.book.0 } else { 0.0 };
         let bonds = if kind == "conduit" { max(0.25, min(1.0, nw)) } else { 1.0 };
-        super::creditnews::held_back(s, l, &[(cap_fac, Brake::Capital(raw)), (nim_fac, Brake::Margin(nim, break_even, expected_loss(l, "income"))), (watch_fac, Brake::Late(share(named.defaulted), share(named.watch))),
+        super::creditnews::held_back(s, l, &[(cap_fac, Brake::Capital(raw)), (nim_fac, Brake::Margin(margin, break_even, expected_loss(l, "income"))), (watch_fac, Brake::Late(share(named.defaulted), share(named.watch))),
             (liq_fac, Brake::Savers(flow)), (bonds, Brake::Bonds(nw))]);
     }
 

@@ -90,7 +90,33 @@ fn a_loss_leaves_capital_once_and_a_recovery_returns_it() {
     .unwrap();
 }
 
+/// A debt fund's accounts and its price are one sum: its lines cost it this month what it charges for them, and a loan
+/// written at its price, the points at closing counted, brings in what its partners ask. Judged by any other sum it would
+/// hold back in every kind of year (it did: half its appetite, in booms too).
+#[cfg_attr(test, test)]
+fn a_debt_fund_is_judged_by_the_sum_it_prices_with() {
+    use engine_rs::month::pricing;
+    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
+    with_held(|s| {
+        const FUND: &str = "Cordage Debt Partners";
+        assert!(desk(s, FUND).failedM.is_none(), "the fund is shut in the fixture");
+        for _ in 0..3 {
+            month(s);
+            let (l, short) = (desk(s, FUND), pricing::short_index_of(&s.econ));
+            let px = pricing::desk_pricing(s, l);
+            let lines = l.fundCost.unwrap().0 + l.panicBps.map_or(0.0, |v| v.0) - short;
+            assert!((lines - px.fund.0).abs() < 0.01, "its lines cost {lines:.3} over the short rate in its accounts and {:.3} in its price", px.fund.0);
+            let (ask, points) = pricing::fund_partners(px.fund.0, "cordage");
+            let brings = px.cap.get("income").unwrap().0 + points;
+            assert!(brings >= ask - 0.01, "a loan at its price brings its partners {brings:.3} and they ask {ask:.3}");
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
 #[cfg(not(test))]
 fn main() {
     a_loss_leaves_capital_once_and_a_recovery_returns_it();
+    a_debt_fund_is_judged_by_the_sum_it_prices_with();
 }

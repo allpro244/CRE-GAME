@@ -187,9 +187,15 @@ pub fn fund_line_spread(e: &Econ) -> f64 {
 /// points this loan pays at closing. The bridge loan's 2 points over 3 years are more than that return asks, so it is
 /// charged nothing here; the mezzanine loan spreads its points over 7 years and is.
 fn fund_capital_charge(fund: f64, product: &str) -> f64 {
+    let (ask, points) = fund_partners(fund, product);
+    max(0.0, ask - points)
+}
+/// What a debt fund's partners ask past what its lines cost, on each dollar lent, and the points paid at closing that go
+/// toward it: both a year, in points of the loan.
+pub fn fund_partners(fund: f64, product: &str) -> (f64, f64) {
     let points_yr = 100.0 * T::get(T::PRODUCT_POINTS, product).unwrap() / (super::quote::product_by_id(product).unwrap().term_m / 12.0);
     let share = T::get(T::LENDER_CAPITAL_RATIO, "Cordage Debt Partners").unwrap();
-    max(0.0, share * max(0.0, T::FUND_RETURN_OVER_SHORT - fund) - points_yr)
+    (share * max(0.0, T::FUND_RETURN_OVER_SHORT - fund), points_yr)
 }
 /// The spread on a mezzanine loan: its lender's price for a second loan, with this loan's own points counted.
 pub fn mezz_spread(s: &GameState, p: &super::quote::Product, el: Option<f64>) -> f64 {

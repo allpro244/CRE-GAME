@@ -541,7 +541,7 @@ pub fn reuse_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market:
         .iter().all(|x| x.is_finite()) { return None; }
     let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &pf.built), pf.stab_noi, s.month.0);
     // planReuseAt: the shell keeps its structure; interiors, services and life safety are replaced
-    let hard_cost = round(pf.hard_cost * 0.58);
+    let hard_cost = round(pf.hard_cost * super::devplan::REUSE_HARD);
     let soft_cost = round(pf.soft_cost * 0.70);
     let demo = round(pf.demo * 0.30);
     let contingency = round((hard_cost + soft_cost) * T::CONTINGENCY);

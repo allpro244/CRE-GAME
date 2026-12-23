@@ -196,7 +196,9 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // these dates, and its $1M-plus minimum cheque bites on the margin —
   // measured 4.2% of 288 (main: 6.7%). The claim stays the same claim: the
   // pickiest desk quotes a few per cent of a small town's tape, not none.
-  ok(pn > 25 && pq / pn >= 0.04, `the life company quotes ${(pq / pn * 100).toFixed(1)}% of ${pn} listings at months 20 and 36, ten towns — standard buildings at a quarter point more (was 0%)`);
+  // AND 2%, NOT 4% (2026-12-23): its smallest loan is $2M in every town now (it was scaled down to a small town's
+  // buildings), and most of what these ten towns list is too small for one. It quoted 12.4% before and 2.9% after.
+  ok(pn > 25 && pq / pn >= 0.02, `the life company quotes ${(pq / pn * 100).toFixed(1)}% of ${pn} listings at months 20 and 36, ten towns — standard buildings at a quarter point more (was 0%)`);
   const qGood = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "good"), qStd = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "standard"), qWorn = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "worn");
   // ...a quarter point at the SAME advance (2026-11-18): each loan is priced on
   // the advance it writes, and the dearer coupon lets coverage carry a little

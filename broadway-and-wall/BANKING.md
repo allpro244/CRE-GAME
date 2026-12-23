@@ -423,7 +423,9 @@ runs ahead of it past 2 points (`bond_buyers_spread`). Cordage's lines cost more
 national credit shuts (`fund_line_spread`). Its partners want 4.5 points over the
 short rate, not a flat 12%, and its points at closing count toward that: on the bridge
 loan (2 points over 3 years) they cover it, on the mezzanine loan (2.5 over 7) they
-do not and the rate carries the rest (`fund_capital_charge`). Every lender's expected loss is its own record moved
+do not and the rate carries the rest (`fund_capital_charge`). Its monthly accounts hold it to
+the same sum (`fund_partners`), and its lines' cost moves with the short rate the month
+its loans' does. Every lender's expected loss is its own record moved
 toward next year's losses (`losses_ahead`: the New York Fed's CLASS model on this
 year's write-offs and the fall in prices), by the share of the loan's life they last.
 Sources are beside each number.

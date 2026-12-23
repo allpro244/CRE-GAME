@@ -802,7 +802,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                     let t_q = seeker.quality.map_or(b_score, |v| v.0);
                     let (_, term_bias, tt_ti, _) = tm::tenant_quality_terms(t_q, b_score);
                     let credit = seeker.credit.0;
-                    let term_m = round(lr::chosen_term_m(&s.econ, credit, seeker.sector.as_str())
+                    let term_m = round(lr::firm_term_m(&s.econ, &seeker)
                         * (if sf > lots::typical_suite_sf(&rec, &u) * 2.5 { 1.15 } else { 1.0 })
                         * max(0.8, 1.0 - 5.0 * max(0.0, ld::labour_slack(&s.econ))) * term_bias);
                     let hc = hr!().clone();

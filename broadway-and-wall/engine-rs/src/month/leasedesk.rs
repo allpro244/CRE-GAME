@@ -370,7 +370,7 @@ pub fn renewal_case(e: &mut Econ, rec: &ParcelRecord, h: &Holding, t: &Tenant, q
         outgrown: street::outgrown(t, ready),
         score: rent::overall_score(rec, e, Some(&use_), cond_idx),
         mkt: rent::use_rent_psf_yr(rec, e, h.condition.as_str(), &use_, cond_idx),
-        term_m: lr::chosen_term_m(e, t.credit.0, t.sector.as_str()),
+        term_m: lr::firm_term_m(e, t),
         use_,
     }
 }

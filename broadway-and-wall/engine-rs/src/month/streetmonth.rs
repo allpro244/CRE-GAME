@@ -853,7 +853,7 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
     let ks = COMM[k];
     let m = v.m;
     let q = ord(firm.quality, 50.0);
-    let term_m = lr::chosen_term_m(&s.econ, firm.credit.0, firm.sector.as_str());
+    let term_m = lr::firm_term_m(&s.econ, firm);
     enum C { P(usize), S(usize) }
     let mut tot = 0.0;
     let kp = tm::keen_pow(ks);
@@ -978,7 +978,7 @@ fn renew_in_place(s: &mut GameState, v: &View, b: &Bld, ri: usize, me: usize, t:
         let g = lr::fin_grade(tenant::tenant_fin(&mut s.econ, t));
         t.credit = JsNum(min(sized, g));
     }
-    let term_m = round(lr::chosen_term_m(&s.econ, t.credit.0, t.sector.as_str()));
+    let term_m = round(lr::firm_term_m(&s.econ, t));
     let (face, free_m) = tm::lease_shape(face0, eff, 0.0, term_m, ks, lr::renewal_refresh_share((m - ord(t.fitM, t.startM.0)) / 12.0));
     t.rentPsf = JsNum(fixed(face, 2));
     t.endM = JsNum(m + term_m + max(0.0, free_m));
@@ -1060,7 +1060,7 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
     let Some(b) = v.bld(s, ri) else { return false };
     let sc = b.sc(k);
     let qt = tm::tenant_quality_terms(ord(firm.quality, sc), sc);
-    let term_m = lr::chosen_term_m(&s.econ, firm.credit.0, firm.sector.as_str()) * qt.1;
+    let term_m = lr::firm_term_m(&s.econ, firm) * qt.1;
     let eff = match contest { Some((ce, _)) => max(pick.res, min(ce, pick.post + pick.joint)), None => tm::deal_eff(&pick.side(), sides(second).as_ref()) };
     let (face, free_m) = tm::lease_shape(max(pick.ask, eff), eff, 0.0, term_m, ks, 1.0);
     let mut lease = street::street_lease(s, v.market.as_ref(), &b.rec, b.cond, b.cond_idx, ks, pick.take, &firm.name, &firm.sector, firm.credit.0,
@@ -1210,7 +1210,7 @@ fn stay_of(s: &mut GameState, v: &View, b: &Bld, ri: usize, i: usize, t: &mut Te
     let room = v.avail(s, ri, b, k);
     if street::outgrown(t, room) { return None; }
     let take = premises(b, roll(s, ri), Some(i), t, need, s.month.0);
-    let term = lr::chosen_term_m(&s.econ, t.credit.0, t.sector.as_str());
+    let term = lr::firm_term_m(&s.econ, t);
     let o = value_of(s, v, t, v.budget(s, t, k, b.sc(k)), k, b, ri, take, term, true, true);
     if t.tasteU.is_none() { t.tasteU = Some(JsNum(fixed(o.u, 4))); firm_mut(s, ri, i).tasteU = t.tasteU; }
     Some(o)
@@ -1518,6 +1518,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let mut prev = JsMap::new();
         if let Some(fb) = s.econ.firmBooks.as_ref() { for (sec, b) in fb.0.iter() { prev.set(sec, b.emp); } }
         s.econ.tradeEmpPrev = Some(prev);
+        lr::note_trade_jobs(&mut s.econ);
     }
     let mut named: [Vec<f64>; 3] = [vec![0.0; n_ind], vec![0.0; n_ind], vec![0.0; n_ind]];
     let mut firms = vec![0.0; n_ind];
@@ -2458,7 +2459,7 @@ pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str) -> 
         if sk.from.as_deref() == Some(bbl) || avail < sk.want.0 * REQ_FIT[k] { continue; }
         let Some(firm) = firm_of_seeker(s, i) else { continue };
         fit += 1.0;
-        let term_m = lr::chosen_term_m(&s.econ, firm.credit.0, firm.sector.as_str());
+        let term_m = lr::firm_term_m(&s.econ, &firm);
         let take = min(sk.want.0, avail);
         let cap = v.capacity(s, firm.sector.as_str(), k);
         let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), pos, tm::hour_cost(&firm));

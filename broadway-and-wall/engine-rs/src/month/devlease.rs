@@ -177,7 +177,7 @@ fn write_prelease_letter(s: &mut GameState, dv: &mut super::streetmonth::DeskVie
     let mut firm = sm::firm_of_seeker(s, at)?;
     let origin = sm::origin_of(&s.econ.seekers.as_ref()?[at]);
     let credit = firm.credit.0;
-    let term_m = round(lr::chosen_term_m(&s.econ, credit, firm.sector.as_str()));
+    let term_m = round(lr::firm_term_m(&s.econ, &firm));
     let post_face = lr::current_ask_psf_yr(rec, &s.econ, h, use_);
     let post_eff = post_face * (1.0 - lr::current_package(&s.econ, h, use_));
     let cidx = h.condIdx.map(|v| v.0);
@@ -416,7 +416,7 @@ pub fn gen_anchor_tenant(s: &mut GameState, names: &mut Names, rec: &ParcelRecor
     let rent = crate::jsnum::fixed(market * super::draws::rrange(s, 0.9, 0.97), 2);
     let basis = super::street::lease_basis(&use_);
     let stop = super::signing::stop_psf_now(rec, &s.econ, h, Some(&use_));
-    let term = lr::chosen_term_m(&s.econ, credit, sector);
+    let term = lr::chosen_term_m(&s.econ, credit, Some(ind as f64), Some(super::tenant::usual_rate(&s.econ, Some(sector), credit)));
     let exp_psf = super::street::tenant_expense_psf_yr(basis, stop, term, &s.econ);
     let month = s.month.0;
     let mut t = Tenant { zSeen: None, tasteU: None, name, fid: None, ind: Some(JsNum(ind as f64)), hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None, rentBud: None,

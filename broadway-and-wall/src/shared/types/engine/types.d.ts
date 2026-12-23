@@ -3022,6 +3022,8 @@ export interface Econ {
     };
     /** Each trade's payroll last month, for the firms' month-on-month change. */
     tradeEmpPrev?: Partial<Record<string, number>>;
+    /** Each industry's jobs in the town, their slow mean: what its yearly growth is read against. */
+    indSlow?: number[];
     /** each trade's mean firm-specific sales change last month (streetRolls) */
     dzBar?: Partial<Record<string, number>>;
     /** the region's shed demand last month (streetRolls shed movers) */

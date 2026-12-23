@@ -20,3 +20,19 @@ html.godot-shell .godot-chips .map-badge { pointer-events: auto; }
 .app .toast-report .btn { flex: none; }
 .app .toast-report-x { flex: none; border: 0; background: none; color: var(--text-3); font: inherit; padding: 4px; cursor: pointer; }
 .app .toast-report-x:hover { color: var(--text); }
+
+/* walk mode (ui/WalkHud.tsx, godot/walk.ts) */
+html.walk-held, html.walk-held * { cursor: none !important; }
+.walk-dot {
+  position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; z-index: 22; pointer-events: none;
+  background: rgb(255 255 255 / 0.85); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+.walk-keys {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 22; pointer-events: none;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; max-width: 90vw; padding: 8px 16px;
+  color: #fff; background: rgb(16 18 22 / 0.62); border-radius: 999px; font: 500 12px/1.4 var(--font-ui);
+  animation: walk-keys linear both;
+}
+.walk-keys span { white-space: nowrap; }
+.walk-keys kbd { margin-right: 6px; padding: 1px 6px; border-radius: 5px; background: rgb(255 255 255 / 0.16); font: 600 11px/1.5 var(--font-ui); }
+@keyframes walk-keys { 0% { opacity: 0; } 5%, 85% { opacity: 1; } 100% { opacity: 0; } }

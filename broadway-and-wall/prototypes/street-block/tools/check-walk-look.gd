@@ -48,7 +48,7 @@ func run() -> void:
 	h.begin(t, Vector3(0, 0, 0))
 	var spots := {"the street": Vector3(0, 0, 1), "the foot of the tower": Vector3(3, 0, -5.6), "the alley": Vector3(-21.2, 0, -20), "the roof": Vector3(0, 300, -20)}
 	for name in spots:
-		h.pos = spots[name]; h.vel = Vector3.ZERO; h.state = h.GROUND; h.eye.reset()
+		h.pos = spots[name]; h.vel = Vector3.ZERO; h.state = h.GROUND; h._was = h.pos; h.at = h.pos; h.eye.reset()
 		for first in [false, true]:
 			h.eye.first = first
 			t.yaw = 0.0; t.walk_pitch = 0.0
@@ -83,7 +83,7 @@ func run() -> void:
 			print("%s, %s person: the eye moved at most %.2f m a frame" % [name, "first" if first else "third", worst] + "  " + where)
 			expect(worst < (0.05 if first else 0.62), "the eye never jumps at " + name)
 	# straight up at the foot of the tower: its top is in the picture, and nobody else is
-	h.pos = spots["the foot of the tower"]; h.eye.reset(); h.eye.first = false
+	h.pos = spots["the foot of the tower"]; h._was = h.pos; h.at = h.pos; h.eye.reset(); h.eye.first = false
 	t.yaw = 0.0
 	t.walk_pitch = h.eye.LOOK_LIMIT
 	for i in 90: h.step(1.0 / 60.0)

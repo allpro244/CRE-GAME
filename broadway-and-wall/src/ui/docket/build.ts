@@ -124,7 +124,7 @@ function urgentKey(key: string): boolean {
   if (head === "sweep" || head === "facility-sweep" || head === "workout") return true;
   if (head === "cash" || head === "cash-runway" || head === "line-over") return true;
   // A loan that will roll on its own is a notice, not an emergency.
-  if (head === "balloon") return key.includes(":near") && key.endsWith(":gap");
+  if (head === "balloon") return !key.includes(":far") && !key.endsWith(":rolls");
   if (head === "facility-balloon") return key.endsWith(":near");
   return false;
 }
@@ -298,8 +298,9 @@ export function buildDocket(
       items.push({
         key: `cure:${bbl}:${testM}`,
         cat: "capital",
-        title: `${addr(bbl)}: the lender's ${monthLabel(testM)} test will take about ${usd(need)} of your cash`,
-        sub: `Coverage (DSCR) is ${d.toFixed(2)}×, the loan requires ${loan.minDSCR.toFixed(2)}× · the loan is paid down automatically${loan.curedPaid ? ` · ${usd(loan.curedPaid)} paid here so far` : ""}`,
+        title: need > Math.max(0, game.cash) ? `${addr(bbl)}: passing the lender's ${monthLabel(testM)} test takes about ${usd(need)}, more than your cash`
+          : `${addr(bbl)}: the lender's ${monthLabel(testM)} test will take about ${usd(need)} of your cash`,
+        sub: `Coverage (DSCR) is ${d.toFixed(2)}×, the loan requires ${loan.minDSCR.toFixed(2)}× · ${need > Math.max(0, game.cash) ? "nothing is paid on its own, and the lender then keeps the building's spare cash" : "the loan is paid down automatically"}${loan.curedPaid ? ` · ${usd(loan.curedPaid)} paid here so far` : ""}`,
         bbl,
       });
     }

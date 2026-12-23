@@ -569,6 +569,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
         ? ` Automatic pay-downs are off, so the ${monthLabel(testM)} test will fail and the cash sweep starts.`
         : debt.dscr <= 0
           ? ` With nothing left after costs, no pay-down passes the ${monthLabel(testM)} test, and the lender keeps the building's spare cash.`
+          : next > Math.max(0, game.cash) ? ` The ${monthLabel(testM)} test takes about ${usd(next)} to pass and you have ${usd(Math.max(0, game.cash))} in cash. If nothing changes, nothing is paid and the lender keeps the building's spare cash.`
           : next > 0 ? ` If nothing changes, the ${monthLabel(testM)} test takes about ${usd(next)} of your cash to pay down the loan.` : "";
       out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `Coverage over the last 12 months is ${debt.dscr.toFixed(2)}×; the loan requires ${debt.minDscr.toFixed(2)}× at each quarter end.${record}${ahead}`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
     }

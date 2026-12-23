@@ -21,7 +21,7 @@ import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/s
 import type { GroundReview } from "@/shared/engineTypes";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { usd, sf } from "@/ui/format";
-import { defaultedLoan } from "@/ui/advisor";
+import { LATE_EXTENSION, defaultedLoan } from "@/ui/advisor";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -217,6 +217,9 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const couponOk = room >= loan.monthlyPmt;
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < 1;
   // the ask is used up whatever they answer, and the answer is already known (workoutMood)
+  // a first loan past its date is replaced by the firm on its own (playerworkout.rs auto_cure_if_funded)
+  const renews = w.cause === "balloon" && !w.junior && !game.noAutoCure;
+  const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate is over your limit";
   const noAsk = !mood.willExtend ? `${w.lender} would say no today, and you can ask only once.`
     : room < fee + paydown ? `More time costs ${usd(fee + paydown)}; you have ${usd(room)}.` : null;
   // one more mark on the record: do the agency and insurance lenders stop at it (pricing.rs sponsor_standing)?
@@ -289,9 +292,14 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
       {!asking && (
         <div className="hint" style={{ marginTop: 8 }}>
           {canCure
-            /* auto_cure_if_funded runs every month, before the extension is looked at */
-            ? "You can cover this today. If you still can when the month turns, it is taken from your cash and line of credit to clear the default, with or without an extension."
-            : `You are ${usd(w.cure - room)} short of clearing it.`}
+            /* playerworkout.rs tick_workouts: a bought extension runs to its date, "Ask me" pays nothing by itself, and
+               otherwise auto_cure_if_funded runs every month */
+            ? extended ? "You can cover this today. Nothing is taken before the extension ends."
+              : game.noAutoCure ? "You can cover this today. Nothing is paid until you pay it: the Debt page is set to ask you first."
+              : renews ? `You can cover this today. When the month turns your firm refinances what a lender will write and pays the rest from your cash and line of credit${limit}.`
+              : "You can cover this today. If you still can when the month turns, it is taken from your cash and line of credit to clear the default."
+            : `You are ${usd(w.cure - room)} short of clearing it.${renews && !extended ? ` When the month turns your firm takes a new loan, if a lender will write one and your cash and line of credit cover the gap${limit}.` : ""}`}
+          {w.cause === "balloon" && game.noAutoCure && !extended && (loan.extensions ?? 0) < 1 && ` ${LATE_EXTENSION}`}
         </div>
       )}
       {canAsk && !asking && (

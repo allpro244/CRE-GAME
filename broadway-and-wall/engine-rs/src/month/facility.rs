@@ -174,16 +174,18 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     super::firmops::js_sort_by(&mut out, |a, b| b.net_to_you - a.net_to_you);
     out
 }
-/// facility.ts renewalMarket: (the cheapest desk that writes the whole balance, the most anybody advances)
+/// facility.ts renewalMarket: (the cheapest desk that writes the whole balance, a floating rate beside a fixed one as
+/// balloon.rs as_fixed puts it, or else the desk that writes the most of it; the most anybody advances)
 fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (Option<FQuote>, f64) {
     let pool: Vec<String> = s.facility.as_ref().unwrap().bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
     if pool.len() < FACILITY_MIN_ASSETS { return (None, 0.0); }
     let open: Vec<FQuote> = facility_quotes(s, dv, p, snap, &pool).into_iter().filter(|x| x.available).collect();
     let base = if open.is_empty() { 0.0 } else { open.iter().fold(f64::NEG_INFINITY, |a, x| max(a, x.base)) };
     let bal = s.facility.as_ref().unwrap().balance.0;
-    let mut best: Option<FQuote> = None;
-    for x in open.iter().filter(|x| x.base >= bal) { if best.as_ref().is_none_or(|a| x.spread < a.spread) { best = Some(x.clone()); } }
-    (best, base)
+    let mut best: Option<&FQuote> = None;
+    for x in open.iter().filter(|x| x.base >= bal) { if best.is_none_or(|a| x.spread < a.spread) { best = Some(x); } }
+    if best.is_none() { for x in &open { if best.is_none_or(|a| x.base > a.base) { best = Some(x); } } }
+    (best.cloned(), base)
 }
 /// facility.ts takeFacilityRoll: (spent, cashOut, oldBal, oldRate)
 pub fn take_facility_roll(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, q: &FQuote, draw: f64) -> (f64, f64, f64, f64) {
@@ -379,36 +381,42 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         }
     } else { fac(s).arrearsMs = Some(JsNum(0.0)); }
 
-    let (value, _noi, dscr, ltv) = facility_metrics(s, dv, p, snap);
+    let (value, noi, dscr, ltv) = facility_metrics(s, dv, p, snap);
     let (min_dscr, max_ltv, origin) = { let f = s.facility.as_ref().unwrap(); (f.minDSCR.0, f.maxLTV.0, f.originM.0) };
     let holiday = q < origin + 12.0;
     let d_low = dscr.is_some_and(|d| d < min_dscr);
     let l_high = ltv.is_some_and(|l| l > max_ltv);
     let mut breached = !holiday && (d_low || l_high);
-    if breached && cr::fundable_now(s, dv, p, snap, false) > 0.0 {
-        let bal = s.facility.as_ref().unwrap().balance.0;
-        let mut target = bal;
-        if let (true, Some(d)) = (d_low, dscr) { target = min(target, bal * (d / min_dscr)); }
-        if let (true, Some(_)) = (l_high, ltv) { if value > 0.0 { target = min(target, max_ltv * value); } }
-        target = max(0.0, target);
-        let need = min(bal, (bal - target).ceil());
-        let pay = min(bal, cr::fund_cash_need(s, dv, p, snap, need, false));
-        if pay > 0.0 {
+    // as a building's loan is cured (playerloans.rs tick_loan): not where the player asked to be asked, only with the
+    // money that passes the test, and never where the buildings earn nothing, which no paydown puts right
+    let mut cash_short = None;
+    if breached && s.noAutoCure != Some(true) && !(d_low && dscr.is_some_and(|d| d <= 0.0)) {
+        let (bal, rate, io_left, years_left) = {
+            let f = s.facility.as_ref().unwrap();
+            // on the payment the test read: the last interest-only month is still interest only (signing.rs tested_payment_on)
+            let at = if q - 1.0 < f.ioUntilM.0 { q - 1.0 } else { q };
+            let (_, y) = super::signing::payment_window(at, f.originM.0, f.ioUntilM.0, f.amortYears.0);
+            (f.balance.0, f.ratePct.0, max(0.0, f.ioUntilM.0 - at), y)
+        };
+        let need = super::playerloans::cure_need(bal, &|b| facility_pmt(b, rate, io_left, years_left),
+            dscr.filter(|_| d_low).map(|_| (noi, min_dscr)), ltv.filter(|_| l_high && value > 0.0).map(|_| (value, max_ltv)));
+        let have = cr::fundable_now(s, dv, p, snap, false);
+        if need > 0.0 && have < need { cash_short = Some((need, have)); }
+        else if need > 0.0 {
+            let pay = cr::fund_cash_need(s, dv, p, snap, need, false);
             fac(s).balance = JsNum(bal - pay);
             log_principal_firm(s, -pay);
-            if pay >= need {
-                breached = false;
-                let f = fac(s);
-                f.breachedSince = None;
-                f.sweep = None;
-                let b = f.balance.0;
-                news(s, NewsItemKind::Info, format!("Cured the facility covenant with a {} paydown. Balance ${}M.", money(pay), fx(b / 1e6, 1)));
-            }
-            if s.facility.as_ref().unwrap().balance.0 <= 0.0 {
+            breached = false;
+            let f = fac(s);
+            f.breachedSince = None;
+            f.sweep = None;
+            let b = f.balance.0;
+            if b <= 0.0 {
                 s.facility = None;
                 news(s, NewsItemKind::Deal, "Facility repaid in full. Its buildings have no loan on them now.".into());
                 return out;
             }
+            news(s, NewsItemKind::Info, format!("Cured the facility covenant with a {} paydown. Balance ${}M.", money(pay), fx(b / 1e6, 1)));
         }
     }
     if breached {
@@ -423,7 +431,8 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                     (true, Some(d)) => format!("DSCR {}x, below the {}x covenant. ", fx(d, 2), fx(min_dscr, 2)),
                     _ => format!("LTV {}%, over the {}% covenant. ", fx(ltv.unwrap_or(0.0) * 100.0, 0), fx(max_ltv * 100.0, 0)),
                 };
-                news(s, NewsItemKind::Warn, format!("Facility covenant broken · {lender}: {what}Every pledged building's spare cash pays the loan down until it passes. Pay the loan down to pass sooner."));
+                let unpaid = cash_short.map_or(String::new(), |(need, have)| format!("Passing takes {} and you have {} in cash, so nothing was paid. ", money(need), money(have)));
+                news(s, NewsItemKind::Warn, format!("Facility covenant broken · {lender}: {what}{unpaid}Every pledged building's spare cash pays the loan down until it passes. Pay the loan down to pass sooner."));
             }
             Some(since) if q - since.0 == FACILITY_CURE_M => {
                 news(s, NewsItemKind::Warn, format!("The facility has failed its covenants for a year, and {lender} still takes the spare cash to pay it down. It will not call the loan while you pay on time. Pay it down or refinance to end this."));
@@ -457,13 +466,23 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     let (mat, bal) = { let f = s.facility.as_ref().unwrap(); (f.maturityM.0, f.balance.0) };
     if q >= mat && bal > 0.0 {
         let (best, base) = renewal_market(s, dv, p, snap);
+        // renewed only within the player's own limit on the rate, and once it is overdue only if he leaves defaults to his firm
+        let over = best.as_ref().and_then(|b| {
+            let f = s.facility.as_ref().unwrap();
+            let was = if let (Some(true), Some(sp)) = (f.floating, f.spread) { ir + sp.0 } else { f.ratePct.0 };
+            super::balloon::over_limit(s, was, super::balloon::as_fixed(&s.econ, b.floating, b.rate_pct))
+        });
+        let his = over.is_some() || (s.noAutoCure == Some(true) && s.facility.as_ref().unwrap().noticedM.is_some());
         let mut fee_short = 0.0;
         let mut roll: Option<(FQuote, f64)> = None;
-        if let Some(b) = &best {
+        if let Some(b) = best.as_ref().filter(|_| !his) {
+            // the whole balance and its fees out of the new loan as far as it reaches; what it does not is wired
             let gross_up = (bal / max(0.5, 1.0 - 0.01 - b.points)).ceil();
-            let rolled = max(bal, min(gross_up, b.base.floor()));
-            let wire = max(0.0, facility_fees(rolled, b.points) - (rolled - bal));
-            if wire <= 0.0 || cr::fundable_now(s, dv, p, snap, true) >= wire { roll = Some((b.clone(), rolled)); } else { fee_short = wire; }
+            let rolled = if b.base >= bal { max(bal, min(gross_up, b.base.floor())) } else { b.base.floor() };
+            let fees = facility_fees(rolled, b.points);
+            let wire = max(0.0, fees + bal - rolled);
+            if rolled > fees && (wire <= 0.0 || cr::fundable_now(s, dv, p, snap, true) >= wire) { roll = Some((b.clone(), rolled)); }
+            else if b.base >= bal { fee_short = wire; }
         }
         if let Some((rn, rolled)) = roll {
             let was_called = s.facility.as_ref().unwrap().noticedM.is_some();
@@ -474,13 +493,14 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             let mp = facility_pmt(rolled, rn.rate_pct, rn.io_m, rn.amort_years);
             let dscr_t = if mp * 12.0 > 0.0 { rn.noi / (mp * 12.0) } else { 0.0 };
             let (n, mat) = { let f = s.facility.as_ref().unwrap(); (f.bbls.len(), f.maturityM.0) };
-            news(s, NewsItemKind::Deal, format!("Facility renewed · {} · {} across {n} buildings at {}% for {} years (was {}%), {} of fees and points{}. {} a month, {}x DSCR against a {}x covenant, due {}. {}",
+            let gap = if rolled < old_bal { format!("You paid the other {} from cash and the line of credit. ", dollars(old_bal - rolled)) } else { String::new() };
+            news(s, NewsItemKind::Deal, format!("Facility renewed · {} · {} across {n} buildings at {}% for {} years (was {}%), {} of fees and points{}. {} a month, {}x DSCR against a {}x covenant, due {}. {gap}{}",
                 rn.lender, dollars(rolled), fx(rn.rate_pct, 2), crate::fmt::number_to_string(round(rn.term_m / 12.0)), fx(old_rate, 2), dollars(fees),
                 if spent > 0.0 { "" } else { " added to the loan" }, dollars(mp), fx(dscr_t, 2), fx(rn.min_dscr, 2), month_label(mat),
                 if was_called { "It is no longer overdue, and the cash sweep is lifted." } else { "" }));
             return out;
         }
-        if cr::fundable_now(s, dv, p, snap, true) >= bal {
+        if !his && cr::fundable_now(s, dv, p, snap, true) >= bal {
             let paid = cr::fund_cash_need(s, dv, p, snap, bal, true);
             log_principal_firm(s, -paid);
             s.facility = None;
@@ -494,11 +514,13 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 let f = fac(s);
                 f.noticedM = Some(JsNum(q));
                 f.sweep = Some(true);
-                let why = if fee_short > 0.0 {
+                let why = if let (Some((jump, limit)), Some(b)) = (over, &best) {
+                    format!("the best new loan is {} at {}%{}, {} points more than this one and over your limit of {}, so it was not renewed. ", b.lender, fx(b.rate_pct, 2), if b.floating { " floating" } else { "" }, fx(jump / 100.0, 2), fx(limit / 100.0, 2))
+                } else if fee_short > 0.0 {
                     format!("{} would renew it, but its fees run {} past what it will lend and you cannot pay them. ", best.as_ref().map_or("a lender", |b| b.lender), dollars(fee_short))
                 } else if base > 0.0 { format!("lenders will lend {}, {} short. ", dollars(base), dollars(gap)) } else { "no lender is offering a loan. ".into() };
-                news(s, NewsItemKind::Warn, format!("Facility due · {} outstanding and no new loan repays it: {why}{lender} demands the whole balance and sweeps the spare cash. You have {} months to refinance, {}, or sell buildings. Then a receiver sells all {n}{}.",
-                    dollars(bal), crate::fmt::number_to_string(FACILITY_CURE_M), if base > 0.0 { format!("pay it down below {}", dollars(base)) } else { "repay it".into() }, if s.facility.as_ref().unwrap().recourse { ", and you owe any shortfall" } else { "" }));
+                news(s, NewsItemKind::Warn, format!("Facility due · {} outstanding and not renewed: {why}{lender} demands the whole balance and sweeps the spare cash. You have {} months to refinance, {}, or sell buildings. Then a receiver sells all {n}{}.",
+                    dollars(bal), crate::fmt::number_to_string(FACILITY_CURE_M), if base > 0.0 && base < bal { format!("pay it down below {}", dollars(base)) } else { "repay it".into() }, if s.facility.as_ref().unwrap().recourse { ", and you owe any shortfall" } else { "" }));
             }
             Some(nm) if q - nm.0 >= FACILITY_CURE_M => {
                 let f = fac(s);

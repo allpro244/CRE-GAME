@@ -594,18 +594,18 @@ export function DebtPage() {
       </div>
       {/* THE CURE IS YOURS TO CHOOSE (owner playthrough, Nov 2026: cash was taken with no choice) */}
       {agg.bal > 0 && <div className="hint debt-choice">
-        <span>When a loan breaks a <Gloss term="covenant">covenant</Gloss>:</span>
+        <span>When a loan breaks a <Gloss term="covenant">covenant</Gloss> or is in default:</span>
         <button type="button" className={"btn btn-sm" + (!game.noAutoCure ? " btn-on" : "")} aria-pressed={!game.noAutoCure}
-          title="Your firm pays the loan down from cash by itself, just enough to pass again."
-          onClick={() => useStore.getState().setAutoCure(true)}>Pay it down</button>
+          title="Your firm pays from cash by itself, just enough to pass the test or clear the default. If your cash is not enough for that, nothing is paid."
+          onClick={() => useStore.getState().setAutoCure(true)}>Pay it</button>
         <button type="button" className={"btn btn-sm" + (game.noAutoCure ? " btn-on" : "")} aria-pressed={!!game.noAutoCure}
-          title={`Nothing is paid until you do it. Meanwhile the lender keeps that building's spare cash. After two years the loan is in default, and the lender can take the building if you miss a payment.${fac ? " The portfolio facility is always paid down from cash." : ""}`}
+          title="Nothing extra is paid until you do it, except the fee if a lender extends a loan a year past its due date. Meanwhile the lender keeps that building's spare cash. After two years of a broken covenant the loan is in default, and the lender can take the building if you miss a payment."
           onClick={() => useStore.getState().setAutoCure(false)}>Ask me</button>
       </div>}
       {/* THE STANDING INSTRUCTION. A balloon any desk will renew rolls on its
           own at maturity; this is the one condition a treasurer attaches. */}
       {agg.bal > 0 && <div className="hint debt-choice"
-        title="When a loan comes due it is replaced with the cheapest one that covers the balance, at the usual fees. It is left to you if no lender offers one, or if the rate rises by more than this.">
+        title="A loan that comes due is replaced with the cheapest one that covers it. If lenders write less, your cash and line of credit pay the difference. Over this limit it is left to you, with warnings a year, six months and a month ahead. A floating rate counts by its margin.">
         <span>Renew loans automatically unless the rate rises by more than</span>
         <select aria-label="Largest rate rise for an automatic renewal"
           value={game.debtPolicy?.rollMaxJumpBp === undefined ? "" : String(game.debtPolicy.rollMaxJumpBp)}

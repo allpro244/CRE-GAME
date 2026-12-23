@@ -26,6 +26,8 @@ const PLAN_FADE_M: f64 = 24.0;
 const REFI_FEE: f64 = 0.01;
 /// debt.ts CAP_TERM_M
 const CAP_TERM_M: f64 = 36.0;
+/// The smallest first mortgage any lender writes (actions/debt.rs refuses a smaller one in the same words).
+const MIN_NEW_LOAN: f64 = 100_000.0;
 const LADDER: [&str; 9] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage"];
 
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
@@ -145,7 +147,36 @@ fn collateral_for(p: &Product, c: &Collateral) -> f64 {
     match c.cost_cap { Some(cap) if qt::loss_class_of(p) != "junior" => min(c.value, cap), _ => c.value }
 }
 
-/// debt.ts balloonLadder: the desk that renews, what it writes, and the fee
+/// Does the coupon follow a benchmark?
+pub fn floats(l: &Loan) -> bool { l.floating.unwrap_or(l.product == "float") }
+/// A coupon beside a fixed one: a floating rate is its spread over its own benchmark, carried on the long rate that
+/// fixed loans are priced on. Today's floating coupon is under or over a fixed one with the short rate, and that
+/// says nothing about which loan is dearer.
+pub fn as_fixed(e: &Econ, floating: bool, rate_pct: f64) -> f64 {
+    if floating { rate_pct - short_index_of(e) + e.indexRate.0 } else { rate_pct }
+}
+/// The player's standing limit on a renewal (debtPolicy.rollMaxJumpBp), where the loan on offer is over it: (what the
+/// rate rises by, the limit), in basis points. Both rates as `as_fixed` puts them.
+pub fn over_limit(s: &GameState, was: f64, now: f64) -> Option<(f64, f64)> {
+    let limit = s.debtPolicy.as_ref()?.rollMaxJumpBp?.0;
+    let jump = round((now - was) * 100.0);
+    if jump > limit { Some((jump, limit)) } else { None }
+}
+/// ... for a building's loan and the new one its ladder picks. A cap on a floating loan ends with it.
+pub fn over_roll_limit(s: &GameState, old: &Loan, lad: &Ladder) -> Option<(f64, f64)> {
+    if lad.principal <= 0.0 { return None; }
+    let was = if floats(old) { s.econ.indexRate.0 + old.spread.0 } else { old.ratePct.0 };
+    over_limit(s, was, as_fixed(&s.econ, lad.product.floating, lad.rate_pct))
+}
+/// "Alden Savings & Trust at 7.90%, 2.10 points more than this loan"
+pub fn offer_words(old: &Loan, lad: &Ladder, jump: f64) -> String {
+    let (fx, mixed) = (crate::fmt::to_fixed, lad.product.floating != floats(old));
+    format!("{} at {}%{}, {} points more than this loan{}", lad.product.lender, fx(lad.rate_pct, 2), if lad.product.floating { " floating" } else { "" },
+        fx(jump / 100.0, 2), if mixed { " once fixed and floating are put on the same footing" } else { "" })
+}
+
+/// debt.ts balloonLadder: the desk that renews, what it writes (nothing under the smallest loan written), at the rate
+/// the player would sign, and what that loan costs: nothing where there is none
 pub struct Ladder { pub fee: f64, pub product: Product, pub principal: f64, pub rate_pct: f64, pub guarantor: f64, pub coll: Collateral }
 pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord, balance: f64) -> Ladder {
     let coll = debt_collateral(s, dv, p, snap, h, rec);
@@ -156,24 +187,25 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     let ladder: Vec<Product> = ids.iter().map(|id| qt::product_by_id(id).unwrap())
         .filter(|pr| pq::product_open(s, pr) && qt::window_open(s, pr) && pq::condition_ok(pr, Some(cond), spec)).collect();
     let klass = Some(coll.quote_class.as_str());
-    let sized: Vec<(Product, f64, f64)> = ladder.iter().map(|pr| {
+    // (the sheet, what it writes, its rate, what it costs a year all in over its own benchmark)
+    let sized: Vec<(Product, f64, f64, f64)> = ladder.iter().map(|pr| {
         let q = pq::quote(s, pr, collateral_for(pr, &coll), coll.noi, klass, coll.stab, Some(cond), Some(guarantor), Some(coll.value));
         let (pp, r) = (q.principal, q.rate_pct);
-        (*pr, round(pp * coll.hair), r)
-    }).collect();
-    let mut pick: Option<(Product, f64, f64)> = None;
-    for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| qt::spread_of(s, x.0.id, x.2) < qt::spread_of(s, a.0.id, a.2)) { pick = Some(*x); } }
+        (*pr, round(pp * coll.hair), r, qt::spread_of(s, pr.id, super::buy::all_in_cost_pct(pr, r)))
+    }).filter(|x| x.1 >= MIN_NEW_LOAN).collect();
+    let mut pick: Option<(Product, f64, f64, f64)> = None;
+    for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| x.3 < a.3) { pick = Some(*x); } }
     if pick.is_none() { for x in &sized { if pick.as_ref().is_none_or(|a| x.1 > a.1) { pick = Some(*x); } } }
-    let (product, principal, rate_pct) = match pick {
-        Some(x) => x,
-        None => {
-            let pr = qt::products().next().unwrap();
-            let r = pq::quote(s, &pr, coll.value, coll.noi, klass, coll.stab, Some(cond), None, None).rate_pct;
-            (pr, 0.0, r)
-        }
+    let Some((product, principal, sheet_pct, _)) = pick else {
+        let pr = qt::products().next().unwrap();
+        let rate_pct = pq::quote(s, &pr, coll.value, coll.noi, klass, coll.stab, Some(cond), None, None).rate_pct;
+        return Ladder { fee: 0.0, product: pr, principal: 0.0, rate_pct, guarantor, coll };
     };
+    let rate_pct = terms(s, &product, coll.value, coll.noi, coll.hair, Some(cond), klass, coll.stab, Some(guarantor), spec, None).map_or(sheet_pct, |t| t.1);
     let points = T::get(T::PRODUCT_POINTS, product.id).unwrap_or(0.0);
-    let fee = round(balance * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(balance) } else { 0.0 };
+    // as the refinance card costs a loan (refi.rs refi_cost): the points and the cap on what is written
+    let fee = if principal >= balance { round(balance * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(balance) } else { 0.0 } }
+        else { round(balance * REFI_FEE) + round(principal * points) + if product.floating { rivaldebt::cap_premium_on(principal) } else { 0.0 } };
     Ladder { fee, product, principal, rate_pct, guarantor, coll }
 }
 
@@ -196,17 +228,23 @@ pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, c
     }
     out
 }
-/// debt.ts originate: the note the player signs, at the coupon the other offers hold it to
+/// What the player signs on a sheet: (the principal, the coupon the other offers hold it to, those offers)
 #[allow(clippy::too_many_arguments)]
-pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Option<Loan> {
+fn terms(s: &GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Option<(f64, f64, Vec<Contest>)> {
     if !pq::product_open(s, product) || !qt::window_open(s, product) || !pq::condition_ok(product, condition, spec) { return None; }
     let fq = pq::quote(s, product, price, noi_yr, klass, stab, condition, guarantor, appraisal);
     let (full_p, full_r) = (fq.principal, fq.rate_pct);
     let principal = round(full_p * max(0.0, min(1.0, lev)));
-    if principal < 100_000.0 { return None; }
+    if principal < MIN_NEW_LOAN { return None; }
     let offers = player_offers(s, product, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal);
     let won = Contest { lender: product.lender, product: product.id, rate_pct: full_r, principal, room: None };
     let rate = qt::matched_rate(s, &won, &offers, principal, price, klass);
+    Some((principal, rate, offers))
+}
+/// debt.ts originate: the note the player signs, at the coupon the other offers hold it to
+#[allow(clippy::too_many_arguments)]
+pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> Option<Loan> {
+    let (principal, rate, offers) = terms(s, product, price, noi_yr, lev, condition, klass, stab, guarantor, spec, appraisal)?;
     let pmt = scheduled_payment(principal, rate, product.io_m > 0.0, product.amort_years);
     let month = s.month.0;
     let short = short_index_of(&s.econ);

@@ -63,7 +63,7 @@ const monthsOf = (g, bbl, n, log) => {
 console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
 
 // ---- scenario A: a serviced balloon file, a desk with capital — after a year of
-// holdover the desk documents the extension itself, once.
+// holdover the desk documents the extension itself.
 {
   const { g: g0, bbl } = setUp(4242);
   let g = structuredClone(g0);
@@ -98,18 +98,18 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
   const extended = !!h2?.loan && h2.loan.maturityM > g.month && (h2.loan.extensions ?? 0) === 1;
   check(extended, `after twelve serviced months the desk documented an extension (${extended ? `to m${h2.loan.maturityM} from m${mat0}, ${rate0}% → ${h2.loan.ratePct}%` : log.join(" | ")})`);
   if (extended) {
-    check(h2.loan.ratePct > rate0, "an extension re-prices up");
+    check(h2.loan.ratePct >= rate0, "an extension never lowers the rate (a sound bank leaves it, the others raise it)");
     check(h2.loan.sweep === true, "extended paper is swept paper");
     check(h2.loan.balance <= bal0 * 1.03 + 1, `the fee, if capitalised, is a point or two (${(h2.loan.balance / bal0 * 100 - 100).toFixed(2)}%)`);
     const interest = (h2.loan.balance * h2.loan.ratePct) / 100 / 12;
     check(h2.loan.monthlyPmt + 1 >= interest * 0.999, "the re-priced cheque covers the re-priced interest");
     check(!!w2 && w2.stage === "forbearance" && w2.decideM === h2.loan.maturityM, `the file reads forbearance to the new maturity (${w2?.stage} → m${w2?.decideM})`);
-    check(E.requestForbearance(g, parcels, bbl).err !== undefined, "the borrower cannot ask for a second extension on top of it");
-    // ride it out: at the extended maturity the note is an ordinary balloon again — renewed by a desk, filed on, or gone; never extended twice
+    check(E.requestForbearance(g, parcels, bbl).err !== undefined, "the borrower cannot ask again on the same default");
+    // ride it out: at the extended maturity the note is an ordinary balloon again — renewed by a desk, filed on, or gone; never extended a third time
     const until = h2.loan.maturityM - g.month + 15;
     g = monthsOf(g, bbl, until, log);
     const h3 = g.holdings[bbl]; const w3 = g.workouts?.[bbl];
-    check(!h3?.loan || (h3.loan.extensions ?? 0) <= 1, `never extended twice (${!h3?.loan ? "note gone" : `ext ${h3.loan.extensions ?? 0}, mat m${h3.loan.maturityM}, file ${w3?.stage ?? "-"}`})`);
+    check(!h3?.loan || (h3.loan.extensions ?? 0) <= 2, `never extended more than twice (${!h3?.loan ? "note gone" : `ext ${h3.loan.extensions ?? 0}, mat m${h3.loan.maturityM}, file ${w3?.stage ?? "-"}`})`);
     check(!h3?.loan || h3.loan.maturityM > g.month - 14 || w3?.stage === "foreclosure", `at the extended maturity something happened (${!h3?.loan ? "gone" : `mat m${h3.loan.maturityM} at m${g.month}, file ${w3?.stage ?? "-"}, renewed ${h3.loan.renewedM ?? "-"}`})`);
   }
   const v = E.checkInvariants(g, parcels).filter((x) => x.code === "balloon");
@@ -130,7 +130,7 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
   check(!h2?.loan || h2.loan.maturityM > g.month - 14 || w?.stage === "foreclosure", `nothing sits past maturity unfiled (${log.slice(-2).join(" | ")})`);
 }
 
-// ---- scenario C: a FILED balloon past its holdover year, on its one extension,
+// ---- scenario C: a FILED balloon past its holdover year, on its last extension,
 // whose coupon becomes fundable. Paying interest does not retire a principal that
 // fell due: both pull-backs (the monthly tick and the July docket) used to return
 // it to notice, 13+ months past maturity with neither an extension nor a filing —
@@ -143,7 +143,7 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
     const g = structuredClone(g0);
     const h = g.holdings[bbl];
     h.loan.maturityM = g.month - monthsPast;
-    h.loan.extensions = 1;
+    h.loan.extensions = 2;
     h.loan.ioUntilM = g.month + 120;
     h.loan.monthlyPmt = Math.round((h.loan.balance * h.loan.ratePct) / 100 / 12);
     E.openWorkout(g, bbl, "balloon", Math.round(h.loan.balance * 1.01));
@@ -161,7 +161,7 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
     const late = filed(13);
     check(E.couponFundable(late.g, parcels, late.h), `${name}: the coupon is fundable (the case under test)`);
     run(late.g);
-    check(late.g.workouts?.[late.bbl]?.stage === "foreclosure", `${name}: 13 months past maturity on its one extension, it stays filed (${late.g.workouts?.[late.bbl]?.stage ?? "no file"})`);
+    check(late.g.workouts?.[late.bbl]?.stage === "foreclosure", `${name}: 13 months past maturity on its last extension, it stays filed (${late.g.workouts?.[late.bbl]?.stage ?? "no file"})`);
     const early = filed(8);
     run(early.g);
     check(early.g.workouts?.[early.bbl]?.stage === "notice", `${name}: 8 months past, inside the holdover year, a fundable coupon still pulls it back (${early.g.workouts?.[early.bbl]?.stage ?? "no file"})`);

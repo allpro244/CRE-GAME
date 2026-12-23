@@ -52,18 +52,23 @@ pub fn note_loan_closed(s: &mut GameState, rec: Option<CreditRecord>, term_m: f6
 fn single_name_cap(kind: LenderKind) -> f64 {
     match kind { LenderKind::Bank => 0.12, LenderKind::Life => 0.30, LenderKind::Conduit => 0.30, _ => 0.35 }
 }
-/// debt.ts nameLimit: the most one desk may hold against one borrower.
-pub fn name_limit(l: &Lender) -> f64 { name_limit_at(&l.name, l.kind, l.capital.0, l.book.0) }
-/// debt.ts nameLimit with its `book` argument: a desk's one-borrower limit on a book of `book`.
-pub fn name_limit_at(name: &str, kind: LenderKind, capital: f64, book: f64) -> f64 {
-    if T::get(T::LENDER_PARENT, name).is_some() { return f64::INFINITY; }
-    if kind == LenderKind::Bank { return T::LEGAL_LENDING_LIMIT * max(0.0, capital) / T::BANK_CRE_SHARE; }
+/// The most one lender holds against one borrower, whoever the borrower is.
+pub fn name_limit(s: &GameState, l: &Lender) -> f64 { name_limit_at(s, &l.name, l.kind, l.capital.0, l.book.0) }
+/// `name_limit` at a capital and a book of loans: a local bank's own limit is three quarters of the law's (15% of the
+/// whole bank's capital), a national bank's is its biggest loan, and a lender that sells its loans on or has a parent
+/// behind it has none.
+pub fn name_limit_at(s: &GameState, name: &str, kind: LenderKind, capital: f64, book: f64) -> f64 {
+    if T::get(T::LENDER_PARENT, name).is_some() {
+        let most = quote::products().filter(|p| p.lender == name).fold(0.0, |a, p| max(a, p.max_loan));
+        return if most > 0.0 { round(most * super::playerquote::size_area_scale(s) * s.econ.cpi.map_or(1.0, |v| v.0)) } else { f64::INFINITY };
+    }
+    if kind == LenderKind::Bank { return T::HOUSE_LIMIT_SHARE * T::LEGAL_LENDING_LIMIT * max(0.0, capital) / T::BANK_CRE_SHARE; }
     max(0.0, book) * single_name_cap(kind)
 }
 pub fn target_capital(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name).unwrap_or(0.1) }
 fn at_opening(s: &GameState, opening: bool) -> bool { opening || s.month.0 == 0.0 }
-fn room_of(l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 {
-    let name_room = name_limit(l) - exposure;
+fn room_of(s: &GameState, l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 {
+    let name_room = name_limit(s, l) - exposure;
     let room = if opening { l.book.0 * 0.75 - on_desk } else { l.capital.0 / max(0.01, target_capital(&l.name)) - l.book.0 };
     min(name_room, room)
 }
@@ -110,9 +115,13 @@ pub fn desk_with_room(s: &GameState, obligor: &str, amount: f64, opening: bool) 
     for l in s.lenders.as_deref().unwrap_or(&[]) {
         if l.failedM.is_some() { continue; }
         let a = acc.iter().find(|a| a.0 == l.name).unwrap();
-        if room_of(l, a.1, a.2, opening) >= amount { return true; }
+        if room_of(s, l, a.1, a.2, opening) >= amount { return true; }
     }
     false
+}
+/// Whether the lender named has room for `amount` more to this borrower.
+pub(super) fn named_desk_has_room(s: &GameState, lender: &str, obligor: &str, amount: f64) -> bool {
+    s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == lender).is_none_or(|l| desk_room(s, l, obligor, false) >= amount)
 }
 /// deskRoom: what one desk still has room to lend this borrower.
 pub fn desk_room(s: &GameState, l: &Lender, obligor: &str, opening: bool) -> f64 {
@@ -143,16 +152,66 @@ pub(super) fn desk_room_with_rows(s: &GameState, l: &Lender, obligor: &str, open
     for j in room::jobs_of(s, obligor) {
         if j.lender.as_deref() == Some(l.name.as_str()) { exposure += j.debt.map_or(0.0, |v| v.0); }
     }
-    room_of(l, on_desk, exposure, opening)
+    room_of(s, l, on_desk, exposure, opening)
 }
 /// deskRooms: every desk's room for this borrower, off one walk.
-fn desk_rooms(s: &GameState, obligor: &str, opening: bool) -> Vec<f64> {
+pub(super) fn desk_rooms(s: &GameState, obligor: &str, opening: bool) -> Vec<f64> {
     let opening = at_opening(s, opening);
     let acc = desk_sums(s, obligor, false, opening);
     s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| {
         if l.failedM.is_some() { return 0.0; }
         let a = acc.iter().find(|a| a.0 == l.name).unwrap();
-        room_of(l, a.1, a.2, opening)
+        room_of(s, l, a.1, a.2, opening)
+    }).collect()
+}
+
+/// What a lender gets back when the loan `old` is paid off: its share of the balance.
+fn paid_back(l: &Lender, old: Option<&CityLoan>) -> f64 {
+    old.filter(|x| x.lender == l.name && x.heldBy.is_none() && l.failedM.is_none()).map_or(0.0, |x| x.balance.0 * x.share.map_or(1.0, |v| v.0))
+}
+
+/// The most any one lender will lend this borrower on a building, up to `max_ltv` of its value, and what held it there.
+/// It is what the closing can really get (`pick_desk`): every open lender's own quote on this class and condition, no
+/// more than it has left to lend and no less than its smallest loan.
+pub fn most_lent(s: &GameState, obligor: &str, value: f64, noi_yr: f64, max_ltv: f64, o: Ask, old: Option<&CityLoan>) -> (f64, &'static str) {
+    let ls = s.lenders.as_deref().unwrap_or(&[]);
+    let rooms: Vec<f64> = desk_rooms(s, obligor, o.opening).into_iter().zip(ls).map(|(r, l)| r + paid_back(l, old)).collect();
+    let (most, why, _) = most_lent_in(s, &rooms, value, noi_yr, max_ltv, o);
+    (most, why)
+}
+/// `most_lent` to roll the loan `x` of a firm whose room with each lender is `rooms`, to `max_ltv` of the building.
+pub(super) fn most_rolled(s: &GameState, rooms: &[f64], x: &CityLoan, grade: &str, value: f64, noi_yr: f64, max_ltv: f64) -> f64 {
+    let ls = s.lenders.as_deref().unwrap_or(&[]);
+    let rooms: Vec<f64> = rooms.iter().zip(ls).map(|(r, l)| r + paid_back(l, Some(x))).collect();
+    most_lent_in(s, &rooms, value, noi_yr, max_ltv, Ask { klass: Some(&x.klass), condition: Some(grade), ..Default::default() }).0
+}
+/// `most_lent` where each lender's room for the borrower is known, with the lender's place on the list.
+pub(super) fn most_lent_in(s: &GameState, rooms: &[f64], value: f64, noi_yr: f64, max_ltv: f64, o: Ask) -> (f64, &'static str, Option<usize>) {
+    let ask = round(max_ltv * value);
+    let (mut best, mut why, mut who) = (0.0, "advance rate", None);
+    let ls = s.lenders.as_deref().unwrap_or(&[]);
+    for p in quote::sheets_for(noi_yr, o.klass).filter(|p| !(o.standing && p.bridge)) {
+        let Some(k) = ls.iter().position(|l| l.name == p.lender) else { continue };
+        if ls[k].failedM.is_some() || !(min(ask, rooms[k]) > best) || !quote::window_open(s, &p) || !quote::takes_condition(&p, o.condition) { continue; }
+        let (most, _, test) = quote::street_quote_why(s, &p, value, max(0.0, noi_yr), o.klass, if p.bridge { o.stab } else { None }, o.condition);
+        let take = min(ask, min(most, rooms[k]));
+        if !(take > best) || take < quote::loan_min(s, &p) { continue; }
+        (best, why, who) = (take, if take == ask { "their own covenant" } else if take < most { "what the lender has left to lend them" } else { test }, Some(k));
+        if best == ask { break; }
+    }
+    // (a buyer counts on the debt fund only where no other lender writes, as it bids: dealview.rs)
+    if o.standing && !(best > 0.0) { return most_lent_in(s, rooms, value, noi_yr, max_ltv, Ask { standing: false, ..o }); }
+    (best.floor(), why, who)
+}
+/// What each building of a book sold as one would borrow, on its own share of the price: no lender lends past what it
+/// has left over the lot. Items are (value, income, class, condition).
+pub(super) fn package_loans(s: &GameState, id: &str, max_ltv: f64, items: &[(f64, f64, Option<&str>, Option<&str>)]) -> Vec<f64> {
+    let mut rooms = desk_rooms(s, id, false);
+    items.iter().map(|&(v, noi, klass, condition)| {
+        if !(noi > 0.0) { return 0.0; }
+        let (loan, _, who) = most_lent_in(s, &rooms, v, noi, min(1.0, max_ltv), Ask { klass, condition, ..Default::default() });
+        if let Some(k) = who { rooms[k] -= loan; }
+        loan
     }).collect()
 }
 
@@ -163,57 +222,124 @@ pub fn rel_discount_at(s: &GameState, p: &Product, rec: Option<&CreditRecord>) -
     if v == 0.0 { 0.0 } else { -v }
 }
 
+/// The banks that already lend to a borrower and are paid on time, off its loans as (lender, in trouble).
+#[derive(Default)]
+pub struct Regular<'a>(Vec<(&'a str, bool)>);
+impl<'a> Regular<'a> {
+    fn of(loans: impl Iterator<Item = (&'a str, bool)>) -> Self {
+        let mut on: Vec<(&str, bool)> = Vec::new();
+        for (lender, bad) in loans {
+            match on.iter_mut().find(|x| x.0 == lender) { Some(x) => x.1 |= bad, None => on.push((lender, bad)) }
+        }
+        Regular(on)
+    }
+    /// A competing firm's.
+    pub fn firm(s: &'a GameState, id: &str) -> Self {
+        Self::of(s.cityLoans.iter().flat_map(|l| &l.0).map(|(_, x)| x).filter(|x| x.obligorId == id && x.heldBy.is_none() && x.balance.0 > 0.0)
+            .map(|x| (x.lender.as_str(), x.dflt == Some(true) || x.arrearsMs.is_some_and(|v| v.0 > 0.0))))
+    }
+    /// A private owner's.
+    pub fn owner(s: &'a GameState, id: &str) -> Self {
+        Self::of(s.streetLoans.iter().flat_map(|l| &l.0).map(|(_, x)| x).filter(|x| x.holderId == id && x.balance.0 > 0.0)
+            .map(|x| (x.lender.as_str(), x.dflt == Some(true) || x.arrearsMs.0 > 0.0)))
+    }
+    /// Yours: your mortgages and your loan across several buildings.
+    pub fn you(s: &'a GameState) -> Self {
+        let trouble = |bbl: &str| s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some());
+        let deeds = s.holdings.0.iter().filter_map(|(b, h)| h.loan.val().map(|l| (b, l))).filter(|(_, l)| l.balance.0 > 0.0)
+            .map(|(b, l)| (l.holder.as_deref().or_else(|| quote::product_by_id(&l.product).map(|p| p.lender)).unwrap_or(""), l.dflt == Some(true) || trouble(b) || l.arrearsMs.is_some_and(|v| v.0 > 0.0)));
+        let line = s.facility.iter().filter(|f| f.balance.0 > 0.0).map(|f| (f.lender.as_str(), f.accelM.is_some() || f.arrearsMs.is_some_and(|v| v.0 > 0.0)));
+        Self::of(deeds.chain(line))
+    }
+    /// What `lender` takes off its rate for it, in points.
+    pub fn off(&self, lender: &str) -> f64 {
+        if T::get(T::LENDER_KIND, lender) == Some("bank") && self.0.iter().any(|x| x.0 == lender && !x.1) { T::REPEAT_BORROWER_OFF } else { 0.0 }
+    }
+}
+
 /// What a firm asks the desks for.
 #[derive(Clone, Copy, Default)]
-pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<f64>, pub condition: Option<&'a str>, pub opening: bool, pub record: bool }
+pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<f64>, pub condition: Option<&'a str>, pub opening: bool, pub record: bool,
+    /// a purchase: the debt fund is asked only where no other lender writes
+    pub standing: bool,
+    /// the years it means to keep the building from here (none given: HOLD_YR)
+    pub hold_yr: Option<f64> }
 /// The desk that writes a loan, its coupon, term and sheet.
 #[derive(Clone, Debug)]
-pub struct Origination { pub lender: String, pub rate_pct: f64, pub term_m: f64, pub product: String }
+pub struct Origination { pub lender: String, pub rate_pct: f64, pub term_m: f64, pub product: String, /** what it lends */ pub amount: f64 }
 
-/// rivalDebt.ts pickDesk (on shopLoan): the cheapest desk that writes the whole amount with room for it,
-/// held to the runner-up's term sheet; else the one quoting most with room; else the roomiest.
-pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Origination {
+/// The years a firm means to keep a building from here: its fund's plan less what is gone of it, HOLD_YR where it has none.
+pub fn hold_left_yr(s: &GameState, r: &Rival, bbl: &str) -> f64 {
+    let gone = r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(0.0, |m| max(0.0, s.month.0 - m.0) / 12.0);
+    match super::mind::mind_of(s, r).holdYears { crate::state::Nullable::Val(y) => max(1.0, y.0 - gone), _ => T::HOLD_YR }
+}
+/// What a firm pays to pay off the loan on a building before its time, on the loan's own terms: as you and the private
+/// owners do (holderfloor::prepay_penalty).
+pub fn exit_penalty(s: &GameState, r: &Rival, bbl: &str) -> f64 {
+    let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == r.id && x.balance.0 > 0.0) else { return 0.0 };
+    let Some(p) = x.product.as_deref().and_then(quote::product_by_id) else { return 0.0 };
+    let (kind, lock) = (T::get(T::PRODUCT_PREPAY, p.id).unwrap_or("open"), T::get(T::PRODUCT_PREPAY_M, p.id).unwrap_or(0.0));
+    if kind == "open" || !(lock > 0.0) { return 0.0; }
+    super::holderfloor::prepay_penalty(kind, min(x.originM.0 + lock, x.maturityM.0 - T::OPEN_BEFORE_MATURITY_M), x.balance.0, x.ratePct.0, x.spread.is_some() || p.floating, s.month.0, &s.econ)
+}
+
+/// The cheapest lender that writes the whole amount with room for it, held to the runner-up's term sheet; where none
+/// does, the one that will write the most, for that much; nothing where no lender writes at all. (The opening's books
+/// are what they are: a loan on them is always somebody's.)
+pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Option<Origination> {
     let rooms = desk_rooms(s, obligor, o.opening);
-    pick_desk_in(s, &rooms, amount, value, noi_yr, o, credit)
+    pick_desk_in(s, obligor, &rooms, amount, value, noi_yr, o, credit)
 }
 /// pick_desk where each desk's room for the borrower is known (`desk_rooms`).
-fn pick_desk_in(s: &mut GameState, rooms: &[f64], amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Origination {
-    struct C { lender: &'static str, product: &'static str, rate_pct: f64, term_m: f64, principal: f64, room: f64, writes: bool }
+fn pick_desk_in(s: &mut GameState, obligor: &str, rooms: &[f64], amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Option<Origination> {
+    struct C { lender: &'static str, product: &'static str, rate_pct: f64, term_m: f64, principal: f64, room: f64, writes: bool, over: f64 }
     let lenders: Vec<String> = s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| l.name.clone()).collect();
     let room_by = |name: &str| lenders.iter().position(|n| n == name).map_or(f64::NAN, |i| rooms[i]);
     let file_off = |s: &GameState, product: &str| quote::product_by_id(product).map_or(0.0, |p| rel_discount_at(s, &p, credit));
     let st: &GameState = s;
-    let offers: Vec<C> = quote::desk_quotes(st, value, noi_yr, o.klass, o.stab, o.condition).into_iter().map(|c| {
+    let regular = Regular::firm(st, obligor);
+    let hold = o.hold_yr.unwrap_or(T::HOLD_YR);
+    let offers: Vec<C> = quote::desk_quotes_for(st, value, noi_yr, o.klass, o.stab, o.condition, hold).into_iter().map(|c| {
+        let p = quote::product_by_id(c.product).unwrap();
         let take = min(amount, c.principal);
         let base = if value > 0.0 && take < c.principal * 0.995 {
-            min(c.rate_pct, super::dealview::street_rate_at(st, &quote::product_by_id(c.product).unwrap(), take / value, o.klass))
+            min(c.rate_pct, super::dealview::street_rate_at(st, &p, take / value, o.klass))
         } else { c.rate_pct };
-        let rate_pct = max(0.05, base - file_off(st, c.product));
+        let rate_pct = max(0.05, base - file_off(st, c.product) - regular.off(c.lender));
         let room = room_by(c.lender);
-        C { lender: c.lender, product: c.product, rate_pct, term_m: c.term_m, principal: c.principal, room, writes: c.principal >= amount * 0.98 && room >= amount }
+        let writes = c.principal >= amount * 0.98 && room >= amount && amount >= quote::loan_min(st, &p);
+        // (what it costs to leave is read off the coupon this borrower is charged)
+        let over = if rate_pct == c.rate_pct { c.over } else { quote::over_of(st, &p, rate_pct, hold) };
+        C { lender: c.lender, product: c.product, rate_pct, term_m: c.term_m, principal: c.principal, room, writes, over }
     }).collect();
     let mut writers: Vec<&C> = offers.iter().filter(|c| c.writes).collect();
     // V8's own order (firmops::js_sort_by): a NaN coupon or room off a NaN in the book is ordered as the TypeScript orders it
-    super::firmops::js_sort_by(&mut writers, |a, b| quote::spread_of(st, a.product, a.rate_pct) - quote::spread_of(st, b.product, b.rate_pct));
+    super::firmops::js_sort_by(&mut writers, |a, b| (quote::spread_of(st, a.product, a.rate_pct) + a.over) - (quote::spread_of(st, b.product, b.rate_pct) + b.over));
     if let Some(best) = writers.first() {
-        let contest = |c: &C| quote::Contest { lender: c.lender, product: c.product, rate_pct: c.rate_pct, principal: c.principal, room: Some(c.room) };
+        let contest = |c: &C| quote::Contest { lender: c.lender, product: c.product, rate_pct: c.rate_pct, principal: c.principal, room: Some(c.room), over: c.over };
         let ws: Vec<quote::Contest> = writers.iter().map(|c| contest(c)).collect();
         let won = quote::Contest { rate_pct: quote::matched_rate(st, &contest(best), &ws, amount, value, o.klass), ..contest(best) };
-        let out = Origination { lender: won.lender.to_string(), rate_pct: won.rate_pct, term_m: best.term_m, product: won.product.to_string() };
+        let out = Origination { lender: won.lender.to_string(), rate_pct: won.rate_pct, term_m: best.term_m, product: won.product.to_string(), amount };
         if o.record {
             let all: Vec<quote::Contest> = offers.iter().map(|c| contest(c)).collect();
             quote::note_competition(s, &won, &all, amount, value, o.klass);
         }
-        return out;
+        return Some(out);
     }
-    let of = |c: &C| Origination { lender: c.lender.to_string(), rate_pct: c.rate_pct, term_m: c.term_m, product: c.product.to_string() };
+    let of = |c: &C, amount: f64| Some(Origination { lender: c.lender.to_string(), rate_pct: c.rate_pct, term_m: c.term_m, product: c.product.to_string(), amount });
+    if !at_opening(st, o.opening) {
+        let lends = |c: &C| min(amount, min(c.principal, c.room)).floor();
+        let mut some: Vec<&C> = offers.iter().filter(|c| lends(c) > 0.0 && lends(c) >= quote::product_by_id(c.product).map_or(0.0, |p| quote::loan_min(st, &p))).collect();
+        super::firmops::js_sort_by(&mut some, |a, b| lends(b) - lends(a));
+        return some.first().and_then(|c| of(c, lends(c)));
+    }
     let mut roomy: Vec<&C> = offers.iter().filter(|c| c.room >= amount).collect();
     super::firmops::js_sort_by(&mut roomy, |a, b| b.principal - a.principal);
-    if let Some(c) = roomy.first() { return of(c); }
+    if let Some(c) = roomy.first() { return of(c, amount); }
     if !offers.is_empty() {
         let mut cs: Vec<&C> = offers.iter().collect();
         super::firmops::js_sort_by(&mut cs, |a, b| b.room - a.room);
-        return of(cs[0]);
+        return of(cs[0], amount);
     }
     // every window shut: the desk with the most room, at the street's coupon for its benchmark
     let ls = s.lenders.as_deref().unwrap_or(&[]);
@@ -223,7 +349,7 @@ fn pick_desk_in(s: &mut GameState, rooms: &[f64], amount: f64, value: f64, noi_y
     let fallback = quote::product_by_id(if noi_yr > 0.0 { "harbor" } else { "land" }).unwrap();
     let lender = best.map_or(fallback.lender.to_string(), |l| l.name.clone());
     let spread = match best { Some(l) => pricing::live_spread(&pricing::desk_px_of(s, &l.name), "income", None), None => quote::product_spread(s, &fallback, None, None) };
-    Origination { rate_pct: max(0.05, pricing::bank_rate_pct(s.econ.indexRate.0, spread, 0.0, 0.0, 0.0) - file_off(s, fallback.id)), lender, term_m: fallback.term_m, product: fallback.id.to_string() }
+    Some(Origination { rate_pct: max(0.05, pricing::bank_rate_pct(s.econ.indexRate.0, spread, 0.0, 0.0, 0.0) - file_off(s, fallback.id)), lender, term_m: fallback.term_m, product: fallback.id.to_string(), amount })
 }
 
 fn points_of(p: Option<&Product>) -> f64 { p.and_then(|p| T::get(T::PRODUCT_POINTS, p.id)).unwrap_or(0.0) }
@@ -236,32 +362,52 @@ pub fn product_cost(product: Option<&str>, borrowed: f64, refi_balance: f64) -> 
     round(borrowed * points_of(p.as_ref()) + refi_balance * T::REFI_FEE) + if p.is_some_and(|p| p.floating) { cap_premium_on(base) } else { 0.0 }
 }
 
-/// originateRow: a first mortgage on the deed (a refinancing of any loan of the firm's already on it).
-pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, backdate: bool) -> bool {
+/// originateRow: a first mortgage on the deed (a refinancing of any loan of the firm's already on it). Returns what a
+/// lender will put up of `amount`, 0 where none will.
+pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, backdate: bool) -> f64 {
     let amount = round(amount);
-    if !(amount > 0.0) { return false; }
+    if !(amount > 0.0) { return 0.0; }
+    let prior = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[i].id).map_or(0.0, |x| x.balance.0);
+    max(0.0, write_row(s, i, bbl, prior + amount, prior, value, noi_yr, o, backdate) - prior)
+}
+/// A firm's finished job's loan paid off by a new mortgage for all of it; where no lender writes that, its construction
+/// lender's own loan runs on, on the terms yours does (devmonth.rs).
+pub fn takeout_row(s: &mut GameState, i: usize, bbl: &str, debt: f64, holder: &str, value: f64, noi_yr: f64, o: Ask) {
+    if write_row(s, i, bbl, debt, debt, value, noi_yr, o, false) > 0.0 { return; }
+    let (m, id) = (s.month.0, s.rivals[i].id.clone());
+    let row = CityLoan {
+        modM: None, dflt: None, bbl: bbl.to_string(), lender: holder.to_string(), obligorId: id, balance: JsNum(debt),
+        ratePct: JsNum(fixed(s.econ.indexRate.0 + super::devmonth::MINI_PERM_SPREAD, 2)), originM: JsNum(m), maturityM: JsNum(m + super::devmonth::MINI_PERM_TERM_M),
+        origValue: JsNum(round(max(value, 1.0))), klass: o.klass.unwrap_or("land").to_string(), status: CityLoanStatus::Current, product: None, arrearsMs: None, heldBy: None,
+        spread: None, cap: None, whyId: None, covTrip: None, cleanQs: None, share: None, extensions: None,
+    };
+    s.cityLoans.as_mut().unwrap().set(bbl, row);
+    sync_debt(s, i);
+}
+/// The deed's mortgage written afresh for `total`, in place of the firm's loan on it if it has one. Returns what the new
+/// loan is for, 0 where no lender writes at least `least` (the old loan then stands).
+fn write_row(s: &mut GameState, i: usize, bbl: &str, total: f64, least: f64, value: f64, noi_yr: f64, o: Ask, backdate: bool) -> f64 {
     if s.cityLoans.is_none() { s.cityLoans = Some(JsMap::new()); }
     let id = s.rivals[i].id.clone();
     let old = s.cityLoans.as_ref().unwrap().get(bbl).cloned();
-    let prior = old.as_ref().filter(|x| x.obligorId == id).map_or(0.0, |x| x.balance.0);
-    let total = prior + amount;
     let credit = s.rivals[i].creditRec.clone();
-    let rooms = desk_rooms(s, &id, o.opening);
-    let d = pick_desk_in(s, &rooms, total, max(value, total), noi_yr, Ask { record: !o.opening && !backdate, ..o }, credit.as_ref());
+    let mine = old.as_ref().filter(|x| x.obligorId == id);
+    let rooms: Vec<f64> = desk_rooms(s, &id, o.opening).into_iter().zip(s.lenders.as_deref().unwrap_or(&[])).map(|(r, l)| r + paid_back(l, mine)).collect();
+    let hold_yr = o.hold_yr.or_else(|| Some(hold_left_yr(s, &s.rivals[i], bbl)));
+    let Some(d) = pick_desk_in(s, &id, &rooms, total, max(value, total), noi_yr, Ask { opening: o.opening || backdate, record: !o.opening && !backdate, hold_yr, ..o }, credit.as_ref()).filter(|d| d.amount >= least) else { return 0.0 };
+    let total = d.amount;
     let origin_m = if backdate { s.month.0 - round(hash01(&format!("{bbl}:{id}")) * max(1.0, d.term_m - 6.0)) } else { s.month.0 };
     let mut row = CityLoan {
         modM: None, dflt: None, bbl: bbl.to_string(), lender: d.lender.clone(), obligorId: id.clone(), balance: JsNum(total),
         ratePct: JsNum(fixed(d.rate_pct, 2)), originM: JsNum(origin_m), maturityM: JsNum(origin_m + d.term_m),
         origValue: JsNum(round(max(value, 1.0))), klass: o.klass.map(|k| k.to_string()).or(old.as_ref().map(|x| x.klass.clone())).unwrap_or_else(|| "land".into()),
         status: CityLoanStatus::Current, product: Some(d.product.clone()), arrearsMs: None, heldBy: None, spread: None, cap: None, whyId: None,
-        covTrip: None, cleanQs: None, share: None,
+        covTrip: None, cleanQs: None, share: None, extensions: None,
     };
     if !o.opening {
         // (picking a desk moves no book: its room is what it was)
-        if let Some((l, room)) = s.lenders.as_deref().unwrap_or(&[]).iter().zip(&rooms).find(|(x, _)| x.name == d.lender) {
-            debug_assert_eq!(room.to_bits(), desk_room(s, l, &id, false).to_bits());
-            let room = room + old.as_ref().filter(|x| x.lender == l.name).map_or(0.0, |x| x.balance.0 * x.share.map_or(1.0, |v| v.0));
-            if room < total { row.share = Some(JsNum(fixed(max(0.05, min(1.0, room / total)), 4))); }
+        if let Some((_, room)) = s.lenders.as_deref().unwrap_or(&[]).iter().zip(&rooms).find(|(x, _)| x.name == d.lender) {
+            if *room < total { row.share = Some(JsNum(fixed(max(0.05, min(1.0, room / total)), 4))); }
         }
     }
     if quote::product_by_id(&d.product).is_some_and(|p| p.floating) {
@@ -275,7 +421,7 @@ pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value:
     bump_rival_rel(&mut s.rivals[i], &lender, 2.0);
     let rec = s.rivals[i].creditRec.take();
     s.rivals[i].creditRec = Some(note_loan_closed(s, rec, d.term_m));
-    true
+    total
 }
 
 /// originationCost: what a new loan will cost at the table, asked before it is written.
@@ -287,21 +433,23 @@ pub fn origination_cost(s: &mut GameState, i: usize, bbl: &str, borrowed: f64, v
     let credit = r.creditRec.clone();
     let prior = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).map_or(0.0, |x| x.balance.0);
     let total = prior + amount;
-    let d = pick_desk(s, &id, total, max(value, total), noi_yr, Ask { record: false, opening: false, ..o }, credit.as_ref());
-    product_cost(Some(&d.product), borrowed, 0.0)
+    let hold_yr = o.hold_yr.or_else(|| Some(hold_left_yr(s, &s.rivals[i], bbl)));
+    pick_desk(s, &id, total, max(value, total), noi_yr, Ask { record: false, opening: false, hold_yr, ..o }, credit.as_ref()).map_or(0.0, |d| product_cost(Some(&d.product), borrowed, 0.0))
 }
 
-/// renewRow: the balloon rolled onto whichever desk clears it cheapest today; returns the fee the caller pays.
-pub fn renew_row(s: &mut GameState, i: usize, bbl: &str, value: f64, noi_yr: f64, stab: Option<f64>, condition: Option<&str>) -> f64 {
+/// renewRow: a loan come due paid off by a new one of `to`, from whichever lender writes that much cheapest today. The
+/// caller pays the rest of the old loan, and the fee this returns; None where nobody writes it, and the old loan stands.
+pub fn renew_row(s: &mut GameState, i: usize, bbl: &str, to: f64, value: f64, noi_yr: f64, stab: Option<f64>, condition: Option<&str>) -> Option<f64> {
     let id = s.rivals[i].id.clone();
-    let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).cloned() else { return 0.0 };
-    let bal = x.balance.0;
-    s.cityLoans.as_mut().unwrap().remove(bbl);
-    if !originate_row(s, i, bbl, bal, value, noi_yr, Ask { klass: Some(&x.klass), stab, condition, opening: false, record: false }, false) { return 0.0; }
+    let x = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).cloned()?;
+    let bal = min(round(x.balance.0), round(to));
+    if !(round(x.balance.0) > 0.0) { s.cityLoans.as_mut().unwrap().remove(bbl); return Some(0.0); }
+    if !(bal > 0.0) { return None; }
+    if !(write_row(s, i, bbl, bal, bal, value, noi_yr, Ask { klass: Some(&x.klass), stab, condition, ..Default::default() }, false) > 0.0) { return None; }
     let row = s.cityLoans.as_mut().unwrap().get_mut(bbl).unwrap();
     row.arrearsMs = x.arrearsMs;
     let p = quote::product_by_id(row.product.as_deref().unwrap_or("harbor"));
-    round(bal * (T::REFI_FEE + points_of(p.as_ref()))) + if p.is_some_and(|p| p.floating) { cap_premium_on(bal) } else { 0.0 }
+    Some(round(bal * (T::REFI_FEE + points_of(p.as_ref()))) + if p.is_some_and(|p| p.floating) { cap_premium_on(bal) } else { 0.0 })
 }
 
 fn pin_line(s: &mut GameState, i: usize) {

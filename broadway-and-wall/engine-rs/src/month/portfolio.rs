@@ -59,13 +59,7 @@ fn market_appraisal(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str) -> 
 
 /// rivals.ts packageFinance: the desks' loan on the book at the firm's leverage, and the equity the cheque needs.
 pub fn package_finance(s: &GameState, recs: room::Recs, r: &Rival, bbls: &[String], price: f64, outside: bool) -> (f64, f64) {
-    let mut noi = 0.0;
-    for b in bbls {
-        let Some(rec) = recs(b) else { continue };
-        if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { continue; }
-        noi += max(0.0, room::in_place_noi_as(s, &rec, b, price / max(1.0, bbls.len() as f64), outside));
-    }
-    let debt = min(price, dealview::street_refi_proceeds(s, price, noi, room::deal_ltv_cap(s, r), None, None).principal);
+    let debt = room::package_debt(s, recs, r, bbls, price, outside);
     (debt, price - debt)
 }
 

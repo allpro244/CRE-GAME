@@ -65,8 +65,8 @@ fn a_loss_leaves_capital_once_and_a_recovery_returns_it() {
             assert!((gone - share * (1.0 - tax)).abs() < 0.01, "{name} wrote off {loss} and a month later is {gone:.3} of it poorer, not {:.3}", share * (1.0 - tax));
             // its statement is the one that moved the capital, and the whole loss is on its record
             let (a, b) = (desk(&clean, &name), desk(&hit, &name));
-            let net = |l: &Lender| { let y = l.incYr.as_ref().unwrap(); y.interest.0 - y.funding.0 - y.losses.0 - y.opex.0 - y.tax.0 };
-            assert!((net(b) - b.netIncomeYr.0).abs() <= 2.5, "{name}'s statement lines come to {} and its net income to {}", net(b), b.netIncomeYr.0);
+            let net = |l: &Lender| { let y = l.incYr.as_ref().unwrap(); y.interest.0 - y.funding.0 - y.losses.0 - y.others.map_or(0.0, |v| v.0) - y.opex.0 - y.tax.0 };
+            assert!((net(b) - b.netIncomeYr.0).abs() <= 3.0, "{name}'s statement lines come to {} and its net income to {}", net(b), b.netIncomeYr.0);
             assert_eq!(b.chargeOffsYr.0 - a.chargeOffsYr.0, loss, "{name}'s charge-offs");
             // paid back by the estate the same month or the month after, the desk is where it would have been
             recover(&mut hit, &name, loss);

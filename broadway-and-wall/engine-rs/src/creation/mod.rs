@@ -264,7 +264,7 @@ pub fn first_listings(s: &mut GameState) -> Result<(), String> {
 fn first_listings_steps(s: &mut GameState) -> Result<(), String> {
     let dealing = dealt::Dealing::start();
     crate::month::devfeas::refresh_parking(s);
-    for name in ["migrateHolderIds", "registerMix", "cityLoanScale", "playerSpace", "syncStreetRolls", "growOpeningHouseholds", "restampOpeningHistory", "seedOpeningPipeline",
+    for name in ["migrateHolderIds", "registerMix", "playerSpace", "syncStreetRolls", "growOpeningHouseholds", "restampOpeningHistory", "seedOpeningPipeline",
         "noteFirmLive0", "markOpeningBooks", "ensureTeams", "openingFirmReviews", "refreshListingsOpening"] {
         dealing.step(name);
         step(name, s, &[])?;
@@ -357,12 +357,6 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         "restoreCuts" => return Ok(Some(Value::from(load::restore_cuts(s)))),
         // firstListings' steps
         "migrateHolderIds" => first::migrate_holder_ids(s)?,
-        "cityLoanScale" => {
-            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            let town = crate::month::maturities::Town::new(s, &p);
-            let v = crate::month::monthclose::city_loan_scale(s, &p, &town);
-            s.loanScale = Some(JsNum(v));
-        }
         "playerSpace" => if s.econ.playerNow.is_none() {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             crate::month::opening::player_space(s, &p);

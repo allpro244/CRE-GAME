@@ -36,7 +36,7 @@ const nw = { nw: 50_000_000 };
 for (const seed of [11, 550991]) {
   const g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   // A desk short of appetite, so that on the price alone its loss model binds under its policy ceiling.
-  for (const l of g.lenders) l.appetite = 0.6;
+  for (const l of g.lenders) l.appetite = 0.4;
   const bank = E.productById("harbor");
   const fund = E.productById("cordage");
   for (const klass of ["multifamily", "office"]) {

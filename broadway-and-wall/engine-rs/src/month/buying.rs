@@ -114,8 +114,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
             let aum_after = fin.aum + price;
             let debt_after = r.debt.0 + fin.debt + fin.draw;
             if aum_after > 0.0 && debt_after / aum_after > ltv_ceiling(s, r) { return false; }
-            if fin.debt + fin.draw > 0.0 && fin.aum > 0.0 && r.debt.0 / fin.aum > ltv_ceiling(s, r) { return false; }
-            !(fin.debt > 0.0 && !rivaldebt::desk_with_room(s, &r.id, fin.debt, false))
+            !(fin.debt + fin.draw > 0.0 && fin.aum > 0.0 && r.debt.0 / fin.aum > ltv_ceiling(s, r))
         };
         // every firm is asked the same of the state as it stands: shared out over the cores. One with money held for a
         // signed closing asks the desks its loan's cost too (closing_fee takes the state whole): here, after.
@@ -213,7 +212,6 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     let sold = Town::new(s, p);
     let fin = draw_for(s, &sold, bi, 0.0, true);
     if fin.call > 0.0 { workout::call_capital(s, bi, fin.call); }
-    if fin.draw > 0.0 { rivaldebt::draw_line(s, bi, fin.draw); }
     let month = s.month.0;
     {
         let r = &mut s.rivals[bi];
@@ -225,14 +223,25 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     if fin.debt > 0.0 {
         let cond = holding::initial_condition(rec);
         let stab = super::dealview::stab_view_for(rec, &s.econ, cond, price, None);
-        let ok = rivaldebt::originate_row(s, bi, &bbl, fin.debt, price, going_in_noi, rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(cond), opening: false, record: false }, false);
-        if ok {
+        let lent = rivaldebt::originate_row(s, bi, &bbl, fin.debt, price, going_in_noi, rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(cond), ..Default::default() }, false);
+        // (a lender that writes less than the firm counted on leaves the firm to find the rest)
+        let short = fin.debt - lent;
+        if short > 0.0 {
+            let r = &mut s.rivals[bi];
+            r.cash = JsNum(r.cash.0 - short);
+            firmops::tag_rival_deed(month, r, "bought", short, Some(&bbl));
+        }
+        if lent > 0.0 {
             let row = s.cityLoans.as_ref().unwrap().get(&bbl).unwrap().clone();
-            let cost = street_loan_cost(&row, fin.debt);
+            let cost = street_loan_cost(&row, lent);
             let r = &mut s.rivals[bi];
             r.cash = JsNum(r.cash.0 - cost);
             firmops::tag_rival_deed(month, r, "bought", cost, Some(&bbl));
         }
+    }
+    // (the line is drawn after the mortgage is signed: the bank behind it may be the mortgage's lender too)
+    if fin.draw > 0.0 { rivaldebt::draw_line(s, bi, fin.draw); }
+    if fin.debt > 0.0 {
         if s.rivals[bi].cash.0 < 0.0 { let top = super::cityjobs::line_draw_for(s, bi, 0.0); if top > 0.0 { rivaldebt::draw_line(s, bi, top); } }
     }
     {

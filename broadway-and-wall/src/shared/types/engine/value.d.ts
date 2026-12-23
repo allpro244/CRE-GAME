@@ -2285,13 +2285,6 @@ export declare const APPR_ALPHA_Q = 0.4;
 export declare function tickApprLag(s: GameState): void;
 /** Record one closed sale's evidence: what was paid over the raw appraisal (marketed, voluntary sales only: propmarket.ts printTrade). */
 export declare function noteApprCheck(s: GameState, rec: ParcelRecord, paid: number, raw: number): void;
-/**
- * THE SIZE OF A BUILDING IN THIS TOWN, for the desks' minimum cheques. The
- * median value of the built stock over a $4M reference — the city the
- * product sheet's minimums were written against — clamped 0.25 to 4. Every
- * third parcel is enough for a median and keeps a yearly pass cheap.
- */
-export declare function cityLoanScale(s: GameState, parcels: Record<string, ParcelRecord>): number;
 /** The disclosure on a building the player could buy today, or null. */
 export declare function disclosureFor(s: GameState, bbl: string): Disclosure | null;
 /**

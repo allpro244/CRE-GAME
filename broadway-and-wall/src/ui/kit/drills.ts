@@ -331,7 +331,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       rows: [
         row("NOI, last 12 months", covenantNoiYr(g, r.rec, r.h)),
         row("Loan payments", -ds),
-        { label: "Lender's minimum", value: `${r.h.loan.minDSCR.toFixed(2)}×`, strong: true },
+        { label: "Lender's minimum", value: r.h.loan.minDSCR > 0 ? `${r.h.loan.minDSCR.toFixed(2)}×` : "none", strong: true },
         { label: "Rate", value: pct(r.h.loan.ratePct) },
       ],
       formula: "last 12 months' NOI ÷ a year of loan payments, tested every quarter",

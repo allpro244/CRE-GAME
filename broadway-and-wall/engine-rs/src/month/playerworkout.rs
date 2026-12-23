@@ -2,7 +2,7 @@
 //! file turned to a balloon file, a covenant file closed once the loan performs, the funded
 //! auto-cure (`autoCureIfFunded`, `applyCurePayment`, `refreshCureAmount`), an extension run
 //! out, keeping the file current at the default rate (`servicing`), the holdover year
-//! (`holdoverDecision`: the desk extends once or files, `workoutMood`), the notice clock and
+//! (`holdoverDecision`: the desk extends or files, `workoutMood`), the notice clock and
 //! its filing, and a filing pulled back while the coupon clears; `reinstateFundedForeclosures`.
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
@@ -23,6 +23,8 @@ const FORECLOSE_M: f64 = 14.0;
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
 }
+/// 0.0025 as "0.25", 0.03 as "3"
+fn pct2(x: f64) -> String { crate::fmt::number_to_string(fixed(x * 100.0, 2)) }
 fn or(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn wk<'a>(s: &'a GameState, bbl: &str) -> Option<&'a Workout> { s.workouts.as_ref().and_then(|w| w.get(bbl)) }
@@ -78,8 +80,8 @@ pub fn workout_mood(s: &GameState, lender: &str, bbl: Option<&str>) -> Mood {
     if bought {
         return Mood { will_extend: false, fee_pct: 0.0, bump_pct: 0.0, paydown_pct: 0.0, why: format!("{lender} bought this loan cheaply because it wants the building. It gives no extension.") };
     }
-    let Some(l) = l.filter(|l| l.failedM.is_none()) else {
-        return Mood { will_extend: false, fee_pct: 0.0, bump_pct: 0.0, paydown_pct: 0.0, why: "The lender is in receivership. A receiver sells loans; it does not extend them.".into() };
+    let Some(l) = l else {
+        return Mood { will_extend: false, fee_pct: 0.0, bump_pct: 0.0, paydown_pct: 0.0, why: "There is no lender left to ask.".into() };
     };
     let (healthy, stretched) = wo::desk_condition(l);
     let h = h_here;
@@ -90,18 +92,21 @@ pub fn workout_mood(s: &GameState, lender: &str, bbl: Option<&str>) -> Mood {
     let has_note = h.is_some_and(|h| h.loan.val().is_some() || (junior && mezz_val(h).is_some()));
     let perf = if has_note { last.map(|v| (v.get(3).map_or(f64::NAN, |x| x.0), stack)) } else { None };
     let will_extend = wo::desk_will_extend(s, lender, rel, perf);
-    let t = wo::ext_terms(Some(l));
+    let t = wo::ext_terms_of(s, lender);
     let short_coupon = perf.is_some_and(|(n, i)| !(n >= i));
     let ns = |x: f64| crate::fmt::to_locale_string(x);
     let why = if short_coupon {
         let (n, i) = perf.unwrap();
         format!("The building's income ({}k a year) does not cover the interest on the loan ({}k). A lender extends a loan that pays its interest, and this one does not.", ns(round(n / 1000.0)), ns(round(i / 1000.0)))
+    } else if l.failedM.is_some() {
+        format!("{lender} has failed. Its receiver leaves a loan that pays its interest as it is, and asks for nothing.")
     } else if l.kind == LenderKind::Conduit {
         if will_extend { "The bond lender (CMBS) will extend for fees and a paydown. Your history with it does not count.".into() }
         else { "The bond lender (CMBS) wants this settled, not extended. Your history with it does not count.".into() }
     } else if l.kind == LenderKind::Fund {
         if will_extend { format!("{lender} will extend with no paydown, for a fund's fee and rate.") } else { format!("{lender} is short of money and will not extend.") }
     } else if healthy { format!("{lender} has plenty of capital and would rather have a loan that pays.") }
+    else if l.kind == LenderKind::Bank { format!("{lender} is short of capital. Calling the loan in would book the loss, so it gives more time.") }
     else if stretched {
         format!("{lender} is stretched: {}% of its loans are not paying. {}", crate::fmt::to_fixed(l.delinquent.0 * 100.0, 1), if rel > 45.0 { "Your history with it keeps the door open." } else { "You have too little history with it to help." })
     } else { format!("{lender} is short of capital and cannot carry a loan that is not paying.") };
@@ -204,22 +209,23 @@ fn auto_cure_if_funded(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     true
 }
 
-/// workout.ts holdoverDecision: a year past maturity, the desk extends once or files
+/// workout.ts holdoverDecision: a year past maturity, the desk extends (twice in a loan's life at most, workout.rs may_extend) or files
 fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, addr: &str) {
     let Some(l) = fl(s, bbl) else { return };
     let w = wk(s, bbl).unwrap().clone();
     let junior = w.junior == Some(true);
     let mood = workout_mood(s, &w.lender, Some(bbl));
-    let already = or(l.extensions, 0.0) >= 1.0;
-    if mood.will_extend && !already {
-        let fee = round(l.balance.0 * mood.fee_pct);
-        let paid = cr::fund_cash_need(s, dv, p, snap, fee, true);
-        fund::log_books_deed(s, "debtSvc", paid, bbl, false);
-        let ext = wo::extension_months(s);
+    let already = !wo::may_extend(l.extensions);
+    let (fee, _, down) = wo::ext_due(s, &w.lender, l.balance.0);
+    let no_down = cr::fundable_now(s, dv, p, snap, true) < down;
+    if mood.will_extend && !already && !no_down {
+        let paid = pay_extension(s, dv, p, snap, bbl, fee, down);
+        let ext = super::tables::EXTENSION_M;
         let month = s.month.0;
         let (mat, rate) = {
             let ln = file_loan_mut(s, bbl, junior);
-            if paid < fee { ln.balance = JsNum(ln.balance.0 + (fee - paid)); ln.principal = JsNum(max(ln.principal.0, ln.balance.0)); }
+            ln.balance = JsNum(max(0.0, ln.balance.0 - down) + (fee - paid));
+            ln.principal = JsNum(max(ln.principal.0, ln.balance.0));
             step_up_rate(ln, mood.bump_pct);
             ln.maturityM = JsNum(month + ext);
             ln.sweep = true;
@@ -233,8 +239,9 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         wm.asks = JsNum(max(wm.asks.0, 1.0));
         wm.servicedMs = Some(JsNum(0.0));
         wm.servicing = Some(false);
-        news(s, NewsItemKind::Info, format!("{} extended the loan on {addr} to {}, a year after it came due with no new loan: {} fee{}, rate to {}%, cash sweep on. One extension only.",
-            w.lender, month_label(mat), money(fee), if paid < fee { " added to the loan" } else { "" }, crate::fmt::to_fixed(rate, 2)));
+        news(s, NewsItemKind::Info, format!("{} extended the loan on {addr} to {}, a year after it came due with no new loan: {} fee{}{}, rate to {}%, cash sweep on. {}",
+            w.lender, month_label(mat), money(fee), fee_words(fee, paid), if down > 0.0 { format!(", {} repaid", money(down)) } else { String::new() }, crate::fmt::to_fixed(rate, 2),
+            if wo::may_extend(l.extensions.map(|n| JsNum(n.0 + 1.0)).or(Some(JsNum(1.0)))) { "It can be extended once more." } else { "It will not be extended again." }));
         return;
     }
     let sale = next_july_after(s.month.0, FORECLOSE_M);
@@ -244,7 +251,21 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     wm.decideM = JsNum(sale);
     bump_lender_rel(s, &w.lender, -10.0);
     news(s, NewsItemKind::Warn, format!("{} filed to foreclose on {addr}: the loan is a year past due and not repaid. {} Auction {}. Pay it off, refinance, or hand back the building before then.",
-        w.lender, if already { "It was already extended once.".to_string() } else { mood.why }, month_label(sale)));
+        w.lender, if already { "It has been extended twice, the most a lender gives.".to_string() }
+            else if mood.will_extend { format!("It would extend for {} repaid now, and you do not have it.", money(down)) } else { mood.why }, month_label(sale)));
+}
+/// An extension's paydown and fee from cash, then the line: what of the fee was paid (the rest goes on the loan).
+#[allow(clippy::too_many_arguments)]
+fn pay_extension(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, fee: f64, down: f64) -> f64 {
+    let have = cr::fundable_now(s, dv, p, snap, true);
+    let paid = cr::fund_cash_need(s, dv, p, snap, min(down + fee, max(down, have)), true);
+    log_principal(s, -down, bbl);
+    let fee_paid = max(0.0, paid - down);
+    if fee_paid > 0.0 { fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false); }
+    fee_paid
+}
+fn fee_words(fee: f64, paid: f64) -> String {
+    if paid >= fee { String::new() } else if paid > 0.0 { format!(" ({} of it added to the loan)", money(fee - paid)) } else { " added to the loan".into() }
 }
 /// workout.ts holdoverSpentOnFiling
 fn holdover_spent_on_filing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, addr: &str) -> bool {
@@ -252,7 +273,8 @@ fn holdover_spent_on_filing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
     let w = wk(s, bbl).unwrap();
     if w.cause != WorkoutCause::Balloon || s.month.0 - l.maturityM.0 < 12.0 { return false; }
     let lender = w.lender.clone();
-    if or(l.extensions, 0.0) < 1.0 && workout_mood(s, &lender, Some(bbl)).will_extend { holdover_decision(s, dv, p, snap, bbl, addr); }
+    let down = wo::ext_due(s, &lender, l.balance.0).2;
+    if wo::may_extend(l.extensions) && workout_mood(s, &lender, Some(bbl)).will_extend && cr::fundable_now(s, dv, p, snap, true) >= down { holdover_decision(s, dv, p, snap, bbl, addr); }
     true
 }
 
@@ -432,11 +454,12 @@ pub fn cure_workout(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     Ok("Cured.".into())
 }
 
-/// workout.ts requestForbearance: the one extension the desk may give, for its fee and paydown (cash, then the line).
+/// workout.ts requestForbearance: an extension the desk may give, asked for once a file and given twice at most, for its fee and paydown (cash, then the line).
 pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Result<String, String> {
     let (Some(w), Some(l)) = (wk(s, bbl).cloned(), fl(s, bbl)) else { return Err("There is nothing in default there.".into()) };
     if w.stage == WorkoutStage::Foreclosure { return Err("The lender has already filed to foreclose, so it will not extend.".into()); }
-    if w.asks.0 >= 1.0 || or(l.extensions, 0.0) >= 1.0 { return Err("You get one try at extending a loan, and you have used it on this one.".into()); }
+    if !wo::may_extend(l.extensions) { return Err("This loan has been extended twice, the most a lender gives.".into()); }
+    if w.asks.0 >= 1.0 { return Err("You can ask once each time a loan is in default, and the lender has answered.".into()); }
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
     let mood = workout_mood(s, &w.lender, Some(bbl));
     if !mood.will_extend {
@@ -444,26 +467,21 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
         news(s, NewsItemKind::Warn, format!("{} refused to extend at {}. {}", w.lender, rec.address, mood.why));
         return Ok("Lender said no to an extension.".into());
     }
-    let bal = l.balance.0;
-    let fee = round(bal * mood.fee_pct);
-    let paydown = round(bal * mood.paydown_pct);
-    let due = fee + paydown;
-    if cr::fundable_now(s, dv, p, snap, true) < due {
-        return Err(format!("{} will extend for a {}% fee and {}% of the loan repaid, {} in total. You do not have enough cash.", w.lender,
-            crate::fmt::to_fixed(mood.fee_pct * 100.0, 0), crate::fmt::to_fixed(mood.paydown_pct * 100.0, 0), money(due)));
+    let (fee, _, paydown) = wo::ext_due(s, &w.lender, l.balance.0);
+    if cr::fundable_now(s, dv, p, snap, true) < paydown {
+        return Err(format!("{} will extend for a {}% fee and {}% of the loan ({}) repaid now. You do not have enough cash.", w.lender,
+            pct2(mood.fee_pct), pct2(mood.paydown_pct), money(paydown)));
     }
     // the lender's one answer is used up when it gives it, not when you find you are short of its fee
     wkm(s, bbl).asks.0 += 1.0;
-    let paid_x = cr::fund_cash_need(s, dv, p, snap, due, true);
-    let fee_paid = min(fee, paid_x);
-    if fee_paid > 0.0 { fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false); }
-    log_principal(s, -(paid_x - fee_paid), bbl);
-    let ext = wo::extension_months(s);
+    let fee_paid = pay_extension(s, dv, p, snap, bbl, fee, paydown);
+    let ext = super::tables::EXTENSION_M;
     let month = s.month.0;
     let junior = w.junior == Some(true);
     let (mat, rate) = {
         let ln = file_loan_mut(s, bbl, junior);
-        ln.balance = JsNum(max(0.0, ln.balance.0 - paydown));
+        ln.balance = JsNum(max(0.0, ln.balance.0 - paydown) + (fee - fee_paid));
+        ln.principal = JsNum(max(ln.principal.0, ln.balance.0));
         step_up_rate(ln, mood.bump_pct);
         ln.maturityM = JsNum(month + ext);
         ln.sweep = true;
@@ -477,8 +495,8 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     nw.servicing = Some(false);
     // the price to clear it, on the smaller loan (the button prints it, and the cure takes it)
     refresh_cure_amount(s, dv, p, snap, bbl);
-    news(s, NewsItemKind::Info, format!("{} extended the {}loan at {} to {}: {} of fees, {} paid down, rate to {}%, cash sweep on.", w.lender,
-        if junior { "mezzanine " } else { "" }, rec.address, month_label(mat), money(fee), money(paydown), crate::fmt::to_fixed(rate, 2)));
+    news(s, NewsItemKind::Info, format!("{} extended the {}loan at {} to {}: {} fee{}, {} paid down, rate to {}%, cash sweep on.", w.lender,
+        if junior { "mezzanine " } else { "" }, rec.address, month_label(mat), money(fee), fee_words(fee, fee_paid), money(paydown), crate::fmt::to_fixed(rate, 2)));
     Ok("Extended.".into())
 }
 

@@ -26,6 +26,8 @@ let bought=0;
 for (let m=0;m<40&&bought<8;m++){ g=E.advanceMonth(g,parcels,bbls,adjacency);
   for (const L of g.listings??[]){ if(bought>=8)break; const rec=E.resolveRec(parcels,g,L.bbl); if(!rec||rec.class==="land"||!rec.bldgArea||g.holdings[L.bbl])continue; if(L.ask<400_000||L.ask>g.cash*0.3)continue;
    const r=E.executePurchase(g,parcels,L.bbl,L.ask,"cash",false,1); if(r?.s?.holdings[L.bbl]){g=r.s;bought++;} } }
+// (lenders with money to spare: the pool is sized by what it is worth, not by what a small town's lenders have left)
+g={...g,lenders:g.lenders.map((l)=>({...l,capital:l.capital*4}))};
 const pool=E.pledgeable(g,parcels).slice(0,8).map(c=>c.bbl);
 const qt=E.facilityQuotes(g,parcels,pool).find(x=>x.available);
 // The pool draws what the desks will still advance on it in the maturity month:

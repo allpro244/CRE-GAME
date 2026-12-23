@@ -124,15 +124,17 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   ok(near(h.bookYield - idx12, 1.9, 1.2), `the hometown bank's book still reprices toward index + 1.9 (now trailing-year index + ${(h.bookYield - idx12).toFixed(2)}; spot + ${(h.bookYield - g.econ.indexRate).toFixed(2)})`);
 }
 
-// --- 6. the desks' minimum cheques are written for this town --------------
+// --- 6. the desks' minimum cheques ----------------------------------------
 {
   const g = E.firstListings(E.newGame(550991, parcels), parcels, bbls);
   const built = g.listings.filter((li) => { const r = E.resolveRec(parcels, g, li.bbl); return r && r.class !== "land" && r.bldgArea > 0 && !li.halfBuilt; });
   const quotes = (id) => built.filter((li) => E.buyQuote(g, parcels, li.bbl, li.ask, id, 1).principal > 0).length / Math.max(1, built.length);
-  ok(g.loanScale !== undefined && g.loanScale > 0.2 && g.loanScale < 1, `this town's loan scale is ${g.loanScale} (median built value over a $4M reference)`);
   const sv = E.productById("savings"), cd = E.productById("conduit"), pl = E.productById("pelican");
-  ok(E.loanMin(g, sv) < sv.minLoan && E.loanMin(g, sv) >= 500_000, `the regional's minimum cheque here is $${(E.loanMin(g, sv) / 1e6).toFixed(2)}M, not $2.5M`);
-  ok(E.loanMin(g, cd) >= 1_000_000 && E.loanMin(g, cd) < cd.minLoan, `the conduit's is $${(E.loanMin(g, cd) / 1e6).toFixed(2)}M, floored at $1M`);
+  // a minimum is the lender's cost of a loan file, so it moves with prices in general, in steps, and not with this town's
+  const dear = { ...g, econ: { ...g.econ, cpi: 1.6 } }, mild = { ...g, econ: { ...g.econ, cpi: 1.2 } };
+  ok(E.loanMin(g, sv) === sv.minLoan && E.loanMin(mild, sv) === sv.minLoan, `the regional's smallest loan opens at $${(E.loanMin(g, sv) / 1e6).toFixed(2)}M and stays there until prices are up 25%`);
+  ok(E.loanMin(dear, sv) > sv.minLoan * 1.5 && E.loanMin(dear, sv) < sv.minLoan * 1.6, `...and is $${(E.loanMin(dear, sv) / 1e6).toFixed(2)}M once they are up 60%`);
+  ok(E.loanMin(g, cd) === cd.minLoan, `the conduit's is $${(E.loanMin(g, cd) / 1e6).toFixed(2)}M`);
   // ONE TOWN'S OPENING TAPE IS A HANDFUL OF BUILDINGS (8-9 on the reference
   // town), so the share swung 44% -> 25% when street plan 8 re-dealt which
   // ones list, with the buildings themselves the same size. Pooled over

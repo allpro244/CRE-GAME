@@ -1194,7 +1194,7 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
         <>
           <div className="pf-gauges">
             {debt.dscr !== null && debt.minDscr !== null && (
-              <div className="pf-gauge" title="The last 12 months' NOI over a year of loan payments, tested at each quarter end.">
+              <div className="pf-gauge" title={`The last 12 months' NOI over a year of loan payments, tested ${loan.testM ? "each December" : "at each quarter end"}.`}>
                 <div className="pf-gauge-top"><span>Coverage (DSCR), last 12 months</span><b className={debt.dscr < debt.minDscr ? "pf-bad" : ""}>{cover(debt.dscr)}</b></div>
                 <Meter v={debt.dscr} mark={debt.minDscr} max={Math.max(2.5, debt.dscr * 1.1)} bad={debt.dscr < debt.minDscr} />
                 <div className="pf-gauge-sub">{fallen ? `the last 12 months pass the ${debt.minDscr.toFixed(2)}× the loan requires` : debt.dscr >= debt.minDscr

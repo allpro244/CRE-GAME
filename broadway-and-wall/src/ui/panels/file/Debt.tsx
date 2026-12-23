@@ -17,7 +17,7 @@ import type { Holding, Loan } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote, ltvTested } from "@/iface/gen/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
-import { capPremiumOn, nextCovenantTestMonth } from "@/shared/debt";
+import { capPremiumOn, coverageKept, coverageNeedWords, coverageTestWords, nextCovenantTestMonth } from "@/shared/debt";
 import { balancePath, recastPayment } from "@/shared/amortize";
 import { fundableNow } from "@/iface/gen/credit";
 import { consentFor } from "@/iface/gen/vehicles";
@@ -107,6 +107,8 @@ function AmountSlider({ v, max, set, label, marks }: { v: number; max: number; s
 
 // ---------------------------------------------------------------- the levers
 
+/** engine-rs playerloans.rs */
+const TRAP_OPENS_OVER = 0.05;
 /**
  * THE CASH TRAP, READ BEFORE IT SPRINGS (owner, 2026-12-07: keep the sweep,
  * make it visible). The engine's own test (debt.ts tickLoan): trailing-twelve
@@ -121,15 +123,18 @@ export function covenantRead(f: P["f"], game: P["game"]): { text: string; bad: b
   if (!l || !(l.minDSCR > 0) || !(l.monthlyPmt > 0)) return null;
   const noi = covenantNoiYr(game, rec, h);
   const need = l.minDSCR * l.monthlyPmt * 12;
-  const next = nextCovenantTestMonth(game.month);
+  const next = nextCovenantTestMonth(game.month, l);
+  const trap = l.trap === true;
   const when = monthLabel(next);
+  // a bond loan's sweep ends a little over its test (playerloans.rs sweep_ends_at)
+  const ends = need + (trap ? TRAP_OPENS_OVER * l.monthlyPmt * 12 : 0);
   if (l.sweep) {
     const last = h.noi12?.length ? h.noi12[h.noi12.length - 1] : noi / 12;
     const take = Math.max(0, Math.min(l.balance, last - l.monthlyPmt));
     const passed = l.cleanQs ?? 0;
     return {
       text: `Cash sweep: the income left after the payment (${usd(Math.round(take))} last month) pays down the loan instead of reaching you. `
-        + `It ends after two passed quarter-end tests in a row (${passed} of 2 so far, the next in ${when})${noi < need ? `; income must rise ${usd(Math.round(need - noi))} a year to pass` : ""}. Paying the loan down far enough ends it at once.`,
+        + `It ends after two passed quarter-end tests in a row (${passed} of 2 so far, the next in ${when})${noi < ends ? `; income must rise ${usd(Math.round(ends - noi))} a year ${trap ? `to reach the ${(l.minDSCR + TRAP_OPENS_OVER).toFixed(2)}× that ends it` : "to pass"}` : ""}. Paying the loan down far enough ends it at once.`,
       bad: true, close: true,
     };
   }
@@ -138,7 +143,7 @@ export function covenantRead(f: P["f"], game: P["game"]): { text: string; bad: b
   }
   const room = noi > 0 ? 1 - need / noi : 0;
   return {
-    text: `Income over the last 12 months could be ${Math.round(room * 100)}% lower (${usd(Math.round(noi - need))} a year) and still pass the coverage test; the next is in ${when}. If it fails, the lender keeps the building's spare cash to pay down the loan until two tests in a row pass.`,
+    text: `Income over the last 12 months could be ${Math.round(room * 100)}% lower (${usd(Math.round(noi - need))} a year) and still pass the coverage test; the next is in ${when}. If it fails, the lender keeps the building's spare cash to pay down the loan until two quarter-end tests in a row pass.${trap ? " On a bond loan that is all it does: the loan is not in default." : ""}`,
     bad: false, close: room < 0.1,
   };
 }
@@ -158,7 +163,7 @@ function LoanLever({ f, game }: P) {
     ...((l.leaseUpRoom ?? 0) > 0 && !h.fundOwned ? [["Left to draw while it fills", `${usd(l.leaseUpRoom!)} for fit-out, commissions and shortfalls`] as [string, ReactNode]] : []),
     ["Loan due", monthLabel(l.maturityM), (d.monthsToMaturity ?? 99) <= 12],
     ...(h.mezz && h.mezz.balance > 0 ? [["Mezzanine loan", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}% · ${h.mezz.holder ?? "Cordage"} · due ${monthLabel(h.mezz.maturityM)}`, true] as [string, ReactNode, boolean]] : []),
-    ["Coverage (DSCR), last 12 months", d.dscr !== null ? `${x2(d.dscr)} · needs ${xt(l.minDSCR)}, tested each quarter end` : "—", d.dscr !== null && d.dscr < l.minDSCR],
+    ["Coverage (DSCR), last 12 months", d.dscr !== null ? `${x2(d.dscr)} · ${coverageNeedWords(l)}` : "—", d.dscr !== null && d.dscr < l.minDSCR],
     ...((() => { const c = covenantRead(f, game); return c ? [["The coverage test", c.text, c.bad || c.close] as [string, ReactNode, boolean]] : []; })()),
     ["LTV, on the lender's appraisal", d.ltv !== null ? (ltvTested(l) ? `${pc(d.ltv)} of ${usd(d.lenderV ?? 0)} · limit ${pc(l.maxLTV)}` : `${pc(d.ltv)} of ${usd(d.lenderV ?? 0)} · not tested`) : "—", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV],
     ...(l.cap ? [["Rate cap", `SOFR held at ${l.cap.strike.toFixed(2)}% until ${monthLabel(l.cap.expiresM)}`] as [string, ReactNode]] : []),
@@ -273,7 +278,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const rows: Fx[] = q ? [
     { k: "Loan", a: payoff > 0 ? usd(payoff) : "none", b: usd(proceeds) },
     { k: "LTV", a: f.debt.ltv !== null ? pc(f.debt.ltv) : "0%", b: pc(proceeds / Math.max(1, value)), tone: proceeds / Math.max(1, value) > 0.75 ? "bad" : undefined, title: `Today on your lender's appraisal; after on the new one, ${usd(value)}.` },
-    { k: "Coverage (DSCR)", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "—", b: x2(d1), tone: d1 !== null && d1 < q.minDSCR ? "bad" : undefined, title: `On the income this lender counts, ${usd(noi)} a year. It needs ${xt(q.minDSCR)}.` },
+    { k: "Coverage (DSCR)", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "—", b: x2(d1), tone: d1 !== null && d1 < coverageKept(q, d1) ? "bad" : undefined, title: `On the income this lender counts, ${usd(noi)} a year. It lends to ${xt(q.minDSCR)} at most.` },
     { k: "Loan payments", a: `${usd(ds0)} a year`, b: `${usd(ds1)} a year`, title: amortises && q.ioM > 0 ? `For ${longFor(q.ioM)} it is interest only: ${usd(dsIo)} a year.` : undefined },
     { k: "Cash flow", a: `${signed(noi - ds0)} a year`, b: `${signed(noi - ds1)} a year`, tone: noi - ds1 < 0 ? "bad" : noi - ds1 > noi - ds0 ? "good" : undefined },
   ] : [];
@@ -311,7 +316,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
                 ["Income they count (NOI)", `${usd(q.noiUw)} a year`],
                 ["Debt yield", `${((noi / Math.max(1, proceeds)) * 100).toFixed(1)}%`],
                 ["How it is paid", `${q.amortYears > 0 ? `${q.ioM > 0 ? `interest only for ${longFor(q.ioM)}, then ` : ""}paid down over ${q.amortYears} years` : "interest only"}, due in ${longFor(q.termM)}, ${q.floating ? "floating" : "fixed"} rate`],
-                ["Tests while it runs", `coverage at least ${xt(q.minDSCR)}${q.ltvMaintenance ? `, LTV at most ${pc(q.maxLTV)}` : ", LTV at closing only"}`],
+                ["Tests while it runs", `${coverageTestWords(q, d1)}${q.ltvMaintenance ? `, LTV at most ${pc(q.maxLTV)}` : ", LTV at closing only"}`],
                 ["Upfront fee (points)", `${(q.points * 100).toFixed(2)}% · ${usd(Math.round(proceeds * q.points))}`],
                 ...(capPrem > 0 ? [["Rate cap at closing", usd(capPrem)] as [string, ReactNode]] : []),
                 ["Paying it off early", q.prepay === "open" ? "no penalty" : <span title={q.prepay === "yieldmaint" ? "You pay the lender the interest it loses. The lower rates are then, the more it costs." : "A share of the balance that gets smaller each year."}>penalty for {longFor(q.prepayM)} ({q.prepay === "yieldmaint" ? "yield maintenance" : "step-down"})</span>],
@@ -464,7 +469,7 @@ function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["ga
           {fig("Balance", usd(l.balance), `${l.ratePct.toFixed(2)}% ${floating(l) ? "floating" : "fixed"}`)}
           {fig("Loan payments, a year", usd(ds), game.month < l.ioUntilM ? `interest-only to ${monthLabel(l.ioUntilM)}` : "principal and interest")}
           {fig("Loan to value", d.ltv !== null ? pc(d.ltv) : "—", ltvTested(l) ? `limit ${pc(l.maxLTV)}` : "checked at closing only", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV, { to: "paydown", verb: "Pay down" })}
-          {fig("Coverage, last 12 months", d.dscr !== null ? x2(d.dscr) : "—", `needs ${xt(l.minDSCR)}`, d.dscr !== null && d.dscr < l.minDSCR, { to: "paydown", verb: "Pay down" })}
+          {fig("Coverage, last 12 months", d.dscr !== null ? x2(d.dscr) : "—", l.minDSCR > 0 ? `needs ${xt(l.minDSCR)}` : "never tested on this loan", d.dscr !== null && d.dscr < l.minDSCR, { to: "paydown", verb: "Pay down" })}
           {fig("Loan due", monthLabel(l.maturityM), `${usd(path[path.length - 1] ?? l.balance)} due`, (d.monthsToMaturity ?? 99) <= 12, { to: "refi", verb: "Refinance" })}
         </> : d.facility > 0 && game.facility ? <>
           {fig("Its share of the facility", usd(d.facility), `of ${usd(game.facility.balance)} over ${game.facility.bbls.length} buildings`, false, { to: "loan", verb: "Release" })}

@@ -3,6 +3,7 @@
 //! (a desk's funding, expected loss and capital charge by loss class),
 //! sponsor.ts `sponsorStanding`, market.ts `shortIndexOf`, and credit.ts
 //! `lineLender` / `locRate` (the revolver's coupon).
+use crate::fmath::pow;
 use crate::jsnum::{fixed, max, min};
 use crate::state::types::{DeskPx, Econ, GameState, Lender};
 use crate::state::{JsMap, JsNum};
@@ -88,7 +89,8 @@ impl<'a> Desk<'a> {
     }
 }
 fn prior_el(c: &str) -> f64 { T::get(T::PRIOR_EL, c).unwrap() }
-fn expected_loss(l: &Desk, c: &str) -> f64 {
+/// What the lender's own loans have lost, weighed by its credibility against the industry's long run.
+fn loss_record(l: &Desk, c: &str) -> f64 {
     let b = l.bal_ew.and_then(|m| at(m, c)).unwrap_or(0.0);
     let own = if b > 1.0 { 100.0 * l.loss_ew.and_then(|m| at(m, c)).unwrap_or(0.0) / b } else { prior_el(c) };
     let mut tot = 0.0;
@@ -96,16 +98,103 @@ fn expected_loss(l: &Desk, c: &str) -> f64 {
     let w = (2.0 / 3.0) * (b / max(1.0, b + 0.1 * tot));
     (1.0 - w) * prior_el(c) + w * own
 }
+/// How far the town's buildings have fallen in the last twelve months, in percent of their value (0 if they rose):
+/// rent over cap rate, on today's stock.
+pub fn price_fall_yr(e: &Econ) -> f64 {
+    let h = &e.history;
+    if h.len() < 13 { return 0.0; }
+    let (now, was) = (&h[h.len() - 1], &h[h.len() - 13]);
+    let worth = |p: &crate::state::types::EconHistoryPoint, k: &str| {
+        let rent = p.effRent.as_ref().and_then(|m| at(m, k)).or_else(|| p.rent.as_ref().and_then(|m| at(m, k)))?;
+        let cap = p.cap.as_ref().and_then(|m| at(m, k))?;
+        (rent > 0.0 && cap > 0.0).then(|| rent / cap)
+    };
+    let (mut a, mut b) = (0.0, 0.0);
+    for k in super::appr::BUILT_CLASSES {
+        let (Some(sf), Some(x), Some(y)) = (at(&e.stock, k), worth(now, k), worth(was, k)) else { continue };
+        a += sf * x; b += sf * y;
+    }
+    if b > 0.0 { max(0.0, 100.0 * (1.0 - a / b)) } else { 0.0 }
+}
+/// What every lender in town has written off on a class in the last twelve months, in percent of what is out.
+pub fn written_off_yr(s: &GameState, c: &str) -> f64 {
+    let (mut loss, mut bal) = (0.0, 0.0);
+    for l in s.lenders.as_deref().unwrap_or(&[]) {
+        loss += l.lossYr.as_ref().and_then(|m| at(m, c)).unwrap_or(0.0);
+        bal += l.balYr.as_ref().and_then(|m| at(m, c)).unwrap_or(0.0);
+    }
+    if bal > 1.0 { 100.0 * loss / bal } else { 0.0 }
+}
+/// The losses lenders expect on a class over the next twelve months, in percent: the New York Fed's CLASS model
+/// (Hirtle et al., staff report 663, appendix table 2: next quarter's charge-offs on last quarter's and on the year's
+/// price fall, run out four quarters), never past the worst quarter in the FDIC's record since 1991, which is as far
+/// as its data go. Buildings with tenants: 0.083 + 0.63 written off + 0.0194 a point of price fall; construction
+/// (and land, which the FDIC does not show as worse): 0.23 + 0.59 + 0.097.
+/// https://www.newyorkfed.org/medialibrary/media/research/staff_reports/sr663.pdf
+/// https://www.fdic.gov/quarterly-banking-profile/qbp-time-series-spreadsheets-second-quarter-2026.xlsx
+pub fn losses_ahead(s: &GameState, c: &str) -> f64 {
+    let fall = price_fall_yr(&s.econ);
+    match c {
+        "construction" | "land" => min(8.0, 0.23 + 0.59 * written_off_yr(s, "construction") + 0.097 * fall),
+        // a second loan has no series of its own: its losses move with the first loans' ahead of it
+        "junior" => prior_el(c) / prior_el("income") * losses_ahead(s, "income"),
+        _ => min(2.0, 0.083 + 0.63 * written_off_yr(s, "income") + 0.0194 * fall),
+    }
+}
+/// The part of next year's extra loss a loan is charged each year of its life. Losses drift back to normal by `r` a
+/// quarter (CLASS: 0.823 on buildings with tenants, 0.801 on construction), so a long loan is charged less of a bad
+/// year than a short one: 0.71 over two years, 0.36 over five, 0.18 over ten.
+fn bad_year_share(term_m: f64, r: f64) -> f64 {
+    let n = max(4.0, term_m / 3.0);
+    let mean = |n: f64| (1.0 - pow(r, n)) / n;
+    mean(n) / mean(4.0)
+}
+/// A lender's loan on a class, in months: the first it lists.
+fn term_of(lender: &str, c: &str) -> f64 {
+    super::quote::first_term_m(lender, c).unwrap_or(if c == "income" { 60.0 } else { 24.0 })
+}
+/// The loss a lender puts in its price: its record, moved toward the losses it sees coming by the share of the loan's
+/// life they will last. (What a bank must hold against a loan has been a forecast like this since CECL, 2020.)
+fn expected_loss(s: &GameState, l: &Desk, c: &str) -> f64 {
+    let was = loss_record(l, c);
+    let r = if c == "income" || c == "junior" { 0.823 } else { 0.801 };
+    was + bad_year_share(term_of(l.name, c), r) * (losses_ahead(s, c) - was)
+}
 fn capital_per_dollar(l: &Desk, capital_ratio: f64) -> f64 {
     if l.name == "Keystone Agency Finance" { return 0.04; }
     match l.kind { "life" | "conduit" => 0.05, _ => capital_ratio }
 }
-/// The bank rules' weight on a class (12 CFR 3.32). A fund has no such rule: it holds the same share of every loan.
-fn risk_weight(l: &Desk, c: &str) -> f64 { if l.kind == "fund" { 1.0 } else { T::get(T::RISK_WEIGHT, c).unwrap() } }
 /// corpSpreadNew (market.ts): a new corporate bond's spread, in points.
 fn corp_spread_new(e: &Econ) -> f64 {
     let u = e.nat.as_ref().map_or(T::SPREAD_U_MEAN, |n| if n.unemp.0.is_nan() { T::SPREAD_U_MEAN } else { n.unemp.0 });
     100.0 * (0.015 + e.natSw.as_ref().map_or(0.0, |w| nz(w.sp.0)) + T::SPREAD_U * (u - T::SPREAD_U_MEAN))
+}
+/// What bond buyers ask over the ten-year for the safest slice of a pool of building loans, off what they ask of a
+/// company (`corp`): 0.35 + 0.38 of it (33 month-ends of both on one page, 2016 to 2019, R2 0.77), and 1.5 more for each
+/// point past 2.0, where buyers of property bonds run for the door first (the bend is in the record; the extra slope is
+/// a judgement between 1.25 while bonds were selling and 1.7 with the shut months of 2008 and 2009 in). The losses and
+/// the first-loss money are charged apart, so this is the safest slice's price and not the whole pool's.
+/// https://assets.nsre.com/coramerica/newsletters/CRE-Monthly-Recap-January-2019.pdf
+/// https://www.federalreserve.gov/publications/images/FSR0520_F1-6.svg
+pub fn bond_buyers_spread(corp: f64) -> f64 { max(0.65, 0.35 + 0.38 * corp + BOND_RUN * max(0.0, corp - 2.0)) }
+const BOND_RUN: f64 = 1.5;
+/// What a debt fund's own lenders ask over the short rate, wider as banks tighten nationally.
+pub fn fund_line_spread(e: &Econ) -> f64 {
+    let window = e.nat.as_ref().and_then(|n| n.creditNat).map_or(1.0, |c| if c.0.is_nan() { 1.0 } else { c.0 });
+    T::FUND_LINE_SPREAD + T::FUND_LINE_SLOPE * max(0.0, 1.0 - window)
+}
+/// What a debt fund charges for its partners' money, on top of what its own lenders ask (`fund`): their return, less the
+/// points this loan pays at closing. The bridge loan's 2 points over 3 years are more than that return asks, so it is
+/// charged nothing here; the mezzanine loan spreads its points over 7 years and is.
+fn fund_capital_charge(fund: f64, product: &str) -> f64 {
+    let points_yr = 100.0 * T::get(T::PRODUCT_POINTS, product).unwrap() / (super::quote::product_by_id(product).unwrap().term_m / 12.0);
+    let share = T::get(T::LENDER_CAPITAL_RATIO, "Cordage Debt Partners").unwrap();
+    max(0.0, share * max(0.0, T::FUND_RETURN_OVER_SHORT - fund) - points_yr)
+}
+/// The spread on a mezzanine loan: its lender's price for a second loan, with this loan's own points counted.
+pub fn mezz_spread(s: &GameState, p: &super::quote::Product, el: Option<f64>) -> f64 {
+    let px = desk_px_of(s, p.lender);
+    live_spread(&px, "junior", el) + fund_capital_charge(px.fund.0, "mezz") - fund_capital_charge(px.fund.0, "cordage")
 }
 fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
     let e = &s.econ;
@@ -127,22 +216,31 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
             let h = &e.history;
             let then = if h.len() >= 13 && !h[h.len() - 13].indexRate.0.is_nan() { h[h.len() - 13].indexRate.0 } else { e.indexRate.0 };
             let hot = max(0.0, e.indexRate.0 - then - 0.6) * wholesale;
-            let rf = match l.kind { "life" => corp_spread_new(e), "fund" => 1.1, "conduit" => 0.3, _ => T::WHOLESALE_SPREAD };
+            let corp = corp_spread_new(e);
+            // what each borrows at today, and in a normal month
+            let (rf, usual) = match l.kind {
+                "life" => (corp, 1.5), "fund" => (fund_line_spread(e), T::FUND_LINE_SPREAD),
+                "conduit" => (bond_buyers_spread(corp), bond_buyers_spread(1.5)), _ => (T::WHOLESALE_SPREAD, T::WHOLESALE_SPREAD) };
             let credit = match e.nat.as_ref().and_then(|n| n.creditNat) { Some(c) if !c.0.is_nan() => c.0, _ => or(Some(e.creditIdx), 1.0) };
             let shut = l.kind == "conduit" && credit < 0.6;
-            fund = rf + if l.kind == "conduit" && !shut { 0.0 } else { hot } + l.panic;
-            d_fund = fund - rf;
+            // (a fund's loans and its lines both float: a jump in the ten-year costs it nothing)
+            // (bond buyers' fright is in the bond's price already: the larger of the two, not both)
+            let scare = if l.kind == "conduit" { max(0.0, l.panic - BOND_RUN * max(0.0, corp - 2.0)) } else { l.panic };
+            fund = rf + if l.kind == "fund" || (l.kind == "conduit" && !shut) { 0.0 } else { hot } + scare;
+            d_fund = fund - usual;
         }
     }
     let (mut el, mut d_el, mut cap) = (JsMap::new(), JsMap::new(), JsMap::new());
     let tax = T::get(T::LENDER_TAX_RATE, l.kind).unwrap_or(0.0);
     let money = if l.kind == "bank" || l.kind == "fund" { short } else { e.indexRate.0 } + fund;
     for c in CLASSES {
-        let x = fixed(expected_loss(l, c), 3);
+        let x = fixed(expected_loss(s, l, c), 3);
         el.set(c, JsNum(x));
         d_el.set(c, JsNum(fixed(x - prior_el(c), 3)));
-        let hurdle = T::get(T::HURDLE, l.kind).unwrap_or(11.0);
-        cap.set(c, JsNum(fixed(capital_per_dollar(l, cap_ratio) * risk_weight(l, c) * max(0.0, hurdle / (1.0 - tax) - money), 3)));
+        // (the bank rules' weight on a class, 12 CFR 3.32; a fund has none and holds the same share of every loan)
+        let charge = if l.kind == "fund" { fund_capital_charge(fund, "cordage") }
+            else { capital_per_dollar(l, cap_ratio) * T::get(T::RISK_WEIGHT, c).unwrap() * max(0.0, T::get(T::HURDLE, l.kind).unwrap_or(11.0) / (1.0 - tax) - money) };
+        cap.set(c, JsNum(fixed(charge, 3)));
     }
     DeskPx { fund: JsNum(fixed(fund, 3)), fundLong: None, fundShort: None, dFund: JsNum(fixed(d_fund, 3)), el, dEl: d_el, cap, opex: JsNum(T::get(T::LENDING_OPEX_PCT, l.kind).unwrap_or(0.0)) }
 }

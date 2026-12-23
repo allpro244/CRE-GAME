@@ -484,7 +484,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
     balance: loan?.balance ?? 0, mezz: h.mezz?.balance ?? 0,
     facility: owed.debt - (loan?.balance ?? 0) - (h.mezz?.balance ?? 0),
     dsYr: owed.dsMo * 12,
-    dscr: d, minDscr: loan ? loan.minDSCR : null,
+    dscr: d, minDscr: loan && loan.minDSCR > 0 ? loan.minDSCR : null,
     ltv: l, maxLtv: loan ? loan.maxLTV : null, ltvTested: loan ? ltvTested(loan) : false,
     lenderV: loan ? lenderValue(game, rec, h, parcels) : null,
     maturityM: loan ? loan.maturityM : null, monthsToMaturity: loan ? loan.maturityM - month : null,
@@ -561,7 +561,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       // how much, or what the next test would take. Both, from the engine:
       // `curedPaid` and the same sizing the cure uses (`equityCureNeed`).
       const loan = h.loan!;
-      const testM = nextCovenantTestMonth(month);
+      const testM = nextCovenantTestMonth(month, loan);
       const next = debt.dscr > 0 ? equityCureNeed(rec, game, h, parcels) : 0;
       const cured = loan.curedPaid ?? 0;
       const record = cured > 0 ? ` You have already paid down ${usd(cured)} here to pass earlier tests.` : "";
@@ -571,7 +571,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
           ? ` With nothing left after costs, no pay-down passes the ${monthLabel(testM)} test, and the lender keeps the building's spare cash.`
           : next > Math.max(0, game.cash) ? ` The ${monthLabel(testM)} test takes about ${usd(next)} to pass and you have ${usd(Math.max(0, game.cash))} in cash. If nothing changes, nothing is paid and the lender keeps the building's spare cash.`
           : next > 0 ? ` If nothing changes, the ${monthLabel(testM)} test takes about ${usd(next)} of your cash to pay down the loan.` : "";
-      out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `Coverage over the last 12 months is ${debt.dscr.toFixed(2)}×; the loan requires ${debt.minDscr.toFixed(2)}× at each quarter end.${record}${ahead}`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
+      out.push({ key: "dscr", tone: "urgent", verb: "Fix the coverage", line: `Coverage over the last 12 months is ${debt.dscr.toFixed(2)}×; the loan requires ${debt.minDscr.toFixed(2)}×${loan.testM && !loan.sweep && !loan.dscrFail ? " each December" : " at each quarter end"}.${record}${ahead}`, act: { kind: "bench", mode: "debt", label: "Open the debt" } });
     }
   }
   if (h.sale) {

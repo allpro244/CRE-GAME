@@ -75,7 +75,9 @@ pub fn jv_lp_take(jv: Option<&RivalJvsEntry>, net: f64, month: f64) -> f64 {
 pub fn disposal_net(s: &GameState, lp: &value::LandPx, r: &Rival, bbl: &str, rec: Option<&ParcelRecord>, px: f64) -> f64 {
     let tax = gains_tax_on(s, lp, r, bbl, rec, px);
     let costs = firmplans::street_sale_cost(px, s);
-    let gross = px - super::rivaldebt::sale_relief(s, r, bbl, px, tax + costs) - tax - costs;
+    let early = super::rivaldebt::exit_penalty(s, r, bbl);
+    let left = px - super::rivaldebt::sale_relief(s, r, bbl, px, tax + costs + early) - tax - costs;
+    let gross = left - min(early, max(0.0, left));
     gross - jv_lp_take(r.jvs.as_ref().and_then(|j| j.get(bbl)), gross, s.month.0)
 }
 
@@ -165,7 +167,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
             if bleed > 0.0 && yrs > 0.0 { carry_cost = if rate > 0.0 { bleed * (1.0 - crate::fmath::pow(1.0 + rate, -yrs)) / rate } else { bleed * yrs }; }
         }
     }
-    let keep = max(0.0, in_use - carry_cost) + gains_tax_on(s, lp, r, bbl, Some(rec), in_use) + firmplans::street_sale_cost(in_use, s) + redeploy_cost(s, r, in_use);
+    let keep = max(0.0, in_use - carry_cost) + gains_tax_on(s, lp, r, bbl, Some(rec), in_use) + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
     let reserve = rnd(max(clear, keep));
     Terms { reserve, ask: rnd(max(reserve, keep)), in_use, read }
 }

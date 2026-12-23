@@ -66,8 +66,11 @@ export function defaultedLoan(w: Workout, h: Holding) {
   return (w.junior ? h.mezz : h.loan) ?? null;
 }
 
+/** The most times a lender extends one loan (engine-rs tables.rs EXTENSIONS_MAX). */
+export const EXTENSIONS_MAX = 2;
+
 /** What the lender may do by itself a year after a loan came due, whatever the player chose (playerworkout.rs holdover_decision). */
-export const LATE_EXTENSION = "A year after the due date the lender extends it once or files to foreclose. An extension costs a fee, taken from your cash, and a higher rate.";
+export const LATE_EXTENSION = "A year after the due date the lender extends it or files to foreclose. An extension costs a fee, taken from your cash, and a higher rate.";
 
 /**
  * What a default leaves you to do, from the engine's own tests (month/
@@ -86,7 +89,7 @@ export function workoutRead(
   // (playerworkout.rs auto_cure_if_funded, playerloans.rs settle_maturity)
   const extended = w.stage === "forbearance", past = w.cause === "balloon" && !extended;
   const renews = past && !w.junior && !game.noAutoCure;
-  const late1 = past && (loan.extensions ?? 0) < 1 ? ` ${LATE_EXTENSION}` : "";
+  const late1 = past && (loan.extensions ?? 0) < EXTENSIONS_MAX ? ` ${LATE_EXTENSION}` : "";
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate is over your limit";
   if (canPay) {
     return `You can afford the ${usd(w.cure)} that ${w.cause === "balloon" ? "pays off this loan" : "ends the default"}. ${extended ? "Nothing is taken before the extension ends."

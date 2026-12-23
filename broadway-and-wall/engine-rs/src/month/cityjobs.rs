@@ -316,15 +316,21 @@ pub fn fund_jobs(s: &mut GameState) {
                 let equity_left = max(0.0, o(j.equityLeft, 0.0));
                 let held = j.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.to_string());
                 let rc = max(0.0, s.rivals[ri].cash.0);
-                let desk = super::room::open_construction_desks(s).into_iter().filter(|d| d.0 != held).find(|d| {
-                    let gross = d.1 * o(j.cost, 0.0);
+                // (the cheapest lender with the money for it, as for a job of yours: devmonth.rs)
+                let mix = j.mix.clone().unwrap_or_else(|| { let mut m = crate::state::JsMap::new(); m.set(&j.r#use, JsNum(1.0)); m });
+                let mut open: Vec<super::devdesk::Quote> = super::devdesk::construction_quotes(s, &mix, o(j.cost, 0.0)).into_iter().filter(|q| q.open && q.lender != held).collect();
+                open.sort_by(|a, b| a.rate_pct.total_cmp(&b.rate_pct));
+                let desk = open.into_iter().find(|q| {
+                    let gross = q.ltc_max * o(j.cost, 0.0);
                     let new_money = gross - o(j.debt, 0.0);
                     new_money > 0.0 && new_money + equity_left + rc >= to_complete
                 });
                 if let Some(d) = desk {
-                    let rate = construction_rate_on(&s.econ, d.0);
+                    let rate = construction_rate_on(&s.econ, d.lender);
                     let j = job(s, ji);
-                    j.lender = Some(d.0.to_string());
+                    j.lender = Some(d.lender.to_string());
+                    // (it is good for what it signs: the failed lender's balance and the rest of the work)
+                    j.commitment = Some(JsNum(max(o(j.debt, 0.0), round(d.ltc_max * o(j.cost, 0.0)))));
                     j.ratePct = Some(JsNum(rate));
                     j.repudiatedM = None;
                     j.replaceM = None;

@@ -23,6 +23,7 @@ import { capWhy, valueLead } from "@/ui/whyLinks";
 import { dominantUse } from "@/iface/gen/mix";
 import { useLabel, band, PropTab, Big, Row, occRead, occLabel, occTitle, ShortBy } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
+import { coverageNeedWords } from "@/shared/debt";
 
 /** The building that pays best on the lot today (`maxBuildable`). */
 function buildableLine(rec: Parameters<typeof maxBuildable>[0]): string {
@@ -197,8 +198,8 @@ export function PropertyPage() {
         )}
         {h && h.loan && (() => {
           const d = dscr(rec, game, h);
-          return <Big label="Coverage (DSCR), last 12 months" value={d === null ? "—" : `${d.toFixed(2)}×`} bad={d !== null && d < (h.loan.minDSCR ?? 1.2)}
-            title={`The last 12 months' NOI over a year of loan payments, tested at each quarter end${h.loan.minDSCR ? `. The loan requires ${h.loan.minDSCR.toFixed(2)}×` : ""}`} />;
+          return <Big label="Coverage (DSCR), last 12 months" value={d === null ? "—" : `${d.toFixed(2)}×`} bad={d !== null && d < h.loan.minDSCR}
+            title={`The last 12 months' NOI over a year of loan payments: ${coverageNeedWords(h.loan)}`} />;
         })()}
         {h && !h.loan && !h.mezz && (() => {
           const syn = syndicateView(game, parcels, bbl);
@@ -219,7 +220,7 @@ export function PropertyPage() {
               if (h.loan || h.mezz) f.push({ k: "Debt", v: usd((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0)), title: `Loan payments ${usd(dsYr)} a year` });
               if (h.loan) {
                 const d = dscr(rec, game, h);
-                f.push({ k: "DSCR", v: d === null ? "—" : `${d.toFixed(2)}×`, bad: d !== null && d < (h.loan.minDSCR ?? 1.2) });
+                f.push({ k: "DSCR", v: d === null ? "—" : `${d.toFixed(2)}×`, bad: d !== null && d < h.loan.minDSCR });
               }
             }
             if (built) f.push({ k: "", v: `${sf(rec.bldgArea)} · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}` });

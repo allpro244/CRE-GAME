@@ -76,6 +76,8 @@ pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec:
             li.reserve = Some(JsNum(reserve_at(s, ask)));
             li.reoBook = Some(JsNum(round(px)));
             li.reoLoss = Some(JsNum(max(0.0, round(r.reo_loss))));
+            // (you were credited with what it bid: only a sale over that and its loss leaves you more)
+            li.reoSurplus = Some(ReoSurplus { claim: JsNum(max(0.0, round(px)) + max(0.0, round(r.reo_loss))), juniors: None, owner: "player".into() });
             if let Some(sh) = r.share { if sh < 1.0 { li.reoShare = Some(JsNum(max(0.0, sh))); } }
         }
         None => li.reserve = Some(JsNum(0.0)),

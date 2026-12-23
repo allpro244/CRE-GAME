@@ -28,6 +28,7 @@ import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/iface/gen
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule, suiteFit } from "@/iface/gen/leasing";
 import { StackingList } from "@/ui/panels/StackingList";
+import { coverageNeedWords } from "@/shared/debt";
 import { whyNoRaze } from "@/ui/panels/file/read";
 import { stacksOf } from "@/iface/gen/plates";
 import { assignTenantFloors } from "@/ui/panels/plates";
@@ -897,7 +898,7 @@ function ParcelPanelInner({
                 bad
               />
             )}
-            {d !== null && <Row k="Coverage (DSCR)" title="The last 12 months' NOI over a year of loan payments, tested at each quarter end." v={d.toFixed(2) + "×, needs " + holding.loan.minDSCR.toFixed(2) + "×"} bad={d < holding.loan.minDSCR} />}
+            {d !== null && <Row k="Coverage (DSCR)" title="The last 12 months' NOI over a year of loan payments." v={`${d.toFixed(2)}×, ${coverageNeedWords(holding.loan)}`} bad={d < holding.loan.minDSCR} />}
             {l !== null && (ltvTested(holding.loan)
               ? <Row k="LTV" v={(l * 100).toFixed(0) + "%, at most " + (holding.loan.maxLTV * 100).toFixed(0) + "%"} bad={l > holding.loan.maxLTV} />
               : <Row k="LTV" v={(l * 100).toFixed(0) + "%, not tested"} />)}

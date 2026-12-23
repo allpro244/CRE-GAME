@@ -22,7 +22,10 @@
 //   (v)   a swept loan whose year recovers is released after two passing
 //         quarter-end tests — about six months, never two;
 //   (vii) an automatic cure is paid only when the cash passes the test, and
-//         then it passes to the dollar; short of that nothing is paid.
+//         then it passes to the dollar; short of that nothing is paid;
+//   (viii) each kind of lender tests as it does in life: a bank each December,
+//         a bond loan each quarter with a cash trap that is no default, an
+//         insurer never (sources in engine-rs playerloans.rs coverage_test).
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -127,6 +130,7 @@ function beforeQuarterEnd(s0) {
   const L = s.holdings[B].loan;
   L.holidayUntilM = s.month;
   L.maxLTV = 0.99;
+  delete L.testM;   // the quarter-end rules are under test here; a bank's yearly test is (viii)
   E.touched(s);
   return s;
 }
@@ -246,6 +250,39 @@ console.log("\n(vii) — a cure is paid when it cures, and not otherwise\n");
   k.noi12 = Array(12).fill(ioPmt * 1.2 * 0.8);
   const bal = L.balance, q = cured(io, 3), least = bal - q.d * q.pmt / 1.2 / (L.ratePct / 1200);
   check(q.paid > 0 && !q.sweep && Math.abs(q.paid - least) < bal * 0.005, `the last interest-only month is cured on the payment it was tested on (${K(q.paid)} paid, about ${K(least)} passes)`);
+}
+
+console.log("\n(viii) — who tests, how often, and what failing does\n");
+{
+  check(g0.holdings[B] === undefined && run.g.holdings[B].loan.testM === 12, "a bank's loan is tested every 12 months");
+  // failing income all year: nothing at the September test, a breach in December
+  const s = beforeQuarterEnd(g), L = s.holdings[B].loan;
+  while ((s.month + 1) % 12 !== 8) { s.month++; }
+  L.testM = 12; L.holidayUntilM = s.month; L.sweep = false; L.breachMs = 0; delete L.dscrFail; L.minDSCR = 9; s.noAutoCure = true;
+  E.touched(s);
+  let cur = adv(s), sept = cur.holdings[B].loan;
+  check(!sept.sweep && !sept.dscrFail, "coverage under the level in September: a bank does not look until December");
+  while (cur.month % 12 !== 11) cur = adv(cur);
+  check(cur.holdings[B].loan.dscrFail === true && cur.holdings[B].loan.sweep, "in December it looks, and the sweep starts");
+
+  // the same file on a bond loan: swept at the quarter end, and never a default however long it lasts
+  const bond = (product) => {
+    const x = beforeQuarterEnd(g), l = x.holdings[B].loan;
+    l.product = product; if (product === "conduit") l.trap = true; else delete l.trap; l.minDSCR = 9; l.sweep = true; l.dscrFail = true; l.breachMs = 23; l.maturityM = x.month + 60; x.noAutoCure = true;
+    E.touched(x);
+    return adv(x);
+  };
+  check(bond("conduit").workouts?.[B] === undefined, "two years under a bond loan's trap opens no default file");
+  check(bond("harbor").workouts?.[B]?.cause === "covenant", "two years under a bank's covenant does");
+
+  // the levels each lender writes into a new loan, and the ones its quote shows
+  const q = E.refiQuotes(g, parcels, B).quotes;
+  const of = (id) => q.find((x) => x.id === id);
+  check(["pelican", "ashford"].every((id) => of(id).keepsDSCR === 0), "an insurer's loan is not tested once it has closed");
+  check(["harbor", "savings", "bowline"].every((id) => of(id).testM === 12 && of(id).keepsDSCR > 0 && of(id).keepsDSCR <= of(id).minDSCR), "a bank's keeps the level it was made at, or today's if that is lower");
+  const c = of("conduit");
+  check(c.testM === undefined && c.keepsDSCR >= 1.1 && c.keepsDSCR <= 1.2, `a bond loan's trap sits at ${c.keepsDSCR}x, a quarter turn under ${c.dscrAtMax.toFixed(2)}x, between 1.10 and 1.20`);
+  check(!(c.maxProceeds > 0) || c.keepsDSCR === +Math.min(1.2, Math.max(1.1, c.dscrAtMax - 0.25)).toFixed(2), "the panel's sum (shared/debt.ts coverageKept) is the engine's");
 }
 
 console.log(bad ? `\n${bad} check(s) failed.` : "\nAll checks pass.");

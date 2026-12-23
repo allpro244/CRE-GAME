@@ -215,7 +215,7 @@ fn a_player_with_no_building_sees_the_towns_own() {
 #[cfg_attr(test, test)]
 fn the_one_borrower_limit_is_the_engines() {
     town();
-    let want: Vec<(String, f64)> = with_held(|s| Ok(s.lenders.as_ref().unwrap().iter().map(|l| (l.name.clone(), rivaldebt::name_limit(l))).collect())).unwrap();
+    let want: Vec<(String, f64)> = with_held(|s| Ok(s.lenders.as_ref().unwrap().iter().map(|l| (l.name.clone(), rivaldebt::name_limit(&s, l))).collect())).unwrap();
     let mut capped = 0;
     for (name, lim) in &want {
         let t = engine_rs::actions::call_held("nameLimit", &serde_json::json!([name]).to_string(), true).unwrap();

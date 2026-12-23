@@ -9,6 +9,7 @@ const FL: f64 = 3.3;
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(1);
     let (hw, hd, n) = (lot.w / 2.0 - 0.2, lot.d / 2.0 - 0.2, lot.floors as i32);
     let up = if lot.shape == 2 && n >= 4 { if n >= 9 { 2 } else { 1 } } else { 0 };
     let main = n - up;

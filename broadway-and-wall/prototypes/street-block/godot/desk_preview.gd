@@ -235,7 +235,7 @@ func _stands() -> Dictionary:
 	var lot: PackedVector2Array = model.lot_ring[bbl]
 	var fam: String = model._family(str(item.cls),int(item.get("year",2000)),int(item.get("floors",1)),0,bbl,"",float(item.h))
 	var out := {"sig":true} if item.get("sig") is Dictionary else model.mason.shown(bbl,model.mason.wall(model._design_fam(item,fam)))
-	out.merge(model.mason.fitting(bbl,_plan(lot),int(item.get("floors",1)),lot if item.has("site") else PackedVector2Array()))
+	out.merge(model.mason.fitting(bbl,_plan(lot),int(item.get("floors",1)),lot if item.has("site") else PackedVector2Array(),item.get("tiers")))
 	return out
 
 # The footprint a design has here: the one the page sends with it, or before one is picked the same by the same rule

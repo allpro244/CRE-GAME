@@ -780,5 +780,6 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     if b.ground == 2 { b.podium(&foot, plot) } else { b.plaza(&foot, plot) }
     b.info.area = b.area + if lot.ground == 2 { wide(plot) * deep(plot) } else { (wide(foot.r) - 3.0) * (deep(foot.r) - 3.0) } * fh as f64;
     b.info.pave = PZ;
+    b.info.foot = crate::Foot { floors: b.fh as u32, z: b.hb, each: FL };
     b.info
 }

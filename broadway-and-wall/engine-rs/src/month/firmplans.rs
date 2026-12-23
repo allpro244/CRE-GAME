@@ -19,7 +19,6 @@ use super::beliefs;
 use super::bidder::record_spread;
 use super::dealview::{self, DealView};
 use super::mind;
-use super::quote::product_by_id;
 use super::rent;
 use super::tables as T;
 use super::value;
@@ -56,10 +55,8 @@ pub fn spread_adj(s: &GameState, r: &Rival) -> f64 { record_spread(s, r.creditRe
 pub fn transfer_tax_rate(s: &GameState) -> f64 { s.econ.gov.as_ref().map_or(T::TRANSFER_TAX, |g| g.policy.transferRate.0) }
 /// rivals.ts streetSaleCost.
 pub fn street_sale_cost(price: f64, s: &GameState) -> f64 { round(max(0.0, price) * (STREET_SALE_COST + transfer_tax_rate(s))) }
-/// propmarket.ts streetPermRatePct: the bank desk's permanent coupon at a leverage.
-pub fn street_perm_rate_pct(s: &GameState, ltv: f64) -> f64 {
-    dealview::street_rate_at(s, &product_by_id("savings").expect("the bank desk"), ltv, None)
-}
+/// What a long loan costs a firm at a leverage: the cheapest open lender's, on the ten-year's clock.
+pub fn street_perm_rate_pct(s: &GameState, ltv: f64) -> f64 { super::quote::going_rate_pct(s, ltv) }
 
 /// dealReview.ts lookbackAdj: what the firm's look-backs say its pro formas miss by in a class (1 = none).
 pub fn lookback_adj(r: &Rival, k: &str, month: f64) -> f64 {
@@ -115,8 +112,7 @@ fn rates_of(s: &GameState, r: &Rival, m: &FirmMind, v: Option<&DealView>) -> Rat
     let none = Rates { r: ra, rd: ra, a: 0.0, debt_cap: 0.0, target: ra };
     let Some(v) = v else { return none };
     if m.basis != TargetBasis::LeveredIrr || !(v.debt_a > 0.0) { return none; }
-    let a = min(v.debt_a, m.ltvTarget.0);
-    let rd = (dealview::rd_at(v, a) + spread_adj(s, r)) / 100.0;
+    let (a, rd) = dealview::cheapest_mix(v, m.ltvTarget.0, spread_adj(s, r), (dealview::bent_index(s.econ.indexRate.0) + m.premiumPp.0) / 100.0);
     if !(a > 0.0 && a < 1.0) || !(rd < ra) { return none; }
     let re = relever(ra, rd, a);
     Rates { r: ra, rd, a, debt_cap: v.debt_cap, target: re }
@@ -228,7 +224,7 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
         Terminal::Keep => (st.stab_pre - st.lease_cap) * gi[yi + 1] / max(0.01, rr.r - g_long + st.bills + st.prem) + gap_pv(max(0.01, rr.r)),
     };
     let c = if o.owner { 0.0 } else { T::BUY_CLOSING };
-    let pts = if o.owner { 0.0 } else { T::LOAN_POINTS };
+    // (the loan's points are in its rate: quote::carried_cost)
     // a signed lease is worth more than the market's rent, at the asset's own rate (plans.ts solve)
     let signed = signed_of(st, rr.r);
     let sums = |r_disc: f64| {
@@ -249,12 +245,12 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
     let (mut a_cur, mut p) = (rr.a, 0.0);
     for _ in 0..8 {
         let (aa, b, k) = sums(relever(rr.r, rr.rd, a_cur));
-        let lev = 1.0 - k - pts;
+        let lev = 1.0 - k;
         if !(lev > 0.0) { return unlev(); }
         p = aa / (1.0 + c + b - rr.a * lev);
         let mut l = rr.a * p;
         if l > rr.debt_cap { l = rr.debt_cap; p = (aa + l * lev) / (1.0 + c + b); }
-        let a_eff = max(0.0, min(rr.a, l / max(1.0, p * (1.0 + c) + st.upfront + st.abate + pts * l)));
+        let a_eff = max(0.0, min(rr.a, l / max(1.0, p * (1.0 + c) + st.upfront + st.abate)));
         if (a_eff - a_cur).abs() < 1e-4 { break; }
         a_cur = a_eff;
     }
@@ -545,7 +541,7 @@ pub fn reuse_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market:
         .iter().all(|x| x.is_finite()) { return None; }
     let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &pf.built), pf.stab_noi, s.month.0);
     // planReuseAt: the shell keeps its structure; interiors, services and life safety are replaced
-    let hard_cost = round(pf.hard_cost * 0.58);
+    let hard_cost = round(pf.hard_cost * super::devplan::REUSE_HARD);
     let soft_cost = round(pf.soft_cost * 0.70);
     let demo = round(pf.demo * 0.30);
     let contingency = round((hard_cost + soft_cost) * T::CONTINGENCY);
@@ -965,16 +961,15 @@ pub fn limit_of(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &
     let inp = &p.inputs;
     let g = inp.growth / 100.0;
     let closing = if o.owner { 0.0 } else { T::BUY_CLOSING };
-    let points = if o.owner { 0.0 } else { T::LOAN_POINTS };
     if inp.basis == "levered_irr" && inp.ltv > 0.0 {
         let (w, rd, re) = (inp.ltv, inp.rate / 100.0, inp.target / 100.0);
-        let uw = Underwriting { v: p.value * (1.0 + closing + points * w), r: w * rd + (1.0 - w) * re, re, rd, w, g };
+        let uw = Underwriting { v: p.value * (1.0 + closing), r: w * rd + (1.0 - w) * re, re, rd, w, g };
         return Some(Limit { max: p.value, uw, plan: p });
     }
     let tgt = inp.target / 100.0;
     let w = match v { Some(v) if v.debt_a > 0.0 => min(v.debt_a, super::room::deal_ltv_cap(s, r)), _ => 0.0 };
     let rd = match v { Some(v) if w > 0.0 => (dealview::rd_at(v, w) + spread_adj(s, r)) / 100.0, _ => tgt };
-    let uw = Underwriting { v: p.value * (1.0 + closing + points * w), r: tgt, re: tgt, rd, w, g };
+    let uw = Underwriting { v: p.value * (1.0 + closing), r: tgt, re: tgt, rd, w, g };
     Some(Limit { max: p.value, uw, plan: p })
 }
 

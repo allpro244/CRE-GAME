@@ -80,6 +80,9 @@ struct B<'a> {
     runs: Vec<Run>, rank: HashMap<(usize, i32, i32), (i32, i32)>, tray: Vec<Vec<bool>>,
     /// bays times floors of all outer walls: how much drawing the walls are
     much: i32,
+    /// a step of a player's own building with another on it: one sheer block
+    sheer: bool,
+    step: bool,
 }
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
@@ -89,7 +92,9 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     b.bays();
     b.roofs();
     b.beds();
-    b.ground();
+    b.info.foot = crate::Foot { floors: b.b as u32, z: b.zb, each: FL };
+    // (the street level of a step that stands on another is not seen)
+    if !lot.raised { b.ground() }
     b.info
 }
 
@@ -103,7 +108,7 @@ impl<'a> B<'a> {
             m, info: Info::default(), w, d, n, sh: lot.shape.clamp(1, 3), gr: lot.ground.clamp(1, 3), nx, ny, bx, by,
             x: (0..=nx).map(|i| -w / 2.0 + MG + bx * i as f64).collect(), y: (0..=ny).map(|j| -d / 2.0 + MG + by * j as f64).collect(),
             b, zb: b as f64 * FL, h: vec![], top: 0, cr: if n >= 60 { 1.3 } else if n >= 40 { 1.15 } else if n >= 24 { 1.0 } else if n >= 12 { 0.8 } else { 0.62 },
-            runs: vec![], rank: HashMap::new(), tray: vec![vec![false; ny as usize]; nx as usize], much: 0,
+            runs: vec![], rank: HashMap::new(), tray: vec![vec![false; ny as usize]; nx as usize], much: 0, sheer: lot.under, step: lot.step(),
         };
         s.h = s.hmap();
         s.top = s.h.iter().flatten().copied().max().unwrap_or(n);
@@ -118,6 +123,7 @@ impl<'a> B<'a> {
         let (nx, ny, n, b) = (self.nx, self.ny, self.n, self.b);
         let (tx, ty) = ((round_even(nx as f64 / 7.0) as i32).max(1), (round_even(ny as f64 / 9.0) as i32).max(1));
         let mut h = vec![vec![0; ny as usize]; nx as usize];
+        if self.sheer { return vec![vec![n; ny as usize]; nx as usize] }
         for i in 0..nx {
             let ex = i.min(nx - 1 - i);
             let c = if nx >= 5 { 3.min(ex / tx) } else { 1 + ex } as usize;
@@ -370,8 +376,8 @@ impl<'a> B<'a> {
         if crown && self.m.near() && zp - z1 > 2.0 { self.bx(w, "Trim", u0, u1, -BK - 0.12, -BK, z1 + 1.1, z1 + 1.35, "flr") }
         if crown { self.crest(w, u0, u1, head + 0.25, zp + 0.32, self.crown_h(rk) * 0.20, -0.04, 5) } else { self.crest(w, u0 + 0.12, u1 - 0.12, head + 0.2, zp + 0.02, 0.28, -0.07, 3) }
     }
-    /// spandrels folded one by one, or (on a very big building, and further away) one band a floor
-    fn folded(&self) -> bool { self.m.near() && self.much <= 260 }
+    /// spandrels folded one by one, or (on a very big building, on a player's own steps, and further away) one band a floor
+    fn folded(&self) -> bool { self.m.near() && self.much <= 260 && !self.step }
     /// top of the windows of a bay; a tall tower's crown swallows its top floor
     fn head(&self, lo: i32, hi: i32) -> f64 {
         hi as f64 * FL - if hi != self.top { 0.95 } else if self.n >= 40 && hi - lo > 4 { 1.15 + FL } else if self.n >= 12 { 1.15 } else { 0.9 }

@@ -22,7 +22,9 @@ const KEEP_Q: usize = 6;
 
 /// A building as a lender reads it.
 #[derive(Clone)]
-pub struct Pledge { pub value: f64, pub basis: f64, pub noi: f64, pub hair: f64, pub klass: String, pub cond: String, pub spec: Option<f64>, pub stab: Option<StabView> }
+pub struct Pledge { pub value: f64, pub basis: f64, pub noi: f64, pub hair: f64, pub klass: String, pub cond: String, pub spec: Option<f64>, pub stab: Option<StabView>,
+    /// the loan it already carries, which a new one pays off: (its lender, what is owed)
+    pub owed: Option<(String, f64)> }
 #[derive(Clone)]
 pub struct Best { pub id: &'static str, pub lender: &'static str, pub amount: f64, pub rate: f64, pub floating: bool, pub term_m: f64, pub binding: &'static str }
 
@@ -30,23 +32,24 @@ pub struct Best { pub id: &'static str, pub lender: &'static str, pub amount: f6
 pub fn binding_word(q: &pq::PlayerQuote) -> &'static str {
     let is = |x: Option<bool>| x == Some(true);
     if is(q.guarantor_constrained) { "your net worth" } else if is(q.hold_capped) { "this lender's limit on one loan" } else if is(q.stab_constrained) { "value once let" }
-    else if q.dy_constrained { "debt yield" } else if is(q.model_constrained) { "this lender's risk model" } else if q.dscr_constrained { "income" } else { "value" }
+    else if q.dy_constrained { "debt yield" } else if is(q.model_constrained) { "this lender's risk model" } else if q.dscr_constrained { "income" } else if q.room_capped { "what this lender has left to lend you" } else { "value" }
 }
 
 /// The largest long-term loan on offer (of two the same size, the cheaper).
 pub fn best_loan(s: &GameState, c: &Pledge, nw: f64) -> Option<Best> {
     let (klass, cond) = (Some(c.klass.as_str()), Some(c.cond.as_str()));
+    let old = c.owed.as_ref().map(|o| (o.0.as_str(), o.1));
     let mut top: Option<(qt::Product, f64, pq::PlayerQuote)> = None;
     for pr in qt::products() {
         if pr.mezz || pr.bridge || !qt::on_income(&pr) { continue; }
         if !pq::product_open(s, &pr) || !qt::window_open(s, &pr) || !pq::condition_ok(&pr, cond, c.spec) { continue; }
-        let q = pq::quote(s, &pr, c.basis, c.noi, klass, c.stab, cond, Some(nw), Some(c.value));
+        let q = pq::quote_over(s, &pr, c.basis, c.noi, klass, c.stab, cond, Some(nw), Some(c.value), old);
         let a = round(q.principal * c.hair);
         if !(a > 0.0) { continue; }
         if top.as_ref().is_none_or(|t| a > t.1 || (a == t.1 && q.rate_pct < t.2.rate_pct)) { top = Some((pr, a, q)); }
     }
     let (pr, amount, q) = top?;
-    let rate = buy::player_rate(s, &pr, q.rate_pct, amount, c.basis, c.noi, cond, klass, c.stab, Some(nw), c.spec, Some(c.value)).0;
+    let rate = buy::player_rate(s, &pr, q.rate_pct, amount, c.basis, c.noi, cond, klass, c.stab, Some(nw), c.spec, Some(c.value), old).0;
     Some(Best { id: pr.id, lender: pr.lender, amount, rate, floating: pr.floating, term_m: pr.term_m, binding: binding_word(&q) })
 }
 
@@ -56,7 +59,7 @@ pub fn pledge_owned(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let rec = lots::resolve_rec(p, s, snap, bbl)?;
     let c = balloon::debt_collateral(s, dv, p, snap, &h, &rec);
     if c.vacant_dirt { return None; }
-    Some(Pledge { value: c.value, basis: c.cost_cap.map_or(c.value, |k| min(c.value, k)), noi: c.noi, hair: c.hair, klass: c.quote_class, cond: h.condition.as_str().into(), spec: rec.buildSpec.map(|v| v.0), stab: c.stab })
+    Some(Pledge { value: c.value, basis: c.cost_cap.map_or(c.value, |k| min(c.value, k)), noi: c.noi, hair: c.hair, klass: c.quote_class, cond: h.condition.as_str().into(), spec: rec.buildSpec.map(|v| v.0), stab: c.stab, owed: super::playerloans::owed_on(&h) })
 }
 /// The town's middle office building as the buy desk reads one whose owner has not opened the books (planning.rs
 /// street_appraisal, room.rs in_place_noi), so a year's change is the building's and not a rent roll shown in between.
@@ -69,7 +72,7 @@ pub fn pledge_ref(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, b
     if !(v > 0.0) { return None; }
     let noi = super::dealview::noi_after_tax_yr(&rec, &s.econ, super::holding::initial_condition(&rec), v);
     let stab = balloon::stab_view_for(&rec, &s.econ, grade, v, None);
-    Some(Pledge { value: v, basis: v, noi, hair: 1.0, klass: rec.class.as_str().into(), cond: grade.into(), spec: rec.buildSpec.map(|x| x.0), stab })
+    Some(Pledge { value: v, basis: v, noi, hair: 1.0, klass: rec.class.as_str().into(), cond: grade.into(), spec: rec.buildSpec.map(|x| x.0), stab, owed: None })
 }
 fn standing(r: &ParcelRecord) -> bool { r.class != AssetClass::Land && r.bldgArea.0 > 0.0 }
 /// The office building worth the town's median among those kept well enough for any lender ("standard" or better); a

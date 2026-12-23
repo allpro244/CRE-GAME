@@ -269,3 +269,103 @@ AwnMA 989c8b .9 0
 AwnMB ad9385 .9 0
 AwnMC c1b69f .9 0
 AwnMD 959590 .9 0
+finish
+WallA 65493b .85 0 block
+TrimA 7a614f .8 0
+WinFA 625a51 .7 0
+BaseB a99e85 .85 0 block
+WallB 8d4c3a .85 0 brick
+TrimB b3a78e .8 0
+WinFB 716e63 .7 0
+BaseC 9f9681 .85 0 block
+WallC b3aa94 .85 0 block
+TrimC b3ab98 .8 0
+WinFC 746d64 .7 0
+BaseD 6c5344 .85 0 block
+WallD a8916d .85 0 brick
+TrimD b0a48c .8 0
+WinFD 726b62 .7 0
+SideB 8c5644 .9 0 brick
+FlueB 865342 .9 0 brick
+CorB 65836f .7 0
+SideC b09a7a .9 0 brick
+FlueC a79274 .9 0 brick
+CorC 484d50 .7 0
+Lintel b3a68c .85 0
+WinM 72574a .8 0
+Step 8f8473 .85 0
+Riser 7d7263 .85 0
+Veil 685345 .7 0
+VeilB 6d7345 .7 0
+VeilF 3e3a38 .7 0
+Sign 2c3a33 .7 0
+finish
+BaseA a49f93 .85 0 block
+WallA c5beae .85 0 brick
+TrimA 8f8c84 .8 0
+WinFA 67625b .7 0
+BaseB 4f5b66 .85 0 block
+WallB 5a646c .85 0 brick
+TrimB c0bbae .8 0
+WinFB 7a746b .7 0
+BaseC 5b6858 .85 0 block
+WallC 74806f .85 0 brick
+TrimC c3bba6 .8 0
+WinFC 797269 .7 0
+BaseD a3987e .85 0 block
+WallD c0b18c .85 0 brick
+TrimD 84624d .8 0
+WinFD 685e55 .7 0
+SideA 9c9585 .9 0 brick
+FlueA 948d7e .9 0 brick
+CorA 34383c .7 0
+SideB 6d655f .9 0 brick
+FlueB 66605a .9 0 brick
+CorB c0bbae .7 0
+SideC 8c5644 .9 0 brick
+FlueC 865342 .9 0 brick
+CorC 3f5a4c .7 0
+Slate 5a6068 .7 0 board
+Lintel bdb7a8 .85 0
+WinM 6f5c50 .8 0
+Step 9a968d .85 0
+Riser 86827a .85 0
+Veil 6a574b .7 0
+VeilB 747e55 .7 0
+VeilF 403a38 .7 0
+Sign 2c3440 .7 0
+finish
+BaseA 343538 .85 0 block
+WallA 45464a .85 0 brick
+TrimA 8e8a82 .8 0
+WinFA 68645d .7 0
+BaseB 8f8470 .85 0 block
+WallB 573d3b .85 0 brick
+TrimB a89d86 .8 0
+WinFB 716c61 .7 0
+BaseC 3f312b .85 0 block
+WallC 523c33 .85 0 block
+TrimC 84664f .8 0
+WinFC 675d53 .7 0
+BaseD 4a4643 .85 0 block
+WallD 6b342c .85 0 brick
+TrimD a3977e .8 0
+WinFD 716d61 .7 0
+SideA 4a4644 .9 0 brick
+FlueA 46423f .9 0 brick
+CorA 2c2e31 .7 0
+SideB 5a4540 .9 0 brick
+FlueB 543f3a .9 0 brick
+CorB 565d66 .7 0
+SideC 5d4a40 .9 0 brick
+FlueC 57443b .9 0 brick
+CorC 4a3528 .7 0
+Slate 4a4f57 .7 0 board
+Lintel 958b79 .85 0
+WinM 644a42 .8 0
+Step 84796a .85 0
+Riser 73695c .85 0
+Veil 59463b .7 0
+VeilB 646e41 .7 0
+VeilF 403b38 .7 0
+Sign 2b2c2e .7 0

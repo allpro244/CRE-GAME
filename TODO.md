@@ -3,8 +3,11 @@
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## Construction cost (2026-12-22, CONSTRUCTION_COST_FINDINGS.md)
-- [ ] The owner left the picks to the agent (2026-12-22). Fixes 1, 2 and 6 are built (section 9). Next pull request: 3, 4, 7 and 8 (warehouse second floor, size of the building, replacement cost, conversions).
+- [x] The owner left the picks to the agent (2026-12-22). Fixes 1, 2, 3, 4, 6, 7 and 8 are built (#1911, #1912; section 9).
 - [ ] Left for their own study: 5 (a lot's hidden luck number), 9 (busy builders run late: no source for the size), 10 (city cost level), 11 (trades' productivity), 12 (parking, elevator and facade lines).
+- [ ] Great City still builds 86% of its warehouses with two floors (was 100%; one game, 5 years, 35 jobs). Its land is dear; the cause was not studied.
+- [ ] Building cost still runs 7 to 8 points ahead of prices in a game's first five years (four towns, #1912 and #1914 in). Not studied.
+- [ ] The largest City layout built 29% less over 30 years with #1912 (two games), mostly large flats and offices. Not studied.
 
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
 - [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.
@@ -207,6 +210,11 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [ ] `mechanism-audit` has no Rust baseline. Its limits were counted on the deleted TypeScript engine (draws 140, unsourced numbers 202); the Rust source counts 181 and 1,005. A new starting count needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.
+- [ ] The lending fixes (#1917) made a month about 11% slower: 0.395 to 0.439 processor seconds, 24 months from month 60 of the largest town, one core. The owner chose to merge first and fix the speed after. Start with who asks for loan quotes and how often (`best_loan`, `month/bestloan.rs`; `month/quote.rs`).
+- [ ] Credit is now very tight in under 3% of months (`LENDING_REALISM_STUDY.md`, "What rows 2 to 8 and 10 did"). In life 40% or more of banks were tightening in 18% of quarters since 1990. Find which cause of a real crunch is missing.
+- [ ] Competitors' loans have no coverage tests after closing; yours do, by kind of lender (`month/playerloans.rs`).
+- [ ] Two engine tests fail on main since #1912 (2026-12-23), and nothing on GitHub runs them (they need `--features typed-state`): `player_renewals` (6 tenants leave for room, it wants 10) and `trade_mix` (a town opens with one trade holding too much of the industrial space).
+- [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.
 
 ## Cars (loops.gd, flow.gd), open since 2026-12-22
 - Two bodies still meet at 15 places in the Great City (seed 20261216), 1.5 pairs at any moment. Nearly half of it is one

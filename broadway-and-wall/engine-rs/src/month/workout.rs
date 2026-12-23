@@ -12,7 +12,6 @@ use super::dealview;
 use super::firmbills;
 use super::mark;
 use super::mind;
-use super::nation::draw;
 use super::rivaldebt;
 use super::rivalbook;
 use super::tables as T;
@@ -30,14 +29,37 @@ pub fn desk_condition(l: &Lender) -> (bool, bool) {
 /// workout.ts deskWillExtend.
 pub fn desk_will_extend(s: &GameState, lender: &str, rel: f64, perf: Option<(f64, f64)>) -> bool {
     let Some(l) = lender_by_name(s, lender) else { return false };
-    if l.failedM.is_some() { return false; }
     if let Some((noi, interest)) = perf { if !(noi >= interest) { return false; } }
+    // a failed lender's receiver keeps a loan that pays as it is: it asks for nothing the loan does not say
+    // https://archive.fdic.gov/view/fdic/9352/fdic_9352_DS1.pdf
+    if l.failedM.is_some() { return perf.is_some(); }
     let (healthy, stretched) = desk_condition(l);
     match l.kind {
         LenderKind::Conduit => healthy,
         LenderKind::Fund => stretched,
+        // a bank short of capital gives more time, not less: calling the loan in would book the loss
+        // https://www.newyorkfed.org/medialibrary/media/research/staff_reports/sr1130.pdf
+        LenderKind::Bank => true,
         _ => healthy || (stretched && rel > 45.0),
     }
+}
+/// Whether a loan extended `n` times may be extended again.
+pub fn may_extend(n: Option<JsNum>) -> bool { n.map_or(0.0, |v| v.0) < T::EXTENSIONS_MAX }
+/// (fee, rise in the rate, paydown) a lender asks for more time; a failed one's receiver asks for none.
+pub fn ext_terms_of(s: &GameState, lender: &str) -> [f64; 3] {
+    let l = lender_by_name(s, lender);
+    if l.is_some_and(|l| l.failedM.is_some()) { [0.0; 3] } else { ext_terms(l) }
+}
+/// What an extension costs on a loan of this size: (fee, rise in the rate, paydown), the same for you, a firm and a
+/// private owner. The paydown is paid in money or there is no extension; a fee the borrower cannot pay goes on the loan.
+pub fn ext_due(s: &GameState, lender: &str, balance: f64) -> (f64, f64, f64) {
+    let [fee, bump, down] = ext_terms_of(s, lender);
+    (round(balance * fee), bump, round(balance * down))
+}
+/// A loan's rate up by `bump`, a floating one's over its index.
+pub fn dearer(rate: &mut JsNum, spread: &mut Option<JsNum>, bump: f64) {
+    rate.0 = crate::jsnum::fixed(rate.0 + bump, 2);
+    if let Some(x) = spread { x.0 = crate::jsnum::fixed(x.0 + bump, 2); }
 }
 
 /// workout.ts extTerms: (fee, bump, paydown) for the desk's kind and condition.
@@ -54,11 +76,6 @@ pub fn extension_fee_pct(s: &GameState, lender: &str) -> f64 {
 }
 /// workout.ts extensionBumpPct.
 pub fn extension_bump_pct(s: &GameState, lender: &str) -> f64 { ext_terms(lender_by_name(s, lender))[1] }
-/// workout.ts extensionMonths: a drawn extension term, on the econ stream.
-pub fn extension_months(s: &mut GameState) -> f64 {
-    let (a, b) = (T::EXTENSION_M[0], T::EXTENSION_M[1]);
-    round(a + (b - a) * draw(s, "econ"))
-}
 
 /// rivalDebt.ts rowOn: the row on a deed, if it is this firm's.
 pub fn row_on<'a>(s: &'a GameState, id: &str, bbl: &str) -> Option<&'a CityLoan> {

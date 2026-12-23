@@ -36,6 +36,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let up = if lot.shape == 2 { if n >= 16 { 3 } else if n >= 7 { 2 } else { 1 } } else { 0 };
     let main = n - up;
     let base = if main >= 6 { 2 } else { 1 };
+    k.foot(base);
     let attic = main - if main >= 10 { 2 } else { 1 };
     for f in &fronts { foot(&mut k, f, lot.ground, base) }
     if base > 1 { k.steps(&ss, "Trim", GH + 0.10, 0.16, &[[0.20, 0.10]]); }

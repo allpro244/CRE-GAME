@@ -22,7 +22,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             Value::Object(m)
         }).collect())),
         // null: nothing but the building and your income limits what it lends you (its parent supplies the money)
-        "nameLimit" => { let nm = text(args, 0); ans(s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == nm).map_or(Value::Null, |l| n(rivaldebt::name_limit(l)))) }
+        "nameLimit" => { let nm = text(args, 0); ans(s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == nm).map_or(Value::Null, |l| { let x = rivaldebt::name_limit(s, l); if x.is_finite() { n(x) } else { Value::Null } })) }
+        // what it has left to lend you: that limit less what you owe it, or its own spare capital, whichever is less
+        "lenderRoom" => { let nm = text(args, 0); ans(crate::month::quote::products().find(|p| p.lender == nm).map_or(Value::Null, |p| { let x = crate::month::playerquote::concentration_room(s, &p, None).1; if x.is_finite() { n(x) } else { Value::Null } })) }
         "bestLoanCompare" => { let b = text(args, 0); ans(lots::with_parcels(|p| super::on_copy(s, |c| bestloan::compare(c, p, &b))).map_or(Value::Null, compare_json)) }
         "loansDue" => { let within = num(args, 0); ans(lots::with_parcels(|p| super::on_copy(s, |c| loans_due(c, p, within)))) }
         _ => return None,

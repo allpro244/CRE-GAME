@@ -59,20 +59,28 @@ func run() -> void:
 	desk.setup(city, env)
 	var bad := 0
 	var cases := [["brick", 24.0, 34.0, 6, ""], ["harbor", 34.0, 30.0, 22, ""], ["ind1", 24.0, 34.0, 5, "lofts"], ["brick", 24.0, 34.0, 7, "flats"], ["lincoln", 24.0, 34.0, 14, "shades"],
-			["parkstone", 26.0, 36.0, 24, "stone"], ["artdeco", 26.0, 40.0, 30, "deco"], ["fluted", 38.0, 44.0, 52, "t_spire"], ["bayard", 10.0, 22.0, 3, "ladies"], ["breuer", 24.0, 34.0, 8, "precast"], ["beaux", 24.0, 34.0, 9, "mansard"], ["podium", 24.0, 34.0, 4, "steps"]]
-	for c in cases: city.lot_ring[c[4] if c[4] != "" else c[0]] = World._ring2([[0, 0], [c[1], 0], [c[1], c[2]], [0, c[2]]])
+			["parkstone", 26.0, 36.0, 24, "stone"], ["artdeco", 26.0, 40.0, 30, "deco"], ["fluted", 38.0, 44.0, 52, "t_spire"], ["bayard", 10.0, 22.0, 3, "ladies"], ["breuer", 24.0, 34.0, 8, "precast"], ["beaux", 24.0, 34.0, 9, "mansard"], ["podium", 24.0, 34.0, 4, "steps"],
+			# in the player's own steps: [floors to the top of each, metres inside the first]
+			["lincoln", 24.0, 34.0, 14, "shades", [[5, 0.0], [10, 2.1], [14, 4.2]]], ["beaux", 24.0, 34.0, 9, "mansard", [[1, 0.0], [9, 4.0]]], ["breuer", 24.0, 34.0, 8, "precast", [[4, 0.0], [8, 3.0]]]]
+	for c in cases: city.lot_ring[_name(c)] = World._ring2([[0, 0], [c[1], 0], [c[1], c[2]], [0, c[2]]])
 	city.lot_ring["mark"] = World._ring2([[0, 0], [50, 0], [50, 50], [0, 50]])
 	city.mason.lots(city.lot_ring)
 	for c in cases:
-		var name: String = c[4] if c[4] != "" else c[0]
-		if c[4] != "" and not city.mason.designs.has(name): print("(no %s in this build of the library)" % name); continue
+		var name := _name(c)
+		if c[4] != "" and not city.mason.designs.has(c[4]): print("(no %s in this build of the library)" % c[4]); continue
 		var n: int = c[3]
 		var item := {"bbl": name, "cls": "office", "h": n * 3.55, "floors": n, "year": 2004, "cov": 1.0, "design": {"facade": c[0]}}
 		if c[4] != "": item["mason"] = {"key": c[4], "shape": 1, "ground": 1, "finish": 1}
+		if c.size() > 5:
+			item["tiers"] = []
+			for i in c[5].size():
+				var by: float = c[5][i][1]
+				item.tiers.append({"base": item.tiers[-1].top if i > 0 else 0.0, "top": c[5][i][0] * 3.55, "inset": by, "ring": [[by, by], [c[1] - by, by], [c[1] - by, c[2] - by], [by, c[2] - by]]})
 		var view := {"width": 800, "height": 700, "az": 0.0, "el": 0.30, "zoom": 1.0, "pan": 0.0}
 		await ask({"id": 1, "view": view, "item": item, "skin": table(n)})
 		_save(name)
 		var skin = desk.leases
+		if c.size() > 5 and desk.model.mason.mine.get(name, {}).get("steps", []).size() != c[5].size(): bad += 1; print("FAIL %s is not drawn in its steps" % name)
 		if (skin._key == "") != (c[4] == ""): bad += 1; print("FAIL %s stands as '%s'" % [name, skin._key])
 		# The floors lie between the pavement and the roof, evenly, and the columns run along the longer side.
 		var top: float = skin.ground + skin.storey * (n - 1)
@@ -138,6 +146,8 @@ func run() -> void:
 		if absf(got.r - Color(c).r) + absf(got.g - Color(c).g) + absf(got.b - Color(c).b) > 0.06: bad += 1; print("FAIL %s leaves the camera as %s" % [c, got.to_html(false)])
 	print("LEASES ", "PASS" if bad == 0 else "FAIL %d" % bad)
 	quit(0 if bad == 0 else 1)
+
+func _name(c: Array) -> String: return (str(c[4]) if c[4] != "" else str(c[0])) + ("_own" if c.size() > 5 else "")
 
 # what the tone curve makes of a colour (lease_skin.gd lamp, forwards)
 func _seen(c: Color) -> Color:

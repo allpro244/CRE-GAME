@@ -4,7 +4,7 @@ import { monthLabel } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
 import { cashSplit, lenderHealth, capitalRatio, lenderBlurb, stayingPower, lenderConstitution, lenderPressure, marketDepositRate } from "@/iface/gen/lenders";
 import type { Lender } from "@/shared/engineTypes";
-import { statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, nameLimit, lendingDesks, lenderRelOf, relDiscount, creditDiscount, relAdvance, underwritingStandards, standardsWord, productSpread, onIncome } from "@/iface/gen/debt";
+import { statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, nameLimit, lenderRoom, lendingDesks, lenderRelOf, relDiscount, creditDiscount, regularOff, underwritingStandards, standardsWord, productSpread, onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { bankRatePct, lossClassOf, costFloor } from "@/iface/gen/pricing";
 import type { LossClass } from "@/shared/engineTypes";
@@ -228,6 +228,8 @@ function BankFile({ l }: { l: Lender }) {
   // --- concentration ---------------------------------------------------
   // the limit its loans to you are held to (rivaldebt.rs name_limit); null where it has none of its own
   const limit = nameLimit(l);
+  // what every quote of its to you is capped at (playerquote.rs concentration_room_why)
+  const room = lenderRoom(l);
   const byBorrower = new Map<string, number>();
   for (const x of book) byBorrower.set(x.borrower, (byBorrower.get(x.borrower) ?? 0) + x.balance);
   const borrowerName = (id: string) => id === "player" ? "You"
@@ -331,6 +333,7 @@ function BankFile({ l }: { l: Lender }) {
               <tr><td>Interest earned</td><td className="num">{cur(inc.interest)}</td><td className="num">{prv(prev?.interest)}</td></tr>
               <tr><td>Interest paid for its money{(l.panicBps ?? 0) > 0 ? ", more while savers panic" : ""}</td><td className="num">{cur(inc.funding, true)}</td><td className="num">{prv(prev?.funding, true)}</td></tr>
               <tr><td title="The share its own capital bears, less what it got back on earlier losses.">Loans written off, less money got back</td><td className="num">{cur(inc.losses, true)}</td><td className="num">{prv(prev?.losses, true)}</td></tr>
+              {inc.others !== undefined && <tr><td title="Its loans to companies and households, against what it loses on them in a normal year: more when people are out of work, less in good times.">Bad year on its other loans</td><td className="num">{cur(inc.others, true)}</td><td className="num">{prv(prev?.others, true)}</td></tr>}
               <tr><td>Running costs ({c.opexPct.toFixed(2)}% of its loans a year)</td><td className="num">{cur(inc.opex, true)}</td><td className="num">{prv(prev?.opex, true)}</td></tr>
               <tr><td title="In a losing year this is tax handed back, so it adds to its income.">Tax ({pc(c.taxRate, 0)})</td><td className="num">{cur(inc.tax, true)}</td><td className="num">{prv(prev?.tax, true)}</td></tr>
               <tr><td><b>Net income</b></td><td className={"num" + (l.netIncomeYr < 0 ? " neg" : "")}><b>{cur(l.netIncomeYr)}</b></td><td className={"num" + ((prev?.netIncome ?? 0) < 0 ? " neg" : "")}><b>{prv(prev?.netIncome)}</b></td></tr>
@@ -407,7 +410,7 @@ function BankFile({ l }: { l: Lender }) {
               warn={pitch(px) - mktPitch > 0.25} good={pitch(px) - mktPitch < -0.1} />
           </div>
           <table className="tbl" style={{ marginTop: 6 }}>
-            <thead><tr><th>In points a year</th><th className="num" title="In brackets: against a usual year">Loss it expects</th><th className="num">For its owners</th><th className="num">Lowest it can charge</th>{flagship && <th className="num">Charges today</th>}</tr></thead>
+            <thead><tr><th>In points a year</th><th className="num" title="In brackets: against a usual year">Loss it expects</th><th className="num" title={l.kind === "fund" ? "What it charges for its investors' money, over what its fee at closing already pays them" : "The return its owners want on their money"}>For its owners</th><th className="num">Lowest it can charge</th>{flagship && <th className="num">Charges today</th>}</tr></thead>
             <tbody>
               {(["income", "construction", "land", "junior"] as LossClass[]).map((c) => (
                 <tr key={c}>
@@ -465,7 +468,7 @@ function BankFile({ l }: { l: Lender }) {
       <Section title="Limit for one borrower">
         <div className="grid">
           <Row k="Limit for one borrower" v={limit === null ? "None of its own: the building and your income set the size" : `${usd(limit)}${l.kind === "bank" ? ", set by law from its capital" : ""}`} />
-          {limit !== null && <Row k="You could still borrow" v={`${usd(Math.max(0, limit - yours))} · you owe ${usd(yours)}`} bad={yours > limit * 0.85} />}
+          {room !== null && <Row k="It could still lend you" v={`${usd(room)}${limit === null || room < limit - yours - 1 ? ", all the spare capital it has" : ""} · you owe ${usd(yours)}`} bad={room <= 0} />}
         </div>
         {classTot > 0 && (
           <div className="dim cap-note" style={{ marginTop: 6 }}>
@@ -494,9 +497,9 @@ function BankFile({ l }: { l: Lender }) {
         <div className="grid">
           <Row k="Relationship score" v={`${rel.toFixed(0)} of 100`} good={rel >= 55} bad={rel < 15} />
           <Row k="Your record" v={(() => { const d = creditDiscount(game); return d > 0 ? `${pts(d)} off your rate` : d < 0 ? `${pts(-d)} added to your rate` : "No effect on your rate"; })()} good={creditDiscount(game) > 0} bad={creditDiscount(game) < 0} />
-          {products[0] && <Row k="Larger loans for you" v={relAdvance(game, products[0]) > 0 ? `${(relAdvance(game, products[0]) * 100).toFixed(1)}% more of a building's value` : "None yet"} />}
+          {l.kind === "bank" && <Row k="Already borrowing here" v={regularOff(game, l.name) > 0 ? `${pts(regularOff(game, l.name))} off your rate on a new loan here` : "Nothing yet. A loan here, paid on time, lowers the rate on the next"} good={regularOff(game, l.name) > 0} />}
           <Row k="If you could not repay" v={`${mood.willExtend ? "It would give you more time" : "It would not give you more time"} · ${mood.why}`} bad={!mood.willExtend} />
-          {mood.willExtend && <Row k="Extension terms" v={`${pc(mood.feePct, 0)} fee · +${mood.bumpPct.toFixed(1)} points on the rate · pay ${pc(mood.paydownPct, 0)} of the loan now · it keeps the building's spare cash`} />}
+          {mood.willExtend && <Row k="Extension terms" v={`12 months, twice at most · ${+(mood.feePct * 100).toFixed(2)}% fee · ${mood.bumpPct > 0 ? `+${+mood.bumpPct.toFixed(2)} points on the rate` : "same rate"} · ${mood.paydownPct > 0 ? `pay ${pc(mood.paydownPct, 0)} of the loan now` : "nothing paid down"} · it keeps the building's spare cash`} />}
           <Row k="Can it afford to wait" v={cond.healthy ? "Yes" : cond.stretched ? "Barely" : "No"} bad={!cond.stretched} />
         </div>
         {mine.length > 0 && (

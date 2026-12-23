@@ -1044,3 +1044,17 @@ Checks: `cargo test` in `mason/` (each design on 60 lots over its whole range at
 Not measured: frame time on a graphics card.
 
 Known: Garden steps looks striped above about 16 floors. Wooden row houses form an L with gardens behind on a deep corner lot, as real rows do.
+
+## 2026-12-23: your own steps in any design, and six materials
+
+**Steps in the design.** A building stepped at the Build desk (own steps, or a form whose parts stand on one another) was drawn as a plain block with a plain wall. Now `mason/src/stack.rs` draws any design in steps: each step is that design again, with its own street level at the bottom, its cornice at the top of each step, terraces on the setbacks and the rooftop on the last one. The steps keep the price they had: they give up floor area and add wall, whatever the design. Landmarks keep their own shape. Forms that are no nest of blocks (twin towers and the like) still come with a plain wall, and the desk says so on the card.
+
+**Six materials.** 53 of the 54 ordinary designs have six materials instead of three, Glass bank five: 161 new ones, all of a New York street (buff, dark, orange, grey and white brick, brownstone, limestone, granite, glazed terracotta, dark green and slate paint, bronze, rust steel, old copper). The first three are as they were, so saved buildings look the same. The generated town wears the new ones too, the bold ones rarely (`mason.gd COMMON`): one pair of tall twins in sight of each other on the test town, two or three before.
+
+Names that told a color were changed where the color can: Green terracotta is Glazed terracotta, Black granite piers is Granite piers. The keys in saved games are the same.
+
+Checks: `cargo test` in `mason/`, `godot-mason`, `godot-dyn` and `design` tests, `check-leases` and `check-looks`, every new material looked at on its card, own steps and materials played at the Build desk at 1920 by 1080 and 2560 by 1440. The total cost stayed the same through every look.
+
+Not measured: frame time on a graphics card.
+
+Known: in the far versions seven of about 480 comparisons are a little over the color or outline limit (Green glass office on one lot, Folded window hotel, Corner market's third shape).

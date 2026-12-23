@@ -23,6 +23,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
     let (hw, hd, n) = (lot.w / 2.0 - OUT - 0.1, lot.d / 2.0 - OUT - 0.1, lot.floors as i32);
     let hall = if n > 7 && lot.ground != 2 { 2 } else { 1 };
+    k.foot(hall);
     // (the last floor of each tier: a tower on its base, or all in one)
     let ends = if lot.shape == 2 { vec![n - (n * 35 / 100).max(1), n] } else { vec![n] };
     let (mut r, mut from) = ([-hw, -hd, hw, hd], 0);

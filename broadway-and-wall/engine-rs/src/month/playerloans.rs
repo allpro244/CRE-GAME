@@ -41,10 +41,47 @@ fn product_row(id: &str) -> (&'static str, bool) {
 pub fn product_lender(id: &str) -> &'static str { product_row(id).0 }
 /// debt.ts loanLender
 pub fn loan_lender(l: &Loan) -> String { l.holder.clone().unwrap_or_else(|| product_row(&l.product).0.to_string()) }
+/// The loan on a building as the lender it is paid off to reads it: (who, how much comes back).
+pub fn owed_on(h: &Holding) -> Option<(String, f64)> { h.loan.val().map(|l| (loan_lender(l), l.balance.0)) }
 /// debt.ts ltvTested
 pub fn ltv_tested(l: &Loan) -> bool { product_row(&l.product).1 }
 /// debt.ts covenantTestMonth: Mar, Jun, Sep, Dec
 pub fn covenant_test_month(m: f64) -> bool { m % COVENANT_TEST_EVERY_M == COVENANT_TEST_EVERY_M - 1.0 }
+
+/// A bank tests a property loan once a year, on the year's income.
+/// https://www.sec.gov/Archives/edgar/data/1037390/000103739019000079/c390-20191220ex1018fc536.htm
+/// https://www.sec.gov/Archives/edgar/data/1036188/000114036112028840/ex10_1.htm
+pub const BANK_TEST_M: f64 = 12.0;
+/// A bond loan's trap sits a quarter turn under the coverage it closed at, between 1.10 and 1.20, and opens again once
+/// coverage has stood 0.05 over it for two quarters.
+/// https://www.sec.gov/Archives/edgar/data/2063020/000153949725001282/n5034_x2-premktts.htm
+const TRAP_UNDER: f64 = 0.25;
+const TRAP_AT: (f64, f64) = (1.10, 1.20);
+pub const TRAP_OPENS_OVER: f64 = 0.05;
+/// The coverage a new loan must keep, and the months between tests (None: every quarter). A bank holds it to its usual
+/// minimum, or to the level it was made at where that is lower. An insurer or the agency tests nothing once it has closed:
+/// a judgement with no source of its own (their loans here have no recourse and no reserves to call on).
+pub fn coverage_test(s: &GameState, product: &super::quote::Product, agreed: f64, at_close: f64) -> (f64, Option<JsNum>) {
+    let kind = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == product.lender).map(|l| l.kind);
+    match kind {
+        Some(LenderKind::Life) => (0.0, None), // the agency is kept with the insurers (tables.rs LENDER_KIND)
+        Some(LenderKind::Conduit) => (fixed(max(TRAP_AT.0, min(TRAP_AT.1, at_close - TRAP_UNDER)), 2), None),
+        Some(LenderKind::Bank) => (fixed(agreed, 2), Some(JsNum(BANK_TEST_M))),
+        _ => (fixed(agreed, 2), None),
+    }
+}
+/// A bond loan's coverage test only keeps the building's spare cash, which here pays down the loan: failing it is no
+/// default, however long it lasts. A loan signed before this rule keeps the test it was signed with.
+fn cash_trap(l: &Loan) -> bool { l.trap == Some(true) }
+pub fn is_trap(s: &GameState, product: &super::quote::Product) -> bool {
+    s.lenders.as_deref().unwrap_or(&[]).iter().any(|l| l.name == product.lender && l.kind == LenderKind::Conduit)
+}
+/// The coverage at which a sweep in force ends: the test, and a bond loan's a little over it.
+pub fn sweep_ends_at(l: &Loan) -> f64 { l.minDSCR.0 + if cash_trap(l) { TRAP_OPENS_OVER } else { 0.0 } }
+/// Whether this loan's coverage is tested in month `m`. One that failed is read every quarter until it passes.
+fn tested_in(l: &Loan, m: f64) -> bool {
+    covenant_test_month(m) && (l.sweep || l.dscrFail == Some(true) || l.testM.is_none_or(|e| m % e.0 == e.0 - 1.0))
+}
 
 /// debt.ts bumpLenderRel
 pub fn bump_lender_rel(s: &mut GameState, lender: &str, amt: f64) {
@@ -219,7 +256,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let h = holding(s, bbl);
     let d = if min_dscr > 0.0 { dscr(s, rec, &h) } else { None };
     let lv = if ltv_tested(&l) { ltv(s, dv, rec, &h) } else { None };
-    let d_test = min_dscr > 0.0 && covenant_test_month(q);
+    let d_test = min_dscr > 0.0 && tested_in(&l, q);
     {
         let lm = loan_mut(s, bbl);
         if holiday || !(min_dscr > 0.0) { lm.dscrFail = None; }
@@ -281,7 +318,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             lm.breachMs = Some(JsNum(or(lm.breachMs, 0.0) + 1.0));
             lm.breachMs.unwrap().0
         };
-        if breach_ms >= 24.0 && !has_file(s, bbl) {
+        if breach_ms >= 24.0 && !cash_trap(&l) && !has_file(s, bbl) {
             let h3 = holding(s, bbl);
             let bal = loan_of(s, bbl).balance.0;
             let cure = max(equity_cure_need(s, dv, rec, &h3, true), round(bal * 0.03));
@@ -289,9 +326,10 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             news(s, NewsItemKind::Warn, format!("Workout · {addr}: covenants broken for two years. Pay {} off the {lender} loan, ask for an extension, or hand back the building. The lender will not foreclose while you pay on time.", money(cure)));
         }
     } else if loan_of(s, bbl).sweep && covenant_test_month(q) {
+        let under = d.is_some_and(|d| d < sweep_ends_at(&l)) && cash_trap(&l);
         let clean = {
             let lm = loan_mut(s, bbl);
-            lm.cleanQs = JsNum(lm.cleanQs.0 + 1.0);
+            lm.cleanQs = JsNum(if under { 0.0 } else { lm.cleanQs.0 + 1.0 });
             lm.cleanQs.0
         };
         bump_lender_rel(s, &lender, 0.1);
@@ -398,8 +436,8 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         else { None };
     if let Some((write, due)) = plan {
         let (cond, klass) = (h.condition.as_str(), lad.coll.quote_class.clone());
-        let c = &lad.coll;
-        if let Some(mut fresh) = balloon::originate(s, &lad.product, c.value, c.noi, c.hair, Some(cond), Some(&klass), c.stab, Some(lad.guarantor), rec.buildSpec.map(|v| v.0), None) {
+        let (c, owed) = (&lad.coll, owed_on(&h));
+        if let Some(mut fresh) = balloon::originate(s, &lad.product, c.value, c.noi, c.hair, Some(cond), Some(&klass), c.stab, Some(lad.guarantor), rec.buildSpec.map(|v| v.0), None, owed.as_ref().map(|o| (o.0.as_str(), o.1))) {
             let paid = cr::fund_cash_need(s, dv, p, snap, due, true);
             let costs_paid = min(costs, paid);
             if costs_paid > 0.0 { fund::log_books_deed(s, "debtSvc", costs_paid, bbl, false); }
@@ -407,6 +445,10 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             // a fee the player cannot pay goes on the new loan, which has room for it
             fresh.balance = JsNum(write + (costs - costs_paid));
             fresh.principal = fresh.balance;
+            // (its coverage test is read on the loan written, which can be less than the most this lender would write)
+            let (keeps, test_m) = balloon::coverage_kept(s, &lad.product, Some(cond), fresh.balance.0, fresh.ratePct.0, c.noi);
+            fresh.minDSCR = JsNum(keeps);
+            fresh.testM = test_m;
             signing::recast_payment(&mut fresh, q);
             if covers { fresh.renewedM = Some(JsNum(q)); }
             let (rate, pmt) = (fresh.ratePct.0, fresh.monthlyPmt.0);

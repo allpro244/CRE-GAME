@@ -181,6 +181,30 @@ Six generated cities, 20 years each, before and after.
 | 1 | Cordage is charged for its investors' money. Every loan is weighed over its own benchmark, by you, competitors and private owners. The local banks' and the agency's floating loans compete | Cordage was the cheapest lender in 50% of months and is now in none. Its share of new loans falls from 35 to 57% to 15 to 31%. Banks' rises from 4 to 14% to 11 to 18%. Fewer loans are written, 5 to 25% less by value |
 | Bugs 1 to 6 | Your own loans: a loan kept current on a default costs 1.15 payments, not 2.15. A cure pays what the failed test needs, on the payment that test read, and pays only when it clears the breach. "Ask me" pays nothing by itself. A loan coming due is refinanced for what a lender will write and you pay the gap. Your rate limit on renewals is kept. An extension's higher rate stays on a floating loan. The portfolio facility follows the same rules | Seed 4242, 40 saved months: 22 cures paid in full ($3.37M) had still failed, now none. Two maturing loans that had taken $1.45M and $1.56M of cash now take $104K and $241K. Competitors and prices do not move |
 | 9 and bug 7 | A credit page on Capital, Lenders: standards over time, your best loan now against a year ago with what changed it, and what each loan due within two years would renew at. News the month lending tightens or eases, naming who pulled back and why. The one-borrower limits shown are the ones the engine uses | Stories come 0 months late; they came up to 7 months late or never. First Harbor's limit read $25.2M and is $16.6M, Alden's read $73.7M and is $43.6M. No rate, loan or price changes |
+| 2 to 8 and 10 | Rates follow what each lender's own money costs and the losses it sees coming. A bid uses the largest loan really on offer that month. Losses stop at the debt, and a bank also bears its other loans' losses. A loan is weighed all in. One rulebook for you, competitors and private owners. Coverage tests by kind of lender. A tenth of a point off at a bank you already borrow from. Minimums on the loan asked. How each works, with sources: `BANKING.md`, "How lenders price, size and lose" | Table below |
+| 11 | Not built. Holding the four construction lenders to their spare capital took building from 19.0M to 11.9M sf in two test cities: the game has only those four, and no way for a bank to share a large loan with others, as real banks do | |
+
+### What rows 2 to 8 and 10 did
+
+Five generated cities, 240 months each, on main of 2026-12-23. Averages.
+
+| | Before | After |
+|---|---|---|
+| New loans: banks / agency / insurers / bonds / debt fund | 15 / 23 / 6 / 33 / 23% | 39 / 31 / 3 / 15 / 12% |
+| Largest loan on a small office, easiest and tightest year | 86 / 86% of value | 88 / 82% |
+| Cheapest rate over its benchmark, same years | 1.68 / 1.80 points | 1.87 / 2.03 |
+| Debt fund's rate | 7.93% | 6.79% |
+| Months tight / very tight, of 240 | 47 / 20 | 23 / 6 |
+| Behind on payments, average / worst month | 0.60 / 3.8% | 0.67 / 4.7% |
+| Written off | $195M | $107M |
+| Test office, year 20 | $29.6M | $30.5M |
+| Worst three-year fall in its value | 23% | 26% |
+| Building starts | 10.8M sf | 11.3M sf |
+| Building sales | $15.8B | $14.9B |
+
+**What got worse:** credit is tight about half as often, and very tight in under 3% of months, where in life 40% or more of banks were tightening in 18% of quarters since 1990. A good part is the debt fund, which used to pull back when long rates jumped though its own lines follow the short rate.
+
+**Two corrections to this study.** Row 4 said a bank should take its whole loss. The capital a bank shows here is its property loans' 27% share of the whole bank's, so 27% of a loss was right; what was missing was the bank's losses on its other loans. And competitors paid no charge for paying a loan off early until row 5 was built.
 
 ### What fixes 1 and 2 did
 

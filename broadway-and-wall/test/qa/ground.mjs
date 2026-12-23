@@ -41,8 +41,9 @@ export default (E,{read,sync,step})=>{
     noteShutOut:(g,won,offers,amount)=>{step(g,"bank.noteShutOut","",won,offers,amount);},
     streetRateAt:(g,p,ltv,klass)=>on(g,"bank.streetRateAt",p.id,ltv,klass),
     relDiscountAt:(g,p,rec)=>on(g,"bank.relDiscountAt",p.id,rec),
+    regularOff:(g,firm,lender)=>on(g,"bank.regularOff",firm,lender),
     deskRoom:(g,l,obligor,opening=false)=>on(g,"bank.deskRoom",obligor,l,opening)[0]??Infinity,
-    nameLimit:l=>read("bank.nameLimit","",l)[0]??Infinity,
+    nameLimit:(g,l)=>on(g,"bank.nameLimit","",l)[0]??Infinity,
     pickDesk:(g,obligor,amount,value,noiYr,o={})=>step(g,"bank.pickDesk",obligor,amount,value,noiYr,o.klass,o.condition,o.opening,o.record,o.credit),
     deskHasRoom:(g,desk,holder,amount,extra=new Map(),replacing=0,held)=>
       on(g,"bank.hasRoom",desk,holder,amount,Object.fromEntries(extra),replacing,held&&Object.fromEntries(held)),

@@ -32,7 +32,7 @@ import { productOf, productsForUse, type ProductKey, type ProductType } from "@/
 import { layoutProduct } from "@/iface/gen/products";
 import { heldByRaises } from "@/iface/gen/investors";
 import { spendable } from "@/iface/gen/credit";
-import { withReadStatus } from "@/iface/runtime";
+import { readsUnanswered } from "@/iface/runtime";
 
 export const DESK_USES: DevUse[] = ["office", "multifamily", "mixed", "retail", "industrial"];
 /** The mixed stack the desk builds: shops at grade, offices, flats (capped by the two-storey retail rule). */
@@ -142,6 +142,9 @@ if (typeof window !== "undefined") (window as unknown as { __deskReads?: typeof 
  */
 export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, over?: Draft, withStreet = true) {
   deskReads.n++;
+  // THE ENGINE ANSWERS A MOMENT LATER. Until it has, a figure is a stand-in (a cost of nothing, one floor), and the scheme
+  // says so: `waiting` where its price is one, `unshaped` where its size is (holdScheme keeps the last one up meanwhile).
+  const asked = readsUnanswered();
   const rec = resolveRec(parcels, game, bbl) ?? parcels[bbl];
   const draft: Draft = { ...(game.holdings[bbl]?.devDraft ?? {}), ...(over ?? {}) };
   const fresh = !game.holdings[bbl]?.devDraft && !over;
@@ -157,6 +160,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const cap = maxCoverageFor(use);
   let cov = Math.max(MIN_COVERAGE, Math.min(draft.cov ?? (seed?.use === use ? seed.coverage : coverFor(rec, use, floors)), cap));
   if (maxFloorsFor(rec, cov, use) < floors) cov = coverFor(rec, use, floors);
+  const unshaped = readsUnanswered() !== asked;
   // CUSTOM QUALITY (PR 13): a grade per part; the scheme reads as their cost-weighted mean
   const grades = draft.grades;
   const spec = grades ? specOfGrades(grades) : draft.spec ?? 0.5;
@@ -171,15 +175,14 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const contract: Contract = draft.contract ?? "gmp";
   const custom0 = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(product ? { product: product.key as ProductKey } : {}) };
   const custom = grades ? { ...custom0, grades } : custom0;
-  const { value: [planMax, ltc, plan], placeholder } = withReadStatus(() => {
-    const most = planDevelopment(game, parcels, bbl, use, floors, cov, contract, undefined, custom, bank, spec);
-    const share = most ? most.ltcMax * ltcWant : undefined;
-    return [most, share, most ? planDevelopment(game, parcels, bbl, use, floors, cov, contract, share, custom, bank, spec) : null] as const;
-  });
+  const planMax = planDevelopment(game, parcels, bbl, use, floors, cov, contract, undefined, custom, bank, spec);
+  const ltc = planMax ? planMax.ltcMax * ltcWant : undefined;
+  const plan = planMax ? planDevelopment(game, parcels, bbl, use, floors, cov, contract, ltc, custom, bank, spec) : null;
+  const unpriced = readsUnanswered() !== asked;
   const bar = zoneUseBar(rec, use, game.econ, use === "mixed" ? devMix("mixed", custom.mix) : undefined, floors)
-    ?? (plan || placeholder || product ? null : tooSmall(rec.lotArea, floors, top, cov, cap));
+    ?? (plan || unpriced || product ? null : tooSmall(rec.lotArea, floors, top, cov, cap));
   // what the desk says while there is no price
-  const none = bar ?? (placeholder ? "Working out the price…" : "Nothing can be built here as drawn");
+  const none = bar ?? (unpriced ? PRICING : "Nothing can be built here as drawn");
 
   // THE CHEQUE, AS THE ENGINE ASKS IT: equity, points, the hedge the lender
   // insists on, the 6% change-order margin, and any land loan repaid at close
@@ -196,6 +199,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0;
   // less the income it does not earn while it lets (the yield's own denominator) — dev.ts tierProfit, the firms' test too
   const profit = plan && plan.exitYield > 0 ? tierProfit(plan) : 0;
+  const waiting = readsUnanswered() !== asked;
   // THE SAME SCHEME AT EACH OF THE FOUR QUALITIES (the Quality lever): what
   // each costs, earns, is worth and makes — the test a city firm picks its tier by
   const tiers = plan && withStreet ? BUILD_TIERS.map((t) => {
@@ -203,9 +207,12 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
     return { key: t.key, spec: t.spec, cost: p?.basisTotal ?? 0, noi: p?.stabNoi ?? 0, profit: p && p.exitYield > 0 ? tierProfit(p) : NaN, yoc: p?.yieldOnCost ?? NaN };
   }) : null;
   // every desk's terms on this job, for the lender choice
+  const before = readsUnanswered();
   const quotes = planMax ? constructionQuotes(game, planMax.mix, planMax.costTotal) : [];
+  const unquoted = readsUnanswered() !== before;
   const quote = plan ? quotes.find((q) => q.lender === plan.lender) : undefined;
   const why = !plan ? none
+    : waiting ? PRICING
     : purse.closed ? purse.closed
     : game.raises?.[bbl] ? "A raise is open on this lot"
     : short > 0 ? `Short ${Math.round(short / 1000).toLocaleString()}K`
@@ -222,10 +229,25 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   return {
     rec, draft, use, legal, prods, product, floors, top, cov, spec, grades, ltcWant, design, plan, planMax, bar, none, prospect: bts,
     siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
-    street, verdictNote: note,
+    street, verdictNote: note, waiting, unshaped, unquoted,
   };
 }
-export type DeskScheme = ReturnType<typeof deskScheme>;
+export type DeskScheme = ReturnType<typeof deskScheme> & {
+  /** the scheme before the last change, up until the engine has sized the new one (holdScheme) */
+  held?: boolean;
+};
+/** What the desk says, and why Break ground waits, until the engine has priced the scheme. */
+export const PRICING = "Working out the price…";
+/**
+ * The scheme to show while `d` waits for the engine: the last whole one of this lot, with the size, the design and the
+ * terms just chosen. So the drawing answers the hand at once, and the figures beside it stand until the new ones are in.
+ */
+export function holdScheme(d: DeskScheme, last: DeskScheme | null): DeskScheme {
+  if (!d.waiting || !last?.plan || last.rec.bbl !== d.rec.bbl) return d;
+  if (d.unshaped || last.use !== d.use || last.product !== d.product) return { ...last, waiting: true, why: PRICING, held: true };
+  const { plan, planMax, siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, purse, street, verdictNote, bar } = last;
+  return { ...d, plan, planMax, siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, purse, street, verdictNote, bar, why: PRICING };
+}
 /** What the Break ground button says while it is off. Why a scheme cannot be built stands in full beside the button. */
 export const offLabel = (d: DeskScheme, money: (v: number) => string) =>
   !d.plan && d.bar ? "Can't build this yet" : /^Short /.test(d.why ?? "") ? `Short ${money(d.short)}` : d.why;

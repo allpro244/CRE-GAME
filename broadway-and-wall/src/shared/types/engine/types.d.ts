@@ -4630,11 +4630,14 @@ export interface GameState {
     };
     /**
      * THE TREASURY'S STANDING INSTRUCTIONS ON DEBT. A balloon any desk will
-     * renew rolls on its own at maturity (debt.ts tickLoan) and only sits on the
-     * docket; `rollMaxJumpBp` is the one condition a treasurer attaches to that
-     * instruction — "roll it, unless the coupon jumps more than this" — and a
-     * roll past it stops the clock so the principal can refinance, pay down or
-     * sell instead. Absent: every renewal that clears rolls without a stop.
+     * renew rolls on its own at maturity (playerloans.rs settle_maturity) and only
+     * sits on the docket; `rollMaxJumpBp` is the one condition a treasurer attaches
+     * to that instruction: "roll it, unless the rate rises more than this". A roll
+     * past it does not happen: the clock stops at twelve months, six months and in
+     * the last month so the principal can refinance, pay down or sell, and a loan
+     * left alone goes to the workout desk. A floating rate is judged by its spread
+     * over its own benchmark (balloon.rs as_fixed). The facility follows the same
+     * limit. Absent: every renewal that clears rolls without a stop.
      */
     debtPolicy?: {
         rollMaxJumpBp?: number;
@@ -5759,12 +5762,13 @@ export interface GameState {
     /** NO UNSOLICITED OFFERS: rivals do not ring to buy your buildings (Deals page). */
     noUnsolicited?: boolean;
     /**
-     * NO AUTOMATIC EQUITY CURE: when a loan's covenant breaks, the firm does not
-     * write the cure cheque by itself (debt.ts tickLoan). The breach stands, the
+     * NO AUTOMATIC EQUITY CURE: when a loan's covenant breaks, or a loan is in
+     * default, the firm does not write the cheque by itself (playerloans.rs
+     * tick_loan, playerworkout.rs auto_cure_if_funded). The breach stands, the
      * lender traps the building's cash flow, and after two years the file goes
      * to the workout desk; the owner can pay the loan down by hand at any time
      * (paydownLoan). A cure is the sponsor's right, not its obligation. Absent
-     * reads as off: the firm cures out of cash, as it always has.
+     * reads as off: the firm cures out of cash, where the cash is enough to cure.
      */
     noAutoCure?: boolean;
     /**
@@ -6750,7 +6754,8 @@ export interface Workout {
      * the lender has a performing loan they would rather not own, the borrower
      * has income elsewhere, and the two of them let it run month to month while
      * a refinancing or a sale is arranged. That is what this flag is. It costs
-     * the ordinary payment plus default-rate interest, it holds the clock only
+     * the ordinary payment plus default-rate interest (1.15 of the payment in all,
+     * playerworkout.rs default_payment), it holds the clock only
      * while the cheque actually clears, and it stops working the moment they
      * file — once it is with the court a payment is not a cure, the arrears are.
      */

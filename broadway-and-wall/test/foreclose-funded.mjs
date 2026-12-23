@@ -4,7 +4,8 @@
 //
 // The shapes of the bug the owner keeps reporting:
 //   1. Covenant file + current coupon → notice calendar must NOT file
-//   2. Balloon cure fundable from cash + line → auto-cure, no filing
+//   2. Balloon cure fundable from cash + line → settled, no filing: a new loan
+//      where a lender writes one, the balance paid off where none does
 //   3. Arrears file + coupon fundable → clock rolls, no filing
 //   4. Balloon + coupon fundable but NOT the payoff → must NOT file
 //      (maturity default while the cheque clears — the commonest CRE workout)
@@ -101,11 +102,11 @@ console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
     bad++;
     console.log(`  FAIL  balloon file still open — cash $${(s.cash / 1e6).toFixed(2)}M, `
       + `locAvail $${(E.locAvailable(s, parcels) / 1e6).toFixed(2)}M, cure $${(cure / 1e6).toFixed(2)}M, nw $${(nw / 1e6).toFixed(1)}M`);
-  } else if (s.holdings[bought]?.loan) {
+  } else if (s.holdings[bought]?.loan && s.holdings[bought].loan.renewedM !== s.month && s.holdings[bought].loan.originM !== s.month) {
     bad++;
-    console.log("  FAIL  balloon cured in the books but the loan is still on title");
+    console.log("  FAIL  balloon cured in the books but the old loan is still on title");
   } else {
-    console.log("  OK    balloon auto-cured from cash and the line");
+    console.log(`  OK    balloon auto-cured: ${s.holdings[bought].loan ? "a new loan took it out" : "paid off from cash and the line"}`);
   }
 }
 
@@ -139,7 +140,10 @@ console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
 //     foreclosure on the notice calendar while the monthly cheque cleared.
 {
   let s = clone(g);
-  const cure = Math.round(bal * 1.01);
+  // more than any lender will write on it, by more than the firm has: no new loan takes it out
+  const L4 = s.holdings[bought].loan;
+  L4.balance = Math.max(bal, Math.round(E.ownedHoldingValue(s, parcels, s.holdings[bought]) * 1.5));
+  const cure = Math.round(L4.balance * 1.01);
   s.cash = Math.max(pmt * 4, 50_000);
   const lim = E.locLimit(s, parcels);
   s.loc = { balance: Math.max(0, lim - 500), drawnTotal: lim, interestPaid: 0 };
@@ -192,9 +196,9 @@ console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
   if (s.workouts?.[bought]) {
     bad++;
     console.log("  FAIL  filed balloon still open after funded reinstate");
-  } else if (s.holdings[bought]?.loan) {
+  } else if (s.holdings[bought]?.loan && s.holdings[bought].loan.originM !== s.month) {
     bad++;
-    console.log("  FAIL  reinstate closed the file but left the balloon on title");
+    console.log("  FAIL  reinstate closed the file but left the old balloon on title");
   } else {
     console.log("  OK    filed balloon reinstated before the hammer");
   }

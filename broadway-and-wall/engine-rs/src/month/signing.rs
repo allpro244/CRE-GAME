@@ -117,10 +117,20 @@ pub(crate) fn payment_window(month: f64, origin: f64, io_until: f64, years: f64)
     let paid = max(0.0, month - max(origin, io_until));
     (month < io_until, max(1.0, years - paid / 12.0))
 }
+/// The loan's payment, in whole dollars, if it owed `balance`.
+pub(crate) fn payment_on(loan: &Loan, balance: f64, month: f64) -> f64 {
+    let (io, years_left) = payment_window(month, loan.originM.0, loan.ioUntilM.0, loan.amortYears.0);
+    if io { (balance * loan.ratePct.0 / 100.0 / 12.0).ceil() } else { round(super::quote::monthly_payment(balance, loan.ratePct.0, years_left)) }
+}
+/// The payment the month's coverage test reads, if the loan owed `balance`. The month bills the payment of the month
+/// before (scheduled_principal), so the last interest-only month is still tested interest only.
+pub(crate) fn tested_payment_on(loan: &Loan, balance: f64, month: f64) -> f64 {
+    let last_io = loan.ioUntilM.0 > loan.originM.0 && month - 1.0 < loan.ioUntilM.0;
+    payment_on(loan, balance, if last_io { month - 1.0 } else { month })
+}
 /// amortize.ts recastPayment
 pub fn recast_payment(loan: &mut Loan, month: f64) -> f64 {
-    let (io, years_left) = payment_window(month, loan.originM.0, loan.ioUntilM.0, loan.amortYears.0);
-    loan.monthlyPmt = JsNum(if io { (loan.balance.0 * loan.ratePct.0 / 100.0 / 12.0).ceil() } else { round(super::quote::monthly_payment(loan.balance.0, loan.ratePct.0, years_left)) });
+    loan.monthlyPmt = JsNum(payment_on(loan, loan.balance.0, month));
     loan.monthlyPmt.0
 }
 /// debt.ts drawLeaseUpReserve (to cash)

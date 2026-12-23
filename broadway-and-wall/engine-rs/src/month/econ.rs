@@ -1121,6 +1121,10 @@ fn build_cost(s: &mut GameState) {
         let r = rrange(s, -0.0012, 0.0012);
         s.econ.costInputIdx = some(ci.0 * max(0.5, 1.0 + cost_drift + catch_up + real_pull + r));
     } else { rrange(s, -0.0012, 0.0012); }
+    // the first bids are struck on the crews the town has: with none counted yet they were struck on a workforce of 10
+    // whatever the town's size, and the level that set for labor and materials never came back
+    // (CONSTRUCTION_COST_FINDINGS.md). The lots are only read for a town with no buildings.
+    if s.econ.crewWorkforce.is_none() { super::citygrowth::count_crews(&mut s.econ, 0); }
     let markup_now = super::contractors::tick_contractors(s);
     let e = &mut s.econ;
     if opening {

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b5d75fe1774ca786",
+  "fnv": "0616409bd97cbc32",
   "month": 1,
   "cash": 2505701,
-  "why": "#1910: the debt fund pays for its own capital, and loans are compared on one clock"
+  "why": "#1911: builders count only signed work, cost plus follows labor and material prices, unused contingency is not spent"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c13b1ca830d55867",
+  "fnv": "e4048e92d1591dfd",
   "month": 13,
-  "cash": 1856817.2119374215,
-  "why": "#1910: the debt fund pays for its own capital, and loans are compared on one clock"
+  "cash": 1856823.311777516,
+  "why": "#1911: builders count only signed work, cost plus follows labor and material prices, unused contingency is not spent"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "48aa9e35082450ba",
+  "fnv": "88f91cf4584deae3",
   "month": 61,
-  "cash": 1976206.1874691604,
-  "why": "#1910: the debt fund pays for its own capital, and loans are compared on one clock"
+  "cash": 1976228.3030523674,
+  "why": "#1911: builders count only signed work, cost plus follows labor and material prices, unused contingency is not spent"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "109dc4adc522ef03",
+  "fnv": "7c6e6a96cc5662c2",
   "month": 121,
-  "cash": 988430.0365917821,
-  "why": "#1910: the debt fund pays for its own capital, and loans are compared on one clock"
+  "cash": 988518.1901137688,
+  "why": "#1911: builders count only signed work, cost plus follows labor and material prices, unused contingency is not spent"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "70e94ea672c948da",
+  "fnv": "77916f2cdcb61106",
   "month": 240,
-  "cash": 137765.21712741666,
-  "why": "#1910: the debt fund pays for its own capital, and loans are compared on one clock"
+  "cash": 138029.66480525472,
+  "why": "#1911: builders count only signed work, cost plus follows labor and material prices, unused contingency is not spent"
  }
 }

@@ -1186,7 +1186,7 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
           <KV rows={[
             job.commitment > 0 && ["Drawn", `${usd(job.loanBalance)} of ${usd(job.commitment)} · ${job.ratePct.toFixed(2)}%`, { strong: true, title: "Your money goes in first; the lender then pays for the work as it is done." }],
             job.commitment > 0 && ["Interest reserve", `${usd(Math.max(0, job.interestReserve - job.reserveUsed))} left of ${usd(job.interestReserve)}`, { warn: job.interestReserve > 0 && job.reserveUsed >= job.interestReserve, title: "Interest on what is drawn is paid from this reserve inside the loan until it runs out." }],
-            ["Your money in", `${usd(job.equitySpent)} of ${usd(job.equityBudget)}`, { strong: true }],
+            ["Your money in", `${usd(job.equitySpent)} of ${usd(Math.max(job.equitySpent, job.equityBudget))}`, { strong: true }],
             ["Land", usd(job.landBasis ?? h.costBasis)],
           ]} />
         </>

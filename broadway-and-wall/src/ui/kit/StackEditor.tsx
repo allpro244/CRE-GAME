@@ -167,17 +167,21 @@ export function stepRemoved(stack: StackTier[], i: number): StackTier[] | null {
  *   Wedding cake  the 1916/1961 zoning setback: a street wall, then 15-20 ft
  *                 terraces as the sky exposure plane bites (NYC ZR 23-641)
  *   Tower on base a podium to the lot line, a tower set well back above it
+ * Together they leave a top at least TOP_FT across, which a whole design can
+ * be drawn on (mason.gd STEP).
  */
+const TOP_FT = 24;
 export function presetStack(kind: "pyramid" | "cake" | "tower", floors: number, m0: StackMeasure | null, steps = 5): StackTier[] {
   // sized on the building's narrowest plate (a form's tower, a landmark's
   // shaft), not the footprint, so the steps fit what they step
   const plates = (m0?.floors ?? []).filter((q) => q.wFt > 0 && q.dFt > 0);
   const narrow = Math.max(20, plates.length ? Math.min(...plates.map((q) => Math.min(q.wFt, q.dFt))) : Math.min(m0?.wFt ?? 100, m0?.dFt ?? 100));
   if (floors < 2) return [{ floors, insetFt: 0 }];
+  const room = Math.max(3, (narrow - TOP_FT) / 2);
   if (kind === "pyramid") {
     const n = Math.max(2, Math.min(steps, floors));
     const each = Math.floor(floors / n), extra = floors - each * n;
-    const inset = Math.max(3, Math.round((narrow * 0.66) / 2 / (n - 1)));
+    const inset = Math.max(3, Math.floor(Math.min(narrow * 0.33, room) / (n - 1)));
     return Array.from({ length: n }, (_, i) => ({ floors: each + (i < extra ? 1 : 0), insetFt: i === 0 ? 0 : inset }));
   }
   if (kind === "cake") {
@@ -185,10 +189,11 @@ export function presetStack(kind: "pyramid" | "cake" | "tower", floors: number, 
     const shares = n === 4 ? [0.4, 0.25, 0.2, 0.15] : [0.5, 0.3, 0.2];
     const fl = shares.map((s) => Math.max(1, Math.round(floors * s)));
     fl[0] += floors - fl.reduce((a, b) => a + b, 0);
-    return fl.map((f, i) => ({ floors: f, insetFt: i === 0 ? 0 : i === 1 ? 20 : 15 }));
+    const all = 5 + 15 * (n - 1), scale = Math.min(1, room / all);
+    return fl.map((f, i) => ({ floors: f, insetFt: i === 0 ? 0 : Math.floor((i === 1 ? 20 : 15) * scale) }));
   }
   const base = Math.max(1, Math.min(8, Math.round(floors * 0.2)));
-  return [{ floors: base, insetFt: 0 }, { floors: floors - base, insetFt: Math.round(narrow * 0.2) }];
+  return [{ floors: base, insetFt: 0 }, { floors: floors - base, insetFt: Math.round(Math.min(narrow * 0.2, room)) }];
 }
 
 /**
@@ -199,11 +204,22 @@ export function presetStack(kind: "pyramid" | "cake" | "tower", floors: number, 
  */
 export function presetOn(site: StackSite, design: BuildingDesign, kind: "pyramid" | "cake" | "tower", steps = 5): BuildingDesign | null {
   const m0 = measureStack(site, design, [{ floors: site.floors, insetFt: 0 }]);
-  const r = settleStack(site, design, presetStack(kind, site.floors, m0, steps));
+  let start = presetStack(kind, site.floors, m0, steps);
+  // (fewer steps where so many are none of them 3 ft deep)
+  if (kind === "pyramid") for (let n = steps; n > 1; n--) { start = evenly(site, design, presetStack(kind, site.floors, m0, n)); if ((start[1]?.insetFt ?? 0) >= 3) break; }
+  const r = settleStack(site, design, start);
   if (!r) return null;
   const tidy = tidyStack(r.stack);
   if (tidy.length < 2) return null;
   return withStack(design, tidy, tidy.length === r.stack.length ? r.m : measureStack(site, design, tidy));
+}
+
+/** The steps of an even stack brought out together until the whole stands: the deepest setback every one of them can have. */
+function evenly(site: StackSite, design: BuildingDesign, stack: StackTier[]): StackTier[] {
+  const at = (ft: number) => stack.map((t, i) => (i ? { ...t, insetFt: ft } : t));
+  let lo = 0, hi = stack[1]?.insetFt ?? 0;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (stands(measureStack(site, design, at(mid)))) lo = mid; else hi = mid - 1; }
+  return at(lo);
 }
 
 /** A stack without its steps of no depth: a tier stepped back nothing joins the tier below. */

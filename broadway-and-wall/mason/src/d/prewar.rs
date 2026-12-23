@@ -20,6 +20,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let set = (slim * 0.09).clamp(1.2, 2.2);
     let main = n - steps;
     let base = if n >= 7 { 2 } else { 1 };
+    k.foot(base);
     let ring = block([-hw, -hd, hw, hd], cut);
     let ss = sides(&ring);
 

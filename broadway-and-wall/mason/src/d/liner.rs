@@ -108,7 +108,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     m.soft.extend(["WallR", "BandR", "EdgeR", "WoodR"].map(String::from));
     let n = lot.floors.max(1) as i64;
     let vol = lot.w * lot.d * n as f64;
-    let mut g = G { m, lot, n, info: Info { pave: 0.05, eaves: zf(n), ..Info::default() }, unit: if vol < 24000.0 { 1.25 } else { 1.7 }, lean: vol > 24000.0, top: zf(n) };
+    let mut g = G { m, lot, n, info: Info { pave: 0.05, eaves: zf(n), foot: crate::Foot { floors: 1, z: zf(1), each: FL }, ..Info::default() }, unit: if vol < 24000.0 { 1.25 } else { 1.7 }, lean: vol > 24000.0, top: zf(n) };
     g.block();
     g.info
 }

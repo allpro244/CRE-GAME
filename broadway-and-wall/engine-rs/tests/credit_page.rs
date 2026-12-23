@@ -210,12 +210,12 @@ fn a_player_with_no_building_sees_the_towns_own() {
     }).unwrap();
 }
 
-/// The page's limit is the one your quotes are held to: a bank's is the law's 15% of its capital, and a lender whose
-/// parent supplies the money has none.
+/// The page's limit is the one your quotes are held to: a local bank's is three quarters of the law's 15% of its capital,
+/// the national bank's is its biggest loan, and the five that sell their loans on or have a parent behind them have none.
 #[cfg_attr(test, test)]
 fn the_one_borrower_limit_is_the_engines() {
     town();
-    let want: Vec<(String, f64)> = with_held(|s| Ok(s.lenders.as_ref().unwrap().iter().map(|l| (l.name.clone(), rivaldebt::name_limit(l))).collect())).unwrap();
+    let want: Vec<(String, f64)> = with_held(|s| Ok(s.lenders.as_ref().unwrap().iter().map(|l| (l.name.clone(), rivaldebt::name_limit(&s, l))).collect())).unwrap();
     let mut capped = 0;
     for (name, lim) in &want {
         let t = engine_rs::actions::call_held("nameLimit", &serde_json::json!([name]).to_string(), true).unwrap();
@@ -223,5 +223,5 @@ fn the_one_borrower_limit_is_the_engines() {
         let got = v.get("ret").cloned().unwrap_or(v);
         if lim.is_finite() { capped += 1; assert_eq!(got.as_f64(), Some(*lim), "{name}: {got}"); } else { assert!(got.is_null(), "{name}: {got}"); }
     }
-    assert_eq!((want.len(), capped), (9, 3));
+    assert_eq!((want.len(), capped), (9, 4));
 }

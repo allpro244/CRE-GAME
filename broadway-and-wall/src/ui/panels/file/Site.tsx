@@ -159,15 +159,15 @@ export function AssembleHint({ bbl, game, parcels, onOpen }: { bbl: string; game
   let text: ReactNode, btn: string;
   if (eligible.length) {
     const after = siteWith(rec, eligible.flatMap((x) => x.rec ?? []));
-    text = <><b>Build bigger.</b> {eligible.length === 1 ? "A lot" : `${eligible.length} lots`} of yours next door can join this site: <b>{sf(rec.lotArea)} → {sf(after.lotArea)}</b> of land, for a bigger building.</>;
+    text = <><b>Build bigger.</b> {eligible.length === 1 ? "Your lot" : `Your ${eligible.length} lots`} next door can join: <b>{sf(rec.lotArea)} → {sf(after.lotArea)}</b> of land.</>;
     btn = eligible.length === 1 ? "Join it…" : "Join them…";
   } else if (blocked.length) {
-    text = <><b>Build bigger.</b> Your lot next door at {blocked[0].rec?.address ?? blocked[0].bbl} cannot join yet: {whyNot(blocked[0].why)}.</>;
+    text = <><b>Build bigger.</b> {blocked[0].rec?.address ?? blocked[0].bbl} next door cannot join yet: {whyNot(blocked[0].why)}.</>;
     btn = "See the site";
   } else {
     const vac = near.filter((x) => x.vacant).length;
-    text = <><b>Build bigger.</b> {near.length} {near.length === 1 ? "lot touches" : "lots touch"} this one{vac ? ` (${vac} empty)` : ""}. Buy one, and once it is empty it can join this site.</>;
-    btn = "See the lots next door";
+    text = <><b>Build bigger.</b> {near.length} {near.length === 1 ? "lot" : "lots"} next door{vac ? `, ${vac} empty` : ""}, can join once yours.</>;
+    btn = "See them";
   }
   return (
     <div className="pf-asm-hint">

@@ -119,3 +119,72 @@ WinterRoof 636a6d 0.6 0
 Gutter 625145 0.6 0.1
 WinBack 96886d 0.8 0
 ClothFar 757776 0.85 0
+finish
+Wall 6f4c3b 0.85 0 block
+Base 634436 0.8 0 block
+Trim 8a6853 0.8 0 block
+Roof 4c665b 0.6 0.1
+Dome 547064 0.55 0.1
+Metal 415850 0.6 0.1
+Metal2 394c44 0.6 0.1
+Lead 84887f 0.7 0.1
+Veil 695245 0.7 0.1
+WinFar 6b564b 0.8 0
+WinSide 6f5a4f 0.8 0
+WinFar2 736960 0.8 0
+BayFar 515e59 0.7 0.05
+BaySide 5b6864 0.7 0.05
+Tub 3d5247 0.7 0
+Cloth 5e2a2c 0.85 0
+Door 4a2a25 0.6 0
+Sign 3b2a26 0.7 0
+ShopFar 69625d 0.6 0
+Gutter 4a6157 0.6 0.1
+WinBack 735b4d 0.8 0
+ClothFar 857266 0.85 0
+finish
+Wall 7b7974 0.85 0 block
+Base 6e6c68 0.8 0 block
+Trim 96938b 0.8 0 block
+Roof 3a3e43 0.6 0.1
+Dome 41464b 0.55 0.1
+Metal 34383c 0.6 0.1
+Metal2 454a4e 0.6 0.1
+Lead 7d8183 0.7 0.1
+Veil 716d69 0.7 0.1
+Sash c6c2b6 0.6 0
+WinFar 716d69 0.8 0
+WinSide 767270 0.8 0
+WinFar2 757572 0.8 0
+BayFar 4e5355 0.7 0.05
+BaySide 575c5f 0.7 0.05
+Tub 2b3033 0.7 0
+Cloth 2f3c55 0.85 0
+Door 2c3542 0.6 0
+Sign 2b3342 0.7 0
+Carpet 33405a 0.95 0
+ShopFar 65686a 0.6 0
+Gutter 454a4e 0.6 0.1
+WinBack 79746d 0.8 0
+ClothFar 7b7671 0.85 0
+finish
+Wall 7f4437 0.85 0 brick
+Base 653c31 0.8 0 block
+Trim 8f5b48 0.8 0 block
+Roof 4a525b 0.6 0.1
+Dome 515a63 0.55 0.1
+Metal 3f4a50 0.6 0.1
+Metal2 4b565c 0.6 0.1
+Lead 84887f 0.7 0.1
+Veil 6c4a3e 0.7 0.1
+Sash ccc4ad 0.6 0
+WinFar 6e5046 0.8 0
+WinSide 73534a 0.8 0
+WinFar2 75665e 0.8 0
+BayFar 525a5c 0.7 0.05
+BaySide 5d6265 0.7 0.05
+Door 2f3f38 0.6 0
+ShopFar 68635f 0.6 0
+Gutter 4a525b 0.6 0.1
+WinBack 7a554a 0.8 0
+ClothFar 7e7c6c 0.85 0

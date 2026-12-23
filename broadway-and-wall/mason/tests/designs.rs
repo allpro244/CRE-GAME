@@ -1,7 +1,7 @@
 //! Every design on lots of every size the game offers it (prototypes/street-block/godot/mason.gd FITS, TOWERS): it is drawn at each
 //! level, keeps to its lot, has all its materials, stands as tall as it should, has nothing see-through in it close up, and
 //! is lighter from afar. A design that stops here would leave a whole block of the city without its buildings.
-use mason::{building, fit, out, pyrand::Rand, Lot, Spec, DESIGNS};
+use mason::{building, fit, out, pyrand::Rand, Lot, Spec, Step, DESIGNS};
 #[path = "../src/look.rs"]
 #[allow(dead_code)]
 mod look;
@@ -49,12 +49,12 @@ fn every_design_fits_every_lot_it_is_offered() {
             let (w, dp) = if long && n % 8 == 3 { (b, a) } else { (a, b) };
             let floors = (f.low * ((f.tall + 0.99) / f.low).powf(r.random())).floor();
             if !f.holds(w, dp, floors) { continue }
-            let lot = Lot { w, d: dp, floors: floors as u32, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8 };
+            let lot = Lot { w, d: dp, floors: floors as u32, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8, ..Lot::default() };
             for l in 0..3u8 {
                 let at = format!("{} on {w} x {dp} m, {floors} floors, shape {} street {}, level {l}", d.key, lot.shape, lot.ground);
                 let Ok(Some((m, _))) = std::panic::catch_unwind(|| building(d.key, lot, "", l)) else { bad.push(format!("{at}: stopped")); continue };
                 let mut o = out::Out::default();
-                o.put(&m, d.key, 1 + n % 3, out::Place::default());
+                o.put(&m, d.key, 1 + n / 9 % 6, out::Place::default());
                 if !o.missing.is_empty() { bad.push(format!("{at}: no material for {:?}", o.missing)) }
                 if m.pts.iter().flatten().any(|v| !v.is_finite()) { bad.push(format!("{at}: a corner is no number")) }
                 let over = m.pts.iter().fold(0f64, |a, p| a.max(p[0].abs() - w / 2.0).max(p[1].abs() - dp / 2.0));
@@ -81,6 +81,55 @@ fn every_design_fits_every_lot_it_is_offered() {
     assert!(bad.is_empty(), "{} faults:\n{}", bad.len(), bad.join("\n"));
 }
 
+/// A player's own steps: every design stands in them as one building of the same height, on its lot, whole, with a gold line,
+/// and not much heavier than its plain block. Even steps, a low base, and a small top on nearly all of it.
+#[test]
+fn every_design_takes_the_players_steps() {
+    let mut bad = Vec::new();
+    for f in ranges().iter().filter(|f| !f.tower()) { for (w, d) in [(24.0f64, 34.0f64), (51.0, 15.6)] {
+        let key = f.key.as_str();
+        let floors = (f.tall.min(f.slim * w.min(d) / 3.6).min(16.0) as u32).max(2);
+        // (its plain block in the shape its steps have)
+        let lot = Lot { w, d, floors, shape: mason::design(key).unwrap().step.shape, ground: 1 + (floors % 3) as u8, ..Lot::default() };
+        let deep = (w.min(d) - 7.2) / 2.0;
+        let n = floors.min(5);
+        let even = (1..=n).map(|i| Step::inset(lot, floors * i / n, deep * (i - 1) as f64 / (n - 1) as f64)).collect();
+        for (name, steps) in [("even", even), ("base", vec![Step::inset(lot, 1, 0.0), Step::inset(lot, floors, deep)]), ("top", vec![Step::inset(lot, floors - 1, 0.0), Step::inset(lot, floors, deep)])] {
+            let plain = Spec { key: key.into(), lot, ..Spec::default() };
+            let own = Spec { steps, ..plain.clone() };
+            let mut sum = [0; 3];
+            for l in 0..3u8 {
+                let at = format!("{key} on {w} x {d} m, {floors} floors, {name} steps, level {l}");
+                let Ok(Some((m, _))) = std::panic::catch_unwind(|| own.made("", l)) else { bad.push(format!("{at}: stopped")); continue };
+                let was = plain.made("", l).unwrap().0;
+                let mut o = out::Out::default();
+                o.put(&m, key, 1, out::Place::default());
+                sum[l as usize] = o.triangles();
+                if !o.missing.is_empty() { bad.push(format!("{at}: no material for {:?}", o.missing)) }
+                let size = |m: &mason::mesh::Mesh| m.pts.iter().fold([0f64; 3], |a, p| [a[0].max(p[0].abs()), a[1].max(p[1].abs()), a[2].max(p[2])]);
+                let (a, b) = (size(&m), size(&was));
+                if a.iter().any(|v| !v.is_finite()) || a[0] > w / 2.0 + 1.75 || a[1] > d / 2.0 + 1.75 { bad.push(format!("{at}: over the lot line, {a:.1?}")) }
+                // (a small top has a small crown)
+                if (a[2] / b[2] - 1.0).abs() > 0.2 { bad.push(format!("{at}: {:.1} m tall, its plain block {:.1}", a[2], b[2])) }
+                if l == 0 {
+                    let mut plain = out::Out::default();
+                    plain.put(&was, key, 1, out::Place::default());
+                    // (more walls and more roofs: up to 2.2 times a light block, 1.6 times one that is heavy already)
+                    let p = plain.triangles();
+                    if o.triangles() > (p * 16 / 10).max((p * 22 / 10).min(40_000)).max(12_000) { bad.push(format!("{at}: {} triangles, its plain block {}", o.triangles(), plain.triangles())) }
+                    for yaw in [40.0, 220.0] {
+                        let h = look::holes(&o, &look::Cam { dist: 150.0, yaw, pitch: 40.0, zoom: 1.0, size: 0, screen: 2560.0, eye: None }).0;
+                        if h > 0.004 { bad.push(format!("{at}: {:.1}% of it is see-through", h * 100.0)) }
+                    }
+                }
+                if l == 2 && mason::crest::crest(&m, w, d).is_empty() { bad.push(format!("{at}: no gold line")) }
+            }
+            println!("{key} {w} x {d}, {floors} floors, {name}: {sum:?}");
+        }
+    } }
+    assert!(bad.is_empty(), "{} faults:\n{}", bad.len(), bad.join("\n"));
+}
+
 /// Wedges, long lots and an L, in metres: what a design leaves free of each is planted.
 #[test]
 fn odd_lots_are_filled() {
@@ -99,7 +148,7 @@ fn odd_lots_are_filled() {
             if f.tower() && (s.w.min(s.d) < f.least || s.fill < 0.2) { continue } // (mason.gd PLAZA asks for more than that)
             let yards = fit::rest(ring, &s.quad, 16.0, 2.6);
             let floors = if f.tower() { f.low.max(f.stout * (s.w * s.d).sqrt()).ceil() } else { f.low.max(f.tall.min(6.0)).min((f.slim * s.w.min(s.d) / 3.6).max(f.low)) } as u32;
-            let spec = Spec { key: key.clone(), lot: Lot { w: s.w, d: s.d, floors, shape: 2, ground: 1 }, yards: yards.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, ..Default::default() };
+            let spec = Spec { key: key.clone(), lot: Lot { w: s.w, d: s.d, floors, shape: 2, ground: 1, ..Lot::default() }, yards: yards.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, ..Default::default() };
             let at = format!("{key} on {name}");
             let left = 1.0 - s.fill - yards.iter().map(|y| fit::area(y)).sum::<f64>() / fit::area(ring);
             if s.fill < if f.tower() { 0.2 } else { 0.6 } || left > 0.05 { bad.push(format!("{at}: covers {:.2}, {left:.2} is left bare", s.fill)) }
@@ -127,7 +176,7 @@ fn the_gold_line_follows_the_walls() {
         if mason::design(key).is_none() { continue }
         for floors in [low.max(2.0), tall.min(if f.tower() { 45.0 } else { 24.0 })] { for (shape, ground) in [(1, 1), (2, 2), (3, 3)] {
             let (w, d) = (23.4, 33.4);
-            let (m, _) = building(&key, Lot { w, d, floors: floors as u32, shape, ground }, "", 2).unwrap();
+            let (m, _) = building(&key, Lot { w, d, floors: floors as u32, shape, ground, ..Lot::default() }, "", 2).unwrap();
             let top = m.pts.iter().fold(0.0f64, |a, p| a.max(p[2]));
             let runs = mason::crest::crest(&m, w, d);
             let long: f64 = runs.iter().flat_map(|r| r.windows(2)).map(|s| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1])).sum();
@@ -149,6 +198,18 @@ fn the_surfaces_fit_the_shaders_table() {
     assert!(n <= mason::mats::MOST_KINDS);
 }
 
+/// A later finish says only what it changes of the first: a name the first one lacks is a slip of the pen, and nothing wears it.
+#[test]
+fn every_finish_changes_materials_the_first_one_has() {
+    for d in DESIGNS {
+        let all = mason::mats::of(d.key).unwrap();
+        for (i, f) in all.iter().enumerate().skip(1) {
+            let odd: Vec<_> = f.keys().filter(|n| !all[0].contains_key(*n)).collect();
+            assert!(odd.is_empty(), "mats/{}.txt, finish {}: {odd:?}", d.key, i + 1);
+        }
+    }
+}
+
 /// The property file lays the leases on a design's own floors (lease_skin.gd FLOORS): those are the design's.
 #[test]
 fn the_lease_view_knows_the_floors() {
@@ -164,7 +225,7 @@ fn the_lease_view_knows_the_floors() {
         if said[0] == 0.0 {
             // (the lines between its floors, counted down from the roof, leave a ground floor of a floor's height, on a stoop at most)
             for n in 0..54u32 {
-                let lot = Lot { w: 7.4, d: 23.4, floors: 2 + n / 9, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8 };
+                let lot = Lot { w: 7.4, d: 23.4, floors: 2 + n / 9, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8, ..Lot::default() };
                 let left = building(d.key, lot, "", 2).unwrap().1.eaves - said[1] * (lot.floors - 1) as f64;
                 if !(2.9..6.6).contains(&left) { bad.push(format!("{} of {} floors, shape {} street {}: {left:.2} m is left for the ground floor", d.key, lot.floors, lot.shape, lot.ground)) }
             }

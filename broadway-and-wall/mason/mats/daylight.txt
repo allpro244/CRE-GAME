@@ -65,3 +65,35 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Glass wall harbor 3a4148
 Shop wall harbor 3a4148
+finish
+Wall 784436 0.9 0 brick
+Concrete 8a4d3b 0.9 0 brick
+Beam b3a78f 0.8 0
+Cap bcb099 0.78 0
+Frame 3a3d40 0.6 0
+Steel 2b2d2f 0.5 0.4
+Shutter 3f4346 0.6 0
+Tile c2b697 0.6 0
+Board 1f2123 0.6 0
+finish
+Wall 47433f 0.9 0 brick
+Concrete 504e4c 0.82 0 block
+Beam 5d5b57 0.8 0
+Cap 686661 0.78 0
+Frame 684636 0.6 0
+Steel 5f3c2c 0.5 0.4
+Shutter 6e4834 0.6 0
+Tile 8d5d38 0.6 0
+Foot 56544f 0.8 0
+Board 2b2826 0.6 0
+finish
+Wall 68717a 0.9 0 brick
+Concrete 535d65 0.82 0 block
+Beam aaa697 0.8 0
+Cap b5b0a1 0.78 0
+Frame 2b3238 0.6 0
+Steel 28323a 0.5 0.4
+Shutter 39444e 0.6 0
+Tile b5ab94 0.6 0
+Foot 474c50 0.8 0
+Board 22303f 0.6 0

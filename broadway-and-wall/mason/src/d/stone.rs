@@ -144,6 +144,8 @@ impl S {
         let lv = |k: i32| (bf + 1).max(n - k * st);
         let (e, q) = (nx - 1, ny - 1);
         match sh {
+            // (a step of a player's own building with another on it: one sheer block)
+            _ if lot.under => { s.put(0, 0, nx, ny, n); s.tray = [0, 0, nx, ny, n]; for k in s.kx.iter_mut().chain(&mut s.ky) { if *k != 'C' { *k = 'P' } } }
             1 => {
                 // the crown stands on bays a to e, c0 to b; narrow lots have no step on the west, shallow ones none on the north
                 let (a, back) = (or(nx >= 5, 1, 0), ny >= 6);
@@ -1302,6 +1304,7 @@ impl S {
         // the biggest free roof is the main one
         self.info.trays.sort_by(|a, b| b.area().total_cmp(&a.area()));
         self.info.pave = 0.05;
+        self.info.foot = crate::Foot { floors: self.bf as u32, z: self.hb, each: FL };
         for r in self.runs(&self.all(), &|_, _| ' ', true) {
             for q in 0..r.k {
                 let mid = self.mid();

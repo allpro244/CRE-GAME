@@ -15,7 +15,7 @@ use super::seller::{self, SaleWhy};
 use super::tables as T;
 use super::why::{why, Ev};
 use super::position::{exec_sell_m, position_of};
-use super::{appraise, bidround, dealview, firmbills, mark, mind, workout};
+use super::{appraise, bidround, dealview, firmbills, mark, mind, rivaldebt, workout};
 
 /// rivals.ts ltvAim: the leverage its mandate aims at (firmMind.ts CAPITAL rows).
 pub fn ltv_aim(s: &GameState, r: &Rival) -> f64 { mind::mind_of(s, r).ltvTarget.0 }
@@ -48,10 +48,9 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
             near.push((x, hard));
         }
         // each balloon's gap is its own read of the same books: shared out
+        let rooms = if near.is_empty() { Vec::new() } else { rivaldebt::desk_rooms(s, &r.id, false) };
         let gaps = town.read(s, |lp, recs, _| super::lanes::read(s, lp, recs, near.len(), firmbills::GAPS_A_LANE, |lp, recs, k| {
-            let x = near[k].0;
-            let a = mark::mark_asset(s, lp, r, &recs(&x.bbl)?, true);
-            Some(x.balance.0 - dealview::street_refi_proceeds(s, a.v, a.noi, ltv_max, None, None).principal)
+            firmbills::gap_of(s, lp, recs, r, &rooms, near[k].0, ltv_max)
         }));
         for ((x, hard), gap) in near.into_iter().zip(gaps) {
             if let Some(gap) = gap.filter(|g| *g > 0.0) { dues.push(Due { bbl: x.bbl.clone(), hard_m: hard, gap }); }

@@ -89,6 +89,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     b.info.doors = b.ways.iter().map(|w| w.1).collect();
     b.info.area = b.area();
     b.info.pave = PV;
+    b.info.foot = crate::Foot { floors: b.base as u32, z: zf(b.base), each: FL };
     b.info
 }
 

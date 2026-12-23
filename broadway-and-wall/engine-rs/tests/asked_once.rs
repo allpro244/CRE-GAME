@@ -23,25 +23,27 @@ fn hold(state: &[u8]) {
 
 const DEED: &str = "1002870008";
 
-/// A building with a bank loan on it that came due last month, its default file open, and the bank willing to extend.
-fn matured(s: &mut GameState) -> f64 {
+/// A building with this lender's loan on it that came due last month, its default file open, and the lender willing to
+/// extend. The loan's balance, and what the lender wants repaid now for more time.
+fn matured(s: &mut GameState, lender: &str) -> (f64, f64) {
     let m = s.month.0;
     let ln = s.holdings.get_mut(DEED).unwrap().loan.val_mut().unwrap();
     ln.maturityM = JsNum(m - 1.0);
-    let (balance, lender) = (ln.balance.0, "First Harbor Bank");
+    let balance = ln.balance.0;
     s.lenderRel.set(lender, JsNum(90.0));
     s.workouts.get_or_insert_with(JsMap::new).set(DEED, serde_json::from_value(json!({ "bbl": DEED, "lender": lender, "startM": m - 1.0, "stage": "notice",
         "cause": "balloon", "cure": balance, "decideM": m + 5.0, "asks": 0, "missedMs": 0 })).unwrap());
     let mood = playerworkout::workout_mood(s, lender, Some(DEED));
-    assert!(mood.will_extend, "the bank will not extend, so there is nothing to test: {}", mood.why);
-    balance
+    assert!(mood.will_extend, "{lender} will not extend, so there is nothing to test: {}", mood.why);
+    (balance, balance * mood.paydown_pct)
 }
 
 #[cfg_attr(test, test)]
-fn being_short_of_the_fee_does_not_use_up_the_extension() {
+fn being_short_of_the_paydown_does_not_use_up_the_extension() {
     hold(include_bytes!("../regress/conserve-550991-m120.state.json.gz"));
     with_held(|s| {
-        matured(s);
+        let (_, down) = matured(s, "Pelican Life Insurance");
+        assert!(down > 0.0, "an insurer wants some of the loan repaid");
         let line = s.loc.balance.0;
         (s.cash, s.loc.balance) = (JsNum(0.0), JsNum(1e9)); // no cash, and nothing left to draw on the line
         let r = debt::run("requestForbearance", s, &[json!(DEED)]).unwrap();
@@ -51,6 +53,24 @@ fn being_short_of_the_fee_does_not_use_up_the_extension() {
         assert_eq!(r.msg.as_deref(), Some("Extended."), "with the cash in hand the lender answers: {:?}", r.err);
         let r = debt::run("requestForbearance", s, &[json!(DEED)]).unwrap();
         assert!(r.err.is_some(), "a second extension was given");
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A bank asks for no paydown, and a fee the borrower is short of goes on the loan (workout.rs ext_due).
+#[cfg_attr(test, test)]
+fn a_bank_puts_a_fee_you_cannot_pay_on_the_loan() {
+    hold(include_bytes!("../regress/conserve-550991-m120.state.json.gz"));
+    with_held(|s| {
+        let (balance, down) = matured(s, "First Harbor Bank");
+        assert_eq!(down, 0.0);
+        (s.cash, s.loc.balance) = (JsNum(0.0), JsNum(1e9));
+        let r = debt::run("requestForbearance", s, &[json!(DEED)]).unwrap();
+        assert_eq!(r.msg.as_deref(), Some("Extended."), "{:?}", r.err);
+        let ln = s.holdings.get(DEED).unwrap().loan.val().unwrap();
+        assert!(ln.balance.0 > balance, "the fee is not on the loan: {} was {balance}", ln.balance.0);
+        assert_eq!((s.cash.0, ln.extensions.map(|n| n.0)), (0.0, Some(1.0)));
         Ok(())
     })
     .unwrap();
@@ -77,6 +97,7 @@ fn a_borrower_who_was_short_can_be_asked_again() {
 
 #[cfg(not(test))]
 fn main() {
-    being_short_of_the_fee_does_not_use_up_the_extension();
+    being_short_of_the_paydown_does_not_use_up_the_extension();
+    a_bank_puts_a_fee_you_cannot_pay_on_the_loan();
     a_borrower_who_was_short_can_be_asked_again();
 }

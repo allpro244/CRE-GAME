@@ -305,7 +305,7 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
             if let Some(l) = tested.loan.val_mut() { l.monthlyPmt = JsNum(crate::month::signing::tested_payment_on(&loan, loan.balance.0, month)); }
             let d2 = if loan.minDSCR.0 > 0.0 && loan.dscrFail == Some(true) { crate::month::playerloans::dscr(s, rn, &tested) } else { None };
             let l2 = if crate::month::playerloans::ltv_tested(&loan) { crate::month::playerloans::ltv(s, dv, rn, &h) } else { None };
-            if d2.is_none_or(|d| d >= loan.minDSCR.0) && l2.is_none_or(|l| l <= loan.maxLTV.0) {
+            if d2.is_none_or(|d| d >= crate::month::playerloans::sweep_ends_at(&loan)) && l2.is_none_or(|l| l <= loan.maxLTV.0) {
                 let l = s.holdings.get_mut(bbl).unwrap().loan.val_mut().unwrap();
                 l.sweep = false; l.cleanQs = JsNum(0.0); l.breachMs = Some(JsNum(0.0)); l.dscrFail = None;
                 cured = true;
@@ -352,7 +352,7 @@ pub fn mezz_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate:
     if principal < 250_000.0 { return empty(&format!("Cordage lends only up to {}% of the building's value, your first loan included, and that leaves less than the $250K it needs. Pay the first loan down or wait for the value to rise.", crate::fmt::to_fixed(sheet * 100.0, 0))); }
     let stack_top = if value > 0.0 { (loan.balance.0 + principal) / value } else { 0.0 };
     let attach = if value > 0.0 { loan.balance.0 / value } else { 0.0 };
-    let spread = pricing::live_spread(&pricing::desk_px_of(s, product.lender), qt::loss_class_of(&product), qt::loan_el(s, &product, stack_top, Some(klass), attach));
+    let spread = pricing::mezz_spread(s, &product, qt::loan_el(s, &product, stack_top, Some(klass), attach));
     let rate_pct = pricing::bank_rate_pct(s.econ.indexRate.0, spread, pricing::sponsor_standing(s).spread_add, 0.0, 0.0);
     MezzQuote { available: true, principal, ratePct: rate_pct, points: crate::month::tables::get(crate::month::tables::PRODUCT_POINTS, "mezz").unwrap_or(0.0),
         termM: product.term_m, ltvCombined: (loan.balance.0 + principal) / max(1.0, value), why: None }
@@ -461,11 +461,13 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let cond = Some(h.condition.as_str());
     let spec = rec.buildSpec.map(|v| v.0);
     let nw = networth::net_worth(s, dv, p, snap);
-    let full = pq::quote(s, &product, value, coll.noi, klass, coll.stab, cond, Some(nw), Some(coll.value));
+    let owed = playerloans::owed_on(&h);
+    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
+    let full = pq::quote_over(s, &product, value, coll.noi, klass, coll.stab, cond, Some(nw), Some(coll.value), old);
     let principal = round(full.principal * coll.hair * max(0.0, min(1.0, lev)));
     let mut rate_pct = full.rate_pct;
     if principal > 0.0 {
-        rate_pct = crate::month::buy::player_rate(s, &product, full.rate_pct, principal, value, coll.noi, cond, klass, coll.stab, Some(nw), spec, Some(coll.value)).0;
+        rate_pct = crate::month::buy::player_rate(s, &product, full.rate_pct, principal, value, coll.noi, cond, klass, coll.stab, Some(nw), spec, Some(coll.value), old).0;
     }
     let senior_bal = h.loan.val().map_or(0.0, |l| l.balance.0);
     let mezz_bal = h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0);
@@ -473,6 +475,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let (fee, penalty) = refi::refi_cost(s, &h, &product, principal);
     let cap_premium = if product.floating { crate::month::rivaldebt::cap_premium_on(principal) } else { 0.0 };
     if principal < 100_000.0 { return Outcome::err("The loan would be under $100K, which no lender will make."); }
+    if principal < balloon::least_loan(s, &product) { return Outcome::err(format!("{} lends {} or more, and this loan would be {}.", product.lender, money(qt::loan_min(s, &product)), money(principal))); }
     if let Some(why) = refi::no_op_refi_why(s, &h, release.is_some(), &product, principal, rate_pct) { return Outcome::err(why); }
     let release_price = release.map_or(0.0, |r| r.0);
     let need = max(0.0, old_bal + release_price + fee - principal);
@@ -484,7 +487,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
         else if release_price > 0.0 { format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it. The cost includes {} to release the building from the facility.", money(need), money(release_price)) }
         else { format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it.", money(need)) });
     }
-    let Some(new_loan) = balloon::originate(s, &product, value, coll.noi, lev * coll.hair, cond, klass, coll.stab, Some(nw), spec, Some(coll.value)) else {
+    let Some(new_loan) = balloon::originate(s, &product, value, coll.noi, lev * coll.hair, cond, klass, coll.stab, Some(nw), spec, Some(coll.value), old) else {
         return Outcome::err("This lender will not make a loan here.");
     };
     let net_draw = principal - old_bal;

@@ -116,18 +116,15 @@ pub fn held_by_raises(s: &GameState, except: Option<&str>) -> f64 {
 /// debt.ts playerRate: the coupon after the other desks' quotes are matched (the sheet's, and the matched).
 #[allow(clippy::too_many_arguments)]
 pub fn player_rate(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>,
-    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> (f64, f64) {
-    let offers = super::balloon::player_offers(s, p, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal);
-    let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None };
+    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> (f64, f64) {
+    let offers = super::balloon::player_offers(s, p, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal, old);
+    let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None, over: super::quote::over_of(s, &p, sheet_pct, super::tables::HOLD_YR) };
     (super::quote::matched_rate(s, &won, &offers, amount, price, klass), sheet_pct)
 }
 
-/// debt.ts allInCostPct: what the money costs a year, all in (the coupon, and the points and a cap spread over the hold).
-pub fn all_in_cost_pct(p: &super::quote::Product, rate_pct: f64) -> f64 {
-    let hold_yrs = max(1.0, min(7.0, p.term_m / 12.0));
-    let cap = if p.floating { super::tables::CAP_PREMIUM_PCT } else { 0.0 };
-    crate::fmt::to_fixed(rate_pct + (super::tables::get(super::tables::PRODUCT_POINTS, p.id).unwrap_or(0.0) + cap) * 100.0 / hold_yrs, 2).parse::<f64>().unwrap()
-}
+/// What the money costs a year, all in: the coupon and what `over_of` adds to it over ten years, by which every offer
+/// in town is weighed.
+pub fn all_in_cost_pct(s: &GameState, p: &super::quote::Product, rate_pct: f64) -> f64 { crate::jsnum::fixed(rate_pct + super::quote::over_of(s, p, rate_pct, super::tables::HOLD_YR), 2) }
 
 /// actions.ts buyQuote: the loan a desk writes you on a purchase, and what the closing asks of you.
 #[derive(Clone, Debug, Default)]
@@ -163,12 +160,12 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let g1 = nw(s, p);
     let q = pq::quote(s, &prod, uw_basis, uw_noi, Some(rec.class.as_str()), stab, Some(grade), Some(g1), Some(appraised));
     let levered = round(q.principal * max(0.0, min(1.0, lev)));
-    if levered < super::tables::MIN_ACQ_LOAN {
+    if levered < max(super::tables::MIN_ACQ_LOAN, qt::loan_min(s, &prod)) {
         return BuyQuote { appraised, uw_basis, overpay, ..no_loan(s, if levered > 0.0 { "minloan" } else { "income" }, q.rate_pct) };
     }
     let principal = levered;
     let g2 = nw(s, p);
-    let (rate, sheet) = player_rate(s, &prod, q.rate_pct, principal, uw_basis, uw_noi, Some(grade), Some(rec.class.as_str()), stab, Some(g2), rec.buildSpec.map(|v| v.0), Some(appraised));
+    let (rate, sheet) = player_rate(s, &prod, q.rate_pct, principal, uw_basis, uw_noi, Some(grade), Some(rec.class.as_str()), stab, Some(g2), rec.buildSpec.map(|v| v.0), Some(appraised), None);
     let ltv_cap = q.stated_ltv.unwrap_or_else(|| ltv0(s));
     let capped = ltv_cap * uw_basis;
     let cap_premium = if prod.floating { super::rivaldebt::cap_premium_on(principal) } else { 0.0 };
@@ -184,7 +181,7 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
         else { "ltv" };
     BuyQuote {
         principal, rate_pct: rate, sheet_pct: Some(sheet), equity: price - principal + closing + cap_premium + points_fee - deposits, deposits, cap_premium, points_fee,
-        bind, ltv_cap, uw_dscr: q.uw_dscr.unwrap_or(0.0), sheet_why: q.sheet_why.clone(), advance_why: q.advance_why.clone(), all_in_pct: all_in_cost_pct(&prod, rate),
+        bind, ltv_cap, uw_dscr: q.uw_dscr.unwrap_or(0.0), sheet_why: q.sheet_why.clone(), advance_why: q.advance_why.clone(), all_in_pct: all_in_cost_pct(s, &prod, rate),
         guarantor_why: q.guarantor_why.clone(), appraised, uw_basis, overpay, uw_noi,
         model_bound: q.model_constrained == Some(true) || (prod.bridge && q.dscr_constrained),
         req_dscr: qt::required_dscr(s, &prod, Some(grade)), stab_value: stab.map_or(0.0, |v| v.value), stab_noi: stab.map_or(0.0, |v| v.noi_yr),

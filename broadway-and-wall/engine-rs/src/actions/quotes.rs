@@ -32,14 +32,17 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     let cond = Some(h.condition.as_str());
     let klass = Some(coll.quote_class.as_str());
     let spec = rec.buildSpec.map(|v| v.0);
+    let owed = crate::month::playerloans::owed_on(&h);
+    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
     let mut quotes = Vec::new();
     for pr in qt::products() {
         let basis = match coll.cost_cap { Some(cap) if qt::loss_class_of(&pr) != "junior" => min(coll.value, cap), _ => coll.value };
-        let raw = pq::quote(s, &pr, basis, noi, klass, coll.stab, cond, Some(nw), Some(coll.value));
-        let principal = round(raw.principal * hair);
+        let raw = pq::quote_over(s, &pr, basis, noi, klass, coll.stab, cond, Some(nw), Some(coll.value), old);
+        // (under the least it lends, it lends nothing)
+        let principal = Some(round(raw.principal * hair)).filter(|x| *x >= balloon::least_loan(s, &pr)).unwrap_or(0.0);
         let sheet_pct = raw.rate_pct;
         let mut rate = sheet_pct;
-        if principal > 0.0 { rate = crate::month::buy::player_rate(s, &pr, sheet_pct, principal, basis, noi, cond, klass, coll.stab, Some(nw), spec, Some(coll.value)).0; }
+        if principal > 0.0 { rate = crate::month::buy::player_rate(s, &pr, sheet_pct, principal, basis, noi, cond, klass, coll.stab, Some(nw), spec, Some(coll.value), old).0; }
         let noop = if principal > 0.0 { refi::no_op_refi_why(s, &h, release.is_some(), &pr, principal, rate) } else { None };
         let amortises = pr.amort_years > 0.0 && pr.io_m < pr.term_m;
         let ds_io = principal * rate / 100.0;
@@ -81,6 +84,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         } else if !window { Some("This lender sells its loans as bonds, and nobody is buying bonds now. It lends again when that market reopens.".into()) }
         else if !cond_ok { Some(if pq::build_tier(spec.unwrap_or(0.5)) == "value" { "This lender does not lend on cheaply built buildings, however new." } else { "This lender wants a well-kept building. Renovate first." }.into()) }
         else if let Some(w) = noop.clone() { Some(w) }
+        else if let (true, Some(c)) = (principal == 0.0 && raw.room_capped, raw.conc_why.as_ref().filter(|c| !c.is_empty())) { Some(format!("{c}.")) }
         else if pr.min_loan != 0.0 && principal == 0.0 && !dirt {
             let lm = qt::loan_min(s, &pr);
             Some(format!("The loan would be too small. {} lends ${}M or more.", pr.lender, fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))
@@ -105,7 +109,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         put(&mut m, "ltvAtMax", n(if value > 0.0 { principal / value } else { 0.0 }));
         put(&mut m, "dscrAtMax", n(if ds > 0.0 { noi / ds } else { 0.0 }));
         put(&mut m, "dscrIoAtMax", n(if ds_io > 0.0 { noi / ds_io } else { 0.0 }));
-        put(&mut m, "allInPct", n(crate::month::buy::all_in_cost_pct(&pr, rate)));
+        put(&mut m, "allInPct", n(crate::month::buy::all_in_cost_pct(s, &pr, rate)));
         put(&mut m, "lender", json!(pr.lender));
         put_opt(&mut m, "bridge", g("bridge"));
         put(&mut m, "debtYieldAtMax", n(if principal > 0.0 { noi / principal } else { 0.0 }));
@@ -115,6 +119,9 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         put_opt(&mut m, "sheetWhy", raw.sheet_why.clone().map(Value::String));
         put(&mut m, "noiUw", n(noi));
         put_opt(&mut m, "minDSCR", g("minDSCR"));
+        let (keeps, test_m) = crate::month::balloon::coverage_kept(s, &pr, cond, principal, rate, noi);
+        put(&mut m, "keepsDSCR", n(keeps));
+        put_opt(&mut m, "testM", test_m.map(|x| n(x.0)));
         put(&mut m, "binding", json!(binding));
         put_opt(&mut m, "bindingWhy", binding_why.map(Value::String));
         put_opt(&mut m, "advanceWhy", raw.advance_why.clone().map(Value::String));

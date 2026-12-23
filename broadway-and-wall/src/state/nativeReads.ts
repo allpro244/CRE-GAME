@@ -6,7 +6,7 @@
  * or with no native engine, nothing here runs and every read answers in TypeScript as before.
  */
 import { useEffect, useReducer } from "react";
-import { ifaceState, nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, type NativeLane } from "@/iface/runtime";
+import { ifaceState, nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, nativeReadsVersion, nativeReadsWanted, type NativeLane } from "@/iface/runtime";
 import { nativeHeld, nativeLaneTown } from "@/state/nativeMonth";
 import { actionWaiting } from "@/state/nativeActions";
 import { saveResuming } from "@/state/nativeLoad";
@@ -23,6 +23,8 @@ const LANE: NativeLane = {
 
 let running: Promise<number> | null = null;
 let again: GameState | null = null;
+/** fills in a row that brought nothing though a screen is waiting (the state did not get across, the engine was away) */
+let empty = 0;
 /** A month is playing on lane 0 (state/simClient.ts, when no month was ready ahead). */
 let monthOnLane = false;
 /**
@@ -53,11 +55,25 @@ function fill(s: GameState): void {
   if (!parcels || game !== s || useStore.getState().advancing) return;
   running = nativeReadsFill(s, parcels, (adjacency ?? null) as Record<string, string[]> | null,
     (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
-  void running.finally(() => {
+  void running.catch(() => 0).then((n) => {
     running = null;
+    empty = n > 0 ? 0 : empty + 1;
     const next = again; again = null;
     if (next) fill(next);
+    else later();
   });
+}
+
+/** A SCREEN THAT WAITS IS ANSWERED: whatever kept a fill from its reads, they are asked for once more a moment later. */
+let due = 0;
+function later(): void {
+  if (due || !nativeReadsWanted() || empty > 20) return;
+  due = window.setTimeout(() => {
+    due = 0;
+    const { game, advancing } = useStore.getState();
+    if (!running && !monthOnLane && game && !advancing && nativeReadsWanted() && nativeEngine.ready()) fill(game);
+    else if (!running) later();
+  }, 200 + 50 * empty);
 }
 
 let started = false;
@@ -66,7 +82,7 @@ export function startNativeReads(): void {
   if (started || !nativeReadsOn()) return;
   started = true;
   const on = () => nativeEngine.ready();
-  nativeReadsFiller((s) => { if (on()) fill(s); });
+  nativeReadsFiller((s) => { if (on()) fill(s); later(); });
   const town = (st: ReturnType<typeof useStore.getState>) => {
     if (st.parcels) nativeReadsTown(st.parcels, (st.adjacency ?? null) as Record<string, string[]> | null, () => useStore.getState().game?.cutOrder?.length ?? 0);
   };
@@ -84,6 +100,13 @@ export function startNativeReads(): void {
 /** A screen that reads through the cache: renders again when a fill lands. Returns the cache's version (a memo key). */
 export function useNativeReads(): number {
   const [v, bump] = useReducer((x: number) => x + 1, 0);
-  useEffect(() => (nativeReadsOn() ? nativeReadsSubscribe(bump) : undefined), []);
+  const drawn = nativeReadsVersion();
+  useEffect(() => {
+    if (!nativeReadsOn()) return;
+    const off = nativeReadsSubscribe(bump);
+    // (a fill that landed between this screen's first drawing and now)
+    if (nativeReadsVersion() !== drawn) bump();
+    return off;
+  }, []);    // eslint-disable-line react-hooks/exhaustive-deps
   return v;
 }

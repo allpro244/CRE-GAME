@@ -53,8 +53,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ans(n(qt::product_spread(s, &p, ltv, klass)))
         }
         "rateCapCost" => ans(n(crate::month::rivaldebt::cap_premium_on(num(&[arg(args, 0).get("balance").cloned().unwrap_or(Value::Null)], 0)))),
-        "relAdvance" => ans(n(sheet(arg(args, 0)).map_or(0.0, |p| pq::rel_advance(s, &p)))),
-        "relDiscount" => ans(n(sheet(arg(args, 0)).map_or(0.0, |p| crate::month::rivaldebt::rel_discount_at(s, &p, s.creditRec.as_ref())))),
+        "regularOff" => ans(n(arg(args, 0).as_str().map_or(0.0, |l| crate::month::rivaldebt::Regular::you(s).off(l)))),
+        "relDiscount" => ans(n(sheet(arg(args, 0)).map_or(0.0, |p| pq::rate_off(s, &p)))),
         "standardsWord" => {
             let st = num(args, 0);
             ans(json!(if st > 0.5 { "loose" } else if st > 0.15 { "fairly loose" } else if st > -0.15 { "normal" } else if st > -0.5 { "tight" } else { "very tight" }))

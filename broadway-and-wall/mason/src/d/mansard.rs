@@ -111,6 +111,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     b.ways.sort_by_key(|w| w.0);
     b.info.doors = b.ways.iter().map(|w| w.1).collect();
     b.info.pave = PAVE;
+    b.info.foot = crate::Foot { floors: b.nb as u32, z: zf(b.nb), each: FL };
     b.info
 }
 

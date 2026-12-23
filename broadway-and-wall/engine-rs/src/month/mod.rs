@@ -350,8 +350,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             words.extend([buy::describe_firm(s, true), buy::describe_firm(s, false)]);
             let hs: Vec<(f64, String)> = s.holdings.0.iter().take(3).map(|(_, h)| (h.costBasis.0, h.condition.as_str().to_string())).collect();
             for (cb, cond) in &hs { for pr in quote::products() {
-                let r = buy::player_rate(s, &pr, 6.0 + cb % 3.0, cb * 0.6, *cb, cb * 0.06, Some(cond), Some("office"), None, None, None, None);
-                nums.extend([r.0, r.1, buy::all_in_cost_pct(&pr, r.0)]);
+                let r = buy::player_rate(s, &pr, 6.0 + cb % 3.0, cb * 0.6, *cb, cb * 0.06, Some(cond), Some("office"), None, None, None, None, None);
+                nums.extend([r.0, r.1, buy::all_in_cost_pct(s, &pr, r.0)]);
             } }
             let lis: Vec<String> = s.listings.iter().take(6).map(|l| l.bbl.clone()).collect();
             for b in &lis {
@@ -1044,12 +1044,15 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let noi = r.markNoi.map_or(0.0, |x| x.0) / crate::jsnum::max(1.0, n as f64);
                 let klass = ["office", "retail", "multifamily", "industrial", "land"][k % 5];
                 let cond = ["standard", "good", "worn"][k % 3];
-                let ask = D::Ask { klass: Some(klass), stab: if k % 2 == 0 { Some(noi * 1.2) } else { None }, condition: Some(cond), opening: k % 4 == 1, record: false };
+                let ask = D::Ask { klass: Some(klass), stab: if k % 2 == 0 { Some(noi * 1.2) } else { None }, condition: Some(cond), opening: k % 4 == 1, ..Default::default() };
                 if let Some(b) = b0.as_deref() {
                     out.push(D::origination_cost(s, i, b, v * 0.3, v, noi, ask));
-                    out.push(if D::originate_row(s, i, b, v * 0.3, v, noi, ask, k % 4 == 1) { 1.0 } else { 0.0 });
+                    out.push(if D::originate_row(s, i, b, v * 0.3, v, noi, ask, k % 4 == 1) > 0.0 { 1.0 } else { 0.0 });
                 }
-                if let Some(b) = b1.as_deref() { out.push(D::renew_row(s, i, b, v, noi, None, Some(cond))); }
+                if let Some(b) = b1.as_deref() {
+                    let owed = s.cityLoans.as_ref().and_then(|l| l.get(b)).map_or(0.0, |x| x.balance.0);
+                    out.push(D::renew_row(s, i, b, owed, v, noi, None, Some(cond)).unwrap_or(0.0));
+                }
                 out.push(D::sale_relief(s, &s.rivals[i], b0.as_deref().unwrap_or("x"), v, v * 0.05));
                 let c = s.rivals[i].cash.0;
                 out.push(D::pay_down(s, i, c * 0.05));
@@ -2086,7 +2089,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 out.push(W::call_capital(s, i, [5e4, 2e5, 3e6, 1e9][k % 4]));
                 let r = &s.rivals[i];
                 out.push(r.cash.0); out.push(r.uncalled.map_or(-1.0, |x| x.0)); out.push(r.distributed.map_or(-1.0, |x| x.0)); out.push(r.distRecent.map_or(-1.0, |x| x.0));
-                out.push(W::extension_months(s));
+                out.push(tables::EXTENSION_M);
             }
             ret(&(out.into_iter().map(JsNum).collect::<Vec<_>>(), desks))
         }),
@@ -2870,7 +2873,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                         hs(&q.conc_why), b(q.hold_capped), b(q.stab_constrained), n(q.advance_ltv_today), hs(&q.advance_why), n(q.stated_ltv), hs(&q.sheet_why),
                         b(q.guarantor_constrained), hs(&q.guarantor_why), n(q.by_ltv), n(q.by_dscr), n(q.by_cover), n(q.uw_dscr), n(q.by_debt_yield)]);
                 } } }
-                v.extend([pq::hold_max_of(s, &p).unwrap_or(-1.0), pq::rel_advance(s, &p), if pq::product_open(s, &p) { 1.0 } else { 0.0 }]);
+                v.extend([pq::hold_max_of(s, &p).unwrap_or(-1.0), pq::rate_off(s, &p), if pq::product_open(s, &p) { 1.0 } else { 0.0 }]);
                 for c in conds { for sp in [None, Some(0.1), Some(0.5), Some(0.9)] { v.push(if pq::condition_ok(&p, c, sp) { 1.0 } else { 0.0 }); } }
                 for k in klasses { let r = pq::concentration_room(s, &p, k); v.extend([r.0, if r.1.is_finite() { r.1 } else { -1.0 }]); }
             }
@@ -2889,11 +2892,11 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 if let Some(first) = qs.first() {
                     let amount = first.principal * 0.9;
                     let cs: Vec<quote::Contest> = qs.iter().enumerate().map(|(i, q)| quote::Contest { lender: q.lender, product: q.product, rate_pct: q.rate_pct, principal: q.principal,
-                        room: if i % 3 == 1 { Some(q.principal * 0.5) } else if i % 3 == 2 { None } else { Some(q.principal * 2.0) } }).collect();
+                        room: if i % 3 == 1 { Some(q.principal * 0.5) } else if i % 3 == 2 { None } else { Some(q.principal * 2.0) }, over: q.over }).collect();
                     let won = &cs[0];
                     let rate = quote::matched_rate(s, won, &cs, amount, value, *k);
                     v.push(rate);
-                    quote::note_competition(s, &quote::Contest { lender: won.lender, product: won.product, rate_pct: rate, principal: won.principal, room: won.room }, &cs, amount, value, *k);
+                    quote::note_competition(s, &quote::Contest { lender: won.lender, product: won.product, rate_pct: rate, principal: won.principal, room: won.room, over: won.over }, &cs, amount, value, *k);
                 }
             } } } }
             for p in quote::products() {

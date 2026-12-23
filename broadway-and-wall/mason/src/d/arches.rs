@@ -969,7 +969,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let pm = stages[0].ring.iter().map(|r| r.p).fold(f64::MAX, f64::min);
     let k = if pm > 8.1 && big < 0.5 { 3 } else { 2 };
     let ka = k * if pm / k as f64 > 2.9 { 2 } else { 1 } + (pm / k as f64 > 2.2 && pm / k as f64 <= 2.9 && k == 2) as usize;
-    let mut b = B { m, info: Info { pave: FLR, ..Info::default() }, floors: n as f64, gr: lot.ground, pm, k, ka, bf, zb, many: stages.iter().map(|s| s.ring.iter().map(|r| r.cs.len()).sum::<usize>() * k * s.rows.len()).sum::<usize>() > 240 };
+    let mut b = B { m, info: Info { pave: FLR, foot: crate::Foot { floors: bf as u32, z: zb, each: FL }, ..Info::default() }, floors: n as f64, gr: lot.ground, pm, k, ka, bf, zb, many: stages.iter().map(|s| s.ring.iter().map(|r| r.cs.len()).sum::<usize>() * k * s.rows.len()).sum::<usize>() > 240 };
     if b.m.l == 2 { b.ground_far(&stages[0].ring) } else { b.ground(&stages[0].ring) }
     // ---- the stages, their cornices and roofs
     let heft = 1.0 + 0.35 * ((n as f64 - 10.0) / 25.0).clamp(0.0, 1.0); // (a cornice in scale with what it crowns)

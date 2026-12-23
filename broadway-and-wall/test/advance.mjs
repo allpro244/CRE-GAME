@@ -58,20 +58,21 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
 }
 {
   const sv = E.productById("savings");
-  const office = E.statedLtv(mid, sv, "office", "standard", true).ltv;
-  ok(near(E.statedLtv(mid, sv, "office", "worn", true).ltv, office - 0.03) && near(E.statedLtv(mid, sv, "office", "obsolete", true).ltv, office - 0.03),
+  // (read where the lender's own figure is under its ceiling: over it, the ceiling hides part of the holdback)
+  const under = withApp(mid, 0.6);
+  const office = E.statedLtv(under, sv, "office", "standard", true).ltv;
+  ok(office < sv.maxLTV - 0.03 && near(E.statedLtv(under, sv, "office", "worn", true).ltv, office - 0.03) && near(E.statedLtv(under, sv, "office", "obsolete", true).ltv, office - 0.03),
     `a worn or obsolete building has three points held back for the repairs`);
-  // (the file moves the desk's own advance; the policy ceiling is the ceiling,
-  // so it is read where the desk lends under it — a desk short of appetite)
-  const tight = withApp(mid, 0.6);
+  // (a history with a lender takes a tenth of a point off a bank's rate, BANKING.md "How lenders price"; it buys no bigger loan)
+  const tight = under;
   const g = structuredClone(tight); g.lenderRel = { "First Harbor Bank": 100, "Cordage Debt Partners": 100, "Meridian Street Capital": 100 };
   const h = E.productById("harbor");
   ok(E.statedLtv(tight, h).ltv + 0.04 < h.maxLTV - 0.03, `the desk short of appetite lends under its ceiling (${pc(E.statedLtv(tight, h).ltv)} < ${pc(h.maxLTV - 0.03)})`);
-  ok(near(E.statedLtv(g, h).ltv, E.statedLtv(tight, h).ltv + 0.04), `a full file at the hometown bank is worth four points of advance`);
+  ok(near(E.statedLtv(g, h).ltv, E.statedLtv(tight, h).ltv), `a full file at the hometown bank buys no bigger loan`);
   ok(near(E.statedLtv(g, E.productById("cordage")).ltv, E.statedLtv(tight, E.productById("cordage")).ltv)
     && near(E.statedLtv(g, E.productById("conduit")).ltv, E.statedLtv(tight, E.productById("conduit")).ltv), `the debt fund and the conduit have no file to reward`);
   const why = E.statedLtv(g, h, "multifamily", "worn").why.join(", ");
-  ok(/lends up to \d+% of value/.test(why) && /3 points less for repairs/.test(why) && /4 points more for your history/.test(why), `the advance says how it was worked out: "${why}"`);
+  ok(/lends up to \d+% of value/.test(why) && /3 points less for repairs/.test(why) && !/history/.test(why), `the advance says how it was worked out: "${why}"`);
   const before = JSON.stringify(mid); E.statedLtv(mid, sv, "office", "worn"); E.underwritingStandards(mid);
   ok(JSON.stringify(mid) === before, `reading the advance mutates nothing`);
 }
@@ -94,7 +95,7 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
     const q = E.buyQuote(g, parcels, L.bbl, L.ask, "harbor", 1);
     if (q.principal <= 0) continue;
     const sheet = E.statedLtv(g, E.productById("harbor"), rec.class, E.conveyedGrade(g, rec, L.bbl)).ltv;
-    ok(near(q.ltvCap, sheet) && typeof q.sheetWhy === "string" && /risk model/.test(q.sheetWhy), `buyQuote.ltvCap ${pc(q.ltvCap)} is the desk's advance today ${pc(sheet)} (${q.sheetWhy})`);
+    ok(near(q.ltvCap, sheet) && typeof q.sheetWhy === "string" && /lends up to \d+% of value/.test(q.sheetWhy), `buyQuote.ltvCap ${pc(q.ltvCap)} is the desk's advance today ${pc(sheet)} (${q.sheetWhy})`);
     done = true; break;
   }
   ok(done, "found a financeable listing at the opening bell");
@@ -124,15 +125,17 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   ok(near(h.bookYield - idx12, 1.9, 1.2), `the hometown bank's book still reprices toward index + 1.9 (now trailing-year index + ${(h.bookYield - idx12).toFixed(2)}; spot + ${(h.bookYield - g.econ.indexRate).toFixed(2)})`);
 }
 
-// --- 6. the desks' minimum cheques are written for this town --------------
+// --- 6. the desks' minimum cheques ----------------------------------------
 {
   const g = E.firstListings(E.newGame(550991, parcels), parcels, bbls);
   const built = g.listings.filter((li) => { const r = E.resolveRec(parcels, g, li.bbl); return r && r.class !== "land" && r.bldgArea > 0 && !li.halfBuilt; });
   const quotes = (id) => built.filter((li) => E.buyQuote(g, parcels, li.bbl, li.ask, id, 1).principal > 0).length / Math.max(1, built.length);
-  ok(g.loanScale !== undefined && g.loanScale > 0.2 && g.loanScale < 1, `this town's loan scale is ${g.loanScale} (median built value over a $4M reference)`);
   const sv = E.productById("savings"), cd = E.productById("conduit"), pl = E.productById("pelican");
-  ok(E.loanMin(g, sv) < sv.minLoan && E.loanMin(g, sv) >= 500_000, `the regional's minimum cheque here is $${(E.loanMin(g, sv) / 1e6).toFixed(2)}M, not $2.5M`);
-  ok(E.loanMin(g, cd) >= 1_000_000 && E.loanMin(g, cd) < cd.minLoan, `the conduit's is $${(E.loanMin(g, cd) / 1e6).toFixed(2)}M, floored at $1M`);
+  // a minimum is the lender's cost of a loan file, so it moves with prices in general, in steps, and not with this town's
+  const dear = { ...g, econ: { ...g.econ, cpi: 1.6 } }, mild = { ...g, econ: { ...g.econ, cpi: 1.2 } };
+  ok(E.loanMin(g, sv) === sv.minLoan && E.loanMin(mild, sv) === sv.minLoan, `the regional's smallest loan opens at $${(E.loanMin(g, sv) / 1e6).toFixed(2)}M and stays there until prices are up 25%`);
+  ok(E.loanMin(dear, sv) > sv.minLoan * 1.5 && E.loanMin(dear, sv) < sv.minLoan * 1.6, `...and is $${(E.loanMin(dear, sv) / 1e6).toFixed(2)}M once they are up 60%`);
+  ok(E.loanMin(g, cd) === cd.minLoan, `the conduit's is $${(E.loanMin(g, cd) / 1e6).toFixed(2)}M`);
   // ONE TOWN'S OPENING TAPE IS A HANDFUL OF BUILDINGS (8-9 on the reference
   // town), so the share swung 44% -> 25% when street plan 8 re-dealt which
   // ones list, with the buildings themselves the same size. Pooled over
@@ -193,7 +196,9 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // these dates, and its $1M-plus minimum cheque bites on the margin —
   // measured 4.2% of 288 (main: 6.7%). The claim stays the same claim: the
   // pickiest desk quotes a few per cent of a small town's tape, not none.
-  ok(pn > 25 && pq / pn >= 0.04, `the life company quotes ${(pq / pn * 100).toFixed(1)}% of ${pn} listings at months 20 and 36, ten towns — standard buildings at a quarter point more (was 0%)`);
+  // AND 2%, NOT 4% (2026-12-23): its smallest loan is $2M in every town now (it was scaled down to a small town's
+  // buildings), and most of what these ten towns list is too small for one. It quoted 12.4% before and 2.9% after.
+  ok(pn > 25 && pq / pn >= 0.02, `the life company quotes ${(pq / pn * 100).toFixed(1)}% of ${pn} listings at months 20 and 36, ten towns — standard buildings at a quarter point more (was 0%)`);
   const qGood = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "good"), qStd = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "standard"), qWorn = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "worn");
   // ...a quarter point at the SAME advance (2026-11-18): each loan is priced on
   // the advance it writes, and the dearer coupon lets coverage carry a little
@@ -224,8 +229,10 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   const nThin = E.quote(mid, cd, 12_000_000, 900_000, "office", false, undefined, "standard", thin), nRich = E.quote(mid, cd, 12_000_000, 900_000, "office", false, undefined, "standard", rich);
   ok(!nThin.guarantorConstrained && nThin.principal === nRich.principal && nThin.ratePct === nRich.ratePct, `the debt fund sizes on the building alone: $${(nThin.principal / 1e6).toFixed(1)}M either way`);
   ok(E.guarantorCap(thin, pl) === Infinity, `the life company is non-recourse — no guarantor test`);
-  ok(near(E.allInCostPct(cd, 9.0), 9.0 + (0.02 + 0.0125) * 100 / 3, 0.011), `all-in on the bridge: 9.00% coupon reads ${E.allInCostPct(cd, 9.0).toFixed(2)}% (two points and the cap over three years)`);
-  ok(near(E.allInCostPct(sv, 6.0), 6.0 + 0.008 * 100 / 7, 0.011), `all-in on the regional: 6.00% reads ${E.allInCostPct(sv, 6.0).toFixed(2)}% (eight tenths of a point over seven years)`);
+  // (what is paid at closing is spread over the loan's years as a level payment at its own rate)
+  const spread = (fee, rate, yrs) => fee * rate / (1 - (1 + rate / 100) ** -yrs);
+  ok(near(E.allInCostPct(cd, 9.0), 9.0 + spread(0.02 + 0.0125, 9, 3), 0.011), `all-in on the bridge: 9.00% coupon reads ${E.allInCostPct(cd, 9.0).toFixed(2)}% (two points and the cap over three years)`);
+  ok(near(E.allInCostPct(sv, 6.0), 6.0 + spread(0.008, 6, 7), 0.011), `all-in on the regional: 6.00% reads ${E.allInCostPct(sv, 6.0).toFixed(2)}% (eight tenths of a point over seven years)`);
   const adv = E.deskAdvice([
     { id: "savings", label: "Alden", lender: "Alden Savings & Trust", maxProceeds: 6_000_000, allInPct: 6.11, available: true },
     { id: "cordage", label: "Cordage", lender: "Cordage Debt Partners", maxProceeds: 7_500_000, allInPct: 10.08, bridge: true, available: true },

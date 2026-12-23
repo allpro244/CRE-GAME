@@ -1,6 +1,6 @@
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { styleOf, secondaryFacade, facadeAllowed } from "./facades";
-import { readWhole, wallAfter, wholeOf, withoutWhole, writeWhole } from "./masonDesign";
+import { drawsForm, readWhole, wallAfter, wholeOf, withoutWhole, writeWhole } from "./masonDesign";
 
 // THE HEIGHTS A TOP IS OFFERED AT (owner, 2026-12-08: "a lot of these don't
 // work really any time"). They used to be gable and hip to 4 floors, mansard to
@@ -76,7 +76,7 @@ export function roofFacade(d: BuildingDesign, family?: string) {
 }
 
 // Match the city's architectural families (_skyline_profile in world.gd).
-// Until a lot resolves Street's choice, defer the style check to fitPlate.
+// Until a lot resolves what the street would pick, defer the style check to fitPlate.
 export function topMatches(key: string, facade?: string): boolean {
   const style = styleOf(facade);
   if (!style) return true;
@@ -117,10 +117,10 @@ function fitTop(d: BuildingDesign, family?: string) {
 // nothing changed because the studio persists refitted designs by reference.
 export function fitFinishes(input: BuildingDesign, use: string, floors: number, product: boolean): BuildingDesign {
   const whole = readWhole(input);
-  // a landmark stands in place of a whole design. A form or steps of the player's own do too, on the wall it left, and
-  // its rooftop stays with them.
+  // a landmark stands in place of a whole design. So does a form it is not drawn in, on the wall it left, and its rooftop
+  // stays with that.
   if (whole && input.signature) return fitFinishes(withoutWhole(input), use, floors, product);
-  if (whole?.key && input.form) {
+  if (whole?.key && !drawsForm(whole.key, input.form)) {
     const d = { ...withoutWhole(input), facade: wallAfter(whole.key) };
     return fitFinishes(whole.roof ? writeWhole(d, { ...whole, key: "" }) : d, use, floors, product);
   }

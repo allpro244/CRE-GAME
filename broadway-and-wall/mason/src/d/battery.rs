@@ -32,6 +32,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let up = if lot.shape == 2 { (n / 5).clamp(1, 4) } else { 0 };
     let main = n - up;
     let base = if n >= 22 { 4 } else if n >= 8 { 3 } else { 2 };
+    k.foot(base);
     let shaft = main - if up > 0 { 1 } else if main >= 24 { 3 } else { 2 };
     // the corner of bay windows has eight sides, `ap` from its middle, which is `a` in from both walls
     let ap = if lot.shape == 3 { (slim * 0.15).clamp(1.9, 3.3) } else { 0.0 };

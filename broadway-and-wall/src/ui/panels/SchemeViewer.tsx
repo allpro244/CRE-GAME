@@ -247,7 +247,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
       <div ref={box} title={schemeHint} className="scheme-viewer-canvas" style={{ width: "100%", height: fill ? "100%" : height, borderRadius: 8, background: "#c9d6e2" }} />
       {/* the first model of a studio takes a moment to stand up: say so, on the sky it will stand in */}
       {status === "ok" && p && !built && (
-        <div className="hint" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#1e2a33", pointerEvents: "none" }}>Raising the building…</div>
+        <div className="hint" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#1e2a33", pointerEvents: "none" }}>Loading</div>
       )}
       {status !== "ok" && (
         <div className="hint" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 16 }}>

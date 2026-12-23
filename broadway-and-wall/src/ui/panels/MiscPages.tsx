@@ -216,7 +216,7 @@ export function SettingsPage() {
         on={!game.brokersOff}
         set={(v) => flip({ brokersOff: !v })}
         label="Broker calls"
-        detail="Off: you do not hear of the off-market buildings brokers would offer."
+        detail="Off: no off-market offers."
       />
       {/* the two renderer switches were filed under Interruptions */}
       <div className="page-section">Display</div>

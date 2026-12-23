@@ -116,10 +116,10 @@ export const shortNow = (game: GameState, parcels: ParcelTable, need: number) =>
 
 /** What each build quality is, in a line. */
 export const QUALITY_NOTE: Record<BuildTierKey, string> = {
-  value: "Cheapest to build. Wears out sooner.",
-  standard: "What most builders put up.",
-  premium: "Better materials, stronger tenants, longer leases.",
-  trophy: "The best. Costs most, and keeps its tenants.",
+  value: "Lowest cost, shorter life.",
+  standard: "Typical new construction.",
+  premium: "Stronger tenants, longer leases.",
+  trophy: "Highest cost and tenant retention.",
 };
 
 /** The verdict's colour: green well clear of the merchant's margin, amber at it — or under it where the town would still build — red otherwise. */
@@ -250,7 +250,7 @@ export function holdScheme(d: DeskScheme, last: DeskScheme | null): DeskScheme {
 }
 /** What the Break ground button says while it is off. Why a scheme cannot be built stands in full beside the button. */
 export const offLabel = (d: DeskScheme, money: (v: number) => string) =>
-  !d.plan && d.bar ? "Can't build this yet" : /^Short /.test(d.why ?? "") ? `Short ${money(d.short)}` : d.why;
+  !d.plan && d.bar ? "Cannot build yet" : /^Short /.test(d.why ?? "") ? `Short ${money(d.short)}` : d.why;
 
 /**
  * THE BEST STARTING POINTS ON THIS LOT: every legal use at a spread of sizes, closed in on the best floor

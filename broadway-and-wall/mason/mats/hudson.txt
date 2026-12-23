@@ -62,20 +62,20 @@ Board 4a2a26 0.6 0
 Awning 5c2a27 0.85 0
 Canopy 5c2a27 0.85 0
 finish
-Wall 47413f 0.9 0 brick
+Wall 504a47 0.9 0 brick
 Inlay 3a3533 0.9 0 brick
-Base b3a78f 0.82 0 block
-Stone bfb49d 0.78 0
+Base a69a83 0.82 0 block
+Stone b0a58d 0.78 0
 Frame 2b2d2f 0.5 0.4
 Panel 26282a 0.5 0.4
 Board 1f2123 0.6 0
 Awning 23262a 0.85 0
 Canopy 23262a 0.85 0
 finish
-Wall 525b64 0.9 0 brick
+Wall 59626b 0.9 0 brick
 Inlay 4e5b66 0.9 0 brick
-Base b9b09b 0.82 0 block
-Stone c5bda8 0.78 0
+Base aba28b 0.82 0 block
+Stone b3ac97 0.78 0
 Frame 39444e 0.5 0.4
 Panel 333d46 0.5 0.4
 Board 22303f 0.6 0

@@ -51,12 +51,12 @@ Glow f0cb86 0.5 0 lamp
 Glass wall harbor 3a4148
 Shop wall harbor 3a4148
 finish
-Wall ab9166 0.9 0 brick
+Wall a68c62 0.9 0 brick
 Pier b89d72 0.9 0 brick
 Base 8c7553 0.9 0 brick
-Stone c3b8a1 0.78 0
-Frame 3a3d40 0.5 0.4
-Panel 2c2e30 0.5 0.4
+Stone b7ac95 0.78 0
+Frame 46494c 0.5 0.4
+Panel 393b3d 0.5 0.4
 Iron 242526 0.5 0.4
 Foot 2f3133 0.5 0.4
 Board 1f2123 0.6 0

@@ -79,20 +79,20 @@ Canopy 4a3528 0.85 0
 Frame 5a4635 0.5 0.4
 Glass wall harbor 423a30
 finish
-Green b5b6b1 0.15 0
-GreenA adaea9 0.15 0
-GreenB bcbdb8 0.15 0
-Metal b5b9b9 0.5 0.4
-Marble 3a3c3f 0.8 0 block
+Green abaca7 0.15 0
+GreenA a4a5a0 0.15 0
+GreenB b2b3ae 0.15 0
+Metal a6aaaa 0.5 0.4
+Marble 505255 0.8 0 block
 Column 46484b 0.78 0
 Ceiling a9a9a4 0.8 0
 Louvre 9a9fa0 0.5 0.4
-Slot 2b2f31 0.6 0
-Foot 2f3133 0.8 0
+Slot 505557 0.6 0
+Foot 3d4143 0.8 0
 Board 1f2123 0.6 0
 Awning 23262a 0.85 0
 Canopy 23262a 0.85 0
-Frame b5b9b9 0.5 0.4
+Frame a6aaaa 0.5 0.4
 finish
 Green 6b352e 0.15 0
 GreenA 63302a 0.15 0

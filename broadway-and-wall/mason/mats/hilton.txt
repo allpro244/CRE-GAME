@@ -71,11 +71,11 @@ Board 2b3a33 0.6 0
 Awning 2f4a3c 0.85 0
 Canopy 2d4638 0.85 0
 finish
-Wall 86493a 0.9 0 brick
-Base b5a98f 0.82 0 block
-Cap bfb39a 0.78 0
-Panel bfb497 0.6 0
-Frame c3bba6 0.5 0.4
+Wall 8a4e3f 0.9 0 brick
+Base a1957c 0.82 0 block
+Cap a5997f 0.78 0
+Panel 9f937a 0.6 0
+Frame a1957d 0.5 0.4
 Louvre 3a2a24 0.6 0
 Foot 5b5750 0.8 0
 Board 4a2a26 0.6 0

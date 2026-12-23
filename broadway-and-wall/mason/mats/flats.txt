@@ -182,10 +182,10 @@ Head aaa394 .88 0 brick
 Bay 4b6257 .8 0
 BayD 3d5047 .8 0
 Base 97928a .85 0 block
-BayF 898a7b .8 0
-BayS 6b6f69 .8 0
-Quoin ad9a86 .85 0
-Balus a49d8d .85 0
+BayF 7c8175 .8 0
+BayS 727870 .8 0
+Quoin c7baa6 .85 0
+Balus b4ae9e .85 0
 Roof 4f6a5e .6 .05
 Roof2 587367 .6 .05
 Door 5c2a27 .5 0
@@ -193,8 +193,9 @@ Frame c9c5b8 .6 0
 Cloth 5c2a27 .85 0
 Sign 3b2b27 .7 0
 BalF 717966 .8 0
-TrimF ae9581 .8 0
-WinF aca598 .8 0
-ClothF 8c7a6e .85 0
+TrimF cabca9 .8 0
+WinF a8a296 .8 0
+ClothF 96887c .85 0
 IronF 60564e .8 0
-Shade 91816e .9 0
+Shade a69e92 .9 0
+RoomF 886d5c .7 0

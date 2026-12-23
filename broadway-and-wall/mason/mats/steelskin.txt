@@ -70,13 +70,14 @@ Board 3a2f26 0.6 0
 Awning 4a3528 0.85 0
 Canopy 4a3528 0.85 0
 finish
-Wall 2e3033 0.5 0.4
+Wall 323437 0.5 0.4
 Panel 36383c 0.45 0.1
-Rib a0a5a5 0.5 0.4
+Rib 7a7f80 0.5 0.4
 Band 323437 0.5 0.4
 Slot 1a1c1e 0.6 0
-Frame 8a9092 0.5 0.4
+Frame 6d7375 0.5 0.4
 Base 4a4c4e 0.25 0.2
+Trim 8b9091 0.45 0.5
 Board 1f2123 0.6 0
 Awning 23262a 0.85 0
 Canopy 23262a 0.85 0

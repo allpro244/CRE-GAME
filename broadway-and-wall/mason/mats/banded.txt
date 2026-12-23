@@ -62,17 +62,17 @@ Board 1f2123 0.6 0
 Awning 23262a 0.85 0
 Canopy 23262a 0.85 0
 finish
-Wall 5f4a3e 0.82 0 block
-Cap 6c564a 0.8 0
-Granite b8ab90 0.6 0
+Wall 67523f 0.82 0 block
+Cap 745e4b 0.8 0
+Granite a4977c 0.6 0
 Base 4a3930 0.6 0
 Metal 6a5138 0.45 0.5
 Foot 3a2e27 0.8 0
 Board 4a2a26 0.6 0
 finish
-Wall 525a62 0.82 0 block
-Cap 5d666e 0.8 0
-Granite c3c0b6 0.6 0
+Wall 5b636b 0.82 0 block
+Cap 666f77 0.8 0
+Granite a9a69c 0.6 0
 Base 3e474f 0.6 0
 Frame 2b3238 0.5 0.4
 Metal 8a9296 0.5 0.4

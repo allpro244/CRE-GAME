@@ -9,7 +9,7 @@ import { PLAN_HELP, SERVICE_HELP } from "./OpsChoices";
 import { jobLets } from "./file/job";
 import { useNativeReads } from "@/state/nativeReads";
 
-const COST = `New leases cost ${Math.round(EXCLUSIVE_FEE * 100)}% of rent, not ${Math.round(TENANT_REP_FEE * 100)}%. No fee until one signs.`;
+const COST = `${Math.round(EXCLUSIVE_FEE * 100)}% commission on new leases, not ${Math.round(TENANT_REP_FEE * 100)}%. Renewals 2%.`;
 
 /**
  * THE HOUSE POLICY, AS A BLOCK OF CONTROLS. Labels and choices only; what each
@@ -48,62 +48,54 @@ export function HousePolicy() {
   const dirty = svc !== cur.service || pln !== cur.plan || stn !== (cur.stance ?? 0);
   const Seg = <T extends number>(
     { label, value, set, opts, hint }:
-    { label: string; value: T; set: (v: T) => void; opts: { k: T; label: string; title: string }[]; hint: string },
+    { label: string; value: T; set: (v: T) => void; opts: { k: T; label: string }[]; hint?: string },
   ) => (
     <div className="ops-choice">
-      <span className="ops-choice-k has-gloss" title={hint}>{label}</span>
+      <span className="ops-choice-k">{label}</span>
       <span className="seg" role="group" aria-label={label}>
         {opts.map((o) => (
           <button key={String(o.k)} type="button" className={"btn btn-sm" + (value === o.k ? " btn-on" : "")}
-            aria-pressed={value === o.k} title={o.title} onClick={() => set(o.k)}>{o.label}</button>
+            aria-pressed={value === o.k} onClick={() => set(o.k)}>{o.label}</button>
         ))}
       </span>
+      {hint && <span className="ops-choice-read">{hint}</span>}
     </div>
   );
   return (
     <div className="page-section">
-      <div className="page-section-head"
-        title="How every building you own, and every one you buy later, is run. A building that needs something else can be set apart below or on its own page.">
-        House policy · {built.length} building{built.length === 1 ? "" : "s"}
+      <div className="page-section-head">
+        Operating standards
       </div>
       <div className="ops-choice">
-        <span className="ops-choice-k has-gloss"
-          title="What you ask of new tenants, against what other landlords ask. Ask more and fewer tenants write, so space stays empty longer. Ask less and it fills sooner.">Asking rents</span>
+        <span className="ops-choice-k has-gloss">Asking rents</span>
         <AskNudge small label="Asking rents" stance={stn} set={setStn} />
       </div>
       <Seg label="Service" value={svc} set={setSvc}
-        opts={OPS_SERVICE.map((o) => ({ k: o.key, label: o.label, title: SERVICE_HELP[o.key] }))}
-        hint="Staff, cleaning and repairs. The cost changes next month. Tenants take about three years to notice, then it decides who renews." />
+        opts={OPS_SERVICE.map((o) => ({ k: o.key, label: o.label }))} hint={SERVICE_HELP[svc]} />
       <Seg label="Upkeep" value={pln} set={setPln}
-        opts={OPS_PLAN.map((o) => ({ k: o.key, label: o.label, title: PLAN_HELP[o.key] }))}
-        hint="Money set aside each month to replace worn roofs, lifts and pipes. Skipping it makes sense only if you will soon sell or knock the building down." />
+        opts={OPS_PLAN.map((o) => ({ k: o.key, label: o.label }))} hint={PLAN_HELP[pln]} />
       <div className="ops-choice">
         <span className="ops-choice-k" />
         <button className="btn btn-sm btn-buy" disabled={!dirty && off === 0}
-          title={!built.length
-            ? dirty ? "Applies to every building you buy from now on." : "This is already the policy for every building you buy."
-            : off === 0
-              ? dirty ? "Your buildings already run this way. Click so the ones you buy later do too." : "Every building you own already runs this way."
-              : `${off} of your ${built.length} buildings run${off === 1 ? "s" : ""} differently now. This changes ${off === 1 ? "it" : "them"} and every building you buy later.`}
+          title={off > 0 || dirty ? undefined : "Already in force"}
           onClick={() => opsPolicy({ service: svc, plan: pln, stance: stn })}>
-          {off > 0 ? `Apply to all ${built.length} · ${off} differ${off === 1 ? "s" : ""}` : dirty ? "Set policy" : built.length ? "✓ All buildings" : "✓ Policy set"}
+          {off > 0 ? `Apply to all ${built.length}, ${off} differ${off === 1 ? "s" : ""}` : dirty ? "Set standard" : built.length ? "Applied to all" : "Set"}
         </button>
       </div>
       {/* WHO WORKS THE PHONES, ALSO ONCE. An exclusive is a standing decision
           about how the book is run. Flats are skipped rather than refused —
           the engine already says a broker does not work multifamily. */}
       <div className="ops-choice">
-        <span className="ops-choice-k has-gloss"
-          title={`Your leasing broker tells every tenant's broker in town about your empty space, so tenants come sooner, and bargains before a letter reaches you. ${COST} Renewals stay at 2%. You still answer the letters.`}>
-          Leasing exclusives
+        <span className="ops-choice-k has-gloss">
+          Leasing brokers
         </span>
-        <span className="ops-choice-read mono">{onHouse} of {commercialN}</span>
+        <span className="ops-choice-read mono">{onHouse} of {commercialN}. {COST}</span>
         <span className="seg">
           <button className="btn btn-sm" disabled={commercialN === 0 || onHouse === commercialN}
-            title={commercialN === 0 ? "You own no office, shop or industrial building." : onHouse === commercialN ? "Every building already has a broker." : `Hires a leasing broker for ${commercialN - onHouse} more building${commercialN - onHouse === 1 ? "" : "s"}. ${COST}`}
+            title={commercialN === 0 ? "No commercial buildings" : onHouse === commercialN ? "All have a broker" : undefined}
             onClick={() => useStore.getState().brokerAll(true)}>Hire for all</button>
           <button className="btn btn-sm" disabled={onHouse === 0}
-            title={onHouse === 0 ? "No building has a broker." : `Drops the broker at ${onHouse === 1 ? "one building" : `${onHouse} buildings`}. New leases go back to ${Math.round(TENANT_REP_FEE * 100)}% of rent.`}
+            title={onHouse === 0 ? "None has a broker" : undefined}
             onClick={() => useStore.getState().brokerAll(false)}>Drop all</button>
         </span>
       </div>

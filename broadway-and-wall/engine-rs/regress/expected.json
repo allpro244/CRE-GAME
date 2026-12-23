@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "71be043896e9c51b",
+  "fnv": "7774e66c507c2293",
   "month": 1,
   "cash": 2505701,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ba8aada65eae572c",
+  "fnv": "b2a4fc3add863a54",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e1d4c6195cf7b753",
+  "fnv": "b0c6951c51a86bc4",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9541f61457f661a2",
+  "fnv": "f15e2a01240c2bc8",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "90d4d2f9e61a7d80",
+  "fnv": "799d67e7f36f4f39",
   "month": 240,
   "cash": 137940.05721293157,
-  "why": "#1944: engine text only (news, lender notes, milestones); every number unchanged"
+  "why": "#1932: an owner nobody has listed sells or refuses for a reason (month/stance.rs)"
  }
 }

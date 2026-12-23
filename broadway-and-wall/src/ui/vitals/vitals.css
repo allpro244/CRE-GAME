@@ -8,34 +8,15 @@
 }
 
 .delta-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-size: 11px;
   line-height: 1;
-  padding: 2px 5px;
-  border-radius: var(--r-sm);
-  border: 1px solid transparent;
   white-space: nowrap;
 }
-.delta-sign { font-weight: 700; }
-.delta-good {
-  color: var(--success);
-  background: rgba(58, 125, 70, 0.10);
-  border-color: rgba(58, 125, 70, 0.25);
-}
-.delta-bad {
-  color: var(--danger);
-  background: rgba(168, 64, 46, 0.10);
-  border-color: rgba(168, 64, 46, 0.25);
-}
-.delta-flat {
-  color: var(--ink-dim);
-  background: rgba(122, 114, 96, 0.08);
-  border-color: rgba(122, 114, 96, 0.2);
-}
+.delta-good { color: var(--success); }
+.delta-bad { color: var(--danger); }
+.delta-flat { color: var(--ink-dim); }
 
 /* ---- causality vitals: chips beside the readouts, the NW popover, and the
    waterfall the popover and the Books page share ---------------------------- */
@@ -125,71 +106,6 @@
 }
 .nw-pop-close:hover { color: var(--ink); }
 
-/* ---- the waterfall ---- */
-.wf-compact-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding-right: 18px; /* room for the close button */
-  margin-bottom: 2px;
-}
-.wf-kicker {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink-dim);
-  margin: 10px 0 4px;
-}
-.wf-kicker-title { color: var(--gold); margin: 0; }
-.wf-window { font-size: 11px; color: var(--ink-dim); }
-.wf-rows { display: grid; gap: 3px; }
-.wf-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px 90px;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.wf-compact .wf-row {
-  grid-template-columns: minmax(0, 1fr) 56px 84px;
-  font-size: 12px;
-}
-.wf-row-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wf-note { color: var(--ink-dim); font-size: 11px; }
-/* Proportional bars — the sign is carried by the printed number and repeated
-   by the fill; the bar alone is never the message. */
-.wf-track {
-  height: 7px;
-  border-radius: 2px;
-  background: rgba(122, 114, 96, 0.14);
-  overflow: hidden;
-}
-.wf-fill { display: block; height: 100%; border-radius: 2px; }
-.wf-fill-in { background: var(--success); }
-.wf-fill-out { background: var(--danger); }
-.wf-amt { text-align: right; font-size: 12px; white-space: nowrap; }
-.wf-amt-neg { color: var(--danger); }
-.wf-total {
-  border-top: 1px solid var(--card-line);
-  margin-top: 3px;
-  padding-top: 4px;
-  font-weight: 600;
-}
-.wf-foot {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--card-line);
-}
-.wf-dnw {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 600;
-}
+/* ---- the net worth tables ---- */
+.wf-title { padding-right: 18px; margin-bottom: 4px; } /* room for the close button */
+.wf-stack { display: flex; flex-direction: column; gap: 12px; margin-bottom: 8px; }

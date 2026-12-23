@@ -106,6 +106,7 @@
     "node test/delivery-appraisal.mjs",
     "node test/delivery-notice.mjs",
     "node test/abatement-bid.mjs",
+    "node test/approach-floor.mjs",
     "node test/approach-toast.mjs",
     "node test/balloon-holdover.mjs",
     "node test/best-and-final.mjs",

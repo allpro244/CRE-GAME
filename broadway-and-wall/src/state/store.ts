@@ -290,6 +290,8 @@ interface AppState {
   /** Blind off-market bid — a number only; financing comes after they take it. */
   bidBlind: (bbl: string, bid: number) => Promise<void>;
   approach: (bbl: string) => Promise<void>;
+  /** One letter to the owner of every shortlisted property that is not for sale and has not answered you. */
+  writeOwners: () => Promise<void>;
   respondLoi: (id: number, action: LOIAction, fund?: boolean, counter?: { rentPsf?: number; tiPsf?: number; freeM?: number; bumpPct?: number; termM?: number; bestFinal?: boolean }) => Promise<{ ok: boolean; msg: string }>;
   /** Answer a tenant's mid-lease relief letter. */
   answerAsk: (id: number, action: "grant" | "decline") => void;
@@ -831,11 +833,13 @@ function ownerShut(s: GameState, bbl: string): string | null {
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
   `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` You paid a ${usdShort(d.deposit)} deposit.` : ""} Choose a loan and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
+/** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file. */
+export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !s.approaches[b] && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
 /** What an owner you rang said to your price. */
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
   const no = `The owner turned down ${bid ? usdShort(bid) : "that"}`;
-  if (shut) toast(`The owner ended talks. ${shut}`, "err");
+  if (shut) toast(s.approaches[bbl]?.say ? `${no}.${s.approaches[bbl]?.no ? " They will read one more offer." : ""}` : `The owner ended talks. ${shut}`, "err");
   else if (s.holdings[bbl]) toast(`Bought. ${addressOf(bbl)} is yours.`);
   else if (deal?.agreed) toast(agreedLine(deal));
   else toast(ask ? `${no} and wants ${usdShort(ask)}.` : `${no}. A higher offer may do it.`);
@@ -1808,12 +1812,29 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // so the next line of UI ("no asking price") looked like a bug.
     const ask = r.s.approaches[bbl]?.ask;
     const toastMsg = r.refused
-      ? `The owner is not selling. ${ownerShut(r.s, bbl) ?? ""}`
+      ? `“${r.s.approaches[bbl]?.say ?? "I'm not selling."}” ${ownerShut(r.s, bbl) ?? ""}`
       : r.blind || ask === undefined
         ? "The owner will listen. Make an offer."
         : `The owner would sell for ${usdShort(ask)}.`;
     toast(toastMsg, r.refused ? "err" : "ok");
     void persist(r.s);
+  },
+
+  writeOwners: async () => {
+    const { game: from, parcels, adjacency } = get();
+    if (!from || !parcels || !adjacency) return;
+    let game: GameState = from;
+    let sent = 0, no = 0, asks = 0;
+    for (const bbl of lettersTo(from)) {
+      const r: ReturnType<typeof approachOwner> = await runNow(approachOwner, [game, parcels, adjacency, bbl]);
+      if (r.err) continue;
+      game = r.s; sent++;
+      if (r.refused) no++; else if (r.s.approaches[bbl]?.ask !== undefined) asks++;
+    }
+    if (!sent) { toast("No owner on your shortlist would take a letter this month.", "err"); return; }
+    set({ game });
+    toast(`You wrote to ${sent} owner${sent === 1 ? "" : "s"}. ${asks} named a price, ${sent - asks - no} will read an offer, ${no} said no.`);
+    void persist(game);
   },
 
   // RETURNS WHAT HAPPENED, because the caller needs to say it.

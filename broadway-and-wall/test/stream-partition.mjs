@@ -130,7 +130,11 @@ ok(g.streams.dev === fnv(SEED, "dev"), `and "dev", the player's construction str
     const d = E.advanceMonth(c, p, bbls, adjacency);
     return { names: d.rivals.slice(n0).filter((r) => !r.spawnedFrom && !r.wave).map((r) => r.name), roster: d.streams.roster !== r0 };
   };
-  const a = founded(false), b = founded(true);
+  // Nobody raises a fund while lenders are shut to new firms or the town has all the investors it can hold
+  // (`maybe_new_firm` drops the raise), so play on to the first month one can: with the lending rules of #1917, not month 6.
+  let a = founded(false);
+  for (let m = 0; m < 24 && !a.names.length; m++) { g = E.advanceMonth(g, p0, bbls, adjacency); a = founded(false); }
+  const b = founded(true);
   ok(a.names.length > 0, `a forced raise founds a firm (${a.names.join(", ") || "none"})`);
   ok(!a.roster, `the founding follows the founder's own record and draws nothing on "roster"`);
   ok(JSON.stringify(a.names) === JSON.stringify(b.names), `and founds the same firm whatever the behaviour streams hold (${a.names.join(", ")} / ${b.names.join(", ")})`);

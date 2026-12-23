@@ -3,7 +3,6 @@
   "tests": {
     "advance.mjs": "reads quote, conveyedGrade, conditionOk, guarantorCap, allInCostPct",
     "appraisal.mjs": "reads condGrade, rawMarketAppraisal, marketAdj, TAX_RATE",
-    "approach-floor.mjs": "reads rng, holderView, holderFloor, sellerTerms",
     "bid-counter.mjs": "reads CHASE_M, forgoneOf",
     "credibility.mjs": "reads credibilityK, varianceRatioK, credWeight",
     "deedledger.mjs": "reads deedIrr, deedCfProbe, settleForeclosures, settleLeasingPayables",

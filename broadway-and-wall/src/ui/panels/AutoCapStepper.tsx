@@ -7,8 +7,8 @@ import { AUTO_CAP_MAX } from "@/shared/leasing";
 /** The size limits the policy offers, in sf (a menu, not a number the engine reads). */
 const AUTO_SF_STEPS = [2_500, 5_000, 10_000, 25_000, 50_000];
 
-function Stepper({ value, start, unit, title, onChange }: {
-  value: number | undefined; start: number; unit: string; title: string;
+function Stepper({ value, start, unit, name, onChange }: {
+  value: number | undefined; start: number; unit: string; name: string;
   onChange: (v: number | undefined) => void;
 }) {
   const step = (d: number) => {
@@ -16,10 +16,9 @@ function Stepper({ value, start, unit, title, onChange }: {
     onChange(v);
   };
   return (
-    <span className="seg" role="group" title={title}>
+    <span className="seg" role="group" aria-label={name}>
       <button type="button" className="btn btn-sm" aria-label="Less" disabled={value !== undefined && value <= 0} onClick={() => step(-0.1)}>−</button>
       <button type="button" className={"btn btn-sm mono" + (value !== undefined ? " btn-on" : "")}
-        title={value === undefined ? "No limit: the rent after free months and fit-out decides. Click to set one." : "Click to remove this limit."}
         onClick={() => onChange(value === undefined ? start : undefined)}>
         {value === undefined ? "No limit" : `${value.toFixed(1)} ${unit}`}
       </button>
@@ -30,15 +29,13 @@ function Stepper({ value, start, unit, title, onChange }: {
 
 /** Free rent: months free per year of term. */
 export function FreeCapStepper({ caps, set }: { caps: AutoCaps; set: (c: AutoCaps) => void }) {
-  return <Stepper value={caps.free} start={1} unit="months a year"
-    title="The most free rent automatic leasing gives, for each year of the lease. 1.0 on a 5-year lease is 5 months. If a tenant asks for more, you make one counteroffer within the limit."
+  return <Stepper value={caps.free} start={1} unit="mo per lease yr" name="Free rent limit"
     onChange={(free) => set({ ...caps, free })} />;
 }
 
 /** Fit-out: months of the letter's rent per year of term. */
 export function TiCapStepper({ caps, set }: { caps: AutoCaps; set: (c: AutoCaps) => void }) {
-  return <Stepper value={caps.ti} start={0.5} unit="months' rent a year"
-    title="The most fit-out money automatic leasing gives, in months of the tenant's rent for each year of the lease. At $50/sf rent for 10 years, 0.5 is $20.83/sf. If a tenant asks for more, you make one counteroffer within the limit."
+  return <Stepper value={caps.ti} start={0.5} unit="mo of rent per lease yr" name="TI limit"
     onChange={(ti) => set({ ...caps, ti })} />;
 }
 
@@ -47,7 +44,7 @@ export function SfLimitStepper({ value, set }: { value: number | undefined; set:
   const at = value === undefined ? -1 : AUTO_SF_STEPS.findIndex((x) => x >= value);
   const go = (i: number) => set(i < 0 ? undefined : AUTO_SF_STEPS[Math.min(AUTO_SF_STEPS.length - 1, i)]);
   return (
-    <span className="seg" role="group">
+    <span className="seg" role="group" aria-label="Largest lease">
       <button type="button" className="btn btn-sm" aria-label="Smaller" disabled={at === 0} onClick={() => go(at < 0 ? AUTO_SF_STEPS.length - 1 : at - 1)}>−</button>
       <button type="button" className={"btn btn-sm mono" + (value !== undefined ? " btn-on" : "")}
         onClick={() => go(value === undefined ? 2 : -1)}>

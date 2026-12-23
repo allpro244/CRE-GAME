@@ -17,6 +17,7 @@ import { ownedHoldingValue, resolveRec } from "@/iface/gen/value";
 import { depositsHeld } from "@/iface/gen/leasing";
 import { withReadStatus } from "@/iface/runtime";
 import { usd } from "@/ui/format";
+import "@/ui/cleanup-capital.css";
 import "./vitals.css";
 
 /** `prev` when the engine still answers on it (state/store.ts keepLastMonth), or null: an unanswered read is a zero. */
@@ -47,24 +48,24 @@ export function usablePrev(game: GameState, prev: GameState | null): GameState |
 // The ledger's own buckets, in the statement's own order. `sign` is the
 // direction of the cash: the ledger stores magnitudes.
 const CASH_SPECS: {
-  key: keyof Omit<BooksMonth, "m">; label: string; sign: 1 | -1; note?: string;
+  key: keyof Omit<BooksMonth, "m">; label: string; sign: 1 | -1;
 }[] = [
-  { key: "noi", label: "Building income (NOI)", sign: 1, note: "rent collected less running costs and property tax" },
-  { key: "interest", label: "Interest on cash", sign: 1 },
-  { key: "sold", label: "Buildings sold", sign: 1, note: "cash from sales after their loans were repaid" },
-  { key: "borrowed", label: "New loans less early payoffs", sign: 1, note: "borrowed cash, owed back: it does not change net worth" },
-  { key: "debtSvc", label: "Loan payments", sign: -1, note: "interest, scheduled principal and loan fees" },
-  { key: "leasing", label: "Leasing costs", sign: -1, note: "tenant fit-out and broker commissions" },
-  { key: "capex", label: "Building work", sign: -1, note: "repairs and improvements to buildings you own" },
-  { key: "dev", label: "New construction", sign: -1, note: "your cash into jobs on site" },
-  { key: "taxes", label: "Taxes", sign: -1, note: "income tax and tax on sale profits" },
-  { key: "bought", label: "Buildings bought", sign: -1, note: "your cash at closing" },
-  { key: "ga", label: "Firm overhead", sign: -1, note: "the cost of running your firm" },
+  { key: "noi", label: "NOI", sign: 1 },
+  { key: "interest", label: "Interest income", sign: 1 },
+  { key: "sold", label: "Sale proceeds, net of debt", sign: 1 },
+  { key: "borrowed", label: "New loans, net of payoffs", sign: 1 },
+  { key: "debtSvc", label: "Debt service", sign: -1 },
+  { key: "leasing", label: "TI and LC", sign: -1 },
+  { key: "capex", label: "Capex", sign: -1 },
+  { key: "dev", label: "Construction", sign: -1 },
+  { key: "taxes", label: "Taxes", sign: -1 },
+  { key: "bought", label: "Acquisitions", sign: -1 },
+  { key: "ga", label: "G&A", sign: -1 },
 ];
 // The fund's calls and payouts (lpCalled, lpDistributed) are its investors' money and never touch the firm's
 // account; what the player puts in or gets back is in the "other" line, taken from the account itself.
 
-export interface WfCashRow { key: string; label: string; amount: number; note?: string }
+export interface WfCashRow { key: string; label: string; amount: number }
 export interface WfValueLine { key: string; label: string; amount: number }
 
 export interface WfModel {
@@ -113,7 +114,7 @@ export function buildModel(game: GameState, prevRaw: GameState | null, parcels: 
     if (!v) continue;
     const amount = spec.sign * v;
     cashNet += amount;
-    cashRows.push({ key: spec.key, label: spec.label, amount, note: spec.note });
+    cashRows.push({ key: spec.key, label: spec.label, amount });
   }
   if (prev) {
     // Two movements that are cash without being income or expense — the same
@@ -123,18 +124,18 @@ export function buildModel(game: GameState, prevRaw: GameState | null, parcels: 
     const dLoc = (game.loc?.balance ?? 0) - (prev.loc?.balance ?? 0);
     if (dLoc !== 0) {
       cashNet += dLoc;
-      cashRows.push({ key: "loc", label: "Line of credit", amount: dLoc, note: "drawn or repaid: borrowed cash, owed back" });
+      cashRows.push({ key: "loc", label: "Line of credit", amount: dLoc });
     }
     const dDep = depositsHeld(game) - depositsHeld(prev);
     if (dDep !== 0) {
       cashNet += dDep;
-      cashRows.push({ key: "deposits", label: "Tenant deposits", amount: dDep, note: "held for tenants and owed back to them" });
+      cashRows.push({ key: "deposits", label: "Tenant deposits", amount: dDep });
     }
     // what the account did that no line above names (the player's own money into or out of the fund, one-off fees)
     const other = game.cash - prev.cash - cashNet;
     if (Math.abs(other) >= 1) {
       cashNet += other;
-      cashRows.push({ key: "other", label: game.fund || prev.fund ? "Your fund and other" : "Other", amount: other, note: "the rest of what moved in your account" });
+      cashRows.push({ key: "other", label: game.fund || prev.fund ? "Your fund and other" : "Other", amount: other });
     }
   }
 
@@ -184,7 +185,7 @@ export function buildModel(game: GameState, prevRaw: GameState | null, parcels: 
       if (!pv) continue;
       valueNet -= pv;
       const label = resolveRec(parcels, prev, ph.bbl)?.address ?? ph.bbl;
-      exits.push({ key: `left:${ph.bbl}`, label: `${label}, no longer yours`, amount: -pv });
+      exits.push({ key: `left:${ph.bbl}`, label: `${label}, disposed`, amount: -pv });
     }
     revals.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   }
@@ -211,36 +212,16 @@ export function buildModel(game: GameState, prevRaw: GameState | null, parcels: 
   };
 }
 
-/** Explicit sign always — the fill colour repeats it, never replaces it. */
+/** Explicit sign always — the colour repeats it, never replaces it. */
 const signed = (n: number) => (n < 0 ? usd(n) : "+" + usd(n));
 
-function WfRow({ label, note, amount, max }: {
-  label: string; note?: string; amount: number; max: number;
-}) {
-  const w = max > 0 ? Math.max(2, Math.round((Math.abs(amount) / max) * 100)) : 0;
+function Rows({ head, rows, total }: { head: string; rows: { key: string; label: string; amount: number }[]; total: number }) {
   return (
-    <div className="wf-row">
-      <span className={"wf-row-label" + (note ? " has-gloss" : "")} title={note ? `${label} · ${note}` : label}>
-        {label}
-      </span>
-      <span className="wf-track" aria-hidden="true">
-        <span
-          className={"wf-fill " + (amount >= 0 ? "wf-fill-in" : "wf-fill-out")}
-          style={{ width: `${w}%` }}
-        />
-      </span>
-      <span className={"wf-amt mono" + (amount < 0 ? " wf-amt-neg" : "")}>{signed(amount)}</span>
-    </div>
-  );
-}
-
-function WfTotal({ label, amount, note }: { label: string; amount: number; note?: string }) {
-  return (
-    <div className="wf-row wf-total">
-      <span className={"wf-row-label" + (note ? " has-gloss" : "")} title={note}>{label}</span>
-      <span aria-hidden="true" />
-      <span className={"wf-amt mono" + (amount < 0 ? " wf-amt-neg" : "")}>{signed(amount)}</span>
-    </div>
+    <table className="tb">
+      <thead><tr><th colSpan={2}>{head}</th></tr></thead>
+      <tbody>{rows.map((r) => <tr key={r.key}><td>{r.label}</td><td className={"n" + (r.amount < 0 ? " neg" : "")}>{signed(r.amount)}</td></tr>)}</tbody>
+      <tfoot><tr><td>Total</td><td className={"n" + (total < 0 ? " neg" : "")}>{signed(total)}</td></tr></tfoot>
+    </table>
   );
 }
 
@@ -293,82 +274,35 @@ export default function Waterfall({ compact }: { compact?: boolean }) {
     cashRestAmt = rest.reduce((a, r) => a + r.amount, 0);
     cashRestN = rest.length;
   }
+  const cashRows = cashRestN > 0 ? [...cashShown, { key: "rest", label: `Other, ${cashRestN} lines`, amount: cashRestAmt }] : cashShown;
+  const valueRows = valueRestN > 0 ? [...shownValue, { key: "rest", label: `Other, ${valueRestN} propert${valueRestN === 1 ? "y" : "ies"}`, amount: valueRest }] : shownValue;
 
-  const cashMax = Math.max(0, ...cashShown.map((r) => Math.abs(r.amount)), Math.abs(cashRestAmt));
-  const valueMax = Math.max(0, ...shownValue.map((r) => Math.abs(r.amount)), Math.abs(valueRest));
-
-  const body = (
+  const body = model.empty && model.dNw === null ? <div className="dim">No activity yet</div> : (
     <>
-      {model.empty && model.dNw === null ? (
-        <div className="hint">Nothing yet. Press Advance to play a month and see what changed.</div>
-      ) : (
-        <>
-          <div className="wf-kicker">Cash in and out</div>
-          {cashShown.length ? (
-            <div className="wf-rows">
-              {cashShown.map((r) => (
-                <WfRow key={r.key} label={r.label} note={compact ? undefined : r.note} amount={r.amount} max={cashMax} />
-              ))}
-              {cashRestN > 0 && (
-                <WfRow label={`Everything else · ${cashRestN} line${cashRestN === 1 ? "" : "s"}`} amount={cashRestAmt} max={cashMax} />
-              )}
-              <WfTotal label="Total cash" amount={model.cashNet} />
-            </div>
-          ) : (
-            <div className="hint">No cash moved {model.windowLabel === monthLabel(game.month) ? "this month" : model.windowLabel}.</div>
+      <div className={compact ? "wf-stack" : "cap-cols"}>
+        {cashRows.length ? <Rows head="Cash" rows={cashRows} total={model.cashNet} /> : <table className="tb"><thead><tr><th>Cash</th><th className="n">No change</th></tr></thead></table>}
+        {!model.hasPrev ? null
+          : valueRows.length ? <Rows head="Property value" rows={valueRows} total={model.valueNet} />
+            : <table className="tb"><thead><tr><th>Property value</th><th className="n">No change</th></tr></thead></table>}
+      </div>
+      <table className="tb">
+        <tbody>
+          {model.rest !== null && Math.abs(model.rest) >= 500 && (
+            <tr><td>{model.hasPrev ? "Loan principal and other balances" : "Property value, loan principal and other"}</td><td className={"n" + (model.rest < 0 ? " neg" : "")}>{signed(model.rest)}</td></tr>
           )}
-
-          <div className="wf-kicker">Building values</div>
-          {!model.hasPrev ? (
-            <div className="dim">Shown after the next month you play.</div>
-          ) : shownValue.length || valueRestN > 0 ? (
-            <div className="wf-rows">
-              {shownValue.map((r) => (
-                <WfRow key={r.key} label={r.label} amount={r.amount} max={valueMax} />
-              ))}
-              {valueRestN > 0 && (
-                <WfRow label={`Everything else · ${valueRestN} building${valueRestN === 1 ? "" : "s"}`} amount={valueRest} max={valueMax} />
-              )}
-              <WfTotal label="Total value" amount={model.valueNet} />
-            </div>
-          ) : (
-            <div className="dim">No change.</div>
-          )}
-        </>
-      )}
-
-      {model.rest !== null && Math.abs(model.rest) >= 500 && (
-        <div className="wf-rows"><WfTotal label={model.hasPrev ? "Loans and other balances" : "Building values, loans and other"} amount={model.rest}
-          note={"Changes that are not cash or a building's value: loan principal paid down or added, money already in a job on site, loans you hold, deposits owed back to tenants."} /></div>
-      )}
-      {model.dNw !== null && (
-        <div className="wf-foot">
-          <div className="wf-dnw">
-            <span>Net worth · {model.windowLabel}</span>
-            <span className={"mono" + (model.dNw < 0 ? " wf-amt-neg" : "")}>{signed(model.dNw)}</span>
-          </div>
-        </div>
-      )}
+          {model.dNw !== null && <tr className="on"><td>Net worth, change</td><td className={"n" + (model.dNw < 0 ? " neg" : "")}>{signed(model.dNw)}</td></tr>}
+        </tbody>
+      </table>
     </>
   );
 
+  const title = `Net worth change${compact ? "," : " ·"} ${model.windowLabel}`;
   if (compact) {
-    return (
-      <div className="wf wf-compact">
-        <div className="wf-compact-head">
-          <span className="wf-kicker wf-kicker-title">What changed net worth</span>
-          <span className="wf-window mono">{model.windowLabel}</span>
-        </div>
-        {body}
-      </div>
-    );
+    return <div className="wf-compact"><div className="tb-h wf-title">{title}</div>{body}</div>;
   }
   return (
-    <section className="page-section wf">
-      <div className="page-section-head has-gloss"
-        title="Why your net worth moved: cash that came in and went out, then the change in what your buildings are worth.">
-        What changed net worth · {model.windowLabel}
-      </div>
+    <section className="page-section">
+      <div className="page-section-head">{title}</div>
       {body}
     </section>
   );

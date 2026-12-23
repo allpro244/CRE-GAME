@@ -214,7 +214,7 @@ console.log("\n(vii) — a cure is paid when it cures, and not otherwise\n");
     delete s.noAutoCure;
     E.touched(s);
     const need = E.equityCureNeed(E.resolveRec(parcels, s, B), s, h, parcels);
-    s.cash = Math.round(need * share);
+    s.cash = Math.round(share === undefined ? L.balance : need * share);
     E.touched(s);
     const n = adv(s), L1 = n.holdings[B].loan;
     return { need, paid: L1.curedPaid ?? 0, sweep: L1.sweep, short: n.news.some((x) => x.q === n.month && /Covenant breach.*nothing was paid/.test(x.text)),
@@ -226,7 +226,7 @@ console.log("\n(vii) — a cure is paid when it cures, and not otherwise\n");
     const s = beforeQuarterEnd(g), h = s.holdings[B], L = h.loan;
     L.minDSCR = 1.2;
     h.noi12 = Array(12).fill(L.monthlyPmt * 1.2 * depth);
-    const r = cured(s, 3);
+    const r = cured(s);   // cash for the whole loan: what the month's own income leaves to cure can be well over what was needed before it
     if (!(r.paid > 0) && !r.sweep) continue;   // the month's own income carried the year over the test
     ran++;
     if (!(r.paid > 0) || r.sweep || !(r.d >= r.min)) { failed++; console.log(`    depth ${depth}: need ${K(r.need)}, paid ${K(r.paid)}, coverage ${r.d?.toFixed(5)} of ${r.min}, sweep ${r.sweep}`); }

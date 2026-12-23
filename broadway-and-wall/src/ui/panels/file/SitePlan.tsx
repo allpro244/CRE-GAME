@@ -62,11 +62,11 @@ export function stallMarks(stalls: number, bandDepthFt: number): { x: number; y0
 /** About how wide a label of `n` characters is at the label size (10.5 px, the UI sans). */
 const labelW = (n: number) => n * 5.6;
 const LABEL: Record<PlanKind, (s: ProductSite, short: string) => string> = {
-  building: (s, short) => `${short} · ${sf(s.gsf)}`,
-  parking: (s) => `${s.stalls.toLocaleString()} stall${s.stalls === 1 ? "" : "s"} · ${sf(s.parkingSf)}`,
-  court: (s) => `${s.doors} door${s.doors === 1 ? "" : "s"} · truck court ${sf(s.courtSf)}`,
-  open: (s) => `open ground · ${sf(s.openSf)}`,
-  excess: (s) => `land left over · ${sf(s.excessSf)}`,
+  building: (s, short) => `${short}, ${sf(s.gsf)}`,
+  parking: (s) => `${s.stalls.toLocaleString()} stall${s.stalls === 1 ? "" : "s"}, ${sf(s.parkingSf)}`,
+  court: (s) => `${s.doors} door${s.doors === 1 ? "" : "s"}, truck court ${sf(s.courtSf)}`,
+  open: (s) => `Open, ${sf(s.openSf)}`,
+  excess: (s) => `Excess land, ${sf(s.excessSf)}`,
 };
 
 export function SitePlan({ site, lotSf, short, color, caption, viewBox }: {
@@ -103,9 +103,9 @@ export function SitePlan({ site, lotSf, short, color, caption, viewBox }: {
   const doorW = bld && site.doors > 0 ? Math.min(7, (LW / site.doors) * 0.6) : 0;
   return (
     <svg viewBox={viewBox} className="pf-studio-svg pf-plan" role="img"
-      aria-label={`Site plan from above: ${short}, ${sf(site.gsf)} on a ${sf(lotSf)} lot, ${site.stalls} parking stalls${site.doors ? `, ${site.doors} dock doors` : ""}`}>
-      <text x={LX + LW / 2} y={LT - 34} textAnchor="middle" className="pf-st-big">1 floor · {sf(site.gsf)}</text>
-      <text x={LX + LW / 2} y={LT - 18} textAnchor="middle" className="pf-st-note">{Math.round(site.coverage * 100)}% of the lot under roof · seen from above</text>
+      aria-label={`Site plan: ${short}, ${sf(site.gsf)} on a ${sf(lotSf)} lot, ${site.stalls} parking stalls${site.doors ? `, ${site.doors} dock doors` : ""}`}>
+      <text x={LX + LW / 2} y={LT - 34} textAnchor="middle" className="pf-st-big">1 floor</text>
+      <text x={LX + LW / 2} y={LT - 18} textAnchor="middle" className="pf-st-note">{Math.round(site.coverage * 100)}% lot coverage</text>
       {plan.bands.map((b) => (
         <rect key={b.k} x={LX} y={LT + b.y * k} width={LW} height={Math.max(0.5, b.d * k)} className={"pf-plan-" + b.k}
           style={b.k === "building" ? { fill: color } : undefined} />
@@ -120,7 +120,7 @@ export function SitePlan({ site, lotSf, short, color, caption, viewBox }: {
       ))}
       <rect x={LX} y={LT} width={LW} height={LH} className="pf-plan-lot" />
       <line x1={LX - 12} x2={LX + LW + 12} y1={LT + LH + 7} y2={LT + LH + 7} className="pf-st-ground" />
-      <text x={LX + LW / 2} y={LT + LH + 20} textAnchor="middle" className="pf-st-note">the street</text>
+      <text x={LX + LW / 2} y={LT + LH + 20} textAnchor="middle" className="pf-st-note">Street</text>
       {labels.map(({ b, mid, y }) => (
         <g key={b.k}>
           <line className="pf-plan-lead" x1={LX + LW} x2={LX + LW + 8} y1={mid} y2={y} />

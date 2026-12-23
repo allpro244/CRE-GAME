@@ -652,20 +652,20 @@ function Section({ st, bbl, month, game, parcels, model }: { st: Studio; bbl: st
           );
         })}
         {/* height and size */}
-        <text x={CX} y={y(d.floors) - 26} textAnchor="middle" className="pf-st-big">{d.floors} {d.floors === 1 ? "floor" : "floors"}{d.plan && <tspan className={d.waiting ? "pf-waits" : ""}> · {sf(d.plan.sf)}</tspan>}</text>
+        <text x={CX} y={y(d.floors) - 26} textAnchor="middle" className="pf-st-big">{d.floors} {d.floors === 1 ? "floor" : "floors"}{d.plan && <tspan className={d.waiting ? "pf-waits" : ""}>, {sf(d.plan.sf)}</tspan>}</text>
         {!prod && (
           <>
             <g className={"pf-st-h" + (on({ k: "roof" }) ? " on" : "")} tabIndex={0} role="slider" aria-orientation="vertical" aria-label="Height in floors"
               aria-valuemin={1} aria-valuemax={d.top} aria-valuenow={d.floors} onPointerDown={down({ k: "roof" })} onKeyDown={key({ k: "roof" })}>
               <rect x={CX - 34} y={y(d.floors) - 19} width={68} height={16} rx={8} />
-              <text x={CX} y={y(d.floors) - 7.5} textAnchor="middle">⇕ taller</text>
+              <text x={CX} y={y(d.floors) - 7.5} textAnchor="middle">Height</text>
               <rect x={roof[0]} y={y(d.floors) - 4} width={Math.max(1, roof[1] - roof[0])} height={8} className="pf-st-hit" />
             </g>
             <g className={"pf-st-h" + (on({ k: "side" }) ? " on" : "")} tabIndex={0} role="slider" aria-label="Footprint, percent of the lot"
               aria-valuemin={Math.round(MIN_COVERAGE * 100)} aria-valuemax={Math.round(cap * 100)} aria-valuenow={Math.round(cov * 100)} onPointerDown={down({ k: "side" })} onKeyDown={key({ k: "side" })}>
               <rect x={foot[1] - 4} y={y(footTo)} width={8} height={G - y(footTo)} className="pf-st-hit" />
               <rect x={sideX} y={sideY} width={84} height={16} rx={8} />
-              <text x={sideX + 42} y={sideY + 11.5} textAnchor="middle">⇔ {Math.round(cov * 100)}% of lot</text>
+              <text x={sideX + 42} y={sideY + 11.5} textAnchor="middle">{Math.round(cov * 100)}% of lot</text>
             </g>
             {tb && (
               <g className={"pf-st-h pf-st-h-tier" + (on({ k: "tier", i: cur }) ? " on" : "")} tabIndex={0} role="slider" aria-label={`Tier ${cur + 1}: feet stepped back`}
@@ -1397,7 +1397,7 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
     && !(k === "detail" && (shape || ks.length > 1)));
   const head = [
     ...(shape ? [`${now.what.floors} on ${now.what.cov} (was ${was.what.floors} on ${was.what.cov.replace(" of the lot", "")})`] : []),
-    ...named.map((k) => (SPELT.has(k) ? `${WHAT[k]}: ${was.what[k]} → ${now.what[k]}` : WHAT[k])),
+    ...named.map((k) => (SPELT.has(k) ? `${WHAT[k]}: ${was.what[k]} to ${now.what[k]}` : WHAT[k])),
   ].join(", ");
   const rows: { k: string; v: string; tone?: "good" | "bad" }[] = [];
   const money = (k: string, a: number, b: number, tone?: (up: boolean) => "good" | "bad") => { if (Math.abs(b - a) >= 500) rows.push({ k, v: `${b > a ? "+" : "−"}${usd(Math.abs(b - a))}`, tone: tone?.(b > a) }); };

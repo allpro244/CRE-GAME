@@ -12,7 +12,7 @@ import { DRILLS, type DrillArgs, type DrillKey } from "./drills";
 export type FigFmt = "usd" | "pct" | "pctv" | "psf" | "x" | "sf" | "n" | "bp";
 
 export function fmtFig(v: number | null | undefined, f: FigFmt): string {
-  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  if (v === null || v === undefined || !Number.isFinite(v)) return "None";
   switch (f) {
     case "usd": return usd(v);
     case "pct": return (v * 100).toFixed(1) + "%";

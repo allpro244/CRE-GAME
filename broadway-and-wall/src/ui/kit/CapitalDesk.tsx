@@ -102,7 +102,7 @@ export function CapitalDesk({ game, parcels, bbl, h }: { game: GameState; parcel
             <td className="num"><Cond r={now} /></td>
             <td className="num mono">{fmtFig(now.rentPsf, "psf")}</td>
             {pull && <td className="num mono">{fmtFig(now.draw, "x")}</td>}
-            <td className="num mono">—</td>
+            <td className="num mono">$0</td>
           </tr>
           {paths.map((p) => row(p.label, p.end, (
             <>

@@ -496,7 +496,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
             <button key={x.bbl} type="button" className={"pf-site-row" + (on ? " on" : "")} disabled={!!selfBlocked} aria-pressed={on}
               onMouseEnter={() => ctx.setPick(x.bbl)}
               onClick={() => ctx.setJoins(on ? picked.filter((n) => n !== x.bbl) : [...picked, x.bbl])}>
-              <i aria-hidden>{on ? "✓" : "+"}</i><b>{x.rec?.address ?? x.bbl}</b>
+              <i aria-hidden>{on ? "−" : "+"}</i><b>{x.rec?.address ?? x.bbl}</b>
               <span>{sf(x.area)}{x.deeds > 1 ? `, ${x.deeds} lots` : ""}{x.loan > 0 ? `, ${usd(x.loan)} loan` : ""}</span>
             </button>
           );

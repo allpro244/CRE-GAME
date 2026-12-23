@@ -306,7 +306,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
         {p && <img key={p.bbl} ref={image} alt="Building preview" draggable={false} onError={onFailure}
           onLoad={loaded ? undefined : () => setLoaded(true)}
           style={{ display: loaded ? "block" : "none", width: "100%", height: "100%", objectFit: "cover" }} />}
-        {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>{bare ? "Drawing the block…" : "Raising the building…"}</div>}
+        {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>{bare ? "Drawing the block…" : "Loading"}</div>}
       </div>
       <div className="scheme-viewer-cap" style={{ position: "absolute", left: 0, right: 0, top: 0, padding: "6px 8px", borderRadius: "8px 8px 0 0", color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none",
         background: "rgba(214, 224, 230, 0.88)" }}>
@@ -317,7 +317,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       <SchemeControls spin={spin} go={(change) => move.current(change)} zoom={leases ? (by) => grow.current(by) : undefined} walk={plain ? undefined : walk} home={home}>
         {!plain && <>
           {part && !walk && <button type="button" className={"btn btn-sm" + (whole ? "" : " btn-on")} aria-pressed={!whole} title={whole ? "Look closely at what this step changes" : "Back to the whole building"} onClick={() => setWhole(!whole)}>Close up</button>}
-          <button type="button" className={"btn btn-sm" + (hood ? " btn-on" : "")} aria-pressed={hood} title={hood ? "Hide the buildings around it" : "Show the buildings around it"} onClick={() => setHood(!hood)}>Neighbours</button>
+          <button type="button" className={"btn btn-sm" + (hood ? " btn-on" : "")} aria-pressed={hood} title={hood ? "Hide the buildings around it" : "Show the buildings around it"} onClick={() => setHood(!hood)}>Context</button>
         </>}
       </SchemeControls>
     </div>

@@ -508,7 +508,7 @@ export function MarketPage() {
                     disabled={!(offer > 0) || purse < withClosing(offer)}
                     onClick={() => offerStreetBook(p.id, offer)}
                   >
-                    Offer {usd(offer)} · {usd(withClosing(offer))} with closing costs
+                    Offer {usd(offer)}, {usd(withClosing(offer))} with closing
                   </button>
                   {p.talks && (
                     <button
@@ -516,11 +516,11 @@ export function MarketPage() {
                       disabled={purse < withClosing(p.talks.theirPrice)}
                       onClick={() => acceptStreetBook(p.id)}
                     >
-                      Accept {usd(p.talks.theirPrice)} · {usd(withClosing(p.talks.theirPrice))} with closing costs
+                      Accept {usd(p.talks.theirPrice)}, {usd(withClosing(p.talks.theirPrice))} with closing
                     </button>
                   )}
                   <button className="btn btn-buy" disabled={purse < need} onClick={() => buyStreetBook(p.id)}>
-                    Pay ask · {usd(need)} with closing costs
+                    Pay asking, {usd(need)} with closing
                   </button>
                 </div>
                 <div className="hint" style={{ marginTop: 6 }}>
@@ -582,7 +582,7 @@ function BrokerShops() {
                     k={sh.name}
                     v={[`${deals} deal${deals === 1 ? "" : "s"}, ${ignored} early listing${ignored === 1 ? "" : "s"} passed up`,
                       sh.score >= EARLY_FEES ? "shows you listings early" : `${more} more deal${more === 1 ? "" : "s"} to see listings early`,
-                      ...(sh.faded ? ["halved, no recent deals"] : [])].join(" · ")}
+                      ...(sh.faded ? ["halved, no recent deals"] : [])].join(", ")}
                     strong={sh.score >= EARLY_FEES}
                   />
                 );
@@ -1194,7 +1194,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                 })()}
                 {rec.address}
                 {/* THE ADDRESS, THEN THE TAGS: ahead of it, one tag alone pushed it out of the cell */}
-                {yours && <span className="chip">YOURS</span>}
+                {yours && <span className="chip">OWNED</span>}
                 {/* WHY IT IS FOR SALE — a tag only when the sale is not
                     ordinary (cleanup plan §3: "VOLUNTARY" sat on 50 of 55
                     rows). An ordinary reason rides in the row's tooltip. */}
@@ -1208,7 +1208,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                     FIRST LOOK
                   </span>
                 )}
-                {notToYou && <span className="chip chip-cold" title={`${cold} will not deal with you`}>WON'T SELL TO YOU</span>}
+                {notToYou && <span className="chip chip-cold" title={`${cold} will not deal with you`}>REFUSES YOU</span>}
                 {half && <span className="chip" title={`${Math.round(half.progress * 100)}% complete. ${usd(half.costToComplete)} to finish.`}>HALF-BUILT</span>}
                 {/* IS IT WORTH BUILDING ON — the trade's own residual (landRead: what a
                     builder can pay for this lot after cost and margin at today's rents),
@@ -1226,7 +1226,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                     return (
                       <span className="chip" style={{ opacity: 0.7 }}
                         title={`No residual land value at current rents. Asking ${ask$} per lot sf.`}>
-                        NOT WORTH BUILDING
+                        DOES NOT PENCIL
                       </span>
                     );
                   }
@@ -1238,14 +1238,14 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   return (
                     <span className={"chip" + (works ? " chip-pencils" : "")}
                       title={`Residual land value ${per(lr.builder)} per lot sf${lr.scheme ? ` for ${lr.scheme.floors} floor${lr.scheme.floors === 1 ? "" : "s"} of ${CLASS_LABEL[lr.scheme.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? lr.scheme.use}` : ""}. Asking ${per(askPsf)}, ${per(askPsf * 1.02)} with closing costs.`}>
-                      {works ? "WORTH BUILDING" : `BUILDER PAYS $${lr.builder.toFixed(0)}/SF`}
+                      {works ? "PENCILS" : `RESIDUAL $${lr.builder.toFixed(0)}/SF`}
                     </span>
                   );
                 })()}
                 {/* a landmark is flagged on the listing, not first found at the demolish button (owner, 2026-12-12) */}
                 {game.landmarks?.[li.bbl] !== undefined && <span className="chip" title="No demolition or additions">LANDMARK</span>}
-                {game.landmarks?.[li.bbl] === undefined && game.landmarkCalendar?.[li.bbl] && <span className="chip" title="Landmark vote pending. If approved, no demolition or additions">UP FOR LANDMARKING</span>}
-                {r.boxed && <span className="chip chip-pencils" title="Meets your buying criteria">A MATCH</span>}
+                {game.landmarks?.[li.bbl] === undefined && game.landmarkCalendar?.[li.bbl] && <span className="chip" title="Landmark vote pending. If approved, no demolition or additions">LANDMARK VOTE</span>}
+                {r.boxed && <span className="chip chip-pencils" title="Meets your buying criteria">MATCH</span>}
                 {yours && h?.sale?.bids && h.sale.bids.length > 0 && (
                   <span className="dim"> {h.sale.bids.length} bid{h.sale.bids.length === 1 ? "" : "s"}, best {usd(h.sale.bids[0].price)}</span>
                 )}
@@ -1297,7 +1297,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                 if (r.noRent) return <><td className="num">…</td><td className="num">…</td></>;
                 return (<>
                   <td className="num" title={rr ? undefined : "No leases"}>{rr ? "$" + rr.rent.toFixed(2) : ""}</td>
-                  <td className="num" title={rr?.walt != null ? (rec.class === "multifamily" || (rec.mix?.multifamily ?? 0) > 0 ? "Commercial leases only. Apartments lease yearly" : undefined) : rr ? "Apartments lease yearly" : "No leases"}>{rr?.walt != null ? <span className={rr.walt < 0.05 ? "mkt-under" : undefined}>{leaseYears(rr.walt)}</span> : "—"}</td>
+                  <td className="num" title={rr?.walt != null ? (rec.class === "multifamily" || (rec.mix?.multifamily ?? 0) > 0 ? "Commercial leases only. Apartments lease yearly" : undefined) : rr ? "Apartments lease yearly" : "No leases"}>{rr?.walt != null ? <span className={rr.walt < 0.05 ? "mkt-under" : undefined}>{leaseYears(rr.walt)}</span> : ""}</td>
                 </>);
               })()}
               {(() => {

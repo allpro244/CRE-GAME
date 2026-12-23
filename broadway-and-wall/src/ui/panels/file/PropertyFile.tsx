@@ -773,7 +773,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
     return (
     <button type="button" className={"pf-roster-sort" + (sort.k === k ? " pf-on" : "")}
       onClick={(e) => { e.stopPropagation(); setSort((s) => s.k === k ? { k, flip: !s.flip } : { k, flip: false }); }}>
-      {label}{sort.k === k ? (up ? " ▴" : " ▾") : ""}
+      {label}{sort.k === k ? (up ? " ▲" : " ▼") : ""}
     </button>
     );
   };

@@ -363,7 +363,7 @@ export function ProForma({ plan, hedge = 0, fixed }: { plan: DevPlan; hedge?: nu
 
 function Verdict({ d }: { d: DeskScheme }) {
   const p = d.plan;
-  if (!p) return <div className="bd-verdict bad"><div className="bd-big">—</div><div className="bd-note">{d.none}</div></div>;
+  if (!p) return <div className="bd-verdict bad"><div className="bd-note">{d.none}</div></div>;
   // amber when the town would build what the merchant's margin would not (scheme.ts verdictNote)
   const tone = verdictTone(p.hurdleRatio, d.street);
   const profit = d.profit - d.hedge;

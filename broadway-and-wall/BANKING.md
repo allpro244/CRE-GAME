@@ -119,7 +119,7 @@ open list.
 |---|---|
 | `fund` / `dFund` | the desk's marginal funding over the market rate, and against its own usual mix: deposits it pays up for, borrowed money it leans on (wholesale spread widens with the national credit window), a panic surcharge |
 | `el` / `dEl` | expected loss by class (income, construction, land, junior): ⅔ own 36-month loss experience + ⅓ the industry's long-run rate (`PRIOR_EL`: 0.35 / 1.0 / 1.5 / 1.5 %/yr) |
-| `cap` | target capital × risk weight (1.0, HVCRE 1.5) × pre-tax hurdle — shown, constant |
+| `cap` | target capital × risk weight (1.0, HVCRE 1.5) × pre-tax hurdle. The debt fund (Cordage) pays it too since 2026-12-22, on its own share of each loan with no bank risk weights: before that its investors' return was left out and it was the cheapest lender in half of all months |
 
 **A desk short of capital rations by quantity, not price (2026-12-05).** The
 `pull` surcharge (0.8 × (1 − appetite), [K]) is deleted: a desk's room is its
@@ -145,6 +145,13 @@ against its share of the opening book — pumped to 1.5-3.5 points on the
 cheapest money in town in the owner's May-2054 save and is deleted. Each
 closing's contest (runner-up gap, margin over cost) is on `s.loanTape[].cmp`;
 `tools/loan-competition.mjs` prints it.
+
+**Loans are compared over their own benchmark (2026-12-22, `quote.rs spread_of`).**
+A fixed rate is weighed over the ten-year and a floating one over the short rate,
+for the player, the firms and the private owners alike. Before, the printed rates
+were compared, so a floating loan won whenever short rates were low. The two local
+banks' and the agency's floating loans now compete for the town's loans too
+(`quote.rs INCOME_SHEETS`).
 
 Appetite = capital vs target × margin × watch list × deposit flow. The **credit
 window** (`econ.creditIdx`, same field and scale) is `0.4 + 0.6 ×` the

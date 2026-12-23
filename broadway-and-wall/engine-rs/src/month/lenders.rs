@@ -540,7 +540,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     // what the desk earns on its capital against its parent's cost of equity (lenders.ts earns, step 6)
     let nim = oo(l.bookYield, idx + spread) - max(0.0, oo(l.fundCost, 0.0) + oo(l.panicBps, 0.0));
     let coe = (idx + T::get(T::EQUITY_BETA, kind).unwrap_or(0.5) * T::EQUITY_PREMIUM_PTS) / 100.0;
-    let eq_charge = if kind == "fund" { 0.0 } else { 100.0 * coe * target / max(0.5, 1.0 - tax) };
+    let eq_charge = 100.0 * coe * target / max(0.5, 1.0 - tax);
     let earns = nim >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
     let mut funded = false;
     let par = parent_of(&l.name);

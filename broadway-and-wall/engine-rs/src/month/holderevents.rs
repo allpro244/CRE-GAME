@@ -428,7 +428,8 @@ fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, book: &[String]) -> 
     let Some((v, rec)) = best else { return f64::INFINITY };
     let g = super::flats::grade_of(s, &rec);
     let q = super::quote::desk_quotes(s, v, super::dealview::noi_after_tax_yr(&rec, &s.econ, g, v), Some(rec.class.as_str()), None, Some(g));
-    q.first().map_or(f64::INFINITY, |x| x.rate_pct)
+    // (on the ten-year clock, as `holder_borrow` weighs the loan it takes: a floating coupon today is not its cost)
+    q.first().map_or(f64::INFINITY, |x| s.econ.indexRate.0 + super::quote::spread_of(s, x.product, x.rate_pct))
 }
 
 /// holderEvents.ts fundBuyout: a buyout owed on a date, funded by the payers' borrowing, the account, then the

@@ -138,6 +138,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "depositAtSigning" => or_null(loi(args, 0).map(|l| n(signing::deposit_at_signing(&l)))),
         // (ageM, monthsToLet)
         "exclusiveGainM" => ans(n(crate::month::assetmgmt::exclusive_gain_m(num(args, 0), num(args, 1)))),
+        // (s, parcels, bbl)
+        "brokerRead" => or_null(lots::with_parcels(|p| with_rec(s, &b, |rec| crate::month::streetmonth::house_read(s, p, rec, &b).map_or(Value::Null, |r| serde_json::json!({
+            "use": r.use_, "ageM": n(r.age_m), "termM": n(r.term_m), "firms": n(r.firms), "bargain": n(r.bargain), "soonerM": n(r.sooner_m), "sooner": n(r.sooner), "extra": n(r.extra) }))))),
         // (rec)
         "leasableUses" => or_null(with_rec(s, &b, |rec| Value::from(leasedesk::leasable_uses(rec)))),
         "suiteSf" => or_null(with_rec(s, &b, |rec| n(screens::suite_sf(rec)))),

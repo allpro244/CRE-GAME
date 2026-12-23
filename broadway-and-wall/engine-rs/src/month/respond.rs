@@ -66,11 +66,19 @@ pub fn rent_for_ne(l: &LOI, target: f64, ti: f64, free_m: f64, bump: f64) -> f64
 }
 
 struct Ask { rent: f64, ti: f64, free: f64, bump: f64, term: f64 }
-/// counterBack
-fn counter_back(l: &mut LOI, target: f64, a: &Ask) {
+/// counterBack: its last word, at `target` on its own scale. WHAT IT ASKS FOR IS WHAT COSTS IT MOST TO FIND ITSELF. One whose money costs more than the
+/// landlord's (`owner_rate`) wants the fit-out paid for and gives rent for it; one whose money costs less fits the space out itself, takes
+/// no more of the landlord's than was offered, and wants the rent down. Both sides are better off than at the middle of the
+/// two offers. `owner_most`: the most fit-out the landlord has said it pays, $/sf.
+fn counter_back(l: &mut LOI, target: f64, a: &Ask, owner_rate: f64, owner_most: f64) {
     let ot = open_term(l);
     l.stage = Some(LOIStage::Countered);
-    let cti = round((a.ti + l.openTiPsf.map_or(a.ti, |v| v.0)) / 2.0);
+    let open_ti = l.openTiPsf.map_or(a.ti, |v| v.0);
+    let cti = match (l.moneyPct, l.buildPsf) {
+        (Some(r), Some(most)) if r.0 / 100.0 > owner_rate => max(a.ti, round(max(open_ti, most.0)).min(owner_most.floor())),
+        (Some(_), Some(_)) => round(min(a.ti, open_ti)),
+        _ => round((a.ti + open_ti) / 2.0),
+    };
     let cfree = round((a.free + l.openFreeM.map_or(a.free, |v| v.0)) / 2.0);
     let cbump = round(((a.bump + l.openBumpPct.map_or(a.bump, |v| v.0)) / 2.0) * 4.0) / 4.0;
     l.counterTiPsf = Some(JsNum(cti));
@@ -79,7 +87,14 @@ fn counter_back(l: &mut LOI, target: f64, a: &Ask) {
     l.termM = JsNum(if a.term != ot { 12.0 * max(1.0, round((a.term + ot) / 24.0)) } else { a.term });
     let r = rent_for_ne(l, target, cti, cfree, cbump);
     let open = l.openRentPsf.map_or(a.rent, |v| v.0);
-    let crent = fixed(min(a.rent, max(0.0, if r.is_finite() { r } else { open })), 2);
+    // (more rent than was asked only where more fit-out was asked for with it)
+    let crent = fixed(min(if cti > a.ti { f64::INFINITY } else { a.rent }, max(0.0, if r.is_finite() { r } else { open })), 2);
+    l.counterWhy = l.moneyPct.and_then(|m| {
+        let pct = to_fixed(m.0, 1);
+        if m.0 / 100.0 > owner_rate { (cti > a.ti).then(|| format!("Money costs them {pct}% a year, so they want your TI and will pay rent for it")) }
+        else if l.kind == LOIKind::Renewal { None }
+        else { Some(format!("Money costs them only {pct}% a year, so they will pay for their own TI and want lower rent")) }
+    });
     l.counterRentPsf = Some(JsNum(crent));
     l.rentPsf = JsNum(crent);
     l.tiPsf = JsNum(cti);
@@ -88,8 +103,9 @@ fn counter_back(l: &mut LOI, target: f64, a: &Ask) {
 }
 
 /// counterBack, for the auto desk's counter (tenantCounterOutcome)
-pub fn counter_back_pub(l: &mut LOI, target: f64, rent: f64, ti: f64, free: f64, bump: f64, term: f64) {
-    counter_back(l, target, &Ask { rent, ti, free, bump, term });
+#[allow(clippy::too_many_arguments)]
+pub fn counter_back_pub(l: &mut LOI, target: f64, rent: f64, ti: f64, free: f64, bump: f64, term: f64, owner_rate: f64, owner_most: f64) {
+    counter_back(l, target, &Ask { rent, ti, free, bump, term }, owner_rate, owner_most);
 }
 
 /// managedRentPsfYr(rec, econ, h, loi.use): the use's own market, or the building's blend without one
@@ -343,7 +359,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     Ok(format!("{} walked. Your counter ${}/sf net effective, market ${}/sf.", loi.name, to_fixed(ne_ask, 2), to_fixed(market, 2)))
                 }
                 Answer::Countered(target) => {
-                    counter_back(&mut loi, target, &a);
+                    counter_back(&mut loi, target, &a, tm::landlord_rate(&s.econ, &use_k), f64::INFINITY);
                     let (cr, cti, cfr, cb) = (loi.counterRentPsf.unwrap().0, loi.counterTiPsf.unwrap().0, loi.counterFreeM.unwrap().0, loi.counterBumpPct.unwrap().0);
                     reply(s, &loi, LeaseReplyOutcome::Countered, cr, cti, cfr, cb);
                     let text = format!("{} countered at {}: you asked ${}/sf", loi.name, address, to_fixed(a.rent, 2))
@@ -354,14 +370,46 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                         + &if cfr > 0.0 { format!(", {} mo free", number_to_string(cfr)) } else { String::new() }
                         + &format!(", {}%/yr", to_fixed(cb, 2))
                         + &if a.term != ot { format!(", {} yr", to_fixed(loi.termM.0 / 12.0, 1)) } else { String::new() }
+                        + &loi.counterWhy.as_ref().map_or(String::new(), |w| format!(". {w}"))
                         + ". Final.";
                     news(s, NewsItemKind::Info, text);
-                    let msg = format!("{} came back at ${}/sf, final.", loi.name, to_fixed(cr, 2));
+                    let msg = format!("{} came back at ${}/sf and ${}/sf TI, final.{}", loi.name, to_fixed(cr, 2), number_to_string(cti),
+                        loi.counterWhy.as_ref().map_or(String::new(), |w| format!(" {w}.")));
                     put_loi(s, loi);
                     Ok(msg)
                 }
             }
         }
         Action::Pass => { remove_loi(s, id); signing::no_renewal(s, &loi, "you declined the renewal"); Ok("Declined.".into()) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// The same letter from two firms of one size: 10,000 sf for seven years at $40, $30 of fit-out, one month free, and up to $44 net effective
+    fn letter(money_pct: Option<f64>, build: f64) -> LOI {
+        let mut l: LOI = serde_json::from_value(serde_json::json!({ "id": 1, "bbl": "x", "kind": "new", "use": "office", "name": "A", "sector": "tech", "credit": 1, "sf": 10000,
+            "rentPsf": 40.0, "termM": 84, "tiPsf": 30.0, "freeM": 1, "bumpPct": 2.5, "net": false, "expiresM": 9 })).expect("a letter");
+        if let Some(p) = money_pct { l.moneyPct = Some(JsNum(p)); l.buildPsf = Some(JsNum(build)); }
+        (l.openRentPsf, l.openTiPsf, l.openFreeM, l.openBumpPct, l.openTermM) = (Some(l.rentPsf), Some(l.tiPsf), Some(l.freeM), l.bumpPct, Some(l.termM));
+        l
+    }
+    /// Asked for $46 and $15 of fit-out; what it comes back with
+    fn answered(mut l: LOI) -> LOI {
+        let ne = |l: &LOI, r: f64, t: f64| net_effective_psf(l, r, t, Some(1.0), Some(2.5));
+        l.resNE = Some(JsNum(ne(&l, 40.0, 30.0) + 4.0));
+        let (open, ask) = (ne(&l, 40.0, 30.0), ne(&l, 46.0, 15.0));
+        let Answer::Countered(target) = tenant_answer(&l, open, ask, false, 0.0) else { panic!("it counters") };
+        counter_back_pub(&mut l, target, 46.0, 15.0, 1.0, 2.5, 84.0, 0.065, f64::INFINITY);
+        assert!((ne(&l, l.rentPsf.0, l.tiPsf.0) - target).abs() < 0.02, "its last word is worth what it will pay");
+        l
+    }
+    #[test]
+    fn a_firm_asks_for_what_costs_it_most() {
+        let (poor, rich, old) = (answered(letter(Some(11.9), 42.0)), answered(letter(Some(5.4), 42.0)), answered(letter(None, 0.0)));
+        println!("poor {:?} {:?} {:?}\nrich {:?} {:?} {:?}\nold {:?} {:?}", poor.rentPsf, poor.tiPsf, poor.counterWhy, rich.rentPsf, rich.tiPsf, rich.counterWhy, old.rentPsf, old.tiPsf);
+        assert_eq!((poor.tiPsf.0, rich.tiPsf.0, old.tiPsf.0), (42.0, 15.0, 23.0));
+        assert!(poor.rentPsf.0 > rich.rentPsf.0 + 4.0 && poor.counterWhy.is_some() && rich.counterWhy.is_some() && old.counterWhy.is_none());
     }
 }

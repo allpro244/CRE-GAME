@@ -665,6 +665,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 "net": t.net, "recovery": recovery_of(&t), "expiresM": q + 3.0, "tenantIdx": ix,
             })).expect("a letter");
             loi.ind = t.ind;
+            ld::stamp_money(&mut loi, &s.econ, &u, Some(&t));
             ld::stamp_reservation(&mut loi, x_eff, x_offer.res, x_offer.patience_m, x_offer.alt.as_deref());
             s.lois.push(loi);
             let text = format!("{} at {} wants the adjacent {}k sf, coterminous with their lease.", t.name, rec.address, to_fixed(want_sf / 1000.0, 1));
@@ -734,6 +735,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 "net": t.net, "recovery": recovery_of(&t), "expiresM": t.endM.0, "tenantIdx": ix,
             })).expect("a letter");
             loi.ind = t.ind;
+            ld::stamp_money(&mut loi, &s.econ, &t_use, Some(&t));
             ld::stamp_reservation(&mut loi, renew_eff, Some(stay_res), stay.patience_m, stay.alt.as_deref());
             s.lois.push(loi);
         }
@@ -860,6 +862,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                     let mut loi: LOI = serde_json::from_value(j).expect("a letter");
                     loi.ind = seeker.ind;
                     let alt_bbl = tour.alt.as_ref().and_then(|a| a.bbl.clone());
+                    ld::stamp_money(&mut loi, &s.econ, &u, Some(&seeker));
                     ld::stamp_reservation(&mut loi, offer_eff, res, Some(patience), alt_bbl.as_deref());
                     s.lois.push(loi);
                 }

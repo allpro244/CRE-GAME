@@ -145,10 +145,22 @@ pub fn bump_of(b: Option<JsNum>) -> f64 { match b { Some(v) if v.0.is_finite() =
 pub fn recovery_of(t: &Tenant) -> &'static str { t.recovery.map_or(if t.net { "nnn" } else { "gross" }, |r| r.as_str()) }
 
 /// netEffectivePsf: a letter's rent net of free months, the allowance against the one it opened with, and its escalator
+/// at what money costs this firm: a dollar of fit-out is a dollar it need not find today, worth its level payment over the lease, up to what it has a
+/// use for; and a month free at the start is worth more than a month at the end. (An older letter has neither figure and keeps its old scale.)
 pub fn net_effective_psf(loi: &LOI, rent: f64, ti: f64, free_m: Option<f64>, bump: Option<f64>) -> f64 {
     let term = loi.termM.0;
     let years = max(1.0, term / 12.0);
     let free = max(0.0, free_m.unwrap_or(loi.freeM.0));
+    if let (Some(r), Some(cap)) = (loi.moneyPct, loi.buildPsf) {
+        let r = max(0.0, r.0 / 100.0);
+        let open_ti = loi.openTiPsf.map_or(loi.tiPsf.0, |v| v.0);
+        let bump = bump.unwrap_or_else(|| bump_of(loi.bumpPct));
+        let use_of = |x: f64| min(x, max(cap.0, open_ti));
+        let v = pow(1.0 + max(1e-6, r), -1.0 / 12.0);
+        let n = max(1.0, term);
+        let paid = pow(v, free) * (1.0 - pow(v, n)) / (1.0 - pow(v, n + free));
+        return rent * paid + (open_ti - use_of(ti)) * tm::level(r, years) + bump_premium_psf(rent, bump, term);
+    }
     let paid = tm::paid_share(term, free);
     let open_ti = loi.openTiPsf.map_or(loi.tiPsf.0, |v| v.0);
     let bump = bump.unwrap_or_else(|| bump_of(loi.bumpPct));
@@ -161,6 +173,16 @@ pub fn owner_effective_psf(loi: &LOI, rent: f64, ti: f64, free_m: Option<f64>, b
     let years = max(1.0, loi.termM.0 / 12.0);
     let bump = bump.unwrap_or_else(|| bump_of(loi.bumpPct));
     rent * tm::paid_share(loi.termM.0, max(0.0, free_m.unwrap_or(loi.freeM.0))) - ti / years + bump_premium_psf(rent, bump, loi.termM.0)
+}
+
+/// What money costs the firm that writes, and the most fit-out it has a use for: what a move into the space costs to build, up to the most the market
+/// gives over the lease; a firm that stays builds no more than the refresh it asked for. Before `stamp_reservation`, which reads both.
+pub fn stamp_money(loi: &mut LOI, e: &Econ, use_: &str, firm: Option<&Tenant>) {
+    let most = T::TI_ASK.iter().find(|x| x.0 == use_).map_or(0.0, |x| x.2) * e.costIdx.0 * max(1.0, loi.termM.0 / 12.0);
+    let build = max(loi.tiPsf.0, if loi.kind == LOIKind::Renewal { 0.0 } else { round(min(tm::move_bill_psf(e, use_), most)) });
+    let r = firm.map_or_else(|| super::tenant::usual_rate(e, Some(loi.sector.as_str()), loi.credit.0), |t| super::tenant::money_rate(e, t, build * loi.sf.0));
+    loi.moneyPct = Some(JsNum(fixed(100.0 * r, 2)));
+    loi.buildPsf = Some(JsNum(build));
 }
 
 /// stampReservation: what the letter's firm holds back, and its clock

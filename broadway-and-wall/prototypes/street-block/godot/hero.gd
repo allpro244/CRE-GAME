@@ -203,7 +203,8 @@ func pose_lift(_n: String) -> float:
 
 # ------------------------------------------------------------------ walk mode
 
-func begin(c: Node, at: Vector3) -> void:
+# `exact`: at that very spot, a step aside at most (walk_drop.gd chose it); else on the pavement nearest it
+func begin(c: Node, where: Vector3, exact := false) -> void:
 	city = c
 	var t0 := Time.get_ticks_usec()
 	_load()
@@ -219,22 +220,34 @@ func begin(c: Node, at: Vector3) -> void:
 		ready_reported = true
 		print("HERO ready in %.0f ms (model .glb %.0f ms; grid, furniture, animation tree, effects %.0f ms)" % [
 			model_ms + (Time.get_ticks_usec() - t0) / 1000.0, model_ms, (Time.get_ticks_usec() - t1) / 1000.0])
-	pos = _clear_spot(at)
+	pos = _clear_spot(where, not exact)
 	if trace:
 		var n := 0
 		for k in props: n += props[k].size()
-		print("TRACE begin: %d furniture obstacles; asked for %s, standing at %s" % [n, at, pos])
+		print("TRACE begin: %d furniture obstacles; asked for %s, standing at %s" % [n, where, pos])
+	_stand()
+	_jump_was = false
+	active = true
+	visible = true
+	city.walk_pitch = -0.18
+
+
+func _stand() -> void:
 	pos.y = _support(pos, 3.0)
 	_was = pos
 	at = pos
 	vel = Vector3.ZERO
+	_drop_line()
 	state = GROUND
 	facing = city.yaw
-	_jump_was = false
-	active = true
-	visible = true
+	perched = false
 	eye.reset()
-	city.walk_pitch = -0.18
+
+
+# put down somewhere else (walk_drop.gd, the corner map)
+func move_to(where: Vector3) -> void:
+	pos = _clear_spot(where, false)
+	_stand()
 
 
 func end() -> void:
@@ -377,9 +390,9 @@ func _in_vehicle(p: Vector3) -> bool:
 
 
 # a clear spot of pavement near p: outside every building and clear of furniture
-func _clear_spot(p: Vector3) -> Vector3:
+func _clear_spot(p: Vector3, pavement := true) -> Vector3:
 	var w = city.get("world")
-	var footway = w.streets if w != null and w.get("streets") != null and w.streets.has_method("on_footway") else null
+	var footway = w.streets if pavement and w != null and w.get("streets") != null and w.streets.has_method("on_footway") else null
 	for ring in 30:
 		var rad := ring * 1.5
 		var n := 1 if ring == 0 else 8 + ring * 2

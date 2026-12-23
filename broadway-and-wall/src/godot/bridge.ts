@@ -28,6 +28,7 @@ import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
 import type { Stands } from "./masonDesign";
 import { openLooked, setWalking, startWalk, walk } from "./walk";
+import { drop, dropSaid, pickUp } from "./walkDrop";
 import { BENCH, benchTap, benchTime, runBench } from "./bench";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -164,7 +165,11 @@ export const godotWalk = {
   get: () => walk.get().on,
   subscribe: walk.subscribe,
   set: (on: boolean) => send({ t: "walk", on }),
+  /** Stand in front of this building or lot. */
+  to: (bbl: string) => send({ t: "walkTo", bbl }),
 };
+/** The person is picked up from the map's bar (walkDrop.ts); `carried`: with no button held, from the keyboard. */
+export const liftWalker = (at: { clientX: number; clientY: number }, carried = false) => pickUp(at, send, overUi, carried);
 
 /** The pointer is "over the UI" when the element under it is not the bare page. */
 export function overUi(el: Element | null): boolean {
@@ -225,6 +230,7 @@ export function startGodotBridge() {
   window.addEventListener("pointerdown", (e) => {
     const b = btn(e.button);
     if (!b || overUi(document.elementFromPoint(e.clientX, e.clientY))) return;
+    if (b === 1 && drop.get().on) return;   // (the click puts the person down, walkDrop.ts)
     held |= b;
     ptr("down", e, { b });
   }, { capture: true, passive: true });
@@ -243,7 +249,7 @@ export function startGodotBridge() {
     ptr("wheel", e, { dy: Math.sign(e.deltaY) });
   }, { capture: true, passive: true });
   window.addEventListener("dblclick", (e) => {
-    if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("dbl", e);
+    if (!drop.get().on && !overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("dbl", e);
   }, { capture: true, passive: true });
   window.addEventListener("contextmenu", (e) => {
     if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) e.preventDefault();
@@ -289,6 +295,7 @@ export function startGodotBridge() {
       return;
     }
     if (m.t === "walk") { setWalking(!!m.on); return; }
+    if (m.t === "drop") { dropSaid(m as { ok?: boolean; label?: string }); return; }
     if (m.t === "open") { openLooked(m.bbl ?? null); return; }
     if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
     // Godot's frame rate, once a second; the store only hears it while the readout is on

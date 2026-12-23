@@ -79,6 +79,7 @@ var walk_grid: Dictionary = {}   # 16 m cell -> building indices whose footprint
 const WALK_CELL := 16.0
 const WALK_EYE := 1.75
 const WALK_R := 0.35
+const WALK_LOOK := preload("res://walk_camera.gd").LOOK_LIMIT   # how far up and down the eye turns
 var hero: Node3D = null       # hero.gd: third-person body in walk mode (null: first person)
 var third_person := true
 
@@ -714,6 +715,7 @@ func _camera_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
 		if walking and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			if mb.pressed and hero: hero.wheel(mb.button_index == MOUSE_BUTTON_WHEEL_UP)
 			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			dist = max(float(V["camera"]["min_dist"]), dist * 0.87)
@@ -734,7 +736,7 @@ func _camera_input(e: InputEvent) -> void:
 			dragged = true
 		if walking and (drag_l and dragged or drag_r):
 			yaw -= mm.relative.x * 0.004
-			walk_pitch = clamp(walk_pitch - mm.relative.y * 0.004, -1.3, 1.3)
+			walk_pitch = clampf(walk_pitch - mm.relative.y * 0.004, -WALK_LOOK, WALK_LOOK)
 		elif drag_l and dragged:
 			var k := dist * 0.0016
 			var right := Vector3(cos(yaw), 0, -sin(yaw))
